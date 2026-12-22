@@ -11,7 +11,8 @@
  */
 
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { asc, type Column, desc, eq, inArray, sql } from 'drizzle-orm';
+import { DbError } from '@netscript/database/contracts';
+import { asc, desc, eq, inArray, sql } from 'drizzle-orm';
 import type { BetterAuthOptions } from 'better-auth';
 import {
   type CleanedWhere,
@@ -26,6 +27,10 @@ import {
   buildMssqlWhere,
   firstMssqlColumn,
   hydrateMssqlJoins,
+  isMssqlQueryRunner,
+  isRecordObject,
+  isTypedRow,
+  isTypedRowList,
   mapFieldsToTable,
   type MssqlDrizzleQueryRunner,
   readMssqlAffectedRows,
@@ -61,7 +66,12 @@ export function createMssqlDrizzleBetterAuthAdapter(
   function runDb<T>(work: (db: MssqlDrizzleQueryRunner) => Promise<T>): Promise<T> {
     const pinned = activeTx.getStore();
     if (pinned) return work(pinned);
-    return space.execute((db) => work(db as MssqlDrizzleQueryRunner));
+    return space.execute((db) => {
+      if (!isMssqlQueryRunner(db)) {
+        throw new DbError('db.tx.context_mismatch', { space: space.descriptor.id });
+      }
+      return work(db);
+    });
   }
 
   function hydrateJoins(
@@ -80,11 +90,21 @@ export function createMssqlDrizzleBetterAuthAdapter(
     );
   }
 
-  const runTransaction = options.transaction === false
+  type AdapterTxConfig = Parameters<typeof createAdapterFactory>[0]['config']['transaction'];
+  type AdapterTxCallback = Extract<
+    NonNullable<AdapterTxConfig>,
+    (...args: never[]) => unknown
+  >;
+  type AdapterTxArg = Parameters<Parameters<AdapterTxCallback>[0]>[0];
+
+  // Reference updated on invocation so `transaction` callbacks receive the wrapped adapter.
+  let txAdapter: AdapterTxArg | undefined;
+
+  const runTransaction: AdapterTxConfig = options.transaction === false
     ? false
-    : async <R>(callback: (trx: unknown) => Promise<R>): Promise<R> => {
+    : async <R>(callback: (trx: AdapterTxArg) => Promise<R>): Promise<R> => {
       return await runDb((db) =>
-        db.transaction((tx) => activeTx.run(tx, () => callback(txAdapter)))
+        db.transaction((tx) => activeTx.run(tx, () => callback(txAdapter!)))
       );
     };
 
@@ -99,7 +119,7 @@ export function createMssqlDrizzleBetterAuthAdapter(
       supportsJSON: false,
       supportsArrays: false,
       supportsNumericIds: true,
-      transaction: runTransaction as never,
+      transaction: runTransaction,
     },
     adapter: ({ getFieldName }): CustomAdapter => {
       const resolveField = (modelKey: string, model: string) => (field: string): string =>
@@ -119,7 +139,11 @@ export function createMssqlDrizzleBetterAuthAdapter(
           const fieldResolver = resolveField(modelKey ?? model, model);
           const values = mapFieldsToTable(table, data, fieldResolver);
           const rows = await runDb((db) => db.insert(table).output().values(values));
-          return (rows[0] ?? values) as T;
+          const created = rows[0] ?? values;
+          if (!isTypedRow<T>(created)) {
+            throw new DbError('db.query.not_found', { space: model });
+          }
+          return created;
         },
 
         async findOne<T>({
@@ -144,7 +168,7 @@ export function createMssqlDrizzleBetterAuthAdapter(
             const found = await base.top(1).from(table).where(clause);
             return await hydrateJoins(db, found, join, getFieldName);
           });
-          return (rows[0] ?? null) as T | null;
+          return isTypedRow<T>(rows[0]) ? rows[0] : null;
         },
 
         async findMany<T>({
@@ -191,7 +215,7 @@ export function createMssqlDrizzleBetterAuthAdapter(
             }
             return await hydrateJoins(db, found, join, getFieldName);
           });
-          return rows as T[];
+          return isTypedRowList<T>(rows) ? rows : [];
         },
 
         async count({
@@ -208,7 +232,7 @@ export function createMssqlDrizzleBetterAuthAdapter(
           const clause = buildMssqlWhere(table, where, fieldResolver);
           const rows = await runDb(async (db) =>
             await db
-              .select({ total: sql<number>`CAST(COUNT(*) AS INT)` as unknown as Column })
+              .select({ total: sql<number>`CAST(COUNT(*) AS INT)` })
               .from(table)
               .where(clause)
           );
@@ -232,7 +256,7 @@ export function createMssqlDrizzleBetterAuthAdapter(
           const clause = buildMssqlWhere(table, where, fieldResolver);
           const values = mapFieldsToTable(
             table,
-            patch as Record<string, unknown>,
+            isRecordObject(patch) ? patch : {},
             fieldResolver,
           );
           const rows = await runDb(async (db) => {
@@ -241,7 +265,7 @@ export function createMssqlDrizzleBetterAuthAdapter(
             if (target.length === 0) return [];
             return await db.update(table).set(values).output().where(eq(pkCol, target[0]!.pk));
           });
-          return (rows[0] ?? null) as T | null;
+          return isTypedRow<T>(rows[0]) ? rows[0] : null;
         },
 
         async updateMany({
@@ -319,7 +343,7 @@ export function createMssqlDrizzleBetterAuthAdapter(
               return await tx.delete(table).output().where(combined);
             })
           );
-          return (rows[0] ?? null) as T | null;
+          return isTypedRow<T>(rows[0]) ? rows[0] : null;
         },
 
         async incrementOne<T>({
@@ -358,14 +382,12 @@ export function createMssqlDrizzleBetterAuthAdapter(
               return await tx.update(table).set(updates).output().where(combined);
             })
           );
-          return (rows[0] ?? null) as T | null;
+          return isTypedRow<T>(rows[0]) ? rows[0] : null;
         },
       };
     },
   });
 
-  // Reference updated on invocation so `transaction` callbacks receive the wrapped adapter.
-  let txAdapter: unknown;
   return (betterAuthOptions: BetterAuthOptions) => {
     const built = factory(betterAuthOptions);
     txAdapter = built;

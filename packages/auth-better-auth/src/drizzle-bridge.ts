@@ -17,9 +17,8 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { DbError } from '@netscript/database/contracts';
 import type { DbDialect } from '@netscript/database/ports';
 import type { BetterAuthOptions } from 'better-auth';
-import { drizzle as drizzleMysqlProxy } from 'drizzle-orm/mysql-proxy';
 import { createPool as createPgPool, drizzle as drizzlePg } from 'drizzle-orm/postgres';
-import { drizzle as drizzleSqliteProxy } from 'drizzle-orm/sqlite-proxy';
+import { buildMysqlBridge, buildSqliteBridge } from './drizzle-dialect-bridges.ts';
 
 /** Options for constructing a better-auth instance backed by a NetScript Drizzle database space. */
 export interface NetscriptBetterAuthDrizzleOptions {
@@ -135,17 +134,8 @@ interface BridgedPgClient {
   begin?(arg1: unknown, arg2?: unknown): Promise<unknown>;
 }
 
-interface BridgedMysqlClient {
-  query(
-    sqlOrOptions: string | Readonly<Record<string, unknown>>,
-    params?: readonly unknown[],
-  ): Promise<readonly [unknown, unknown?]>;
-}
-
-interface BridgedSqliteClient {
-  get(sqlText: string, params: unknown[], rowMode?: 'array' | 'object'): Promise<unknown>;
-  all(sqlText: string, params: unknown[], rowMode?: 'array' | 'object'): Promise<unknown>;
-  run(sqlText: string, params: unknown[]): Promise<unknown>;
+function isPgTxCallback(value: unknown): value is (tx: BridgedPgClient) => Promise<unknown> {
+  return typeof value === 'function';
 }
 
 /**
@@ -180,48 +170,6 @@ function readPgClient(drizzleDb: unknown): BridgedPgClient {
   if (typeof drizzleDb === 'object' && drizzleDb !== null) {
     const client = Reflect.get(drizzleDb, '$client');
     if (isBridgedPgClient(client)) return client;
-  }
-  throw new DbError('db.tx.context_mismatch');
-}
-
-function readMysqlSession(drizzleDb: unknown): {
-  readonly client: BridgedMysqlClient;
-  readonly rawTextTypeCast?: unknown;
-} {
-  if (typeof drizzleDb === 'object' && drizzleDb !== null) {
-    const session = Reflect.get(drizzleDb, 'session');
-    const sessionClient = session && typeof session === 'object'
-      ? Reflect.get(session, 'client')
-      : undefined;
-    const client = sessionClient ?? Reflect.get(drizzleDb, '$client');
-    if (
-      client && typeof client === 'object' && typeof Reflect.get(client, 'query') === 'function'
-    ) {
-      return {
-        client: client as BridgedMysqlClient,
-        rawTextTypeCast: session && typeof session === 'object'
-          ? Reflect.get(session, 'rawTextTypeCast')
-          : undefined,
-      };
-    }
-  }
-  throw new DbError('db.tx.context_mismatch');
-}
-
-function readSqliteClient(drizzleDb: unknown): BridgedSqliteClient {
-  if (typeof drizzleDb === 'object' && drizzleDb !== null) {
-    const session = Reflect.get(drizzleDb, 'session');
-    const client = session && typeof session === 'object'
-      ? Reflect.get(session, 'client')
-      : Reflect.get(drizzleDb, '$client');
-    if (
-      client && typeof client === 'object' &&
-      typeof Reflect.get(client, 'all') === 'function' &&
-      typeof Reflect.get(client, 'get') === 'function' &&
-      typeof Reflect.get(client, 'run') === 'function'
-    ) {
-      return client as BridgedSqliteClient;
-    }
   }
   throw new DbError('db.tx.context_mismatch');
 }
@@ -273,20 +221,18 @@ function buildPostgresBridge(space: BetterAuthSpaceHandleLike): object {
         return client.bulkUpdate(table, columns, rows, opts);
       }),
     async transaction(arg1, arg2) {
-      const fn = typeof arg1 === 'function' ? arg1 : arg2;
-      if (typeof fn !== 'function') {
+      const fn = isPgTxCallback(arg1) ? arg1 : isPgTxCallback(arg2) ? arg2 : undefined;
+      if (!fn) {
         throw new DbError('db.tx.context_mismatch', { space: space.descriptor.id });
       }
-      const txOpts = typeof arg1 === 'function' ? undefined : arg1;
+      const txOpts = isPgTxCallback(arg1) ? undefined : arg1;
       let callbackError: unknown;
       let hasCallbackError = false;
       const invokeOnTx = (txConn: unknown): Promise<unknown> => {
         const scoped = isBridgedPgClient(txConn) ? txConn : undefined;
         const runBody = async (): Promise<unknown> => {
           try {
-            return await (fn as (tx: BridgedPgClient) => Promise<unknown>)(
-              scoped ?? bridgedClient,
-            );
+            return await fn(scoped ?? bridgedClient);
           } catch (error) {
             callbackError = error;
             hasCallbackError = true;
@@ -325,112 +271,6 @@ function buildPostgresBridge(space: BetterAuthSpaceHandleLike): object {
     },
   });
   return drizzlePg({ client: proxiedPool, paramsInErrors: false });
-}
-
-function buildMysqlBridge(space: BetterAuthSpaceHandleLike): object {
-  const activeTxDb = new AsyncLocalStorage<unknown>();
-  const runDb = <T>(work: (drizzleDb: unknown) => Promise<T>): Promise<T> => {
-    const active = activeTxDb.getStore();
-    if (active) return work(active);
-    return space.execute(work);
-  };
-
-  const db = drizzleMysqlProxy(
-    async (sqlText, params, method) => {
-      return await runDb(async (drizzleDb) => {
-        const { client, rawTextTypeCast } = readMysqlSession(drizzleDb);
-        if (method === 'all') {
-          const [rows] = await client.query(
-            {
-              sql: sqlText,
-              rowsAsArray: true,
-              ...(rawTextTypeCast ? { typeCast: rawTextTypeCast } : {}),
-            },
-            params,
-          );
-          return { rows: Array.isArray(rows) ? rows : [] };
-        }
-        const [result] = await client.query(sqlText, params);
-        if (Array.isArray(result)) {
-          return { rows: result };
-        }
-        const header = (result && typeof result === 'object' ? result : {}) as {
-          insertId?: number;
-          affectedRows?: number;
-        };
-        return {
-          rows: [header],
-          insertId: header.insertId,
-          affectedRows: header.affectedRows,
-        };
-      });
-    },
-    { paramsInErrors: false },
-  );
-
-  Object.defineProperty(db, 'transaction', {
-    configurable: true,
-    value: async <T>(fn: (txDb: unknown) => Promise<T>): Promise<T> => {
-      return await runDb(async (drizzleDb) => {
-        const txRunner = Reflect.get(drizzleDb as object, 'transaction');
-        if (typeof txRunner === 'function') {
-          return await (txRunner as (
-            cb: (tx: unknown) => Promise<T>,
-          ) => Promise<T>).call(drizzleDb, (tx) => activeTxDb.run(tx, () => fn(db)));
-        }
-        return await activeTxDb.run(drizzleDb, () => fn(db));
-      });
-    },
-  });
-
-  return db;
-}
-
-function buildSqliteBridge(space: BetterAuthSpaceHandleLike): object {
-  const activeTxDb = new AsyncLocalStorage<unknown>();
-  const runDb = <T>(work: (drizzleDb: unknown) => Promise<T>): Promise<T> => {
-    const active = activeTxDb.getStore();
-    if (active) return work(active);
-    return space.execute(work);
-  };
-
-  const db = drizzleSqliteProxy(
-    {
-      get(sqlText, params, rowMode) {
-        return runDb((drizzleDb) =>
-          readSqliteClient(drizzleDb).get(sqlText, params, rowMode ?? 'array')
-        ) as // deno-lint-ignore no-explicit-any
-        Promise<any>;
-      },
-      all(sqlText, params, rowMode) {
-        return runDb((drizzleDb) =>
-          readSqliteClient(drizzleDb).all(sqlText, params, rowMode ?? 'array')
-        ) as // deno-lint-ignore no-explicit-any
-        Promise<any>;
-      },
-      run(sqlText, params) {
-        return runDb((drizzleDb) => readSqliteClient(drizzleDb).run(sqlText, params));
-      },
-    },
-    { paramsInErrors: false },
-  );
-
-  Object.defineProperty(db, 'transaction', {
-    configurable: true,
-    value: async <T>(fn: (txDb: unknown) => Promise<T>): Promise<T> => {
-      return await runDb(async (drizzleDb) => {
-        const txRunner = Reflect.get(drizzleDb as object, 'transaction');
-        if (typeof txRunner === 'function') {
-          return await (txRunner as (
-            cb: (tx: unknown) => Promise<T>,
-          ) => Promise<T>).call(drizzleDb, (tx) => activeTxDb.run(tx, () => fn(db)));
-        }
-        return await activeTxDb.run(drizzleDb, () => fn(db));
-      });
-    },
-  });
-
-  return db;
 }
 
 /**

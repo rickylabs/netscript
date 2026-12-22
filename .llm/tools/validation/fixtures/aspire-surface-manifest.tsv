@@ -18,6 +18,7 @@ path	class	owner	disposition
 .github/scripts/ci-test-shards.json	ci:timing-data	S1	measured test-module weights; Aspire paths identify test coverage, not version assertions
 .github/toolchain.env	ci:other	S1	toolchain.env pins / templates mention; parity phase 1 enforce for toolchain.env
 .github/workflows/ci.yml	ci:workflow	S1	single 17.0.0 train, cache key, preflight; parity phase 1 enforce
+.github/workflows/command-postgres.yml	ci:workflow	S1	single 17.0.0 train, cache key, preflight; parity phase 1 enforce
 .github/workflows/e2e-cli-prod-local.yml	ci:workflow	S1	single 17.0.0 train, cache key, preflight; parity phase 1 enforce
 .github/workflows/e2e-cli-prod.yml	ci:workflow	S1	single 17.0.0 train, cache key, preflight; parity phase 1 enforce
 .github/workflows/e2e-cli.yml	ci:workflow	S1	single 17.0.0 train, cache key, preflight; parity phase 1 enforce
@@ -276,7 +277,11 @@ docs/site/reference/ai/skills.md	doc:public-page	S11	prose sweep + #1000 termino
 docs/site/reference/aspire/index.md	doc:aspire-dedicated	S11	version snippets must equal a fresh netscript init; parity phase 2 enforce
 docs/site/reference/cli/commands.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
 docs/site/reference/config/index.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
+docs/site/reference/database-drizzle-mssql/index.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
+docs/site/reference/database-drizzle-mysql/index.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
 docs/site/reference/database-drizzle-postgres/index.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
+docs/site/reference/database-drizzle-sqlite/index.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
+docs/site/reference/database-drizzle-turso/index.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
 docs/site/reference/mcp/index.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
 docs/site/reference/plugin-ai/index.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
 docs/site/reference/plugin-notifications/index.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
@@ -406,6 +411,7 @@ packages/cli/e2e/src/adapters/showcase/packed-build.ts	e2e	S2/S3/S10	runtime ver
 packages/cli/e2e/src/application/builders/suite/suite-builder.ts	e2e	S2/S3/S10	runtime verification (S2); 17.0.0 fixtures (S3); gate upgrades + agent.aspire-mcp-smoke (S10/S9)
 packages/cli/e2e/src/application/builders/workspace/smoke-project-factory.ts	e2e	S2/S3/S10	runtime verification (S2); 17.0.0 fixtures (S3); gate upgrades + agent.aspire-mcp-smoke (S10/S9)
 packages/cli/e2e/src/application/gates/drizzle/prepare-drizzle-fixture.ts	e2e	S2/S3/S10	runtime verification (S2); 17.0.0 fixtures (S3); gate upgrades + agent.aspire-mcp-smoke (S10/S9)
+packages/cli/e2e/src/application/gates/drizzle/verify-drizzle-multi-engine.ts	e2e	S2/S3/S10	runtime verification (S2); 17.0.0 fixtures (S3); gate upgrades + agent.aspire-mcp-smoke (S10/S9)
 packages/cli/e2e/src/application/gates/drizzle/verify-drizzle-runtime.ts	e2e	S2/S3/S10	runtime verification (S2); 17.0.0 fixtures (S3); gate upgrades + agent.aspire-mcp-smoke (S10/S9)
 packages/cli/e2e/src/application/gates/quickstart/aspire-walk.ts	e2e	S2/S3/S10	runtime verification (S2); 17.0.0 fixtures (S3); gate upgrades + agent.aspire-mcp-smoke (S10/S9)
 packages/cli/e2e/src/application/gates/quickstart/database-integrity-walk.ts	e2e	S2/S3/S10	runtime verification (S2); 17.0.0 fixtures (S3); gate upgrades + agent.aspire-mcp-smoke (S10/S9)
@@ -611,6 +617,7 @@ packages/cli/src/kernel/adapters/database/providers/mssql.provider.ts	cli-adapte
 packages/cli/src/kernel/adapters/database/providers/mysql.provider.ts	cli-adapter:database	S8	typed resource commands replace ad-hoc AppHost spawn for db ops
 packages/cli/src/kernel/adapters/database/providers/postgres.provider.ts	cli-adapter:database	S8	typed resource commands replace ad-hoc AppHost spawn for db ops
 packages/cli/src/kernel/adapters/database/providers/sqlite.provider.ts	cli-adapter:database	S8	typed resource commands replace ad-hoc AppHost spawn for db ops
+packages/cli/src/kernel/adapters/database/providers/turso.provider.ts	cli-adapter:database	S8	typed resource commands replace ad-hoc AppHost spawn for db ops
 packages/cli/src/kernel/adapters/database/scaffolder.ts	cli-adapter:database	S8	typed resource commands replace ad-hoc AppHost spawn for db ops
 packages/cli/src/kernel/adapters/database/workspace-mutator_apphost-deps_test.ts	cli-adapter:database	S8	typed resource commands replace ad-hoc AppHost spawn for db ops
 packages/cli/src/kernel/adapters/database/workspace-mutator.ts	cli-adapter:database	S8	typed resource commands replace ad-hoc AppHost spawn for db ops
@@ -795,6 +802,7 @@ packages/cli/src/kernel/templates/database/generate-prisma-config.ts	cli:other	S
 packages/cli/src/kernel/templates/database/generators_test.ts	cli:other	S4	grep-verified in the S4 member table; no emission change expected
 packages/cli/src/kernel/templates/database/postgres-normalizer_test.ts	cli:other	S4	grep-verified in the S4 member table; no emission change expected
 packages/cli/src/kernel/templates/database/prisma-config-env_test.ts	cli:other	S4	grep-verified in the S4 member table; no emission change expected
+packages/cli/src/kernel/templates/drizzle/generate-drizzle-non-pg-scripts.ts	cli:other	S4	grep-verified in the S4 member table; no emission change expected
 packages/cli/src/kernel/templates/drizzle/generate-drizzle-scripts.ts	cli:other	S4	grep-verified in the S4 member table; no emission change expected
 packages/cli/src/kernel/templates/drizzle/generate-drizzle-workspace.ts	cli:other	S4	grep-verified in the S4 member table; no emission change expected
 packages/cli/src/kernel/templates/workspace/aspire-cli-task_test.ts	generator:workspace	S11/S13	deno.json aspire:* tasks + aspire-cli wrapper keep (S2 re-measures timeout); README generator prose (S11)
@@ -916,6 +924,7 @@ packages/cli/src/public/infra/permissions/plugin-scaffold-permissions.ts	cli:oth
 packages/cli/tests/assistant/browser.mjs	cli:other	S4	grep-verified in the S4 member table; no emission change expected
 packages/cli/tests/authored-browser-topology_test.ts	cli:other	S4	grep-verified in the S4 member table; no emission change expected
 packages/cli/tests/drizzle-w6-cli_test.ts	cli:other	S4	grep-verified in the S4 member table; no emission change expected
+packages/cli/tests/drizzle-w7-cli_test.ts	cli:other	S4	grep-verified in the S4 member table; no emission change expected
 packages/cli/tests/fresh-runtime-scaffold_test.ts	cli:other	S4	grep-verified in the S4 member table; no emission change expected
 packages/cli/tests/legacy-apphost-preflight_test.ts	cli:other	S4	grep-verified in the S4 member table; no emission change expected
 packages/config/mod.ts	config-schema	S4	AspireConfigSchema default → ./aspire/apphost.mts
@@ -930,11 +939,35 @@ packages/config/src/paths/mod.ts	config-schema	S4	AspireConfigSchema default →
 packages/config/src/public/mod.ts	config-schema	S4	AspireConfigSchema default → ./aspire/apphost.mts
 packages/config/tests/schema/deploy_schema_test.ts	config-schema	S4	AspireConfigSchema default → ./aspire/apphost.mts
 packages/config/tests/schema/netscript_config_test.ts	config-schema	S4	AspireConfigSchema default → ./aspire/apphost.mts
+packages/database-drizzle-mssql/mod.ts	package:other	S4	mention only (service discovery/env helpers); grep-verified, no change expected
+packages/database-drizzle-mssql/README.md	package:other	S4	mention only (service discovery/env helpers); grep-verified, no change expected
+packages/database-drizzle-mssql/src/application/types.ts	package:other	S4	mention only (service discovery/env helpers); grep-verified, no change expected
+packages/database-drizzle-mssql/src/domain/capabilities.ts	package:other	S4	mention only (service discovery/env helpers); grep-verified, no change expected
+packages/database-drizzle-mssql/tests/mssql_unit_test.ts	package:other	S4	mention only (service discovery/env helpers); grep-verified, no change expected
+packages/database-drizzle-mysql/docs/architecture.md	package:other	S4	mention only (service discovery/env helpers); grep-verified, no change expected
+packages/database-drizzle-mysql/mod.ts	package:other	S4	mention only (service discovery/env helpers); grep-verified, no change expected
+packages/database-drizzle-mysql/README.md	package:other	S4	mention only (service discovery/env helpers); grep-verified, no change expected
+packages/database-drizzle-mysql/src/adapters/migration-store.ts	package:other	S4	mention only (service discovery/env helpers); grep-verified, no change expected
+packages/database-drizzle-mysql/src/adapters/mysql-pool.ts	package:other	S4	mention only (service discovery/env helpers); grep-verified, no change expected
+packages/database-drizzle-mysql/src/application/types.ts	package:other	S4	mention only (service discovery/env helpers); grep-verified, no change expected
+packages/database-drizzle-mysql/src/domain/capabilities.ts	package:other	S4	mention only (service discovery/env helpers); grep-verified, no change expected
+packages/database-drizzle-mysql/src/testing/mod.ts	package:other	S4	mention only (service discovery/env helpers); grep-verified, no change expected
+packages/database-drizzle-mysql/tests/mysql_unit_test.ts	package:other	S4	mention only (service discovery/env helpers); grep-verified, no change expected
 packages/database-drizzle-postgres/mod.ts	package:other	S4	mention only (service discovery/env helpers); grep-verified, no change expected
 packages/database-drizzle-postgres/README.md	package:other	S4	mention only (service discovery/env helpers); grep-verified, no change expected
 packages/database-drizzle-postgres/src/application/types.ts	package:other	S4	mention only (service discovery/env helpers); grep-verified, no change expected
 packages/database-drizzle-postgres/src/domain/capabilities.ts	package:other	S4	mention only (service discovery/env helpers); grep-verified, no change expected
 packages/database-drizzle-postgres/tests/postgres_unit_test.ts	package:other	S4	mention only (service discovery/env helpers); grep-verified, no change expected
+packages/database-drizzle-sqlite/mod.ts	package:other	S4	mention only (service discovery/env helpers); grep-verified, no change expected
+packages/database-drizzle-sqlite/README.md	package:other	S4	mention only (service discovery/env helpers); grep-verified, no change expected
+packages/database-drizzle-sqlite/src/application/types.ts	package:other	S4	mention only (service discovery/env helpers); grep-verified, no change expected
+packages/database-drizzle-sqlite/src/domain/capabilities.ts	package:other	S4	mention only (service discovery/env helpers); grep-verified, no change expected
+packages/database-drizzle-sqlite/tests/sqlite_unit_test.ts	package:other	S4	mention only (service discovery/env helpers); grep-verified, no change expected
+packages/database-drizzle-turso/mod.ts	package:other	S4	mention only (service discovery/env helpers); grep-verified, no change expected
+packages/database-drizzle-turso/README.md	package:other	S4	mention only (service discovery/env helpers); grep-verified, no change expected
+packages/database-drizzle-turso/src/application/types.ts	package:other	S4	mention only (service discovery/env helpers); grep-verified, no change expected
+packages/database-drizzle-turso/src/domain/capabilities.ts	package:other	S4	mention only (service discovery/env helpers); grep-verified, no change expected
+packages/database-drizzle-turso/tests/turso_unit_test.ts	package:other	S4	mention only (service discovery/env helpers); grep-verified, no change expected
 packages/database/adapters/mssql.adapter.ts	package:other	S4	mention only (service discovery/env helpers); grep-verified, no change expected
 packages/database/CHANGELOG.md	archival:changelog	archival	exempt — dated release changelog entries are historical evidence
 packages/database/connection-strings/mssql.ts	package:other	S4	mention only (service discovery/env helpers); grep-verified, no change expected

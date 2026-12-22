@@ -9,7 +9,7 @@ import type { SnippetProcessResult } from './snippet-process.ts';
 
 const repositoryRoot = dirname(dirname(dirname(dirname(fromFileUrl(import.meta.url)))));
 const fixtureRoot = join(repositoryRoot, '.llm/tools/docs/fixtures');
-const expectedCatalogCount = 59;
+const expectedCatalogCount = 63;
 
 async function compileFixture(name: string) {
   const analysis = await analyzeSnippetSite(join(fixtureRoot, name, 'docs/site'), {
@@ -20,7 +20,7 @@ async function compileFixture(name: string) {
 
 Deno.test('workspace resolver exposes exact exports, catalog fallbacks, and canonical ranges', async () => {
   const surface = await resolveWorkspaceSurface(repositoryRoot);
-  assertEquals(surface.memberCount, 53);
+  assertEquals(surface.memberCount, 57);
   assertEquals(Object.keys(surface.catalog).length, expectedCatalogCount);
   assertEquals(surface.imports['@babel/parser'], 'npm:@babel/parser@7.29.9');
   assertEquals(surface.imports['@effect/sql-pg'], 'npm:@effect/sql-pg@4.2.1');
@@ -113,7 +113,7 @@ Deno.test('copied-lock compiler is green with root catalog and leaves tracked lo
   const result = await compileFixture('dialect-a-positional');
   assertEquals(result.code, 0, result.diagnostics);
   assertEquals(result.catalogCount, expectedCatalogCount);
-  assertEquals(result.memberCount, 53);
+  assertEquals(result.memberCount, 57);
   assert(result.rootLockUnchanged);
   assert(result.temporaryLockRewritten);
   assertEquals(await Deno.readTextFile(join(repositoryRoot, 'deno.lock')), lockBefore);

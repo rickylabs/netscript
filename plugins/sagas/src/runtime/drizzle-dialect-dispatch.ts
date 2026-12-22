@@ -67,21 +67,21 @@ export async function createMultiDialectDrizzleSagaTransitionStore(
   const dialect = resolveSagasSpaceDialect(db.spaces.ns_sagas);
   switch (dialect) {
     case 'postgres': {
-      const mod = await import('../../database/postgres/store.ts');
-      return mod.createDrizzlePostgresSagaTransitionStore(db as never);
+      const mod = await import('../../database/postgres/mod.ts');
+      return mod.createDrizzlePostgresSagaTransitionStore(db);
     }
     case 'mysql': {
-      const mod = await import('../../database/mysql/store.ts');
-      return mod.createDrizzleMysqlSagaTransitionStore(db as never);
+      const mod = await import('../../database/mysql/mod.ts');
+      return mod.createDrizzleMysqlSagaTransitionStore(db);
     }
     case 'mssql': {
-      const mod = await import('../../database/mssql/store.ts');
-      return mod.createDrizzleMssqlSagaTransitionStore(db as never);
+      const mod = await import('../../database/mssql/mod.ts');
+      return mod.createDrizzleMssqlSagaTransitionStore(db);
     }
     case 'sqlite':
     case 'turso': {
-      const mod = await import('../../database/sqlite/store.ts');
-      return mod.createDrizzleSqliteSagaTransitionStore(db as never);
+      const mod = await import('../../database/sqlite/mod.ts');
+      return mod.createDrizzleSqliteSagaTransitionStore(db);
     }
   }
 }
@@ -93,21 +93,21 @@ export async function createMultiDialectDrizzleSagaProjection(
   const dialect = resolveSagasSpaceDialect(space);
   switch (dialect) {
     case 'postgres': {
-      const mod = await import('../../database/postgres/projection.ts');
-      return mod.createDrizzlePostgresSagaProjection(space as never);
+      const mod = await import('../../database/postgres/mod.ts');
+      return mod.createDrizzlePostgresSagaProjection(space);
     }
     case 'mysql': {
-      const mod = await import('../../database/mysql/projection.ts');
-      return mod.createDrizzleMysqlSagaProjection(space as never);
+      const mod = await import('../../database/mysql/mod.ts');
+      return mod.createDrizzleMysqlSagaProjection(space);
     }
     case 'mssql': {
-      const mod = await import('../../database/mssql/projection.ts');
-      return mod.createDrizzleMssqlSagaProjection(space as never);
+      const mod = await import('../../database/mssql/mod.ts');
+      return mod.createDrizzleMssqlSagaProjection(space);
     }
     case 'sqlite':
     case 'turso': {
-      const mod = await import('../../database/sqlite/projection.ts');
-      return mod.createDrizzleSqliteSagaProjection(space as never);
+      const mod = await import('../../database/sqlite/mod.ts');
+      return mod.createDrizzleSqliteSagaProjection(space);
     }
   }
 }

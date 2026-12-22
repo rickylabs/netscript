@@ -39,7 +39,7 @@ export interface MssqlSelectChain extends PromiseLike<Record<string, unknown>[]>
 
 /** Structural Drizzle MSSQL query-builder surface yielded by `space.execute(...)`. */
 export interface MssqlDrizzleQueryRunner {
-  select(fields?: Record<string, Column>): {
+  select(fields?: Record<string, Column | SQL>): {
     from(table: unknown): MssqlSelectChain;
     top(count: number): { from(table: unknown): MssqlSelectChain };
   };
@@ -69,6 +69,40 @@ export interface MssqlDrizzleQueryRunner {
   transaction<T>(fn: (tx: MssqlDrizzleQueryRunner) => Promise<T>): Promise<T>;
 }
 
+/** Runtime guard verifying a Drizzle MSSQL query runner surface. */
+export function isMssqlQueryRunner(value: unknown): value is MssqlDrizzleQueryRunner {
+  return typeof value === 'object' &&
+    value !== null &&
+    typeof Reflect.get(value, 'select') === 'function' &&
+    typeof Reflect.get(value, 'insert') === 'function' &&
+    typeof Reflect.get(value, 'update') === 'function' &&
+    typeof Reflect.get(value, 'delete') === 'function' &&
+    typeof Reflect.get(value, 'transaction') === 'function';
+}
+
+/** Runtime guard narrowing an unknown value to a non-null record object. */
+export function isRecordObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
+
+/** Runtime guard narrowing an optional record row to a Better Auth model shape. */
+export function isTypedRow<T>(
+  value: Record<string, unknown> | undefined,
+): value is Record<string, unknown> & T {
+  return value !== undefined && typeof value === 'object' && value !== null;
+}
+
+/** Runtime guard narrowing a record row array to a Better Auth model array. */
+export function isTypedRowList<T>(
+  value: Record<string, unknown>[],
+): value is (Record<string, unknown> & T)[] {
+  return Array.isArray(value);
+}
+
+function isTableRecord(value: unknown): value is DrizzleTableRecord {
+  return typeof value === 'object' && value !== null;
+}
+
 /** Resolve a Better Auth logical model name to its Drizzle table definition. */
 export function resolveMssqlTable(
   schema: Readonly<Record<string, unknown>>,
@@ -83,8 +117,8 @@ export function resolveMssqlTable(
   ];
   for (const name of candidates) {
     const candidate = schema[name];
-    if (candidate && typeof candidate === 'object') {
-      return candidate as DrizzleTableRecord;
+    if (isTableRecord(candidate)) {
+      return candidate;
     }
   }
   throw new DbError('db.capability.unsupported', { space: model });

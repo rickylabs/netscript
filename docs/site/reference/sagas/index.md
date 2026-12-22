@@ -33,6 +33,9 @@ See [Project authentication](/services-sdk/how-to/host-plugin-services/#project-
 | `@netscript/plugin-sagas/e2e` | `./src/e2e/mod.ts` | End-to-end test contributions. |
 | `@netscript/plugin-sagas/streams/server` | `./streams/server.ts` | Server-side stream wiring. |
 | `@netscript/plugin-sagas/database/postgres` | `./database/postgres/mod.ts` | [PostgreSQL 18 Drizzle space (`ns_sagas`)](#postgresql-database-space), atomic transition/outbox store, and read-model projection. |
+| `@netscript/plugin-sagas/database/mysql` | `./database/mysql/mod.ts` | MySQL 8 Drizzle space (`ns_sagas`), transition/outbox store, and read-model projection. |
+| `@netscript/plugin-sagas/database/mssql` | `./database/mssql/mod.ts` | SQL Server 2022+ Drizzle space (`ns_sagas`), transition/outbox store, and read-model projection. |
+| `@netscript/plugin-sagas/database/sqlite` | `./database/sqlite/mod.ts` | SQLite and Turso Drizzle spaces (`ns_sagas`), transition/outbox store, and read-model projection. |
 
 ## Plugin manifest (`@netscript/plugin-sagas`)
 

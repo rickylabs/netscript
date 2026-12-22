@@ -66,10 +66,12 @@ export function generateNonPgDrizzleSeedScript(options: {
           \\\`applied_at\\\` datetime(3) DEFAULT CURRENT_TIMESTAMP(3) NOT NULL
         )
       \`));
-      const [recRows] = await d.execute(sql\`SELECT 1 AS ok FROM \\\`${seedTable}\\\` WHERE \\\`id\\\` = \${SEED_ID} LIMIT 1\`) as unknown as [unknown[]];
+      const recRes: unknown = await d.execute(sql\`SELECT 1 AS ok FROM \\\`${seedTable}\\\` WHERE \\\`id\\\` = \${SEED_ID} LIMIT 1\`);
+      const recRows = Array.isArray(recRes) && Array.isArray(recRes[0]) ? recRes[0] : [];
       if (recRows.length > 0) return { seeded: false, skippedReason: 'already_seeded', insertedRows: 0 } as const;
       if (mode === 'on-empty') {
-        const [exRows] = await d.execute(sql.raw(\`SELECT 1 AS ok FROM \\\`\${TABLE_NAME}\\\` LIMIT 1\`)) as unknown as [unknown[]];
+        const exRes: unknown = await d.execute(sql.raw(\`SELECT 1 AS ok FROM \\\`\${TABLE_NAME}\\\` LIMIT 1\`));
+        const exRows = Array.isArray(exRes) && Array.isArray(exRes[0]) ? exRes[0] : [];
         if (exRows.length > 0) return { seeded: false, skippedReason: 'not_empty', insertedRows: 0 } as const;
       }
       for (const sample of samples) {

@@ -441,9 +441,13 @@ export async function runDrizzleReset(options: {
       await handle.spaces.ns_reset_admin!.execute(async (d) => {
         await d.execute(sql.raw('SET FOREIGN_KEY_CHECKS = 0'));
         for (const item of loaded) {
-          const [rows] = await d.execute(
+          const rawResult: unknown = await d.execute(
             sql`SELECT table_name FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name LIKE ${`${item.space.id}__%`}`,
-          ) as unknown as [{ table_name?: string; TABLE_NAME?: string }[]];
+          );
+          const rows: readonly Record<string, unknown>[] =
+            Array.isArray(rawResult) && Array.isArray(rawResult[0])
+              ? (rawResult[0] as Record<string, unknown>[])
+              : [];
           for (const row of rows) {
             const name = String(row.table_name ?? row.TABLE_NAME ?? '');
             if (name) {

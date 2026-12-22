@@ -462,6 +462,54 @@ export const AUTHORITATIVE_MAPPING: readonly PackageMapping[] = [
     },
   },
   {
+    name: 'database-drizzle-mysql',
+    packagePath: 'packages/database-drizzle-mysql',
+    docPath: 'docs/site/reference/database-drizzle-mysql/index.md',
+    packageName: '@netscript/database-drizzle-mysql',
+    excludedExports: [],
+    symbolCoverage: {
+      mode: 'complete',
+      reason:
+        'The reference covers every symbol across the three MySQL Drizzle adapter entrypoints.',
+    },
+  },
+  {
+    name: 'database-drizzle-mssql',
+    packagePath: 'packages/database-drizzle-mssql',
+    docPath: 'docs/site/reference/database-drizzle-mssql/index.md',
+    packageName: '@netscript/database-drizzle-mssql',
+    excludedExports: [],
+    symbolCoverage: {
+      mode: 'complete',
+      reason:
+        'The reference covers every symbol across the three SQL Server Drizzle adapter entrypoints.',
+    },
+  },
+  {
+    name: 'database-drizzle-sqlite',
+    packagePath: 'packages/database-drizzle-sqlite',
+    docPath: 'docs/site/reference/database-drizzle-sqlite/index.md',
+    packageName: '@netscript/database-drizzle-sqlite',
+    excludedExports: [],
+    symbolCoverage: {
+      mode: 'complete',
+      reason:
+        'The reference covers every symbol across the three SQLite Drizzle adapter entrypoints.',
+    },
+  },
+  {
+    name: 'database-drizzle-turso',
+    packagePath: 'packages/database-drizzle-turso',
+    docPath: 'docs/site/reference/database-drizzle-turso/index.md',
+    packageName: '@netscript/database-drizzle-turso',
+    excludedExports: [],
+    symbolCoverage: {
+      mode: 'complete',
+      reason:
+        'The reference covers every symbol across the three Turso Drizzle adapter entrypoints.',
+    },
+  },
+  {
     name: 'fresh-ui',
     packagePath: 'packages/fresh-ui',
     docPath: 'docs/site/reference/fresh-ui/index.md',

@@ -36,11 +36,10 @@ async function openLocalBackend(config: {
 }): Promise<RawTursoBackend> {
   const mod = await import('@tursodatabase/database');
   const isMemory = config.location === ':memory:';
-  const opts = !isMemory && config.multiprocessWal !== false
-    ? { experimental: ['multiprocess_wal'] as string[] }
+  const opts: Parameters<typeof mod.connect>[1] = !isMemory && config.multiprocessWal !== false
+    ? { experimental: ['multiprocess_wal'] }
     : undefined;
-  // deno-lint-ignore no-explicit-any
-  const db = await mod.connect(config.location, opts as any);
+  const db = await mod.connect(config.location, opts);
   const busyMs = Math.max(0, Math.floor(config.busyTimeoutMs ?? 5000));
   await db.exec(`PRAGMA busy_timeout = ${busyMs}`);
   await db.exec('PRAGMA foreign_keys = ON');

@@ -7,8 +7,13 @@ title: '@netscript/database-drizzle'
 
 Use Drizzle on the server to describe the tables your application owns. Generate
 a Zod schema for the browser and review SQL changes before applying them. The
-[database ports](../database/index.md) define how an adapter reaches the database, and the
-[PostgreSQL Drizzle adapter](../database-drizzle-postgres/index.md) executes them against PostgreSQL 18.
+[database ports](../database/index.md) define how an adapter reaches the database, and the dialect
+adapters execute them against
+[PostgreSQL 18](../database-drizzle-postgres/index.md),
+[MySQL](../database-drizzle-mysql/index.md),
+[SQL Server](../database-drizzle-mssql/index.md),
+[SQLite](../database-drizzle-sqlite/index.md) and
+[Turso](../database-drizzle-turso/index.md).
 
 ## Sub-path exports
 
@@ -120,7 +125,8 @@ the target lock. The storage adapter must commit each step with its journal entr
 | `ExtensionRequirement`, `ApprovedExtension` | Compare a requested extension with operator policy. Use `preProvisioned` to require an existing installation. |
 | `ExtensionState`, `ExtensionInstall` | Check privileges and resolve the selected version and schema. |
 | `migrationDigest` | Hash UTF-8 SQL with SHA-256 after converting CRLF to LF. |
-| `splitPostgresSql` | Split statements while preserving quoted text, comments and dollar-quoted bodies. |
+| `splitPostgresSql` | Split PostgreSQL statements while preserving quoted text, comments and dollar-quoted bodies. |
+| `splitSqlForDialect` | Split migration SQL according to dialect rules (`GO` batches for SQL Server, `BEGIN ... END` trigger bodies for SQLite, Turso and MySQL, and dollar-quoted bodies for PostgreSQL). |
 
 If you receive `db.migration.stale_plan`, inspect the current state and plan again.
 For `db.migration.digest_mismatch`, compare the bundle, journal and approved plan

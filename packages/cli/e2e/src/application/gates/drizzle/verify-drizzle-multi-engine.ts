@@ -264,9 +264,10 @@ export async function verifyDrizzleMysqlRoleScopedRuntime(
           `INSERT INTO \`app__orders\` (\`name\`, \`status\`) VALUES ('scoped-ok', 'active')`,
         ),
       );
-      const [rows] = await d.execute(
+      const rawResult: unknown = await d.execute(
         sql.raw(`SELECT \`name\` FROM \`app__orders\` WHERE \`name\` = 'scoped-ok'`),
-      ) as unknown as [{ name: string }[]];
+      );
+      const rows = Array.isArray(rawResult) && Array.isArray(rawResult[0]) ? rawResult[0] : [];
       assertEquals(rows.length, 1);
     });
 

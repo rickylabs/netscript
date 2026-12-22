@@ -68,15 +68,55 @@ export function createGuardedSqliteDatabase(
     }
   }
 
+  function getRow(
+    sqlText: string,
+    params: unknown[],
+    rowMode?: 'array',
+  ): Promise<unknown[] | undefined>;
+  function getRow(
+    sqlText: string,
+    params: unknown[],
+    rowMode: 'object',
+  ): Promise<Record<string, unknown> | undefined>;
+  function getRow(
+    sqlText: string,
+    params: unknown[],
+    rowMode?: 'array' | 'object',
+  ): Promise<Record<string, unknown> | undefined>;
+  function getRow(
+    sqlText: string,
+    params: unknown[],
+    rowMode?: 'array' | 'object',
+  ): Promise<unknown[] | Record<string, unknown> | undefined> {
+    return dispatch(sqlText, () => connection.get(sqlText, params, rowMode ?? 'array')) as Promise<
+      unknown[] | Record<string, unknown> | undefined
+    >;
+  }
+
+  function allRows(sqlText: string, params: unknown[], rowMode?: 'array'): Promise<unknown[][]>;
+  function allRows(
+    sqlText: string,
+    params: unknown[],
+    rowMode: 'object',
+  ): Promise<Record<string, unknown>[]>;
+  function allRows(
+    sqlText: string,
+    params: unknown[],
+    rowMode?: 'array' | 'object',
+  ): Promise<Record<string, unknown>[]>;
+  function allRows(
+    sqlText: string,
+    params: unknown[],
+    rowMode?: 'array' | 'object',
+  ): Promise<unknown[][] | Record<string, unknown>[]> {
+    return dispatch(sqlText, () => connection.all(sqlText, params, rowMode ?? 'array')) as Promise<
+      unknown[][] | Record<string, unknown>[]
+    >;
+  }
+
   const db = drizzle({
-    get(sqlText: string, params: unknown[], rowMode?: 'array' | 'object') {
-      return dispatch(sqlText, () => connection.get(sqlText, params, rowMode ?? 'array')) as // deno-lint-ignore no-explicit-any
-      Promise<any>;
-    },
-    all(sqlText: string, params: unknown[], rowMode?: 'array' | 'object') {
-      return dispatch(sqlText, () => connection.all(sqlText, params, rowMode ?? 'array')) as // deno-lint-ignore no-explicit-any
-      Promise<any>;
-    },
+    get: getRow,
+    all: allRows,
     run(sqlText: string, params: unknown[]) {
       return dispatch(sqlText, () => connection.run(sqlText, params));
     },

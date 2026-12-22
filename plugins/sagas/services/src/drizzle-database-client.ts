@@ -5,7 +5,7 @@
  * @module
  */
 
-import { and, asc, type Column, desc, eq, sql } from 'drizzle-orm';
+import { and, type AnyColumn, asc, desc, eq, sql } from 'drizzle-orm';
 import type { SagaInstanceStatus } from '@netscript/plugin-sagas-core/domain';
 import {
   sagaExecutionHistory as pgHistory,
@@ -40,18 +40,18 @@ interface SpaceLike {
 }
 
 interface InstancesTableLike {
-  readonly id: Column;
-  readonly sagaName: Column;
-  readonly correlationId: Column;
-  readonly status: Column;
-  readonly isCompleted: Column;
-  readonly createdAt: Column;
+  readonly id: AnyColumn;
+  readonly sagaName: AnyColumn;
+  readonly correlationId: AnyColumn;
+  readonly status: AnyColumn;
+  readonly isCompleted: AnyColumn;
+  readonly createdAt: AnyColumn;
 }
 
 interface HistoryTableLike {
-  readonly sagaName: Column;
-  readonly correlationId: Column;
-  readonly transitionAt: Column;
+  readonly sagaName: AnyColumn;
+  readonly correlationId: AnyColumn;
+  readonly transitionAt: AnyColumn;
 }
 
 interface GenericSelectChain extends PromiseLike<Record<string, unknown>[]> {
@@ -74,26 +74,14 @@ function resolveTables(dialect: 'postgres' | 'mysql' | 'mssql' | 'sqlite' | 'tur
 } {
   switch (dialect) {
     case 'postgres':
-      return {
-        instances: pgInstances as unknown as InstancesTableLike,
-        history: pgHistory as unknown as HistoryTableLike,
-      };
+      return { instances: pgInstances, history: pgHistory };
     case 'mysql':
-      return {
-        instances: mysqlInstances as unknown as InstancesTableLike,
-        history: mysqlHistory as unknown as HistoryTableLike,
-      };
+      return { instances: mysqlInstances, history: mysqlHistory };
     case 'mssql':
-      return {
-        instances: mssqlInstances as unknown as InstancesTableLike,
-        history: mssqlHistory as unknown as HistoryTableLike,
-      };
+      return { instances: mssqlInstances, history: mssqlHistory };
     case 'sqlite':
     case 'turso':
-      return {
-        instances: sqliteInstances as unknown as InstancesTableLike,
-        history: sqliteHistory as unknown as HistoryTableLike,
-      };
+      return { instances: sqliteInstances, history: sqliteHistory };
   }
 }
 
