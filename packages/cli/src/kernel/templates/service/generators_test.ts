@@ -96,6 +96,31 @@ describe('generateServiceDenoJson', () => {
       }).endsWith('\n'),
     );
   });
+
+  it('emits only the active Drizzle engine adapter and database contracts when databaseDriver is drizzle', () => {
+    const sqliteConfig = JSON.parse(generateServiceDenoJson({
+      projectName: 'test-project',
+      serviceName: 'shop',
+      importMode: 'jsr',
+      hasDatabase: true,
+      dbEngine: 'sqlite',
+      databaseDriver: 'drizzle',
+    }));
+    assert('@netscript/database/contracts' in sqliteConfig.imports);
+    assert('@netscript/database-drizzle-sqlite' in sqliteConfig.imports);
+    assert(!('@netscript/database-drizzle-postgres' in sqliteConfig.imports));
+
+    const defaultPgConfig = JSON.parse(generateServiceDenoJson({
+      projectName: 'test-project',
+      serviceName: 'shop',
+      importMode: 'jsr',
+      hasDatabase: true,
+      databaseDriver: 'drizzle',
+    }));
+    assert('@netscript/database/contracts' in defaultPgConfig.imports);
+    assert('@netscript/database-drizzle-postgres' in defaultPgConfig.imports);
+    assert(!('@netscript/database-drizzle-sqlite' in defaultPgConfig.imports));
+  });
 });
 
 describe('service template rendering', () => {

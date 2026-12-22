@@ -7,7 +7,7 @@ import { eq, sql } from 'drizzle-orm';
 import { integer, sqliteTable, sqliteView, text } from 'drizzle-orm/sqlite-core';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
-import { defineDbSpace, unwrapDrizzle } from '../mod.ts';
+import { defineAppDatabase, defineDbSpace, sqlite, unwrapDrizzle } from '../mod.ts';
 import { createSqliteMigrationPort } from '../src/migrations/mod.ts';
 import { createTestSqliteDatabase } from '../src/testing/mod.ts';
 
@@ -239,3 +239,46 @@ Deno.test('zero-FFI proof: @netscript/database-drizzle-sqlite runs live under --
 function joinPath(dir: string, file: string): string {
   return `${dir}/${file}`;
 }
+
+Deno.test('sqlite proxy codecs hydrate timestamp_ms, timestamp, boolean, and json on select and returning', async () => {
+  const events = sqliteTable('codec__events', {
+    id: integer('id').primaryKey(),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
+    publishedAt: integer('published_at', { mode: 'timestamp' }),
+    active: integer('active', { mode: 'boolean' }).notNull(),
+    meta: text('meta', { mode: 'json' }).$type<{ readonly tag: string }>().notNull(),
+  });
+  const codecSpace = defineDbSpace('codec', { schema: { events } });
+  await using db = await defineAppDatabase({
+    target: sqlite({ connection: ':memory:' }),
+    space: codecSpace,
+  }).connect();
+  const createdAt = new Date('2026-12-22T12:34:56.789Z');
+  const publishedAt = new Date('2026-12-22T12:35:00.000Z');
+  await db.spaces.codec.execute(async (d) => {
+    await d.run(
+      sql`CREATE TABLE codec__events (id INTEGER PRIMARY KEY, created_at INTEGER NOT NULL, published_at INTEGER, active INTEGER NOT NULL, meta TEXT NOT NULL)`,
+    );
+    const [inserted] = await d.insert(events).values({
+      id: 1,
+      createdAt,
+      publishedAt,
+      active: true,
+      meta: { tag: 'live' },
+    }).returning();
+    assert(inserted?.createdAt instanceof Date, 'returning createdAt must be Date');
+    assertEquals(inserted.createdAt.toISOString(), createdAt.toISOString());
+    assert(inserted.publishedAt instanceof Date, 'returning publishedAt must be Date');
+    assertEquals(inserted.publishedAt.toISOString(), publishedAt.toISOString());
+    assertEquals(inserted.active, true);
+    assertEquals(inserted.meta, { tag: 'live' });
+
+    const [selected] = await d.select().from(events);
+    assert(selected?.createdAt instanceof Date, 'select createdAt must be Date');
+    assertEquals(selected.createdAt.toISOString(), createdAt.toISOString());
+    assert(selected.publishedAt instanceof Date, 'select publishedAt must be Date');
+    assertEquals(selected.publishedAt.toISOString(), publishedAt.toISOString());
+    assertEquals(selected.active, true);
+    assertEquals(selected.meta, { tag: 'live' });
+  });
+});

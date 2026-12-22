@@ -162,10 +162,22 @@ export function parseExpectedCatalogFromDdl(
         string,
         { readonly typeNorm: string; readonly notNull: boolean }
       >();
+      const pkCols = new Set<string>();
       for (const part of splitTopLevelComma(createBody)) {
         const trimmed = part.trim();
+        if (!trimmed) continue;
+        const pkConstraint =
+          /^(?:CONSTRAINT\s+["`[]?[^"`\]\s]+["`\]]?\s+)?PRIMARY\s+KEY\s*\(([^)]+)\)/i.exec(
+            trimmed,
+          );
+        if (pkConstraint) {
+          for (const rawCol of pkConstraint[1].split(',')) {
+            const col = rawCol.trim().replace(/^["`[]|["`\]]$/g, '');
+            if (col) pkCols.add(col);
+          }
+          continue;
+        }
         if (
-          !trimmed ||
           /^(?:CONSTRAINT|PRIMARY\s+KEY|UNIQUE|FOREIGN\s+KEY|CHECK|INDEX|KEY)\b/i.test(
             trimmed,
           )
@@ -181,6 +193,12 @@ export function parseExpectedCatalogFromDdl(
           notNull: /\bNOT\s+NULL\b/i.test(trimmed) ||
             /\bPRIMARY\s+KEY\b/i.test(trimmed),
         });
+      }
+      for (const pkCol of pkCols) {
+        const existing = cols.get(pkCol);
+        if (existing && !existing.notNull) {
+          cols.set(pkCol, { typeNorm: existing.typeNorm, notNull: true });
+        }
       }
       tables.set(createHead[1], cols);
       continue;

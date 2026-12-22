@@ -1,9 +1,35 @@
 import { DbError } from '@netscript/database/contracts';
 import type { DbHooks, DbQueryContext } from '@netscript/database-drizzle/hooks';
 import type { DbInstrumentation } from '@netscript/database-drizzle/telemetry';
+import {
+  bigintFromBlob,
+  booleanFromInteger,
+  bufferFromBinaryIfAvailable,
+  dateFromStoredMilliseconds,
+  dateFromStoredSeconds,
+  jsonFromBlob,
+  numericBigintFromValue,
+  numericTextFromValue,
+  refineSqliteCodecs,
+} from 'drizzle-orm/sqlite-core';
 import { drizzle, type SqliteRemoteDatabase } from 'drizzle-orm/sqlite-proxy';
 import { mapTursoError } from '../domain/errors.ts';
 import type { TursoConnectionPort } from '../ports/connection.ts';
+
+const TURSO_SQLITE_CODECS = refineSqliteCodecs({
+  integer: { normalize: Number },
+  'integer:boolean': { normalize: booleanFromInteger },
+  'integer:timestamp': { normalize: dateFromStoredSeconds },
+  'integer:timestamp_ms': { normalize: dateFromStoredMilliseconds },
+  real: { normalize: Number },
+  'text:json': { normalize: JSON.parse },
+  blob: { normalize: bufferFromBinaryIfAvailable },
+  'blob:json': { normalize: jsonFromBlob },
+  'blob:bigint': { normalize: bigintFromBlob },
+  numeric: { normalize: numericTextFromValue('libsql') },
+  'numeric:number': { normalize: Number },
+  'numeric:bigint': { normalize: numericBigintFromValue('libsql') },
+});
 
 /** Per-dispatch guard verifying transaction lifetime, hooks, telemetry, and error sanitization. */
 export interface TursoDispatchGuard {
@@ -160,13 +186,16 @@ export function createGuardedTursoDatabase(
     >;
   }
 
-  const db = drizzle({
-    get: getRow,
-    all: allRows,
-    run(sqlText: string, params: unknown[]) {
-      return dispatch(sqlText, () => connection.run(sqlText, params, guard.signal));
+  const db = drizzle(
+    {
+      get: getRow,
+      all: allRows,
+      run(sqlText: string, params: unknown[]) {
+        return dispatch(sqlText, () => connection.run(sqlText, params, guard.signal));
+      },
     },
-  });
+    { codecs: TURSO_SQLITE_CODECS },
+  );
 
   Object.defineProperty(db, 'transaction', {
     configurable: true,

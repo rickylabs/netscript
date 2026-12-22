@@ -1,0 +1,356 @@
+/**
+ * The shop stores and Better Auth sign-in on a real migrated and seeded database.
+ * Copied into a generated project's shop service and run against SQLite or PostgreSQL 18.
+ */
+import { assert, assertEquals } from 'jsr:@std/assert@^1';
+import { eq } from 'drizzle-orm';
+import { appSchema, db } from '@database';
+import { createDrizzleAccounts } from './adapters/drizzle-accounts.ts';
+import { createDrizzleCheckoutStore } from './adapters/drizzle-checkout-store.ts';
+import { createDrizzleProductStore } from './adapters/drizzle-product-store.ts';
+import { createDrizzleReportStore } from './adapters/drizzle-report-store.ts';
+import { createDrizzleShopStore } from './adapters/drizzle-shop-store.ts';
+import { createDrizzleStorefront } from './adapters/drizzle-storefront.ts';
+import { createMail } from './adapters/mail.ts';
+import { createSignIn } from './adapters/sign-in.ts';
+
+const { checkouts, customers, productVariants, sellers } = appSchema;
+
+const shopStore = createDrizzleShopStore(db);
+const productStore = createDrizzleProductStore(db);
+const reportStore = createDrizzleReportStore(db);
+const checkoutStore = createDrizzleCheckoutStore(db);
+const storefront = createDrizzleStorefront(db);
+const accounts = createDrizzleAccounts(db);
+
+function test(name: string, fn: () => Promise<void>) {
+  Deno.test({ name, fn, sanitizeOps: false, sanitizeResources: false });
+}
+
+async function getPrimarySeller() {
+  const [seller] = await db.spaces.app.execute((d) => d.select().from(sellers).limit(1));
+  assert(seller, 'Expected seeded primary seller');
+  return seller;
+}
+
+test('seeded shop data, storefront sorting/search, and report aggregates work', async () => {
+  const seller = await getPrimarySeller();
+  const ordersPage = await shopStore.orders(seller.id, {
+    page: 1,
+    limit: 10,
+    sortBy: 'createdAt',
+    sortOrder: 'desc',
+  });
+  assertEquals(ordersPage.total, 482);
+  assertEquals(ordersPage.data.length, 10);
+
+  const customersPage = await shopStore.customers(seller.id, {
+    page: 1,
+    limit: 20,
+    search: 'rossi',
+  });
+  assertEquals(customersPage.total, 1);
+  assertEquals(customersPage.data[0]?.email, 'maya.rossi@example.com');
+  assert(customersPage.data[0]!.orderCount > 0);
+
+  const ascCatalogue = await storefront.catalogue({
+    sort: 'price-asc',
+    page: 1,
+    limit: 20,
+    available: false,
+  });
+  const descCatalogue = await storefront.catalogue({
+    sort: 'price-desc',
+    page: 1,
+    limit: 20,
+    available: false,
+  });
+  assertEquals(ascCatalogue.total, 8);
+  assert(ascCatalogue.categories.length >= 4);
+  const minPrice = (p: typeof ascCatalogue.data[number]) =>
+    Math.min(...p.variants.map((v) => v.price));
+  assert(minPrice(ascCatalogue.data[0]!) <= minPrice(ascCatalogue.data.at(-1)!));
+  assert(minPrice(descCatalogue.data[0]!) >= minPrice(descCatalogue.data.at(-1)!));
+
+  const searched = await storefront.catalogue({
+    sort: 'name',
+    page: 1,
+    limit: 10,
+    search: 'OAK',
+    available: true,
+  });
+  assert(searched.data.some((p) => p.slug === 'form-oak-chair'));
+
+  const open = await reportStore.openOrders(
+    { id: seller.id, currency: seller.currency },
+    ['pending', 'awaiting_payment', 'paid'],
+  );
+  assert(open.length > 0);
+  for (const row of open) {
+    assert(row.orders > 0);
+    assert(Number.isFinite(Date.parse(row.oldest)));
+  }
+
+  const low = await reportStore.lowStock(seller.id, 10, 10);
+  assert(low.total > 0);
+});
+
+test('checkout reserve rolls back partial decrements on SoldOut, place keeps existing customer, and refund restores stock', async () => {
+  const seller = await getPrimarySeller();
+  const [inStockVariant, outOfStockVariant] = await db.spaces.app.execute(async (d) => {
+    const [a] = await d.select().from(productVariants).where(eq(productVariants.sku, 'CHAIR-OAK'));
+    const [b] = await d.select().from(productVariants).where(eq(productVariants.sku, 'THROW-MOSS'));
+    return [a!, b!] as const;
+  });
+  const initialOakStock = inStockVariant.stock;
+  assert(initialOakStock >= 5);
+  assertEquals(outOfStockVariant.stock, 0);
+
+  // 1. Multi-line reserve where second line is sold out must roll back line 1 stock decrement.
+  const soldOutToken = crypto.randomUUID();
+  const soldOutCheckout = await checkoutStore.create({
+    token: soldOutToken,
+    email: 'buyer@example.com',
+    shipping: { name: 'Buyer', address: '1 Main St', country: 'Switzerland' },
+    currency: seller.currency,
+    amount: inStockVariant.price * 2 + outOfStockVariant.price,
+    method: 'test',
+    lines: [
+      { variantId: inStockVariant.id, quantity: 2, unitPrice: inStockVariant.price },
+      { variantId: outOfStockVariant.id, quantity: 1, unitPrice: outOfStockVariant.price },
+    ],
+  });
+  // Duplicate create returns the same checkout idempotently.
+  const duplicateCheckout = await checkoutStore.create({
+    token: soldOutToken,
+    email: 'buyer@example.com',
+    shipping: { name: 'Buyer', address: '1 Main St', country: 'Switzerland' },
+    currency: seller.currency,
+    amount: inStockVariant.price * 2 + outOfStockVariant.price,
+    method: 'test',
+    lines: [
+      { variantId: inStockVariant.id, quantity: 2, unitPrice: inStockVariant.price },
+      { variantId: outOfStockVariant.id, quantity: 1, unitPrice: outOfStockVariant.price },
+    ],
+  });
+  assertEquals(duplicateCheckout.id, soldOutCheckout.id);
+
+  const reserveFailed = await checkoutStore.reserve(soldOutCheckout.id);
+  assert(typeof reserveFailed === 'object' && 'soldOut' in reserveFailed);
+  const [afterFailed] = await db.spaces.app.execute((d) =>
+    d.select({ stock: productVariants.stock }).from(productVariants).where(
+      eq(productVariants.id, inStockVariant.id),
+    )
+  );
+  assertEquals(afterFailed!.stock, initialOakStock);
+  assertEquals((await checkoutStore.find({ id: soldOutCheckout.id }))?.status, 'open');
+
+  // Release + close + unfinished touch
+  assertEquals(await checkoutStore.release(soldOutCheckout.id, 'open', 'Sold out'), true);
+  assertEquals(await checkoutStore.close(soldOutCheckout.id), true);
+
+  // 2. Full reserve -> pay -> place with existing customer email must NOT overwrite customer fields.
+  const [existingCustomer] = await db.spaces.app.execute((d) =>
+    d.select().from(customers).where(eq(customers.email, 'maya.rossi@example.com'))
+  );
+  assert(existingCustomer);
+
+  const okToken = crypto.randomUUID();
+  const okCheckout = await checkoutStore.create({
+    token: okToken,
+    email: existingCustomer.email,
+    shipping: { name: 'Different Shipping Name', address: '99 New Ave', country: 'Germany' },
+    currency: seller.currency,
+    amount: inStockVariant.price * 2,
+    method: 'test',
+    lines: [{ variantId: inStockVariant.id, quantity: 2, unitPrice: inStockVariant.price }],
+  });
+  assertEquals(await checkoutStore.reserve(okCheckout.id), true);
+  assertEquals(await checkoutStore.pay(okCheckout.id, 'pay-ref-1'), true);
+  const placedOrders = await checkoutStore.place(okCheckout.id);
+  assert(placedOrders && placedOrders.length === 1);
+  const placed = placedOrders[0]!;
+  assertEquals(placed.reference, `SO-${10_000 + placed.id}`);
+  assertEquals(placed.customer.name, existingCustomer.name);
+
+  const [customerAfterPlace] = await db.spaces.app.execute((d) =>
+    d.select().from(customers).where(eq(customers.id, existingCustomer.id))
+  );
+  assertEquals(customerAfterPlace!.name, existingCustomer.name);
+  assertEquals(customerAfterPlace!.address, existingCustomer.address);
+
+  const [stockAfterPlace] = await db.spaces.app.execute((d) =>
+    d.select({ stock: productVariants.stock }).from(productVariants).where(
+      eq(productVariants.id, inStockVariant.id),
+    )
+  );
+  assertEquals(stockAfterPlace!.stock, initialOakStock - 2);
+
+  // 3. Refund paid order negates amount and restores stock.
+  const refunded = await shopStore.refund(placed.id, 'paid');
+  assert(refunded);
+  assertEquals(refunded.status, 'refunded');
+  assertEquals(refunded.amount, -placed.amount);
+  const [stockAfterRefund] = await db.spaces.app.execute((d) =>
+    d.select({ stock: productVariants.stock }).from(productVariants).where(
+      eq(productVariants.id, inStockVariant.id),
+    )
+  );
+  assertEquals(stockAfterRefund!.stock, initialOakStock);
+
+  // 4. unfinished returns stale open checkouts and advances updatedAt.
+  const staleCheckout = await checkoutStore.create({
+    token: crypto.randomUUID(),
+    email: 'stale@example.com',
+    shipping: { name: 'Stale', address: '1 Old Rd', country: 'Austria' },
+    currency: seller.currency,
+    amount: inStockVariant.price,
+    method: 'test',
+    lines: [{ variantId: inStockVariant.id, quantity: 1, unitPrice: inStockVariant.price }],
+  });
+  const past = new Date(Date.now() - 60 * 60_000);
+  await db.spaces.app.execute((d) =>
+    d.update(checkouts).set({ updatedAt: past }).where(eq(checkouts.id, staleCheckout.id))
+  );
+  const foundStale = await checkoutStore.unfinished(new Date(Date.now() - 30 * 60_000));
+  assert(foundStale.includes(staleCheckout.id));
+  const [afterTouch] = await db.spaces.app.execute((d) =>
+    d.select({ updatedAt: checkouts.updatedAt }).from(checkouts).where(
+      eq(checkouts.id, staleCheckout.id),
+    )
+  );
+  assert(afterTouch!.updatedAt.getTime() > past.getTime());
+});
+
+test('product create/update enforces optimistic lock, stock floor at 0, and duplicate SKU returns null', async () => {
+  const seller = await getPrimarySeller();
+  const suffix = crypto.randomUUID().slice(0, 8);
+  const created = await productStore.create(seller.id, `test-bowl-${suffix}`, {
+    name: 'Test Bowl',
+    description: 'Hand-thrown stoneware bowl',
+    category: 'Tableware',
+    image: null,
+    variants: [
+      {
+        sku: `BOWL-${suffix}-1`,
+        name: 'Small',
+        price: 3200,
+        stock: 3,
+        forSale: true,
+      },
+    ],
+  });
+  assert(created);
+  assertEquals(created.version, 1);
+
+  // Stale version returns null.
+  const stale = await productStore.update(seller.id, {
+    id: created.id,
+    version: 99,
+    name: 'Stale',
+    description: created.description,
+    category: created.category,
+    image: null,
+    variants: [],
+    newVariants: [],
+  });
+  assertEquals(stale, null);
+
+  // Negative stockChange larger than current stock clamps to 0 without GREATEST().
+  const updated = await productStore.update(seller.id, {
+    id: created.id,
+    version: 1,
+    name: 'Test Bowl Updated',
+    description: created.description,
+    category: created.category,
+    image: null,
+    variants: [
+      {
+        id: created.variants[0]!.id,
+        sku: created.variants[0]!.sku,
+        name: 'Small',
+        price: 3400,
+        forSale: true,
+        stockChange: -50,
+      },
+    ],
+    newVariants: [
+      {
+        sku: `BOWL-${suffix}-2`,
+        name: 'Large',
+        price: 4800,
+        stock: 10,
+        forSale: true,
+      },
+    ],
+  });
+  assert(updated);
+  assertEquals(updated.version, 2);
+  assertEquals(updated.variants.length, 2);
+  assertEquals(updated.variants[0]!.stock, 0);
+
+  // Duplicate SKU returns null cleanly (DbError caught outside tx) and preserves version 2.
+  const duplicate = await productStore.update(seller.id, {
+    id: created.id,
+    version: 2,
+    name: 'Should Roll Back',
+    description: created.description,
+    category: created.category,
+    image: null,
+    variants: [],
+    newVariants: [
+      {
+        sku: 'CHAIR-OAK',
+        name: 'Conflict',
+        price: 1000,
+        stock: 1,
+        forSale: true,
+      },
+    ],
+  });
+  assertEquals(duplicate, null);
+  const reloaded = await productStore.find(seller.id, created.id);
+  assertEquals(reloaded?.version, 2);
+  assertEquals(reloaded?.name, 'Test Bowl Updated');
+});
+
+test('Better Auth sign-in via Drizzle space issues OTP, creates session, authenticates, and signs out', async () => {
+  const mail = createMail({ NETSCRIPT_CORS_ORIGINS: 'http://localhost:5173' });
+  const { signIn, authenticator } = await createSignIn({
+    database: db,
+    mail,
+    appName: 'test-shop',
+    key: (purpose) => Promise.resolve(`test-secret-key-at-least-32-chars-${purpose}`),
+    identify: accounts.identify,
+  });
+
+  await signIn.requestCode('owner@example.com');
+  const latest = mail.inbox.find((msg) => msg.to === 'owner@example.com');
+  assert(latest, 'Expected OTP message in local inbox');
+  const codeMatch = /\b(\d{6})\b/.exec(latest.text);
+  assert(codeMatch, `Expected 6-digit OTP code in: ${latest.text}`);
+
+  const signedIn = await signIn.signIn('owner@example.com', codeMatch[1]!);
+  assert(signedIn.accessToken.length > 0);
+
+  const makeReq = (token: string) => {
+    const headers = new Headers({ authorization: `Bearer ${token}` });
+    return {
+      method: 'GET',
+      path: '/api/v1/account',
+      header: (name: string) => headers.get(name) ?? undefined,
+      headers: () => headers,
+      cookie: () => undefined,
+    };
+  };
+
+  const authOk = await authenticator.authenticate(makeReq(signedIn.accessToken));
+  assertEquals(authOk.ok, true);
+  if (authOk.ok) {
+    assert(typeof authOk.principal.claims.session === 'string');
+    await signIn.signOut(String(authOk.principal.claims.session));
+  }
+
+  const authAfterSignOut = await authenticator.authenticate(makeReq(signedIn.accessToken));
+  assertEquals(authAfterSignOut.ok, false);
+});

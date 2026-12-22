@@ -16,7 +16,9 @@ on:
       - 'packages/telemetry/**'
       - 'packages/cli/src/kernel/adapters/plugin/**'
       - 'packages/cli/src/kernel/adapters/database/drizzle/**'
+      - 'packages/cli/src/kernel/adapters/starters/**'
       - 'packages/cli/src/kernel/application/database/**'
+      - 'packages/cli/src/kernel/assets/starters/**'
       - 'packages/cli/src/kernel/templates/aspire/helpers/**'
       - 'packages/cli/src/kernel/templates/database/**'
       - 'packages/cli/src/kernel/templates/drizzle/**'
@@ -25,7 +27,9 @@ on:
       - 'packages/cli/bin/netscript.ts'
       - 'packages/cli/tests/drizzle-w6-postgres_live_test.ts'
       - 'packages/cli/tests/drizzle-w7-cli_test.ts'
+      - 'packages/cli/tests/starters/drizzle-starters-postgres_live_test.ts'
       - 'packages/cli/e2e/src/application/gates/drizzle/**'
+      - 'packages/cli/e2e/src/application/gates/scaffold/showcase/**'
       - 'packages/cli/e2e/tests/drizzle-engine-matrix_test.ts'
       - 'deno.lock'
       - 'packages/cli/src/public/infra/jsr/**'
@@ -86,7 +90,8 @@ jobs:
             --allow-all --unstable-kv \
             packages/database-drizzle-postgres/tests/attribution_live_test.ts \
             packages/service/tests/drizzle-postgres-plugins_test.ts \
-            packages/cli/tests/drizzle-w6-postgres_live_test.ts
+            packages/cli/tests/drizzle-w6-postgres_live_test.ts \
+            packages/cli/tests/starters/drizzle-starters-postgres_live_test.ts
   drizzle-engine-matrix:
     runs-on: ubuntu-latest
     services:

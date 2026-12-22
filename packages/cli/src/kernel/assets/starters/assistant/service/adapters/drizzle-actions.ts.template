@@ -1,12 +1,16 @@
 /** Pending actions and atomic approval/refusal on the project database. */
-import type { PrismaClient } from '@database';
+import { and, desc, eq, gt, sql } from 'drizzle-orm';
+import { type AppDb, appSchema } from '@database';
 import {
   DeleteNoteActionInputSchema,
   PlanTaskActionInputSchema,
   SaveNoteActionInputSchema,
 } from '../../../../contracts/versions/v1/assistant.contract.ts';
 import type { ActionStore, DecideActionResult } from '../application/actions.ts';
-import { isPrismaError, scheduleToColumns, toAction } from './prisma-mappers.ts';
+import { inTx, isDbError } from './drizzle-db.ts';
+import { scheduleToColumns, toAction } from './drizzle-mappers.ts';
+
+const { actions, notes, tasks, threads, turns } = appSchema;
 
 class RollbackDecision extends Error {
   constructor(readonly outcome: DecideActionResult) {
@@ -14,30 +18,40 @@ class RollbackDecision extends Error {
   }
 }
 
-export function createPrismaActionStore(database: PrismaClient): ActionStore {
+export function createDrizzleActionStore(database: AppDb): ActionStore {
   return {
     async listPending(userId, now) {
-      const rows = await database.action.findMany({
-        where: { userId, status: 'pending', expiresAt: { gt: now } },
-        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-      });
+      const rows = await database.spaces.app.execute((d) =>
+        d.select()
+          .from(actions)
+          .where(
+            and(
+              eq(actions.userId, userId),
+              eq(actions.status, 'pending'),
+              gt(actions.expiresAt, now),
+            ),
+          )
+          .orderBy(desc(actions.createdAt), desc(actions.id))
+      );
       return rows.map((row) => toAction(row, now));
     },
 
     async propose(input, { expiresAt, now, defaultModel, resolveNextRun }) {
       try {
-        return await database.$transaction(async (tx) => {
+        return await inTx(database, async (d) => {
           // First write in the transaction: conditional update of Turn serializes with expiry/finish.
-          const activeClaim = await tx.turn.updateMany({
-            where: {
-              id: input.turnId,
-              status: 'running',
-              attempt: input.attempt,
-              claimExpiresAt: { gt: now },
-            },
-            data: { attempt: input.attempt },
-          });
-          if (activeClaim.count === 0) {
+          const [turn] = await d.update(turns)
+            .set({ attempt: input.attempt })
+            .where(
+              and(
+                eq(turns.id, input.turnId),
+                eq(turns.status, 'running'),
+                eq(turns.attempt, input.attempt),
+                gt(turns.claimExpiresAt, now),
+              ),
+            )
+            .returning({ id: turns.id, userId: turns.userId, threadId: turns.threadId });
+          if (!turn) {
             return {
               ok: false,
               reason: 'invalid-claim',
@@ -45,24 +59,26 @@ export function createPrismaActionStore(database: PrismaClient): ActionStore {
             } as const;
           }
 
-          const turn = await tx.turn.findUniqueOrThrow({
-            where: { id: input.turnId },
-            select: { id: true, userId: true, threadId: true },
-          });
-
           // A proposal that arrives twice for the same (turnId, toolCallId) returns the first one.
-          const existing = await tx.action.findFirst({
-            where: { turnId: input.turnId, toolCallId: input.toolCallId, userId: turn.userId },
-          });
+          const [existing] = await d.select()
+            .from(actions)
+            .where(
+              and(
+                eq(actions.turnId, input.turnId),
+                eq(actions.toolCallId, input.toolCallId),
+                eq(actions.userId, turn.userId),
+              ),
+            )
+            .limit(1);
           if (existing) {
             return { ok: true, action: toAction(existing, now) } as const;
           }
 
           const checkNoteVersion = async (noteId: string, baseVersion: number) => {
-            const note = await tx.note.findFirst({
-              where: { id: noteId, userId: turn.userId },
-              select: { title: true, version: true },
-            });
+            const [note] = await d.select({ title: notes.title, version: notes.version })
+              .from(notes)
+              .where(and(eq(notes.id, noteId), eq(notes.userId, turn.userId)))
+              .limit(1);
             if (!note) {
               return { ok: false, reason: 'not-found', message: 'Note not found.' } as const;
             }
@@ -96,10 +112,10 @@ export function createPrismaActionStore(database: PrismaClient): ActionStore {
               return { ok: false, reason: 'invalid-input', message: resolved.message } as const;
             }
             const targetThreadId = input.input.threadId ?? turn.threadId;
-            const thread = await tx.thread.findFirst({
-              where: { id: targetThreadId, userId: turn.userId },
-              select: { id: true },
-            });
+            const [thread] = await d.select({ id: threads.id })
+              .from(threads)
+              .where(and(eq(threads.id, targetThreadId), eq(threads.userId, turn.userId)))
+              .limit(1);
             if (!thread) {
               return { ok: false, reason: 'not-found', message: 'Thread not found.' } as const;
             }
@@ -110,8 +126,8 @@ export function createPrismaActionStore(database: PrismaClient): ActionStore {
             };
           }
 
-          const created = await tx.action.create({
-            data: {
+          const [created] = await d.insert(actions)
+            .values({
               id: crypto.randomUUID(),
               userId: turn.userId,
               threadId: turn.threadId,
@@ -123,15 +139,20 @@ export function createPrismaActionStore(database: PrismaClient): ActionStore {
               status: 'pending',
               expiresAt,
               createdAt: now,
-            },
-          });
-          return { ok: true, action: toAction(created, now) } as const;
+            })
+            .returning();
+          return { ok: true, action: toAction(created!, now) } as const;
         });
       } catch (error) {
-        if (isPrismaError(error, 'P2002')) {
-          const existing = await database.action.findUnique({
-            where: { turnId_toolCallId: { turnId: input.turnId, toolCallId: input.toolCallId } },
-          });
+        if (isDbError(error, 'db.constraint.unique')) {
+          const [existing] = await database.spaces.app.execute((d) =>
+            d.select()
+              .from(actions)
+              .where(
+                and(eq(actions.turnId, input.turnId), eq(actions.toolCallId, input.toolCallId)),
+              )
+              .limit(1)
+          );
           if (existing) return { ok: true, action: toAction(existing, now) } as const;
         }
         throw error;
@@ -145,23 +166,33 @@ export function createPrismaActionStore(database: PrismaClient): ActionStore {
       { now, defaultModel, isModelAvailable, resolveNextRun },
     ) {
       try {
-        return await database.$transaction(async (tx) => {
+        return await inTx(database, async (d) => {
           const nextStatus = decision === 'approve' ? 'done' : 'refused';
           // Conditional write ensures a pending action is decided at most once across concurrent calls.
-          const { count } = await tx.action.updateMany({
-            where: { id: actionId, userId, status: 'pending', expiresAt: { gt: now } },
-            data: {
+          const [action] = await d.update(actions)
+            .set({
               status: nextStatus,
               decidedAt: now,
               ...(decision === 'refuse' ? { resultText: 'Refused.' } : {}),
-            },
-          });
+            })
+            .where(
+              and(
+                eq(actions.id, actionId),
+                eq(actions.userId, userId),
+                eq(actions.status, 'pending'),
+                gt(actions.expiresAt, now),
+              ),
+            )
+            .returning();
 
-          if (count === 0) {
-            const existing = await tx.action.findFirst({
-              where: { id: actionId, userId },
-              select: { status: true, expiresAt: true },
-            });
+          if (!action) {
+            const [existing] = await d.select({
+              status: actions.status,
+              expiresAt: actions.expiresAt,
+            })
+              .from(actions)
+              .where(and(eq(actions.id, actionId), eq(actions.userId, userId)))
+              .limit(1);
             if (!existing) return { ok: false, reason: 'not-found' } as const;
             if (existing.status === 'pending' && existing.expiresAt.getTime() <= now.getTime()) {
               return { ok: false, reason: 'expired' } as const;
@@ -169,16 +200,15 @@ export function createPrismaActionStore(database: PrismaClient): ActionStore {
             return { ok: false, reason: 'already-decided' } as const;
           }
 
-          const action = await tx.action.findFirstOrThrow({ where: { id: actionId, userId } });
           if (decision === 'refuse') {
             return { ok: true, action: toAction(action, now) } as const;
           }
 
           const throwNoteConflictOrMissing = async (noteId: string): Promise<never> => {
-            const stillThere = await tx.note.findFirst({
-              where: { id: noteId, userId },
-              select: { id: true },
-            });
+            const [stillThere] = await d.select({ id: notes.id })
+              .from(notes)
+              .where(and(eq(notes.id, noteId), eq(notes.userId, userId)))
+              .limit(1);
             throw new RollbackDecision(
               stillThere
                 ? {
@@ -197,21 +227,27 @@ export function createPrismaActionStore(database: PrismaClient): ActionStore {
           if (action.toolName === 'save_note') {
             const parsed = SaveNoteActionInputSchema.parse(rawInput);
             if (parsed.noteId) {
-              const updated = await tx.note.updateMany({
-                where: { id: parsed.noteId, userId, version: parsed.baseVersion! },
-                data: {
+              const updated = await d.update(notes)
+                .set({
                   title: parsed.title,
                   body: parsed.body,
-                  version: { increment: 1 },
+                  version: sql`${notes.version} + 1`,
                   updatedAt: now,
-                },
-              });
-              if (updated.count === 0) await throwNoteConflictOrMissing(parsed.noteId);
+                })
+                .where(
+                  and(
+                    eq(notes.id, parsed.noteId),
+                    eq(notes.userId, userId),
+                    eq(notes.version, parsed.baseVersion!),
+                  ),
+                )
+                .returning({ id: notes.id });
+              if (updated.length === 0) await throwNoteConflictOrMissing(parsed.noteId);
               targetId = parsed.noteId;
               resultText = `Updated note "${parsed.title}".`;
             } else {
-              const created = await tx.note.create({
-                data: {
+              const [created] = await d.insert(notes)
+                .values({
                   id: crypto.randomUUID(),
                   userId,
                   title: parsed.title,
@@ -219,26 +255,32 @@ export function createPrismaActionStore(database: PrismaClient): ActionStore {
                   version: 1,
                   createdAt: now,
                   updatedAt: now,
-                },
-              });
-              targetId = created.id;
+                })
+                .returning({ id: notes.id });
+              targetId = created!.id;
               resultText = `Created note "${parsed.title}".`;
             }
           } else if (action.toolName === 'delete_note') {
             const parsed = DeleteNoteActionInputSchema.parse(rawInput);
-            const deleted = await tx.note.deleteMany({
-              where: { id: parsed.noteId, userId, version: parsed.baseVersion },
-            });
-            if (deleted.count === 0) await throwNoteConflictOrMissing(parsed.noteId);
+            const deleted = await d.delete(notes)
+              .where(
+                and(
+                  eq(notes.id, parsed.noteId),
+                  eq(notes.userId, userId),
+                  eq(notes.version, parsed.baseVersion),
+                ),
+              )
+              .returning({ id: notes.id });
+            if (deleted.length === 0) await throwNoteConflictOrMissing(parsed.noteId);
             targetId = parsed.noteId;
             resultText = 'Deleted note.';
           } else {
             const parsed = PlanTaskActionInputSchema.parse(rawInput);
             const threadId = parsed.threadId ?? action.threadId;
-            const thread = await tx.thread.findFirst({
-              where: { id: threadId, userId },
-              select: { id: true },
-            });
+            const [thread] = await d.select({ id: threads.id })
+              .from(threads)
+              .where(and(eq(threads.id, threadId), eq(threads.userId, userId)))
+              .limit(1);
             if (!thread) {
               throw new RollbackDecision({
                 ok: false,
@@ -262,8 +304,8 @@ export function createPrismaActionStore(database: PrismaClient): ActionStore {
                 message: resolved.message,
               });
             }
-            const created = await tx.task.create({
-              data: {
+            const [created] = await d.insert(tasks)
+              .values({
                 id: crypto.randomUUID(),
                 userId,
                 threadId,
@@ -275,18 +317,17 @@ export function createPrismaActionStore(database: PrismaClient): ActionStore {
                 nextRunAt: resolved.nextRunAt,
                 createdAt: now,
                 updatedAt: now,
-              },
-            });
-            targetId = created.id;
+              })
+              .returning({ id: tasks.id });
+            targetId = created!.id;
             resultText = `Planned task "${parsed.title}".`;
           }
 
-          await tx.action.updateMany({
-            where: { id: actionId, userId },
-            data: { targetId, resultText },
-          });
-          const finalRow = await tx.action.findFirstOrThrow({ where: { id: actionId, userId } });
-          return { ok: true, action: toAction(finalRow, now) } as const;
+          const [finalRow] = await d.update(actions)
+            .set({ targetId, resultText })
+            .where(and(eq(actions.id, actionId), eq(actions.userId, userId)))
+            .returning();
+          return { ok: true, action: toAction(finalRow!, now) } as const;
         });
       } catch (error) {
         if (error instanceof RollbackDecision) return error.outcome;

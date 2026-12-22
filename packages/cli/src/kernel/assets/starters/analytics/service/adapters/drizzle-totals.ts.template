@@ -1,0 +1,73 @@
+/** The totals of a day on the project database. */
+import { and, asc, eq } from 'drizzle-orm';
+import { type AppDb, appSchema } from '@database';
+import {
+  DeviceKindSchema,
+  EventKindSchema,
+} from '../../../../contracts/versions/v1/analytics.contract.ts';
+import type { TotalsStore } from '../application/totals.ts';
+import { summarizeDay } from '../domain/visits.ts';
+import { inTx } from './drizzle-db.ts';
+
+const { analyticsEvents, changedDays, dailyBreakdowns, dailyTotals, hourlyTotals, sites } =
+  appSchema;
+
+const CHUNK_SIZE = 250;
+
+export function createDrizzleTotalsStore(database: AppDb): TotalsStore {
+  return {
+    changedDays() {
+      return database.spaces.app.execute((d) =>
+        d.select({ siteId: changedDays.siteId, day: changedDays.day })
+          .from(changedDays)
+          .orderBy(asc(changedDays.day), asc(changedDays.siteId))
+      );
+    },
+
+    async rebuild(siteId, day) {
+      return await inTx(database, async (d) => {
+        // The site comes first. Nobody can remove it until the totals are written.
+        const touched = await d.update(sites)
+          .set({ totalsAt: new Date() })
+          .where(eq(sites.id, siteId))
+          .returning({ id: sites.id });
+        // Then the mark. From here on, new events of the day wait until the totals are written, and
+        // then they set a new mark. Whoever finds no mark has nothing to do.
+        const removed = await d.delete(changedDays)
+          .where(and(eq(changedDays.siteId, siteId), eq(changedDays.day, day)))
+          .returning({ siteId: changedDays.siteId });
+        if (touched.length === 0 || removed.length === 0) return false;
+
+        const events = await d.select()
+          .from(analyticsEvents)
+          .where(and(eq(analyticsEvents.siteId, siteId), eq(analyticsEvents.day, day)));
+        const { total, hourly, breakdowns } = summarizeDay(
+          day,
+          events.map((event) => ({
+            ...event,
+            kind: EventKindSchema.parse(event.kind),
+            device: DeviceKindSchema.parse(event.device),
+          })),
+        );
+
+        await d.delete(dailyTotals)
+          .where(and(eq(dailyTotals.siteId, siteId), eq(dailyTotals.day, day)));
+        await d.delete(hourlyTotals)
+          .where(and(eq(hourlyTotals.siteId, siteId), eq(hourlyTotals.day, day)));
+        await d.delete(dailyBreakdowns)
+          .where(and(eq(dailyBreakdowns.siteId, siteId), eq(dailyBreakdowns.day, day)));
+
+        await d.insert(dailyTotals).values({ siteId, ...total });
+        if (hourly.length > 0) {
+          await d.insert(hourlyTotals).values(hourly.map((row) => ({ siteId, ...row })));
+        }
+        for (let i = 0; i < breakdowns.length; i += CHUNK_SIZE) {
+          await d.insert(dailyBreakdowns).values(
+            breakdowns.slice(i, i + CHUNK_SIZE).map((row) => ({ siteId, ...row })),
+          );
+        }
+        return true;
+      });
+    },
+  };
+}

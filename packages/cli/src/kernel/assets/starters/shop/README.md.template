@@ -147,8 +147,8 @@ one app host; use a shared ownership store for a multi-host deployment.
 | Who may call a procedure | the `access` rule of the procedure in the contract |
 | Sign-in, codes, sessions and their limits | `services/shop/src/adapters/sign-in.ts` |
 | Email, and the text of the order confirmation | `services/shop/src/adapters/mail.ts` and `services/shop/src/adapters/order-mail.ts` |
-| How the shop reads and saves data | the files `prisma-*.ts` in `services/shop/src/adapters/` |
-| Tables and sample data | `database/{{dbEngine}}/schema/schema.prisma` and `database/{{dbEngine}}/scripts/seed.ts` |
+| How the shop reads and saves data | the files `drizzle-*.ts` in `services/shop/src/adapters/` |
+| Tables and sample data | `database/{{dbEngine}}/spaces/app/schema.ts` and `database/{{dbEngine}}/scripts/seed.ts` |
 | The calls from a page to the shop | `apps/{{appName}}/lib/shop.ts`, and `products.ts`, `reports.ts`, `storefront.ts`, `cart.ts` and `account.ts` in the same folder |
 | The pages of the storefront | `index.tsx`, `products/`, `cart.tsx`, `checkout.tsx` and `orders/` in `apps/{{appName}}/routes/` |
 | The look of the storefront | `apps/{{appName}}/assets/store.css` |
@@ -158,7 +158,7 @@ one app host; use a shared ownership store for a multi-host deployment.
 | The assistant and its tools | `ai/assistant/` |
 
 Change the contract first, then the service, then the page. After a change to the
-tables, run `deno task netscript db migrate` and `deno task netscript db generate`.
+tables, run `deno task netscript db generate` and `deno task netscript db migrate`.
 `deno task --cwd services/shop test` runs the tests of the shop service.
 
 ## Connect a payment provider

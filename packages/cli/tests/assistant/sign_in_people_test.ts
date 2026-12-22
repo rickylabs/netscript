@@ -1,4 +1,5 @@
 import { assert, assertEquals, assertRejects } from '@std/assert';
+import { join } from '@std/path';
 import { renderAssistant } from './rendered-assistant.ts';
 
 interface Mail {
@@ -33,68 +34,16 @@ interface LimitsModule {
   createPeopleGate(env: Record<string, string | undefined>): (email: string) => boolean | string;
 }
 
-type Row = Record<string, unknown>;
-type Where = Record<string, unknown>;
-
-function memoryDatabase() {
-  const value = (field: unknown) => field instanceof Date ? field.getTime() : field;
-  const passes = (field: unknown, rule: unknown): boolean => {
-    if (rule === null || typeof rule !== 'object' || rule instanceof Date) {
-      return value(field) === value(rule);
-    }
-    return Object.entries(rule).every(([operator, expected]) => {
-      const [left, right] = [value(field), value(expected)] as [number, number];
-      if (operator === 'equals') return left === right;
-      if (operator === 'not') return !passes(field, expected);
-      if (operator === 'in') return (expected as unknown[]).includes(field);
-      if (operator === 'lt') return left < right;
-      if (operator === 'lte') return left <= right;
-      if (operator === 'gt') return left > right;
-      if (operator === 'gte') return left >= right;
-      throw new Error(`Unsupported operator ${operator}`);
-    });
-  };
-  const matches = (row: Row, where: Where = {}): boolean =>
-    Object.entries(where).every(([key, rule]) => {
-      if (key === 'AND') return (rule as Where[]).every((part) => matches(row, part));
-      if (key === 'OR') return (rule as Where[]).some((part) => matches(row, part));
-      return passes(row[key], rule);
-    });
-  const table = () => {
-    let rows: Row[] = [];
-    const find = ({ where }: { where?: Where } = {}) =>
-      Promise.resolve(rows.filter((row) => matches(row, where)));
-    const remove = async (args: { where?: Where }) => {
-      const found = await find(args);
-      rows = rows.filter((row) => !found.includes(row));
-      return found;
+interface DatabaseTestModule {
+  readonly appSchema: { readonly authVerifications: Record<string, unknown> };
+  openTestDatabase(file: string): Promise<{
+    readonly spaces: {
+      readonly app: {
+        execute<T>(fn: (d: unknown) => Promise<T>): Promise<T>;
+      };
     };
-    const update = async ({ where, data }: { where: Where; data: Row }) =>
-      (await find({ where })).map((row) => Object.assign(row, data));
-    return {
-      create: ({ data }: { data: Row }) => {
-        const row = { id: crypto.randomUUID(), ...data };
-        rows.push(row);
-        return Promise.resolve(row);
-      },
-      findMany: find,
-      findFirst: async (args: { where: Where }) => (await find(args))[0] ?? null,
-      findUnique: async (args: { where: Where }) => (await find(args))[0] ?? null,
-      count: async (args: { where: Where }) => (await find(args)).length,
-      update: async (args: { where: Where; data: Row }) => (await update(args))[0] ?? null,
-      updateMany: async (args: { where: Where; data: Row }) => ({
-        count: (await update(args)).length,
-      }),
-      delete: async (args: { where: Where }) => (await remove(args))[0] ?? null,
-      deleteMany: async (args: { where: Where }) => ({ count: (await remove(args)).length }),
-    };
-  };
-  return {
-    authUser: table(),
-    authSession: table(),
-    authAccount: table(),
-    authVerification: table(),
-  };
+    close(): Promise<void>;
+  }>;
 }
 
 function fakeMail(): { mail: Mail; sentTo: string[] } {
@@ -139,50 +88,67 @@ Deno.test('production sign-in enforces ASSISTANT_PEOPLE through shared createSig
   const { createPeopleGate } = await assistant.load<LimitsModule>(
     'services/assistant/src/domain/limits.ts',
   );
+  const { appSchema, openTestDatabase } = await assistant.load<DatabaseTestModule>(
+    'database/mod.ts',
+  );
   const key = (purpose: string) => Promise.resolve(`${purpose}-`.padEnd(48, 'k'));
 
   // Without ASSISTANT_PEOPLE in production, requestCode refuses with no-email.
   {
-    const { mail, sentTo } = fakeMail();
-    const { signIn } = await createSignIn({
-      database: memoryDatabase(),
-      mail,
-      appName: 'my-assistant',
-      key,
-      identify: () => Promise.resolve(undefined),
-      allowEmail: createPeopleGate({ NODE_ENV: 'production' }),
-    });
-    const error = await assertRejects(() => signIn.requestCode('owner@example.com'), Error);
-    assertEquals('reason' in error ? error.reason : undefined, 'no-email');
-    assertEquals(sentTo, []);
+    const database = await openTestDatabase(join(assistant.root, 'closed.db'));
+    try {
+      const { mail, sentTo } = fakeMail();
+      const { signIn } = await createSignIn({
+        database,
+        mail,
+        appName: 'my-assistant',
+        key,
+        identify: () => Promise.resolve(undefined),
+        allowEmail: createPeopleGate({ NODE_ENV: 'production' }),
+      });
+      const error = await assertRejects(() => signIn.requestCode('owner@example.com'), Error);
+      assertEquals('reason' in error ? error.reason : undefined, 'no-email');
+      assertEquals(sentTo, []);
+    } finally {
+      await database.close();
+    }
   }
 
   // With ASSISTANT_PEOPLE, allowed addresses/domains receive codes; others get no email and cannot sign in.
   {
-    const { mail, sentTo } = fakeMail();
-    const database = memoryDatabase();
-    const { signIn } = await createSignIn({
-      database,
-      mail,
-      appName: 'my-assistant',
-      key,
-      identify: () => Promise.resolve(undefined),
-      allowEmail: createPeopleGate({
-        NODE_ENV: 'production',
-        ASSISTANT_PEOPLE: 'owner@example.com, @team.example',
-      }),
-    });
+    const database = await openTestDatabase(join(assistant.root, 'open.db'));
+    try {
+      const { mail, sentTo } = fakeMail();
+      const { signIn } = await createSignIn({
+        database,
+        mail,
+        appName: 'my-assistant',
+        key,
+        identify: () => Promise.resolve(undefined),
+        allowEmail: createPeopleGate({
+          NODE_ENV: 'production',
+          ASSISTANT_PEOPLE: 'owner@example.com, @team.example',
+        }),
+      });
 
-    const denied = await signIn.requestCode('stranger@other.example');
-    assertEquals(denied.expiresInMinutes, 10);
-    assertEquals(sentTo, []);
-    assertEquals((await database.authVerification.findMany()).length, 0);
+      const denied = await signIn.requestCode('stranger@other.example');
+      assertEquals(denied.expiresInMinutes, 10);
+      assertEquals(sentTo, []);
+      const verifications = await database.spaces.app.execute(async (d) =>
+        await (d as { select(): { from(t: unknown): Promise<unknown[]> } })
+          .select()
+          .from(appSchema.authVerifications)
+      );
+      assertEquals(verifications.length, 0);
 
-    await signIn.requestCode('sam@team.example');
-    assertEquals(sentTo, ['sam@team.example']);
-    const code = /Your code is (\d{6})\./.exec(mail.inbox[0]?.text ?? '')?.[1] ?? '';
-    assert(code.length === 6);
-    const session = await signIn.signIn('sam@team.example', code);
-    assert(session.accessToken.length > 0);
+      await signIn.requestCode('sam@team.example');
+      assertEquals(sentTo, ['sam@team.example']);
+      const code = /Your code is (\d{6})\./.exec(mail.inbox[0]?.text ?? '')?.[1] ?? '';
+      assert(code.length === 6);
+      const session = await signIn.signIn('sam@team.example', code);
+      assert(session.accessToken.length > 0);
+    } finally {
+      await database.close();
+    }
   }
 });

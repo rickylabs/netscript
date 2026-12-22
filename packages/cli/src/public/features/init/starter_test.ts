@@ -8,6 +8,8 @@ import {
 } from '@std/assert';
 import { walk } from '@std/fs';
 import { fromFileUrl, join, relative } from '@std/path';
+import { DatabaseSync } from 'node:sqlite';
+import { runKit } from '@netscript/database-drizzle/control-plane';
 import { StarterRegistry } from '../../../kernel/application/registries/starter-registry.ts';
 import { netscriptJsrSpecifier } from '../../../kernel/constants/jsr-specifiers.ts';
 import { ScaffoldValidationError } from '../../../kernel/domain/errors.ts';
@@ -18,6 +20,7 @@ import {
   ASSISTANT_STARTER,
   SHOP_STARTER,
 } from '../../../kernel/domain/scaffold/starters.ts';
+import { inspectDrizzleWorkspace } from '../../../kernel/adapters/database/drizzle/db-check-fast-path.ts';
 
 const repository = fromFileUrl(new URL('../../../../../../', import.meta.url));
 const defaults: InitOptions = {
@@ -62,9 +65,21 @@ async function netscript(entrypoint: string, ...args: string[]): Promise<string>
   return output;
 }
 
+async function runProjectCli(projectRoot: string, ...args: string[]): Promise<string> {
+  const result = await new Deno.Command(Deno.execPath(), {
+    args: ['run', '-A', join(repository, 'packages/cli/bin/netscript-dev.ts'), ...args],
+    cwd: projectRoot,
+    stdin: 'null',
+    stdout: 'piped',
+    stderr: 'piped',
+  }).output();
+  const output = new TextDecoder().decode(result.stdout);
+  assertEquals(result.code, 0, output + new TextDecoder().decode(result.stderr));
+  return output;
+}
+
 /** Run the tests that the service of a starter brings, as the owner of the project does. */
 async function testService(directory: string): Promise<void> {
-  // The type check needs the database client that the setup generates.
   const { code, stdout, stderr } = await new Deno.Command(Deno.execPath(), {
     args: ['test', '-A', '--no-check', '--no-lock', 'src/'],
     cwd: directory,
@@ -85,11 +100,283 @@ async function routesOutside(folder: string, routes: string): Promise<string[]> 
   return open.sort();
 }
 
-Deno.test('a starter fixes its service and database and rejects other choices', () => {
+/** Assert zero legacy Prisma files exist inside the starter's database or service folders. */
+async function assertNoPrismaStarterFiles(projectRoot: string): Promise<void> {
+  for (const dir of ['database', 'services']) {
+    const hits: string[] = [];
+    for await (
+      const entry of walk(join(projectRoot, dir), {
+        includeDirs: false,
+        skip: [/[\\/]node_modules$/],
+      })
+    ) {
+      const rel = relative(projectRoot, entry.path);
+      if (/prisma/i.test(rel)) hits.push(rel);
+    }
+    assertEquals(hits, [], `Unexpected Prisma files under ${dir}/: ${hits.join(', ')}`);
+  }
+}
+
+interface ExtractedTableMeta {
+  readonly name: string;
+  readonly schema?: string;
+  readonly columns: readonly {
+    readonly name: string;
+    readonly sqlType: string;
+    readonly notNull: boolean;
+    readonly primary: boolean;
+    readonly isUnique: boolean;
+  }[];
+  readonly primaryKeyCols: readonly string[];
+  readonly indexes: readonly string[];
+  readonly foreignKeys: readonly string[];
+}
+
+async function extractTableConfigs(
+  projectRoot: string,
+  engine: 'sqlite' | 'postgres',
+): Promise<readonly ExtractedTableMeta[]> {
+  const script = engine === 'postgres'
+    ? `
+      import { is } from 'drizzle-orm';
+      import { getTableConfig, PgTable } from 'drizzle-orm/pg-core';
+      import * as schema from './spaces/app/schema.ts';
+      const tables = Object.values(schema)
+        .filter((v) => is(v, PgTable))
+        .map((t) => {
+          const cfg = getTableConfig(t);
+          const pkCols = cfg.primaryKeys.length > 0
+            ? cfg.primaryKeys.flatMap((pk) => pk.columns.map((c) => c.name))
+            : cfg.columns.filter((c) => c.primary).map((c) => c.name);
+          const indexes = [
+            ...cfg.columns.filter((c) => c.isUnique).map((c) => 'U:' + c.name),
+            ...cfg.uniqueConstraints.map((u) => 'U:' + u.columns.map((c) => c.name).join(',')),
+            ...cfg.indexes.map((idx) =>
+              (idx.config.unique ? 'U:' : 'I:') +
+              idx.config.columns.map((c) => ('name' in c ? c.name : '')).join(',')
+            ),
+          ].sort();
+          const foreignKeys = cfg.foreignKeys.map((fk) => {
+            const ref = fk.reference();
+            const target = getTableConfig(ref.foreignTable).name;
+            const onDelete = (fk.onDelete ?? 'no action').toUpperCase();
+            return ref.columns.map((c) => c.name).join(',') + '->' + target + '(' +
+              ref.foreignColumns.map((c) => c.name).join(',') + '):' + onDelete;
+          }).sort();
+          return {
+            name: cfg.name,
+            schema: cfg.schema,
+            columns: cfg.columns.map((c) => ({
+              name: c.name,
+              sqlType: c.getSQLType(),
+              notNull: c.notNull,
+              primary: c.primary,
+              isUnique: c.isUnique,
+            })),
+            primaryKeyCols: pkCols,
+            indexes,
+            foreignKeys,
+          };
+        });
+      console.log(JSON.stringify(tables));
+    `
+    : `
+      import { is } from 'drizzle-orm';
+      import { getTableConfig, SQLiteTable } from 'drizzle-orm/sqlite-core';
+      import * as schema from './spaces/app/schema.ts';
+      const tables = Object.values(schema)
+        .filter((v) => is(v, SQLiteTable))
+        .map((t) => {
+          const cfg = getTableConfig(t);
+          const pkCols = cfg.primaryKeys.length > 0
+            ? cfg.primaryKeys.flatMap((pk) => pk.columns.map((c) => c.name))
+            : cfg.columns.filter((c) => c.primary).map((c) => c.name);
+          const indexes = [
+            ...cfg.columns.filter((c) => c.isUnique).map((c) => 'U:' + c.name),
+            ...cfg.uniqueConstraints.map((u) => 'U:' + u.columns.map((c) => c.name).join(',')),
+            ...cfg.indexes.map((idx) =>
+              (idx.config.unique ? 'U:' : 'I:') +
+              idx.config.columns.map((c) => ('name' in c ? c.name : '')).join(',')
+            ),
+          ].sort();
+          const foreignKeys = cfg.foreignKeys.map((fk) => {
+            const ref = fk.reference();
+            const target = getTableConfig(ref.foreignTable).name;
+            const onDelete = (fk.onDelete ?? 'no action').toUpperCase();
+            return ref.columns.map((c) => c.name).join(',') + '->' + target + '(' +
+              ref.foreignColumns.map((c) => c.name).join(',') + '):' + onDelete;
+          }).sort();
+          return {
+            name: cfg.name,
+            columns: cfg.columns.map((c) => ({
+              name: c.name,
+              sqlType: c.getSQLType(),
+              notNull: c.notNull,
+              primary: c.primary,
+              isUnique: c.isUnique,
+            })),
+            primaryKeyCols: pkCols,
+            indexes,
+            foreignKeys,
+          };
+        });
+      console.log(JSON.stringify(tables));
+    `;
+  const result = await new Deno.Command(Deno.execPath(), {
+    args: ['eval', '--no-lock', script],
+    cwd: join(projectRoot, 'database', engine),
+    stdin: 'null',
+    stdout: 'piped',
+    stderr: 'piped',
+  }).output();
+  const stdout = new TextDecoder().decode(result.stdout);
+  const stderr = new TextDecoder().decode(result.stderr);
+  assertEquals(result.code, 0, stdout + stderr);
+  return JSON.parse(stdout.trim()) as ExtractedTableMeta[];
+}
+
+/**
+ * Verify Drizzle Kit reports `no_changes` on unmodified `schema.ts` and, on SQLite,
+ * verify exact table/column/PK/unique/index/FK parity between `getTableConfig` and the
+ * live migrated SQLite database.
+ */
+async function verifyStarterSchemaParity(
+  projectRoot: string,
+  engine: 'sqlite' | 'postgres',
+  expectedTableCount: number,
+): Promise<void> {
+  const spaceDir = join(projectRoot, 'database', engine, 'spaces', 'app');
+  const [schemaSource, initSql, kitSnapshot] = await Promise.all([
+    Deno.readTextFile(join(spaceDir, 'schema.ts')),
+    Deno.readTextFile(join(spaceDir, 'migrations', '0001_init', 'migration.sql')),
+    Deno.readTextFile(join(spaceDir, 'migrations', '0001_init', 'snapshot.json')),
+  ]);
+
+  const offline = await inspectDrizzleWorkspace({ projectRoot });
+  assertEquals(offline.ok, true, JSON.stringify(offline.findings, null, 2));
+  assertEquals(offline.findings.length, 0);
+
+  const kitCheck = await runKit({
+    operation: 'generate',
+    dialect: engine,
+    space: 'app',
+    name: 'parity_noop',
+    schema: schemaSource,
+    migrations: {
+      '0001_init/migration.sql': initSql,
+      '0001_init/snapshot.json': kitSnapshot,
+    },
+  });
+  assertEquals(kitCheck.status, 'no_changes', JSON.stringify(kitCheck));
+
+  const tables = await extractTableConfigs(projectRoot, engine);
+  assertEquals(tables.length, expectedTableCount);
+
+  if (engine === 'postgres') {
+    for (const cfg of tables) {
+      assertEquals(cfg.schema, 'app');
+      assert(cfg.columns.length > 0, `Table ${cfg.name} must have columns`);
+    }
+    return;
+  }
+
+  await runProjectCli(projectRoot, 'db', 'migrate');
+  await runProjectCli(projectRoot, 'db', 'check', '--live');
+
+  const appsettings = JSON.parse(await Deno.readTextFile(join(projectRoot, 'appsettings.json')));
+  const dbPath = join(projectRoot, appsettings.NetScript.Databases.main.DataPath);
+  const sqlite = new DatabaseSync(dbPath, { readOnly: true });
+  try {
+    const liveTables = (sqlite.prepare(
+      `SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'app\\_\\_%' ESCAPE '\\' AND name <> 'app__ns_migrations' ORDER BY name`,
+    ).all() as { name: string }[]).map((r) => r.name);
+    assertEquals(
+      liveTables,
+      tables.map((t) => t.name).sort(),
+      'Migrated SQLite tables must match Drizzle schema tables exactly',
+    );
+
+    for (const cfg of tables) {
+      const colInfos = sqlite.prepare(`PRAGMA table_info("${cfg.name}")`).all() as {
+        name: string;
+        type: string;
+        notnull: number;
+        pk: number;
+      }[];
+      const byName = new Map(colInfos.map((c) => [c.name, c]));
+      assertEquals(colInfos.length, cfg.columns.length, `Column count mismatch on ${cfg.name}`);
+
+      const livePkCols = colInfos.filter((c) => c.pk > 0).sort((a, b) => a.pk - b.pk).map((c) =>
+        c.name
+      );
+      assertEquals(livePkCols, [...cfg.primaryKeyCols], `Primary key mismatch on ${cfg.name}`);
+
+      for (const col of cfg.columns) {
+        const live = byName.get(col.name);
+        assert(live, `Missing column ${cfg.name}.${col.name}`);
+        assertEquals(
+          live.type.toUpperCase(),
+          col.sqlType.toUpperCase(),
+          `Type mismatch on ${cfg.name}.${col.name}`,
+        );
+        const liveNotNull = live.notnull === 1 || live.pk > 0;
+        assertEquals(
+          liveNotNull,
+          col.notNull || col.primary || cfg.primaryKeyCols.includes(col.name),
+          `notNull mismatch on ${cfg.name}.${col.name}`,
+        );
+      }
+
+      const indexList = sqlite.prepare(`PRAGMA index_list("${cfg.name}")`).all() as {
+        name: string;
+        unique: number;
+        origin: string;
+      }[];
+      const liveIndexes = indexList
+        .filter((idx) => idx.origin !== 'pk')
+        .map((idx) => {
+          const cols = (sqlite.prepare(`PRAGMA index_info("${idx.name}")`).all() as {
+            seqno: number;
+            name: string;
+          }[]).sort((a, b) => a.seqno - b.seqno).map((c) => c.name);
+          return `${idx.unique ? 'U' : 'I'}:${cols.join(',')}`;
+        })
+        .sort();
+      assertEquals(liveIndexes, [...cfg.indexes], `Index mismatch on ${cfg.name}`);
+
+      const fkRows = sqlite.prepare(`PRAGMA foreign_key_list("${cfg.name}")`).all() as {
+        id: number;
+        seq: number;
+        table: string;
+        from: string;
+        to: string;
+        on_delete: string;
+      }[];
+      const liveFks = Map.groupBy(fkRows, (r) => r.id).values().map((group) => {
+        const sorted = group.toSorted((a, b) => a.seq - b.seq);
+        const target = sorted[0]!;
+        return `${sorted.map((r) => r.from).join(',')}->${target.table}(${
+          sorted.map((r) => r.to).join(',')
+        }):${target.on_delete.toUpperCase()}`;
+      }).toArray().sort();
+      assertEquals(liveFks, [...cfg.foreignKeys], `Foreign key mismatch on ${cfg.name}`);
+    }
+  } finally {
+    sqlite.close();
+  }
+}
+
+Deno.test('a starter fixes its service, database, and Drizzle driver and rejects other choices', () => {
   const options = applyStarter(SHOP_STARTER, defaults);
   assertEquals(
-    [options.serviceName, options.modelName, options.dbEngine, options.includeExampleService],
-    ['shop', 'Order', 'sqlite', true],
+    [
+      options.serviceName,
+      options.modelName,
+      options.dbEngine,
+      options.databaseDriver,
+      options.includeExampleService,
+    ],
+    ['shop', 'Order', 'sqlite', 'drizzle', true],
   );
   assertEquals(
     applyStarter(SHOP_STARTER, { ...defaults, dbEngine: 'postgres' }).dbEngine,
@@ -98,6 +385,7 @@ Deno.test('a starter fixes its service and database and rejects other choices', 
   for (
     const [invalid, message] of [
       [{ noAspire: true }, 'Remove --no-aspire'],
+      [{ databaseDriver: 'prisma' }, 'uses Drizzle. Remove --database-driver prisma.'],
       [{ dbEngine: 'none' }, '--db sqlite or --db postgres'],
       [{ dbEngine: 'mysql' }, '--db sqlite or --db postgres'],
       [{ serviceName: 'orders' }, 'uses the service "shop"'],
@@ -161,7 +449,7 @@ Deno.test('published starters import charts from the same release as the CLI', a
   }
 });
 
-Deno.test('init creates the complete shop under its current and its earlier name', async () => {
+Deno.test('init creates the complete Drizzle shop under its current and earlier name, with parity and db generate', async () => {
   const parent = join(repository, '.llm/tmp', `starter-${crypto.randomUUID()}`);
   try {
     const [shop, earlier] = await Promise.all(['shop', 'showcase'].map(async (from) => {
@@ -176,19 +464,12 @@ Deno.test('init creates the complete shop under its current and its earlier name
       };
     }));
     await checkAppFormat(shop.target);
+    await assertNoPrismaStarterFiles(shop.target);
     const read = (path: string) => Deno.readTextFile(join(shop.target, path));
     assert(shop.tasks.setup, 'The documented setup task must exist');
     assert(shop.tasks.netscript, 'The documented CLI task must exist');
-    // Published instructions pair `--from showcase` with this task name.
     assertEquals(earlier.tasks, { ...shop.tasks, 'showcase:setup': 'deno task setup' });
 
-    const schema = await read('database/sqlite/schema/schema.prisma');
-    const models = ['Seller', 'Product', 'ProductVariant', 'Customer', 'OrderGroup', 'Order'];
-    const checkout = ['Checkout', 'CheckoutLine'];
-    const accounts = ['SellerMember', 'AuthUser', 'AuthSession', 'AuthAccount', 'AuthVerification'];
-    for (const model of [...models, 'OrderLine', ...checkout, ...accounts]) {
-      assertEquals(schema.split(`model ${model} {`).length, 2, `One model ${model} is expected`);
-    }
     // Every page of the back office is behind the middleware that asks for a sign-in.
     assertEquals(await routesOutside('admin', join(shop.target, 'apps/portal/routes')), [
       '_app.tsx',
@@ -213,7 +494,6 @@ Deno.test('init creates the complete shop under its current and its earlier name
       await read('apps/portal/routes/admin/_middleware.ts'),
       'if (!account.seller)',
     );
-    // The activity belongs to one seller, for the writer and for the reader.
     const activity = '`/shop/sellers/${sellerId}/activity`';
     assertStringIncludes(await read('services/shop/src/adapters/record-activity.ts'), activity);
     assertStringIncludes(
@@ -222,7 +502,6 @@ Deno.test('init creates the complete shop under its current and its earlier name
     );
     const order = await read('apps/portal/routes/admin/orders/[id].tsx');
     assertStringIncludes(order, 'OrderFulfilment');
-    // The shop installs both the components and their styles in the customer's app.
     assertStringIncludes(
       await read('apps/portal/islands/SalesCharts.tsx'),
       '@netscript/charts/over-time',
@@ -244,7 +523,6 @@ Deno.test('init creates the complete shop under its current and its earlier name
     assertStringIncludes(cart, "mode='submit'");
     assertStringIncludes(cart, 'min={0}');
     assertStringIncludes(cart, 'max={line.available}');
-    // A new list or variant starts with the values for that address.
     const filters = await read('apps/portal/islands/CatalogueFilters.tsx');
     assertStringIncludes(filters, 'f-client-nav={false}');
     assertStringIncludes(filters, "defaultValue={query.search ?? ''}");
@@ -254,14 +532,21 @@ Deno.test('init creates the complete shop under its current and its earlier name
     const product = await read('apps/portal/routes/products/[slug].tsx');
     assertStringIncludes(product, 'key={selected.id}');
     assertStringIncludes(product, 'label={`${product.name}, ${selected.name}`}');
-    // The shop has its own pages, so the app does not ship the example pages of the scaffold.
     for (const path of ['routes/examples', 'routes/partials', 'routes/records', 'WEB-LAYER.md']) {
       await assertRejects(() => Deno.stat(join(shop.target, 'apps/portal', path)));
     }
     assertStringIncludes(await read('README.md'), 'Run `deno task setup`');
-    // PostgreSQL has to be asked to ignore the case of a search. SQLite does it by itself.
-    const store = 'services/shop/src/adapters/prisma-shop-store.ts';
-    assert(!(await read(store)).includes('mode:'));
+
+    // Engine-specific Drizzle helper & sign-in assertions.
+    const sqliteHelper = await read('services/shop/src/adapters/drizzle-db.ts');
+    assertStringIncludes(sqliteHelper, "LIKE ${`%${escapeLike(term)}%`} ESCAPE '\\\\'");
+    assert(!sqliteHelper.includes('ILIKE'));
+    assert(!sqliteHelper.includes('d.execute('));
+    const sqliteSignIn = await read('services/shop/src/adapters/sign-in.ts');
+    assertStringIncludes(sqliteSignIn, 'space: database.spaces.app');
+    assert(!sqliteSignIn.includes('modelName'));
+    assert(!sqliteSignIn.includes('PrismaClient'));
+
     await netscript(
       'netscript-dev.ts',
       'pg-shop',
@@ -275,31 +560,64 @@ Deno.test('init creates the complete shop under its current and its earlier name
       '--yes',
       '--no-git',
     );
-    assertStringIncludes(
-      await Deno.readTextFile(join(parent, 'pg-shop', store)),
-      "contains: search, mode: 'insensitive' as const",
+    const pgRoot = join(parent, 'pg-shop');
+    await assertNoPrismaStarterFiles(pgRoot);
+    const pgHelper = await Deno.readTextFile(
+      join(pgRoot, 'services/shop/src/adapters/drizzle-db.ts'),
     );
-    assertStringIncludes(
-      await Deno.readTextFile(join(parent, 'pg-shop/services/shop/src/adapters/sign-in.ts')),
-      "provider: 'postgresql'",
-    );
+    assertStringIncludes(pgHelper, 'ILIKE');
+    assertStringIncludes(pgHelper, 'SET TRANSACTION ISOLATION LEVEL REPEATABLE READ');
+    const pgSteps = await Deno.readTextFile(join(pgRoot, 'starter/steps.ts'));
+    assertStringIncludes(pgSteps, 'ConnectionStrings__main');
+    assert(!pgSteps.includes("'postgres' === 'postgres'"));
+
     const setup = await read('starter/setup.ts');
     for (const plugin of ['workers', 'sagas', 'triggers', 'streams']) {
       assertStringIncludes(setup, `'${plugin}'`);
     }
-    // The local inbox shows sign-in codes, so the development server stays on this computer.
     const vite = await read('apps/portal/vite.config.ts');
     assertStringIncludes(vite, "const host = env.NETSCRIPT_VITE_HOST ?? '127.0.0.1';");
     assertStringIncludes(vite, "'import.meta.env.NETSCRIPT_VITE_HOST': JSON.stringify(host)");
     assert(!vite.includes('0.0.0.0'));
-    // The shop signs people in by itself.
     assert(!setup.includes("'auth'"));
-    assertStringIncludes(await read('services/shop/src/adapters/sign-in.ts'), "provider: 'sqlite'");
     assertStringIncludes(await read('contracts/versions/v1/mod.ts'), 'shop: ShopV1');
+
+    // Verify full Drizzle schema parity & no_changes on both SQLite (live migrated) and Postgres.
+    await verifyStarterSchemaParity(shop.target, 'sqlite', 14);
+    await verifyStarterSchemaParity(pgRoot, 'postgres', 14);
+
+    // Verify incremental `edit schema.ts -> db generate -> db migrate -> db check --live` workflow.
+    const schemaPath = join(shop.target, 'database/sqlite/spaces/app/schema.ts');
+    const origSchema = await Deno.readTextFile(schemaPath);
+    const updatedSchema = origSchema.replace(
+      "currency: text('currency').notNull(),",
+      "currency: text('currency').notNull(),\n  note: text('note'),",
+    );
+    assert(updatedSchema !== origSchema);
+    await Deno.writeTextFile(schemaPath, updatedSchema);
+    await runProjectCli(shop.target, 'db', 'generate', '--name', 'add_note');
+    await runProjectCli(shop.target, 'db', 'migrate');
+    await runProjectCli(shop.target, 'db', 'check');
+    await runProjectCli(shop.target, 'db', 'check', '--live');
+    const shopAppsettings = JSON.parse(await read('appsettings.json'));
+    const sqliteDb = new DatabaseSync(
+      join(shop.target, shopAppsettings.NetScript.Databases.main.DataPath),
+      { readOnly: true },
+    );
+    try {
+      const cols = sqliteDb.prepare('PRAGMA table_info("app__sellers")').all() as {
+        name: string;
+      }[];
+      assert(
+        cols.some((c) => c.name === 'note'),
+        'Expected generated column `note` on app__sellers',
+      );
+    } finally {
+      sqliteDb.close();
+    }
 
     await testService(join(shop.target, 'services/shop'));
 
-    // Storefront and back office share a brand. Page titles keep the project name.
     assertStringIncludes(await read('apps/portal/routes/_layout.tsx'), '>Forma</span>');
     assertStringIncludes(await read('apps/portal/routes/admin/index.tsx'), 'Overview | my-shop');
     assertStringIncludes(await read('apps/portal/static/pictures/studio.svg'), 'data:image/jpeg');
@@ -318,7 +636,7 @@ Deno.test('init creates the complete shop under its current and its earlier name
     );
     const sampleName = /northwind/i;
     const leftovers: string[] = [];
-    const skip = [/[\\/]node_modules$/, /[\\/]my-shop[\\/](?:packages|plugins)$/];
+    const skip = [/[\\/]node_modules$/, /[\\/]my-shop[\\/](?:packages|plugins)$/, /[\\/]\.data$/];
     for await (const entry of walk(shop.target, { includeDirs: false, skip })) {
       const path = relative(shop.target, entry.path);
       if (
@@ -333,7 +651,7 @@ Deno.test('init creates the complete shop under its current and its earlier name
   }
 });
 
-Deno.test('init creates the complete analytics app for both databases', async () => {
+Deno.test('init creates the complete Drizzle analytics app for both databases with schema parity', async () => {
   const parent = join(repository, '.llm/tmp', `starter-${crypto.randomUUID()}`);
   try {
     await Promise.all(['sqlite', 'postgres'].map((engine) => {
@@ -347,19 +665,14 @@ Deno.test('init creates the complete analytics app for both databases', async ()
     }));
     await checkAppFormat(join(parent, 'sqlite'));
     const read = (path: string) => Deno.readTextFile(join(parent, path));
-    for (
-      const [engine, provider, isolation] of [
-        ['sqlite', 'sqlite', 'Serializable'],
-        ['postgres', 'postgresql', 'RepeatableRead'],
-      ]
-    ) {
+    for (const engine of ['sqlite', 'postgres'] as const) {
+      await assertNoPrismaStarterFiles(join(parent, engine));
       const source = `${engine}/services/analytics/src/adapters`;
-      assertStringIncludes(await read(`${source}/sign-in.ts`), `provider: '${provider}'`);
-      assertStringIncludes(await read(`${source}/prisma-reports.ts`), `'${isolation}'`);
-      const schema = await read(`${engine}/database/${engine}/schema/schema.prisma`);
-      for (const model of ['Workspace', 'Site', 'AnalyticsEvent', 'DailyTotal', 'AuthUser']) {
-        assertEquals(schema.split(`model ${model} {`).length, 2, `One model ${model} is expected`);
-      }
+      assertStringIncludes(await read(`${source}/sign-in.ts`), 'space: database.spaces.app');
+      const helper = await read(`${source}/drizzle-db.ts`);
+      assertEquals(helper.includes('REPEATABLE READ'), engine === 'postgres');
+      assertEquals(helper.includes('d.execute('), engine === 'postgres');
+      await verifyStarterSchemaParity(join(parent, engine), engine, 16);
     }
 
     assertEquals(
@@ -375,7 +688,6 @@ Deno.test('init creates the complete analytics app for both databases', async ()
       '>Relay</span>',
     );
     assertStringIncludes(await read('sqlite/apps/portal/islands/TrafficCharts.tsx'), 'setCompare');
-    // Rankings and the lists in the live report keep their columns on a phone.
     const app = 'sqlite/apps/portal';
     for (
       const [file, count] of [
@@ -386,7 +698,6 @@ Deno.test('init creates the complete analytics app for both databases', async ()
     ) {
       assertEquals((await read(`${app}/${file}`)).split("layout='row'").length - 1, count);
     }
-    // Every page of a workspace is behind the middleware that asks for a sign-in.
     assertEquals(await routesOutside('workspaces', join(parent, 'sqlite/apps/portal/routes')), [
       '_app.tsx',
       '_layout.tsx',
@@ -400,7 +711,6 @@ Deno.test('init creates the complete analytics app for both databases', async ()
     assertStringIncludes(await read('sqlite/README.md'), 'Run `deno task setup`');
     assertStringIncludes(await read('sqlite/apps/portal/vite.config.ts'), "?? '127.0.0.1';");
 
-    // The setup puts the background files at the same place in the project.
     const setup = await read('sqlite/starter/setup.ts');
     const resources = join(parent, 'sqlite/starter/resources');
     for await (const { path } of walk(resources, { includeDirs: false })) {
@@ -412,7 +722,7 @@ Deno.test('init creates the complete analytics app for both databases', async ()
   }
 });
 
-Deno.test('init creates the complete assistant app for both databases', async () => {
+Deno.test('init creates the complete Drizzle assistant app for both databases with schema parity', async () => {
   const parent = join(repository, '.llm/tmp', `starter-${crypto.randomUUID()}`);
   try {
     await Promise.all(['sqlite', 'postgres'].map((engine) => {
@@ -426,16 +736,13 @@ Deno.test('init creates the complete assistant app for both databases', async ()
     }));
     await checkAppFormat(join(parent, 'sqlite'));
     const read = (path: string) => Deno.readTextFile(join(parent, path));
-    for (const [engine, provider] of [['sqlite', 'sqlite'], ['postgres', 'postgresql']]) {
+    for (const engine of ['sqlite', 'postgres'] as const) {
+      await assertNoPrismaStarterFiles(join(parent, engine));
       const source = `${engine}/services/assistant/src/adapters`;
-      assertStringIncludes(await read(`${source}/sign-in.ts`), `provider: '${provider}'`);
-      // SQLite ignores the case of a search by itself.
-      const search = await read(`${source}/prisma-notes.ts`);
-      assertEquals(search.includes("mode: 'insensitive'"), engine === 'postgres');
-      const schema = await read(`${engine}/database/${engine}/schema/schema.prisma`);
-      for (const model of ['Thread', 'Turn', 'Action', 'Note', 'Task', 'AuthUser']) {
-        assertEquals(schema.split(`model ${model} {`).length, 2, `One model ${model} is expected`);
-      }
+      assertStringIncludes(await read(`${source}/sign-in.ts`), 'space: database.spaces.app');
+      const helper = await read(`${source}/drizzle-db.ts`);
+      assertEquals(helper.includes('ILIKE'), engine === 'postgres');
+      await verifyStarterSchemaParity(join(parent, engine), engine, 10);
     }
 
     assertEquals(
@@ -451,7 +758,6 @@ Deno.test('init creates the complete assistant app for both databases', async ()
       '>Cove</span>',
     );
     assertStringIncludes(await read('sqlite/apps/portal/static/cove.svg'), '<svg');
-    // Every page of a chat, a note or a task is behind the middleware that asks for a sign-in.
     assertEquals(await routesOutside('(signed-in)', join(parent, 'sqlite/apps/portal/routes')), [
       '_app.tsx',
       '_layout.tsx',
@@ -464,7 +770,6 @@ Deno.test('init creates the complete assistant app for both databases', async ()
     assertStringIncludes(await read('sqlite/README.md'), 'Run `deno task setup`');
     assertStringIncludes(await read('sqlite/apps/portal/vite.config.ts'), "?? '127.0.0.1';");
 
-    // The setup puts the background files at the same place in the project.
     const setup = await read('sqlite/starter/setup.ts');
     const resources = join(parent, 'sqlite/starter/resources');
     for await (const { path } of walk(resources, { includeDirs: false })) {
@@ -494,7 +799,6 @@ Deno.test('a dry run plans the example service and the starter and writes nothin
   const [service, ...starters] = await Promise.all(plans);
   assert(service.totals.filesCreated > 200, `${service.totals.filesCreated} files planned`);
   for (const starter of starters) {
-    // A starter is the service project with its own files.
     assert(starter.totals.filesCreated > service.totals.filesCreated);
     assert(starter.nextSteps.includes('deno task setup'));
   }

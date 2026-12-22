@@ -3,13 +3,14 @@
  * Copied into a generated project's assistant service and run on a copy of the database.
  */
 import { assert, assertEquals } from 'jsr:@std/assert@^1';
-import { db } from '@database';
-import { createPrismaActionStore } from './adapters/prisma-actions.ts';
-import { createPrismaNoteStore } from './adapters/prisma-notes.ts';
-import { createPrismaTaskStore } from './adapters/prisma-tasks.ts';
-import { createPrismaThreadStore } from './adapters/prisma-threads.ts';
-import { createPrismaTurnStore } from './adapters/prisma-turns.ts';
-import { createPrismaUsageStore } from './adapters/prisma-usage.ts';
+import { and, count, eq } from 'drizzle-orm';
+import { appSchema, appSpace, db } from '@database';
+import { createDrizzleActionStore } from './adapters/drizzle-actions.ts';
+import { createDrizzleNoteStore } from './adapters/drizzle-notes.ts';
+import { createDrizzleTaskStore } from './adapters/drizzle-tasks.ts';
+import { createDrizzleThreadStore } from './adapters/drizzle-threads.ts';
+import { createDrizzleTurnStore } from './adapters/drizzle-turns.ts';
+import { createDrizzleUsageStore } from './adapters/drizzle-usage.ts';
 import { createActions } from './application/actions.ts';
 import { createNotes } from './application/notes.ts';
 import { createTasks } from './application/tasks.ts';
@@ -18,13 +19,22 @@ import { createTurns, type ModelCatalog } from './application/turns.ts';
 import { createUsage } from './application/usage.ts';
 import { nextTaskRun, resolveTaskNextRun } from './domain/schedule.ts';
 
-const database = await db.getClient();
-const threadStore = createPrismaThreadStore(database);
-const turnStore = createPrismaTurnStore(database);
-const actionStore = createPrismaActionStore(database);
-const noteStore = createPrismaNoteStore(database);
-const taskStore = createPrismaTaskStore(database);
-const usageStore = createPrismaUsageStore(database);
+const {
+  actions: actionsTable,
+  authUsers,
+  notes: notesTable,
+  tasks: tasksTable,
+  threads: threadsTable,
+  tokenUses,
+  turns: turnsTable,
+} = appSchema;
+
+const threadStore = createDrizzleThreadStore(db);
+const turnStore = createDrizzleTurnStore(db);
+const actionStore = createDrizzleActionStore(db);
+const noteStore = createDrizzleNoteStore(db);
+const taskStore = createDrizzleTaskStore(db);
+const usageStore = createDrizzleUsageStore(db);
 
 const models: ModelCatalog = {
   list: () => [{ id: 'local:test', name: 'Local test model', provider: 'local' }],
@@ -45,23 +55,33 @@ const tasks = createTasks({
 });
 const usage = createUsage(usageStore, 200_000);
 
-/** Keep the Prisma connection open between tests. */
+/** Keep the database connection open between tests. */
 function test(name: string, fn: () => Promise<void>) {
   Deno.test({ name, fn, sanitizeOps: false, sanitizeResources: false });
+}
+
+async function countRows(
+  work: (d: Parameters<Parameters<typeof db.spaces.app.execute>[0]>[0]) => Promise<{ total: number | string }[]>,
+): Promise<number> {
+  const [row] = await db.spaces.app.execute(work);
+  return Number(row?.total ?? 0);
 }
 
 async function newPerson() {
   const id = crypto.randomUUID();
   const user = { id, name: id, email: `${id}@example.com` };
-  await database.authUser.create({ data: user });
+  await db.spaces.app.execute((d) => d.insert(authUsers).values(user));
   return user;
 }
 
 async function newThread(userId: string) {
   const id = crypto.randomUUID();
-  return await database.thread.create({
-    data: { id, userId, title: `Thread ${id.slice(0, 6)}`, busyTurnId: null },
-  });
+  const [row] = await db.spaces.app.execute((d) =>
+    d.insert(threadsTable)
+      .values({ id, userId, title: `Thread ${id.slice(0, 6)}`, busyTurnId: null })
+      .returning()
+  );
+  return row!;
 }
 
 function errorNames(results: PromiseSettledResult<unknown>[]): string[] {
@@ -91,7 +111,12 @@ test('two messages at once in one thread: one succeeds and the other gets CONFLI
     const errs = errorNames(results);
     assertEquals(ok.length, 1);
     assertEquals(errs, ['AssistantConflictError']);
-    assertEquals(await database.turn.count({ where: { threadId: thread.id } }), 1);
+    assertEquals(
+      await countRows((d) =>
+        d.select({ total: count() }).from(turnsTable).where(eq(turnsTable.threadId, thread.id))
+      ),
+      1,
+    );
   }
 });
 
@@ -126,9 +151,11 @@ test('two real claims of one turn at the same time: exactly one succeeds with at
     if (winners[0] && winners[0].claimed) assertEquals(winners[0].attempt, 1);
     if (losers[0] && !losers[0].claimed) assertEquals(losers[0].status, 'running');
 
-    const turnRow = await database.turn.findUniqueOrThrow({ where: { id: created.turn.id } });
-    assertEquals(turnRow.status, 'running');
-    assertEquals(turnRow.attempt, 1);
+    const [turnRow] = await db.spaces.app.execute((d) =>
+      d.select().from(turnsTable).where(eq(turnsTable.id, created.turn.id)).limit(1)
+    );
+    assertEquals(turnRow!.status, 'running');
+    assertEquals(turnRow!.attempt, 1);
   }
 });
 
@@ -159,17 +186,21 @@ test('claim and expiry at once always leave turn and thread consistent', async (
       turnStore.expire(expiredAt),
     ]);
 
-    const turnRow = await database.turn.findUniqueOrThrow({ where: { id: turnId } });
-    const threadRow = await database.thread.findUniqueOrThrow({ where: { id: thread.id } });
+    const [turnRow] = await db.spaces.app.execute((d) =>
+      d.select().from(turnsTable).where(eq(turnsTable.id, turnId)).limit(1)
+    );
+    const [threadRow] = await db.spaces.app.execute((d) =>
+      d.select().from(threadsTable).where(eq(threadsTable.id, thread.id)).limit(1)
+    );
     if (claimRes.claimed) {
-      assertEquals(turnRow.status, 'running');
-      assertEquals(turnRow.attempt, 1);
-      assertEquals(threadRow.busyTurnId, turnId);
+      assertEquals(turnRow!.status, 'running');
+      assertEquals(turnRow!.attempt, 1);
+      assertEquals(threadRow!.busyTurnId, turnId);
     } else {
-      assert(expireRes.expired >= 1 || turnRow.status === 'failed');
-      assertEquals(turnRow.status, 'failed');
-      assertEquals(turnRow.errorReason, 'interrupted');
-      assertEquals(threadRow.busyTurnId, null);
+      assert(expireRes.expired >= 1 || turnRow!.status === 'failed');
+      assertEquals(turnRow!.status, 'failed');
+      assertEquals(turnRow!.errorReason, 'interrupted');
+      assertEquals(threadRow!.busyTurnId, null);
     }
   }
 });
@@ -221,12 +252,21 @@ test('finish after a lost claim is refused and leaves the turn failed', async ()
   );
   assertEquals(lateFinish.finished, false);
 
-  const row = await database.turn.findUniqueOrThrow({ where: { id: created.turn.id } });
-  const threadRow = await database.thread.findUniqueOrThrow({ where: { id: thread.id } });
-  assertEquals(row.status, 'failed');
-  assertEquals(row.errorReason, 'interrupted');
-  assertEquals(threadRow.busyTurnId, null);
-  assertEquals(await database.tokenUse.count({ where: { turnId: created.turn.id } }), 0);
+  const [row] = await db.spaces.app.execute((d) =>
+    d.select().from(turnsTable).where(eq(turnsTable.id, created.turn.id)).limit(1)
+  );
+  const [threadRow] = await db.spaces.app.execute((d) =>
+    d.select().from(threadsTable).where(eq(threadsTable.id, thread.id)).limit(1)
+  );
+  assertEquals(row!.status, 'failed');
+  assertEquals(row!.errorReason, 'interrupted');
+  assertEquals(threadRow!.busyTurnId, null);
+  assertEquals(
+    await countRows((d) =>
+      d.select({ total: count() }).from(tokenUses).where(eq(tokenUses.turnId, created.turn.id))
+    ),
+    0,
+  );
 });
 
 test('stop and finish at once leave one terminal state, and repeating finish for the same attempt is idempotent', async () => {
@@ -301,12 +341,21 @@ test('stop and finish at once leave one terminal state, and repeating finish for
     );
     assertEquals(wrongAttempt.finished, false);
 
-    const turnRow = await database.turn.findUniqueOrThrow({ where: { id: created.turn.id } });
-    const threadRow = await database.thread.findUniqueOrThrow({ where: { id: thread.id } });
-    assertEquals(turnRow.status, 'done');
-    assertEquals(turnRow.partsText, JSON.stringify([{ type: 'text', text: 'Finished text' }]));
-    assertEquals(threadRow.busyTurnId, null);
-    assertEquals(await database.tokenUse.count({ where: { turnId: created.turn.id } }), 1);
+    const [turnRow] = await db.spaces.app.execute((d) =>
+      d.select().from(turnsTable).where(eq(turnsTable.id, created.turn.id)).limit(1)
+    );
+    const [threadRow] = await db.spaces.app.execute((d) =>
+      d.select().from(threadsTable).where(eq(threadsTable.id, thread.id)).limit(1)
+    );
+    assertEquals(turnRow!.status, 'done');
+    assertEquals(turnRow!.partsText, JSON.stringify([{ type: 'text', text: 'Finished text' }]));
+    assertEquals(threadRow!.busyTurnId, null);
+    assertEquals(
+      await countRows((d) =>
+        d.select({ total: count() }).from(tokenUses).where(eq(tokenUses.turnId, created.turn.id))
+      ),
+      1,
+    );
   }
 });
 
@@ -346,7 +395,12 @@ test('TokenUse survives thread removal for usage report and daily limit', async 
   // Delete the thread; TokenUse must remain intact.
   const removed = await threadStore.remove(person.id, thread.id);
   assertEquals(removed, { ok: true });
-  assertEquals(await database.turn.count({ where: { userId: person.id } }), 0);
+  assertEquals(
+    await countRows((d) =>
+      d.select({ total: count() }).from(turnsTable).where(eq(turnsTable.userId, person.id))
+    ),
+    0,
+  );
 
   const report = await createUsage(usageStore, 200_000, () => t0).get(person.id, 7);
   assertEquals(report.today.used, 210_000);
@@ -491,19 +545,35 @@ test('propose and expire serialize in both forced orders and under concurrency, 
       markLocked = resolve;
     });
 
-    const expiryTx = database.$transaction(async (tx) => {
-      await tx.thread.updateMany({
-        where: { id: thread.id, userId: person.id, busyTurnId: started.turn.id },
-        data: { updatedAt: tExpire },
-      });
-      await tx.turn.updateMany({
-        where: { id: started.turn.id, userId: person.id, status: 'running' },
-        data: { status: 'failed', errorReason: 'interrupted', finishedAt: tExpire },
-      });
-      await tx.thread.updateMany({
-        where: { id: thread.id, userId: person.id, busyTurnId: started.turn.id },
-        data: { busyTurnId: null, updatedAt: tExpire },
-      });
+    const expiryTx = db.withSpaces([appSpace], async ({ app }) => {
+      const d = app!;
+      await d.update(threadsTable)
+        .set({ updatedAt: tExpire })
+        .where(
+          and(
+            eq(threadsTable.id, thread.id),
+            eq(threadsTable.userId, person.id),
+            eq(threadsTable.busyTurnId, started.turn.id),
+          ),
+        );
+      await d.update(turnsTable)
+        .set({ status: 'failed', errorReason: 'interrupted', finishedAt: tExpire })
+        .where(
+          and(
+            eq(turnsTable.id, started.turn.id),
+            eq(turnsTable.userId, person.id),
+            eq(turnsTable.status, 'running'),
+          ),
+        );
+      await d.update(threadsTable)
+        .set({ busyTurnId: null, updatedAt: tExpire })
+        .where(
+          and(
+            eq(threadsTable.id, thread.id),
+            eq(threadsTable.userId, person.id),
+            eq(threadsTable.busyTurnId, started.turn.id),
+          ),
+        );
       markLocked();
       await new Promise((r) => setTimeout(r, 60));
     });
@@ -525,7 +595,12 @@ test('propose and expire serialize in both forced orders and under concurrency, 
     ]);
     assertEquals(propRes.ok, false);
     if (!propRes.ok) assertEquals(propRes.reason, 'invalid-claim');
-    assertEquals(await database.action.count({ where: { turnId: started.turn.id } }), 0);
+    assertEquals(
+      await countRows((d) =>
+        d.select({ total: count() }).from(actionsTable).where(eq(actionsTable.turnId, started.turn.id))
+      ),
+      0,
+    );
   }
 
   // Forced Order 2: propose commits before expire runs -> action is saved, then expire ends the turn.
@@ -560,9 +635,16 @@ test('propose and expire serialize in both forced orders and under concurrency, 
     assertEquals(propRes.ok, true);
     const expRes = await turnStore.expire(tExpire);
     assert(expRes.expired >= 1);
-    assertEquals(await database.action.count({ where: { turnId: started.turn.id } }), 1);
-    const turnRow = await database.turn.findUniqueOrThrow({ where: { id: started.turn.id } });
-    assertEquals(turnRow.status, 'failed');
+    assertEquals(
+      await countRows((d) =>
+        d.select({ total: count() }).from(actionsTable).where(eq(actionsTable.turnId, started.turn.id))
+      ),
+      1,
+    );
+    const [turnRow] = await db.spaces.app.execute((d) =>
+      d.select().from(turnsTable).where(eq(turnsTable.id, started.turn.id)).limit(1)
+    );
+    assertEquals(turnRow!.status, 'failed');
   }
 
   // A. Simultaneous propose vs expire on the same turn.
@@ -599,12 +681,14 @@ test('propose and expire serialize in both forced orders and under concurrency, 
     ]);
 
     assert(expRes.expired >= 1);
-    const count = await database.action.count({ where: { turnId: started.turn.id } });
+    const actionCount = await countRows((d) =>
+      d.select({ total: count() }).from(actionsTable).where(eq(actionsTable.turnId, started.turn.id))
+    );
     if (propRes.ok) {
-      assertEquals(count, 1);
+      assertEquals(actionCount, 1);
     } else {
       assertEquals(propRes.reason, 'invalid-claim');
-      assertEquals(count, 0);
+      assertEquals(actionCount, 0);
     }
 
     // Proposing after expiry is always refused.
@@ -660,7 +744,11 @@ test('propose and expire serialize in both forced orders and under concurrency, 
     assert(a.ok && b.ok);
     assertEquals(a.action.id, b.action.id);
     assertEquals(
-      await database.action.count({ where: { turnId: started.turn.id, toolCallId: callId } }),
+      await countRows((d) =>
+        d.select({ total: count() }).from(actionsTable).where(
+          and(eq(actionsTable.turnId, started.turn.id), eq(actionsTable.toolCallId, callId)),
+        )
+      ),
       1,
     );
   }
@@ -693,8 +781,6 @@ test('claim selects 30 newest turns and recentDecisions contains only decisions 
   const thread = await newThread(person.id);
   const baseMs = new Date('2026-03-10T08:00:00.000Z').getTime();
 
-  // Create 35 completed turns; Turn 1 (outside 30-turn history) and Turn 35 (inside history)
-  // both propose actions that are approved after Turn 35.
   let olderActionId = '';
   let recentActionId = '';
   for (let i = 1; i <= 35; i++) {
@@ -758,7 +844,6 @@ test('claim selects 30 newest turns and recentDecisions contains only decisions 
     );
   }
 
-  // Approve both Turn 1's action (outside history) and Turn 35's action (inside history) AFTER Turn 35.
   const decideAt = new Date(baseMs + 35 * 60_000 + 30_000);
   const decidedOld = await actionStore.decide(person.id, olderActionId, 'approve', {
     now: decideAt,
@@ -774,8 +859,6 @@ test('claim selects 30 newest turns and recentDecisions contains only decisions 
   });
   assert(decidedOld.ok && decidedRecent.ok);
 
-  // Turn 36 claims history: gets newest 30 turns (Turn 6..Turn 35); Turn 35's action is in history,
-  // while recentDecisions contains ONLY Turn 1's decision (outside history).
   const t36 = new Date(baseMs + 36 * 60_000);
   const created36 = await turnStore.createTurn({
     userId: person.id,
@@ -842,7 +925,11 @@ test('two approvals at once apply the change once and return CONFLICT to the sec
     assertEquals(results.filter((r) => r.status === 'fulfilled').length, 1);
     assertEquals(errorNames(results), ['AssistantConflictError']);
     assertEquals(
-      await database.note.count({ where: { userId: person.id, title: uniqueTitle } }),
+      await countRows((d) =>
+        d.select({ total: count() }).from(notesTable).where(
+          and(eq(notesTable.userId, person.id), eq(notesTable.title, uniqueTitle)),
+        )
+      ),
       1,
     );
   }
@@ -892,7 +979,11 @@ test('approval and refusal at once: exactly one wins, and refusal changes nothin
       [approveRes, refuseRes].filter((r) => r.status === 'fulfilled').length,
       1,
     );
-    const noteCount = await database.note.count({ where: { userId: person.id, title } });
+    const noteCount = await countRows((d) =>
+      d.select({ total: count() }).from(notesTable).where(
+        and(eq(notesTable.userId, person.id), eq(notesTable.title, title)),
+      )
+    );
     if (refuseRes.status === 'fulfilled') {
       assertEquals(noteCount, 0);
       assertEquals(refuseRes.value.status, 'refused');
@@ -937,7 +1028,6 @@ test('approval of a note that changed meanwhile returns CONFLICT and preserves n
   );
   assert(proposed.ok);
 
-  // Person edits the note directly before approving the action.
   const v2 = await notes.save(person.id, {
     id: note.id,
     version: 1,
@@ -996,7 +1086,6 @@ test('approving a one-time task proposal whose time has passed refuses and leave
   );
   assert(proposed.ok);
 
-  // Person approves at 12:00 (after 11:00). Approval fails with past-schedule and action stays open.
   const decision = await actionStore.decide(person.id, proposed.action.id, 'approve', {
     now: new Date('2026-03-10T12:00:00.000Z'),
     defaultModel: 'local:test',
@@ -1006,37 +1095,46 @@ test('approving a one-time task proposal whose time has passed refuses and leave
   assertEquals(decision.ok, false);
   if (!decision.ok) assertEquals(decision.reason, 'past-schedule');
 
-  const actionRow = await database.action.findUniqueOrThrow({ where: { id: proposed.action.id } });
-  assertEquals(actionRow.status, 'pending');
-  assertEquals(actionRow.decidedAt, null);
-  assertEquals(await database.task.count({ where: { userId: person.id } }), 0);
+  const [actionRow] = await db.spaces.app.execute((d) =>
+    d.select().from(actionsTable).where(eq(actionsTable.id, proposed.action.id)).limit(1)
+  );
+  assertEquals(actionRow!.status, 'pending');
+  assertEquals(actionRow!.decidedAt, null);
+  assertEquals(
+    await countRows((d) =>
+      d.select({ total: count() }).from(tasksTable).where(eq(tasksTable.userId, person.id))
+    ),
+    0,
+  );
 });
 
 test('two due claims at once start one turn, concurrent task update is not lost, busy threads wait', async () => {
   const person = await newPerson();
   const dueAt = new Date('2026-03-08T09:00:00.000Z');
-  const now = new Date('2026-03-10T10:00:00.000Z'); // 2 days after dueAt (missed days).
+  const now = new Date('2026-03-10T10:00:00.000Z');
 
   // A. Two concurrent claimDueTask calls start at most one turn and jump strictly past `now`.
   for (let round = 0; round < 20; round++) {
     const thread = await newThread(person.id);
-    const task = await database.task.create({
-      data: {
-        id: crypto.randomUUID(),
-        userId: person.id,
-        threadId: thread.id,
-        title: `Due task ${round}`,
-        message: 'Run daily check',
-        model: 'local:test',
-        scheduleKind: 'daily',
-        timeOfDay: '09:00',
-        dayOfWeek: null,
-        runDate: null,
-        timezone: 'UTC',
-        paused: false,
-        nextRunAt: dueAt,
-      },
-    });
+    const [task] = await db.spaces.app.execute((d) =>
+      d.insert(tasksTable)
+        .values({
+          id: crypto.randomUUID(),
+          userId: person.id,
+          threadId: thread.id,
+          title: `Due task ${round}`,
+          message: 'Run daily check',
+          model: 'local:test',
+          scheduleKind: 'daily',
+          timeOfDay: '09:00',
+          dayOfWeek: null,
+          runDate: null,
+          timezone: 'UTC',
+          paused: false,
+          nextRunAt: dueAt,
+        })
+        .returning()
+    );
 
     const opts = {
       now,
@@ -1047,44 +1145,51 @@ test('two due claims at once start one turn, concurrent task update is not lost,
       nextRun: nextTaskRun,
     };
     const [a, b] = await Promise.all([
-      taskStore.claimDueTask(task.id, opts),
-      taskStore.claimDueTask(task.id, opts),
+      taskStore.claimDueTask(task!.id, opts),
+      taskStore.claimDueTask(task!.id, opts),
     ]);
     const startedCount = [a, b].filter((item) => item.status === 'started').length;
     assertEquals(startedCount, 1);
-    assertEquals(await database.turn.count({ where: { taskId: task.id } }), 1);
+    assertEquals(
+      await countRows((d) =>
+        d.select({ total: count() }).from(turnsTable).where(eq(turnsTable.taskId, task!.id))
+      ),
+      1,
+    );
 
-    const updatedTask = await database.task.findUniqueOrThrow({ where: { id: task.id } });
-    // Next run jumped strictly past `now` (2026-03-11 09:00Z), not catching up missed days one by one.
-    assertEquals(updatedTask.nextRunAt?.toISOString(), '2026-03-11T09:00:00.000Z');
+    const [updatedTask] = await db.spaces.app.execute((d) =>
+      d.select().from(tasksTable).where(eq(tasksTable.id, task!.id)).limit(1)
+    );
+    assertEquals(updatedTask!.nextRunAt?.toISOString(), '2026-03-11T09:00:00.000Z');
   }
 
-  // B. Concurrent task edit that ONLY changes the message (keeping paused: false, same nextRunAt)
-  // racing with startDue / claimDueTask never loses the message edit.
+  // B. Concurrent task edit that ONLY changes the message racing with claimDueTask never loses the edit.
   for (let round = 0; round < 20; round++) {
     const thread = await newThread(person.id);
-    const task = await database.task.create({
-      data: {
-        id: crypto.randomUUID(),
-        userId: person.id,
-        threadId: thread.id,
-        title: `Message-only race ${round}`,
-        message: 'Old message',
-        model: 'local:test',
-        scheduleKind: 'daily',
-        timeOfDay: '09:00',
-        dayOfWeek: null,
-        runDate: null,
-        timezone: 'UTC',
-        paused: false,
-        nextRunAt: dueAt,
-        updatedAt: new Date('2026-03-08T08:00:00.000Z'),
-      },
-    });
+    const [task] = await db.spaces.app.execute((d) =>
+      d.insert(tasksTable)
+        .values({
+          id: crypto.randomUUID(),
+          userId: person.id,
+          threadId: thread.id,
+          title: `Message-only race ${round}`,
+          message: 'Old message',
+          model: 'local:test',
+          scheduleKind: 'daily',
+          timeOfDay: '09:00',
+          dayOfWeek: null,
+          runDate: null,
+          timezone: 'UTC',
+          paused: false,
+          nextRunAt: dueAt,
+          updatedAt: new Date('2026-03-08T08:00:00.000Z'),
+        })
+        .returning()
+    );
 
     const [editRes, claimRes] = await Promise.all([
       taskStore.update(person.id, {
-        taskId: task.id,
+        taskId: task!.id,
         title: `Message-only race ${round}`,
         message: 'New message only',
         model: 'local:test',
@@ -1094,7 +1199,7 @@ test('two due claims at once start one turn, concurrent task update is not lost,
         nextRunAt: dueAt,
         now: new Date(now.getTime() + 500),
       }),
-      taskStore.claimDueTask(task.id, {
+      taskStore.claimDueTask(task!.id, {
         now,
         day: '2026-03-10',
         claimExpiresAt: new Date(now.getTime() + 60_000),
@@ -1105,38 +1210,46 @@ test('two due claims at once start one turn, concurrent task update is not lost,
     ]);
 
     assertEquals(editRes.ok, true);
-    const finalTask = await database.task.findUniqueOrThrow({ where: { id: task.id } });
-    // The message-only update is never lost.
-    assertEquals(finalTask.message, 'New message only');
-    assertEquals(finalTask.paused, false);
+    const [finalTask] = await db.spaces.app.execute((d) =>
+      d.select().from(tasksTable).where(eq(tasksTable.id, task!.id)).limit(1)
+    );
+    assertEquals(finalTask!.message, 'New message only');
+    assertEquals(finalTask!.paused, false);
     if (claimRes.status === 'skipped') {
-      assertEquals(await database.turn.count({ where: { taskId: task.id } }), 0);
+      assertEquals(
+        await countRows((d) =>
+          d.select({ total: count() }).from(turnsTable).where(eq(turnsTable.taskId, task!.id))
+        ),
+        0,
+      );
     }
   }
 
   // C. Busy thread waits for the next minute without advancing nextRunAt.
   const busyThread = await newThread(person.id);
-  const busyTask = await database.task.create({
-    data: {
-      id: crypto.randomUUID(),
-      userId: person.id,
-      threadId: busyThread.id,
-      title: 'Busy wait task',
-      message: 'Wait until free',
-      model: 'local:test',
-      scheduleKind: 'daily',
-      timeOfDay: '09:00',
-      dayOfWeek: null,
-      runDate: null,
-      timezone: 'UTC',
-      paused: false,
-      nextRunAt: dueAt,
-    },
-  });
+  const [busyTask] = await db.spaces.app.execute((d) =>
+    d.insert(tasksTable)
+      .values({
+        id: crypto.randomUUID(),
+        userId: person.id,
+        threadId: busyThread.id,
+        title: 'Busy wait task',
+        message: 'Wait until free',
+        model: 'local:test',
+        scheduleKind: 'daily',
+        timeOfDay: '09:00',
+        dayOfWeek: null,
+        runDate: null,
+        timezone: 'UTC',
+        paused: false,
+        nextRunAt: dueAt,
+      })
+      .returning()
+  );
   await turns.send(person.id, { threadId: busyThread.id, message: 'Keep busy' });
   const dueIds = await taskStore.listDueIds(now);
-  assert(dueIds.includes(busyTask.id));
-  const whileBusy = await taskStore.claimDueTask(busyTask.id, {
+  assert(dueIds.includes(busyTask!.id));
+  const whileBusy = await taskStore.claimDueTask(busyTask!.id, {
     now,
     day: '2026-03-10',
     claimExpiresAt: new Date(now.getTime() + 60_000),
@@ -1145,8 +1258,10 @@ test('two due claims at once start one turn, concurrent task update is not lost,
     nextRun: nextTaskRun,
   });
   assertEquals(whileBusy, { status: 'busy' });
-  const stillDue = await database.task.findUniqueOrThrow({ where: { id: busyTask.id } });
-  assertEquals(stillDue.nextRunAt?.toISOString(), dueAt.toISOString());
+  const [stillDue] = await db.spaces.app.execute((d) =>
+    d.select().from(tasksTable).where(eq(tasksTable.id, busyTask!.id)).limit(1)
+  );
+  assertEquals(stillDue!.nextRunAt?.toISOString(), dueAt.toISOString());
 });
 
 test('removal of a thread while its turn ends never leaves orphans or deadlocks', async () => {
@@ -1190,37 +1305,53 @@ test('removal of a thread while its turn ends never leaves orphans or deadlocks'
 
     assertEquals(finishRes.finished, true);
     if (removeRes.ok) {
-      // Thread and its turns were cleanly removed together, while TokenUse remains.
-      assertEquals(await database.thread.count({ where: { id: thread.id } }), 0);
-      assertEquals(await database.turn.count({ where: { threadId: thread.id } }), 0);
-      assertEquals(await database.tokenUse.count({ where: { turnId: created.turn.id } }), 1);
+      assertEquals(
+        await countRows((d) =>
+          d.select({ total: count() }).from(threadsTable).where(eq(threadsTable.id, thread.id))
+        ),
+        0,
+      );
+      assertEquals(
+        await countRows((d) =>
+          d.select({ total: count() }).from(turnsTable).where(eq(turnsTable.threadId, thread.id))
+        ),
+        0,
+      );
+      assertEquals(
+        await countRows((d) =>
+          d.select({ total: count() }).from(tokenUses).where(eq(tokenUses.turnId, created.turn.id))
+        ),
+        1,
+      );
     } else {
-      // Remove lost the race against the busy thread; turn finished cleanly and freed the thread.
       assertEquals(removeRes.reason, 'busy');
-      const row = await database.thread.findUniqueOrThrow({ where: { id: thread.id } });
-      assertEquals(row.busyTurnId, null);
-      const turnRow = await database.turn.findUniqueOrThrow({ where: { id: created.turn.id } });
-      assertEquals(turnRow.status, 'done');
+      const [row] = await db.spaces.app.execute((d) =>
+        d.select().from(threadsTable).where(eq(threadsTable.id, thread.id)).limit(1)
+      );
+      assertEquals(row!.busyTurnId, null);
+      const [turnRow] = await db.spaces.app.execute((d) =>
+        d.select().from(turnsTable).where(eq(turnsTable.id, created.turn.id)).limit(1)
+      );
+      assertEquals(turnRow!.status, 'done');
     }
   }
 });
 
 test('separation in every store and verification of seeded sample data', async () => {
-  const owner = await database.authUser.findUniqueOrThrow({
-    where: { email: 'owner@example.com' },
-  });
-  const sam = await database.authUser.findUniqueOrThrow({
-    where: { email: 'sam@example.com' },
-  });
+  const [owner] = await db.spaces.app.execute((d) =>
+    d.select().from(authUsers).where(eq(authUsers.email, 'owner@example.com')).limit(1)
+  );
+  const [sam] = await db.spaces.app.execute((d) =>
+    d.select().from(authUsers).where(eq(authUsers.email, 'sam@example.com')).limit(1)
+  );
+  assert(owner && sam);
 
-  // Verify seeded counts for owner@example.com.
   const ownerThreads = await threads.list(owner.id, { limit: 50 });
   const ownerNotes = await notes.list(owner.id, { limit: 50 });
   const ownerTasks = await tasks.list(owner.id);
   const ownerActions = await actions.listPending(owner.id);
   const ownerUsage = await usage.get(owner.id, 30);
 
-  // The two 90-day comparison periods live in separate chats from the launch plans.
   const digests = ownerThreads.data.filter(({ title }) => title.startsWith('Daily reports · '));
   assertEquals(ownerThreads.data.length - digests.length, 8);
   assertEquals(digests.length, 6);
@@ -1314,7 +1445,6 @@ test('separation in every store and verification of seeded sample data', async (
     { ok: false, reason: 'not-found' },
   );
   assertEquals(await notes.remove(owner.id, samNoteId), false);
-  // Turn-scoped internal tools for owner's turn can never see Sam's notes or tasks.
   assertEquals(await notes.readForTurn(ownerTurnId, samNoteId), null);
   const ownerTurnSearch = await notes.searchForTurn(ownerTurnId, 'Sam support queue', 10);
   assertEquals(ownerTurnSearch, []);

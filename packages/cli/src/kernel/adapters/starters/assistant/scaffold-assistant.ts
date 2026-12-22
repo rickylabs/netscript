@@ -1,10 +1,9 @@
 import type { ScaffoldResult } from '../../../domain/core-types.ts';
+import type { DbEngine } from '../../../domain/db-engine.ts';
 import type { ValidatedInitOptions } from '../../../domain/scaffold/scaffold-options.ts';
 import { ASSISTANT_STARTER } from '../../../domain/scaffold/starters.ts';
-import { TEMPLATE_KEYS } from '../../../assets/manifest.ts';
 import { netscriptJsrSpecifier } from '../../../constants/jsr-specifiers.ts';
-import { readTemplateAssetSync } from '../../templates/template-asset.ts';
-import { replaceToEnd } from '../edit-source.ts';
+import { writeStarterAppSpace } from '../shared/database-space.ts';
 import { agentGuide, projectGuide } from '../shared/guides.ts';
 import { reportFiles } from '../shared/reports.ts';
 import { localServer, signInFiles, signInImports } from '../shared/sign-in.ts';
@@ -21,6 +20,7 @@ import {
   starterVariables,
   type StarterWriterPorts,
 } from '../starter-project.ts';
+import { assistantDatabaseSpace } from './database-schema.ts';
 import { assistantFiles } from './assistant-files.ts';
 
 /** Components of the registry that the assistant app uses next to the ones of every app. */
@@ -61,22 +61,17 @@ export async function scaffoldAssistant(
   await project.remove(examplePages(options.appName, ASSISTANT_STARTER.service));
   await project.addComponents(UI_COMPONENTS);
   await project.render([
-    ...signInFiles(options.appName, service),
+    ...signInFiles(options.appName, service, options.dbEngine),
     ...reportFiles(options.appName),
     ...workspaceFiles(options.appName),
     ...assistantFiles(options.appName, options.dbEngine),
   ], {
     ...starterVariables(options, ASSISTANT_STARTER),
-    // SQLite already ignores the case of plain letters. PostgreSQL has to be asked.
-    searchMode: options.dbEngine === 'postgres' ? ", mode: 'insensitive' as const" : '',
     streamPath: 'TURN_STREAM_PATH',
     streamPathModule: './stream.ts',
   });
-  await patch(
-    `database/${options.dbEngine}/schema/schema.prisma`,
-    (source) =>
-      replaceToEnd(source, 'model Thread {', readTemplateAssetSync(TEMPLATE_KEYS.assistantSchema)),
-  );
+  const dbEngine = options.dbEngine as DbEngine;
+  await writeStarterAppSpace(project, dbEngine, assistantDatabaseSpace(dbEngine));
   await patch('deno.json', (source) =>
     starterConfiguration(source, options, {
       ...signInImports(),

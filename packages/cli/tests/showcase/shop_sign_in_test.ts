@@ -25,7 +25,7 @@ interface SignIn {
 }
 type Identify = (userId: string, session: string) => Promise<Principal | undefined>;
 interface AccountsModule {
-  createPrismaAccounts(database: unknown): { identify: Identify };
+  createDrizzleAccounts(database: unknown): { identify: Identify };
 }
 interface SignInModule {
   createSignIn(options: {
@@ -38,6 +38,23 @@ interface SignInModule {
 }
 interface MailModule {
   createMail(env: Record<string, string>): Mail;
+}
+interface DatabaseTestModule {
+  readonly appSchema: {
+    readonly authUsers: Record<string, unknown>;
+    readonly authVerifications: Record<string, unknown>;
+    readonly sellers: Record<string, unknown>;
+    readonly sellerMembers: Record<string, unknown>;
+  };
+  openTestDatabase(file: string): Promise<{
+    readonly spaces: {
+      readonly app: {
+        readonly descriptor: unknown;
+        execute<T>(fn: (d: unknown) => Promise<T>): Promise<T>;
+      };
+    };
+    close(): Promise<void>;
+  }>;
 }
 
 interface SessionModule {
@@ -57,80 +74,16 @@ interface StubService {
   service: { get(): Promise<unknown> };
 }
 
-type Row = Record<string, unknown>;
-type Where = Record<string, unknown>;
-
-/** The Prisma calls of the sign-in, on rows in memory. */
-function memoryDatabase() {
-  const value = (field: unknown) => field instanceof Date ? field.getTime() : field;
-  const passes = (field: unknown, rule: unknown): boolean => {
-    if (rule === null || typeof rule !== 'object' || rule instanceof Date) {
-      return value(field) === value(rule);
-    }
-    return Object.entries(rule).every(([operator, expected]) => {
-      const [left, right] = [value(field), value(expected)] as [number, number];
-      if (operator === 'equals') return left === right;
-      if (operator === 'not') return !passes(field, expected);
-      if (operator === 'in') return (expected as unknown[]).includes(field);
-      if (operator === 'lt') return left < right;
-      if (operator === 'lte') return left <= right;
-      if (operator === 'gt') return left > right;
-      if (operator === 'gte') return left >= right;
-      throw new Error(`The test database does not know "${operator}".`);
-    });
-  };
-  const matches = (row: Row, where: Where = {}): boolean =>
-    Object.entries(where).every(([key, rule]) => {
-      if (key === 'AND') return (rule as Where[]).every((part) => matches(row, part));
-      if (key === 'OR') return (rule as Where[]).some((part) => matches(row, part));
-      return passes(row[key], rule);
-    });
-  const table = () => {
-    let rows: Row[] = [];
-    const find = ({ where }: { where?: Where } = {}) =>
-      Promise.resolve(rows.filter((row) => matches(row, where)));
-    const remove = async (args: { where?: Where }) => {
-      const found = await find(args);
-      rows = rows.filter((row) => !found.includes(row));
-      return found;
-    };
-    const update = async ({ where, data }: { where: Where; data: Row }) =>
-      (await find({ where })).map((row) => Object.assign(row, data));
-    return {
-      create: ({ data }: { data: Row }) => {
-        const row = { id: crypto.randomUUID(), memberships: [], ...data };
-        rows.push(row);
-        return Promise.resolve(row);
-      },
-      findMany: find,
-      findFirst: async (args: { where: Where }) => (await find(args))[0] ?? null,
-      findUnique: async (args: { where: Where }) => (await find(args))[0] ?? null,
-      count: async (args: { where: Where }) => (await find(args)).length,
-      update: async (args: { where: Where; data: Row }) => (await update(args))[0] ?? null,
-      updateMany: async (args: { where: Where; data: Row }) => ({
-        count: (await update(args)).length,
-      }),
-      delete: async (args: { where: Where }) => (await remove(args))[0] ?? null,
-      deleteMany: async (args: { where: Where }) => ({ count: (await remove(args)).length }),
-    };
-  };
-  return {
-    authUser: table(),
-    authSession: table(),
-    authAccount: table(),
-    authVerification: table(),
-  };
-}
-
 /** Load the sign-in of the starter. */
 async function loadModules(
   shop: RenderedShop,
-): Promise<SignInModule & MailModule & AccountsModule> {
+): Promise<SignInModule & MailModule & AccountsModule & DatabaseTestModule> {
   const load = <T>(path: string) => shop.load<T>(`services/shop/src/${path}`);
   return {
     ...await load<SignInModule>('adapters/sign-in.ts'),
     ...await load<MailModule>('adapters/mail.ts'),
-    ...await load<AccountsModule>('adapters/prisma-accounts.ts'),
+    ...await load<AccountsModule>('adapters/drizzle-accounts.ts'),
+    ...await shop.load<DatabaseTestModule>('database/mod.ts'),
   };
 }
 
@@ -140,13 +93,26 @@ Deno.test('the sign-in of the shop starter', async (t) => {
   await using shop = await renderService([
     'adapters/sign-in.ts',
     'adapters/mail.ts',
-    'adapters/prisma-accounts.ts',
+    'adapters/drizzle-accounts.ts',
     'application/accounts.ts',
     'application/sign-in.ts',
   ]);
-  const { createMail, createPrismaAccounts, createSignIn } = await loadModules(shop);
+  const { appSchema, createDrizzleAccounts, createMail, createSignIn, openTestDatabase } =
+    await loadModules(shop);
+  const { eq } = await import('drizzle-orm');
+  const opened: { close(): Promise<void> }[] = [];
   const start = async (env: Record<string, string> = LOCAL, send?: Mail['transport']['send']) => {
-    const database = memoryDatabase();
+    const realDb = await openTestDatabase(join(shop.root, `shop-${crypto.randomUUID()}.db`));
+    opened.push(realDb);
+    let broken = false;
+    const proxiedSpace = {
+      ...realDb.spaces.app,
+      execute<T>(fn: (d: unknown) => Promise<T>): Promise<T> {
+        if (broken) return Promise.reject(new Error('password=secret'));
+        return realDb.spaces.app.execute(fn);
+      },
+    };
+    const database = { ...realDb, spaces: { app: proxiedSpace } };
     const local = createMail(env);
     const mail = send ? { ...local, transport: { ...local.transport, send } } : local;
     const key = (purpose: string) => Promise.resolve(`${purpose}-`.padEnd(48, 'key'));
@@ -155,7 +121,7 @@ Deno.test('the sign-in of the shop starter', async (t) => {
       mail,
       appName: 'my-shop',
       key,
-      identify: createPrismaAccounts(database).identify,
+      identify: createDrizzleAccounts(database).identify,
     });
     const newCode = async (email: string) => {
       await signIn.requestCode(email);
@@ -173,122 +139,152 @@ Deno.test('the sign-in of the shop starter', async (t) => {
       });
       return result.ok ? result.principal : undefined;
     };
-    return { database, signIn, newCode, person };
+    return {
+      database: realDb,
+      setBroken: (flag: boolean) => {
+        broken = flag;
+      },
+      signIn,
+      newCode,
+      person,
+    };
   };
   const refused = async (action: Promise<unknown>, reason: string) => {
     const error = await assertRejects(() => action, Error);
     assertEquals('reason' in error ? error.reason : error, reason);
   };
 
-  await t.step('a code opens a session until the person signs out', async () => {
-    const { database, signIn, newCode, person } = await start();
-    const email = 'maya@example.com';
-    const session = await signIn.signIn(email, await newCode(email));
-    const customer = await person(session.accessToken);
-    assertEquals(customer?.roles, ['customer']);
+  try {
+    await t.step('a code opens a session until the person signs out', async () => {
+      const { database, signIn, newCode, person } = await start();
+      const email = 'maya@example.com';
+      const session = await signIn.signIn(email, await newCode(email));
+      const customer = await person(session.accessToken);
+      assertEquals(customer?.roles, ['customer']);
 
-    // The same session gets access when the person starts to work for a seller.
-    const seller = { id: 1, name: 'First seller', currency: 'USD' };
-    await database.authUser.updateMany({
-      where: { email },
-      data: { memberships: [{ seller }] },
+      // The same session gets access when the person starts to work for a seller.
+      const seller = { id: 1, name: 'First seller', currency: 'USD' };
+      await database.spaces.app.execute(async (d) => {
+        const drizzleDb = d as {
+          select(fields?: unknown): {
+            from(t: unknown): {
+              where(c: unknown): Promise<{ id: string }[]>;
+            };
+          };
+          insert(t: unknown): { values(v: unknown): Promise<unknown> };
+        };
+        const [user] = await drizzleDb.select({ id: appSchema.authUsers.id })
+          .from(appSchema.authUsers)
+          .where(eq(appSchema.authUsers.email as never, email));
+        await drizzleDb.insert(appSchema.sellers).values({
+          id: seller.id,
+          slug: 'first-seller',
+          name: seller.name,
+          currency: seller.currency,
+        });
+        await drizzleDb.insert(appSchema.sellerMembers).values({
+          sellerId: seller.id,
+          userId: user.id,
+        });
+      });
+      const staff = await person(session.accessToken);
+      assertEquals(staff?.roles, ['staff']);
+      assertObjectMatch({ ...staff?.claims }, { account: { id: staff?.subject, email, seller } });
+
+      assertEquals(await person(`${session.accessToken}x`), undefined);
+      await signIn.signOut(String(staff?.claims.session));
+      assertEquals(await person(session.accessToken), undefined);
     });
-    const staff = await person(session.accessToken);
-    assertEquals(staff?.roles, ['staff']);
-    assertObjectMatch({ ...staff?.claims }, { account: { id: staff?.subject, email, seller } });
 
-    assertEquals(await person(`${session.accessToken}x`), undefined);
-    await signIn.signOut(String(staff?.claims.session));
-    assertEquals(await person(session.accessToken), undefined);
-  });
-
-  await t.step('a code works once, for its own address', async () => {
-    const { signIn, newCode } = await start();
-    const code = await newCode('maya@example.com');
-    const wrong = code === '000000' ? '111111' : '000000';
-    await refused(signIn.signIn('maya@example.com', wrong), 'wrong-code');
-    await refused(signIn.signIn('jonas@example.com', code), 'wrong-code');
-    assert((await signIn.signIn('maya@example.com', code)).accessToken);
-    await refused(signIn.signIn('maya@example.com', code), 'wrong-code');
-  });
-
-  await t.step('three wrong tries end a code', async () => {
-    const { signIn, newCode } = await start();
-    const code = await newCode('maya@example.com');
-    const wrong = code === '000000' ? '111111' : '000000';
-    for (let count = 0; count < 3; count++) {
+    await t.step('a code works once, for its own address', async () => {
+      const { signIn, newCode } = await start();
+      const code = await newCode('maya@example.com');
+      const wrong = code === '000000' ? '111111' : '000000';
       await refused(signIn.signIn('maya@example.com', wrong), 'wrong-code');
-    }
-    await refused(signIn.signIn('maya@example.com', code), 'wrong-code');
-  });
-
-  await t.step('each call learns whether its own email was sent', async () => {
-    const first = Promise.withResolvers<void>();
-    const started = Promise.withResolvers<void>();
-    let calls = 0;
-    const { signIn } = await start(LOCAL, async () => {
-      if (++calls > 1) return { status: 'provider_accepted', provider: 'test' };
-      started.resolve();
-      await first.promise;
-      throw new Error('The connection broke.');
+      await refused(signIn.signIn('jonas@example.com', code), 'wrong-code');
+      assert((await signIn.signIn('maya@example.com', code)).accessToken);
+      await refused(signIn.signIn('maya@example.com', code), 'wrong-code');
     });
-    const lost = signIn.requestCode('maya@example.com');
-    await started.promise;
-    assertEquals(await signIn.requestCode('maya@example.com'), { expiresInMinutes: 10 });
-    first.resolve();
-    await refused(lost, 'no-email');
-    assertEquals(calls, 2);
-  });
 
-  await t.step('a database that does not answer ends no session', async () => {
-    const { database, signIn, newCode, person } = await start();
-    const email = 'maya@example.com';
-    const { accessToken } = await signIn.signIn(email, await newCode(email));
-    const { findFirst, findUnique, findMany } = database.authSession;
-    const broken = () => Promise.reject(new Error('password=secret'));
-    Object.assign(database.authSession, {
-      findFirst: broken,
-      findUnique: broken,
-      findMany: broken,
+    await t.step('three wrong tries end a code', async () => {
+      const { signIn, newCode } = await start();
+      const code = await newCode('maya@example.com');
+      const wrong = code === '000000' ? '111111' : '000000';
+      for (let count = 0; count < 3; count++) {
+        await refused(signIn.signIn('maya@example.com', wrong), 'wrong-code');
+      }
+      await refused(signIn.signIn('maya@example.com', code), 'wrong-code');
     });
-    const error = await assertRejects(() => person(accessToken), Error);
-    assert(!error.message.includes('secret'));
-    Object.assign(database.authSession, { findFirst, findUnique, findMany });
-    assertEquals((await person(accessToken))?.roles, ['customer']);
-  });
 
-  await t.step('the database keeps no readable code', async () => {
-    const { database, newCode } = await start();
-    const code = await newCode('maya@example.com');
-    const saved = JSON.stringify(await database.authVerification.findMany());
-    assertNotEquals(saved, '[]');
-    assert(!saved.includes(code), saved);
-  });
+    await t.step('each call learns whether its own email was sent', async () => {
+      const first = Promise.withResolvers<void>();
+      const started = Promise.withResolvers<void>();
+      let calls = 0;
+      const { signIn } = await start(LOCAL, async () => {
+        if (++calls > 1) return { status: 'provider_accepted', provider: 'test' };
+        started.resolve();
+        await first.promise;
+        throw new Error('The connection broke.');
+      });
+      const lost = signIn.requestCode('maya@example.com');
+      await started.promise;
+      assertEquals(await signIn.requestCode('maya@example.com'), { expiresInMinutes: 10 });
+      first.resolve();
+      await refused(lost, 'no-email');
+      assertEquals(calls, 2);
+    });
 
-  await t.step('each address has a limit of codes and of tries', async () => {
-    const { signIn, newCode } = await start();
-    for (let count = 0; count < 5; count++) await newCode('maya@example.com');
-    await refused(signIn.requestCode('maya@example.com'), 'too-many-tries');
-    assert(await newCode('jonas@example.com'));
-    for (let count = 0; count < 10; count++) {
-      await refused(signIn.signIn('aiko@example.com', '000000'), 'wrong-code');
-    }
-    await refused(signIn.signIn('aiko@example.com', '000000'), 'too-many-tries');
-  });
+    await t.step('a database that does not answer ends no session', async () => {
+      const { setBroken, signIn, newCode, person } = await start();
+      const email = 'maya@example.com';
+      const { accessToken } = await signIn.signIn(email, await newCode(email));
+      setBroken(true);
+      const error = await assertRejects(() => person(accessToken), Error);
+      assert(!error.message.includes('secret'));
+      setBroken(false);
+      assertEquals((await person(accessToken))?.roles, ['customer']);
+    });
 
-  await t.step('email stays local only when every web app is local', async () => {
-    const smtp = { SMTP_HOST: 'smtp.example.com', MAIL_FROM: 'shop@example.com' };
-    assertEquals(createMail(LOCAL).mode, 'inbox');
-    assertEquals(createMail({ ...LOCAL, ...smtp }).mode, 'smtp');
-    assertEquals(createMail({}).mode, 'off');
-    assertEquals(createMail({ ...LOCAL, NODE_ENV: 'production' }).mode, 'off');
-    const published = {
-      NETSCRIPT_CORS_ORIGINS: 'http://localhost:8000,https://shop.example.com',
-    };
-    assertEquals(createMail(published).mode, 'off');
-    const { signIn } = await start(published);
-    await refused(signIn.requestCode('maya@example.com'), 'no-email');
-  });
+    await t.step('the database keeps no readable code', async () => {
+      const { database, newCode } = await start();
+      const code = await newCode('maya@example.com');
+      const rows = await database.spaces.app.execute(async (d) =>
+        await (d as { select(): { from(t: unknown): Promise<unknown[]> } })
+          .select()
+          .from(appSchema.authVerifications)
+      );
+      const saved = JSON.stringify(rows);
+      assertNotEquals(saved, '[]');
+      assert(!saved.includes(code), saved);
+    });
+
+    await t.step('each address has a limit of codes and of tries', async () => {
+      const { signIn, newCode } = await start();
+      for (let count = 0; count < 5; count++) await newCode('maya@example.com');
+      await refused(signIn.requestCode('maya@example.com'), 'too-many-tries');
+      assert(await newCode('jonas@example.com'));
+      for (let count = 0; count < 10; count++) {
+        await refused(signIn.signIn('aiko@example.com', '000000'), 'wrong-code');
+      }
+      await refused(signIn.signIn('aiko@example.com', '000000'), 'too-many-tries');
+    });
+
+    await t.step('email stays local only when every web app is local', async () => {
+      const smtp = { SMTP_HOST: 'smtp.example.com', MAIL_FROM: 'shop@example.com' };
+      assertEquals(createMail(LOCAL).mode, 'inbox');
+      assertEquals(createMail({ ...LOCAL, ...smtp }).mode, 'smtp');
+      assertEquals(createMail({}).mode, 'off');
+      assertEquals(createMail({ ...LOCAL, NODE_ENV: 'production' }).mode, 'off');
+      const published = {
+        NETSCRIPT_CORS_ORIGINS: 'http://localhost:8000,https://shop.example.com',
+      };
+      assertEquals(createMail(published).mode, 'off');
+      const { signIn } = await start(published);
+      await refused(signIn.requestCode('maya@example.com'), 'no-email');
+    });
+  } finally {
+    for (const db of opened) await db.close();
+  }
 });
 
 Deno.test('the app of the shop starter knows its own forms and its own computer', async () => {

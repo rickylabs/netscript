@@ -270,26 +270,57 @@ async function main(): Promise<void> {
   if (args.has('--generate')) {
     const schema = await Deno.readTextFile(join(SPACE_DIR, 'schema.ts'));
     const existing: Record<string, string> = {};
-    for (const m of appSpace.migrations) existing[\`\${m.id}/migration.sql\`] = m.sql;
-    const nextNum = String(appSpace.migrations.length + 1).padStart(4, '0');
+    const migrationsRoot = join(SPACE_DIR, 'migrations');
+    const walkMigrations = async (dir: string, prefix: string): Promise<void> => {
+      try {
+        for await (const entry of Deno.readDir(dir)) {
+          const rel = prefix ? \`\${prefix}/\${entry.name}\` : entry.name;
+          const full = join(dir, entry.name);
+          if (entry.isDirectory) {
+            await walkMigrations(full, rel);
+          } else if (entry.isFile && (entry.name.endsWith('.sql') || entry.name.endsWith('.json'))) {
+            existing[rel] = await Deno.readTextFile(full);
+          }
+        }
+      } catch (error) {
+        if (!(error instanceof Deno.errors.NotFound)) throw error;
+      }
+    };
+    await walkMigrations(migrationsRoot, '');
+    for (const m of appSpace.migrations) {
+      if (!(\`\${m.id}/migration.sql\` in existing)) existing[\`\${m.id}/migration.sql\`] = m.sql;
+    }
+    const nameIdx = Deno.args.indexOf('--name');
+    const rawName = (nameIdx >= 0 && Deno.args[nameIdx + 1] ? Deno.args[nameIdx + 1] : 'generated')
+      .toLowerCase()
+      .replace(/[^a-z0-9_]+/g, '_')
+      .replace(/^_+|_+$/g, '') || 'generated';
+    const kitName = (/^[a-z]/.test(rawName) ? rawName : \`m_\${rawName}\`).slice(0, 63);
     const result = await runKit({
       operation: 'generate',
       space: appSpace.id,
-      name: \`\${nextNum}_generated\`,
+      name: kitName,
       schema,
       migrations: existing,
     });
     if (result.status === 'ok') {
-      const sqlEntries = Object.entries(result.files).filter(([k]) => k.endsWith('.sql')).sort();
       const updated = [...appSpace.migrations];
-      for (const [relPath, content] of sqlEntries) {
-        const id = relPath.split('/')[0] || \`\${nextNum}_generated\`;
-        if (!updated.some((m) => m.id === id)) {
-          updated.push({ id, sql: content, digest: await migrationDigest(content) });
-        }
+      for (const [relPath, rawContent] of Object.entries(result.files).sort(([a], [b]) => a.localeCompare(b))) {
+        const content = relPath.endsWith('.sql')
+          ? rawContent.replace(
+            /^(\\s*)CREATE\\s+SCHEMA\\s+(?!IF\\s+NOT\\s+EXISTS\\b)("?[a-zA-Z_][a-zA-Z0-9_]*"?\\s*;)/gim,
+            '$1CREATE SCHEMA IF NOT EXISTS $2',
+          )
+          : rawContent;
         const outFile = join(SPACE_DIR, 'migrations', relPath);
         await Deno.mkdir(dirname(outFile), { recursive: true });
         await Deno.writeTextFile(outFile, content);
+        if (relPath.endsWith('.sql')) {
+          const id = relPath.split('/')[0] || kitName;
+          if (!updated.some((m) => m.id === id)) {
+            updated.push({ id, sql: content, digest: await migrationDigest(content) });
+          }
+        }
       }
       const modSrc = \`// deno-fmt-ignore-file\\nimport type { SpaceMigration } from '@netscript/database-drizzle';\\n\\nexport const migrations: readonly SpaceMigration[] = \${JSON.stringify(updated, null, 2)};\\n\`;
       await Deno.writeTextFile(join(SPACE_DIR, 'migrations.generated.ts'), modSrc);

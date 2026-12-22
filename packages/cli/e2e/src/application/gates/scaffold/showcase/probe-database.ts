@@ -2,11 +2,27 @@
 import { DatabaseSync } from 'node:sqlite';
 import { assert } from './visitor.ts';
 
-/** The only database file of the project. Its name can differ from the one of the project. */
-function databaseFile(folder: string): string {
-  const files = [...Deno.readDirSync(folder)].filter(({ name }) => name.endsWith('.db'));
-  assert(files.length === 1, `Expected one database file in ${folder}, found ${files.length}`);
-  return `${folder}/${files[0]!.name}`;
+/** Find the project SQLite database file under `.data/main` (Drizzle) or `database/sqlite`. */
+function databaseFile(projectRoot: string): string {
+  const candidates = [`${projectRoot}/.data/main`, `${projectRoot}/database/sqlite`];
+  for (const folder of candidates) {
+    let entries: Deno.DirEntry[];
+    try {
+      entries = [...Deno.readDirSync(folder)];
+    } catch (error) {
+      if (error instanceof Deno.errors.NotFound) continue;
+      throw error;
+    }
+    const files = entries.filter(({ isFile, name }) => isFile && name.endsWith('.db'));
+    if (files.length === 1) return `${folder}/${files[0]!.name}`;
+    if (files.length > 1) {
+      assert(false, `Expected one database file in ${folder}, found ${files.length}`);
+    }
+  }
+  assert(
+    false,
+    `Expected one .db file in ${candidates.join(' or ')}, found none`,
+  );
 }
 
 export async function probeDatabase(projectRoot: string, starter: string): Promise<void> {
@@ -16,16 +32,22 @@ export async function probeDatabase(projectRoot: string, starter: string): Promi
   const folder = await Deno.makeTempDir();
   try {
     const copy = `${folder}/copy.db`;
-    const source = new DatabaseSync(databaseFile(`${projectRoot}/database/sqlite`), {
+    const source = new DatabaseSync(databaseFile(projectRoot), {
       readOnly: true,
     });
     source.prepare('VACUUM INTO ?').run(copy);
     source.close();
     await Deno.copyFile(tests, copied);
+    const url = `file:${copy}`;
     const { success } = await new Deno.Command(Deno.execPath(), {
       args: ['test', '-A', '--minimum-dependency-age=0', 'src/database_test.ts'],
       cwd: service,
-      env: { SQLITE_URI: `file:${copy}` },
+      env: {
+        ConnectionStrings__main: url,
+        MAIN_URI: url,
+        DATABASE_URL: url,
+        SQLITE_URI: url,
+      },
       stdout: 'inherit',
       stderr: 'inherit',
     }).spawn().status;

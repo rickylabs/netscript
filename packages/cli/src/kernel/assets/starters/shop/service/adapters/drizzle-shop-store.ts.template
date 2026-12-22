@@ -1,0 +1,344 @@
+/** Shop storage on the project database. */
+import { and, asc, count, desc, eq, or, type SQL, sql } from 'drizzle-orm';
+import { type AppDb, appSchema } from '@database';
+import {
+  type Order,
+  type OrderListInput,
+  OrderStatusSchema,
+} from '../../../../contracts/versions/v1/shop.contract.ts';
+import type { ShopStore } from '../application/shop.ts';
+import { type AppSpaceDb, containsText, inTx } from './drizzle-db.ts';
+
+const { customers, orderGroups, orderLines, orders, productVariants } = appSchema;
+
+export interface OrderWithCustomerRow {
+  readonly id: number;
+  readonly reference: string;
+  readonly sellerId: number;
+  readonly status: string;
+  readonly amount: number;
+  readonly currency: string;
+  readonly createdAt: Date;
+  readonly updatedAt: Date;
+  readonly customer: Order['customer'];
+}
+
+export function toOrder(row: OrderWithCustomerRow): Order {
+  return {
+    id: row.id,
+    reference: row.reference,
+    sellerId: row.sellerId,
+    status: OrderStatusSchema.parse(row.status),
+    amount: row.amount,
+    currency: row.currency,
+    customer: row.customer,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+function customerSearchCondition(search: string): SQL {
+  return or(
+    containsText(customers.name, search),
+    containsText(customers.email, search),
+    containsText(customers.company, search),
+  )!;
+}
+
+function orderWhere(sellerId: number, { search, status }: OrderListInput): SQL {
+  const clauses: SQL[] = [eq(orders.sellerId, sellerId)];
+  if (status) clauses.push(eq(orders.status, status));
+  if (search) {
+    clauses.push(
+      or(containsText(orders.reference, search), customerSearchCondition(search))!,
+    );
+  }
+  return and(...clauses)!;
+}
+
+function orderSortColumn(sortBy: OrderListInput['sortBy']) {
+  switch (sortBy) {
+    case 'customer':
+      return customers.name;
+    case 'reference':
+      return orders.reference;
+    case 'status':
+      return orders.status;
+    case 'amount':
+      return orders.amount;
+    case 'updatedAt':
+      return orders.updatedAt;
+    case 'createdAt':
+    default:
+      return orders.createdAt;
+  }
+}
+
+async function selectOrderWithCustomer(
+  d: AppSpaceDb,
+  where: SQL,
+): Promise<OrderWithCustomerRow | null> {
+  const [row] = await d.select({
+    id: orders.id,
+    reference: orders.reference,
+    sellerId: orders.sellerId,
+    status: orders.status,
+    amount: orders.amount,
+    currency: orders.currency,
+    createdAt: orders.createdAt,
+    updatedAt: orders.updatedAt,
+    customerId: customers.id,
+    customerName: customers.name,
+    customerEmail: customers.email,
+    customerCompany: customers.company,
+  })
+    .from(orders)
+    .innerJoin(orderGroups, eq(orderGroups.id, orders.groupId))
+    .innerJoin(customers, eq(customers.id, orderGroups.customerId))
+    .where(where)
+    .limit(1);
+  if (!row) return null;
+  return {
+    id: row.id,
+    reference: row.reference,
+    sellerId: row.sellerId,
+    status: row.status,
+    amount: row.amount,
+    currency: row.currency,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+    customer: {
+      id: row.customerId,
+      name: row.customerName,
+      email: row.customerEmail,
+      company: row.customerCompany,
+    },
+  };
+}
+
+export function createDrizzleShopStore(database: AppDb): ShopStore {
+  return {
+    async customers(sellerId, { page, limit, search }) {
+      const where = search
+        ? and(eq(orders.sellerId, sellerId), customerSearchCondition(search))!
+        : eq(orders.sellerId, sellerId);
+      return await database.spaces.app.execute(async (d) => {
+        const [rows, totals] = await Promise.all([
+          d.select({
+            id: customers.id,
+            name: customers.name,
+            email: customers.email,
+            company: customers.company,
+            country: customers.country,
+            // A purchase has one order for each seller, so every joined row is one order.
+            orderCount: count(orders.id),
+          })
+            .from(customers)
+            .innerJoin(orderGroups, eq(orderGroups.customerId, customers.id))
+            .innerJoin(orders, eq(orders.groupId, orderGroups.id))
+            .where(where)
+            .groupBy(
+              customers.id,
+              customers.name,
+              customers.email,
+              customers.company,
+              customers.country,
+            )
+            .orderBy(asc(customers.name), asc(customers.id))
+            .limit(limit)
+            .offset((page - 1) * limit),
+          d.select({ total: sql<number>`count(distinct ${customers.id})` })
+            .from(customers)
+            .innerJoin(orderGroups, eq(orderGroups.customerId, customers.id))
+            .innerJoin(orders, eq(orders.groupId, orderGroups.id))
+            .where(where),
+        ]);
+        return {
+          data: rows.map((row) => ({ ...row, orderCount: Number(row.orderCount ?? 0) })),
+          total: Number(totals[0]?.total ?? 0),
+        };
+      });
+    },
+
+    async orders(sellerId, query) {
+      const where = orderWhere(sellerId, query);
+      const sortCol = orderSortColumn(query.sortBy);
+      const direction = query.sortOrder === 'asc' ? asc : desc;
+      return await database.spaces.app.execute(async (d) => {
+        const [rows, totals] = await Promise.all([
+          d.select({
+            id: orders.id,
+            reference: orders.reference,
+            sellerId: orders.sellerId,
+            status: orders.status,
+            amount: orders.amount,
+            currency: orders.currency,
+            createdAt: orders.createdAt,
+            updatedAt: orders.updatedAt,
+            customerId: customers.id,
+            customerName: customers.name,
+            customerEmail: customers.email,
+            customerCompany: customers.company,
+          })
+            .from(orders)
+            .innerJoin(orderGroups, eq(orderGroups.id, orders.groupId))
+            .innerJoin(customers, eq(customers.id, orderGroups.customerId))
+            .where(where)
+            .orderBy(direction(sortCol), direction(orders.id))
+            .limit(query.limit)
+            .offset((query.page - 1) * query.limit),
+          d.select({ total: count() })
+            .from(orders)
+            .innerJoin(orderGroups, eq(orderGroups.id, orders.groupId))
+            .innerJoin(customers, eq(customers.id, orderGroups.customerId))
+            .where(where),
+        ]);
+        return {
+          data: rows.map((row) =>
+            toOrder({
+              id: row.id,
+              reference: row.reference,
+              sellerId: row.sellerId,
+              status: row.status,
+              amount: row.amount,
+              currency: row.currency,
+              createdAt: row.createdAt,
+              updatedAt: row.updatedAt,
+              customer: {
+                id: row.customerId,
+                name: row.customerName,
+                email: row.customerEmail,
+                company: row.customerCompany,
+              },
+            })
+          ),
+          total: Number(totals[0]?.total ?? 0),
+        };
+      });
+    },
+
+    async order(sellerId, id) {
+      return await database.spaces.app.execute(async (d) => {
+        const [row] = await d.select({
+          id: orders.id,
+          reference: orders.reference,
+          sellerId: orders.sellerId,
+          status: orders.status,
+          amount: orders.amount,
+          currency: orders.currency,
+          createdAt: orders.createdAt,
+          updatedAt: orders.updatedAt,
+          shippingName: orderGroups.shippingName,
+          shippingAddress: orderGroups.shippingAddress,
+          shippingCountry: orderGroups.shippingCountry,
+          customerId: customers.id,
+          customerName: customers.name,
+          customerEmail: customers.email,
+          customerCompany: customers.company,
+        })
+          .from(orders)
+          .innerJoin(orderGroups, eq(orderGroups.id, orders.groupId))
+          .innerJoin(customers, eq(customers.id, orderGroups.customerId))
+          .where(and(eq(orders.id, id), eq(orders.sellerId, sellerId)))
+          .limit(1);
+        if (!row) return null;
+        const lines = await d.select()
+          .from(orderLines)
+          .where(eq(orderLines.orderId, row.id))
+          .orderBy(asc(orderLines.id));
+        return {
+          ...toOrder({
+            id: row.id,
+            reference: row.reference,
+            sellerId: row.sellerId,
+            status: row.status,
+            amount: row.amount,
+            currency: row.currency,
+            createdAt: row.createdAt,
+            updatedAt: row.updatedAt,
+            customer: {
+              id: row.customerId,
+              name: row.customerName,
+              email: row.customerEmail,
+              company: row.customerCompany,
+            },
+          }),
+          shipping: {
+            name: row.shippingName,
+            address: row.shippingAddress,
+            country: row.shippingCountry,
+          },
+          lines: lines.map((line) => ({ ...line, total: line.quantity * line.unitPrice })),
+        };
+      });
+    },
+
+    async orderById(id) {
+      return await database.spaces.app.execute(async (d) => {
+        const row = await selectOrderWithCustomer(d, eq(orders.id, id));
+        return row && toOrder(row);
+      });
+    },
+
+    async changeStatus(id, from, to) {
+      // The read belongs to the same transaction, so it returns the change of this call.
+      return await inTx(database, async (d) => {
+        const updated = await d.update(orders)
+          .set({ status: to, updatedAt: new Date() })
+          .where(and(eq(orders.id, id), eq(orders.status, from)))
+          .returning({ id: orders.id });
+        if (updated.length === 0) return null;
+        const row = await selectOrderWithCustomer(d, eq(orders.id, id));
+        if (!row) throw new Error(`Order ${id} was not found after status change.`);
+        return toOrder(row);
+      });
+    },
+
+    async payment(id) {
+      return await database.spaces.app.execute(async (d) => {
+        const [row] = await d.select({
+          token: orderGroups.token,
+          payment: orderGroups.payment,
+        })
+          .from(orders)
+          .innerJoin(orderGroups, eq(orderGroups.id, orders.groupId))
+          .where(eq(orders.id, id))
+          .limit(1);
+        if (!row) throw new Error(`Order ${id} was not found.`);
+        return row.payment ? row.token : null;
+      });
+    },
+
+    async refund(id, from) {
+      return await inTx(database, async (d) => {
+        const updated = await d.update(orders)
+          .set({
+            status: 'refunded',
+            // The overview adds the amounts, so a refund counts against the revenue.
+            amount: sql`-${orders.amount}`,
+            updatedAt: new Date(),
+          })
+          .where(and(eq(orders.id, id), eq(orders.status, from)))
+          .returning({ id: orders.id });
+        if (updated.length === 0) return null;
+        const row = await selectOrderWithCustomer(d, eq(orders.id, id));
+        if (!row) throw new Error(`Order ${id} was not found after refund.`);
+        if (from === 'paid') {
+          const lines = await d.select({
+            variantId: orderLines.variantId,
+            quantity: orderLines.quantity,
+          })
+            .from(orderLines)
+            .where(eq(orderLines.orderId, id))
+            .orderBy(asc(orderLines.variantId));
+          for (const { variantId, quantity } of lines) {
+            await d.update(productVariants)
+              .set({ stock: sql`${productVariants.stock} + ${quantity}` })
+              .where(eq(productVariants.id, variantId));
+          }
+        }
+        return toOrder(row);
+      });
+    },
+  };
+}

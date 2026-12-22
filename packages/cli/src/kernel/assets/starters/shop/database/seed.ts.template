@@ -1,5 +1,13 @@
 /** Sample data of the shop: one seller with an owner, products, customers, checkouts and orders. */
-import { db } from '../mod.ts';
+import { asc, eq } from 'drizzle-orm';
+import {
+  appSchema,
+  appSpace,
+  defineDatabase,
+  fromAspire,
+  {{dbEngine}},
+  target as defaultTarget,
+} from '../mod.ts';
 
 const SELLER = { slug: '{{projectName}}', name: '{{projectName}}', currency: 'USD' };
 /** People who work for the seller and can open the back office. Add your own address in lower case. */
@@ -114,6 +122,7 @@ const PRODUCTS: readonly {
 /** Orders of the last months. A report of 90 days looks at the 90 days before them, too. */
 const ORDERS = 482;
 const DAYS = 180;
+const CHUNK_SIZE = 250;
 /** How often an order has a state: the parts of the new, the recent and the old orders. */
 const STATES = [
   { days: 2, parts: { paid: 0.55, awaiting_payment: 0.2, pending: 0.15, shipped: 0.1 } },
@@ -125,6 +134,37 @@ const STATES = [
 ];
 const picture = (name: string) => `/pictures/${name}.svg`;
 const DAY = 24 * 60 * 60_000;
+
+export interface SeedRunOptions {
+  readonly mode?: 'on-empty' | 'manual';
+  readonly target?: string;
+  readonly connectionUrl?: string;
+  readonly now?: Date;
+}
+
+export interface SeedRunResult {
+  readonly seeded: boolean;
+  readonly skippedReason?: 'ci' | 'production' | 'manual' | 'already_seeded' | 'not_empty';
+  readonly insertedRows: number;
+}
+
+function resolveConnectionUrl(target: string): string {
+  const envKey = `${target.replace(/[^a-z0-9]+/gi, '_').replace(/^_+|_+$/g, '').toUpperCase()}_URI`;
+  const direct =
+    Deno.env.get(`ConnectionStrings__${target}`) ??
+    Deno.env.get(envKey) ??
+    Deno.env.get('DATABASE_URL');
+  return (direct ?? fromAspire(target)()).trim();
+}
+
+async function insertChunked<T>(
+  rows: readonly T[],
+  insertBatch: (batch: T[]) => Promise<unknown>,
+): Promise<void> {
+  for (let i = 0; i < rows.length; i += CHUNK_SIZE) {
+    await insertBatch(rows.slice(i, i + CHUNK_SIZE));
+  }
+}
 
 /** The same numbers in every run, so the next run knows the orders of the first one. */
 function createRandom(): () => number {
@@ -174,172 +214,265 @@ function sampleOrders(variants: readonly SampleVariant[], customers: number) {
 }
 
 /** Add what is missing. Orders, customers and products that exist stay as they are. */
-export async function seedShop(now = new Date()): Promise<void> {
-  const client = await db.getClient();
-  const seller = await client.seller.upsert({
-    where: { slug: SELLER.slug },
-    create: SELLER,
-    update: {},
-  });
-  for (const person of STAFF) {
-    const { id } = await client.authUser.upsert({
-      where: { email: person.email },
-      create: { id: crypto.randomUUID(), ...person },
-      update: {},
-    });
-    const membership = { sellerId: seller.id, userId: id };
-    await client.sellerMember.upsert({
-      where: { sellerId_userId: membership },
-      create: membership,
-      update: {},
-    });
-  }
-  const customers: (typeof CUSTOMERS[number] & { readonly id: number })[] = [];
-  for (const customer of CUSTOMERS) {
-    const { id } = await client.customer.upsert({
-      where: { email: customer.email },
-      create: customer,
-      update: {},
-    });
-    customers.push({ ...customer, id });
-  }
-  const variants: SampleVariant[] = [];
-  for (const { variants: options, ...product } of PRODUCTS) {
-    const saved = await client.product.upsert({
-      where: { slug: product.slug },
-      create: {
-        ...product,
-        image: picture(product.slug),
-        sellerId: seller.id,
-        variants: {
-          create: options.map(([sku, name, price, stock, image], position) => ({
-            sku,
-            name,
-            price,
-            stock,
-            position,
-            image: image ? picture(image) : null,
-          })),
-        },
-      },
-      update: {},
-      include: { variants: { orderBy: { position: 'asc' } } },
-    });
-    variants.push(...saved.variants.map((variant) => ({ ...variant, productName: saved.name })));
+export async function runSeed(options: SeedRunOptions = {}): Promise<SeedRunResult> {
+  const mode = options.mode ??
+    (Deno.env.get('NETSCRIPT_DB_AUTO_SEED') === 'on-empty' ? 'on-empty' : 'manual');
+  const target = options.target ?? Deno.env.get('NETSCRIPT_DB_TARGET') ?? defaultTarget;
+  const now = options.now ?? new Date();
+
+  if (mode === 'on-empty') {
+    if (Deno.env.get('CI') === 'true') {
+      return { seeded: false, skippedReason: 'ci', insertedRows: 0 };
+    }
+    if (Deno.env.get('NETSCRIPT_ENV') === 'production') {
+      return { seeded: false, skippedReason: 'production', insertedRows: 0 };
+    }
   }
 
-  await client.$transaction(async (transaction) => {
-    const known = new Set(
-      (await transaction.order.findMany({ select: { reference: true } }))
-        .map(({ reference }) => reference),
-    );
-    const orders = sampleOrders(variants, customers.length)
-      .filter(({ reference }) => !known.has(reference))
-      .map((order) => ({
-        ...order,
-        customer: customers[order.customer]!,
-        token: crypto.randomUUID(),
-        paid: ['paid', 'shipped', 'refunded'].includes(order.status),
-        createdAt: new Date(now.getTime() - order.age * DAY),
-      }));
-    if (!orders.length) return;
-    const { id: sellerId, currency } = seller;
+  const connection = options.connectionUrl ?? resolveConnectionUrl(target);
+  const handle = await defineDatabase({
+    targets: { [target]: {{dbEngine}}({ connection }) },
+    spaces: { [target]: [appSpace] },
+  }).connect();
 
-    // A paid order comes from a checkout. A declined one has no order.
-    const checkouts = orders.flatMap(
-      ({ token, amount, customer, lines, paid, declinedBefore, createdAt, reference }) => {
-        const { email, name, address, country } = customer;
-        const shared = { email, name, address, country, currency, amount, method: 'test' };
-        const placed = {
-          ...shared,
-          token,
-          status: 'placed',
-          payment: `test-${reference}`,
-          createdAt,
-          lines,
-        };
-        const declined = {
-          ...shared,
+  try {
+    if (mode === 'on-empty') {
+      const existing = await handle.spaces.app.execute((d) =>
+        d.select({ id: appSchema.sellers.id }).from(appSchema.sellers).limit(1)
+      );
+      if (existing.length > 0) {
+        return { seeded: false, skippedReason: 'not_empty', insertedRows: 0 };
+      }
+    }
+
+    let insertedRows = 0;
+    const seller = await handle.spaces.app.execute(async (d) => {
+      const inserted = await d.insert(appSchema.sellers).values(SELLER)
+        .onConflictDoNothing({ target: appSchema.sellers.slug })
+        .returning();
+      if (inserted[0]) {
+        insertedRows++;
+        return inserted[0];
+      }
+      const [found] = await d.select().from(appSchema.sellers)
+        .where(eq(appSchema.sellers.slug, SELLER.slug));
+      return found!;
+    });
+
+    for (const person of STAFF) {
+      await handle.spaces.app.execute(async (d) => {
+        const inserted = await d.insert(appSchema.authUsers)
+          .values({ id: crypto.randomUUID(), ...person })
+          .onConflictDoNothing({ target: appSchema.authUsers.email })
+          .returning({ id: appSchema.authUsers.id });
+        const userId = inserted[0]?.id ??
+          (await d.select({ id: appSchema.authUsers.id }).from(appSchema.authUsers)
+            .where(eq(appSchema.authUsers.email, person.email)))[0]!.id;
+        if (inserted[0]) insertedRows++;
+        const member = await d.insert(appSchema.sellerMembers)
+          .values({ sellerId: seller.id, userId })
+          .onConflictDoNothing()
+          .returning({ sellerId: appSchema.sellerMembers.sellerId });
+        if (member.length > 0) insertedRows++;
+      });
+    }
+
+    const customers: (typeof CUSTOMERS[number] & { readonly id: number })[] = [];
+    for (const customer of CUSTOMERS) {
+      const id = await handle.spaces.app.execute(async (d) => {
+        const inserted = await d.insert(appSchema.customers).values(customer)
+          .onConflictDoNothing({ target: appSchema.customers.email })
+          .returning({ id: appSchema.customers.id });
+        if (inserted[0]) {
+          insertedRows++;
+          return inserted[0].id;
+        }
+        const [found] = await d.select({ id: appSchema.customers.id })
+          .from(appSchema.customers)
+          .where(eq(appSchema.customers.email, customer.email));
+        return found!.id;
+      });
+      customers.push({ ...customer, id });
+    }
+
+    const variants: SampleVariant[] = [];
+    for (const { variants: options, ...product } of PRODUCTS) {
+      const saved = await handle.spaces.app.execute(async (d) => {
+        const inserted = await d.insert(appSchema.products)
+          .values({ ...product, image: picture(product.slug), sellerId: seller.id })
+          .onConflictDoNothing({ target: appSchema.products.slug })
+          .returning();
+        const productRow = inserted[0] ??
+          (await d.select().from(appSchema.products)
+            .where(eq(appSchema.products.slug, product.slug)))[0]!;
+        if (inserted[0]) {
+          insertedRows++;
+          if (options.length > 0) {
+            await d.insert(appSchema.productVariants).values(
+              options.map(([sku, name, price, stock, image], position) => ({
+                productId: productRow.id,
+                sku,
+                name,
+                price,
+                stock,
+                position,
+                image: image ? picture(image) : null,
+              })),
+            ).onConflictDoNothing({ target: appSchema.productVariants.sku });
+            insertedRows += options.length;
+          }
+        }
+        const rows = await d.select().from(appSchema.productVariants)
+          .where(eq(appSchema.productVariants.productId, productRow.id))
+          .orderBy(asc(appSchema.productVariants.position));
+        return { product: productRow, variants: rows };
+      });
+      variants.push(
+        ...saved.variants.map((variant) => ({ ...variant, productName: saved.product.name })),
+      );
+    }
+
+    await handle.withSpaces([appSpace], async ({ app }) => {
+      const d = app!;
+      const known = new Set(
+        (await d.select({ reference: appSchema.orders.reference }).from(appSchema.orders))
+          .map(({ reference }) => reference),
+      );
+      const ordersToCreate = sampleOrders(variants, customers.length)
+        .filter(({ reference }) => !known.has(reference))
+        .map((order) => ({
+          ...order,
+          customer: customers[order.customer]!,
           token: crypto.randomUUID(),
-          status: 'cancelled',
-          problem: 'The bank declined the payment.',
-          createdAt: new Date(createdAt.getTime() - 5 * 60_000),
-          lines,
-        };
-        return paid ? declinedBefore ? [declined, placed] : [placed] : [];
-      },
-    );
-    await transaction.checkout.createMany({
-      data: checkouts.map(({ lines: _, ...checkout }) => ({
-        ...checkout,
-        updatedAt: checkout.createdAt,
-      })),
-    });
-    const checkoutIds = new Map(
-      (await transaction.checkout.findMany({ select: { id: true, token: true } }))
-        .map(({ id, token }) => [token, id]),
-    );
-    await transaction.checkoutLine.createMany({
-      data: checkouts.flatMap(({ token, lines }) =>
+          paid: ['paid', 'shipped', 'refunded'].includes(order.status),
+          createdAt: new Date(now.getTime() - order.age * DAY),
+        }));
+      if (!ordersToCreate.length) return;
+      const { id: sellerId, currency } = seller;
+
+      // A paid order comes from a checkout. A declined one has no order.
+      const checkoutsToCreate = ordersToCreate.flatMap(
+        ({ token, amount, customer, lines, paid, declinedBefore, createdAt, reference }) => {
+          const { email, name, address, country } = customer;
+          const shared = { email, name, address, country, currency, amount, method: 'test' };
+          const placed = {
+            ...shared,
+            token,
+            status: 'placed',
+            problem: null as string | null,
+            payment: `test-${reference}` as string | null,
+            createdAt,
+            lines,
+          };
+          const declined = {
+            ...shared,
+            token: crypto.randomUUID(),
+            status: 'cancelled',
+            problem: 'The bank declined the payment.' as string | null,
+            payment: null as string | null,
+            createdAt: new Date(createdAt.getTime() - 5 * 60_000),
+            lines,
+          };
+          return paid ? declinedBefore ? [declined, placed] : [placed] : [];
+        },
+      );
+      await insertChunked(
+        checkoutsToCreate.map(({ lines: _, ...checkout }) => ({
+          ...checkout,
+          updatedAt: checkout.createdAt,
+        })),
+        (batch) => d.insert(appSchema.checkouts).values(batch),
+      );
+      const checkoutIds = new Map(
+        (await d.select({ id: appSchema.checkouts.id, token: appSchema.checkouts.token })
+          .from(appSchema.checkouts))
+          .map(({ id, token }) => [token, id]),
+      );
+      const checkoutLinesToCreate = checkoutsToCreate.flatMap(({ token, lines }) =>
         lines.map(({ variantId, quantity, unitPrice }) => ({
           checkoutId: checkoutIds.get(token)!,
           variantId,
           quantity,
           unitPrice,
         }))
-      ),
+      );
+      await insertChunked(
+        checkoutLinesToCreate,
+        (batch) => d.insert(appSchema.checkoutLines).values(batch),
+      );
+
+      await insertChunked(
+        ordersToCreate.map(({ token, paid, reference, customer, amount, createdAt }) => ({
+          token,
+          payment: paid ? `test-${reference}` : null,
+          customerId: customer.id,
+          currency,
+          amount,
+          shippingName: customer.name,
+          shippingAddress: customer.address,
+          shippingCountry: customer.country,
+          createdAt,
+        })),
+        (batch) => d.insert(appSchema.orderGroups).values(batch),
+      );
+      const groupIds = new Map(
+        (await d.select({ id: appSchema.orderGroups.id, token: appSchema.orderGroups.token })
+          .from(appSchema.orderGroups))
+          .map(({ id, token }) => [token, id]),
+      );
+      await insertChunked(
+        ordersToCreate.map(({ token, reference, status, amount, createdAt }) => ({
+          groupId: groupIds.get(token)!,
+          sellerId,
+          reference,
+          status,
+          amount: status === 'refunded' ? -amount : status === 'cancelled' ? 0 : amount,
+          currency,
+          createdAt,
+          updatedAt: createdAt,
+        })),
+        (batch) => d.insert(appSchema.orders).values(batch),
+      );
+      const orderIds = new Map(
+        (await d.select({ id: appSchema.orders.id, reference: appSchema.orders.reference })
+          .from(appSchema.orders))
+          .map(({ id, reference }) => [reference, id]),
+      );
+      const orderLinesToCreate = ordersToCreate.flatMap(({ reference, lines }) =>
+        lines.map((line) => ({ ...line, orderId: orderIds.get(reference)! }))
+      );
+      await insertChunked(
+        orderLinesToCreate,
+        (batch) => d.insert(appSchema.orderLines).values(batch),
+      );
+      insertedRows += ordersToCreate.length;
     });
 
-    await transaction.orderGroup.createMany({
-      data: orders.map(({ token, paid, reference, customer, amount, createdAt }) => ({
-        token,
-        payment: paid ? `test-${reference}` : null,
-        customerId: customer.id,
-        currency,
-        amount,
-        shippingName: customer.name,
-        shippingAddress: customer.address,
-        shippingCountry: customer.country,
-        createdAt,
-      })),
-    });
-    const groupIds = new Map(
-      (await transaction.orderGroup.findMany({ select: { id: true, token: true } }))
-        .map(({ id, token }) => [token, id]),
+    console.error(
+      `The sample data is ready: 1 seller, ${PRODUCTS.length} products, ${CUSTOMERS.length} ` +
+        `customers and ${ORDERS} orders.`,
     );
-    await transaction.order.createMany({
-      data: orders.map(({ token, reference, status, amount, createdAt }) => ({
-        groupId: groupIds.get(token)!,
-        sellerId,
-        reference,
-        status,
-        amount: status === 'refunded' ? -amount : status === 'cancelled' ? 0 : amount,
-        currency,
-        createdAt,
-        updatedAt: createdAt,
-      })),
-    });
-    const orderIds = new Map(
-      (await transaction.order.findMany({ select: { id: true, reference: true } }))
-        .map(({ id, reference }) => [reference, id]),
+    console.error(
+      `Sign in to the back office with ${STAFF.map(({ email }) => email).join(' or ')}.`,
     );
-    await transaction.orderLine.createMany({
-      data: orders.flatMap(({ reference, lines }) =>
-        lines.map((line) => ({ ...line, orderId: orderIds.get(reference)! }))
-      ),
-    });
-  }, { timeout: 60_000 });
-  console.log(
-    `The sample data is ready: 1 seller, ${PRODUCTS.length} products, ${CUSTOMERS.length} ` +
-      `customers and ${ORDERS} orders.`,
-  );
-  console.log(`Sign in to the back office with ${STAFF.map(({ email }) => email).join(' or ')}.`);
+    return insertedRows > 0
+      ? { seeded: true, insertedRows }
+      : { seeded: false, skippedReason: 'already_seeded', insertedRows: 0 };
+  } finally {
+    await handle.close();
+  }
+}
+
+export async function seedShop(now = new Date()): Promise<void> {
+  await runSeed({ mode: 'manual', now });
 }
 
 if (import.meta.main) {
-  try {
-    await seedShop();
-  } finally {
-    await db.disconnect();
-  }
+  const modeIdx = Deno.args.indexOf('--mode');
+  const rawMode = modeIdx >= 0 ? Deno.args[modeIdx + 1] : 'manual';
+  const mode = rawMode === 'on-empty' ? 'on-empty' : 'manual';
+  const targetIdx = Deno.args.indexOf('--target');
+  const target = targetIdx >= 0 ? Deno.args[targetIdx + 1] : undefined;
+  const result = await runSeed({ mode, ...(target ? { target } : {}) });
+  console.log(JSON.stringify(result));
 }

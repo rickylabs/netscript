@@ -3,22 +3,36 @@
  * copies this file into the service of a generated app, and runs it on a copy of the database.
  */
 import { assert, assertEquals } from 'jsr:@std/assert@^1';
-import { db } from '@database';
-import { createPrismaEventStore, createPrismaSaltStore } from './adapters/prisma-events.ts';
-import { createPrismaFunnelStore, createPrismaReportStore } from './adapters/prisma-reports.ts';
-import { createPrismaSiteStore } from './adapters/prisma-sites.ts';
-import { createPrismaTotalsStore } from './adapters/prisma-totals.ts';
-import { createPrismaWorkspaceStore } from './adapters/prisma-workspaces.ts';
+import { and, count, eq, gte, lte } from 'drizzle-orm';
+import { appSchema, db } from '@database';
+import { createDrizzleEventStore, createDrizzleSaltStore } from './adapters/drizzle-events.ts';
+import { createDrizzleFunnelStore, createDrizzleReportStore } from './adapters/drizzle-reports.ts';
+import { createDrizzleSiteStore } from './adapters/drizzle-sites.ts';
+import { createDrizzleTotalsStore } from './adapters/drizzle-totals.ts';
+import { createDrizzleWorkspaceStore } from './adapters/drizzle-workspaces.ts';
 import { createReports } from './application/reports.ts';
 import { createWorkspaces } from './application/workspaces.ts';
 
-const database = await db.getClient();
-const events = createPrismaEventStore(database);
-const totals = createPrismaTotalsStore(database);
-const sites = createPrismaSiteStore(database);
-const store = createPrismaReportStore(database);
+const {
+  analyticsEvents,
+  authUsers,
+  changedDays,
+  dailyBreakdowns,
+  dailyTotals,
+  funnels,
+  hourlyTotals,
+  sites: sitesTable,
+  workspaceInvitations,
+  workspaceMembers,
+  workspaces: workspacesTable,
+} = appSchema;
+
+const events = createDrizzleEventStore(db);
+const totals = createDrizzleTotalsStore(db);
+const sites = createDrizzleSiteStore(db);
+const store = createDrizzleReportStore(db);
 const reports = createReports(store);
-const workspaces = createWorkspaces(createPrismaWorkspaceStore(database));
+const workspaces = createWorkspaces(createDrizzleWorkspaceStore(db));
 
 const DAY = '2026-03-10';
 const DAY_MS = 86_400_000;
@@ -46,36 +60,56 @@ const eventOf = (siteId: number, visitor = 'a') => ({
 
 async function newSite() {
   const key = crypto.randomUUID().slice(0, 8);
-  const workspace = await database.workspace.create({ data: { slug: key, name: key } });
-  const site = await database.site.create({
-    data: { workspaceId: workspace.id, name: key, domain: `${key}.example`, publicKey: key },
+  return await db.spaces.app.execute(async (d) => {
+    const [workspace] = await d.insert(workspacesTable)
+      .values({ slug: key, name: key })
+      .returning();
+    const [site] = await d.insert(sitesTable)
+      .values({ workspaceId: workspace!.id, name: key, domain: `${key}.example`, publicKey: key })
+      .returning();
+    return { workspace: workspace!, site: site! };
   });
-  return { workspace, site };
 }
 
 async function newPerson() {
   const id = crypto.randomUUID();
   const person = { id, name: id, email: `${id}@example.com` };
-  await database.authUser.create({ data: person });
+  await db.spaces.app.execute((d) => d.insert(authUsers).values(person));
   return person;
 }
 
-async function newOwners(count: number) {
+async function newOwners(ownerCount: number) {
   const { workspace } = await newSite();
-  const owners = await Promise.all(Array.from({ length: count }, newPerson));
-  for (const { id: userId } of owners) {
-    await database.workspaceMember.create({
-      data: { workspaceId: workspace.id, userId, role: 'owner' },
-    });
-  }
+  const owners = await Promise.all(Array.from({ length: ownerCount }, newPerson));
+  await db.spaces.app.execute(async (d) => {
+    for (const { id: userId } of owners) {
+      await d.insert(workspaceMembers).values({
+        workspaceId: workspace.id,
+        userId,
+        role: 'owner',
+      });
+    }
+  });
   return { workspace, owners: owners.map(({ id }) => id) };
 }
 
-const sampleOf = (slug: string) =>
-  database.workspace.findUniqueOrThrow({
-    where: { slug },
-    include: { sites: true, funnels: true },
+async function sampleOf(slug: string) {
+  return await db.spaces.app.execute(async (d) => {
+    const [workspace] = await d.select().from(workspacesTable).where(eq(workspacesTable.slug, slug))
+      .limit(1);
+    assert(workspace, `Missing workspace ${slug}`);
+    const siteRows = await d.select().from(sitesTable).where(eq(sitesTable.workspaceId, workspace.id));
+    const funnelRows = await d.select().from(funnels).where(eq(funnels.workspaceId, workspace.id));
+    return { ...workspace, sites: siteRows, funnels: funnelRows };
   });
+}
+
+async function countRows(
+  work: (d: Parameters<Parameters<typeof db.spaces.app.execute>[0]>[0]) => Promise<{ total: number | string }[]>,
+): Promise<number> {
+  const [row] = await db.spaces.app.execute(work);
+  return Number(row?.total ?? 0);
+}
 
 /** A job that fails runs again. A race may cost another run, but no event. */
 async function asJob<T>(work: () => Promise<T>): Promise<T> {
@@ -104,7 +138,12 @@ test('three deliveries of one event at the same time are stored once', async () 
     const stored = await Promise.all([1, 2, 3].map(() => events.store(event)));
     assertEquals(stored.filter(Boolean).length, 1);
   }
-  assertEquals(await database.analyticsEvent.count({ where: { siteId: site.id } }), 20);
+  assertEquals(
+    await countRows((d) =>
+      d.select({ total: count() }).from(analyticsEvents).where(eq(analyticsEvents.siteId, site.id))
+    ),
+    20,
+  );
 });
 
 test('a late delivery does not change the day, and an event without a site does nothing', async () => {
@@ -113,7 +152,12 @@ test('a late delivery does not change the day, and an event without a site does 
   assertEquals(await events.store(event), true);
   assertEquals(await totals.rebuild(site.id, DAY), true);
   assertEquals(await events.store(event), false);
-  assertEquals(await database.changedDay.count({ where: { siteId: site.id } }), 0);
+  assertEquals(
+    await countRows((d) =>
+      d.select({ total: count() }).from(changedDays).where(eq(changedDays.siteId, site.id))
+    ),
+    0,
+  );
   assertEquals(await events.store(eventOf(2_000_000_000)), false);
 });
 
@@ -128,7 +172,11 @@ test('the totals have every event that arrives while they are built', async () =
     for (const changed of await totals.changedDays()) {
       if (changed.siteId === site.id) await totals.rebuild(site.id, DAY);
     }
-    const day = await database.dailyTotal.findFirst({ where: { siteId: site.id, day: DAY } });
+    const [day] = await db.spaces.app.execute((d) =>
+      d.select().from(dailyTotals)
+        .where(and(eq(dailyTotals.siteId, site.id), eq(dailyTotals.day, DAY)))
+        .limit(1)
+    );
     assertEquals(day?.pageViews, round * 6);
   }
 });
@@ -190,8 +238,14 @@ test('a workspace keeps an owner, whoever is faster', async () => {
     const errors = await errorsOf(tasks);
     assertEquals(errors.length, 1);
     assert(['AnalyticsForbiddenError', 'AnalyticsValidationError'].includes(errors[0]!));
-    const where = { workspaceId: id, role: 'owner' };
-    assertEquals(await database.workspaceMember.count({ where }), 1);
+    assertEquals(
+      await countRows((d) =>
+        d.select({ total: count() }).from(workspaceMembers).where(
+          and(eq(workspaceMembers.workspaceId, id), eq(workspaceMembers.role, 'owner')),
+        )
+      ),
+      1,
+    );
   }
 });
 
@@ -213,7 +267,14 @@ test('an invitation works once, and a later change of its role counts', async ()
       await workspaces.memberRole(id, person.id),
       changed.status === 'fulfilled' ? 'member' : 'owner',
     );
-    assertEquals(await database.workspaceInvitation.count({ where: { workspaceId: id } }), 0);
+    assertEquals(
+      await countRows((d) =>
+        d.select({ total: count() }).from(workspaceInvitations).where(
+          eq(workspaceInvitations.workspaceId, id),
+        )
+      ),
+      0,
+    );
   }
 });
 
@@ -230,15 +291,24 @@ test('nothing is left of a site that goes while its events arrive', async () => 
     ];
     assertEquals(await errorsOf(tasks), []);
     await totals.rebuild(site.id, DAY);
-    const where = { siteId: site.id };
     assertEquals(
       await Promise.all([
-        database.site.count({ where: { id: site.id } }),
-        database.analyticsEvent.count({ where }),
-        database.dailyTotal.count({ where }),
-        database.hourlyTotal.count({ where }),
-        database.dailyBreakdown.count({ where }),
-        database.changedDay.count({ where }),
+        countRows((d) => d.select({ total: count() }).from(sitesTable).where(eq(sitesTable.id, site.id))),
+        countRows((d) =>
+          d.select({ total: count() }).from(analyticsEvents).where(eq(analyticsEvents.siteId, site.id))
+        ),
+        countRows((d) =>
+          d.select({ total: count() }).from(dailyTotals).where(eq(dailyTotals.siteId, site.id))
+        ),
+        countRows((d) =>
+          d.select({ total: count() }).from(hourlyTotals).where(eq(hourlyTotals.siteId, site.id))
+        ),
+        countRows((d) =>
+          d.select({ total: count() }).from(dailyBreakdowns).where(eq(dailyBreakdowns.siteId, site.id))
+        ),
+        countRows((d) =>
+          d.select({ total: count() }).from(changedDays).where(eq(changedDays.siteId, site.id))
+        ),
       ]),
       [0, 0, 0, 0, 0, 0],
     );
@@ -249,7 +319,7 @@ test('a site of another workspace does not exist in any store', async () => {
   const acme = await sampleOf('acme');
   const harbor = await sampleOf('harbor-studio');
   const [own, foreign, funnel] = [acme.sites[0]!, harbor.sites[0]!, harbor.funnels[0]!];
-  const funnels = createPrismaFunnelStore(database);
+  const funnelStore = createDrizzleFunnelStore(db);
   const change = {
     name: 'x',
     steps: ['/', '/x'].map((match) => ({ kind: 'pageview' as const, match })),
@@ -260,12 +330,12 @@ test('a site of another workspace does not exist in any store', async () => {
     reports.listEvents({ workspaceId: acme.id, siteId: foreign.id, limit: 5 }),
     reports.funnel(acme.id, foreign.id, funnel.id, 7),
     reports.funnel(acme.id, own.id, funnel.id, 7),
-    funnels.list(acme.id, foreign.id),
-    funnels.create(acme.id, foreign.id, change),
-    funnels.update(acme.id, own.id, funnel.id, change),
+    funnelStore.list(acme.id, foreign.id),
+    funnelStore.create(acme.id, foreign.id, change),
+    funnelStore.update(acme.id, own.id, funnel.id, change),
   ]);
   assertEquals(nothing, Array(nothing.length).fill(null));
-  assertEquals(await funnels.remove(acme.id, foreign.id, funnel.id), false);
+  assertEquals(await funnelStore.remove(acme.id, foreign.id, funnel.id), false);
   assertEquals(await sites.remove(acme.id, foreign.id), false);
   assertEquals(await sites.update(acme.id, foreign.id, { name: 'x', domain: 'x.example' }), {
     ok: false,
@@ -278,13 +348,16 @@ test('a site of another workspace does not exist in any store', async () => {
 test('reports count the events of their period and of the period before', async () => {
   const { id, sites: [site] } = await sampleOf('acme');
   const viewsBetween = (from: number, to: number) =>
-    database.analyticsEvent.count({
-      where: {
-        siteId: site!.id,
-        kind: 'pageview',
-        occurredAt: { gte: new Date(from), lte: new Date(to) },
-      },
-    });
+    countRows((d) =>
+      d.select({ total: count() }).from(analyticsEvents).where(
+        and(
+          eq(analyticsEvents.siteId, site!.id),
+          eq(analyticsEvents.kind, 'pageview'),
+          gte(analyticsEvents.occurredAt, new Date(from)),
+          lte(analyticsEvents.occurredAt, new Date(to)),
+        ),
+      )
+    );
   for (const days of [1, 7, 30, 90] as const) {
     const report = (await reports.overview(id, site!.id, days))!;
     const [from, to, length] = [Date.parse(report.from), Date.parse(report.to), days * DAY_MS];
@@ -295,7 +368,7 @@ test('reports count the events of their period and of the period before', async 
 });
 
 test('every visitor of a day gets the same salt', async () => {
-  const salts = createPrismaSaltStore(database);
+  const salts = createDrizzleSaltStore(db);
   for (const day of ['2001-01-01', '2001-01-02']) {
     const all = await Promise.all(
       Array.from({ length: 8 }, () => salts.getOrCreate(day, () => crypto.randomUUID())),

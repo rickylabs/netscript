@@ -317,3 +317,62 @@ Deno.test({
     }
   },
 });
+
+Deno.test('turso proxy codecs hydrate timestamp_ms, timestamp, boolean, and json on select and returning', async () => {
+  const events = sqliteTable('tcodec__events', {
+    id: integer('id').primaryKey(),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
+    publishedAt: integer('published_at', { mode: 'timestamp' }),
+    active: integer('active', { mode: 'boolean' }).notNull(),
+    meta: text('meta', { mode: 'json' }).$type<{ readonly tag: string }>().notNull(),
+  });
+  const ddl =
+    'CREATE TABLE tcodec__events (id INTEGER PRIMARY KEY, created_at INTEGER NOT NULL, published_at INTEGER, active INTEGER NOT NULL, meta TEXT NOT NULL);';
+  const space = defineDbSpace('tcodec', {
+    schema: { events },
+    migrations: [{ id: '0001_init', sql: ddl, digest: await migrationDigest(ddl) }],
+  });
+  const tempDir = await Deno.makeTempDir({ prefix: 'ns-turso-codec-' });
+  try {
+    const file = join(tempDir, 'codec.db');
+    await using port = createTursoMigrationPort({
+      target: 'main',
+      mode: 'Local',
+      connection: file,
+      spaces: [space],
+    });
+    const plan = await port.plan('main');
+    await port.apply(plan, { expectedDigest: plan.digest });
+    await using db = await defineAppDatabase({
+      target: turso({ mode: 'Local', connection: file }),
+      space,
+    }).connect();
+    const createdAt = new Date('2026-12-22T12:34:56.789Z');
+    const publishedAt = new Date('2026-12-22T12:35:00.000Z');
+    await db.spaces.tcodec.execute(async (d) => {
+      const [inserted] = await d.insert(events).values({
+        id: 1,
+        createdAt,
+        publishedAt,
+        active: true,
+        meta: { tag: 'turso-live' },
+      }).returning();
+      assert(inserted?.createdAt instanceof Date, 'returning createdAt must be Date');
+      assertEquals(inserted.createdAt.toISOString(), createdAt.toISOString());
+      assert(inserted.publishedAt instanceof Date, 'returning publishedAt must be Date');
+      assertEquals(inserted.publishedAt.toISOString(), publishedAt.toISOString());
+      assertEquals(inserted.active, true);
+      assertEquals(inserted.meta, { tag: 'turso-live' });
+
+      const [selected] = await d.select().from(events);
+      assert(selected?.createdAt instanceof Date, 'select createdAt must be Date');
+      assertEquals(selected.createdAt.toISOString(), createdAt.toISOString());
+      assert(selected.publishedAt instanceof Date, 'select publishedAt must be Date');
+      assertEquals(selected.publishedAt.toISOString(), publishedAt.toISOString());
+      assertEquals(selected.active, true);
+      assertEquals(selected.meta, { tag: 'turso-live' });
+    });
+  } finally {
+    await Deno.remove(tempDir, { recursive: true });
+  }
+});

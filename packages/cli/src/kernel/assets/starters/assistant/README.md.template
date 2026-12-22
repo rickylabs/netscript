@@ -107,19 +107,19 @@ resets at midnight UTC. Only you can see your usage.
 | The tools | `ai/tools.ts` |
 | The instructions for the model, and the loop with its limits | `ai/answer.ts` |
 | What the model sees of a chat | `services/assistant/src/domain/history.ts` |
-| What an approval does | `services/assistant/src/adapters/prisma-actions.ts` |
+| What an approval does | `services/assistant/src/adapters/drizzle-actions.ts` |
 | When a task runs | `services/assistant/src/domain/schedule.ts` |
-| How the service reads and saves data | the files `prisma-*.ts` in `services/assistant/src/adapters/` |
+| How the service reads and saves data | the files `drizzle-*.ts` in `services/assistant/src/adapters/` |
 | Sign-in, codes, sessions and their limits | `services/assistant/src/adapters/sign-in.ts` |
 | Email | `services/assistant/src/adapters/mail.ts` |
-| Tables and sample data | `database/{{dbEngine}}/schema/schema.prisma` and `database/{{dbEngine}}/scripts/seed.ts` |
+| Tables and sample data | `database/{{dbEngine}}/spaces/app/schema.ts` and `database/{{dbEngine}}/scripts/seed.ts` |
 | How an answer looks | `apps/{{appName}}/routes/(_components)/answer.tsx` |
 | The words of proposals and problems | `apps/{{appName}}/lib/chat-texts.ts` |
 | The pages | `apps/{{appName}}/routes/(signed-in)/` |
 | The links in the sidebar | `apps/{{appName}}/navigation.ts` and `apps/{{appName}}/lib/assistant-navigation.tsx` |
 
 Change the contract first, then the service, then the page. After a change to the tables, run
-`deno task netscript db migrate` and `deno task netscript db generate`.
+`deno task netscript db generate` and `deno task netscript db migrate`.
 `deno task --cwd services/assistant test` runs the tests of the service.
 
 ## Before you publish the application

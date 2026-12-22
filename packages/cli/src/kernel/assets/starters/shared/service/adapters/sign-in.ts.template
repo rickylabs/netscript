@@ -12,7 +12,8 @@ import {
 import { createNetscriptEmailOtpPlugin } from '@netscript/auth-better-auth/passwordless';
 import type { AuthenticatorPort, Principal } from '@netscript/service/auth';
 import { createMemoryRateLimitStore } from '@netscript/service/rate-limit';
-import type { PrismaClient } from '@database';
+import { eq } from 'drizzle-orm';
+import { type AppDb, appSchema } from '@database';
 import { type SignIn, SignInError } from '../application/sign-in.ts';
 import type { Mail } from './mail.ts';
 
@@ -30,7 +31,7 @@ const ADDRESS = 'http://sign-in.internal';
 const COOKIE = 'session';
 
 export interface SignInOptions {
-  readonly database: PrismaClient;
+  readonly database: AppDb;
   readonly mail: Mail;
   /** The name of the app, for the text of the email. */
   readonly appName: string;
@@ -51,15 +52,13 @@ export async function createSignIn(
   /** The email of the call that runs now. Two calls for the same address can overlap. */
   const delivery = new AsyncLocalStorage<{ failed: boolean }>();
   const auth = createNetscriptBetterAuth({
-    prisma: database,
-    provider: '{{authProvider}}',
+    space: database.spaces.app,
     secret: await key('sessions'),
     baseURL: ADDRESS,
     telemetry: { enabled: false },
     betterAuthOptions: {
       advanced: { useSecureCookies: false, cookies: { session_token: { name: COOKIE } } },
       session: {
-        modelName: 'authSession',
         expiresIn: SESSION_DAYS * 24 * 60 * 60,
         disableSessionRefresh: true,
       },
@@ -160,7 +159,9 @@ export async function createSignIn(
       },
 
       async signOut(session) {
-        await database.authSession.deleteMany({ where: { id: session } });
+        await database.spaces.app.execute((d) =>
+          d.delete(appSchema.authSessions).where(eq(appSchema.authSessions.id, session))
+        );
       },
     },
 
