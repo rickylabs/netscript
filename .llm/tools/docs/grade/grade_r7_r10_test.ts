@@ -146,6 +146,17 @@ Deno.test('R8 resolves aliases, subpaths and real flags and detects absent or ch
       badCliFlag.findings[0]?.message ?? '',
       /Unknown option "--bogus-flag" for netscript init/,
     );
+
+    // Re-exports from @netscript/* are checked alongside static imports.
+    const badReexport = header('overview', `symbols: ['${symbol}']`) +
+      "~~~ts\nexport { createServiceClient, missingExport } from '@netscript/sdk/client';\n~~~\n";
+    const reexportRes = await checkR8Names(page(badReexport, content));
+    assert(
+      reexportRes.findings.some((f) =>
+        /Unknown export "@netscript\/sdk\/client#missingExport"/.test(f.message)
+      ),
+      JSON.stringify(reexportRes),
+    );
   }));
 
 Deno.test('R8 rejects unknown names, missing declarations and options on the wrong command', () =>

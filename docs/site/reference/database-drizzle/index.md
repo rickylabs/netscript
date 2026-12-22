@@ -6,7 +6,8 @@ title: '@netscript/database-drizzle'
 # `@netscript/database-drizzle`
 
 Use Drizzle on the server to describe the tables your application owns. Generate
-a Zod schema for the browser and review SQL changes before applying them. The
+a Zod schema for the browser and review SQL changes before applying them. On
+Node, use Node 22.18+ or 24.11+ with ESM. The
 [database ports](../database/index.md) define how an adapter reaches the database, and the dialect
 adapters execute them against
 [PostgreSQL 18](../database-drizzle-postgres/index.md),
