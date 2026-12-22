@@ -41,12 +41,6 @@ export function renderLayerComponent(
   return <Component />;
 }
 
-/** Create a stable DOM id for a streamed layer slot. */
-export function createStreamSlotId(id: string): string {
-  const normalized = id.replace(/[^a-zA-Z0-9_-]/g, '-');
-  return `ns-stream-slot-${normalized}`;
-}
-
 /** Create a callable slot wrapper for rendered layer content. */
 export function createLayerSlot(
   data: UnknownRecord | undefined,
