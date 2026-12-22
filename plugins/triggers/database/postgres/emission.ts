@@ -73,6 +73,11 @@ CREATE INDEX IF NOT EXISTS "trigger_dlq_trigger_id_idx" ON "ns_triggers"."trigge
 CREATE INDEX IF NOT EXISTS "trigger_dlq_failed_at_idx" ON "ns_triggers"."trigger_dlq" ("failed_at");
 `;
 
+const NS_TRIGGERS_OWNER_TOKEN_SQL = `
+ALTER TABLE "ns_triggers"."trigger_idempotency"
+  ADD COLUMN IF NOT EXISTS "owner_token" varchar(64);
+`;
+
 /** Authoritative W2 `emitSpace` specification for `ns_triggers` on PostgreSQL 18. */
 export const nsTriggersSpaceEmission: SpaceEmission = Object.freeze<SpaceEmission>({
   id: 'ns_triggers',
@@ -105,5 +110,8 @@ export const nsTriggersSpaceEmission: SpaceEmission = Object.freeze<SpaceEmissio
       attempts: { kind: 'integer' },
     },
   },
-  migrations: [{ id: '0001_init', sql: NS_TRIGGERS_INIT_SQL }],
+  migrations: [
+    { id: '0001_init', sql: NS_TRIGGERS_INIT_SQL },
+    { id: '0002_idempotency_owner_token', sql: NS_TRIGGERS_OWNER_TOKEN_SQL },
+  ],
 });

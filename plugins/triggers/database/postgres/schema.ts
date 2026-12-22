@@ -85,6 +85,7 @@ const triggerIdempotencyTable = nsTriggers.table(
   {
     key: text('key').primaryKey(),
     state: varchar('state', { length: 20 }).notNull(),
+    ownerToken: varchar('owner_token', { length: 64 }),
     expiresAt: timestamp('expires_at', { withTimezone: true, precision: 3 }).notNull(),
     createdAt: timestamp('created_at', { withTimezone: true, precision: 3 }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true, precision: 3 }).notNull().defaultNow(),
@@ -153,6 +154,7 @@ export interface TriggerDefinitionsTable extends PgTable {
 export interface TriggerIdempotencyTable extends PgTable {
   readonly key: PgColumn;
   readonly state: PgColumn;
+  readonly ownerToken: PgColumn;
   readonly expiresAt: PgColumn;
   readonly createdAt: PgColumn;
   readonly updatedAt: PgColumn;

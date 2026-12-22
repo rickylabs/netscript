@@ -1,6 +1,9 @@
 import { createServiceLogger, ensureLogging } from '@netscript/logger';
 import type { LoggerPort } from '@netscript/plugin-triggers-core/runtime';
-import { openTriggerRuntimeKv } from '@netscript/plugin-triggers-core/stores';
+import {
+  createKvTriggerEnabledStateStore,
+  openTriggerRuntimeKv,
+} from '@netscript/plugin-triggers-core/stores';
 import type { ChildHealthMonitor } from '@netscript/plugin/health';
 import type {
   FileWatchDefinition,
@@ -9,6 +12,7 @@ import type {
 import type {
   FileWatcherPort,
   ProcessableTriggerDefinition,
+  TriggerEnabledStatePort,
   TriggerProcessorPort,
   TriggerSchedulerPort,
 } from '@netscript/plugin-triggers-core/ports';
@@ -31,6 +35,7 @@ export type TriggerProcessorRuntimeOptions = Readonly<{
   scheduler?: TriggerSchedulerPort;
   fileWatcher?: FileWatcherPort;
   kv?: KvStore;
+  enabledState?: TriggerEnabledStatePort;
   drainTimeoutMs?: number;
   /** Structured diagnostic sink for file-watch failures and readiness transitions. */
   logger?: LoggerPort;
@@ -49,10 +54,17 @@ export async function startTriggerProcessorRuntime(
     options.health?.registryLoaded();
     const kv = options.kv ?? (!options.processor ? await openTriggerRuntimeKv() : undefined);
     if (kv) await kv.get(['netscript', 'child-health', 'triggers']);
-    processor = options.processor ?? await createRuntimeTriggerProcessor({ kv, definitions });
+    const logger = options.logger ?? createServiceLogger('triggers');
+    const enabledState = options.enabledState ??
+      (kv !== undefined ? createKvTriggerEnabledStateStore({ kv }) : undefined);
+    processor = options.processor ?? await createRuntimeTriggerProcessor({
+      kv,
+      definitions,
+      enabledState,
+      logger,
+    });
     options.health?.dependenciesReady();
     scheduler = options.scheduler ?? new CronTriggerSchedulerAdapter();
-    const logger = options.logger ?? createServiceLogger('triggers');
     fileWatcher = options.fileWatcher ?? new WatchersFileWatcherAdapter({
       onError: async (error, handle) => {
         if (options.logger === undefined) await ensureLogging();

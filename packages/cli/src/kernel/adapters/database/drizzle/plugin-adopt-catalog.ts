@@ -17,6 +17,12 @@ export interface AdoptCheckProbe {
   readonly violationWhere: string;
 }
 
+/** Single ordered migration belonging to a first-party plugin space. */
+export interface PluginAdoptMigrationSpec {
+  readonly id: string;
+  readonly sql: string;
+}
+
 /** Catalog entry for one first-party plugin space. */
 export interface PluginAdoptSpaceSpec {
   readonly spaceId: 'ns_auth' | 'ns_sagas' | 'ns_workers' | 'ns_triggers';
@@ -32,6 +38,8 @@ export interface PluginAdoptSpaceSpec {
   readonly checkProbes: readonly AdoptCheckProbe[];
   /** Canonical `0001_init` SQL matching `plugins/<plugin>/database/postgres/emission.ts`. */
   readonly initSql: string;
+  /** Full ordered migration list matching `plugins/<plugin>/database/postgres/emission.ts`. */
+  readonly migrations: readonly PluginAdoptMigrationSpec[];
 }
 
 const NS_AUTH_INIT_SQL = `
@@ -388,6 +396,11 @@ CREATE INDEX IF NOT EXISTS "trigger_dlq_trigger_id_idx" ON "ns_triggers"."trigge
 CREATE INDEX IF NOT EXISTS "trigger_dlq_failed_at_idx" ON "ns_triggers"."trigger_dlq" ("failed_at");
 `;
 
+const NS_TRIGGERS_OWNER_TOKEN_SQL = `
+ALTER TABLE "ns_triggers"."trigger_idempotency"
+  ADD COLUMN IF NOT EXISTS "owner_token" varchar(64);
+`;
+
 /** Authoritative pure-data catalog for the four first-party plugin spaces (21 tables). */
 export const PLUGIN_ADOPT_CATALOG: readonly PluginAdoptSpaceSpec[] = Object
   .freeze([
@@ -409,6 +422,7 @@ export const PLUGIN_ADOPT_CATALOG: readonly PluginAdoptSpaceSpec[] = Object
       legacyOnlyColumns: {},
       checkProbes: [],
       initSql: NS_AUTH_INIT_SQL,
+      migrations: Object.freeze([{ id: '0001_init', sql: NS_AUTH_INIT_SQL }]),
     }),
     Object.freeze({
       spaceId: 'ns_sagas',
@@ -458,6 +472,7 @@ export const PLUGIN_ADOPT_CATALOG: readonly PluginAdoptSpaceSpec[] = Object
         },
       ],
       initSql: NS_SAGAS_INIT_SQL,
+      migrations: Object.freeze([{ id: '0001_init', sql: NS_SAGAS_INIT_SQL }]),
     }),
     Object.freeze({
       spaceId: 'ns_workers',
@@ -486,6 +501,7 @@ export const PLUGIN_ADOPT_CATALOG: readonly PluginAdoptSpaceSpec[] = Object
       },
       checkProbes: [],
       initSql: NS_WORKERS_INIT_SQL,
+      migrations: Object.freeze([{ id: '0001_init', sql: NS_WORKERS_INIT_SQL }]),
     }),
     Object.freeze({
       spaceId: 'ns_triggers',
@@ -500,6 +516,10 @@ export const PLUGIN_ADOPT_CATALOG: readonly PluginAdoptSpaceSpec[] = Object
       legacyOnlyColumns: {},
       checkProbes: [],
       initSql: NS_TRIGGERS_INIT_SQL,
+      migrations: Object.freeze([
+        { id: '0001_init', sql: NS_TRIGGERS_INIT_SQL },
+        { id: '0002_idempotency_owner_token', sql: NS_TRIGGERS_OWNER_TOKEN_SQL },
+      ]),
     }),
   ]);
 
