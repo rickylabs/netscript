@@ -332,8 +332,9 @@ JSR with cryptographically verified provenance.
 ## Store-clock fixed-window reservations
 
 Use the optional `WindowKv` port from `@netscript/kv/quota` for changing limits.
-Open the Redis adapter explicitly at startup. The opener checks Redis 7 expiry inspection
-before returning the capability and disables command replay on its connection.
+Open the Redis adapter explicitly at startup. The opener probes Lua execution and
+expiry inspection (`PEXPIRETIME` on Redis 7+/Garnet, or bracketed `PTTL` + `SET ... PXAT`
+on Redis 6.2+) before returning the capability and disables command replay on its connection.
 The probe connects immediately even when `lazyConnect` is set. Commands time out after
 1,000 ms by default. Set `options.commandTimeout` to a positive integer in milliseconds
 up to 2,147,483,647 to change that limit. Each reservation shares one deadline

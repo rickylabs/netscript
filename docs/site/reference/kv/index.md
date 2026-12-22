@@ -110,8 +110,8 @@ after losing the reply because it may have consumed a slot.
 
 ## `@netscript/kv/redis`
 
-Use `RedisKvAdapter.openFixedWindow(options)` to verify Redis 7 support and obtain a
-`WindowKv`. Quota reservations do not publish watch events. For ordinary writes, use
+Use `RedisKvAdapter.openFixedWindow(options)` to probe Lua execution and expiry inspection
+(Redis 6.2+ or Garnet with `--lua`) and obtain a `WindowKv`. Quota reservations do not publish watch events. For ordinary writes, use
 `watch: false` only with a dedicated non-default namespace. That adapter reports
 `supportsWatch === false` and rejects both fixed-key and prefix subscriptions.
 

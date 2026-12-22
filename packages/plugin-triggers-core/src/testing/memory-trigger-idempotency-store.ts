@@ -1,37 +1,79 @@
+import {
+  DEFAULT_TRIGGER_ACTIVE_CLAIM_TTL_MS,
+  type TriggerIdempotencyTerminalStatus,
+} from '../domain/mod.ts';
 import type {
   TriggerIdempotencyClaim,
   TriggerIdempotencyKeyInput,
   TriggerIdempotencyPort,
 } from '../ports/mod.ts';
 
-type CompletedClaim = Readonly<{ expiresAt: number }>;
+type LeaseEntry = Readonly<{ expiresAt: number }>;
+type CompletedLeaseEntry = Readonly<{
+  expiresAt: number;
+  terminalStatus: TriggerIdempotencyTerminalStatus;
+}>;
 
-/** In-memory idempotency store with caller/header/hash key precedence. */
+/** In-memory idempotency store with caller/header/hash key precedence and renewable leases. */
 export class MemoryTriggerIdempotencyStore implements TriggerIdempotencyPort {
-  readonly #completed = new Map<string, CompletedClaim>();
-  readonly #active = new Set<string>();
+  readonly #completed = new Map<string, CompletedLeaseEntry>();
+  readonly #active = new Map<string, LeaseEntry>();
   readonly #now: () => Date;
+  readonly #activeTtlMs: number;
 
-  /** Create an in-memory idempotency store with an optional clock hook. */
-  constructor(options: Readonly<{ now?: () => Date }> = {}) {
+  /** Active claim lease TTL in milliseconds. */
+  readonly activeClaimTtlMs: number;
+
+  /** Create an in-memory idempotency store with optional clock and lease hooks. */
+  constructor(options: Readonly<{ now?: () => Date; activeTtlMs?: number }> = {}) {
     this.#now = options.now ?? (() => new Date());
+    this.#activeTtlMs = options.activeTtlMs ?? DEFAULT_TRIGGER_ACTIVE_CLAIM_TTL_MS;
+    this.activeClaimTtlMs = this.#activeTtlMs;
   }
 
   /** Resolve and claim an idempotency key. */
   async resolveKey(input: TriggerIdempotencyKeyInput): Promise<TriggerIdempotencyClaim> {
     const resolved = await resolveKey(input);
     this.#deleteExpired();
-    if (this.#completed.has(resolved.key) || this.#active.has(resolved.key)) {
-      return { ...resolved, claimed: false };
+    const completed = this.#completed.get(resolved.key);
+    if (completed !== undefined) {
+      return {
+        ...resolved,
+        claimed: false,
+        alreadyCompleted: true,
+        terminalStatus: completed.terminalStatus,
+      };
     }
-    this.#active.add(resolved.key);
+    if (this.#active.has(resolved.key)) {
+      return { ...resolved, claimed: false, alreadyCompleted: false };
+    }
+    this.#active.set(resolved.key, { expiresAt: this.#now().getTime() + this.#activeTtlMs });
     return { ...resolved, claimed: true };
   }
 
-  /** Mark a key as completed for the TTL window. */
-  markCompleted(key: string, ttlMs: number): Promise<void> {
+  /** Renew an active lease for another TTL interval. */
+  renew(key: string): Promise<boolean> {
+    this.#deleteExpired();
+    if (!this.#active.has(key)) return Promise.resolve(false);
+    this.#active.set(key, { expiresAt: this.#now().getTime() + this.#activeTtlMs });
+    return Promise.resolve(true);
+  }
+
+  /** Mark a key as settled for the TTL window, recording its terminal status. */
+  markCompleted(
+    key: string,
+    ttlMs: number,
+    terminalStatus: TriggerIdempotencyTerminalStatus = 'completed',
+  ): Promise<void> {
     this.#active.delete(key);
-    this.#completed.set(key, { expiresAt: this.#now().getTime() + ttlMs });
+    if (ttlMs > 0) {
+      this.#completed.set(key, {
+        expiresAt: this.#now().getTime() + ttlMs,
+        terminalStatus,
+      });
+    } else {
+      this.#completed.delete(key);
+    }
     return Promise.resolve();
   }
 
@@ -52,6 +94,11 @@ export class MemoryTriggerIdempotencyStore implements TriggerIdempotencyPort {
     for (const [key, claim] of this.#completed) {
       if (claim.expiresAt <= now) {
         this.#completed.delete(key);
+      }
+    }
+    for (const [key, claim] of this.#active) {
+      if (claim.expiresAt <= now) {
+        this.#active.delete(key);
       }
     }
   }

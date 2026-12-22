@@ -335,7 +335,12 @@ key per identity and duration. In one atomic Redis operation read `TIME` and com
 `resetAt = (floor(observedAt / windowMs) + 1) * windowMs`. Validate all arithmetic. Admit
 only below the limit and keep expiry at that boundary. Check existing count and expiry
 before writing. Fail closed on corrupt or non-expiring state. Require Redis 7 expiry
-inspection or proven equivalent semantics before advertising the capability. Other stores
+inspection or proven equivalent semantics before advertising the capability. (On Redis 6.2,
+where `PEXPIRETIME` is unavailable, `openFixedWindow()` probes Lua execution, `PTTL`, and
+`SET ... XX PXAT` at open time — rejecting Redis 6.0, non-Lua stores, and ACL-denied
+`PEXPIRETIME` — and runs a single atomic Lua script that brackets `PTTL` between two `TIME`
+reads `[reset - after, reset - now]`, resetting `count = 0` only when `PTTL == 0` at a
+window boundary and failing closed on missing, negative, or out-of-bracket expiries.) Other stores
 must pass the same classification and clock tests. Inject fake time in the test store.
 No watch traffic. Coordinate changes of duration or namespace at a drained boundary.
 

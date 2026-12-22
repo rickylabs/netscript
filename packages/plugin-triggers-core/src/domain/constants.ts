@@ -44,6 +44,12 @@ export const DEFAULT_TRIGGER_DURABILITY_TIER: TriggerDurabilityTier = 't1';
 /** Default idempotency deduplication window in milliseconds. */
 export const DEFAULT_TRIGGER_IDEMPOTENCY_TTL_MS: number = 24 * 60 * 60 * 1000;
 
+/** Default active idempotency claim lease TTL in milliseconds. */
+export const DEFAULT_TRIGGER_ACTIVE_CLAIM_TTL_MS: number = 3_000;
+
+/** Default pending-event crash recovery sweep interval in milliseconds. */
+export const DEFAULT_TRIGGER_RECOVERY_SWEEP_INTERVAL_MS: number = 500;
+
 /** Default maximum trigger dispatch attempts. */
 export const DEFAULT_TRIGGER_MAX_ATTEMPTS: number = 3;
 

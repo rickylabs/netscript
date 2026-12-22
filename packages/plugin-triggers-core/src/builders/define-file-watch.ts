@@ -4,10 +4,14 @@ import {
   type FileWatchLifecycle,
   type FileWatchStabilityThreshold,
   type FileWatchTriggerPayload,
+  type TriggerCircuitBreakerSpec,
+  type TriggerConcurrencySpec,
   type TriggerContext,
+  type TriggerDeduplicationSpec,
   type TriggerEvent,
   type TriggerHandler,
   type TriggerId,
+  type TriggerRetryPolicy,
   TriggersError,
 } from '../domain/mod.ts';
 
@@ -28,6 +32,10 @@ export type FileWatchSpec<TId extends string = string> = Readonly<{
   stabilityThreshold?: FileWatchStabilityThreshold;
   name?: string;
   enabled?: boolean;
+  retry?: TriggerRetryPolicy;
+  concurrency?: TriggerConcurrencySpec;
+  circuitBreaker?: TriggerCircuitBreakerSpec;
+  deduplication?: TriggerDeduplicationSpec;
   description?: string;
   tags?: readonly string[];
   metadata?: Readonly<Record<string, unknown>>;
@@ -49,6 +57,11 @@ export function defineFileWatch<TId extends string>(
   assertNonEmptyList(spec.patterns, 'File-watch patterns are required.');
   assertNonEmptyList(spec.on, 'File-watch lifecycle events are required.');
   assertPositiveOptional(spec.debounceMs, 'File-watch debounceMs must be positive.');
+  if (
+    spec.concurrency && (!Number.isInteger(spec.concurrency.limit) || spec.concurrency.limit < 1)
+  ) {
+    throw TriggersError.validationFailed('Trigger concurrency limit must be a positive integer.');
+  }
   if (spec.stabilityThreshold) {
     assertPositive(
       spec.stabilityThreshold.checkIntervalMs,
@@ -75,6 +88,10 @@ export function defineFileWatch<TId extends string>(
     stabilityThreshold: spec.stabilityThreshold
       ? Object.freeze({ ...spec.stabilityThreshold })
       : undefined,
+    retry: spec.retry ? Object.freeze({ ...spec.retry }) : undefined,
+    concurrency: spec.concurrency ? Object.freeze({ ...spec.concurrency }) : undefined,
+    circuitBreaker: spec.circuitBreaker ? Object.freeze({ ...spec.circuitBreaker }) : undefined,
+    deduplication: spec.deduplication ? Object.freeze({ ...spec.deduplication }) : undefined,
     description: spec.description,
     tags: spec.tags ? Object.freeze([...spec.tags]) : undefined,
     metadata: spec.metadata ? Object.freeze({ ...spec.metadata }) : undefined,
