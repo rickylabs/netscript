@@ -43,6 +43,8 @@ export interface AdoptSpacePlan {
   readonly w5OnlyTablesToCreate: readonly string[];
   readonly canonicalDigest: string;
   readonly plannedSql: readonly string[];
+  /** Ordered migration IDs still pending application/baselining for this space. */
+  readonly pendingMigrationIds?: readonly string[];
 }
 
 /** Complete Phase 0 read-only preflight report. */

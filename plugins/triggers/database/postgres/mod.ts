@@ -120,6 +120,8 @@ export interface RealtimeTriggerHandlerOptions<
   readonly triggerId: string;
   /** Completed deduplication TTL in milliseconds. */
   readonly ttlMs?: number;
+  /** Optional active-claim lease renewal cadence in milliseconds while `dispatch` runs. */
+  readonly leaseRenewalIntervalMs?: number;
   /** Downstream trigger dispatch callback invoked once per `(event.pk, lsn)`. */
   readonly dispatch: (
     event: TEvent,
