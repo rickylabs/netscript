@@ -33,6 +33,7 @@ export const NETSCRIPT_WEB_RUNTIME_EXPORTS = {
     './auto-update',
     './desktop',
     './cache',
+    './cache/db-invalidation',
     './client',
     './collections',
     './discovery',
