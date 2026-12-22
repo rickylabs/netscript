@@ -43,7 +43,7 @@ Deno.test({
       // before Redis can accept any new subscription. No mock or timing race,
       // and no publication that could conceal a missing reconnect snapshot.
       const result = await admin.multi()
-        .client('KILL', 'TYPE', 'pubsub')
+        .client('KILL', 'TYPE', 'PUBSUB')
         .set(keyToRedisKey(key, namespace), encodeStoredValue('during-gap', 'gap-version'))
         .exec();
       assert(result);
@@ -291,7 +291,7 @@ Deno.test({
       };
       const pa = watch.next();
       pending.push(pa);
-      await admin.client('KILL', 'TYPE', 'pubsub');
+      await admin.client('KILL', 'TYPE', 'PUBSUB');
       await deadline(reading.promise, 5_000);
       controller.abort();
       assertEquals((await deadline(pa, 500)).done, true);
@@ -350,7 +350,7 @@ Deno.test({
       await deadline(iterator.next(), 5_000);
       const live = iterator.next();
       pending.push(live);
-      await admin.client('KILL', 'TYPE', 'pubsub');
+      await admin.client('KILL', 'TYPE', 'PUBSUB');
       await retry(async () => {
         assertEquals(await admin.pubsub('NUMSUB', `${namespace}:${WATCH_CHANNEL_SUFFIX}`), [
           `${namespace}:${WATCH_CHANNEL_SUFFIX}`,
@@ -409,7 +409,7 @@ Deno.test({
       restoreGet = () => {
         if (!get.restored) get.restore();
       };
-      await admin.client('KILL', 'TYPE', 'pubsub');
+      await admin.client('KILL', 'TYPE', 'PUBSUB');
       await deadline(reading.promise, 5_000);
       if (a.return) await deadline(a.return(), 500);
       // A new lease waits for shared recovery. It must not be held behind the

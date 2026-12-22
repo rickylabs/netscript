@@ -42,7 +42,7 @@ export class RedisDelayedPromotion {
     );
   }
 
-  /** Signal manual disconnect even when ioredis emits no close/end event. */
+  /** Signal manual disconnect to bound drain on half-open sockets or custom clients. */
   get disconnected(): Promise<void> {
     return this.#disconnected.promise;
   }

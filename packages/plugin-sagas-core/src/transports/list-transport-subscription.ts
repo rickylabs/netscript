@@ -87,6 +87,8 @@ export class ListTransportSubscriptionRecord {
 export interface ListBlockingClient {
   /** Close the blocking client connection. */
   quit(): Promise<unknown>;
+  /** Force-close the underlying socket if a graceful QUIT hangs or rejects. */
+  disconnect?(): void;
   /** Atomically move one item between lists using Redis BLMOVE. */
   blmove(
     source: string,

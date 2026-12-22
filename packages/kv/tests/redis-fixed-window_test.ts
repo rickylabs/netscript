@@ -13,7 +13,8 @@ const key = ['a:b', 'c'];
 Deno.test('Redis quotas reject unbounded or invalid command timers before connecting', async () => {
   for (const commandTimeout of [0, -1, 0.1, Infinity, 2 ** 31, '1000']) {
     await assertRejects(
-      () => RedisKvAdapter.openFixedWindow({ options: { commandTimeout } }),
+      () =>
+        RedisKvAdapter.openFixedWindow({ options: { commandTimeout: commandTimeout as number } }),
       RangeError,
       'commandTimeout',
     );
@@ -137,7 +138,7 @@ Deno.test({
       options: {
         lazyConnect: true,
         commandTimeout: undefined,
-        autoResendUnfulfilledCommands: true,
+        autoResendUnfulfilledCommands: true as never,
         reconnectOnError: () => 2,
       },
     });
