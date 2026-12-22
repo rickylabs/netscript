@@ -13,43 +13,15 @@ import {
   findReferencedSchemas,
   parseDependsOn,
   parseDrizzleSchemaTables,
-  parseMigrationsModule,
+  parseMigrationsModuleDetailed,
 } from './fast-schema-parser.ts';
-
-function join(...parts: string[]): string {
-  return parts
-    .filter((p) => p.length > 0)
-    .join('/')
-    .replaceAll('\\', '/')
-    .replace(/\/+/g, '/');
-}
-
-function resolve(base: string, target?: string): string {
-  const raw = target === undefined
-    ? base
-    : target.startsWith('/') || /^[A-Za-z]:[\\/]/.test(target)
-    ? target
-    : join(base, target);
-  const normalized = raw.replaceAll('\\', '/');
-  const isAbs = normalized.startsWith('/');
-  const segments: string[] = [];
-  for (const part of normalized.split('/')) {
-    if (!part || part === '.') continue;
-    if (part === '..') {
-      if (segments.length > 0 && segments[segments.length - 1] !== '..') segments.pop();
-      else if (!isAbs) segments.push('..');
-    } else {
-      segments.push(part);
-    }
-  }
-  return (isAbs ? '/' : '') + segments.join('/');
-}
 
 export {
   fastMigrationDigest,
   normalizeFastSql,
   parseDrizzleSchemaTables,
   parseMigrationsModule,
+  parseMigrationsModuleDetailed,
 } from './fast-schema-parser.ts';
 
 /** Single inspection finding emitted by offline `db check`. */
@@ -92,6 +64,33 @@ export interface DrizzleOfflineCheckReport {
   readonly durationMs: number;
 }
 
+function join(...parts: string[]): string {
+  return parts.filter((p) => p.length > 0).join('/').replaceAll('\\', '/')
+    .replace(/\/+/g, '/');
+}
+
+function resolve(base: string, target?: string): string {
+  const raw = target === undefined
+    ? base
+    : target.startsWith('/') || /^[A-Za-z]:[\\/]/.test(target)
+    ? target
+    : join(base, target);
+  const normalized = raw.replaceAll('\\', '/');
+  const isAbs = normalized.startsWith('/');
+  const segments: string[] = [];
+  for (const part of normalized.split('/')) {
+    if (!part || part === '.') continue;
+    if (part === '..') {
+      if (segments.length > 0 && segments[segments.length - 1] !== '..') {
+        segments.pop();
+      } else if (!isAbs) segments.push('..');
+    } else {
+      segments.push(part);
+    }
+  }
+  return (isAbs ? '/' : '') + segments.join('/');
+}
+
 async function readTextIfExists(path: string): Promise<string | undefined> {
   try {
     return await Deno.readTextFile(path);
@@ -105,7 +104,9 @@ async function resolveTargetWorkspace(
   projectRoot: string,
   requestedTarget?: string,
 ): Promise<{ readonly target: string; readonly workspaceDir: string }> {
-  const appsettingsRaw = await readTextIfExists(join(projectRoot, 'appsettings.json'));
+  const appsettingsRaw = await readTextIfExists(
+    join(projectRoot, 'appsettings.json'),
+  );
   if (appsettingsRaw) {
     try {
       const parsed = JSON.parse(appsettingsRaw) as {
@@ -115,10 +116,17 @@ async function resolveTargetWorkspace(
         };
       };
       const databases = parsed.NetScript?.Databases ?? {};
-      const key = requestedTarget ?? parsed.NetScript?.PrimaryDatabase ?? Object.keys(databases)[0];
+      const key = requestedTarget ?? parsed.NetScript?.PrimaryDatabase ??
+        Object.keys(databases)[0];
       if (key && databases[key]) {
-        const engine = String(databases[key].Engine ?? 'postgres').toLowerCase();
-        return { target: key, workspaceDir: join(projectRoot, 'database', engine) };
+        return {
+          target: key,
+          workspaceDir: join(
+            projectRoot,
+            'database',
+            String(databases[key].Engine ?? 'postgres').toLowerCase(),
+          ),
+        };
       }
     } catch {
       // Fall back to default layout.
@@ -137,7 +145,9 @@ function diffSchemaAgainstSnapshot(
   snapshotPath: string,
 ): DrizzleCheckFinding[] {
   const findings: DrizzleCheckFinding[] = [];
-  let snapshot: { tables?: Record<string, { columns?: Record<string, unknown> }> };
+  let snapshot: {
+    tables?: Record<string, { columns?: Record<string, unknown> }>;
+  };
   try {
     snapshot = JSON.parse(snapshotRaw);
   } catch {
@@ -154,7 +164,8 @@ function diffSchemaAgainstSnapshot(
       findings.push({
         code: 'snapshot_drift',
         space: spaceId,
-        message: `Table "${tableName}" in schema.ts is missing from snapshot.json.`,
+        message:
+          `Table "${tableName}" in schema.ts is missing from snapshot.json.`,
       });
       continue;
     }
@@ -164,7 +175,8 @@ function diffSchemaAgainstSnapshot(
         findings.push({
           code: 'snapshot_drift',
           space: spaceId,
-          message: `Column "${tableName}.${col}" in schema.ts is missing from snapshot.json.`,
+          message:
+            `Column "${tableName}.${col}" in schema.ts is missing from snapshot.json.`,
         });
       }
     }
@@ -173,7 +185,8 @@ function diffSchemaAgainstSnapshot(
         findings.push({
           code: 'snapshot_drift',
           space: spaceId,
-          message: `Column "${tableName}.${col}" in snapshot.json was removed from schema.ts.`,
+          message:
+            `Column "${tableName}.${col}" in snapshot.json was removed from schema.ts.`,
         });
       }
     }
@@ -183,7 +196,8 @@ function diffSchemaAgainstSnapshot(
       findings.push({
         code: 'snapshot_drift',
         space: spaceId,
-        message: `Table "${tableName}" in snapshot.json was removed from schema.ts.`,
+        message:
+          `Table "${tableName}" in snapshot.json was removed from schema.ts.`,
       });
     }
   }
@@ -197,11 +211,16 @@ export async function inspectDrizzleWorkspace(options: {
 }): Promise<DrizzleOfflineCheckReport> {
   const started = performance.now();
   const projectRoot = resolve(options.projectRoot);
-  const { target, workspaceDir } = await resolveTargetWorkspace(projectRoot, options.target);
+  const { target, workspaceDir } = await resolveTargetWorkspace(
+    projectRoot,
+    options.target,
+  );
   const findings: DrizzleCheckFinding[] = [];
   const spaces: InspectedDrizzleSpace[] = [];
 
-  const drizzleConfigRaw = await readTextIfExists(join(workspaceDir, 'drizzle.config.ts'));
+  const drizzleConfigRaw = await readTextIfExists(
+    join(workspaceDir, 'drizzle.config.ts'),
+  );
   if (!drizzleConfigRaw) {
     findings.push({
       code: 'missing_config',
@@ -237,16 +256,27 @@ export async function inspectDrizzleWorkspace(options: {
     const spaceSource = (await readTextIfExists(join(dir, 'space.ts'))) ??
       (await readTextIfExists(join(dir, 'space.generated.ts')));
     const schemaSource = await readTextIfExists(join(dir, 'schema.ts'));
-    const migrationsSource = await readTextIfExists(join(dir, 'migrations.generated.ts'));
+    const migrationsSource = await readTextIfExists(
+      join(dir, 'migrations.generated.ts'),
+    );
     const snapshotRaw = await readTextIfExists(join(dir, 'snapshot.json'));
     if (!spaceSource && !schemaSource) continue;
 
     const spaceId = (spaceSource
-      ? extractQuotedString(spaceSource, /defineDbSpace\s*\(\s*['"]([a-zA-Z_][a-zA-Z0-9_]*)['"]/)
+      ? extractQuotedString(
+        spaceSource,
+        /defineDbSpace\s*\(\s*['"]([a-zA-Z_][a-zA-Z0-9_]*)['"]/,
+      )
       : undefined) ?? dirName;
     const pgSchemaName = (schemaSource
-      ? extractQuotedString(schemaSource, /pgSchema\s*\(\s*['"]([a-zA-Z_][a-zA-Z0-9_]*)['"]/)
-      : undefined) ?? (schemaSource && /\bpgTable\s*\(/.test(schemaSource) ? 'public' : spaceId);
+      ? extractQuotedString(
+        schemaSource,
+        /pgSchema\s*\(\s*['"]([a-zA-Z_][a-zA-Z0-9_]*)['"]/,
+      )
+      : undefined) ??
+      (schemaSource && /\bpgTable\s*\(/.test(schemaSource)
+        ? 'public'
+        : spaceId);
     const dependsOn = spaceSource ? parseDependsOn(spaceSource) : [];
 
     if (pgSchemaName === 'public' && ++publicSchemaCount > 1) {
@@ -269,8 +299,18 @@ export async function inspectDrizzleWorkspace(options: {
       schemaOwners.set(pgSchemaName, spaceId);
     }
 
-    const migrationEntries = migrationsSource ? parseMigrationsModule(migrationsSource) : [];
-    for (const entry of migrationEntries) {
+    const parsedMigrations = migrationsSource
+      ? parseMigrationsModuleDetailed(migrationsSource)
+      : { entries: [], malformedCount: 0 };
+    if (parsedMigrations.malformedCount > 0) {
+      findings.push({
+        code: 'invalid_space',
+        space: spaceId,
+        message:
+          `Space "${spaceId}" has ${parsedMigrations.malformedCount} malformed migration entry(ies).`,
+      });
+    }
+    for (const entry of parsedMigrations.entries) {
       const actual = await fastMigrationDigest(entry.sql);
       if (actual !== entry.digest) {
         findings.push({
@@ -301,9 +341,7 @@ export async function inspectDrizzleWorkspace(options: {
       pgSchema: pgSchemaName,
       dependsOn,
       refs: findReferencedSchemas(
-        migrationEntries.map((m) =>
-          m.sql
-        ),
+        parsedMigrations.entries.map((m) => m.sql),
         schemaSource ?? '',
       ),
     });
@@ -312,7 +350,7 @@ export async function inspectDrizzleWorkspace(options: {
       pgSchema: pgSchemaName,
       dir,
       dependsOn,
-      migrationCount: migrationEntries.length,
+      migrationCount: parsedMigrations.entries.length,
       tables: [...parsedTables.keys()].sort(),
     });
   }
@@ -347,15 +385,18 @@ export async function inspectDrizzleWorkspace(options: {
 }
 
 /** Format an offline check report for human terminal display. */
-export function formatDrizzleCheckHuman(report: DrizzleOfflineCheckReport): string {
+export function formatDrizzleCheckHuman(
+  report: DrizzleOfflineCheckReport,
+): string {
   if (report.ok) {
     return `db check (${report.target}): OK — ${report.spaces.length} space(s) verified in ${report.durationMs}ms.`;
   }
-  const lines = [
+  return [
     `db check (${report.target}): ${report.findings.length} finding(s) detected in ${report.durationMs}ms:`,
-    ...report.findings.map((f) => `  - (${f.code}) ${f.space ? `[${f.space}] ` : ''}${f.message}`),
-  ];
-  return lines.join('\n');
+    ...report.findings.map((f) =>
+      `  - (${f.code}) ${f.space ? `[${f.space}] ` : ''}${f.message}`
+    ),
+  ].join('\n');
 }
 
 /** Fast-path offline `db check` dispatcher called by `bin/netscript.ts`. */
@@ -367,7 +408,9 @@ export async function tryRunDbCheckFastPath(
     readonly writeStderr?: (line: string) => void;
   } = {},
 ): Promise<{ readonly handled: boolean; readonly exitCode: number }> {
-  if (args[0] !== 'db' || args[1] !== 'check') return { handled: false, exitCode: 0 };
+  if (args[0] !== 'db' || args[1] !== 'check') {
+    return { handled: false, exitCode: 0 };
+  }
 
   let json = false;
   let target: string | undefined;
@@ -375,20 +418,26 @@ export async function tryRunDbCheckFastPath(
 
   for (let i = 2; i < args.length; i++) {
     const arg = args[i];
-    if (arg === '--live' || arg === '-h' || arg === '--help') {
+    if (
+      arg === '--live' || arg === '-h' || arg === '--help' ||
+      arg === '--mode' || arg.startsWith('--mode=')
+    ) {
       return { handled: false, exitCode: 0 };
     }
-    if (arg === '--json') {
-      json = true;
-    } else if (arg === '--db' || arg === '--target') {
+    if (arg === '--json') json = true;
+    else if (arg === '--db' || arg === '--target') {
       const value = args[++i];
-      if (!value) return emitUsageError(`Missing value for ${arg}.`, json, writers);
+      if (!value) {
+        return emitUsageError(`Missing value for ${arg}.`, json, writers);
+      }
       target = value;
     } else if (arg.startsWith('--db=') || arg.startsWith('--target=')) {
       target = arg.slice(arg.indexOf('=') + 1);
     } else if (arg === '--project-root' || arg === '--cwd') {
       const value = args[++i];
-      if (!value) return emitUsageError(`Missing value for ${arg}.`, json, writers);
+      if (!value) {
+        return emitUsageError(`Missing value for ${arg}.`, json, writers);
+      }
       projectRoot = resolve(cwd, value);
     } else if (arg.startsWith('--project-root=') || arg.startsWith('--cwd=')) {
       projectRoot = resolve(cwd, arg.slice(arg.indexOf('=') + 1));
@@ -398,13 +447,18 @@ export async function tryRunDbCheckFastPath(
   }
 
   const resolved = await resolveTargetWorkspace(projectRoot, target);
-  if ((await readTextIfExists(join(resolved.workspaceDir, 'drizzle.config.ts'))) === undefined) {
+  if (
+    (await readTextIfExists(
+      join(resolved.workspaceDir, 'drizzle.config.ts'),
+    )) === undefined
+  ) {
     return { handled: false, exitCode: 0 };
   }
 
   const report = await inspectDrizzleWorkspace({ projectRoot, target });
-  const writeOut = writers.writeStdout ?? ((line: string) => console.log(line));
-  writeOut(json ? JSON.stringify(report) : formatDrizzleCheckHuman(report));
+  (writers.writeStdout ?? ((line: string) => console.log(line)))(
+    json ? JSON.stringify(report) : formatDrizzleCheckHuman(report),
+  );
   return { handled: true, exitCode: report.exitCode };
 }
 
@@ -421,7 +475,9 @@ function emitUsageError(
       JSON.stringify({ ok: false, kind: 'usage_error', exitCode: 2, message }),
     );
   } else {
-    (writers.writeStderr ?? ((l: string) => console.error(l)))(`Error: ${message}`);
+    (writers.writeStderr ?? ((l: string) => console.error(l)))(
+      `Error: ${message}`,
+    );
   }
   return { handled: true, exitCode: 2 };
 }

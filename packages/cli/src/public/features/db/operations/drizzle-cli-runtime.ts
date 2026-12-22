@@ -2,9 +2,11 @@
  * @module public/features/db/operations/drizzle-cli-runtime
  *
  * Thin presentation wiring connecting Drizzle PG 18 Cliffy commands to
- * kernel use cases and structured JSON/human output (zero direct `Deno.*`).
+ * kernel use cases, `--mode auto|aspire|direct` AppHost detection, and
+ * structured JSON/human output (zero direct `Deno.*`).
  */
 
+import { join, resolve } from '@std/path';
 import { DbError } from '@netscript/database/contracts';
 import {
   type DrizzleDbVerb,
@@ -12,11 +14,11 @@ import {
   type RunDrizzleDbOperationResult,
 } from '../../../../kernel/application/database/run-drizzle-db-operation.ts';
 import {
+  type AdoptPreflightReport,
   adoptPrismaDatabase,
   type AdoptPrismaDatabaseResult,
 } from '../../../../kernel/application/database/adopt-prisma-database.ts';
 import {
-  type AdoptPreflightReport,
   executeAdoptSpaces,
   performAdoptWorkspaceCutover,
   preflightAdoptDatabase,
@@ -38,11 +40,111 @@ import {
   provisionScopedRoles,
   runWorkspaceSeed,
 } from '../../../../kernel/adapters/database/drizzle/role-and-seed-adapter.ts';
+import { DenoAspireCommandExecutor } from '../../../../kernel/adapters/database/operations/aspire-command-executor.ts';
+import { findRunningAppHost } from '../../../../kernel/adapters/database/operations/operation-runner-helpers.ts';
+import { DbOperationRunner } from '../../../../kernel/adapters/database/operations/operation-runner.ts';
+import type { DbExecutionMode } from '../../../../kernel/adapters/database/operations/select-operation-executor.ts';
+import { DbWorkspaceResolver } from '../../../../kernel/adapters/database/workspace-resolver.ts';
+import { DenoFileSystem } from '../../../../kernel/adapters/runtime/file-system/deno-file-system.ts';
+import { SCAFFOLD_DIRS } from '../../../../kernel/constants/scaffold/scaffold-dirs.ts';
+import { SCAFFOLD_FILES } from '../../../../kernel/constants/scaffold/scaffold-files.ts';
+import type { DbOperation } from '../../../../kernel/domain/db-engine.ts';
+import { ScaffoldValidationError } from '../../../../kernel/domain/errors.ts';
 import {
   DB_CLI_EXIT_CODES,
   DbCliExitError,
 } from '../../../../kernel/domain/errors/db-cli-exit-codes.ts';
 import { outputText } from '../../../../kernel/presentation/output/default-output.ts';
+
+const ASPIRE_SUPPORTED_DRIZZLE_VERBS = new Set<DrizzleDbVerb>([
+  'plan',
+  'generate',
+  'migrate',
+  'check',
+  'status',
+  'seed',
+  'reset',
+  'pull',
+  'doctor',
+]);
+
+/** Probe whether this project's Aspire AppHost is currently running (non-mutating). */
+export async function isProjectAppHostRunning(
+  projectRoot: string,
+  probe?: (apphostPath: string) => Promise<boolean>,
+): Promise<boolean> {
+  const apphostPath = join(
+    resolve(projectRoot),
+    SCAFFOLD_DIRS.ASPIRE_TS,
+    SCAFFOLD_FILES.APPHOST_MTS,
+  );
+  if (probe) return await probe(apphostPath);
+  const fs = new DenoFileSystem();
+  if (!(await fs.exists(apphostPath))) return false;
+  try {
+    const executor = new DenoAspireCommandExecutor();
+    const out = await executor.output([
+      'ps',
+      '--format',
+      'Json',
+      '--non-interactive',
+      '--nologo',
+    ], {
+      cwd: resolve(projectRoot),
+    });
+    if (out.code !== 0 || !out.stdout.trim()) return false;
+    return findRunningAppHost(out.stdout, apphostPath);
+  } catch {
+    return false;
+  }
+}
+
+/** Decide whether a Drizzle verb should route through Aspire (`auto` detects running AppHost). */
+export async function shouldRouteDrizzleToAspire(options: {
+  readonly projectRoot: string;
+  readonly verb: DrizzleDbVerb;
+  readonly mode?: DbExecutionMode;
+  readonly url?: string;
+  readonly live?: boolean;
+  readonly apphostExists?: (apphostPath: string) => Promise<boolean>;
+  readonly probeRunningAppHost?: (apphostPath: string) => Promise<boolean>;
+}): Promise<boolean> {
+  const mode = options.mode ?? 'auto';
+  if (mode === 'direct' || options.url !== undefined) return false;
+  if (
+    options.verb === 'dto-emit' || options.verb === 'studio' ||
+    options.verb === 'push'
+  ) {
+    return false;
+  }
+  if (options.verb === 'check' && !options.live) return false;
+  if (!ASPIRE_SUPPORTED_DRIZZLE_VERBS.has(options.verb)) return false;
+
+  const apphostPath = join(
+    resolve(options.projectRoot),
+    SCAFFOLD_DIRS.ASPIRE_TS,
+    SCAFFOLD_FILES.APPHOST_MTS,
+  );
+  const exists = options.apphostExists
+    ? await options.apphostExists(apphostPath)
+    : await new DenoFileSystem().exists(apphostPath);
+
+  if (mode === 'aspire') {
+    if (!exists) {
+      throw new ScaffoldValidationError(
+        `Cannot execute with --mode aspire: Aspire AppHost (${apphostPath}) was not found.`,
+        { apphostPath },
+      );
+    }
+    return true;
+  }
+
+  if (!exists) return false;
+  return await isProjectAppHostRunning(
+    options.projectRoot,
+    options.probeRunningAppHost,
+  );
+}
 
 /** Execute a Drizzle PG 18 CLI verb and emit JSON or human output cleanly. */
 export async function executeDrizzleCliVerb(options: {
@@ -50,6 +152,8 @@ export async function executeDrizzleCliVerb(options: {
   readonly projectRoot: string;
   readonly target?: string;
   readonly spaceId?: string;
+  readonly migrationName?: string;
+  readonly mode?: DbExecutionMode;
   readonly live?: boolean;
   readonly tool?: string;
   readonly url?: string;
@@ -57,11 +161,59 @@ export async function executeDrizzleCliVerb(options: {
   readonly autoSeed?: 'on-empty' | 'manual';
   readonly includePluginSpaces?: readonly string[];
 }): Promise<RunDrizzleDbOperationResult> {
+  const routeViaAspire = await shouldRouteDrizzleToAspire({
+    projectRoot: options.projectRoot,
+    verb: options.verb,
+    mode: options.mode,
+    url: options.url,
+    live: options.live,
+  });
+
+  if (routeViaAspire) {
+    const fs = new DenoFileSystem();
+    const resolver = new DbWorkspaceResolver(fs);
+    const databases = await resolver.discoverDatabases(
+      resolve(options.projectRoot),
+    );
+    const resolvedTarget = resolver.resolveTarget(databases, options.target);
+    const runner = new DbOperationRunner();
+    const code = await runner.execute({
+      operation: options.verb as DbOperation,
+      target: resolvedTarget,
+      migrationName: options.migrationName,
+      interactive: false,
+      projectRoot: resolve(options.projectRoot),
+    });
+    const exitCode = code === 0
+      ? DB_CLI_EXIT_CODES.OK
+      : DB_CLI_EXIT_CODES.INTERNAL_ERROR;
+    const outcome: RunDrizzleDbOperationResult = {
+      ok: exitCode === 0,
+      exitCode,
+      verb: options.verb,
+      target: options.target ?? 'main',
+      data: { via: 'aspire', exitCode: code },
+    };
+    if (options.json) emitStructuredResult(outcome, true);
+    else if (exitCode !== 0) {
+      throw new DbCliExitError(
+        exitCode,
+        `Aspire database ${options.verb} exited with code ${code}`,
+      );
+    }
+    return outcome;
+  }
+
   const ctx = await readDrizzleCliContext({
     projectRoot: options.projectRoot,
     target: options.target,
     url: options.url,
   });
+
+  // Explicit `netscript db seed` ALWAYS runs in manual mode (never skips in CI/production).
+  const effectiveAutoSeed = options.verb === 'seed'
+    ? (options.autoSeed ?? 'manual')
+    : (options.autoSeed ?? ctx.autoSeed);
 
   const result = await runDrizzleDbOperation(
     {
@@ -70,9 +222,10 @@ export async function executeDrizzleCliVerb(options: {
       target: ctx.target,
       workspaceDir: ctx.workspaceDir,
       spaceId: options.spaceId,
+      migrationName: options.migrationName,
       live: options.live,
       tool: options.tool,
-      autoSeed: options.autoSeed ?? ctx.autoSeed,
+      autoSeed: effectiveAutoSeed,
       roleScoped: ctx.roleScoped,
       cdcEnabled: ctx.cdcEnabled,
       includePluginSpaces: options.includePluginSpaces,

@@ -13,20 +13,15 @@ import {
   verifyEmission,
 } from '@netscript/database-drizzle/control-plane';
 import { DbError } from '@netscript/database/contracts';
+import type { PluginSpaceEmitOutcome } from '../../../application/database/emit-plugin-db-space.ts';
 
-const GENERATED_FILES = ['dto.ts', 'space.generated.ts', 'migrations.generated.ts'] as const;
+export type { PluginSpaceEmitOutcome } from '../../../application/database/emit-plugin-db-space.ts';
 
-/** Result of emitting or verifying one plugin database space. */
-export interface PluginSpaceEmitOutcome {
-  readonly ok: boolean;
-  readonly exitCode: 0 | 4;
-  readonly mode: 'emit' | 'verify';
-  readonly spaceId: string;
-  readonly emissionPath: string;
-  readonly outputDir: string;
-  readonly files: readonly string[];
-  readonly driftedFiles: readonly string[];
-}
+const GENERATED_FILES = [
+  'dto.ts',
+  'space.generated.ts',
+  'migrations.generated.ts',
+] as const;
 
 function isSpaceEmission(value: unknown): value is SpaceEmission {
   if (!value || typeof value !== 'object') return false;
@@ -56,7 +51,12 @@ export async function resolvePluginEmissionPath(options: {
   }
   const candidate = options.emissionPath
     ? resolve(options.pluginRoot, options.emissionPath)
-    : join(resolve(options.pluginRoot), 'database', options.dialect, 'emission.ts');
+    : join(
+      resolve(options.pluginRoot),
+      'database',
+      options.dialect,
+      'emission.ts',
+    );
   try {
     const stat = await Deno.stat(candidate);
     if (!stat.isFile) {
@@ -70,8 +70,13 @@ export async function resolvePluginEmissionPath(options: {
 }
 
 /** Load the exported `SpaceEmission` from a plugin's `emission.ts` module. */
-export async function loadPluginSpaceEmission(emissionPath: string): Promise<SpaceEmission> {
-  const mod = await import(toFileUrl(resolve(emissionPath)).href) as Record<string, unknown>;
+export async function loadPluginSpaceEmission(
+  emissionPath: string,
+): Promise<SpaceEmission> {
+  const mod = await import(toFileUrl(resolve(emissionPath)).href) as Record<
+    string,
+    unknown
+  >;
   if (isSpaceEmission(mod.default)) return mod.default;
   if (isSpaceEmission(mod.spaceEmission)) return mod.spaceEmission;
   for (const [key, value] of Object.entries(mod)) {
@@ -99,8 +104,12 @@ export async function executePluginSpaceEmit(options: {
   if (options.verify) {
     const actual: GeneratedSpace = {
       'dto.ts': await readTextIfExists(join(outputDir, 'dto.ts')),
-      'space.generated.ts': await readTextIfExists(join(outputDir, 'space.generated.ts')),
-      'migrations.generated.ts': await readTextIfExists(join(outputDir, 'migrations.generated.ts')),
+      'space.generated.ts': await readTextIfExists(
+        join(outputDir, 'space.generated.ts'),
+      ),
+      'migrations.generated.ts': await readTextIfExists(
+        join(outputDir, 'migrations.generated.ts'),
+      ),
     };
     try {
       await verifyEmission(emission, actual);
@@ -116,7 +125,9 @@ export async function executePluginSpaceEmit(options: {
       };
     } catch {
       const expected = await emitSpace(emission);
-      const driftedFiles = GENERATED_FILES.filter((file) => actual[file] !== expected[file]);
+      const driftedFiles = GENERATED_FILES.filter((file) =>
+        actual[file] !== expected[file]
+      );
       return {
         ok: false,
         exitCode: 4,

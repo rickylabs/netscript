@@ -14,8 +14,15 @@ type AspireResource =
   & Parameters<ReturnType<DistributedApplicationBuilder['addExecutable']>['withEnvironment']>[1];
 type DatabaseConnectionStringResolver = () => Promise<string>;
 type StartupMigratorResource = ReturnType<DistributedApplicationBuilder['addDenoApp']>;
+type DatabasePasswordParameter = Awaited<ReturnType<DistributedApplicationBuilder['addParameter']>>;
 type CacheContainerResource = Awaited<ReturnType<DistributedApplicationBuilder['addContainer']>>;
 type CacheResource = AspireResource | CacheContainerResource;
+
+/** Secret parameter bindings required to re-provision scoped roles from `<target>-cli`. */
+export interface DatabaseRoleProvisioningParams {
+  readonly runtimePassword: DatabasePasswordParameter;
+  readonly cdcPassword?: DatabasePasswordParameter;
+}
 
 /** Infrastructure context carrying database and cache resources for downstream registration. */
 export interface InfrastructureContext {
@@ -23,6 +30,7 @@ export interface InfrastructureContext {
   readonly databaseConnectionStrings: Map<string, DatabaseConnectionStringResolver>;
   readonly databaseRuntimeConnectionStrings: Map<string, ReferenceExpression>;
   readonly databaseReplicationConnectionStrings: Map<string, ReferenceExpression>;
+  readonly databaseRoleProvisioningParams: Map<string, DatabaseRoleProvisioningParams>;
   readonly databaseStartupMigrators: Map<string, StartupMigratorResource>;
   readonly caches: Map<string, CacheResource>;
   readonly cacheEndpoints: Map<string, EndpointReference>;
@@ -54,6 +62,7 @@ export {{asyncKeyword}}function registerInfrastructure(
   const databaseConnectionStrings = new Map<string, DatabaseConnectionStringResolver>();
   const databaseRuntimeConnectionStrings = new Map<string, ReferenceExpression>();
   const databaseReplicationConnectionStrings = new Map<string, ReferenceExpression>();
+  const databaseRoleProvisioningParams = new Map<string, DatabaseRoleProvisioningParams>();
   const databaseStartupMigrators = new Map<string, StartupMigratorResource>();
   const caches = new Map<string, CacheResource>();
   const cacheEndpoints = new Map<string, EndpointReference>();

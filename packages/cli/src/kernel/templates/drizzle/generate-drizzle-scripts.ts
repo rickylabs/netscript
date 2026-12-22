@@ -13,7 +13,9 @@ export function generateDrizzleSeedScript(options: {
   readonly configKey: string;
   readonly modelName: string;
   readonly tableName: string;
+  readonly spaceDir?: 'app' | 'public';
 }): string {
+  const spaceDir = options.spaceDir ?? 'app';
   const envKey = drizzleTargetEnvKey(options.configKey);
   const labelPrefix = toKebabCase(options.modelName).replace(/-/g, ' ');
   return `import { sql } from 'drizzle-orm';
@@ -22,13 +24,14 @@ import {
   fromAspire,
   postgres,
 } from '@netscript/database-drizzle-postgres';
-import { appSpace } from '../spaces/app/space.ts';
+import { appSpace } from '../spaces/${spaceDir}/space.ts';
 
 const TARGET = Deno.env.get('NETSCRIPT_DB_TARGET') ?? ${
     JSON.stringify(options.configKey)
   };
 const SEED_ID = '0001_initial_records';
 const TABLE_NAME = ${JSON.stringify(options.tableName)};
+const SCHEMA_NAME = ${JSON.stringify(spaceDir)};
 
 export interface SeedRunOptions {
   readonly mode?: 'on-empty' | 'manual';
@@ -72,23 +75,23 @@ export async function runSeed(options: SeedRunOptions = {}): Promise<SeedRunResu
   }).connect();
 
   try {
-    return await handle.spaces.app.execute(async (d) => {
+    return await handle.spaces[SCHEMA_NAME].execute(async (d) => {
       await d.execute(sql.raw(\`
-        CREATE TABLE IF NOT EXISTS "app"."__ns_seeds" (
+        CREATE TABLE IF NOT EXISTS "\${SCHEMA_NAME}"."__ns_seeds" (
           "id" text PRIMARY KEY NOT NULL,
           "applied_at" timestamptz(3) DEFAULT now() NOT NULL
         )
       \`));
 
       const recorded = await d.execute(sql.raw(
-        \`SELECT 1 AS ok FROM "app"."__ns_seeds" WHERE "id" = '\${SEED_ID}' LIMIT 1\`,
+        \`SELECT 1 AS ok FROM "\${SCHEMA_NAME}"."__ns_seeds" WHERE "id" = '\${SEED_ID}' LIMIT 1\`,
       ));
       if (recorded.rows.length > 0) {
         return { seeded: false, skippedReason: 'already_seeded', insertedRows: 0 } as const;
       }
 
       if (mode === 'on-empty') {
-        const existing = await d.execute(sql.raw(\`SELECT 1 AS ok FROM "app"."\${TABLE_NAME}" LIMIT 1\`));
+        const existing = await d.execute(sql.raw(\`SELECT 1 AS ok FROM "\${SCHEMA_NAME}"."\${TABLE_NAME}" LIMIT 1\`));
         if (existing.rows.length > 0) {
           return { seeded: false, skippedReason: 'not_empty', insertedRows: 0 } as const;
         }
@@ -106,12 +109,12 @@ export async function runSeed(options: SeedRunOptions = {}): Promise<SeedRunResu
 
       for (const sample of samples) {
         await d.execute(
-          sql\`INSERT INTO "app".\${sql.identifier(TABLE_NAME)} ("name", "status") VALUES (\${sample.name}, \${sample.status})\`,
+          sql\`INSERT INTO \${sql.identifier(SCHEMA_NAME)}.\${sql.identifier(TABLE_NAME)} ("name", "status") VALUES (\${sample.name}, \${sample.status})\`,
         );
       }
 
       await d.execute(
-        sql\`INSERT INTO "app"."__ns_seeds" ("id") VALUES (\${SEED_ID}) ON CONFLICT ("id") DO NOTHING\`,
+        sql\`INSERT INTO \${sql.identifier(SCHEMA_NAME)}."__ns_seeds" ("id") VALUES (\${SEED_ID}) ON CONFLICT ("id") DO NOTHING\`,
       );
 
       return { seeded: true, insertedRows: samples.length } as const;
@@ -131,15 +134,22 @@ if (import.meta.main) {
 `;
 }
 
-/** Generate `database/postgres/scripts/migrate.ts` (migrations -> owner tx role provisioning -> AutoSeed). */
+/** Generate `database/postgres/scripts/migrate.ts` (migrations, role provisioning, kit tasks, AutoSeed). */
 export function generateDrizzleMigrateScript(options: {
   readonly configKey: string;
+  readonly spaceDir?: 'app' | 'public';
 }): string {
+  const spaceDir = options.spaceDir ?? 'app';
   const envKey = drizzleTargetEnvKey(options.configKey);
-  return `import { sql } from 'drizzle-orm';
+  return `import { dirname, fromFileUrl, join } from '@std/path';
+import { sql } from 'drizzle-orm';
+import { DbError } from '@netscript/database/contracts';
 import { normalizePostgresConnectionString } from '@netscript/database/connection-strings/postgres';
+import { normalizePull, runKit } from '@netscript/database-drizzle/control-plane';
+import { migrationDigest } from '@netscript/database-drizzle/migrations';
 import {
   defineDatabase,
+  defineDbSpace,
   fromAspire,
   postgres,
 } from '@netscript/database-drizzle-postgres';
@@ -148,12 +158,14 @@ import {
   buildPrincipalProvisioningSql,
   TENANT_ROLE_NAME,
 } from '@netscript/database-drizzle-postgres/rls';
-import { appSpace } from '../spaces/app/space.ts';
+import { appSpace } from '../spaces/${spaceDir}/space.ts';
 import { runSeed } from './seed.ts';
 
 const TARGET = Deno.env.get('NETSCRIPT_DB_TARGET') ?? ${
     JSON.stringify(options.configKey)
   };
+const WORKSPACE_DIR = dirname(dirname(fromFileUrl(import.meta.url)));
+const SPACE_DIR = join(WORKSPACE_DIR, 'spaces', ${JSON.stringify(spaceDir)});
 
 function resolveOwnerConnectionUrl(target: string = TARGET): string {
   const direct =
@@ -186,14 +198,15 @@ async function provisionScopedRoles(
 
   const parsedUrl = new URL(ownerUrl);
   const dbName = decodeURIComponent(parsedUrl.pathname.replace(/^\\//, '')) || 'postgres';
+  const adminSpace = defineDbSpace('ns_role_admin', { schema: {}, migrations: [], rls: { enabled: false } });
 
   const handle = await defineDatabase({
     targets: { [target]: postgres({ connection: ownerUrl, max: 1 }) },
-    spaces: { [target]: [appSpace] },
+    spaces: { [target]: [adminSpace] },
   }).connect();
 
   try {
-    await handle.spaces.app.execute(async (d) => {
+    await handle.spaces.ns_role_admin.execute(async (d) => {
       const statements = buildPrincipalProvisioningSql({
         tenantRuntimeRole: runtimeRole,
         ...(cdcRole ? { replicationReaderRole: cdcRole } : {}),
@@ -203,9 +216,7 @@ async function provisionScopedRoles(
           ...(cdcPassword ? { replicationReader: cdcPassword } : {}),
         },
       });
-      for (const stmt of statements) {
-        await d.execute(sql.raw(stmt));
-      }
+      for (const stmt of statements) await d.execute(sql.raw(stmt));
       await d.execute(
         sql.raw(\`GRANT CONNECT ON DATABASE \${quoteIdent(dbName)} TO \${quoteIdent(runtimeRole)}\`),
       );
@@ -218,36 +229,14 @@ async function provisionScopedRoles(
         const schema = quoteIdent(schemaName);
         const rt = quoteIdent(runtimeRole);
         const tenant = quoteIdent(TENANT_ROLE_NAME);
-        await d.execute(
-          sql.raw(
-            \`GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA \${schema} TO \${rt}, \${tenant}\`,
-          ),
-        );
-        await d.execute(
-          sql.raw(
-            \`GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA \${schema} TO \${rt}, \${tenant}\`,
-          ),
-        );
-        await d.execute(
-          sql.raw(
-            \`ALTER DEFAULT PRIVILEGES IN SCHEMA \${schema} GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO \${rt}, \${tenant}\`,
-          ),
-        );
-        await d.execute(
-          sql.raw(
-            \`ALTER DEFAULT PRIVILEGES IN SCHEMA \${schema} GRANT USAGE, SELECT ON SEQUENCES TO \${rt}, \${tenant}\`,
-          ),
-        );
+        await d.execute(sql.raw(\`GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA \${schema} TO \${rt}, \${tenant}\`));
+        await d.execute(sql.raw(\`GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA \${schema} TO \${rt}, \${tenant}\`));
+        await d.execute(sql.raw(\`ALTER DEFAULT PRIVILEGES IN SCHEMA \${schema} GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO \${rt}, \${tenant}\`));
+        await d.execute(sql.raw(\`ALTER DEFAULT PRIVILEGES IN SCHEMA \${schema} GRANT USAGE, SELECT ON SEQUENCES TO \${rt}, \${tenant}\`));
         if (cdcRole) {
           const cdc = quoteIdent(cdcRole);
-          await d.execute(
-            sql.raw(\`GRANT SELECT ON ALL TABLES IN SCHEMA \${schema} TO \${cdc}\`),
-          );
-          await d.execute(
-            sql.raw(
-              \`ALTER DEFAULT PRIVILEGES IN SCHEMA \${schema} GRANT SELECT ON TABLES TO \${cdc}\`,
-            ),
-          );
+          await d.execute(sql.raw(\`GRANT SELECT ON ALL TABLES IN SCHEMA \${schema} TO \${cdc}\`));
+          await d.execute(sql.raw(\`ALTER DEFAULT PRIVILEGES IN SCHEMA \${schema} GRANT SELECT ON TABLES TO \${cdc}\`));
         }
       }
     });
@@ -260,18 +249,82 @@ async function main(): Promise<void> {
   const args = new Set(Deno.args);
   const targetIdx = Deno.args.indexOf('--target');
   const target = targetIdx >= 0 && Deno.args[targetIdx + 1] ? Deno.args[targetIdx + 1] : TARGET;
-  const ownerUrl = resolveOwnerConnectionUrl(target);
   const registeredSpaces = [appSpace] as const;
 
+  if (args.has('--generate')) {
+    const schema = await Deno.readTextFile(join(SPACE_DIR, 'schema.ts'));
+    const existing: Record<string, string> = {};
+    for (const m of appSpace.migrations) existing[\`\${m.id}/migration.sql\`] = m.sql;
+    const nextNum = String(appSpace.migrations.length + 1).padStart(4, '0');
+    const result = await runKit({
+      operation: 'generate',
+      space: appSpace.id,
+      name: \`\${nextNum}_generated\`,
+      schema,
+      migrations: existing,
+    });
+    if (result.status === 'ok') {
+      const sqlEntries = Object.entries(result.files).filter(([k]) => k.endsWith('.sql')).sort();
+      const updated = [...appSpace.migrations];
+      for (const [relPath, content] of sqlEntries) {
+        const id = relPath.split('/')[0] || \`\${nextNum}_generated\`;
+        if (!updated.some((m) => m.id === id)) {
+          updated.push({ id, sql: content, digest: await migrationDigest(content) });
+        }
+        const outFile = join(SPACE_DIR, 'migrations', relPath);
+        await Deno.mkdir(dirname(outFile), { recursive: true });
+        await Deno.writeTextFile(outFile, content);
+      }
+      const modSrc = \`// deno-fmt-ignore-file\\nimport type { SpaceMigration } from '@netscript/database-drizzle';\\n\\nexport const migrations: readonly SpaceMigration[] = \${JSON.stringify(updated, null, 2)};\\n\`;
+      await Deno.writeTextFile(join(SPACE_DIR, 'migrations.generated.ts'), modSrc);
+    } else if (result.status !== 'no_changes') {
+      Deno.exitCode = result.status === 'missing_hints' ? 4 : 2;
+    }
+    console.log(JSON.stringify(result, null, 2));
+    return;
+  }
+
+  if (args.has('--dto-emit')) {
+    const dtoPath = join(SPACE_DIR, 'dto.ts');
+    const dtoSource = await Deno.readTextFile(dtoPath);
+    console.log(JSON.stringify({ ok: !dtoSource.includes('drizzle-orm'), file: dtoPath }));
+    if (dtoSource.includes('drizzle-orm')) Deno.exitCode = 4;
+    return;
+  }
+
+  const ownerUrl = resolveOwnerConnectionUrl(target);
+
+  if (args.has('--pull')) {
+    const pulled = await runKit({ operation: 'pull', live: true, url: ownerUrl, space: appSpace.id });
+    if (pulled.status === 'ok') {
+      const files = normalizePull(pulled.files);
+      for (const [rel, text] of Object.entries(files)) {
+        const outFile = join(SPACE_DIR, 'pulled', rel);
+        await Deno.mkdir(dirname(outFile), { recursive: true });
+        await Deno.writeTextFile(outFile, text);
+      }
+      console.log(JSON.stringify({ status: 'ok', files: Object.keys(files) }, null, 2));
+    } else {
+      Deno.exitCode = pulled.status === 'no_changes' ? 0 : 2;
+      console.log(JSON.stringify(pulled, null, 2));
+    }
+    return;
+  }
+
   if (args.has('--reset')) {
+    if (Deno.env.get('CI') === 'true' || Deno.env.get('NETSCRIPT_ENV') === 'production') {
+      throw new DbError('db.policy.denied', { target });
+    }
+    const adminSpace = defineDbSpace('ns_reset_admin', { schema: {}, migrations: [], rls: { enabled: false } });
     const handle = await defineDatabase({
       targets: { [target]: postgres({ connection: ownerUrl, max: 1 }) },
-      spaces: { [target]: [...registeredSpaces] },
+      spaces: { [target]: [adminSpace] },
     }).connect();
     try {
-      await handle.spaces.app.execute(async (d) => {
+      await handle.spaces.ns_reset_admin.execute(async (d) => {
         for (const sp of registeredSpaces) {
           await d.execute(sql.raw(\`DROP SCHEMA IF EXISTS \${quoteIdent(sp.id)} CASCADE\`));
+          if (sp.id === 'public') await d.execute(sql.raw('CREATE SCHEMA "public"'));
         }
       });
     } finally {
@@ -294,9 +347,7 @@ async function main(): Promise<void> {
   if (args.has('--check')) {
     const report = await port.verifyNoDrift(target);
     console.log(JSON.stringify(report, null, 2));
-    if (report.changedSpaces.length > 0) {
-      Deno.exitCode = 4;
-    }
+    if (report.changedSpaces.length > 0) Deno.exitCode = 4;
     return;
   }
 
@@ -309,15 +360,10 @@ async function main(): Promise<void> {
 
   const plan = await port.plan(target);
   const receipt = await port.apply(plan);
-  await provisionScopedRoles(
-    target,
-    ownerUrl,
-    registeredSpaces.map((sp) => sp.id),
-  );
+  await provisionScopedRoles(target, ownerUrl, registeredSpaces.map((sp) => sp.id));
 
   let seedResult: unknown = undefined;
-  const autoSeed = Deno.env.get('NETSCRIPT_DB_AUTO_SEED');
-  if (autoSeed === 'on-empty') {
+  if (Deno.env.get('NETSCRIPT_DB_AUTO_SEED') === 'on-empty') {
     seedResult = await runSeed({ mode: 'on-empty', target, connectionUrl: ownerUrl });
   }
 

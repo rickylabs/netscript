@@ -66,10 +66,12 @@ export function buildDatabaseRegistrationBlocks(
 
   for (const [databaseIndex, [name, entry]] of entries.entries()) {
     const id = `db_${databaseIndex}`;
-    const mode = entry.Mode ?? (entry.Engine === 'Turso' ? 'Local' : 'Container');
+    const mode = entry.Mode ??
+      (entry.Engine === 'Turso' ? 'Local' : 'Container');
 
     if (
-      entry.Engine === 'Turso' || mode === 'Sync' || (mode === 'Local' && entry.Engine !== 'Sqlite')
+      entry.Engine === 'Turso' || mode === 'Sync' ||
+      (mode === 'Local' && entry.Engine !== 'Sqlite')
     ) {
       throw new DbError('db.capability.unsupported', { target: name });
     }
@@ -80,20 +82,27 @@ export function buildDatabaseRegistrationBlocks(
 
     if (entry.Engine === 'Sqlite') {
       usesResolvedDataPath = true;
-      const sqlitePath = entry.DataPath ?? entry.DatabaseName ?? `${name}.sqlite`;
-      blocks.push(`  // database ${databaseIndex} (Sqlite, resolved file-backed resource)
+      const sqlitePath = entry.DataPath ?? entry.DatabaseName ??
+        `${name}.sqlite`;
+      blocks.push(
+        `  // database ${databaseIndex} (Sqlite, resolved file-backed resource)
   const ${id} = await builder.addParameter(${JSON.stringify(name)}, {
-    value: resolveDataPath(appHostDir, ${JSON.stringify(sqlitePath)}, ${JSON.stringify(name)}),
+    value: resolveDataPath(appHostDir, ${JSON.stringify(sqlitePath)}, ${
+          JSON.stringify(name)
+        }),
     secret: false,
   });
-  databases.set(${JSON.stringify(name)}, ${id});`);
+  databases.set(${JSON.stringify(name)}, ${id});`,
+      );
       continue;
     }
 
     if (mode === 'External') {
       const lines: string[] = [
         `  // database ${databaseIndex} (External)`,
-        `  const ${id} = await builder.addConnectionString(${JSON.stringify(name)});`,
+        `  const ${id} = await builder.addConnectionString(${
+          JSON.stringify(name)
+        });`,
         `  databases.set(${JSON.stringify(name)}, ${id});`,
         `  databaseConnectionStrings.set(`,
         `    ${JSON.stringify(name)},`,
@@ -103,7 +112,9 @@ export function buildDatabaseRegistrationBlocks(
         });`,
         `      if (!value) {`,
         `        throw new Error(${
-          JSON.stringify(`Connection string for database '${name}' is not configured.`)
+          JSON.stringify(
+            `Connection string for database '${name}' is not configured.`,
+          )
         });`,
         `      }`,
         `      return value;`,
@@ -122,11 +133,13 @@ export function buildDatabaseRegistrationBlocks(
 
     const method = DB_ENGINE_METHODS[entry.Engine] ?? 'addConnectionString';
     const isPostgres = entry.Engine === 'Postgres';
-    const isServerEngine = isPostgres || entry.Engine === 'Mysql' || entry.Engine === 'Mssql';
+    const isServerEngine = isPostgres || entry.Engine === 'Mysql' ||
+      entry.Engine === 'Mssql';
     const hasCdc = isPostgres && (entry.CdcProjections ?? 0) > 0;
     const isRoleScoped = isPostgres && entry.RoleScoped === true;
     const emitPgWeb = isPostgres &&
-      (entry.Studio === 'pgweb' || (entry.Studio === undefined && !hasLegacyPrismaStudio));
+      (entry.Studio === 'pgweb' ||
+        (entry.Studio === undefined && !hasLegacyPrismaStudio));
 
     if (entry.Persistent || entry.DataPath !== undefined) {
       usesIsolatedStart = true;
@@ -154,7 +167,9 @@ export function buildDatabaseRegistrationBlocks(
 
     if (isServerEngine) {
       const passwordCall = entry.Engine === 'Mssql'
-        ? `ensureDatabasePassword(appHostDir, ${JSON.stringify(name)}, { requireComplexity: true })`
+        ? `ensureDatabasePassword(appHostDir, ${
+          JSON.stringify(name)
+        }, { requireComplexity: true })`
         : `ensureDatabasePassword(appHostDir, ${JSON.stringify(name)})`;
       lines.push(`  const ${id}_password_value = ${passwordCall};`);
       lines.push(
@@ -222,11 +237,17 @@ export function buildDatabaseRegistrationBlocks(
     if (entry.Engine === 'Mssql') {
       chainLines.push(`    .withImage('${MSSQL_CONTAINER_IMAGE}')`);
       chainLines.push(
-        `    .withImageTag(${JSON.stringify(entry.ImageTag ?? MSSQL_CONTAINER_TAG)})`,
+        `    .withImageTag(${
+          JSON.stringify(entry.ImageTag ?? MSSQL_CONTAINER_TAG)
+        })`,
       );
       chainLines.push(`    .withEnvironment('ACCEPT_EULA', 'Y')`);
-      chainLines.push(`    .withEnvironment('SA_PASSWORD', ${id}_password_value)`);
-      chainLines.push(`    .withEnvironment('MSSQL_SA_PASSWORD', ${id}_password_value)`);
+      chainLines.push(
+        `    .withEnvironment('SA_PASSWORD', ${id}_password_value)`,
+      );
+      chainLines.push(
+        `    .withEnvironment('MSSQL_SA_PASSWORD', ${id}_password_value)`,
+      );
     }
     if (hasCdc) {
       const slots = Math.max(10, (entry.CdcProjections ?? 0) * 2 + 4);
@@ -257,9 +278,9 @@ export function buildDatabaseRegistrationBlocks(
       lines.push(`  if (!isolatedStart) {`);
       lines.push(`    ${id}_server_promise = ${id}_server_promise`);
       lines.push(
-        `      .withDataBindMount(resolveDataPath(appHostDir, ${JSON.stringify(entry.DataPath)}, ${
-          JSON.stringify(name)
-        }));`,
+        `      .withDataBindMount(resolveDataPath(appHostDir, ${
+          JSON.stringify(entry.DataPath)
+        }, ${JSON.stringify(name)}));`,
       );
       lines.push(`  }`);
       lines.push(`  const ${id}_server = await ${id}_server_promise;`);
@@ -272,14 +293,22 @@ export function buildDatabaseRegistrationBlocks(
 
     if (isServerEngine) {
       const healthCheckKey = `${name}_listener`;
-      lines.push(`  builder.addHealthCheck(${JSON.stringify(healthCheckKey)}, async () => {`);
+      lines.push(
+        `  builder.addHealthCheck(${
+          JSON.stringify(healthCheckKey)
+        }, async () => {`,
+      );
       lines.push(`    return await createEndpointListenerReadinessCheck({`);
       lines.push(`      kind: ${JSON.stringify(entry.Engine.toLowerCase())},`);
       lines.push(`      endpoint: () => ${id}_server.getEndpoint('tcp'),`);
       lines.push(`      containerBacked: true,`);
       lines.push(`    })();`);
       lines.push(`  });`);
-      lines.push(`  await ${id}_server.withHealthCheck(${JSON.stringify(healthCheckKey)});`);
+      lines.push(
+        `  await ${id}_server.withHealthCheck(${
+          JSON.stringify(healthCheckKey)
+        });`,
+      );
     }
     if (isPostgres) {
       appendPostgresCredentialReadinessLines(lines, id, name);
@@ -287,7 +316,9 @@ export function buildDatabaseRegistrationBlocks(
 
     if (entry.DatabaseName) {
       lines.push(
-        `  const ${id} = await ${id}_server.addDatabase(${JSON.stringify(entry.DatabaseName)});`,
+        `  const ${id} = await ${id}_server.addDatabase(${
+          JSON.stringify(entry.DatabaseName)
+        });`,
       );
     } else {
       lines.push(`  const ${id} = ${id}_server;`);
@@ -295,21 +326,34 @@ export function buildDatabaseRegistrationBlocks(
 
     if (isRoleScoped) {
       const dbName = entry.DatabaseName ?? name;
-      lines.push(`  const ${id}_tcpEndpoint = await ${id}_server.getEndpoint('tcp');`);
+      lines.push(
+        `  const ${id}_tcpEndpoint = await ${id}_server.getEndpoint('tcp');`,
+      );
       lines.push(
         `  const ${id}_runtime_conn = refExpr\`postgresql://netscript_tenant_runtime:\${${id}_runtime_password}@\${${id}_tcpEndpoint.property(EndpointProperty.Host)}:\${${id}_tcpEndpoint.property(EndpointProperty.Port)}/${dbName}\`;`,
       );
       lines.push(
-        `  databaseRuntimeConnectionStrings.set(${JSON.stringify(name)}, ${id}_runtime_conn);`,
+        `  databaseRuntimeConnectionStrings.set(${
+          JSON.stringify(name)
+        }, ${id}_runtime_conn);`,
       );
       if (hasCdc) {
         lines.push(
           `  const ${id}_cdc_conn = refExpr\`postgresql://netscript_replication_reader:\${${id}_cdc_password}@\${${id}_tcpEndpoint.property(EndpointProperty.Host)}:\${${id}_tcpEndpoint.property(EndpointProperty.Port)}/${dbName}\`;`,
         );
         lines.push(
-          `  databaseReplicationConnectionStrings.set(${JSON.stringify(name)}, ${id}_cdc_conn);`,
+          `  databaseReplicationConnectionStrings.set(${
+            JSON.stringify(name)
+          }, ${id}_cdc_conn);`,
         );
       }
+      lines.push(
+        `  databaseRoleProvisioningParams.set(${
+          JSON.stringify(name)
+        }, { runtimePassword: ${id}_runtime_password${
+          hasCdc ? `, cdcPassword: ${id}_cdc_password` : ''
+        } });`,
+      );
     }
 
     lines.push(`  databases.set(${JSON.stringify(name)}, ${id});`);
@@ -346,7 +390,11 @@ function hasAutoMigrateResource(entry: DatabaseEntry): boolean {
     entry.AutoMigrate === 'explicit';
 }
 
-function appendPostgresCredentialReadinessLines(lines: string[], id: string, name: string): void {
+function appendPostgresCredentialReadinessLines(
+  lines: string[],
+  id: string,
+  name: string,
+): void {
   const healthCheckKey = `${name}_auth`;
   lines.push(
     `  builder.addHealthCheck(${
@@ -356,7 +404,9 @@ function appendPostgresCredentialReadinessLines(lines: string[], id: string, nam
   lines.push(`    endpoint: () => ${id}_server.getEndpoint('tcp'),`);
   lines.push(`    password: ${id}_password_value,`);
   lines.push(`  }));`);
-  lines.push(`  await ${id}_server.withHealthCheck(${JSON.stringify(healthCheckKey)});`);
+  lines.push(
+    `  await ${id}_server.withHealthCheck(${JSON.stringify(healthCheckKey)});`,
+  );
 }
 
 function appendAutoMigrateLines(
@@ -372,32 +422,50 @@ function appendAutoMigrateLines(
   const autoSeed = entry.AutoSeed ?? 'manual';
   const migrateName = `db-migrate-${name}`;
 
-  lines.push(`  const ${id}_migrate_workdir = resolveWorkspacePath(appHostDir, ${
-    JSON.stringify(`database/${engineSubdir}`)
-  });`);
+  lines.push(
+    `  const ${id}_migrate_workdir = resolveWorkspacePath(appHostDir, ${
+      JSON.stringify(`database/${engineSubdir}`)
+    });`,
+  );
   lines.push(
     `  const ${id}_migrate = builder.addDenoApp(${
       JSON.stringify(migrateName)
     }, ${id}_migrate_workdir, 'scripts/migrate.ts');`,
   );
   lines.push(
-    `  await applyDenoPermissions(${id}_migrate, ${JSON.stringify([...MIGRATOR_PERMISSIONS])});`,
+    `  await applyDenoPermissions(${id}_migrate, ${
+      JSON.stringify([...MIGRATOR_PERMISSIONS])
+    });`,
   );
   lines.push(
     `  await ${id}_migrate.withDenoNodeModulesDir({ mode: DenoNodeModulesDirMode.None });`,
   );
-  lines.push(`  await ${id}_migrate.withDenoRuntimeArgs(['--minimum-dependency-age=0']);`);
   lines.push(
-    `  await ${id}_migrate.withEnvironment(${JSON.stringify(`ConnectionStrings__${name}`)}, ${id});`,
+    `  await ${id}_migrate.withDenoRuntimeArgs(['--minimum-dependency-age=0']);`,
+  );
+  lines.push(
+    `  await ${id}_migrate.withEnvironment(${
+      JSON.stringify(`ConnectionStrings__${name}`)
+    }, ${id});`,
   );
   lines.push(`  await ${id}_migrate.withEnvironment('DATABASE_URL', ${id});`);
-  lines.push(`  await ${id}_migrate.withEnvironment(${JSON.stringify(envKey)}, ${id});`);
-  lines.push(`  await ${id}_migrate.withEnvironment('NETSCRIPT_DB_TARGET', ${JSON.stringify(name)});`);
   lines.push(
-    `  await ${id}_migrate.withEnvironment('NETSCRIPT_DB_AUTO_SEED', ${JSON.stringify(autoSeed)});`,
+    `  await ${id}_migrate.withEnvironment(${JSON.stringify(envKey)}, ${id});`,
+  );
+  lines.push(
+    `  await ${id}_migrate.withEnvironment('NETSCRIPT_DB_TARGET', ${
+      JSON.stringify(name)
+    });`,
+  );
+  lines.push(
+    `  await ${id}_migrate.withEnvironment('NETSCRIPT_DB_AUTO_SEED', ${
+      JSON.stringify(autoSeed)
+    });`,
   );
   if (isRoleScoped) {
-    lines.push(`  await ${id}_migrate.withEnvironment('NETSCRIPT_DB_ROLE_SCOPED', 'true');`);
+    lines.push(
+      `  await ${id}_migrate.withEnvironment('NETSCRIPT_DB_ROLE_SCOPED', 'true');`,
+    );
     lines.push(
       `  await ${id}_migrate.withEnvironment('NETSCRIPT_DB_RUNTIME_PASSWORD', ${id}_runtime_password);`,
     );
@@ -412,7 +480,9 @@ function appendAutoMigrateLines(
   if (entry.AutoMigrate === 'explicit') {
     lines.push(`  await ${id}_migrate.withExplicitStart();`);
   } else {
-    lines.push(`  databaseStartupMigrators.set(${JSON.stringify(name)}, ${id}_migrate);`);
+    lines.push(
+      `  databaseStartupMigrators.set(${JSON.stringify(name)}, ${id}_migrate);`,
+    );
   }
 
   if (entry.AutoMigrate === 'watch') {
@@ -430,18 +500,30 @@ function appendAutoMigrateLines(
     lines.push(
       `  await ${id}_watch.withDenoNodeModulesDir({ mode: DenoNodeModulesDirMode.None });`,
     );
-    lines.push(`  await ${id}_watch.withDenoRuntimeArgs(['--minimum-dependency-age=0']);`);
     lines.push(
-      `  await ${id}_watch.withEnvironment(${JSON.stringify(`ConnectionStrings__${name}`)}, ${id});`,
+      `  await ${id}_watch.withDenoRuntimeArgs(['--minimum-dependency-age=0']);`,
+    );
+    lines.push(
+      `  await ${id}_watch.withEnvironment(${
+        JSON.stringify(`ConnectionStrings__${name}`)
+      }, ${id});`,
     );
     lines.push(`  await ${id}_watch.withEnvironment('DATABASE_URL', ${id});`);
-    lines.push(`  await ${id}_watch.withEnvironment(${JSON.stringify(envKey)}, ${id});`);
     lines.push(
-      `  await ${id}_watch.withEnvironment('NETSCRIPT_DB_TARGET', ${JSON.stringify(name)});`,
+      `  await ${id}_watch.withEnvironment(${JSON.stringify(envKey)}, ${id});`,
     );
-    lines.push(`  await ${id}_watch.withEnvironment('NETSCRIPT_DB_AUTO_SEED', 'manual');`);
+    lines.push(
+      `  await ${id}_watch.withEnvironment('NETSCRIPT_DB_TARGET', ${
+        JSON.stringify(name)
+      });`,
+    );
+    lines.push(
+      `  await ${id}_watch.withEnvironment('NETSCRIPT_DB_AUTO_SEED', 'manual');`,
+    );
     if (isRoleScoped) {
-      lines.push(`  await ${id}_watch.withEnvironment('NETSCRIPT_DB_ROLE_SCOPED', 'true');`);
+      lines.push(
+        `  await ${id}_watch.withEnvironment('NETSCRIPT_DB_ROLE_SCOPED', 'true');`,
+      );
       lines.push(
         `  await ${id}_watch.withEnvironment('NETSCRIPT_DB_RUNTIME_PASSWORD', ${id}_runtime_password);`,
       );
@@ -451,10 +533,13 @@ function appendAutoMigrateLines(
         );
       }
     }
-    lines.push(`  await ${id}_watch.withReference(${id}).waitForCompletion(${id}_migrate);`);
+    lines.push(
+      `  await ${id}_watch.withReference(${id}).waitForCompletion(${id}_migrate);`,
+    );
   }
 }
 
 function toEnvPrefix(configKey: string): string {
-  return configKey.replace(/[^a-z0-9]+/gi, '_').replace(/^_+|_+$/g, '').toUpperCase();
+  return configKey.replace(/[^a-z0-9]+/gi, '_').replace(/^_+|_+$/g, '')
+    .toUpperCase();
 }

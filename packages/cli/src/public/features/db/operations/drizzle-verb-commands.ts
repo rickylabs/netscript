@@ -6,6 +6,7 @@
  */
 
 import { Command } from '@cliffy/command';
+import type { DbExecutionMode } from '../../../../kernel/adapters/database/operations/select-operation-executor.ts';
 import type { CliffyCommand } from '../../../../kernel/presentation/command-types.ts';
 import type { DbOperationCommandDependencies } from './db-operation-command.ts';
 import { executeDrizzleCliVerb } from './drizzle-cli-runtime.ts';
@@ -14,6 +15,7 @@ interface CommonVerbOptions {
   readonly db?: string;
   readonly target?: string;
   readonly projectRoot?: string;
+  readonly mode?: string;
   readonly url?: string;
   readonly json?: boolean;
   readonly space?: string;
@@ -25,21 +27,38 @@ function resolveTargetArg(options: CommonVerbOptions): string | undefined {
   return options.target ?? options.db;
 }
 
+function parseModeOption(raw: string | undefined): DbExecutionMode | undefined {
+  if (raw === undefined) return undefined;
+  if (raw === 'auto' || raw === 'aspire' || raw === 'direct') return raw;
+  throw new Error('--mode must be one of: auto, aspire, direct');
+}
+
 /** Create `netscript db plan`. */
-export function createDbPlanCommand(deps: DbOperationCommandDependencies): CliffyCommand {
+export function createDbPlanCommand(
+  deps: DbOperationCommandDependencies,
+): CliffyCommand {
   return new Command()
     .name('plan')
-    .description('Preview pending PostgreSQL 18 migrations without mutating the database')
+    .description(
+      'Preview pending PostgreSQL 18 migrations without mutating the database',
+    )
     .option('--db <target:string>', 'Database target key')
     .option('--target <target:string>', 'Alias for --db')
     .option('--project-root <path:string>', 'Project root directory')
+    .option(
+      '--mode <mode:string>',
+      'Execution routing mode (auto | aspire | direct)',
+    )
     .option('--url <url:string>', 'Explicit PostgreSQL connection URL override')
-    .option('--json', 'Emit a single machine-readable JSON document', { default: false })
+    .option('--json', 'Emit a single machine-readable JSON document', {
+      default: false,
+    })
     .action(async (options: CommonVerbOptions): Promise<void> => {
       await executeDrizzleCliVerb({
         verb: 'plan',
         projectRoot: options.projectRoot ?? deps.cwd(),
         target: resolveTargetArg(options),
+        mode: parseModeOption(options.mode),
         url: options.url,
         json: options.json,
       });
@@ -47,30 +66,43 @@ export function createDbPlanCommand(deps: DbOperationCommandDependencies): Cliff
 }
 
 /** Create `netscript db check [--live]`. */
-export function createDbCheckCommand(deps: DbOperationCommandDependencies): CliffyCommand {
+export function createDbCheckCommand(
+  deps: DbOperationCommandDependencies,
+): CliffyCommand {
   return new Command()
     .name('check')
-    .description('Validate Drizzle space DAG, digests, snapshots, and optional live catalog drift')
+    .description(
+      'Validate Drizzle space DAG, digests, snapshots, and optional live catalog drift',
+    )
     .option('--db <target:string>', 'Database target key')
     .option('--target <target:string>', 'Alias for --db')
     .option('--project-root <path:string>', 'Project root directory')
-    .option('--live', 'Compare live pg_catalog against committed snapshots and journals', {
-      default: false,
-    })
+    .option(
+      '--mode <mode:string>',
+      'Execution routing mode (auto | aspire | direct)',
+    )
+    .option(
+      '--live',
+      'Compare live pg_catalog against committed snapshots and journals',
+      {
+        default: false,
+      },
+    )
     .option(
       '--include-plugin-space <space:string>',
       'Include a first-party plugin space in live check',
-      {
-        collect: true,
-      },
+      { collect: true },
     )
     .option('--url <url:string>', 'Explicit PostgreSQL connection URL override')
-    .option('--json', 'Emit a single machine-readable JSON document', { default: false })
+    .option('--json', 'Emit a single machine-readable JSON document', {
+      default: false,
+    })
     .action(async (options: CommonVerbOptions): Promise<void> => {
       await executeDrizzleCliVerb({
         verb: 'check',
         projectRoot: options.projectRoot ?? deps.cwd(),
         target: resolveTargetArg(options),
+        mode: parseModeOption(options.mode),
         live: options.live,
         includePluginSpaces: options.includePluginSpace,
         url: options.url,
@@ -80,22 +112,36 @@ export function createDbCheckCommand(deps: DbOperationCommandDependencies): Clif
 }
 
 /** Create `netscript db push` (development-only; refuses CI and production). */
-export function createDbPushCommand(deps: DbOperationCommandDependencies): CliffyCommand {
+export function createDbPushCommand(
+  deps: DbOperationCommandDependencies,
+): CliffyCommand {
   return new Command()
     .name('push')
-    .description('Push local Drizzle schema directly to a dev database (refused in CI/production)')
+    .description(
+      'Push local Drizzle schema directly to a dev database (refused in CI/production)',
+    )
     .option('--db <target:string>', 'Database target key')
     .option('--target <target:string>', 'Alias for --db')
-    .option('--space <space:string>', 'Target Drizzle space id (defaults to "app")')
+    .option(
+      '--space <space:string>',
+      'Target Drizzle space id (defaults to "app")',
+    )
     .option('--project-root <path:string>', 'Project root directory')
+    .option(
+      '--mode <mode:string>',
+      'Execution routing mode (auto | aspire | direct)',
+    )
     .option('--url <url:string>', 'Explicit PostgreSQL connection URL override')
-    .option('--json', 'Emit a single machine-readable JSON document', { default: false })
+    .option('--json', 'Emit a single machine-readable JSON document', {
+      default: false,
+    })
     .action(async (options: CommonVerbOptions): Promise<void> => {
       await executeDrizzleCliVerb({
         verb: 'push',
         projectRoot: options.projectRoot ?? deps.cwd(),
         target: resolveTargetArg(options),
         spaceId: options.space,
+        mode: parseModeOption(options.mode),
         url: options.url,
         json: options.json,
       });
@@ -103,22 +149,34 @@ export function createDbPushCommand(deps: DbOperationCommandDependencies): Cliff
 }
 
 /** Create `netscript db pull`. */
-export function createDbPullCommand(deps: DbOperationCommandDependencies): CliffyCommand {
+export function createDbPullCommand(
+  deps: DbOperationCommandDependencies,
+): CliffyCommand {
   return new Command()
     .name('pull')
     .description('Introspect a live PostgreSQL 18 schema via Drizzle Kit')
     .option('--db <target:string>', 'Database target key')
     .option('--target <target:string>', 'Alias for --db')
-    .option('--space <space:string>', 'Target Drizzle space id (defaults to "app")')
+    .option(
+      '--space <space:string>',
+      'Target Drizzle space id (defaults to "app")',
+    )
     .option('--project-root <path:string>', 'Project root directory')
+    .option(
+      '--mode <mode:string>',
+      'Execution routing mode (auto | aspire | direct)',
+    )
     .option('--url <url:string>', 'Explicit PostgreSQL connection URL override')
-    .option('--json', 'Emit a single machine-readable JSON document', { default: false })
+    .option('--json', 'Emit a single machine-readable JSON document', {
+      default: false,
+    })
     .action(async (options: CommonVerbOptions): Promise<void> => {
       await executeDrizzleCliVerb({
         verb: 'pull',
         projectRoot: options.projectRoot ?? deps.cwd(),
         target: resolveTargetArg(options),
         spaceId: options.space,
+        mode: parseModeOption(options.mode),
         url: options.url,
         json: options.json,
       });
@@ -126,15 +184,24 @@ export function createDbPullCommand(deps: DbOperationCommandDependencies): Cliff
 }
 
 /** Create `netscript db dto-emit`. */
-export function createDbDtoEmitCommand(deps: DbOperationCommandDependencies): CliffyCommand {
+export function createDbDtoEmitCommand(
+  deps: DbOperationCommandDependencies,
+): CliffyCommand {
   return new Command()
     .name('dto-emit')
-    .description('Emit standalone pure-Zod DTO modules from Drizzle space schemas')
+    .description(
+      'Emit standalone pure-Zod DTO modules from Drizzle space schemas',
+    )
     .option('--db <target:string>', 'Database target key')
     .option('--target <target:string>', 'Alias for --db')
-    .option('--space <space:string>', 'Single space id to emit (defaults to all spaces)')
+    .option(
+      '--space <space:string>',
+      'Single space id to emit (defaults to all spaces)',
+    )
     .option('--project-root <path:string>', 'Project root directory')
-    .option('--json', 'Emit a single machine-readable JSON document', { default: false })
+    .option('--json', 'Emit a single machine-readable JSON document', {
+      default: false,
+    })
     .action(async (options: CommonVerbOptions): Promise<void> => {
       await executeDrizzleCliVerb({
         verb: 'dto-emit',
@@ -147,20 +214,31 @@ export function createDbDtoEmitCommand(deps: DbOperationCommandDependencies): Cl
 }
 
 /** Create `netscript db doctor`. */
-export function createDbDoctorCommand(deps: DbOperationCommandDependencies): CliffyCommand {
+export function createDbDoctorCommand(
+  deps: DbOperationCommandDependencies,
+): CliffyCommand {
   return new Command()
     .name('doctor')
-    .description('Diagnose PostgreSQL 18 version, wal_level, and scoped pg_roles health')
+    .description(
+      'Diagnose PostgreSQL 18 version, wal_level, and scoped pg_roles health',
+    )
     .option('--db <target:string>', 'Database target key')
     .option('--target <target:string>', 'Alias for --db')
     .option('--project-root <path:string>', 'Project root directory')
+    .option(
+      '--mode <mode:string>',
+      'Execution routing mode (auto | aspire | direct)',
+    )
     .option('--url <url:string>', 'Explicit PostgreSQL connection URL override')
-    .option('--json', 'Emit a single machine-readable JSON document', { default: false })
+    .option('--json', 'Emit a single machine-readable JSON document', {
+      default: false,
+    })
     .action(async (options: CommonVerbOptions): Promise<void> => {
       await executeDrizzleCliVerb({
         verb: 'doctor',
         projectRoot: options.projectRoot ?? deps.cwd(),
         target: resolveTargetArg(options),
+        mode: parseModeOption(options.mode),
         url: options.url,
         json: options.json,
       });

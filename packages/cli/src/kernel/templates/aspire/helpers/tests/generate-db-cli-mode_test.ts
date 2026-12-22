@@ -79,7 +79,10 @@ describe('generateDbCliMode', () => {
     assertStringIncludes(output, 'let resource = await builder.addExecutable(');
     assertStringIncludes(output, '`${target.configKey}-cli`');
     assertStringIncludes(output, "'--request'");
-    assertStringIncludes(output, '`.netscript-db-operation-${target.configKey}.json`');
+    assertStringIncludes(
+      output,
+      '`.netscript-db-operation-${target.configKey}.json`',
+    );
     assertStringIncludes(output, '.withExplicitStart()');
     assertStringIncludes(
       output,
@@ -106,14 +109,39 @@ describe('generateDbCliMode', () => {
     );
     assertStringIncludes(output, '.withReference(target.resource)');
     assertStringIncludes(output, '.waitFor(target.resource)');
+    assertStringIncludes(
+      output,
+      'const roleParams = infrastructure.databaseRoleProvisioningParams.get(target.configKey);',
+    );
+    assertStringIncludes(
+      output,
+      ".withEnvironment('NETSCRIPT_DB_ROLE_SCOPED', 'true')",
+    );
+    assertStringIncludes(
+      output,
+      ".withEnvironment('NETSCRIPT_DB_RUNTIME_PASSWORD', roleParams.runtimePassword)",
+    );
+    assertStringIncludes(
+      output,
+      "'NETSCRIPT_DB_CDC_PASSWORD'",
+    );
   });
 
   it('gates Drizzle 9-verb catalog vs legacy Prisma 3-verb catalog through the runtime tool edge', () => {
     const output = generateDbCliMode({ databases: {} });
 
-    assertStringIncludes(output, "type PrismaDbCliOperation = 'migrate' | 'seed' | 'reset';");
-    assertStringIncludes(output, 'const PRISMA_DB_CLI_COMMANDS: readonly DbCliCommand[] = [');
-    assertStringIncludes(output, 'const DRIZZLE_DB_CLI_COMMANDS: readonly DbCliCommand[] = [');
+    assertStringIncludes(
+      output,
+      "type PrismaDbCliOperation = 'migrate' | 'seed' | 'reset';",
+    );
+    assertStringIncludes(
+      output,
+      'const PRISMA_DB_CLI_COMMANDS: readonly DbCliCommand[] = [',
+    );
+    assertStringIncludes(
+      output,
+      'const DRIZZLE_DB_CLI_COMMANDS: readonly DbCliCommand[] = [',
+    );
     for (
       const verb of [
         'plan',
@@ -133,9 +161,15 @@ describe('generateDbCliMode', () => {
       output,
       'const commands = drizzle ? DRIZZLE_DB_CLI_COMMANDS : PRISMA_DB_CLI_COMMANDS;',
     );
-    assertStringIncludes(output, "mode: 'Container' | 'External' | 'Local' | 'Sync';");
+    assertStringIncludes(
+      output,
+      "mode: 'Container' | 'External' | 'Local' | 'Sync';",
+    );
     assertStringIncludes(output, 'await resource.withCommand(');
-    assertEquals(output.match(/await resource\.withCommand\(/g)?.length ?? 0, 1);
+    assertEquals(
+      output.match(/await resource\.withCommand\(/g)?.length ?? 0,
+      1,
+    );
     assertStringIncludes(output, 'const args = await context.arguments()');
     assertStringIncludes(output, "await args.requiredValue('timeout')");
     assertStringIncludes(output, "await args.value('confirm') !== 'true'");
@@ -158,7 +192,10 @@ describe('generateDbCliMode', () => {
       output,
       'infrastructure.databaseConnectionStrings.get(',
     );
-    assertStringIncludes(output, 'databaseUrl = await resolveConnectionString()');
+    assertStringIncludes(
+      output,
+      'databaseUrl = await resolveConnectionString()',
+    );
     assertStringIncludes(output, 'target.configKey,');
     assert(!output.includes('builder.getConfiguration().getConnectionString('));
   });
@@ -176,12 +213,17 @@ describe('generateDbCliMode', () => {
       output,
       "'resource',\n        `${target.configKey}-cli`,\n        'start'",
     );
-    const resultRead = output.indexOf('const result = await readDbCliResult(resultPath);');
+    const resultRead = output.indexOf(
+      'const result = await readDbCliResult(resultPath);',
+    );
     const nonzeroFallback = output.indexOf('if (startExitCode !== 0)');
     assert(resultRead !== -1);
     assert(nonzeroFallback !== -1);
     assert(resultRead < nonzeroFallback);
-    assertStringIncludes(output, ".withEnvironment('DATABASE_URL', target.resource)");
+    assertStringIncludes(
+      output,
+      ".withEnvironment('DATABASE_URL', target.resource)",
+    );
     assertStringIncludes(output, '.withReference(target.resource)');
     assertStringIncludes(output, '.waitFor(target.resource)');
     assert(!output.includes('connectionStringExpression()'));
@@ -192,7 +234,10 @@ describe('generateDbCliMode', () => {
     const output = generateDbCliMode({ databases: {} });
 
     assertStringIncludes(output, 'if (drizzle) return operation;');
-    assertStringIncludes(output, "return operation === 'migrate' ? 'deploy' : operation;");
+    assertStringIncludes(
+      output,
+      "return operation === 'migrate' ? 'deploy' : operation;",
+    );
     assertStringIncludes(
       output,
       'NETSCRIPT_PRISMA_TASK_OPERATION: dbTaskOperation(operation, drizzle)',
@@ -225,7 +270,10 @@ describe('generateDbCliMode', () => {
   it('uses the shared emitted tool runner and named MCP-exclusion default', async () => {
     const [runTool, dbCliTemplate] = await Promise.all([
       Deno.readTextFile(
-        new URL('../../../../assets/aspire/helpers/run-tool.ts.template', import.meta.url),
+        new URL(
+          '../../../../assets/aspire/helpers/run-tool.ts.template',
+          import.meta.url,
+        ),
       ),
       Deno.readTextFile(
         new URL(
@@ -237,11 +285,20 @@ describe('generateDbCliMode', () => {
 
     assertStringIncludes(runTool, 'export async function runTool(');
     assertStringIncludes(runTool, 'readonly timeoutSeconds?: number');
-    assertStringIncludes(runTool, 'readonly actionableStderr: readonly string[]');
-    assertStringIncludes(runTool, 'readonly actionableStdout: readonly string[]');
+    assertStringIncludes(
+      runTool,
+      'readonly actionableStderr: readonly string[]',
+    );
+    assertStringIncludes(
+      runTool,
+      'readonly actionableStdout: readonly string[]',
+    );
     assertStringIncludes(runTool, 'stripVTControlCharacters(line)');
     assertStringIncludes(runTool, "child.kill('SIGTERM')");
-    assertStringIncludes(dbCliTemplate, 'const DB_CLI_MODE_EXCLUDE_FROM_MCP = true;');
+    assertStringIncludes(
+      dbCliTemplate,
+      'const DB_CLI_MODE_EXCLUDE_FROM_MCP = true;',
+    );
   });
 
   it('registers CLI resources without short-circuiting the resident graph', () => {
@@ -252,7 +309,10 @@ describe('generateDbCliMode', () => {
     assert(!output.includes('DB_OPERATION_RUNNER'));
     assertStringIncludes(output, "'aspire', '.helpers', 'run-tool.mts'");
     assertStringIncludes(output, 'return false;');
-    assertStringIncludes(output, "message: [result.message, ...context].join(' | ')");
+    assertStringIncludes(
+      output,
+      "message: [result.message, ...context].join(' | ')",
+    );
   });
 
   it('excludes exactly the generated database CLI resource from MCP exposure', () => {

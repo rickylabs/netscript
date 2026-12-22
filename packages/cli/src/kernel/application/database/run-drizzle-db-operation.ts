@@ -1,14 +1,18 @@
 /**
  * @module kernel/application/database/run-drizzle-db-operation
  *
- * Application use case orchestrating unified Drizzle PostgreSQL 18 CLI verbs
- * with zero direct `Deno.*` or `@cliffy/*` imports.
+ * Application use case dispatching the unified Drizzle PostgreSQL 18 CLI verbs
+ * (`plan`, `generate`, `migrate`, `push`, `check`, `status`, `seed`, `reset`,
+ * `pull`, `dto-emit`, `doctor`, `studio`). Pure orchestration: zero `Deno.*` or `@cliffy/*`.
  */
 
 import { DbError } from '@netscript/database/contracts';
-import { DB_CLI_EXIT_CODES, type DbCliExitCode } from '../../domain/errors/db-cli-exit-codes.ts';
+import {
+  DB_CLI_EXIT_CODES,
+  type DbCliExitCode,
+} from '../../domain/errors/db-cli-exit-codes.ts';
 
-/** Drizzle CLI verb supported by the application orchestrator. */
+/** Supported unified Drizzle PostgreSQL 18 CLI verbs. */
 export type DrizzleDbVerb =
   | 'plan'
   | 'generate'
@@ -23,16 +27,16 @@ export type DrizzleDbVerb =
   | 'doctor'
   | 'studio';
 
-/** Request for executing one Drizzle PostgreSQL 18 database verb. */
+/** Request passed from presentation into `runDrizzleDbOperation`. */
 export interface RunDrizzleDbOperationRequest {
   readonly verb: DrizzleDbVerb;
   readonly projectRoot: string;
   readonly target: string;
   readonly workspaceDir: string;
   readonly spaceId?: string;
+  readonly migrationName?: string;
   readonly live?: boolean;
   readonly tool?: string;
-  readonly mode?: 'auto' | 'aspire' | 'direct';
   readonly autoSeed?: 'on-empty' | 'manual';
   readonly roleScoped?: boolean;
   readonly cdcEnabled?: boolean;
@@ -44,89 +48,101 @@ export interface RunDrizzleDbOperationRequest {
   readonly env: Readonly<Record<string, string | undefined>>;
 }
 
-/** Structured result returned to the presentation layer for JSON or human output. */
+interface KitLikeOutcome {
+  readonly status: 'ok' | 'no_changes' | 'missing_hints' | 'error';
+}
+
+/** Ports injected by presentation / infrastructure adapters. */
+export interface DrizzleDbOperationPorts {
+  readonly plan: (input: {
+    readonly target: string;
+    readonly workspaceDir: string;
+    readonly connectionUrl: string;
+  }) => Promise<unknown>;
+  readonly generate: (input: {
+    readonly workspaceDir: string;
+    readonly spaceId: string;
+    readonly name?: string;
+  }) => Promise<KitLikeOutcome>;
+  readonly migrate: (input: {
+    readonly target: string;
+    readonly workspaceDir: string;
+    readonly connectionUrl: string;
+  }) => Promise<
+    {
+      readonly schemas: readonly string[];
+      readonly applied?: readonly string[];
+    }
+  >;
+  readonly reset: (input: {
+    readonly target: string;
+    readonly workspaceDir: string;
+    readonly connectionUrl: string;
+  }) => Promise<
+    {
+      readonly schemas: readonly string[];
+      readonly applied?: readonly string[];
+    }
+  >;
+  readonly push: (input: {
+    readonly target: string;
+    readonly workspaceDir: string;
+    readonly spaceId: string;
+    readonly connectionUrl: string;
+    readonly env: Readonly<Record<string, string | undefined>>;
+  }) => Promise<KitLikeOutcome>;
+  readonly check: (input: {
+    readonly projectRoot: string;
+    readonly target: string;
+    readonly workspaceDir: string;
+    readonly live: boolean;
+    readonly connectionUrl?: string;
+    readonly includePluginSpaces?: readonly string[];
+  }) => Promise<{ readonly ok: boolean; readonly exitCode: 0 | 4 }>;
+  readonly pull: (input: {
+    readonly target: string;
+    readonly workspaceDir: string;
+    readonly spaceId: string;
+    readonly connectionUrl: string;
+  }) => Promise<KitLikeOutcome>;
+  readonly dtoEmit: (input: {
+    readonly workspaceDir: string;
+    readonly spaceId?: string;
+  }) => Promise<unknown>;
+  readonly provisionRoles: (input: {
+    readonly target: string;
+    readonly ownerUrl: string;
+    readonly schemas: readonly string[];
+    readonly runtimePassword?: string;
+    readonly cdcPassword?: string;
+  }) => Promise<void>;
+  readonly seed: (input: {
+    readonly target: string;
+    readonly ownerUrl: string;
+    readonly workspaceDir?: string;
+    readonly tableName: string;
+    readonly mode: 'on-empty' | 'manual';
+    readonly env: Readonly<Record<string, string | undefined>>;
+  }) => Promise<unknown>;
+  readonly doctor: (input: {
+    readonly target: string;
+    readonly ownerUrl: string;
+    readonly roleScopedExpected: boolean;
+    readonly cdcRoleExpected: boolean;
+  }) => Promise<{ readonly ok: boolean }>;
+  readonly startPgWeb: (input: {
+    readonly projectRoot: string;
+    readonly target: string;
+  }) => Promise<{ readonly exitCode: number; readonly message: string }>;
+}
+
+/** Structured outcome returned by `runDrizzleDbOperation`. */
 export interface RunDrizzleDbOperationResult {
   readonly ok: boolean;
   readonly exitCode: DbCliExitCode;
   readonly verb: DrizzleDbVerb;
   readonly target: string;
   readonly data: unknown;
-}
-
-type MigrateOutcome = {
-  readonly plan: unknown;
-  readonly receipt: unknown;
-  readonly schemas: readonly string[];
-};
-
-/** Ports required by `runDrizzleDbOperation`. */
-export interface DrizzleDbOperationPorts {
-  readonly plan: (
-    i: { readonly target: string; readonly workspaceDir: string; readonly connectionUrl: string },
-  ) => Promise<unknown>;
-  readonly generate: (
-    i: { readonly workspaceDir: string; readonly spaceId: string },
-  ) => Promise<unknown>;
-  readonly migrate: (
-    i: { readonly target: string; readonly workspaceDir: string; readonly connectionUrl: string },
-  ) => Promise<MigrateOutcome>;
-  readonly reset: (
-    i: { readonly target: string; readonly workspaceDir: string; readonly connectionUrl: string },
-  ) => Promise<MigrateOutcome>;
-  readonly push: (
-    i: {
-      readonly target: string;
-      readonly workspaceDir: string;
-      readonly spaceId: string;
-      readonly connectionUrl: string;
-      readonly env: Readonly<Record<string, string | undefined>>;
-    },
-  ) => Promise<unknown>;
-  readonly check: (
-    i: {
-      readonly projectRoot: string;
-      readonly target: string;
-      readonly workspaceDir: string;
-      readonly live: boolean;
-      readonly connectionUrl?: string;
-      readonly includePluginSpaces?: readonly string[];
-    },
-  ) => Promise<{ readonly ok: boolean; readonly exitCode: 0 | 4 }>;
-  readonly pull: (
-    i: { readonly target: string; readonly spaceId: string; readonly connectionUrl: string },
-  ) => Promise<unknown>;
-  readonly dtoEmit: (
-    i: { readonly workspaceDir: string; readonly spaceId?: string },
-  ) => Promise<unknown>;
-  readonly provisionRoles: (
-    i: {
-      readonly target: string;
-      readonly ownerUrl: string;
-      readonly schemas: readonly string[];
-      readonly runtimePassword?: string;
-      readonly cdcPassword?: string;
-    },
-  ) => Promise<void>;
-  readonly seed: (
-    i: {
-      readonly target: string;
-      readonly ownerUrl: string;
-      readonly tableName: string;
-      readonly mode: 'on-empty' | 'manual';
-      readonly env: Readonly<Record<string, string | undefined>>;
-    },
-  ) => Promise<unknown>;
-  readonly doctor: (
-    i: {
-      readonly target: string;
-      readonly ownerUrl: string;
-      readonly roleScopedExpected: boolean;
-      readonly cdcRoleExpected: boolean;
-    },
-  ) => Promise<{ readonly ok: boolean }>;
-  readonly startPgWeb: (
-    i: { readonly projectRoot: string; readonly target: string },
-  ) => Promise<{ readonly exitCode: number; readonly message: string }>;
 }
 
 function requireUrl(request: RunDrizzleDbOperationRequest): string {
@@ -136,16 +152,46 @@ function requireUrl(request: RunDrizzleDbOperationRequest): string {
   return request.connectionUrl;
 }
 
-/** Execute one Drizzle PostgreSQL 18 CLI verb cleanly through injected ports. */
+function refuseDevOnlyInCiOrProd(request: RunDrizzleDbOperationRequest): void {
+  if (request.env.CI === 'true' || request.env.NETSCRIPT_ENV === 'production') {
+    throw new DbError('db.policy.denied', {
+      target: request.target,
+      ...(request.spaceId ? { space: request.spaceId } : {}),
+    });
+  }
+}
+
+function mapKitOutcome(
+  verb: DrizzleDbVerb,
+  target: string,
+  outcome: KitLikeOutcome,
+): RunDrizzleDbOperationResult {
+  if (outcome.status === 'ok' || outcome.status === 'no_changes') {
+    return {
+      ok: true,
+      exitCode: DB_CLI_EXIT_CODES.OK,
+      verb,
+      target,
+      data: outcome,
+    };
+  }
+  const exitCode: DbCliExitCode = outcome.status === 'missing_hints'
+    ? DB_CLI_EXIT_CODES.FINDINGS
+    : DB_CLI_EXIT_CODES.POLICY_OR_USAGE_ERROR;
+  return { ok: false, exitCode, verb, target, data: outcome };
+}
+
+/** Execute one Drizzle PG 18 CLI verb with deterministic exit codes and policy enforcement. */
 export async function runDrizzleDbOperation(
   request: RunDrizzleDbOperationRequest,
   ports: DrizzleDbOperationPorts,
 ): Promise<RunDrizzleDbOperationResult> {
-  const { verb, target, workspaceDir, projectRoot } = request;
+  const { verb, target, projectRoot, workspaceDir } = request;
 
   switch (verb) {
     case 'studio': {
-      if (request.tool && request.tool !== 'pgweb') {
+      const tool = request.tool ?? 'pgweb';
+      if (tool === 'drizzle-studio' || tool !== 'pgweb') {
         throw new DbError('db.capability.unsupported', { target });
       }
       const outcome = await ports.startPgWeb({ projectRoot, target });
@@ -163,7 +209,13 @@ export async function runDrizzleDbOperation(
         connectionUrl: request.connectionUrl,
         includePluginSpaces: request.includePluginSpaces,
       });
-      return { ok: report.ok, exitCode: report.exitCode, verb, target, data: report };
+      return {
+        ok: report.ok,
+        exitCode: report.exitCode,
+        verb,
+        target,
+        data: report,
+      };
     }
     case 'dto-emit':
       return {
@@ -173,14 +225,14 @@ export async function runDrizzleDbOperation(
         target,
         data: await ports.dtoEmit({ workspaceDir, spaceId: request.spaceId }),
       };
-    case 'generate':
-      return {
-        ok: true,
-        exitCode: DB_CLI_EXIT_CODES.OK,
-        verb,
-        target,
-        data: await ports.generate({ workspaceDir, spaceId: request.spaceId ?? 'app' }),
-      };
+    case 'generate': {
+      const outcome = await ports.generate({
+        workspaceDir,
+        spaceId: request.spaceId ?? 'app',
+        name: request.migrationName,
+      });
+      return mapKitOutcome(verb, target, outcome);
+    }
     case 'plan':
     case 'status':
       return {
@@ -188,10 +240,15 @@ export async function runDrizzleDbOperation(
         exitCode: DB_CLI_EXIT_CODES.OK,
         verb,
         target,
-        data: await ports.plan({ target, workspaceDir, connectionUrl: requireUrl(request) }),
+        data: await ports.plan({
+          target,
+          workspaceDir,
+          connectionUrl: requireUrl(request),
+        }),
       };
     case 'migrate':
     case 'reset': {
+      if (verb === 'reset') refuseDevOnlyInCiOrProd(request);
       const connectionUrl = requireUrl(request);
       const outcome = verb === 'reset'
         ? await ports.reset({ target, workspaceDir, connectionUrl })
@@ -209,6 +266,7 @@ export async function runDrizzleDbOperation(
         ? await ports.seed({
           target,
           ownerUrl: connectionUrl,
+          workspaceDir,
           tableName: request.defaultTableName,
           mode: 'on-empty',
           env: request.env,
@@ -223,35 +281,25 @@ export async function runDrizzleDbOperation(
       };
     }
     case 'push': {
-      if (request.env.CI === 'true' || request.env.NETSCRIPT_ENV === 'production') {
-        throw new DbError('db.policy.denied', { target, space: request.spaceId ?? 'app' });
-      }
-      return {
-        ok: true,
-        exitCode: DB_CLI_EXIT_CODES.OK,
-        verb,
+      refuseDevOnlyInCiOrProd(request);
+      const outcome = await ports.push({
         target,
-        data: await ports.push({
-          target,
-          workspaceDir,
-          spaceId: request.spaceId ?? 'app',
-          connectionUrl: requireUrl(request),
-          env: request.env,
-        }),
-      };
+        workspaceDir,
+        spaceId: request.spaceId ?? 'app',
+        connectionUrl: requireUrl(request),
+        env: request.env,
+      });
+      return mapKitOutcome(verb, target, outcome);
     }
-    case 'pull':
-      return {
-        ok: true,
-        exitCode: DB_CLI_EXIT_CODES.OK,
-        verb,
+    case 'pull': {
+      const outcome = await ports.pull({
         target,
-        data: await ports.pull({
-          target,
-          spaceId: request.spaceId ?? 'app',
-          connectionUrl: requireUrl(request),
-        }),
-      };
+        workspaceDir,
+        spaceId: request.spaceId ?? 'app',
+        connectionUrl: requireUrl(request),
+      });
+      return mapKitOutcome(verb, target, outcome);
+    }
     case 'seed':
       return {
         ok: true,
@@ -261,6 +309,7 @@ export async function runDrizzleDbOperation(
         data: await ports.seed({
           target,
           ownerUrl: requireUrl(request),
+          workspaceDir,
           tableName: request.defaultTableName ?? 'example_records',
           mode: request.autoSeed ?? 'manual',
           env: request.env,

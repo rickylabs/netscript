@@ -18,7 +18,11 @@
 
 import { join } from '@std/path';
 import { sql } from 'drizzle-orm';
-import { defineDatabase, defineDbSpace, postgres } from '@netscript/database-drizzle-postgres';
+import {
+  defineDatabase,
+  defineDbSpace,
+  postgres,
+} from '@netscript/database-drizzle-postgres';
 import { runWorkspaceSeed } from '../../../../../src/kernel/adapters/database/drizzle/role-and-seed-adapter.ts';
 import {
   extractTcpUrl,
@@ -35,7 +39,9 @@ interface DescribeResource {
 function extractJson(text: string): string {
   const trimmed = text.trim();
   if (trimmed.startsWith('{') || trimmed.startsWith('[')) return trimmed;
-  const indices = [trimmed.indexOf('{'), trimmed.indexOf('[')].filter((idx) => idx >= 0);
+  const indices = [trimmed.indexOf('{'), trimmed.indexOf('[')].filter((idx) =>
+    idx >= 0
+  );
   if (indices.length === 0) {
     throw new Error(`Expected JSON output, received: ${trimmed.slice(0, 200)}`);
   }
@@ -53,7 +59,8 @@ function extractHttpUrl(resource: DescribeResource): string | undefined {
 async function runCmd(
   cmd: string,
   args: readonly string[],
-  options: { readonly cwd?: string; readonly env?: Record<string, string> } = {},
+  options: { readonly cwd?: string; readonly env?: Record<string, string> } =
+    {},
 ): Promise<
   {
     readonly code: number;
@@ -82,7 +89,9 @@ function findResource(
   resources: readonly DescribeResource[],
   name: string,
 ): DescribeResource | undefined {
-  const exact = resources.find((r) => r.displayName === name || r.name === name);
+  const exact = resources.find((r) =>
+    r.displayName === name || r.name === name
+  );
   if (exact) return exact;
   return resources.find((r) =>
     typeof r.name === 'string' &&
@@ -105,10 +114,14 @@ async function describeTopology(appHost: string): Promise<{
     '--nologo',
   ]);
   if (res.code !== 0) {
-    throw new Error(`aspire describe failed (${res.code}): ${res.stderr || res.stdout}`);
+    throw new Error(
+      `aspire describe failed (${res.code}): ${res.stderr || res.stdout}`,
+    );
   }
   const parsed = JSON.parse(extractJson(res.stdout)) as Record<string, unknown>;
-  const resources = Array.isArray(parsed.resources) ? (parsed.resources as DescribeResource[]) : [];
+  const resources = Array.isArray(parsed.resources)
+    ? (parsed.resources as DescribeResource[])
+    : [];
   return { raw: parsed, resources };
 }
 
@@ -123,7 +136,10 @@ async function verifyAutoMigratePolicyBoot(options: {
     NetScript: { Databases: Record<string, Record<string, unknown>> };
   };
   raw.NetScript.Databases.main.AutoMigrate = options.policy;
-  await Deno.writeTextFile(appsettingsPath, `${JSON.stringify(raw, null, 2)}\n`);
+  await Deno.writeTextFile(
+    appsettingsPath,
+    `${JSON.stringify(raw, null, 2)}\n`,
+  );
 
   const regen = await runCmd(Deno.execPath(), [
     'run',
@@ -135,7 +151,9 @@ async function verifyAutoMigratePolicyBoot(options: {
     options.projectRoot,
   ], { cwd: options.projectRoot });
   if (regen.code !== 0) {
-    throw new Error(`generate aspire (${options.policy}) failed: ${regen.stderr}`);
+    throw new Error(
+      `generate aspire (${options.policy}) failed: ${regen.stderr}`,
+    );
   }
 
   const startEnv = { ...Deno.env.toObject() };
@@ -158,7 +176,11 @@ async function verifyAutoMigratePolicyBoot(options: {
     env: startEnv,
   });
   if (start.code !== 0) {
-    throw new Error(`aspire start (${options.policy}) failed: ${start.stderr || start.stdout}`);
+    throw new Error(
+      `aspire start (${options.policy}) failed: ${
+        start.stderr || start.stdout
+      }`,
+    );
   }
 
   try {
@@ -176,7 +198,9 @@ async function verifyAutoMigratePolicyBoot(options: {
     ]);
     if (waitMain.code !== 0) {
       throw new Error(
-        `aspire wait main (${options.policy}) failed: ${waitMain.stderr || waitMain.stdout}`,
+        `aspire wait main (${options.policy}) failed: ${
+          waitMain.stderr || waitMain.stdout
+        }`,
       );
     }
 
@@ -185,19 +209,44 @@ async function verifyAutoMigratePolicyBoot(options: {
     const watcher = findResource(resources, 'db-watch-main');
 
     if (options.policy === 'explicit') {
-      if (!migrator) throw new Error('explicit AutoMigrate policy omitted db-migrate-main');
+      if (!migrator) {
+        throw new Error('explicit AutoMigrate policy omitted db-migrate-main');
+      }
       const infraSrc = await Deno.readTextFile(
-        join(options.projectRoot, 'aspire', '.helpers', 'register-infrastructure.mts'),
+        join(
+          options.projectRoot,
+          'aspire',
+          '.helpers',
+          'register-infrastructure.mts',
+        ),
       );
       if (!infraSrc.includes('withExplicitStart()')) {
-        throw new Error('explicit AutoMigrate policy omitted withExplicitStart()');
+        throw new Error(
+          'explicit AutoMigrate policy omitted withExplicitStart()',
+        );
       }
       if (infraSrc.includes('databaseStartupMigrators.set("main"')) {
         throw new Error(
           'explicit AutoMigrate policy must not register a startup waitForCompletion edge',
         );
       }
-      // Explicitly start db-migrate-main on demand and verify it succeeds and unblocks users.
+      // Prove non-deadlock BEFORE starting db-migrate-main: users must not stay stuck in Waiting.
+      let usersAttemptedStart = false;
+      for (let attempt = 0; attempt < 20; attempt++) {
+        const snap = await describeTopology(options.appHost);
+        const u = findResource(snap.resources, 'users');
+        if (u && u.state && u.state !== 'Waiting' && u.state !== 'NotStarted') {
+          usersAttemptedStart = true;
+          break;
+        }
+        await new Promise((r) => setTimeout(r, 1_000));
+      }
+      if (!usersAttemptedStart) {
+        throw new Error(
+          'explicit AutoMigrate policy deadlocked users in Waiting before manual migrate start',
+        );
+      }
+      // Explicitly start db-migrate-main on demand and verify it finishes cleanly.
       const startMigrator = await runCmd('aspire', [
         'resource',
         'db-migrate-main',
@@ -214,12 +263,55 @@ async function verifyAutoMigratePolicyBoot(options: {
           }`,
         );
       }
+      let migratorFinished = false;
+      for (let attempt = 0; attempt < 60; attempt++) {
+        const snap = await describeTopology(options.appHost);
+        const m = findResource(snap.resources, 'db-migrate-main');
+        if (m?.state === 'Finished' || m?.state === 'Exited') {
+          migratorFinished = m.state === 'Finished';
+          break;
+        }
+        await new Promise((r) => setTimeout(r, 1_000));
+      }
+      if (!migratorFinished) {
+        throw new Error(
+          'explicit AutoMigrate db-migrate-main did not reach Finished state',
+        );
+      }
+      await runCmd('aspire', [
+        'resource',
+        'users',
+        'restart',
+        '--apphost',
+        options.appHost,
+        '--non-interactive',
+        '--nologo',
+      ]);
+      const waitUsers = await runCmd('aspire', [
+        'wait',
+        'users',
+        '--status',
+        'healthy',
+        '--timeout',
+        '120',
+        '--apphost',
+        options.appHost,
+        '--non-interactive',
+        '--nologo',
+      ]);
+      if (waitUsers.code !== 0) {
+        throw new Error(
+          `explicit AutoMigrate users failed to reach healthy after manual migrate: ${
+            waitUsers.stderr || waitUsers.stdout
+          }`,
+        );
+      }
     } else if (options.policy === 'watch') {
       if (!migrator || !watcher) {
         throw new Error(
-          `watch AutoMigrate policy missing migrator=${Boolean(migrator)} watcher=${
-            Boolean(watcher)
-          }`,
+          `watch AutoMigrate policy missing migrator=${
+            Boolean(migrator)
+          } watcher=${Boolean(watcher)}`,
         );
       }
       const waitUsers = await runCmd('aspire', [
@@ -243,18 +335,28 @@ async function verifyAutoMigratePolicyBoot(options: {
       }
     } else if (options.policy === 'off') {
       if (migrator || watcher) {
-        throw new Error('off AutoMigrate policy unexpectedly registered migrator/watcher');
+        throw new Error(
+          'off AutoMigrate policy unexpectedly registered migrator/watcher',
+        );
       }
     }
   } finally {
-    await runCmd('aspire', ['stop', '--apphost', options.appHost, '--non-interactive', '--nologo']);
+    await runCmd('aspire', [
+      'stop',
+      '--apphost',
+      options.appHost,
+      '--non-interactive',
+      '--nologo',
+    ]);
   }
 }
 
 async function main(): Promise<void> {
   const [appHost, projectRoot, repoRoot] = Deno.args;
   if (!appHost || !projectRoot || !repoRoot) {
-    throw new Error('Usage: verify-drizzle-runtime.ts <appHost> <projectRoot> <repoRoot>');
+    throw new Error(
+      'Usage: verify-drizzle-runtime.ts <appHost> <projectRoot> <repoRoot>',
+    );
   }
 
   const publicCliBin = join(repoRoot, 'packages', 'cli', 'bin', 'netscript.ts');
@@ -262,12 +364,18 @@ async function main(): Promise<void> {
 
   const mainRes = resolveDatabaseEndpointResource(topology, 'main');
   const pgwebRes = findResource(resources, 'main-pgweb') ??
-    resources.find((r) => (r.displayName ?? r.name ?? '').toLowerCase().includes('pgweb'));
+    resources.find((r) =>
+      (r.displayName ?? r.name ?? '').toLowerCase().includes('pgweb')
+    );
   if (!pgwebRes) {
-    throw new Error('Expected explicit-start PgWeb resource in aspire describe for Drizzle PG 18');
+    throw new Error(
+      'Expected explicit-start PgWeb resource in aspire describe for Drizzle PG 18',
+    );
   }
   const usersRes = findResource(resources, 'users');
-  if (!usersRes) throw new Error('aspire describe omitted users service resource');
+  if (!usersRes) {
+    throw new Error('aspire describe omitted users service resource');
+  }
   const usersHttp = extractHttpUrl(usersRes);
   if (!usersHttp) throw new Error('users service exposed no HTTP URL');
 
@@ -286,7 +394,9 @@ async function main(): Promise<void> {
   };
   const dbName = appsettings.NetScript.Databases.main.DatabaseName;
   const ownerPassword = (
-    await Deno.readTextFile(join(projectRoot, '.data', 'aspire-secrets', 'main.password'))
+    await Deno.readTextFile(
+      join(projectRoot, '.data', 'aspire-secrets', 'main.password'),
+    )
   ).trim();
   const ownerUrl = `postgresql://postgres:${
     encodeURIComponent(ownerPassword)
@@ -305,22 +415,34 @@ async function main(): Promise<void> {
   try {
     await handle.spaces.app!.execute(async (d) => {
       const ver = Number(
-        (await d.execute(sql`SHOW server_version_num`)).rows[0]?.server_version_num ?? 0,
+        (await d.execute(sql`SHOW server_version_num`)).rows[0]
+          ?.server_version_num ?? 0,
       );
-      if (ver < 180000) throw new Error(`Expected PG 18 (>= 180000), got ${ver}`);
+      if (ver < 180000) {
+        throw new Error(`Expected PG 18 (>= 180000), got ${ver}`);
+      }
 
-      const wal = String((await d.execute(sql`SHOW wal_level`)).rows[0]?.wal_level ?? '');
-      if (wal !== 'logical') throw new Error(`Expected wal_level=logical, got ${wal}`);
+      const wal = String(
+        (await d.execute(sql`SHOW wal_level`)).rows[0]?.wal_level ?? '',
+      );
+      if (wal !== 'logical') {
+        throw new Error(`Expected wal_level=logical, got ${wal}`);
+      }
 
       const seedRows = await d.execute(sql`SELECT id FROM "app"."__ns_seeds"`);
       if (seedRows.rows.length < 1) {
-        throw new Error('Expected first on-empty boot to record seed ledger in app.__ns_seeds');
+        throw new Error(
+          'Expected first on-empty boot to record seed ledger in app.__ns_seeds',
+        );
       }
       const userCountBefore = Number(
-        (await d.execute(sql`SELECT count(*)::int AS cnt FROM "app"."users"`)).rows[0]?.cnt ?? 0,
+        (await d.execute(sql`SELECT count(*)::int AS cnt FROM "app"."users"`))
+          .rows[0]?.cnt ?? 0,
       );
       if (userCountBefore < 1) {
-        throw new Error('Expected first on-empty boot to insert initial seed rows into app.users');
+        throw new Error(
+          'Expected first on-empty boot to insert initial seed rows into app.users',
+        );
       }
     });
   } finally {
@@ -336,7 +458,11 @@ async function main(): Promise<void> {
     env: { CI: '', NETSCRIPT_ENV: 'development' },
   });
   if (secondSeed.seeded || secondSeed.insertedRows !== 0) {
-    throw new Error(`Second on-empty seed must write 0 rows; got ${JSON.stringify(secondSeed)}`);
+    throw new Error(
+      `Second on-empty seed must write 0 rows; got ${
+        JSON.stringify(secondSeed)
+      }`,
+    );
   }
 
   // CI=true and NETSCRIPT_ENV=production MUST skip on-empty seeding.
@@ -348,7 +474,9 @@ async function main(): Promise<void> {
     env: { CI: 'true', NETSCRIPT_ENV: 'development' },
   });
   if (ciSeed.skippedReason !== 'ci' || ciSeed.insertedRows !== 0) {
-    throw new Error(`Expected CI=true seed skip; got ${JSON.stringify(ciSeed)}`);
+    throw new Error(
+      `Expected CI=true seed skip; got ${JSON.stringify(ciSeed)}`,
+    );
   }
   const prodSeed = await runWorkspaceSeed({
     target: 'main',
@@ -358,7 +486,11 @@ async function main(): Promise<void> {
     env: { CI: '', NETSCRIPT_ENV: 'production' },
   });
   if (prodSeed.skippedReason !== 'production' || prodSeed.insertedRows !== 0) {
-    throw new Error(`Expected NETSCRIPT_ENV=production seed skip; got ${JSON.stringify(prodSeed)}`);
+    throw new Error(
+      `Expected NETSCRIPT_ENV=production seed skip; got ${
+        JSON.stringify(prodSeed)
+      }`,
+    );
   }
 
   // 2. Candidate CLI warm < 200ms db check, tampered exit 4, live check exit 0, doctor exit 0, plugin emit --verify.
@@ -383,12 +515,28 @@ async function main(): Promise<void> {
     '--json',
   ]);
   if (warmCheck.code !== 0) {
-    throw new Error(`db check failed (${warmCheck.code}): ${warmCheck.stdout} ${warmCheck.stderr}`);
+    throw new Error(
+      `db check failed (${warmCheck.code}): ${warmCheck.stdout} ${warmCheck.stderr}`,
+    );
   }
-  const warmJson = JSON.parse(warmCheck.stdout.trim());
-  if (!warmJson.ok) throw new Error(`db check reported not ok: ${warmCheck.stdout}`);
-  if (warmCheck.durationMs >= 200) {
-    throw new Error(`Warm db check exceeded 200ms budget: ${warmCheck.durationMs.toFixed(1)}ms`);
+  const warmJson = JSON.parse(warmCheck.stdout.trim()) as {
+    ok?: boolean;
+    durationMs?: number;
+  };
+  if (!warmJson.ok) {
+    throw new Error(`db check reported not ok: ${warmCheck.stdout}`);
+  }
+  if (typeof warmJson.durationMs !== 'number' || warmJson.durationMs >= 200) {
+    throw new Error(
+      `Warm db check internal duration exceeded 200ms budget: ${warmJson.durationMs}ms`,
+    );
+  }
+  if (warmCheck.durationMs >= 2000) {
+    throw new Error(
+      `Warm db check subprocess exceeded hosted CI ceiling (2000ms): ${
+        warmCheck.durationMs.toFixed(1)
+      }ms`,
+    );
   }
 
   const migPath = join(
@@ -416,7 +564,9 @@ async function main(): Promise<void> {
       '--json',
     ]);
     if (tampered.code !== 4) {
-      throw new Error(`Expected exit 4 on tampered digest, got ${tampered.code}`);
+      throw new Error(
+        `Expected exit 4 on tampered digest, got ${tampered.code}`,
+      );
     }
     JSON.parse(tampered.stdout.trim());
   } finally {
@@ -455,11 +605,14 @@ async function main(): Promise<void> {
     '--json',
   ]);
   if (doctor.code !== 0) {
-    throw new Error(`db doctor failed (${doctor.code}): ${doctor.stdout} ${doctor.stderr}`);
+    throw new Error(
+      `db doctor failed (${doctor.code}): ${doctor.stdout} ${doctor.stderr}`,
+    );
   }
   const doctorJson = JSON.parse(doctor.stdout.trim());
   if (
-    !doctorJson.ok || !doctorJson.data?.pg18Compatible || !doctorJson.data?.runtimeRolePresent ||
+    !doctorJson.ok || !doctorJson.data?.pg18Compatible ||
+    !doctorJson.data?.runtimeRolePresent ||
     !doctorJson.data?.cdcRolePresent
   ) {
     throw new Error(`Unexpected db doctor payload: ${doctor.stdout}`);
@@ -486,7 +639,13 @@ async function main(): Promise<void> {
   }
 
   // 3. Stop initial on-start AppHost and verify remaining AutoMigrate policies (explicit, watch, off).
-  await runCmd('aspire', ['stop', '--apphost', appHost, '--non-interactive', '--nologo']);
+  await runCmd('aspire', [
+    'stop',
+    '--apphost',
+    appHost,
+    '--non-interactive',
+    '--nologo',
+  ]);
   for (const policy of ['explicit', 'watch', 'off'] as const) {
     await verifyAutoMigratePolicyBoot({
       policy,

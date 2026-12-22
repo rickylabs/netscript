@@ -6,9 +6,14 @@
  * `db.transaction<T>` boundaries (never `MigrationSession.commit`).
  */
 
+import { join, resolve } from '@std/path';
 import { sql } from 'drizzle-orm';
 import { normalizePostgresConnectionString } from '@netscript/database/connection-strings/postgres';
-import { defineDatabase, defineDbSpace, postgres } from '@netscript/database-drizzle-postgres';
+import {
+  defineDatabase,
+  defineDbSpace,
+  postgres,
+} from '@netscript/database-drizzle-postgres';
 import {
   buildPrincipalProvisioningSql,
   TENANT_ROLE_NAME,
@@ -29,6 +34,7 @@ export interface ProvisionScopedRolesOptions {
 export interface RunWorkspaceSeedOptions {
   readonly target: string;
   readonly ownerUrl: string;
+  readonly workspaceDir?: string;
   readonly tableName: string;
   readonly schemaName?: string;
   readonly seedId?: string;
@@ -65,7 +71,11 @@ function quoteIdent(identifier: string): string {
 }
 
 function createAdminSpace(name = 'app') {
-  return defineDbSpace(name, { schema: {}, migrations: [], rls: { enabled: false } });
+  return defineDbSpace(name, {
+    schema: {},
+    migrations: [],
+    rls: { enabled: false },
+  });
 }
 
 /**
@@ -73,10 +83,13 @@ function createAdminSpace(name = 'app') {
  * `netscript_replication_reader`, database CONNECT, schema USAGE, table/sequence
  * DML, and default privileges inside an owner `db.transaction<T>`.
  */
-export async function provisionScopedRoles(options: ProvisionScopedRolesOptions): Promise<void> {
+export async function provisionScopedRoles(
+  options: ProvisionScopedRolesOptions,
+): Promise<void> {
   const url = normalizePostgresConnectionString(options.ownerUrl);
   const parsed = new URL(url);
-  const dbName = decodeURIComponent(parsed.pathname.replace(/^\//, '')) || 'postgres';
+  const dbName = decodeURIComponent(parsed.pathname.replace(/^\//, '')) ||
+    'postgres';
   const runtimeRole = options.runtimeRole ?? 'netscript_tenant_runtime';
   const cdcRole = options.cdcPassword !== undefined
     ? (options.cdcRole ?? 'netscript_replication_reader')
@@ -98,18 +111,28 @@ export async function provisionScopedRoles(options: ProvisionScopedRolesOptions)
           ...(options.runtimePassword !== undefined
             ? { tenantRuntime: options.runtimePassword }
             : {}),
-          ...(options.cdcPassword !== undefined ? { replicationReader: options.cdcPassword } : {}),
+          ...(options.cdcPassword !== undefined
+            ? { replicationReader: options.cdcPassword }
+            : {}),
         },
       });
       for (const stmt of statements) {
         await d.execute(sql.raw(stmt));
       }
       await d.execute(
-        sql.raw(`GRANT CONNECT ON DATABASE ${quoteIdent(dbName)} TO ${quoteIdent(runtimeRole)}`),
+        sql.raw(
+          `GRANT CONNECT ON DATABASE ${quoteIdent(dbName)} TO ${
+            quoteIdent(runtimeRole)
+          }`,
+        ),
       );
       if (cdcRole) {
         await d.execute(
-          sql.raw(`GRANT CONNECT ON DATABASE ${quoteIdent(dbName)} TO ${quoteIdent(cdcRole)}`),
+          sql.raw(
+            `GRANT CONNECT ON DATABASE ${quoteIdent(dbName)} TO ${
+              quoteIdent(cdcRole)
+            }`,
+          ),
         );
       }
       for (const schemaName of options.schemas) {
@@ -122,7 +145,9 @@ export async function provisionScopedRoles(options: ProvisionScopedRolesOptions)
           ),
         );
         await d.execute(
-          sql.raw(`GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA ${schema} TO ${rt}, ${tenant}`),
+          sql.raw(
+            `GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA ${schema} TO ${rt}, ${tenant}`,
+          ),
         );
         await d.execute(
           sql.raw(
@@ -136,7 +161,9 @@ export async function provisionScopedRoles(options: ProvisionScopedRolesOptions)
         );
         if (cdcRole) {
           const cdc = quoteIdent(cdcRole);
-          await d.execute(sql.raw(`GRANT SELECT ON ALL TABLES IN SCHEMA ${schema} TO ${cdc}`));
+          await d.execute(
+            sql.raw(`GRANT SELECT ON ALL TABLES IN SCHEMA ${schema} TO ${cdc}`),
+          );
           await d.execute(
             sql.raw(
               `ALTER DEFAULT PRIVILEGES IN SCHEMA ${schema} GRANT SELECT ON TABLES TO ${cdc}`,
@@ -167,6 +194,71 @@ export async function runWorkspaceSeed(
   const schemaName = options.schemaName ?? 'app';
   const seedId = options.seedId ?? '0001_initial_records';
   const url = normalizePostgresConnectionString(options.ownerUrl);
+
+  // Respect the workspace's own `scripts/seed.ts` when present.
+  if (options.workspaceDir) {
+    const seedScript = join(
+      resolve(options.workspaceDir),
+      'scripts',
+      'seed.ts',
+    );
+    const scriptExists = await Deno.stat(seedScript).then((s) => s.isFile)
+      .catch(() => false);
+    if (scriptExists) {
+      const childEnv: Record<string, string> = {};
+      for (const [k, v] of Object.entries(env)) {
+        if (v !== undefined) childEnv[k] = v;
+      }
+      childEnv.DATABASE_URL = url;
+      childEnv[`ConnectionStrings__${options.target}`] = url;
+      childEnv.NETSCRIPT_DB_TARGET = options.target;
+      childEnv.NETSCRIPT_DB_AUTO_SEED = options.mode;
+      const out = await new Deno.Command(Deno.execPath(), {
+        args: [
+          'run',
+          '--allow-net',
+          '--allow-env',
+          '--allow-read',
+          seedScript,
+          '--mode',
+          options.mode,
+          '--target',
+          options.target,
+        ],
+        cwd: resolve(options.workspaceDir),
+        env: childEnv,
+        clearEnv: true,
+        stdout: 'piped',
+        stderr: 'piped',
+      }).output();
+      if (!out.success) {
+        const stderr = new TextDecoder().decode(out.stderr).trim();
+        throw new Error(
+          `Workspace seed script failed (${out.code}): ${stderr}`,
+        );
+      }
+      const stdout = new TextDecoder().decode(out.stdout).trim();
+      const lastLine = stdout.split(/\r?\n/).filter(Boolean).at(-1) ?? '{}';
+      try {
+        const parsed = JSON.parse(lastLine) as Partial<WorkspaceSeedOutcome>;
+        if (typeof parsed.seeded === 'boolean') {
+          return {
+            seeded: parsed.seeded,
+            ...(parsed.skippedReason
+              ? { skippedReason: parsed.skippedReason }
+              : {}),
+            insertedRows: typeof parsed.insertedRows === 'number'
+              ? parsed.insertedRows
+              : 0,
+          };
+        }
+      } catch {
+        // Non-JSON custom seed script succeeded cleanly.
+      }
+      return { seeded: true, insertedRows: 0 };
+    }
+  }
+
   const adminSpace = createAdminSpace(schemaName);
 
   const handle = await defineDatabase({
@@ -187,17 +279,27 @@ export async function runWorkspaceSeed(
         `),
       );
       const recorded = await d.execute(
-        sql`SELECT 1 AS ok FROM ${sql.raw(schemaQ)}."__ns_seeds" WHERE "id" = ${seedId} LIMIT 1`,
+        sql`SELECT 1 AS ok FROM ${
+          sql.raw(schemaQ)
+        }."__ns_seeds" WHERE "id" = ${seedId} LIMIT 1`,
       );
       if (recorded.rows.length > 0) {
-        return { seeded: false, skippedReason: 'already_seeded', insertedRows: 0 } as const;
+        return {
+          seeded: false,
+          skippedReason: 'already_seeded',
+          insertedRows: 0,
+        } as const;
       }
       if (options.mode === 'on-empty') {
         const existing = await d.execute(
           sql.raw(`SELECT 1 AS ok FROM ${schemaQ}.${tableQ} LIMIT 1`),
         );
         if (existing.rows.length > 0) {
-          return { seeded: false, skippedReason: 'not_empty', insertedRows: 0 } as const;
+          return {
+            seeded: false,
+            skippedReason: 'not_empty',
+            insertedRows: 0,
+          } as const;
         }
       }
 
@@ -253,10 +355,12 @@ export async function diagnoseDrizzleTarget(options: {
       );
 
       const serverVersionNum = Number(
-        (verRes.rows[0] as { server_version_num?: string } | undefined)?.server_version_num ?? 0,
+        (verRes.rows[0] as { server_version_num?: string } | undefined)
+          ?.server_version_num ?? 0,
       );
       const walLevel = String(
-        (walRes.rows[0] as { wal_level?: string } | undefined)?.wal_level ?? 'unknown',
+        (walRes.rows[0] as { wal_level?: string } | undefined)?.wal_level ??
+          'unknown',
       );
       const roles = new Map<
         string,
@@ -280,26 +384,37 @@ export async function diagnoseDrizzleTarget(options: {
       const cdc = roles.get(cdcRole);
       const pg18Compatible = serverVersionNum >= 180000;
       const runtimeRolePresent = rt !== undefined;
-      const runtimeRoleNoBypassRls = rt !== undefined && !rt.rolsuper && !rt.rolbypassrls;
+      const runtimeRoleNoBypassRls = rt !== undefined && !rt.rolsuper &&
+        !rt.rolbypassrls;
       const cdcRolePresent = cdc !== undefined;
-      const cdcRoleReplication = cdc !== undefined && cdc.rolreplication && !cdc.rolsuper;
+      const cdcRoleReplication = cdc !== undefined && cdc.rolreplication &&
+        !cdc.rolsuper;
 
       const issues: string[] = [];
       let nextAction: string | undefined;
 
       if (!pg18Compatible) {
-        issues.push(`PostgreSQL server_version_num=${serverVersionNum} is below 180000 (PG 18).`);
+        issues.push(
+          `PostgreSQL server_version_num=${serverVersionNum} is below 180000 (PG 18).`,
+        );
       }
       if (options.roleScopedExpected && !runtimeRolePresent) {
-        issues.push(`Scoped runtime role "${runtimeRole}" is missing from pg_roles.`);
+        issues.push(
+          `Scoped runtime role "${runtimeRole}" is missing from pg_roles.`,
+        );
         nextAction =
           `Run 'netscript db migrate --db ${options.target}' (or start 'db-migrate-${options.target}' in Aspire Dashboard) to provision scoped roles.`;
       } else if (options.roleScopedExpected && !runtimeRoleNoBypassRls) {
-        issues.push(`Scoped runtime role "${runtimeRole}" must be NOSUPERUSER NOBYPASSRLS.`);
-        nextAction = `Run 'netscript db migrate --db ${options.target}' to repair role attributes.`;
+        issues.push(
+          `Scoped runtime role "${runtimeRole}" must be NOSUPERUSER NOBYPASSRLS.`,
+        );
+        nextAction =
+          `Run 'netscript db migrate --db ${options.target}' to repair role attributes.`;
       }
       if (options.cdcRoleExpected && (!cdcRolePresent || !cdcRoleReplication)) {
-        issues.push(`CDC replication role "${cdcRole}" is missing or lacks REPLICATION attribute.`);
+        issues.push(
+          `CDC replication role "${cdcRole}" is missing or lacks REPLICATION attribute.`,
+        );
         nextAction ??=
           `Run 'netscript db migrate --db ${options.target}' to provision the CDC role.`;
       }

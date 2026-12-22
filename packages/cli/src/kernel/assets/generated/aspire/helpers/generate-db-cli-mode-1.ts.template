@@ -144,6 +144,19 @@ export async function tryHandleDbCliMode(
         .waitFor(target.resource);
     }
 
+    const roleParams = infrastructure.databaseRoleProvisioningParams.get(target.configKey);
+    if (roleParams) {
+      resource = await resource
+        .withEnvironment('NETSCRIPT_DB_ROLE_SCOPED', 'true')
+        .withEnvironment('NETSCRIPT_DB_RUNTIME_PASSWORD', roleParams.runtimePassword);
+      if (roleParams.cdcPassword) {
+        resource = await resource.withEnvironment(
+          'NETSCRIPT_DB_CDC_PASSWORD',
+          roleParams.cdcPassword,
+        );
+      }
+    }
+
     await resource.withExplicitStart();
 
     for (const command of commands) {

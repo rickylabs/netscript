@@ -1,11 +1,12 @@
 /**
  * @module kernel/adapters/database/drizzle/adopt-reconciler
  *
- * Phase 0 read-only preflight and Phase 1 per-space atomic adoption executor for
+ * Phase 0 read-only preflight (with column-type & CHECK verification) and
+ * Phase 1 per-space atomic adoption + Phase 2 runnable workspace cutover for
  * `netscript db adopt` (0.0.x Prisma -> Drizzle PostgreSQL 18).
  */
 
-import { join, resolve } from '@std/path';
+import { basename, join, resolve } from '@std/path';
 import { sql } from 'drizzle-orm';
 import { DbError } from '@netscript/database/contracts';
 import { normalizePostgresConnectionString } from '@netscript/database/connection-strings/postgres';
@@ -16,67 +17,75 @@ import {
   postgres,
 } from '@netscript/database-drizzle-postgres';
 import { createPostgresMigrationStore } from '@netscript/database-drizzle-postgres/migrations';
-import { parseExpectedCatalogFromDdl } from './catalog-matcher.ts';
-import { buildSpaceReconciliationStatements } from './adopt-sql-builder.ts';
+import type {
+  AdoptCheckViolation,
+  AdoptExecutionResult,
+  AdoptIncompatibleColumn,
+  AdoptPreflightReport,
+  AdoptSpacePlan,
+  AdoptUnknownColumn,
+} from '../../../application/database/adopt-prisma-database.ts';
 import {
-  PLUGIN_ADOPT_CATALOG,
-  type PluginAdoptSpaceSpec,
-} from './plugin-adopt-catalog.ts';
+  normalizePgTypeName,
+  parseExpectedCatalogFromDdl,
+} from './catalog-matcher.ts';
+import { buildSpaceReconciliationStatements } from './adopt-sql-builder.ts';
+import { PLUGIN_ADOPT_CATALOG } from './plugin-adopt-catalog.ts';
 import {
   convertPrismaToDrizzleSpace,
   parsePrismaSchema,
 } from './prisma-schema-parser.ts';
 import { generateDrizzleConfig } from '../../../templates/drizzle/generate-drizzle-config.ts';
 import {
+  generateDrizzleAppSpaceBundle,
+  generateDrizzleDatabaseDenoJson,
   generateDrizzleDatabaseFacadeMod,
   generateDrizzleDatabaseRegistry,
+  generateDrizzleEngineMod,
+  generateDrizzleMigrateScript,
+  generateDrizzleSeedScript,
 } from '../../../templates/drizzle/generate-drizzle-workspace.ts';
 
 export { buildSpaceReconciliationStatements } from './adopt-sql-builder.ts';
+export type {
+  AdoptCheckViolation,
+  AdoptExecutionResult,
+  AdoptIncompatibleColumn,
+  AdoptPreflightReport,
+  AdoptSpacePlan,
+  AdoptUnknownColumn,
+} from '../../../application/database/adopt-prisma-database.ts';
 
-/** Single CHECK constraint violation detected during Phase 0 read-only preflight. */
-export interface AdoptCheckViolation {
-  readonly space: string;
-  readonly table: string;
-  readonly constraint: string;
-  readonly offendingRows: number;
-}
-
-/** Unknown column detected on a plugin table during Phase 0 preflight. */
-export interface AdoptUnknownColumn {
-  readonly space: string;
-  readonly table: string;
-  readonly column: string;
-}
-
-/** Per-space plan computed during Phase 0 preflight. */
-export interface AdoptSpacePlan {
-  readonly spaceId: PluginAdoptSpaceSpec['spaceId'];
-  readonly status: 'ready' | 'already_adopted' | 'not_present';
-  readonly tablesInPublic: readonly string[];
-  readonly tablesInTargetSchema: readonly string[];
-  readonly w5OnlyTablesToCreate: readonly string[];
-  readonly canonicalDigest: string;
-}
-
-/** Complete Phase 0 read-only preflight report. */
-export interface AdoptPreflightReport {
-  readonly ok: boolean;
-  readonly target: string;
-  readonly spaces: readonly AdoptSpacePlan[];
-  readonly unknownColumns: readonly AdoptUnknownColumn[];
-  readonly checkViolations: readonly AdoptCheckViolation[];
-}
-
-/** Summary emitted after Phase 1 commits all ready plugin spaces. */
-export interface AdoptExecutionResult {
-  readonly target: string;
-  readonly adoptedSpaces: readonly string[];
-  readonly skippedSpaces: readonly string[];
-}
+const LOCK_NOTICE =
+  'PostgreSQL ALTER COLUMN TYPE conversions (timestamp(3) -> timestamptz(3), uuid -> varchar(191)) ' +
+  'rewrite affected plugin tables under an ACCESS EXCLUSIVE lock. Review planned SQL before confirming.';
 
 function quoteIdent(id: string): string {
   return '"' + id.replaceAll('"', '""') + '"';
+}
+
+function isCompatibleLegacyType(
+  table: string,
+  col: string,
+  actualNorm: string,
+  expectedNorm: string,
+): boolean {
+  if (actualNorm === expectedNorm) return true;
+  if (
+    expectedNorm === 'timestamp(3) with time zone' &&
+    (actualNorm === 'timestamp(3) without time zone' ||
+      actualNorm === 'timestamp without time zone')
+  ) {
+    return true;
+  }
+  if (
+    (table === 'job_execution_history' || table === 'trigger_events') &&
+    col === 'id' &&
+    actualNorm === 'uuid'
+  ) {
+    return true;
+  }
+  return false;
 }
 
 /** Run Phase 0 strictly read-only preflight across all 4 first-party plugin spaces. */
@@ -99,6 +108,7 @@ export async function preflightAdoptDatabase(options: {
     return await handle.spaces.ns_adopt_inspect!.execute(async (d) => {
       const spaces: AdoptSpacePlan[] = [];
       const unknownColumns: AdoptUnknownColumn[] = [];
+      const incompatibleColumns: AdoptIncompatibleColumn[] = [];
       const checkViolations: AdoptCheckViolation[] = [];
 
       const publicTableRes = await d.execute(sql`
@@ -149,8 +159,7 @@ export async function preflightAdoptDatabase(options: {
         }
 
         if (
-          baselined &&
-          tablesInPublic.length === 0 &&
+          baselined && tablesInPublic.length === 0 &&
           tablesInTargetSchema.length === spec.tables.length
         ) {
           spaces.push({
@@ -160,10 +169,10 @@ export async function preflightAdoptDatabase(options: {
             tablesInTargetSchema,
             w5OnlyTablesToCreate: [],
             canonicalDigest,
+            plannedSql: [],
           });
           continue;
         }
-
         if (tablesInPublic.length === 0 && tablesInTargetSchema.length === 0) {
           spaces.push({
             spaceId: spec.spaceId,
@@ -172,27 +181,47 @@ export async function preflightAdoptDatabase(options: {
             tablesInTargetSchema: [],
             w5OnlyTablesToCreate: [...spec.w5OnlyTables],
             canonicalDigest,
+            plannedSql: [],
           });
           continue;
         }
 
         for (const table of tablesInPublic) {
           const colRes = await d.execute(sql`
-            SELECT a.attname AS col
+            SELECT a.attname AS col,
+                   pg_catalog.format_type(a.atttypid, a.atttypmod) AS typ
               FROM pg_catalog.pg_attribute a
               JOIN pg_catalog.pg_class c ON c.oid = a.attrelid
               JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
              WHERE n.nspname = 'public' AND c.relname = ${table}
                AND a.attnum > 0 AND NOT a.attisdropped
           `);
-          const allowed = new Set<string>([
-            ...(expectedCatalog.get(table)?.keys() ?? []),
-            ...(spec.legacyOnlyColumns[table] ?? []),
-          ]);
+          const expectedTable = expectedCatalog.get(table);
+          const legacyOnly = new Set(spec.legacyOnlyColumns[table] ?? []);
           for (const row of colRes.rows) {
             const col = String((row as { col: string }).col);
-            if (!allowed.has(col)) {
+            const actualNorm = normalizePgTypeName(
+              String((row as { typ: string }).typ),
+            );
+            if (legacyOnly.has(col)) continue;
+            const expectedCol = expectedTable?.get(col);
+            if (!expectedCol) {
               unknownColumns.push({ space: spec.spaceId, table, column: col });
+            } else if (
+              !isCompatibleLegacyType(
+                table,
+                col,
+                actualNorm,
+                expectedCol.typeNorm,
+              )
+            ) {
+              incompatibleColumns.push({
+                space: spec.spaceId,
+                table,
+                column: col,
+                actualType: actualNorm,
+                expectedType: expectedCol.typeNorm,
+              });
             }
           }
         }
@@ -224,6 +253,10 @@ export async function preflightAdoptDatabase(options: {
           }
         }
 
+        const plannedSql = buildSpaceReconciliationStatements(spec, {
+          tablesInPublic,
+          tablesInTargetSchema,
+        });
         spaces.push({
           spaceId: spec.spaceId,
           status: 'ready',
@@ -233,15 +266,19 @@ export async function preflightAdoptDatabase(options: {
             !targetAll.has(t)
           ),
           canonicalDigest,
+          plannedSql,
         });
       }
 
       return {
-        ok: unknownColumns.length === 0 && checkViolations.length === 0,
+        ok: unknownColumns.length === 0 && incompatibleColumns.length === 0 &&
+          checkViolations.length === 0,
         target: options.target,
         spaces,
         unknownColumns,
+        incompatibleColumns,
         checkViolations,
+        lockNotice: LOCK_NOTICE,
       };
     });
   } finally {
@@ -251,7 +288,7 @@ export async function preflightAdoptDatabase(options: {
 
 /**
  * Execute Phase 1 per-space atomic adoption under the target advisory lock.
- * Refuses fail-closed with `DbError('db.policy.denied')` if preflight is not ok.
+ * Re-verifies preflight inside the lock before mutating any space.
  */
 export async function executeAdoptSpaces(options: {
   readonly target: string;
@@ -270,7 +307,14 @@ export async function executeAdoptSpaces(options: {
     connection: url,
   });
   await store.withLock(async (session) => {
-    for (const spacePlan of options.preflight.spaces) {
+    const lockedPreflight = await preflightAdoptDatabase({
+      target: options.target,
+      ownerUrl: url,
+    });
+    if (!lockedPreflight.ok) {
+      throw new DbError('db.policy.denied', { target: options.target });
+    }
+    for (const spacePlan of lockedPreflight.spaces) {
       if (spacePlan.status === 'already_adopted') {
         skippedSpaces.push(spacePlan.spaceId);
         continue;
@@ -292,7 +336,7 @@ export async function executeAdoptSpaces(options: {
   return { target: options.target, adoptedSpaces, skippedSpaces };
 }
 
-/** Phase 2 workspace cutover executed strictly after all DB spaces commit. */
+/** Phase 2 runnable workspace cutover executed strictly after all DB spaces commit. */
 export async function performAdoptWorkspaceCutover(input: {
   readonly projectRoot: string;
   readonly target: string;
@@ -301,82 +345,155 @@ export async function performAdoptWorkspaceCutover(input: {
   const root = resolve(input.projectRoot);
   const filesWritten: string[] = [];
   const workspaceDir = join(root, 'database', 'postgres');
-  await Deno.mkdir(workspaceDir, { recursive: true });
+  const scriptsDir = join(workspaceDir, 'scripts');
+  await Deno.mkdir(scriptsDir, { recursive: true });
 
-  const drizzleConfigPath = join(workspaceDir, 'drizzle.config.ts');
-  await Deno.writeTextFile(
-    drizzleConfigPath,
+  const projectName = await readProjectName(root);
+  const write = async (path: string, content: string): Promise<void> => {
+    await Deno.writeTextFile(path, content);
+    filesWritten.push(path);
+  };
+
+  await write(
+    join(workspaceDir, 'drizzle.config.ts'),
     generateDrizzleConfig({ configKey: input.target }),
   );
-  filesWritten.push(drizzleConfigPath);
+  await write(
+    join(workspaceDir, 'deno.json'),
+    generateDrizzleDatabaseDenoJson({
+      projectName,
+      configKey: input.target,
+      importMode: 'jsr',
+    }),
+  );
 
+  // Convert and clean up legacy `.prisma` schemas.
   const schemaDir = join(workspaceDir, 'schema');
+  const prismaFiles: string[] = [];
   let prismaCombined = '';
   try {
     for await (const entry of Deno.readDir(schemaDir)) {
       if (entry.isFile && entry.name.endsWith('.prisma')) {
-        prismaCombined += '\n' +
-          (await Deno.readTextFile(join(schemaDir, entry.name)));
+        const fp = join(schemaDir, entry.name);
+        prismaFiles.push(fp);
+        prismaCombined += '\n' + (await Deno.readTextFile(fp));
       }
     }
   } catch (error) {
     if (!(error instanceof Deno.errors.NotFound)) throw error;
   }
 
+  let primarySpaceDir: 'public' | 'app' = 'app';
+  let seedModelName = 'ExampleRecord';
+  let seedTableName = 'example_records';
+
   if (prismaCombined.trim().length > 0) {
     const parsed = parsePrismaSchema(prismaCombined);
     if (parsed.models.length > 0 || parsed.enums.length > 0) {
+      primarySpaceDir = 'public';
+      seedModelName = parsed.models[0]?.name ?? seedModelName;
+      seedTableName = parsed.models[0]?.tableName ?? seedTableName;
       const converted = convertPrismaToDrizzleSpace(parsed, {
         pgSchemaName: 'public',
       });
       const pubDir = join(workspaceDir, 'spaces', 'public');
       await Deno.mkdir(pubDir, { recursive: true });
-      await Deno.writeTextFile(join(pubDir, 'schema.ts'), converted.schemaTs);
-      await Deno.writeTextFile(join(pubDir, 'dto.ts'), converted.dtoTs);
-      await Deno.writeTextFile(
-        join(pubDir, 'snapshot.json'),
-        converted.snapshotJson,
+      await write(join(pubDir, 'schema.ts'), converted.schemaTs);
+      await write(join(pubDir, 'dto.ts'), converted.dtoTs);
+      await write(join(pubDir, 'snapshot.json'), converted.snapshotJson);
+      await write(
+        join(pubDir, 'migrations.generated.ts'),
+        `// deno-fmt-ignore-file\nimport type { SpaceMigration } from '@netscript/database-drizzle';\n\nexport const migrations: readonly SpaceMigration[] = [];\n`,
       );
-      filesWritten.push(
-        join(pubDir, 'schema.ts'),
-        join(pubDir, 'dto.ts'),
-        join(pubDir, 'snapshot.json'),
+      await write(
+        join(pubDir, 'space.ts'),
+        `import { defineDbSpace } from '@netscript/database-drizzle-postgres';\nimport * as schema from './schema.ts';\nimport { migrations } from './migrations.generated.ts';\n\nexport const appSpace = defineDbSpace('public', {\n  adoptPublic: true,\n  schema,\n  migrations,\n  dependsOn: [],\n  rls: { enabled: false },\n});\n`,
       );
     }
   }
 
-  const registryPath = join(root, 'database', 'registry.ts');
+  if (primarySpaceDir === 'app') {
+    const appDir = join(workspaceDir, 'spaces', 'app');
+    await Deno.mkdir(appDir, { recursive: true });
+    const bundle = await generateDrizzleAppSpaceBundle({
+      modelName: seedModelName,
+    });
+    seedTableName = bundle.tableName;
+    await write(join(appDir, 'schema.ts'), bundle.schemaTs);
+    await write(join(appDir, 'dto.ts'), bundle.dtoTs);
+    await write(join(appDir, 'space.ts'), bundle.spaceTs);
+    await write(join(appDir, 'migrations.generated.ts'), bundle.migrationsTs);
+    await write(join(appDir, 'snapshot.json'), bundle.snapshotJson);
+  }
+
+  // Remove legacy `.prisma` schema files after Drizzle space files are committed.
+  for (const fp of prismaFiles) {
+    await Deno.remove(fp).catch(() => {});
+  }
+
+  await write(
+    join(workspaceDir, 'mod.ts'),
+    generateDrizzleEngineMod(input.target, primarySpaceDir),
+  );
+  await write(
+    join(scriptsDir, 'migrate.ts'),
+    generateDrizzleMigrateScript({
+      configKey: input.target,
+      spaceDir: primarySpaceDir,
+    }),
+  );
+  await write(
+    join(scriptsDir, 'seed.ts'),
+    generateDrizzleSeedScript({
+      configKey: input.target,
+      modelName: seedModelName,
+      tableName: seedTableName,
+      spaceDir: primarySpaceDir,
+    }),
+  );
+  await write(
+    join(root, 'database', 'registry.ts'),
+    generateDrizzleDatabaseRegistry(input.target),
+  );
+  await write(
+    join(root, 'database', 'mod.ts'),
+    generateDrizzleDatabaseFacadeMod(),
+  );
+
+  await updateAppsettingsAndRootDenoJson(root, input.target, filesWritten);
+  return { filesWritten };
+}
+
+async function readProjectName(root: string): Promise<string> {
   try {
-    await Deno.stat(registryPath);
-  } catch (error) {
-    if (error instanceof Deno.errors.NotFound) {
-      await Deno.writeTextFile(
-        registryPath,
-        generateDrizzleDatabaseRegistry(input.target),
-      );
-      filesWritten.push(registryPath);
-    }
-  }
-  const modPath = join(root, 'database', 'mod.ts');
-  await Deno.writeTextFile(modPath, generateDrizzleDatabaseFacadeMod());
-  filesWritten.push(modPath);
+    const raw = JSON.parse(
+      await Deno.readTextFile(join(root, 'appsettings.json')),
+    ) as {
+      NetScript?: { Name?: string };
+    };
+    if (raw.NetScript?.Name) return raw.NetScript.Name;
+  } catch { /* fallback below */ }
+  return basename(root) || 'app';
+}
 
+async function updateAppsettingsAndRootDenoJson(
+  root: string,
+  target: string,
+  filesWritten: string[],
+): Promise<void> {
   const appsettingsPath = join(root, 'appsettings.json');
   try {
     const rootJson = JSON.parse(
       await Deno.readTextFile(appsettingsPath),
-    ) as Record<
-      string,
-      unknown
-    >;
+    ) as Record<string, unknown>;
     const ns = (rootJson.NetScript ?? {}) as Record<string, unknown>;
     const dbs = (ns.Databases ?? {}) as Record<string, Record<string, unknown>>;
-    if (dbs[input.target]) {
-      dbs[input.target] = {
-        ...dbs[input.target],
-        AutoMigrate: dbs[input.target].AutoMigrate ?? 'on-start',
-        AutoSeed: dbs[input.target].AutoSeed ?? 'on-empty',
-        RoleScoped: dbs[input.target].RoleScoped ?? true,
+    if (dbs[target]) {
+      dbs[target] = {
+        ...dbs[target],
+        AutoMigrate: dbs[target].AutoMigrate ?? 'on-start',
+        AutoSeed: dbs[target].AutoSeed ?? 'on-empty',
+        RoleScoped: dbs[target].RoleScoped ?? true,
       };
     }
     const tools = (ns.Tools ?? {}) as Record<string, unknown>;
@@ -392,5 +509,21 @@ export async function performAdoptWorkspaceCutover(input: {
     if (!(error instanceof Deno.errors.NotFound)) throw error;
   }
 
-  return { filesWritten };
+  const rootDenoPath = join(root, 'deno.json');
+  try {
+    const denoJson = JSON.parse(await Deno.readTextFile(rootDenoPath)) as {
+      tasks?: Record<string, string>;
+    };
+    if (denoJson.tasks && /prisma/i.test(denoJson.tasks['db:generate'] ?? '')) {
+      denoJson.tasks['db:generate'] =
+        'deno task --cwd database/postgres db:generate';
+      await Deno.writeTextFile(
+        rootDenoPath,
+        JSON.stringify(denoJson, null, 2) + '\n',
+      );
+      filesWritten.push(rootDenoPath);
+    }
+  } catch (error) {
+    if (!(error instanceof Deno.errors.NotFound)) throw error;
+  }
 }

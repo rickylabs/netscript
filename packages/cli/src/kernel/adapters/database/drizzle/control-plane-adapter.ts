@@ -6,19 +6,26 @@
  * `matchesCatalog` drift detection for Drizzle PostgreSQL 18 CLI operations.
  */
 
-import { join, resolve } from '@std/path';
+import { dirname, join, resolve } from '@std/path';
 import { sql } from 'drizzle-orm';
 import { DbError } from '@netscript/database/contracts';
 import { normalizePostgresConnectionString } from '@netscript/database/connection-strings/postgres';
 import {
   emitDto,
+  type KitResult,
   normalizePull,
   runKit,
   type WireFields,
 } from '@netscript/database-drizzle/control-plane';
-import { defineDatabase, defineDbSpace, postgres } from '@netscript/database-drizzle-postgres';
+import { migrationDigest } from '@netscript/database-drizzle/migrations';
+import {
+  defineDatabase,
+  defineDbSpace,
+  postgres,
+} from '@netscript/database-drizzle-postgres';
 import { createPostgresMigrationPort } from '@netscript/database-drizzle-postgres/migrations';
 import { inspectDrizzleWorkspace } from './db-check-fast-path.ts';
+import { parseMigrationsModule } from './fast-schema-parser.ts';
 import { drizzleTargetEnvKey } from '../../../templates/drizzle/generate-drizzle-config.ts';
 import {
   buildMatchesCatalogCallback,
@@ -82,12 +89,18 @@ export async function readDrizzleCliContext(options: {
           PrimaryDatabase?: string;
           Databases?: Record<
             string,
-            { Engine?: string; AutoSeed?: string; RoleScoped?: boolean; CdcProjections?: number }
+            {
+              Engine?: string;
+              AutoSeed?: string;
+              RoleScoped?: boolean;
+              CdcProjections?: number;
+            }
           >;
         };
       };
       const databases = parsed.NetScript?.Databases ?? {};
-      const key = options.target ?? parsed.NetScript?.PrimaryDatabase ?? Object.keys(databases)[0];
+      const key = options.target ?? parsed.NetScript?.PrimaryDatabase ??
+        Object.keys(databases)[0];
       if (key && databases[key]) {
         const entry = databases[key];
         target = key;
@@ -100,21 +113,24 @@ export async function readDrizzleCliContext(options: {
         roleScoped = entry.RoleScoped === true;
         cdcEnabled = (entry.CdcProjections ?? 0) > 0;
       }
-    } catch {
-      // Keep default values.
-    }
+    } catch { /* keep defaults */ }
   }
 
   let defaultTableName = 'example_records';
-  const snapRaw = await readTextIfExists(join(workspaceDir, 'spaces', 'app', 'snapshot.json'));
+  const snapRaw = (await readTextIfExists(
+    join(workspaceDir, 'spaces', 'app', 'snapshot.json'),
+  )) ??
+    (await readTextIfExists(
+      join(workspaceDir, 'spaces', 'public', 'snapshot.json'),
+    ));
   if (snapRaw) {
     try {
-      const first =
-        Object.keys((JSON.parse(snapRaw) as { tables?: Record<string, unknown> }).tables ?? {})[0];
+      const first = Object.keys(
+        (JSON.parse(snapRaw) as { tables?: Record<string, unknown> })
+          .tables ?? {},
+      )[0];
       if (first) defaultTableName = first;
-    } catch {
-      // Keep default.
-    }
+    } catch { /* keep default */ }
   }
 
   const connectionUrl = options.url ??
@@ -148,7 +164,14 @@ export async function startPgWebResource(input: {
   }
   const pgwebResource = `${input.target}-pgweb`;
   const out = await new Deno.Command('aspire', {
-    args: ['resource', pgwebResource, 'start', '--apphost', apphostPath, '--non-interactive'],
+    args: [
+      'resource',
+      pgwebResource,
+      'start',
+      '--apphost',
+      apphostPath,
+      '--non-interactive',
+    ],
     cwd: join(resolve(input.projectRoot), 'aspire'),
   }).output();
   return {
@@ -180,7 +203,6 @@ export async function runDrizzleCheck(options: {
     projectRoot: options.projectRoot,
     target: options.target,
   });
-
   if (!options.live) {
     return {
       ok: offlineReport.ok,
@@ -191,7 +213,6 @@ export async function runDrizzleCheck(options: {
       changedSpaces: [],
     };
   }
-
   if (!options.connectionUrl) {
     throw new DbError('db.connection.unavailable', { target: options.target });
   }
@@ -201,9 +222,10 @@ export async function runDrizzleCheck(options: {
   });
   const expectedBySpace = new Map<string, ExpectedSpaceCatalog>();
   for (const item of loaded) {
-    if (item.expectedCatalog) expectedBySpace.set(item.space.id, item.expectedCatalog);
+    if (item.expectedCatalog) {
+      expectedBySpace.set(item.space.id, item.expectedCatalog);
+    }
   }
-
   await using port = createPostgresMigrationPort({
     target: options.target,
     connection: url,
@@ -228,11 +250,10 @@ export async function runDrizzlePlan(options: {
   readonly workspaceDir: string;
   readonly connectionUrl: string;
 }) {
-  const url = normalizePostgresConnectionString(options.connectionUrl);
   const loaded = await loadWorkspaceSpaces(options.workspaceDir);
   await using port = createPostgresMigrationPort({
     target: options.target,
-    connection: url,
+    connection: normalizePostgresConnectionString(options.connectionUrl),
     spaces: loaded.map((l) => l.space),
   });
   return await port.plan(options.target);
@@ -244,11 +265,10 @@ export async function runDrizzleMigrate(options: {
   readonly workspaceDir: string;
   readonly connectionUrl: string;
 }) {
-  const url = normalizePostgresConnectionString(options.connectionUrl);
   const loaded = await loadWorkspaceSpaces(options.workspaceDir);
   await using port = createPostgresMigrationPort({
     target: options.target,
-    connection: url,
+    connection: normalizePostgresConnectionString(options.connectionUrl),
     spaces: loaded.map((l) => l.space),
   });
   const plan = await port.plan(options.target);
@@ -256,7 +276,7 @@ export async function runDrizzleMigrate(options: {
   return { plan, receipt, schemas: loaded.map((l) => l.space.id) };
 }
 
-/** Reset registered spaces cleanly via owner `db.transaction<T>` and re-apply migrations. */
+/** Reset registered spaces cleanly via owner transaction (safe for `public`-only workspaces). */
 export async function runDrizzleReset(options: {
   readonly target: string;
   readonly workspaceDir: string;
@@ -264,7 +284,7 @@ export async function runDrizzleReset(options: {
 }) {
   const url = normalizePostgresConnectionString(options.connectionUrl);
   const loaded = await loadWorkspaceSpaces(options.workspaceDir);
-  const adminSpace = defineDbSpace(loaded[0]?.space.id ?? 'app', {
+  const adminSpace = defineDbSpace('ns_reset_admin', {
     schema: {},
     migrations: [],
     rls: { enabled: false },
@@ -274,10 +294,13 @@ export async function runDrizzleReset(options: {
     spaces: { [options.target]: [adminSpace] },
   }).connect();
   try {
-    await handle.spaces[adminSpace.id]!.execute(async (d) => {
+    await handle.spaces.ns_reset_admin!.execute(async (d) => {
       for (const item of loaded) {
         const quoted = '"' + item.space.id.replaceAll('"', '""') + '"';
         await d.execute(sql.raw(`DROP SCHEMA IF EXISTS ${quoted} CASCADE`));
+        if (item.space.id === 'public') {
+          await d.execute(sql.raw('CREATE SCHEMA "public"'));
+        }
       }
     });
   } finally {
@@ -293,61 +316,148 @@ export async function runDrizzlePush(options: {
   readonly spaceId: string;
   readonly connectionUrl: string;
   readonly env?: Readonly<Record<string, string | undefined>>;
-}) {
+}): Promise<KitResult> {
   const env = options.env ?? Deno.env.toObject();
   if (env.CI === 'true' || env.NETSCRIPT_ENV === 'production') {
-    throw new DbError('db.policy.denied', { target: options.target, space: options.spaceId });
+    throw new DbError('db.policy.denied', {
+      target: options.target,
+      space: options.spaceId,
+    });
   }
   const url = normalizePostgresConnectionString(options.connectionUrl);
-  const schemaPath = join(resolve(options.workspaceDir), 'spaces', options.spaceId, 'schema.ts');
-  const schema = await Deno.readTextFile(schemaPath);
-  return await runKit({ operation: 'push', live: true, space: options.spaceId, url, schema });
-}
-
-/** Pull live PostgreSQL schema via Drizzle Kit + `normalizePull`. */
-export async function runDrizzlePull(options: {
-  readonly target: string;
-  readonly spaceId: string;
-  readonly connectionUrl: string;
-}) {
-  const url = normalizePostgresConnectionString(options.connectionUrl);
-  const result = await runKit({ operation: 'pull', live: true, url, space: options.spaceId });
-  if (result.status !== 'ok') return result;
-  return { ...result, files: normalizePull(result.files) };
-}
-
-/** Generate staged migration SQL via Drizzle Kit for a workspace space. */
-export async function runDrizzleGenerate(options: {
-  readonly workspaceDir: string;
-  readonly spaceId: string;
-}) {
-  const spaceDir = join(resolve(options.workspaceDir), 'spaces', options.spaceId);
-  const schema = await Deno.readTextFile(join(spaceDir, 'schema.ts'));
+  const schema = await Deno.readTextFile(
+    join(resolve(options.workspaceDir), 'spaces', options.spaceId, 'schema.ts'),
+  );
   return await runKit({
-    operation: 'generate',
+    operation: 'push',
+    live: true,
     space: options.spaceId,
-    name: '0001_generated',
+    url,
     schema,
-    migrations: {},
   });
 }
 
-/** Emit pure-Zod `dto.ts` from a space's `schema.ts` declarations (zero `drizzle-orm` imports). */
+/** Pull live PostgreSQL schema via Drizzle Kit + `normalizePull`, writing pulled files on `ok`. */
+export async function runDrizzlePull(options: {
+  readonly target: string;
+  readonly workspaceDir: string;
+  readonly spaceId: string;
+  readonly connectionUrl: string;
+}): Promise<KitResult & { readonly filesWritten?: readonly string[] }> {
+  const result = await runKit({
+    operation: 'pull',
+    live: true,
+    url: normalizePostgresConnectionString(options.connectionUrl),
+    space: options.spaceId,
+  });
+  if (result.status !== 'ok') return result;
+  const normalized = normalizePull(result.files);
+  const outRoot = join(
+    resolve(options.workspaceDir),
+    'spaces',
+    options.spaceId,
+    'pulled',
+  );
+  const filesWritten: string[] = [];
+  for (const [relPath, text] of Object.entries(normalized)) {
+    const dest = join(outRoot, relPath);
+    await Deno.mkdir(dirname(dest), { recursive: true });
+    await Deno.writeTextFile(dest, text);
+    filesWritten.push(dest);
+  }
+  return { ...result, files: normalized, filesWritten };
+}
+
+/** Generate staged migration SQL via Drizzle Kit and persist SQL + `migrations.generated.ts`. */
+export async function runDrizzleGenerate(options: {
+  readonly workspaceDir: string;
+  readonly spaceId: string;
+  readonly name?: string;
+}): Promise<KitResult & { readonly filesWritten?: readonly string[] }> {
+  const spaceDir = join(
+    resolve(options.workspaceDir),
+    'spaces',
+    options.spaceId,
+  );
+  const schema = await Deno.readTextFile(join(spaceDir, 'schema.ts'));
+  const existingSource = await readTextIfExists(
+    join(spaceDir, 'migrations.generated.ts'),
+  );
+  const existingEntries = existingSource
+    ? parseMigrationsModule(existingSource)
+    : [];
+  const stagedMigrations: Record<string, string> = {};
+  for (const entry of existingEntries) {
+    stagedMigrations[`${entry.id}/migration.sql`] = entry.sql;
+  }
+  const nextSeq = String(existingEntries.length + 1).padStart(4, '0');
+  const slug =
+    (options.name ?? 'generated').replace(/[^a-zA-Z0-9_]+/g, '_').replace(
+      /^_+|_+$/g,
+      '',
+    ) || 'generated';
+  const migrationName = /^\d{4}_/.test(slug) ? slug : `${nextSeq}_${slug}`;
+
+  const result = await runKit({
+    operation: 'generate',
+    space: options.spaceId,
+    name: migrationName,
+    schema,
+    migrations: stagedMigrations,
+  });
+  if (result.status !== 'ok') return result;
+
+  const filesWritten: string[] = [];
+  const updated = [...existingEntries];
+  for (
+    const [relPath, content] of Object.entries(result.files).sort(([a], [b]) =>
+      a.localeCompare(b)
+    )
+  ) {
+    const outFile = join(spaceDir, 'migrations', relPath);
+    await Deno.mkdir(dirname(outFile), { recursive: true });
+    await Deno.writeTextFile(outFile, content);
+    filesWritten.push(outFile);
+    if (relPath.endsWith('.sql')) {
+      const id = relPath.split('/')[0] || migrationName;
+      if (!updated.some((m) => m.id === id)) {
+        updated.push({
+          id,
+          sql: content,
+          digest: await migrationDigest(content),
+        });
+      }
+    }
+  }
+  const genPath = join(spaceDir, 'migrations.generated.ts');
+  const genSrc =
+    `// deno-fmt-ignore-file\nimport type { SpaceMigration } from '@netscript/database-drizzle';\n\nexport const migrations: readonly SpaceMigration[] = ${
+      JSON.stringify(updated, null, 2)
+    };\n`;
+  await Deno.writeTextFile(genPath, genSrc);
+  filesWritten.push(genPath);
+  return { ...result, filesWritten };
+}
+
+/** Emit pure-Zod `dto.ts` from a space's `schema.ts` declarations (zero ORM imports). */
 export async function runDrizzleDtoEmit(options: {
   readonly workspaceDir: string;
   readonly spaceId?: string;
-}): Promise<{ readonly emittedSpaces: readonly string[]; readonly files: readonly string[] }> {
+}): Promise<
+  {
+    readonly emittedSpaces: readonly string[];
+    readonly files: readonly string[];
+  }
+> {
   const spacesRoot = join(resolve(options.workspaceDir), 'spaces');
   const targets: string[] = [];
-  if (options.spaceId) {
-    targets.push(options.spaceId);
-  } else {
+  if (options.spaceId) targets.push(options.spaceId);
+  else {
     for await (const entry of Deno.readDir(spacesRoot)) {
       if (entry.isDirectory) targets.push(entry.name);
     }
     targets.sort();
   }
-
   const emittedSpaces: string[] = [];
   const files: string[] = [];
   for (const spaceId of targets) {
@@ -356,17 +466,17 @@ export async function runDrizzleDtoEmit(options: {
     if (!schemaSource) continue;
     const entities = extractWireEntitiesFromSchema(schemaSource);
     if (Object.keys(entities).length === 0) continue;
-
-    const blocks: string[] = [
+    const blocks = [
       `// Emitted standalone Zod DTOs for the \`${spaceId}\` space (browser-safe, zero ORM imports).`,
       "import { z } from 'zod';",
       '',
+      ...Object.entries(entities).map(([name, fields]) =>
+        emitDto(`${name}Schema`, fields).replace(
+          /^import \{ z \} from 'zod';\n/,
+          '',
+        )
+      ),
     ];
-    for (const [entityName, fields] of Object.entries(entities)) {
-      blocks.push(
-        emitDto(`${entityName}Schema`, fields).replace(/^import \{ z \} from 'zod';\n/, ''),
-      );
-    }
     const dtoPath = join(dir, 'dto.ts');
     await Deno.writeTextFile(dtoPath, blocks.join('\n'));
     emittedSpaces.push(spaceId);
@@ -375,23 +485,14 @@ export async function runDrizzleDtoEmit(options: {
   return { emittedSpaces, files };
 }
 
-function toPascalEntity(tableName: string): string {
-  const singular = tableName.endsWith('s') && tableName.length > 1
-    ? tableName.slice(0, -1)
-    : tableName;
-  return singular
-    .split(/[^A-Za-z0-9]+/)
-    .filter(Boolean)
-    .map((p) => p.charAt(0).toUpperCase() + p.slice(1))
-    .join('');
-}
-
-function extractWireEntitiesFromSchema(schemaSource: string): Record<string, WireFields> {
+function extractWireEntitiesFromSchema(
+  schemaSource: string,
+): Record<string, WireFields> {
   const entities: Record<string, WireFields> = {};
-  const tableStartRe = /(?:\bpgTable|\w+\.table)\s*\(\s*['"]([a-zA-Z_][a-zA-Z0-9_]*)['"]\s*,\s*\{/g;
+  const tableStartRe =
+    /(?:\bpgTable|\w+\.table)\s*\(\s*['"]([a-zA-Z_][a-zA-Z0-9_]*)['"]\s*,\s*\{/g;
   let match: RegExpExecArray | null;
   while ((match = tableStartRe.exec(schemaSource)) !== null) {
-    const tableName = match[1];
     const bodyStart = match.index + match[0].length;
     let depth = 1;
     let pos = bodyStart;
@@ -408,18 +509,33 @@ function extractWireEntitiesFromSchema(schemaSource: string): Record<string, Wir
           .exec(rawLine.trim());
       if (!fm) continue;
       const [, prop, kindFn, args, chain] = fm;
-      const nullable = !/\.notNull\(\)/.test(chain) && !/\.primaryKey\(\)/.test(chain);
+      const nullable = !/\.notNull\(\)/.test(chain) &&
+        !/\.primaryKey\(\)/.test(chain);
       const base = mapDrizzleColumnToWireField(kindFn, args);
       fields[prop] = /\.array\(\)/.test(chain)
-        ? { kind: 'array', items: base, ...(nullable ? { nullable: true } : {}) }
+        ? {
+          kind: 'array',
+          items: base,
+          ...(nullable ? { nullable: true } : {}),
+        }
         : { ...base, ...(nullable ? { nullable: true } : {}) };
     }
-    if (Object.keys(fields).length > 0) entities[toPascalEntity(tableName)] = fields;
+    if (Object.keys(fields).length > 0) {
+      const t = match[1];
+      const singular = t.endsWith('s') && t.length > 1 ? t.slice(0, -1) : t;
+      const entity = singular.split(/[^A-Za-z0-9]+/).filter(Boolean).map((p) =>
+        p[0].toUpperCase() + p.slice(1)
+      ).join('');
+      entities[entity] = fields;
+    }
   }
   return entities;
 }
 
-function mapDrizzleColumnToWireField(kindFn: string, args: string): WireFields[string] {
+function mapDrizzleColumnToWireField(
+  kindFn: string,
+  args: string,
+): WireFields[string] {
   switch (kindFn) {
     case 'uuid':
       return { kind: 'uuid' };
@@ -438,7 +554,11 @@ function mapDrizzleColumnToWireField(kindFn: string, args: string): WireFields[s
     case 'decimal': {
       const p = /precision\s*:\s*(\d+)/.exec(args);
       const s = /scale\s*:\s*(\d+)/.exec(args);
-      return { kind: 'decimal', precision: p ? Number(p[1]) : 18, scale: s ? Number(s[1]) : 4 };
+      return {
+        kind: 'decimal',
+        precision: p ? Number(p[1]) : 18,
+        scale: s ? Number(s[1]) : 4,
+      };
     }
     case 'varchar': {
       const l = /length\s*:\s*(\d+)/.exec(args);

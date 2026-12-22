@@ -15,12 +15,55 @@ export interface ParsedMigrationEntry {
   readonly digest: string;
 }
 
+/** Detailed parse result including malformed entry count (never silently dropped). */
+export interface ParsedMigrationsModuleResult {
+  readonly entries: readonly ParsedMigrationEntry[];
+  readonly malformedCount: number;
+}
+
 /** Finding shape emitted by dependency graph validation. */
 export interface DependencyGraphFinding {
   readonly code: 'dependency_cycle' | 'unknown_dependency';
   readonly space: string;
   readonly message: string;
 }
+
+const PG_CORE_COLUMN_BUILDERS = [
+  'serial',
+  'bigserial',
+  'smallserial',
+  'integer',
+  'bigint',
+  'smallint',
+  'varchar',
+  'text',
+  'char',
+  'boolean',
+  'timestamp',
+  'timestamptz',
+  'time',
+  'date',
+  'interval',
+  'numeric',
+  'decimal',
+  'real',
+  'doublePrecision',
+  'uuid',
+  'jsonb',
+  'json',
+  'bytea',
+  'inet',
+  'cidr',
+  'macaddr',
+  'macaddr8',
+  'point',
+  'line',
+  'geometry',
+  'vector',
+  'halfvec',
+  'sparsevec',
+  'bit',
+] as const;
 
 /** Normalize SQL newlines identically to `@netscript/database-drizzle/migrations`. */
 export function normalizeFastSql(sql: string): string {
@@ -72,34 +115,148 @@ function unescapeJsString(raw: string, quote: string): string {
     .replaceAll('\\\\', '\\');
 }
 
+/** Advance past a JS string literal starting at `index` (returns index of closing quote). */
+function scanJsStringEnd(source: string, start: number): number {
+  const quote = source[start];
+  for (let i = start + 1; i < source.length; i++) {
+    const ch = source[i];
+    if (ch === '\\') {
+      i++;
+      continue;
+    }
+    if (ch === quote) return i;
+  }
+  return source.length - 1;
+}
+
+/** Extract top-level `{ ... }` object literals inside the exported array, string- and comment-aware. */
+function extractTopLevelArrayObjects(source: string): string[] {
+  const assignIdx = source.search(/\bexport\s+const\s+\w+[^=]*=\s*\[/);
+  const searchFrom = assignIdx >= 0 ? source.indexOf('=', assignIdx) : 0;
+  const bracketIdx = source.indexOf('[', searchFrom);
+  if (bracketIdx < 0) return [];
+
+  const objects: string[] = [];
+  let bracketDepth = 0;
+  let braceDepth = 0;
+  let objStart = -1;
+
+  for (let i = bracketIdx; i < source.length; i++) {
+    const ch = source[i];
+    const next = source[i + 1];
+    if (ch === '/' && next === '/') {
+      const nl = source.indexOf('\n', i + 2);
+      i = nl < 0 ? source.length : nl;
+      continue;
+    }
+    if (ch === '/' && next === '*') {
+      const end = source.indexOf('*/', i + 2);
+      i = end < 0 ? source.length : end + 1;
+      continue;
+    }
+    if (ch === '"' || ch === "'" || ch === '`') {
+      i = scanJsStringEnd(source, i);
+      continue;
+    }
+    if (ch === '[') {
+      bracketDepth++;
+    } else if (ch === ']') {
+      bracketDepth--;
+      if (bracketDepth === 0) break;
+    } else if (ch === '{') {
+      if (bracketDepth === 1 && braceDepth === 0) objStart = i + 1;
+      braceDepth++;
+    } else if (ch === '}') {
+      braceDepth--;
+      if (bracketDepth === 1 && braceDepth === 0 && objStart >= 0) {
+        objects.push(source.slice(objStart, i));
+        objStart = -1;
+      }
+    }
+  }
+  return objects;
+}
+
+/** Read string property `<name>: "..." | '...' | `...`` from an object literal body. */
+function readObjectStringField(
+  body: string,
+  fieldName: string,
+): string | undefined {
+  let i = 0;
+  while (i < body.length) {
+    const ch = body[i];
+    const next = body[i + 1];
+    if (ch === '/' && next === '/') {
+      const nl = body.indexOf('\n', i + 2);
+      i = nl < 0 ? body.length : nl + 1;
+      continue;
+    }
+    if (ch === '/' && next === '*') {
+      const end = body.indexOf('*/', i + 2);
+      i = end < 0 ? body.length : end + 2;
+      continue;
+    }
+    if (ch === '"' || ch === "'" || ch === '`') {
+      const end = scanJsStringEnd(body, i);
+      const key = unescapeJsString(body.slice(i + 1, end), ch);
+      let j = end + 1;
+      while (j < body.length && /\s/.test(body[j])) j++;
+      if (key === fieldName && body[j] === ':') {
+        return readStringLiteralAt(body, j + 1);
+      }
+      i = end + 1;
+      continue;
+    }
+    if (/[A-Za-z_$]/.test(ch)) {
+      let end = i + 1;
+      while (end < body.length && /[A-Za-z0-9_$]/.test(body[end])) end++;
+      const ident = body.slice(i, end);
+      let j = end;
+      while (j < body.length && /\s/.test(body[j])) j++;
+      if (ident === fieldName && body[j] === ':') {
+        return readStringLiteralAt(body, j + 1);
+      }
+      i = end;
+      continue;
+    }
+    i++;
+  }
+  return undefined;
+}
+
+function readStringLiteralAt(body: string, start: number): string | undefined {
+  let i = start;
+  while (i < body.length && /\s/.test(body[i])) i++;
+  const quote = body[i];
+  if (quote !== '"' && quote !== "'" && quote !== '`') return undefined;
+  const end = scanJsStringEnd(body, i);
+  return unescapeJsString(body.slice(i + 1, end), quote);
+}
+
+/** Parse `{ id, sql, digest }` entries with full brace/string safety and malformed-entry count. */
+export function parseMigrationsModuleDetailed(
+  source: string,
+): ParsedMigrationsModuleResult {
+  const rawObjects = extractTopLevelArrayObjects(source);
+  const entries: ParsedMigrationEntry[] = [];
+  let malformedCount = 0;
+
+  for (const body of rawObjects) {
+    const id = readObjectStringField(body, 'id');
+    const sql = readObjectStringField(body, 'sql');
+    const digest = readObjectStringField(body, 'digest');
+    if (id !== undefined && sql !== undefined && digest !== undefined) {
+      entries.push({ id, sql, digest });
+    } else {
+      malformedCount++;
+    }
+  }
+  return { entries, malformedCount };
+}
+
 /** Parse `{ id, sql, digest }` literal records from `migrations.generated.ts`. */
 export function parseMigrationsModule(source: string): ParsedMigrationEntry[] {
-  const entries: ParsedMigrationEntry[] = [];
-  const objectPattern = /\{([^{}]*?id\s*:[^{}]*?digest\s*:[^{}]*?)\}/gs;
-  const fieldPattern = (name: string) =>
-    new RegExp(
-      `\\b${name}\\s*:\\s*(?:"((?:[^"\\\\]|\\\\.)*)"|'((?:[^'\\\\]|\\\\.)*)'|\`((?:[^\`\\\\]|\\\\.)*)\`)`,
-      's',
-    );
-  const idRe = fieldPattern('id');
-  const sqlRe = fieldPattern('sql');
-  const digestRe = fieldPattern('digest');
-
-  for (const match of source.matchAll(objectPattern)) {
-    const body = match[1];
-    const idM = idRe.exec(body);
-    const sqlM = sqlRe.exec(body);
-    const digM = digestRe.exec(body);
-    if (!idM || !sqlM || !digM) continue;
-    const decode = (m: RegExpExecArray) =>
-      m[1] !== undefined
-        ? unescapeJsString(m[1], '"')
-        : m[2] !== undefined
-        ? unescapeJsString(m[2], "'")
-        : unescapeJsString(m[3] ?? '', '`');
-    entries.push({ id: decode(idM), sql: decode(sqlM), digest: decode(digM) });
-  }
-  return entries;
+  return [...parseMigrationsModuleDetailed(source).entries];
 }
 
 /** Extract table -> column names structurally from Drizzle `schema.ts`. */
@@ -114,14 +271,14 @@ export function parseDrizzleSchemaTables(
   ) {
     enumBuilders.push(m[1]);
   }
-  const builtIns =
-    'serial|bigserial|smallserial|integer|bigint|smallint|varchar|text|char|boolean|timestamp|timestamptz|date|numeric|decimal|real|doublePrecision|uuid|jsonb|json|bytea';
-  const builderPattern = enumBuilders.length > 0
-    ? `${builtIns}|${enumBuilders.join('|')}`
-    : builtIns;
-  const colRe = new RegExp(
-    `\\b(?:${builderPattern})\\s*\\(\\s*['"]([a-zA-Z_][a-zA-Z0-9_]*)['"]`,
+  const builderList = [...PG_CORE_COLUMN_BUILDERS, ...enumBuilders].join('|');
+  const namedColRe = new RegExp(
+    `\\b(?:${builderList})\\s*\\(\\s*['"]([a-zA-Z_][a-zA-Z0-9_]*)['"]`,
     'g',
+  );
+  const inferredColRe = new RegExp(
+    `^\\s*([a-zA-Z_][a-zA-Z0-9_]*)\\s*:\\s*(?:${builderList})\\s*\\(\\s*(?:\\)|\\{)`,
+    'gm',
   );
 
   const tables = new Map<string, Set<string>>();
@@ -134,13 +291,21 @@ export function parseDrizzleSchemaTables(
     let depth = 1;
     let pos = bodyStart;
     while (pos < source.length && depth > 0) {
-      if (source[pos] === '{') depth++;
-      else if (source[pos] === '}') depth--;
+      const ch = source[pos];
+      if (ch === '"' || ch === "'" || ch === '`') {
+        pos = scanJsStringEnd(source, pos) + 1;
+        continue;
+      }
+      if (ch === '{') depth++;
+      else if (ch === '}') depth--;
       pos++;
     }
     const body = source.slice(bodyStart, Math.max(bodyStart, pos - 1));
     const cols = new Set<string>();
-    for (const colMatch of body.matchAll(colRe)) {
+    for (const colMatch of body.matchAll(namedColRe)) {
+      cols.add(colMatch[1]);
+    }
+    for (const colMatch of body.matchAll(inferredColRe)) {
       cols.add(colMatch[1]);
     }
     tables.set(tableName, cols);

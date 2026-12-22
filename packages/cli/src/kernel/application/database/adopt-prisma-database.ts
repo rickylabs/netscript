@@ -8,11 +8,63 @@
  * Phase 2 workspace file cutover (strictly after all DB spaces commit).
  */
 
-import { DB_CLI_EXIT_CODES, type DbCliExitCode } from '../../domain/errors/db-cli-exit-codes.ts';
-import type {
-  AdoptExecutionResult,
-  AdoptPreflightReport,
-} from '../../adapters/database/drizzle/adopt-reconciler.ts';
+import {
+  DB_CLI_EXIT_CODES,
+  type DbCliExitCode,
+} from '../../domain/errors/db-cli-exit-codes.ts';
+
+/** Single CHECK constraint violation detected during Phase 0 read-only preflight. */
+export interface AdoptCheckViolation {
+  readonly space: string;
+  readonly table: string;
+  readonly constraint: string;
+  readonly offendingRows: number;
+}
+
+/** Unknown column detected on a plugin table during Phase 0 preflight. */
+export interface AdoptUnknownColumn {
+  readonly space: string;
+  readonly table: string;
+  readonly column: string;
+}
+
+/** Incompatible column type detected during Phase 0 preflight. */
+export interface AdoptIncompatibleColumn {
+  readonly space: string;
+  readonly table: string;
+  readonly column: string;
+  readonly actualType: string;
+  readonly expectedType: string;
+}
+
+/** Per-space plan computed during Phase 0 preflight. */
+export interface AdoptSpacePlan {
+  readonly spaceId: 'ns_auth' | 'ns_sagas' | 'ns_workers' | 'ns_triggers';
+  readonly status: 'ready' | 'already_adopted' | 'not_present';
+  readonly tablesInPublic: readonly string[];
+  readonly tablesInTargetSchema: readonly string[];
+  readonly w5OnlyTablesToCreate: readonly string[];
+  readonly canonicalDigest: string;
+  readonly plannedSql: readonly string[];
+}
+
+/** Complete Phase 0 read-only preflight report. */
+export interface AdoptPreflightReport {
+  readonly ok: boolean;
+  readonly target: string;
+  readonly spaces: readonly AdoptSpacePlan[];
+  readonly unknownColumns: readonly AdoptUnknownColumn[];
+  readonly incompatibleColumns: readonly AdoptIncompatibleColumn[];
+  readonly checkViolations: readonly AdoptCheckViolation[];
+  readonly lockNotice: string;
+}
+
+/** Summary emitted after Phase 1 commits all ready plugin spaces. */
+export interface AdoptExecutionResult {
+  readonly target: string;
+  readonly adoptedSpaces: readonly string[];
+  readonly skippedSpaces: readonly string[];
+}
 
 /** Request for `adoptPrismaDatabase`. */
 export interface AdoptPrismaDatabaseRequest {
@@ -24,7 +76,7 @@ export interface AdoptPrismaDatabaseRequest {
   readonly skipWorkspaceCutover?: boolean;
 }
 
-/** Ports injected into `adoptPrismaDatabase` (zero direct `Deno.*` or `@cliffy/*`). */
+/** Ports injected into `adoptPrismaDatabase` (zero direct `Deno.*`, `@cliffy/*`, or adapters). */
 export interface AdoptPrismaDatabasePorts {
   readonly preflight: (input: {
     readonly target: string;
@@ -59,7 +111,6 @@ export async function adoptPrismaDatabase(
   request: AdoptPrismaDatabaseRequest,
   ports: AdoptPrismaDatabasePorts,
 ): Promise<AdoptPrismaDatabaseResult> {
-  // Phase 0: read-only preflight + unknown-column + CHECK violation probes.
   const preflight = await ports.preflight({
     target: request.target,
     ownerUrl: request.ownerUrl,
@@ -85,7 +136,6 @@ export async function adoptPrismaDatabase(
     };
   }
 
-  // Presentation-owned confirmation gate (decline exits 3 with zero mutations).
   const confirmed = request.yes ? true : await ports.confirm(preflight);
   if (!confirmed) {
     return {
@@ -97,14 +147,12 @@ export async function adoptPrismaDatabase(
     };
   }
 
-  // Phase 1: per-space atomic move + column reconciliation + __ns_migrations baseline.
   const execution = await ports.executeSpaces({
     target: request.target,
     ownerUrl: request.ownerUrl,
     preflight,
   });
 
-  // Phase 2: workspace file cutover runs strictly AFTER all DB spaces commit.
   const workspaceCutover = request.skipWorkspaceCutover
     ? { filesWritten: [] }
     : await ports.cutoverWorkspace({

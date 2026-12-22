@@ -52,6 +52,7 @@ async function runCli(
   const out = await new Deno.Command(Deno.execPath(), {
     args: ['run', '--allow-all', '--unstable-kv', CLI_BIN, ...args],
     env: mergedEnv,
+    clearEnv: true,
     stdout: 'piped',
     stderr: 'piped',
   }).output();
@@ -467,19 +468,18 @@ Deno.test({
           targets: { main: postgres({ connection: rtUrl.toString(), max: 1 }) },
           spaces: { main: [rtSpace] },
         }).connect();
+        let rtCount = -1;
         try {
-          await rtHandle.spaces.app!.execute(async (d) => {
+          rtCount = await rtHandle.spaces.app!.execute(async (d) => {
             const countRes = await d.execute(
               sql`SELECT count(*)::int AS cnt FROM "app"."orders"`,
             );
-            assertEquals(
-              Number((countRes.rows[0] as { cnt?: number })?.cnt ?? 0),
-              3,
-            );
+            return Number((countRes.rows[0] as { cnt?: number })?.cnt ?? 0);
           });
         } finally {
           await rtHandle.close();
         }
+        assertEquals(rtCount, 3);
 
         // 3. AutoSeed CI / production / idempotency matrix
         const secondSeed = await runWorkspaceSeed({
@@ -600,18 +600,74 @@ Deno.test({
           ['app'],
         );
 
-        // 6. db reset -> exit 0 and restores clean catalog
-        const resetRes = await runCli([
-          'db',
-          'reset',
-          '--project-root',
-          root,
-          '--url',
-          dbUrl,
-          '--json',
-        ]);
+        // 6. db reset refuses CI=true and NETSCRIPT_ENV=production (exit 2), succeeds in dev
+        for (const env of [{ CI: 'true' }, { NETSCRIPT_ENV: 'production' }]) {
+          const resetDenied = await runCli(
+            ['db', 'reset', '--project-root', root, '--url', dbUrl, '--json'],
+            env,
+          );
+          assertEquals(
+            resetDenied.code,
+            2,
+            `Expected exit 2 for db reset under ${
+              JSON.stringify(env)
+            }, got ${resetDenied.code}`,
+          );
+          assertEquals(
+            parseSingleJsonStdout(resetDenied, 'db reset denied').code,
+            'db.policy.denied',
+          );
+        }
+
+        const resetRes = await runCli(
+          [
+            'db',
+            'reset',
+            '--project-root',
+            root,
+            '--url',
+            dbUrl,
+            '--json',
+          ],
+          { CI: undefined, NETSCRIPT_ENV: 'development' },
+        );
         assertEquals(resetRes.code, 0, resetRes.stderr);
         parseSingleJsonStdout(resetRes, 'db reset');
+
+        // Clear seed ledger + rows and prove explicit `db seed` STILL inserts 3 rows under CI=true + production (B5)
+        const clearHandle = await defineDatabase({
+          targets: { main: postgres({ connection: dbUrl, max: 1 }) },
+          spaces: { main: [adminSpace] },
+        }).connect();
+        try {
+          await clearHandle.spaces.app!.execute(async (d) => {
+            await d.execute(sql.raw(`DELETE FROM "app"."orders"`));
+            await d.execute(sql.raw(`DELETE FROM "app"."__ns_seeds"`));
+          });
+        } finally {
+          await clearHandle.close();
+        }
+        const explicitSeedCiProd = await runCli(
+          ['db', 'seed', '--project-root', root, '--url', dbUrl, '--json'],
+          { CI: 'true', NETSCRIPT_ENV: 'production' },
+        );
+        assertEquals(
+          explicitSeedCiProd.code,
+          0,
+          `${explicitSeedCiProd.stdout} ${explicitSeedCiProd.stderr}`,
+        );
+        const explicitSeedJson = parseSingleJsonStdout(
+          explicitSeedCiProd,
+          'db seed under CI=true + production',
+        );
+        assertEquals(
+          (explicitSeedJson.data as { seeded?: boolean }).seeded,
+          true,
+        );
+        assertEquals(
+          (explicitSeedJson.data as { insertedRows?: number }).insertedRows,
+          3,
+        );
 
         const afterReset = await runCli([
           'db',
@@ -765,8 +821,8 @@ model Invoice {
   id        String       @id @default(cuid())
   total     Decimal      @db.Decimal(12, 2)
   state     InvoiceState @default(DRAFT)
-  issuedAt  DateTime     @default(now()) @map("issued_at")
-  updatedAt DateTime     @updatedAt @map("updated_at")
+  issuedAt  DateTime     @default(now()) @map("issued_at") @db.Timestamptz(3)
+  updatedAt DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
   @@map("invoices")
 }
 `,
@@ -1013,7 +1069,36 @@ model Invoice {
           await post.close();
         }
 
-        // 5. Phase 2 workspace cutover verified (drizzle.config.ts, spaces/public/*, prisma-studio removed)
+        // 5. Phase 2 runnable workspace cutover verified (mod.ts, deno.json, scripts, spaces/public/*, .prisma removed)
+        for (
+          const relPath of [
+            'database/registry.ts',
+            'database/mod.ts',
+            'database/postgres/deno.json',
+            'database/postgres/mod.ts',
+            'database/postgres/drizzle.config.ts',
+            'database/postgres/scripts/migrate.ts',
+            'database/postgres/scripts/seed.ts',
+            'database/postgres/spaces/public/space.ts',
+            'database/postgres/spaces/public/migrations.generated.ts',
+            'database/postgres/spaces/public/schema.ts',
+            'database/postgres/spaces/public/dto.ts',
+            'database/postgres/spaces/public/snapshot.json',
+          ]
+        ) {
+          const st = await Deno.stat(join(root, relPath));
+          assert(st.isFile, `Expected adopted workspace file ${relPath}`);
+        }
+        const prismaRemoved = await Deno.stat(
+          join(root, 'database/postgres/schema/app.prisma'),
+        )
+          .then(() => false)
+          .catch(() => true);
+        assertEquals(
+          prismaRemoved,
+          true,
+          'Legacy .prisma file must be removed after adopt',
+        );
         const pubDto = await Deno.readTextFile(
           join(root, 'database', 'postgres', 'spaces', 'public', 'dto.ts'),
         );
@@ -1021,11 +1106,25 @@ model Invoice {
         const pubSchema = await Deno.readTextFile(
           join(root, 'database', 'postgres', 'spaces', 'public', 'schema.ts'),
         );
+        assertEquals(pubSchema.includes('pgSchema("public")'), false);
+        assertMatch(pubSchema, /pgTable\(["']invoices["']/);
         assertMatch(
           pubSchema,
           /numeric\(["']total["'],\s*\{\s*precision:\s*12,\s*scale:\s*2\s*\}\)/,
         );
         assertMatch(pubSchema, /\$onUpdate\(/);
+        const resolvedPgCore = import.meta.resolve('drizzle-orm/pg-core');
+        const runnablePubSchema = pubSchema.replace(
+          "'drizzle-orm/pg-core'",
+          JSON.stringify(resolvedPgCore),
+        );
+        const importedSchema = await import(
+          `data:application/typescript;base64,${btoa(runnablePubSchema)}`
+        );
+        assert(
+          importedSchema.invoice,
+          'Adopted public schema must import cleanly on drizzle-orm rc.6',
+        );
         const updatedSettings = JSON.parse(
           await Deno.readTextFile(join(root, 'appsettings.json')),
         ) as {

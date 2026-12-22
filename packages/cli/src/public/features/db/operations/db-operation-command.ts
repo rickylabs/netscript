@@ -71,12 +71,20 @@ export class DbOperationCommand extends CliCommand<CliffyCommand> {
     const command = new Command()
       .name(this.operation)
       .description(this.descriptionText)
-      .option('--db <target:string>', 'Database target (config key, database name, or "all")')
+      .option(
+        '--db <target:string>',
+        'Database target (config key, database name, or "all")',
+      )
       .option('--target <target:string>', 'Alias for --db')
       .option('--project-root <path:string>', 'Project root directory')
-      .option('--mode <mode:string>', 'Execution routing mode (auto | aspire | direct)')
+      .option(
+        '--mode <mode:string>',
+        'Execution routing mode (auto | aspire | direct)',
+      )
       .option('--url <url:string>', 'Explicit database connection URL override')
-      .option('--json', 'Emit a single machine-readable JSON document', { default: false });
+      .option('--json', 'Emit a single machine-readable JSON document', {
+        default: false,
+      });
     if (isOfflineDbOperation(this.operation)) {
       command.option(
         '--offline',
@@ -84,10 +92,16 @@ export class DbOperationCommand extends CliCommand<CliffyCommand> {
         { default: false },
       );
     }
-    return command.action(async (options: DbOperationCommandOptions): Promise<void> => {
-      const code = await runDbOperation(this.operation, options, this.dependencies);
-      exitWithCode(code);
-    });
+    return command.action(
+      async (options: DbOperationCommandOptions): Promise<void> => {
+        const code = await runDbOperation(
+          this.operation,
+          options,
+          this.dependencies,
+        );
+        exitWithCode(code);
+      },
+    );
   }
 }
 
@@ -135,16 +149,19 @@ export async function runDbOperation(
   const databases = await resolver.discoverDatabases(projectRoot);
   const target = resolver.resolveTarget(databases, targetArg);
 
-  const selected = target.kind === 'single' ? target.database : target.databases[0];
+  const selected = target.kind === 'single'
+    ? target.database
+    : target.databases[0];
   if (
     selected?.driver === 'drizzle' &&
-    mode !== 'aspire' &&
     DRIZZLE_DIRECT_VERBS.has(operation as DrizzleDbVerb)
   ) {
     const res = await executeDrizzleCliVerb({
       verb: operation as DrizzleDbVerb,
       projectRoot,
       target: selected.configKey,
+      migrationName: options.migrationName,
+      mode,
       tool: options.tool,
       url: options.url,
       json: options.json,
@@ -169,6 +186,9 @@ export async function runDbOperation(
 /** Raise a typed exit error when the operation fails. */
 export function exitWithCode(code: number): void {
   if (code !== 0) {
-    throw new RemoteError(code, `Database operation failed with exit code ${code}`);
+    throw new RemoteError(
+      code,
+      `Database operation failed with exit code ${code}`,
+    );
   }
 }

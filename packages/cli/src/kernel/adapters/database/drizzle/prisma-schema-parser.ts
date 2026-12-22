@@ -24,10 +24,18 @@ export interface ParsedPrismaField {
   readonly isId: boolean;
   readonly isUnique: boolean;
   readonly isUpdatedAt: boolean;
+  readonly isTimestamptz: boolean;
   readonly defaultExpr?: string;
   readonly dbPrecision?: number;
   readonly dbScale?: number;
   readonly dbVarCharLength?: number;
+}
+
+/** Parsed Prisma model-level composite primary key, unique, or index declaration. */
+export interface ParsedPrismaTableConstraint {
+  readonly kind: 'id' | 'unique' | 'index';
+  readonly fields: readonly string[];
+  readonly name?: string;
 }
 
 /** Parsed Prisma model declaration. */
@@ -35,6 +43,7 @@ export interface ParsedPrismaModel {
   readonly name: string;
   readonly tableName: string;
   readonly fields: readonly ParsedPrismaField[];
+  readonly constraints: readonly ParsedPrismaTableConstraint[];
 }
 
 /** Complete parsed Prisma schema result. */
@@ -63,14 +72,78 @@ const PRISMA_SCALARS = new Set([
   'Bytes',
 ]);
 
+/** String- and comment-aware brace scanner so `@default("{}")` never truncates a block. */
+function extractPrismaBlocks(
+  source: string,
+  keyword: 'enum' | 'model',
+): { readonly name: string; readonly body: string }[] {
+  const blocks: { readonly name: string; readonly body: string }[] = [];
+  const headerRe = new RegExp(
+    `\\b${keyword}\\s+([A-Za-z_][A-Za-z0-9_]*)\\s*\\{`,
+    'g',
+  );
+  let match: RegExpExecArray | null;
+  while ((match = headerRe.exec(source)) !== null) {
+    const bodyStart = match.index + match[0].length;
+    let depth = 1;
+    let pos = bodyStart;
+    while (pos < source.length && depth > 0) {
+      const ch = source[pos];
+      if (ch === '/' && source[pos + 1] === '/') {
+        const nl = source.indexOf('\n', pos + 2);
+        pos = nl < 0 ? source.length : nl + 1;
+        continue;
+      }
+      if (ch === '"') {
+        pos++;
+        while (pos < source.length) {
+          if (source[pos] === '\\') {
+            pos += 2;
+            continue;
+          }
+          if (source[pos] === '"') {
+            pos++;
+            break;
+          }
+          pos++;
+        }
+        continue;
+      }
+      if (ch === '{') depth++;
+      else if (ch === '}') depth--;
+      pos++;
+    }
+    blocks.push({
+      name: match[1],
+      body: source.slice(bodyStart, Math.max(bodyStart, pos - 1)),
+    });
+    headerRe.lastIndex = pos;
+  }
+  return blocks;
+}
+
+function parseTableConstraint(
+  line: string,
+): ParsedPrismaTableConstraint | undefined {
+  const match = /^@@(id|unique|index)\(\s*\[([^\]]+)\]([^)]*)\)/.exec(line);
+  if (!match) return undefined;
+  const kind = match[1] as 'id' | 'unique' | 'index';
+  const fields = match[2]
+    .split(',')
+    .map((f) => f.trim().replace(/\(.*\)$/, ''))
+    .filter(Boolean);
+  const name = /(?:map|name)\s*:\s*"([^"]+)"/.exec(match[3])?.[1];
+  return fields.length > 0
+    ? { kind, fields, ...(name ? { name } : {}) }
+    : undefined;
+}
+
 /** Parse enums and models from one or more concatenated `.prisma` schema files. */
 export function parsePrismaSchema(source: string): ParsedPrismaSchema {
   const enums: ParsedPrismaEnum[] = [];
   const models: ParsedPrismaModel[] = [];
 
-  for (const m of source.matchAll(/\benum\s+([A-Za-z_][A-Za-z0-9_]*)\s*\{([^}]*)\}/gs)) {
-    const name = m[1];
-    const body = m[2];
+  for (const { name, body } of extractPrismaBlocks(source, 'enum')) {
     let dbName = name;
     const values: string[] = [];
     for (const rawLine of body.split('\n')) {
@@ -89,11 +162,10 @@ export function parsePrismaSchema(source: string): ParsedPrismaSchema {
 
   const enumNames = new Set(enums.map((e) => e.name));
 
-  for (const m of source.matchAll(/\bmodel\s+([A-Za-z_][A-Za-z0-9_]*)\s*\{([^}]*)\}/gs)) {
-    const name = m[1];
-    const body = m[2];
+  for (const { name, body } of extractPrismaBlocks(source, 'model')) {
     let tableName = name;
     const fields: ParsedPrismaField[] = [];
+    const constraints: ParsedPrismaTableConstraint[] = [];
 
     for (const rawLine of body.split('\n')) {
       const line = rawLine.replace(/\/\/.*$/, '').trim();
@@ -101,19 +173,23 @@ export function parsePrismaSchema(source: string): ParsedPrismaSchema {
       if (line.startsWith('@@')) {
         const mapMatch = /@@map\(\s*"([^"]+)"\s*\)/.exec(line);
         if (mapMatch) tableName = mapMatch[1];
+        const constraint = parseTableConstraint(line);
+        if (constraint) constraints.push(constraint);
         continue;
       }
-      const fieldMatch = /^([A-Za-z_][A-Za-z0-9_]*)\s+([A-Za-z_][A-Za-z0-9_]*)(\[\])?(\?)?(.*)$/
-        .exec(line);
+      const fieldMatch =
+        /^([A-Za-z_][A-Za-z0-9_]*)\s+([A-Za-z_][A-Za-z0-9_]*)(\[\])?(\?)?(.*)$/
+          .exec(line);
       if (!fieldMatch) continue;
       const [, fieldName, rawType, arrayMark, optMark, attrs] = fieldMatch;
-      // Skip relation navigation properties (non-scalar, non-enum).
       if (!PRISMA_SCALARS.has(rawType) && !enumNames.has(rawType)) continue;
       if (/@relation\b/.test(attrs)) continue;
 
       const mapCol = /@map\(\s*"([^"]+)"\s*\)/.exec(attrs)?.[1];
       const defaultExpr = extractBalancedDefault(attrs);
-      const decimalMatch = /@db\.Decimal\(\s*(\d+)\s*,\s*(\d+)\s*\)/.exec(attrs);
+      const decimalMatch = /@db\.Decimal\(\s*(\d+)\s*,\s*(\d+)\s*\)/.exec(
+        attrs,
+      );
       const varCharMatch = /@db\.VarChar\(\s*(\d+)\s*\)/.exec(attrs);
 
       fields.push({
@@ -125,16 +201,15 @@ export function parsePrismaSchema(source: string): ParsedPrismaSchema {
         isId: /@id\b/.test(attrs),
         isUnique: /@unique\b/.test(attrs),
         isUpdatedAt: /@updatedAt\b/.test(attrs),
+        isTimestamptz: /@db\.Timestamptz\b/.test(attrs),
         defaultExpr,
         dbPrecision: decimalMatch ? Number(decimalMatch[1]) : undefined,
         dbScale: decimalMatch ? Number(decimalMatch[2]) : undefined,
         dbVarCharLength: varCharMatch ? Number(varCharMatch[1]) : undefined,
       });
     }
-
-    models.push({ name, tableName, fields });
+    models.push({ name, tableName, fields, constraints });
   }
-
   return { enums, models };
 }
 
@@ -162,8 +237,11 @@ export function convertPrismaToDrizzleSpace(
   options: { readonly pgSchemaName?: string } = {},
 ): ConvertedPrismaSpace {
   const pgSchemaName = options.pgSchemaName ?? 'public';
+  const isPublic = pgSchemaName === 'public';
   const enumMap = new Map(parsed.enums.map((e) => [e.name, e]));
-  const pgImports = new Set<string>(['pgSchema']);
+  const pgImports = new Set<string>(isPublic ? ['pgTable'] : ['pgSchema']);
+  if (isPublic && parsed.enums.length > 0) pgImports.add('pgEnum');
+
   const schemaLines: string[] = [];
   const dtoLines: string[] = [
     '// Emitted standalone Zod DTOs converted from Prisma schema (browser-safe, zero ORM imports).',
@@ -175,15 +253,19 @@ export function convertPrismaToDrizzleSpace(
     { columns: Record<string, { type: string; notNull: boolean }> }
   > = {};
 
-  schemaLines.push(`export const spaceSchema = pgSchema(${JSON.stringify(pgSchemaName)});`);
-  schemaLines.push('');
+  if (!isPublic) {
+    schemaLines.push(
+      `export const spaceSchema = pgSchema(${JSON.stringify(pgSchemaName)});`,
+      '',
+    );
+  }
 
   for (const en of parsed.enums) {
-    const varName = `${toCamel(en.name)}Enum`;
+    const enumCtor = isPublic ? 'pgEnum' : 'spaceSchema.enum';
     schemaLines.push(
-      `export const ${varName} = spaceSchema.enum(${JSON.stringify(en.dbName)}, ${
-        JSON.stringify(en.values)
-      });`,
+      `export const ${toCamel(en.name)}Enum = ${enumCtor}(${
+        JSON.stringify(en.dbName)
+      }, ${JSON.stringify(en.values)});`,
     );
     dtoLines.push(
       `export const ${en.name}Schema = z.enum(${JSON.stringify(en.values)});`,
@@ -194,25 +276,72 @@ export function convertPrismaToDrizzleSpace(
     dtoLines.push('');
   }
 
+  const tableCtor = isPublic ? 'pgTable' : 'spaceSchema.table';
   for (const model of parsed.models) {
     const varName = toCamel(model.name);
     const colLines: string[] = [];
     const dtoFields: string[] = [];
     const snapCols: Record<string, { type: string; notNull: boolean }> = {};
+    const validFieldNames = new Set(model.fields.map((f) => f.name));
 
     for (const field of model.fields) {
       const colExpr = buildDrizzleColumn(field, enumMap, pgImports);
       colLines.push(`  ${field.name}: ${colExpr.drizzle},`);
       dtoFields.push(`  ${field.name}: ${colExpr.zod},`);
-      snapCols[field.columnName] = { type: colExpr.pgType, notNull: !field.isOptional };
+      snapCols[field.columnName] = {
+        type: colExpr.pgType,
+        notNull: !field.isOptional,
+      };
     }
 
-    schemaLines.push(
-      `export const ${varName} = spaceSchema.table(${JSON.stringify(model.tableName)}, {`,
-      ...colLines,
-      '});',
-      '',
-    );
+    const extraEntries: string[] = [];
+    for (const [idx, c] of model.constraints.entries()) {
+      const cols = c.fields.filter((f) => validFieldNames.has(f)).map((f) =>
+        `t.${f}`
+      );
+      if (cols.length === 0) continue;
+      if (c.kind === 'id') {
+        pgImports.add('primaryKey');
+        extraEntries.push(`  primaryKey({ columns: [${cols.join(', ')}] }),`);
+      } else if (c.kind === 'unique') {
+        pgImports.add('uniqueIndex');
+        const idxName = c.name ??
+          `${model.tableName}_${c.fields.join('_')}_key`;
+        extraEntries.push(
+          `  uniqueIndex(${JSON.stringify(idxName)}).on(${cols.join(', ')}),`,
+        );
+      } else {
+        pgImports.add('index');
+        const idxName = c.name ??
+          `${model.tableName}_${c.fields.join('_')}_${idx}_idx`;
+        extraEntries.push(
+          `  index(${JSON.stringify(idxName)}).on(${cols.join(', ')}),`,
+        );
+      }
+    }
+
+    if (extraEntries.length > 0) {
+      schemaLines.push(
+        `export const ${varName} = ${tableCtor}(${
+          JSON.stringify(model.tableName)
+        }, {`,
+        ...colLines,
+        '}, (t) => [',
+        ...extraEntries,
+        ']);',
+        '',
+      );
+    } else {
+      schemaLines.push(
+        `export const ${varName} = ${tableCtor}(${
+          JSON.stringify(model.tableName)
+        }, {`,
+        ...colLines,
+        '});',
+        '',
+      );
+    }
+
     dtoLines.push(
       `export const ${model.name}Schema = z.strictObject({`,
       ...dtoFields,
@@ -223,21 +352,24 @@ export function convertPrismaToDrizzleSpace(
     snapshotTables[model.tableName] = { columns: snapCols };
   }
 
-  const importLine = `import { ${[...pgImports].sort().join(', ')} } from 'drizzle-orm/pg-core';`;
-  const schemaTs = [importLine, '', ...schemaLines].join('\n');
-  const dtoTs = dtoLines.join('\n');
-  const snapshotJson = JSON.stringify(
-    {
-      version: 1,
-      dialect: 'postgresql',
-      space: pgSchemaName,
-      tables: snapshotTables,
-    },
-    null,
-    2,
-  ) + '\n';
-
-  return { schemaTs, dtoTs, snapshotJson, parsed };
+  const importLine = `import { ${
+    [...pgImports].sort().join(', ')
+  } } from 'drizzle-orm/pg-core';`;
+  return {
+    schemaTs: [importLine, '', ...schemaLines].join('\n'),
+    dtoTs: dtoLines.join('\n'),
+    snapshotJson: JSON.stringify(
+      {
+        version: 1,
+        dialect: 'postgresql',
+        space: pgSchemaName,
+        tables: snapshotTables,
+      },
+      null,
+      2,
+    ) + '\n',
+    parsed,
+  };
 }
 
 function buildDrizzleColumn(
@@ -284,9 +416,11 @@ function buildDrizzleColumn(
         pgImports.add('numeric');
         const precision = field.dbPrecision ?? 18;
         const scale = field.dbScale ?? 4;
-        base = `numeric(${colLit}, { precision: ${precision}, scale: ${scale} })`;
+        base =
+          `numeric(${colLit}, { precision: ${precision}, scale: ${scale} })`;
         const intDigits = Math.max(1, precision - scale);
-        zodBase = `z.string().regex(/^-?\\d{1,${intDigits}}(?:\\.\\d{1,${scale}})?$/)`;
+        zodBase =
+          `z.string().regex(/^-?\\d{1,${intDigits}}(?:\\.\\d{1,${scale}})?$/)`;
         pgType = `numeric(${precision},${scale})`;
         break;
       }
@@ -298,9 +432,12 @@ function buildDrizzleColumn(
         break;
       case 'DateTime':
         pgImports.add('timestamp');
-        base = `timestamp(${colLit}, { precision: 3, withTimezone: true })`;
+        base =
+          `timestamp(${colLit}, { precision: 3, withTimezone: ${field.isTimestamptz} })`;
         zodBase = 'z.iso.datetime({ precision: 3 })';
-        pgType = 'timestamp(3) with time zone';
+        pgType = field.isTimestamptz
+          ? 'timestamp(3) with time zone'
+          : 'timestamp(3) without time zone';
         break;
       case 'Json':
         pgImports.add('jsonb');
@@ -346,11 +483,9 @@ function buildDrizzleColumn(
   if (field.isId) base += '.primaryKey()';
   if (field.isUnique) base += '.unique()';
   if (!field.isOptional) base += '.notNull()';
-  if (field.defaultExpr === 'now()') {
-    base += '.defaultNow()';
-  } else if (field.defaultExpr === 'uuid()') {
-    base += '.defaultRandom()';
-  } else if (field.defaultExpr === 'cuid()') {
+  if (field.defaultExpr === 'now()') base += '.defaultNow()';
+  else if (field.defaultExpr === 'uuid()') base += '.defaultRandom()';
+  else if (field.defaultExpr === 'cuid()') {
     base += '.$defaultFn(() => crypto.randomUUID().replaceAll("-", ""))';
   } else if (field.defaultExpr === 'true' || field.defaultExpr === 'false') {
     base += `.default(${field.defaultExpr})`;
@@ -359,13 +494,8 @@ function buildDrizzleColumn(
   } else if (field.defaultExpr && /^-?\d+$/.test(field.defaultExpr)) {
     base += `.default(${field.defaultExpr})`;
   }
-  if (field.isUpdatedAt) {
-    base += '.defaultNow().$onUpdate(() => new Date())';
-  }
-
-  if (field.isOptional) {
-    zodBase += '.nullable()';
-  }
+  if (field.isUpdatedAt) base += '.defaultNow().$onUpdate(() => new Date())';
+  if (field.isOptional) zodBase += '.nullable()';
 
   return { drizzle: base, zod: zodBase, pgType };
 }
