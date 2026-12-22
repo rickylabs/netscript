@@ -34,6 +34,43 @@ export type {
   MysqlTargetOptions,
 };
 
+function raceWithSignal<T>(
+  work: Promise<T>,
+  signal: AbortSignal,
+  target: string,
+  onAbort: () => void,
+): Promise<T> {
+  if (signal.aborted) {
+    onAbort();
+    work.catch(() => {});
+    return Promise.reject(new DbError('db.connection.timeout', { target }));
+  }
+  return new Promise<T>((resolve, reject) => {
+    let settled = false;
+    const handleAbort = () => {
+      if (settled) return;
+      settled = true;
+      onAbort();
+      reject(new DbError('db.connection.timeout', { target }));
+    };
+    signal.addEventListener('abort', handleAbort, { once: true });
+    work.then(
+      (val) => {
+        if (settled) return;
+        settled = true;
+        signal.removeEventListener('abort', handleAbort);
+        resolve(val);
+      },
+      (err) => {
+        if (settled) return;
+        settled = true;
+        signal.removeEventListener('abort', handleAbort);
+        reject(err);
+      },
+    );
+  });
+}
+
 /** Create a validated MySQL target configuration. */
 export function createMysqlTarget(options: MysqlTargetOptions): MysqlTargetConfig {
   if (!options || typeof options !== 'object') {
@@ -186,7 +223,15 @@ export function buildMysqlDatabaseDefinition<
           let retire = false;
           try {
             client = await rt.pool.acquire(signal);
-            await client.query('SELECT 1 AS ok');
+            await raceWithSignal(
+              client.query('SELECT 1 AS ok', [], signal),
+              signal,
+              primaryTarget,
+              () => {
+                retire = true;
+                if (client) void client.destroy();
+              },
+            );
             return Object.freeze({
               target: primaryTarget,
               healthy: true as const,
@@ -291,18 +336,34 @@ export function buildMysqlDatabaseDefinition<
                       });
                     }
                   },
-                  runNested: <R>(nested: () => Promise<R>): Promise<R> => {
+                  onAbort: () => {
+                    retire = true;
+                  },
+                  runNested: <R>(nested: (txDb: TDriverDb) => Promise<R>): Promise<R> => {
                     if (rt.scope.current()) {
-                      return runMysqlTransaction(rt, [descriptor.id], () => nested(), { signal });
+                      return runMysqlTransaction(
+                        rt,
+                        [descriptor.id],
+                        (nestedTx) =>
+                          nested(
+                            unwrapMysqlDrizzle<TDriverDb>(handle, descriptor, nestedTx, {
+                              operationName: execOpts?.operationName,
+                            }),
+                          ),
+                        { signal, operationName: execOpts?.operationName },
+                      );
                     }
                     return runMysqlTransactionOnClient(
                       rt,
                       client,
                       [descriptor.id],
-                      () => nested(),
-                      {
-                        signal,
-                      },
+                      (nestedTx) =>
+                        nested(
+                          unwrapMysqlDrizzle<TDriverDb>(handle, descriptor, nestedTx, {
+                            operationName: execOpts?.operationName,
+                          }),
+                        ),
+                      { signal, operationName: execOpts?.operationName },
                     ).then(
                       (res) => {
                         if (res.retire) retire = true;

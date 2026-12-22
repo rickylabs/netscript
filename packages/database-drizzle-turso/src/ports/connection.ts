@@ -17,17 +17,19 @@ export interface TursoConnectionPort {
     sqlText: string,
     params: readonly unknown[],
     rowMode?: 'array' | 'object',
+    signal?: AbortSignal,
   ): Promise<unknown[]>;
   /** Execute a statement returning at most one row (array or object mode). */
   get(
     sqlText: string,
     params: readonly unknown[],
     rowMode?: 'array' | 'object',
+    signal?: AbortSignal,
   ): Promise<unknown | undefined>;
   /** Execute a mutation statement returning driver metadata. */
-  run(sqlText: string, params: readonly unknown[]): Promise<unknown>;
+  run(sqlText: string, params: readonly unknown[], signal?: AbortSignal): Promise<unknown>;
   /** Execute one raw SQL statement (DDL or transaction control). */
-  exec(sqlText: string): Promise<void>;
+  exec(sqlText: string, signal?: AbortSignal): Promise<void>;
   /** Serialize an async critical section (e.g. a transaction) exclusively on this connection. */
   withExclusive<T>(
     work: (exclusive: TursoConnectionPort) => Promise<T>,

@@ -15,7 +15,7 @@ export interface TursoDispatchGuard {
   readonly telemetry?: DbInstrumentation;
   readonly operationName?: string;
   assertActive(): void;
-  runNested<T>(work: () => Promise<T>): Promise<T>;
+  runNested<T>(work: (txDb: SqliteRemoteDatabase) => Promise<T>): Promise<T>;
 }
 
 function classifySqlOperation(sqlText: string): DbQueryContext['operation'] {
@@ -36,10 +36,45 @@ function hasWhereClause(sqlText: string): boolean {
   return /\bWHERE\b/i.test(sqlText);
 }
 
+function raceWithAbort<T>(
+  work: Promise<T>,
+  signal: AbortSignal,
+  target: string,
+  space: string,
+): Promise<T> {
+  if (signal.aborted) {
+    work.catch(() => {});
+    return Promise.reject(new DbError('db.connection.timeout', { target, space }));
+  }
+  return new Promise<T>((resolve, reject) => {
+    let settled = false;
+    const onAbort = () => {
+      if (settled) return;
+      settled = true;
+      reject(new DbError('db.connection.timeout', { target, space }));
+    };
+    signal.addEventListener('abort', onAbort, { once: true });
+    work.then(
+      (value) => {
+        if (settled) return;
+        settled = true;
+        signal.removeEventListener('abort', onAbort);
+        resolve(value);
+      },
+      (error) => {
+        if (settled) return;
+        settled = true;
+        signal.removeEventListener('abort', onAbort);
+        reject(error);
+      },
+    );
+  });
+}
+
 /**
  * Wrap a `TursoConnectionPort` in a lifetime-fenced async `SqliteRemoteDatabase`
- * via `drizzle-orm/sqlite-proxy`, with hooks, sanitized `DbError` mapping, and nested
- * savepoint transaction routing.
+ * via `drizzle-orm/sqlite-proxy`, with hooks, telemetry observation, abort racing,
+ * sanitized `DbError` mapping, and nested savepoint transaction routing.
  */
 export function createGuardedTursoDatabase(
   connection: TursoConnectionPort,
@@ -56,8 +91,15 @@ export function createGuardedTursoDatabase(
     };
     guard.hooks?.query('beforeQuery', baseCtx);
     const start = performance.now();
+    const run = () => raceWithAbort(exec(), guard.signal, guard.target, guard.space);
     try {
-      const result = await exec();
+      const result = guard.telemetry && guard.operationName
+        ? await guard.telemetry.observe(
+          guard.operationName,
+          { rlsActive: false, txDepth: guard.txDepth },
+          run,
+        )
+        : await run();
       guard.hooks?.query('afterQuery', { ...baseCtx, durationMs: performance.now() - start });
       return result;
     } catch (error) {
@@ -86,7 +128,10 @@ export function createGuardedTursoDatabase(
     params: unknown[],
     rowMode?: 'array' | 'object',
   ): Promise<unknown[] | Record<string, unknown> | undefined> {
-    return dispatch(sqlText, () => connection.get(sqlText, params, rowMode ?? 'array')) as Promise<
+    return dispatch(
+      sqlText,
+      () => connection.get(sqlText, params, rowMode ?? 'array', guard.signal),
+    ) as Promise<
       unknown[] | Record<string, unknown> | undefined
     >;
   }
@@ -107,7 +152,10 @@ export function createGuardedTursoDatabase(
     params: unknown[],
     rowMode?: 'array' | 'object',
   ): Promise<unknown[][] | Record<string, unknown>[]> {
-    return dispatch(sqlText, () => connection.all(sqlText, params, rowMode ?? 'array')) as Promise<
+    return dispatch(
+      sqlText,
+      () => connection.all(sqlText, params, rowMode ?? 'array', guard.signal),
+    ) as Promise<
       unknown[][] | Record<string, unknown>[]
     >;
   }
@@ -116,7 +164,7 @@ export function createGuardedTursoDatabase(
     get: getRow,
     all: allRows,
     run(sqlText: string, params: unknown[]) {
-      return dispatch(sqlText, () => connection.run(sqlText, params));
+      return dispatch(sqlText, () => connection.run(sqlText, params, guard.signal));
     },
   });
 
@@ -130,7 +178,7 @@ export function createGuardedTursoDatabase(
           space: guard.space,
         });
       }
-      return guard.runNested(() => fn(db));
+      return guard.runNested((txDb) => fn(txDb));
     },
   });
 

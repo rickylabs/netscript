@@ -27,6 +27,8 @@ export interface MssqlMigrationStoreOptions {
   readonly connection: string | (() => string);
   /** Lock wait timeout in milliseconds for `sp_getapplock`. Defaults to `30000`. */
   readonly lockTimeoutMs?: number;
+  /** Per-request timeout in milliseconds for migration DDL and locks. Defaults to `120000`. */
+  readonly requestTimeoutMs?: number;
   /** Optional custom catalog verification hook. */
   readonly matchesCatalog?: (
     namespace: string,
@@ -62,8 +64,21 @@ async function inspectWithPool(
   const catReq = pool.request();
   catReq.input('schemaName', safeNs);
   const catRes = await catReq.query<Record<string, unknown>>(
-    `SELECT o.name AS obj, o.type_desc AS kind,
-            c.name AS col, TYPE_NAME(c.user_type_id) AS typ, c.is_nullable AS nullable
+    `SELECT o.name AS rel, o.name AS obj, o.type_desc AS kind,
+            c.name AS col,
+            CASE
+              WHEN TYPE_NAME(c.user_type_id) IN (N'nvarchar', N'nchar') THEN
+                TYPE_NAME(c.user_type_id) + N'(' + CASE WHEN c.max_length = -1 THEN N'max' ELSE CAST(c.max_length / 2 AS nvarchar(16)) END + N')'
+              WHEN TYPE_NAME(c.user_type_id) IN (N'varchar', N'char', N'varbinary', N'binary') THEN
+                TYPE_NAME(c.user_type_id) + N'(' + CASE WHEN c.max_length = -1 THEN N'max' ELSE CAST(c.max_length AS nvarchar(16)) END + N')'
+              WHEN TYPE_NAME(c.user_type_id) IN (N'decimal', N'numeric') THEN
+                TYPE_NAME(c.user_type_id) + N'(' + CAST(c.precision AS nvarchar(16)) + N',' + CAST(c.scale AS nvarchar(16)) + N')'
+              WHEN TYPE_NAME(c.user_type_id) IN (N'datetime2', N'datetimeoffset', N'time') THEN
+                TYPE_NAME(c.user_type_id) + N'(' + CAST(c.scale AS nvarchar(16)) + N')'
+              ELSE TYPE_NAME(c.user_type_id)
+            END AS typ,
+            c.is_nullable AS nullable,
+            CASE WHEN c.is_nullable = 0 THEN 1 ELSE 0 END AS not_null
        FROM sys.schemas s
        LEFT JOIN sys.objects o
          ON o.schema_id = s.schema_id
@@ -130,7 +145,11 @@ export function createMssqlMigrationStore(
   const target = targetIdentifier(options.target);
   const settings = resolveMssqlConnection(options.connection, target);
   const lockTimeoutMs = Math.max(1000, Math.floor(options.lockTimeoutMs ?? 30000));
-  const readPoolPort = createMssqlPool({ target, settings, max: 2 });
+  const requestTimeoutMs = Math.max(
+    lockTimeoutMs + 30_000,
+    Math.floor(options.requestTimeoutMs ?? 120_000),
+  );
+  const readPoolPort = createMssqlPool({ target, settings, max: 2, requestTimeoutMs });
 
   return {
     target,
@@ -156,8 +175,14 @@ export function createMssqlMigrationStore(
       checkAborted(signal);
       const resource = await mssqlLockResource(target);
       // Dedicated single-connection pool guarantees Session-owner sp_getapplock affinity.
-      const lockPoolPort = createMssqlPool({ target, settings, max: 1, min: 1 });
-      await lockPoolPort.ensureConnected();
+      const lockPoolPort = createMssqlPool({
+        target,
+        settings,
+        max: 1,
+        min: 1,
+        requestTimeoutMs,
+      });
+      await lockPoolPort.ensureConnected(signal);
       const lockPool = lockPoolPort.rawPool as mssql.ConnectionPool;
       let lockHeld = false;
 
@@ -165,15 +190,20 @@ export function createMssqlMigrationStore(
         const lockReq = lockPool.request();
         lockReq.input('resource', resource);
         lockReq.input('timeoutMs', lockTimeoutMs);
-        const lockRes = await lockReq.query<{ readonly rc: number }>(
-          `DECLARE @rc INT;
-           EXEC @rc = sp_getapplock
-             @Resource = @resource,
-             @LockMode = 'Exclusive',
-             @LockOwner = 'Session',
-             @LockTimeout = @timeoutMs;
-           SELECT @rc AS rc;`,
-        );
+        let lockRes: mssql.IResult<{ readonly rc: number }>;
+        try {
+          lockRes = await lockReq.query<{ readonly rc: number }>(
+            `DECLARE @rc INT;
+             EXEC @rc = sp_getapplock
+               @Resource = @resource,
+               @LockMode = 'Exclusive',
+               @LockOwner = 'Session',
+               @LockTimeout = @timeoutMs;
+             SELECT @rc AS rc;`,
+          );
+        } catch (error) {
+          throw mapMssqlError(error, { target });
+        }
         const rc = Number(lockRes.recordset[0]?.rc ?? -999);
         if (rc < 0) {
           throw new DbError(
@@ -202,7 +232,11 @@ export function createMssqlMigrationStore(
             const safeNs = mssqlIdentifier(step.namespace, 'schema');
             const quotedNs = quoteIdent(safeNs, 'schema');
             const tx = new mssql.Transaction(lockPool);
-            await tx.begin();
+            try {
+              await tx.begin();
+            } catch (error) {
+              throw mapMssqlError(error, { target });
+            }
             let commitPhase = false;
             try {
               // Ensure schema exists inside the atomic DDL transaction.

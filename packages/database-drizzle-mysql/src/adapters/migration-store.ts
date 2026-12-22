@@ -54,8 +54,9 @@ async function inspectWithClient(
   const likePattern = `${safeNs.replaceAll('_', '\\_')}%`;
 
   const catalogRows = await client.query<Record<string, unknown>>(
-    `SELECT t.TABLE_NAME AS tbl, t.TABLE_TYPE AS kind,
-            c.COLUMN_NAME AS col, c.COLUMN_TYPE AS typ, c.IS_NULLABLE AS nullable
+    `SELECT t.TABLE_NAME AS rel, t.TABLE_TYPE AS kind,
+            c.COLUMN_NAME AS col, c.COLUMN_TYPE AS typ,
+            CASE WHEN c.IS_NULLABLE = 'NO' THEN 1 ELSE 0 END AS not_null
        FROM information_schema.TABLES t
        LEFT JOIN information_schema.COLUMNS c
          ON c.TABLE_SCHEMA = t.TABLE_SCHEMA AND c.TABLE_NAME = t.TABLE_NAME
@@ -181,6 +182,7 @@ export function createMysqlMigrationStore(
         const lockRows = await client.query<{ readonly acquired: number | null }>(
           'SELECT GET_LOCK(?, ?) AS acquired',
           [lockName, lockTimeoutSeconds],
+          signal,
         );
         if (Number(lockRows[0]?.acquired ?? 0) !== 1) {
           throw new DbError('db.connection.timeout', { target });
@@ -188,8 +190,12 @@ export function createMysqlMigrationStore(
         lockHeld = true;
 
         const session: MigrationSession = {
-          inspect(namespace: string): Promise<MigrationState> {
-            return inspectWithClient(client, namespace, options.matchesCatalog);
+          async inspect(namespace: string): Promise<MigrationState> {
+            try {
+              return await inspectWithClient(client, namespace, options.matchesCatalog);
+            } catch (error) {
+              throw mapMysqlError(error, { target });
+            }
           },
           extension(_req: ExtensionRequirement): Promise<ExtensionState | undefined> {
             return Promise.resolve(undefined);
@@ -201,28 +207,40 @@ export function createMysqlMigrationStore(
             checkAborted(stepSignal);
             const journalTable = journalTableName(step.namespace);
             const quoted = quoteIdent(journalTable, 'journal table');
-            await client.query(
-              `CREATE TABLE IF NOT EXISTS ${quoted} (
-                seq BIGINT AUTO_INCREMENT PRIMARY KEY,
-                id VARCHAR(128) NOT NULL UNIQUE,
-                digest CHAR(64) NOT NULL,
-                status ENUM('pending', 'applied') NOT NULL DEFAULT 'pending',
-                applied_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
-              )`,
-            );
-            // Record pending intent BEFORE executing implicit-commit DDL statements.
-            await client.query(
-              `INSERT INTO ${quoted} (id, digest, status) VALUES (?, ?, 'pending')`,
-              [step.id, step.digest],
-            );
+            try {
+              await client.query(
+                `CREATE TABLE IF NOT EXISTS ${quoted} (
+                  seq BIGINT AUTO_INCREMENT PRIMARY KEY,
+                  id VARCHAR(128) NOT NULL UNIQUE,
+                  digest CHAR(64) NOT NULL,
+                  status ENUM('pending', 'applied') NOT NULL DEFAULT 'pending',
+                  applied_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
+                )`,
+                [],
+                stepSignal,
+              );
+              // Record pending intent BEFORE executing implicit-commit DDL statements.
+              await client.query(
+                `INSERT INTO ${quoted} (id, digest, status) VALUES (?, ?, 'pending')`,
+                [step.id, step.digest],
+                stepSignal,
+              );
+            } catch (error) {
+              if (stepSignal?.aborted) {
+                retire = true;
+                throw new DOMException('Migration cancelled.', 'AbortError');
+              }
+              throw mapMysqlError(error, { target });
+            }
             try {
               for (const stmt of step.statements) {
                 checkAborted(stepSignal);
-                await client.query(stmt);
+                await client.query(stmt, [], stepSignal);
               }
               await client.query(
                 `UPDATE ${quoted} SET status = 'applied', applied_at = CURRENT_TIMESTAMP(3) WHERE id = ?`,
                 [step.id],
+                stepSignal,
               );
             } catch (error) {
               // Because prior DDL statements may have implicitly committed, leave status='pending'
@@ -244,7 +262,8 @@ export function createMysqlMigrationStore(
         if (signal?.aborted || client.closed || client.inTransaction) {
           retire = true;
         }
-        throw error;
+        if (error instanceof DOMException && error.name === 'AbortError') throw error;
+        throw mapMysqlError(error, { target });
       } finally {
         if (lockHeld && !retire && !signal?.aborted && !client.closed) {
           try {

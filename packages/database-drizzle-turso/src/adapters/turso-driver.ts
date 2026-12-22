@@ -28,12 +28,61 @@ interface RawTursoBackend {
   close(): Promise<void>;
 }
 
+async function ensureParentDir(location: string): Promise<void> {
+  if (location === ':memory:' || location.startsWith('file:')) return;
+  const slash = Math.max(location.lastIndexOf('/'), location.lastIndexOf('\\'));
+  if (slash <= 0) return;
+  const dir = location.slice(0, slash);
+  if (!dir || dir === '.' || /^[a-zA-Z]:$/.test(dir)) return;
+  try {
+    await Deno.mkdir(dir, { recursive: true });
+  } catch {
+    // Let the underlying Turso open surface missing-directory or permission errors.
+  }
+}
+
+function raceWithAbort<T>(
+  work: Promise<T>,
+  signal: AbortSignal | undefined,
+  target: string,
+): Promise<T> {
+  if (!signal) return work;
+  if (signal.aborted) {
+    work.catch(() => {});
+    return Promise.reject(new DbError('db.connection.timeout', { target }));
+  }
+  return new Promise<T>((resolve, reject) => {
+    let settled = false;
+    const onAbort = () => {
+      if (settled) return;
+      settled = true;
+      reject(new DbError('db.connection.timeout', { target }));
+    };
+    signal.addEventListener('abort', onAbort, { once: true });
+    work.then(
+      (value) => {
+        if (settled) return;
+        settled = true;
+        signal.removeEventListener('abort', onAbort);
+        resolve(value);
+      },
+      (error) => {
+        if (settled) return;
+        settled = true;
+        signal.removeEventListener('abort', onAbort);
+        reject(error);
+      },
+    );
+  });
+}
+
 async function openLocalBackend(config: {
   readonly target: string;
   readonly location: string;
   readonly busyTimeoutMs?: number;
   readonly multiprocessWal?: boolean;
 }): Promise<RawTursoBackend> {
+  await ensureParentDir(config.location);
   const mod = await import('@tursodatabase/database');
   const isMemory = config.location === ':memory:';
   const opts: Parameters<typeof mod.connect>[1] = !isMemory && config.multiprocessWal !== false
@@ -75,6 +124,7 @@ async function openSyncBackend(config: {
   readonly authToken?: string;
   readonly pullOnConnect?: boolean;
 }): Promise<RawTursoBackend> {
+  await ensureParentDir(config.location);
   const mod = await import('@tursodatabase/sync');
   const db = await mod.connect({
     path: config.location,
@@ -237,16 +287,26 @@ export async function openTursoConnection(config: {
     queue = new Promise<void>((resolve) => {
       release = resolve;
     });
-    return previous.then(async () => {
+    const run = previous.then(async () => {
       try {
         if (signal?.aborted) {
           throw new DbError('db.connection.timeout', { target: config.target });
         }
-        return await work();
+        return await raceWithAbort(work(), signal, config.target);
       } finally {
         release();
       }
     });
+    return raceWithAbort(run, signal, config.target);
+  }
+
+  async function runMapped<T>(work: () => Promise<T>, signal?: AbortSignal): Promise<T> {
+    assertOpen();
+    try {
+      return await raceWithAbort(work(), signal, config.target);
+    } catch (error) {
+      throw mapTursoError(error, { target: config.target });
+    }
   }
 
   const exclusiveView: TursoConnectionPort = {
@@ -262,24 +322,23 @@ export async function openTursoConnection(config: {
     set inTransaction(value: boolean) {
       inTransaction = value;
     },
-    all(sqlText, params, rowMode = 'array') {
-      assertOpen();
-      return backend.all(sqlText, normalizeParams(params), rowMode);
+    all(sqlText, params, rowMode = 'array', signal) {
+      return runMapped(() => backend.all(sqlText, normalizeParams(params), rowMode), signal);
     },
-    get(sqlText, params, rowMode = 'array') {
-      assertOpen();
-      return backend.get(sqlText, normalizeParams(params), rowMode);
+    get(sqlText, params, rowMode = 'array', signal) {
+      return runMapped(() => backend.get(sqlText, normalizeParams(params), rowMode), signal);
     },
-    run(sqlText, params) {
-      assertOpen();
-      return backend.run(sqlText, normalizeParams(params));
+    run(sqlText, params, signal) {
+      return runMapped(() => backend.run(sqlText, normalizeParams(params)), signal);
     },
-    exec(sqlText) {
-      assertOpen();
-      return backend.exec(sqlText);
+    exec(sqlText, signal) {
+      return runMapped(() => backend.exec(sqlText), signal);
     },
-    withExclusive<T>(work: (exclusive: TursoConnectionPort) => Promise<T>): Promise<T> {
-      return work(exclusiveView);
+    withExclusive<T>(
+      work: (exclusive: TursoConnectionPort) => Promise<T>,
+      signal?: AbortSignal,
+    ): Promise<T> {
+      return raceWithAbort(work(exclusiveView), signal, config.target);
     },
     async close() {
       if (!closed) {
@@ -315,29 +374,26 @@ export async function openTursoConnection(config: {
     set inTransaction(value: boolean) {
       inTransaction = value;
     },
-    all(sqlText, params, rowMode = 'array') {
-      return enqueue(() => {
-        assertOpen();
-        return backend.all(sqlText, normalizeParams(params), rowMode);
-      });
+    all(sqlText, params, rowMode = 'array', signal) {
+      return enqueue(
+        () => runMapped(() => backend.all(sqlText, normalizeParams(params), rowMode), signal),
+        signal,
+      );
     },
-    get(sqlText, params, rowMode = 'array') {
-      return enqueue(() => {
-        assertOpen();
-        return backend.get(sqlText, normalizeParams(params), rowMode);
-      });
+    get(sqlText, params, rowMode = 'array', signal) {
+      return enqueue(
+        () => runMapped(() => backend.get(sqlText, normalizeParams(params), rowMode), signal),
+        signal,
+      );
     },
-    run(sqlText, params) {
-      return enqueue(() => {
-        assertOpen();
-        return backend.run(sqlText, normalizeParams(params));
-      });
+    run(sqlText, params, signal) {
+      return enqueue(
+        () => runMapped(() => backend.run(sqlText, normalizeParams(params)), signal),
+        signal,
+      );
     },
-    exec(sqlText) {
-      return enqueue(() => {
-        assertOpen();
-        return backend.exec(sqlText);
-      });
+    exec(sqlText, signal) {
+      return enqueue(() => runMapped(() => backend.exec(sqlText), signal), signal);
     },
     withExclusive<T>(
       work: (exclusive: TursoConnectionPort) => Promise<T>,

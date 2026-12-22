@@ -159,8 +159,10 @@ function isGoBatchLine(sql: string, index: number): number {
  * Split bundled SQL statements according to dialect lexing rules.
  *
  * - `'postgres'`: delegates to {@link splitPostgresSql}.
- * - `'mysql'`: preserves backtick identifiers, backslash-escaped strings, `#` and `--` comments.
- * - `'mssql'`: preserves `[...]` bracket identifiers, `N'...'` literals, and `GO` batch lines.
+ * - `'mysql'`: preserves backtick identifiers, backslash-escaped strings, `#` and `--` comments,
+ *   and compound `BEGIN ... END` / `CASE ... END` blocks.
+ * - `'mssql'`: preserves `[...]` bracket identifiers, `N'...'` literals, `GO` batch lines,
+ *   `BEGIN ... END` blocks, and T-SQL `DECLARE` variable batches until `GO` or breakpoint.
  * - `'sqlite'` / `'turso'`: preserves compound `CREATE TRIGGER ... BEGIN ... END` blocks.
  *
  * @param dialect Target SQL dialect.
@@ -182,16 +184,27 @@ export function splitSqlForDialect(
   let start = 0;
   let i = 0;
   let code = false;
-  let inTriggerCreate = false;
-  let triggerBlockDepth = 0;
+  let inCompoundDef = false;
+  let blockDepth = 0;
+  let mssqlHasDeclare = false;
   const statementWords: string[] = [];
+
+  const peekNextKeywordToken = (from: number): { readonly word: string; readonly next: number } => {
+    let k = from;
+    while (k < sql.length && /\s/.test(sql[k])) k++;
+    if (k < sql.length && continuation.test(sql[k])) {
+      return nextWord(sql, k);
+    }
+    return { word: '', next: from };
+  };
 
   const flush = (end: number, next: number) => {
     if (code) result.push(sql.slice(start, end).trim());
     start = next;
     code = false;
-    inTriggerCreate = false;
-    triggerBlockDepth = 0;
+    inCompoundDef = false;
+    blockDepth = 0;
+    mssqlHasDeclare = false;
     statementWords.length = 0;
   };
 
@@ -205,13 +218,13 @@ export function splitSqlForDialect(
       }
     }
     const c = sql[i];
-    if (c === ';' && triggerBlockDepth === 0) {
+    if (c === ';' && blockDepth === 0 && !mssqlHasDeclare) {
       flush(i, i + 1);
       i++;
     } else if (sql.startsWith('--', i)) {
       const next = lineEnd(sql, i);
       if (
-        triggerBlockDepth === 0 &&
+        blockDepth === 0 &&
         sql.startsWith(breakpoint, i) &&
         sql.slice(i, next).trimEnd() === breakpoint
       ) {
@@ -238,31 +251,83 @@ export function splitSqlForDialect(
         c === '[' && (dialect === 'mssql' || dialect === 'sqlite' || dialect === 'turso')
       ) {
         i = bracketIdent(sql, i);
-      } else if ((dialect === 'sqlite' || dialect === 'turso') && continuation.test(c)) {
+      } else if (continuation.test(c)) {
         const { word, next } = nextWord(sql, i);
-        if (statementWords.length < 4) {
+        let nextPos = next;
+        if (statementWords.length < 12) {
           statementWords.push(word);
-          if (
-            statementWords[0] === 'CREATE' &&
-            (statementWords[1] === 'TRIGGER' ||
-              ((statementWords[1] === 'TEMP' || statementWords[1] === 'TEMPORARY') &&
-                statementWords[2] === 'TRIGGER'))
-          ) {
-            inTriggerCreate = true;
+          if (dialect === 'sqlite' || dialect === 'turso') {
+            if (
+              statementWords[0] === 'CREATE' &&
+              (statementWords[1] === 'TRIGGER' ||
+                ((statementWords[1] === 'TEMP' || statementWords[1] === 'TEMPORARY') &&
+                  statementWords[2] === 'TRIGGER'))
+            ) {
+              inCompoundDef = true;
+            }
+          } else if (dialect === 'mysql') {
+            if (
+              statementWords[0] === 'CREATE' &&
+              (statementWords.includes('TRIGGER') ||
+                statementWords.includes('PROCEDURE') ||
+                statementWords.includes('FUNCTION') ||
+                statementWords.includes('EVENT'))
+            ) {
+              inCompoundDef = true;
+            }
           }
         }
-        if (inTriggerCreate) {
-          if (word === 'BEGIN' || word === 'CASE') triggerBlockDepth++;
-          else if (word === 'END' && triggerBlockDepth > 0) triggerBlockDepth--;
+        if (dialect === 'mssql') {
+          if (word === 'DECLARE') {
+            mssqlHasDeclare = true;
+          } else if (word === 'BEGIN') {
+            const after = peekNextKeywordToken(next).word;
+            if (
+              after !== 'TRAN' &&
+              after !== 'TRANSACTION' &&
+              after !== 'DISTRIBUTED' &&
+              after !== 'DIALOG' &&
+              after !== 'CONVERSATION'
+            ) {
+              blockDepth++;
+            }
+          } else if (word === 'CASE') {
+            blockDepth++;
+          } else if (word === 'END' && blockDepth > 0) {
+            blockDepth--;
+          }
+        } else if (inCompoundDef) {
+          if (word === 'BEGIN' || word === 'CASE') {
+            const after = peekNextKeywordToken(next).word;
+            if (word === 'CASE' || (after !== 'WORK' && after !== 'TRANSACTION')) {
+              blockDepth++;
+            }
+          } else if (word === 'END' && blockDepth > 0) {
+            const after = peekNextKeywordToken(next);
+            if (
+              dialect === 'mysql' &&
+              (after.word === 'IF' ||
+                after.word === 'LOOP' ||
+                after.word === 'WHILE' ||
+                after.word === 'REPEAT')
+            ) {
+              nextPos = after.next;
+            } else {
+              blockDepth--;
+              if (dialect === 'mysql' && after.word === 'CASE') {
+                nextPos = after.next;
+              }
+            }
+          }
         }
-        i = next;
+        i = nextPos;
       } else {
         i++;
       }
     }
   }
-  if (triggerBlockDepth > 0) {
-    throw new SyntaxError('Unterminated SQLite trigger BEGIN...END block.');
+  if (blockDepth > 0) {
+    throw new SyntaxError(`Unterminated ${dialect} BEGIN...END block.`);
   }
   flush(sql.length, sql.length);
   return Object.freeze(result);

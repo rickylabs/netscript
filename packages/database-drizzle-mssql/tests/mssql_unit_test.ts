@@ -1,6 +1,8 @@
-import { assertEquals, assertThrows } from '@std/assert';
+import { assertEquals, assertRejects, assertThrows } from '@std/assert';
 import { DbError } from '@netscript/database/contracts';
 import { defineDbSpace as coreDefineDbSpace } from '@netscript/database-drizzle';
+import { instrument } from '@netscript/database-drizzle/telemetry';
+import { sql } from 'drizzle-orm';
 import {
   defineDatabase,
   defineDbSpace,
@@ -9,7 +11,10 @@ import {
   mssql,
   mssqlCapabilities,
 } from '../mod.ts';
+import { createGuardedMssqlDatabase } from '../src/adapters/guarded-connection.ts';
+import { buildMssqlDatabaseDefinition } from '../src/application/database.ts';
 import { parseMssqlConnection } from '../src/domain/capabilities.ts';
+import type { MssqlPoolPort, MssqlTransactionPort } from '../src/ports/pool.ts';
 
 Deno.test('mssqlCapabilities reports exact SQL Server capability profile', () => {
   assertEquals(mssqlCapabilities, {
@@ -117,4 +122,191 @@ Deno.test('defineDatabase refuses non-mssql spaces and PG-only policies', () => 
   );
   assertEquals(err.code, 'db.capability.unsupported');
   assertThrows(() => defineDbSpace('orders', { schema: {}, rls: { enabled: true } }), DbError);
+});
+
+Deno.test('execute(d => d.transaction) binds tx handle, rolls back, sanitizes errors, respects abort, and records telemetry', async () => {
+  const space = defineDbSpace('orders', { schema: {} });
+  const events: string[] = [];
+  let retiredCount = 0;
+  let observedRequestTimeoutMs: number | undefined;
+  let failRollback = false;
+  let failBegin = false;
+  let hangHealth = false;
+
+  const makeFakeReq = (label: string) => ({
+    input() {
+      return this;
+    },
+    cancel() {
+      events.push(`${label}:cancel`);
+    },
+    query(sqlText: string) {
+      events.push(`${label}:query:${sqlText}`);
+      if (hangHealth && sqlText.includes('SELECT 1')) {
+        return new Promise(() => {});
+      }
+      return Promise.resolve({ recordset: [{ ok: 1 }], rowsAffected: [1] });
+    },
+    batch(sqlText: string) {
+      events.push(`${label}:batch:${sqlText}`);
+      return Promise.resolve({ recordset: [], rowsAffected: [0] });
+    },
+  });
+
+  const fakePool: MssqlPoolPort = {
+    rawPool: { request: () => makeFakeReq('pool') },
+    get closed() {
+      return false;
+    },
+    ensureConnected() {
+      return Promise.resolve();
+    },
+    query(sqlText, _params, signal) {
+      if (hangHealth && sqlText.includes('SELECT 1')) {
+        return new Promise((_resolve, reject) => {
+          signal?.addEventListener('abort', () => reject(new Error('aborted')), { once: true });
+        });
+      }
+      return Promise.resolve([{ ok: 1 }] as never);
+    },
+    beginTransaction() {
+      if (failBegin) {
+        return Promise.reject(new Error('Login failed for user sa at 10.0.0.9 SELECT secret'));
+      }
+      let active = true;
+      const txPort: MssqlTransactionPort = {
+        rawHandle: { request: () => makeFakeReq('tx') },
+        get active() {
+          return active;
+        },
+        batch(sqlText) {
+          events.push(`tx:batch:${sqlText}`);
+          return Promise.resolve([]);
+        },
+        commit() {
+          active = false;
+          events.push('tx:commit');
+          return Promise.resolve();
+        },
+        rollback() {
+          if (failRollback) {
+            return Promise.reject(new Error('EREQINPROG'));
+          }
+          active = false;
+          events.push('tx:rollback');
+          return Promise.resolve();
+        },
+        retire() {
+          active = false;
+          retiredCount++;
+          events.push('tx:retire');
+          return Promise.resolve();
+        },
+      };
+      events.push('tx:begin');
+      return Promise.resolve(txPort);
+    },
+    close() {
+      return Promise.resolve();
+    },
+  };
+
+  const telemetry = instrument({
+    target: 'main',
+    database: 'app',
+    operations: [
+      {
+        name: 'orders.tx',
+        operation: 'SELECT',
+        space: 'orders',
+        namespace: 'orders',
+        collection: 'items',
+      },
+    ],
+    meter: {
+      getMeter: () => ({
+        createHistogram: () => ({ record() {} }),
+        createObservableGauge: () => ({ addCallback() {}, removeCallback() {} }),
+      }),
+      forceFlush: () => {},
+    } as never,
+    tracer: {
+      startSpan: () => ({
+        setAttribute() {},
+        recordException() {},
+        setStatus() {},
+        end() {},
+      }),
+    },
+  });
+
+  const def = buildMssqlDatabaseDefinition(
+    {
+      targets: {
+        main: mssql({
+          connection:
+            'Server=127.0.0.1,1433;Database=app;User ID=sa;Password=secret;Encrypt=true;TrustServerCertificate=true',
+          requestTimeoutMs: 45_000,
+          telemetry,
+          defaultOperation: 'orders.tx',
+        }),
+      },
+      spaces: { main: [space] },
+    },
+    {
+      createPool(cfg) {
+        observedRequestTimeoutMs = cfg.requestTimeoutMs;
+        return fakePool;
+      },
+      createGuardedDb: createGuardedMssqlDatabase,
+    },
+  );
+
+  await using db = await def.connect();
+  assertEquals(observedRequestTimeoutMs, 45_000);
+
+  // B1: execute(d => d.transaction(fn)) routes inner query to `tx`, NOT `pool`, and rolls back on throw.
+  await assertRejects(
+    () =>
+      db.spaces.orders.execute((d) =>
+        d.transaction(async (txDb) => {
+          await txDb.execute(sql`SELECT 42 AS answer`);
+          throw new Error('force rollback');
+        })
+      ),
+    DbError,
+  );
+  assertEquals(events.includes('tx:begin'), true);
+  assertEquals(events.some((e) => e.startsWith('tx:query:SELECT 42')), true);
+  assertEquals(events.some((e) => e.startsWith('pool:query:SELECT 42')), false);
+  assertEquals(events.includes('tx:rollback'), true);
+
+  // N1: telemetry recorded the query.
+  assertEquals(db.snapshotMetrics().queries >= 1, true);
+
+  // B5: rollback failure retires the transaction connection instead of leaking it back open.
+  failRollback = true;
+  await assertRejects(
+    () => db.transaction(() => Promise.reject(new Error('boom'))),
+    DbError,
+  );
+  assertEquals(retiredCount, 1);
+  failRollback = false;
+
+  // B3: beginTransaction errors map to sanitized DbError (no raw creds/host/SQL).
+  failBegin = true;
+  const beginErr = await assertRejects(() => db.transaction(() => Promise.resolve(1)), DbError);
+  assertEquals(beginErr.message.includes('10.0.0.9'), false);
+  assertEquals(beginErr.message.includes('SELECT secret'), false);
+  failBegin = false;
+
+  // B4: checkHealth aborts promptly on timeoutMs even when underlying query hangs.
+  hangHealth = true;
+  const t0 = performance.now();
+  const report = await db.checkHealth({ timeoutMs: 30 });
+  assertEquals(report.healthy, false);
+  if (!report.healthy) assertEquals(report.code, 'db.connection.timeout');
+  assertEquals(performance.now() - t0 < 500, true);
+
+  await telemetry.shutdown();
 });

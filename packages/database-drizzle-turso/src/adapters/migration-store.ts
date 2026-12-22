@@ -64,56 +64,112 @@ function journalTableName(namespace: string): string {
 
 async function inspectWithConnection(
   conn: TursoConnectionPort,
+  target: string,
   namespace: string,
   matchesCatalog?: (namespace: string, rows: readonly Record<string, unknown>[]) => boolean,
 ): Promise<MigrationState> {
-  const safeNs = tursoNamespace(namespace);
-  const journalTable = journalTableName(safeNs);
-  const likePattern = `${safeNs.replaceAll('_', '\\_')}%`;
+  try {
+    const safeNs = tursoNamespace(namespace);
+    const journalTable = journalTableName(safeNs);
+    const likePattern = `${safeNs.replaceAll('_', '\\_')}%`;
 
-  const catalogRows = (await conn.all(
-    `SELECT type, name, tbl_name, sql
-       FROM sqlite_master
-      WHERE name LIKE ? ESCAPE '\\'
-        AND name <> ?
-      ORDER BY type ASC, name ASC`,
-    [likePattern, journalTable],
-    'object',
-  )) as Record<string, unknown>[];
-
-  const hasJournal = await conn.get(
-    `SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?`,
-    [journalTable],
-    'object',
-  );
-
-  let journal: readonly {
-    readonly id: string;
-    readonly digest: string;
-    readonly appliedAt: string;
-  }[] = Object.freeze([]);
-
-  if (hasJournal) {
-    const quoted = quoteIdent(journalTable, 'journal table');
-    const rows = (await conn.all(
-      `SELECT id, digest, applied_at FROM ${quoted} ORDER BY seq ASC, applied_at ASC, id ASC`,
-      [],
+    const masterRows = (await conn.all(
+      `SELECT type, name, tbl_name, sql
+         FROM sqlite_master
+        WHERE name LIKE ? ESCAPE '\\'
+          AND name <> ?
+        ORDER BY type ASC, name ASC`,
+      [likePattern, journalTable],
       'object',
-    )) as { readonly id: string; readonly digest: string; readonly applied_at: string }[];
-    journal = Object.freeze(
-      rows.map((row) =>
-        Object.freeze({
-          id: String(row.id),
-          digest: String(row.digest),
-          appliedAt: String(row.applied_at),
-        })
-      ),
-    );
-  }
+    )) as {
+      readonly type: string;
+      readonly name: string;
+      readonly tbl_name: string;
+      readonly sql: string | null;
+    }[];
 
-  const catalogDigest = await sha256Hex(JSON.stringify([safeNs, catalogRows]));
-  const matchesSchema = matchesCatalog ? matchesCatalog(safeNs, catalogRows) : true;
-  return Object.freeze({ catalogDigest, matchesSchema, journal });
+    const catalogRows: Record<string, unknown>[] = [];
+    for (const obj of masterRows) {
+      if (obj.type === 'table') {
+        const quotedTbl = quoteIdent(obj.name, 'table');
+        const cols = (await conn.all(
+          `PRAGMA table_info(${quotedTbl})`,
+          [],
+          'object',
+        )) as {
+          readonly name: string;
+          readonly type: string;
+          readonly notnull: number | bigint;
+          readonly pk: number | bigint;
+        }[];
+        if (cols.length === 0) {
+          catalogRows.push({
+            rel: obj.name,
+            kind: 'table',
+            col: null,
+            typ: null,
+            not_null: false,
+            sql: obj.sql,
+          });
+        } else {
+          for (const col of cols) {
+            catalogRows.push({
+              rel: obj.name,
+              kind: 'table',
+              col: String(col.name),
+              typ: String(col.type ?? ''),
+              not_null: Number(col.notnull ?? 0) !== 0 || Number(col.pk ?? 0) !== 0,
+            });
+          }
+        }
+      } else {
+        catalogRows.push({
+          rel: obj.name,
+          kind: obj.type,
+          col: null,
+          typ: null,
+          not_null: false,
+          sql: obj.sql,
+        });
+      }
+    }
+
+    const hasJournal = await conn.get(
+      `SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?`,
+      [journalTable],
+      'object',
+    );
+
+    let journal: readonly {
+      readonly id: string;
+      readonly digest: string;
+      readonly appliedAt: string;
+    }[] = Object.freeze([]);
+
+    if (hasJournal) {
+      const quoted = quoteIdent(journalTable, 'journal table');
+      const rows = (await conn.all(
+        `SELECT id, digest, applied_at FROM ${quoted} ORDER BY seq ASC, applied_at ASC, id ASC`,
+        [],
+        'object',
+      )) as { readonly id: string; readonly digest: string; readonly applied_at: string }[];
+      journal = Object.freeze(
+        rows.map((row) =>
+          Object.freeze({
+            id: String(row.id),
+            digest: String(row.digest),
+            appliedAt: String(row.applied_at),
+          })
+        ),
+      );
+    }
+
+    const catalogDigest = await sha256Hex(JSON.stringify([safeNs, catalogRows]));
+    const matchesSchema = matchesCatalog ? matchesCatalog(safeNs, catalogRows) : true;
+    return Object.freeze({ catalogDigest, matchesSchema, journal });
+  } catch (error) {
+    throw mapTursoError(error, { target });
+  }
 }
 
 /**
@@ -177,7 +233,7 @@ export function createTursoMigrationStore(
         });
       })().catch((error) => {
         connPromise = undefined;
-        throw error;
+        throw mapTursoError(error, { target });
       });
     }
     return connPromise;
@@ -187,7 +243,7 @@ export function createTursoMigrationStore(
     target,
     async inspect(namespace: string): Promise<MigrationState> {
       const conn = await getConnection();
-      return await inspectWithConnection(conn, namespace, options.matchesCatalog);
+      return await inspectWithConnection(conn, target, namespace, options.matchesCatalog);
     },
     extension(_req: ExtensionRequirement): Promise<ExtensionState | undefined> {
       return Promise.resolve(undefined);
@@ -197,78 +253,85 @@ export function createTursoMigrationStore(
       signal?: AbortSignal,
     ): Promise<T> {
       checkAborted(signal);
-      const conn = await getConnection();
-      return await conn.withExclusive(async (exclusive) => {
-        // Sync mode must verify remote primary reachability before executing DDL.
-        if (exclusive.mode === 'Sync' && exclusive.sync) {
-          await exclusive.sync.pull();
-        }
-        const beginSql = exclusive.mode === 'External' ? 'BEGIN' : 'BEGIN IMMEDIATE';
-        const session: MigrationSession = {
-          inspect(namespace: string): Promise<MigrationState> {
-            return inspectWithConnection(exclusive, namespace, options.matchesCatalog);
-          },
-          extension(_req: ExtensionRequirement): Promise<ExtensionState | undefined> {
-            return Promise.resolve(undefined);
-          },
-          install(): Promise<void> {
-            return Promise.reject(new DbError('db.capability.unsupported', { target }));
-          },
-          async commit(step: MigrationStep, stepSignal?: AbortSignal): Promise<void> {
-            checkAborted(stepSignal);
-            const journalTable = journalTableName(step.namespace);
-            const quoted = quoteIdent(journalTable, 'journal table');
-            let commitPhase = false;
-            try {
-              await exclusive.exec(beginSql);
-              exclusive.inTransaction = true;
-              await exclusive.exec(
-                `CREATE TABLE IF NOT EXISTS ${quoted} (
-                  seq INTEGER PRIMARY KEY AUTOINCREMENT,
-                  id TEXT NOT NULL UNIQUE,
-                  digest TEXT NOT NULL,
-                  applied_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
-                )`,
-              );
-              for (const stmt of step.statements) {
-                checkAborted(stepSignal);
-                await exclusive.exec(stmt);
-              }
-              await exclusive.run(
-                `INSERT INTO ${quoted} (id, digest) VALUES (?, ?)`,
-                [step.id, step.digest],
-              );
-              commitPhase = true;
-              await exclusive.exec('COMMIT');
-              exclusive.inTransaction = false;
-              if (exclusive.mode === 'Sync' && exclusive.sync) {
-                await exclusive.sync.push();
-              }
-            } catch (error) {
-              if (commitPhase) {
-                exclusive.inTransaction = false;
-                if (error instanceof DbError) throw error;
-                const mapped = mapTursoError(error, { target, commitPhase: true });
-                throw mapped.code === 'db.tx.unknown_commit_outcome'
-                  ? mapped
-                  : new DbError('db.tx.unknown_commit_outcome', { target });
-              }
-              if (exclusive.inTransaction) {
-                try {
-                  await exclusive.exec('ROLLBACK');
-                } finally {
-                  exclusive.inTransaction = false;
+      try {
+        const conn = await getConnection();
+        return await conn.withExclusive(async (exclusive) => {
+          // Sync mode must verify remote primary reachability before executing DDL.
+          if (exclusive.mode === 'Sync' && exclusive.sync) {
+            await exclusive.sync.pull();
+          }
+          const beginSql = exclusive.mode === 'External' ? 'BEGIN' : 'BEGIN IMMEDIATE';
+          const session: MigrationSession = {
+            inspect(namespace: string): Promise<MigrationState> {
+              return inspectWithConnection(exclusive, target, namespace, options.matchesCatalog);
+            },
+            extension(_req: ExtensionRequirement): Promise<ExtensionState | undefined> {
+              return Promise.resolve(undefined);
+            },
+            install(): Promise<void> {
+              return Promise.reject(new DbError('db.capability.unsupported', { target }));
+            },
+            async commit(step: MigrationStep, stepSignal?: AbortSignal): Promise<void> {
+              checkAborted(stepSignal);
+              const journalTable = journalTableName(step.namespace);
+              const quoted = quoteIdent(journalTable, 'journal table');
+              let commitPhase = false;
+              try {
+                await exclusive.exec(beginSql, stepSignal);
+                exclusive.inTransaction = true;
+                await exclusive.exec(
+                  `CREATE TABLE IF NOT EXISTS ${quoted} (
+                    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+                    id TEXT NOT NULL UNIQUE,
+                    digest TEXT NOT NULL,
+                    applied_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+                  )`,
+                  stepSignal,
+                );
+                for (const stmt of step.statements) {
+                  checkAborted(stepSignal);
+                  await exclusive.exec(stmt, stepSignal);
                 }
+                await exclusive.run(
+                  `INSERT INTO ${quoted} (id, digest) VALUES (?, ?)`,
+                  [step.id, step.digest],
+                  stepSignal,
+                );
+                commitPhase = true;
+                await exclusive.exec('COMMIT', stepSignal);
+                exclusive.inTransaction = false;
+                if (exclusive.mode === 'Sync' && exclusive.sync) {
+                  await exclusive.sync.push();
+                }
+              } catch (error) {
+                if (commitPhase) {
+                  exclusive.inTransaction = false;
+                  if (error instanceof DbError) throw error;
+                  const mapped = mapTursoError(error, { target, commitPhase: true });
+                  throw mapped.code === 'db.tx.unknown_commit_outcome'
+                    ? mapped
+                    : new DbError('db.tx.unknown_commit_outcome', { target });
+                }
+                if (exclusive.inTransaction) {
+                  try {
+                    await exclusive.exec('ROLLBACK');
+                  } finally {
+                    exclusive.inTransaction = false;
+                  }
+                }
+                if (stepSignal?.aborted) {
+                  throw new DOMException('Migration cancelled.', 'AbortError');
+                }
+                throw mapTursoError(error, { target });
               }
-              if (stepSignal?.aborted) {
-                throw new DOMException('Migration cancelled.', 'AbortError');
-              }
-              throw mapTursoError(error, { target });
-            }
-          },
-        };
-        return await work(session);
-      }, signal);
+            },
+          };
+          return await work(session);
+        }, signal);
+      } catch (error) {
+        if (error instanceof DOMException && error.name === 'AbortError') throw error;
+        throw mapTursoError(error, { target });
+      }
     },
     async [Symbol.asyncDispose](): Promise<void> {
       if (connPromise) {

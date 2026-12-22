@@ -175,7 +175,8 @@ export interface MysqlRuntimeAdapters<TDriverDb = unknown> {
       readonly telemetry?: DbInstrumentation;
       readonly operationName?: string;
       assertActive(): void;
-      runNested<T>(work: () => Promise<T>): Promise<T>;
+      onAbort?(): void;
+      runNested<T>(work: (txDb: TDriverDb) => Promise<T>): Promise<T>;
     },
   ): TDriverDb;
 }

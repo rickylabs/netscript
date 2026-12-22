@@ -71,8 +71,21 @@ export function unwrapMysqlDrizzle<TDriverDb = unknown>(
     telemetry: rt.telemetry,
     operationName: options?.operationName ?? active.operationName ?? rt.defaultOperation,
     assertActive: () => rt.scope.assertActive(tx, active.client.rawConnection, space.id),
-    runNested: <T>(nestedWork: () => Promise<T>): Promise<T> =>
-      runMysqlTransaction(rt, [space.id], () => nestedWork(), { signal: tx.signal }),
+    onAbort: () => {
+      void active.client.destroy();
+    },
+    runNested: <T>(nestedWork: (txDb: TDriverDb) => Promise<T>): Promise<T> =>
+      runMysqlTransaction(
+        rt,
+        [space.id],
+        (nestedTx) =>
+          nestedWork(
+            unwrapMysqlDrizzle<TDriverDb>(db, space, nestedTx, {
+              operationName: options?.operationName,
+            }),
+          ),
+        { signal: tx.signal, operationName: options?.operationName },
+      ),
   });
 }
 
@@ -110,7 +123,12 @@ export async function runMysqlTransactionOnClient<T>(
       spaceIds,
       async (tx) => {
         rt.activeByTx.set(tx, { client, operationName: options.operationName });
-        await client.query('START TRANSACTION');
+        try {
+          await client.query('START TRANSACTION', [], tx.signal);
+        } catch (error) {
+          retire = true;
+          throw mapMysqlError(error, { target: rt.target, space: spaceIds[0] });
+        }
         client.inTransaction = true;
 
         let value: T;
@@ -138,7 +156,7 @@ export async function runMysqlTransactionOnClient<T>(
         }
 
         try {
-          await client.query('COMMIT');
+          await client.query('COMMIT', [], tx.signal);
           client.inTransaction = false;
           committed = true;
         } catch (error) {
@@ -170,7 +188,7 @@ export async function runMysqlTransactionOnClient<T>(
     if (rolledBack && rt.hooks) {
       await rt.hooks.observe('afterRollback', { target: rt.target, space: spaceIds[0]! });
     }
-    throw error;
+    throw mapMysqlError(error, { target: rt.target, space: spaceIds[0] });
   }
 }
 
@@ -203,17 +221,21 @@ export async function runMysqlTransaction<T>(
           client: parentActive.client,
           operationName: options.operationName ?? parentActive.operationName,
         });
-        await parentActive.client.query(`SAVEPOINT ${spName}`);
+        let savepointCreated = false;
         try {
+          await parentActive.client.query(`SAVEPOINT ${spName}`, [], nestedTx.signal);
+          savepointCreated = true;
           const result = await work(nestedTx);
-          await parentActive.client.query(`RELEASE SAVEPOINT ${spName}`);
+          await parentActive.client.query(`RELEASE SAVEPOINT ${spName}`, [], nestedTx.signal);
           return result;
         } catch (error) {
-          try {
-            await parentActive.client.query(`ROLLBACK TO SAVEPOINT ${spName}`);
-            await parentActive.client.query(`RELEASE SAVEPOINT ${spName}`);
-          } catch {
-            await parentActive.client.destroy();
+          if (savepointCreated) {
+            try {
+              await parentActive.client.query(`ROLLBACK TO SAVEPOINT ${spName}`);
+              await parentActive.client.query(`RELEASE SAVEPOINT ${spName}`);
+            } catch {
+              await parentActive.client.destroy();
+            }
           }
           throw mapMysqlError(error, { target: rt.target, space: spaceIds[0] });
         }
@@ -223,7 +245,12 @@ export async function runMysqlTransaction<T>(
   }
 
   const checkoutStart = performance.now();
-  const client = await rt.pool.acquire(options.signal);
+  let client: MysqlClientPort;
+  try {
+    client = await rt.pool.acquire(options.signal);
+  } catch (error) {
+    throw mapMysqlError(error, { target: rt.target, space: spaceIds[0] });
+  }
   let retire = false;
   try {
     const outcome = await runMysqlTransactionOnClient(rt, client, spaceIds, work, options);
@@ -233,7 +260,7 @@ export async function runMysqlTransaction<T>(
     if (options.signal?.aborted || client.closed || client.inTransaction) {
       retire = true;
     }
-    throw error;
+    throw mapMysqlError(error, { target: rt.target, space: spaceIds[0] });
   } finally {
     if (retire || options.signal?.aborted || client.closed || client.inTransaction) {
       await client.destroy();

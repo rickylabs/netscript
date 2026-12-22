@@ -71,8 +71,18 @@ export function unwrapSqliteDrizzle<TDriverDb = unknown>(
     telemetry: rt.telemetry,
     operationName: options?.operationName ?? active.operationName ?? rt.defaultOperation,
     assertActive: () => rt.scope.assertActive(tx, active.exclusive.rawConnection, space.id),
-    runNested: <T>(nestedWork: () => Promise<T>): Promise<T> =>
-      runSqliteTransaction(rt, [space.id], () => nestedWork(), { signal: tx.signal }),
+    runNested: <T>(nestedWork: (txDb: TDriverDb) => Promise<T>): Promise<T> =>
+      runSqliteTransaction(
+        rt,
+        [space.id],
+        (nestedTx) =>
+          nestedWork(
+            unwrapSqliteDrizzle<TDriverDb>(db, space, nestedTx, {
+              operationName: options?.operationName,
+            }),
+          ),
+        { signal: tx.signal, operationName: options?.operationName },
+      ),
   });
 }
 
@@ -105,17 +115,21 @@ export async function runSqliteTransaction<T>(
           exclusive: parentActive.exclusive,
           operationName: options.operationName ?? parentActive.operationName,
         });
-        await parentActive.exclusive.exec(`SAVEPOINT ${spName}`);
+        let savepointCreated = false;
         try {
+          await parentActive.exclusive.exec(`SAVEPOINT ${spName}`, nestedTx.signal);
+          savepointCreated = true;
           const result = await work(nestedTx);
-          await parentActive.exclusive.exec(`RELEASE SAVEPOINT ${spName}`);
+          await parentActive.exclusive.exec(`RELEASE SAVEPOINT ${spName}`, nestedTx.signal);
           return result;
         } catch (error) {
-          try {
-            await parentActive.exclusive.exec(`ROLLBACK TO SAVEPOINT ${spName}`);
-            await parentActive.exclusive.exec(`RELEASE SAVEPOINT ${spName}`);
-          } catch {
-            // Preserve the originating failure.
+          if (savepointCreated) {
+            try {
+              await parentActive.exclusive.exec(`ROLLBACK TO SAVEPOINT ${spName}`);
+              await parentActive.exclusive.exec(`RELEASE SAVEPOINT ${spName}`);
+            } catch {
+              // Preserve the originating failure.
+            }
           }
           throw mapSqliteError(error, { target: rt.target, space: spaceIds[0] });
         }
@@ -140,7 +154,11 @@ export async function runSqliteTransaction<T>(
         spaceIds,
         async (tx) => {
           rt.activeByTx.set(tx, { exclusive, operationName: options.operationName });
-          await exclusive.exec('BEGIN IMMEDIATE');
+          try {
+            await exclusive.exec('BEGIN IMMEDIATE', tx.signal);
+          } catch (error) {
+            throw mapSqliteError(error, { target: rt.target, space: spaceIds[0] });
+          }
           exclusive.inTransaction = true;
           let outcome: T;
           try {
@@ -170,7 +188,7 @@ export async function runSqliteTransaction<T>(
           }
 
           try {
-            await exclusive.exec('COMMIT');
+            await exclusive.exec('COMMIT', tx.signal);
             exclusive.inTransaction = false;
             committed = true;
           } catch (error) {
@@ -202,7 +220,7 @@ export async function runSqliteTransaction<T>(
       if (rolledBack && rt.hooks) {
         await rt.hooks.observe('afterRollback', { target: rt.target, space: spaceIds[0]! });
       }
-      throw error;
+      throw mapSqliteError(error, { target: rt.target, space: spaceIds[0] });
     } finally {
       rt.telemetry?.useTime(performance.now() - checkoutStart);
     }

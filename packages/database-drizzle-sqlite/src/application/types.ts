@@ -174,7 +174,7 @@ export interface SqliteRuntimeAdapters<TDriverDb = unknown> {
       readonly telemetry?: DbInstrumentation;
       readonly operationName?: string;
       assertActive(): void;
-      runNested<T>(work: () => Promise<T>): Promise<T>;
+      runNested<T>(work: (txDb: TDriverDb) => Promise<T>): Promise<T>;
     },
   ): TDriverDb;
 }

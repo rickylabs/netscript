@@ -16,7 +16,8 @@ export interface MysqlDispatchGuard {
   readonly telemetry?: DbInstrumentation;
   readonly operationName?: string;
   assertActive(): void;
-  runNested<T>(work: () => Promise<T>): Promise<T>;
+  onAbort?(): void;
+  runNested<T>(work: (txDb: MySql2Database) => Promise<T>): Promise<T>;
 }
 
 function classifySqlOperation(sqlText: string): DbQueryContext['operation'] {
@@ -45,9 +46,48 @@ function extractSqlString(arg: unknown): string {
   return '';
 }
 
+function raceWithAbort<T>(
+  work: Promise<T>,
+  signal: AbortSignal,
+  target: string,
+  space: string,
+  onAbort: () => void,
+): Promise<T> {
+  if (signal.aborted) {
+    onAbort();
+    work.catch(() => {});
+    return Promise.reject(new DbError('db.connection.timeout', { target, space }));
+  }
+  return new Promise<T>((resolve, reject) => {
+    let settled = false;
+    const handleAbort = () => {
+      if (settled) return;
+      settled = true;
+      onAbort();
+      reject(new DbError('db.connection.timeout', { target, space }));
+    };
+    signal.addEventListener('abort', handleAbort, { once: true });
+    work.then(
+      (value) => {
+        if (settled) return;
+        settled = true;
+        signal.removeEventListener('abort', handleAbort);
+        resolve(value);
+      },
+      (error) => {
+        if (settled) return;
+        settled = true;
+        signal.removeEventListener('abort', handleAbort);
+        reject(error);
+      },
+    );
+  });
+}
+
 /**
  * Wrap a checked-out `MysqlClientPort` in a lifetime-fenced `MySql2Database`
- * with hook dispatch, sanitized `DbError` mapping, and nested savepoint routing.
+ * with hook dispatch, telemetry observation, abort racing, sanitized `DbError`
+ * mapping, and nested savepoint routing.
  */
 export function createGuardedMysqlDatabase(
   client: MysqlClientPort,
@@ -66,8 +106,19 @@ export function createGuardedMysqlDatabase(
     };
     guard.hooks?.query('beforeQuery', baseCtx);
     const start = performance.now();
+    const run = () =>
+      raceWithAbort(exec(), guard.signal, guard.target, guard.space, () => {
+        guard.onAbort?.();
+        void client.destroy();
+      });
     try {
-      const result = await exec();
+      const result = guard.telemetry && guard.operationName
+        ? await guard.telemetry.observe(
+          guard.operationName,
+          { rlsActive: false, txDepth: guard.txDepth },
+          run,
+        )
+        : await run();
       guard.hooks?.query('afterQuery', { ...baseCtx, durationMs: performance.now() - start });
       return result;
     } catch (error) {
@@ -106,7 +157,7 @@ export function createGuardedMysqlDatabase(
           space: guard.space,
         });
       }
-      return guard.runNested(() => fn(db));
+      return guard.runNested((txDb) => fn(txDb));
     },
   });
 

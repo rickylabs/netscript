@@ -76,6 +76,8 @@ export interface DbInstrumentation {
   }>;
   /** Allocate one binding per physical connection. */
   connection(): InstrumentedConnection;
+  /** Observe one dialect-neutral query execution with registered span, metric, and log recording. */
+  observe<T>(name: string, scope: DbQueryScope, work: () => PromiseLike<T>): Promise<T>;
   /** Update the measured connection count and queue length. */
   pool(connections: number, pendingRequests: number): void;
   /** Record the duration of a completed checkout in milliseconds. */
@@ -182,8 +184,36 @@ export function instrument(options: DbTelemetryOptions): DbInstrumentation {
     };
   }
 
+  async function observe<T>(
+    name: string,
+    scope: DbQueryScope,
+    work: () => PromiseLike<T>,
+  ): Promise<T> {
+    const capture = prepare(lookup(name), scope);
+    metrics.enter();
+    const sink = capture();
+    const span = sink.start();
+    const start = performance.now();
+    try {
+      const result = await work();
+      sink.finish(performance.now() - start);
+      span.end();
+      return result;
+    } catch (error) {
+      sink.failure(error);
+      span.recordException();
+      span.setStatus();
+      sink.finish(performance.now() - start);
+      span.end();
+      throw error;
+    } finally {
+      metrics.leave();
+    }
+  }
+
   return {
     connection,
+    observe,
     snapshotMetrics: metrics.snapshotMetrics,
     pool: metrics.pool,
     useTime: metrics.useTime,

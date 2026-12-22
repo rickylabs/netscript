@@ -95,3 +95,39 @@ Deno.test('splitSqlForDialect handles MySQL, MSSQL, and SQLite/Turso syntax clea
     assertEquals(adapterCommand(cmd), true);
   }
 });
+
+Deno.test('splitSqlForDialect preserves MySQL and MSSQL compound BEGIN..END and DECLARE batches', () => {
+  // MySQL: trigger with BEGIN ...; ...; END; stays intact as a single statement.
+  const mysqlTrigger = [
+    'CREATE TABLE `orders__audit` (id INT PRIMARY KEY);',
+    'CREATE TRIGGER `orders__audit_trg` AFTER INSERT ON `orders__audit` FOR EACH ROW BEGIN',
+    '  DECLARE v_flag INT DEFAULT 1;',
+    '  IF v_flag = 1 THEN',
+    '    UPDATE `orders__audit` SET id = NEW.id WHERE id = NEW.id;',
+    '  END IF;',
+    'END;',
+    'SELECT 1;',
+  ].join('\n');
+  const mysqlParts = splitSqlForDialect('mysql', mysqlTrigger);
+  assertEquals(mysqlParts.length, 3);
+  assertEquals(mysqlParts[1].startsWith('CREATE TRIGGER `orders__audit_trg`'), true);
+  assertEquals(mysqlParts[1].endsWith('END'), true);
+  assertEquals(mysqlParts[2], 'SELECT 1');
+
+  // MSSQL: BEGIN ... END and DECLARE @var batches stay intact until GO or breakpoint.
+  const mssqlCompound = [
+    "IF OBJECT_ID(N'[orders].[t]', N'U') IS NULL BEGIN",
+    '  CREATE TABLE [orders].[t] (id INT PRIMARY KEY);',
+    '  INSERT INTO [orders].[t] (id) VALUES (1);',
+    'END;',
+    'GO',
+    'DECLARE @x INT = 1;',
+    'SELECT @x AS val;',
+  ].join('\n');
+  const mssqlParts = splitSqlForDialect('mssql', mssqlCompound);
+  assertEquals(mssqlParts.length, 2);
+  assertEquals(mssqlParts[0].includes('CREATE TABLE [orders].[t]'), true);
+  assertEquals(mssqlParts[0].includes('INSERT INTO [orders].[t]'), true);
+  assertEquals(mssqlParts[1].includes('DECLARE @x INT = 1;'), true);
+  assertEquals(mssqlParts[1].includes('SELECT @x AS val'), true);
+});

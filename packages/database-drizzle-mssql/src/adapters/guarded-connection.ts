@@ -15,7 +15,8 @@ export interface MssqlDispatchGuard {
   readonly telemetry?: DbInstrumentation;
   readonly operationName?: string;
   assertActive(): void;
-  runNested<T>(work: () => Promise<T>): Promise<T>;
+  onAbort?(): void;
+  runNested<T>(work: (txDb: NodeMsSqlDatabase) => Promise<T>): Promise<T>;
 }
 
 function classifySqlOperation(sqlText: string): DbQueryContext['operation'] {
@@ -38,10 +39,49 @@ function hasWhereClause(sqlText: string): boolean {
   return /\bWHERE\b/i.test(sqlText);
 }
 
+function raceWithAbort<T>(
+  work: Promise<T>,
+  signal: AbortSignal,
+  target: string,
+  space: string,
+  cancel: () => void,
+): Promise<T> {
+  if (signal.aborted) {
+    cancel();
+    work.catch(() => {});
+    return Promise.reject(new DbError('db.connection.timeout', { target, space }));
+  }
+  return new Promise<T>((resolve, reject) => {
+    let settled = false;
+    const handleAbort = () => {
+      if (settled) return;
+      settled = true;
+      cancel();
+      reject(new DbError('db.connection.timeout', { target, space }));
+    };
+    signal.addEventListener('abort', handleAbort, { once: true });
+    work.then(
+      (val) => {
+        if (settled) return;
+        settled = true;
+        signal.removeEventListener('abort', handleAbort);
+        resolve(val);
+      },
+      (err) => {
+        if (settled) return;
+        settled = true;
+        signal.removeEventListener('abort', handleAbort);
+        reject(err);
+      },
+    );
+  });
+}
+
 /**
- * Wrap a `mssql.ConnectionPool` or `mssql.Transaction` in a lifetime-fenced
- * `NodeMsSqlDatabase`, with hook dispatch, sanitized `DbError` mapping, nested
- * `SAVE TRANSACTION` routing, and fail-closed `db.query` RQBv2 refusal.
+ * Wrap a `mssql.ConnectionPool` or serialized `mssql.Transaction` in a lifetime-fenced
+ * `NodeMsSqlDatabase`, with hook dispatch, telemetry observation, abort/timeout racing,
+ * sanitized `DbError` mapping, nested `SAVE TRANSACTION` routing, and fail-closed
+ * `db.query` RQBv2 refusal.
  */
 export function createGuardedMssqlDatabase(
   requestSource: object,
@@ -49,7 +89,11 @@ export function createGuardedMssqlDatabase(
 ): NodeMsSqlDatabase {
   const source = requestSource as Pick<mssql.ConnectionPool, 'request'>;
 
-  async function dispatch<T>(sqlText: string, exec: () => Promise<T>): Promise<T> {
+  async function dispatch<T>(
+    sqlText: string,
+    req: mssql.Request,
+    exec: () => Promise<T>,
+  ): Promise<T> {
     guard.assertActive();
     const baseCtx: DbQueryContext = {
       target: guard.target,
@@ -60,8 +104,23 @@ export function createGuardedMssqlDatabase(
     };
     guard.hooks?.query('beforeQuery', baseCtx);
     const start = performance.now();
+    const run = () =>
+      raceWithAbort(exec(), guard.signal, guard.target, guard.space, () => {
+        try {
+          if (typeof req.cancel === 'function') req.cancel();
+        } catch {
+          // Best-effort cancel.
+        }
+        guard.onAbort?.();
+      });
     try {
-      const result = await exec();
+      const result = guard.telemetry && guard.operationName
+        ? await guard.telemetry.observe(
+          guard.operationName,
+          { rlsActive: false, txDepth: guard.txDepth },
+          run,
+        )
+        : await run();
       guard.hooks?.query('afterQuery', { ...baseCtx, durationMs: performance.now() - start });
       return result;
     } catch (error) {
@@ -80,6 +139,7 @@ export function createGuardedMssqlDatabase(
             return (sqlText: string, ...rest: readonly unknown[]) =>
               dispatch(
                 String(sqlText ?? ''),
+                targetObj,
                 () =>
                   (Reflect.get(targetObj, prop) as (...a: readonly unknown[]) => Promise<unknown>)
                     .apply(targetObj, [sqlText, ...rest]),
@@ -115,7 +175,7 @@ export function createGuardedMssqlDatabase(
           space: guard.space,
         });
       }
-      return guard.runNested(() => fn(db));
+      return guard.runNested((txDb) => fn(txDb));
     },
   });
 

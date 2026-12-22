@@ -94,7 +94,12 @@ export function buildMssqlDatabaseDefinition<
         for (const name of targetNames) {
           const cfg = config.targets[name]!.options;
           const settings = resolveMssqlConnection(cfg.connection, name);
-          const pool = adapters.createPool({ target: name, settings, max: cfg.max });
+          const pool = adapters.createPool({
+            target: name,
+            settings,
+            max: cfg.max,
+            requestTimeoutMs: cfg.requestTimeoutMs,
+          });
           const spacesById = new Map<string, DbSpaceDescriptor>();
           for (const sp of orderedByTarget[name]!) spacesById.set(sp.id, sp);
           targets.set(name, {
@@ -189,8 +194,8 @@ export function buildMssqlDatabaseDefinition<
             if (signal.aborted) {
               throw new DbError('db.connection.timeout', { target: primaryTarget });
             }
-            await rt.pool.ensureConnected();
-            await rt.pool.query('SELECT 1 AS ok');
+            await rt.pool.ensureConnected(signal);
+            await rt.pool.query('SELECT 1 AS ok', undefined, signal);
             return Object.freeze({
               target: primaryTarget,
               healthy: true as const,
@@ -261,7 +266,7 @@ export function buildMssqlDatabaseDefinition<
               const signal = execOpts?.signal
                 ? AbortSignal.any([execOpts.signal, controller.signal])
                 : controller.signal;
-              await rt.pool.ensureConnected();
+              await rt.pool.ensureConnected(signal);
               if (!rt.connectedObserved) {
                 if (rt.hooks) {
                   await rt.hooks.observe('onConnect', {
@@ -282,14 +287,24 @@ export function buildMssqlDatabaseDefinition<
                 operationName: execOpts?.operationName ?? rt.defaultOperation,
                 assertActive: () => {
                   if (!live || signal.aborted || rt.pool.closed) {
-                    throw new DbError('db.tx.context_mismatch', {
-                      target: targetName,
-                      space: descriptor.id,
-                    });
+                    throw new DbError(
+                      signal.aborted ? 'db.connection.timeout' : 'db.tx.context_mismatch',
+                      { target: targetName, space: descriptor.id },
+                    );
                   }
                 },
-                runNested: <R>(nested: () => Promise<R>): Promise<R> =>
-                  runMssqlTransaction(rt, [descriptor.id], () => nested(), { signal }),
+                runNested: <R>(nested: (txDb: TDriverDb) => Promise<R>): Promise<R> =>
+                  runMssqlTransaction(
+                    rt,
+                    [descriptor.id],
+                    (tx) =>
+                      nested(
+                        unwrapMssqlDrizzle<TDriverDb>(handle, descriptor, tx, {
+                          operationName: execOpts?.operationName,
+                        }),
+                      ),
+                    { signal },
+                  ),
               });
               try {
                 return await work(guarded);

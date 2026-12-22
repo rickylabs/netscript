@@ -32,6 +32,40 @@ export type {
   SqliteTargetOptions,
 };
 
+function raceWithSignal<T>(
+  work: Promise<T>,
+  signal: AbortSignal,
+  target: string,
+): Promise<T> {
+  if (signal.aborted) {
+    work.catch(() => {});
+    return Promise.reject(new DbError('db.connection.timeout', { target }));
+  }
+  return new Promise<T>((resolve, reject) => {
+    let settled = false;
+    const onAbort = () => {
+      if (settled) return;
+      settled = true;
+      reject(new DbError('db.connection.timeout', { target }));
+    };
+    signal.addEventListener('abort', onAbort, { once: true });
+    work.then(
+      (value) => {
+        if (settled) return;
+        settled = true;
+        signal.removeEventListener('abort', onAbort);
+        resolve(value);
+      },
+      (error) => {
+        if (settled) return;
+        settled = true;
+        signal.removeEventListener('abort', onAbort);
+        reject(error);
+      },
+    );
+  });
+}
+
 /** Create a validated SQLite target configuration. */
 export function createSqliteTarget(options: SqliteTargetOptions): SqliteTargetConfig {
   if (!options || typeof options !== 'object') {
@@ -188,7 +222,11 @@ export function buildSqliteDatabaseDefinition<
             if (signal.aborted) {
               throw new DbError('db.connection.timeout', { target: primaryTarget });
             }
-            await rt.connection.get('SELECT 1 AS ok', [], 'object');
+            await raceWithSignal(
+              rt.connection.get('SELECT 1 AS ok', [], 'object', signal),
+              signal,
+              primaryTarget,
+            );
             return Object.freeze({
               target: primaryTarget,
               healthy: true as const,
@@ -285,8 +323,18 @@ export function buildSqliteDatabaseDefinition<
                     });
                   }
                 },
-                runNested: <R>(nested: () => Promise<R>): Promise<R> =>
-                  runSqliteTransaction(rt, [descriptor.id], () => nested(), { signal }),
+                runNested: <R>(nested: (txDb: TDriverDb) => Promise<R>): Promise<R> =>
+                  runSqliteTransaction(
+                    rt,
+                    [descriptor.id],
+                    (nestedTx) =>
+                      nested(
+                        unwrapSqliteDrizzle<TDriverDb>(handle, descriptor, nestedTx, {
+                          operationName: execOpts?.operationName,
+                        }),
+                      ),
+                    { signal, operationName: execOpts?.operationName },
+                  ),
               });
               try {
                 return await work(guarded);

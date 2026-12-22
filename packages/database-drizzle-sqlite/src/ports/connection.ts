@@ -11,20 +11,23 @@ export interface SqliteConnectionPort {
     sqlText: string,
     params: readonly unknown[],
     rowMode?: 'array' | 'object',
+    signal?: AbortSignal,
   ): Promise<unknown[]>;
   /** Execute a statement returning at most one row (array or object mode). */
   get(
     sqlText: string,
     params: readonly unknown[],
     rowMode?: 'array' | 'object',
+    signal?: AbortSignal,
   ): Promise<unknown | undefined>;
   /** Execute a mutation statement returning changes metadata. */
   run(
     sqlText: string,
     params: readonly unknown[],
+    signal?: AbortSignal,
   ): Promise<{ readonly changes: number | bigint; readonly lastInsertRowid: number | bigint }>;
   /** Execute one raw SQL statement (DDL or transaction control). */
-  exec(sqlText: string): Promise<void>;
+  exec(sqlText: string, signal?: AbortSignal): Promise<void>;
   /** Serialize an async critical section (e.g. a transaction) exclusively on this connection. */
   withExclusive<T>(
     work: (exclusive: SqliteConnectionPort) => Promise<T>,

@@ -4,9 +4,52 @@ import type { DbTransactionScope } from '@netscript/database/runtime';
 import type { DbSpaceDescriptor } from '@netscript/database-drizzle';
 import type { DbHooks } from '@netscript/database-drizzle/hooks';
 import type { DbInstrumentation } from '@netscript/database-drizzle/telemetry';
+import {
+  assertNotWasmDriver,
+  normalizeTursoLocalPath,
+  normalizeTursoRemoteUrl,
+  resolveOptionalToken,
+  resolveRequiredString,
+} from '../domain/capabilities.ts';
 import { mapTursoError } from '../domain/errors.ts';
 import type { TursoConnectionPort } from '../ports/connection.ts';
-import type { TursoDatabaseHandle, TursoRuntimeAdapters } from './types.ts';
+import type { TursoDatabaseHandle, TursoRuntimeAdapters, TursoTargetConfig } from './types.ts';
+
+export function resolveTursoConnectArgs(
+  name: string,
+  targetCfg: TursoTargetConfig,
+): Parameters<TursoRuntimeAdapters['openConnection']>[0] {
+  const cfg = targetCfg.options;
+  const rawConn = resolveRequiredString(cfg.connection, name);
+  assertNotWasmDriver(cfg.driver, rawConn, name);
+  if (targetCfg.mode === 'External') {
+    return {
+      target: name,
+      mode: targetCfg.mode,
+      location: normalizeTursoRemoteUrl(rawConn, name),
+      authToken: resolveOptionalToken(cfg.authToken),
+    };
+  }
+  const location = normalizeTursoLocalPath(rawConn, name);
+  if (targetCfg.mode === 'Sync') {
+    if (location === ':memory:') throw new DbError('db.capability.unsupported', { target: name });
+    return {
+      target: name,
+      mode: targetCfg.mode,
+      location,
+      remoteUrl: normalizeTursoRemoteUrl(resolveRequiredString(cfg.sync!.remoteUrl, name), name),
+      authToken: resolveOptionalToken(cfg.sync!.authToken ?? cfg.authToken),
+      pullOnConnect: cfg.sync?.pullOnConnect,
+    };
+  }
+  return {
+    target: name,
+    mode: targetCfg.mode,
+    location,
+    busyTimeoutMs: cfg.busyTimeoutMs,
+    multiprocessWal: cfg.multiprocessWal,
+  };
+}
 
 export interface ActiveTursoTarget {
   readonly target: string;
@@ -44,6 +87,40 @@ function getRuntimeCarrier<TDriverDb>(
   return carrier;
 }
 
+export function raceTursoSignal<T>(
+  work: Promise<T>,
+  signal: AbortSignal,
+  target: string,
+): Promise<T> {
+  if (signal.aborted) {
+    work.catch(() => {});
+    return Promise.reject(new DbError('db.connection.timeout', { target }));
+  }
+  return new Promise<T>((resolve, reject) => {
+    let settled = false;
+    const onAbort = () => {
+      if (settled) return;
+      settled = true;
+      reject(new DbError('db.connection.timeout', { target }));
+    };
+    signal.addEventListener('abort', onAbort, { once: true });
+    work.then(
+      (value) => {
+        if (settled) return;
+        settled = true;
+        signal.removeEventListener('abort', onAbort);
+        resolve(value);
+      },
+      (error) => {
+        if (settled) return;
+        settled = true;
+        signal.removeEventListener('abort', onAbort);
+        reject(error);
+      },
+    );
+  });
+}
+
 /** Unwrap a lifetime-fenced Drizzle Turso handle inside an active transaction. */
 export function unwrapTursoDrizzle<TDriverDb = unknown>(
   db: TursoDatabaseHandle<Record<string, DbSpaceDescriptor>, TDriverDb>,
@@ -71,8 +148,18 @@ export function unwrapTursoDrizzle<TDriverDb = unknown>(
     telemetry: rt.telemetry,
     operationName: options?.operationName ?? active.operationName ?? rt.defaultOperation,
     assertActive: () => rt.scope.assertActive(tx, active.exclusive.rawConnection, space.id),
-    runNested: <T>(nestedWork: () => Promise<T>): Promise<T> =>
-      runTursoTransaction(rt, [space.id], () => nestedWork(), { signal: tx.signal }),
+    runNested: <T>(nestedWork: (txDb: TDriverDb) => Promise<T>): Promise<T> =>
+      runTursoTransaction(
+        rt,
+        [space.id],
+        (nestedTx) =>
+          nestedWork(
+            unwrapTursoDrizzle<TDriverDb>(db, space, nestedTx, {
+              operationName: options?.operationName,
+            }),
+          ),
+        { signal: tx.signal, operationName: options?.operationName },
+      ),
   });
 }
 
@@ -105,17 +192,21 @@ export async function runTursoTransaction<T>(
           exclusive: parentActive.exclusive,
           operationName: options.operationName ?? parentActive.operationName,
         });
-        await parentActive.exclusive.exec(`SAVEPOINT ${spName}`);
+        let savepointCreated = false;
         try {
+          await parentActive.exclusive.exec(`SAVEPOINT ${spName}`, nestedTx.signal);
+          savepointCreated = true;
           const result = await work(nestedTx);
-          await parentActive.exclusive.exec(`RELEASE SAVEPOINT ${spName}`);
+          await parentActive.exclusive.exec(`RELEASE SAVEPOINT ${spName}`, nestedTx.signal);
           return result;
         } catch (error) {
-          try {
-            await parentActive.exclusive.exec(`ROLLBACK TO SAVEPOINT ${spName}`);
-            await parentActive.exclusive.exec(`RELEASE SAVEPOINT ${spName}`);
-          } catch {
-            // Preserve originating failure.
+          if (savepointCreated) {
+            try {
+              await parentActive.exclusive.exec(`ROLLBACK TO SAVEPOINT ${spName}`);
+              await parentActive.exclusive.exec(`RELEASE SAVEPOINT ${spName}`);
+            } catch {
+              // Preserve originating failure.
+            }
           }
           throw mapTursoError(error, { target: rt.target, space: spaceIds[0] });
         }
@@ -141,7 +232,11 @@ export async function runTursoTransaction<T>(
         spaceIds,
         async (tx) => {
           rt.activeByTx.set(tx, { exclusive, operationName: options.operationName });
-          await exclusive.exec(beginSql);
+          try {
+            await exclusive.exec(beginSql, tx.signal);
+          } catch (error) {
+            throw mapTursoError(error, { target: rt.target, space: spaceIds[0] });
+          }
           exclusive.inTransaction = true;
           let outcome: T;
           try {
@@ -171,7 +266,7 @@ export async function runTursoTransaction<T>(
           }
 
           try {
-            await exclusive.exec('COMMIT');
+            await exclusive.exec('COMMIT', tx.signal);
             exclusive.inTransaction = false;
             committed = true;
           } catch (error) {
@@ -203,7 +298,7 @@ export async function runTursoTransaction<T>(
       if (rolledBack && rt.hooks) {
         await rt.hooks.observe('afterRollback', { target: rt.target, space: spaceIds[0]! });
       }
-      throw error;
+      throw mapTursoError(error, { target: rt.target, space: spaceIds[0] });
     } finally {
       rt.telemetry?.useTime(performance.now() - checkoutStart);
     }

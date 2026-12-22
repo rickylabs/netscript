@@ -9,6 +9,8 @@ export interface MssqlTargetOptions {
   readonly connection: string | (() => string);
   /** Maximum pooled connections for this target. Defaults to `10`. */
   readonly max?: number;
+  /** Per-request timeout in milliseconds passed to `mssql`/`tedious`. Defaults to `30000`. */
+  readonly requestTimeoutMs?: number;
   /** Optional ordered query interceptors and lifecycle observers. */
   readonly hooks?: ReturnType<
     (typeof import('@netscript/database-drizzle/hooks'))['createDbHooks']
@@ -163,6 +165,7 @@ export interface MssqlRuntimeAdapters<TDriverDb = unknown> {
     readonly target: string;
     readonly settings: MssqlConnectionSettings;
     readonly max?: number;
+    readonly requestTimeoutMs?: number;
   }): MssqlPoolPort;
   createGuardedDb(
     requestSource: object,
@@ -175,7 +178,8 @@ export interface MssqlRuntimeAdapters<TDriverDb = unknown> {
       readonly telemetry?: DbInstrumentation;
       readonly operationName?: string;
       assertActive(): void;
-      runNested<T>(work: () => Promise<T>): Promise<T>;
+      onAbort?(): void;
+      runNested<T>(work: (txDb: TDriverDb) => Promise<T>): Promise<T>;
     },
   ): TDriverDb;
 }

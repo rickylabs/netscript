@@ -4,10 +4,6 @@ import { createTransactionScope } from '@netscript/database/runtime';
 import { type DbSpaceDescriptor, orderSpaces } from '@netscript/database-drizzle';
 import {
   assertNotWasmDriver,
-  normalizeTursoLocalPath,
-  normalizeTursoRemoteUrl,
-  resolveOptionalToken,
-  resolveRequiredString,
   tursoCapabilities,
   type TursoMode,
   type TursoSyncHandle,
@@ -16,6 +12,8 @@ import { mapTursoError } from '../domain/errors.ts';
 import { targetIdentifier } from '../domain/identifiers.ts';
 import {
   type ActiveTursoTarget,
+  raceTursoSignal,
+  resolveTursoConnectArgs,
   RUNTIME_SYMBOL,
   runTursoTransaction,
   unwrapTursoDrizzle,
@@ -133,37 +131,9 @@ export function buildTursoDatabaseDefinition<
         for (const name of targetNames) {
           const targetCfg = config.targets[name]!;
           const cfg = targetCfg.options;
-          const rawConn = resolveRequiredString(cfg.connection, name);
-          assertNotWasmDriver(cfg.driver, rawConn, name);
-
-          let location: string;
-          let remoteUrl: string | undefined;
-          let authToken: string | undefined;
-          if (targetCfg.mode === 'External') {
-            location = normalizeTursoRemoteUrl(rawConn, name);
-            authToken = resolveOptionalToken(cfg.authToken);
-          } else if (targetCfg.mode === 'Sync') {
-            location = normalizeTursoLocalPath(rawConn, name);
-            if (location === ':memory:') {
-              throw new DbError('db.capability.unsupported', { target: name });
-            }
-            const rawRemote = resolveRequiredString(cfg.sync!.remoteUrl, name);
-            remoteUrl = normalizeTursoRemoteUrl(rawRemote, name);
-            authToken = resolveOptionalToken(cfg.sync!.authToken ?? cfg.authToken);
-          } else {
-            location = normalizeTursoLocalPath(rawConn, name);
-          }
-
-          const connection = await adapters.openConnection({
-            target: name,
-            mode: targetCfg.mode,
-            location,
-            remoteUrl,
-            authToken,
-            pullOnConnect: cfg.sync?.pullOnConnect,
-            busyTimeoutMs: cfg.busyTimeoutMs,
-            multiprocessWal: cfg.multiprocessWal,
-          });
+          const connection = await adapters.openConnection(
+            resolveTursoConnectArgs(name, targetCfg),
+          );
           if (connection.sync) syncTargets[name] = connection.sync;
 
           const spacesById = new Map<string, DbSpaceDescriptor>();
@@ -264,10 +234,11 @@ export function buildTursoDatabaseDefinition<
             ? AbortSignal.any([options.signal, timeoutController.signal])
             : timeoutController.signal;
           try {
-            if (signal.aborted) {
-              throw new DbError('db.connection.timeout', { target: primaryTarget });
-            }
-            await rt.connection.get('SELECT 1 AS ok', [], 'object');
+            await raceTursoSignal(
+              rt.connection.get('SELECT 1 AS ok', [], 'object', signal),
+              signal,
+              primaryTarget,
+            );
             return Object.freeze({
               target: primaryTarget,
               healthy: true as const,
@@ -364,8 +335,18 @@ export function buildTursoDatabaseDefinition<
                     });
                   }
                 },
-                runNested: <R>(nested: () => Promise<R>): Promise<R> =>
-                  runTursoTransaction(rt, [descriptor.id], () => nested(), { signal }),
+                runNested: <R>(nested: (txDb: TDriverDb) => Promise<R>): Promise<R> =>
+                  runTursoTransaction(
+                    rt,
+                    [descriptor.id],
+                    (nestedTx) =>
+                      nested(
+                        unwrapTursoDrizzle<TDriverDb>(handle, descriptor, nestedTx, {
+                          operationName: execOpts?.operationName,
+                        }),
+                      ),
+                    { signal, operationName: execOpts?.operationName },
+                  ),
               });
               try {
                 return await work(guarded);
