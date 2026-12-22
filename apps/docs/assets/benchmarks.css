@@ -13,25 +13,27 @@
   box-sizing: border-box;
   min-width: 0;
 }
-body {
+.docs-bar {
+  position: static;
+}
+.docs-wide main {
+  max-width: none;
+  padding: 0;
+}
+.docs-banner {
+  margin: 0;
+  border-width: 0 0 1px;
+  padding: 8px var(--pad);
+}
+article[data-benchmarks] {
   margin: 0 auto;
   --gutter: 24px;
   padding: 0 var(--gutter) 64px;
   max-width: 1440px;
-  background: var(--ns-bg);
-  color: var(--ns-fg);
   font: 400 14px/1.45 var(--ns-font-sans);
   font-variant-numeric: tabular-nums;
 }
-a {
-  color: inherit;
-}
-h1,
-h2,
-p,
-ul,
-ol,
-figure {
+:where(article[data-benchmarks]) :is(h1, h2, p, ul, ol, figure) {
   margin: 0;
   padding: 0;
 }
@@ -124,9 +126,7 @@ article > .intro p {
 .matrix strong {
   font-size: 16px;
 }
-button,
-select,
-input,
+:where(.dashboard) :is(button, select, input),
 .dashboard summary {
   font: inherit;
   color: inherit;
@@ -159,8 +159,7 @@ input,
   padding: 0 clamp(6px,.67vw,10px);
 }
 .switch button[aria-pressed=true],
-button:hover,
-summary:hover {
+:where(.dashboard) :is(button, summary):hover {
   color: var(--ns-fg);
   border-color: var(--edge);
   background: var(--plate);
@@ -979,7 +978,7 @@ li:hover {
   }
 }
 @media (max-width:850px) {
-  body {
+  article[data-benchmarks] {
     --gutter: 16px;
     padding-bottom: 32px;
   }

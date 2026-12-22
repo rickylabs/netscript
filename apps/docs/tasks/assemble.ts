@@ -14,7 +14,15 @@ export async function assembleSite(): Promise<
   } & AsyncDisposable
 > {
   const options = await siteOptions();
-  const { baseUrl, preview, tokens: { version } } = options;
+  const {
+    baseUrl,
+    preview,
+    channel,
+    channelLabel,
+    versionsBase,
+    channels,
+    tokens: { version },
+  } = options;
   const dir = await Deno.makeTempDir({ prefix: 'docs-compiler-' });
   const file = join(dir, 'manifest.json');
   const cleanup = () => Deno.remove(dir, { recursive: true });
@@ -27,7 +35,7 @@ export async function assembleSite(): Promise<
           env: {
             DOCS_SITE_MANIFEST_OUT: file,
             DOCS_SITE_BASE_URL: baseUrl,
-            DOCS_CHANNEL: options.channel,
+            DOCS_CHANNEL: channel,
           },
           stdout: 'inherit',
           stderr: 'inherit',
@@ -49,6 +57,10 @@ export async function assembleSite(): Promise<
       baseUrl,
       version,
       preview,
+      channel,
+      channelLabel,
+      versionsBase,
+      channels,
       navigation: manifest.navigation,
       pages: articles,
       graph,

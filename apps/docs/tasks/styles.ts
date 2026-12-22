@@ -11,6 +11,25 @@ import { APP_ROOT } from './app.ts';
 
 const read = (name: string) => Deno.readTextFileSync(join(APP_ROOT, 'assets', name + '.css'));
 
+/** Collapse CSS whitespace and comments while leaving quoted string literals verbatim. */
+export function minifyCss(css: string): string {
+  const strings: string[] = [];
+  const placeholder = (s: string) => `__CSSSTR_${strings.push(s) - 1}__`;
+  const stripped = css
+    .replace(
+      /\/\*[\s\S]*?\*\/|'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"/g,
+      (m) => m.startsWith('/*') ? '' : placeholder(m),
+    )
+    .replace(/\s+/g, ' ')
+    .replace(/\s*([{};,>])\s*/g, '$1')
+    .replace(/\(\s+/g, '(')
+    .replace(/\s+\)/g, ')')
+    .replace(/:\s+/g, ':')
+    .replaceAll(';}', '}')
+    .trim();
+  return stripped.replace(/__CSSSTR_(\d+)__/g, (_, i) => strings[Number(i)]);
+}
+
 /** Keep interaction styles intact. Each route requests only the registry surfaces it uses. */
 export async function writeStyles(pages: ManifestPage[]): Promise<Record<string, string>> {
   const result: Record<string, string> = {};
@@ -27,15 +46,19 @@ export async function writeStyles(pages: ManifestPage[]): Promise<Record<string,
       components,
       readers: [...readers, '--ns-icon-stroke-width'],
     });
+    const sheetOverrides = components.includes('sheet')
+      ? ':root dialog[data-scope=sheet][data-part=content]{background:var(--ns-bg);border-color:var(--ink);border-radius:0;max-height:82dvh}:root dialog[data-scope=sheet][data-part=content]::before{display:none}dialog .ns-sheet__body{padding:0}'
+      : '';
     await Deno.writeTextFile(
       join(APP_ROOT, 'static', file),
-      registry + css.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\s+/g, ' '),
+      minifyCss(registry + css + sheetOverrides),
     );
     return file;
   }
   const common =
     read('fonts').replaceAll("url('/fonts/", "url('" + resolveDocsUrl(siteAddress(), '/fonts/')) +
     read('docs');
+  const manifestShell = read('manifest-shell');
   await sheet('search', ['command-palette', 'dialog'], read('search'));
   result['/explore/'] = await sheet('explore', ['sheet'], common + read('explorer'));
   result['/benchmarks/'] = await sheet(
@@ -49,12 +72,12 @@ export async function writeStyles(pages: ManifestPage[]): Promise<Record<string,
       const builder = Deno.readTextFileSync(
         new URL('../../../tools/docs-site/fresh-ui/styles.css', import.meta.url),
       );
-      result[path] = await sheet('builder', [], common, builder);
+      result[path] = await sheet('builder', [], common + manifestShell, builder);
     } else if (path === '/comparisons/benchmarks/') {
       result[path] = await sheet(
         'comparison',
         ['sheet'],
-        common +
+        common + manifestShell +
           Deno.readTextFileSync(
             new URL('../../../docs/site/styles/benchmarks.css', import.meta.url),
           ),
@@ -66,7 +89,7 @@ export async function writeStyles(pages: ManifestPage[]): Promise<Record<string,
       result[path] = await sheet(
         components.join('-') || 'enterprise',
         components,
-        common + read('article') + read('code') + (home ? read('home') : ''),
+        common + read('article') + read('code') + manifestShell + (home ? read('home') : ''),
       );
     }
   }

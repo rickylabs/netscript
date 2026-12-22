@@ -1,3 +1,6 @@
+:root {
+  --line: 1px solid var(--ns-border);
+}
 .docs-wide h1 {
   font-size: clamp(32px,3.4vw,52px);
   letter-spacing: -.05em;

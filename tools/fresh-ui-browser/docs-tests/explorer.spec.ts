@@ -6,6 +6,8 @@ test('each graph node selects one card with working documentation links', async 
   await page.goto('explore/');
   await expect(page.locator('main button')).toHaveCount(0);
   await expectSquareCorners(page);
+  await expect(page.locator('.network')).toHaveCSS('border-top-width', '1px');
+  await expect(page.locator('.network')).toHaveCSS('border-top-style', 'solid');
   const graph = page.locator('.network a');
   const card = page.locator('main .preview');
   await expect(card).toHaveCount(1);
