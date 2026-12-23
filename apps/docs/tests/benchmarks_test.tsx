@@ -1,4 +1,5 @@
 import { receipts as data } from '../content/benchmarks.ts';
+import edition1 from '../content/benchmark-edition1.json' with { type: 'json' };
 import {
   cacheLinks,
   comparison,
@@ -86,4 +87,64 @@ Deno.test('every shareable comparison uses one workload, budget and eligible riv
   assertEquals(links[0].value + links[1].value, 92387);
   assertEquals(links[2].value, 63087);
   assertEquals(m.rank(next, 0), 3);
+});
+
+Deno.test('edition 1 web and desktop tables render confirmed anchors and raw json link', () => {
+  const html = renderToString(<Benchmark baseUrl='https://example.org/a/preview/' />);
+  for (
+    const anchor of [
+      'id="web-ssr-f1"',
+      'id="streaming-ssr-f2"',
+      'id="desktop-linux"',
+      'id="edition-1-method"',
+      '/a/preview/benchmarks/edition-1.json',
+    ]
+  ) {
+    assertStringIncludes(html, anchor);
+  }
+  assertEquals(edition1.evidence, 'confirmed');
+  assertEquals(edition1.tracks.F1.rows.length, 6);
+  assertEquals(edition1.tracks.F2.rows.length, 4);
+  assertEquals(edition1.tracks.desktopLinux.rows.length, 6);
+  for (const row of edition1.tracks.F1.rows) {
+    assertEquals(row.metrics['f.page_rps'].trials, 8);
+  }
+  for (const row of edition1.tracks.F2.rows) {
+    assertEquals(row.metrics['f.shell_ms'].trials, 8);
+  }
+  for (const row of edition1.tracks.desktopLinux.rows) {
+    assertEquals(row.memoryPssMb.trials, 8);
+    assertEquals(row.activeCpuPct.trials, 5);
+  }
+  for (
+    const disclosure of [
+      'GPUIX (native list + 250 ms budget)',
+      'Idle CPU (% of 1 core)',
+      'Active CPU (% of 1 core)',
+      'Region overhead is total time to the 800 ms slow region minus 800 ms.',
+      'separate conformance check',
+      'NetScript-next (Bun AOT)',
+      'GPUIX NetScript-stable (Deno compiled)',
+      'separate run with a different workload and two physical cores',
+    ]
+  ) {
+    assertStringIncludes(html, disclosure);
+  }
+  const visibleHtml = html.replace(/<details\b[^>]*>[\s\S]*?<\/details>/g, '');
+  const regionLabels: string[] = [];
+  for (const match of visibleHtml.matchAll(/<(section|[a-z0-9-]+)([^>]*)>/gi)) {
+    const tag = match[1].toLowerCase();
+    const attrs = match[2];
+    const isRegion = (tag === 'section' && /\baria-label(?:ledby)?=/.test(attrs)) ||
+      /\brole="region"/.test(attrs);
+    if (!isRegion) continue;
+    const direct = attrs.match(/\baria-label="([^"]+)"/)?.[1];
+    const ref = attrs.match(/\baria-labelledby="([^"]+)"/)?.[1];
+    const resolved = direct ??
+      (ref ? visibleHtml.match(new RegExp(`id="${ref}"[^>]*>([^<]+)<`))?.[1] : undefined);
+    assert(resolved, `Unnamed region landmark on <${tag}${attrs}>`);
+    regionLabels.push(resolved);
+  }
+  assert(regionLabels.length >= 33);
+  assertEquals(new Set(regionLabels).size, regionLabels.length);
 });

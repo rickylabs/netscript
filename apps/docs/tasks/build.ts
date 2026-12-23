@@ -56,6 +56,11 @@ const keys = [...site.pages.map((p) => p.logicalUrl.slice(1, -1)), 'explore', 'b
 if (new Set(keys).size !== keys.length) throw new Error('Duplicate Fresh route');
 const withoutSharedCharts = await chartAssets(DIST_DIR, site.baseUrl);
 await savePages(keys);
+await Deno.mkdir(join(DIST_DIR, 'benchmarks'), { recursive: true });
+await Deno.copyFile(
+  join(APP_ROOT, 'content/benchmark-edition1.json'),
+  join(DIST_DIR, 'benchmarks/edition-1.json'),
+);
 for (const { from, to, fragment } of manifest.redirects) {
   const target = url(to + (fragment ? '#' + fragment : ''));
   const dir = join(DIST_DIR, from);
