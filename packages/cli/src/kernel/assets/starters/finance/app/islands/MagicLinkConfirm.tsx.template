@@ -1,0 +1,61 @@
+/** Scanner-safe magic-link interstitial: reads #token= from the fragment into a same-origin POST form. */
+import { useEffect, useState } from 'preact/hooks';
+import { Alert, Button } from '@app/components/ui/mod.ts';
+
+interface Props {
+  readonly error?: string;
+}
+
+export default function MagicLinkConfirm({ error }: Props) {
+  const [token, setToken] = useState('');
+  const [captured, setCaptured] = useState(false);
+
+  useEffect(() => {
+    const hash = window.location.hash.replace(/^#/, '');
+    const params = new URLSearchParams(hash);
+    const extracted = params.get('token')?.trim() ?? '';
+    if (extracted) {
+      setToken(extracted);
+      setCaptured(true);
+      // Clear the secret fragment from browser history immediately.
+      window.history.replaceState(null, '', window.location.pathname + window.location.search);
+    }
+  }, []);
+
+  return (
+    <form method='post' class='finance-form' f-client-nav={false}>
+      {error && <Alert variant='destructive' title='Link could not be verified'>{error}</Alert>}
+      {captured
+        ? (
+          <>
+            <input type='hidden' name='token' value={token} />
+            <p class='finance-muted'>
+              Your sign-in token is ready. Confirm below to start your session.
+            </p>
+            <Button type='submit'>Complete sign-in</Button>
+          </>
+        )
+        : (
+          <>
+            <p class='finance-muted'>
+              Open this page from the sign-in link in your email, or paste the token below if
+              JavaScript is disabled.
+            </p>
+            <div class='finance-field'>
+              <label for='magic-token'>Verification token</label>
+              <input
+                id='magic-token'
+                name='token'
+                type='text'
+                required
+                value={token}
+                onInput={(event) => setToken((event.currentTarget as HTMLInputElement).value)}
+                placeholder='Paste token from your sign-in link'
+              />
+            </div>
+            <Button type='submit'>Complete sign-in</Button>
+          </>
+        )}
+    </form>
+  );
+}

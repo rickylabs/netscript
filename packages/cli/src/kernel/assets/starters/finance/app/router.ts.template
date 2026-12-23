@@ -1,0 +1,41 @@
+import { createRouteReference } from '@netscript/fresh/route';
+import { routePatterns } from './.generated/manifest.ts';
+import { routes } from './.generated/routes.ts';
+
+/** Import routes from this file. The files in `.generated` are an implementation detail. */
+export { routePatterns, routes };
+
+const designRoute = (page: string) =>
+  createRouteReference(`/design/${page}`, { id: `design.${page}`, kind: 'page' });
+
+export const appRoutes = {
+  home: routes.$route,
+  signIn: routes.signIn.$route,
+  signInMagic: routes.signIn.magic.$route,
+  signOut: routes.signOut.$route,
+  inbox: routes.inbox.$route,
+  noAccess: routes.noAccess.$route,
+  health: routes.health.$route,
+  overview: routes.overview.$route,
+  invoices: routes.invoices.$route,
+  newInvoice: routes.invoices.new.$route,
+  invoice: routes.invoices.$invoice.$route,
+  expenses: routes.expenses.$route,
+  newExpense: routes.expenses.new.$route,
+  expense: routes.expenses.$expense.$route,
+  payments: routes.payments.$route,
+  imports: routes.imports.$route,
+  importBatch: routes.imports.$batch.$route,
+  exportDownload: routes.imports.exports.$exportid.download.$route,
+  audit: routes.audit.$route,
+  team: routes.team.$route,
+  webhooks: routes.webhooks.$route,
+  design: routes.design.$route,
+  designTokens: designRoute('tokens'),
+  designComponents: designRoute('components'),
+  designComposition: designRoute('composition'),
+} as const;
+
+export const appRouter = { routePatterns, routes, appRoutes } as const;
+
+export type AppRouter = typeof appRouter;

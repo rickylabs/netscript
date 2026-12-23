@@ -1,0 +1,250 @@
+/** Multi-provider sign-in (email & password, email code, magic link), sign-out, and local inbox. Server only. */
+import { getServiceUrl } from '@netscript/sdk/discovery';
+import { z } from 'zod';
+import {
+  type Account,
+  EmailSchema,
+  MagicTokenSchema,
+  PasswordSchema,
+  SignInCodeSchema,
+} from '../../../contracts/versions/v1/finance.contract.ts';
+import { loadAccount, requestedPage, startPage } from './account.ts';
+import { callContext, explain, problem, redirect, refuseForeign } from './calls.ts';
+import { financeClient } from './finance.ts';
+import { localServices } from './scaffold-service-context.ts';
+import {
+  endSession,
+  forgetEmail,
+  isLocalHost,
+  isLocalRequest,
+  pendingEmail,
+  rememberEmail,
+  sessionToken,
+  startSession,
+} from './session.ts';
+
+export async function requireAccount(request: Request): Promise<Account | Response> {
+  let account: Account | undefined;
+  try {
+    account = await loadAccount(request);
+  } catch (error) {
+    console.error('The session could not be checked', error);
+    return new Response('The finance service does not answer. Start it, then reload this page.', {
+      status: 503,
+      headers: { 'cache-control': 'no-store', 'retry-after': '5' },
+    });
+  }
+  if (account) return account;
+  const { pathname, search } = new URL(request.url);
+  const next = request.method === 'GET'
+    ? `?${new URLSearchParams({ next: pathname + search })}`
+    : '';
+  return redirect(`/sign-in${next}`);
+}
+
+export interface SignInView {
+  readonly step: 'choose' | 'code' | 'magic-sent';
+  readonly email?: string;
+  readonly name?: string;
+  readonly activeTab?: 'password' | 'code' | 'magic' | 'signup';
+  readonly error?: string;
+  readonly notice?: string;
+}
+
+export async function openSignIn(request: Request): Promise<Response | SignInView> {
+  const account = await loadAccount(request).catch(() => undefined);
+  if (account) return redirect(requestedPage(request) ?? startPage(account));
+  const waiting = pendingEmail(request);
+  return waiting
+    ? { step: 'code', email: waiting, activeTab: 'code' }
+    : { step: 'choose', activeTab: 'password' };
+}
+
+export async function submitSignIn(request: Request): Promise<Response | SignInView> {
+  const foreign = refuseForeign(request);
+  if (foreign) return foreign;
+  const form = await request.formData();
+  const here = new URL(request.url);
+  const headers = new Headers();
+  const { client, context } = financeClient(request);
+
+  if (form.has('restart')) {
+    forgetEmail(headers);
+    return redirect(here.pathname + here.search, headers);
+  }
+
+  const intent = String(form.get('intent') ?? 'password');
+  const emailRaw = String(form.get('email') ?? '').trim();
+
+  if (intent === 'verify-code') {
+    const waiting = pendingEmail(request) ?? emailRaw;
+    const parsedEmail = EmailSchema.safeParse(waiting);
+    if (!parsedEmail.success) {
+      return { step: 'choose', activeTab: 'code', error: 'Enter your email address first.' };
+    }
+    const parsedCode = SignInCodeSchema.safeParse(String(form.get('code') ?? '').replace(/\s/g, ''));
+    if (!parsedCode.success) {
+      return { step: 'code', email: parsedEmail.data, activeTab: 'code', error: 'Enter the 6-digit code.' };
+    }
+    try {
+      const session = await client.account.signInCode(
+        { email: parsedEmail.data, code: parsedCode.data },
+        { context },
+      );
+      startSession(request, headers, session);
+    } catch (error) {
+      return { step: 'code', email: parsedEmail.data, activeTab: 'code', error: explain(error) };
+    }
+    forgetEmail(headers);
+    return redirect(requestedPage(request) ?? here.pathname, headers);
+  }
+
+  const parsedEmail = EmailSchema.safeParse(emailRaw);
+  if (!parsedEmail.success) {
+    return {
+      step: 'choose',
+      email: emailRaw,
+      activeTab: intent === 'code' || intent === 'magic' || intent === 'signup' ? intent : 'password',
+      error: 'Enter a valid email address.',
+    };
+  }
+
+  if (intent === 'code') {
+    try {
+      await client.account.requestCode({ email: parsedEmail.data }, { context });
+    } catch (error) {
+      return { step: 'choose', email: parsedEmail.data, activeTab: 'code', error: explain(error) };
+    }
+    rememberEmail(request, headers, parsedEmail.data);
+    return redirect(here.pathname + here.search, headers);
+  }
+
+  if (intent === 'magic') {
+    try {
+      await client.account.requestMagicLink({ email: parsedEmail.data }, { context });
+    } catch (error) {
+      return { step: 'choose', email: parsedEmail.data, activeTab: 'magic', error: explain(error) };
+    }
+    return {
+      step: 'magic-sent',
+      email: parsedEmail.data,
+      activeTab: 'magic',
+      notice: `A single-use sign-in link was sent to ${parsedEmail.data}.`,
+    };
+  }
+
+  if (intent === 'signup') {
+    const name = String(form.get('name') ?? '').trim();
+    const passwordRaw = String(form.get('password') ?? '');
+    if (!name) {
+      return { step: 'choose', email: parsedEmail.data, name, activeTab: 'signup', error: 'Enter your name.' };
+    }
+    const parsedPassword = PasswordSchema.safeParse(passwordRaw);
+    if (!parsedPassword.success) {
+      return {
+        step: 'choose',
+        email: parsedEmail.data,
+        name,
+        activeTab: 'signup',
+        error: 'Password must be at least 8 characters.',
+      };
+    }
+    try {
+      const session = await client.account.signUpPassword(
+        { name, email: parsedEmail.data, password: parsedPassword.data },
+        { context },
+      );
+      startSession(request, headers, session);
+    } catch (error) {
+      return { step: 'choose', email: parsedEmail.data, name, activeTab: 'signup', error: explain(error) };
+    }
+    forgetEmail(headers);
+    return redirect(requestedPage(request) ?? here.pathname, headers);
+  }
+
+  // Default: email & password sign-in.
+  const passwordRaw = String(form.get('password') ?? '');
+  const parsedPassword = PasswordSchema.safeParse(passwordRaw);
+  if (!parsedPassword.success) {
+    return {
+      step: 'choose',
+      email: parsedEmail.data,
+      activeTab: 'password',
+      error: 'Enter your password (at least 8 characters).',
+    };
+  }
+  try {
+    const session = await client.account.signInPassword(
+      { email: parsedEmail.data, password: parsedPassword.data },
+      { context },
+    );
+    startSession(request, headers, session);
+  } catch (error) {
+    return { step: 'choose', email: parsedEmail.data, activeTab: 'password', error: explain(error) };
+  }
+  forgetEmail(headers);
+  return redirect(requestedPage(request) ?? here.pathname, headers);
+}
+
+/** Verify a magic-link token submitted via same-origin POST from `/sign-in/magic`. */
+export async function verifyMagicLinkForm(
+  request: Request,
+): Promise<Response | { readonly error: string }> {
+  const foreign = refuseForeign(request);
+  if (foreign) return foreign;
+  const form = await request.formData();
+  const tokenRaw = String(form.get('token') ?? '').trim();
+  const parsed = MagicTokenSchema.safeParse(tokenRaw);
+  if (!parsed.success) {
+    return { error: 'This sign-in link is missing its verification token.' };
+  }
+  const { client, context } = financeClient(request);
+  const headers = new Headers();
+  try {
+    const session = await client.account.verifyMagicLink({ token: parsed.data }, { context });
+    startSession(request, headers, session);
+  } catch (error) {
+    return { error: explain(error) };
+  }
+  forgetEmail(headers);
+  return redirect('/sign-in', headers);
+}
+
+export async function signOut(request: Request): Promise<Response> {
+  const foreign = refuseForeign(request);
+  if (foreign) return foreign;
+  if (sessionToken(request)) {
+    const { client, context } = financeClient(request);
+    await client.account.signOut(undefined, { context }).catch((error) => {
+      if (problem(error, 'status') !== 401) console.error('The session is still open', error);
+    });
+  }
+  const headers = new Headers();
+  endSession(headers);
+  return redirect('/sign-in', headers);
+}
+
+const inboxSchema = z.array(z.object({
+  id: z.string(),
+  to: z.string(),
+  subject: z.string(),
+  text: z.string(),
+  sentAt: z.string(),
+}));
+
+export type Inbox = z.infer<typeof inboxSchema>;
+
+export async function loadInbox(request: Request): Promise<Inbox | undefined> {
+  if (import.meta.env?.NETSCRIPT_BUILD || localServices.has('finance')) return undefined;
+  if (!isLocalHost(String(import.meta.env?.NETSCRIPT_VITE_HOST))) return undefined;
+  if (!isLocalRequest(request)) return undefined;
+  try {
+    const address = new URL('/inbox', getServiceUrl('finance'));
+    const response = await fetch(address, callContext(request));
+    if (response.ok) return inboxSchema.parse(await response.json());
+    await response.body?.cancel();
+  } catch (error) {
+    console.error('The local inbox could not be read', error);
+  }
+  return undefined;
+}

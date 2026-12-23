@@ -193,13 +193,64 @@ Deno.test('init --from finance scaffolds SQLite & PostgreSQL with 20-table parit
       sqlite.close();
     }
 
-    // Strict type-check on generated finance service + seed.
+    // Verify static Starter Check (Rule 3): theme-only --ns-* finance.css, zero hardcoded colors/fonts, @netscript/charts only.
+    const financeCss = await Deno.readTextFile(join(sqliteRoot, 'apps/portal/assets/finance.css'));
+    assert(
+      !/#[0-9a-f]{3,8}\b/i.test(financeCss),
+      'finance.css must not contain hardcoded hex colors',
+    );
+    assert(
+      !/\b(?:rgb|rgba|hsl|hsla)\s*\(/i.test(financeCss),
+      'finance.css must not contain hardcoded rgb/hsl colors',
+    );
+    for (const match of financeCss.matchAll(/font-family:\s*([^;]+);/gi)) {
+      assert(
+        match[1]!.trim().startsWith('var(--ns-'),
+        `finance.css must use only --ns-* font tokens, found: ${match[0]}`,
+      );
+    }
+    const overviewCharts = await Deno.readTextFile(
+      join(sqliteRoot, 'apps/portal/islands/OverviewCharts.tsx'),
+    );
+    assertStringIncludes(overviewCharts, '@netscript/charts');
+    assert(
+      !/<svg\b/i.test(overviewCharts),
+      'OverviewCharts must use @netscript/charts, not hand-drawn SVGs',
+    );
+
+    // Verify every file under starter/resources/ is copied by starter/setup.ts.
+    const setupSource = await Deno.readTextFile(join(sqliteRoot, 'starter/setup.ts'));
+    const resourcesRoot = join(sqliteRoot, 'starter/resources');
+    for await (const { path } of walk(resourcesRoot, { includeDirs: false })) {
+      assertStringIncludes(
+        setupSource,
+        `'${relative(resourcesRoot, path).replaceAll('\\', '/')}'`,
+      );
+    }
+
+    // Verify app CSS/SVG/TSX formatting via deno fmt --check . inside apps/portal.
+    const appFmt = await new Deno.Command(Deno.execPath(), {
+      cwd: join(sqliteRoot, 'apps/portal'),
+      args: ['fmt', '--check', '.'],
+      stdin: 'null',
+      stdout: 'piped',
+      stderr: 'piped',
+    }).output();
+    assertEquals(
+      appFmt.code,
+      0,
+      new TextDecoder().decode(appFmt.stdout) + new TextDecoder().decode(appFmt.stderr),
+    );
+
+    // Strict type-check on generated finance service, seed, AND Fresh web app.
     const checkService = await new Deno.Command(Deno.execPath(), {
       args: [
         'check',
         '--no-lock',
         'services/finance/src/main.ts',
         'database/sqlite/scripts/seed.ts',
+        'apps/portal/main.ts',
+        'apps/portal/router.ts',
       ],
       cwd: sqliteRoot,
       stdin: 'null',
@@ -210,6 +261,33 @@ Deno.test('init --from finance scaffolds SQLite & PostgreSQL with 20-table parit
       checkService.code,
       0,
       new TextDecoder().decode(checkService.stdout) + new TextDecoder().decode(checkService.stderr),
+    );
+
+    // Materialize the generated project's lockfile after starter imports (normally performed by `deno task setup`) and run the production Vite build.
+    const installApp = await new Deno.Command(Deno.execPath(), {
+      args: ['install', '--frozen=false'],
+      cwd: sqliteRoot,
+      stdin: 'null',
+      stdout: 'piped',
+      stderr: 'piped',
+    }).output();
+    assertEquals(
+      installApp.code,
+      0,
+      new TextDecoder().decode(installApp.stdout) + new TextDecoder().decode(installApp.stderr),
+    );
+
+    const appBuild = await new Deno.Command(Deno.execPath(), {
+      args: ['task', 'build'],
+      cwd: join(sqliteRoot, 'apps/portal'),
+      stdin: 'null',
+      stdout: 'piped',
+      stderr: 'piped',
+    }).output();
+    assertEquals(
+      appBuild.code,
+      0,
+      new TextDecoder().decode(appBuild.stdout) + new TextDecoder().decode(appBuild.stderr),
     );
 
     // Run the full generated finance service unit & access test suite.

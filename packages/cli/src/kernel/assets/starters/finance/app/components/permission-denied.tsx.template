@@ -1,0 +1,20 @@
+/** Clear permission notice when a signed-in user opens a screen outside their role. */
+import { Alert, Button, PageHeader } from '@app/components/ui/mod.ts';
+import { appRoutes } from '@app/router.ts';
+
+export function PermissionDenied(
+  { title, permission }: { readonly title: string; readonly permission: string },
+) {
+  return (
+    <section class='finance-page'>
+      <PageHeader title={title} description='Your current role does not grant access to this page.' />
+      <Alert variant='warning' title='Permission required'>
+        This page requires the <code>{permission}</code> permission. Ask an Owner to update your
+        role on Team.
+      </Alert>
+      <div class='finance-inline-actions'>
+        <Button type='link' variant='outline' href={appRoutes.home.href()}>Back to start</Button>
+      </div>
+    </section>
+  );
+}

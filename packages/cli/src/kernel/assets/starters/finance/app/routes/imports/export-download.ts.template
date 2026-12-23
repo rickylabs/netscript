@@ -1,0 +1,26 @@
+/** Download a completed formula-safe CSV export, enforcing permissions via the finance service. */
+import { idOf, problem } from '@app/lib/calls.ts';
+import { financeClient } from '@app/lib/finance.ts';
+import { define } from '@app/utils.ts';
+
+export const handler = define.handlers({
+  GET: async (ctx) => {
+    const exportId = idOf(ctx.params.exportId);
+    if (!exportId) return new Response('Invalid export ID.', { status: 400 });
+    const { client, context } = financeClient(ctx.req);
+    try {
+      const file = await client.exports.download({ exportId }, { context });
+      return new Response(file.csv, {
+        status: 200,
+        headers: {
+          'content-type': 'text/csv; charset=utf-8',
+          'content-disposition': `attachment; filename="${file.fileName}"`,
+          'cache-control': 'private, no-store',
+        },
+      });
+    } catch (error) {
+      const status = Number(problem(error, 'status')) || 500;
+      return new Response('Export download unavailable.', { status });
+    }
+  },
+});

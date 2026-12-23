@@ -3,8 +3,17 @@ import type { DbEngine } from '../../../domain/db-engine.ts';
 import type { ValidatedInitOptions } from '../../../domain/scaffold/scaffold-options.ts';
 import { FINANCE_STARTER } from '../../../domain/scaffold/starters.ts';
 import { netscriptJsrSpecifier } from '../../../constants/jsr-specifiers.ts';
+import { replaceOnce } from '../edit-source.ts';
 import { writeStarterAppSpace } from '../shared/database-space.ts';
-import { signInImports } from '../shared/sign-in.ts';
+import { agentGuide, projectGuide } from '../shared/guides.ts';
+import { localServer, signInImports } from '../shared/sign-in.ts';
+import {
+  examplePages,
+  pageState,
+  styled,
+  workspaceFiles,
+  workspaceNavigation,
+} from '../shared/workspace.ts';
 import {
   openStarterProject,
   starterConfiguration,
@@ -14,13 +23,13 @@ import {
 import { financeDatabaseSpace } from './database-schema.ts';
 import { financeFiles } from './finance-files.ts';
 
-const EXAMPLE_SERVICE_FILES = [
-  'services/finance/src/adapters/drizzle-invoice-repository.ts',
-  'services/finance/src/adapters/record-activity.ts',
-  'services/finance/src/application/invoice.ts',
-  'services/finance/src/domain/record-activity.ts',
-  'services/finance/src/domain/invoice.ts',
-  'services/finance/src/domain/invoice_test.ts',
+/** Registry components installed on top of the standard scaffold UI set. */
+const UI_COMPONENTS = [
+  ['button-group', 'ButtonGroup'],
+  ['item', 'Item'],
+  ['facts', 'Facts'],
+  ['stepper', 'Stepper'],
+  ['price', 'Price'],
 ] as const;
 
 /** Turn the ordinary scaffold into the finance starter. */
@@ -29,11 +38,19 @@ export async function scaffoldFinance(
   options: ValidatedInitOptions,
 ): Promise<ScaffoldResult> {
   const project = openStarterProject(context, options);
-  const { patch } = project;
+  const { app, patch } = project;
+  const service = FINANCE_STARTER.service.name;
 
-  await project.remove(EXAMPLE_SERVICE_FILES);
+  await project.remove([
+    ...examplePages(options.appName, FINANCE_STARTER.service),
+    `${app}/routes/sign-in.tsx`,
+  ]);
+  await project.addComponents(UI_COMPONENTS);
   await project.render(
-    financeFiles(options.appName, options.dbEngine),
+    [
+      ...workspaceFiles(options.appName),
+      ...financeFiles(options.appName, options.dbEngine),
+    ],
     starterVariables(options, FINANCE_STARTER),
   );
   const dbEngine = options.dbEngine as DbEngine;
@@ -54,5 +71,63 @@ export async function scaffoldFinance(
       ),
       '@netscript/charts': netscriptJsrSpecifier('charts'),
     }));
+  await patch(
+    `${app}/utils.ts`,
+    (source) =>
+      pageState(source, {
+        service,
+        types: ['Account'],
+        fields: STATE,
+      }),
+  );
+  await patch(`${app}/vite.config.ts`, localServer);
+  await patch(
+    `${app}/navigation.ts`,
+    (source) =>
+      replaceOnce(
+        workspaceNavigation(source, LINKS),
+        '  appRoutes.health.href(),\n];',
+        '  appRoutes.health.href(),\n  appRoutes.noAccess.href(),\n];',
+      ),
+  );
+  await patch(`${app}/client.ts`, (source) => styled(source, 'finance'));
+  await patch(`${app}/AGENTS.md`, (source) => agentGuide(source, AGENT_FILES, EXTEND));
+  await patch('README.md', projectGuide);
   return await project.finish();
 }
+
+const STATE =
+  '  /** The signed-in team member with active role and permissions. Every signed-in page has one. */\n' +
+  '  account?: Account;\n';
+
+const LINKS = "  { href: appRoutes.overview.href(), label: 'Overview', match: 'exact' },\n" +
+  "  { href: appRoutes.invoices.href(), label: 'Invoices', match: 'prefix' },\n" +
+  "  { href: appRoutes.expenses.href(), label: 'Expenses', match: 'prefix' },\n" +
+  "  { href: appRoutes.payments.href(), label: 'Payments', match: 'exact' },\n" +
+  "  { href: appRoutes.imports.href(), label: 'Imports', match: 'prefix' },\n" +
+  "  { href: appRoutes.audit.href(), label: 'Audit log', match: 'exact' },\n" +
+  "  { href: appRoutes.team.href(), label: 'Team', match: 'exact' },\n" +
+  "  { href: appRoutes.webhooks.href(), label: 'Webhooks', match: 'exact' },\n";
+
+const AGENT_FILES = [
+  [
+    'contracts/versions/v1/finance.contract.ts',
+    'the v1 service contract, schemas, and 16 finance permissions',
+  ],
+  ['routes/(signed-in)/_middleware.ts', 'the signed-in guard requiring an assigned team role'],
+  ['lib/finance.ts', 'typed finance service client and local webhook sink loader'],
+  ['lib/sign-in.ts', 'multi-provider sign-in (password, email code, scanner-safe magic link)'],
+  ['lib/navigation.ts', 'permission-filtered sidebar links for all eight screens'],
+  ['islands/OverviewCharts.tsx', 'interactive cashflow, expense, and customer charts'],
+  ['islands/MagicLinkConfirm.tsx', 'fragment-to-POST magic link confirmation island'],
+  ['assets/finance.css', 'theme-only (--ns-*) layout and table styling'],
+  ['components/ui/mod.ts', 'app-owned Fresh UI components'],
+  ['/design/composition', 'the live L0-L4 ownership and layout guide'],
+] as const;
+
+const EXTEND = '## Extend the finance app\n\n' +
+  'Change `contracts/versions/v1/finance.contract.ts` first, add the permission check in ' +
+  '`services/finance/src/routers/v1.ts` and `services/finance/src/tests/access_test.ts`, then ' +
+  'update the application use case, Drizzle adapter (always writing `appendAuditInTx` inside ' +
+  'the same `inTx` transaction), and Fresh UI route. Keep `assets/finance.css` strictly on ' +
+  '`--ns-*` design tokens without hardcoded colors or font families.';

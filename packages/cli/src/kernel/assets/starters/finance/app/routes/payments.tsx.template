@@ -1,0 +1,310 @@
+/** Screen 4: Inbound invoice payments and outbound approved-expense payouts ledger. */
+import { Alert, Badge, Button, Card, EmptyState, PageHeader } from '@app/components/ui/mod.ts';
+import { hasPermission } from '@app/lib/account.ts';
+import { explain, read, redirect, refuseForeign } from '@app/lib/calls.ts';
+import { financeClient } from '@app/lib/finance.ts';
+import { localeOf, shortTimeText } from '@app/lib/format.ts';
+import { textOf } from '@app/lib/forms.ts';
+import {
+  formatMoney,
+  parseDecimalInputToCents,
+  statusLabel,
+  statusVariant,
+} from '@app/lib/money-format.ts';
+import { appRoutes } from '@app/router.ts';
+import { definePage } from '@app/utils.ts';
+import {
+  type Expense,
+  type Invoice,
+  type Payment,
+  type PaymentDirection,
+  PaymentDirectionSchema,
+  PaymentMethodSchema,
+} from '../../../../contracts/versions/v1/finance.contract.ts';
+import { PermissionDenied } from '../(_components)/permission-denied.tsx';
+
+interface PaymentsProps {
+  readonly permitted: boolean;
+  readonly canWrite: boolean;
+  readonly state: 'ready' | 'unavailable';
+  readonly payments: readonly Payment[];
+  readonly openInvoices: readonly Invoice[];
+  readonly approvedExpenses: readonly Expense[];
+  readonly direction?: PaymentDirection;
+  readonly error?: string;
+  readonly locale: string;
+}
+
+function PaymentsPage({
+  permitted,
+  canWrite,
+  state,
+  payments,
+  openInvoices,
+  approvedExpenses,
+  direction,
+  error,
+  locale,
+}: PaymentsProps) {
+  if (!permitted) return <PermissionDenied title='Payments' permission='payments.read' />;
+
+  return (
+    <section class='finance-page'>
+      <PageHeader
+        title='Payments'
+        description='Inbound invoice settlements and outbound payouts for approved expenses.'
+      />
+
+      {error && <Alert variant='destructive' title='Payment refused'>{error}</Alert>}
+
+      {canWrite && (openInvoices.length > 0 || approvedExpenses.length > 0) && (
+        <div class='finance-grid finance-grid--two'>
+          {openInvoices.length > 0 && (
+            <Card>
+              <Card.Header>
+                <Card.Title>Record inbound invoice payment</Card.Title>
+              </Card.Header>
+              <Card.Body>
+                <form method='post' class='finance-form' f-client-nav={false}>
+                  <input type='hidden' name='direction' value='inbound' />
+                  <div class='finance-field'>
+                    <label for='in-inv'>Issued invoice</label>
+                    <select id='in-inv' name='invoiceId' required>
+                      {openInvoices.map((inv) => (
+                        <option key={inv.id} value={String(inv.id)}>
+                          {inv.number} — {inv.customerName} (balance{' '}
+                          {formatMoney(inv.balanceCents, inv.currency, locale)})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div class='finance-form-row'>
+                    <div class='finance-field'>
+                      <label for='in-amount'>Amount</label>
+                      <input
+                        id='in-amount'
+                        name='amount'
+                        type='text'
+                        inputMode='decimal'
+                        required
+                        placeholder='500.00'
+                      />
+                    </div>
+                    <div class='finance-field'>
+                      <label for='in-method'>Method</label>
+                      <select id='in-method' name='method' value='bank_transfer'>
+                        <option value='bank_transfer'>Bank transfer</option>
+                        <option value='wire'>Wire</option>
+                        <option value='card'>Card</option>
+                        <option value='check'>Check</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div class='finance-field'>
+                    <label for='in-ref'>Reference</label>
+                    <input id='in-ref' name='reference' type='text' required placeholder='ACH-2026-01' />
+                  </div>
+                  <Button type='submit'>Record inbound payment</Button>
+                </form>
+              </Card.Body>
+            </Card>
+          )}
+
+          {approvedExpenses.length > 0 && (
+            <Card>
+              <Card.Header>
+                <Card.Title>Record outbound expense payout</Card.Title>
+              </Card.Header>
+              <Card.Body>
+                <form method='post' class='finance-form' f-client-nav={false}>
+                  <input type='hidden' name='direction' value='outbound' />
+                  <div class='finance-field'>
+                    <label for='out-exp'>Approved expense</label>
+                    <select id='out-exp' name='expenseId' required>
+                      {approvedExpenses.map((exp) => (
+                        <option key={exp.id} value={String(exp.id)}>
+                          {exp.title} — {formatMoney(exp.amountCents, exp.currency, locale)}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div class='finance-form-row'>
+                    <div class='finance-field'>
+                      <label for='out-amount'>Amount (must match expense)</label>
+                      <input
+                        id='out-amount'
+                        name='amount'
+                        type='text'
+                        inputMode='decimal'
+                        required
+                        placeholder='485.00'
+                      />
+                    </div>
+                    <div class='finance-field'>
+                      <label for='out-method'>Method</label>
+                      <select id='out-method' name='method' value='wire'>
+                        <option value='wire'>Wire</option>
+                        <option value='bank_transfer'>Bank transfer</option>
+                        <option value='check'>Check</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div class='finance-field'>
+                    <label for='out-ref'>Reference</label>
+                    <input id='out-ref' name='reference' type='text' required placeholder='PAY-EXP-01' />
+                  </div>
+                  <Button type='submit'>Record payout</Button>
+                </form>
+              </Card.Body>
+            </Card>
+          )}
+        </div>
+      )}
+
+      <Card>
+        <Card.Header class='finance-card-head'>
+          <Card.Title>Payment ledger</Card.Title>
+          <form method='get' class='finance-inline-actions' f-client-nav={false}>
+            <select name='direction' aria-label='Filter direction' value={direction ?? ''}>
+              <option value=''>All directions</option>
+              <option value='inbound'>Inbound</option>
+              <option value='outbound'>Outbound</option>
+            </select>
+            <Button type='submit' size='sm' variant='outline'>Apply</Button>
+          </form>
+        </Card.Header>
+        <Card.Body>
+          {state !== 'ready'
+            ? <Alert variant='warning' title='Unavailable'>Payments could not be loaded.</Alert>
+            : payments.length === 0
+            ? <EmptyState heading='No payments yet'><p>Recorded payments appear here.</p></EmptyState>
+            : (
+              <div class='finance-table-wrap'>
+                <table class='finance-table'>
+                  <thead>
+                    <tr>
+                      <th>Paid at</th>
+                      <th>Direction</th>
+                      <th>Target</th>
+                      <th>Method</th>
+                      <th>Reference</th>
+                      <th>Amount</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {payments.map((p) => (
+                      <tr key={p.id}>
+                        <td class='finance-num'>{shortTimeText(p.paidAt, locale)}</td>
+                        <td>
+                          <Badge variant={p.direction === 'inbound' ? 'success' : 'info'}>
+                            {statusLabel(p.direction)}
+                          </Badge>
+                        </td>
+                        <td>
+                          {p.invoiceId && p.invoiceNumber
+                            ? (
+                              <a href={appRoutes.invoice.href({ invoice: String(p.invoiceId) })}>
+                                {p.invoiceNumber}
+                              </a>
+                            )
+                            : p.expenseId && p.expenseTitle
+                            ? (
+                              <a href={appRoutes.expense.href({ expense: String(p.expenseId) })}>
+                                {p.expenseTitle}
+                              </a>
+                            )
+                            : '—'}
+                        </td>
+                        <td>{statusLabel(p.method)}</td>
+                        <td class='finance-mono'>{p.reference}</td>
+                        <td class='finance-num'>
+                          {formatMoney(p.amountCents, p.currency, locale)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+        </Card.Body>
+      </Card>
+    </section>
+  );
+}
+
+export const paymentsPage = definePage().withRoute(appRoutes.payments)
+  .withMeta(() => ({ title: 'Payments | {{projectName}}' }))
+  .withLayer('payments', PaymentsPage, {
+    loader: async (ctx) => {
+      const account = ctx.state.account;
+      const locale = localeOf(ctx.req);
+      const canWrite = hasPermission(account, 'payments.write');
+      const error = (ctx.data as { error?: string } | undefined)?.error;
+      if (!hasPermission(account, 'payments.read')) {
+        return {
+          permitted: false,
+          canWrite,
+          state: 'ready' as const,
+          payments: [],
+          openInvoices: [],
+          approvedExpenses: [],
+          locale,
+        };
+      }
+      const parsedDir = PaymentDirectionSchema.safeParse(ctx.url.searchParams.get('direction'));
+      const direction = parsedDir.success ? parsedDir.data : undefined;
+      const { client, context } = financeClient(ctx.req);
+      const res = await read('payments', () => client.payments.list({ direction }, { context }));
+      let openInvoices: Invoice[] = [];
+      let approvedExpenses: Expense[] = [];
+      if (canWrite && hasPermission(account, 'invoices.read')) {
+        const inv = await read('invoices', () => client.invoices.list({ status: 'issued' }, { context }));
+        if (inv.state === 'ready') openInvoices = inv.data.data.filter((i) => i.balanceCents > 0);
+      }
+      if (canWrite && hasPermission(account, 'expenses.read')) {
+        const exp = await read('expenses', () => client.expenses.list({ status: 'approved' }, { context }));
+        if (exp.state === 'ready') approvedExpenses = exp.data.data;
+      }
+      return {
+        permitted: true,
+        canWrite,
+        state: res.state === 'ready' ? 'ready' as const : 'unavailable' as const,
+        payments: res.state === 'ready' ? res.data.data : [],
+        openInvoices,
+        approvedExpenses,
+        direction,
+        error,
+        locale,
+      };
+    },
+  })
+  .withLayout((slots) => slots.payments())
+  .withHandler('GET', () => ({ data: {} }))
+  .withHandler('POST', async (ctx) => {
+    const foreign = refuseForeign(ctx.req);
+    if (foreign) return foreign;
+    const form = await ctx.req.formData();
+    const direction = PaymentDirectionSchema.parse(textOf(form, 'direction') || 'inbound');
+    const amountCents = parseDecimalInputToCents(textOf(form, 'amount'));
+    if (!amountCents) return { data: { error: 'Enter a valid positive amount.' } };
+    const method = PaymentMethodSchema.parse(textOf(form, 'method') || 'bank_transfer');
+    const reference = textOf(form, 'reference');
+    const { client, context } = financeClient(ctx.req);
+    try {
+      await client.payments.record({
+        direction,
+        ...(direction === 'inbound'
+          ? { invoiceId: Number(textOf(form, 'invoiceId')) }
+          : { expenseId: Number(textOf(form, 'expenseId')) }),
+        amountCents,
+        method,
+        reference,
+      }, { context });
+      return redirect(appRoutes.payments.href());
+    } catch (error) {
+      return { data: { error: explain(error) } };
+    }
+  })
+  .build();
+export const { handler, default: page } = paymentsPage;
+export { page as default };

@@ -1,0 +1,190 @@
+/** Screen 2b: Create a new draft invoice with line items. */
+import { Alert, Button, Card, PageHeader } from '@app/components/ui/mod.ts';
+import { hasPermission } from '@app/lib/account.ts';
+import { explain, redirect, refuseForeign } from '@app/lib/calls.ts';
+import { financeClient } from '@app/lib/finance.ts';
+import { textOf } from '@app/lib/forms.ts';
+import { parseDecimalInputToCents } from '@app/lib/money-format.ts';
+import { appRoutes } from '@app/router.ts';
+import { definePage } from '@app/utils.ts';
+import { PermissionDenied } from '../../(_components)/permission-denied.tsx';
+
+interface NewInvoiceData {
+  readonly values: Record<string, string>;
+  readonly error?: string;
+}
+
+function NewInvoicePage(
+  { permitted, data }: { readonly permitted: boolean; readonly data: NewInvoiceData },
+) {
+  if (!permitted) return <PermissionDenied title='New invoice' permission='invoices.write' />;
+  const { values, error } = data;
+  const defaultDue = values.dueDate ||
+    new Date(Date.now() + 30 * 24 * 60 * 60_000).toISOString().slice(0, 10);
+
+  return (
+    <section class='finance-page'>
+      <PageHeader
+        title='New invoice'
+        description='Create a draft invoice. Issue it on the detail page when ready to collect payment.'
+        actions={
+          <Button type='link' variant='outline' href={appRoutes.invoices.href()}>
+            Back to invoices
+          </Button>
+        }
+      />
+
+      <Card>
+        <Card.Body>
+          <form method='post' class='finance-form' f-client-nav={false}>
+            {error && <Alert variant='destructive' title='Could not create invoice'>{error}</Alert>}
+            <div class='finance-form-row'>
+              <div class='finance-field'>
+                <label for='inv-customer'>Customer name</label>
+                <input
+                  id='inv-customer'
+                  name='customerName'
+                  type='text'
+                  required
+                  value={values.customerName ?? ''}
+                  placeholder='Harbor Studio'
+                />
+              </div>
+              <div class='finance-field'>
+                <label for='inv-email'>Customer email</label>
+                <input
+                  id='inv-email'
+                  name='customerEmail'
+                  type='email'
+                  required
+                  value={values.customerEmail ?? ''}
+                  placeholder='billing@harbor.example'
+                />
+              </div>
+            </div>
+            <div class='finance-form-row'>
+              <div class='finance-field'>
+                <label for='inv-currency'>Currency</label>
+                <input
+                  id='inv-currency'
+                  name='currency'
+                  type='text'
+                  maxLength={3}
+                  required
+                  value={values.currency ?? 'USD'}
+                />
+              </div>
+              <div class='finance-field'>
+                <label for='inv-due'>Due date</label>
+                <input id='inv-due' name='dueDate' type='date' required value={defaultDue} />
+              </div>
+            </div>
+            <div class='finance-form-row'>
+              <div class='finance-field'>
+                <label for='inv-desc'>Line item description</label>
+                <input
+                  id='inv-desc'
+                  name='description'
+                  type='text'
+                  required
+                  value={values.description ?? ''}
+                  placeholder='Monthly advisory retainer'
+                />
+              </div>
+              <div class='finance-field'>
+                <label for='inv-amount'>Unit amount</label>
+                <input
+                  id='inv-amount'
+                  name='unitPrice'
+                  type='text'
+                  inputMode='decimal'
+                  required
+                  value={values.unitPrice ?? ''}
+                  placeholder='1200.00'
+                />
+              </div>
+            </div>
+            <div class='finance-form-row'>
+              <div class='finance-field'>
+                <label for='inv-qty'>Quantity</label>
+                <input
+                  id='inv-qty'
+                  name='quantity'
+                  type='number'
+                  min={1}
+                  required
+                  value={values.quantity ?? '1'}
+                />
+              </div>
+              <div class='finance-field'>
+                <label for='inv-notes'>Notes</label>
+                <input
+                  id='inv-notes'
+                  name='notes'
+                  type='text'
+                  value={values.notes ?? ''}
+                  placeholder='Optional payment instructions'
+                />
+              </div>
+            </div>
+            <div class='finance-inline-actions'>
+              <Button type='submit'>Create draft invoice</Button>
+            </div>
+          </form>
+        </Card.Body>
+      </Card>
+    </section>
+  );
+}
+
+export const newInvoicePage = definePage().withRoute(appRoutes.newInvoice)
+  .withMeta(() => ({ title: 'New invoice | {{projectName}}' }))
+  .withLayer('newInvoice', NewInvoicePage, {
+    loader: (ctx) => ({
+      permitted: hasPermission(ctx.state.account, 'invoices.write'),
+      data: (ctx.data as NewInvoiceData | undefined) ?? { values: {} },
+    }),
+  })
+  .withLayout((slots) => slots.newInvoice())
+  .withHandler('GET', () => ({ data: { values: {} } }))
+  .withHandler('POST', async (ctx) => {
+    const foreign = refuseForeign(ctx.req);
+    if (foreign) return foreign;
+    const form = await ctx.req.formData();
+    const values = {
+      customerName: textOf(form, 'customerName'),
+      customerEmail: textOf(form, 'customerEmail'),
+      currency: (textOf(form, 'currency') || 'USD').toUpperCase(),
+      dueDate: textOf(form, 'dueDate'),
+      description: textOf(form, 'description'),
+      unitPrice: textOf(form, 'unitPrice'),
+      quantity: textOf(form, 'quantity') || '1',
+      notes: textOf(form, 'notes'),
+    };
+    const unitPriceCents = parseDecimalInputToCents(values.unitPrice);
+    const quantity = Number(values.quantity);
+    if (!unitPriceCents) {
+      return { data: { values, error: 'Enter a positive decimal unit amount (for example 1200.00).' } };
+    }
+    if (!Number.isInteger(quantity) || quantity < 1) {
+      return { data: { values, error: 'Quantity must be a positive whole number.' } };
+    }
+    const { client, context } = financeClient(ctx.req);
+    try {
+      const created = await client.invoices.create({
+        customerName: values.customerName,
+        customerEmail: values.customerEmail,
+        currency: values.currency,
+        dueDate: values.dueDate,
+        taxCents: 0,
+        notes: values.notes || undefined,
+        lines: [{ description: values.description, quantity, unitPriceCents }],
+      }, { context });
+      return redirect(appRoutes.invoice.href({ invoice: String(created.id) }));
+    } catch (error) {
+      return { data: { values, error: explain(error) } };
+    }
+  })
+  .build();
+export const { handler, default: page } = newInvoicePage;
+export { page as default };

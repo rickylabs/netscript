@@ -2,10 +2,11 @@ import { TEMPLATE_KEYS, type TemplateKey } from '../../../assets/manifest.ts';
 
 /** Files that the finance starter adds to the ordinary scaffold. */
 export function financeFiles(
-  _app: string,
+  app: string,
   engine: string,
 ): readonly (readonly [string, TemplateKey])[] {
   return [
+    [`apps/${app}/static/mark.svg`, TEMPLATE_KEYS.financeMark],
     ['contracts/versions/v1/finance.contract.ts', TEMPLATE_KEYS.financeContract],
     [
       'services/finance/src/adapters/drizzle-db.ts',
@@ -85,5 +86,51 @@ export function financeFiles(
       'starter/resources/triggers/retry-webhooks-schedule.ts',
       TEMPLATE_KEYS.financeRetryWebhooksSchedule,
     ],
+    ...appFiles.map(([path, template]) => [`apps/${app}/${path}`, template] as const),
   ];
 }
+
+const appFiles: readonly (readonly [string, TemplateKey])[] = [
+  ['router.ts', TEMPLATE_KEYS.financeRouter],
+  ['assets/sign-in.css', TEMPLATE_KEYS.starterSignInCss],
+  ['assets/reports.css', TEMPLATE_KEYS.starterReportCss],
+  ['assets/finance.css', TEMPLATE_KEYS.financeCss],
+  ['lib/calls.ts', TEMPLATE_KEYS.starterCalls],
+  ['lib/format.ts', TEMPLATE_KEYS.starterFormat],
+  ['lib/session.ts', TEMPLATE_KEYS.starterSession],
+  ['lib/finance.ts', TEMPLATE_KEYS.financeAppClient],
+  ['lib/account.ts', TEMPLATE_KEYS.financeAppAccount],
+  ['lib/sign-in.ts', TEMPLATE_KEYS.financeAppSignIn],
+  ['lib/navigation.ts', TEMPLATE_KEYS.financeAppNavigation],
+  ['lib/money-format.ts', TEMPLATE_KEYS.financeAppMoneyFormat],
+  ['islands/MagicLinkConfirm.tsx', TEMPLATE_KEYS.financeMagicLinkIsland],
+  ['islands/OverviewCharts.tsx', TEMPLATE_KEYS.financeOverviewChartsIsland],
+  ['routes/(_components)/text-field.tsx', TEMPLATE_KEYS.starterTextField],
+  ['routes/(_components)/sign-in-frame.tsx', TEMPLATE_KEYS.starterSignInFrame],
+  ['routes/(_components)/signed-in.tsx', TEMPLATE_KEYS.starterSignedIn],
+  ['routes/(_components)/permission-denied.tsx', TEMPLATE_KEYS.financePermissionDenied],
+  ['routes/_layout.tsx', TEMPLATE_KEYS.financeLayout],
+  ['routes/sign-in/index.tsx', TEMPLATE_KEYS.financeSignInPage],
+  ['routes/sign-in/magic.tsx', TEMPLATE_KEYS.financeSignInMagicPage],
+  ['routes/sign-out.ts', TEMPLATE_KEYS.starterSignOutRoute],
+  ['routes/inbox.tsx', TEMPLATE_KEYS.starterInboxPage],
+  ['routes/no-access.tsx', TEMPLATE_KEYS.financeNoAccessPage],
+  ['routes/health.tsx', TEMPLATE_KEYS.starterHealthPage],
+  ...([
+    ['_middleware.ts', TEMPLATE_KEYS.financeGuard],
+    ['overview.tsx', TEMPLATE_KEYS.financeOverviewPage],
+    ['invoices/index.tsx', TEMPLATE_KEYS.financeInvoicesPage],
+    ['invoices/new.tsx', TEMPLATE_KEYS.financeNewInvoicePage],
+    ['invoices/[invoice].tsx', TEMPLATE_KEYS.financeInvoiceDetailPage],
+    ['expenses/index.tsx', TEMPLATE_KEYS.financeExpensesPage],
+    ['expenses/new.tsx', TEMPLATE_KEYS.financeNewExpensePage],
+    ['expenses/[expense].tsx', TEMPLATE_KEYS.financeExpenseDetailPage],
+    ['payments.tsx', TEMPLATE_KEYS.financePaymentsPage],
+    ['imports/index.tsx', TEMPLATE_KEYS.financeImportsPage],
+    ['imports/[batch].tsx', TEMPLATE_KEYS.financeImportBatchPage],
+    ['imports/exports/[exportId]/download.ts', TEMPLATE_KEYS.financeExportDownloadRoute],
+    ['audit.tsx', TEMPLATE_KEYS.financeAuditPage],
+    ['team.tsx', TEMPLATE_KEYS.financeTeamPage],
+    ['webhooks.tsx', TEMPLATE_KEYS.financeWebhooksPage],
+  ] as const).map(([path, template]) => [`routes/(signed-in)/${path}`, template] as const),
+];
