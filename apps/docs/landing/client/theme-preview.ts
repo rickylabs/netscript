@@ -138,8 +138,11 @@ export class ThemePreview {
   }
 
   async #applyTheme(): Promise<void> {
-    this.#send({ theme: this.#theme });
+    const theme = this.#theme;
+    this.#send({ theme });
     await this.#themeShown();
+    // The reader has picked another theme on the way, and that one finds its own size.
+    if (theme !== this.#theme) return;
     await this.#fontsLoaded();
     this.#fit(this.#height);
   }

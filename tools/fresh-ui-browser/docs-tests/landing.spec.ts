@@ -312,6 +312,38 @@ test('with motion, themes and schemes can change faster than they open', async (
   await expect(preview.contentFrame().locator('html')).toHaveAttribute('data-preset', 'bloom');
 });
 
+test('with motion, a theme also changes on a screen with a spinner', async ({ page }) => {
+  await withMotion(page);
+  await openChapter(page, 'interface');
+  const preview = page.locator('#interface iframe');
+  await expect(preview).toHaveAttribute('data-on');
+  const screen = preview.contentFrame().locator('html');
+  const spinners = () =>
+    screen.evaluate((root) =>
+      root.ownerDocument.getAnimations()
+        .filter(({ effect }) => effect!.getComputedTiming().endTime === Infinity)
+        .map(({ playState }) => playState)
+    );
+  // The side of the app opens this screen. A narrow window hides it.
+  await screen.locator('a[href*="component=components"]').first()
+    .evaluate((link: HTMLElement) => link.click());
+  await expect(screen).toHaveAttribute('data-preview-ready', 'components');
+  await expect.poll(spinners).toContain('running');
+  const sheets = await screen.locator('style').count();
+  await preview.evaluate((frame) => frame.scrollIntoView({ block: 'center' }));
+  // The second theme comes while the first one still opens.
+  for (const theme of ['fluent', 'bloom']) {
+    await page.locator(`#interface .words [value=${theme}]`)
+      .evaluate((button: HTMLElement) => button.click());
+    await waitForCircle(page, '#interface iframe');
+    expect(await spinners()).not.toContain('running');
+  }
+  await expect(screen).toHaveAttribute('data-preset', 'bloom');
+  // Everything moves again, and nothing of the change stays behind.
+  await expect(screen.locator('style')).toHaveCount(sheets);
+  expect(await spinners()).toContain('running');
+});
+
 test('a busy browser does not keep a chapter from playing', async ({ page }) => {
   await withMotion(page);
   await page.addInitScript(() => {
@@ -319,13 +351,23 @@ test('a busy browser does not keep a chapter from playing', async ({ page }) => 
     const Observer = IntersectionObserver;
     globalThis.IntersectionObserver = class extends Observer {
       constructor(run: IntersectionObserverCallback, options?: IntersectionObserverInit) {
-        const waiting: IntersectionObserverEntry[] = [];
-        super((entries, observer) => {
-          waiting.push(...entries);
-          if (waiting.some(({ isIntersecting }) => isIntersecting)) {
-            run(waiting.splice(0), observer);
-          }
-        }, options);
+        const before = (
+          { target, time, rootBounds, boundingClientRect, intersectionRect }:
+            IntersectionObserverEntry,
+        ) => ({
+          target,
+          time,
+          rootBounds,
+          boundingClientRect,
+          intersectionRect,
+          intersectionRatio: 0,
+          isIntersecting: false,
+        });
+        super((entries, observer) =>
+          run(
+            entries.flatMap((entry) => entry.isIntersecting ? [before(entry), entry] : [entry]),
+            observer,
+          ), options);
       }
     };
   });
@@ -337,6 +379,11 @@ test('a busy browser does not keep a chapter from playing', async ({ page }) => 
   await expect(views.locator('iframe').contentFrame().locator('[data-view=report]')).toBeVisible();
   await expect(views).not.toHaveAttribute('data-writing');
   await expect(views.locator('.views__code > pre[data-on] .ln[data-off]')).toHaveCount(0);
+
+  // The header has the name of the chapter, until the reader goes back to the title.
+  await expect(page.locator('.bar')).toHaveAttribute('data-mark');
+  await page.evaluate(() => scrollTo(0, 0));
+  await expect(page.locator('.bar')).not.toHaveAttribute('data-mark');
 });
 
 test('the table of functions fits narrow windows', async ({ page }) => {

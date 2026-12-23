@@ -31,6 +31,8 @@ const FRAME_RULES = `
 interface Change {
   readonly page: Document;
   readonly transition: ViewTransition;
+  /** Let the rest of a frame move again. */
+  readonly goOn?: () => void;
   circle?: Animation;
 }
 
@@ -52,6 +54,7 @@ export function hasCircle(): boolean {
 function endChange(): void {
   current?.circle?.cancel();
   current?.transition.skipTransition();
+  current?.goOn?.();
   current = undefined;
 }
 
@@ -63,8 +66,20 @@ function holdStill(page: Document): () => void {
   const style = page.createElement('style');
   style.textContent = FRAME_RULES;
   page.head.append(style);
-  for (const animation of page.getAnimations()) animation.finish();
-  return () => style.remove();
+  const waiting: Animation[] = [];
+  for (const animation of page.getAnimations()) {
+    if (animation.playState !== 'running') continue;
+    // What turns without an end, such as a spinner, can not finish. It waits and goes on.
+    if (animation.effect!.getComputedTiming().endTime === Infinity) {
+      animation.pause();
+      waiting.push(animation);
+    } else animation.finish();
+  }
+  return () => {
+    style.remove();
+    // The change can have taken an element away, and its animation with it.
+    for (const animation of waiting) if (animation.playState === 'paused') animation.play();
+  };
 }
 
 /** Change this page, or the one of a frame. The change can take a moment. */
@@ -84,10 +99,11 @@ export async function openAsCircle(
   const transition = page.startViewTransition(async () => {
     await change();
   });
-  const opening: Change = current = { page, transition };
+  const opening: Change = current = { page, transition, goOn };
   void transition.finished.catch(() => {}).then(() => {
+    if (current !== opening) return;
     goOn?.();
-    if (current === opening) current = undefined;
+    current = undefined;
   });
   // A browser skips the transition in a hidden tab, and when another one starts. The change stays.
   await transition.ready.then(() => {
