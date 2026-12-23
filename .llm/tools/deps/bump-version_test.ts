@@ -653,6 +653,26 @@ Deno.test('discoverVersionFiles and findVersionResidue scope exclusions relative
     assertEquals(await Deno.readTextFile(innerExcludedLock), lock);
     // Residue scan under a `.llm/tmp` parent must still flag live repo residue while ignoring inner `.llm/tmp`.
     assertEquals(await findVersionResidue(root, '1.2.3'), [staleLiveJson]);
+
+    // Member scaffold.plugin.json walk must also scope node_modules/.generated relative to memberDir.
+    const nodeModulesCheckout = `${outer}/node_modules/rehearsal-repo`;
+    const scaffoldManifest = `${nodeModulesCheckout}/plugins/demo/scaffold.plugin.json`;
+    const ignoredNestedScaffold =
+      `${nodeModulesCheckout}/plugins/demo/.generated/scaffold.plugin.json`;
+    await Deno.mkdir(`${nodeModulesCheckout}/plugins/demo/.generated`, { recursive: true });
+    await Deno.writeTextFile(
+      `${nodeModulesCheckout}/deno.json`,
+      JSON.stringify({ version: '1.2.3', workspace: ['plugins/*'] }) + '\n',
+    );
+    await Deno.writeTextFile(
+      `${nodeModulesCheckout}/plugins/demo/deno.json`,
+      JSON.stringify({ name: '@netscript/plugin-demo', version: '1.2.3' }) + '\n',
+    );
+    await Deno.writeTextFile(scaffoldManifest, '{"version":"1.2.3"}\n');
+    await Deno.writeTextFile(ignoredNestedScaffold, '{"version":"1.2.3"}\n');
+    const scaffoldFiles = await discoverVersionFiles(nodeModulesCheckout);
+    assertEquals(scaffoldFiles.includes(scaffoldManifest), true);
+    assertEquals(scaffoldFiles.includes(ignoredNestedScaffold), false);
   } finally {
     await Deno.remove(outer, { recursive: true });
   }

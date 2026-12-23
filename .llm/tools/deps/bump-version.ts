@@ -72,14 +72,20 @@ const RELEASE_SCAN_EXCLUSIONS: RegExp[] = RELEASE_SCAN_EXCLUSION_SEGMENTS.map(
 );
 
 /** Scope exclusion patterns to paths inside `root` so parent dirs (e.g. `.llm/tmp/...`) never mask repo files. */
-function createRootScopedExclusions(root: string): RegExp[] {
-  const normalizedRoot = normalize(root).replace(/[/\\]+$/, '');
+function createRootScopedExclusions(
+  root: string,
+  segments: readonly string[] = RELEASE_SCAN_EXCLUSION_SEGMENTS,
+): RegExp[] {
+  const trimmedRoot = root.replace(/[/\\]+$/, '');
+  const normalizedRoot = /^[A-Za-z]:$/.test(trimmedRoot)
+    ? trimmedRoot
+    : normalize(root).replace(/[/\\]+$/, '');
   if (normalizedRoot === '' || normalizedRoot === '.') {
-    return RELEASE_SCAN_EXCLUSIONS;
+    return segments.map((segment) => new RegExp(`(?:^|[/\\\\])${segment}(?:[/\\\\]|$)`));
   }
   const escapedRoot = normalizedRoot.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  return RELEASE_SCAN_EXCLUSION_SEGMENTS.map(
-    (segment) => new RegExp(`^${escapedRoot}[/\\\\](?:.*[/\\\\])?${segment}(?:[/\\\\]|$)`),
+  return segments.map(
+    (segment) => new RegExp(`^${escapedRoot}[/\\\\](?:[\\s\\S]*[/\\\\])?${segment}(?:[/\\\\]|$)`),
   );
 }
 
@@ -256,11 +262,16 @@ export async function discoverVersionFiles(root: string): Promise<string[]> {
     if (await includesTrackedOrExistingFile(path, trackedFiles)) files.add(path);
   }
   for (const manifest of memberManifests) {
+    const memberDir = dirname(manifest);
+    const scaffoldExclusions = createRootScopedExclusions(memberDir, [
+      'node_modules',
+      '\\.generated',
+    ]);
     for await (
-      const entry of walk(dirname(manifest), {
+      const entry of walk(memberDir, {
         includeDirs: false,
         match: [/scaffold\.plugin\.json$/],
-        skip: [/(?:^|[/\\])node_modules(?:[/\\]|$)/, /(?:^|[/\\])\.generated(?:[/\\]|$)/],
+        skip: scaffoldExclusions,
       })
     ) {
       files.add(entry.path);

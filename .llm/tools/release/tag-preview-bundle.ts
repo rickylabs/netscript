@@ -1,6 +1,9 @@
 import { dirname, join } from 'jsr:@std/path@^1.0.0';
 import { mustRun, type ReleaseCommandRunner, runCommand } from './command-runner.ts';
-import { isAllowedPreparedReleaseDiffPath } from './generated-outputs.ts';
+import {
+  CROSS_TRAIN_OPTIONAL_GENERATED_OUTPUTS,
+  isAllowedPreparedReleaseDiffPath,
+} from './generated-outputs.ts';
 import {
   buildPreviewTagManifest,
   extractCommitTreeToTemp,
@@ -119,21 +122,40 @@ export async function tagPreparedPreviewBundle(
     }
 
     // Fail closed if S..R modified anything outside allowed version/lock/generated-asset files.
-    const diffNamesRaw = await mustGitStdout(
+    // Disable rename detection and use NUL-delimited `--name-status` so a rename cannot hide a
+    // deleted source file behind an allowed destination path, and so newly created files can be
+    // distinguished from in-place updates.
+    const diffStatusRaw = await mustGitStdout(
       root,
-      ['diff', '--name-only', sourceCommitSha, releaseCommitSha],
+      ['diff', '--no-renames', '--name-status', '-z', sourceCommitSha, releaseCommitSha],
       runner,
     );
-    const diffPaths = diffNamesRaw.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
-    if (diffPaths.length === 0) {
+    const diffEntries = parseNulNameStatus(diffStatusRaw);
+    if (diffEntries.length === 0) {
       throw new Error(
         `Prepared commit R (${releaseCommitSha}) has an empty diff against S (${sourceCommitSha}).`,
       );
     }
-    const disallowed = diffPaths.filter((path) => !isAllowedPreparedReleaseDiffPath(path));
+    const disallowed = diffEntries
+      .map((entry) => entry.path)
+      .filter((path) => !isAllowedPreparedReleaseDiffPath(path));
     if (disallowed.length > 0) {
       throw new Error(
         `Prepared commit R modified disallowed non-release path(s): ${disallowed.join(', ')}`,
+      );
+    }
+    const crossTrainOptionalSet = new Set(CROSS_TRAIN_OPTIONAL_GENERATED_OUTPUTS);
+    const invalidOptional = diffEntries
+      .filter((entry) => {
+        const normalized = entry.path.replace(/\\/g, '/').replace(/^\.\//, '');
+        return crossTrainOptionalSet.has(normalized) && entry.status !== 'M';
+      })
+      .map((entry) => `${entry.status} ${entry.path}`);
+    if (invalidOptional.length > 0) {
+      throw new Error(
+        `Prepared commit R may only update existing cross-train optional path(s) in place, found: ${
+          invalidOptional.join(', ')
+        }`,
       );
     }
 
@@ -233,6 +255,30 @@ async function mustGitStdout(
     throw new Error(`git ${args.join(' ')} failed (exit ${result.code}): ${result.stderr.trim()}`);
   }
   return result.stdout;
+}
+
+function parseNulNameStatus(raw: string): readonly {
+  readonly status: string;
+  readonly path: string;
+}[] {
+  if (raw === '') return [];
+  const tokens = raw.split('\0');
+  if (tokens.at(-1) === '') tokens.pop();
+  if (tokens.length % 2 !== 0) {
+    throw new Error(`Malformed NUL-delimited git diff --name-status output (odd token count).`);
+  }
+  const entries: { readonly status: string; readonly path: string }[] = [];
+  for (let index = 0; index < tokens.length; index += 2) {
+    const status = tokens[index];
+    const path = tokens[index + 1];
+    if (!status || !path || status.startsWith('R') || status.startsWith('C')) {
+      throw new Error(
+        `Unexpected git diff --no-renames --name-status entry: status=${status} path=${path}`,
+      );
+    }
+    entries.push({ status, path });
+  }
+  return entries;
 }
 
 function assertFullSha(sha: string, field: string): void {
