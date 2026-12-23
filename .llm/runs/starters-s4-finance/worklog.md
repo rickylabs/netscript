@@ -84,7 +84,7 @@
   - `B4`: Removed racy pre-tx `nextInvoiceNumber` and allocated automatic `INV-<year>-*` numbers inside `inTx` from max existing suffix + max ID with `.onConflictDoNothing({ target: invoices.number }).returning()` retry loop (25 attempts).
   - `B5`: Added `eq(invoices.paidCents, 0)` to `drizzle-invoices.ts.template` `voidInvoice` `WHERE` predicate so concurrent partial payment and void cannot both succeed under PostgreSQL `READ COMMITTED`.
   - `B6`: Excluded `inv.status === 'draft'` alongside `'void'` in `drizzle-reports.ts.template` `overview`.
-  - `B7`: Formatted `invoice.issued`, `invoice.voided`, and `expense.submitted` audit summaries via `formatCentsPlain(...)` (decimal amounts instead of raw cents).
+  - `B7`: Formatted `invoice.issued` and `expense.submitted` audit summaries via `formatCentsPlain(...)` (decimal amounts instead of raw cents; `invoice.voided` logs only the invoice number).
   - `B8`: Added `Remove` member (`action='remove-member'`) and inline `<details>` `Edit` custom role (`action='update-role'`) controls on `team.tsx.template`, plus `Pause`/`Resume` (`action='toggle-active'`), `Rotate secret` (`action='rotate-secret'`), inline `<details>` `Edit` endpoint (`action='update'`), and non-delivered-only `Retry` controls on `webhooks.tsx.template`.
   - `B9`: Moved `sign-in.tsx.template`, `sign-in-magic.tsx.template`, and `no-access.tsx.template` under `app/routes/auth/` (11 immediate children in `app/routes/`, 3 in `app/routes/auth/`), updated `template-keys.ts` and regenerated `embedded.generated.ts`, eliminating the `F-16` doctrine warning (`0` finance warnings in `check-doctrine.ts`).
   - `N1`: `payments.tsx.template` fetches `client.invoices.list({})` and filters `i.status === 'issued' && i.balanceCents > 0` so overdue invoices appear in the payment dropdown.
@@ -114,3 +114,12 @@
 - `netscript-local-docker env FINANCE_BROWSER=1 deno task e2e:cli run scaffold.finance --cleanup --format pretty` — **PASS (`9/9`, `0` failed)**: all 11 live SQLite tests (`B1`–`B7`, `N6`, `N7`, `N12`) + full live Aspire walkthrough + Playwright Chromium light/dark at `1280x800` and `390x844` across all 8 screens (zero 390px overflow with new Team & Webhooks controls).
 - `DRIZZLE_POSTGRES_URL=... deno test -A packages/cli/tests/starters/drizzle-starters-postgres_live_test.ts` (ephemeral `postgres:18-alpine`) — **PASS (`4/4`: `shop`, `analytics`, `assistant`, `finance`; `0` failed, `4m11s`)**, exercising all 11 live PG 18 finance tests including 20-round concurrent same-row and cross-batch import races (`B2`) and 30-round void vs partial payment races (`B5`).
 - `netscript-local-docker docker ps` — **0** test containers left behind.
+
+## 2026-12-23 — Final PR `IMPL-EVAL` Pass 2 PASS & Hosted CI Repair (`manifest.ts` `TS9015`)
+- Gemini Helium (`thought_level: "high"`) returned **`[PHASE: IMPL-EVAL] [VERDICT: PASS]`** at `564683e35` with `0` blocking findings and all 22 Pass 1 items (`B1`–`B9`, `N1`–`N13`) verified resolved.
+- Hosted CI on `564683e35` passed `close-gate`, `code-quality`, `quality`, `check-test-shard (check)`, `check-test-shard (browser)`, `Command PostgreSQL conformance` (all 3 jobs including live PG 18 finance), `scaffold-static`, `desktop-native-linux`, and `scaffold-runtime*`, while `check-test-shard (test-1..6)` failed with `TS9015`/`TS9027` (`--isolatedDeclarations`) on `packages/cli/src/kernel/assets/manifest.ts` because spreading `...FINANCE_TEMPLATE_KEYS` into `export const TEMPLATE_KEYS` lacked an explicit type annotation when root `deno.json` compiled test shards.
+- **Fix:** Extracted `CORE_TEMPLATE_KEYS` in `packages/cli/src/kernel/assets/manifest.ts` and explicitly annotated `export const TEMPLATE_KEYS: typeof FINANCE_TEMPLATE_KEYS & typeof CORE_TEMPLATE_KEYS`.
+- **Verification:**
+  - `deno check --unstable-kv .llm/tools/generate-cli-assets-barrel.ts packages/cli/e2e/tests/application/readme-command_test.ts <all changed TS files>` — **PASS (`0` errors)**.
+  - All 6 CI test shards (`shard 1..6`: 230, 339, 342, 343, 343, 343 modules) via `deno test --no-run --allow-all` — **PASS (`6/6`, exit `0`)**.
+  - `deno task check:assets-barrel && deno task quality:cli && deno task quality:gate && deno task publish:dry-run` — **PASS (exit `0`)**.
