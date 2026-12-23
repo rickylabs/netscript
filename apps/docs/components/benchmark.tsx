@@ -3,6 +3,7 @@ import { resolveDocsUrl } from '../../../tools/docs-site/url-resolver.ts';
 import { BENCHMARK_PROVENANCE } from '../../../docs/site/comparisons/_two-series-data.ts';
 import { receipts, sections } from '../content/benchmarks.ts';
 import Dashboard from '../islands/Dashboard.tsx';
+import { EditionOneBenchmarks } from './benchmark-edition1.tsx';
 export function Benchmark({ baseUrl }: { baseUrl: string }): VNode {
   return (
     <article
@@ -20,6 +21,7 @@ export function Benchmark({ baseUrl }: { baseUrl: string }): VNode {
         </p>
       </div>
       <Dashboard data={receipts} sections={sections} />
+      <EditionOneBenchmarks baseUrl={baseUrl} />
       <section id='method'>
         <div class='intro'>
           <h2>Measurement conditions</h2>

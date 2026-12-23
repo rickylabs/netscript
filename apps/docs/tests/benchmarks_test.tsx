@@ -1,4 +1,5 @@
 import { receipts as data } from '../content/benchmarks.ts';
+import edition1 from '../content/benchmark-edition1.json' with { type: 'json' };
 import {
   cacheLinks,
   comparison,
@@ -86,4 +87,33 @@ Deno.test('every shareable comparison uses one workload, budget and eligible riv
   assertEquals(links[0].value + links[1].value, 92387);
   assertEquals(links[2].value, 63087);
   assertEquals(m.rank(next, 0), 3);
+});
+
+Deno.test('edition 1 web and desktop tables render confirmed anchors and raw json link', () => {
+  const html = renderToString(<Benchmark baseUrl='https://example.org/a/preview/' />);
+  for (
+    const anchor of [
+      'id="web-ssr-f1"',
+      'id="streaming-ssr-f2"',
+      'id="desktop-linux"',
+      'id="edition-1-method"',
+      '/a/preview/benchmarks/edition-1.json',
+    ]
+  ) {
+    assertStringIncludes(html, anchor);
+  }
+  assertEquals(edition1.evidence, 'confirmed');
+  assertEquals(edition1.tracks.F1.rows.length, 6);
+  assertEquals(edition1.tracks.F2.rows.length, 4);
+  assertEquals(edition1.tracks.desktopLinux.rows.length, 6);
+  for (const row of edition1.tracks.F1.rows) {
+    assertEquals(row.metrics['f.page_rps'].trials, 8);
+  }
+  for (const row of edition1.tracks.F2.rows) {
+    assertEquals(row.metrics['f.shell_ms'].trials, 8);
+  }
+  for (const row of edition1.tracks.desktopLinux.rows) {
+    assertEquals(row.memoryPssMb.trials, 8);
+    assertEquals(row.activeCpuPct.trials, 5);
+  }
 });
