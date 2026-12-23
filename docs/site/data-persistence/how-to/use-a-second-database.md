@@ -152,9 +152,9 @@ Each engine keeps its own `database/<engine>/` directory and distributed lock. R
 
 ## Step 4: Query both targets from application code
 
-Import the composed handles from `database/registry.ts` (or connect each target explicitly with its
-dialect package). Because application workspaces use Drizzle directly with zero client codegen,
-each target exposes typed query builders immediately:
+Connect the target definitions exported by `database/registry.ts` (or connect each target explicitly
+with its dialect package). Because application workspaces use Drizzle directly with zero client
+codegen, each target exposes typed query builders immediately:
 
 {{ comp.tabbedCode({ tabs: [
   {

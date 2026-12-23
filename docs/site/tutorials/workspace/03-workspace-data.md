@@ -171,7 +171,7 @@ target (<code>main</code>). Pass <code>--db workspace</code> for the second one,
 ## Step 5 — Query the workspace handle
 
 Drizzle spaces require zero client codegen: connect the `workspace` target directly using
-`defineAppDatabase` and `fromAspire('workspace')` (or import the composed handle from
+`defineAppDatabase` and `fromAspire('workspace')` (or connect the definition exported from
 `database/registry.ts`):
 
 ```ts

@@ -118,12 +118,13 @@ Define tables with standard Drizzle column builders inside `defineDbSpace`, bind
 - **Shared handle vs. standalone connection:** In workspace services, import the connected `db`
   exported by `@database` (`database/mod.ts`) rather than calling `connect()` and `close()` per
   request. Use `defineAppDatabase` with `connect()` and `close()` (or
-  `await using handle = await database.connect()`) in standalone scripts and seeds, and
-  `defineDatabase({ targets, spaces })` when composing multiple targets or plugin spaces.
+  `await using handle = await database.connect()`) in standalone scripts for a single space, and
+  `defineDatabase({ targets, spaces })` when composing multiple spaces (such as app and plugin
+  spaces) on a target.
 - **Standalone queries vs. transactions:** `spaces.<name>.execute(fn)` runs on a pooled connection
-  and wraps in a transaction only when RLS is enabled on that space. Wrap multi-statement reads or
-  writes that require atomicity or a consistent snapshot in
-  `handle.withSpaces([appSpace], async ({ app }) => ...)` or `handle.transaction(...)`.
+  and wraps in a transaction only when RLS is enabled on that space. Wrap multi-statement writes
+  that must commit atomically in `handle.withSpaces([appSpace], async ({ app }) => ...)` or
+  `handle.transaction(...)` (both run at the engine's default isolation level).
 
 ## Three-principal PostgreSQL RLS and isolation guarantees
 
