@@ -68,7 +68,7 @@ export const FINANCE_STARTER: Starter = {
   id: 'finance',
   brand: 'Alder',
   preset:
-    'ns2_studio-ledger.primary-0f624c.gray-stone.ground-soft.body-ibm-plex-sans.heading-instrument-sans.number-font-ibm-plex-mono',
+    'ns2_studio-cloud.primary-0f624c.gray-stone.ground-soft.body-ibm-plex-sans.heading-instrument-sans.number-font-ibm-plex-sans.corners-medium.density-comfortable.avatars-tone.steps-circles.chart-grid-dashed.chart-readout-dark.shadows-none.lines-clear',
   aliases: [],
   name: 'Finance',
   description:

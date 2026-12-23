@@ -1,6 +1,7 @@
-/* A bar stands in the middle of the step of its row. `--slot` moves it to its place in a group. */
+/* A bar stands in the middle of the step of its row. `--slot` moves it to its place in a group. A
+   control beside the title can have parts of the same name, and only a control has a scope. */
 .ns-plot:where([data-chart='axes']) {
-  :is([data-part='bar'], [data-part='track'], [data-part='was'], [data-part='label'], [data-part='units']) {
+  :is([data-part='bar'], [data-part='track'], [data-part='was'], [data-part='label'], [data-part='units']):where(:not([data-scope])) {
     --band: calc((var(--u1) - var(--u0)) * var(--kx) * 100%);
     --space: calc(var(--band) / var(--of, 1));
     /* Where the space gets small, the gap goes first. A bar never has more than its space. */
@@ -70,7 +71,7 @@
     box-shadow: 0 1.5px var(--plot-surface), 0 -1.5px var(--plot-surface);
     translate: calc(var(--flow) * -50%) 50%;
   }
-  [data-part='label'] {
+  [data-part='label']:where(:not([data-scope])) {
     inset-block-end: calc((var(--v) - var(--y0)) * var(--ky) * 100% + 3px);
     inline-size: max-content;
     font-weight: 550;

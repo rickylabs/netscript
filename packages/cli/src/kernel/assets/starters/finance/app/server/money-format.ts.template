@@ -1,5 +1,6 @@
 /** Currency formatting and semantic badge variants for finance statuses. */
 import type { BadgeVariant } from '@app/components/ui/mod.ts';
+import type { FinancePermission } from '../../../contracts/versions/v1/finance.contract.ts';
 
 export function formatMoney(cents: number, currency = 'USD', locale = 'en'): string {
   try {
@@ -13,6 +14,27 @@ export function formatMoney(cents: number, currency = 'USD', locale = 'en'): str
     return `${currency} ${(cents / 100).toFixed(2)}`;
   }
 }
+
+/** The currencies that a form offers. The service accepts every code of three letters. */
+export const CURRENCIES = ['USD', 'EUR', 'GBP', 'CHF', 'CAD'] as const;
+
+export const EXPENSE_CATEGORIES = [
+  'Travel',
+  'Software',
+  'Infrastructure',
+  'Office',
+  'Marketing',
+  'Legal',
+  'Training',
+  'Other',
+].map((name) => ({ value: name, label: name }));
+
+export const PAYMENT_METHODS = [
+  { value: 'bank_transfer', label: 'Bank transfer' },
+  { value: 'wire', label: 'Wire' },
+  { value: 'card', label: 'Card' },
+  { value: 'check', label: 'Check' },
+] as const;
 
 export function statusVariant(status: string): BadgeVariant {
   switch (status) {
@@ -55,24 +77,83 @@ export function parseDecimalInputToCents(raw: string): number | null {
   return Number.isSafeInteger(cents) && cents > 0 ? cents : null;
 }
 
-export const ALL_FINANCE_PERMISSIONS = [
-  ['overview.read', 'View overview'],
-  ['invoices.read', 'View invoices'],
-  ['invoices.write', 'Create, issue, and void invoices'],
-  ['expenses.read', 'View expenses'],
-  ['expenses.submit', 'Submit expenses'],
-  ['expenses.approve', 'Approve or reject expenses'],
-  ['payments.read', 'View payments'],
-  ['payments.write', 'Record payments and payouts'],
-  ['imports.read', 'View imports'],
-  ['imports.run', 'Run and retry imports'],
-  ['exports.run', 'Create and download exports'],
-  ['audit.read', 'View audit log'],
-  ['team.read', 'View team and roles'],
-  ['roles.manage', 'Create roles and assign members'],
-  ['webhooks.read', 'View webhooks and deliveries'],
-  ['webhooks.manage', 'Manage webhooks and secrets'],
-] as const;
+/** The permissions of each area: what a form says, and the word for the table of roles. */
+export const PERMISSION_AREAS: readonly {
+  readonly area: string;
+  readonly permissions: readonly {
+    readonly key: FinancePermission;
+    readonly word: string;
+    readonly text: string;
+  }[];
+}[] = [
+  {
+    area: 'Overview',
+    permissions: [{ key: 'overview.read', word: 'View', text: 'See the overview' }],
+  },
+  {
+    area: 'Invoices',
+    permissions: [
+      { key: 'invoices.read', word: 'View', text: 'See invoices' },
+      { key: 'invoices.write', word: 'edit', text: 'Create, issue and void invoices' },
+    ],
+  },
+  {
+    area: 'Expenses',
+    permissions: [
+      { key: 'expenses.read', word: 'View', text: 'See expenses' },
+      { key: 'expenses.submit', word: 'submit', text: 'Submit expenses' },
+      { key: 'expenses.approve', word: 'approve', text: 'Approve or reject expenses of others' },
+    ],
+  },
+  {
+    area: 'Payments',
+    permissions: [
+      { key: 'payments.read', word: 'View', text: 'See payments' },
+      { key: 'payments.write', word: 'record', text: 'Record payments and payouts' },
+    ],
+  },
+  {
+    area: 'Imports',
+    permissions: [
+      { key: 'imports.read', word: 'View', text: 'See imports' },
+      { key: 'imports.run', word: 'run', text: 'Import files and run them again' },
+    ],
+  },
+  {
+    area: 'Exports',
+    permissions: [{ key: 'exports.run', word: 'Create', text: 'Create and download exports' }],
+  },
+  {
+    area: 'Audit log',
+    permissions: [{ key: 'audit.read', word: 'View', text: 'Read the audit log' }],
+  },
+  {
+    area: 'Team',
+    permissions: [
+      { key: 'team.read', word: 'View', text: 'See members and roles' },
+      { key: 'roles.manage', word: 'manage', text: 'Create roles and invite members' },
+    ],
+  },
+  {
+    area: 'Webhooks',
+    permissions: [
+      { key: 'webhooks.read', word: 'View', text: 'See endpoints and deliveries' },
+      { key: 'webhooks.manage', word: 'manage', text: 'Change endpoints and read their secrets' },
+    ],
+  },
+];
+
+/** The name of a permission in the words of the forms. */
+export const permissionText = (key: string): string =>
+  PERMISSION_AREAS.flatMap(({ permissions }) => permissions).find((entry) => entry.key === key)
+    ?.text ?? key;
+
+/** What a sign-in provider is called on the pages. */
+export const PROVIDER_NAMES: Readonly<Record<string, string>> = {
+  credential: 'Password',
+  'email-otp': 'Email code',
+  'magic-link': 'Sign-in link',
+};
 
 export const ALL_WEBHOOK_EVENTS = [
   'invoice.issued',

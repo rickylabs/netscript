@@ -1,0 +1,61 @@
+/** Asks before a step that cannot be taken back, and can ask for the reason. */
+import { useRef, useState } from 'preact/hooks';
+import { AlertDialog } from '@app/components/ui/alert-dialog.tsx';
+import { FormField, Textarea } from '@app/components/ui/mod.ts';
+
+interface ConfirmActionProps {
+  readonly label: string;
+  readonly title: string;
+  readonly text: string;
+  readonly confirm: string;
+  /** Hidden values of the form, such as the step and the record. */
+  readonly values: Readonly<Record<string, string>>;
+  readonly destructive?: boolean;
+  /** A required answer in words, such as the reason of a refusal. */
+  readonly question?: { readonly name: string; readonly label: string; readonly maxLength: number };
+}
+
+export default function ConfirmAction(
+  { label, title, text, confirm, values, destructive = true, question }: ConfirmActionProps,
+) {
+  const form = useRef<HTMLFormElement>(null);
+  const incomplete = useRef(false);
+  const [open, setOpen] = useState(false);
+  return (
+    <AlertDialog
+      triggerLabel={label}
+      title={title}
+      description={text}
+      actionLabel={confirm}
+      variant={destructive ? 'destructive' : 'default'}
+      media={false}
+      open={open}
+      onAction={() => {
+        incomplete.current = !form.current?.reportValidity();
+        if (!incomplete.current) form.current?.requestSubmit();
+      }}
+      onOpenChange={(next) => {
+        // The dialog stays open while a required field is empty.
+        if (!incomplete.current) setOpen(next);
+        incomplete.current = false;
+      }}
+    >
+      <form ref={form} method='post' class='finance-form' f-client-nav={false}>
+        {Object.entries(values).map(([name, value]) => (
+          <input key={name} type='hidden' name={name} value={value} />
+        ))}
+        {question && (
+          <FormField name={question.name} label={question.label}>
+            <Textarea
+              id={question.name}
+              name={question.name}
+              required
+              rows={3}
+              maxLength={question.maxLength}
+            />
+          </FormField>
+        )}
+      </form>
+    </AlertDialog>
+  );
+}

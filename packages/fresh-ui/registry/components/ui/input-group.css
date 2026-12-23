@@ -36,6 +36,26 @@
   padding: 0;
   font: inherit;
 }
+/* The group draws the frame. A field of the registry only brings its text. */
+:root .ns-input-group[data-part='root'] > [data-part='control'] > :is(.ns-input, .ns-textarea):not([type='file']) {
+  min-block-size: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  outline: 0;
+  font-size: var(--ns-text-sm);
+}
+/* A fieldset does not hand a minimum height to its content, so the row gets a fixed height. */
+.ns-input-group[data-align^='inline']:has(> [data-part='control'] > .ns-input) {
+  box-sizing: border-box;
+  block-size: var(--ns-component-input-height, var(--ns-control-height));
+  padding-block: 0;
+}
+.ns-input-group > [data-part='control']:has(> .ns-input) {
+  display: flex;
+}
 .ns-input-group [data-part='addon'] {
   display: inline-flex;
   align-items: center;

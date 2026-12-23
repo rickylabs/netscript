@@ -1,0 +1,131 @@
+/** Takes one CSV file, checks its columns and sends its text with the form. */
+import { useState } from 'preact/hooks';
+import { Icon } from '@netscript/fresh-ui/primitives';
+import { Dropzone } from '@app/components/ui/dropzone.tsx';
+import { Button, IconButton, InlineNotice, Item } from '@app/components/ui/mod.ts';
+import { ToggleGroup } from '@app/components/ui/toggle-group.tsx';
+
+export interface CsvKind {
+  readonly value: string;
+  readonly label: string;
+  /** The columns that every file of this kind needs. */
+  readonly columns: readonly string[];
+  readonly optional: readonly string[];
+  readonly sample: string;
+}
+
+interface CsvPickerProps {
+  readonly kinds: readonly CsvKind[];
+  readonly maxBytes: number;
+}
+
+/** A line break inside quotes does not start a new row. */
+const rowsOf = (text: string) =>
+  text.replace(/"[^"]*"/g, '').split(/\r?\n/).filter((line) => line.trim()).length - 1;
+
+const columnsOf = (text: string) =>
+  (text.replace(/^\uFEFF/, '').split(/\r?\n/, 1)[0] ?? '').split(',').map((name) =>
+    name.trim().replace(/^"|"$/g, '').toLowerCase().replace(/\s+/g, '_')
+  );
+
+export default function CsvPicker({ kinds, maxBytes }: CsvPickerProps) {
+  const [value, setValue] = useState(kinds[0]?.value);
+  const [file, setFile] = useState<{ readonly name: string; readonly text: string }>();
+  const [refused, setRefused] = useState<string>();
+  const kind = kinds.find((entry) => entry.value === value) ?? kinds[0];
+  if (!kind) return null;
+
+  const missing = file ? kind.columns.filter((name) => !columnsOf(file.text).includes(name)) : [];
+  const rows = file ? Math.max(0, rowsOf(file.text)) : 0;
+
+  async function take(chosen: File) {
+    if (chosen.size > maxBytes) {
+      setRefused(
+        `${chosen.name} is larger than ${maxBytes / 1024} KB. Split it into smaller files.`,
+      );
+      return;
+    }
+    setRefused(undefined);
+    setFile({ name: chosen.name, text: await chosen.text() });
+  }
+
+  return (
+    <form method='post' class='finance-form finance-csv' f-client-nav={false}>
+      <input type='hidden' name='action' value='import' />
+      <input type='hidden' name='kind' value={kind.value} />
+      <input type='hidden' name='fileName' value={file?.name ?? ''} />
+      <input type='hidden' name='csv' value={file?.text ?? ''} />
+      {kinds.length > 1 && (
+        <ToggleGroup
+          label='What the file contains'
+          variant='segmented'
+          size='sm'
+          items={kinds}
+          value={[kind.value]}
+          onValueChange={([next]) => next && setValue(next)}
+        />
+      )}
+      {file
+        ? (
+          <Item
+            variant='outline'
+            media={<Icon name='file-text' />}
+            title={file.name}
+            description={rows === 1 ? '1 row' : `${rows} rows`}
+            actions={
+              <IconButton
+                type='button'
+                variant='ghost'
+                label='Remove the file'
+                icon={<Icon name='x' />}
+                onClick={() => setFile(undefined)}
+              />
+            }
+          />
+        )
+        : (
+          <Dropzone
+            label='Drop a CSV file or choose one'
+            hint={`Up to 500 rows and ${maxBytes / 1024} KB`}
+            accept='.csv,text/csv'
+            onFile={take}
+            onReject={() => setRefused('Only CSV files can be imported.')}
+          />
+        )}
+      {refused && <InlineNotice variant='destructive' role='alert'>{refused}</InlineNotice>}
+      {file && missing.length > 0 && (
+        <InlineNotice variant='warning' title='Some columns are missing'>
+          Add {missing.join(', ')} to the first line of the file.
+        </InlineNotice>
+      )}
+      <p class='finance-columns'>
+        <span>Columns</span>
+        {kind.columns.map((name) => <code key={name}>{name}</code>)}
+        {kind.optional.length > 0 && <span>Optional</span>}
+        {kind.optional.map((name) => <code key={name}>{name}</code>)}
+      </p>
+      <div class='finance-submit'>
+        {file
+          ? (
+            // The keys keep the two buttons apart. Otherwise one click would also send the form.
+            <Button key='import' type='submit' disabled={rows === 0 || missing.length > 0}>
+              {rows === 1 ? 'Import 1 row' : `Import ${rows} rows`}
+            </Button>
+          )
+          : (
+            <Button
+              key='sample'
+              type='button'
+              variant='outline'
+              onClick={() => {
+                setRefused(undefined);
+                setFile({ name: `sample-${kind.value}.csv`, text: kind.sample });
+              }}
+            >
+              Use a sample file
+            </Button>
+          )}
+      </div>
+    </form>
+  );
+}

@@ -1,120 +1,215 @@
-/** Screen 3a: Expenses list with status filter and search. */
-import { Alert, Badge, Button, Card, EmptyState, PageHeader } from '@app/components/ui/mod.ts';
+/** Expenses: what waits for a decision or a payout, and every expense with its state. */
+import {
+  Alert,
+  Button,
+  Card,
+  PageHeader,
+  ResponsiveTable,
+  StatsGrid,
+} from '@app/components/ui/mod.ts';
 import { hasPermission } from '@app/lib/account.ts';
 import { read } from '@app/lib/calls.ts';
 import { financeClient } from '@app/lib/finance.ts';
 import { dateText, localeOf } from '@app/lib/format.ts';
-import { formatMoney, statusLabel, statusVariant } from '@app/lib/money-format.ts';
+import { statusLabel } from '@app/lib/money-format.ts';
 import { appRoutes } from '@app/router.ts';
 import { definePage } from '@app/utils.ts';
 import {
+  type Account,
   type Expense,
   type ExpenseStatus,
   ExpenseStatusSchema,
 } from '../../../../../contracts/versions/v1/finance.contract.ts';
+import {
+  listAddress,
+  ListFind,
+  ListPages,
+  ListTabs,
+  pageOf,
+} from '../../(_components)/finance-lists.tsx';
+import { Amount, Nothing, Person, Status } from '../../(_components)/finance-parts.tsx';
 import { PermissionDenied } from '../../(_components)/permission-denied.tsx';
 
+const DAY = 86_400_000;
+const STATES = ['submitted', 'awaiting_approval', 'approved', 'paid', 'rejected'] as const;
+
 interface ExpensesProps {
-  readonly permitted: boolean;
-  readonly canSubmit: boolean;
-  readonly state: 'ready' | 'unavailable';
-  readonly expenses: readonly Expense[];
+  readonly account?: Account;
+  /** Every expense that matches the search. Without it, the service did not answer. */
+  readonly expenses?: readonly Expense[];
   readonly status?: ExpenseStatus;
   readonly search?: string;
+  readonly url: URL;
   readonly locale: string;
 }
 
-function ExpensesPage(
-  { permitted, canSubmit, state, expenses, status, search, locale }: ExpensesProps,
+/** Three sums in the currency of the reports. */
+function Figures(
+  { expenses, currency, locale }: {
+    readonly expenses: readonly Expense[];
+    readonly currency: string;
+    readonly locale: string;
+  },
 ) {
-  if (!permitted) return <PermissionDenied title='Expenses' permission='expenses.read' />;
+  const since = Date.now() - 30 * DAY;
+  const figure = (label: string, rows: readonly Expense[]) => (
+    <StatsGrid.Card
+      label={label}
+      value={
+        <Amount
+          cents={rows.reduce((sum, expense) => sum + expense.amountCents, 0)}
+          currency={currency}
+          locale={locale}
+        />
+      }
+      detail={`${rows.length} ${rows.length === 1 ? 'expense' : 'expenses'}`}
+    />
+  );
+  const own = expenses.filter((expense) => expense.currency === currency);
+  return (
+    <StatsGrid class='finance-figures' columns={3} joined>
+      {figure(
+        'Waiting for approval',
+        own.filter(({ status }) => status === 'submitted' || status === 'awaiting_approval'),
+      )}
+      {figure('Approved, waiting for payout', own.filter(({ status }) => status === 'approved'))}
+      {figure(
+        'Paid in the last 30 days',
+        own.filter(({ status, updatedAt }) => status === 'paid' && Date.parse(updatedAt) >= since),
+      )}
+    </StatsGrid>
+  );
+}
 
+function ExpensesPage({ account, expenses, status, search, url, locale }: ExpensesProps) {
+  if (!hasPermission(account, 'expenses.read')) {
+    return <PermissionDenied title='Expenses' permission='expenses.read' />;
+  }
+  const address = appRoutes.expenses.href();
+  const header = (
+    <PageHeader
+      class='finance-heading'
+      title='Expenses'
+      actions={hasPermission(account, 'expenses.submit') && (
+        <Button type='link' href={appRoutes.newExpense.href()}>Submit expense</Button>
+      )}
+    />
+  );
+  if (!expenses) {
+    return (
+      <section class='finance-page'>
+        {header}
+        <Alert variant='warning' title='The expenses could not be loaded'>
+          The finance service did not answer. Reload the page in a moment.
+        </Alert>
+      </section>
+    );
+  }
+  const list = pageOf(
+    status ? expenses.filter((expense) => expense.status === status) : expenses,
+    url,
+  );
+  const states = STATES.map((value) => ({
+    value,
+    label: statusLabel(value),
+    count: expenses.filter((expense) => expense.status === value).length,
+  }));
+  const keep = { status };
   return (
     <section class='finance-page'>
-      <PageHeader
-        title='Expenses'
-        description='Team expenses routed through dual-control approval before payout.'
-        actions={canSubmit && (
-          <Button type='link' href={appRoutes.newExpense.href()}>Submit expense</Button>
-        )}
-      />
-
-      <Card>
-        <Card.Body>
-          <form method='get' class='finance-filter-bar' f-client-nav={false}>
-            <div class='finance-field'>
-              <label for='exp-status'>Status</label>
-              <select id='exp-status' name='status' value={status ?? ''}>
-                <option value=''>All statuses</option>
-                <option value='submitted'>Submitted</option>
-                <option value='awaiting_approval'>Awaiting approval</option>
-                <option value='approved'>Approved</option>
-                <option value='rejected'>Rejected</option>
-                <option value='paid'>Paid</option>
-              </select>
-            </div>
-            <div class='finance-field'>
-              <label for='exp-search'>Search</label>
-              <input
-                id='exp-search'
-                name='search'
-                type='search'
-                value={search ?? ''}
-                placeholder='Title, merchant, or category'
-              />
-            </div>
-            <Button type='submit' variant='outline'>Filter</Button>
-          </form>
-        </Card.Body>
+      {header}
+      {!search && (
+        <Figures
+          expenses={expenses}
+          currency={account?.reportingCurrency ?? 'USD'}
+          locale={locale}
+        />
+      )}
+      <Card class='finance-section'>
+        <div class='finance-toolbar'>
+          <ListTabs
+            address={address}
+            name='status'
+            label='State of the expenses'
+            value={status}
+            search={search}
+            tabs={[
+              { label: 'All', count: expenses.length },
+              // A new expense has the state "submitted" only until the workflow picks it up.
+              ...states.filter(({ value, count }) => value !== 'submitted' || count > 0),
+            ]}
+          />
+          <ListFind address={address} label='Title or merchant' search={search} keep={keep} />
+        </div>
+        <ResponsiveTable
+          caption='Expenses'
+          captionHidden
+          rows={list.rows}
+          getRowKey={(expense) => expense.id}
+          emptyState={
+            <Nothing title='No expense matches'>Choose another state or clear the search.</Nothing>
+          }
+          columns={[
+            {
+              key: 'title',
+              compact: 'start',
+              label: 'Expense',
+              priority: 'primary',
+              cell: (expense) => (
+                <span class='finance-two' data-wrap='true'>
+                  <a
+                    class='finance-key'
+                    href={appRoutes.expense.href({ path: { expense: String(expense.id) } })}
+                  >
+                    {expense.title}
+                  </a>
+                  <small>{expense.merchant}</small>
+                </span>
+              ),
+            },
+            {
+              key: 'person',
+              compact: 'hidden',
+              label: 'Submitted by',
+              cell: (expense) => <Person name={expense.submittedByName} />,
+            },
+            {
+              key: 'category',
+              compact: 'hidden',
+              label: 'Category',
+              cell: (expense) => expense.category,
+            },
+            {
+              key: 'date',
+              compact: 'hidden',
+              label: 'Date',
+              cell: (expense) => (
+                <span class='finance-date'>{dateText(expense.incurredOn, locale)}</span>
+              ),
+            },
+            {
+              key: 'status',
+              compact: 'end',
+              label: 'Status',
+              cell: (expense) => <Status value={expense.status} />,
+            },
+            {
+              key: 'amount',
+              compact: 'end',
+              label: 'Amount',
+              align: 'end',
+              cell: (expense) => (
+                <Amount cents={expense.amountCents} currency={expense.currency} locale={locale} />
+              ),
+            },
+          ]}
+        />
+        <ListPages
+          list={list}
+          name='expenses'
+          href={(page) => listAddress(address, { status, search, page })}
+        />
       </Card>
-
-      {state !== 'ready'
-        ? <Alert variant='warning' title='Unavailable'>Expenses could not be loaded.</Alert>
-        : expenses.length === 0
-        ? <EmptyState heading='No expenses found'><p>Submit an expense or adjust your filters.</p></EmptyState>
-        : (
-          <Card>
-            <Card.Body>
-              <div class='finance-table-wrap'>
-                <table class='finance-table'>
-                  <thead>
-                    <tr>
-                      <th>Expense</th>
-                      <th>Category</th>
-                      <th>Submitted by</th>
-                      <th>Date</th>
-                      <th>Amount</th>
-                      <th>Status</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {expenses.map((exp) => (
-                      <tr key={exp.id}>
-                        <td>
-                          <a href={appRoutes.expense.href({ path: { expense: String(exp.id) } })}>
-                            <strong>{exp.title}</strong>
-                          </a>
-                          <div class='finance-muted'>{exp.merchant}</div>
-                        </td>
-                        <td>{exp.category}</td>
-                        <td>{exp.submittedByName}</td>
-                        <td class='finance-num'>{dateText(exp.incurredOn, locale)}</td>
-                        <td class='finance-num'>
-                          {formatMoney(exp.amountCents, exp.currency, locale)}
-                        </td>
-                        <td>
-                          <Badge variant={statusVariant(exp.status)}>
-                            {statusLabel(exp.status)}
-                          </Badge>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </Card.Body>
-          </Card>
-        )}
     </section>
   );
 }
@@ -123,29 +218,14 @@ export const expensesPage = definePage().withRoute(appRoutes.expenses)
   .withMeta(() => ({ title: 'Expenses | {{projectName}}' }))
   .withLayer('expenses', ExpensesPage, {
     loader: async (ctx) => {
-      const account = ctx.state.account;
-      const locale = localeOf(ctx.req);
-      const canSubmit = hasPermission(account, 'expenses.submit');
-      if (!hasPermission(account, 'expenses.read')) {
-        return { permitted: false, canSubmit, state: 'ready' as const, expenses: [], locale };
-      }
-      const parsedStatus = ExpenseStatusSchema.safeParse(ctx.url.searchParams.get('status'));
-      const status = parsedStatus.success ? parsedStatus.data : undefined;
+      const { account } = ctx.state;
+      const status = ExpenseStatusSchema.safeParse(ctx.url.searchParams.get('status')).data;
       const search = ctx.url.searchParams.get('search')?.trim() || undefined;
+      const page = { account, status, search, url: ctx.url, locale: localeOf(ctx.req) };
+      if (!hasPermission(account, 'expenses.read')) return page;
       const { client, context } = financeClient(ctx.req);
-      const res = await read(
-        'expenses',
-        () => client.expenses.list({ status, search }, { context }),
-      );
-      return {
-        permitted: true,
-        canSubmit,
-        state: res.state === 'ready' ? 'ready' as const : 'unavailable' as const,
-        expenses: res.state === 'ready' ? res.data.data : [],
-        status,
-        search,
-        locale,
-      };
+      const list = await read('expenses', () => client.expenses.list({ search }, { context }));
+      return { ...page, expenses: list.state === 'ready' ? list.data.data : undefined };
     },
   })
   .withLayout((slots) => slots.expenses())

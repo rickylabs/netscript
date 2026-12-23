@@ -1,124 +1,106 @@
-/** Screen 3b: Submit a new expense into the approval saga. */
+/** A new expense. Another person with the right to approve decides about it. */
 import { Alert, Button, Card, PageHeader } from '@app/components/ui/mod.ts';
 import { hasPermission } from '@app/lib/account.ts';
 import { explain, redirect, refuseForeign } from '@app/lib/calls.ts';
 import { financeClient } from '@app/lib/finance.ts';
 import { textOf } from '@app/lib/forms.ts';
-import { parseDecimalInputToCents } from '@app/lib/money-format.ts';
+import { CURRENCIES, EXPENSE_CATEGORIES, parseDecimalInputToCents } from '@app/lib/money-format.ts';
 import { appRoutes } from '@app/router.ts';
 import { definePage } from '@app/utils.ts';
+import type { Account } from '../../../../../contracts/versions/v1/finance.contract.ts';
+import { SelectField, TextAreaField } from '../../(_components)/finance-fields.tsx';
+import { BackLink } from '../../(_components)/finance-parts.tsx';
 import { PermissionDenied } from '../../(_components)/permission-denied.tsx';
+import { TextField } from '../../(_components)/text-field.tsx';
 
 interface NewExpenseData {
-  readonly values: Record<string, string>;
+  readonly values: Readonly<Record<string, string>>;
   readonly error?: string;
 }
 
 function NewExpensePage(
-  { permitted, data }: { readonly permitted: boolean; readonly data: NewExpenseData },
+  { account, values, error }: NewExpenseData & { readonly account?: Account },
 ) {
-  if (!permitted) return <PermissionDenied title='Submit expense' permission='expenses.submit' />;
-  const { values, error } = data;
-  const today = values.incurredOn || new Date().toISOString().slice(0, 10);
-
+  if (!hasPermission(account, 'expenses.submit')) {
+    return <PermissionDenied title='Submit expense' permission='expenses.submit' />;
+  }
+  const currency = values.currency ?? account?.reportingCurrency ?? 'USD';
+  const today = new Date().toISOString().slice(0, 10);
   return (
     <section class='finance-page'>
       <PageHeader
+        class='finance-heading'
+        breadcrumb={<BackLink href={appRoutes.expenses.href()}>All expenses</BackLink>}
         title='Submit expense'
-        description='Submitted expenses enter the approval workflow and must be approved by a different team member.'
-        actions={
-          <Button type='link' variant='outline' href={appRoutes.expenses.href()}>
-            Back to expenses
-          </Button>
-        }
+        description='Somebody else approves it. After that, it can be paid out.'
       />
-
-      <Card>
-        <Card.Body>
-          <form method='post' class='finance-form' f-client-nav={false}>
-            {error && <Alert variant='destructive' title='Submission failed'>{error}</Alert>}
-            <div class='finance-form-row'>
-              <div class='finance-field'>
-                <label for='exp-title'>Title</label>
-                <input
-                  id='exp-title'
-                  name='title'
-                  type='text'
-                  required
-                  value={values.title ?? ''}
-                  placeholder='Customer workshop rail ticket'
-                />
-              </div>
-              <div class='finance-field'>
-                <label for='exp-merchant'>Merchant</label>
-                <input
-                  id='exp-merchant'
-                  name='merchant'
-                  type='text'
-                  required
-                  value={values.merchant ?? ''}
-                  placeholder='Alpine Rail'
-                />
-              </div>
-            </div>
-            <div class='finance-form-row'>
-              <div class='finance-field'>
-                <label for='exp-category'>Category</label>
-                <input
-                  id='exp-category'
-                  name='category'
-                  type='text'
-                  required
-                  value={values.category ?? 'Travel'}
-                  placeholder='Travel'
-                />
-              </div>
-              <div class='finance-field'>
-                <label for='exp-date'>Date incurred</label>
-                <input id='exp-date' name='incurredOn' type='date' required value={today} />
-              </div>
-            </div>
-            <div class='finance-form-row'>
-              <div class='finance-field'>
-                <label for='exp-amount'>Amount</label>
-                <input
-                  id='exp-amount'
-                  name='amount'
-                  type='text'
-                  inputMode='decimal'
-                  required
-                  value={values.amount ?? ''}
-                  placeholder='145.00'
-                />
-              </div>
-              <div class='finance-field'>
-                <label for='exp-currency'>Currency</label>
-                <input
-                  id='exp-currency'
-                  name='currency'
-                  type='text'
-                  maxLength={3}
-                  required
-                  value={values.currency ?? 'USD'}
-                />
-              </div>
-            </div>
-            <div class='finance-field'>
-              <label for='exp-notes'>Notes</label>
-              <input
-                id='exp-notes'
+      {error && <Alert variant='destructive' title='The expense was not submitted'>{error}</Alert>}
+      <form method='post' class='finance-form' f-client-nav={false}>
+        <Card class='finance-section'>
+          <div class='finance-fields' data-first='true'>
+            <TextField
+              name='title'
+              label='What was it for?'
+              required
+              maxLength={160}
+              placeholder='Train to the client workshop'
+              value={values.title}
+              fieldClass='finance-wide'
+            />
+            <TextField
+              name='merchant'
+              label='Merchant'
+              required
+              maxLength={160}
+              placeholder='Northline Rail'
+              value={values.merchant}
+            />
+            <SelectField
+              name='category'
+              label='Category'
+              options={EXPENSE_CATEGORIES}
+              value={values.category}
+            />
+            <TextField
+              name='amount'
+              label='Amount'
+              inputMode='decimal'
+              required
+              placeholder='145.00'
+              value={values.amount}
+            />
+            <SelectField
+              name='currency'
+              label='Currency'
+              options={[...new Set([currency, ...CURRENCIES])]
+                .map((code) => ({ value: code, label: code }))}
+              value={currency}
+            />
+            <TextField
+              name='incurredOn'
+              label='Date on the receipt'
+              type='date'
+              required
+              max={today}
+              value={values.incurredOn ?? today}
+            />
+            <div class='finance-wide'>
+              <TextAreaField
                 name='notes'
-                type='text'
-                value={values.notes ?? ''}
-                placeholder='Optional receipt reference'
+                label='Note for the approver'
+                maxLength={500}
+                rows={3}
+                placeholder='The project, the people or the receipt number'
+                value={values.notes}
               />
             </div>
-            <div class='finance-inline-actions'>
-              <Button type='submit'>Submit for approval</Button>
-            </div>
-          </form>
-        </Card.Body>
-      </Card>
+          </div>
+        </Card>
+        <div class='finance-submit'>
+          <Button type='submit'>Submit expense</Button>
+          <Button type='link' variant='ghost' href={appRoutes.expenses.href()}>Cancel</Button>
+        </div>
+      </form>
     </section>
   );
 }
@@ -127,8 +109,8 @@ export const newExpensePage = definePage().withRoute(appRoutes.newExpense)
   .withMeta(() => ({ title: 'Submit expense | {{projectName}}' }))
   .withLayer('newExpense', NewExpensePage, {
     loader: (ctx) => ({
-      permitted: hasPermission(ctx.state.account, 'expenses.submit'),
-      data: (ctx.data as NewExpenseData | undefined) ?? { values: {} },
+      account: ctx.state.account,
+      ...((ctx.data as NewExpenseData | undefined) ?? { values: {} }),
     }),
   })
   .withLayout((slots) => slots.newExpense())
@@ -148,7 +130,7 @@ export const newExpensePage = definePage().withRoute(appRoutes.newExpense)
     };
     const amountCents = parseDecimalInputToCents(values.amount);
     if (!amountCents) {
-      return { data: { values, error: 'Enter a positive decimal amount (for example 145.00).' } };
+      return { data: { values, error: 'Enter the amount as a number, for example 145.00.' } };
     }
     const { client, context } = financeClient(ctx.req);
     try {

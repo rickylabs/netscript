@@ -1,5 +1,6 @@
-/** Clear permission notice when a signed-in user opens a screen outside their role. */
-import { Alert, Button, PageHeader } from '@app/components/ui/mod.ts';
+/** The page of somebody whose role does not cover it. */
+import { Button, Card, EmptyState, PageHeader } from '@app/components/ui/mod.ts';
+import { permissionText } from '@app/lib/money-format.ts';
 import { appRoutes } from '@app/router.ts';
 
 export function PermissionDenied(
@@ -7,14 +8,18 @@ export function PermissionDenied(
 ) {
   return (
     <section class='finance-page'>
-      <PageHeader title={title} description='Your current role does not grant access to this page.' />
-      <Alert variant='warning' title='Permission required'>
-        This page requires the <code>{permission}</code> permission. Ask an Owner to update your
-        role on Team.
-      </Alert>
-      <div class='finance-inline-actions'>
-        <Button type='link' variant='outline' href={appRoutes.home.href()}>Back to start</Button>
-      </div>
+      <PageHeader class='finance-heading' title={title} />
+      <Card class='finance-section'>
+        <EmptyState class='finance-empty' heading='Permission required'>
+          <p>
+            Your role does not include “{permissionText(permission)}”. An owner can change it on the
+            Team page.
+          </p>
+          <Button type='link' variant='outline' href={appRoutes.home.href()}>
+            Open your first page
+          </Button>
+        </EmptyState>
+      </Card>
     </section>
   );
 }

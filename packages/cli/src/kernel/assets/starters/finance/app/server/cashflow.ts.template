@@ -1,0 +1,38 @@
+/** The rows of the cash flow chart. */
+import type { OverviewReport } from '../../../contracts/versions/v1/finance.contract.ts';
+
+const MOST_ROWS = 15;
+const DAY = 86_400_000;
+
+export interface CashflowRow {
+  readonly date: Date;
+  readonly invoiced: number;
+  readonly collected: number;
+  /** Everything since the start of the period. */
+  readonly invoicedTotal: number;
+  readonly collectedTotal: number;
+}
+
+/** Join neighboring parts of the period until at most 15 remain, and add the running totals. */
+export function cashflowRows(
+  series: OverviewReport['cashflowSeries'],
+): { readonly rows: readonly CashflowRow[]; readonly days: number } {
+  const size = Math.max(1, Math.ceil(series.length / MOST_ROWS));
+  const dates = series.map(({ bucket }) => new Date(`${bucket}T00:00:00Z`));
+  const step = dates.length > 1 ? Math.round((Number(dates[1]) - Number(dates[0])) / DAY) : 1;
+  const rows: CashflowRow[] = [];
+  for (let start = 0; start < series.length; start += size) {
+    const part = series.slice(start, start + size);
+    const invoiced = part.reduce((sum, row) => sum + row.invoicedCents, 0) / 100;
+    const collected = part.reduce((sum, row) => sum + row.collectedCents, 0) / 100;
+    const last = rows.at(-1);
+    rows.push({
+      date: dates[start],
+      invoiced,
+      collected,
+      invoicedTotal: (last?.invoicedTotal ?? 0) + invoiced,
+      collectedTotal: (last?.collectedTotal ?? 0) + collected,
+    });
+  }
+  return { rows, days: size * step };
+}

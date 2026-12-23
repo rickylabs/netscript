@@ -1,0 +1,108 @@
+/** Parts that several finance pages share: people, amounts, states, panels and empty lists. */
+import { Icon } from '@netscript/fresh-ui/primitives';
+import { Avatar } from '@app/components/ui/avatar.tsx';
+import { Badge, Card, EmptyState } from '@app/components/ui/mod.ts';
+import { statusLabel, statusVariant } from '@app/lib/money-format.ts';
+import type { Renderable } from '@app/lib/public-types.ts';
+
+/** An amount in cents. The fraction is quiet, so the eye finds the whole number first. */
+export function Amount(
+  { cents, currency, locale, sign, tone }: {
+    readonly cents: number;
+    readonly currency: string;
+    readonly locale?: string;
+    /** Shows plus or minus, for money that comes in or goes out. */
+    readonly sign?: boolean;
+    readonly tone?: 'success' | 'destructive' | 'muted';
+  },
+) {
+  const parts = new Intl.NumberFormat(locale, {
+    style: 'currency',
+    currency,
+    signDisplay: sign ? 'exceptZero' : 'auto',
+  }).formatToParts(cents / 100);
+  const split = parts.findIndex(({ type }) => type === 'decimal');
+  const text = (list: typeof parts) => list.map(({ value }) => value).join('');
+  return (
+    <span class='finance-amount' data-tone={tone}>
+      {text(split < 0 ? parts : parts.slice(0, split))}
+      {split >= 0 && <span class='finance-cents'>{text(parts.slice(split))}</span>}
+    </span>
+  );
+}
+
+/** A person or a company with a second line, such as an email address. */
+export function Person(
+  { name, detail, href, size = 'sm' }: {
+    readonly name: string;
+    readonly detail?: Renderable;
+    readonly href?: string;
+    readonly size?: 'sm' | 'md';
+  },
+) {
+  return (
+    <span class='finance-person'>
+      <Avatar name={name} size={size} aria-hidden='true' />
+      <span class='finance-person__text'>
+        {href ? <a href={href}>{name}</a> : <span class='finance-person__name'>{name}</span>}
+        {detail && <span class='finance-person__detail'>{detail}</span>}
+      </span>
+    </span>
+  );
+}
+
+/** The way back to the list, above the title of a record. */
+export function BackLink({ href, children }: { readonly href: string; readonly children: string }) {
+  return (
+    <a class='finance-back' href={href}>
+      <Icon name='chevron-left' />
+      {children}
+    </a>
+  );
+}
+
+/** The state of a record in words. The color repeats the text. */
+export function Status({ value, label }: { readonly value: string; readonly label?: string }) {
+  return <Badge variant={statusVariant(value)}>{label ?? statusLabel(value)}</Badge>;
+}
+
+/** A titled area of a page, with one link or control beside the title. */
+export function Section(
+  { title, text, link, actions, children, class: className, ...props }: {
+    readonly title: string;
+    readonly text?: Renderable;
+    readonly link?: { readonly href: string; readonly label: string };
+    readonly actions?: Renderable;
+    readonly children: Renderable;
+    readonly class?: string;
+    readonly id?: string;
+  },
+) {
+  return (
+    <Card {...props} class={`finance-section${className ? ` ${className}` : ''}`}>
+      <header class='finance-section__head'>
+        <div>
+          <h2>{title}</h2>
+          {text && <p>{text}</p>}
+        </div>
+        {link && (
+          <a class='finance-more' href={link.href}>
+            {link.label}
+            <Icon name='chevron-right' />
+          </a>
+        )}
+        {actions}
+      </header>
+      {children}
+    </Card>
+  );
+}
+
+/** An empty list says what will stand here. */
+export function Nothing({ title, children }: { title: string; children?: Renderable }) {
+  return (
+    <EmptyState class='finance-empty' heading={title}>
+      {children && <p>{children}</p>}
+    </EmptyState>
+  );
+}

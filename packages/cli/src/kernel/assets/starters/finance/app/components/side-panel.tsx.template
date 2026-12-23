@@ -1,0 +1,55 @@
+/** A form beside the page. The browser opens the dialog itself, so the panel needs no script. */
+import { Icon } from '@netscript/fresh-ui/primitives';
+import { Button, IconButton } from '@app/components/ui/mod.ts';
+import type { Renderable } from '@app/lib/public-types.ts';
+
+interface SidePanelProps {
+  readonly id: string;
+  /** The text of the button that opens the panel. */
+  readonly label: string;
+  readonly title: string;
+  readonly text?: string;
+  readonly variant?: 'primary' | 'outline' | 'ghost';
+  readonly size?: 'sm' | 'md';
+  /** Shows the panel with the page, for a form that the service refused. */
+  readonly open?: boolean;
+  readonly children: Renderable;
+}
+
+export function SidePanel(
+  { id, label, title, text, variant = 'primary', size, open, children }: SidePanelProps,
+) {
+  return (
+    <>
+      <Button type='button' variant={variant} size={size} commandfor={id} command='show-modal'>
+        {label}
+      </Button>
+      <dialog
+        id={id}
+        class='finance-panel'
+        data-scope='sheet'
+        data-part='content'
+        data-side='right'
+        aria-labelledby={`${id}-title`}
+        closedby='any'
+        open={open}
+      >
+        <header class='ns-sheet__header'>
+          <div>
+            <h2 id={`${id}-title`}>{title}</h2>
+            {text && <p>{text}</p>}
+          </div>
+          <IconButton
+            type='button'
+            variant='ghost'
+            label='Close'
+            icon={<Icon name='x' />}
+            commandfor={id}
+            command='close'
+          />
+        </header>
+        <div class='ns-sheet__body'>{children}</div>
+      </dialog>
+    </>
+  );
+}

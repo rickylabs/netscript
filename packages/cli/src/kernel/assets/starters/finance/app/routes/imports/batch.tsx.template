@@ -1,21 +1,28 @@
-/** Screen 5b: Import batch detail with progress, idempotent retry button, and per-line rejection report. */
+/** One imported file: what was stored, and which rows need a correction. */
+import { Fragment } from 'preact';
 import {
   Alert,
-  Badge,
   Button,
-  Card,
-  Facts,
+  InlineNotice,
   PageHeader,
   Progress,
+  ResponsiveTable,
+  StatsGrid,
 } from '@app/components/ui/mod.ts';
+import ReloadSoon from '@app/islands/ReloadSoon.tsx';
 import { hasPermission } from '@app/lib/account.ts';
 import { explain, idOf, read, redirect, refuseForeign } from '@app/lib/calls.ts';
 import { financeClient } from '@app/lib/finance.ts';
 import { localeOf, shortTimeText } from '@app/lib/format.ts';
-import { statusLabel, statusVariant } from '@app/lib/money-format.ts';
+import { statusLabel } from '@app/lib/money-format.ts';
 import { appRoutes } from '@app/router.ts';
 import { definePage } from '@app/utils.ts';
-import type { ImportBatchDetail } from '../../../../../contracts/versions/v1/finance.contract.ts';
+import type {
+  ImportBatchDetail,
+  ImportRow,
+} from '../../../../../contracts/versions/v1/finance.contract.ts';
+import { ListPages, pageOf } from '../../(_components)/finance-lists.tsx';
+import { BackLink, Section, Status } from '../../(_components)/finance-parts.tsx';
 import { PermissionDenied } from '../../(_components)/permission-denied.tsx';
 
 interface BatchProps {
@@ -24,108 +31,215 @@ interface BatchProps {
   readonly state: 'ready' | 'missing' | 'unavailable';
   readonly batch?: ImportBatchDetail;
   readonly error?: string;
+  readonly url: URL;
   readonly locale: string;
 }
 
-function ImportBatchPage({ permitted, canRetry, state, batch, error, locale }: BatchProps) {
-  if (!permitted) return <PermissionDenied title='Import batch' permission='imports.read' />;
-  if (state === 'missing') {
-    return (
-      <section class='finance-page'>
-        <PageHeader title='Import batch not found' />
-        <Alert variant='warning' title='Not found'>This import batch does not exist.</Alert>
-      </section>
-    );
-  }
+/** The service joins the problems of a row and starts each one with its column. */
+function Problems({ message }: { readonly message: string }) {
+  return (
+    <ul class='finance-problems'>
+      {message.split('; ').map((problem) => {
+        const [, column, text] = /^([a-z]+(?:_[a-z]+)*) ((?:must|is) .*)$/.exec(problem) ?? [];
+        return (
+          <li key={problem}>
+            {column
+              ? (
+                <>
+                  <code>{column}</code> {text}
+                </>
+              )
+              : problem}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/** A line of the file. It breaks only after a comma, so every value stays readable. */
+function CsvLine({ text }: { readonly text: string }) {
+  return (
+    <code class='finance-csv-line'>
+      {text.split(',').map((value, index) => (
+        <Fragment key={index}>
+          {index > 0 && (
+            <>
+              ,<wbr />
+            </>
+          )}
+          {value}
+        </Fragment>
+      ))}
+    </code>
+  );
+}
+
+function RejectedRows({ rows }: { readonly rows: readonly ImportRow[] }) {
+  return (
+    <Section title='Rows to correct' text='Correct these rows in a new file and import it.'>
+      <ResponsiveTable
+        caption='Rejected rows'
+        captionHidden
+        rows={rows}
+        getRowKey={(row) => row.rowNumber}
+        columns={[
+          {
+            key: 'row',
+            compact: 'start',
+            label: 'Row',
+            priority: 'primary',
+            cell: (row) => <span class='finance-key'>Row {row.rowNumber}</span>,
+          },
+          {
+            key: 'problem',
+            compact: 'start',
+            label: 'What to correct',
+            cell: (row) => <Problems message={row.errorMessage ?? 'The row was rejected.'} />,
+          },
+          {
+            key: 'line',
+            compact: 'start',
+            label: 'Text of the row',
+            cell: (row) => <CsvLine text={row.rawLine} />,
+          },
+        ]}
+      />
+    </Section>
+  );
+}
+
+function ImportedRows(
+  { batch, url }: { readonly batch: ImportBatchDetail; readonly url: URL },
+) {
+  const list = pageOf(batch.rows.filter((row) => row.status === 'imported'), url);
+  if (list.total === 0) return null;
+  const record = batch.kind === 'invoices'
+    ? { name: 'Invoice', href: (id: string) => appRoutes.invoice.href({ path: { invoice: id } }) }
+    : { name: 'Expense', href: (id: string) => appRoutes.expense.href({ path: { expense: id } }) };
+  return (
+    <Section title='Imported rows'>
+      <ResponsiveTable
+        caption='Imported rows'
+        captionHidden
+        rows={list.rows}
+        getRowKey={(row) => row.rowNumber}
+        columns={[
+          {
+            key: 'row',
+            compact: 'start',
+            label: 'Row',
+            priority: 'primary',
+            cell: (row) => <span class='finance-key'>Row {row.rowNumber}</span>,
+          },
+          {
+            key: 'record',
+            compact: 'end',
+            label: 'Stored as',
+            cell: (row) =>
+              row.entityId
+                ? (
+                  <a class='finance-link' href={record.href(String(row.entityId))}>
+                    {record.name} {row.entityId}
+                  </a>
+                )
+                : 'Stored',
+          },
+          {
+            key: 'line',
+            compact: 'hidden',
+            label: 'Text of the row',
+            cell: (row) => <CsvLine text={row.rawLine} />,
+          },
+        ]}
+      />
+      {list.pages > 1 && (
+        <ListPages
+          list={list}
+          name='rows'
+          href={(page) => `${url.pathname}?page=${page}`}
+        />
+      )}
+    </Section>
+  );
+}
+
+function ImportBatchPage({ permitted, canRetry, state, batch, error, url, locale }: BatchProps) {
+  if (!permitted) return <PermissionDenied title='Import' permission='imports.read' />;
+  const back = <BackLink href={appRoutes.imports.href()}>All imports</BackLink>;
   if (state !== 'ready' || !batch) {
+    const missing = state === 'missing';
     return (
       <section class='finance-page'>
-        <PageHeader title='Import batch' />
-        <Alert variant='warning' title='Unavailable'>The import batch could not be loaded.</Alert>
+        <PageHeader
+          class='finance-heading'
+          breadcrumb={back}
+          title={missing ? 'Import not found' : 'Import'}
+        />
+        <Alert
+          variant='warning'
+          title={missing ? 'This import does not exist' : 'The import could not be loaded'}
+        >
+          {missing
+            ? 'Open an import from the list.'
+            : 'The finance service did not answer. Reload the page in a moment.'}
+        </Alert>
       </section>
     );
   }
-
-  const pct = batch.totalRows > 0 ? Math.round((batch.processedRows / batch.totalRows) * 100) : 0;
-
+  const rejected = batch.rows.filter((row) => row.status === 'rejected');
+  const running = batch.status === 'queued' || batch.status === 'running';
   return (
     <section class='finance-page'>
       <PageHeader
-        title={batch.fileName}
-        description={`${statusLabel(batch.kind)} import · Attempt #${batch.attemptCount}`}
-        status={<Badge variant={statusVariant(batch.status)}>{statusLabel(batch.status)}</Badge>}
-        actions={
-          <div class='finance-inline-actions'>
-            <Button type='link' variant='outline' href={appRoutes.imports.href()}>
-              All imports
-            </Button>
-            {canRetry && (
-              <form method='post' f-client-nav={false}>
-                <Button type='submit'>Retry batch</Button>
-              </form>
-            )}
-          </div>
+        class='finance-heading'
+        breadcrumb={back}
+        title={
+          <span class='finance-title'>
+            <span class='finance-anywhere'>{batch.fileName}</span>
+            <Status value={batch.status} />
+          </span>
         }
+        description={`${statusLabel(batch.kind)}, ${batch.createdByName}, ${
+          shortTimeText(batch.createdAt, locale)
+        }`}
+        actions={canRetry && !running && (
+          <form method='post' f-client-nav={false}>
+            <Button type='submit' variant='outline'>Run the file again</Button>
+          </form>
+        )}
       />
-
-      {error && <Alert variant='destructive' title='Retry refused'>{error}</Alert>}
-
-      <Card>
-        <Card.Header>
-          <Card.Title>Batch summary</Card.Title>
-        </Card.Header>
-        <Card.Body class='finance-grid'>
+      {error && <Alert variant='destructive' title='The import was not started'>{error}</Alert>}
+      {running && (
+        <InlineNotice variant='info' title='The worker reads the file'>
+          <ReloadSoon />
           <Progress
-            value={pct}
-            max={100}
-            label={`Import batch ${batch.id} progress`}
-            variant={batch.rejectedCount > 0 ? 'warning' : 'success'}
+            value={batch.processedRows}
+            max={Math.max(1, batch.totalRows)}
+            indeterminate={batch.totalRows === 0}
+            label='Rows read'
           />
-          <Facts>
-            <Facts.Row label='Total rows'>{batch.totalRows}</Facts.Row>
-            <Facts.Row label='Imported once'>{batch.importedCount}</Facts.Row>
-            <Facts.Row label='Rejected lines'>{batch.rejectedCount}</Facts.Row>
-            <Facts.Row label='Attempts'>{batch.attemptCount}</Facts.Row>
-            <Facts.Row label='Created'>{shortTimeText(batch.createdAt, locale)}</Facts.Row>
-          </Facts>
-        </Card.Body>
-      </Card>
-
-      <Card>
-        <Card.Header>
-          <Card.Title>Line results</Card.Title>
-        </Card.Header>
-        <Card.Body>
-          <div class='finance-table-wrap'>
-            <table class='finance-table'>
-              <thead>
-                <tr>
-                  <th>Row</th>
-                  <th>Status</th>
-                  <th>Raw CSV line</th>
-                  <th>Details</th>
-                </tr>
-              </thead>
-              <tbody>
-                {batch.rows.map((row) => (
-                  <tr key={row.rowNumber}>
-                    <td class='finance-num'>{row.rowNumber}</td>
-                    <td>
-                      <Badge variant={statusVariant(row.status)}>{statusLabel(row.status)}</Badge>
-                    </td>
-                    <td class='finance-mono'>{row.rawLine}</td>
-                    <td>
-                      {row.status === 'imported'
-                        ? (row.entityId ? `Stored as #${row.entityId}` : 'Imported')
-                        : (row.errorMessage ?? 'Rejected')}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </Card.Body>
-      </Card>
+        </InlineNotice>
+      )}
+      <StatsGrid class='finance-figures' columns={3} joined>
+        <StatsGrid.Card
+          label='Rows read'
+          value={batch.processedRows}
+          detail={`Attempt #${batch.attemptCount}`}
+        />
+        <StatsGrid.Card
+          label='Imported once'
+          value={batch.importedCount}
+          detail='Another run skips these rows'
+        />
+        <StatsGrid.Card
+          label='Rejected lines'
+          value={batch.rejectedCount}
+          detail={batch.rejectedCount > 0 ? 'Nothing of them was stored' : 'Every row is valid'}
+        />
+      </StatsGrid>
+      {rejected.length > 0 && <RejectedRows rows={rejected} />}
+      <ImportedRows batch={batch} url={url} />
     </section>
   );
 }
@@ -139,11 +253,11 @@ export const importBatchPage = definePage().withRoute(appRoutes.importBatch)
       const canRetry = hasPermission(account, 'imports.run');
       const error = (ctx.data as { error?: string } | undefined)?.error;
       if (!hasPermission(account, 'imports.read')) {
-        return { permitted: false, canRetry, state: 'ready' as const, locale };
+        return { permitted: false, canRetry, state: 'ready' as const, url: ctx.url, locale };
       }
       const batchId = idOf(ctx.params.batch ?? '');
       if (!batchId) {
-        return { permitted: true, canRetry, state: 'missing' as const, locale };
+        return { permitted: true, canRetry, state: 'missing' as const, url: ctx.url, locale };
       }
       const { client, context } = financeClient(ctx.req);
       const res = await read('import batch', () => client.imports.get({ batchId }, { context }));
@@ -153,6 +267,7 @@ export const importBatchPage = definePage().withRoute(appRoutes.importBatch)
         state: res.state,
         batch: res.state === 'ready' ? res.data : undefined,
         error,
+        url: ctx.url,
         locale,
       };
     },
@@ -163,7 +278,7 @@ export const importBatchPage = definePage().withRoute(appRoutes.importBatch)
     const foreign = refuseForeign(ctx.req);
     if (foreign) return foreign;
     const batchId = idOf(ctx.params.batch ?? '');
-    if (!batchId) return { data: { error: 'Invalid batch ID.' }, status: 404 };
+    if (!batchId) return { data: { error: 'This import does not exist.' }, status: 404 };
     const { client, context } = financeClient(ctx.req);
     try {
       await client.imports.retry({ batchId }, { context });

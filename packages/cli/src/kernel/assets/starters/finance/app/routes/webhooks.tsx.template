@@ -1,15 +1,26 @@
-/** Screen 8: Outbound webhooks, masked secrets, delivery log, and local development receiver inspector. */
-import { Alert, Badge, Button, Card, EmptyState, PageHeader } from '@app/components/ui/mod.ts';
+/** Webhooks: who receives the events, the signing secrets, and every delivery. */
+import { CodeBlock } from '@app/components/ui/code-block.tsx';
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  Checkbox,
+  Facts,
+  InlineNotice,
+  PageHeader,
+  ResponsiveTable,
+  SecretField,
+} from '@app/components/ui/mod.ts';
+import ConfirmAction from '@app/islands/ConfirmAction.tsx';
+import CopyButton from '@app/islands/CopyButton.tsx';
+import SwitchForm from '@app/islands/SwitchForm.tsx';
 import { hasPermission } from '@app/lib/account.ts';
 import { explain, read, redirect, refuseForeign } from '@app/lib/calls.ts';
-import {
-  financeClient,
-  loadLocalWebhookSink,
-  type LocalWebhookEntry,
-} from '@app/lib/finance.ts';
+import { financeClient, loadLocalWebhookSink, type LocalWebhookEntry } from '@app/lib/finance.ts';
 import { localeOf, shortTimeText } from '@app/lib/format.ts';
 import { textOf } from '@app/lib/forms.ts';
-import { ALL_WEBHOOK_EVENTS, statusLabel, statusVariant } from '@app/lib/money-format.ts';
+import { ALL_WEBHOOK_EVENTS } from '@app/lib/money-format.ts';
 import { appRoutes } from '@app/router.ts';
 import { definePage } from '@app/utils.ts';
 import {
@@ -17,7 +28,11 @@ import {
   type WebhookEndpoint,
   WebhookEventSchema,
 } from '../../../../contracts/versions/v1/finance.contract.ts';
+import { ListPages, pageOf } from '../(_components)/finance-lists.tsx';
+import { Nothing, Section, Status } from '../(_components)/finance-parts.tsx';
 import { PermissionDenied } from '../(_components)/permission-denied.tsx';
+import { SidePanel } from '../(_components)/side-panel.tsx';
+import { TextField } from '../(_components)/text-field.tsx';
 
 interface WebhooksProps {
   readonly permitted: boolean;
@@ -27,322 +42,400 @@ interface WebhooksProps {
   readonly localSink?: readonly LocalWebhookEntry[];
   readonly revealedSecret?: { readonly webhookId: number; readonly secret: string };
   readonly error?: string;
+  readonly url: URL;
   readonly locale: string;
 }
 
-function WebhooksPage({
-  permitted,
-  canManage,
-  endpoints,
-  deliveries,
-  localSink,
-  revealedSecret,
-  error,
-  locale,
-}: WebhooksProps) {
-  if (!permitted) return <PermissionDenied title='Webhooks' permission='webhooks.read' />;
+/** A button that sends one step for one record. */
+function Step(
+  { action, id, label, name = 'webhookId', size = 'sm' }: {
+    readonly action: string;
+    readonly id: number;
+    readonly label: string;
+    readonly name?: string;
+    readonly size?: 'sm' | 'md';
+  },
+) {
+  return (
+    <form method='post' f-client-nav={false}>
+      <input type='hidden' name='action' value={action} />
+      <input type='hidden' name={name} value={String(id)} />
+      <Button type='submit' size={size} variant='outline'>{label}</Button>
+    </form>
+  );
+}
 
+function EndpointForm({ endpoint }: { readonly endpoint?: WebhookEndpoint }) {
+  const id = endpoint ? `endpoint-${endpoint.id}` : 'new-endpoint';
+  return (
+    <form method='post' class='finance-form' f-client-nav={false}>
+      <input type='hidden' name='action' value={endpoint ? 'update' : 'create'} />
+      {endpoint && (
+        <>
+          <input type='hidden' name='webhookId' value={String(endpoint.id)} />
+          <input type='hidden' name='active' value={String(endpoint.active)} />
+        </>
+      )}
+      <TextField
+        name='name'
+        id={`${id}-name`}
+        label='Name'
+        required
+        maxLength={120}
+        placeholder='Accounting system'
+        value={endpoint?.name}
+      />
+      {!endpoint?.isLocalDemo && (
+        <TextField
+          name='url'
+          id={`${id}-url`}
+          label='Address'
+          type='url'
+          required
+          placeholder='https://hooks.partner.example/finance'
+          help='A public https address. Addresses of a private network are refused.'
+          value={endpoint?.url}
+        />
+      )}
+      <fieldset class='finance-choices'>
+        <legend>Events</legend>
+        {ALL_WEBHOOK_EVENTS.map((event) => (
+          <Checkbox
+            key={event}
+            name='events'
+            value={event}
+            defaultChecked={endpoint?.events.includes(event) ?? true}
+          >
+            <code class='finance-code'>{event}</code>
+          </Checkbox>
+        ))}
+      </fieldset>
+      <Button type='submit'>{endpoint ? 'Save endpoint' : 'Add endpoint'}</Button>
+    </form>
+  );
+}
+
+/** The address, the events and the secret of one endpoint, with everything that it can do. */
+function Endpoint(
+  { endpoint, secret, canManage }: {
+    readonly endpoint: WebhookEndpoint;
+    readonly secret?: string;
+    readonly canManage: boolean;
+  },
+) {
+  const { id, name, active, events, isLocalDemo } = endpoint;
+  return (
+    <Card class='finance-section finance-endpoint' id={`endpoint-${id}`}>
+      <header class='finance-section__head'>
+        <h2 class='finance-title'>
+          {name}
+          {!canManage && <Status value={active ? 'active' : 'paused'} />}
+        </h2>
+        {canManage && (
+          <div class='finance-endpoint__actions'>
+            <SwitchForm
+              label={active ? 'Active' : 'Paused'}
+              on={active}
+              name='active'
+              values={[
+                ['action', 'toggle-active'],
+                ['webhookId', String(id)],
+                ['name', name],
+                ...events.map((event) => ['events', event] as const),
+              ]}
+            />
+            <SidePanel
+              id={`edit-endpoint-${id}`}
+              label='Edit'
+              title={name}
+              text='The next event uses the new settings.'
+              variant='ghost'
+              size='sm'
+            >
+              <EndpointForm endpoint={endpoint} />
+              {!isLocalDemo && (
+                <div class='finance-leave'>
+                  <p>Its deliveries are deleted with it.</p>
+                  <ConfirmAction
+                    label='Delete endpoint'
+                    title={`Delete ${name}?`}
+                    text='The endpoint receives no further events. A new endpoint gets a new secret.'
+                    confirm='Delete'
+                    values={{ action: 'delete', webhookId: String(id) }}
+                  />
+                </div>
+              )}
+            </SidePanel>
+            <Step action='send-test' id={id} label='Send test' />
+          </div>
+        )}
+      </header>
+      <div class='finance-endpoint__body'>
+        <Facts align='start' divided={false}>
+          <Facts.Row label='Address'>
+            <code class='finance-raw' tabIndex={0}>{endpoint.url}</code>
+          </Facts.Row>
+          <Facts.Row label='Events'>
+            <span class='finance-chips'>
+              {events.map((event) => (
+                <Badge key={event} variant='secondary' class='finance-chip finance-code'>
+                  {event}
+                </Badge>
+              ))}
+            </span>
+          </Facts.Row>
+        </Facts>
+        <div class='finance-secret'>
+          {secret
+            ? (
+              <CodeBlock
+                filename='Signing secret'
+                code={secret}
+                header='title'
+                copy={false}
+                scrollbar={false}
+                size='sm'
+              />
+            )
+            : (
+              <SecretField
+                label='Signing secret'
+                hasValue
+                readOnly
+                statusLabels={{ readonly: endpoint.secretPreview }}
+                helpText='The receiver checks every delivery with this secret.'
+              />
+            )}
+          {canManage && (
+            <div class='finance-submit'>
+              {secret
+                ? <CopyButton label='Copy secret' text={secret} />
+                : <Step action='reveal-secret' id={id} label='Show secret' size='md' />}
+              <ConfirmAction
+                label='Replace secret'
+                title='Replace the signing secret?'
+                text='The old secret stops working at once. Enter the new one at the receiver.'
+                confirm='Replace'
+                destructive={false}
+                values={{ action: 'rotate-secret', webhookId: String(id) }}
+              />
+            </div>
+          )}
+        </div>
+      </div>
+    </Card>
+  );
+}
+
+function Deliveries({ deliveries, canManage, url, locale }: WebhooksProps) {
+  const list = pageOf(deliveries, url, 8);
+  return (
+    <Section title='Deliveries'>
+      <ResponsiveTable
+        caption='Deliveries'
+        captionHidden
+        rows={list.rows}
+        getRowKey={(delivery) => delivery.id}
+        emptyState={
+          <Nothing title='No delivery yet'>
+            Send a test or issue an invoice. The delivery appears here.
+          </Nothing>
+        }
+        columns={[
+          {
+            key: 'event',
+            compact: 'start',
+            label: 'Event',
+            priority: 'primary',
+            cell: (delivery) => (
+              <span class='finance-two'>
+                <code class='finance-code'>{delivery.eventType}</code>
+                <small>{delivery.webhookName}</small>
+              </span>
+            ),
+          },
+          {
+            key: 'status',
+            compact: 'end',
+            label: 'Status',
+            cell: (delivery) => (
+              <span class='finance-two' data-wrap='true'>
+                <span>
+                  <Status value={delivery.status} />
+                </span>
+                {delivery.lastError && <small>{delivery.lastError}</small>}
+              </span>
+            ),
+          },
+          {
+            key: 'answer',
+            compact: 'start',
+            label: 'Answer',
+            cell: (delivery) =>
+              delivery.lastStatusCode ? `HTTP ${delivery.lastStatusCode}` : 'No answer yet',
+          },
+          {
+            key: 'attempts',
+            compact: 'hidden',
+            label: 'Attempts',
+            align: 'end',
+            cell: (delivery) => delivery.attempts,
+          },
+          {
+            key: 'signature',
+            compact: 'hidden',
+            label: 'Signature',
+            cell: (delivery) => delivery.signatureVerified ? 'Confirmed' : 'Not confirmed',
+          },
+          {
+            key: 'time',
+            compact: 'end',
+            label: 'Time',
+            cell: (delivery) => (
+              <span class='finance-date'>{shortTimeText(delivery.createdAt, locale)}</span>
+            ),
+          },
+          ...(canManage &&
+              list.rows.some(({ status }) => status === 'failed' || status === 'pending')
+            ? [{
+              key: 'again',
+              compact: 'end' as const,
+              label: 'Send again',
+              header: <span class='finance-hidden'>Send again</span>,
+              align: 'end' as const,
+              cell: (delivery: WebhookDelivery) =>
+                (delivery.status === 'failed' || delivery.status === 'pending') && (
+                  <Step
+                    action='retry-delivery'
+                    name='deliveryId'
+                    id={delivery.id}
+                    label='Send again'
+                  />
+                ),
+            }]
+            : []),
+        ]}
+      />
+      {list.pages > 1 && (
+        <ListPages
+          list={list}
+          name='deliveries'
+          href={(page) => `${appRoutes.webhooks.href()}?page=${page}`}
+        />
+      )}
+    </Section>
+  );
+}
+
+/** What the receiver of the development server got. It exists only on this computer. */
+function LocalReceiver(
+  { entries, locale }: {
+    readonly entries: readonly LocalWebhookEntry[];
+    readonly locale: string;
+  },
+) {
+  const [latest] = entries;
+  return (
+    <Section
+      title='Receiver on this computer'
+      text='It runs with the development server and checks the signature like a real receiver.'
+    >
+      {latest
+        ? (
+          <div class='finance-receiver'>
+            <ResponsiveTable
+              caption='Events that arrived'
+              captionHidden
+              rows={entries.slice(0, 6)}
+              getRowKey={(entry) => entry.id}
+              columns={[
+                {
+                  key: 'event',
+                  compact: 'start',
+                  label: 'Event',
+                  priority: 'primary',
+                  cell: (entry) => <code class='finance-code'>{entry.event}</code>,
+                },
+                {
+                  key: 'signature',
+                  compact: 'end',
+                  label: 'Signature',
+                  cell: (entry) => (
+                    <Badge variant={entry.verified ? 'success' : 'destructive'}>
+                      {entry.verified ? 'HMAC valid' : 'HMAC wrong'}
+                    </Badge>
+                  ),
+                },
+                {
+                  key: 'time',
+                  compact: 'start',
+                  label: 'Received',
+                  align: 'end',
+                  cell: (entry) => (
+                    <span class='finance-date'>{shortTimeText(entry.receivedAt, locale)}</span>
+                  ),
+                },
+              ]}
+            />
+            <CodeBlock
+              filename={`Latest body, ${latest.event}`}
+              code={JSON.stringify(latest.payload, null, 2)}
+              lang='json'
+              header='title'
+              copy={false}
+              size='sm'
+            />
+          </div>
+        )
+        : <Nothing title='Nothing arrived yet'>Send a test to the local endpoint.</Nothing>}
+    </Section>
+  );
+}
+
+function WebhooksPage(props: WebhooksProps) {
+  const { permitted, canManage, endpoints, localSink, revealedSecret, error, locale } = props;
+  if (!permitted) return <PermissionDenied title='Webhooks' permission='webhooks.read' />;
   return (
     <section class='finance-page'>
       <PageHeader
+        class='finance-heading'
         title='Webhooks'
-        description='Signed event endpoints, delivery history, and local development receiver.'
-      />
-
-      {error && <Alert variant='destructive' title='Action refused'>{error}</Alert>}
-
-      {revealedSecret && (
-        <Alert variant='info' title={`Signing secret for endpoint #${revealedSecret.webhookId}`}>
-          <span class='finance-mono'>{revealedSecret.secret}</span>
-        </Alert>
-      )}
-
-      <div class='finance-grid finance-grid--two'>
-        <Card>
-          <Card.Header>
-            <Card.Title>Endpoints</Card.Title>
-          </Card.Header>
-          <Card.Body>
-            {endpoints.length === 0
-              ? <EmptyState heading='No endpoints'><p>Add an HTTPS webhook endpoint.</p></EmptyState>
-              : (
-                <div class='finance-table-wrap'>
-                  <table class='finance-table'>
-                    <thead>
-                      <tr>
-                        <th>Endpoint</th>
-                        <th>Secret</th>
-                        <th>Status</th>
-                        {canManage && <th>Actions</th>}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {endpoints.map((ep) => (
-                        <tr key={ep.id}>
-                          <td>
-                            <div><strong>{ep.name}</strong></div>
-                            <div class='finance-mono finance-muted'>{ep.url}</div>
-                          </td>
-                          <td class='finance-mono'>{ep.secretPreview}</td>
-                          <td>
-                            <Badge variant={ep.active ? 'success' : 'secondary'}>
-                              {ep.active ? 'Active' : 'Paused'}
-                            </Badge>
-                          </td>
-                          {canManage && (
-                            <td>
-                              <div class='finance-grid'>
-                                <div class='finance-inline-actions'>
-                                  <form method='post' f-client-nav={false}>
-                                    <input type='hidden' name='action' value='send-test' />
-                                    <input type='hidden' name='webhookId' value={String(ep.id)} />
-                                    <Button type='submit' size='sm' variant='outline'>
-                                      Send test
-                                    </Button>
-                                  </form>
-                                  <form method='post' f-client-nav={false}>
-                                    <input type='hidden' name='action' value='toggle-active' />
-                                    <input type='hidden' name='webhookId' value={String(ep.id)} />
-                                    <input type='hidden' name='name' value={ep.name} />
-                                    <input
-                                      type='hidden'
-                                      name='active'
-                                      value={ep.active ? 'false' : 'true'}
-                                    />
-                                    {ep.events.map((ev) => (
-                                      <input key={ev} type='hidden' name='events' value={ev} />
-                                    ))}
-                                    <Button type='submit' size='sm' variant='outline'>
-                                      {ep.active ? 'Pause' : 'Resume'}
-                                    </Button>
-                                  </form>
-                                  <form method='post' f-client-nav={false}>
-                                    <input type='hidden' name='action' value='reveal-secret' />
-                                    <input type='hidden' name='webhookId' value={String(ep.id)} />
-                                    <Button type='submit' size='sm' variant='ghost'>Reveal</Button>
-                                  </form>
-                                  <form method='post' f-client-nav={false}>
-                                    <input type='hidden' name='action' value='rotate-secret' />
-                                    <input type='hidden' name='webhookId' value={String(ep.id)} />
-                                    <Button type='submit' size='sm' variant='ghost'>
-                                      Rotate secret
-                                    </Button>
-                                  </form>
-                                  {!ep.isLocalDemo && (
-                                    <form method='post' f-client-nav={false}>
-                                      <input type='hidden' name='action' value='delete' />
-                                      <input type='hidden' name='webhookId' value={String(ep.id)} />
-                                      <Button type='submit' size='sm' variant='ghost'>Delete</Button>
-                                    </form>
-                                  )}
-                                </div>
-                                <details>
-                                  <summary>Edit</summary>
-                                  <form method='post' class='finance-form' f-client-nav={false}>
-                                    <input type='hidden' name='action' value='update' />
-                                    <input type='hidden' name='webhookId' value={String(ep.id)} />
-                                    <input
-                                      type='hidden'
-                                      name='active'
-                                      value={ep.active ? 'true' : 'false'}
-                                    />
-                                    <div class='finance-field'>
-                                      <label for={`wh-edit-name-${ep.id}`}>Name</label>
-                                      <input
-                                        id={`wh-edit-name-${ep.id}`}
-                                        name='name'
-                                        type='text'
-                                        required
-                                        value={ep.name}
-                                      />
-                                    </div>
-                                    {!ep.isLocalDemo && (
-                                      <div class='finance-field'>
-                                        <label for={`wh-edit-url-${ep.id}`}>HTTPS URL</label>
-                                        <input
-                                          id={`wh-edit-url-${ep.id}`}
-                                          name='url'
-                                          type='url'
-                                          required
-                                          value={ep.url}
-                                        />
-                                      </div>
-                                    )}
-                                    <div class='finance-checkbox-grid'>
-                                      {ALL_WEBHOOK_EVENTS.map((ev) => (
-                                        <label key={ev} class='finance-checkbox-item'>
-                                          <input
-                                            type='checkbox'
-                                            name='events'
-                                            value={ev}
-                                            checked={ep.events.includes(ev)}
-                                          />
-                                          <span class='finance-mono'>{ev}</span>
-                                        </label>
-                                      ))}
-                                    </div>
-                                    <Button type='submit' size='sm'>Save endpoint</Button>
-                                  </form>
-                                </details>
-                              </div>
-                            </td>
-                          )}
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-          </Card.Body>
-        </Card>
-
-        {canManage && (
-          <Card>
-            <Card.Header>
-              <Card.Title>Add HTTPS webhook endpoint</Card.Title>
-              <Card.Description>
-                Requires a public HTTPS URL; localhost and private IP ranges are blocked.
-              </Card.Description>
-            </Card.Header>
-            <Card.Body>
-              <form method='post' class='finance-form' f-client-nav={false}>
-                <input type='hidden' name='action' value='create' />
-                <div class='finance-field'>
-                  <label for='wh-name'>Name</label>
-                  <input
-                    id='wh-name'
-                    name='name'
-                    type='text'
-                    required
-                    placeholder='ERP accounting sync'
-                  />
-                </div>
-                <div class='finance-field'>
-                  <label for='wh-url'>HTTPS URL</label>
-                  <input
-                    id='wh-url'
-                    name='url'
-                    type='url'
-                    required
-                    placeholder='https://hooks.partner.example/finance'
-                  />
-                </div>
-                <div class='finance-checkbox-grid'>
-                  {ALL_WEBHOOK_EVENTS.map((ev) => (
-                    <label key={ev} class='finance-checkbox-item'>
-                      <input type='checkbox' name='events' value={ev} checked />
-                      <span class='finance-mono'>{ev}</span>
-                    </label>
-                  ))}
-                </div>
-                <Button type='submit'>Create endpoint</Button>
-              </form>
-            </Card.Body>
-          </Card>
+        description='Other systems receive a signed message when a record changes.'
+        actions={canManage && (
+          <SidePanel
+            id='new-endpoint'
+            label='Add endpoint'
+            title='Add an endpoint'
+            text='The app creates the signing secret. You can show it after saving.'
+          >
+            <EndpointForm />
+          </SidePanel>
         )}
-      </div>
-
-      <Card>
-        <Card.Header>
-          <Card.Title>Recent deliveries</Card.Title>
-        </Card.Header>
-        <Card.Body>
-          {deliveries.length === 0
-            ? <EmptyState heading='No deliveries yet'><p>Send a test event or issue an invoice to trigger a signed delivery.</p></EmptyState>
-            : (
-              <div class='finance-table-wrap'>
-                <table class='finance-table'>
-                  <thead>
-                    <tr>
-                      <th>Time</th>
-                      <th>Endpoint</th>
-                      <th>Event</th>
-                      <th>Status</th>
-                      <th>Attempts</th>
-                      <th>Signature</th>
-                      {canManage && <th>Action</th>}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {deliveries.map((d) => (
-                      <tr key={d.id}>
-                        <td class='finance-num'>{shortTimeText(d.createdAt, locale)}</td>
-                        <td>{d.webhookName}</td>
-                        <td class='finance-mono'>{d.eventType}</td>
-                        <td>
-                          <Badge variant={statusVariant(d.status)}>{statusLabel(d.status)}</Badge>
-                        </td>
-                        <td class='finance-num'>{d.attempts}</td>
-                        <td>
-                          {d.signatureVerified
-                            ? <Badge variant='success'>Verified</Badge>
-                            : <span class='finance-muted'>{d.lastError ?? 'Pending'}</span>}
-                        </td>
-                        {canManage && (
-                          <td>
-                            {d.status !== 'delivered'
-                              ? (
-                                <form method='post' f-client-nav={false}>
-                                  <input type='hidden' name='action' value='retry-delivery' />
-                                  <input type='hidden' name='deliveryId' value={String(d.id)} />
-                                  <Button type='submit' size='sm' variant='outline'>Retry</Button>
-                                </form>
-                              )
-                              : <span class='finance-muted'>Done</span>}
-                          </td>
-                        )}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-        </Card.Body>
-      </Card>
-
-      {localSink !== undefined && (
-        <Card>
-          <Card.Header>
-            <Card.Title>Local development webhook receiver</Card.Title>
-            <Card.Description>
-              Loopback-only receiver active during local development. Verifies HMAC-SHA256
-              signatures against the local receiver secret.
-            </Card.Description>
-          </Card.Header>
-          <Card.Body>
-            {localSink.length === 0
-              ? <p class='finance-muted'>No local webhook requests received yet. Click Send test above.</p>
-              : (
-                <div class='finance-table-wrap'>
-                  <table class='finance-table'>
-                    <thead>
-                      <tr>
-                        <th>Received</th>
-                        <th>Event</th>
-                        <th>Signature</th>
-                        <th>Delivery ID</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {localSink.map((entry) => (
-                        <tr key={entry.id}>
-                          <td class='finance-num'>{shortTimeText(entry.receivedAt, locale)}</td>
-                          <td class='finance-mono'>{entry.event}</td>
-                          <td>
-                            <Badge variant={entry.verified ? 'success' : 'destructive'}>
-                              {entry.verified ? 'HMAC valid' : 'Invalid'}
-                            </Badge>
-                          </td>
-                          <td class='finance-mono'>{entry.deliveryId}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-          </Card.Body>
-        </Card>
+      />
+      {error && <Alert variant='destructive' title='The request was refused'>{error}</Alert>}
+      {revealedSecret && (
+        <InlineNotice variant='info' title='The signing secret is visible on this page'>
+          Copy it to the receiver. It is hidden again when you leave the page.
+        </InlineNotice>
       )}
+      {endpoints.length === 0
+        ? (
+          <Card class='finance-section'>
+            <Nothing title='No endpoint yet'>
+              Add the address of a system that needs the events.
+            </Nothing>
+          </Card>
+        )
+        : endpoints.map((endpoint) => (
+          <Endpoint
+            key={endpoint.id}
+            endpoint={endpoint}
+            canManage={canManage}
+            secret={revealedSecret?.webhookId === endpoint.id ? revealedSecret.secret : undefined}
+          />
+        ))}
+      <Deliveries {...props} />
+      {localSink && <LocalReceiver entries={localSink} locale={locale} />}
     </section>
   );
 }
@@ -364,6 +457,7 @@ export const webhooksPage = definePage().withRoute(appRoutes.webhooks)
           canManage,
           endpoints: [],
           deliveries: [],
+          url: ctx.url,
           locale,
         };
       }
@@ -381,6 +475,7 @@ export const webhooksPage = definePage().withRoute(appRoutes.webhooks)
         localSink,
         revealedSecret: data.revealedSecret,
         error: data.error,
+        url: ctx.url,
         locale,
       };
     },
@@ -435,7 +530,9 @@ export const webhooksPage = definePage().withRoute(appRoutes.webhooks)
           { webhookId: Number(textOf(form, 'webhookId')) },
           { context },
         );
-        return { data: { revealedSecret: { webhookId: rotated.webhookId, secret: rotated.secret } } };
+        return {
+          data: { revealedSecret: { webhookId: rotated.webhookId, secret: rotated.secret } },
+        };
       } else if (action === 'delete') {
         await client.webhooks.remove(
           { webhookId: Number(textOf(form, 'webhookId')) },

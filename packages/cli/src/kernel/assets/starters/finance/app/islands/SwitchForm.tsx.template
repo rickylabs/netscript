@@ -1,0 +1,27 @@
+/** A switch that sends its form as soon as somebody moves it. */
+import { Switch } from '@app/components/ui/mod.ts';
+
+interface SwitchFormProps {
+  readonly label: string;
+  readonly on: boolean;
+  /** The name of the field that carries the new state, `true` or `false`. */
+  readonly name: string;
+  readonly values: readonly (readonly [name: string, value: string])[];
+}
+
+export default function SwitchForm({ label, on, name, values }: SwitchFormProps) {
+  return (
+    <form method='post' class='finance-switch' f-client-nav={false}>
+      {values.map(([field, value]) => (
+        <input key={`${field}-${value}`} type='hidden' name={field} value={value} />
+      ))}
+      <input type='hidden' name={name} value={String(!on)} />
+      <Switch
+        defaultChecked={on}
+        onChange={(event) => event.currentTarget.form?.requestSubmit()}
+      >
+        {label}
+      </Switch>
+    </form>
+  );
+}

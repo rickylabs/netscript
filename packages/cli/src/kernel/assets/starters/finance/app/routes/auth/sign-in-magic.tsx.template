@@ -1,4 +1,4 @@
-/** Scanner-safe magic-link interstitial: GET never consumes the token; POST verifies it same-origin. */
+/** The page behind the link of the email. Opening it uses nothing up, only the button signs in. */
 import { Button } from '@app/components/ui/mod.ts';
 import MagicLinkConfirm from '@app/islands/MagicLinkConfirm.tsx';
 import { verifyMagicLinkForm } from '@app/lib/sign-in.ts';
@@ -8,12 +8,11 @@ import { SignInFrame } from '../(_components)/sign-in-frame.tsx';
 
 function MagicLinkPage({ error }: { readonly error?: string }) {
   return (
-    <SignInFrame>
-      <h1>Complete sign-in</h1>
+    <SignInFrame title='Complete sign-in'>
       <MagicLinkConfirm error={error} />
-      <div class='finance-inline-actions'>
-        <Button type='link' variant='ghost' href={appRoutes.signIn.href()}>Back to sign in</Button>
-      </div>
+      <Button type='link' variant='ghost' href={appRoutes.signIn.href()}>
+        Use another way to sign in
+      </Button>
     </SignInFrame>
   );
 }

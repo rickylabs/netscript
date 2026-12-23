@@ -1,0 +1,53 @@
+/** Fields of the finance forms besides the shared text field. */
+import type { TextareaHTMLAttributes } from 'preact';
+import { FormField, Select, type SelectOption, Textarea } from '@app/components/ui/mod.ts';
+
+export function SelectField(
+  { name, label, id = name, options, value, help, required }: {
+    readonly name: string;
+    readonly label: string;
+    readonly id?: string;
+    readonly options: readonly SelectOption[];
+    readonly value?: string;
+    readonly help?: string;
+    readonly required?: boolean;
+  },
+) {
+  return (
+    <FormField name={id} label={label} helpText={help}>
+      <Select
+        id={id}
+        name={name}
+        options={options}
+        defaultValue={value ?? options[0]?.value}
+        required={required}
+        aria-describedby={help ? `${id}-description` : undefined}
+      />
+    </FormField>
+  );
+}
+
+export function TextAreaField(
+  { name, label, id = name, help, ...input }:
+    & Pick<
+      TextareaHTMLAttributes<HTMLTextAreaElement>,
+      'maxLength' | 'placeholder' | 'required' | 'rows' | 'value'
+    >
+    & {
+      readonly name: string;
+      readonly label: string;
+      readonly id?: string;
+      readonly help?: string;
+    },
+) {
+  return (
+    <FormField name={id} label={label} helpText={help}>
+      <Textarea
+        {...input}
+        id={id}
+        name={name}
+        aria-describedby={help ? `${id}-description` : undefined}
+      />
+    </FormField>
+  );
+}

@@ -1,0 +1,40 @@
+/** The code from the email. The form sends itself as soon as the last digit is there. */
+import { useRef, useState } from 'preact/hooks';
+import { Button } from '@app/components/ui/mod.ts';
+import { InputOTP } from '@app/components/ui/input-otp.tsx';
+
+const LENGTH = 6;
+
+export default function CodeEntry(
+  { email, error }: { readonly email: string; readonly error?: string },
+) {
+  const form = useRef<HTMLFormElement>(null);
+  const [code, setCode] = useState('');
+  const refused = Boolean(error) && code === '';
+  return (
+    <form ref={form} method='post' class='finance-form' f-client-nav={false}>
+      <input type='hidden' name='intent' value='verify-code' />
+      <input type='hidden' name='email' value={email} />
+      <InputOTP
+        name='code'
+        label='Code of 6 digits'
+        length={LENGTH}
+        groups={2}
+        required
+        autoFocus
+        state={refused ? 'invalid' : 'rest'}
+        aria-describedby={error ? 'code-error' : undefined}
+        value={code}
+        onValueChange={(next) => {
+          setCode(next);
+          if (next.length === LENGTH && next !== code) {
+            // The hidden input gets its value with the next paint.
+            requestAnimationFrame(() => form.current?.requestSubmit());
+          }
+        }}
+      />
+      {error && <p id='code-error' class='finance-field-error' role='alert'>{error}</p>}
+      <Button type='submit'>Verify code</Button>
+    </form>
+  );
+}

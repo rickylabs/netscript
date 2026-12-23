@@ -1,258 +1,253 @@
-/** Screen 3c: Expense detail with Stepper approval timeline, self-approval ban notice, and payout action. */
+/** One expense with its way through the approval. The person who submitted it cannot approve it. */
 import {
   Alert,
-  Badge,
   Button,
   Card,
   DetailLayout,
   Facts,
+  InlineNotice,
+  Item,
   PageHeader,
-  Stepper,
 } from '@app/components/ui/mod.ts';
+import { Stepper, type StepperStep } from '@app/components/ui/stepper.tsx';
+import ConfirmAction from '@app/islands/ConfirmAction.tsx';
 import { hasPermission } from '@app/lib/account.ts';
 import { explain, idOf, read, redirect, refuseForeign } from '@app/lib/calls.ts';
 import { financeClient } from '@app/lib/finance.ts';
 import { dateText, localeOf, shortTimeText } from '@app/lib/format.ts';
 import { textOf } from '@app/lib/forms.ts';
-import { formatMoney, statusLabel, statusVariant } from '@app/lib/money-format.ts';
+import { formatMoney, PAYMENT_METHODS, statusLabel } from '@app/lib/money-format.ts';
 import { appRoutes } from '@app/router.ts';
 import { definePage } from '@app/utils.ts';
 import {
+  type Account,
   type ExpenseDetail,
   PaymentMethodSchema,
 } from '../../../../../contracts/versions/v1/finance.contract.ts';
+import { SelectField } from '../../(_components)/finance-fields.tsx';
+import { Amount, BackLink, Person, Section, Status } from '../../(_components)/finance-parts.tsx';
 import { PermissionDenied } from '../../(_components)/permission-denied.tsx';
+import { TextField } from '../../(_components)/text-field.tsx';
 
 interface ExpenseDetailProps {
-  readonly permitted: boolean;
-  readonly canApprove: boolean;
-  readonly canPay: boolean;
-  readonly viewerId: string;
-  readonly state: 'ready' | 'missing' | 'unavailable';
+  readonly account?: Account;
+  readonly state?: 'ready' | 'missing' | 'unavailable';
   readonly expense?: ExpenseDetail;
   readonly error?: string;
   readonly locale: string;
 }
 
-function approvalSteps(expense: ExpenseDetail) {
-  const decided = expense.status === 'approved' || expense.status === 'rejected' ||
-    expense.status === 'paid';
+const isOpen = ({ status }: ExpenseDetail) =>
+  status === 'submitted' || status === 'awaiting_approval';
+
+/** Who took a step, and when. The date stays in one piece. */
+const byAndWhen = (name: string, at: string, locale: string) => (
+  <>
+    {name}, <span class='finance-date'>{dateText(at, locale)}</span>
+  </>
+);
+
+function stepsOf(expense: ExpenseDetail, locale: string): StepperStep[] {
+  const { status } = expense;
+  const paid = expense.payments[0];
   return [
     {
       id: 'submitted',
       title: 'Submitted',
-      description: expense.submittedByName,
-      status: 'complete' as const,
+      description: byAndWhen(expense.submittedByName, expense.createdAt, locale),
+      status: 'complete',
     },
     {
-      id: 'review',
-      title: 'Review',
-      description: expense.status === 'rejected'
-        ? `Rejected by ${expense.decidedByName ?? 'approver'}`
-        : decided
-        ? `Approved by ${expense.decidedByName ?? 'approver'}`
-        : 'Awaiting a different approver',
-      status: expense.status === 'rejected'
-        ? 'error' as const
-        : decided
-        ? 'complete' as const
-        : 'current' as const,
+      id: 'decision',
+      title: status === 'rejected' ? 'Rejected' : isOpen(expense) ? 'Decision' : 'Approved',
+      description: expense.decidedByName && expense.decidedAt
+        ? byAndWhen(expense.decidedByName, expense.decidedAt, locale)
+        : 'Waiting for an approver',
+      status: status === 'rejected' ? 'error' : isOpen(expense) ? 'current' : 'complete',
     },
     {
       id: 'payout',
       title: 'Payout',
-      description: expense.status === 'paid'
-        ? 'Paid out'
-        : expense.status === 'approved'
-        ? 'Ready for payout'
-        : 'Requires approval first',
-      status: expense.status === 'paid'
-        ? 'complete' as const
-        : expense.status === 'approved'
-        ? 'current' as const
-        : 'upcoming' as const,
+      description: paid
+        ? dateText(paid.paidAt, locale)
+        : status === 'approved'
+        ? 'Ready to pay'
+        : status === 'rejected'
+        ? 'Not paid'
+        : 'After the approval',
+      status: status === 'paid' ? 'complete' : status === 'approved' ? 'current' : 'upcoming',
     },
   ];
 }
 
-function ExpenseDetailPage({
-  permitted,
-  canApprove,
-  canPay,
-  viewerId,
-  state,
-  expense,
-  error,
-  locale,
-}: ExpenseDetailProps) {
-  if (!permitted) return <PermissionDenied title='Expense' permission='expenses.read' />;
-  if (state === 'missing') {
+/** The amount, and below it the one step that the signed-in person can take now. */
+function NextStep(
+  { expense, account, locale }: Required<Pick<ExpenseDetailProps, 'expense'>> & ExpenseDetailProps,
+) {
+  const { currency, amountCents } = expense;
+  const canApprove = hasPermission(account, 'expenses.approve');
+  const own = expense.submittedById === account?.id;
+  return (
+    <Card class='finance-section'>
+      <div class='finance-balance'>
+        <span>Amount</span>
+        <strong>
+          <Amount cents={amountCents} currency={currency} locale={locale} />
+        </strong>
+      </div>
+      {isOpen(expense) && own && (
+        <div class='finance-section__body'>
+          <InlineNotice variant='info' role='note' title='Another person decides'>
+            You submitted this expense, so another approver must review it.
+          </InlineNotice>
+        </div>
+      )}
+      {isOpen(expense) && canApprove && !own && (
+        <div class='finance-section__body'>
+          <h2>Your decision</h2>
+          <form method='post' class='finance-form' f-client-nav={false}>
+            <input type='hidden' name='action' value='decide' />
+            <TextField
+              name='note'
+              label='Note (optional)'
+              maxLength={300}
+              placeholder='Receipt checked against the budget'
+            />
+            <Button type='submit' name='decision' value='approved'>Approve expense</Button>
+          </form>
+          <ConfirmAction
+            label='Reject expense'
+            title={`Reject ${expense.title}?`}
+            text={`${expense.submittedByName} sees the reason. A rejected expense cannot be paid.`}
+            confirm='Reject expense'
+            values={{ action: 'decide', decision: 'rejected' }}
+            question={{ name: 'note', label: 'Reason', maxLength: 300 }}
+          />
+        </div>
+      )}
+      {expense.status === 'approved' && hasPermission(account, 'payments.write') && (
+        <div class='finance-section__body'>
+          <h2>Record the payout</h2>
+          <form method='post' class='finance-form' f-client-nav={false}>
+            <input type='hidden' name='action' value='pay' />
+            <input type='hidden' name='amountCents' value={String(amountCents)} />
+            <SelectField name='method' label='Method' options={PAYMENT_METHODS} />
+            <TextField
+              name='reference'
+              label='Reference'
+              required
+              maxLength={120}
+              value={`PAY-EXP-${expense.id}`}
+            />
+            <Button type='submit'>Pay {formatMoney(amountCents, currency, locale)}</Button>
+          </form>
+        </div>
+      )}
+    </Card>
+  );
+}
+
+/** The steps in the words of the page. The service stores them as codes. */
+const STEPS: Readonly<Record<string, string>> = {
+  submitted: 'Submitted for approval',
+  awaiting_approval: 'Approvers were asked to decide',
+  decision: 'Decision recorded',
+  saga_completed: 'Approval completed',
+};
+
+function ExpenseDetailPage(props: ExpenseDetailProps) {
+  const { account, state, expense, error, locale } = props;
+  if (!hasPermission(account, 'expenses.read')) {
+    return <PermissionDenied title='Expense' permission='expenses.read' />;
+  }
+  const back = <BackLink href={appRoutes.expenses.href()}>All expenses</BackLink>;
+  if (!expense) {
+    const missing = state === 'missing';
     return (
       <section class='finance-page'>
-        <PageHeader title='Expense not found' />
-        <Alert variant='warning' title='Not found'>This expense does not exist.</Alert>
+        <PageHeader class='finance-heading' breadcrumb={back} title='Expense' />
+        <Alert
+          variant='warning'
+          title={missing ? 'This expense does not exist' : 'The expense could not be loaded'}
+        >
+          {missing
+            ? 'Open the list of expenses to find the right one.'
+            : 'The finance service did not answer. Reload the page in a moment.'}
+        </Alert>
       </section>
     );
   }
-  if (state !== 'ready' || !expense) {
-    return (
-      <section class='finance-page'>
-        <PageHeader title='Expense' />
-        <Alert variant='warning' title='Unavailable'>The expense could not be loaded.</Alert>
-      </section>
-    );
-  }
-
-  const isSubmitter = expense.submittedById === viewerId;
-  const decidable = expense.status === 'submitted' || expense.status === 'awaiting_approval';
-
   return (
     <section class='finance-page'>
       <PageHeader
-        title={expense.title}
-        description={`${expense.merchant} · ${expense.category}`}
-        status={
-          <Badge variant={statusVariant(expense.status)}>{statusLabel(expense.status)}</Badge>
+        class='finance-heading'
+        breadcrumb={back}
+        title={
+          <span class='finance-title'>
+            {expense.title}
+            <Status value={expense.status} />
+          </span>
         }
-        actions={
-          <Button type='link' variant='outline' href={appRoutes.expenses.href()}>
-            All expenses
-          </Button>
-        }
+        description={`${expense.merchant}, ${dateText(expense.incurredOn, locale)}`}
       />
-
       {error && <Alert variant='destructive' title='Action refused'>{error}</Alert>}
-
-      <Card>
-        <Card.Header>
-          <Card.Title>Approval workflow</Card.Title>
-        </Card.Header>
-        <Card.Body>
-          <Stepper steps={approvalSteps(expense)} />
-        </Card.Body>
-      </Card>
-
-      <DetailLayout>
+      <DetailLayout class='finance-detail'>
         <DetailLayout.Main>
-          {decidable && canApprove && isSubmitter && (
-            <Alert variant='warning' title='Self-approval is blocked'>
-              You submitted this expense, so another approver must review it.
-            </Alert>
-          )}
-
-          {decidable && canApprove && !isSubmitter && (
-            <Card>
-              <Card.Header>
-                <Card.Title>Record approval decision</Card.Title>
-              </Card.Header>
-              <Card.Body>
-                <form method='post' class='finance-form' f-client-nav={false}>
-                  <input type='hidden' name='action' value='decide' />
-                  <div class='finance-field'>
-                    <label for='decision-note'>Decision note</label>
-                    <input
-                      id='decision-note'
-                      name='note'
-                      type='text'
-                      placeholder='Receipt checked against budget'
-                    />
-                  </div>
-                  <div class='finance-inline-actions'>
-                    <Button type='submit' name='decision' value='approved'>Approve expense</Button>
-                    <Button type='submit' variant='outline' name='decision' value='rejected'>
-                      Reject expense
-                    </Button>
-                  </div>
-                </form>
-              </Card.Body>
-            </Card>
-          )}
-
-          <Card>
-            <Card.Header>
-              <Card.Title>Approval history</Card.Title>
-            </Card.Header>
-            <Card.Body>
-              <div class='finance-table-wrap'>
-                <table class='finance-table'>
-                  <thead>
-                    <tr>
-                      <th>Step</th>
-                      <th>Status</th>
-                      <th>Note</th>
-                      <th>Recorded</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {expense.approvals.map((step) => (
-                      <tr key={step.id}>
-                        <td>{statusLabel(step.step)}</td>
-                        <td>{statusLabel(step.status)}</td>
-                        <td>{step.note ?? '—'}</td>
-                        <td class='finance-num'>{shortTimeText(step.recordedAt, locale)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </Card.Body>
+          <Card class='finance-steps'>
+            <Stepper aria-label='Approval of the expense' steps={stepsOf(expense, locale)} />
           </Card>
-        </DetailLayout.Main>
-
-        <DetailLayout.Aside>
-          <Card>
-            <Card.Header>
-              <Card.Title>Details</Card.Title>
-            </Card.Header>
-            <Card.Body>
-              <Facts>
-                <Facts.Row label='Amount' strong>
-                  {formatMoney(expense.amountCents, expense.currency, locale)}
+          <Section title='Details'>
+            <div class='finance-section__plain'>
+              <Facts align='start'>
+                <Facts.Row label='Submitted by'>
+                  <Person name={expense.submittedByName} />
                 </Facts.Row>
-                <Facts.Row label='Date incurred'>{dateText(expense.incurredOn, locale)}</Facts.Row>
-                <Facts.Row label='Submitted by'>{expense.submittedByName}</Facts.Row>
-                <Facts.Row label='Reviewed by'>{expense.decidedByName ?? 'Pending'}</Facts.Row>
+                <Facts.Row label='Merchant'>{expense.merchant}</Facts.Row>
+                <Facts.Row label='Category'>{expense.category}</Facts.Row>
+                <Facts.Row label='Date on the receipt'>
+                  {dateText(expense.incurredOn, locale)}
+                </Facts.Row>
+                {expense.notes && <Facts.Row label='Note'>{expense.notes}</Facts.Row>}
                 {expense.decisionNote && (
-                  <Facts.Row label='Decision note'>{expense.decisionNote}</Facts.Row>
+                  <Facts.Row
+                    label={expense.status === 'rejected' ? 'Reason' : 'Note of the approver'}
+                  >
+                    {expense.decisionNote}
+                  </Facts.Row>
                 )}
+                {expense.payments.map((payment) => (
+                  <Facts.Row key={payment.id} label='Paid with'>
+                    {statusLabel(payment.method)},{' '}
+                    <span class='finance-code'>{payment.reference}</span>
+                  </Facts.Row>
+                ))}
               </Facts>
-            </Card.Body>
-          </Card>
-
-          {canPay && expense.status === 'approved' && (
-            <Card>
-              <Card.Header>
-                <Card.Title>Record outbound payout</Card.Title>
-              </Card.Header>
-              <Card.Body>
-                <form method='post' class='finance-form' f-client-nav={false}>
-                  <input type='hidden' name='action' value='pay' />
-                  <input type='hidden' name='amountCents' value={String(expense.amountCents)} />
-                  <div class='finance-field'>
-                    <label for='payout-method'>Method</label>
-                    <select id='payout-method' name='method' value='wire'>
-                      <option value='wire'>Wire</option>
-                      <option value='bank_transfer'>Bank transfer</option>
-                      <option value='check'>Check</option>
-                    </select>
-                  </div>
-                  <div class='finance-field'>
-                    <label for='payout-ref'>Reference</label>
-                    <input
-                      id='payout-ref'
-                      name='reference'
-                      type='text'
-                      required
-                      value={`PAY-EXP-${expense.id}`}
-                    />
-                  </div>
-                  <Button type='submit'>
-                    Pay {formatMoney(expense.amountCents, expense.currency, locale)}
-                  </Button>
-                </form>
-              </Card.Body>
-            </Card>
-          )}
+            </div>
+          </Section>
+          <Section title='History'>
+            <Item.Group class='finance-items' separators>
+              {expense.approvals.map((step) => {
+                const title = STEPS[step.step] ?? statusLabel(step.step);
+                return (
+                  <Item
+                    key={step.id}
+                    size='sm'
+                    title={title}
+                    // The first note of the service only repeats the step.
+                    description={step.note?.replace(/\.$/, '') === title ? undefined : step.note}
+                    time={
+                      <time dateTime={step.recordedAt}>
+                        {shortTimeText(step.recordedAt, locale)}
+                      </time>
+                    }
+                  />
+                );
+              })}
+            </Item.Group>
+          </Section>
+        </DetailLayout.Main>
+        <DetailLayout.Aside>
+          <NextStep {...props} expense={expense} />
         </DetailLayout.Aside>
       </DetailLayout>
     </section>
@@ -263,44 +258,18 @@ export const expenseDetailPage = definePage().withRoute(appRoutes.expense)
   .withMeta(() => ({ title: 'Expense | {{projectName}}' }))
   .withLayer('expense', ExpenseDetailPage, {
     loader: async (ctx) => {
-      const account = ctx.state.account;
-      const locale = localeOf(ctx.req);
-      const canApprove = hasPermission(account, 'expenses.approve');
-      const canPay = hasPermission(account, 'payments.write');
-      const viewerId = account?.id ?? '';
+      const { account } = ctx.state;
       const error = (ctx.data as { error?: string } | undefined)?.error;
-      if (!hasPermission(account, 'expenses.read')) {
-        return {
-          permitted: false,
-          canApprove,
-          canPay,
-          viewerId,
-          state: 'ready' as const,
-          locale,
-        };
-      }
+      const page = { account, error, locale: localeOf(ctx.req) };
+      if (!hasPermission(account, 'expenses.read')) return page;
       const expenseId = idOf(ctx.params.expense ?? '');
-      if (!expenseId) {
-        return {
-          permitted: true,
-          canApprove,
-          canPay,
-          viewerId,
-          state: 'missing' as const,
-          locale,
-        };
-      }
+      if (!expenseId) return { ...page, state: 'missing' as const };
       const { client, context } = financeClient(ctx.req);
       const res = await read('expense', () => client.expenses.get({ expenseId }, { context }));
       return {
-        permitted: true,
-        canApprove,
-        canPay,
-        viewerId,
+        ...page,
         state: res.state,
         expense: res.state === 'ready' ? res.data : undefined,
-        error,
-        locale,
       };
     },
   })
