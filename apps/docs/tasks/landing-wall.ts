@@ -27,6 +27,7 @@ const ITEMS = [
   'badge',
   'button',
   'calendar',
+  'card',
   'form-field',
   'icon-button',
   'input',

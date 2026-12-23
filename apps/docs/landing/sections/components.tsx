@@ -99,8 +99,7 @@ export function Components(): JSX.Element {
           You own all of it. <code>ui:add</code>{' '}
           writes the source of a component into your project, and from then on it is your code, like
           any other file you wrote. Change one value, and all {components}{' '}
-          components follow, with the charts and the AI chat. Change one file, and only that
-          component does.
+          components follow. Change one file, and only that component does.
         </ChapterHead>
         <div class='fig own' data-builder={builder}>
           <Words
@@ -122,7 +121,7 @@ export function Components(): JSX.Element {
             ]}
           />
           <p class='own__hint'>
-            Press a name below, and this kind of component gets another form in the whole app.
+            Press a name, such as Buttons or Share, and this kind of component gets another form.
           </p>
           <div class='own__wall' role='group' aria-label='Components in this theme' />
           <div class='own__command'>
@@ -143,18 +142,18 @@ export function Components(): JSX.Element {
           rows={[
             [
               'deno install -gA -n netscript jsr:@netscript/cli',
-              'Installs the command line, once.',
+              'Installs the netscript command.',
             ],
             [
               'netscript ui:add date-picker',
-              'Copies an item and the parts it needs into your app.',
+              'Copies a component and the parts it needs into your app.',
             ],
             ['netscript ui:add button --diff', 'Shows what differs between your copy and ours.'],
             [
               'netscript ui:update',
               "Updates the copies you haven't changed, and lists the ones you changed.",
             ],
-            ['netscript ui:remove date-picker', 'Removes an item and its imports.'],
+            ['netscript ui:remove date-picker', 'Removes a component and its imports.'],
           ]}
         />
       </div>
@@ -178,9 +177,9 @@ function DesignTokens(): JSX.Element {
   return (
     <>
       <PartHead id='design-tokens' title='Design tokens'>
-        Every color, font, corner and shadow is a design token in the W3C format, and Style
-        Dictionary builds them for light and dark. Each theme also brings a DESIGN.md, so your
-        coding agent builds new pages in the same style.
+        Every color, font, corner and shadow is a design token in the DTCG format, and Style
+        Dictionary builds them for light and dark. Each theme also brings a DESIGN.md with its
+        rules, so your coding agent builds new pages in the same style.
       </PartHead>
       <div class='fig river'>
         <div class='river__field'>

@@ -28,7 +28,7 @@ export function Desktop(): JSX.Element {
               {windows[0].start}
               <small>ms</small>
             </strong>
-            <span>from the start to a window with its data, compiled with Bun, on Linux</span>
+            <span>from the start to a window with its data, on Linux without a graphics card</span>
           </p>
         </div>
       </div>
@@ -39,9 +39,9 @@ export function Desktop(): JSX.Element {
         <Code sample='desktop.tsx' beside={(key) => DESKTOP_LINES[key]} />
       </div>
       <PartHead title='Or keep the pages you have.'>
-        A web view shows your pages as they are. Fresh UI has the window frame, the tray menu, the
-        dialogs and the notifications for it. Both kinds of window get the same installers and
-        signed updates.
+        A web view, from the system or with Chromium inside, shows your pages as they are. Fresh UI
+        has the window frame, the tray menu, the dialogs and the notifications for it. Both kinds of
+        window get the same installers and signed updates.
       </PartHead>
       <Memory />
       <CommandTable
@@ -49,7 +49,7 @@ export function Desktop(): JSX.Element {
         rows={[
           [
             'netscript ui:add native --app studio',
-            'Copies components into your app that draw on the GPU and in a browser.',
+            'Adds components that draw on the GPU and in a browser.',
           ],
           [
             <Fragment key='package'>
@@ -150,8 +150,9 @@ function Memory(): JSX.Element {
         ))}
       </dl>
       <figcaption class='caption'>
-        The same app in four windows, with its service, on Linux and 2 vCPUs. Each body is a
-        process, and their area together is the memory. What processes share counts once.
+        The same app in four windows, with its service, on Linux with 2 vCPUs and without a graphics
+        card. Each circle is a process, and together their area is the memory. What processes share
+        counts once.
       </figcaption>
     </figure>
   );

@@ -129,7 +129,7 @@ export const FORMS: Readonly<Record<FormName, readonly string[]>> = {
   choices: ['cards', 'joined', 'tiles', 'invert'],
   'chart-time': ['bars', 'diff', 'line', 'pair'],
   'chart-share': ['bubbles', 'columns', 'map', 'waffle'],
-  'chart-hours': ['waves', 'dots', 'sheet'],
+  'chart-hours': ['waves', 'dots'],
 };
 
 export type Forms = Readonly<Partial<Record<FormName, string>>>;
@@ -143,8 +143,14 @@ export const PLAYED: readonly (readonly [ValueName, string])[] = [
   ['type', 'manrope'],
   ['shadows', 'soft'],
 ];
-/** Last, one kind of component gets another form. */
-export const PLAYED_FORM: FormName = 'chart-hours';
+/** Last, one kind of component gets another form: the first of these that is on the screen. */
+export const PLAYED_FORMS: readonly { readonly form: FormName; readonly part: string }[] = [
+  { form: 'chart-hours', part: 'hours' },
+  { form: 'chart-share', part: 'share' },
+  { form: 'dates', part: 'calendar' },
+  { form: 'chart-time', part: 'time' },
+  { form: 'buttons', part: 'buttons' },
+];
 
 export const FIRST_PICKS: Picks = {
   color: 'ink',

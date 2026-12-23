@@ -2,10 +2,10 @@
 import { dropBetween, glide } from '../motion.ts';
 import { strand } from '../shapes.ts';
 
-const RADIUS = 4.5;
-const SMALL = 2;
-const HALF = .75;
-const STEP = 11;
+const RADIUS = 5.5;
+const SMALL = 2.4;
+const HALF = .9;
+const STEP = 12;
 
 /** Draws the scale. Returns how to move to another form. */
 export function formScale(svg: SVGSVGElement, count: number): (index: number) => void {

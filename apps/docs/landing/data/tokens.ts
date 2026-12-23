@@ -11,14 +11,14 @@ export const SOURCES: readonly TokenSource[] = [
   {
     name: 'Figma',
     text: 'Your designers change the variables of our Figma library, and a plugin opens a pull ' +
-      'request with them. After the merge, every project gets the theme from its address.',
+      'request with them. After the merge, this command brings the theme into any project.',
     command: 'netscript ui:apply --preset https://ui.acme.example/themes/acme.json',
   },
   {
     name: 'Builder',
     text:
-      'This short code has everything you picked above. The theme builder reads it, and so does ' +
-      'the command line.',
+      'This code holds everything you picked above. The theme builder reads it, and so does the ' +
+      'command line.',
   },
   {
     name: 'Files',
@@ -31,7 +31,7 @@ export const SOURCES: readonly TokenSource[] = [
     name: 'Registry',
     text:
       'Publish the theme and the components of your company once. Every project installs them ' +
-      'under your own name.',
+      'from @acme.',
     command: "netscript ui:registry add @acme 'https://ui.acme.example/r/{name}.json'",
   },
 ];

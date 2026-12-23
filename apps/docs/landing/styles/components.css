@@ -82,7 +82,7 @@
   overflow: visible;
 }
 
-.own__choices [data-value='color'] circle {
+.own__value[data-value='color'] circle:not([fill]) {
   fill: var(--ink);
 }
 
@@ -373,7 +373,16 @@
   }
 }
 
-@media (max-width: 899px) {
+@media (min-width: 900px) and (max-width: 1099px) {
+  .river {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--gut);
+    align-items: end;
+  }
+}
+
+@media (max-width: 1099px) {
   #own-names {
     display: flex;
     flex-wrap: nowrap;
@@ -407,7 +416,7 @@
   }
 
   .own__name b {
-    margin: 0 0 6px;
+    margin: 0 0 13px;
     font-size: 16px;
   }
 

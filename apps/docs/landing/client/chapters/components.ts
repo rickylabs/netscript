@@ -9,7 +9,7 @@ import {
   FORMS,
   type Forms,
   PLAYED,
-  PLAYED_FORM,
+  PLAYED_FORMS,
   settingsOf,
   type ValueName,
   VALUES,
@@ -157,7 +157,7 @@ async function startWall(section: HTMLElement, showTokens: (code: string) => voi
     if (taken) return;
     if (calm.matches) {
       for (const [name, id] of PLAYED) pick(name, id);
-      nextForm(PLAYED_FORM, host);
+      nextForm(PLAYED_FORMS[0].form, host);
       return;
     }
     play(async (pause) => {
@@ -167,13 +167,19 @@ async function startWall(section: HTMLElement, showTokens: (code: string) => voi
         pick(name, id);
         await pause(1100);
       }
-      // A narrow screen has the charts of the wall next to it, and the buttons on it.
-      const hours = wall.querySelector('.part--hours')!;
-      const { left, right } = hours.getBoundingClientRect();
-      const isSeen = right > 0 && left < innerWidth;
-      nextForm(isSeen ? PLAYED_FORM : 'buttons', isSeen ? hours : host);
+      const next = PLAYED_FORMS.map(({ form, part }) => ({
+        form,
+        part: wall.querySelector(`.part--${part}`)!,
+      })).find(({ part }) => isWhole(part));
+      if (next) nextForm(next.form, next.part);
     });
   }, .45);
+}
+
+/** Whether all of an element is on the screen. */
+function isWhole(element: Element): boolean {
+  const { left, right, top, bottom } = element.getBoundingClientRect();
+  return left >= 0 && right <= innerWidth && top >= 0 && bottom <= innerHeight;
 }
 
 /** The options of a command and the values of a theme stay in one piece at the end of a line. */

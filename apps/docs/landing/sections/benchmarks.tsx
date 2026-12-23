@@ -99,7 +99,7 @@ export function Benchmarks(): JSX.Element {
           </Chart>
           <figure class='chart chart--full'>
             <figcaption>
-              <h3>The page appears after {ours.ms.toFixed(1)} ms with Bun</h3>
+              <h3>The first HTML arrives after {ours.ms.toFixed(1)} ms with Bun</h3>
               <p id='frames'>{describeFrames(measurements, FIRST_RIVAL)}</p>
             </figcaption>
             <Drawing name='frames' />
@@ -146,14 +146,15 @@ export function Benchmarks(): JSX.Element {
           wide
         >
           <p>
-            Each page shows 50 orders from PostgreSQL, on 2 vCPUs. Next.js reads them without an ORM
-            and renders {count(pages.rival)} pages per second.
+            Each page shows 50 orders from PostgreSQL, on 2 vCPUs. NetScript reads them through
+            Drizzle ORM, and Next.js with plain SQL. Next.js renders {count(pages.rival)}{' '}
+            pages per second.
           </p>
         </Chart>
         <Chart name='script' level='h4' title='No JavaScript when nothing needs it'>
           <p>
-            There is nothing to click on this page, so NetScript loads no script. Next.js loads{' '}
-            {Math.round(pages.script.rival)} KB for the same page.
+            This page has no islands, so NetScript sends no script file. Next.js sends{' '}
+            {Math.round(pages.script.rival)} KB of them for the same page.
           </p>
         </Chart>
         <h3 class='charts__title'>Cache and cold start</h3>

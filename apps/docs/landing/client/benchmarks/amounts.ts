@@ -114,7 +114,7 @@ export const script: Chart = ({ pages: { script: { us, rival } } }, { width, sma
       text(0, y + size * .3 + (small ? 25 : 32), US, 'name strong') +
       body(
         { x: width - r, y, r },
-        { value: kb(rival), name: 'Next.js', fill: 'fill-base', ink: 'strong' },
+        { value: kb(rival), name: 'Next.js', fill: 'fill-rival', ink: 'on-rival' },
       ),
   };
 };

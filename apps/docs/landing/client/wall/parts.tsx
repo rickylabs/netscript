@@ -10,6 +10,7 @@ import { Avatar } from '@registry/components/ui/avatar.tsx';
 import { Badge } from '@registry/components/ui/badge.tsx';
 import { Button } from '@registry/components/ui/button.tsx';
 import { Calendar } from '@registry/components/ui/calendar.tsx';
+import { Card } from '@registry/components/ui/card.tsx';
 import { FormField } from '@registry/components/ui/form-field.tsx';
 import { IconButton } from '@registry/components/ui/icon-button.tsx';
 import { Input } from '@registry/components/ui/input.tsx';
@@ -186,23 +187,26 @@ const STATES = [
   { state: 'Active', variant: 'success' },
 ] as const;
 
+/** The card shows what the values do to a surface: its corners, its lines and its shadow. */
 function List(): JSX.Element {
   return (
-    <Item.Group separators>
-      {STATES.map(({ state, variant }, index) => {
-        const { name, team } = MEMBERS[index];
-        return (
-          <Item
-            key={name}
-            size='sm'
-            media={<Avatar name={name} size='sm' />}
-            title={name}
-            description={team}
-            actions={<Badge variant={variant} dot>{state}</Badge>}
-          />
-        );
-      })}
-    </Item.Group>
+    <Card>
+      <Item.Group separators>
+        {STATES.map(({ state, variant }, index) => {
+          const { name, team } = MEMBERS[index];
+          return (
+            <Item
+              key={name}
+              size='sm'
+              media={<Avatar name={name} size='sm' />}
+              title={name}
+              description={team}
+              actions={<Badge variant={variant} dot>{state}</Badge>}
+            />
+          );
+        })}
+      </Item.Group>
+    </Card>
   );
 }
 
