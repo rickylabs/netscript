@@ -317,6 +317,7 @@ export async function runDbOperation(
         targets: aggregatedResults,
       };
       emitStructuredResult(aggregate, true);
+      return aggregate.exitCode;
     }
     return 0;
   }
