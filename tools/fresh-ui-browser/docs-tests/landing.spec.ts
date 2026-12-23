@@ -187,6 +187,36 @@ test('a theme that is picked while another one loads is the theme of every windo
   await pickTwo(4, 0);
 });
 
+test('a theme that does not load leaves the one before', async ({ page }) => {
+  let release = () => {};
+  const picked = new Promise<void>((resolve) => release = resolve);
+  const themes = page.locator('#interface').getByRole('group', { name: 'Theme' });
+  await page.route('**/assets/fresh-ui/presets/*.css', async (route) => {
+    await picked;
+    await (route.request().url().endsWith('/brutal.css') ? route.abort() : route.continue());
+  });
+  const agents = await openChapter(page, 'agents');
+  const loading = page.waitForRequest('**/assets/fresh-ui/presets/*.css');
+  await agents.locator('.views').scrollIntoViewIfNeeded();
+  await loading;
+  await expect(page.locator('#interface')).toHaveAttribute('data-ready');
+  const first = await themes.locator('[aria-pressed=true]').getAttribute('value');
+
+  await themes.locator('[value=brutal]').click();
+  release();
+  const frame = agents.locator('iframe');
+  await expect(frame).toHaveAttribute('data-on');
+  await expect(frame.contentFrame().locator('html')).toHaveAttribute('data-preset', first!);
+
+  await themes.locator('[value=fluent]').click();
+  await expect(frame.contentFrame().locator('html')).toHaveAttribute('data-preset', 'fluent');
+
+  // The console names the file that is missing, and nothing else is wrong.
+  expect(errors.join()).toContain('brutal');
+  const others = errors.filter((error) => !/brutal|ERR_FAILED/.test(error));
+  errors.splice(0, errors.length, ...others);
+});
+
 test('the arrow keys go through the types of a sample, also when it is folded', async ({ page }) => {
   const client = await openChapter(page, 'client');
   const code = client.locator('.rename pre.code').first();

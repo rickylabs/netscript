@@ -7,6 +7,7 @@ import {
   type PresetCatalog,
 } from '../../../../../tools/docs-site/fresh-ui/catalog.ts';
 import { onScheme } from '../../../client/theme.ts';
+import type { ThemeId } from '../../data/themes.ts';
 import { readJson } from '../files.ts';
 import { whenNear } from '../motion.ts';
 import { fontsLoaded, isOnScreen, openAsCircle } from '../reveal.ts';
@@ -27,14 +28,13 @@ export class ViewFrame {
   /** The document is there, and later its first theme. */
   #loaded = false;
   #ready = false;
-  /** Counts the picked themes. A theme that arrives after a later one is left out. */
-  #turn = 0;
+  /** One theme is on its way. */
+  #busy = false;
   #dark = false;
   /** The sheets of the current theme: its fonts and its tokens. */
   #sheets: readonly HTMLLinkElement[] = [];
   #view = '';
   #part = false;
-
   readonly #connect: (page: Document) => void;
 
   /** `connect` gets the document when it is there. */
@@ -85,10 +85,20 @@ export class ViewFrame {
     this.#page.documentElement.dataset.scheme = this.#dark ? 'dark' : 'light';
   }
 
-  /** Show the picked theme. When its files don't load, the one before stays. */
+  /** Show the picked theme. A pick on the way there gets its turn when this one is done. */
   async #showTheme(): Promise<void> {
-    const turn = ++this.#turn;
-    const theme = pickedTheme();
+    if (this.#busy) return;
+    this.#busy = true;
+    let theme: ThemeId;
+    do {
+      theme = pickedTheme();
+      await this.#setTheme(theme);
+    } while (theme !== pickedTheme());
+    this.#busy = false;
+  }
+
+  /** Change the theme. When its files don't load, the one before stays. */
+  async #setTheme(theme: ThemeId): Promise<void> {
     const sheets = [`fonts/themes/${theme}.css`, `fresh-ui/presets/${theme}.css`]
       .map((path) => this.#addSheet(path));
     const drop = () => sheets.forEach(({ sheet }) => sheet.remove());
@@ -102,10 +112,11 @@ export class ViewFrame {
       console.error(error);
       return drop();
     }
+    // The window opens with the first theme that is there. Later it skips one nobody wants anymore.
+    if (this.#ready && theme !== pickedTheme()) return drop();
 
     const { id, style, language, flavor, density } = presets.find(({ id }) => id === theme)!;
     const apply = async () => {
-      if (turn !== this.#turn) return drop();
       for (const sheet of this.#sheets) sheet.remove();
       this.#sheets = sheets.map(({ sheet }) => sheet);
       for (const sheet of this.#sheets) sheet.media = 'all';
@@ -124,7 +135,7 @@ export class ViewFrame {
       return openAsCircle(this.#page, apply, { at: [innerWidth / 2, 0] });
     }
     await apply();
-    if (this.#ready || turn !== this.#turn) return;
+    if (this.#ready) return;
     this.#ready = true;
     this.#update();
     this.#connect(this.#page);
