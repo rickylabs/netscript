@@ -10,10 +10,9 @@ export interface TokenSource {
 export const SOURCES: readonly TokenSource[] = [
   {
     name: 'Figma',
-    text:
-      'Your designers change the variables of our Figma library, and a plugin saves them as one ' +
-      'file. The command puts that file into your project.',
-    command: 'netscript ui:apply --preset theme.json',
+    text: 'Your designers change the variables of our Figma library, and a plugin opens a pull ' +
+      'request with them. After the merge, every project gets the theme from its address.',
+    command: 'netscript ui:apply --preset https://ui.acme.example/themes/acme.json',
   },
   {
     name: 'Builder',
@@ -24,8 +23,8 @@ export const SOURCES: readonly TokenSource[] = [
   {
     name: 'Files',
     text:
-      'Write your own values into tokens/semantic.tokens.json. They come last, so they win over ' +
-      'every theme.',
+      'Write your own values into the file that netscript tokens init creates. They come last, ' +
+      'so they win over every theme.',
     command: 'netscript tokens build',
   },
   {
@@ -48,8 +47,8 @@ export interface TokenTarget {
 }
 
 export const TOKEN_TARGETS: readonly TokenTarget[] = [
-  { name: 'Pages and components', file: 'assets/tokens.css' },
-  { name: 'Charts', file: '@netscript/charts' },
-  { name: 'A2UI views and MCP Apps', file: 'assets/mcp-ui-styles.json' },
-  { name: 'Your coding agent', file: 'DESIGN.md' },
+  { name: 'Pages, charts and A2UI views', file: 'assets/tokens.css' },
+  { name: 'Tailwind classes', file: 'assets/theme-bridge.css' },
+  { name: 'HTML that a model writes', file: 'assets/guest-tokens.css' },
+  { name: 'MCP Apps', file: 'assets/mcp-ui-styles.json' },
 ];

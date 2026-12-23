@@ -14,7 +14,7 @@ const additions = new Set([
   'THIRD_PARTY_NOTICES.txt',
 ]);
 const runtime =
-  /^(?:assets\/[^/]+-[\w-]{8}\.js|docs-ui\/[^/]+\.css|fonts\/[^/]+\.(?:woff2|txt)|landing\/[^/]+\.(?:webp|png)|landing-files\/[^/]+\.(?:json|html)|themes\/[^/]+\.webp)$/;
+  /^(?:assets\/[^/]+-[\w-]{8}\.js|docs-ui\/[^/]+\.css|fonts\/[^/]+\.(?:woff2|txt)|landing\/[^/]+\.(?:webp|png)|landing-files\/[^/]+\.(?:json|html|js|css)|themes\/[^/]+\.webp)$/;
 const agent = (file: string) =>
   file.endsWith('.md') || ['llms.txt', 'llms-full.txt'].includes(file);
 

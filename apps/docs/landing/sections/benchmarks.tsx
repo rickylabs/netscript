@@ -99,7 +99,7 @@ export function Benchmarks(): JSX.Element {
           </Chart>
           <figure class='chart chart--full'>
             <figcaption>
-              <h3>The page appears after {ours.ms.toFixed(1)} ms</h3>
+              <h3>The page appears after {ours.ms.toFixed(1)} ms with Bun</h3>
               <p id='frames'>{describeFrames(measurements, FIRST_RIVAL)}</p>
             </figcaption>
             <Drawing name='frames' />
@@ -142,7 +142,7 @@ export function Benchmarks(): JSX.Element {
         <Chart
           name='pages'
           level='h4'
-          title={`${count(pages.runtimes[0].rate)} pages per second`}
+          title={`${count(pages.runtimes[0].rate)} pages per second with Bun`}
           wide
         >
           <p>

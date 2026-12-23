@@ -72,8 +72,6 @@ export function Interface(): JSX.Element {
           </p>
         </div>
       </div>
-      <div class='wrap'>
-      </div>
     </section>
   );
 }

@@ -25,6 +25,17 @@
   letter-spacing: -.03em;
 }
 
+.own[hidden] {
+  display: none;
+}
+
+.own__hint {
+  margin-top: 28px;
+  color: var(--subtle);
+  font-size: 15px;
+  line-height: 22px;
+}
+
 .own__values {
   display: flex;
   flex-wrap: wrap;
@@ -123,7 +134,7 @@
 
 .own__wall {
   margin-top: clamp(36px, 4vw, 64px);
-  min-height: 964px;
+  min-height: 980px;
 }
 
 .own__command {
@@ -252,6 +263,8 @@
 }
 
 .river__source p {
+  display: grid;
+  align-content: center;
   max-width: 34em;
   min-height: 78px;
   color: var(--muted);
@@ -266,6 +279,7 @@
 
 .river__source .field code {
   padding-block: 12px;
+  overflow-wrap: anywhere;
   white-space: normal;
 }
 
@@ -341,6 +355,10 @@
     margin-top: 48px;
   }
 
+  .own__hint {
+    margin-top: 12px;
+  }
+
   .own__wall {
     margin-top: 22px;
     min-height: 620px;
@@ -375,11 +393,25 @@
     display: none;
   }
 
-  .own__name {
+  /* The label stands in the row above, so only the picked value is next to the choices. */
+  .own__value {
+    display: flex;
+    flex-direction: row-reverse;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: 14px;
+  }
+
+  .own__name span {
     display: none;
   }
 
+  .own__name b {
+    margin: 0 0 6px;
+    font-size: 16px;
+  }
+
   .own__choices {
-    margin-top: 14px;
+    margin-top: 0;
   }
 }

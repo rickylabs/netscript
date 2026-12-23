@@ -31,7 +31,15 @@ const MORPH_MS = 640;
 
 export function start(section: HTMLElement): void {
   const showTokens = connectTokens(section);
-  whenNear(section, () => void startWall(section, showTokens));
+  whenNear(section, async () => {
+    try {
+      await startWall(section, showTokens);
+    } catch (error) {
+      // Without its components the figure has nothing to show.
+      console.error(error);
+      section.querySelector<HTMLElement>('.own')!.hidden = true;
+    }
+  });
 }
 
 async function startWall(section: HTMLElement, showTokens: (code: string) => void): Promise<void> {
@@ -46,15 +54,14 @@ async function startWall(section: HTMLElement, showTokens: (code: string) => voi
   const [text, module] = await Promise.all([
     readText('wall.css'),
     import(/* @vite-ignore */ addressOf('wall.js')) as Promise<{ draw: DrawWall }>,
-    ...FONTS.map(loadFont),
   ]);
+  FONTS.forEach(loadFont);
   sheet.replaceSync(text);
   const wall = host.attachShadow({ mode: 'open' });
   wall.adoptedStyleSheets = [sheet];
   const draw = () => module.draw(wall, { forms, onNext });
-  // The reader takes over from the example.
   const onNext = (name: FormName, from: Element) => {
-    play(() => Promise.resolve());
+    takeOver();
     nextForm(name, from);
   };
 
@@ -128,19 +135,26 @@ async function startWall(section: HTMLElement, showTokens: (code: string) => voi
   onScheme(() => stages.forEach(dress));
 
   const play = player();
+  /** The reader has picked something, so the example stops or doesn't begin. */
+  let taken = false;
+  function takeOver(): void {
+    taken = true;
+    play(() => Promise.resolve());
+  }
   for (const group of groups) {
     const choices = group.querySelector<HTMLElement>('.own__choices')!;
     choiceMark(choices, { height: 3, bead: 5, spot: underWords(3, 2) });
     group.addEventListener('click', ({ target }) => {
       const button = (target as Element).closest('button');
       if (!button) return;
-      play(() => Promise.resolve());
+      takeOver();
       pick(group.dataset.value as ValueName, button.value);
     });
   }
-  const showValue = connectPhone(section, wall);
+  const showValue = connectPhone(section, wall, takeOver);
 
   whenSeen(host, () => {
+    if (taken) return;
     if (calm.matches) {
       for (const [name, id] of PLAYED) pick(name, id);
       nextForm(PLAYED_FORM, host);
@@ -155,23 +169,36 @@ async function startWall(section: HTMLElement, showTokens: (code: string) => voi
       }
       // A narrow screen has the charts of the wall next to it, and the buttons on it.
       const hours = wall.querySelector('.part--hours')!;
-      const isSeen = hours.getBoundingClientRect().left < innerWidth;
+      const { left, right } = hours.getBoundingClientRect();
+      const isSeen = right > 0 && left < innerWidth;
       nextForm(isSeen ? PLAYED_FORM : 'buttons', isSeen ? hours : host);
     });
   }, .45);
 }
 
-/** The options of a command stay in one piece at the end of a line. */
+/** The options of a command and the values of a theme stay in one piece at the end of a line. */
 function writeCommand(field: HTMLElement, command: string): void {
+  const whole = (text: string) => {
+    const piece = document.createElement('span');
+    piece.className = 'flag';
+    piece.textContent = text;
+    return piece;
+  };
   const [name, ...options] = command.split(/ (?=--)/);
+  const [start, file] = name.split(/(?=\{)/);
   field.replaceChildren(
-    name,
+    start,
+    ...(file ? [document.createElement('wbr'), whole(file)] : []),
     ...options.flatMap((option) => {
-      if (option.length > 34) return [` ${option}`];
-      const flag = document.createElement('span');
-      flag.className = 'flag';
-      flag.textContent = option;
-      return [' ', flag];
+      const [, flag, code] = /^(--preset )(ns\d_.+)$/.exec(option) ?? [];
+      if (code) {
+        const values = code.split(/(?<=\.)/).flatMap((value) => [
+          document.createElement('wbr'),
+          whole(value),
+        ]);
+        return [` ${flag}`, ...values];
+      }
+      return option.length > 34 ? [` ${option}`] : [' ', whole(option)];
     }),
   );
 }
@@ -185,7 +212,7 @@ function connectTokens(section: HTMLElement): (code: string) => void {
   const command = river.querySelector<HTMLElement>('.field code')!;
   const drawing = new RiverDrawing(field, SOURCES.length, TOKEN_TARGETS.length, FIRST_SOURCE);
   let current = FIRST_SOURCE;
-  let code = '';
+  let code = formatThemeCode({ theme: BASE_THEME, settings: {} });
 
   const show = () => {
     text.textContent = SOURCES[current].text;
@@ -215,7 +242,11 @@ function connectTokens(section: HTMLElement): (code: string) => void {
 }
 
 /** On a phone one value has its choices on the screen, and one kind of component. */
-function connectPhone(section: HTMLElement, wall: ShadowRoot): (name: ValueName) => void {
+function connectPhone(
+  section: HTMLElement,
+  wall: ShadowRoot,
+  takeOver: () => void,
+): (name: ValueName) => void {
   const names = section.querySelector<HTMLElement>('#own-names')!;
   const values = [...section.querySelectorAll<HTMLElement>('.own__value')];
   const showValue = (name: ValueName) => {
@@ -224,16 +255,20 @@ function connectPhone(section: HTMLElement, wall: ShadowRoot): (name: ValueName)
   };
   names.addEventListener('click', ({ target }) => {
     const button = (target as Element).closest('button');
-    if (button) showValue(button.value as ValueName);
+    if (!button) return;
+    takeOver();
+    showValue(button.value as ValueName);
   });
   showValue(VALUES[0].name);
 
   const kinds = section.querySelector<HTMLElement>('#own-groups')!;
   const row = wall.querySelector<HTMLElement>('.wall')!;
   const columns = [...wall.querySelectorAll<HTMLElement>('.panel')];
+  row.addEventListener('pointerdown', takeOver);
   kinds.addEventListener('click', ({ target }) => {
     const button = (target as Element).closest('button');
     if (!button) return;
+    takeOver();
     const column = columns.find(({ dataset }) => dataset.group === button.value)!;
     row.scrollTo({
       left: column.offsetLeft - columns[0].offsetLeft,

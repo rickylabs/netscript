@@ -70,7 +70,7 @@ function Value({ value: { name, label, choices } }: { value: ThemeValue }): JSX.
   return (
     <div class='own__value' data-value={name} role='group' aria-label={label}>
       <p class='own__name' aria-hidden='true'>
-        {label} <b>{choices[0].label}</b>
+        <span>{label}</span> <b>{choices[0].label}</b>
       </p>
       <div class='own__choices'>
         {choices.map((choice) => (
@@ -121,6 +121,9 @@ export function Components(): JSX.Element {
               { value: 'ai', label: 'AI' },
             ]}
           />
+          <p class='own__hint'>
+            Press a name below, and this kind of component gets another form in the whole app.
+          </p>
           <div class='own__wall' role='group' aria-label='Components in this theme' />
           <div class='own__command'>
             <Command>{commandOf(settingsOf(FIRST_PICKS))}</Command>
@@ -176,8 +179,8 @@ function DesignTokens(): JSX.Element {
     <>
       <PartHead id='design-tokens' title='Design tokens'>
         Every color, font, corner and shadow is a design token in the W3C format, and Style
-        Dictionary builds them for light and dark. A design from Figma runs into the same files as a
-        theme from the builder.
+        Dictionary builds them for light and dark. Each theme also brings a DESIGN.md, so your
+        coding agent builds new pages in the same style.
       </PartHead>
       <div class='fig river'>
         <div class='river__field'>

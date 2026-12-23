@@ -254,8 +254,8 @@ export function describeLoad(data: Measurements, rival: string): string {
 export function describeFrames({ frames }: Measurements, rival: string): string {
   const other = frames.find(({ name }) => name === rival);
   const names = frames.filter(({ name }) => name !== US).map(({ name }) => name);
-  return 'The header, the styles and the outline of the page go out first, and its four parts ' +
-    'follow when their data is there. ' +
+  return 'On 2 vCPUs. The header, the styles and the outline of the page go out first, and its ' +
+    'four parts follow when their data is there, up to 800 ms later. ' +
     (other
       ? `${rival} needs ${other.ms.toFixed(1)} ms.`
       : `This test ran with ${names.join(' and ')}, not with ${rival}.`);

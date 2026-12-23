@@ -28,7 +28,7 @@ export function Desktop(): JSX.Element {
               {windows[0].start}
               <small>ms</small>
             </strong>
-            <span>from the start to a window with its data, compiled with Bun</span>
+            <span>from the start to a window with its data, compiled with Bun, on Linux</span>
           </p>
         </div>
       </div>
@@ -150,8 +150,8 @@ function Memory(): JSX.Element {
         ))}
       </dl>
       <figcaption class='caption'>
-        The same app in four windows, with its service, on Linux. A body is a process, and its area
-        is the memory. Memory that processes share counts once.
+        The same app in four windows, with its service, on Linux and 2 vCPUs. Each body is a
+        process, and their area together is the memory. What processes share counts once.
       </figcaption>
     </figure>
   );

@@ -246,7 +246,58 @@ test('the components follow the values and forms that are picked', async ({ page
   const tokens = components.locator('.river');
   await expect(tokens.locator('.field')).toContainText('primary-0f7a5a');
   await tokens.getByRole('button', { name: 'Figma' }).click();
-  await expect(tokens.locator('.field')).toContainText('--preset theme.json');
+  await expect(tokens.locator('.field')).toContainText('--preset https://');
+});
+
+test('every form of a component has its own room', async ({ page }) => {
+  test.skip(isPhone(page), 'A phone has one column of components.');
+  const components = await openChapter(page, 'components');
+  await components.getByRole('button', { name: 'Comfortable', exact: true }).click();
+  const names = components.locator('button.part__name');
+  await expect(names).toHaveCount(10);
+  for (const name of await names.all()) {
+    const label = await name.getAttribute('aria-label');
+    const count = Number(/of (\d+)/.exec(label!)![1]);
+    // A click fails when something lies over the button.
+    for (let form = 1; form <= count; form++) await name.click({ timeout: 3000 });
+    await expect(name).toHaveAttribute('aria-label', label!);
+  }
+});
+
+test('a pick counts before the components have played their example', async ({ page }) => {
+  await page.route('**/landing-files/wall.js', async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    await route.continue();
+  });
+  const components = await openChapter(page, 'components');
+  const tokens = components.locator('.river');
+  const code = await tokens.locator('.field code').textContent();
+  await tokens.getByRole('button', { name: 'Figma' }).click();
+  await tokens.getByRole('button', { name: 'Builder' }).click();
+  await expect(tokens.locator('.field code')).toHaveText(code!);
+
+  // Only the values are on the screen, so the example has not begun.
+  await components.locator('.own__values').evaluate((values) => {
+    scrollTo(0, values.getBoundingClientRect().bottom + scrollY - innerHeight + 40);
+  });
+  const command = components.locator('.own__command code');
+  const green = components.getByRole('button', { name: 'Green', exact: true });
+  await expect(async () => {
+    await green.click();
+    await expect(command).toContainText("--primary '#0f7a5a'", { timeout: 100 });
+  }).toPass();
+  await components.locator('.own__wall').scrollIntoViewIfNeeded();
+  await page.waitForTimeout(2500);
+  await expect(command).toHaveText("netscript ui:theme --primary '#0f7a5a'");
+});
+
+test('the page stays complete when the components do not load', async ({ page }) => {
+  await page.route('**/landing-files/wall.js', (route) => route.abort());
+  const components = await openChapter(page, 'components');
+  await expect(components.locator('.own')).toBeHidden();
+  await expect(components.locator('.river')).toBeVisible();
+  const others = errors.filter((error) => !/wall\.js|ERR_FAILED/.test(error));
+  errors.splice(0, errors.length, ...others);
 });
 
 test('the arrow keys go through the types of a sample, also when it is folded', async ({ page }) => {

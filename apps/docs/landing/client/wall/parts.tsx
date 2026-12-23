@@ -316,9 +316,6 @@ export function Wall(wall: WallProps): JSX.Element {
               />
             </Part>
           </div>
-          <p class='wall__hint'>
-            Press a name, and this kind of component gets another form in the whole app.
-          </p>
           <div class='panel' data-group='ai'>
             <Part name='message' label='Message' form='avatars' wall={wall}>
               <Answer sent={sent} />

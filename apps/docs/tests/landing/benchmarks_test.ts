@@ -126,6 +126,8 @@ Deno.test('a drop runs until its page is there', () => {
   const times = (body: string) => [...body.matchAll(/([\d.]+) ms</g)].map(([, ms]) => ms);
   assertEquals(times(at(0)), frames.map(() => '0.0'));
   assertEquals(times(at(5)), frames.map(() => '5.0'));
+  // The fast ones stand while the slow ones run.
+  assertEquals(times(at(9)), frames.map(({ ms }) => Math.min(9, ms).toFixed(1)));
   assertEquals(times(at()), frames.map(({ ms }) => ms.toFixed(1)));
 });
 
