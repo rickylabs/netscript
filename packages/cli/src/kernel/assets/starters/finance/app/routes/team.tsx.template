@@ -5,7 +5,6 @@ import {
   Badge,
   Button,
   Checkbox,
-  InlineNotice,
   PageHeader,
   ResponsiveTable,
 } from '@app/components/ui/mod.ts';
@@ -26,7 +25,7 @@ import {
   type TeamMember,
 } from '../../../../contracts/versions/v1/finance.contract.ts';
 import { SelectField } from '../(_components)/finance-fields.tsx';
-import { Person, Section } from '../(_components)/finance-parts.tsx';
+import { NotLoaded, Person, Section } from '../(_components)/finance-parts.tsx';
 import { PermissionDenied } from '../(_components)/permission-denied.tsx';
 import { SidePanel } from '../(_components)/side-panel.tsx';
 import { TextField } from '../(_components)/text-field.tsx';
@@ -395,19 +394,13 @@ function TeamPage(props: TeamProps) {
         )}
       />
       {error && <Alert variant='destructive' title='The change was refused'>{error}</Alert>}
-      {members.length === 0
-        ? (
-          <InlineNotice variant='warning' title='The team could not be loaded'>
-            The finance service did not answer. Reload the page in a moment.
-          </InlineNotice>
-        )
-        : (
-          <>
-            <Members {...props} />
-            <Invitations {...props} />
-            <Roles {...props} />
-          </>
-        )}
+      {members.length === 0 ? <NotLoaded title='The team could not be loaded' /> : (
+        <>
+          <Members {...props} />
+          <Invitations {...props} />
+          <Roles {...props} />
+        </>
+      )}
     </section>
   );
 }

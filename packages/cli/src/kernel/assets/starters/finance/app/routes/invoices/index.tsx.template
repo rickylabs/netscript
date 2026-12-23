@@ -21,7 +21,7 @@ import {
   ListTabs,
   pageOf,
 } from '../../(_components)/finance-lists.tsx';
-import { Amount, Nothing, Person, Status } from '../../(_components)/finance-parts.tsx';
+import { Amount, Nothing, NotLoaded, Person, Status } from '../../(_components)/finance-parts.tsx';
 import { PermissionDenied } from '../../(_components)/permission-denied.tsx';
 
 const DAY = 86_400_000;
@@ -111,9 +111,17 @@ function InvoicesPage({ account, invoices, status, search, url, locale }: Invoic
     return (
       <section class='finance-page'>
         {header}
-        <Alert variant='warning' title='The invoices could not be loaded'>
-          The finance service did not answer. Reload the page in a moment.
-        </Alert>
+        <NotLoaded title='The invoices could not be loaded' />
+      </section>
+    );
+  }
+  if (invoices.length === 0 && !search) {
+    return (
+      <section class='finance-page'>
+        {header}
+        <Card class='finance-section'>
+          <Nothing title='No invoice yet'>A new invoice starts as a draft.</Nothing>
+        </Card>
       </section>
     );
   }

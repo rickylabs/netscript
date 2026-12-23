@@ -104,13 +104,12 @@ export function ListPages(
   },
 ) {
   const { page, pages, size, total } = list;
+  if (total === 0) return null;
   const first = (page - 1) * size + 1;
   return (
     <Pagination class='finance-pages' aria-label={`Pages of ${name}`}>
       <Pagination.Meta>
-        {total === 0
-          ? `No ${name}`
-          : `${first} to ${Math.min(total, page * size)} of ${total} ${name}`}
+        {`${first} to ${Math.min(total, page * size)} of ${total} ${name}`}
       </Pagination.Meta>
       {pages > 1 && (
         <Pagination.Actions>

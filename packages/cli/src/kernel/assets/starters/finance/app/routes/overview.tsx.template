@@ -19,7 +19,7 @@ import type {
   OverviewReport,
   ReportDays,
 } from '../../../../contracts/versions/v1/finance.contract.ts';
-import { Amount, Nothing, Section } from '../(_components)/finance-parts.tsx';
+import { Amount, Nothing, NotLoaded, Section } from '../(_components)/finance-parts.tsx';
 import { PermissionDenied } from '../(_components)/permission-denied.tsx';
 import { ReportPeriod } from '../(_components)/report-period.tsx';
 
@@ -136,9 +136,7 @@ function OverviewPage({ account, days, report, overdue, locale }: OverviewProps)
     return (
       <section class='finance-page'>
         <PageHeader class='finance-heading' title='Overview' />
-        <Alert variant='warning' title='The overview could not be loaded'>
-          The finance service did not answer. Reload the page in a moment.
-        </Alert>
+        <NotLoaded title='The overview could not be loaded' />
       </section>
     );
   }

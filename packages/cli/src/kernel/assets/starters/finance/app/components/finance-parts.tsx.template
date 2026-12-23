@@ -1,7 +1,7 @@
 /** Parts that several finance pages share: people, amounts, states, panels and empty lists. */
 import { Icon } from '@netscript/fresh-ui/primitives';
 import { Avatar } from '@app/components/ui/avatar.tsx';
-import { Badge, Card, EmptyState } from '@app/components/ui/mod.ts';
+import { Alert, Badge, Card, EmptyState } from '@app/components/ui/mod.ts';
 import { statusLabel, statusVariant } from '@app/lib/money-format.ts';
 import type { Renderable } from '@app/lib/public-types.ts';
 
@@ -104,5 +104,14 @@ export function Nothing({ title, children }: { title: string; children?: Rendera
     <EmptyState class='finance-empty' heading={title}>
       {children && <p>{children}</p>}
     </EmptyState>
+  );
+}
+
+/** The service gave no answer. An empty list would claim that there are no records. */
+export function NotLoaded({ title }: { title: string }) {
+  return (
+    <Alert variant='warning' title={title}>
+      The finance service did not answer. Reload the page in a moment.
+    </Alert>
   );
 }

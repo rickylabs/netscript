@@ -26,7 +26,7 @@ import {
   ImportKindSchema,
 } from '../../../../../contracts/versions/v1/finance.contract.ts';
 import { ListPages, pageOf } from '../../(_components)/finance-lists.tsx';
-import { Nothing, Section, Status } from '../../(_components)/finance-parts.tsx';
+import { Nothing, NotLoaded, Section, Status } from '../../(_components)/finance-parts.tsx';
 import { PermissionDenied } from '../../(_components)/permission-denied.tsx';
 
 const MAX_BYTES = 512 * 1024;
@@ -72,8 +72,10 @@ interface ImportsProps {
   readonly allowedImportKinds: readonly ImportKind[];
   readonly allowedExportKinds: readonly ExportKind[];
   readonly canExport: boolean;
-  readonly batches: readonly ImportBatch[];
-  readonly exports: readonly ExportJob[];
+  readonly canRead: boolean;
+  /** Without them, the service did not answer. */
+  readonly batches?: readonly ImportBatch[];
+  readonly exports?: readonly ExportJob[];
   readonly error?: string;
   readonly url: URL;
   readonly locale: string;
@@ -87,12 +89,13 @@ function ExportRow(
     readonly locale: string;
   },
 ) {
-  const state = !job
-    ? 'No file yet'
-    : job.status === 'completed'
-    ? `${job.rowCount} ${job.rowCount === 1 ? 'row' : 'rows'}, ${
-      shortTimeText(job.createdAt, locale)
-    }`
+  const state = !job ? 'No file yet' : job.status === 'completed'
+    ? (
+      <>
+        {job.rowCount} {job.rowCount === 1 ? 'row' : 'rows'},{' '}
+        <span class='finance-date'>{shortTimeText(job.createdAt, locale)}</span>
+      </>
+    )
     : job.status === 'failed'
     ? job.errorMessage ?? 'The last export failed'
     : 'The worker is writing the file';
@@ -135,11 +138,12 @@ function ExportRow(
 
 function History(
   { batches, url, locale }: {
-    readonly batches: readonly ImportBatch[];
+    readonly batches?: readonly ImportBatch[];
     readonly url: URL;
     readonly locale: string;
   },
 ) {
+  if (!batches) return <NotLoaded title='The import history could not be loaded' />;
   const list = pageOf(batches, url);
   return (
     <Section title='Import history'>
@@ -235,6 +239,7 @@ function ImportsPage(
     allowedImportKinds,
     allowedExportKinds,
     canExport,
+    canRead,
     batches,
     exports,
     error,
@@ -253,7 +258,7 @@ function ImportsPage(
         description='A worker reads each file row by row. A record that is already stored is not stored again.'
       />
       {error && <Alert variant='destructive' title='The request was refused'>{error}</Alert>}
-      {(batches.some(busy) || exports.some(busy)) && <ReloadSoon />}
+      {(batches?.some(busy) || exports?.some(busy)) && <ReloadSoon />}
       {(importing || exporting) && (
         <div class='finance-bento'>
           {importing && (
@@ -272,21 +277,29 @@ function ImportsPage(
               text='Cells that start like a formula are stored as text.'
               data-span='5'
             >
-              <Item.Group class='finance-items' separators>
-                {allowedExportKinds.map((kind) => (
-                  <ExportRow
-                    key={kind}
-                    kind={kind}
-                    job={exports.find((job) => job.kind === kind)}
-                    locale={locale}
-                  />
-                ))}
-              </Item.Group>
+              {exports
+                ? (
+                  <Item.Group class='finance-items' separators>
+                    {allowedExportKinds.map((kind) => (
+                      <ExportRow
+                        key={kind}
+                        kind={kind}
+                        job={exports.find((job) => job.kind === kind)}
+                        locale={locale}
+                      />
+                    ))}
+                  </Item.Group>
+                )
+                : (
+                  <div class='finance-section__pad'>
+                    <NotLoaded title='The files could not be loaded' />
+                  </div>
+                )}
             </Section>
           )}
         </div>
       )}
-      <History batches={batches} url={url} locale={locale} />
+      {canRead && <History batches={batches} url={url} locale={locale} />}
     </section>
   );
 }
@@ -322,6 +335,7 @@ export const importsPage = definePage().withRoute(appRoutes.imports)
           allowedImportKinds: [],
           allowedExportKinds: [],
           canExport: false,
+          canRead: false,
           batches: [],
           exports: [],
           url: ctx.url,
@@ -343,8 +357,9 @@ export const importsPage = definePage().withRoute(appRoutes.imports)
         allowedImportKinds,
         allowedExportKinds,
         canExport,
-        batches: batchesRes.state === 'ready' ? batchesRes.data.data : [],
-        exports: exportsRes.state === 'ready' ? exportsRes.data.data : [],
+        canRead: canReadImports,
+        batches: batchesRes.state === 'ready' ? batchesRes.data.data : undefined,
+        exports: exportsRes.state === 'ready' ? exportsRes.data.data : undefined,
         error,
         url: ctx.url,
         locale,

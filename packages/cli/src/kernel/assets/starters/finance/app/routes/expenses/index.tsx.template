@@ -1,12 +1,5 @@
 /** Expenses: what waits for a decision or a payout, and every expense with its state. */
-import {
-  Alert,
-  Button,
-  Card,
-  PageHeader,
-  ResponsiveTable,
-  StatsGrid,
-} from '@app/components/ui/mod.ts';
+import { Button, Card, PageHeader, ResponsiveTable, StatsGrid } from '@app/components/ui/mod.ts';
 import { hasPermission } from '@app/lib/account.ts';
 import { read } from '@app/lib/calls.ts';
 import { financeClient } from '@app/lib/finance.ts';
@@ -27,7 +20,7 @@ import {
   ListTabs,
   pageOf,
 } from '../../(_components)/finance-lists.tsx';
-import { Amount, Nothing, Person, Status } from '../../(_components)/finance-parts.tsx';
+import { Amount, Nothing, NotLoaded, Person, Status } from '../../(_components)/finance-parts.tsx';
 import { PermissionDenied } from '../../(_components)/permission-denied.tsx';
 
 const DAY = 86_400_000;
@@ -99,9 +92,17 @@ function ExpensesPage({ account, expenses, status, search, url, locale }: Expens
     return (
       <section class='finance-page'>
         {header}
-        <Alert variant='warning' title='The expenses could not be loaded'>
-          The finance service did not answer. Reload the page in a moment.
-        </Alert>
+        <NotLoaded title='The expenses could not be loaded' />
+      </section>
+    );
+  }
+  if (expenses.length === 0 && !search) {
+    return (
+      <section class='finance-page'>
+        {header}
+        <Card class='finance-section'>
+          <Nothing title='No expense yet'>Submitted expenses appear here.</Nothing>
+        </Card>
       </section>
     );
   }
@@ -147,7 +148,9 @@ function ExpensesPage({ account, expenses, status, search, url, locale }: Expens
           rows={list.rows}
           getRowKey={(expense) => expense.id}
           emptyState={
-            <Nothing title='No expense matches'>Choose another state or clear the search.</Nothing>
+            <Nothing title='No expense matches'>
+              Choose another state or clear the search.
+            </Nothing>
           }
           columns={[
             {

@@ -1,12 +1,5 @@
 /** The audit log: who changed what, the latest entry first. The page has no way to change it. */
-import {
-  Alert,
-  Badge,
-  Card,
-  InlineNotice,
-  PageHeader,
-  ResponsiveTable,
-} from '@app/components/ui/mod.ts';
+import { Badge, Card, InlineNotice, PageHeader, ResponsiveTable } from '@app/components/ui/mod.ts';
 import { hasPermission } from '@app/lib/account.ts';
 import { read } from '@app/lib/calls.ts';
 import { financeClient } from '@app/lib/finance.ts';
@@ -21,7 +14,7 @@ import {
   ListTabs,
   pageOf,
 } from '../(_components)/finance-lists.tsx';
-import { Nothing, Person } from '../(_components)/finance-parts.tsx';
+import { Nothing, NotLoaded, Person } from '../(_components)/finance-parts.tsx';
 import { PermissionDenied } from '../(_components)/permission-denied.tsx';
 
 /** The kinds of records in the log, with the page of one record where it exists. */
@@ -89,11 +82,7 @@ function AuditPage({ permitted, state, entries, entityType, search, url, locale 
         or deleted.
       </InlineNotice>
       {state !== 'ready'
-        ? (
-          <Alert variant='warning' title='The audit log could not be loaded'>
-            The finance service did not answer. Reload the page in a moment.
-          </Alert>
-        )
+        ? <NotLoaded title='The audit log could not be loaded' />
         : (
           <Card class='finance-section'>
             <div class='finance-toolbar'>

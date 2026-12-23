@@ -29,7 +29,7 @@ import {
   WebhookEventSchema,
 } from '../../../../contracts/versions/v1/finance.contract.ts';
 import { ListPages, pageOf } from '../(_components)/finance-lists.tsx';
-import { Nothing, Section, Status } from '../(_components)/finance-parts.tsx';
+import { Nothing, NotLoaded, Section, Status } from '../(_components)/finance-parts.tsx';
 import { PermissionDenied } from '../(_components)/permission-denied.tsx';
 import { SidePanel } from '../(_components)/side-panel.tsx';
 import { TextField } from '../(_components)/text-field.tsx';
@@ -37,8 +37,9 @@ import { TextField } from '../(_components)/text-field.tsx';
 interface WebhooksProps {
   readonly permitted: boolean;
   readonly canManage: boolean;
-  readonly endpoints: readonly WebhookEndpoint[];
-  readonly deliveries: readonly WebhookDelivery[];
+  /** Without them, the service did not answer. */
+  readonly endpoints?: readonly WebhookEndpoint[];
+  readonly deliveries?: readonly WebhookDelivery[];
   readonly localSink?: readonly LocalWebhookEntry[];
   readonly revealedSecret?: { readonly webhookId: number; readonly secret: string };
   readonly error?: string;
@@ -233,6 +234,7 @@ function Endpoint(
 }
 
 function Deliveries({ deliveries, canManage, url, locale }: WebhooksProps) {
+  if (!deliveries) return <NotLoaded title='The deliveries could not be loaded' />;
   const list = pageOf(deliveries, url, 8);
   return (
     <Section title='Deliveries'>
@@ -276,8 +278,11 @@ function Deliveries({ deliveries, canManage, url, locale }: WebhooksProps) {
             key: 'answer',
             compact: 'start',
             label: 'Answer',
-            cell: (delivery) =>
-              delivery.lastStatusCode ? `HTTP ${delivery.lastStatusCode}` : 'No answer yet',
+            cell: (delivery) => (
+              <span class='finance-date'>
+                {delivery.lastStatusCode ? `HTTP ${delivery.lastStatusCode}` : 'No answer yet'}
+              </span>
+            ),
           },
           {
             key: 'attempts',
@@ -424,7 +429,9 @@ function WebhooksPage(props: WebhooksProps) {
           Copy it to the receiver. It is hidden again when you leave the page.
         </InlineNotice>
       )}
-      {endpoints.length === 0
+      {!endpoints
+        ? <NotLoaded title='The endpoints could not be loaded' />
+        : endpoints.length === 0
         ? (
           <Card class='finance-section'>
             <Nothing title='No endpoint yet'>
@@ -476,8 +483,8 @@ export const webhooksPage = definePage().withRoute(appRoutes.webhooks)
       return {
         permitted: true,
         canManage,
-        endpoints: endpointsRes.state === 'ready' ? endpointsRes.data.data : [],
-        deliveries: deliveriesRes.state === 'ready' ? deliveriesRes.data.data : [],
+        endpoints: endpointsRes.state === 'ready' ? endpointsRes.data.data : undefined,
+        deliveries: deliveriesRes.state === 'ready' ? deliveriesRes.data.data : undefined,
         localSink,
         revealedSecret: data.revealedSecret,
         error: data.error,

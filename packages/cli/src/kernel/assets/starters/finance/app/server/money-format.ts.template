@@ -48,7 +48,6 @@ export function statusVariant(status: string): BadgeVariant {
     case 'overdue':
     case 'rejected':
     case 'failed':
-    case 'void':
       return 'destructive';
     case 'awaiting_approval':
     case 'completed_with_errors':

@@ -24,7 +24,7 @@ import {
 } from '../../../../contracts/versions/v1/finance.contract.ts';
 import { SelectField } from '../(_components)/finance-fields.tsx';
 import { listAddress, ListPages, ListTabs, pageOf } from '../(_components)/finance-lists.tsx';
-import { Amount, Nothing } from '../(_components)/finance-parts.tsx';
+import { Amount, Nothing, NotLoaded } from '../(_components)/finance-parts.tsx';
 import { PermissionDenied } from '../(_components)/permission-denied.tsx';
 import { SidePanel } from '../(_components)/side-panel.tsx';
 import { TextField } from '../(_components)/text-field.tsx';
@@ -218,9 +218,17 @@ function PaymentsPage(props: PaymentsProps) {
     return (
       <section class='finance-page'>
         {header}
-        <Alert variant='warning' title='The payments could not be loaded'>
-          The finance service did not answer. Reload the page in a moment.
-        </Alert>
+        <NotLoaded title='The payments could not be loaded' />
+      </section>
+    );
+  }
+  if (payments.length === 0) {
+    return (
+      <section class='finance-page'>
+        {header}
+        <Card class='finance-section'>
+          <Nothing title='No payment yet'>Recorded payments appear here.</Nothing>
+        </Card>
       </section>
     );
   }
@@ -253,7 +261,7 @@ function PaymentsPage(props: PaymentsProps) {
           captionHidden
           rows={list.rows}
           getRowKey={(payment) => payment.id}
-          emptyState={<Nothing title='No payment yet'>Recorded payments appear here.</Nothing>}
+          emptyState={<Nothing title='No payment in this direction' />}
           columns={[
             {
               key: 'purpose',

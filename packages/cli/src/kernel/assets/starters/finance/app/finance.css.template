@@ -775,8 +775,8 @@
   color: var(--ns-muted-fg);
   font-size: var(--ns-text-xs);
 }
-.finance-columns span:not(:first-child) {
-  margin-inline-start: var(--ns-space-2);
+.finance-columns + .finance-columns {
+  margin-block-start: calc(-1 * var(--ns-space-2));
 }
 .finance-columns code,
 .finance-problems code {
