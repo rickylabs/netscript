@@ -30,10 +30,10 @@ const WAVE = 1.7;
 const MORPH_MS = 640;
 
 export function start(section: HTMLElement): void {
-  const showTokens = connectTokens(section);
+  const load = connectValues(section, connectTokens(section));
   whenNear(section, async () => {
     try {
-      await startWall(section, showTokens);
+      await load();
     } catch (error) {
       // Without its components the figure has nothing to show.
       console.error(error);
@@ -42,28 +42,18 @@ export function start(section: HTMLElement): void {
   });
 }
 
-async function startWall(section: HTMLElement, showTokens: (code: string) => void): Promise<void> {
+/** The values answer at once. Returns how to load the components, which then take the values. */
+function connectValues(
+  section: HTMLElement,
+  showTokens: (code: string) => void,
+): () => Promise<void> {
   const host = section.querySelector<HTMLElement>('.own__wall')!;
   const command = section.querySelector<HTMLElement>('.own__command code')!;
   const builder = section.querySelector<HTMLAnchorElement>('.own__command a')!;
   const groups = [...section.querySelectorAll<HTMLElement>('.own__value')];
   const picks: Record<ValueName, string> = { ...FIRST_PICKS };
   let forms: Forms = {};
-
-  const sheet = new CSSStyleSheet();
-  const [text, module] = await Promise.all([
-    readText('wall.css'),
-    import(/* @vite-ignore */ addressOf('wall.js')) as Promise<{ draw: DrawWall }>,
-  ]);
-  FONTS.forEach(loadFont);
-  sheet.replaceSync(text);
-  const wall = host.attachShadow({ mode: 'open' });
-  wall.adoptedStyleSheets = [sheet];
-  const draw = () => module.draw(wall, { forms, onNext });
-  const onNext = (name: FormName, from: Element) => {
-    takeOver();
-    nextForm(name, from);
-  };
+  let draw = () => {};
 
   /** The parts of the wall. Each of them is the root of a theme. */
   let stages: HTMLElement[] = [];
@@ -129,11 +119,6 @@ async function startWall(section: HTMLElement, showTokens: (code: string) => voi
     change(from);
   }
 
-  draw();
-  stages = [...wall.querySelectorAll<HTMLElement>('[data-part-theme]')];
-  stages.forEach(dress);
-  onScheme(() => stages.forEach(dress));
-
   const play = player();
   /** The reader has picked something, so the example stops or doesn't begin. */
   let taken = false;
@@ -151,9 +136,10 @@ async function startWall(section: HTMLElement, showTokens: (code: string) => voi
       pick(group.dataset.value as ValueName, button.value);
     });
   }
-  const showValue = connectPhone(section, wall, takeOver);
+  const showValue = connectNames(section, takeOver);
 
-  whenSeen(host, () => {
+  /** Pick a few values and a form, as an example. */
+  function playExample(wall: ShadowRoot): void {
     if (taken) return;
     if (calm.matches) {
       for (const [name, id] of PLAYED) pick(name, id);
@@ -173,7 +159,30 @@ async function startWall(section: HTMLElement, showTokens: (code: string) => voi
       })).find(({ part }) => isWhole(part));
       if (next) nextForm(next.form, next.part);
     });
-  }, .45);
+  }
+
+  return async () => {
+    const sheet = new CSSStyleSheet();
+    const [text, module] = await Promise.all([
+      readText('wall.css'),
+      import(/* @vite-ignore */ addressOf('wall.js')) as Promise<{ draw: DrawWall }>,
+    ]);
+    FONTS.forEach(loadFont);
+    sheet.replaceSync(text);
+    const wall = host.attachShadow({ mode: 'open' });
+    wall.adoptedStyleSheets = [sheet];
+    const onNext = (name: FormName, from: Element) => {
+      takeOver();
+      nextForm(name, from);
+    };
+    draw = () => module.draw(wall, { forms, onNext });
+    draw();
+    stages = [...wall.querySelectorAll<HTMLElement>('[data-part-theme]')];
+    stages.forEach(dress);
+    onScheme(() => stages.forEach(dress));
+    connectKinds(section, wall, takeOver);
+    whenSeen(host, () => playExample(wall), .45);
+  };
 }
 
 /** Whether all of an element is on the screen. */
@@ -247,12 +256,8 @@ function connectTokens(section: HTMLElement): (code: string) => void {
   };
 }
 
-/** On a phone one value has its choices on the screen, and one kind of component. */
-function connectPhone(
-  section: HTMLElement,
-  wall: ShadowRoot,
-  takeOver: () => void,
-): (name: ValueName) => void {
+/** On a narrow screen one value has its choices on the screen. Returns how to show another one. */
+function connectNames(section: HTMLElement, takeOver: () => void): (name: ValueName) => void {
   const names = section.querySelector<HTMLElement>('#own-names')!;
   const values = [...section.querySelectorAll<HTMLElement>('.own__value')];
   const showValue = (name: ValueName) => {
@@ -266,11 +271,18 @@ function connectPhone(
     showValue(button.value as ValueName);
   });
   showValue(VALUES[0].name);
+  return showValue;
+}
 
+/** On a narrow screen one kind of component is on the screen. */
+function connectKinds(section: HTMLElement, wall: ShadowRoot, takeOver: () => void): void {
   const kinds = section.querySelector<HTMLElement>('#own-groups')!;
   const row = wall.querySelector<HTMLElement>('.wall')!;
   const columns = [...wall.querySelectorAll<HTMLElement>('.panel')];
   row.addEventListener('pointerdown', takeOver);
+  row.addEventListener('wheel', ({ deltaX }) => {
+    if (deltaX) takeOver();
+  }, { passive: true });
   kinds.addEventListener('click', ({ target }) => {
     const button = (target as Element).closest('button');
     if (!button) return;
@@ -286,7 +298,6 @@ function connectPhone(
     const current = columns.findLast(({ offsetLeft }) => offsetLeft < middle) ?? columns[0];
     press(kinds.querySelectorAll('button'), current.dataset.group!);
   }, { passive: true });
-  return showValue;
 }
 
 /** A font that does not load leaves the one of the system. */

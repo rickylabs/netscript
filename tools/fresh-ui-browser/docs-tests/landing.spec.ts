@@ -282,10 +282,12 @@ test('a pick counts before the components have played their example', async ({ p
   });
   const command = components.locator('.own__command code');
   const green = components.getByRole('button', { name: 'Green', exact: true });
-  await expect(async () => {
-    await green.click();
-    await expect(command).toContainText("--primary '#0f7a5a'", { timeout: 100 });
-  }).toPass();
+  await green.click();
+  await expect(command).toHaveText("netscript ui:theme --primary '#0f7a5a'");
+  await expect(components.locator('[data-part-theme]').first()).toHaveAttribute(
+    'data-value-color',
+    'green',
+  );
   await components.locator('.own__wall').scrollIntoViewIfNeeded();
   await page.waitForTimeout(2500);
   await expect(command).toHaveText("netscript ui:theme --primary '#0f7a5a'");

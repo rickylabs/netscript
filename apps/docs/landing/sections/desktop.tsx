@@ -29,7 +29,10 @@ export function Desktop(): JSX.Element {
               {windows[0].start}
               <small>ms</small>
             </strong>
-            <span>from the start to a window with its data, on Linux without a graphics card</span>
+            <span>
+              from the start to a window with its data, compiled with Bun, on Linux without a
+              graphics card
+            </span>
           </p>
         </div>
       </div>

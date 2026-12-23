@@ -66,9 +66,17 @@ function Look({ name, choice }: { name: ValueName; choice: ValueChoice }): JSX.E
   return <svg viewBox={`0 0 ${SIZE} ${SIZE}`} aria-hidden='true'>{LOOKS[name](choice)}</svg>;
 }
 
-function Value({ value: { name, label, choices } }: { value: ThemeValue }): JSX.Element {
+function Value(
+  { value: { name, label, choices }, on }: { value: ThemeValue; on: boolean },
+): JSX.Element {
   return (
-    <div class='own__value' data-value={name} role='group' aria-label={label}>
+    <div
+      class='own__value'
+      data-value={name}
+      data-on={on ? '' : undefined}
+      role='group'
+      aria-label={label}
+    >
       <p class='own__name' aria-hidden='true'>
         <span>{label}</span> <b>{choices[0].label}</b>
       </p>
@@ -109,7 +117,7 @@ export function Components(): JSX.Element {
             choices={VALUES.map(({ name, label }) => ({ value: name, label }))}
           />
           <div class='own__values'>
-            {VALUES.map((value) => <Value key={value.name} value={value} />)}
+            {VALUES.map((value, at) => <Value key={value.name} value={value} on={at === 0} />)}
           </div>
           <Words
             label='Kind of component'

@@ -161,7 +161,7 @@ export function Benchmarks(): JSX.Element {
         <Chart name='script' level='h4' title='No JavaScript when nothing needs it'>
           <p>
             This page has no islands, so NetScript sends no script file. Next.js sends{' '}
-            {Math.round(pages.script.rival)} KB of them for the same page.
+            {Math.round(pages.script.rival)} KB with gzip for the same page.
           </p>
         </Chart>
         <h3 class='charts__title'>Cache and cold start</h3>
