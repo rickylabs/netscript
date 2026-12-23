@@ -250,8 +250,19 @@ Deno.test('Pages deploy releases the serial queue within its own finite deadline
   assert(
     Number.isSafeInteger(workflow.utilityBrowserTimeoutMinutes) &&
       workflow.utilityBrowserTimeoutMinutes >= 30,
-    'utility-browser runs reproducibility, apps/docs build, and serial 4-viewport Playwright specs (16–21 min) and needs at least 30 minutes',
+    'utility-browser runs reproducibility, apps/docs build, and the serial Playwright specs of one color scheme (about 13 min) and needs at least 30 minutes',
   );
+});
+
+Deno.test('the browser jobs of Pages cover every color scheme of the docs tests', async () => {
+  const pages = await Deno.readTextFile('.github/workflows/pages.yml');
+  const config = await Deno.readTextFile('tools/fresh-ui-browser/docs.playwright.config.ts');
+  const jobs = /^ +scheme: \[(.+)\]$/m.exec(pages)![1].split(', ');
+  const schemes = /projects: \(\[(.+)\] as const\)/.exec(config)![1].replaceAll("'", '').split(
+    ', ',
+  );
+  assertEquals(jobs, schemes);
+  assert(pages.includes("--project '${{ matrix.scheme }}-*'"));
 });
 
 Deno.test('the private checks read the pages of a pull request and execute nothing from them', async () => {

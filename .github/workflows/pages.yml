@@ -339,12 +339,17 @@ jobs:
           npx playwright install --with-deps chromium
       - run: deno task docs:parity:live --attempts 10
 
+  # Light and dark run side by side. One after the other they came too close to the time limit.
   utility-browser:
-    name: Utility docs browser and style policy
+    name: Utility docs browser and style policy (${{ matrix.scheme }})
     needs: classify
     if: ${{ !cancelled() && (needs.classify.result != 'success' || needs.classify.outputs.needs_pages != 'false') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        scheme: [light, dark]
     permissions:
       contents: read
     steps:
@@ -392,12 +397,12 @@ jobs:
           --cwd tools/fresh-ui-browser
           --output .llm/tmp/gate-receipts/docs-utility-browser/browser.receipt.json
           --child-report test-results/docs/results.json --
-          -- --config docs.playwright.config.ts
+          -- --config docs.playwright.config.ts --project '${{ matrix.scheme }}-*'
       - name: Upload Utility screenshots, axe, traces and command receipt
         if: always()
         uses: actions/upload-artifact@v5
         with:
-          name: docs-utility-browser-${{ github.run_id }}-${{ github.run_attempt }}
+          name: docs-utility-browser-${{ matrix.scheme }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             tools/fresh-ui-browser/test-results/docs/
             tools/fresh-ui-browser/playwright-report/docs/

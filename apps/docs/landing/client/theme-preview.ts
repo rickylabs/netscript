@@ -39,10 +39,6 @@ body { padding: 0; }
 }
 @container (min-width: 800px) and (max-width: 960px) {
   .shop-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-}
-::view-transition-old(root), ::view-transition-new(root) {
-  animation: none;
-  mix-blend-mode: normal;
 }`;
 
 export class ThemePreview {
@@ -89,8 +85,8 @@ export class ThemePreview {
     );
     if (theme !== this.#theme) return;
     if (!isOnScreen(this.#window)) return this.#applyTheme();
-    const { innerWidth: width } = this.#frame.contentWindow!;
-    await openAsCircle(this.#document, () => this.#applyTheme(), { at: [x * width, 0] });
+    const at = [x * this.#window.offsetWidth, 0] as const;
+    await openAsCircle(() => this.#applyTheme(), { at, within: this.#window });
   }
 
   get #document(): Document {

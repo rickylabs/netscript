@@ -184,7 +184,7 @@ button.part__name {
     grid-template-columns: repeat(6, calc(50vw - var(--m) - var(--wall-gap) / 2));
     column-gap: var(--wall-gap);
     height: auto;
-    min-height: 620px;
+    min-height: 632px;
     overflow-x: auto;
     overscroll-behavior-x: contain;
     scroll-snap-type: x mandatory;

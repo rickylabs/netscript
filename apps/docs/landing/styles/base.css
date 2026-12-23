@@ -500,15 +500,21 @@ pre,
   }
 }
 
-/* The scheme changes in a circle, so the two pictures of the page do not fade. */
-::view-transition-old(root),
-::view-transition-new(root) {
+/* A scheme or a theme opens as a circle, so the two pictures of the page do not fade. */
+::view-transition-group(*),
+::view-transition-old(*),
+::view-transition-new(*) {
   animation: none;
   mix-blend-mode: normal;
 }
 
-::view-transition-new(root) {
+::view-transition-new(*) {
   z-index: 2;
+}
+
+/* Only a frame changes. The rest of the page stays live, and its header is above the frame. */
+[data-part-changes] .bar {
+  view-transition-name: bar;
 }
 
 @media (prefers-reduced-motion: reduce) {

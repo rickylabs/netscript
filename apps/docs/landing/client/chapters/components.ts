@@ -137,6 +137,7 @@ function connectValues(
     });
   }
   const showValue = connectNames(section, takeOver);
+  const connectRow = connectKinds(section, takeOver);
 
   /** Pick a few values and a form, as an example. */
   function playExample(wall: ShadowRoot): void {
@@ -180,7 +181,7 @@ function connectValues(
     stages = [...wall.querySelectorAll<HTMLElement>('[data-part-theme]')];
     stages.forEach(dress);
     onScheme(() => stages.forEach(dress));
-    connectKinds(section, wall, takeOver);
+    connectRow(wall);
     whenSeen(host, () => playExample(wall), .45);
   };
 }
@@ -274,30 +275,38 @@ function connectNames(section: HTMLElement, takeOver: () => void): (name: ValueN
   return showValue;
 }
 
-/** On a narrow screen one kind of component is on the screen. */
-function connectKinds(section: HTMLElement, wall: ShadowRoot, takeOver: () => void): void {
-  const kinds = section.querySelector<HTMLElement>('#own-groups')!;
-  const row = wall.querySelector<HTMLElement>('.wall')!;
-  const columns = [...wall.querySelectorAll<HTMLElement>('.panel')];
-  row.addEventListener('pointerdown', takeOver);
-  row.addEventListener('wheel', ({ deltaX }) => {
-    if (deltaX) takeOver();
-  }, { passive: true });
-  kinds.addEventListener('click', ({ target }) => {
-    const button = (target as Element).closest('button');
-    if (!button) return;
-    takeOver();
-    const column = columns.find(({ dataset }) => dataset.group === button.value)!;
-    row.scrollTo({
-      left: column.offsetLeft - columns[0].offsetLeft,
-      behavior: calm.matches ? 'auto' : 'smooth',
+/**
+ * On a narrow screen one kind of component is on the screen. A kind can be picked at once. Returns
+ * how to connect the row of components when it is there.
+ */
+function connectKinds(section: HTMLElement, takeOver: () => void): (wall: ShadowRoot) => void {
+  const buttons = section.querySelectorAll<HTMLButtonElement>('#own-groups button');
+  let picked = '';
+  let show = (kind: string, _behavior: ScrollBehavior): void => press(buttons, kind);
+  for (const { value } of buttons) picked ||= value;
+  const first = picked;
+  for (const button of buttons) {
+    button.addEventListener('click', () => {
+      takeOver();
+      picked = button.value;
+      show(picked, calm.matches ? 'auto' : 'smooth');
     });
-  });
-  row.addEventListener('scroll', () => {
-    const middle = row.scrollLeft + row.clientWidth / 2;
-    const current = columns.findLast(({ offsetLeft }) => offsetLeft < middle) ?? columns[0];
-    press(kinds.querySelectorAll('button'), current.dataset.group!);
-  }, { passive: true });
+  }
+  return (wall) => {
+    const row = wall.querySelector<HTMLElement>('.wall')!;
+    const columns = [...wall.querySelectorAll<HTMLElement>('.panel')];
+    show = (kind, behavior) => {
+      const column = columns.find(({ dataset }) => dataset.group === kind)!;
+      row.scrollTo({ left: column.offsetLeft - columns[0].offsetLeft, behavior });
+    };
+    row.addEventListener('scroll', () => {
+      if (row.scrollLeft) takeOver();
+      const middle = row.scrollLeft + row.clientWidth / 2;
+      const current = columns.findLast(({ offsetLeft }) => offsetLeft < middle) ?? columns[0];
+      press(buttons, current.dataset.group!);
+    }, { passive: true });
+    if (picked !== first) show(picked, 'auto');
+  };
 }
 
 /** A font that does not load leaves the one of the system. */

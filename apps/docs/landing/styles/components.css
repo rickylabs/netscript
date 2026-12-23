@@ -142,6 +142,8 @@
   align-items: center;
   justify-content: space-between;
   gap: 24px;
+  /* The command grows with the example. It has the room for that, so nothing below it moves. */
+  min-height: 70px;
   margin-top: 40px;
 }
 
@@ -259,6 +261,7 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px var(--gut);
   align-items: center;
+  min-height: 93px;
   margin-top: clamp(32px, 3.4vw, 52px);
 }
 
@@ -334,6 +337,8 @@
 
   .river__source {
     grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    min-height: 188px;
     margin-top: 20px;
   }
 }
@@ -361,11 +366,12 @@
 
   .own__wall {
     margin-top: 22px;
-    min-height: 620px;
+    min-height: 632px;
   }
 
   .own__command {
     display: block;
+    min-height: 116px;
   }
 
   .own__command .themes__links {
@@ -443,5 +449,25 @@
 
   .own__value {
     gap: 24px;
+  }
+}
+
+@media (max-width: 479px) {
+  .own__command {
+    min-height: 208px;
+  }
+
+  .river__source {
+    min-height: 234px;
+  }
+}
+
+@media (max-width: 379px) {
+  .own__command {
+    min-height: 231px;
+  }
+
+  .river__source {
+    min-height: 280px;
   }
 }

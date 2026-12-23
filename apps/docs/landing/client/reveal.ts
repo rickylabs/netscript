@@ -1,4 +1,4 @@
-/** A change of a whole document: the new picture opens as a circle from the place of the click. */
+/** What is new opens as a circle: a change of the page, or elements inside a frame. */
 import { calm } from './motion.ts';
 
 /** The page does not wait longer than this for a font, or for the sheet that names it. */
@@ -7,33 +7,104 @@ const SHEET_LIMIT_MS = 4000;
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
+type Point = readonly [x: number, y: number];
+
 export interface CircleOptions {
-  /** Where the circle starts, in pixels of the window of the document. */
-  readonly at: readonly [x: number, y: number];
+  /** Where the circle starts, in pixels of what changes. */
+  readonly at: Point;
+  /** Only this element changes. The rest of the page goes on. */
+  readonly within?: HTMLElement;
   readonly duration?: number;
 }
 
-/** Change `page`, which is this document or the one of a frame. The change can take a moment. */
+const CURVE = 'cubic-bezier(.3,0,.1,1)';
+const DURATION_MS = 640;
+/** The name that `base.css` has for the element of a change. */
+const PART = 'part';
+
+/**
+ * The page can open a change as a circle. A page that stands in a frame can not: a view transition
+ * of a framed document crashes the tab in Chromium 159 when something in it fades at that moment.
+ */
+export function hasCircle(): boolean {
+  return 'startViewTransition' in document && !calm.matches && globalThis.self === globalThis.top;
+}
+
+let current: ViewTransition | undefined;
+let part: HTMLElement | undefined;
+
+/** Name the element that changes, or none, and then the whole page changes. */
+function setPart(element?: HTMLElement): void {
+  part?.style.removeProperty('view-transition-name');
+  part = element;
+  part?.style.setProperty('view-transition-name', PART);
+  document.documentElement.toggleAttribute('data-part-changes', Boolean(part));
+}
+
+/** Change this page, or a frame in it. The change can take a moment. */
 export async function openAsCircle(
-  page: Document,
   change: () => unknown,
-  { at: [x, y], duration = 640 }: CircleOptions,
+  { at, within, duration = DURATION_MS }: CircleOptions,
 ): Promise<void> {
-  if (!page.startViewTransition || calm.matches) return void await change();
-  const { innerWidth, innerHeight } = page.defaultView!;
-  const end = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+  if (!hasCircle()) return void await change();
+  setPart(within);
+  const [x, y] = at;
+  const end = farthest(at, within?.offsetWidth ?? innerWidth, within?.offsetHeight ?? innerHeight);
   const circle = (r: number) => `circle(${r}px at ${x}px ${y}px)`;
-  const { ready } = page.startViewTransition(async () => {
+  const transition = document.startViewTransition(async () => {
     await change();
   });
+  current = transition;
+  void transition.finished.catch(() => {}).then(() => {
+    if (current !== transition) return;
+    current = undefined;
+    setPart();
+  });
   // A browser skips the transition in a hidden tab, and when another one starts. The change stays.
-  await ready.then(() => {
-    page.documentElement.animate({ clipPath: [circle(0), circle(end)] }, {
+  await transition.ready.then(() => {
+    document.documentElement.animate({ clipPath: [circle(0), circle(end)] }, {
       duration,
-      easing: 'cubic-bezier(.3,0,.1,1)',
-      pseudoElement: '::view-transition-new(root)',
+      easing: CURVE,
+      pseudoElement: `::view-transition-new(${within ? PART : 'root'})`,
     });
   }, () => {});
+}
+
+/**
+ * The pictures of a change lie over the page, so a press lands on the document. It ends the change
+ * and goes to the control below.
+ */
+document.addEventListener('click', async ({ target, clientX, clientY }) => {
+  if (!current || target !== document.documentElement) return;
+  current.skipTransition();
+  await current.finished.catch(() => {});
+  document.elementFromPoint(clientX, clientY)?.closest<HTMLElement>('a, button, summary')?.click();
+});
+
+/** Open elements of a frame as one circle, from a place in the window of the frame. */
+export function openElements(elements: readonly Element[], [x, y]: Point): void {
+  if (calm.matches) return;
+  for (const element of elements) {
+    const { innerWidth, innerHeight } = element.ownerDocument.defaultView!;
+    const { left, top, width, height } = element.getBoundingClientRect();
+    // Shares of the element stay right when it has a zoom of its own.
+    const place = `${percent(x - left, width)} ${percent(y - top, height)}`;
+    const end = farthest([x, y], innerWidth, innerHeight);
+    const r = percent(end, Math.hypot(width, height) / Math.SQRT2);
+    element.animate({ clipPath: [`circle(0% at ${place})`, `circle(${r} at ${place})`] }, {
+      duration: DURATION_MS,
+      easing: CURVE,
+    });
+  }
+}
+
+/** The way from a point to the corner of a box that is farthest from it. */
+function farthest([x, y]: Point, width: number, height: number): number {
+  return Math.hypot(Math.max(x, width - x), Math.max(y, height - y));
+}
+
+function percent(part: number, whole: number): string {
+  return `${part / whole * 100}%`;
 }
 
 /** A browser does not draw a frame outside of the window, so a change there has no motion. */
