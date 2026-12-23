@@ -1,0 +1,288 @@
+/**
+ * Multi-provider Better Auth sign-in for finance: email code, scanner-safe magic link,
+ * and email & password sharing one user record and role assignment.
+ */
+import { AsyncLocalStorage } from 'node:async_hooks';
+import {
+  createBetterAuthAuthenticator,
+  createNetscriptBetterAuth,
+} from '@netscript/auth-better-auth';
+import {
+  createNetscriptEmailOtpPlugin,
+  createNetscriptMagicLinkPlugin,
+} from '@netscript/auth-better-auth/passwordless';
+import type { AuthenticatorPort, Principal } from '@netscript/service/auth';
+import { createMemoryRateLimitStore } from '@netscript/service/rate-limit';
+import type { AppDb } from '@database';
+import { type FinanceSignIn, FinanceSignInError } from '../application/accounts.ts';
+import { isLocalHost, isLocalInstallation, type Mail } from './mail.ts';
+
+const MINUTE = 60_000;
+const CODE_MINUTES = 10;
+const MAGIC_MINUTES = 10;
+const SESSION_DAYS = 7;
+const ADDRESS = 'http://sign-in.internal';
+const COOKIE = 'session';
+
+const LIMITS = {
+  code: { limit: 5, windowMs: 15 * MINUTE },
+  codeTry: { limit: 10, windowMs: 15 * MINUTE },
+  magicRequest: { limit: 5, windowMs: 15 * MINUTE },
+  magicVerify: { limit: 10, windowMs: 15 * MINUTE },
+  passwordSignIn: { limit: 10, windowMs: 15 * MINUTE },
+  passwordSignUp: { limit: 5, windowMs: 15 * MINUTE },
+} as const;
+
+type Environment = Readonly<Record<string, string | undefined>>;
+
+/** Resolve the public origin for magic-link confirmation URLs, failing closed if missing in prod. */
+export function resolvePublicAppOrigin(env: Environment): string | undefined {
+  const configured = env.PUBLIC_APP_URL?.trim();
+  if (configured && URL.canParse(configured)) {
+    const parsed = new URL(configured);
+    if (parsed.protocol === 'https:' || (parsed.protocol === 'http:' && isLocalHost(parsed.hostname))) {
+      return parsed.origin;
+    }
+    return undefined;
+  }
+  if (!isLocalInstallation(env)) return undefined;
+  const firstLocal = env.NETSCRIPT_CORS_ORIGINS
+    ?.split(',')
+    .map((origin) => origin.trim())
+    .find((origin) => URL.canParse(origin) && isLocalHost(new URL(origin).hostname));
+  return firstLocal ? new URL(firstLocal).origin : undefined;
+}
+
+export interface FinanceSignInOptions {
+  readonly database: AppDb;
+  readonly mail: Mail;
+  readonly env: Environment;
+  readonly appName: string;
+  readonly key: (purpose: string) => Promise<string>;
+  readonly identify: (userId: string, session: string) => Promise<Principal | undefined>;
+  readonly revokeSession: (session: string) => Promise<void>;
+}
+
+export async function createFinanceSignIn(
+  { database, mail, env, appName, key, identify, revokeSession }: FinanceSignInOptions,
+): Promise<{ readonly signIn: FinanceSignIn; readonly authenticator: AuthenticatorPort }> {
+  const delivery = new AsyncLocalStorage<{ failed: boolean }>();
+  const publicOrigin = resolvePublicAppOrigin(env);
+  const secrets = { resolve: (ref: { kind: string; id?: string }) => key(ref.kind === 'handle' && ref.id ? ref.id : 'unknown') };
+
+  const plugins = [
+    createNetscriptEmailOtpPlugin({
+      transport: mail.transport,
+      onDeliveryOutcome({ outcomeStatus, reasonCode }) {
+        if (outcomeStatus === 'provider_accepted') return;
+        console.error(`The sign-in email was not sent (${reasonCode ?? outcomeStatus}).`);
+        const ctx = delivery.getStore();
+        if (ctx) ctx.failed = true;
+      },
+      from: mail.from,
+      secrets,
+      otpHashPepper: { kind: 'handle', id: 'codes' },
+      digestPepper: { kind: 'handle', id: 'recipients' },
+      expiresInSeconds: CODE_MINUTES * 60,
+      allowAwaitedDispatch: true,
+      renderMessage: ({ otp }) => ({
+        subject: `${otp} is your code for ${appName}`,
+        text: `Your code is ${otp}.\n\nEnter it on the sign-in page of ${appName}. ` +
+          `It works for ${CODE_MINUTES} minutes.\n\n` +
+          'If you did not ask for a code, you can ignore this email.',
+      }),
+    }),
+    createNetscriptMagicLinkPlugin({
+      transport: mail.transport,
+      onDeliveryOutcome({ outcomeStatus, reasonCode }) {
+        if (outcomeStatus === 'provider_accepted') return;
+        console.error(`The magic link email was not sent (${reasonCode ?? outcomeStatus}).`);
+        const ctx = delivery.getStore();
+        if (ctx) ctx.failed = true;
+      },
+      from: mail.from,
+      secrets,
+      digestPepper: { kind: 'handle', id: 'recipients' },
+      expiresInSeconds: MAGIC_MINUTES * 60,
+      dispatchMode: 'awaited',
+      ...(publicOrigin
+        ? { confirmInterstitial: { origin: publicOrigin, path: '/sign-in/magic' } }
+        : {}),
+      renderMessage: ({ actionUrl }) => ({
+        subject: `Sign-in link for ${appName}`,
+        text: `Open this link to sign in to ${appName}:\n\n${actionUrl}\n\n` +
+          `This link works once for ${MAGIC_MINUTES} minutes.`,
+      }),
+    }),
+  ];
+
+  const auth = createNetscriptBetterAuth({
+    space: database.spaces.app,
+    secret: await key('sessions'),
+    baseURL: ADDRESS,
+    telemetry: { enabled: false },
+    betterAuthOptions: {
+      emailAndPassword: { enabled: true },
+      advanced: { useSecureCookies: false, cookies: { session_token: { name: COOKIE } } },
+      session: {
+        expiresIn: SESSION_DAYS * 24 * 60 * 60,
+        disableSessionRefresh: true,
+      },
+      rateLimit: { enabled: false },
+    },
+    plugins,
+  });
+
+  const post = (path: string, body: Record<string, string>) =>
+    auth.handler(
+      new Request(`${ADDRESS}/api/auth${path}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', origin: ADDRESS },
+        body: JSON.stringify(body),
+      }),
+    );
+
+  const limits = createMemoryRateLimitStore({ maxKeys: 10_000 });
+  async function consumeLimit(kind: keyof typeof LIMITS, bucket: string): Promise<void> {
+    const now = Date.now();
+    const { allowed, resetAt } = await limits.consume({
+      key: `${kind}:${bucket.toLowerCase()}`,
+      ...LIMITS[kind],
+      now,
+    });
+    if (allowed) return;
+    throw new FinanceSignInError('too-many-tries', 'Too many attempts. Wait a few minutes.', {
+      retryAfter: Math.max(1, Math.ceil((resetAt - now) / 1000)),
+      limit: LIMITS[kind].limit,
+    });
+  }
+
+  function extractSession(response: Response, invalidMessage: string, field?: string) {
+    if (response.status >= 500) {
+      throw new Error(`Sign-in failed (${response.status}).`);
+    }
+    const cookie = response.headers.getSetCookie().find((value) =>
+      value.startsWith(`${COOKIE}=`)
+    );
+    const location = response.headers.get('location') ?? '';
+    const okStatus = response.ok ||
+      (response.status >= 300 && response.status < 400 && !location.includes('error='));
+    if (!okStatus || !cookie) {
+      throw new FinanceSignInError('invalid-credentials', invalidMessage, undefined, field);
+    }
+    return {
+      accessToken: decodeURIComponent(cookie.slice(COOKIE.length + 1).split(';')[0]!),
+      expiresAt: new Date(Date.now() + SESSION_DAYS * 24 * 60 * MINUTE).toISOString(),
+    };
+  }
+
+  const sessions = createBetterAuthAuthenticator({ auth });
+
+  return {
+    signIn: {
+      async requestCode(email) {
+        if (mail.mode === 'off') {
+          throw new FinanceSignInError('unavailable', 'This app cannot send email yet.');
+        }
+        await consumeLimit('code', email);
+        const sent = { failed: false };
+        const response = await delivery.run(
+          sent,
+          () => post('/email-otp/send-verification-otp', { email, type: 'sign-in' }),
+        );
+        if (!response.ok) throw new Error(`The code was not created (${response.status}).`);
+        if (sent.failed) {
+          throw new FinanceSignInError('unavailable', 'The email could not be sent. Try again later.');
+        }
+        return { expiresInMinutes: CODE_MINUTES };
+      },
+
+      async signInCode(email, code) {
+        await consumeLimit('codeTry', email);
+        const response = await post('/sign-in/email-otp', { email, otp: code });
+        return extractSession(response, 'The code is wrong or has expired.', 'code');
+      },
+
+      async requestMagicLink(email) {
+        if (mail.mode === 'off') {
+          throw new FinanceSignInError('unavailable', 'This app cannot send email yet.');
+        }
+        if (!publicOrigin) {
+          throw new FinanceSignInError(
+            'unavailable',
+            'PUBLIC_APP_URL is not configured for magic links.',
+          );
+        }
+        await consumeLimit('magicRequest', email);
+        const sent = { failed: false };
+        const response = await delivery.run(
+          sent,
+          () => post('/sign-in/magic-link', { email, callbackURL: '/overview' }),
+        );
+        if (!response.ok) throw new Error(`The magic link was not created (${response.status}).`);
+        if (sent.failed) {
+          throw new FinanceSignInError('unavailable', 'The email could not be sent. Try again later.');
+        }
+        return { expiresInMinutes: MAGIC_MINUTES };
+      },
+
+      async verifyMagicLink(token) {
+        await consumeLimit('magicVerify', 'global');
+        const response = await auth.handler(
+          new Request(
+            `${ADDRESS}/api/auth/magic-link/verify?token=${encodeURIComponent(token)}`,
+            { method: 'GET', headers: { origin: ADDRESS } },
+          ),
+        );
+        return extractSession(response, 'This sign-in link is invalid or has expired.', 'token');
+      },
+
+      async signInPassword(email, password) {
+        await consumeLimit('passwordSignIn', email);
+        const response = await post('/sign-in/email', { email, password });
+        return extractSession(response, 'Email or password is incorrect.', 'password');
+      },
+
+      async signUpPassword(name, email, password) {
+        await consumeLimit('passwordSignUp', email);
+        const response = await post('/sign-up/email', { name, email, password });
+        if (response.status === 422 || response.status === 409) {
+          throw new FinanceSignInError(
+            'conflict',
+            'An account with this email already exists. Sign in instead.',
+            undefined,
+            'email',
+          );
+        }
+        return extractSession(response, 'Account could not be created.', 'email');
+      },
+
+      async signOut(session) {
+        await revokeSession(session);
+      },
+    },
+
+    authenticator: {
+      async authenticate(request) {
+        const token = request.header('authorization')?.match(/^Bearer ([\w.+/=-]+)$/i)?.[1];
+        if (!token) return { ok: false, reason: 'session_missing' };
+        const headers = new Headers({ cookie: `${COOKIE}=${encodeURIComponent(token)}` });
+        const result = await sessions.authenticate({
+          method: request.method,
+          path: request.path,
+          header: (name) => headers.get(name) ?? undefined,
+          headers: () => headers,
+          cookie: () => undefined,
+        });
+        if (!result.ok) {
+          if (result.reason === 'better_auth_session_missing') return result;
+          console.error('The session could not be read', result.reason);
+          throw new Error('The session could not be read.');
+        }
+        const { subject, claims } = result.principal;
+        const principal = await identify(subject, String(claims.sessionId));
+        return principal ? { ok: true, principal } : { ok: false, reason: 'account_missing' };
+      },
+    },
+  };
+}

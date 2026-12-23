@@ -1,0 +1,57 @@
+/** Overview financial report (permission-gated sections) and append-only audit log reads. */
+import type {
+  AuditEntry,
+  OverviewReport,
+  ReportDays,
+} from '../../../../contracts/versions/v1/finance.contract.ts';
+import { hasPermission } from '../domain/permissions.ts';
+import type { FinanceActor } from './accounts.ts';
+
+export interface AuditListFilter {
+  readonly action?: string;
+  readonly entityType?: string;
+  readonly search?: string;
+  readonly limit: number;
+}
+
+/** Append-only audit read port: zero update or delete operations exist by contract. */
+export interface AuditReadStore {
+  list(filter: AuditListFilter): Promise<readonly AuditEntry[]>;
+}
+
+export interface ReportStore {
+  overview(options: {
+    readonly days: ReportDays;
+    readonly includeInvoiceBreakdown: boolean;
+    readonly includeExpenseBreakdown: boolean;
+    readonly includePendingApprovals: boolean;
+    readonly includeRecentAudit: boolean;
+    readonly now: Date;
+  }): Promise<OverviewReport>;
+}
+
+export function createReports(
+  reports: ReportStore,
+  audit: AuditReadStore,
+  now: () => Date = () => new Date(),
+) {
+  return {
+    overview(actor: FinanceActor, days: ReportDays): Promise<OverviewReport> {
+      const canReadExpenses = hasPermission(actor.permissions, 'expenses.read');
+      return reports.overview({
+        days,
+        includeInvoiceBreakdown: hasPermission(actor.permissions, 'invoices.read'),
+        includeExpenseBreakdown: canReadExpenses,
+        includePendingApprovals: canReadExpenses,
+        includeRecentAudit: hasPermission(actor.permissions, 'audit.read'),
+        now: now(),
+      });
+    },
+
+    listAudit(filter: AuditListFilter): Promise<readonly AuditEntry[]> {
+      return audit.list(filter);
+    },
+  };
+}
+
+export type Reports = ReturnType<typeof createReports>;

@@ -1,0 +1,800 @@
+/** Finance contract, version 1. The boundary between the finance service and its callers. */
+import { implement } from '@orpc/server';
+import { accessMeta, baseContract, routeMeta } from '@netscript/contracts';
+import { z } from 'zod';
+
+const id = z.int32().positive();
+const count = z.number().int().nonnegative();
+const cents = z.number().int().positive().max(1_000_000_000);
+const nonNegCents = z.number().int().nonnegative().max(1_000_000_000);
+const aggregateCents = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
+const text = (max: number) => z.string().trim().min(1).max(max).regex(/^[^\0]+$/);
+const optionalText = (max: number) => z.string().trim().max(max).regex(/^[^\0]*$/);
+const CurrencySchema = z.string().trim().toUpperCase().regex(/^[A-Z]{3}$/);
+const IsoDateSchema = z.iso.date();
+
+export const EmailSchema = z.email().max(254).toLowerCase();
+export const SignInCodeSchema = z.string().regex(/^\d{6}$/);
+export const PasswordSchema = z.string().min(8).max(128);
+export const MagicTokenSchema = z.string().trim().min(16).max(512);
+
+export const FINANCE_PERMISSIONS = [
+  'overview.read',
+  'invoices.read',
+  'invoices.write',
+  'expenses.read',
+  'expenses.submit',
+  'expenses.approve',
+  'payments.read',
+  'payments.write',
+  'imports.read',
+  'imports.run',
+  'exports.run',
+  'audit.read',
+  'team.read',
+  'roles.manage',
+  'webhooks.read',
+  'webhooks.manage',
+] as const;
+export const FinancePermissionSchema = z.enum(FINANCE_PERMISSIONS);
+
+export const invoiceStatuses = ['draft', 'issued', 'paid', 'void'] as const;
+export const InvoiceStatusSchema = z.enum(invoiceStatuses);
+export const InvoiceDisplayStatusSchema = z.enum(['draft', 'issued', 'overdue', 'paid', 'void']);
+
+export const expenseStatuses = [
+  'submitted',
+  'awaiting_approval',
+  'approved',
+  'rejected',
+  'paid',
+] as const;
+export const ExpenseStatusSchema = z.enum(expenseStatuses);
+
+export const paymentDirections = ['inbound', 'outbound'] as const;
+export const PaymentDirectionSchema = z.enum(paymentDirections);
+
+export const paymentMethods = ['bank_transfer', 'card', 'wire', 'check'] as const;
+export const PaymentMethodSchema = z.enum(paymentMethods);
+
+export const importKinds = ['invoices', 'expenses'] as const;
+export const ImportKindSchema = z.enum(importKinds);
+
+export const importStatuses = [
+  'queued',
+  'running',
+  'completed',
+  'completed_with_errors',
+  'failed',
+] as const;
+export const ImportStatusSchema = z.enum(importStatuses);
+
+export const exportKinds = ['invoices', 'expenses', 'payments', 'audit_logs'] as const;
+export const ExportKindSchema = z.enum(exportKinds);
+
+export const exportStatuses = ['queued', 'running', 'completed', 'failed'] as const;
+export const ExportStatusSchema = z.enum(exportStatuses);
+
+export const webhookEvents = [
+  'invoice.issued',
+  'invoice.paid',
+  'expense.submitted',
+  'expense.approved',
+  'expense.rejected',
+  'payment.recorded',
+  'role.updated',
+  'import.completed',
+] as const;
+export const WebhookEventSchema = z.enum(webhookEvents);
+
+export const webhookDeliveryStatuses = ['pending', 'sending', 'delivered', 'failed'] as const;
+export const WebhookDeliveryStatusSchema = z.enum(webhookDeliveryStatuses);
+
+export const reportDays = [30, 90, 180] as const;
+export const ReportDaysSchema = z.literal(reportDays);
+
+export const SessionResultSchema = z.object({
+  accessToken: z.string(),
+  expiresAt: z.iso.datetime(),
+});
+
+export const RoleSchema = z.object({
+  id,
+  slug: z.string(),
+  name: z.string(),
+  description: z.string(),
+  isSystem: z.boolean(),
+  permissions: z.array(FinancePermissionSchema),
+  memberCount: count,
+  createdAt: z.iso.datetime(),
+  updatedAt: z.iso.datetime(),
+});
+
+export const AccountSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  email: z.string(),
+  emailVerified: z.boolean(),
+  providers: z.array(z.string()),
+  organizationName: z.string(),
+  reportingCurrency: CurrencySchema,
+  role: z.object({
+    id,
+    slug: z.string(),
+    name: z.string(),
+    isSystem: z.boolean(),
+  }).nullable(),
+  permissions: z.array(FinancePermissionSchema),
+});
+
+export const TeamMemberSchema = z.object({
+  userId: z.string(),
+  name: z.string(),
+  email: z.string(),
+  emailVerified: z.boolean(),
+  providers: z.array(z.string()),
+  roleId: id,
+  roleSlug: z.string(),
+  roleName: z.string(),
+  joinedAt: z.iso.datetime(),
+});
+
+export const TeamInvitationSchema = z.object({
+  id,
+  email: z.string(),
+  roleId: id,
+  roleName: z.string(),
+  expiresAt: z.iso.datetime(),
+  createdAt: z.iso.datetime(),
+});
+
+export const InvoiceLineInputSchema = z.object({
+  description: text(200),
+  quantity: z.number().int().positive().max(100_000),
+  unitPriceCents: cents,
+});
+
+export const InvoiceLineSchema = InvoiceLineInputSchema.extend({
+  id,
+  position: count,
+  lineTotalCents: cents,
+});
+
+export const InvoiceSchema = z.object({
+  id,
+  number: z.string(),
+  customerName: z.string(),
+  customerEmail: z.string(),
+  currency: CurrencySchema,
+  status: InvoiceStatusSchema,
+  isOverdue: z.boolean(),
+  displayStatus: InvoiceDisplayStatusSchema,
+  subtotalCents: nonNegCents,
+  taxCents: nonNegCents,
+  totalCents: nonNegCents,
+  paidCents: nonNegCents,
+  balanceCents: nonNegCents,
+  issuedAt: z.iso.datetime().nullable(),
+  dueDate: IsoDateSchema,
+  notes: z.string().nullable(),
+  createdById: z.string(),
+  createdAt: z.iso.datetime(),
+  updatedAt: z.iso.datetime(),
+});
+
+export const PaymentSchema = z.object({
+  id,
+  direction: PaymentDirectionSchema,
+  invoiceId: id.nullable(),
+  invoiceNumber: z.string().nullable(),
+  expenseId: id.nullable(),
+  expenseTitle: z.string().nullable(),
+  amountCents: cents,
+  currency: CurrencySchema,
+  method: PaymentMethodSchema,
+  reference: z.string(),
+  paidAt: z.iso.datetime(),
+  recordedById: z.string(),
+  recordedByName: z.string(),
+  createdAt: z.iso.datetime(),
+});
+
+export const InvoiceDetailSchema = InvoiceSchema.extend({
+  lines: z.array(InvoiceLineSchema),
+  payments: z.array(PaymentSchema),
+});
+
+export const ExpenseApprovalStepSchema = z.object({
+  id,
+  step: z.string(),
+  status: z.string(),
+  actorUserId: z.string().nullable(),
+  note: z.string().nullable(),
+  recordedAt: z.iso.datetime(),
+});
+
+export const ExpenseSchema = z.object({
+  id,
+  title: z.string(),
+  category: z.string(),
+  merchant: z.string(),
+  amountCents: cents,
+  currency: CurrencySchema,
+  status: ExpenseStatusSchema,
+  incurredOn: IsoDateSchema,
+  notes: z.string().nullable(),
+  submittedById: z.string(),
+  submittedByName: z.string(),
+  decidedById: z.string().nullable(),
+  decidedByName: z.string().nullable(),
+  decidedAt: z.iso.datetime().nullable(),
+  decisionNote: z.string().nullable(),
+  sagaCorrelationId: z.string().nullable(),
+  sagaCompletedAt: z.iso.datetime().nullable(),
+  createdAt: z.iso.datetime(),
+  updatedAt: z.iso.datetime(),
+});
+
+export const ExpenseDetailSchema = ExpenseSchema.extend({
+  approvals: z.array(ExpenseApprovalStepSchema),
+  payments: z.array(PaymentSchema),
+});
+
+export const ImportBatchSchema = z.object({
+  id,
+  kind: ImportKindSchema,
+  fileName: z.string(),
+  status: ImportStatusSchema,
+  totalRows: count,
+  processedRows: count,
+  importedCount: count,
+  rejectedCount: count,
+  attemptCount: count,
+  createdById: z.string(),
+  createdByName: z.string(),
+  createdAt: z.iso.datetime(),
+  completedAt: z.iso.datetime().nullable(),
+});
+
+export const ImportRowSchema = z.object({
+  batchId: id,
+  rowNumber: z.number().int().positive(),
+  status: z.enum(['imported', 'rejected']),
+  rawLine: z.string(),
+  errorMessage: z.string().nullable(),
+  entityId: id.nullable(),
+  processedAt: z.iso.datetime(),
+});
+
+export const ImportBatchDetailSchema = ImportBatchSchema.extend({
+  rows: z.array(ImportRowSchema),
+});
+
+export const ExportJobSchema = z.object({
+  id,
+  kind: ExportKindSchema,
+  status: ExportStatusSchema,
+  rowCount: count,
+  errorMessage: z.string().nullable(),
+  createdById: z.string(),
+  createdByName: z.string(),
+  createdAt: z.iso.datetime(),
+  completedAt: z.iso.datetime().nullable(),
+});
+
+export const AuditEntrySchema = z.object({
+  id,
+  occurredAt: z.iso.datetime(),
+  actorUserId: z.string(),
+  actorName: z.string(),
+  actorEmail: z.string(),
+  action: z.string(),
+  entityType: z.string(),
+  entityId: z.string(),
+  summary: z.string(),
+  details: z.record(z.string(), z.unknown()),
+});
+
+export const WebhookEndpointSchema = z.object({
+  id,
+  name: z.string(),
+  url: z.string(),
+  secretPreview: z.string(),
+  events: z.array(WebhookEventSchema),
+  active: z.boolean(),
+  isLocalDemo: z.boolean(),
+  createdAt: z.iso.datetime(),
+  updatedAt: z.iso.datetime(),
+});
+
+export const WebhookDeliverySchema = z.object({
+  id,
+  deliveryKey: z.string(),
+  webhookId: id,
+  webhookName: z.string(),
+  eventType: z.string(),
+  status: WebhookDeliveryStatusSchema,
+  attempts: count,
+  lastStatusCode: z.number().int().nullable(),
+  lastError: z.string().nullable(),
+  signatureVerified: z.boolean(),
+  nextAttemptAt: z.iso.datetime(),
+  deliveredAt: z.iso.datetime().nullable(),
+  createdAt: z.iso.datetime(),
+});
+
+const compared = <Value extends z.ZodType>(value: Value) => z.object({ value, before: value });
+
+export const OverviewReportSchema = z.object({
+  days: ReportDaysSchema,
+  reportingCurrency: CurrencySchema,
+  mixedCurrencies: z.array(CurrencySchema),
+  from: z.iso.datetime(),
+  to: z.iso.datetime(),
+  invoicedCents: compared(aggregateCents),
+  collectedCents: compared(aggregateCents),
+  openReceivablesCents: aggregateCents,
+  overdueInvoiceCount: count,
+  pendingApprovalCount: count,
+  pendingApprovalCents: aggregateCents,
+  cashflowSeries: z.array(z.object({
+    bucket: IsoDateSchema,
+    invoicedCents: aggregateCents,
+    collectedCents: aggregateCents,
+  })),
+  expensesByCategory: z.array(z.object({
+    category: z.string(),
+    amountCents: aggregateCents,
+  })),
+  topCustomers: z.array(z.object({
+    customerName: z.string(),
+    totalCents: aggregateCents,
+  })),
+  pendingApprovals: z.array(ExpenseSchema).nullable(),
+  recentAudit: z.array(AuditEntrySchema).nullable(),
+});
+
+export type FinancePermission = z.infer<typeof FinancePermissionSchema>;
+export type InvoiceStatus = z.infer<typeof InvoiceStatusSchema>;
+export type InvoiceDisplayStatus = z.infer<typeof InvoiceDisplayStatusSchema>;
+export type ExpenseStatus = z.infer<typeof ExpenseStatusSchema>;
+export type PaymentDirection = z.infer<typeof PaymentDirectionSchema>;
+export type PaymentMethod = z.infer<typeof PaymentMethodSchema>;
+export type ImportKind = z.infer<typeof ImportKindSchema>;
+export type ImportStatus = z.infer<typeof ImportStatusSchema>;
+export type ExportKind = z.infer<typeof ExportKindSchema>;
+export type ExportStatus = z.infer<typeof ExportStatusSchema>;
+export type WebhookEvent = z.infer<typeof WebhookEventSchema>;
+export type WebhookDeliveryStatus = z.infer<typeof WebhookDeliveryStatusSchema>;
+export type ReportDays = z.infer<typeof ReportDaysSchema>;
+export type Role = z.infer<typeof RoleSchema>;
+export type Account = z.infer<typeof AccountSchema>;
+export type TeamMember = z.infer<typeof TeamMemberSchema>;
+export type TeamInvitation = z.infer<typeof TeamInvitationSchema>;
+export type InvoiceLineInput = z.infer<typeof InvoiceLineInputSchema>;
+export type Invoice = z.infer<typeof InvoiceSchema>;
+export type InvoiceDetail = z.infer<typeof InvoiceDetailSchema>;
+export type Payment = z.infer<typeof PaymentSchema>;
+export type Expense = z.infer<typeof ExpenseSchema>;
+export type ExpenseDetail = z.infer<typeof ExpenseDetailSchema>;
+export type ImportBatch = z.infer<typeof ImportBatchSchema>;
+export type ImportRow = z.infer<typeof ImportRowSchema>;
+export type ImportBatchDetail = z.infer<typeof ImportBatchDetailSchema>;
+export type ExportJob = z.infer<typeof ExportJobSchema>;
+export type AuditEntry = z.infer<typeof AuditEntrySchema>;
+export type WebhookEndpoint = z.infer<typeof WebhookEndpointSchema>;
+export type WebhookDelivery = z.infer<typeof WebhookDeliverySchema>;
+export type OverviewReport = z.infer<typeof OverviewReportSchema>;
+
+const financeBase = baseContract.errors({
+  CONFLICT: { status: 409, message: 'Conflict' },
+});
+
+const open = { access: { authentication: 'none' } } as const;
+const signedIn = {
+  access: { authentication: 'required', authorization: { roles: ['user'] } },
+} as const;
+const internal = { access: { authentication: 'required', audience: 'internal' } } as const;
+
+export const FinanceContractV1 = {
+  health: {
+    check: financeBase.meta(routeMeta({ method: 'GET', path: '/finance/health' }))
+      .meta(accessMeta(open.access))
+      .output(z.object({
+        status: z.enum(['healthy', 'unhealthy', 'degraded']),
+        service: z.string(),
+        version: z.string(),
+        timestamp: z.iso.datetime(),
+        uptime: count.optional(),
+      })),
+  },
+  account: {
+    requestCode: financeBase.meta(routeMeta({ method: 'POST', path: '/finance/account/code' }))
+      .meta(accessMeta(open.access))
+      .input(z.object({ email: EmailSchema }))
+      .output(z.object({ expiresInMinutes: count })),
+    signInCode: financeBase.meta(routeMeta({ method: 'POST', path: '/finance/account/session' }))
+      .meta(accessMeta(open.access))
+      .input(z.object({ email: EmailSchema, code: SignInCodeSchema }))
+      .output(SessionResultSchema),
+    requestMagicLink: financeBase
+      .meta(routeMeta({ method: 'POST', path: '/finance/account/magic-link' }))
+      .meta(accessMeta(open.access))
+      .input(z.object({ email: EmailSchema }))
+      .output(z.object({ expiresInMinutes: count })),
+    verifyMagicLink: financeBase
+      .meta(routeMeta({ method: 'POST', path: '/finance/account/magic-link/verify' }))
+      .meta(accessMeta(open.access))
+      .input(z.object({ token: MagicTokenSchema }))
+      .output(SessionResultSchema),
+    signInPassword: financeBase
+      .meta(routeMeta({ method: 'POST', path: '/finance/account/password/sign-in' }))
+      .meta(accessMeta(open.access))
+      .input(z.object({ email: EmailSchema, password: PasswordSchema }))
+      .output(SessionResultSchema),
+    signUpPassword: financeBase
+      .meta(routeMeta({ method: 'POST', path: '/finance/account/password/sign-up' }))
+      .meta(accessMeta(open.access))
+      .input(z.object({ name: text(120), email: EmailSchema, password: PasswordSchema }))
+      .output(SessionResultSchema),
+    signOut: financeBase.meta(routeMeta({ method: 'DELETE', path: '/finance/account/session' }))
+      .meta(accessMeta(signedIn.access))
+      .output(z.object({ signedOut: z.literal(true) })),
+    get: financeBase.meta(routeMeta({ method: 'GET', path: '/finance/account' }))
+      .meta(accessMeta(signedIn.access))
+      .output(AccountSchema),
+  },
+  reports: {
+    overview: financeBase.meta(routeMeta({ method: 'GET', path: '/finance/reports/overview' }))
+      .meta(accessMeta(signedIn.access))
+      .input(z.object({ days: ReportDaysSchema.default(30) }))
+      .output(OverviewReportSchema),
+  },
+  invoices: {
+    list: financeBase.meta(routeMeta({ method: 'GET', path: '/finance/invoices' }))
+      .meta(accessMeta(signedIn.access))
+      .input(z.object({
+        status: InvoiceDisplayStatusSchema.optional(),
+        search: optionalText(120).optional(),
+      }))
+      .output(z.object({ data: z.array(InvoiceSchema) })),
+    get: financeBase.meta(routeMeta({ method: 'GET', path: '/finance/invoices/{invoiceId}' }))
+      .meta(accessMeta(signedIn.access))
+      .input(z.object({ invoiceId: id }))
+      .output(InvoiceDetailSchema),
+    create: financeBase.meta(routeMeta({ method: 'POST', path: '/finance/invoices' }))
+      .meta(accessMeta(signedIn.access))
+      .input(z.object({
+        number: text(40).optional(),
+        customerName: text(160),
+        customerEmail: EmailSchema,
+        currency: CurrencySchema.default('USD'),
+        dueDate: IsoDateSchema,
+        taxCents: nonNegCents.default(0),
+        notes: optionalText(500).optional(),
+        lines: z.array(InvoiceLineInputSchema).min(1).max(25),
+      }))
+      .output(InvoiceDetailSchema),
+    issue: financeBase.meta(routeMeta({ method: 'POST', path: '/finance/invoices/{invoiceId}/issue' }))
+      .meta(accessMeta(signedIn.access))
+      .input(z.object({ invoiceId: id }))
+      .output(InvoiceDetailSchema),
+    void: financeBase.meta(routeMeta({ method: 'POST', path: '/finance/invoices/{invoiceId}/void' }))
+      .meta(accessMeta(signedIn.access))
+      .input(z.object({ invoiceId: id, reason: optionalText(300).optional() }))
+      .output(InvoiceDetailSchema),
+  },
+  expenses: {
+    list: financeBase.meta(routeMeta({ method: 'GET', path: '/finance/expenses' }))
+      .meta(accessMeta(signedIn.access))
+      .input(z.object({
+        status: ExpenseStatusSchema.optional(),
+        search: optionalText(120).optional(),
+      }))
+      .output(z.object({ data: z.array(ExpenseSchema) })),
+    get: financeBase.meta(routeMeta({ method: 'GET', path: '/finance/expenses/{expenseId}' }))
+      .meta(accessMeta(signedIn.access))
+      .input(z.object({ expenseId: id }))
+      .output(ExpenseDetailSchema),
+    submit: financeBase.meta(routeMeta({ method: 'POST', path: '/finance/expenses' }))
+      .meta(accessMeta(signedIn.access))
+      .input(z.object({
+        title: text(160),
+        category: text(60),
+        merchant: text(160),
+        amountCents: cents,
+        currency: CurrencySchema.default('USD'),
+        incurredOn: IsoDateSchema,
+        notes: optionalText(500).optional(),
+      }))
+      .output(ExpenseDetailSchema),
+    decide: financeBase
+      .meta(routeMeta({ method: 'POST', path: '/finance/expenses/{expenseId}/decision' }))
+      .meta(accessMeta(signedIn.access))
+      .input(z.object({
+        expenseId: id,
+        decision: z.enum(['approved', 'rejected']),
+        note: optionalText(400).optional(),
+      }))
+      .output(ExpenseDetailSchema),
+  },
+  payments: {
+    list: financeBase.meta(routeMeta({ method: 'GET', path: '/finance/payments' }))
+      .meta(accessMeta(signedIn.access))
+      .input(z.object({ direction: PaymentDirectionSchema.optional() }))
+      .output(z.object({ data: z.array(PaymentSchema) })),
+    record: financeBase.meta(routeMeta({ method: 'POST', path: '/finance/payments' }))
+      .meta(accessMeta(signedIn.access))
+      .input(z.object({
+        direction: PaymentDirectionSchema,
+        invoiceId: id.optional(),
+        expenseId: id.optional(),
+        amountCents: cents,
+        method: PaymentMethodSchema,
+        reference: text(120),
+        paidAt: z.iso.datetime().optional(),
+      }))
+      .output(PaymentSchema),
+  },
+  imports: {
+    list: financeBase.meta(routeMeta({ method: 'GET', path: '/finance/imports' }))
+      .meta(accessMeta(signedIn.access))
+      .output(z.object({ data: z.array(ImportBatchSchema) })),
+    get: financeBase.meta(routeMeta({ method: 'GET', path: '/finance/imports/{batchId}' }))
+      .meta(accessMeta(signedIn.access))
+      .input(z.object({ batchId: id }))
+      .output(ImportBatchDetailSchema),
+    create: financeBase.meta(routeMeta({ method: 'POST', path: '/finance/imports' }))
+      .meta(accessMeta(signedIn.access))
+      .input(z.object({
+        kind: ImportKindSchema,
+        fileName: text(180),
+        csv: z.string().min(1).max(512 * 1024),
+      }))
+      .output(ImportBatchSchema),
+    retry: financeBase.meta(routeMeta({ method: 'POST', path: '/finance/imports/{batchId}/retry' }))
+      .meta(accessMeta(signedIn.access))
+      .input(z.object({ batchId: id }))
+      .output(ImportBatchSchema),
+  },
+  exports: {
+    list: financeBase.meta(routeMeta({ method: 'GET', path: '/finance/exports' }))
+      .meta(accessMeta(signedIn.access))
+      .output(z.object({ data: z.array(ExportJobSchema) })),
+    create: financeBase.meta(routeMeta({ method: 'POST', path: '/finance/exports' }))
+      .meta(accessMeta(signedIn.access))
+      .input(z.object({ kind: ExportKindSchema }))
+      .output(ExportJobSchema),
+    download: financeBase
+      .meta(routeMeta({ method: 'GET', path: '/finance/exports/{exportId}/download' }))
+      .meta(accessMeta(signedIn.access))
+      .input(z.object({ exportId: id }))
+      .output(z.object({
+        id,
+        kind: ExportKindSchema,
+        fileName: z.string(),
+        csv: z.string(),
+      })),
+  },
+  audit: {
+    list: financeBase.meta(routeMeta({ method: 'GET', path: '/finance/audit' }))
+      .meta(accessMeta(signedIn.access))
+      .input(z.object({
+        action: optionalText(80).optional(),
+        entityType: optionalText(64).optional(),
+        search: optionalText(120).optional(),
+        limit: z.number().int().min(1).max(200).default(100),
+      }))
+      .output(z.object({ data: z.array(AuditEntrySchema) })),
+  },
+  roles: {
+    list: financeBase.meta(routeMeta({ method: 'GET', path: '/finance/roles' }))
+      .meta(accessMeta(signedIn.access))
+      .output(z.object({ data: z.array(RoleSchema) })),
+    create: financeBase.meta(routeMeta({ method: 'POST', path: '/finance/roles' }))
+      .meta(accessMeta(signedIn.access))
+      .input(z.object({
+        name: text(80),
+        description: text(240),
+        permissions: z.array(FinancePermissionSchema).min(1),
+      }))
+      .output(RoleSchema),
+    update: financeBase.meta(routeMeta({ method: 'PUT', path: '/finance/roles/{roleId}' }))
+      .meta(accessMeta(signedIn.access))
+      .input(z.object({
+        roleId: id,
+        name: text(80),
+        description: text(240),
+        permissions: z.array(FinancePermissionSchema).min(1),
+      }))
+      .output(RoleSchema),
+    remove: financeBase.meta(routeMeta({ method: 'DELETE', path: '/finance/roles/{roleId}' }))
+      .meta(accessMeta(signedIn.access))
+      .input(z.object({ roleId: id }))
+      .output(z.object({ removed: z.literal(true) })),
+  },
+  team: {
+    list: financeBase.meta(routeMeta({ method: 'GET', path: '/finance/team' }))
+      .meta(accessMeta(signedIn.access))
+      .output(z.object({
+        members: z.array(TeamMemberSchema),
+        invitations: z.array(TeamInvitationSchema),
+      })),
+    assignRole: financeBase
+      .meta(routeMeta({ method: 'PUT', path: '/finance/team/members/{userId}/role' }))
+      .meta(accessMeta(signedIn.access))
+      .input(z.object({ userId: text(191), roleId: id }))
+      .output(TeamMemberSchema),
+    invite: financeBase.meta(routeMeta({ method: 'POST', path: '/finance/team/invitations' }))
+      .meta(accessMeta(signedIn.access))
+      .input(z.object({ email: EmailSchema, roleId: id }))
+      .output(TeamInvitationSchema),
+    revokeInvitation: financeBase
+      .meta(routeMeta({ method: 'DELETE', path: '/finance/team/invitations/{invitationId}' }))
+      .meta(accessMeta(signedIn.access))
+      .input(z.object({ invitationId: id }))
+      .output(z.object({ revoked: z.literal(true) })),
+    remove: financeBase.meta(routeMeta({ method: 'DELETE', path: '/finance/team/members/{userId}' }))
+      .meta(accessMeta(signedIn.access))
+      .input(z.object({ userId: text(191) }))
+      .output(z.object({ removed: z.literal(true) })),
+  },
+  webhooks: {
+    list: financeBase.meta(routeMeta({ method: 'GET', path: '/finance/webhooks' }))
+      .meta(accessMeta(signedIn.access))
+      .output(z.object({ data: z.array(WebhookEndpointSchema) })),
+    deliveries: financeBase
+      .meta(routeMeta({ method: 'GET', path: '/finance/webhooks/deliveries' }))
+      .meta(accessMeta(signedIn.access))
+      .input(z.object({ webhookId: id.optional(), limit: z.number().int().min(1).max(100).default(50) }))
+      .output(z.object({ data: z.array(WebhookDeliverySchema) })),
+    create: financeBase.meta(routeMeta({ method: 'POST', path: '/finance/webhooks' }))
+      .meta(accessMeta(signedIn.access))
+      .input(z.object({
+        name: text(120),
+        url: text(500),
+        events: z.array(WebhookEventSchema).min(1),
+      }))
+      .output(WebhookEndpointSchema),
+    update: financeBase.meta(routeMeta({ method: 'PUT', path: '/finance/webhooks/{webhookId}' }))
+      .meta(accessMeta(signedIn.access))
+      .input(z.object({
+        webhookId: id,
+        name: text(120),
+        url: text(500).optional(),
+        events: z.array(WebhookEventSchema).min(1),
+        active: z.boolean(),
+      }))
+      .output(WebhookEndpointSchema),
+    remove: financeBase.meta(routeMeta({ method: 'DELETE', path: '/finance/webhooks/{webhookId}' }))
+      .meta(accessMeta(signedIn.access))
+      .input(z.object({ webhookId: id }))
+      .output(z.object({ removed: z.literal(true) })),
+    revealSecret: financeBase
+      .meta(routeMeta({ method: 'POST', path: '/finance/webhooks/{webhookId}/secret' }))
+      .meta(accessMeta(signedIn.access))
+      .input(z.object({ webhookId: id }))
+      .output(z.object({ webhookId: id, secret: z.string() })),
+    rotateSecret: financeBase
+      .meta(routeMeta({ method: 'POST', path: '/finance/webhooks/{webhookId}/rotate-secret' }))
+      .meta(accessMeta(signedIn.access))
+      .input(z.object({ webhookId: id }))
+      .output(z.object({ webhookId: id, secret: z.string(), secretPreview: z.string() })),
+    sendTest: financeBase
+      .meta(routeMeta({ method: 'POST', path: '/finance/webhooks/{webhookId}/test' }))
+      .meta(accessMeta(signedIn.access))
+      .input(z.object({ webhookId: id }))
+      .output(WebhookDeliverySchema),
+    retryDelivery: financeBase
+      .meta(routeMeta({ method: 'POST', path: '/finance/webhooks/deliveries/{deliveryId}/retry' }))
+      .meta(accessMeta(signedIn.access))
+      .input(z.object({ deliveryId: id }))
+      .output(WebhookDeliverySchema),
+  },
+  internal: {
+    getExpense: financeBase
+      .meta(routeMeta({ method: 'GET', path: '/finance/internal/expenses/{expenseId}' }))
+      .meta(accessMeta(internal.access))
+      .input(z.object({ expenseId: id }))
+      .output(ExpenseSchema.nullable()),
+    advanceExpense: financeBase
+      .meta(routeMeta({ method: 'POST', path: '/finance/internal/expenses/{expenseId}/advance' }))
+      .meta(accessMeta(internal.access))
+      .input(z.object({ expenseId: id }))
+      .output(z.object({ expenseId: id, status: ExpenseStatusSchema, transitioned: z.boolean() })),
+    completeExpenseSaga: financeBase
+      .meta(routeMeta({ method: 'POST', path: '/finance/internal/expenses/{expenseId}/saga-complete' }))
+      .meta(accessMeta(internal.access))
+      .input(z.object({ expenseId: id, outcome: z.enum(['approved', 'rejected']) }))
+      .output(z.object({ expenseId: id, completed: z.boolean() })),
+    pendingExpenseSagas: financeBase
+      .meta(routeMeta({ method: 'POST', path: '/finance/internal/expenses/pending-saga' }))
+      .meta(accessMeta(internal.access))
+      .output(z.object({ expenseIds: z.array(id) })),
+    claimImportBatch: financeBase
+      .meta(routeMeta({ method: 'POST', path: '/finance/internal/imports/{batchId}/claim' }))
+      .meta(accessMeta(internal.access))
+      .input(z.object({ batchId: id }))
+      .output(z.object({
+        batchId: id,
+        kind: ImportKindSchema,
+        rawCsv: z.string(),
+        createdById: z.string(),
+        attemptCount: count,
+      }).nullable()),
+    applyImportRow: financeBase
+      .meta(routeMeta({ method: 'POST', path: '/finance/internal/imports/{batchId}/apply-row' }))
+      .meta(accessMeta(internal.access))
+      .input(z.object({
+        batchId: id,
+        rowNumber: z.number().int().positive(),
+        rawLine: z.string(),
+        valid: z.boolean(),
+        errorMessage: z.string().nullable(),
+        invoice: z.object({
+          number: z.string(),
+          customerName: z.string(),
+          customerEmail: z.string(),
+          currency: CurrencySchema,
+          dueDate: IsoDateSchema,
+          description: z.string(),
+          amountCents: cents,
+        }).optional(),
+        expense: z.object({
+          title: z.string(),
+          category: z.string(),
+          merchant: z.string(),
+          amountCents: cents,
+          currency: CurrencySchema,
+          incurredOn: IsoDateSchema,
+        }).optional(),
+      }))
+      .output(z.object({
+        outcome: z.enum(['imported', 'already_imported', 'rejected']),
+        entityId: id.nullable(),
+      })),
+    finishImportBatch: financeBase
+      .meta(routeMeta({ method: 'POST', path: '/finance/internal/imports/{batchId}/finish' }))
+      .meta(accessMeta(internal.access))
+      .input(z.object({ batchId: id, totalRows: count, failedError: z.string().optional() }))
+      .output(ImportBatchSchema.nullable()),
+    runExportJob: financeBase
+      .meta(routeMeta({ method: 'POST', path: '/finance/internal/exports/{exportId}/run' }))
+      .meta(accessMeta(internal.access))
+      .input(z.object({ exportId: id }))
+      .output(ExportJobSchema.nullable()),
+    claimWebhookDelivery: financeBase
+      .meta(routeMeta({ method: 'POST', path: '/finance/internal/webhooks/deliveries/{deliveryId}/claim' }))
+      .meta(accessMeta(internal.access))
+      .input(z.object({ deliveryId: id }))
+      .output(z.object({
+        claimed: z.boolean(),
+        deliveryId: id,
+        deliveryKey: z.string().optional(),
+        claimToken: z.string().optional(),
+        url: z.string().optional(),
+        secret: z.string().optional(),
+        isLocalDemo: z.boolean().optional(),
+        eventType: z.string().optional(),
+        payloadJson: z.string().optional(),
+      })),
+    reportWebhookDelivery: financeBase
+      .meta(routeMeta({ method: 'POST', path: '/finance/internal/webhooks/deliveries/{deliveryId}/result' }))
+      .meta(accessMeta(internal.access))
+      .input(z.object({
+        deliveryId: id,
+        claimToken: z.string(),
+        delivered: z.boolean(),
+        statusCode: z.number().int().nullable(),
+        error: z.string().nullable(),
+        signatureVerified: z.boolean().default(false),
+      }))
+      .output(z.object({ updated: z.boolean() })),
+    dueWebhookDeliveries: financeBase
+      .meta(routeMeta({ method: 'POST', path: '/finance/internal/webhooks/deliveries/due' }))
+      .meta(accessMeta(internal.access))
+      .output(z.object({ deliveryIds: z.array(id) })),
+  },
+};
+
+export const FinanceV1 = implement(FinanceContractV1);

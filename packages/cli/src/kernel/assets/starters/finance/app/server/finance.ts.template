@@ -1,0 +1,54 @@
+/** Typed client for the finance service and loopback-only local webhook sink inspector. Server only. */
+import { createServiceClient } from '@netscript/sdk/client';
+import { getServiceUrl } from '@netscript/sdk/discovery';
+import { createInProcessTransport } from '@netscript/sdk/in-process';
+import { z } from 'zod';
+import { FinanceContractV1 } from '../../../contracts/versions/v1/finance.contract.ts';
+import { callContext, visitorSession } from './calls.ts';
+import { localServices } from './scaffold-service-context.ts';
+import { isLocalHost, isLocalRequest, sessionToken } from './session.ts';
+
+const transport = () =>
+  localServices.has('finance') ? createInProcessTransport() : undefined;
+
+export function financeClient(request: Request) {
+  return {
+    client: createServiceClient({
+      contract: FinanceContractV1,
+      serviceName: 'finance',
+      routerName: 'finance',
+      transport: transport(),
+      contributions: [visitorSession] as const,
+    }),
+    context: { ...callContext(request), accessToken: sessionToken(request) },
+  };
+}
+
+const localWebhookEntrySchema = z.object({
+  id: z.string(),
+  deliveryId: z.string(),
+  event: z.string(),
+  verified: z.boolean(),
+  receivedAt: z.string(),
+  payload: z.unknown(),
+});
+
+export type LocalWebhookEntry = z.infer<typeof localWebhookEntrySchema>;
+
+/** Read deliveries received by the local loopback-only development webhook sink. */
+export async function loadLocalWebhookSink(
+  request: Request,
+): Promise<readonly LocalWebhookEntry[] | undefined> {
+  if (import.meta.env?.NETSCRIPT_BUILD || localServices.has('finance')) return undefined;
+  if (!isLocalHost(String(import.meta.env?.NETSCRIPT_VITE_HOST))) return undefined;
+  if (!isLocalRequest(request)) return undefined;
+  try {
+    const address = new URL('/local-webhook-sink', getServiceUrl('finance'));
+    const response = await fetch(address, callContext(request));
+    if (response.ok) return z.array(localWebhookEntrySchema).parse(await response.json());
+    await response.body?.cancel();
+  } catch (error) {
+    console.error('The local webhook sink could not be read', error);
+  }
+  return undefined;
+}

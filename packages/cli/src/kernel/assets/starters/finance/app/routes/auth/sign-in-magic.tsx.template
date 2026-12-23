@@ -1,0 +1,36 @@
+/** Scanner-safe magic-link interstitial: GET never consumes the token; POST verifies it same-origin. */
+import { Button } from '@app/components/ui/mod.ts';
+import MagicLinkConfirm from '@app/islands/MagicLinkConfirm.tsx';
+import { verifyMagicLinkForm } from '@app/lib/sign-in.ts';
+import { appRoutes } from '@app/router.ts';
+import { definePage } from '@app/utils.ts';
+import { SignInFrame } from '../(_components)/sign-in-frame.tsx';
+
+function MagicLinkPage({ error }: { readonly error?: string }) {
+  return (
+    <SignInFrame>
+      <h1>Complete sign-in</h1>
+      <MagicLinkConfirm error={error} />
+      <div class='finance-inline-actions'>
+        <Button type='link' variant='ghost' href={appRoutes.signIn.href()}>Back to sign in</Button>
+      </div>
+    </SignInFrame>
+  );
+}
+
+const PRIVATE = { 'cache-control': 'private, no-store' };
+
+export const magicLinkPage = definePage().withRoute(appRoutes.signInMagic)
+  .withMeta(() => ({ title: 'Complete sign-in | {{projectName}}' }))
+  .withLayer('magic', MagicLinkPage, {
+    loader: (ctx) => ({ error: (ctx.data as { error?: string } | undefined)?.error }),
+  })
+  .withLayout((slots) => slots.magic())
+  .withHandler('GET', () => ({ data: {}, headers: PRIVATE }))
+  .withHandler('POST', async (ctx) => {
+    const result = await verifyMagicLinkForm(ctx.req);
+    return result instanceof Response ? result : { data: result, headers: PRIVATE };
+  })
+  .build();
+export const { handler, default: page } = magicLinkPage;
+export { page as default };

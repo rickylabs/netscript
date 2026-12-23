@@ -18,6 +18,7 @@ import {
   ANALYTICS_STARTER,
   applyStarter,
   ASSISTANT_STARTER,
+  FINANCE_STARTER,
   SHOP_STARTER,
 } from '../../../kernel/domain/scaffold/starters.ts';
 import { inspectDrizzleWorkspace } from '../../../kernel/adapters/database/drizzle/db-check-fast-path.ts';
@@ -409,6 +410,7 @@ Deno.test('the registry resolves current and earlier starter names', () => {
   assertEquals(starters.require('showcase'), SHOP_STARTER);
   assertEquals(starters.require('analytics'), ANALYTICS_STARTER);
   assertEquals(starters.require('assistant'), ASSISTANT_STARTER);
+  assertEquals(starters.require('finance'), FINANCE_STARTER);
   assertEquals(starters.get('northwind'), undefined);
   const names = starters.entries().flatMap(([key, { id, aliases }]) => {
     assertEquals(key, id);
@@ -425,7 +427,7 @@ Deno.test('init --list-starters prints the registry without creating a project',
   assertStringIncludes(text, `Shop: ${SHOP_STARTER.description}`);
   assertEquals(JSON.parse(json), {
     command: 'init',
-    starters: [SHOP_STARTER, ASSISTANT_STARTER, ANALYTICS_STARTER].map((
+    starters: [SHOP_STARTER, ASSISTANT_STARTER, ANALYTICS_STARTER, FINANCE_STARTER].map((
       { id, aliases, name, description, databases },
     ) => ({ id, aliases, name, description, databases })),
   });
@@ -870,6 +872,7 @@ Deno.test('a dry run plans the example service and the starter and writes nothin
     ['--from', 'shop'],
     ['--from', 'assistant'],
     ['--from', 'analytics'],
+    ['--from', 'finance'],
   ];
   const plans = choices.map(async (flags, i) => {
     const args = [...flags, '--path', parent, '--yes', '--dry-run', '--json'];

@@ -1,0 +1,252 @@
+/** Screen 1: Financial overview with KPIs, @netscript/charts, and permission-gated approval/audit feeds. */
+import {
+  Alert,
+  Badge,
+  Button,
+  ButtonGroup,
+  Card,
+  EmptyState,
+  PageHeader,
+  StatsGrid,
+} from '@app/components/ui/mod.ts';
+import OverviewCharts from '@app/islands/OverviewCharts.tsx';
+import { hasPermission } from '@app/lib/account.ts';
+import { read } from '@app/lib/calls.ts';
+import { financeClient } from '@app/lib/finance.ts';
+import { localeOf, shortTimeText } from '@app/lib/format.ts';
+import { formatMoney, statusLabel, statusVariant } from '@app/lib/money-format.ts';
+import { appRoutes } from '@app/router.ts';
+import { definePage } from '@app/utils.ts';
+import type {
+  OverviewReport,
+  ReportDays,
+} from '../../../../contracts/versions/v1/finance.contract.ts';
+import { PermissionDenied } from '../(_components)/permission-denied.tsx';
+
+const PERIODS: readonly ReportDays[] = [30, 90, 180];
+
+function parseDays(url: URL): ReportDays {
+  const raw = Number(url.searchParams.get('days'));
+  return raw === 90 ? 90 : raw === 180 ? 180 : 30;
+}
+
+function deltaText(current: number, previous: number): {
+  readonly change: string;
+  readonly delta: 'up' | 'down' | 'none';
+} {
+  if (previous === 0) {
+    return current > 0
+      ? { change: 'New activity', delta: 'up' }
+      : { change: 'No change', delta: 'none' };
+  }
+  const pct = Math.round(((current - previous) / previous) * 100);
+  if (pct === 0) return { change: '0%', delta: 'none' };
+  return { change: `${pct > 0 ? '+' : ''}${pct}%`, delta: pct > 0 ? 'up' : 'down' };
+}
+
+interface OverviewProps {
+  readonly permitted: boolean;
+  readonly days: ReportDays;
+  readonly state: 'ready' | 'unavailable';
+  readonly report?: OverviewReport;
+  readonly locale: string;
+}
+
+function OverviewPage({ permitted, days, state, report, locale }: OverviewProps) {
+  if (!permitted) return <PermissionDenied title='Overview' permission='overview.read' />;
+  if (state !== 'ready' || !report) {
+    return (
+      <section class='finance-page'>
+        <PageHeader title='Overview' description='Financial summary for Acme.' />
+        <Alert variant='warning' title='Service unavailable'>
+          The overview report could not be loaded. Reload the page in a moment.
+        </Alert>
+      </section>
+    );
+  }
+
+  const invoicedDelta = deltaText(report.invoicedCents.value, report.invoicedCents.before);
+  const collectedDelta = deltaText(report.collectedCents.value, report.collectedCents.before);
+  const ccy = report.reportingCurrency;
+
+  return (
+    <section class='finance-page'>
+      <PageHeader
+        title='Overview'
+        description={`Reporting currency: ${ccy}. Last ${days} days compared with the prior ${days} days.`}
+        actions={
+          <ButtonGroup>
+            {PERIODS.map((period) => (
+              <Button
+                key={period}
+                type='link'
+                size='sm'
+                variant={period === days ? 'primary' : 'outline'}
+                href={`${appRoutes.overview.href()}?days=${period}`}
+                aria-current={period === days ? 'page' : undefined}
+              >
+                {period}d
+              </Button>
+            ))}
+          </ButtonGroup>
+        }
+      />
+
+      {report.mixedCurrencies.length > 0 && (
+        <Alert variant='info' title='Additional currencies present'>
+          Overview totals include only {ccy} records. Records in{' '}
+          {report.mixedCurrencies.join(', ')} are excluded from aggregate totals.
+        </Alert>
+      )}
+
+      <StatsGrid columns={4}>
+        <StatsGrid.Card
+          label='Invoiced'
+          value={formatMoney(report.invoicedCents.value, ccy, locale)}
+          change={invoicedDelta.change}
+          delta={invoicedDelta.delta}
+          detail={`Prior ${days}d: ${formatMoney(report.invoicedCents.before, ccy, locale)}`}
+        />
+        <StatsGrid.Card
+          label='Collected'
+          value={formatMoney(report.collectedCents.value, ccy, locale)}
+          change={collectedDelta.change}
+          delta={collectedDelta.delta}
+          detail={`Prior ${days}d: ${formatMoney(report.collectedCents.before, ccy, locale)}`}
+        />
+        <StatsGrid.Card
+          label='Open receivables'
+          value={formatMoney(report.openReceivablesCents, ccy, locale)}
+          detail={`${report.overdueInvoiceCount} overdue invoice(s)`}
+        />
+        <StatsGrid.Card
+          label='Pending approvals'
+          value={String(report.pendingApprovalCount)}
+          detail={formatMoney(report.pendingApprovalCents, ccy, locale)}
+        />
+      </StatsGrid>
+
+      <OverviewCharts
+        cashflowSeries={report.cashflowSeries}
+        expensesByCategory={report.expensesByCategory}
+        topCustomers={report.topCustomers}
+        reportingCurrency={ccy}
+        locale={locale}
+      />
+
+      {(report.pendingApprovals !== null || report.recentAudit !== null) && (
+        <div class='finance-grid finance-grid--two'>
+          {report.pendingApprovals !== null && (
+            <Card>
+              <Card.Header class='finance-card-head'>
+                <Card.Title>Pending expense approvals</Card.Title>
+                <Button type='link' size='sm' variant='outline' href={appRoutes.expenses.href()}>
+                  View expenses
+                </Button>
+              </Card.Header>
+              <Card.Body>
+                {report.pendingApprovals.length === 0
+                  ? <EmptyState heading='Queue clear'><p>No expenses await approval.</p></EmptyState>
+                  : (
+                    <div class='finance-table-wrap'>
+                      <table class='finance-table'>
+                        <thead>
+                          <tr>
+                            <th>Expense</th>
+                            <th>Submitter</th>
+                            <th>Amount</th>
+                            <th>Status</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {report.pendingApprovals.map((exp) => (
+                            <tr key={exp.id}>
+                              <td>
+                                <a href={appRoutes.expense.href({ path: { expense: String(exp.id) } })}>
+                                  {exp.title}
+                                </a>
+                              </td>
+                              <td>{exp.submittedByName}</td>
+                              <td class='finance-num'>
+                                {formatMoney(exp.amountCents, exp.currency, locale)}
+                              </td>
+                              <td>
+                                <Badge variant={statusVariant(exp.status)}>
+                                  {statusLabel(exp.status)}
+                                </Badge>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+              </Card.Body>
+            </Card>
+          )}
+
+          {report.recentAudit !== null && (
+            <Card>
+              <Card.Header class='finance-card-head'>
+                <Card.Title>Recent audit entries</Card.Title>
+                <Button type='link' size='sm' variant='outline' href={appRoutes.audit.href()}>
+                  View audit log
+                </Button>
+              </Card.Header>
+              <Card.Body>
+                {report.recentAudit.length === 0
+                  ? <EmptyState heading='No entries yet'><p>Audit activity appears here.</p></EmptyState>
+                  : (
+                    <div class='finance-table-wrap'>
+                      <table class='finance-table'>
+                        <thead>
+                          <tr>
+                            <th>Time</th>
+                            <th>Actor</th>
+                            <th>Summary</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {report.recentAudit.map((entry) => (
+                            <tr key={entry.id}>
+                              <td class='finance-num'>
+                                {shortTimeText(entry.occurredAt, locale)}
+                              </td>
+                              <td>{entry.actorName}</td>
+                              <td>{entry.summary}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+              </Card.Body>
+            </Card>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}
+
+export const overviewPage = definePage().withRoute(appRoutes.overview)
+  .withMeta(() => ({ title: 'Overview | {{projectName}}' }))
+  .withLayer('overview', OverviewPage, {
+    loader: async (ctx) => {
+      const account = ctx.state.account;
+      const days = parseDays(ctx.url);
+      const locale = localeOf(ctx.req);
+      if (!hasPermission(account, 'overview.read')) {
+        return { permitted: false, days, state: 'ready' as const, locale };
+      }
+      const { client, context } = financeClient(ctx.req);
+      const res = await read('overview', () => client.reports.overview({ days }, { context }));
+      return res.state === 'ready'
+        ? { permitted: true, days, state: 'ready' as const, report: res.data, locale }
+        : { permitted: true, days, state: 'unavailable' as const, locale };
+    },
+  })
+  .withLayout((slots) => slots.overview())
+  .build();
+export const { handler, default: page } = overviewPage;
+export { page as default };

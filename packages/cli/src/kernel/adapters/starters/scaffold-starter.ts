@@ -3,6 +3,7 @@ import type { ValidatedInitOptions } from '../../domain/scaffold/scaffold-option
 import type { Starter, StarterId } from '../../domain/scaffold/starters.ts';
 import { scaffoldAnalytics } from './analytics/scaffold-analytics.ts';
 import { scaffoldAssistant } from './assistant/scaffold-assistant.ts';
+import { scaffoldFinance } from './finance/scaffold-finance.ts';
 import { scaffoldShop } from './shop/scaffold-shop.ts';
 import type { StarterWriterPorts } from './starter-project.ts';
 
@@ -16,6 +17,7 @@ const WRITERS: Readonly<Record<StarterId, StarterWriter>> = {
   shop: scaffoldShop,
   assistant: scaffoldAssistant,
   analytics: scaffoldAnalytics,
+  finance: scaffoldFinance,
 };
 
 /** Compose the selected starter after the unchanged default scaffold phases. */

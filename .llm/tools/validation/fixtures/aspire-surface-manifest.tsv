@@ -500,6 +500,7 @@ packages/cli/e2e/src/application/gates/scaffold/service-env/service-env-gates_te
 packages/cli/e2e/src/application/gates/scaffold/service-env/verify-service-env.ts	e2e	S2/S3/S10	runtime verification (S2); 17.0.0 fixtures (S3); gate upgrades + agent.aspire-mcp-smoke (S10/S9)
 packages/cli/e2e/src/application/gates/scaffold/showcase/probe-analytics.ts	e2e	S2/S3/S10	runtime verification (S2); 17.0.0 fixtures (S3); gate upgrades + agent.aspire-mcp-smoke (S10/S9)
 packages/cli/e2e/src/application/gates/scaffold/showcase/probe-assistant.ts	e2e	S2/S3/S10	runtime verification (S2); 17.0.0 fixtures (S3); gate upgrades + agent.aspire-mcp-smoke (S10/S9)
+packages/cli/e2e/src/application/gates/scaffold/showcase/probe-finance.ts	e2e	S2/S3/S10	runtime verification (S2); 17.0.0 fixtures (S3); gate upgrades + agent.aspire-mcp-smoke (S10/S9)
 packages/cli/e2e/src/application/gates/scaffold/showcase/probe-showcase_test.ts	e2e	S2/S3/S10	runtime verification (S2); 17.0.0 fixtures (S3); gate upgrades + agent.aspire-mcp-smoke (S10/S9)
 packages/cli/e2e/src/application/gates/scaffold/showcase/probe-showcase.ts	e2e	S2/S3/S10	runtime verification (S2); 17.0.0 fixtures (S3); gate upgrades + agent.aspire-mcp-smoke (S10/S9)
 packages/cli/e2e/src/application/gates/scaffold/validate-aspire-task-traces_test.ts	e2e	S2/S3/S10	runtime verification (S2); 17.0.0 fixtures (S3); gate upgrades + agent.aspire-mcp-smoke (S10/S9)
@@ -710,6 +711,9 @@ packages/cli/src/kernel/assets/starters/assistant/database/seed.ts.template	temp
 packages/cli/src/kernel/assets/starters/assistant/README.md.template	template:other	S11	prose/link check only (S11 wording); no version literal
 packages/cli/src/kernel/assets/starters/assistant/service/main.ts.template	template:other	S11	prose/link check only (S11 wording); no version literal
 packages/cli/src/kernel/assets/starters/assistant/setup.ts.template	template:other	S11	prose/link check only (S11 wording); no version literal
+packages/cli/src/kernel/assets/starters/finance/database/seed.ts.template	template:other	S11	prose/link check only (S11 wording); no version literal
+packages/cli/src/kernel/assets/starters/finance/README.md.template	template:other	S11	prose/link check only (S11 wording); no version literal
+packages/cli/src/kernel/assets/starters/finance/setup.ts.template	template:other	S11	prose/link check only (S11 wording); no version literal
 packages/cli/src/kernel/assets/starters/shared/app/routes/health.tsx.template	template:other	S11	prose/link check only (S11 wording); no version literal
 packages/cli/src/kernel/assets/starters/shared/service/adapters/mail.ts.template	template:other	S11	prose/link check only (S11 wording); no version literal
 packages/cli/src/kernel/assets/starters/shared/setup-steps.postgres.ts.template	template:other	S11	prose/link check only (S11 wording); no version literal

@@ -1,0 +1,171 @@
+/** Screen 3b: Submit a new expense into the approval saga. */
+import { Alert, Button, Card, PageHeader } from '@app/components/ui/mod.ts';
+import { hasPermission } from '@app/lib/account.ts';
+import { explain, redirect, refuseForeign } from '@app/lib/calls.ts';
+import { financeClient } from '@app/lib/finance.ts';
+import { textOf } from '@app/lib/forms.ts';
+import { parseDecimalInputToCents } from '@app/lib/money-format.ts';
+import { appRoutes } from '@app/router.ts';
+import { definePage } from '@app/utils.ts';
+import { PermissionDenied } from '../../(_components)/permission-denied.tsx';
+
+interface NewExpenseData {
+  readonly values: Record<string, string>;
+  readonly error?: string;
+}
+
+function NewExpensePage(
+  { permitted, data }: { readonly permitted: boolean; readonly data: NewExpenseData },
+) {
+  if (!permitted) return <PermissionDenied title='Submit expense' permission='expenses.submit' />;
+  const { values, error } = data;
+  const today = values.incurredOn || new Date().toISOString().slice(0, 10);
+
+  return (
+    <section class='finance-page'>
+      <PageHeader
+        title='Submit expense'
+        description='Submitted expenses enter the approval workflow and must be approved by a different team member.'
+        actions={
+          <Button type='link' variant='outline' href={appRoutes.expenses.href()}>
+            Back to expenses
+          </Button>
+        }
+      />
+
+      <Card>
+        <Card.Body>
+          <form method='post' class='finance-form' f-client-nav={false}>
+            {error && <Alert variant='destructive' title='Submission failed'>{error}</Alert>}
+            <div class='finance-form-row'>
+              <div class='finance-field'>
+                <label for='exp-title'>Title</label>
+                <input
+                  id='exp-title'
+                  name='title'
+                  type='text'
+                  required
+                  value={values.title ?? ''}
+                  placeholder='Customer workshop rail ticket'
+                />
+              </div>
+              <div class='finance-field'>
+                <label for='exp-merchant'>Merchant</label>
+                <input
+                  id='exp-merchant'
+                  name='merchant'
+                  type='text'
+                  required
+                  value={values.merchant ?? ''}
+                  placeholder='Alpine Rail'
+                />
+              </div>
+            </div>
+            <div class='finance-form-row'>
+              <div class='finance-field'>
+                <label for='exp-category'>Category</label>
+                <input
+                  id='exp-category'
+                  name='category'
+                  type='text'
+                  required
+                  value={values.category ?? 'Travel'}
+                  placeholder='Travel'
+                />
+              </div>
+              <div class='finance-field'>
+                <label for='exp-date'>Date incurred</label>
+                <input id='exp-date' name='incurredOn' type='date' required value={today} />
+              </div>
+            </div>
+            <div class='finance-form-row'>
+              <div class='finance-field'>
+                <label for='exp-amount'>Amount</label>
+                <input
+                  id='exp-amount'
+                  name='amount'
+                  type='text'
+                  inputMode='decimal'
+                  required
+                  value={values.amount ?? ''}
+                  placeholder='145.00'
+                />
+              </div>
+              <div class='finance-field'>
+                <label for='exp-currency'>Currency</label>
+                <input
+                  id='exp-currency'
+                  name='currency'
+                  type='text'
+                  maxLength={3}
+                  required
+                  value={values.currency ?? 'USD'}
+                />
+              </div>
+            </div>
+            <div class='finance-field'>
+              <label for='exp-notes'>Notes</label>
+              <input
+                id='exp-notes'
+                name='notes'
+                type='text'
+                value={values.notes ?? ''}
+                placeholder='Optional receipt reference'
+              />
+            </div>
+            <div class='finance-inline-actions'>
+              <Button type='submit'>Submit for approval</Button>
+            </div>
+          </form>
+        </Card.Body>
+      </Card>
+    </section>
+  );
+}
+
+export const newExpensePage = definePage().withRoute(appRoutes.newExpense)
+  .withMeta(() => ({ title: 'Submit expense | {{projectName}}' }))
+  .withLayer('newExpense', NewExpensePage, {
+    loader: (ctx) => ({
+      permitted: hasPermission(ctx.state.account, 'expenses.submit'),
+      data: (ctx.data as NewExpenseData | undefined) ?? { values: {} },
+    }),
+  })
+  .withLayout((slots) => slots.newExpense())
+  .withHandler('GET', () => ({ data: { values: {} } }))
+  .withHandler('POST', async (ctx) => {
+    const foreign = refuseForeign(ctx.req);
+    if (foreign) return foreign;
+    const form = await ctx.req.formData();
+    const values = {
+      title: textOf(form, 'title'),
+      merchant: textOf(form, 'merchant'),
+      category: textOf(form, 'category'),
+      incurredOn: textOf(form, 'incurredOn'),
+      amount: textOf(form, 'amount'),
+      currency: (textOf(form, 'currency') || 'USD').toUpperCase(),
+      notes: textOf(form, 'notes'),
+    };
+    const amountCents = parseDecimalInputToCents(values.amount);
+    if (!amountCents) {
+      return { data: { values, error: 'Enter a positive decimal amount (for example 145.00).' } };
+    }
+    const { client, context } = financeClient(ctx.req);
+    try {
+      const created = await client.expenses.submit({
+        title: values.title,
+        merchant: values.merchant,
+        category: values.category,
+        incurredOn: values.incurredOn,
+        amountCents,
+        currency: values.currency,
+        notes: values.notes || undefined,
+      }, { context });
+      return redirect(appRoutes.expense.href({ path: { expense: String(created.id) } }));
+    } catch (error) {
+      return { data: { values, error: explain(error) } };
+    }
+  })
+  .build();
+export const { handler, default: page } = newExpensePage;
+export { page as default };

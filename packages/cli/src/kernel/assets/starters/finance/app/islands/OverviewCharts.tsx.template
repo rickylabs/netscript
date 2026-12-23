@@ -1,0 +1,137 @@
+/** Interactive financial charts built strictly on @netscript/charts (zero hand-drawn chart SVGs). */
+import { ChartScope } from '@netscript/charts';
+import { OverTime } from '@netscript/charts/over-time';
+import { Ranking } from '@netscript/charts/ranking';
+import { Share } from '@netscript/charts/share';
+import { useEffect, useState } from 'preact/hooks';
+import { Card } from '@app/components/ui/mod.ts';
+import type { OverviewReport } from '../../../contracts/versions/v1/finance.contract.ts';
+
+type Props = Pick<
+  OverviewReport,
+  'cashflowSeries' | 'expensesByCategory' | 'topCustomers' | 'reportingCurrency'
+> & {
+  readonly locale?: string;
+};
+
+export default function OverviewCharts({
+  cashflowSeries,
+  expensesByCategory,
+  topCustomers,
+  reportingCurrency,
+  locale,
+}: Props) {
+  const [compact, setCompact] = useState(false);
+  const [seriesMetric, setSeriesMetric] = useState<'invoiced' | 'collected'>('invoiced');
+
+  useEffect(() => {
+    const query = matchMedia('(max-width: 40rem)');
+    const update = () => setCompact(query.matches);
+    update();
+    query.addEventListener('change', update);
+    return () => query.removeEventListener('change', update);
+  }, []);
+
+  const cashflow = cashflowSeries.map((row) => ({
+    date: new Date(`${row.bucket}T00:00:00Z`),
+    invoiced: Number((row.invoicedCents / 100).toFixed(2)),
+    collected: Number((row.collectedCents / 100).toFixed(2)),
+  }));
+
+  const categories = expensesByCategory.map((row) => ({
+    category: row.category,
+    amount: Number((row.amountCents / 100).toFixed(2)),
+  }));
+
+  const customers = topCustomers.map((row) => ({
+    customer: row.customerName,
+    total: Number((row.totalCents / 100).toFixed(2)),
+  }));
+
+  return (
+    <ChartScope locale={locale} timeZone='UTC' settings={{ grid: 'lines', curve: 'smooth' }}>
+      <div class='finance-grid'>
+        <Card class='finance-chart-panel'>
+          <Card.Header class='finance-card-head'>
+            <div>
+              <Card.Title>Invoiced vs collected ({reportingCurrency})</Card.Title>
+              <Card.Description>Totals across the selected reporting window.</Card.Description>
+            </div>
+            <div class='finance-inline-actions'>
+              <button
+                type='button'
+                class='ns-btn'
+                data-variant={seriesMetric === 'invoiced' ? 'primary' : 'outline'}
+                data-size='sm'
+                onClick={() => setSeriesMetric('invoiced')}
+              >
+                Invoiced
+              </button>
+              <button
+                type='button'
+                class='ns-btn'
+                data-variant={seriesMetric === 'collected' ? 'primary' : 'outline'}
+                data-size='sm'
+                onClick={() => setSeriesMetric('collected')}
+              >
+                Collected
+              </button>
+            </div>
+          </Card.Header>
+          <Card.Body>
+            <OverTime
+              title={seriesMetric === 'invoiced' ? 'Invoiced amount' : 'Collected payments'}
+              data={cashflow}
+              x='date'
+              y={seriesMetric}
+              label={seriesMetric === 'invoiced' ? 'Invoiced' : 'Collected'}
+              before={{
+                y: seriesMetric === 'invoiced' ? 'collected' : 'invoiced',
+                label: seriesMetric === 'invoiced' ? 'Collected' : 'Invoiced',
+              }}
+              form='bars'
+              status={cashflow.some((r) => r.invoiced > 0 || r.collected > 0) ? 'ready' : 'empty'}
+              message='No invoiced or collected amounts in this period.'
+            />
+          </Card.Body>
+        </Card>
+
+        <div class='finance-grid finance-grid--two'>
+          <Card class='finance-chart-panel'>
+            <Card.Header>
+              <Card.Title>Expenses by category ({reportingCurrency})</Card.Title>
+              <Card.Description>Approved, awaiting, and paid operating expenses.</Card.Description>
+            </Card.Header>
+            <Card.Body>
+              <Share
+                title='Expenses by category'
+                data={categories}
+                name='category'
+                value='amount'
+                unit={reportingCurrency}
+                form={compact ? 'bar' : 'ring'}
+                message='No expenses recorded in this period.'
+              />
+            </Card.Body>
+          </Card>
+
+          <Card class='finance-chart-panel'>
+            <Card.Header>
+              <Card.Title>Top customers ({reportingCurrency})</Card.Title>
+              <Card.Description>Billed invoice volume by customer.</Card.Description>
+            </Card.Header>
+            <Card.Body>
+              <Ranking
+                title='Top customers'
+                data={customers}
+                name='customer'
+                value='total'
+                message='No customer invoices in this period.'
+              />
+            </Card.Body>
+          </Card>
+        </div>
+      </div>
+    </ChartScope>
+  );
+}

@@ -1,0 +1,209 @@
+/* Alder finance starter styles: theme roles (--ns-*) and responsive layout only. */
+
+.finance-page {
+  display: grid;
+  gap: var(--ns-space-5, 1.25rem);
+  min-width: 0;
+}
+
+.finance-grid {
+  display: grid;
+  gap: var(--ns-space-4, 1rem);
+  min-width: 0;
+}
+
+.finance-grid--two {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.finance-grid--three {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.finance-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ns-space-3, 0.75rem);
+}
+
+.finance-inline-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ns-space-2, 0.5rem);
+}
+
+.finance-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--ns-space-3, 0.75rem);
+}
+
+.finance-filter-bar > * {
+  min-width: 0;
+}
+
+.finance-table-wrap {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.finance-table {
+  width: 100%;
+  border-collapse: collapse;
+  color: var(--ns-fg);
+  font-family: var(--ns-font-sans);
+}
+
+.finance-table th,
+.finance-table td {
+  padding-block: var(--ns-space-3, 0.75rem);
+  padding-inline: var(--ns-space-3, 0.75rem);
+  text-align: start;
+  border-bottom: 1px solid var(--ns-border);
+  vertical-align: top;
+}
+
+.finance-table th {
+  color: var(--ns-muted-fg);
+  font-weight: var(--ns-font-weight-semibold, 600);
+  white-space: nowrap;
+}
+
+.finance-num {
+  font-family: var(--ns-font-number, var(--ns-font-mono));
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.finance-mono {
+  font-family: var(--ns-font-data, var(--ns-font-mono));
+  word-break: break-word;
+}
+
+.finance-muted {
+  color: var(--ns-muted-fg);
+}
+
+.finance-form {
+  display: grid;
+  gap: var(--ns-space-4, 1rem);
+  min-width: 0;
+}
+
+.finance-form-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--ns-space-3, 0.75rem);
+  min-width: 0;
+}
+
+.finance-field {
+  display: grid;
+  gap: var(--ns-space-1, 0.25rem);
+  min-width: 0;
+}
+
+.finance-field label {
+  color: var(--ns-fg);
+  font-weight: var(--ns-font-weight-medium, 500);
+}
+
+.finance-field input,
+.finance-field select,
+.finance-field textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  padding-block: var(--ns-space-2, 0.5rem);
+  padding-inline: var(--ns-space-3, 0.75rem);
+  border: 1px solid var(--ns-border-input, var(--ns-border));
+  border-radius: var(--ns-radius-md);
+  background: var(--ns-surface, var(--ns-card));
+  color: var(--ns-fg);
+  font-family: var(--ns-font-sans);
+}
+
+.finance-field textarea {
+  min-height: 7rem;
+  font-family: var(--ns-font-data, var(--ns-font-mono));
+}
+
+.finance-field__error {
+  color: var(--ns-destructive-text, var(--ns-destructive));
+  margin: 0;
+}
+
+.finance-checkbox-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
+  gap: var(--ns-space-2, 0.5rem);
+}
+
+.finance-checkbox-item {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--ns-space-2, 0.5rem);
+  padding: var(--ns-space-2, 0.5rem);
+  border: 1px solid var(--ns-border);
+  border-radius: var(--ns-radius-sm);
+  background: var(--ns-card);
+  color: var(--ns-fg);
+}
+
+.finance-provider-tabs {
+  display: grid;
+  gap: var(--ns-space-4, 1rem);
+}
+
+.finance-sign-in-section {
+  display: grid;
+  gap: var(--ns-space-3, 0.75rem);
+  padding-top: var(--ns-space-4, 1rem);
+  border-top: 1px solid var(--ns-border);
+}
+
+.finance-sign-in-section:first-of-type {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.finance-badge-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ns-space-1, 0.25rem);
+}
+
+.finance-chart-panel {
+  min-width: 0;
+  overflow: hidden;
+}
+
+.finance-code-block {
+  margin: 0;
+  padding: var(--ns-space-3, 0.75rem);
+  border: 1px solid var(--ns-border);
+  border-radius: var(--ns-radius-md);
+  background: var(--ns-muted);
+  color: var(--ns-fg);
+  font-family: var(--ns-font-data, var(--ns-font-mono));
+  overflow-x: auto;
+  max-width: 100%;
+}
+
+@media (max-width: 56rem) {
+  .finance-grid--two,
+  .finance-grid--three,
+  .finance-form-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .finance-checkbox-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

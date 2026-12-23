@@ -1,0 +1,376 @@
+/** Drizzle expense repository with CAS transitions, DB self-approval guard, and audit trail. */
+import { and, asc, desc, eq, inArray, isNull, lte, ne, or, type SQL } from 'drizzle-orm';
+import { type AppDb, appSchema } from '@database';
+import {
+  type Expense,
+  type ExpenseDetail,
+  ExpenseStatusSchema,
+  PaymentDirectionSchema,
+  PaymentMethodSchema,
+} from '../../../../contracts/versions/v1/finance.contract.ts';
+import type { ExpenseStore } from '../application/expenses.ts';
+import { formatCentsPlain } from '../domain/money.ts';
+import {
+  appendAuditInTx,
+  queueWebhookDeliveriesInTx,
+  WORKER_ACTOR,
+} from './drizzle-audit.ts';
+import { type AppSpaceDb, containsText, inTx, toIsoTimestamp } from './drizzle-db.ts';
+
+const { authUsers, expenseApprovals, expenses, payments } = appSchema;
+
+async function userNameMap(d: AppSpaceDb, userIds: readonly (string | null)[]): Promise<Map<string, string>> {
+  const unique = [...new Set(userIds.filter((id): id is string => Boolean(id)))];
+  if (unique.length === 0) return new Map();
+  const rows = await d.select({ id: authUsers.id, name: authUsers.name })
+    .from(authUsers)
+    .where(inArray(authUsers.id, unique));
+  return new Map(rows.map((r) => [r.id, r.name]));
+}
+
+function mapExpense(
+  row: {
+    readonly id: number;
+    readonly title: string;
+    readonly category: string;
+    readonly merchant: string;
+    readonly amountCents: number;
+    readonly currency: string;
+    readonly status: string;
+    readonly incurredOn: string;
+    readonly notes: string | null;
+    readonly submittedById: string;
+    readonly decidedById: string | null;
+    readonly decidedAt: Date | number | string | null;
+    readonly decisionNote: string | null;
+    readonly sagaCorrelationId: string | null;
+    readonly sagaCompletedAt: Date | number | string | null;
+    readonly createdAt: Date | number | string;
+    readonly updatedAt: Date | number | string;
+  },
+  names: ReadonlyMap<string, string>,
+): Expense {
+  return {
+    id: row.id,
+    title: row.title,
+    category: row.category,
+    merchant: row.merchant,
+    amountCents: row.amountCents,
+    currency: row.currency,
+    status: ExpenseStatusSchema.parse(row.status),
+    incurredOn: row.incurredOn,
+    notes: row.notes,
+    submittedById: row.submittedById,
+    submittedByName: names.get(row.submittedById) ?? row.submittedById,
+    decidedById: row.decidedById,
+    decidedByName: row.decidedById ? (names.get(row.decidedById) ?? row.decidedById) : null,
+    decidedAt: row.decidedAt ? toIsoTimestamp(row.decidedAt) : null,
+    decisionNote: row.decisionNote,
+    sagaCorrelationId: row.sagaCorrelationId,
+    sagaCompletedAt: row.sagaCompletedAt ? toIsoTimestamp(row.sagaCompletedAt) : null,
+    createdAt: toIsoTimestamp(row.createdAt),
+    updatedAt: toIsoTimestamp(row.updatedAt),
+  };
+}
+
+async function loadExpenseDetail(d: AppSpaceDb, expenseId: number): Promise<ExpenseDetail | null> {
+  const [row] = await d.select().from(expenses).where(eq(expenses.id, expenseId)).limit(1);
+  if (!row) return null;
+  const [names, steps, paymentRows] = await Promise.all([
+    userNameMap(d, [row.submittedById, row.decidedById]),
+    d.select().from(expenseApprovals).where(eq(expenseApprovals.expenseId, expenseId)).orderBy(
+      asc(expenseApprovals.recordedAt),
+      asc(expenseApprovals.id),
+    ),
+    d.select({ payment: payments, recordedByName: authUsers.name })
+      .from(payments)
+      .innerJoin(authUsers, eq(authUsers.id, payments.recordedById))
+      .where(eq(payments.expenseId, expenseId))
+      .orderBy(desc(payments.paidAt), desc(payments.id)),
+  ]);
+  return {
+    ...mapExpense(row, names),
+    approvals: steps.map((s) => ({
+      id: s.id,
+      step: s.step,
+      status: s.status,
+      actorUserId: s.actorUserId,
+      note: s.note,
+      recordedAt: toIsoTimestamp(s.recordedAt),
+    })),
+    payments: paymentRows.map(({ payment, recordedByName }) => ({
+      id: payment.id,
+      direction: PaymentDirectionSchema.parse(payment.direction),
+      invoiceId: payment.invoiceId,
+      invoiceNumber: null,
+      expenseId: payment.expenseId,
+      expenseTitle: row.title,
+      amountCents: payment.amountCents,
+      currency: payment.currency,
+      method: PaymentMethodSchema.parse(payment.method),
+      reference: payment.reference,
+      paidAt: toIsoTimestamp(payment.paidAt),
+      recordedById: payment.recordedById,
+      recordedByName,
+      createdAt: toIsoTimestamp(payment.createdAt),
+    })),
+  };
+}
+
+export function createDrizzleExpenseStore(database: AppDb): ExpenseStore {
+  return {
+    async list(filter) {
+      const conditions: (SQL | undefined)[] = [];
+      if (filter.status) conditions.push(eq(expenses.status, filter.status));
+      if (filter.search) {
+        conditions.push(
+          or(
+            containsText(expenses.title, filter.search),
+            containsText(expenses.merchant, filter.search),
+            containsText(expenses.category, filter.search),
+          ),
+        );
+      }
+      return await database.spaces.app.execute(async (d) => {
+        const rows = await d.select()
+          .from(expenses)
+          .where(conditions.length > 0 ? and(...conditions) : undefined)
+          .orderBy(desc(expenses.createdAt), desc(expenses.id));
+        const names = await userNameMap(
+          d,
+          rows.flatMap((r) => [r.submittedById, r.decidedById]),
+        );
+        return rows.map((row) => mapExpense(row, names));
+      });
+    },
+
+    get: (expenseId) => database.spaces.app.execute((d) => loadExpenseDetail(d, expenseId)),
+
+    async getSummary(expenseId) {
+      return await database.spaces.app.execute(async (d) => {
+        const [row] = await d.select().from(expenses).where(eq(expenses.id, expenseId)).limit(1);
+        if (!row) return null;
+        const names = await userNameMap(d, [row.submittedById, row.decidedById]);
+        return mapExpense(row, names);
+      });
+    },
+
+    async submit(input, actor, now) {
+      return await inTx(database, async (d) => {
+        const [created] = await d.insert(expenses)
+          .values({
+            title: input.title,
+            category: input.category,
+            merchant: input.merchant,
+            amountCents: input.amountCents,
+            currency: input.currency,
+            status: 'submitted',
+            incurredOn: input.incurredOn,
+            notes: input.notes,
+            submittedById: actor.id,
+            createdAt: now,
+            updatedAt: now,
+          })
+          .returning();
+        const correlationId = `expense-${created!.id}`;
+        await d.update(expenses)
+          .set({ sagaCorrelationId: correlationId })
+          .where(eq(expenses.id, created!.id));
+        await d.insert(expenseApprovals).values({
+          expenseId: created!.id,
+          step: 'submitted',
+          status: 'completed',
+          actorUserId: actor.id,
+          note: 'Submitted for approval.',
+          recordedAt: now,
+        });
+        await appendAuditInTx(d, {
+          actor,
+          action: 'expense.submitted',
+          entityType: 'expense',
+          entityId: created!.id,
+          summary:
+            `Submitted expense "${created!.title}" (${formatCentsPlain(created!.amountCents)} ${created!.currency}).`,
+          details: {
+            merchant: created!.merchant,
+            category: created!.category,
+            amountCents: created!.amountCents,
+            currency: created!.currency,
+          },
+          occurredAt: now,
+        });
+        const deliveryIds = await queueWebhookDeliveriesInTx(d, {
+          eventType: 'expense.submitted',
+          entityType: 'expense',
+          entityId: created!.id,
+          revision: 'submitted',
+          payload: {
+            expenseId: created!.id,
+            title: created!.title,
+            amountCents: created!.amountCents,
+            currency: created!.currency,
+            submittedById: actor.id,
+          },
+          now,
+        });
+        const detail = (await loadExpenseDetail(d, created!.id))!;
+        return { expense: detail, deliveryIds };
+      });
+    },
+
+    async decide({ expenseId, decision, note, actor, now }) {
+      return await inTx(database, async (d) => {
+        const [existing] = await d.select().from(expenses).where(eq(expenses.id, expenseId)).limit(1);
+        if (!existing) return 'not-found' as const;
+        if (existing.submittedById === actor.id) return 'self-approval' as const;
+        if (existing.status !== 'submitted' && existing.status !== 'awaiting_approval') {
+          return 'already-decided' as const;
+        }
+        const updated = await d.update(expenses)
+          .set({
+            status: decision,
+            decidedById: actor.id,
+            decidedAt: now,
+            decisionNote: note,
+            updatedAt: now,
+          })
+          .where(
+            and(
+              eq(expenses.id, expenseId),
+              inArray(expenses.status, ['submitted', 'awaiting_approval']),
+              ne(expenses.submittedById, actor.id),
+            ),
+          )
+          .returning();
+        if (updated.length === 0) return 'already-decided' as const;
+        await d.insert(expenseApprovals).values({
+          expenseId,
+          step: decision,
+          status: 'completed',
+          actorUserId: actor.id,
+          note: note ?? (decision === 'approved' ? 'Approved.' : 'Rejected.'),
+          recordedAt: now,
+        });
+        const eventType = decision === 'approved' ? 'expense.approved' : 'expense.rejected';
+        await appendAuditInTx(d, {
+          actor,
+          action: eventType,
+          entityType: 'expense',
+          entityId: expenseId,
+          summary: `${decision === 'approved' ? 'Approved' : 'Rejected'} expense "${existing.title}".`,
+          details: { decision, note, submittedById: existing.submittedById },
+          occurredAt: now,
+        });
+        const deliveryIds = await queueWebhookDeliveriesInTx(d, {
+          eventType,
+          entityType: 'expense',
+          entityId: expenseId,
+          revision: decision,
+          payload: {
+            expenseId,
+            title: existing.title,
+            decision,
+            decidedById: actor.id,
+            amountCents: existing.amountCents,
+            currency: existing.currency,
+          },
+          now,
+        });
+        const detail = (await loadExpenseDetail(d, expenseId))!;
+        return { expense: detail, deliveryIds };
+      });
+    },
+
+    async advance(expenseId, now) {
+      return await inTx(database, async (d) => {
+        const [existing] = await d.select().from(expenses).where(eq(expenses.id, expenseId)).limit(1);
+        if (!existing) return null;
+        if (existing.status !== 'submitted') {
+          return {
+            expenseId,
+            status: ExpenseStatusSchema.parse(existing.status),
+            transitioned: false,
+          };
+        }
+        const updated = await d.update(expenses)
+          .set({ status: 'awaiting_approval', updatedAt: now })
+          .where(and(eq(expenses.id, expenseId), eq(expenses.status, 'submitted')))
+          .returning({ status: expenses.status });
+        if (updated.length === 0) {
+          const [latest] = await d.select({ status: expenses.status })
+            .from(expenses)
+            .where(eq(expenses.id, expenseId))
+            .limit(1);
+          return {
+            expenseId,
+            status: ExpenseStatusSchema.parse(latest!.status),
+            transitioned: false,
+          };
+        }
+        await d.insert(expenseApprovals).values({
+          expenseId,
+          step: 'awaiting_approval',
+          status: 'active',
+          actorUserId: WORKER_ACTOR.id,
+          note: 'Approval saga registered; awaiting reviewer decision.',
+          recordedAt: now,
+        });
+        await appendAuditInTx(d, {
+          actor: WORKER_ACTOR,
+          action: 'expense.saga_advanced',
+          entityType: 'expense',
+          entityId: expenseId,
+          summary: `Expense "${existing.title}" entered approval queue.`,
+          details: { initiatorUserId: existing.submittedById, status: 'awaiting_approval' },
+          occurredAt: now,
+        });
+        return { expenseId, status: 'awaiting_approval' as const, transitioned: true };
+      });
+    },
+
+    async markSagaCompleted(expenseId, outcome, now) {
+      return await inTx(database, async (d) => {
+        const updated = await d.update(expenses)
+          .set({ sagaCompletedAt: now, updatedAt: now })
+          .where(and(eq(expenses.id, expenseId), isNull(expenses.sagaCompletedAt)))
+          .returning({ id: expenses.id, submittedById: expenses.submittedById });
+        if (updated.length === 0) return false;
+        await d.insert(expenseApprovals).values({
+          expenseId,
+          step: 'saga_completed',
+          status: 'completed',
+          actorUserId: WORKER_ACTOR.id,
+          note: `Approval saga completed with outcome: ${outcome}.`,
+          recordedAt: now,
+        });
+        await appendAuditInTx(d, {
+          actor: WORKER_ACTOR,
+          action: 'expense.saga_completed',
+          entityType: 'expense',
+          entityId: expenseId,
+          summary: `Completed approval saga for expense #${expenseId} (${outcome}).`,
+          details: { initiatorUserId: updated[0]!.submittedById, outcome },
+          occurredAt: now,
+        });
+        return true;
+      });
+    },
+
+    async findPendingSagas(olderThan) {
+      const rows = await database.spaces.app.execute((d) =>
+        d.select({ id: expenses.id })
+          .from(expenses)
+          .where(
+            and(
+              isNull(expenses.sagaCompletedAt),
+              lte(expenses.updatedAt, olderThan),
+              inArray(expenses.status, ['submitted', 'approved', 'rejected', 'paid']),
+            ),
+          )
+          .orderBy(asc(expenses.id))
+          .limit(50)
+      );
+      return rows.map((r) => r.id);
+    },
+  };
+}

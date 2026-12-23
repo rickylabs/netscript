@@ -1,0 +1,28 @@
+/** Shared workspace frame around signed-in finance screens; auth and design pages use their own frame. */
+import { Partial } from '@netscript/fresh-runtime/runtime';
+import { financeNavigation } from '@app/lib/navigation.ts';
+import { rendersAppChrome } from '@app/navigation.ts';
+import { define } from '@app/utils.ts';
+import { WorkspaceFrame } from './(_components)/workspace-frame.tsx';
+
+export default define.layout(function RootLayout({ Component, state, url }) {
+  if (!rendersAppChrome(url.pathname)) {
+    return (
+      <Partial name='page'>
+        <Component />
+      </Partial>
+    );
+  }
+  return (
+    <Partial name='page'>
+      <WorkspaceFrame
+        pathname={url.pathname}
+        navigation={financeNavigation(state.account)}
+        searchLabel='Search finance pages'
+        account={state.account}
+      >
+        <Component />
+      </WorkspaceFrame>
+    </Partial>
+  );
+});

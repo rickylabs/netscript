@@ -1,0 +1,165 @@
+/** Screen 2a: Invoices list with status filter, search, and derived overdue badges. */
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  EmptyState,
+  PageHeader,
+} from '@app/components/ui/mod.ts';
+import { hasPermission } from '@app/lib/account.ts';
+import { read } from '@app/lib/calls.ts';
+import { financeClient } from '@app/lib/finance.ts';
+import { dateText, localeOf } from '@app/lib/format.ts';
+import { formatMoney, statusLabel, statusVariant } from '@app/lib/money-format.ts';
+import { appRoutes } from '@app/router.ts';
+import { definePage } from '@app/utils.ts';
+import {
+  type Invoice,
+  type InvoiceDisplayStatus,
+  InvoiceDisplayStatusSchema,
+} from '../../../../../contracts/versions/v1/finance.contract.ts';
+import { PermissionDenied } from '../../(_components)/permission-denied.tsx';
+
+interface InvoicesProps {
+  readonly permitted: boolean;
+  readonly canWrite: boolean;
+  readonly state: 'ready' | 'unavailable';
+  readonly invoices: readonly Invoice[];
+  readonly status?: InvoiceDisplayStatus;
+  readonly search?: string;
+  readonly locale: string;
+}
+
+function InvoicesPage(
+  { permitted, canWrite, state, invoices, status, search, locale }: InvoicesProps,
+) {
+  if (!permitted) return <PermissionDenied title='Invoices' permission='invoices.read' />;
+
+  return (
+    <section class='finance-page'>
+      <PageHeader
+        title='Invoices'
+        description='Draft, issued, overdue, and settled customer invoices.'
+        actions={canWrite && (
+          <Button type='link' href={appRoutes.newInvoice.href()}>New invoice</Button>
+        )}
+      />
+
+      <Card>
+        <Card.Body>
+          <form method='get' class='finance-filter-bar' f-client-nav={false}>
+            <div class='finance-field'>
+              <label for='invoice-status'>Status</label>
+              <select id='invoice-status' name='status' value={status ?? ''}>
+                <option value=''>All statuses</option>
+                <option value='draft'>Draft</option>
+                <option value='issued'>Issued</option>
+                <option value='overdue'>Overdue</option>
+                <option value='paid'>Paid</option>
+                <option value='void'>Void</option>
+              </select>
+            </div>
+            <div class='finance-field'>
+              <label for='invoice-search'>Search</label>
+              <input
+                id='invoice-search'
+                name='search'
+                type='search'
+                value={search ?? ''}
+                placeholder='Invoice number or customer'
+              />
+            </div>
+            <Button type='submit' variant='outline'>Filter</Button>
+          </form>
+        </Card.Body>
+      </Card>
+
+      {state !== 'ready'
+        ? <Alert variant='warning' title='Unavailable'>Invoices could not be loaded.</Alert>
+        : invoices.length === 0
+        ? <EmptyState heading='No invoices found'><p>Create an invoice or broaden your filter.</p></EmptyState>
+        : (
+          <Card>
+            <Card.Body>
+              <div class='finance-table-wrap'>
+                <table class='finance-table'>
+                  <thead>
+                    <tr>
+                      <th>Number</th>
+                      <th>Customer</th>
+                      <th>Status</th>
+                      <th>Due date</th>
+                      <th>Total</th>
+                      <th>Balance</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {invoices.map((inv) => (
+                      <tr key={inv.id}>
+                        <td>
+                          <a href={appRoutes.invoice.href({ path: { invoice: String(inv.id) } })}>
+                            <strong>{inv.number}</strong>
+                          </a>
+                        </td>
+                        <td>
+                          <div>{inv.customerName}</div>
+                          <div class='finance-muted'>{inv.customerEmail}</div>
+                        </td>
+                        <td>
+                          <Badge variant={statusVariant(inv.displayStatus)}>
+                            {statusLabel(inv.displayStatus)}
+                          </Badge>
+                        </td>
+                        <td class='finance-num'>{dateText(inv.dueDate, locale)}</td>
+                        <td class='finance-num'>
+                          {formatMoney(inv.totalCents, inv.currency, locale)}
+                        </td>
+                        <td class='finance-num'>
+                          {formatMoney(inv.balanceCents, inv.currency, locale)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </Card.Body>
+          </Card>
+        )}
+    </section>
+  );
+}
+
+export const invoicesPage = definePage().withRoute(appRoutes.invoices)
+  .withMeta(() => ({ title: 'Invoices | {{projectName}}' }))
+  .withLayer('invoices', InvoicesPage, {
+    loader: async (ctx) => {
+      const account = ctx.state.account;
+      const locale = localeOf(ctx.req);
+      const canWrite = hasPermission(account, 'invoices.write');
+      if (!hasPermission(account, 'invoices.read')) {
+        return { permitted: false, canWrite, state: 'ready' as const, invoices: [], locale };
+      }
+      const parsedStatus = InvoiceDisplayStatusSchema.safeParse(ctx.url.searchParams.get('status'));
+      const status = parsedStatus.success ? parsedStatus.data : undefined;
+      const search = ctx.url.searchParams.get('search')?.trim() || undefined;
+      const { client, context } = financeClient(ctx.req);
+      const res = await read(
+        'invoices',
+        () => client.invoices.list({ status, search }, { context }),
+      );
+      return {
+        permitted: true,
+        canWrite,
+        state: res.state === 'ready' ? 'ready' as const : 'unavailable' as const,
+        invoices: res.state === 'ready' ? res.data.data : [],
+        status,
+        search,
+        locale,
+      };
+    },
+  })
+  .withLayout((slots) => slots.invoices())
+  .build();
+export const { handler, default: page } = invoicesPage;
+export { page as default };

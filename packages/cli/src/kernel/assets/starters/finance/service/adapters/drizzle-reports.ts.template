@@ -1,0 +1,221 @@
+/** Drizzle overview financial report executed in a consistent snapshot transaction. */
+import { desc, eq, inArray } from 'drizzle-orm';
+import { type AppDb, appSchema } from '@database';
+import {
+  ExpenseStatusSchema,
+  type OverviewReport,
+} from '../../../../contracts/versions/v1/finance.contract.ts';
+import {
+  filterReportingCurrency,
+  isInvoiceOverdue,
+  utcDateString,
+} from '../domain/money.ts';
+import type { ReportStore } from '../application/reports.ts';
+import { toAuditEntry } from './drizzle-audit.ts';
+import { inSnapshotTx, toIsoTimestamp } from './drizzle-db.ts';
+
+const { auditLogs, authUsers, expenses, invoices, organizationSettings, payments } = appSchema;
+
+const DAY_MS = 24 * 60 * 60_000;
+
+function toEpochMs(value: Date | number | string): number {
+  if (value instanceof Date) return value.getTime();
+  if (typeof value === 'number') return value;
+  return Date.parse(value);
+}
+
+export function createDrizzleReportStore(database: AppDb): ReportStore {
+  return {
+    async overview(
+      {
+        days,
+        includeInvoiceBreakdown,
+        includeExpenseBreakdown,
+        includePendingApprovals,
+        includeRecentAudit,
+        now,
+      },
+    ): Promise<OverviewReport> {
+      return await inSnapshotTx(database, async (d) => {
+        const [org] = await d.select().from(organizationSettings)
+          .where(eq(organizationSettings.id, 1))
+          .limit(1);
+        const reportingCurrency = org?.reportingCurrency ?? 'USD';
+
+        const toMs = now.getTime();
+        const periodMs = days * DAY_MS;
+        const fromMs = toMs - periodMs;
+        const beforeFromMs = fromMs - periodMs;
+
+        const [allInvoices, allPayments, allExpenses, recentAuditRows] = await Promise.all([
+          d.select().from(invoices),
+          d.select().from(payments),
+          d.select().from(expenses).orderBy(desc(expenses.createdAt), desc(expenses.id)),
+          includeRecentAudit
+            ? d.select().from(auditLogs).orderBy(desc(auditLogs.occurredAt), desc(auditLogs.id))
+              .limit(8)
+            : Promise.resolve(null),
+        ]);
+
+        const invCurrency = filterReportingCurrency(allInvoices, reportingCurrency);
+        const payCurrency = filterReportingCurrency(allPayments, reportingCurrency);
+        const expCurrency = filterReportingCurrency(allExpenses, reportingCurrency);
+        const mixedCurrencies = [
+          ...new Set([
+            ...invCurrency.otherCurrencies,
+            ...payCurrency.otherCurrencies,
+            ...expCurrency.otherCurrencies,
+          ]),
+        ].sort();
+
+        let invoicedCurrent = 0;
+        let invoicedBefore = 0;
+        let openReceivablesCents = 0;
+        let overdueInvoiceCount = 0;
+        const customerTotals = new Map<string, number>();
+        const bucketMap = new Map<string, { invoicedCents: number; collectedCents: number }>();
+
+        const bucketCount = days <= 30 ? days : Math.min(30, Math.ceil(days / 6));
+        const stepMs = periodMs / bucketCount;
+        const bucketStarts: number[] = [];
+        for (let i = 0; i < bucketCount; i++) {
+          const start = Math.floor(fromMs + i * stepMs);
+          bucketStarts.push(start);
+          bucketMap.set(utcDateString(new Date(start)), { invoicedCents: 0, collectedCents: 0 });
+        }
+        const bucketKeyFor = (ts: number): string | undefined => {
+          if (ts < fromMs || ts > toMs) return undefined;
+          const idx = Math.min(bucketCount - 1, Math.max(0, Math.floor((ts - fromMs) / stepMs)));
+          return utcDateString(new Date(bucketStarts[idx]!));
+        };
+
+        for (const inv of invCurrency.matching) {
+          if (inv.status === 'void' || inv.status === 'draft') continue;
+          const ts = toEpochMs(inv.issuedAt ?? inv.createdAt);
+          if (ts >= fromMs && ts <= toMs) {
+            invoicedCurrent += inv.totalCents;
+            if (includeInvoiceBreakdown) {
+              customerTotals.set(
+                inv.customerName,
+                (customerTotals.get(inv.customerName) ?? 0) + inv.totalCents,
+              );
+            }
+            const key = bucketKeyFor(ts);
+            if (key) bucketMap.get(key)!.invoicedCents += inv.totalCents;
+          } else if (ts >= beforeFromMs && ts < fromMs) {
+            invoicedBefore += inv.totalCents;
+          }
+          if (inv.status === 'issued') {
+            openReceivablesCents += Math.max(0, inv.totalCents - inv.paidCents);
+            if (isInvoiceOverdue('issued', inv.dueDate, now)) overdueInvoiceCount++;
+          }
+        }
+
+        let collectedCurrent = 0;
+        let collectedBefore = 0;
+        for (const pay of payCurrency.matching) {
+          if (pay.direction !== 'inbound') continue;
+          const ts = toEpochMs(pay.paidAt);
+          if (ts >= fromMs && ts <= toMs) {
+            collectedCurrent += pay.amountCents;
+            const key = bucketKeyFor(ts);
+            if (key) bucketMap.get(key)!.collectedCents += pay.amountCents;
+          } else if (ts >= beforeFromMs && ts < fromMs) {
+            collectedBefore += pay.amountCents;
+          }
+        }
+
+        const categoryMap = new Map<string, number>();
+        let pendingApprovalCount = 0;
+        let pendingApprovalCents = 0;
+        const pendingExpenseRows = [];
+
+        for (const exp of expCurrency.matching) {
+          if (
+            includeExpenseBreakdown &&
+            (exp.status === 'submitted' || exp.status === 'awaiting_approval')
+          ) {
+            pendingApprovalCount++;
+            pendingApprovalCents += exp.amountCents;
+            if (pendingExpenseRows.length < 6) pendingExpenseRows.push(exp);
+          }
+          const ts = toEpochMs(exp.createdAt);
+          if (includeExpenseBreakdown && ts >= fromMs && ts <= toMs && exp.status !== 'rejected') {
+            categoryMap.set(exp.category, (categoryMap.get(exp.category) ?? 0) + exp.amountCents);
+          }
+        }
+
+        let pendingApprovals: OverviewReport['pendingApprovals'] = null;
+        if (includePendingApprovals) {
+          const userIds = [
+            ...new Set(
+              pendingExpenseRows.flatMap((e) =>
+                [e.submittedById, e.decidedById].filter((id): id is string => Boolean(id))
+              ),
+            ),
+          ];
+          const users = userIds.length > 0
+            ? await d.select({ id: authUsers.id, name: authUsers.name })
+              .from(authUsers)
+              .where(inArray(authUsers.id, userIds))
+            : [];
+          const names = new Map(users.map((u) => [u.id, u.name]));
+          pendingApprovals = pendingExpenseRows.map((row) => ({
+            id: row.id,
+            title: row.title,
+            category: row.category,
+            merchant: row.merchant,
+            amountCents: row.amountCents,
+            currency: row.currency,
+            status: ExpenseStatusSchema.parse(row.status),
+            incurredOn: row.incurredOn,
+            notes: row.notes,
+            submittedById: row.submittedById,
+            submittedByName: names.get(row.submittedById) ?? row.submittedById,
+            decidedById: row.decidedById,
+            decidedByName: row.decidedById ? (names.get(row.decidedById) ?? row.decidedById) : null,
+            decidedAt: row.decidedAt ? toIsoTimestamp(row.decidedAt) : null,
+            decisionNote: row.decisionNote,
+            sagaCorrelationId: row.sagaCorrelationId,
+            sagaCompletedAt: row.sagaCompletedAt ? toIsoTimestamp(row.sagaCompletedAt) : null,
+            createdAt: toIsoTimestamp(row.createdAt),
+            updatedAt: toIsoTimestamp(row.updatedAt),
+          }));
+        }
+
+        const cashflowSeries = [...bucketMap.entries()]
+          .sort(([a], [b]) => a.localeCompare(b))
+          .map(([bucket, vals]) => ({ bucket, ...vals }));
+
+        const expensesByCategory = [...categoryMap.entries()]
+          .sort((a, b) => b[1] - a[1])
+          .slice(0, 8)
+          .map(([category, amountCents]) => ({ category, amountCents }));
+
+        const topCustomers = [...customerTotals.entries()]
+          .sort((a, b) => b[1] - a[1])
+          .slice(0, 6)
+          .map(([customerName, totalCents]) => ({ customerName, totalCents }));
+
+        return {
+          days,
+          reportingCurrency,
+          mixedCurrencies,
+          from: new Date(fromMs).toISOString(),
+          to: new Date(toMs).toISOString(),
+          invoicedCents: { value: invoicedCurrent, before: invoicedBefore },
+          collectedCents: { value: collectedCurrent, before: collectedBefore },
+          openReceivablesCents,
+          overdueInvoiceCount,
+          pendingApprovalCount,
+          pendingApprovalCents,
+          cashflowSeries,
+          expensesByCategory,
+          topCustomers,
+          pendingApprovals,
+          recentAudit: recentAuditRows ? recentAuditRows.map(toAuditEntry) : null,
+        };
+      });
+    },
+  };
+}

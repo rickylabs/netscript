@@ -1,0 +1,133 @@
+/** Inbound invoice payments and outbound approved-expense payouts. */
+import type {
+  Payment,
+  PaymentDirection,
+  PaymentMethod,
+} from '../../../../contracts/versions/v1/finance.contract.ts';
+import type { AuditActor, FinanceJobQueue } from './accounts.ts';
+import {
+  FinanceConflictError,
+  FinanceNotFoundError,
+  FinanceValidationError,
+} from './errors.ts';
+
+export interface RecordPaymentResult {
+  readonly payment: Payment;
+  readonly deliveryIds: readonly number[];
+}
+
+export interface PaymentStore {
+  list(filter: { readonly direction?: PaymentDirection }): Promise<readonly Payment[]>;
+  recordInbound(input: {
+    readonly invoiceId: number;
+    readonly amountCents: number;
+    readonly method: PaymentMethod;
+    readonly reference: string;
+    readonly paidAt: Date;
+    readonly actor: AuditActor;
+    readonly now: Date;
+  }): Promise<RecordPaymentResult | 'not-found' | 'invalid-state' | 'exceeds-balance'>;
+  recordOutbound(input: {
+    readonly expenseId: number;
+    readonly amountCents: number;
+    readonly method: PaymentMethod;
+    readonly reference: string;
+    readonly paidAt: Date;
+    readonly actor: AuditActor;
+    readonly now: Date;
+  }): Promise<RecordPaymentResult | 'not-found' | 'invalid-state' | 'amount-mismatch'>;
+}
+
+export function createPayments(
+  store: PaymentStore,
+  jobs: Pick<FinanceJobQueue, 'enqueueWebhookDeliveries'>,
+  now: () => Date = () => new Date(),
+) {
+  return {
+    list: (filter: { readonly direction?: PaymentDirection }) => store.list(filter),
+
+    async record(
+      actor: AuditActor,
+      input: {
+        readonly direction: PaymentDirection;
+        readonly invoiceId?: number;
+        readonly expenseId?: number;
+        readonly amountCents: number;
+        readonly method: PaymentMethod;
+        readonly reference: string;
+        readonly paidAt?: string;
+      },
+    ): Promise<Payment> {
+      const currentTime = now();
+      const paidAt = input.paidAt ? new Date(input.paidAt) : currentTime;
+
+      if (input.direction === 'inbound') {
+        if (!input.invoiceId || input.expenseId !== undefined) {
+          throw new FinanceValidationError(
+            'Inbound payments must reference an invoice.',
+            'invoiceId',
+          );
+        }
+        const res = await store.recordInbound({
+          invoiceId: input.invoiceId,
+          amountCents: input.amountCents,
+          method: input.method,
+          reference: input.reference,
+          paidAt,
+          actor,
+          now: currentTime,
+        });
+        if (res === 'not-found') throw new FinanceNotFoundError('Invoice not found.');
+        if (res === 'invalid-state') {
+          throw new FinanceConflictError('Payments can only be recorded for issued invoices.');
+        }
+        if (res === 'exceeds-balance') {
+          throw new FinanceValidationError(
+            'Payment amount exceeds the open invoice balance.',
+            'amountCents',
+          );
+        }
+        if (res.deliveryIds.length > 0) {
+          await jobs.enqueueWebhookDeliveries(res.deliveryIds).catch((error) =>
+            console.warn('Webhook delivery enqueue failed; recovery schedule will retry.', error)
+          );
+        }
+        return res.payment;
+      }
+
+      if (!input.expenseId || input.invoiceId !== undefined) {
+        throw new FinanceValidationError(
+          'Outbound payouts must reference an approved expense.',
+          'expenseId',
+        );
+      }
+      const res = await store.recordOutbound({
+        expenseId: input.expenseId,
+        amountCents: input.amountCents,
+        method: input.method,
+        reference: input.reference,
+        paidAt,
+        actor,
+        now: currentTime,
+      });
+      if (res === 'not-found') throw new FinanceNotFoundError('Expense not found.');
+      if (res === 'invalid-state') {
+        throw new FinanceConflictError('Only approved expenses can be paid out.');
+      }
+      if (res === 'amount-mismatch') {
+        throw new FinanceValidationError(
+          'Payout amount must match the approved expense amount.',
+          'amountCents',
+        );
+      }
+      if (res.deliveryIds.length > 0) {
+        await jobs.enqueueWebhookDeliveries(res.deliveryIds).catch((error) =>
+          console.warn('Webhook delivery enqueue failed; recovery schedule will retry.', error)
+        );
+      }
+      return res.payment;
+    },
+  };
+}
+
+export type Payments = ReturnType<typeof createPayments>;

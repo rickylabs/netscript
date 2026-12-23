@@ -1,0 +1,154 @@
+/** Screen 3a: Expenses list with status filter and search. */
+import { Alert, Badge, Button, Card, EmptyState, PageHeader } from '@app/components/ui/mod.ts';
+import { hasPermission } from '@app/lib/account.ts';
+import { read } from '@app/lib/calls.ts';
+import { financeClient } from '@app/lib/finance.ts';
+import { dateText, localeOf } from '@app/lib/format.ts';
+import { formatMoney, statusLabel, statusVariant } from '@app/lib/money-format.ts';
+import { appRoutes } from '@app/router.ts';
+import { definePage } from '@app/utils.ts';
+import {
+  type Expense,
+  type ExpenseStatus,
+  ExpenseStatusSchema,
+} from '../../../../../contracts/versions/v1/finance.contract.ts';
+import { PermissionDenied } from '../../(_components)/permission-denied.tsx';
+
+interface ExpensesProps {
+  readonly permitted: boolean;
+  readonly canSubmit: boolean;
+  readonly state: 'ready' | 'unavailable';
+  readonly expenses: readonly Expense[];
+  readonly status?: ExpenseStatus;
+  readonly search?: string;
+  readonly locale: string;
+}
+
+function ExpensesPage(
+  { permitted, canSubmit, state, expenses, status, search, locale }: ExpensesProps,
+) {
+  if (!permitted) return <PermissionDenied title='Expenses' permission='expenses.read' />;
+
+  return (
+    <section class='finance-page'>
+      <PageHeader
+        title='Expenses'
+        description='Team expenses routed through dual-control approval before payout.'
+        actions={canSubmit && (
+          <Button type='link' href={appRoutes.newExpense.href()}>Submit expense</Button>
+        )}
+      />
+
+      <Card>
+        <Card.Body>
+          <form method='get' class='finance-filter-bar' f-client-nav={false}>
+            <div class='finance-field'>
+              <label for='exp-status'>Status</label>
+              <select id='exp-status' name='status' value={status ?? ''}>
+                <option value=''>All statuses</option>
+                <option value='submitted'>Submitted</option>
+                <option value='awaiting_approval'>Awaiting approval</option>
+                <option value='approved'>Approved</option>
+                <option value='rejected'>Rejected</option>
+                <option value='paid'>Paid</option>
+              </select>
+            </div>
+            <div class='finance-field'>
+              <label for='exp-search'>Search</label>
+              <input
+                id='exp-search'
+                name='search'
+                type='search'
+                value={search ?? ''}
+                placeholder='Title, merchant, or category'
+              />
+            </div>
+            <Button type='submit' variant='outline'>Filter</Button>
+          </form>
+        </Card.Body>
+      </Card>
+
+      {state !== 'ready'
+        ? <Alert variant='warning' title='Unavailable'>Expenses could not be loaded.</Alert>
+        : expenses.length === 0
+        ? <EmptyState heading='No expenses found'><p>Submit an expense or adjust your filters.</p></EmptyState>
+        : (
+          <Card>
+            <Card.Body>
+              <div class='finance-table-wrap'>
+                <table class='finance-table'>
+                  <thead>
+                    <tr>
+                      <th>Expense</th>
+                      <th>Category</th>
+                      <th>Submitted by</th>
+                      <th>Date</th>
+                      <th>Amount</th>
+                      <th>Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {expenses.map((exp) => (
+                      <tr key={exp.id}>
+                        <td>
+                          <a href={appRoutes.expense.href({ path: { expense: String(exp.id) } })}>
+                            <strong>{exp.title}</strong>
+                          </a>
+                          <div class='finance-muted'>{exp.merchant}</div>
+                        </td>
+                        <td>{exp.category}</td>
+                        <td>{exp.submittedByName}</td>
+                        <td class='finance-num'>{dateText(exp.incurredOn, locale)}</td>
+                        <td class='finance-num'>
+                          {formatMoney(exp.amountCents, exp.currency, locale)}
+                        </td>
+                        <td>
+                          <Badge variant={statusVariant(exp.status)}>
+                            {statusLabel(exp.status)}
+                          </Badge>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </Card.Body>
+          </Card>
+        )}
+    </section>
+  );
+}
+
+export const expensesPage = definePage().withRoute(appRoutes.expenses)
+  .withMeta(() => ({ title: 'Expenses | {{projectName}}' }))
+  .withLayer('expenses', ExpensesPage, {
+    loader: async (ctx) => {
+      const account = ctx.state.account;
+      const locale = localeOf(ctx.req);
+      const canSubmit = hasPermission(account, 'expenses.submit');
+      if (!hasPermission(account, 'expenses.read')) {
+        return { permitted: false, canSubmit, state: 'ready' as const, expenses: [], locale };
+      }
+      const parsedStatus = ExpenseStatusSchema.safeParse(ctx.url.searchParams.get('status'));
+      const status = parsedStatus.success ? parsedStatus.data : undefined;
+      const search = ctx.url.searchParams.get('search')?.trim() || undefined;
+      const { client, context } = financeClient(ctx.req);
+      const res = await read(
+        'expenses',
+        () => client.expenses.list({ status, search }, { context }),
+      );
+      return {
+        permitted: true,
+        canSubmit,
+        state: res.state === 'ready' ? 'ready' as const : 'unavailable' as const,
+        expenses: res.state === 'ready' ? res.data.data : [],
+        status,
+        search,
+        locale,
+      };
+    },
+  })
+  .withLayout((slots) => slots.expenses())
+  .build();
+export const { handler, default: page } = expensesPage;
+export { page as default };

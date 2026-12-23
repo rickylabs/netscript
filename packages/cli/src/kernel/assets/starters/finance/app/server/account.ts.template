@@ -1,0 +1,49 @@
+/** The signed-in finance account, permission checks, and default landing screen. Server only. */
+import type {
+  Account,
+  FinancePermission,
+} from '../../../contracts/versions/v1/finance.contract.ts';
+import { appRoutes } from '@app/router.ts';
+import { problem } from './calls.ts';
+import { financeClient } from './finance.ts';
+import { pageOfRequest, sessionToken } from './session.ts';
+
+const ALLOWED_NEXT = /^\/(?:overview|invoices|expenses|payments|imports|audit|team|webhooks)(?:\/.*)?$/;
+
+export function hasPermission(
+  account: Pick<Account, 'role' | 'permissions'> | undefined,
+  permission: FinancePermission,
+): boolean {
+  return Boolean(account?.role && account.permissions.includes(permission));
+}
+
+export async function loadAccount(request: Request): Promise<Account | undefined> {
+  if (!sessionToken(request)) return undefined;
+  const { client, context } = financeClient(request);
+  try {
+    return await client.account.get(undefined, { context });
+  } catch (error) {
+    if (problem(error, 'status') === 401) return undefined;
+    throw error;
+  }
+}
+
+export function startPage(account: Account): string {
+  if (!account.role) return appRoutes.noAccess.href();
+  const candidates: readonly (readonly [FinancePermission, string])[] = [
+    ['overview.read', appRoutes.overview.href()],
+    ['invoices.read', appRoutes.invoices.href()],
+    ['expenses.read', appRoutes.expenses.href()],
+    ['payments.read', appRoutes.payments.href()],
+    ['imports.read', appRoutes.imports.href()],
+    ['audit.read', appRoutes.audit.href()],
+    ['team.read', appRoutes.team.href()],
+    ['webhooks.read', appRoutes.webhooks.href()],
+  ];
+  const first = candidates.find(([perm]) => account.permissions.includes(perm));
+  return first ? first[1] : appRoutes.noAccess.href();
+}
+
+export function requestedPage(request: Request): string | undefined {
+  return pageOfRequest(request, ALLOWED_NEXT);
+}

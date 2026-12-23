@@ -1,0 +1,330 @@
+/** Screen 5a: Worker-backed CSV imports and permission-gated CSV exports. */
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  EmptyState,
+  PageHeader,
+  Progress,
+} from '@app/components/ui/mod.ts';
+import { hasPermission } from '@app/lib/account.ts';
+import { explain, read, redirect, refuseForeign } from '@app/lib/calls.ts';
+import { financeClient } from '@app/lib/finance.ts';
+import { localeOf, shortTimeText } from '@app/lib/format.ts';
+import { textOf } from '@app/lib/forms.ts';
+import { statusLabel, statusVariant } from '@app/lib/money-format.ts';
+import { appRoutes } from '@app/router.ts';
+import { definePage } from '@app/utils.ts';
+import {
+  type ExportJob,
+  type ExportKind,
+  ExportKindSchema,
+  type ImportBatch,
+  type ImportKind,
+  ImportKindSchema,
+} from '../../../../../contracts/versions/v1/finance.contract.ts';
+import { PermissionDenied } from '../../(_components)/permission-denied.tsx';
+
+const SAMPLE_INVOICE_CSV = [
+  'number,customer_name,customer_email,currency,due_date,description,amount',
+  'INV-2026-4101,Linden Health,finance@linden.example,USD,2026-07-15,Quarterly retainer,1450.00',
+  'INV-2026-4102,Invalid Line,not-an-email,USD,bad-date,Broken line,-25.00',
+].join('\n');
+
+interface ImportsProps {
+  readonly permitted: boolean;
+  readonly allowedImportKinds: readonly ImportKind[];
+  readonly allowedExportKinds: readonly ExportKind[];
+  readonly canExport: boolean;
+  readonly batches: readonly ImportBatch[];
+  readonly exports: readonly ExportJob[];
+  readonly error?: string;
+  readonly locale: string;
+}
+
+function ImportsPage({
+  permitted,
+  allowedImportKinds,
+  allowedExportKinds,
+  canExport,
+  batches,
+  exports,
+  error,
+  locale,
+}: ImportsProps) {
+  if (!permitted) return <PermissionDenied title='Imports' permission='imports.read' />;
+
+  return (
+    <section class='finance-page'>
+      <PageHeader
+        title='Imports and exports'
+        description='Idempotent CSV batch imports with per-line error reporting and formula-safe CSV exports.'
+      />
+
+      {error && <Alert variant='destructive' title='Request refused'>{error}</Alert>}
+
+      <div class='finance-grid finance-grid--two'>
+        {allowedImportKinds.length > 0 && (
+          <Card>
+            <Card.Header>
+              <Card.Title>Import CSV batch</Card.Title>
+              <Card.Description>
+                Valid rows are stored once; invalid rows are reported cleanly and remain safe on
+                retry.
+              </Card.Description>
+            </Card.Header>
+            <Card.Body>
+              <form method='post' class='finance-form' f-client-nav={false}>
+                <input type='hidden' name='action' value='import' />
+                <div class='finance-form-row'>
+                  <div class='finance-field'>
+                    <label for='imp-kind'>Record type</label>
+                    <select id='imp-kind' name='kind' value={allowedImportKinds[0]}>
+                      {allowedImportKinds.map((kind) => (
+                        <option key={kind} value={kind}>{statusLabel(kind)}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div class='finance-field'>
+                    <label for='imp-file'>File name</label>
+                    <input
+                      id='imp-file'
+                      name='fileName'
+                      type='text'
+                      required
+                      value='april-batch.csv'
+                    />
+                  </div>
+                </div>
+                <div class='finance-field'>
+                  <label for='imp-csv'>CSV content</label>
+                  <textarea id='imp-csv' name='csv' required value={SAMPLE_INVOICE_CSV} />
+                </div>
+                <Button type='submit'>Queue import</Button>
+              </form>
+            </Card.Body>
+          </Card>
+        )}
+
+        {canExport && allowedExportKinds.length > 0 && (
+          <Card>
+            <Card.Header>
+              <Card.Title>Export CSV</Card.Title>
+              <Card.Description>
+                Generate a spreadsheet-safe export for any ledger your role can read. Audit log
+                exports include the latest 1,000 entries.
+              </Card.Description>
+            </Card.Header>
+            <Card.Body>
+              <form method='post' class='finance-form' f-client-nav={false}>
+                <input type='hidden' name='action' value='export' />
+                <div class='finance-field'>
+                  <label for='exp-kind'>Dataset</label>
+                  <select id='exp-kind' name='kind' value={allowedExportKinds[0]}>
+                    {allowedExportKinds.map((kind) => (
+                      <option key={kind} value={kind}>{statusLabel(kind)}</option>
+                    ))}
+                  </select>
+                </div>
+                <Button type='submit' variant='outline'>Generate CSV export</Button>
+              </form>
+
+              {exports.length > 0 && (
+                <div class='finance-table-wrap'>
+                  <table class='finance-table'>
+                    <thead>
+                      <tr>
+                        <th>Dataset</th>
+                        <th>Status</th>
+                        <th>Rows</th>
+                        <th>Download</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {exports.map((job) => (
+                        <tr key={job.id}>
+                          <td>{statusLabel(job.kind)}</td>
+                          <td>
+                            <Badge variant={statusVariant(job.status)}>
+                              {statusLabel(job.status)}
+                            </Badge>
+                          </td>
+                          <td class='finance-num'>{job.rowCount}</td>
+                          <td>
+                            {job.status === 'completed'
+                              ? (
+                                <a
+                                  href={appRoutes.exportDownload.href({
+                                    path: { exportId: String(job.id) },
+                                  })}
+                                >
+                                  Download CSV
+                                </a>
+                              )
+                              : <span class='finance-muted'>Pending</span>}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </Card.Body>
+          </Card>
+        )}
+      </div>
+
+      <Card>
+        <Card.Header>
+          <Card.Title>Import history</Card.Title>
+        </Card.Header>
+        <Card.Body>
+          {batches.length === 0
+            ? <EmptyState heading='No imports yet'><p>Queue a CSV batch above.</p></EmptyState>
+            : (
+              <div class='finance-table-wrap'>
+                <table class='finance-table'>
+                  <thead>
+                    <tr>
+                      <th>Batch</th>
+                      <th>Kind</th>
+                      <th>Progress</th>
+                      <th>Imported / Rejected</th>
+                      <th>Status</th>
+                      <th>Created</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {batches.map((b) => {
+                      const pct = b.totalRows > 0
+                        ? Math.round((b.processedRows / b.totalRows) * 100)
+                        : 0;
+                      return (
+                        <tr key={b.id}>
+                          <td>
+                            <a href={appRoutes.importBatch.href({ path: { batch: String(b.id) } })}>
+                              <strong>{b.fileName}</strong>
+                            </a>
+                          </td>
+                          <td>{statusLabel(b.kind)}</td>
+                          <td>
+                            <Progress
+                              value={pct}
+                              max={100}
+                              size='sm'
+                              label={`Batch ${b.id} progress`}
+                              variant={b.rejectedCount > 0 ? 'warning' : 'success'}
+                            />
+                          </td>
+                          <td class='finance-num'>
+                            {b.importedCount} / {b.rejectedCount}
+                          </td>
+                          <td>
+                            <Badge variant={statusVariant(b.status)}>
+                              {statusLabel(b.status)}
+                            </Badge>
+                          </td>
+                          <td class='finance-num'>{shortTimeText(b.createdAt, locale)}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+        </Card.Body>
+      </Card>
+    </section>
+  );
+}
+
+export const importsPage = definePage().withRoute(appRoutes.imports)
+  .withMeta(() => ({ title: 'Imports | {{projectName}}' }))
+  .withLayer('imports', ImportsPage, {
+    loader: async (ctx) => {
+      const account = ctx.state.account;
+      const locale = localeOf(ctx.req);
+      const error = (ctx.data as { error?: string } | undefined)?.error;
+      const canReadImports = hasPermission(account, 'imports.read');
+      const canRunImports = hasPermission(account, 'imports.run');
+      const canExport = hasPermission(account, 'exports.run');
+
+      const allowedImportKinds: ImportKind[] = [];
+      if (canRunImports && hasPermission(account, 'invoices.write')) {
+        allowedImportKinds.push('invoices');
+      }
+      if (canRunImports && hasPermission(account, 'expenses.submit')) {
+        allowedImportKinds.push('expenses');
+      }
+
+      const allowedExportKinds: ExportKind[] = [];
+      if (canExport && hasPermission(account, 'invoices.read')) allowedExportKinds.push('invoices');
+      if (canExport && hasPermission(account, 'expenses.read')) allowedExportKinds.push('expenses');
+      if (canExport && hasPermission(account, 'payments.read')) allowedExportKinds.push('payments');
+      if (canExport && hasPermission(account, 'audit.read')) allowedExportKinds.push('audit_logs');
+
+      if (!canReadImports && !canExport) {
+        return {
+          permitted: false,
+          allowedImportKinds: [],
+          allowedExportKinds: [],
+          canExport: false,
+          batches: [],
+          exports: [],
+          locale,
+        };
+      }
+
+      const { client, context } = financeClient(ctx.req);
+      const [batchesRes, exportsRes] = await Promise.all([
+        canReadImports
+          ? read('imports', () => client.imports.list(undefined, { context }))
+          : Promise.resolve({ state: 'ready' as const, data: { data: [] as ImportBatch[] } }),
+        canExport
+          ? read('exports', () => client.exports.list(undefined, { context }))
+          : Promise.resolve({ state: 'ready' as const, data: { data: [] as ExportJob[] } }),
+      ]);
+      return {
+        permitted: true,
+        allowedImportKinds,
+        allowedExportKinds,
+        canExport,
+        batches: batchesRes.state === 'ready' ? batchesRes.data.data : [],
+        exports: exportsRes.state === 'ready' ? exportsRes.data.data : [],
+        error,
+        locale,
+      };
+    },
+  })
+  .withLayout((slots) => slots.imports())
+  .withHandler('GET', () => ({ data: {} }))
+  .withHandler('POST', async (ctx) => {
+    const foreign = refuseForeign(ctx.req);
+    if (foreign) return foreign;
+    const form = await ctx.req.formData();
+    const action = textOf(form, 'action');
+    const { client, context } = financeClient(ctx.req);
+    try {
+      if (action === 'import') {
+        const kind = ImportKindSchema.parse(textOf(form, 'kind'));
+        const batch = await client.imports.create({
+          kind,
+          fileName: textOf(form, 'fileName') || 'import.csv',
+          csv: String(form.get('csv') ?? ''),
+        }, { context });
+        return redirect(appRoutes.importBatch.href({ path: { batch: String(batch.id) } }));
+      }
+      if (action === 'export') {
+        const kind = ExportKindSchema.parse(textOf(form, 'kind'));
+        await client.exports.create({ kind }, { context });
+        return redirect(appRoutes.imports.href());
+      }
+      return redirect(appRoutes.imports.href());
+    } catch (error) {
+      return { data: { error: explain(error) } };
+    }
+  })
+  .build();
+export const { handler, default: page } = importsPage;
+export { page as default };

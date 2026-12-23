@@ -1,0 +1,98 @@
+/** Signed-in identity, actor context, and multi-provider sign-in port. */
+import type { Principal } from '@netscript/service/auth';
+import type {
+  Account,
+  FinancePermission,
+} from '../../../../contracts/versions/v1/finance.contract.ts';
+
+export interface AccountIdentity {
+  readonly id: string;
+  readonly name: string;
+  readonly email: string;
+  readonly emailVerified: boolean;
+  readonly providers: readonly string[];
+  readonly organizationName: string;
+  readonly reportingCurrency: string;
+  readonly role: Account['role'];
+  readonly permissions: readonly FinancePermission[];
+}
+
+export interface AuditActor {
+  readonly id: string;
+  readonly name: string;
+  readonly email: string;
+}
+
+export interface FinanceActor extends AuditActor {
+  readonly roleSlug: string | null;
+  readonly permissions: readonly FinancePermission[];
+}
+
+export function toFinanceActor(account: AccountIdentity): FinanceActor {
+  return {
+    id: account.id,
+    name: account.name,
+    email: account.email,
+    roleSlug: account.role?.slug ?? null,
+    permissions: account.permissions,
+  };
+}
+
+export function accountPrincipal(account: AccountIdentity, session: string): Principal {
+  return {
+    subject: account.id,
+    roles: ['user'],
+    scopes: [...account.permissions],
+    scheme: 'custom',
+    claims: { account, session },
+  };
+}
+
+export function signedInIdentity(
+  principal: Principal | undefined,
+): { readonly account: AccountIdentity; readonly session: string } {
+  const account = principal?.claims?.account as AccountIdentity | undefined;
+  const session = principal?.claims?.session as string | undefined;
+  if (!account || !session) {
+    throw new Error('The signed-in account was missing on a guarded handler.');
+  }
+  return { account, session };
+}
+
+export interface SessionTokenResult {
+  readonly accessToken: string;
+  readonly expiresAt: string;
+}
+
+export interface FinanceSignIn {
+  requestCode(email: string): Promise<{ readonly expiresInMinutes: number }>;
+  signInCode(email: string, code: string): Promise<SessionTokenResult>;
+  requestMagicLink(email: string): Promise<{ readonly expiresInMinutes: number }>;
+  verifyMagicLink(token: string): Promise<SessionTokenResult>;
+  signInPassword(email: string, password: string): Promise<SessionTokenResult>;
+  signUpPassword(name: string, email: string, password: string): Promise<SessionTokenResult>;
+  signOut(session: string): Promise<void>;
+}
+
+export class FinanceSignInError extends Error {
+  override readonly name = 'FinanceSignInError';
+
+  constructor(
+    readonly reason: 'invalid-credentials' | 'too-many-tries' | 'unavailable' | 'conflict',
+    message: string,
+    readonly wait: { readonly retryAfter: number; readonly limit: number } = {
+      retryAfter: 60,
+      limit: 1,
+    },
+    readonly field?: string,
+  ) {
+    super(message);
+  }
+}
+
+export interface FinanceJobQueue {
+  enqueueExpenseApproval(expenseId: number): Promise<void>;
+  enqueueImportBatch(batchId: number): Promise<void>;
+  enqueueExportJob(exportId: number): Promise<void>;
+  enqueueWebhookDeliveries(deliveryIds: readonly number[]): Promise<void>;
+}

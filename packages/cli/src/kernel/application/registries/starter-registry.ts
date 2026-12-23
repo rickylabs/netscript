@@ -3,6 +3,7 @@ import { ScaffoldValidationError } from '../../domain/errors.ts';
 import {
   ANALYTICS_STARTER,
   ASSISTANT_STARTER,
+  FINANCE_STARTER,
   SHOP_STARTER,
   type Starter,
 } from '../../domain/scaffold/starters.ts';
@@ -14,7 +15,7 @@ export class StarterRegistry extends Registry<string, Starter> {
 
   constructor() {
     super();
-    for (const starter of [SHOP_STARTER, ASSISTANT_STARTER, ANALYTICS_STARTER]) {
+    for (const starter of [SHOP_STARTER, ASSISTANT_STARTER, ANALYTICS_STARTER, FINANCE_STARTER]) {
       this.register(starter.id, starter);
     }
   }

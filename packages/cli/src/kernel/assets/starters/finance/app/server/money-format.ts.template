@@ -1,0 +1,86 @@
+/** Currency formatting and semantic badge variants for finance statuses. */
+import type { BadgeVariant } from '@app/components/ui/mod.ts';
+
+export function formatMoney(cents: number, currency = 'USD', locale = 'en'): string {
+  try {
+    return new Intl.NumberFormat(locale, {
+      style: 'currency',
+      currency,
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    }).format(cents / 100);
+  } catch {
+    return `${currency} ${(cents / 100).toFixed(2)}`;
+  }
+}
+
+export function statusVariant(status: string): BadgeVariant {
+  switch (status) {
+    case 'paid':
+    case 'approved':
+    case 'completed':
+    case 'delivered':
+    case 'imported':
+    case 'active':
+      return 'success';
+    case 'overdue':
+    case 'rejected':
+    case 'failed':
+    case 'void':
+      return 'destructive';
+    case 'awaiting_approval':
+    case 'completed_with_errors':
+    case 'pending':
+    case 'running':
+    case 'sending':
+      return 'warning';
+    case 'issued':
+    case 'submitted':
+    case 'queued':
+      return 'info';
+    default:
+      return 'secondary';
+  }
+}
+
+export function statusLabel(status: string): string {
+  return status.replaceAll('_', ' ').replace(/^\w/, (ch) => ch.toUpperCase());
+}
+
+export function parseDecimalInputToCents(raw: string): number | null {
+  const trimmed = raw.trim();
+  if (!/^\d+(?:\.\d{1,2})?$/.test(trimmed)) return null;
+  const [whole, fraction = ''] = trimmed.split('.');
+  const cents = Number(whole) * 100 + Number(fraction.padEnd(2, '0'));
+  return Number.isSafeInteger(cents) && cents > 0 ? cents : null;
+}
+
+export const ALL_FINANCE_PERMISSIONS = [
+  ['overview.read', 'View overview'],
+  ['invoices.read', 'View invoices'],
+  ['invoices.write', 'Create, issue, and void invoices'],
+  ['expenses.read', 'View expenses'],
+  ['expenses.submit', 'Submit expenses'],
+  ['expenses.approve', 'Approve or reject expenses'],
+  ['payments.read', 'View payments'],
+  ['payments.write', 'Record payments and payouts'],
+  ['imports.read', 'View imports'],
+  ['imports.run', 'Run and retry imports'],
+  ['exports.run', 'Create and download exports'],
+  ['audit.read', 'View audit log'],
+  ['team.read', 'View team and roles'],
+  ['roles.manage', 'Create roles and assign members'],
+  ['webhooks.read', 'View webhooks and deliveries'],
+  ['webhooks.manage', 'Manage webhooks and secrets'],
+] as const;
+
+export const ALL_WEBHOOK_EVENTS = [
+  'invoice.issued',
+  'invoice.paid',
+  'expense.submitted',
+  'expense.approved',
+  'expense.rejected',
+  'payment.recorded',
+  'role.updated',
+  'import.completed',
+] as const;

@@ -1,0 +1,251 @@
+/** Multi-provider Better Auth sign-in: email & password, 6-digit email code, and scanner-safe magic link. */
+import { Alert, Button, FormField, Input } from '@app/components/ui/mod.ts';
+import { loadInbox, openSignIn, type SignInView, submitSignIn } from '@app/lib/sign-in.ts';
+import { appRoutes } from '@app/router.ts';
+import { definePage } from '@app/utils.ts';
+import { SignInFrame } from '../(_components)/sign-in-frame.tsx';
+import { TextField } from '../(_components)/text-field.tsx';
+
+function SignInPage({ view, local }: { readonly view: SignInView; readonly local: boolean }) {
+  if (view.step === 'code' && view.email) {
+    return (
+      <SignInFrame>
+        <h1>Enter your code</h1>
+        <p>
+          A 6-digit sign-in code was sent to <strong>{view.email}</strong>. It expires after 10
+          minutes.
+        </p>
+        {local && (
+          <Alert
+            variant='neutral'
+            title='Local development inbox'
+            action={
+              <Button
+                type='link'
+                variant='outline'
+                size='sm'
+                href={appRoutes.inbox.href()}
+                target='_blank'
+              >
+                Open the inbox
+              </Button>
+            }
+          >
+            Email stays on this computer during development.
+          </Alert>
+        )}
+        <form method='post' class='finance-form' f-client-nav={false}>
+          <input type='hidden' name='intent' value='verify-code' />
+          <input type='hidden' name='email' value={view.email} />
+          <TextField
+            name='code'
+            label='6-digit code'
+            error={view.error}
+            class='sign-in__code'
+            inputMode='numeric'
+            autoComplete='one-time-code'
+            maxLength={7}
+            required
+            autoFocus
+          />
+          <Button type='submit'>Verify code</Button>
+        </form>
+        <form method='post' class='sign-in__other' f-client-nav={false}>
+          <Button type='submit' variant='ghost' name='restart' value='yes'>
+            Choose another sign-in method
+          </Button>
+        </form>
+      </SignInFrame>
+    );
+  }
+
+  if (view.step === 'magic-sent' && view.email) {
+    return (
+      <SignInFrame>
+        <h1>Check your email</h1>
+        <p>{view.notice ?? `A sign-in link was sent to ${view.email}.`}</p>
+        {local && (
+          <Alert
+            variant='neutral'
+            title='Local development inbox'
+            action={
+              <Button
+                type='link'
+                variant='outline'
+                size='sm'
+                href={appRoutes.inbox.href()}
+                target='_blank'
+              >
+                Open the inbox
+              </Button>
+            }
+          >
+            Open the inbox on this computer and follow the magic link.
+          </Alert>
+        )}
+        <form method='post' class='sign-in__other' f-client-nav={false}>
+          <Button type='submit' variant='ghost' name='restart' value='yes'>
+            Back to sign in
+          </Button>
+        </form>
+      </SignInFrame>
+    );
+  }
+
+  return (
+    <SignInFrame>
+      <h1>Sign in to {{brandName}}</h1>
+      <p>
+        Use your password, a 6-digit email code, or a single-use magic link. All three sign into
+        the same Acme account and role.
+      </p>
+      {local && (
+        <Alert
+          variant='neutral'
+          title='Local development accounts'
+          action={
+            <Button
+              type='link'
+              variant='outline'
+              size='sm'
+              href={appRoutes.inbox.href()}
+              target='_blank'
+            >
+              Open the inbox
+            </Button>
+          }
+        >
+          Seeded accounts such as <code>owner@example.com</code>,{' '}
+          <code>approver@acme.example</code>, and <code>clerk@acme.example</code> use the local
+          development password <code>acme-demo-2026</code>.
+        </Alert>
+      )}
+      {view.error && <Alert variant='destructive' title='Sign-in problem'>{view.error}</Alert>}
+
+      <div class='finance-provider-tabs'>
+        <section class='finance-sign-in-section'>
+          <h2>Email and password</h2>
+          <form method='post' class='finance-form' f-client-nav={false}>
+            <input type='hidden' name='intent' value='password' />
+            <FormField name='pw-email' label='Email' required>
+              <Input
+                id='pw-email'
+                name='email'
+                type='email'
+                autoComplete='email'
+                required
+                value={view.activeTab === 'password' ? view.email : undefined}
+              />
+            </FormField>
+            <FormField name='pw-password' label='Password' required>
+              <Input
+                id='pw-password'
+                name='password'
+                type='password'
+                autoComplete='current-password'
+                required
+              />
+            </FormField>
+            <Button type='submit'>Sign in with password</Button>
+          </form>
+        </section>
+
+        <section class='finance-sign-in-section'>
+          <h2>6-digit email code</h2>
+          <form method='post' class='finance-form' f-client-nav={false}>
+            <input type='hidden' name='intent' value='code' />
+            <FormField name='code-email' label='Email' required>
+              <Input
+                id='code-email'
+                name='email'
+                type='email'
+                autoComplete='email'
+                required
+                value={view.activeTab === 'code' ? view.email : undefined}
+              />
+            </FormField>
+            <Button type='submit' variant='outline'>Send email code</Button>
+          </form>
+        </section>
+
+        <section class='finance-sign-in-section'>
+          <h2>Magic link</h2>
+          <form method='post' class='finance-form' f-client-nav={false}>
+            <input type='hidden' name='intent' value='magic' />
+            <FormField name='magic-email' label='Email' required>
+              <Input
+                id='magic-email'
+                name='email'
+                type='email'
+                autoComplete='email'
+                required
+                value={view.activeTab === 'magic' ? view.email : undefined}
+              />
+            </FormField>
+            <Button type='submit' variant='outline'>Send magic link</Button>
+          </form>
+        </section>
+
+        <section class='finance-sign-in-section'>
+          <h2>Create account</h2>
+          <form method='post' class='finance-form' f-client-nav={false}>
+            <input type='hidden' name='intent' value='signup' />
+            <FormField name='signup-name' label='Full name' required>
+              <Input
+                id='signup-name'
+                name='name'
+                type='text'
+                autoComplete='name'
+                required
+                value={view.activeTab === 'signup' ? view.name : undefined}
+              />
+            </FormField>
+            <FormField name='signup-email' label='Email' required>
+              <Input
+                id='signup-email'
+                name='email'
+                type='email'
+                autoComplete='email'
+                required
+                value={view.activeTab === 'signup' ? view.email : undefined}
+              />
+            </FormField>
+            <FormField name='signup-password' label='Password' required>
+              <Input
+                id='signup-password'
+                name='password'
+                type='password'
+                autoComplete='new-password'
+                required
+              />
+            </FormField>
+            <Button type='submit' variant='ghost'>Create account</Button>
+          </form>
+        </section>
+      </div>
+    </SignInFrame>
+  );
+}
+
+const PRIVATE = { 'cache-control': 'private, no-store' };
+
+export const signInPage = definePage().withRoute(appRoutes.signIn)
+  .withMeta(() => ({ title: 'Sign in | {{projectName}}' }))
+  .withLayer('signIn', SignInPage, {
+    loader: async (ctx) => ({
+      view: (ctx.data as { view: SignInView }).view,
+      local: Boolean(await loadInbox(ctx.req)),
+    }),
+  })
+  .withLayout((slots) => slots.signIn())
+  .withHandler('GET', async (ctx) => {
+    const view = await openSignIn(ctx.req);
+    return view instanceof Response ? view : { data: { view }, headers: PRIVATE };
+  })
+  .withHandler('POST', async (ctx) => {
+    const view = await submitSignIn(ctx.req);
+    return view instanceof Response ? view : { data: { view }, headers: PRIVATE };
+  })
+  .build();
+export const { handler, default: page } = signInPage;
+export { page as default };

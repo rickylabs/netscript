@@ -197,3 +197,24 @@ export const createAnalyticsSuite = (overrides: Partial<RunOptions> = {}): Suite
     },
     database: GATE.ANALYTICS_DATABASE,
   }, overrides);
+
+export const createFinanceSuite = (overrides: Partial<RunOptions> = {}): SuiteDefinition =>
+  createStarterSuite({
+    id: SCAFFOLD.FINANCE,
+    title: SCAFFOLD_TITLE.FINANCE,
+    description:
+      'Documented init and setup, multi-provider sign-in, invoices, expense approvals, custom roles, CSV imports, audit log, and webhooks.',
+    starter: 'finance',
+    probe: 'showcase/probe-finance.ts',
+    walkthrough:
+      'Walk through multi-provider sign-in, invoices, approvals, roles, CSV import/retry, audit log, and webhooks',
+    gates: {
+      init: GATE.FINANCE_INIT,
+      setup: GATE.FINANCE_SETUP,
+      check: GATE.FINANCE_CHECK,
+      build: GATE.FINANCE_BUILD,
+      start: GATE.FINANCE_START,
+      walkthrough: GATE.FINANCE_WALKTHROUGH,
+    },
+    database: GATE.FINANCE_DATABASE,
+  }, overrides);

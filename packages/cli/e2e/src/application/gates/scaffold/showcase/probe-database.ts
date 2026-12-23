@@ -26,7 +26,7 @@ function databaseFile(projectRoot: string): string {
 }
 
 export async function probeDatabase(projectRoot: string, starter: string): Promise<void> {
-  const tests = new URL(`./${starter}-database_test.ts.template`, import.meta.url);
+  const tests = new URL(`./database/${starter}-database_test.ts.template`, import.meta.url);
   const service = `${projectRoot}/services/${starter}`;
   const copied = `${service}/src/database_test.ts`;
   const folder = await Deno.makeTempDir();

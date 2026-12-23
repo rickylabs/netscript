@@ -31,7 +31,7 @@ export function isLocalHost(hostname: string): boolean {
 }
 
 /** Aspire names the addresses of the web apps. All of them are local during development. */
-function isLocalInstallation(env: Environment): boolean {
+export function isLocalInstallation(env: Environment): boolean {
   if (env.NODE_ENV === 'production' || env.DENO_ENV === 'production') return false;
   if (env.DENO_DEPLOYMENT_ID) return false;
   const addresses =

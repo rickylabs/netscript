@@ -1,0 +1,141 @@
+/** Screen 6: Read-only, append-only audit log with filtering and zero edit/delete controls. */
+import { Alert, Badge, Button, Card, EmptyState, PageHeader } from '@app/components/ui/mod.ts';
+import { hasPermission } from '@app/lib/account.ts';
+import { read } from '@app/lib/calls.ts';
+import { financeClient } from '@app/lib/finance.ts';
+import { localeOf, shortTimeText } from '@app/lib/format.ts';
+import { appRoutes } from '@app/router.ts';
+import { definePage } from '@app/utils.ts';
+import type { AuditEntry } from '../../../../contracts/versions/v1/finance.contract.ts';
+import { PermissionDenied } from '../(_components)/permission-denied.tsx';
+
+interface AuditProps {
+  readonly permitted: boolean;
+  readonly state: 'ready' | 'unavailable';
+  readonly entries: readonly AuditEntry[];
+  readonly entityType?: string;
+  readonly search?: string;
+  readonly locale: string;
+}
+
+function AuditPage({ permitted, state, entries, entityType, search, locale }: AuditProps) {
+  if (!permitted) return <PermissionDenied title='Audit log' permission='audit.read' />;
+
+  return (
+    <section class='finance-page'>
+      <PageHeader
+        title='Audit log'
+        description='Append-only ledger of financial, role, import, and webhook changes.'
+      />
+
+      <Alert variant='neutral' title='Append-only record'>
+        Audit entries are recorded in the same transaction as each change and cannot be edited or
+        deleted.
+      </Alert>
+
+      <Card>
+        <Card.Body>
+          <form method='get' class='finance-filter-bar' f-client-nav={false}>
+            <div class='finance-field'>
+              <label for='audit-entity'>Entity</label>
+              <select id='audit-entity' name='entityType' value={entityType ?? ''}>
+                <option value=''>All entities</option>
+                <option value='invoice'>Invoice</option>
+                <option value='expense'>Expense</option>
+                <option value='payment'>Payment</option>
+                <option value='import_batch'>Import batch</option>
+                <option value='role'>Role</option>
+                <option value='team_member'>Team member</option>
+                <option value='webhook'>Webhook</option>
+              </select>
+            </div>
+            <div class='finance-field'>
+              <label for='audit-search'>Search</label>
+              <input
+                id='audit-search'
+                name='search'
+                type='search'
+                value={search ?? ''}
+                placeholder='Summary, email, or entity ID'
+              />
+            </div>
+            <Button type='submit' variant='outline'>Filter</Button>
+          </form>
+        </Card.Body>
+      </Card>
+
+      {state !== 'ready'
+        ? <Alert variant='warning' title='Unavailable'>Audit log could not be loaded.</Alert>
+        : entries.length === 0
+        ? <EmptyState heading='No matching audit entries'><p>Broaden your filters to inspect earlier activity.</p></EmptyState>
+        : (
+          <Card>
+            <Card.Body>
+              <div class='finance-table-wrap'>
+                <table class='finance-table'>
+                  <thead>
+                    <tr>
+                      <th>Time (UTC)</th>
+                      <th>Actor</th>
+                      <th>Action</th>
+                      <th>Entity</th>
+                      <th>Summary</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {entries.map((entry) => (
+                      <tr key={entry.id}>
+                        <td class='finance-num'>{shortTimeText(entry.occurredAt, locale)}</td>
+                        <td>
+                          <div>{entry.actorName}</div>
+                          <div class='finance-muted'>{entry.actorEmail}</div>
+                        </td>
+                        <td>
+                          <Badge variant='secondary'>{entry.action}</Badge>
+                        </td>
+                        <td class='finance-mono'>
+                          {entry.entityType}#{entry.entityId}
+                        </td>
+                        <td>{entry.summary}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </Card.Body>
+          </Card>
+        )}
+    </section>
+  );
+}
+
+export const auditPage = definePage().withRoute(appRoutes.audit)
+  .withMeta(() => ({ title: 'Audit log | {{projectName}}' }))
+  .withLayer('audit', AuditPage, {
+    loader: async (ctx) => {
+      const account = ctx.state.account;
+      const locale = localeOf(ctx.req);
+      if (!hasPermission(account, 'audit.read')) {
+        return { permitted: false, state: 'ready' as const, entries: [], locale };
+      }
+      const entityType = ctx.url.searchParams.get('entityType')?.trim() || undefined;
+      const search = ctx.url.searchParams.get('search')?.trim() || undefined;
+      const { client, context } = financeClient(ctx.req);
+      const res = await read(
+        'audit',
+        () => client.audit.list({ entityType, search, limit: 100 }, { context }),
+      );
+      return {
+        permitted: true,
+        state: res.state === 'ready' ? 'ready' as const : 'unavailable' as const,
+        entries: res.state === 'ready' ? res.data.data : [],
+        entityType,
+        search,
+        locale,
+      };
+    },
+  })
+  .withLayout((slots) => slots.audit())
+  .build();
+export const { handler, default: page } = auditPage;
+export { page as default };

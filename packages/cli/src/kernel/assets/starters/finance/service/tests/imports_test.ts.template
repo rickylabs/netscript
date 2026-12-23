@@ -1,0 +1,333 @@
+/** Worker-backed CSV import idempotency, retry stability, expense saga enqueue, and compound export guards. */
+import { assertEquals, assertRejects } from '@std/assert';
+import type {
+  ExportJob,
+  ImportBatch,
+  ImportBatchDetail,
+  ImportRow,
+} from '../../../../contracts/versions/v1/finance.contract.ts';
+import type { FinanceActor } from '../application/accounts.ts';
+import {
+  FinanceConflictError,
+  FinanceForbiddenError,
+  FinanceValidationError,
+} from '../application/errors.ts';
+import { createImports, type ImportStore } from '../application/imports.ts';
+import { parseCsv, validateImportRow } from '../domain/csv.ts';
+
+const NOW = new Date('2026-04-10T12:00:00Z');
+const FULL_ACTOR: FinanceActor = {
+  id: 'u-bookkeeper',
+  name: 'Tomas Berg',
+  email: 'clerk@acme.example',
+  roleSlug: 'bookkeeper',
+  permissions: [
+    'invoices.read',
+    'invoices.write',
+    'expenses.read',
+    'expenses.submit',
+    'imports.read',
+    'imports.run',
+    'exports.run',
+  ],
+};
+
+function createMemoryImports() {
+  const batches = new Map<number, ImportBatch & { readonly rawCsv: string }>();
+  const rowsByKey = new Map<string, ImportRow>();
+  const createdInvoices = new Map<string, number>();
+  const createdExpenses = new Map<string, number>();
+  const exportsMap = new Map<number, ExportJob & { readonly csvContent: string | null }>();
+  const enqueuedImports: number[] = [];
+  const enqueuedExpenses: number[] = [];
+  let nextBatchId = 1;
+  let nextEntityId = 100;
+  let nextExportId = 1;
+
+  const store: ImportStore = {
+    listBatches: () => Promise.resolve([...batches.values()]),
+    getBatch(id): Promise<ImportBatchDetail | null> {
+      const b = batches.get(id);
+      if (!b) return Promise.resolve(null);
+      const rows = [...rowsByKey.values()]
+        .filter((r) => r.batchId === id)
+        .sort((a, c) => a.rowNumber - c.rowNumber);
+      return Promise.resolve({ ...b, rows });
+    },
+    createBatch({ kind, fileName, rawCsv, totalRows, actor, now }) {
+      const id = nextBatchId++;
+      const batch = {
+        id,
+        kind,
+        fileName,
+        rawCsv,
+        status: 'queued' as const,
+        totalRows,
+        processedRows: 0,
+        importedCount: 0,
+        rejectedCount: 0,
+        attemptCount: 0,
+        createdById: actor.id,
+        createdByName: actor.name,
+        createdAt: now.toISOString(),
+        completedAt: null,
+      };
+      batches.set(id, batch);
+      return Promise.resolve(batch);
+    },
+    markBatchForRetry(id) {
+      const b = batches.get(id);
+      if (!b) return Promise.resolve('not-found' as const);
+      if (b.status === 'running') return Promise.resolve('already-running' as const);
+      const updated = { ...b, status: 'queued' as const, completedAt: null };
+      batches.set(id, updated);
+      return Promise.resolve(updated);
+    },
+    claimBatch(id) {
+      const b = batches.get(id);
+      if (!b) return Promise.resolve(null);
+      const attemptCount = b.attemptCount + 1;
+      batches.set(id, { ...b, status: 'running', attemptCount });
+      return Promise.resolve({
+        batchId: id,
+        kind: b.kind,
+        rawCsv: b.rawCsv,
+        createdById: b.createdById,
+        attemptCount,
+      });
+    },
+    applyRow(input, now) {
+      const key = `${input.batchId}:${input.rowNumber}`;
+      const existing = rowsByKey.get(key);
+      if (existing?.status === 'imported') {
+        return Promise.resolve({
+          outcome: 'already_imported' as const,
+          entityId: existing.entityId,
+          deliveryIds: [],
+        });
+      }
+      if (!input.valid) {
+        rowsByKey.set(key, {
+          batchId: input.batchId,
+          rowNumber: input.rowNumber,
+          status: 'rejected',
+          rawLine: input.rawLine,
+          errorMessage: input.errorMessage,
+          entityId: null,
+          processedAt: now.toISOString(),
+        });
+        return Promise.resolve({ outcome: 'rejected' as const, entityId: null, deliveryIds: [] });
+      }
+      const entityId = nextEntityId++;
+      if (input.invoice) {
+        createdInvoices.set(key, entityId);
+        rowsByKey.set(key, {
+          batchId: input.batchId,
+          rowNumber: input.rowNumber,
+          status: 'imported',
+          rawLine: input.rawLine,
+          errorMessage: null,
+          entityId,
+          processedAt: now.toISOString(),
+        });
+        return Promise.resolve({ outcome: 'imported' as const, entityId, deliveryIds: [] });
+      }
+      createdExpenses.set(key, entityId);
+      rowsByKey.set(key, {
+        batchId: input.batchId,
+        rowNumber: input.rowNumber,
+        status: 'imported',
+        rawLine: input.rawLine,
+        errorMessage: null,
+        entityId,
+        processedAt: now.toISOString(),
+      });
+      return Promise.resolve({
+        outcome: 'imported' as const,
+        entityId,
+        expenseIdToEnqueue: entityId,
+        deliveryIds: [entityId],
+      });
+    },
+    finishBatch(id, totalRows, now) {
+      const b = batches.get(id);
+      if (!b) return Promise.resolve(null);
+      const rows = [...rowsByKey.values()].filter((r) => r.batchId === id);
+      const importedCount = rows.filter((r) => r.status === 'imported').length;
+      const rejectedCount = rows.filter((r) => r.status === 'rejected').length;
+      const updated = {
+        ...b,
+        status: rejectedCount > 0
+          ? 'completed_with_errors' as const
+          : 'completed' as const,
+        totalRows,
+        processedRows: rows.length,
+        importedCount,
+        rejectedCount,
+        completedAt: now.toISOString(),
+      };
+      batches.set(id, updated);
+      return Promise.resolve({ batch: updated, deliveryIds: [] });
+    },
+    listExports: () => Promise.resolve([...exportsMap.values()]),
+    getExport: (id) => Promise.resolve(exportsMap.get(id) ?? null),
+    createExport(kind, actor, now) {
+      const id = nextExportId++;
+      const job = {
+        id,
+        kind,
+        status: 'queued' as const,
+        rowCount: 0,
+        errorMessage: null,
+        createdById: actor.id,
+        createdByName: actor.name,
+        createdAt: now.toISOString(),
+        completedAt: null,
+        csvContent: null,
+      };
+      exportsMap.set(id, job);
+      return Promise.resolve(job);
+    },
+    runExport(id, now) {
+      const job = exportsMap.get(id);
+      if (!job) return Promise.resolve(null);
+      const done = {
+        ...job,
+        status: 'completed' as const,
+        rowCount: 1,
+        completedAt: now.toISOString(),
+        csvContent: 'id\r\n1\r\n',
+      };
+      exportsMap.set(id, done);
+      return Promise.resolve(done);
+    },
+  };
+
+  const imports = createImports(store, {
+    enqueueImportBatch: (id) => Promise.resolve(void enqueuedImports.push(id)),
+    enqueueExportJob: () => Promise.resolve(),
+    enqueueExpenseApproval: (id) => Promise.resolve(void enqueuedExpenses.push(id)),
+    enqueueWebhookDeliveries: () => Promise.resolve(),
+  }, () => NOW);
+
+  return { imports, createdInvoices, createdExpenses, enqueuedImports, enqueuedExpenses };
+}
+
+Deno.test('import with valid and invalid lines stores valid rows once and keeps exact counts on retry', async () => {
+  const { imports, createdInvoices, enqueuedImports } = createMemoryImports();
+  const csv = [
+    'number,customer_name,customer_email,currency,due_date,description,amount',
+    'INV-2026-3001,Harbor Studio,ap@harbor.example,USD,2026-06-01,Consulting,1200.00',
+    'INV-2026-3002,Broken Corp,invalid-email,USD,2026-06-01,Broken,-45.00',
+    'INV-2026-3003,Cedar Logistics,billing@cedar.example,USD,2026-06-15,Audit,850.50',
+  ].join('\n');
+
+  const batch = await imports.createBatch(FULL_ACTOR, {
+    kind: 'invoices',
+    fileName: 'mixed.csv',
+    csv,
+  });
+  assertEquals(enqueuedImports, [batch.id]);
+
+  async function runWorkerOnce(batchId: number) {
+    const claimed = (await imports.claimBatch(batchId))!;
+    const parsed = parseCsv(claimed.rawCsv);
+    for (const row of parsed.rows) {
+      const check = validateImportRow(claimed.kind, parsed.headers, row.fields);
+      await imports.applyRow({
+        batchId,
+        rowNumber: row.rowNumber,
+        rawLine: row.rawLine,
+        valid: check.valid,
+        errorMessage: check.valid ? null : check.errorMessage,
+        invoice: check.valid && 'invoice' in check ? check.invoice : undefined,
+        expense: check.valid && 'expense' in check ? check.expense : undefined,
+      });
+    }
+    return (await imports.finishBatch(batchId, parsed.rows.length))!;
+  }
+
+  const first = await runWorkerOnce(batch.id);
+  assertEquals([first.status, first.importedCount, first.rejectedCount, first.attemptCount], [
+    'completed_with_errors',
+    2,
+    1,
+    1,
+  ]);
+  assertEquals(createdInvoices.size, 2);
+
+  // Retrying a running batch is refused cleanly (B2).
+  const runningBatch = await imports.createBatch(FULL_ACTOR, {
+    kind: 'invoices',
+    fileName: 'running.csv',
+    csv,
+  });
+  await imports.claimBatch(runningBatch.id);
+  await assertRejects(
+    () => imports.retryBatch(FULL_ACTOR, runningBatch.id),
+    FinanceConflictError,
+    'currently running',
+  );
+
+  // Retry the exact same batch: valid rows must not duplicate and rejection report stays intact.
+  await imports.retryBatch(FULL_ACTOR, batch.id);
+  const second = await runWorkerOnce(batch.id);
+  assertEquals([second.status, second.importedCount, second.rejectedCount, second.attemptCount], [
+    'completed_with_errors',
+    2,
+    1,
+    2,
+  ]);
+  assertEquals(createdInvoices.size, 2);
+
+  const detail = await imports.getBatch(FULL_ACTOR, batch.id);
+  assertEquals(detail.rows.filter((r) => r.status === 'rejected').length, 1);
+  assertEquals(detail.rows.find((r) => r.rowNumber === 2)!.status, 'rejected');
+});
+
+Deno.test('imported expenses enqueue the approval saga and exports enforce kind permissions and readiness', async () => {
+  const { imports, enqueuedExpenses } = createMemoryImports();
+  const expenseCsv = [
+    'title,category,merchant,amount,currency,incurred_on',
+    'Airport rail pass,Travel,Alpine Rail,95.00,USD,2026-04-08',
+  ].join('\n');
+
+  const batch = await imports.createBatch(FULL_ACTOR, {
+    kind: 'expenses',
+    fileName: 'expenses.csv',
+    csv: expenseCsv,
+  });
+  const claimed = (await imports.claimBatch(batch.id))!;
+  const parsed = parseCsv(claimed.rawCsv);
+  const row = parsed.rows[0]!;
+  const check = validateImportRow('expenses', parsed.headers, row.fields);
+  await imports.applyRow({
+    batchId: batch.id,
+    rowNumber: row.rowNumber,
+    rawLine: row.rawLine,
+    valid: true,
+    errorMessage: null,
+    expense: check.valid && 'expense' in check ? check.expense : undefined,
+  });
+  assertEquals(enqueuedExpenses.length, 1);
+
+  // Bookkeeper lacks audit.read -> cannot create an audit_logs export.
+  await assertRejects(
+    () => imports.createExport(FULL_ACTOR, 'audit_logs'),
+    FinanceForbiddenError,
+    'audit.read',
+  );
+
+  // Empty CSV rejected cleanly.
+  await assertRejects(
+    () => imports.createBatch(FULL_ACTOR, { kind: 'invoices', fileName: 'empty.csv', csv: 'a,b\n' }),
+    FinanceValidationError,
+  );
+
+  // Cannot download export before worker finishes it.
+  const job = await imports.createExport(FULL_ACTOR, 'invoices');
+  await assertRejects(() => imports.downloadExport(FULL_ACTOR, job.id), FinanceConflictError);
+  await imports.runExport(job.id);
+  const file = await imports.downloadExport(FULL_ACTOR, job.id);
+  assertEquals(file.fileName, `invoices-export-${job.id}.csv`);
+});

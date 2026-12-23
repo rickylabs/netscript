@@ -1,0 +1,250 @@
+/** Drizzle payment repository enforcing issued-invoice and approved-expense guards inTx. */
+import { and, desc, eq } from 'drizzle-orm';
+import { type AppDb, appSchema } from '@database';
+import {
+  type Payment,
+  PaymentDirectionSchema,
+  PaymentMethodSchema,
+} from '../../../../contracts/versions/v1/finance.contract.ts';
+import type { PaymentStore } from '../application/payments.ts';
+import { appendAuditInTx, queueWebhookDeliveriesInTx } from './drizzle-audit.ts';
+import { inTx, toIsoTimestamp } from './drizzle-db.ts';
+
+const { authUsers, expenses, invoices, payments } = appSchema;
+
+export function createDrizzlePaymentStore(database: AppDb): PaymentStore {
+  return {
+    async list(filter) {
+      const rows = await database.spaces.app.execute((d) =>
+        d.select({
+          payment: payments,
+          recordedByName: authUsers.name,
+          invoiceNumber: invoices.number,
+          expenseTitle: expenses.title,
+        })
+          .from(payments)
+          .innerJoin(authUsers, eq(authUsers.id, payments.recordedById))
+          .leftJoin(invoices, eq(invoices.id, payments.invoiceId))
+          .leftJoin(expenses, eq(expenses.id, payments.expenseId))
+          .where(filter.direction ? eq(payments.direction, filter.direction) : undefined)
+          .orderBy(desc(payments.paidAt), desc(payments.id))
+      );
+      return rows.map(({ payment, recordedByName, invoiceNumber, expenseTitle }) => ({
+        id: payment.id,
+        direction: PaymentDirectionSchema.parse(payment.direction),
+        invoiceId: payment.invoiceId,
+        invoiceNumber: invoiceNumber ?? null,
+        expenseId: payment.expenseId,
+        expenseTitle: expenseTitle ?? null,
+        amountCents: payment.amountCents,
+        currency: payment.currency,
+        method: PaymentMethodSchema.parse(payment.method),
+        reference: payment.reference,
+        paidAt: toIsoTimestamp(payment.paidAt),
+        recordedById: payment.recordedById,
+        recordedByName,
+        createdAt: toIsoTimestamp(payment.createdAt),
+      }));
+    },
+
+    async recordInbound({ invoiceId, amountCents, method, reference, paidAt, actor, now }) {
+      return await inTx(database, async (d) => {
+        const [inv] = await d.select().from(invoices).where(eq(invoices.id, invoiceId)).limit(1);
+        if (!inv) return 'not-found' as const;
+        if (inv.status !== 'issued') return 'invalid-state' as const;
+        const remaining = inv.totalCents - inv.paidCents;
+        if (amountCents > remaining) return 'exceeds-balance' as const;
+
+        const nextPaid = inv.paidCents + amountCents;
+        const fullyPaid = nextPaid >= inv.totalCents;
+        const updated = await d.update(invoices)
+          .set({
+            paidCents: nextPaid,
+            status: fullyPaid ? 'paid' : 'issued',
+            updatedAt: now,
+          })
+          .where(
+            and(
+              eq(invoices.id, invoiceId),
+              eq(invoices.status, 'issued'),
+              eq(invoices.paidCents, inv.paidCents),
+            ),
+          )
+          .returning();
+        if (updated.length === 0) return 'invalid-state' as const;
+
+        const [created] = await d.insert(payments)
+          .values({
+            direction: 'inbound',
+            invoiceId,
+            expenseId: null,
+            amountCents,
+            currency: inv.currency,
+            method,
+            reference,
+            paidAt,
+            recordedById: actor.id,
+            createdAt: now,
+          })
+          .returning();
+
+        await appendAuditInTx(d, {
+          actor,
+          action: 'payment.recorded',
+          entityType: 'payment',
+          entityId: created!.id,
+          summary: `Recorded inbound payment ${reference} for invoice ${inv.number}.`,
+          details: {
+            direction: 'inbound',
+            invoiceId,
+            invoiceNumber: inv.number,
+            amountCents,
+            currency: inv.currency,
+            fullyPaid,
+          },
+          occurredAt: now,
+        });
+
+        const deliveryIds = await queueWebhookDeliveriesInTx(d, {
+          eventType: 'payment.recorded',
+          entityType: 'payment',
+          entityId: created!.id,
+          revision: 'recorded',
+          payload: {
+            paymentId: created!.id,
+            direction: 'inbound',
+            invoiceId,
+            invoiceNumber: inv.number,
+            amountCents,
+            currency: inv.currency,
+          },
+          now,
+        });
+
+        if (fullyPaid) {
+          await appendAuditInTx(d, {
+            actor,
+            action: 'invoice.paid',
+            entityType: 'invoice',
+            entityId: invoiceId,
+            summary: `Invoice ${inv.number} marked paid in full.`,
+            details: { paymentId: created!.id, totalCents: inv.totalCents },
+            occurredAt: now,
+          });
+          const paidDeliveries = await queueWebhookDeliveriesInTx(d, {
+            eventType: 'invoice.paid',
+            entityType: 'invoice',
+            entityId: invoiceId,
+            revision: 'paid',
+            payload: {
+              invoiceId,
+              number: inv.number,
+              totalCents: inv.totalCents,
+              currency: inv.currency,
+            },
+            now,
+          });
+          deliveryIds.push(...paidDeliveries);
+        }
+
+        const payment: Payment = {
+          id: created!.id,
+          direction: 'inbound',
+          invoiceId,
+          invoiceNumber: inv.number,
+          expenseId: null,
+          expenseTitle: null,
+          amountCents: created!.amountCents,
+          currency: created!.currency,
+          method,
+          reference: created!.reference,
+          paidAt: toIsoTimestamp(created!.paidAt),
+          recordedById: actor.id,
+          recordedByName: actor.name,
+          createdAt: toIsoTimestamp(created!.createdAt),
+        };
+        return { payment, deliveryIds };
+      });
+    },
+
+    async recordOutbound({ expenseId, amountCents, method, reference, paidAt, actor, now }) {
+      return await inTx(database, async (d) => {
+        const [exp] = await d.select().from(expenses).where(eq(expenses.id, expenseId)).limit(1);
+        if (!exp) return 'not-found' as const;
+        if (exp.status !== 'approved') return 'invalid-state' as const;
+        if (amountCents !== exp.amountCents) return 'amount-mismatch' as const;
+
+        const updated = await d.update(expenses)
+          .set({ status: 'paid', updatedAt: now })
+          .where(and(eq(expenses.id, expenseId), eq(expenses.status, 'approved')))
+          .returning();
+        if (updated.length === 0) return 'invalid-state' as const;
+
+        const [created] = await d.insert(payments)
+          .values({
+            direction: 'outbound',
+            invoiceId: null,
+            expenseId,
+            amountCents,
+            currency: exp.currency,
+            method,
+            reference,
+            paidAt,
+            recordedById: actor.id,
+            createdAt: now,
+          })
+          .returning();
+
+        await appendAuditInTx(d, {
+          actor,
+          action: 'payment.recorded',
+          entityType: 'payment',
+          entityId: created!.id,
+          summary: `Disbursed payout ${reference} for approved expense "${exp.title}".`,
+          details: {
+            direction: 'outbound',
+            expenseId,
+            expenseTitle: exp.title,
+            amountCents,
+            currency: exp.currency,
+          },
+          occurredAt: now,
+        });
+
+        const deliveryIds = await queueWebhookDeliveriesInTx(d, {
+          eventType: 'payment.recorded',
+          entityType: 'payment',
+          entityId: created!.id,
+          revision: 'recorded',
+          payload: {
+            paymentId: created!.id,
+            direction: 'outbound',
+            expenseId,
+            expenseTitle: exp.title,
+            amountCents,
+            currency: exp.currency,
+          },
+          now,
+        });
+
+        const payment: Payment = {
+          id: created!.id,
+          direction: 'outbound',
+          invoiceId: null,
+          invoiceNumber: null,
+          expenseId,
+          expenseTitle: exp.title,
+          amountCents: created!.amountCents,
+          currency: created!.currency,
+          method,
+          reference: created!.reference,
+          paidAt: toIsoTimestamp(created!.paidAt),
+          recordedById: actor.id,
+          recordedByName: actor.name,
+          createdAt: toIsoTimestamp(created!.createdAt),
+        };
+        return { payment, deliveryIds };
+      });
+    },
+  };
+}

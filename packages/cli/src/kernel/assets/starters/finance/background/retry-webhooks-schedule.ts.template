@@ -1,0 +1,22 @@
+import { defineScheduledTrigger, enqueueJob } from '@netscript/plugin-triggers-core/builders';
+import type { JobDefinition } from '@netscript/plugin-workers-core';
+
+const deliverWebhook = {
+  id: 'deliver-webhook' as JobDefinition<'deliver-webhook'>['id'],
+  name: 'Deliver webhook',
+  topic: 'default',
+} satisfies JobDefinition<'deliver-webhook'>;
+
+/** Every minute, retry pending outbound webhook deliveries whose backoff timer has elapsed. */
+export const retryWebhooks = defineScheduledTrigger(
+  () => Promise.resolve([enqueueJob(deliverWebhook, { payload: {} })]),
+  {
+    id: 'retry-webhooks',
+    description: 'Retries pending outbound webhook deliveries after their backoff window elapses.',
+    cron: '* * * * *',
+    timezone: 'UTC',
+    tags: ['finance', 'webhooks'],
+  },
+);
+
+export default retryWebhooks;

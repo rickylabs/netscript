@@ -1,0 +1,336 @@
+/** Role CRUD, privilege-escalation bans, Owner-only boundary, and last-Owner protection tests. */
+import { assertEquals, assertRejects } from '@std/assert';
+import {
+  FINANCE_PERMISSIONS,
+  type Role,
+  type TeamInvitation,
+  type TeamMember,
+} from '../../../../contracts/versions/v1/finance.contract.ts';
+import type { FinanceActor } from '../application/accounts.ts';
+import {
+  FinanceConflictError,
+  FinanceForbiddenError,
+  FinanceValidationError,
+} from '../application/errors.ts';
+import { createRoles, type RoleStore } from '../application/roles.ts';
+
+const NOW = new Date('2026-04-10T12:00:00Z');
+
+const OWNER_ACTOR: FinanceActor = {
+  id: 'u-owner',
+  name: 'Nora Lind',
+  email: 'owner@example.com',
+  roleSlug: 'owner',
+  permissions: [...FINANCE_PERMISSIONS],
+};
+
+const NON_OWNER_ADMIN: FinanceActor = {
+  id: 'u-delegated',
+  name: 'Delegated Admin',
+  email: 'delegated@acme.example',
+  roleSlug: 'delegated-admin',
+  permissions: ['team.read', 'roles.manage', 'invoices.read'],
+};
+
+function createMemoryRoles() {
+  const roles = new Map<number, Role>([
+    [1, {
+      id: 1,
+      slug: 'owner',
+      name: 'Owner',
+      description: 'Full control',
+      isSystem: true,
+      permissions: [...FINANCE_PERMISSIONS],
+      memberCount: 1,
+      createdAt: NOW.toISOString(),
+      updatedAt: NOW.toISOString(),
+    }],
+    [2, {
+      id: 2,
+      slug: 'auditor',
+      name: 'Auditor',
+      description: 'Read-only',
+      isSystem: false,
+      permissions: ['invoices.read'],
+      memberCount: 1,
+      createdAt: NOW.toISOString(),
+      updatedAt: NOW.toISOString(),
+    }],
+    [3, {
+      id: 3,
+      slug: 'controller',
+      name: 'Controller',
+      description: 'Approves and pays',
+      isSystem: false,
+      permissions: ['invoices.read', 'payments.write'],
+      memberCount: 0,
+      createdAt: NOW.toISOString(),
+      updatedAt: NOW.toISOString(),
+    }],
+  ]);
+
+  const members = new Map<string, TeamMember>([
+    ['u-owner', {
+      userId: 'u-owner',
+      name: 'Nora Lind',
+      email: 'owner@example.com',
+      emailVerified: true,
+      providers: ['credential', 'email-otp', 'magic-link'],
+      roleId: 1,
+      roleSlug: 'owner',
+      roleName: 'Owner',
+      joinedAt: NOW.toISOString(),
+    }],
+    ['u-auditor', {
+      userId: 'u-auditor',
+      name: 'Klara Holm',
+      email: 'auditor@acme.example',
+      emailVerified: true,
+      providers: ['credential', 'email-otp', 'magic-link'],
+      roleId: 2,
+      roleSlug: 'auditor',
+      roleName: 'Auditor',
+      joinedAt: NOW.toISOString(),
+    }],
+    ['u-controller', {
+      userId: 'u-controller',
+      name: 'Mina Sol',
+      email: 'controller@acme.example',
+      emailVerified: true,
+      providers: ['credential', 'email-otp', 'magic-link'],
+      roleId: 3,
+      roleSlug: 'controller',
+      roleName: 'Controller',
+      joinedAt: NOW.toISOString(),
+    }],
+  ]);
+
+  const invitations = new Map<number, TeamInvitation>([
+    [1, {
+      id: 1,
+      email: 'future-owner@acme.example',
+      roleId: 1,
+      roleName: 'Owner',
+      expiresAt: new Date(NOW.getTime() + 86_400_000).toISOString(),
+      createdAt: NOW.toISOString(),
+    }],
+  ]);
+  let nextRoleId = 4;
+  let nextInvId = 2;
+
+  const store: RoleStore = {
+    listRoles: () => Promise.resolve([...roles.values()]),
+    listMembers: () => Promise.resolve([...members.values()]),
+    listInvitations: () => Promise.resolve([...invitations.values()]),
+    withTeamLock: (work) =>
+      work({
+        findRole: (id) => Promise.resolve(roles.get(id) ?? null),
+        findRoleByNameOrSlug: (name, slug) =>
+          Promise.resolve(
+            [...roles.values()].find((r) => r.name === name || r.slug === slug) ?? null,
+          ),
+        countRoleUsage: (id) =>
+          Promise.resolve({
+            members: [...members.values()].filter((m) => m.roleId === id).length,
+            invitations: [...invitations.values()].filter((i) => i.roleId === id).length,
+          }),
+        createRole({ slug, name, description, permissions }) {
+          const id = nextRoleId++;
+          const created: Role = {
+            id,
+            slug,
+            name,
+            description,
+            isSystem: false,
+            permissions: [...permissions],
+            memberCount: 0,
+            createdAt: NOW.toISOString(),
+            updatedAt: NOW.toISOString(),
+          };
+          roles.set(id, created);
+          return Promise.resolve({ value: created, deliveryIds: [] });
+        },
+        updateRole({ roleId, name, description, permissions }) {
+          const updated: Role = {
+            ...roles.get(roleId)!,
+            name,
+            description,
+            permissions: [...permissions],
+          };
+          roles.set(roleId, updated);
+          return Promise.resolve({ value: updated, deliveryIds: [] });
+        },
+        deleteRole(roleId) {
+          roles.delete(roleId);
+          return Promise.resolve({ value: true as const, deliveryIds: [] });
+        },
+        findMember: (userId) => Promise.resolve(members.get(userId) ?? null),
+        countOwners: () =>
+          Promise.resolve([...members.values()].filter((m) => m.roleSlug === 'owner').length),
+        assignMemberRole(userId, roleId) {
+          const role = roles.get(roleId)!;
+          const updated: TeamMember = {
+            ...members.get(userId)!,
+            roleId: role.id,
+            roleSlug: role.slug,
+            roleName: role.name,
+          };
+          members.set(userId, updated);
+          return Promise.resolve({ value: updated, deliveryIds: [] });
+        },
+        removeMember(userId) {
+          members.delete(userId);
+          return Promise.resolve({ value: true as const, deliveryIds: [] });
+        },
+        hasMemberWithEmail: (email) =>
+          Promise.resolve([...members.values()].some((m) => m.email === email)),
+        findInvitation: (id) => Promise.resolve(invitations.get(id) ?? null),
+        findInvitationByEmail: (email) =>
+          Promise.resolve(
+            [...invitations.values()].find((i) => i.email.toLowerCase() === email.toLowerCase()) ??
+              null,
+          ),
+        upsertInvitation({ email, roleId, expiresAt }) {
+          const id = nextInvId++;
+          const inv: TeamInvitation = {
+            id,
+            email,
+            roleId,
+            roleName: roles.get(roleId)!.name,
+            expiresAt: expiresAt.toISOString(),
+            createdAt: NOW.toISOString(),
+          };
+          invitations.set(id, inv);
+          return Promise.resolve(inv);
+        },
+        revokeInvitation(id) {
+          return Promise.resolve(invitations.delete(id));
+        },
+      }),
+  };
+
+  return createRoles(store, { enqueueWebhookDeliveries: () => Promise.resolve() }, () => NOW);
+}
+
+Deno.test('custom roles enforce anti-escalation, Owner-only boundaries, and last-Owner protection', async () => {
+  const roles = createMemoryRoles();
+
+  // Delegated non-Owner cannot grant permissions they do not hold.
+  await assertRejects(
+    () =>
+      roles.createRole(NON_OWNER_ADMIN, {
+        name: 'Sneaky',
+        description: 'Tries to grant payments.write',
+        permissions: ['invoices.read', 'payments.write'],
+      }),
+    FinanceForbiddenError,
+    'payments.write',
+  );
+
+  // Delegated non-Owner cannot assign a role holding unheld permissions or touch Owner.
+  await assertRejects(
+    () => roles.assignRole(NON_OWNER_ADMIN, 'u-auditor', 3),
+    FinanceForbiddenError,
+    'payments.write',
+  );
+  await assertRejects(
+    () => roles.assignRole(NON_OWNER_ADMIN, 'u-auditor', 1),
+    FinanceForbiddenError,
+    'Only an Owner',
+  );
+  await assertRejects(
+    () => roles.removeMember(NON_OWNER_ADMIN, 'u-owner'),
+    FinanceForbiddenError,
+    'Only an Owner',
+  );
+  await assertRejects(
+    () => roles.invite(NON_OWNER_ADMIN, 'guest@acme.example', 1),
+    FinanceForbiddenError,
+    'Only an Owner',
+  );
+
+  // Delegated non-Owner cannot strip/delete a stronger role, remove a stronger member, or replace/revoke an Owner invite (N2).
+  await assertRejects(
+    () =>
+      roles.updateRole(NON_OWNER_ADMIN, {
+        roleId: 3,
+        name: 'Controller',
+        description: 'Stripped',
+        permissions: ['invoices.read'],
+      }),
+    FinanceForbiddenError,
+    'payments.write',
+  );
+  await assertRejects(
+    () => roles.removeRole(NON_OWNER_ADMIN, 3),
+    FinanceForbiddenError,
+    'payments.write',
+  );
+  await assertRejects(
+    () => roles.assignRole(NON_OWNER_ADMIN, 'u-controller', 2),
+    FinanceForbiddenError,
+    'payments.write',
+  );
+  await assertRejects(
+    () => roles.removeMember(NON_OWNER_ADMIN, 'u-controller'),
+    FinanceForbiddenError,
+    'payments.write',
+  );
+  await assertRejects(
+    () => roles.invite(NON_OWNER_ADMIN, 'future-owner@acme.example', 2),
+    FinanceForbiddenError,
+    'Only an Owner',
+  );
+  await assertRejects(
+    () => roles.revokeInvitation(NON_OWNER_ADMIN, 1),
+    FinanceForbiddenError,
+    'Only an Owner',
+  );
+
+  // Last Owner cannot be demoted or removed.
+  await assertRejects(
+    () => roles.assignRole(OWNER_ACTOR, 'u-owner', 2),
+    FinanceConflictError,
+    'At least one Owner',
+  );
+  await assertRejects(
+    () => roles.removeMember(OWNER_ACTOR, 'u-owner'),
+    FinanceConflictError,
+    'At least one Owner',
+  );
+
+  // Reserved Owner name & system role protection.
+  await assertRejects(
+    () =>
+      roles.createRole(OWNER_ACTOR, {
+        name: 'Owner',
+        description: 'Duplicate',
+        permissions: ['overview.read'],
+      }),
+    FinanceValidationError,
+    'reserved',
+  );
+  await assertRejects(
+    () =>
+      roles.updateRole(OWNER_ACTOR, {
+        roleId: 1,
+        name: 'Owner',
+        description: 'Changed',
+        permissions: ['overview.read'],
+      }),
+    FinanceForbiddenError,
+  );
+  await assertRejects(() => roles.removeRole(OWNER_ACTOR, 2), FinanceConflictError);
+
+  // Owner can create, assign, reassign, and delete a custom role.
+  const custom = await roles.createRole(OWNER_ACTOR, {
+    name: 'Invoice Reviewer',
+    description: 'Reviews invoices and reports.',
+    permissions: ['overview.read', 'invoices.read'],
+  });
+  assertEquals(custom.slug, 'invoice-reviewer');
+  const reassigned = await roles.assignRole(OWNER_ACTOR, 'u-auditor', custom.id);
+  assertEquals(reassigned.roleSlug, 'invoice-reviewer');
+  await roles.assignRole(OWNER_ACTOR, 'u-auditor', 2);
+  await roles.removeRole(OWNER_ACTOR, custom.id);
+});

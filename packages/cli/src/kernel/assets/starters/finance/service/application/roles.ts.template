@@ -1,0 +1,308 @@
+/** Custom roles and team member management with anti-escalation and last-Owner locks. */
+import type {
+  FinancePermission,
+  Role,
+  TeamInvitation,
+  TeamMember,
+} from '../../../../contracts/versions/v1/finance.contract.ts';
+import {
+  dedupePermissions,
+  OWNER_ROLE_SLUG,
+  slugifyRoleName,
+  unheldPermissions,
+} from '../domain/permissions.ts';
+import type { AuditActor, FinanceActor, FinanceJobQueue } from './accounts.ts';
+import {
+  FinanceConflictError,
+  FinanceForbiddenError,
+  FinanceNotFoundError,
+  FinanceValidationError,
+} from './errors.ts';
+
+const INVITATION_TTL_MS = 7 * 24 * 60 * 60_000;
+
+export interface RoleWriteResult<T> {
+  readonly value: T;
+  readonly deliveryIds: readonly number[];
+}
+
+export interface TeamLockSession {
+  findRole(roleId: number): Promise<Role | null>;
+  findRoleByNameOrSlug(name: string, slug: string): Promise<Role | null>;
+  countRoleUsage(roleId: number): Promise<{ readonly members: number; readonly invitations: number }>;
+  createRole(input: {
+    readonly slug: string;
+    readonly name: string;
+    readonly description: string;
+    readonly permissions: readonly FinancePermission[];
+    readonly actor: AuditActor;
+  }): Promise<RoleWriteResult<Role>>;
+  updateRole(input: {
+    readonly roleId: number;
+    readonly name: string;
+    readonly description: string;
+    readonly permissions: readonly FinancePermission[];
+    readonly actor: AuditActor;
+  }): Promise<RoleWriteResult<Role>>;
+  deleteRole(roleId: number, actor: AuditActor): Promise<RoleWriteResult<true>>;
+  findMember(userId: string): Promise<TeamMember | null>;
+  countOwners(): Promise<number>;
+  assignMemberRole(
+    userId: string,
+    roleId: number,
+    actor: AuditActor,
+  ): Promise<RoleWriteResult<TeamMember>>;
+  removeMember(userId: string, actor: AuditActor): Promise<RoleWriteResult<true>>;
+  hasMemberWithEmail(email: string): Promise<boolean>;
+  findInvitation(invitationId: number): Promise<TeamInvitation | null>;
+  findInvitationByEmail(email: string): Promise<TeamInvitation | null>;
+  upsertInvitation(input: {
+    readonly email: string;
+    readonly roleId: number;
+    readonly invitedById: string;
+    readonly expiresAt: Date;
+    readonly actor: AuditActor;
+  }): Promise<TeamInvitation>;
+  revokeInvitation(invitationId: number, actor: AuditActor): Promise<boolean>;
+}
+
+export interface RoleStore {
+  listRoles(): Promise<readonly Role[]>;
+  listMembers(): Promise<readonly TeamMember[]>;
+  listInvitations(now: Date): Promise<readonly TeamInvitation[]>;
+  withTeamLock<T>(work: (session: TeamLockSession) => Promise<T>): Promise<T>;
+}
+
+export function createRoles(
+  store: RoleStore,
+  jobs: Pick<FinanceJobQueue, 'enqueueWebhookDeliveries'>,
+  now: () => Date = () => new Date(),
+) {
+  function assertNoEscalation(
+    actor: FinanceActor,
+    requested: readonly FinancePermission[],
+  ): void {
+    const missing = unheldPermissions(actor.permissions, requested);
+    if (missing.length > 0) {
+      throw new FinanceForbiddenError(
+        `You cannot grant permissions you do not hold: ${missing.join(', ')}.`,
+      );
+    }
+  }
+
+  function assertOwnerBoundary(actor: FinanceActor, targetRoleSlug: string): void {
+    if (targetRoleSlug === OWNER_ROLE_SLUG && actor.roleSlug !== OWNER_ROLE_SLUG) {
+      throw new FinanceForbiddenError('Only an Owner can assign or change the Owner role.');
+    }
+  }
+
+  return {
+    listRoles: () => store.listRoles(),
+
+    async listTeam() {
+      const [members, invitations] = await Promise.all([
+        store.listMembers(),
+        store.listInvitations(now()),
+      ]);
+      return { members: [...members], invitations: [...invitations] };
+    },
+
+    async createRole(
+      actor: FinanceActor,
+      input: {
+        readonly name: string;
+        readonly description: string;
+        readonly permissions: readonly FinancePermission[];
+      },
+    ): Promise<Role> {
+      const permissions = dedupePermissions(input.permissions);
+      assertNoEscalation(actor, permissions);
+      const slug = slugifyRoleName(input.name);
+      if (slug === OWNER_ROLE_SLUG) {
+        throw new FinanceValidationError('The name "Owner" is reserved.', 'name');
+      }
+      const result = await store.withTeamLock(async (tx) => {
+        const existing = await tx.findRoleByNameOrSlug(input.name, slug);
+        if (existing) {
+          throw new FinanceConflictError(`A role named "${input.name}" already exists.`);
+        }
+        return await tx.createRole({
+          slug,
+          name: input.name,
+          description: input.description,
+          permissions,
+          actor,
+        });
+      });
+      if (result.deliveryIds.length > 0) {
+        await jobs.enqueueWebhookDeliveries(result.deliveryIds).catch((error) =>
+          console.warn('Webhook delivery enqueue failed; recovery schedule will retry.', error)
+        );
+      }
+      return result.value;
+    },
+
+    async updateRole(
+      actor: FinanceActor,
+      input: {
+        readonly roleId: number;
+        readonly name: string;
+        readonly description: string;
+        readonly permissions: readonly FinancePermission[];
+      },
+    ): Promise<Role> {
+      const permissions = dedupePermissions(input.permissions);
+      assertNoEscalation(actor, permissions);
+      const result = await store.withTeamLock(async (tx) => {
+        const current = await tx.findRole(input.roleId);
+        if (!current) throw new FinanceNotFoundError('Role not found.');
+        if (current.slug === OWNER_ROLE_SLUG) {
+          throw new FinanceForbiddenError('The system Owner role cannot be modified.');
+        }
+        assertNoEscalation(actor, current.permissions);
+        const conflict = await tx.findRoleByNameOrSlug(input.name, current.slug);
+        if (conflict && conflict.id !== current.id) {
+          throw new FinanceConflictError(`A role named "${input.name}" already exists.`);
+        }
+        return await tx.updateRole({
+          roleId: input.roleId,
+          name: input.name,
+          description: input.description,
+          permissions,
+          actor,
+        });
+      });
+      if (result.deliveryIds.length > 0) {
+        await jobs.enqueueWebhookDeliveries(result.deliveryIds).catch((error) =>
+          console.warn('Webhook delivery enqueue failed; recovery schedule will retry.', error)
+        );
+      }
+      return result.value;
+    },
+
+    async removeRole(actor: FinanceActor, roleId: number): Promise<void> {
+      const result = await store.withTeamLock(async (tx) => {
+        const current = await tx.findRole(roleId);
+        if (!current) throw new FinanceNotFoundError('Role not found.');
+        if (current.isSystem || current.slug === OWNER_ROLE_SLUG) {
+          throw new FinanceForbiddenError('System roles cannot be deleted.');
+        }
+        assertNoEscalation(actor, current.permissions);
+        const usage = await tx.countRoleUsage(roleId);
+        if (usage.members > 0 || usage.invitations > 0) {
+          throw new FinanceConflictError(
+            'Reassign members and revoke open invitations before deleting this role.',
+          );
+        }
+        return await tx.deleteRole(roleId, actor);
+      });
+      if (result.deliveryIds.length > 0) {
+        await jobs.enqueueWebhookDeliveries(result.deliveryIds).catch((error) =>
+          console.warn('Webhook delivery enqueue failed; recovery schedule will retry.', error)
+        );
+      }
+    },
+
+    async assignRole(
+      actor: FinanceActor,
+      userId: string,
+      roleId: number,
+    ): Promise<TeamMember> {
+      const result = await store.withTeamLock(async (tx) => {
+        const [member, targetRole] = await Promise.all([
+          tx.findMember(userId),
+          tx.findRole(roleId),
+        ]);
+        if (!member) throw new FinanceNotFoundError('Team member not found.');
+        if (!targetRole) throw new FinanceNotFoundError('Role not found.');
+        assertOwnerBoundary(actor, member.roleSlug);
+        assertOwnerBoundary(actor, targetRole.slug);
+        const currentRole = await tx.findRole(member.roleId);
+        if (currentRole) assertNoEscalation(actor, currentRole.permissions);
+        assertNoEscalation(actor, targetRole.permissions);
+        if (member.roleSlug === OWNER_ROLE_SLUG && targetRole.slug !== OWNER_ROLE_SLUG) {
+          const owners = await tx.countOwners();
+          if (owners <= 1) {
+            throw new FinanceConflictError('At least one Owner must remain on the team.');
+          }
+        }
+        return await tx.assignMemberRole(userId, roleId, actor);
+      });
+      if (result.deliveryIds.length > 0) {
+        await jobs.enqueueWebhookDeliveries(result.deliveryIds).catch((error) =>
+          console.warn('Webhook delivery enqueue failed; recovery schedule will retry.', error)
+        );
+      }
+      return result.value;
+    },
+
+    async invite(
+      actor: FinanceActor,
+      email: string,
+      roleId: number,
+    ): Promise<TeamInvitation> {
+      return await store.withTeamLock(async (tx) => {
+        const role = await tx.findRole(roleId);
+        if (!role) throw new FinanceNotFoundError('Role not found.');
+        assertOwnerBoundary(actor, role.slug);
+        assertNoEscalation(actor, role.permissions);
+        const existingInvite = await tx.findInvitationByEmail(email);
+        if (existingInvite) {
+          const existingRole = await tx.findRole(existingInvite.roleId);
+          if (existingRole) {
+            assertOwnerBoundary(actor, existingRole.slug);
+            assertNoEscalation(actor, existingRole.permissions);
+          }
+        }
+        if (await tx.hasMemberWithEmail(email)) {
+          throw new FinanceConflictError(`${email} is already a team member.`);
+        }
+        return await tx.upsertInvitation({
+          email,
+          roleId,
+          invitedById: actor.id,
+          expiresAt: new Date(now().getTime() + INVITATION_TTL_MS),
+          actor,
+        });
+      });
+    },
+
+    async revokeInvitation(actor: FinanceActor, invitationId: number): Promise<void> {
+      const revoked = await store.withTeamLock(async (tx) => {
+        const existing = await tx.findInvitation(invitationId);
+        if (!existing) return false;
+        const role = await tx.findRole(existing.roleId);
+        if (role) {
+          assertOwnerBoundary(actor, role.slug);
+          assertNoEscalation(actor, role.permissions);
+        }
+        return await tx.revokeInvitation(invitationId, actor);
+      });
+      if (!revoked) throw new FinanceNotFoundError('Invitation not found.');
+    },
+
+    async removeMember(actor: FinanceActor, userId: string): Promise<void> {
+      const result = await store.withTeamLock(async (tx) => {
+        const member = await tx.findMember(userId);
+        if (!member) throw new FinanceNotFoundError('Team member not found.');
+        assertOwnerBoundary(actor, member.roleSlug);
+        const currentRole = await tx.findRole(member.roleId);
+        if (currentRole) assertNoEscalation(actor, currentRole.permissions);
+        if (member.roleSlug === OWNER_ROLE_SLUG) {
+          const owners = await tx.countOwners();
+          if (owners <= 1) {
+            throw new FinanceConflictError('At least one Owner must remain on the team.');
+          }
+        }
+        return await tx.removeMember(userId, actor);
+      });
+      if (result.deliveryIds.length > 0) {
+        await jobs.enqueueWebhookDeliveries(result.deliveryIds).catch((error) =>
+          console.warn('Webhook delivery enqueue failed; recovery schedule will retry.', error)
+        );
+      }
+    },
+  };
+}
+
+export type Roles = ReturnType<typeof createRoles>;

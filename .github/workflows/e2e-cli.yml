@@ -545,7 +545,7 @@ jobs:
     # runtime tiers. Classifier failure is fail-closed and runs it.
     if: ${{ !cancelled() && needs.classify.result != 'skipped' && needs.classify.outputs.diff_unavailable != 'true' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 50
     env:
       # Calibrated against run 38097613757: startup gates 51.775s / 30.210s.
       # 300s retains >5x the slower sample; see .llm/tools/README.md runtime calibration.
@@ -657,6 +657,12 @@ jobs:
         if: env.RUN == 'true'
         run: deno task e2e:cli run scaffold.analytics --cleanup --format pretty --report .llm/tmp/e2e-report-scaffold-runtime-sqlite-analytics.json
 
+      - name: Finance starter (one pass, with cleanup and browser light/dark/390px check)
+        if: env.RUN == 'true'
+        env:
+          FINANCE_BROWSER: '1'
+        run: deno task e2e:cli run scaffold.finance --cleanup --format pretty --report .llm/tmp/e2e-report-scaffold-runtime-sqlite-finance.json
+
       - name: Stub-backed Northwind chat and mounted browser regression
         if: env.RUN == 'true'
         env:
@@ -670,7 +676,7 @@ jobs:
         if: failure() && env.RUN == 'true'
         shell: bash
         run: |
-          for report in .llm/tmp/e2e-report-scaffold-runtime-sqlite{,-showcase,-assistant,-analytics}.json; do
+          for report in .llm/tmp/e2e-report-scaffold-runtime-sqlite{,-showcase,-assistant,-analytics,-finance}.json; do
             if [[ -f "$report" ]]; then
               deno run --allow-read .llm/tools/e2e/print-failed-report-steps.ts "$report"
             fi

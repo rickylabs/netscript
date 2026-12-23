@@ -1,0 +1,999 @@
+/**
+ * Live database acceptance & concurrency tests for the finance starter.
+ * Runs against BOTH SQLite (via `scaffold.finance`) and live PostgreSQL 18
+ * (via `drizzle-starters-postgres_live_test.ts`).
+ */
+import { assert, assertEquals, assertRejects } from 'jsr:@std/assert@^1';
+import { count, eq, sql } from 'drizzle-orm';
+import { appSchema, db } from '@database';
+import { createDrizzleAccounts } from './adapters/drizzle-accounts.ts';
+import { appendAuditInTx, createDrizzleAuditStore } from './adapters/drizzle-audit.ts';
+import { inTx } from './adapters/drizzle-db.ts';
+import { createDrizzleExpenseStore } from './adapters/drizzle-expenses.ts';
+import { createDrizzleImportStore } from './adapters/drizzle-imports.ts';
+import { createDrizzleInvoiceStore } from './adapters/drizzle-invoices.ts';
+import { createDrizzlePaymentStore } from './adapters/drizzle-payments.ts';
+import { createDrizzleReportStore } from './adapters/drizzle-reports.ts';
+import { createDrizzleRoleStore } from './adapters/drizzle-roles.ts';
+import { createDrizzleWebhookStore } from './adapters/drizzle-webhooks.ts';
+import { createMail } from './adapters/mail.ts';
+import { createFinanceSignIn } from './adapters/sign-in.ts';
+import {
+  type AuditActor,
+  type FinanceActor,
+  FinanceSignInError,
+} from './application/accounts.ts';
+import { FinanceConflictError, FinanceValidationError } from './application/errors.ts';
+import { createImports } from './application/imports.ts';
+import { createInvoices } from './application/invoices.ts';
+import { createRoles } from './application/roles.ts';
+import { validateImportRow } from './domain/csv.ts';
+import {
+  FINANCE_PERMISSIONS,
+  OverviewReportSchema,
+} from '../../../contracts/versions/v1/finance.contract.ts';
+
+const {
+  auditLogs,
+  authUsers,
+  expenses,
+  invoices,
+  roles: rolesTable,
+  teamMembers,
+  webhooks,
+} = appSchema;
+
+const IS_POSTGRES =
+  (Deno.env.get('ConnectionStrings__main') ?? Deno.env.get('DATABASE_URL') ?? '')
+    .startsWith('postgres');
+
+function test(name: string, fn: () => Promise<void>) {
+  Deno.test({ name, fn, sanitizeOps: false, sanitizeResources: false });
+}
+
+async function runRaw(query: string): Promise<unknown> {
+  return await db.spaces.app.execute((d) => {
+    const raw = d as unknown as {
+      execute?: (q: ReturnType<typeof sql.raw>) => Promise<unknown>;
+      all?: (q: ReturnType<typeof sql.raw>) => unknown;
+      run?: (q: ReturnType<typeof sql.raw>) => unknown;
+    };
+    if (typeof raw.execute === 'function') return raw.execute(sql.raw(query));
+    if (/^\s*SELECT\b/i.test(query) && typeof raw.all === 'function') {
+      return Promise.resolve(raw.all(sql.raw(query)));
+    }
+    return Promise.resolve(raw.run!(sql.raw(query)));
+  });
+}
+
+function readRows<T>(result: unknown): T[] {
+  if (Array.isArray(result)) return result as T[];
+  if (result && typeof result === 'object' && Array.isArray((result as { rows?: unknown }).rows)) {
+    return (result as { rows: T[] }).rows;
+  }
+  return [];
+}
+
+async function getSeededOwner(): Promise<{ readonly id: string; readonly actor: FinanceActor }> {
+  const [user] = await db.spaces.app.execute((d) =>
+    d.select().from(authUsers).where(eq(authUsers.email, 'owner@example.com')).limit(1)
+  );
+  assert(user, 'Seeded owner@example.com must exist');
+  return {
+    id: user.id,
+    actor: {
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      roleSlug: 'owner',
+      permissions: [...FINANCE_PERMISSIONS],
+    },
+  };
+}
+
+test('transactional audit atomicity: change and audit commit together or roll back together', async () => {
+  const { actor } = await getSeededOwner();
+  const invoiceStore = createDrizzleInvoiceStore(db);
+  const now = new Date();
+  const numberOk = `INV-TX-OK-${crypto.randomUUID().slice(0, 8)}`;
+
+  const created = await invoiceStore.create(
+    {
+      number: numberOk,
+      customerName: 'Atomic Co',
+      customerEmail: 'ap@atomic.example',
+      currency: 'USD',
+      dueDate: '2026-07-01',
+      subtotalCents: 25_000,
+      taxCents: 0,
+      totalCents: 25_000,
+      notes: null,
+      lines: [{ description: 'Item', quantity: 1, unitPriceCents: 25_000, position: 0, lineTotalCents: 25_000 }],
+    },
+    actor,
+    now,
+  );
+
+  const [auditMatch] = await db.spaces.app.execute((d) =>
+    d.select({ total: count() })
+      .from(auditLogs)
+      .where(eq(auditLogs.entityId, String(created.id)))
+  );
+  assert(Number(auditMatch?.total ?? 0) >= 1, 'Committed invoice must have an audit entry');
+
+  // Real store failure (duplicate invoice number) writes zero orphaned invoices or audit rows (N12).
+  const [invBeforeDup] = await db.spaces.app.execute((d) =>
+    d.select({ total: count() }).from(invoices)
+  );
+  const [auditBeforeDup] = await db.spaces.app.execute((d) =>
+    d.select({ total: count() }).from(auditLogs)
+  );
+  await assertRejects(
+    () =>
+      invoiceStore.create(
+        {
+          number: numberOk,
+          customerName: 'Duplicate Co',
+          customerEmail: 'ap@dup.example',
+          currency: 'USD',
+          dueDate: '2026-07-01',
+          subtotalCents: 10_000,
+          taxCents: 0,
+          totalCents: 10_000,
+          notes: null,
+          lines: [{
+            description: 'Item',
+            quantity: 1,
+            unitPriceCents: 10_000,
+            position: 0,
+            lineTotalCents: 10_000,
+          }],
+        },
+        actor,
+        now,
+      ),
+    FinanceConflictError,
+  );
+  const [invAfterDup] = await db.spaces.app.execute((d) =>
+    d.select({ total: count() }).from(invoices)
+  );
+  const [auditAfterDup] = await db.spaces.app.execute((d) =>
+    d.select({ total: count() }).from(auditLogs)
+  );
+  assertEquals(Number(invAfterDup?.total ?? 0), Number(invBeforeDup?.total ?? 0));
+  assertEquals(Number(auditAfterDup?.total ?? 0), Number(auditBeforeDup?.total ?? 0));
+
+  // Force failure inside inTx AFTER invoice insert & audit insert -> BOTH must roll back!
+  const numberFail = `INV-TX-FAIL-${crypto.randomUUID().slice(0, 8)}`;
+  const [auditBefore] = await db.spaces.app.execute((d) =>
+    d.select({ total: count() }).from(auditLogs)
+  );
+  await assertRejects(
+    () =>
+      inTx(db, async (d) => {
+        const [inv] = await d.insert(invoices).values({
+          number: numberFail,
+          customerName: 'Rollback Co',
+          customerEmail: 'ap@rollback.example',
+          currency: 'USD',
+          status: 'draft',
+          subtotalCents: 10_000,
+          taxCents: 0,
+          totalCents: 10_000,
+          paidCents: 0,
+          dueDate: '2026-07-01',
+          createdById: actor.id,
+          createdAt: now,
+          updatedAt: now,
+        }).returning();
+        await appendAuditInTx(d, {
+          actor,
+          action: 'invoice.created',
+          entityType: 'invoice',
+          entityId: inv!.id,
+          summary: `Rolled back ${numberFail}`,
+          occurredAt: now,
+        });
+        throw new Error('simulated_tx_abort');
+      }),
+    Error,
+    'simulated_tx_abort',
+  );
+
+  const [foundInvoice] = await db.spaces.app.execute((d) =>
+    d.select({ total: count() }).from(invoices).where(eq(invoices.number, numberFail))
+  );
+  const [auditAfter] = await db.spaces.app.execute((d) =>
+    d.select({ total: count() }).from(auditLogs)
+  );
+  assertEquals(Number(foundInvoice?.total ?? 0), 0, 'Rolled-back invoice must not persist');
+  assertEquals(
+    Number(auditAfter?.total ?? 0),
+    Number(auditBefore?.total ?? 0),
+    'Rolled-back audit entry must not persist',
+  );
+});
+
+test('append-only audit_logs triggers exist and block UPDATE, DELETE, and REPLACE/TRUNCATE', async () => {
+  const [first] = await db.spaces.app.execute((d) =>
+    d.select({ id: auditLogs.id, summary: auditLogs.summary }).from(auditLogs).limit(1)
+  );
+  assert(first, 'Expected at least one seeded audit entry');
+  const [beforeCount] = await db.spaces.app.execute((d) =>
+    d.select({ total: count() }).from(auditLogs)
+  );
+
+  if (IS_POSTGRES) {
+    const trigs = readRows<{ tgname: string }>(
+      await runRaw(`
+        SELECT t.tgname
+        FROM pg_trigger t
+        JOIN pg_class c ON c.oid = t.tgrelid
+        JOIN pg_namespace n ON n.oid = c.relnamespace
+        WHERE n.nspname = 'app' AND c.relname = 'audit_logs' AND NOT t.tgisinternal
+        ORDER BY t.tgname
+      `),
+    ).map((r) => r.tgname);
+    assertEquals(trigs, ['audit_logs_immutable', 'audit_logs_no_truncate']);
+
+    await assertRejects(
+      () => runRaw(`UPDATE app.audit_logs SET summary = 'tampered' WHERE id = ${first.id}`),
+      Error,
+    );
+    await assertRejects(
+      () => runRaw(`DELETE FROM app.audit_logs WHERE id = ${first.id}`),
+      Error,
+    );
+    await assertRejects(
+      () => runRaw(`TRUNCATE TABLE app.audit_logs`),
+      Error,
+    );
+  } else {
+    const trigs = readRows<{ name: string }>(
+      await runRaw(
+        `SELECT name FROM sqlite_master WHERE type = 'trigger' AND tbl_name = 'app__audit_logs' ORDER BY name`,
+      ),
+    ).map((r) => r.name);
+    assertEquals(trigs, [
+      'app__audit_logs_no_delete',
+      'app__audit_logs_no_replace',
+      'app__audit_logs_no_update',
+    ]);
+
+    await assertRejects(
+      () => runRaw(`UPDATE app__audit_logs SET summary = 'tampered' WHERE id = ${first.id}`),
+      Error,
+    );
+    await assertRejects(
+      () => runRaw(`DELETE FROM app__audit_logs WHERE id = ${first.id}`),
+      Error,
+    );
+    await assertRejects(
+      () =>
+        runRaw(
+          `INSERT OR REPLACE INTO app__audit_logs (id, occurred_at, actor_user_id, actor_name, actor_email, action, entity_type, entity_id, summary, details_json)
+           VALUES (${first.id}, 1700000000000, 'x', 'X', 'x@example.com', 'tamper', 'org', '1', 'tamper', '{}')`,
+        ),
+      Error,
+    );
+  }
+
+  const [afterFirst] = await db.spaces.app.execute((d) =>
+    d.select({ id: auditLogs.id, summary: auditLogs.summary })
+      .from(auditLogs)
+      .where(eq(auditLogs.id, first.id))
+      .limit(1)
+  );
+  const [afterCount] = await db.spaces.app.execute((d) =>
+    d.select({ total: count() }).from(auditLogs)
+  );
+  assertEquals(afterFirst?.summary, first.summary, 'Audit row must remain unmodified');
+  assertEquals(
+    Number(afterCount?.total ?? 0),
+    Number(beforeCount?.total ?? 0),
+    'Audit row count must remain unchanged',
+  );
+});
+
+test('nobody can approve their own expense: store check and DB CHECK constraint both block it', async () => {
+  const { id: ownerId, actor } = await getSeededOwner();
+  const expenseStore = createDrizzleExpenseStore(db);
+  const now = new Date();
+  const submitted = await expenseStore.submit(
+    {
+      title: 'Self-approval guard check',
+      category: 'Meals',
+      merchant: 'Cafe Harbor',
+      amountCents: 4500,
+      currency: 'USD',
+      incurredOn: '2026-04-10',
+      notes: null,
+    },
+    actor,
+    now,
+  );
+  assertEquals(
+    await expenseStore.decide({
+      expenseId: submitted.expense.id,
+      decision: 'approved',
+      note: 'Self attempt',
+      actor,
+      now,
+    }),
+    'self-approval',
+  );
+
+  // Raw SQL bypass attempt MUST be blocked by DB CHECK (decided_by_id IS NULL OR decided_by_id <> submitted_by_id).
+  const tableName = IS_POSTGRES ? 'app.expenses' : 'app__expenses';
+  await assertRejects(
+    () =>
+      runRaw(
+        `UPDATE ${tableName} SET status = 'approved', decided_by_id = '${ownerId}' WHERE id = ${submitted.expense.id}`,
+      ),
+    Error,
+  );
+});
+
+test('multi-provider Better Auth continuity (password -> OTP -> magic link -> password) and verified-invite guard', async () => {
+  const env = { NETSCRIPT_CORS_ORIGINS: 'http://127.0.0.1:5173' };
+  const mail = createMail(env);
+  assertEquals(mail.mode, 'inbox');
+  const accounts = createDrizzleAccounts(db);
+  const { signIn, authenticator } = await createFinanceSignIn({
+    database: db,
+    mail,
+    env,
+    appName: 'finance-db-test',
+    key: (purpose) => Promise.resolve(`db-test-secret-${purpose}-0123456789abcdef`),
+    identify: accounts.identify,
+    revokeSession: accounts.revokeSession,
+  });
+
+  const authUserOf = async (token: string) => {
+    const res = await authenticator.authenticate({
+      method: 'GET',
+      path: '/api/finance/account',
+      header: (name) => name.toLowerCase() === 'authorization' ? `Bearer ${token}` : undefined,
+      headers: () => new Headers({ authorization: `Bearer ${token}` }),
+      cookie: () => undefined,
+    });
+    assert(res.ok, 'Expected session token to authenticate');
+    return res.principal.claims?.account as {
+      id: string;
+      emailVerified: boolean;
+      providers: string[];
+      role: { slug: string } | null;
+    };
+  };
+
+  // Step 1: password sign-in
+  const s1 = await signIn.signInPassword('owner@example.com', 'acme-demo-2026');
+  const a1 = await authUserOf(s1.accessToken);
+  assertEquals(a1.role?.slug, 'owner');
+  assert(a1.providers.includes('credential'));
+
+  // Step 2: email OTP sign-in
+  await signIn.requestCode('owner@example.com');
+  const otp = /Your code is (\d{6})/.exec(mail.inbox[0]?.text ?? '')?.[1];
+  assert(otp, 'Expected OTP in local inbox');
+  const s2 = await signIn.signInCode('owner@example.com', otp);
+  const a2 = await authUserOf(s2.accessToken);
+  assertEquals(a2.id, a1.id);
+  assertEquals(a2.role?.slug, 'owner');
+
+  // Step 3: magic link sign-in
+  await signIn.requestMagicLink('owner@example.com');
+  const magicToken = /#token=([^\s&]+)/.exec(mail.inbox[0]?.text ?? '')?.[1];
+  assert(magicToken, 'Expected fragment #token= in magic link email');
+  const s3 = await signIn.verifyMagicLink(decodeURIComponent(magicToken));
+  const a3 = await authUserOf(s3.accessToken);
+  assertEquals(a3.id, a1.id);
+  assertEquals(a3.role?.slug, 'owner');
+
+  // Step 4: password sign-in STILL succeeds after OTP + magic link (credential account preserved!).
+  const s4 = await signIn.signInPassword('owner@example.com', 'acme-demo-2026');
+  const a4 = await authUserOf(s4.accessToken);
+  assertEquals(a4.id, a1.id);
+  assert(a4.providers.includes('credential'));
+
+  // Unverified password sign-up for seeded invited email (`analyst@acme.example`) MUST NOT claim invitation!
+  const unverifiedSession = await signIn.signUpPassword(
+    'Unverified Analyst',
+    'analyst@acme.example',
+    'analyst-pass-2026',
+  );
+  const beforeVerify = await authUserOf(unverifiedSession.accessToken);
+  assertEquals(beforeVerify.emailVerified, false);
+  assertEquals(beforeVerify.role, null);
+
+  // Verifying via Email OTP DOES auto-claim the pending invitation!
+  await signIn.requestCode('analyst@acme.example');
+  const analystOtp = /Your code is (\d{6})/.exec(mail.inbox[0]?.text ?? '')?.[1];
+  assert(analystOtp, 'Expected analyst OTP');
+  const verifiedSession = await signIn.signInCode('analyst@acme.example', analystOtp);
+  const afterVerify = await authUserOf(verifiedSession.accessToken);
+  assertEquals(afterVerify.emailVerified, true);
+  assertEquals(afterVerify.role?.slug, 'auditor');
+
+  // Magic-link verification rate limit blocks random token guessing across distinct prefixes (N7).
+  let rateLimited = false;
+  for (let i = 0; i < 15; i++) {
+    try {
+      await signIn.verifyMagicLink(`guess-${i}-${crypto.randomUUID()}`);
+    } catch (error) {
+      if (error instanceof FinanceSignInError && error.reason === 'too-many-tries') {
+        rateLimited = true;
+        break;
+      }
+    }
+  }
+  assert(rateLimited, 'Magic-link verification must rate-limit repeated invalid tokens');
+});
+
+test('concurrent idempotent CSV import stores valid rows once and preserves rejected rows on retry', async () => {
+  const { actor } = await getSeededOwner();
+  const importStore = createDrizzleImportStore(db);
+  const now = new Date();
+  const tag = crypto.randomUUID().slice(0, 6);
+  const num1 = `INV-IMP-${tag}-1`;
+  const csv = [
+    'number,customer_name,customer_email,currency,due_date,description,amount',
+    `${num1},Harbor Studio,ap@harbor.example,USD,2026-07-01,Consulting,650.00`,
+    `INV-IMP-${tag}-BAD,Bad Corp,bad-email,USD,bad-date,Broken,-10`,
+  ].join('\n');
+
+  const batch = await importStore.createBatch({
+    kind: 'invoices',
+    fileName: `race-${tag}.csv`,
+    rawCsv: csv,
+    totalRows: 2,
+    actor,
+    now,
+  });
+  await importStore.claimBatch(batch.id, now);
+
+  // Fire 3 concurrent applyRow calls for row 1 + rejection for row 2.
+  const row1Payload = {
+    batchId: batch.id,
+    rowNumber: 1,
+    rawLine: csv.split('\n')[1]!,
+    valid: true,
+    errorMessage: null,
+    invoice: {
+      number: num1,
+      customerName: 'Harbor Studio',
+      customerEmail: 'ap@harbor.example',
+      currency: 'USD',
+      dueDate: '2026-07-01',
+      description: 'Consulting',
+      amountCents: 65_000,
+    },
+  };
+  const results = await Promise.allSettled([
+    importStore.applyRow(row1Payload, now),
+    importStore.applyRow(row1Payload, now),
+    importStore.applyRow(row1Payload, now),
+  ]);
+  assert(results.some((r) => r.status === 'fulfilled'));
+  await importStore.applyRow(
+    {
+      batchId: batch.id,
+      rowNumber: 2,
+      rawLine: csv.split('\n')[2]!,
+      valid: false,
+      errorMessage: 'invalid email and amount',
+    },
+    now,
+  );
+  const first = (await importStore.finishBatch(batch.id, 2, now))!.batch;
+  assertEquals([first.importedCount, first.rejectedCount, first.status], [
+    1,
+    1,
+    'completed_with_errors',
+  ]);
+
+  // Retry batch: row 1 returns already_imported, counts stay 1 / 1.
+  await importStore.markBatchForRetry(batch.id, actor, now);
+  await importStore.claimBatch(batch.id, now);
+  const retryRow1 = await importStore.applyRow(row1Payload, now);
+  assertEquals(retryRow1.outcome, 'already_imported');
+  await importStore.applyRow(
+    {
+      batchId: batch.id,
+      rowNumber: 2,
+      rawLine: csv.split('\n')[2]!,
+      valid: false,
+      errorMessage: 'invalid email and amount',
+    },
+    now,
+  );
+  const second = (await importStore.finishBatch(batch.id, 2, now))!.batch;
+  assertEquals([second.importedCount, second.rejectedCount, second.attemptCount], [1, 1, 2]);
+
+  const [invCount] = await db.spaces.app.execute((d) =>
+    d.select({ total: count() }).from(invoices).where(eq(invoices.number, num1))
+  );
+  assertEquals(Number(invCount?.total ?? 0), 1);
+});
+
+test('20-round concurrent last-Owner race always preserves at least one Owner', async () => {
+  const { id: firstOwnerId, actor: firstOwner } = await getSeededOwner();
+  const roleStore = createDrizzleRoleStore(db);
+  const rolesApp = createRoles(roleStore, { enqueueWebhookDeliveries: () => Promise.resolve() });
+
+  const allRoles = await roleStore.listRoles();
+  const ownerRole = allRoles.find((r) => r.slug === 'owner')!;
+  const auditorRole = allRoles.find((r) => r.slug === 'auditor')!;
+
+  const secondId = `u-race-owner-${crypto.randomUUID().slice(0, 8)}`;
+  const now = new Date();
+  await db.spaces.app.execute((d) =>
+    d.insert(authUsers).values({
+      id: secondId,
+      name: 'Second Owner',
+      email: `${secondId}@acme.example`,
+      emailVerified: true,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+  const secondOwner: FinanceActor = {
+    id: secondId,
+    name: 'Second Owner',
+    email: `${secondId}@acme.example`,
+    roleSlug: 'owner',
+    permissions: [...FINANCE_PERMISSIONS],
+  };
+
+  for (let round = 0; round < 20; round++) {
+    // Ensure both users are currently Owners before each race round.
+    await db.spaces.app.execute(async (d) => {
+      await d.insert(teamMembers)
+        .values({ userId: firstOwnerId, roleId: ownerRole.id, joinedAt: now, updatedAt: now })
+        .onConflictDoUpdate({ target: teamMembers.userId, set: { roleId: ownerRole.id } });
+      await d.insert(teamMembers)
+        .values({ userId: secondId, roleId: ownerRole.id, joinedAt: now, updatedAt: now })
+        .onConflictDoUpdate({ target: teamMembers.userId, set: { roleId: ownerRole.id } });
+    });
+
+    const settled = await Promise.allSettled([
+      rolesApp.assignRole(firstOwner, secondId, auditorRole.id),
+      rolesApp.assignRole(secondOwner, firstOwnerId, auditorRole.id),
+    ]);
+    const okCount = settled.filter((r) => r.status === 'fulfilled').length;
+    const failCount = settled.filter((r) => r.status === 'rejected').length;
+    assertEquals(okCount, 1, `Round ${round}: expected 1 demotion to succeed, got ${okCount}`);
+    assertEquals(failCount, 1, `Round ${round}: expected 1 demotion to fail, got ${failCount}`);
+
+    const [ownersLeft] = await db.spaces.app.execute((d) =>
+      d.select({ total: count() })
+        .from(teamMembers)
+        .innerJoin(rolesTable, eq(rolesTable.id, teamMembers.roleId))
+        .where(eq(rolesTable.slug, 'owner'))
+    );
+    assertEquals(Number(ownersLeft?.total ?? 0), 1, `Round ${round}: must retain 1 Owner`);
+  }
+
+  // Restore original seeded Owner state cleanly.
+  await db.spaces.app.execute(async (d) => {
+    await d.update(teamMembers)
+      .set({ roleId: ownerRole.id })
+      .where(eq(teamMembers.userId, firstOwnerId));
+    await d.delete(teamMembers).where(eq(teamMembers.userId, secondId));
+  });
+});
+
+test('webhook delivery lease allows a single owner and rejects stale claimToken reports', async () => {
+  const { actor } = await getSeededOwner();
+  const webhookStore = createDrizzleWebhookStore(db);
+  const now = new Date();
+  const [demo] = await db.spaces.app.execute((d) =>
+    d.select({ id: webhooks.id }).from(webhooks).where(eq(webhooks.isLocalDemo, true)).limit(1)
+  );
+  assert(demo, 'Seeded local demo webhook must exist');
+  const delivery = (await webhookStore.enqueueTestEvent(demo.id, actor as AuditActor, now))!;
+
+  const claims = await Promise.all([
+    webhookStore.claimDelivery(delivery.id, now),
+    webhookStore.claimDelivery(delivery.id, now),
+    webhookStore.claimDelivery(delivery.id, now),
+  ]);
+  const winners = claims.filter((c) => c.claimed);
+  assertEquals(winners.length, 1, 'Exactly one worker must acquire the delivery lease');
+
+  const stale = await webhookStore.reportDelivery({
+    deliveryId: delivery.id,
+    claimToken: 'wrong-stale-token',
+    delivered: true,
+    statusCode: 200,
+    error: null,
+    signatureVerified: true,
+    now,
+  });
+  assertEquals(stale, false, 'Stale claimToken must be rejected');
+
+  const ok = await webhookStore.reportDelivery({
+    deliveryId: delivery.id,
+    claimToken: winners[0]!.claimToken!,
+    delivered: true,
+    statusCode: 200,
+    error: null,
+    signatureVerified: true,
+    now,
+  });
+  assertEquals(ok, true, 'Active claimToken must transition delivery to delivered');
+
+  // Delivered delivery cannot be retried (N6).
+  assertEquals(await webhookStore.retryDelivery(delivery.id, actor as AuditActor, now), 'cannot-retry');
+});
+
+test('B1/B4/B6/B7: amount caps, conflict-free numbering, draft exclusion from Overview, and formatted audit summaries', async () => {
+  const { actor } = await getSeededOwner();
+  const invoiceStore = createDrizzleInvoiceStore(db);
+  const expenseStore = createDrizzleExpenseStore(db);
+  const reportStore = createDrizzleReportStore(db);
+  const auditStore = createDrizzleAuditStore(db);
+  const noopJobs = { enqueueWebhookDeliveries: () => Promise.resolve() };
+  const now = new Date();
+  const invoicesApp = createInvoices(invoiceStore, noopJobs, () => now);
+
+  // B1: oversized invoice total rejected cleanly before writing.
+  await assertRejects(
+    () =>
+      invoicesApp.create(actor, {
+        customerName: 'Huge Corp',
+        customerEmail: 'ap@huge.example',
+        currency: 'USD',
+        dueDate: '2026-08-01',
+        taxCents: 0,
+        lines: [{ description: 'Too large', quantity: 1_000, unitPriceCents: 1_500_000 }],
+      }),
+    FinanceValidationError,
+  );
+  // B1: oversized CSV description rejected cleanly.
+  const longDescCheck = validateImportRow(
+    'invoices',
+    ['number', 'customer_name', 'customer_email', 'currency', 'due_date', 'description', 'amount'],
+    ['INV-LONG-1', 'Corp', 'ap@corp.example', 'USD', '2026-08-01', 'a'.repeat(260), '50.00'],
+  );
+  assertEquals(longDescCheck.valid, false);
+
+  // B6: draft invoice is excluded from Overview "Invoiced" and topCustomers.
+  const beforeOverview = await reportStore.overview({
+    days: 30,
+    includeInvoiceBreakdown: true,
+    includeExpenseBreakdown: true,
+    includePendingApprovals: true,
+    includeRecentAudit: true,
+    now,
+  });
+  const bigDraft = await invoicesApp.create(actor, {
+    customerName: 'Draft Giant LLC',
+    customerEmail: 'ap@draftgiant.example',
+    currency: 'USD',
+    dueDate: '2026-08-01',
+    taxCents: 0,
+    lines: [{ description: 'Draft retainer', quantity: 1, unitPriceCents: 7_000_000 }],
+  });
+  const afterDraftOverview = await reportStore.overview({
+    days: 30,
+    includeInvoiceBreakdown: true,
+    includeExpenseBreakdown: true,
+    includePendingApprovals: true,
+    includeRecentAudit: true,
+    now,
+  });
+  assertEquals(afterDraftOverview.invoicedCents.value, beforeOverview.invoicedCents.value);
+  assert(
+    !afterDraftOverview.topCustomers.some((c) => c.customerName === 'Draft Giant LLC'),
+    'Draft invoice must not appear in topCustomers',
+  );
+
+  // B1: two valid $6,000,000 issued invoices exceed 1B cents in sum and still pass OverviewReportSchema!
+  const sixM1 = await invoicesApp.create(actor, {
+    customerName: 'Mega One',
+    customerEmail: 'ap@mega1.example',
+    currency: 'USD',
+    dueDate: '2026-08-01',
+    taxCents: 0,
+    lines: [{ description: 'Enterprise license', quantity: 1, unitPriceCents: 600_000_000 }],
+  });
+  const sixM2 = await invoicesApp.create(actor, {
+    customerName: 'Mega Two',
+    customerEmail: 'ap@mega2.example',
+    currency: 'USD',
+    dueDate: '2026-08-01',
+    taxCents: 0,
+    lines: [{ description: 'Enterprise license', quantity: 1, unitPriceCents: 600_000_000 }],
+  });
+  await invoicesApp.issue(actor, sixM1.id);
+  await invoicesApp.issue(actor, sixM2.id);
+  const sumOverview = OverviewReportSchema.parse(
+    await reportStore.overview({
+      days: 30,
+      includeInvoiceBreakdown: true,
+      includeExpenseBreakdown: true,
+      includePendingApprovals: true,
+      includeRecentAudit: true,
+      now,
+    }),
+  );
+  assert(sumOverview.invoicedCents.value >= 1_200_000_000, 'Overview must support sums > 1B cents');
+
+  // B4: manual future number never blocks subsequent automatic invoice numbering.
+  const year = now.getUTCFullYear();
+  await invoicesApp.create(actor, {
+    number: `INV-${year}-9500`,
+    customerName: 'Ahead Co',
+    customerEmail: 'ap@ahead.example',
+    currency: 'USD',
+    dueDate: '2026-08-01',
+    taxCents: 0,
+    lines: [{ description: 'Future numbered', quantity: 1, unitPriceCents: 10_000 }],
+  });
+  const auto1 = await invoicesApp.create(actor, {
+    customerName: 'Auto One',
+    customerEmail: 'ap@auto1.example',
+    currency: 'USD',
+    dueDate: '2026-08-01',
+    taxCents: 0,
+    lines: [{ description: 'Auto 1', quantity: 1, unitPriceCents: 10_000 }],
+  });
+  const auto2 = await invoicesApp.create(actor, {
+    customerName: 'Auto Two',
+    customerEmail: 'ap@auto2.example',
+    currency: 'USD',
+    dueDate: '2026-08-01',
+    taxCents: 0,
+    lines: [{ description: 'Auto 2', quantity: 1, unitPriceCents: 10_000 }],
+  });
+  assert(auto1.number !== auto2.number && auto1.number.startsWith(`INV-${year}-`));
+
+  // B7: audit entries log decimal dollars (never raw cents).
+  await invoicesApp.issue(actor, bigDraft.id);
+  await expenseStore.submit(
+    {
+      title: 'Airport taxi B7',
+      category: 'Travel',
+      merchant: 'City Cab',
+      amountCents: 124_000,
+      currency: 'USD',
+      incurredOn: '2026-04-10',
+      notes: null,
+    },
+    actor,
+    now,
+  );
+  const recentAudit = await auditStore.list({ limit: 25 });
+  assert(
+    recentAudit.some((e) => e.action === 'invoice.issued' && e.summary.includes('70000.00 USD')),
+    'Issued invoice audit entry must format decimal amount',
+  );
+  assert(
+    recentAudit.some((e) => e.action === 'expense.submitted' && e.summary.includes('1240.00 USD')),
+    'Submitted expense audit entry must format decimal amount',
+  );
+});
+
+test('B2: concurrent import row races and cross-batch duplicate invoice numbers never corrupt status or abort PG tx', async () => {
+  const { actor } = await getSeededOwner();
+  const importStore = createDrizzleImportStore(db);
+  const importsApp = createImports(importStore, {
+    enqueueImportBatch: () => Promise.resolve(),
+    enqueueExportJob: () => Promise.resolve(),
+    enqueueExpenseApproval: () => Promise.resolve(),
+    enqueueWebhookDeliveries: () => Promise.resolve(),
+  });
+  const now = new Date();
+  const tag = crypto.randomUUID().slice(0, 6);
+
+  // 1. Concurrent claimBatch returns a single owner; retryBatch refuses a running batch.
+  const b1 = await importStore.createBatch({
+    kind: 'invoices',
+    fileName: `b2-same-${tag}.csv`,
+    rawCsv: 'number\nX\n',
+    totalRows: 20,
+    actor,
+    now,
+  });
+  const claims = await Promise.all([
+    importStore.claimBatch(b1.id, now),
+    importStore.claimBatch(b1.id, now),
+  ]);
+  assertEquals(claims.filter(Boolean).length, 1, 'Only one worker may claim a queued batch');
+  await assertRejects(
+    () => importsApp.retryBatch(actor, b1.id),
+    FinanceConflictError,
+    'currently running',
+  );
+
+  // 2. 20 concurrent duplicate applyRow calls for the same (batchId, rowNumber): zero stored rows may end rejected!
+  for (let rowNumber = 1; rowNumber <= 20; rowNumber++) {
+    const num = `INV-B2-${tag}-${rowNumber}`;
+    const payload = {
+      batchId: b1.id,
+      rowNumber,
+      rawLine: `${num},Harbor,ap@harbor.example,USD,2026-07-01,Work,100.00`,
+      valid: true,
+      errorMessage: null,
+      invoice: {
+        number: num,
+        customerName: 'Harbor',
+        customerEmail: 'ap@harbor.example',
+        currency: 'USD',
+        dueDate: '2026-07-01',
+        description: 'Work',
+        amountCents: 10_000,
+      },
+    };
+    const [r1, r2] = await Promise.all([
+      importStore.applyRow(payload, now),
+      importStore.applyRow(payload, now),
+    ]);
+    assert(
+      r1.outcome !== 'rejected' && r2.outcome !== 'rejected',
+      `Row ${rowNumber}: valid row must never be recorded rejected under concurrent applyRow`,
+    );
+  }
+  const done1 = (await importStore.finishBatch(b1.id, 20, now))!.batch;
+  assertEquals([done1.importedCount, done1.rejectedCount], [20, 0]);
+
+  // 3. 20 rounds of two different batches racing the SAME invoice number: zero thrown errors, exact 1 imported + 1 rejected!
+  const bA = await importStore.createBatch({
+    kind: 'invoices',
+    fileName: `b2-a-${tag}.csv`,
+    rawCsv: 'number\nX\n',
+    totalRows: 20,
+    actor,
+    now,
+  });
+  const bB = await importStore.createBatch({
+    kind: 'invoices',
+    fileName: `b2-b-${tag}.csv`,
+    rawCsv: 'number\nX\n',
+    totalRows: 20,
+    actor,
+    now,
+  });
+  await importStore.claimBatch(bA.id, now);
+  await importStore.claimBatch(bB.id, now);
+  for (let i = 1; i <= 20; i++) {
+    const sharedNum = `INV-B2-RACE-${tag}-${i}`;
+    const makeRow = (batchId: number) => ({
+      batchId,
+      rowNumber: i,
+      rawLine: `${sharedNum},Race Co,ap@race.example,USD,2026-07-01,Race,200.00`,
+      valid: true,
+      errorMessage: null,
+      invoice: {
+        number: sharedNum,
+        customerName: 'Race Co',
+        customerEmail: 'ap@race.example',
+        currency: 'USD',
+        dueDate: '2026-07-01',
+        description: 'Race',
+        amountCents: 20_000,
+      },
+    });
+    const [resA, resB] = await Promise.all([
+      importStore.applyRow(makeRow(bA.id), now),
+      importStore.applyRow(makeRow(bB.id), now),
+    ]);
+    const outcomes = [resA.outcome, resB.outcome].sort();
+    assertEquals(
+      outcomes,
+      ['imported', 'rejected'],
+      `Round ${i}: exactly one batch must import and the other must cleanly record rejected`,
+    );
+  }
+});
+
+test('B3: paid expense with unfinished saga remains visible to findPendingSagas recovery', async () => {
+  const { actor: owner } = await getSeededOwner();
+  const expenseStore = createDrizzleExpenseStore(db);
+  const paymentStore = createDrizzlePaymentStore(db);
+  const [approverRow] = await db.spaces.app.execute((d) =>
+    d.select().from(authUsers).where(eq(authUsers.email, 'approver@acme.example')).limit(1)
+  );
+  assert(approverRow, 'Seeded approver@acme.example must exist');
+  const approver: FinanceActor = {
+    id: approverRow.id,
+    name: approverRow.name,
+    email: approverRow.email,
+    roleSlug: 'approver',
+    permissions: ['expenses.read', 'expenses.approve'],
+  };
+
+  const t0 = new Date(Date.now() - 60_000);
+  const submitted = await expenseStore.submit(
+    {
+      title: 'Fast payout before saga completion (B3)',
+      category: 'Travel',
+      merchant: 'Alpine Rail',
+      amountCents: 8_900,
+      currency: 'USD',
+      incurredOn: '2026-04-10',
+      notes: null,
+    },
+    owner,
+    t0,
+  );
+  const decided = await expenseStore.decide({
+    expenseId: submitted.expense.id,
+    decision: 'approved',
+    note: 'Approved fast',
+    actor: approver,
+    now: t0,
+  });
+  assert(typeof decided === 'object');
+  const paid = await paymentStore.recordOutbound({
+    expenseId: submitted.expense.id,
+    amountCents: 8_900,
+    method: 'wire',
+    reference: `B3-PAY-${submitted.expense.id}`,
+    paidAt: t0,
+    actor: owner,
+    now: t0,
+  });
+  assert(typeof paid === 'object');
+
+  const pendingIds = await expenseStore.findPendingSagas(new Date());
+  assert(
+    pendingIds.includes(submitted.expense.id),
+    'Paid expense whose sagaCompletedAt is null must be returned by findPendingSagas',
+  );
+});
+
+test('B5: 30-round concurrent void vs partial payment race never produces a voided invoice with payments', async () => {
+  const { actor } = await getSeededOwner();
+  const invoiceStore = createDrizzleInvoiceStore(db);
+  const paymentStore = createDrizzlePaymentStore(db);
+  const now = new Date();
+
+  for (let round = 0; round < 30; round++) {
+    const created = await invoiceStore.create(
+      {
+        customerName: `Race Customer ${round}`,
+        customerEmail: 'ap@race.example',
+        currency: 'USD',
+        dueDate: '2026-08-01',
+        subtotalCents: 100_000,
+        taxCents: 0,
+        totalCents: 100_000,
+        notes: null,
+        lines: [{
+          description: 'Work',
+          quantity: 1,
+          unitPriceCents: 100_000,
+          position: 0,
+          lineTotalCents: 100_000,
+        }],
+      },
+      actor,
+      now,
+    );
+    await invoiceStore.issue(created.id, actor, now);
+
+    const [voidRes, payRes] = await Promise.all([
+      invoiceStore.voidInvoice(created.id, 'Race void', actor, now),
+      paymentStore.recordInbound({
+        invoiceId: created.id,
+        amountCents: 40_000,
+        method: 'bank_transfer',
+        reference: `RACE-PAY-${created.id}`,
+        paidAt: now,
+        actor,
+        now,
+      }),
+    ]);
+
+    const bothSucceeded = typeof voidRes === 'object' && typeof payRes === 'object';
+    assert(!bothSucceeded, `Round ${round}: voidInvoice and partial payment must NEVER both succeed`);
+
+    const final = (await invoiceStore.get(created.id, now))!;
+    assert(
+      !(final.status === 'void' && (final.paidCents > 0 || final.payments.length > 0)),
+      `Round ${round}: voided invoice must never carry paidCents or payment rows`,
+    );
+  }
+});

@@ -1,0 +1,150 @@
+# Finance starter
+
+This application was created from the NetScript `finance` starter. It provides a finance back
+office for Acme with invoices, expense approvals, inbound and outbound payments, CSV imports and
+exports, custom roles, outbound webhooks and an append-only audit log. The sample data creates five
+roles, five verified accounts, sample invoices, expenses, payments, an import report and a local
+development webhook receiver.
+
+## Start the application
+
+Install Deno, the Aspire CLI and the .NET SDK. Docker is needed for PostgreSQL; SQLite runs without
+an external database server. Run these commands in the project folder:
+
+```sh
+deno task setup
+deno task aspire:start
+```
+
+`deno task setup` installs the streams, workers, sagas and triggers plugins, copies the background
+files from `starter/resources/`, generates the plugin and Aspire registries, runs the database
+migrations and seeds sample data. The starter uses SQLite by default. Pass `--db postgres` to
+`netscript init` to use PostgreSQL, which Aspire then starts for you. Running `db seed` again keeps
+existing records and never modifies audit entries.
+
+`deno task netscript <command>` runs the NetScript CLI pinned to this project.
+
+## Sign in without an external account
+
+The sign-in page offers three Better Auth methods that resolve to the same account and role:
+
+1. **Email and password:** during local development, the seeded accounts use the password
+   `acme-demo-2026`. Sign in as `owner@example.com` (Nora Lind, Owner), `controller@acme.example`,
+   `approver@acme.example`, `clerk@acme.example` or `auditor@acme.example`. Seeded passwords are
+   skipped when `NODE_ENV=production`, `DENO_ENV=production`, `NETSCRIPT_ENV=production`,
+   `DENO_DEPLOYMENT_ID` or `SMTP_HOST` is set.
+2. **Email code:** request a 6-digit code and read it in the local `/inbox` page. Codes expire
+   after 10 minutes.
+3. **Magic link:** request a single-use link, open it from `/inbox`, and confirm sign-in on
+   `/sign-in/magic`. The token arrives in the URL fragment and is submitted in a same-origin POST
+   form so mail link scanners cannot consume it.
+
+The local `/inbox` page closes automatically when `SMTP_HOST` is configured or when the web server
+is exposed beyond localhost with `NETSCRIPT_VITE_HOST`.
+
+## Roles and permissions
+
+Every service procedure checks an explicit permission from the 16 finance permissions defined in
+`contracts/versions/v1/finance.contract.ts`. Five roles ship by default:
+
+- **Owner** (system role): holds all 16 permissions and cannot be modified or deleted.
+- **Controller:** manages invoices, expenses, approvals, payments, imports, exports and reads audit
+  entries and team members.
+- **Approver:** reads invoices and payments, submits and approves expenses, and reads audit entries.
+- **Bookkeeper:** creates invoices, submits expenses, records payments, and runs imports and
+  exports.
+- **Auditor:** read-only access across invoices, expenses, payments, imports, exports, team roles,
+  webhooks and the audit log.
+
+Custom roles are created on **Team**. A caller with `roles.manage` cannot grant any permission they
+do not hold themselves, only an Owner can assign or modify the Owner role, and the last Owner
+cannot be demoted or removed. Pending invitations are claimed automatically only after the email
+address is verified.
+
+## Expense approval workflow
+
+1. Submitting an expense stores it in `submitted` status, records an audit entry and enqueues
+   `workers/jobs/expense-approval.ts`.
+2. The worker notifies `sagas/expense-approval/expense-approval-saga.ts` and advances the expense
+   to `awaiting_approval`.
+3. A different team member with `expenses.approve` approves or rejects the expense. Self-approval
+   is refused in the interface, in `services/finance/src/application/expenses.ts` and by the
+   database `CHECK (decided_by_id IS NULL OR decided_by_id <> submitted_by_id)` constraint.
+4. Both approval and rejection complete the saga cleanly via `sagaComplete`. The scheduled trigger
+   `triggers/unfinished-approvals-schedule.ts` reconciles any expense whose saga did not finish.
+5. Outbound payouts in **Payments** succeed only for expenses in `approved` status and transition
+   them to `paid`.
+
+## CSV imports and exports
+
+Upload or paste a CSV file on **Imports** (up to 512 KB and 500 rows per batch). Running an import
+requires `imports.run` plus the target write permission (`invoices.write` or `expenses.submit`).
+The worker `workers/jobs/import-records.ts` validates each row, stores valid rows once under a
+unique `source_import_key` and records invalid lines with their exact validation errors. Retrying a
+batch keeps already imported rows unchanged and reports rejected lines again. Imported expenses
+enter `submitted` status and go through the approval saga.
+
+Creating or downloading a CSV export requires `exports.run` plus the domain read permission for
+that export kind (`invoices.read`, `expenses.read`, `payments.read` or `audit.read`). Audit log
+exports include the latest 1,000 entries. Exported cells neutralize leading spreadsheet formula
+characters (`=`, `+`, `-`, `@`, tab and carriage return).
+
+## Append-only audit log
+
+Every state mutation writes its audit log entry in the same database transaction as the change. If
+either write fails, both roll back. The service exposes only `audit.list`; there are no update or
+delete endpoints or interface controls.
+
+Database triggers enforce immutability at the storage layer:
+
+- **SQLite:** `app__audit_logs_no_update`, `app__audit_logs_no_delete` and
+  `app__audit_logs_no_replace` abort `UPDATE`, `DELETE` and `INSERT OR REPLACE` statements on
+  `app__audit_logs`. If a future SQLite migration rebuilds `app__audit_logs`, re-create these three
+  triggers in the same migration because SQLite drops triggers when a table is rebuilt.
+- **PostgreSQL:** `audit_logs_immutable` and `audit_logs_no_truncate` reject `UPDATE`, `DELETE` and
+  `TRUNCATE` statements on `app.audit_logs`.
+
+## Outbound webhooks
+
+Webhook deliveries are created inside the domain transaction with a deterministic `delivery_key`
+and delivered by `workers/jobs/deliver-webhook.ts` (`maxRetries: 0`). Before each attempt, the
+worker acquires a 60-second database lease and `claimToken`, signs the body with HMAC-SHA256
+(`webhook-signature: v1=<hex>`), and reports the outcome. Failed deliveries back off up to five
+attempts and are picked up by `triggers/retry-webhooks-schedule.ts`.
+
+User-configured endpoints must use HTTPS and public DNS addresses; localhost, RFC 1918 private
+ranges, link-local metadata addresses and non-public IPv6 ranges are rejected both at save time and
+after DNS lookup. During local development, the seeded `Local webhook receiver (development)`
+delivers signed events to the loopback-only `/local-webhook-sink` endpoint on the finance service.
+
+## Extend the application
+
+| To change | Open |
+| --- | --- |
+| API procedures, schemas and 16 permissions | `contracts/versions/v1/finance.contract.ts` |
+| Permission rules and audit sanitization | `services/finance/src/domain/permissions.ts` |
+| Money arithmetic and derived overdue rules | `services/finance/src/domain/money.ts` |
+| CSV parser, row validation and formula escaping | `services/finance/src/domain/csv.ts` |
+| Webhook URL SSRF rules and HMAC signing | `services/finance/src/domain/webhook-url.ts` |
+| Business use cases | `services/finance/src/application/` |
+| Drizzle queries and transactions | `services/finance/src/adapters/drizzle-*.ts` |
+| Multi-provider Better Auth sign-in | `services/finance/src/adapters/sign-in.ts` |
+| Background jobs, saga and schedules | `workers/jobs/`, `sagas/expense-approval/`, `triggers/` |
+| Tables, triggers and sample data | `database/{{dbEngine}}/spaces/app/schema.ts` and `database/{{dbEngine}}/scripts/seed.ts` |
+| Web pages, islands and theme tokens | `apps/{{appName}}/routes/`, `apps/{{appName}}/islands/`, `apps/{{appName}}/assets/finance.css` |
+
+Change the contract first, then the service, then the web pages. Run
+`deno task --cwd services/finance test` to execute the service unit and access-control tests.
+
+## Before you publish the application
+
+1. Set `NODE_ENV=production`, `PUBLIC_APP_URL` (HTTPS origin for magic links) and SMTP variables
+   (`SMTP_HOST`, `MAIL_FROM`, plus `SMTP_USERNAME` and `SMTP_PASSWORD` when required). Magic links
+   refuse to send if `PUBLIC_APP_URL` is missing in production.
+2. Serve the web app over HTTPS so session cookies stay secure.
+3. Share one `NETSCRIPT_INSTALLATION_SECRET_FILE` across the finance service and workers.
+4. Keep the finance service and plugin APIs private; expose only the web app publicly.
+5. Provision the first production Owner account by signing up with your real email address (using
+   password, email code or magic link) and assigning that user ID the `owner` role in
+   `team_members` via a one-off database command or migration, then remove or disable the sample
+   accounts in `database/{{dbEngine}}/scripts/seed.ts`.

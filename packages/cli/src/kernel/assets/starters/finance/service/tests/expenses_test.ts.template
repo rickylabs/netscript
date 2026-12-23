@@ -1,0 +1,275 @@
+/** Expense approval workflow, strict non-self-approval, CAS advance, and approved-only payout tests. */
+import { assertEquals, assertRejects } from '@std/assert';
+import type {
+  Expense,
+  ExpenseDetail,
+  ExpenseStatus,
+  Payment,
+} from '../../../../contracts/versions/v1/finance.contract.ts';
+import type { AuditActor } from '../application/accounts.ts';
+import {
+  FinanceConflictError,
+  FinanceForbiddenError,
+  FinanceValidationError,
+} from '../application/errors.ts';
+import { createExpenses, type ExpenseStore } from '../application/expenses.ts';
+import { createPayments, type PaymentStore } from '../application/payments.ts';
+
+const NOW = new Date('2026-04-10T12:00:00Z');
+const SUBMITTER: AuditActor = { id: 'u-clerk', name: 'Tomas Berg', email: 'clerk@acme.example' };
+const APPROVER: AuditActor = { id: 'u-approver', name: 'Sora Sato', email: 'approver@acme.example' };
+
+function createMemoryExpenses() {
+  const rows = new Map<number, ExpenseDetail>();
+  const enqueuedExpenses: number[] = [];
+  const enqueuedDeliveries: number[] = [];
+  let nextId = 1;
+
+  const store: ExpenseStore = {
+    list: () => Promise.resolve([...rows.values()]),
+    get: (id) => Promise.resolve(rows.get(id) ?? null),
+    getSummary: (id) => Promise.resolve(rows.get(id) ?? null),
+    submit(input, actor, now) {
+      const id = nextId++;
+      const expense: ExpenseDetail = {
+        id,
+        title: input.title,
+        category: input.category,
+        merchant: input.merchant,
+        amountCents: input.amountCents,
+        currency: input.currency,
+        status: 'submitted',
+        incurredOn: input.incurredOn,
+        notes: input.notes,
+        submittedById: actor.id,
+        submittedByName: actor.name,
+        decidedById: null,
+        decidedByName: null,
+        decidedAt: null,
+        decisionNote: null,
+        sagaCorrelationId: `expense-${id}`,
+        sagaCompletedAt: null,
+        createdAt: now.toISOString(),
+        updatedAt: now.toISOString(),
+        approvals: [{
+          id: 1,
+          step: 'submitted',
+          status: 'completed',
+          actorUserId: actor.id,
+          note: 'Submitted.',
+          recordedAt: now.toISOString(),
+        }],
+        payments: [],
+      };
+      rows.set(id, expense);
+      return Promise.resolve({ expense, deliveryIds: [id * 10] });
+    },
+    decide({ expenseId, decision, note, actor, now }) {
+      const current = rows.get(expenseId);
+      if (!current) return Promise.resolve('not-found');
+      if (current.submittedById === actor.id) return Promise.resolve('self-approval');
+      if (current.status !== 'submitted' && current.status !== 'awaiting_approval') {
+        return Promise.resolve('already-decided');
+      }
+      const updated: ExpenseDetail = {
+        ...current,
+        status: decision,
+        decidedById: actor.id,
+        decidedByName: actor.name,
+        decidedAt: now.toISOString(),
+        decisionNote: note,
+        updatedAt: now.toISOString(),
+      };
+      rows.set(expenseId, updated);
+      return Promise.resolve({ expense: updated, deliveryIds: [expenseId * 10 + 1] });
+    },
+    advance(expenseId) {
+      const current = rows.get(expenseId);
+      if (!current) return Promise.resolve(null);
+      if (current.status !== 'submitted') {
+        return Promise.resolve({ expenseId, status: current.status, transitioned: false });
+      }
+      rows.set(expenseId, { ...current, status: 'awaiting_approval' });
+      return Promise.resolve({ expenseId, status: 'awaiting_approval', transitioned: true });
+    },
+    markSagaCompleted(expenseId, _outcome, now) {
+      const current = rows.get(expenseId);
+      if (!current || current.sagaCompletedAt) return Promise.resolve(false);
+      rows.set(expenseId, { ...current, sagaCompletedAt: now.toISOString() });
+      return Promise.resolve(true);
+    },
+    findPendingSagas: () =>
+      Promise.resolve(
+        [...rows.values()]
+          .filter((e) => e.status === 'submitted' || (e.decidedAt !== null && !e.sagaCompletedAt))
+          .map((e) => e.id),
+      ),
+  };
+
+  const expenses = createExpenses(store, {
+    enqueueExpenseApproval: (id) => Promise.resolve(void enqueuedExpenses.push(id)),
+    enqueueWebhookDeliveries: (ids) => Promise.resolve(void enqueuedDeliveries.push(...ids)),
+  }, () => NOW);
+
+  return { expenses, rows, enqueuedExpenses, enqueuedDeliveries };
+}
+
+Deno.test('submitter cannot approve or reject their own expense, while another approver can decide once', async () => {
+  const { expenses, enqueuedExpenses } = createMemoryExpenses();
+  const created = await expenses.submit(SUBMITTER, {
+    title: 'Client dinner',
+    category: 'Meals',
+    merchant: 'Bistro Harbor',
+    amountCents: 14_500,
+    currency: 'USD',
+    incurredOn: '2026-04-09',
+  });
+  assertEquals(created.status, 'submitted');
+  assertEquals(enqueuedExpenses, [1]);
+
+  await assertRejects(
+    () => expenses.decide(SUBMITTER, { expenseId: created.id, decision: 'approved' }),
+    FinanceForbiddenError,
+    'own expense',
+  );
+  await assertRejects(
+    () => expenses.decide(SUBMITTER, { expenseId: created.id, decision: 'rejected' }),
+    FinanceForbiddenError,
+    'own expense',
+  );
+
+  // Another user can approve even before advance finishes; a late advance must be a no-op.
+  const approved = await expenses.decide(APPROVER, {
+    expenseId: created.id,
+    decision: 'approved',
+    note: 'Receipt matches.',
+  });
+  assertEquals(approved.status, 'approved');
+  assertEquals(approved.decidedById, APPROVER.id);
+
+  const lateAdvance = await expenses.advance(created.id);
+  assertEquals(lateAdvance, { expenseId: created.id, status: 'approved', transitioned: false });
+
+  // Double-decision is refused with conflict.
+  await assertRejects(
+    () => expenses.decide(APPROVER, { expenseId: created.id, decision: 'rejected' }),
+    FinanceConflictError,
+    'already been decided',
+  );
+});
+
+Deno.test('outbound expense payouts succeed only for approved expenses with matching amounts', async () => {
+  const expenseStates = new Map<number, Expense>([
+    [1, {
+      id: 1,
+      title: 'Pending expense',
+      category: 'Travel',
+      merchant: 'Rail',
+      amountCents: 20_000,
+      currency: 'USD',
+      status: 'awaiting_approval',
+      incurredOn: '2026-04-09',
+      notes: null,
+      submittedById: SUBMITTER.id,
+      submittedByName: SUBMITTER.name,
+      decidedById: null,
+      decidedByName: null,
+      decidedAt: null,
+      decisionNote: null,
+      sagaCorrelationId: 'expense-1',
+      sagaCompletedAt: null,
+      createdAt: NOW.toISOString(),
+      updatedAt: NOW.toISOString(),
+    }],
+    [2, {
+      id: 2,
+      title: 'Approved expense',
+      category: 'Travel',
+      merchant: 'Rail',
+      amountCents: 20_000,
+      currency: 'USD',
+      status: 'approved',
+      incurredOn: '2026-04-09',
+      notes: null,
+      submittedById: SUBMITTER.id,
+      submittedByName: SUBMITTER.name,
+      decidedById: APPROVER.id,
+      decidedByName: APPROVER.name,
+      decidedAt: NOW.toISOString(),
+      decisionNote: 'OK',
+      sagaCorrelationId: 'expense-2',
+      sagaCompletedAt: NOW.toISOString(),
+      createdAt: NOW.toISOString(),
+      updatedAt: NOW.toISOString(),
+    }],
+  ]);
+
+  const paymentStore: PaymentStore = {
+    list: () => Promise.resolve([]),
+    recordInbound: () => Promise.resolve('not-found'),
+    recordOutbound({ expenseId, amountCents, method, reference, paidAt, actor }) {
+      const exp = expenseStates.get(expenseId);
+      if (!exp) return Promise.resolve('not-found');
+      if (exp.status !== 'approved') return Promise.resolve('invalid-state');
+      if (exp.amountCents !== amountCents) return Promise.resolve('amount-mismatch');
+      expenseStates.set(expenseId, { ...exp, status: 'paid' as ExpenseStatus });
+      const payment: Payment = {
+        id: 1,
+        direction: 'outbound',
+        invoiceId: null,
+        invoiceNumber: null,
+        expenseId,
+        expenseTitle: exp.title,
+        amountCents,
+        currency: exp.currency,
+        method,
+        reference,
+        paidAt: paidAt.toISOString(),
+        recordedById: actor.id,
+        recordedByName: actor.name,
+        createdAt: NOW.toISOString(),
+      };
+      return Promise.resolve({ payment, deliveryIds: [] });
+    },
+  };
+
+  const payments = createPayments(paymentStore, {
+    enqueueWebhookDeliveries: () => Promise.resolve(),
+  }, () => NOW);
+
+  await assertRejects(
+    () =>
+      payments.record(APPROVER, {
+        direction: 'outbound',
+        expenseId: 1,
+        amountCents: 20_000,
+        method: 'wire',
+        reference: 'PAY-1',
+      }),
+    FinanceConflictError,
+    'Only approved expenses',
+  );
+
+  await assertRejects(
+    () =>
+      payments.record(APPROVER, {
+        direction: 'outbound',
+        expenseId: 2,
+        amountCents: 19_999,
+        method: 'wire',
+        reference: 'PAY-2',
+      }),
+    FinanceValidationError,
+    'must match',
+  );
+
+  const paid = await payments.record(APPROVER, {
+    direction: 'outbound',
+    expenseId: 2,
+    amountCents: 20_000,
+    method: 'wire',
+    reference: 'PAY-2',
+  });
+  assertEquals(paid.expenseId, 2);
+  assertEquals(expenseStates.get(2)!.status, 'paid');
+});

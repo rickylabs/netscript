@@ -1,0 +1,401 @@
+/** Finance API v1: checks every permission on every procedure and maps domain errors. */
+import { notFound } from '@netscript/contracts';
+import type { ServiceHandlerContext } from '@netscript/service';
+import { v1 } from '@{{projectName}}/contracts';
+import type { FinancePermission } from '../../../../contracts/versions/v1/finance.contract.ts';
+import {
+  type AccountIdentity,
+  type FinanceActor,
+  type FinanceSignIn,
+  FinanceSignInError,
+  signedInIdentity,
+  toFinanceActor,
+} from '../application/accounts.ts';
+import {
+  FinanceConflictError,
+  FinanceForbiddenError,
+  FinanceNotFoundError,
+  FinanceValidationError,
+} from '../application/errors.ts';
+import type { Expenses } from '../application/expenses.ts';
+import type { Imports } from '../application/imports.ts';
+import type { Invoices } from '../application/invoices.ts';
+import type { Payments } from '../application/payments.ts';
+import type { Reports } from '../application/reports.ts';
+import type { Roles } from '../application/roles.ts';
+import type { Webhooks } from '../application/webhooks.ts';
+import { hasPermission } from '../domain/permissions.ts';
+import { health } from './health.ts';
+
+export interface FinanceV1Dependencies {
+  readonly signIn: FinanceSignIn;
+  readonly roles: Roles;
+  readonly invoices: Invoices;
+  readonly expenses: Expenses;
+  readonly payments: Payments;
+  readonly imports: Imports;
+  readonly webhooks: Webhooks;
+  readonly reports: Reports;
+}
+
+type HandlerContext = ServiceHandlerContext<Record<string, never>>;
+
+export function createFinanceV1({
+  signIn,
+  roles,
+  invoices,
+  expenses,
+  payments,
+  imports,
+  webhooks,
+  reports,
+}: FinanceV1Dependencies) {
+  const contract = v1.finance.$context<HandlerContext>();
+  type ErrorFactories = Parameters<
+    Parameters<typeof contract.invoices.list.handler>[0]
+  >[0]['errors'];
+
+  function requirePermission(
+    context: HandlerContext,
+    permission: FinancePermission,
+    errors: ErrorFactories,
+  ): { readonly account: AccountIdentity; readonly actor: FinanceActor } {
+    const { account } = signedInIdentity(context.principal);
+    if (!account.role || !hasPermission(account.permissions, permission)) {
+      throw errors.FORBIDDEN({
+        message: `Missing required permission "${permission}".`,
+        data: { requiredRole: permission },
+      });
+    }
+    return { account, actor: toFinanceActor(account) };
+  }
+
+  function handleDomainError(error: unknown, errors: ErrorFactories): never {
+    if (error instanceof FinanceForbiddenError) {
+      throw errors.FORBIDDEN({
+        message: error.message,
+        data: error.requiredPermission ? { requiredRole: error.requiredPermission } : {},
+      });
+    }
+    if (error instanceof FinanceNotFoundError) {
+      throw errors.NOT_FOUND({
+        message: error.message,
+        data: { resourceType: 'finance', resourceId: 'unknown' },
+      });
+    }
+    if (error instanceof FinanceConflictError) {
+      throw errors.CONFLICT({ message: error.message });
+    }
+    if (error instanceof FinanceValidationError) {
+      throw errors.VALIDATION_ERROR({
+        message: error.message,
+        data: {
+          formErrors: error.field ? [] : [error.message],
+          fieldErrors: error.field ? { [error.field]: [error.message] } : {},
+        },
+      });
+    }
+    throw error;
+  }
+
+  function explainSignIn(
+    error: unknown,
+    errors: Parameters<Parameters<typeof contract.account.signInCode.handler>[0]>[0]['errors'],
+  ): never {
+    if (!(error instanceof FinanceSignInError)) throw error;
+    const { message, reason, wait, field } = error;
+    if (reason === 'too-many-tries') throw errors.RATE_LIMITED({ message, data: wait });
+    if (reason === 'unavailable') {
+      throw errors.SERVICE_UNAVAILABLE({ message, data: { retryAfter: wait.retryAfter } });
+    }
+    if (reason === 'conflict') {
+      throw errors.CONFLICT({ message });
+    }
+    throw errors.VALIDATION_ERROR({
+      message,
+      data: {
+        formErrors: field ? [] : [message],
+        fieldErrors: field ? { [field]: [message] } : {},
+      },
+    });
+  }
+
+  return {
+    health,
+    account: {
+      requestCode: contract.account.requestCode.handler(({ input, errors }) =>
+        signIn.requestCode(input.email).catch((e) => explainSignIn(e, errors))
+      ),
+      signInCode: contract.account.signInCode.handler(({ input, errors }) =>
+        signIn.signInCode(input.email, input.code).catch((e) => explainSignIn(e, errors))
+      ),
+      requestMagicLink: contract.account.requestMagicLink.handler(({ input, errors }) =>
+        signIn.requestMagicLink(input.email).catch((e) => explainSignIn(e, errors))
+      ),
+      verifyMagicLink: contract.account.verifyMagicLink.handler(({ input, errors }) =>
+        signIn.verifyMagicLink(input.token).catch((e) => explainSignIn(e, errors))
+      ),
+      signInPassword: contract.account.signInPassword.handler(({ input, errors }) =>
+        signIn.signInPassword(input.email, input.password).catch((e) => explainSignIn(e, errors))
+      ),
+      signUpPassword: contract.account.signUpPassword.handler(({ input, errors }) =>
+        signIn.signUpPassword(input.name, input.email, input.password).catch((e) =>
+          explainSignIn(e, errors)
+        )
+      ),
+      signOut: contract.account.signOut.handler(async ({ context }) => {
+        await signIn.signOut(signedInIdentity(context.principal).session);
+        return { signedOut: true as const };
+      }),
+      get: contract.account.get.handler(({ context }) => {
+        const { account } = signedInIdentity(context.principal);
+        return {
+          ...account,
+          providers: [...account.providers],
+          permissions: [...account.permissions],
+        };
+      }),
+    },
+    reports: {
+      overview: contract.reports.overview.handler(async ({ input, context, errors }) => {
+        const { actor } = requirePermission(context, 'overview.read', errors);
+        return await reports.overview(actor, input.days);
+      }),
+    },
+    invoices: {
+      list: contract.invoices.list.handler(async ({ input, context, errors }) => {
+        requirePermission(context, 'invoices.read', errors);
+        return { data: [...await invoices.list(input)] };
+      }),
+      get: contract.invoices.get.handler(async ({ input, context, errors }) => {
+        requirePermission(context, 'invoices.read', errors);
+        const inv = await invoices.get(input.invoiceId);
+        if (!inv) notFound({ errors, resourceId: input.invoiceId, message: 'Invoice not found' });
+        return inv;
+      }),
+      create: contract.invoices.create.handler(async ({ input, context, errors }) => {
+        const { actor } = requirePermission(context, 'invoices.write', errors);
+        return await invoices.create(actor, input).catch((e) => handleDomainError(e, errors));
+      }),
+      issue: contract.invoices.issue.handler(async ({ input, context, errors }) => {
+        const { actor } = requirePermission(context, 'invoices.write', errors);
+        return await invoices.issue(actor, input.invoiceId).catch((e) =>
+          handleDomainError(e, errors)
+        );
+      }),
+      void: contract.invoices.void.handler(async ({ input, context, errors }) => {
+        const { actor } = requirePermission(context, 'invoices.write', errors);
+        return await invoices.voidInvoice(actor, input.invoiceId, input.reason).catch((e) =>
+          handleDomainError(e, errors)
+        );
+      }),
+    },
+    expenses: {
+      list: contract.expenses.list.handler(async ({ input, context, errors }) => {
+        requirePermission(context, 'expenses.read', errors);
+        return { data: [...await expenses.list(input)] };
+      }),
+      get: contract.expenses.get.handler(async ({ input, context, errors }) => {
+        requirePermission(context, 'expenses.read', errors);
+        const exp = await expenses.get(input.expenseId);
+        if (!exp) notFound({ errors, resourceId: input.expenseId, message: 'Expense not found' });
+        return exp;
+      }),
+      submit: contract.expenses.submit.handler(async ({ input, context, errors }) => {
+        const { actor } = requirePermission(context, 'expenses.submit', errors);
+        return await expenses.submit(actor, input).catch((e) => handleDomainError(e, errors));
+      }),
+      decide: contract.expenses.decide.handler(async ({ input, context, errors }) => {
+        const { actor } = requirePermission(context, 'expenses.approve', errors);
+        return await expenses.decide(actor, input).catch((e) => handleDomainError(e, errors));
+      }),
+    },
+    payments: {
+      list: contract.payments.list.handler(async ({ input, context, errors }) => {
+        requirePermission(context, 'payments.read', errors);
+        return { data: [...await payments.list(input)] };
+      }),
+      record: contract.payments.record.handler(async ({ input, context, errors }) => {
+        const { actor } = requirePermission(context, 'payments.write', errors);
+        return await payments.record(actor, input).catch((e) => handleDomainError(e, errors));
+      }),
+    },
+    imports: {
+      list: contract.imports.list.handler(async ({ context, errors }) => {
+        const { actor } = requirePermission(context, 'imports.read', errors);
+        return { data: [...await imports.listBatches(actor)] };
+      }),
+      get: contract.imports.get.handler(async ({ input, context, errors }) => {
+        const { actor } = requirePermission(context, 'imports.read', errors);
+        return await imports.getBatch(actor, input.batchId).catch((e) =>
+          handleDomainError(e, errors)
+        );
+      }),
+      create: contract.imports.create.handler(async ({ input, context, errors }) => {
+        const { actor } = requirePermission(context, 'imports.run', errors);
+        return await imports.createBatch(actor, input).catch((e) => handleDomainError(e, errors));
+      }),
+      retry: contract.imports.retry.handler(async ({ input, context, errors }) => {
+        const { actor } = requirePermission(context, 'imports.run', errors);
+        return await imports.retryBatch(actor, input.batchId).catch((e) =>
+          handleDomainError(e, errors)
+        );
+      }),
+    },
+    exports: {
+      list: contract.exports.list.handler(async ({ context, errors }) => {
+        const { actor } = requirePermission(context, 'exports.run', errors);
+        return { data: [...await imports.listExports(actor)] };
+      }),
+      create: contract.exports.create.handler(async ({ input, context, errors }) => {
+        const { actor } = requirePermission(context, 'exports.run', errors);
+        return await imports.createExport(actor, input.kind).catch((e) =>
+          handleDomainError(e, errors)
+        );
+      }),
+      download: contract.exports.download.handler(async ({ input, context, errors }) => {
+        const { actor } = requirePermission(context, 'exports.run', errors);
+        return await imports.downloadExport(actor, input.exportId).catch((e) =>
+          handleDomainError(e, errors)
+        );
+      }),
+    },
+    audit: {
+      list: contract.audit.list.handler(async ({ input, context, errors }) => {
+        requirePermission(context, 'audit.read', errors);
+        return { data: [...await reports.listAudit(input)] };
+      }),
+    },
+    roles: {
+      list: contract.roles.list.handler(async ({ context, errors }) => {
+        requirePermission(context, 'team.read', errors);
+        return { data: [...await roles.listRoles()] };
+      }),
+      create: contract.roles.create.handler(async ({ input, context, errors }) => {
+        const { actor } = requirePermission(context, 'roles.manage', errors);
+        return await roles.createRole(actor, input).catch((e) => handleDomainError(e, errors));
+      }),
+      update: contract.roles.update.handler(async ({ input, context, errors }) => {
+        const { actor } = requirePermission(context, 'roles.manage', errors);
+        return await roles.updateRole(actor, input).catch((e) => handleDomainError(e, errors));
+      }),
+      remove: contract.roles.remove.handler(async ({ input, context, errors }) => {
+        const { actor } = requirePermission(context, 'roles.manage', errors);
+        await roles.removeRole(actor, input.roleId).catch((e) => handleDomainError(e, errors));
+        return { removed: true as const };
+      }),
+    },
+    team: {
+      list: contract.team.list.handler(async ({ context, errors }) => {
+        requirePermission(context, 'team.read', errors);
+        return await roles.listTeam();
+      }),
+      assignRole: contract.team.assignRole.handler(async ({ input, context, errors }) => {
+        const { actor } = requirePermission(context, 'roles.manage', errors);
+        return await roles.assignRole(actor, input.userId, input.roleId).catch((e) =>
+          handleDomainError(e, errors)
+        );
+      }),
+      invite: contract.team.invite.handler(async ({ input, context, errors }) => {
+        const { actor } = requirePermission(context, 'roles.manage', errors);
+        return await roles.invite(actor, input.email, input.roleId).catch((e) =>
+          handleDomainError(e, errors)
+        );
+      }),
+      revokeInvitation: contract.team.revokeInvitation.handler(async ({ input, context, errors }) => {
+        const { actor } = requirePermission(context, 'roles.manage', errors);
+        await roles.revokeInvitation(actor, input.invitationId).catch((e) =>
+          handleDomainError(e, errors)
+        );
+        return { revoked: true as const };
+      }),
+      remove: contract.team.remove.handler(async ({ input, context, errors }) => {
+        const { actor } = requirePermission(context, 'roles.manage', errors);
+        await roles.removeMember(actor, input.userId).catch((e) => handleDomainError(e, errors));
+        return { removed: true as const };
+      }),
+    },
+    webhooks: {
+      list: contract.webhooks.list.handler(async ({ context, errors }) => {
+        requirePermission(context, 'webhooks.read', errors);
+        return { data: [...await webhooks.list()] };
+      }),
+      deliveries: contract.webhooks.deliveries.handler(async ({ input, context, errors }) => {
+        requirePermission(context, 'webhooks.read', errors);
+        return { data: [...await webhooks.deliveries(input)] };
+      }),
+      create: contract.webhooks.create.handler(async ({ input, context, errors }) => {
+        const { actor } = requirePermission(context, 'webhooks.manage', errors);
+        return await webhooks.create(actor, input).catch((e) => handleDomainError(e, errors));
+      }),
+      update: contract.webhooks.update.handler(async ({ input, context, errors }) => {
+        const { actor } = requirePermission(context, 'webhooks.manage', errors);
+        return await webhooks.update(actor, input).catch((e) => handleDomainError(e, errors));
+      }),
+      remove: contract.webhooks.remove.handler(async ({ input, context, errors }) => {
+        const { actor } = requirePermission(context, 'webhooks.manage', errors);
+        await webhooks.remove(actor, input.webhookId).catch((e) => handleDomainError(e, errors));
+        return { removed: true as const };
+      }),
+      revealSecret: contract.webhooks.revealSecret.handler(async ({ input, context, errors }) => {
+        requirePermission(context, 'webhooks.manage', errors);
+        return await webhooks.revealSecret(input.webhookId).catch((e) =>
+          handleDomainError(e, errors)
+        );
+      }),
+      rotateSecret: contract.webhooks.rotateSecret.handler(async ({ input, context, errors }) => {
+        const { actor } = requirePermission(context, 'webhooks.manage', errors);
+        return await webhooks.rotateSecret(actor, input.webhookId).catch((e) =>
+          handleDomainError(e, errors)
+        );
+      }),
+      sendTest: contract.webhooks.sendTest.handler(async ({ input, context, errors }) => {
+        const { actor } = requirePermission(context, 'webhooks.manage', errors);
+        return await webhooks.sendTest(actor, input.webhookId).catch((e) =>
+          handleDomainError(e, errors)
+        );
+      }),
+      retryDelivery: contract.webhooks.retryDelivery.handler(async ({ input, context, errors }) => {
+        const { actor } = requirePermission(context, 'webhooks.manage', errors);
+        return await webhooks.retryDelivery(actor, input.deliveryId).catch((e) =>
+          handleDomainError(e, errors)
+        );
+      }),
+    },
+    internal: {
+      getExpense: contract.internal.getExpense.handler(({ input }) =>
+        expenses.getSummary(input.expenseId)
+      ),
+      advanceExpense: contract.internal.advanceExpense.handler(({ input, errors }) =>
+        expenses.advance(input.expenseId).catch((e) => handleDomainError(e, errors))
+      ),
+      completeExpenseSaga: contract.internal.completeExpenseSaga.handler(({ input }) =>
+        expenses.completeSaga(input.expenseId, input.outcome)
+      ),
+      pendingExpenseSagas: contract.internal.pendingExpenseSagas.handler(() =>
+        expenses.pendingSagas()
+      ),
+      claimImportBatch: contract.internal.claimImportBatch.handler(({ input }) =>
+        imports.claimBatch(input.batchId)
+      ),
+      applyImportRow: contract.internal.applyImportRow.handler(({ input }) =>
+        imports.applyRow(input)
+      ),
+      finishImportBatch: contract.internal.finishImportBatch.handler(({ input }) =>
+        imports.finishBatch(input.batchId, input.totalRows, input.failedError)
+      ),
+      runExportJob: contract.internal.runExportJob.handler(({ input }) =>
+        imports.runExport(input.exportId)
+      ),
+      claimWebhookDelivery: contract.internal.claimWebhookDelivery.handler(({ input }) =>
+        webhooks.claimDelivery(input.deliveryId)
+      ),
+      reportWebhookDelivery: contract.internal.reportWebhookDelivery.handler(async ({ input }) => ({
+        updated: await webhooks.reportDelivery(input),
+      })),
+      dueWebhookDeliveries: contract.internal.dueWebhookDeliveries.handler(() =>
+        webhooks.dueDeliveries()
+      ),
+    },
+  };
+}

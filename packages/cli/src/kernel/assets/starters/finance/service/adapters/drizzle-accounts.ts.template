@@ -1,0 +1,168 @@
+/** Resolve signed-in user identity, linked providers, role permissions, and verified invites. */
+import { and, eq, gt } from 'drizzle-orm';
+import { type AppDb, appSchema } from '@database';
+import { FinancePermissionSchema } from '../../../../contracts/versions/v1/finance.contract.ts';
+import {
+  type AccountIdentity,
+  accountPrincipal,
+} from '../application/accounts.ts';
+import { appendAuditInTx } from './drizzle-audit.ts';
+import { inTx } from './drizzle-db.ts';
+
+const {
+  authAccounts,
+  authSessions,
+  authUsers,
+  organizationSettings,
+  rolePermissions,
+  roles,
+  teamInvitations,
+  teamMembers,
+} = appSchema;
+
+export function createDrizzleAccounts(database: AppDb, now: () => Date = () => new Date()) {
+  async function loadAccount(userId: string): Promise<AccountIdentity | undefined> {
+    const initial = await database.spaces.app.execute(async (d) => {
+      const [user] = await d.select({
+        id: authUsers.id,
+        name: authUsers.name,
+        email: authUsers.email,
+        emailVerified: authUsers.emailVerified,
+      })
+        .from(authUsers)
+        .where(eq(authUsers.id, userId))
+        .limit(1);
+      if (!user) return undefined;
+      const [org] = await d.select().from(organizationSettings).where(eq(organizationSettings.id, 1))
+        .limit(1);
+      const linked = await d.select({ providerId: authAccounts.providerId })
+        .from(authAccounts)
+        .where(eq(authAccounts.userId, user.id));
+      const [member] = await d.select({
+        roleId: roles.id,
+        roleSlug: roles.slug,
+        roleName: roles.name,
+        roleIsSystem: roles.isSystem,
+      })
+        .from(teamMembers)
+        .innerJoin(roles, eq(roles.id, teamMembers.roleId))
+        .where(eq(teamMembers.userId, user.id))
+        .limit(1);
+      return { user, org, linked, member } as const;
+    });
+    if (!initial) return undefined;
+    const { user, org: orgRow, linked: accountRows } = initial;
+    let memberRow = initial.member;
+
+    // Only open a write transaction when a verified user has no membership yet and may claim an invite.
+    if (user.emailVerified && !memberRow) {
+      await inTx(database, async (d) => {
+        const [existingMember] = await d.select({ userId: teamMembers.userId })
+          .from(teamMembers)
+          .where(eq(teamMembers.userId, user.id))
+          .limit(1);
+        if (existingMember) return;
+        const currentTime = now();
+        const [invite] = await d.select()
+          .from(teamInvitations)
+          .where(
+            and(
+              eq(teamInvitations.email, user.email.toLowerCase()),
+              gt(teamInvitations.expiresAt, currentTime),
+            ),
+          )
+          .limit(1);
+        if (!invite) return;
+        await d.update(organizationSettings)
+          .set({ updatedAt: currentTime })
+          .where(eq(organizationSettings.id, 1));
+        const deleted = await d.delete(teamInvitations)
+          .where(eq(teamInvitations.id, invite.id))
+          .returning({ id: teamInvitations.id });
+        if (deleted.length === 0) return;
+        await d.insert(teamMembers)
+          .values({
+            userId: user.id,
+            roleId: invite.roleId,
+            joinedAt: currentTime,
+            updatedAt: currentTime,
+          })
+          .onConflictDoNothing({ target: teamMembers.userId });
+        await appendAuditInTx(d, {
+          actor: { id: user.id, name: user.name, email: user.email },
+          action: 'team.invitation_accepted',
+          entityType: 'team_member',
+          entityId: user.id,
+          summary: `${user.email} accepted invitation and joined the team.`,
+          details: { roleId: invite.roleId, invitationId: invite.id },
+          occurredAt: currentTime,
+        });
+      });
+
+      const [claimed] = await database.spaces.app.execute((d) =>
+        d.select({
+          roleId: roles.id,
+          roleSlug: roles.slug,
+          roleName: roles.name,
+          roleIsSystem: roles.isSystem,
+        })
+          .from(teamMembers)
+          .innerJoin(roles, eq(roles.id, teamMembers.roleId))
+          .where(eq(teamMembers.userId, user.id))
+          .limit(1)
+      );
+      memberRow = claimed;
+    }
+
+    let permissions: AccountIdentity['permissions'] = [];
+    if (memberRow) {
+      const permRows = await database.spaces.app.execute((d) =>
+        d.select({ permission: rolePermissions.permission })
+          .from(rolePermissions)
+          .where(eq(rolePermissions.roleId, memberRow.roleId))
+      );
+      permissions = permRows
+        .map((r) => FinancePermissionSchema.safeParse(r.permission))
+        .filter((r) => r.success)
+        .map((r) => r.data)
+        .sort();
+    }
+
+    const providerSet = new Set<string>(['email-otp', 'magic-link']);
+    for (const row of accountRows) {
+      providerSet.add(row.providerId);
+    }
+
+    return {
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      emailVerified: Boolean(user.emailVerified),
+      providers: [...providerSet].sort(),
+      organizationName: orgRow?.name ?? 'Acme',
+      reportingCurrency: orgRow?.reportingCurrency ?? 'USD',
+      role: memberRow
+        ? {
+          id: memberRow.roleId,
+          slug: memberRow.roleSlug,
+          name: memberRow.roleName,
+          isSystem: Boolean(memberRow.roleIsSystem),
+        }
+        : null,
+      permissions,
+    };
+  }
+
+  return {
+    loadAccount,
+    async identify(userId: string, session: string) {
+      const account = await loadAccount(userId);
+      return account ? accountPrincipal(account, session) : undefined;
+    },
+    async revokeSession(session: string) {
+      await database.spaces.app.execute((d) =>
+        d.delete(authSessions).where(eq(authSessions.id, session))
+      );
+    },
+  };
+}
