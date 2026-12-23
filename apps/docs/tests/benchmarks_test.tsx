@@ -116,11 +116,35 @@ Deno.test('edition 1 web and desktop tables render confirmed anchors and raw jso
     assertEquals(row.memoryPssMb.trials, 8);
     assertEquals(row.activeCpuPct.trials, 5);
   }
-  const editionSlice = html.slice(html.indexOf('<div class="edition1">'));
-  const regionLabels = [
-    ...[...editionSlice.matchAll(/<(?:section|div)[^>]*\baria-label="([^"]+)"/g)].map((m) => m[1]),
-    ...[...editionSlice.matchAll(/<h2 id="([^"]+)">([^<]+)<\/h2>/g)].map((m) => m[2]),
-  ];
-  assertEquals(regionLabels.length, 7);
+  for (
+    const disclosure of [
+      'GPUIX (native list + 250 ms budget)',
+      'Idle CPU (% of 1 core)',
+      'Active CPU (% of 1 core)',
+      'Region overhead is total time to the 800 ms slow region minus 800 ms.',
+      'separate conformance check',
+      'NetScript-next (Bun AOT)',
+      'GPUIX NetScript-stable (Deno compiled)',
+      'separate run with a different workload and two physical cores',
+    ]
+  ) {
+    assertStringIncludes(html, disclosure);
+  }
+  const visibleHtml = html.replace(/<details\b[^>]*>[\s\S]*?<\/details>/g, '');
+  const regionLabels: string[] = [];
+  for (const match of visibleHtml.matchAll(/<(section|[a-z0-9-]+)([^>]*)>/gi)) {
+    const tag = match[1].toLowerCase();
+    const attrs = match[2];
+    const isRegion = (tag === 'section' && /\baria-label(?:ledby)?=/.test(attrs)) ||
+      /\brole="region"/.test(attrs);
+    if (!isRegion) continue;
+    const direct = attrs.match(/\baria-label="([^"]+)"/)?.[1];
+    const ref = attrs.match(/\baria-labelledby="([^"]+)"/)?.[1];
+    const resolved = direct ??
+      (ref ? visibleHtml.match(new RegExp(`id="${ref}"[^>]*>([^<]+)<`))?.[1] : undefined);
+    assert(resolved, `Unnamed region landmark on <${tag}${attrs}>`);
+    regionLabels.push(resolved);
+  }
+  assert(regionLabels.length >= 33);
   assertEquals(new Set(regionLabels).size, regionLabels.length);
 });

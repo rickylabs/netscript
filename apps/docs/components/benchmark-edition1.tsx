@@ -7,6 +7,18 @@ function range(min: number, max: number, digits = 0): string {
   return `${fmt(min, digits)} to ${fmt(max, digits)}`;
 }
 
+function webSeriesLabel(stack: string, label: string): string {
+  return stack === 'netscript' ? label.replace(/^NetScript\b/, 'NetScript-next') : label;
+}
+
+function desktopSeriesLabel(id: string, label: string): string {
+  if (id === 'gpuix-009-deno') return 'GPUIX NetScript-stable (Deno compiled)';
+  if (id.startsWith('gpuix-next-')) {
+    return label.replace(/^(GPUIX(?:-first)?)\b/, '$1 NetScript-next');
+  }
+  return label;
+}
+
 export function EditionOneBenchmarks({ baseUrl }: { baseUrl: string }): VNode {
   const { F1, F2, desktopLinux } = edition1.tracks;
   const jsonHref = resolveDocsUrl(baseUrl, '/benchmarks/edition-1.json');
@@ -17,8 +29,8 @@ export function EditionOneBenchmarks({ baseUrl }: { baseUrl: string }): VNode {
         <div class='intro'>
           <h2 id='web-ssr-f1-heading'>Web pages from PostgreSQL</h2>
           <p>
-            Fifty paid orders rendered as HTML from a live database at 2 vCPU with 32 connections
-            and eight 20-second blocks after warm-up.
+            Fifty paid orders rendered as HTML from a live database on 2 SMT sibling threads (1
+            physical core) with 32 connections and eight 20-second blocks after warm-up.
           </p>
         </div>
         <div class='panel'>
@@ -26,7 +38,9 @@ export function EditionOneBenchmarks({ baseUrl }: { baseUrl: string }): VNode {
             <div>
               <strong>{F1.title}</strong>
               <small>
-                Median and min to max across 8 blocks. External script bytes are gzipped.
+                Median and min to max across 8 blocks on 2 SMT sibling threads. NetScript-next
+                queries through Drizzle ORM; rival containers use raw SQL drivers. External script
+                bytes are gzipped.
               </small>
             </div>
           </div>
@@ -50,7 +64,7 @@ export function EditionOneBenchmarks({ baseUrl }: { baseUrl: string }): VNode {
                   const js = row.metrics['f.js_kb'];
                   return (
                     <tr key={`${row.stack}-${row.runtime}`}>
-                      <th scope='row'>{row.label}</th>
+                      <th scope='row'>{webSeriesLabel(row.stack, row.label)}</th>
                       <td>{row.runtime}</td>
                       <td>{row.driver}</td>
                       <td>{fmt(rps.median, 1)}</td>
@@ -70,8 +84,9 @@ export function EditionOneBenchmarks({ baseUrl }: { baseUrl: string }): VNode {
         <div class='intro'>
           <h2 id='streaming-ssr-f2-heading'>Streaming page shell</h2>
           <p>
-            Time to the first HTML shell chunk while four upstream regions resolve in parallel at 0,
-            50, 200 and 800 ms with one fault-isolated fallback region.
+            Time to the first HTML shell chunk while four healthy upstream regions resolve in
+            parallel at 0, 50, 200 and 800 ms on 2 SMT sibling threads (1 physical core).
+            Fault-isolated fallback on the 200 ms region passed in a separate conformance check.
           </p>
         </div>
         <div class='panel'>
@@ -79,8 +94,9 @@ export function EditionOneBenchmarks({ baseUrl }: { baseUrl: string }): VNode {
             <div>
               <strong>{F2.title}</strong>
               <small>
-                Median of 8 blocks of 10 sequential probes (80 probes per stack) at 2 vCPU. Lower is
-                faster.
+                Median of 8 blocks of 10 sequential probes (80 probes per stack). Lower is faster.
+                {' '}
+                {F2.metricNote}
               </small>
             </div>
           </div>
@@ -102,7 +118,7 @@ export function EditionOneBenchmarks({ baseUrl }: { baseUrl: string }): VNode {
                   const reg = row.metrics['f.regions_ms'];
                   return (
                     <tr key={`${row.stack}-${row.runtime}`}>
-                      <th scope='row'>{row.label}</th>
+                      <th scope='row'>{webSeriesLabel(row.stack, row.label)}</th>
                       <td>{row.runtime}</td>
                       <td>{fmt(shell.median, 2)}</td>
                       <td>{range(shell.min, shell.max, 2)}</td>
@@ -121,8 +137,10 @@ export function EditionOneBenchmarks({ baseUrl }: { baseUrl: string }): VNode {
         <div class='intro'>
           <h2 id='desktop-linux-heading'>Desktop hosts on Linux</h2>
           <p>
-            Same embedded workspace application across GPUIX, System WebView and Chromium in one
-            continuous container session on 2 pinned vCPUs.
+            Embedded workspace application across GPUIX, System WebView and Chromium in one
+            continuous container session on 2 SMT sibling threads (1 physical core). The GPUIX-first
+            row uses native list virtualization and caps live stream commits at 250 ms; every other
+            row commits each incoming event.
           </p>
         </div>
         <div class='panel'>
@@ -131,7 +149,8 @@ export function EditionOneBenchmarks({ baseUrl }: { baseUrl: string }): VNode {
               <strong>{desktopLinux.title}</strong>
               <small>
                 8 launches for memory, cold start and idle CPU; 5 runs at 20 events/s for active CPU
-                with software rasterization.
+                with software rasterization. CPU is measured in % of 1 core. GPUIX-first caps live
+                stream commits at 250 ms; other rows commit every event.
               </small>
             </div>
           </div>
@@ -140,20 +159,22 @@ export function EditionOneBenchmarks({ baseUrl }: { baseUrl: string }): VNode {
               <thead>
                 <tr>
                   <th scope='col'>Host</th>
+                  <th scope='col'>Mode</th>
                   <th scope='col'>Runtime</th>
                   <th scope='col'>Processes</th>
                   <th scope='col'>PSS (MB)</th>
                   <th scope='col'>PSS range</th>
                   <th scope='col'>RSS sum (MB)</th>
                   <th scope='col'>Cold start (ms)</th>
-                  <th scope='col'>Idle CPU (%)</th>
-                  <th scope='col'>Active CPU (%)</th>
+                  <th scope='col'>Idle CPU (% of 1 core)</th>
+                  <th scope='col'>Active CPU (% of 1 core)</th>
                 </tr>
               </thead>
               <tbody>
                 {desktopLinux.rows.map((row) => (
                   <tr key={row.id}>
-                    <th scope='row'>{row.label}</th>
+                    <th scope='row'>{desktopSeriesLabel(row.id, row.label)}</th>
+                    <td>{row.host}</td>
                     <td>{row.runtime}</td>
                     <td>{row.processCount}</td>
                     <td>{fmt(row.memoryPssMb.median, 0)}</td>
@@ -174,8 +195,11 @@ export function EditionOneBenchmarks({ baseUrl }: { baseUrl: string }): VNode {
         <div class='intro'>
           <h2 id='edition-1-method-heading'>Web and desktop method</h2>
           <p>
-            Every web and desktop figure above comes from the same confirmed run bundle and pinned
-            container set.
+            The three tables in this section (Web pages from PostgreSQL, Streaming page shell and
+            Desktop hosts on Linux) come from one confirmed run bundle and pinned container set. The
+            interactive dashboard earlier on this page comes from a separate run with a different
+            workload and two physical cores, so its numbers are not directly comparable to these
+            three tables.
           </p>
         </div>
         <p>
@@ -185,7 +209,9 @@ export function EditionOneBenchmarks({ baseUrl }: { baseUrl: string }): VNode {
         </p>
         <p>
           Desktop environment: {edition1.host.desktopEnvironment} {desktopLinux.memoryNote}{' '}
-          {desktopLinux.cpuNote} Commit: <code>{edition1.netscriptCommit}</code>.{' '}
+          {desktopLinux.cpuNote} NetScript-next rows were measured at commit{' '}
+          <code>{edition1.netscriptCommit}</code>; the baseline GPUIX row measures NetScript-stable.
+          {' '}
           <a href={jsonHref}>Raw confirmed JSON</a>
         </p>
       </section>
