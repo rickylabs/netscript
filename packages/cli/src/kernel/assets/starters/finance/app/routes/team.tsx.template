@@ -175,7 +175,10 @@ function Members({ members, roles, canManage, locale }: TeamProps) {
             cell: (member) => (
               <span class='finance-quiet'>
                 {new Intl.ListFormat(locale, { type: 'unit' }).format(
-                  member.providers.map((provider) => PROVIDER_NAMES[provider] ?? provider),
+                  member.providers.map((provider, index) => {
+                    const name = PROVIDER_NAMES[provider] ?? provider;
+                    return index ? name.toLowerCase() : name;
+                  }),
                 )}
               </span>
             ),
@@ -353,7 +356,7 @@ function Roles({ roles, canManage, heldPermissions }: TeamProps) {
               {role.memberCount === 0 && (
                 <ConfirmAction
                   label='Delete role'
-                  title={`Delete ${role.name}?`}
+                  title={`Delete "${role.name}"?`}
                   text='A deleted role cannot be restored.'
                   confirm='Delete role'
                   values={{ action: 'delete-role', roleId: String(role.id) }}

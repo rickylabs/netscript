@@ -129,7 +129,7 @@ function NextStep(
           </form>
           <ConfirmAction
             label='Reject expense'
-            title={`Reject ${expense.title}?`}
+            title={`Reject "${expense.title}"?`}
             text={`${expense.submittedByName} sees the reason. A rejected expense is not paid.`}
             confirm='Reject expense'
             values={{ action: 'decide', decision: 'rejected' }}

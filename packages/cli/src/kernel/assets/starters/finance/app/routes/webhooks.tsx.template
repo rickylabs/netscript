@@ -165,7 +165,7 @@ function Endpoint(
                   <p>Its delivery history is deleted with it.</p>
                   <ConfirmAction
                     label='Delete endpoint'
-                    title={`Delete ${name}?`}
+                    title={`Delete "${name}"?`}
                     text='It receives no further events, and its secret cannot be used again.'
                     confirm='Delete endpoint'
                     values={{ action: 'delete', webhookId: String(id) }}

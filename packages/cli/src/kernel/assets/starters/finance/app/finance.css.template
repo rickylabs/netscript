@@ -813,6 +813,9 @@ p.finance-quiet {
   color: var(--ns-fg);
 }
 
+.finance-whole {
+  white-space: nowrap;
+}
 /* An address, a secret or a line of a file stays in one piece and scrolls inside its box. */
 .finance-raw {
   display: block;
@@ -1073,6 +1076,17 @@ p.finance-quiet {
 .finance-secret__open p:first-child {
   font-weight: var(--ns-weight-label, 500);
 }
+.finance-secret__open p:last-child {
+  color: var(--ns-muted-fg);
+}
+.finance-secret__open .ns-code__content {
+  --ns-stack-gap: var(--ns-control-padding-x);
+  padding-block: var(--ns-space-2);
+}
+/* The column for added and removed lines, which a secret and a payload have no use for. */
+.finance-page .ns-code [data-part="sign"] {
+  display: none;
+}
 .finance-receiver {
   display: grid;
   grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
@@ -1247,6 +1261,8 @@ p.finance-quiet {
     .finance-tabs a,
     .finance-figures a,
     .finance-items a,
+    .finance-work h3 a,
+    .ns-dashboard__topbar .ns-breadcrumb__link,
     .finance-entry .workspace-brand
   ) {
     position: relative;
@@ -1263,12 +1279,18 @@ p.finance-quiet {
     .finance-tabs a,
     .finance-figures a,
     .finance-items a,
+    .finance-work h3 a,
+    .ns-dashboard__topbar .ns-breadcrumb__link,
     .finance-entry .workspace-brand
   )::after {
     position: absolute;
     inset-block: min(0px, calc((100% - 44px) / 2));
     inset-inline: calc(-1 * var(--ns-space-2));
     content: '';
+  }
+  /* The shortest name is one word such as "All". */
+  .finance-tabs a::after {
+    inset-inline: min(calc(-1 * var(--ns-space-2)), calc((100% - 44px) / 2));
   }
   .finance-choices {
     row-gap: 0;

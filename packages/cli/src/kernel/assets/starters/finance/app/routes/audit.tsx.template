@@ -21,7 +21,7 @@ import {
   ListTabs,
   pageOf,
 } from '../(_components)/finance-lists.tsx';
-import { Nothing, NotLoaded, Person } from '../(_components)/finance-parts.tsx';
+import { Nothing, NotLoaded, Person, Sentence } from '../(_components)/finance-parts.tsx';
 import { PermissionDenied } from '../(_components)/permission-denied.tsx';
 
 /** The kinds of records in the log, with the page of one record where it exists. */
@@ -148,7 +148,9 @@ function AuditPage(
                   priority: 'primary',
                   cell: (entry) => (
                     <span class='finance-two' data-wrap='true'>
-                      <span class='finance-strong'>{entry.summary}</span>
+                      <span class='finance-strong'>
+                        <Sentence>{entry.summary}</Sentence>
+                      </span>
                       <small class='finance-code'>{entry.action}</small>
                     </span>
                   ),

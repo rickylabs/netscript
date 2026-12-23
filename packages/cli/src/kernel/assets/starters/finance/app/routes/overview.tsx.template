@@ -20,7 +20,7 @@ import type {
   OverviewReport,
   ReportDays,
 } from '../../../../contracts/versions/v1/finance.contract.ts';
-import { Amount, Nothing, NotLoaded, Section } from '../(_components)/finance-parts.tsx';
+import { Amount, Nothing, NotLoaded, Section, Sentence } from '../(_components)/finance-parts.tsx';
 import { PermissionDenied } from '../(_components)/permission-denied.tsx';
 import { ReportPeriod } from '../(_components)/report-period.tsx';
 
@@ -274,7 +274,9 @@ function OverviewPage({ account, days, report, open, payouts, locale }: Overview
                 <ol class='finance-feed'>
                   {report.recentAudit.slice(0, 4).map((entry) => (
                     <li key={entry.id}>
-                      <p>{entry.summary}</p>
+                      <p>
+                        <Sentence>{entry.summary}</Sentence>
+                      </p>
                       <span>
                         {entry.actorName}
                         <time dateTime={entry.occurredAt}>

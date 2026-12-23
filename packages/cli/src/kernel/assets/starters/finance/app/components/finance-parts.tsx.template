@@ -35,6 +35,17 @@ export function Amount(
   );
 }
 
+/** A sentence about a record. A number such as INV-2026-1032 moves to the next line in one piece. */
+export function Sentence({ children }: { readonly children: string }) {
+  return (
+    <>
+      {children.split(/([A-Z]{2,}-[\dA-Z-]+)/).map((part, index) =>
+        index % 2 ? <span key={index} class='finance-whole'>{part}</span> : part
+      )}
+    </>
+  );
+}
+
 /** A person or a company with a second line, such as an email address. */
 export function Person(
   { name, detail, href, size = 'sm' }: {
