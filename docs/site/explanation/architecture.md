@@ -66,7 +66,7 @@ Above the contracts sit two kinds of building block:
   small surface and never reaches into another package's internals.
 - **Plugins** turn that substrate into a *capability*: workers, sagas, triggers, auth, streams. A
   plugin **composes** packages; it does not redefine them. It declares its capability by
-  registering named **contributions** (a service, a background processor, a Prisma schema fragment,
+  registering named **contributions** (a service, a background processor, a Drizzle space,
   a stream topic) and leaves the wiring to the host.
 
 A plugin depends on packages, packages depend on contracts, and the arrow never reverses. A workers
@@ -191,9 +191,9 @@ backends, and the per-backend capability matrix; the guide is
 
 The same shape appears elsewhere. The [`queue`](/reference/queue/) package defines one port behind
 four backends (Deno&nbsp;KV, Redis, RabbitMQ, and PostgreSQL). The
-[`database`](/reference/database/) package wraps a relational engine behind a port: Postgres is the
-recommended engine, and `mysql`, `mssql`, or `sqlite` are selected with `--db` at scaffold time.
-Durable sagas persist through a `kv` or `prisma` store.
+[`database`](/reference/database/) package wraps a relational engine behind seven narrow ports:
+Postgres is the recommended engine, and `mysql`, `mssql`, `sqlite`, or `turso` are selected with
+`--db` at scaffold time. Durable sagas persist through a `kv` or `database` store.
 
 Swapping a backend is therefore a configuration change, not a rewrite: the contract is the port,
 and adapters are interchangeable behind it.
@@ -212,12 +212,12 @@ At startup, `loadConfig` and `initConfig` resolve the authored form into a valid
 `NetScriptConfig`; `getConfig` is the synchronous read path after initialization.
 
 Capability switches live in the wiring layer, not in code: the saga durable store
-(`NETSCRIPT_SAGA_STORE=kv|prisma`), the queue provider, and the active auth backend
+(`NETSCRIPT_SAGA_STORE=kv|database`), the queue provider, and the active auth backend
 (`NETSCRIPT_AUTH_BACKEND`). The same split explains a scaffold detail: `databases.config` can be
 empty in `netscript.config.ts` while Aspire provisions the chosen engine and `appsettings.json`
-describes it. Postgres is the recommended engine; `mysql`, `mssql`, or `sqlite` are selected with
-`--db` at scaffold time, and `sqlite` is file-backed, so it has no Aspire container resource. See
-[Runtime configuration]({{ "cap:runtime-config" |> xref }}).
+describes it. Postgres is the recommended engine; `mysql`, `mssql`, `sqlite`, or `turso` are
+selected with `--db` at scaffold time, and `sqlite` and local `turso` are file-backed with no
+Aspire container resource. See [Runtime configuration]({{ "cap:runtime-config" |> xref }}).
 
 ## Naming conventions
 
@@ -246,7 +246,7 @@ through a builder.
 
 Failure handling is explicit too. Handlers throw rich errors, and a supervisor, not a scatter of
 defensive `try/catch` blocks inside the handler, decides whether to restart or escalate and owns the
-telemetry for that decision. The durable runtime persists through a selectable `kv` or `prisma`
+telemetry for that decision. The durable runtime persists through a selectable `kv` or `database`
 store. [The durability model]({{ "explain:durability-model" |> xref }}) covers the full flow.
 
 ## Built-in observability

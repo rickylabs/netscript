@@ -9,9 +9,9 @@ next: { label: "4 · Checkout saga", href: "/tutorials/storefront/04-checkout-sa
 # Cart, contract-first
 
 In this chapter you design a new `cart` domain contract-first. Chapter 2's catalog contract was
-mostly generated from Prisma; here you write the cart's procedures and schemas yourself as the single
-source of truth, then derive a typed client from them with no codegen step. The checkout saga in
-chapter 4 builds on this contract.
+derived from Drizzle spaces via `@database/dto`; here you write the cart's procedures and schemas
+yourself as the single source of truth, then derive a typed client from them with no codegen step.
+The checkout saga in chapter 4 builds on this contract.
 
 {{ comp.learningPath({ steps: [
   { label: "1 · Scaffold", href: "/tutorials/storefront/01-scaffold/" },
@@ -35,7 +35,8 @@ Unlike <code>products</code>, the NetScript playground has no cart. This chapter
 contract on the playground's <strong>orders</strong> contract: the same procedure set
 (<code>list</code>/<code>getById</code>/<code>create</code>/<code>update</code>) and the same
 <code>baseContract</code> typed-error pattern. Orders has a database table behind it; your cart
-schemas here are hand-written Zod. You can generate them from Prisma later if you add a cart table.
+schemas here are hand-written Zod. You can derive them with <code>crudSchemas</code> from a
+Drizzle table later if you add a cart table.
 {{ /comp }}
 
 ## Before you begin

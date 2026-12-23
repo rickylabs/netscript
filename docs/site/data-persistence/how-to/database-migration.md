@@ -1,7 +1,7 @@
 ---
 layout: layouts/base.vto
 title: Migrate the database
-description: Initialize, generate, seed, and inspect the database schema with the netscript db commands.
+description: Plan, generate, apply, verify, seed, and inspect Drizzle ORM v1 migrations with the netscript db commands.
 templateEngine: [vento, md]
 order: 101
 oldUrl: /how-to/database-migration/
@@ -9,179 +9,169 @@ oldUrl: /how-to/database-migration/
 
 # Migrate the database
 
-This recipe takes a freshly scaffolded workspace to a migrated, seeded database. You start the
-AppHost, create and apply the first migration, generate the typed Prisma client, seed it and confirm
-the schema, using only the public `netscript db` commands.
+This recipe takes a scaffolded workspace from initial schema to migrated, verified, seeded tables
+using the public `netscript db` commands.
 
-The recipe uses **Postgres**, the recommended engine and the one every tutorial builds on. NetScript
-scaffolds a Prisma-backed database for four engines, chosen with
-`netscript init my-app --db postgres|mysql|mssql|sqlite`. Postgres, MySQL and MSSQL run as Aspire
-container resources; SQLite is file-backed and needs no container. The migration loop is the same on
-every engine; only provisioning differs.
+Examples use **PostgreSQL** (`--db postgres` at scaffold time, registered as the primary target
+`main`), and the same CLI loop applies across all five supported engines (`postgres`, `mysql`,
+`mssql`, `sqlite`, and `turso`). `postgres`, `mysql`, and `mssql` run as Aspire container resources;
+`sqlite` and local `turso` targets are file-backed and need no container.
 
 > [!IMPORTANT]
-> `netscript db` commands reach the database through Aspire, so `cd aspire && aspire start` must be
-> running before `netscript db init`. Against a stopped AppHost a `db` command fails fast. With the
-> AppHost running, the CLI starts an explicit operation resource in the resident graph and injects
-> the existing database connection; it never starts a second Postgres or remounts its data
-> directory. [Orchestration with Aspire](/explanation/aspire/) explains why the AppHost owns the
-> database container.
+> Containerized engines reach the database through Aspire, so `cd aspire && aspire start` must be
+> running before `netscript db migrate` or `netscript db seed`. Against a stopped AppHost, a
+> containerized `db` command fails fast instead of starting a duplicate container or remounting
+> `.data/main`. [Orchestration with Aspire](/explanation/aspire/) explains how the AppHost manages
+> local database resources.
 
 ## Prerequisites
 
 {{ comp.apiTable({
   caption: "Prerequisites",
   rows: [
-    { name: "NetScript workspace", type: "netscript init …", desc: "A workspace scaffolded with a database. This recipe uses --db postgres (the recommended default), which lays down database/postgres/ with a Prisma schema, prisma.config.ts, and seed scripts. Swap --db postgres for mysql, mssql, or sqlite for a different engine — the workflow is the same, only the database/<engine>/ directory differs." },
-    { name: "netscript CLI", type: "on PATH", desc: "Install with deno install --global --allow-all --name netscript jsr:@netscript/cli" + releaseSpecifier + " — then netscript --help should print." },
-    { name: "Aspire CLI", type: "aspire", desc: "Used to provision Postgres and Redis as containers via Docker. Confirm with aspire --version. Docker/Podman must be running." },
-    { name: "Deno", type: "2.x", desc: "deno --version. Prisma generation runs under the Deno runtime (the schema sets runtime=\"deno\")." },
-  ],
+    { name: "NetScript workspace", type: "netscript init …", desc: "A workspace scaffolded with --db postgres (or mysql, mssql, sqlite, turso). The scaffold registers PrimaryDatabase: \"main\" in appsettings.json and lays down database/<engine>/spaces/app/schema.ts." },
+    { name: "netscript CLI", type: "on PATH", desc: "Install with deno install --global --allow-all --name netscript jsr:@netscript/cli" + releaseSpecifier + " and confirm netscript --help prints." },
+    { name: "Aspire CLI", type: "aspire", desc: "Provisions Postgres, MySQL, SQL Server, and Garnet/Redis containers through Docker or Podman. Skip for sqlite, local turso, or --no-aspire workspaces." },
+    { name: "Deno", type: "2.x", desc: "Runs Drizzle schema type-checking, migration execution, and seed scripts." }
+  ]
 }) }}
 
-Run every command from the workspace root unless a step says otherwise. To target another
-workspace, for example in CI, pass `--project-root <path>`.
+Run every command from the workspace root unless a step specifies `aspire/`. Pass `--db <target>`
+to target a non-primary database (or `--db all`), and `--project-root <path>` in CI jobs.
 
 > [!NOTE]
-> With a `--no-aspire` scaffold there is no AppHost to start: skip Step 2 and point the workspace at
-> your own Postgres with `POSTGRES_URI` / `DATABASE_URL` (see
-> [Deploy](/orchestration-runtime/how-to/deploy/)). Each `netscript db <command>` then runs the
-> matching task in the database workspace directly
-> (`deno task --cwd database/postgres db:<command>:postgres`) with your environment, and the
-> generated `appsettings.json` registers the database with `Mode: "External"`.
+> In a `--no-aspire` workspace, skip Step 2 and point the workspace at your own database using
+> `ConnectionStrings__main` (or `POSTGRES_URI` / `DATABASE_URL` for PostgreSQL). `appsettings.json`
+> registers the target with `Mode: "External"`, and `netscript db` runs the workspace migration
+> scripts directly against that connection string.
 
-## Step 1 — Confirm the database wiring
+## Step 1: Confirm the database layout
 
-A scaffolded workspace already contains the database workspace at `database/postgres/`. You don't
-write any of it by hand; this step shows the parts the later commands use:
+A scaffolded workspace already includes its Drizzle space, initial migration (`0001_init.sql`),
+DTO barrel, and seed script:
 
 ```tree
 my-app/
-├── appsettings.json              # NetScript.Databases.postgres — Engine/Mode/DatabaseName
-├── netscript.config.ts           # databases.config is intentionally empty here
-└── database/postgres/
-    ├── schema/
-    │   ├── schema.prisma          # root: generator client (runtime="deno"), generator zod, datasource db
-    │   ├── plugins/               # per-plugin .prisma models aggregated here
-    │   │   ├── workers/workers.prisma
-    │   │   ├── sagas/sagas.prisma
-    │   │   └── triggers/triggers.prisma
-    │   └── .generated/            # created by `db generate`: Prisma client + zod
-    ├── prisma.config.ts           # schema dir + migrations path + datasource url
-    ├── migrations/                # created by `db init`: timestamped migration dirs
-    └── scripts/                   # migrate.ts, seed.ts, generate-zod.ts, …
+├── appsettings.json              # NetScript.Databases.main (Engine, Mode, DataPath: ".data/main", AutoMigrate, AutoSeed)
+├── netscript.config.ts           # databases.config stays empty for Aspire-managed targets
+└── database/
+    ├── registry.ts               # Composes application and plugin spaces into typed handles
+    └── postgres/
+        ├── drizzle.config.ts     # Drizzle Kit v1 migration config
+        ├── migrations/           # Committed SQL migrations + meta/snapshot.json
+        ├── scripts/              # migrate.ts, seed.ts
+        └── spaces/
+            ├── app/
+            │   ├── schema.ts     # Application Drizzle tables
+            │   └── dto.ts        # Browser-safe Zod DTO barrel (@database/dto and @database/zod)
+            └── plugins/          # Installed plugin Drizzle spaces (ns_workers, ns_sagas, ns_triggers, ns_auth)
 ```
 
-The connection details come from `appsettings.json` under `NetScript.Databases.postgres`, not from
-`netscript.config.ts`: Aspire provisions the container from that block and `prisma.config.ts`
-resolves its datasource URL from the same source. Plugin schemas are aggregated into the same
-datasource, so one migration covers the app and its plugins.
-[How persistence is wired](/data-persistence/database/#how-persistence-is-wired) explains both.
+`appsettings.json` controls two local automation settings under `NetScript.Databases.main`:
 
-## Step 2 — Start Postgres with Aspire
+- **`AutoMigrate`**: `"on-start"` (default in dev: applies pending migrations on AppHost start),
+  `"watch"` (re-applies on migration edits), `"explicit"` (requires manual `netscript db migrate`),
+  or `"off"`. Production deployments should run explicit migrations (`netscript db deploy` or
+  `netscript db migrate`) rather than migrating inside web replicas.
+- **`AutoSeed`**: `"on-empty"` (seeds once when the idempotent seed ledger is empty) or `"manual"`
+  (requires explicit `netscript db seed`).
 
-From the workspace root, change into `aspire/` and start the AppHost. The TypeScript AppHost
-(`aspire/apphost.mts`) lives there to keep its Node graph separate from the Deno workspace:
+[How persistence is wired](/data-persistence/database/#how-persistence-is-wired) details space
+isolation and target configuration.
+
+## Step 2: Start PostgreSQL with Aspire
+
+From the workspace root, start the AppHost under `aspire/`:
 
 ```bash
 cd aspire
-aspire restore   # one-time: downloads the AppHost SDK modules
-aspire start       # provisions Postgres + Redis containers and starts the resource graph
+aspire restore
+aspire start
+aspire wait main --status healthy --timeout 60
 ```
 
-Leave `aspire start` running in this terminal. It provisions Postgres and the Redis cache (your KV
-and queue backend) as Docker containers; you need no `docker run` and no local Postgres install.
-When it settles:
+Leave `aspire start` running in this terminal. Aspire provisions the `main` database container,
+Garnet/Redis cache, PgWeb (for PostgreSQL inspection), and configured services or plugins. Confirm
+the `main` resource reports healthy in the dashboard or via `aspire describe --format Json`.
 
-- The **Aspire dashboard** is at the URL Aspire prints, using the allocated URL from `aspire start`. The generated local profile allows anonymous access. Confirm the `postgres` and `redis` resources are green.
-- The graph also lists the per-capability services and processors (`workers-api`, `workers`,
-  `sagas-api`, `sagas`, `triggers-api`, `triggers`). If you scaffolded auth and streams, `auth-api`
-  and the streams service join the graph on their assigned ports.
+## Step 3: Run the Drizzle migration loop
 
-## Step 3 — Run the migration workflow
+Open a second terminal at the workspace root while Aspire stays running.
 
-Open a second terminal at the workspace root and keep `aspire start` running in the first. These
-commands address the running Postgres through an explicit resident AppHost resource; they don't
-create a parallel AppHost or database container. Run them in order:
-
-1. Create the first migration from `database/postgres/schema/schema.prisma` and apply it. The
-   migration lands under the path `prisma.config.ts` declares (`migrations: { path: 'migrations' }`).
-   `--name` names the migration directory; give later migrations descriptive names such as
-   `add-orders` or `index-email`.
+1. Initialize or verify the initial migration ledger on `main`:
 
    ```bash
-   # Create the first migration from the current Prisma schema and apply it.
-   # --name labels the migration directory (here: a migration called "init").
-   netscript db init --name init
+   netscript db init --db main --name init
    ```
 
-2. Generate the Prisma client (`generator client` with `runtime="deno"`, output `./.generated`) and
-   the zod schemas (`generator zod`, output `./.generated/zod`). The generated types keep your code in
-   lockstep with the database, so re-run this whenever the schema changes.
+2. After editing `database/postgres/spaces/app/schema.ts` or installing a plugin, generate a new SQL
+   migration with Drizzle Kit v1 and preview the plan before applying it:
 
    ```bash
-   # Generate the Deno-runtime Prisma client (and the zod schemas) into
-   # database/postgres/schema/.generated so your code can import typed models.
-   netscript db generate
+   netscript db generate --db main
+   netscript db plan --db main
    ```
 
-3. Seed baseline rows. Seeds are ordinary Deno scripts under `database/postgres/scripts/`, so they can
-   insert reference data or a first admin record with the freshly generated client.
+3. Apply pending migrations under the engine's distributed migration lock and seed baseline rows:
 
    ```bash
-   # Run the workspace seed scripts (database/postgres/scripts/seed.ts)
-   # to populate baseline rows.
-   netscript db seed
+   netscript db migrate --db main
+   netscript db seed --db main
    ```
 
-4. Check the migration status. This is the command you'll run most once you start iterating.
+4. Confirm schema checksums, live drift, and wiring health:
 
    ```bash
-   # Show migration / tooling status: which migrations are applied and
-   # whether the database is in sync with the schema.
-   netscript db status
+   netscript db status --db main
+   netscript db check --db main --live
+   netscript db doctor --db main
    ```
 
-### Iterate on the schema
+### Full database CLI verb catalog
 
-After the first `init`, edit the `.prisma` files, run `netscript db migrate` to create and apply the
-next migration, then `netscript db generate` to refresh the client: migrate, then generate, every
-time. Do the same after you add a plugin that ships its own `.prisma` models. `netscript db studio`
-opens a visual browser over the data.
+All 22 `netscript db` verbs plus plugin emission operate across registered targets:
+
+| Verb group | Commands |
+| --- | --- |
+| Target lifecycle | `db init`, `db add`, `db list`, `db remove` |
+| Schema and migrations | `db generate`, `db plan`, `db migrate`, `db deploy`, `db push`, `db pull`, `db status`, `db validate`, `db resolve` |
+| Verification and inspection | `db check [--live]`, `db doctor`, `db introspect`, `db studio` |
+| Data, DTOs, sync, adoption | `db seed`, `db dto-emit`, `db sync`, `db adopt`, `db reset` |
+| Plugin author emission | `netscript plugin db emit [--verify]` |
 
 > [!CAUTION]
-> `netscript db reset` drops the database and re-applies every migration. Use it only in local
-> development.
+> `netscript db reset` drops and recreates database state, and `netscript db push` applies schema
+> diffs directly without writing a migration file. Use both only in local development.
 
-## Step 4 — Verify
+## Step 4: Verify
 
-Confirm the database is migrated and seeded, from most to least authoritative:
+Confirm the database is migrated and seeded in order of authority:
 
-1. **CLI status.** `netscript db status` reports the `init` migration as applied and the schema in
-   sync. If it is green, the other checks only corroborate it.
-2. **Generated client.** `database/postgres/schema/.generated/` contains the Prisma client and the
-   `zod` schemas, so your typed models are importable from application code.
-3. **Aspire dashboard.** The dashboard at the URL Aspire prints shows the `postgres` resource
-   is green and shows recent activity from the migration and seed runs.
-
-When all three agree, import the generated client in a service or worker and read the rows the seed
-wrote.
+1. **Drift check:** `netscript db check --db main --live` reports zero pending migrations and zero
+   live schema drift.
+2. **Status and doctor:** `netscript db status --db main` lists every migration as applied, and
+   `netscript db doctor --db main` passes with zero errors.
+3. **Aspire dashboard:** The `main` resource is healthy and PgWeb (on PostgreSQL) shows your app and
+   plugin schemas (`app`, `ns_workers`, `ns_sagas`, `ns_triggers`, `ns_auth`).
 
 ## Troubleshooting
 
 | Symptom | Fix |
 | --- | --- |
-| A `db` command reports that the resident AppHost is stopped. | The AppHost isn't running, or you ran the command where Aspire can't find `aspire/apphost.mts`. Start `aspire start` from `aspire/`, keep it running, and run `netscript db` from the workspace root (or pass `--project-root`). |
-| The `postgres` resource never turns green. | Docker or Podman isn't running. Aspire provisions Postgres and Redis as containers. |
-| Code is typed against the old schema. | You edited a `.prisma` file without re-running `netscript db generate`. Generate after every schema change. |
+| A `db` command reports that the resident AppHost is stopped. | Start `aspire start` from `aspire/`, wait for `aspire wait main --status healthy --timeout 60`, and re-run from the workspace root. |
+| The `main` resource never turns healthy. | Confirm Docker or Podman is running and check `aspire logs main --tail 50`. |
+| `db check --live` reports schema drift after a TypeScript edit. | Run `netscript db generate --db main`, review the generated SQL file under `database/postgres/migrations/`, then run `netscript db migrate --db main`. |
+| Contracts miss a new column added to a table. | Update `database/postgres/spaces/app/dto.ts` or run `netscript db dto-emit --db main`, then run `deno task check`. |
 
 ## Next steps
 
-Continue with [Use KV, queues, and cron](/data-persistence/how-to/queue-kv-cron/) to use the KV and queue
-backends; its PostgreSQL queue provider keeps `message_queue` rows in this same datasource.
-
-- [Database & Prisma](/data-persistence/database/): per-plugin schema aggregation, driver adapters
-  and the appsettings-driven datasource.
-- [Deploy](/orchestration-runtime/how-to/deploy/): point the workspace at your own Postgres with
-  `POSTGRES_URI` / `DATABASE_URL` and `--no-aspire`.
-- [`@netscript/database` reference](/reference/database/): the full API reference.
+- [Database & Drizzle](/data-persistence/database/): space composition, seven narrow ports, and
+  three-principal PostgreSQL RLS.
+- [MSSQL and database engines](/data-persistence/mssql-and-engines/): MySQL 8, SQL Server, SQLite,
+  and Turso target specifics.
+- [Use a second database](/data-persistence/how-to/use-a-second-database/): add an isolated second
+  target or wire an external database by hand.
+- [Use KV, queues, and cron](/data-persistence/how-to/queue-kv-cron/): configure execution state and
+  queues alongside SQL storage.
+- [Deploy](/orchestration-runtime/how-to/deploy/): run explicit migrations against managed databases
+  in production.

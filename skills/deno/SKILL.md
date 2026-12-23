@@ -106,13 +106,13 @@ open files. `deno check` follows real module graphs and obeys `deno.json`.
   `deno.json`. Re-run with `--no-config` to check it anyway.
 - Errors inside npm/remote packages are skipped by default; `deno check --all <file>` includes them.
 
-**"Type errors from generated code" (Prisma client, codegen output).** Generated directories are
-almost always in `exclude`, so plain `deno check` skips them and `deno check <that file>` exits 0
-silently. Do both of these before touching the generator:
+**"Type errors from generated code" (route manifests, plugin registries, codegen output).**
+Generated directories are almost always in `exclude`, so plain `deno check` skips them and
+`deno check <that file>` exits 0 silently. Do both of these before touching the generator:
 
 ```bash
-NO_COLOR=1 deno check --no-config path/to/generated/client.ts   # the real diagnostics
-NO_COLOR=1 deno info path/to/generated/client.ts                # which .d.ts is actually loaded
+NO_COLOR=1 deno check --no-config path/to/generated/module.ts   # the real diagnostics
+NO_COLOR=1 deno info path/to/generated/module.ts                # which .d.ts is actually loaded
 ```
 
 **`Import "zod" not a dependency and not in import map`.** This is not a framework bug. It is

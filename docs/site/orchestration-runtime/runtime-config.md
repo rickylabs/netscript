@@ -50,7 +50,7 @@ export default defineConfig({
   version: '1.0.0',
   databases: {
     active: 'postgres',
-    config: [{ provider: 'postgres', schema: 'database/postgres/schema' }],
+    config: [{ provider: 'postgres', schema: 'database/postgres/spaces' }],
   },
   services: {
     api: { port: 3000 }, // note: your scaffold's ports will differ

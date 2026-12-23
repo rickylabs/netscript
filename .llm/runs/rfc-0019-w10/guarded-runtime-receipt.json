@@ -1,0 +1,129 @@
+{
+  "schema": "rfc0019.w10.guarded-runtime-receipt.v1",
+  "generatedAt": "2026-12-23T13:49:04.498Z",
+  "status": "candidate, unmatched until compared",
+  "drizzleOrmVersion": "1.0.0-rc.6",
+  "drizzleGaReady": false,
+  "revision": "57a167fc4f06ab57f70307c2c270f11bfb97d725",
+  "containerEnvironment": {
+    "appImage": "sha256:4188d7806da64937d4bba4e7837543892f2facf0dfb43701e706a26647eff1bb",
+    "pgImage": "sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5",
+    "garnetImage": "sha256:9ea4c7f379e0366e5647c94ddbe17710d3aba434a92d974658dd90e4a3efc4ed",
+    "appCpus": 1,
+    "pgCpus": 1
+  },
+  "manifests": {
+    "cold": {
+      "schema": "rfc0019.w10.guarded-candidate.v1",
+      "status": "candidate, unmatched until compared",
+      "revision": "57a167fc4f06ab57f70307c2c270f11bfb97d725",
+      "drizzleOrmVersion": "1.0.0-rc.6",
+      "drizzleGaReady": false,
+      "workload": "e61e34815c401be7f88988f6a19f48278d53a2ce503ebc9752e96de8acf9626d",
+      "dataset": "03235b859a205ed8d5c6e64342e09ab02a2a4d3fa341ba36e0276380768b1396",
+      "clients": 8,
+      "engine": "postgres18",
+      "postgresMajor": 18,
+      "vcpu": 1,
+      "mode": "guarded",
+      "window": "full",
+      "steadyRps": 50,
+      "warmupSeconds": 2,
+      "warmupWindows": 2,
+      "durationSeconds": 4,
+      "maxWarmupDriftPct": 35,
+      "policy": {
+        "rls": true,
+        "hooks": true,
+        "views": true,
+        "sdkCaching": true,
+        "otel": "sanitized",
+        "cache": "cold"
+      },
+      "appImage": "sha256:4188d7806da64937d4bba4e7837543892f2facf0dfb43701e706a26647eff1bb",
+      "pgImage": "sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5",
+      "runs": [
+        "426b266e23c99be17ae47e6b5f7e006bd1503d6cef90650d7aa3810f69048931",
+        "2e9e944bbf0da0eb658cb1785b13f924be7cb0c1205d36c952e030f8178d618f",
+        "253e080e96c95301f442650be80df47fb185a2c66298ce1a0a102b214c4ccf18",
+        "3a56cea01be0faabac081cbe9f19b10b776bd8e911059c3004a1418cab21c347",
+        "21235fe660780ce67e9b54d3145faac8a9e6a73a7cc224b4ec786f72217bc4b1"
+      ]
+    },
+    "warm": {
+      "schema": "rfc0019.w10.guarded-candidate.v1",
+      "status": "candidate, unmatched until compared",
+      "revision": "57a167fc4f06ab57f70307c2c270f11bfb97d725",
+      "drizzleOrmVersion": "1.0.0-rc.6",
+      "drizzleGaReady": false,
+      "workload": "e61e34815c401be7f88988f6a19f48278d53a2ce503ebc9752e96de8acf9626d",
+      "dataset": "03235b859a205ed8d5c6e64342e09ab02a2a4d3fa341ba36e0276380768b1396",
+      "clients": 8,
+      "engine": "postgres18",
+      "postgresMajor": 18,
+      "vcpu": 1,
+      "mode": "guarded",
+      "window": "full",
+      "steadyRps": 50,
+      "warmupSeconds": 2,
+      "warmupWindows": 2,
+      "durationSeconds": 4,
+      "maxWarmupDriftPct": 35,
+      "policy": {
+        "rls": true,
+        "hooks": true,
+        "views": true,
+        "sdkCaching": true,
+        "otel": "sanitized",
+        "cache": "warm"
+      },
+      "appImage": "sha256:4188d7806da64937d4bba4e7837543892f2facf0dfb43701e706a26647eff1bb",
+      "pgImage": "sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5",
+      "runs": [
+        "49a2065320e04464eeb16c40159f1d98c8a2cd05e4fe182d5224005be5bee9a6",
+        "d675e577fa1a558341db70766d55682271f93e6d4d0f044bd3239daac67a0445",
+        "7a5a3dd7602d2400a87dc9830adc8f755f8c9b939439e02cf0a7a03b16bd8ad3",
+        "630f27a43721e7866a52b339475040d1af37bed4a9164229152ce1f8b37bc4c5",
+        "df3f2c504443d44fd2f7f7e6099be5dc87c268e13c3291e3e6d2e8f02ac7d942"
+      ]
+    }
+  },
+  "candidateSummaries": {
+    "cold": {
+      "runCount": 5,
+      "medianCeilingRps": 1520.43,
+      "medianSteadyP99Ms": 9.17,
+      "medianPeakRssBytes": 227561472,
+      "maxObservedWarmupDriftPct": 0.102,
+      "crossTenantReads": 0,
+      "otelAttributeViolations": 0
+    },
+    "warm": {
+      "runCount": 5,
+      "medianCeilingRps": 44495.58,
+      "medianSteadyP99Ms": 0.151,
+      "medianPeakRssBytes": 103243776,
+      "maxObservedWarmupDriftPct": 0.09,
+      "crossTenantReads": 0,
+      "otelAttributeViolations": 0
+    }
+  },
+  "cdcConformance": {
+    "ok": true,
+    "rlsPrincipalsVerified": true,
+    "cdcPrerequisitesVerified": true,
+    "failingSinkHeldFlushLsn": true,
+    "earlyWalAcknowledgements": 0,
+    "lostCommittedEvents": 0,
+    "duplicateDurableSideEffects": 0,
+    "crossTenantReads": 0,
+    "stalePostInvalidationReads": 0,
+    "materializedViewRefreshesCompleted": 2,
+    "proxyAuthorizedTenantA": true,
+    "proxyRejectedRevokedOrForeign": true
+  },
+  "baselineComparison": {
+    "compared": false,
+    "reason": "W0_PRIVATE baseline store is not mounted in this environment; candidate receipts are labeled unmatched until compared against W0_PRIVATE on Drizzle 1.0.0 GA."
+  }
+}

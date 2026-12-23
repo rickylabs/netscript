@@ -55,9 +55,10 @@ an object and passed to `implement()` from `@orpc/server`. `implement()` returns
 contracts under `contracts/versions/v1/` and re-exports them as `@<project>/contracts`, so a contract
 bump is an explicit, reviewable version directory.
 
-For a database-backed service, the public Zod shape usually starts from a generated schema: run
-`netscript db generate`, import from `@database/zod`, and narrow or extend the model before binding
-it to the route. See the [generated-schema step](/data-persistence/database/#generated-schemas-feed-public-contracts)
+For a database-backed service, the public Zod shape usually starts from a browser-safe DTO schema:
+author or emit `spaces/app/dto.ts` (using `crudSchemas` or `netscript db dto-emit`), import from
+`@database/dto` (or `@database/zod`), and narrow or extend the model before binding it to the
+route. See the [database DTO boundary](/data-persistence/database/#generated-schemas-feed-public-contracts)
 and the [two contract origins](/explanation/contracts/#where-the-public-shape-begins). A service
 without a database authors the same public shape directly.
 
@@ -123,7 +124,7 @@ preset-only keys below. This is the complete option list.
     { name: "name", type: "string (required)", desc: "Service name used for logging, telemetry, and health-check labels." },
     { name: "version", type: "string?", desc: "Service version (e.g. '1.0.0'); surfaced on /health and the OpenAPI spec." },
     { name: "port", type: "number?", desc: "Default listener port; the generated entrypoint reads Deno.env.get('PORT') first." },
-    { name: "db", type: "DbContext?", desc: "Database context injected as context.db: one Prisma client or a multi-db record. The configured $queryRaw client backs /health/ready." },
+    { name: "db", type: "DbContext?", desc: "Database context injected as context.db: one Drizzle database handle or a multi-target record implementing DbHealthPort for /health/ready." },
     { name: "openapi", type: "{ title?; description? }?", desc: "Turns on the generated OpenAPI spec endpoint and the Scalar docs UI with this title/description." },
     { name: "debug", type: "boolean?", desc: "Enables verbose oRPC logging. Defaults to the NETSCRIPT_DEBUG env var." },
     { name: "auth", type: "ServiceAuthPolicy (required)", desc: "Choose native { authn, authz? } guards or an explicit { public: true, reason } opt-out. The reason must be nonblank; omission fails before startup." },
@@ -149,7 +150,7 @@ A router aggregates versioned handlers, for example
 bound from the implemented contract:
 <code>v1.users.list.handler(async ({ input }) =&gt; { /* return records */ })</code>. In the
 scaffold's <strong>Step 5</strong> the <code>users</code> handlers return seeded in-memory records
-(no database yet). See <a href="/data-persistence/database/">Database</a> to wire Prisma.
+(no database yet). See <a href="/data-persistence/database/">Database &amp; Drizzle</a> to wire Drizzle ORM v1.
 {{ /comp }}
 
 ## Endpoints & ports
@@ -198,7 +199,7 @@ them in a host app:
     { name: "createHealthHandler(options?)", type: "→ ServiceHandler", desc: "Runs all checks in parallel, returns an aggregate HealthResponse. options: HealthHandlerOptions { checks?, version?, includeDetails? (default true) }." },
     { name: "createReadinessHandler(checks)", type: "→ ServiceHandler", desc: "Readiness probe: checks is Array<() => Promise<boolean>>; reports not-ready until every check resolves true. Mount at /health/ready." },
     { name: "createLivenessHandler()", type: "→ ServiceHandler", desc: "Liveness probe: 200 OK while the process runs, no dependency checks. Mount at /health/live." },
-    { name: "healthChecks.database(db)", type: "→ HealthCheck", desc: "Pre-built DB probe; runs a $queryRaw `SELECT 1`-style ping against the Prisma client." },
+    { name: "healthChecks.database(db)", type: "→ HealthCheck", desc: "Pre-built DB probe; calls DbHealthPort.checkHealth() against the configured Drizzle database handle." },
     { name: "healthChecks.kv()", type: "→ HealthCheck", desc: "Pre-built check for the KV store." },
     { name: "healthChecks.service(name, baseUrl)", type: "→ HealthCheck", desc: "Probes another service's health endpoint by name + base URL." },
     { name: "healthChecks.custom(name, fn)", type: "→ HealthCheck", desc: "Wraps your own async () => Promise<boolean> as a named check." }
@@ -209,7 +210,7 @@ them in a host app:
   {
     label: "Compose probes by hand",
     lang: "ts",
-    code: "// host/health-routes.ts — readiness + liveness + aggregate health\nimport {\n  createHealthHandler,\n  createLivenessHandler,\n  createReadinessHandler,\n  healthChecks,\n} from '@netscript/service';\nimport { db } from '@database';\n\n// Aggregate health (parallel checks + details)\napp.get('/health', createHealthHandler({\n  version: '1.0.0',\n  checks: [healthChecks.database(db)],\n}));\n\n// Liveness: is the process up?\napp.get('/health/live', createLivenessHandler());\n\n// Readiness: are dependencies reachable?\napp.get('/health/ready', createReadinessHandler([\n  async () => { await db.$queryRaw`SELECT 1`; return true; },\n]));"
+    code: "// host/health-routes.ts — readiness + liveness + aggregate health\nimport {\n  createHealthHandler,\n  createLivenessHandler,\n  createReadinessHandler,\n  healthChecks,\n} from '@netscript/service';\nimport { db } from '@database';\n\n// Aggregate health (parallel checks + details)\napp.get('/health', createHealthHandler({\n  version: '1.0.0',\n  checks: [healthChecks.database(db)],\n}));\n\n// Liveness: is the process up?\napp.get('/health/live', createLivenessHandler());\n\n// Readiness: are dependencies reachable?\napp.get('/health/ready', createReadinessHandler([\n  async () => (await db.checkHealth()).healthy,\n]));"
   }
 ] }) }}
 

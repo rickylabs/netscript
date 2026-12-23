@@ -26,9 +26,9 @@ export const QUICKSTART_DOCUMENTED_COMMANDS = [
   'aspire restore',
   'aspire start',
   'cd ..',
-  'netscript db init --db postgres --name init',
-  'netscript db generate --db postgres',
-  'netscript db seed --db postgres',
+  'netscript db init --db main --name init',
+  'netscript db generate --db main',
+  'netscript db seed --db main',
   'deno task check',
 ] as const;
 

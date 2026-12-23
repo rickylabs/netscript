@@ -27,7 +27,7 @@ services/users/
     ├── application/user.ts           # use-cases and the repository interface
     ├── domain/user.ts                # pure sort and pagination policy
     ├── domain/user_test.ts           # executable policy test
-    ├── adapters/prisma-user-repository.ts
+    ├── adapters/drizzle-user-repository.ts
     └── routers/
         ├── v1.ts                     # bind procedures and map typed transport errors
         └── health.ts
@@ -36,7 +36,7 @@ services/users/
 Without a database, filenames use the service name: `application/users.ts`, `domain/users.ts`,
 `adapters/memory-users-repository.ts`, and `application/users_test.ts`. The memory adapter owns
 seeded records per instance, and list results are snapshots. Its offset/search and status contract
-differs from the Prisma CRUD contract; the dependency direction is the same. Run `deno task test`
+differs from the Drizzle CRUD contract; the dependency direction is the same. Run `deno task test`
 inside either generated service; its test module needs no running database.
 
 ## Vocabulary and dependency direction
@@ -46,7 +46,7 @@ inside either generated service; its test module needs no running database.
 | `src/domain/`      | Entity vocabulary, invariants and pure policy. No IO or adapter imports.                               |
 | `src/application/` | Use-cases orchestrating a port; no ORM or concrete adapter imports.                                    |
 | `src/ports/`       | Repository, clock and outbound-client interfaces consumed by use-cases.                                |
-| `src/adapters/`    | Named technology implementations, such as Prisma repositories or HTTP clients.                         |
+| `src/adapters/`    | Named technology implementations, such as Drizzle repositories or HTTP clients.                        |
 | `src/routers/`     | Contract procedure bindings and transport error mapping. No ORM, sort policy or pagination arithmetic. |
 | `src/auth/`        | Service-local authenticator and authorizer composition.                                                |
 | `tests/`           | Cross-module suites; single-module tests may be colocated as `*_test.ts`.                              |
@@ -77,7 +77,7 @@ logic in the application module and bind it from the router manually.
 
 1. Keep `contracts/versions/v1/` and its exports intact so clients retain their existing API.
 2. Move sort allow-lists and pagination arithmetic from `routers/v1.ts` into a pure domain module.
-3. Define the repository interface beside the application use-cases. Move Prisma delegate calls
+3. Define the repository interface beside the application use-cases. Move Drizzle query calls
    into a named adapter implementing that interface; retain the existing missing-record behavior.
 4. Have `main.ts` create the adapter and pass it to `createRouter`. Have `router.ts` compose the
    application and version bindings. Bind procedures to use-cases and map transport errors in

@@ -35,16 +35,17 @@ A declared error is an error that the contract lists with its code, status and d
 The contract operation `getById` takes the ID of a member. `notFound` throws `NOT_FOUND` with that ID.
 
 <!-- role: code -->
-<!-- file: services/members/src/routers/get-member.ts | focus: lines 9 to 15 | point at: notFound -->
+<!-- file: services/members/src/routers/get-member.ts | focus: lines 10 to 16 | point at: notFound -->
 ```ts
-import { db } from '@database';
+import { eq } from 'drizzle-orm';
+import { appSchema, db } from '@database';
 import { notFound } from '@netscript/contracts';
 import { v1 } from '@my-app/contracts';
 
 export const getById = v1.members.getById.handler(async ({ input, errors }) => {
-  const member = await db.client.member.findUnique({
-    where: { id: input.id },
-  });
+  const [member] = await db.spaces.app.execute((d) =>
+    d.select().from(appSchema.members).where(eq(appSchema.members.id, input.id)).limit(1)
+  );
   if (!member) {
     notFound({
       errors,

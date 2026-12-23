@@ -77,21 +77,12 @@
     "version": 2,
     "dash": 12
   },
-  "docs/site/data-persistence/database.md": {
-    "dash": 9
-  },
   "docs/site/data-persistence/how-to/choose-a-queue-provider.md": {
     "dash": 6,
     "version": 1
   },
-  "docs/site/data-persistence/how-to/database-migration.md": {
-    "dash": 4
-  },
   "docs/site/data-persistence/how-to/queue-kv-cron.md": {
     "dash": 11
-  },
-  "docs/site/data-persistence/how-to/use-a-second-database.md": {
-    "dash": 10
   },
   "docs/site/data-persistence/kv-queues-cron.md": {
     "middot": 2
@@ -216,7 +207,6 @@
     "dash": 5
   },
   "docs/site/services-sdk/how-to/handle-sdk-errors.md": {
-    "dash": 1,
     "version": 1
   },
   "docs/site/services-sdk/how-to/protect-an-anonymous-route.md": {
@@ -361,7 +351,7 @@
     "version": 1
   },
   "packages/ai/README.md": {
-    "dash": 27,
+    "dash": 26,
     "minimiser": 1
   },
   "packages/aspire/README.md": {
@@ -393,10 +383,6 @@
   "packages/cron/README.md": {
     "dash": 9
   },
-  "packages/database/README.md": {
-    "dash": 13,
-    "version": 1
-  },
   "packages/directory-ldap/README.md": {
     "dash": 7,
     "version": 1
@@ -422,7 +408,7 @@
     "dash": 11
   },
   "packages/mcp/README.md": {
-    "dash": 23,
+    "dash": 22,
     "version": 2
   },
   "packages/plugin-ai-core/README.md": {
@@ -481,7 +467,7 @@
     "dash": 1
   },
   "packages/telemetry/README.md": {
-    "dash": 19,
+    "dash": 18,
     "version": 1
   },
   "packages/watchers/README.md": {

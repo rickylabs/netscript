@@ -19,7 +19,7 @@ Common options:
 
 - `[name]`
 - `--path <path>`
-- `--db <engine>`
+- `--db <engine>` (`postgres`, `mysql`, `mssql`, `sqlite`, `turso`, or `none`)
 - `--service [enabled]`
 - `--service-name <name>`
 - `--service-port <port>`
@@ -45,7 +45,7 @@ Lists available contracts. Each contract is labelled `service directory present`
 evidence that a handler is registered or served. An unresolvable workspace, a missing contracts
 workspace, or a missing `--version` fails with an error rather than an empty listing.
 
-## Databases
+## Databases (Drizzle ORM v1)
 
 Maintainer/local-source invocation:
 
@@ -53,41 +53,40 @@ Maintainer/local-source invocation:
 deno run -A packages/cli/bin/netscript-dev.ts db <command> [options]
 ```
 
-### `netscript db add`
+Primary targets register as `main` in `appsettings.json` (`PrimaryDatabase: "main"`,
+`DataPath: ".data/main"`). Pass `--db <target>` (default `main`) or `--db all`.
 
-Adds database package configuration and generated helper files.
+### Target management
 
-### `netscript db init`
+- `netscript db init` — initializes the Drizzle migration ledger for the target.
+- `netscript db add <engine>` — adds a secondary target (`postgres`, `mysql`, `mssql`, `sqlite`, `turso`), updates `database/registry.ts`, and regenerates Aspire helpers.
+- `netscript db list` — lists registered database targets.
+- `netscript db remove <target>` — removes a registered database target.
 
-Initializes database tooling for the current workspace.
+### Schema, migrations, and verification
 
-### `netscript db generate`
+- `netscript db generate` — runs Drizzle Kit v1 to generate SQL migrations and snapshot metadata from TypeScript spaces (zero app client codegen).
+- `netscript db plan` — previews pending migration SQL and distributed locks without mutating.
+- `netscript db migrate` — applies pending migrations under the per-engine distributed lock.
+- `netscript db deploy` — applies committed migrations in non-interactive production/CI mode.
+- `netscript db push` — pushes Drizzle schema diffs directly without writing a migration file (dev only).
+- `netscript db pull` — pulls live database schema into Drizzle TypeScript definitions.
+- `netscript db check [--live]` — verifies space declarations, migration checksums, and optional live schema drift.
+- `netscript db status` — reports applied and pending migrations.
+- `netscript db validate` — validates Drizzle space config and migration history.
+- `netscript db resolve` — reconciles migration ledger state explicitly.
+- `netscript db introspect` — introspects the configured database schema.
+- `netscript db doctor` — diagnoses target wiring, driver availability, single-writer SQLite/Turso hazards, and PostgreSQL principal separation.
+- `netscript db studio` — opens Drizzle Studio for the target.
 
-Runs database code generation.
+### Data, DTOs, Turso sync, adoption, and plugin emission
 
-### `netscript db migrate`
-
-Runs migrations.
-
-### `netscript db seed`
-
-Runs seed scripts.
-
-### `netscript db status`
-
-Shows database migration or tooling status.
-
-### `netscript db studio`
-
-Starts the database studio tool.
-
-### `netscript db introspect`
-
-Introspects the configured database.
-
-### `netscript db reset`
-
-Resets the configured database.
+- `netscript db seed` — runs idempotent workspace seed scripts.
+- `netscript db dto-emit` — regenerates browser-safe `@database/dto` files from Drizzle spaces.
+- `netscript db sync` — runs Turso embedded replica sync (`pull`, `push`, `status`).
+- `netscript db adopt` — one-shot adoption migrating a legacy Prisma workspace to Drizzle spaces.
+- `netscript db reset` — drops and recreates local dev database state.
+- `netscript plugin db emit [--verify]` — emits and verifies compiled per-dialect Drizzle plugin spaces.
 
 ## Services
 
@@ -190,9 +189,10 @@ deno run -A packages/cli/bin/netscript-dev.ts plugin list --project-root scaffol
 Run the DB, generated registry, generated check, plugin doctor, and Aspire restore steps:
 
 ```powershell
-deno run -A packages/cli/bin/netscript-dev.ts db init --project-root scaffold/full-test --db postgres --name init
-deno run -A packages/cli/bin/netscript-dev.ts db generate --project-root scaffold/full-test --db postgres
-deno run -A packages/cli/bin/netscript-dev.ts db seed --project-root scaffold/full-test --db postgres
+deno run -A packages/cli/bin/netscript-dev.ts db init --project-root scaffold/full-test --db main --name init
+deno run -A packages/cli/bin/netscript-dev.ts db generate --project-root scaffold/full-test --db main
+deno run -A packages/cli/bin/netscript-dev.ts db migrate --project-root scaffold/full-test --db main
+deno run -A packages/cli/bin/netscript-dev.ts db seed --project-root scaffold/full-test --db main
 
 deno run -A packages/cli/bin/netscript-dev.ts generate plugins --project-root scaffold/full-test
 

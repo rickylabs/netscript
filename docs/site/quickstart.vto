@@ -88,10 +88,14 @@ my-app/
 │   └── .generated/                        # [generated] Fresh manifest and route types
 ├── contracts/versions/v1/                 # [owned] oRPC routes and Zod boundaries
 ├── services/users/src/                    # [owned] contract-bound handler logic (main.ts, routers/)
-├── database/postgres/
-│   ├── schema/schema.prisma               # [owned] persistence models
-│   ├── migrations/                        # [generated history] review and commit
-│   └── schema/.generated/                 # [generated] Prisma client + Zod schemas
+├── database/
+│   ├── registry.ts                        # [generated] composed Drizzle database handles
+│   └── postgres/
+│       ├── drizzle.config.ts              # [owned] Drizzle Kit v1 migration config
+│       ├── migrations/                    # [generated history] SQL migrations (0001_init.sql); review and commit
+│       └── spaces/
+│           ├── app/schema.ts              # [owned] Drizzle persistence tables
+│           └── app/dto.ts                 # [owned] browser-safe Zod DTO barrel (@database/dto, @database/zod)
 ├── plugins/                               # [CLI-managed] installed capability workspaces
 ├── tests/                                 # [owned] workspace-level integration test suite
 ├── aspire/
@@ -159,42 +163,46 @@ it across processes. [Aspire & the AppHost](/explanation/aspire/) and
 
 Leave Aspire running; if it holds your terminal, open a second one. The `cd ..` below returns from
 `aspire/` to the workspace root. Each `netscript db` command starts an operation resource inside the
-running AppHost and uses its existing Postgres connection. It doesn't provision another database or
-mount `.data/postgres` again.
+running AppHost and uses its existing `main` Postgres connection. It doesn't provision another
+database or mount `.data/main` again.
 
 ```bash
 cd ..
-netscript db init --db postgres --name init
-netscript db generate --db postgres
-netscript db seed --db postgres
+netscript db init --db main --name init
+netscript db generate --db main
+netscript db seed --db main
 deno task check
 ```
 
 <!-- quickstart-walk:end -->
 
 This order is required for an Aspire-managed database. If the AppHost is stopped, a `db` command
-fails fast instead of rebuilding the resource graph.
+fails fast instead of rebuilding the resource graph. The scaffold registers the primary target as
+`main` with `AutoMigrate: "on-start"` and a shipped `0001_init` migration.
 
-- `db init` creates and applies the first Prisma migration. Without it, the scaffold has no tables.
-- `db generate` produces the Prisma client and the Zod model schemas in `crud.ts`.
-- `db seed` runs the workspace seed script.
+- `db init` initializes or verifies the initial Drizzle migration ledger for `main`.
+- `db generate` runs Drizzle Kit v1 to emit versioned SQL migrations and snapshot metadata from any
+  changed TypeScript spaces (zero application client codegen is needed).
+- `db seed` runs the idempotent workspace seed script (`database/postgres/scripts/seed.ts`).
 
-`db init` is the first end-to-end checkpoint. When it succeeds, the AppHost resource, the connection
-string, the Prisma schema, and the migration path agree, before any product code can hide a failure.
+`db init` is the first end-to-end checkpoint. When it succeeds, the AppHost `main` resource, the
+connection string, the Drizzle spaces, and the migration ledger agree before any product code can
+hide a failure.
 
 ### How the database contract is derived
 
-After `db generate`, `@database/zod` exports the model schemas and CRUD input schemas. In
-`deno.json`, it resolves to `./database/<engine>/schema/.generated/zod/crud.ts`, a NetScript-owned
-aggregate that exports `<Model>Schema`, `<Model>CreateInput`, and `<Model>UpdateInput` for every
-model in `schema.prisma`. Derive API contracts from it instead of duplicating Prisma models:
+The scaffold maps both `@database/dto` and `@database/zod` in `deno.json` to
+`./database/<engine>/spaces/app/dto.ts`, a browser-safe Zod barrel built with `crudSchemas` from
+`@netscript/database-drizzle/dto` (exporting `<Model>Schema`, `<Model>CreateInput`, and
+`<Model>UpdateInput` without importing `drizzle-orm` into browser bundles). Derive API contracts
+from it instead of duplicating Drizzle table columns:
 
 ```ts
 import { UserSchema as DatabaseUserSchema } from '@database/zod';
 import { z } from 'zod';
 
-// The scaffolded User model has id, name, createdAt, updatedAt. Pick only fields
-// that exist in schema.prisma; introduce new public fields with .extend().
+// The scaffolded User table has id, name, createdAt, updatedAt. Pick only fields
+// that exist in spaces/app/schema.ts; introduce new public fields with .extend().
 export const UserSchemaV1 = DatabaseUserSchema
   .pick({ id: true, name: true, createdAt: true })
   .extend({
@@ -203,10 +211,11 @@ export const UserSchemaV1 = DatabaseUserSchema
   });
 ```
 
-The generated schema stays the source for column types and nullability. The contract decides what
-crosses the boundary and adds the stricter public rules; [Contracts & type flow](/explanation/contracts/)
-explains the split. Re-run `netscript db generate` to rebuild `crud.ts` for all models after you
-change `schema.prisma`.
+The DTO barrel stays the source for column types and nullability. The contract decides what crosses
+the boundary and adds the stricter public rules; [Contracts & type flow](/explanation/contracts/)
+explains the split. After editing `database/postgres/spaces/app/schema.ts`, update `dto.ts` (or run
+`netscript db dto-emit --db main`) and run `netscript db generate --db main` to create the SQL
+migration.
 
 ## Verify your progress
 
@@ -271,12 +280,12 @@ Replace the throw with your business logic. Don't hand-write a parallel router.
 <code>service add</code> regenerates the Aspire helper files under <code>aspire/.helpers/</code>, but a running AppHost doesn't pick up the new service graph. Stop it with <code>aspire stop --apphost ./aspire/apphost.mts</code> and start it again with <code>deno task aspire:start</code> before you look for the new service in the dashboard or the MCP tools.
 {{ /comp }}
 
-When the feature needs a new table, edit `database/postgres/schema/schema.prisma`, then migrate and
-regenerate so the database and the generated types stay in step:
+When the feature needs a new table, edit `database/postgres/spaces/app/schema.ts`, then generate
+and apply the SQL migration so the database and contracts stay in step:
 
 ```sh
-netscript db migrate --name add_orders
-netscript db generate
+netscript db generate --db main
+netscript db migrate --db main
 ```
 
 ### Pages and UI components

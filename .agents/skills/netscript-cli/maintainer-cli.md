@@ -114,9 +114,10 @@ deno run -A packages/cli/bin/netscript-dev.ts plugin list --project-root scaffol
 Run the database and generated-registry workflow:
 
 ```powershell
-deno run -A packages/cli/bin/netscript-dev.ts db init --project-root scaffold/full-test --db postgres --name init
-deno run -A packages/cli/bin/netscript-dev.ts db generate --project-root scaffold/full-test --db postgres
-deno run -A packages/cli/bin/netscript-dev.ts db seed --project-root scaffold/full-test --db postgres
+deno run -A packages/cli/bin/netscript-dev.ts db init --project-root scaffold/full-test --db main --name init
+deno run -A packages/cli/bin/netscript-dev.ts db generate --project-root scaffold/full-test --db main
+deno run -A packages/cli/bin/netscript-dev.ts db migrate --project-root scaffold/full-test --db main
+deno run -A packages/cli/bin/netscript-dev.ts db seed --project-root scaffold/full-test --db main
 
 deno run -A packages/cli/bin/netscript-dev.ts generate plugins --project-root scaffold/full-test
 

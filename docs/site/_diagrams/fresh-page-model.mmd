@@ -6,6 +6,6 @@ flowchart LR
   route --> handler["Server handler<br/>(loader)"]
   handler --> client["SDK client<br/>(typed client)"]
   client --> service["oRPC service"]
-  service --> db["Database<br/>(Prisma)"]
+  service --> db["Database<br/>(Drizzle)"]
   service -. "client | server: contract boundary" .- client
   browser -. "island hydrates in browser" .-> handler

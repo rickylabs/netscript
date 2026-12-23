@@ -11,7 +11,7 @@ This page explains how a NetScript Fresh app boots: where the islands boundary s
 `@netscript/fresh` splits into subpaths, and what `defineFreshApp()` registers, in which order.
 
 The web runtime consumes public service types; it does not define persistence shapes. In a
-database-backed product, those types start at [`netscript db generate` and `@database/zod`](/data-persistence/database/#generated-schemas-feed-public-contracts)
+database-backed product, those types start at [`spaces/app/dto.ts` (`@database/dto` / `@database/zod`)](/data-persistence/database/#generated-schemas-feed-public-contracts)
 and pass through the [versioned API contract](/explanation/contracts/#where-the-public-shape-begins)
 before they reach page loaders and islands.
 

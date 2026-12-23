@@ -60,7 +60,7 @@ your numbered next steps. Follow them:
 cd my-app/aspire
 aspire restore   # one-time: downloads the AppHost SDK modules
 aspire start     # starts everything and prints the dashboard URL
-aspire wait postgres --status healthy --timeout 60
+aspire wait main --status healthy --timeout 60
 ```
 
 Open the dashboard, then initialize the database:

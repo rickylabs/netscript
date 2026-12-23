@@ -1,6 +1,6 @@
 %% Source for assets/diagrams/saga-state-machine.svg
 %% Saga state machine: happy path with event-driven transitions, a compensation
-%% branch, and a checkpoint store (KV / Prisma) persisting state on each transition.
+%% branch, and a checkpoint store (KV / Database) persisting state on each transition.
 stateDiagram-v2
     [*] --> Pending
     Pending --> Reserving: reserve
@@ -15,5 +15,5 @@ stateDiagram-v2
 
     note right of Shipping
         Each transition persists state to the
-        checkpoint store (KV / Prisma).
+        checkpoint store (KV / Database).
     end note

@@ -38,9 +38,11 @@ that order. Open the dashboard at the URL Aspire prints to check resource health
 
 ## Step 1 — Read the generated contract
 
-Open `contracts/versions/v1/products.contract.ts`. The Prisma generator exports `ProductSchema`,
-`ProductCreateInput` and `ProductUpdateInput` through `@database/zod`. `createCrudContract` uses
-those schemas to declare `list`, `getById`, `create`, `update` and `delete`.
+Open `contracts/versions/v1/products.contract.ts`. The Drizzle space DTO barrel
+(`database/postgres/spaces/app/dto.ts`) exports `ProductSchema`, `ProductCreateInput` and
+`ProductUpdateInput` through `@database/dto` (also aliased as `@database/zod`).
+`createCrudContract` uses those schemas to declare `list`, `getById`, `create`, `update` and
+`delete`.
 
 ```ts
 // Excerpt from contracts/versions/v1/products.contract.ts.
@@ -73,7 +75,7 @@ The generated files divide the work:
 
 - `domain/product.ts` owns list-query and pagination rules.
 - `application/product.ts` owns use cases and a repository interface.
-- `adapters/prisma-product-repository.ts` implements persistence.
+- `adapters/drizzle-product-repository.ts` implements persistence.
 - `routers/v1.ts` binds contract procedures to the application.
 - `router.ts` creates the versioned router from the repository.
 
@@ -92,13 +94,13 @@ getById: v1.products.getById.handler(async ({ input, errors }) => {
 
 `notFound` is imported from `@netscript/contracts`. A missing row becomes the contract's
 `NOT_FOUND` error, which maps to HTTP 404. The handler receives typed input and delegates business
-work to the application; it does not issue Prisma calls itself.
+work to the application; it does not issue Drizzle queries itself.
 
 ## Step 3 — Read the service entry point
 
-`services/products/src/main.ts` obtains the database client, constructs the Prisma repository,
-passes it to `createRouter`, and serves the result with `defineService`. Aspire injects the
-listener's `PORT` and the service's dependencies.
+`services/products/src/main.ts` obtains the composed Drizzle database handle, constructs the
+Drizzle repository, passes it to `createRouter`, and serves the result with `defineService`. Aspire
+injects the listener's `PORT` and the service's dependencies.
 
 The router nests the product procedures under `v1.products`. Typed clients use the
 `/api/rpc/v1/products` procedure prefix. The default OpenAPI handler mounts at `/api`; the contract's

@@ -104,6 +104,18 @@ export const xref: Record<string, XrefTarget> = {
   'cap:triggers': { href: '/durable-workflows/triggers/', label: 'Event triggers' },
   'cap:streams': { href: '/durable-workflows/streams/', label: 'Durable streams' },
   'cap:database': { href: '/data-persistence/database/', label: 'Database & Drizzle' },
+  'cap:database-engines': {
+    href: '/data-persistence/mssql-and-engines/',
+    label: 'MSSQL and database engines',
+  },
+  'cap:database-extensions-views': {
+    href: '/data-persistence/extensions-and-views/',
+    label: 'Extensions and views',
+  },
+  'cap:database-realtime-caching': {
+    href: '/data-persistence/realtime-and-caching/',
+    label: 'Drizzle Realtime and SDK caching',
+  },
   'cap:kv-queues-cron': { href: '/data-persistence/kv-queues-cron/', label: 'KV, queues & cron' },
   'cap:telemetry': { href: '/observability/telemetry/', label: 'Telemetry & logging' },
   'cap:auth': { href: '/identity-access/auth/', label: 'Authentication' },

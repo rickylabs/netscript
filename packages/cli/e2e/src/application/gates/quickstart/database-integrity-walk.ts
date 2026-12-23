@@ -32,7 +32,7 @@ export async function runDatabaseIntegrityWalk(
   projectRoot: string,
   cliSpecifier: string,
 ): Promise<void> {
-  const expectedSource = resolve(projectRoot, '.data', 'postgres');
+  const expectedSource = resolve(projectRoot, '.data', 'main');
   const resident = await requireSolePgDataOwner(expectedSource);
   for (
     const args of [
@@ -52,7 +52,7 @@ export async function runDatabaseIntegrityWalk(
       '--project-root',
       projectRoot,
       '--db',
-      'postgres',
+      'main',
     ], projectRoot);
     const current = await requireSolePgDataOwner(expectedSource);
     if (current.Id !== resident.Id) {

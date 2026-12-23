@@ -7,7 +7,7 @@ flowchart LR
   end
 
   Log["Append-only log<br/>offset n, n+1, n+2"]
-  Store[("Durable store<br/>KV / Prisma")]
+  Store[("Durable store<br/>KV / Database")]
 
   Svc -->|append| Log
   Saga -->|append| Log

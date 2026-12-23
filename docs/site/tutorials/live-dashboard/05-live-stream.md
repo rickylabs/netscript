@@ -240,11 +240,12 @@ The table starts empty. Chapter 2 built a plain oRPC read-model, not a saga prod
 order does **not** publish a saga message. You create a saga instance yourself, in the order below,
 so the push is observable.
 
-The live producer runs in the saga processor after each durable transition, on either the Prisma or
-the KV store backend. Prisma also reconciles, at startup, instances created before the stream
-producer was available. When you need that historical backfill, install the plugin with
-`netscript plugin install @netscript/plugin-sagas --saga-store-backend prisma`, then run
-`netscript db init`.
+The live producer runs in the saga processor after each durable transition, on either the database
+or the KV store backend. Database mode (`NETSCRIPT_SAGA_STORE=database`) also reconciles, at
+startup, instances created before the stream producer was available. When you need that historical
+backfill, install the plugin with
+`netscript plugin install @netscript/plugin-sagas --saga-store-backend database`, then run
+`netscript db init` and `netscript db migrate`.
 
 ```sh
 # Install the shorthand once (see the storefront track for the full form):
@@ -267,8 +268,8 @@ ns-sagas list --instances --saga=DemoSaga --json
 With the subscription live, the first transition's upsert arrives over the open connection and the
 row appears **without a page reload**. Every later step, including failure and compensation steps,
 updates the same `sagaInstance` row once its transition is durable. Restarting the saga processor
-doesn't erase progress; on Prisma, the service's startup reconciliation also backfills historical
-rows into the stream.
+doesn't erase progress; on the database backend, the service's startup reconciliation also
+backfills historical rows into the stream.
 
 Type-check the new files:
 
@@ -290,8 +291,8 @@ exists; if it doesn't, the saga never registered (<code>ns-sagas list --register
 the publish failed. If the instance exists but no row arrives, check that the streams runtime is up
 and that both the processor's durable-stream producer and the page's <code>getStreamsUrl()</code>
 resolved the streams service; with a dead streams endpoint, no transition event reaches the stream.
-The Prisma-only <code>Saga Prisma delegates unavailable</code> startup warning means historical
-reconciliation is skipped; it doesn't disable live per-transition upserts on KV.
+A database-backend startup warning that the <code>ns_sagas</code> space is unavailable means
+historical reconciliation is skipped; it doesn't disable live per-transition upserts on KV.
 {{ /comp }}
 
 ## What you built

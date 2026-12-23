@@ -24,8 +24,8 @@ Running a multi-plugin NetScript project locally means running a small fleet, no
 - Each plugin's **isolated background processors**: the workers and sagas runners and the triggers
   processor. They run as separate executables, not as threads inside the API.
 - The **infrastructure** they all depend on: a database (Postgres is the recommended engine;
-  `mysql`, `mssql`, or `sqlite` via `--db`) and a shared cache (`redis` by default, or `garnet` or
-  `deno-kv` via `--cache-backend`).
+  `mysql`, `mssql`, `sqlite`, or `turso` via `--db`) and a shared cache (`redis` by default, or
+  `garnet` or `deno-kv` via `--cache-backend`).
 
 Standing that up by hand is the integration tax. You start each process in dependency order, hand
 each one its connection strings, tell each one where its neighbours live, and tear it all down
@@ -44,7 +44,7 @@ variables, so no process has to discover its neighbours at runtime.
 The workflow is <strong>scaffold → orchestrate → database</strong>. After
 <code>netscript init</code>, run <code>cd aspire &amp;&amp; aspire restore</code> once, then
 <code>aspire start</code>. That command provisions your database (Postgres is the recommended engine,
-or <code>mysql</code> / <code>mssql</code> / <code>sqlite</code> via <code>--db</code> at
+or <code>mysql</code> / <code>mssql</code> / <code>sqlite</code> / <code>turso</code> via <code>--db</code> at
 <code>init</code>) and Redis through Docker, and brings up every service. <strong>Only then</strong>
 do <code>netscript db init</code>, <code>db generate</code>, and <code>db seed</code> work, because
 they provision and migrate the database <em>through</em> the running AppHost. With no Aspire up,
@@ -251,7 +251,7 @@ orientation.
   caption: "The resource graph a single `aspire start` brings up",
   rows: [
     { name: "aspire (dashboard)", type: "the URL Aspire prints", desc: "The Aspire dashboard. The generated local profile allows anonymous dashboard access. Live resource list, logs, structured traces, and the OTLP collector (the OTLP URL Aspire prints) surface here." },
-    { name: "postgres", type: "Container", desc: "Provisioned via Docker. The recommended engine is Postgres (swap to `mysql` / `mssql` — also Containers — or file-backed `sqlite`, which has no container, via `--db`), persistent (DataPath .data/postgres). The database that `netscript db` commands target — reachable only once Aspire is up." },
+    { name: "main", type: "Container (Postgres)", desc: "Provisioned via Docker under the primary target name <code>main</code>. The recommended engine is Postgres (swap to <code>mysql</code> / <code>mssql</code>, also Containers, or file-backed <code>sqlite</code> / local <code>turso</code>, which have no container, via <code>--db</code>), persistent (DataPath <code>.data/main</code>). The database that <code>netscript db</code> commands target, reachable only once Aspire is up." },
     { name: "redis", type: "Container (cache)", desc: "Redis cache — the default `--cache-backend`; Redis-compatible. Backs KV/queue workloads for the runtime plugins. Swap to `garnet` (also a Container) or app-level `deno-kv` via `--cache-backend`." },
     { name: "users", type: "assigned port", desc: "Example oRPC service (defineService). Routes /api/v1/users/* and the RPC surface at /api/rpc/*." },
     { name: "workers-api", type: "assigned port", desc: "Workers plugin API. /api/v1/workers/{jobs,executions,tasks,seed}; trigger via POST /api/v1/workers/jobs/{id}/trigger." },

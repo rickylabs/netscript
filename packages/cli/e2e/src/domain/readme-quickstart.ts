@@ -23,7 +23,7 @@ export const README_QUICKSTART_EXPECTED_COMMANDS = [
   'cd my-app/aspire',
   'aspire restore',
   'aspire start',
-  'aspire wait postgres --status healthy --timeout 60',
+  'aspire wait main --status healthy --timeout 60',
   'cd ..',
   'netscript db init --name init',
   'netscript db generate',

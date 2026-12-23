@@ -38,14 +38,15 @@ A contract schema has one of two origins:
 
 | Origin | When | How |
 | --- | --- | --- |
-| DB-backed | Generated schemas exist. This is the normal path. | Run `netscript db generate`, import `<Model>Schema` (and, when needed, `<Model>CreateInput` or `<Model>UpdateInput`) from `@database/zod`, then use `.pick()`, `.omit()`, and `.extend()` to define the versioned public shape. |
+| DB-backed | Drizzle spaces and browser-safe DTOs exist. This is the normal path. | Author or emit `database/<engine>/spaces/app/dto.ts` (using `crudSchemas` from `@netscript/database-drizzle/dto`, or `netscript db dto-emit`), import `<Model>Schema` (and `<Model>CreateInput` / `<Model>UpdateInput`) from `@database/dto` (or `@database/zod`), then use `.pick()`, `.omit()`, and `.extend()` to define the versioned public shape. |
 | DB-less | In-memory scaffold stages, external APIs, computed shapes, and products without a persistence model. | Author the Zod schema in the versioned contract module. |
 
-In the DB-backed path, the generator stays authoritative for column types and nullability; the
-contract decides what may cross the boundary and which public rules are stricter. When the
-persistence model changes, you rerun `netscript db generate` and the contract narrows or extends
-the new generated shape. The
-[database generation step](/data-persistence/database/#generated-schemas-feed-public-contracts)
+In the DB-backed path, `spaces/app/dto.ts` stays authoritative for column types and nullability
+without pulling `drizzle-orm` into browser bundles; the contract decides what may cross the
+boundary and which public rules are stricter. When a Drizzle table changes, update `dto.ts` (or run
+`netscript db dto-emit`) and run `netscript db generate` for SQL migrations; the contract narrows
+or extends the updated DTO shape. The
+[database DTO boundary](/data-persistence/database/#generated-schemas-feed-public-contracts)
 is an optional predecessor, not a competing public API. From the versioned contract onward, both
 paths are identical: the handler, the OpenAPI document, the SDK query factory, and the page all
 project from the same contract value.

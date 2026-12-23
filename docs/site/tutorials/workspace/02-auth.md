@@ -54,7 +54,7 @@ netscript plugin install @netscript/plugin-auth
 The installer scaffolds `@netscript/plugin-auth` into `plugins/`, registers it, and adds three
 things to your workspace: KV-backed session storage, a service entry that becomes the
 `auth-api` service, and the `/api/v1/auth/*` routes. The default `kv-oauth` backend contributes no
-Prisma schema or SQL requirement. Confirm it landed:
+Drizzle space or SQL requirement. Confirm it landed:
 
 ```sh
 netscript plugin list
@@ -84,7 +84,7 @@ caption: "Auth backends — capability matrix (NETSCRIPT_AUTH_BACKEND)",
 rows: [
 { name: "kv-oauth", type: "interactive (default)", desc: "Full OAuth/OIDC redirect flow. Real signin + callback, KV-backed sessions with refresh-on-read, signout. The only backend that implements InteractiveFlowPort. Package @netscript/auth-kv-oauth." },
 { name: "workos", type: "non-interactive", desc: "WorkOS AuthKit sealed cookie under NETSCRIPT_AUTH_COOKIE_NAME (default __Host-ns_session). The CLI WorkOS preset explicitly selects wos-session to match AuthKit. Subject-wide logout uses a durable KV fence and background upstream cleanup. Validates an existing session; signin/callback return AUTH_PROVIDER_ERROR. Package @netscript/auth-workos." },
-{ name: "better-auth", type: "non-interactive", desc: "better-auth over Prisma. Validates an existing session; signin/callback return AUTH_PROVIDER_ERROR. Package @netscript/auth-better-auth." }
+{ name: "better-auth", type: "non-interactive", desc: "better-auth over Drizzle ORM v1 (ns_auth space). Validates an existing session; signin/callback return AUTH_PROVIDER_ERROR. Package @netscript/auth-better-auth." }
 ]
 }) }}
 
@@ -107,17 +107,16 @@ from NetScript, stay on <code>kv-oauth</code>.
 
 ## Step 3 — Confirm the backend's storage requirements
 
-This track uses `kv-oauth`, which stores sessions in KV and contributes no `auth.prisma` schema.
+This track uses `kv-oauth`, which stores sessions in KV and contributes no `ns_auth` Drizzle space.
 Skip the auth database migration and continue to Step 4. The primary Postgres from chapter 1
 remains available for other application data.
 
-Only the non-interactive `better-auth` backend contributes `auth.prisma` and its four models:
-`AuthUser` → `auth_users`, `AuthSession` → `auth_sessions`, `AuthAccount` → `auth_accounts`, and
-`AuthVerification` → `auth_verifications`. If you intentionally choose that backend in another
-application, select it before installation (or reinstall with `--force` after changing it), then
-run `netscript db init`, `netscript db generate` and `netscript db status` with Aspire running.
-WorkOS verifies sealed cookies and keeps durable revocation state in KV; it also contributes no
-SQL schema.
+Only the non-interactive `better-auth` backend contributes the `ns_auth` Drizzle space and its four
+tables: `auth_users`, `auth_sessions`, `auth_accounts`, and `auth_verifications`. If you
+intentionally choose that backend in another application, select it before installation (or
+reinstall with `--force` after changing it), then run `netscript db init`, `netscript db generate`,
+`netscript db migrate` and `netscript db status` with Aspire running. WorkOS verifies sealed cookies
+and keeps durable revocation state in KV; it also contributes no SQL schema.
 
 ## Step 4 — Configure the kv-oauth backend
 

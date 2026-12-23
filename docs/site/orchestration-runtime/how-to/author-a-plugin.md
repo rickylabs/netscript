@@ -96,7 +96,7 @@ plugins/notifier/
 ├── verify-plugin.ts          # manifest self-verification
 ├── scaffold.plugin.json      # manifest descriptor read by the CLI/kernel (kind, capabilities…)
 ├── scaffold.runtime.json
-├── database/notifier.prisma  # (optional) plugin's Prisma models, aggregated at db generate
+├── database/                 # (optional) compiled Drizzle dialect spaces (postgres, mysql, mssql, sqlite) emitted by `netscript plugin db emit`
 ├── scaffolding/              # item scaffolder + stub the connector emits into userland
 ├── services/src/             # the plugin's service: context.ts, handlers.ts, main.ts
 └── tests/public/manifest_test.ts
@@ -160,7 +160,7 @@ against the manifest schema and freezes it.
 | `.withService(...)` | An oRPC/API service contribution. |
 | `.withBackgroundProcessor(...)` | A worker or saga processor entrypoint. |
 | `.withStreamTopics([...])` | Durable stream topic schemas. |
-| `.withDatabaseSpaces([...])` | Drizzle database space contributions (tables and compiled migrations). |
+| `.withDatabaseSpaces([...])` | `DatabaseSpaceContribution` entries pointing to compiled per-dialect Drizzle spaces (`./database/{postgres,mysql,mssql,sqlite}`); emit and verify before publishing with `netscript plugin db emit --verify`. |
 | `.withContractVersions([...])` | Versioned oRPC contracts. |
 | `.withRuntimeConfigTopics([...])` | Runtime-config schemas. |
 | `.withE2e([...])` | Merge-readiness gates. |
@@ -183,7 +183,7 @@ on `provider.kind`:
   caption: "Contribution authoring API by kind",
   rows: [
     { name: "worker", type: "defineJobHandler", desc: "A job: defineJobHandler(async (ctx) => …) with createSuccessResult/createFailureResult; set the id with Object.assign(handler, { id }). Lives in jobs/." },
-    { name: "saga", type: "defineSaga(id)…build()", desc: "Fluent builder: .durability('t1').state<S>({…}).on<Type,Payload>(type, fn).build(); effects via sagaComplete({…}). The durable store is kv or prisma." },
+    { name: "saga", type: "defineSaga(id)…build()", desc: "Fluent builder: .durability('t1').state<S>({…}).on<Type,Payload>(type, fn).build(); effects via sagaComplete({…}). The durable store is kv or database." },
     { name: "trigger", type: "defineWebhook", desc: "defineWebhook(handler, { id, path, verifier, tags }); the handler returns enqueueJob(jobRef, { payload, priority })[]. The service speaks a typed v1 oRPC contract for trigger and event introspection and management; the webhook ingress endpoint stays a raw signature-verifying route." },
     { name: "stream", type: "createDurableStream / defineStreamSchema", desc: "Producer runtime from @netscript/plugin-streams-core; @netscript/plugin-streams carries the service manifest and typed topic definitions. Consumers read HTTP/SSE." }
   ]

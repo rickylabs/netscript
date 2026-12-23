@@ -8,10 +8,11 @@ next: { label: "4 · Provision job", href: "/tutorials/workspace/04-provision-jo
 
 # Workspace data
 
-In this chapter you give the workspace a **second, isolated database** with its own Prisma schema,
-migration history and generated client, separate from the primary Postgres that holds the auth
-tables. One `netscript db add` scaffolds the datasource and joins it to the Aspire graph; after one
-migrate-and-generate pass you have a typed Prisma client scoped to that datasource.
+In this chapter you give the workspace a **second, isolated database** with its own Drizzle spaces,
+migration ledger, and composed handle, separate from the primary `main` Postgres target. One
+`netscript db add` scaffolds the datasource and joins it to the Aspire graph; after one
+generate-and-migrate pass you query the workspace tables directly through Drizzle with zero client
+codegen.
 
 {{ comp.learningPath({ steps: [
   { label: "1 · Scaffold", href: "/tutorials/workspace/01-scaffold/" },
@@ -24,10 +25,10 @@ migrate-and-generate pass you have a typed Prisma client scoped to that datasour
 
 ## What you will build
 
-A second Postgres datasource named `workspace`, scaffolded by `netscript db add`, with `Member` and
-`Workspace` models, its own migration and its own typed Prisma client. At the end you import that
-client from `database/workspace/schema/.generated/client.server.ts` and query workspace records,
-independently of the primary database and the KV-backed auth sessions.
+A second Postgres datasource named `workspace`, scaffolded by `netscript db add`, with `workspaces`
+and `members` Drizzle tables, its own migration ledger, and its own composed handle. At the end you
+query workspace records through `@netscript/database-drizzle-postgres` independently of the primary
+`main` target and the KV-backed auth sessions.
 
 ## Before you begin
 
@@ -61,19 +62,20 @@ netscript db add postgres --name workspace
 
 `db add` does four things in one pass:
 
-- scaffolds a workspace at `database/workspace/` with its own `schema/schema.prisma`,
-  `prisma.config.ts` and `scripts/`;
+- scaffolds a workspace at `database/workspace/` with its own `spaces/app/schema.ts`,
+  `spaces/app/dto.ts`, `drizzle.config.ts`, `migrations/`, and `scripts/`;
 - registers the datasource in `appsettings.json` under `NetScript.Databases.workspace`;
-- adds it as a project member;
+- adds it to `database/registry.ts` and the workspace;
 - regenerates the Aspire config so the new container joins the resource graph.
 
-It does **not** run a migration or generate a client: `schema.prisma` ships a starter schema and
-there is no `.generated/` directory yet. You run the migration yourself in Step 4.
+It does **not** run a migration: `spaces/app/schema.ts` ships a starter space and you generate and
+apply the migration yourself in Step 4.
 
 {{ comp callout { type: "note", title: "The engine is swappable" } }}
-<code>db add</code> also accepts <code>mysql</code>, <code>mssql</code> and <code>sqlite</code>.
-Postgres, MySQL and SQL Server each provision an Aspire container; SQLite is file-backed and adds no
-container resource. Keep <code>postgres</code> to follow this tutorial as written.
+<code>db add</code> also accepts <code>mysql</code>, <code>mssql</code>, <code>sqlite</code>, and
+<code>turso</code>. Postgres, MySQL and SQL Server each provision an Aspire container; SQLite and
+local Turso are file-backed and add no container resource. Keep <code>postgres</code> to follow
+this tutorial as written.
 {{ /comp }}
 
 ## Step 2 — Restart Aspire so the container joins the graph
@@ -86,44 +88,53 @@ aspire start
 ```
 
 Open the dashboard at the URL Aspire prints and confirm the new
-`workspace` resource goes green next to `postgres` and `redis`.
+`workspace` resource goes green next to `main` and `redis`.
 
 {{ comp callout { type: "warning", title: "Don't skip the restart" } }}
 Until you restart, the AppHost doesn't know about the datasource: the resource never appears and the
 migration in Step 4 has nothing to reach.
 {{ /comp }}
 
-## Step 3 — Define the workspace models
+## Step 3 — Define the workspace Drizzle tables
 
-Edit the second datasource's schema. A `Workspace` row is a team; a `Member` row links a signed-in
-user, by their auth `subject`, to a workspace:
+Edit the second datasource's Drizzle space. A `workspaces` row is a team; a `members` row links a
+signed-in user, by their auth `subject`, to a workspace:
 
-```prisma
-// database/workspace/schema/schema.prisma — add these models
-model Workspace {
-  id        String   @id @default(cuid())
-  name      String
-  createdAt DateTime @default(now())
-  members   Member[]
-}
+```ts
+// database/workspace/spaces/app/schema.ts
+import { pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { defineDbSpace } from '@netscript/database-drizzle';
 
-model Member {
-  id          String    @id @default(cuid())
-  // The auth Principal.subject from chapter 2 — the stable user identifier.
-  subject     String
-  role        String    @default("member")
-  workspace   Workspace @relation(fields: [workspaceId], references: [id])
-  workspaceId String
-  createdAt   DateTime  @default(now())
+export const workspaces = pgTable('workspaces', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  name: text('name').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+});
 
-  @@unique([workspaceId, subject])
-}
+export const members = pgTable(
+  'members',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    // The auth Principal.subject from chapter 2 — the stable user identifier.
+    subject: text('subject').notNull(),
+    role: text('role').notNull().default('member'),
+    workspaceId: uuid('workspace_id')
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [uniqueIndex('members_workspace_subject_uidx').on(table.workspaceId, table.subject)],
+);
+
+export const workspaceSpace = defineDbSpace('app', {
+  schema: { workspaces, members },
+});
 ```
 
 The `subject` column links back to auth: it stores the `Principal.subject` the auth backend resolves
 for a signed-in user. A member is "this auth identity, in this workspace".
 
-## Step 4 — Migrate and generate the second datasource
+## Step 4 — Generate and apply migrations for the second datasource
 
 Every `netscript db` operation takes a `--db <target>` flag, where the target is a config key, a
 database name or `all`. Point each command at the `workspace` datasource, from the workspace root,
@@ -131,54 +142,71 @@ with `aspire start` up:
 
 {{ comp.tabbedCode({ tabs: [
   {
-    label: "1 · init",
+    label: "1 · generate",
     lang: "sh",
-    code: "# Create + apply the first migration for the SECOND datasource only.\nnetscript db init --db workspace --name init"
+    code: "# Generate the Drizzle Kit v1 SQL migration for the SECOND datasource only.\nnetscript db generate --db workspace"
   },
   {
-    label: "2 · generate",
+    label: "2 · migrate",
     lang: "sh",
-    code: "# Generate the Deno-runtime Prisma client + zod schemas into\n# database/workspace/schema/.generated for the workspace datasource.\nnetscript db generate --db workspace"
+    code: "# Apply pending migrations under PostgreSQL's advisory lock.\nnetscript db migrate --db workspace"
   },
   {
     label: "3 · status",
     lang: "sh",
-    code: "# Confirm the workspace datasource is migrated and in sync.\nnetscript db status --db workspace"
+    code: "# Confirm the workspace datasource is migrated and in sync.\nnetscript db status --db workspace\nnetscript db check --db workspace --live"
   }
 ] }) }}
 
-Each datasource keeps its **own** migration history and generated client. Migrating
-`--db workspace` never touches the primary Postgres or the KV-backed auth sessions. Each database migration targets its selected datasource.
+Each datasource keeps its **own** Drizzle spaces and migration ledger. Migrating `--db workspace`
+never touches the primary `main` Postgres or the KV-backed auth sessions. Each database migration
+targets its selected datasource.
 
 {{ comp callout { type: "note", title: "Omitting --db targets the primary" } }}
 A <code>db</code> command without <code>--db</code> runs against the <strong>primary</strong>
-datasource, the Postgres the auth plugin migrated into. Pass <code>--db workspace</code> for the
-second one, or <code>--db all</code> to run against every registered datasource.
+target (<code>main</code>). Pass <code>--db workspace</code> for the second one, or
+<code>--db all</code> to run against every registered datasource.
 {{ /comp }}
 
-## Step 5 — Query the workspace client
+## Step 5 — Query the workspace handle
 
-After `db generate --db workspace`, the second datasource has its own typed client. Import it like
-the primary client, from the new path. It is an independent `PrismaClient`, typed from the
-`Workspace` and `Member` models:
+Drizzle spaces require zero client codegen: connect the `workspace` target directly using
+`defineAppDatabase` and `fromAspire('workspace')` (or import the composed handle from
+`database/registry.ts`):
 
 ```ts
 // services/workspace/src/db.ts
-// The SECOND datasource generates its OWN client. Import it from its path.
-import { PrismaClient as WorkspacePrisma } from '../../database/workspace/schema/.generated/client.server.ts';
+import {
+  defineAppDatabase,
+  fromAspire,
+  postgres,
+} from '@netscript/database-drizzle-postgres';
+import {
+  workspaceSpace,
+  workspaces,
+} from '../../database/workspace/spaces/app/schema.ts';
 
-export const workspaceDb = new WorkspacePrisma();
+const workspaceDef = defineAppDatabase({
+  target: postgres({ connection: fromAspire('workspace') }),
+  space: workspaceSpace,
+});
 
-// Fully typed off the workspace schema — separate from the primary client.
-const teams = await workspaceDb.workspace.findMany({ take: 20 });
+export const workspaceDb = await workspaceDef.connect();
+
+// Fully typed off the workspace Drizzle space — separate from the primary `main` target.
+const teams = await workspaceDb.spaces.app.execute((db) =>
+  db.select().from(workspaces).limit(20)
+);
 console.log(teams.length);
 ```
 
-{{ comp callout { type: "warning", title: "Import the right client" } }}
-The primary client lives at <code>database/postgres/schema/.generated/client.server.ts</code> and the
-workspace client at <code>database/workspace/schema/.generated/client.server.ts</code>. Crossing the
-imports queries the wrong database. Re-run <code>netscript db generate --db workspace</code> after
-every schema edit, or your code is typed against the old shape.
+{{ comp callout { type: "warning", title: "Bind the right target" } }}
+The primary target resolves via <code>fromAspire('main')</code> and the workspace target via
+<code>fromAspire('workspace')</code>. Crossing the targets queries the wrong database. After
+editing <code>database/workspace/spaces/app/schema.ts</code>, run
+<code>netscript db generate --db workspace</code> and
+<code>netscript db migrate --db workspace</code> to keep SQL tables in step with your TypeScript
+types.
 {{ /comp }}
 
 ## Extend — app-level org scoping
@@ -194,24 +222,25 @@ NetScript's identity system resolves a <code>Principal</code> with a <code>subje
 
 ## Verify your progress
 
-Confirm the second datasource is migrated and its client generated:
+Confirm the second datasource is migrated and verified:
 
 ```sh
 netscript db status --db workspace
-ls database/workspace/schema/.generated/client.server.ts
+netscript db check --db workspace --live
 ```
 
-`db status --db workspace` reports the datasource migrated and in sync, and the generated client file
-exists.
+`db status --db workspace` reports the datasource migrated and in sync, and `db check --live`
+confirms the live schema matches `spaces/app/schema.ts`.
 
 - [ ] `netscript db add postgres --name workspace` scaffolded `database/workspace/`.
 - [ ] The `workspace` resource is green in the Aspire dashboard.
-- [ ] `database/workspace/schema/schema.prisma` defines `Workspace` and `Member`.
+- [ ] `database/workspace/spaces/app/schema.ts` defines `workspaces` and `members`.
 - [ ] `netscript db status --db workspace` reports migrated and in sync.
-- [ ] The generated client exists at `database/workspace/schema/.generated/client.server.ts`.
+- [ ] `netscript db check --db workspace --live` passes with zero drift.
 
 ## What you built
 
-A second, isolated Postgres datasource with `Workspace` and `Member` models, its own migration
-history and its own typed client, separate from auth and the primary database. Org scoping stays
-app-level. Next, you add members to a team with a background job that runs off the request path.
+A second, isolated Postgres datasource with `workspaces` and `members` Drizzle tables, its own
+migration ledger, and its own composed handle, separate from auth and the primary `main` database.
+Org scoping stays app-level. Next, you add members to a team with a background job that runs off
+the request path.

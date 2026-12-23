@@ -41,7 +41,7 @@ These are the three outcomes the framework's own test asserts.
 
 - The `workspace` service and its typed contracts from
   [chapter 1](/tutorials/workspace/01-scaffold/).
-- The `Member` model and the `workspaceDb` client from
+- The `members` table and `workspaceDb` handle from
   [chapter 3](/tutorials/workspace/03-workspace-data/); the route lists members from that
   datasource.
 - The contract metadata vocabulary ships in `@netscript/contracts` and the route-authz seam in
@@ -248,10 +248,12 @@ procedure that owns the access declaration:
 
 ```ts
 // services/workspace/src/main.ts
+import { asc, eq } from 'drizzle-orm';
 import { os } from '@orpc/server';
 import { createService, type ServiceHandlerContext } from '@netscript/service';
 import { WorkspaceV1 } from '../../../contracts/versions/v1/workspace.contract.ts';
-import { workspaceDb } from './db.ts'; // the chapter 3 workspace client
+import { members as membersTable } from '../../../database/workspace/spaces/app/schema.ts';
+import { workspaceDb } from './db.ts'; // the chapter 3 workspace Drizzle handle
 import { authenticator, authorizer } from './auth.ts';
 
 const workspaceV1 = WorkspaceV1.$context<ServiceHandlerContext>();
@@ -262,19 +264,22 @@ const router = os.router({
     // This procedure is guarded; narrow once before using the principal.
     if (!context.principal) throw new Error('authenticated principal required');
 
-    const members = await workspaceDb.member.findMany({
-      where: { workspaceId: input.workspace },
-      take: input.limit,
-      skip: input.offset,
-      orderBy: { createdAt: 'asc' },
-    });
+    const rows = await workspaceDb.spaces.app.execute((db) =>
+      db
+        .select()
+        .from(membersTable)
+        .where(eq(membersTable.workspaceId, input.workspace))
+        .orderBy(asc(membersTable.createdAt))
+        .limit(input.limit)
+        .offset(input.offset)
+    );
 
     return {
       workspace: input.workspace,
       limit: input.limit,
       offset: input.offset,
       subject: context.principal.subject,
-      members,
+      members: rows,
     };
   }),
 });
