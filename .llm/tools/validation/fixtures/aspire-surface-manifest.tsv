@@ -111,6 +111,13 @@ path	class	owner	disposition
 AGENTS.md	doc:root	S11	prose sweep (AGENTS.md only if skill path changes)
 apps/docs/content/explorer-graph.ts	doc:site-infra	S11	xref/plugin wiring; wording check only
 apps/docs/content/tokens.ts	doc:site-infra	S11	xref/plugin wiring; wording check only
+apps/docs/landing/data/agents.ts	doc:site-infra	S11	xref/plugin wiring; wording check only
+apps/docs/landing/data/deploy.ts	doc:site-infra	S11	xref/plugin wiring; wording check only
+apps/docs/landing/data/included.ts	doc:site-infra	S11	xref/plugin wiring; wording check only
+apps/docs/landing/sections/client.tsx	doc:site-infra	S11	xref/plugin wiring; wording check only
+apps/docs/landing/sections/deploy.tsx	doc:site-infra	S11	xref/plugin wiring; wording check only
+apps/docs/landing/sections/start.tsx	doc:site-infra	S11	xref/plugin wiring; wording check only
+apps/docs/landing/sections/trace.tsx	doc:site-infra	S11	xref/plugin wiring; wording check only
 apps/docs/tasks/search-study.json	doc:site-infra	S11	xref/plugin wiring; wording check only
 apps/docs/tasks/search-study.ts	doc:site-infra	S11	xref/plugin wiring; wording check only
 apps/docs/tasks/search.ts	doc:site-infra	S11	xref/plugin wiring; wording check only

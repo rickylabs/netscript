@@ -42,7 +42,7 @@
       "dependencies": [
         "check:desktop-native-fixture"
       ],
-      "command": "deno run --allow-read --allow-write --allow-run .llm/tools/run-deno-check.ts --root packages --root plugins --root apps --ext ts,tsx --exclude \"^(packages/mcp/benchmarks/(?:faults|tasks)/|.*(?:^|/)\\.generated/|.*(?:^|/)node_modules/)\"",
+      "command": "deno run --allow-read --allow-write --allow-run .llm/tools/run-deno-check.ts --root packages --root plugins --root apps --ext ts,tsx --exclude \"^(packages/mcp/benchmarks/(?:faults|tasks)/|apps/docs/landing/samples/|.*(?:^|/)\\.generated/|.*(?:^|/)node_modules/)\"",
       "files": [
         "packages/**/*.ts",
         "packages/**/*.tsx",
