@@ -72,13 +72,31 @@ export async function openAsCircle(
 
 /**
  * The pictures of a change lie over the page, so a press lands on the document. It ends the change
- * and goes to the control below.
+ * and goes to the control below, with the keys that open a link in a new tab.
  */
-document.addEventListener('click', async ({ target, clientX, clientY }) => {
-  if (!current || target !== document.documentElement) return;
+document.addEventListener('click', async (event) => {
+  if (!current || event.target !== document.documentElement) return;
+  const { finished } = current;
   current.skipTransition();
-  await current.finished.catch(() => {});
-  document.elementFromPoint(clientX, clientY)?.closest<HTMLElement>('a, button, summary')?.click();
+  // A second press that comes before the end has nothing to end any more.
+  current = undefined;
+  await finished.catch(() => {});
+  if (!current) setPart();
+  const { clientX, clientY, ctrlKey, metaKey, shiftKey, altKey } = event;
+  document.elementFromPoint(clientX, clientY)?.closest('a, button, summary')?.dispatchEvent(
+    new MouseEvent('click', {
+      bubbles: true,
+      cancelable: true,
+      composed: true,
+      view: globalThis.window,
+      clientX,
+      clientY,
+      ctrlKey,
+      metaKey,
+      shiftKey,
+      altKey,
+    }),
+  );
 });
 
 /** Open elements of a frame as one circle, from a place in the window of the frame. */

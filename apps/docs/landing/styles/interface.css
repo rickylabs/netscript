@@ -122,8 +122,10 @@
     justify-content: center;
   }
 
+  /* The script ends the window below a row of cards. These are its heights for the first theme. */
   .themes__view {
     aspect-ratio: 342/559;
+    max-height: 620px;
   }
 
   .themes__command {

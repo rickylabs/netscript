@@ -250,7 +250,13 @@ test('with motion, the views and the themes open without a view transition in a 
     ).toBe(0);
   }
 
+  // The views change their theme while they are on the screen.
   const themes = page.locator('#interface').getByRole('group', { name: 'Theme' });
+  await frame.scrollIntoViewIfNeeded();
+  await themes.locator('[value=bloom]').evaluate((button: HTMLElement) => button.click());
+  await expect(frame).toBeInViewport();
+  await expect(frame.contentFrame().locator('html')).toHaveAttribute('data-preset', 'bloom');
+
   await themes.scrollIntoViewIfNeeded();
   const preview = page.locator('#interface iframe');
   await expect(preview).toHaveAttribute('data-on');
@@ -258,6 +264,21 @@ test('with motion, the views and the themes open without a view transition in a 
   await expect(preview.contentFrame().locator('html')).toHaveAttribute('data-preset', 'fluent');
   await page.locator('[data-scheme-button]').click();
   await expect(page.locator('html[data-part-changes]')).toHaveCount(0);
+});
+
+test('the window of the themes has the height that ends below a row of cards', async ({ page }) => {
+  const { width, height } = page.viewportSize()!;
+  for (const size of isPhone(page) ? [320, width, 480, 768] : [900, width]) {
+    await page.setViewportSize({ width: size, height });
+    await page.goto('');
+    const view = (await openChapter(page, 'interface')).locator('.themes__view');
+    await expect(view.locator('iframe')).toHaveAttribute('data-on');
+    const [has, wants] = await view.evaluate((element: HTMLElement) => [
+      getComputedStyle(element).height,
+      element.style.height,
+    ]);
+    expect(has, `${size} px`).toBe(wants);
+  }
 });
 
 test('a press while a theme opens reaches the button below the picture', async ({ page }) => {
@@ -273,11 +294,35 @@ test('a press while a theme opens reaches the button below the picture', async (
       (effect as KeyframeEffect).pseudoElement === '::view-transition-new(part)'
     )
   );
-  const { x, y, width, height } = (await themes.locator('[value=terminal]').boundingBox())!;
+  const terminal = themes.locator('[value=terminal]');
+  const presses = await terminal.evaluateHandle((button: HTMLElement) => {
+    const keys: boolean[] = [];
+    button.addEventListener('click', ({ ctrlKey }) => keys.push(ctrlKey));
+    return keys;
+  });
+  const { x, y, width, height } = (await terminal.boundingBox())!;
+  await page.keyboard.down('Control');
   await page.mouse.click(x + width / 2, y + height / 2);
-  await expect(themes.locator('[value=terminal]')).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.up('Control');
+  await expect(terminal).toHaveAttribute('aria-pressed', 'true');
+  // The press arrives once, with its key.
+  expect(await presses.jsonValue()).toEqual([true]);
   await expect(preview.contentFrame().locator('html')).toHaveAttribute('data-preset', 'terminal');
   await expect(page.locator('html[data-part-changes]')).toHaveCount(0);
+
+  // Of two presses in one moment the first one counts.
+  await themes.locator('[value=fluent]').click();
+  await page.waitForFunction(() => document.documentElement.hasAttribute('data-part-changes'));
+  await page.evaluate(([clientX, clientY]) => {
+    for (const ctrlKey of [false, true]) {
+      document.documentElement.dispatchEvent(
+        new MouseEvent('click', { bubbles: true, clientX, clientY, ctrlKey }),
+      );
+    }
+  }, [x + width / 2, y + height / 2]);
+  await expect(terminal).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('html[data-part-changes]')).toHaveCount(0);
+  expect(await presses.jsonValue()).toEqual([true, false]);
 });
 
 /** The background of an element in the three values that a screen has. */
@@ -312,17 +357,55 @@ test('the components follow the values and forms that are picked', async ({ page
   await expect(tokens.locator('.field')).toContainText('--preset https://');
 });
 
+/** Where the name of each part of the wall stands, and which parts lie over each other. */
+function placesOf(wall: Element): { names: Record<string, number>; over: string[] } {
+  const parts = [...wall.shadowRoot!.querySelectorAll('.part')].map((part) => {
+    const { left, right, top } = part.querySelector('.part__name')!.getBoundingClientRect();
+    const boxes = [...part.querySelector('.part__stage')!.children].map((child) =>
+      child.getBoundingClientRect()
+    );
+    return {
+      name: part.getAttribute('aria-label')!,
+      left: Math.min(left, ...boxes.map((box) => box.left)),
+      right: Math.max(right, ...boxes.map((box) => box.right)),
+      top,
+      bottom: Math.max(...boxes.map((box) => box.bottom)),
+    };
+  });
+  const { top } = wall.getBoundingClientRect();
+  return {
+    names: Object.fromEntries(parts.map((part) => [part.name, Math.round(part.top - top)])),
+    over: parts.flatMap((one) =>
+      parts.filter((other) =>
+        other !== one && other.top >= one.top && other.top < one.bottom &&
+        other.left < one.right && other.right > one.left
+      ).map((other) => `${other.name} over ${one.name}`)
+    ),
+  };
+}
+
 test('every form of a component has its own room', async ({ page }) => {
+  // The columns of a desktop are the narrowest here.
+  if (!isPhone(page)) await page.setViewportSize({ width: 1200, height: 900 });
   const components = await openChapter(page, 'components');
-  if (isPhone(page)) await components.getByRole('button', { name: 'Density', exact: true }).click();
-  await components.getByRole('button', { name: 'Comfortable', exact: true }).click();
+  const wall = components.locator('.own__wall');
   const names = components.locator('button.part__name');
   await expect(names).toHaveCount(10);
+  const first = await wall.evaluate(placesOf);
+  if (isPhone(page)) await components.getByRole('button', { name: 'Density', exact: true }).click();
+  await components.getByRole('button', { name: 'Comfortable', exact: true }).click();
+  const places = { ...await wall.evaluate(placesOf), over: [] };
+  // On a phone the parts stand one below the other and take the room that they need.
+  if (!isPhone(page)) expect(places).toEqual(first);
   for (const name of await names.all()) {
     const label = await name.getAttribute('aria-label');
     const count = Number(/of (\d+)/.exec(label!)![1]);
     // A click fails when something lies over the button.
-    for (let form = 1; form <= count; form++) await name.click({ timeout: 3000 });
+    for (let form = 1; form <= count; form++) {
+      await name.click({ timeout: 3000 });
+      // No name moves away from the pointer, and no part reaches the next one.
+      expect(await wall.evaluate(placesOf), `${label}`).toEqual(places);
+    }
     await expect(name).toHaveAttribute('aria-label', label!);
   }
 });
@@ -370,23 +453,27 @@ test('a pick counts before the components have played their example', async ({ p
 });
 
 test('the example plays without moving what follows', async ({ page }) => {
-  // From the top of the page, so the example has not begun.
-  await page.goto('');
-  await page.evaluate(() => document.fonts.ready);
+  const { width, height: windowHeight } = page.viewportSize()!;
   const components = page.locator('#components');
   const command = components.locator('.own__command code');
   const height = () => components.evaluate((section) => section.getBoundingClientRect().height);
-  const before = await height();
-  await expect(async () => {
-    await components.locator('.own__wall').evaluate((wall) => {
-      scrollTo(0, wall.getBoundingClientRect().top + scrollY - 200);
+  for (const size of isPhone(page) ? [width, 480] : [width, 699, 980]) {
+    // From the top of the page, so the example has not begun.
+    await page.setViewportSize({ width: size, height: windowHeight });
+    await page.goto('');
+    await page.evaluate(() => document.fonts.ready);
+    const before = await height();
+    await expect(async () => {
+      await components.locator('.own__wall').evaluate((wall) => {
+        scrollTo(0, wall.getBoundingClientRect().top + scrollY - 200);
+      });
+      await expect(command).toContainText('--primary', { timeout: 1500 });
+    }).toPass();
+    await expect(command).toContainText(/--shadows soft --(chart|dates|buttons)/, {
+      timeout: 10_000,
     });
-    await expect(command).toContainText('--primary', { timeout: 1500 });
-  }).toPass();
-  await expect(command).toContainText(/--shadows soft --(chart|dates|buttons)/, {
-    timeout: 10_000,
-  });
-  expect(await height()).toBe(before);
+    expect(await height(), `${size} px`).toBe(before);
+  }
 });
 
 test('a kind that is picked early is on the screen when the components arrive', async ({ page }) => {
@@ -462,14 +549,41 @@ test('a tool call waits for an approval, and the finder searches the exports', a
   await chat.getByRole('button', { name: 'As a viewer' }).click();
   await expect(badge).toHaveText('Forbidden');
 
+  // The narrowest columns of a phone and of a desktop.
+  await page.setViewportSize({ width: isPhone(page) ? 320 : 900, height: 900 });
   const finder = agents.locator('.finder');
   const results = finder.getByRole('listitem');
   await finder.scrollIntoViewIfNeeded();
   await expect(results.first()).toBeVisible();
   const before = await results.first().textContent();
+  const height = () => finder.evaluate((element) => element.getBoundingClientRect().height);
+  const room = await height();
   await finder.getByRole('button', { name: 'rate limit' }).click();
   await expect(results.first()).not.toHaveText(before!);
   await expect(results.first()).toContainText(/rate/i);
+  expect(await height()).toBe(room);
+  await finder.getByRole('searchbox').fill('encryption');
+  await expect(results).toHaveCount(1);
+  await expect(results).toContainText('No function has this name.');
+  const answer = results.locator('p');
+  expect(await answer.evaluate((p) => p.scrollHeight - p.clientHeight)).toBeLessThanOrEqual(1);
+  expect(await height()).toBe(room);
+
+  // The longest names and addresses are whole, and end above the next result.
+  await finder.getByRole('searchbox').fill('NotificationsPostgresSchema');
+  await expect(results.first()).toContainText('NotificationsPostgresSchema');
+  for (const width of isPhone(page) ? [320, 340, 360, 480] : [900, 1200, 1280, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    const cut = await results.evaluateAll((rows) =>
+      rows.filter((row) => row.getClientRects().length > 0).flatMap((row) =>
+        [...row.querySelectorAll('b, code')].filter((text) =>
+          text.scrollHeight > text.clientHeight + 1 ||
+          text.getBoundingClientRect().bottom > row.getBoundingClientRect().bottom
+        ).map((text) => text.textContent)
+      )
+    );
+    expect(cut, `${width} px`).toEqual([]);
+  }
 });
 
 test('a target shows its commands', async ({ page }) => {

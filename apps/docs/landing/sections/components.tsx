@@ -190,6 +190,7 @@ function DesignTokens(): JSX.Element {
         for your coding agent.
       </PartHead>
       <div class='fig river'>
+        <p class='own__hint'>Press a source to see how its design gets into your project.</p>
         <div class='river__field'>
           <Drawn
             aria-hidden='true'

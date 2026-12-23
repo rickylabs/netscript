@@ -80,7 +80,6 @@ function Part({ name, label, form, wall: { forms, onNext }, children }: {
   useEffect(() => move.current(at), [at]);
   return (
     <section class={`part part--${name}`} aria-label={label}>
-      <div class='part__stage' data-part-theme='' {...THEME}>{children}</div>
       {form
         ? (
           <button
@@ -96,6 +95,7 @@ function Part({ name, label, form, wall: { forms, onNext }, children }: {
           </button>
         )
         : <p class='part__name'>{label}</p>}
+      <div class='part__stage' data-part-theme='' {...THEME}>{children}</div>
     </section>
   );
 }
