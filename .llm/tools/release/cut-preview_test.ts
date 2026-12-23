@@ -2,6 +2,7 @@ import { assert, assertEquals, assertRejects } from '@std/assert';
 import { join } from 'jsr:@std/path@^1.0.0';
 import { cutPreviewRelease, preparePreviewBundle } from './cut-preview.ts';
 import {
+  CROSS_TRAIN_OPTIONAL_GENERATED_OUTPUTS,
   isAllowedPreparedReleaseDiffPath,
   PREVIEW_GENERATED_OUTPUTS,
 } from './generated-outputs.ts';
@@ -43,7 +44,41 @@ Deno.test('every generated package version is refreshed by release preparation',
 });
 
 Deno.test('PREVIEW_GENERATED_OUTPUTS matches PREPARED_RELEASE_GENERATED_OUTPUTS and allowlist covers 100% of discoverPreparedReleaseFiles', async () => {
-  assertEquals(PREVIEW_GENERATED_OUTPUTS, PREPARED_RELEASE_GENERATED_OUTPUTS);
+  const previewSet = new Set(PREVIEW_GENERATED_OUTPUTS);
+  const preparedSet = new Set(PREPARED_RELEASE_GENERATED_OUTPUTS);
+  const optionalSet = new Set(CROSS_TRAIN_OPTIONAL_GENERATED_OUTPUTS);
+  assertEquals(
+    previewSet.size,
+    PREVIEW_GENERATED_OUTPUTS.length,
+    'PREVIEW_GENERATED_OUTPUTS must not contain duplicate paths',
+  );
+  assertEquals(
+    optionalSet.size,
+    CROSS_TRAIN_OPTIONAL_GENERATED_OUTPUTS.length,
+    'CROSS_TRAIN_OPTIONAL_GENERATED_OUTPUTS must not contain duplicate paths',
+  );
+  for (const optionalPath of CROSS_TRAIN_OPTIONAL_GENERATED_OUTPUTS) {
+    assert(
+      previewSet.has(optionalPath),
+      `CROSS_TRAIN_OPTIONAL_GENERATED_OUTPUTS entry must appear in PREVIEW_GENERATED_OUTPUTS: ${optionalPath}`,
+    );
+  }
+  const activePreviewOutputs = PREVIEW_GENERATED_OUTPUTS.filter(
+    (path) => preparedSet.has(path) || !optionalSet.has(path),
+  );
+  assertEquals(activePreviewOutputs, PREPARED_RELEASE_GENERATED_OUTPUTS);
+  for (const extraPath of PREVIEW_GENERATED_OUTPUTS.filter((path) => !preparedSet.has(path))) {
+    assert(
+      optionalSet.has(extraPath),
+      `Undocumented extra path in PREVIEW_GENERATED_OUTPUTS: ${extraPath}`,
+    );
+    await assertRejects(
+      () => Deno.stat(extraPath),
+      Deno.errors.NotFound,
+      undefined,
+      `Cross-train optional path absent from PREPARED_RELEASE_GENERATED_OUTPUTS must not exist on disk: ${extraPath}`,
+    );
+  }
   const root = Deno.cwd().replace(/\\/g, '/');
   const discovered = await discoverPreparedReleaseFiles(Deno.cwd());
   assert(

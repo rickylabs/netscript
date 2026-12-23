@@ -19,6 +19,7 @@ export const PREVIEW_GENERATED_OUTPUTS: readonly string[] = [
   'packages/service/src/primitives/scalar.generated.ts',
   'packages/mcp/src/publish-assets.generated.ts',
   'packages/cli/src/kernel/assets/publish-assets.generated.ts',
+  'packages/ai/src/package-metadata.generated.ts',
   'packages/fresh-ui/src/package-metadata.generated.ts',
   'packages/plugin-sagas-core/src/package-metadata.generated.ts',
   'packages/plugin-streams-core/src/package-metadata.generated.ts',
@@ -31,6 +32,19 @@ export const PREVIEW_GENERATED_OUTPUTS: readonly string[] = [
   'plugins/workers/src/package-metadata.generated.ts',
   'packages/mcp/src/infrastructure/export-surfaces/export-surface-corpus.generated.ts',
   'packages/fresh-ui/src/registry/assets/registry.generated.ts',
+];
+
+/**
+ * Generator-owned outputs present on only one active release train while stable `main` (0.0.x)
+ * and preview `next` (0.1.0) diverge. Enumerating them explicitly preserves byte-identical
+ * `TRUSTED_PREVIEW_PATHS` parity across `main` and `next` while `cut-preview_test.ts` still
+ * rejects any undocumented or live-on-disk orphaned allowlist entry.
+ */
+export const CROSS_TRAIN_OPTIONAL_GENERATED_OUTPUTS: readonly string[] = [
+  // Present on stable `main` (0.0.x); removed on `next` (0.1.0, RFC 0019 W9c #3238).
+  'packages/cli/src/kernel/assets/generated/database/postgres-connection-string.ts.template',
+  // Added on `next` (#3181); pending landing on `main` (#3131).
+  'packages/ai/src/package-metadata.generated.ts',
 ];
 
 /** Check whether a repo-relative path is permitted to change between candidate S and detached release commit R. */
