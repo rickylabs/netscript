@@ -20,6 +20,7 @@ import {
 } from '../data/benchmarks.ts';
 import { type ChartName, drawChart } from '../client/benchmarks/charts.ts';
 import { gridFor } from '../client/benchmarks/race.ts';
+import { pageUrl } from '../links.ts';
 import { ChapterHead, Drawn, Kept, Onward, PickList, Words } from '../parts.tsx';
 
 const us = findStack(measurements, US);
@@ -100,7 +101,12 @@ export function Benchmarks(): JSX.Element {
           <figure class='chart chart--full'>
             <figcaption>
               <h3>The first HTML arrives after {ours.ms.toFixed(1)} ms with Bun</h3>
-              <p id='frames'>{describeFrames(measurements, FIRST_RIVAL)}</p>
+              <p>
+                <span id='frames'>{describeFrames(measurements, FIRST_RIVAL)}</span>{' '}
+                <a class='link' href={pageUrl('/benchmarks/#streaming-ssr-f2')}>
+                  All streaming results
+                </a>
+              </p>
             </figcaption>
             <Drawing name='frames' />
           </figure>
@@ -148,7 +154,8 @@ export function Benchmarks(): JSX.Element {
           <p>
             Each page shows 50 orders from PostgreSQL, on 2 vCPUs. NetScript reads them through
             Drizzle ORM, and Next.js with plain SQL. Next.js renders {count(pages.rival)}{' '}
-            pages per second.
+            pages per second.{' '}
+            <a class='link' href={pageUrl('/benchmarks/#web-ssr-f1')}>All page results</a>
           </p>
         </Chart>
         <Chart name='script' level='h4' title='No JavaScript when nothing needs it'>

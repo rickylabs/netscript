@@ -3,6 +3,7 @@ import { Fragment, type JSX } from 'preact';
 import { processes } from '../client/desktop/processes.ts';
 import { windows } from '../benchmarks.ts';
 import { DESKTOP_LINES } from '../data/desktop.ts';
+import { pageUrl } from '../links.ts';
 import { ChapterHead, Code, CommandTable, Kept, PartHead, Picture } from '../parts.tsx';
 
 const APP = 'Acme Studio';
@@ -152,7 +153,8 @@ function Memory(): JSX.Element {
       <figcaption class='caption'>
         The same app in four windows, with its service, on Linux with 2 vCPUs and without a graphics
         card. Each circle is a process, and together their area is the memory. What processes share
-        counts once.
+        counts once.{' '}
+        <a class='link' href={pageUrl('/benchmarks/#desktop-linux')}>All desktop results</a>
       </figcaption>
     </figure>
   );
