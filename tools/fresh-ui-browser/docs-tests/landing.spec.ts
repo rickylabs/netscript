@@ -217,6 +217,69 @@ test('a theme that does not load leaves the one before', async ({ page }) => {
   errors.splice(0, errors.length, ...others);
 });
 
+/**
+ * The other tests ask for less motion. Chromium 159 crashes the tab when a document in a frame
+ * starts a view transition while something in it fades, so a frame that tries is an error.
+ */
+async function withMotion(page: Page): Promise<void> {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.addInitScript(() => {
+    if (self === top) return;
+    Document.prototype.startViewTransition = () => {
+      throw new Error('A frame starts a view transition.');
+    };
+  });
+}
+
+test('with motion, the views and the themes open without a view transition in a frame', async ({ page }) => {
+  await withMotion(page);
+  const agents = await openChapter(page, 'agents');
+  const views = agents.locator('.views');
+  const frame = agents.locator('iframe');
+  await views.locator('.views__frame').scrollIntoViewIfNeeded();
+  await expect(frame).toHaveAttribute('data-on');
+  for (const view of ['report', 'form', 'app']) {
+    if (view !== 'report') await views.locator(`.words [value=${view}]`).click();
+    await expect(views).toHaveAttribute('data-writing');
+    await expect(views).not.toHaveAttribute('data-writing');
+    const shown = frame.contentFrame().locator(`[data-view=${view}]`);
+    await expect(shown).toBeVisible();
+    // Nothing of the view stays behind its circle.
+    await expect.poll(() =>
+      shown.evaluate((element) => element.getAnimations({ subtree: true }).length)
+    ).toBe(0);
+  }
+
+  const themes = page.locator('#interface').getByRole('group', { name: 'Theme' });
+  await themes.scrollIntoViewIfNeeded();
+  const preview = page.locator('#interface iframe');
+  await expect(preview).toHaveAttribute('data-on');
+  await themes.locator('[value=fluent]').click();
+  await expect(preview.contentFrame().locator('html')).toHaveAttribute('data-preset', 'fluent');
+  await page.locator('[data-scheme-button]').click();
+  await expect(page.locator('html[data-part-changes]')).toHaveCount(0);
+});
+
+test('a press while a theme opens reaches the button below the picture', async ({ page }) => {
+  await withMotion(page);
+  await openChapter(page, 'interface');
+  const themes = page.locator('#interface').getByRole('group', { name: 'Theme' });
+  const preview = page.locator('#interface iframe');
+  await expect(preview).toHaveAttribute('data-on');
+  await themes.evaluate((group) => scrollBy(0, group.getBoundingClientRect().top - 100));
+  await themes.locator('[value=fluent]').click();
+  await page.waitForFunction(() =>
+    document.getAnimations().some(({ effect }) =>
+      (effect as KeyframeEffect).pseudoElement === '::view-transition-new(part)'
+    )
+  );
+  const { x, y, width, height } = (await themes.locator('[value=terminal]').boundingBox())!;
+  await page.mouse.click(x + width / 2, y + height / 2);
+  await expect(themes.locator('[value=terminal]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(preview.contentFrame().locator('html')).toHaveAttribute('data-preset', 'terminal');
+  await expect(page.locator('html[data-part-changes]')).toHaveCount(0);
+});
+
 /** The background of an element in the three values that a screen has. */
 function colorOf(element: Element): number[] {
   const context = document.createElement('canvas').getContext('2d')!;

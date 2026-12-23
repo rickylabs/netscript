@@ -10,7 +10,7 @@ import { onScheme } from '../../../client/theme.ts';
 import type { ThemeId } from '../../data/themes.ts';
 import { readJson } from '../files.ts';
 import { whenNear } from '../motion.ts';
-import { fontsLoaded, isOnScreen, openAsCircle } from '../reveal.ts';
+import { fontsLoaded, isOnScreen, openAsCircle, openElements } from '../reveal.ts';
 import { onThemePick, pickedTheme } from '../theme-choice.ts';
 
 export interface ShowOptions {
@@ -59,10 +59,10 @@ export class ViewFrame {
     this.#view = view;
     this.#part = part;
     if (!this.#ready) return;
-    if (!opens || !isOnScreen(this.#frame)) return this.#update();
+    const added = this.#update();
+    if (!opens || !isOnScreen(this.#frame)) return;
     const { innerWidth, innerHeight } = this.#frame.contentWindow!;
-    const at = [innerWidth * FROM.x, innerHeight * FROM.y] as const;
-    void openAsCircle(this.#page, () => this.#update(), { at });
+    openElements(added, [innerWidth * FROM.x, innerHeight * FROM.y]);
   }
 
   get #page(): Document {
@@ -82,13 +82,21 @@ export class ViewFrame {
     this.#frame.src = this.#frame.dataset.src!;
   }
 
-  #update(): void {
+  /** Show the current view. Returns what was not there before: the view, or pieces of it. */
+  #update(): readonly HTMLElement[] {
+    const added: HTMLElement[] = [];
     for (const view of this.#page.querySelectorAll<HTMLElement>('[data-view]')) {
+      const isNew = view.hidden;
       view.hidden = view.dataset.view !== this.#view;
-      for (const [index, piece] of piecesOf(view).entries()) {
-        piece.style.visibility = this.#part && index > 0 ? 'hidden' : '';
+      const pieces = piecesOf(view);
+      const waiting = pieces.filter(({ style }) => style.visibility === 'hidden');
+      for (const [index, { style }] of pieces.entries()) {
+        style.visibility = this.#part && index > 0 ? 'hidden' : '';
       }
+      if (view.hidden) continue;
+      added.push(...isNew ? [view] : waiting.filter(({ style }) => !style.visibility));
     }
+    return added;
   }
 
   #showScheme(): void {
@@ -144,8 +152,8 @@ export class ViewFrame {
       await fontsLoaded(this.#page);
     };
     if (this.#ready && isOnScreen(this.#frame)) {
-      const { innerWidth } = this.#frame.contentWindow!;
-      return openAsCircle(this.#page, apply, { at: [innerWidth / 2, 0] });
+      const at = [this.#frame.offsetWidth / 2, 0] as const;
+      return openAsCircle(apply, { at, within: this.#frame });
     }
     await apply();
     if (this.#ready) return;
