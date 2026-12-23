@@ -82,7 +82,7 @@
 }
 
 .finance-mono {
-  font-family: var(--ns-font-mono);
+  font-family: var(--ns-font-data, var(--ns-font-mono));
   word-break: break-word;
 }
 
@@ -131,7 +131,7 @@
 
 .finance-field textarea {
   min-height: 7rem;
-  font-family: var(--ns-font-mono);
+  font-family: var(--ns-font-data, var(--ns-font-mono));
 }
 
 .finance-field__error {
@@ -191,7 +191,7 @@
   border-radius: var(--ns-radius-md);
   background: var(--ns-muted);
   color: var(--ns-fg);
-  font-family: var(--ns-font-mono);
+  font-family: var(--ns-font-data, var(--ns-font-mono));
   overflow-x: auto;
   max-width: 100%;
 }

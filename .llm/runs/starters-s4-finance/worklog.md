@@ -123,3 +123,12 @@
   - `deno check --unstable-kv .llm/tools/generate-cli-assets-barrel.ts packages/cli/e2e/tests/application/readme-command_test.ts <all changed TS files>` — **PASS (`0` errors)**.
   - All 6 CI test shards (`shard 1..6`: 230, 339, 342, 343, 343, 343 modules) via `deno test --no-run --allow-all` — **PASS (`6/6`, exit `0`)**.
   - `deno task check:assets-barrel && deno task quality:cli && deno task quality:gate && deno task publish:dry-run` — **PASS (exit `0`)**.
+
+## 2026-12-23 — Hosted CI Repair (`finance.css.template` Fresh UI `--ns-font-data` Token Policy)
+- Hosted CI on `a65cdc1` passed all 2 required checks (`ci/close-gate`, `Code quality`), `ci/quality`, `check-test-shard (check|browser|test-1|test-3|test-4|test-5)`, all 3 `Command PostgreSQL conformance` jobs (including live PG 18 finance), `desktop-native-linux`, `scaffold-static`, `scaffold-runtime`, and `scaffold-runtime-drizzle`.
+- Both `check-test-shard (test-2)` (`2088/2089`) and `fresh-ui-quality` (`1245/1246`) failed on the single same token-policy guard (`packages/fresh-ui/tests/tokens/label-case.test.ts`): `.finance-mono`, `.finance-field textarea`, and `.finance-code-block` in `packages/cli/src/kernel/assets/starters/finance/app/finance.css.template` referenced `var(--ns-font-mono)` directly instead of the theme data-font token `var(--ns-font-data, var(--ns-font-mono))`.
+- **Fix:** Switched those 3 selectors in `finance.css.template` to `font-family: var(--ns-font-data, var(--ns-font-mono));` and regenerated `embedded.generated.ts`.
+- **Verification:**
+  - `cd packages/fresh-ui && deno test --allow-read --allow-write --allow-run --allow-env --lock=deno.lock --frozen --unstable-kv tests/tokens/label-case.test.ts` — **PASS (`8 passed | 0 failed`)**.
+  - `deno task check:assets-barrel && deno task check:publish-assets && deno task check:aspire-version-parity && deno task quality:cli` — **PASS (exit `0`)**.
+  - `deno test -A packages/cli/tests/starters/finance/finance_starter_test.ts` — **PASS (`1 passed | 0 failed`)**.
