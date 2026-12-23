@@ -4,6 +4,7 @@ import { close, createIndex } from 'pagefind';
 import { join } from '@std/path';
 import type { Reference } from '../reference/types.ts';
 import type { Hit } from '../client/rank.ts';
+import { DESCRIPTION } from '../landing/page.ts';
 import { checkStudy } from './search-study.ts';
 
 // Vocabulary readers use for tasks whose title uses different words.
@@ -30,7 +31,8 @@ export function manifestEntries(manifest: DocsSiteManifest, reference: Reference
   const url = (path: string) => resolveDocsUrl(manifest.baseUrl, path);
   const lanes = new Map(manifest.navigation.navLanes.map((l) => [l.id, l.label]));
   for (const page of manifest.pages) {
-    if (page.indexingPolicy !== 'index') continue;
+    // The landing page has replaced the article at `/`.
+    if (page.indexingPolicy !== 'index' || page.logicalUrl === '/') continue;
     const key = page.logicalUrl.slice(1, -1);
     const common = {
       page: page.title,
@@ -83,15 +85,19 @@ export function manifestEntries(manifest: DocsSiteManifest, reference: Reference
     }
   }
   for (
-    const [path, title] of [['explore', 'System Explorer'], ['benchmarks', 'NetScript benchmarks']]
+    const [path, title, summary = title] of [
+      ['/', 'NetScript', DESCRIPTION],
+      ['/explore/', 'System Explorer'],
+      ['/benchmarks/', 'NetScript benchmarks'],
+    ]
   ) {
     hits.push({
       kind: 'Title',
       name: title,
       page: title,
       scope: lanes.get('concepts')!,
-      url: url('/' + path + '/'),
-      summary: title,
+      url: url(path),
+      summary,
     });
   }
   return hits;

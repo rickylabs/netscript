@@ -9,7 +9,7 @@
     "dev": "deno run -A tasks/dev.ts",
     "build": "deno run -A tasks/build.ts",
     "reference": "deno run -A tasks/reference.ts",
-    "check": "deno check --unstable-kv main.ts client.ts vite.config.ts routes islands components client content reference tasks tests",
+    "check": "deno check --unstable-kv main.ts client.ts vite.config.ts routes islands components client content landing/*.ts* landing/client landing/data landing/sections reference tasks tests",
     "lint": "deno lint",
     "fmt:check": "deno fmt --check",
     "test": "deno test --allow-read --allow-write --allow-env --allow-net=127.0.0.1 --allow-run=deno tests",

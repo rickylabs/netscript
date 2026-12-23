@@ -26,8 +26,12 @@ export async function expectSquareCorners(page: Page): Promise<void> {
   expect(rounded, page.url() + ' at ' + page.viewportSize()?.width + 'px').toEqual([]);
 }
 
-export async function expectAccessible(page: Page): Promise<void> {
-  const { violations } = await new AxeBuilder({ page }).analyze();
+/** `adjust` leaves out what axe can't judge on this page. */
+export async function expectAccessible(
+  page: Page,
+  adjust = (axe: AxeBuilder): AxeBuilder => axe,
+): Promise<void> {
+  const { violations } = await adjust(new AxeBuilder({ page })).analyze();
   expect(
     violations.map(({ id, nodes }) => ({ id, targets: nodes.map(({ target }) => target) })),
   ).toEqual([]);
@@ -36,6 +40,8 @@ export async function expectAccessible(page: Page): Promise<void> {
 const port = Number(process.env.DOCS_BROWSER_PORT || 4179) + 1;
 export const preview = process.env.DOCUMENTATION_BASE_URL ||
   `http://127.0.0.1:${port}/netscript/next/`;
+/** An article with three code tabs. */
+export const TABS_ARTICLE = 'data-persistence/how-to/use-a-second-database/';
 export async function setPreviewSize({ page }: { page: Page }) {
   const mobile = page.viewportSize()!.width < 768;
   await page.setViewportSize({ width: mobile ? 390 : 1440, height: mobile ? 844 : 900 });

@@ -1,0 +1,198 @@
+/* Deployment: the targets, and the machines of the picked one. */
+.deploy {
+  display: grid;
+  grid-template-columns: repeat(12, 1fr);
+  gap: 0 var(--gut);
+  align-items: start;
+}
+
+.deploy__targets {
+  position: relative;
+  grid-column: 1 / span 4;
+  display: grid;
+  border-top: 1px solid var(--edge);
+  padding-top: 8px;
+}
+
+.deploy__targets button {
+  position: relative;
+  justify-self: start;
+  min-height: 46px;
+  font-weight: 500;
+  font-size: clamp(21px, 1.8vw, 27px);
+  line-height: 34px;
+  letter-spacing: -.026em;
+  color: var(--subtle);
+  white-space: nowrap;
+  padding-left: 24px;
+  transition: color .18s var(--curve);
+  touch-action: manipulation;
+}
+
+.deploy__targets [aria-pressed=true] {
+  color: var(--ink);
+}
+
+@media (hover: hover) {
+  .deploy__targets button:hover {
+    color: var(--ink);
+  }
+}
+
+.deploy__target {
+  grid-column: 6 / -1;
+  border-top: 1px solid var(--edge);
+  padding-top: 18px;
+}
+
+.deploy__text {
+  display: block;
+  font-size: clamp(20px, 1.7vw, 24px);
+  line-height: 1.4;
+  letter-spacing: -.018em;
+  max-width: 29em;
+  min-height: 2.8em;
+  text-wrap: pretty;
+}
+
+/* A skin is a machine, and a body in it is a process. */
+.machines {
+  margin-top: 32px;
+}
+
+.machines .machine {
+  fill: var(--hover);
+}
+
+.machines .own {
+  fill: var(--ink);
+}
+
+.machines .infra {
+  fill: var(--bar);
+}
+
+.machines .ring {
+  fill: var(--hover);
+}
+
+.machines .ring--out {
+  fill: var(--canvas);
+}
+
+.machines text {
+  font: 500 17px var(--sans);
+  letter-spacing: -.02em;
+  text-anchor: middle;
+}
+
+.machines .in {
+  fill: var(--on-ink);
+}
+
+.machines .on {
+  fill: var(--ink);
+}
+
+.machines .kind {
+  font-weight: 400;
+  font-size: 15px;
+  letter-spacing: -.005em;
+  fill: var(--muted);
+}
+
+.deploy .field {
+  height: 52px;
+  margin-top: 32px;
+}
+
+.deploy__verbs.mono {
+  --fs: 15px;
+  gap: 0 26px;
+  margin-top: 10px;
+}
+
+.deploy__verbs button {
+  position: relative;
+  min-width: 46px;
+  padding-inline: 13px;
+  margin-inline: -13px;
+  font-family: inherit;
+  font-weight: 400!important;
+  letter-spacing: -.01em!important;
+}
+
+@media (max-width: 899px) {
+  .deploy {
+    display: block;
+  }
+
+  .deploy__targets {
+    grid-template-columns: 1fr 1fr;
+    gap: 0 8px;
+    padding: 4px 0;
+  }
+
+  .deploy__targets button {
+    font-size: 18px;
+    min-height: 44px;
+  }
+
+  .deploy__targets button:nth-child(n+9) {
+    grid-column: 1 / -1;
+  }
+
+  .deploy__targets button {
+    padding-left: 18px;
+  }
+
+  .deploy__target {
+    margin-top: 22px;
+  }
+
+  .deploy__text {
+    min-height: 4.2em;
+  }
+
+  .machines {
+    margin-top: 24px;
+  }
+
+  .machines text {
+    font-size: 15px;
+  }
+
+  .machines .long {
+    font-size: 13.5px;
+  }
+
+  .machines .kind {
+    font-size: 13.5px;
+    letter-spacing: -.02em;
+  }
+
+  .deploy .field {
+    height: auto;
+    min-height: 52px;
+    margin-top: 30px;
+  }
+
+  .deploy .field code {
+    font-size: 12.5px;
+    letter-spacing: -.04em;
+    padding-left: 14px;
+  }
+
+  .deploy__verbs.mono {
+    gap: 0 28px;
+  }
+}
+
+@media (max-width: 359px) {
+  .deploy__targets button {
+    font-size: 16px;
+    line-height: 20px;
+    white-space: normal;
+    text-align: left;
+  }
+}

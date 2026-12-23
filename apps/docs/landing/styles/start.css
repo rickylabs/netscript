@@ -1,0 +1,105 @@
+/* Start: one command, and a picture of the app that it creates. */
+.starter .paper-set {
+  position: absolute;
+  right: 0;
+  top: clamp(6px, 1.3vw, 22px);
+}
+
+.starter .words {
+  --fs: clamp(34px, 4.4vw, 66px);
+}
+
+.starter__command {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  margin: 32px 0 36px;
+}
+
+.starter__command .field {
+  height: 52px;
+  width: min(100%, 640px);
+}
+
+.starter__view {
+  position: relative;
+  aspect-ratio: 1296/955;
+  overflow: hidden;
+  background: var(--well);
+}
+
+.starter__view img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 0 0;
+}
+
+.starter__view > div {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity 0s .4s;
+}
+
+.starter__view > [data-on] {
+  opacity: 1;
+  transition: opacity .4s var(--curve);
+  z-index: 1;
+}
+
+@media (max-width: 899px) {
+  .starter__command {
+    display: block;
+    margin: 20px 0 24px;
+  }
+
+  .starter__command .btn {
+    margin: 16px 0 7px 7px;
+    width: calc(100% - 7px);
+  }
+
+  .starter__command .field code {
+    font-size: 12px;
+    letter-spacing: -.045em;
+    padding-left: 12px;
+  }
+
+  .starter__view {
+    aspect-ratio: 390/834;
+    margin-inline: calc(-1 * var(--m));
+    border-inline: 0;
+  }
+
+  .starter__command .field {
+    height: auto;
+    min-height: 60px;
+  }
+
+  .starter__command .field code {
+    white-space: normal;
+    line-height: 19px;
+    padding-block: 10px;
+  }
+
+  .starter .paper-set {
+    position: relative;
+    top: auto;
+    right: auto;
+    margin: 0 0 20px;
+  }
+}
+
+@media (max-width: 599px) {
+  .starter .words {
+    --fs: min(34px, 7.1vw);
+    gap: 2px 4.4vw;
+  }
+}
+
+/* The picture for the scheme of the page. */
+[data-scheme='dark'] picture[data-for='light'],
+:root:not([data-scheme='dark']) picture[data-for='dark'] {
+  display: none;
+}

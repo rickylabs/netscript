@@ -1,0 +1,20 @@
+/** The chapters in the order of the page. The header lists them, and shows the current one. */
+export const CHAPTERS = [
+  ['why', 'Why NetScript'],
+  ['levels', 'Architecture'],
+  ['contracts', 'Contracts'],
+  ['client', 'Client'],
+  ['pages', 'Pages'],
+  ['interface', 'Interface'],
+  ['jobs', 'Background jobs'],
+  ['live', 'Live data'],
+  ['sign-in', 'Authentication'],
+  ['agents', 'AI agents'],
+  ['plugins', 'Plugins'],
+  ['trace', 'Traces'],
+  ['deploy', 'Deployment'],
+  ['benchmarks', 'Benchmarks'],
+  ['parts', 'What is included'],
+  ['start', 'Start'],
+  ['desktop', 'Desktop'],
+] as const;

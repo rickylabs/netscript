@@ -1,0 +1,347 @@
+import { expect, type Locator, type Page, test } from '@playwright/test';
+import { expectAccessible, preview, setPreviewSize } from './documentation-checks.ts';
+
+test.use({ baseURL: preview });
+
+const errors: string[] = [];
+test.beforeEach(async ({ page }) => {
+  await setPreviewSize({ page });
+  errors.length = 0;
+  page.on('pageerror', ({ message }) => errors.push(message));
+  page.on('console', (message) => {
+    if (message.type() === 'error') errors.push(message.text());
+  });
+  page.on('response', (response) => {
+    if (
+      response.url().startsWith(new URL(preview).origin) &&
+      response.status() >= 400
+    ) {
+      errors.push(`${response.status()} ${response.url()}`);
+    }
+  });
+});
+test.afterEach(() => expect(errors).toEqual([]));
+
+const isPhone = (page: Page) => page.viewportSize()!.width < 768;
+
+/** The chapters with a script. */
+const CHAPTERS = 15;
+const startedChapters = (page: Page) => page.locator('main section[data-ready]');
+
+/** Open the page and wait until the script of the chapter runs. */
+async function openChapter(page: Page, id: string): Promise<Locator> {
+  await page.goto(`./#${id}`);
+  const chapter = page.locator(`#${id}`);
+  await expect(chapter).toHaveAttribute('data-ready');
+  return chapter;
+}
+
+test('every chapter starts, fits the screen and is accessible', async ({ page }) => {
+  await page.goto('');
+  const chapters = await page.locator('main section[id]').evaluateAll((all) =>
+    all.map(({ id }) => id)
+  );
+  for (const id of chapters) {
+    await page.locator(`#${id}`).scrollIntoViewIfNeeded();
+  }
+  await expect(startedChapters(page)).toHaveCount(CHAPTERS);
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+  ).toBe(true);
+  await expectAccessible(page, (axe) =>
+    axe
+      // The mark behind the picked half of a switch is a drawing, and axe sees the colour around it.
+      .exclude('.toggle [aria-pressed=true]')
+      // The next check has this rule for the page alone.
+      .disableRules('landmark-unique'));
+  // The app in a frame has a header of its own.
+  await expectAccessible(
+    page,
+    (axe) => axe.exclude('iframe').withRules('landmark-unique'),
+  );
+});
+
+test('the page keeps its height when the scripts arrive', async ({ page, browser }) => {
+  const heights = (view: Page) =>
+    view.locator('main section[id]').evaluateAll((all) =>
+      all.map((section) => `${section.id} ${Math.round(section.getBoundingClientRect().height)}`)
+    );
+  await page.goto('');
+  await expect(startedChapters(page)).toHaveCount(CHAPTERS);
+
+  const context = await browser.newContext({
+    baseURL: preview,
+    viewport: page.viewportSize(),
+  });
+  await context.route('**/*.js', (route) => route.abort());
+  const early = await context.newPage();
+  await early.goto('');
+  for (const view of [page, early]) {
+    await view.evaluate(() => document.fonts.ready);
+  }
+  expect(await heights(early)).toEqual(await heights(page));
+  await context.close();
+});
+
+test('without scripts the page has its text, its charts and a picture of the system', async ({ page, browser }) => {
+  const context = await browser.newContext({
+    baseURL: preview,
+    viewport: page.viewportSize(),
+    javaScriptEnabled: false,
+  });
+  const still = await context.newPage();
+  await still.goto('');
+  await expect(
+    still.getByRole('img', { name: /^A web app, services, a worker/ }),
+  ).toBeVisible();
+  await expect(still.locator('#benchmarks [data-chart]').first()).toBeVisible();
+  await expect(still.locator('#agents')).toContainText('Jonas');
+  await context.close();
+});
+
+test('the header leads to a chapter and names it', async ({ page }) => {
+  await page.goto('');
+  if (isPhone(page)) await page.getByRole('button', { name: 'Menu' }).click();
+  else {
+    await page.locator('#jobs').scrollIntoViewIfNeeded();
+    await page.locator('.bar .where').click();
+  }
+  const link = page.locator('.toc a[href$="#deploy"]');
+  await link.click();
+  await expect(link).toBeHidden();
+  await expect(page.locator('#deploy h2')).toBeInViewport();
+  await expect(page.locator('.bar .where')).toHaveText(/Deployment/);
+});
+
+test('search opens from the keyboard and finds a guide', async ({ page }) => {
+  await page.goto('');
+  await page.keyboard.press('Control+k');
+  const search = page.getByRole('dialog');
+  await search.getByRole('combobox', { name: 'Search documentation' }).fill(
+    'background jobs',
+  );
+  await expect(search.getByRole('listbox').getByRole('option').first())
+    .toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(search).toBeHidden();
+});
+
+test('the system grows, and its parts answer to the keyboard', async ({ page }) => {
+  await page.goto('');
+  const system = page.locator('#net');
+  const said = system.locator('.net__say');
+  const parts = system.locator('.net__in').getByRole('button');
+  await expect(parts.first()).toBeVisible();
+  await system.getByRole('button', { name: 'Cluster' }).click();
+  await expect(said).toHaveText(/as many copies as they need/);
+
+  const before = await said.textContent();
+  await parts.first().focus();
+  await page.keyboard.press('Enter');
+  await expect(said).not.toHaveText(before!);
+
+  // The keys still work after the visitor has drawn the scale.
+  const { x, y, width, height } = (await system.locator('.net__bar').boundingBox())!;
+  await page.mouse.move(x + width - 12, y + height / 2);
+  await page.mouse.down();
+  await page.mouse.move(x + 20, y + height / 2, { steps: 4 });
+  await page.mouse.up();
+  const app = system.getByRole('button', { name: 'One app' });
+  await expect(app).toHaveAttribute('aria-pressed', 'true');
+  await system.getByRole('button', { name: 'Cluster' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(app).toHaveAttribute('aria-pressed', 'false');
+});
+
+test('a theme that is picked while another one loads is the theme of every window', async ({ page }) => {
+  let release = () => {};
+  const picked = new Promise<void>((resolve) => release = resolve);
+  await page.route('**/assets/fresh-ui/presets/*.css', async (route) => {
+    await picked;
+    await route.continue();
+  });
+  const agents = await openChapter(page, 'agents');
+  const loading = page.waitForRequest('**/assets/fresh-ui/presets/*.css');
+  await agents.locator('.views').scrollIntoViewIfNeeded();
+  await loading;
+
+  const themes = page.locator('#interface').getByRole('group', { name: 'Theme' });
+  await expect(page.locator('#interface')).toHaveAttribute('data-ready');
+  /** Pick two themes at once. Every window ends with the second one. */
+  const pickTwo = async (first: number, second: number, then = () => {}) => {
+    const theme = await themes.evaluate((group, picks) => {
+      const buttons = group.querySelectorAll('button');
+      for (const index of picks) buttons[index].click();
+      return buttons[picks[1]].value;
+    }, [first, second]);
+    then();
+    for (const chapter of ['#agents', '#interface']) {
+      const frame = page.locator(`${chapter} iframe`);
+      await frame.scrollIntoViewIfNeeded();
+      await expect(frame).toHaveAttribute('data-on');
+      await expect(frame.contentFrame().locator('html')).toHaveAttribute('data-preset', theme);
+    }
+  };
+  await pickTwo(1, 3, release);
+  // Now both windows are open, and their files come from the cache or the network.
+  await pickTwo(4, 0);
+});
+
+test('a theme that does not load leaves the one before', async ({ page }) => {
+  let release = () => {};
+  const picked = new Promise<void>((resolve) => release = resolve);
+  const themes = page.locator('#interface').getByRole('group', { name: 'Theme' });
+  await page.route('**/assets/fresh-ui/presets/*.css', async (route) => {
+    await picked;
+    await (route.request().url().endsWith('/brutal.css') ? route.abort() : route.continue());
+  });
+  const agents = await openChapter(page, 'agents');
+  const loading = page.waitForRequest('**/assets/fresh-ui/presets/*.css');
+  await agents.locator('.views').scrollIntoViewIfNeeded();
+  await loading;
+  await expect(page.locator('#interface')).toHaveAttribute('data-ready');
+  const first = await themes.locator('[aria-pressed=true]').getAttribute('value');
+
+  await themes.locator('[value=brutal]').click();
+  release();
+  const frame = agents.locator('iframe');
+  await expect(frame).toHaveAttribute('data-on');
+  await expect(frame.contentFrame().locator('html')).toHaveAttribute('data-preset', first!);
+
+  await themes.locator('[value=fluent]').click();
+  await expect(frame.contentFrame().locator('html')).toHaveAttribute('data-preset', 'fluent');
+
+  // The console names the file that is missing, and nothing else is wrong.
+  expect(errors.join()).toContain('brutal');
+  const others = errors.filter((error) => !/brutal|ERR_FAILED/.test(error));
+  errors.splice(0, errors.length, ...others);
+});
+
+test('the arrow keys go through the types of a sample, also when it is folded', async ({ page }) => {
+  const client = await openChapter(page, 'client');
+  const code = client.locator('.rename pre.code').first();
+  await code.focus();
+  const names = await code.locator('[data-type]').count();
+  for (let step = 0; step < names; step++) {
+    await page.keyboard.press('ArrowRight');
+  }
+  await expect(page.getByRole('tooltip')).toBeVisible();
+});
+
+test('jobs, commands and the stream of changes answer to their buttons', async ({ page }) => {
+  const jobs = await openChapter(page, 'jobs');
+  const news = jobs.locator('.timeline__controls p');
+  const first = await news.textContent();
+  await jobs.getByRole('button', { name: 'Enqueue a job' }).click();
+  await expect(news).not.toHaveText(first!);
+
+  const command = jobs.locator('.command');
+  await command.getByRole('button', { name: 'Same request again' }).click();
+  await expect(command.locator('.command__writes')).toContainText(
+    'nothing to write',
+  );
+  await jobs.getByRole('tab', { name: 'Webhook' }).click();
+  await expect(jobs.getByRole('tabpanel')).toBeVisible();
+
+  const live = await openChapter(page, 'live');
+  await live.getByRole('button', { name: 'Start the stream' }).click();
+  await expect(live.locator('.live__controls p')).toHaveText(
+    /Everyone has every commit/,
+  );
+  await live.getByRole('button', { name: 'Stop the stream' }).click();
+  await live.getByRole('button', { name: 'Change a row' }).click();
+  await expect(live.locator('.live__controls p')).toHaveText(
+    /stays in the log/,
+  );
+});
+
+test('a tool call waits for an approval, and the finder searches the exports', async ({ page }) => {
+  const agents = await openChapter(page, 'agents');
+  const chat = agents.locator('.chat');
+  const badge = chat.locator('.badge');
+  await chat.getByRole('button', { name: 'As an admin' }).click();
+  await expect(badge).toHaveText('Waiting');
+  await chat.getByRole('button', { name: 'Approve' }).click();
+  await expect(badge).toHaveText('Done');
+  await chat.getByRole('button', { name: 'As a viewer' }).click();
+  await expect(badge).toHaveText('Forbidden');
+
+  const finder = agents.locator('.finder');
+  const results = finder.getByRole('listitem');
+  await finder.scrollIntoViewIfNeeded();
+  await expect(results.first()).toBeVisible();
+  const before = await results.first().textContent();
+  await finder.getByRole('button', { name: 'rate limit' }).click();
+  await expect(results.first()).not.toHaveText(before!);
+  await expect(results.first()).toContainText(/rate/i);
+});
+
+test('a target shows its commands', async ({ page }) => {
+  const deploy = await openChapter(page, 'deploy');
+  const command = deploy.locator('.field code').first();
+  await deploy.getByRole('button', { name: 'Windows server' }).click();
+  await expect(command).toContainText('install');
+  await deploy.getByRole('group', { name: 'Commands' }).getByRole('button', {
+    name: 'logs',
+  })
+    .click();
+  await expect(command).toContainText('logs');
+});
+
+test('every chart compares with the picked rival', async ({ page }) => {
+  const benchmarks = await openChapter(page, 'benchmarks');
+  const compared = benchmarks.locator('.compared');
+  // A rival is an entry of a list on a phone and a word on a wide screen.
+  const rivals = compared.locator('.rival');
+  if (isPhone(page)) await rivals.getByRole('combobox').selectOption('Rails');
+  else await rivals.getByRole('button', { name: 'Rails', exact: true }).click();
+  await expect(compared.locator('#factor')).toBeVisible();
+  for (const id of ['race', 'load', 'restart']) {
+    await expect(compared.locator(`#${id}`)).toBeVisible();
+  }
+  for (const chart of await compared.locator('figure').all()) {
+    await expect(chart).toContainText('Rails');
+  }
+  await expect(benchmarks.locator('#all-results')).toHaveAttribute(
+    'href',
+    /vs=rails/,
+  );
+});
+
+test('the comparison answers for the picked feature and framework', async ({ page }) => {
+  const parts = await openChapter(page, 'parts');
+  const matrix = parts.locator('.matrix');
+  const answers = matrix.locator('.matrix__answers');
+  const feature = matrix.locator('tbody tr').nth(5);
+  const name = await feature.locator('.matrix__feature').textContent();
+  if (isPhone(page)) {
+    await matrix.getByRole('combobox').selectOption('Laravel');
+    await feature.locator('.matrix__feature').click();
+  } else await feature.getByRole('button', { name: /^Laravel,/ }).click();
+  await expect(answers.locator('.matrix__question b')).toHaveText(name!);
+  await expect(answers).toContainText('Laravel');
+  await expect(answers.getByRole('link', { name: 'Source' })).toHaveAttribute(
+    'href',
+    /^https:/,
+  );
+});
+
+test('a starter and the desktop window answer to their buttons', async ({ page }) => {
+  const start = await openChapter(page, 'start');
+  await start.getByRole('tab').first().focus();
+  await page.keyboard.press('ArrowRight');
+  const second = start.getByRole('tab').nth(1);
+  await expect(second).toHaveAttribute('aria-selected', 'true');
+  await expect(start.locator('[data-starter]')).toHaveText(
+    (await second.getAttribute('value'))!,
+  );
+
+  const desktop = await openChapter(page, 'desktop');
+  await desktop.getByRole('button', { name: 'Restart now' }).click();
+  await expect(desktop.locator('.window__update')).toBeHidden();
+  await desktop.getByRole('button', { name: 'Close the window' }).click();
+  const open = desktop.getByRole('button', { name: /^Open / });
+  await expect(open).toBeFocused();
+  await open.click();
+  await expect(desktop.locator('.window')).toBeVisible();
+});

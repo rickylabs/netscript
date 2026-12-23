@@ -1,0 +1,216 @@
+/* Live data: the log, its receivers and an open page. */
+.live {
+  display: grid;
+  grid-template-columns: repeat(12, 1fr);
+  gap: 0 var(--gut);
+  align-items: start;
+}
+
+.live {
+  position: relative;
+}
+
+/* The log is one strand. The receivers are the bodies that hang on it. */
+.live > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.live > svg .dark,
+.live > svg .dark :is(path, circle) {
+  fill: var(--ink);
+}
+
+.live > svg .dark > :is(path, circle) {
+  transition: fill .3s var(--curve);
+}
+
+.live > svg .pale {
+  fill: var(--bar);
+}
+
+.live > svg [data-down] > :is(path, circle) {
+  fill: var(--fail);
+}
+
+.live > svg [data-down] text {
+  fill: #fff;
+}
+
+.live > svg text {
+  font: 500 17px/1 var(--sans);
+  letter-spacing: -.02em;
+  fill: var(--on-ink);
+}
+
+.live > svg .drops path {
+  fill: var(--ink);
+}
+
+.live > svg .drops circle {
+  fill: var(--sig);
+}
+
+.log {
+  grid-column: 1 / span 8;
+}
+
+.log__title {
+  font-size: 15px;
+  line-height: 22px;
+  color: var(--muted);
+  padding-bottom: 8px;
+}
+
+.log ol {
+  position: relative;
+  height: var(--height, 336px);
+}
+
+.log li {
+  position: absolute;
+  left: 0;
+  top: -14px;
+  width: var(--text);
+  text-align: right;
+  font-size: clamp(12.5px, .95vw, 14.5px);
+  line-height: 28px;
+  letter-spacing: -.035em;
+  white-space: nowrap;
+}
+
+.log li code {
+  color: var(--ink);
+  transition: color .4s var(--curve);
+}
+
+.log li[data-done] code {
+  color: var(--subtle);
+}
+
+.open {
+  grid-column: 9 / -1;
+  margin-left: clamp(0px, 2.4vw, 36px);
+  background: var(--plate);
+  padding: 22px 26px 14px;
+  --d: 10px;
+  --bw: 0px;
+  --sl: var(--slab-l);
+  --sb: var(--slab-b);
+}
+
+.open__title {
+  font-size: 15px;
+  line-height: 22px;
+  color: var(--muted);
+  padding-bottom: 12px;
+}
+
+.open ul {
+  min-height: 270px;
+}
+
+.open li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  height: 54px;
+  border-top: 1px solid var(--line);
+  font-size: 18px;
+  line-height: 26px;
+  letter-spacing: -.01em;
+}
+
+.open li b {
+  font-weight: 500;
+}
+
+.open li span {
+  color: var(--muted);
+  padding: 2px 11px;
+  margin-right: -11px;
+  border-radius: var(--pill);
+  transition: background .9s var(--curve), color .3s var(--curve);
+}
+
+.open li[data-new] span {
+  background: var(--sig);
+  color: #000;
+  transition: none;
+}
+
+.live__controls {
+  grid-column: 1 / -1;
+  display: flex;
+  gap: 16px 20px;
+  align-items: center;
+  margin-top: 44px;
+}
+
+.live__controls p {
+  flex: 1;
+  font-size: 17px;
+  line-height: 26px;
+  color: var(--muted);
+  padding-left: clamp(0px, 1.6vw, 24px);
+  min-height: 52px;
+  text-wrap: pretty;
+}
+
+@media (max-width: 899px) {
+  .live {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .log__title {
+    font-size: 14px;
+    padding-bottom: 4px;
+  }
+
+  .log ol {
+    height: var(--height, 250px);
+  }
+
+  .log li {
+    font-size: 13.5px;
+  }
+
+  .live > svg text {
+    font-size: 14.5px;
+  }
+
+  .open {
+    margin: 40px 0 0 12px;
+    padding: 16px 18px 8px;
+    --d: 9px;
+  }
+
+  .open ul {
+    min-height: 216px;
+  }
+
+  .live__controls {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    margin-top: 40px;
+  }
+
+  .live__controls p {
+    grid-column: 1 / -1;
+    padding: 0;
+    font-size: 16px;
+    line-height: 25px;
+    min-height: 75px;
+  }
+
+  .live__controls .btn {
+    padding: 0 6px;
+  }
+}

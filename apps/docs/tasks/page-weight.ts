@@ -13,6 +13,8 @@ export interface PageWeight {
 /** The limits of a page in KB. A script that the page imports later does not count. */
 export const PAGE_LIMITS: PageWeight = { scripts: 40, styles: 12, fonts: 80 };
 
+/** The first page shows every part of the framework, so it has more styles than an article. */
+export const LANDING_LIMITS: PageWeight = { ...PAGE_LIMITS, styles: 24 };
 export const BENCHMARK_LIMITS: PageWeight = { ...PAGE_LIMITS, scripts: 60 };
 export const DATA_LIMIT_KB = 20;
 
@@ -53,11 +55,17 @@ export async function weighPage(dist: string, page: string, baseUrl: string): Pr
   return weight;
 }
 
+/** The limits of a built page. `page` is its path in `dist`. */
+export function limitsOf(page: string): PageWeight {
+  if (page === 'index.html') return LANDING_LIMITS;
+  return page === join('benchmarks', 'index.html') ? BENCHMARK_LIMITS : PAGE_LIMITS;
+}
+
 /** Throw when a page loads more than its limits allow. */
 export function assertPageWeight(
   page: string,
   weight: PageWeight,
-  limits: PageWeight = page === join('benchmarks', 'index.html') ? BENCHMARK_LIMITS : PAGE_LIMITS,
+  limits: PageWeight = limitsOf(page),
 ): void {
   for (const part of ['scripts', 'styles', 'fonts'] as const) {
     if (weight[part] <= limits[part] * 1024) continue;

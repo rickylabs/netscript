@@ -1,0 +1,184 @@
+/* The colours of the landing page. The dark scheme is designed on its own: it is not the light one turned around. */
+
+/* `paper` and `night` give a card the light or the dark scheme, whatever the page has. */
+:root,
+.paper,
+[data-scheme='dark'] .inked {
+  --ink: #17181b;
+  --muted: #50545b;
+  --subtle: #5b6067;
+  --faint: #8a9095;
+  --canvas: #f9f9f8;
+  --plate: #fff;
+  --well: #f1f1ef;
+  --hover: #ececea;
+  --track: #e3e4e1;
+  --line: #dcddd9;
+  --edge: #b4b8b9;
+  --control: #85898f;
+  --on-ink: #fff;
+  --ink-hover: #2c2e32;
+  --side-l: #7c8188;
+  --side-b: #b1b5b8;
+  --solid: #000;
+  --solid-line: transparent;
+  --sig: #f54b1b;
+  --ok: #00644e;
+  --ok-soft: #e3f1ec;
+  --err: #b9213c;
+  --err-soft: #fbe9ec;
+  --fail: #b9213c;
+  --kw: #7c40ad;
+  --ty: #085c9a;
+  --st: #086246;
+  --nu: #845206;
+  --co: #6a6f76;
+  --pu: #494e59;
+  --bar: #ccd0cf;
+  --slab-l: var(--ink);
+  --slab-b: var(--ink);
+  --sheet: #edeeeb;
+  --page: #fff;
+  --deep: #e2e4e0;
+  --blue: #1f6fd0;
+  --gold: #b98500;
+}
+
+[data-scheme='dark'],
+.night,
+.inked {
+  --ink: #f4f4f2;
+  --muted: #bfc3ca;
+  --subtle: #9aa1ab;
+  --faint: #7d8590;
+  --canvas: #121416;
+  --plate: #1d2125;
+  --well: #0b0c0e;
+  --hover: #2a2f34;
+  --track: #262b30;
+  --line: #2a2f34;
+  --edge: #4a5158;
+  --control: #737a84;
+  --on-ink: #0d0e10;
+  --ink-hover: #fff;
+  --side-l: #6b727b;
+  --side-b: #464c54;
+  --solid: #030303;
+  --solid-line: #74777a;
+  --sig: #ff6741;
+  --ok: #7ee0bd;
+  --ok-soft: #14302a;
+  --err: #ff92a1;
+  --err-soft: #3a1b22;
+  --fail: #c62a4a;
+  --kw: #cfacff;
+  --ty: #9cc5ff;
+  --st: #87d7b9;
+  --nu: #f8c68e;
+  --co: #8d95a0;
+  --pu: #c4cad3;
+  --bar: #434a52;
+  --slab-l: #6b727b;
+  --slab-b: #464c54;
+  --sheet: #1d2125;
+  --page: #121416;
+  --deep: #282d32;
+  --blue: #6fa8f0;
+  --gold: #e0b04a;
+}
+
+/* An inverted chapter is black on the light page and light grey on the dark page. */
+.inked {
+  --canvas: #17181b;
+  --sheet: #25282d;
+  --plate: #25282d;
+  --well: #0f1012;
+  --hover: #2c3035;
+  --track: #30343a;
+  --bar: #565c65;
+  --line: #383c42;
+  --edge: #5b616a;
+  --deep: #2c3035;
+}
+
+[data-scheme='dark'] .inked {
+  --canvas: #d6d8d5;
+  --sheet: #c8cbc7;
+  --plate: #e9ebe8;
+  --well: #c8cbc7;
+  --hover: #c8cbc7;
+  --track: #bdc1bd;
+  --bar: #9ea4a5;
+  --line: #bbbfbb;
+  --edge: #8d9394;
+  --control: #6a7075;
+  --muted: #3c4046;
+  --subtle: #484c52;
+  --faint: #6d7378;
+  --deep: #c8cbc7;
+  --sig: #d93a0c;
+  --kw: #6b3399;
+  --ty: #074f86;
+  --st: #05553c;
+  --nu: #6f4404;
+  --pu: #3f434c;
+  --co: #4f545b;
+  --err: #a5162f;
+  --fail: #a5162f;
+  --ok: #00523f;
+  --side-l: #6d7378;
+  --side-b: #9aa0a2;
+}
+
+/* A soft chapter is one step away from the page. */
+.band--soft {
+  --canvas: #edeeeb;
+  --sheet: #e0e2de;
+  --well: #e3e5e1;
+  --hover: #e0e2de;
+  --track: #d5d8d3;
+  --line: #d3d6d1;
+  --edge: #a7acac;
+  --bar: #bfc4c2;
+  --deep: #e0e2de;
+  --muted: #4a4e55;
+  --subtle: #53585f;
+  --faint: #7b8187;
+  --control: #7b7f85;
+}
+
+[data-scheme='dark'] .band--soft {
+  --canvas: #1d2125;
+  --sheet: #292e34;
+  --plate: #2a3036;
+  --well: #14171a;
+  --hover: #30363c;
+  --track: #363d44;
+  --line: #343a41;
+  --edge: #565d66;
+  --bar: #4e565e;
+  --deep: #292e34;
+  --muted: #c3c7ce;
+  --subtle: #a2a9b3;
+  --faint: #8a929c;
+  --control: #7c838d;
+}
+
+:root {
+  /* The margin of the page, the space between columns and the width of the content. */
+  --m: clamp(16px, 5vw, 72px);
+  --gut: 24px;
+  --wide: min(100vw - 2 * var(--m), 1440px);
+  --bar-h: 64px;
+  --curve: cubic-bezier(.2, 0, 0, 1);
+  /* What you press is a pill. */
+  --pill: 999px;
+  --sans: 'Host Grotesk', system-ui, sans-serif;
+  --mono: 'Fragment Mono', ui-monospace, Menlo, monospace;
+}
+
+@media (max-width: 759px) {
+  :root {
+    --bar-h: 56px;
+  }
+}

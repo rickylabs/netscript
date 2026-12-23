@@ -43,6 +43,7 @@ export async function browserChecks(url: string, dir: string): Promise<BrowserCh
     '--config',
     'docs.playwright.config.ts',
     '--workers=2',
+    'landing.spec.ts',
     'documentation.spec.ts',
     'explorer.spec.ts',
     'code-blocks.spec.ts',
@@ -65,7 +66,7 @@ export async function browserChecks(url: string, dir: string): Promise<BrowserCh
   for (const color of ['light', 'dark']) {
     for (const width of [390, 1440]) {
       const project = color + '-' + width;
-      if (tests.filter((t) => t.startsWith(project + ' ')).length < 14) {
+      if (tests.filter((t) => t.startsWith(project + ' ')).length < 26) {
         throw new Error('Incomplete browser matrix ' + project);
       }
     }

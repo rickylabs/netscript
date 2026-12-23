@@ -1,1 +1,1 @@
-export { default } from './[...page].tsx';
+export { Landing as default } from '../landing/landing.tsx';
