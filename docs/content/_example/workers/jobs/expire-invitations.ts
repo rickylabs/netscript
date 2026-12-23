@@ -7,8 +7,8 @@ export default defineJobHandler(expiry, async ({ payload }) => {
   const scheduledAt = new Date(payload.scheduledAt);
   const cutoff = new Date(scheduledAt);
   cutoff.setUTCDate(cutoff.getUTCDate() - 7);
-  const expired = await db.spaces.app.execute((tx) =>
-    tx
+  const expired = await db.spaces.app.execute((d) =>
+    d
       .update(invitations)
       .set({ expiredAt: scheduledAt })
       .where(and(lte(invitations.createdAt, cutoff), isNull(invitations.expiredAt)))

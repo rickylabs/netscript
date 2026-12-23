@@ -5,8 +5,8 @@ export default defineJobHandler(mailBounce, async ({ payload }) => {
   const { appSchema, db } = await import('../../database/mod.ts');
   const { and, eq, invitations, isNull } = appSchema;
   const { invitationId, email, reason } = payload;
-  const updated = await db.spaces.app.execute((tx) =>
-    tx
+  const updated = await db.spaces.app.execute((d) =>
+    d
       .update(invitations)
       .set({ bounceReason: reason })
       .where(

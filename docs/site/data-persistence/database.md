@@ -23,7 +23,7 @@ queues, and scheduled ticks. PostgreSQL can also back the work queue when config
 
 {{ comp.diagram({
   src: "/assets/diagrams/database-schema-aggregation.svg",
-  alt: "Application and plugin Drizzle spaces (app, ns_workers, ns_sagas, ns_triggers, ns_auth) compose inside defineAppDatabase and connect through one of five dialect adapters: postgres, mysql, mssql, sqlite, or turso.",
+  alt: "Application and plugin Drizzle spaces (app, ns_workers, ns_sagas, ns_triggers, ns_auth) compose inside defineDatabase and connect through one of five dialect adapters: postgres, mysql, mssql, sqlite, or turso.",
   caption: "One composed database handle, isolated spaces. Application and plugin Drizzle spaces bind to a single target through the selected dialect package."
 }) }}
 
@@ -114,6 +114,17 @@ Define tables with standard Drizzle column builders inside `defineDbSpace`, bind
     code: "import { desc } from 'drizzle-orm';\nimport { defineAppDatabase, fromAspire, postgres } from '@netscript/database-drizzle-postgres';\nimport { appSpace, members } from './spaces/app/schema.ts';\n\nconst database = defineAppDatabase({\n  target: postgres({ connection: fromAspire('main') }),\n  space: appSpace,\n});\n\nconst handle = await database.connect();\ntry {\n  const { created, recent } = await handle.spaces.app.execute(async (db) => {\n    const [inserted] = await db\n      .insert(members)\n      .values({ name: 'Ada Lovelace', email: 'ada@acme.example' })\n      .returning();\n    const latest = await db\n      .select()\n      .from(members)\n      .orderBy(desc(members.createdAt))\n      .limit(10);\n    return { created: inserted, recent: latest };\n  });\n  console.log(created.id, recent.length);\n} finally {\n  await handle.close();\n}"
   }
 ] }) }}
+
+- **Shared handle vs. standalone connection:** In workspace services, import the connected `db`
+  exported by `@database` (`database/mod.ts`) rather than calling `connect()` and `close()` per
+  request. Use `defineAppDatabase` with `connect()` and `close()` (or
+  `await using handle = await database.connect()`) in standalone scripts for a single space, and
+  `defineDatabase({ targets, spaces })` when composing multiple spaces (such as app and plugin
+  spaces) on a target.
+- **Standalone queries vs. transactions:** `spaces.<name>.execute(fn)` runs on a pooled connection
+  and wraps in a transaction only when RLS is enabled on that space. Wrap multi-statement writes
+  that must commit atomically in `handle.withSpaces([appSpace], async ({ app }) => ...)` or
+  `handle.transaction(...)` (both run at the engine's default isolation level).
 
 ## Three-principal PostgreSQL RLS and isolation guarantees
 
