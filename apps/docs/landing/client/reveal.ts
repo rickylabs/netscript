@@ -69,11 +69,13 @@ function holdStill(page: Document): () => void {
   const waiting: Animation[] = [];
   for (const animation of page.getAnimations()) {
     if (animation.playState !== 'running') continue;
-    // What turns without an end, such as a spinner, can not finish. It waits and goes on.
-    if (animation.effect!.getComputedTiming().endTime === Infinity) {
+    // Only what has an end in time can finish. A spinner, or a mask that follows the scroll of
+    // its element, waits and goes on.
+    if (Number.isFinite(animation.effect!.getComputedTiming().endTime)) animation.finish();
+    else {
       animation.pause();
       waiting.push(animation);
-    } else animation.finish();
+    }
   }
   return () => {
     style.remove();

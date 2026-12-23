@@ -318,17 +318,19 @@ test('with motion, a theme also changes on a screen with a spinner', async ({ pa
   const preview = page.locator('#interface iframe');
   await expect(preview).toHaveAttribute('data-on');
   const screen = preview.contentFrame().locator('html');
-  const spinners = () =>
+  /** What moves in the app: a spinner, and a mask that follows the scroll of a row. */
+  const moving = () =>
     screen.evaluate((root) =>
       root.ownerDocument.getAnimations()
-        .filter(({ effect }) => effect!.getComputedTiming().endTime === Infinity)
-        .map(({ playState }) => playState)
+        .filter(({ playState }) => playState === 'running')
+        .map((animation) => (animation as CSSAnimation).animationName ?? 'the circle')
+        .sort()
     );
   // The side of the app opens this screen. A narrow window hides it.
   await screen.locator('a[href*="component=components"]').first()
     .evaluate((link: HTMLElement) => link.click());
   await expect(screen).toHaveAttribute('data-preview-ready', 'components');
-  await expect.poll(spinners).toContain('running');
+  await expect.poll(moving).toEqual(['ns-spin', 'shop-more']);
   const sheets = await screen.locator('style').count();
   await preview.evaluate((frame) => frame.scrollIntoView({ block: 'center' }));
   // The second theme comes while the first one still opens.
@@ -336,12 +338,42 @@ test('with motion, a theme also changes on a screen with a spinner', async ({ pa
     await page.locator(`#interface .words [value=${theme}]`)
       .evaluate((button: HTMLElement) => button.click());
     await waitForCircle(page, '#interface iframe');
-    expect(await spinners()).not.toContain('running');
+    expect(await moving()).toEqual(['the circle']);
   }
   await expect(screen).toHaveAttribute('data-preset', 'bloom');
   // Everything moves again, and nothing of the change stays behind.
   await expect(screen.locator('style')).toHaveCount(sheets);
-  expect(await spinners()).toContain('running');
+  await expect.poll(moving).toEqual(['ns-spin', 'shop-more']);
+});
+
+test('a link in the app opens a part of its screen, and a theme keeps it there', async ({ page }) => {
+  await openChapter(page, 'interface');
+  const preview = page.locator('#interface iframe');
+  await expect(preview).toHaveAttribute('data-on');
+  const screen = preview.contentFrame().locator('html');
+  const shown = () =>
+    screen.evaluate((root) => {
+      const { top } = root.querySelector('#products')!.getBoundingClientRect();
+      const cards = [...root.querySelectorAll<HTMLElement>('.shop-grid > *')].filter((card) => {
+        const { top, bottom } = card.getBoundingClientRect();
+        return bottom > 0 && top < root.clientHeight;
+      });
+      return {
+        // The part stands in the upper quarter of the window, below the header of the app.
+        isInPlace: top > 60 && top < root.clientHeight / 4,
+        hidden: cards.filter(({ style }) => style.visibility === 'hidden').length,
+      };
+    });
+  await screen.locator('a[href*="part=products"]').first()
+    .evaluate((link: HTMLElement) => link.click());
+  await expect(screen).toHaveAttribute('data-preview-ready', 'components');
+  await expect.poll(shown).toEqual({ isInPlace: true, hidden: 0 });
+  for (const theme of ['terminal', 'cupertino', 'fluent']) {
+    await page.locator(`#interface .words [value=${theme}]`)
+      .evaluate((button: HTMLElement) => button.click());
+    await expect(screen).toHaveAttribute('data-preset', theme);
+    await expect.poll(shown, { message: theme }).toEqual({ isInPlace: true, hidden: 0 });
+  }
 });
 
 test('a busy browser does not keep a chapter from playing', async ({ page }) => {

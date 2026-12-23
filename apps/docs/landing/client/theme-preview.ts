@@ -124,6 +124,8 @@ export class ThemePreview {
       screen = this.#screen;
       this.#fit(this.#height);
     }).observe(this.#root, { attributeFilter: ['data-preview-ready'] });
+    // A link to a part of a screen scrolls there.
+    this.#document.addEventListener('scroll', () => this.#hideRest());
   }
 
   #send(state: Readonly<Record<string, string>>): void {
@@ -141,10 +143,9 @@ export class ThemePreview {
     const theme = this.#theme;
     this.#send({ theme });
     await this.#themeShown();
-    // The reader has picked another theme on the way, and that one finds its own size.
-    if (theme !== this.#theme) return;
-    await this.#fontsLoaded();
-    this.#fit(this.#height);
+    // When the reader picks another theme on the way, that one finds its own size.
+    if (theme === this.#theme) await this.#fontsLoaded();
+    if (theme === this.#theme) this.#fit(this.#height);
   }
 
   /**
@@ -184,7 +185,6 @@ export class ThemePreview {
    */
   #fit(height = 0): void {
     const { goal, scale } = this.#size;
-    for (const part of this.#hidden) part.style.visibility = '';
     // The root keeps its size: a browser does not start a view transition of a root with a zoom.
     const zoomTo = (zoom: number) => {
       this.#root.style.setProperty('--zoom', `${zoom}`);
@@ -206,10 +206,31 @@ export class ThemePreview {
     zoomTo(zoom);
     // Without its font the theme still has other rows.
     if (this.#document.fonts.status === 'loaded') this.#zooms.set(name, zoom);
+    this.#keepPart(zoom);
+    this.#hideRest();
+  }
 
-    // A card that still does not fit stays out of sight.
-    this.#hidden = this.#parts()
-      .filter(({ top, bottom }) => top < height / scale && bottom > height / scale + 2)
+  /** The part of the screen that a link has opened keeps its place below the header of the app. */
+  #keepPart(zoom: number): void {
+    const view = this.#frame.contentWindow!;
+    const name = new URLSearchParams(view.location.search).get('part');
+    const part = name && this.#document.getElementById(name);
+    if (!part) return;
+    const { scrollPaddingTop } = view.getComputedStyle(this.#root);
+    const { scrollMarginTop } = view.getComputedStyle(part);
+    const place = parseFloat(scrollPaddingTop) + parseFloat(scrollMarginTop) * zoom;
+    view.scrollBy({ top: part.getBoundingClientRect().top - place, behavior: 'instant' });
+  }
+
+  /**
+   * A card that still does not fit stays out of sight. Further down in the screen no row ends at
+   * the edge, so there every card shows.
+   */
+  #hideRest(): void {
+    for (const part of this.#hidden) part.style.visibility = '';
+    const edge = this.#height / this.#size.scale;
+    this.#hidden = this.#document.scrollingElement!.scrollTop > 0 ? [] : this.#parts()
+      .filter(({ top, bottom }) => top < edge && bottom > edge + 2)
       .map(({ part }) => part);
     for (const part of this.#hidden) part.style.visibility = 'hidden';
   }
