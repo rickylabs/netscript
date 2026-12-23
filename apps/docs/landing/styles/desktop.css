@@ -233,6 +233,7 @@
 }
 
 .processes dt {
+  text-wrap: balance;
   order: 1;
   margin-top: 9px;
   font-weight: 500;

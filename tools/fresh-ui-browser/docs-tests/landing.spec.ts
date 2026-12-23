@@ -250,8 +250,8 @@ test('the components follow the values and forms that are picked', async ({ page
 });
 
 test('every form of a component has its own room', async ({ page }) => {
-  test.skip(isPhone(page), 'A phone has one column of components.');
   const components = await openChapter(page, 'components');
+  if (isPhone(page)) await components.getByRole('button', { name: 'Density', exact: true }).click();
   await components.getByRole('button', { name: 'Comfortable', exact: true }).click();
   const names = components.locator('button.part__name');
   await expect(names).toHaveCount(10);
