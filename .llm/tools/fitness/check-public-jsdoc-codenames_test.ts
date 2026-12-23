@@ -176,7 +176,7 @@ Deno.test('published JSDoc codename scan allows numbered algorithm phases', () =
 Deno.test('published source discovery follows package export closures', async () => {
   const files = await publishedSourceFiles();
   const algorithmDocs = [
-    'packages/database/scripts/patch-prisma-client.ts',
+    'packages/database/src/commands/adapters/create-postgres-command-client.ts',
     'packages/kv/adapters/redis.adapter.ts',
   ];
 

@@ -238,7 +238,7 @@ Deno.test('Web Push keys, DevTools versions and SDK query keys affect real opera
   const result = await executeDemo(`
  const p=await e.pushDesk();
  self.postMessage([await p.open('laptop'),await p.open('phone'),e.consolePanel(1).decision.outcome,e.consolePanel(2).decision.outcome,
- globalThis.orderExamples.key('FR')[1].input,globalThis.orderExamples.key('CH')[1].input]);
+ globalThis.orderExamples.key('FR')[2].input,globalThis.orderExamples.key('CH')[2].input]);
  `);
   assertEquals(result, [null, 'SO-10480 has shipped.', 'accepted', 'window-mismatch', {
     id: 'SO-10480',

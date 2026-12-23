@@ -79,7 +79,7 @@ export interface PostgresCommandClientHandle {
   [Symbol.asyncDispose](): Promise<void>;
 }
 
-type SqlParam = string | number | boolean | bigint | Date | Uint8Array | null | readonly SqlParam[];
+type SqlParam = postgres.ParameterOrJSON<never>;
 
 /** Minimal structural pool surface used internally and by unit tests. */
 export interface PostgresCommandPoolLike {
@@ -198,17 +198,20 @@ export function createBoundPostgresCommandClient(
 
         let active = true;
         let timedOut = false;
-        const deadline = timeoutMs !== undefined ? Date.now() + timeoutMs : undefined;
+        const deadline = timeoutMs !== undefined ? performance.now() + timeoutMs : undefined;
         let txTimer: ReturnType<typeof setTimeout> | undefined;
 
         const assertActive = (): void => {
-          if (timedOut || (deadline !== undefined && Date.now() > deadline)) {
-            active = false;
-            timedOut = true;
+          if (timedOut) {
             throw new DbError('db.connection.timeout');
           }
           if (!active) {
             throw new TypeError('[netscript.command.postgres] inactive transaction client');
+          }
+          if (deadline !== undefined && performance.now() > deadline) {
+            active = false;
+            timedOut = true;
+            throw new DbError('db.connection.timeout');
           }
         };
 
@@ -231,8 +234,14 @@ export function createBoundPostgresCommandClient(
         });
 
         try {
-          if (timeoutMs === undefined) {
+          if (deadline === undefined) {
             return await work(scopedClient);
+          }
+          const remainingMs = Math.max(0, deadline - performance.now());
+          if (remainingMs === 0) {
+            active = false;
+            timedOut = true;
+            throw new DbError('db.connection.timeout');
           }
           const workPromise = Promise.resolve().then(() => work(scopedClient));
           // Prevent unhandled rejection if timeout settles before work rejects.
@@ -242,7 +251,7 @@ export function createBoundPostgresCommandClient(
               active = false;
               timedOut = true;
               reject(new DbError('db.connection.timeout'));
-            }, timeoutMs);
+            }, remainingMs);
           });
           return await Promise.race([workPromise, deadlinePromise]);
         } finally {
@@ -384,6 +393,32 @@ export function createPostgresCommandClient(
       ...(options.username !== undefined ? { username: options.username } : {}),
       ...(options.password !== undefined ? { password: options.password } : {}),
     });
-    return instance as unknown as PostgresCommandPoolLike;
+    return {
+      async unsafe(query: string, params?: readonly SqlParam[]) {
+        return await instance.unsafe(query, params ? [...params] : undefined);
+      },
+      async begin<TResult>(
+        txMode: string,
+        cb: (tx: {
+          unsafe(
+            query: string,
+            params?: readonly SqlParam[],
+          ): Promise<Iterable<unknown> & { count?: number }>;
+        }) => Promise<TResult>,
+      ): Promise<TResult> {
+        let captured!: TResult;
+        await instance.begin(txMode, async (rawTx) => {
+          captured = await cb({
+            async unsafe(query: string, params?: readonly SqlParam[]) {
+              return await rawTx.unsafe(query, params ? [...params] : undefined);
+            },
+          });
+        });
+        return captured;
+      },
+      async end(endOptions?: { timeout?: number }): Promise<void> {
+        await instance.end(endOptions);
+      },
+    };
   });
 }

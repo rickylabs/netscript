@@ -35,7 +35,7 @@ Deno.test('verdict table rows name directories that exist', async () => {
   const verdict = await Deno.readTextFile(VERDICT_PATH);
   const paths = unitPaths(section(verdict, 'Verdict per package'));
 
-  assertEquals(paths.length, 55);
+  assertEquals(paths.length, 54);
   assertEquals(new Set(paths).size, paths.length);
   for (const path of paths) assertEquals((await Deno.stat(path)).isDirectory, true, path);
 });
@@ -71,7 +71,7 @@ Deno.test('archetype assignments and documented gate set equal the measured verd
   assertEquals(documentedAssignments.get('packages/database-drizzle-sqlite'), '2');
   assertEquals(documentedAssignments.get('packages/database-drizzle-turso'), '2');
   assertEquals(verdictPaths, await discoverDoctrineRoots());
-  assertStringIncludes(gateCoverage, 'exactly the 55 paths in the verdict table above');
+  assertStringIncludes(gateCoverage, 'exactly the 54 paths in the verdict table above');
   assertStringIncludes(gateCoverage, 'packages/cli/e2e');
   assertStringIncludes(gateCoverage, 'published doctrine unit');
 });
