@@ -1,0 +1,249 @@
+/** Idempotent worker-backed CSV import and permission-gated CSV export use cases. */
+import type {
+  ExportJob,
+  ExportKind,
+  ImportBatch,
+  ImportBatchDetail,
+  ImportKind,
+} from '../../../../contracts/versions/v1/finance.contract.ts';
+import {
+  MAX_IMPORT_BYTES,
+  MAX_IMPORT_ROWS,
+  parseCsv,
+  type ValidExpenseImportRow,
+  type ValidInvoiceImportRow,
+} from '../domain/csv.ts';
+import {
+  EXPORT_READ_PERMISSION,
+  hasPermission,
+  IMPORT_READ_PERMISSION,
+  IMPORT_WRITE_PERMISSION,
+} from '../domain/permissions.ts';
+import type { AuditActor, FinanceActor, FinanceJobQueue } from './accounts.ts';
+import {
+  FinanceConflictError,
+  FinanceForbiddenError,
+  FinanceNotFoundError,
+  FinanceValidationError,
+} from './errors.ts';
+
+export interface ClaimedImportBatch {
+  readonly batchId: number;
+  readonly kind: ImportKind;
+  readonly rawCsv: string;
+  readonly createdById: string;
+  readonly attemptCount: number;
+}
+
+export interface ApplyImportRowInput {
+  readonly batchId: number;
+  readonly rowNumber: number;
+  readonly rawLine: string;
+  readonly valid: boolean;
+  readonly errorMessage: string | null;
+  readonly invoice?: ValidInvoiceImportRow;
+  readonly expense?: ValidExpenseImportRow;
+}
+
+export interface ApplyImportRowResult {
+  readonly outcome: 'imported' | 'already_imported' | 'rejected';
+  readonly entityId: number | null;
+  readonly expenseIdToEnqueue?: number;
+  readonly deliveryIds: readonly number[];
+}
+
+export interface ExportDownload {
+  readonly id: number;
+  readonly kind: ExportKind;
+  readonly fileName: string;
+  readonly csv: string;
+}
+
+export interface ImportStore {
+  listBatches(): Promise<readonly ImportBatch[]>;
+  getBatch(batchId: number): Promise<ImportBatchDetail | null>;
+  createBatch(input: {
+    readonly kind: ImportKind;
+    readonly fileName: string;
+    readonly rawCsv: string;
+    readonly totalRows: number;
+    readonly actor: AuditActor;
+    readonly now: Date;
+  }): Promise<ImportBatch>;
+  markBatchForRetry(
+    batchId: number,
+    actor: AuditActor,
+    now: Date,
+  ): Promise<ImportBatch | null>;
+  claimBatch(batchId: number, now: Date): Promise<ClaimedImportBatch | null>;
+  applyRow(input: ApplyImportRowInput, now: Date): Promise<ApplyImportRowResult>;
+  finishBatch(
+    batchId: number,
+    totalRows: number,
+    now: Date,
+    failedError?: string,
+  ): Promise<{ readonly batch: ImportBatch; readonly deliveryIds: readonly number[] } | null>;
+  listExports(): Promise<readonly ExportJob[]>;
+  getExport(exportId: number): Promise<(ExportJob & { readonly csvContent: string | null }) | null>;
+  createExport(kind: ExportKind, actor: AuditActor, now: Date): Promise<ExportJob>;
+  runExport(exportId: number, now: Date): Promise<ExportJob | null>;
+}
+
+export function createImports(
+  store: ImportStore,
+  jobs: Pick<
+    FinanceJobQueue,
+    'enqueueImportBatch' | 'enqueueExportJob' | 'enqueueExpenseApproval' | 'enqueueWebhookDeliveries'
+  >,
+  now: () => Date = () => new Date(),
+) {
+  function requireImportWrite(actor: FinanceActor, kind: ImportKind): void {
+    const required = IMPORT_WRITE_PERMISSION[kind];
+    if (!hasPermission(actor.permissions, required)) {
+      throw new FinanceForbiddenError(
+        `Importing ${kind} also requires the ${required} permission.`,
+        required,
+      );
+    }
+  }
+
+  function requireImportRead(actor: FinanceActor, kind: ImportKind): void {
+    const required = IMPORT_READ_PERMISSION[kind];
+    if (!hasPermission(actor.permissions, required)) {
+      throw new FinanceForbiddenError(
+        `Viewing ${kind} imports requires the ${required} permission.`,
+        required,
+      );
+    }
+  }
+
+  function requireExportRead(actor: FinanceActor, kind: ExportKind): void {
+    const required = EXPORT_READ_PERMISSION[kind];
+    if (!hasPermission(actor.permissions, required)) {
+      throw new FinanceForbiddenError(
+        `Exporting ${kind} also requires the ${required} permission.`,
+        required,
+      );
+    }
+  }
+
+  return {
+    async listBatches(actor: FinanceActor): Promise<readonly ImportBatch[]> {
+      const batches = await store.listBatches();
+      return batches.filter((b) => hasPermission(actor.permissions, IMPORT_READ_PERMISSION[b.kind]));
+    },
+
+    async getBatch(actor: FinanceActor, batchId: number): Promise<ImportBatchDetail> {
+      const batch = await store.getBatch(batchId);
+      if (!batch) throw new FinanceNotFoundError('Import batch not found.');
+      requireImportRead(actor, batch.kind);
+      return batch;
+    },
+
+    async createBatch(
+      actor: FinanceActor,
+      input: { readonly kind: ImportKind; readonly fileName: string; readonly csv: string },
+    ): Promise<ImportBatch> {
+      requireImportWrite(actor, input.kind);
+      if (new TextEncoder().encode(input.csv).length > MAX_IMPORT_BYTES) {
+        throw new FinanceValidationError('CSV file exceeds the 512 KB limit.', 'csv');
+      }
+      let parsed;
+      try {
+        parsed = parseCsv(input.csv);
+      } catch (error) {
+        throw new FinanceValidationError(
+          error instanceof Error ? error.message : 'Invalid CSV format.',
+          'csv',
+        );
+      }
+      if (parsed.headers.length === 0 || parsed.rows.length === 0) {
+        throw new FinanceValidationError(
+          'CSV must include a header row and at least one data row.',
+          'csv',
+        );
+      }
+      if (parsed.rows.length > MAX_IMPORT_ROWS) {
+        throw new FinanceValidationError(
+          `CSV cannot contain more than ${MAX_IMPORT_ROWS} rows per batch.`,
+          'csv',
+        );
+      }
+      const batch = await store.createBatch({
+        kind: input.kind,
+        fileName: input.fileName,
+        rawCsv: input.csv,
+        totalRows: parsed.rows.length,
+        actor,
+        now: now(),
+      });
+      await jobs.enqueueImportBatch(batch.id).catch(() => {});
+      return batch;
+    },
+
+    async retryBatch(actor: FinanceActor, batchId: number): Promise<ImportBatch> {
+      const existing = await store.getBatch(batchId);
+      if (!existing) throw new FinanceNotFoundError('Import batch not found.');
+      requireImportWrite(actor, existing.kind);
+      const updated = await store.markBatchForRetry(batchId, actor, now());
+      if (!updated) throw new FinanceNotFoundError('Import batch not found.');
+      await jobs.enqueueImportBatch(updated.id).catch(() => {});
+      return updated;
+    },
+
+    claimBatch: (batchId: number) => store.claimBatch(batchId, now()),
+
+    async applyRow(input: ApplyImportRowInput) {
+      const res = await store.applyRow(input, now());
+      if (res.expenseIdToEnqueue !== undefined) {
+        await jobs.enqueueExpenseApproval(res.expenseIdToEnqueue).catch(() => {});
+      }
+      if (res.deliveryIds.length > 0) {
+        await jobs.enqueueWebhookDeliveries(res.deliveryIds).catch(() => {});
+      }
+      return { outcome: res.outcome, entityId: res.entityId };
+    },
+
+    async finishBatch(batchId: number, totalRows: number, failedError?: string) {
+      const res = await store.finishBatch(batchId, totalRows, now(), failedError);
+      if (!res) return null;
+      if (res.deliveryIds.length > 0) {
+        await jobs.enqueueWebhookDeliveries(res.deliveryIds).catch(() => {});
+      }
+      return res.batch;
+    },
+
+    async listExports(actor: FinanceActor): Promise<readonly ExportJob[]> {
+      const exports = await store.listExports();
+      return exports.filter((job) =>
+        hasPermission(actor.permissions, EXPORT_READ_PERMISSION[job.kind])
+      );
+    },
+
+    async createExport(actor: FinanceActor, kind: ExportKind): Promise<ExportJob> {
+      requireExportRead(actor, kind);
+      const job = await store.createExport(kind, actor, now());
+      await jobs.enqueueExportJob(job.id).catch(() => {});
+      return job;
+    },
+
+    async downloadExport(actor: FinanceActor, exportId: number): Promise<ExportDownload> {
+      const job = await store.getExport(exportId);
+      if (!job) throw new FinanceNotFoundError('Export job not found.');
+      requireExportRead(actor, job.kind);
+      if (job.status !== 'completed' || job.csvContent === null) {
+        throw new FinanceConflictError('This export is not ready to download yet.');
+      }
+      return {
+        id: job.id,
+        kind: job.kind,
+        fileName: `${job.kind}-export-${job.id}.csv`,
+        csv: job.csvContent,
+      };
+    },
+
+    runExport: (exportId: number) => store.runExport(exportId, now()),
+  };
+}
+
+export type Imports = ReturnType<typeof createImports>;

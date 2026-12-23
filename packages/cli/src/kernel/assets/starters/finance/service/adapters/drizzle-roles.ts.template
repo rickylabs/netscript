@@ -1,0 +1,440 @@
+/** Drizzle roles, permissions, team members, and invitations with serialized lock row. */
+import { asc, count, desc, eq, gt, or } from 'drizzle-orm';
+import { type AppDb, appSchema } from '@database';
+import {
+  type FinancePermission,
+  FinancePermissionSchema,
+  type Role,
+  type TeamInvitation,
+  type TeamMember,
+} from '../../../../contracts/versions/v1/finance.contract.ts';
+import { OWNER_ROLE_SLUG } from '../domain/permissions.ts';
+import type { RoleStore, TeamLockSession } from '../application/roles.ts';
+import { appendAuditInTx, queueWebhookDeliveriesInTx } from './drizzle-audit.ts';
+import { type AppSpaceDb, inTx, toIsoTimestamp } from './drizzle-db.ts';
+
+const {
+  authAccounts,
+  authUsers,
+  organizationSettings,
+  rolePermissions,
+  roles,
+  teamInvitations,
+  teamMembers,
+} = appSchema;
+
+async function hydrateRoles(d: AppSpaceDb): Promise<Role[]> {
+  const [roleRows, permRows, memberCounts] = await Promise.all([
+    d.select().from(roles).orderBy(desc(roles.isSystem), asc(roles.name)),
+    d.select().from(rolePermissions),
+    d.select({ roleId: teamMembers.roleId, total: count() })
+      .from(teamMembers)
+      .groupBy(teamMembers.roleId),
+  ]);
+  const permsByRole = new Map<number, FinancePermission[]>();
+  for (const row of permRows) {
+    const parsed = FinancePermissionSchema.safeParse(row.permission);
+    if (!parsed.success) continue;
+    const list = permsByRole.get(row.roleId) ?? [];
+    list.push(parsed.data);
+    permsByRole.set(row.roleId, list);
+  }
+  const countByRole = new Map(memberCounts.map((r) => [r.roleId, Number(r.total)]));
+  return roleRows.map((row) => ({
+    id: row.id,
+    slug: row.slug,
+    name: row.name,
+    description: row.description,
+    isSystem: Boolean(row.isSystem),
+    permissions: (permsByRole.get(row.id) ?? []).sort(),
+    memberCount: countByRole.get(row.id) ?? 0,
+    createdAt: toIsoTimestamp(row.createdAt),
+    updatedAt: toIsoTimestamp(row.updatedAt),
+  }));
+}
+
+async function hydrateMember(d: AppSpaceDb, userId: string): Promise<TeamMember | null> {
+  const [row] = await d.select({
+    userId: teamMembers.userId,
+    roleId: roles.id,
+    roleSlug: roles.slug,
+    roleName: roles.name,
+    joinedAt: teamMembers.joinedAt,
+    name: authUsers.name,
+    email: authUsers.email,
+    emailVerified: authUsers.emailVerified,
+  })
+    .from(teamMembers)
+    .innerJoin(authUsers, eq(authUsers.id, teamMembers.userId))
+    .innerJoin(roles, eq(roles.id, teamMembers.roleId))
+    .where(eq(teamMembers.userId, userId))
+    .limit(1);
+  if (!row) return null;
+  const linked = await d.select({ providerId: authAccounts.providerId })
+    .from(authAccounts)
+    .where(eq(authAccounts.userId, userId));
+  const providers = new Set<string>(['email-otp', 'magic-link']);
+  for (const acc of linked) providers.add(acc.providerId);
+  return {
+    userId: row.userId,
+    name: row.name,
+    email: row.email,
+    emailVerified: Boolean(row.emailVerified),
+    providers: [...providers].sort(),
+    roleId: row.roleId,
+    roleSlug: row.roleSlug,
+    roleName: row.roleName,
+    joinedAt: toIsoTimestamp(row.joinedAt),
+  };
+}
+
+/** Serialize every team/role change on the single organization_settings row inside inTx. */
+async function lockOrganization(d: AppSpaceDb, now: Date): Promise<void> {
+  await d.insert(organizationSettings)
+    .values({ id: 1, name: 'Acme', reportingCurrency: 'USD', updatedAt: now })
+    .onConflictDoNothing({ target: organizationSettings.id });
+  await d.update(organizationSettings)
+    .set({ updatedAt: now })
+    .where(eq(organizationSettings.id, 1));
+}
+
+function createLockSession(d: AppSpaceDb, now: Date): TeamLockSession {
+  return {
+    async findRole(roleId) {
+      const all = await hydrateRoles(d);
+      return all.find((r) => r.id === roleId) ?? null;
+    },
+
+    async findRoleByNameOrSlug(name, slug) {
+      const [found] = await d.select({ id: roles.id })
+        .from(roles)
+        .where(or(eq(roles.name, name), eq(roles.slug, slug)))
+        .limit(1);
+      if (!found) return null;
+      const all = await hydrateRoles(d);
+      return all.find((r) => r.id === found.id) ?? null;
+    },
+
+    async countRoleUsage(roleId) {
+      const [[m], [inv]] = await Promise.all([
+        d.select({ total: count() }).from(teamMembers).where(eq(teamMembers.roleId, roleId)),
+        d.select({ total: count() }).from(teamInvitations).where(eq(teamInvitations.roleId, roleId)),
+      ]);
+      return { members: Number(m?.total ?? 0), invitations: Number(inv?.total ?? 0) };
+    },
+
+    async createRole({ slug, name, description, permissions, actor }) {
+      const [created] = await d.insert(roles)
+        .values({ slug, name, description, isSystem: false, createdAt: now, updatedAt: now })
+        .returning();
+      for (const permission of permissions) {
+        await d.insert(rolePermissions).values({ roleId: created!.id, permission });
+      }
+      await appendAuditInTx(d, {
+        actor,
+        action: 'role.created',
+        entityType: 'role',
+        entityId: created!.id,
+        summary: `Created role "${name}" with ${permissions.length} permission(s).`,
+        details: { slug, permissions },
+        occurredAt: now,
+      });
+      const deliveryIds = await queueWebhookDeliveriesInTx(d, {
+        eventType: 'role.updated',
+        entityType: 'role',
+        entityId: created!.id,
+        revision: `created-${now.getTime()}`,
+        payload: { change: 'created', roleId: created!.id, name, permissions },
+        now,
+      });
+      const role: Role = {
+        id: created!.id,
+        slug: created!.slug,
+        name: created!.name,
+        description: created!.description,
+        isSystem: false,
+        permissions: [...permissions],
+        memberCount: 0,
+        createdAt: toIsoTimestamp(created!.createdAt),
+        updatedAt: toIsoTimestamp(created!.updatedAt),
+      };
+      return { value: role, deliveryIds };
+    },
+
+    async updateRole({ roleId, name, description, permissions, actor }) {
+      const [updated] = await d.update(roles)
+        .set({ name, description, updatedAt: now })
+        .where(eq(roles.id, roleId))
+        .returning();
+      await d.delete(rolePermissions).where(eq(rolePermissions.roleId, roleId));
+      for (const permission of permissions) {
+        await d.insert(rolePermissions).values({ roleId, permission });
+      }
+      await appendAuditInTx(d, {
+        actor,
+        action: 'role.updated',
+        entityType: 'role',
+        entityId: roleId,
+        summary: `Updated role "${name}" (${permissions.length} permissions).`,
+        details: { name, permissions },
+        occurredAt: now,
+      });
+      const deliveryIds = await queueWebhookDeliveriesInTx(d, {
+        eventType: 'role.updated',
+        entityType: 'role',
+        entityId: roleId,
+        revision: `updated-${now.getTime()}`,
+        payload: { change: 'updated', roleId, name, permissions },
+        now,
+      });
+      const [memberCount] = await d.select({ total: count() })
+        .from(teamMembers)
+        .where(eq(teamMembers.roleId, roleId));
+      return {
+        value: {
+          id: updated!.id,
+          slug: updated!.slug,
+          name: updated!.name,
+          description: updated!.description,
+          isSystem: Boolean(updated!.isSystem),
+          permissions: [...permissions],
+          memberCount: Number(memberCount?.total ?? 0),
+          createdAt: toIsoTimestamp(updated!.createdAt),
+          updatedAt: toIsoTimestamp(updated!.updatedAt),
+        },
+        deliveryIds,
+      };
+    },
+
+    async deleteRole(roleId, actor) {
+      const [existing] = await d.select({ name: roles.name }).from(roles).where(eq(roles.id, roleId))
+        .limit(1);
+      await d.delete(roles).where(eq(roles.id, roleId));
+      await appendAuditInTx(d, {
+        actor,
+        action: 'role.deleted',
+        entityType: 'role',
+        entityId: roleId,
+        summary: `Deleted custom role "${existing?.name ?? roleId}".`,
+        occurredAt: now,
+      });
+      const deliveryIds = await queueWebhookDeliveriesInTx(d, {
+        eventType: 'role.updated',
+        entityType: 'role',
+        entityId: roleId,
+        revision: `deleted-${now.getTime()}`,
+        payload: { change: 'deleted', roleId, name: existing?.name ?? null },
+        now,
+      });
+      return { value: true as const, deliveryIds };
+    },
+
+    findMember: (userId) => hydrateMember(d, userId),
+
+    async countOwners() {
+      const [row] = await d.select({ total: count() })
+        .from(teamMembers)
+        .innerJoin(roles, eq(roles.id, teamMembers.roleId))
+        .where(eq(roles.slug, OWNER_ROLE_SLUG));
+      return Number(row?.total ?? 0);
+    },
+
+    async assignMemberRole(userId, roleId, actor) {
+      const before = await hydrateMember(d, userId);
+      await d.update(teamMembers)
+        .set({ roleId, updatedAt: now })
+        .where(eq(teamMembers.userId, userId));
+      const updated = (await hydrateMember(d, userId))!;
+      await appendAuditInTx(d, {
+        actor,
+        action: 'team.role_assigned',
+        entityType: 'team_member',
+        entityId: userId,
+        summary: `Assigned ${updated.email} to role "${updated.roleName}".`,
+        details: {
+          previousRoleId: before?.roleId ?? null,
+          previousRoleName: before?.roleName ?? null,
+          roleId: updated.roleId,
+          roleName: updated.roleName,
+        },
+        occurredAt: now,
+      });
+      const deliveryIds = await queueWebhookDeliveriesInTx(d, {
+        eventType: 'role.updated',
+        entityType: 'team_member',
+        entityId: userId,
+        revision: `assigned-${roleId}-${now.getTime()}`,
+        payload: {
+          change: 'member_role_assigned',
+          userId,
+          email: updated.email,
+          roleId: updated.roleId,
+          roleName: updated.roleName,
+        },
+        now,
+      });
+      return { value: updated, deliveryIds };
+    },
+
+    async removeMember(userId, actor) {
+      const before = await hydrateMember(d, userId);
+      await d.delete(teamMembers).where(eq(teamMembers.userId, userId));
+      await appendAuditInTx(d, {
+        actor,
+        action: 'team.member_removed',
+        entityType: 'team_member',
+        entityId: userId,
+        summary: `Removed ${before?.email ?? userId} from the team.`,
+        details: { previousRoleName: before?.roleName ?? null },
+        occurredAt: now,
+      });
+      const deliveryIds = await queueWebhookDeliveriesInTx(d, {
+        eventType: 'role.updated',
+        entityType: 'team_member',
+        entityId: userId,
+        revision: `removed-${now.getTime()}`,
+        payload: { change: 'member_removed', userId, email: before?.email ?? null },
+        now,
+      });
+      return { value: true as const, deliveryIds };
+    },
+
+    async hasMemberWithEmail(email) {
+      const [row] = await d.select({ total: count() })
+        .from(teamMembers)
+        .innerJoin(authUsers, eq(authUsers.id, teamMembers.userId))
+        .where(eq(authUsers.email, email.toLowerCase()));
+      return Number(row?.total ?? 0) > 0;
+    },
+
+    async upsertInvitation({ email, roleId, invitedById, expiresAt, actor }) {
+      const normalized = email.toLowerCase();
+      const [saved] = await d.insert(teamInvitations)
+        .values({ email: normalized, roleId, invitedById, expiresAt, createdAt: now })
+        .onConflictDoUpdate({
+          target: teamInvitations.email,
+          set: { roleId, invitedById, expiresAt },
+        })
+        .returning();
+      const [role] = await d.select({ name: roles.name }).from(roles).where(eq(roles.id, roleId))
+        .limit(1);
+      await appendAuditInTx(d, {
+        actor,
+        action: 'team.invited',
+        entityType: 'team_invitation',
+        entityId: saved!.id,
+        summary: `Invited ${normalized} with role "${role?.name ?? roleId}".`,
+        details: { email: normalized, roleId, roleName: role?.name ?? null },
+        occurredAt: now,
+      });
+      return {
+        id: saved!.id,
+        email: saved!.email,
+        roleId: saved!.roleId,
+        roleName: role?.name ?? String(roleId),
+        expiresAt: toIsoTimestamp(saved!.expiresAt),
+        createdAt: toIsoTimestamp(saved!.createdAt),
+      };
+    },
+
+    async revokeInvitation(invitationId, actor) {
+      const [deleted] = await d.delete(teamInvitations)
+        .where(eq(teamInvitations.id, invitationId))
+        .returning();
+      if (!deleted) return false;
+      await appendAuditInTx(d, {
+        actor,
+        action: 'team.invitation_revoked',
+        entityType: 'team_invitation',
+        entityId: invitationId,
+        summary: `Revoked invitation for ${deleted.email}.`,
+        details: { email: deleted.email },
+        occurredAt: now,
+      });
+      return true;
+    },
+  };
+}
+
+export function createDrizzleRoleStore(
+  database: AppDb,
+  now: () => Date = () => new Date(),
+): RoleStore {
+  return {
+    listRoles: () => database.spaces.app.execute(hydrateRoles),
+
+    async listMembers() {
+      return await database.spaces.app.execute(async (d) => {
+        const [rows, accountRows] = await Promise.all([
+          d.select({
+            userId: teamMembers.userId,
+            roleId: roles.id,
+            roleSlug: roles.slug,
+            roleName: roles.name,
+            joinedAt: teamMembers.joinedAt,
+            name: authUsers.name,
+            email: authUsers.email,
+            emailVerified: authUsers.emailVerified,
+          })
+            .from(teamMembers)
+            .innerJoin(authUsers, eq(authUsers.id, teamMembers.userId))
+            .innerJoin(roles, eq(roles.id, teamMembers.roleId))
+            .orderBy(asc(teamMembers.joinedAt), asc(authUsers.email)),
+          d.select({ userId: authAccounts.userId, providerId: authAccounts.providerId })
+            .from(authAccounts),
+        ]);
+        const providersByUser = new Map<string, Set<string>>();
+        for (const acc of accountRows) {
+          const set = providersByUser.get(acc.userId) ?? new Set<string>(['email-otp', 'magic-link']);
+          set.add(acc.providerId);
+          providersByUser.set(acc.userId, set);
+        }
+        return rows.map((row) => ({
+          userId: row.userId,
+          name: row.name,
+          email: row.email,
+          emailVerified: Boolean(row.emailVerified),
+          providers: [...(providersByUser.get(row.userId) ?? new Set(['email-otp', 'magic-link']))]
+            .sort(),
+          roleId: row.roleId,
+          roleSlug: row.roleSlug,
+          roleName: row.roleName,
+          joinedAt: toIsoTimestamp(row.joinedAt),
+        }));
+      });
+    },
+
+    async listInvitations(currentTime) {
+      const rows = await database.spaces.app.execute((d) =>
+        d.select({
+          id: teamInvitations.id,
+          email: teamInvitations.email,
+          roleId: roles.id,
+          roleName: roles.name,
+          expiresAt: teamInvitations.expiresAt,
+          createdAt: teamInvitations.createdAt,
+        })
+          .from(teamInvitations)
+          .innerJoin(roles, eq(roles.id, teamInvitations.roleId))
+          .where(gt(teamInvitations.expiresAt, currentTime))
+          .orderBy(desc(teamInvitations.createdAt), desc(teamInvitations.id))
+      );
+      return rows.map((row) => ({
+        id: row.id,
+        email: row.email,
+        roleId: row.roleId,
+        roleName: row.roleName,
+        expiresAt: toIsoTimestamp(row.expiresAt),
+        createdAt: toIsoTimestamp(row.createdAt),
+      }));
+    },
+
+    withTeamLock(work) {
+      return inTx(database, async (d) => {
+        const currentTime = now();
+        await lockOrganization(d, currentTime);
+        return await work(createLockSession(d, currentTime));
+      });
+    },
+  };
+}

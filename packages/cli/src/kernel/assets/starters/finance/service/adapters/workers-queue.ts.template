@@ -1,0 +1,30 @@
+/** Enqueue durable worker jobs for approvals, CSV imports/exports, and webhook deliveries. */
+import { createServiceClient } from '@netscript/sdk/client';
+import { workersContract } from '@netscript/plugin-workers-core/contracts/v1';
+import type { FinanceJobQueue } from '../application/accounts.ts';
+
+export function createFinanceJobs(): FinanceJobQueue {
+  const workers = createServiceClient({
+    contract: workersContract,
+    serviceName: 'workers-api',
+    routerName: 'workers',
+  });
+  return {
+    async enqueueExpenseApproval(expenseId) {
+      await workers.triggerJob({ id: 'expense-approval', payload: { expenseId } });
+    },
+    async enqueueImportBatch(batchId) {
+      await workers.triggerJob({ id: 'import-records', payload: { batchId } });
+    },
+    async enqueueExportJob(exportId) {
+      await workers.triggerJob({ id: 'export-records', payload: { exportId } });
+    },
+    async enqueueWebhookDeliveries(deliveryIds) {
+      await Promise.all(
+        deliveryIds.map((deliveryId) =>
+          workers.triggerJob({ id: 'deliver-webhook', payload: { deliveryId } })
+        ),
+      );
+    },
+  };
+}

@@ -1,0 +1,507 @@
+/** Drizzle outbound webhook repository, lease-based claim/result, and loopback dev receiver. */
+import { and, asc, desc, eq, isNull, lte, or } from 'drizzle-orm';
+import type { ServiceHandler } from '@netscript/service';
+import { type AppDb, appSchema } from '@database';
+import {
+  type WebhookDelivery,
+  WebhookDeliveryStatusSchema,
+  type WebhookEndpoint,
+  type WebhookEvent,
+  WebhookEventSchema,
+} from '../../../../contracts/versions/v1/finance.contract.ts';
+import {
+  maskWebhookSecret,
+  verifyWebhookSignature,
+  webhookBackoffMs,
+} from '../domain/webhook-url.ts';
+import type { WebhookStore } from '../application/webhooks.ts';
+import { appendAuditInTx } from './drizzle-audit.ts';
+import { inTx, toIsoTimestamp } from './drizzle-db.ts';
+import { isLocalHost } from './mail.ts';
+
+const { webhookDeliveries, webhooks } = appSchema;
+
+const LEASE_MS = 60_000;
+const MAX_ATTEMPTS = 5;
+
+function parseEvents(raw: string): WebhookEvent[] {
+  try {
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .map((item) => WebhookEventSchema.safeParse(item))
+      .filter((res) => res.success)
+      .map((res) => res.data);
+  } catch {
+    return [];
+  }
+}
+
+function mapEndpoint(row: {
+  readonly id: number;
+  readonly name: string;
+  readonly url: string;
+  readonly secret: string;
+  readonly eventsJson: string;
+  readonly active: boolean;
+  readonly isLocalDemo: boolean;
+  readonly createdAt: Date | number | string;
+  readonly updatedAt: Date | number | string;
+}): WebhookEndpoint {
+  return {
+    id: row.id,
+    name: row.name,
+    url: row.url,
+    secretPreview: maskWebhookSecret(row.secret),
+    events: parseEvents(row.eventsJson),
+    active: Boolean(row.active),
+    isLocalDemo: Boolean(row.isLocalDemo),
+    createdAt: toIsoTimestamp(row.createdAt),
+    updatedAt: toIsoTimestamp(row.updatedAt),
+  };
+}
+
+function mapDelivery(
+  row: {
+    readonly id: number;
+    readonly deliveryKey: string;
+    readonly webhookId: number;
+    readonly eventType: string;
+    readonly status: string;
+    readonly attempts: number;
+    readonly lastStatusCode: number | null;
+    readonly lastError: string | null;
+    readonly signatureVerified: boolean;
+    readonly nextAttemptAt: Date | number | string;
+    readonly deliveredAt: Date | number | string | null;
+    readonly createdAt: Date | number | string;
+  },
+  webhookName: string,
+): WebhookDelivery {
+  return {
+    id: row.id,
+    deliveryKey: row.deliveryKey,
+    webhookId: row.webhookId,
+    webhookName,
+    eventType: row.eventType,
+    status: WebhookDeliveryStatusSchema.parse(row.status),
+    attempts: row.attempts,
+    lastStatusCode: row.lastStatusCode,
+    lastError: row.lastError,
+    signatureVerified: Boolean(row.signatureVerified),
+    nextAttemptAt: toIsoTimestamp(row.nextAttemptAt),
+    deliveredAt: row.deliveredAt ? toIsoTimestamp(row.deliveredAt) : null,
+    createdAt: toIsoTimestamp(row.createdAt),
+  };
+}
+
+export function createDrizzleWebhookStore(database: AppDb): WebhookStore {
+  return {
+    async listEndpoints() {
+      const rows = await database.spaces.app.execute((d) =>
+        d.select().from(webhooks).orderBy(desc(webhooks.isLocalDemo), asc(webhooks.id))
+      );
+      return rows.map(mapEndpoint);
+    },
+
+    async getEndpoint(webhookId) {
+      const [row] = await database.spaces.app.execute((d) =>
+        d.select().from(webhooks).where(eq(webhooks.id, webhookId)).limit(1)
+      );
+      return row ? { ...mapEndpoint(row), secret: row.secret } : null;
+    },
+
+    async createEndpoint({ name, url, secret, events, actor, now }) {
+      return await inTx(database, async (d) => {
+        const [created] = await d.insert(webhooks)
+          .values({
+            name,
+            url,
+            secret,
+            eventsJson: JSON.stringify(events),
+            active: true,
+            isLocalDemo: false,
+            createdById: actor.id,
+            createdAt: now,
+            updatedAt: now,
+          })
+          .returning();
+        await appendAuditInTx(d, {
+          actor,
+          action: 'webhook.created',
+          entityType: 'webhook',
+          entityId: created!.id,
+          summary: `Created webhook endpoint "${name}".`,
+          details: { name, url, events },
+          occurredAt: now,
+        });
+        return mapEndpoint(created!);
+      });
+    },
+
+    async updateEndpoint({ webhookId, name, url, events, active, actor, now }) {
+      return await inTx(database, async (d) => {
+        const [existing] = await d.select().from(webhooks).where(eq(webhooks.id, webhookId))
+          .limit(1);
+        if (!existing) return null;
+        const [updated] = await d.update(webhooks)
+          .set({
+            name,
+            ...(url !== undefined ? { url } : {}),
+            eventsJson: JSON.stringify(events),
+            active,
+            updatedAt: now,
+          })
+          .where(eq(webhooks.id, webhookId))
+          .returning();
+        await appendAuditInTx(d, {
+          actor,
+          action: 'webhook.updated',
+          entityType: 'webhook',
+          entityId: webhookId,
+          summary: `Updated webhook endpoint "${name}" (${active ? 'active' : 'paused'}).`,
+          details: { name, url: updated!.url, active, events },
+          occurredAt: now,
+        });
+        return mapEndpoint(updated!);
+      });
+    },
+
+    async deleteEndpoint(webhookId, actor, now) {
+      return await inTx(database, async (d) => {
+        const [deleted] = await d.delete(webhooks).where(eq(webhooks.id, webhookId)).returning();
+        if (!deleted) return false;
+        await appendAuditInTx(d, {
+          actor,
+          action: 'webhook.deleted',
+          entityType: 'webhook',
+          entityId: webhookId,
+          summary: `Deleted webhook endpoint "${deleted.name}".`,
+          details: { name: deleted.name, url: deleted.url },
+          occurredAt: now,
+        });
+        return true;
+      });
+    },
+
+    async rotateSecret(webhookId, secret, actor, now) {
+      return await inTx(database, async (d) => {
+        const [updated] = await d.update(webhooks)
+          .set({ secret, updatedAt: now })
+          .where(eq(webhooks.id, webhookId))
+          .returning();
+        if (!updated) return null;
+        await appendAuditInTx(d, {
+          actor,
+          action: 'webhook.secret_rotated',
+          entityType: 'webhook',
+          entityId: webhookId,
+          summary: `Rotated signing secret for webhook "${updated.name}".`,
+          details: { name: updated.name },
+          occurredAt: now,
+        });
+        return {
+          webhookId: updated.id,
+          secret: updated.secret,
+          secretPreview: maskWebhookSecret(updated.secret),
+        };
+      });
+    },
+
+    async listDeliveries(filter) {
+      const rows = await database.spaces.app.execute((d) =>
+        d.select({ delivery: webhookDeliveries, webhookName: webhooks.name })
+          .from(webhookDeliveries)
+          .innerJoin(webhooks, eq(webhooks.id, webhookDeliveries.webhookId))
+          .where(
+            filter.webhookId !== undefined
+              ? eq(webhookDeliveries.webhookId, filter.webhookId)
+              : undefined,
+          )
+          .orderBy(desc(webhookDeliveries.createdAt), desc(webhookDeliveries.id))
+          .limit(filter.limit)
+      );
+      return rows.map(({ delivery, webhookName }) => mapDelivery(delivery, webhookName));
+    },
+
+    async enqueueTestEvent(webhookId, actor, now) {
+      return await inTx(database, async (d) => {
+        const [endpoint] = await d.select().from(webhooks).where(eq(webhooks.id, webhookId))
+          .limit(1);
+        if (!endpoint) return null;
+        const deliveryKey = `${webhookId}:webhook.test:webhook:${webhookId}:${crypto.randomUUID()}`;
+        const payloadJson = JSON.stringify({
+          event: 'webhook.test',
+          entityType: 'webhook',
+          entityId: String(webhookId),
+          occurredAt: now.toISOString(),
+          data: { message: 'Signed test delivery from Alder finance.' },
+        });
+        const [created] = await d.insert(webhookDeliveries)
+          .values({
+            deliveryKey,
+            webhookId,
+            eventType: 'webhook.test',
+            payloadJson,
+            status: 'pending',
+            attempts: 0,
+            nextAttemptAt: now,
+            createdAt: now,
+          })
+          .returning();
+        await appendAuditInTx(d, {
+          actor,
+          action: 'webhook.test_sent',
+          entityType: 'webhook',
+          entityId: webhookId,
+          summary: `Queued test delivery for webhook "${endpoint.name}".`,
+          details: { deliveryId: created!.id },
+          occurredAt: now,
+        });
+        return mapDelivery(created!, endpoint.name);
+      });
+    },
+
+    async retryDelivery(deliveryId, actor, now) {
+      return await inTx(database, async (d) => {
+        const [found] = await d.select({ delivery: webhookDeliveries, webhookName: webhooks.name })
+          .from(webhookDeliveries)
+          .innerJoin(webhooks, eq(webhooks.id, webhookDeliveries.webhookId))
+          .where(eq(webhookDeliveries.id, deliveryId))
+          .limit(1);
+        if (!found) return null;
+        const [updated] = await d.update(webhookDeliveries)
+          .set({
+            status: 'pending',
+            claimToken: null,
+            leaseUntil: null,
+            nextAttemptAt: now,
+            lastError: null,
+          })
+          .where(eq(webhookDeliveries.id, deliveryId))
+          .returning();
+        await appendAuditInTx(d, {
+          actor,
+          action: 'webhook.delivery_retried',
+          entityType: 'webhook_delivery',
+          entityId: deliveryId,
+          summary: `Re-queued webhook delivery #${deliveryId} (${found.delivery.eventType}).`,
+          details: { webhookId: found.delivery.webhookId },
+          occurredAt: now,
+        });
+        return mapDelivery(updated!, found.webhookName);
+      });
+    },
+
+    async claimDelivery(deliveryId, now) {
+      return await inTx(database, async (d) => {
+        const leaseUntil = new Date(now.getTime() + LEASE_MS);
+        const claimToken = crypto.randomUUID();
+        const updated = await d.update(webhookDeliveries)
+          .set({ status: 'sending', claimToken, leaseUntil })
+          .where(
+            and(
+              eq(webhookDeliveries.id, deliveryId),
+              or(
+                and(
+                  eq(webhookDeliveries.status, 'pending'),
+                  lte(webhookDeliveries.nextAttemptAt, now),
+                  or(isNull(webhookDeliveries.leaseUntil), lte(webhookDeliveries.leaseUntil, now)),
+                ),
+                and(
+                  eq(webhookDeliveries.status, 'sending'),
+                  lte(webhookDeliveries.leaseUntil, now),
+                ),
+              ),
+            ),
+          )
+          .returning();
+        if (updated.length === 0) return { claimed: false, deliveryId };
+        const row = updated[0]!;
+        const [endpoint] = await d.select().from(webhooks)
+          .where(eq(webhooks.id, row.webhookId))
+          .limit(1);
+        if (!endpoint || !endpoint.active) {
+          await d.update(webhookDeliveries)
+            .set({
+              status: 'failed',
+              claimToken: null,
+              leaseUntil: null,
+              lastError: 'Webhook endpoint is inactive or removed.',
+            })
+            .where(and(eq(webhookDeliveries.id, deliveryId), eq(webhookDeliveries.claimToken, claimToken)));
+          return { claimed: false, deliveryId };
+        }
+        return {
+          claimed: true,
+          deliveryId,
+          deliveryKey: row.deliveryKey,
+          claimToken,
+          url: endpoint.url,
+          secret: endpoint.secret,
+          isLocalDemo: Boolean(endpoint.isLocalDemo),
+          eventType: row.eventType,
+          payloadJson: row.payloadJson,
+        };
+      });
+    },
+
+    async reportDelivery({ deliveryId, claimToken, delivered, statusCode, error, signatureVerified, now }) {
+      return await inTx(database, async (d) => {
+        const [current] = await d.select()
+          .from(webhookDeliveries)
+          .where(
+            and(
+              eq(webhookDeliveries.id, deliveryId),
+              eq(webhookDeliveries.status, 'sending'),
+              eq(webhookDeliveries.claimToken, claimToken),
+            ),
+          )
+          .limit(1);
+        if (!current) return false;
+        const nextAttempts = current.attempts + 1;
+        if (delivered) {
+          const updated = await d.update(webhookDeliveries)
+            .set({
+              status: 'delivered',
+              attempts: nextAttempts,
+              lastStatusCode: statusCode,
+              lastError: null,
+              signatureVerified,
+              claimToken: null,
+              leaseUntil: null,
+              deliveredAt: now,
+            })
+            .where(
+              and(
+                eq(webhookDeliveries.id, deliveryId),
+                eq(webhookDeliveries.status, 'sending'),
+                eq(webhookDeliveries.claimToken, claimToken),
+              ),
+            )
+            .returning({ id: webhookDeliveries.id });
+          return updated.length > 0;
+        }
+        const exhausted = nextAttempts >= MAX_ATTEMPTS;
+        const nextAttemptAt = new Date(now.getTime() + webhookBackoffMs(nextAttempts));
+        const updated = await d.update(webhookDeliveries)
+          .set({
+            status: exhausted ? 'failed' : 'pending',
+            attempts: nextAttempts,
+            lastStatusCode: statusCode,
+            lastError: error ?? (statusCode ? `HTTP ${statusCode}` : 'Delivery failed'),
+            signatureVerified: false,
+            claimToken: null,
+            leaseUntil: null,
+            nextAttemptAt,
+          })
+          .where(
+            and(
+              eq(webhookDeliveries.id, deliveryId),
+              eq(webhookDeliveries.status, 'sending'),
+              eq(webhookDeliveries.claimToken, claimToken),
+            ),
+          )
+          .returning({ id: webhookDeliveries.id });
+        return updated.length > 0;
+      });
+    },
+
+    async dueDeliveries(now) {
+      const rows = await database.spaces.app.execute((d) =>
+        d.select({ id: webhookDeliveries.id })
+          .from(webhookDeliveries)
+          .where(
+            or(
+              and(
+                eq(webhookDeliveries.status, 'pending'),
+                lte(webhookDeliveries.nextAttemptAt, now),
+                or(isNull(webhookDeliveries.leaseUntil), lte(webhookDeliveries.leaseUntil, now)),
+              ),
+              and(
+                eq(webhookDeliveries.status, 'sending'),
+                lte(webhookDeliveries.leaseUntil, now),
+              ),
+            ),
+          )
+          .orderBy(asc(webhookDeliveries.nextAttemptAt), asc(webhookDeliveries.id))
+          .limit(50)
+      );
+      return rows.map((r) => r.id);
+    },
+  };
+}
+
+export interface LocalReceivedWebhook {
+  readonly id: string;
+  readonly deliveryId: string;
+  readonly event: string;
+  readonly verified: boolean;
+  readonly receivedAt: string;
+  readonly payload: unknown;
+}
+
+/** Local loopback-only webhook sink for development so no external webhook account is required. */
+export function createLocalWebhookSink(database: AppDb) {
+  const received: LocalReceivedWebhook[] = [];
+
+  function isLoopbackOnly(context: Parameters<ServiceHandler>[0]): boolean {
+    const caller = context.env?.remoteAddr;
+    const forwarded = ['forwarded', 'x-forwarded-for', 'x-real-ip']
+      .some((name) => context.req.header(name) !== undefined);
+    return Boolean(
+      !forwarded &&
+        caller &&
+        'hostname' in caller &&
+        isLocalHost(caller.hostname) &&
+        isLocalHost(new URL(context.req.url).hostname),
+    );
+  }
+
+  const receive: ServiceHandler = async (context) => {
+    if (!isLoopbackOnly(context)) return context.notFound();
+    const rawBody = await context.req.text();
+    const deliveryId = context.req.header('webhook-id') ?? '';
+    const timestamp = context.req.header('webhook-timestamp') ?? '';
+    const signature = context.req.header('webhook-signature') ?? '';
+    const [demoEndpoint] = await database.spaces.app.execute((d) =>
+      d.select({ secret: webhooks.secret })
+        .from(webhooks)
+        .where(eq(webhooks.isLocalDemo, true))
+        .limit(1)
+    );
+    const verified = demoEndpoint
+      ? await verifyWebhookSignature(demoEndpoint.secret, timestamp, deliveryId, rawBody, signature)
+      : false;
+    let payload: unknown = rawBody;
+    let event = 'unknown';
+    try {
+      const parsed = JSON.parse(rawBody);
+      payload = parsed;
+      if (parsed && typeof parsed === 'object' && 'event' in parsed) {
+        event = String((parsed as { event: unknown }).event);
+      }
+    } catch {
+      // Keep raw body text when not JSON.
+    }
+    received.unshift({
+      id: crypto.randomUUID(),
+      deliveryId,
+      event,
+      verified,
+      receivedAt: new Date().toISOString(),
+      payload,
+    });
+    received.length = Math.min(received.length, 30);
+    context.header('cache-control', 'no-store');
+    return context.json({ ok: true, verified }, verified ? 200 : 401);
+  };
+
+  const list: ServiceHandler = (context) => {
+    if (!isLoopbackOnly(context)) return context.notFound();
+    context.header('cache-control', 'no-store');
+    return context.json(received);
+  };
+
+  return { receive, list, received };
+}

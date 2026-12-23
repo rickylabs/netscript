@@ -1,0 +1,278 @@
+/** Drizzle invoice repository with atomic audit log entries and webhook outbox rows. */
+import { and, asc, desc, eq, or, type SQL } from 'drizzle-orm';
+import { type AppDb, appSchema } from '@database';
+import {
+  type Invoice,
+  type InvoiceDetail,
+  InvoiceStatusSchema,
+  PaymentDirectionSchema,
+  PaymentMethodSchema,
+} from '../../../../contracts/versions/v1/finance.contract.ts';
+import {
+  invoiceBalanceCents,
+  invoiceDisplayStatus,
+  isInvoiceOverdue,
+} from '../domain/money.ts';
+import { FinanceConflictError } from '../application/errors.ts';
+import type { InvoiceStore } from '../application/invoices.ts';
+import { appendAuditInTx, queueWebhookDeliveriesInTx } from './drizzle-audit.ts';
+import { type AppSpaceDb, containsText, inTx, isDbError, toIsoTimestamp } from './drizzle-db.ts';
+
+const { authUsers, invoiceLines, invoices, payments } = appSchema;
+
+export function toInvoice(
+  row: {
+    readonly id: number;
+    readonly number: string;
+    readonly customerName: string;
+    readonly customerEmail: string;
+    readonly currency: string;
+    readonly status: string;
+    readonly subtotalCents: number;
+    readonly taxCents: number;
+    readonly totalCents: number;
+    readonly paidCents: number;
+    readonly issuedAt: Date | number | string | null;
+    readonly dueDate: string;
+    readonly notes: string | null;
+    readonly createdById: string;
+    readonly createdAt: Date | number | string;
+    readonly updatedAt: Date | number | string;
+  },
+  now: Date,
+): Invoice {
+  const status = InvoiceStatusSchema.parse(row.status);
+  return {
+    id: row.id,
+    number: row.number,
+    customerName: row.customerName,
+    customerEmail: row.customerEmail,
+    currency: row.currency,
+    status,
+    isOverdue: isInvoiceOverdue(status, row.dueDate, now),
+    displayStatus: invoiceDisplayStatus(status, row.dueDate, now),
+    subtotalCents: row.subtotalCents,
+    taxCents: row.taxCents,
+    totalCents: row.totalCents,
+    paidCents: row.paidCents,
+    balanceCents: invoiceBalanceCents(row.totalCents, row.paidCents),
+    issuedAt: row.issuedAt ? toIsoTimestamp(row.issuedAt) : null,
+    dueDate: row.dueDate,
+    notes: row.notes,
+    createdById: row.createdById,
+    createdAt: toIsoTimestamp(row.createdAt),
+    updatedAt: toIsoTimestamp(row.updatedAt),
+  };
+}
+
+async function loadInvoiceDetail(
+  d: AppSpaceDb,
+  invoiceId: number,
+  now: Date,
+): Promise<InvoiceDetail | null> {
+  const [inv] = await d.select().from(invoices).where(eq(invoices.id, invoiceId)).limit(1);
+  if (!inv) return null;
+  const [lines, paymentRows] = await Promise.all([
+    d.select().from(invoiceLines).where(eq(invoiceLines.invoiceId, invoiceId)).orderBy(
+      asc(invoiceLines.position),
+    ),
+    d.select({
+      payment: payments,
+      recordedByName: authUsers.name,
+    })
+      .from(payments)
+      .innerJoin(authUsers, eq(authUsers.id, payments.recordedById))
+      .where(eq(payments.invoiceId, invoiceId))
+      .orderBy(desc(payments.paidAt), desc(payments.id)),
+  ]);
+  return {
+    ...toInvoice(inv, now),
+    lines: lines.map((l) => ({
+      id: l.id,
+      position: l.position,
+      description: l.description,
+      quantity: l.quantity,
+      unitPriceCents: l.unitPriceCents,
+      lineTotalCents: l.lineTotalCents,
+    })),
+    payments: paymentRows.map(({ payment, recordedByName }) => ({
+      id: payment.id,
+      direction: PaymentDirectionSchema.parse(payment.direction),
+      invoiceId: payment.invoiceId,
+      invoiceNumber: inv.number,
+      expenseId: payment.expenseId,
+      expenseTitle: null,
+      amountCents: payment.amountCents,
+      currency: payment.currency,
+      method: PaymentMethodSchema.parse(payment.method),
+      reference: payment.reference,
+      paidAt: toIsoTimestamp(payment.paidAt),
+      recordedById: payment.recordedById,
+      recordedByName,
+      createdAt: toIsoTimestamp(payment.createdAt),
+    })),
+  };
+}
+
+export function createDrizzleInvoiceStore(database: AppDb): InvoiceStore {
+  return {
+    async list(filter, now) {
+      const conditions: (SQL | undefined)[] = [];
+      if (filter.search) {
+        conditions.push(
+          or(
+            containsText(invoices.number, filter.search),
+            containsText(invoices.customerName, filter.search),
+            containsText(invoices.customerEmail, filter.search),
+          ),
+        );
+      }
+      if (filter.status && filter.status !== 'overdue') {
+        conditions.push(eq(invoices.status, filter.status));
+      } else if (filter.status === 'overdue') {
+        conditions.push(eq(invoices.status, 'issued'));
+      }
+      const rows = await database.spaces.app.execute((d) =>
+        d.select()
+          .from(invoices)
+          .where(conditions.length > 0 ? and(...conditions) : undefined)
+          .orderBy(desc(invoices.createdAt), desc(invoices.id))
+      );
+      const mapped = rows.map((row) => toInvoice(row, now));
+      return filter.status
+        ? mapped.filter((item) => item.displayStatus === filter.status)
+        : mapped;
+    },
+
+    get: (invoiceId, now) =>
+      database.spaces.app.execute((d) => loadInvoiceDetail(d, invoiceId, now)),
+
+    async nextInvoiceNumber(now) {
+      const year = now.getUTCFullYear();
+      const [latest] = await database.spaces.app.execute((d) =>
+        d.select({ id: invoices.id }).from(invoices).orderBy(desc(invoices.id)).limit(1)
+      );
+      const seq = (latest?.id ?? 0) + 1001;
+      return `INV-${year}-${String(seq).padStart(4, '0')}`;
+    },
+
+    async create(input, actor, now) {
+      try {
+        return await inTx(database, async (d) => {
+          const [created] = await d.insert(invoices)
+            .values({
+              number: input.number,
+              customerName: input.customerName,
+              customerEmail: input.customerEmail,
+              currency: input.currency,
+              status: 'draft',
+              subtotalCents: input.subtotalCents,
+              taxCents: input.taxCents,
+              totalCents: input.totalCents,
+              paidCents: 0,
+              dueDate: input.dueDate,
+              notes: input.notes,
+              createdById: actor.id,
+              createdAt: now,
+              updatedAt: now,
+            })
+            .returning();
+          for (const line of input.lines) {
+            await d.insert(invoiceLines).values({
+              invoiceId: created!.id,
+              position: line.position,
+              description: line.description,
+              quantity: line.quantity,
+              unitPriceCents: line.unitPriceCents,
+              lineTotalCents: line.lineTotalCents,
+            });
+          }
+          await appendAuditInTx(d, {
+            actor,
+            action: 'invoice.created',
+            entityType: 'invoice',
+            entityId: created!.id,
+            summary: `Created draft invoice ${created!.number} for ${created!.customerName}.`,
+            details: {
+              number: created!.number,
+              totalCents: created!.totalCents,
+              currency: created!.currency,
+              dueDate: created!.dueDate,
+            },
+            occurredAt: now,
+          });
+          return (await loadInvoiceDetail(d, created!.id, now))!;
+        });
+      } catch (error) {
+        if (isDbError(error, 'db.constraint.unique')) {
+          throw new FinanceConflictError(`Invoice number "${input.number}" already exists.`);
+        }
+        throw error;
+      }
+    },
+
+    async issue(invoiceId, actor, now) {
+      return await inTx(database, async (d) => {
+        const [existing] = await d.select().from(invoices).where(eq(invoices.id, invoiceId)).limit(1);
+        if (!existing) return 'not-found' as const;
+        if (existing.status !== 'draft') return 'invalid-state' as const;
+        const updated = await d.update(invoices)
+          .set({ status: 'issued', issuedAt: now, updatedAt: now })
+          .where(and(eq(invoices.id, invoiceId), eq(invoices.status, 'draft')))
+          .returning();
+        if (updated.length === 0) return 'invalid-state' as const;
+        await appendAuditInTx(d, {
+          actor,
+          action: 'invoice.issued',
+          entityType: 'invoice',
+          entityId: invoiceId,
+          summary: `Issued invoice ${existing.number} (${existing.totalCents} ${existing.currency}).`,
+          details: { number: existing.number, totalCents: existing.totalCents },
+          occurredAt: now,
+        });
+        const deliveryIds = await queueWebhookDeliveriesInTx(d, {
+          eventType: 'invoice.issued',
+          entityType: 'invoice',
+          entityId: invoiceId,
+          revision: 'issued',
+          payload: {
+            invoiceId,
+            number: existing.number,
+            customerName: existing.customerName,
+            totalCents: existing.totalCents,
+            currency: existing.currency,
+            dueDate: existing.dueDate,
+          },
+          now,
+        });
+        const detail = (await loadInvoiceDetail(d, invoiceId, now))!;
+        return { invoice: detail, deliveryIds };
+      });
+    },
+
+    async voidInvoice(invoiceId, reason, actor, now) {
+      return await inTx(database, async (d) => {
+        const [existing] = await d.select().from(invoices).where(eq(invoices.id, invoiceId)).limit(1);
+        if (!existing) return 'not-found' as const;
+        if (existing.status === 'paid' || existing.status === 'void' || existing.paidCents > 0) {
+          return 'invalid-state' as const;
+        }
+        const updated = await d.update(invoices)
+          .set({ status: 'void', updatedAt: now })
+          .where(and(eq(invoices.id, invoiceId), eq(invoices.status, existing.status)))
+          .returning();
+        if (updated.length === 0) return 'invalid-state' as const;
+        await appendAuditInTx(d, {
+          actor,
+          action: 'invoice.voided',
+          entityType: 'invoice',
+          entityId: invoiceId,
+          summary: `Voided invoice ${existing.number}.`,
+          details: { number: existing.number, reason },
+          occurredAt: now,
+        });
+        return (await loadInvoiceDetail(d, invoiceId, now))!;
+      });
+    },
+  };
+}

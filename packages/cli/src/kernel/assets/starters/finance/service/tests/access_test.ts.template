@@ -1,0 +1,1141 @@
+/** Exhaustive contract access control test: dynamically checks every procedure in FinanceContractV1. */
+import { assert, assertEquals } from '@std/assert';
+import {
+  type Account,
+  type AuditEntry,
+  type Expense,
+  type ExpenseDetail,
+  type ExportJob,
+  FINANCE_PERMISSIONS,
+  FinanceContractV1,
+  type FinancePermission,
+  type ImportBatch,
+  type ImportBatchDetail,
+  type Invoice,
+  type InvoiceDetail,
+  type OverviewReport,
+  type Payment,
+  type Role,
+  type TeamInvitation,
+  type TeamMember,
+  type WebhookDelivery,
+  type WebhookEndpoint,
+} from '../../../../contracts/versions/v1/finance.contract.ts';
+import {
+  type AuthenticatorPort,
+  createInstallationSecret,
+  createInternalCredentialAuthenticator,
+  deriveInternalCredential,
+} from '@netscript/service/auth';
+import type { Mail } from '../adapters/mail.ts';
+import {
+  type AccountIdentity,
+  accountPrincipal,
+  FinanceSignInError,
+} from '../application/accounts.ts';
+import { createExpenses, type ExpenseStore } from '../application/expenses.ts';
+import { createImports, type ImportStore } from '../application/imports.ts';
+import { createInvoices, type InvoiceStore } from '../application/invoices.ts';
+import { createPayments, type PaymentStore } from '../application/payments.ts';
+import {
+  type AuditReadStore,
+  createReports,
+  type ReportStore,
+} from '../application/reports.ts';
+import { createRoles, type RoleStore } from '../application/roles.ts';
+import { createWebhooks, type WebhookStore } from '../application/webhooks.ts';
+import { createFinanceService } from '../service.ts';
+
+const NOW = new Date('2026-04-10T10:00:00Z');
+const secret = await createInstallationSecret(crypto.getRandomValues(new Uint8Array(32)));
+const internalToken = await deriveInternalCredential(secret, 'finance');
+
+function makeIdentity(
+  id: string,
+  name: string,
+  email: string,
+  role: Account['role'],
+  permissions: readonly FinancePermission[],
+): AccountIdentity {
+  return {
+    id,
+    name,
+    email,
+    emailVerified: true,
+    providers: ['credential', 'email-otp', 'magic-link'],
+    organizationName: 'Acme',
+    reportingCurrency: 'USD',
+    role,
+    permissions,
+  };
+}
+
+const OWNER = makeIdentity(
+  'u-owner',
+  'Nora Lind',
+  'owner@example.com',
+  { id: 1, slug: 'owner', name: 'Owner', isSystem: true },
+  [...FINANCE_PERMISSIONS],
+);
+
+const NO_ROLE = makeIdentity('u-norole', 'New User', 'new@example.com', null, []);
+
+const LIMITED_ADMIN = makeIdentity(
+  'u-limited-admin',
+  'Limited Admin',
+  'limited-admin@acme.example',
+  { id: 9, slug: 'limited-admin', name: 'Limited Admin', isSystem: false },
+  ['team.read', 'roles.manage', 'overview.read'],
+);
+
+const EXPORTER_ONLY = makeIdentity(
+  'u-exporter',
+  'Exporter Only',
+  'exporter@acme.example',
+  { id: 10, slug: 'exporter', name: 'Exporter', isSystem: false },
+  ['exports.run', 'invoices.read'],
+);
+
+const IMPORTER_ONLY = makeIdentity(
+  'u-importer',
+  'Importer Only',
+  'importer@acme.example',
+  { id: 11, slug: 'importer', name: 'Importer', isSystem: false },
+  ['imports.read', 'imports.run', 'invoices.read'],
+);
+
+const OVERVIEW_ONLY = makeIdentity(
+  'u-overview',
+  'Overview Only',
+  'overview@acme.example',
+  { id: 12, slug: 'overview-only', name: 'Overview Only', isSystem: false },
+  ['overview.read'],
+);
+
+const WEBHOOK_READER = makeIdentity(
+  'u-webhook-reader',
+  'Webhook Reader',
+  'webhook-reader@acme.example',
+  { id: 13, slug: 'webhook-reader', name: 'Webhook Reader', isSystem: false },
+  ['webhooks.read'],
+);
+
+const EXPENSE_SUBMITTER_OWNER = makeIdentity(
+  'u-submitter',
+  'Tomas Berg',
+  'clerk@acme.example',
+  { id: 1, slug: 'owner', name: 'Owner', isSystem: true },
+  [...FINANCE_PERMISSIONS],
+);
+
+function discoverContractProcedures(node: unknown, prefix: string[] = []): string[] {
+  if (typeof node !== 'object' || node === null) return [];
+  if ('~orpc' in node) return [prefix.join('.')];
+  const found: string[] = [];
+  for (const [key, value] of Object.entries(node)) {
+    found.push(...discoverContractProcedures(value, [...prefix, key]));
+  }
+  return found;
+}
+
+function createFixture(
+  options: { readonly mode?: Mail['mode']; readonly extraUsers?: Record<string, AccountIdentity> } =
+    {},
+) {
+  const users: Record<string, AccountIdentity> = {
+    owner: OWNER,
+    noRole: NO_ROLE,
+    limitedAdmin: LIMITED_ADMIN,
+    exporterOnly: EXPORTER_ONLY,
+    importerOnly: IMPORTER_ONLY,
+    overviewOnly: OVERVIEW_ONLY,
+    webhookReader: WEBHOOK_READER,
+    submitterOwner: EXPENSE_SUBMITTER_OWNER,
+    ...(options.extraUsers ?? {}),
+  };
+
+  // Dynamic tokens `without:<perm>` grant EVERY permission EXCEPT `<perm>`.
+  const sessions: AuthenticatorPort = {
+    authenticate(request) {
+      const token = request.header('authorization')?.replace('Bearer ', '') ?? '';
+      if (token.startsWith('without:')) {
+        const excluded = token.slice('without:'.length) as FinancePermission;
+        const held = FINANCE_PERMISSIONS.filter((p) => p !== excluded);
+        const identity = makeIdentity(
+          `u-without-${excluded}`,
+          `Without ${excluded}`,
+          `without-${excluded}@acme.example`,
+          { id: 20, slug: 'custom', name: 'Custom', isSystem: false },
+          held,
+        );
+        return { ok: true, principal: accountPrincipal(identity, `session-${token}`) };
+      }
+      const identity = users[token];
+      return identity
+        ? { ok: true, principal: accountPrincipal(identity, `session-${token}`) }
+        : { ok: false, reason: 'session_missing' };
+    },
+  };
+
+  const sampleInvoice: Invoice = {
+    id: 1,
+    number: 'INV-2026-1001',
+    customerName: 'Harbor Studio',
+    customerEmail: 'ap@harbor.example',
+    currency: 'USD',
+    status: 'issued',
+    isOverdue: false,
+    displayStatus: 'issued',
+    subtotalCents: 100_000,
+    taxCents: 0,
+    totalCents: 100_000,
+    paidCents: 0,
+    balanceCents: 100_000,
+    issuedAt: NOW.toISOString(),
+    dueDate: '2026-05-01',
+    notes: null,
+    createdById: 'u-submitter',
+    createdAt: NOW.toISOString(),
+    updatedAt: NOW.toISOString(),
+  };
+
+  const sampleInvoiceDetail: InvoiceDetail = {
+    ...sampleInvoice,
+    lines: [{
+      id: 1,
+      position: 0,
+      description: 'Monthly retainer',
+      quantity: 1,
+      unitPriceCents: 100_000,
+      lineTotalCents: 100_000,
+    }],
+    payments: [],
+  };
+
+  const sampleExpense: Expense = {
+    id: 1,
+    title: 'Cloud hosting',
+    category: 'Infrastructure',
+    merchant: 'Nordic Compute',
+    amountCents: 50_000,
+    currency: 'USD',
+    status: 'awaiting_approval',
+    incurredOn: '2026-04-08',
+    notes: null,
+    submittedById: 'u-submitter',
+    submittedByName: 'Tomas Berg',
+    decidedById: null,
+    decidedByName: null,
+    decidedAt: null,
+    decisionNote: null,
+    sagaCorrelationId: 'expense-1',
+    sagaCompletedAt: null,
+    createdAt: NOW.toISOString(),
+    updatedAt: NOW.toISOString(),
+  };
+
+  const sampleExpenseDetail: ExpenseDetail = {
+    ...sampleExpense,
+    approvals: [{
+      id: 1,
+      step: 'submitted',
+      status: 'completed',
+      actorUserId: 'u-submitter',
+      note: 'Submitted.',
+      recordedAt: NOW.toISOString(),
+    }],
+    payments: [],
+  };
+
+  const samplePayment: Payment = {
+    id: 1,
+    direction: 'inbound',
+    invoiceId: 1,
+    invoiceNumber: 'INV-2026-1001',
+    expenseId: null,
+    expenseTitle: null,
+    amountCents: 100_000,
+    currency: 'USD',
+    method: 'bank_transfer',
+    reference: 'ACH-1001',
+    paidAt: NOW.toISOString(),
+    recordedById: 'u-owner',
+    recordedByName: 'Nora Lind',
+    createdAt: NOW.toISOString(),
+  };
+
+  const sampleBatch: ImportBatch = {
+    id: 1,
+    kind: 'invoices',
+    fileName: 'invoices.csv',
+    status: 'completed',
+    totalRows: 1,
+    processedRows: 1,
+    importedCount: 1,
+    rejectedCount: 0,
+    attemptCount: 1,
+    createdById: 'u-owner',
+    createdByName: 'Nora Lind',
+    createdAt: NOW.toISOString(),
+    completedAt: NOW.toISOString(),
+  };
+
+  const sampleExpenseBatch: ImportBatch = {
+    ...sampleBatch,
+    id: 2,
+    kind: 'expenses',
+    fileName: 'expenses.csv',
+  };
+
+  const sampleBatchDetail: ImportBatchDetail = { ...sampleBatch, rows: [] };
+
+  const sampleAuditExport: ExportJob & { readonly csvContent: string } = {
+    id: 2,
+    kind: 'audit_logs',
+    status: 'completed',
+    rowCount: 1,
+    errorMessage: null,
+    createdById: 'u-owner',
+    createdByName: 'Nora Lind',
+    createdAt: NOW.toISOString(),
+    completedAt: NOW.toISOString(),
+    csvContent: 'id,summary\r\n1,test\r\n',
+  };
+
+  const sampleInvoiceExport: ExportJob & { readonly csvContent: string } = {
+    id: 1,
+    kind: 'invoices',
+    status: 'completed',
+    rowCount: 1,
+    errorMessage: null,
+    createdById: 'u-owner',
+    createdByName: 'Nora Lind',
+    createdAt: NOW.toISOString(),
+    completedAt: NOW.toISOString(),
+    csvContent: 'number,total\r\nINV-2026-1001,1000.00\r\n',
+  };
+
+  const sampleRoleOwner: Role = {
+    id: 1,
+    slug: 'owner',
+    name: 'Owner',
+    description: 'System owner',
+    isSystem: true,
+    permissions: [...FINANCE_PERMISSIONS],
+    memberCount: 2,
+    createdAt: NOW.toISOString(),
+    updatedAt: NOW.toISOString(),
+  };
+
+  const sampleRoleCustom: Role = {
+    id: 2,
+    slug: 'analyst',
+    name: 'Analyst',
+    description: 'Read-only analyst',
+    isSystem: false,
+    permissions: ['overview.read', 'invoices.read'],
+    memberCount: 0,
+    createdAt: NOW.toISOString(),
+    updatedAt: NOW.toISOString(),
+  };
+
+  const sampleMember: TeamMember = {
+    userId: 'u-member',
+    name: 'Tomas Berg',
+    email: 'clerk@acme.example',
+    emailVerified: true,
+    providers: ['credential', 'email-otp', 'magic-link'],
+    roleId: 2,
+    roleSlug: 'analyst',
+    roleName: 'Analyst',
+    joinedAt: NOW.toISOString(),
+  };
+
+  const sampleOwnerMember: TeamMember = {
+    userId: 'u-owner',
+    name: 'Nora Lind',
+    email: 'owner@example.com',
+    emailVerified: true,
+    providers: ['credential', 'email-otp', 'magic-link'],
+    roleId: 1,
+    roleSlug: 'owner',
+    roleName: 'Owner',
+    joinedAt: NOW.toISOString(),
+  };
+
+  const sampleInvitation: TeamInvitation = {
+    id: 1,
+    email: 'invitee@acme.example',
+    roleId: 2,
+    roleName: 'Analyst',
+    expiresAt: new Date(NOW.getTime() + 86_400_000).toISOString(),
+    createdAt: NOW.toISOString(),
+  };
+
+  const sampleWebhook: WebhookEndpoint & { readonly secret: string } = {
+    id: 1,
+    name: 'Partner ERP',
+    url: 'https://hooks.erp.example/finance',
+    secret: 'whsec_test_secret_1234',
+    secretPreview: 'whsec_****1234',
+    events: ['invoice.issued'],
+    active: true,
+    isLocalDemo: false,
+    createdAt: NOW.toISOString(),
+    updatedAt: NOW.toISOString(),
+  };
+
+  const sampleDelivery: WebhookDelivery = {
+    id: 1,
+    deliveryKey: '1:invoice.issued:invoice:1:issued',
+    webhookId: 1,
+    webhookName: 'Partner ERP',
+    eventType: 'invoice.issued',
+    status: 'pending',
+    attempts: 0,
+    lastStatusCode: null,
+    lastError: null,
+    signatureVerified: false,
+    nextAttemptAt: NOW.toISOString(),
+    deliveredAt: null,
+    createdAt: NOW.toISOString(),
+  };
+
+  const sampleAudit: AuditEntry = {
+    id: 1,
+    occurredAt: NOW.toISOString(),
+    actorUserId: 'u-owner',
+    actorName: 'Nora Lind',
+    actorEmail: 'owner@example.com',
+    action: 'invoice.issued',
+    entityType: 'invoice',
+    entityId: '1',
+    summary: 'Issued invoice INV-2026-1001.',
+    details: {},
+  };
+
+  const jobs = {
+    enqueueExpenseApproval: () => Promise.resolve(),
+    enqueueImportBatch: () => Promise.resolve(),
+    enqueueExportJob: () => Promise.resolve(),
+    enqueueWebhookDeliveries: () => Promise.resolve(),
+  };
+
+  const invoiceStore: InvoiceStore = {
+    list: () => Promise.resolve([sampleInvoice]),
+    get: () => Promise.resolve(sampleInvoiceDetail),
+    nextInvoiceNumber: () => Promise.resolve('INV-2026-1099'),
+    create: () => Promise.resolve(sampleInvoiceDetail),
+    issue: () => Promise.resolve({ invoice: sampleInvoiceDetail, deliveryIds: [] }),
+    voidInvoice: () => Promise.resolve({ ...sampleInvoiceDetail, status: 'void', displayStatus: 'void' }),
+  };
+
+  const expenseStore: ExpenseStore = {
+    list: () => Promise.resolve([sampleExpense]),
+    get: () => Promise.resolve(sampleExpenseDetail),
+    getSummary: () => Promise.resolve(sampleExpense),
+    submit: () => Promise.resolve({ expense: sampleExpenseDetail, deliveryIds: [] }),
+    decide: () =>
+      Promise.resolve({
+        expense: { ...sampleExpenseDetail, status: 'approved', decidedById: 'u-owner' },
+        deliveryIds: [],
+      }),
+    advance: () =>
+      Promise.resolve({ expenseId: 1, status: 'awaiting_approval', transitioned: true }),
+    markSagaCompleted: () => Promise.resolve(true),
+    findPendingSagas: () => Promise.resolve([1]),
+  };
+
+  const paymentStore: PaymentStore = {
+    list: () => Promise.resolve([samplePayment]),
+    recordInbound: () => Promise.resolve({ payment: samplePayment, deliveryIds: [] }),
+    recordOutbound: () => Promise.resolve({ payment: samplePayment, deliveryIds: [] }),
+  };
+
+  const importStore: ImportStore = {
+    listBatches: () => Promise.resolve([sampleBatch, sampleExpenseBatch]),
+    getBatch: (id) =>
+      Promise.resolve(
+        id === 2 ? { ...sampleExpenseBatch, rows: [] } : sampleBatchDetail,
+      ),
+    createBatch: () => Promise.resolve(sampleBatch),
+    markBatchForRetry: () => Promise.resolve(sampleBatch),
+    claimBatch: () =>
+      Promise.resolve({
+        batchId: 1,
+        kind: 'invoices',
+        rawCsv: 'number,customer_name,customer_email,currency,due_date,description,amount\n',
+        createdById: 'u-owner',
+        attemptCount: 1,
+      }),
+    applyRow: () => Promise.resolve({ outcome: 'imported', entityId: 1, deliveryIds: [] }),
+    finishBatch: () => Promise.resolve({ batch: sampleBatch, deliveryIds: [] }),
+    listExports: () => Promise.resolve([sampleInvoiceExport, sampleAuditExport]),
+    getExport: (id) => Promise.resolve(id === 2 ? sampleAuditExport : sampleInvoiceExport),
+    createExport: () => Promise.resolve(sampleInvoiceExport),
+    runExport: () => Promise.resolve(sampleInvoiceExport),
+  };
+
+  const roleStore: RoleStore = {
+    listRoles: () => Promise.resolve([sampleRoleOwner, sampleRoleCustom]),
+    listMembers: () => Promise.resolve([sampleOwnerMember, sampleMember]),
+    listInvitations: () => Promise.resolve([sampleInvitation]),
+    withTeamLock: (work) =>
+      work({
+        findRole: (id) =>
+          Promise.resolve(id === 1 ? sampleRoleOwner : id === 2 ? sampleRoleCustom : null),
+        findRoleByNameOrSlug: () => Promise.resolve(null),
+        countRoleUsage: () => Promise.resolve({ members: 0, invitations: 0 }),
+        createRole: () => Promise.resolve({ value: sampleRoleCustom, deliveryIds: [] }),
+        updateRole: () => Promise.resolve({ value: sampleRoleCustom, deliveryIds: [] }),
+        deleteRole: () => Promise.resolve({ value: true as const, deliveryIds: [] }),
+        findMember: (userId) =>
+          Promise.resolve(userId === 'u-owner' ? sampleOwnerMember : sampleMember),
+        countOwners: () => Promise.resolve(2),
+        assignMemberRole: () => Promise.resolve({ value: sampleMember, deliveryIds: [] }),
+        removeMember: () => Promise.resolve({ value: true as const, deliveryIds: [] }),
+        hasMemberWithEmail: () => Promise.resolve(false),
+        upsertInvitation: () => Promise.resolve(sampleInvitation),
+        revokeInvitation: () => Promise.resolve(true),
+      }),
+  };
+
+  const webhookStore: WebhookStore = {
+    listEndpoints: () => Promise.resolve([sampleWebhook]),
+    getEndpoint: () => Promise.resolve(sampleWebhook),
+    createEndpoint: () => Promise.resolve(sampleWebhook),
+    updateEndpoint: () => Promise.resolve(sampleWebhook),
+    deleteEndpoint: () => Promise.resolve(true),
+    rotateSecret: () =>
+      Promise.resolve({ webhookId: 1, secret: 'whsec_new_9999', secretPreview: 'whsec_****9999' }),
+    listDeliveries: () => Promise.resolve([sampleDelivery]),
+    enqueueTestEvent: () => Promise.resolve(sampleDelivery),
+    retryDelivery: () => Promise.resolve(sampleDelivery),
+    claimDelivery: () => Promise.resolve({ claimed: true, deliveryId: 1, claimToken: 'tok-1' }),
+    reportDelivery: () => Promise.resolve(true),
+    dueDeliveries: () => Promise.resolve([1]),
+  };
+
+  const reportStore: ReportStore = {
+    overview: ({ days, includePendingApprovals, includeRecentAudit }) =>
+      Promise.resolve<OverviewReport>({
+        days,
+        reportingCurrency: 'USD',
+        mixedCurrencies: [],
+        from: NOW.toISOString(),
+        to: NOW.toISOString(),
+        invoicedCents: { value: 100_000, before: 80_000 },
+        collectedCents: { value: 50_000, before: 40_000 },
+        openReceivablesCents: 50_000,
+        overdueInvoiceCount: 0,
+        pendingApprovalCount: 1,
+        pendingApprovalCents: 50_000,
+        cashflowSeries: [],
+        expensesByCategory: [],
+        topCustomers: [],
+        pendingApprovals: includePendingApprovals ? [sampleExpense] : null,
+        recentAudit: includeRecentAudit ? [sampleAudit] : null,
+      }),
+  };
+
+  const auditStore: AuditReadStore = {
+    list: () => Promise.resolve([sampleAudit]),
+  };
+
+  const app = createFinanceService({
+    signIn: {
+      requestCode: () => Promise.resolve({ expiresInMinutes: 10 }),
+      signInCode: () => Promise.reject(new FinanceSignInError('invalid-credentials', 'Wrong code.')),
+      requestMagicLink: () => Promise.resolve({ expiresInMinutes: 10 }),
+      verifyMagicLink: () =>
+        Promise.reject(new FinanceSignInError('invalid-credentials', 'Expired link.')),
+      signInPassword: () =>
+        Promise.reject(new FinanceSignInError('invalid-credentials', 'Wrong password.')),
+      signUpPassword: () =>
+        Promise.resolve({ accessToken: 'tok-new', expiresAt: NOW.toISOString() }),
+      signOut: () => Promise.resolve(),
+    },
+    roles: createRoles(roleStore, jobs, () => NOW),
+    invoices: createInvoices(invoiceStore, jobs, () => NOW),
+    expenses: createExpenses(expenseStore, jobs, () => NOW),
+    payments: createPayments(paymentStore, jobs, () => NOW),
+    imports: createImports(importStore, jobs, () => NOW),
+    webhooks: createWebhooks(webhookStore, jobs, () => NOW),
+    reports: createReports(reportStore, auditStore, () => NOW),
+    mail: { mode: options.mode ?? 'smtp', inbox: [] },
+    authenticators: [
+      createInternalCredentialAuthenticator({ secret, service: 'finance' }),
+      sessions,
+    ],
+    port: 0,
+  }).build();
+
+  const call = async (method: string, path: string, token?: string, body?: unknown) => {
+    const response = await app.request(`http://localhost/api${path}`, {
+      method,
+      headers: {
+        ...(token ? { authorization: `Bearer ${token}` } : {}),
+        ...(body !== undefined ? { 'content-type': 'application/json' } : {}),
+      },
+      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+    });
+    return { status: response.status, body: await response.json() };
+  };
+
+  return { call, app };
+}
+
+type ProcedureRow =
+  | {
+    readonly kind: 'open';
+    readonly method: string;
+    readonly path: string;
+    readonly body?: unknown;
+    readonly expectedStatus: number;
+  }
+  | {
+    readonly kind: 'signedInOnly';
+    readonly method: string;
+    readonly path: string;
+    readonly body?: unknown;
+  }
+  | {
+    readonly kind: 'internal';
+    readonly method: string;
+    readonly path: string;
+    readonly body?: unknown;
+  }
+  | {
+    readonly kind: 'permissioned';
+    readonly permission: FinancePermission;
+    readonly method: string;
+    readonly path: string;
+    readonly body?: unknown;
+  };
+
+const CSV_INVOICE =
+  'number,customer_name,customer_email,currency,due_date,description,amount\nINV-2026-2001,Harbor,ap@harbor.example,USD,2026-06-01,Audit,500.00\n';
+
+const ACCESS_TABLE: Record<string, ProcedureRow> = {
+  'health.check': { kind: 'open', method: 'GET', path: '/finance/health', expectedStatus: 200 },
+  'account.requestCode': {
+    kind: 'open',
+    method: 'POST',
+    path: '/finance/account/code',
+    body: { email: 'owner@example.com' },
+    expectedStatus: 200,
+  },
+  'account.signInCode': {
+    kind: 'open',
+    method: 'POST',
+    path: '/finance/account/session',
+    body: { email: 'owner@example.com', code: '123456' },
+    expectedStatus: 422,
+  },
+  'account.requestMagicLink': {
+    kind: 'open',
+    method: 'POST',
+    path: '/finance/account/magic-link',
+    body: { email: 'owner@example.com' },
+    expectedStatus: 200,
+  },
+  'account.verifyMagicLink': {
+    kind: 'open',
+    method: 'POST',
+    path: '/finance/account/magic-link/verify',
+    body: { token: 'a'.repeat(32) },
+    expectedStatus: 422,
+  },
+  'account.signInPassword': {
+    kind: 'open',
+    method: 'POST',
+    path: '/finance/account/password/sign-in',
+    body: { email: 'owner@example.com', password: 'wrong-password' },
+    expectedStatus: 422,
+  },
+  'account.signUpPassword': {
+    kind: 'open',
+    method: 'POST',
+    path: '/finance/account/password/sign-up',
+    body: { name: 'New Person', email: 'new@acme.example', password: 'secure-password-123' },
+    expectedStatus: 200,
+  },
+  'account.signOut': { kind: 'signedInOnly', method: 'DELETE', path: '/finance/account/session' },
+  'account.get': { kind: 'signedInOnly', method: 'GET', path: '/finance/account' },
+
+  'reports.overview': {
+    kind: 'permissioned',
+    permission: 'overview.read',
+    method: 'GET',
+    path: '/finance/reports/overview?days=30',
+  },
+  'invoices.list': {
+    kind: 'permissioned',
+    permission: 'invoices.read',
+    method: 'GET',
+    path: '/finance/invoices',
+  },
+  'invoices.get': {
+    kind: 'permissioned',
+    permission: 'invoices.read',
+    method: 'GET',
+    path: '/finance/invoices/1',
+  },
+  'invoices.create': {
+    kind: 'permissioned',
+    permission: 'invoices.write',
+    method: 'POST',
+    path: '/finance/invoices',
+    body: {
+      customerName: 'Harbor Studio',
+      customerEmail: 'ap@harbor.example',
+      currency: 'USD',
+      dueDate: '2026-06-01',
+      lines: [{ description: 'Advisory', quantity: 1, unitPriceCents: 10_000 }],
+    },
+  },
+  'invoices.issue': {
+    kind: 'permissioned',
+    permission: 'invoices.write',
+    method: 'POST',
+    path: '/finance/invoices/1/issue',
+  },
+  'invoices.void': {
+    kind: 'permissioned',
+    permission: 'invoices.write',
+    method: 'POST',
+    path: '/finance/invoices/1/void',
+    body: { reason: 'Duplicate' },
+  },
+  'expenses.list': {
+    kind: 'permissioned',
+    permission: 'expenses.read',
+    method: 'GET',
+    path: '/finance/expenses',
+  },
+  'expenses.get': {
+    kind: 'permissioned',
+    permission: 'expenses.read',
+    method: 'GET',
+    path: '/finance/expenses/1',
+  },
+  'expenses.submit': {
+    kind: 'permissioned',
+    permission: 'expenses.submit',
+    method: 'POST',
+    path: '/finance/expenses',
+    body: {
+      title: 'Team lunch',
+      category: 'Meals',
+      merchant: 'Cafe Linden',
+      amountCents: 8500,
+      currency: 'USD',
+      incurredOn: '2026-04-09',
+    },
+  },
+  'expenses.decide': {
+    kind: 'permissioned',
+    permission: 'expenses.approve',
+    method: 'POST',
+    path: '/finance/expenses/1/decision',
+    body: { decision: 'approved', note: 'Receipt verified.' },
+  },
+  'payments.list': {
+    kind: 'permissioned',
+    permission: 'payments.read',
+    method: 'GET',
+    path: '/finance/payments',
+  },
+  'payments.record': {
+    kind: 'permissioned',
+    permission: 'payments.write',
+    method: 'POST',
+    path: '/finance/payments',
+    body: {
+      direction: 'inbound',
+      invoiceId: 1,
+      amountCents: 100_000,
+      method: 'bank_transfer',
+      reference: 'ACH-9001',
+    },
+  },
+  'imports.list': {
+    kind: 'permissioned',
+    permission: 'imports.read',
+    method: 'GET',
+    path: '/finance/imports',
+  },
+  'imports.get': {
+    kind: 'permissioned',
+    permission: 'imports.read',
+    method: 'GET',
+    path: '/finance/imports/1',
+  },
+  'imports.create': {
+    kind: 'permissioned',
+    permission: 'imports.run',
+    method: 'POST',
+    path: '/finance/imports',
+    body: { kind: 'invoices', fileName: 'batch.csv', csv: CSV_INVOICE },
+  },
+  'imports.retry': {
+    kind: 'permissioned',
+    permission: 'imports.run',
+    method: 'POST',
+    path: '/finance/imports/1/retry',
+  },
+  'exports.list': {
+    kind: 'permissioned',
+    permission: 'exports.run',
+    method: 'GET',
+    path: '/finance/exports',
+  },
+  'exports.create': {
+    kind: 'permissioned',
+    permission: 'exports.run',
+    method: 'POST',
+    path: '/finance/exports',
+    body: { kind: 'invoices' },
+  },
+  'exports.download': {
+    kind: 'permissioned',
+    permission: 'exports.run',
+    method: 'GET',
+    path: '/finance/exports/1/download',
+  },
+  'audit.list': {
+    kind: 'permissioned',
+    permission: 'audit.read',
+    method: 'GET',
+    path: '/finance/audit',
+  },
+  'roles.list': {
+    kind: 'permissioned',
+    permission: 'team.read',
+    method: 'GET',
+    path: '/finance/roles',
+  },
+  'roles.create': {
+    kind: 'permissioned',
+    permission: 'roles.manage',
+    method: 'POST',
+    path: '/finance/roles',
+    body: {
+      name: 'Treasury Viewer',
+      description: 'Reads payments and invoices.',
+      permissions: ['invoices.read', 'payments.read'],
+    },
+  },
+  'roles.update': {
+    kind: 'permissioned',
+    permission: 'roles.manage',
+    method: 'PUT',
+    path: '/finance/roles/2',
+    body: {
+      name: 'Analyst Updated',
+      description: 'Reads overview and invoices.',
+      permissions: ['overview.read', 'invoices.read'],
+    },
+  },
+  'roles.remove': {
+    kind: 'permissioned',
+    permission: 'roles.manage',
+    method: 'DELETE',
+    path: '/finance/roles/2',
+  },
+  'team.list': {
+    kind: 'permissioned',
+    permission: 'team.read',
+    method: 'GET',
+    path: '/finance/team',
+  },
+  'team.assignRole': {
+    kind: 'permissioned',
+    permission: 'roles.manage',
+    method: 'PUT',
+    path: '/finance/team/members/u-member/role',
+    body: { roleId: 2 },
+  },
+  'team.invite': {
+    kind: 'permissioned',
+    permission: 'roles.manage',
+    method: 'POST',
+    path: '/finance/team/invitations',
+    body: { email: 'new-member@acme.example', roleId: 2 },
+  },
+  'team.revokeInvitation': {
+    kind: 'permissioned',
+    permission: 'roles.manage',
+    method: 'DELETE',
+    path: '/finance/team/invitations/1',
+  },
+  'team.remove': {
+    kind: 'permissioned',
+    permission: 'roles.manage',
+    method: 'DELETE',
+    path: '/finance/team/members/u-member',
+  },
+  'webhooks.list': {
+    kind: 'permissioned',
+    permission: 'webhooks.read',
+    method: 'GET',
+    path: '/finance/webhooks',
+  },
+  'webhooks.deliveries': {
+    kind: 'permissioned',
+    permission: 'webhooks.read',
+    method: 'GET',
+    path: '/finance/webhooks/deliveries',
+  },
+  'webhooks.create': {
+    kind: 'permissioned',
+    permission: 'webhooks.manage',
+    method: 'POST',
+    path: '/finance/webhooks',
+    body: {
+      name: 'ERP Sync',
+      url: 'https://hooks.erp.example/events',
+      events: ['invoice.issued'],
+    },
+  },
+  'webhooks.update': {
+    kind: 'permissioned',
+    permission: 'webhooks.manage',
+    method: 'PUT',
+    path: '/finance/webhooks/1',
+    body: {
+      name: 'Partner ERP',
+      url: 'https://hooks.erp.example/finance',
+      events: ['invoice.issued'],
+      active: true,
+    },
+  },
+  'webhooks.remove': {
+    kind: 'permissioned',
+    permission: 'webhooks.manage',
+    method: 'DELETE',
+    path: '/finance/webhooks/1',
+  },
+  'webhooks.revealSecret': {
+    kind: 'permissioned',
+    permission: 'webhooks.manage',
+    method: 'POST',
+    path: '/finance/webhooks/1/secret',
+  },
+  'webhooks.rotateSecret': {
+    kind: 'permissioned',
+    permission: 'webhooks.manage',
+    method: 'POST',
+    path: '/finance/webhooks/1/rotate-secret',
+  },
+  'webhooks.sendTest': {
+    kind: 'permissioned',
+    permission: 'webhooks.manage',
+    method: 'POST',
+    path: '/finance/webhooks/1/test',
+  },
+  'webhooks.retryDelivery': {
+    kind: 'permissioned',
+    permission: 'webhooks.manage',
+    method: 'POST',
+    path: '/finance/webhooks/deliveries/1/retry',
+  },
+
+  'internal.getExpense': {
+    kind: 'internal',
+    method: 'GET',
+    path: '/finance/internal/expenses/1',
+  },
+  'internal.advanceExpense': {
+    kind: 'internal',
+    method: 'POST',
+    path: '/finance/internal/expenses/1/advance',
+  },
+  'internal.completeExpenseSaga': {
+    kind: 'internal',
+    method: 'POST',
+    path: '/finance/internal/expenses/1/saga-complete',
+    body: { outcome: 'approved' },
+  },
+  'internal.pendingExpenseSagas': {
+    kind: 'internal',
+    method: 'POST',
+    path: '/finance/internal/expenses/pending-saga',
+  },
+  'internal.claimImportBatch': {
+    kind: 'internal',
+    method: 'POST',
+    path: '/finance/internal/imports/1/claim',
+  },
+  'internal.applyImportRow': {
+    kind: 'internal',
+    method: 'POST',
+    path: '/finance/internal/imports/1/apply-row',
+    body: { batchId: 1, rowNumber: 1, rawLine: 'a,b', valid: false, errorMessage: 'bad' },
+  },
+  'internal.finishImportBatch': {
+    kind: 'internal',
+    method: 'POST',
+    path: '/finance/internal/imports/1/finish',
+    body: { totalRows: 1 },
+  },
+  'internal.runExportJob': {
+    kind: 'internal',
+    method: 'POST',
+    path: '/finance/internal/exports/1/run',
+  },
+  'internal.claimWebhookDelivery': {
+    kind: 'internal',
+    method: 'POST',
+    path: '/finance/internal/webhooks/deliveries/1/claim',
+  },
+  'internal.reportWebhookDelivery': {
+    kind: 'internal',
+    method: 'POST',
+    path: '/finance/internal/webhooks/deliveries/1/result',
+    body: {
+      claimToken: 'tok-1',
+      delivered: true,
+      statusCode: 200,
+      error: null,
+      signatureVerified: true,
+    },
+  },
+  'internal.dueWebhookDeliveries': {
+    kind: 'internal',
+    method: 'POST',
+    path: '/finance/internal/webhooks/deliveries/due',
+  },
+};
+
+Deno.test('every FinanceContractV1 procedure enforces its exact authorization boundary', async () => {
+  const discovered = discoverContractProcedures(FinanceContractV1).sort();
+  const listed = Object.keys(ACCESS_TABLE).sort();
+  assertEquals(listed, discovered, 'Every contract procedure must be covered in ACCESS_TABLE.');
+
+  // Append-only audit log invariant: no audit update/edit/delete procedure may exist.
+  const auditProcedures = discovered.filter((name) => name.startsWith('audit.'));
+  assertEquals(auditProcedures, ['audit.list']);
+
+  for (const [procedure, row] of Object.entries(ACCESS_TABLE)) {
+    const { call } = createFixture();
+    if (row.kind === 'open') {
+      assertEquals(
+        (await call(row.method, row.path, undefined, row.body)).status,
+        row.expectedStatus,
+        `${procedure} anonymous`,
+      );
+      continue;
+    }
+
+    // Anonymous is always rejected with 401.
+    assertEquals(
+      (await call(row.method, row.path, undefined, row.body)).status,
+      401,
+      `${procedure} anonymous must be 401`,
+    );
+
+    if (row.kind === 'signedInOnly') {
+      assertEquals((await call(row.method, row.path, 'noRole', row.body)).status, 200, `${procedure} noRole`);
+      assertEquals((await call(row.method, row.path, 'owner', row.body)).status, 200, `${procedure} owner`);
+      assertEquals((await call(row.method, row.path, internalToken, row.body)).status, 403, `${procedure} internal`);
+      continue;
+    }
+
+    if (row.kind === 'internal') {
+      assertEquals((await call(row.method, row.path, 'noRole', row.body)).status, 403, `${procedure} noRole`);
+      assertEquals((await call(row.method, row.path, 'owner', row.body)).status, 403, `${procedure} owner`);
+      assertEquals((await call(row.method, row.path, internalToken, row.body)).status, 200, `${procedure} internal`);
+      continue;
+    }
+
+    // Permissioned procedure: refused without role, refused with every OTHER permission, refused for internal, allowed with permission.
+    assertEquals((await call(row.method, row.path, 'noRole', row.body)).status, 403, `${procedure} noRole`);
+    assertEquals(
+      (await call(row.method, row.path, `without:${row.permission}`, row.body)).status,
+      403,
+      `${procedure} missing ${row.permission} must be 403`,
+    );
+    assertEquals(
+      (await call(row.method, row.path, 'owner', row.body)).status,
+      200,
+      `${procedure} owner must be 200`,
+    );
+    assertEquals(
+      (await call(row.method, row.path, internalToken, row.body)).status,
+      403,
+      `${procedure} internal must be 403`,
+    );
+  }
+});
+
+Deno.test('compound permissions, anti-escalation, webhook secret reveal, and self-approval bans hold at the API boundary', async () => {
+  const { call } = createFixture();
+
+  // Exports require both exports.run AND the target domain's read permission.
+  assertEquals(
+    (await call('POST', '/finance/exports', 'exporterOnly', { kind: 'audit_logs' })).status,
+    403,
+  );
+  assertEquals((await call('GET', '/finance/exports/2/download', 'exporterOnly')).status, 403);
+  const exportsList = await call('GET', '/finance/exports', 'exporterOnly');
+  assertEquals(exportsList.status, 200);
+  assertEquals(exportsList.body.data.map((e: ExportJob) => e.kind), ['invoices']);
+
+  // Imports require both imports.run AND the target domain's write permission (and read filtering on list/get).
+  assertEquals(
+    (await call('POST', '/finance/imports', 'importerOnly', {
+      kind: 'invoices',
+      fileName: 'inv.csv',
+      csv: CSV_INVOICE,
+    })).status,
+    403,
+  );
+  assertEquals((await call('GET', '/finance/imports/2', 'importerOnly')).status, 403);
+  const importsList = await call('GET', '/finance/imports', 'importerOnly');
+  assertEquals(importsList.status, 200);
+  assertEquals(importsList.body.data.map((b: ImportBatch) => b.kind), ['invoices']);
+
+  // Overview omits pendingApprovals and recentAudit unless caller also holds expenses.read / audit.read.
+  const overview = await call('GET', '/finance/reports/overview?days=30', 'overviewOnly');
+  assertEquals(overview.status, 200);
+  assertEquals(overview.body.pendingApprovals, null);
+  assertEquals(overview.body.recentAudit, null);
+
+  // Roles anti-escalation & Owner-only boundary.
+  assertEquals(
+    (await call('POST', '/finance/roles', 'limitedAdmin', {
+      name: 'Escalated',
+      description: 'Tries to grant invoices.write',
+      permissions: ['invoices.write'],
+    })).status,
+    403,
+  );
+  assertEquals(
+    (await call('PUT', '/finance/team/members/u-member/role', 'limitedAdmin', { roleId: 1 })).status,
+    403,
+  );
+  assertEquals(
+    (await call('PUT', '/finance/team/members/u-owner/role', 'limitedAdmin', { roleId: 2 })).status,
+    403,
+  );
+
+  // Webhook secret reveal requires webhooks.manage (webhooks.read is refused).
+  assertEquals((await call('POST', '/finance/webhooks/1/secret', 'webhookReader')).status, 403);
+  assertEquals((await call('POST', '/finance/webhooks/1/secret', 'owner')).status, 200);
+
+  // Nobody can approve their own expense — not even an Owner with all 16 permissions!
+  const selfDecision = await call('POST', '/finance/expenses/1/decision', 'submitterOwner', {
+    decision: 'approved',
+    note: 'Self-approval attempt',
+  });
+  assertEquals(selfDecision.status, 403);
+});
+
+Deno.test('local inbox is exposed only in inbox mode on loopback', async () => {
+  const here = { remoteAddr: { transport: 'tcp' as const, hostname: '127.0.0.1', port: 5000 } };
+  const localApp = createFixture({ mode: 'inbox' }).app;
+  const prodApp = createFixture({ mode: 'smtp' }).app;
+  assertEquals((await localApp.request('http://localhost/inbox', {}, here)).status, 200);
+  assert((await prodApp.request('http://localhost/inbox', {}, here)).status !== 200);
+});

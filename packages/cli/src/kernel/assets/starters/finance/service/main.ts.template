@@ -1,0 +1,69 @@
+/** Finance service composition root. */
+import { env } from 'node:process';
+import {
+  createInternalCredentialAuthenticator,
+  deriveInternalCredential,
+  loadInstallationSecret,
+} from '@netscript/service/auth';
+import { db } from '@database';
+import { createDrizzleAccounts } from './adapters/drizzle-accounts.ts';
+import { createDrizzleAuditStore } from './adapters/drizzle-audit.ts';
+import { createDrizzleExpenseStore } from './adapters/drizzle-expenses.ts';
+import { createDrizzleImportStore } from './adapters/drizzle-imports.ts';
+import { createDrizzleInvoiceStore } from './adapters/drizzle-invoices.ts';
+import { createDrizzlePaymentStore } from './adapters/drizzle-payments.ts';
+import { createDrizzleReportStore } from './adapters/drizzle-reports.ts';
+import { createDrizzleRoleStore } from './adapters/drizzle-roles.ts';
+import {
+  createDrizzleWebhookStore,
+  createLocalWebhookSink,
+} from './adapters/drizzle-webhooks.ts';
+import { createMail, isLocalInstallation } from './adapters/mail.ts';
+import { createFinanceSignIn } from './adapters/sign-in.ts';
+import { createFinanceJobs } from './adapters/workers-queue.ts';
+import { createExpenses } from './application/expenses.ts';
+import { createImports } from './application/imports.ts';
+import { createInvoices } from './application/invoices.ts';
+import { createPayments } from './application/payments.ts';
+import { createReports } from './application/reports.ts';
+import { createRoles } from './application/roles.ts';
+import { createWebhooks } from './application/webhooks.ts';
+import { createFinanceService } from './service.ts';
+
+const secret = await loadInstallationSecret();
+const mail = createMail(env);
+const accounts = createDrizzleAccounts(db);
+const { signIn, authenticator } = await createFinanceSignIn({
+  database: db,
+  mail,
+  env,
+  appName: '{{projectName}}',
+  key: (purpose) => deriveInternalCredential(secret, `finance/${purpose}`),
+  identify: accounts.identify,
+  revokeSession: accounts.revokeSession,
+});
+
+const jobs = createFinanceJobs();
+const localWebhookSink = isLocalInstallation(env) ? createLocalWebhookSink(db) : undefined;
+
+export const routerName = 'finance';
+export const serviceBuilder = createFinanceService({
+  signIn,
+  roles: createRoles(createDrizzleRoleStore(db), jobs),
+  invoices: createInvoices(createDrizzleInvoiceStore(db), jobs),
+  expenses: createExpenses(createDrizzleExpenseStore(db), jobs),
+  payments: createPayments(createDrizzlePaymentStore(db), jobs),
+  imports: createImports(createDrizzleImportStore(db), jobs),
+  webhooks: createWebhooks(createDrizzleWebhookStore(db), jobs),
+  reports: createReports(createDrizzleReportStore(db), createDrizzleAuditStore(db)),
+  mail,
+  localWebhookSink,
+  authenticators: [
+    createInternalCredentialAuthenticator({ secret, service: 'finance' }),
+    authenticator,
+  ],
+  port: parseInt(env.PORT || '{{servicePort}}'),
+  database: db,
+});
+
+if (import.meta.main) await serviceBuilder.serve();

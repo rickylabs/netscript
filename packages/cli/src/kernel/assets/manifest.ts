@@ -1,5 +1,8 @@
+import { FINANCE_TEMPLATE_KEYS } from './starters/finance/template-keys.ts';
+
 /** Typed manifest for checked-in CLI template assets. */
 export const TEMPLATE_KEYS = {
+  ...FINANCE_TEMPLATE_KEYS,
   shopIconUserRound: 'starters/shop/app/pictures/account.svg.template',
   shopIconShoppingBag: 'starters/shop/app/pictures/bag.svg.template',
   shopPictureStudio: 'starters/shop/app/pictures/studio.svg.template',

@@ -1,0 +1,696 @@
+/** Drizzle CSV import (idempotent per batch+row) and export repository. */
+import { and, asc, desc, eq } from 'drizzle-orm';
+import { type AppDb, appSchema } from '@database';
+import {
+  type ExportJob,
+  ExportKindSchema,
+  ExportStatusSchema,
+  type ImportBatch,
+  type ImportBatchDetail,
+  ImportKindSchema,
+  ImportStatusSchema,
+} from '../../../../contracts/versions/v1/finance.contract.ts';
+import { serializeCsv } from '../domain/csv.ts';
+import { formatCentsPlain } from '../domain/money.ts';
+import type { AuditActor } from '../application/accounts.ts';
+import type { ImportStore } from '../application/imports.ts';
+import {
+  appendAuditInTx,
+  queueWebhookDeliveriesInTx,
+  WORKER_ACTOR,
+} from './drizzle-audit.ts';
+import { type AppSpaceDb, inTx, isDbError, toIsoTimestamp } from './drizzle-db.ts';
+
+const {
+  auditLogs,
+  authUsers,
+  expenseApprovals,
+  expenses,
+  exportJobs,
+  importBatches,
+  importRows,
+  invoiceLines,
+  invoices,
+  payments,
+} = appSchema;
+
+async function actorForUser(d: AppSpaceDb, userId: string): Promise<AuditActor> {
+  const [user] = await d.select({ id: authUsers.id, name: authUsers.name, email: authUsers.email })
+    .from(authUsers)
+    .where(eq(authUsers.id, userId))
+    .limit(1);
+  return user ?? WORKER_ACTOR;
+}
+
+function mapBatch(
+  row: {
+    readonly id: number;
+    readonly kind: string;
+    readonly fileName: string;
+    readonly status: string;
+    readonly totalRows: number;
+    readonly processedRows: number;
+    readonly importedCount: number;
+    readonly rejectedCount: number;
+    readonly attemptCount: number;
+    readonly createdById: string;
+    readonly createdAt: Date | number | string;
+    readonly completedAt: Date | number | string | null;
+  },
+  createdByName: string,
+): ImportBatch {
+  return {
+    id: row.id,
+    kind: ImportKindSchema.parse(row.kind),
+    fileName: row.fileName,
+    status: ImportStatusSchema.parse(row.status),
+    totalRows: row.totalRows,
+    processedRows: row.processedRows,
+    importedCount: row.importedCount,
+    rejectedCount: row.rejectedCount,
+    attemptCount: row.attemptCount,
+    createdById: row.createdById,
+    createdByName,
+    createdAt: toIsoTimestamp(row.createdAt),
+    completedAt: row.completedAt ? toIsoTimestamp(row.completedAt) : null,
+  };
+}
+
+function mapExport(
+  row: {
+    readonly id: number;
+    readonly kind: string;
+    readonly status: string;
+    readonly rowCount: number;
+    readonly errorMessage: string | null;
+    readonly createdById: string;
+    readonly createdAt: Date | number | string;
+    readonly completedAt: Date | number | string | null;
+  },
+  createdByName: string,
+): ExportJob {
+  return {
+    id: row.id,
+    kind: ExportKindSchema.parse(row.kind),
+    status: ExportStatusSchema.parse(row.status),
+    rowCount: row.rowCount,
+    errorMessage: row.errorMessage,
+    createdById: row.createdById,
+    createdByName,
+    createdAt: toIsoTimestamp(row.createdAt),
+    completedAt: row.completedAt ? toIsoTimestamp(row.completedAt) : null,
+  };
+}
+
+export function createDrizzleImportStore(database: AppDb): ImportStore {
+  return {
+    async listBatches() {
+      const rows = await database.spaces.app.execute((d) =>
+        d.select({ batch: importBatches, createdByName: authUsers.name })
+          .from(importBatches)
+          .innerJoin(authUsers, eq(authUsers.id, importBatches.createdById))
+          .orderBy(desc(importBatches.createdAt), desc(importBatches.id))
+      );
+      return rows.map(({ batch, createdByName }) => mapBatch(batch, createdByName));
+    },
+
+    async getBatch(batchId): Promise<ImportBatchDetail | null> {
+      return await database.spaces.app.execute(async (d) => {
+        const [found] = await d.select({ batch: importBatches, createdByName: authUsers.name })
+          .from(importBatches)
+          .innerJoin(authUsers, eq(authUsers.id, importBatches.createdById))
+          .where(eq(importBatches.id, batchId))
+          .limit(1);
+        if (!found) return null;
+        const rows = await d.select()
+          .from(importRows)
+          .where(eq(importRows.batchId, batchId))
+          .orderBy(asc(importRows.rowNumber));
+        return {
+          ...mapBatch(found.batch, found.createdByName),
+          rows: rows.map((r) => ({
+            batchId: r.batchId,
+            rowNumber: r.rowNumber,
+            status: r.status === 'imported' ? 'imported' as const : 'rejected' as const,
+            rawLine: r.rawLine,
+            errorMessage: r.errorMessage,
+            entityId: r.entityId,
+            processedAt: toIsoTimestamp(r.processedAt),
+          })),
+        };
+      });
+    },
+
+    async createBatch({ kind, fileName, rawCsv, totalRows, actor, now }) {
+      return await inTx(database, async (d) => {
+        const [created] = await d.insert(importBatches)
+          .values({
+            kind,
+            fileName,
+            rawCsv,
+            status: 'queued',
+            totalRows,
+            processedRows: 0,
+            importedCount: 0,
+            rejectedCount: 0,
+            attemptCount: 0,
+            createdById: actor.id,
+            createdAt: now,
+          })
+          .returning();
+        await appendAuditInTx(d, {
+          actor,
+          action: 'import.created',
+          entityType: 'import_batch',
+          entityId: created!.id,
+          summary: `Queued ${kind} import "${fileName}" (${totalRows} rows).`,
+          details: { kind, fileName, totalRows },
+          occurredAt: now,
+        });
+        return mapBatch(created!, actor.name);
+      });
+    },
+
+    async markBatchForRetry(batchId, actor, now) {
+      return await inTx(database, async (d) => {
+        const [found] = await d.select({ batch: importBatches, createdByName: authUsers.name })
+          .from(importBatches)
+          .innerJoin(authUsers, eq(authUsers.id, importBatches.createdById))
+          .where(eq(importBatches.id, batchId))
+          .limit(1);
+        if (!found) return null;
+        const [updated] = await d.update(importBatches)
+          .set({ status: 'queued', completedAt: null })
+          .where(eq(importBatches.id, batchId))
+          .returning();
+        await appendAuditInTx(d, {
+          actor,
+          action: 'import.retried',
+          entityType: 'import_batch',
+          entityId: batchId,
+          summary: `Queued retry for ${found.batch.kind} import #${batchId}.`,
+          details: {
+            kind: found.batch.kind,
+            originalCreatorId: found.batch.createdById,
+            retriedByUserId: actor.id,
+          },
+          occurredAt: now,
+        });
+        return mapBatch(updated!, found.createdByName);
+      });
+    },
+
+    async claimBatch(batchId, _now) {
+      return await inTx(database, async (d) => {
+        const [batch] = await d.select().from(importBatches).where(eq(importBatches.id, batchId))
+          .limit(1);
+        if (!batch) return null;
+        const nextAttempt = batch.attemptCount + 1;
+        await d.update(importBatches)
+          .set({ status: 'running', attemptCount: nextAttempt })
+          .where(eq(importBatches.id, batchId));
+        return {
+          batchId: batch.id,
+          kind: ImportKindSchema.parse(batch.kind),
+          rawCsv: batch.rawCsv,
+          createdById: batch.createdById,
+          attemptCount: nextAttempt,
+        };
+      });
+    },
+
+    async applyRow(input, now) {
+      return await inTx(database, async (d) => {
+        const [existingRow] = await d.select()
+          .from(importRows)
+          .where(
+            and(
+              eq(importRows.batchId, input.batchId),
+              eq(importRows.rowNumber, input.rowNumber),
+            ),
+          )
+          .limit(1);
+        if (existingRow?.status === 'imported') {
+          return {
+            outcome: 'already_imported' as const,
+            entityId: existingRow.entityId,
+            deliveryIds: [],
+          };
+        }
+
+        const recordRejection = async (errorMessage: string) => {
+          await d.insert(importRows)
+            .values({
+              batchId: input.batchId,
+              rowNumber: input.rowNumber,
+              status: 'rejected',
+              rawLine: input.rawLine,
+              errorMessage,
+              entityId: null,
+              processedAt: now,
+            })
+            .onConflictDoUpdate({
+              target: [importRows.batchId, importRows.rowNumber],
+              set: {
+                status: 'rejected',
+                rawLine: input.rawLine,
+                errorMessage,
+                processedAt: now,
+              },
+            });
+          return { outcome: 'rejected' as const, entityId: null, deliveryIds: [] };
+        };
+
+        if (!input.valid) {
+          return await recordRejection(input.errorMessage ?? 'Row validation failed.');
+        }
+
+        const [batch] = await d.select().from(importBatches)
+          .where(eq(importBatches.id, input.batchId))
+          .limit(1);
+        if (!batch) {
+          return await recordRejection('Import batch no longer exists.');
+        }
+        const actor = await actorForUser(d, batch.createdById);
+        const sourceImportKey = `import:${input.batchId}:row:${input.rowNumber}`;
+
+        if (input.invoice) {
+          const [already] = await d.select({ id: invoices.id })
+            .from(invoices)
+            .where(eq(invoices.sourceImportKey, sourceImportKey))
+            .limit(1);
+          if (already) {
+            await d.insert(importRows)
+              .values({
+                batchId: input.batchId,
+                rowNumber: input.rowNumber,
+                status: 'imported',
+                rawLine: input.rawLine,
+                errorMessage: null,
+                entityId: already.id,
+                processedAt: now,
+              })
+              .onConflictDoNothing();
+            return { outcome: 'already_imported' as const, entityId: already.id, deliveryIds: [] };
+          }
+          const [dupNumber] = await d.select({ id: invoices.id })
+            .from(invoices)
+            .where(eq(invoices.number, input.invoice.number))
+            .limit(1);
+          if (dupNumber) {
+            return await recordRejection(
+              `Invoice number "${input.invoice.number}" already exists.`,
+            );
+          }
+
+          try {
+            const [created] = await d.insert(invoices)
+              .values({
+                number: input.invoice.number,
+                customerName: input.invoice.customerName,
+                customerEmail: input.invoice.customerEmail,
+                currency: input.invoice.currency,
+                status: 'draft',
+                subtotalCents: input.invoice.amountCents,
+                taxCents: 0,
+                totalCents: input.invoice.amountCents,
+                paidCents: 0,
+                dueDate: input.invoice.dueDate,
+                notes: `Imported from batch #${input.batchId} row ${input.rowNumber}`,
+                sourceImportKey,
+                createdById: batch.createdById,
+                createdAt: now,
+                updatedAt: now,
+              })
+              .returning();
+            await d.insert(invoiceLines).values({
+              invoiceId: created!.id,
+              position: 0,
+              description: input.invoice.description,
+              quantity: 1,
+              unitPriceCents: input.invoice.amountCents,
+              lineTotalCents: input.invoice.amountCents,
+            });
+            await d.insert(importRows)
+              .values({
+                batchId: input.batchId,
+                rowNumber: input.rowNumber,
+                status: 'imported',
+                rawLine: input.rawLine,
+                errorMessage: null,
+                entityId: created!.id,
+                processedAt: now,
+              })
+              .onConflictDoUpdate({
+                target: [importRows.batchId, importRows.rowNumber],
+                set: {
+                  status: 'imported',
+                  errorMessage: null,
+                  entityId: created!.id,
+                  processedAt: now,
+                },
+              });
+            await appendAuditInTx(d, {
+              actor,
+              action: 'invoice.imported',
+              entityType: 'invoice',
+              entityId: created!.id,
+              summary: `Imported invoice ${created!.number} from batch #${input.batchId} row ${input.rowNumber}.`,
+              details: {
+                batchId: input.batchId,
+                rowNumber: input.rowNumber,
+                number: created!.number,
+                totalCents: created!.totalCents,
+              },
+              occurredAt: now,
+            });
+            return { outcome: 'imported' as const, entityId: created!.id, deliveryIds: [] };
+          } catch (error) {
+            if (isDbError(error, 'db.constraint.unique')) {
+              return await recordRejection(
+                `Invoice number "${input.invoice.number}" already exists.`,
+              );
+            }
+            throw error;
+          }
+        }
+
+        if (input.expense) {
+          const [already] = await d.select({ id: expenses.id })
+            .from(expenses)
+            .where(eq(expenses.sourceImportKey, sourceImportKey))
+            .limit(1);
+          if (already) {
+            await d.insert(importRows)
+              .values({
+                batchId: input.batchId,
+                rowNumber: input.rowNumber,
+                status: 'imported',
+                rawLine: input.rawLine,
+                errorMessage: null,
+                entityId: already.id,
+                processedAt: now,
+              })
+              .onConflictDoNothing();
+            return { outcome: 'already_imported' as const, entityId: already.id, deliveryIds: [] };
+          }
+          const [created] = await d.insert(expenses)
+            .values({
+              title: input.expense.title,
+              category: input.expense.category,
+              merchant: input.expense.merchant,
+              amountCents: input.expense.amountCents,
+              currency: input.expense.currency,
+              status: 'submitted',
+              incurredOn: input.expense.incurredOn,
+              notes: `Imported from batch #${input.batchId} row ${input.rowNumber}`,
+              submittedById: batch.createdById,
+              sourceImportKey,
+              createdAt: now,
+              updatedAt: now,
+            })
+            .returning();
+          await d.update(expenses)
+            .set({ sagaCorrelationId: `expense-${created!.id}` })
+            .where(eq(expenses.id, created!.id));
+          await d.insert(expenseApprovals).values({
+            expenseId: created!.id,
+            step: 'submitted',
+            status: 'completed',
+            actorUserId: batch.createdById,
+            note: `Imported via batch #${input.batchId} row ${input.rowNumber}; awaiting approval.`,
+            recordedAt: now,
+          });
+          await d.insert(importRows)
+            .values({
+              batchId: input.batchId,
+              rowNumber: input.rowNumber,
+              status: 'imported',
+              rawLine: input.rawLine,
+              errorMessage: null,
+              entityId: created!.id,
+              processedAt: now,
+            })
+            .onConflictDoUpdate({
+              target: [importRows.batchId, importRows.rowNumber],
+              set: {
+                status: 'imported',
+                errorMessage: null,
+                entityId: created!.id,
+                processedAt: now,
+              },
+            });
+          await appendAuditInTx(d, {
+            actor,
+            action: 'expense.imported',
+            entityType: 'expense',
+            entityId: created!.id,
+            summary: `Imported expense "${created!.title}" from batch #${input.batchId} row ${input.rowNumber}.`,
+            details: {
+              batchId: input.batchId,
+              rowNumber: input.rowNumber,
+              amountCents: created!.amountCents,
+              currency: created!.currency,
+            },
+            occurredAt: now,
+          });
+          const deliveryIds = await queueWebhookDeliveriesInTx(d, {
+            eventType: 'expense.submitted',
+            entityType: 'expense',
+            entityId: created!.id,
+            revision: 'submitted',
+            payload: {
+              expenseId: created!.id,
+              title: created!.title,
+              amountCents: created!.amountCents,
+              currency: created!.currency,
+              submittedById: batch.createdById,
+            },
+            now,
+          });
+          return {
+            outcome: 'imported' as const,
+            entityId: created!.id,
+            expenseIdToEnqueue: created!.id,
+            deliveryIds,
+          };
+        }
+
+        return await recordRejection('Row payload was missing.');
+      });
+    },
+
+    async finishBatch(batchId, totalRows, now, failedError) {
+      return await inTx(database, async (d) => {
+        const [found] = await d.select({ batch: importBatches, createdByName: authUsers.name })
+          .from(importBatches)
+          .innerJoin(authUsers, eq(authUsers.id, importBatches.createdById))
+          .where(eq(importBatches.id, batchId))
+          .limit(1);
+        if (!found) return null;
+        const rows = await d.select({ status: importRows.status })
+          .from(importRows)
+          .where(eq(importRows.batchId, batchId));
+        const importedCount = rows.filter((r) => r.status === 'imported').length;
+        const rejectedCount = rows.filter((r) => r.status === 'rejected').length;
+        const processedRows = rows.length;
+        const status = failedError
+          ? 'failed'
+          : rejectedCount > 0
+          ? 'completed_with_errors'
+          : 'completed';
+        const [updated] = await d.update(importBatches)
+          .set({
+            status,
+            totalRows,
+            processedRows,
+            importedCount,
+            rejectedCount,
+            completedAt: now,
+          })
+          .where(eq(importBatches.id, batchId))
+          .returning();
+        await appendAuditInTx(d, {
+          actor: WORKER_ACTOR,
+          action: 'import.completed',
+          entityType: 'import_batch',
+          entityId: batchId,
+          summary:
+            `Completed import #${batchId} (${importedCount} imported, ${rejectedCount} rejected).`,
+          details: {
+            initiatorUserId: found.batch.createdById,
+            attemptCount: updated!.attemptCount,
+            status,
+            importedCount,
+            rejectedCount,
+            ...(failedError ? { error: failedError } : {}),
+          },
+          occurredAt: now,
+        });
+        const deliveryIds = await queueWebhookDeliveriesInTx(d, {
+          eventType: 'import.completed',
+          entityType: 'import_batch',
+          entityId: batchId,
+          revision: `attempt-${updated!.attemptCount}`,
+          payload: {
+            batchId,
+            kind: found.batch.kind,
+            status,
+            importedCount,
+            rejectedCount,
+            attemptCount: updated!.attemptCount,
+          },
+          now,
+        });
+        return { batch: mapBatch(updated!, found.createdByName), deliveryIds };
+      });
+    },
+
+    async listExports() {
+      const rows = await database.spaces.app.execute((d) =>
+        d.select({ job: exportJobs, createdByName: authUsers.name })
+          .from(exportJobs)
+          .innerJoin(authUsers, eq(authUsers.id, exportJobs.createdById))
+          .orderBy(desc(exportJobs.createdAt), desc(exportJobs.id))
+      );
+      return rows.map(({ job, createdByName }) => mapExport(job, createdByName));
+    },
+
+    async getExport(exportId) {
+      const [found] = await database.spaces.app.execute((d) =>
+        d.select({ job: exportJobs, createdByName: authUsers.name })
+          .from(exportJobs)
+          .innerJoin(authUsers, eq(authUsers.id, exportJobs.createdById))
+          .where(eq(exportJobs.id, exportId))
+          .limit(1)
+      );
+      if (!found) return null;
+      return { ...mapExport(found.job, found.createdByName), csvContent: found.job.csvContent };
+    },
+
+    async createExport(kind, actor, now) {
+      return await inTx(database, async (d) => {
+        const [created] = await d.insert(exportJobs)
+          .values({
+            kind,
+            status: 'queued',
+            rowCount: 0,
+            createdById: actor.id,
+            createdAt: now,
+          })
+          .returning();
+        await appendAuditInTx(d, {
+          actor,
+          action: 'export.requested',
+          entityType: 'export_job',
+          entityId: created!.id,
+          summary: `Requested ${kind} CSV export (#${created!.id}).`,
+          details: { kind },
+          occurredAt: now,
+        });
+        return mapExport(created!, actor.name);
+      });
+    },
+
+    async runExport(exportId, now) {
+      return await inTx(database, async (d) => {
+        const [found] = await d.select({ job: exportJobs, createdByName: authUsers.name })
+          .from(exportJobs)
+          .innerJoin(authUsers, eq(authUsers.id, exportJobs.createdById))
+          .where(eq(exportJobs.id, exportId))
+          .limit(1);
+        if (!found) return null;
+        const kind = ExportKindSchema.parse(found.job.kind);
+        let csv = '';
+        let rowCount = 0;
+
+        if (kind === 'invoices') {
+          const rows = await d.select().from(invoices).orderBy(desc(invoices.id));
+          rowCount = rows.length;
+          csv = serializeCsv(
+            ['number', 'customer_name', 'customer_email', 'status', 'currency', 'total', 'paid', 'due_date'],
+            rows.map((r) => [
+              r.number,
+              r.customerName,
+              r.customerEmail,
+              r.status,
+              r.currency,
+              formatCentsPlain(r.totalCents),
+              formatCentsPlain(r.paidCents),
+              r.dueDate,
+            ]),
+          );
+        } else if (kind === 'expenses') {
+          const rows = await d.select().from(expenses).orderBy(desc(expenses.id));
+          rowCount = rows.length;
+          csv = serializeCsv(
+            ['id', 'title', 'category', 'merchant', 'status', 'currency', 'amount', 'incurred_on'],
+            rows.map((r) => [
+              r.id,
+              r.title,
+              r.category,
+              r.merchant,
+              r.status,
+              r.currency,
+              formatCentsPlain(r.amountCents),
+              r.incurredOn,
+            ]),
+          );
+        } else if (kind === 'payments') {
+          const rows = await d.select().from(payments).orderBy(desc(payments.id));
+          rowCount = rows.length;
+          csv = serializeCsv(
+            ['id', 'direction', 'invoice_id', 'expense_id', 'currency', 'amount', 'method', 'reference', 'paid_at'],
+            rows.map((r) => [
+              r.id,
+              r.direction,
+              r.invoiceId,
+              r.expenseId,
+              r.currency,
+              formatCentsPlain(r.amountCents),
+              r.method,
+              r.reference,
+              toIsoTimestamp(r.paidAt),
+            ]),
+          );
+        } else {
+          const rows = await d.select().from(auditLogs).orderBy(desc(auditLogs.id)).limit(1000);
+          rowCount = rows.length;
+          csv = serializeCsv(
+            ['id', 'occurred_at', 'actor_email', 'action', 'entity_type', 'entity_id', 'summary'],
+            rows.map((r) => [
+              r.id,
+              toIsoTimestamp(r.occurredAt),
+              r.actorEmail,
+              r.action,
+              r.entityType,
+              r.entityId,
+              r.summary,
+            ]),
+          );
+        }
+
+        const [updated] = await d.update(exportJobs)
+          .set({
+            status: 'completed',
+            rowCount,
+            csvContent: csv,
+            errorMessage: null,
+            completedAt: now,
+          })
+          .where(eq(exportJobs.id, exportId))
+          .returning();
+        await appendAuditInTx(d, {
+          actor: WORKER_ACTOR,
+          action: 'export.completed',
+          entityType: 'export_job',
+          entityId: exportId,
+          summary: `Generated ${kind} CSV export #${exportId} (${rowCount} rows).`,
+          details: { initiatorUserId: found.job.createdById, kind, rowCount },
+          occurredAt: now,
+        });
+        return mapExport(updated!, found.createdByName);
+      });
+    },
+  };
+}

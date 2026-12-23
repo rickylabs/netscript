@@ -1,0 +1,164 @@
+/** Pure domain tests: money, derived overdue, CSV parsing & formula neutralization, SSRF webhook URLs, and audit sanitization. */
+import { assert, assertEquals, assertThrows } from '@std/assert';
+import { sanitizeAuditDetails } from '../domain/permissions.ts';
+import {
+  formatCsvCell,
+  parseCsv,
+  serializeCsv,
+  validateImportRow,
+} from '../domain/csv.ts';
+import {
+  canAdvanceExpense,
+  canDecideExpense,
+  canPayExpense,
+  isSelfApproval,
+} from '../domain/expenses.ts';
+import {
+  computeInvoiceTotals,
+  filterReportingCurrency,
+  invoiceDisplayStatus,
+  isInvoiceOverdue,
+  parseAmountToCents,
+} from '../domain/money.ts';
+import {
+  isBlockedIpAddress,
+  signWebhookPayload,
+  validateWebhookUrl,
+  verifyWebhookSignature,
+  webhookBackoffMs,
+} from '../domain/webhook-url.ts';
+
+Deno.test('money arithmetic, derived overdue status, and reporting currency filtering', () => {
+  const totals = computeInvoiceTotals(
+    [
+      { description: 'Retainer', quantity: 2, unitPriceCents: 15_000 },
+      { description: 'Audit', quantity: 1, unitPriceCents: 5_000 },
+    ],
+    2_500,
+  );
+  assertEquals(totals.subtotalCents, 35_000);
+  assertEquals(totals.totalCents, 37_500);
+  assertEquals(totals.lines[0]!.lineTotalCents, 30_000);
+
+  const now = new Date('2026-04-10T12:00:00Z');
+  assertEquals(isInvoiceOverdue('issued', '2026-04-09', now), true);
+  assertEquals(invoiceDisplayStatus('issued', '2026-04-09', now), 'overdue');
+  assertEquals(invoiceDisplayStatus('issued', '2026-04-10', now), 'issued');
+  assertEquals(invoiceDisplayStatus('paid', '2026-04-01', now), 'paid');
+  assertEquals(invoiceDisplayStatus('draft', '2026-04-01', now), 'draft');
+  assertEquals(invoiceDisplayStatus('void', '2026-04-01', now), 'void');
+
+  assertEquals(parseAmountToCents('1250.50'), 125_050);
+  assertEquals(parseAmountToCents('42'), 4200);
+  assertEquals(parseAmountToCents('0'), null);
+  assertEquals(parseAmountToCents('-10.00'), null);
+  assertEquals(parseAmountToCents('12.345'), null);
+
+  const filtered = filterReportingCurrency(
+    [{ currency: 'USD', id: 1 }, { currency: 'EUR', id: 2 }, { currency: 'CHF', id: 3 }],
+    'USD',
+  );
+  assertEquals(filtered.matching.length, 1);
+  assertEquals(filtered.otherCurrencies, ['CHF', 'EUR']);
+});
+
+Deno.test('CSV parser handles RFC-4180 quotes, validates rows, and neutralizes spreadsheet formulas', () => {
+  const csv = [
+    '\uFEFFnumber,customer_name,customer_email,currency,due_date,description,amount',
+    'INV-1,"Harbor, ""LLC""",ap@harbor.example,USD,2026-06-15,"Q2, retainer",1250.00',
+    'INV-2,Bad Row,not-an-email,US,2026-02-30,Broken,-5',
+  ].join('\r\n');
+
+  const parsed = parseCsv(csv);
+  assertEquals(parsed.headers.length, 7);
+  assertEquals(parsed.rows.length, 2);
+  assertEquals(parsed.rows[0]!.rowNumber, 1);
+
+  const ok = validateImportRow('invoices', parsed.headers, parsed.rows[0]!.fields);
+  assert(ok.valid && 'invoice' in ok);
+  assertEquals(ok.invoice.customerName, 'Harbor, "LLC"');
+  assertEquals(ok.invoice.amountCents, 125_000);
+
+  const bad = validateImportRow('invoices', parsed.headers, parsed.rows[1]!.fields);
+  assert(!bad.valid);
+  assert(bad.errorMessage.includes('customer_email'));
+  assert(bad.errorMessage.includes('due_date'));
+  assert(bad.errorMessage.includes('amount'));
+
+  assertThrows(() => parseCsv('a,b\n"unclosed'), Error, 'unclosed');
+
+  assertEquals(formatCsvCell('=CMD()'), "'=CMD()");
+  assertEquals(formatCsvCell('+1+1'), "'+1+1");
+  assertEquals(formatCsvCell('-2*3'), "'-2*3");
+  assertEquals(formatCsvCell('@SUM(A1)'), "'@SUM(A1)");
+  assertEquals(serializeCsv(['name', 'formula'], [['Acme', '=HYPERLINK("x")']]), 'name,formula\r\nAcme,"\'=HYPERLINK(""x"")"\r\n');
+});
+
+Deno.test('webhook URL & IP SSRF validator blocks private/loopback/metadata targets and verifies HMAC', async () => {
+  assert(validateWebhookUrl('https://hooks.partner.example/finance').ok);
+
+  for (
+    const blocked of [
+      'http://hooks.partner.example/finance',
+      'https://user:pass@hooks.partner.example/finance',
+      'https://localhost/hook',
+      'https://app.localhost/hook',
+      'https://service.internal/hook',
+      'https://127.0.0.1/hook',
+      'https://10.0.0.5/hook',
+      'https://172.16.4.1/hook',
+      'https://192.168.1.10/hook',
+      'https://169.254.169.254/latest/meta-data',
+      'https://100.64.0.1/hook',
+      'https://0.0.0.0/hook',
+      'https://[::1]/hook',
+      'https://[fc00::1]/hook',
+      'https://[fe80::1]/hook',
+      'https://[::ffff:127.0.0.1]/hook',
+      'https://[::ffff:7f00:1]/hook',
+      'local://webhook-sink',
+    ]
+  ) {
+    assertEquals(validateWebhookUrl(blocked).ok, false, `Expected SSRF block for ${blocked}`);
+  }
+
+  assertEquals(isBlockedIpAddress('127.0.0.1'), true);
+  assertEquals(isBlockedIpAddress('::ffff:169.254.169.254'), true);
+  assertEquals(isBlockedIpAddress('93.184.216.34'), false);
+
+  const secret = 'whsec_test_signing_key';
+  const sig = await signWebhookPayload(secret, '1710000000', 'del-1', '{"ok":true}');
+  assertEquals(
+    await verifyWebhookSignature(secret, '1710000000', 'del-1', '{"ok":true}', `v1=${sig}`),
+    true,
+  );
+  assertEquals(
+    await verifyWebhookSignature(secret, '1710000000', 'del-1', '{"ok":false}', `v1=${sig}`),
+    false,
+  );
+  assertEquals(webhookBackoffMs(1), 5_000);
+  assertEquals(webhookBackoffMs(2), 15_000);
+  assertEquals(webhookBackoffMs(10), 300_000);
+});
+
+Deno.test('expense predicates and audit secret redaction enforce invariants', () => {
+  assertEquals(canAdvanceExpense('submitted'), true);
+  assertEquals(canAdvanceExpense('approved'), false);
+  assertEquals(canDecideExpense('submitted'), true);
+  assertEquals(canDecideExpense('awaiting_approval'), true);
+  assertEquals(canDecideExpense('approved'), false);
+  assertEquals(canPayExpense('approved'), true);
+  assertEquals(canPayExpense('submitted'), false);
+  assertEquals(canPayExpense('rejected'), false);
+  assertEquals(isSelfApproval('u-1', 'u-1'), true);
+  assertEquals(isSelfApproval('u-1', 'u-2'), false);
+
+  const sanitized = sanitizeAuditDetails({
+    webhookId: 1,
+    secret: 'whsec_super_secret',
+    passwordHash: 'scrypt:abc',
+    accessToken: 'tok-xyz',
+    name: 'Partner ERP',
+  });
+  assertEquals(sanitized, { webhookId: 1, name: 'Partner ERP' });
+});

@@ -1,0 +1,126 @@
+/** Invoice creation, issuance, voiding, and derived overdue filtering. */
+import type {
+  Invoice,
+  InvoiceDetail,
+  InvoiceDisplayStatus,
+  InvoiceLineInput,
+} from '../../../../contracts/versions/v1/finance.contract.ts';
+import { computeInvoiceTotals } from '../domain/money.ts';
+import type { AuditActor, FinanceJobQueue } from './accounts.ts';
+import { FinanceConflictError, FinanceNotFoundError } from './errors.ts';
+
+export interface CreateInvoiceRecord {
+  readonly number: string;
+  readonly customerName: string;
+  readonly customerEmail: string;
+  readonly currency: string;
+  readonly dueDate: string;
+  readonly subtotalCents: number;
+  readonly taxCents: number;
+  readonly totalCents: number;
+  readonly notes: string | null;
+  readonly lines: readonly (InvoiceLineInput & {
+    readonly position: number;
+    readonly lineTotalCents: number;
+  })[];
+}
+
+export interface InvoiceMutationResult {
+  readonly invoice: InvoiceDetail;
+  readonly deliveryIds: readonly number[];
+}
+
+export interface InvoiceStore {
+  list(
+    filter: { readonly status?: InvoiceDisplayStatus; readonly search?: string },
+    now: Date,
+  ): Promise<readonly Invoice[]>;
+  get(invoiceId: number, now: Date): Promise<InvoiceDetail | null>;
+  nextInvoiceNumber(now: Date): Promise<string>;
+  create(
+    input: CreateInvoiceRecord,
+    actor: AuditActor,
+    now: Date,
+  ): Promise<InvoiceDetail>;
+  issue(
+    invoiceId: number,
+    actor: AuditActor,
+    now: Date,
+  ): Promise<InvoiceMutationResult | 'not-found' | 'invalid-state'>;
+  voidInvoice(
+    invoiceId: number,
+    reason: string | null,
+    actor: AuditActor,
+    now: Date,
+  ): Promise<InvoiceDetail | 'not-found' | 'invalid-state'>;
+}
+
+export function createInvoices(
+  store: InvoiceStore,
+  jobs: Pick<FinanceJobQueue, 'enqueueWebhookDeliveries'>,
+  now: () => Date = () => new Date(),
+) {
+  return {
+    list: (filter: { readonly status?: InvoiceDisplayStatus; readonly search?: string }) =>
+      store.list(filter, now()),
+
+    get: (invoiceId: number) => store.get(invoiceId, now()),
+
+    async create(
+      actor: AuditActor,
+      input: {
+        readonly number?: string;
+        readonly customerName: string;
+        readonly customerEmail: string;
+        readonly currency: string;
+        readonly dueDate: string;
+        readonly taxCents: number;
+        readonly notes?: string;
+        readonly lines: readonly InvoiceLineInput[];
+      },
+    ): Promise<InvoiceDetail> {
+      const currentTime = now();
+      const number = input.number?.trim() || await store.nextInvoiceNumber(currentTime);
+      const totals = computeInvoiceTotals(input.lines, input.taxCents);
+      return await store.create({
+        number,
+        customerName: input.customerName,
+        customerEmail: input.customerEmail,
+        currency: input.currency,
+        dueDate: input.dueDate,
+        subtotalCents: totals.subtotalCents,
+        taxCents: totals.taxCents,
+        totalCents: totals.totalCents,
+        notes: input.notes?.trim() || null,
+        lines: totals.lines,
+      }, actor, currentTime);
+    },
+
+    async issue(actor: AuditActor, invoiceId: number): Promise<InvoiceDetail> {
+      const result = await store.issue(invoiceId, actor, now());
+      if (result === 'not-found') throw new FinanceNotFoundError('Invoice not found.');
+      if (result === 'invalid-state') {
+        throw new FinanceConflictError('Only draft invoices can be issued.');
+      }
+      if (result.deliveryIds.length > 0) {
+        await jobs.enqueueWebhookDeliveries(result.deliveryIds).catch(() => {});
+      }
+      return result.invoice;
+    },
+
+    async voidInvoice(
+      actor: AuditActor,
+      invoiceId: number,
+      reason?: string,
+    ): Promise<InvoiceDetail> {
+      const result = await store.voidInvoice(invoiceId, reason?.trim() || null, actor, now());
+      if (result === 'not-found') throw new FinanceNotFoundError('Invoice not found.');
+      if (result === 'invalid-state') {
+        throw new FinanceConflictError('Paid or already voided invoices cannot be voided.');
+      }
+      return result;
+    },
+  };
+}
+
+export type Invoices = ReturnType<typeof createInvoices>;

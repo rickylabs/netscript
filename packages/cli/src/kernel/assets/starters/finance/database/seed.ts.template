@@ -1,0 +1,617 @@
+/** Sample data for the finance starter (Acme): roles, verified users, invoices, expenses, payments, import batch, audit log, and local dev webhook. */
+import { createNetscriptBetterAuth } from '@netscript/auth-better-auth';
+import { count, eq } from 'drizzle-orm';
+import { SEEDED_ROLE_PERMISSIONS } from '../../../services/finance/src/domain/permissions.ts';
+import { LOCAL_DEMO_WEBHOOK_URL } from '../../../services/finance/src/domain/webhook-url.ts';
+import {
+  appSchema,
+  appSpace,
+  defineDatabase,
+  fromAspire,
+  {{dbEngine}},
+  target as defaultTarget,
+} from '../mod.ts';
+
+const DAY_MS = 24 * 60 * 60_000;
+
+/** Local-only demo password, never seeded when production or SMTP env vars are present. */
+export const LOCAL_DEMO_PASSWORD = 'acme-demo-2026';
+
+export interface SeedRunOptions {
+  readonly mode?: 'on-empty' | 'manual';
+  readonly target?: string;
+  readonly connectionUrl?: string;
+  readonly now?: Date;
+}
+
+export interface SeedRunResult {
+  readonly seeded: boolean;
+  readonly skippedReason?: 'ci' | 'production' | 'manual' | 'already_seeded' | 'not_empty';
+  readonly insertedRows: number;
+}
+
+function resolveConnectionUrl(target: string): string {
+  const envKey = `${target.replace(/[^a-z0-9]+/gi, '_').replace(/^_+|_+$/g, '').toUpperCase()}_URI`;
+  const direct =
+    Deno.env.get(`ConnectionStrings__${target}`) ??
+    Deno.env.get(envKey) ??
+    Deno.env.get('DATABASE_URL');
+  return (direct ?? fromAspire(target)()).trim();
+}
+
+/** Demo password credentials are created strictly on non-production local installations without SMTP. */
+function isLocalSeedEnv(): boolean {
+  if (
+    Deno.env.get('NODE_ENV') === 'production' ||
+    Deno.env.get('DENO_ENV') === 'production' ||
+    Deno.env.get('NETSCRIPT_ENV') === 'production' ||
+    Boolean(Deno.env.get('DENO_DEPLOYMENT_ID')) ||
+    Boolean(Deno.env.get('SMTP_HOST'))
+  ) {
+    return false;
+  }
+  return true;
+}
+
+const ROLE_DEFS = [
+  {
+    slug: 'owner' as const,
+    name: 'Owner',
+    description: 'Full control over finances, custom roles, team assignments, and webhooks.',
+    isSystem: true,
+  },
+  {
+    slug: 'controller' as const,
+    name: 'Controller',
+    description: 'Approves expenses, issues invoices, records payments, and reviews the audit log.',
+    isSystem: false,
+  },
+  {
+    slug: 'approver' as const,
+    name: 'Approver',
+    description: 'Reviews and approves team expenses and reads financial reports.',
+    isSystem: false,
+  },
+  {
+    slug: 'bookkeeper' as const,
+    name: 'Bookkeeper',
+    description: 'Creates invoices, records payments, submits expenses, and runs CSV imports.',
+    isSystem: false,
+  },
+  {
+    slug: 'auditor' as const,
+    name: 'Auditor',
+    description: 'Read-only access to ledgers, exports, team roles, webhooks, and the audit log.',
+    isSystem: false,
+  },
+] as const;
+
+const SEED_USERS = [
+  { key: 'owner', name: 'Nora Lind', email: 'owner@example.com', roleSlug: 'owner' },
+  { key: 'controller', name: 'Martin Keller', email: 'controller@acme.example', roleSlug: 'controller' },
+  { key: 'approver', name: 'Sora Sato', email: 'approver@acme.example', roleSlug: 'approver' },
+  { key: 'clerk', name: 'Tomas Berg', email: 'clerk@acme.example', roleSlug: 'bookkeeper' },
+  { key: 'auditor', name: 'Klara Holm', email: 'auditor@acme.example', roleSlug: 'auditor' },
+] as const;
+
+function utcDayOffset(now: Date, offsetDays: number): string {
+  return new Date(now.getTime() + offsetDays * DAY_MS).toISOString().slice(0, 10);
+}
+
+/** Seed Acme finance data idempotently. Never modifies existing audit entries. */
+export async function runSeed(options: SeedRunOptions = {}): Promise<SeedRunResult> {
+  const mode = options.mode ??
+    (Deno.env.get('NETSCRIPT_DB_AUTO_SEED') === 'on-empty' ? 'on-empty' : 'manual');
+  const target = options.target ?? Deno.env.get('NETSCRIPT_DB_TARGET') ?? defaultTarget;
+  const now = options.now ?? new Date();
+
+  if (mode === 'on-empty') {
+    if (Deno.env.get('CI') === 'true') {
+      return { seeded: false, skippedReason: 'ci', insertedRows: 0 };
+    }
+    if (Deno.env.get('NETSCRIPT_ENV') === 'production') {
+      return { seeded: false, skippedReason: 'production', insertedRows: 0 };
+    }
+  }
+
+  const connection = options.connectionUrl ?? resolveConnectionUrl(target);
+  const handle = await defineDatabase({
+    targets: { [target]: {{dbEngine}}({ connection }) },
+    spaces: { [target]: [appSpace] },
+  }).connect();
+
+  try {
+    if (mode === 'on-empty') {
+      const existing = await handle.spaces.app.execute((d) =>
+        d.select({ id: appSchema.roles.id }).from(appSchema.roles).limit(1)
+      );
+      if (existing.length > 0) {
+        return { seeded: false, skippedReason: 'not_empty', insertedRows: 0 };
+      }
+    }
+
+    let insertedRows = 0;
+
+    // 1. Organization settings (single-row lock + reporting currency)
+    await handle.spaces.app.execute(async (d) => {
+      const res = await d.insert(appSchema.organizationSettings)
+        .values({ id: 1, name: 'Acme', reportingCurrency: 'USD', updatedAt: now })
+        .onConflictDoNothing({ target: appSchema.organizationSettings.id })
+        .returning({ id: appSchema.organizationSettings.id });
+      if (res.length > 0) insertedRows++;
+    });
+
+    // 2. Roles & permissions
+    const roleIds = new Map<string, number>();
+    for (const def of ROLE_DEFS) {
+      const roleId = await handle.spaces.app.execute(async (d) => {
+        const inserted = await d.insert(appSchema.roles)
+          .values({
+            slug: def.slug,
+            name: def.name,
+            description: def.description,
+            isSystem: def.isSystem,
+            createdAt: now,
+            updatedAt: now,
+          })
+          .onConflictDoNothing({ target: appSchema.roles.slug })
+          .returning({ id: appSchema.roles.id });
+        let id = inserted[0]?.id;
+        if (id !== undefined) {
+          insertedRows++;
+        } else {
+          const [found] = await d.select({ id: appSchema.roles.id })
+            .from(appSchema.roles)
+            .where(eq(appSchema.roles.slug, def.slug))
+            .limit(1);
+          id = found!.id;
+        }
+        for (const permission of SEEDED_ROLE_PERMISSIONS[def.slug]) {
+          await d.insert(appSchema.rolePermissions)
+            .values({ roleId: id, permission })
+            .onConflictDoNothing();
+        }
+        return id;
+      });
+      roleIds.set(def.slug, roleId);
+    }
+
+    // 3. Verified users (with Better Auth scrypt demo passwords strictly in local non-prod dev)
+    const seedDemoPasswords = isLocalSeedEnv();
+    const auth = seedDemoPasswords
+      ? createNetscriptBetterAuth({
+        space: handle.spaces.app,
+        secret: 'seed-only-local-secret-0123456789abcdef',
+        baseURL: 'http://sign-in.internal',
+        telemetry: { enabled: false },
+        betterAuthOptions: {
+          emailAndPassword: { enabled: true },
+          rateLimit: { enabled: false },
+        },
+      })
+      : undefined;
+
+    const userIds = new Map<string, string>();
+    for (const user of SEED_USERS) {
+      const existing = await handle.spaces.app.execute((d) =>
+        d.select({ id: appSchema.authUsers.id })
+          .from(appSchema.authUsers)
+          .where(eq(appSchema.authUsers.email, user.email))
+          .limit(1)
+      );
+      let userId = existing[0]?.id;
+      if (!userId) {
+        if (auth) {
+          const response = await auth.handler(
+            new Request('http://sign-in.internal/api/auth/sign-up/email', {
+              method: 'POST',
+              headers: {
+                'content-type': 'application/json',
+                origin: 'http://sign-in.internal',
+              },
+              body: JSON.stringify({
+                name: user.name,
+                email: user.email,
+                password: LOCAL_DEMO_PASSWORD,
+              }),
+            }),
+          );
+          if (!response.ok) {
+            throw new Error(`Seed user creation failed for ${user.email} (${response.status}).`);
+          }
+          const [created] = await handle.spaces.app.execute((d) =>
+            d.select({ id: appSchema.authUsers.id })
+              .from(appSchema.authUsers)
+              .where(eq(appSchema.authUsers.email, user.email))
+              .limit(1)
+          );
+          userId = created!.id;
+          // Mark verified immediately so Better Auth never revokes the password account on OTP/magic-link sign-in.
+          await handle.spaces.app.execute((d) =>
+            d.update(appSchema.authUsers)
+              .set({ emailVerified: true })
+              .where(eq(appSchema.authUsers.id, userId!))
+          );
+        } else {
+          userId = `seed-user-${user.key}`;
+          await handle.spaces.app.execute((d) =>
+            d.insert(appSchema.authUsers)
+              .values({
+                id: userId!,
+                name: user.name,
+                email: user.email,
+                emailVerified: true,
+                createdAt: now,
+                updatedAt: now,
+              })
+              .onConflictDoNothing({ target: appSchema.authUsers.email })
+          );
+        }
+        insertedRows++;
+      } else {
+        await handle.spaces.app.execute((d) =>
+          d.update(appSchema.authUsers)
+            .set({ emailVerified: true })
+            .where(eq(appSchema.authUsers.id, userId!))
+        );
+      }
+      userIds.set(user.key, userId);
+
+      const roleId = roleIds.get(user.roleSlug)!;
+      await handle.spaces.app.execute(async (d) => {
+        const res = await d.insert(appSchema.teamMembers)
+          .values({ userId: userId!, roleId, joinedAt: now, updatedAt: now })
+          .onConflictDoNothing({ target: appSchema.teamMembers.userId })
+          .returning({ userId: appSchema.teamMembers.userId });
+        if (res.length > 0) insertedRows++;
+      });
+    }
+
+    const ownerId = userIds.get('owner')!;
+    const controllerId = userIds.get('controller')!;
+    const approverId = userIds.get('approver')!;
+    const clerkId = userIds.get('clerk')!;
+
+    await handle.spaces.app.execute(async (d) => {
+      const res = await d.insert(appSchema.teamInvitations)
+        .values({
+          email: 'analyst@acme.example',
+          roleId: roleIds.get('auditor')!,
+          invitedById: ownerId,
+          expiresAt: new Date(now.getTime() + 7 * DAY_MS),
+          createdAt: now,
+        })
+        .onConflictDoNothing({ target: appSchema.teamInvitations.email })
+        .returning({ id: appSchema.teamInvitations.id });
+      if (res.length > 0) insertedRows++;
+    });
+
+    // 4. Local development webhook endpoint (idempotent)
+    await handle.spaces.app.execute(async (d) => {
+      const existing = await d.select({ id: appSchema.webhooks.id })
+        .from(appSchema.webhooks)
+        .where(eq(appSchema.webhooks.isLocalDemo, true))
+        .limit(1);
+      if (existing.length > 0) return;
+      await d.insert(appSchema.webhooks).values({
+        name: 'Local webhook receiver (development)',
+        url: LOCAL_DEMO_WEBHOOK_URL,
+        secret: 'whsec_local_demo_0123456789abcdef0123456789abcdef',
+        eventsJson: JSON.stringify([
+          'invoice.issued',
+          'invoice.paid',
+          'expense.submitted',
+          'expense.approved',
+          'expense.rejected',
+          'payment.recorded',
+          'role.updated',
+          'import.completed',
+        ]),
+        active: true,
+        isLocalDemo: true,
+        createdById: ownerId,
+        createdAt: now,
+        updatedAt: now,
+      });
+      insertedRows++;
+    });
+
+    // 5. Invoices, expenses, payments, sample import batch & initial audit entries (seed once when empty)
+    const [existingInvoiceCount] = await handle.spaces.app.execute((d) =>
+      d.select({ total: count() }).from(appSchema.invoices)
+    );
+    if (Number(existingInvoiceCount?.total ?? 0) === 0) {
+      await handle.withSpaces([appSpace], async ({ app }) => {
+        const d = app!;
+        const invoiceSpecs = [
+          { num: 'INV-2026-1001', cust: 'Harbor Studio', email: 'ap@harbor.example', status: 'paid', cents: 480000, paid: 480000, ageDays: 55, dueOffset: -25 },
+          { num: 'INV-2026-1002', cust: 'Cedar Logistics', email: 'billing@cedar.example', status: 'paid', cents: 325000, paid: 325000, ageDays: 42, dueOffset: -12 },
+          { num: 'INV-2026-1003', cust: 'Linden Health', email: 'finance@linden.example', status: 'paid', cents: 615000, paid: 615000, ageDays: 28, dueOffset: -5 },
+          { num: 'INV-2026-1004', cust: 'Beacon Robotics', email: 'accounts@beacon.example', status: 'paid', cents: 290000, paid: 290000, ageDays: 19, dueOffset: 2 },
+          { num: 'INV-2026-1005', cust: 'Summit Solar', email: 'ap@summit.example', status: 'issued', cents: 420000, paid: 0, ageDays: 35, dueOffset: -8 },
+          { num: 'INV-2026-1006', cust: 'Harbor Studio', email: 'ap@harbor.example', status: 'issued', cents: 195000, paid: 50000, ageDays: 11, dueOffset: 19 },
+          { num: 'INV-2026-1007', cust: 'Cedar Logistics', email: 'billing@cedar.example', status: 'issued', cents: 340000, paid: 0, ageDays: 5, dueOffset: 25 },
+          { num: 'INV-2026-1008', cust: 'Marigold Media', email: 'pay@marigold.example', status: 'draft', cents: 150000, paid: 0, ageDays: 2, dueOffset: 30 },
+        ] as const;
+
+        for (const spec of invoiceSpecs) {
+          const createdAt = new Date(now.getTime() - spec.ageDays * DAY_MS);
+          const issuedAt = spec.status === 'draft' ? null : createdAt;
+          const [inv] = await d.insert(appSchema.invoices)
+            .values({
+              number: spec.num,
+              customerName: spec.cust,
+              customerEmail: spec.email,
+              currency: 'USD',
+              status: spec.status,
+              subtotalCents: spec.cents,
+              taxCents: 0,
+              totalCents: spec.cents,
+              paidCents: spec.paid,
+              issuedAt,
+              dueDate: utcDayOffset(now, spec.dueOffset),
+              notes: 'Sample recurring services invoice.',
+              createdById: clerkId,
+              createdAt,
+              updatedAt: createdAt,
+            })
+            .returning();
+          await d.insert(appSchema.invoiceLines).values({
+            invoiceId: inv!.id,
+            position: 0,
+            description: `Monthly advisory retainer (${spec.cust})`,
+            quantity: 1,
+            unitPriceCents: spec.cents,
+            lineTotalCents: spec.cents,
+          });
+          if (spec.paid > 0) {
+            const paidAt = new Date(createdAt.getTime() + 4 * DAY_MS);
+            await d.insert(appSchema.payments).values({
+              direction: 'inbound',
+              invoiceId: inv!.id,
+              expenseId: null,
+              amountCents: spec.paid,
+              currency: 'USD',
+              method: 'bank_transfer',
+              reference: `ACH-${spec.num}`,
+              paidAt,
+              recordedById: clerkId,
+              createdAt: paidAt,
+            });
+          }
+          insertedRows++;
+        }
+
+        const expenseSpecs = [
+          {
+            title: 'Cloud infrastructure hosting',
+            category: 'Infrastructure',
+            merchant: 'Nordic Compute',
+            cents: 124000,
+            status: 'paid',
+            submittedBy: clerkId,
+            decidedBy: controllerId,
+            ageDays: 22,
+          },
+          {
+            title: 'Customer workshop travel',
+            category: 'Travel',
+            merchant: 'Alpine Rail',
+            cents: 48500,
+            status: 'approved',
+            submittedBy: clerkId,
+            decidedBy: approverId,
+            ageDays: 9,
+          },
+          {
+            title: 'Annual accounting software renewal',
+            category: 'Software',
+            merchant: 'ClearLedger Tools',
+            cents: 89000,
+            status: 'awaiting_approval',
+            submittedBy: clerkId,
+            decidedBy: null,
+            ageDays: 3,
+          },
+          {
+            title: 'Quarterly legal compliance review',
+            category: 'Legal',
+            merchant: 'Helvetia Counsel',
+            cents: 165000,
+            status: 'awaiting_approval',
+            submittedBy: ownerId,
+            decidedBy: null,
+            ageDays: 2,
+          },
+          {
+            title: 'Unapproved conference booth upgrade',
+            category: 'Marketing',
+            merchant: 'Expo Hall Zurich',
+            cents: 210000,
+            status: 'rejected',
+            submittedBy: clerkId,
+            decidedBy: ownerId,
+            ageDays: 14,
+          },
+        ] as const;
+
+        for (const exp of expenseSpecs) {
+          const createdAt = new Date(now.getTime() - exp.ageDays * DAY_MS);
+          const decidedAt = exp.decidedBy ? new Date(createdAt.getTime() + DAY_MS) : null;
+          const [created] = await d.insert(appSchema.expenses)
+            .values({
+              title: exp.title,
+              category: exp.category,
+              merchant: exp.merchant,
+              amountCents: exp.cents,
+              currency: 'USD',
+              status: exp.status,
+              incurredOn: utcDayOffset(now, -exp.ageDays),
+              notes: 'Sample operating expense.',
+              submittedById: exp.submittedBy,
+              decidedById: exp.decidedBy,
+              decidedAt,
+              decisionNote: exp.status === 'rejected'
+                ? 'Outside quarterly event budget.'
+                : exp.decidedBy
+                ? 'Verified against receipt.'
+                : null,
+              sagaCompletedAt: decidedAt,
+              createdAt,
+              updatedAt: decidedAt ?? createdAt,
+            })
+            .returning();
+          await d.update(appSchema.expenses)
+            .set({ sagaCorrelationId: `expense-${created!.id}` })
+            .where(eq(appSchema.expenses.id, created!.id));
+          await d.insert(appSchema.expenseApprovals).values({
+            expenseId: created!.id,
+            step: 'submitted',
+            status: 'completed',
+            actorUserId: exp.submittedBy,
+            note: 'Submitted for approval.',
+            recordedAt: createdAt,
+          });
+          if (decidedAt && exp.decidedBy) {
+            await d.insert(appSchema.expenseApprovals).values({
+              expenseId: created!.id,
+              step: exp.status === 'rejected' ? 'rejected' : 'approved',
+              status: 'completed',
+              actorUserId: exp.decidedBy,
+              note: exp.status === 'rejected'
+                ? 'Outside quarterly event budget.'
+                : 'Verified against receipt.',
+              recordedAt: decidedAt,
+            });
+          }
+          if (exp.status === 'paid') {
+            const paidAt = new Date(createdAt.getTime() + 2 * DAY_MS);
+            await d.insert(appSchema.payments).values({
+              direction: 'outbound',
+              invoiceId: null,
+              expenseId: created!.id,
+              amountCents: exp.cents,
+              currency: 'USD',
+              method: 'wire',
+              reference: `PAY-EXP-${created!.id}`,
+              paidAt,
+              recordedById: controllerId,
+              createdAt: paidAt,
+            });
+          }
+          insertedRows++;
+        }
+
+        const sampleCsv = [
+          'number,customer_name,customer_email,currency,due_date,description,amount',
+          `INV-2026-1091,Kestrel Design,billing@kestrel.example,USD,${utcDayOffset(now, 21)},Quarterly audit retainer,1200.00`,
+          `INV-2026-1092,Invalid Row,,USD,not-a-date,Broken line,-50.00`,
+        ].join('\n');
+        const [batch] = await d.insert(appSchema.importBatches)
+          .values({
+            kind: 'invoices',
+            fileName: 'march-invoices.csv',
+            rawCsv: sampleCsv,
+            status: 'completed_with_errors',
+            totalRows: 2,
+            processedRows: 2,
+            importedCount: 1,
+            rejectedCount: 1,
+            attemptCount: 1,
+            createdById: clerkId,
+            createdAt: new Date(now.getTime() - 4 * DAY_MS),
+            completedAt: new Date(now.getTime() - 4 * DAY_MS + 12_000),
+          })
+          .returning();
+        await d.insert(appSchema.importRows).values([
+          {
+            batchId: batch!.id,
+            rowNumber: 1,
+            status: 'imported',
+            rawLine: sampleCsv.split('\n')[1]!,
+            errorMessage: null,
+            entityId: null,
+            processedAt: new Date(now.getTime() - 4 * DAY_MS + 10_000),
+          },
+          {
+            batchId: batch!.id,
+            rowNumber: 2,
+            status: 'rejected',
+            rawLine: sampleCsv.split('\n')[2]!,
+            errorMessage:
+              'customer_email must be a valid email; due_date must be YYYY-MM-DD; amount must be a positive decimal number',
+            entityId: null,
+            processedAt: new Date(now.getTime() - 4 * DAY_MS + 11_000),
+          },
+        ]);
+
+        // Initial append-only audit log entries (strictly insert-only with onConflictDoNothing)
+        await d.insert(appSchema.auditLogs)
+          .values([
+            {
+              occurredAt: new Date(now.getTime() - 30 * DAY_MS),
+              actorUserId: ownerId,
+              actorName: 'Nora Lind',
+              actorEmail: 'owner@example.com',
+              action: 'organization.initialized',
+              entityType: 'organization',
+              entityId: '1',
+              summary: 'Initialized Acme finance back office with 5 default roles.',
+              detailsJson: JSON.stringify({ reportingCurrency: 'USD', roles: 5 }),
+            },
+            {
+              occurredAt: new Date(now.getTime() - 9 * DAY_MS),
+              actorUserId: approverId,
+              actorName: 'Sora Sato',
+              actorEmail: 'approver@acme.example',
+              action: 'expense.approved',
+              entityType: 'expense',
+              entityId: '2',
+              summary: 'Approved expense "Customer workshop travel".',
+              detailsJson: JSON.stringify({ amountCents: 48500, currency: 'USD' }),
+            },
+            {
+              occurredAt: new Date(now.getTime() - 4 * DAY_MS),
+              actorUserId: clerkId,
+              actorName: 'Tomas Berg',
+              actorEmail: 'clerk@acme.example',
+              action: 'import.completed',
+              entityType: 'import_batch',
+              entityId: String(batch!.id),
+              summary: 'Completed sample invoice import (1 imported, 1 rejected).',
+              detailsJson: JSON.stringify({ importedCount: 1, rejectedCount: 1 }),
+            },
+          ])
+          .onConflictDoNothing();
+        insertedRows += 3;
+      });
+    }
+
+    if (insertedRows > 0) {
+      console.error(
+        `Finance sample data ready: Acme organization, 5 roles, 5 verified users, sample invoices, expenses, payments, import report, and audit trail.`,
+      );
+    } else {
+      console.error('Finance sample data already exists; nothing added.');
+    }
+    return insertedRows > 0
+      ? { seeded: true, insertedRows }
+      : { seeded: false, skippedReason: 'already_seeded', insertedRows: 0 };
+  } finally {
+    await handle.close();
+  }
+}
+
+export async function seedFinance(now = new Date()): Promise<void> {
+  await runSeed({ mode: 'manual', now });
+}
+
+if (import.meta.main) {
+  const modeIdx = Deno.args.indexOf('--mode');
+  const rawMode = modeIdx >= 0 ? Deno.args[modeIdx + 1] : 'manual';
+  const mode = rawMode === 'on-empty' ? 'on-empty' : 'manual';
+  const targetIdx = Deno.args.indexOf('--target');
+  const target = targetIdx >= 0 ? Deno.args[targetIdx + 1] : undefined;
+  const result = await runSeed({ mode, ...(target ? { target } : {}) });
+  console.log(JSON.stringify(result));
+}

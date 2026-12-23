@@ -1,0 +1,82 @@
+/** Money arithmetic in integer cents and derived invoice status rules. */
+import type {
+  InvoiceDisplayStatus,
+  InvoiceLineInput,
+  InvoiceStatus,
+} from '../../../../contracts/versions/v1/finance.contract.ts';
+
+export function utcDateString(date: Date): string {
+  return date.toISOString().slice(0, 10);
+}
+
+export function computeInvoiceTotals(
+  lines: readonly InvoiceLineInput[],
+  taxCents: number,
+): {
+  readonly subtotalCents: number;
+  readonly taxCents: number;
+  readonly totalCents: number;
+  readonly lines: readonly (InvoiceLineInput & { readonly position: number; readonly lineTotalCents: number })[];
+} {
+  let subtotalCents = 0;
+  const computed = lines.map((line, position) => {
+    const lineTotalCents = line.quantity * line.unitPriceCents;
+    subtotalCents += lineTotalCents;
+    return { ...line, position, lineTotalCents };
+  });
+  return {
+    subtotalCents,
+    taxCents,
+    totalCents: subtotalCents + taxCents,
+    lines: computed,
+  };
+}
+
+/** Overdue is derived from due date on issued invoices rather than stored as a stale status. */
+export function isInvoiceOverdue(
+  status: InvoiceStatus,
+  dueDate: string,
+  now: Date,
+): boolean {
+  return status === 'issued' && dueDate < utcDateString(now);
+}
+
+export function invoiceDisplayStatus(
+  status: InvoiceStatus,
+  dueDate: string,
+  now: Date,
+): InvoiceDisplayStatus {
+  return isInvoiceOverdue(status, dueDate, now) ? 'overdue' : status;
+}
+
+export function invoiceBalanceCents(totalCents: number, paidCents: number): number {
+  return Math.max(0, totalCents - paidCents);
+}
+
+/** Parse a decimal amount string (e.g. "1250.50") into positive integer cents. */
+export function parseAmountToCents(raw: string): number | null {
+  const trimmed = raw.trim();
+  if (!/^\d+(?:\.\d{1,2})?$/.test(trimmed)) return null;
+  const [whole, fraction = ''] = trimmed.split('.');
+  const cents = Number(whole) * 100 + Number(fraction.padEnd(2, '0'));
+  if (!Number.isSafeInteger(cents) || cents <= 0 || cents > 1_000_000_000) return null;
+  return cents;
+}
+
+export function formatCentsPlain(cents: number): string {
+  return (cents / 100).toFixed(2);
+}
+
+/** Keep overview totals strictly in the reporting currency and report any other currencies seen. */
+export function filterReportingCurrency<T extends { readonly currency: string }>(
+  items: readonly T[],
+  reportingCurrency: string,
+): { readonly matching: readonly T[]; readonly otherCurrencies: readonly string[] } {
+  const matching: T[] = [];
+  const others = new Set<string>();
+  for (const item of items) {
+    if (item.currency === reportingCurrency) matching.push(item);
+    else others.add(item.currency);
+  }
+  return { matching, otherCurrencies: [...others].sort() };
+}

@@ -3,7 +3,7 @@ import { ScaffoldValidationError } from '../errors.ts';
 import type { InitOptions } from './scaffold-options.ts';
 
 /** Identifiers of the starters that the CLI can write. */
-export type StarterId = 'shop' | 'assistant' | 'analytics';
+export type StarterId = 'shop' | 'assistant' | 'analytics' | 'finance';
 
 /** A complete application that `netscript init --from` creates. */
 export interface Starter {
@@ -61,6 +61,20 @@ export const ANALYTICS_STARTER: Starter = {
   description: 'Web analytics without cookies, for several workspaces with members and websites.',
   databases: ['sqlite', 'postgres'],
   service: { name: 'analytics', model: 'Site' },
+};
+
+/** Finance back office with invoices, expense approvals, custom roles, webhooks, and audit log. */
+export const FINANCE_STARTER: Starter = {
+  id: 'finance',
+  brand: 'Alder',
+  preset:
+    'ns2_studio-ledger.primary-0f624c.gray-stone.ground-soft.body-ibm-plex-sans.heading-instrument-sans.number-font-ibm-plex-mono',
+  aliases: [],
+  name: 'Finance',
+  description:
+    'A finance back office with invoices, expense approvals, payments, custom roles, webhooks and an append-only audit log.',
+  databases: ['sqlite', 'postgres'],
+  service: { name: 'finance', model: 'Invoice' },
 };
 
 /** Apply the fixed choices of a starter before the ordinary scaffold validation. */

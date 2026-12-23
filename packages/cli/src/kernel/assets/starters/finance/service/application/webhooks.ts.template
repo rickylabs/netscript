@@ -1,0 +1,202 @@
+/** Outbound webhook subscription management, SSRF validation, and lease-based delivery state. */
+import type {
+  WebhookDelivery,
+  WebhookEndpoint,
+  WebhookEvent,
+} from '../../../../contracts/versions/v1/finance.contract.ts';
+import {
+  generateWebhookSecret,
+  LOCAL_DEMO_WEBHOOK_URL,
+  validateWebhookUrl,
+} from '../domain/webhook-url.ts';
+import type { AuditActor, FinanceJobQueue } from './accounts.ts';
+import {
+  FinanceForbiddenError,
+  FinanceNotFoundError,
+  FinanceValidationError,
+} from './errors.ts';
+
+export interface ClaimedDelivery {
+  readonly claimed: boolean;
+  readonly deliveryId: number;
+  readonly deliveryKey?: string;
+  readonly claimToken?: string;
+  readonly url?: string;
+  readonly secret?: string;
+  readonly isLocalDemo?: boolean;
+  readonly eventType?: string;
+  readonly payloadJson?: string;
+}
+
+export interface WebhookStore {
+  listEndpoints(): Promise<readonly WebhookEndpoint[]>;
+  getEndpoint(webhookId: number): Promise<(WebhookEndpoint & { readonly secret: string }) | null>;
+  createEndpoint(input: {
+    readonly name: string;
+    readonly url: string;
+    readonly secret: string;
+    readonly events: readonly WebhookEvent[];
+    readonly actor: AuditActor;
+    readonly now: Date;
+  }): Promise<WebhookEndpoint>;
+  updateEndpoint(input: {
+    readonly webhookId: number;
+    readonly name: string;
+    readonly url?: string;
+    readonly events: readonly WebhookEvent[];
+    readonly active: boolean;
+    readonly actor: AuditActor;
+    readonly now: Date;
+  }): Promise<WebhookEndpoint | null>;
+  deleteEndpoint(webhookId: number, actor: AuditActor, now: Date): Promise<boolean>;
+  rotateSecret(
+    webhookId: number,
+    secret: string,
+    actor: AuditActor,
+    now: Date,
+  ): Promise<{ readonly webhookId: number; readonly secret: string; readonly secretPreview: string } | null>;
+  listDeliveries(filter: { readonly webhookId?: number; readonly limit: number }): Promise<readonly WebhookDelivery[]>;
+  enqueueTestEvent(
+    webhookId: number,
+    actor: AuditActor,
+    now: Date,
+  ): Promise<WebhookDelivery | null>;
+  retryDelivery(
+    deliveryId: number,
+    actor: AuditActor,
+    now: Date,
+  ): Promise<WebhookDelivery | null>;
+  claimDelivery(deliveryId: number, now: Date): Promise<ClaimedDelivery>;
+  reportDelivery(input: {
+    readonly deliveryId: number;
+    readonly claimToken: string;
+    readonly delivered: boolean;
+    readonly statusCode: number | null;
+    readonly error: string | null;
+    readonly signatureVerified: boolean;
+    readonly now: Date;
+  }): Promise<boolean>;
+  dueDeliveries(now: Date): Promise<readonly number[]>;
+}
+
+export function createWebhooks(
+  store: WebhookStore,
+  jobs: Pick<FinanceJobQueue, 'enqueueWebhookDeliveries'>,
+  now: () => Date = () => new Date(),
+) {
+  return {
+    list: () => store.listEndpoints(),
+
+    deliveries: (filter: { readonly webhookId?: number; readonly limit: number }) =>
+      store.listDeliveries(filter),
+
+    async create(
+      actor: AuditActor,
+      input: { readonly name: string; readonly url: string; readonly events: readonly WebhookEvent[] },
+    ): Promise<WebhookEndpoint> {
+      const validated = validateWebhookUrl(input.url);
+      if (!validated.ok) {
+        throw new FinanceValidationError(validated.reason, 'url');
+      }
+      return await store.createEndpoint({
+        name: input.name,
+        url: validated.url,
+        secret: generateWebhookSecret(),
+        events: [...new Set(input.events)],
+        actor,
+        now: now(),
+      });
+    },
+
+    async update(
+      actor: AuditActor,
+      input: {
+        readonly webhookId: number;
+        readonly name: string;
+        readonly url?: string;
+        readonly events: readonly WebhookEvent[];
+        readonly active: boolean;
+      },
+    ): Promise<WebhookEndpoint> {
+      const existing = await store.getEndpoint(input.webhookId);
+      if (!existing) throw new FinanceNotFoundError('Webhook endpoint not found.');
+      let nextUrl: string | undefined;
+      if (input.url !== undefined && input.url !== existing.url) {
+        if (existing.isLocalDemo) {
+          throw new FinanceForbiddenError(
+            'The built-in local webhook receiver URL cannot be changed.',
+          );
+        }
+        const validated = validateWebhookUrl(input.url);
+        if (!validated.ok) throw new FinanceValidationError(validated.reason, 'url');
+        nextUrl = validated.url;
+      } else if (existing.isLocalDemo) {
+        nextUrl = LOCAL_DEMO_WEBHOOK_URL;
+      }
+      const updated = await store.updateEndpoint({
+        webhookId: input.webhookId,
+        name: input.name,
+        url: nextUrl,
+        events: [...new Set(input.events)],
+        active: input.active,
+        actor,
+        now: now(),
+      });
+      if (!updated) throw new FinanceNotFoundError('Webhook endpoint not found.');
+      return updated;
+    },
+
+    async remove(actor: AuditActor, webhookId: number): Promise<void> {
+      const existing = await store.getEndpoint(webhookId);
+      if (!existing) throw new FinanceNotFoundError('Webhook endpoint not found.');
+      if (existing.isLocalDemo) {
+        throw new FinanceForbiddenError('Disable the local demo receiver instead of deleting it.');
+      }
+      const removed = await store.deleteEndpoint(webhookId, actor, now());
+      if (!removed) throw new FinanceNotFoundError('Webhook endpoint not found.');
+    },
+
+    async revealSecret(webhookId: number): Promise<{ readonly webhookId: number; readonly secret: string }> {
+      const endpoint = await store.getEndpoint(webhookId);
+      if (!endpoint) throw new FinanceNotFoundError('Webhook endpoint not found.');
+      return { webhookId: endpoint.id, secret: endpoint.secret };
+    },
+
+    async rotateSecret(actor: AuditActor, webhookId: number) {
+      const rotated = await store.rotateSecret(webhookId, generateWebhookSecret(), actor, now());
+      if (!rotated) throw new FinanceNotFoundError('Webhook endpoint not found.');
+      return rotated;
+    },
+
+    async sendTest(actor: AuditActor, webhookId: number): Promise<WebhookDelivery> {
+      const delivery = await store.enqueueTestEvent(webhookId, actor, now());
+      if (!delivery) throw new FinanceNotFoundError('Webhook endpoint not found.');
+      await jobs.enqueueWebhookDeliveries([delivery.id]).catch(() => {});
+      return delivery;
+    },
+
+    async retryDelivery(actor: AuditActor, deliveryId: number): Promise<WebhookDelivery> {
+      const delivery = await store.retryDelivery(deliveryId, actor, now());
+      if (!delivery) throw new FinanceNotFoundError('Webhook delivery not found.');
+      await jobs.enqueueWebhookDeliveries([delivery.id]).catch(() => {});
+      return delivery;
+    },
+
+    claimDelivery: (deliveryId: number) => store.claimDelivery(deliveryId, now()),
+
+    reportDelivery: (input: {
+      readonly deliveryId: number;
+      readonly claimToken: string;
+      readonly delivered: boolean;
+      readonly statusCode: number | null;
+      readonly error: string | null;
+      readonly signatureVerified: boolean;
+    }) => store.reportDelivery({ ...input, now: now() }),
+
+    async dueDeliveries() {
+      return { deliveryIds: [...await store.dueDeliveries(now())] };
+    },
+  };
+}
+
+export type Webhooks = ReturnType<typeof createWebhooks>;
