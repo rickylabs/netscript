@@ -20,6 +20,7 @@ import {
   DATA_LIMIT_KB,
   gzipSize,
   kilobytes,
+  LANDING_LIMITS,
   PAGE_LIMITS,
   weighPage,
 } from './page-weight.ts';
@@ -88,6 +89,7 @@ for (const key of keys) {
     );
     continue;
   }
+  if (page === 'index.html') continue;
   for (const part of ['scripts', 'styles', 'fonts'] as const) {
     heaviest[part] = Math.max(heaviest[part], weight[part]);
   }
@@ -101,6 +103,8 @@ if (payloadReport) {
       weights,
       heaviest,
       regularLimits: PAGE_LIMITS,
+      landing: weights['index.html'],
+      landingLimits: LANDING_LIMITS,
       benchmark: weights[join('benchmarks', 'index.html')],
       benchmarkLimits: BENCHMARK_LIMITS,
       data,
@@ -142,7 +146,6 @@ if (Deno.env.get('DOCS_VERIFY_MANIFEST')) {
       '/design-system/components/button/',
       '/tutorials/chat/03-chat-ui/',
       '/web-layer/fresh-ui/',
-      '/',
       '/upgrade/',
     ],
     stdout: 'inherit',

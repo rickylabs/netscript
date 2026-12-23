@@ -1,6 +1,6 @@
 import { join } from 'node:path';
 import { articleDiff, type Pages } from './articles.ts';
-import { filesUnder, NEXT, PROVENANCE, route } from './files.ts';
+import { filesUnder, LANDING, NEXT, PROVENANCE, route } from './files.ts';
 import { crawl, logical, normalizeAgent } from './links.ts';
 import { pagefindIndex, shard } from './pagefind.ts';
 
@@ -14,7 +14,7 @@ const additions = new Set([
   'THIRD_PARTY_NOTICES.txt',
 ]);
 const runtime =
-  /^(?:assets\/[^/]+-[\w-]{8}\.js|docs-ui\/[^/]+\.css|fonts\/[^/]+\.(?:woff2|txt)|themes\/[^/]+\.webp)$/;
+  /^(?:assets\/[^/]+-[\w-]{8}\.js|docs-ui\/[^/]+\.css|fonts\/[^/]+\.(?:woff2|txt)|landing\/[^/]+\.(?:webp|png)|landing-files\/[^/]+\.(?:json|html)|themes\/[^/]+\.webp)$/;
 const agent = (file: string) =>
   file.endsWith('.md') || ['llms.txt', 'llms-full.txt'].includes(file);
 
@@ -138,7 +138,9 @@ export async function compare(
   const b = await inspect(fresh, freshMount, differences);
   differences.push(...inventory(a.report.files, b.report.files));
   for (const path of a.report.search) {
-    if (!b.report.search.includes(path)) differences.push('Missing Pagefind destination ' + path);
+    if (path !== LANDING && !b.report.search.includes(path)) {
+      differences.push('Missing Pagefind destination ' + path);
+    }
   }
   for (const [path, page] of Object.entries(a.pages)) {
     const target = b.pages[path];
@@ -160,7 +162,7 @@ export async function compare(
       if (expectedFrame !== frame) {
         differences.push(path + ' changed example frame');
       }
-    } else {
+    } else if (path !== LANDING) {
       if (!page.article?.length || !target.article?.length) {
         differences.push(path + ' missing article');
       } else {

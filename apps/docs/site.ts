@@ -1,6 +1,7 @@
 import type { DocsSiteManifest, ManifestPage } from '../../tools/docs-site/manifest/contract.ts';
 import type { DocsChannelEntry, DocsChannelId } from '../../tools/docs-site/channels.ts';
 import type { Explorer } from './content/explorer-model.ts';
+import type { Landing } from './landing/model.ts';
 
 export type SiteChannel = Pick<DocsChannelEntry, 'id' | 'label' | 'version' | 'mountPath' | 'href'>;
 
@@ -15,6 +16,7 @@ export interface Site {
   navigation: DocsSiteManifest['navigation'];
   pages: ManifestPage[];
   graph: Explorer;
+  landing: Landing;
   styles: Record<string, string>;
 }
 

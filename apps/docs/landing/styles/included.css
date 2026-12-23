@@ -1,0 +1,598 @@
+/* What is included: 25 features in 11 frameworks, and every part with its port. */
+.matrix {
+  --say: 216px;
+}
+
+.matrix__top {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 16px var(--gut);
+  font-size: 16px;
+  line-height: 25px;
+  color: var(--muted);
+}
+
+.matrix__top > * {
+  grid-column: span 2;
+  text-wrap: pretty;
+}
+
+.matrix__top > p:first-child {
+  max-width: 34em;
+}
+
+.matrix__key {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 32px;
+}
+
+.matrix__key > span {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+}
+
+/*
+ * A full circle comes from the framework, half a circle is a part of it, an open one comes from
+ * someone else, and a short line is up to you.
+ */
+.level {
+  --m: var(--subtle);
+  pointer-events: none;
+  display: inline-block;
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--m);
+  vertical-align: -1px;
+}
+
+.level[data-level='package'] {
+  background: none;
+  box-shadow: inset 0 0 0 1.75px var(--m);
+}
+
+.level[data-level='part'] {
+  background: linear-gradient(90deg, var(--m) 50%, transparent 50.5%);
+  box-shadow: inset 0 0 0 1.75px var(--m);
+}
+
+.level[data-level='own-code'] {
+  height: 2px;
+  background: var(--m);
+  vertical-align: 5px;
+}
+
+.matrix__key .level {
+  translate: 0 1px;
+}
+
+.matrix__key .level[data-level='own-code'] {
+  translate: 0 -5px;
+}
+
+[data-us] .level {
+  --m: var(--ink);
+}
+
+.matrix__tap {
+  display: none;
+}
+
+.matrix table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  table-layout: fixed;
+  margin-top: 36px;
+}
+
+.matrix th,
+.matrix td {
+  padding: 0;
+  font-weight: 400;
+}
+
+.matrix tbody th {
+  text-align: left;
+  font-size: 16px;
+  line-height: 24px;
+  letter-spacing: -.006em;
+  color: var(--muted);
+  transition: color .12s var(--curve);
+}
+
+.matrix tbody th[scope='rowgroup'] {
+  font-weight: 500;
+  font-size: 20px;
+  letter-spacing: -.014em;
+  color: var(--ink);
+}
+
+/* Every framework is a column, and the head stays in view. */
+@media (min-width: 900px) {
+  .matrix thead th {
+    position: sticky;
+    top: var(--bar-h);
+    z-index: 2;
+    vertical-align: bottom;
+    height: 60px;
+    padding: 0 4px 12px;
+    font-size: clamp(12px, 1vw, 14px);
+    line-height: 18px;
+    color: var(--muted);
+    text-align: center;
+    background: var(--canvas);
+    border-bottom: 1px solid var(--edge);
+    transition: color .12s var(--curve);
+  }
+
+  .matrix thead th:nth-child(1) {
+    width: 11%;
+  }
+
+  .matrix thead th:nth-child(2) {
+    width: 17%;
+  }
+
+  .matrix tbody tr:first-child > * {
+    border-top: 1px solid var(--line);
+  }
+
+  .matrix tbody:first-of-type tr:first-child > * {
+    border-top: 0;
+  }
+
+  .matrix tbody tr:first-child > :not([scope='rowgroup']) {
+    padding-top: 10px;
+  }
+
+  .matrix tbody tr:last-child > :not([scope='rowgroup']) {
+    padding-bottom: 10px;
+  }
+
+  .matrix [data-us] {
+    background: var(--sheet);
+  }
+
+  .matrix thead [data-us] {
+    color: var(--ink);
+    font-weight: 500;
+    box-shadow: inset 0 3px 0 var(--ink);
+  }
+
+  .matrix td[data-us] {
+    text-align: center;
+  }
+
+  .matrix tbody th[scope='rowgroup'] {
+    padding-top: 19px;
+    vertical-align: top;
+  }
+}
+
+.matrix__cell {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 42px;
+  position: relative;
+  touch-action: manipulation;
+  scroll-margin: calc(var(--bar-h) + 80px) 0 calc(var(--say) + 20px);
+}
+
+.matrix button.matrix__cell::after {
+  content: '';
+  position: absolute;
+  width: 30px;
+  height: 30px;
+  border: 1.75px solid var(--ink);
+  border-radius: 50%;
+  transform: scale(.6);
+  opacity: 0;
+  transition: transform .2s var(--curve), opacity .12s;
+}
+
+.matrix button.matrix__cell[data-picked]::after {
+  transform: none;
+  opacity: 1;
+}
+
+.matrix__cell[data-picked] .level {
+  --m: var(--ink);
+}
+
+.matrix tr[data-on] th[scope='row'],
+.matrix thead th[data-on] {
+  color: var(--ink);
+}
+
+.matrix__answers {
+  position: sticky;
+  bottom: 0;
+  z-index: 3;
+  display: grid;
+  grid-template-columns: 28fr 36fr 36fr;
+  gap: 0 var(--gut);
+  min-height: var(--say);
+  padding: 20px 0 22px;
+  background: var(--canvas);
+  border-top: 1px solid var(--edge);
+  font-size: 15px;
+  line-height: 23px;
+  color: var(--muted);
+}
+
+.matrix__answers p {
+  text-wrap: pretty;
+  max-width: 36em;
+}
+
+.matrix__question b,
+.matrix__answer b {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-weight: 500;
+  font-size: 20px;
+  line-height: 28px;
+  letter-spacing: -.014em;
+  color: var(--ink);
+  margin-bottom: 3px;
+}
+
+/* The name of a feature is a button for a phone, and part of its row on a wide screen. */
+.matrix__feature {
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: left;
+}
+
+.matrix__answer .level {
+  --m: var(--ink);
+}
+
+.matrix__answer b span {
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.matrix__leaves {
+  color: var(--ink);
+  margin-top: 4px;
+}
+
+.matrix__leaves:empty {
+  display: none;
+}
+
+.matrix__answer .link {
+  display: inline-block;
+  margin-top: 5px;
+}
+
+.parts {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: clamp(64px, 7vw, 104px);
+  table-layout: fixed;
+}
+
+.parts tr {
+  border-top: 1px solid var(--line);
+}
+
+.parts thead tr {
+  border: 0;
+}
+
+.parts tbody tr:last-child {
+  border-bottom: 1px solid var(--line);
+}
+
+.parts th,
+.parts td {
+  text-align: left;
+  vertical-align: baseline;
+  padding: 13px 16px 13px 0;
+  font-weight: 400;
+  font-size: 15px;
+  line-height: 23px;
+  color: var(--muted);
+  text-wrap: balance;
+}
+
+.parts thead th {
+  font-size: 14px;
+  line-height: 20px;
+  padding: 0 16px 10px 0;
+}
+
+.parts th:nth-child(1) {
+  width: 17%;
+}
+
+.parts th:nth-child(2) {
+  width: 45%;
+}
+
+.parts th:nth-child(3) {
+  width: 20%;
+}
+
+.parts tbody th a {
+  white-space: nowrap;
+  font-weight: 500;
+  font-size: 17px;
+  color: var(--ink);
+  background: linear-gradient(currentColor, currentColor) 0 100%/0 1px no-repeat;
+  transition: background-size .24s var(--curve);
+  padding-bottom: 1px;
+}
+
+.parts tbody tr {
+  position: relative;
+}
+
+.parts code {
+  font-size: 13px;
+  letter-spacing: -.02em;
+  color: var(--ink);
+}
+
+@media (hover: hover) {
+  .parts tbody tr:hover a {
+    background-size: 100% 1px;
+  }
+}
+
+@media (max-width: 1279px) and (min-width: 900px) {
+  .parts th:nth-child(1) {
+    width: 18%;
+  }
+
+  .parts th:nth-child(2) {
+    width: 36%;
+  }
+
+  .parts th:nth-child(3) {
+    width: 25%;
+  }
+
+  .parts code {
+    font-size: 12px;
+    letter-spacing: -.04em;
+  }
+}
+
+@media (max-width: 899px) {
+  .matrix__top {
+    display: block;
+  }
+
+  .matrix__key {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 22px;
+    margin-top: 14px;
+  }
+
+  .matrix__tap {
+    display: block;
+    margin-top: 14px;
+    font-size: 16px;
+    line-height: 25px;
+    color: var(--muted);
+  }
+
+  .matrix .pick-list {
+    margin-top: 22px;
+  }
+
+  /* The head names the two frameworks, and each area has its name above its rows. */
+  .matrix table,
+  .matrix :is(thead, tbody) {
+    display: block;
+    margin-top: 0;
+  }
+
+  .matrix tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 30px 112px;
+    align-items: center;
+    min-height: 46px;
+  }
+
+  .matrix :is(thead, tbody) :is(th, td) {
+    display: none;
+    height: auto;
+    border: 0;
+    padding: 0;
+    text-align: left;
+  }
+
+  .matrix :is(th, td):is([scope='row'], [scope='rowgroup'], [data-us], [data-rival]) {
+    display: block;
+    width: auto;
+  }
+
+  .matrix thead tr {
+    grid-template-columns: 1fr 112px;
+  }
+
+  .matrix thead th {
+    color: var(--ink);
+    font-size: 15px;
+    line-height: 28px;
+  }
+
+  .matrix thead [data-us] {
+    text-align: right;
+    padding-right: 15px;
+  }
+
+  .matrix tbody {
+    border-top: 1px solid var(--line);
+    padding: 16px 0 12px;
+  }
+
+  .matrix tbody th[scope='rowgroup'] {
+    grid-column: 1 / -1;
+    line-height: 36px;
+  }
+
+  .matrix td {
+    color: var(--muted);
+    font-size: 14px;
+    line-height: 22px;
+  }
+
+  .matrix__cell {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    height: 46px;
+    font-size: inherit;
+  }
+
+  .matrix button.matrix__cell::after {
+    content: none;
+  }
+
+  .matrix td:not([data-us]) .matrix__word {
+    position: static;
+    width: auto;
+    height: auto;
+    clip-path: none;
+  }
+
+  .matrix__feature {
+    width: 100%;
+    padding: 11px 0;
+    color: var(--ink);
+    text-align: left;
+    touch-action: manipulation;
+  }
+
+  .matrix__feature::after {
+    content: '';
+    display: inline-block;
+    width: 7px;
+    height: 7px;
+    margin: 0 0 3px 10px;
+    border: solid var(--subtle);
+    border-width: 0 1.5px 1.5px 0;
+    rotate: 45deg;
+  }
+
+  .matrix__feature[aria-expanded='true']::after {
+    rotate: -135deg;
+    margin-bottom: -1px;
+  }
+
+  /* The answers open under the row of their feature. */
+  .matrix > .matrix__answers {
+    display: none;
+  }
+
+  .matrix .matrix__slot,
+  .matrix .matrix__slot > td {
+    display: block;
+    min-height: 0;
+  }
+
+  .matrix__answers {
+    position: static;
+    display: block;
+    min-height: 0;
+    padding: 2px 0 20px;
+    border: 0;
+    font-size: 16px;
+    line-height: 25px;
+    background: none;
+  }
+
+  .matrix__answers .matrix__question {
+    display: none;
+  }
+
+  .matrix__answer + .matrix__answer {
+    margin-top: 16px;
+  }
+
+  .matrix__answer b {
+    font-size: 17px;
+    line-height: 26px;
+    margin-bottom: 2px;
+  }
+
+  .matrix__answer .link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    margin: 0;
+  }
+
+  .parts thead {
+    display: none;
+  }
+
+  .parts,
+  .parts tbody {
+    display: block;
+  }
+
+  .parts tr {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 2px 12px;
+    padding: 13px 0 14px;
+    align-items: baseline;
+  }
+
+  .parts th,
+  .parts td {
+    display: block;
+    padding: 0;
+    width: auto!important;
+  }
+
+  .parts td:nth-child(2) {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    font-size: 15px;
+    line-height: 22px;
+  }
+
+  .parts td:nth-child(3) code {
+    font-size: 12px;
+  }
+
+  .parts td:nth-child(4) {
+    display: none;
+  }
+
+  .parts tbody th a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    min-width: 44px;
+    margin-block: -8px;
+    background-position: 0 calc(50% + 12px);
+  }
+}
+
+@media (max-width: 1279px) and (min-width: 900px) {
+  .matrix__top {
+    display: block;
+  }
+
+  .matrix__key {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 26px;
+    margin-top: 12px;
+  }
+}

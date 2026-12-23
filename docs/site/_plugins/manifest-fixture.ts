@@ -135,14 +135,13 @@ for (const route of routes) {
       const selector of [
         '.docs-logo',
         '[data-version-switcher]',
-        route === '/' ? '.docs-wide' : '[data-scope="app-shell"]',
+        '[data-scope="app-shell"]',
         '[data-side="bottom"]',
         ...(record.headings.some((h) => h.level > 1 && h.id)
           ? ['[aria-label="On this page"]']
           : []),
-        ...(route === '/'
-          ? []
-          : ['[aria-label="Breadcrumb"]', '[data-scope="sidebar"] a[aria-current="page"]']),
+        '[aria-label="Breadcrumb"]',
+        '[data-scope="sidebar"] a[aria-current="page"]',
       ]
     ) {
       ok(doc.querySelector(selector), route + ' needs ' + selector);

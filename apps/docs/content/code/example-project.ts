@@ -168,7 +168,7 @@ async function listFiles(root: string, below = ''): Promise<string[]> {
   return files.sort();
 }
 
-async function hashFiles(root: string, name: RegExp): Promise<string> {
+export async function hashFiles(root: string, name: RegExp): Promise<string> {
   const files = (await listFiles(root)).filter((file) => name.test(file));
   const contents = await Promise.all(files.map((file) => Deno.readFile(join(root, file))));
   return await hash(contents.flatMap((content, index) => [encode(files[index]), content]));

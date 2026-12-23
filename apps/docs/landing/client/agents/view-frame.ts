@@ -1,0 +1,172 @@
+/**
+ * The window with the views that a model writes. Its document has all of them as HTML from the
+ * build, and the styles of the theme preview. It runs no script, so this page changes it.
+ */
+import {
+  DEFAULT_STYLE,
+  type PresetCatalog,
+} from '../../../../../tools/docs-site/fresh-ui/catalog.ts';
+import { onScheme } from '../../../client/theme.ts';
+import type { ThemeId } from '../../data/themes.ts';
+import { readJson } from '../files.ts';
+import { whenNear } from '../motion.ts';
+import { fontsLoaded, isOnScreen, openAsCircle } from '../reveal.ts';
+import { onThemePick, pickedTheme } from '../theme-choice.ts';
+
+export interface ShowOptions {
+  /** Only the first piece is there, as in the middle of a reply. */
+  readonly part?: boolean;
+  /** Open what is new as a circle. */
+  readonly opens?: boolean;
+}
+
+/** A view opens from its left side, where the code stands. */
+const FROM = { x: 0, y: .3 } as const;
+
+export class ViewFrame {
+  readonly #frame: HTMLIFrameElement;
+  /** The document is there, and later its first theme. */
+  #loaded = false;
+  #ready = false;
+  /** One theme is on its way. */
+  #busy = false;
+  #dark = false;
+  /** The sheets of the current theme: its fonts and its tokens. */
+  #sheets: readonly HTMLLinkElement[] = [];
+  #view = '';
+  #part = false;
+  readonly #connect: (page: Document) => void;
+
+  /** `connect` gets the document when it is there. */
+  constructor(frame: HTMLIFrameElement, connect: (page: Document) => void) {
+    this.#frame = frame;
+    this.#connect = connect;
+    whenNear(frame, () => {
+      frame.addEventListener('load', () => {
+        this.#loaded = true;
+        void this.#showTheme();
+      }, { once: true });
+      frame.src = frame.dataset.src!;
+    });
+    onThemePick(() => {
+      if (this.#loaded) void this.#showTheme();
+    });
+    onScheme((dark) => {
+      this.#dark = dark;
+      if (this.#ready) this.#showScheme();
+    });
+  }
+
+  /** Show a view, or nothing with an empty name. */
+  show(view: string, { part = false, opens = false }: ShowOptions = {}): void {
+    this.#view = view;
+    this.#part = part;
+    if (!this.#ready) return;
+    if (!opens || !isOnScreen(this.#frame)) return this.#update();
+    const { innerWidth, innerHeight } = this.#frame.contentWindow!;
+    const at = [innerWidth * FROM.x, innerHeight * FROM.y] as const;
+    void openAsCircle(this.#page, () => this.#update(), { at });
+  }
+
+  get #page(): Document {
+    return this.#frame.contentDocument!;
+  }
+
+  #update(): void {
+    for (const view of this.#page.querySelectorAll<HTMLElement>('[data-view]')) {
+      view.hidden = view.dataset.view !== this.#view;
+      for (const [index, piece] of piecesOf(view).entries()) {
+        piece.style.visibility = this.#part && index > 0 ? 'hidden' : '';
+      }
+    }
+  }
+
+  #showScheme(): void {
+    this.#page.documentElement.dataset.scheme = this.#dark ? 'dark' : 'light';
+  }
+
+  /** Show the picked theme. A pick on the way there gets its turn when this one is done. */
+  async #showTheme(): Promise<void> {
+    if (this.#busy) return;
+    this.#busy = true;
+    try {
+      let theme: ThemeId;
+      do {
+        theme = pickedTheme();
+        await this.#setTheme(theme);
+      } while (theme !== pickedTheme());
+    } finally {
+      this.#busy = false;
+    }
+  }
+
+  /** Change the theme. When its files don't load, the one before stays. */
+  async #setTheme(theme: ThemeId): Promise<void> {
+    const sheets = [`fonts/themes/${theme}.css`, `fresh-ui/presets/${theme}.css`]
+      .map((path) => this.#addSheet(path));
+    const drop = () => sheets.forEach(({ sheet }) => sheet.remove());
+    let presets: PresetCatalog['presets'];
+    try {
+      [{ presets }] = await Promise.all([
+        readJson<PresetCatalog>(this.#address('fresh-ui/presets.json')),
+        ...sheets.map(({ loaded }) => loaded),
+      ]);
+    } catch (error) {
+      console.error(error);
+      return drop();
+    }
+    // The window opens with the first theme that is there. Later it skips one nobody wants anymore.
+    if (this.#ready && theme !== pickedTheme()) return drop();
+
+    const { id, style, language, flavor, density } = presets.find(({ id }) => id === theme)!;
+    const apply = async () => {
+      for (const sheet of this.#sheets) sheet.remove();
+      this.#sheets = sheets.map(({ sheet }) => sheet);
+      for (const sheet of this.#sheets) sheet.media = 'all';
+      Object.assign(this.#page.documentElement.dataset, {
+        preset: id,
+        componentStyle: style ?? DEFAULT_STYLE,
+        theme: language,
+        flavor: flavor ?? '',
+        density: density.toLowerCase(),
+      });
+      this.#showScheme();
+      await fontsLoaded(this.#page);
+    };
+    if (this.#ready && isOnScreen(this.#frame)) {
+      const { innerWidth } = this.#frame.contentWindow!;
+      return openAsCircle(this.#page, apply, { at: [innerWidth / 2, 0] });
+    }
+    await apply();
+    if (this.#ready) return;
+    this.#ready = true;
+    this.#update();
+    this.#connect(this.#page);
+    this.#frame.toggleAttribute('data-on', true);
+  }
+
+  /** Load a sheet without using it. The change of the theme then takes no time. */
+  #addSheet(path: string): { sheet: HTMLLinkElement; loaded: Promise<void> } {
+    const sheet = this.#page.createElement('link');
+    sheet.rel = 'stylesheet';
+    sheet.media = 'not all';
+    const loaded = new Promise<void>((resolve, reject) => {
+      sheet.onload = () => resolve();
+      sheet.onerror = () => reject(new Error(`${path} did not load.`));
+    });
+    sheet.href = this.#address(path);
+    this.#page.querySelector('#after-theme')!.before(sheet);
+    return { sheet, loaded };
+  }
+
+  #address(path: string): string {
+    return new URL(`../assets/${path}`, this.#page.baseURI).href;
+  }
+}
+
+/** The pieces of a view, below the elements that only wrap one other element. */
+function piecesOf(view: HTMLElement): HTMLElement[] {
+  let element: Element = view;
+  while (element.children.length === 1) element = element.children[0];
+  return [...element.children] as HTMLElement[];
+}

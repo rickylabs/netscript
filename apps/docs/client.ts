@@ -55,6 +55,11 @@ for (
   if (next instanceof HTMLDialogElement && next.dataset.scope === 'sheet') frameSheet(next);
 }
 
+const landing = document.querySelector<HTMLElement>('[data-landing]');
+if (landing) {
+  void import('./landing/client/main.ts').then(({ startLanding }) => startLanding(landing));
+}
+
 async function enhanceArticle(): Promise<void> {
   const article = document.querySelector('article');
   if (!article) return;

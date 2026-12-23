@@ -4,6 +4,7 @@ import { buildExplorer } from '../content/explorer-graph.ts';
 import type { Site } from '../site.ts';
 import { REPO_ROOT, siteOptions } from './options.ts';
 import { GENERATED_DIR, readRecords } from './app.ts';
+import { buildLanding } from './landing.ts';
 import { writeStyles } from './styles.ts';
 
 export async function assembleSite(): Promise<
@@ -46,7 +47,12 @@ export async function assembleSite(): Promise<
       }
       return await loadManifest(file, baseUrl, version);
     };
-    const [{ manifest, root }, reference] = await Promise.all([compile(), readRecords()]);
+    const records = readRecords();
+    const [{ manifest, root }, reference, landing] = await Promise.all([
+      compile(),
+      records,
+      records.then(buildLanding),
+    ]);
     const articles = manifest.pages.filter((p) => p.pageKind !== 'redirect');
     for (const article of articles) {
       article.articleHtml = enhanceCode(article.articleHtml, reference);
@@ -64,6 +70,7 @@ export async function assembleSite(): Promise<
       navigation: manifest.navigation,
       pages: articles,
       graph,
+      landing,
       styles,
     };
     const data = join(GENERATED_DIR, 'site.json');

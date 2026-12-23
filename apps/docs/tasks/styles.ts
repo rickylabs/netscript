@@ -9,6 +9,34 @@ import { siteAddress } from './options.ts';
 import { join } from '@std/path';
 import { APP_ROOT } from './app.ts';
 
+const LANDING_SHEETS = [
+  'tokens',
+  'base',
+  'controls',
+  'header',
+  'code',
+  'hero',
+  'why',
+  'levels',
+  'contracts',
+  'client',
+  'pages',
+  'interface',
+  'jobs',
+  'live',
+  'sign-in',
+  'agents',
+  'plugins',
+  'trace',
+  'deploy',
+  'benchmarks',
+  'included',
+  'start',
+  'desktop',
+  'closing',
+  'no-script',
+];
+
 const read = (name: string) => Deno.readTextFileSync(join(APP_ROOT, 'assets', name + '.css'));
 
 /** Collapse CSS whitespace and comments while leaving quoted string literals verbatim. */
@@ -28,6 +56,24 @@ export function minifyCss(css: string): string {
     .replaceAll(';}', '}')
     .trim();
   return stripped.replace(/__CSSSTR_(\d+)__/g, (_, i) => strings[Number(i)]);
+}
+
+/** The addresses of the font files at the place where the site is published. */
+function resolveFonts(css: string): string {
+  return css.replaceAll("url('/fonts/", "url('" + resolveDocsUrl(siteAddress(), '/fonts/'));
+}
+
+/** The styles of the landing page. A chapter stands after the parts that it changes. */
+export async function writeLandingStyles(): Promise<string> {
+  const file = 'docs-ui/landing.css';
+  const css = LANDING_SHEETS.map((name) =>
+    Deno.readTextFileSync(join(APP_ROOT, 'landing/styles', name + '.css'))
+  );
+  await Deno.writeTextFile(
+    join(APP_ROOT, 'static', file),
+    minifyCss(resolveFonts(read('fonts') + css.join('\n'))),
+  );
+  return file;
 }
 
 /** Keep interaction styles intact. Each route requests only the registry surfaces it uses. */
@@ -55,9 +101,7 @@ export async function writeStyles(pages: ManifestPage[]): Promise<Record<string,
     );
     return file;
   }
-  const common =
-    read('fonts').replaceAll("url('/fonts/", "url('" + resolveDocsUrl(siteAddress(), '/fonts/')) +
-    read('docs');
+  const common = resolveFonts(read('fonts')) + read('docs');
   const manifestShell = read('manifest-shell');
   await sheet('search', ['command-palette', 'dialog'], read('search'));
   result['/explore/'] = await sheet('explore', ['sheet'], common + read('explorer'));
@@ -67,8 +111,8 @@ export async function writeStyles(pages: ManifestPage[]): Promise<Record<string,
     common + baseChart + ranking + read('benchmarks'),
   );
   for (const { logicalUrl: path, articleHtml: html } of pages) {
-    const home = path === '/';
-    if (path === '/create/') {
+    if (path === '/') result[path] = await writeLandingStyles();
+    else if (path === '/create/') {
       const builder = Deno.readTextFileSync(
         new URL('../../../tools/docs-site/fresh-ui/styles.css', import.meta.url),
       );
@@ -87,13 +131,12 @@ export async function writeStyles(pages: ManifestPage[]): Promise<Record<string,
       const hasCode = !enterprise ||
         /<(?:code|pre)[\s>]|ns-code|data-type-card|\b(?:code|hljs)-/.test(html);
       const components: string[] = enterprise ? [] : ['sheet'];
-      if (!home && !enterprise) components.push('sidebar-shell');
+      if (!enterprise) components.push('sidebar-shell');
       if (html.includes('class="ns-card"')) components.push('card');
       result[path] = await sheet(
         components.join('-') || (hasCode ? 'enterprise-code' : 'enterprise'),
         components,
-        common + read('article') + (hasCode ? read('code') : '') + manifestShell +
-          (home ? read('home') : ''),
+        common + read('article') + (hasCode ? read('code') : '') + manifestShell,
       );
     }
   }

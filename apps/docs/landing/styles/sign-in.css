@@ -1,0 +1,199 @@
+/* Authentication: a backend, its providers or parts, and the principal. */
+.access__panel {
+  display: grid;
+  grid-template-columns: repeat(12, 1fr);
+  gap: 0 var(--gut);
+  margin-top: clamp(28px, 3vw, 44px);
+  min-height: 380px;
+  align-items: start;
+}
+
+.access__code {
+  grid-column: 1 / span 7;
+}
+
+.access__note {
+  margin-top: 28px;
+  max-width: 34em;
+  font-size: 16px;
+  line-height: 25px;
+}
+
+.access__parts {
+  grid-column: 9 / -1;
+  padding-top: 32px;
+}
+
+.providers {
+  position: relative;
+  border-top: 1px solid var(--edge);
+  padding-top: 14px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px var(--gut);
+}
+
+.providers button {
+  position: relative;
+  justify-self: start;
+  min-height: 44px;
+  min-width: 56px;
+  text-align: left;
+  font-weight: 500;
+  font-size: 19px;
+  line-height: 26px;
+  letter-spacing: -.018em;
+  color: var(--subtle);
+  white-space: nowrap;
+  padding-left: 19px;
+  transition: color .18s var(--curve);
+  touch-action: manipulation;
+}
+
+/* A dot marks the current one. */
+.providers [aria-pressed=true] {
+  color: var(--ink);
+}
+
+@media (hover: hover) {
+  .providers button:hover {
+    color: var(--ink);
+  }
+}
+
+.access__list li {
+  border-top: 1px solid var(--line);
+  padding: 14px 0 17px;
+}
+
+.access__list li:first-child {
+  border-color: var(--edge);
+}
+
+.access__list b {
+  display: block;
+  font-weight: 500;
+  font-size: 20px;
+  line-height: 28px;
+  letter-spacing: -.014em;
+}
+
+.access__list span {
+  display: block;
+  font-size: 16px;
+  line-height: 25px;
+  color: var(--muted);
+}
+
+/* The principal: four fields in display size. */
+.principal {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px 32px;
+  margin-top: clamp(64px, 6.6vw, 104px);
+}
+
+.principal .heading {
+  font-size: clamp(28px, 2.9vw, 46px);
+  line-height: 1.08;
+  letter-spacing: -.032em;
+  max-width: 15em;
+}
+
+.principal .cells {
+  flex: 0 0 100%;
+  margin-top: 28px;
+}
+
+.principal .cells > div {
+  border-color: var(--edge);
+}
+
+.principal dt {
+  font-weight: 400;
+  font-size: 16px;
+  line-height: 24px;
+  letter-spacing: 0;
+  color: var(--muted);
+}
+
+.principal .principal__value {
+  font-weight: 500;
+  font-size: clamp(28px, 2.95vw, 46px);
+  line-height: 1.2;
+  letter-spacing: -.036em;
+  color: var(--ink);
+  margin: 6px 0 12px;
+  white-space: nowrap;
+}
+
+.principal [data-none] {
+  color: var(--faint);
+}
+
+.access .caption {
+  margin-top: 30px;
+}
+
+@media (max-width: 899px) {
+  #sign-in .caption .link {
+    display: inline-block;
+    min-height: 44px;
+    padding-block: 10px;
+    margin-block: -10px;
+    background: none;
+    text-decoration: underline 1px;
+    text-underline-offset: 5px;
+  }
+
+  .principal dt {
+    font-size: 15px;
+  }
+
+  .principal .principal__value {
+    font-size: 23px;
+    margin: 2px 0 6px;
+    letter-spacing: -.03em;
+  }
+
+  .access__panel {
+    display: block;
+    min-height: 0;
+  }
+
+  .access__parts {
+    padding-top: 30px;
+    min-height: 360px;
+  }
+
+  .providers button {
+    min-height: 44px;
+    min-width: 56px;
+    text-align: left;
+    font-size: 18px;
+  }
+}
+
+@media (max-width: 1199px) and (min-width: 900px) {
+  .providers {
+    column-gap: 4px;
+  }
+
+  .providers button {
+    font-size: 17px;
+  }
+}
+
+@media (max-width: 359px) {
+  .providers {
+    column-gap: 8px;
+  }
+
+  .providers button {
+    font-size: 16px;
+    line-height: 20px;
+    white-space: normal;
+  }
+}

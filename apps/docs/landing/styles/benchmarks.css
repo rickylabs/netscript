@@ -1,0 +1,441 @@
+/* Benchmarks: two large figures, one second of requests, and the charts. */
+.records {
+  display: grid;
+  grid-template-columns: 7fr 5fr;
+  gap: 0 var(--gut);
+  align-items: start;
+}
+
+.records strong {
+  display: block;
+  font-weight: 500;
+  font-size: clamp(84px, 15.6vw, 248px);
+  line-height: .86;
+  letter-spacing: -.065em;
+  margin-left: -.05em;
+}
+
+.records small {
+  font-size: clamp(20px, 3.74vw, 60px);
+  letter-spacing: -.03em;
+  margin-left: .2em;
+}
+
+.records span {
+  display: block;
+  font-size: 20px;
+  line-height: 28px;
+  color: var(--muted);
+  margin-top: 18px;
+}
+
+.rival {
+  display: contents;
+}
+
+.rival > p {
+  margin-top: clamp(64px, 7vw, 112px);
+  font-size: 17px;
+  line-height: 26px;
+  color: var(--muted);
+  margin-bottom: 2px;
+}
+
+/* The picker stays in view as long as the charts that follow it. */
+.rival .words {
+  position: sticky;
+  top: var(--bar-h);
+  z-index: 3;
+  background: var(--canvas);
+}
+
+.rival .words {
+  justify-content: space-between;
+  gap: 0 14px;
+  --fs: clamp(16px, 1.42vw, 21px);
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--edge);
+}
+
+.charts--more {
+  margin-top: clamp(72px, 7.6vw, 120px);
+}
+
+.charts__title {
+  grid-column: 1 / -1;
+  text-wrap: balance;
+  font-weight: 500;
+  font-size: clamp(28px, 2.9vw, 46px);
+  line-height: 1.08;
+  letter-spacing: -.032em;
+  margin: clamp(0px, 2vw, 32px) 0 calc(-1 * clamp(20px, 2.6vw, 44px));
+}
+
+.charts {
+  display: grid;
+  grid-template-columns: repeat(12, 1fr);
+  gap: clamp(64px, 6.4vw, 104px) var(--gut);
+  margin-top: clamp(28px, 3vw, 48px);
+}
+
+.chart {
+  grid-column: span 5;
+  margin: 0;
+  min-width: 0;
+  border-top: 1px solid var(--edge);
+  padding-top: 18px;
+  display: flex;
+  flex-direction: column;
+}
+
+.chart--full {
+  grid-column: 1 / -1;
+}
+
+.chart--wide {
+  grid-column: span 7;
+}
+
+.chart :is(h3, h4) {
+  font-weight: 500;
+  font-size: clamp(23px, 1.95vw, 29px);
+  line-height: 1.25;
+  letter-spacing: -.024em;
+  text-wrap: balance;
+}
+
+.chart figcaption p {
+  font-size: 16px;
+  line-height: 25px;
+  color: var(--muted);
+  margin-top: 4px;
+  text-wrap: balance;
+}
+
+.chart > div {
+  margin-top: auto;
+  padding-top: clamp(24px, 2.4vw, 36px);
+}
+
+.chart--full figcaption {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0 24px;
+  align-items: center;
+}
+
+.chart--full figcaption p {
+  grid-column: 1;
+}
+
+.chart--full figcaption .btn {
+  grid-area: 1 / 2 / 3 / 3;
+}
+
+.chart path {
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.chart .grid,
+.chart .axis {
+  stroke-linecap: butt;
+}
+
+.chart text {
+  font: 400 13px var(--sans);
+  fill: var(--subtle);
+  font-variant-numeric: tabular-nums;
+}
+
+.chart .name {
+  font-size: 15px;
+  fill: var(--muted);
+}
+
+.chart .strong {
+  fill: var(--ink);
+  font-weight: 500;
+}
+
+.chart .grid {
+  stroke: var(--line);
+  stroke-width: 1;
+  fill: none;
+}
+
+.chart .axis {
+  stroke: var(--edge);
+  stroke-width: 1;
+  fill: none;
+}
+
+.chart .line-other {
+  stroke: var(--edge);
+  stroke-width: 1.25;
+  fill: none;
+}
+
+.chart .line-rival {
+  stroke: var(--ink);
+  stroke-width: 2.5;
+  fill: none;
+}
+
+.chart .line-us {
+  stroke: var(--sig);
+  stroke-width: 3.5;
+  fill: none;
+}
+
+.chart .value {
+  font-weight: 500;
+  letter-spacing: -.04em;
+  fill: var(--ink);
+}
+
+.chart .on-us {
+  fill: #17181b;
+  font-weight: 500;
+}
+
+.chart .on-rival {
+  fill: var(--on-ink);
+}
+
+.chart .hole {
+  fill: var(--canvas);
+}
+
+.chart .lead {
+  stroke-width: 1.25;
+}
+
+.chart .fill-us {
+  fill: var(--sig);
+}
+
+.chart .fill-rival {
+  fill: var(--ink);
+}
+
+.chart .fill-other {
+  fill: var(--faint);
+}
+
+.chart .fill-base {
+  fill: var(--bar);
+}
+
+.chart .ring {
+  stroke: var(--canvas);
+  stroke-width: 2.5;
+}
+
+.readout {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 22px;
+}
+
+.readout b {
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.readout span::before {
+  content: '';
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 8px;
+  border-radius: 50%;
+  background: var(--ink);
+}
+
+.readout [data-us]::before {
+  background: var(--sig);
+}
+
+/* Two settings next to each other */
+.chart__pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 clamp(40px, 5vw, 88px);
+}
+
+.chart__pair > div > p {
+  font-weight: 500;
+  font-size: 17px;
+  line-height: 26px;
+  margin-bottom: 14px;
+}
+
+.chart .gap {
+  stroke: var(--sig);
+  stroke-width: 1.25;
+  fill: none;
+}
+
+.chart .factor {
+  font: 500 17px var(--sans);
+  letter-spacing: -.01em;
+  fill: var(--ink);
+}
+
+@media (max-width: 899px) {
+  .chart__pair {
+    display: block;
+  }
+
+  .chart__pair > div + div {
+    margin-top: 36px;
+  }
+}
+
+/* One second: each dot is a group of requests, in columns of three. */
+.race {
+  display: grid;
+  gap: clamp(11px, 1vw, 15px);
+}
+
+.race p {
+  display: grid;
+  grid-template-columns: clamp(132px, 14vw, 200px) 1fr 74px;
+  align-items: center;
+  color: var(--muted);
+  font-size: 17px;
+  line-height: 26px;
+  transition: color .24s var(--curve);
+}
+
+.race svg {
+  aspect-ratio: var(--lane);
+  display: block;
+  width: 100%;
+  fill: var(--bar);
+  transition: fill .24s var(--curve);
+}
+
+.race em {
+  font-style: normal;
+  text-align: right;
+}
+
+.race [data-rival] {
+  color: var(--ink);
+}
+
+.race [data-rival] svg {
+  fill: var(--ink);
+}
+
+.race [data-rival] b {
+  font-weight: 500;
+}
+
+.race b {
+  font-weight: 400;
+}
+
+.race [data-us] {
+  color: var(--ink);
+}
+
+.race [data-us] svg {
+  fill: var(--sig);
+}
+
+.race [data-us] :is(b, em) {
+  font-weight: 500;
+}
+
+#benchmarks .onward {
+  border-top: 1px solid var(--edge);
+  margin-top: clamp(72px, 7vw, 112px);
+}
+
+@media (max-width: 1199px) and (min-width: 900px) {
+  .rival .words {
+    display: grid;
+    grid-template-columns: repeat(6, auto);
+    --fs: 18px;
+  }
+
+  .rival .words button {
+    text-align: left;
+    justify-self: start;
+  }
+}
+
+@media (max-width: 899px) {
+  .records {
+    display: block;
+  }
+
+  .records strong {
+    font-size: 29vw;
+  }
+
+  .records small {
+    font-size: 7vw;
+  }
+
+  .records p + p {
+    margin-top: 40px;
+  }
+
+  .records span {
+    font-size: 18px;
+    margin-top: 12px;
+  }
+
+  .rival .words {
+    display: none;
+  }
+
+  .charts {
+    display: block;
+  }
+
+  .chart + .chart {
+    margin-top: 60px;
+  }
+
+  .charts__title {
+    margin: 84px 0 28px;
+  }
+
+  .charts--more {
+    margin-top: 60px;
+  }
+
+  .chart--full figcaption {
+    display: block;
+  }
+
+  .chart--full figcaption .btn {
+    margin-top: 18px;
+  }
+
+  .race {
+    gap: 14px;
+  }
+
+  .race p {
+    grid-template-columns: 1fr auto;
+    gap: 5px 12px;
+    font-size: 15px;
+    line-height: 20px;
+  }
+
+  .race svg {
+    aspect-ratio: var(--lane-phone);
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+}
+
+.readout i {
+  font-style: normal;
+}

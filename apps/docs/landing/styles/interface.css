@@ -1,0 +1,162 @@
+/* The design system: a rail with the names of the themes, and a window with a real screen. */
+.themes {
+  margin-top: clamp(40px, 4.4vw, 68px);
+}
+
+.themes__top .words i {
+  display: none;
+}
+
+.themes__top {
+  display: flex;
+  align-items: center;
+  gap: 20px clamp(28px, 3.4vw, 56px);
+  padding-bottom: 28px;
+}
+
+.themes__top .words {
+  flex: 1;
+  --fs: clamp(18px, 1.56vw, 23px);
+  justify-content: space-between;
+  gap: 0 14px;
+}
+
+.themes__view iframe {
+  opacity: 0;
+  transition: opacity .3s var(--curve);
+}
+
+.themes__view iframe[data-on] {
+  opacity: 1;
+}
+
+/* A running app is a window, here too. */
+.themes__view {
+  --d: 12px;
+  --bw: 0px;
+  --sl: var(--slab-l);
+  --sb: var(--slab-b);
+  width: calc(var(--wide) - 14px);
+  margin-left: calc((100% - var(--wide))/2 + 14px);
+  aspect-ratio: 1282/857;
+  background: var(--well);
+  transition: height .36s var(--curve);
+}
+
+.themes__view iframe {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+
+.themes__command {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  margin-top: 28px;
+}
+
+.themes__command .field {
+  height: 52px;
+  width: min(100%, 700px);
+}
+
+.themes__links {
+  display: flex;
+  gap: 32px;
+}
+
+@media (min-width: 900px) {
+  .themes__command {
+    margin-top: 48px;
+  }
+
+  .themes__links a {
+    white-space: nowrap;
+  }
+}
+
+@media (min-width: 900px) and (max-width: 1239px) {
+  .themes__command {
+    flex-wrap: wrap;
+    gap: 20px 24px;
+  }
+}
+
+@media (max-width: 899px) {
+  .themes__view {
+    --d: 7px;
+    width: calc(100% - 2*var(--m) - 9px);
+    margin-left: calc(var(--m) + 9px);
+  }
+
+  .themes__command {
+    margin-top: 38px;
+  }
+
+  .themes__top {
+    display: block;
+    padding-bottom: 22px;
+  }
+
+  .themes__top .words {
+    --fs: clamp(20px, 6.05vw, 26px);
+    justify-content: flex-start;
+    gap: 0 20px;
+  }
+
+  .themes__top .words i {
+    display: block;
+    flex-basis: 100%;
+  }
+
+  .paper-set {
+    display: flex;
+    margin-top: 16px;
+  }
+
+  .paper-set button {
+    flex: 1;
+    justify-content: center;
+  }
+
+  .themes__view {
+    aspect-ratio: 342/559;
+  }
+
+  .themes__command {
+    display: block;
+  }
+
+  .themes__links {
+    flex-wrap: wrap;
+    gap: 14px 28px;
+    margin-top: 18px;
+  }
+
+  .themes__command .field {
+    height: auto;
+    min-height: 60px;
+  }
+
+  .themes__command .field code {
+    font-size: 12px;
+    letter-spacing: -.045em;
+    padding: 10px 0 10px 12px;
+    white-space: normal;
+    line-height: 19px;
+    overflow-wrap: anywhere;
+  }
+}
+
+.themes__top .words button:not([aria-pressed=true]) {
+  color: var(--subtle);
+}
+
+@media (hover: hover) {
+  .themes__top .words button:hover {
+    color: var(--ink)!important;
+  }
+}

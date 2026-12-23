@@ -56,6 +56,15 @@ Deno.test('a page over a limit names the part and the limit', () => {
   }
 });
 
+Deno.test('only the landing page has a 24 KB style allowance', () => {
+  const size = { styles: 24 * 1024, scripts: 40 * 1024, fonts: 0 };
+  assertPageWeight('index.html', size);
+  assertThrows(() => assertPageWeight(join('quickstart', 'index.html'), size));
+  for (const field of ['scripts', 'styles'] as const) {
+    assertThrows(() => assertPageWeight('index.html', { ...size, [field]: size[field] + 1 }));
+  }
+});
+
 Deno.test('only the benchmark dashboard has a 60 KB script allowance', () => {
   const size = { styles: 12 * 1024, scripts: 60 * 1024, fonts: 0 };
   assertPageWeight(join('benchmarks', 'index.html'), size);
