@@ -46,7 +46,7 @@ function WebhooksPage({
     <section class='finance-page'>
       <PageHeader
         title='Webhooks'
-        description='HMAC-SHA256 signed outbound events with SSRF protection and lease-based retry delivery.'
+        description='Signed event endpoints, delivery history, and local development receiver.'
       />
 
       {error && <Alert variant='destructive' title='Action refused'>{error}</Alert>}
@@ -91,26 +91,99 @@ function WebhooksPage({
                           </td>
                           {canManage && (
                             <td>
-                              <div class='finance-inline-actions'>
-                                <form method='post' f-client-nav={false}>
-                                  <input type='hidden' name='action' value='send-test' />
-                                  <input type='hidden' name='webhookId' value={String(ep.id)} />
-                                  <Button type='submit' size='sm' variant='outline'>
-                                    Send test
-                                  </Button>
-                                </form>
-                                <form method='post' f-client-nav={false}>
-                                  <input type='hidden' name='action' value='reveal-secret' />
-                                  <input type='hidden' name='webhookId' value={String(ep.id)} />
-                                  <Button type='submit' size='sm' variant='ghost'>Reveal</Button>
-                                </form>
-                                {!ep.isLocalDemo && (
+                              <div class='finance-grid'>
+                                <div class='finance-inline-actions'>
                                   <form method='post' f-client-nav={false}>
-                                    <input type='hidden' name='action' value='delete' />
+                                    <input type='hidden' name='action' value='send-test' />
                                     <input type='hidden' name='webhookId' value={String(ep.id)} />
-                                    <Button type='submit' size='sm' variant='ghost'>Delete</Button>
+                                    <Button type='submit' size='sm' variant='outline'>
+                                      Send test
+                                    </Button>
                                   </form>
-                                )}
+                                  <form method='post' f-client-nav={false}>
+                                    <input type='hidden' name='action' value='toggle-active' />
+                                    <input type='hidden' name='webhookId' value={String(ep.id)} />
+                                    <input type='hidden' name='name' value={ep.name} />
+                                    <input
+                                      type='hidden'
+                                      name='active'
+                                      value={ep.active ? 'false' : 'true'}
+                                    />
+                                    {ep.events.map((ev) => (
+                                      <input key={ev} type='hidden' name='events' value={ev} />
+                                    ))}
+                                    <Button type='submit' size='sm' variant='outline'>
+                                      {ep.active ? 'Pause' : 'Resume'}
+                                    </Button>
+                                  </form>
+                                  <form method='post' f-client-nav={false}>
+                                    <input type='hidden' name='action' value='reveal-secret' />
+                                    <input type='hidden' name='webhookId' value={String(ep.id)} />
+                                    <Button type='submit' size='sm' variant='ghost'>Reveal</Button>
+                                  </form>
+                                  <form method='post' f-client-nav={false}>
+                                    <input type='hidden' name='action' value='rotate-secret' />
+                                    <input type='hidden' name='webhookId' value={String(ep.id)} />
+                                    <Button type='submit' size='sm' variant='ghost'>
+                                      Rotate secret
+                                    </Button>
+                                  </form>
+                                  {!ep.isLocalDemo && (
+                                    <form method='post' f-client-nav={false}>
+                                      <input type='hidden' name='action' value='delete' />
+                                      <input type='hidden' name='webhookId' value={String(ep.id)} />
+                                      <Button type='submit' size='sm' variant='ghost'>Delete</Button>
+                                    </form>
+                                  )}
+                                </div>
+                                <details>
+                                  <summary>Edit</summary>
+                                  <form method='post' class='finance-form' f-client-nav={false}>
+                                    <input type='hidden' name='action' value='update' />
+                                    <input type='hidden' name='webhookId' value={String(ep.id)} />
+                                    <input
+                                      type='hidden'
+                                      name='active'
+                                      value={ep.active ? 'true' : 'false'}
+                                    />
+                                    <div class='finance-field'>
+                                      <label for={`wh-edit-name-${ep.id}`}>Name</label>
+                                      <input
+                                        id={`wh-edit-name-${ep.id}`}
+                                        name='name'
+                                        type='text'
+                                        required
+                                        value={ep.name}
+                                      />
+                                    </div>
+                                    {!ep.isLocalDemo && (
+                                      <div class='finance-field'>
+                                        <label for={`wh-edit-url-${ep.id}`}>HTTPS URL</label>
+                                        <input
+                                          id={`wh-edit-url-${ep.id}`}
+                                          name='url'
+                                          type='url'
+                                          required
+                                          value={ep.url}
+                                        />
+                                      </div>
+                                    )}
+                                    <div class='finance-checkbox-grid'>
+                                      {ALL_WEBHOOK_EVENTS.map((ev) => (
+                                        <label key={ev} class='finance-checkbox-item'>
+                                          <input
+                                            type='checkbox'
+                                            name='events'
+                                            value={ev}
+                                            checked={ep.events.includes(ev)}
+                                          />
+                                          <span class='finance-mono'>{ev}</span>
+                                        </label>
+                                      ))}
+                                    </div>
+                                    <Button type='submit' size='sm'>Save endpoint</Button>
+                                  </form>
+                                </details>
                               </div>
                             </td>
                           )}
@@ -207,11 +280,15 @@ function WebhooksPage({
                         </td>
                         {canManage && (
                           <td>
-                            <form method='post' f-client-nav={false}>
-                              <input type='hidden' name='action' value='retry-delivery' />
-                              <input type='hidden' name='deliveryId' value={String(d.id)} />
-                              <Button type='submit' size='sm' variant='outline'>Retry</Button>
-                            </form>
+                            {d.status !== 'delivered'
+                              ? (
+                                <form method='post' f-client-nav={false}>
+                                  <input type='hidden' name='action' value='retry-delivery' />
+                                  <input type='hidden' name='deliveryId' value={String(d.id)} />
+                                  <Button type='submit' size='sm' variant='outline'>Retry</Button>
+                                </form>
+                              )
+                              : <span class='finance-muted'>Done</span>}
                           </td>
                         )}
                       </tr>
@@ -328,6 +405,20 @@ export const webhooksPage = definePage().withRoute(appRoutes.webhooks)
           url: textOf(form, 'url'),
           events,
         }, { context });
+      } else if (action === 'update' || action === 'toggle-active') {
+        const events = form.getAll('events')
+          .map((v) => WebhookEventSchema.safeParse(String(v)))
+          .filter((r) => r.success)
+          .map((r) => r.data);
+        if (events.length === 0) return { data: { error: 'Select at least one event.' } };
+        const rawUrl = textOf(form, 'url');
+        await client.webhooks.update({
+          webhookId: Number(textOf(form, 'webhookId')),
+          name: textOf(form, 'name'),
+          ...(rawUrl ? { url: rawUrl } : {}),
+          events,
+          active: textOf(form, 'active') !== 'false',
+        }, { context });
       } else if (action === 'send-test') {
         await client.webhooks.sendTest(
           { webhookId: Number(textOf(form, 'webhookId')) },
@@ -339,6 +430,12 @@ export const webhooksPage = definePage().withRoute(appRoutes.webhooks)
           { context },
         );
         return { data: { revealedSecret } };
+      } else if (action === 'rotate-secret') {
+        const rotated = await client.webhooks.rotateSecret(
+          { webhookId: Number(textOf(form, 'webhookId')) },
+          { context },
+        );
+        return { data: { revealedSecret: { webhookId: rotated.webhookId, secret: rotated.secret } } };
       } else if (action === 'delete') {
         await client.webhooks.remove(
           { webhookId: Number(textOf(form, 'webhookId')) },

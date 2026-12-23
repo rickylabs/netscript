@@ -86,20 +86,27 @@ function TeamPage({
                     </td>
                     {canManage && (
                       <td>
-                        <form method='post' class='finance-inline-actions' f-client-nav={false}>
-                          <input type='hidden' name='action' value='assign-role' />
-                          <input type='hidden' name='userId' value={member.userId} />
-                          <select
-                            name='roleId'
-                            aria-label={`Role for ${member.email}`}
-                            value={String(member.roleId)}
-                          >
-                            {roles.map((r) => (
-                              <option key={r.id} value={String(r.id)}>{r.name}</option>
-                            ))}
-                          </select>
-                          <Button type='submit' size='sm' variant='outline'>Save</Button>
-                        </form>
+                        <div class='finance-inline-actions'>
+                          <form method='post' class='finance-inline-actions' f-client-nav={false}>
+                            <input type='hidden' name='action' value='assign-role' />
+                            <input type='hidden' name='userId' value={member.userId} />
+                            <select
+                              name='roleId'
+                              aria-label={`Role for ${member.email}`}
+                              value={String(member.roleId)}
+                            >
+                              {roles.map((r) => (
+                                <option key={r.id} value={String(r.id)}>{r.name}</option>
+                              ))}
+                            </select>
+                            <Button type='submit' size='sm' variant='outline'>Save</Button>
+                          </form>
+                          <form method='post' f-client-nav={false}>
+                            <input type='hidden' name='action' value='remove-member' />
+                            <input type='hidden' name='userId' value={member.userId} />
+                            <Button type='submit' size='sm' variant='ghost'>Remove</Button>
+                          </form>
+                        </div>
                       </td>
                     )}
                   </tr>
@@ -143,15 +150,68 @@ function TeamPage({
                       </td>
                       {canManage && (
                         <td>
-                          {!role.isSystem && role.memberCount === 0
-                            ? (
-                              <form method='post' f-client-nav={false}>
-                                <input type='hidden' name='action' value='delete-role' />
-                                <input type='hidden' name='roleId' value={String(role.id)} />
-                                <Button type='submit' size='sm' variant='outline'>Delete</Button>
-                              </form>
-                            )
-                            : <span class='finance-muted'>{role.isSystem ? 'System' : 'In use'}</span>}
+                          {role.isSystem
+                            ? <span class='finance-muted'>System</span>
+                            : (
+                              <div class='finance-grid'>
+                                <details>
+                                  <summary>Edit</summary>
+                                  <form method='post' class='finance-form' f-client-nav={false}>
+                                    <input type='hidden' name='action' value='update-role' />
+                                    <input type='hidden' name='roleId' value={String(role.id)} />
+                                    <div class='finance-field'>
+                                      <label for={`edit-role-name-${role.id}`}>Name</label>
+                                      <input
+                                        id={`edit-role-name-${role.id}`}
+                                        name='name'
+                                        type='text'
+                                        required
+                                        value={role.name}
+                                      />
+                                    </div>
+                                    <div class='finance-field'>
+                                      <label for={`edit-role-desc-${role.id}`}>Description</label>
+                                      <input
+                                        id={`edit-role-desc-${role.id}`}
+                                        name='description'
+                                        type='text'
+                                        required
+                                        value={role.description}
+                                      />
+                                    </div>
+                                    <div class='finance-checkbox-grid'>
+                                      {ALL_FINANCE_PERMISSIONS.filter(([key]) => heldSet.has(key))
+                                        .map(([key, label]) => (
+                                          <label key={key} class='finance-checkbox-item'>
+                                            <input
+                                              type='checkbox'
+                                              name='permissions'
+                                              value={key}
+                                              checked={role.permissions.includes(key)}
+                                            />
+                                            <span>
+                                              <strong>{key}</strong>
+                                              <div class='finance-muted'>{label}</div>
+                                            </span>
+                                          </label>
+                                        ))}
+                                    </div>
+                                    <Button type='submit' size='sm'>Save role</Button>
+                                  </form>
+                                </details>
+                                {role.memberCount === 0
+                                  ? (
+                                    <form method='post' f-client-nav={false}>
+                                      <input type='hidden' name='action' value='delete-role' />
+                                      <input type='hidden' name='roleId' value={String(role.id)} />
+                                      <Button type='submit' size='sm' variant='outline'>
+                                        Delete
+                                      </Button>
+                                    </form>
+                                  )
+                                  : <span class='finance-muted'>In use</span>}
+                              </div>
+                            )}
                         </td>
                       )}
                     </tr>
@@ -342,6 +402,20 @@ export const teamPage = definePage().withRoute(appRoutes.team)
           description: textOf(form, 'description'),
           permissions,
         }, { context });
+      } else if (action === 'update-role') {
+        const permissions = form.getAll('permissions')
+          .map((v) => FinancePermissionSchema.safeParse(String(v)))
+          .filter((r) => r.success)
+          .map((r) => r.data);
+        if (permissions.length === 0) {
+          return { data: { error: 'Select at least one permission.' } };
+        }
+        await client.roles.update({
+          roleId: Number(textOf(form, 'roleId')),
+          name: textOf(form, 'name'),
+          description: textOf(form, 'description'),
+          permissions,
+        }, { context });
       } else if (action === 'delete-role') {
         await client.roles.remove({ roleId: Number(textOf(form, 'roleId')) }, { context });
       } else if (action === 'assign-role') {
@@ -349,6 +423,8 @@ export const teamPage = definePage().withRoute(appRoutes.team)
           userId: textOf(form, 'userId'),
           roleId: Number(textOf(form, 'roleId')),
         }, { context });
+      } else if (action === 'remove-member') {
+        await client.team.remove({ userId: textOf(form, 'userId') }, { context });
       } else if (action === 'invite') {
         await client.team.invite({
           email: textOf(form, 'email'),

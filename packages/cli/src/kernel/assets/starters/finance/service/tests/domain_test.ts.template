@@ -18,6 +18,7 @@ import {
   filterReportingCurrency,
   invoiceDisplayStatus,
   isInvoiceOverdue,
+  MAX_MONEY_CENTS,
   parseAmountToCents,
 } from '../domain/money.ts';
 import {
@@ -39,6 +40,24 @@ Deno.test('money arithmetic, derived overdue status, and reporting currency filt
   assertEquals(totals.subtotalCents, 35_000);
   assertEquals(totals.totalCents, 37_500);
   assertEquals(totals.lines[0]!.lineTotalCents, 30_000);
+
+  // Oversized line / invoice totals throw RangeError before reaching the database (B1).
+  assertThrows(
+    () =>
+      computeInvoiceTotals(
+        [{ description: 'Huge', quantity: 1_000, unitPriceCents: 1_500_000 }],
+        0,
+      ),
+    RangeError,
+  );
+  assertThrows(
+    () =>
+      computeInvoiceTotals(
+        [{ description: 'Max', quantity: 1, unitPriceCents: MAX_MONEY_CENTS }],
+        1,
+      ),
+    RangeError,
+  );
 
   const now = new Date('2026-04-10T12:00:00Z');
   assertEquals(isInvoiceOverdue('issued', '2026-04-09', now), true);
@@ -85,6 +104,18 @@ Deno.test('CSV parser handles RFC-4180 quotes, validates rows, and neutralizes s
   assert(bad.errorMessage.includes('due_date'));
   assert(bad.errorMessage.includes('amount'));
 
+  // Description exceeding 200 characters is rejected cleanly at validation time (B1).
+  const longDesc = validateImportRow('invoices', parsed.headers, [
+    'INV-3',
+    'Harbor LLC',
+    'ap@harbor.example',
+    'USD',
+    '2026-06-15',
+    'x'.repeat(260),
+    '100.00',
+  ]);
+  assert(!longDesc.valid && longDesc.errorMessage.includes('200'));
+
   assertThrows(() => parseCsv('a,b\n"unclosed'), Error, 'unclosed');
 
   assertEquals(formatCsvCell('=CMD()'), "'=CMD()");
@@ -102,16 +133,24 @@ Deno.test('webhook URL & IP SSRF validator blocks private/loopback/metadata targ
       'http://hooks.partner.example/finance',
       'https://user:pass@hooks.partner.example/finance',
       'https://localhost/hook',
+      'https://localhost./hook',
       'https://app.localhost/hook',
       'https://service.internal/hook',
+      'https://db.internal./hook',
       'https://127.0.0.1/hook',
       'https://10.0.0.5/hook',
       'https://172.16.4.1/hook',
+      'https://192.0.0.1/hook',
       'https://192.168.1.10/hook',
+      'https://198.18.0.1/hook',
       'https://169.254.169.254/latest/meta-data',
       'https://100.64.0.1/hook',
       'https://0.0.0.0/hook',
       'https://[::1]/hook',
+      'https://[::127.0.0.1]/hook',
+      'https://[64:ff9b::127.0.0.1]/hook',
+      'https://[2002:7f00:1::]/hook',
+      'https://[2001:db8::1]/hook',
       'https://[fc00::1]/hook',
       'https://[fe80::1]/hook',
       'https://[::ffff:127.0.0.1]/hook',
@@ -123,8 +162,14 @@ Deno.test('webhook URL & IP SSRF validator blocks private/loopback/metadata targ
   }
 
   assertEquals(isBlockedIpAddress('127.0.0.1'), true);
+  assertEquals(isBlockedIpAddress('192.0.0.1'), true);
+  assertEquals(isBlockedIpAddress('198.18.0.1'), true);
   assertEquals(isBlockedIpAddress('::ffff:169.254.169.254'), true);
+  assertEquals(isBlockedIpAddress('64:ff9b::10.0.0.1'), true);
+  assertEquals(isBlockedIpAddress('2002:0a00:0001::1'), true);
+  assertEquals(isBlockedIpAddress('::127.0.0.1'), true);
   assertEquals(isBlockedIpAddress('93.184.216.34'), false);
+  assertEquals(isBlockedIpAddress('2606:2800:220:1:248:1893:25c8:1946'), false);
 
   const secret = 'whsec_test_signing_key';
   const sig = await signWebhookPayload(secret, '1710000000', 'del-1', '{"ok":true}');

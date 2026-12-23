@@ -112,7 +112,8 @@ function ImportsPage({
             <Card.Header>
               <Card.Title>Export CSV</Card.Title>
               <Card.Description>
-                Generate a spreadsheet-safe export for any ledger your role can read.
+                Generate a spreadsheet-safe export for any ledger your role can read. Audit log
+                exports include the latest 1,000 entries.
               </Card.Description>
             </Card.Header>
             <Card.Body>

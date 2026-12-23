@@ -307,6 +307,54 @@ function createLockSession(d: AppSpaceDb, now: Date): TeamLockSession {
       return Number(row?.total ?? 0) > 0;
     },
 
+    async findInvitation(invitationId) {
+      const [row] = await d.select({
+        id: teamInvitations.id,
+        email: teamInvitations.email,
+        roleId: roles.id,
+        roleName: roles.name,
+        expiresAt: teamInvitations.expiresAt,
+        createdAt: teamInvitations.createdAt,
+      })
+        .from(teamInvitations)
+        .innerJoin(roles, eq(roles.id, teamInvitations.roleId))
+        .where(eq(teamInvitations.id, invitationId))
+        .limit(1);
+      if (!row) return null;
+      return {
+        id: row.id,
+        email: row.email,
+        roleId: row.roleId,
+        roleName: row.roleName,
+        expiresAt: toIsoTimestamp(row.expiresAt),
+        createdAt: toIsoTimestamp(row.createdAt),
+      };
+    },
+
+    async findInvitationByEmail(email) {
+      const [row] = await d.select({
+        id: teamInvitations.id,
+        email: teamInvitations.email,
+        roleId: roles.id,
+        roleName: roles.name,
+        expiresAt: teamInvitations.expiresAt,
+        createdAt: teamInvitations.createdAt,
+      })
+        .from(teamInvitations)
+        .innerJoin(roles, eq(roles.id, teamInvitations.roleId))
+        .where(eq(teamInvitations.email, email.toLowerCase()))
+        .limit(1);
+      if (!row) return null;
+      return {
+        id: row.id,
+        email: row.email,
+        roleId: row.roleId,
+        roleName: row.roleName,
+        expiresAt: toIsoTimestamp(row.expiresAt),
+        createdAt: toIsoTimestamp(row.createdAt),
+      };
+    },
+
     async upsertInvitation({ email, roleId, invitedById, expiresAt, actor }) {
       const normalized = email.toLowerCase();
       const [saved] = await d.insert(teamInvitations)

@@ -92,11 +92,31 @@ function createMemoryRoles() {
       roleName: 'Auditor',
       joinedAt: NOW.toISOString(),
     }],
+    ['u-controller', {
+      userId: 'u-controller',
+      name: 'Mina Sol',
+      email: 'controller@acme.example',
+      emailVerified: true,
+      providers: ['credential', 'email-otp', 'magic-link'],
+      roleId: 3,
+      roleSlug: 'controller',
+      roleName: 'Controller',
+      joinedAt: NOW.toISOString(),
+    }],
   ]);
 
-  const invitations = new Map<number, TeamInvitation>();
+  const invitations = new Map<number, TeamInvitation>([
+    [1, {
+      id: 1,
+      email: 'future-owner@acme.example',
+      roleId: 1,
+      roleName: 'Owner',
+      expiresAt: new Date(NOW.getTime() + 86_400_000).toISOString(),
+      createdAt: NOW.toISOString(),
+    }],
+  ]);
   let nextRoleId = 4;
-  let nextInvId = 1;
+  let nextInvId = 2;
 
   const store: RoleStore = {
     listRoles: () => Promise.resolve([...roles.values()]),
@@ -164,6 +184,12 @@ function createMemoryRoles() {
         },
         hasMemberWithEmail: (email) =>
           Promise.resolve([...members.values()].some((m) => m.email === email)),
+        findInvitation: (id) => Promise.resolve(invitations.get(id) ?? null),
+        findInvitationByEmail: (email) =>
+          Promise.resolve(
+            [...invitations.values()].find((i) => i.email.toLowerCase() === email.toLowerCase()) ??
+              null,
+          ),
         upsertInvitation({ email, roleId, expiresAt }) {
           const id = nextInvId++;
           const inv: TeamInvitation = {
@@ -219,6 +245,44 @@ Deno.test('custom roles enforce anti-escalation, Owner-only boundaries, and last
   );
   await assertRejects(
     () => roles.invite(NON_OWNER_ADMIN, 'guest@acme.example', 1),
+    FinanceForbiddenError,
+    'Only an Owner',
+  );
+
+  // Delegated non-Owner cannot strip/delete a stronger role, remove a stronger member, or replace/revoke an Owner invite (N2).
+  await assertRejects(
+    () =>
+      roles.updateRole(NON_OWNER_ADMIN, {
+        roleId: 3,
+        name: 'Controller',
+        description: 'Stripped',
+        permissions: ['invoices.read'],
+      }),
+    FinanceForbiddenError,
+    'payments.write',
+  );
+  await assertRejects(
+    () => roles.removeRole(NON_OWNER_ADMIN, 3),
+    FinanceForbiddenError,
+    'payments.write',
+  );
+  await assertRejects(
+    () => roles.assignRole(NON_OWNER_ADMIN, 'u-controller', 2),
+    FinanceForbiddenError,
+    'payments.write',
+  );
+  await assertRejects(
+    () => roles.removeMember(NON_OWNER_ADMIN, 'u-controller'),
+    FinanceForbiddenError,
+    'payments.write',
+  );
+  await assertRejects(
+    () => roles.invite(NON_OWNER_ADMIN, 'future-owner@acme.example', 2),
+    FinanceForbiddenError,
+    'Only an Owner',
+  );
+  await assertRejects(
+    () => roles.revokeInvitation(NON_OWNER_ADMIN, 1),
     FinanceForbiddenError,
     'Only an Owner',
   );

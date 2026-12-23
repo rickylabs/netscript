@@ -141,11 +141,18 @@ export function validateImportRow(
     const amountCents = parseAmountToCents(row.amount ?? '');
 
     const problems: string[] = [];
-    if (!number || number.length > 40) problems.push('number is required (max 40 characters)');
-    if (!customerName || customerName.length > 160) problems.push('customer_name is required');
+    if (!number || number.length > 40 || number.includes('\0')) {
+      problems.push('number is required (max 40 characters)');
+    }
+    if (!customerName || customerName.length > 160 || customerName.includes('\0')) {
+      problems.push('customer_name is required (max 160 characters)');
+    }
     if (!emailRes.success) problems.push('customer_email must be a valid email');
     if (!CURRENCY.test(currency)) problems.push('currency must be a 3-letter ISO code');
     if (!isRealIsoDate(dueDate)) problems.push('due_date must be YYYY-MM-DD');
+    if (description.length > 200 || description.includes('\0')) {
+      problems.push('description must be at most 200 characters');
+    }
     if (amountCents === null) problems.push('amount must be a positive decimal number');
     if (problems.length > 0) {
       return { valid: false, errorMessage: problems.join('; ') };
@@ -172,9 +179,15 @@ export function validateImportRow(
   const amountCents = parseAmountToCents(row.amount ?? '');
 
   const problems: string[] = [];
-  if (!title || title.length > 160) problems.push('title is required');
-  if (!category || category.length > 60) problems.push('category is required');
-  if (!merchant || merchant.length > 160) problems.push('merchant is required');
+  if (!title || title.length > 160 || title.includes('\0')) {
+    problems.push('title is required (max 160 characters)');
+  }
+  if (!category || category.length > 60 || category.includes('\0')) {
+    problems.push('category is required (max 60 characters)');
+  }
+  if (!merchant || merchant.length > 160 || merchant.includes('\0')) {
+    problems.push('merchant is required (max 160 characters)');
+  }
   if (!CURRENCY.test(currency)) problems.push('currency must be a 3-letter ISO code');
   if (!isRealIsoDate(incurredOn)) problems.push('incurred_on must be YYYY-MM-DD');
   if (amountCents === null) problems.push('amount must be a positive decimal number');

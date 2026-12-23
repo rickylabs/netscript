@@ -22,6 +22,8 @@ export interface AuditReadStore {
 export interface ReportStore {
   overview(options: {
     readonly days: ReportDays;
+    readonly includeInvoiceBreakdown: boolean;
+    readonly includeExpenseBreakdown: boolean;
     readonly includePendingApprovals: boolean;
     readonly includeRecentAudit: boolean;
     readonly now: Date;
@@ -35,9 +37,12 @@ export function createReports(
 ) {
   return {
     overview(actor: FinanceActor, days: ReportDays): Promise<OverviewReport> {
+      const canReadExpenses = hasPermission(actor.permissions, 'expenses.read');
       return reports.overview({
         days,
-        includePendingApprovals: hasPermission(actor.permissions, 'expenses.read'),
+        includeInvoiceBreakdown: hasPermission(actor.permissions, 'invoices.read'),
+        includeExpenseBreakdown: canReadExpenses,
+        includePendingApprovals: canReadExpenses,
         includeRecentAudit: hasPermission(actor.permissions, 'audit.read'),
         now: now(),
       });

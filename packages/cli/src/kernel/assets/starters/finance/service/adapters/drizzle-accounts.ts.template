@@ -22,8 +22,8 @@ const {
 
 export function createDrizzleAccounts(database: AppDb, now: () => Date = () => new Date()) {
   async function loadAccount(userId: string): Promise<AccountIdentity | undefined> {
-    const [user] = await database.spaces.app.execute((d) =>
-      d.select({
+    const initial = await database.spaces.app.execute(async (d) => {
+      const [user] = await d.select({
         id: authUsers.id,
         name: authUsers.name,
         email: authUsers.email,
@@ -31,12 +31,31 @@ export function createDrizzleAccounts(database: AppDb, now: () => Date = () => n
       })
         .from(authUsers)
         .where(eq(authUsers.id, userId))
-        .limit(1)
-    );
-    if (!user) return undefined;
+        .limit(1);
+      if (!user) return undefined;
+      const [org] = await d.select().from(organizationSettings).where(eq(organizationSettings.id, 1))
+        .limit(1);
+      const linked = await d.select({ providerId: authAccounts.providerId })
+        .from(authAccounts)
+        .where(eq(authAccounts.userId, user.id));
+      const [member] = await d.select({
+        roleId: roles.id,
+        roleSlug: roles.slug,
+        roleName: roles.name,
+        roleIsSystem: roles.isSystem,
+      })
+        .from(teamMembers)
+        .innerJoin(roles, eq(roles.id, teamMembers.roleId))
+        .where(eq(teamMembers.userId, user.id))
+        .limit(1);
+      return { user, org, linked, member } as const;
+    });
+    if (!initial) return undefined;
+    const { user, org: orgRow, linked: accountRows } = initial;
+    let memberRow = initial.member;
 
-    // Pending invitations are ONLY auto-claimed for verified emails (never unverified password sign-ups).
-    if (user.emailVerified) {
+    // Only open a write transaction when a verified user has no membership yet and may claim an invite.
+    if (user.emailVerified && !memberRow) {
       await inTx(database, async (d) => {
         const [existingMember] = await d.select({ userId: teamMembers.userId })
           .from(teamMembers)
@@ -79,26 +98,21 @@ export function createDrizzleAccounts(database: AppDb, now: () => Date = () => n
           occurredAt: currentTime,
         });
       });
-    }
 
-    const [orgRow, accountRows, memberRow] = await database.spaces.app.execute(async (d) => {
-      const [org] = await d.select().from(organizationSettings).where(eq(organizationSettings.id, 1))
-        .limit(1);
-      const linked = await d.select({ providerId: authAccounts.providerId })
-        .from(authAccounts)
-        .where(eq(authAccounts.userId, user.id));
-      const [member] = await d.select({
-        roleId: roles.id,
-        roleSlug: roles.slug,
-        roleName: roles.name,
-        roleIsSystem: roles.isSystem,
-      })
-        .from(teamMembers)
-        .innerJoin(roles, eq(roles.id, teamMembers.roleId))
-        .where(eq(teamMembers.userId, user.id))
-        .limit(1);
-      return [org, linked, member] as const;
-    });
+      const [claimed] = await database.spaces.app.execute((d) =>
+        d.select({
+          roleId: roles.id,
+          roleSlug: roles.slug,
+          roleName: roles.name,
+          roleIsSystem: roles.isSystem,
+        })
+          .from(teamMembers)
+          .innerJoin(roles, eq(roles.id, teamMembers.roleId))
+          .where(eq(teamMembers.userId, user.id))
+          .limit(1)
+      );
+      memberRow = claimed;
+    }
 
     let permissions: AccountIdentity['permissions'] = [];
     if (memberRow) {

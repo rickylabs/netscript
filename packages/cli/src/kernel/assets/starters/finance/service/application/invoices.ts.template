@@ -7,10 +7,10 @@ import type {
 } from '../../../../contracts/versions/v1/finance.contract.ts';
 import { computeInvoiceTotals } from '../domain/money.ts';
 import type { AuditActor, FinanceJobQueue } from './accounts.ts';
-import { FinanceConflictError, FinanceNotFoundError } from './errors.ts';
+import { FinanceConflictError, FinanceNotFoundError, FinanceValidationError } from './errors.ts';
 
 export interface CreateInvoiceRecord {
-  readonly number: string;
+  readonly number?: string;
   readonly customerName: string;
   readonly customerEmail: string;
   readonly currency: string;
@@ -36,7 +36,6 @@ export interface InvoiceStore {
     now: Date,
   ): Promise<readonly Invoice[]>;
   get(invoiceId: number, now: Date): Promise<InvoiceDetail | null>;
-  nextInvoiceNumber(now: Date): Promise<string>;
   create(
     input: CreateInvoiceRecord,
     actor: AuditActor,
@@ -80,8 +79,16 @@ export function createInvoices(
       },
     ): Promise<InvoiceDetail> {
       const currentTime = now();
-      const number = input.number?.trim() || await store.nextInvoiceNumber(currentTime);
-      const totals = computeInvoiceTotals(input.lines, input.taxCents);
+      const number = input.number?.trim() || undefined;
+      let totals;
+      try {
+        totals = computeInvoiceTotals(input.lines, input.taxCents);
+      } catch (error) {
+        if (error instanceof RangeError) {
+          throw new FinanceValidationError(error.message, 'lines');
+        }
+        throw error;
+      }
       return await store.create({
         number,
         customerName: input.customerName,
@@ -103,7 +110,9 @@ export function createInvoices(
         throw new FinanceConflictError('Only draft invoices can be issued.');
       }
       if (result.deliveryIds.length > 0) {
-        await jobs.enqueueWebhookDeliveries(result.deliveryIds).catch(() => {});
+        await jobs.enqueueWebhookDeliveries(result.deliveryIds).catch((error) =>
+          console.warn('Webhook delivery enqueue failed; recovery schedule will retry.', error)
+        );
       }
       return result.invoice;
     },

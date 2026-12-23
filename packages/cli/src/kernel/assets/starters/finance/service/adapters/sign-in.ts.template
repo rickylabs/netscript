@@ -227,7 +227,7 @@ export async function createFinanceSignIn(
       },
 
       async verifyMagicLink(token) {
-        await consumeLimit('magicVerify', token.slice(0, 12));
+        await consumeLimit('magicVerify', 'global');
         const response = await auth.handler(
           new Request(
             `${ADDRESS}/api/auth/magic-link/verify?token=${encodeURIComponent(token)}`,

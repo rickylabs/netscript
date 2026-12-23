@@ -7,6 +7,7 @@ const id = z.int32().positive();
 const count = z.number().int().nonnegative();
 const cents = z.number().int().positive().max(1_000_000_000);
 const nonNegCents = z.number().int().nonnegative().max(1_000_000_000);
+const aggregateCents = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
 const text = (max: number) => z.string().trim().min(1).max(max).regex(/^[^\0]+$/);
 const optionalText = (max: number) => z.string().trim().max(max).regex(/^[^\0]*$/);
 const CurrencySchema = z.string().trim().toUpperCase().regex(/^[A-Z]{3}$/);
@@ -330,24 +331,24 @@ export const OverviewReportSchema = z.object({
   mixedCurrencies: z.array(CurrencySchema),
   from: z.iso.datetime(),
   to: z.iso.datetime(),
-  invoicedCents: compared(nonNegCents),
-  collectedCents: compared(nonNegCents),
-  openReceivablesCents: nonNegCents,
+  invoicedCents: compared(aggregateCents),
+  collectedCents: compared(aggregateCents),
+  openReceivablesCents: aggregateCents,
   overdueInvoiceCount: count,
   pendingApprovalCount: count,
-  pendingApprovalCents: nonNegCents,
+  pendingApprovalCents: aggregateCents,
   cashflowSeries: z.array(z.object({
     bucket: IsoDateSchema,
-    invoicedCents: nonNegCents,
-    collectedCents: nonNegCents,
+    invoicedCents: aggregateCents,
+    collectedCents: aggregateCents,
   })),
   expensesByCategory: z.array(z.object({
     category: z.string(),
-    amountCents: nonNegCents,
+    amountCents: aggregateCents,
   })),
   topCustomers: z.array(z.object({
     customerName: z.string(),
-    totalCents: nonNegCents,
+    totalCents: aggregateCents,
   })),
   pendingApprovals: z.array(ExpenseSchema).nullable(),
   recentAudit: z.array(AuditEntrySchema).nullable(),

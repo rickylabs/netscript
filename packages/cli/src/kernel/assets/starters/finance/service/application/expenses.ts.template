@@ -82,9 +82,13 @@ export function createExpenses(
         ...input,
         notes: input.notes?.trim() || null,
       }, actor, now());
-      await jobs.enqueueExpenseApproval(result.expense.id).catch(() => {});
+      await jobs.enqueueExpenseApproval(result.expense.id).catch((error) =>
+        console.warn('Expense approval enqueue failed; recovery schedule will reconcile.', error)
+      );
       if (result.deliveryIds.length > 0) {
-        await jobs.enqueueWebhookDeliveries(result.deliveryIds).catch(() => {});
+        await jobs.enqueueWebhookDeliveries(result.deliveryIds).catch((error) =>
+          console.warn('Webhook delivery enqueue failed; recovery schedule will retry.', error)
+        );
       }
       return result.expense;
     },
@@ -119,9 +123,13 @@ export function createExpenses(
       if (result === 'already-decided') {
         throw new FinanceConflictError('This expense has already been decided.');
       }
-      await jobs.enqueueExpenseApproval(result.expense.id).catch(() => {});
+      await jobs.enqueueExpenseApproval(result.expense.id).catch((error) =>
+        console.warn('Expense approval enqueue failed; recovery schedule will reconcile.', error)
+      );
       if (result.deliveryIds.length > 0) {
-        await jobs.enqueueWebhookDeliveries(result.deliveryIds).catch(() => {});
+        await jobs.enqueueWebhookDeliveries(result.deliveryIds).catch((error) =>
+          console.warn('Webhook delivery enqueue failed; recovery schedule will retry.', error)
+        );
       }
       return result.expense;
     },

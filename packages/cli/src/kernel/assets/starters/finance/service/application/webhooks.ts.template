@@ -11,6 +11,7 @@ import {
 } from '../domain/webhook-url.ts';
 import type { AuditActor, FinanceJobQueue } from './accounts.ts';
 import {
+  FinanceConflictError,
   FinanceForbiddenError,
   FinanceNotFoundError,
   FinanceValidationError,
@@ -65,7 +66,7 @@ export interface WebhookStore {
     deliveryId: number,
     actor: AuditActor,
     now: Date,
-  ): Promise<WebhookDelivery | null>;
+  ): Promise<WebhookDelivery | 'not-found' | 'cannot-retry'>;
   claimDelivery(deliveryId: number, now: Date): Promise<ClaimedDelivery>;
   reportDelivery(input: {
     readonly deliveryId: number;
@@ -171,14 +172,23 @@ export function createWebhooks(
     async sendTest(actor: AuditActor, webhookId: number): Promise<WebhookDelivery> {
       const delivery = await store.enqueueTestEvent(webhookId, actor, now());
       if (!delivery) throw new FinanceNotFoundError('Webhook endpoint not found.');
-      await jobs.enqueueWebhookDeliveries([delivery.id]).catch(() => {});
+      await jobs.enqueueWebhookDeliveries([delivery.id]).catch((error) =>
+        console.warn('Webhook delivery enqueue failed; recovery schedule will retry.', error)
+      );
       return delivery;
     },
 
     async retryDelivery(actor: AuditActor, deliveryId: number): Promise<WebhookDelivery> {
       const delivery = await store.retryDelivery(deliveryId, actor, now());
-      if (!delivery) throw new FinanceNotFoundError('Webhook delivery not found.');
-      await jobs.enqueueWebhookDeliveries([delivery.id]).catch(() => {});
+      if (delivery === 'not-found') throw new FinanceNotFoundError('Webhook delivery not found.');
+      if (delivery === 'cannot-retry') {
+        throw new FinanceConflictError(
+          'Delivered or actively sending webhook deliveries cannot be retried.',
+        );
+      }
+      await jobs.enqueueWebhookDeliveries([delivery.id]).catch((error) =>
+        console.warn('Webhook delivery enqueue failed; recovery schedule will retry.', error)
+      );
       return delivery;
     },
 

@@ -257,8 +257,10 @@ export const paymentsPage = definePage().withRoute(appRoutes.payments)
       let openInvoices: Invoice[] = [];
       let approvedExpenses: Expense[] = [];
       if (canWrite && hasPermission(account, 'invoices.read')) {
-        const inv = await read('invoices', () => client.invoices.list({ status: 'issued' }, { context }));
-        if (inv.state === 'ready') openInvoices = inv.data.data.filter((i) => i.balanceCents > 0);
+        const inv = await read('invoices', () => client.invoices.list({}, { context }));
+        if (inv.state === 'ready') {
+          openInvoices = inv.data.data.filter((i) => i.status === 'issued' && i.balanceCents > 0);
+        }
       }
       if (canWrite && hasPermission(account, 'expenses.read')) {
         const exp = await read('expenses', () => client.expenses.list({ status: 'approved' }, { context }));

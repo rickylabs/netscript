@@ -26,7 +26,16 @@ function toEpochMs(value: Date | number | string): number {
 
 export function createDrizzleReportStore(database: AppDb): ReportStore {
   return {
-    async overview({ days, includePendingApprovals, includeRecentAudit, now }): Promise<OverviewReport> {
+    async overview(
+      {
+        days,
+        includeInvoiceBreakdown,
+        includeExpenseBreakdown,
+        includePendingApprovals,
+        includeRecentAudit,
+        now,
+      },
+    ): Promise<OverviewReport> {
       return await inSnapshotTx(database, async (d) => {
         const [org] = await d.select().from(organizationSettings)
           .where(eq(organizationSettings.id, 1))
@@ -81,14 +90,16 @@ export function createDrizzleReportStore(database: AppDb): ReportStore {
         };
 
         for (const inv of invCurrency.matching) {
-          if (inv.status === 'void') continue;
+          if (inv.status === 'void' || inv.status === 'draft') continue;
           const ts = toEpochMs(inv.issuedAt ?? inv.createdAt);
           if (ts >= fromMs && ts <= toMs) {
             invoicedCurrent += inv.totalCents;
-            customerTotals.set(
-              inv.customerName,
-              (customerTotals.get(inv.customerName) ?? 0) + inv.totalCents,
-            );
+            if (includeInvoiceBreakdown) {
+              customerTotals.set(
+                inv.customerName,
+                (customerTotals.get(inv.customerName) ?? 0) + inv.totalCents,
+              );
+            }
             const key = bucketKeyFor(ts);
             if (key) bucketMap.get(key)!.invoicedCents += inv.totalCents;
           } else if (ts >= beforeFromMs && ts < fromMs) {
@@ -120,13 +131,16 @@ export function createDrizzleReportStore(database: AppDb): ReportStore {
         const pendingExpenseRows = [];
 
         for (const exp of expCurrency.matching) {
-          if (exp.status === 'submitted' || exp.status === 'awaiting_approval') {
+          if (
+            includeExpenseBreakdown &&
+            (exp.status === 'submitted' || exp.status === 'awaiting_approval')
+          ) {
             pendingApprovalCount++;
             pendingApprovalCents += exp.amountCents;
             if (pendingExpenseRows.length < 6) pendingExpenseRows.push(exp);
           }
           const ts = toEpochMs(exp.createdAt);
-          if (ts >= fromMs && ts <= toMs && exp.status !== 'rejected') {
+          if (includeExpenseBreakdown && ts >= fromMs && ts <= toMs && exp.status !== 'rejected') {
             categoryMap.set(exp.category, (categoryMap.get(exp.category) ?? 0) + exp.amountCents);
           }
         }

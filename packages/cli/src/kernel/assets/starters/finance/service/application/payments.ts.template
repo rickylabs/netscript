@@ -88,7 +88,9 @@ export function createPayments(
           );
         }
         if (res.deliveryIds.length > 0) {
-          await jobs.enqueueWebhookDeliveries(res.deliveryIds).catch(() => {});
+          await jobs.enqueueWebhookDeliveries(res.deliveryIds).catch((error) =>
+            console.warn('Webhook delivery enqueue failed; recovery schedule will retry.', error)
+          );
         }
         return res.payment;
       }
@@ -119,7 +121,9 @@ export function createPayments(
         );
       }
       if (res.deliveryIds.length > 0) {
-        await jobs.enqueueWebhookDeliveries(res.deliveryIds).catch(() => {});
+        await jobs.enqueueWebhookDeliveries(res.deliveryIds).catch((error) =>
+          console.warn('Webhook delivery enqueue failed; recovery schedule will retry.', error)
+        );
       }
       return res.payment;
     },

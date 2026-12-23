@@ -77,7 +77,8 @@ function createMemoryImports() {
     },
     markBatchForRetry(id) {
       const b = batches.get(id);
-      if (!b) return Promise.resolve(null);
+      if (!b) return Promise.resolve('not-found' as const);
+      if (b.status === 'running') return Promise.resolve('already-running' as const);
       const updated = { ...b, status: 'queued' as const, completedAt: null };
       batches.set(id, updated);
       return Promise.resolve(updated);
@@ -254,6 +255,19 @@ Deno.test('import with valid and invalid lines stores valid rows once and keeps 
     1,
   ]);
   assertEquals(createdInvoices.size, 2);
+
+  // Retrying a running batch is refused cleanly (B2).
+  const runningBatch = await imports.createBatch(FULL_ACTOR, {
+    kind: 'invoices',
+    fileName: 'running.csv',
+    csv,
+  });
+  await imports.claimBatch(runningBatch.id);
+  await assertRejects(
+    () => imports.retryBatch(FULL_ACTOR, runningBatch.id),
+    FinanceConflictError,
+    'currently running',
+  );
 
   // Retry the exact same batch: valid rows must not duplicate and rejection report stays intact.
   await imports.retryBatch(FULL_ACTOR, batch.id);

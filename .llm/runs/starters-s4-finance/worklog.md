@@ -50,23 +50,67 @@
 
 ### UI String Inventory (Rule 5 Writing Audit — `lanes.md`)
 - **Brand & Navigation:** `Alder` (brand), `Acme` (sample organization), `owner@example.com`, `approver@acme.example`, `clerk@acme.example`, `auditor@acme.example`, `analyst@acme.example`. Sidebar groups: `Finance` (`Overview`, `Invoices`, `Expenses`, `Payments`), `Operations` (`Imports`, `Audit log`), `Administration` (`Team`, `Webhooks`).
-- **Page Titles & Descriptions:**
-  - `Overview` — `Reporting currency: <CCY>. Last <N> days compared with the prior <N> days.`
+- **Page Titles & Descriptions (verbatim from shipped templates):**
+  - `Overview` — `Reporting currency: <CCY>. Last <N> days compared with the prior <N> days.` (unavailable fallback: `Financial summary for Acme.`)
   - `Invoices` — `Draft, issued, overdue, and settled customer invoices.` / `New invoice` — `Create a draft invoice. Issue it on the detail page when ready to collect payment.`
   - `Expenses` — `Team expenses routed through dual-control approval before payout.` / `Submit expense` — `Submitted expenses enter the approval workflow and must be approved by a different team member.`
   - `Payments` — `Inbound invoice settlements and outbound payouts for approved expenses.`
   - `Imports and exports` — `Idempotent CSV batch imports with per-line error reporting and formula-safe CSV exports.`
   - `Audit log` — `Append-only ledger of financial, role, import, and webhook changes.`
-  - `Team and roles` — `Manage team members, invitations, and custom permission sets.`
-  - `Webhooks` — `Signed outbound event endpoints with delivery logs and local demo receiver.`
-- **Sign-in & Access Copy:**
+  - `Team and roles` — `Assign granular finance permissions, create custom roles, and inspect linked sign-in providers.`
+  - `Webhooks` — `Signed event endpoints, delivery history, and local development receiver.`
+- **Sign-in & Access Copy (verbatim from shipped templates):**
   - `Sign in to Alder` — `Use your password, a 6-digit email code, or a single-use magic link. All three sign into the same Acme account and role.`
   - `Enter your code` — `A 6-digit sign-in code was sent to <email>. It expires after 10 minutes.`
-  - `Check your email` / `Confirm sign-in` — `Your sign-in token is ready. Confirm below to start your session.`
-  - `No workspace access` / `Permission required` — `Your role does not include <permission>. Ask an Owner on the Team page to update your role.`
-- **Empty States & Guard Notices:**
-  - `Queue clear` (`No expenses await approval.`), `No entries yet` (`Audit activity appears here.`), `No invoices found`, `No expenses found`, `No payments yet`, `No imports yet`, `No matching audit entries`, `No webhooks configured`, `No deliveries yet`.
+  - `Check your email` / `Complete sign-in` — `Your sign-in token is ready. Confirm below to start your session.`
+  - `No team role assigned` — `You are signed in as <email>, which does not currently hold a role in Acme.`
+  - `Permission required` — `Your current role does not grant access to this page.` / `Your role does not include <permission>. Ask an Owner on the Team page to update your role.`
+- **Empty States & Guard Notices (verbatim from shipped templates):**
+  - `Queue clear` (`No expenses await approval.`), `No entries yet` (`Audit activity appears here.`), `No invoices found`, `No expenses found`, `No payments yet`, `No imports yet`, `No matching audit entries`, `No endpoints`, `No deliveries yet`.
   - `Self-approval is blocked` — `You submitted this expense, so another approver must review it.`
   - `Append-only record` — `Audit entries are recorded in the same transaction as each change and cannot be edited or deleted.`
   - `Additional currencies present` — `Overview totals include only <CCY> records. Records in <list> are excluded from aggregate totals.`
-- **Error Banners:** `Sign-in problem`, `Link could not be verified`, `Service unavailable`, `Not found`, `Unavailable`, `Could not create invoice`, `Action refused`, `Submission failed`, `Payment refused`, `Request refused`, `Retry refused`, `Change refused`, `Webhook error`. All copy uses direct, plain, factual phrasing without hype or jargon.
+- **Chart Descriptions (verbatim from `OverviewCharts.tsx.template`):**
+  - `Invoiced vs collected (<CCY>)` — `Totals across the selected reporting window.`
+  - `Expenses by category (<CCY>)` — `Approved, awaiting, and paid operating expenses.`
+- **Error Banners (verbatim from shipped templates):** `Sign-in problem`, `Link could not be verified`, `Service unavailable`, `Not found`, `Unavailable`, `Could not create invoice`, `Action refused`, `Submission failed`, `Payment refused`, `Request refused`, `Retry refused`, `Update refused`. All copy uses direct, plain, factual phrasing without hype or jargon.
+
+## 2026-12-23 — Final PR `IMPL-EVAL` Pass 1 Remediation (`B1`–`B9`, `N1`–`N13`)
+- Claude Opus 5.6 (`xhigh`) returned **`[PHASE: IMPL-EVAL] [VERDICT: CHANGES_REQUIRED]`** at `46d6a169c` with 9 blocking findings (`B1`–`B9`) and 13 non-blocking findings (`N1`–`N13`).
+- Remediated **all 9 blocking findings (`B1`–`B9`)** and **all 13 non-blocking findings (`N1`–`N13`)**:
+  - `B1`: Added `MAX_MONEY_CENTS = 1_000_000_000` overflow guard in `money.ts.template` (`computeInvoiceTotals` throws `RangeError`, mapped to `FinanceValidationError` in `application/invoices.ts.template`), capped CSV invoice descriptions at 200 chars and rejected NUL bytes (`\0`) across CSV fields in `csv.ts.template`, and introduced `aggregateCents = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER)` for summed `OverviewReportSchema` fields in `contract.ts.template`.
+  - `B2`: Hardened `drizzle-imports.ts.template` with atomic CAS `claimBatch` (`queued` -> `running`), atomic CAS `markBatchForRetry` (`ne(status, 'running')`, throwing `FinanceConflictError` in `application/imports.ts.template`), guarded `recordRejection` (`onConflictDoUpdate` with `where: ne(importRows.status, 'imported')`), healing `markImportedRow`, and `.onConflictDoNothing().returning()` invoice/expense inserts so duplicate numbers never abort a PostgreSQL transaction (`25P02`).
+  - `B3`: Included `'paid'` in `drizzle-expenses.ts.template` `findPendingSagas` (`['submitted', 'approved', 'rejected', 'paid']`) so expenses paid before saga completion are recovered.
+  - `B4`: Removed racy pre-tx `nextInvoiceNumber` and allocated automatic `INV-<year>-*` numbers inside `inTx` from max existing suffix + max ID with `.onConflictDoNothing({ target: invoices.number }).returning()` retry loop (25 attempts).
+  - `B5`: Added `eq(invoices.paidCents, 0)` to `drizzle-invoices.ts.template` `voidInvoice` `WHERE` predicate so concurrent partial payment and void cannot both succeed under PostgreSQL `READ COMMITTED`.
+  - `B6`: Excluded `inv.status === 'draft'` alongside `'void'` in `drizzle-reports.ts.template` `overview`.
+  - `B7`: Formatted `invoice.issued`, `invoice.voided`, and `expense.submitted` audit summaries via `formatCentsPlain(...)` (decimal amounts instead of raw cents).
+  - `B8`: Added `Remove` member (`action='remove-member'`) and inline `<details>` `Edit` custom role (`action='update-role'`) controls on `team.tsx.template`, plus `Pause`/`Resume` (`action='toggle-active'`), `Rotate secret` (`action='rotate-secret'`), inline `<details>` `Edit` endpoint (`action='update'`), and non-delivered-only `Retry` controls on `webhooks.tsx.template`.
+  - `B9`: Moved `sign-in.tsx.template`, `sign-in-magic.tsx.template`, and `no-access.tsx.template` under `app/routes/auth/` (11 immediate children in `app/routes/`, 3 in `app/routes/auth/`), updated `template-keys.ts` and regenerated `embedded.generated.ts`, eliminating the `F-16` doctrine warning (`0` finance warnings in `check-doctrine.ts`).
+  - `N1`: `payments.tsx.template` fetches `client.invoices.list({})` and filters `i.status === 'issued' && i.balanceCents > 0` so overdue invoices appear in the payment dropdown.
+  - `N2`: `application/roles.ts.template` and `drizzle-roles.ts.template` enforce `assertNoEscalation`/`assertOwnerBoundary` against existing role/member/invitation permissions across `updateRole`, `removeRole`, `assignRole`, `removeMember`, `invite`, and `revokeInvitation`.
+  - `N3`: `webhook-url.ts.template` strips trailing dots, expands IPv4 special-use ranges, and parses full 128-bit IPv6 (blocking `::/96`, `::ffff:0:0/96`, `64:ff9b::/96`, `2002::/16`, `2001::/32`, `2001:db8::/32`, `100::/64`, ULA, link-local, multicast).
+  - `N4`: Documented the 1,000-entry cap on audit log CSV exports in `README.md.template` and `app/routes/imports/index.tsx.template`.
+  - `N5`: Replaced silent `.catch(() => {})` background enqueue catches across all 6 application modules with structured `console.warn(...)` logging.
+  - `N6`: Refused retrying `'delivered'` or actively leased `'sending'` webhook deliveries (`'cannot-retry'` -> `FinanceConflictError`) and reset `attempts: 0` when retrying `'failed'` deliveries.
+  - `N7`: Keyed `magicVerify` rate limiting in `service/adapters/sign-in.ts.template` on `'global'` instead of token prefix.
+  - `N8`: Updated `OverviewCharts.tsx.template` subtitle to `'Totals across the selected reporting window.'`.
+  - `N9`: Plain subtitle on `webhooks.tsx.template` and 1:1 verbatim UI String Inventory above.
+  - `N10`: Gated `topCustomers` on `invoices.read` and `expensesByCategory` / `pendingApprovalCount` / `pendingApprovalCents` on `expenses.read` in `application/reports.ts.template` and `drizzle-reports.ts.template` (tested in `access_test.ts.template`).
+  - `N11`: Documented first production Owner provisioning in `README.md.template`.
+  - `N12`: Added real failed-store-mutation (`invoiceStore.create` duplicate number -> 0 orphaned invoices/audit rows) test alongside forced `inTx` rollback in `finance-database_test.ts.template`.
+  - `N13`: `drizzle-accounts.ts.template` reads membership before opening a write transaction, writing only when `user.emailVerified && !memberRow`.
+- Added unit and real-store regression tests across `domain_test.ts.template`, `roles_test.ts.template`, `imports_test.ts.template`, `sign_in_policy_test.ts.template`, `access_test.ts.template`, and `finance-database_test.ts.template` (now 11 live tests running on both SQLite and PostgreSQL 18).
+
+### Verification Receipts (Pass 1 Remediation)
+- `deno task gen:assets-barrel && deno task check:publish-assets && deno task check:aspire-version-parity` — **PASS (`ok: true`, `fail: 0`, `missing: 0`, `manifestFresh: true`)**.
+- `deno run --allow-read .llm/tools/fitness/check-doctrine.ts --root packages/cli` — **PASS (`FAIL=0`, `WARN=96`, `0` finance warnings — `B9` resolved)**.
+- `deno task docs:copy packages/cli/src/kernel/assets/starters/finance/README.md.template` — **PASS (`1 files, 0 findings`)**.
+- `deno task quality:cli` — **PASS (`0` lint findings across `1536` files, `0` fmt findings across `1446` files)**.
+- `deno task quality:gate` (`quality:scan` + `arch:check`) — **PASS (`0` findings)**.
+- `deno task publish:dry-run` — **PASS (`Success Dry run complete`)**.
+- `deno run --allow-read --allow-write --allow-run .llm/tools/run-deno-check.ts --root packages/cli --ext ts,tsx` — **PASS (`1557` files, `13` batches, `0` errors)**.
+- `deno test -A packages/cli/e2e/tests/presentation/suite-registry_test.ts packages/cli/src/public/features/init/starter_test.ts packages/cli/tests/starters/setup_test.ts packages/cli/tests/starters/finance/jobs_test.ts packages/cli/tests/starters/finance/finance_starter_test.ts` — **PASS (`44 passed | 0 failed`, `3m18s`)**.
+- `netscript-local-docker env FINANCE_BROWSER=1 deno task e2e:cli run scaffold.finance --cleanup --format pretty` — **PASS (`9/9`, `0` failed)**: all 11 live SQLite tests (`B1`–`B7`, `N6`, `N7`, `N12`) + full live Aspire walkthrough + Playwright Chromium light/dark at `1280x800` and `390x844` across all 8 screens (zero 390px overflow with new Team & Webhooks controls).
+- `DRIZZLE_POSTGRES_URL=... deno test -A packages/cli/tests/starters/drizzle-starters-postgres_live_test.ts` (ephemeral `postgres:18-alpine`) — **PASS (`4/4`: `shop`, `analytics`, `assistant`, `finance`; `0` failed, `4m11s`)**, exercising all 11 live PG 18 finance tests including 20-round concurrent same-row and cross-batch import races (`B2`) and 30-round void vs partial payment races (`B5`).
+- `netscript-local-docker docker ps` — **0** test containers left behind.

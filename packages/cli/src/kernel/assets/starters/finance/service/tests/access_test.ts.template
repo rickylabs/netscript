@@ -424,7 +424,6 @@ function createFixture(
   const invoiceStore: InvoiceStore = {
     list: () => Promise.resolve([sampleInvoice]),
     get: () => Promise.resolve(sampleInvoiceDetail),
-    nextInvoiceNumber: () => Promise.resolve('INV-2026-1099'),
     create: () => Promise.resolve(sampleInvoiceDetail),
     issue: () => Promise.resolve({ invoice: sampleInvoiceDetail, deliveryIds: [] }),
     voidInvoice: () => Promise.resolve({ ...sampleInvoiceDetail, status: 'void', displayStatus: 'void' }),
@@ -495,6 +494,8 @@ function createFixture(
         assignMemberRole: () => Promise.resolve({ value: sampleMember, deliveryIds: [] }),
         removeMember: () => Promise.resolve({ value: true as const, deliveryIds: [] }),
         hasMemberWithEmail: () => Promise.resolve(false),
+        findInvitation: () => Promise.resolve(sampleInvitation),
+        findInvitationByEmail: () => Promise.resolve(null),
         upsertInvitation: () => Promise.resolve(sampleInvitation),
         revokeInvitation: () => Promise.resolve(true),
       }),
@@ -517,7 +518,15 @@ function createFixture(
   };
 
   const reportStore: ReportStore = {
-    overview: ({ days, includePendingApprovals, includeRecentAudit }) =>
+    overview: (
+      {
+        days,
+        includeInvoiceBreakdown,
+        includeExpenseBreakdown,
+        includePendingApprovals,
+        includeRecentAudit,
+      },
+    ) =>
       Promise.resolve<OverviewReport>({
         days,
         reportingCurrency: 'USD',
@@ -528,11 +537,15 @@ function createFixture(
         collectedCents: { value: 50_000, before: 40_000 },
         openReceivablesCents: 50_000,
         overdueInvoiceCount: 0,
-        pendingApprovalCount: 1,
-        pendingApprovalCents: 50_000,
+        pendingApprovalCount: includeExpenseBreakdown ? 1 : 0,
+        pendingApprovalCents: includeExpenseBreakdown ? 50_000 : 0,
         cashflowSeries: [],
-        expensesByCategory: [],
-        topCustomers: [],
+        expensesByCategory: includeExpenseBreakdown
+          ? [{ category: 'Infrastructure', amountCents: 50_000 }]
+          : [],
+        topCustomers: includeInvoiceBreakdown
+          ? [{ customerName: 'Harbor Studio', totalCents: 100_000 }]
+          : [],
         pendingApprovals: includePendingApprovals ? [sampleExpense] : null,
         recentAudit: includeRecentAudit ? [sampleAudit] : null,
       }),
@@ -1096,11 +1109,24 @@ Deno.test('compound permissions, anti-escalation, webhook secret reveal, and sel
   assertEquals(importsList.status, 200);
   assertEquals(importsList.body.data.map((b: ImportBatch) => b.kind), ['invoices']);
 
-  // Overview omits pendingApprovals and recentAudit unless caller also holds expenses.read / audit.read.
+  // Overview omits invoice/expense breakdowns, pendingApprovals, and recentAudit unless caller holds those read permissions.
   const overview = await call('GET', '/finance/reports/overview?days=30', 'overviewOnly');
   assertEquals(overview.status, 200);
+  assertEquals(overview.body.topCustomers, []);
+  assertEquals(overview.body.expensesByCategory, []);
+  assertEquals(overview.body.pendingApprovalCount, 0);
+  assertEquals(overview.body.pendingApprovalCents, 0);
   assertEquals(overview.body.pendingApprovals, null);
   assertEquals(overview.body.recentAudit, null);
+
+  const fullOverview = await call('GET', '/finance/reports/overview?days=30', 'owner');
+  assertEquals(fullOverview.status, 200);
+  assertEquals(fullOverview.body.topCustomers.length, 1);
+  assertEquals(fullOverview.body.expensesByCategory.length, 1);
+  assertEquals(fullOverview.body.pendingApprovalCount, 1);
+  assertEquals(fullOverview.body.pendingApprovalCents, 50_000);
+  assertEquals(fullOverview.body.pendingApprovals.length, 1);
+  assertEquals(fullOverview.body.recentAudit.length, 1);
 
   // Roles anti-escalation & Owner-only boundary.
   assertEquals(

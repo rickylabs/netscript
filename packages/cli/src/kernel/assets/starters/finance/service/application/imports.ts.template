@@ -74,7 +74,7 @@ export interface ImportStore {
     batchId: number,
     actor: AuditActor,
     now: Date,
-  ): Promise<ImportBatch | null>;
+  ): Promise<ImportBatch | 'not-found' | 'already-running'>;
   claimBatch(batchId: number, now: Date): Promise<ClaimedImportBatch | null>;
   applyRow(input: ApplyImportRowInput, now: Date): Promise<ApplyImportRowResult>;
   finishBatch(
@@ -177,7 +177,9 @@ export function createImports(
         actor,
         now: now(),
       });
-      await jobs.enqueueImportBatch(batch.id).catch(() => {});
+      await jobs.enqueueImportBatch(batch.id).catch((error) =>
+        console.warn('Import batch enqueue failed; use Retry batch to re-queue.', error)
+      );
       return batch;
     },
 
@@ -185,9 +187,17 @@ export function createImports(
       const existing = await store.getBatch(batchId);
       if (!existing) throw new FinanceNotFoundError('Import batch not found.');
       requireImportWrite(actor, existing.kind);
+      if (existing.status === 'running') {
+        throw new FinanceConflictError('This import batch is currently running.');
+      }
       const updated = await store.markBatchForRetry(batchId, actor, now());
-      if (!updated) throw new FinanceNotFoundError('Import batch not found.');
-      await jobs.enqueueImportBatch(updated.id).catch(() => {});
+      if (updated === 'not-found') throw new FinanceNotFoundError('Import batch not found.');
+      if (updated === 'already-running') {
+        throw new FinanceConflictError('This import batch is currently running.');
+      }
+      await jobs.enqueueImportBatch(updated.id).catch((error) =>
+        console.warn('Import batch retry enqueue failed.', error)
+      );
       return updated;
     },
 
@@ -196,10 +206,14 @@ export function createImports(
     async applyRow(input: ApplyImportRowInput) {
       const res = await store.applyRow(input, now());
       if (res.expenseIdToEnqueue !== undefined) {
-        await jobs.enqueueExpenseApproval(res.expenseIdToEnqueue).catch(() => {});
+        await jobs.enqueueExpenseApproval(res.expenseIdToEnqueue).catch((error) =>
+          console.warn('Expense approval enqueue failed; recovery schedule will reconcile.', error)
+        );
       }
       if (res.deliveryIds.length > 0) {
-        await jobs.enqueueWebhookDeliveries(res.deliveryIds).catch(() => {});
+        await jobs.enqueueWebhookDeliveries(res.deliveryIds).catch((error) =>
+          console.warn('Webhook delivery enqueue failed; recovery schedule will retry.', error)
+        );
       }
       return { outcome: res.outcome, entityId: res.entityId };
     },
@@ -208,7 +222,9 @@ export function createImports(
       const res = await store.finishBatch(batchId, totalRows, now(), failedError);
       if (!res) return null;
       if (res.deliveryIds.length > 0) {
-        await jobs.enqueueWebhookDeliveries(res.deliveryIds).catch(() => {});
+        await jobs.enqueueWebhookDeliveries(res.deliveryIds).catch((error) =>
+          console.warn('Webhook delivery enqueue failed; recovery schedule will retry.', error)
+        );
       }
       return res.batch;
     },
@@ -223,7 +239,9 @@ export function createImports(
     async createExport(actor: FinanceActor, kind: ExportKind): Promise<ExportJob> {
       requireExportRead(actor, kind);
       const job = await store.createExport(kind, actor, now());
-      await jobs.enqueueExportJob(job.id).catch(() => {});
+      await jobs.enqueueExportJob(job.id).catch((error) =>
+        console.warn('Export job enqueue failed.', error)
+      );
       return job;
     },
 

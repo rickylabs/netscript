@@ -3,7 +3,11 @@ import { assertEquals, assertRejects } from '@std/assert';
 import type { WebhookEndpoint } from '../../../../contracts/versions/v1/finance.contract.ts';
 import { resolvePublicAppOrigin } from '../adapters/sign-in.ts';
 import type { AuditActor } from '../application/accounts.ts';
-import { FinanceForbiddenError, FinanceValidationError } from '../application/errors.ts';
+import {
+  FinanceConflictError,
+  FinanceForbiddenError,
+  FinanceValidationError,
+} from '../application/errors.ts';
 import { createWebhooks, type WebhookStore } from '../application/webhooks.ts';
 import { LOCAL_DEMO_WEBHOOK_URL } from '../domain/webhook-url.ts';
 
@@ -85,7 +89,8 @@ Deno.test('webhook manager rejects SSRF URLs and protects the built-in local dem
     rotateSecret: () => Promise.resolve(null),
     listDeliveries: () => Promise.resolve([]),
     enqueueTestEvent: () => Promise.resolve(null),
-    retryDelivery: () => Promise.resolve(null),
+    retryDelivery: (id) =>
+      Promise.resolve(id === 99 ? ('cannot-retry' as const) : ('not-found' as const)),
     claimDelivery: () => Promise.resolve({ claimed: false, deliveryId: 1 }),
     reportDelivery: () => Promise.resolve(true),
     dueDeliveries: () => Promise.resolve([]),
@@ -132,4 +137,11 @@ Deno.test('webhook manager rejects SSRF URLs and protects the built-in local dem
     active: false,
   });
   assertEquals(paused.active, false);
+
+  // Delivered or actively leased deliveries cannot be manually retried (N6).
+  await assertRejects(
+    () => webhooks.retryDelivery(OWNER, 99),
+    FinanceConflictError,
+    'cannot be retried',
+  );
 });

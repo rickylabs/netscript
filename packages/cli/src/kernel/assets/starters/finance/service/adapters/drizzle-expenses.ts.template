@@ -9,6 +9,7 @@ import {
   PaymentMethodSchema,
 } from '../../../../contracts/versions/v1/finance.contract.ts';
 import type { ExpenseStore } from '../application/expenses.ts';
+import { formatCentsPlain } from '../domain/money.ts';
 import {
   appendAuditInTx,
   queueWebhookDeliveriesInTx,
@@ -188,7 +189,8 @@ export function createDrizzleExpenseStore(database: AppDb): ExpenseStore {
           action: 'expense.submitted',
           entityType: 'expense',
           entityId: created!.id,
-          summary: `Submitted expense "${created!.title}" (${created!.amountCents} ${created!.currency}).`,
+          summary:
+            `Submitted expense "${created!.title}" (${formatCentsPlain(created!.amountCents)} ${created!.currency}).`,
           details: {
             merchant: created!.merchant,
             category: created!.category,
@@ -362,7 +364,7 @@ export function createDrizzleExpenseStore(database: AppDb): ExpenseStore {
             and(
               isNull(expenses.sagaCompletedAt),
               lte(expenses.updatedAt, olderThan),
-              inArray(expenses.status, ['submitted', 'approved', 'rejected']),
+              inArray(expenses.status, ['submitted', 'approved', 'rejected', 'paid']),
             ),
           )
           .orderBy(asc(expenses.id))

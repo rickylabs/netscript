@@ -269,17 +269,39 @@ export function createDrizzleWebhookStore(database: AppDb): WebhookStore {
           .innerJoin(webhooks, eq(webhooks.id, webhookDeliveries.webhookId))
           .where(eq(webhookDeliveries.id, deliveryId))
           .limit(1);
-        if (!found) return null;
-        const [updated] = await d.update(webhookDeliveries)
+        if (!found) return 'not-found' as const;
+        if (found.delivery.status === 'delivered') return 'cannot-retry' as const;
+        const leaseEnd = found.delivery.leaseUntil
+          ? new Date(found.delivery.leaseUntil).getTime()
+          : 0;
+        if (found.delivery.status === 'sending' && leaseEnd > now.getTime()) {
+          return 'cannot-retry' as const;
+        }
+        const resetAttempts = found.delivery.status === 'failed' ? 0 : found.delivery.attempts;
+        const updated = await d.update(webhookDeliveries)
           .set({
             status: 'pending',
+            attempts: resetAttempts,
             claimToken: null,
             leaseUntil: null,
             nextAttemptAt: now,
             lastError: null,
           })
-          .where(eq(webhookDeliveries.id, deliveryId))
+          .where(
+            and(
+              eq(webhookDeliveries.id, deliveryId),
+              or(
+                eq(webhookDeliveries.status, 'failed'),
+                eq(webhookDeliveries.status, 'pending'),
+                and(
+                  eq(webhookDeliveries.status, 'sending'),
+                  or(isNull(webhookDeliveries.leaseUntil), lte(webhookDeliveries.leaseUntil, now)),
+                ),
+              ),
+            ),
+          )
           .returning();
+        if (updated.length === 0) return 'cannot-retry' as const;
         await appendAuditInTx(d, {
           actor,
           action: 'webhook.delivery_retried',
@@ -289,7 +311,7 @@ export function createDrizzleWebhookStore(database: AppDb): WebhookStore {
           details: { webhookId: found.delivery.webhookId },
           occurredAt: now,
         });
-        return mapDelivery(updated!, found.webhookName);
+        return mapDelivery(updated[0]!, found.webhookName);
       });
     },
 

@@ -85,9 +85,9 @@ batch keeps already imported rows unchanged and reports rejected lines again. Im
 enter `submitted` status and go through the approval saga.
 
 Creating or downloading a CSV export requires `exports.run` plus the domain read permission for
-that export kind (`invoices.read`, `expenses.read`, `payments.read` or `audit.read`). Exported
-cells neutralize leading spreadsheet formula characters (`=`, `+`, `-`, `@`, tab and carriage
-return).
+that export kind (`invoices.read`, `expenses.read`, `payments.read` or `audit.read`). Audit log
+exports include the latest 1,000 entries. Exported cells neutralize leading spreadsheet formula
+characters (`=`, `+`, `-`, `@`, tab and carriage return).
 
 ## Append-only audit log
 
@@ -144,4 +144,7 @@ Change the contract first, then the service, then the web pages. Run
 2. Serve the web app over HTTPS so session cookies stay secure.
 3. Share one `NETSCRIPT_INSTALLATION_SECRET_FILE` across the finance service and workers.
 4. Keep the finance service and plugin APIs private; expose only the web app publicly.
-5. Replace or disable the sample accounts in `database/{{dbEngine}}/scripts/seed.ts`.
+5. Provision the first production Owner account by signing up with your real email address (using
+   password, email code or magic link) and assigning that user ID the `owner` role in
+   `team_members` via a one-off database command or migration, then remove or disable the sample
+   accounts in `database/{{dbEngine}}/scripts/seed.ts`.

@@ -55,7 +55,7 @@ export default function OverviewCharts({
           <Card.Header class='finance-card-head'>
             <div>
               <Card.Title>Invoiced vs collected ({reportingCurrency})</Card.Title>
-              <Card.Description>Daily totals across the selected reporting window.</Card.Description>
+              <Card.Description>Totals across the selected reporting window.</Card.Description>
             </div>
             <div class='finance-inline-actions'>
               <button
