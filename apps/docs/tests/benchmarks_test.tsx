@@ -116,4 +116,11 @@ Deno.test('edition 1 web and desktop tables render confirmed anchors and raw jso
     assertEquals(row.memoryPssMb.trials, 8);
     assertEquals(row.activeCpuPct.trials, 5);
   }
+  const editionSlice = html.slice(html.indexOf('<div class="edition1">'));
+  const regionLabels = [
+    ...[...editionSlice.matchAll(/<(?:section|div)[^>]*\baria-label="([^"]+)"/g)].map((m) => m[1]),
+    ...[...editionSlice.matchAll(/<h2 id="([^"]+)">([^<]+)<\/h2>/g)].map((m) => m[2]),
+  ];
+  assertEquals(regionLabels.length, 7);
+  assertEquals(new Set(regionLabels).size, regionLabels.length);
 });

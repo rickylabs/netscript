@@ -21,7 +21,7 @@ export function EditionOneBenchmarks({ baseUrl }: { baseUrl: string }): VNode {
             and eight 20-second blocks after warm-up.
           </p>
         </div>
-        <section class='panel' aria-label={F1.title}>
+        <div class='panel'>
           <div class='top'>
             <div>
               <strong>{F1.title}</strong>
@@ -63,7 +63,7 @@ export function EditionOneBenchmarks({ baseUrl }: { baseUrl: string }): VNode {
               </tbody>
             </table>
           </div>
-        </section>
+        </div>
       </section>
 
       <section id='streaming-ssr-f2' aria-labelledby='streaming-ssr-f2-heading'>
@@ -74,7 +74,7 @@ export function EditionOneBenchmarks({ baseUrl }: { baseUrl: string }): VNode {
             50, 200 and 800 ms with one fault-isolated fallback region.
           </p>
         </div>
-        <section class='panel' aria-label={F2.title}>
+        <div class='panel'>
           <div class='top'>
             <div>
               <strong>{F2.title}</strong>
@@ -114,7 +114,7 @@ export function EditionOneBenchmarks({ baseUrl }: { baseUrl: string }): VNode {
               </tbody>
             </table>
           </div>
-        </section>
+        </div>
       </section>
 
       <section id='desktop-linux' aria-labelledby='desktop-linux-heading'>
@@ -125,7 +125,7 @@ export function EditionOneBenchmarks({ baseUrl }: { baseUrl: string }): VNode {
             continuous container session on 2 pinned vCPUs.
           </p>
         </div>
-        <section class='panel' aria-label={desktopLinux.title}>
+        <div class='panel'>
           <div class='top'>
             <div>
               <strong>{desktopLinux.title}</strong>
@@ -167,7 +167,7 @@ export function EditionOneBenchmarks({ baseUrl }: { baseUrl: string }): VNode {
               </tbody>
             </table>
           </div>
-        </section>
+        </div>
       </section>
 
       <section id='edition-1-method' aria-labelledby='edition-1-method-heading'>
