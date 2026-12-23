@@ -33,7 +33,7 @@ export type {
   DatabaseProvider,
   IsolationLevel,
   TransactionOptions,
-} from './ports/database-client.ts';
+} from './ports/transaction-options.ts';
 
 export { CommandStoreError, type CommandStoreFailure } from './ports/command-store-error.ts';
 

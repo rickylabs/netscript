@@ -32,9 +32,9 @@ them to a NetScript host.
   sign-in.
 - **Capability differences surface, not crash** — operations a backend does not support return typed
   auth-provider errors at the API boundary instead of failing deep in a handler.
-- **Backend-specific persistence** — `kv-oauth` uses KV and needs no database or Prisma tables;
-  `workos` contributes no SQL schema. Only `better-auth` installs the auth-owned Prisma schema
-  and provisions auth tables alongside the rest of the database.
+- **Backend-specific persistence** — `kv-oauth` uses KV and needs no database tables;
+  `workos` contributes no SQL schema. Only `better-auth` registers the `ns_auth` Drizzle database
+  space and provisions auth tables alongside the rest of the database.
 - **Durable session streams** — the browser-safe `./streams` subpath builds a durable-stream
   projection for the `authSession` entity, with server-side emit helpers on `./streams/server`.
 - **Provisioning recorded up front** — installation resolves `NETSCRIPT_AUTH_BACKEND` before

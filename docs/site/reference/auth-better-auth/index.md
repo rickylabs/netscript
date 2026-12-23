@@ -19,7 +19,7 @@ Auth is the identity layer behind your NetScript services.
 
 | Symbol | Kind | Description |
 | --- | --- | --- |
-| `createNetscriptBetterAuth` | function | Create a NetScript-oriented Better Auth instance backed by a Drizzle space (`{ space }`) or legacy Prisma client (`{ prisma, provider }`). |
+| `createNetscriptBetterAuth` | function | Create a NetScript-oriented Better Auth instance backed by a Drizzle space (`{ space }`). |
 | `toBetterAuthDrizzleConfig` | function | Build a Better Auth Drizzle adapter configuration routed through `space.execute(...)`, aliasing `ns_auth` tables and merging optional extension spaces. |
 | `betterAuthProvider` | function | Map a NetScript `DbDialect` to Better Auth's Drizzle adapter provider token (`'pg'`, `'mysql'`, `'sqlite'`). |
 | `createBetterAuthBackend` | function | Create an `AuthBackendPort` adapter backed by Better Auth. |
@@ -29,7 +29,7 @@ Auth is the identity layer behind your NetScript services.
 
 | Symbol | Kind | Description |
 | --- | --- | --- |
-| `NetscriptBetterAuthOptions` | type alias | Union of Drizzle space options (`NetscriptBetterAuthDrizzleOptions`) and legacy Prisma options for `createNetscriptBetterAuth`. |
+| `NetscriptBetterAuthOptions` | type alias | Drizzle space options (`NetscriptBetterAuthDrizzleOptions`) for `createNetscriptBetterAuth`. |
 | `NetscriptBetterAuthDrizzleOptions` | interface | Options for constructing Better Auth over a NetScript Drizzle space handle. |
 | `BetterAuthDrizzleConfig` | interface | Resolved Drizzle instance, provider token, and merged table schema returned by `toBetterAuthDrizzleConfig`. |
 | `BetterAuthSupportedProvider` | type alias | Better Auth Drizzle provider token (`'pg' | 'mysql' | 'sqlite'`). |
@@ -40,8 +40,6 @@ Auth is the identity layer behind your NetScript services.
 | `BetterAuthSessionPayload` | interface | Better Auth session payload shape. |
 | `BetterAuthGetSessionInput` | type alias | Input accepted when looking up a Better Auth session. |
 | `BetterAuthSessionLookupResponse` | type alias | Session lookup response returned by the adapter. |
-| `BetterAuthPrismaClient` | type alias | Prisma client boundary accepted by the Better Auth integration. |
-| `BetterAuthPrismaProvider` | type alias | Prisma provider value accepted by the integration. |
 
 ## Re-exported auth contracts
 

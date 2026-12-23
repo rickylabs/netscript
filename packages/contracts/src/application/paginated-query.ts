@@ -1,11 +1,11 @@
 /**
- * Paginated query helper for Prisma.
+ * Paginated query helper for repository/query model delegates.
  *
  * @example
  * ```typescript
- * import { paginatedQuery, type PrismaModelDelegate } from '@netscript/contracts/query';
+ * import { paginatedQuery, type QueryModelDelegate } from '@netscript/contracts/query';
  *
- * declare const db: { user: PrismaModelDelegate };
+ * declare const db: { user: QueryModelDelegate };
  *
  * const result = await paginatedQuery(db.user, {
  *   page: 1,
@@ -33,13 +33,12 @@ import type {
 // ============================================================================
 
 /**
- * Prisma model delegate type (simplified).
- * Matches the structure of Prisma's model delegates.
+ * Structural query model delegate contract.
  */
-export interface PrismaModelDelegate {
-  /** Find many records using Prisma-compatible arguments. */
+export interface QueryModelDelegate {
+  /** Find many records matching structured query arguments. */
   findMany: (args?: unknown) => Promise<unknown[]>;
-  /** Count records using a Prisma-compatible where clause. */
+  /** Count records matching a structured where clause. */
   count: (args?: { where?: unknown }) => Promise<number>;
 }
 
@@ -47,11 +46,11 @@ export interface PrismaModelDelegate {
  * Options for paginated query.
  */
 export interface PaginatedQueryOptions extends Partial<PaginationInput> {
-  /** Prisma where clause */
+  /** Filter where clause */
   where?: Record<string, unknown>;
-  /** Prisma include clause */
+  /** Relation include clause */
   include?: Record<string, unknown>;
-  /** Prisma select clause */
+  /** Field projection select clause */
   select?: Record<string, unknown>;
 }
 
@@ -60,13 +59,13 @@ export interface PaginatedQueryOptions extends Partial<PaginationInput> {
 // ============================================================================
 
 /**
- * Executes a paginated query on a Prisma model.
+ * Executes a paginated query on a {@link QueryModelDelegate}.
  *
  * @example
  * ```typescript
- * import { paginatedQuery, type PrismaModelDelegate } from '@netscript/contracts/query';
+ * import { paginatedQuery, type QueryModelDelegate } from '@netscript/contracts/query';
  *
- * declare const db: { user: PrismaModelDelegate };
+ * declare const db: { user: QueryModelDelegate };
  *
  * const result = await paginatedQuery(db.user, {
  *   page: 1,
@@ -78,7 +77,7 @@ export interface PaginatedQueryOptions extends Partial<PaginationInput> {
  * ```
  */
 export async function paginatedQuery<T>(
-  model: PrismaModelDelegate,
+  model: QueryModelDelegate,
   options: PaginatedQueryOptions = {},
 ): Promise<PaginatedResult<T>> {
   const { page = 1, limit = 10, sortBy, sortOrder = 'desc', where = {}, include, select } = options;
@@ -136,11 +135,11 @@ export interface OffsetPaginatedQueryOptions {
   sortBy?: string;
   /** Sort direction */
   sortOrder?: 'asc' | 'desc';
-  /** Prisma where clause */
+  /** Filter where clause */
   where?: Record<string, unknown>;
-  /** Prisma include clause */
+  /** Relation include clause */
   include?: Record<string, unknown>;
-  /** Prisma select clause */
+  /** Field projection select clause */
   select?: Record<string, unknown>;
 }
 
@@ -149,9 +148,9 @@ export interface OffsetPaginatedQueryOptions {
  *
  * @example
  * ```typescript
- * import { offsetPaginatedQuery, type PrismaModelDelegate } from '@netscript/contracts/query';
+ * import { offsetPaginatedQuery, type QueryModelDelegate } from '@netscript/contracts/query';
  *
- * declare const db: { user: PrismaModelDelegate };
+ * declare const db: { user: QueryModelDelegate };
  *
  * const result = await offsetPaginatedQuery(db.user, {
  *   offset: 20,
@@ -161,7 +160,7 @@ export interface OffsetPaginatedQueryOptions {
  * ```
  */
 export async function offsetPaginatedQuery<T>(
-  model: PrismaModelDelegate,
+  model: QueryModelDelegate,
   options: OffsetPaginatedQueryOptions = {},
 ): Promise<{ data: T[]; total: number; hasMore: boolean }> {
   const { offset = 0, limit = 10, sortBy, sortOrder = 'desc', where = {}, include, select } =
@@ -207,11 +206,11 @@ export interface CursorPaginatedQueryOptions {
   direction?: 'forward' | 'backward';
   /** Field to use as cursor (default: 'id') */
   cursorField?: string;
-  /** Prisma where clause */
+  /** Filter where clause */
   where?: Record<string, unknown>;
-  /** Prisma include clause */
+  /** Relation include clause */
   include?: Record<string, unknown>;
-  /** Prisma select clause */
+  /** Field projection select clause */
   select?: Record<string, unknown>;
 }
 
@@ -220,9 +219,9 @@ export interface CursorPaginatedQueryOptions {
  *
  * @example
  * ```typescript
- * import { cursorPaginatedQuery, type PrismaModelDelegate } from '@netscript/contracts/query';
+ * import { cursorPaginatedQuery, type QueryModelDelegate } from '@netscript/contracts/query';
  *
- * declare const db: { user: PrismaModelDelegate };
+ * declare const db: { user: QueryModelDelegate };
  *
  * const result = await cursorPaginatedQuery(db.user, {
  *   cursor: 'abc123',
@@ -232,7 +231,7 @@ export interface CursorPaginatedQueryOptions {
  * ```
  */
 export async function cursorPaginatedQuery<T extends { id: string | number }>(
-  model: PrismaModelDelegate,
+  model: QueryModelDelegate,
   options: CursorPaginatedQueryOptions = {},
 ): Promise<{ data: T[]; nextCursor: string | null; hasMore: boolean }> {
   const {

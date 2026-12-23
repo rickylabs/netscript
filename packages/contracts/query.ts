@@ -3,9 +3,9 @@
  *
  * @example
  * ```typescript
- * import { paginatedQuery, type PrismaModelDelegate } from "@netscript/contracts/query";
+ * import { paginatedQuery, type QueryModelDelegate } from "@netscript/contracts/query";
  *
- * declare const db: { user: PrismaModelDelegate };
+ * declare const db: { user: QueryModelDelegate };
  *
  * const users = await paginatedQuery(db.user, { page: 1, limit: 20 });
  * ```

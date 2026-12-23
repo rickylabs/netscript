@@ -57,7 +57,7 @@ budget for five. Set each PostgreSQL driver's maximum explicitly, keep any minim
 maximum, and budget Redis connections separately. Check peak sessions in `pg_stat_activity`
 during load and restart. Confirm that the relay can still write while HTTP is saturated.
 
-Use `allocateConnections` from `@netscript/database/adapters/postgres` to split this budget.
+Use `allocateConnections` from `@netscript/database` to split this budget.
 For example, with `{ total: 32, web: 4, relays: 1, relayTotal: 2, reserve: 2 }`, each web
 process gets seven slots. Give each process a unique zero-based index and pass
 `limits.limitFor('web', index)` as its pool size. Count a dedicated LISTEN connection in
@@ -65,7 +65,7 @@ the reserve.
 
 ## Compile one service
 
-Run the compiler from the project root after generating any Prisma client. Commit the lockfile
+Run the compiler from the project root. Commit the lockfile
 and declare the permissions the service needs. For a service that listens on a port from
 `PORT` and uses native tracing, run the following command.
 
@@ -187,12 +187,11 @@ spans per sampled request and during idle polling. Check that SQL belongs to the
 under concurrency before relying on those traces.
 
 Verbose tracing is the default. To reduce span volume, set `traceDetail: 'compact'` on
-`withRPC` and `enablePrismaTracing`. Attach each Prisma client with `attachPrismaTracing`
-and await disposal after its last query. Verify that successful empty recovery polls emit
-no spans while failed queries remain visible. Redact `url.full` and `url.query` at the
-collector because native Deno can capture the URL before middleware runs.
+`withRPC`. Verify that successful empty recovery polls emit no spans while failed queries remain
+visible. Redact `url.full` and `url.query` at the collector because native Deno can capture the
+URL before middleware runs.
 
-Prisma tracing accepts `ignoreSpanTypes` for explicit exclusions. Keep SQL and error evidence,
-and check that a filter leaves the expected trace structure. Use full detail when diagnosing a
-missing operation. For rollout and shutdown, see [Deploy a workspace](/orchestration-runtime/how-to/deploy/)
-and [Services and contracts](/services-sdk/services/).
+Keep SQL and error evidence on database telemetry observers (`DbTelemetryPort`), and use full
+detail when diagnosing a missing operation. For rollout and shutdown, see
+[Deploy a workspace](/orchestration-runtime/how-to/deploy/) and
+[Services and contracts](/services-sdk/services/).

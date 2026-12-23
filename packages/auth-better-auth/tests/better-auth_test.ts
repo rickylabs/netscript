@@ -18,9 +18,13 @@ const passthroughPlugin = {
   id: 'netscript-test-plugin',
 } satisfies NonNullable<BetterAuthOptions['plugins']>[number];
 
+const stubSpace: NetscriptBetterAuthOptions['space'] = {
+  descriptor: { id: 'ns_auth', dialect: 'sqlite', schema: {} },
+  execute: () => Promise.resolve(null as never),
+};
+
 const pluginPassthroughAccepted = {
-  prisma: {},
-  provider: 'sqlite',
+  space: stubSpace,
   plugins: [passthroughPlugin],
 } satisfies NetscriptBetterAuthOptions;
 void pluginPassthroughAccepted;
@@ -107,10 +111,9 @@ Deno.test('createBetterAuthAuthenticator emits refreshed cookies from better-aut
   assertEquals(result.responseHeaders, { 'x-auth-refresh': '1' });
 });
 
-Deno.test('createNetscriptBetterAuth wraps better-auth prismaAdapter over a consumer Prisma client', () => {
+Deno.test('createNetscriptBetterAuth wraps better-auth drizzleAdapter over a NetScript space', () => {
   const auth = createNetscriptBetterAuth({
-    prisma: {},
-    provider: 'sqlite',
+    space: stubSpace,
     secret: 'x'.repeat(32),
     advanced: { disableCSRFCheck: true },
   });
@@ -121,30 +124,16 @@ Deno.test('createNetscriptBetterAuth wraps better-auth prismaAdapter over a cons
 
 Deno.test('configureNetscriptBetterAuthOptions forwards dedicated plugins', () => {
   const configured = configureNetscriptBetterAuthOptions({
-    prisma: {},
-    provider: 'sqlite',
+    space: stubSpace,
     plugins: [passthroughPlugin],
   });
 
   assertEquals(configured.plugins, [passthroughPlugin]);
 });
 
-Deno.test('configureNetscriptBetterAuthOptions defaults to namespaced Prisma model names', () => {
+Deno.test('configureNetscriptBetterAuthOptions forwards escape-hatch model overrides', () => {
   const configured = configureNetscriptBetterAuthOptions({
-    prisma: {},
-    provider: 'sqlite',
-  });
-
-  assertEquals(configured.user?.modelName, 'authUser');
-  assertEquals(configured.session?.modelName, 'authSession');
-  assertEquals(configured.account?.modelName, 'authAccount');
-  assertEquals(configured.verification?.modelName, 'authVerification');
-});
-
-Deno.test('configureNetscriptBetterAuthOptions lets escape-hatch model names override defaults', () => {
-  const configured = configureNetscriptBetterAuthOptions({
-    prisma: {},
-    provider: 'sqlite',
+    space: stubSpace,
     betterAuthOptions: {
       user: { modelName: 'ConsumerUser' },
       session: { modelName: 'ConsumerSession' },
@@ -161,8 +150,7 @@ Deno.test('configureNetscriptBetterAuthOptions lets escape-hatch model names ove
 
 Deno.test('configureNetscriptBetterAuthOptions forwards escape-hatch options under NetScript database', () => {
   const configured = configureNetscriptBetterAuthOptions({
-    prisma: {},
-    provider: 'sqlite',
+    space: stubSpace,
     secret: 'explicit-secret',
     baseURL: 'http://explicit.example.test',
     betterAuthOptions: {

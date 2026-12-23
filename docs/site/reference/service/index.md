@@ -82,7 +82,7 @@ const postResponse = await app.fetch(
 | `createHealthHandler` | function | `function createHealthHandler(options?: HealthHandlerOptions): ServiceHandler` | Creates a comprehensive health check handler that runs all checks in parallel. |
 | `createLivenessHandler` | function | `function createLivenessHandler(): ServiceHandler` | Creates a simple liveness check handler. |
 | `createReadinessHandler` | function | `function createReadinessHandler(checks: Array<() => Promise<boolean>>): ServiceHandler` | Creates a readiness check handler that runs multiple async checks. |
-| `healthChecks` | const | `const healthChecks: { database; kv; service; custom }` | Pre-built health checks for common dependencies (`database`, `kv`, `service`, `custom`). `healthChecks.database()` supports both `DbHealthPort.checkHealth()` and legacy `$queryRaw` clients. |
+| `healthChecks` | const | `const healthChecks: { database; kv; service; custom }` | Pre-built health checks for common dependencies (`database`, `kv`, `service`, `custom`). `healthChecks.database()` checks `DbHealthPort.checkHealth()`. |
 | `HEALTH_STATUS` | const | `const HEALTH_STATUS: { healthy; degraded; unhealthy }` | Health status values emitted by service health handlers. |
 
 ### Database execution context
@@ -93,8 +93,8 @@ Call `ServiceBuilder.withDbExecutionContext(resolver)` or set `dbExecutionContex
 invocation across HTTP OpenAPI, HTTP RPC, and in-process `createRouterClient` calls. Nested calls
 with identical context reuse the active binding; mismatched nested identities fail closed with
 `DbError('db.tx.context_mismatch')`. Detached async-iterator streams drop request identity after
-the procedure returns. `StartedService.stop()` closes attached databases via `close()`,
-`[Symbol.asyncDispose]()`, or legacy `$disconnect()`.
+the procedure returns. `StartedService.stop()` closes attached databases via `close()` or
+`[Symbol.asyncDispose]()`.
 
 ## RPC, OpenAPI, and docs handlers
 
@@ -824,14 +824,12 @@ Uncertain settlement errors surface without a speculative release. Optional C4-c
 selects finite command attributes and preserves deferred/producer propagation without raw identity
 attributes. The database owns leases; no second relay, queue or runtime DDL is introduced.
 
-The sagas plugin contributes the Prisma command outbox model and its reviewed SQL constraints.
-Apply the normal application migration after installation. For bounded maintenance, the PostgreSQL
-relay store exposes `pruneSettled`; the composed saga API also prunes atomic replay keys according
-to terminal completion and the saga group's completed-retention window (default seven days).
-Pending work, leases and active saga markers survive; eligibility is rechecked at deletion.
-See [outbox retention](../database/index.md#bounded-outbox-retention) and the
-[Prisma saga retention recipe](../plugin-sagas-core/index.md#installed-outbox-schema-and-postgresql-retention)
-for migration, policies and persisted cursor examples.
+The sagas plugin ships the command outbox table and its reviewed SQL constraints inside the
+`ns_sagas` Drizzle space. Apply database migrations through `netscript db migrate`. For bounded
+maintenance, the PostgreSQL relay store exposes `pruneSettled`; pending work, leases, and active
+saga markers survive, and eligibility is rechecked at deletion. See
+[outbox retention](../database/index.md#bounded-outbox-retention) for policies and persisted cursor
+usage.
 
 
 | Symbol | Kind | Signature | Description |

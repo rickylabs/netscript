@@ -19,7 +19,7 @@ The verdict is one of:
   inside a doctrine-aligned skeleton is faster than refactoring.
 - **Defer** — the package is barely used; verdict pending real use.
 
-Measured 2026-12-22. A row is a top-level directory with a named `deno.json`; nested workspaces are
+Measured 2026-12-23. A row is a top-level directory with a named `deno.json`; nested workspaces are
 not separate units. Paths, rather than remembered package names, are the executable denominator.
 
 | Path | Package | Archetype | Verdict | Headline action |
@@ -35,7 +35,7 @@ not separate units. Paths, rather than remembered package names, are the executa
 | `packages/config` | `@netscript/config` | 1 | Keep | Keep schemas and project configuration contracts cohesive. |
 | `packages/contracts` | `@netscript/contracts` | 1 | Keep | Keep contract primitives free of runtime ownership. |
 | `packages/cron` | `@netscript/cron` | 2 | Keep | Preserve the runtime-agnostic scheduling seam. |
-| `packages/database` | `@netscript/database` | 2 | Refactor | Split the adapter into narrow ports in W1 and remove the legacy contract in W9. |
+| `packages/database` | `@netscript/database` | 2 | Keep | Preserve narrow database ports, browser-safe contracts, transaction scopes, connection-string parsers, `pg-fast`, and PostgreSQL command stores. |
 | `packages/database-drizzle` | `@netscript/database-drizzle` | 2 | Keep | Compose spaces and implement shared Drizzle policy behind the database ports. |
 | `packages/database-drizzle-mssql` | `@netscript/database-drizzle-mssql` | 2 | Keep | Implement the SQL Server 2022+ `node-mssql` wire adapter, `mssqlSchema` isolation, `sp_getapplock` migrations, `UPDLOCK`/`READPAST`, and test kit. |
 | `packages/database-drizzle-mysql` | `@netscript/database-drizzle-mysql` | 2 | Keep | Implement the MySQL 8.0/8.4 `mysql2` wire adapter, space prefixing, `GET_LOCK` pending-step recovery migrations, `SKIP LOCKED`, and test kit. |
@@ -63,7 +63,6 @@ not separate units. Paths, rather than remembered package names, are the executa
 | `packages/plugin-streams-core` | `@netscript/plugin-streams-core` | 3 | Keep | Preserve producer, schema, telemetry, and diagnostics seams. |
 | `packages/plugin-triggers-core` | `@netscript/plugin-triggers-core` | 3 | Keep | Preserve trigger DSL/runtime ports and adapters. |
 | `packages/plugin-workers-core` | `@netscript/plugin-workers-core` | 3 | Refactor | Reduce contract/domain cardinality without moving conventions into the plugin. |
-| `packages/prisma-adapter-mysql` | `@netscript/prisma-adapter-mysql` | 2 | Defer | Scheduled for W9 removal, superseded by `@netscript/database-drizzle-mysql`. |
 | `packages/push-fcm` | `@netscript/push-fcm` | 2 | Keep | Keep FCM HTTP v1 RS256 OAuth2 transport behind `PushProviderAdapter` with zero npm runtime deps. |
 | `packages/push-webpush` | `@netscript/push-webpush` | 2 | Keep | Keep RFC 8030/8291/8292 Web Push crypto & transport behind `PushProviderAdapter` with zero npm runtime deps. |
 | `packages/queue` | `@netscript/queue` | 2 | Keep | Preserve the provider-neutral queue abstraction. |
@@ -105,11 +104,15 @@ with `git rev-parse --is-shallow-repository`; when it reports `true`, use the Gi
   package`). Both commits are canonical ancestors of `main`.
 - `plugins/hello-world` is absent from every reachable commit, with no successor and no
   supersession record in `arch-debt.md`.
+- `@netscript/prisma-adapter-mysql` (`packages/prisma-adapter-mysql`) existed in this repository's
+  reachable history. It was added at `0ef13de359b1eb1cdd653ab4400ae57fd19644f6` (2026-06-05) and
+  deleted on 2026-12-23 in RFC 0019 W9c (`#2799`, PR `#3238`), superseded by
+  `@netscript/database-drizzle-mysql` (`packages/database-drizzle-mysql`).
 
 ## Doctrine gate coverage
 
 Both `deno task arch:check` and `deno task arch:check:repo` iterate `discoverDoctrineRoots()` and
-therefore gate exactly the 55 paths in the verdict table above. The nested `packages/cli/e2e`
+therefore gate exactly the 54 paths in the verdict table above. The nested `packages/cli/e2e`
 workspace is intentionally outside that set: it is the CLI's end-to-end harness, not a top-level
 published doctrine unit. See the corresponding [F-19 exclusion](./09-anti-patterns-and-fitness-functions.md#f-19-scoped-source-gate-runners).
 
@@ -119,14 +122,14 @@ debt does not reopen the package's current Keep verdict. The closing gate is
 `deno task doc:lint --root packages/fresh` returning zero route-entrypoint diagnostics without
 restoring compatibility casts or adding scanner allowances.
 
-RFC 0019 adds verdict rows only when each package manifest lands
-(core W2, PostgreSQL W3, remaining engines W7). W9 moves the MySQL
-Prisma adapter row to removed-row provenance on deletion.
+RFC 0019 added the six Drizzle database package verdict rows as each manifest landed (core W2,
+PostgreSQL W3, remaining engines W7), moved `@netscript/prisma-adapter-mysql` to removed-row
+provenance on deletion in W9c, and closed the `packages/database` Refactor verdict.
 
 ## Open verdict remediations
 
-The current denominator carries six Refactor rows: `packages/database`, `packages/kv`,
-`packages/plugin-workers-core`, `packages/service`, `plugins/triggers`, and `plugins/workers`.
+The current denominator carries five Refactor rows: `packages/kv`, `packages/plugin-workers-core`,
+`packages/service`, `plugins/triggers`, and `plugins/workers`.
 Their implementation belongs to separate slices; this measurement does not perform them.
 
 ## What the next engineering reference must contain

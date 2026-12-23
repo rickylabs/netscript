@@ -1,6 +1,6 @@
 import { assert, assertEquals, assertMatch, assertRejects } from '@std/assert';
 import { join } from '@std/path';
-import { prepareLockedFixture } from './locked-fixture.ts';
+import { prepareLockedFixture, qualifyNpmSection } from './locked-fixture.ts';
 
 Deno.test('isolated fixtures preserve the committed graph and reject resolution drift', async () => {
   const repositoryLock = new URL('../../../deno.lock', import.meta.url);
@@ -119,9 +119,9 @@ Deno.test('open-ended instrumentation stays on its recorded compatible release',
   }
 });
 
-Deno.test('a dotenv 16 consumer remains on a compatible recorded version', async () => {
+Deno.test('a reference lockfile consumer remains on a compatible recorded version', async () => {
   const reference = new URL(
-    '../../../packages/cli/tests/fixtures/postgres-normalizer/deno.lock',
+    '../../../packages/fresh-ui/deno.lock',
     import.meta.url,
   );
   const original = await Deno.readTextFile(reference);
@@ -130,42 +130,41 @@ Deno.test('a dotenv 16 consumer remains on a compatible recorded version', async
     await Deno.writeTextFile(
       `${directory}/deno.json`,
       JSON.stringify({
-        imports: { dotenv: 'npm:dotenv@^16.4.7' },
+        imports: { clsx: 'npm:clsx@^2.0.0' },
       }),
     );
     await prepareLockedFixture(directory, [], reference);
     const config = JSON.parse(await Deno.readTextFile(`${directory}/deno.json`));
-    assertEquals(config.imports.dotenv, 'npm:dotenv@16.6.1');
+    assertMatch(config.imports.clsx, /^npm:clsx@2\./);
+    const pinnedVersion = config.imports.clsx.slice('npm:clsx@'.length);
     const lock = JSON.parse(await Deno.readTextFile(`${directory}/deno.lock`));
-    assertEquals(lock.specifiers['npm:dotenv@16.6.1'], '16.6.1');
+    assertEquals(lock.specifiers[`npm:clsx@${pinnedVersion}`], pinnedVersion);
   } finally {
     assertEquals(await Deno.readTextFile(reference), original);
     await Deno.remove(directory, { recursive: true });
   }
 });
 
-Deno.test('merging locks preserves source-local bare npm edges across conflicting major versions', async () => {
-  const reference = new URL(
-    '../../../packages/cli/tests/fixtures/postgres-normalizer/deno.lock',
-    import.meta.url,
-  );
-  const original = await Deno.readTextFile(reference);
-  const directory = await Deno.makeTempDir();
-  try {
-    await Deno.writeTextFile(
-      `${directory}/deno.json`,
-      JSON.stringify({
-        imports: { '@prisma/config': 'npm:@prisma/config@^7.10.1' },
-      }),
-    );
-    await prepareLockedFixture(directory, [], reference);
-    const lock = JSON.parse(await Deno.readTextFile(`${directory}/deno.lock`));
-    const prismaConfigDeps: string[] = lock.npm['@prisma/config@7.10.1']?.dependencies ?? [];
-    assert(prismaConfigDeps.includes('effect@3.20.0'));
-    assert(!prismaConfigDeps.includes('effect@4.2.1'));
-    assert(lock.npm['effect@3.20.0'] !== undefined);
-  } finally {
-    assertEquals(await Deno.readTextFile(reference), original);
-    await Deno.remove(directory, { recursive: true });
-  }
+Deno.test('merging locks preserves source-local bare npm edges across conflicting major versions', () => {
+  const rootNpm = qualifyNpmSection({
+    'effect@4.2.1': { integrity: 'sha512-root-effect' },
+    '@effect/sql-pg@4.2.1': {
+      integrity: 'sha512-root-sql',
+      dependencies: ['effect'],
+    },
+  });
+  const fixtureNpm = qualifyNpmSection({
+    'effect@3.20.0': { integrity: 'sha512-fixture-effect' },
+    'legacy-fixture-consumer@1.0.0': {
+      integrity: 'sha512-fixture-consumer',
+      dependencies: ['effect'],
+    },
+  });
+  const merged = { ...rootNpm, ...fixtureNpm };
+  const consumerDeps: readonly string[] = merged['legacy-fixture-consumer@1.0.0']?.dependencies ??
+    [];
+  assert(consumerDeps.includes('effect@3.20.0'));
+  assert(!consumerDeps.includes('effect@4.2.1'));
+  assert(merged['effect@3.20.0'] !== undefined);
+  assert(merged['@effect/sql-pg@4.2.1']?.dependencies?.includes('effect@4.2.1'));
 });

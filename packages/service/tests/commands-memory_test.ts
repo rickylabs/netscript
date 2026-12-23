@@ -62,7 +62,7 @@ async function writeAll(transaction: CommandTransaction<MemoryCommandBusiness>):
   });
 }
 
-type RootMethods = '$connect' | '$disconnect' | '$transaction' | 'transaction' | 'snapshot';
+type RootMethods = 'close' | 'withSpaces' | 'spaces' | 'transaction' | 'snapshot';
 type AssertFalse<T extends false> = T;
 /** Compile-time port conformance: no root operation in the concrete business handle. */
 export type BoundBusinessOnly = AssertFalse<

@@ -1,8 +1,7 @@
 /**
  * PostgreSQL 18 Drizzle schema for the `ns_sagas` plugin space.
  *
- * Replaces `sagas.prisma` and the three `.migration.sql` sidecar workarounds
- * with native Drizzle `check(...)` constraints, partial index predicates, and
+ * Uses native Drizzle `check(...)` constraints, partial index predicates, and
  * GIN indexing on `tags`.
  *
  * @module

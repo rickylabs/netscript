@@ -102,8 +102,6 @@ export interface InstallSpec {
   readonly starterResources: readonly InstallStarterResource[];
   /** Optional runtime configuration keys the host should wire. */
   readonly configParams?: readonly string[];
-  /** Optional Prisma or schema contract path contributed by the plugin. */
-  readonly prismaContract?: string;
   /** Optional compiled Drizzle database space ID contributed by the plugin. */
   readonly databaseSpaceId?: string;
   /** Optional module path for generated host wiring. */

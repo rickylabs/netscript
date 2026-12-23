@@ -4,16 +4,15 @@
  * @example
  * ```ts
  * import {
- *   type BetterAuthPrismaClient,
  *   createBetterAuthBackend,
  *   createNetscriptBetterAuth,
+ *   type NetscriptBetterAuthOptions,
  * } from '@netscript/auth-better-auth';
  *
- * declare const prisma: BetterAuthPrismaClient;
+ * declare const space: NetscriptBetterAuthOptions['space'];
  *
  * const auth = createNetscriptBetterAuth({
- *   prisma,
- *   provider: 'postgresql',
+ *   space,
  *   secret: Deno.env.get('BETTER_AUTH_SECRET')!,
  * });
  * const backend = createBetterAuthBackend({
@@ -30,8 +29,6 @@ export {
   type BetterAuthDrizzleConfig,
   type BetterAuthGetSessionInput,
   type BetterAuthInstance,
-  type BetterAuthPrismaClient,
-  type BetterAuthPrismaProvider,
   betterAuthProvider,
   type BetterAuthRevokeSessionsInput,
   type BetterAuthSessionLookupResponse,

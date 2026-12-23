@@ -43,8 +43,6 @@ export interface VerifiableContributions {
   readonly telemetry?: readonly VerifiableNamedContribution[];
   /** Runtime config topic contributions. */
   readonly runtimeConfigTopics?: readonly VerifiableRuntimeConfigContribution[];
-  /** Database schema contributions. */
-  readonly databaseSchemas?: readonly VerifiableDbSchemaContribution[];
   /** Compiled Drizzle database space contributions. */
   readonly databaseSpaces?: readonly VerifiableDatabaseSpaceContribution[];
   /** Contract version contributions. */
@@ -77,14 +75,6 @@ export interface VerifiableRuntimeConfigContribution {
   readonly name?: string;
   /** Optional JSON schema module path. */
   readonly schemaPath?: string;
-}
-
-/** Database schema contribution (fields optional for structural assignability). */
-export interface VerifiableDbSchemaContribution {
-  /** Schema file path. */
-  readonly path?: string;
-  /** Database engine identifier. */
-  readonly engine?: string;
 }
 
 /** Database space contribution (fields optional for structural assignability). */
@@ -139,16 +129,6 @@ export interface ExpectedNamed {
   /** Expected contribution name. */
   readonly name: string;
   /** Finding emitted when no matching contribution is found. */
-  readonly message: string;
-}
-
-/** Expected database schema contribution, matched by path and engine. */
-export interface ExpectedDbSchema {
-  /** Expected schema file path. */
-  readonly path: string;
-  /** Expected database engine identifier. */
-  readonly engine: string;
-  /** Finding emitted when no matching schema contribution is found. */
   readonly message: string;
 }
 
@@ -248,8 +228,6 @@ export interface PluginExpectations {
   readonly telemetry?: readonly ExpectedNamed[];
   /** Expected runtime config topic contributions. */
   readonly runtimeConfigTopics?: readonly ExpectedRuntimeConfigTopic[];
-  /** Expected database schema contributions. */
-  readonly databaseSchemas?: readonly ExpectedDbSchema[];
   /** Expected database space contributions. */
   readonly databaseSpaces?: readonly ExpectedDatabaseSpace[];
   /** Expected contract version contributions. */
@@ -367,14 +345,6 @@ export function verifyPlugin(
       }
       return true;
     });
-    if (!matched) findings.push(expected.message);
-  }
-
-  for (const expected of expectations.databaseSchemas ?? []) {
-    const schemas = contributions.databaseSchemas ?? [];
-    const matched = schemas.some(
-      (schema) => schema.path === expected.path && schema.engine === expected.engine,
-    );
     if (!matched) findings.push(expected.message);
   }
 

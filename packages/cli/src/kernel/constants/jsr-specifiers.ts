@@ -39,7 +39,6 @@ export type NetscriptPackage =
   | 'plugin-sagas-core'
   | 'plugin-triggers'
   | 'plugin-triggers-core'
-  | 'prisma-adapter-mysql'
   | 'runtime-config'
   | 'sdk'
   | 'service'
@@ -97,7 +96,6 @@ export const JSR_SPECIFIERS: Readonly<Record<NetscriptPackage, string>> = {
   'plugin-sagas-core': netscriptJsrSpecifier('plugin-sagas-core'),
   'plugin-triggers': netscriptJsrSpecifier('plugin-triggers'),
   'plugin-triggers-core': netscriptJsrSpecifier('plugin-triggers-core'),
-  'prisma-adapter-mysql': netscriptJsrSpecifier('prisma-adapter-mysql'),
   'runtime-config': netscriptJsrSpecifier('runtime-config'),
   sdk: netscriptJsrSpecifier('sdk'),
   service: netscriptJsrSpecifier('service'),

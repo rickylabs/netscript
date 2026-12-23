@@ -160,10 +160,9 @@ against the manifest schema and freezes it.
 | `.withService(...)` | An oRPC/API service contribution. |
 | `.withBackgroundProcessor(...)` | A worker or saga processor entrypoint. |
 | `.withStreamTopics([...])` | Durable stream topic schemas. |
-| `.withDbSchemas([...])` | Prisma models aggregated at db generate. |
+| `.withDatabaseSpaces([...])` | Drizzle database space contributions (tables and compiled migrations). |
 | `.withContractVersions([...])` | Versioned oRPC contracts. |
 | `.withRuntimeConfigTopics([...])` | Runtime-config schemas. |
-| `.withMigrations([...])` | Database migration contributions. |
 | `.withE2e([...])` | Merge-readiness gates. |
 | `.withDependencies({...})` | Plugins wired ahead of this one. |
 | `.withAspire(modulePath)` | The Aspire contribution module. |

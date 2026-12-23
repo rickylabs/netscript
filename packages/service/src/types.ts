@@ -147,10 +147,10 @@ export interface ShutdownContext {
  *
  * @example
  * ```typescript
- * declare const db: { $disconnect(): Promise<void> };
+ * declare const db: { close(): Promise<void> };
  *
  * const closeDatabase: ShutdownHook = async () => {
- *   await db.$disconnect();
+ *   await db.close();
  * };
  * ```
  */
@@ -396,14 +396,8 @@ export type ServiceErrorHandler = ErrorHandler;
  */
 export type CorsOptions = Parameters<typeof cors>[0];
 
-/** Database client capable of a health-check query. */
-export interface Database {
-  /** Executes a raw SQL template query. */
-  $queryRaw(query: TemplateStringsArray): Promise<unknown>;
-}
-
 /** Health-checkable database handle accepted by service probes and startup checks. */
-export type ServiceHealthDatabase = DbHealthPort | Database;
+export type ServiceHealthDatabase = DbHealthPort;
 
 /** Resolves a trusted {@link DbExecutionContext} from an authenticated principal. */
 export type DbExecutionContextResolver = (

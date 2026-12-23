@@ -4,26 +4,29 @@
 [![CI](https://github.com/rickylabs/netscript/actions/workflows/ci.yml/badge.svg)](https://github.com/rickylabs/netscript/actions/workflows/ci.yml)
 [![Docs](https://img.shields.io/badge/docs-rickylabs.github.io-blue)](https://rickylabs.github.io/netscript/)
 
-**A better-auth backend for NetScript: implements the auth `AuthBackendPort` over a consumer-owned
-Prisma client, mapping better-auth sessions to NetScript principals without owning your database.**
+**A better-auth backend for NetScript: implements the auth `AuthBackendPort` over a Drizzle
+`ns_auth` database space, mapping better-auth sessions to NetScript principals without owning your
+database.**
 
 [better-auth](https://better-auth.com/) gives you a full authentication server — email/password,
 social sign-in, organizations, plugins — but a NetScript service authorizes against one thing: a
 `Principal`. This package is the bridge. `createNetscriptBetterAuth` builds a better-auth instance
-over the Prisma client you already own, and `createBetterAuthBackend` wraps it as the standard
-`AuthBackendPort` that NetScript services consume, so every request resolves to a principal with
-`subject`, `scopes`, `roles`, and claims — regardless of how the user signed in.
+over your compiled `ns_auth` Drizzle space handle, and `createBetterAuthBackend` wraps it as the
+standard `AuthBackendPort` that NetScript services consume, so every request resolves to a principal
+with `subject`, `scopes`, `roles`, and claims — regardless of how the user signed in.
 
-The database boundary is deliberate: better-auth's Prisma adapter runs over **your** client, so this
-package never depends on `@netscript/database` and never competes with your migrations.
+The database boundary is deliberate: every query executes through **your** `ns_auth` space handle,
+preserving NetScript's hooks, telemetry, and sanitized `DbError` boundary without competing with
+your migrations.
 
 ## Why teams use it
 
 - **Standard backend port** — `createBetterAuthBackend` returns a pure `AuthBackendPort` named
   `better-auth`: provider registry, session lookup, backend-owned session-token crypto, and
   principal mapping behind one interface.
-- **Consumer-owned Prisma** — `createNetscriptBetterAuth` configures better-auth's first-party
-  Prisma adapter over a client you supply; the package brings no database of its own.
+- **Consumer-owned Drizzle space** — `createNetscriptBetterAuth` configures better-auth's Drizzle
+  adapter over the `ns_auth` space handle you supply across PostgreSQL, MySQL, SQL Server, SQLite,
+  and Turso.
 - **Faithful principal mapping** — better-auth sessions map to a NetScript `Principal` with
   `subject`, `scopes`, `roles`, and camelCase `organizationId`/`sessionId` claims, forwarding any
   `Set-Cookie` refresh through `AuthnResult.setCookies`.
@@ -44,19 +47,22 @@ the pre-release line.
 
 ## Quick example
 
-Prerequisites: a database with the better-auth schema applied, a generated Prisma client for it, and
+Prerequisites: a database with the `ns_auth` Drizzle space applied and
 `BETTER_AUTH_SECRET` / `BETTER_AUTH_URL` in the environment.
 
 ```typescript
-import { createBetterAuthBackend, createNetscriptBetterAuth } from '@netscript/auth-better-auth';
+import {
+  createBetterAuthBackend,
+  createNetscriptBetterAuth,
+  type NetscriptBetterAuthOptions,
+} from '@netscript/auth-better-auth';
 
-// Your generated Prisma client, with the better-auth schema applied.
-declare const prisma: Record<string, unknown>;
+// Your Drizzle `ns_auth` space handle from `@database`.
+declare const space: NetscriptBetterAuthOptions['space'];
 
-// 1. Build a better-auth instance over your own Prisma client.
+// 1. Build a better-auth instance over your Drizzle space handle.
 const auth = createNetscriptBetterAuth({
-  prisma,
-  provider: 'postgresql',
+  space,
   secret: Deno.env.get('BETTER_AUTH_SECRET')!,
   baseURL: Deno.env.get('BETTER_AUTH_URL')!,
 });
@@ -77,7 +83,7 @@ const backend = createBetterAuthBackend({
 
 | Symbol                                                   | What it gives you                                          |
 | -------------------------------------------------------- | ---------------------------------------------------------- |
-| `createNetscriptBetterAuth`                              | A better-auth instance over your Prisma client             |
+| `createNetscriptBetterAuth`                              | A better-auth instance over your Drizzle `ns_auth` space   |
 | `createBetterAuthBackend`                                | The full `AuthBackendPort` for NetScript services          |
 | `createBetterAuthAuthenticator`                          | The request authenticator alone, when the port is too much |
 | `AuthBackendOperationUnsupportedError`                   | Raised for flows better-auth owns (create/refresh/revoke)  |
@@ -101,8 +107,8 @@ The always-current symbol list is
 ## Compatibility
 
 Designed for Deno; needs `--allow-env` for secrets and `--allow-net` for database access through
-your Prisma client. Requires a better-auth-compatible database schema — see the better-auth
-documentation for migrations.
+your Drizzle space handle. Requires the `ns_auth` Drizzle space migrations applied — see the
+`@netscript/plugin-auth` documentation for setup.
 
 ## License
 

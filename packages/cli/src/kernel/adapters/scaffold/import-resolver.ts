@@ -49,9 +49,6 @@ const PACKAGE_TO_JSR: Record<string, string> = {
     `${JSR_SPECIFIERS.database}/connection-strings/mysql`,
   [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_CONNECTION_STRINGS_MSSQL]:
     `${JSR_SPECIFIERS.database}/connection-strings/mssql`,
-  [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_SCRIPTS]: `${JSR_SPECIFIERS.database}/scripts`,
-  [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_TESTING]: `${JSR_SPECIFIERS.database}/testing`,
-  [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_TRACING]: `${JSR_SPECIFIERS.database}/tracing`,
   [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_DRIZZLE]: JSR_SPECIFIERS['database-drizzle'],
   [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_DRIZZLE_MIGRATIONS]: `${
     JSR_SPECIFIERS['database-drizzle']
@@ -168,7 +165,6 @@ const PACKAGE_TO_JSR: Record<string, string> = {
   [SCAFFOLD_PACKAGES.NETSCRIPT_PLUGIN_TRIGGERS_CORE_RUNTIME]: `${
     JSR_SPECIFIERS['plugin-triggers-core']
   }/runtime`,
-  [SCAFFOLD_PACKAGES.NETSCRIPT_PRISMA_ADAPTER_MYSQL]: JSR_SPECIFIERS['prisma-adapter-mysql'],
   [SCAFFOLD_PACKAGES.NETSCRIPT_ASPIRE]: JSR_SPECIFIERS.aspire,
   [SCAFFOLD_PACKAGES.NETSCRIPT_ASPIRE_CONFIG]: `${JSR_SPECIFIERS.aspire}/config`,
   [SCAFFOLD_PACKAGES.NETSCRIPT_ASPIRE_CONSTANTS]: `${JSR_SPECIFIERS.aspire}/constants`,
@@ -222,9 +218,6 @@ const PACKAGE_TO_LOCAL_PATH: Readonly<Record<string, string>> = {
     'packages/database/connection-strings/mysql.ts',
   [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_CONNECTION_STRINGS_MSSQL]:
     'packages/database/connection-strings/mssql.ts',
-  [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_SCRIPTS]: 'packages/database/scripts/mod.ts',
-  [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_TESTING]: 'packages/database/testing/mod.ts',
-  [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_TRACING]: 'packages/database/prisma-tracing.ts',
   [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_DRIZZLE]: 'packages/database-drizzle/mod.ts',
   [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_DRIZZLE_MIGRATIONS]:
     'packages/database-drizzle/src/migrations/mod.ts',
@@ -306,7 +299,6 @@ const PACKAGE_TO_LOCAL_PATH: Readonly<Record<string, string>> = {
     'packages/plugin-triggers-core/src/ports/mod.ts',
   [SCAFFOLD_PACKAGES.NETSCRIPT_PLUGIN_TRIGGERS_CORE_RUNTIME]:
     'packages/plugin-triggers-core/src/runtime/mod.ts',
-  [SCAFFOLD_PACKAGES.NETSCRIPT_PRISMA_ADAPTER_MYSQL]: 'packages/prisma-adapter-mysql/src/mod.ts',
   [SCAFFOLD_PACKAGES.NETSCRIPT_ASPIRE]: 'packages/aspire/mod.ts',
   [SCAFFOLD_PACKAGES.NETSCRIPT_ASPIRE_CONFIG]: 'packages/aspire/config.ts',
   [SCAFFOLD_PACKAGES.NETSCRIPT_ASPIRE_CONSTANTS]: 'packages/aspire/constants.ts',

@@ -22,7 +22,7 @@ for (
     [
       'database',
       healthChecks.database(
-        { $queryRaw: () => Promise.reject(new Error('unused database invoked')) },
+        { checkHealth: () => Promise.reject(new Error('unused database invoked')) },
         { configured: false },
       ),
     ],

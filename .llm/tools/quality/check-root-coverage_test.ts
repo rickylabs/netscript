@@ -143,9 +143,9 @@ Deno.test('live repository census and configured task coverage stay explicit', a
   const report = await checkRootCoverage();
 
   assertEquals(report.census, {
-    workspaceMembers: 57,
-    membersInsideBoundary: 56,
-    publishableMembersInsideBoundary: 54,
+    workspaceMembers: 56,
+    membersInsideBoundary: 55,
+    publishableMembersInsideBoundary: 53,
   });
   assert(report.publishableMembers.includes('packages/database-drizzle'));
   assert(report.publishableMembers.includes('packages/database-drizzle-mssql'));

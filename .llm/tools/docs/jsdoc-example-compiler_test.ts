@@ -81,7 +81,7 @@ function analysis(blocks: JsdocExampleBlock[]): JsdocExampleAnalysis {
 
 Deno.test('published-only workspace resolver excludes publish:false members', async () => {
   const surface = await resolveWorkspaceSurface(repositoryRoot, {}, { publishedOnly: true });
-  assertEquals(surface.memberCount, 54);
+  assertEquals(surface.memberCount, 53);
   const packages = toFileUrl(join(repositoryRoot, 'packages')).href;
   assertEquals(
     surface.imports['@netscript/database-drizzle'],
@@ -594,13 +594,13 @@ Deno.test('an example using a value documented elsewhere, without importing it, 
 });
 
 Deno.test('published API type errors reject the gate without a deferred allowance', async () => {
-  const api = owner('buildPrismaWhere', 'value', '@netscript/contracts/query');
+  const api = owner('buildFilterWhere', 'value', '@netscript/contracts/query');
   const result = await compileJsdocExamples(
     analysis([
       block(
         api,
         `const filters = [{ field: 'status', operator: 'equals', value: 'active' }];
-buildPrismaWhere(filters);`,
+buildFilterWhere(filters);`,
         1,
       ),
       block(
@@ -613,7 +613,7 @@ console.log(info.capabilities.length);`,
       block(api, 'const illustrative = { value: ... };', 4),
       block(
         api,
-        `buildPrismaWhere([{ field: 'status', operator: 'equals', value: 'active' }]);`,
+        `buildFilterWhere([{ field: 'status', operator: 'equals', value: 'active' }]);`,
         5,
       ),
     ]),

@@ -50,7 +50,7 @@ export const adminHandlers: WorkersHandlers<
     for (const execution of executions) {
       try {
         console.warn(
-          '[Workers] Job execution archiving skipped - JobExecutionHistory table not available in Prisma client',
+          '[Workers] Job execution archiving skipped - JobExecutionHistory table not available in database client',
         );
 
         archived++;

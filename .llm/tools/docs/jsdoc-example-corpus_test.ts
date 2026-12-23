@@ -23,9 +23,6 @@ const signatureExamples = [
   ['packages/config/define-config.ts', 'defineConfig'],
   ['packages/config/define-config.ts', 'defineConfigAsync'],
   ['packages/config/loader.ts', 'loadConfig'],
-  ['packages/database/adapters/mssql.adapter.ts', 'getMssqlConfig'],
-  ['packages/database/adapters/mysql.adapter.ts', 'getMysqlConfig'],
-  ['packages/database/extensions/sql-json.extension.ts', 'JsonField'],
   ['packages/fresh/src/application/route/types.ts', 'InferRoutePatternPath'],
   ['packages/kv/types/kv-store.ts', 'KvStore'],
   [

@@ -156,92 +156,56 @@ database. The models land under `database/postgres/schema/plugins/<plugin>/` and
 > [!NOTE]
 > Run the auth migration only when `NETSCRIPT_AUTH_BACKEND` selects the better-auth backend. The
 > default kv-oauth backend keeps sessions in KV and WorkOS is stateless (sealed cookie), so neither
-> depends on the `auth.prisma` tables.
+> depends on the `ns_auth` Drizzle space tables.
 
-## Driver adapters
+## Dialect adapters
 
-Prisma 7 talks to the database through a **driver adapter**. NetScript wraps each driver in a small
-`DatabaseAdapter` that gives every backend the same lifecycle surface: `getDriverAdapter` →
-`setClient` → `connect` / `disconnect` / `healthCheck` / `getStatus`. Postgres lives in the
-`@netscript/database/adapters` barrel. The SQL Server and MySQL adapters are sub-exports, so a
-Postgres-only app never loads their heavier drivers; MySQL runs on the native-Deno
-[`@netscript/prisma-adapter-mysql`](/reference/prisma-adapter-mysql/) driver. You can target or add a
-second engine without changing how your code consumes the client.
-
-Every adapter accepts the shared `DatabaseConnectionOptions` from `@netscript/database/ports`: either a
-`connectionString` or the structured `host` / `port` / `database` / `username` / `password` / `ssl` /
-`poolSize` / `timeout` parts, plus a few engine-specific extras.
+NetScript composes SQL databases through narrow ports (`DbConnectionPort`, `TransactionPort`,
+`DbHealthPort`, `MigrationPort`, `SeedPort`, `DbTelemetryPort`) from `@netscript/database/ports`,
+backed by Drizzle ORM v1 spaces (`@netscript/database-drizzle`) and five per-dialect packages:
 
 {{ comp.apiTable({
-  caption: "Driver adapters (each implements DatabaseAdapter)",
+  caption: "Drizzle dialect adapter packages",
   rows: [
-    { name: "adapters/postgres", type: "createPostgresAdapter(opts)", desc: "PostgreSQL via @prisma/adapter-pg. Re-exported from the @netscript/database/adapters barrel. PostgresConnectionOptions adds schema and applicationName. Builds a connection string under the hood." },
-    { name: "adapters/mssql", type: "createMssqlAdapter(opts)", desc: "SQL Server via @prisma/adapter-mssql. Import from @netscript/database/adapters/mssql (sub-export — NOT in the barrel). MssqlConnectionOptions adds instanceName, trustServerCertificate, encrypt, integratedSecurity, applicationName, connectTimeout, requestTimeout. Accepts ADO.NET-style connection strings." },
-    { name: "adapters/mysql", type: "createMysqlAdapter(opts)", desc: "MySQL 8.x / MariaDB via @netscript/prisma-adapter-mysql (a native-Deno driver). Import from @netscript/database/adapters/mysql (sub-export). MysqlConnectionOptions adds charset, timezone, connectionLimit, multipleStatements." }
+    { name: "@netscript/database-drizzle-postgres", type: "defineDatabase / defineAppDatabase + postgres({ connection })", desc: "PostgreSQL 18 pure-TS adapter with three-principal RLS, schema isolation, advisory-lock migrations, and test kit." },
+    { name: "@netscript/database-drizzle-mysql", type: "defineDatabase / defineAppDatabase + mysql({ connection })", desc: "MySQL 8.0 / 8.4 adapter over mysql2 with table-prefix space isolation, GET_LOCK migrations, and test kit." },
+    { name: "@netscript/database-drizzle-mssql", type: "defineDatabase / defineAppDatabase + mssql({ connection })", desc: "SQL Server 2022+ adapter over node-mssql with mssqlSchema isolation, sp_getapplock migrations, and test kit." },
+    { name: "@netscript/database-drizzle-sqlite", type: "defineDatabase / defineAppDatabase + sqlite({ connection })", desc: "Zero-FFI node:sqlite adapter with serialized async transactions, space prefixing, migrations, and test kit." },
+    { name: "@netscript/database-drizzle-turso", type: "defineDatabase / defineAppDatabase + turso({ mode, connection })", desc: "Turso Local (multiprocess_wal), Sync, and zero-FFI External adapter with space prefixing, migrations, and test kit." }
   ]
 }) }}
 
 {{ comp.apiTable({
-  caption: "DatabaseAdapter surface (every adapter)",
+  caption: "Narrow port surface (@netscript/database/ports)",
   rows: [
-    { name: "provider", type: "'postgres' | 'mssql' | 'mysql'", desc: "Readonly provider identity used in status reporting." },
-    { name: "getDriverAdapter()", type: "→ driver adapter", desc: "Returns the Prisma driver adapter to pass as `new PrismaClient({ adapter })`. Lazily constructs it from the options." },
-    { name: "setClient(client)", type: "(client) => void", desc: "Hand the constructed PrismaClient back to the adapter so connect / health / raw calls have a client to use." },
-    { name: "getClient()", type: "→ PrismaClient", desc: "Return the configured Prisma client. Throws if setClient() has not been called." },
-    { name: "connect() / disconnect()", type: "→ Promise<void>", desc: "Explicit $connect / $disconnect. Prisma auto-connects on first query, so these are optional." },
-    { name: "healthCheck()", type: "→ Promise<boolean>", desc: "Lightweight `SELECT 1` probe; true when the connection answers." },
-    { name: "getStatus()", type: "→ Promise<DatabaseConnectionStatus>", desc: "Snapshot: { connected, provider, database, host, lastConnected, error }." },
-    { name: "executeRaw() / executeRawUnsafe()", type: "(query, ...params) => Promise<T>", desc: "Raw query escape hatches routed through the configured client." }
+    { name: "DbConnectionPort", type: "target / capabilities / close()", desc: "Exposes target identity, capabilities property, and deterministic connection teardown (close() and Symbol.asyncDispose)." },
+    { name: "TransactionPort", type: "transaction(fn, opts?)", desc: "Runs a callback inside a scoped DbTransactionHandle that fails closed on cross-scope or post-commit reuse." },
+    { name: "DbHealthPort", type: "checkHealth(opts?)", desc: "Bounded readiness probe returning { target, healthy, durationMs?, code? } (code is present only when unhealthy)." },
+    { name: "MigrationPort", type: "plan() / apply() / verifyNoDrift()", desc: "Plans, applies, and drift-checks compiled Drizzle space migrations under per-engine distributed locks." },
+    { name: "SeedPort", type: "seed(target, spaceIds?, options?)", desc: "Runs idempotent space seed jobs in topological dependency order and reports applied/skipped receipts." },
+    { name: "DbTelemetryPort", type: "snapshotMetrics()", desc: "Exposes aggregate query counts, latency measurements, and failure counters without exporting raw SQL or values." }
   ]
 }) }}
 
-The adapter does not own the `PrismaClient`. You pass `getDriverAdapter()` to
-`new PrismaClient({ adapter })`, then hand the client back with `adapter.setClient(client)`; only then
-do `getClient()`, `connect()`, `healthCheck()` and `executeRaw()` work.
 [Use a second database](/data-persistence/how-to/use-a-second-database/#connect-an-external-database-by-hand)
-shows the full wiring for MySQL and SQL Server.
+shows how to add or wire a secondary MySQL, SQL Server, SQLite, or Turso datasource.
 
-## Query tracing
+## Query telemetry and tracing
 
-`@netscript/database/tracing` sends Prisma query spans to OpenTelemetry. It replaces
-`@prisma/instrumentation` and avoids the CJS-heavy `@opentelemetry/instrumentation` dependency, which
-breaks Deno bundle and compile. Call `enablePrismaTracing()` **once, before you construct any Prisma
-client**; engine spans then go to your OpenTelemetry tracer with the standard W3C `traceparent`.
-Queries from a client constructed before the call lose their early spans.
-
-{{ comp.apiTable({
-  caption: "@netscript/database/tracing — PrismaTracingConfig + hooks",
-  rows: [
-    { name: "enablePrismaTracing(config?)", type: "(PrismaTracingConfig) => void", desc: "Register the tracing helper. Call once, before creating any PrismaClient." },
-    { name: "config.tracerProvider", type: "PrismaTracingProvider", desc: "Tracer provider to use. Defaults to the globally registered OpenTelemetry provider." },
-    { name: "config.ignoreSpanTypes", type: "(string | RegExp)[]", desc: "Span-name patterns to drop (string match or regex). Defaults to []." },
-    { name: "disablePrismaTracing()", type: "() => void", desc: "Clear the global tracing helper." },
-    { name: "isPrismaTracingEnabled()", type: "() => boolean", desc: "True when a tracing helper is currently registered." },
-    { name: "enableInstrumentation()", type: "() => boolean (@netscript/database)", desc: "Convenience toggle from the package root: enables Prisma OTEL instrumentation only when OTEL_DENO=true; returns whether it was enabled." }
-  ]
-}) }}
-
-{{ comp.tabbedCode({ tabs: [
-  {
-    label: "Enable tracing",
-    lang: "ts",
-    code: "// services/orders/src/tracing.ts\nimport { enablePrismaTracing } from '@netscript/database/tracing';\n\n// Call ONCE, before constructing any PrismaClient. Engine spans then dispatch\n// into the globally registered OpenTelemetry tracer with a W3C traceparent.\nenablePrismaTracing({\n  // tracerProvider defaults to the global provider; override only if you manage\n  // your own. ignoreSpanTypes drops noisy internal spans by name or regex.\n  ignoreSpanTypes: ['prisma:client:serialize', /detect_platform/],\n});\n\n// ... now construct the client (see the adapter example below).\nimport { PrismaClient } from '../database/postgres/schema/.generated/client.server.ts';\nconst prisma = new PrismaClient();"
-  },
-  {
-    label: "Root toggle (OTEL_DENO)",
-    lang: "ts",
-    code: "// Alternatively, gate instrumentation on the OTEL_DENO flag from the package root.\nimport { enableInstrumentation } from '@netscript/database';\n\n// Returns true only when OTEL_DENO=true and wiring succeeded.\nconst tracing = enableInstrumentation();\nconsole.log('prisma tracing on:', tracing);"
-  }
-] }) }}
+Database dialect adapters emit structured query spans and metrics directly through OpenTelemetry
+and `DbTelemetryPort` without needing external instrumentation hooks. Bind request identity at the
+service boundary with `ServiceBuilder.withDbExecutionContext(resolver)` or
+`withDbExecutionContext` from `@netscript/database/runtime` so every SQL query executes under the
+active trace and verified tenant/actor context.
 
 ## A second database
 
 A second datasource, such as a reporting MySQL instance beside the primary Postgres, is a separate
-Prisma schema workspace (for example `database/mysql/schema/`) with its own `generate` output and its
-own migrations. It does not merge into the Postgres aggregation; you generate and migrate each
-datasource on its own. [Use a second database](/data-persistence/how-to/use-a-second-database/) covers
-both ways to add one: scaffolding it with `netscript db add`, or wiring an external database by hand
-with `createMysqlAdapter` or `createMssqlAdapter`.
+Drizzle database workspace (for example `database/mysql/`) with its own `drizzle.config.ts`,
+migrations, and space composition. It does not merge into the Postgres workspace; you plan, check,
+and migrate each datasource on its own. [Use a second database](/data-persistence/how-to/use-a-second-database/)
+covers both ways to add one: scaffolding it with `netscript db add`, or wiring an external database
+by hand with one of the `@netscript/database-drizzle-*` packages.
 
 ## Endpoints & ports
 

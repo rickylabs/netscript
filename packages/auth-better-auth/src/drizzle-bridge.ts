@@ -313,7 +313,7 @@ export function toBetterAuthDrizzleConfig(
   });
 }
 
-/** Runtime type guard distinguishing Drizzle space handles from legacy Prisma clients. */
+/** Runtime type guard verifying that a value matches the Drizzle space handle shape. */
 export function isBetterAuthSpaceHandle(value: unknown): value is BetterAuthSpaceHandleLike {
   if (typeof value !== 'object' || value === null) return false;
   const descriptor = Reflect.get(value, 'descriptor');

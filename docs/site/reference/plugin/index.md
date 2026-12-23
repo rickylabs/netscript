@@ -69,9 +69,7 @@ health surfaces a plugin contributes.
 | `ContractVersionContribution`     | interface  | Contract version contributed by a plugin.                      |
 | `DatabaseSpaceContribution`       | interface  | Compiled Drizzle database space contributed by a plugin.       |
 | `evaluateDatabaseSpaceCondition`  | function   | Evaluate a space contribution's optional `when` guard against resolved config. |
-| `DbSchemaContribution`            | interface  | Database schema file contributed by a plugin.                  |
 | `E2eContribution`                 | interface  | End-to-end test contribution.                                  |
-| `MigrationContribution`           | interface  | Data or schema migration contribution.                         |
 | `RuntimeConfigTopicContribution`  | interface  | Runtime config topic contributed by a plugin.                  |
 | `ServiceContribution`             | interface  | Service contributed by a plugin.                               |
 | `StreamTopicContribution`         | interface  | Stream topic contributed by a plugin.                          |
@@ -109,8 +107,6 @@ Each contribution key has one identity and scope:
 | `cli`                  | each `doctorChecks` entry | root           |
 | `databaseSpaces`       | `id`                      | root           |
 | `contractVersions`     | `version`                 | plugin         |
-| `databaseSchemas`      | `path`                    | plugin         |
-| `migrations`           | `name`                    | plugin         |
 | `aspire`, `doctor`     | the module path           | one per plugin |
 
 Root-scoped identities must be unique across the whole composition. Plugin-scoped identities only
@@ -164,7 +160,7 @@ not in a manifest's `dependencies`.
 
 This entrypoint also re-exports `PluginBuilder`, `ContributionInput`, `DependencyContext`,
 `PluginBuilderState`, `BackgroundProcessorContribution`, `ContractVersionContribution`,
-`DbSchemaContribution`, `E2eContribution`, `MigrationContribution`, `PluginContributions`,
+`DatabaseSpaceContribution`, `E2eContribution`, `PluginContributions`,
 `PluginDependencies`, `PluginLifecycleHooks`, `ContributionAxis`, `PluginContext`, `PluginLogger`,
 `PluginType`, `PluginManifest`, `PluginMetadata`, `PluginMetadataValue`, `PluginManifestParser`,
 `PluginComposition`, `PluginCompositionResult`, `PluginCompositionDiagnostic`,
@@ -180,9 +176,7 @@ This entrypoint also re-exports `PluginBuilder`, `ContributionInput`, `Dependenc
 | `PluginAspireContribution`              | class      | Base class for Aspire contribution implementations.                                 |
 | `PluginBackgroundProcessorContribution` | class      | Base class for background processor contribution implementations.                   |
 | `PluginContractVersionContribution`     | class      | Base class for contract version contribution implementations.                       |
-| `PluginDbSchemaContribution`            | class      | Base class for database schema contribution implementations.                        |
 | `PluginE2eContribution`                 | class      | Base class for end-to-end contribution implementations.                             |
-| `PluginMigrationContribution`           | class      | Base class for migration contribution implementations.                              |
 | `PluginRuntimeConfigTopicContribution`  | class      | Base class for runtime config topic contribution implementations.                   |
 | `PluginServiceContribution`             | class      | Base class for service contribution implementations.                                |
 | `PluginStreamTopicContribution`         | class      | Base class for stream topic contribution implementations.                           |
@@ -324,7 +318,7 @@ and `ScaffoldResult`; and the scaffold symbols `ItemScaffoldContext`, `ItemScaff
 | `PluginServiceContext` | interface | interface | Context supplied to a plugin service at runtime. |
 
 This entrypoint also re-exports `BackgroundProcessorContribution`, `ContractVersionContribution`,
-`DbSchemaContribution`, `E2eContribution`, `MigrationContribution`, `PluginContributions`,
+`DatabaseSpaceContribution`, `E2eContribution`, `PluginContributions`,
 `PluginDependencies`, `PluginLifecycleHooks`, `PluginManifest`, `PluginMetadata`,
 `PluginMetadataValue`, `PluginType`, `RuntimeConfigTopicContribution`, `ServiceContribution`,
 `StreamTopicContribution`, `TelemetryContribution`, `PluginContext`, and `PluginLogger` from the
@@ -403,7 +397,7 @@ This entrypoint also re-exports the root `PluginLogger` type.
 | `FileSystemPort` | interface | interface | Minimal file system port used by plugin scaffolding. |
 
 This entrypoint also re-exports the root/config symbols `BackgroundProcessorContribution`,
-`ContractVersionContribution`, `DbSchemaContribution`, `E2eContribution`, `MigrationContribution`,
+`ContractVersionContribution`, `DatabaseSpaceContribution`, `E2eContribution`,
 `PluginContext`, `PluginContributions`, `PluginDependencies`, `PluginLifecycleHooks`,
 `PluginLogger`, `PluginManifest`, `PluginMetadata`, `PluginMetadataValue`, `PluginType`,
 `RuntimeConfigTopicContribution`, `ServiceContribution`, `StreamTopicContribution`, and

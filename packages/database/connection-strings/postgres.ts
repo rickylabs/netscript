@@ -3,8 +3,9 @@
  *
  * @module
  */
-export { normalizePostgresConnectionString } from '../adapters/postgres-connection-string.ts';
+export { normalizePostgresConnectionString } from './postgres-connection-string.ts';
 export {
   PostgresConnectionStringError,
   type PostgresConnectionStringErrorReason,
-} from '../adapters/postgres-connection-string-error.ts';
+} from './postgres-connection-string-error.ts';
+export { AdoNetConnectionStringSyntaxError } from './tokenize-ado-net.ts';

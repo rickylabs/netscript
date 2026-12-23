@@ -1,29 +1,29 @@
 import { assert, assertEquals, assertRejects } from '@std/assert';
 import { call } from '@orpc/server';
 import { MemoryKvAdapter } from '@netscript/kv';
-import {
-  KvSagaStore,
-  PrismaSagaStore,
-  type PrismaSagaStoreClient,
-} from '@netscript/plugin-sagas-core/stores';
+import { createTestSqliteDatabase } from '@netscript/database-drizzle-sqlite/testing';
+import { KvSagaStore } from '@netscript/plugin-sagas-core/stores';
 import type {
   SagaCorrelationKey,
   SagaId,
   SagaInstanceId,
 } from '@netscript/plugin-sagas-core/domain';
+import {
+  createDrizzleSqliteSagaProjection,
+  nsSagasSpace as sqliteSpace,
+} from '../../database/sqlite/mod.ts';
 import { loadSagaBackendSettings } from '../../src/runtime/saga-runner.ts';
-import { RunnerPrismaClient } from '../../tests/runtime/fixtures/runner-prisma-client.ts';
 import { resolveSagaInstanceQuery } from './instance-query.ts';
 import { sagasV1 } from './routers/v1-handlers.ts';
 
-for (const backend of ['kv', 'prisma'] as const) {
-  for (const projection of ['kv', 'prisma', 'none'] as const) {
+for (const backend of ['kv', 'database'] as const) {
+  for (const projection of ['kv', 'database', 'none'] as const) {
     Deno.test(`API read wiring honors canonical ${backend} and projection ${projection}`, async () => {
       await using kv = new MemoryKvAdapter();
-      const prisma = new RunnerPrismaClient();
+      await using testDb = await createTestSqliteDatabase({ spaces: [sqliteSpace] });
       // Conflicting project settings prove the processor override used by the runner wins.
       const appsettings = await loadSagaBackendSettings('.', {
-        Sagas: { Store: { Backend: backend === 'kv' ? 'prisma' : 'kv' } },
+        Sagas: { Store: { Backend: backend === 'kv' ? 'database' : 'kv' } },
         NetScript: {
           BackgroundProcessors: {
             sagas: {
@@ -34,42 +34,83 @@ for (const backend of ['kv', 'prisma'] as const) {
       });
       let kvOpens = 0;
       let dbLoads = 0;
-      const { context } = await resolveSagaInstanceQuery({ env: {}, appsettings }, {
+      const { context, database } = await resolveSagaInstanceQuery({ env: {}, appsettings }, {
         openKv: () => {
           kvOpens++;
           return Promise.resolve(kv);
         },
-        loadPrisma: () => {
+        loadDatabase: () => {
           dbLoads++;
-          return Promise.resolve(prisma);
+          return Promise.resolve(testDb.db);
         },
       });
       assertEquals(context.useKvProjection, projection === 'kv');
-      assertEquals(kvOpens, projection !== 'prisma' && backend === 'kv' ? 1 : 0);
-      assertEquals(dbLoads, projection === 'prisma' || backend === 'prisma' ? 1 : 0);
-      if (projection === 'prisma') {
-        assertEquals(context.sagaStore, undefined);
-        assertEquals(context.db, prisma);
+      assertEquals(kvOpens, backend === 'kv' ? 1 : 0);
+      assertEquals(dbLoads, projection === 'database' || backend === 'database' ? 1 : 0);
+      assertEquals(database !== undefined, projection === 'database');
+      if (backend === 'kv') {
+        assert(context.sagaStore instanceof KvSagaStore);
       } else {
-        assert(context.sagaStore instanceof (backend === 'kv' ? KvSagaStore : PrismaSagaStore));
-        // Exercise the actual route with the composed store, not just its constructor type.
-        const canonical = context.sagaStore;
-        const sagaId = 'query-wiring' as SagaId;
-        const correlationKey = 'one' as SagaCorrelationKey;
-        const instanceId = 'arbitrary-key' as SagaInstanceId;
-        const now = new Date();
-        await canonical.save({
-          metadata: {
-            instanceId,
-            sagaId,
+        assertEquals(
+          (context.sagaStore as { readonly id?: string } | undefined)?.id,
+          'drizzle-sqlite-saga-transition-store',
+        );
+      }
+      const sagaId = 'query-wiring' as SagaId;
+      const correlationKey = 'one' as SagaCorrelationKey;
+      const instanceId = 'arbitrary-key' as SagaInstanceId;
+      const now = new Date();
+      const envelope = {
+        metadata: {
+          instanceId,
+          sagaId,
+          version: 1,
+          status: 'running' as const,
+          durability: 't1' as const,
+          createdAt: now,
+          updatedAt: now,
+        },
+        state: { status: 'business' },
+      };
+      if (projection === 'database') {
+        const drizzleProjection = createDrizzleSqliteSagaProjection(testDb.db.spaces.ns_sagas);
+        await drizzleProjection.upsert({
+          sagaId,
+          correlationKey,
+          instanceId,
+          envelope,
+          transition: {
             version: 1,
-            status: 'running',
-            durability: 't1',
-            createdAt: now,
-            updatedAt: now,
+            transition: {
+              from: {},
+              to: { status: 'business' },
+              status: 'running',
+              message: { type: 'Started', payload: {} },
+              occurredAt: now,
+            },
           },
-          state: { status: 'business' },
         });
+        const instance = await call(sagasV1.getInstance, {
+          sagaName: sagaId,
+          correlationId: correlationKey,
+        }, { context });
+        assertEquals(instance.state, { status: 'business' });
+        assertEquals(instance.status, 'running');
+        const list = await call(sagasV1.listInstances, { limit: 10, offset: 0 }, { context });
+        assertEquals(list.total, 1);
+      } else {
+        // Exercise the actual route with the composed canonical store.
+        const canonical = context.sagaStore as unknown as {
+          save: (env: typeof envelope) => Promise<void>;
+          saveCorrelation: (
+            entry: {
+              sagaId: SagaId;
+              correlationKey: SagaCorrelationKey;
+              instanceId: SagaInstanceId;
+            },
+          ) => Promise<void>;
+        };
+        await canonical.save(envelope);
         await canonical.saveCorrelation({ sagaId, correlationKey, instanceId });
         const instance = await call(sagasV1.getInstance, {
           sagaName: sagaId,
@@ -86,48 +127,45 @@ for (const backend of ['kv', 'prisma'] as const) {
   }
 }
 
-Deno.test('API defaults to KV and respects environment overrides without loading Prisma', async () => {
+Deno.test('API defaults to KV and respects environment overrides without loading database', async () => {
   await using kv = new MemoryKvAdapter();
   for (
     const input of [
       { env: {} },
       {
         env: { NETSCRIPT_SAGA_STORE: 'kv', NETSCRIPT_SAGA_PROJECTION: 'none' },
-        appsettings: { Sagas: { Store: { Backend: 'prisma' } } },
+        appsettings: { Sagas: { Store: { Backend: 'database' } } },
       },
     ]
   ) {
     const { context } = await resolveSagaInstanceQuery(input, {
       openKv: () => Promise.resolve(kv),
-      loadPrisma: () => {
-        throw new Error('KV-only reads must not load Prisma');
+      loadDatabase: () => {
+        throw new Error('KV-only reads must not load database');
       },
     });
     assert(context.sagaStore instanceof KvSagaStore);
   }
 });
 
-Deno.test('Prisma canonical GET with KV projection requires only runtime delegates', async () => {
-  const client = new RunnerPrismaClient();
-  const runtime: PrismaSagaStoreClient = {
-    sagaRuntimeState: client.sagaRuntimeState,
-    sagaRuntimeTransition: client.sagaRuntimeTransition,
-    sagaRuntimeCorrelation: client.sagaRuntimeCorrelation,
-    sagaRuntimeCommandAppliedKey: client.sagaRuntimeCommandAppliedKey,
-    $transaction: client.$transaction.bind(client),
-  };
+Deno.test('Database canonical GET with KV projection does not open KV', async () => {
+  await using testDb = await createTestSqliteDatabase({ spaces: [sqliteSpace] });
   const { context } = await resolveSagaInstanceQuery({
-    env: { NETSCRIPT_SAGA_STORE: 'prisma', NETSCRIPT_SAGA_PROJECTION: 'kv' },
+    env: { NETSCRIPT_SAGA_STORE: 'database', NETSCRIPT_SAGA_PROJECTION: 'kv' },
   }, {
-    loadPrisma: () => Promise.resolve(runtime),
+    loadDatabase: () => Promise.resolve(testDb.db),
     openKv: () => {
-      throw new Error('Prisma canonical lookup must not open KV');
+      throw new Error('Database canonical lookup must not open KV');
     },
   });
-  assert(context.sagaStore instanceof PrismaSagaStore);
+  assertEquals(
+    (context.sagaStore as { readonly id?: string } | undefined)?.id,
+    'drizzle-sqlite-saga-transition-store',
+  );
 });
 
 Deno.test('API settings share the runner project-file loader and processor override', async () => {
+  await using testDb = await createTestSqliteDatabase({ spaces: [sqliteSpace] });
   const root = await Deno.makeTempDir();
   try {
     await Deno.writeTextFile(
@@ -136,39 +174,54 @@ Deno.test('API settings share the runner project-file loader and processor overr
         Sagas: { Store: { Backend: 'kv' } },
         NetScript: {
           BackgroundProcessors: {
-            sagas: { Sagas: { Store: { Backend: 'prisma' }, Projection: { Backend: 'none' } } },
+            sagas: { Sagas: { Store: { Backend: 'database' }, Projection: { Backend: 'none' } } },
           },
         },
       }),
     );
     const input = { env: {}, appsettings: await loadSagaBackendSettings(root) };
     const { context } = await resolveSagaInstanceQuery(input, {
-      loadPrisma: () => Promise.resolve(new RunnerPrismaClient()),
+      loadDatabase: () => Promise.resolve(testDb.db),
     });
-    assert(context.sagaStore instanceof PrismaSagaStore);
+    assertEquals(
+      (context.sagaStore as { readonly id?: string } | undefined)?.id,
+      'drizzle-sqlite-saga-transition-store',
+    );
   } finally {
     await Deno.remove(root, { recursive: true });
   }
 });
 
-Deno.test('Prisma projection fails closed without query delegates', async () => {
+Deno.test('Removed prisma selector fails closed with actionable migration guidance', async () => {
+  await assertRejects(
+    () =>
+      resolveSagaInstanceQuery({ env: { NETSCRIPT_SAGA_STORE: 'prisma' } }, {
+        loadDatabase: () => {
+          throw new Error('removed selector must fail before loading database');
+        },
+      }),
+    Error,
+    'nextAction',
+  );
   await assertRejects(
     () =>
       resolveSagaInstanceQuery({ env: { NETSCRIPT_SAGA_PROJECTION: 'prisma' } }, {
-        loadPrisma: () => Promise.resolve({}),
+        loadDatabase: () => {
+          throw new Error('removed selector must fail before loading database');
+        },
       }),
     Error,
-    'missing required Prisma delegates',
+    'nextAction',
   );
 });
 
-Deno.test('NETSCRIPT_SAGA_STORE=database and NETSCRIPT_SAGA_PROJECTION=database fail closed without Drizzle handle and never fall through to Prisma', async () => {
+Deno.test('NETSCRIPT_SAGA_STORE=database and NETSCRIPT_SAGA_PROJECTION=database fail closed without Drizzle handle', async () => {
   await assertRejects(
     () =>
       resolveSagaInstanceQuery({
         env: { NETSCRIPT_SAGA_STORE: 'database', NETSCRIPT_SAGA_PROJECTION: 'none' },
       }, {
-        loadPrisma: () => Promise.resolve(new RunnerPrismaClient()),
+        loadDatabase: () => Promise.resolve({}),
       }),
     Error,
     'Drizzle saga store backend requires a database handle with the ns_sagas space.',
@@ -177,33 +230,12 @@ Deno.test('NETSCRIPT_SAGA_STORE=database and NETSCRIPT_SAGA_PROJECTION=database 
   await assertRejects(
     () =>
       resolveSagaInstanceQuery({ env: { NETSCRIPT_SAGA_PROJECTION: 'database' } }, {
-        loadPrisma: () => Promise.resolve(new RunnerPrismaClient()),
+        loadDatabase: () => Promise.resolve({}),
       }),
     Error,
     'Drizzle saga projection requires a database handle with the ns_sagas space.',
   );
 
-  const fakeDrizzleHandle = {
-    spaces: { ns_sagas: { execute: () => Promise.resolve([]) } },
-    withSpaces: () => Promise.resolve({ committed: true }),
-  };
-  const { context } = await resolveSagaInstanceQuery(
-    { env: { NETSCRIPT_SAGA_STORE: 'database', NETSCRIPT_SAGA_PROJECTION: 'database' } },
-    {
-      loadPrisma: () => {
-        throw new Error('database backend must not call loadPrisma when loadDatabase is provided');
-      },
-      loadDatabase: () => Promise.resolve(fakeDrizzleHandle),
-    },
-  );
-  assertEquals(context.useKvProjection, false);
-  assertEquals(typeof context.sagaStore?.load, 'function');
-  assertEquals(
-    (context.sagaStore as { readonly id?: string } | undefined)?.id,
-    'drizzle-postgres-saga-transition-store',
-  );
-  // Prove projection=database binds a real Drizzle query client (not emptySagaDatabaseClient)
-  // in both store=database and store=kv modes.
   let executeCalls = 0;
   const trackingHandle = {
     spaces: {
@@ -223,9 +255,6 @@ Deno.test('NETSCRIPT_SAGA_STORE=database and NETSCRIPT_SAGA_PROJECTION=database 
       { env: { NETSCRIPT_SAGA_STORE: storeBackend, NETSCRIPT_SAGA_PROJECTION: 'database' } },
       {
         openKv: () => Promise.resolve(kv),
-        loadPrisma: () => {
-          throw new Error('database projection must never call loadPrisma');
-        },
         loadDatabase: () => Promise.resolve(trackingHandle),
       },
     );

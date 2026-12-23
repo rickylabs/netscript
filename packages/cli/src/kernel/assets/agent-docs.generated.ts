@@ -29,7 +29,7 @@ export const EMBEDDED_AGENT_DOCS_PACKAGE_EXPORTS: Readonly<Record<string, readon
 
   "@netscript/cron": [".","./adapters","./ports","./testing"],
 
-  "@netscript/database": [".","./adapters","./adapters/mssql","./adapters/mysql","./adapters/postgres","./commands","./commands/postgres","./commands/prisma","./connection-strings/mssql","./connection-strings/mysql","./connection-strings/postgres","./contracts","./extensions","./pg-fast","./ports","./ports/operations","./runtime","./scripts","./testing","./tracing"],
+  "@netscript/database": [".","./commands","./commands/postgres","./connection-strings/mssql","./connection-strings/mysql","./connection-strings/postgres","./contracts","./pg-fast","./ports","./ports/operations","./runtime"],
 
   "@netscript/database-drizzle": [".","./control-plane","./dto","./hooks","./migrations","./telemetry"],
 
@@ -96,8 +96,6 @@ export const EMBEDDED_AGENT_DOCS_PACKAGE_EXPORTS: Readonly<Record<string, readon
   "@netscript/plugin-workers": [".","./adapter-cli","./aspire","./cli","./contracts","./database/mssql","./database/mysql","./database/postgres","./database/sqlite","./doctor","./jobs/health-check.ts","./runtime","./scaffold","./service","./services","./streams","./streams/server","./worker"],
 
   "@netscript/plugin-workers-core": [".","./abstracts","./builders","./config","./contracts/v1","./discovery","./executor","./integration/commands","./presets","./registry","./runtime","./schemas","./shutdown","./state","./stores","./streams","./telemetry","./testing","./workflow"],
-
-  "@netscript/prisma-adapter-mysql": ["."],
 
   "@netscript/push-fcm": [".","./testing"],
 

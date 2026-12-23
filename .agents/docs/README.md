@@ -55,8 +55,9 @@ packages/
   telemetry/             # OpenTelemetry instrumentation
   aspire/                # .NET Aspire integration
   kv/                    # Key-value storage
-  database/              # Database ports and adapters
-  prisma-adapter-mysql/  # Prisma MySQL adapter
+  database/              # Narrow database ports, errors, connection strings, command stores
+  database-drizzle/      # Shared Drizzle ORM v1 space composition and migration policy
+  database-drizzle-*/    # Per-dialect Drizzle adapters (postgres, mysql, mssql, sqlite, turso)
   queue/                 # Message queuing
   cron/                  # Job scheduling
   plugin/                # Plugin runner and authoring SDK

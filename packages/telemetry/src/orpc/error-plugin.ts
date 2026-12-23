@@ -183,8 +183,6 @@ function classifyErrorWithStatus(
   if (error instanceof TimeoutError) return 'transient';
   const db = dbFailure(err);
   if (db) return db.retryable ? 'transient' : db.status < 500 ? 'client' : 'server';
-  const provider = prismaFailure(err);
-  if (provider) return provider.status < 500 ? 'client' : 'server';
 
   // Known client errors
   const clientCodes = [
@@ -233,25 +231,6 @@ function isDevelopment(): boolean {
     !readRuntimeEnv('DENO_DEPLOYMENT_ID');
 }
 
-// Keep response conversion and diagnostics on the same provider mapping.
-function prismaFailure(error: Error & { code?: string }) {
-  if (error.name !== 'PrismaClientKnownRequestError' || error instanceof ORPCError) return;
-  switch (error.code) {
-    case 'P2002':
-      return { code: 'CONFLICT', status: 409, message: 'A record with this value already exists' };
-    case 'P2025':
-      return { code: 'NOT_FOUND', status: 404, message: 'Record not found' };
-    case 'P2003':
-      return {
-        code: 'BAD_REQUEST',
-        status: 400,
-        message: 'Invalid reference - related record does not exist',
-      };
-    default:
-      return { code: 'INTERNAL_SERVER_ERROR', status: 500, message: undefined };
-  }
-}
-
 function resolveFailure(
   error: Error & { code?: string; status?: number },
   errorStatusMap?: Readonly<Record<string, number>>,
@@ -259,7 +238,7 @@ function resolveFailure(
   if (error instanceof TimeoutError) {
     return { code: 'GATEWAY_TIMEOUT', status: 504, message: 'Request timed out' };
   }
-  return dbFailure(error) ?? prismaFailure(error) ?? {
+  return dbFailure(error) ?? {
     code: error.code || 'INTERNAL_SERVER_ERROR',
     status: resolveErrorHttpStatus(error, errorStatusMap) ?? 500,
     message: undefined,
@@ -292,7 +271,7 @@ function toORPCError(
  * - Structured error logging with context
  * - Error classification (client/server/transient)
  * - Automatic transformation to ORPCError
- * - Prisma error handling
+ * - Database error handling
  * - Optional error tracking integration
  *
  * @example

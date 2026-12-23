@@ -1,37 +1,6 @@
 import { assertEquals } from '@std/assert';
+import type { DbHealthPort } from '@netscript/database/ports';
 import { defineService } from '../mod.ts';
-
-async function withReachableDatabaseEndpoint(
-  run: () => Promise<void>,
-): Promise<void> {
-  const listener = Deno.listen({ hostname: '127.0.0.1', port: 0 });
-  const previousHost = Deno.env.get('MYSQLDB_HOST');
-  const previousPort = Deno.env.get('MYSQLDB_PORT');
-  let accepting = true;
-  const acceptLoop = (async () => {
-    while (accepting) {
-      try {
-        const conn = await listener.accept();
-        conn.close();
-      } catch {
-        if (accepting) throw new Error('database endpoint accept failed');
-      }
-    }
-  })();
-
-  Deno.env.set('MYSQLDB_HOST', '127.0.0.1');
-  Deno.env.set('MYSQLDB_PORT', String(listener.addr.port));
-
-  try {
-    await run();
-  } finally {
-    accepting = false;
-    listener.close();
-    await acceptLoop.catch(() => {});
-    restoreEnv('MYSQLDB_HOST', previousHost);
-    restoreEnv('MYSQLDB_PORT', previousPort);
-  }
-}
 
 function restoreEnv(name: string, value: string | undefined): void {
   if (value === undefined) {
@@ -42,39 +11,37 @@ function restoreEnv(name: string, value: string | undefined): void {
 }
 
 Deno.test('defineService leaves database cleanup to the host on manual stop', async () => {
-  await withReachableDatabaseEndpoint(async () => {
-    let queryCount = 0;
-    let disconnectCount = 0;
-    let disconnected = false;
-    const db = {
-      $queryRaw(_query: TemplateStringsArray): Promise<unknown> {
-        if (disconnected) throw new Error('Host database was closed prematurely');
-        queryCount += 1;
-        return Promise.resolve(1);
-      },
-      $disconnect(): Promise<void> {
-        disconnectCount += 1;
-        disconnected = true;
-        return Promise.resolve();
-      },
-    };
+  let checkCount = 0;
+  let closeCount = 0;
+  let closed = false;
+  const db: DbHealthPort & { close(): Promise<void> } = {
+    checkHealth() {
+      if (closed) throw new Error('Host database was closed prematurely');
+      checkCount += 1;
+      return Promise.resolve({ target: 'primary', healthy: true, durationMs: 1 });
+    },
+    close(): Promise<void> {
+      closeCount += 1;
+      closed = true;
+      return Promise.resolve();
+    },
+  };
 
-    const running = await defineService({}, {
-      auth: { public: true, reason: 'Public fixture for behavior unrelated to authentication' },
-      name: 'define-service-disconnect',
-      port: 0,
-      db,
-    });
-    await running.stop();
-    await running.stop();
-
-    assertEquals(queryCount, 1);
-    assertEquals(disconnectCount, 0);
-    assertEquals(await db.$queryRaw`SELECT 1`, 1);
-    assertEquals(queryCount, 2);
-    await db.$disconnect();
-    assertEquals(disconnectCount, 1);
+  const running = await defineService({}, {
+    auth: { public: true, reason: 'Public fixture for behavior unrelated to authentication' },
+    name: 'define-service-close',
+    port: 0,
+    db,
   });
+  await running.stop();
+  await running.stop();
+
+  assertEquals(checkCount, 1);
+  assertEquals(closeCount, 0);
+  assertEquals((await db.checkHealth()).healthy, true);
+  assertEquals(checkCount, 2);
+  await db.close();
+  assertEquals(closeCount, 1);
 });
 
 Deno.test('defineService exposes a friendly service landing response', async () => {
@@ -103,8 +70,8 @@ Deno.test('defineService exposes a friendly service landing response', async () 
 Deno.test('defineService aggregate health selects sqlite and excludes unused mysql', async () => {
   const previousProvider = Deno.env.get('DB_PROVIDER');
   Deno.env.set('DB_PROVIDER', 'sqlite');
-  let mysqlQueries = 0;
-  let sqliteQueries = 0;
+  let mysqlChecks = 0;
+  let sqliteChecks = 0;
 
   const running = await defineService({}, {
     auth: { public: true, reason: 'Public fixture for behavior unrelated to authentication' },
@@ -112,17 +79,17 @@ Deno.test('defineService aggregate health selects sqlite and excludes unused mys
     port: 0,
     db: {
       mysql: {
-        $queryRaw(): Promise<unknown> {
-          mysqlQueries += 1;
+        checkHealth() {
+          mysqlChecks += 1;
           return Promise.reject(new Error('unused mysql queried'));
         },
-      },
+      } satisfies DbHealthPort,
       sqlite: {
-        $queryRaw(): Promise<unknown> {
-          sqliteQueries += 1;
-          return Promise.resolve(1);
+        checkHealth() {
+          sqliteChecks += 1;
+          return Promise.resolve({ target: 'sqlite', healthy: true, durationMs: 1 });
         },
-      },
+      } satisfies DbHealthPort,
     },
   });
 
@@ -133,8 +100,9 @@ Deno.test('defineService aggregate health selects sqlite and excludes unused mys
     assertEquals(response.status, 200);
     assertEquals(body.status, 'healthy');
     assertEquals(body.checks.map((check: { name: string }) => check.name), ['database:sqlite']);
-    assertEquals(mysqlQueries, 0);
-    assertEquals(sqliteQueries, 1);
+    assertEquals(mysqlChecks, 0);
+    // 1 during startup connectivity hook + 1 during /health
+    assertEquals(sqliteChecks, 2);
   } finally {
     await running.stop();
     restoreEnv('DB_PROVIDER', previousProvider);
@@ -144,7 +112,7 @@ Deno.test('defineService aggregate health selects sqlite and excludes unused mys
 Deno.test('defineService preserves readiness for the configured database', async () => {
   const previousProvider = Deno.env.get('DB_PROVIDER');
   Deno.env.set('DB_PROVIDER', 'sqlite');
-  let rejectQuery = false;
+  let healthy = true;
 
   const running = await defineService({}, {
     auth: { public: true, reason: 'Public fixture for behavior unrelated to authentication' },
@@ -152,17 +120,22 @@ Deno.test('defineService preserves readiness for the configured database', async
     port: 0,
     db: {
       mysql: {
-        $queryRaw(): Promise<unknown> {
+        checkHealth() {
           return Promise.reject(new Error('unused mysql queried'));
         },
-      },
+      } satisfies DbHealthPort,
       sqlite: {
-        $queryRaw(): Promise<unknown> {
-          return rejectQuery
-            ? Promise.reject(new Error('configured sqlite unavailable'))
-            : Promise.resolve(1);
+        checkHealth() {
+          return Promise.resolve(
+            healthy ? { target: 'sqlite', healthy: true, durationMs: 1 } : {
+              target: 'sqlite',
+              healthy: false,
+              code: 'db.connection.unavailable',
+              durationMs: 1,
+            },
+          );
         },
-      },
+      } satisfies DbHealthPort,
     },
   });
 
@@ -171,7 +144,7 @@ Deno.test('defineService preserves readiness for the configured database', async
     assertEquals(readyResponse.status, 200);
     assertEquals(await readyResponse.json(), { ready: true });
 
-    rejectQuery = true;
+    healthy = false;
     const notReadyResponse = await running.app.request('/health/ready');
     assertEquals(notReadyResponse.status, 503);
     assertEquals(await notReadyResponse.json(), { ready: false });
@@ -181,24 +154,22 @@ Deno.test('defineService preserves readiness for the configured database', async
   }
 });
 
-Deno.test('defineService skips disconnect hook for non-capable database client', async () => {
-  await withReachableDatabaseEndpoint(async () => {
-    let queryCount = 0;
-    const db = {
-      $queryRaw(_query: TemplateStringsArray): Promise<unknown> {
-        queryCount += 1;
-        return Promise.resolve(1);
-      },
-    };
+Deno.test('defineService skips close hook for non-closeable DbHealthPort client', async () => {
+  let checkCount = 0;
+  const db: DbHealthPort = {
+    checkHealth() {
+      checkCount += 1;
+      return Promise.resolve({ target: 'primary', healthy: true, durationMs: 1 });
+    },
+  };
 
-    const running = await defineService({}, {
-      auth: { public: true, reason: 'Public fixture for behavior unrelated to authentication' },
-      name: 'define-service-no-disconnect',
-      port: 0,
-      db,
-    });
-    await running.stop();
-
-    assertEquals(queryCount, 1);
+  const running = await defineService({}, {
+    auth: { public: true, reason: 'Public fixture for behavior unrelated to authentication' },
+    name: 'define-service-no-close',
+    port: 0,
+    db,
   });
+  await running.stop();
+
+  assertEquals(checkCount, 1);
 });

@@ -12,7 +12,7 @@ In NetScript the contract comes first: services implement it, the SDK generates 
 it, and both sides stay in sync because they share one definition. This package is that shared
 definition's toolkit. `baseContract` carries the framework-wide oRPC error map so every procedure
 starts from the same error vocabulary; the pagination and value schemas cover the recurring shapes;
-and the subpath builders emit whole CRUD contracts, Prisma-ready query conditions, and typed
+and the subpath builders emit whole CRUD contracts, structured query conditions, and typed
 projections from a single entity schema.
 
 ## Why teams use it
@@ -31,9 +31,9 @@ projections from a single entity schema.
 - **CRUD generators** (`./crud`) — `createCrudContract`, `createReadOnlyContract`, and
   `createListOnlyContract` emit full list/get/create/update/delete oRPC contracts from an entity
   schema.
-- **Query and transform helpers** (`./query`, `./transform`) — `buildPrismaWhere`,
+- **Query and transform helpers** (`./query`, `./transform`) — `buildFilterWhere`,
   `createPaginatedOutput`, and `createTransformer` / `composeTransformers` bridge contracts to
-  Prisma queries and typed projections.
+  structured queries and typed projections.
 
 ## Install
 
@@ -114,7 +114,7 @@ during construction, before the first request.
 | `./commands`  | Opt-in command error schemas/map, `commandBaseContract`, typed routes and safe error mapping |
 | `./streams`   | Runtime-free SSE stream endpoint contracts (`defineStreamEndpoint`, `buildStreamEndpointUrl`, `isValidStreamOffset`) |
 | `./crud`      | `createCrudContract`, `createReadOnlyContract`, `createListOnlyContract`              |
-| `./query`     | Filter/search schemas, `buildPrismaWhere`, `createPaginatedOutput`, cursor pagination |
+| `./query`     | Filter/search schemas, `buildFilterWhere`, `createPaginatedOutput`, cursor pagination |
 | `./transform` | `createTransformer`, `composeTransformers`, pick/omit transformer factories           |
 
 The always-current symbol list is

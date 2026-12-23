@@ -609,7 +609,6 @@
           "jsr:@std/semver@1"
         ]
       },
-      "jsr:@netscript/prisma-adapter-mysql@0.0.12": {},
       "jsr:@netscript/push-fcm@0.0.12": {
         "dependencies": [
           "jsr:@netscript/plugin-notifications-core@0.0.12",

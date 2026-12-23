@@ -45,7 +45,7 @@ const running = await createService(router, { name: 'users', version: '1.0.0' })
   .onShutdown(async ({ reason, signal }) => {
     // reason: 'signal' | 'manual' | 'startup-failure'
     audit.record({ event: 'shutdown', reason, signal });
-    await db.$disconnect();
+    await db.close();
   })
   .serve({
     port: 3001, // note: your scaffold's port will differ
@@ -215,7 +215,7 @@ indefinitely for the slow resource.
 Both <code>drainTimeoutMs</code> and the host's <code>timeoutMs</code> default to <code>30_000</code>. If your orchestrator sends <code>SIGKILL</code> sooner (Kubernetes <code>terminationGracePeriodSeconds</code> defaults to 30 seconds), in-flight work is cut off. Pick a budget comfortably under the grace period.
 {{ /comp }}
 
-Close the database in the host's `database` phase for a combined app, or call `db.$disconnect()`
+Close the database in the host's `database` phase for a combined app, or call `db.close()`
 inside `.onShutdown()` for a service-only process, never at module scope. Both run after in-flight
 requests drain; disconnecting earlier breaks requests still being served.
 

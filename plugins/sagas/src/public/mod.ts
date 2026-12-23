@@ -44,7 +44,6 @@ const sagasManifest: PluginManifest = definePlugin(
     name: SAGAS_API_SERVICE_NAME,
     entrypoint: './services/src/main.ts',
   })
-  .withDbSchemas([{ path: './database/sagas.prisma', engine: 'postgres' }])
   .withDatabaseSpaces([{
     id: 'ns_sagas',
     dialect: 'postgres',
@@ -80,14 +79,6 @@ const sagasManifest: PluginManifest = definePlugin(
     requires: ['skipLocked'],
     grants: [{ role: 'tenant_runtime', table: 'netscript_command_outbox', privileges: ['INSERT'] }],
   }])
-  .withMigrations([
-    { name: 'command-outbox', path: './database/command-outbox.migration.sql' },
-    { name: 'instance-status', path: './database/instance-status.migration.sql' },
-    {
-      name: 'command-outbox-partial-index',
-      path: './database/command-outbox-partial-index.migration.sql',
-    },
-  ])
   .withContractVersions([{ version: 'v1', loader: './contracts/v1/mod.ts' }])
   .withRuntimeConfigTopics([{ name: SAGAS_PLUGIN_ID, schemaPath: './runtime/sagas.schema.json' }])
   .withAspire('./src/aspire/mod.ts')

@@ -4,12 +4,31 @@ import { resolveSagaStoreBackend } from './saga-store-backend.ts';
 
 Deno.test('resolveSagaStoreBackend reads NETSCRIPT_SAGA_STORE', () => {
   assertEquals(
-    resolveSagaStoreBackend({ env: { NETSCRIPT_SAGA_STORE: 'prisma' } }),
-    'prisma',
-  );
-  assertEquals(
     resolveSagaStoreBackend({ env: { NETSCRIPT_SAGA_STORE: 'database' } }),
     'database',
+  );
+  assertEquals(
+    resolveSagaStoreBackend({ env: { NETSCRIPT_SAGA_STORE: 'kv' } }),
+    'kv',
+  );
+});
+
+Deno.test('resolveSagaStoreBackend fails closed on legacy prisma with nextAction', () => {
+  const err = assertThrows(
+    () => resolveSagaStoreBackend({ env: { NETSCRIPT_SAGA_STORE: 'prisma' } }),
+    Error,
+    'nextAction:',
+  );
+  assertEquals(err.message.includes('NETSCRIPT_SAGA_STORE=database'), true);
+  assertEquals(err.message.includes('netscript db adopt'), true);
+
+  assertThrows(
+    () =>
+      resolveSagaStoreBackend({
+        appsettings: { sagas: { store: { backend: 'prisma' } } },
+      }),
+    Error,
+    'nextAction:',
   );
 });
 
@@ -25,10 +44,10 @@ Deno.test('resolveSagaStoreBackend reads appsettings sagas.store.backend', () =>
 Deno.test('resolveSagaStoreBackend gives env precedence over appsettings', () => {
   assertEquals(
     resolveSagaStoreBackend({
-      env: { NETSCRIPT_SAGA_STORE: 'prisma' },
+      env: { NETSCRIPT_SAGA_STORE: 'database' },
       appsettings: { sagas: { store: { backend: 'kv' } } },
     }),
-    'prisma',
+    'database',
   );
 });
 
@@ -36,7 +55,7 @@ Deno.test('resolveSagaStoreBackend rejects invalid backend', () => {
   assertThrows(
     () => resolveSagaStoreBackend({ env: { NETSCRIPT_SAGA_STORE: 'sqlite' } }),
     Error,
-    'expected kv, database, or prisma',
+    'expected kv or database',
   );
 });
 
@@ -53,13 +72,13 @@ Deno.test('resolveSagaStoreBackend uses a caller default only when selection is 
   assertEquals(
     resolveSagaStoreBackend({
       defaultBackend: 'kv',
-      appsettings: { Sagas: { Store: { Backend: 'prisma' } } },
+      appsettings: { Sagas: { Store: { Backend: 'database' } } },
     }),
-    'prisma',
+    'database',
   );
   assertEquals(
     resolveSagaStoreBackend({
-      defaultBackend: 'prisma',
+      defaultBackend: 'database',
       env: { NETSCRIPT_SAGA_STORE: 'kv' },
     }),
     'kv',

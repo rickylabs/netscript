@@ -209,7 +209,7 @@ export class ServiceBuilderImpl<
    *
    * The database will be available in your router handlers via `context.db`.
    *
-   * @param db - Prisma client instance or database object
+   * @param db - Drizzle database handle or multi-database context object
    *
    * @example
    * ```typescript
@@ -480,7 +480,7 @@ export class ServiceBuilderImpl<
    * ```typescript
    * createService(router, { name: 'users' })
    *   .onShutdown(async () => {
-   *     await db.$disconnect();
+   *     await db.close();
    *   })
    *   .serve()
    * ```

@@ -288,23 +288,22 @@ explicitly for deployments, so durable state lands where you intend.
 | Backend | Stores state in | Use it when |
 | --- | --- | --- |
 | `kv` | Deno KV, the orchestration store that Aspire provisions. No extra schema. | You run locally or a single service. |
-| `prisma` | Your scaffolded relational database, through your project's Prisma client: Postgres in the recommended setup, or `mysql`, `mssql` or `sqlite`. `PrismaSagaStore` writes the runtime tables `saga_runtime_state`, `saga_runtime_transition` and `saga_runtime_correlation`. | You want the saga's write path beside the rest of your data, with SQL inspection of in-flight state and transition history. |
+| `database` | Your scaffolded relational database, through the compiled `ns_sagas` Drizzle space (`postgres`, `mysql`, `mssql`, `sqlite`, or `turso`). Writes `saga_runtime_state`, `saga_runtime_transition`, and `saga_runtime_correlation`. | You want the saga's write path beside the rest of your data, with SQL inspection of in-flight state and transition history. |
 
-Select the backend with `NETSCRIPT_SAGA_STORE` (`kv` | `prisma`) or the appsettings key
+Select the backend with `NETSCRIPT_SAGA_STORE` (`kv` | `database`) or the appsettings key
 `sagas.store.backend` / `Sagas.Store.Backend`; the environment variable wins. The runner uses the
 host bootstrap's settings when supplied. Without a bootstrap, it reads `appsettings.json` from
 `NETSCRIPT_PROJECT_ROOT` or the working directory, including the installed
 `NetScript.BackgroundProcessors.sagas.Sagas` settings. Direct `sagas/runtime.ts` and packaged
 runtime launches resolve the same way and keep the `kv` default when nothing is configured. Invalid
-configured values always fail startup.
+configured values (including legacy `'prisma'`) always fail startup with migration guidance.
 
-The `prisma` backend needs a Prisma client from the bootstrap. Without one,
-`createDurableSagaRuntime` throws `Prisma saga store backend requires a Prisma client.`
+The `database` backend needs a Drizzle `ns_sagas` store from `@netscript/plugin-sagas/database/*`
+or the host bootstrap.
 
 The shared `resolveSagaStoreBackend(...)` resolver throws when no backend is selected, unless the
 caller supplies `defaultBackend`; the runner supplies `kv` for compatibility. The low-level
-`createDurableSagaRuntime(...)` factory also defaults to `kv` when it gets neither a backend nor a
-Prisma client, and an explicit `backend: 'kv'` wins over an optional Prisma client.
+`createDurableSagaRuntime(...)` factory also defaults to `kv` when no backend is configured.
 
 `createDurableSagaRuntime(...)`, from the `@netscript/plugin-sagas/runtime` subpath, resolves a
 `SagaStorePort`, builds an **unstarted** native runtime over it, and returns a `dispose()` that
@@ -321,19 +320,19 @@ before publishing.
     code: "import { createDurableSagaRuntime } from '@netscript/plugin-sagas/runtime';\n\n// Low-level Deno KV construction. Prefer startSagaRunner() for the complete process.\nconst { runtime, store, dispose } = await createDurableSagaRuntime({ backend: 'kv' });\nawait runtime.register(definitions);\nawait runtime.start();\ntry {\n  await runtime.publish(message);\n} finally {\n  await runtime.stop('application shutdown');\n  await dispose();\n}"
   },
   {
-    label: "prisma backend",
+    label: "database backend",
     lang: "ts",
-    code: "import { createDurableSagaRuntime } from '@netscript/plugin-sagas/runtime';\nimport { PrismaClient } from './generated/prisma/client.ts';\n\n// Low-level Prisma construction. Prefer startSagaRunner() for complete delivery + lifecycle.\nconst prisma = new PrismaClient();\nconst { runtime, dispose } = await createDurableSagaRuntime({ backend: 'prisma', prisma });\nawait runtime.register(definitions);\nawait runtime.start();\n// A definition that emits schedule() also requires an injected scheduler on this low-level path.\nawait runtime.publish(message);\nawait runtime.stop('application shutdown');\nawait dispose();"
+    code: "import { createDurableSagaRuntime } from '@netscript/plugin-sagas/runtime';\nimport { createDrizzlePostgresSagaTransitionStore } from '@netscript/plugin-sagas/database/postgres';\n\n// Low-level Drizzle database construction. Prefer startSagaRunner() for complete delivery + lifecycle.\nconst store = createDrizzlePostgresSagaTransitionStore(db);\nconst { runtime, dispose } = await createDurableSagaRuntime({ backend: 'database', store });\nawait runtime.register(definitions);\nawait runtime.start();\n// A definition that emits schedule() also requires an injected scheduler on this low-level path.\nawait runtime.publish(message);\nawait runtime.stop('application shutdown');\nawait dispose();"
   },
   {
     label: "resolve from env / appsettings",
     lang: "ts",
-    code: "import { createDurableSagaRuntime } from '@netscript/plugin-sagas/runtime';\nimport { resolveSagaStoreBackend } from '@netscript/plugin-sagas-core/stores';\n\n// Read the backend from the environment (or appsettings) — throws if unset.\nconst backend = resolveSagaStoreBackend({\n  env: Deno.env.toObject(),\n  // appsettings: loadedAppsettings, // sagas.store.backend\n});\n\nconst runtime = await createDurableSagaRuntime({\n  backend,\n  prisma: backend === 'prisma' ? prismaClient : undefined,\n});"
+    code: "import { createDurableSagaRuntime } from '@netscript/plugin-sagas/runtime';\nimport { resolveSagaStoreBackend } from '@netscript/plugin-sagas-core/stores';\n\n// Read the backend from the environment (or appsettings) — throws if unset.\nconst backend = resolveSagaStoreBackend({\n  env: Deno.env.toObject(),\n  // appsettings: loadedAppsettings, // sagas.store.backend\n});\n\nconst runtime = await createDurableSagaRuntime({\n  backend,\n  store: backend === 'database' ? drizzleStore : undefined,\n});"
   }
 ] }) }}
 
 {{ comp callout { type: "important", title: "Tier and backend are different" } }}
-<code>.durability('t1')</code> selects a <em>durability tier</em> (<code>SAGA_DURABILITY_TIERS</code>), a property of the saga definition. The store backend (<code>kv</code> | <code>prisma</code>) is a deployment choice of <em>which database</em> holds durable state, resolved by <code>NETSCRIPT_SAGA_STORE</code> or <code>sagas.store.backend</code>. A saga keeps its declared tier whichever backend you deploy against.
+<code>.durability('t1')</code> selects a <em>durability tier</em> (<code>SAGA_DURABILITY_TIERS</code>), a property of the saga definition. The store backend (<code>kv</code> | <code>database</code>) is a deployment choice of <em>which database</em> holds durable state, resolved by <code>NETSCRIPT_SAGA_STORE</code> or <code>sagas.store.backend</code>. A saga keeps its declared tier whichever backend you deploy against.
 {{ /comp }}
 
 The `saga_runtime_*` tables are the durable **write path** the engine checkpoints to.

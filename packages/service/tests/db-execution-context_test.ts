@@ -82,7 +82,7 @@ Deno.test('DbHealthPort works with healthChecks.database, startup hook, withData
   assertEquals(closed, 1);
 });
 
-Deno.test('ServiceDatabaseResource supports close(), AsyncDisposable, and legacy $disconnect()', async () => {
+Deno.test('ServiceDatabaseResource supports close() and AsyncDisposable without legacy disconnect hooks', async () => {
   const calls: string[] = [];
   const resources = new Set<ServiceDatabaseResource>();
 
@@ -91,8 +91,8 @@ Deno.test('ServiceDatabaseResource supports close(), AsyncDisposable, and legacy
       calls.push('close');
       return Promise.resolve();
     },
-    $disconnect: () => {
-      calls.push('legacy-ignored');
+    [Symbol.asyncDispose]: () => {
+      calls.push('secondary-ignored');
       return Promise.resolve();
     },
   };
@@ -102,16 +102,13 @@ Deno.test('ServiceDatabaseResource supports close(), AsyncDisposable, and legacy
       return Promise.resolve();
     },
   };
-  const withDisconnect = {
-    $disconnect: () => {
-      calls.push('disconnect');
-      return Promise.resolve();
-    },
+  const plainObject = {
+    query: () => Promise.resolve([]),
   };
 
-  registerServiceDatabases(resources, { withClose, withAsyncDispose, withDisconnect });
+  registerServiceDatabases(resources, { withClose, withAsyncDispose, plainObject });
   await disconnectServiceDatabases(resources);
-  assertEquals(calls.sort(), ['asyncDispose', 'close', 'disconnect']);
+  assertEquals(calls.sort(), ['asyncDispose', 'close']);
 });
 
 Deno.test('dbExecutionContext binds identically across HTTP RPC, OpenAPI, createRouterClient, nested calls, and detached async iterators', async () => {

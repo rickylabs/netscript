@@ -145,7 +145,7 @@ Deno.test('appendPostgresCommandOutbox issues zero queries on empty arrays and o
   assertEquals(call.params[11], [avail1, avail2]);
 });
 
-Deno.test('command_outbox_due partial covering index is defined across SQL fixtures, migrations, and Prisma models', async () => {
+Deno.test('command_outbox_due partial covering index is defined across SQL fixtures and Drizzle ns_sagas schema', async () => {
   const expectedDdl =
     'CREATE INDEX command_outbox_due ON netscript_command_outbox (available_at, id) WHERE published_at IS NULL AND terminal_at IS NULL;';
 
@@ -159,23 +159,15 @@ Deno.test('command_outbox_due partial covering index is defined across SQL fixtu
   );
   assertStringIncludes(relaySql, expectedDdl);
 
-  const sagasMigrationSql = await Deno.readTextFile(
-    new URL(
-      '../../../plugins/sagas/database/command-outbox-partial-index.migration.sql',
-      import.meta.url,
-    ),
+  const sagasDrizzleSchema = await Deno.readTextFile(
+    new URL('../../../plugins/sagas/database/postgres/schema.ts', import.meta.url),
   );
-  assertStringIncludes(sagasMigrationSql, expectedDdl);
-
-  const fixturePrisma = await Deno.readTextFile(
-    new URL('./fixtures/command-store/schema.prisma', import.meta.url),
+  assertStringIncludes(sagasDrizzleSchema, "index('command_outbox_due')");
+  assertStringIncludes(sagasDrizzleSchema, '.on(t.availableAt, t.id)');
+  assertStringIncludes(
+    sagasDrizzleSchema,
+    '.where(sql`${t.publishedAt} IS NULL AND ${t.terminalAt} IS NULL`)',
   );
-  assertStringIncludes(fixturePrisma, '@@index([availableAt, id], map: "command_outbox_due")');
-
-  const sagasPrisma = await Deno.readTextFile(
-    new URL('../../../plugins/sagas/database/sagas.prisma', import.meta.url),
-  );
-  assertStringIncludes(sagasPrisma, '@@index([availableAt, id], map: "command_outbox_due")');
 });
 
 Deno.test('@netscript/database/pg-fast auto-detects ?pgbouncer=true, honors poolingMode, and rejects unsafe prepare: true', async () => {

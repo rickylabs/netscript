@@ -24,7 +24,7 @@ export const JSDOC_SCAFFOLD_ALIAS_RULES: readonly JsdocScaffoldAliasRule[] = [
     allowedMemberNames: [
       '@netscript/contracts',
       '@netscript/database',
-      '@netscript/prisma-adapter-mysql',
+      '@netscript/database-drizzle',
       '@netscript/service',
     ],
   },
@@ -70,20 +70,13 @@ export async function materializeSharedSupports(
 
   await writeSnippetFile(
     supports['@database'],
-    `export class PrismaClient {
-  constructor(_options?: unknown) {}
-  readonly sagaInstance = {
-    async create(input: unknown): Promise<unknown> { return input; },
-    async findFirst(): Promise<{ state: Record<string, unknown> }> { return { state: {} }; },
-  };
-  async $queryRawUnsafe(_query: string): Promise<unknown> { return undefined; }
-  async $disconnect(): Promise<void> {}
-  $extends(_extension: unknown): PrismaClient { return this; }
-}
-export const Prisma = {
-  defineExtension<T>(config: T): T { return config; },
+    `export const db: any = {
+  async close(): Promise<void> {},
+  async checkHealth(): Promise<{ healthy: boolean; latencyMs: number }> {
+    return { healthy: true, latencyMs: 1 };
+  },
+  async [Symbol.asyncDispose](): Promise<void> {},
 };
-export const db: any = {};
 `,
   );
   await writeSnippetFile(

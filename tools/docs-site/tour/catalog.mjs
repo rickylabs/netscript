@@ -1,7 +1,8 @@
 // The docs index describes this checkout. A workspace member may be internal.
 export function inventory(read) {
   const groups = {
-    'API and data': 'contracts sdk service database prisma-adapter-mysql kv',
+    'API and data':
+      'contracts sdk service database database-drizzle database-drizzle-postgres database-drizzle-mysql database-drizzle-mssql database-drizzle-sqlite database-drizzle-turso kv',
     'AI and tools': 'ai plugin-ai plugin-ai-core mcp',
     'Web and UI': 'fresh fresh-runtime fresh-ui fresh-ui-themes charts plugin-frontend-core',
     'Identity':

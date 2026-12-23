@@ -379,18 +379,6 @@ export const AUTHORITATIVE_MAPPING: readonly PackageMapping[] = [
     },
   },
   {
-    name: 'prisma-adapter-mysql',
-    packagePath: 'packages/prisma-adapter-mysql',
-    docPath: 'docs/site/reference/prisma-adapter-mysql/index.md',
-    packageName: '@netscript/prisma-adapter-mysql',
-    excludedExports: [],
-    symbolCoverage: {
-      mode: 'entrypoints-only',
-      reason:
-        'The page guarantees the root entrypoint and inventories primary adapter contracts while omitting the lower-level transaction options contract.',
-    },
-  },
-  {
     name: 'auth-workos',
     packagePath: 'packages/auth-workos',
     docPath: 'docs/site/reference/auth-workos/index.md',

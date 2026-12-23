@@ -2,7 +2,7 @@ import { assert, assertEquals } from 'jsr:@std/assert@^1';
 
 const pluginRoot = new URL('../../', import.meta.url);
 const manifestUrl = new URL('scaffold.plugin.json', pluginRoot);
-const prismaUrl = new URL('database/auth.prisma', pluginRoot);
+const drizzleSchemaUrl = new URL('database/postgres/schema.ts', pluginRoot);
 
 const requiredProviderFields = new Map<string, string>([
   ['kind', 'string'],
@@ -72,12 +72,9 @@ Deno.test('auth official source and database contribution are discoverable', asy
   assertEquals(officialSource.canonicalName, 'auth');
   assertEquals(officialSource.serviceEntrypoint, provider.defaultServiceEntrypoint);
 
-  const prisma = await Deno.readTextFile(prismaUrl);
-  for (const model of ['AuthUser', 'AuthSession', 'AuthAccount', 'AuthVerification']) {
-    assert(new RegExp(`^model ${model} \\{`, 'm').test(prisma), `missing model ${model}`);
-  }
-  for (const model of ['User', 'Session', 'Account', 'Verification']) {
-    assert(!new RegExp(`^model ${model} \\{`, 'm').test(prisma), `unexpected model ${model}`);
+  const schemaSource = await Deno.readTextFile(drizzleSchemaUrl);
+  for (const table of ['authUsers', 'authSessions', 'authAccounts', 'authVerifications']) {
+    assert(schemaSource.includes(table), `missing Drizzle table export ${table}`);
   }
 });
 

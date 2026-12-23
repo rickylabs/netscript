@@ -194,9 +194,6 @@
   "docs/site/reference/plugin-streams-core/index.md": {
     "dash": 1
   },
-  "docs/site/reference/prisma-adapter-mysql/index.md": {
-    "dash": 3
-  },
   "docs/site/reference/sdk/index.md": {
     "dash": 1
   },
@@ -460,9 +457,6 @@
   "packages/plugin/README.md": {
     "dash": 14,
     "version": 3
-  },
-  "packages/prisma-adapter-mysql/README.md": {
-    "dash": 10
   },
   "packages/push-fcm/README.md": {
     "dash": 1

@@ -33,13 +33,11 @@ const COLLECTION_AXES = [
   'sdkClients',
   'backgroundProcessors',
   'streamTopics',
-  'databaseSchemas',
   'databaseSpaces',
   'runtimeConfigTopics',
   'contractVersions',
   'e2e',
   'telemetry',
-  'migrations',
 ] as const;
 
 Deno.test('validatePluginComposition accepts a valid composition and merges collection axes', () => {
@@ -72,7 +70,6 @@ Deno.test('the validated composition merges every collection axis, including cli
     sdkClients: [sdkClient(`@example/${suffix}:bearer`)],
     backgroundProcessors: [{ name: `worker-${suffix}`, entrypoint: './w.ts' }],
     streamTopics: [{ name: `jobs-${suffix}`, subject: `${suffix}.jobs` }],
-    databaseSchemas: [{ path: './db.prisma' }],
     databaseSpaces: [{
       id: `ns_${suffix}`,
       dialect: 'postgres',
@@ -83,7 +80,6 @@ Deno.test('the validated composition merges every collection axis, including cli
     contractVersions: [{ version: 'v1', loader: './v1.ts' }],
     e2e: [{ name: `health-${suffix}`, command: suffix }],
     telemetry: [{ name: `otel-${suffix}`, module: './otel.ts' }],
-    migrations: [{ name: '0001_init', path: './0001.sql' }],
     aspire: `./${suffix}/aspire.ts`,
     doctor: `./${suffix}/doctor.ts`,
   });
@@ -120,7 +116,17 @@ Deno.test('duplicate identities within one plugin fail on every axis scope', () 
   const diagnostics = diagnosticsOf([manifest('@example/a', {
     contributions: {
       services: [service('api'), service('api')],
-      databaseSchemas: [{ path: './db.prisma' }, { path: './db.prisma' }],
+      databaseSpaces: [{
+        id: 'ns_a',
+        dialect: 'postgres',
+        module: '@example/a/database/postgres',
+        export: 'nsASpace',
+      }, {
+        id: 'ns_a',
+        dialect: 'postgres',
+        module: '@example/a/database/postgres',
+        export: 'nsASpace',
+      }],
       contractVersions: [{ version: 'v1', loader: './v1.ts' }, {
         version: 'v1',
         loader: './v1b.ts',
@@ -144,8 +150,8 @@ Deno.test('duplicate identities within one plugin fail on every axis scope', () 
       },
       {
         code: 'duplicate-contribution',
-        axis: 'databaseSchemas',
-        identity: './db.prisma',
+        axis: 'databaseSpaces',
+        identity: 'ns_a',
         conflictsWith: '@example/a',
       },
       {
@@ -206,13 +212,11 @@ Deno.test('duplicate identities across plugins fail on root-owned axes', () => {
   );
 });
 
-Deno.test('contract versions, schema paths, and migrations stay plugin-scoped', () => {
+Deno.test('contract versions and singleton modules stay plugin-scoped', () => {
   const plugin = (name: string) =>
     manifest(name, {
       contributions: {
         contractVersions: [{ version: 'v1', loader: './contracts/v1/mod.ts' }],
-        databaseSchemas: [{ path: './database/schema.prisma' }],
-        migrations: [{ name: '0001_init', path: './migrations/0001.sql' }],
         aspire: './src/aspire/mod.ts',
         doctor: './src/adapter/plugin.ts',
       },

@@ -103,11 +103,6 @@ Aspire assigns a port to each process and the port changes between runs. Read th
 **Cause:** The Aspire CLI is missing from your `PATH`.
 **Fix:** Run `dotnet tool install -g Aspire.Cli --version {{version.aspire}}`, open a new terminal and start the app again.
 
-<!-- role: recovery -->
-**Message:** `Prisma Studio is not supported for the "file:./my_app.db" protocol.`
-**Cause:** The optional database browser does not open this SQLite file.
-**Fix:** Ignore the stopped `prisma-studio` resource.
-
 <!-- role: step -->
 ## Fulfil an order
 

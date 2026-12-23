@@ -1597,7 +1597,7 @@ test('API symbols never wrap inside an identifier and scroll within their table'
     })
   );
   expect(symbols.length).toBeGreaterThan(50);
-  expect(symbols.some((symbol) => symbol.name === 'DatabaseConnectionOptions')).toBe(true);
+  expect(symbols.some((symbol) => symbol.name === 'PostgresConnectionStringError')).toBe(true);
   for (const symbol of symbols) {
     expect(symbol.lines, symbol.name!).toBe(1);
     expect(symbol.overflow).toBe('auto');

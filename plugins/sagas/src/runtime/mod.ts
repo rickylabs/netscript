@@ -17,8 +17,8 @@ export {
 } from './saga-delivery.ts';
 export {
   createProjectingSagaStore,
+  FilteredSagaInstanceProjection,
   KvSagaInstanceProjection,
-  PrismaSagaInstanceProjection,
   ProjectingSagaStore,
 } from './saga-instance-projection.ts';
 export {
@@ -119,7 +119,6 @@ export type {
   SagaRuntimeDeliveryPort,
 } from './saga-delivery.ts';
 export type {
-  PrismaSagaInstanceProjectionClient,
   SagaInstanceProjection,
   SagaInstanceProjectionPort,
   SagaInstanceReadModel,

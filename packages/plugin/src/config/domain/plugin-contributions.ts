@@ -1,9 +1,8 @@
 import type { BackgroundProcessorContribution } from './background-processor-contribution.ts';
 import type { ContractVersionContribution } from './contract-version-contribution.ts';
-import type { DatabaseSpaceContribution, DbSchemaContribution } from './db-schema-contribution.ts';
+import type { DatabaseSpaceContribution } from './db-schema-contribution.ts';
 import type { E2eContribution } from './e2e-contribution.ts';
 import type { FrontendContributionPointer } from '../../protocol/frontend-pointer.ts';
-import type { MigrationContribution } from './migration-contribution.ts';
 import type { RuntimeConfigTopicContribution } from './runtime-config-topic-contribution.ts';
 import type { SdkClientContributionReference } from './sdk-client-contribution-reference.ts';
 import type { ServiceContribution } from './service-contribution.ts';
@@ -25,8 +24,6 @@ export interface PluginContributions {
   readonly backgroundProcessors?: readonly BackgroundProcessorContribution[];
   /** Stream topic contributions registered by the plugin. */
   readonly streamTopics?: readonly StreamTopicContribution[];
-  /** Database schema contributions registered by the plugin. */
-  readonly databaseSchemas?: readonly DbSchemaContribution[];
   /** Compiled Drizzle database space contributions registered by the plugin. */
   readonly databaseSpaces?: readonly DatabaseSpaceContribution[];
   /** Runtime config topic contributions registered by the plugin. */
@@ -37,8 +34,6 @@ export interface PluginContributions {
   readonly e2e?: readonly E2eContribution[];
   /** Telemetry contributions registered by the plugin. */
   readonly telemetry?: readonly TelemetryContribution[];
-  /** Migration contributions registered by the plugin. */
-  readonly migrations?: readonly MigrationContribution[];
   /** Aspire contribution module reference. */
   readonly aspire?: string;
   /** Plugin adapter module containing doctor checks. */

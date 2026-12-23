@@ -263,21 +263,18 @@ and W3C context into the existing command outbox. Configure C5's worker sink top
 selected job/task id as the effect; destination/topic are host-owned routing policy.
 
 `MemorySagaStore` supplies the atomic transition/replay contract for deterministic tests.
-`createPrismaSagaTransitionStore(root, { transactionTimeoutMs: 5000 })` from `./stores` supplies
-physical PostgreSQL persistence. The root must preserve the actual generated interactive callback
-type, excluding root/lifecycle operations from that callback. The database-owned bound writer
-appends outbox rows on that same callback. State, correlation, history, command intents and the
-hashed inbound marker commit or roll back together. A failed transition can retry its inbound key; a
-committed replay writes nothing. Existing KV and unbound `PrismaSagaStore` refuse this opt-in before
-handler or store work; they retain their ordinary saga behavior.
+`createDrizzlePostgresSagaTransitionStore` (and the multi-dialect Drizzle store dispatchers in
+`@netscript/plugin-sagas`) supply SQL persistence across the compiled `ns_sagas` Drizzle space.
+State, correlation, history, command intents and the hashed inbound marker commit or roll back
+together. A failed transition can retry its inbound key; a committed replay writes nothing.
+Existing KV stores refuse durable worker commands before handler or store work; they retain their
+ordinary saga behavior.
 
-Migrate the shipped `plugins/sagas/database/sagas.prisma` runtime models, including
-`SagaRuntimeCommandAppliedKey`, and the command outbox schema before selecting this adapter. The
-reviewed PostgreSQL fixture migrations under `tests/fixtures/transition-store/` show the incremental
-replay addition and existing runtime layout; production construction performs no DDL. The marker
-covers canonical saga transitions and does not implement general transport idempotency
-parity. Deleting a saga instance retains committed outbox commands and replay markers for their
-independent delivery lifetime. The host owns provider connections and shutdown.
+Migrate the shipped `ns_sagas` Drizzle space from `@netscript/plugin-sagas/database/<dialect>`
+before selecting the SQL backend; production construction performs no DDL. The marker covers
+canonical saga transitions and does not implement general transport idempotency parity. Deleting a
+saga instance retains committed outbox commands and replay markers for their independent delivery
+lifetime. The host owns provider connections and shutdown.
 
 Use the C5 command relay and its checked worker receipt sink for delivery. Delivery is at least
 once; exactly once effective application additionally requires durable downstream idempotency. The
@@ -286,14 +283,14 @@ through the native durable execution stream; worker completion uses `publishSaga
 
 ## PostgreSQL command retention
 
-The sagas plugin contributes `NetScriptCommandOutbox` and `SagaRuntimeCommandAppliedKey` through
-its installed Prisma schema. SQL sidecars supply the reviewed outbox CHECK constraints; the normal
-application migration command appends pending contributions before deployment. Existing equivalent
-copied models are deduplicated without dropping their tables.
+The sagas plugin contributes the `ns_sagas` Drizzle space (including `netscript_command_outbox` and
+`saga_runtime_command_applied_key`) with native PostgreSQL CHECK constraints and partial due-work
+index predicates.
 
-Use `createPrismaSagaCommandRetention` from `@netscript/plugin-sagas-core/stores` in the existing
-background retention job. Pass the saga groups' completed-days policy as
-`completedRetentionDaysBySaga` (seven-day default), and persist `nextCursor` between invocations.
+Use `createPostgresSagaCommandRetention` from `@netscript/plugin-sagas-core/stores` in the
+background retention job. Pass `createPostgresCommandClient({ ..., searchPath: 'ns_sagas' }).transactions`,
+a finite `transactionTimeoutMs`, and the saga groups' completed-days policy as
+`completedRetentionDaysBySaga` (seven-day default), persisting `nextCursor` between invocations.
 Each page examines/deletes at most 100 rows per family. Pending/leased outbox records and active
 saga markers survive; terminal marker age starts at completion, and deletion rechecks fresh state.
 Keep canonical state until replay markers are gone. The shared outbox window defaults to the
@@ -323,10 +320,11 @@ is guaranteed only after their terminal deadline has been assigned. No API read 
 drives cleanup.
 
 Transport reservations already use their separate deduplication TTL. With a KV query projection,
-`archiveToDb: true` explicitly enables the optional Prisma archive for that saga group and requires
-a host Prisma client. The default `archiveToDb: false` skips it, keeping KV-only installs DB-free.
-With `Sagas.Projection.Backend: prisma`, the Prisma query model remains required runtime state so
-`listInstances`, `getInstance`, and stream hydration stay populated independently of archival.
+`archiveToDb: true` explicitly enables the optional Drizzle database archive for that saga group
+and requires a host Drizzle `ns_sagas` space. The default `archiveToDb: false` skips it, keeping
+KV-only installs DB-free. With `Sagas.Projection.Backend: database`, the SQL query projection
+remains required runtime state so `listInstances`, `getInstance`, and stream hydration stay
+populated independently of archival.
 
 Migration: `KvSagaAppliedKeyStore.activeTtlMs` is deprecated and no longer expires open replay
 markers. Configure `completedRetentionDays` to match the canonical terminal window instead. Markers
@@ -399,17 +397,11 @@ under a separate nested namespace within the existing `applied` retention family
 reservations and raw applied-key records are ignored by stored sagas, including after an upgrade.
 Open-instance digests remain durable; terminal digests follow the configured completed retention.
 
-`PrismaSagaStore` requires the shipped `SagaRuntimeCommandAppliedKey` model and its generated
-`findUnique`/`createMany` delegates. It uses one interactive transaction and conflict-ignore inserts
-for replay. Hosts own Prisma marker/history retention through `createPrismaSagaCommandRetention`;
-the ordinary durable runtime does not start that retention loop automatically. Existing hosts must
-apply the shipped replay-marker migration and regenerate their Prisma client before upgrading.
-
-KV and ordinary Prisma advertise `transitionOutbox: 'unsupported'` and reject worker-command intents
-before writing any rows. `isSagaTransitionStore` remains the stricter worker-command capability;
-use `createPrismaSagaTransitionStore` for atomic worker commands. Custom stores must migrate to the
-atomic commit contract before registration. Projection and recording decorators preserve their
-delegate's exact guarantees.
+KV stores advertise `transitionOutbox: 'unsupported'` and reject worker-command intents before
+writing any rows. `isSagaTransitionStore` remains the stricter worker-command capability; use the
+Drizzle `ns_sagas` transition store in `@netscript/plugin-sagas` for atomic worker commands. Custom
+stores must migrate to the atomic commit contract before registration. Projection and recording
+decorators preserve their delegate's exact guarantees.
 
 Scheduled and cascaded effects still dispatch after the transition commit. Recovery across a crash
 in that later window requires the separate `SagaOutboxPort` dispatcher follow-up tracked by #2159.

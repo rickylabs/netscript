@@ -210,12 +210,12 @@ async function workspaceFixture(root: string, names: string[], source: string): 
   return text;
 }
 
-Deno.test('frozen bundle runs when only the Prisma adapter imports pg', () =>
+Deno.test('frozen bundle runs with drizzle-orm without mutating the committed lockfile', () =>
   fixture(async (input) => {
     const lock = await workspaceFixture(
       input.root,
-      ['@prisma/adapter-pg'],
-      'import { PrismaPg } from "@prisma/adapter-pg"; console.log(typeof PrismaPg)',
+      ['drizzle-orm'],
+      'import { sql } from "drizzle-orm"; console.log(typeof sql)',
     );
     const artifact = await compileService({ ...input, permissions: ['--allow-env'] });
     assertEquals(await run(artifact.path), 'function');
@@ -250,12 +250,12 @@ async function stagedLock(input: ServiceCompileInput, source: string) {
   }
 }
 
-Deno.test('isolated service keeps workspace peers and both same-major Prisma dependencies', () =>
+Deno.test('isolated service keeps workspace peers and trims unrelated workspace npm packages', () =>
   fixture(async (input) => {
     const source = await workspaceFixture(
       input.root,
-      ['@prisma/client', '@orpc/contract', '@orpc/opentelemetry'],
-      'import "@prisma/client"; import "@orpc/contract"; import "@orpc/opentelemetry";',
+      ['drizzle-orm', '@orpc/contract', '@orpc/opentelemetry'],
+      'import "drizzle-orm"; import "@orpc/contract"; import "@orpc/opentelemetry";',
     );
     const staged = await stagedLock(input, source);
     const ids = Object.keys(staged.npm);
@@ -265,9 +265,8 @@ Deno.test('isolated service keeps workspace peers and both same-major Prisma dep
         id.startsWith('@orpc/opentelemetry@') && id.includes('_@opentelemetry+api@')
       ),
     );
-    assert(ids.some((id) => id.startsWith('@prisma/client@') && id.includes('_prisma@')));
-    assert(ids.filter((id) => id.startsWith('@prisma/get-platform@7.')).length >= 2);
-    assert(!ids.some((id) => id.startsWith('@prisma/adapter-pg@')));
+    assert(ids.some((id) => id.startsWith('drizzle-orm@')));
+    assert(!ids.some((id) => id.startsWith('ioredis@')));
   }));
 
 Deno.test('a transitive native external receives its own exact frozen specifier', () =>

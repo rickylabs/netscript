@@ -26,7 +26,7 @@ import type {
   ContractPolicyBindingOptions,
   ContractPolicyContract,
   CorsOptions,
-  Database,
+  DbHealthPort,
   FetchHandler,
   MatchAwareAuthorizerPort,
   Principal,
@@ -49,8 +49,8 @@ import type {
 Deno.test('public structural types are assignable through builder APIs', () => {
   const router: ServiceRouter = {};
   const corsOptions: CorsOptions = { origin: '*' };
-  const database: Database = {
-    $queryRaw: () => Promise.resolve(1),
+  const database: DbHealthPort = {
+    checkHealth: () => Promise.resolve({ target: 'primary', healthy: true, durationMs: 1 }),
   };
   const contextFactory: ContextFactory<{ readonly tenant: 'alpha' }> = () => ({ tenant: 'alpha' });
   const middleware: ServiceMiddleware = async (_ctx, next) => {

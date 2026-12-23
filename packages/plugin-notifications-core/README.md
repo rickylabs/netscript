@@ -83,7 +83,7 @@ export const notifications = defineNotificationContract({
   `createPluginInboxDataSource()` to supply the complete `SdkPushSubscriptionController` expected by
   `@netscript/fresh-ui`'s `usePushSubscription()`.
 - **PostgreSQL & transaction joining (`#2902`):** Use `createPostgresNotificationStores(client)`
-  with `adaptPgFastClient`, `adaptPrismaSqlClient`, or `adaptPgPoolClient`, and call
+  with `adaptPgFastClient` or `adaptPgPoolClient`, and call
   `stores.withTransactionClient(tx)` inside a host SQL transaction to commit domain writes and
   notifications atomically.
 

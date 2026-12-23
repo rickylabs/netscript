@@ -3,7 +3,7 @@ import {
   cursorPaginatedQuery,
   offsetPaginatedQuery,
   paginatedQuery,
-  type PrismaModelDelegate,
+  type QueryModelDelegate,
 } from '@netscript/contracts/query';
 
 type MockItem = Readonly<{ id: number; name: string; createdAt: Date }>;
@@ -28,8 +28,8 @@ function compareItems(left: MockItem, right: MockItem, field: MockItemKey): numb
   }
 }
 
-// A minimal Prisma-shaped delegate fixture
-class MockPrismaDelegate implements PrismaModelDelegate {
+// A minimal query delegate fixture
+class MockQueryDelegate implements QueryModelDelegate {
   constructor(private items: MockItem[]) {}
 
   async findMany(args: unknown = {}): Promise<MockItem[]> {
@@ -84,7 +84,7 @@ Deno.test('contracts: page pagination (paginatedQuery)', async () => {
     { id: 2, name: 'Bob', createdAt: new Date('2026-01-02') },
     { id: 3, name: 'Charlie', createdAt: new Date('2026-01-03') },
   ];
-  const model = new MockPrismaDelegate(items);
+  const model = new MockQueryDelegate(items);
 
   const result = await paginatedQuery<{ id: number; name: string }>(model, {
     page: 1,
@@ -107,7 +107,7 @@ Deno.test('contracts: offset pagination (offsetPaginatedQuery)', async () => {
     { id: 2, name: 'Bob', createdAt: new Date('2026-01-02') },
     { id: 3, name: 'Charlie', createdAt: new Date('2026-01-03') },
   ];
-  const model = new MockPrismaDelegate(items);
+  const model = new MockQueryDelegate(items);
 
   const result = await offsetPaginatedQuery<{ id: number; name: string }>(model, {
     offset: 1,
@@ -128,7 +128,7 @@ Deno.test('contracts: cursor pagination (cursorPaginatedQuery)', async () => {
     { id: 2, name: 'Bob', createdAt: new Date('2026-01-02') },
     { id: 3, name: 'Charlie', createdAt: new Date('2026-01-03') },
   ];
-  const model = new MockPrismaDelegate(items);
+  const model = new MockQueryDelegate(items);
 
   const result = await cursorPaginatedQuery<{ id: number; name: string }>(model, {
     limit: 2,

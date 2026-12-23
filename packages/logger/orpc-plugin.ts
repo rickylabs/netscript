@@ -282,7 +282,7 @@ export class LoggingPlugin {
       const issues = err.cause && typeof err.cause === 'object'
         ? Reflect.get(err.cause, 'issues')
         : undefined;
-      const kind = err.name === 'PrismaClientKnownRequestError'
+      const kind = err.name === 'DbError'
         ? 'database'
         : err instanceof TypeError
         ? 'type'

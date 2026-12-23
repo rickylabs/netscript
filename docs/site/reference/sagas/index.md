@@ -154,21 +154,21 @@ Browser-safe stream exports for the sagas plugin.
 
 ## Atomic worker commands with query projection
 
-For `.durableWorkerCommands()` sagas, inject the store returned by `createPrismaSagaTransitionStore`
-from `@netscript/plugin-sagas-core/stores` into `createDurableSagaRuntime({ store, projection })`.
-Use `PrismaSagaInstanceProjection` from `@netscript/plugin-sagas/runtime` for the Prisma query
-model. For the complete background runner, pass `runtimeOptions: { native: { store } }` and
+For `.durableWorkerCommands()` sagas, inject the store returned by
+`createDrizzlePostgresSagaTransitionStore` (or the matching dialect module under
+`@netscript/plugin-sagas/database/*`) into `createDurableSagaRuntime({ store, projection })`.
+Use `createDrizzlePostgresSagaProjection` (or the matching dialect projection) for the database
+query model. For the complete background runner, pass `runtimeOptions: { native: { store } }` and
 `projection` to `startSagaRunner`; configure the same canonical store and projection in both API and
-background compositions. Selecting `backend: 'prisma'` alone constructs the granular legacy store
-and does not enable atomic worker commands.
+background compositions.
 
-Apply the PostgreSQL migrations for `saga_runtime_state`, `saga_runtime_transition`,
-`saga_runtime_correlation`, `saga_runtime_command_applied_key`, and `netscript_command_outbox`, plus
-`saga_instances` for the Prisma projection. The store uses the host's real interactive Prisma
-transaction callback. State, history, correlation, inbound replay marker, and worker command intents
-commit together. Query projection runs afterward and propagates errors, matching the legacy
-projection path. `createProjectingSagaStore` retains this capability for custom compositions;
-`ProjectingSagaStore` remains the legacy granular decorator.
+Apply the `ns_sagas` Drizzle space migrations for `saga_runtime_state`, `saga_runtime_transition`,
+`saga_runtime_correlation`, `saga_runtime_command_applied_key`, `netscript_command_outbox`, and
+`saga_instances`. The store uses the Drizzle space's interactive transaction callback so state,
+history, correlation, inbound replay marker, and worker command intents commit together. Query
+projection runs afterward and propagates errors, matching the existing projection path.
+`createProjectingSagaStore` retains this capability for custom compositions; `ProjectingSagaStore`
+remains the granular decorator.
 
 A failed projection leaves the canonical transition and command intent committed. Redelivery is
 replay: it adds no worker command and performs no projection write. Recover the view explicitly in a
@@ -179,7 +179,7 @@ from the original atomic store, resolve the saga and correlation identity, and p
 > [!CAUTION]
 > Don't replay business effects to rebuild a view.
 
-Prisma projection is not joined to the canonical transaction; this composition keeps post-commit
+Database projection is not joined to the canonical transaction; this composition keeps post-commit
 behavior.
 
 The generic PostgreSQL command-outbox relay keeps its claim leases, retry attempts, and settlement

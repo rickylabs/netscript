@@ -257,9 +257,9 @@ below are the underlying surface if you mount oRPC or Hono yourself.
   ]
 }) }}
 
-Prisma query spans are covered in
-[Database & Prisma](/data-persistence/database/#query-tracing), and the worker job spans in
-[What is traced automatically](#what-is-traced-automatically).
+Database query telemetry and tracing are covered in
+[Database & Drizzle](/data-persistence/database/#query-telemetry-and-tracing), and the worker job
+spans in [What is traced automatically](#what-is-traced-automatically).
 
 ## Endpoints & ports
 

@@ -76,7 +76,7 @@ export {
 };
 
 /** Saga query projection backend accepted by hosting configuration. */
-export type SagaProjectionBackend = 'kv' | 'database' | 'prisma' | 'none';
+export type SagaProjectionBackend = 'kv' | 'database' | 'none';
 
 /** Cache engine variants supported by Aspire hosting integrations. */
 export type CacheEngine = 'Redis' | 'Garnet' | 'DenoKv';
@@ -158,7 +158,7 @@ export interface HostPortEntry {
 }
 
 /** Saga durable store backend variants used by generated saga resources. */
-export type SagaStoreBackend = 'kv' | 'database' | 'prisma';
+export type SagaStoreBackend = 'kv' | 'database';
 
 /** Saga-specific resource metadata preserved for generated executable env. */
 export interface SagaResourceConfig {
@@ -169,7 +169,7 @@ export interface SagaResourceConfig {
   };
   /** Query projection backend; omitted follows Store.Backend, defaulting to KV. */
   Projection?: {
-    /** KV query model, Prisma query model, or disabled query projection. */
+    /** KV query model, Drizzle database query model, or disabled query projection. */
     Backend?: SagaProjectionBackend;
   };
 }
@@ -489,10 +489,20 @@ const EnvironmentFields = {
 
 const SagaResourceConfigZod = z.object({
   Projection: z.object({
-    Backend: z.enum(['kv', 'database', 'prisma', 'none']).optional(),
+    Backend: z.enum(['kv', 'database', 'none'], {
+      error: (issue) =>
+        issue.input === 'prisma'
+          ? 'Saga projection backend "prisma" was removed; use "database", "kv", or "none". nextAction: run `netscript db adopt` and set Sagas.Projection.Backend to "database".'
+          : undefined,
+    }).optional(),
   }).optional(),
   Store: z.object({
-    Backend: z.enum(['kv', 'database', 'prisma']).optional(),
+    Backend: z.enum(['kv', 'database'], {
+      error: (issue) =>
+        issue.input === 'prisma'
+          ? 'Saga store backend "prisma" was removed; use "database" or "kv". nextAction: run `netscript db adopt` and set Sagas.Store.Backend to "database".'
+          : undefined,
+    }).optional(),
   }).optional(),
 }).meta({
   title: 'SagaResourceConfig',
@@ -597,7 +607,7 @@ const CacheEntryZod = z.object({
 /** Cache entry schema. */
 export const CacheEntrySchema: AspireSchema<CacheEntry> = CacheEntryZod;
 
-/** Prisma Studio tool configuration. */
+/** Development tool configuration. */
 const ToolEntryZod = z.object({
   ...BaseEntryFields,
   TaskName: z.string().optional(),

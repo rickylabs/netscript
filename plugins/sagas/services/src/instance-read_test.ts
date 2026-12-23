@@ -1,7 +1,7 @@
 import { assert, assertEquals, assertRejects } from '@std/assert';
 import { call } from '@orpc/server';
-import { z } from 'zod';
 import { getKv, type KvEntry, type KvKey, MemoryKvAdapter, resetKv } from '@netscript/kv';
+import { createTestSqliteDatabase } from '@netscript/database-drizzle-sqlite/testing';
 import { KvSagaStore } from '@netscript/plugin-sagas-core/stores';
 import type {
   SagaCorrelationKey,
@@ -10,14 +10,18 @@ import type {
   SagaStateEnvelope,
 } from '@netscript/plugin-sagas-core/domain';
 import {
+  createDrizzleSqliteSagaProjection,
+  nsSagasSpace as sqliteSpace,
+} from '../../database/sqlite/mod.ts';
+import {
   KvSagaInstanceProjection,
-  PrismaSagaInstanceProjection,
   type SagaInstanceProjection,
   type SagaInstanceReadModel,
 } from '../../src/runtime/saga-instance-projection.ts';
+import { createDrizzleSagaServiceDatabaseClient } from './drizzle-database-client.ts';
 import { sagasV1 } from './routers/v1-handlers.ts';
-import { mapPrismaRecordToInstance } from './routers/v1-helpers.ts';
-import type { PrismaRecord, SagaServiceDatabaseClient } from './routers/v1-types.ts';
+import { mapDbRecordToSagaInstance } from './routers/v1-helpers.ts';
+import type { SagaInstanceDbRecord, SagaServiceDatabaseClient } from './routers/v1-types.ts';
 
 const sagaId = 'checkout' as SagaId;
 const correlationKey = 'order-1' as SagaCorrelationKey;
@@ -74,7 +78,7 @@ class CountingKv extends MemoryKvAdapter {
   }
 }
 
-function queryClient(row?: PrismaRecord): SagaServiceDatabaseClient {
+function queryClient(row?: SagaInstanceDbRecord): SagaServiceDatabaseClient {
   return {
     sagaInstance: {
       findFirst: () => Promise.resolve(row ?? null),
@@ -175,54 +179,35 @@ Deno.test('direct GET returns NOT_FOUND for missing and dangling correlations wi
   }
 });
 
-Deno.test('Prisma projection, GET and list preserve business status with one indexed GET query', async () => {
-  let row: PrismaRecord | undefined;
+Deno.test('Drizzle projection, GET and list preserve business status with one indexed GET query', async () => {
+  await using testDb = await createTestSqliteDatabase({ spaces: [sqliteSpace] });
+  const projected = createDrizzleSqliteSagaProjection(testDb.db.spaces.ns_sagas);
+  const rawClient = createDrizzleSagaServiceDatabaseClient(testDb.db.spaces.ns_sagas);
   const queries: unknown[] = [];
-  const client = queryClient();
-  client.sagaInstance.findFirst = (args) => {
-    queries.push(args);
-    return Promise.resolve(row ?? null);
-  };
-  client.sagaInstance.findMany = () => {
-    throw new Error('Single-instance GET must not list or sort all instances');
-  };
-  client.sagaInstance.count = () => {
-    throw new Error('Single-instance GET must not count instances');
-  };
-  const projected = new PrismaSagaInstanceProjection({
+  let allowList = false;
+  const client: SagaServiceDatabaseClient = {
     sagaInstance: {
-      upsert(args) {
-        const created = args.create;
-        assert(typeof created === 'object' && created !== null);
-        // Validate the boundary with the same JSON representation Prisma persists.
-        const data = z.object({
-          id: z.string(),
-          sagaName: z.string(),
-          correlationId: z.string(),
-          version: z.number(),
-          isCompleted: z.boolean(),
-          state: z.record(z.string(), z.unknown()),
-          createdAt: z.string(),
-          updatedAt: z.string(),
-        }).parse(JSON.parse(JSON.stringify(created)));
-        row = {
-          id: data.id,
-          sagaName: data.sagaName,
-          correlationId: data.correlationId,
-          state: data.state,
-          version: data.version,
-          isCompleted: data.isCompleted,
-          createdAt: new Date(data.createdAt),
-          updatedAt: new Date(data.updatedAt),
-        };
-        return Promise.resolve();
+      findFirst: (args) => {
+        queries.push(args);
+        return rawClient.sagaInstance.findFirst(args);
+      },
+      findMany: (args) => {
+        if (!allowList) {
+          throw new Error('Single-instance GET must not list or sort all instances');
+        }
+        return rawClient.sagaInstance.findMany(args);
+      },
+      count: (args) => {
+        if (!allowList) {
+          throw new Error('Single-instance GET must not count instances');
+        }
+        return rawClient.sagaInstance.count(args);
       },
     },
-  });
+    sagaExecutionHistory: rawClient.sagaExecutionHistory,
+  };
+
   await projected.upsert(projection());
-  assert(row);
-  assertEquals(row.state.state, businessState);
-  assertEquals(row.state.status, 'compensating');
   const context = { db: client, useKvProjection: false };
   const instance = await call(sagasV1.getInstance, {
     sagaName: sagaId,
@@ -232,12 +217,12 @@ Deno.test('Prisma projection, GET and list preserve business status with one ind
   assertEquals(instance.state, businessState);
   assertEquals(instance.status, 'compensating');
   assertEquals(instance.lastMessageType, 'PaymentFailed');
-  client.sagaInstance.findMany = () => Promise.resolve(row ? [row] : []);
-  client.sagaInstance.count = () => Promise.resolve(1);
+
+  allowList = true;
   const listed = await call(sagasV1.listInstances, { limit: 10, offset: 0 }, { context });
   assertEquals(listed.instances[0]?.state, businessState);
   assertEquals(listed.instances[0]?.status, 'compensating');
-  row = undefined;
+
   const error = await assertRejects(() =>
     call(sagasV1.getInstance, {
       sagaName: sagaId,
@@ -248,10 +233,10 @@ Deno.test('Prisma projection, GET and list preserve business status with one ind
   assertEquals(error.code, 'NOT_FOUND');
 });
 
-Deno.test('legacy Prisma state with state/metadata keys is never mistaken for the new projection', () => {
+Deno.test('legacy flat state with state/metadata keys is never mistaken for the versioned projection', () => {
   const state = { ...businessState, status: 'running' };
   const now = new Date('2030-01-01T00:00:00Z');
-  const response = mapPrismaRecordToInstance({
+  const response = mapDbRecordToSagaInstance({
     id: instanceId,
     sagaName: sagaId,
     correlationId: correlationKey,

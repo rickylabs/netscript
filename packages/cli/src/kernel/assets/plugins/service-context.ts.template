@@ -20,24 +20,27 @@ type DatabaseModule = {
 };
 
 type OwnedDatabaseClient =
-  | { $disconnect(): Promise<void> }
-  | { close(): Promise<void> };
+  | { close(): Promise<void> }
+  | { [Symbol.asyncDispose](): Promise<void> };
 const databaseClients = new Set<OwnedDatabaseClient>();
 let disposal: Promise<void> | undefined;
 
 function isOwnedDatabaseClient(value: unknown): value is OwnedDatabaseClient {
   return typeof value === 'object' && value !== null &&
-    (typeof Reflect.get(value, '$disconnect') === 'function' ||
-      typeof Reflect.get(value, 'close') === 'function');
+    (typeof Reflect.get(value, 'close') === 'function' ||
+      typeof Reflect.get(value, Symbol.asyncDispose) === 'function');
 }
 
 async function closeOwnedDatabaseClient(client: OwnedDatabaseClient): Promise<void> {
-  if ('$disconnect' in client && typeof client.$disconnect === 'function') {
-    await client.$disconnect();
-    return;
-  }
   if ('close' in client && typeof client.close === 'function') {
     await client.close();
+    return;
+  }
+  if (
+    Symbol.asyncDispose in client &&
+    typeof client[Symbol.asyncDispose] === 'function'
+  ) {
+    await client[Symbol.asyncDispose]();
   }
 }
 
