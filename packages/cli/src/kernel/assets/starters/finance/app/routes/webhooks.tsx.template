@@ -68,7 +68,12 @@ function Step(
 function EndpointForm({ endpoint }: { readonly endpoint?: WebhookEndpoint }) {
   const id = endpoint ? `endpoint-${endpoint.id}` : 'new-endpoint';
   return (
-    <form method='post' class='finance-form' f-client-nav={false}>
+    <form
+      id={endpoint ? `edit-endpoint-${endpoint.id}-form` : 'new-endpoint-form'}
+      method='post'
+      class='finance-form'
+      f-client-nav={false}
+    >
       <input type='hidden' name='action' value={endpoint ? 'update' : 'create'} />
       {endpoint && (
         <>
@@ -110,7 +115,6 @@ function EndpointForm({ endpoint }: { readonly endpoint?: WebhookEndpoint }) {
           </Checkbox>
         ))}
       </fieldset>
-      <Button type='submit'>{endpoint ? 'Save endpoint' : 'Add endpoint'}</Button>
     </form>
   );
 }
@@ -149,6 +153,7 @@ function Endpoint(
               label='Edit'
               title={name}
               text='The next event uses the new settings.'
+              submit='Save endpoint'
               variant='ghost'
               size='sm'
             >
@@ -407,6 +412,7 @@ function WebhooksPage(props: WebhooksProps) {
             label='Add endpoint'
             title='Add an endpoint'
             text='The app creates the signing secret. You can show it after saving.'
+            submit='Add endpoint'
           >
             <EndpointForm />
           </SidePanel>

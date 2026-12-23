@@ -9,6 +9,8 @@ interface SidePanelProps {
   readonly label: string;
   readonly title: string;
   readonly text?: string;
+  /** The text of the button that sends the form `<id>-form` inside the panel. */
+  readonly submit: string;
   readonly variant?: 'primary' | 'outline' | 'ghost';
   readonly size?: 'sm' | 'md';
   /** Shows the panel with the page, for a form that the service refused. */
@@ -17,7 +19,7 @@ interface SidePanelProps {
 }
 
 export function SidePanel(
-  { id, label, title, text, variant = 'primary', size, open, children }: SidePanelProps,
+  { id, label, title, text, submit, variant = 'primary', size, open, children }: SidePanelProps,
 ) {
   return (
     <>
@@ -49,6 +51,10 @@ export function SidePanel(
           />
         </header>
         <div class='ns-sheet__body'>{children}</div>
+        <footer class='ns-sheet__footer'>
+          <Button type='submit' form={`${id}-form`}>{submit}</Button>
+          <Button type='button' variant='ghost' commandfor={id} command='close'>Cancel</Button>
+        </footer>
       </dialog>
     </>
   );

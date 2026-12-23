@@ -239,7 +239,7 @@ function OverviewPage({ account, days, report, overdue, locale }: OverviewProps)
               ? <Nothing title='No activity yet'>Every change of a record appears here.</Nothing>
               : (
                 <ol class='finance-feed'>
-                  {report.recentAudit.slice(0, 5).map((entry) => (
+                  {report.recentAudit.slice(0, 4).map((entry) => (
                     <li key={entry.id}>
                       <p>{entry.summary}</p>
                       <span>

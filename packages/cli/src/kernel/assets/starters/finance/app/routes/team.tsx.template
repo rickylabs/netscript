@@ -56,7 +56,12 @@ function RoleForm(
   const id = role ? `role-${role.id}` : 'new-role';
   return (
     <>
-      <form method='post' class='finance-form' f-client-nav={false}>
+      <form
+        id={role ? `edit-role-${role.id}-form` : 'new-role-form'}
+        method='post'
+        class='finance-form'
+        f-client-nav={false}
+      >
         <input type='hidden' name='action' value={role ? 'update-role' : 'create-role'} />
         {role && <input type='hidden' name='roleId' value={String(role.id)} />}
         <TextField
@@ -95,7 +100,6 @@ function RoleForm(
             </fieldset>
           );
         })}
-        <Button type='submit'>{role ? 'Save role' : 'Create role'}</Button>
       </form>
       {children}
     </>
@@ -112,10 +116,16 @@ function MemberPanel(
       label='Manage'
       title={member.name}
       text={member.email}
+      submit='Save role'
       variant='outline'
       size='sm'
     >
-      <form method='post' class='finance-form' f-client-nav={false}>
+      <form
+        id={`member-${member.userId}-form`}
+        method='post'
+        class='finance-form'
+        f-client-nav={false}
+      >
         <input type='hidden' name='action' value='assign-role' />
         <input type='hidden' name='userId' value={member.userId} />
         <SelectField
@@ -126,7 +136,6 @@ function MemberPanel(
           value={String(member.roleId)}
           help='The new role counts from the next page that this person opens.'
         />
-        <Button type='submit'>Save role</Button>
       </form>
       <div class='finance-leave'>
         <p>Records of this person stay. The sign-in stops working for this team.</p>
@@ -301,6 +310,7 @@ function Roles({ roles, canManage, heldPermissions }: TeamProps) {
                         label='Edit'
                         title={role.name}
                         text='The change counts for every member with this role.'
+                        submit='Save role'
                         variant='outline'
                         size='sm'
                       >
@@ -350,6 +360,7 @@ function TeamPage(props: TeamProps) {
               label='Create role'
               title='Create a role'
               text='A role can hold every permission that you hold yourself.'
+              submit='Create role'
               variant='outline'
             >
               <RoleForm held={new Set(heldPermissions)} />
@@ -359,8 +370,9 @@ function TeamPage(props: TeamProps) {
               label='Invite member'
               title='Invite a member'
               text='The app sends no email. The person signs in with this address and gets the role.'
+              submit='Create invitation'
             >
-              <form method='post' class='finance-form' f-client-nav={false}>
+              <form id='invite-form' method='post' class='finance-form' f-client-nav={false}>
                 <input type='hidden' name='action' value='invite' />
                 <TextField
                   name='email'
@@ -377,7 +389,6 @@ function TeamPage(props: TeamProps) {
                   options={roleOptions(roles)}
                   value={String(roles.at(-1)?.id ?? '')}
                 />
-                <Button type='submit'>Create invitation</Button>
               </form>
             </SidePanel>
           </>

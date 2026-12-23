@@ -146,7 +146,7 @@ const INVOICES: readonly InvoiceSpec[] = [
   ['marigold', 162_500, 36, null],
   ['beacon', 290_000, 33, 13],
   ['harbor', 512_000, 29, 7],
-  ['cedar', 348_500, 25, 16],
+  ['cedar', 348_500, 25, null],
   ['linden', 615_000, 21, 9],
   ['kestrel', 112_000, 18, 6],
   ['beacon', 318_000, 15, 8],

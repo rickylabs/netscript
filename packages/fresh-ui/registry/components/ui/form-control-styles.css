@@ -40,10 +40,37 @@
 .ns-select:disabled,
 .ns-textarea:disabled {
   color: var(--ns-muted-fg);
-  background: var(--ns-muted);
+  background-color: var(--ns-muted);
   border-color: var(--ns-border);
   box-shadow: none;
   cursor: not-allowed;
+}
+
+/* The arrow of a select: two strokes in the color of quiet text, as far from the edge as the text.
+   A list box and high contrast keep the drawing of the browser. */
+@media (forced-colors: none) {
+  .ns-select:where(:not([multiple], [size])) {
+    --ns-input-pad-end: calc(var(--ns-control-padding-x) + 10px + var(--ns-control-gap));
+    --ns-select-stroke:
+      transparent calc(50% - 1px), var(--ns-muted-fg) calc(50% - 0.5px) calc(50% + 0.75px),
+      transparent calc(50% + 1.25px);
+    --ns-select-arrow-start: linear-gradient(45deg, var(--ns-select-stroke));
+    --ns-select-arrow-end: linear-gradient(-45deg, var(--ns-select-stroke));
+    appearance: none;
+    background-image: var(--ns-select-arrow-start), var(--ns-select-arrow-end);
+    background-position:
+      right calc(var(--ns-control-padding-x) + 4.5px) center,
+      right var(--ns-control-padding-x) center;
+    background-size: 5.5px 5.5px;
+    background-repeat: no-repeat;
+    text-overflow: ellipsis;
+  }
+
+  .ns-select:where(:not([multiple], [size]):dir(rtl)) {
+    background-position:
+      left var(--ns-control-padding-x) center,
+      left calc(var(--ns-control-padding-x) + 4.5px) center;
+  }
 }
 
 :where(.ns-input)[data-invalid='true'],
@@ -102,7 +129,7 @@
     line-height: var(--ns-leading-body);
     font-weight: var(--ns-weight-body);
     letter-spacing: var(--ns-tracking-body);
-    background: var(--ns-card);
+    background-color: var(--ns-card);
     border-color: var(--ns-input-border);
     border-radius: var(--ns-radius-input);
     border-width: var(--ns-border-width);
@@ -131,7 +158,7 @@
   }
 
   & :is([data-scope='input'], [data-scope='textarea'], [data-scope='select'])[data-part='root']:disabled {
-    background: var(--ns-muted);
+    background-color: var(--ns-muted);
     color: var(--ns-muted-fg);
     border-color: var(--ns-border);
     outline: none;

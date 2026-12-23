@@ -1,12 +1,5 @@
 /** Payments: money that came in for invoices and money that went out for expenses. */
-import {
-  Alert,
-  Button,
-  Card,
-  PageHeader,
-  ResponsiveTable,
-  StatsGrid,
-} from '@app/components/ui/mod.ts';
+import { Alert, Card, PageHeader, ResponsiveTable, StatsGrid } from '@app/components/ui/mod.ts';
 import { hasPermission } from '@app/lib/account.ts';
 import { explain, read, redirect, refuseForeign } from '@app/lib/calls.ts';
 import { financeClient } from '@app/lib/finance.ts';
@@ -97,9 +90,10 @@ function RecordPayment({ invoices, panel, error, locale }: PaymentsProps) {
       label='Record payment'
       title='Record a payment'
       text='Money that a customer paid for an issued invoice.'
+      submit='Record payment'
       open={panel === 'inbound'}
     >
-      <form method='post' class='finance-form' f-client-nav={false}>
+      <form id='record-payment-form' method='post' class='finance-form' f-client-nav={false}>
         {panel === 'inbound' && error && (
           <Alert variant='destructive' title='The payment was not recorded'>{error}</Alert>
         )}
@@ -112,7 +106,7 @@ function RecordPayment({ invoices, panel, error, locale }: PaymentsProps) {
             value: String(invoice.id),
             label: `${invoice.number}, ${invoice.customerName}, ${
               formatMoney(invoice.balanceCents, invoice.currency, locale)
-            } open`,
+            }`,
           }))}
         />
         <TextField
@@ -130,7 +124,6 @@ function RecordPayment({ invoices, panel, error, locale }: PaymentsProps) {
           maxLength={120}
           placeholder='Number on the bank statement'
         />
-        <Button type='submit'>Record payment</Button>
       </form>
     </SidePanel>
   );
@@ -144,10 +137,11 @@ function PayExpense({ expenses, panel, error, locale }: PaymentsProps) {
       label='Pay expense'
       title='Pay an expense'
       text='Approved expenses are paid in one amount.'
+      submit='Record payout'
       variant='outline'
       open={panel === 'outbound'}
     >
-      <form method='post' class='finance-form' f-client-nav={false}>
+      <form id='pay-expense-form' method='post' class='finance-form' f-client-nav={false}>
         {panel === 'outbound' && error && (
           <Alert variant='destructive' title='The payout was not recorded'>{error}</Alert>
         )}
@@ -172,7 +166,6 @@ function PayExpense({ expenses, panel, error, locale }: PaymentsProps) {
           maxLength={120}
           placeholder='Number of the transfer'
         />
-        <Button type='submit'>Record payout</Button>
       </form>
     </SidePanel>
   );
