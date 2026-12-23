@@ -98,7 +98,7 @@ function InvoicesPage(
                     {invoices.map((inv) => (
                       <tr key={inv.id}>
                         <td>
-                          <a href={appRoutes.invoice.href({ invoice: String(inv.id) })}>
+                          <a href={appRoutes.invoice.href({ path: { invoice: String(inv.id) } })}>
                             <strong>{inv.number}</strong>
                           </a>
                         </td>

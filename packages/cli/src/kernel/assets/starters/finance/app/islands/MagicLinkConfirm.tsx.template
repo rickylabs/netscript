@@ -11,14 +11,18 @@ export default function MagicLinkConfirm({ error }: Props) {
   const [captured, setCaptured] = useState(false);
 
   useEffect(() => {
-    const hash = window.location.hash.replace(/^#/, '');
+    const hash = globalThis.location.hash.replace(/^#/, '');
     const params = new URLSearchParams(hash);
     const extracted = params.get('token')?.trim() ?? '';
     if (extracted) {
       setToken(extracted);
       setCaptured(true);
       // Clear the secret fragment from browser history immediately.
-      window.history.replaceState(null, '', window.location.pathname + window.location.search);
+      globalThis.history.replaceState(
+        null,
+        '',
+        globalThis.location.pathname + globalThis.location.search,
+      );
     }
   }, []);
 

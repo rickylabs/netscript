@@ -161,7 +161,7 @@ export const newExpensePage = definePage().withRoute(appRoutes.newExpense)
         currency: values.currency,
         notes: values.notes || undefined,
       }, { context });
-      return redirect(appRoutes.expense.href({ expense: String(created.id) }));
+      return redirect(appRoutes.expense.href({ path: { expense: String(created.id) } }));
     } catch (error) {
       return { data: { values, error: explain(error) } };
     }

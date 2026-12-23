@@ -197,7 +197,10 @@ export function createDeliverWebhookJob(
     if (job.payload.deliveryId !== undefined) {
       const outcome = await deliverOne(job.payload.deliveryId);
       await job.reportProgress?.(100, `Webhook delivery #${job.payload.deliveryId}: ${outcome}`);
-      return createSuccessResult({ deliveryId: job.payload.deliveryId, outcome });
+      return createSuccessResult({
+        deliveryIds: [job.payload.deliveryId],
+        outcomes: [outcome],
+      });
     }
 
     const { deliveryIds } = await ports.finance.dueWebhookDeliveries(undefined, options);

@@ -259,7 +259,7 @@ export const invoiceDetailPage = definePage().withRoute(appRoutes.invoice)
       if (!hasPermission(account, 'invoices.read')) {
         return { permitted: false, canWrite, canPay, state: 'ready' as const, locale };
       }
-      const invoiceId = idOf(ctx.params.invoice);
+      const invoiceId = idOf(ctx.params.invoice ?? '');
       if (!invoiceId) {
         return { permitted: true, canWrite, canPay, state: 'missing' as const, locale };
       }
@@ -281,7 +281,7 @@ export const invoiceDetailPage = definePage().withRoute(appRoutes.invoice)
   .withHandler('POST', async (ctx) => {
     const foreign = refuseForeign(ctx.req);
     if (foreign) return foreign;
-    const invoiceId = idOf(ctx.params.invoice);
+    const invoiceId = idOf(ctx.params.invoice ?? '');
     if (!invoiceId) return { data: { error: 'Invalid invoice ID.' }, status: 404 };
     const form = await ctx.req.formData();
     const action = textOf(form, 'action');
@@ -303,7 +303,7 @@ export const invoiceDetailPage = definePage().withRoute(appRoutes.invoice)
           reference: textOf(form, 'reference') || `PAY-${invoiceId}`,
         }, { context });
       }
-      return redirect(appRoutes.invoice.href({ invoice: String(invoiceId) }));
+      return redirect(appRoutes.invoice.href({ path: { invoice: String(invoiceId) } }));
     } catch (error) {
       return { data: { error: explain(error) } };
     }

@@ -27,3 +27,11 @@ Records any intentional divergence from issue prose, doctrine defaults, or pre-e
 ## D6 — Landing Page Starter List Deferred to Landing Lane (`N8`)
 - **Context:** `apps/docs/landing/data/start.ts` lists the three prior starters (`shop`, `assistant`, `analytics`), and `apps/docs/landing/` is owned by the dedicated Landing lane (`lanes.md`).
 - **Decision:** Leave `apps/docs/landing/data/start.ts` untouched in this PR and record a handoff note in `lanes.md` on merge.
+
+## D7 — Local Host Aspire CLI `17.0.1` vs Repo-Pinned `17.0.2` in `scaffold.runtime`
+- **Context:** Local `netscript-local-docker deno task e2e:cli run scaffold.runtime --cleanup --format pretty` passed 72/73 gates (including all scaffold, plugin, quality, database, migration, seed, and Aspire service/background convergence gates), failing only `agent.aspire-mcp-smoke` with `serverInfo.version 17.0.1 does not start with 17.0.2` because the container host binary is `aspire 17.0.1`.
+- **Decision:** Hosted GitHub Actions (`ci:full`) installs the exact pinned `17.0.2` binary from `.github/toolchain.env` and proves `scaffold.runtime`, `scaffold-runtime-sqlite` (including `scaffold.finance` + `FINANCE_BROWSER=1`), and `command-postgres` end-to-end before merge.
+
+## D8 — `sign-in.tsx` Uses Direct `FormField` + `Input` With Unique DOM IDs
+- **Context:** `shared/app/components/text-field.tsx.template` restricts `type` to `'text' | 'email' | 'number' | 'date' | 'time'` and binds `id={name}`, which would collide across the 4 forms on `/sign-in`.
+- **Decision:** Render the 4 provider forms on `/sign-in` using app-owned Fresh UI `FormField` + `Input` directly with unique IDs (`pw-email`, `pw-password`, `code-email`, `magic-email`, `signup-name`, `signup-email`, `signup-password`), avoiding edits to `shared/app/components/text-field.tsx.template` while supporting `type='password'` cleanly.

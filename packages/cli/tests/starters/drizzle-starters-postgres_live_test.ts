@@ -1,6 +1,6 @@
 /**
  * Live PostgreSQL 18 acceptance suite for the Drizzle-backed starters
- * (`shop`, `analytics`, `assistant`).
+ * (`shop`, `analytics`, `assistant`, `finance`).
  *
  * Skips cleanly when `DRIZZLE_POSTGRES_URL` is unset. When set, creates an
  * isolated scratch database per starter, scaffolds `--db postgres`, verifies
@@ -31,7 +31,7 @@ const SHOWCASE_GATE_DIR = join(
 );
 
 interface StarterLiveSpec {
-  readonly starter: 'shop' | 'analytics' | 'assistant';
+  readonly starter: 'shop' | 'analytics' | 'assistant' | 'finance';
   readonly projectName: string;
   readonly editMarker: string;
   readonly editTable: string;
@@ -55,6 +55,13 @@ const STARTERS: readonly StarterLiveSpec[] = [
     projectName: 'pg-assistant-live',
     editMarker: "title: text('title').notNull(),",
     editTable: 'threads',
+  },
+  {
+    starter: 'finance',
+    projectName: 'pg-finance-live',
+    editMarker:
+      "reportingCurrency: varchar('reporting_currency', { length: 8 }).notNull().default('USD'),",
+    editTable: 'organization_settings',
   },
 ];
 
@@ -510,6 +517,7 @@ for (const spec of STARTERS) {
           // 4. Starter's own database concurrency & behavior suite against live PG 18.
           const templatePath = join(
             SHOWCASE_GATE_DIR,
+            'database',
             `${spec.starter}-database_test.ts.template`,
           );
           const testTarget = join(

@@ -141,7 +141,7 @@ export const importBatchPage = definePage().withRoute(appRoutes.importBatch)
       if (!hasPermission(account, 'imports.read')) {
         return { permitted: false, canRetry, state: 'ready' as const, locale };
       }
-      const batchId = idOf(ctx.params.batch);
+      const batchId = idOf(ctx.params.batch ?? '');
       if (!batchId) {
         return { permitted: true, canRetry, state: 'missing' as const, locale };
       }
@@ -162,12 +162,12 @@ export const importBatchPage = definePage().withRoute(appRoutes.importBatch)
   .withHandler('POST', async (ctx) => {
     const foreign = refuseForeign(ctx.req);
     if (foreign) return foreign;
-    const batchId = idOf(ctx.params.batch);
+    const batchId = idOf(ctx.params.batch ?? '');
     if (!batchId) return { data: { error: 'Invalid batch ID.' }, status: 404 };
     const { client, context } = financeClient(ctx.req);
     try {
       await client.imports.retry({ batchId }, { context });
-      return redirect(appRoutes.importBatch.href({ batch: String(batchId) }));
+      return redirect(appRoutes.importBatch.href({ path: { batch: String(batchId) } }));
     } catch (error) {
       return { data: { error: explain(error) } };
     }

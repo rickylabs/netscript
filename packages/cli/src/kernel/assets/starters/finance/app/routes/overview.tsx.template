@@ -162,7 +162,7 @@ function OverviewPage({ permitted, days, state, report, locale }: OverviewProps)
                           {report.pendingApprovals.map((exp) => (
                             <tr key={exp.id}>
                               <td>
-                                <a href={appRoutes.expense.href({ expense: String(exp.id) })}>
+                                <a href={appRoutes.expense.href({ path: { expense: String(exp.id) } })}>
                                   {exp.title}
                                 </a>
                               </td>

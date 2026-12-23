@@ -93,7 +93,7 @@ try {
         const metrics = await page.evaluate(() => {
           const h1 = document.querySelector('h1');
           const bg = getComputedStyle(document.body).backgroundColor;
-          const charts = document.querySelectorAll('.ns-chart, [data-chart]').length;
+          const charts = document.querySelectorAll('.ns-plot, [data-chart]').length;
           return {
             h1Text: h1?.textContent?.trim() ?? '',
             scrollWidth: document.documentElement.scrollWidth,
@@ -117,7 +117,9 @@ try {
           );
         }
         if (screen.expectCharts && metrics.charts < 1) {
-          failures.push(`${scheme}/${vp.name} ${screen.path}: expected @netscript/charts to render`);
+          failures.push(
+            `${scheme}/${vp.name} ${screen.path}: expected @netscript/charts to render`,
+          );
         }
         if (pageErrors.length > 0) {
           failures.push(`${scheme}/${vp.name} ${screen.path}: pageerror: ${pageErrors.join('; ')}`);
@@ -141,7 +143,9 @@ try {
 }
 
 if (failures.length > 0) {
-  console.error('Finance browser verification failed:\n' + failures.map((f) => `- ${f}`).join('\n'));
+  console.error(
+    'Finance browser verification failed:\n' + failures.map((f) => `- ${f}`).join('\n'),
+  );
   process.exit(1);
 }
 

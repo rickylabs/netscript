@@ -55,7 +55,14 @@ export function createImportRecordsJob(ports: ImportRecordsPorts = { finance: fi
     const options: CallOptions = { context: { signal: job.signal } };
     const claimed = await ports.finance.claimImportBatch({ batchId: job.payload.batchId }, options);
     if (!claimed) {
-      return createSuccessResult({ batchId: job.payload.batchId, skipped: true });
+      return createSuccessResult({
+        batchId: job.payload.batchId,
+        status: 'skipped',
+        skipped: true,
+        importedCount: 0,
+        rejectedCount: 0,
+        error: null as string | null,
+      });
     }
 
     let parsed;
@@ -67,7 +74,14 @@ export function createImportRecordsJob(ports: ImportRecordsPorts = { finance: fi
         { batchId: claimed.batchId, totalRows: 0, failedError: message },
         options,
       );
-      return createSuccessResult({ batchId: claimed.batchId, status: 'failed', error: message });
+      return createSuccessResult({
+        batchId: claimed.batchId,
+        status: 'failed',
+        skipped: false,
+        importedCount: 0,
+        rejectedCount: 0,
+        error: message as string | null,
+      });
     }
 
     const total = parsed.rows.length;
@@ -104,8 +118,10 @@ export function createImportRecordsJob(ports: ImportRecordsPorts = { finance: fi
     return createSuccessResult({
       batchId: claimed.batchId,
       status: finished?.status ?? 'completed',
+      skipped: false,
       importedCount: finished?.importedCount ?? 0,
       rejectedCount: finished?.rejectedCount ?? 0,
+      error: null as string | null,
     });
   });
 }

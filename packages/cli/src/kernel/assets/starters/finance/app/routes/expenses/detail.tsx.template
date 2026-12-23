@@ -279,7 +279,7 @@ export const expenseDetailPage = definePage().withRoute(appRoutes.expense)
           locale,
         };
       }
-      const expenseId = idOf(ctx.params.expense);
+      const expenseId = idOf(ctx.params.expense ?? '');
       if (!expenseId) {
         return {
           permitted: true,
@@ -309,7 +309,7 @@ export const expenseDetailPage = definePage().withRoute(appRoutes.expense)
   .withHandler('POST', async (ctx) => {
     const foreign = refuseForeign(ctx.req);
     if (foreign) return foreign;
-    const expenseId = idOf(ctx.params.expense);
+    const expenseId = idOf(ctx.params.expense ?? '');
     if (!expenseId) return { data: { error: 'Invalid expense ID.' }, status: 404 };
     const form = await ctx.req.formData();
     const action = textOf(form, 'action');
@@ -332,7 +332,7 @@ export const expenseDetailPage = definePage().withRoute(appRoutes.expense)
           reference: textOf(form, 'reference') || `PAY-EXP-${expenseId}`,
         }, { context });
       }
-      return redirect(appRoutes.expense.href({ expense: String(expenseId) }));
+      return redirect(appRoutes.expense.href({ path: { expense: String(expenseId) } }));
     } catch (error) {
       return { data: { error: explain(error) } };
     }

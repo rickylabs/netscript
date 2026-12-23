@@ -180,7 +180,7 @@ export const newInvoicePage = definePage().withRoute(appRoutes.newInvoice)
         notes: values.notes || undefined,
         lines: [{ description: values.description, quantity, unitPriceCents }],
       }, { context });
-      return redirect(appRoutes.invoice.href({ invoice: String(created.id) }));
+      return redirect(appRoutes.invoice.href({ path: { invoice: String(created.id) } }));
     } catch (error) {
       return { data: { values, error: explain(error) } };
     }

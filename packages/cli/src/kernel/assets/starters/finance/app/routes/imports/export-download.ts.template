@@ -5,7 +5,7 @@ import { define } from '@app/utils.ts';
 
 export const handler = define.handlers({
   GET: async (ctx) => {
-    const exportId = idOf(ctx.params.exportId);
+    const exportId = idOf(ctx.params.exportId ?? '');
     if (!exportId) return new Response('Invalid export ID.', { status: 400 });
     const { client, context } = financeClient(ctx.req);
     try {

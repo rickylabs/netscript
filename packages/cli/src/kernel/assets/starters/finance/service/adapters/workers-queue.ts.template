@@ -9,20 +9,21 @@ export function createFinanceJobs(): FinanceJobQueue {
     serviceName: 'workers-api',
     routerName: 'workers',
   });
+  const call = (ms: number) => ({ context: { signal: AbortSignal.timeout(ms) } });
   return {
     async enqueueExpenseApproval(expenseId) {
-      await workers.triggerJob({ id: 'expense-approval', payload: { expenseId } });
+      await workers.triggerJob({ id: 'expense-approval', payload: { expenseId } }, call(2_500));
     },
     async enqueueImportBatch(batchId) {
-      await workers.triggerJob({ id: 'import-records', payload: { batchId } });
+      await workers.triggerJob({ id: 'import-records', payload: { batchId } }, call(2_500));
     },
     async enqueueExportJob(exportId) {
-      await workers.triggerJob({ id: 'export-records', payload: { exportId } });
+      await workers.triggerJob({ id: 'export-records', payload: { exportId } }, call(2_500));
     },
     async enqueueWebhookDeliveries(deliveryIds) {
       await Promise.all(
         deliveryIds.map((deliveryId) =>
-          workers.triggerJob({ id: 'deliver-webhook', payload: { deliveryId } })
+          workers.triggerJob({ id: 'deliver-webhook', payload: { deliveryId } }, call(1_500))
         ),
       );
     },

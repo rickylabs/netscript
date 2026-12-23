@@ -16,6 +16,7 @@ import { QUICKSTART, QUICKSTART_TITLE } from '../../../domain/cli-surface.ts';
 import {
   createAnalyticsSuite,
   createAssistantSuite,
+  createFinanceSuite,
   createShowcaseSuite,
 } from '../../../../suites/scaffold/starter-suites.ts';
 
@@ -39,6 +40,7 @@ export const builtInSuites: readonly BuiltInSuite[] = [
   { id: SCAFFOLD.SHOWCASE, title: SCAFFOLD_TITLE.SHOWCASE, create: createShowcaseSuite },
   { id: SCAFFOLD.ASSISTANT, title: SCAFFOLD_TITLE.ASSISTANT, create: createAssistantSuite },
   { id: SCAFFOLD.ANALYTICS, title: SCAFFOLD_TITLE.ANALYTICS, create: createAnalyticsSuite },
+  { id: SCAFFOLD.FINANCE, title: SCAFFOLD_TITLE.FINANCE, create: createFinanceSuite },
   ...scaffoldBuiltInSuites,
   {
     id: SCAFFOLD.RUNTIME_DRIZZLE,

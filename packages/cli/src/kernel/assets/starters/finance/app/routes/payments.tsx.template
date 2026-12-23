@@ -9,7 +9,6 @@ import {
   formatMoney,
   parseDecimalInputToCents,
   statusLabel,
-  statusVariant,
 } from '@app/lib/money-format.ts';
 import { appRoutes } from '@app/router.ts';
 import { definePage } from '@app/utils.ts';
@@ -203,13 +202,13 @@ function PaymentsPage({
                         <td>
                           {p.invoiceId && p.invoiceNumber
                             ? (
-                              <a href={appRoutes.invoice.href({ invoice: String(p.invoiceId) })}>
+                              <a href={appRoutes.invoice.href({ path: { invoice: String(p.invoiceId) } })}>
                                 {p.invoiceNumber}
                               </a>
                             )
                             : p.expenseId && p.expenseTitle
                             ? (
-                              <a href={appRoutes.expense.href({ expense: String(p.expenseId) })}>
+                              <a href={appRoutes.expense.href({ path: { expense: String(p.expenseId) } })}>
                                 {p.expenseTitle}
                               </a>
                             )

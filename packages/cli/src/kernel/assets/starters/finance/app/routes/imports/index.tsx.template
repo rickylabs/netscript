@@ -155,7 +155,7 @@ function ImportsPage({
                               ? (
                                 <a
                                   href={appRoutes.exportDownload.href({
-                                    exportId: String(job.id),
+                                    path: { exportId: String(job.id) },
                                   })}
                                 >
                                   Download CSV
@@ -202,7 +202,7 @@ function ImportsPage({
                       return (
                         <tr key={b.id}>
                           <td>
-                            <a href={appRoutes.importBatch.href({ batch: String(b.id) })}>
+                            <a href={appRoutes.importBatch.href({ path: { batch: String(b.id) } })}>
                               <strong>{b.fileName}</strong>
                             </a>
                           </td>
@@ -312,7 +312,7 @@ export const importsPage = definePage().withRoute(appRoutes.imports)
           fileName: textOf(form, 'fileName') || 'import.csv',
           csv: String(form.get('csv') ?? ''),
         }, { context });
-        return redirect(appRoutes.importBatch.href({ batch: String(batch.id) }));
+        return redirect(appRoutes.importBatch.href({ path: { batch: String(batch.id) } }));
       }
       if (action === 'export') {
         const kind = ExportKindSchema.parse(textOf(form, 'kind'));

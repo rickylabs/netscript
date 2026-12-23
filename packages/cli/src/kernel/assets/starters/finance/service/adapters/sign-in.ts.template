@@ -164,7 +164,10 @@ export async function createFinanceSignIn(
     const cookie = response.headers.getSetCookie().find((value) =>
       value.startsWith(`${COOKIE}=`)
     );
-    if (!response.ok || !cookie) {
+    const location = response.headers.get('location') ?? '';
+    const okStatus = response.ok ||
+      (response.status >= 300 && response.status < 400 && !location.includes('error='));
+    if (!okStatus || !cookie) {
       throw new FinanceSignInError('invalid-credentials', invalidMessage, undefined, field);
     }
     return {

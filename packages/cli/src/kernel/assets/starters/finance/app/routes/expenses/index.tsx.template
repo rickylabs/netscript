@@ -91,7 +91,7 @@ function ExpensesPage(
                     {expenses.map((exp) => (
                       <tr key={exp.id}>
                         <td>
-                          <a href={appRoutes.expense.href({ expense: String(exp.id) })}>
+                          <a href={appRoutes.expense.href({ path: { expense: String(exp.id) } })}>
                             <strong>{exp.title}</strong>
                           </a>
                           <div class='finance-muted'>{exp.merchant}</div>

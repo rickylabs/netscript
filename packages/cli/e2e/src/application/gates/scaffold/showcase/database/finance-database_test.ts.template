@@ -1,0 +1,556 @@
+/**
+ * Live database acceptance & concurrency tests for the finance starter.
+ * Runs against BOTH SQLite (via `scaffold.finance`) and live PostgreSQL 18
+ * (via `drizzle-starters-postgres_live_test.ts`).
+ */
+import { assert, assertEquals, assertRejects } from 'jsr:@std/assert@^1';
+import { count, eq, sql } from 'drizzle-orm';
+import { appSchema, db } from '@database';
+import { createDrizzleAccounts } from './adapters/drizzle-accounts.ts';
+import { appendAuditInTx } from './adapters/drizzle-audit.ts';
+import { inTx } from './adapters/drizzle-db.ts';
+import { createDrizzleExpenseStore } from './adapters/drizzle-expenses.ts';
+import { createDrizzleImportStore } from './adapters/drizzle-imports.ts';
+import { createDrizzleInvoiceStore } from './adapters/drizzle-invoices.ts';
+import { createDrizzleRoleStore } from './adapters/drizzle-roles.ts';
+import { createDrizzleWebhookStore } from './adapters/drizzle-webhooks.ts';
+import { createMail } from './adapters/mail.ts';
+import { createFinanceSignIn } from './adapters/sign-in.ts';
+import type { AuditActor, FinanceActor } from './application/accounts.ts';
+import { createRoles } from './application/roles.ts';
+import { FINANCE_PERMISSIONS } from '../../../contracts/versions/v1/finance.contract.ts';
+
+const {
+  auditLogs,
+  authUsers,
+  expenses,
+  invoices,
+  roles: rolesTable,
+  teamMembers,
+  webhooks,
+} = appSchema;
+
+const IS_POSTGRES =
+  (Deno.env.get('ConnectionStrings__main') ?? Deno.env.get('DATABASE_URL') ?? '')
+    .startsWith('postgres');
+
+function test(name: string, fn: () => Promise<void>) {
+  Deno.test({ name, fn, sanitizeOps: false, sanitizeResources: false });
+}
+
+async function runRaw(query: string): Promise<unknown> {
+  return await db.spaces.app.execute((d) => {
+    const raw = d as unknown as {
+      execute?: (q: ReturnType<typeof sql.raw>) => Promise<unknown>;
+      all?: (q: ReturnType<typeof sql.raw>) => unknown;
+      run?: (q: ReturnType<typeof sql.raw>) => unknown;
+    };
+    if (typeof raw.execute === 'function') return raw.execute(sql.raw(query));
+    if (/^\s*SELECT\b/i.test(query) && typeof raw.all === 'function') {
+      return Promise.resolve(raw.all(sql.raw(query)));
+    }
+    return Promise.resolve(raw.run!(sql.raw(query)));
+  });
+}
+
+function readRows<T>(result: unknown): T[] {
+  if (Array.isArray(result)) return result as T[];
+  if (result && typeof result === 'object' && Array.isArray((result as { rows?: unknown }).rows)) {
+    return (result as { rows: T[] }).rows;
+  }
+  return [];
+}
+
+async function getSeededOwner(): Promise<{ readonly id: string; readonly actor: FinanceActor }> {
+  const [user] = await db.spaces.app.execute((d) =>
+    d.select().from(authUsers).where(eq(authUsers.email, 'owner@example.com')).limit(1)
+  );
+  assert(user, 'Seeded owner@example.com must exist');
+  return {
+    id: user.id,
+    actor: {
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      roleSlug: 'owner',
+      permissions: [...FINANCE_PERMISSIONS],
+    },
+  };
+}
+
+test('transactional audit atomicity: change and audit commit together or roll back together', async () => {
+  const { actor } = await getSeededOwner();
+  const invoiceStore = createDrizzleInvoiceStore(db);
+  const now = new Date();
+  const numberOk = `INV-TX-OK-${crypto.randomUUID().slice(0, 8)}`;
+
+  const created = await invoiceStore.create(
+    {
+      number: numberOk,
+      customerName: 'Atomic Co',
+      customerEmail: 'ap@atomic.example',
+      currency: 'USD',
+      dueDate: '2026-07-01',
+      subtotalCents: 25_000,
+      taxCents: 0,
+      totalCents: 25_000,
+      notes: null,
+      lines: [{ description: 'Item', quantity: 1, unitPriceCents: 25_000, position: 0, lineTotalCents: 25_000 }],
+    },
+    actor,
+    now,
+  );
+
+  const [auditMatch] = await db.spaces.app.execute((d) =>
+    d.select({ total: count() })
+      .from(auditLogs)
+      .where(eq(auditLogs.entityId, String(created.id)))
+  );
+  assert(Number(auditMatch?.total ?? 0) >= 1, 'Committed invoice must have an audit entry');
+
+  // Force failure inside inTx AFTER invoice insert & audit insert -> BOTH must roll back!
+  const numberFail = `INV-TX-FAIL-${crypto.randomUUID().slice(0, 8)}`;
+  const [auditBefore] = await db.spaces.app.execute((d) =>
+    d.select({ total: count() }).from(auditLogs)
+  );
+  await assertRejects(
+    () =>
+      inTx(db, async (d) => {
+        const [inv] = await d.insert(invoices).values({
+          number: numberFail,
+          customerName: 'Rollback Co',
+          customerEmail: 'ap@rollback.example',
+          currency: 'USD',
+          status: 'draft',
+          subtotalCents: 10_000,
+          taxCents: 0,
+          totalCents: 10_000,
+          paidCents: 0,
+          dueDate: '2026-07-01',
+          createdById: actor.id,
+          createdAt: now,
+          updatedAt: now,
+        }).returning();
+        await appendAuditInTx(d, {
+          actor,
+          action: 'invoice.created',
+          entityType: 'invoice',
+          entityId: inv!.id,
+          summary: `Rolled back ${numberFail}`,
+          occurredAt: now,
+        });
+        throw new Error('simulated_tx_abort');
+      }),
+    Error,
+    'simulated_tx_abort',
+  );
+
+  const [foundInvoice] = await db.spaces.app.execute((d) =>
+    d.select({ total: count() }).from(invoices).where(eq(invoices.number, numberFail))
+  );
+  const [auditAfter] = await db.spaces.app.execute((d) =>
+    d.select({ total: count() }).from(auditLogs)
+  );
+  assertEquals(Number(foundInvoice?.total ?? 0), 0, 'Rolled-back invoice must not persist');
+  assertEquals(
+    Number(auditAfter?.total ?? 0),
+    Number(auditBefore?.total ?? 0),
+    'Rolled-back audit entry must not persist',
+  );
+});
+
+test('append-only audit_logs triggers exist and block UPDATE, DELETE, and REPLACE/TRUNCATE', async () => {
+  const [first] = await db.spaces.app.execute((d) =>
+    d.select({ id: auditLogs.id, summary: auditLogs.summary }).from(auditLogs).limit(1)
+  );
+  assert(first, 'Expected at least one seeded audit entry');
+  const [beforeCount] = await db.spaces.app.execute((d) =>
+    d.select({ total: count() }).from(auditLogs)
+  );
+
+  if (IS_POSTGRES) {
+    const trigs = readRows<{ tgname: string }>(
+      await runRaw(`
+        SELECT t.tgname
+        FROM pg_trigger t
+        JOIN pg_class c ON c.oid = t.tgrelid
+        JOIN pg_namespace n ON n.oid = c.relnamespace
+        WHERE n.nspname = 'app' AND c.relname = 'audit_logs' AND NOT t.tgisinternal
+        ORDER BY t.tgname
+      `),
+    ).map((r) => r.tgname);
+    assertEquals(trigs, ['audit_logs_immutable', 'audit_logs_no_truncate']);
+
+    await assertRejects(
+      () => runRaw(`UPDATE app.audit_logs SET summary = 'tampered' WHERE id = ${first.id}`),
+      Error,
+    );
+    await assertRejects(
+      () => runRaw(`DELETE FROM app.audit_logs WHERE id = ${first.id}`),
+      Error,
+    );
+    await assertRejects(
+      () => runRaw(`TRUNCATE TABLE app.audit_logs`),
+      Error,
+    );
+  } else {
+    const trigs = readRows<{ name: string }>(
+      await runRaw(
+        `SELECT name FROM sqlite_master WHERE type = 'trigger' AND tbl_name = 'app__audit_logs' ORDER BY name`,
+      ),
+    ).map((r) => r.name);
+    assertEquals(trigs, [
+      'app__audit_logs_no_delete',
+      'app__audit_logs_no_replace',
+      'app__audit_logs_no_update',
+    ]);
+
+    await assertRejects(
+      () => runRaw(`UPDATE app__audit_logs SET summary = 'tampered' WHERE id = ${first.id}`),
+      Error,
+    );
+    await assertRejects(
+      () => runRaw(`DELETE FROM app__audit_logs WHERE id = ${first.id}`),
+      Error,
+    );
+    await assertRejects(
+      () =>
+        runRaw(
+          `INSERT OR REPLACE INTO app__audit_logs (id, occurred_at, actor_user_id, actor_name, actor_email, action, entity_type, entity_id, summary, details_json)
+           VALUES (${first.id}, 1700000000000, 'x', 'X', 'x@example.com', 'tamper', 'org', '1', 'tamper', '{}')`,
+        ),
+      Error,
+    );
+  }
+
+  const [afterFirst] = await db.spaces.app.execute((d) =>
+    d.select({ id: auditLogs.id, summary: auditLogs.summary })
+      .from(auditLogs)
+      .where(eq(auditLogs.id, first.id))
+      .limit(1)
+  );
+  const [afterCount] = await db.spaces.app.execute((d) =>
+    d.select({ total: count() }).from(auditLogs)
+  );
+  assertEquals(afterFirst?.summary, first.summary, 'Audit row must remain unmodified');
+  assertEquals(
+    Number(afterCount?.total ?? 0),
+    Number(beforeCount?.total ?? 0),
+    'Audit row count must remain unchanged',
+  );
+});
+
+test('nobody can approve their own expense: store check and DB CHECK constraint both block it', async () => {
+  const { id: ownerId, actor } = await getSeededOwner();
+  const expenseStore = createDrizzleExpenseStore(db);
+  const now = new Date();
+  const submitted = await expenseStore.submit(
+    {
+      title: 'Self-approval guard check',
+      category: 'Meals',
+      merchant: 'Cafe Harbor',
+      amountCents: 4500,
+      currency: 'USD',
+      incurredOn: '2026-04-10',
+      notes: null,
+    },
+    actor,
+    now,
+  );
+  assertEquals(
+    await expenseStore.decide({
+      expenseId: submitted.expense.id,
+      decision: 'approved',
+      note: 'Self attempt',
+      actor,
+      now,
+    }),
+    'self-approval',
+  );
+
+  // Raw SQL bypass attempt MUST be blocked by DB CHECK (decided_by_id IS NULL OR decided_by_id <> submitted_by_id).
+  const tableName = IS_POSTGRES ? 'app.expenses' : 'app__expenses';
+  await assertRejects(
+    () =>
+      runRaw(
+        `UPDATE ${tableName} SET status = 'approved', decided_by_id = '${ownerId}' WHERE id = ${submitted.expense.id}`,
+      ),
+    Error,
+  );
+});
+
+test('multi-provider Better Auth continuity (password -> OTP -> magic link -> password) and verified-invite guard', async () => {
+  const env = { NETSCRIPT_CORS_ORIGINS: 'http://127.0.0.1:5173' };
+  const mail = createMail(env);
+  assertEquals(mail.mode, 'inbox');
+  const accounts = createDrizzleAccounts(db);
+  const { signIn, authenticator } = await createFinanceSignIn({
+    database: db,
+    mail,
+    env,
+    appName: 'finance-db-test',
+    key: (purpose) => Promise.resolve(`db-test-secret-${purpose}-0123456789abcdef`),
+    identify: accounts.identify,
+    revokeSession: accounts.revokeSession,
+  });
+
+  const authUserOf = async (token: string) => {
+    const res = await authenticator.authenticate({
+      method: 'GET',
+      path: '/api/finance/account',
+      header: (name) => name.toLowerCase() === 'authorization' ? `Bearer ${token}` : undefined,
+      headers: () => new Headers({ authorization: `Bearer ${token}` }),
+      cookie: () => undefined,
+    });
+    assert(res.ok, 'Expected session token to authenticate');
+    return res.principal.claims?.account as {
+      id: string;
+      emailVerified: boolean;
+      providers: string[];
+      role: { slug: string } | null;
+    };
+  };
+
+  // Step 1: password sign-in
+  const s1 = await signIn.signInPassword('owner@example.com', 'acme-demo-2026');
+  const a1 = await authUserOf(s1.accessToken);
+  assertEquals(a1.role?.slug, 'owner');
+  assert(a1.providers.includes('credential'));
+
+  // Step 2: email OTP sign-in
+  await signIn.requestCode('owner@example.com');
+  const otp = /Your code is (\d{6})/.exec(mail.inbox[0]?.text ?? '')?.[1];
+  assert(otp, 'Expected OTP in local inbox');
+  const s2 = await signIn.signInCode('owner@example.com', otp);
+  const a2 = await authUserOf(s2.accessToken);
+  assertEquals(a2.id, a1.id);
+  assertEquals(a2.role?.slug, 'owner');
+
+  // Step 3: magic link sign-in
+  await signIn.requestMagicLink('owner@example.com');
+  const magicToken = /#token=([^\s&]+)/.exec(mail.inbox[0]?.text ?? '')?.[1];
+  assert(magicToken, 'Expected fragment #token= in magic link email');
+  const s3 = await signIn.verifyMagicLink(decodeURIComponent(magicToken));
+  const a3 = await authUserOf(s3.accessToken);
+  assertEquals(a3.id, a1.id);
+  assertEquals(a3.role?.slug, 'owner');
+
+  // Step 4: password sign-in STILL succeeds after OTP + magic link (credential account preserved!).
+  const s4 = await signIn.signInPassword('owner@example.com', 'acme-demo-2026');
+  const a4 = await authUserOf(s4.accessToken);
+  assertEquals(a4.id, a1.id);
+  assert(a4.providers.includes('credential'));
+
+  // Unverified password sign-up for seeded invited email (`analyst@acme.example`) MUST NOT claim invitation!
+  const unverifiedSession = await signIn.signUpPassword(
+    'Unverified Analyst',
+    'analyst@acme.example',
+    'analyst-pass-2026',
+  );
+  const beforeVerify = await authUserOf(unverifiedSession.accessToken);
+  assertEquals(beforeVerify.emailVerified, false);
+  assertEquals(beforeVerify.role, null);
+
+  // Verifying via Email OTP DOES auto-claim the pending invitation!
+  await signIn.requestCode('analyst@acme.example');
+  const analystOtp = /Your code is (\d{6})/.exec(mail.inbox[0]?.text ?? '')?.[1];
+  assert(analystOtp, 'Expected analyst OTP');
+  const verifiedSession = await signIn.signInCode('analyst@acme.example', analystOtp);
+  const afterVerify = await authUserOf(verifiedSession.accessToken);
+  assertEquals(afterVerify.emailVerified, true);
+  assertEquals(afterVerify.role?.slug, 'auditor');
+});
+
+test('concurrent idempotent CSV import stores valid rows once and preserves rejected rows on retry', async () => {
+  const { actor } = await getSeededOwner();
+  const importStore = createDrizzleImportStore(db);
+  const now = new Date();
+  const tag = crypto.randomUUID().slice(0, 6);
+  const num1 = `INV-IMP-${tag}-1`;
+  const csv = [
+    'number,customer_name,customer_email,currency,due_date,description,amount',
+    `${num1},Harbor Studio,ap@harbor.example,USD,2026-07-01,Consulting,650.00`,
+    `INV-IMP-${tag}-BAD,Bad Corp,bad-email,USD,bad-date,Broken,-10`,
+  ].join('\n');
+
+  const batch = await importStore.createBatch({
+    kind: 'invoices',
+    fileName: `race-${tag}.csv`,
+    rawCsv: csv,
+    totalRows: 2,
+    actor,
+    now,
+  });
+  await importStore.claimBatch(batch.id, now);
+
+  // Fire 3 concurrent applyRow calls for row 1 + rejection for row 2.
+  const row1Payload = {
+    batchId: batch.id,
+    rowNumber: 1,
+    rawLine: csv.split('\n')[1]!,
+    valid: true,
+    errorMessage: null,
+    invoice: {
+      number: num1,
+      customerName: 'Harbor Studio',
+      customerEmail: 'ap@harbor.example',
+      currency: 'USD',
+      dueDate: '2026-07-01',
+      description: 'Consulting',
+      amountCents: 65_000,
+    },
+  };
+  const results = await Promise.allSettled([
+    importStore.applyRow(row1Payload, now),
+    importStore.applyRow(row1Payload, now),
+    importStore.applyRow(row1Payload, now),
+  ]);
+  assert(results.some((r) => r.status === 'fulfilled'));
+  await importStore.applyRow(
+    {
+      batchId: batch.id,
+      rowNumber: 2,
+      rawLine: csv.split('\n')[2]!,
+      valid: false,
+      errorMessage: 'invalid email and amount',
+    },
+    now,
+  );
+  const first = (await importStore.finishBatch(batch.id, 2, now))!.batch;
+  assertEquals([first.importedCount, first.rejectedCount, first.status], [
+    1,
+    1,
+    'completed_with_errors',
+  ]);
+
+  // Retry batch: row 1 returns already_imported, counts stay 1 / 1.
+  await importStore.markBatchForRetry(batch.id, actor, now);
+  await importStore.claimBatch(batch.id, now);
+  const retryRow1 = await importStore.applyRow(row1Payload, now);
+  assertEquals(retryRow1.outcome, 'already_imported');
+  await importStore.applyRow(
+    {
+      batchId: batch.id,
+      rowNumber: 2,
+      rawLine: csv.split('\n')[2]!,
+      valid: false,
+      errorMessage: 'invalid email and amount',
+    },
+    now,
+  );
+  const second = (await importStore.finishBatch(batch.id, 2, now))!.batch;
+  assertEquals([second.importedCount, second.rejectedCount, second.attemptCount], [1, 1, 2]);
+
+  const [invCount] = await db.spaces.app.execute((d) =>
+    d.select({ total: count() }).from(invoices).where(eq(invoices.number, num1))
+  );
+  assertEquals(Number(invCount?.total ?? 0), 1);
+});
+
+test('20-round concurrent last-Owner race always preserves at least one Owner', async () => {
+  const { id: firstOwnerId, actor: firstOwner } = await getSeededOwner();
+  const roleStore = createDrizzleRoleStore(db);
+  const rolesApp = createRoles(roleStore, { enqueueWebhookDeliveries: () => Promise.resolve() });
+
+  const allRoles = await roleStore.listRoles();
+  const ownerRole = allRoles.find((r) => r.slug === 'owner')!;
+  const auditorRole = allRoles.find((r) => r.slug === 'auditor')!;
+
+  const secondId = `u-race-owner-${crypto.randomUUID().slice(0, 8)}`;
+  const now = new Date();
+  await db.spaces.app.execute((d) =>
+    d.insert(authUsers).values({
+      id: secondId,
+      name: 'Second Owner',
+      email: `${secondId}@acme.example`,
+      emailVerified: true,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+  const secondOwner: FinanceActor = {
+    id: secondId,
+    name: 'Second Owner',
+    email: `${secondId}@acme.example`,
+    roleSlug: 'owner',
+    permissions: [...FINANCE_PERMISSIONS],
+  };
+
+  for (let round = 0; round < 20; round++) {
+    // Ensure both users are currently Owners before each race round.
+    await db.spaces.app.execute(async (d) => {
+      await d.insert(teamMembers)
+        .values({ userId: firstOwnerId, roleId: ownerRole.id, joinedAt: now, updatedAt: now })
+        .onConflictDoUpdate({ target: teamMembers.userId, set: { roleId: ownerRole.id } });
+      await d.insert(teamMembers)
+        .values({ userId: secondId, roleId: ownerRole.id, joinedAt: now, updatedAt: now })
+        .onConflictDoUpdate({ target: teamMembers.userId, set: { roleId: ownerRole.id } });
+    });
+
+    const settled = await Promise.allSettled([
+      rolesApp.assignRole(firstOwner, secondId, auditorRole.id),
+      rolesApp.assignRole(secondOwner, firstOwnerId, auditorRole.id),
+    ]);
+    const okCount = settled.filter((r) => r.status === 'fulfilled').length;
+    const failCount = settled.filter((r) => r.status === 'rejected').length;
+    assertEquals(okCount, 1, `Round ${round}: expected 1 demotion to succeed, got ${okCount}`);
+    assertEquals(failCount, 1, `Round ${round}: expected 1 demotion to fail, got ${failCount}`);
+
+    const [ownersLeft] = await db.spaces.app.execute((d) =>
+      d.select({ total: count() })
+        .from(teamMembers)
+        .innerJoin(rolesTable, eq(rolesTable.id, teamMembers.roleId))
+        .where(eq(rolesTable.slug, 'owner'))
+    );
+    assertEquals(Number(ownersLeft?.total ?? 0), 1, `Round ${round}: must retain 1 Owner`);
+  }
+
+  // Restore original seeded Owner state cleanly.
+  await db.spaces.app.execute(async (d) => {
+    await d.update(teamMembers)
+      .set({ roleId: ownerRole.id })
+      .where(eq(teamMembers.userId, firstOwnerId));
+    await d.delete(teamMembers).where(eq(teamMembers.userId, secondId));
+  });
+});
+
+test('webhook delivery lease allows a single owner and rejects stale claimToken reports', async () => {
+  const { actor } = await getSeededOwner();
+  const webhookStore = createDrizzleWebhookStore(db);
+  const now = new Date();
+  const [demo] = await db.spaces.app.execute((d) =>
+    d.select({ id: webhooks.id }).from(webhooks).where(eq(webhooks.isLocalDemo, true)).limit(1)
+  );
+  assert(demo, 'Seeded local demo webhook must exist');
+  const delivery = (await webhookStore.enqueueTestEvent(demo.id, actor as AuditActor, now))!;
+
+  const claims = await Promise.all([
+    webhookStore.claimDelivery(delivery.id, now),
+    webhookStore.claimDelivery(delivery.id, now),
+    webhookStore.claimDelivery(delivery.id, now),
+  ]);
+  const winners = claims.filter((c) => c.claimed);
+  assertEquals(winners.length, 1, 'Exactly one worker must acquire the delivery lease');
+
+  const stale = await webhookStore.reportDelivery({
+    deliveryId: delivery.id,
+    claimToken: 'wrong-stale-token',
+    delivered: true,
+    statusCode: 200,
+    error: null,
+    signatureVerified: true,
+    now,
+  });
+  assertEquals(stale, false, 'Stale claimToken must be rejected');
+
+  const ok = await webhookStore.reportDelivery({
+    deliveryId: delivery.id,
+    claimToken: winners[0]!.claimToken!,
+    delivered: true,
+    statusCode: 200,
+    error: null,
+    signatureVerified: true,
+    now,
+  });
+  assertEquals(ok, true, 'Active claimToken must transition delivery to delivered');
+});
