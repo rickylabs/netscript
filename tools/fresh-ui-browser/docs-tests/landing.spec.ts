@@ -306,6 +306,41 @@ test('a pick counts before the components have played their example', async ({ p
   await expect(command).toHaveText("netscript ui:theme --primary '#0f7a5a'");
 });
 
+test('the example plays without moving what follows', async ({ page }) => {
+  // From the top of the page, so the example has not begun.
+  await page.goto('');
+  await page.evaluate(() => document.fonts.ready);
+  const components = page.locator('#components');
+  const command = components.locator('.own__command code');
+  const height = () => components.evaluate((section) => section.getBoundingClientRect().height);
+  const before = await height();
+  await expect(async () => {
+    await components.locator('.own__wall').evaluate((wall) => {
+      scrollTo(0, wall.getBoundingClientRect().top + scrollY - 200);
+    });
+    await expect(command).toContainText('--primary', { timeout: 1500 });
+  }).toPass();
+  await expect(command).toContainText(/--shadows soft --(chart|dates|buttons)/, {
+    timeout: 10_000,
+  });
+  expect(await height()).toBe(before);
+});
+
+test('a kind that is picked early is on the screen when the components arrive', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.route('**/landing-files/wall.js', async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    await route.continue();
+  });
+  const components = await openChapter(page, 'components');
+  const charts = components.getByRole('button', { name: 'Charts', exact: true });
+  await charts.click();
+  await expect(charts).toHaveAttribute('aria-pressed', 'true');
+  await expect.poll(async () => (await components.locator('.part--time').boundingBox())?.x)
+    .toBeLessThan(40);
+  await expect(charts).toHaveAttribute('aria-pressed', 'true');
+});
+
 test('the page stays complete when the components do not load', async ({ page }) => {
   await page.route('**/landing-files/wall.js', (route) => route.abort());
   const components = await openChapter(page, 'components');
