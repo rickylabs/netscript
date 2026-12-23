@@ -5,7 +5,11 @@
  */
 
 export { generatePluginContracts } from './generate-plugin-contracts.ts';
-export { generatePluginDbSchema, type PluginDbSchemaOptions } from './generate-plugin-db-schema.ts';
+export {
+  generatePluginDbSchema,
+  generatePluginDbSchemaFile,
+  type PluginDbSchemaOptions,
+} from './generate-plugin-db-schema.ts';
 export { generatePluginDenoJson } from './generate-plugin-deno-json.ts';
 export { generatePluginMod, type PluginManifestOptions } from './generate-plugin-mod.ts';
 export {

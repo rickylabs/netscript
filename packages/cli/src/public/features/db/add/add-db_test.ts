@@ -1,7 +1,8 @@
 import { DenoGeneratedSourceFormatter } from '../../../../kernel/adapters/runtime/process/deno-generated-source-formatter.ts';
 import { DenoProcess } from '../../../../kernel/adapters/runtime/process/deno-process.ts';
 import { describe, it } from 'jsr:@std/testing@^1/bdd';
-import { assertEquals, assertStringIncludes } from 'jsr:@std/assert@^1';
+import { assertEquals, assertRejects, assertStringIncludes } from 'jsr:@std/assert@^1';
+import { ScaffoldValidationError } from '../../../../kernel/domain/errors.ts';
 
 import { MemoryFileSystemAdapter } from '../../../../kernel/adapters/scaffold/memory-fs.ts';
 import { Scaffolder } from '../../../../kernel/adapters/scaffold/scaffolder.ts';
@@ -75,6 +76,30 @@ describe('public add database flow', () => {
     assertStringIncludes(
       dbDenoJson.imports['@netscript/database'],
       'jsr:@netscript/database',
+    );
+  });
+
+  it('fails closed when a legacy Prisma workspace has not yet been adopted', async () => {
+    const fs = new MemoryFileSystemAdapter();
+    await writeProjectFiles(fs);
+    await fs.writeFile(
+      '/workspace/alpha/database/postgres/schema/schema.prisma',
+      'datasource db { provider = "postgresql" }\n',
+    );
+
+    await assertRejects(
+      () =>
+        planDbAdd({
+          engine: 'sqlite',
+          configKey: 'cache',
+          projectRoot: '/workspace/alpha',
+          overwrite: false,
+        }, {
+          fs,
+          registry: new DbEngineRegistry(),
+        }),
+      ScaffoldValidationError,
+      'netscript db adopt',
     );
   });
 });

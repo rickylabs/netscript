@@ -186,13 +186,21 @@ export class DatabaseWorkspaceMutator {
       });
     }
 
-    if (targets.length === 0) return;
+    const databaseRoot = join(projectRoot, SCAFFOLD_DIRS.DATABASE);
+    if (targets.length === 0) {
+      for (const staleFile of ['registry.ts', SCAFFOLD_FILES.MOD]) {
+        const stalePath = join(databaseRoot, staleFile);
+        if (await this.fs.exists(stalePath)) {
+          await this.fs.remove(stalePath);
+        }
+      }
+      return;
+    }
 
     const declaredPrimary = typeof netScript.PrimaryDatabase === 'string'
       ? netScript.PrimaryDatabase
       : undefined;
     const primary = targets.find((t) => t.configKey === declaredPrimary) ?? targets[0]!;
-    const databaseRoot = join(projectRoot, SCAFFOLD_DIRS.DATABASE);
     await this.fs.createDir(databaseRoot);
     await this.scaffolder.writeFile(
       join(databaseRoot, 'registry.ts'),

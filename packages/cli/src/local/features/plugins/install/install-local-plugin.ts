@@ -373,6 +373,7 @@ async function renderLocalPlugin(
     serviceReferences: plan.serviceReferences,
     pluginReferences: plan.pluginReferences,
     requiresDb: plan.dbDetection.requiresDb,
+    dbEngine: plan.dbDetection.targetEngine ?? undefined,
     includeSamples: plan.includeSamples,
     force: plan.overwrite,
   });

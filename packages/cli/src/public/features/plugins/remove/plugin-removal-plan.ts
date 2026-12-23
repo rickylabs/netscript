@@ -1,4 +1,4 @@
-import { join } from '@std/path';
+import { join, resolve, SEPARATOR } from '@std/path';
 import { browserAuthReconciliationPaths } from '../../../../kernel/adapters/plugin/browser-auth-reconciler.ts';
 
 import { validateResourceName } from '../../../../kernel/adapters/scaffold/workspace-writer.ts';
@@ -136,6 +136,19 @@ function resolveRemovalPackageSpecifier(value: string, pluginName: string): stri
   }
 }
 
+const SAFE_DATABASE_SEGMENT = /^[a-z0-9][a-z0-9_-]*$/i;
+const RESERVED_PLUGIN_SPACE_IDS = new Set(['app', 'public']);
+
+function isSafePluginSpaceSegment(segment: string): boolean {
+  return SAFE_DATABASE_SEGMENT.test(segment);
+}
+
+function isContainedUnder(candidatePath: string, rootPath: string): boolean {
+  const normalizedRoot = resolve(rootPath);
+  const normalizedCandidate = resolve(candidatePath);
+  return normalizedCandidate.startsWith(`${normalizedRoot}${SEPARATOR}`);
+}
+
 async function discoverPluginSchemaDirs(
   projectRoot: string,
   pluginName: string,
@@ -145,23 +158,42 @@ async function discoverPluginSchemaDirs(
   const databaseRoot = join(projectRoot, 'database');
   if (!await fs.exists(databaseRoot)) return [];
   const paths = new Set<string>();
-  const declaredSpaceIds = new Set<string>(installState?.spaceIds ?? []);
+  const declaredSpaceIds = new Set<string>();
+  for (const spaceId of installState?.spaceIds ?? []) {
+    if (isSafePluginSpaceSegment(spaceId) && !RESERVED_PLUGIN_SPACE_IDS.has(spaceId)) {
+      declaredSpaceIds.add(spaceId);
+    }
+  }
   for (const entry of installState?.databaseSpaces ?? []) {
+    if (
+      !isSafePluginSpaceSegment(entry.engine) ||
+      !isSafePluginSpaceSegment(entry.spaceId) ||
+      RESERVED_PLUGIN_SPACE_IDS.has(entry.spaceId)
+    ) {
+      continue;
+    }
     declaredSpaceIds.add(entry.spaceId);
     const exact = join(databaseRoot, entry.engine, 'spaces', entry.spaceId);
-    if (await fs.exists(exact)) paths.add(exact);
+    if (isContainedUnder(exact, databaseRoot) && await fs.exists(exact)) {
+      paths.add(exact);
+    }
   }
   for (const engine of await fs.readDir(databaseRoot)) {
-    if (!engine.isDirectory) continue;
+    if (!engine.isDirectory || !isSafePluginSpaceSegment(engine.name)) continue;
     const legacy = join(databaseRoot, engine.name, 'schema', 'plugins', pluginName);
-    if (await fs.exists(legacy)) paths.add(legacy);
+    if (isContainedUnder(legacy, databaseRoot) && await fs.exists(legacy)) paths.add(legacy);
     const spacesRoot = join(databaseRoot, engine.name, 'spaces');
     if (!await fs.exists(spacesRoot)) continue;
     for (const spaceEntry of await fs.readDir(spacesRoot)) {
-      if (!spaceEntry.isDirectory || spaceEntry.name === 'app' || spaceEntry.name === 'public') {
+      if (
+        !spaceEntry.isDirectory ||
+        !isSafePluginSpaceSegment(spaceEntry.name) ||
+        RESERVED_PLUGIN_SPACE_IDS.has(spaceEntry.name)
+      ) {
         continue;
       }
       const spaceDir = join(spacesRoot, spaceEntry.name);
+      if (!isContainedUnder(spaceDir, databaseRoot)) continue;
       if (declaredSpaceIds.has(spaceEntry.name)) {
         paths.add(spaceDir);
         continue;

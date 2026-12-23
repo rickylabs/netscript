@@ -899,7 +899,6 @@ Deno.test('parameterized #1726 helpers support Drizzle target=main with RoleScop
   const gates = createCredentialReadinessGates({
     target: 'main',
     roleScoped: true,
-    hasPrismaStudio: false,
   });
   assertEquals(gates.length, 2);
   assertEquals(gates[0].id, GATE.RUNTIME_HEALTH_CREDENTIAL_ACCEPTED);

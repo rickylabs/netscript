@@ -192,7 +192,6 @@ export function createDrizzleRuntimeSuite(
       ...createCredentialReadinessGates({
         target: 'main',
         roleScoped: true,
-        hasPrismaStudio: false,
       }),
       verifyGate,
       ...createCleanupGates(),

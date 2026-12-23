@@ -657,25 +657,23 @@ export function generateMultiEngineDatabaseRegistry(
   if (engines.length === 1) {
     const engine = engines[0]!;
     const label = ENGINE_DISPLAY[engine];
-    const targetEntries = effectiveTargets.map((t) =>
-      engine === 'turso'
-        ? `    ${JSON.stringify(t.configKey)}: resolveTursoTarget(${JSON.stringify(t.configKey)}),`
-        : `    ${JSON.stringify(t.configKey)}: ${engine}({\n      connection: fromAspire(${
-          JSON.stringify(t.configKey)
-        }),\n    }),`
-    ).join('\n');
-    const spaceEntries = effectiveTargets.map((t) =>
-      `    ${JSON.stringify(t.configKey)}: [...registeredSpaces],`
-    ).join('\n');
     const exportedSpaces = effectiveTargets.map((t) =>
       `  ${JSON.stringify(t.configKey)}: registeredSpaces,`
     ).join('\n');
-    const dbMapEntries = effectiveTargets.map((t) => `  ${JSON.stringify(t.configKey)}: database,`)
-      .join('\n');
     const tursoHelper = engine === 'turso'
       ? `\n${renderTursoTargetHelper('fromAspire', 'turso')}`
       : '';
-    return `import {
+
+    if (effectiveTargets.length === 1) {
+      const only = effectiveTargets[0]!;
+      const targetEntry = engine === 'turso'
+        ? `    ${JSON.stringify(only.configKey)}: resolveTursoTarget(${
+          JSON.stringify(only.configKey)
+        }),`
+        : `    ${JSON.stringify(only.configKey)}: ${engine}({\n      connection: fromAspire(${
+          JSON.stringify(only.configKey)
+        }),\n    }),`;
+      return `import {
   defineDatabase,
   fromAspire,
   ${engine},
@@ -693,23 +691,71 @@ ${tursoHelper}
 /** Lazy ${label} database definition resolved from Aspire or environment variables. */
 export const database = defineDatabase({
   targets: {
-${targetEntries}
+${targetEntry}
   },
   spaces: {
-${spaceEntries}
+    ${JSON.stringify(only.configKey)}: [...registeredSpaces],
   },
 });
 
 /** Per-target Drizzle database definitions keyed by \`appsettings.json\` target name. */
 export const databases = {
+  ${JSON.stringify(only.configKey)}: database,
+} as const;
+`;
+    }
+
+    // Multiple targets sharing one engine must each own an independent defineDatabase
+    // instance because a single defineDatabase rejects duplicate space ids across targets.
+    const targetDefinitions = effectiveTargets.map((t, index) => {
+      const targetEntry = engine === 'turso'
+        ? `    ${JSON.stringify(t.configKey)}: resolveTursoTarget(${JSON.stringify(t.configKey)}),`
+        : `    ${JSON.stringify(t.configKey)}: ${engine}({\n      connection: fromAspire(${
+          JSON.stringify(t.configKey)
+        }),\n    }),`;
+      return `const targetDatabase_${index} = defineDatabase({
+  targets: {
+${targetEntry}
+  },
+  spaces: {
+    ${JSON.stringify(t.configKey)}: [...registeredSpaces],
+  },
+});`;
+    }).join('\n\n');
+    const dbMapEntries = effectiveTargets.map((t, index) =>
+      `  ${JSON.stringify(t.configKey)}: targetDatabase_${index},`
+    ).join('\n');
+
+    return `import {
+  defineDatabase,
+  fromAspire,
+  ${engine},
+  registeredSpaces,
+} from './${engine}/mod.ts';
+
+/** Logical primary database target key matching \`appsettings.json\`. */
+export const primaryTarget = ${JSON.stringify(primaryTarget)} as const;
+
+/** Registered Drizzle ${label} spaces keyed by \`appsettings.json\` database target. */
+export const spaces = {
+${exportedSpaces}
+} as const;
+${tursoHelper}
+${targetDefinitions}
+
+/** Per-target Drizzle database definitions keyed by \`appsettings.json\` target name. */
+export const databases = {
 ${dbMapEntries}
 } as const;
+
+/** Primary Drizzle ${label} database definition resolved from Aspire or environment variables. */
+export const database = databases[primaryTarget];
 `;
   }
 
-  // Heterogeneous multi-engine composition: each dialect's defineDatabase owns its targets.
+  // Heterogeneous multi-engine composition: each configured target owns its own
+  // dialect defineDatabase instance so shared space ids never collide across targets.
   const importBlocks: string[] = [];
-  const engineDefinitions: string[] = [];
   let hasTurso = false;
 
   for (const engine of engines) {
@@ -721,34 +767,32 @@ ${dbMapEntries}
   ${engine} as ${engine}Target,
   registeredSpaces as ${engine}Spaces,
 } from './${engine}/mod.ts';`);
-    const engineTargets = effectiveTargets.filter((t) => t.engine === engine);
-    const targetLines = engineTargets.map((t) =>
-      engine === 'turso'
-        ? `    ${JSON.stringify(t.configKey)}: resolveTursoTarget(${JSON.stringify(t.configKey)}),`
-        : `    ${
-          JSON.stringify(t.configKey)
-        }: ${engine}Target({\n      connection: from${pascal}Aspire(${
-          JSON.stringify(t.configKey)
-        }),\n    }),`
-    ).join('\n');
-    const spaceLines = engineTargets.map((t) =>
-      `    ${JSON.stringify(t.configKey)}: [...${engine}Spaces],`
-    ).join('\n');
-    engineDefinitions.push(`const ${engine}Database = define${pascal}Database({
+  }
+
+  const targetDefinitions = effectiveTargets.map((t, index) => {
+    const pascal = toPascalCase(t.engine);
+    const targetEntry = t.engine === 'turso'
+      ? `    ${JSON.stringify(t.configKey)}: resolveTursoTarget(${JSON.stringify(t.configKey)}),`
+      : `    ${
+        JSON.stringify(t.configKey)
+      }: ${t.engine}Target({\n      connection: from${pascal}Aspire(${
+        JSON.stringify(t.configKey)
+      }),\n    }),`;
+    return `const targetDatabase_${index} = define${pascal}Database({
   targets: {
-${targetLines}
+${targetEntry}
   },
   spaces: {
-${spaceLines}
+    ${JSON.stringify(t.configKey)}: [...${t.engine}Spaces],
   },
-});`);
-  }
+});`;
+  });
 
   const exportedSpaces = effectiveTargets.map((t) =>
     `  ${JSON.stringify(t.configKey)}: ${t.engine}Spaces,`
   ).join('\n');
-  const dbMapEntries = effectiveTargets.map((t) =>
-    `  ${JSON.stringify(t.configKey)}: ${t.engine}Database,`
+  const dbMapEntries = effectiveTargets.map((t, index) =>
+    `  ${JSON.stringify(t.configKey)}: targetDatabase_${index},`
   ).join('\n');
   const tursoHelper = hasTurso
     ? `\n${renderTursoTargetHelper('fromTursoAspire', 'tursoTarget')}`
@@ -764,7 +808,7 @@ export const spaces = {
 ${exportedSpaces}
 } as const;
 ${tursoHelper}
-${engineDefinitions.join('\n\n')}
+${targetDefinitions.join('\n\n')}
 
 /** Per-target Drizzle database definitions keyed by \`appsettings.json\` target name. */
 export const databases = {

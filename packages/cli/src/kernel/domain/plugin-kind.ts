@@ -135,6 +135,9 @@ export interface PluginScaffoldOptions {
   /** Whether this plugin should emit DB wiring and schema contribution files. */
   readonly requiresDb?: boolean;
 
+  /** Target Drizzle database engine for plugin DB space scaffolding (defaults to `'postgres'`). */
+  readonly dbEngine?: DbEngine;
+
   /** Whether to scaffold sample jobs, tasks, and sagas where relevant. */
   readonly includeSamples?: boolean;
 

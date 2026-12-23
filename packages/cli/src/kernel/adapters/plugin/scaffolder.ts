@@ -22,6 +22,7 @@ import type { ScaffoldResult } from '../../domain/core-types.ts';
 import {
   generatePluginContracts,
   generatePluginDbSchema,
+  generatePluginDbSchemaFile,
   generatePluginDenoJson,
   generatePluginMod,
   generatePluginProcessorEntrypoint,
@@ -161,9 +162,20 @@ export class PluginScaffolder {
       filesSkipped,
     );
     if (requiresDb) {
+      const dbSchemaOptions = {
+        pluginName: options.pluginName,
+        engine: options.dbEngine,
+      };
+      await this.writeGenerated(
+        join(databaseDir, 'schema.ts'),
+        generatePluginDbSchemaFile(dbSchemaOptions),
+        options.force,
+        filesCreated,
+        filesSkipped,
+      );
       await this.writeGenerated(
         join(databaseDir, 'space.ts'),
-        generatePluginDbSchema({ pluginName: options.pluginName }),
+        generatePluginDbSchema(dbSchemaOptions),
         options.force,
         filesCreated,
         filesSkipped,

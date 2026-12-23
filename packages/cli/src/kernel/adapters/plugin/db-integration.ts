@@ -292,9 +292,10 @@ export async function copyPluginSchemasToRootDb(
   for (const fragment of fragments) {
     const fileName = basename(fragment.path);
     const targetPath = join(targetSpaceDir, fileName);
-    const written = await adapters.scaffolder.writeFile(targetPath, fragment.content, overwrite);
+    const preparedContent = prepareSpaceFragmentForEngine(engine, fileName, fragment.content);
+    const written = await adapters.scaffolder.writeFile(targetPath, preparedContent, overwrite);
     if (fileName === 'migrations.generated.ts') {
-      migrationsSource = fragment.content;
+      migrationsSource = preparedContent;
     }
     results.push({
       sourcePath: fragment.path,
@@ -416,6 +417,16 @@ function extractSpaceId(spaceSource: string): string | undefined {
   return /defineDbSpace\s*\(\s*['"]([a-zA-Z_][a-zA-Z0-9_]*)['"]/.exec(spaceSource)?.[1];
 }
 
+function prepareSpaceFragmentForEngine(
+  engine: DbEngine,
+  fileName: string,
+  content: string,
+): string {
+  if (engine !== 'turso') return content;
+  if (fileName !== 'space.generated.ts' && fileName !== 'space.ts') return content;
+  return content.replace(/\bdialect\s*:\s*(['"])sqlite\1/g, 'dialect: $1turso$1');
+}
+
 function readSpaceOwner(raw: string): string | undefined {
   try {
     const parsed = JSON.parse(raw) as unknown;
@@ -464,6 +475,20 @@ function resolveExplicitDatabase(
       supportedEngines: registry.engines(),
       configuredDatabases: databases.map((database) => database.configKey),
     });
+  }
+
+  const matchingByEngine = databases.filter((database) => database.engine === engine);
+  if (matchingByEngine.length > 1) {
+    const matchingKeys = matchingByEngine.map((database) => database.configKey);
+    throw new ScaffoldValidationError(
+      `Multiple "${engine}" databases are configured (${matchingKeys.join(', ')}). ` +
+        'Specify an explicit target key with --db <configKey>.',
+      {
+        target: explicitDb,
+        engine,
+        matchingDatabases: matchingKeys,
+      },
+    );
   }
 
   return {

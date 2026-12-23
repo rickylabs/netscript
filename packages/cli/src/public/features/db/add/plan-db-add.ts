@@ -33,6 +33,18 @@ export async function planDbAdd(
     );
   }
   const driver: DatabaseDriver = 'drizzle';
+  const legacyPrismaEngines = await detectLegacyPrismaWorkspaces(
+    dependencies.fs,
+    request.projectRoot,
+    registry,
+  );
+  if (legacyPrismaEngines.length > 0) {
+    throw new ScaffoldValidationError(
+      `Legacy Prisma database workspace detected (${legacyPrismaEngines.join(', ')}). ` +
+        'Run `netscript db adopt` to migrate existing Prisma databases to Drizzle ORM v1 before running `netscript db add`.',
+      { legacyPrismaEngines },
+    );
+  }
   const provider = registry.get(engine);
   const { projectName, existingKeys } = await readProjectMetadata(
     dependencies.fs,
@@ -90,4 +102,22 @@ function asRecord(value: unknown): Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
     ? value as Record<string, unknown>
     : {};
+}
+
+async function detectLegacyPrismaWorkspaces(
+  fs: FileSystemPort,
+  projectRoot: string,
+  registry: DbEngineRegistry,
+): Promise<readonly string[]> {
+  const legacy: string[] = [];
+  for (const engine of registry.engines()) {
+    const provider = registry.get(engine);
+    const engineRoot = join(projectRoot, 'database', provider.dirName);
+    const prismaSchema = join(engineRoot, 'schema', 'schema.prisma');
+    const drizzleSpaces = join(engineRoot, 'spaces');
+    if (await fs.exists(prismaSchema) && !(await fs.exists(drizzleSpaces))) {
+      legacy.push(provider.dirName);
+    }
+  }
+  return legacy;
 }

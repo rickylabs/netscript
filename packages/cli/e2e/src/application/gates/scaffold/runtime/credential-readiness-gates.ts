@@ -14,8 +14,6 @@ export interface CredentialReadinessGateOptions {
   readonly target?: string;
   /** Whether consumer processes use scoped `netscript_tenant_runtime` credentials (defaults to `true`). */
   readonly roleScoped?: boolean;
-  /** Retained for caller compatibility; always `false` on Drizzle scaffolds. */
-  readonly hasPrismaStudio?: boolean;
 }
 
 /**

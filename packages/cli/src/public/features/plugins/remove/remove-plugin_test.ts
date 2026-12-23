@@ -18,6 +18,7 @@ import { createDoctorPluginCommand } from '../doctor/doctor-plugin-command.ts';
 import { doctorPlugin } from '../doctor/doctor-plugin-use-case.ts';
 import { createPluginInstallCommand } from '../install/install-plugin-command.ts';
 import { createRemovePluginCommand } from './remove-plugin-command.ts';
+import { planPluginRemoval } from './plugin-removal-plan.ts';
 import { removePlugin } from './remove-plugin.ts';
 import { writeInstalledAuthFixture } from '../../../../../tests/installed-auth-fixture.ts';
 import { SERVICE_PUBLIC_REASON } from '../../../../kernel/adapters/service/auth-policy.ts';
@@ -345,4 +346,37 @@ Deno.test('public plugin install then bare-name remove restores owned state and 
   } finally {
     await Deno.remove(projectRoot, { recursive: true });
   }
+});
+
+Deno.test('planPluginRemoval ignores path-traversal and reserved space identifiers in scaffold.plugin.json', async () => {
+  const projectRoot = '/workspace/safe-removal';
+  const fs = new MemoryFileSystemAdapter();
+  await fs.writeFile(
+    `${projectRoot}/appsettings.json`,
+    JSON.stringify({ NetScript: { Plugins: { evil: { Enabled: true } } } }),
+  );
+  await fs.writeFile(
+    `${projectRoot}/evil/scaffold.plugin.json`,
+    JSON.stringify({
+      name: '@example/plugin-evil',
+      netscriptInstall: {
+        spaceIds: ['app', 'public', '../outside', 'ns_evil'],
+        databaseSpaces: [
+          { engine: '../..', spaceId: 'escape' },
+          { engine: 'postgres', spaceId: 'app' },
+          { engine: 'postgres', spaceId: '../../etc' },
+          { engine: 'postgres', spaceId: 'ns_evil' },
+        ],
+      },
+    }),
+  );
+  await fs.writeFile(`${projectRoot}/database/postgres/spaces/app/space.ts`, 'export {};\n');
+  await fs.writeFile(
+    `${projectRoot}/database/postgres/spaces/ns_evil/space.generated.ts`,
+    'export {};\n',
+  );
+  await fs.writeFile(`${projectRoot}/outside/keep.txt`, 'keep\n');
+
+  const plan = await planPluginRemoval(projectRoot, 'evil', undefined, fs);
+  assertEquals(plan.schemaDirs, [`${projectRoot}/database/postgres/spaces/ns_evil`]);
 });

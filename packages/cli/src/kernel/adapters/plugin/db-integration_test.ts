@@ -3,7 +3,11 @@ import { assert, assertEquals, assertRejects, assertStringIncludes } from 'jsr:@
 import { MemoryFileSystemAdapter } from '../scaffold/memory-fs.ts';
 import { Scaffolder } from '../scaffold/scaffolder.ts';
 import { StringTemplateAdapter } from '../scaffold/template-adapter.ts';
-import { copyPluginSchemasToRootDb, copyPluginSchemaToRootDb } from './db-integration.ts';
+import {
+  copyPluginSchemasToRootDb,
+  copyPluginSchemaToRootDb,
+  detectPluginDbRequirement,
+} from './db-integration.ts';
 import { ScaffoldValidationError } from '../../domain/errors.ts';
 
 function sampleSpaceFragments(spaceId: string, dialect = 'postgres') {
@@ -242,4 +246,33 @@ Deno.test('copyPluginSchemasToRootDb rejects spaceId collision with another plug
     await fs.readFile('/project/database/postgres/spaces/ns_shared/dto.ts'),
     '// updated',
   );
+});
+
+Deno.test('detectPluginDbRequirement fails closed when --db <engine> is ambiguous across multiple databases', async () => {
+  const fs = new MemoryFileSystemAdapter();
+  await fs.writeFile(
+    '/project/appsettings.json',
+    JSON.stringify({
+      NetScript: {
+        PrimaryDatabase: 'main',
+        Databases: {
+          main: { Enabled: true, Engine: 'Postgres', DatabaseName: 'demo-db' },
+          analytics: { Enabled: true, Engine: 'Postgres', DatabaseName: 'demo-analytics-db' },
+        },
+      },
+    }),
+  );
+
+  const error = await assertRejects(
+    () =>
+      detectPluginDbRequirement(
+        '/project',
+        { defaultRequiresDb: true } as never,
+        { db: 'postgres' },
+        fs,
+      ),
+    ScaffoldValidationError,
+    'Multiple "postgres" databases are configured (main, analytics)',
+  );
+  assertEquals(error.context?.matchingDatabases, ['main', 'analytics']);
 });

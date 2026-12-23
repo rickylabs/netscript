@@ -199,10 +199,9 @@ export const RUNTIME_GATES = [
   GATE.CLEANUP_ASPIRE_STOP,
 ] as const;
 
-// The generated users service currently probes Prisma with a tagged raw query that
-// is not supported by the libSQL adapter. Keep that product-health assertion in
-// the Postgres merge-readiness suite while the reduced-container tier exercises
-// every provider-neutral runtime behavior.
+// Keep PostgreSQL-only container allocation, credential readiness, and documented
+// Postgres scaffold gates in the full Postgres merge-readiness suite while the
+// reduced-container SQLite tier exercises every provider-neutral runtime behavior.
 const POSTGRES_ONLY_RUNTIME_GATES = new Set<GateId>([
   // The executable documentation explicitly selects Postgres; do not silently rewrite its commands.
   GATE.BEHAVIOR_DOCUMENTED_SCAFFOLD,

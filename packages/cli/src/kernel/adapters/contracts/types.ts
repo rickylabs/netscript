@@ -47,7 +47,7 @@ export interface ServiceContractOptions {
   /** Service name in kebab-case. */
   readonly serviceName: string;
 
-  /** Prisma domain model name associated with the service. */
+  /** Domain model name associated with the service. */
   readonly modelName?: string;
 
   /** Whether this contract should target the database-backed CRUD surface. */
