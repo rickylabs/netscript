@@ -92,20 +92,25 @@ export default function Dashboard({ data, sections }: Props): VNode {
     // unless the reader has moved on.
     let target = document.getElementById(location.hash.slice(1));
     const stay = () => target = null;
-    const inputs = ['wheel', 'touchstart', 'pointerdown', 'keydown'];
+    const inputs = ['wheel', 'touchstart', 'pointerdown', 'keydown', 'hashchange', 'popstate'];
     for (const input of inputs) addEventListener(input, stay, { once: true, passive: true });
-    // Jumping straight to a lower chart must also load the remaining chart styles.
-    const observer = new IntersectionObserver((entries) => {
-      if (!entries.some((entry) => entry.isIntersecting)) return;
-      observer.disconnect();
+    const load = () => {
       const link = document.createElement('link');
       link.rel = 'stylesheet';
       link.href = document.querySelector<HTMLElement>('[data-charts]')!.dataset.charts!;
       link.onload = () => target?.scrollIntoView({ behavior: 'instant' });
       document.head.append(link);
+    };
+    const observer = new IntersectionObserver((entries) => {
+      if (!entries.some((entry) => entry.isIntersecting)) return;
+      observer.disconnect();
+      load();
     }, { rootMargin: '160px' });
-    for (const panel of document.querySelectorAll('.dashboard .panel:not(.hero)')) {
-      observer.observe(panel);
+    if (target) load();
+    else {
+      for (const panel of document.querySelectorAll('.dashboard .panel:not(.hero)')) {
+        observer.observe(panel);
+      }
     }
     return () => {
       observer.disconnect();

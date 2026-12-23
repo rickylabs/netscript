@@ -3,8 +3,7 @@
  * together: the new scheme opens as a circle from the control that was pressed.
  */
 import { chooseScheme, isDark, onScheme } from '../../client/theme.ts';
-import { calm } from './motion.ts';
-import { openAsCircle } from './reveal.ts';
+import { hasCircle, openAsCircle } from './reveal.ts';
 
 /** The page does not wait longer than this for a part of it. */
 const PART_LIMIT_MS = 200;
@@ -13,7 +12,7 @@ const PICTURE_RANGE = 200;
 async function changeScheme(dark: boolean, control: Element): Promise<void> {
   if (dark === isDark()) return;
   const change = () => Promise.race([chooseScheme(dark ? 'dark' : 'light'), wait(PART_LIMIT_MS)]);
-  if (!document.startViewTransition || calm.matches) return change();
+  if (!hasCircle()) return change();
 
   // The pictures of the other scheme are ready before the page changes.
   const pictures = [...document.images].filter((image) => isNear(image.closest('.shots') ?? image));
@@ -23,7 +22,7 @@ async function changeScheme(dark: boolean, control: Element): Promise<void> {
   ]);
   const box = control.getBoundingClientRect();
   const at = [box.x + box.width / 2, box.y + box.height / 2] as const;
-  await openAsCircle(document, change, { at, duration: 720 });
+  await openAsCircle(change, { at, duration: 720 });
 }
 
 /** Connect the button of the header and the switches inside the page. */
