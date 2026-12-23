@@ -193,11 +193,11 @@ const workspaceDef = defineAppDatabase({
 
 export const workspaceDb = await workspaceDef.connect();
 
-// Fully typed off the Drizzle space, bound to the isolated `workspace` Postgres container.
-const teams = await workspaceDb.spaces.app.execute((db) =>
-  db.select().from(workspaces).limit(20)
-);
-console.log(teams.length);
+export function listWorkspaces() {
+  return workspaceDb.spaces.app.execute((db) =>
+    db.select().from(workspaces).limit(20)
+  );
+}
 ```
 
 {{ comp callout { type: "warning", title: "Bind the right target" } }}

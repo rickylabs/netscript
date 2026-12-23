@@ -112,10 +112,11 @@ queries the database through the injected Drizzle handle:
 ```ts
 // services/orders/src/routers/v1.ts (the list handler, trimmed)
 import { eq, sql } from 'drizzle-orm';
+import { type AppDb } from '@database';
 import { v1 } from '@my-dashboard/contracts';
 import { orders as ordersTable } from '../../../database/postgres/spaces/app/schema.ts';
 
-const router = v1.orders.$context<{ db: OrdersDb }>();
+const router = v1.orders.$context<{ db: AppDb }>();
 
 export const ordersV1 = {
   list: router.list.handler(async ({ input, context }) => {
@@ -123,12 +124,12 @@ export const ordersV1 = {
     const { limit, offset, status } = input;
 
     const filter = status ? eq(ordersTable.status, status) : undefined;
-    const { rows, total } = await db.spaces.app.execute(async (tx) => {
-      const [{ count }] = await tx
+    const { rows, total } = await db.spaces.app.execute(async (d) => {
+      const [{ count }] = await d
         .select({ count: sql<number>`count(*)::int` })
         .from(ordersTable)
         .where(filter);
-      const list = await tx
+      const list = await d
         .select()
         .from(ordersTable)
         .where(filter)
@@ -156,15 +157,19 @@ What the types guarantee:
 - The returned object must satisfy the contract's `output` schema. Drop `hasMore`, mistype `total`
   or forget `items`, and `deno task check` rejects it.
 
-`$context<{ db: OrdersDb }>()` declares that the handler needs a database client, which the service
-injects in the next step. The router aggregates the handlers and namespaces them by version, so the
-service can host `v1`, `v2` and later versions side by side.
+`$context<{ db: AppDb }>()` declares that the handler needs the connected Drizzle handle, which the
+service injects in the next step. `spaces.app.execute` runs on a pooled connection and wraps in a
+transaction only when RLS is enabled on that space; use `db.withSpaces([appSpace], ...)` or
+`db.transaction(...)` when reads and writes must share one transaction. For larger services, pass
+`db` into a repository factory (as `netscript service add` scaffolds) to keep SQL out of handlers.
+The router aggregates the handlers and namespaces them by version, so the service can host `v1`,
+`v2` and later versions side by side.
 
 ## Step 3 — Serve it with defineService
 
 The service entry point is `services/orders/src/main.ts`. One `defineService` call wires CORS,
-request logging, OpenAPI, the typed RPC surface and health endpoints, and injects the database client
-the handler asked for:
+request logging, OpenAPI, the typed RPC surface and health endpoints, and injects the connected
+database handle the handler asked for:
 
 ```ts
 // services/orders/src/main.ts
@@ -172,15 +177,12 @@ import { defineService } from '@netscript/service';
 import { router } from './router.ts';
 import { db } from '@database';
 
-// Each call returns the correctly typed client instance.
-const netscript = await db.getClient();
-
 await defineService(router, {
   auth: { public: true, reason: 'Public example service; add guards before exposing private data' },
   name: 'orders',
   version: '1.0.0',
   port: Number(Deno.env.get('PORT') ?? '0'),
-  db: { netscript },
+  db,
   openapi: { title: 'Orders API', description: 'Order management service' },
   debug: true,
 });

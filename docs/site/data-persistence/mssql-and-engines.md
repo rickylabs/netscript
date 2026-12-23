@@ -61,17 +61,15 @@ const billingDef = defineAppDatabase({
   space: billingSpace,
 });
 
-export async function listInvoices(): Promise<readonly { id: number; accountCode: string }[]> {
-  const handle = await billingDef.connect();
-  try {
-    return await handle.spaces.billing.execute((db) =>
-      db
-        .select({ id: invoices.id, accountCode: invoices.accountCode })
-        .from(invoices)
-    );
-  } finally {
-    await handle.close();
-  }
+// Connect once at module or service startup; call billingDb.close() on shutdown.
+export const billingDb = await billingDef.connect();
+
+export function listInvoices(): Promise<readonly { id: number; accountCode: string }[]> {
+  return billingDb.spaces.billing.execute((db) =>
+    db
+      .select({ id: invoices.id, accountCode: invoices.accountCode })
+      .from(invoices)
+  );
 }
 ```
 
