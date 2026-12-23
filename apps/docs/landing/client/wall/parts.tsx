@@ -156,7 +156,7 @@ function Fields(): JSX.Element {
           id='wall-email'
           name='email'
           type='email'
-          defaultValue='nadia@acme.example'
+          defaultValue='jo@acme.example'
           aria-describedby='wall-email-description'
         />
       </FormField>

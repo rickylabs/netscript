@@ -88,6 +88,12 @@ function stackSwitch(m: Model, current: number, change: (i: number) => void) {
 }
 export default function Dashboard({ data, sections }: Props): VNode {
   useEffect(() => {
+    // The charts take their height late. A link to a heading below them then has to arrive again,
+    // unless the reader has moved on.
+    let target = document.getElementById(location.hash.slice(1));
+    const stay = () => target = null;
+    const inputs = ['wheel', 'touchstart', 'pointerdown', 'keydown'];
+    for (const input of inputs) addEventListener(input, stay, { once: true, passive: true });
     // Jumping straight to a lower chart must also load the remaining chart styles.
     const observer = new IntersectionObserver((entries) => {
       if (!entries.some((entry) => entry.isIntersecting)) return;
@@ -95,12 +101,16 @@ export default function Dashboard({ data, sections }: Props): VNode {
       const link = document.createElement('link');
       link.rel = 'stylesheet';
       link.href = document.querySelector<HTMLElement>('[data-charts]')!.dataset.charts!;
+      link.onload = () => target?.scrollIntoView({ behavior: 'instant' });
       document.head.append(link);
     }, { rootMargin: '160px' });
     for (const panel of document.querySelectorAll('.dashboard .panel:not(.hero)')) {
       observer.observe(panel);
     }
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+      for (const input of inputs) removeEventListener(input, stay);
+    };
   }, []);
   const [state, set] = useState(defaults),
     [filters, open] = useState(false),

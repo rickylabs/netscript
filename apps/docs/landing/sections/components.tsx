@@ -186,8 +186,8 @@ function DesignTokens(): JSX.Element {
     <>
       <PartHead id='design-tokens' title='Design tokens'>
         Every color, font, corner and shadow is a design token in the DTCG format, and Style
-        Dictionary builds them for light and dark. Each theme also brings a DESIGN.md with its
-        rules, so your coding agent builds new pages in the same style.
+        Dictionary builds them for light and dark. Each theme also brings a DESIGN.md with its rules
+        for your coding agent.
       </PartHead>
       <div class='fig river'>
         <div class='river__field'>

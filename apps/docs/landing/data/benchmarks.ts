@@ -168,8 +168,8 @@ export function pickMeasurements(
 
 /** The four windows that the page compares, with their place in the file. */
 const WINDOWS = {
-  'gpuix-next-bun-aot': 'Drawn on the GPU, with Bun',
-  'gpuix-next-deno': 'Drawn on the GPU, with Deno',
+  'gpuix-next-bun-aot': 'GPUIX, with Bun',
+  'gpuix-next-deno': 'GPUIX, with Deno',
   'webview-webkitgtk': 'System web view',
   'cef-chromium': 'Bundled Chromium',
 } as const;

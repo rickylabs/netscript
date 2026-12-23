@@ -264,6 +264,19 @@ test('every form of a component has its own room', async ({ page }) => {
   }
 });
 
+test('the parts of a ring go all the way round', async ({ page }) => {
+  const components = await openChapter(page, 'components');
+  const arcs = components.locator("[data-shape='arc']");
+  await expect(arcs).toHaveCount(4);
+  const angles = await arcs.evaluateAll((all) =>
+    all.map((arc) => {
+      const [, angle] = getComputedStyle(arc).maskImage.match(/rgb\(0, 0, 0\) ([\d.]+)deg/)!;
+      return Number(angle);
+    })
+  );
+  expect(angles.reduce((sum, angle) => sum + angle, 0)).toBeGreaterThan(350);
+});
+
 test('a pick counts before the components have played their example', async ({ page }) => {
   await page.route('**/landing-files/wall.js', async (route) => {
     await new Promise((resolve) => setTimeout(resolve, 1500));
@@ -409,6 +422,21 @@ test('the comparison answers for the picked feature and framework', async ({ pag
     'href',
     /^https:/,
   );
+});
+
+test('a link to the results arrives at its table', async ({ page }) => {
+  for (const name of ['All streaming results', 'All page results', 'All desktop results']) {
+    await page.goto('');
+    const href = await page.getByRole('link', { name }).getAttribute('href');
+    await page.goto(href!);
+    await expect(page.locator('.dashboard')).toHaveAttribute('data-ready', 'true');
+    const table = page.locator(new URL(page.url()).hash);
+    await expect(async () => {
+      const { y } = (await table.boundingBox())!;
+      expect(y).toBeGreaterThan(0);
+      expect(y).toBeLessThan(200);
+    }).toPass({ timeout: 5000 });
+  }
 });
 
 test('a starter and the desktop window answer to their buttons', async ({ page }) => {

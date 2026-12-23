@@ -86,12 +86,14 @@ export const pages: Chart = ({ pages: { runtimes, rival } }, { width, small }) =
   });
   const last = { x: left - space + apart + size * share, r: size * share };
   const under = y + last.r;
+  // On a phone the bodies have room for one name, and the other one joins them from below.
+  const whose = small ? text(size * 2 + space / 2, size * 2 + 13, US, 'name strong', 'middle') : '';
   return {
-    height: Math.round(size * 2 + 2),
+    height: Math.round(size * 2 + (small ? 20 : 2)),
     label: `Pages per second. ${US}: ${
       runtimes.map(({ name, rate }) => `${count(rate)} with ${name}`).join(', ')
     }. Next.js: ${count(rival)}.`,
-    body: bodies.join('') + dot(last.x, y, last.r, 'fill-rival') +
+    body: bodies.join('') + whose + dot(last.x, y, last.r, 'fill-rival') +
       `<text x="${fixed(last.x)}" y="${fixed(under + (small ? 24 : 36))}" class="value" ` +
       `style="font-size:${small ? 20 : 32}px" text-anchor="middle">${count(rival)}</text>` +
       text(last.x, under + (small ? 43 : 58), 'Next.js', 'name strong', 'middle'),

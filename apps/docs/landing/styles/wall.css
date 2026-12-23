@@ -180,9 +180,9 @@ button.part__name {
   .wall {
     /* Each kind has two columns, and the gap is wider than the margin of the page. The columns of
        the other kinds are then outside of the screen. */
-    --gap: calc(var(--m) + 12px);
-    grid-template-columns: repeat(6, calc(50vw - var(--m) - var(--gap) / 2));
-    column-gap: var(--gap);
+    --wall-gap: calc(var(--m) + 12px);
+    grid-template-columns: repeat(6, calc(50vw - var(--m) - var(--wall-gap) / 2));
+    column-gap: var(--wall-gap);
     height: auto;
     min-height: 620px;
     overflow-x: auto;
