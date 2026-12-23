@@ -218,20 +218,50 @@ test('a theme that does not load leaves the one before', async ({ page }) => {
 });
 
 /**
- * The other tests ask for less motion. Chromium 159 crashes the tab when a document in a frame
- * starts a view transition while something in it fades, so a frame that tries is an error.
+ * The other tests ask for less motion. Two faults of Chromium 158 and 159 crash the tab, so a page
+ * that comes near them is an error: a view transition that ends while the clip path of its picture
+ * still moves, and one that starts in a frame while something in that frame moves.
  */
 async function withMotion(page: Page): Promise<void> {
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.addInitScript(() => {
-    if (self === top) return;
-    Document.prototype.startViewTransition = () => {
-      throw new Error('A frame starts a view transition.');
+    const start = Document.prototype.startViewTransition;
+    Document.prototype.startViewTransition = function (this: Document, update) {
+      const pages = [
+        top!.document,
+        ...[...top!.document.querySelectorAll('iframe')]
+          .flatMap(({ contentDocument }) => contentDocument ?? []),
+      ];
+      const moving = (page: Document, isPicture: boolean) =>
+        page.getAnimations().some(({ effect, playState }) =>
+          playState === 'running' && isPicture ===
+            Boolean((effect as KeyframeEffect).pseudoElement?.startsWith('::view-transition'))
+        );
+      if (pages.some((page) => moving(page, true))) {
+        console.error('A view transition starts while the picture of another one moves.');
+      }
+      if (this !== top!.document && moving(this, false)) {
+        console.error('A frame starts a view transition while something in it moves.');
+      }
+      return start.call(this, update);
     };
   });
 }
 
-test('with motion, the views and the themes open without a view transition in a frame', async ({ page }) => {
+/** Wait until the circle of a change grows: on the page, or in the frame that `selector` finds. */
+async function waitForCircle(page: Page, selector = ''): Promise<void> {
+  await page.waitForFunction((selector) => {
+    const changed = selector
+      ? document.querySelector<HTMLIFrameElement>(selector)!.contentDocument!
+      : document;
+    return changed.getAnimations().some(({ effect, playState }) =>
+      playState === 'running' &&
+      (effect as KeyframeEffect).pseudoElement === '::view-transition-new(root)'
+    );
+  }, selector);
+}
+
+test('with motion, each view opens in full', async ({ page }) => {
   await withMotion(page);
   const agents = await openChapter(page, 'agents');
   const views = agents.locator('.views');
@@ -251,19 +281,62 @@ test('with motion, the views and the themes open without a view transition in a 
   }
 
   // The views change their theme while they are on the screen.
-  const themes = page.locator('#interface').getByRole('group', { name: 'Theme' });
   await frame.scrollIntoViewIfNeeded();
-  await themes.locator('[value=bloom]').evaluate((button: HTMLElement) => button.click());
+  await page.locator('#interface .words [value=bloom]')
+    .evaluate((button: HTMLElement) => button.click());
+  await waitForCircle(page, '#agents iframe');
   await expect(frame).toBeInViewport();
   await expect(frame.contentFrame().locator('html')).toHaveAttribute('data-preset', 'bloom');
+});
 
-  await themes.scrollIntoViewIfNeeded();
+test('with motion, themes and schemes can change faster than they open', async ({ page }) => {
+  await withMotion(page);
+  await openChapter(page, 'interface');
+  const themes = page.locator('#interface').getByRole('group', { name: 'Theme' });
   const preview = page.locator('#interface iframe');
   await expect(preview).toHaveAttribute('data-on');
-  await themes.locator('[value=fluent]').click();
-  await expect(preview.contentFrame().locator('html')).toHaveAttribute('data-preset', 'fluent');
-  await page.locator('[data-scheme-button]').click();
-  await expect(page.locator('html[data-part-changes]')).toHaveCount(0);
+  await themes.evaluate((group) => scrollBy(0, group.getBoundingClientRect().top - 100));
+  const press = (selector: string) =>
+    page.locator(selector).evaluate((button: HTMLElement) => button.click());
+  const before = await page.locator('html').getAttribute('data-scheme');
+  for (const theme of ['fluent', 'terminal', 'bloom']) {
+    await press(`#interface .words [value=${theme}]`);
+    await waitForCircle(page, '#interface iframe');
+    // The page changes while the theme still opens, and changes back while it opens itself.
+    await press('[data-scheme-button]');
+    await waitForCircle(page);
+    await press('[data-scheme-button]');
+    await expect(page.locator('html')).toHaveAttribute('data-scheme', before!);
+    await waitForCircle(page);
+  }
+  await expect(preview.contentFrame().locator('html')).toHaveAttribute('data-preset', 'bloom');
+});
+
+test('a busy browser does not keep a chapter from playing', async ({ page }) => {
+  await withMotion(page);
+  await page.addInitScript(() => {
+    // A busy browser tells in one call that an element was off the screen and that it is on it.
+    const Observer = IntersectionObserver;
+    globalThis.IntersectionObserver = class extends Observer {
+      constructor(run: IntersectionObserverCallback, options?: IntersectionObserverInit) {
+        const waiting: IntersectionObserverEntry[] = [];
+        super((entries, observer) => {
+          waiting.push(...entries);
+          if (waiting.some(({ isIntersecting }) => isIntersecting)) {
+            run(waiting.splice(0), observer);
+          }
+        }, options);
+      }
+    };
+  });
+  const views = (await openChapter(page, 'agents')).locator('.views');
+  await expect(async () => {
+    await views.evaluate((figure) => figure.scrollIntoView({ block: 'center' }));
+    await expect(views.locator('iframe')).toHaveAttribute('data-on', '', { timeout: 1000 });
+  }).toPass();
+  await expect(views.locator('iframe').contentFrame().locator('[data-view=report]')).toBeVisible();
+  await expect(views).not.toHaveAttribute('data-writing');
+  await expect(views.locator('.views__code > pre[data-on] .ln[data-off]')).toHaveCount(0);
 });
 
 test('the table of functions fits narrow windows', async ({ page }) => {
@@ -309,19 +382,16 @@ test('the window of the themes has the height that ends below a row of cards', a
   }
 });
 
-test('a press while a theme opens reaches the button below the picture', async ({ page }) => {
+test('a press while the scheme opens reaches the button below the picture', async ({ page }) => {
   await withMotion(page);
   await openChapter(page, 'interface');
   const themes = page.locator('#interface').getByRole('group', { name: 'Theme' });
   const preview = page.locator('#interface iframe');
   await expect(preview).toHaveAttribute('data-on');
   await themes.evaluate((group) => scrollBy(0, group.getBoundingClientRect().top - 100));
-  await themes.locator('[value=fluent]').click();
-  await page.waitForFunction(() =>
-    document.getAnimations().some(({ effect }) =>
-      (effect as KeyframeEffect).pseudoElement === '::view-transition-new(part)'
-    )
-  );
+  const scheme = page.locator('[data-scheme-button]');
+  await scheme.click();
+  await waitForCircle(page);
   const terminal = themes.locator('[value=terminal]');
   const presses = await terminal.evaluateHandle((button: HTMLElement) => {
     const keys: boolean[] = [];
@@ -336,21 +406,24 @@ test('a press while a theme opens reaches the button below the picture', async (
   // The press arrives once, with its key.
   expect(await presses.jsonValue()).toEqual([true]);
   await expect(preview.contentFrame().locator('html')).toHaveAttribute('data-preset', 'terminal');
-  await expect(page.locator('html[data-part-changes]')).toHaveCount(0);
 
   // Of two presses in one moment the first one counts.
-  await themes.locator('[value=fluent]').click();
-  await page.waitForFunction(() => document.documentElement.hasAttribute('data-part-changes'));
-  await page.evaluate(([clientX, clientY]) => {
+  await scheme.evaluate((button: HTMLElement) => button.click());
+  await waitForCircle(page);
+  await terminal.evaluate((button) => {
+    const { x: clientX, y: clientY } = button.getBoundingClientRect();
     for (const ctrlKey of [false, true]) {
       document.documentElement.dispatchEvent(
-        new MouseEvent('click', { bubbles: true, clientX, clientY, ctrlKey }),
+        new MouseEvent('click', {
+          bubbles: true,
+          clientX: clientX + 9,
+          clientY: clientY + 9,
+          ctrlKey,
+        }),
       );
     }
-  }, [x + width / 2, y + height / 2]);
-  await expect(terminal).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.locator('html[data-part-changes]')).toHaveCount(0);
-  expect(await presses.jsonValue()).toEqual([true, false]);
+  });
+  await expect.poll(() => presses.jsonValue()).toEqual([true, false]);
 });
 
 /** The background of an element in the three values that a screen has. */

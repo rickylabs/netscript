@@ -39,6 +39,8 @@ interface Neck {
   on?: boolean;
 }
 
+type Size = readonly [width: number, height: number];
+
 /** Something outside of the system has a name where its arm leaves the page. */
 interface OutsideName {
   readonly wide: Link;
@@ -72,6 +74,7 @@ export class Drawing {
   readonly #names: readonly OutsideName[];
   readonly #spots = new Map<NodeId, string>();
   readonly #still = new Set<SystemNode>();
+  readonly #sizes = new Map<string, Size>();
   readonly #pen = document.createElement('canvas').getContext('2d')!;
   #all = true;
   #namesFit = true;
@@ -161,6 +164,7 @@ export class Drawing {
       const { label } = PARTS[id];
       nodes[id].nameWidth = this.#pen.measureText(label).width / 100 - .025 * label.length;
     }
+    this.#sizes.clear();
     this.#namesFit = this.#simulation.namesFit;
     this.#all = true;
   }
@@ -334,17 +338,13 @@ export class Drawing {
     for (let i = 0; i < 60 && isOutside(t); i++) t += atEnd ? -.016 : .016;
     const edge = line(t)[1];
 
-    const say = (text: string): [width: number, height: number] => {
-      if (element.textContent !== text) element.textContent = text;
-      return [element.offsetWidth, element.offsetHeight];
-    };
     const over = (height: number) => edge - height - 10;
     const under = () => edge + 9;
     const ways: [text: string, y: (height: number) => number][] = isWide
       ? [[name.full, over], [name.full, under], [name.short, over], [name.short, under]]
       : [0, 10, 20].map((more) => [name.short, () => under() + more]);
     const isFree = ([text, place]: (typeof ways)[number]) => {
-      const [w, h] = say(text);
+      const [w, h] = this.#sizeOf(element, text);
       const [x, y] = [atEnd ? width - w : 0, place(h)];
       return !this.#simulation.parts.some((node) =>
         node.on > .1 &&
@@ -359,7 +359,8 @@ export class Drawing {
     const found = kept ? old : ways.findIndex(isFree);
     if (found >= 0) name.way = found;
     const way = ways[found >= 0 ? found : old ?? ways.length - 1];
-    const [w, h] = say(way[0]);
+    const [w, h] = this.#sizeOf(element, way[0]);
+    if (element.textContent !== way[0]) element.textContent = way[0];
     const goal = way[1](h);
     const jump = calm.matches || this.#all || +element.style.opacity < .1 || name.y === undefined;
     name.y = jump ? goal : name.y! + (goal - name.y!) * .16;
@@ -368,5 +369,16 @@ export class Drawing {
       name.y.toFixed(1)
     }px)`;
     element.style.opacity = found >= 0 ? '1' : '0';
+  }
+
+  /** A text is measured once, because each time takes a layout of the page. */
+  #sizeOf(element: HTMLElement, text: string): Size {
+    let size = this.#sizes.get(text);
+    if (!size) {
+      element.textContent = text;
+      size = [element.offsetWidth, element.offsetHeight];
+      this.#sizes.set(text, size);
+    }
+    return size;
   }
 }

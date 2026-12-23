@@ -1,4 +1,4 @@
-/** What is new opens as a circle: a change of the page, or elements inside a frame. */
+/** What is new opens as a circle: a change of the page or of a frame, or elements inside a frame. */
 import { calm } from './motion.ts';
 
 /** The page does not wait longer than this for a font, or for the sheet that names it. */
@@ -10,62 +10,92 @@ const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 type Point = readonly [x: number, y: number];
 
 export interface CircleOptions {
-  /** Where the circle starts, in pixels of what changes. */
+  /** Where the circle starts, in pixels of the window of the document. */
   readonly at: Point;
-  /** Only this element changes. The rest of the page goes on. */
-  readonly within?: HTMLElement;
+  /** The document that changes: this one, or the one of a frame. */
+  readonly page?: Document;
   readonly duration?: number;
 }
 
 const CURVE = 'cubic-bezier(.3,0,.1,1)';
 const DURATION_MS = 640;
-/** The name that `base.css` has for the element of a change. */
-const PART = 'part';
+
+/** The rules of a frame while it changes. Its two pictures do not fade, and nothing else does. */
+const FRAME_RULES = `
+::view-transition-group(root), ::view-transition-old(root), ::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+*, ::before, ::after { transition: none !important; }`;
+
+interface Change {
+  readonly page: Document;
+  readonly transition: ViewTransition;
+  circle?: Animation;
+}
+
+/** The change that opens now. There is one at a time, on the page and in all of its frames. */
+let current: Change | undefined;
 
 /**
- * The page can open a change as a circle. A page that stands in a frame can not: a view transition
- * of a framed document crashes the tab in Chromium 159 when something in it fades at that moment.
+ * This page can open a change as a circle. It does not when it stands in a frame itself: see
+ * `holdStill` for the reason, and too much of this page moves for that.
  */
 export function hasCircle(): boolean {
   return 'startViewTransition' in document && !calm.matches && globalThis.self === globalThis.top;
 }
 
-let current: ViewTransition | undefined;
-let part: HTMLElement | undefined;
-
-/** Name the element that changes, or none, and then the whole page changes. */
-function setPart(element?: HTMLElement): void {
-  part?.style.removeProperty('view-transition-name');
-  part = element;
-  part?.style.setProperty('view-transition-name', PART);
-  document.documentElement.toggleAttribute('data-part-changes', Boolean(part));
+/**
+ * Show the current change in full at once. Its circle ends before its transition does: Chromium
+ * 158 and 159 crash the tab when a transition ends while a clip path of its picture still moves.
+ */
+function endChange(): void {
+  current?.circle?.cancel();
+  current?.transition.skipTransition();
+  current = undefined;
 }
 
-/** Change this page, or a frame in it. The change can take a moment. */
+/**
+ * Stop all other motion in a frame. Early versions of Chromium 159 crash the tab when a document
+ * in a frame starts a view transition while something in it moves. Returns how to go on.
+ */
+function holdStill(page: Document): () => void {
+  const style = page.createElement('style');
+  style.textContent = FRAME_RULES;
+  page.head.append(style);
+  for (const animation of page.getAnimations()) animation.finish();
+  return () => style.remove();
+}
+
+/** Change this page, or the one of a frame. The change can take a moment. */
 export async function openAsCircle(
   change: () => unknown,
-  { at, within, duration = DURATION_MS }: CircleOptions,
+  { at: [x, y], page = document, duration = DURATION_MS }: CircleOptions,
 ): Promise<void> {
-  if (!hasCircle()) return void await change();
-  setPart(within);
-  const [x, y] = at;
-  const end = farthest(at, within?.offsetWidth ?? innerWidth, within?.offsetHeight ?? innerHeight);
+  const isPage = page === document;
+  if (isPage ? !hasCircle() : !page.startViewTransition || calm.matches) {
+    return void await change();
+  }
+  endChange();
+  const goOn = isPage ? undefined : holdStill(page);
+  const { innerWidth, innerHeight } = page.defaultView!;
+  const end = farthest([x, y], innerWidth, innerHeight);
   const circle = (r: number) => `circle(${r}px at ${x}px ${y}px)`;
-  const transition = document.startViewTransition(async () => {
+  const transition = page.startViewTransition(async () => {
     await change();
   });
-  current = transition;
+  const opening: Change = current = { page, transition };
   void transition.finished.catch(() => {}).then(() => {
-    if (current !== transition) return;
-    current = undefined;
-    setPart();
+    goOn?.();
+    if (current === opening) current = undefined;
   });
   // A browser skips the transition in a hidden tab, and when another one starts. The change stays.
   await transition.ready.then(() => {
-    document.documentElement.animate({ clipPath: [circle(0), circle(end)] }, {
+    if (current !== opening) return;
+    opening.circle = page.documentElement.animate({ clipPath: [circle(0), circle(end)] }, {
       duration,
       easing: CURVE,
-      pseudoElement: `::view-transition-new(${within ? PART : 'root'})`,
+      pseudoElement: '::view-transition-new(root)',
     });
   }, () => {});
 }
@@ -75,13 +105,10 @@ export async function openAsCircle(
  * and goes to the control below, with the keys that open a link in a new tab.
  */
 document.addEventListener('click', async (event) => {
-  if (!current || event.target !== document.documentElement) return;
-  const { finished } = current;
-  current.skipTransition();
-  // A second press that comes before the end has nothing to end any more.
-  current = undefined;
+  if (current?.page !== document || event.target !== document.documentElement) return;
+  const { finished } = current.transition;
+  endChange();
   await finished.catch(() => {});
-  if (!current) setPart();
   const { clientX, clientY, ctrlKey, metaKey, shiftKey, altKey } = event;
   document.elementFromPoint(clientX, clientY)?.closest('a, button, summary')?.dispatchEvent(
     new MouseEvent('click', {
@@ -102,6 +129,8 @@ document.addEventListener('click', async (event) => {
 /** Open elements of a frame as one circle, from a place in the window of the frame. */
 export function openElements(elements: readonly Element[], [x, y]: Point): void {
   if (calm.matches) return;
+  // A frame that changes as a whole shows them at once.
+  if (elements.some(({ ownerDocument }) => ownerDocument === current?.page)) return;
   for (const element of elements) {
     const { innerWidth, innerHeight } = element.ownerDocument.defaultView!;
     const { left, top, width, height } = element.getBoundingClientRect();

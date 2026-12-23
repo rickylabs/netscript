@@ -49,8 +49,8 @@ export function connectHeader(): void {
   whenNarrowChanges(close);
 
   // After the title the header shows a line and the name of the current chapter.
-  new IntersectionObserver(([entry]) => {
-    bar.toggleAttribute('data-mark', !entry.isIntersecting);
+  new IntersectionObserver((entries) => {
+    bar.toggleAttribute('data-mark', !entries.at(-1)!.isIntersecting);
   }, { rootMargin: '-64px 0px 0px' }).observe(document.querySelector('.cover .display')!);
 
   followReader(where.firstElementChild!, [...chapters.querySelectorAll('a')]);

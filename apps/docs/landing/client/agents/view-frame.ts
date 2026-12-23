@@ -152,8 +152,8 @@ export class ViewFrame {
       await fontsLoaded(this.#page);
     };
     if (this.#ready && isOnScreen(this.#frame)) {
-      const at = [this.#frame.offsetWidth / 2, 0] as const;
-      return openAsCircle(apply, { at, within: this.#frame });
+      const at = [this.#frame.contentWindow!.innerWidth / 2, 0] as const;
+      return openAsCircle(apply, { at, page: this.#page });
     }
     await apply();
     if (this.#ready) return;

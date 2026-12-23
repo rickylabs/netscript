@@ -50,6 +50,8 @@ export class ThemePreview {
   #height = 0;
   #ready = false;
   #hidden: HTMLElement[] = [];
+  /** The size of each theme and screen in this window. To find one takes many layouts. */
+  readonly #zooms: Map<string, number> = new Map();
 
   constructor(frame: HTMLIFrameElement, { theme, place }: PreviewOptions) {
     this.#frame = frame;
@@ -85,8 +87,8 @@ export class ThemePreview {
     );
     if (theme !== this.#theme) return;
     if (!isOnScreen(this.#window)) return this.#applyTheme();
-    const at = [x * this.#window.offsetWidth, 0] as const;
-    await openAsCircle(() => this.#applyTheme(), { at, within: this.#window });
+    const at = [x * this.#frame.contentWindow!.innerWidth, 0] as const;
+    await openAsCircle(() => this.#applyTheme(), { at, page: this.#document });
   }
 
   get #document(): Document {
@@ -95,6 +97,11 @@ export class ThemePreview {
 
   get #root(): HTMLElement {
     return this.#document.documentElement;
+  }
+
+  /** The name of the screen in the window. */
+  get #screen(): string | undefined {
+    return this.#root.dataset.previewReady;
   }
 
   #link(kind: 'tokens' | 'fonts'): HTMLLinkElement {
@@ -107,13 +114,16 @@ export class ThemePreview {
     style.textContent = EMBEDDED;
     this.#document.head.append(style);
     if (theme !== this.#theme) await this.#applyTheme();
-    this.#fit();
     await this.#fontsLoaded();
     this.#fit();
     this.#frame.toggleAttribute('data-on', true);
-    // A link in the preview has opened another screen.
-    new MutationObserver(() => this.#fit(this.#height))
-      .observe(this.#root, { attributeFilter: ['data-preview-ready'] });
+    // A link in the preview has opened another screen. A theme only writes the same name again.
+    let screen = this.#screen;
+    new MutationObserver(() => {
+      if (screen === this.#screen) return;
+      screen = this.#screen;
+      this.#fit(this.#height);
+    }).observe(this.#root, { attributeFilter: ['data-preview-ready'] });
   }
 
   #send(state: Readonly<Record<string, string>>): void {
@@ -130,7 +140,6 @@ export class ThemePreview {
   async #applyTheme(): Promise<void> {
     this.#send({ theme: this.#theme });
     await this.#themeShown();
-    this.#fit(this.#height);
     await this.#fontsLoaded();
     this.#fit(this.#height);
   }
@@ -172,13 +181,14 @@ export class ThemePreview {
    */
   #fit(height = 0): void {
     const { goal, scale } = this.#size;
-    const { style } = this.#root;
     for (const part of this.#hidden) part.style.visibility = '';
+    // The root keeps its size: a browser does not start a view transition of a root with a zoom.
     const zoomTo = (zoom: number) => {
-      style.setProperty('--zoom', `${zoom}`);
-      style.zoom = `${zoom}`;
+      this.#root.style.setProperty('--zoom', `${zoom}`);
+      this.#document.body.style.zoom = `${zoom}`;
     };
     if (!height) {
+      this.#zooms.clear();
       zoomTo(1);
       const end = this.#nearestEnd(goal, 1);
       const suits = end < goal * 1.4 ? end * .93 + ROOM.around : goal;
@@ -188,7 +198,21 @@ export class ThemePreview {
     }
     this.#height = height;
 
-    const edge = height / scale - ROOM.below;
+    const name = `${this.#root.dataset.preset} ${this.#screen}`;
+    const zoom = this.#zooms.get(name) ?? this.#findZoom(height / scale - ROOM.below, zoomTo);
+    zoomTo(zoom);
+    // Without its font the theme still has other rows.
+    if (this.#document.fonts.status === 'loaded') this.#zooms.set(name, zoom);
+
+    // A card that still does not fit stays out of sight.
+    this.#hidden = this.#parts()
+      .filter(({ top, bottom }) => top < height / scale && bottom > height / scale + 2)
+      .map(({ part }) => part);
+    for (const part of this.#hidden) part.style.visibility = 'hidden';
+  }
+
+  /** The size that puts the end of a row at `edge`. */
+  #findZoom(edge: number, zoomTo: (zoom: number) => void): number {
     let zoom = 1;
     let best = { zoom: 0, left: Infinity };
     zoomTo(zoom);
@@ -202,13 +226,7 @@ export class ThemePreview {
       zoom = clamp(zoom * (1 + change * (step > 2 ? .6 : 1)), ZOOM.least, ZOOM.most);
       zoomTo(zoom);
     }
-    zoomTo(best.zoom || zoom);
-
-    // A card that still does not fit stays out of sight.
-    this.#hidden = this.#parts()
-      .filter(({ top, bottom }) => top < height / scale && bottom > height / scale + 2)
-      .map(({ part }) => part);
-    for (const part of this.#hidden) part.style.visibility = 'hidden';
+    return best.zoom || zoom;
   }
 
   /** The end of a row that comes closest to `edge`, where no other card goes on. */
