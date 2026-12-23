@@ -2,7 +2,7 @@
 /** Coordinate exact NetScript workspace versions around native `deno bump-version`. */
 
 import { walk } from 'jsr:@std/fs@^1.0.0/walk';
-import { basename, dirname, join, normalize } from 'jsr:@std/path@^1.0.0';
+import { basename, dirname, join, normalize, relative } from 'jsr:@std/path@^1.0.0';
 import { createNetscriptVersionRewriteRegExp } from '../netscript-jsr-specifier.ts';
 
 export interface BumpResult {
@@ -49,23 +49,44 @@ export const MAINTAINED_REFERENCE_LOCK_FILES: readonly string[] = [
   'packages/cli/e2e/fixtures/clean-clone-readme/deno.lock',
 ];
 
-const RELEASE_SCAN_EXCLUSIONS: RegExp[] = [
-  /(?:^|[/\\])\.git(?:[/\\]|$)/,
-  /(?:^|[/\\])node_modules(?:[/\\]|$)/,
-  /(?:^|[/\\])\.llm[/\\]tmp(?:[/\\]|$)/,
-  /(?:^|[/\\])\.llm[/\\]runs(?:[/\\]|$)/,
-  /(?:^|[/\\])\.claude[/\\]worktrees(?:[/\\]|$)/,
-  /(?:^|[/\\])\.data(?:[/\\]|$)/,
+const RELEASE_SCAN_EXCLUSION_SEGMENTS: readonly string[] = [
+  '\\.git',
+  'node_modules',
+  '\\.llm[/\\\\]tmp',
+  '\\.llm[/\\\\]runs',
+  '\\.claude[/\\\\]worktrees',
+  '\\.data',
   // Captured public-surface snapshots legitimately embed the version they
   // were taken at (the baseline the NEXT release diffs against); they are
   // not live version manifests and must not be treated as bump residue.
-  /(?:^|[/\\])\.llm[/\\]tools[/\\]release[/\\]baselines(?:[/\\]|$)/,
+  '\\.llm[/\\\\]tools[/\\\\]release[/\\\\]baselines',
   // Test fixtures pin prior published releases on purpose (a prior-release
   // config capture, a consumer control that isolates a wrapper against the
   // published package). The bump never rewrites them, so the residue scan
   // must not flag them either.
-  /(?:^|[/\\])(?:fixtures|type-fixtures)(?:[/\\]|$)/,
+  '(?:fixtures|type-fixtures)',
 ];
+
+const RELEASE_SCAN_EXCLUSIONS: RegExp[] = RELEASE_SCAN_EXCLUSION_SEGMENTS.map(
+  (segment) => new RegExp(`(?:^|[/\\\\])${segment}(?:[/\\\\]|$)`),
+);
+
+/** Scope exclusion patterns to paths inside `root` so parent dirs (e.g. `.llm/tmp/...`) never mask repo files. */
+function createRootScopedExclusions(root: string): RegExp[] {
+  const normalizedRoot = normalize(root).replace(/[/\\]+$/, '');
+  if (normalizedRoot === '' || normalizedRoot === '.') {
+    return RELEASE_SCAN_EXCLUSIONS;
+  }
+  const escapedRoot = normalizedRoot.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return RELEASE_SCAN_EXCLUSION_SEGMENTS.map(
+    (segment) => new RegExp(`^${escapedRoot}[/\\\\](?:.*[/\\\\])?${segment}(?:[/\\\\]|$)`),
+  );
+}
+
+function isExcludedReleasePath(root: string, path: string): boolean {
+  const rel = relative(root, path);
+  return RELEASE_SCAN_EXCLUSIONS.some((skip) => skip.test(rel));
+}
 
 /** Apply an exact release version to root, every declared workspace member, scaffolds, and lock. */
 export async function coordinateVersionBump(
@@ -87,10 +108,11 @@ export async function findVersionResidue(root: string, oldVersion: string): Prom
   // Measured package versions identify the exact builds used for the published PG18 comparison.
   const pg18Snapshots = ['docs/site/comparisons/_pg18.json', 'docs/content/_data/pg18.json']
     .map((path) => join(root, path));
+  const rootExclusions = createRootScopedExclusions(root);
   for await (
     const entry of walk(root, {
       includeDirs: false,
-      skip: RELEASE_SCAN_EXCLUSIONS,
+      skip: rootExclusions,
     })
   ) {
     const generatedTypeScript = entry.name === 'generated.ts' ||
@@ -207,18 +229,17 @@ export async function discoverVersionFiles(root: string): Promise<string[]> {
   // the release train. Use the residue scan's existing scope so historical captures stay intact.
   if (trackedFiles) {
     for (const path of trackedFiles) {
-      if (
-        basename(path) === 'deno.lock' && !RELEASE_SCAN_EXCLUSIONS.some((skip) => skip.test(path))
-      ) {
+      if (basename(path) === 'deno.lock' && !isExcludedReleasePath(root, path)) {
         files.add(path);
       }
     }
   } else {
+    const rootExclusions = createRootScopedExclusions(root);
     for await (
       const entry of walk(root, {
         includeDirs: false,
         match: [/deno\.lock$/],
-        skip: RELEASE_SCAN_EXCLUSIONS,
+        skip: rootExclusions,
       })
     ) {
       if (entry.name === 'deno.lock') files.add(entry.path);
