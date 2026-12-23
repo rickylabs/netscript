@@ -3,10 +3,11 @@
  *
  * Tier 1 programmatic generators for multi-engine Drizzle workspaces:
  * `database/registry.ts`, `database/mod.ts`, `database/<engine>/deno.json`,
- * `database/<engine>/mod.ts`, and `database/<engine>/spaces/app/*`.
+ * `database/<engine>/mod.ts`, `database/<engine>/spaces/registry.generated.ts`,
+ * and `database/<engine>/spaces/app/*`.
  */
 
-import { toSnakeCase } from '@std/text';
+import { toCamelCase, toPascalCase, toSnakeCase } from '@std/text';
 import { migrationDigest } from '@netscript/database-drizzle/migrations';
 import { resolveNetScriptImports } from '../../adapters/scaffold/import-resolver.ts';
 import { SCAFFOLD_APP_CATALOG } from '../../constants/scaffold/scaffold-app-catalog.ts';
@@ -43,6 +44,24 @@ export interface DrizzleAppSpaceOptions {
   readonly engine?: DbEngine;
 }
 
+/** Entry registered in `database/<engine>/spaces/registry.generated.ts`. */
+export interface DrizzleSpaceRegistryEntry {
+  /** Logical space identifier and directory name under `spaces/`. */
+  readonly spaceId: string;
+  /** Module filename inside `spaces/<spaceId>/` (`'space.ts'` or `'space.generated.ts'`). */
+  readonly entryFile: 'space.ts' | 'space.generated.ts';
+  /** Named export identifier in `entryFile` (`'appSpace'` for primary space, `'space'` for plugins). */
+  readonly exportName: 'appSpace' | 'space';
+}
+
+/** Configured database target composed into `database/registry.ts`. */
+export interface MultiEngineDatabaseTarget {
+  /** Config key under `NetScript.Databases`. */
+  readonly configKey: string;
+  /** Engine backing this target. */
+  readonly engine: DbEngine;
+}
+
 /** Generated starter `app` space files and table metadata. */
 export interface DrizzleAppSpaceBundle {
   readonly tableName: string;
@@ -51,6 +70,7 @@ export interface DrizzleAppSpaceBundle {
   readonly spaceTs: string;
   readonly migrationsTs: string;
   readonly snapshotJson: string;
+  readonly kitSnapshotJson: string;
   readonly initSql: string;
   readonly initDigest: string;
 }
@@ -71,6 +91,16 @@ const ENGINE_ADAPTER_SPECIFIER: Readonly<Record<DbEngine, string>> = {
   turso: '@netscript/database-drizzle-turso',
 };
 
+const INITIAL_KIT_SNAPSHOT_IDS: Readonly<Record<DbEngine, string>> = {
+  postgres: '10000000-0000-4000-8000-000000000001',
+  sqlite: '10000000-0000-4000-8000-000000000002',
+  turso: '10000000-0000-4000-8000-000000000003',
+  mysql: '10000000-0000-4000-8000-000000000004',
+  mssql: '10000000-0000-4000-8000-000000000005',
+};
+
+const ZERO_SNAPSHOT_ID = '00000000-0000-0000-0000-000000000000';
+
 /** Derive a safe snake_case SQL table name from a PascalCase model name. */
 export function deriveDrizzleTableName(modelName: string): string {
   const snake = toSnakeCase(modelName).replace(/[^a-z0-9_]+/g, '_').replace(
@@ -86,6 +116,376 @@ export function deriveDrizzleTableSymbol(modelName: string): string {
   const base = modelName.replace(/[^A-Za-z0-9]/g, '') || 'ExampleRecord';
   const camel = base.charAt(0).toLowerCase() + base.slice(1);
   return camel.endsWith('s') ? camel : `${camel}s`;
+}
+
+/**
+ * Build an authentic Drizzle Kit v1 `0001_init/snapshot.json` baseline matching the
+ * starter `app` table so fresh scaffolds report `no_changes` and subsequent schema
+ * edits emit clean incremental `ALTER TABLE` statements across all five engines.
+ */
+export function buildInitialKitSnapshotJson(engine: DbEngine, tableName: string): string {
+  const id = INITIAL_KIT_SNAPSHOT_IDS[engine];
+  if (engine === 'postgres') {
+    return JSON.stringify(
+      {
+        type: 'base',
+        version: '10',
+        dialect: 'postgres',
+        id,
+        prevIds: [ZERO_SNAPSHOT_ID],
+        footprints: [
+          {
+            statementType: 'create_schema',
+            statementTarget: ['schema', 'app'],
+            writes: ['s|sch|app', 'n|sch|app', 'e|sch|app'],
+          },
+          {
+            statementType: 'create_table',
+            statementTarget: ['table', 'app', tableName],
+            writes: [
+              `s|tbl|app.${tableName}`,
+              `n|tbl|app.${tableName}`,
+              `e|tbl|app.${tableName}`,
+              `n|rel|app.${tableName}`,
+              `n|type|app.${tableName}`,
+              `n|rel|app.${tableName}_pkey`,
+            ],
+            reads: ['n|sch|app'],
+          },
+        ],
+        ddl: [
+          { name: 'app', entityType: 'schemas' },
+          { schema: 'app', name: tableName, isRlsEnabled: false, entityType: 'tables' },
+          {
+            schema: 'app',
+            table: tableName,
+            name: 'id',
+            type: 'serial',
+            typeSchema: null,
+            notNull: true,
+            dimensions: 0,
+            default: null,
+            generated: null,
+            identity: null,
+            entityType: 'columns',
+          },
+          {
+            schema: 'app',
+            table: tableName,
+            name: 'name',
+            type: 'varchar(255)',
+            typeSchema: null,
+            notNull: true,
+            dimensions: 0,
+            default: null,
+            generated: null,
+            identity: null,
+            entityType: 'columns',
+          },
+          {
+            schema: 'app',
+            table: tableName,
+            name: 'status',
+            type: 'varchar(64)',
+            typeSchema: null,
+            notNull: true,
+            dimensions: 0,
+            default: "'active'",
+            generated: null,
+            identity: null,
+            entityType: 'columns',
+          },
+          {
+            schema: 'app',
+            table: tableName,
+            name: 'created_at',
+            type: 'timestamp(3) with time zone',
+            typeSchema: null,
+            notNull: true,
+            dimensions: 0,
+            default: 'now()',
+            generated: null,
+            identity: null,
+            entityType: 'columns',
+          },
+          {
+            schema: 'app',
+            table: tableName,
+            name: `${tableName}_pkey`,
+            columns: ['id'],
+            nameExplicit: false,
+            entityType: 'pks',
+          },
+        ],
+      },
+      null,
+      2,
+    ) + '\n';
+  }
+
+  if (engine === 'mysql') {
+    return JSON.stringify(
+      {
+        version: '6',
+        dialect: 'mysql',
+        id,
+        prevIds: [ZERO_SNAPSHOT_ID],
+        ddl: [
+          { name: tableName, entityType: 'tables' },
+          {
+            table: tableName,
+            name: 'id',
+            type: 'int',
+            notNull: true,
+            autoIncrement: true,
+            default: null,
+            onUpdateNow: false,
+            onUpdateNowFsp: null,
+            charSet: null,
+            collation: null,
+            generated: null,
+            entityType: 'columns',
+          },
+          {
+            table: tableName,
+            name: 'name',
+            type: 'varchar(255)',
+            notNull: true,
+            autoIncrement: false,
+            default: null,
+            onUpdateNow: false,
+            onUpdateNowFsp: null,
+            charSet: null,
+            collation: null,
+            generated: null,
+            entityType: 'columns',
+          },
+          {
+            table: tableName,
+            name: 'status',
+            type: 'varchar(64)',
+            notNull: true,
+            autoIncrement: false,
+            default: "'active'",
+            onUpdateNow: false,
+            onUpdateNowFsp: null,
+            charSet: null,
+            collation: null,
+            generated: null,
+            entityType: 'columns',
+          },
+          {
+            table: tableName,
+            name: 'created_at',
+            type: 'datetime(3)',
+            notNull: true,
+            autoIncrement: false,
+            default: '(CURRENT_TIMESTAMP(3))',
+            onUpdateNow: false,
+            onUpdateNowFsp: null,
+            charSet: null,
+            collation: null,
+            generated: null,
+            entityType: 'columns',
+          },
+          {
+            table: tableName,
+            name: 'PRIMARY',
+            columns: ['id'],
+            entityType: 'pks',
+          },
+        ],
+        renames: [],
+      },
+      null,
+      2,
+    ) + '\n';
+  }
+
+  if (engine === 'mssql') {
+    return JSON.stringify(
+      {
+        version: '2',
+        dialect: 'mssql',
+        id,
+        prevIds: [ZERO_SNAPSHOT_ID],
+        ddl: [
+          { name: 'app', entityType: 'schemas' },
+          { schema: 'app', name: tableName, entityType: 'tables' },
+          {
+            schema: 'app',
+            table: tableName,
+            name: 'id',
+            type: 'int',
+            notNull: true,
+            generated: null,
+            identity: { seed: 1, increment: 1 },
+            entityType: 'columns',
+          },
+          {
+            schema: 'app',
+            table: tableName,
+            name: 'name',
+            type: 'nvarchar(255)',
+            notNull: true,
+            generated: null,
+            identity: null,
+            entityType: 'columns',
+          },
+          {
+            schema: 'app',
+            table: tableName,
+            name: 'status',
+            type: 'nvarchar(64)',
+            notNull: true,
+            generated: null,
+            identity: null,
+            entityType: 'columns',
+          },
+          {
+            schema: 'app',
+            table: tableName,
+            name: 'created_at',
+            type: 'datetime2(3)',
+            notNull: true,
+            generated: null,
+            identity: null,
+            entityType: 'columns',
+          },
+          {
+            schema: 'app',
+            table: tableName,
+            name: `${tableName}_pkey`,
+            nameExplicit: false,
+            columns: ['id'],
+            entityType: 'pks',
+          },
+          {
+            schema: 'app',
+            table: tableName,
+            name: `${tableName}_status_default`,
+            column: 'status',
+            nameExplicit: false,
+            default: "('active')",
+            entityType: 'defaults',
+          },
+          {
+            schema: 'app',
+            table: tableName,
+            name: `${tableName}_created_at_default`,
+            column: 'created_at',
+            nameExplicit: false,
+            default: '(SYSUTCDATETIME())',
+            entityType: 'defaults',
+          },
+        ],
+        renames: [],
+      },
+      null,
+      2,
+    ) + '\n';
+  }
+
+  return JSON.stringify(
+    {
+      version: '7',
+      dialect: 'sqlite',
+      id,
+      prevIds: [ZERO_SNAPSHOT_ID],
+      ddl: [
+        { name: tableName, entityType: 'tables' },
+        {
+          table: tableName,
+          name: 'id',
+          type: 'integer',
+          notNull: false,
+          autoincrement: true,
+          default: null,
+          generated: null,
+          entityType: 'columns',
+        },
+        {
+          table: tableName,
+          name: 'name',
+          type: 'text',
+          notNull: true,
+          autoincrement: false,
+          default: null,
+          generated: null,
+          entityType: 'columns',
+        },
+        {
+          table: tableName,
+          name: 'status',
+          type: 'text',
+          notNull: true,
+          autoincrement: false,
+          default: "'active'",
+          generated: null,
+          entityType: 'columns',
+        },
+        {
+          table: tableName,
+          name: 'created_at',
+          type: 'text',
+          notNull: true,
+          autoincrement: false,
+          default: "(strftime('%Y-%m-%dT%H:%M:%fZ','now'))",
+          generated: null,
+          entityType: 'columns',
+        },
+        {
+          table: tableName,
+          name: `${tableName}_pk`,
+          columns: ['id'],
+          nameExplicit: false,
+          entityType: 'pks',
+        },
+      ],
+      renames: [],
+    },
+    null,
+    2,
+  ) + '\n';
+}
+
+/** Generate `database/<engine>/spaces/registry.generated.ts` composing primary + plugin spaces. */
+export function generateDrizzleSpacesRegistry(
+  entries: readonly DrizzleSpaceRegistryEntry[],
+): string {
+  const ordered = [...entries].sort((left, right) => {
+    const leftPrimary = left.exportName === 'appSpace' ? 0 : 1;
+    const rightPrimary = right.exportName === 'appSpace' ? 0 : 1;
+    if (leftPrimary !== rightPrimary) return leftPrimary - rightPrimary;
+    return left.spaceId.localeCompare(right.spaceId);
+  });
+
+  const imports: string[] = [
+    `import type { DbSpaceDescriptor } from '@netscript/database-drizzle';`,
+  ];
+  const symbols: string[] = [];
+
+  for (const entry of ordered) {
+    const alias = entry.exportName === 'appSpace'
+      ? 'appSpace'
+      : `${toCamelCase(entry.spaceId)}Space`;
+    const specifier = `./${entry.spaceId}/${entry.entryFile}`;
+    if (entry.exportName === alias) {
+      imports.push(`import { ${alias} } from ${JSON.stringify(specifier)};`);
+    } else {
+      imports.push(`import { ${entry.exportName} as ${alias} } from ${JSON.stringify(specifier)};`);
+    }
+    symbols.push(alias);
+  }
+
+  return `// deno-fmt-ignore-file
+// Generated by @netscript/cli. Do not edit manually.
+${imports.join('\n')}
+
+export const registeredSpaces: readonly DbSpaceDescriptor[] = [
+${symbols.map((symbol) => `  ${symbol},`).join('\n')}
+];
+`;
 }
 
 function buildEngineImports(
@@ -174,7 +574,7 @@ export function generateDrizzleDatabaseDenoJson(
     },
     tasks: {
       check:
-        `deno check ./mod.ts ./drizzle.config.ts ./spaces/${spaceDir}/space.ts ./spaces/${spaceDir}/dto.ts ./scripts/migrate.ts ./scripts/seed.ts`,
+        `deno check ./mod.ts ./drizzle.config.ts ./spaces/registry.generated.ts ./spaces/${spaceDir}/space.ts ./spaces/${spaceDir}/dto.ts ./scripts/migrate.ts ./scripts/seed.ts`,
       'db:plan': `deno run -A ./scripts/migrate.ts --plan --target ${target}`,
       'db:generate': `deno run -A ./scripts/migrate.ts --generate --target ${target}`,
       'db:migrate': `deno run -A ./scripts/migrate.ts --target ${target}`,
@@ -213,29 +613,8 @@ export function generateDrizzleDatabaseDenoJson(
   return JSON.stringify(config, null, 2) + '\n';
 }
 
-/** Generate `database/registry.ts` composing the configured Drizzle target + spaces. */
-export function generateDrizzleDatabaseRegistry(
-  configKey: string,
-  engine: DbEngine = 'postgres',
-): string {
-  const label = ENGINE_DISPLAY[engine];
-  if (engine === 'turso') {
-    return `import {
-  appSpace,
-  defineDatabase,
-  fromAspire,
-  turso,
-} from './turso/mod.ts';
-
-/** Logical database target key matching \`appsettings.json\`. */
-export const primaryTarget = ${JSON.stringify(configKey)} as const;
-
-/** Registered Drizzle ${label} spaces owned by this workspace. */
-export const spaces = {
-  [primaryTarget]: [appSpace] as const,
-} as const;
-
-function resolveTursoTarget() {
+function renderTursoTargetHelper(fromAspireSymbol: string, tursoSymbol: string): string {
+  return `function resolveTursoTarget(targetKey: string) {
   const mode =
     (Deno.env.get('NETSCRIPT_DB_TURSO_MODE') as 'Local' | 'Sync' | 'External' | undefined) ??
       'Local';
@@ -247,9 +626,9 @@ function resolveTursoTarget() {
   const authToken = (authEnvKey ? Deno.env.get(authEnvKey) : undefined) ??
     Deno.env.get('NETSCRIPT_DB_AUTH_TOKEN') ??
     Deno.env.get('TURSO_AUTH_TOKEN');
-  return turso({
+  return ${tursoSymbol}({
     mode,
-    connection: fromAspire(primaryTarget),
+    connection: ${fromAspireSymbol}(targetKey),
     ...(mode === 'Sync' && syncUrl
       ? {
         sync: {
@@ -262,52 +641,154 @@ function resolveTursoTarget() {
     ...(mode === 'External' && authToken ? { authToken } : {}),
   });
 }
-
-/** Lazy ${label} database definition resolved from Aspire or environment variables. */
-export const database = defineDatabase({
-  targets: {
-    [primaryTarget]: resolveTursoTarget(),
-  },
-  spaces: {
-    [primaryTarget]: [appSpace],
-  },
-});
 `;
-  }
-  return `import {
-  appSpace,
+}
+
+/** Generate `database/registry.ts` composing one or more Drizzle targets across single or multiple engines. */
+export function generateMultiEngineDatabaseRegistry(
+  targets: readonly MultiEngineDatabaseTarget[],
+  primaryTarget: string,
+): string {
+  const effectiveTargets = targets.length > 0
+    ? targets
+    : [{ configKey: primaryTarget, engine: 'postgres' as const }];
+  const engines = [...new Set(effectiveTargets.map((t) => t.engine))];
+
+  if (engines.length === 1) {
+    const engine = engines[0]!;
+    const label = ENGINE_DISPLAY[engine];
+    const targetEntries = effectiveTargets.map((t) =>
+      engine === 'turso'
+        ? `    ${JSON.stringify(t.configKey)}: resolveTursoTarget(${JSON.stringify(t.configKey)}),`
+        : `    ${JSON.stringify(t.configKey)}: ${engine}({\n      connection: fromAspire(${
+          JSON.stringify(t.configKey)
+        }),\n    }),`
+    ).join('\n');
+    const spaceEntries = effectiveTargets.map((t) =>
+      `    ${JSON.stringify(t.configKey)}: [...registeredSpaces],`
+    ).join('\n');
+    const exportedSpaces = effectiveTargets.map((t) =>
+      `  ${JSON.stringify(t.configKey)}: registeredSpaces,`
+    ).join('\n');
+    const dbMapEntries = effectiveTargets.map((t) => `  ${JSON.stringify(t.configKey)}: database,`)
+      .join('\n');
+    const tursoHelper = engine === 'turso'
+      ? `\n${renderTursoTargetHelper('fromAspire', 'turso')}`
+      : '';
+    return `import {
   defineDatabase,
   fromAspire,
   ${engine},
+  registeredSpaces,
 } from './${engine}/mod.ts';
 
 /** Logical database target key matching \`appsettings.json\`. */
-export const primaryTarget = ${JSON.stringify(configKey)} as const;
+export const primaryTarget = ${JSON.stringify(primaryTarget)} as const;
 
 /** Registered Drizzle ${label} spaces owned by this workspace. */
 export const spaces = {
-  [primaryTarget]: [appSpace] as const,
+${exportedSpaces}
 } as const;
-
+${tursoHelper}
 /** Lazy ${label} database definition resolved from Aspire or environment variables. */
 export const database = defineDatabase({
   targets: {
-    [primaryTarget]: ${engine}({
-      connection: fromAspire(primaryTarget),
-    }),
+${targetEntries}
   },
   spaces: {
-    [primaryTarget]: [appSpace],
+${spaceEntries}
   },
 });
+
+/** Per-target Drizzle database definitions keyed by \`appsettings.json\` target name. */
+export const databases = {
+${dbMapEntries}
+} as const;
 `;
+  }
+
+  // Heterogeneous multi-engine composition: each dialect's defineDatabase owns its targets.
+  const importBlocks: string[] = [];
+  const engineDefinitions: string[] = [];
+  let hasTurso = false;
+
+  for (const engine of engines) {
+    const pascal = toPascalCase(engine);
+    if (engine === 'turso') hasTurso = true;
+    importBlocks.push(`import {
+  defineDatabase as define${pascal}Database,
+  fromAspire as from${pascal}Aspire,
+  ${engine} as ${engine}Target,
+  registeredSpaces as ${engine}Spaces,
+} from './${engine}/mod.ts';`);
+    const engineTargets = effectiveTargets.filter((t) => t.engine === engine);
+    const targetLines = engineTargets.map((t) =>
+      engine === 'turso'
+        ? `    ${JSON.stringify(t.configKey)}: resolveTursoTarget(${JSON.stringify(t.configKey)}),`
+        : `    ${
+          JSON.stringify(t.configKey)
+        }: ${engine}Target({\n      connection: from${pascal}Aspire(${
+          JSON.stringify(t.configKey)
+        }),\n    }),`
+    ).join('\n');
+    const spaceLines = engineTargets.map((t) =>
+      `    ${JSON.stringify(t.configKey)}: [...${engine}Spaces],`
+    ).join('\n');
+    engineDefinitions.push(`const ${engine}Database = define${pascal}Database({
+  targets: {
+${targetLines}
+  },
+  spaces: {
+${spaceLines}
+  },
+});`);
+  }
+
+  const exportedSpaces = effectiveTargets.map((t) =>
+    `  ${JSON.stringify(t.configKey)}: ${t.engine}Spaces,`
+  ).join('\n');
+  const dbMapEntries = effectiveTargets.map((t) =>
+    `  ${JSON.stringify(t.configKey)}: ${t.engine}Database,`
+  ).join('\n');
+  const tursoHelper = hasTurso
+    ? `\n${renderTursoTargetHelper('fromTursoAspire', 'tursoTarget')}`
+    : '';
+
+  return `${importBlocks.join('\n')}
+
+/** Logical primary database target key matching \`appsettings.json\`. */
+export const primaryTarget = ${JSON.stringify(primaryTarget)} as const;
+
+/** Registered Drizzle spaces keyed by \`appsettings.json\` database target. */
+export const spaces = {
+${exportedSpaces}
+} as const;
+${tursoHelper}
+${engineDefinitions.join('\n\n')}
+
+/** Per-target Drizzle database definitions keyed by \`appsettings.json\` target name. */
+export const databases = {
+${dbMapEntries}
+} as const;
+
+/** Primary Drizzle database definition resolved from Aspire or environment variables. */
+export const database = databases[primaryTarget];
+`;
+}
+
+/** Generate `database/registry.ts` composing the configured Drizzle target + spaces. */
+export function generateDrizzleDatabaseRegistry(
+  configKey: string,
+  engine: DbEngine = 'postgres',
+): string {
+  return generateMultiEngineDatabaseRegistry([{ configKey, engine }], configKey);
 }
 
 /** Generate `database/mod.ts` connecting and exporting the Drizzle handle and app space. */
 export function generateDrizzleDatabaseFacadeMod(engine: DbEngine = 'postgres'): string {
   const label = ENGINE_DISPLAY[engine];
-  return `import { database, primaryTarget, spaces } from './registry.ts';
-import { appSchema, appSpace } from './${engine}/mod.ts';
+  return `import { database, databases, primaryTarget, spaces } from './registry.ts';
+import { appSchema, appSpace, registeredSpaces } from './${engine}/mod.ts';
 
 /** Connected ${label} Drizzle database handle (implements \`DbHealthPort\`). */
 export const db = await database.connect();
@@ -320,7 +801,7 @@ export async function close(): Promise<void> {
   await db.close();
 }
 
-export { appSchema, appSpace, database, primaryTarget, spaces };
+export { appSchema, appSpace, database, databases, primaryTarget, registeredSpaces, spaces };
 `;
 }
 
@@ -338,6 +819,7 @@ export function generateDrizzleEngineMod(
   ${engine},
 } from '${pkg}';
 export { appSpace } from './spaces/${spaceDir}/space.ts';
+export { registeredSpaces } from './spaces/registry.generated.ts';
 export * as appSchema from './spaces/${spaceDir}/schema.ts';
 export * as appDto from './spaces/${spaceDir}/dto.ts';
 export { migrations } from './spaces/${spaceDir}/migrations.generated.ts';
@@ -425,10 +907,10 @@ export const appSpace = defineDbSpace('app', {
       tables: {
         [tableName]: {
           columns: {
-            id: { type: 'integer', notNull: true, primaryKey: true },
+            id: { type: 'integer', notNull: true },
             name: { type: 'character varying(255)', notNull: true },
-            status: { type: 'character varying(64)', notNull: true, default: "'active'" },
-            created_at: { type: 'timestamp(3) with time zone', notNull: true, default: 'now()' },
+            status: { type: 'character varying(64)', notNull: true },
+            created_at: { type: 'timestamp(3) with time zone', notNull: true },
           },
         },
       },
@@ -471,10 +953,10 @@ export const appSpace = defineDbSpace('app', {
       tables: {
         [tableName]: {
           columns: {
-            id: { type: 'int', notNull: true, primaryKey: true },
+            id: { type: 'int', notNull: true },
             name: { type: 'varchar(255)', notNull: true },
-            status: { type: 'varchar(64)', notNull: true, default: "'active'" },
-            created_at: { type: 'datetime(3)', notNull: true, default: 'CURRENT_TIMESTAMP(3)' },
+            status: { type: 'varchar(64)', notNull: true },
+            created_at: { type: 'datetime(3)', notNull: true },
           },
         },
       },
@@ -522,10 +1004,10 @@ export const appSpace = defineDbSpace('app', {
       tables: {
         [tableName]: {
           columns: {
-            id: { type: 'int', notNull: true, primaryKey: true },
+            id: { type: 'int', notNull: true },
             name: { type: 'nvarchar(255)', notNull: true },
-            status: { type: 'nvarchar(64)', notNull: true, default: "'active'" },
-            created_at: { type: 'datetime2(3)', notNull: true, default: 'SYSUTCDATETIME()' },
+            status: { type: 'nvarchar(64)', notNull: true },
+            created_at: { type: 'datetime2(3)', notNull: true },
           },
         },
       },
@@ -569,14 +1051,10 @@ export const appSpace = defineDbSpace('app', {
       tables: {
         [tableName]: {
           columns: {
-            id: { type: 'integer', notNull: true, primaryKey: true },
+            id: { type: 'integer', notNull: true },
             name: { type: 'text', notNull: true },
-            status: { type: 'text', notNull: true, default: "'active'" },
-            created_at: {
-              type: 'text',
-              notNull: true,
-              default: "(strftime('%Y-%m-%dT%H:%M:%fZ','now'))",
-            },
+            status: { type: 'text', notNull: true },
+            created_at: { type: 'text', notNull: true },
           },
         },
       },
@@ -603,6 +1081,7 @@ export const migrations: readonly SpaceMigration[] = [
     spaceTs,
     migrationsTs,
     snapshotJson: JSON.stringify(snapshot, null, 2) + '\n',
+    kitSnapshotJson: buildInitialKitSnapshotJson(engine, tableName),
     initSql,
     initDigest,
   };

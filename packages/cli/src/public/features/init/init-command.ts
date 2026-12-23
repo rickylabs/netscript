@@ -35,13 +35,11 @@ export function createInitCommand(
     .option('--db <engine:string>', `Database engine (${DB_ENGINE_CHOICES.join(' | ')})`)
     .option(
       '--database-driver <driver:string>',
-      `Database driver (${
-        DB_DRIVERS.join(' | ')
-      }; drizzle supports postgres, mysql, mssql, sqlite, turso)`,
+      `Database driver (${DB_DRIVERS.join(' | ')})`,
     )
     .option('--service [enabled:boolean]', 'Scaffold an example oRPC service')
     .option('--service-name <name:string>', 'Example service name')
-    .option('--model-name <name:string>', 'Prisma model name for the scaffolded CRUD surface')
+    .option('--model-name <name:string>', 'Domain model name for the scaffolded CRUD surface')
     .option(
       '--service-port <port:number>',
       'Pin the example service to this Aspire host port (weakens `aspire start --isolated`). Omit to let Aspire assign one.',

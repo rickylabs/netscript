@@ -15,15 +15,9 @@ function contractDatabaseImports(
   if (!isDbEngine(options.dbEngine)) {
     return undefined;
   }
-  if (options.databaseDriver === 'drizzle') {
-    return {
-      '@database/dto': `../${SCAFFOLD_DIRS.DATABASE}/${options.dbEngine}/spaces/app/dto.ts`,
-      '@database/zod': `../${SCAFFOLD_DIRS.DATABASE}/${options.dbEngine}/spaces/app/dto.ts`,
-    };
-  }
   return {
-    '@database/zod':
-      `../${SCAFFOLD_DIRS.DATABASE}/${options.dbEngine}/schema/.generated/zod/crud.ts`,
+    '@database/dto': `../${SCAFFOLD_DIRS.DATABASE}/${options.dbEngine}/spaces/app/dto.ts`,
+    '@database/zod': `../${SCAFFOLD_DIRS.DATABASE}/${options.dbEngine}/spaces/app/dto.ts`,
   };
 }
 
@@ -44,8 +38,8 @@ export async function scaffoldDatabase(
     projectName: options.name,
     targetPath: options.targetPath,
     engine: options.dbEngine,
-    driver: options.databaseDriver,
-    configKey: options.databaseDriver === 'drizzle' ? 'main' : undefined,
+    driver: 'drizzle',
+    configKey: 'main',
     modelName: options.modelName,
     importMode: options.importMode,
     localBase: options.localBase,

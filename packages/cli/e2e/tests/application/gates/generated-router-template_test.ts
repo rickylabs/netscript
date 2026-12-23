@@ -1,4 +1,5 @@
 import { assertEquals, assertStringIncludes } from '@std/assert';
+import { generateDrizzleServiceRepository } from '../../../../src/kernel/templates/drizzle/generate-drizzle-service.ts';
 
 const routerTemplate = await Deno.readTextFile(
   new URL('../../../../src/kernel/assets/service/routers/v1.ts.template', import.meta.url),
@@ -27,18 +28,18 @@ Deno.test('persistent router maps all missing by-id operations to defined NOT_FO
   );
 });
 
-const repositoryTemplate = await Deno.readTextFile(
-  new URL(
-    '../../../../src/kernel/assets/service/adapters/prisma-entity-repository.ts.template',
-    import.meta.url,
-  ),
-);
-
-Deno.test('persistent repository translates only Prisma P2025 and rethrows other failures', () => {
-  assertStringIncludes(repositoryTemplate, "error.code === 'P2025'");
-  assertStringIncludes(repositoryTemplate, 'return null;');
-  assertEquals(repositoryTemplate.match(/missingAsNull\((?:async\s+)?\(\)/g)?.length, 2);
-  assertStringIncludes(repositoryTemplate, 'throw error;');
+Deno.test('persistent Drizzle repository returns null on absent rows without swallowing DB errors', () => {
+  for (const dbEngine of ['postgres', 'sqlite', 'turso', 'mysql', 'mssql'] as const) {
+    const repository = generateDrizzleServiceRepository({
+      serviceName: 'users',
+      entityName: 'user',
+      modelName: 'User',
+      servicePort: 3001,
+      dbEngine,
+    });
+    assertStringIncludes(repository, 'return row ? toDtoRow(row) : null;');
+    assertEquals(repository.includes('P2025'), false);
+  }
 });
 
 Deno.test('generated CRUD contract retains the common 404 OpenAPI projection', () => {

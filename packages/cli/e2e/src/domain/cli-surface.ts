@@ -162,6 +162,7 @@ export const GATE = {
   RUNTIME_TYPED_DB_PHASE_B: 'runtime.typed-db-phase-b',
   RUNTIME_CAPTURE_DB_ALLOCATION_SECOND: 'runtime.capture-db-allocation-second',
   RUNTIME_WAIT_DATABASE: 'runtime.wait.database',
+  RUNTIME_WAIT_MAIN: 'runtime.wait.main',
   RUNTIME_WAIT_POSTGRES: 'runtime.wait.postgres',
   RUNTIME_WAIT_MYSQL: 'runtime.wait.mysql',
   RUNTIME_WAIT_MSSQL: 'runtime.wait.mssql',
@@ -283,6 +284,7 @@ export const GATE = {
 
 /** Generated Aspire resource ids waited on by the scaffold plugin suite. */
 export const ASPIRE_RESOURCE = {
+  MAIN: 'main',
   POSTGRES: 'postgres',
   MYSQL: 'mysql',
   MSSQL: 'mssql',

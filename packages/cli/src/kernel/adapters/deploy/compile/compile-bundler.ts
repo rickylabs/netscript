@@ -8,7 +8,6 @@ import {
 } from '../../../constants/windows.ts';
 import type { CompileTarget } from '../../../domain/deploy/compile-target.ts';
 import { buildCompileConfig } from './compile-config.ts';
-import { scanPrismaWasmEngines } from './compile-worker-includes.ts';
 import { verifyAndRewriteBundleMetaUrls } from './compile-bundle-sourcemap.ts';
 import type { CompileOptions } from './compile-runner.ts';
 
@@ -20,7 +19,7 @@ import type { CompileOptions } from './compile-runner.ts';
  * Result of bundling a single target.
  */
 type BundleResult =
-  | { bundlePath: string; bundleSizeBytes: number; wasmEngines: string[] }
+  | { bundlePath: string; bundleSizeBytes: number }
   | { skip: string; prebuilt?: boolean }
   | { error: string };
 
@@ -28,11 +27,9 @@ type BundleResult =
  * Bundle a compile target's entrypoint into a single JS file via `deno bundle`.
  *
  * This is the key optimisation for binary size: `deno compile` embeds entire
- * npm package directories (e.g. all 74 MB of `@prisma/client` including WASM
- * for mysql/sqlite/sqlserver/cockroachdb even though only postgresql is
- * imported). `deno bundle` performs real file-level tree-shaking — the
- * generated bundle only contains the modules actually reachable from the
- * entrypoint.
+ * npm package directories rather than only imported modules. `deno bundle`
+ * performs real file-level tree-shaking — the generated bundle only contains
+ * the modules actually reachable from the entrypoint.
  *
  * Measured impact: without bundle ~879 MB, with bundle ~97 MB per binary.
  *
@@ -156,14 +153,12 @@ export async function bundleTarget(
       return { skip: verified.skipReason };
     }
 
-    let wasmEngines: string[] = [];
     // Post-bundle fixes: patch the bundle JS so deno compile can resolve it
     // using only --config=deno.json (no --import-map, which would displace
     // workspace member import maps and break subpath exports).
     try {
       let content = verified.content;
       let modified = verified.modified;
-      wasmEngines = scanPrismaWasmEngines(content);
 
       // Fix 1: patch esbuild's broken minified CJS shim.
       // esbuild's minifier replaces the working `createRequire`-based CJS shim
@@ -218,7 +213,7 @@ export async function bundleTarget(
       bundleSizeBytes = (await Deno.stat(bundlePath)).size;
     } catch { /* ignore */ }
 
-    return { bundlePath, bundleSizeBytes, wasmEngines };
+    return { bundlePath, bundleSizeBytes };
   } catch (error) {
     clearTimeout(handle);
     await Deno.remove(bundleMapPath).catch(() => {});

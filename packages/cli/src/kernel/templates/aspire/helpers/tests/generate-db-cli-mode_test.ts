@@ -131,17 +131,12 @@ describe('generateDbCliMode', () => {
     );
   });
 
-  it('gates Drizzle 9-verb catalog vs legacy Prisma 3-verb catalog through the runtime tool edge', () => {
+  it('emits the Drizzle 9-verb catalog through the runtime tool edge without legacy Prisma paths', () => {
     const output = generateDbCliMode({ databases: {} });
 
-    assertStringIncludes(
-      output,
-      "type PrismaDbCliOperation = 'migrate' | 'seed' | 'reset';",
-    );
-    assertStringIncludes(
-      output,
-      'const PRISMA_DB_CLI_COMMANDS: readonly DbCliCommand[] = [',
-    );
+    assert(!output.includes('PRISMA_DB_CLI_COMMANDS'));
+    assert(!output.includes('PrismaDbCliOperation'));
+    assert(!output.includes('NETSCRIPT_PRISMA_'));
     assertStringIncludes(
       output,
       'const DRIZZLE_DB_CLI_COMMANDS: readonly DbCliCommand[] = [',
@@ -163,7 +158,7 @@ describe('generateDbCliMode', () => {
     }
     assertStringIncludes(
       output,
-      'const commands = drizzle ? DRIZZLE_DB_CLI_COMMANDS : PRISMA_DB_CLI_COMMANDS;',
+      'for (const command of DRIZZLE_DB_CLI_COMMANDS) {',
     );
     assertStringIncludes(
       output,
@@ -234,23 +229,15 @@ describe('generateDbCliMode', () => {
     assert(!output.includes('.getValue()'));
   });
 
-  it('maps the typed migrate action to deploy on Prisma and direct verb on Drizzle', () => {
+  it('maps typed operations directly to Drizzle db:<operation> tasks and NETSCRIPT_DB_* env vars', () => {
     const output = generateDbCliMode({ databases: {} });
 
-    assertStringIncludes(output, 'if (drizzle) return operation;');
-    assertStringIncludes(
-      output,
-      "return operation === 'migrate' ? 'deploy' : operation;",
-    );
-    assertStringIncludes(
-      output,
-      'NETSCRIPT_PRISMA_TASK_OPERATION: dbTaskOperation(operation, drizzle)',
-    );
-    assertStringIncludes(
-      output,
-      '`db:${dbTaskOperation(operation, false)}:${target.taskSuffix}`',
-    );
+    assertStringIncludes(output, "NETSCRIPT_DB_DRIVER: 'drizzle',");
+    assertStringIncludes(output, 'NETSCRIPT_DB_OPERATION: operation,');
+    assertStringIncludes(output, 'NETSCRIPT_DB_TASK_OPERATION: operation,');
+    assertStringIncludes(output, 'NETSCRIPT_DB_TARGET: target.configKey,');
     assertStringIncludes(output, '`db:${operation}`');
+    assert(!output.includes('NETSCRIPT_PRISMA_'));
     assertStringIncludes(
       output,
       "{ name: 'migrate', displayName: 'Migrate database', iconName: 'DatabaseArrowUp' }",

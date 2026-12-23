@@ -8,12 +8,10 @@ import {
  */
 
 import { join } from '@std/path';
-import { DenoFileSystem } from '../../runtime/file-system/deno-file-system.ts';
 import { DenoProcess } from '../../runtime/process/deno-process.ts';
 import { DockerCliTopologyInspector } from '../../aspire/docker-topology-inspector.ts';
 import type { DockerTopologyInspector } from '../../../domain/docker-topology.ts';
 import type { FileSystemPort } from '../../../ports/file-system-port.ts';
-import { refreshGeneratedClientConsumers } from './refresh-generated-client-consumers.ts';
 
 import { SCAFFOLD_DIRS } from '../../../constants/scaffold/scaffold-dirs.ts';
 import { SCAFFOLD_FILES } from '../../../constants/scaffold/scaffold-files.ts';
@@ -67,8 +65,6 @@ interface DbOperationRunnerOptions {
 
 /** Executes database operations through a resident AppHost or a scoped standalone host. */
 export class DbOperationRunner implements DbOperationExecutor {
-  private readonly fs: Pick<FileSystemPort, 'readFile'>;
-  private readonly realPath: (path: string) => Promise<string>;
   private readonly executor: AspireCommandExecutor;
   private readonly lifecycleLock: AppHostLifecycleLock;
   private readonly dockerTopologyInspector: Pick<DockerTopologyInspector, 'inspectEndpoint'>;
@@ -83,8 +79,6 @@ export class DbOperationRunner implements DbOperationExecutor {
   private readonly registerSignalAbort: (abort: () => void) => () => void;
 
   constructor(options: DbOperationRunnerOptions = {}) {
-    this.fs = options.fs ?? new DenoFileSystem();
-    this.realPath = options.realPath ?? Deno.realPath;
     this.executor = options.executor ?? new DenoAspireCommandExecutor();
     this.lifecycleLock = options.lifecycleLock ?? new FileAppHostLifecycleLock();
     this.dockerTopologyInspector = options.dockerTopologyInspector ??
@@ -117,24 +111,14 @@ export class DbOperationRunner implements DbOperationExecutor {
       return await this.executeOne(request, databases[0]);
     }
 
-    const refreshed = new Set<string>();
-    const generatedDatabases: DiscoveredDatabase[] = [];
     const controller = new AbortController();
     const unregisterSignals = this.registerSignalAbort(() => controller.abort());
     try {
-      for (const [index, database] of databases.entries()) {
-        const code = await this.executeOne(
-          request,
-          database,
-          controller.signal,
-          refreshed,
-          generatedDatabases,
-          index === databases.length - 1,
-        );
+      for (const database of databases) {
+        const code = await this.executeOne(request, database, controller.signal);
         if (code !== 0) return code;
       }
     } finally {
-      if (refreshed.size) outputText(`Database consumers refreshed: ${[...refreshed].join(', ')}.`);
       unregisterSignals();
     }
 
@@ -145,9 +129,6 @@ export class DbOperationRunner implements DbOperationExecutor {
     request: DbOperationRequest,
     database: DiscoveredDatabase,
     signal?: AbortSignal,
-    refreshed = new Set<string>(),
-    generatedDatabases: DiscoveredDatabase[] = [],
-    isLastDatabase = true,
   ): Promise<number> {
     const aspireDir = join(request.projectRoot, SCAFFOLD_DIRS.ASPIRE_TS);
     const apphostPath = join(aspireDir, SCAFFOLD_FILES.APPHOST_MTS);
@@ -156,6 +137,7 @@ export class DbOperationRunner implements DbOperationExecutor {
       database.configKey,
       request.migrationName,
       request.interactive,
+      request.spaceId,
     );
 
     if (request.operation === 'studio') {
@@ -171,7 +153,7 @@ export class DbOperationRunner implements DbOperationExecutor {
     try {
       const runningAppHost = await this.findProjectAppHost(apphostPath, aspireDir, signal);
       if (runningAppHost) {
-        const code = await this.executeOnAppHost(
+        return await this.executeOnAppHost(
           request,
           database,
           apphostPath,
@@ -179,25 +161,6 @@ export class DbOperationRunner implements DbOperationExecutor {
           env,
           signal,
         );
-        if (code === 0 && request.operation === 'generate') {
-          generatedDatabases.push(database);
-          if (isLastDatabase) {
-            await refreshGeneratedClientConsumers({
-              projectRoot: request.projectRoot,
-              database,
-              databases: generatedDatabases,
-              apphostPath,
-              aspireDir,
-              executor: this.executor,
-              fs: this.fs,
-              realPath: this.realPath,
-              timeoutMs: this.timeoutMs,
-              signal,
-              refreshed,
-            });
-          }
-        }
-        return code;
       }
       return await this.executeStandalone(
         request,
@@ -266,7 +229,7 @@ export class DbOperationRunner implements DbOperationExecutor {
     outputText(`Starting db ${request.operation} for ${configKey}...`);
     await this.waitForDatabase(database, apphostPath, aspireDir, signal);
 
-    if (isTypedResourceOperation(request.operation) && !request.migrationName) {
+    if (isTypedResourceOperation(request.operation) && !request.migrationName && !request.spaceId) {
       return await this.executeTypedResourceCommand(
         request.operation,
         configKey,

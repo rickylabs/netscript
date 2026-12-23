@@ -154,20 +154,21 @@ describe('service template rendering', () => {
 
   it('new service entrypoints opt into a bounded request-body limit', async () => {
     const adapter = makeAdapter();
-    for (const key of ['service/main.ts.template', 'service/main.memory.ts.template'] as const) {
-      const output = await adapter.render(EMBEDDED_TEMPLATE_CONTENT[key], SAMPLE_SERVICE_VARS);
-
-      assertStringIncludes(output, 'bodyLimit: { maxBytes: 1024 * 1024 },', key);
-    }
+    const output = await adapter.render(
+      EMBEDDED_TEMPLATE_CONTENT['service/main.memory.ts.template'],
+      SAMPLE_SERVICE_VARS,
+    );
+    assertStringIncludes(output, 'bodyLimit: { maxBytes: 1024 * 1024 },');
   });
 
-  it('both shipped service entrypoints record a user-facing public opt-out', async () => {
+  it('shipped memory service entrypoint records a user-facing public opt-out', async () => {
     const adapter = makeAdapter();
-    for (const key of ['service/main.ts.template', 'service/main.memory.ts.template'] as const) {
-      const output = await adapter.render(EMBEDDED_TEMPLATE_CONTENT[key], SAMPLE_SERVICE_VARS);
-      assertStringIncludes(output, 'auth: { public: true, reason:', key);
-      assertStringIncludes(output, SERVICE_PUBLIC_REASON, key);
-    }
+    const output = await adapter.render(
+      EMBEDDED_TEMPLATE_CONTENT['service/main.memory.ts.template'],
+      SAMPLE_SERVICE_VARS,
+    );
+    assertStringIncludes(output, 'auth: { public: true, reason:');
+    assertStringIncludes(output, SERVICE_PUBLIC_REASON);
   });
 
   it('router.ts preserves the validated service-local health contract shape', async () => {

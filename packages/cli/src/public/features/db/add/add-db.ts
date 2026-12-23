@@ -61,6 +61,7 @@ async function executeAddDb(
     plan.projectRoot,
     provider.dirName,
   );
+  await dependencies.workspaceMutator.regenerateDatabaseFacade(plan.projectRoot);
   await dependencies.workspaceMutator.regenerateAspireConfig(plan.projectRoot);
   const appHostHelpers = await dependencies.workspaceMutator.regenerateAppHostHelpers(
     plan.projectRoot,

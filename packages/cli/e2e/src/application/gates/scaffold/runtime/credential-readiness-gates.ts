@@ -10,11 +10,11 @@ import {
 
 /** Parameterization options for PostgreSQL credential readiness gates. */
 export interface CredentialReadinessGateOptions {
-  /** Database config key / Aspire resource name (defaults to `'postgres'`). */
+  /** Database config key / Aspire resource name (defaults to `'main'`). */
   readonly target?: string;
-  /** Whether consumer processes use scoped `netscript_tenant_runtime` credentials. */
+  /** Whether consumer processes use scoped `netscript_tenant_runtime` credentials (defaults to `true`). */
   readonly roleScoped?: boolean;
-  /** Whether legacy `prisma-studio` is present in the scaffold (defaults to `true`). */
+  /** Retained for caller compatibility; always `false` on Drizzle scaffolds. */
   readonly hasPrismaStudio?: boolean;
 }
 
@@ -24,7 +24,7 @@ export interface CredentialReadinessGateOptions {
  * PostgreSQL tier carries these gates.
  */
 export function postgresCredentialReadinessExpectation(
-  target: string = ASPIRE_RESOURCE.POSTGRES,
+  target: string = ASPIRE_RESOURCE.MAIN,
 ): ListenerReadinessExpectation {
   const listener = postgresTargetListenerExpectation(target);
   return { ...listener, healthCheckKey: postgresAuthHealthKey(target) };
@@ -34,9 +34,8 @@ export function postgresCredentialReadinessExpectation(
 export function createCredentialReadinessGates(
   options: CredentialReadinessGateOptions = {},
 ): readonly GateDefinition[] {
-  const target = options.target ?? ASPIRE_RESOURCE.POSTGRES;
-  const roleScoped = options.roleScoped === true;
-  const hasPrismaStudio = options.hasPrismaStudio ?? !roleScoped;
+  const target = options.target ?? ASPIRE_RESOURCE.MAIN;
+  const roleScoped = options.roleScoped ?? true;
   const authKey = postgresAuthHealthKey(target);
 
   return [
@@ -60,13 +59,8 @@ export function createCredentialReadinessGates(
         `${context.project.repoRoot}/packages/cli/e2e/src/application/gates/scaffold/runtime/verify-credential-rejection.ts`,
         context.project.appHost,
         context.project.projectRoot,
-        ...(target !== ASPIRE_RESOURCE.POSTGRES || roleScoped || !hasPrismaStudio
-          ? [
-            target,
-            roleScoped ? 'role-scoped' : 'owner',
-            hasPrismaStudio ? 'with-prisma-studio' : 'no-prisma-studio',
-          ]
-          : []),
+        target,
+        roleScoped ? 'role-scoped' : 'owner',
       ],
       (context) => context.project.projectRoot,
     ),

@@ -40,14 +40,23 @@ describe('HelpersGeneratorPipeline', () => {
     }
   });
 
-  it('threads SQLite FFI to every permission-bearing register output', async () => {
+  it('never injects --allow-ffi for Drizzle SQLite and threads FFI only for Turso Local/Sync', async () => {
     const pipeline = new HelpersGeneratorPipeline();
-    const files = await pipeline.execute({
+    const sqliteFiles = await pipeline.execute({
       config: {
         ...fixtures.POPULATED_CONFIG,
         PrimaryDatabase: 'main',
         Databases: {
-          main: { ...fixtures.MINIMAL_DATABASE, Engine: 'Sqlite' },
+          main: { ...fixtures.MINIMAL_DATABASE, Engine: 'Sqlite', Mode: 'Local' },
+        },
+      },
+    });
+    const tursoFiles = await pipeline.execute({
+      config: {
+        ...fixtures.POPULATED_CONFIG,
+        PrimaryDatabase: 'main',
+        Databases: {
+          main: { ...fixtures.MINIMAL_DATABASE, Engine: 'Turso', Mode: 'Local' },
         },
       },
     });
@@ -58,12 +67,19 @@ describe('HelpersGeneratorPipeline', () => {
     ];
 
     for (const path of permissionBearingPaths) {
-      const generated = files.find((file) => file.path === path);
-      assert(generated, `${path} should be generated`);
+      const sqliteGenerated = sqliteFiles.find((file) => file.path === path);
+      assert(sqliteGenerated, `${path} should be generated`);
       assertEquals(
-        generated.content.match(/--allow-ffi/g)?.length,
+        sqliteGenerated.content.match(/--allow-ffi/g)?.length ?? 0,
+        0,
+        `${path} must not inject --allow-ffi for Drizzle SQLite`,
+      );
+      const tursoGenerated = tursoFiles.find((file) => file.path === path);
+      assert(tursoGenerated, `${path} should be generated`);
+      assertEquals(
+        tursoGenerated.content.match(/--allow-ffi/g)?.length,
         1,
-        `${path} should contain SQLite FFI exactly once`,
+        `${path} should contain Turso Local FFI exactly once`,
       );
     }
   });

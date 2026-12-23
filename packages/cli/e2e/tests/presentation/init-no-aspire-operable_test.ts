@@ -97,11 +97,9 @@ Deno.test({
       assertEquals(get.code, 0, get.output);
       assertStringIncludes(get.output, 'renamed-probe');
 
-      // No AppHost exists, so db generate runs the database workspace task
-      // with only POSTGRES_URI set (generation needs no live database).
+      // No AppHost exists, so db generate runs directly without Aspire.
       const generate = await cli(project, ['db', 'generate']);
       assertEquals(generate.code, 0, generate.output);
-      assertStringIncludes(generate.output, 'No Aspire AppHost in this project');
       assertEquals(generate.output.includes('aspire start'), false, generate.output);
 
       const aspire = await cli(project, ['generate', 'aspire']);
@@ -115,7 +113,7 @@ Deno.test({
           ['service', 'list'],
           ['db', 'list'],
           ['config', 'list', '--json'],
-          ['config', 'get', 'NetScript.Databases.postgres.Mode'],
+          ['config', 'get', 'NetScript.Databases.main.Mode'],
           ['config', 'set', 'NetScript.Name', 'unreachable'],
         ]
       ) {
@@ -185,7 +183,7 @@ Deno.test({
       for (const step of [...steps, ['db', 'status']]) {
         const run = await cli(project, step);
         assertEquals(run.code, 0, `${step.join(' ')}\n${run.output}`);
-        assertStringIncludes(run.output, 'No Aspire AppHost in this project');
+        assertEquals(run.output.includes('aspire start'), false, run.output);
         outputs.push(run.output);
       }
       assertEquals(
@@ -194,17 +192,28 @@ Deno.test({
         init.output,
       );
       const [migrate, , seed, status] = outputs;
-      assertStringIncludes(migrate, 'Applied migrations');
-      assertStringIncludes(seed, 'Seeded 40 representative ProbeReceipt records');
-      assertStringIncludes(status, 'Database schema is up to date!');
+      assertStringIncludes(migrate, '0001_init');
+      assertStringIncludes(seed, '40');
+      const statusJson = JSON.parse(status.trim()) as {
+        ok?: boolean;
+        verb?: string;
+        target?: string;
+        data?: { spaceIds?: string[]; migrations?: unknown[] };
+      };
+      assertEquals(statusJson.ok, true, status);
+      assertEquals(statusJson.verb, 'status', status);
+      assertEquals(statusJson.target, 'main', status);
+      assertEquals(statusJson.data?.spaceIds, ['app'], status);
+      assertEquals(statusJson.data?.migrations, [], status);
 
-      const rerun = await cli(project, ['db', 'seed']);
+      const rerun = await cli(project, ['db', 'seed', '--json']);
       assertEquals(rerun.code, 0, rerun.output);
-      assertStringIncludes(
-        rerun.output,
-        'Kept existing ProbeReceipt records. No sample rows added.',
-      );
-      assertEquals(rerun.output.includes('Seeded 40'), false, rerun.output);
+      const rerunJson = JSON.parse(rerun.output.trim()) as {
+        data?: { seeded?: boolean; skippedReason?: string; insertedRows?: number };
+      };
+      assertEquals(rerunJson.data?.seeded, false);
+      assertEquals(rerunJson.data?.skippedReason, 'already_seeded');
+      assertEquals(rerunJson.data?.insertedRows, 0);
     } finally {
       await Deno.remove(targetPath, { recursive: true }).catch(() => {});
     }

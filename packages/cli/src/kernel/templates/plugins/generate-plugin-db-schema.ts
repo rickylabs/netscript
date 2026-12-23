@@ -1,14 +1,12 @@
 /**
  * @module templates/plugins/generate-plugin-db-schema
  *
- * Tier 1 generator for plugin Prisma schema contribution files.
+ * Tier 1 generator for plugin Drizzle database space files.
  */
 
-import { toPascalCase, toSnakeCase } from '@std/text';
-import { TEMPLATE_KEYS } from '../../assets/manifest.ts';
-import { renderTemplateAssetSync } from '../../adapters/templates/template-asset.ts';
+import { toCamelCase, toSnakeCase } from '@std/text';
 
-/** Options for generating a plugin-local Prisma schema contribution. */
+/** Options for generating a plugin-local Drizzle database space module. */
 export interface PluginDbSchemaOptions {
   /** Plugin name in kebab-case. */
   readonly pluginName: string;
@@ -16,16 +14,34 @@ export interface PluginDbSchemaOptions {
   readonly pascalName?: string;
 }
 
-/** Generate `plugins/<name>/database/schema.prisma`. */
+/** Generate `plugins/<name>/database/space.ts`. */
 export function generatePluginDbSchema(options: PluginDbSchemaOptions): string {
-  const pascalName = (options.pascalName ?? toPascalCase(options.pluginName)) || 'Plugin';
-  const tableName = `ns_${toSnakeCase(options.pluginName)}_records`;
-  return renderTemplateAssetSync(TEMPLATE_KEYS.generatedPluginsGeneratePluginDbSchema1, {
-    __slot0__: String(options.pluginName),
-    __slot1__: String(options.pluginName),
-    __slot2__: String(options.pluginName),
-    __slot3__: String(options.pluginName),
-    __slot4__: String(pascalName),
-    __slot5__: String(tableName),
-  });
+  const snake = toSnakeCase(options.pluginName).replace(/[^a-z0-9_]+/g, '_');
+  const spaceId = `ns_${snake}`;
+  const tableSymbol = `${toCamelCase(options.pluginName)}Records`;
+  const tableName = `${snake}_records`;
+  return `/**
+ * Drizzle PostgreSQL database space for the \`${options.pluginName}\` plugin.
+ */
+
+import { pgSchema, text, timestamp, varchar } from 'drizzle-orm/pg-core';
+import { defineDbSpace, type DbSpaceDescriptor } from '@netscript/database-drizzle';
+
+export const pluginPgSchema = pgSchema(${JSON.stringify(spaceId)});
+
+export const ${tableSymbol} = pluginPgSchema.table(${JSON.stringify(tableName)}, {
+  id: varchar('id', { length: 191 }).primaryKey(),
+  payload: text('payload').notNull(),
+  createdAt: timestamp('created_at', { precision: 3, withTimezone: true }).defaultNow().notNull(),
+});
+
+export const schema = { ${tableSymbol} };
+
+export const space: DbSpaceDescriptor<typeof schema> = defineDbSpace(${JSON.stringify(spaceId)}, {
+  schema,
+  migrations: [],
+  dependsOn: [],
+  rls: { enabled: false },
+});
+`;
 }

@@ -473,7 +473,7 @@ describe('DbOperationRunner', () => {
       }).execute(request('migrate', 'add-profile')),
       0,
     );
-    assertEquals(requestEnv?.PRISMA_MIGRATION_NAME, 'add-profile');
+    assertEquals(requestEnv?.NETSCRIPT_DB_MIGRATION_NAME, 'add-profile');
     assertEquals(executor.outputCalls.map((call) => call.args[0]), [
       'ps',
       'wait',
@@ -527,7 +527,7 @@ describe('DbOperationRunner', () => {
   });
 });
 
-Deno.test('resident generate refreshes declared consumers only after successful completion', async () => {
+Deno.test('resident generate completes without restarting services or inspecting consumers', async () => {
   for (const code of [0, 7]) {
     const executor = new FakeAspireExecutor([
       running(),
@@ -536,49 +536,23 @@ Deno.test('resident generate refreshes declared consumers only after successful 
       completedResource(code),
       output(),
       output(),
-      ...(code === 0
-        ? [
-          output(
-            0,
-            JSON.stringify({
-              resources: [{ displayName: 'orders', resourceType: 'Executable', state: 'Running' }],
-            }),
-          ),
-          output(),
-          output(),
-        ]
-        : []),
     ]);
     let reads = 0;
     assertEquals(
       await runner(executor, {
         realPath: (path) => Promise.resolve(resolve(path)),
         fs: {
-          readFile: (path) => {
+          readFile: () => {
             reads++;
-            return Promise.resolve(JSON.stringify(
-              path.endsWith('appsettings.json')
-                ? {
-                  NetScript: {
-                    PrimaryDatabase: 'postgres',
-                    Databases: { postgres: {} },
-                    Services: { orders: {} },
-                  },
-                }
-                : { imports: { '@database': '../../database/mod.ts' } },
-            ));
+            return Promise.resolve('{}');
           },
         },
       }).execute(request('generate')),
       code,
     );
     const restarted = executor.outputCalls.filter((call) => call.args[2] === 'restart');
-    assertEquals(restarted.length, code === 0 ? 1 : 0);
-    assertEquals(
-      restarted[0]?.args.slice(0, 3),
-      code === 0 ? ['resource', 'orders', 'restart'] : undefined,
-    );
-    assertEquals(reads > 0, code === 0);
+    assertEquals(restarted.length, 0);
+    assertEquals(reads, 0);
     assertEquals(executor.outputCalls.some((call) => call.args[0] === 'stop'), false);
   }
 });
@@ -607,7 +581,7 @@ Deno.test('standalone generate never refreshes service consumers', async () => {
   assertEquals(executor.outputCalls.some((call) => call.args[2] === 'restart'), false);
 });
 
-Deno.test('multi-database generate refreshes once after the complete batch under the final lease', async () => {
+Deno.test('multi-database generate executes every target sequentially under per-target leases without restarting consumers', async () => {
   for (const modes of [[true, true], [false, true], [true, false], [false, false]]) {
     for (const finalCode of [0, 7]) {
       const outputs: OutputStep[] = [];
@@ -633,28 +607,6 @@ Deno.test('multi-database generate refreshes once after the complete batch under
         );
         if (!modes[index]) outputs.push(output());
       }
-      const expected = modes[1] && finalCode === 0
-        ? (modes[0] ? ['direct', 'orders', 'dashboard'] : ['direct', 'dashboard'])
-        : [];
-      if (expected.length) {
-        outputs.push(() => {
-          assertEquals(events.filter((e) => e.startsWith('generated:')), [
-            'generated:sqlite',
-            'generated:postgres',
-          ]);
-          assertEquals(events.at(-1), 'generated:postgres');
-          return Promise.resolve(output(
-            0,
-            JSON.stringify({
-              resources: expected.map((displayName) => ({
-                displayName,
-                resourceType: 'Executable',
-                state: 'Running',
-              })),
-            }),
-          ));
-        }, ...expected.flatMap(() => [output(), output()]));
-      }
       const executor = new FakeAspireExecutor(outputs);
       let held = false;
       let acquisitions = 0;
@@ -671,40 +623,20 @@ Deno.test('multi-database generate refreshes once after the complete batch under
           });
         },
       };
-      const originalOutput = executor.output.bind(executor);
-      executor.output = (args, options) => {
-        if (args[0] === 'describe' || args[2] === 'restart') assertEquals(held, true);
-        return originalOutput(args, options);
-      };
       const code = await runner(executor, {
         lifecycleLock,
         realPath: (path) => Promise.resolve(resolve(path)),
         fs: {
-          readFile: (path) =>
-            Promise.resolve(JSON.stringify(
-              path.endsWith('appsettings.json')
-                ? {
-                  NetScript: {
-                    PrimaryDatabase: 'sqlite',
-                    Databases: { sqlite: {}, postgres: {} },
-                    Services: { orders: {}, direct: {} },
-                    Apps: { dashboard: { ServiceReferences: ['orders', 'direct'] } },
-                  },
-                }
-                : {
-                  imports: {
-                    '@database': path.replaceAll('\\', '/').includes('/direct/')
-                      ? '../../database/postgres/mod.ts'
-                      : '../../database/mod.ts',
-                  },
-                },
-            )),
+          readFile: () => {
+            throw new Error('unexpected consumer discovery');
+          },
         },
       }).execute({ ...request('generate'), target: { kind: 'all', databases } });
       assertEquals(code, finalCode);
+      assertEquals(events, ['generated:sqlite', 'generated:postgres']);
       assertEquals(
-        executor.outputCalls.filter((c) => c.args[2] === 'restart').map((c) => c.args[1]),
-        expected,
+        executor.outputCalls.filter((c) => c.args[2] === 'restart').length,
+        0,
       );
       assertEquals(acquisitions, 2);
       assertEquals(held, false);

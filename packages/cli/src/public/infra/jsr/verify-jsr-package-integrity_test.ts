@@ -4,52 +4,115 @@ import type { ValidatedPluginDescriptor } from '../../features/plugins/install/j
 import { fetchJsrPackageSchemaFragments } from './verify-jsr-package-integrity.ts';
 
 const textEncoder = new TextEncoder();
-const SCHEMA_PATH = '/database/schema.prisma';
+const SPACE_PATH = '/database/postgres/space.generated.ts';
 
-Deno.test('fetchJsrPackageSchemaFragments returns checksum-verified schema content', async () => {
-  const bytes = textEncoder.encode('model Verified {}');
-  const descriptor = descriptorWithSchemaChecksum(await checksum(bytes));
+Deno.test('fetchJsrPackageSchemaFragments returns checksum-verified Drizzle space content', async () => {
+  const bytes = textEncoder.encode('export const space = defineDbSpace("ns_demo", {});');
+  const descriptor = descriptorWithFileChecksums({ [SPACE_PATH]: await checksum(bytes) });
 
   assertEquals(
-    await fetchJsrPackageSchemaFragments(descriptor, {
+    await fetchJsrPackageSchemaFragments(descriptor, 'postgres', {
       fetchFile: () => Promise.resolve(bytes),
     }),
-    [{ path: 'database/schema.prisma', content: 'model Verified {}' }],
+    [{
+      path: 'database/postgres/space.generated.ts',
+      content: 'export const space = defineDbSpace("ns_demo", {});',
+    }],
   );
 });
 
-Deno.test('fetchJsrPackageSchemaFragments rejects tampered schema content', async () => {
-  const expectedBytes = textEncoder.encode('model Verified {}');
-  const descriptor = descriptorWithSchemaChecksum(await checksum(expectedBytes));
+Deno.test('fetchJsrPackageSchemaFragments maps turso engine to sqlite dialect space directory', async () => {
+  const bytes = textEncoder.encode('export const space = defineDbSpace("ns_demo", {});');
+  const sqliteSpacePath = '/database/sqlite/space.generated.ts';
+  const descriptor = descriptorWithFileChecksums({ [sqliteSpacePath]: await checksum(bytes) });
+
+  assertEquals(
+    await fetchJsrPackageSchemaFragments(descriptor, 'turso', {
+      fetchFile: () => Promise.resolve(bytes),
+    }),
+    [{
+      path: 'database/sqlite/space.generated.ts',
+      content: 'export const space = defineDbSpace("ns_demo", {});',
+    }],
+  );
+});
+
+Deno.test('fetchJsrPackageSchemaFragments rejects tampered space content', async () => {
+  const expectedBytes = textEncoder.encode('export const space = defineDbSpace("ns_demo", {});');
+  const descriptor = descriptorWithFileChecksums({ [SPACE_PATH]: await checksum(expectedBytes) });
 
   const error = await assertRejects(
     () =>
-      fetchJsrPackageSchemaFragments(descriptor, {
-        fetchFile: () => Promise.resolve(textEncoder.encode('model Tampered {}')),
+      fetchJsrPackageSchemaFragments(descriptor, 'postgres', {
+        fetchFile: () => Promise.resolve(textEncoder.encode('export const space = tampered;')),
       }),
     Error,
-    SCHEMA_PATH,
+    SPACE_PATH,
   );
 
   assertStringIncludes(error.message, descriptor.package.packageSpecifier);
-  assertStringIncludes(error.message, descriptor.versionMetadata.files[SCHEMA_PATH]);
+  assertStringIncludes(error.message, descriptor.versionMetadata.files[SPACE_PATH]);
   assertStringIncludes(error.message, 'actual sha256-');
 });
 
-Deno.test('fetchJsrPackageSchemaFragments rejects a schema without a checksum', async () => {
+Deno.test('fetchJsrPackageSchemaFragments rejects a space file without a checksum', async () => {
   const error = await assertRejects(
     () =>
-      fetchJsrPackageSchemaFragments(descriptorWithSchemaChecksum(''), {
-        fetchFile: () => Promise.resolve(textEncoder.encode('model Unchecked {}')),
-      }),
+      fetchJsrPackageSchemaFragments(
+        descriptorWithFileChecksums({ [SPACE_PATH]: '' }),
+        'postgres',
+        {
+          fetchFile: () => Promise.resolve(textEncoder.encode('export const space = {};')),
+        },
+      ),
     Error,
-    SCHEMA_PATH,
+    SPACE_PATH,
   );
 
   assertStringIncludes(error.message, 'expected checksum is missing');
 });
 
-function descriptorWithSchemaChecksum(schemaChecksum: string): ValidatedPluginDescriptor {
+Deno.test('fetchJsrPackageSchemaFragments verifies schema, dto, and migrations.generated alongside space.generated', async () => {
+  const schemaBytes = textEncoder.encode('export const items = {};');
+  const migrationsBytes = textEncoder.encode('export const migrations = [];');
+  const byUrl: Record<string, Uint8Array> = {
+    'https://jsr.io/@example/plugin-schema/1.0.0/database/postgres/schema.ts': schemaBytes,
+    'https://jsr.io/@example/plugin-schema/1.0.0/database/postgres/migrations.generated.ts':
+      migrationsBytes,
+  };
+  const descriptor = descriptorWithFileChecksums({
+    '/database/postgres/schema.ts': await checksum(schemaBytes),
+    '/database/postgres/migrations.generated.ts': await checksum(migrationsBytes),
+    '/database/postgres/unrelated.ts': await checksum(textEncoder.encode('ignored')),
+  });
+
+  const result = await fetchJsrPackageSchemaFragments(descriptor, 'postgres', {
+    fetchFile: (url) => Promise.resolve(byUrl[url]!),
+  });
+  assertEquals(result, [
+    {
+      path: 'database/postgres/migrations.generated.ts',
+      content: 'export const migrations = [];',
+    },
+    {
+      path: 'database/postgres/schema.ts',
+      content: 'export const items = {};',
+    },
+  ]);
+
+  await assertRejects(
+    () =>
+      fetchJsrPackageSchemaFragments(descriptor, 'postgres', {
+        fetchFile: () => Promise.resolve(textEncoder.encode('tampered')),
+      }),
+    Error,
+    'actual sha256-',
+  );
+});
+
+function descriptorWithFileChecksums(
+  files: Readonly<Record<string, string>>,
+): ValidatedPluginDescriptor {
   return {
     package: {
       requestedSpec: '@example/plugin-schema',
@@ -80,7 +143,7 @@ function descriptorWithSchemaChecksum(schemaChecksum: string): ValidatedPluginDe
     packageMetadata: { latest: '1.0.0', isYanked: false },
     versionMetadata: {
       exports: { './scaffold': './scaffold.ts' },
-      files: { [SCHEMA_PATH]: schemaChecksum },
+      files,
     },
     details: {},
   };
@@ -94,32 +157,3 @@ async function checksum(bytes: Uint8Array): Promise<string> {
     Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('')
   }`;
 }
-
-Deno.test('published SQL migration sidecars require the same integrity verification as schemas', async () => {
-  const bytes = textEncoder.encode('ALTER TABLE example ADD CHECK (id > 0);');
-  const base = descriptorWithSchemaChecksum('unused');
-  const descriptor = {
-    ...base,
-    versionMetadata: {
-      ...base.versionMetadata,
-      files: {
-        '/database/checks.migration.sql': await checksum(bytes),
-      },
-    },
-  };
-  const result = await fetchJsrPackageSchemaFragments(descriptor, {
-    fetchFile: () => Promise.resolve(bytes),
-  });
-  assertEquals(result, [{
-    path: 'database/checks.migration.sql',
-    content: new TextDecoder().decode(bytes),
-  }]);
-  await assertRejects(
-    () =>
-      fetchJsrPackageSchemaFragments(descriptor, {
-        fetchFile: () => Promise.resolve(textEncoder.encode('tampered')),
-      }),
-    Error,
-    'actual sha256-',
-  );
-});

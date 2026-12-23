@@ -27,6 +27,7 @@ import {
   generateDrizzleEngineMod,
   generateDrizzleMigrateScript,
   generateDrizzleSeedScript,
+  generateDrizzleSpacesRegistry,
 } from '../../../templates/drizzle/generate-drizzle-workspace.ts';
 
 /** Creates a PostgreSQL 18 Drizzle database workspace. */
@@ -44,7 +45,7 @@ export class DrizzleScaffolder {
     const isFileBacked = engine === 'sqlite' || engine === 'turso';
     const databaseName = isFileBacked
       ? deriveSqliteDbFileName(options.projectName)
-      : configKey === 'main' || configKey === engine
+      : configKey === 'main'
       ? deriveContainerDbResourceName(options.projectName)
       : deriveContainerDbResourceName(options.projectName, configKey);
     const modelName = options.modelName ?? 'ExampleRecord';
@@ -54,13 +55,23 @@ export class DrizzleScaffolder {
     const workspaceDir = join(databaseRoot, engine);
     const spacesDir = join(workspaceDir, 'spaces');
     const appSpaceDir = join(spacesDir, 'app');
+    const initMigrationDir = join(appSpaceDir, 'migrations', '0001_init');
     const scriptsDir = join(workspaceDir, 'scripts');
 
     const filesCreated: string[] = [];
     const filesSkipped: string[] = [];
     const directoriesCreated: string[] = [];
 
-    for (const dir of [databaseRoot, workspaceDir, spacesDir, appSpaceDir, scriptsDir]) {
+    for (
+      const dir of [
+        databaseRoot,
+        workspaceDir,
+        spacesDir,
+        appSpaceDir,
+        initMigrationDir,
+        scriptsDir,
+      ]
+    ) {
       await this.fs.createDir(dir);
       directoriesCreated.push(dir);
     }
@@ -110,6 +121,14 @@ export class DrizzleScaffolder {
     await write(join(appSpaceDir, 'space.ts'), appBundle.spaceTs);
     await write(join(appSpaceDir, 'migrations.generated.ts'), appBundle.migrationsTs);
     await write(join(appSpaceDir, 'snapshot.json'), appBundle.snapshotJson);
+    await write(join(initMigrationDir, 'migration.sql'), appBundle.initSql);
+    await write(join(initMigrationDir, 'snapshot.json'), appBundle.kitSnapshotJson);
+    await write(
+      join(spacesDir, 'registry.generated.ts'),
+      generateDrizzleSpacesRegistry([
+        { spaceId: 'app', entryFile: 'space.ts', exportName: 'appSpace' },
+      ]),
+    );
     await write(
       join(scriptsDir, 'migrate.ts'),
       generateDrizzleMigrateScript({ configKey, engine }),

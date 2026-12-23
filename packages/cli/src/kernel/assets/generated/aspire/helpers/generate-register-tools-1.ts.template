@@ -10,8 +10,7 @@ type ToolResource = Awaited<ReturnType<DistributedApplicationBuilder['addExecuta
 type ToolStoppedEvent = Parameters<Parameters<ToolResource['onResourceStopped']>[0]>[0];
 
 /**
- * Registers development tools (e.g., Prisma Studio) with the Aspire SDK
- * builder via `addExecutable()`.
+ * Registers development tools with the Aspire SDK builder via `addExecutable()`.
  *
  * Tools use a generated Deno runner that streams output and retains the first
  * actionable stderr line for Aspire state reporting. They are NOT registered
@@ -88,37 +87,4 @@ async function attachToolDatabase(
   }
 
   return await databaseBinding.withReference(databaseResource).waitFor(databaseResource);
-}
-
-function resolvePrismaStudioWorkdir(
-  appHostDir: string,
-  config: NetScriptConfig,
-  databaseKey?: string,
-): string {
-  const resolvedKey = databaseKey || config.PrimaryDatabase;
-  if (!resolvedKey) {
-    return resolveWorkspacePath(appHostDir, '{{__slot5__}}/prisma-studio');
-  }
-
-  const databaseConfig = config.Databases[resolvedKey];
-  if (!databaseConfig?.Engine) {
-    return resolveWorkspacePath(appHostDir, '{{__slot6__}}/prisma-studio');
-  }
-
-  return resolveWorkspacePath(appHostDir, `database/${toolEngineDir(databaseConfig.Engine)}`);
-}
-
-function toolEngineDir(engine: string): string {
-  switch (engine) {
-    case 'Postgres':
-      return 'postgres';
-    case 'Mysql':
-      return 'mysql';
-    case 'Mssql':
-      return 'mssql';
-    case 'Sqlite':
-      return 'sqlite';
-    default:
-      return engine.toLowerCase();
-  }
 }

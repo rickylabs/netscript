@@ -56,6 +56,8 @@ export function createDbRemoveCommand(dependencies: PublicCommandDependencies) {
             .removeDatabaseWorkspaceMember(projectRoot, provider.dirName);
         }
         await dependencies.dbAddDependencies.workspaceMutator
+          .regenerateDatabaseFacade(projectRoot);
+        await dependencies.dbAddDependencies.workspaceMutator
           .regenerateAspireConfig(projectRoot);
         await dependencies.dbAddDependencies.workspaceMutator
           .regenerateAppHostHelpers(projectRoot);

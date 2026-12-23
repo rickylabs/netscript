@@ -34,7 +34,7 @@ describe('public add database flow', () => {
     });
 
     assertEquals(plan.engine, 'postgres');
-    assertEquals(plan.configKey, 'postgres');
+    assertEquals(plan.configKey, 'main');
     assertEquals(plan.projectName, 'alpha-app');
   });
 

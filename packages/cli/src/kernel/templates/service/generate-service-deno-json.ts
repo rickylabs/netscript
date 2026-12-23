@@ -27,7 +27,7 @@ export interface ServiceDenoJsonOptions {
   readonly hasDatabase?: boolean;
   /** Database engine (`postgres` default when omitted). */
   readonly dbEngine?: DbEngine;
-  /** Database driver family (`prisma` default; `drizzle` supported across Drizzle engines). */
+  /** Database driver family (`drizzle`). */
   readonly databaseDriver?: DatabaseDriver;
   /** Enabled auth plugin discovery name, when the generated service is guarded. */
   readonly authServiceName?: string;
@@ -81,9 +81,9 @@ export function generateServiceDenoJson(options: ServiceDenoJsonOptions): string
       [SCAFFOLD_PACKAGES.NETSCRIPT_STREAMS_CORE]:
         resolvedImports[SCAFFOLD_PACKAGES.NETSCRIPT_STREAMS_CORE],
       zod: `npm:zod@${SCAFFOLD_APP_CATALOG.ZOD}`,
-      ...(options.hasDatabase ? { '@database': '../../database/mod.ts' } : {}),
-      ...(options.hasDatabase && options.databaseDriver === 'drizzle'
+      ...(options.hasDatabase
         ? {
+          '@database': '../../database/mod.ts',
           'drizzle-orm': `npm:drizzle-orm@${SCAFFOLD_APP_CATALOG.DRIZZLE_ORM}`,
           [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_CONTRACTS]:
             resolvedImports[SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_CONTRACTS],

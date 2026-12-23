@@ -30,7 +30,7 @@ export interface StandaloneAppsettingsOptions {
   readonly name: string;
   /** Database engine to register. `'none'` leaves `Databases` empty. */
   readonly dbEngine?: DbEngineChoice;
-  /** Database driver family (`'prisma'` default; `'drizzle'` for PostgreSQL 18). */
+  /** Database driver family (`'drizzle'`). */
   readonly databaseDriver?: DatabaseDriver;
   /** Whether to register a shared cache resource. */
   readonly cache?: boolean;
@@ -46,8 +46,13 @@ export interface StandaloneAppsettingsOptions {
  * SQLite is file-backed and has no provisioning mode.
  */
 function toExternalDatabaseBlock(block: DatabaseBlock): DatabaseBlock {
-  return block.Engine === 'Sqlite'
-    ? { Engine: block.Engine, DatabaseName: block.DatabaseName }
+  return block.Engine === 'Sqlite' || block.Engine === 'Turso'
+    ? {
+      Engine: block.Engine,
+      Mode: 'Local',
+      DatabaseName: block.DatabaseName,
+      ...(block.DataPath ? { DataPath: block.DataPath } : {}),
+    }
     : { Engine: block.Engine, Mode: 'External', DatabaseName: block.DatabaseName };
 }
 
@@ -79,7 +84,7 @@ export function generateStandaloneAppsettings(options: StandaloneAppsettingsOpti
   const cacheEnabled = options.cache ?? SCAFFOLD_DEFAULTS.CACHE_ENABLED;
   const cacheBackend = options.cacheBackend ?? SCAFFOLD_DEFAULTS.CACHE_BACKEND;
 
-  const db = buildDatabaseBlock(dbEngine, options.name, options.databaseDriver ?? 'prisma');
+  const db = buildDatabaseBlock(dbEngine, options.name, options.databaseDriver ?? 'drizzle');
   const cache = cacheEnabled ? buildCacheBlock(cacheBackend) : undefined;
   const services: Record<string, unknown> = options.service
     ? {

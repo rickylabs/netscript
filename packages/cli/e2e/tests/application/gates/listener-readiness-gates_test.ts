@@ -332,9 +332,9 @@ Deno.test('listener readiness distinguishes an absent event from wrong post-even
 Deno.test('failure/recovery gate owns exactly the synthetic Postgres and Garnet checks', () => {
   assertEquals(listenerFaultExpectations(DATABASE.POSTGRES), [
     {
-      resource: 'postgres',
+      resource: 'main',
       healthCheckKey: 'test_only_postgres_listener',
-      realHealthCheckKey: 'postgres_listener',
+      realHealthCheckKey: 'main_listener',
       controllerListener: 'postgres',
       timeoutSeconds: 300,
     },

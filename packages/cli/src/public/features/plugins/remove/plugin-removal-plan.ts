@@ -8,10 +8,12 @@ import { resolvePluginPackageSpec } from '../install/plugin-package-resolver.ts'
 
 /** Install-owned root configuration state used for a safe three-way reversal. */
 export interface PluginInstallState {
+  readonly databaseSpaces?: readonly { readonly engine: string; readonly spaceId: string }[];
   readonly managedFilesAfter?: Readonly<Record<string, string | null>>;
   readonly managedFilesBefore?: Readonly<Record<string, string | null>>;
   readonly rootDenoJsonAfter?: string;
   readonly rootDenoJsonBefore?: string;
+  readonly spaceIds?: readonly string[];
 }
 
 /** Fully validated, read-only plan for one plugin removal. */
@@ -43,7 +45,13 @@ export async function planPluginRemoval(
     join(projectRoot, '.netscript', 'generated', pluginName),
     join(projectRoot, '.netscript', 'generated', `plugin-${pluginName}`),
   ];
-  const schemaDirs = await discoverPluginSchemaDirs(projectRoot, pluginName, fs);
+  const schemaDirs = await discoverPluginSchemaDirs(
+    projectRoot,
+    pluginName,
+    installed.installState,
+    fs,
+  );
+  const spaceRegistryFiles = await discoverSpaceRegistryFiles(projectRoot, fs);
   const snapshotPaths = [
     join(projectRoot, 'appsettings.json'),
     join(projectRoot, 'netscript.config.ts'),
@@ -56,6 +64,7 @@ export async function planPluginRemoval(
     installed.pluginDir,
     ...generatedDirs,
     ...schemaDirs,
+    ...spaceRegistryFiles,
   ];
   return {
     generatedDirs,
@@ -130,17 +139,62 @@ function resolveRemovalPackageSpecifier(value: string, pluginName: string): stri
 async function discoverPluginSchemaDirs(
   projectRoot: string,
   pluginName: string,
+  installState: PluginInstallState | undefined,
   fs: FileSystemPort,
 ): Promise<readonly string[]> {
   const databaseRoot = join(projectRoot, 'database');
   if (!await fs.exists(databaseRoot)) return [];
-  const paths: string[] = [];
+  const paths = new Set<string>();
+  const declaredSpaceIds = new Set<string>(installState?.spaceIds ?? []);
+  for (const entry of installState?.databaseSpaces ?? []) {
+    declaredSpaceIds.add(entry.spaceId);
+    const exact = join(databaseRoot, entry.engine, 'spaces', entry.spaceId);
+    if (await fs.exists(exact)) paths.add(exact);
+  }
   for (const engine of await fs.readDir(databaseRoot)) {
     if (!engine.isDirectory) continue;
-    const candidate = join(databaseRoot, engine.name, 'schema', 'plugins', pluginName);
-    if (await fs.exists(candidate)) paths.push(candidate);
+    const legacy = join(databaseRoot, engine.name, 'schema', 'plugins', pluginName);
+    if (await fs.exists(legacy)) paths.add(legacy);
+    const spacesRoot = join(databaseRoot, engine.name, 'spaces');
+    if (!await fs.exists(spacesRoot)) continue;
+    for (const spaceEntry of await fs.readDir(spacesRoot)) {
+      if (!spaceEntry.isDirectory || spaceEntry.name === 'app' || spaceEntry.name === 'public') {
+        continue;
+      }
+      const spaceDir = join(spacesRoot, spaceEntry.name);
+      if (declaredSpaceIds.has(spaceEntry.name)) {
+        paths.add(spaceDir);
+        continue;
+      }
+      const ownerPath = join(spaceDir, '.owner.json');
+      if (await fs.exists(ownerPath)) {
+        try {
+          const owner = JSON.parse(await fs.readFile(ownerPath)) as unknown;
+          if (isRecord(owner) && owner.pluginName === pluginName) {
+            paths.add(spaceDir);
+          }
+        } catch {
+          // Ignore malformed ownership marker.
+        }
+      }
+    }
   }
-  return paths;
+  return [...paths].sort();
+}
+
+async function discoverSpaceRegistryFiles(
+  projectRoot: string,
+  fs: FileSystemPort,
+): Promise<readonly string[]> {
+  const databaseRoot = join(projectRoot, 'database');
+  if (!await fs.exists(databaseRoot)) return [];
+  const files: string[] = [];
+  for (const engine of await fs.readDir(databaseRoot)) {
+    if (!engine.isDirectory) continue;
+    const registryPath = join(databaseRoot, engine.name, 'spaces', 'registry.generated.ts');
+    if (await fs.exists(registryPath)) files.push(registryPath);
+  }
+  return files;
 }
 
 function readInstallState(value: unknown): PluginInstallState | undefined {
@@ -151,14 +205,30 @@ function readInstallState(value: unknown): PluginInstallState | undefined {
   const after = typeof value.rootDenoJsonAfter === 'string' ? value.rootDenoJsonAfter : undefined;
   const managedFilesBefore = readNullableStringRecord(value.managedFilesBefore);
   const managedFilesAfter = readNullableStringRecord(value.managedFilesAfter);
+  const spaceIds = Array.isArray(value.spaceIds) &&
+      value.spaceIds.every((item) => typeof item === 'string')
+    ? [...value.spaceIds] as string[]
+    : undefined;
+  const databaseSpaces = Array.isArray(value.databaseSpaces) &&
+      value.databaseSpaces.every(
+        (item) =>
+          isRecord(item) && typeof item.engine === 'string' && typeof item.spaceId === 'string',
+      )
+    ? value.databaseSpaces.map((item) => ({
+      engine: String((item as Record<string, unknown>).engine),
+      spaceId: String((item as Record<string, unknown>).spaceId),
+    }))
+    : undefined;
   return before === undefined && after === undefined && managedFilesBefore === undefined &&
-      managedFilesAfter === undefined
+      managedFilesAfter === undefined && spaceIds === undefined && databaseSpaces === undefined
     ? undefined
     : {
+      databaseSpaces,
       managedFilesAfter,
       managedFilesBefore,
       rootDenoJsonBefore: before,
       rootDenoJsonAfter: after,
+      spaceIds,
     };
 }
 

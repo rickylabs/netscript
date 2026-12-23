@@ -17,7 +17,7 @@ function assertTestModule(files: readonly string[]): void {
   assert(files.some((path) => /src\/.*_test\.ts$/.test(path)), 'Test task needs a test module');
 }
 
-for (const variant of ['prisma', 'memory'] as const) {
+for (const variant of ['drizzle', 'memory'] as const) {
   Deno.test(`collapsed ${variant} scaffold matches the golden tree and has a runnable test target`, async () => {
     const fs = new MemoryFileSystemAdapter();
     const templates = new StringTemplateAdapter(fs);
@@ -28,7 +28,7 @@ for (const variant of ['prisma', 'memory'] as const) {
       modelName: 'TeamMember',
       targetPath: '/project',
       servicePort: 3000,
-      hasDatabase: variant === 'prisma',
+      hasDatabase: variant === 'drizzle',
       importMode: 'jsr',
       force: false,
     });
@@ -46,7 +46,7 @@ for (const variant of ['prisma', 'memory'] as const) {
       modelName: 'TeamMember',
       targetPath: '/project',
       servicePort: 3000,
-      hasDatabase: variant === 'prisma',
+      hasDatabase: variant === 'drizzle',
       importMode: 'jsr',
       force: false,
     });

@@ -47,10 +47,10 @@ Deno.test('standalone appsettings registers developer-provisioned infrastructure
     NetScript: {
       Name: 'probeapp',
       Version: '1.0.0',
-      PrimaryDatabase: 'postgres',
+      PrimaryDatabase: 'main',
       PrimaryCache: 'redis',
       Databases: {
-        postgres: { Engine: 'Postgres', Mode: 'External', DatabaseName: 'probeapp-db' },
+        main: { Engine: 'Postgres', Mode: 'External', DatabaseName: 'probeapp-db' },
       },
       Cache: { redis: { Engine: 'Redis', Mode: 'External' } },
       Services: {
@@ -71,7 +71,12 @@ Deno.test('standalone appsettings keeps SQLite file-backed and Deno KV in-proces
   }));
 
   assertEquals(document.NetScript.Databases, {
-    sqlite: { Engine: 'Sqlite', DatabaseName: 'probeapp.db' },
+    main: {
+      Engine: 'Sqlite',
+      Mode: 'Local',
+      DatabaseName: 'probeapp.db',
+      DataPath: '.data/main/probeapp.db',
+    },
   });
   assertEquals(document.NetScript.Cache, {
     'deno-kv': { Engine: 'DenoKv', Mode: 'Local', DataPath: 'data/kv' },

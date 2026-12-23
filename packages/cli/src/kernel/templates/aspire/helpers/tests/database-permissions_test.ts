@@ -5,20 +5,17 @@ import {
   withDatabasePermissions,
 } from '../register/database-permissions.ts';
 
-Deno.test('SQLite permissions add FFI only for legacy Prisma SQLite, never for Drizzle SQLite', () => {
+Deno.test('SQLite permissions never add FFI and scope write paths for Local mode', () => {
   const scoped = ['--allow-net'] as const;
-  const explicitFfi = ['--allow-net', '--allow-ffi'] as const;
   const allowAll = ['--unstable-kv', '--allow-all'] as const;
 
-  // Legacy Prisma SQLite (default when driver omitted or 'prisma')
-  assertEquals(withDatabasePermissions(scoped, 'Sqlite'), ['--allow-net', '--allow-ffi']);
-  assertStrictEquals(withDatabasePermissions(explicitFfi, 'Sqlite'), explicitFfi);
+  // Drizzle SQLite (node:sqlite): zero --allow-ffi, even when options are omitted
+  assertStrictEquals(withDatabasePermissions(scoped, 'Sqlite'), scoped);
   assertStrictEquals(withDatabasePermissions(allowAll, 'Sqlite'), allowAll);
   assertStrictEquals(withDatabasePermissions(scoped, 'Postgres'), scoped);
 
-  // Drizzle SQLite (node:sqlite): zero --allow-ffi, scoped --allow-write
+  // Local mode grants scoped --allow-write without --allow-ffi
   const drizzleSqlite = withDatabasePermissions(scoped, 'Sqlite', {
-    driver: 'drizzle',
     mode: 'Local',
     writePaths: ['.data/main'],
   });

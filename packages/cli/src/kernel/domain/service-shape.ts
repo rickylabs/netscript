@@ -43,13 +43,13 @@ export interface ServiceScaffoldOptions {
   readonly localBase?: string;
   /** Whether the scaffold copied NetScript packages into the workspace. */
   readonly packagesAsWorkspaceMembers?: boolean;
-  /** Prisma domain model name associated with the service. */
+  /** Domain model name associated with the service. */
   readonly modelName?: string;
   /** Whether the service should use the database-backed CRUD templates. */
   readonly hasDatabase?: boolean;
   /** Database engine used for provider-specific text matching. */
   readonly dbEngine?: DbEngine;
-  /** Database driver family (`prisma` default; `drizzle` for PostgreSQL). */
+  /** Database driver family (`drizzle`). */
   readonly databaseDriver?: DatabaseDriver;
   /** Optional peer services to expose through Aspire service discovery. */
   readonly serviceReferences?: readonly string[];

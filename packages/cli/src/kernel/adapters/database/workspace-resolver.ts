@@ -43,12 +43,11 @@ export class DbWorkspaceResolver {
       const engine = mapEngine(entry.Engine);
       const provider = this.registry.get(engine);
       const workspaceDir = join('database', provider.dirName);
-      const isDrizzle = await this.fs.exists(join(projectRoot, workspaceDir, 'drizzle.config.ts'));
       discovered.push({
         configKey,
         engine,
         mode: mapDatabaseMode(entry.Mode, engine),
-        driver: isDrizzle ? 'drizzle' : 'prisma',
+        driver: 'drizzle',
         databaseName: typeof entry.DatabaseName === 'string' ? entry.DatabaseName : configKey,
         workspaceDir,
         enabled: entry.Enabled !== false,
@@ -82,8 +81,7 @@ export class DbWorkspaceResolver {
       return { kind: 'single', database: enabled[0] };
     }
 
-    const match = enabled.find((database) => database.configKey === dbFlag) ??
-      enabled.find((database) => database.databaseName === dbFlag);
+    const match = dbFlag ? findConfiguredDatabase(enabled, dbFlag) : undefined;
     if (!match) {
       throw new ScaffoldValidationError(`Unknown database target: ${dbFlag ?? '(default)'}`, {
         target: dbFlag,
@@ -93,6 +91,26 @@ export class DbWorkspaceResolver {
 
     return { kind: 'single', database: match };
   }
+}
+
+/**
+ * Find one configured database matching `targetArg` by `configKey`, then `databaseName`,
+ * then an unambiguous unique `engine` match (allowing `--db postgres` to resolve `main`
+ * while preserving strict disambiguation when multiple databases share an engine).
+ */
+export function findConfiguredDatabase(
+  databases: readonly DiscoveredDatabase[],
+  targetArg: string,
+): DiscoveredDatabase | undefined {
+  const byKey = databases.find((database) => database.configKey === targetArg);
+  if (byKey) return byKey;
+
+  const byName = databases.find((database) => database.databaseName === targetArg);
+  if (byName) return byName;
+
+  const normalized = targetArg.trim().toLowerCase();
+  const byEngine = databases.filter((database) => database.engine === normalized);
+  return byEngine.length === 1 ? byEngine[0] : undefined;
 }
 
 /** Map config-schema engine names to CLI engine identifiers. */

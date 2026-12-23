@@ -7,7 +7,7 @@ interface AspireProcess {
   readonly dashboardUrl?: string;
 }
 
-const [projectRoot, repoRoot, appHostArgument, database = 'postgres'] = Deno.args;
+const [projectRoot, repoRoot, appHostArgument, database = 'main'] = Deno.args;
 if (!projectRoot || !repoRoot || !appHostArgument) {
   throw new Error('project root, repository root, and AppHost path are required');
 }

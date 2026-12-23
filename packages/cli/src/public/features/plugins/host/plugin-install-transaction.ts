@@ -130,12 +130,7 @@ async function collectPluginInstallSnapshotPaths(
   } else {
     for (const entry of await fs.readDir(databaseDir)) {
       if (!entry.isDirectory) continue;
-      const schemaPluginsDir = join(databaseDir, entry.name, 'schema', 'plugins');
-      if (!await fs.exists(schemaPluginsDir)) {
-        paths.push(schemaPluginsDir);
-      } else {
-        paths.push(join(schemaPluginsDir, pluginName));
-      }
+      paths.push(join(databaseDir, entry.name, 'spaces'));
     }
   }
 

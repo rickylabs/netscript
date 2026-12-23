@@ -4,6 +4,7 @@ import { Command } from '@cliffy/command';
 import {
   type DatabaseDriver,
   DB_DRIVERS,
+  DB_ENGINE_CHOICES,
   type DbEngineChoice,
 } from '../../../kernel/domain/db-engine.ts';
 import type { EditorChoice } from '../../../kernel/domain/scaffold/workspace-config.ts';
@@ -13,13 +14,6 @@ import {
 } from './orchestrate-maintainer-init.ts';
 import { DEFAULT_STARTER_REGISTRY } from '../../../kernel/application/registries/starter-registry.ts';
 
-const DB_ENGINE_CHOICES: readonly DbEngineChoice[] = [
-  'postgres',
-  'mysql',
-  'mssql',
-  'sqlite',
-  'none',
-];
 const EDITOR_CHOICES: readonly EditorChoice[] = ['none', 'zed', 'vscode'];
 const STARTER_IDS = DEFAULT_STARTER_REGISTRY.entries().map(([id]) => id);
 
@@ -42,11 +36,16 @@ function parseDbEngine(raw: string | undefined): DbEngineChoice | undefined {
 
 function parseDatabaseDriver(raw: string | undefined): DatabaseDriver | undefined {
   if (raw === undefined) return undefined;
-  const normalized = raw.toLowerCase() as DatabaseDriver;
-  if (!DB_DRIVERS.includes(normalized)) {
+  const normalized = raw.toLowerCase();
+  if (normalized === 'prisma') {
+    throw new Error(
+      'Prisma scaffolding has been removed. NetScript scaffolds Drizzle ORM v1 by default; use `netscript db adopt` to migrate an existing Prisma database.',
+    );
+  }
+  if (!(DB_DRIVERS as readonly string[]).includes(normalized)) {
     throw new Error(`--database-driver must be one of: ${DB_DRIVERS.join(', ')}`);
   }
-  return normalized;
+  return normalized as DatabaseDriver;
 }
 
 function parseEditor(raw: string | undefined): EditorChoice | undefined {
@@ -71,13 +70,11 @@ export function createMaintainerInitCommand(
     .option('--db <engine:string>', `Database engine (${DB_ENGINE_CHOICES.join(' | ')})`)
     .option(
       '--database-driver <driver:string>',
-      `Database driver (${
-        DB_DRIVERS.join(' | ')
-      }; drizzle supports postgres, mysql, mssql, sqlite, turso)`,
+      `Database driver (${DB_DRIVERS.join(' | ')})`,
     )
     .option('--service [enabled:boolean]', 'Scaffold an example oRPC service', { default: false })
     .option('--service-name <name:string>', 'Example service name')
-    .option('--model-name <name:string>', 'Prisma model name for the scaffolded CRUD surface')
+    .option('--model-name <name:string>', 'Domain model name for the scaffolded CRUD surface')
     .option('--service-port <port:number>', 'Example service port')
     .option('--cache [enabled:boolean]', 'Scaffold a shared cache resource')
     .option('--editor <editor:string>', `Editor config (${EDITOR_CHOICES.join(' | ')})`)

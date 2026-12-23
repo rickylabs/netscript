@@ -32,6 +32,7 @@ import {
   withPluginInstallRollback,
 } from '../../../../public/features/plugins/host/plugin-install-transaction.ts';
 import {
+  collectInstalledDatabaseSpaces,
   createDryRunInstallResult,
   createPluginOwnedPluginResult,
   persistPluginMetadata,
@@ -181,12 +182,13 @@ export async function installLocalPlugin(
           serviceReferences: plan.serviceReferences,
         };
 
-      const contributesSchemas =
-        resolvedPlugin?.descriptor.manifest.databaseRequirement === undefined ||
-        resolvedPlugin.descriptor.manifest.capabilities.hasDatabaseMigrations;
-      const packageFragments = resolvedPlugin && plan.dbDetection.requiresDb && contributesSchemas
+      const contributesSchemas = resolvedPlugin === undefined ||
+        resolvedPlugin.descriptor.manifest.capabilities.hasDatabaseMigrations === true;
+      const packageFragments = resolvedPlugin && plan.dbDetection.requiresDb &&
+          plan.dbDetection.targetEngine && contributesSchemas
         ? await resolvePluginSchemaFragments(
           resolvedPlugin,
+          plan.dbDetection.targetEngine,
           dependencies.fs,
           dependencies.packageFileFetcher,
         )
@@ -200,10 +202,10 @@ export async function installLocalPlugin(
           overwrite: plan.overwrite,
           packageFragments,
           schemaDeclared: resolvedPlugin !== undefined &&
-            requiresPackageSchemaFragments(resolvedPlugin) &&
-            resolvedPlugin.descriptor.manifest.capabilities.hasDatabaseMigrations,
+            requiresPackageSchemaFragments(resolvedPlugin),
         },
       );
+      const installedDatabaseSpaces = collectInstalledDatabaseSpaces(schemaCopies);
       await dependencies.workspaceMutator.ensureRootImportsForPluginKind(
         plan.projectRoot,
         plan.kind,
@@ -259,6 +261,7 @@ export async function installLocalPlugin(
       if (pluginOwned !== undefined && resolvedPlugin !== undefined) {
         await persistPluginMetadata(plan, resolvedPlugin, pluginOwned, dependencies.fs, {
           plugin: rendered.plugin,
+          databaseSpaces: installedDatabaseSpaces,
         });
       }
       const contributionWarnings = request.dryRun !== true

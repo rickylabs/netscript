@@ -68,8 +68,6 @@ export interface CompileResult {
   v8Flags?: string[];
   /** Whether `deno bundle --platform=deno` succeeded prior to `deno compile` */
   bundled?: boolean;
-  /** Prisma WASM engine identifiers retained after bundle tree-shaking */
-  wasmEngines?: string[];
   /** Effective deduplicated `--include` paths embedded into the binary */
   includedPaths?: string[];
 }

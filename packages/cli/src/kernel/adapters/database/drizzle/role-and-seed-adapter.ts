@@ -94,6 +94,95 @@ function quoteMysqlGrantDatabase(dbName: string): string {
     '`';
 }
 
+const FALLBACK_SAMPLE_DAY_OFFSETS = [
+  0,
+  0,
+  1,
+  2,
+  2,
+  2,
+  4,
+  5,
+  6,
+  6,
+  9,
+  10,
+  12,
+  12,
+  13,
+  16,
+  17,
+  17,
+  19,
+  20,
+  21,
+  21,
+  22,
+  25,
+  27,
+  29,
+  31,
+  33,
+  33,
+  36,
+  38,
+  40,
+  42,
+  45,
+  45,
+  48,
+  50,
+  54,
+  57,
+  59,
+] as const;
+
+function deriveFallbackModelName(tableName: string): string {
+  const raw = tableName.includes('__') ? tableName.split('__').at(-1) ?? tableName : tableName;
+  const parts = raw
+    .split(/[^A-Za-z0-9]+/)
+    .filter(Boolean)
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1));
+  if (parts.length === 0) return 'ExampleRecord';
+  const last = parts[parts.length - 1]!;
+  if (last.length > 3 && last.endsWith('ies')) {
+    parts[parts.length - 1] = `${last.slice(0, -3)}y`;
+  } else if (last.length > 1 && last.endsWith('s') && !last.endsWith('ss')) {
+    parts[parts.length - 1] = last.slice(0, -1);
+  }
+  return parts.join('');
+}
+
+function buildFallbackSampleRecords(
+  modelName = 'ExampleRecord',
+  anchor: Date = new Date(),
+): { readonly name: string; readonly status: 'active' | 'archived'; readonly createdAt: string }[] {
+  const names = [
+    'Launch checklist',
+    'Integration review',
+    'Workspace setup',
+    'Quarterly review',
+    'Support follow-up',
+    'Delivery preparation',
+    'Platform onboarding',
+    'Account review',
+  ] as const;
+  const instant = anchor.getTime();
+  const day = Date.UTC(anchor.getUTCFullYear(), anchor.getUTCMonth(), anchor.getUTCDate());
+  return FALLBACK_SAMPLE_DAY_OFFSETS.map((offset, index) => {
+    const status: 'active' | 'archived' = index % 3 === 2 ? 'archived' : 'active';
+    const minutes = 20 * 60 + 37 - (index % 6) * 93;
+    const createdAt = new Date(
+      Math.min(instant, day - offset * 86_400_000 + minutes * 60_000),
+    ).toISOString();
+    return {
+      name: index === 0 ? `Seed ${modelName}` : names[index % names.length]!,
+      status,
+      createdAt,
+    };
+  });
+}
+
 function parseMysqlVersionNum(rawVersion: string): number {
   const m = /^(\d+)\.(\d+)\.(\d+)/.exec(rawVersion.trim());
   if (!m) return 0;
@@ -310,14 +399,16 @@ export async function runWorkspaceSeed(
       childEnv[`ConnectionStrings__${options.target}`] = url;
       childEnv.NETSCRIPT_DB_TARGET = options.target;
       childEnv.NETSCRIPT_DB_AUTO_SEED = mode;
+      const handoffDir = resolve(options.workspaceDir, '..', '..', '.netscript');
+      const isFileBacked = engine === 'sqlite' ||
+        (engine === 'turso' && options.tursoMode !== 'External');
       const permFlags = [
         '--allow-net',
         '--allow-env',
         '--allow-read',
-        ...(engine === 'sqlite' || (engine === 'turso' && options.tursoMode !== 'External')
-          ? ['--allow-write']
-          : []),
+        ...(isFileBacked ? ['--allow-write'] : [`--allow-write=${handoffDir}`]),
         ...(engine === 'turso' && options.tursoMode !== 'External' ? ['--allow-ffi'] : []),
+        ...(engine === 'mssql' ? ['--allow-sys'] : []),
       ];
       const out = await new Deno.Command(Deno.execPath(), {
         args: ['run', ...permFlags, seedScript, '--mode', mode, '--target', options.target],
@@ -391,16 +482,16 @@ export async function runWorkspaceSeed(
         }
       }
 
-      const samples = [
-        { name: 'Primary example record', status: 'active' },
-        { name: 'Secondary example record', status: 'active' },
-        { name: 'Archived example record', status: 'archived' },
-      ];
+      const samples = buildFallbackSampleRecords(
+        deriveFallbackModelName(options.tableName),
+      ).toReversed();
       for (const sample of samples) {
         await d.execute(
           sql`INSERT INTO ${sql.raw(schemaQ)}.${
             sql.raw(tableQ)
-          } ("name", "status") VALUES (${sample.name}, ${sample.status})`,
+          } ("name", "status", "created_at") VALUES (${sample.name}, ${sample.status}, ${new Date(
+            sample.createdAt,
+          )})`,
         );
       }
       await d.execute(

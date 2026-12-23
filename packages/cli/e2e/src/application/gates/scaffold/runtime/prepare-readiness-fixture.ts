@@ -21,7 +21,7 @@ export { TEST_ONLY_GARNET_HEALTH_KEY, TEST_ONLY_POSTGRES_HEALTH_KEY };
 
 const RETURN_APPS_MARKER = '  return apps;';
 const FIXTURE_APP_IDENTIFIER_PREFIX = 'readiness_fixture_';
-const POSTGRES_REAL_HEALTH_KEY = 'postgres_listener';
+const POSTGRES_REAL_HEALTH_KEY = 'main_listener';
 const GARNET_REAL_HEALTH_KEY = 'garnet_resp';
 
 /**
@@ -47,7 +47,7 @@ export async function prepareReadinessFixture(
   await Deno.writeTextFile(
     registerInfrastructurePath,
     database === DATABASE.POSTGRES
-      ? await prepareCredentialFaultFixture(projectRoot, withListenerFaults)
+      ? await prepareCredentialFaultFixture(projectRoot, withListenerFaults, 'main')
       : withListenerFaults,
   );
 }
@@ -153,7 +153,7 @@ export function injectReadinessFixtureApps(
 function listenerInfrastructureReference(): string {
   return generateRegisterInfrastructure({
     databases: {
-      postgres: {
+      main: {
         Enabled: true,
         Engine: 'Postgres',
         Mode: 'Container',
@@ -167,7 +167,7 @@ function listenerInfrastructureReference(): string {
         Mode: 'Container',
       },
     },
-    primaryDatabase: 'postgres',
+    primaryDatabase: 'main',
     primaryCache: 'garnet',
   });
 }

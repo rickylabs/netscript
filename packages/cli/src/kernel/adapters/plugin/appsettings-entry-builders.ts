@@ -207,7 +207,7 @@ function applySagaStoreBackend(
   const mutable = entry as (PluginEntry | BackgroundProcessorEntry) & {
     Sagas?: {
       Store: { Backend: SagaStoreBackend };
-      Projection: { Backend: 'kv' | 'prisma' };
+      Projection: { Backend: SagaStoreBackend };
     };
   };
   mutable.Sagas = {

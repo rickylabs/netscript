@@ -34,13 +34,9 @@ export function generateRegisterInfrastructure(
     caches,
     primaryDatabase,
     primaryCache,
-    hasLegacyPrismaStudio = false,
   } = options;
   const cacheEntries = Object.entries(caches);
-  const dbResult = buildDatabaseRegistrationBlocks(
-    databases,
-    hasLegacyPrismaStudio,
-  );
+  const dbResult = buildDatabaseRegistrationBlocks(databases);
 
   const usesDenoKvContainer = cacheEntries.some(([, entry]) =>
     entry.Engine === 'DenoKv' &&

@@ -2,7 +2,6 @@
 
 import { resolve } from 'node:path';
 import { spawn } from 'node:child_process';
-import { existsSync } from 'node:fs';
 import { readFile, rm, writeFile } from 'node:fs/promises';
 import process from 'node:process';
 import {
@@ -24,8 +23,7 @@ interface DbCliTarget {
   readonly resource: InfrastructureContext['primaryDatabase'];
 }
 
-type PrismaDbCliOperation = 'migrate' | 'seed' | 'reset';
-type DrizzleDbCliOperation =
+type DbCliOperation =
   | 'plan'
   | 'generate'
   | 'migrate'
@@ -35,8 +33,6 @@ type DrizzleDbCliOperation =
   | 'reset'
   | 'pull'
   | 'doctor';
-type DbCliOperation = PrismaDbCliOperation | DrizzleDbCliOperation;
-type DbCliTaskOperation = DbCliOperation | 'deploy';
 
 interface DbCliCommand {
   readonly name: DbCliOperation;
@@ -54,12 +50,6 @@ interface DbCliResultRecord extends DbCliCommandResult {
   readonly actionableStdout: readonly string[];
 }
 
-const PRISMA_DB_CLI_COMMANDS: readonly DbCliCommand[] = [
-  { name: 'migrate', displayName: 'Migrate database', iconName: 'DatabaseArrowUp' },
-  { name: 'seed', displayName: 'Seed database', iconName: 'DatabaseArrowDown' },
-  { name: 'reset', displayName: 'Reset database', iconName: 'DatabaseLightning' },
-];
-
 const DRIZZLE_DB_CLI_COMMANDS: readonly DbCliCommand[] = [
   { name: 'plan', displayName: 'Plan migrations', iconName: 'DocumentSearch' },
   { name: 'generate', displayName: 'Generate migrations', iconName: 'DocumentAdd' },
@@ -76,15 +66,6 @@ const DB_CLI_MODE_EXCLUDE_FROM_MCP = true;
 const DEFAULT_COMMAND_TIMEOUT_SECONDS = 300;
 const RESOURCE_RESULT_GRACE_MS = 30_000;
 const RESOURCE_RESULT_POLL_MS = 100;
-
-function isDrizzleWorkspace(workdir: string): boolean {
-  return existsSync(resolve(workdir, 'drizzle.config.ts'));
-}
-
-function dbTaskOperation(operation: DbCliOperation, drizzle: boolean): DbCliTaskOperation {
-  if (drizzle) return operation;
-  return operation === 'migrate' ? 'deploy' : operation;
-}
 
 function resolveSqliteTargetUrl(appHostDir: string, target: DbCliTarget): string {
   return target.dataPath ? resolve(appHostDir, target.dataPath) : `file:./${target.databaseName}`;
@@ -108,8 +89,6 @@ export async function tryHandleDbCliMode(
   const targets = resolveTargets(appHostDir, infrastructure);
 
   for (const target of targets) {
-    const drizzle = isDrizzleWorkspace(target.workdir);
-    const commands = drizzle ? DRIZZLE_DB_CLI_COMMANDS : PRISMA_DB_CLI_COMMANDS;
     const runnerPath = resolve(appHostDir, 'aspire', '.helpers', 'run-tool.mts');
     const requestPath = resolve(
       appHostDir,
@@ -164,7 +143,7 @@ export async function tryHandleDbCliMode(
 
     await resource.withExplicitStart();
 
-    for (const command of commands) {
+    for (const command of DRIZZLE_DB_CLI_COMMANDS) {
       await resource.withCommand(
         command.name,
         command.displayName,
@@ -193,7 +172,6 @@ export async function tryHandleDbCliMode(
                 target,
                 command.name,
                 timeoutSeconds,
-                drizzle,
               );
             }
             let databaseUrl = resolveSqliteTargetUrl(appHostDir, target);
@@ -214,7 +192,6 @@ export async function tryHandleDbCliMode(
               command.name,
               databaseUrl,
               timeoutSeconds,
-              drizzle,
             );
           } catch (error) {
             return {
@@ -262,7 +239,6 @@ async function executeDbCliResource(
   target: DbCliTarget,
   operation: DbCliOperation,
   timeoutSeconds: number,
-  drizzle: boolean,
 ): Promise<DbCliCommandResult> {
   const aspireDir = resolve(appHostDir, 'aspire');
   const appHostPath = resolve(aspireDir, 'apphost.mts');
@@ -282,11 +258,16 @@ async function executeDbCliResource(
   await writeFile(
     requestPath,
     JSON.stringify({
-      NETSCRIPT_DB_DRIVER: drizzle ? 'drizzle' : 'prisma',
+      NETSCRIPT_DB_DRIVER: 'drizzle',
       NETSCRIPT_DB_OPERATION: operation,
-      NETSCRIPT_PRISMA_OPERATION: operation,
-      NETSCRIPT_PRISMA_TASK_OPERATION: dbTaskOperation(operation, drizzle),
-      NETSCRIPT_PRISMA_TARGET: target.configKey,
+      NETSCRIPT_DB_TASK_OPERATION: operation,
+      NETSCRIPT_DB_TARGET: target.configKey,
+      ...(process.env.NETSCRIPT_DB_MIGRATION_NAME
+        ? { NETSCRIPT_DB_MIGRATION_NAME: process.env.NETSCRIPT_DB_MIGRATION_NAME }
+        : {}),
+      ...(process.env.NETSCRIPT_DB_SPACE
+        ? { NETSCRIPT_DB_SPACE: process.env.NETSCRIPT_DB_SPACE }
+        : {}),
       ASPIRE_CLI_START_TIMEOUT: String(timeoutSeconds),
       NETSCRIPT_DB_RESULT_FILE: resultPath,
     }),
@@ -336,7 +317,6 @@ async function executeDbTool(
   operation: DbCliOperation,
   databaseUrl: string,
   timeoutSeconds: number,
-  drizzle: boolean,
 ): Promise<DbCliCommandResult> {
   const runnerPath = resolve(appHostDir, 'aspire', '.helpers', 'run-tool.mts');
   const errorFile = resolve(
@@ -344,9 +324,7 @@ async function executeDbTool(
     'aspire',
     `.netscript-db-${target.configKey}-${operation}.error`,
   );
-  const taskName = drizzle
-    ? `db:${operation}`
-    : `db:${dbTaskOperation(operation, false)}:${target.taskSuffix}`;
+  const taskName = `db:${operation}`;
   const child = spawn(
     'deno',
     [
@@ -365,10 +343,10 @@ async function executeDbTool(
         DATABASE_URL: databaseUrl,
         [target.envKey]: databaseUrl,
         [`ConnectionStrings__${target.configKey}`]: databaseUrl,
-        NETSCRIPT_DB_DRIVER: drizzle ? 'drizzle' : 'prisma',
+        NETSCRIPT_DB_DRIVER: 'drizzle',
         NETSCRIPT_DB_OPERATION: operation,
-        NETSCRIPT_PRISMA_OPERATION: operation,
-        NETSCRIPT_PRISMA_TARGET: target.configKey,
+        NETSCRIPT_DB_TASK_OPERATION: operation,
+        NETSCRIPT_DB_TARGET: target.configKey,
       },
       stdio: 'inherit',
     },

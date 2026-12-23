@@ -5,7 +5,7 @@ import { StringTemplateAdapter } from '../scaffold/template-adapter.ts';
 import { renderTemplateAssetSync } from '../templates/template-asset.ts';
 import { TEMPLATE_KEYS } from '../../assets/manifest.ts';
 import { DatabaseScaffolder } from './scaffolder.ts';
-import { generateDatabaseSeed } from '../../templates/database/generate-database-seed.ts';
+import { generateDrizzleSeedScript } from '../../templates/drizzle/generate-drizzle-scripts.ts';
 
 const moduleUrl = (source: string) => `data:application/typescript,${encodeURIComponent(source)}`;
 const sampleSource = renderTemplateAssetSync(TEMPLATE_KEYS.serviceSampleRecords, {
@@ -47,44 +47,100 @@ Deno.test('shared sample has forty deterministic neutral rows across sixty UTC d
   );
 });
 
-Deno.test('emitted seed populates an empty table, preserves edits on rerun and disconnects on error', async () => {
-  const databaseUrl = moduleUrl(`
-    export const rows = new Map<number, {name: string}>();
-    export let disconnects = 0;
+Deno.test('emitted Drizzle seed populates an empty table, preserves edits on rerun and closes on error', async () => {
+  const adapterStubUrl = moduleUrl(`
+    export const rows = new Map<number, { name: string; status: string; createdAt: string }>();
+    export const appliedSeeds = new Set<string>();
+    export let closes = 0;
     let serial: Promise<unknown> = Promise.resolve();
     export let fail = false;
     export function setFail(value = true) { fail = value; }
-    export const db = {
-      getClient: async () => ({ $transaction: (run: (tx: unknown) => Promise<number>) => serial = serial.catch(() => {}).then(() => {
-        if (fail) throw new Error('database failure');
-        return run({ shipment: {
-          count: async () => rows.size,
-          createMany: async ({data}: {data: {name: string}[]}) => {
-            for (const row of data) rows.set(rows.size + 1, row);
-            return { count: data.length };
-          }
-        } });
-      })}),
-      disconnect: async () => { disconnects++; },
-    };`);
-  const database = await import(databaseUrl);
-  const source = generateDatabaseSeed({ modelName: 'Shipment' }).replace(
-    "'../mod.ts'",
-    JSON.stringify(databaseUrl),
-  ).replace("'@std/path'", JSON.stringify(import.meta.resolve('@std/path')))
-    .replace('if (import.meta.main) {', 'export async function runSeed() {');
+    export function sqlite(_opts: unknown) { return {}; }
+    export function fromAspire(_target: string) { return () => 'file:./memory.db'; }
+    export function defineDatabase(_opts: unknown) {
+      return {
+        connect: async () => ({
+          spaces: {
+            app: {
+              execute: (run: (d: unknown) => Promise<unknown>) =>
+                serial = serial.catch(() => {}).then(() => {
+                  if (fail) throw new Error('database failure');
+                  const d = {
+                    run: async (query: { _sql?: string; _seedId?: string }) => {
+                      if (query?._seedId) appliedSeeds.add(query._seedId);
+                    },
+                    all: async (query: { _kind?: string }) => {
+                      if (query?._kind === 'check_seed') {
+                        return appliedSeeds.has('0001_initial_records') ? [{ ok: 1 }] : [];
+                      }
+                      if (query?._kind === 'check_empty') {
+                        return rows.size > 0 ? [{ ok: 1 }] : [];
+                      }
+                      return [];
+                    },
+                    insert: (_table: unknown) => ({
+                      values: async (batch: Array<{ name: string; status: string; createdAt: string }>) => {
+                        for (const item of batch) rows.set(rows.size + 1, { ...item });
+                      },
+                    }),
+                  };
+                  return run(d);
+                }),
+            },
+          },
+          close: async () => { closes++; },
+        }),
+      };
+    }
+  `);
+  const sqlStubUrl = moduleUrl(`
+    export function sql(strings: TemplateStringsArray, ...values: unknown[]) {
+      const joined = strings.join('?');
+      if (joined.includes('SELECT 1 AS ok FROM') && joined.includes('__ns_seeds')) {
+        return { _kind: 'check_seed' };
+      }
+      if (joined.includes('INSERT OR IGNORE INTO') && joined.includes('__ns_seeds')) {
+        return { _seedId: String(values[0] ?? '0001_initial_records') };
+      }
+      return { _sql: joined };
+    }
+    sql.raw = (raw: string) => {
+      if (raw.includes('SELECT 1 AS ok FROM')) return { _kind: 'check_empty' };
+      return { _sql: raw };
+    };
+  `);
+  const schemaStubUrl = moduleUrl(`export const shipments = { _name: 'shipments' };`);
+  const spaceStubUrl = moduleUrl(`export const appSpace = { id: 'app' };`);
+
+  const adapterStub = await import(adapterStubUrl);
+  const source = generateDrizzleSeedScript({
+    engine: 'sqlite',
+    configKey: 'main',
+    modelName: 'Shipment',
+    tableName: 'shipments',
+  })
+    .replace("'@std/path'", JSON.stringify(import.meta.resolve('@std/path')))
+    .replace("'drizzle-orm'", JSON.stringify(sqlStubUrl))
+    .replace("'@netscript/database-drizzle-sqlite'", JSON.stringify(adapterStubUrl))
+    .replace("'../spaces/app/schema.ts'", JSON.stringify(schemaStubUrl))
+    .replace("'../spaces/app/space.ts'", JSON.stringify(spaceStubUrl));
+
   const fixture = await Deno.makeTempDir();
   const marker = new URL(`file://${fixture}/.netscript/sample-seed.json`);
-  // Keep the actual emitted location: the handoff must resolve at the workspace root.
   const emitted = new URL(`file://${fixture}/database/sqlite/scripts/seed.ts`);
   await Deno.mkdir(new URL('./', emitted), { recursive: true });
   await Deno.writeTextFile(emitted, source);
   const { runSeed } = await import(emitted.href);
   try {
-    database.setFail();
-    await assertRejects(runSeed, Error, 'database failure');
+    adapterStub.setFail();
+    await assertRejects(
+      () => runSeed({ mode: 'manual', connectionUrl: 'file:./test.db' }),
+      Error,
+      'database failure',
+    );
     await assertRejects(() => Deno.readTextFile(marker), Deno.errors.NotFound);
-    database.setFail(false);
+    adapterStub.setFail(false);
+
     // An interrupted private candidate is not a published request.
     await Deno.mkdir(new URL('./', marker), { recursive: true });
     await Deno.writeTextFile(new URL('sample-seed.interrupted.tmp', marker), '{');
@@ -103,43 +159,61 @@ Deno.test('emitted seed populates an empty table, preserves edits on rerun and d
       }
     })();
     try {
-      await Promise.all(Array.from({ length: 8 }, () => runSeed()));
+      await Promise.all(
+        Array.from(
+          { length: 8 },
+          () => runSeed({ mode: 'manual', connectionUrl: 'file:./test.db' }),
+        ),
+      );
     } finally {
       seeding = false;
       await reader;
     }
-    assertEquals(database.rows.size, 40);
+    assertEquals(adapterStub.rows.size, 40);
     const seedRequest = await Deno.readTextFile(marker);
     assertEquals(JSON.parse(seedRequest).version, 1);
     assert(observed.every((id) => id === JSON.parse(seedRequest).seedId));
     // Fresh auto-increment IDs preserve chronology, so the default descending CRUD page is recent.
-    const inserted = [...database.rows.values()];
+    const inserted = [...adapterStub.rows.values()];
     assertEquals(inserted[0].name, 'Account review');
     assertEquals(inserted.at(-1).name, 'Seed Shipment');
-    database.rows.get(40).name = 'Owner edited this';
-    await runSeed();
-    assertEquals(database.rows.size, 40);
-    assertEquals(database.rows.get(40).name, 'Owner edited this');
-    assertEquals(database.disconnects, 10);
-    await Promise.all(Array.from({ length: 8 }, () => runSeed()));
+    adapterStub.rows.get(40).name = 'Owner edited this';
+    await runSeed({ mode: 'manual', connectionUrl: 'file:./test.db' });
+    assertEquals(adapterStub.rows.size, 40);
+    assertEquals(adapterStub.rows.get(40).name, 'Owner edited this');
+    assertEquals(adapterStub.closes, 10);
+    await Promise.all(
+      Array.from({ length: 8 }, () => runSeed({ mode: 'manual', connectionUrl: 'file:./test.db' })),
+    );
     assertEquals(await Deno.readTextFile(marker), seedRequest);
-    assertEquals(database.disconnects, 18);
-    database.setFail();
-    await assertRejects(runSeed, Error, 'database failure');
-    assertEquals(database.disconnects, 19);
+    assertEquals(adapterStub.closes, 18);
+    adapterStub.setFail();
+    await assertRejects(
+      () => runSeed({ mode: 'manual', connectionUrl: 'file:./test.db' }),
+      Error,
+      'database failure',
+    );
+    assertEquals(adapterStub.closes, 19);
     assertEquals(await Deno.readTextFile(marker), seedRequest);
-    database.setFail(false);
+    adapterStub.setFail(false);
     await Deno.writeTextFile(marker, '{');
-    await assertRejects(runSeed, SyntaxError);
+    await assertRejects(
+      () => runSeed({ mode: 'manual', connectionUrl: 'file:./test.db' }),
+      SyntaxError,
+    );
     await Deno.writeTextFile(marker, JSON.stringify({ version: 1, seedId: 'corrupt' }));
-    await assertRejects(runSeed, Error, 'Invalid sample seed handoff');
+    await assertRejects(
+      () => runSeed({ mode: 'manual', connectionUrl: 'file:./test.db' }),
+      Error,
+      'Invalid sample seed handoff',
+    );
   } finally {
     await Deno.remove(fixture, { recursive: true });
   }
 });
 
-for (const engine of ['postgres', 'mysql', 'sqlite', 'mssql'] as const) {
-  Deno.test(`${engine} generates the neutral portable model, placeholder contract and idempotent model-named seed`, async () => {
+for (const engine of ['postgres', 'mysql', 'sqlite', 'turso', 'mssql'] as const) {
+  Deno.test(`${engine} generates the neutral portable Drizzle space, DTO contract and idempotent model-named seed`, async () => {
     const fs = new MemoryFileSystemAdapter();
     const adapter = new StringTemplateAdapter(fs);
     const scaffolder = new DatabaseScaffolder(new Scaffolder(adapter, fs), fs, adapter);
@@ -150,30 +224,33 @@ for (const engine of ['postgres', 'mysql', 'sqlite', 'mssql'] as const) {
       modelName: 'Shipment',
       importMode: 'jsr',
     });
-    const schema = await fs.readFile(`/project/database/${engine}/schema/schema.prisma`);
-    for (
-      const field of ['id', 'name', 'status', 'createdAt']
-    ) assert(new RegExp(`\\b${field}\\s+(?:String|Int|DateTime)\\b`).test(schema), field);
+    const schema = await fs.readFile(`/project/database/${engine}/spaces/app/schema.ts`);
+    for (const column of ['id', 'name', 'status', 'created_at']) {
+      assert(schema.includes(`'${column}'`), `${engine} schema omitted ${column}`);
+    }
     assert(!/amount|currency|ownerName|reference|updatedAt/.test(schema));
-    const zod = await fs.readFile(`/project/database/${engine}/schema/.generated/zod/crud.ts`);
-    const zodUrl = moduleUrl(zod.replace("'zod'", JSON.stringify(import.meta.resolve('zod'))));
-    const { ShipmentSchema, ShipmentCreateInput } = await import(zodUrl);
+    const dto = await fs.readFile(`/project/database/${engine}/spaces/app/dto.ts`);
+    assert(!dto.includes('drizzle-orm'));
+    const dtoUrl = moduleUrl(dto.replace("'zod'", JSON.stringify(import.meta.resolve('zod'))));
+    const { ShipmentSchema, ShipmentCreateInput } = await import(dtoUrl);
     const sample = { ...createSampleRecords(anchor)[0], id: 1 };
     assertEquals(ShipmentSchema.parse(sample).name, 'Seed Shipment');
     assertEquals(ShipmentCreateInput.parse({ name: 'New record' }), { name: 'New record' });
     const seed = await fs.readFile(`/project/database/${engine}/scripts/seed.ts`);
-    assert(seed.includes('tx.shipment.createMany('));
+    assert(seed.includes('d.insert(appSchema.shipments).values('));
+    assert(seed.includes('Seed Shipment'));
     const markerUrl = new URL(
       '../../../.netscript/sample-seed.json',
       `file:///project/database/${engine}/scripts/seed.ts`,
     );
     assertEquals(markerUrl.href, 'file:///project/.netscript/sample-seed.json');
-    // Execute the real generated service contract with this engine's placeholder schema.
+
+    // Execute the real generated service contract with this engine's Drizzle DTO schema.
     const contractSource = renderTemplateAssetSync(TEMPLATE_KEYS.serviceContract, {
       serviceName: 'shipments',
       modelName: 'Shipment',
     })
-      .replace("'@database/zod'", JSON.stringify(zodUrl))
+      .replace("'@database/zod'", JSON.stringify(dtoUrl))
       .replace("'zod'", JSON.stringify(import.meta.resolve('zod')))
       .replace("'@orpc/server'", JSON.stringify(orpcServerSpecifier))
       .replace(
@@ -201,8 +278,7 @@ for (const engine of ['postgres', 'mysql', 'sqlite', 'mssql'] as const) {
       contract.ShipmentsShipmentCreateInputSchemaV1.safeParse({
         name: 'New record',
         status: 'invalid',
-      })
-        .success,
+      }).success,
       false,
     );
     const listSchema = contract.ShipmentsCrudContractV1.list['~orpc'].inputSchemas?.[0];

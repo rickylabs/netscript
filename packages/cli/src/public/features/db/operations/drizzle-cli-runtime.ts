@@ -237,6 +237,7 @@ export async function executeDrizzleCliVerb(options: {
       operation: options.verb as DbOperation,
       target: resolvedTarget,
       migrationName: options.migrationName,
+      spaceId: options.spaceId,
       interactive: false,
       projectRoot: resolve(options.projectRoot),
     });

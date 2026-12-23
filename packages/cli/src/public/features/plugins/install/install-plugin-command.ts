@@ -40,7 +40,7 @@ export function createPluginInstallCommand(
     .option('--plugin-refs <refs:string>', 'Comma-separated plugin references')
     .option('--db <engine:string>', 'Database engine or config key to provision or target')
     .option('--no-db', 'Skip database provisioning and DB wiring')
-    .option('--saga-store-backend <backend:string>', 'Saga durable store backend: kv or prisma')
+    .option('--saga-store-backend <backend:string>', 'Saga durable store backend: kv or database')
     .option('--samples', 'Scaffold plugin sample files', { default: true })
     .option('--no-samples', 'Skip plugin sample files')
     .option('--mcp', 'Scaffold the AI SkillLoaderPort-backed MCP tool', { default: false })
@@ -115,9 +115,14 @@ export function createPluginInstallCommand(
     });
 }
 
-function parseSagaStoreBackendOption(value: string | undefined): 'kv' | 'prisma' | undefined {
+function parseSagaStoreBackendOption(value: string | undefined): 'kv' | 'database' | undefined {
   if (value === undefined) return undefined;
   const normalized = value.trim().toLowerCase();
-  if (normalized === 'kv' || normalized === 'prisma') return normalized;
-  throw new Error(`Invalid --saga-store-backend "${value}". Expected kv or prisma.`);
+  if (normalized === 'kv' || normalized === 'database') return normalized;
+  if (normalized === 'prisma') {
+    throw new Error(
+      'Invalid --saga-store-backend "prisma". Prisma saga stores have been removed; use --saga-store-backend database instead.',
+    );
+  }
+  throw new Error(`Invalid --saga-store-backend "${value}". Expected kv or database.`);
 }

@@ -67,7 +67,7 @@ describe('generateRegisterBackground', () => {
     assertStringIncludes(output, 'backgroundProcessors.set("workers"');
   });
 
-  it('emits SQLite FFI exactly once for background processors', () => {
+  it('never injects --allow-ffi for Drizzle SQLite background processors while preserving explicit FFI', () => {
     const output = generateRegisterBackground({
       ...emptyOptions,
       processors: { workers: fixtures.MINIMAL_BACKGROUND },
@@ -84,7 +84,7 @@ describe('generateRegisterBackground', () => {
       databaseEngine: 'Sqlite',
     });
 
-    assertEquals(output.match(/--allow-ffi/g)?.length, 1);
+    assertEquals(output.match(/--allow-ffi/g)?.length ?? 0, 0);
     assertEquals(explicitOutput.match(/--allow-ffi/g)?.length, 1);
   });
 
@@ -245,7 +245,7 @@ describe('generateRegisterBackground', () => {
   it('should pass saga store backend appsettings to background env', () => {
     const sagaProcessor = {
       ...fixtures.MINIMAL_BACKGROUND,
-      Sagas: { Store: { Backend: 'prisma' }, Projection: { Backend: 'none' } },
+      Sagas: { Store: { Backend: 'database' }, Projection: { Backend: 'none' } },
     } as BackgroundProcessorEntry;
     const output = generateRegisterBackground({
       ...emptyOptions,
@@ -253,7 +253,7 @@ describe('generateRegisterBackground', () => {
     });
     assertStringIncludes(
       output,
-      'bg_0.withEnvironment(\'NETSCRIPT_SAGA_STORE\', "prisma")',
+      'bg_0.withEnvironment(\'NETSCRIPT_SAGA_STORE\', "database")',
     );
     assertStringIncludes(output, 'bg_0.withEnvironment(\'NETSCRIPT_SAGA_PROJECTION\', "none")');
   });

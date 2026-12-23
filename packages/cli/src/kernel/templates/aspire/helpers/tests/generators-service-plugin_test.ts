@@ -153,7 +153,7 @@ describe('generateRegisterServices', () => {
     assertStringIncludes(output, "'--watch-hmr'");
   });
 
-  it('should emit FFI permission only for SQLite-backed service commands', () => {
+  it('never injects --allow-ffi for Drizzle SQLite or server engines', () => {
     const engines = [undefined, 'Postgres', 'Mysql', 'Mssql', 'Sqlite'] as const;
 
     for (const databaseEngine of engines) {
@@ -166,13 +166,13 @@ describe('generateRegisterServices', () => {
 
       assertEquals(
         emittedFfiPermissions,
-        databaseEngine === 'Sqlite' ? 1 : 0,
+        0,
         `${databaseEngine ?? 'none'} service permission set`,
       );
     }
   });
 
-  it('should preserve explicit service permissions while requiring SQLite FFI once', () => {
+  it('should preserve explicit service permissions without duplicating FFI', () => {
     const output = generateRegisterServices({
       ...emptyOptions,
       services: {
@@ -352,7 +352,7 @@ describe('generateRegisterPlugins', () => {
     assertStringIncludes(output, 'plugins.set("auth"');
   });
 
-  it('emits SQLite FFI exactly once for plugin services', () => {
+  it('never injects --allow-ffi for Drizzle SQLite plugin services while preserving explicit FFI', () => {
     const output = generateRegisterPlugins({
       ...emptyOptions,
       plugins: { auth: fixtures.MINIMAL_PLUGIN },
@@ -369,7 +369,7 @@ describe('generateRegisterPlugins', () => {
       databaseEngine: 'Sqlite',
     });
 
-    assertEquals(output.match(/--allow-ffi/g)?.length, 1);
+    assertEquals(output.match(/--allow-ffi/g)?.length ?? 0, 0);
     assertEquals(explicitOutput.match(/--allow-ffi/g)?.length, 1);
   });
 
@@ -527,7 +527,7 @@ describe('generateRegisterPlugins', () => {
   it('should pass saga store backend appsettings to plugin env', () => {
     const sagaPlugin = {
       ...fixtures.MINIMAL_PLUGIN,
-      Sagas: { Store: { Backend: 'prisma' }, Projection: { Backend: 'none' } },
+      Sagas: { Store: { Backend: 'database' }, Projection: { Backend: 'none' } },
     } as PluginEntry;
     const output = generateRegisterPlugins({
       ...emptyOptions,
@@ -535,7 +535,7 @@ describe('generateRegisterPlugins', () => {
     });
     assertStringIncludes(
       output,
-      'resource.withEnvironment(\'NETSCRIPT_SAGA_STORE\', "prisma")',
+      'resource.withEnvironment(\'NETSCRIPT_SAGA_STORE\', "database")',
     );
     assertStringIncludes(output, 'resource.withEnvironment(\'NETSCRIPT_SAGA_PROJECTION\', "none")');
   });

@@ -85,7 +85,7 @@ Deno.test('runtime preserves the AppHost after typed migrate and refreshes backg
   if (gate?.kind !== 'command') throw new Error('Expected a command gate.');
   const command = gate.command(s8RuntimeContext());
 
-  assertEquals(command.at(-1), DATABASE.POSTGRES);
+  assertEquals(command.at(-1), ASPIRE_RESOURCE.MAIN);
   assertEquals(command[3].includes('`${database}-cli`'), true);
   assertEquals(command[3].includes('"migrate", "--timeout", "60"'), true);
   // #1720: a background processor started before the migration never runs the health-check
@@ -232,7 +232,7 @@ Deno.test('runtime aspire start gate captures detached endpoint metadata', () =>
   assertEquals(command.includes('capture'), true);
   assertEquals(command.includes('/workspace/app/aspire/apphost.mts'), true);
   assertEquals(command.includes('/workspace/app'), true);
-  assertEquals(command.at(-2)?.includes('postgres'), true);
+  assertEquals(command.at(-2)?.includes('main'), true);
   assertEquals(command.at(-1), '300');
 });
 
@@ -248,7 +248,7 @@ Deno.test('database allocation gates pass the scoped database resource to event 
     if (gate?.kind !== 'command') throw new Error(`Expected ${gateId} command gate.`);
     const command = gate.command(s8RuntimeContext());
     assertEquals(command.at(-2), label);
-    assertEquals(command.at(-1), ASPIRE_RESOURCE.POSTGRES);
+    assertEquals(command.at(-1), ASPIRE_RESOURCE.MAIN);
   }
 });
 
@@ -299,7 +299,7 @@ Deno.test('live DB endpoint gate reads the detached dashboard metadata path', ()
     '/repo/packages/cli/e2e/src/application/gates/scaffold/verify-live-db-endpoint.ts',
     '/workspace/app/aspire/apphost.mts',
     '/workspace/app',
-    'postgres',
+    'main',
   ]);
 });
 
@@ -452,10 +452,10 @@ Deno.test('island hydration gate runs the fail-closed headless browser probe', (
   assertEquals(gate.skip, undefined);
 });
 
-Deno.test('runtime gates wait for postgres resource by default', () => {
+Deno.test('runtime gates wait for main database resource by default', () => {
   const gateIds = createRuntimeGates().map((entry) => entry.id);
 
-  assertEquals(gateIds.includes(GATE.RUNTIME_WAIT_POSTGRES), true);
+  assertEquals(gateIds.includes(GATE.RUNTIME_WAIT_MAIN), true);
   assertEquals(gateIds.includes(GATE.RUNTIME_WAIT_MYSQL), false);
 });
 
@@ -717,16 +717,17 @@ Deno.test('AI chat route gate captures generated registry import failures', () =
   assertEquals(gate.failureHint?.includes('captured stderr'), true);
 });
 
-Deno.test('runtime gates wait for mysql resource when mysql is selected', () => {
+Deno.test('runtime gates wait for main database resource when mysql is selected', () => {
   const gateIds = createRuntimeGates(DATABASE.MYSQL).map((entry) => entry.id);
 
+  assertEquals(gateIds.includes(GATE.RUNTIME_WAIT_MAIN), true);
   assertEquals(gateIds.includes(GATE.RUNTIME_WAIT_POSTGRES), false);
-  assertEquals(gateIds.includes(GATE.RUNTIME_WAIT_MYSQL), true);
 });
 
 Deno.test('runtime gates skip database resource wait for sqlite', () => {
   const gateIds = createRuntimeGates(DATABASE.SQLITE).map((entry) => entry.id);
 
+  assertEquals(gateIds.includes(GATE.RUNTIME_WAIT_MAIN), false);
   assertEquals(gateIds.includes(GATE.RUNTIME_WAIT_POSTGRES), false);
   assertEquals(gateIds.includes(GATE.RUNTIME_WAIT_MYSQL), false);
   assertEquals(gateIds.includes(GATE.RUNTIME_WAIT_MSSQL), false);
@@ -767,18 +768,18 @@ Deno.test('runtime service health gate asserts only the selected sqlite adapter'
   assertEquals(command[2].includes('database:${expectedDatabase}'), true);
 });
 
-Deno.test('runtime gates wait for mssql resource with extended timeout when mssql is selected', () => {
+Deno.test('runtime gates wait for main database resource with extended timeout when mssql is selected', () => {
   const gateIds = createRuntimeGates(DATABASE.MSSQL).map((entry) => entry.id);
 
+  assertEquals(gateIds.includes(GATE.RUNTIME_WAIT_MAIN), true);
   assertEquals(gateIds.includes(GATE.RUNTIME_WAIT_POSTGRES), false);
   assertEquals(gateIds.includes(GATE.RUNTIME_WAIT_MYSQL), false);
-  assertEquals(gateIds.includes(GATE.RUNTIME_WAIT_MSSQL), true);
 
   const gate = createRuntimeGates(DATABASE.MSSQL).find((entry) =>
-    entry.id === GATE.RUNTIME_WAIT_MSSQL
+    entry.id === GATE.RUNTIME_WAIT_MAIN
   );
   if (gate?.kind !== 'command') {
-    throw new Error('Expected mssql wait gate to be a command gate.');
+    throw new Error('Expected main database wait gate to be a command gate.');
   }
 
   assertEquals(
@@ -796,8 +797,8 @@ Deno.test('runtime gates wait for mssql resource with extended timeout when mssq
       '/repo/packages/cli/e2e/src/application/gates/scaffold/runtime/evidence/describe-follow.ts',
       'assert',
       '/workspace/app/.netscript/e2e/aspire-describe.ndjson',
-      'mssql',
-      'mssql_listener',
+      'main',
+      'main_listener',
     ],
   );
 
@@ -849,6 +850,6 @@ Deno.test('runtime describe refreshes convergence evidence after database restar
   ]);
   assertEquals(command.at(-4), '/workspace/app/aspire/apphost.mts');
   assertEquals(command.at(-3), '/workspace/app/.netscript/e2e/aspire-describe.ndjson');
-  assertEquals(command.at(-2)?.includes('mssql'), true);
+  assertEquals(command.at(-2)?.includes('main'), true);
   assertEquals(command.at(-1), '600');
 });

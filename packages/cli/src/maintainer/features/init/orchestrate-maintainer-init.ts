@@ -37,7 +37,7 @@ export interface MaintainerInitRequest {
   readonly noAspire: boolean;
   /** Optional database engine selection. */
   readonly dbEngine?: DbEngineChoice;
-  /** Optional database driver family (`prisma` default; `drizzle` for PostgreSQL 18). */
+  /** Optional database driver family (`drizzle`). */
   readonly databaseDriver?: DatabaseDriver;
   /** Whether to scaffold a shared cache resource. */
   readonly cache?: boolean;
@@ -45,7 +45,7 @@ export interface MaintainerInitRequest {
   readonly includeExampleService?: boolean;
   /** Example service name override. */
   readonly serviceName?: string;
-  /** Prisma model name override. */
+  /** Domain model name override. */
   readonly modelName?: string;
   /** Example service port override. */
   readonly servicePort?: number;

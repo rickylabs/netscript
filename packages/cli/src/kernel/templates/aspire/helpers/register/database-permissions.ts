@@ -6,7 +6,7 @@ import type { DatabaseDriver } from '../../../../domain/db-engine.ts';
 export interface DatabasePermissionOptions {
   /** Provisioning mode for the target database (`Local`, `Sync`, `External`, `Container`). */
   readonly mode?: DatabaseEntry['Mode'];
-  /** Active database driver family (`'prisma'` vs `'drizzle'`). */
+  /** Active database driver family (`'drizzle'`). */
   readonly driver?: DatabaseDriver;
   /** Scoped write directories required for file-backed SQLite / Turso targets. */
   readonly writePaths?: readonly string[];
@@ -42,10 +42,9 @@ export function resolveDatabaseWritePaths(
 }
 
 /**
- * Adds permissions required by the selected database engine, mode, and driver without duplicates.
+ * Adds permissions required by the selected database engine and mode without duplicates.
  *
- * - Legacy Prisma SQLite (`Engine === 'Sqlite' && driver !== 'drizzle'`): grants `--allow-ffi`.
- * - Drizzle SQLite (`Engine === 'Sqlite' && driver === 'drizzle'`): zero `--allow-ffi` (`node:sqlite`).
+ * - Drizzle SQLite (`Engine === 'Sqlite'`): zero `--allow-ffi` (`node:sqlite`).
  * - Turso `Local` / `Sync`: grants `--allow-ffi` (native `@tursodatabase/database` / `@tursodatabase/sync`).
  * - Turso `External`: zero `--allow-ffi` (`@tursodatabase/serverless` over HTTP).
  * - File-backed SQLite and Turso (`Local` / `Sync`) targets append scoped `--allow-write=<dir>`
@@ -61,8 +60,7 @@ export function withDatabasePermissions(
 
   const extras: string[] = [];
 
-  const needsFfi = (databaseEngine === 'Sqlite' && options?.driver !== 'drizzle') ||
-    (databaseEngine === 'Turso' && options?.mode !== 'External');
+  const needsFfi = databaseEngine === 'Turso' && options?.mode !== 'External';
   if (needsFfi && !permissions.includes('--allow-ffi')) {
     extras.push('--allow-ffi');
   }

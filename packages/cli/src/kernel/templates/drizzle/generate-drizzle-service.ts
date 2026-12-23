@@ -1,7 +1,7 @@
 /**
  * @module templates/drizzle/generate-drizzle-service
  *
- * Tier 1 generators for a PostgreSQL 18 Drizzle-backed service entrypoint and repository.
+ * Tier 1 generators for Drizzle-backed service entrypoints and repositories.
  */
 
 import { toCamelCase, toPascalCase } from '@std/text';
@@ -29,7 +29,7 @@ export function generateDrizzleServiceMain(options: DrizzleServiceTemplateOption
   return `/**
  * ${servicePascal} Service
  *
- * Type-safe ${options.serviceName} API with oRPC and Drizzle PostgreSQL 18.
+ * Type-safe ${options.serviceName} API with oRPC and Drizzle ORM.
  */
 
 import { env } from 'node:process';
@@ -80,14 +80,16 @@ import type { ${servicePascal}Repository } from '../application/${options.entity
 
 const table = appSchema.${tableSymbol};
 
+function formatCreatedAt(value: Date | string): string {
+  return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
+}
+
 function toDtoRow(row: typeof table.$inferSelect) {
   return entitySchema.parse({
     id: row.id,
     name: row.name,
     status: row.status,
-    createdAt: row.createdAt instanceof Date
-      ? row.createdAt.toISOString()
-      : new Date(row.createdAt).toISOString(),
+    createdAt: formatCreatedAt(row.createdAt),
   });
 }
 
@@ -107,7 +109,7 @@ function resolveOrderColumn(field: string) {
 export function createDrizzle${servicePascal}Repository(database: AppDb): ${servicePascal}Repository {
   return {
     async list(query) {
-      return await database.spaces.app.execute(async (d) => {
+      const { rows, total } = await database.spaces.app.execute(async (d) => {
         const conditions: SQL[] = [];
         if (query.where.status) conditions.push(eq(table.status, query.where.status));
         if (query.where.name?.contains) {
@@ -123,27 +125,30 @@ export function createDrizzle${servicePascal}Repository(database: AppDb): ${serv
           d.select().from(table).where(whereClause).orderBy(...orderExprs).limit(query.take).offset(query.skip),
           d.select({ value: count() }).from(table).where(whereClause),
         ]);
-        return { data: rows.map(toDtoRow), total: Number(totalRows[0]?.value ?? 0) };
+        return { rows, total: Number(totalRows[0]?.value ?? 0) };
       });
+      return { data: rows.map(toDtoRow), total };
     },
     async getById(id) {
-      return await database.spaces.app.execute(async (d) => {
+      const row = await database.spaces.app.execute(async (d) => {
         const rows = await d.select().from(table).where(eq(table.id, id)).limit(1);
-        return rows[0] ? toDtoRow(rows[0]) : null;
+        return rows[0] ?? null;
       });
+      return row ? toDtoRow(row) : null;
     },
     async create(input) {
-      return await database.spaces.app.execute(async (d) => {
+      const row = await database.spaces.app.execute(async (d) => {
         await d.insert(table).values({
           name: input.name,
           ...(input.status !== undefined ? { status: input.status } : {}),
         });
         const rows = await d.select().from(table).where(eq(table.id, sql\`LAST_INSERT_ID()\`)).limit(1);
-        return toDtoRow(rows[0]!);
+        return rows[0]!;
       });
+      return toDtoRow(row);
     },
     async update(id, input) {
-      return await database.spaces.app.execute(async (d) => {
+      const row = await database.spaces.app.execute(async (d) => {
         const patch: Partial<typeof table.$inferInsert> = {};
         if (input.name !== undefined) patch.name = input.name;
         if (input.status !== undefined) patch.status = input.status;
@@ -151,16 +156,18 @@ export function createDrizzle${servicePascal}Repository(database: AppDb): ${serv
           await d.update(table).set(patch).where(eq(table.id, id));
         }
         const rows = await d.select().from(table).where(eq(table.id, id)).limit(1);
-        return rows[0] ? toDtoRow(rows[0]) : null;
+        return rows[0] ?? null;
       });
+      return row ? toDtoRow(row) : null;
     },
     async delete(id) {
-      return await database.spaces.app.execute(async (d) => {
+      const row = await database.spaces.app.execute(async (d) => {
         const existing = await d.select().from(table).where(eq(table.id, id)).limit(1);
         if (!existing[0]) return null;
         await d.delete(table).where(eq(table.id, id));
-        return toDtoRow(existing[0]);
+        return existing[0];
       });
+      return row ? toDtoRow(row) : null;
     },
   };
 }
@@ -176,14 +183,16 @@ import type { ${servicePascal}Repository } from '../application/${options.entity
 
 const table = appSchema.${tableSymbol};
 
+function formatCreatedAt(value: Date | string): string {
+  return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
+}
+
 function toDtoRow(row: typeof table.$inferSelect) {
   return entitySchema.parse({
     id: row.id,
     name: row.name,
     status: row.status,
-    createdAt: row.createdAt instanceof Date
-      ? row.createdAt.toISOString()
-      : new Date(row.createdAt).toISOString(),
+    createdAt: formatCreatedAt(row.createdAt),
   });
 }
 
@@ -203,7 +212,7 @@ function resolveOrderColumn(field: string) {
 export function createDrizzle${servicePascal}Repository(database: AppDb): ${servicePascal}Repository {
   return {
     async list(query) {
-      return await database.spaces.app.execute(async (d) => {
+      const { rows, total } = await database.spaces.app.execute(async (d) => {
         const conditions: SQL[] = [];
         if (query.where.status) conditions.push(eq(table.status, query.where.status));
         if (query.where.name?.contains) {
@@ -219,42 +228,47 @@ export function createDrizzle${servicePascal}Repository(database: AppDb): ${serv
           d.select().from(table).where(whereClause).orderBy(...orderExprs).offset(query.skip).fetch(query.take),
           d.select({ value: count() }).from(table).where(whereClause),
         ]);
-        return { data: rows.map(toDtoRow), total: Number(totalRows[0]?.value ?? 0) };
+        return { rows, total: Number(totalRows[0]?.value ?? 0) };
       });
+      return { data: rows.map(toDtoRow), total };
     },
     async getById(id) {
-      return await database.spaces.app.execute(async (d) => {
+      const row = await database.spaces.app.execute(async (d) => {
         const rows = await d.select().top(1).from(table).where(eq(table.id, id));
-        return rows[0] ? toDtoRow(rows[0]) : null;
+        return rows[0] ?? null;
       });
+      return row ? toDtoRow(row) : null;
     },
     async create(input) {
-      return await database.spaces.app.execute(async (d) => {
+      const row = await database.spaces.app.execute(async (d) => {
         const rows = await d.insert(table).output().values({
           name: input.name,
           ...(input.status !== undefined ? { status: input.status } : {}),
         });
-        return toDtoRow(rows[0]!);
+        return rows[0]!;
       });
+      return toDtoRow(row);
     },
     async update(id, input) {
-      return await database.spaces.app.execute(async (d) => {
+      const row = await database.spaces.app.execute(async (d) => {
         const patch: Partial<typeof table.$inferInsert> = {};
         if (input.name !== undefined) patch.name = input.name;
         if (input.status !== undefined) patch.status = input.status;
         if (Object.keys(patch).length === 0) {
           const existing = await d.select().top(1).from(table).where(eq(table.id, id));
-          return existing[0] ? toDtoRow(existing[0]) : null;
+          return existing[0] ?? null;
         }
         const rows = await d.update(table).set(patch).output().where(eq(table.id, id));
-        return rows[0] ? toDtoRow(rows[0]) : null;
+        return rows[0] ?? null;
       });
+      return row ? toDtoRow(row) : null;
     },
     async delete(id) {
-      return await database.spaces.app.execute(async (d) => {
+      const row = await database.spaces.app.execute(async (d) => {
         const rows = await d.delete(table).output().where(eq(table.id, id));
-        return rows[0] ? toDtoRow(rows[0]) : null;
+        return rows[0] ?? null;
       });
+      return row ? toDtoRow(row) : null;
     },
   };
 }
@@ -272,14 +286,16 @@ import type { ${servicePascal}Repository } from '../application/${options.entity
 
 const table = appSchema.${tableSymbol};
 
+function formatCreatedAt(value: Date | string): string {
+  return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
+}
+
 function toDtoRow(row: typeof table.$inferSelect) {
   return entitySchema.parse({
     id: row.id,
     name: row.name,
     status: row.status,
-    createdAt: row.createdAt instanceof Date
-      ? row.createdAt.toISOString()
-      : new Date(row.createdAt).toISOString(),
+    createdAt: formatCreatedAt(row.createdAt),
   });
 }
 
@@ -299,7 +315,7 @@ function resolveOrderColumn(field: string) {
 export function createDrizzle${servicePascal}Repository(database: AppDb): ${servicePascal}Repository {
   return {
     async list(query) {
-      return await database.spaces.app.execute(async (d) => {
+      const { rows, total } = await database.spaces.app.execute(async (d) => {
         const conditions: SQL[] = [];
         if (query.where.status) {
           conditions.push(eq(table.status, query.where.status));
@@ -325,19 +341,24 @@ export function createDrizzle${servicePascal}Repository(database: AppDb): ${serv
         ]);
 
         return {
-          data: rows.map(toDtoRow),
+          rows,
           total: Number(totalRows[0]?.value ?? 0),
         };
       });
+      return {
+        data: rows.map(toDtoRow),
+        total,
+      };
     },
     async getById(id) {
-      return await database.spaces.app.execute(async (d) => {
+      const row = await database.spaces.app.execute(async (d) => {
         const rows = await d.select().from(table).where(eq(table.id, id)).limit(1);
-        return rows[0] ? toDtoRow(rows[0]) : null;
+        return rows[0] ?? null;
       });
+      return row ? toDtoRow(row) : null;
     },
     async create(input) {
-      return await database.spaces.app.execute(async (d) => {
+      const row = await database.spaces.app.execute(async (d) => {
         const rows = await d
           .insert(table)
           .values({
@@ -345,27 +366,30 @@ export function createDrizzle${servicePascal}Repository(database: AppDb): ${serv
             ...(input.status !== undefined ? { status: input.status } : {}),
           })
           .returning();
-        return toDtoRow(rows[0]!);
+        return rows[0]!;
       });
+      return toDtoRow(row);
     },
     async update(id, input) {
-      return await database.spaces.app.execute(async (d) => {
+      const row = await database.spaces.app.execute(async (d) => {
         const patch: Partial<typeof table.$inferInsert> = {};
         if (input.name !== undefined) patch.name = input.name;
         if (input.status !== undefined) patch.status = input.status;
         if (Object.keys(patch).length === 0) {
           const existing = await d.select().from(table).where(eq(table.id, id)).limit(1);
-          return existing[0] ? toDtoRow(existing[0]) : null;
+          return existing[0] ?? null;
         }
         const rows = await d.update(table).set(patch).where(eq(table.id, id)).returning();
-        return rows[0] ? toDtoRow(rows[0]) : null;
+        return rows[0] ?? null;
       });
+      return row ? toDtoRow(row) : null;
     },
     async delete(id) {
-      return await database.spaces.app.execute(async (d) => {
+      const row = await database.spaces.app.execute(async (d) => {
         const rows = await d.delete(table).where(eq(table.id, id)).returning();
-        return rows[0] ? toDtoRow(rows[0]) : null;
+        return rows[0] ?? null;
       });
+      return row ? toDtoRow(row) : null;
     },
   };
 }

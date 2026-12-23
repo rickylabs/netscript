@@ -241,7 +241,7 @@ Deno.test('generateDenoJson emits shared plugin service-context imports in JSR m
   });
 });
 
-Deno.test('generateDenoJson maps @database/zod for the selected database engine', () => {
+Deno.test('generateDenoJson maps @database/zod and @database/dto for the selected database engine', () => {
   const result = JSON.parse(generateDenoJson({
     name: 'test-project',
     appName: 'dashboard',
@@ -252,7 +252,11 @@ Deno.test('generateDenoJson maps @database/zod for the selected database engine'
 
   assertEquals(
     result.imports['@database/zod'],
-    './database/postgres/schema/.generated/zod/crud.ts',
+    './database/postgres/spaces/app/dto.ts',
+  );
+  assertEquals(
+    result.imports['@database/dto'],
+    './database/postgres/spaces/app/dto.ts',
   );
 });
 
@@ -268,7 +272,8 @@ Deno.test('generateDenoJson keeps generated database aliases in local mode', () 
 
   assertEquals(result.imports, {
     '@netscript/mcp': '../../packages/mcp/mod.ts',
-    '@database/zod': './database/sqlite/schema/.generated/zod/crud.ts',
+    '@database/zod': './database/sqlite/spaces/app/dto.ts',
+    '@database/dto': './database/sqlite/spaces/app/dto.ts',
   });
 });
 

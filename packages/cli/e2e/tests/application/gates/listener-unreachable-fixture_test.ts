@@ -317,7 +317,7 @@ Deno.test('induced departure rejects when the real backing check leaves Healthy'
         { ceilingMs: UNIT_WAIT_FAILURE_CEILING_MS, startFollower: () => controlled.follower },
       ),
     Error,
-    'real backing health postgres_listener changed to Unhealthy',
+    'real backing health main_listener changed to Unhealthy',
   );
 });
 

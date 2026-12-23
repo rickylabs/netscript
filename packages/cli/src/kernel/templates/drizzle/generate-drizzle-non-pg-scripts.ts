@@ -5,9 +5,16 @@
  * MySQL 8, SQL Server 2022, SQLite (`node:sqlite`), and Turso (`Local`/`Sync`/`External`).
  */
 
-import { toKebabCase } from '@std/text';
 import type { DbEngine } from '../../domain/db-engine.ts';
+import { TEMPLATE_KEYS } from '../../assets/manifest.ts';
+import { renderTemplateAssetSync } from '../../adapters/templates/template-asset.ts';
 import { drizzleTargetEnvKey } from './generate-drizzle-config.ts';
+
+function deriveSeedTableSymbol(modelName: string): string {
+  const base = modelName.replace(/[^A-Za-z0-9]/g, '') || 'ExampleRecord';
+  const camel = base.charAt(0).toLowerCase() + base.slice(1);
+  return camel.endsWith('s') ? camel : `${camel}s`;
+}
 
 type NonPgEngine = Exclude<DbEngine, 'postgres'>;
 
@@ -51,7 +58,25 @@ export function generateNonPgDrizzleSeedScript(options: {
   const { engine } = options;
   const spaceDir = options.spaceDir ?? 'app';
   const envKey = drizzleTargetEnvKey(options.configKey);
-  const labelPrefix = toKebabCase(options.modelName).replace(/-/g, ' ');
+  const modelName = options.modelName.trim() || 'ExampleRecord';
+  const tableSymbol = deriveSeedTableSymbol(modelName);
+  const sampleRecordsSource = renderTemplateAssetSync(TEMPLATE_KEYS.serviceSampleRecords, {
+    modelName,
+  }).trimEnd();
+  const useTypedInsert = spaceDir === 'app';
+  const schemaImport = useTypedInsert
+    ? `import * as appSchema from '../spaces/${spaceDir}/schema.ts';\n`
+    : '';
+  const createdAtExpr = engine === 'mysql' || engine === 'mssql'
+    ? 'new Date(sample.createdAt)'
+    : 'sample.createdAt';
+  const typedInsertBlock = `      await d.insert(appSchema.${tableSymbol}).values(
+        samples.map((sample) => ({
+          name: sample.name,
+          status: sample.status,
+          createdAt: ${createdAtExpr},
+        })),
+      );`;
   const adapter = ADAPTER_MOD[engine];
   const seedTable = engine === 'mssql' ? `[${spaceDir}].[__ns_seeds]` : `${spaceDir}__ns_seeds`;
   const tursoResolverHelper = engine === 'turso'
@@ -85,6 +110,9 @@ function resolveTursoConfig(connection: string) {
 
   let bodySql: string;
   if (engine === 'mysql') {
+    const insertRows = useTypedInsert ? typedInsertBlock : `      for (const sample of samples) {
+        await d.execute(sql\`INSERT INTO \${sql.raw('\\\`' + TABLE_NAME + '\\\`')} (\\\`name\\\`, \\\`status\\\`, \\\`created_at\\\`) VALUES (\${sample.name}, \${sample.status}, \${new Date(sample.createdAt)})\`);
+      }`;
     bodySql = `      await d.execute(sql.raw(\`
         CREATE TABLE IF NOT EXISTS \\\`${seedTable}\\\` (
           \\\`id\\\` varchar(128) PRIMARY KEY NOT NULL,
@@ -99,11 +127,12 @@ function resolveTursoConfig(connection: string) {
         const exRows = Array.isArray(exRes) && Array.isArray(exRes[0]) ? exRes[0] : [];
         if (exRows.length > 0) return { seeded: false, skippedReason: 'not_empty', insertedRows: 0 } as const;
       }
-      for (const sample of samples) {
-        await d.execute(sql\`INSERT INTO \${sql.raw('\\\`' + TABLE_NAME + '\\\`')} (\\\`name\\\`, \\\`status\\\`) VALUES (\${sample.name}, \${sample.status})\`);
-      }
+${insertRows}
       await d.execute(sql\`INSERT IGNORE INTO \\\`${seedTable}\\\` (\\\`id\\\`) VALUES (\${SEED_ID})\`);`;
   } else if (engine === 'mssql') {
+    const insertRows = useTypedInsert ? typedInsertBlock : `      for (const sample of samples) {
+        await d.execute(sql\`INSERT INTO \${sql.raw('[' + SCHEMA_NAME + '].[' + TABLE_NAME + ']')} ([name], [status], [created_at]) VALUES (\${sample.name}, \${sample.status}, \${new Date(sample.createdAt)})\`);
+      }`;
     bodySql = `      await d.execute(sql.raw(\`
         IF OBJECT_ID('${seedTable}', 'U') IS NULL
         CREATE TABLE ${seedTable} (
@@ -117,11 +146,12 @@ function resolveTursoConfig(connection: string) {
         const exRes = await d.execute(sql.raw(\`SELECT TOP 1 1 AS ok FROM [\${SCHEMA_NAME}].[\${TABLE_NAME}]\`)) as { recordset?: unknown[] };
         if ((exRes.recordset?.length ?? 0) > 0) return { seeded: false, skippedReason: 'not_empty', insertedRows: 0 } as const;
       }
-      for (const sample of samples) {
-        await d.execute(sql\`INSERT INTO \${sql.raw('[' + SCHEMA_NAME + '].[' + TABLE_NAME + ']')} ([name], [status]) VALUES (\${sample.name}, \${sample.status})\`);
-      }
+${insertRows}
       await d.execute(sql\`IF NOT EXISTS (SELECT 1 FROM ${seedTable} WHERE [id] = \${SEED_ID}) INSERT INTO ${seedTable} ([id]) VALUES (\${SEED_ID})\`);`;
   } else {
+    const insertRows = useTypedInsert ? typedInsertBlock : `      for (const sample of samples) {
+        await d.run(sql\`INSERT INTO \${sql.raw('"' + TABLE_NAME + '"')} ("name", "status", "created_at") VALUES (\${sample.name}, \${sample.status}, \${sample.createdAt})\`);
+      }`;
     bodySql = `      await d.run(sql.raw(\`
         CREATE TABLE IF NOT EXISTS "${seedTable}" (
           "id" text PRIMARY KEY NOT NULL,
@@ -134,20 +164,21 @@ function resolveTursoConfig(connection: string) {
         const exRows = await d.all(sql.raw(\`SELECT 1 AS ok FROM "\${TABLE_NAME}" LIMIT 1\`));
         if (exRows.length > 0) return { seeded: false, skippedReason: 'not_empty', insertedRows: 0 } as const;
       }
-      for (const sample of samples) {
-        await d.run(sql\`INSERT INTO \${sql.raw('"' + TABLE_NAME + '"')} ("name", "status") VALUES (\${sample.name}, \${sample.status})\`);
-      }
+${insertRows}
       await d.run(sql\`INSERT OR IGNORE INTO "${seedTable}" ("id") VALUES (\${SEED_ID})\`);`;
   }
 
-  return `import { sql } from 'drizzle-orm';
+  return `import { fromFileUrl } from '@std/path';
+import { sql } from 'drizzle-orm';
 import { defineDatabase, fromAspire, ${engine} } from '${adapter.pkg}';
-import { appSpace } from '../spaces/${spaceDir}/space.ts';
+${schemaImport}import { appSpace } from '../spaces/${spaceDir}/space.ts';
 
 const TARGET = Deno.env.get('NETSCRIPT_DB_TARGET') ?? ${JSON.stringify(options.configKey)};
 const SEED_ID = '0001_initial_records';
 const TABLE_NAME = ${JSON.stringify(options.tableName)};
 const SCHEMA_NAME = ${JSON.stringify(spaceDir)};
+
+${sampleRecordsSource}
 
 export interface SeedRunOptions {
   readonly mode?: 'on-empty' | 'manual';
@@ -167,6 +198,37 @@ export function resolveOwnerConnectionUrl(target: string = TARGET): string {
     Deno.env.get(${JSON.stringify(envKey)}) ??
     Deno.env.get('DATABASE_URL');
   return (direct ?? fromAspire(target)()).trim();
+}
+
+async function publishSampleSeedHandoff(): Promise<void> {
+  const handoff = new URL('../../../.netscript/sample-seed.json', import.meta.url);
+  await Deno.mkdir(new URL('./', handoff), { recursive: true });
+  const pending = new URL(\`sample-seed.\${crypto.randomUUID()}.tmp\`, handoff);
+  try {
+    await Deno.writeTextFile(
+      pending,
+      JSON.stringify({ version: 1, seedId: crypto.randomUUID() }),
+      { createNew: true },
+    );
+    try {
+      // Atomic, no-clobber publication: readers see one complete winning request.
+      await Deno.link(fromFileUrl(pending), fromFileUrl(handoff));
+    } catch (error) {
+      if (!(error instanceof Deno.errors.AlreadyExists)) throw error;
+    }
+    const request = JSON.parse(await Deno.readTextFile(handoff));
+    if (
+      request?.version !== 1 ||
+      typeof request.seedId !== 'string' ||
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(request.seedId)
+    ) {
+      throw new Error('Invalid sample seed handoff; inspect .netscript/sample-seed.json.');
+    }
+  } finally {
+    await Deno.remove(pending).catch((error) => {
+      if (!(error instanceof Deno.errors.NotFound)) throw error;
+    });
+  }
 }
 ${tursoResolverHelper}
 export async function runSeed(options: SeedRunOptions = {}): Promise<SeedRunResult> {
@@ -188,15 +250,15 @@ export async function runSeed(options: SeedRunOptions = {}): Promise<SeedRunResu
   }).connect();
 
   try {
-    const samples = [
-      { name: ${JSON.stringify(`Primary ${labelPrefix}`)}, status: 'active' },
-      { name: ${JSON.stringify(`Secondary ${labelPrefix}`)}, status: 'active' },
-      { name: ${JSON.stringify(`Archived ${labelPrefix}`)}, status: 'archived' },
-    ];
-    return await handle.spaces[SCHEMA_NAME].execute(async (d) => {
+    const samples = createSampleRecords().toReversed();
+    const result = await handle.spaces[SCHEMA_NAME].execute(async (d) => {
 ${bodySql}
       return { seeded: true, insertedRows: samples.length } as const;
     });
+    if (result.seeded || result.skippedReason === 'already_seeded') {
+      await publishSampleSeedHandoff();
+    }
+    return result;
   } finally {
     await handle.close();
   }
@@ -602,18 +664,19 @@ ${
     engine === 'mysql'
       ? "import { normalizeMysqlConnectionString } from '@netscript/database/connection-strings/mysql';\n"
       : ''
-  }import { normalizePull, runKit } from '@netscript/database-drizzle/control-plane';
+  }import type { DbSpaceDescriptor } from '@netscript/database-drizzle';
+import { normalizePull, runKit } from '@netscript/database-drizzle/control-plane';
 import { migrationDigest } from '@netscript/database-drizzle/migrations';
 import { ${
     needsDb ? `defineDatabase, defineDbSpace, ${engine}, ` : ''
   }fromAspire } from '${adapter.pkg}';
 import { ${adapter.migFn} } from '${adapter.migPkg}';
-import { appSpace } from '../spaces/${spaceDir}/space.ts';
+import { registeredSpaces } from '../spaces/registry.generated.ts';
 import { runSeed } from './seed.ts';
 
 const TARGET = Deno.env.get('NETSCRIPT_DB_TARGET') ?? ${JSON.stringify(options.configKey)};
+const DEFAULT_SPACE_ID = ${JSON.stringify(spaceDir)};
 const WORKSPACE_DIR = dirname(dirname(fromFileUrl(import.meta.url)));
-const SPACE_DIR = join(WORKSPACE_DIR, 'spaces', ${JSON.stringify(spaceDir)});
 
 function resolveOwnerConnectionUrl(target: string = TARGET): string {
   const direct =
@@ -622,11 +685,25 @@ function resolveOwnerConnectionUrl(target: string = TARGET): string {
     Deno.env.get('DATABASE_URL');
   return (direct ?? fromAspire(target)()).trim();
 }
+
+function resolveRequestedSpace(): DbSpaceDescriptor {
+  const spaceIdx = Deno.args.indexOf('--space');
+  const requested = (spaceIdx >= 0 && Deno.args[spaceIdx + 1]
+    ? Deno.args[spaceIdx + 1]
+    : Deno.env.get('NETSCRIPT_DB_SPACE')) ?? DEFAULT_SPACE_ID;
+  const found = registeredSpaces.find((sp) => sp.id === requested);
+  if (!found) {
+    throw new Error(
+      \`Unknown Drizzle space "\${requested}". Registered spaces: \${registeredSpaces.map((sp) => sp.id).join(', ')}\`,
+    );
+  }
+  return found;
+}
 ${tursoHelpers}${roleProvisionHelper}
 ${normalizeSnapshotTypeHelper}
-function buildSpaceSnapshotJson(): string {
+function buildSpaceSnapshotJson(space: DbSpaceDescriptor): string {
   const entries: Array<[string, { columns: Record<string, { type: string; notNull: boolean }> }]> = [];
-  for (const value of Object.values(appSpace.schema)) {
+  for (const value of Object.values(space.schema)) {
     if (!isTable(value)) continue;
     const cfg = getTableConfig(value as ${coreTableType});
     const pkCols = new Set<string>([
@@ -646,19 +723,20 @@ function buildSpaceSnapshotJson(): string {
   const tables = Object.fromEntries(entries);
   return \`\${JSON.stringify({ version: 1, dialect: ${
     JSON.stringify(engine)
-  }, space: appSpace.id, tables }, null, 2)}\\n\`;
+  }, space: space.id, tables }, null, 2)}\\n\`;
 }
 
 async function main(): Promise<void> {
   const args = new Set(Deno.args);
   const targetIdx = Deno.args.indexOf('--target');
   const target = targetIdx >= 0 && Deno.args[targetIdx + 1] ? Deno.args[targetIdx + 1] : TARGET;
-  const registeredSpaces = [appSpace] as const;
 
   if (args.has('--generate')) {
-    const schema = await Deno.readTextFile(join(SPACE_DIR, 'schema.ts'));
+    const targetSpace = resolveRequestedSpace();
+    const targetSpaceDir = join(WORKSPACE_DIR, 'spaces', targetSpace.id);
+    const schema = await Deno.readTextFile(join(targetSpaceDir, 'schema.ts'));
     const existing: Record<string, string> = {};
-    const migrationsRoot = join(SPACE_DIR, 'migrations');
+    const migrationsRoot = join(targetSpaceDir, 'migrations');
     const walkMigrations = async (dir: string, prefix: string): Promise<void> => {
       try {
         for await (const entry of Deno.readDir(dir)) {
@@ -675,11 +753,14 @@ async function main(): Promise<void> {
       }
     };
     await walkMigrations(migrationsRoot, '');
-    for (const m of appSpace.migrations) {
+    for (const m of targetSpace.migrations) {
       if (!(\`\${m.id}/migration.sql\` in existing)) existing[\`\${m.id}/migration.sql\`] = m.sql;
     }
     const nameIdx = Deno.args.indexOf('--name');
-    const rawName = (nameIdx >= 0 && Deno.args[nameIdx + 1] ? Deno.args[nameIdx + 1] : 'generated')
+    const rawNameArg = (nameIdx >= 0 && Deno.args[nameIdx + 1]
+      ? Deno.args[nameIdx + 1]
+      : Deno.env.get('NETSCRIPT_DB_MIGRATION_NAME')) ?? 'generated';
+    const rawName = rawNameArg
       .toLowerCase()
       .replace(/[^a-z0-9_]+/g, '_')
       .replace(/^_+|_+$/g, '') || 'generated';
@@ -687,15 +768,15 @@ async function main(): Promise<void> {
     const result = await runKit({
       operation: 'generate',
       dialect: ${JSON.stringify(engine)},
-      space: appSpace.id,
+      space: targetSpace.id,
       name: kitName,
       schema,
       migrations: existing,
     });
     if (result.status === 'ok') {
-      const updated = [...appSpace.migrations];
+      const updated = [...targetSpace.migrations];
       for (const [relPath, content] of Object.entries(result.files).sort(([a], [b]) => a.localeCompare(b))) {
-        const outFile = join(SPACE_DIR, 'migrations', relPath);
+        const outFile = join(targetSpaceDir, 'migrations', relPath);
         await Deno.mkdir(dirname(outFile), { recursive: true });
         await Deno.writeTextFile(outFile, content);
         if (relPath.endsWith('.sql')) {
@@ -706,11 +787,11 @@ async function main(): Promise<void> {
         }
       }
       const modSrc = \`// deno-fmt-ignore-file\\nimport type { SpaceMigration } from '@netscript/database-drizzle';\\n\\nexport const migrations: readonly SpaceMigration[] = \${JSON.stringify(updated, null, 2)};\\n\`;
-      await Deno.writeTextFile(join(SPACE_DIR, 'migrations.generated.ts'), modSrc);
-      await Deno.writeTextFile(join(SPACE_DIR, 'snapshot.json'), buildSpaceSnapshotJson());
+      await Deno.writeTextFile(join(targetSpaceDir, 'migrations.generated.ts'), modSrc);
+      await Deno.writeTextFile(join(targetSpaceDir, 'snapshot.json'), buildSpaceSnapshotJson(targetSpace));
     } else if (result.status === 'no_changes') {
-      const snapPath = join(SPACE_DIR, 'snapshot.json');
-      const expectedSnap = buildSpaceSnapshotJson();
+      const snapPath = join(targetSpaceDir, 'snapshot.json');
+      const expectedSnap = buildSpaceSnapshotJson(targetSpace);
       const currentSnap = await Deno.readTextFile(snapPath).catch(() => undefined);
       if (currentSnap !== expectedSnap) {
         await Deno.writeTextFile(snapPath, expectedSnap);
@@ -723,7 +804,8 @@ async function main(): Promise<void> {
   }
 
   if (args.has('--dto-emit')) {
-    const dtoPath = join(SPACE_DIR, 'dto.ts');
+    const targetSpace = resolveRequestedSpace();
+    const dtoPath = join(WORKSPACE_DIR, 'spaces', targetSpace.id, 'dto.ts');
     const dtoSource = await Deno.readTextFile(dtoPath);
     console.log(JSON.stringify({ ok: !dtoSource.includes('drizzle-orm'), file: dtoPath }));
     if (dtoSource.includes('drizzle-orm')) Deno.exitCode = 4;
@@ -733,6 +815,8 @@ async function main(): Promise<void> {
   const ownerUrl = resolveOwnerConnectionUrl(target);
 ${ensureDirBlock}${syncBlock}
   if (args.has('--pull')) {
+    const targetSpace = resolveRequestedSpace();
+    const targetSpaceDir = join(WORKSPACE_DIR, 'spaces', targetSpace.id);
     const pulled = await runKit({
       operation: 'pull',
       dialect: ${JSON.stringify(engine)},
@@ -743,12 +827,12 @@ ${ensureDirBlock}${syncBlock}
       ? '...(resolveTursoAuthToken() ? { authToken: resolveTursoAuthToken() } : {}),'
       : ''
   }
-      space: appSpace.id,
+      space: targetSpace.id,
     });
     if (pulled.status === 'ok') {
       const files = normalizePull(pulled.files);
       for (const [rel, text] of Object.entries(files)) {
-        const outFile = join(SPACE_DIR, 'pulled', rel);
+        const outFile = join(targetSpaceDir, 'pulled', rel);
         await Deno.mkdir(dirname(outFile), { recursive: true });
         await Deno.writeTextFile(outFile, text);
       }

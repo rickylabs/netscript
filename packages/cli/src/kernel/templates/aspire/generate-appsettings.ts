@@ -46,7 +46,7 @@ export interface AppsettingsOptions {
   readonly dashboardPort?: number;
   /** Database engine to register. `'none'` omits the Databases block. */
   readonly dbEngine?: DbEngineChoice;
-  /** Database driver family (`'prisma'` default; `'drizzle'` for PostgreSQL 18). */
+  /** Database driver family (`'drizzle'`). */
   readonly databaseDriver?: DatabaseDriver;
   /** Whether to register a shared cache resource. */
   readonly cache?: boolean;
@@ -146,7 +146,7 @@ export function deriveSqliteDbFileName(projectName: string): string {
 export function buildDatabaseBlock(
   engine: DbEngineChoice,
   projectName: string,
-  driver: DatabaseDriver = 'prisma',
+  _driver: DatabaseDriver = 'drizzle',
 ): { readonly key: string; readonly block: DatabaseBlock } | undefined {
   if (engine === 'none') return undefined;
   // Container engines use the kebab-safe name. SQLite is
@@ -156,104 +156,60 @@ export function buildDatabaseBlock(
   const sqliteDbFile = deriveSqliteDbFileName(projectName);
   switch (engine) {
     case 'postgres':
-      if (driver === 'drizzle') {
-        return {
-          key: 'main',
-          block: {
-            Enabled: true,
-            Engine: 'Postgres',
-            Mode: 'Container',
-            DatabaseName: kebabDbName,
-            Persistent: true,
-            DataPath: '.data/main',
-            AutoMigrate: 'on-start',
-            AutoSeed: 'on-empty',
-            RoleScoped: true,
-          },
-        };
-      }
       return {
-        key: 'postgres',
+        key: 'main',
         block: {
+          Enabled: true,
           Engine: 'Postgres',
           Mode: 'Container',
           DatabaseName: kebabDbName,
           Persistent: true,
-          DataPath: '.data/postgres',
+          DataPath: '.data/main',
+          AutoMigrate: 'on-start',
+          AutoSeed: 'on-empty',
+          RoleScoped: true,
         },
       };
     case 'mysql':
-      if (driver === 'drizzle') {
-        return {
-          key: 'main',
-          block: {
-            Enabled: true,
-            Engine: 'Mysql',
-            Mode: 'Container',
-            DatabaseName: kebabDbName,
-            Persistent: true,
-            DataPath: '.data/main',
-            AutoMigrate: 'on-start',
-            AutoSeed: 'on-empty',
-            RoleScoped: true,
-          },
-        };
-      }
       return {
-        key: 'mysql',
+        key: 'main',
         block: {
+          Enabled: true,
           Engine: 'Mysql',
           Mode: 'Container',
           DatabaseName: kebabDbName,
           Persistent: true,
-          DataPath: '.data/mysql',
+          DataPath: '.data/main',
+          AutoMigrate: 'on-start',
+          AutoSeed: 'on-empty',
+          RoleScoped: true,
         },
       };
     case 'mssql':
-      if (driver === 'drizzle') {
-        return {
-          key: 'main',
-          block: {
-            Enabled: true,
-            Engine: 'Mssql',
-            Mode: 'Container',
-            DatabaseName: kebabDbName,
-            Persistent: true,
-            AutoMigrate: 'on-start',
-            AutoSeed: 'on-empty',
-            RoleScoped: true,
-          },
-        };
-      }
       return {
-        key: 'mssql',
+        key: 'main',
         block: {
+          Enabled: true,
           Engine: 'Mssql',
           Mode: 'Container',
           DatabaseName: kebabDbName,
           Persistent: true,
+          AutoMigrate: 'on-start',
+          AutoSeed: 'on-empty',
+          RoleScoped: true,
         },
       };
     case 'sqlite':
-      if (driver === 'drizzle') {
-        return {
-          key: 'main',
-          block: {
-            Enabled: true,
-            Engine: 'Sqlite',
-            Mode: 'Local',
-            DatabaseName: sqliteDbFile,
-            DataPath: `.data/main/${sqliteDbFile}`,
-            AutoMigrate: 'on-start',
-            AutoSeed: 'on-empty',
-          },
-        };
-      }
       return {
-        key: 'sqlite',
+        key: 'main',
         block: {
+          Enabled: true,
           Engine: 'Sqlite',
+          Mode: 'Local',
           DatabaseName: sqliteDbFile,
+          DataPath: `.data/main/${sqliteDbFile}`,
+          AutoMigrate: 'on-start',
+          AutoSeed: 'on-empty',
         },
       };
     case 'turso':
@@ -275,28 +231,17 @@ export function buildDatabaseBlock(
 /**
  * Build default development tools for a scaffolded project.
  *
- * When a database is present, enable Prisma Studio by default so the TS
- * AppHost emits the same Prisma UI resource the main repo exposes.
+ * Drizzle projects expose explicit-start PgWeb on PostgreSQL instead of a
+ * legacy tool entry, so `NetScript.Tools` starts empty by default.
  *
- * @param primaryDatabase - Primary database key, when configured.
+ * @param _primaryDatabase - Primary database key, when configured.
  * @returns Tool map compatible with `NetScript.Tools`.
  */
 export function buildDefaultTools(
-  primaryDatabase?: string,
-  driver: DatabaseDriver = 'prisma',
+  _primaryDatabase?: string,
+  _driver: DatabaseDriver = 'drizzle',
 ): Record<string, ToolBlock> {
-  if (!primaryDatabase || driver === 'drizzle') {
-    return {};
-  }
-
-  return {
-    'prisma-studio': {
-      Enabled: true,
-      TaskName: 'db:studio',
-      Database: primaryDatabase,
-      Description: 'Prisma Studio for database management',
-    },
-  };
+  return {};
 }
 
 /**
@@ -357,7 +302,7 @@ export function generateAppsettings(options?: AppsettingsOptions): string {
   const appPort = options?.appPort;
   const otelPort = options?.otelPort ?? PORT_RANGES.OTEL_COLLECTOR;
   const dbEngine = options?.dbEngine ?? SCAFFOLD_DEFAULTS.DB_ENGINE;
-  const databaseDriver = options?.databaseDriver ?? 'prisma';
+  const databaseDriver = options?.databaseDriver ?? 'drizzle';
   const cacheEnabled = options?.cache ?? SCAFFOLD_DEFAULTS.CACHE_ENABLED;
   const cacheBackend = options?.cacheBackend ?? SCAFFOLD_DEFAULTS.CACHE_BACKEND;
 

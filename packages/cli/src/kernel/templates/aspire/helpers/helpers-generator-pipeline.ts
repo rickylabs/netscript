@@ -52,15 +52,8 @@ export class HelpersGeneratorPipeline {
       : undefined;
     const databaseEngine = primaryDbEntry?.Engine;
     const databaseMode = primaryDbEntry?.Mode;
-    const databaseDriver = options.databaseDriver ??
-      (primaryDbEntry &&
-          (primaryDbEntry.AutoMigrate !== undefined || primaryDbEntry.Engine === 'Turso' ||
-            primaryDbEntry.RoleScoped === true)
-        ? 'drizzle'
-        : undefined);
-    const databaseWritePaths = databaseDriver === 'drizzle'
-      ? resolveDatabaseWritePaths(primaryDbEntry, config.PrimaryDatabase)
-      : undefined;
+    const databaseDriver = options.databaseDriver ?? 'drizzle';
+    const databaseWritePaths = resolveDatabaseWritePaths(primaryDbEntry, config.PrimaryDatabase);
 
     // 0. Tier 2: AppHost readiness probes and thin @netscript/aspire runtime edge
     files.push({
@@ -107,7 +100,6 @@ export class HelpersGeneratorPipeline {
       caches: config.Cache,
       primaryDatabase: config.PrimaryDatabase,
       primaryCache: config.PrimaryCache,
-      hasLegacyPrismaStudio: Boolean(config.Tools['prisma-studio']),
     }));
 
     // 4. Tier 1: DB CLI mode
