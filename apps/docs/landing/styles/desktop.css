@@ -1,0 +1,340 @@
+/* Desktop: a window that works, and what it costs. */
+.desktop {
+  display: grid;
+  grid-template-columns: repeat(12, 1fr);
+  gap: 0 var(--gut);
+  align-items: start;
+}
+
+.desktop__stage {
+  position: relative;
+  grid-column: 1 / span 8;
+  padding-left: 16px;
+}
+
+.window {
+  --d: 12px;
+  --bw: 0px;
+  --sl: var(--slab-l);
+  --sb: var(--slab-b);
+  background: var(--canvas);
+  transition: opacity .2s var(--curve), transform .32s var(--curve);
+  transform-origin: 50% 100%;
+}
+
+.inked .window {
+  --sl: var(--side-l);
+  --sb: var(--side-b);
+}
+
+.window {
+  --bar-color: #f1f1f0;
+  --bar-ink: #17181b;
+  --bar-icon: #5b6067;
+  --bar-hover: #e2e3e1;
+  --page-color: #fff;
+}
+
+:root[data-scheme='dark'] .window {
+  --bar-color: #1c1d20;
+  --bar-ink: #f4f4f2;
+  --bar-icon: #9aa1ab;
+  --bar-hover: #303236;
+  --page-color: #0c0c0e;
+}
+
+.window__bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 44px;
+  padding-left: 18px;
+  background: var(--bar-color);
+  color: var(--bar-ink);
+  font-size: 14px;
+}
+
+.window__bar b {
+  font-weight: 500;
+}
+
+.window__bar span {
+  display: flex;
+}
+
+.window__bar button {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 44px;
+  color: var(--bar-icon);
+  touch-action: manipulation;
+  transition: background .18s var(--curve), color .18s var(--curve);
+}
+
+.window__bar svg {
+  width: 17px;
+  height: 17px;
+}
+
+@media (hover: hover) {
+  .window__bar button:hover {
+    background: var(--bar-hover);
+    color: var(--bar-ink);
+  }
+}
+
+.window__view {
+  position: relative;
+  aspect-ratio: 1240/800;
+  overflow: hidden;
+  background: var(--well);
+}
+
+.window__view img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 0 0;
+  transition: opacity .3s var(--curve);
+}
+
+.window[data-off] :is(img, .window__update) {
+  opacity: 0;
+  transition-duration: .08s;
+}
+
+.window[data-hidden] {
+  opacity: 0;
+  transform: scale(.94) translateY(24px);
+  visibility: hidden;
+  transition: opacity .16s var(--curve), transform .24s var(--curve), visibility 0s .24s;
+}
+
+.desktop__open {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+}
+
+.window__update {
+  position: absolute;
+  right: 18px;
+  bottom: 18px;
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  padding: 14px 14px 14px 18px;
+  background: var(--ink);
+  color: var(--canvas);
+  transition: opacity .3s var(--curve), transform .42s var(--curve);
+}
+
+.window__update p {
+  font-size: 14px;
+  line-height: 21px;
+}
+
+.window__update b {
+  display: block;
+  font-weight: 500;
+  font-size: 16px;
+  line-height: 23px;
+}
+
+.window__update span {
+  opacity: .78;
+}
+
+.window__update .btn {
+  background: var(--canvas);
+  color: var(--ink);
+  border-color: var(--canvas);
+  flex: none;
+}
+
+.window__update[data-done] {
+  transform: translateY(calc(100% + 18px));
+  opacity: 0;
+  visibility: hidden;
+}
+
+.desktop__text {
+  grid-column: 9 / -1;
+  padding-left: clamp(8px, 1.4vw, 24px);
+}
+
+.desktop__text .heading {
+  font-size: clamp(26px, 2.5vw, 38px);
+  line-height: 1.1;
+  letter-spacing: -.032em;
+}
+
+.desktop__text .compact {
+  margin-top: 14px;
+  font-size: 17px;
+  line-height: 26px;
+}
+
+/* One process, three or eight. The area of each figure is its memory. */
+.processes {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0 16px;
+  margin-top: clamp(28px, 3vw, 48px);
+  border-top: 1px solid var(--line);
+  padding-top: 22px;
+}
+
+.processes > div {
+  display: grid;
+  grid-row: span 4;
+  grid-template-rows: subgrid;
+  align-items: start;
+}
+
+.processes__figure {
+  order: -1;
+}
+
+.processes svg {
+  width: 100%;
+  max-width: 132px;
+  overflow: visible;
+  fill: var(--bar);
+}
+
+.processes > :first-child svg {
+  fill: var(--ink);
+}
+
+.processes .num {
+  order: 0;
+  margin-top: 16px;
+  font-weight: 500;
+  font-size: clamp(30px, 2.75vw, 42px);
+  line-height: 1;
+  letter-spacing: -.05em;
+  white-space: nowrap;
+}
+
+.processes small {
+  font-size: 15px;
+  letter-spacing: -.01em;
+  margin-left: 4px;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.processes dt {
+  order: 1;
+  margin-top: 9px;
+  font-weight: 500;
+  font-size: 15px;
+  line-height: 20px;
+}
+
+.processes .caption {
+  order: 2;
+  margin: 2px 0 0;
+  border: 0;
+  padding: 0;
+}
+
+.desktop__text > .caption {
+  margin-top: 20px;
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+
+@media (min-width: 900px) {
+  .desktop[data-wide] > * {
+    grid-column: 1 / -1;
+  }
+
+  .desktop[data-wide] .window__view {
+    aspect-ratio: 1240/700;
+  }
+
+  .desktop[data-wide] .desktop__text {
+    display: grid;
+    grid-template-columns: repeat(12, 1fr);
+    grid-template-rows: auto 1fr auto;
+    gap: 0 var(--gut);
+    padding: 0;
+    margin-top: clamp(40px, 4vw, 64px);
+  }
+
+  .desktop[data-wide] .desktop__text > * {
+    grid-column: 1 / span 5;
+  }
+
+  .desktop[data-wide] :is(.processes, .desktop__text > .caption) {
+    grid-column: 7 / -1;
+  }
+
+  .desktop[data-wide] .processes {
+    grid-row: 1 / span 2;
+    margin-top: 0;
+  }
+}
+
+@media (max-width: 1199px) and (min-width: 900px) {
+  .window__update span {
+    display: none;
+  }
+}
+
+@media (max-width: 899px) {
+  .desktop {
+    display: block;
+  }
+
+  .window__bar {
+    height: 44px;
+    padding-left: 16px;
+  }
+
+  .window__bar [value='maximise'] {
+    display: none;
+  }
+
+  .window__update {
+    left: 0;
+    right: 0;
+    bottom: 0;
+    padding: 12px 12px 12px 14px;
+    gap: 14px;
+    justify-content: space-between;
+  }
+
+  .window__update p {
+    font-size: 13px;
+    line-height: 19px;
+  }
+
+  .desktop__text {
+    margin-top: 36px;
+    padding: 0;
+  }
+
+  .processes {
+    max-width: 480px;
+  }
+}
+
+/* A phone shows one column of the window, and the update has its own place under it. */
+@media (max-width: 599px) {
+  .window__view {
+    aspect-ratio: auto;
+    padding-bottom: 85px;
+    background: var(--page-color);
+  }
+
+  .window__view img {
+    height: auto;
+    aspect-ratio: 1024/994;
+  }
+}

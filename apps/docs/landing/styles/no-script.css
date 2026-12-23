@@ -1,0 +1,60 @@
+/* A page without scripts has its text, its code, its tables and its charts. The figures that only a
+   script can draw and the controls that need one are not there. */
+@media (scripting: none) {
+  .net__in,
+  .net__bar,
+  .net__foot,
+  .timeline,
+  .live,
+  .agent-map,
+  .finder,
+  .views__frame,
+  .views__again,
+  .themes__view iframe,
+  .toggle,
+  .rival,
+  .plugin-map__app,
+  #main button.btn,
+  .field .icon-btn,
+  .bar .icon-btn,
+  .bar .where {
+    display: none;
+  }
+
+  .still {
+    padding-bottom: 40px;
+  }
+
+  .still img {
+    width: 100%;
+    height: auto;
+  }
+
+  .themes__view img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: top left;
+  }
+
+  .views__panel {
+    grid-template-columns: 1fr;
+  }
+
+  .plugin-map__shape :is(dt, [data-on] dt) {
+    color: var(--on-ink);
+  }
+}
+
+@media (scripting: none) and (max-width: 899px) {
+  .chart__drawing,
+  .machines {
+    overflow-x: auto;
+  }
+
+  .drawn {
+    width: 640px;
+    height: auto;
+  }
+}

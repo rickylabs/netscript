@@ -1,0 +1,1729 @@
+{
+  "frameworks": [
+    "Spring Boot",
+    "Next.js",
+    "NestJS",
+    "Laravel",
+    "ASP.NET",
+    "Rails",
+    "FastAPI",
+    "Django",
+    "Gin",
+    "Express"
+  ],
+  "features": [
+    {
+      "name": "Plugins",
+      "area": "App",
+      "question": "Can one package bring an API, workers, tables, a typed client and pages to any app, and is a conflict found before the start?",
+      "level": "built-in",
+      "answer": "One package brings its services, workers, streams, tables, settings, typed client and pages. NetScript wires it in and compares all plugins before a process starts.",
+      "page": "/explanation/plugin-system/",
+      "rivals": [
+        {
+          "level": "part",
+          "gives": "A starter brings controllers, services, entities and migrations and configures them.",
+          "leaves": "Pages are templates and there is no client for the browser. Conflicts show as errors at the start.",
+          "source": "https://docs.spring.io/spring-boot/reference/features/developing-auto-configuration.html"
+        },
+        {
+          "level": "own-code",
+          "gives": "A package can ship components and functions, and a registry can copy files into your app.",
+          "leaves": "A package cannot add its own routes, tables or jobs. You write those files.",
+          "source": "https://nextjs.org/docs/app/api-reference/config/next-config-js/transpilePackages"
+        },
+        {
+          "level": "part",
+          "gives": "A module brings controllers, providers, queue processors and schedules with one import.",
+          "leaves": "It has no pages and no typed client, your app wires the migrations, and the check for conflicts covers routes only.",
+          "source": "https://docs.nestjs.com/cli/libraries"
+        },
+        {
+          "level": "part",
+          "gives": "A Composer package brings routes, views, migrations, commands and assets, and Laravel finds it.",
+          "leaves": "It brings no typed client, and nothing compares two packages before the start.",
+          "source": "https://laravel.com/docs/13.x/packages"
+        },
+        {
+          "level": "part",
+          "gives": "A NuGet package brings endpoints, Razor components, entities and background services.",
+          "leaves": "You register the parts and create the migration in your app. Two equal routes fail at the first request.",
+          "source": "https://learn.microsoft.com/en-us/aspnet/core/razor-pages/ui-class?view=aspnetcore-10.0"
+        },
+        {
+          "level": "part",
+          "gives": "An engine brings models, migrations, controllers, views and jobs.",
+          "leaves": "You copy the migrations and mount the engine yourself, and there is no typed client.",
+          "source": "https://guides.rubyonrails.org/engines.html"
+        },
+        {
+          "level": "own-code",
+          "gives": "A package can export a router.",
+          "leaves": "Tables, migrations, jobs and a typed client are up to you.",
+          "source": "https://fastapi.tiangolo.com/tutorial/bigger-applications/"
+        },
+        {
+          "level": "part",
+          "gives": "An app brings models, migrations, views, templates, admin pages and tasks. Django checks for equal table names.",
+          "leaves": "It has no typed client and no worker, and the checks do not run in the server you deploy.",
+          "source": "https://docs.djangoproject.com/en/6.1/intro/reusable-apps/"
+        },
+        {
+          "level": "own-code",
+          "gives": "A module can add routes and middleware to a group.",
+          "leaves": "Tables, migrations, jobs, pages and a typed client are up to you.",
+          "source": "https://gin-gonic.com/en/docs/routing/grouping-routes/"
+        },
+        {
+          "level": "own-code",
+          "gives": "A package can export a router.",
+          "leaves": "Tables, migrations, jobs, pages and a typed client are up to you.",
+          "source": "https://expressjs.com/en/guide/routing.html"
+        }
+      ]
+    },
+    {
+      "name": "Desktop",
+      "area": "App",
+      "question": "Can people install the app on Windows, macOS and Linux, with its backend inside and signed updates?",
+      "level": "first-party",
+      "answer": "The same project becomes an installed app with its own backend, drawn on the GPU or in a web view. Updates are signed and go back when a version does not start.",
+      "page": "/web-layer/how-to/build-a-desktop-frontend/",
+      "rivals": [
+        {
+          "level": "package",
+          "gives": "jpackage from the JDK builds installers.",
+          "leaves": "The window needs a toolkit such as JavaFX, and updates need another tool.",
+          "source": "https://docs.oracle.com/en/java/javase/25/jpackage/packaging-overview.html"
+        },
+        {
+          "level": "part",
+          "gives": "An experiment from Vercel Labs shows a Next.js frontend in a web view.",
+          "leaves": "It needs a static export, so the parts of Next.js on the server are gone, and its updater works on macOS only. The other way is Electron.",
+          "source": "https://native-sdk.dev/docs/frontend"
+        },
+        {
+          "level": "package",
+          "gives": "Electron can run a Nest app.",
+          "leaves": "You start and secure the server yourself, and the updater of Electron does not cover Linux.",
+          "source": "https://www.electronjs.org/docs/latest/"
+        },
+        {
+          "level": "package",
+          "gives": "NativePHP puts a Laravel app and PHP into Electron, with an updater.",
+          "leaves": "It is made by another team, and it ships a browser with every app.",
+          "source": "https://nativephp.com/docs/desktop/2/getting-started/installation"
+        },
+        {
+          "level": "part",
+          "gives": "MAUI draws native controls on Windows and macOS, and can show Razor components in a web view.",
+          "leaves": "Linux is not supported, and MAUI has no updater of its own.",
+          "source": "https://learn.microsoft.com/en-us/dotnet/maui/supported-platforms?view=net-maui-11.0"
+        },
+        {
+          "level": "package",
+          "gives": "Community projects show a Rails app in a Tauri window.",
+          "leaves": "Rails' own Hotwire Native is for phones only.",
+          "source": "https://native.hotwired.dev/"
+        },
+        {
+          "level": "package",
+          "gives": "pywebview shows the pages in a window, and Briefcase or PyInstaller packs the app.",
+          "leaves": "You run the server yourself, and there is no updater.",
+          "source": "https://pywebview.flowrl.com/"
+        },
+        {
+          "level": "package",
+          "gives": "Briefcase packs a Python project, and there are starters with Electron.",
+          "leaves": "You write the part that runs Django in the window.",
+          "source": "https://github.com/beeware/briefcase"
+        },
+        {
+          "level": "package",
+          "gives": "Wails can use Gin and has a signed updater.",
+          "leaves": "It is a separate project and draws in the web view of the system.",
+          "source": "https://github.com/wailsapp/wails/blob/master/docs/mpress/content/guides/updater.md"
+        },
+        {
+          "level": "package",
+          "gives": "Electron can run an Express app.",
+          "leaves": "You start and secure the server yourself, and the updater of Electron does not cover Linux.",
+          "source": "https://www.electronjs.org/docs/latest/"
+        }
+      ]
+    },
+    {
+      "name": "Contract-first API",
+      "area": "API",
+      "question": "Is the contract a module of its own, which the service implements and the clients import?",
+      "level": "built-in",
+      "answer": "The contract is a module of its own. The service implements it, and every client imports the same object.",
+      "page": "/services-sdk/services/",
+      "rivals": [
+        {
+          "level": "built-in",
+          "gives": "A Java interface with @HttpExchange is implemented by the controller and used by the client.",
+          "leaves": "Only clients on the JVM can use that interface.",
+          "source": "https://docs.spring.io/spring-framework/reference/integration/rest-clients.html"
+        },
+        {
+          "level": "package",
+          "gives": "oRPC or ts-rest define a contract and check both sides against it.",
+          "leaves": "Next.js has no contract. You choose the package and connect it.",
+          "source": "https://orpc.dev/docs/contract-first/define-contract"
+        },
+        {
+          "level": "part",
+          "gives": "GraphQL and gRPC start from a schema.",
+          "leaves": "A REST controller has no contract. For REST you add oRPC or a similar package.",
+          "source": "https://docs.nestjs.com/graphql/quick-start"
+        },
+        {
+          "level": "package",
+          "gives": "Spectator checks the app against an OpenAPI file.",
+          "leaves": "It checks in tests only, and the clients come from another tool.",
+          "source": "https://github.com/hotmeteor/spectator"
+        },
+        {
+          "level": "first-party",
+          "gives": "Microsoft's TypeSpec describes the API and generates server code and clients.",
+          "leaves": "It is a separate tool on Node.js with a generation step.",
+          "source": "https://github.com/microsoft/typespec"
+        },
+        {
+          "level": "package",
+          "gives": "Committee checks requests and responses against an OpenAPI file.",
+          "leaves": "The clients come from another tool.",
+          "source": "https://github.com/interagent/committee"
+        },
+        {
+          "level": "package",
+          "gives": "FastAPI starts from the code. A generator can create an app from an OpenAPI file.",
+          "leaves": "After that, nothing checks the app against the file.",
+          "source": "https://github.com/koxudaxi/fastapi-code-generator"
+        },
+        {
+          "level": "package",
+          "gives": "openapi-core checks requests and responses against an OpenAPI file.",
+          "leaves": "You write the routes and the views by hand.",
+          "source": "https://openapi-core.readthedocs.io/en/latest/integrations/django/"
+        },
+        {
+          "level": "package",
+          "gives": "oapi-codegen generates the server interface, the models and the client from an OpenAPI file.",
+          "leaves": "It needs a generation step.",
+          "source": "https://github.com/oapi-codegen/oapi-codegen"
+        },
+        {
+          "level": "package",
+          "gives": "oRPC defines a contract and serves it from Express.",
+          "leaves": "You choose the package and connect it.",
+          "source": "https://orpc.dev/docs/contract-first/define-contract"
+        }
+      ]
+    },
+    {
+      "name": "SDK",
+      "area": "API",
+      "question": "Is there one typed client for the browser, the server and other services, with a query cache, service discovery and traces?",
+      "level": "built-in",
+      "answer": "One typed client from the contract, for the browser, the server and other services. It finds a service by its name, caches and refreshes queries, shares one load between many readers and passes the trace on.",
+      "page": "/services-sdk/sdk/",
+      "rivals": [
+        {
+          "level": "part",
+          "gives": "A Java interface becomes a typed client, with service discovery from Spring Cloud and traces.",
+          "leaves": "Your web app gets no client from it, and no query cache.",
+          "source": "https://docs.spring.io/spring-framework/reference/integration/rest-clients.html"
+        },
+        {
+          "level": "part",
+          "gives": "Server Functions are typed and called like functions, and the server has a cache.",
+          "leaves": "You add TanStack Query for the browser and oRPC or tRPC for a client that other services can call. There is no service discovery.",
+          "source": "https://nextjs.org/docs/app/getting-started/mutating-data"
+        },
+        {
+          "level": "package",
+          "gives": "Hey API generates a typed client from the OpenAPI file. A Nest package calls other services with retries.",
+          "leaves": "It needs a generation step. Service discovery is up to you.",
+          "source": "https://docs.nestjs.com/openapi/introduction"
+        },
+        {
+          "level": "part",
+          "gives": "Wayfinder generates typed functions for your routes.",
+          "leaves": "It covers the web app only. Service discovery and a query cache in the browser are up to you.",
+          "source": "https://github.com/laravel/wayfinder"
+        },
+        {
+          "level": "part",
+          "gives": "Kiota generates a typed client, and Microsoft has service discovery, a server cache and traces.",
+          "leaves": "You connect these packages yourself, and the browser gets no query cache.",
+          "source": "https://learn.microsoft.com/en-us/openapi/kiota/overview"
+        },
+        {
+          "level": "package",
+          "gives": "Typelizer or js_from_routes generate types and helpers.",
+          "leaves": "The query cache, service discovery and traces are up to you.",
+          "source": "https://github.com/skryukov/typelizer"
+        },
+        {
+          "level": "package",
+          "gives": "The docs show Hey API, which generates a typed client from the OpenAPI file.",
+          "leaves": "It needs a generation step. Service discovery and traces are up to you.",
+          "source": "https://fastapi.tiangolo.com/advanced/generate-clients/"
+        },
+        {
+          "level": "package",
+          "gives": "A generator makes a client from the OpenAPI file of drf-spectacular.",
+          "leaves": "The query cache, service discovery and traces are up to you.",
+          "source": "https://github.com/openapi-generators/openapi-python-client"
+        },
+        {
+          "level": "package",
+          "gives": "oapi-codegen generates a Go client and Hey API a TypeScript client from an OpenAPI file.",
+          "leaves": "You supply the file. The query cache, service discovery and traces are up to you.",
+          "source": "https://github.com/oapi-codegen/oapi-codegen"
+        },
+        {
+          "level": "package",
+          "gives": "tRPC runs on Express and gives a typed client without code generation, with TanStack Query.",
+          "leaves": "It covers tRPC procedures only. Service discovery and traces are up to you.",
+          "source": "https://trpc.io/docs/server/adapters/express"
+        }
+      ]
+    },
+    {
+      "name": "API reference",
+      "area": "API",
+      "question": "Does the running service show an API reference made from its own code?",
+      "level": "built-in",
+      "answer": "Scalar, made from the contract and served by the service itself.",
+      "page": "/services-sdk/how-to/expose-openapi-scalar/",
+      "rivals": [
+        {
+          "level": "package",
+          "gives": "springdoc-openapi serves Swagger UI or Scalar.",
+          "source": "https://springdoc.org/"
+        },
+        {
+          "level": "package",
+          "gives": "Scalar has a route handler for Next.js.",
+          "leaves": "You supply the OpenAPI file.",
+          "source": "https://github.com/scalar/scalar/tree/main/integrations/nextjs"
+        },
+        {
+          "level": "first-party",
+          "gives": "The Swagger module serves Swagger UI.",
+          "source": "https://docs.nestjs.com/openapi/introduction"
+        },
+        {
+          "level": "package",
+          "gives": "Scramble serves a reference made from your code.",
+          "source": "https://github.com/dedoc/scramble"
+        },
+        {
+          "level": "package",
+          "gives": "The OpenAPI file is built in. Scalar or Swagger UI show it.",
+          "leaves": "You add the page.",
+          "source": "https://learn.microsoft.com/en-us/aspnet/core/fundamentals/openapi/using-openapi-documents?view=aspnetcore-10.0"
+        },
+        {
+          "level": "package",
+          "gives": "OasRails or rswag serve a reference.",
+          "source": "https://github.com/a-chacon/oas_rails"
+        },
+        {
+          "level": "built-in",
+          "gives": "Swagger UI and ReDoc are there from the start.",
+          "source": "https://fastapi.tiangolo.com/features/"
+        },
+        {
+          "level": "package",
+          "gives": "drf-spectacular serves Swagger UI and Redoc.",
+          "source": "https://github.com/tfranzel/drf-spectacular"
+        },
+        {
+          "level": "package",
+          "gives": "gin-swagger serves Swagger UI.",
+          "source": "https://github.com/swaggo/gin-swagger"
+        },
+        {
+          "level": "package",
+          "gives": "Scalar or swagger-ui-express show an OpenAPI file.",
+          "leaves": "You supply the file.",
+          "source": "https://www.npmjs.com/package/@scalar/express-api-reference"
+        }
+      ]
+    },
+    {
+      "name": "Command receipts",
+      "area": "API",
+      "question": "Does a repeated request get the first result, and is the same key with another input refused?",
+      "level": "first-party",
+      "answer": "A command stores its receipt in the same transaction as the write. The same key returns the first result, and the same key with another input is refused.",
+      "page": "/services-sdk/commands/",
+      "rivals": [
+        {
+          "level": "package",
+          "gives": "A library runs the method once for each key and returns the cached result.",
+          "leaves": "We found no check for the same key with another input.",
+          "source": "https://github.com/arun0009/idempotent"
+        },
+        {
+          "level": "package",
+          "gives": "node-idempotency stores the first response for each key.",
+          "leaves": "You call it in each handler.",
+          "source": "https://www.npmjs.com/package/@node-idempotency/core"
+        },
+        {
+          "level": "first-party",
+          "gives": "@Idempotent() runs the handler once for each key and refuses the key with another body.",
+          "leaves": "With more than one server it needs PostgreSQL or Redis.",
+          "source": "https://docs.nestjs.com/reliability/idempotency"
+        },
+        {
+          "level": "package",
+          "gives": "A middleware returns the stored response and refuses the key with other data.",
+          "leaves": "The receipt is in the cache, not in the transaction of your write.",
+          "source": "https://laravel-idempotency.wendelladriel.com/php/overview"
+        },
+        {
+          "level": "package",
+          "gives": "IdempotentAPI caches the response for each key and compares the request.",
+          "leaves": "You add a shared cache.",
+          "source": "https://github.com/ikyriak/IdempotentAPI"
+        },
+        {
+          "level": "package",
+          "gives": "A Rack middleware returns the stored response.",
+          "leaves": "The packages that also compare the body are young.",
+          "source": "https://github.com/julik/idempo"
+        },
+        {
+          "level": "package",
+          "gives": "idemptx returns the stored response and refuses the key with another request.",
+          "leaves": "A young package. With more than one process it needs Redis.",
+          "source": "https://github.com/pypy-riley/idemptx"
+        },
+        {
+          "level": "package",
+          "gives": "drf-idempotency adds a middleware with Redis or database storage.",
+          "leaves": "A young package.",
+          "source": "https://pypi.org/project/drf-idempotency/"
+        },
+        {
+          "level": "package",
+          "gives": "GoPotency is a middleware with Redis or SQL storage.",
+          "leaves": "A small package with few users.",
+          "source": "https://pkg.go.dev/github.com/fco-gt/gopotency"
+        },
+        {
+          "level": "package",
+          "gives": "A middleware returns the first response and refuses the key with another body.",
+          "leaves": "The receipt is not in the transaction of your write.",
+          "source": "https://www.npmjs.com/package/express-idempotency-middleware"
+        }
+      ]
+    },
+    {
+      "name": "Outbox",
+      "area": "API",
+      "question": "Is a job or an event stored in the same transaction as your write, and delivered afterwards?",
+      "level": "first-party",
+      "answer": "A command writes its jobs and events in the same commit. A relay delivers them and tries again after an error.",
+      "page": "/services-sdk/commands/",
+      "rivals": [
+        {
+          "level": "first-party",
+          "gives": "Spring Modulith records each event in the transaction and can send it again.",
+          "leaves": "You choose when failed events are sent again.",
+          "source": "https://docs.spring.io/spring-modulith/reference/events.html"
+        },
+        {
+          "level": "package",
+          "gives": "pg-transactional-outbox writes the message in the PostgreSQL transaction.",
+          "leaves": "Its listener is a process that you run next to Next.js.",
+          "source": "https://www.npmjs.com/package/pg-transactional-outbox"
+        },
+        {
+          "level": "first-party",
+          "gives": "The outbox writes the message in your transaction and a relay publishes it.",
+          "source": "https://docs.nestjs.com/reliability/outbox"
+        },
+        {
+          "level": "built-in",
+          "gives": "The database queue stores the job in the same transaction.",
+          "leaves": "With Redis or SQS as the queue, this is gone.",
+          "source": "https://github.com/laravel/framework/blob/v13.47.0/src/Illuminate/Queue/DatabaseQueue.php"
+        },
+        {
+          "level": "own-code",
+          "gives": "Microsoft's architecture guide shows an outbox table with EF Core.",
+          "leaves": "You write it, or you take Wolverine or MassTransit.",
+          "source": "https://learn.microsoft.com/en-us/dotnet/architecture/microservices/multi-container-microservice-net-applications/subscribe-events"
+        },
+        {
+          "level": "first-party",
+          "gives": "Solid Queue stores the job in the same transaction.",
+          "leaves": "Only after you point it at the database of the app.",
+          "source": "https://guides.rubyonrails.org/active_job_basics.html"
+        },
+        {
+          "level": "package",
+          "gives": "faststream-outbox stores the messages in your PostgreSQL transaction.",
+          "source": "https://github.com/modern-python/faststream-outbox"
+        },
+        {
+          "level": "package",
+          "gives": "django-outbox-pattern stores the message in the transaction.",
+          "leaves": "It delivers to a STOMP broker only.",
+          "source": "https://github.com/juntossomosmais/django-outbox-pattern"
+        },
+        {
+          "level": "package",
+          "gives": "River inserts a job in the same PostgreSQL transaction.",
+          "source": "https://riverqueue.com/docs/transactional-enqueueing"
+        },
+        {
+          "level": "package",
+          "gives": "pg-transactional-outbox writes the message in the PostgreSQL transaction.",
+          "leaves": "Its listener is a process that you run.",
+          "source": "https://www.npmjs.com/package/pg-transactional-outbox"
+        }
+      ]
+    },
+    {
+      "name": "Route contract",
+      "area": "Web",
+      "question": "Does the compiler check links, path and search parameters, and are the values parsed when the page opens?",
+      "level": "built-in",
+      "answer": "A page declares its path and its search parameters once, as a schema. The compiler checks every link, and the page only gets parsed values.",
+      "page": "/web-layer/route/",
+      "rivals": [
+        {
+          "level": "built-in",
+          "gives": "Parameters are converted and checked, and a link can be built from a controller method.",
+          "leaves": "Links in templates and in browser code are not checked.",
+          "source": "https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-uri-building.html"
+        },
+        {
+          "level": "part",
+          "gives": "Typed routes check links and path parameters.",
+          "leaves": "Search parameters stay strings. Next.js does not check or parse them, so you add nuqs or your own code.",
+          "source": "https://nextjs.org/docs/app/api-reference/config/typescript"
+        },
+        {
+          "level": "part",
+          "gives": "Path and query values are converted and checked from one schema.",
+          "leaves": "The compiler does not check a link.",
+          "source": "https://docs.nestjs.com/application/validation"
+        },
+        {
+          "level": "part",
+          "gives": "Path and query values are checked when a request arrives, and Wayfinder gives the web app typed URLs.",
+          "leaves": "Links in PHP are not checked, and the types need a generation step.",
+          "source": "https://github.com/laravel/wayfinder"
+        },
+        {
+          "level": "part",
+          "gives": "Path and query values become typed parameters and are checked.",
+          "leaves": "A link is made from a route name, and the compiler does not check it.",
+          "source": "https://learn.microsoft.com/en-us/aspnet/core/fundamentals/minimal-apis/parameter-binding?view=aspnetcore-10.0"
+        },
+        {
+          "level": "part",
+          "gives": "Path helpers come from your routes, and params.expect checks the shape.",
+          "leaves": "Nothing is checked before the code runs, and values stay strings.",
+          "source": "https://guides.rubyonrails.org/routing.html"
+        },
+        {
+          "level": "part",
+          "gives": "Path and query values are parsed and checked from the type hints.",
+          "leaves": "Links use the name of a route, and nothing checks them.",
+          "source": "https://fastapi.tiangolo.com/tutorial/path-params/"
+        },
+        {
+          "level": "part",
+          "gives": "Path converters check the path, and reverse() builds the URL.",
+          "leaves": "Nothing is checked before the code runs. Query values stay strings until you parse them.",
+          "source": "https://docs.djangoproject.com/en/6.1/topics/http/urls/"
+        },
+        {
+          "level": "part",
+          "gives": "Path and query values are bound to a struct and checked.",
+          "leaves": "Nothing checks a link.",
+          "source": "https://gin-gonic.com/en/docs/binding/binding-and-validation/"
+        },
+        {
+          "level": "package",
+          "gives": "express-validator checks and converts the values of a URL.",
+          "leaves": "Links have no types.",
+          "source": "https://express-validator.github.io/docs/"
+        }
+      ]
+    },
+    {
+      "name": "Forms",
+      "area": "Web",
+      "question": "Do the rules come from one schema, with errors at the fields, kept values, a pending state and no need for JavaScript?",
+      "level": "built-in",
+      "answer": "withForm() takes one schema. It checks the values on the server, shows the errors at the fields, keeps the input, protects the form against forged requests and works before any JavaScript.",
+      "page": "/web-layer/form/",
+      "rivals": [
+        {
+          "level": "package",
+          "gives": "Spring checks the values, and Thymeleaf shows them again with the errors.",
+          "leaves": "The template engine is a separate project, and a pending state is up to you.",
+          "source": "https://www.thymeleaf.org/doc/tutorials/3.1/thymeleafspring.html"
+        },
+        {
+          "level": "part",
+          "gives": "Server Actions work without JavaScript, and React gives the pending state.",
+          "leaves": "You add a schema library, bring each error to its field and return the values yourself, because React empties the fields.",
+          "source": "https://nextjs.org/docs/app/getting-started/mutating-data"
+        },
+        {
+          "level": "own-code",
+          "gives": "A template engine shows the form, and pipes check the values.",
+          "leaves": "You write the errors at the fields, the kept values and the pending state.",
+          "source": "https://docs.nestjs.com/http/mvc"
+        },
+        {
+          "level": "built-in",
+          "gives": "Rules on the server, errors at the fields and kept input are built in.",
+          "leaves": "A pending state needs Livewire, Inertia or your own script.",
+          "source": "https://laravel.com/docs/13.x/validation"
+        },
+        {
+          "level": "built-in",
+          "gives": "Forms bind to a model, check it and show the errors at the fields.",
+          "leaves": "A pending state needs your own script.",
+          "source": "https://learn.microsoft.com/en-us/aspnet/core/blazor/forms/?view=aspnetcore-10.0"
+        },
+        {
+          "level": "built-in",
+          "gives": "Forms bind to a model and show its errors with the entered values.",
+          "leaves": "The rules belong to the model, and a pending state needs Turbo.",
+          "source": "https://guides.rubyonrails.org/getting_started.html"
+        },
+        {
+          "level": "own-code",
+          "gives": "A template shows the form, and Pydantic checks the values.",
+          "leaves": "You write the errors at the fields, the kept values and the pending state.",
+          "source": "https://fastapi.tiangolo.com/advanced/templates/"
+        },
+        {
+          "level": "built-in",
+          "gives": "A form class checks the values and shows the errors at the fields.",
+          "leaves": "A pending state needs your own script.",
+          "source": "https://docs.djangoproject.com/en/6.1/topics/forms/"
+        },
+        {
+          "level": "own-code",
+          "gives": "A Go template shows the form, and the binding checks the values.",
+          "leaves": "You write the errors at the fields, the kept values and the pending state.",
+          "source": "https://gin-gonic.com/en/docs/rendering/html-rendering/"
+        },
+        {
+          "level": "own-code",
+          "gives": "A template engine shows the form.",
+          "leaves": "You write the checks, the errors at the fields, the kept values and the pending state.",
+          "source": "https://expressjs.com/en/guide/using-template-engines.html"
+        }
+      ]
+    },
+    {
+      "name": "Live queries",
+      "area": "Web",
+      "question": "Does a change in the database reach the open pages, whoever wrote it, and does a page continue after a lost connection?",
+      "level": "built-in",
+      "answer": "PostgreSQL reports each committed change, also from psql or another program. A durable stream brings it to every open page, and a page continues where it left off.",
+      "page": "/durable-workflows/streams/",
+      "rivals": [
+        {
+          "level": "package",
+          "gives": "Spring Integration can run Debezium, which reads the changes of the database.",
+          "leaves": "You write the way to the browser, the replay and the cache.",
+          "source": "https://docs.spring.io/spring-integration/reference/debezium.html"
+        },
+        {
+          "level": "package",
+          "gives": "Electric reads the changes of PostgreSQL, and TanStack DB keeps them in the browser.",
+          "leaves": "You run the Electric service and write the proxy with the access checks.",
+          "source": "https://electric-sql.com/docs/sync/guides/deployment"
+        },
+        {
+          "level": "package",
+          "gives": "Debezium reads the changes of the database, and Nest can push them.",
+          "leaves": "You write the bridge, the replay and the cache.",
+          "source": "https://debezium.io/documentation/reference/stable/operations/debezium-server.html"
+        },
+        {
+          "level": "package",
+          "gives": "Models broadcast their own changes through Reverb.",
+          "leaves": "A write from outside the app sends nothing. For that you add Electric or Debezium.",
+          "source": "https://laravel.com/docs/13.x/broadcasting"
+        },
+        {
+          "level": "package",
+          "gives": "Debezium reads the changes, and SignalR can push them.",
+          "leaves": "You write the bridge, the replay and the cache.",
+          "source": "https://debezium.io/documentation/reference/stable/operations/debezium-server.html"
+        },
+        {
+          "level": "package",
+          "gives": "Turbo sends page updates when a model changes.",
+          "leaves": "A write from outside the app sends nothing. For that you add Debezium.",
+          "source": "https://turbo.hotwired.dev/handbook/streams"
+        },
+        {
+          "level": "package",
+          "gives": "Debezium reads the changes of the database, and FastAPI can push them.",
+          "leaves": "You write the bridge, the replay and the cache.",
+          "source": "https://debezium.io/documentation/reference/stable/operations/debezium-server.html"
+        },
+        {
+          "level": "package",
+          "gives": "Debezium reads the changes, and django-eventstream sends events to browsers.",
+          "leaves": "You write the bridge and the cache.",
+          "source": "https://debezium.io/documentation/reference/stable/operations/debezium-server.html"
+        },
+        {
+          "level": "package",
+          "gives": "Debezium reads the changes of the database, and Gin can push them.",
+          "leaves": "You write the bridge, the replay and the cache.",
+          "source": "https://debezium.io/documentation/reference/stable/operations/debezium-server.html"
+        },
+        {
+          "level": "package",
+          "gives": "Debezium reads the changes of the database, and Socket.IO can push them.",
+          "leaves": "You write the bridge, the replay and the cache.",
+          "source": "https://debezium.io/documentation/reference/stable/operations/debezium-server.html"
+        }
+      ]
+    },
+    {
+      "name": "Live updates",
+      "area": "Web",
+      "question": "Can every server process push to the connected browsers?",
+      "level": "first-party",
+      "answer": "Any process writes to a stream, and every browser reads it over HTTP.",
+      "page": "/durable-workflows/streams/",
+      "rivals": [
+        {
+          "level": "first-party",
+          "gives": "STOMP over WebSocket, with RabbitMQ or ActiveMQ between the servers.",
+          "leaves": "Server-sent events reach only the browsers of one process.",
+          "source": "https://docs.spring.io/spring-framework/reference/web/websocket/stomp/handle-broker-relay.html"
+        },
+        {
+          "level": "part",
+          "gives": "A route handler can stream events, and runs of the Workflow SDK have their own streams.",
+          "leaves": "A plain stream reaches only the browsers of one process. Between processes you add your own messaging.",
+          "source": "https://vercel.com/docs/functions/websockets"
+        },
+        {
+          "level": "package",
+          "gives": "Gateways run on Socket.IO or ws.",
+          "leaves": "With more than one server you add the Redis adapter and write its connection.",
+          "source": "https://docs.nestjs.com/websockets/gateways"
+        },
+        {
+          "level": "first-party",
+          "gives": "Reverb and Echo push events over WebSocket.",
+          "leaves": "Reverb is one more process, and more than one needs Redis.",
+          "source": "https://laravel.com/docs/13.x/reverb"
+        },
+        {
+          "level": "first-party",
+          "gives": "SignalR pushes over WebSocket, with Redis or Azure between the servers.",
+          "leaves": "Most setups need sticky sessions.",
+          "source": "https://learn.microsoft.com/en-us/aspnet/core/signalr/introduction?view=aspnetcore-10.0"
+        },
+        {
+          "level": "built-in",
+          "gives": "Action Cable and Turbo Streams push through the database.",
+          "source": "https://guides.rubyonrails.org/8_0_release_notes.html"
+        },
+        {
+          "level": "package",
+          "gives": "WebSocket and server-sent events are built in for one process.",
+          "leaves": "Between processes you add a package such as python-socketio.",
+          "source": "https://fastapi.tiangolo.com/advanced/websockets/"
+        },
+        {
+          "level": "first-party",
+          "gives": "Django Channels adds WebSocket, with Redis between the processes.",
+          "leaves": "It needs an ASGI server and Redis.",
+          "source": "https://github.com/django/channels"
+        },
+        {
+          "level": "package",
+          "gives": "Centrifuge delivers across processes with Redis.",
+          "leaves": "Gin alone reaches the browsers of one process.",
+          "source": "https://github.com/centrifugal/centrifuge"
+        },
+        {
+          "level": "package",
+          "gives": "Socket.IO with a Redis adapter reaches all servers.",
+          "leaves": "Long polling needs sticky sessions.",
+          "source": "https://www.npmjs.com/package/@socket.io/redis-streams-adapter"
+        }
+      ]
+    },
+    {
+      "name": "Background jobs",
+      "area": "Work",
+      "question": "Does work run in another process, with retries and a place for failed jobs?",
+      "level": "first-party",
+      "answer": "Workers run jobs in their own process with leases, retries, progress and dead letters.",
+      "page": "/background-processing/workers/",
+      "rivals": [
+        {
+          "level": "first-party",
+          "gives": "Listeners on Kafka or RabbitMQ, with retries and dead letters.",
+          "leaves": "You need the broker. Spring has no job queue in the database.",
+          "source": "https://docs.spring.io/spring-kafka/reference/retrytopic.html"
+        },
+        {
+          "level": "vendor",
+          "gives": "The Workflow SDK runs steps in a queue and tries them again.",
+          "leaves": "On your own servers it needs the Postgres World, which its docs call a reference implementation that is not tuned for scale, speed or security.",
+          "source": "https://nextjs.org/docs/app/guides/background-jobs",
+          "vendor": "Vercel"
+        },
+        {
+          "level": "package",
+          "gives": "BullMQ runs jobs in worker processes over Redis or PostgreSQL.",
+          "leaves": "A job gets one attempt until you set more.",
+          "source": "https://docs.nestjs.com/application/queues"
+        },
+        {
+          "level": "built-in",
+          "gives": "Queued jobs with retries and a table of failed jobs.",
+          "source": "https://laravel.com/docs/13.x/queues"
+        },
+        {
+          "level": "package",
+          "gives": "Hangfire stores jobs, retries them and keeps the failed ones.",
+          "leaves": "The built-in hosted services stay in one process.",
+          "source": "https://docs.hangfire.io/en/latest/background-processing/dealing-with-exceptions.html"
+        },
+        {
+          "level": "built-in",
+          "gives": "Active Job with Solid Queue, retries and failed jobs.",
+          "source": "https://guides.rubyonrails.org/active_job_basics.html"
+        },
+        {
+          "level": "package",
+          "gives": "Celery runs jobs in other processes.",
+          "leaves": "The built-in background tasks run in the web process, without retries.",
+          "source": "https://docs.celeryq.dev/en/stable/getting-started/introduction.html"
+        },
+        {
+          "level": "package",
+          "gives": "Django has a Tasks API. Celery or django-tasks-db run the work.",
+          "leaves": "Django brings no worker.",
+          "source": "https://docs.djangoproject.com/en/6.1/topics/tasks/"
+        },
+        {
+          "level": "package",
+          "gives": "River runs jobs from PostgreSQL, and Asynq from Redis.",
+          "source": "https://riverqueue.com/docs/job-retries"
+        },
+        {
+          "level": "package",
+          "gives": "BullMQ runs jobs in worker processes over Redis or PostgreSQL.",
+          "source": "https://docs.bullmq.io/guide/retrying-failing-jobs"
+        }
+      ]
+    },
+    {
+      "name": "Tasks in other languages",
+      "area": "Work",
+      "question": "Can a Python, .NET or shell program run as a job, with the same retries and records?",
+      "level": "first-party",
+      "answer": "A task can be a Python, .NET, shell or PowerShell program. It gets the same retries and records as a job, and it appears in the same trace.",
+      "page": "/background-processing/polyglot-tasks/",
+      "rivals": [
+        {
+          "level": "part",
+          "gives": "A step of Spring Batch can run a command and records it.",
+          "leaves": "It is made for batches. Your job queue does not run it.",
+          "source": "https://docs.spring.io/spring-batch/docs/current/api/org/springframework/batch/core/step/tasklet/SystemCommandTasklet.html"
+        },
+        {
+          "level": "vendor",
+          "gives": "Vercel Queues and the Workflow SDK also support Python.",
+          "leaves": "We found no way to run the Python part on your own servers, and shell or .NET programs are up to you.",
+          "source": "https://vercel.com/docs/queues",
+          "vendor": "Vercel"
+        },
+        {
+          "level": "package",
+          "gives": "BullMQ has packages for Python, .NET, Go and more on the same queue.",
+          "leaves": "These programs live outside of Nest. A shell script needs a job that you write.",
+          "source": "https://docs.bullmq.io/"
+        },
+        {
+          "level": "own-code",
+          "gives": "A queued job can start a program.",
+          "leaves": "You write one PHP job for each program.",
+          "source": "https://laravel.com/docs/13.x/processes"
+        },
+        {
+          "level": "own-code",
+          "gives": "A Hangfire job can start a program.",
+          "leaves": "You write the job and the call.",
+          "source": "https://learn.microsoft.com/en-us/dotnet/api/system.diagnostics.process"
+        },
+        {
+          "level": "own-code",
+          "gives": "A job can start a program.",
+          "leaves": "You write one Ruby job for each program.",
+          "source": "https://docs.ruby-lang.org/en/master/Kernel.html"
+        },
+        {
+          "level": "package",
+          "gives": "BullMQ or Temporal bring work to programs in other languages.",
+          "leaves": "Both are systems of their own, and a shell script needs a task that you write.",
+          "source": "https://docs.bullmq.io/"
+        },
+        {
+          "level": "own-code",
+          "gives": "A Celery job can start a program.",
+          "leaves": "You write the job and the call.",
+          "source": "https://docs.celeryq.dev/en/stable/getting-started/introduction.html"
+        },
+        {
+          "level": "package",
+          "gives": "BullMQ or Temporal bring work to programs in other languages.",
+          "leaves": "Both are systems of their own next to Gin.",
+          "source": "https://docs.bullmq.io/"
+        },
+        {
+          "level": "package",
+          "gives": "BullMQ has packages for Python, .NET, Go and more on the same queue.",
+          "leaves": "A shell script needs a job that you write.",
+          "source": "https://docs.bullmq.io/"
+        }
+      ]
+    },
+    {
+      "name": "Schedules",
+      "area": "Work",
+      "question": "Can the app define work that runs on a cron schedule?",
+      "level": "first-party",
+      "answer": "A schedule has a cron expression and a time zone, and starts a job, a task or a saga.",
+      "page": "/durable-workflows/triggers/",
+      "rivals": [
+        {
+          "level": "first-party",
+          "gives": "@Scheduled takes a cron expression.",
+          "leaves": "It runs on every server. To run once you add Quartz with a database, or a lock.",
+          "source": "https://docs.spring.io/spring-framework/reference/integration/scheduling.html"
+        },
+        {
+          "level": "vendor",
+          "gives": "Vercel Schedules and Cron Jobs call a route.",
+          "leaves": "They exist only on Vercel. On your own servers you use the cron of the system.",
+          "source": "https://vercel.com/docs/schedules",
+          "vendor": "Vercel"
+        },
+        {
+          "level": "first-party",
+          "gives": "@nestjs/schedule runs a @Cron() method with the cron library.",
+          "leaves": "It runs on every server until you add a lock.",
+          "source": "https://docs.nestjs.com/techniques/task-scheduling"
+        },
+        {
+          "level": "built-in",
+          "gives": "Schedules are defined in the app.",
+          "leaves": "One cron entry on the server starts them.",
+          "source": "https://laravel.com/docs/13.x/scheduling"
+        },
+        {
+          "level": "package",
+          "gives": "Hangfire and Quartz.NET take cron expressions.",
+          "leaves": "Built in is only a timer.",
+          "source": "https://docs.hangfire.io/en/latest/background-methods/performing-recurrent-tasks.html"
+        },
+        {
+          "level": "built-in",
+          "gives": "Solid Queue reads schedules from a file.",
+          "source": "https://guides.rubyonrails.org/active_job_basics.html"
+        },
+        {
+          "level": "package",
+          "gives": "APScheduler runs schedules in the app.",
+          "leaves": "With more than one process you run the scheduler apart.",
+          "source": "https://github.com/agronholm/apscheduler"
+        },
+        {
+          "level": "package",
+          "gives": "Celery beat runs schedules.",
+          "leaves": "You run exactly one scheduler.",
+          "source": "https://docs.celeryq.dev/en/stable/userguide/periodic-tasks.html"
+        },
+        {
+          "level": "package",
+          "gives": "River adds jobs on a schedule.",
+          "leaves": "The free version keeps the schedule in memory.",
+          "source": "https://riverqueue.com/docs/periodic-jobs"
+        },
+        {
+          "level": "package",
+          "gives": "BullMQ creates jobs from a cron expression.",
+          "leaves": "It needs Redis or PostgreSQL.",
+          "source": "https://docs.bullmq.io/guide/job-schedulers"
+        }
+      ]
+    },
+    {
+      "name": "Sagas",
+      "area": "Work",
+      "question": "Does a process with many steps survive a restart, wait for events and undo its steps after an error?",
+      "level": "first-party",
+      "answer": "A saga stores its state with each message, waits for events and timers, and runs your compensation after an error.",
+      "page": "/durable-workflows/sagas/",
+      "rivals": [
+        {
+          "level": "package",
+          "gives": "Temporal has a starter for Spring Boot.",
+          "leaves": "You run a Temporal server.",
+          "source": "https://docs.temporal.io/develop/java/spring-boot-integration"
+        },
+        {
+          "level": "vendor",
+          "gives": "The Workflow SDK keeps its state, sleeps and waits for events.",
+          "leaves": "On your own servers it needs the Postgres World, which its docs call a reference implementation that is not tuned for scale, speed or security.",
+          "source": "https://workflow-sdk.dev/worlds/postgres",
+          "vendor": "Vercel"
+        },
+        {
+          "level": "first-party",
+          "gives": "Durable workflows with stored steps, timers, signals and compensation.",
+          "source": "https://docs.nestjs.com/reliability/workflows"
+        },
+        {
+          "level": "package",
+          "gives": "Durable Workflow adds stored workflows on Laravel queues.",
+          "source": "https://github.com/durable-workflow/workflow"
+        },
+        {
+          "level": "vendor",
+          "gives": "The Durable Task SDKs keep their state and wait for events.",
+          "leaves": "They use a scheduler that Azure hosts. On your own servers you take the older Durable Task Framework.",
+          "source": "https://learn.microsoft.com/en-us/azure/durable-task/sdks/durable-task-overview",
+          "vendor": "Azure"
+        },
+        {
+          "level": "package",
+          "gives": "Temporal has a Ruby SDK.",
+          "leaves": "You run a Temporal server. Rails itself only continues a job at its last step.",
+          "source": "https://github.com/temporalio/sdk-ruby"
+        },
+        {
+          "level": "package",
+          "gives": "DBOS adds stored workflows on PostgreSQL.",
+          "leaves": "You write the compensation in the workflow.",
+          "source": "https://docs.dbos.dev/python/tutorials/workflow-tutorial"
+        },
+        {
+          "level": "package",
+          "gives": "Temporal has a Python SDK.",
+          "leaves": "You run a Temporal server.",
+          "source": "https://github.com/temporalio/sdk-python"
+        },
+        {
+          "level": "package",
+          "gives": "Temporal has a Go SDK.",
+          "leaves": "You run a Temporal server.",
+          "source": "https://github.com/temporalio/sdk-go"
+        },
+        {
+          "level": "package",
+          "gives": "Temporal keeps the state of a workflow.",
+          "leaves": "You run a Temporal server.",
+          "source": "https://docs.temporal.io/temporal"
+        }
+      ]
+    },
+    {
+      "name": "Signed webhooks",
+      "area": "Work",
+      "question": "Is the signature of an incoming webhook checked, and the event stored, before your code runs?",
+      "level": "first-party",
+      "answer": "The trigger checks the signature and stores the event. Then your handler runs. You can plug in the verifier of any sender.",
+      "page": "/durable-workflows/triggers/",
+      "rivals": [
+        {
+          "level": "package",
+          "gives": "Standard Webhooks has a library that checks signatures.",
+          "leaves": "You call it in your endpoint and store the event.",
+          "source": "https://github.com/standard-webhooks/standard-webhooks"
+        },
+        {
+          "level": "vendor",
+          "gives": "Vercel Connect checks the signatures of the services it supports.",
+          "leaves": "On your own servers, or for any other sender, you check the signature in the route.",
+          "source": "https://vercel.com/docs/connect/concepts/triggers",
+          "vendor": "Vercel"
+        },
+        {
+          "level": "first-party",
+          "gives": "@VerifyWebhook() checks the signature and skips an event it already has.",
+          "source": "https://docs.nestjs.com/http/webhooks"
+        },
+        {
+          "level": "part",
+          "gives": "Cashier checks the webhooks of Stripe.",
+          "leaves": "For every other sender you add a package.",
+          "source": "https://laravel.com/docs/13.x/billing"
+        },
+        {
+          "level": "package",
+          "gives": "Standard Webhooks has a library that checks signatures.",
+          "leaves": "You write the endpoint and store the event.",
+          "source": "https://github.com/standard-webhooks/standard-webhooks"
+        },
+        {
+          "level": "part",
+          "gives": "Action Mailbox checks incoming email from mail providers.",
+          "leaves": "Every other webhook is up to you.",
+          "source": "https://guides.rubyonrails.org/action_mailbox_basics.html"
+        },
+        {
+          "level": "package",
+          "gives": "Standard Webhooks has a library that checks signatures.",
+          "leaves": "You call it in the route and store the event.",
+          "source": "https://github.com/standard-webhooks/standard-webhooks/tree/main/libraries/python"
+        },
+        {
+          "level": "package",
+          "gives": "Standard Webhooks has a library that checks signatures.",
+          "leaves": "You write the view and store the event.",
+          "source": "https://github.com/standard-webhooks/standard-webhooks/tree/main/libraries/python"
+        },
+        {
+          "level": "package",
+          "gives": "Standard Webhooks has a library that checks signatures.",
+          "leaves": "You write the route and store the event.",
+          "source": "https://www.standardwebhooks.com/"
+        },
+        {
+          "level": "package",
+          "gives": "Standard Webhooks has a library that checks signatures.",
+          "leaves": "You write the route, keep the raw body and store the event.",
+          "source": "https://www.npmjs.com/package/standardwebhooks"
+        }
+      ]
+    },
+    {
+      "name": "Sign in",
+      "area": "Access",
+      "question": "Is there a sign-in with sessions and outside providers?",
+      "level": "first-party",
+      "answer": "One plugin with Better Auth, WorkOS or 14 presets for OAuth and OpenID Connect. Each gives the same principal to your services, streams, pages and AI tools.",
+      "page": "/identity-access/auth/",
+      "rivals": [
+        {
+          "level": "first-party",
+          "gives": "Spring Security signs in with forms, OAuth 2.0 and OpenID Connect.",
+          "leaves": "Jobs do not get the user until you pass it to them.",
+          "source": "https://docs.spring.io/spring-security/reference/servlet/oauth2/login/index.html"
+        },
+        {
+          "level": "first-party",
+          "gives": "The guide recommends a library such as Better Auth, which belongs to Vercel.",
+          "leaves": "You call the check in each page, route and function, and you bring the user to jobs, streams and AI tools yourself.",
+          "source": "https://vercel.com/blog/vercel-acquires-better-auth"
+        },
+        {
+          "level": "first-party",
+          "gives": "Sessions, tokens, passkeys and outside providers in two packages.",
+          "leaves": "You pass the user to jobs yourself.",
+          "source": "https://docs.nestjs.com/security/authentication"
+        },
+        {
+          "level": "built-in",
+          "gives": "The starter kits have sessions, two factors and passkeys. Socialite adds OAuth.",
+          "leaves": "You pass the user to jobs and AI tools.",
+          "source": "https://laravel.com/docs/13.x/starter-kits"
+        },
+        {
+          "level": "built-in",
+          "gives": "Identity has users, roles, sessions and outside providers.",
+          "leaves": "You pass the user to jobs and AI tools.",
+          "source": "https://learn.microsoft.com/en-us/aspnet/core/security/authentication/identity?view=aspnetcore-10.0"
+        },
+        {
+          "level": "part",
+          "gives": "A generator creates the sign-in with sessions.",
+          "leaves": "Outside providers come with OmniAuth, and you pass the user to jobs.",
+          "source": "https://guides.rubyonrails.org/security.html"
+        },
+        {
+          "level": "package",
+          "gives": "FastAPI has helpers for tokens. fastapi-users or Authlib add the sign-in.",
+          "leaves": "Sessions, users and roles are up to you.",
+          "source": "https://fastapi.tiangolo.com/tutorial/security/oauth2-jwt/"
+        },
+        {
+          "level": "part",
+          "gives": "Users, sessions, groups and permissions are built in.",
+          "leaves": "Outside providers come with django-allauth, and you pass the user to tasks.",
+          "source": "https://docs.djangoproject.com/en/6.1/topics/auth/"
+        },
+        {
+          "level": "package",
+          "gives": "gin-contrib/sessions keeps the session, and Goth adds outside providers.",
+          "leaves": "You pass the user to jobs, streams and AI tools yourself.",
+          "source": "https://github.com/gin-contrib/sessions"
+        },
+        {
+          "level": "package",
+          "gives": "express-session keeps the session. Passport or Better Auth add the sign-in.",
+          "leaves": "You check the roles in your own middleware and pass the user on yourself.",
+          "source": "https://expressjs.com/en/resources/middleware/session.html"
+        }
+      ]
+    },
+    {
+      "name": "Access rules",
+      "area": "Access",
+      "question": "Is a rule declared once, and checked for a request, a live stream and an AI tool alike?",
+      "level": "first-party",
+      "answer": "The rule is in the contract. The service checks it for a page, another service and an agent, and a stream sends only the rows of its reader.",
+      "page": "/identity-access/auth/",
+      "rivals": [
+        {
+          "level": "first-party",
+          "gives": "Spring Security puts a rule on a URL or on any method.",
+          "leaves": "You carry the user to other threads.",
+          "source": "https://docs.spring.io/spring-security/reference/servlet/authorization/index.html"
+        },
+        {
+          "level": "part",
+          "gives": "Better Auth, which belongs to Vercel, has roles.",
+          "leaves": "Next.js has no rules. You write the check in each page, route, function and tool.",
+          "source": "https://vercel.com/blog/vercel-acquires-better-auth"
+        },
+        {
+          "level": "first-party",
+          "gives": "A guard for the whole app denies each route without a rule.",
+          "source": "https://docs.nestjs.com/security/authorization"
+        },
+        {
+          "level": "part",
+          "gives": "Gates and policies protect routes and private channels.",
+          "leaves": "In an AI tool you write the check yourself.",
+          "source": "https://laravel.com/docs/13.x/authorization"
+        },
+        {
+          "level": "part",
+          "gives": "Policies protect endpoints and SignalR hubs.",
+          "leaves": "In an AI tool you write the check yourself.",
+          "source": "https://learn.microsoft.com/en-us/aspnet/core/security/authorization/introduction?view=aspnetcore-10.0"
+        },
+        {
+          "level": "package",
+          "gives": "Pundit or CanCanCan add policies to controllers.",
+          "leaves": "Channels and AI tools need their own check.",
+          "source": "https://github.com/varvet/pundit"
+        },
+        {
+          "level": "part",
+          "gives": "A route declares the OAuth scopes it needs.",
+          "leaves": "You write the function that compares them.",
+          "source": "https://fastapi.tiangolo.com/advanced/security/oauth2-scopes/"
+        },
+        {
+          "level": "part",
+          "gives": "Groups have permissions, and a decorator checks them on a view.",
+          "leaves": "Rules for a single row, a socket or an AI tool are up to you.",
+          "source": "https://docs.djangoproject.com/en/6.1/topics/auth/default/"
+        },
+        {
+          "level": "package",
+          "gives": "A middleware uses Casbin for method and path.",
+          "source": "https://github.com/gin-contrib/authz"
+        },
+        {
+          "level": "own-code",
+          "gives": "You write a middleware for roles and owners.",
+          "source": "https://expressjs.com/en/guide/using-middleware/"
+        }
+      ]
+    },
+    {
+      "name": "Rate limits",
+      "area": "Access",
+      "question": "Can you limit a caller, with counters that all servers share?",
+      "level": "first-party",
+      "answer": "One limit by address before the sign-in, and one by user or tenant after it. All servers share the counters.",
+      "page": "/reference/service/",
+      "rivals": [
+        {
+          "level": "part",
+          "gives": "Spring Cloud Gateway limits its routes, with Redis.",
+          "leaves": "A controller without the gateway has no limit.",
+          "source": "https://docs.spring.io/spring-cloud-gateway/reference/spring-cloud-gateway-server-webflux/gatewayfilter-factories/requestratelimiter-factory.html"
+        },
+        {
+          "level": "vendor",
+          "gives": "The firewall of Vercel limits a route.",
+          "leaves": "It exists only on Vercel and counts for each region. On your own servers you write it or add a package.",
+          "source": "https://vercel.com/docs/vercel-firewall/vercel-waf/rate-limiting-sdk",
+          "vendor": "Vercel"
+        },
+        {
+          "level": "part",
+          "gives": "The Throttler module limits routes in one process.",
+          "leaves": "Shared counters need a Redis store from the community.",
+          "source": "https://docs.nestjs.com/security/rate-limiting"
+        },
+        {
+          "level": "built-in",
+          "gives": "Named limits in the middleware, with counters in the cache.",
+          "source": "https://laravel.com/docs/13.x/routing"
+        },
+        {
+          "level": "package",
+          "gives": "The built-in limits count for each server.",
+          "leaves": "Shared counters need a Redis package.",
+          "source": "https://learn.microsoft.com/en-us/aspnet/core/performance/rate-limit?view=aspnetcore-10.0"
+        },
+        {
+          "level": "built-in",
+          "gives": "rate_limit in a controller, with counters in the cache.",
+          "source": "https://api.rubyonrails.org/classes/ActionController/RateLimiting/ClassMethods.html"
+        },
+        {
+          "level": "package",
+          "gives": "slowapi limits routes, with Redis for shared counters.",
+          "source": "https://github.com/laurents/slowapi"
+        },
+        {
+          "level": "package",
+          "gives": "Django REST framework limits API views, with counters in the cache.",
+          "leaves": "Other views have no limit.",
+          "source": "https://www.django-rest-framework.org/api-guide/throttling/"
+        },
+        {
+          "level": "package",
+          "gives": "ulule/limiter is a middleware with a Redis store.",
+          "source": "https://github.com/ulule/limiter"
+        },
+        {
+          "level": "package",
+          "gives": "express-rate-limit with a Redis store.",
+          "source": "https://expressjs.com/en/advanced/best-practice-security/"
+        }
+      ]
+    },
+    {
+      "name": "Agents and tools",
+      "area": "AI",
+      "question": "Can a model call typed tools of your app until the work is done?",
+      "level": "first-party",
+      "answer": "Typed tools, the agent loop, stored chats and providers for Anthropic, OpenAI, OpenRouter and Ollama.",
+      "page": "/ai/engine/",
+      "rivals": [
+        {
+          "level": "first-party",
+          "gives": "Spring AI runs the loop with typed Java tools.",
+          "source": "https://docs.spring.io/spring-ai/reference/api/tools.html"
+        },
+        {
+          "level": "first-party",
+          "gives": "The AI SDK runs the loop with typed tools.",
+          "source": "https://ai-sdk.dev/docs/agents/building-agents"
+        },
+        {
+          "level": "first-party",
+          "gives": "@nestjs/ai offers methods to the model as tools.",
+          "source": "https://docs.nestjs.com/ai/overview"
+        },
+        {
+          "level": "first-party",
+          "gives": "The Laravel AI SDK defines agents with tools.",
+          "source": "https://laravel.com/docs/13.x/ai-sdk"
+        },
+        {
+          "level": "first-party",
+          "gives": "Microsoft Agent Framework runs agents with tools.",
+          "source": "https://learn.microsoft.com/en-us/agent-framework/overview/agent-framework-overview"
+        },
+        {
+          "level": "package",
+          "gives": "RubyLLM defines tools and agents.",
+          "source": "https://github.com/crmne/ruby_llm"
+        },
+        {
+          "level": "package",
+          "gives": "Pydantic AI runs agents with typed tools.",
+          "source": "https://github.com/pydantic/pydantic-ai"
+        },
+        {
+          "level": "package",
+          "gives": "Pydantic AI runs agents with typed tools.",
+          "source": "https://pypi.org/project/pydantic-ai-slim/"
+        },
+        {
+          "level": "package",
+          "gives": "Genkit runs agents with tools.",
+          "source": "https://github.com/firebase/genkit/tree/main/go"
+        },
+        {
+          "level": "package",
+          "gives": "The AI SDK runs the loop in a route.",
+          "source": "https://www.npmjs.com/package/ai"
+        }
+      ]
+    },
+    {
+      "name": "Approvals",
+      "area": "AI",
+      "question": "Can a tool wait for a person, also over a restart, and run with the rights of the user?",
+      "level": "first-party",
+      "answer": "A tool can wait for an answer, and a saga keeps the open call over a restart. The call runs with the rights of the user who asked.",
+      "page": "/ai/durable-chat/",
+      "rivals": [
+        {
+          "level": "part",
+          "gives": "A tool can ask for a confirmation, and the reply continues later.",
+          "leaves": "You store the conversation, decide who may confirm and carry the user along.",
+          "source": "https://docs.spring.io/spring-ai/reference/tools/confirmation.html"
+        },
+        {
+          "level": "vendor",
+          "gives": "The AI SDK can ask for an approval, and WorkflowAgent keeps it over a restart.",
+          "leaves": "You pass the user and check the rights in each tool. On your own servers the wait needs the Postgres World.",
+          "source": "https://ai-sdk.dev/docs/agents/tool-approvals",
+          "vendor": "Vercel"
+        },
+        {
+          "level": "first-party",
+          "gives": "A stored run waits for a person, and your guards check each call of a tool.",
+          "leaves": "You write the endpoint and the screen for the answer.",
+          "source": "https://docs.nestjs.com/ai/tools"
+        },
+        {
+          "level": "part",
+          "gives": "A tool can ask for an approval, and the database keeps it.",
+          "leaves": "You pass the user to the tool and check the rights there.",
+          "source": "https://laravel.com/docs/13.x/ai-sdk"
+        },
+        {
+          "level": "part",
+          "gives": "Agent Framework can ask for an approval, and you can store the session.",
+          "leaves": "You keep the session, pass the user to the tool and check the rights there.",
+          "source": "https://learn.microsoft.com/en-us/agent-framework/agents/tools/tool-approval"
+        },
+        {
+          "level": "package",
+          "gives": "RubyLLM can ask for an approval and stores the question.",
+          "leaves": "You pass the user to the tool and check the rights there.",
+          "source": "https://rubyllm.com/tool-execution"
+        },
+        {
+          "level": "package",
+          "gives": "Pydantic AI ends the run with the open calls and continues later.",
+          "leaves": "You store the history, pass the user and check the rights.",
+          "source": "https://pydantic.dev/docs/ai/tools-toolsets/deferred-tools/"
+        },
+        {
+          "level": "package",
+          "gives": "Pydantic AI ends the run with the open calls and continues later.",
+          "leaves": "You store the history, pass the user and check the rights.",
+          "source": "https://pydantic.dev/docs/ai/tools-toolsets/deferred-tools/"
+        },
+        {
+          "level": "package",
+          "gives": "Genkit can stop a tool until a person answers.",
+          "leaves": "You pass the user to the tool and check the rights there.",
+          "source": "https://genkit.dev/docs/go/interrupts/"
+        },
+        {
+          "level": "package",
+          "gives": "The AI SDK can ask for an approval, and its workflows keep it over a restart.",
+          "leaves": "You pass the user to the tool and check the rights there.",
+          "source": "https://ai-sdk.dev/docs/agents/tool-approvals"
+        }
+      ]
+    },
+    {
+      "name": "Views from the model",
+      "area": "AI",
+      "question": "Can a model answer with a view made of your own components, over the open protocol A2UI?",
+      "level": "first-party",
+      "answer": "The model streams A2UI, and your page draws it with the components that you own. Charts and forms are included.",
+      "page": "/ai/a2ui/",
+      "rivals": [
+        {
+          "level": "package",
+          "gives": "A community package streams A2UI from Spring Boot.",
+          "leaves": "It is small and new. Spring AI itself does not know A2UI.",
+          "source": "https://github.com/kutaybuyukkorukcu/spring-a2ui-runtime"
+        },
+        {
+          "level": "package",
+          "gives": "The A2UI project has a renderer for React, and the AI SDK can show a component for a tool result.",
+          "leaves": "The AI SDK does not know A2UI. You connect the stream and define the catalog.",
+          "source": "https://a2ui.org/ecosystem/renderers"
+        },
+        {
+          "level": "package",
+          "gives": "The A2UI project has a package for the agent and a renderer for React.",
+          "leaves": "Nest does not know A2UI. You connect the model, the stream and the renderer.",
+          "source": "https://a2ui.org/"
+        },
+        {
+          "level": "package",
+          "gives": "A community package draws A2UI in Livewire.",
+          "leaves": "The Laravel AI SDK does not know A2UI.",
+          "source": "https://packagist.org/packages/acip/a2ui-livewire"
+        },
+        {
+          "level": "package",
+          "gives": "A community package writes A2UI messages, and Agent Framework can stream them.",
+          "leaves": "The package is young, and Microsoft has none for .NET.",
+          "source": "https://nuget.org/packages/A2UI.Agent"
+        },
+        {
+          "level": "package",
+          "gives": "A young community package draws A2UI with ViewComponents.",
+          "leaves": "Rails itself has nothing for it.",
+          "source": "https://rubygems.org/search?query=a2ui"
+        },
+        {
+          "level": "package",
+          "gives": "The A2UI project has a Python SDK for the agent.",
+          "leaves": "You connect the stream and a renderer in the browser.",
+          "source": "https://a2ui.org/"
+        },
+        {
+          "level": "package",
+          "gives": "The A2UI project has a Python SDK for the agent.",
+          "leaves": "You connect the stream and a renderer in the browser.",
+          "source": "https://a2ui.org/"
+        },
+        {
+          "level": "package",
+          "gives": "Community packages for Go write A2UI messages.",
+          "leaves": "You connect the model, the stream and a renderer in the browser.",
+          "source": "https://a2ui.org/"
+        },
+        {
+          "level": "package",
+          "gives": "The A2UI project has a package for the agent and a renderer for React.",
+          "leaves": "You connect the model, the stream and the renderer.",
+          "source": "https://a2ui.org/"
+        }
+      ]
+    },
+    {
+      "name": "MCP Apps",
+      "area": "AI",
+      "question": "Can your chat use other MCP servers, and show the views they send in a sandbox?",
+      "level": "first-party",
+      "answer": "One command adds an MCP server to your chat. Its views open in a sandbox on another origin and can call only the tools you allow.",
+      "page": "/ai/mcp/",
+      "rivals": [
+        {
+          "level": "package",
+          "gives": "Spring AI connects to MCP servers.",
+          "leaves": "To show their views you add a JavaScript package and write its routes.",
+          "source": "https://docs.spring.io/spring-ai/reference/api/mcp/mcp-client-boot-starter-docs.html"
+        },
+        {
+          "level": "first-party",
+          "gives": "The AI SDK connects to MCP servers and has a component for their views.",
+          "leaves": "You write the routes, the page of the sandbox and the check of each call.",
+          "source": "https://ai-sdk.dev/docs/ai-sdk-core/mcp-apps"
+        },
+        {
+          "level": "package",
+          "gives": "The AI SDK below @nestjs/ai connects to MCP servers and has a component for their views.",
+          "leaves": "Nest itself covers only the server side. You write the routes, the sandbox and the checks.",
+          "source": "https://docs.nestjs.com/ai/overview"
+        },
+        {
+          "level": "package",
+          "gives": "Laravel connects to MCP servers.",
+          "leaves": "To show their views you add a JavaScript package and write its routes.",
+          "source": "https://laravel.com/docs/13.x/mcp"
+        },
+        {
+          "level": "package",
+          "gives": "The C# SDK connects to MCP servers.",
+          "leaves": "To show their views you add a JavaScript package.",
+          "source": "https://learn.microsoft.com/en-us/agent-framework/agents/tools/local-mcp-tools"
+        },
+        {
+          "level": "package",
+          "gives": "RubyLLM connects to MCP servers and reads their views.",
+          "leaves": "You write the sandbox and the messages.",
+          "source": "https://rubyllm.com/mcp"
+        },
+        {
+          "level": "package",
+          "gives": "Pydantic AI connects to MCP servers and passes their views on.",
+          "leaves": "You write the routes and add a renderer in the browser.",
+          "source": "https://pydantic.dev/docs/ai/mcp/client/"
+        },
+        {
+          "level": "package",
+          "gives": "Pydantic AI connects to MCP servers and passes their views on.",
+          "leaves": "You write the routes and add a renderer in the browser.",
+          "source": "https://pydantic.dev/docs/ai/mcp/client/"
+        },
+        {
+          "level": "package",
+          "gives": "The Go SDK connects to MCP servers.",
+          "leaves": "To show their views you add a JavaScript package and write its routes.",
+          "source": "https://github.com/modelcontextprotocol/go-sdk"
+        },
+        {
+          "level": "package",
+          "gives": "The AI SDK connects to MCP servers and has a component for their views.",
+          "leaves": "You write the routes, the sandbox, the checks and a React page.",
+          "source": "https://ai-sdk.dev/docs/ai-sdk-core/mcp-apps"
+        }
+      ]
+    },
+    {
+      "name": "Tracing",
+      "area": "Operations",
+      "question": "Does one trace follow a request through services, jobs and queries?",
+      "level": "built-in",
+      "answer": "Services, jobs, sagas and queries write their spans, and one trace follows the work through all processes.",
+      "page": "/observability/telemetry/",
+      "rivals": [
+        {
+          "level": "part",
+          "gives": "The starter exports requests and messages.",
+          "leaves": "Queries need a starter from someone else.",
+          "source": "https://docs.spring.io/spring-boot/reference/actuator/observability.html"
+        },
+        {
+          "level": "part",
+          "gives": "Next.js reports requests, rendering and fetches.",
+          "leaves": "Queries and jobs need more packages.",
+          "source": "https://nextjs.org/docs/app/guides/open-telemetry"
+        },
+        {
+          "level": "package",
+          "gives": "The docs show the setup of OpenTelemetry.",
+          "leaves": "The database and the queue need packages of their own.",
+          "source": "https://docs.nestjs.com/observability/opentelemetry"
+        },
+        {
+          "level": "package",
+          "gives": "A community package reports requests, queries and jobs.",
+          "source": "https://github.com/keepsuit/laravel-opentelemetry"
+        },
+        {
+          "level": "package",
+          "gives": ".NET reports requests, and the libraries of OpenTelemetry export them.",
+          "leaves": "Queries need a package for your database.",
+          "source": "https://learn.microsoft.com/en-us/dotnet/core/diagnostics/observability-with-otel"
+        },
+        {
+          "level": "package",
+          "gives": "The packages of OpenTelemetry trace Rails.",
+          "source": "https://github.com/open-telemetry/opentelemetry-ruby-contrib/tree/main/instrumentation/rails"
+        },
+        {
+          "level": "part",
+          "gives": "Requests are reported from the start.",
+          "leaves": "Queries and jobs need more packages.",
+          "source": "https://fastapi.tiangolo.com/advanced/opentelemetry/"
+        },
+        {
+          "level": "package",
+          "gives": "The package of OpenTelemetry traces requests.",
+          "leaves": "Queries and jobs need more packages.",
+          "source": "https://github.com/open-telemetry/opentelemetry-python-contrib/tree/main/instrumentation/opentelemetry-instrumentation-django"
+        },
+        {
+          "level": "package",
+          "gives": "A middleware traces requests.",
+          "leaves": "Queries and jobs need more packages.",
+          "source": "https://pkg.go.dev/go.opentelemetry.io/contrib/instrumentation/github.com/gin-gonic/gin/otelgin"
+        },
+        {
+          "level": "package",
+          "gives": "OpenTelemetry has a package for Express.",
+          "leaves": "Queries and jobs need more packages.",
+          "source": "https://expressjs.com/en/blog/2026-11-17-express-tracing-channels/"
+        }
+      ]
+    },
+    {
+      "name": "Stampede protection",
+      "area": "Operations",
+      "question": "When a cached value is missing, does one request in a process compute it while the others wait?",
+      "level": "first-party",
+      "answer": "Requests for the same key share one load. The SDK does this for every query.",
+      "page": "/reference/kv/",
+      "rivals": [
+        {
+          "level": "first-party",
+          "gives": "@Cacheable has a setting for it.",
+          "leaves": "It is off until you turn it on.",
+          "source": "https://docs.spring.io/spring-framework/reference/integration/cache/annotations.html"
+        },
+        {
+          "level": "built-in",
+          "gives": "Next.js joins calls for the same key.",
+          "source": "https://github.com/vercel/next.js/blob/v16.5.1/packages/next/src/server/response-cache/index.ts"
+        },
+        {
+          "level": "package",
+          "gives": "cache-manager joins calls for the same key.",
+          "source": "https://cacheable.org/docs/cache-manager/"
+        },
+        {
+          "level": "own-code",
+          "gives": "You combine the cache with a lock.",
+          "source": "https://laravel.com/docs/13.x/cache"
+        },
+        {
+          "level": "first-party",
+          "gives": "HybridCache lets one caller compute the value.",
+          "source": "https://learn.microsoft.com/en-us/aspnet/core/performance/caching/hybrid?view=aspnetcore-10.0"
+        },
+        {
+          "level": "own-code",
+          "gives": "For a value that has just expired there is a setting.",
+          "leaves": "A missing key is not locked.",
+          "source": "https://api.rubyonrails.org/classes/ActiveSupport/Cache/Store.html"
+        },
+        {
+          "level": "package",
+          "gives": "cashews can lock a key.",
+          "source": "https://github.com/Krukov/cashews"
+        },
+        {
+          "level": "package",
+          "gives": "django-cacheops can lock a key.",
+          "leaves": "You turn it on for each function.",
+          "source": "https://github.com/Suor/django-cacheops"
+        },
+        {
+          "level": "part",
+          "gives": "gin-contrib/cache locks a whole handler.",
+          "leaves": "Other keys of the same handler wait too.",
+          "source": "https://pkg.go.dev/github.com/gin-contrib/cache"
+        },
+        {
+          "level": "package",
+          "gives": "Bentocache joins calls for the same key.",
+          "source": "https://bentocache.dev/docs/stampede-protection"
+        }
+      ]
+    }
+  ]
+}

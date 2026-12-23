@@ -1,0 +1,344 @@
+/* Code stands on the page. Its path sits on a line, and the number of a step is in the margin. */
+.src {
+  min-width: 0;
+}
+
+.file {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  height: 33px;
+  margin-bottom: 18px;
+  border-bottom: 1px solid var(--edge);
+  padding-bottom: 12px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.file code {
+  color: var(--ink);
+  letter-spacing: -.01em;
+}
+
+.file__tip {
+  font-size: 14px;
+}
+
+.file__tip .tap {
+  display: none;
+}
+
+.code {
+  overflow-x: auto;
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 24px;
+  letter-spacing: -.005em;
+  tab-size: 2;
+  scrollbar-width: none;
+}
+
+.code i {
+  font-style: normal;
+}
+
+.c-keyword {
+  color: var(--kw);
+}
+
+.c-string {
+  color: var(--st);
+}
+
+.c-type {
+  color: var(--ty);
+}
+
+.c-number {
+  color: var(--nu);
+}
+
+.c-comment {
+  color: var(--co);
+}
+
+.c-punctuation {
+  color: var(--pu);
+}
+
+/* A long line breaks, and its next rows start further in. */
+.ln {
+  display: block;
+  padding-left: calc((var(--i, 0) + 2) * 1ch);
+  overflow-wrap: anywhere;
+  text-indent: calc((var(--i, 0) + 2) * -1ch);
+  white-space: pre-wrap;
+  transition: opacity .18s var(--curve);
+}
+
+.no {
+  display: inline-block;
+  color: var(--ink);
+  font: 500 14px/1 var(--sans);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+}
+
+.code[data-steps] {
+  isolation: isolate;
+  overflow: visible;
+  padding-left: 30px;
+}
+
+.code[data-steps] .ln {
+  position: relative;
+}
+
+.code[data-steps] .no {
+  position: absolute;
+  top: 0;
+  left: -30px;
+  width: 30px;
+  padding-left: 10px;
+  line-height: inherit;
+  text-indent: 0;
+}
+
+.code[data-steps] .ln[data-k]::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 0 -30px;
+  z-index: -1;
+  background: var(--sheet);
+  transition: background .18s var(--curve);
+}
+
+.code[data-steps] .ln[data-lit]::before {
+  background: var(--track) !important;
+}
+
+/* What each numbered line gives. The first line continues the line above the code. */
+.facts {
+  display: grid;
+  grid-template-columns: repeat(12, 1fr);
+  gap: 0 var(--gut);
+  align-items: start;
+}
+
+.facts > .src {
+  grid-column: 1 / span 7;
+}
+
+.facts > .caption {
+  grid-column: 1 / -1;
+  margin-top: 28px;
+}
+
+.facts__list {
+  grid-column: 9 / -1;
+  padding-top: 32px;
+}
+
+.facts__list > div {
+  position: relative;
+  border-top: 1px solid var(--line);
+  padding: 15px 0 19px 30px;
+  transition: border-color .18s var(--curve);
+}
+
+.facts__list > div:first-child {
+  border-color: var(--edge);
+}
+
+.facts__list > [data-lit] {
+  border-color: var(--ink) !important;
+}
+
+.facts__list .no {
+  position: absolute;
+  top: 15px;
+  left: 0;
+  line-height: 28px;
+}
+
+.facts__list dt {
+  font-weight: 500;
+  font-size: 20px;
+  line-height: 28px;
+  letter-spacing: -.014em;
+}
+
+.facts__list dd {
+  max-width: 30em;
+  margin-top: 1px;
+  color: var(--muted);
+  font-size: 16px;
+  line-height: 25px;
+  text-wrap: balance;
+}
+
+/* The type of a name */
+.code [data-type] {
+  cursor: help;
+}
+
+.code [data-on] {
+  background: var(--ink);
+  box-shadow: 0 0 0 2px var(--ink);
+  color: var(--canvas);
+}
+
+.type {
+  position: absolute;
+  z-index: 40;
+  width: max-content;
+  max-width: min(680px, calc(100% - 48px));
+  padding: 16px 20px 18px;
+  background: var(--canvas);
+  color: var(--ink);
+}
+
+.type .code {
+  overflow: visible;
+  font-size: 13px;
+  line-height: 21px;
+}
+
+.type .code code {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.type .type__at {
+  margin-top: 10px;
+}
+
+.type p {
+  max-width: 60ch;
+  margin-top: 10px;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 21px;
+}
+
+/* The hint for the keyboard stands in the line of the file name while the code has the focus. */
+.src:has(pre:focus-visible) .file::after,
+:not(.src):has(> pre.code:focus-visible)::after {
+  content: '← → show the types';
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.src:has(pre:focus-visible) .file__tip {
+  display: none;
+}
+
+:not(.src):has(> pre.code:focus-visible) {
+  position: relative;
+}
+
+:not(.src):has(> pre.code:focus-visible)::after {
+  position: absolute;
+  top: calc(100% + 10px);
+  left: 0;
+  font-size: 13px;
+  line-height: 20px;
+}
+
+@media (min-width: 900px) and (max-width: 1199px) {
+  .facts__list {
+    grid-column: 8 / -1;
+    padding-left: 12px;
+  }
+}
+
+@media (max-width: 899px) {
+  .code {
+    overflow: visible;
+  }
+
+  .file {
+    height: 31px;
+    margin-bottom: 14px;
+    padding-bottom: 10px;
+  }
+
+  /* The number hangs in the margin of the page, so the code keeps the whole width. */
+  .code[data-steps] {
+    padding-left: 0;
+  }
+
+  .code[data-steps] .no {
+    left: calc(-1 * var(--m));
+    width: var(--m);
+    padding-left: 6px;
+    font-size: 12px;
+  }
+
+  .code[data-steps] .ln[data-k]::before {
+    inset-inline: calc(-1 * var(--m));
+  }
+
+  .facts {
+    display: block;
+  }
+
+  .facts__list {
+    padding-top: 26px;
+  }
+
+  .facts__list > div {
+    padding: 13px 0 17px 28px;
+  }
+
+  .facts__list .no {
+    top: 13px;
+    line-height: 26px;
+  }
+
+  .facts__list dt {
+    font-size: 18px;
+    line-height: 26px;
+  }
+}
+
+@media (hover: none), (max-width: 899px) {
+  .file__tip .wide {
+    display: none;
+  }
+
+  .file__tip .tap {
+    display: inline;
+  }
+}
+
+@media (max-width: 759px) {
+  .code {
+    font-size: 13px;
+    line-height: 22px;
+    letter-spacing: -.03em;
+  }
+}
+
+@media (max-width: 599px) {
+  .fig .code {
+    line-height: 22px !important;
+  }
+
+  .type {
+    width: calc(100% - 32px);
+    max-width: calc(100% - 32px);
+  }
+
+  .type .code {
+    font-size: 12.5px;
+    line-height: 20px !important;
+  }
+}
+
+@media (max-width: 374px) {
+  .ln .nb {
+    white-space: inherit;
+  }
+}

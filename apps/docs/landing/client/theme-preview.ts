@@ -1,0 +1,223 @@
+/**
+ * The preview of the theme builder inside this page. It is a document of the same site with real
+ * components, so a theme is one message, and a link in the preview opens the next screen.
+ */
+import { onScheme } from '../../client/theme.ts';
+import { fromPreview } from '../../../../tools/docs-site/fresh-ui/preview-message.ts';
+import { clamp } from './motion.ts';
+import { fontsLoaded, isOnScreen, openAsCircle } from './reveal.ts';
+
+/** How large the screen is drawn, and how tall the window should be, in pixels of the screen. */
+export interface PreviewSize {
+  readonly scale: number;
+  readonly goal: number;
+}
+
+export interface PreviewOptions {
+  readonly theme: string;
+  /** Places the frame in the page. It runs again when the window has another width. */
+  readonly place: () => PreviewSize;
+}
+
+/** A theme is drawn a little smaller or larger, until a row of its cards ends at the edge. */
+const ZOOM = { least: .8, most: 1.3 } as const;
+/** Room between the last row and the edge, in pixels of the screen. */
+const ROOM = { below: 8, around: 12 } as const;
+const PARTS = '.shop-page > :not(.shop-grid), .shop-grid > *';
+
+/** The screen does not scroll in the window, and its sidebar is as tall as the window. */
+const EMBEDDED = `
+html { overflow: hidden; touch-action: manipulation; }
+body { padding: 0; }
+@media (min-width: 1025px) {
+  html:not([data-preset=bloom], [data-preset=brutal]) .ns-dashboard__sidebar {
+    block-size: calc(100dvh / var(--zoom, 1)) !important;
+  }
+  html[data-component-style=style-cupertino] .ns-dashboard__sidebar {
+    block-size: calc(100dvh / var(--zoom, 1) - 2 * var(--ns-frame-inset)) !important;
+  }
+}
+@container (min-width: 800px) and (max-width: 960px) {
+  .shop-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+::view-transition-old(root), ::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}`;
+
+export class ThemePreview {
+  readonly #frame: HTMLIFrameElement;
+  readonly #window: HTMLElement;
+  #theme: string;
+  #size: PreviewSize;
+  /** The first theme sets the height of the window, so the page below never moves. */
+  #height = 0;
+  #ready = false;
+  #hidden: HTMLElement[] = [];
+
+  constructor(frame: HTMLIFrameElement, { theme, place }: PreviewOptions) {
+    this.#frame = frame;
+    this.#window = frame.parentElement!;
+    this.#theme = theme;
+    this.#size = place();
+    const start = (event: MessageEvent) => {
+      if (!fromPreview(event, frame, 'ns-preview-ready')) return;
+      removeEventListener('message', start);
+      void this.#start(theme);
+    };
+    addEventListener('message', start);
+    onScheme((dark) => this.#showScheme(dark ? 'dark' : 'light'));
+    let width = innerWidth;
+    addEventListener('resize', () => {
+      if (innerWidth === width) return;
+      width = innerWidth;
+      this.#size = place();
+      if (this.#ready) this.#fit();
+    });
+    frame.src = `${frame.dataset.src}?theme=${theme}`;
+  }
+
+  /** Show another theme. It opens as a circle from `x`, a share of the width of the window. */
+  async setTheme(theme: string, x = .5): Promise<void> {
+    this.#theme = theme;
+    if (!this.#ready) return;
+    // With its files in the cache a theme does not wait for the network.
+    await Promise.all(
+      [this.#link('tokens'), this.#link('fonts')].map(({ href }) =>
+        fetch(new URL(`${theme}.css`, href))
+      ),
+    );
+    if (theme !== this.#theme) return;
+    if (!isOnScreen(this.#window)) return this.#applyTheme();
+    const { innerWidth: width } = this.#frame.contentWindow!;
+    await openAsCircle(this.#document, () => this.#applyTheme(), { at: [x * width, 0] });
+  }
+
+  get #document(): Document {
+    return this.#frame.contentDocument!;
+  }
+
+  get #root(): HTMLElement {
+    return this.#document.documentElement;
+  }
+
+  #link(kind: 'tokens' | 'fonts'): HTMLLinkElement {
+    return this.#document.querySelector<HTMLLinkElement>(`#preview-${kind}`)!;
+  }
+
+  async #start(theme: string): Promise<void> {
+    this.#ready = true;
+    const style = this.#document.createElement('style');
+    style.textContent = EMBEDDED;
+    this.#document.head.append(style);
+    if (theme !== this.#theme) await this.#applyTheme();
+    this.#fit();
+    await this.#fontsLoaded();
+    this.#fit();
+    this.#frame.toggleAttribute('data-on', true);
+    // A link in the preview has opened another screen.
+    new MutationObserver(() => this.#fit(this.#height))
+      .observe(this.#root, { attributeFilter: ['data-preview-ready'] });
+  }
+
+  #send(state: Readonly<Record<string, string>>): void {
+    this.#frame.contentWindow!.postMessage({ type: 'ns-builder-state', state }, location.origin);
+  }
+
+  #showScheme(scheme: 'light' | 'dark'): void {
+    if (!this.#ready) return;
+    // The page takes a picture of the new scheme at once, so this does not wait for the message.
+    this.#root.dataset.scheme = scheme;
+    this.#send({ scheme });
+  }
+
+  async #applyTheme(): Promise<void> {
+    const theme = this.#theme;
+    const shown = new Promise<void>((resolve) => {
+      const observer = new MutationObserver(() => {
+        if (this.#root.dataset.preset !== theme) return;
+        observer.disconnect();
+        resolve();
+      });
+      observer.observe(this.#root, { attributeFilter: ['data-preset'] });
+    });
+    this.#send({ theme });
+    await shown;
+    this.#fit(this.#height);
+    await this.#fontsLoaded();
+    this.#fit(this.#height);
+  }
+
+  /** A theme can bring its own font, which changes the rows once it is there. */
+  async #fontsLoaded(): Promise<void> {
+    const link = this.#link('fonts');
+    if (link.sheet?.href !== link.href) {
+      await new Promise((resolve) => link.addEventListener('load', resolve, { once: true }));
+    }
+    await fontsLoaded(this.#document);
+  }
+
+  /**
+   * End the window below a row of cards. The first theme gets the window that suits it, and the
+   * next ones a size of their own in a window of the same height.
+   */
+  #fit(height = 0): void {
+    const { goal, scale } = this.#size;
+    const { style } = this.#root;
+    for (const part of this.#hidden) part.style.visibility = '';
+    const zoomTo = (zoom: number) => {
+      style.setProperty('--zoom', `${zoom}`);
+      style.zoom = `${zoom}`;
+    };
+    if (!height) {
+      zoomTo(1);
+      const end = this.#nearestEnd(goal, 1);
+      const suits = end < goal * 1.4 ? end * .93 + ROOM.around : goal;
+      height = Math.round(suits * scale);
+      this.#window.style.height = `${height}px`;
+    }
+    this.#height = height;
+
+    const edge = height / scale - ROOM.below;
+    let zoom = 1;
+    let best = { zoom: 0, left: Infinity };
+    zoomTo(zoom);
+    // Another size can break the lines at other words, so each step measures again.
+    for (let step = 0; step < 6; step++) {
+      const end = this.#nearestEnd(edge, zoom);
+      const left = edge - end;
+      if (left > 0 && left < best.left) best = { zoom, left };
+      if (left > 4 && left < 20) break;
+      const change = edge / (end + ROOM.around) - 1;
+      zoom = clamp(zoom * (1 + change * (step > 2 ? .6 : 1)), ZOOM.least, ZOOM.most);
+      zoomTo(zoom);
+    }
+    zoomTo(best.zoom || zoom);
+
+    // A card that still does not fit stays out of sight.
+    this.#hidden = this.#parts()
+      .filter(({ top, bottom }) => top < height / scale && bottom > height / scale + 2)
+      .map(({ part }) => part);
+    for (const part of this.#hidden) part.style.visibility = 'hidden';
+  }
+
+  /** The end of a row that comes closest to `edge`, where no other card goes on. */
+  #nearestEnd(edge: number, zoom: number): number {
+    const parts = this.#parts();
+    const reach = (edge + 2) / (ZOOM.least - .03);
+    const far = (end: number) => Math.abs(Math.log(end / edge));
+    return parts.map(({ bottom }) => bottom)
+      .filter((end) =>
+        end / zoom < reach && !parts.some(({ top, bottom }) => top < end - 2 && bottom > end + 2)
+      )
+      .reduce((best, end) => far(end) < far(best) ? end : best, 1e5);
+  }
+
+  #parts(): { part: HTMLElement; top: number; bottom: number }[] {
+    const scrolled = this.#document.scrollingElement!.scrollTop;
+    return [...this.#document.querySelectorAll<HTMLElement>(PARTS)].flatMap((part) => {
+      const { top, bottom, height } = part.getBoundingClientRect();
+      return height > 0 ? [{ part, top: top + scrolled, bottom: bottom + scrolled }] : [];
+    });
+  }
+}

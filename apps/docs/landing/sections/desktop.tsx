@@ -1,0 +1,144 @@
+/** Desktop: the same app in a window of its own. */
+import { Fragment, type JSX } from 'preact';
+import { processes } from '../client/desktop/processes.ts';
+import { DESKTOP_LINES, WINDOW_KINDS } from '../data/desktop.ts';
+import { ChapterHead, Code, CommandTable, Kept, PartHead, Picture } from '../parts.tsx';
+
+const APP = 'Acme Studio';
+
+export function Desktop(): JSX.Element {
+  return (
+    <section class='sec wrap' id='desktop'>
+      <ChapterHead title='Desktop'>
+        Your NetScript app can leave the browser. It gets a window of its own and takes its API, its
+        jobs and its data with it. People install it from one file, and it works without a server or
+        a network.
+      </ChapterHead>
+      <div class='fig desktop'>
+        <Window />
+        <div class='desktop__text'>
+          <h3 class='heading'>This window has no browser inside.</h3>
+          <p class='compact'>
+            Preact draws it straight on the GPU, through GPUIX. The window and its service are one
+            process. The app starts your workers next to it, and stops them when it closes.
+          </p>
+          <Memory />
+          <p class='caption'>
+            The window with its service, on Linux. The area is the memory, and memory that processes
+            share counts once.
+          </p>
+        </div>
+      </div>
+      <div class='fig definition src'>
+        <p class='file'>
+          <code>desktop/main.tsx</code>
+        </p>
+        <Code sample='desktop.tsx' beside={(key) => DESKTOP_LINES[key]} />
+      </div>
+      <PartHead title='Or keep the pages you have.'>
+        A web view shows your pages as they are. Fresh UI has the window frame, the tray menu, the
+        dialogs and the notifications for it. Both kinds of window get the same installers and
+        signed updates.
+      </PartHead>
+      <CommandTable
+        caption='Commands for desktop apps'
+        rows={[
+          [
+            'netscript ui:add native --app studio',
+            'Copies components into your app that draw on the GPU and in a browser.',
+          ],
+          [
+            <Fragment key='package'>
+              netscript deploy desktop package <Kept>--renderer gpuix</Kept>{' '}
+              <Kept>--all-targets</Kept>
+            </Fragment>,
+            'Builds the installers for Windows, Linux and Macs with Apple silicon. Without the renderer option, the window is a web view.',
+          ],
+          [
+            'netscript deploy desktop release prepare',
+            "Signs an update. If the new version doesn't start, the app goes back to the one before.",
+          ],
+        ]}
+      />
+    </section>
+  );
+}
+
+/** A window whose buttons work: it hides, takes the whole width, and restarts into an update. */
+function Window(): JSX.Element {
+  return (
+    <div class='desktop__stage'>
+      <div class='window raised'>
+        <div class='window__bar'>
+          <b>{APP}</b>
+          <span>
+            <button type='button' value='hide' aria-label='Hide the window'>
+              <svg viewBox='0 0 24 24' aria-hidden='true'>
+                <path d='M6 12H18' />
+              </svg>
+            </button>
+            <button
+              type='button'
+              value='maximise'
+              aria-pressed='false'
+              aria-label='Maximise the window'
+              data-other='Restore the size of the window'
+            >
+              <svg viewBox='0 0 24 24' aria-hidden='true'>
+                <path d='M8 5.5H16A2.5 2.5 0 0 1 18.5 8V16A2.5 2.5 0 0 1 16 18.5H8A2.5 2.5 0 0 1 5.5 16V8A2.5 2.5 0 0 1 8 5.5Z' />
+              </svg>
+            </button>
+            <button type='button' value='hide' aria-label='Close the window'>
+              <svg viewBox='0 0 24 24' aria-hidden='true'>
+                <path d='M6 6L18 18M18 6L6 18' />
+              </svg>
+            </button>
+          </span>
+        </div>
+        <div class='window__view'>
+          <Picture
+            name='native'
+            text='A dashboard with amounts, a chart and live activity, drawn on the GPU'
+            width={1240}
+            height={800}
+          />
+          <div class='window__update' role='status'>
+            <p>
+              <b>An update is ready</b>
+              <span>It was downloaded and its signature is valid.</span>
+            </p>
+            <button class='btn btn--s btn--ink' type='button' value='update'>Restart now</button>
+          </div>
+        </div>
+      </div>
+      <button class='btn desktop__open' type='button' hidden>Open {APP}</button>
+    </div>
+  );
+}
+
+/** One process, three or eight. */
+function Memory(): JSX.Element {
+  return (
+    <dl class='processes'>
+      {WINDOW_KINDS.map((kind) => (
+        <div key={kind.name}>
+          <dt>{kind.name}</dt>
+          <dd class='processes__figure'>
+            <svg
+              viewBox='0 0 120 120'
+              aria-hidden='true'
+              dangerouslySetInnerHTML={{ __html: processes(kind, 1) }}
+            />
+          </dd>
+          <dd class='num'>
+            {kind.memory}
+            <small>MB</small>
+          </dd>
+          <dd class='caption'>
+            {kind.processes === 1 ? '1 process' : `${kind.processes} processes`}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+}

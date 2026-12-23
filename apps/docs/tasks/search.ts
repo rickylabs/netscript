@@ -43,7 +43,8 @@ export function manifestEntries(manifest: DocsSiteManifest, reference: Reference
     if (text.includes('A task was canceled')) {
       hits.push({ ...common, kind: 'Error', name: 'A task was canceled' });
     }
-    for (const heading of page.headings) {
+    // The landing page is at `/`. It doesn't have the headings of the article.
+    for (const heading of key ? page.headings : []) {
       if (heading.id && heading.level > 1) {
         hits.push({
           ...common,

@@ -161,7 +161,7 @@ export function readHover(hover: string): { signature: string; docs?: string } {
 }
 
 /** The specifier from which a block imports a name. */
-function importOf(source: string, name: string): string | undefined {
+export function importOf(source: string, name: string): string | undefined {
   for (const [, names, from] of source.matchAll(/import\s([^;]*?)\sfrom\s+['"]([^'"]+)['"]/g)) {
     if (names.match(/[\w$]+/g)?.includes(name)) return from;
   }

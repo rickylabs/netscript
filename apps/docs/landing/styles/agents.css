@@ -1,0 +1,752 @@
+/* Agents: a chat, the views of a model, the parts of an agent, and a search. */
+/* A conversation in display size. The tool call is the card of the design system. */
+.chat {
+  display: grid;
+  grid-template-columns: repeat(12, 1fr);
+  gap: clamp(32px, 3.4vw, 52px) var(--gut);
+  align-items: start;
+}
+
+.chat > .words {
+  grid-column: 1 / -1;
+}
+
+.chat__talk {
+  grid-column: 1 / span 7;
+  display: grid;
+  gap: clamp(36px, 3.6vw, 56px);
+}
+
+.chat__who {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 15px;
+  line-height: 24px;
+}
+
+.chat__who b {
+  font-weight: 500;
+}
+
+.chat__who span {
+  color: var(--muted);
+}
+
+.chat__who i {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--track);
+  font: 500 11px/1 var(--sans);
+  letter-spacing: .01em;
+}
+
+.chat__who .bot {
+  background: var(--ink);
+  color: var(--on-ink);
+}
+
+.chat__text {
+  font-size: clamp(25px, 2.65vw, 40px);
+  line-height: 1.22;
+  letter-spacing: -.03em;
+  font-weight: 500;
+  margin-top: 14px;
+  text-wrap: balance;
+}
+
+.chat__turn + .chat__turn .chat__text {
+  min-height: 3.66em;
+  margin-top: 24px;
+}
+
+.call {
+  margin-top: 16px;
+  background: var(--plate);
+  border: 1px solid var(--line);
+  max-width: 640px;
+}
+
+.call__top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 52px;
+  padding: 0 10px 0 18px;
+  border-bottom: 1px solid var(--line);
+}
+
+.call__top svg {
+  width: 19px;
+  height: 19px;
+}
+
+.call__top code {
+  font-size: 15px;
+  line-height: 24px;
+  margin-right: auto;
+}
+
+.badge {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+  padding: 0 13px 0 11px;
+  border-radius: var(--pill);
+  font-weight: 500;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--ok);
+  background: var(--ok-soft);
+}
+
+.badge::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.badge[data-tone=wrong] {
+  color: var(--err);
+  background: var(--err-soft);
+}
+
+.call dl {
+  padding: 8px 18px 12px;
+  font-size: 13.5px;
+  line-height: 22px;
+  letter-spacing: -.02em;
+}
+
+.call dl > div {
+  display: grid;
+  grid-template-columns: 64px 1fr;
+  padding: 4px 0;
+}
+
+.call dt {
+  color: var(--subtle);
+}
+
+.call dd {
+  overflow-wrap: anywhere;
+  min-height: 22px;
+}
+
+.chat__ways {
+  grid-column: 9 / -1;
+}
+
+.chat__ways > p {
+  font-size: 15px;
+  line-height: 24px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--edge);
+}
+
+.chat__ways dl > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  border-bottom: 1px solid var(--line);
+  padding: 16px 0 15px;
+}
+
+.chat__ways dt {
+  font-weight: 500;
+  font-size: 18px;
+  line-height: 26px;
+  letter-spacing: -.012em;
+  min-width: 0;
+}
+
+.chat__ways code {
+  display: block;
+  font-size: 12.5px;
+  line-height: 20px;
+  letter-spacing: -.035em;
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.chat__ways dd {
+  font-weight: 500;
+  font-size: clamp(44px, 4.3vw, 64px);
+  line-height: 1;
+  letter-spacing: -.055em;
+}
+
+.chat__ways > p span {
+  color: var(--muted);
+}
+
+.chat__ways dd[data-waits] {
+  font-size: clamp(24px, 2.2vw, 32px);
+  letter-spacing: -.03em;
+  color: var(--muted);
+}
+
+.call__ask {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px 24px;
+  padding: 14px 18px 16px;
+  border-top: 1px solid var(--line);
+}
+
+.call__ask p {
+  font-size: 15px;
+  line-height: 22px;
+  color: var(--muted);
+}
+
+.call__ask b {
+  display: block;
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.call__ask > div {
+  display: flex;
+  gap: 10px;
+}
+
+.call__ask[hidden] {
+  display: none;
+}
+
+.badge[data-tone=waiting] {
+  color: var(--ink);
+  background: var(--track);
+}
+
+.chat[data-play] .call {
+  animation: appear .3s .16s var(--curve) both;
+}
+
+.chat[data-play=last] .call {
+  animation: none;
+}
+
+.chat[data-play=last] .chat__ways dd:not(:is(.chat__ways dl > div:last-child dd)) {
+  animation: none!important;
+}
+
+.chat[data-play] .chat__ways dd {
+  animation: up .42s calc(.62s + var(--i)*.07s) var(--curve) both;
+}
+
+@keyframes up {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+
+/* The model writes on the left, the view stands on the right. */
+.views__again {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px 32px;
+  margin-top: 34px;
+}
+
+.views__again p {
+  font-size: 17px;
+  line-height: 26px;
+}
+
+.views__again .btn {
+  flex: none;
+}
+
+.views__again svg {
+  width: 18px;
+  height: 18px;
+}
+
+.views .chat__text {
+  margin-top: 22px;
+}
+
+.views__panel {
+  display: grid;
+  grid-template-columns: repeat(12, 1fr);
+  gap: 0 var(--gut);
+  align-items: start;
+  margin-top: clamp(28px, 3vw, 44px);
+}
+
+.views__panel > .src {
+  grid-column: 1 / span 7;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.views__panel .file span {
+  color: var(--muted);
+}
+
+.views__panel .file span:first-child {
+  color: var(--ink);
+}
+
+.views__code {
+  display: grid;
+  flex: 1;
+  align-items: start;
+}
+
+.views__code > pre {
+  grid-area: 1 / 1;
+  visibility: hidden;
+}
+
+.views__code > pre[data-on] {
+  visibility: visible;
+}
+
+.views__code .ln {
+  transition: none;
+}
+
+.views__code .ln[data-off] {
+  visibility: hidden;
+}
+
+.views[data-writing] .views__code .ln:not([data-off]) .tx {
+  animation: type .16s linear both;
+}
+
+@keyframes type {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+.views__event {
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+  font-size: 15px;
+  line-height: 23px;
+  color: var(--muted);
+  min-height: 62px;
+}
+
+.views__event code {
+  color: var(--ink);
+  font-size: 13.5px;
+  letter-spacing: -.02em;
+}
+
+.views__frame {
+  grid-column: 8 / -1;
+  height: 520px;
+  background: var(--well);
+  --d: 12px;
+  --bw: 0px;
+  --sl: var(--slab-l);
+  --sb: var(--slab-b);
+  margin-left: 14px;
+  transition: opacity .16s var(--curve);
+}
+
+.views__frame iframe {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  opacity: 0;
+  transition: opacity .3s var(--curve);
+}
+
+.views__frame iframe[data-on] {
+  opacity: 1;
+}
+
+.views[data-gone] :is(.views__code, .views__frame iframe, .chat__text) {
+  opacity: 0;
+  transition: none;
+}
+
+/* A real search over the exports. The results keep one height. */
+.finder__field {
+  display: flex;
+  align-items: center;
+  gap: clamp(14px, 1.6vw, 24px);
+  position: relative;
+  padding-bottom: clamp(14px, 1.2vw, 19px);
+  cursor: text;
+}
+
+.finder__field svg:not(.text-mark) {
+  flex: none;
+  width: clamp(28px, 3vw, 44px);
+  height: clamp(28px, 3vw, 44px);
+  stroke-width: 1.6;
+}
+
+.finder__field input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: 500 clamp(34px, 4.6vw, 70px)/1.1 var(--sans);
+  letter-spacing: -.042em;
+  padding: 0;
+  outline: 0;
+  border-radius: 0;
+  appearance: none;
+  caret-color: var(--ink);
+}
+
+.finder__field input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.finder__examples {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px 32px;
+  margin-top: 14px;
+}
+
+.finder__examples p {
+  font-size: 15px;
+  line-height: 24px;
+  color: var(--muted);
+}
+
+.finder__list {
+  list-style: none;
+  margin: clamp(18px, 2vw, 30px) 0 0;
+  padding: 0;
+  display: grid;
+  grid-auto-rows: 1fr;
+  min-height: calc(5 * 78px);
+}
+
+.finder__list li {
+  display: grid;
+  grid-template-columns: repeat(12, 1fr);
+  gap: 0 var(--gut);
+  align-items: baseline;
+  border-top: 1px solid var(--line);
+  padding: 14px 0 12px;
+  min-height: 78px;
+}
+
+.finder__list li:first-child {
+  border-color: transparent;
+}
+
+.finder__list b {
+  grid-column: 1 / span 5;
+  font: 400 clamp(15px, 1.32vw, 19px)/28px var(--mono);
+  letter-spacing: -.035em;
+  overflow-wrap: anywhere;
+}
+
+.finder__list b mark {
+  background: none;
+  color: inherit;
+  box-shadow: inset 0 -2px 0 var(--ink);
+}
+
+.finder__list p {
+  grid-column: 6 / span 4;
+  font-size: 15px;
+  line-height: 23px;
+  color: var(--muted);
+  text-wrap: balance;
+}
+
+.finder__list code {
+  grid-column: 10 / -1;
+  font-size: 13px;
+  line-height: 23px;
+  letter-spacing: -.03em;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+  text-align: right;
+}
+
+.sub .compact code {
+  font-size: .88em;
+  letter-spacing: -.03em;
+  color: var(--ink);
+}
+
+@media (max-width: 899px) {
+  .call__ask {
+    display: block;
+  }
+
+  .call__ask > div {
+    margin-top: 12px;
+  }
+
+  .call__ask .btn {
+    flex: 1;
+  }
+
+  .views__again {
+    display: block;
+    margin-top: 26px;
+  }
+
+  .views__again p {
+    font-size: 16px;
+    line-height: 24px;
+  }
+
+  .views__again .btn {
+    width: 100%;
+    margin-top: 14px;
+  }
+
+  .views__panel {
+    display: block;
+  }
+
+  .views__event {
+    margin-top: 14px;
+    min-height: 76px;
+  }
+
+  .views__frame {
+    height: 500px;
+    margin: 22px 0 0 9px;
+    --d: 7px;
+  }
+
+  .finder__field input {
+    min-height: 44px;
+  }
+
+  .finder__examples {
+    display: block;
+  }
+
+  .finder__examples .words {
+    margin-top: 6px;
+  }
+
+  .finder__list {
+    min-height: calc(4 * 106px);
+  }
+
+  .finder__list li {
+    display: block;
+    padding: 14px 0 12px;
+    min-height: 106px;
+  }
+
+  .finder__list li:nth-child(5) {
+    display: none;
+  }
+
+  .finder__list b {
+    display: block;
+    font-size: 15px;
+    line-height: 24px;
+  }
+
+  .finder__list p {
+    font-size: 14px;
+    line-height: 21px;
+    margin-top: 3px;
+  }
+
+  .finder__list code {
+    display: block;
+    text-align: left;
+    font-size: 12px;
+    line-height: 20px;
+    margin-top: 3px;
+  }
+
+  .chat {
+    display: block;
+  }
+
+  .chat__talk {
+    margin-top: 26px;
+    gap: 34px;
+  }
+
+  .chat__ways {
+    margin-top: 40px;
+  }
+
+  .chat__text {
+    margin-top: 12px;
+  }
+
+  .chat__turn + .chat__turn .chat__text {
+    margin-top: 20px;
+    min-height: 4.9em;
+  }
+
+  .call dl {
+    padding-inline: 14px;
+    font-size: 12.5px;
+  }
+
+  .call dl > div {
+    grid-template-columns: 54px 1fr;
+  }
+
+  .call__top {
+    padding-left: 14px;
+  }
+}
+
+.chat__ways > p span {
+  display: block;
+}
+
+/* The parts of an agent: ink is in your app, grey is outside. */
+.agent-map {
+  display: grid;
+  grid-template-columns: repeat(12, 1fr);
+  gap: 0 var(--gut);
+  align-items: center;
+  border-top: 1px solid var(--line);
+  padding-top: clamp(20px, 2.4vw, 36px);
+}
+
+.agent-map__field {
+  grid-column: 1 / span 7;
+  position: relative;
+  height: clamp(360px, 31vw, 440px);
+}
+
+.agent-map__field svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.agent-map .own {
+  fill: var(--ink);
+}
+
+.agent-map .infra {
+  fill: var(--bar);
+}
+
+.agent-map .gap {
+  fill: var(--canvas);
+}
+
+.agent-map .sig {
+  fill: var(--sig);
+}
+
+.agent-map__field button {
+  position: absolute;
+  left: 0;
+  top: 0;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  text-align: center;
+  font-weight: 500;
+  line-height: 1.08;
+  letter-spacing: -.025em;
+  color: var(--on-ink);
+  touch-action: manipulation;
+}
+
+.agent-map__field button.infra {
+  color: var(--ink);
+}
+
+.agent-map__field button:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 6px;
+}
+
+.agent-map__text {
+  grid-column: 9 / -1;
+}
+
+.agent-map__text .heading {
+  font-size: clamp(28px, 2.9vw, 46px);
+  line-height: 1.08;
+  letter-spacing: -.032em;
+}
+
+.agent-map__text p {
+  margin-top: 12px;
+  font-size: 17px;
+  line-height: 26px;
+  color: var(--muted);
+  min-height: 104px;
+  text-wrap: pretty;
+}
+
+.agent-map .field {
+  min-height: 52px;
+  margin-top: 22px;
+  border-radius: 26px;
+}
+
+.agent-map .field code {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 13.5px;
+  line-height: 20px;
+  letter-spacing: -.03em;
+  padding-block: 12px;
+  min-height: 64px;
+  display: flex;
+  align-items: center;
+}
+
+@media (max-width: 1199px) and (min-width: 900px) {
+  .agent-map__text {
+    grid-column: 8 / -1;
+  }
+}
+
+@media (max-width: 899px) {
+  .agent-map {
+    display: block;
+    border-top: 0;
+    padding-top: 0;
+  }
+
+  .agent-map__field {
+    height: clamp(340px, 96vw, 520px);
+  }
+
+  .agent-map__text {
+    margin-top: 26px;
+  }
+
+  .agent-map__text p {
+    font-size: 16px;
+    line-height: 25px;
+    min-height: 75px;
+  }
+}

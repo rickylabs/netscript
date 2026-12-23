@@ -1,0 +1,348 @@
+/* The header and the footer. */
+.bar {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  height: var(--bar-h);
+  background: var(--canvas);
+}
+
+.bar::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  height: 1px;
+  background: var(--line);
+  opacity: 0;
+  transition: opacity .18s var(--curve);
+}
+
+.bar[data-mark]::after {
+  opacity: 1;
+}
+
+.bar > .wrap {
+  display: flex;
+  align-items: center;
+  gap: 32px;
+  height: 100%;
+}
+
+.sign {
+  display: flex;
+  align-items: center;
+  height: 44px;
+}
+
+.sign svg {
+  width: auto;
+  height: 32px;
+  overflow: visible;
+}
+
+.sign .mark {
+  width: 48px;
+  padding-right: 9px;
+}
+
+.sign .sign__name {
+  height: 40px;
+}
+
+.mark__side {
+  fill: var(--solid);
+  stroke: var(--solid-line);
+  stroke-width: .82;
+}
+
+.bar__menu {
+  display: contents;
+}
+
+.bar__nav {
+  display: flex;
+  gap: 4px;
+}
+
+.bar__nav a {
+  display: flex;
+  align-items: center;
+  height: 44px;
+  padding: 0 14px;
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 22px;
+  transition: color .18s var(--curve);
+}
+
+.bar__nav .go {
+  display: none;
+}
+
+/* After the title the header names the current chapter, and the name opens the list of chapters. */
+.where {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 44px;
+  margin: 0 auto 0 -20px;
+  padding: 0 8px;
+  border-radius: var(--pill);
+  outline-offset: -3px;
+  font-weight: 500;
+  font-size: 15px;
+  line-height: 22px;
+  white-space: nowrap;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity .18s var(--curve), visibility 0s .18s;
+}
+
+.bar[data-mark] .where {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity .24s .06s var(--curve);
+}
+
+.where svg {
+  width: 18px;
+  transition: transform .24s var(--curve);
+}
+
+.where[aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
+
+.toc {
+  position: absolute;
+  inset: 100% 0 auto;
+  border-bottom: 1px solid var(--line);
+  background: var(--canvas);
+  visibility: hidden;
+  clip-path: inset(0 0 100% 0);
+  transition: clip-path .24s var(--curve), visibility 0s .24s;
+}
+
+.bar[data-toc] .toc {
+  visibility: visible;
+  clip-path: inset(0);
+  transition: clip-path .36s var(--curve);
+}
+
+.toc .wrap {
+  position: relative;
+  display: grid;
+  grid-template-rows: repeat(3, auto);
+  grid-template-columns: repeat(6, auto);
+  grid-auto-flow: column;
+  justify-content: space-between;
+  gap: 0 var(--gut);
+  padding: 20px 0 36px;
+}
+
+.toc a {
+  justify-self: start;
+  padding: 8px 0;
+  color: var(--subtle);
+  font-weight: 500;
+  font-size: clamp(20px, 1.7vw, 25px);
+  line-height: 32px;
+  letter-spacing: -.024em;
+  transition: color .18s var(--curve);
+}
+
+.toc a[aria-current] {
+  color: var(--ink);
+}
+
+.bar .icon-btn {
+  margin: 0 -8px 0 -16px;
+}
+
+.bar .menu {
+  display: none;
+}
+
+.foot {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 40px var(--gut);
+  margin-top: clamp(72px, 7vw, 112px);
+  padding-top: clamp(32px, 3.4vw, 52px);
+  padding-bottom: clamp(56px, 6vw, 96px);
+}
+
+.foot__mark {
+  width: 112px;
+  overflow: visible;
+}
+
+.foot__mark .mark__side {
+  stroke-width: .3;
+}
+
+.foot b {
+  display: block;
+  padding-bottom: 8px;
+  font-weight: 500;
+  font-size: 15px;
+  line-height: 23px;
+}
+
+.foot a {
+  display: flex;
+  align-items: center;
+  min-height: 36px;
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 23px;
+  transition: color .18s var(--curve);
+}
+
+@media (hover: hover) {
+  .bar__nav a:hover,
+  .toc a:hover,
+  .foot a:hover {
+    color: var(--ink);
+  }
+}
+
+/* Where there is no room for both, the name of the chapter takes the place of the wordmark. */
+@media (max-width: 1059px) {
+  .bar > .wrap {
+    position: relative;
+  }
+
+  .sign {
+    margin-right: auto;
+  }
+
+  .sign__name {
+    transition: opacity .18s var(--curve);
+  }
+
+  .bar[data-mark] .sign__name {
+    opacity: 0;
+  }
+
+  .where {
+    position: absolute;
+    left: 48px;
+    margin: 0;
+    font-size: 17px;
+    letter-spacing: -.012em;
+  }
+}
+
+@media (max-width: 899px) {
+  html:has(.bar[data-open]) {
+    overflow: hidden;
+  }
+
+  .bar > .wrap {
+    gap: 0;
+  }
+
+  .bar .icon-btn {
+    margin: 0;
+  }
+
+  .bar .menu {
+    display: grid;
+    margin-right: -11px;
+  }
+
+  .bar__menu {
+    position: absolute;
+    inset: 100% calc(-1 * var(--m)) auto;
+    display: block;
+    height: calc(100dvh - var(--bar-h));
+    overflow-y: auto;
+    padding: 4px var(--m) 24px;
+    background: var(--canvas);
+    visibility: hidden;
+    clip-path: inset(0 0 100% 0);
+    transition: clip-path .24s var(--curve), visibility 0s .24s;
+  }
+
+  .bar[data-open] .bar__menu {
+    visibility: visible;
+    clip-path: inset(0);
+    transition: clip-path .32s var(--curve);
+  }
+
+  .bar__nav {
+    display: block;
+  }
+
+  .bar__nav a {
+    height: 52px;
+    padding: 0;
+    color: var(--ink);
+    font-size: 20px;
+    line-height: 28px;
+  }
+
+  .bar__nav a + a {
+    border-top: 1px solid var(--line);
+  }
+
+  .toc,
+  .bar[data-toc] .toc {
+    position: static;
+    margin-top: 20px;
+    border: 0;
+    border-top: 1px solid var(--line);
+    visibility: inherit;
+    clip-path: none;
+    transition: none;
+  }
+
+  .toc .wrap {
+    grid-template-rows: none;
+    grid-template-columns: 1fr 1fr;
+    grid-auto-flow: row;
+    width: auto;
+    padding: 14px 0 0;
+  }
+
+  .toc a {
+    justify-self: stretch;
+    color: var(--muted);
+    font-size: 17px;
+    line-height: 28px;
+    letter-spacing: -.012em;
+  }
+
+  .foot {
+    grid-template-columns: 1fr 1fr;
+    gap: 36px 16px;
+  }
+
+  .foot__mark {
+    grid-column: 1 / -1;
+    width: 84px;
+  }
+
+  .foot a {
+    min-height: 44px;
+  }
+}
+
+@media (max-width: 759px) {
+  .bar .btn {
+    display: none;
+  }
+
+  .bar__nav a.go {
+    display: flex;
+    justify-content: center;
+    margin-top: 20px;
+    border: 0;
+    border-radius: var(--pill);
+    background: var(--ink);
+    color: var(--on-ink);
+    font-weight: 500;
+    font-size: 16px;
+  }
+}
