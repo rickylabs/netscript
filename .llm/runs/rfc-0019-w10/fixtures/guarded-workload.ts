@@ -831,8 +831,8 @@ async function runGuardedRun(args: readonly string[]): Promise<void> {
       }
     }
 
-    // Brief 1s JIT/pool conditioning before measuring unthrottled warmup stability windows.
-    await runSaturationWindow(1);
+    // 4s V8 JIT/pool conditioning before measuring unthrottled warmup stability windows.
+    await runSaturationWindow(4);
 
     // Measure `warmupWindows` consecutive UNTHROTTLED saturation windows so `warmupDriftPct`
     // is a genuine falsifiable stability metric (not paced to a constant rate).
