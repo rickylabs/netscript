@@ -366,7 +366,7 @@ function placesOf(wall: Element): { names: Record<string, number>; over: string[
     );
     return {
       name: part.getAttribute('aria-label')!,
-      left,
+      left: Math.min(left, ...boxes.map((box) => box.left)),
       right: Math.max(right, ...boxes.map((box) => box.right)),
       top,
       bottom: Math.max(...boxes.map((box) => box.bottom)),
@@ -377,8 +377,8 @@ function placesOf(wall: Element): { names: Record<string, number>; over: string[
     names: Object.fromEntries(parts.map((part) => [part.name, Math.round(part.top - top)])),
     over: parts.flatMap((one) =>
       parts.filter((other) =>
-        other.top > one.top && other.top < one.bottom && other.left < one.right &&
-        other.right > one.left
+        other !== one && other.top >= one.top && other.top < one.bottom &&
+        other.left < one.right && other.right > one.left
       ).map((other) => `${other.name} over ${one.name}`)
     ),
   };
@@ -457,7 +457,7 @@ test('the example plays without moving what follows', async ({ page }) => {
   const components = page.locator('#components');
   const command = components.locator('.own__command code');
   const height = () => components.evaluate((section) => section.getBoundingClientRect().height);
-  for (const size of [width, isPhone(page) ? 480 : 699]) {
+  for (const size of isPhone(page) ? [width, 480] : [width, 699, 980]) {
     // From the top of the page, so the example has not begun.
     await page.setViewportSize({ width: size, height: windowHeight });
     await page.goto('');
@@ -562,23 +562,28 @@ test('a tool call waits for an approval, and the finder searches the exports', a
   await expect(results.first()).not.toHaveText(before!);
   await expect(results.first()).toContainText(/rate/i);
   expect(await height()).toBe(room);
-  // Each name and each address is whole, and ends above the next result.
-  const cut = await results.evaluateAll((rows) =>
-    rows.filter((row) => row.getClientRects().length > 0).flatMap((row) =>
-      [...row.querySelectorAll('b, code')].filter((text) =>
-        text.scrollHeight > text.clientHeight + 1 ||
-        text.getBoundingClientRect().bottom > row.getBoundingClientRect().bottom
-      ).map((text) => text.textContent)
-    )
-  );
-  expect(cut).toEqual([]);
-
   await finder.getByRole('searchbox').fill('encryption');
   await expect(results).toHaveCount(1);
   await expect(results).toContainText('No function has this name.');
   const answer = results.locator('p');
   expect(await answer.evaluate((p) => p.scrollHeight - p.clientHeight)).toBeLessThanOrEqual(1);
   expect(await height()).toBe(room);
+
+  // The longest names and addresses are whole, and end above the next result.
+  await finder.getByRole('searchbox').fill('NotificationsPostgresSchema');
+  await expect(results.first()).toContainText('NotificationsPostgresSchema');
+  for (const width of isPhone(page) ? [320, 340, 360, 480] : [900, 1200, 1280, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    const cut = await results.evaluateAll((rows) =>
+      rows.filter((row) => row.getClientRects().length > 0).flatMap((row) =>
+        [...row.querySelectorAll('b, code')].filter((text) =>
+          text.scrollHeight > text.clientHeight + 1 ||
+          text.getBoundingClientRect().bottom > row.getBoundingClientRect().bottom
+        ).map((text) => text.textContent)
+      )
+    );
+    expect(cut, `${width} px`).toEqual([]);
+  }
 });
 
 test('a target shows its commands', async ({ page }) => {
