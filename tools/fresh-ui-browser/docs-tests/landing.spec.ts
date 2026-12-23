@@ -266,6 +266,28 @@ test('with motion, the views and the themes open without a view transition in a 
   await expect(page.locator('html[data-part-changes]')).toHaveCount(0);
 });
 
+test('the table of functions fits the narrowest window', async ({ page }) => {
+  await page.setViewportSize({ width: isPhone(page) ? 320 : 900, height: 900 });
+  const chapter = await openChapter(page, 'parts');
+  await chapter.locator('details').evaluateAll((all) =>
+    all.forEach((details) => (details as HTMLDetailsElement).open = true)
+  );
+  const table = chapter.locator('.parts');
+  await expect(table).toBeVisible();
+  // Everything in a row ends where the table ends, and a name keeps its distance to the function.
+  expect(
+    await table.evaluate((element) => {
+      const end = element.getBoundingClientRect().right;
+      return [...element.querySelectorAll('tbody tr')].filter((row) => {
+        const name = row.querySelector('th a, th')!.getBoundingClientRect();
+        const code = row.querySelector('td:nth-child(3) code')!.getBoundingClientRect();
+        const apart = code.left - name.right >= 12 || code.top >= name.bottom;
+        return code.right > end + 0.5 || !apart;
+      }).map((row) => row.textContent);
+    }),
+  ).toEqual([]);
+});
+
 test('the window of the themes has the height that ends below a row of cards', async ({ page }) => {
   const { width, height } = page.viewportSize()!;
   for (const size of isPhone(page) ? [320, width, 480, 768] : [900, width]) {
