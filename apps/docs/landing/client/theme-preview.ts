@@ -139,16 +139,26 @@ export class ThemePreview {
     this.#fit(this.#height);
   }
 
-  /** The frame has the picked theme, also when the reader picks another one on the way. */
+  /**
+   * The frame has the picked theme, also when the reader picks another one on the way. A theme that
+   * does not load leaves the one before.
+   */
   #themeShown(): Promise<void> {
     return new Promise((resolve) => {
-      const check = () => {
-        if (this.#root.dataset.preset !== this.#theme) return;
+      const end = () => {
         observer.disconnect();
+        removeEventListener('message', fail);
         resolve();
+      };
+      const check = () => {
+        if (this.#root.dataset.preset === this.#theme) end();
+      };
+      const fail = (event: MessageEvent) => {
+        if (fromPreview(event, this.#frame, 'ns-preview-failed')) end();
       };
       const observer = new MutationObserver(check);
       observer.observe(this.#root, { attributeFilter: ['data-preset'] });
+      addEventListener('message', fail);
       check();
     });
   }

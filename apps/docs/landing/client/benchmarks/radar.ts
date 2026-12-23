@@ -44,7 +44,7 @@ function axesOf({ stacks }: Measurements): Axis[] {
 
 /** On which axes NetScript is ahead of the other stack, in words. */
 function describe(axes: readonly Axis[], us: Stack, rival: Stack): string {
-  const behind = axes.filter((axis) => axis.share(us) < axis.share(rival)).map(({ name }) => name);
+  const behind = axes.filter((axis) => axis.share(us) <= axis.share(rival)).map(({ name }) => name);
   const except = behind.length > 0
     ? ` except ${new Intl.ListFormat('en').format(behind).toLowerCase()}`
     : '';

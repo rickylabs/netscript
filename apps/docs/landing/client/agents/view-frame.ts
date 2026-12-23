@@ -7,7 +7,6 @@ import {
   type PresetCatalog,
 } from '../../../../../tools/docs-site/fresh-ui/catalog.ts';
 import { onScheme } from '../../../client/theme.ts';
-import type { ThemeId } from '../../data/themes.ts';
 import { readJson } from '../files.ts';
 import { whenNear } from '../motion.ts';
 import { fontsLoaded, isOnScreen, openAsCircle } from '../reveal.ts';
@@ -25,22 +24,32 @@ const FROM = { x: 0, y: .3 } as const;
 
 export class ViewFrame {
   readonly #frame: HTMLIFrameElement;
+  /** The document is there, and later its first theme. */
+  #loaded = false;
   #ready = false;
+  /** Counts the picked themes. A theme that arrives after a later one is left out. */
+  #turn = 0;
   #dark = false;
   /** The sheets of the current theme: its fonts and its tokens. */
   #sheets: readonly HTMLLinkElement[] = [];
   #view = '';
   #part = false;
 
+  readonly #connect: (page: Document) => void;
+
   /** `connect` gets the document when it is there. */
   constructor(frame: HTMLIFrameElement, connect: (page: Document) => void) {
     this.#frame = frame;
+    this.#connect = connect;
     whenNear(frame, () => {
-      frame.addEventListener('load', () => void this.#start(connect), { once: true });
+      frame.addEventListener('load', () => {
+        this.#loaded = true;
+        void this.#showTheme();
+      }, { once: true });
       frame.src = frame.dataset.src!;
     });
-    onThemePick((theme) => {
-      if (this.#ready) void this.#setTheme(theme);
+    onThemePick(() => {
+      if (this.#loaded) void this.#showTheme();
     });
     onScheme((dark) => {
       this.#dark = dark;
@@ -57,19 +66,6 @@ export class ViewFrame {
     const { innerWidth, innerHeight } = this.#frame.contentWindow!;
     const at = [innerWidth * FROM.x, innerHeight * FROM.y] as const;
     void openAsCircle(this.#page, () => this.#update(), { at });
-  }
-
-  async #start(connect: (page: Document) => void): Promise<void> {
-    // The reader can pick another theme before the files of the first one are there.
-    let theme: ThemeId;
-    do {
-      theme = pickedTheme();
-      await this.#setTheme(theme);
-    } while (theme !== pickedTheme());
-    this.#ready = true;
-    this.#update();
-    connect(this.#page);
-    this.#frame.toggleAttribute('data-on', true);
   }
 
   get #page(): Document {
@@ -89,19 +85,30 @@ export class ViewFrame {
     this.#page.documentElement.dataset.scheme = this.#dark ? 'dark' : 'light';
   }
 
-  /** Show a theme, unless the reader has picked another one by the time its files are there. */
-  async #setTheme(theme: ThemeId): Promise<void> {
-    const [{ presets }, ...sheets] = await Promise.all([
-      readJson<PresetCatalog>(this.#address('fresh-ui/presets.json')),
-      this.#loadSheet(`fonts/themes/${theme}.css`),
-      this.#loadSheet(`fresh-ui/presets/${theme}.css`),
-    ]);
+  /** Show the picked theme. When its files don't load, the one before stays. */
+  async #showTheme(): Promise<void> {
+    const turn = ++this.#turn;
+    const theme = pickedTheme();
+    const sheets = [`fonts/themes/${theme}.css`, `fresh-ui/presets/${theme}.css`]
+      .map((path) => this.#addSheet(path));
+    const drop = () => sheets.forEach(({ sheet }) => sheet.remove());
+    let presets: PresetCatalog['presets'];
+    try {
+      [{ presets }] = await Promise.all([
+        readJson<PresetCatalog>(this.#address('fresh-ui/presets.json')),
+        ...sheets.map(({ loaded }) => loaded),
+      ]);
+    } catch (error) {
+      console.error(error);
+      return drop();
+    }
+
     const { id, style, language, flavor, density } = presets.find(({ id }) => id === theme)!;
     const apply = async () => {
-      if (theme !== pickedTheme()) return sheets.forEach((sheet) => sheet.remove());
+      if (turn !== this.#turn) return drop();
       for (const sheet of this.#sheets) sheet.remove();
-      for (const sheet of sheets) sheet.media = 'all';
-      this.#sheets = sheets;
+      this.#sheets = sheets.map(({ sheet }) => sheet);
+      for (const sheet of this.#sheets) sheet.media = 'all';
       Object.assign(this.#page.documentElement.dataset, {
         preset: id,
         componentStyle: style ?? DEFAULT_STYLE,
@@ -112,25 +119,30 @@ export class ViewFrame {
       this.#showScheme();
       await fontsLoaded(this.#page);
     };
-    if (!this.#ready || !isOnScreen(this.#frame)) return apply();
-    const { innerWidth } = this.#frame.contentWindow!;
-    await openAsCircle(this.#page, apply, { at: [innerWidth / 2, 0] });
+    if (this.#ready && isOnScreen(this.#frame)) {
+      const { innerWidth } = this.#frame.contentWindow!;
+      return openAsCircle(this.#page, apply, { at: [innerWidth / 2, 0] });
+    }
+    await apply();
+    if (this.#ready || turn !== this.#turn) return;
+    this.#ready = true;
+    this.#update();
+    this.#connect(this.#page);
+    this.#frame.toggleAttribute('data-on', true);
   }
 
   /** Load a sheet without using it. The change of the theme then takes no time. */
-  #loadSheet(path: string): Promise<HTMLLinkElement> {
+  #addSheet(path: string): { sheet: HTMLLinkElement; loaded: Promise<void> } {
     const sheet = this.#page.createElement('link');
     sheet.rel = 'stylesheet';
     sheet.media = 'not all';
-    return new Promise((resolve, reject) => {
-      sheet.onload = () => resolve(sheet);
-      sheet.onerror = () => {
-        sheet.remove();
-        reject(new Error(`${path} did not load.`));
-      };
-      sheet.href = this.#address(path);
-      this.#page.querySelector('#after-theme')!.before(sheet);
+    const loaded = new Promise<void>((resolve, reject) => {
+      sheet.onload = () => resolve();
+      sheet.onerror = () => reject(new Error(`${path} did not load.`));
     });
+    sheet.href = this.#address(path);
+    this.#page.querySelector('#after-theme')!.before(sheet);
+    return { sheet, loaded };
   }
 
   #address(path: string): string {

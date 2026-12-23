@@ -1,5 +1,5 @@
 /** The header: the menu of a phone, the list of chapters, and the name of the current one. */
-import { narrow } from './motion.ts';
+import { narrow, whenNarrowChanges } from './motion.ts';
 
 /** A chapter has begun when its top has passed this share of the screen. */
 const READING_LINE = .3;
@@ -24,8 +24,14 @@ export function connectHeader(): void {
     openChapters(false);
     openMenu(false);
   };
-  menu.addEventListener('click', () => openMenu(!bar.hasAttribute('data-open')));
+  /** Escape leads back to the button that opened a list. */
+  let opener = menu;
+  menu.addEventListener('click', () => {
+    opener = menu;
+    openMenu(!bar.hasAttribute('data-open'));
+  });
   where.addEventListener('click', () => {
+    opener = where;
     // On a phone the chapters stand in the menu.
     if (narrow.matches) openMenu(!bar.hasAttribute('data-open'));
     else openChapters(!bar.hasAttribute('data-toc'));
@@ -36,12 +42,11 @@ export function connectHeader(): void {
     if (!bar.contains(target as Node)) openChapters(false);
   });
   bar.addEventListener('keydown', ({ key }) => {
-    if (key !== 'Escape') return;
-    const opener = bar.hasAttribute('data-toc') ? where : bar.hasAttribute('data-open') && menu;
-    if (!opener) return;
+    if (key !== 'Escape' || !bar.matches('[data-toc], [data-open]')) return;
     close();
     opener.focus();
   });
+  whenNarrowChanges(close);
 
   // After the title the header shows a line and the name of the current chapter.
   new IntersectionObserver(([entry]) => {

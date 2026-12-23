@@ -96,6 +96,7 @@ export function connectTypeCards(address: string): void {
 
   function place(name: HTMLElement): void {
     const box = name.getClientRects()[0];
+    if (!box) return hide();
     const { clientWidth } = document.documentElement;
     const { offsetWidth, offsetHeight } = card;
     const margin = clientWidth < 600 ? 16 : 24;

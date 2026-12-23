@@ -52,7 +52,9 @@ export function readLines(
     if (end) {
       keys = [end];
       open = '';
-    } else if (all.slice(index + 1).some((next) => keysOf(next).includes(END + keys[0]))) {
+    } else if (
+      keys[0] && all.slice(index + 1).some((next) => keysOf(next).includes(END + keys[0]))
+    ) {
       open = keys[0];
     }
     const line = index + region.offset;

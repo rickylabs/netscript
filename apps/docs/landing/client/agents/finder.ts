@@ -41,7 +41,9 @@ export function startFinder(figure: HTMLElement): void {
     });
   }
   whenNear(figure, async () => {
-    entries = indexFunctions(await readFile<readonly FunctionEntry[]>('functions.json'));
+    const functions = await readFile<readonly FunctionEntry[]>('functions.json').catch(() => []);
+    if (functions.length === 0) return;
+    entries = indexFunctions(functions);
     show();
   });
   show();

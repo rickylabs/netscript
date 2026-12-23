@@ -167,19 +167,24 @@ test('a theme that is picked while another one loads is the theme of every windo
 
   const themes = page.locator('#interface').getByRole('group', { name: 'Theme' });
   await expect(page.locator('#interface')).toHaveAttribute('data-ready');
-  const last = await themes.evaluate((group) => {
-    const [, second, , fourth] = group.querySelectorAll('button');
-    second.click();
-    fourth.click();
-    return fourth.value;
-  });
-  release();
-  for (const chapter of ['#agents', '#interface']) {
-    await page.locator(`${chapter} iframe`).scrollIntoViewIfNeeded();
-    await expect(page.locator(`${chapter} iframe`)).toHaveAttribute('data-on');
-    await expect(page.frameLocator(`${chapter} iframe`).locator('html'))
-      .toHaveAttribute('data-preset', last);
-  }
+  /** Pick two themes at once. Every window ends with the second one. */
+  const pickTwo = async (first: number, second: number, then = () => {}) => {
+    const theme = await themes.evaluate((group, picks) => {
+      const buttons = group.querySelectorAll('button');
+      for (const index of picks) buttons[index].click();
+      return buttons[picks[1]].value;
+    }, [first, second]);
+    then();
+    for (const chapter of ['#agents', '#interface']) {
+      const frame = page.locator(`${chapter} iframe`);
+      await frame.scrollIntoViewIfNeeded();
+      await expect(frame).toHaveAttribute('data-on');
+      await expect(frame.contentFrame().locator('html')).toHaveAttribute('data-preset', theme);
+    }
+  };
+  await pickTwo(1, 3, release);
+  // Now both windows are open, and their files come from the cache or the network.
+  await pickTwo(4, 0);
 });
 
 test('the arrow keys go through the types of a sample, also when it is folded', async ({ page }) => {
