@@ -266,26 +266,32 @@ test('with motion, the views and the themes open without a view transition in a 
   await expect(page.locator('html[data-part-changes]')).toHaveCount(0);
 });
 
-test('the table of functions fits the narrowest window', async ({ page }) => {
-  await page.setViewportSize({ width: isPhone(page) ? 320 : 900, height: 900 });
-  const chapter = await openChapter(page, 'parts');
-  await chapter.locator('details').evaluateAll((all) =>
-    all.forEach((details) => (details as HTMLDetailsElement).open = true)
-  );
-  const table = chapter.locator('.parts');
-  await expect(table).toBeVisible();
-  // Everything in a row ends where the table ends, and a name keeps its distance to the function.
-  expect(
-    await table.evaluate((element) => {
-      const end = element.getBoundingClientRect().right;
-      return [...element.querySelectorAll('tbody tr')].filter((row) => {
-        const name = row.querySelector('th a, th')!.getBoundingClientRect();
-        const code = row.querySelector('td:nth-child(3) code')!.getBoundingClientRect();
-        const apart = code.left - name.right >= 12 || code.top >= name.bottom;
-        return code.right > end + 0.5 || !apart;
-      }).map((row) => row.textContent);
-    }),
-  ).toEqual([]);
+test('the table of functions fits narrow windows', async ({ page }) => {
+  for (const width of isPhone(page) ? [320, 359, 360] : [900]) {
+    await page.setViewportSize({ width, height: 900 });
+    const table = (await openChapter(page, 'parts')).locator('.parts');
+    await expect(table.locator('tbody tr').first()).toBeVisible();
+    // No text ends behind the edge of the table, and the texts of a row do not lie over each other.
+    expect(
+      await table.evaluate((element) => {
+        const end = element.getBoundingClientRect().right + 0.5;
+        return [...element.querySelectorAll('tbody tr')].filter((row) => {
+          const texts = [...row.querySelectorAll('th a, td:nth-child(2), td code')]
+            .map((text) => text.getBoundingClientRect()).filter((box) => box.width > 0);
+          const [name, description, code] = texts;
+          const over = (a: DOMRect, b: DOMRect) =>
+            a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+          return texts.length < 3 || texts.some((box) => box.right > end) ||
+            over(name, code) || over(description, code);
+        }).map((row) => row.textContent);
+      }),
+      `${width} px`,
+    ).toEqual([]);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+      `${width} px`,
+    ).toBe(width);
+  }
 });
 
 test('the window of the themes has the height that ends below a row of cards', async ({ page }) => {
