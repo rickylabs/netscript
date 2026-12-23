@@ -600,3 +600,80 @@ Deno.test('release keeps measured PG18 versions and still checks adjacent files'
     await Deno.remove(root, { recursive: true });
   }
 });
+
+Deno.test('discoverVersionFiles and findVersionResidue scope exclusions relative to root even under .llm/tmp', async () => {
+  const { coordinateVersionBump, discoverVersionFiles, findVersionResidue } = await import(
+    './bump-version.ts'
+  );
+  const outer = await Deno.makeTempDir({ prefix: 'ns-rehearsal-parent-' });
+  const root = `${outer}/.llm/tmp/rehearsal/repo`;
+  const memberLock = `${root}/packages/fresh-ui/deno.lock`;
+  const innerExcludedLock = `${root}/.llm/tmp/scratch/deno.lock`;
+  const staleLiveJson = `${root}/stale.json`;
+  const lock = '{"version":"5","workspace":{"dependencies":["jsr:@netscript/sdk@1.2.3"]}}\n';
+  try {
+    await Deno.mkdir(`${root}/packages/fresh-ui`, { recursive: true });
+    await Deno.mkdir(`${root}/.llm/tmp/scratch`, { recursive: true });
+    await Deno.writeTextFile(
+      `${root}/deno.json`,
+      JSON.stringify({ version: '1.2.3', workspace: ['packages/*'] }) + '\n',
+    );
+    await Deno.writeTextFile(
+      `${root}/packages/fresh-ui/deno.json`,
+      JSON.stringify({ name: '@netscript/fresh-ui', version: '1.2.3' }) + '\n',
+    );
+    await Deno.writeTextFile(`${root}/deno.lock`, lock);
+    await Deno.writeTextFile(memberLock, lock);
+    await Deno.writeTextFile(innerExcludedLock, lock);
+    await Deno.writeTextFile(staleLiveJson, '{"specifier":"jsr:@netscript/sdk@1.2.3"}\n');
+
+    // Non-git fallback under a `.llm/tmp` parent path must still discover member lock and exclude inner `.llm/tmp`.
+    const nonGitFiles = await discoverVersionFiles(root);
+    assertEquals(nonGitFiles.includes(memberLock), true);
+    assertEquals(nonGitFiles.includes(innerExcludedLock), false);
+
+    // Git-tracked discovery under a `.llm/tmp` parent path must also discover member lock and exclude inner `.llm/tmp`.
+    assertEquals((await run('git', ['init'], root)).code, 0);
+    assertEquals(
+      (await run('git', [
+        'add',
+        'deno.lock',
+        'packages/fresh-ui/deno.lock',
+        '.llm/tmp/scratch/deno.lock',
+      ], root))
+        .code,
+      0,
+    );
+    const gitFiles = await discoverVersionFiles(root);
+    assertEquals(gitFiles.includes(memberLock), true);
+    assertEquals(gitFiles.includes(innerExcludedLock), false);
+
+    await coordinateVersionBump(root, '1.3.0-alpha.1', 'preview');
+    assertStringIncludes(await Deno.readTextFile(memberLock), 'jsr:@netscript/sdk@1.3.0-alpha.1');
+    assertEquals(await Deno.readTextFile(innerExcludedLock), lock);
+    // Residue scan under a `.llm/tmp` parent must still flag live repo residue while ignoring inner `.llm/tmp`.
+    assertEquals(await findVersionResidue(root, '1.2.3'), [staleLiveJson]);
+
+    // Member scaffold.plugin.json walk must also scope node_modules/.generated relative to memberDir.
+    const nodeModulesCheckout = `${outer}/node_modules/rehearsal-repo`;
+    const scaffoldManifest = `${nodeModulesCheckout}/plugins/demo/scaffold.plugin.json`;
+    const ignoredNestedScaffold =
+      `${nodeModulesCheckout}/plugins/demo/.generated/scaffold.plugin.json`;
+    await Deno.mkdir(`${nodeModulesCheckout}/plugins/demo/.generated`, { recursive: true });
+    await Deno.writeTextFile(
+      `${nodeModulesCheckout}/deno.json`,
+      JSON.stringify({ version: '1.2.3', workspace: ['plugins/*'] }) + '\n',
+    );
+    await Deno.writeTextFile(
+      `${nodeModulesCheckout}/plugins/demo/deno.json`,
+      JSON.stringify({ name: '@netscript/plugin-demo', version: '1.2.3' }) + '\n',
+    );
+    await Deno.writeTextFile(scaffoldManifest, '{"version":"1.2.3"}\n');
+    await Deno.writeTextFile(ignoredNestedScaffold, '{"version":"1.2.3"}\n');
+    const scaffoldFiles = await discoverVersionFiles(nodeModulesCheckout);
+    assertEquals(scaffoldFiles.includes(scaffoldManifest), true);
+    assertEquals(scaffoldFiles.includes(ignoredNestedScaffold), false);
+  } finally {
+    await Deno.remove(outer, { recursive: true });
+  }
+});
