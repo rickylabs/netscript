@@ -87,6 +87,7 @@ export const GATE = {
   SHOWCASE_BUILD: 'showcase.build',
   SHOWCASE_START: 'showcase.start',
   SHOWCASE_WALKTHROUGH: 'showcase.walkthrough',
+  SHOWCASE_DATABASE: 'showcase.database',
   ASSISTANT_INIT: 'assistant.init',
   ASSISTANT_SETUP: 'assistant.setup',
   ASSISTANT_CHECK: 'assistant.check',

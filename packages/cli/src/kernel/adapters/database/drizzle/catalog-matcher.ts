@@ -48,6 +48,7 @@ export function normalizePgTypeName(raw: string): string {
     .trim()
     .toLowerCase()
     .replace(/\s+/g, ' ')
+    .replace(/\s+\(/g, '(')
     .replace(/^(?:pg_catalog|public)\./, '')
     .replace(/^"([^"]+)"$/, '$1');
   if (cleaned === 'serial' || cleaned === 'int' || cleaned === 'int4') {
@@ -56,13 +57,24 @@ export function normalizePgTypeName(raw: string): string {
   if (cleaned === 'bigserial' || cleaned === 'int8') return 'bigint';
   if (cleaned === 'smallserial' || cleaned === 'int2') return 'smallint';
   if (cleaned === 'bool') return 'boolean';
+  if (cleaned === 'float4') return 'real';
+  if (cleaned === 'float8') return 'double precision';
   if (cleaned === 'timestamptz') return 'timestamp with time zone';
+  if (cleaned === 'timestamp') return 'timestamp without time zone';
   const tstzPrec = /^timestamptz\((\d+)\)$/.exec(cleaned);
   if (tstzPrec) return `timestamp(${tstzPrec[1]}) with time zone`;
-  const tsPrec = /^timestamp\((\d+)\)\s+without time zone$/.exec(cleaned);
-  if (tsPrec) return `timestamp(${tsPrec[1]}) without time zone`;
+  const tsNoTzPrec = /^timestamp\((\d+)\)(?:\s+without time zone)?$/.exec(cleaned);
+  if (tsNoTzPrec) return `timestamp(${tsNoTzPrec[1]}) without time zone`;
+  if (cleaned === 'timetz') return 'time with time zone';
+  if (cleaned === 'time') return 'time without time zone';
+  const tzPrec = /^timetz\((\d+)\)$/.exec(cleaned);
+  if (tzPrec) return `time(${tzPrec[1]}) with time zone`;
+  const tNoTzPrec = /^time\((\d+)\)(?:\s+without time zone)?$/.exec(cleaned);
+  if (tNoTzPrec) return `time(${tNoTzPrec[1]}) without time zone`;
   const vc = /^varchar\((\d+)\)$/.exec(cleaned);
   if (vc) return `character varying(${vc[1]})`;
+  const ch = /^char\((\d+)\)$/.exec(cleaned);
+  if (ch) return `character(${ch[1]})`;
   const dec = /^decimal\((\d+)\s*,\s*(\d+)\)$/.exec(cleaned);
   if (dec) return `numeric(${dec[1]},${dec[2]})`;
   const num = /^numeric\((\d+)\s*,\s*(\d+)\)$/.exec(cleaned);
@@ -74,8 +86,9 @@ export function normalizePgTypeName(raw: string): string {
 /** Normalize DDL and live catalog type names consistently for any supported Drizzle dialect. */
 export function normalizeTypeNameForDialect(raw: string, dialect: DbEngine): string {
   if (dialect === 'postgres') return normalizePgTypeName(raw);
-  const cleaned = raw.trim().toLowerCase().replace(/\s+/g, ' ');
+  const cleaned = raw.trim().toLowerCase().replace(/\s+/g, ' ').replace(/\s+\(/g, '(');
   if (dialect === 'mysql') {
+    if (cleaned === 'serial') return 'bigint unsigned';
     if (cleaned === 'integer' || cleaned === 'int' || /^int\(\d+\)$/.test(cleaned)) return 'int';
     if (cleaned === 'bigint' || /^bigint\(\d+\)$/.test(cleaned)) return 'bigint';
     if (cleaned === 'smallint' || /^smallint\(\d+\)$/.test(cleaned)) return 'smallint';
@@ -162,10 +175,22 @@ export function parseExpectedCatalogFromDdl(
         string,
         { readonly typeNorm: string; readonly notNull: boolean }
       >();
+      const pkCols = new Set<string>();
       for (const part of splitTopLevelComma(createBody)) {
         const trimmed = part.trim();
+        if (!trimmed) continue;
+        const pkConstraint =
+          /^(?:CONSTRAINT\s+["`[]?[^"`\]\s]+["`\]]?\s+)?PRIMARY\s+KEY\s*\(([^)]+)\)/i.exec(
+            trimmed,
+          );
+        if (pkConstraint) {
+          for (const rawCol of pkConstraint[1].split(',')) {
+            const col = rawCol.trim().replace(/^["`[]|["`\]]$/g, '');
+            if (col) pkCols.add(col);
+          }
+          continue;
+        }
         if (
-          !trimmed ||
           /^(?:CONSTRAINT|PRIMARY\s+KEY|UNIQUE|FOREIGN\s+KEY|CHECK|INDEX|KEY)\b/i.test(
             trimmed,
           )
@@ -181,6 +206,12 @@ export function parseExpectedCatalogFromDdl(
           notNull: /\bNOT\s+NULL\b/i.test(trimmed) ||
             /\bPRIMARY\s+KEY\b/i.test(trimmed),
         });
+      }
+      for (const pkCol of pkCols) {
+        const existing = cols.get(pkCol);
+        if (existing && !existing.notNull) {
+          cols.set(pkCol, { typeNorm: existing.typeNorm, notNull: true });
+        }
       }
       tables.set(createHead[1], cols);
       continue;

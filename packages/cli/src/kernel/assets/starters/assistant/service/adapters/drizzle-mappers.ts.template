@@ -1,4 +1,4 @@
-/** Map Prisma database rows to validated contract types. */
+/** Map database rows to validated contract types. */
 import { z } from 'zod';
 import {
   type Action,
@@ -18,10 +18,6 @@ import {
 } from '../../../../contracts/versions/v1/assistant.contract.ts';
 
 const RecordSchema = z.record(z.string(), z.unknown());
-
-export function isPrismaError(error: unknown, code: string): boolean {
-  return error instanceof Error && 'code' in error && error.code === code;
-}
 
 export function toThreadSummary(row: {
   readonly id: string;

@@ -135,6 +135,7 @@ export const createShowcaseSuite = (overrides: Partial<RunOptions> = {}): SuiteD
       start: GATE.SHOWCASE_START,
       walkthrough: GATE.SHOWCASE_WALKTHROUGH,
     },
+    database: GATE.SHOWCASE_DATABASE,
   }, overrides);
 
 /** This gate copies the file of the database, so it runs only with SQLite. */

@@ -15,6 +15,7 @@ import type { InfrastructureContext } from './register-infrastructure.mts';
 interface DbCliTarget {
   readonly configKey: string;
   readonly databaseName: string;
+  readonly dataPath?: string;
   readonly envKey: string;
   readonly engine: string;
   readonly mode: 'Container' | 'External' | 'Local' | 'Sync';
@@ -85,6 +86,10 @@ function dbTaskOperation(operation: DbCliOperation, drizzle: boolean): DbCliTask
   return operation === 'migrate' ? 'deploy' : operation;
 }
 
+function resolveSqliteTargetUrl(appHostDir: string, target: DbCliTarget): string {
+  return target.dataPath ? resolve(appHostDir, target.dataPath) : `file:./${target.databaseName}`;
+}
+
 /**
  * Register typed database operation resources in the resident AppHost.
  *
@@ -128,7 +133,7 @@ export async function tryHandleDbCliMode(
     );
 
     if (target.engine === 'Sqlite') {
-      const sqliteUrl = `file:./${target.databaseName}`;
+      const sqliteUrl = resolveSqliteTargetUrl(appHostDir, target);
       resource = await resource
         .withEnvironment('DATABASE_URL', sqliteUrl)
         .withEnvironment(target.envKey, sqliteUrl)
@@ -191,7 +196,7 @@ export async function tryHandleDbCliMode(
                 drizzle,
               );
             }
-            let databaseUrl = `file:./${target.databaseName}`;
+            let databaseUrl = resolveSqliteTargetUrl(appHostDir, target);
             if (target.engine !== 'Sqlite') {
               const resolveConnectionString = infrastructure.databaseConnectionStrings.get(
                 target.configKey,

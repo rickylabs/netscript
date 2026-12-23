@@ -1,0 +1,29 @@
+/** Usage reads on the project database, reading only TokenUse so removed threads stay counted. */
+import { and, eq, gte, lte } from 'drizzle-orm';
+import { type AppDb, appSchema } from '@database';
+import type { UsageStore } from '../application/usage.ts';
+
+const { tokenUses } = appSchema;
+
+export function createDrizzleUsageStore(database: AppDb): UsageStore {
+  return {
+    usageRows(userId, fromDay, toDay) {
+      return database.spaces.app.execute((d) =>
+        d.select({
+          day: tokenUses.day,
+          model: tokenUses.model,
+          tokensIn: tokenUses.tokensIn,
+          tokensOut: tokenUses.tokensOut,
+        })
+          .from(tokenUses)
+          .where(
+            and(
+              eq(tokenUses.userId, userId),
+              gte(tokenUses.day, fromDay),
+              lte(tokenUses.day, toDay),
+            ),
+          )
+      );
+    },
+  };
+}

@@ -546,12 +546,58 @@ async function provisionScopedRoles(
     ? '  await provisionScopedRoles(target, ownerUrl, registeredSpaces.map((sp) => sp.id));\n'
     : '';
 
+  const coreImport = engine === 'mysql'
+    ? `import { getTableConfig, type MySqlTable } from 'drizzle-orm/mysql-core';`
+    : engine === 'mssql'
+    ? `import { getTableConfig, type MsSqlTable } from 'drizzle-orm/mssql-core';`
+    : `import { getTableConfig, type SQLiteTable } from 'drizzle-orm/sqlite-core';`;
+  const coreTableType = engine === 'mysql'
+    ? 'MySqlTable'
+    : engine === 'mssql'
+    ? 'MsSqlTable'
+    : 'SQLiteTable';
+
+  const normalizeSnapshotTypeHelper = engine === 'mysql'
+    ? `function normalizeSnapshotType(raw: string): string {
+  const cleaned = raw.trim().toLowerCase().replace(/\\s+/g, ' ').replace(/\\s+\\(/g, '(');
+  if (cleaned === 'serial') return 'bigint unsigned';
+  if (cleaned === 'integer' || cleaned === 'int' || /^int\\(\\d+\\)$/.test(cleaned)) return 'int';
+  if (cleaned === 'bigint' || /^bigint\\(\\d+\\)$/.test(cleaned)) return 'bigint';
+  if (cleaned === 'smallint' || /^smallint\\(\\d+\\)$/.test(cleaned)) return 'smallint';
+  if (cleaned === 'boolean' || cleaned === 'bool' || cleaned === 'tinyint(1)') return 'tinyint(1)';
+  const dec = /^(?:decimal|numeric)\\((\\d+)\\s*,\\s*(\\d+)\\)$/.exec(cleaned);
+  if (dec) return \`decimal(\${dec[1]},\${dec[2]})\`;
+  return cleaned;
+}
+`
+    : engine === 'mssql'
+    ? `function normalizeSnapshotType(raw: string): string {
+  const cleaned = raw.trim().toLowerCase().replace(/\\s+/g, ' ').replace(/\\s+\\(/g, '(');
+  if (cleaned === 'integer' || cleaned === 'int') return 'int';
+  if (cleaned === 'boolean' || cleaned === 'bit') return 'bit';
+  if (cleaned === 'datetime2') return 'datetime2(7)';
+  const dec = /^(?:decimal|numeric)\\((\\d+)\\s*,\\s*(\\d+)\\)$/.exec(cleaned);
+  if (dec) return \`decimal(\${dec[1]},\${dec[2]})\`;
+  return cleaned.replace(/\\(\\s*max\\s*\\)/, '(max)');
+}
+`
+    : `function normalizeSnapshotType(raw: string): string {
+  const cleaned = raw.trim().toLowerCase().replace(/\\s+/g, ' ').replace(/\\s+\\(/g, '(');
+  if (cleaned.includes('int')) return 'integer';
+  if (cleaned.includes('char') || cleaned.includes('clob') || cleaned.includes('text')) return 'text';
+  if (cleaned.includes('blob')) return 'blob';
+  if (cleaned.includes('real') || cleaned.includes('floa') || cleaned.includes('doub')) return 'real';
+  return cleaned || 'text';
+}
+`;
+
   return `import { dirname, fromFileUrl, join } from '@std/path';
 ${
     needsSql
-      ? "import { sql } from 'drizzle-orm';\n"
-      : ''
-  }import { DbError } from '@netscript/database/contracts';
+      ? "import { isTable, sql } from 'drizzle-orm';\n"
+      : "import { isTable } from 'drizzle-orm';\n"
+  }${coreImport}
+import { DbError } from '@netscript/database/contracts';
 ${
     engine === 'mysql'
       ? "import { normalizeMysqlConnectionString } from '@netscript/database/connection-strings/mysql';\n"
@@ -577,6 +623,32 @@ function resolveOwnerConnectionUrl(target: string = TARGET): string {
   return (direct ?? fromAspire(target)()).trim();
 }
 ${tursoHelpers}${roleProvisionHelper}
+${normalizeSnapshotTypeHelper}
+function buildSpaceSnapshotJson(): string {
+  const entries: Array<[string, { columns: Record<string, { type: string; notNull: boolean }> }]> = [];
+  for (const value of Object.values(appSpace.schema)) {
+    if (!isTable(value)) continue;
+    const cfg = getTableConfig(value as ${coreTableType});
+    const pkCols = new Set<string>([
+      ...cfg.columns.filter((c) => c.primary).map((c) => c.name),
+      ...cfg.primaryKeys.flatMap((pk) => pk.columns.map((c) => c.name)),
+    ]);
+    const columns: Record<string, { type: string; notNull: boolean }> = {};
+    for (const col of cfg.columns) {
+      columns[col.name] = {
+        type: normalizeSnapshotType(col.getSQLType()),
+        notNull: Boolean(col.notNull || pkCols.has(col.name)),
+      };
+    }
+    entries.push([cfg.name, { columns }]);
+  }
+  entries.sort(([a], [b]) => a.localeCompare(b));
+  const tables = Object.fromEntries(entries);
+  return \`\${JSON.stringify({ version: 1, dialect: ${
+    JSON.stringify(engine)
+  }, space: appSpace.id, tables }, null, 2)}\\n\`;
+}
+
 async function main(): Promise<void> {
   const args = new Set(Deno.args);
   const targetIdx = Deno.args.indexOf('--target');
@@ -586,31 +658,64 @@ async function main(): Promise<void> {
   if (args.has('--generate')) {
     const schema = await Deno.readTextFile(join(SPACE_DIR, 'schema.ts'));
     const existing: Record<string, string> = {};
-    for (const m of appSpace.migrations) existing[\`\${m.id}/migration.sql\`] = m.sql;
-    const nextNum = String(appSpace.migrations.length + 1).padStart(4, '0');
+    const migrationsRoot = join(SPACE_DIR, 'migrations');
+    const walkMigrations = async (dir: string, prefix: string): Promise<void> => {
+      try {
+        for await (const entry of Deno.readDir(dir)) {
+          const rel = prefix ? \`\${prefix}/\${entry.name}\` : entry.name;
+          const full = join(dir, entry.name);
+          if (entry.isDirectory) {
+            await walkMigrations(full, rel);
+          } else if (entry.isFile && (entry.name.endsWith('.sql') || entry.name.endsWith('.json'))) {
+            existing[rel] = await Deno.readTextFile(full);
+          }
+        }
+      } catch (error) {
+        if (!(error instanceof Deno.errors.NotFound)) throw error;
+      }
+    };
+    await walkMigrations(migrationsRoot, '');
+    for (const m of appSpace.migrations) {
+      if (!(\`\${m.id}/migration.sql\` in existing)) existing[\`\${m.id}/migration.sql\`] = m.sql;
+    }
+    const nameIdx = Deno.args.indexOf('--name');
+    const rawName = (nameIdx >= 0 && Deno.args[nameIdx + 1] ? Deno.args[nameIdx + 1] : 'generated')
+      .toLowerCase()
+      .replace(/[^a-z0-9_]+/g, '_')
+      .replace(/^_+|_+$/g, '') || 'generated';
+    const kitName = (/^[a-z]/.test(rawName) ? rawName : \`m_\${rawName}\`).slice(0, 63);
     const result = await runKit({
       operation: 'generate',
       dialect: ${JSON.stringify(engine)},
       space: appSpace.id,
-      name: \`\${nextNum}_generated\`,
+      name: kitName,
       schema,
       migrations: existing,
     });
     if (result.status === 'ok') {
-      const sqlEntries = Object.entries(result.files).filter(([k]) => k.endsWith('.sql')).sort();
       const updated = [...appSpace.migrations];
-      for (const [relPath, content] of sqlEntries) {
-        const id = relPath.split('/')[0] || \`\${nextNum}_generated\`;
-        if (!updated.some((m) => m.id === id)) {
-          updated.push({ id, sql: content, digest: await migrationDigest(content) });
-        }
+      for (const [relPath, content] of Object.entries(result.files).sort(([a], [b]) => a.localeCompare(b))) {
         const outFile = join(SPACE_DIR, 'migrations', relPath);
         await Deno.mkdir(dirname(outFile), { recursive: true });
         await Deno.writeTextFile(outFile, content);
+        if (relPath.endsWith('.sql')) {
+          const id = relPath.split('/')[0] || kitName;
+          if (!updated.some((m) => m.id === id)) {
+            updated.push({ id, sql: content, digest: await migrationDigest(content) });
+          }
+        }
       }
       const modSrc = \`// deno-fmt-ignore-file\\nimport type { SpaceMigration } from '@netscript/database-drizzle';\\n\\nexport const migrations: readonly SpaceMigration[] = \${JSON.stringify(updated, null, 2)};\\n\`;
       await Deno.writeTextFile(join(SPACE_DIR, 'migrations.generated.ts'), modSrc);
-    } else if (result.status !== 'no_changes') {
+      await Deno.writeTextFile(join(SPACE_DIR, 'snapshot.json'), buildSpaceSnapshotJson());
+    } else if (result.status === 'no_changes') {
+      const snapPath = join(SPACE_DIR, 'snapshot.json');
+      const expectedSnap = buildSpaceSnapshotJson();
+      const currentSnap = await Deno.readTextFile(snapPath).catch(() => undefined);
+      if (currentSnap !== expectedSnap) {
+        await Deno.writeTextFile(snapPath, expectedSnap);
+      }
+    } else {
       Deno.exitCode = result.status === 'missing_hints' ? 4 : 2;
     }
     console.log(JSON.stringify(result, null, 2));

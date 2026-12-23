@@ -4,10 +4,10 @@ import { defineView } from '@netscript/database-drizzle';
 import { createDbHooks } from '@netscript/database-drizzle/hooks';
 import { migrationDigest } from '@netscript/database-drizzle/migrations';
 import { eq, sql } from 'drizzle-orm';
-import { integer, sqliteTable, sqliteView, text } from 'drizzle-orm/sqlite-core';
+import { blob, integer, numeric, sqliteTable, sqliteView, text } from 'drizzle-orm/sqlite-core';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
-import { defineDbSpace, unwrapDrizzle } from '../mod.ts';
+import { defineAppDatabase, defineDbSpace, sqlite, unwrapDrizzle } from '../mod.ts';
 import { createSqliteMigrationPort } from '../src/migrations/mod.ts';
 import { createTestSqliteDatabase } from '../src/testing/mod.ts';
 
@@ -239,3 +239,92 @@ Deno.test('zero-FFI proof: @netscript/database-drizzle-sqlite runs live under --
 function joinPath(dir: string, file: string): string {
   return `${dir}/${file}`;
 }
+
+Deno.test('sqlite proxy codecs hydrate timestamp_ms, timestamp, boolean, json, blob, bigint, numeric, and nulls on select and returning', async () => {
+  const events = sqliteTable('codec__events', {
+    id: integer('id').primaryKey(),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
+    publishedAt: integer('published_at', { mode: 'timestamp' }),
+    active: integer('active', { mode: 'boolean' }).notNull(),
+    optFlag: integer('opt_flag', { mode: 'boolean' }),
+    meta: text('meta', { mode: 'json' }).$type<{ readonly tag: string } | null>(),
+    payload: blob('payload', { mode: 'buffer' }),
+    big: blob('big', { mode: 'bigint' }),
+    amount: numeric('amount'),
+  });
+  const codecSpace = defineDbSpace('codec', { schema: { events } });
+  await using db = await defineAppDatabase({
+    target: sqlite({ connection: ':memory:' }),
+    space: codecSpace,
+  }).connect();
+  const createdAt = new Date('2026-12-22T12:34:56.789Z');
+  const publishedAt = new Date('2026-12-22T12:35:00.000Z');
+  const rawBytes = new Uint8Array([1, 2, 3, 4]);
+  const bigValue = 9007199254740993n;
+  await db.spaces.codec.execute(async (d) => {
+    await d.run(
+      sql`CREATE TABLE codec__events (id INTEGER PRIMARY KEY, created_at INTEGER NOT NULL, published_at INTEGER, active INTEGER NOT NULL, opt_flag INTEGER, meta TEXT, payload BLOB, big BLOB, amount NUMERIC)`,
+    );
+    const [inserted] = await d.insert(events).values({
+      id: 1,
+      createdAt,
+      publishedAt,
+      active: true,
+      optFlag: false,
+      meta: { tag: 'live' },
+      payload: rawBytes as never,
+      big: bigValue,
+      amount: '12345.67',
+    }).returning();
+    assert(inserted?.createdAt instanceof Date, 'returning createdAt must be Date');
+    assertEquals(inserted.createdAt.toISOString(), createdAt.toISOString());
+    assert(inserted.publishedAt instanceof Date, 'returning publishedAt must be Date');
+    assertEquals(inserted.publishedAt.toISOString(), publishedAt.toISOString());
+    assertEquals(inserted.active, true);
+    assertEquals(inserted.optFlag, false);
+    assertEquals(inserted.meta, { tag: 'live' });
+    assert(inserted.payload instanceof Uint8Array, 'returning payload must be Uint8Array/Buffer');
+    assertEquals(Array.from(inserted.payload), [1, 2, 3, 4]);
+    assertEquals(inserted.big, bigValue);
+    assertEquals(inserted.amount, '12345.67');
+
+    const [nullableInserted] = await d.insert(events).values({
+      id: 2,
+      createdAt,
+      publishedAt: null,
+      active: false,
+      optFlag: null,
+      meta: null,
+      payload: null,
+      big: null,
+      amount: null,
+    }).returning();
+    assertEquals(nullableInserted?.publishedAt, null);
+    assertEquals(nullableInserted?.active, false);
+    assertEquals(nullableInserted?.optFlag, null);
+    assertEquals(nullableInserted?.meta, null);
+    assertEquals(nullableInserted?.payload, null);
+    assertEquals(nullableInserted?.big, null);
+    assertEquals(nullableInserted?.amount, null);
+
+    const rows = await d.select().from(events).orderBy(events.id);
+    const [selected, selectedNull] = rows;
+    assert(selected?.createdAt instanceof Date, 'select createdAt must be Date');
+    assertEquals(selected.createdAt.toISOString(), createdAt.toISOString());
+    assert(selected.publishedAt instanceof Date, 'select publishedAt must be Date');
+    assertEquals(selected.publishedAt.toISOString(), publishedAt.toISOString());
+    assertEquals(selected.active, true);
+    assertEquals(selected.optFlag, false);
+    assertEquals(selected.meta, { tag: 'live' });
+    assert(selected.payload instanceof Uint8Array, 'select payload must be Uint8Array/Buffer');
+    assertEquals(Array.from(selected.payload), [1, 2, 3, 4]);
+    assertEquals(selected.big, bigValue);
+    assertEquals(selected.amount, '12345.67');
+    assertEquals(selectedNull?.publishedAt, null);
+    assertEquals(selectedNull?.optFlag, null);
+    assertEquals(selectedNull?.meta, null);
+    assertEquals(selectedNull?.payload, null);
+    assertEquals(selectedNull?.big, null);
+    assertEquals(selectedNull?.amount, null);
+  });
+});

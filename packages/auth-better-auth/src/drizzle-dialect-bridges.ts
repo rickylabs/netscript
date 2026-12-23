@@ -9,9 +9,71 @@
 
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { DbError } from '@netscript/database/contracts';
+import { refineGenericMySqlCodecs } from 'drizzle-orm/mysql-core';
 import { drizzle as drizzleMysqlProxy } from 'drizzle-orm/mysql-proxy';
+import {
+  bigintFromBlob,
+  booleanFromInteger,
+  bufferFromBinaryIfAvailable,
+  dateFromStoredMilliseconds,
+  dateFromStoredSeconds,
+  jsonFromBlob,
+  refineSqliteCodecs,
+} from 'drizzle-orm/sqlite-core';
 import { drizzle as drizzleSqliteProxy } from 'drizzle-orm/sqlite-proxy';
 import type { BetterAuthSpaceHandleLike } from './drizzle-bridge.ts';
+
+const UTF8_DECODER = new TextDecoder();
+
+function decodeMysqlBinary(value: unknown): string {
+  if (typeof value === 'string') return value;
+  if (value instanceof Uint8Array) return UTF8_DECODER.decode(value);
+  if (value instanceof ArrayBuffer) return UTF8_DECODER.decode(new Uint8Array(value));
+  if (ArrayBuffer.isView(value)) {
+    return UTF8_DECODER.decode(new Uint8Array(value.buffer, value.byteOffset, value.byteLength));
+  }
+  return String(value);
+}
+
+const MYSQL_PROXY_CODECS = refineGenericMySqlCodecs({
+  serial: { normalize: Number },
+  bigint: { normalize: BigInt },
+  'bigint:number': { normalize: Number },
+  'bigint:string': { normalize: String },
+  boolean: { normalize: (value: unknown) => value === true || Number(value) === 1 },
+  date: { normalize: (value: unknown) => value instanceof Date ? value : new Date(String(value)) },
+  datetime: {
+    normalize: (value: unknown) =>
+      value instanceof Date ? value : new Date(String(value).replace(' ', 'T') + 'Z'),
+  },
+  timestamp: {
+    normalize: (value: unknown) =>
+      value instanceof Date ? value : new Date(`${String(value)}+0000`),
+  },
+  'decimal:number': { normalize: Number },
+  'decimal:bigint': { normalize: BigInt },
+  binary: { normalize: decodeMysqlBinary },
+  varbinary: { normalize: decodeMysqlBinary },
+  blob: { normalize: decodeMysqlBinary },
+  tinyblob: { normalize: decodeMysqlBinary },
+  mediumblob: { normalize: decodeMysqlBinary },
+  longblob: { normalize: decodeMysqlBinary },
+});
+
+const SQLITE_PROXY_CODECS = refineSqliteCodecs({
+  integer: { normalize: Number },
+  'integer:boolean': { normalize: booleanFromInteger },
+  'integer:timestamp': { normalize: dateFromStoredSeconds },
+  'integer:timestamp_ms': { normalize: dateFromStoredMilliseconds },
+  real: { normalize: Number },
+  'text:json': { normalize: JSON.parse },
+  blob: { normalize: bufferFromBinaryIfAvailable },
+  'blob:json': { normalize: jsonFromBlob },
+  'blob:bigint': { normalize: bigintFromBlob },
+  numeric: { normalize: String },
+  'numeric:number': { normalize: Number },
+  'numeric:bigint': { normalize: BigInt },
+});
 
 interface BridgedMysqlClient {
   query(
@@ -161,7 +223,7 @@ export function buildMysqlBridge(space: BetterAuthSpaceHandleLike): object {
         };
       });
     },
-    { paramsInErrors: false },
+    { codecs: MYSQL_PROXY_CODECS, paramsInErrors: false },
   );
 
   bindProxyTransaction(db, activeTxDb, runDb);
@@ -233,7 +295,7 @@ export function buildSqliteBridge(space: BetterAuthSpaceHandleLike): object {
         return runDb((drizzleDb) => readSqliteClient(drizzleDb).run(sqlText, params));
       },
     },
-    { paramsInErrors: false },
+    { codecs: SQLITE_PROXY_CODECS, paramsInErrors: false },
   );
 
   bindProxyTransaction(db, activeTxDb, runDb);

@@ -86,7 +86,11 @@ describe('generateDbCliMode', () => {
     assertStringIncludes(output, '.withExplicitStart()');
     assertStringIncludes(
       output,
-      'const sqliteUrl = `file:./${target.databaseName}`;',
+      'const sqliteUrl = resolveSqliteTargetUrl(appHostDir, target);',
+    );
+    assertStringIncludes(
+      output,
+      'let databaseUrl = resolveSqliteTargetUrl(appHostDir, target);',
     );
     assertStringIncludes(output, ".withEnvironment('DATABASE_URL', sqliteUrl)");
     assertStringIncludes(output, '.withEnvironment(target.envKey, sqliteUrl)');
@@ -336,5 +340,46 @@ describe('generateDbCliMode', () => {
     const exclusion = output.indexOf('.excludeFromMcp()');
     assert(cliResource > 0);
     assert(exclusion > cliResource);
+  });
+
+  it('resolves SQLite DataPath in both resource registration and command handler, preserving fallback when omitted', () => {
+    const withDataPath = generateDbCliMode({
+      databases: {
+        main: {
+          Enabled: true,
+          Engine: 'Sqlite',
+          Mode: 'Local',
+          DatabaseName: 'my_app.db',
+          DataPath: '.data/main/my_app.db',
+          Persistent: false,
+        },
+      },
+    });
+    assertStringIncludes(withDataPath, 'dataPath: ".data/main/my_app.db",');
+    assertStringIncludes(
+      withDataPath,
+      'function resolveSqliteTargetUrl(appHostDir: string, target: DbCliTarget): string {',
+    );
+    assertStringIncludes(
+      withDataPath,
+      'return target.dataPath ? resolve(appHostDir, target.dataPath) : `file:./${target.databaseName}`;',
+    );
+    assertEquals(
+      withDataPath.match(/resolveSqliteTargetUrl\(appHostDir, target\)/g)?.length ?? 0,
+      2,
+    );
+
+    const withoutDataPath = generateDbCliMode({
+      databases: {
+        sqlite: {
+          Enabled: true,
+          Engine: 'Sqlite',
+          Mode: 'Local',
+          DatabaseName: 'app.sqlite',
+          Persistent: false,
+        },
+      },
+    });
+    assert(!withoutDataPath.includes('dataPath:'));
   });
 });

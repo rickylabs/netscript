@@ -1,16 +1,46 @@
 /** Sample data: two workspaces, three sites and 180 days of traffic. Every run invents the same. */
+import { and, count, eq, inArray } from 'drizzle-orm';
 import {
   type DaySummary,
   type StoredEventRecord,
   summarizeDay,
 } from '../../../services/analytics/src/domain/visits.ts';
 import { utcDay } from '../../../services/analytics/src/domain/visitor.ts';
-import { db } from '../mod.ts';
+import {
+  appSchema,
+  appSpace,
+  defineDatabase,
+  fromAspire,
+  {{dbEngine}},
+  target as defaultTarget,
+} from '../mod.ts';
 
 const DAY_MS = 24 * 60 * 60_000;
 // Twice the longest report, so that it has a period before.
 const DAYS = 180;
-const CHUNK_SIZE = 500;
+const CHUNK_SIZE = 250;
+
+export interface SeedRunOptions {
+  readonly mode?: 'on-empty' | 'manual';
+  readonly target?: string;
+  readonly connectionUrl?: string;
+  readonly now?: Date;
+}
+
+export interface SeedRunResult {
+  readonly seeded: boolean;
+  readonly skippedReason?: 'ci' | 'production' | 'manual' | 'already_seeded' | 'not_empty';
+  readonly insertedRows: number;
+}
+
+function resolveConnectionUrl(target: string): string {
+  const envKey = `${target.replace(/[^a-z0-9]+/gi, '_').replace(/^_+|_+$/g, '').toUpperCase()}_URI`;
+  const direct =
+    Deno.env.get(`ConnectionStrings__${target}`) ??
+    Deno.env.get(envKey) ??
+    Deno.env.get('DATABASE_URL');
+  return (direct ?? fromAspire(target)()).trim();
+}
 
 const USERS = {
   acmeOwner: { id: 'seed-user-acme-owner', name: 'Nora Lind', email: 'owner@example.com' },
@@ -316,176 +346,253 @@ async function insertChunks<T>(
 }
 
 /** Add the sample data. What is already there stays as it is. */
-export async function seedAnalytics(now = new Date()): Promise<void> {
-  const client = await db.getClient();
+export async function runSeed(options: SeedRunOptions = {}): Promise<SeedRunResult> {
+  const mode = options.mode ??
+    (Deno.env.get('NETSCRIPT_DB_AUTO_SEED') === 'on-empty' ? 'on-empty' : 'manual');
+  const target = options.target ?? Deno.env.get('NETSCRIPT_DB_TARGET') ?? defaultTarget;
+  const now = options.now ?? new Date();
 
-  for (const user of Object.values(USERS)) {
-    await client.authUser.upsert({
-      where: { email: user.email },
-      create: { id: user.id, name: user.name, email: user.email, emailVerified: true },
-      update: {},
-    });
+  if (mode === 'on-empty') {
+    if (Deno.env.get('CI') === 'true') {
+      return { seeded: false, skippedReason: 'ci', insertedRows: 0 };
+    }
+    if (Deno.env.get('NETSCRIPT_ENV') === 'production') {
+      return { seeded: false, skippedReason: 'production', insertedRows: 0 };
+    }
   }
 
-  const acme = await client.workspace.upsert({
-    where: { slug: 'acme' },
-    create: { slug: 'acme', name: 'Acme' },
-    update: {},
-  });
-  const harbor = await client.workspace.upsert({
-    where: { slug: 'harbor-studio' },
-    create: { slug: 'harbor-studio', name: 'Harbor Studio' },
-    update: {},
-  });
+  const connection = options.connectionUrl ?? resolveConnectionUrl(target);
+  const handle = await defineDatabase({
+    targets: { [target]: {{dbEngine}}({ connection }) },
+    spaces: { [target]: [appSpace] },
+  }).connect();
 
-  const userIds = new Map(
-    (await client.authUser.findMany({
-      where: { email: { in: Object.values(USERS).map((u) => u.email) } },
-      select: { id: true, email: true },
-    })).map((u) => [u.email, u.id]),
-  );
+  try {
+    if (mode === 'on-empty') {
+      const existing = await handle.spaces.app.execute((d) =>
+        d.select({ id: appSchema.workspaces.id }).from(appSchema.workspaces).limit(1)
+      );
+      if (existing.length > 0) {
+        return { seeded: false, skippedReason: 'not_empty', insertedRows: 0 };
+      }
+    }
 
-  const acmeOwnerId = userIds.get(USERS.acmeOwner.email)!;
-  const acmeMemberId = userIds.get(USERS.acmeMember.email)!;
-  const harborOwnerId = userIds.get(USERS.harborOwner.email)!;
-
-  for (
-    const membership of [
-      { workspaceId: acme.id, userId: acmeOwnerId, role: 'owner' },
-      { workspaceId: acme.id, userId: acmeMemberId, role: 'member' },
-      { workspaceId: harbor.id, userId: harborOwnerId, role: 'owner' },
-      { workspaceId: harbor.id, userId: acmeOwnerId, role: 'member' },
-    ]
-  ) {
-    await client.workspaceMember.upsert({
-      where: {
-        workspaceId_userId: { workspaceId: membership.workspaceId, userId: membership.userId },
-      },
-      create: membership,
-      update: {},
-    });
-  }
-
-  await client.workspaceInvitation.upsert({
-    where: { workspaceId_email: { workspaceId: acme.id, email: 'analyst@acme.example' } },
-    create: {
-      workspaceId: acme.id,
-      email: 'analyst@acme.example',
-      role: 'member',
-      invitedById: acmeOwnerId,
-      expiresAt: new Date(now.getTime() + 7 * DAY_MS),
-    },
-    update: {},
-  });
-
-  const workspaceIds = { acme: acme.id, 'harbor-studio': harbor.id };
-  const siteRecords: { readonly config: SiteSeedConfig; readonly id: number }[] = [];
-
-  for (const config of SITES) {
-    const workspaceId = workspaceIds[config.workspaceSlug];
-    const saved = await client.site.upsert({
-      where: { publicKey: config.publicKey },
-      create: {
-        workspaceId,
-        name: config.name,
-        domain: config.domain,
-        publicKey: config.publicKey,
-      },
-      update: {},
-    });
-    siteRecords.push({ config, id: saved.id });
-  }
-
-  const funnelSpecs = [
-    {
-      workspaceId: acme.id,
-      siteId: siteRecords.find((s) => s.config.key === 'acme')!.id,
-      name: 'Sign-up flow',
-      steps: [
-        { position: 0, kind: 'pageview', match: '/', label: 'Home' },
-        { position: 1, kind: 'pageview', match: '/pricing', label: 'Pricing' },
-        { position: 2, kind: 'event', match: 'sign_up', label: 'Sign up' },
-      ],
-    },
-    {
-      workspaceId: harbor.id,
-      siteId: siteRecords.find((s) => s.config.key === 'harbor')!.id,
-      name: 'Project inquiry',
-      steps: [
-        { position: 0, kind: 'pageview', match: '/', label: 'Home' },
-        { position: 1, kind: 'pageview', match: '/work', label: 'Work' },
-        { position: 2, kind: 'event', match: 'contact', label: 'Contact' },
-      ],
-    },
-  ];
-
-  for (const spec of funnelSpecs) {
-    const existing = await client.funnel.findFirst({
-      where: { workspaceId: spec.workspaceId, siteId: spec.siteId, name: spec.name },
-      select: { id: true },
-    });
-    if (!existing) {
-      await client.funnel.create({
-        data: {
-          workspaceId: spec.workspaceId,
-          siteId: spec.siteId,
-          name: spec.name,
-          steps: { create: spec.steps },
-        },
+    let insertedRows = 0;
+    for (const user of Object.values(USERS)) {
+      await handle.spaces.app.execute(async (d) => {
+        const res = await d.insert(appSchema.authUsers)
+          .values({ id: user.id, name: user.name, email: user.email, emailVerified: true })
+          .onConflictDoNothing({ target: appSchema.authUsers.email })
+          .returning({ id: appSchema.authUsers.id });
+        if (res.length > 0) insertedRows++;
       });
     }
-  }
 
-  // A site that has events keeps them, so a second run adds nothing.
-  const random = createRandom();
-  let totalPageViews = 0;
-  let totalEvents = 0;
+    const ensureWorkspace = (slug: string, name: string) =>
+      handle.spaces.app.execute(async (d) => {
+        const inserted = await d.insert(appSchema.workspaces)
+          .values({ slug, name })
+          .onConflictDoNothing({ target: appSchema.workspaces.slug })
+          .returning();
+        if (inserted[0]) {
+          insertedRows++;
+          return inserted[0];
+        }
+        const [found] = await d.select().from(appSchema.workspaces)
+          .where(eq(appSchema.workspaces.slug, slug));
+        return found!;
+      });
 
-  for (let index = 0; index < siteRecords.length; index++) {
-    const { config, id: siteId } = siteRecords[index]!;
-    const existingCount = await client.analyticsEvent.count({ where: { siteId } });
-    if (existingCount > 0) continue;
+    const acme = await ensureWorkspace('acme', 'Acme');
+    const harbor = await ensureWorkspace('harbor-studio', 'Harbor Studio');
 
-    const events = generateSiteEvents(config, index + 1, siteId, now, random);
-    totalEvents += events.length;
-    totalPageViews += events.filter((e) => e.kind === 'pageview').length;
+    const userRows = await handle.spaces.app.execute((d) =>
+      d.select({ id: appSchema.authUsers.id, email: appSchema.authUsers.email })
+        .from(appSchema.authUsers)
+        .where(inArray(appSchema.authUsers.email, Object.values(USERS).map((u) => u.email)))
+    );
+    const userIds = new Map(userRows.map((u) => [u.email, u.id]));
+    const acmeOwnerId = userIds.get(USERS.acmeOwner.email)!;
+    const acmeMemberId = userIds.get(USERS.acmeMember.email)!;
+    const harborOwnerId = userIds.get(USERS.harborOwner.email)!;
 
-    const byDay = Map.groupBy(events, (event) => event.day);
-    const dailyTotals: (DaySummary['total'] & { siteId: number })[] = [];
-    const hourlyTotals: (DaySummary['hourly'][number] & { siteId: number })[] = [];
-    const breakdowns: (DaySummary['breakdowns'][number] & { siteId: number })[] = [];
-    for (const [day, dayEvents] of byDay.entries()) {
-      const summary = summarizeDay(day, dayEvents);
-      dailyTotals.push({ siteId, ...summary.total });
-      for (const hour of summary.hourly) hourlyTotals.push({ siteId, ...hour });
-      for (const item of summary.breakdowns) breakdowns.push({ siteId, ...item });
+    for (
+      const membership of [
+        { workspaceId: acme.id, userId: acmeOwnerId, role: 'owner' },
+        { workspaceId: acme.id, userId: acmeMemberId, role: 'member' },
+        { workspaceId: harbor.id, userId: harborOwnerId, role: 'owner' },
+        { workspaceId: harbor.id, userId: acmeOwnerId, role: 'member' },
+      ]
+    ) {
+      await handle.spaces.app.execute(async (d) => {
+        const res = await d.insert(appSchema.workspaceMembers)
+          .values(membership)
+          .onConflictDoNothing()
+          .returning({ workspaceId: appSchema.workspaceMembers.workspaceId });
+        if (res.length > 0) insertedRows++;
+      });
     }
 
-    await client.$transaction(async (tx) => {
-      await insertChunks(events, (chunk) =>
-        tx.analyticsEvent.createMany({
-          data: chunk,
-        }));
-      await insertChunks(dailyTotals, (chunk) => tx.dailyTotal.createMany({ data: chunk }));
-      await insertChunks(hourlyTotals, (chunk) => tx.hourlyTotal.createMany({ data: chunk }));
-      await insertChunks(breakdowns, (chunk) => tx.dailyBreakdown.createMany({ data: chunk }));
-    }, { timeout: 60_000 });
-  }
+    await handle.spaces.app.execute(async (d) => {
+      const res = await d.insert(appSchema.workspaceInvitations)
+        .values({
+          workspaceId: acme.id,
+          email: 'analyst@acme.example',
+          role: 'member',
+          invitedById: acmeOwnerId,
+          expiresAt: new Date(now.getTime() + 7 * DAY_MS),
+        })
+        .onConflictDoNothing({
+          target: [appSchema.workspaceInvitations.workspaceId, appSchema.workspaceInvitations.email],
+        })
+        .returning({ id: appSchema.workspaceInvitations.id });
+      if (res.length > 0) insertedRows++;
+    });
 
-  if (totalEvents > 0) {
-    console.log(
-      `Analytics sample data ready: 2 workspaces, ${siteRecords.length} sites, ` +
-        `${totalPageViews} page views (${totalEvents} events) over ${DAYS} days.`,
-    );
-  } else {
-    console.log('Analytics sample data already exists; nothing added.');
+    const workspaceIds = { acme: acme.id, 'harbor-studio': harbor.id };
+    const siteRecords: { readonly config: SiteSeedConfig; readonly id: number }[] = [];
+
+    for (const config of SITES) {
+      const workspaceId = workspaceIds[config.workspaceSlug];
+      const saved = await handle.spaces.app.execute(async (d) => {
+        const inserted = await d.insert(appSchema.sites)
+          .values({
+            workspaceId,
+            name: config.name,
+            domain: config.domain,
+            publicKey: config.publicKey,
+          })
+          .onConflictDoNothing({ target: appSchema.sites.publicKey })
+          .returning();
+        if (inserted[0]) {
+          insertedRows++;
+          return inserted[0];
+        }
+        const [found] = await d.select().from(appSchema.sites)
+          .where(eq(appSchema.sites.publicKey, config.publicKey));
+        return found!;
+      });
+      siteRecords.push({ config, id: saved.id });
+    }
+
+    const funnelSpecs = [
+      {
+        workspaceId: acme.id,
+        siteId: siteRecords.find((s) => s.config.key === 'acme')!.id,
+        name: 'Sign-up flow',
+        steps: [
+          { position: 0, kind: 'pageview', match: '/', label: 'Home' },
+          { position: 1, kind: 'pageview', match: '/pricing', label: 'Pricing' },
+          { position: 2, kind: 'event', match: 'sign_up', label: 'Sign up' },
+        ],
+      },
+      {
+        workspaceId: harbor.id,
+        siteId: siteRecords.find((s) => s.config.key === 'harbor')!.id,
+        name: 'Project inquiry',
+        steps: [
+          { position: 0, kind: 'pageview', match: '/', label: 'Home' },
+          { position: 1, kind: 'pageview', match: '/work', label: 'Work' },
+          { position: 2, kind: 'event', match: 'contact', label: 'Contact' },
+        ],
+      },
+    ];
+
+    for (const spec of funnelSpecs) {
+      await handle.withSpaces([appSpace], async ({ app }) => {
+        const d = app!;
+        const existing = await d.select({ id: appSchema.funnels.id })
+          .from(appSchema.funnels)
+          .where(
+            and(
+              eq(appSchema.funnels.workspaceId, spec.workspaceId),
+              eq(appSchema.funnels.siteId, spec.siteId),
+              eq(appSchema.funnels.name, spec.name),
+            ),
+          )
+          .limit(1);
+        if (existing.length > 0) return;
+        const [created] = await d.insert(appSchema.funnels)
+          .values({ workspaceId: spec.workspaceId, siteId: spec.siteId, name: spec.name })
+          .returning({ id: appSchema.funnels.id });
+        if (spec.steps.length > 0) {
+          await d.insert(appSchema.funnelSteps).values(
+            spec.steps.map((step) => ({ funnelId: created!.id, ...step })),
+          );
+        }
+        insertedRows++;
+      });
+    }
+
+    // A site that has events keeps them, so a second run adds nothing.
+    const random = createRandom();
+    let totalPageViews = 0;
+    let totalEvents = 0;
+
+    for (let index = 0; index < siteRecords.length; index++) {
+      const { config, id: siteId } = siteRecords[index]!;
+      const existingCount = await handle.spaces.app.execute(async (d) => {
+        const [row] = await d.select({ total: count() })
+          .from(appSchema.analyticsEvents)
+          .where(eq(appSchema.analyticsEvents.siteId, siteId));
+        return Number(row?.total ?? 0);
+      });
+      if (existingCount > 0) continue;
+
+      const events = generateSiteEvents(config, index + 1, siteId, now, random);
+      totalEvents += events.length;
+      totalPageViews += events.filter((e) => e.kind === 'pageview').length;
+
+      const byDay = Map.groupBy(events, (event) => event.day);
+      const dailyTotals: (DaySummary['total'] & { siteId: number })[] = [];
+      const hourlyTotals: (DaySummary['hourly'][number] & { siteId: number })[] = [];
+      const breakdowns: (DaySummary['breakdowns'][number] & { siteId: number })[] = [];
+      for (const [day, dayEvents] of byDay.entries()) {
+        const summary = summarizeDay(day, dayEvents);
+        dailyTotals.push({ siteId, ...summary.total });
+        for (const hour of summary.hourly) hourlyTotals.push({ siteId, ...hour });
+        for (const item of summary.breakdowns) breakdowns.push({ siteId, ...item });
+      }
+
+      await handle.withSpaces([appSpace], async ({ app }) => {
+        const d = app!;
+        await insertChunks(events, (chunk) => d.insert(appSchema.analyticsEvents).values(chunk));
+        await insertChunks(dailyTotals, (chunk) => d.insert(appSchema.dailyTotals).values(chunk));
+        await insertChunks(hourlyTotals, (chunk) => d.insert(appSchema.hourlyTotals).values(chunk));
+        await insertChunks(
+          breakdowns,
+          (chunk) => d.insert(appSchema.dailyBreakdowns).values(chunk),
+        );
+      });
+      insertedRows += events.length;
+    }
+
+    if (totalEvents > 0) {
+      console.error(
+        `Analytics sample data ready: 2 workspaces, ${siteRecords.length} sites, ` +
+          `${totalPageViews} page views (${totalEvents} events) over ${DAYS} days.`,
+      );
+    } else {
+      console.error('Analytics sample data already exists; nothing added.');
+    }
+    return insertedRows > 0
+      ? { seeded: true, insertedRows }
+      : { seeded: false, skippedReason: 'already_seeded', insertedRows: 0 };
+  } finally {
+    await handle.close();
   }
 }
 
+export async function seedAnalytics(now = new Date()): Promise<void> {
+  await runSeed({ mode: 'manual', now });
+}
+
 if (import.meta.main) {
-  try {
-    await seedAnalytics();
-  } finally {
-    await db.disconnect();
-  }
+  const modeIdx = Deno.args.indexOf('--mode');
+  const rawMode = modeIdx >= 0 ? Deno.args[modeIdx + 1] : 'manual';
+  const mode = rawMode === 'on-empty' ? 'on-empty' : 'manual';
+  const targetIdx = Deno.args.indexOf('--target');
+  const target = targetIdx >= 0 ? Deno.args[targetIdx + 1] : undefined;
+  const result = await runSeed({ mode, ...(target ? { target } : {}) });
+  console.log(JSON.stringify(result));
 }

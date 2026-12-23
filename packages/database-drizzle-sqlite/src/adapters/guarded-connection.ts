@@ -1,9 +1,33 @@
 import { DbError } from '@netscript/database/contracts';
 import type { DbHooks, DbQueryContext } from '@netscript/database-drizzle/hooks';
 import type { DbInstrumentation } from '@netscript/database-drizzle/telemetry';
+import {
+  bigintFromBlob,
+  booleanFromInteger,
+  bufferFromBinaryIfAvailable,
+  dateFromStoredMilliseconds,
+  dateFromStoredSeconds,
+  jsonFromBlob,
+  refineSqliteCodecs,
+} from 'drizzle-orm/sqlite-core';
 import { drizzle, type SqliteRemoteDatabase } from 'drizzle-orm/sqlite-proxy';
 import { mapSqliteError } from '../domain/errors.ts';
 import type { SqliteConnectionPort } from '../ports/connection.ts';
+
+const NODE_SQLITE_CODECS = refineSqliteCodecs({
+  integer: { normalize: Number },
+  'integer:boolean': { normalize: booleanFromInteger },
+  'integer:timestamp': { normalize: dateFromStoredSeconds },
+  'integer:timestamp_ms': { normalize: dateFromStoredMilliseconds },
+  real: { normalize: Number },
+  'text:json': { normalize: JSON.parse },
+  blob: { normalize: bufferFromBinaryIfAvailable },
+  'blob:json': { normalize: jsonFromBlob },
+  'blob:bigint': { normalize: bigintFromBlob },
+  numeric: { normalize: String },
+  'numeric:number': { normalize: Number },
+  'numeric:bigint': { normalize: BigInt },
+});
 
 /** Per-dispatch guard verifying transaction lifetime, hooks, telemetry, and error sanitization. */
 export interface SqliteDispatchGuard {
@@ -163,13 +187,16 @@ export function createGuardedSqliteDatabase(
     >;
   }
 
-  const db = drizzle({
-    get: getRow,
-    all: allRows,
-    run(sqlText: string, params: unknown[]) {
-      return dispatch(sqlText, () => connection.run(sqlText, params, guard.signal));
+  const db = drizzle(
+    {
+      get: getRow,
+      all: allRows,
+      run(sqlText: string, params: unknown[]) {
+        return dispatch(sqlText, () => connection.run(sqlText, params, guard.signal));
+      },
     },
-  });
+    { codecs: NODE_SQLITE_CODECS },
+  );
 
   // Route Drizzle's `db.transaction(...)` through our serialized `BEGIN IMMEDIATE` / `SAVEPOINT` queue.
   Object.defineProperty(db, 'transaction', {

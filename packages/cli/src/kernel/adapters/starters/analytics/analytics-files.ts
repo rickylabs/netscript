@@ -48,18 +48,21 @@ export function analyticsFiles(
       TEMPLATE_KEYS.analyticsServiceReportsTest,
     ],
     [
-      'services/analytics/src/adapters/prisma-accounts.ts',
+      'services/analytics/src/adapters/drizzle-accounts.ts',
       TEMPLATE_KEYS.analyticsServiceAccountStore,
     ],
     [
-      'services/analytics/src/adapters/prisma-workspaces.ts',
+      'services/analytics/src/adapters/drizzle-workspaces.ts',
       TEMPLATE_KEYS.analyticsServiceWorkspaceStore,
     ],
-    ['services/analytics/src/adapters/prisma-sites.ts', TEMPLATE_KEYS.analyticsServiceSiteStore],
-    ['services/analytics/src/adapters/prisma-events.ts', TEMPLATE_KEYS.analyticsServiceEventStore],
-    ['services/analytics/src/adapters/prisma-totals.ts', TEMPLATE_KEYS.analyticsServiceTotalsStore],
+    ['services/analytics/src/adapters/drizzle-sites.ts', TEMPLATE_KEYS.analyticsServiceSiteStore],
+    ['services/analytics/src/adapters/drizzle-events.ts', TEMPLATE_KEYS.analyticsServiceEventStore],
     [
-      'services/analytics/src/adapters/prisma-reports.ts',
+      'services/analytics/src/adapters/drizzle-totals.ts',
+      TEMPLATE_KEYS.analyticsServiceTotalsStore,
+    ],
+    [
+      'services/analytics/src/adapters/drizzle-reports.ts',
       TEMPLATE_KEYS.analyticsServiceReportStore,
     ],
     [
@@ -68,7 +71,12 @@ export function analyticsFiles(
     ],
     [`database/${engine}/scripts/seed.ts`, TEMPLATE_KEYS.analyticsSeed],
     ['starter/setup.ts', TEMPLATE_KEYS.analyticsSetup],
-    ['starter/steps.ts', TEMPLATE_KEYS.starterSetupSteps],
+    [
+      'starter/steps.ts',
+      engine === 'postgres'
+        ? TEMPLATE_KEYS.starterSetupStepsPostgres
+        : TEMPLATE_KEYS.starterSetupStepsSqlite,
+    ],
     ['starter/README.md', TEMPLATE_KEYS.analyticsReadme],
     ['starter/resources/workers/services.ts', TEMPLATE_KEYS.analyticsJobServices],
     ['starter/resources/workers/jobs/store-event.ts', TEMPLATE_KEYS.analyticsStoreEventJob],
