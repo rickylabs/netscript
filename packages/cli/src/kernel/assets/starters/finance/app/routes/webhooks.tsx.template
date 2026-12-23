@@ -256,7 +256,7 @@ function Deliveries({ deliveries, canManage, url, locale }: WebhooksProps) {
             priority: 'primary',
             cell: (delivery) => (
               <span class='finance-two'>
-                <code class='finance-code'>{delivery.eventType}</code>
+                <span class='finance-key'>{delivery.eventType}</span>
                 <small>{delivery.webhookName}</small>
               </span>
             ),
@@ -364,7 +364,7 @@ function LocalReceiver(
                   compact: 'start',
                   label: 'Event',
                   priority: 'primary',
-                  cell: (entry) => <code class='finance-code'>{entry.event}</code>,
+                  cell: (entry) => <span class='finance-key'>{entry.event}</span>,
                 },
                 {
                   key: 'signature',
@@ -397,7 +397,11 @@ function LocalReceiver(
             />
           </div>
         )
-        : <Nothing title='Nothing arrived yet'>Send a test to the local endpoint.</Nothing>}
+        : (
+          <Nothing title='Nothing arrived yet'>
+            Send a test to the local endpoint. A restart of the server clears this list.
+          </Nothing>
+        )}
     </Section>
   );
 }

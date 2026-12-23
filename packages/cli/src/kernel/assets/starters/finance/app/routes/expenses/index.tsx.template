@@ -65,7 +65,7 @@ function Figures(
         'Waiting for approval',
         own.filter(({ status }) => status === 'submitted' || status === 'awaiting_approval'),
       )}
-      {figure('Approved, waiting for payout', own.filter(({ status }) => status === 'approved'))}
+      {figure('Waiting for payout', own.filter(({ status }) => status === 'approved'))}
       {figure(
         'Paid in the last 30 days',
         own.filter(({ status, updatedAt }) => status === 'paid' && Date.parse(updatedAt) >= since),

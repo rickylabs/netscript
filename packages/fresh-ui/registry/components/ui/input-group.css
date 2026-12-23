@@ -53,8 +53,10 @@
   block-size: var(--ns-component-input-height, var(--ns-control-height));
   padding-block: 0;
 }
+/* A tap above or below the text reaches the field too. */
 .ns-input-group > [data-part='control']:has(> .ns-input) {
   display: flex;
+  align-self: stretch;
 }
 .ns-input-group [data-part='addon'] {
   display: inline-flex;

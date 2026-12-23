@@ -55,7 +55,7 @@ function PeriodFigure(
       value={<Amount cents={value} currency={currency} locale={locale} />}
       {...(before > 0 ? changeOf(value, before, { locale }) : {})}
       detail={before > 0
-        ? `from ${formatMoney(before, currency, locale)}`
+        ? <span class='finance-date'>from {formatMoney(before, currency, locale)}</span>
         : `Nothing in the ${days} days before`}
       badge={series.some((amount) => amount > 0) && <Trend values={series} suggest='bars' />}
     />
