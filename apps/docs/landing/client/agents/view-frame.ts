@@ -89,12 +89,15 @@ export class ViewFrame {
   async #showTheme(): Promise<void> {
     if (this.#busy) return;
     this.#busy = true;
-    let theme: ThemeId;
-    do {
-      theme = pickedTheme();
-      await this.#setTheme(theme);
-    } while (theme !== pickedTheme());
-    this.#busy = false;
+    try {
+      let theme: ThemeId;
+      do {
+        theme = pickedTheme();
+        await this.#setTheme(theme);
+      } while (theme !== pickedTheme());
+    } finally {
+      this.#busy = false;
+    }
   }
 
   /** Change the theme. When its files don't load, the one before stays. */

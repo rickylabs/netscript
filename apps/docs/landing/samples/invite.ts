@@ -2,7 +2,7 @@
 import { accessMeta, baseContract, routeMeta } from '@netscript/contracts';
 import { workersContract } from '@netscript/plugin-workers-core/contracts/v1';
 import { createServiceClient } from '@netscript/sdk/client';
-import { implement } from 'npm:@orpc/server@2.0.0-beta.55';
+import { implement } from '@orpc/server';
 import { z } from 'zod';
 
 const Name = z.object({ name: z.string() });
