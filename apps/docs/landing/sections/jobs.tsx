@@ -15,8 +15,9 @@ export function Jobs(): JSX.Element {
             <p class='turn__answer'>Hold my beer.</p>
           </div>
           <ChapterHead title='Background jobs'>
-            A worker holds each job with a lease of 60 seconds and renews it while your code runs.
-            When the worker dies, the lease ends and another worker runs the job again.
+            Send the emails, write the report, call the slow API: all of it runs outside the
+            request. A worker holds its job with a lease of 60 seconds and renews it while your code
+            runs. If the worker dies, the lease ends and another one runs the job again.
           </ChapterHead>
           <div class='fig timeline'>
             <svg role='img' aria-label='Timeline of a queue, two workers and an external API' />

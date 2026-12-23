@@ -25,7 +25,7 @@ test.afterEach(() => expect(errors).toEqual([]));
 const isPhone = (page: Page) => page.viewportSize()!.width < 768;
 
 /** The chapters with a script. */
-const CHAPTERS = 15;
+const CHAPTERS = 16;
 const startedChapters = (page: Page) => page.locator('main section[data-ready]');
 
 /** Open the page and wait until the script of the chapter runs. */
@@ -217,6 +217,38 @@ test('a theme that does not load leaves the one before', async ({ page }) => {
   errors.splice(0, errors.length, ...others);
 });
 
+/** The background of an element in the three values that a screen has. */
+function colorOf(element: Element): number[] {
+  const context = document.createElement('canvas').getContext('2d')!;
+  context.fillStyle = getComputedStyle(element).backgroundColor;
+  context.fillRect(0, 0, 1, 1);
+  return [...context.getImageData(0, 0, 1, 1).data].slice(0, 3);
+}
+
+test('the components follow the values and forms that are picked', async ({ page }) => {
+  const components = await openChapter(page, 'components');
+  const send = components.getByRole('button', { name: 'Invite', exact: true });
+  await expect(send).toBeVisible();
+  const command = components.locator('.own__command code');
+
+  // On a phone the choices of one value are on the screen.
+  if (isPhone(page)) await components.getByRole('button', { name: 'Color', exact: true }).click();
+  await components.getByRole('button', { name: 'Green', exact: true }).click();
+  await expect(command).toContainText("--primary '#0f7a5a'");
+  await expect.poll(() => send.evaluate(colorOf)).toEqual([15, 122, 90]);
+  await expect(components.getByRole('link', { name: 'Open this theme in the builder' }))
+    .toHaveAttribute('href', /preset=.*primary-0f7a5a/);
+
+  await components.getByRole('button', { name: /^Buttons, form 1 of/ }).click();
+  await expect(command).toContainText('--buttons lip');
+  await expect(components.getByRole('button', { name: /^Buttons, form 2 of/ })).toBeVisible();
+
+  const tokens = components.locator('.river');
+  await expect(tokens.locator('.field')).toContainText('primary-0f7a5a');
+  await tokens.getByRole('button', { name: 'Figma' }).click();
+  await expect(tokens.locator('.field')).toContainText('--preset theme.json');
+});
+
 test('the arrow keys go through the types of a sample, also when it is folded', async ({ page }) => {
   const client = await openChapter(page, 'client');
   const code = client.locator('.rename pre.code').first();
@@ -296,7 +328,7 @@ test('every chart compares with the picked rival', async ({ page }) => {
   if (isPhone(page)) await rivals.getByRole('combobox').selectOption('Rails');
   else await rivals.getByRole('button', { name: 'Rails', exact: true }).click();
   await expect(compared.locator('#factor')).toBeVisible();
-  for (const id of ['race', 'load', 'restart']) {
+  for (const id of ['race', 'load', 'restart', 'frames']) {
     await expect(compared.locator(`#${id}`)).toBeVisible();
   }
   for (const chart of await compared.locator('figure').all()) {

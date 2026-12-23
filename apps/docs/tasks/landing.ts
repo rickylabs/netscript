@@ -24,6 +24,7 @@ import type { Reference } from '../reference/types.ts';
 import { APP_ROOT, GENERATED_DIR, readRecords } from './app.ts';
 import { listFunctions } from './landing-functions.ts';
 import { readViews } from './landing-views.tsx';
+import { wallScript, wallStyles } from './landing-wall.ts';
 import { REPO_ROOT } from './options.ts';
 
 const SAMPLES_DIR = join(APP_ROOT, 'landing/samples');
@@ -51,16 +52,20 @@ interface CheckedSamples {
 /** Check the samples, and write what the browser loads later to `static/landing-files/`. */
 export async function buildLanding({ modules }: Pick<Reference, 'modules'>): Promise<Landing> {
   const functions = listFunctions(modules);
-  const [{ lines, renameErrors, types }, views, parts] = await Promise.all([
+  const [{ lines, renameErrors, types }, views, parts, wall, wallCss] = await Promise.all([
     checkSamples(),
     readViews(),
     countParts(),
+    wallScript(),
+    wallStyles(),
   ]);
   await Deno.mkdir(PUBLIC_DIR, { recursive: true });
   const write = (name: string, text: string) => Deno.writeTextFile(join(PUBLIC_DIR, name), text);
   await write('types.json', JSON.stringify(types));
   await write('functions.json', JSON.stringify(functions));
   await write('views.html', views.page);
+  await write('wall.js', wall);
+  await write('wall.css', wallCss);
   await write('benchmarks.json', JSON.stringify(measurements));
   await write('comparison.json', JSON.stringify(comparison));
   return {

@@ -1,0 +1,260 @@
+/** Real components that follow the values which the reader picks. */
+import { formatThemeCode } from '@netscript/fresh-ui/theme';
+import { isDark, onScheme } from '../../../client/theme.ts';
+import {
+  BASE_THEME,
+  commandOf,
+  FIRST_PICKS,
+  type FormName,
+  FORMS,
+  type Forms,
+  PLAYED,
+  PLAYED_FORM,
+  settingsOf,
+  type ValueName,
+  VALUES,
+} from '../../data/components.ts';
+import { FIRST_SOURCE, presetCommand, SOURCES, TOKEN_TARGETS } from '../../data/tokens.ts';
+import { choiceMark, underWords } from '../choice-mark.ts';
+import { press } from '../controls.ts';
+import { addressOf, readText } from '../files.ts';
+import { calm, player, whenNear, whenSeen } from '../motion.ts';
+import { sheetSettled } from '../reveal.ts';
+import { RiverDrawing } from '../tokens/drawing.ts';
+import type { DrawWall } from '../wall/mount.tsx';
+
+/** The fonts of the choices. The page has the one of the theme already. */
+const FONTS = ['manrope', 'figtree', 'newsreader', 'hanken-grotesk', 'fredoka', 'nunito'];
+/** A change goes through the wall like a wave, so many pixels in a millisecond. */
+const WAVE = 1.7;
+const MORPH_MS = 640;
+
+export function start(section: HTMLElement): void {
+  const showTokens = connectTokens(section);
+  whenNear(section, () => void startWall(section, showTokens));
+}
+
+async function startWall(section: HTMLElement, showTokens: (code: string) => void): Promise<void> {
+  const host = section.querySelector<HTMLElement>('.own__wall')!;
+  const command = section.querySelector<HTMLElement>('.own__command code')!;
+  const builder = section.querySelector<HTMLAnchorElement>('.own__command a')!;
+  const groups = [...section.querySelectorAll<HTMLElement>('.own__value')];
+  const picks: Record<ValueName, string> = { ...FIRST_PICKS };
+  let forms: Forms = {};
+
+  const sheet = new CSSStyleSheet();
+  const [text, module] = await Promise.all([
+    readText('wall.css'),
+    import(/* @vite-ignore */ addressOf('wall.js')) as Promise<{ draw: DrawWall }>,
+    ...FONTS.map(loadFont),
+  ]);
+  sheet.replaceSync(text);
+  const wall = host.attachShadow({ mode: 'open' });
+  wall.adoptedStyleSheets = [sheet];
+  const draw = () => module.draw(wall, { forms, onNext });
+  // The reader takes over from the example.
+  const onNext = (name: FormName, from: Element) => {
+    play(() => Promise.resolve());
+    nextForm(name, from);
+  };
+
+  /** The parts of the wall. Each of them is the root of a theme. */
+  let stages: HTMLElement[] = [];
+  function dress(stage: HTMLElement): void {
+    stage.dataset.scheme = isDark() ? 'dark' : 'light';
+    for (const { name } of VALUES) stage.setAttribute(`data-value-${name}`, picks[name]);
+    for (const name of Object.keys(FORMS) as FormName[]) {
+      const form = forms[name];
+      if (form) stage.setAttribute(`data-form-${name}`, form);
+      else stage.removeAttribute(`data-form-${name}`);
+    }
+  }
+
+  const waiting = new Map<HTMLElement, ReturnType<typeof setTimeout>>();
+  /** Dress the parts again. The ones near `from` change first. */
+  function change(from: Element): void {
+    const settings = settingsOf(picks, forms);
+    const code = formatThemeCode({ theme: BASE_THEME, settings });
+    writeCommand(command, commandOf(settings));
+    const address = new URL(builder.href);
+    address.searchParams.set('preset', code);
+    builder.href = address.href;
+    showTokens(code);
+
+    const { x, y, width, height } = from.getBoundingClientRect();
+    for (const stage of stages) {
+      const box = stage.getBoundingClientRect();
+      const far = Math.hypot(
+        box.x + box.width / 2 - x - width / 2,
+        box.y + box.height / 2 - y - height / 2,
+      );
+      clearTimeout(waiting.get(stage));
+      if (calm.matches) {
+        dress(stage);
+        continue;
+      }
+      const morph = () => {
+        stage.toggleAttribute('data-morph', true);
+        dress(stage);
+        waiting.set(stage, setTimeout(() => stage.removeAttribute('data-morph'), MORPH_MS));
+      };
+      waiting.set(stage, setTimeout(morph, far / WAVE));
+    }
+  }
+
+  function pick(name: ValueName, id: string): void {
+    picks[name] = id;
+    const group = groups.find(({ dataset }) => dataset.value === name)!;
+    press(group.querySelectorAll('button'), id);
+    const { label } = VALUES.find((value) => value.name === name)!.choices.find((choice) =>
+      choice.id === id
+    )!;
+    group.querySelector('b')!.textContent = label;
+    change(group);
+  }
+
+  function nextForm(name: FormName, from: Element): void {
+    const all: readonly string[] = FORMS[name];
+    const next = all[forms[name] ? all.indexOf(forms[name]) + 1 : 0];
+    const { [name]: _, ...others } = forms;
+    forms = next ? { ...others, [name]: next } : others;
+    draw();
+    change(from);
+  }
+
+  draw();
+  stages = [...wall.querySelectorAll<HTMLElement>('[data-part-theme]')];
+  stages.forEach(dress);
+  onScheme(() => stages.forEach(dress));
+
+  const play = player();
+  for (const group of groups) {
+    const choices = group.querySelector<HTMLElement>('.own__choices')!;
+    choiceMark(choices, { height: 3, bead: 5, spot: underWords(3, 2) });
+    group.addEventListener('click', ({ target }) => {
+      const button = (target as Element).closest('button');
+      if (!button) return;
+      play(() => Promise.resolve());
+      pick(group.dataset.value as ValueName, button.value);
+    });
+  }
+  const showValue = connectPhone(section, wall);
+
+  whenSeen(host, () => {
+    if (calm.matches) {
+      for (const [name, id] of PLAYED) pick(name, id);
+      nextForm(PLAYED_FORM, host);
+      return;
+    }
+    play(async (pause) => {
+      await pause(500);
+      for (const [name, id] of PLAYED) {
+        showValue(name);
+        pick(name, id);
+        await pause(1100);
+      }
+      // A narrow screen has the charts of the wall next to it, and the buttons on it.
+      const hours = wall.querySelector('.part--hours')!;
+      const isSeen = hours.getBoundingClientRect().left < innerWidth;
+      nextForm(isSeen ? PLAYED_FORM : 'buttons', isSeen ? hours : host);
+    });
+  }, .45);
+}
+
+/** The options of a command stay in one piece at the end of a line. */
+function writeCommand(field: HTMLElement, command: string): void {
+  const [name, ...options] = command.split(/ (?=--)/);
+  field.replaceChildren(
+    name,
+    ...options.flatMap((option) => {
+      if (option.length > 34) return [` ${option}`];
+      const flag = document.createElement('span');
+      flag.className = 'flag';
+      flag.textContent = option;
+      return [' ', flag];
+    }),
+  );
+}
+
+/** The figure of the design tokens. Returns how to show the theme that the reader has now. */
+function connectTokens(section: HTMLElement): (code: string) => void {
+  const river = section.querySelector<HTMLElement>('.river')!;
+  const field = river.querySelector<HTMLElement>('.river__field')!;
+  const buttons = river.querySelectorAll<HTMLButtonElement>('.river__from button');
+  const text = river.querySelector('.river__source p')!;
+  const command = river.querySelector<HTMLElement>('.field code')!;
+  const drawing = new RiverDrawing(field, SOURCES.length, TOKEN_TARGETS.length, FIRST_SOURCE);
+  let current = FIRST_SOURCE;
+  let code = '';
+
+  const show = () => {
+    text.textContent = SOURCES[current].text;
+    writeCommand(command, SOURCES[current].command ?? presetCommand(code));
+  };
+  for (const button of buttons) {
+    button.addEventListener('click', () => {
+      current = Number(button.value);
+      press(buttons, button.value);
+      show();
+      drawing.run(current);
+    });
+  }
+  whenSeen(field, () => drawing.run(), .6);
+
+  return (next) => {
+    code = next;
+    if (!SOURCES[current].command) show();
+    // The body has the values that the reader picked.
+    for (const slot of river.querySelectorAll<HTMLElement>('.river__values > span')) {
+      const picked = section.querySelector(
+        `.own__value[data-value='${slot.dataset.value}'] [aria-pressed='true']`,
+      )!;
+      slot.replaceChildren(picked.firstElementChild!.cloneNode(true));
+    }
+  };
+}
+
+/** On a phone one value has its choices on the screen, and one kind of component. */
+function connectPhone(section: HTMLElement, wall: ShadowRoot): (name: ValueName) => void {
+  const names = section.querySelector<HTMLElement>('#own-names')!;
+  const values = [...section.querySelectorAll<HTMLElement>('.own__value')];
+  const showValue = (name: ValueName) => {
+    press(names.querySelectorAll('button'), name);
+    for (const value of values) value.toggleAttribute('data-on', value.dataset.value === name);
+  };
+  names.addEventListener('click', ({ target }) => {
+    const button = (target as Element).closest('button');
+    if (button) showValue(button.value as ValueName);
+  });
+  showValue(VALUES[0].name);
+
+  const kinds = section.querySelector<HTMLElement>('#own-groups')!;
+  const row = wall.querySelector<HTMLElement>('.wall')!;
+  const columns = [...wall.querySelectorAll<HTMLElement>('.panel')];
+  kinds.addEventListener('click', ({ target }) => {
+    const button = (target as Element).closest('button');
+    if (!button) return;
+    const column = columns.find(({ dataset }) => dataset.group === button.value)!;
+    row.scrollTo({
+      left: column.offsetLeft - columns[0].offsetLeft,
+      behavior: calm.matches ? 'auto' : 'smooth',
+    });
+  });
+  row.addEventListener('scroll', () => {
+    const middle = row.scrollLeft + row.clientWidth / 2;
+    const current = columns.findLast(({ offsetLeft }) => offsetLeft < middle) ?? columns[0];
+    press(kinds.querySelectorAll('button'), current.dataset.group!);
+  }, { passive: true });
+  return showValue;
+}
+
+/** A font that does not load leaves the one of the system. */
+async function loadFont(name: string): Promise<void> {
+  const link = document.createElement('link');
+  link.rel = 'stylesheet';
+  link.href = `${
+    document.querySelector<HTMLElement>('#main')!.dataset.base
+  }assets/fonts/catalog/${name}.css`;
+  document.head.append(link);
+  await sheetSettled(link);
+}

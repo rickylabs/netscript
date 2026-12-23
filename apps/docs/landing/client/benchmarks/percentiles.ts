@@ -1,8 +1,7 @@
 /** Response times: one line for each stack, on a log scale. */
-import { findStack, PERCENTILES, US } from '../../data/benchmarks.ts';
+import { findStack, firstWord, PERCENTILES, US } from '../../data/benchmarks.ts';
 import {
   type Chart,
-  firstWord,
   type Frame,
   layers,
   path,

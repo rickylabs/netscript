@@ -15,6 +15,8 @@ export interface Picked {
   readonly rival: string;
   /** Index in `PERCENTILES`. */
   readonly percentile: number;
+  /** How many ms have passed in a chart that runs. Without it, the chart shows the end. */
+  readonly time?: number;
 }
 
 export interface Drawing {
@@ -100,11 +102,6 @@ export function layers(stacks: readonly Stack[], rival: string): Stack[] {
 /** A name without the words that a phone has no room for. */
 export function shortName(name: string): string {
   return name.replace(/^Laravel | (Core|REST|Boot|\+ .*)$/g, '');
-}
-
-/** `Spring Boot` becomes `Spring`. */
-export function firstWord(name: string): string {
-  return name.replace(/ .*/, '');
 }
 
 export interface Amount {

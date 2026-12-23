@@ -2,9 +2,10 @@
 import { assert, assertEquals } from '@std/assert';
 import { drawChart } from '../../landing/client/benchmarks/charts.ts';
 import { dots, gridFor } from '../../landing/client/benchmarks/race.ts';
-import { measurements } from '../../landing/benchmarks.ts';
+import { measurements, windows } from '../../landing/benchmarks.ts';
 import {
   describeFactor,
+  describeFrames,
   describeLoad,
   describeRestart,
   findStack,
@@ -17,7 +18,7 @@ import type { Receipts } from '../../content/benchmark-model.ts';
 import { receipts } from '../../content/benchmarks.ts';
 
 const { cells }: Receipts = receipts;
-const { stacks, typescript, pages, cache } = measurements;
+const { stacks, typescript, pages, cache, frames } = measurements;
 const [first, ...others] = stacks;
 
 Deno.test('NetScript has the most requests per second and the shortest time at every percentile', () => {
@@ -64,16 +65,45 @@ Deno.test('the sentences have the numbers of the picked stack', () => {
   }
 });
 
-Deno.test('a page of NetScript has a fifth of the JavaScript, and Redis answers nine of ten reads', () => {
-  assertEquals(Math.round(pages.script.rival / pages.script.us), 5);
-  for (const { name, rate } of pages.runtimes) assert(rate > pages.rival * 9, name);
+Deno.test('NetScript renders its pages faster than Next.js and loads no script', () => {
+  assertEquals(pages.script.us, 0);
+  assert(pages.script.rival > 100);
+  assertEquals(pages.runtimes.map(({ name }) => name), ['Bun', 'Deno']);
+  for (const { name, rate } of pages.runtimes) assert(rate > pages.rival * 7, name);
+});
+
+Deno.test('the page says how long a page takes with every stack that was measured', () => {
+  assertEquals(frames.slice(0, 2).map(({ name, runtime }) => `${name}, ${runtime}`), [
+    `${US}, Bun`,
+    `${US}, Deno`,
+  ]);
+  const next = frames.find(({ name }) => name === FIRST_RIVAL)!;
+  assert(frames[0].ms < next.ms && frames[1].ms < next.ms);
+  // Each stack that ran has a name in the picker, and its own time stands in the sentence.
+  for (const { name, ms } of frames.slice(2)) {
+    findStack(measurements, name);
+    assert(describeFrames(measurements, name).endsWith(`${name} needs ${ms.toFixed(1)} ms.`));
+  }
+  assert(describeFrames(measurements, 'Rails').endsWith('and Next.js, not with Rails.'));
+});
+
+Deno.test('Redis answers nine of ten reads', () => {
   assert(cache.hits / (cache.hits + cache.misses) > .9);
+});
+
+Deno.test('a window on the GPU is one process, needs the least memory and opens first', () => {
+  const [bun, deno, view, chromium] = windows;
+  for (const { processes } of [bun, deno]) assertEquals(processes, 1);
+  for (const other of [view, chromium]) {
+    assert(deno.memory < other.memory && deno.start < other.start, other.name);
+  }
+  assert(bun.memory < deno.memory && bun.start < deno.start);
 });
 
 Deno.test('every chart draws every rival on a phone and on a wide page', () => {
   const names = [
     ...['percentiles', 'radar', 'memory', 'restart', 'load', 'typescript-api'] as const,
-    ...['typescript-app', 'pages', 'script', 'cache', 'starts'] as const,
+    ...['typescript-app', 'pages', 'script', 'cache', 'starts', 'frames'] as const,
   ];
   for (const name of names) {
     for (const width of [320, 1296]) {
@@ -88,6 +118,15 @@ Deno.test('every chart draws every rival on a phone and on a wide page', () => {
       }
     }
   }
+});
+
+Deno.test('a drop runs until its page is there', () => {
+  const at = (time?: number) =>
+    drawChart('frames', 900, measurements, { rival: FIRST_RIVAL, percentile: P99, time }).body;
+  const times = (body: string) => [...body.matchAll(/([\d.]+) ms</g)].map(([, ms]) => ms);
+  assertEquals(times(at(0)), frames.map(() => '0.0'));
+  assertEquals(times(at(5)), frames.map(() => '5.0'));
+  assertEquals(times(at()), frames.map(({ ms }) => ms.toFixed(1)));
 });
 
 Deno.test('a race has one dot for each group of requests, and the first stack fills the width', () => {

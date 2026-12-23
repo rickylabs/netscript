@@ -1,0 +1,1368 @@
+{
+  "schema": "netscript-benchmarks/edition-1-confirmed@1",
+  "generatedAt": "2026-12-23T05:25:43.529Z",
+  "evidence": "confirmed",
+  "netscriptCommit": "1e56cd6ec",
+  "host": {
+    "cpu": "AMD Ryzen 7 9700X (8 cores, 16 threads)",
+    "pinning": "Application pinned to 2 SMT sibling threads (CPUs 2,10); PostgreSQL and origin pinned to CPUs 0,1,4,5,8,9,12,13; load generator pinned to CPUs 6,7,14,15.",
+    "database": "PostgreSQL 18.7 (100,000 orders across 50 tenants)",
+    "desktopEnvironment": "Ubuntu 24.04 container, 2 pinned vCPUs (CPUs 2,10), Xvfb 1440x900x24, Mesa lavapipe software Vulkan, embedded NetScript service without external workers, same continuous session."
+  },
+  "tracks": {
+    "F1": {
+      "title": "Server-rendered 50-row PostgreSQL 18 page",
+      "anchor": "/benchmarks/#web-ssr-f1",
+      "workload": "GET /orders?status=paid&limit=50 with 32 concurrent connections, 10 s warmup, 8 timed 20 s blocks per stack on 2 vCPU.",
+      "jsNote": "JavaScript size is the gzipped transfer size of external <script src> assets referenced by the rendered page. Inline script payloads are excluded.",
+      "driverNote": "NetScript queries PostgreSQL 18 through Drizzle ORM v1. Rival containers in this suite query PostgreSQL 18 through raw SQL drivers (Npgsql, pg, pg gem, Laravel PDO).",
+      "rows": [
+        {
+          "stack": "aspnet",
+          "label": "ASP.NET Core",
+          "runtime": ".NET 9.0",
+          "driver": "Npgsql (raw SQL)",
+          "vcpu": 2,
+          "commit": "bench-app-v1",
+          "evidence": "confirmed",
+          "passed": true,
+          "receiptId": "eaa4a03115822b527551803e34c9c72604cd0f77e3e0896e30eb4809e928da50",
+          "metrics": {
+            "f.page_rps": {
+              "median": 18278.15,
+              "min": 16985.7,
+              "max": 19396.5,
+              "trials": 8,
+              "values": [
+                17896.05,
+                17505.15,
+                18293.2,
+                18280.6,
+                16985.7,
+                18814.35,
+                19396.5,
+                18275.7
+              ],
+              "unit": "pages/s",
+              "vcpu": 2,
+              "commit": "bench-app-v1",
+              "runtime": ".NET 9.0"
+            },
+            "f.page_ms": {
+              "median": 4.52,
+              "min": 3.74,
+              "max": 5.3,
+              "trials": 8,
+              "values": [
+                4.84,
+                5.11,
+                4.41,
+                4.32,
+                5.3,
+                3.78,
+                3.74,
+                4.63
+              ],
+              "unit": "ms",
+              "vcpu": 2,
+              "commit": "bench-app-v1",
+              "runtime": ".NET 9.0"
+            },
+            "f.js_kb": {
+              "median": 0,
+              "min": 0,
+              "max": 0,
+              "trials": 8,
+              "values": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "unit": "KB gzip",
+              "vcpu": 2,
+              "commit": "bench-app-v1",
+              "runtime": ".NET 9.0"
+            }
+          }
+        },
+        {
+          "stack": "netscript",
+          "label": "NetScript (Bun AOT)",
+          "runtime": "Bun 1.5.0 AOT",
+          "driver": "Drizzle ORM v1",
+          "vcpu": 2,
+          "commit": "1e56cd6ec",
+          "evidence": "confirmed",
+          "passed": true,
+          "receiptId": "08b33e3ca8f58e99065b01011c6fb534db85dc329a6a71a21c68eb2ea7c557e4",
+          "metrics": {
+            "f.page_rps": {
+              "median": 3511.43,
+              "min": 3278.65,
+              "max": 3857.35,
+              "trials": 8,
+              "values": [
+                3807.85,
+                3857.35,
+                3588.85,
+                3791.75,
+                3285.65,
+                3278.65,
+                3434,
+                3400.55
+              ],
+              "unit": "pages/s",
+              "vcpu": 2,
+              "commit": "1e56cd6ec",
+              "runtime": "Bun 1.5.0 AOT"
+            },
+            "f.page_ms": {
+              "median": 15.55,
+              "min": 12.85,
+              "max": 18.48,
+              "trials": 8,
+              "values": [
+                15.66,
+                12.85,
+                14.72,
+                14.28,
+                18.48,
+                16.23,
+                15.44,
+                17.12
+              ],
+              "unit": "ms",
+              "vcpu": 2,
+              "commit": "1e56cd6ec",
+              "runtime": "Bun 1.5.0 AOT"
+            },
+            "f.js_kb": {
+              "median": 0,
+              "min": 0,
+              "max": 0,
+              "trials": 8,
+              "values": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "unit": "KB gzip",
+              "vcpu": 2,
+              "commit": "1e56cd6ec",
+              "runtime": "Bun 1.5.0 AOT"
+            }
+          }
+        },
+        {
+          "stack": "netscript",
+          "label": "NetScript (Deno)",
+          "runtime": "Deno 2.9.8",
+          "driver": "Drizzle ORM v1",
+          "vcpu": 2,
+          "commit": "1e56cd6ec",
+          "evidence": "confirmed",
+          "passed": true,
+          "receiptId": "4fa05db1a03d4062574d5588988435e4cd52b1d776463941f6387c68bc229c9f",
+          "metrics": {
+            "f.page_rps": {
+              "median": 3044.65,
+              "min": 2494.65,
+              "max": 3148.1,
+              "trials": 8,
+              "values": [
+                3130.55,
+                3148.1,
+                3006.1,
+                2978.7,
+                2933,
+                3083.2,
+                3118.45,
+                2494.65
+              ],
+              "unit": "pages/s",
+              "vcpu": 2,
+              "commit": "1e56cd6ec",
+              "runtime": "Deno 2.9.8"
+            },
+            "f.page_ms": {
+              "median": 50.51,
+              "min": 49.01,
+              "max": 60.49,
+              "trials": 8,
+              "values": [
+                49.01,
+                49.92,
+                51.11,
+                51.98,
+                53.39,
+                49.9,
+                49.45,
+                60.49
+              ],
+              "unit": "ms",
+              "vcpu": 2,
+              "commit": "1e56cd6ec",
+              "runtime": "Deno 2.9.8"
+            },
+            "f.js_kb": {
+              "median": 0,
+              "min": 0,
+              "max": 0,
+              "trials": 8,
+              "values": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "unit": "KB gzip",
+              "vcpu": 2,
+              "commit": "1e56cd6ec",
+              "runtime": "Deno 2.9.8"
+            }
+          }
+        },
+        {
+          "stack": "rails",
+          "label": "Rails 8",
+          "runtime": "Ruby 3.4",
+          "driver": "pg gem (raw SQL)",
+          "vcpu": 2,
+          "commit": "bench-app-v1",
+          "evidence": "confirmed",
+          "passed": true,
+          "receiptId": "ce3e121b85305530a1f08e8188681498bc03569c3f404a3de23239af7d5bc359",
+          "metrics": {
+            "f.page_rps": {
+              "median": 2709.25,
+              "min": 2591.35,
+              "max": 2875.7,
+              "trials": 8,
+              "values": [
+                2875.7,
+                2798.85,
+                2754.15,
+                2779.2,
+                2651.95,
+                2664.35,
+                2626.35,
+                2591.35
+              ],
+              "unit": "pages/s",
+              "vcpu": 2,
+              "commit": "bench-app-v1",
+              "runtime": "Ruby 3.4"
+            },
+            "f.page_ms": {
+              "median": 19.86,
+              "min": 15.23,
+              "max": 21.02,
+              "trials": 8,
+              "values": [
+                15.23,
+                17.88,
+                20.2,
+                16.32,
+                20.01,
+                19.71,
+                20.23,
+                21.02
+              ],
+              "unit": "ms",
+              "vcpu": 2,
+              "commit": "bench-app-v1",
+              "runtime": "Ruby 3.4"
+            },
+            "f.js_kb": {
+              "median": 0,
+              "min": 0,
+              "max": 0,
+              "trials": 8,
+              "values": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "unit": "KB gzip",
+              "vcpu": 2,
+              "commit": "bench-app-v1",
+              "runtime": "Ruby 3.4"
+            }
+          }
+        },
+        {
+          "stack": "nextjs",
+          "label": "Next.js 16",
+          "runtime": "Node 26.15.1",
+          "driver": "pg (raw SQL)",
+          "vcpu": 2,
+          "commit": "bench-app-v1",
+          "evidence": "confirmed",
+          "passed": true,
+          "receiptId": "3119b10bf58fbf020393d0bbcf85274935f3883ac6ba1efea5448c4bba455f60",
+          "metrics": {
+            "f.page_rps": {
+              "median": 391.2,
+              "min": 356.75,
+              "max": 412.4,
+              "trials": 8,
+              "values": [
+                377.05,
+                364,
+                394.2,
+                390.65,
+                412.4,
+                402.7,
+                356.75,
+                391.75
+              ],
+              "unit": "pages/s",
+              "vcpu": 2,
+              "commit": "bench-app-v1",
+              "runtime": "Node 26.15.1"
+            },
+            "f.page_ms": {
+              "median": 119.86,
+              "min": 109.77,
+              "max": 152.98,
+              "trials": 8,
+              "values": [
+                120.91,
+                152.98,
+                126.84,
+                118.81,
+                109.77,
+                112.33,
+                135.16,
+                116.07
+              ],
+              "unit": "ms",
+              "vcpu": 2,
+              "commit": "bench-app-v1",
+              "runtime": "Node 26.15.1"
+            },
+            "f.js_kb": {
+              "median": 174.26,
+              "min": 174.26,
+              "max": 174.26,
+              "trials": 8,
+              "values": [
+                174.26,
+                174.26,
+                174.26,
+                174.26,
+                174.26,
+                174.26,
+                174.26,
+                174.26
+              ],
+              "unit": "KB gzip",
+              "vcpu": 2,
+              "commit": "bench-app-v1",
+              "runtime": "Node 26.15.1"
+            }
+          }
+        },
+        {
+          "stack": "laravel",
+          "label": "Laravel 12",
+          "runtime": "PHP 8.4 FPM",
+          "driver": "PDO (raw SQL)",
+          "vcpu": 2,
+          "commit": "bench-app-v1",
+          "evidence": "confirmed",
+          "passed": true,
+          "receiptId": "f5488ed8f4f1cb99cd495a1f663e6cbd01153ee0b7be39dca512aa055c051643",
+          "metrics": {
+            "f.page_rps": {
+              "median": 200.55,
+              "min": 195.45,
+              "max": 201.65,
+              "trials": 8,
+              "values": [
+                195.45,
+                197.85,
+                201,
+                200.4,
+                199.5,
+                200.7,
+                201.65,
+                200.9
+              ],
+              "unit": "pages/s",
+              "vcpu": 2,
+              "commit": "bench-app-v1",
+              "runtime": "PHP 8.4 FPM"
+            },
+            "f.page_ms": {
+              "median": 274.54,
+              "min": 273.3,
+              "max": 290.13,
+              "trials": 8,
+              "values": [
+                290.13,
+                273.8,
+                275.19,
+                274.17,
+                273.71,
+                273.3,
+                274.91,
+                278.81
+              ],
+              "unit": "ms",
+              "vcpu": 2,
+              "commit": "bench-app-v1",
+              "runtime": "PHP 8.4 FPM"
+            },
+            "f.js_kb": {
+              "median": 0,
+              "min": 0,
+              "max": 0,
+              "trials": 8,
+              "values": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "unit": "KB gzip",
+              "vcpu": 2,
+              "commit": "bench-app-v1",
+              "runtime": "PHP 8.4 FPM"
+            }
+          }
+        }
+      ]
+    },
+    "F2": {
+      "title": "Out-of-order streaming page shell latency",
+      "anchor": "/benchmarks/#streaming-ssr-f2",
+      "workload": "Four parallel origin regions (0 ms, 50 ms, 200 ms faultable, 800 ms slow) with fault-isolated region fallback. 2 warmup probes, then 8 blocks of 10 sequential probes (80 measured probes per stack) on 2 vCPU.",
+      "metricNote": "Shell time is time to first HTTP chunk containing the HTML document, stylesheet, and layout shell. Region overhead is total time to the 800 ms slow region minus 800 ms.",
+      "rows": [
+        {
+          "stack": "aspnet",
+          "label": "ASP.NET Core",
+          "runtime": ".NET 9.0",
+          "vcpu": 2,
+          "commit": "bench-app-v1",
+          "evidence": "confirmed",
+          "passed": true,
+          "receiptId": "428bddb0c604f534d3cf2cd586bb86bbf79a1fe1efc2be90394f3abb31b934df",
+          "probesPerTrial": 10,
+          "totalProbes": 80,
+          "metrics": {
+            "f.shell_ms": {
+              "median": 8.27,
+              "min": 8.1,
+              "max": 9.31,
+              "trials": 8,
+              "values": [
+                9.31,
+                8.77,
+                8.99,
+                8.24,
+                8.27,
+                8.26,
+                8.1,
+                8.16
+              ],
+              "unit": "ms",
+              "vcpu": 2,
+              "commit": "bench-app-v1",
+              "runtime": ".NET 9.0"
+            },
+            "f.regions_ms": {
+              "median": 8.5,
+              "min": 8.33,
+              "max": 9.13,
+              "trials": 8,
+              "values": [
+                8.84,
+                8.33,
+                9.13,
+                8.52,
+                8.44,
+                8.61,
+                8.47,
+                8.35
+              ],
+              "unit": "ms",
+              "vcpu": 2,
+              "commit": "bench-app-v1",
+              "runtime": ".NET 9.0"
+            }
+          }
+        },
+        {
+          "stack": "netscript",
+          "label": "NetScript (Bun AOT)",
+          "runtime": "Bun 1.5.0 AOT",
+          "vcpu": 2,
+          "commit": "1e56cd6ec",
+          "evidence": "confirmed",
+          "passed": true,
+          "receiptId": "be8c32a5f1192d5f8b513842573f1ebee12934c8951871b7f64ed61a5e080398",
+          "probesPerTrial": 10,
+          "totalProbes": 80,
+          "metrics": {
+            "f.shell_ms": {
+              "median": 8.88,
+              "min": 8.66,
+              "max": 9.35,
+              "trials": 8,
+              "values": [
+                9.35,
+                9.02,
+                8.87,
+                8.94,
+                8.78,
+                8.77,
+                8.9,
+                8.66
+              ],
+              "unit": "ms",
+              "vcpu": 2,
+              "commit": "1e56cd6ec",
+              "runtime": "Bun 1.5.0 AOT"
+            },
+            "f.regions_ms": {
+              "median": 8.76,
+              "min": 8.37,
+              "max": 9.12,
+              "trials": 8,
+              "values": [
+                8.85,
+                8.97,
+                9.12,
+                8.66,
+                8.52,
+                8.88,
+                8.37,
+                8.67
+              ],
+              "unit": "ms",
+              "vcpu": 2,
+              "commit": "1e56cd6ec",
+              "runtime": "Bun 1.5.0 AOT"
+            }
+          }
+        },
+        {
+          "stack": "netscript",
+          "label": "NetScript (Deno)",
+          "runtime": "Deno 2.9.8",
+          "vcpu": 2,
+          "commit": "1e56cd6ec",
+          "evidence": "confirmed",
+          "passed": true,
+          "receiptId": "d7d557a384ca8fa3ee386494b8212c52abe7264f10317e4a0173bc540acf3b21",
+          "probesPerTrial": 10,
+          "totalProbes": 80,
+          "metrics": {
+            "f.shell_ms": {
+              "median": 9.7,
+              "min": 8.88,
+              "max": 10.34,
+              "trials": 8,
+              "values": [
+                9.66,
+                10.16,
+                8.88,
+                9.37,
+                10.34,
+                9.72,
+                9.71,
+                9.69
+              ],
+              "unit": "ms",
+              "vcpu": 2,
+              "commit": "1e56cd6ec",
+              "runtime": "Deno 2.9.8"
+            },
+            "f.regions_ms": {
+              "median": 10,
+              "min": 9.53,
+              "max": 10.59,
+              "trials": 8,
+              "values": [
+                10.02,
+                9.97,
+                9.59,
+                9.53,
+                10.59,
+                9.76,
+                10.15,
+                10.17
+              ],
+              "unit": "ms",
+              "vcpu": 2,
+              "commit": "1e56cd6ec",
+              "runtime": "Deno 2.9.8"
+            }
+          }
+        },
+        {
+          "stack": "nextjs",
+          "label": "Next.js 16",
+          "runtime": "Node 26.15.1",
+          "vcpu": 2,
+          "commit": "bench-app-v1",
+          "evidence": "confirmed",
+          "passed": true,
+          "receiptId": "988dca4efdd4431bea45cf79463d2dfaa3ca2d0d9b3d9f7b15a396fdc78d500f",
+          "probesPerTrial": 10,
+          "totalProbes": 80,
+          "metrics": {
+            "f.shell_ms": {
+              "median": 13.36,
+              "min": 12.93,
+              "max": 14.76,
+              "trials": 8,
+              "values": [
+                14.76,
+                13.44,
+                13.6,
+                13.34,
+                13.29,
+                13.31,
+                13.38,
+                12.93
+              ],
+              "unit": "ms",
+              "vcpu": 2,
+              "commit": "bench-app-v1",
+              "runtime": "Node 26.15.1"
+            },
+            "f.regions_ms": {
+              "median": 12.88,
+              "min": 12.42,
+              "max": 14.26,
+              "trials": 8,
+              "values": [
+                14.26,
+                12.93,
+                13.5,
+                13.41,
+                12.6,
+                12.42,
+                12.7,
+                12.83
+              ],
+              "unit": "ms",
+              "vcpu": 2,
+              "commit": "bench-app-v1",
+              "runtime": "Node 26.15.1"
+            }
+          }
+        }
+      ]
+    },
+    "desktopLinux": {
+      "title": "Desktop host memory and startup on Linux",
+      "anchor": "/benchmarks/#desktop-linux",
+      "workload": "Same continuous container session on Ubuntu 24.04, 2 pinned vCPUs, Xvfb 1440x900x24 and Mesa lavapipe software Vulkan. 8 fresh launches for cold start, memory (3 s after first data-backed frame), and 5 s idle CPU; 5 fresh runs at 20 events/s for active CPU.",
+      "memoryNote": "PSS (Proportional Set Size) divides shared pages evenly across processes so multi-process browser engines are not double-counted. RSS sum is listed beside PSS.",
+      "cpuNote": "Container has no hardware GPU: active and idle CPU figures include software Vulkan rasterization (lavapipe) for GPUIX and software compositing for WebKitGTK and CEF.",
+      "rows": [
+        {
+          "id": "gpuix-next-bun-aot",
+          "label": "GPUIX (Bun AOT)",
+          "host": "GPUIX",
+          "runtime": "Bun 1.5.0 AOT",
+          "commit": "1e56cd6ec",
+          "primary": true,
+          "vcpu": 2,
+          "evidence": "confirmed",
+          "processCount": 1,
+          "memoryPssMb": {
+            "median": 180,
+            "min": 179,
+            "max": 180,
+            "trials": 8,
+            "values": [
+              179,
+              180,
+              180,
+              179,
+              180,
+              179,
+              180,
+              180
+            ],
+            "unit": "MB PSS",
+            "vcpu": 2,
+            "commit": "1e56cd6ec",
+            "runtime": "Bun 1.5.0 AOT"
+          },
+          "memoryRssMb": {
+            "median": 193.5,
+            "min": 192,
+            "max": 194,
+            "trials": 8,
+            "values": [
+              193,
+              194,
+              193,
+              193,
+              194,
+              192,
+              194,
+              194
+            ],
+            "unit": "MB RSS",
+            "vcpu": 2,
+            "commit": "1e56cd6ec",
+            "runtime": "Bun 1.5.0 AOT"
+          },
+          "coldStartMs": {
+            "median": 339,
+            "min": 329,
+            "max": 479,
+            "trials": 8,
+            "values": [
+              479,
+              334,
+              339,
+              341,
+              339,
+              329,
+              338,
+              341
+            ],
+            "unit": "ms",
+            "vcpu": 2,
+            "commit": "1e56cd6ec",
+            "runtime": "Bun 1.5.0 AOT"
+          },
+          "idleCpuPct": {
+            "median": 0.8,
+            "min": 0.6,
+            "max": 1,
+            "trials": 8,
+            "values": [
+              0.8,
+              0.8,
+              0.8,
+              0.8,
+              1,
+              0.6,
+              0.6,
+              0.8
+            ],
+            "unit": "% of 1 core",
+            "vcpu": 2,
+            "commit": "1e56cd6ec",
+            "runtime": "Bun 1.5.0 AOT"
+          },
+          "activeCpuPct": {
+            "median": 134.6,
+            "min": 131.6,
+            "max": 137.4,
+            "trials": 5,
+            "values": [
+              137.4,
+              135.2,
+              131.6,
+              134.6,
+              132.8
+            ],
+            "unit": "% of 1 core",
+            "vcpu": 2,
+            "commit": "1e56cd6ec",
+            "runtime": "Bun 1.5.0 AOT"
+          },
+          "parallel4": {
+            "allReadyMs": 1029,
+            "totalPssMb": 538,
+            "totalRssMb": 772
+          }
+        },
+        {
+          "id": "gpuix-next-bun-native",
+          "label": "GPUIX-first (Bun AOT)",
+          "host": "GPUIX (native list + 250 ms budget)",
+          "runtime": "Bun 1.5.0 AOT",
+          "commit": "1e56cd6ec",
+          "primary": false,
+          "vcpu": 2,
+          "evidence": "confirmed",
+          "processCount": 1,
+          "memoryPssMb": {
+            "median": 182,
+            "min": 181,
+            "max": 182,
+            "trials": 8,
+            "values": [
+              182,
+              182,
+              181,
+              181,
+              182,
+              181,
+              182,
+              182
+            ],
+            "unit": "MB PSS",
+            "vcpu": 2,
+            "commit": "1e56cd6ec",
+            "runtime": "Bun 1.5.0 AOT"
+          },
+          "memoryRssMb": {
+            "median": 195,
+            "min": 194,
+            "max": 196,
+            "trials": 8,
+            "values": [
+              195,
+              196,
+              194,
+              194,
+              195,
+              195,
+              196,
+              195
+            ],
+            "unit": "MB RSS",
+            "vcpu": 2,
+            "commit": "1e56cd6ec",
+            "runtime": "Bun 1.5.0 AOT"
+          },
+          "coldStartMs": {
+            "median": 331,
+            "min": 324,
+            "max": 339,
+            "trials": 8,
+            "values": [
+              331,
+              330,
+              339,
+              334,
+              324,
+              326,
+              339,
+              324
+            ],
+            "unit": "ms",
+            "vcpu": 2,
+            "commit": "1e56cd6ec",
+            "runtime": "Bun 1.5.0 AOT"
+          },
+          "idleCpuPct": {
+            "median": 0.5,
+            "min": 0.4,
+            "max": 0.6,
+            "trials": 8,
+            "values": [
+              0.4,
+              0.6,
+              0.4,
+              0.4,
+              0.4,
+              0.6,
+              0.6,
+              0.6
+            ],
+            "unit": "% of 1 core",
+            "vcpu": 2,
+            "commit": "1e56cd6ec",
+            "runtime": "Bun 1.5.0 AOT"
+          },
+          "activeCpuPct": {
+            "median": 35,
+            "min": 33.8,
+            "max": 36,
+            "trials": 5,
+            "values": [
+              35,
+              33.8,
+              33.8,
+              35.4,
+              36
+            ],
+            "unit": "% of 1 core",
+            "vcpu": 2,
+            "commit": "1e56cd6ec",
+            "runtime": "Bun 1.5.0 AOT"
+          },
+          "parallel4": {
+            "allReadyMs": 1189,
+            "totalPssMb": 544,
+            "totalRssMb": 778
+          }
+        },
+        {
+          "id": "gpuix-next-deno",
+          "label": "GPUIX (Deno compiled)",
+          "host": "GPUIX",
+          "runtime": "Deno 2.9.8 compiled",
+          "commit": "1e56cd6ec",
+          "primary": true,
+          "vcpu": 2,
+          "evidence": "confirmed",
+          "processCount": 1,
+          "memoryPssMb": {
+            "median": 272,
+            "min": 269,
+            "max": 272,
+            "trials": 8,
+            "values": [
+              272,
+              269,
+              272,
+              272,
+              272,
+              270,
+              272,
+              271
+            ],
+            "unit": "MB PSS",
+            "vcpu": 2,
+            "commit": "1e56cd6ec",
+            "runtime": "Deno 2.9.8 compiled"
+          },
+          "memoryRssMb": {
+            "median": 285,
+            "min": 282,
+            "max": 286,
+            "trials": 8,
+            "values": [
+              286,
+              282,
+              285,
+              286,
+              285,
+              284,
+              285,
+              285
+            ],
+            "unit": "MB RSS",
+            "vcpu": 2,
+            "commit": "1e56cd6ec",
+            "runtime": "Deno 2.9.8 compiled"
+          },
+          "coldStartMs": {
+            "median": 464,
+            "min": 453,
+            "max": 847,
+            "trials": 8,
+            "values": [
+              847,
+              453,
+              485,
+              457,
+              462,
+              466,
+              610,
+              461
+            ],
+            "unit": "ms",
+            "vcpu": 2,
+            "commit": "1e56cd6ec",
+            "runtime": "Deno 2.9.8 compiled"
+          },
+          "idleCpuPct": {
+            "median": 1.6,
+            "min": 1.2,
+            "max": 1.8,
+            "trials": 8,
+            "values": [
+              1.6,
+              1.6,
+              1.8,
+              1.6,
+              1.2,
+              1.6,
+              1.4,
+              1.6
+            ],
+            "unit": "% of 1 core",
+            "vcpu": 2,
+            "commit": "1e56cd6ec",
+            "runtime": "Deno 2.9.8 compiled"
+          },
+          "activeCpuPct": {
+            "median": 137.6,
+            "min": 133.4,
+            "max": 141.8,
+            "trials": 5,
+            "values": [
+              141.8,
+              137,
+              137.6,
+              133.4,
+              141.8
+            ],
+            "unit": "% of 1 core",
+            "vcpu": 2,
+            "commit": "1e56cd6ec",
+            "runtime": "Deno 2.9.8 compiled"
+          },
+          "parallel4": {
+            "allReadyMs": 1307,
+            "totalPssMb": 758,
+            "totalRssMb": 1144
+          }
+        },
+        {
+          "id": "gpuix-009-deno",
+          "label": "GPUIX 0.0.9 (Deno compiled)",
+          "host": "GPUIX",
+          "runtime": "Deno 2.9.8 compiled",
+          "commit": "0.0.9",
+          "primary": false,
+          "vcpu": 2,
+          "evidence": "confirmed",
+          "processCount": 1,
+          "memoryPssMb": {
+            "median": 262.5,
+            "min": 262,
+            "max": 275,
+            "trials": 8,
+            "values": [
+              275,
+              263,
+              262,
+              263,
+              264,
+              262,
+              262,
+              262
+            ],
+            "unit": "MB PSS",
+            "vcpu": 2,
+            "commit": "0.0.9",
+            "runtime": "Deno 2.9.8 compiled"
+          },
+          "memoryRssMb": {
+            "median": 276.5,
+            "min": 276,
+            "max": 288,
+            "trials": 8,
+            "values": [
+              288,
+              277,
+              276,
+              277,
+              278,
+              276,
+              276,
+              276
+            ],
+            "unit": "MB RSS",
+            "vcpu": 2,
+            "commit": "0.0.9",
+            "runtime": "Deno 2.9.8 compiled"
+          },
+          "coldStartMs": {
+            "median": 423,
+            "min": 405,
+            "max": 992,
+            "trials": 8,
+            "values": [
+              992,
+              435,
+              412,
+              406,
+              453,
+              420,
+              426,
+              405
+            ],
+            "unit": "ms",
+            "vcpu": 2,
+            "commit": "0.0.9",
+            "runtime": "Deno 2.9.8 compiled"
+          },
+          "idleCpuPct": {
+            "median": 1.5,
+            "min": 1.4,
+            "max": 1.6,
+            "trials": 8,
+            "values": [
+              1.4,
+              1.6,
+              1.4,
+              1.6,
+              1.4,
+              1.4,
+              1.6,
+              1.6
+            ],
+            "unit": "% of 1 core",
+            "vcpu": 2,
+            "commit": "0.0.9",
+            "runtime": "Deno 2.9.8 compiled"
+          },
+          "activeCpuPct": {
+            "median": 136,
+            "min": 133.6,
+            "max": 139.2,
+            "trials": 5,
+            "values": [
+              139.2,
+              133.6,
+              138.2,
+              136,
+              135.8
+            ],
+            "unit": "% of 1 core",
+            "vcpu": 2,
+            "commit": "0.0.9",
+            "runtime": "Deno 2.9.8 compiled"
+          },
+          "parallel4": {
+            "allReadyMs": 1185,
+            "totalPssMb": 717,
+            "totalRssMb": 1097
+          }
+        },
+        {
+          "id": "webview-webkitgtk",
+          "label": "System WebView (WebKitGTK)",
+          "host": "Deno Desktop WebKitGTK",
+          "runtime": "Deno 2.9.8 + WebKitGTK 4.1",
+          "commit": "1e56cd6ec",
+          "primary": true,
+          "vcpu": 2,
+          "evidence": "confirmed",
+          "processCount": 3,
+          "memoryPssMb": {
+            "median": 353.5,
+            "min": 352,
+            "max": 379,
+            "trials": 8,
+            "values": [
+              379,
+              352,
+              354,
+              355,
+              353,
+              353,
+              354,
+              353
+            ],
+            "unit": "MB PSS",
+            "vcpu": 2,
+            "commit": "1e56cd6ec",
+            "runtime": "Deno 2.9.8 + WebKitGTK 4.1"
+          },
+          "memoryRssMb": {
+            "median": 461,
+            "min": 460,
+            "max": 482,
+            "trials": 8,
+            "values": [
+              482,
+              460,
+              461,
+              462,
+              460,
+              461,
+              461,
+              461
+            ],
+            "unit": "MB RSS",
+            "vcpu": 2,
+            "commit": "1e56cd6ec",
+            "runtime": "Deno 2.9.8 + WebKitGTK 4.1"
+          },
+          "coldStartMs": {
+            "median": 815,
+            "min": 788,
+            "max": 1394,
+            "trials": 8,
+            "values": [
+              1394,
+              813,
+              799,
+              788,
+              810,
+              826,
+              816,
+              827
+            ],
+            "unit": "ms",
+            "vcpu": 2,
+            "commit": "1e56cd6ec",
+            "runtime": "Deno 2.9.8 + WebKitGTK 4.1"
+          },
+          "idleCpuPct": {
+            "median": 0.2,
+            "min": 0.2,
+            "max": 0.6,
+            "trials": 8,
+            "values": [
+              0.2,
+              0.4,
+              0.2,
+              0.2,
+              0.6,
+              0.2,
+              0.4,
+              0.2
+            ],
+            "unit": "% of 1 core",
+            "vcpu": 2,
+            "commit": "1e56cd6ec",
+            "runtime": "Deno 2.9.8 + WebKitGTK 4.1"
+          },
+          "activeCpuPct": {
+            "median": 37.2,
+            "min": 36.8,
+            "max": 40.2,
+            "trials": 5,
+            "values": [
+              36.8,
+              37.2,
+              40.2,
+              37.8,
+              37.2
+            ],
+            "unit": "% of 1 core",
+            "vcpu": 2,
+            "commit": "1e56cd6ec",
+            "runtime": "Deno 2.9.8 + WebKitGTK 4.1"
+          },
+          "parallel4": {
+            "allReadyMs": 1973,
+            "totalPssMb": 1051,
+            "totalRssMb": 1853
+          }
+        },
+        {
+          "id": "cef-chromium",
+          "label": "Bundled Chromium (CEF)",
+          "host": "Deno Desktop CEF",
+          "runtime": "Deno 2.9.8 + Chromium CEF",
+          "commit": "1e56cd6ec",
+          "primary": true,
+          "vcpu": 2,
+          "evidence": "confirmed",
+          "processCount": 8,
+          "memoryPssMb": {
+            "median": 400,
+            "min": 393,
+            "max": 416,
+            "trials": 8,
+            "values": [
+              416,
+              405,
+              400,
+              395,
+              393,
+              400,
+              400,
+              405
+            ],
+            "unit": "MB PSS",
+            "vcpu": 2,
+            "commit": "1e56cd6ec",
+            "runtime": "Deno 2.9.8 + Chromium CEF"
+          },
+          "memoryRssMb": {
+            "median": 772,
+            "min": 761,
+            "max": 779,
+            "trials": 8,
+            "values": [
+              765,
+              779,
+              773,
+              761,
+              761,
+              771,
+              774,
+              775
+            ],
+            "unit": "MB RSS",
+            "vcpu": 2,
+            "commit": "1e56cd6ec",
+            "runtime": "Deno 2.9.8 + Chromium CEF"
+          },
+          "coldStartMs": {
+            "median": 844,
+            "min": 806,
+            "max": 1258,
+            "trials": 8,
+            "values": [
+              1258,
+              853,
+              806,
+              849,
+              828,
+              856,
+              821,
+              838
+            ],
+            "unit": "ms",
+            "vcpu": 2,
+            "commit": "1e56cd6ec",
+            "runtime": "Deno 2.9.8 + Chromium CEF"
+          },
+          "idleCpuPct": {
+            "median": 0.1,
+            "min": 0,
+            "max": 0.4,
+            "trials": 8,
+            "values": [
+              0.4,
+              0,
+              0.4,
+              0,
+              0,
+              0,
+              0.2,
+              0.2
+            ],
+            "unit": "% of 1 core",
+            "vcpu": 2,
+            "commit": "1e56cd6ec",
+            "runtime": "Deno 2.9.8 + Chromium CEF"
+          },
+          "activeCpuPct": {
+            "median": 16.4,
+            "min": 15.8,
+            "max": 17.4,
+            "trials": 5,
+            "values": [
+              17.4,
+              17.2,
+              15.8,
+              16.2,
+              16.4
+            ],
+            "unit": "% of 1 core",
+            "vcpu": 2,
+            "commit": "1e56cd6ec",
+            "runtime": "Deno 2.9.8 + Chromium CEF"
+          },
+          "parallel4": null
+        }
+      ]
+    }
+  }
+}

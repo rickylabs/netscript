@@ -4,7 +4,7 @@ import { formatThemeCode } from '@netscript/fresh-ui/theme';
 import { site } from '../../site.ts';
 import { FIRST_THEME, THEMES } from '../data/themes.ts';
 import { assetUrl, pageUrl } from '../links.ts';
-import { ChapterHead, Command, CommandTable, Kept, Picture, SchemeSwitch } from '../parts.tsx';
+import { ChapterHead, Command, Kept, Picture, SchemeSwitch } from '../parts.tsx';
 
 /** On a phone the names stand in three even lines. */
 const LAST_IN_LINE: readonly string[] = ['studio-cloud', 'cupertino'];
@@ -12,18 +12,17 @@ const LAST_IN_LINE: readonly string[] = ['studio-cloud', 'cupertino'];
 const codeOf = (theme: string): string => formatThemeCode({ theme, settings: {} });
 
 export function Interface(): JSX.Element {
-  const { components, blocks, themes } = site.landing.counts;
+  const { themes } = site.landing.counts;
   const code = codeOf(FIRST_THEME);
   const builder = pageUrl('/create/');
   return (
     <section class='sec' id='interface'>
       <div class='wrap'>
         <ChapterHead title='Interface'>
-          You don't have to build your own design system, tokens, components, widgets and charts.
-          There are {components} components and {blocks}{' '}
-          blocks. The ones you add are copied into your project, and you own them. Pick one of the
-          {' '}
-          {themes} themes, or build your own.
+          But what about the burden of building your own design system, with tokens, components,
+          widgets and charts? You need an external library like shadcn for that, right? Not with
+          NetScript. Pick one of {themes}{' '}
+          themes, and your pages, forms, charts and AI chat already look like one product.
         </ChapterHead>
       </div>
       <div class='themes'>
@@ -74,25 +73,6 @@ export function Interface(): JSX.Element {
         </div>
       </div>
       <div class='wrap'>
-        <CommandTable
-          caption='Commands for components'
-          rows={[
-            [
-              'deno install -gA -n netscript jsr:@netscript/cli',
-              'Installs the command line, once.',
-            ],
-            [
-              'netscript ui:add date-picker',
-              'Copies an item and the parts it needs into your app.',
-            ],
-            ['netscript ui:add button --diff', 'Shows what differs between your copy and ours.'],
-            [
-              'netscript ui:update',
-              "Updates the copies you haven't changed, and lists the ones you changed.",
-            ],
-            ['netscript ui:remove date-picker', 'Removes an item and its imports.'],
-          ]}
-        />
       </div>
     </section>
   );

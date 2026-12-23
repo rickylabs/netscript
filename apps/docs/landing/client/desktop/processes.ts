@@ -24,7 +24,10 @@ function pattern(processes: number): { far: number; angles: readonly number[] } 
 }
 
 /** The source of the figure. `time` runs from 0, where all processes are one body, to 1. */
-export function processes({ processes: count, memory }: WindowKind, time: number): string {
+export function processes(
+  { processes: count, memory }: Pick<WindowKind, 'processes' | 'memory'>,
+  time: number,
+): string {
   const { far, angles } = pattern(count);
   const r = RADIUS * Math.sqrt(memory / UNIT / count);
   const way = far * r * time;

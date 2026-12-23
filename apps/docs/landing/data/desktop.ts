@@ -1,4 +1,4 @@
-/** The desktop app: what its three lines of code do, and what a window costs. */
+/** The desktop app: what its three lines of code do. */
 
 /** Text next to a line of the sample, by the name of the line. */
 export const DESKTOP_LINES: Readonly<Record<string, string>> = {
@@ -7,15 +7,12 @@ export const DESKTOP_LINES: Readonly<Record<string, string>> = {
   render: 'Preact components, drawn on the GPU',
 };
 
+/** What a window with its service costs. */
 export interface WindowKind {
   readonly name: string;
   readonly processes: number;
-  /** Memory of the window and its service in MB. Memory that processes share counts once. */
+  /** Memory in MB. Memory that processes share counts once. */
   readonly memory: number;
+  /** Time in ms until the window shows its data. */
+  readonly start: number;
 }
-
-export const WINDOW_KINDS: readonly WindowKind[] = [
-  { name: 'Drawn on the GPU', processes: 1, memory: 282 },
-  { name: 'System web view', processes: 3, memory: 402 },
-  { name: 'Bundled Chromium', processes: 8, memory: 412 },
-];
