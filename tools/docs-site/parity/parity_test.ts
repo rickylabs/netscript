@@ -12,6 +12,7 @@ Deno.test('permitted additions cannot pay for missing files, including generated
       'explore/index.html',
       'other/index.md',
       'benchmarks/index.html',
+      'benchmarks/edition-1.json',
     ]),
     [
       'Missing /a.png',
