@@ -30,7 +30,7 @@ From `gh issue view 3075` and `gh issue view 3071`:
 
 - **`#2795` (plugin tables on Drizzle):** **CLOSED / MERGED** (RFC 0019 W5; all W0–W10 waves merged into `next` at `c6b638a6b`).
 - **`#881` (Better Auth plugin tables) & `#884` (organization and authorization contracts):** Still **OPEN**, and Epic `#3071` explicitly states under *Not in this epic*: `Organisations and roles as a framework feature (#884, #945)`.
-- **Precedent in existing starters:** `analytics` (`#3074`) defines its own Drizzle `workspaces`, `workspace_members`, and `workspace_invitations` tables inside `database/<engine>/spaces/app/schema.ts` alongside Better Auth's core `auth_users`, `auth_sessions`, `auth_accounts`, and `auth_verifications` tables. Following that exact pattern, `finance` defines its Drizzle RBAC tables (`roles`, `role_permissions`, `team_members`, `team_invitations`) inside `database/<engine>/spaces/app/schema.ts` for both `sqlite` and `postgres`.
+- **Precedent in existing starters:** `analytics` (`#3074`) defines its own Drizzle `workspaces`, `workspace_members`, and `workspace_invitations` tables inside `database/<engine>/spaces/app/schema.ts` alongside Better Auth's core `auth_users`, `auth_sessions`, `auth_accounts`, and `auth_verifications` tables. Following that exact pattern, `finance` defines its Drizzle RBAC tables (`organization_settings`, `roles`, `role_permissions`, `team_members`, `team_invitations`) inside `database/<engine>/spaces/app/schema.ts` for both `sqlite` and `postgres`.
 
 ## 3. Existing Starter Architecture & Touchpoints
 
@@ -43,55 +43,39 @@ Inspected all three existing Drizzle starters (`shop`, `assistant`, `analytics`)
 - **Starter file layout:**
   - `packages/cli/src/kernel/adapters/starters/<id>/{scaffold-<id>.ts,<id>-files.ts,database-schema.ts}`.
   - Shared helpers in `packages/cli/src/kernel/adapters/starters/shared/{database-space.ts,guides.ts,reports.ts,sign-in.ts,workspace.ts}` and `starter-project.ts`.
-  - Templates under `packages/cli/src/kernel/assets/starters/<id>/`, registered in `packages/cli/src/kernel/assets/manifest.ts` (`TEMPLATE_KEYS`), embedded into `packages/cli/src/kernel/assets/embedded.generated.ts` via `deno task gen:assets-barrel` (which dynamically imports `TEMPLATE_MANIFEST` from `manifest.ts`).
+  - Templates under `packages/cli/src/kernel/assets/starters/<id>/`, registered in `packages/cli/src/kernel/assets/manifest.ts` (`TEMPLATE_KEYS`), embedded into `packages/cli/src/kernel/assets/embedded.generated.ts` via `deno task gen:assets-barrel`.
 - **Drizzle space parity contract:**
   - `writeStarterAppSpace()` writes `schema.ts`, `dto.ts`, `migrations.generated.ts`, `snapshot.json`, `migrations/0001_init/migration.sql`, and `migrations/0001_init/snapshot.json` for both `sqlite` and `postgres`.
-  - `packages/cli/src/public/features/init/starter_test.ts` and `packages/cli/tests/starters/drizzle-starters-postgres_live_test.ts` verify:
-    - `inspectDrizzleWorkspace()` returns `ok: true, findings: []`.
-    - `runKit({ operation: 'generate', ... })` returns `status: 'no_changes'` on unmodified `schema.ts`.
-    - Exact table/column/PK/unique/index/FK parity between Drizzle `getTableConfig()` and live SQLite `PRAGMA` / live PostgreSQL 18 `pg_catalog`.
-    - Incremental `edit schema.ts -> db generate -> db migrate -> db check --live` and workspace `deno task db:generate` both pass.
-    - Idempotent double-run of `db seed` passes.
-    - `deno fmt --check .` passes inside `apps/<app>`.
-    - Every file under `starter/resources/` is referenced in `starter/setup.ts`.
-    - Service unit tests (`deno test -A --no-check --no-lock src/`) pass inside the generated `services/<id>/`.
-- **E2E & CI wiring:**
-  - `packages/cli/e2e/src/domain/cli-surface.ts`: `SCAFFOLD.*`, `SCAFFOLD_TITLE.*`, `EXPENSIVE_RUNTIME_SUITE_IDS`, `GATE.*`.
-  - `packages/cli/e2e/suites/scaffold/starter-suites.ts`: `createStarterSuite()` + per-starter suite factory.
-  - `packages/cli/e2e/src/presentation/cli/suites/registry.ts` and `packages/cli/e2e/tests/presentation/suite-registry_test.ts`.
-  - `packages/cli/e2e/src/application/gates/scaffold/showcase/probe-database.ts` + `probe-<starter>.ts` + `<starter>-database_test.ts.template`.
+  - `starter_test.ts` and `drizzle-starters-postgres_live_test.ts` verify `inspectDrizzleWorkspace()`, `runKit` `status === 'no_changes'`, exact `getTableConfig()` ↔ live SQLite/PG catalog parity, incremental `schema.ts -> db generate -> db migrate -> db check --live`, idempotent double `db seed`, `apps/<app>` `deno fmt --check .`, `starter/resources/` coverage, and generated `services/<id>` tests.
+- **E2E, Outbound Webhooks & CI wiring:**
+  - `packages/cli/e2e/src/domain/cli-surface.ts`, `packages/cli/e2e/suites/scaffold/starter-suites.ts`, `packages/cli/e2e/src/presentation/cli/suites/registry.ts`, `packages/cli/e2e/tests/presentation/suite-registry_test.ts`.
+  - `plugins/workers/src/adapter/resources/job/webhook-delivery.stub.ts`: canonical NetScript outbound webhook convention requires HTTPS, no embedded URL credentials, HMAC-SHA256 `v1=<hex>` over `${timestamp}.${deliveryId}.${body}`, `redirect: 'error'`, and `maxRetries: 0` on the worker job definition so one layer owns retries.
+  - `packages/cli/src/kernel/assets/starters/shared/service/adapters/mail.ts.template`: canonical `isLocalInstallation(env)` checks non-production (`NODE_ENV`/`DENO_ENV !== 'production'`, no `DENO_DEPLOYMENT_ID`) AND all `NETSCRIPT_CORS_ORIGINS` being exact loopback hosts.
   - `.github/workflows/e2e-cli.yml` (`scaffold-runtime-sqlite` runs `scaffold.showcase`, `scaffold.assistant` with `ASSISTANT_BROWSER=1`, and `scaffold.analytics`) and `.github/workflows/command-postgres.yml` (runs `drizzle-starters-postgres_live_test.ts` against live PG 18).
-  - `packages/cli/tests/starters/setup_test.ts`: validates idempotent SQLite resume and offline/online Postgres setup for all starters.
+  - `apps/docs/landing/data/start.ts` holds the Landing-lane starter list (owned separately by the Landing lane; deferred with handoff note).
 
-## 4. Empirical Verification Probes (Pre-Plan)
+## 4. Empirical Verification Probes (Pre-Plan & Pass-2 Re-Baseline)
 
 All probes were run read-only on `origin/next` (`c6b638a6b`):
 
-1. **Database-level `audit_logs` immutability triggers + Drizzle Kit parity:**
-   - Verified with `runKit` (`@netscript/database-drizzle/control-plane`), `normalizeGeneratedMigrationSql`, `buildSpaceSnapshotJson`, and `node:sqlite`:
-     - **SQLite:** Appending `CREATE TRIGGER \`app__audit_logs_no_update\` BEFORE UPDATE ... SELECT RAISE(ABORT, ...)` and `CREATE TRIGGER \`app__audit_logs_no_delete\` BEFORE DELETE ... SELECT RAISE(ABORT, ...)` to `0001_init/migration.sql` keeps `runKit` at `status: "no_changes"`, keeps `buildSpaceSnapshotJson` clean (`["app__audit_logs"]`), and blocks both `UPDATE` and `DELETE` at the SQLite engine level.
-     - **PostgreSQL:** Appending `CREATE OR REPLACE FUNCTION "app"."prevent_audit_log_mutation"()` + `CREATE TRIGGER "audit_logs_immutable" BEFORE UPDATE OR DELETE ON "app"."audit_logs"` keeps `runKit` at `status: "no_changes"` and keeps `buildSpaceSnapshotJson` clean (`["audit_logs"]`).
-   - Design consequence: `audit_logs` stores immutable actor snapshot fields (`actor_user_id`, `actor_name`, `actor_email`) with no `ON DELETE CASCADE` or `ON DELETE SET NULL` foreign keys, so deleting or modifying other records can never trigger a blocked cascade against `audit_logs`.
-2. **Better Auth `1.7.31` multi-provider sign-in on Drizzle SQLite:**
+1. **Database-level `audit_logs` immutability triggers + `expenses` self-approval `CHECK` constraint + Drizzle Kit parity:**
+   - Verified with `runKit`, `normalizeGeneratedMigrationSql`, `buildSpaceSnapshotJson`, and `node:sqlite`:
+     - **SQLite:** Appending `BEFORE UPDATE`, `BEFORE DELETE`, and `BEFORE INSERT` (when `NEW.id IS NOT NULL AND EXISTS (SELECT 1 FROM app__audit_logs WHERE id = NEW.id)`) triggers blocks `UPDATE`, `DELETE`, AND `INSERT OR REPLACE` while keeping `runKit` at `status: "no_changes"` and `buildSpaceSnapshotJson` clean (`["app__audit_logs"]`).
+     - **PostgreSQL:** Appending `app.prevent_audit_log_mutation()` + `BEFORE UPDATE OR DELETE` + `BEFORE TRUNCATE` triggers keeps `runKit` at `status: "no_changes"` and `buildSpaceSnapshotJson` clean (`["audit_logs"]`). (Live PG 18 execution will be proven in S4 via `drizzle-starters-postgres_live_test.ts`.)
+     - **Self-approval `CHECK`:** Drizzle `check('app__expenses_no_self_approval', sql\`${t.decidedById} IS NULL OR ${t.decidedById} <> ${t.submittedById}\`)` emits `CONSTRAINT "app__expenses_no_self_approval" CHECK("decided_by_id" IS NULL OR "decided_by_id" <> "submitted_by_id")`, keeps `runKit` at `status: "no_changes"`, blocks `('u1', 'u1')` with `CHECK constraint failed: app__expenses_no_self_approval`, and allows `('u1', 'u2')`.
+2. **Better Auth `1.7.31` multi-provider sign-in & `emailVerified` behavior:**
    - Verified live on `@netscript/auth-better-auth` + `@netscript/auth-better-auth/passwordless`:
-     - `emailAndPassword: { enabled: true }` (`/api/auth/sign-up/email`, `/api/auth/sign-in/email`),
-     - `createNetscriptEmailOtpPlugin` (`/api/auth/email-otp/send-verification-otp`, `/api/auth/sign-in/email-otp`),
-     - `createNetscriptMagicLinkPlugin` (`/api/auth/sign-in/magic-link`, `/api/auth/magic-link/verify?token=...`),
-     all return HTTP `200` with valid session cookies and resolve into **1 single `auth_users` record** (`owner@example.com`) sharing identical sessions and starter roles.
-   - Optional external OAuth providers (`GITHUB_CLIENT_ID`/`GITHUB_CLIENT_SECRET`, `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET`) can be registered conditionally in `socialProviders` with `account: { accountLinking: { enabled: true, trustedProviders: ['email-otp', 'google', 'github'] } }` without requiring any external credentials on first run.
-3. **Theme code & Fresh UI / Charts compliance:**
-   - `parseThemeCode('ns2_studio-ledger.primary-0f624c.gray-stone.ground-soft.body-ibm-plex-sans.heading-instrument-sans.number-font-ibm-plex-mono')` parses cleanly with zero errors.
-   - Available Fresh UI registry components verified in `packages/fresh-ui/registry.json`: default app exports (`Alert`, `Badge`, `Breadcrumb`, `Button`, `Card`, `Checkbox`, `DataTable`, `DetailLayout`, `EmptyState`, `FilterForm`, `FormField`, `IconButton`, `InlineNotice`, `Input`, `Label`, `PageHeader`, `Pagination`, `Panel`, `Progress`, `ResponsiveTable`, `SectionDivider`, `Select`, `Separator`, `SidebarShell`, `Skeleton`, `Spinner`, `StatsGrid`, `Switch`, `Textarea`, `SecretField`) plus optional installable items (`button-group`, `item`, `facts`, `stepper`, `action-bar`, `figure`, `price`, `toggle-group`).
-   - Available `@netscript/charts` components verified in `packages/charts/mod.ts`: `ChartScope`, `OverTime`, `Trend`, `Share`, `Goal`, `Ranking`, `Compare`, `Rows`.
-   - `lanes.md` Rule 3 ("Starter Check"): no copy of a registry component, no fixed colour/corner/font/text size outside `--ns-*` roles, and no hand-drawn charts.
-   - `lanes.md` Rule 5 ("Writing"): every user-facing string (README, labels, hints, empty/error states, `aria-label`, sample data) follows Doctrine Ch. 12 (`netscript-writing`, `deno task docs:copy`) and uses `Acme` / invented names (zero `Northwind`).
-4. **Sagas backend:**
-   - `shop/setup.ts.template` installs sagas with `--saga-store-backend kv`, which runs identically on both SQLite and PostgreSQL without requiring a PG-only saga migration space.
-5. **Playwright browser availability:**
-   - `/home/agent/.cache/ms-playwright` already contains `chromium-1260` / `chromium_headless_shell-1260`, and `.github/workflows/e2e-cli.yml` installs `tools/fresh-ui-browser` + Chromium before running starter E2E suites.
-6. **Doctrine baseline (`packages/cli`):**
-   - `deno run --allow-read .llm/tools/fitness/check-doctrine.ts --root packages/cli` currently reports `FAIL=0` with known baseline warnings:
-     - `src/kernel/assets/manifest.ts` is 536 lines (over 500 cap). Spreading `FINANCE_TEMPLATE_KEYS` from `src/kernel/assets/starters/finance/template-keys.ts` adds only 2 lines to `manifest.ts`.
-     - `src/kernel/assets/starters/*/app/lib` triggers `WARN AP-16/F-11`. Naming the finance template directory `src/kernel/assets/starters/finance/app/server/` (while rendering to `apps/<app>/lib/`) avoids adding any new `AP-16/F-11` warning.
-     - `e2e/src/application/gates/scaffold/showcase/` is at exactly 12 immediate children (cap 12). Grouping `*-database_test.ts.template` into `showcase/database/` keeps `showcase/` at 11 children (`<= 12`) and `showcase/database/` at 4 children (`<= 12`) while keeping `e2e/src/application/gates/scaffold/` unchanged at 97 children.
-     - `packages/cli/tests/starters/` has only 2 immediate children; placing finance starter tests under `packages/cli/tests/starters/finance/` avoids growing `packages/cli/tests/` (18 children).
+     - `emailAndPassword: { enabled: true }`, `createNetscriptEmailOtpPlugin`, and `createNetscriptMagicLinkPlugin` all share **1 single `auth_users` record** per email.
+     - **Critical Plan-Gate Pass 1 finding (`B2`) confirmed:** Better Auth `/api/auth/sign-up/email` creates users with `emailVerified: false`; on the first Email OTP or Magic Link sign-in, Better Auth's `revoke-unproven-account-access.mjs` deletes unverified credential accounts! Therefore `seed.ts` MUST mark seeded users `emailVerified: true` immediately after creation, and the full 4-step loop `password -> email code -> magic link -> password` MUST be tested end-to-end!
+     - `createNetscriptMagicLinkPlugin` `confirmInterstitial` requires an absolute origin (`https:` or loopback `http:`) and delivers `#token=...` in the URL fragment; `/sign-in/magic` therefore uses a tiny client island (`MagicLinkConfirm.tsx`) to read the fragment into a same-origin `POST` form.
+     - External OAuth is intentionally deferred (`B3`) so Better Auth never relies on `http://sign-in.internal` callbacks or unsafe `trustedProviders` email-verification bypasses.
+3. **Theme code, Fresh UI & Charts compliance:**
+   - `parseThemeCode('ns2_studio-ledger.primary-0f624c.gray-stone.ground-soft.body-ibm-plex-sans.heading-instrument-sans.number-font-ibm-plex-mono')` parses cleanly.
+   - `lanes.md` Rule 3: no copy of a registry component, no fixed colour/corner/font/text size outside `--ns-*` roles, and no custom chart SVGs (use `@netscript/charts`).
+   - `lanes.md` Rule 5: Doctrine Ch. 12 writing rules (`deno task docs:copy <file>`) + `Acme` / invented names (zero `Northwind`).
+4. **Sagas backend & Playwright:**
+   - `--saga-store-backend kv` matches `shop` and runs cleanly on both SQLite and PostgreSQL.
+   - `/home/agent/.cache/ms-playwright` already holds `chromium-1260` / `chromium_headless_shell-1260`.
+5. **Doctrine baseline (`packages/cli`):**
+   - `check-doctrine.ts --root packages/cli` reports `FAIL=0` at `c6b638a6b`.
+   - Keeping `template-keys.ts` separate, naming the helper template folder `app/server/`, placing service tests under `service/tests/` (so `service/application/` stays `<= 12` files), grouping `showcase/database/`, and placing finance CLI tests under `packages/cli/tests/starters/finance/` introduces **zero** new `F-1`, `F-11`, or `F-16` warnings.
