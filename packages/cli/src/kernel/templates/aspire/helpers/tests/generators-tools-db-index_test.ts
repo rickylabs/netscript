@@ -124,7 +124,7 @@ describe('generateRegisterTools', () => {
     );
     assertStringIncludes(
       output,
-      'const tool_0_workdir = resolvePrismaStudioWorkdir(appHostDir, config, "main");',
+      'const tool_0_workdir = resolveWorkspacePath(appHostDir, "tools/prisma-studio");',
     );
   });
 
@@ -153,14 +153,14 @@ describe('generateRegisterTools', () => {
     assertStringIncludes(output, '.waitFor(databaseResource)');
   });
 
-  it('should resolve Prisma Studio to the database workspace', () => {
+  it('should resolve tools to the tools/<name> workspace directory', () => {
     const output = generateRegisterTools({
       tools: { 'prisma-studio': fixtures.MINIMAL_TOOL },
     });
-    assertStringIncludes(output, 'function resolvePrismaStudioWorkdir(');
+    assert(!output.includes('resolvePrismaStudioWorkdir'));
     assertStringIncludes(
       output,
-      'return resolveWorkspacePath(appHostDir, `database/${toolEngineDir(databaseConfig.Engine)}`);',
+      'const tool_0_workdir = resolveWorkspacePath(appHostDir, "tools/prisma-studio");',
     );
   });
 

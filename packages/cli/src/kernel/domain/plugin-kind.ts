@@ -36,7 +36,7 @@ export type ScaffoldedPluginType = Extract<
 export type PluginInfrastructureDependency = 'kv' | 'db' | 'cache';
 
 /** Durable saga state backend emitted for saga plugin appsettings. */
-export type SagaStoreBackend = 'kv' | 'prisma';
+export type SagaStoreBackend = 'kv' | 'database';
 
 /** Maps Aspire registration categories to appsettings config sections. */
 export const PLUGIN_CONFIG_SECTION_MAP: Record<PluginCategory, PluginConfigSection> = {
@@ -134,6 +134,9 @@ export interface PluginScaffoldOptions {
 
   /** Whether this plugin should emit DB wiring and schema contribution files. */
   readonly requiresDb?: boolean;
+
+  /** Target Drizzle database engine for plugin DB space scaffolding (defaults to `'postgres'`). */
+  readonly dbEngine?: DbEngine;
 
   /** Whether to scaffold sample jobs, tasks, and sagas where relevant. */
   readonly includeSamples?: boolean;
@@ -248,12 +251,16 @@ export interface PluginDbDetectionResult {
   readonly needsProvisioning: boolean;
 }
 
-/** Result of copying a plugin schema contribution into the active DB schema tree. */
+/** Result of installing a plugin Drizzle database space file into the active DB workspace. */
 export interface PluginSchemaCopyResult {
-  /** Plugin-local source schema path. */
+  /** Plugin-local or package source file path. */
   readonly sourcePath: string;
-  /** Active Prisma schema contribution path in the root DB workspace. */
+  /** Installed Drizzle space file path in the root DB workspace. */
   readonly targetPath: string;
   /** Whether the target file was written (`false` means it already existed). */
   readonly written: boolean;
+  /** Installed Drizzle space identifier, when applicable. */
+  readonly spaceId?: string;
+  /** Target database engine for the installed space, when applicable. */
+  readonly engine?: DbEngine;
 }

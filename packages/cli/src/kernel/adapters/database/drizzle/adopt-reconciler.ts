@@ -34,6 +34,7 @@ import {
   generateDrizzleEngineMod,
   generateDrizzleMigrateScript,
   generateDrizzleSeedScript,
+  generateDrizzleSpacesRegistry,
 } from '../../../templates/drizzle/generate-drizzle-workspace.ts';
 
 export { buildSpaceReconciliationStatements } from './adopt-sql-builder.ts';
@@ -419,7 +420,8 @@ export async function performAdoptWorkspaceCutover(input: {
 
   if (primarySpaceDir === 'app') {
     const appDir = join(workspaceDir, 'spaces', 'app');
-    await Deno.mkdir(appDir, { recursive: true });
+    const initMigDir = join(appDir, 'migrations', '0001_init');
+    await Deno.mkdir(initMigDir, { recursive: true });
     const bundle = await generateDrizzleAppSpaceBundle({
       modelName: seedModelName,
     });
@@ -429,7 +431,16 @@ export async function performAdoptWorkspaceCutover(input: {
     await write(join(appDir, 'space.ts'), bundle.spaceTs);
     await write(join(appDir, 'migrations.generated.ts'), bundle.migrationsTs);
     await write(join(appDir, 'snapshot.json'), bundle.snapshotJson);
+    await write(join(initMigDir, 'migration.sql'), bundle.initSql);
+    await write(join(initMigDir, 'snapshot.json'), bundle.kitSnapshotJson);
   }
+
+  await write(
+    join(workspaceDir, 'spaces', 'registry.generated.ts'),
+    generateDrizzleSpacesRegistry([
+      { spaceId: primarySpaceDir, entryFile: 'space.ts', exportName: 'appSpace' },
+    ]),
+  );
 
   // Remove legacy `.prisma` schema files after Drizzle space files are committed.
   for (const fp of prismaFiles) {

@@ -61,7 +61,7 @@ export interface InitOptions {
   /** Database engine to scaffold. */
   readonly dbEngine?: DbEngineChoice;
 
-  /** Database driver family (`prisma` default; `drizzle` supported for PostgreSQL). */
+  /** Database driver family (`drizzle`). */
   readonly databaseDriver?: DatabaseDriver;
 
   /** Scaffold an example oRPC service. */
@@ -70,7 +70,7 @@ export interface InitOptions {
   /** Example service name. */
   readonly serviceName?: string;
 
-  /** Prisma domain model name override. */
+  /** Domain model name override. */
   readonly modelName?: string;
 
   /** Example service port. */
@@ -120,7 +120,7 @@ export interface ValidatedInitOptions extends
   /** Resolved database engine. */
   readonly dbEngine: DbEngineChoice;
 
-  /** Resolved database driver family (`prisma` default; `drizzle` for PostgreSQL). */
+  /** Resolved database driver family (`drizzle`). */
   readonly databaseDriver?: DatabaseDriver;
 
   /** Whether to scaffold a shared cache resource. */
@@ -135,7 +135,7 @@ export interface ValidatedInitOptions extends
   /** Resolved example service name. */
   readonly serviceName?: string;
 
-  /** Resolved Prisma domain model name. */
+  /** Resolved domain model name. */
   readonly modelName: string;
 
   /**
@@ -178,7 +178,7 @@ export interface WorkspaceDenoJsonOptions {
   /** Database engines selected for this scaffold. */
   readonly dbEngines?: readonly string[];
 
-  /** Database driver family for workspace import aliases (`prisma` default; `drizzle` for PostgreSQL). */
+  /** Database driver family for workspace import aliases (`drizzle`). */
   readonly databaseDriver?: DatabaseDriver;
 
   /** Whether the workspace omits Aspire orchestration. */

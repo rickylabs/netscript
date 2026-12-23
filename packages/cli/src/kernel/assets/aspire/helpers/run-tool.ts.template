@@ -219,18 +219,18 @@ function truncateUtf8(text: string, maxBytes: number): string {
 
 if (import.meta.main) {
   if (Deno.args[0] === '--request') {
-    const [, requestPath, taskSuffix] = Deno.args;
-    if (!requestPath || !taskSuffix) {
-      console.error('Tool runner request mode requires a request file and task suffix.');
+    const [, requestPath] = Deno.args;
+    if (!requestPath) {
+      console.error('Tool runner request mode requires a request file.');
       Deno.exit(2);
     }
     const request = parseOperationRequest(await Deno.readTextFile(requestPath));
-    const operation = request.NETSCRIPT_PRISMA_OPERATION;
+    const operation = request.NETSCRIPT_DB_OPERATION;
     if (!operation || !/^[a-z-]+$/.test(operation)) {
       console.error('Invalid NetScript database operation request.');
       Deno.exit(2);
     }
-    const taskOperation = request.NETSCRIPT_PRISMA_TASK_OPERATION ?? operation;
+    const taskOperation = request.NETSCRIPT_DB_TASK_OPERATION ?? operation;
     if (!/^[a-z-]+$/.test(taskOperation)) {
       console.error('Invalid NetScript database task operation request.');
       Deno.exit(2);
@@ -241,9 +241,7 @@ if (import.meta.main) {
       console.error('Tool runner request timeout must be a positive whole number.');
       Deno.exit(2);
     }
-    const taskName = request.NETSCRIPT_DB_DRIVER === 'drizzle'
-      ? `db:${taskOperation}`
-      : `db:${taskOperation}:${taskSuffix}`;
+    const taskName = `db:${taskOperation}`;
     const result = await runTool(taskName, {
       env: request,
       timeoutSeconds,

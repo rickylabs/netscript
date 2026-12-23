@@ -2,7 +2,7 @@
  * @module
  *
  * Generator for `.helpers/register-tools.mts` — registers development tools
- * (e.g., Prisma Studio) with the Aspire SDK builder via `addExecutable()`.
+ * with the Aspire SDK builder via `addExecutable()`.
  *
  * Tools are simple `deno task` wrappers and do NOT use `addDenoApp()`.
  * Each tool is registered as:
@@ -44,7 +44,6 @@ export function generateRegisterTools(options: RegisterToolsOptions): string {
     const id = `tool_${toolIndex}`;
     const taskName = entry.TaskName ?? name;
     const workdir = `${SCAFFOLD_DIRS.TOOLS}/${name}`;
-    const databaseKey = entry.Database ?? '';
 
     const lines: string[] = [];
     lines.push(`  // --- tool ${toolIndex} ---`);
@@ -53,17 +52,9 @@ export function generateRegisterTools(options: RegisterToolsOptions): string {
     lines.push(`  if (config.Tools[${JSON.stringify(name)}]?.Enabled !== false) {`);
 
     // Resolve working directory
-    if (name === 'prisma-studio') {
-      lines.push(
-        `    const ${id}_workdir = resolvePrismaStudioWorkdir(appHostDir, config, ${
-          JSON.stringify(databaseKey)
-        });`,
-      );
-    } else {
-      lines.push(
-        `    const ${id}_workdir = resolveWorkspacePath(appHostDir, ${JSON.stringify(workdir)});`,
-      );
-    }
+    lines.push(
+      `    const ${id}_workdir = resolveWorkspacePath(appHostDir, ${JSON.stringify(workdir)});`,
+    );
 
     lines.push(
       `    const ${id}_errorFile = resolveToolErrorFile(${id}_workdir, ${JSON.stringify(name)});`,
@@ -110,7 +101,5 @@ export function generateRegisterTools(options: RegisterToolsOptions): string {
     __slot4__: String(
       registrationBlocks.length > 0 ? registrationBlocks.join('\n\n') : '  // No tools configured',
     ),
-    __slot5__: String(SCAFFOLD_DIRS.TOOLS),
-    __slot6__: String(SCAFFOLD_DIRS.TOOLS),
   });
 }

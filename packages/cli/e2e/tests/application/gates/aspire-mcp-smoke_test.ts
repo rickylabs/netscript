@@ -10,9 +10,15 @@ import {
   type AspireMcpSmokeDependencies,
   type AspireMcpSmokeReceipt,
   type AspireMcpTransport,
+  createAspireMcpSmokeGate,
   diffAspireMcpTools,
   runAspireMcpSmoke,
 } from '../../../src/application/gates/scaffold/aspire-mcp-smoke.ts';
+import { parseConsoleLogsText } from '../../../src/application/gates/scaffold/aspire-mcp/stdio-transport.ts';
+import {
+  emptyOrNotFound,
+  logCount,
+} from '../../../src/application/gates/scaffold/aspire-mcp/evidence.ts';
 
 interface RecordedFixture {
   readonly initialize: { readonly serverInfo: { readonly name: string; readonly version: string } };
@@ -536,4 +542,43 @@ Deno.test('recorded 17.0.0 static fixture is the ratified 15-tool baseline', () 
   );
   assert(fixture.tools.includes('wait_for_resources'));
   assertEquals(fixture.tools.includes('get_integration_docs'), false);
+});
+
+Deno.test('createAspireMcpSmokeGate targets main resource across both postgres and sqlite suites', () => {
+  const gate = createAspireMcpSmokeGate();
+  for (const database of ['postgres', 'sqlite'] as const) {
+    const argv = gate.command({
+      project: {
+        repoRoot: '/repo',
+        projectRoot: '/tmp/demo',
+        appHost: '/tmp/demo/aspire/apphost.mts',
+      },
+      request: {
+        suiteId: `scaffold.runtime.${database}`,
+        options: { database, projectName: 'demo' },
+      },
+    } as never);
+    assertEquals(argv[10], 'main');
+  }
+});
+
+Deno.test('parseConsoleLogsText unwraps Aspire 17.0.2 fenced console log responses cleanly', () => {
+  const empty = parseConsoleLogsText(
+    'Returned 0 console logs.\n\n# CONSOLE LOGS\n\n```plaintext\n\n```',
+    false,
+  );
+  assertEquals(empty.lines, []);
+  assertEquals(emptyOrNotFound(empty), true);
+
+  const nonEmpty = parseConsoleLogsText(
+    'Returned 2 console logs.\n\n# CONSOLE LOGS\n\n```plaintext\nserver listening on :3000\nhealth ok\n```',
+    false,
+  );
+  assertEquals(nonEmpty.lines, ['server listening on :3000', 'health ok']);
+  assertEquals(logCount(nonEmpty), 2);
+  assertEquals(emptyOrNotFound(nonEmpty), false);
+
+  const missing = parseConsoleLogsText("Resource 'main-cli' was not found.", false);
+  assertEquals(missing.notFound, true);
+  assertEquals(emptyOrNotFound(missing), true);
 });

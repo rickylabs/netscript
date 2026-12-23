@@ -23,7 +23,7 @@ import {
 } from './compile-profiles.ts';
 import { bundleTarget } from './compile-bundler.ts';
 import { compileTarget } from './compile-runner.ts';
-import { resolveTargetWorkerIncludes, scanPrismaWasmEngines } from './compile-worker-includes.ts';
+import { resolveTargetWorkerIncludes } from './compile-worker-includes.ts';
 import {
   buildContainerDenoRunArgs,
   buildLinuxContainerRuntimeConfig,
@@ -177,8 +177,6 @@ console.log(JSON.stringify(reply));
     assertEquals(result.bundled, true);
     assertEquals(result.profile, 'linux-container');
     assertEquals(result.v8Flags, ['--max-old-space-size=2048']);
-    assertEquals(result.wasmEngines, ['postgresql']);
-    assertEquals(scanPrismaWasmEngines('query_compiler_fast_build_postgresql'), ['postgresql']);
     assertEquals(target.include, undefined);
     assert(result.includedPaths?.includes('services/orders/src/worker.ts'));
 

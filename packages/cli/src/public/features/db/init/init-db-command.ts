@@ -1,4 +1,4 @@
-import type { CliffyCommand } from "../../../../kernel/presentation/command-types.ts";
+import type { CliffyCommand } from '../../../../kernel/presentation/command-types.ts';
 /**
  * @module public/features/db/init/init-db-command
  */
@@ -12,7 +12,6 @@ import {
   runDbOperation,
 } from '../operations/db-operation-command.ts';
 
-
 /** Public `db init` command owner. */
 export class InitDbCommand extends CliCommand<CliffyCommand> {
   readonly id = 'public.db.init';
@@ -24,7 +23,7 @@ export class InitDbCommand extends CliCommand<CliffyCommand> {
   define(): CliffyCommand {
     return new Command()
       .name('init')
-      .description('Create and apply the initial Prisma migration')
+      .description('Apply pending Drizzle migrations and initialize the database')
       .option('--db <target:string>', 'Database target (config key, database name, or "all")')
       .option('--project-root <path:string>', 'Project root directory')
       .option('--name <name:string>', 'Initial migration name', { default: 'init' })

@@ -4,9 +4,6 @@
  * Auto-discovers declared Web Worker and `ServeOptions.cluster` worker
  * entrypoints from compile targets so `compileTarget()` automatically populates
  * `target.include` before invoking `deno compile --include ...`.
- *
- * Also inspects bundled JS outputs to verify bundle-first single-engine Prisma
- * WASM tree-shaking (`@prisma/client` query compiler engines).
  */
 
 import { parse as parseJsonc } from '@std/jsonc';
@@ -40,9 +37,6 @@ const IMPORT_STATEMENT_STOP_KEYWORDS = new Set([
   'import',
   'export',
 ]);
-
-const PRISMA_WASM_ENGINE_PATTERN =
-  /query_compiler_(?:bg|fast_build)_?(postgresql|mysql|sqlite|sqlserver|cockroachdb)\b/gi;
 
 interface ImportReference {
   readonly specifier: string;
@@ -2843,17 +2837,4 @@ export async function resolveTargetWorkerIncludes(
   }
 
   return discovered;
-}
-
-/**
- * Inspect bundled JavaScript output for Prisma WASM engine identifiers so
- * bundle-first builds can verify single-engine tree-shaking cleanly.
- */
-export function scanPrismaWasmEngines(bundleContent: string): string[] {
-  const found = new Set<string>();
-  const fresh = new RegExp(PRISMA_WASM_ENGINE_PATTERN.source, PRISMA_WASM_ENGINE_PATTERN.flags);
-  for (const match of bundleContent.matchAll(fresh)) {
-    found.add(match[1].toLowerCase());
-  }
-  return [...found].sort();
 }

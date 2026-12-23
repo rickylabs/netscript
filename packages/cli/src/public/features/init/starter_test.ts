@@ -385,7 +385,10 @@ Deno.test('a starter fixes its service, database, and Drizzle driver and rejects
   for (
     const [invalid, message] of [
       [{ noAspire: true }, 'Remove --no-aspire'],
-      [{ databaseDriver: 'prisma' }, 'uses Drizzle. Remove --database-driver prisma.'],
+      [
+        { databaseDriver: 'prisma' as unknown as 'drizzle' },
+        'uses Drizzle. Remove --database-driver prisma.',
+      ],
       [{ dbEngine: 'none' }, '--db sqlite or --db postgres'],
       [{ dbEngine: 'mysql' }, '--db sqlite or --db postgres'],
       [{ serviceName: 'orders' }, 'uses the service "shop"'],

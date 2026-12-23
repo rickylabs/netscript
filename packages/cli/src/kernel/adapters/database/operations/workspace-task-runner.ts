@@ -1,10 +1,10 @@
 /**
  * @module infra/database/workspace-task-runner
  *
- * Runs database operations directly through the generated database workspace
- * tasks, for projects scaffolded without an Aspire AppHost (`init --no-aspire`).
- * The connection comes from the caller's environment (`<KEY>_URI` or
- * `DATABASE_URL`), exactly as the workspace's `prisma.config.ts` resolves it.
+ * Runs database operations directly through the generated Drizzle database
+ * workspace tasks, for projects scaffolded without an Aspire AppHost
+ * (`init --no-aspire`). The connection comes from the caller's environment
+ * (`<KEY>_URI` or `DATABASE_URL`).
  */
 
 import { join } from '@std/path';
@@ -20,8 +20,8 @@ import type {
 } from '../../../domain/db-engine.ts';
 import type { FileSystemPort } from '../../../ports/file-system-port.ts';
 import { outputText } from '../../../presentation/output/default-output.ts';
-import { databaseUrlEnvKey } from '../../../templates/database/generate-prisma-config.ts';
-import { buildDbTaskEnv } from './operation-runner-helpers.ts';
+import { drizzleTargetEnvKey } from '../../../templates/drizzle/generate-drizzle-config.ts';
+import { buildDbTaskEnv, resolveDrizzleTaskOperation } from './operation-runner-helpers.ts';
 
 /** Spawns `deno task <name>` with inherited stdio and returns its exit code. */
 export type DenoTaskSpawner = (
@@ -30,26 +30,24 @@ export type DenoTaskSpawner = (
 ) => Promise<number>;
 
 /**
- * Select the task operation the AppHost would run for the same request, so a
- * project behaves identically with and without Aspire: `migrate` without a
- * migration name applies pending migrations (`deploy`).
+ * Select the generated Drizzle workspace task operation for a CLI request.
  */
 export function resolveDbTaskOperation(
   operation: DbOperation,
-  migrationName?: string,
+  _migrationName?: string,
 ): DbOperation {
-  return operation === 'migrate' && !migrationName ? 'deploy' : operation;
+  return resolveDrizzleTaskOperation(operation) as DbOperation;
 }
 
 /** Options controlling direct database-workspace execution. */
 export interface DbWorkspaceTaskRunnerOptions {
-  /** Run Prisma `validate`/`generate` offline without requiring an AppHost or live DB URL. */
+  /** Run offline Drizzle `validate`/`check`/`generate` without requiring an AppHost or live DB URL. */
   readonly offline?: boolean;
   /** Optional ambient environment snapshot (defaults to `Deno.env.toObject()`). */
   readonly baseEnv?: Readonly<Record<string, string | undefined>>;
 }
 
-/** Synthesize a syntactically valid non-routable placeholder URL for offline Prisma `validate`/`generate`. */
+/** Synthesize a syntactically valid non-routable placeholder URL for offline checks. */
 export function offlinePlaceholderDatabaseUrl(engine: DbEngine): string {
   switch (engine) {
     case 'postgres':
@@ -64,7 +62,7 @@ export function offlinePlaceholderDatabaseUrl(engine: DbEngine): string {
   }
 }
 
-/** Executes database operations as `deno task db:<operation>:<engine>` in each database workspace. */
+/** Executes database operations as `deno task db:<operation>` in each database workspace. */
 export class DbWorkspaceTaskRunner implements DbOperationExecutor {
   constructor(
     private readonly fs: FileSystemPort,
@@ -91,7 +89,7 @@ export class DbWorkspaceTaskRunner implements DbOperationExecutor {
     database: DiscoveredDatabase,
   ): Promise<number> {
     const operation = resolveDbTaskOperation(request.operation, request.migrationName);
-    const task = `db:${operation}:${database.engine}`;
+    const task = `db:${operation}`;
     const workdir = join(request.projectRoot, database.workspaceDir);
     await this.assertTaskExists(workdir, database, task);
 
@@ -107,10 +105,14 @@ export class DbWorkspaceTaskRunner implements DbOperationExecutor {
       database.configKey,
       request.migrationName,
       request.interactive,
+      request.spaceId,
     );
-    if (this.options.offline && (operation === 'validate' || operation === 'generate')) {
+    if (
+      this.options.offline &&
+      (operation === 'validate' || operation === 'generate' || operation === 'check')
+    ) {
       const ambient = this.options.baseEnv ?? Deno.env.toObject();
-      const key = databaseUrlEnvKey(database.configKey);
+      const key = drizzleTargetEnvKey(database.configKey);
       if (!ambient[key] && !ambient['DATABASE_URL']) {
         const placeholder = offlinePlaceholderDatabaseUrl(database.engine);
         env[key] = placeholder;
@@ -145,7 +147,7 @@ export class DbWorkspaceTaskRunner implements DbOperationExecutor {
         `and ${workspaceDir}/${SCAFFOLD_FILES.DENO_JSON} does not define that task. ` +
         `Restore the generated database workspace tasks, then run ` +
         `'deno task --cwd ${workspaceDir} ${task}' with ${
-          databaseUrlEnvKey(database.configKey)
+          drizzleTargetEnvKey(database.configKey)
         } or DATABASE_URL set.`,
       { workspaceDir, task },
     );

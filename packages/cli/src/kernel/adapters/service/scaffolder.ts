@@ -60,7 +60,7 @@ export class ServiceScaffolder {
     const entityName = toKebabCase(
       options.hasDatabase ? (options.modelName ?? options.serviceName) : options.serviceName,
     );
-    const isDrizzleDb = Boolean(options.hasDatabase && options.databaseDriver === 'drizzle');
+    const isDrizzleDb = Boolean(options.hasDatabase);
     const authTemplate = serviceAuthTemplate();
     const templateVars = {
       entityName,
@@ -105,7 +105,7 @@ export class ServiceScaffolder {
       );
     } else {
       await this.writeRendered(
-        options.hasDatabase ? TEMPLATE_KEYS.serviceMain : TEMPLATE_KEYS.serviceMainMemory,
+        TEMPLATE_KEYS.serviceMainMemory,
         join(srcDir, SCAFFOLD_FILES.MAIN),
         templateVars,
         options.force,
@@ -138,19 +138,12 @@ export class ServiceScaffolder {
       filesSkipped,
     );
 
-    const layers: readonly [string, TemplateKey][] = options.hasDatabase
-      ? isDrizzleDb
-        ? [
-          [`domain/${entityName}.ts`, TEMPLATE_KEYS.serviceDomainEntity],
-          [`application/${entityName}.ts`, TEMPLATE_KEYS.serviceApplicationEntity],
-          [`domain/${entityName}_test.ts`, TEMPLATE_KEYS.serviceDomainEntityTest],
-        ]
-        : [
-          [`domain/${entityName}.ts`, TEMPLATE_KEYS.serviceDomainEntity],
-          [`application/${entityName}.ts`, TEMPLATE_KEYS.serviceApplicationEntity],
-          [`adapters/prisma-${entityName}-repository.ts`, TEMPLATE_KEYS.servicePrismaRepository],
-          [`domain/${entityName}_test.ts`, TEMPLATE_KEYS.serviceDomainEntityTest],
-        ]
+    const layers: readonly [string, TemplateKey][] = isDrizzleDb
+      ? [
+        [`domain/${entityName}.ts`, TEMPLATE_KEYS.serviceDomainEntity],
+        [`application/${entityName}.ts`, TEMPLATE_KEYS.serviceApplicationEntity],
+        [`domain/${entityName}_test.ts`, TEMPLATE_KEYS.serviceDomainEntityTest],
+      ]
       : [
         [`domain/${entityName}.ts`, TEMPLATE_KEYS.serviceDomainEntityMemory],
         [`application/${entityName}.ts`, TEMPLATE_KEYS.serviceApplicationEntityMemory],

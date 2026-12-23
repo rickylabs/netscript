@@ -10,7 +10,7 @@ import {
   type PluginScaffoldOptions,
   type PluginScaffoldResult,
 } from '../../domain/plugin-kind.ts';
-import { PluginKindRegistry } from '../../application/registries/plugin-kind-registry.ts';
+import type { PluginKindRegistry } from '../../application/registries/plugin-kind-registry.ts';
 import { DEFAULT_TEMPLATE_REGISTRY } from '../../application/registries/template-registry.ts';
 import { USER_PORT_RANGE } from '../../constants/port-ranges.ts';
 import { SCAFFOLD_DIRS } from '../../constants/scaffold/scaffold-dirs.ts';
@@ -22,6 +22,7 @@ import type { ScaffoldResult } from '../../domain/core-types.ts';
 import {
   generatePluginContracts,
   generatePluginDbSchema,
+  generatePluginDbSchemaFile,
   generatePluginDenoJson,
   generatePluginMod,
   generatePluginProcessorEntrypoint,
@@ -75,13 +76,11 @@ export class PluginScaffolder {
         usedPorts,
       );
     usedPorts.add(port);
-    const servicePort = provider.category === 'plugin'
-      ? port
-      : allocateScaffoldDefaultPort(
-        options.projectName,
-        `plugin:${options.pluginName}:api`,
-        usedPorts,
-      );
+    const servicePort = provider.category === 'plugin' ? port : allocateScaffoldDefaultPort(
+      options.projectName,
+      `plugin:${options.pluginName}:api`,
+      usedPorts,
+    );
     const serviceEntrypoint = provider.defaultServiceEntrypoint;
     const requiresDb = options.requiresDb ?? provider.defaultRequiresDb;
     const includeSamples = options.includeSamples ?? true;
@@ -163,9 +162,20 @@ export class PluginScaffolder {
       filesSkipped,
     );
     if (requiresDb) {
+      const dbSchemaOptions = {
+        pluginName: options.pluginName,
+        engine: options.dbEngine,
+      };
       await this.writeGenerated(
-        join(databaseDir, 'schema.prisma'),
-        generatePluginDbSchema({ pluginName: options.pluginName }),
+        join(databaseDir, 'schema.ts'),
+        generatePluginDbSchemaFile(dbSchemaOptions),
+        options.force,
+        filesCreated,
+        filesSkipped,
+      );
+      await this.writeGenerated(
+        join(databaseDir, 'space.ts'),
+        generatePluginDbSchema(dbSchemaOptions),
         options.force,
         filesCreated,
         filesSkipped,

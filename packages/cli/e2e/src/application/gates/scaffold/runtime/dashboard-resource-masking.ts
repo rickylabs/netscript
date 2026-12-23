@@ -1,28 +1,16 @@
-/** Live #2259 Postgres proof helpers: Prisma Studio DB query and Dashboard detail masking. */
+/** Live #2259 Postgres proof helpers: Aspire Dashboard detail masking. */
 
 import { assertNoSecretBytes } from './credential-secret-surfaces.ts';
 import { waitForEvaluation, withHeadlessChrome } from './probe-island-hydration.ts';
 
-export const PRISMA_STUDIO_DEFAULT_URL = 'http://127.0.0.1:5555';
-export const PRISMA_STUDIO_READ_SQL =
-  'SELECT current_database() AS database_name, name FROM "User" WHERE name = \'Seed User\' LIMIT 1';
-const STUDIO_RETRY_TIMEOUT_MS = 20_000;
-const STUDIO_RETRY_DELAY_MS = 500;
-
 /** Options parameterizing Dashboard masking verification by logical database target. */
 export interface DashboardMaskingOptions {
-  /** Logical database config key (defaults to `'postgres'`, resolving `POSTGRES_URI` / `MAIN_URI`). */
+  /** Logical database config key (defaults to `'main'`, resolving `MAIN_URI` / `POSTGRES_URI`). */
   readonly target?: string;
 }
 
 function targetUriEnvKey(target: string): string {
   return `${target.replace(/[^a-z0-9]+/gi, '_').replace(/^_+|_+$/g, '').toUpperCase()}_URI`;
-}
-
-export interface PrismaStudioReadReceipt {
-  readonly url: string;
-  readonly databaseName: string;
-  readonly sampledRecordName: string;
 }
 
 export interface DashboardEnvironmentRow {
@@ -39,112 +27,8 @@ export interface DashboardResourceDetailObservation {
 }
 
 export interface DashboardMaskingTarget {
-  readonly label: 'users' | 'prisma-studio';
+  readonly label: 'users';
   readonly resourceName: string;
-}
-
-/** Execute a read-only SQL query through Prisma Studio's `/bff` endpoint against the expected seeded Postgres database. */
-export async function assertPrismaStudioDatabaseRead(
-  baseUrl: string = PRISMA_STUDIO_DEFAULT_URL,
-  secrets: readonly string[],
-  options: {
-    readonly expectedDatabaseName: string;
-    readonly fetchImpl?: typeof fetch;
-    readonly timeoutMs?: number;
-    readonly delayMs?: number;
-  },
-): Promise<PrismaStudioReadReceipt> {
-  if (!options.expectedDatabaseName.trim()) {
-    throw new Error('assertPrismaStudioDatabaseRead requires a non-empty expectedDatabaseName');
-  }
-  const fetchImpl = options.fetchImpl ?? fetch;
-  const timeoutMs = options.timeoutMs ?? STUDIO_RETRY_TIMEOUT_MS;
-  const delayMs = options.delayMs ?? STUDIO_RETRY_DELAY_MS;
-  const endpoint = new URL('/bff', baseUrl);
-  const startedAt = Date.now();
-  let lastTransientError = 'no attempt recorded';
-
-  while (true) {
-    let response: Response;
-    try {
-      response = await fetchImpl(endpoint, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
-          procedure: 'query',
-          query: { sql: PRISMA_STUDIO_READ_SQL, parameters: [] },
-        }),
-      });
-    } catch (error) {
-      lastTransientError = error instanceof Error ? error.message : String(error);
-      if (Date.now() - startedAt >= timeoutMs) {
-        throw new Error(
-          `prisma-studio /bff query failed at ${endpoint.origin}: ${lastTransientError}`,
-        );
-      }
-      if (delayMs > 0) await sleep(delayMs);
-      continue;
-    }
-
-    const rawText = await response.text();
-    assertNoSecretBytes('prisma-studio bff', rawText, secrets);
-    if (!response.ok) {
-      if (response.status >= 500 && Date.now() - startedAt < timeoutMs) {
-        lastTransientError = `HTTP ${response.status}`;
-        if (delayMs > 0) await sleep(delayMs);
-        continue;
-      }
-      throw new Error(`prisma-studio /bff returned HTTP ${response.status}`);
-    }
-
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(rawText);
-    } catch {
-      throw new Error('prisma-studio /bff returned invalid JSON');
-    }
-    if (!Array.isArray(parsed) || parsed.length === 0) {
-      throw new Error('prisma-studio /bff response omitted query tuple [error, rows]');
-    }
-    if (parsed[0] != null) {
-      const sqlError = isRecord(parsed[0]) && typeof parsed[0].message === 'string'
-        ? parsed[0].message
-        : 'query failed';
-      if (Date.now() - startedAt < timeoutMs && /connect|timeout|econnrefused/i.test(sqlError)) {
-        lastTransientError = sqlError;
-        if (delayMs > 0) await sleep(delayMs);
-        continue;
-      }
-      throw new Error(`prisma-studio /bff SQL error: ${sqlError}`);
-    }
-    if (parsed.length < 2) {
-      throw new Error('prisma-studio /bff response omitted query rows');
-    }
-
-    const rows = parsed[1];
-    if (!Array.isArray(rows) || rows.length === 0) {
-      throw new Error('prisma-studio /bff returned zero rows for seeded User query');
-    }
-    const first = rows[0];
-    if (!isRecord(first)) throw new Error('prisma-studio /bff first row is not an object');
-    const databaseName = typeof first.database_name === 'string' ? first.database_name.trim() : '';
-    const sampledRecordName = typeof first.name === 'string' ? first.name : '';
-    if (!databaseName || sampledRecordName !== 'Seed User') {
-      throw new Error(
-        `prisma-studio /bff returned unexpected row: db=${JSON.stringify(databaseName)} name=${
-          JSON.stringify(sampledRecordName)
-        }`,
-      );
-    }
-    if (databaseName !== options.expectedDatabaseName) {
-      throw new Error(
-        `prisma-studio /bff connected to unexpected database ${
-          JSON.stringify(databaseName)
-        } (expected ${JSON.stringify(options.expectedDatabaseName)})`,
-      );
-    }
-    return { url: endpoint.origin, databaseName, sampledRecordName };
-  }
 }
 
 /** Validate a rendered Aspire Dashboard resource detail page shows masked connection fields with zero secrets. */
@@ -154,7 +38,7 @@ export function verifyDashboardResourceDetailObservation(
   secrets: readonly string[],
   options: DashboardMaskingOptions = {},
 ): readonly string[] {
-  const uriEnvKey = targetUriEnvKey(options.target ?? 'postgres');
+  const uriEnvKey = targetUriEnvKey(options.target ?? 'main');
   const requiredEnvNames = ['DATABASE_URL', uriEnvKey] as const;
   assertNoSecretBytes(
     `aspire dashboard resource (${expectedResourceName}) html`,
@@ -238,7 +122,7 @@ export async function assertDashboardResourceDetailsMasked(
   options: DashboardMaskingOptions = {},
 ): Promise<readonly string[]> {
   if (targets.length === 0) throw new Error('at least one dashboard masking target is required');
-  const uriEnvKey = targetUriEnvKey(options.target ?? 'postgres');
+  const uriEnvKey = targetUriEnvKey(options.target ?? 'main');
   const parsed = new URL(dashboardUrl);
   const loginToken = parsed.searchParams.get('t');
 
@@ -350,12 +234,4 @@ export async function assertDashboardResourceDetailsMasked(
     }
     return verifiedResources;
   });
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
 }

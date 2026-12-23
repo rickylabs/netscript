@@ -20,8 +20,8 @@ import { listenerReadinessExpectation } from './runtime/listener-readiness-gates
 export const ASPIRE_RESTORE_ATTEMPT_TIMEOUT_MS = 180_000;
 export const ASPIRE_RESTORE_MAX_RETRIES = 2;
 
-function runtimeWaitGate(resource: AspireResource): GateDefinition {
-  const listenerExpectation = listenerReadinessExpectation(resource);
+function runtimeWaitGate(resource: AspireResource, database: DatabaseEngine): GateDefinition {
+  const listenerExpectation = listenerReadinessExpectation(resource, database);
   return commandGate(
     `runtime.wait.${resource}`,
     listenerExpectation ? `Assert ${resource} listener health` : `Assert ${resource} convergence`,
@@ -59,7 +59,7 @@ function runtimeAppWaitGate(): GateDefinition {
 /** Failure ceiling supplied to the event follower, never an Aspire polling cadence. */
 function runtimeConvergenceTimeoutSeconds(database: DatabaseEngine): number {
   const timeoutSeconds = runtimeResources(database).reduce((maximum, resource) => {
-    const expectation = listenerReadinessExpectation(resource);
+    const expectation = listenerReadinessExpectation(resource, database);
     return expectation ? Math.max(maximum, expectation.timeoutSeconds) : maximum;
   }, 0);
   if (!Number.isSafeInteger(timeoutSeconds) || timeoutSeconds <= 0) {
@@ -215,7 +215,7 @@ export function createRuntimeGates(
         context.project.appHost,
         context.project.projectRoot,
         join(dirname(context.project.appHost), 'aspire.config.json'),
-        database,
+        ASPIRE_RESOURCE.MAIN,
       ],
     ),
     commandGate(
@@ -254,7 +254,7 @@ export function createRuntimeGates(
         String(runtimeConvergenceTimeoutSeconds(database)),
       ],
     ),
-    ...runtimeResources(database).map(runtimeWaitGate),
+    ...runtimeResources(database).map((resource) => runtimeWaitGate(resource, database)),
     runtimeAppWaitGate(),
   ];
 }
@@ -275,11 +275,9 @@ function databaseRuntimeResources(
 ): readonly AspireResource[] {
   switch (database) {
     case DATABASE.POSTGRES:
-      return [ASPIRE_RESOURCE.POSTGRES];
     case DATABASE.MYSQL:
-      return [ASPIRE_RESOURCE.MYSQL];
     case DATABASE.MSSQL:
-      return [ASPIRE_RESOURCE.MSSQL];
+      return [ASPIRE_RESOURCE.MAIN];
     case DATABASE.SQLITE:
       return [];
   }
@@ -353,8 +351,9 @@ export function createResourceCommandGate(): GateDefinition {
       '--',
       context.project.appHost,
       context.project.projectRoot,
-      context.request.options.database,
+      ASPIRE_RESOURCE.MAIN,
       `${context.project.repoRoot}/.llm/tmp/gate-receipts/${context.request.suiteId}/runtime.resource-command.json`,
+      context.request.options.database,
     ],
   );
   if (gate.kind !== 'command') throw new Error('resource-command must be a command gate');

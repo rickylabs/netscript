@@ -39,9 +39,7 @@ export class AddDbCommand extends ScaffoldCommand<CliffyCommand> {
       .option('--name <key:string>', 'Config key for the database')
       .option(
         '--database-driver <driver:string>',
-        `Database driver (${
-          DB_DRIVERS.join(' | ')
-        }; drizzle supports postgres, mysql, mssql, sqlite, turso)`,
+        `Database driver (${DB_DRIVERS.join(' | ')})`,
       )
       .option('--project-root <path:string>', 'Project root directory')
       .option('--force', 'Overwrite existing database workspace files', { default: false })
@@ -52,6 +50,11 @@ export class AddDbCommand extends ScaffoldCommand<CliffyCommand> {
         });
         await DEFAULT_TEMPLATE_REGISTRY.hydrate();
         const rawDriver = options.databaseDriver?.toLowerCase();
+        if (rawDriver === 'prisma') {
+          throw new Error(
+            'Prisma scaffolding has been removed. NetScript scaffolds Drizzle ORM v1 by default; use `netscript db adopt` to migrate an existing Prisma database.',
+          );
+        }
         if (rawDriver !== undefined && !(DB_DRIVERS as readonly string[]).includes(rawDriver)) {
           throw new Error(`--database-driver must be one of: ${DB_DRIVERS.join(', ')}`);
         }

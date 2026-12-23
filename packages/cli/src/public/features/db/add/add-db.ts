@@ -45,9 +45,9 @@ async function executeAddDb(
   request: AddDbInput,
   dependencies: AddDbDependencies,
 ): Promise<AddDbResult> {
+  await assertNativeDenoAppHost(dependencies.fs, request.projectRoot);
   const registry = dependencies.registry ?? new DbEngineRegistry();
   const plan = await planDbAdd(request, { fs: dependencies.fs, registry });
-  await assertNativeDenoAppHost(dependencies.fs, plan.projectRoot);
   const provider = registry.get(plan.engine);
   const scaffold = await renderDbWorkspace(plan, dependencies);
 
@@ -61,6 +61,7 @@ async function executeAddDb(
     plan.projectRoot,
     provider.dirName,
   );
+  await dependencies.workspaceMutator.regenerateDatabaseFacade(plan.projectRoot);
   await dependencies.workspaceMutator.regenerateAspireConfig(plan.projectRoot);
   const appHostHelpers = await dependencies.workspaceMutator.regenerateAppHostHelpers(
     plan.projectRoot,

@@ -2,88 +2,9 @@ import { copy } from 'jsr:@std/fs@1/copy';
 import { fromFileUrl, join } from '@std/path';
 
 const DATABASE_ZOD_ALIAS = '@database/zod';
-const ROOT_ZOD_TARGET = './database/postgres/schema/.generated/zod/crud.ts';
-const CONTRACTS_ZOD_TARGET = '../database/postgres/schema/.generated/zod/crud.ts';
+const ROOT_ZOD_TARGET = './database/postgres/spaces/app/dto.ts';
+const CONTRACTS_ZOD_TARGET = '../database/postgres/spaces/app/dto.ts';
 const REPO_CONFIG = fromFileUrl(new URL('../../../deno.json', import.meta.url));
-
-const PRODUCT_MODEL = `import { z } from 'zod';
-
-export const ProductSchema = z.object({
-  id: z.number().int().positive(),
-  name: z.string().min(1),
-  warehouseId: z.number().int().positive(),
-  internalCost: z.number().nonnegative(),
-  deletedAt: z.date().nullable(),
-});
-`;
-
-const PRODUCT_CREATE_INPUT = `import { z } from 'zod';
-
-export const ProductInputSchema = z.object({
-  name: z.string().min(1),
-  warehouseId: z.number().int().positive(),
-  internalCost: z.number().nonnegative(),
-});
-`;
-
-const PRODUCT_UPDATE_INPUT = `import { z } from 'zod';
-
-export const ProductUpdateInputObjectZodSchema = z.object({
-  name: z.string().min(1).optional(),
-  warehouseId: z.number().int().positive().optional(),
-  internalCost: z.number().nonnegative().optional(),
-  deletedAt: z.date().nullable().optional(),
-});
-`;
-
-const WAREHOUSE_MODEL = `import { z } from 'zod';
-
-export const WarehouseSchema = z.object({
-  id: z.number().int().positive(),
-  name: z.string().min(1),
-  internalRegionCode: z.string().min(1),
-});
-`;
-
-const WAREHOUSE_CREATE_INPUT = `import { z } from 'zod';
-
-export const WarehouseInputSchema = z.object({
-  name: z.string().min(1),
-  internalRegionCode: z.string().min(1),
-});
-`;
-
-const WAREHOUSE_UPDATE_INPUT = `import { z } from 'zod';
-
-export const WarehouseUpdateInputObjectZodSchema = z.object({
-  name: z.string().min(1).optional(),
-  internalRegionCode: z.string().min(1).optional(),
-});
-`;
-
-const USER_MODEL = `import { z } from 'zod';
-
-export const UserSchema = z.object({
-  id: z.number().int().positive(),
-  name: z.string().min(1),
-  createdAt: z.date(),
-  updatedAt: z.date(),
-});
-`;
-
-const USER_CREATE_INPUT = `import { z } from 'zod';
-
-export const UserInputSchema = z.object({
-  name: z.string().min(1),
-});
-`;
-
-const USER_UPDATE_INPUT = `import { z } from 'zod';
-
-export const UserUpdateInputObjectZodSchema = z.object({
-  name: z.string().min(1).optional(),
-});
-`;
 
 /**
  * Contract-derivation snippets shared verbatim with the documentation pages.
@@ -180,11 +101,6 @@ function sourceUrl(path: string): string {
 
 function scaffoldProbeSource(): string {
   return `import { join } from 'jsr:@std/path@1';
-import { writeCrudZodBarrel } from ${
-    JSON.stringify(
-      sourceUrl('../../../packages/database/scripts/fix-zod-imports.ts'),
-    )
-  };
 import { Scaffolder } from ${
     JSON.stringify(
       sourceUrl('../../../packages/cli/src/kernel/adapters/scaffold/scaffolder.ts'),
@@ -256,42 +172,60 @@ await scaffoldRoot(context, options);
 await scaffoldContracts(context, options);
 
 const databaseRoot = join(root, 'database', 'postgres');
-const zodOutputDir = join(databaseRoot, 'schema', '.generated', 'zod');
-const modelsDir = join(zodOutputDir, 'schemas', 'models');
-const inputsDir = join(zodOutputDir, 'schemas', 'variants', 'input');
-const objectsDir = join(zodOutputDir, 'schemas', 'objects');
-await Promise.all([
-  Deno.mkdir(modelsDir, { recursive: true }),
-  Deno.mkdir(inputsDir, { recursive: true }),
-  Deno.mkdir(objectsDir, { recursive: true }),
-]);
-await Promise.all([
-  Deno.writeTextFile(join(modelsDir, 'Product.schema.ts'), ${JSON.stringify(PRODUCT_MODEL)}),
-  Deno.writeTextFile(join(inputsDir, 'Product.input.ts'), ${JSON.stringify(PRODUCT_CREATE_INPUT)}),
-  Deno.writeTextFile(join(objectsDir, 'ProductUpdateInput.schema.ts'), ${
-    JSON.stringify(PRODUCT_UPDATE_INPUT)
-  }),
-  Deno.writeTextFile(join(modelsDir, 'Warehouse.schema.ts'), ${JSON.stringify(WAREHOUSE_MODEL)}),
-  Deno.writeTextFile(join(inputsDir, 'Warehouse.input.ts'), ${
-    JSON.stringify(WAREHOUSE_CREATE_INPUT)
-  }),
-  Deno.writeTextFile(join(objectsDir, 'WarehouseUpdateInput.schema.ts'), ${
-    JSON.stringify(WAREHOUSE_UPDATE_INPUT)
-  }),
-  Deno.writeTextFile(join(modelsDir, 'User.schema.ts'), ${JSON.stringify(USER_MODEL)}),
-  Deno.writeTextFile(join(inputsDir, 'User.input.ts'), ${JSON.stringify(USER_CREATE_INPUT)}),
-  Deno.writeTextFile(join(objectsDir, 'UserUpdateInput.schema.ts'), ${
-    JSON.stringify(USER_UPDATE_INPUT)
-  }),
-]);
-await writeCrudZodBarrel({ zodOutputDir, modelName: 'Product' });
+const appSpaceDir = join(databaseRoot, 'spaces', 'app');
+await Deno.mkdir(appSpaceDir, { recursive: true });
+await Deno.writeTextFile(
+  join(appSpaceDir, 'dto.ts'),
+  ${
+    JSON.stringify(
+      [
+        "import { z } from 'zod';",
+        '',
+        'export const ProductSchema = z.object({',
+        '  id: z.number().int().positive(),',
+        '  name: z.string().min(1),',
+        '  warehouseId: z.number().int().positive(),',
+        '  internalCost: z.number().nonnegative(),',
+        '  deletedAt: z.date().nullable(),',
+        '});',
+        '',
+        'export const ProductCreateInput = z.object({',
+        '  name: z.string().min(1),',
+        '  warehouseId: z.number().int().positive(),',
+        '  internalCost: z.number().nonnegative(),',
+        '});',
+        '',
+        'export const ProductUpdateInput = z.object({',
+        '  name: z.string().min(1).optional(),',
+        '  warehouseId: z.number().int().positive().optional(),',
+        '  internalCost: z.number().nonnegative().optional(),',
+        '  deletedAt: z.date().nullable().optional(),',
+        '});',
+        '',
+        'export const WarehouseSchema = z.object({',
+        '  id: z.number().int().positive(),',
+        '  name: z.string().min(1),',
+        '  internalRegionCode: z.string().min(1),',
+        '});',
+        '',
+        'export const UserSchema = z.object({',
+        '  id: z.number().int().positive(),',
+        '  name: z.string().min(1),',
+        '  createdAt: z.date(),',
+        '  updatedAt: z.date(),',
+        '});',
+        '',
+      ].join('\n'),
+    )
+  },
+);
 await Deno.writeTextFile(
   join(databaseRoot, 'deno.json'),
   JSON.stringify({
     name: '@docs/database-postgres',
     version: '0.0.0',
     exports: './mod.ts',
-    imports: { zod: 'npm:zod@^4.3.6' },
+    imports: { zod: 'npm:zod@^4.6.7' },
   }, null, 2) + '\\n',
 );
 await Deno.writeTextFile(join(databaseRoot, 'mod.ts'), 'export {};\\n');
@@ -356,7 +290,7 @@ function checkFailure(label: string, output: Deno.CommandOutput): Error {
 
 async function moveAlias(configPath: string, target: string): Promise<void> {
   const config = JSON.parse(await Deno.readTextFile(configPath));
-  config.imports[DATABASE_ZOD_ALIAS] = target.replace('crud.ts', 'moved.ts');
+  config.imports[DATABASE_ZOD_ALIAS] = target.replace('dto.ts', 'moved.ts');
   await Deno.writeTextFile(configPath, JSON.stringify(config, null, 2) + '\n');
 }
 
@@ -391,7 +325,7 @@ export async function checkDocsContractDerivation(
     }
 
     const databaseRoot = join(root, 'database', 'postgres');
-    const zodOutputDir = join(databaseRoot, 'schema', '.generated', 'zod');
+    const dtoPath = join(databaseRoot, 'spaces', 'app', 'dto.ts');
     await Deno.writeTextFile(join(root, 'root-import-check.ts'), ROOT_ALIAS_CONSUMER);
     await Deno.writeTextFile(
       join(root, 'contracts', 'versions', 'v1', 'products.contract.ts'),
@@ -415,11 +349,10 @@ export async function checkDocsContractDerivation(
     } else if (negative === 'contracts-alias') {
       await moveAlias(contractsConfigPath, CONTRACTS_ZOD_TARGET);
     } else if (negative === 'barrel-export') {
-      const barrelPath = join(zodOutputDir, 'crud.ts');
-      const barrel = await Deno.readTextFile(barrelPath);
+      const barrel = await Deno.readTextFile(dtoPath);
       await Deno.writeTextFile(
-        barrelPath,
-        barrel.replace('ProductInputSchema as ProductCreateInput', 'ProductInputSchema'),
+        dtoPath,
+        barrel.replace('export const ProductCreateInput =', 'const ProductCreateInput ='),
       );
     }
 

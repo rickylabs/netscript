@@ -879,7 +879,7 @@ describe('generateRegisterInfrastructure', () => {
     assert(!explicit.includes('databaseStartupMigrators.set("main"'));
     assert(!explicit.includes('.withPgWeb('));
 
-    const legacy = generateRegisterInfrastructure({
+    const autoOff = generateRegisterInfrastructure({
       databases: {
         postgres: {
           Enabled: true,
@@ -887,14 +887,14 @@ describe('generateRegisterInfrastructure', () => {
           Mode: 'Container',
           Persistent: false,
           AutoMigrate: 'off',
+          Studio: 'none',
         },
       },
       caches: {},
       primaryDatabase: 'postgres',
-      hasLegacyPrismaStudio: true,
     });
-    assert(!legacy.includes('db-migrate-postgres'));
-    assert(!legacy.includes('.withPgWeb('));
+    assert(!autoOff.includes('db-migrate-postgres'));
+    assert(!autoOff.includes('.withPgWeb('));
   });
 
   it('emits RoleScoped runtime refExpr for MySQL and SQL Server containers without PgWeb or CDC', () => {

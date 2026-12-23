@@ -462,18 +462,27 @@ async function createFixture(
   const registry = new PluginKindRegistry();
   const pluginPath = fromFileUrl(new URL(`../../../../../../../plugins/${kind}`, import.meta.url));
   const resolved = await resolveLocalPluginDescriptor(pluginPath, registry, fs);
-  const schemaBytes = kind === 'workers'
-    ? await Deno.readFile(join(pluginPath, 'database/workers.prisma'))
-    : new Uint8Array();
-  const digest = await crypto.subtle.digest('SHA-256', schemaBytes);
-  const checksum = 'sha256-' +
-    Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
+  const spaceFileBytes = new Map<string, Uint8Array>();
+  const versionFiles: Record<string, string> = {};
+  if (kind === 'workers') {
+    for (
+      const fileName of ['dto.ts', 'migrations.generated.ts', 'schema.ts', 'space.generated.ts']
+    ) {
+      const bytes = await Deno.readFile(join(pluginPath, 'database/postgres', fileName));
+      const digest = await crypto.subtle.digest('SHA-256', bytes);
+      const checksum = 'sha256-' +
+        Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
+      const rel = `database/postgres/${fileName}`;
+      spaceFileBytes.set(rel, bytes);
+      versionFiles[`/${rel}`] = checksum;
+    }
+  }
   const descriptor = kind === 'workers'
     ? {
       ...resolved.descriptor,
       versionMetadata: {
         ...resolved.descriptor.versionMetadata,
-        files: { '/database/workers.prisma': checksum },
+        files: versionFiles,
       },
     }
     : resolved.descriptor;
@@ -521,7 +530,14 @@ async function createFixture(
       pluginValidator: {
         validate: () => Promise.resolve({ ok: true, descriptor }),
       },
-      packageFileFetcher: { fetchFile: () => Promise.resolve(schemaBytes) },
+      packageFileFetcher: {
+        fetchFile: (url) => {
+          for (const [rel, bytes] of spaceFileBytes) {
+            if (url.endsWith(`/${rel}`)) return Promise.resolve(bytes);
+          }
+          return Promise.resolve(new Uint8Array());
+        },
+      },
       processRunner: {
         exec: async (_command, args, options) => {
           if (args.some((arg) => arg.endsWith('/scaffold'))) {

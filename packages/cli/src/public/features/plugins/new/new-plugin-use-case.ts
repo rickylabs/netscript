@@ -219,7 +219,10 @@ function buildConnectorArtifacts(
       `${root}/scaffold.runtime.json`,
       `${JSON.stringify(scaffoldRuntimeJson(descriptor), null, 2)}\n`,
     ),
-    textArtifact(`${root}/database/${descriptor.name}.prisma`, connectorPrismaSource(descriptor)),
+    textArtifact(
+      `${root}/database/postgres/space.ts`,
+      connectorDrizzleSpaceSource(descriptor),
+    ),
     textArtifact(`${root}/scaffolding/${descriptor.name}.stub.ts`, connectorStubSource(descriptor)),
     textArtifact(
       `${root}/scaffolding/${descriptor.name}-scaffolder.ts`,
@@ -325,7 +328,7 @@ function connectorDenoJson(
         'contracts/**/*.ts',
         'services/**/*.ts',
         'scaffolding/**/*.ts',
-        'database/**/*.prisma',
+        'database/**/*.ts',
       ],
       exclude: ['**/*_test.ts', '**/*.test.ts', '**/test_utils/**'],
     },
@@ -631,9 +634,11 @@ function connectorVerifySource(descriptor: NewPluginDescriptor): string {
   ].join('\n');
 }
 
-function connectorPrismaSource(descriptor: NewPluginDescriptor): string {
+function connectorDrizzleSpaceSource(descriptor: NewPluginDescriptor): string {
+  const spaceId = `ns_${descriptor.name.replace(/[^a-z0-9]+/gi, '_')}`;
   return [
-    `// Optional ${descriptor.name} plugin schema extension.`,
+    `// Optional ${descriptor.name} plugin Drizzle database space (${spaceId}).`,
+    `export const ${descriptor.camelName}SpaceId = '${spaceId}' as const;`,
     '',
   ].join('\n');
 }

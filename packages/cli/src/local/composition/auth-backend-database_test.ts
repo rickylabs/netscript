@@ -65,7 +65,7 @@ async function settings(root: string) {
   return JSON.parse(await Deno.readTextFile(join(root, 'appsettings.json'))).NetScript;
 }
 
-async function prismaFiles(root: string): Promise<string[]> {
+async function spaceFiles(root: string): Promise<string[]> {
   const files: string[] = [];
   for await (
     const entry of walk(root, {
@@ -73,7 +73,7 @@ async function prismaFiles(root: string): Promise<string[]> {
       skip: [/node_modules/, /\/packages\//],
     })
   ) {
-    if (entry.path.endsWith('.prisma')) files.push(entry.path);
+    if (entry.path.replaceAll('\\', '/').includes('/spaces/')) files.push(entry.path);
   }
   return files;
 }
@@ -83,7 +83,7 @@ async function assertKvInstall(root: string): Promise<void> {
   assertEquals(config.Databases, {});
   assertEquals(config.Plugins.auth.RequiresDb, false);
   assertEquals(config.Plugins.auth.Environment.NETSCRIPT_AUTH_BACKEND, 'kv-oauth');
-  assertEquals(await prismaFiles(root), []);
+  assertEquals(await spaceFiles(root), []);
   const metadata = JSON.parse(await Deno.readTextFile(join(root, 'auth/scaffold.plugin.json')));
   assertEquals(metadata.capabilities.hasDatabaseMigrations, false);
   assertEquals(metadata.provider.defaultRequiresDb, false);
@@ -94,7 +94,7 @@ async function assertKvInstall(root: string): Promise<void> {
   const diagnosis = await run(['plugin', 'doctor', '--project-root', root]);
   assertStringIncludes(diagnosis, 'Configured module exports manifest');
   assertFalse(diagnosis.includes('\terror\t'), diagnosis);
-  assertEquals(await prismaFiles(root), []);
+  assertEquals(await spaceFiles(root), []);
 }
 
 Deno.test('kv-oauth installs on a DB-free consumer and generate/doctor stay clean', async () => {
@@ -135,12 +135,14 @@ Deno.test('better-auth preserves four tables and switching to KV adds no schema 
     const sqlConfig = await settings(root);
     assertEquals(sqlConfig.Plugins.auth.RequiresDb, true);
     assertEquals(sqlConfig.Plugins.auth.Environment.NETSCRIPT_AUTH_BACKEND, 'better-auth');
-    assertEquals(Object.keys(sqlConfig.Databases), ['postgres']);
-    const fragments = await prismaFiles(root);
-    const authSchema = fragments.find((path) => path.endsWith('/auth/auth.prisma'));
+    assertEquals(Object.keys(sqlConfig.Databases), ['main']);
+    const fragments = await spaceFiles(root);
+    const authSchema = fragments.find((path) =>
+      path.replaceAll('\\', '/').endsWith('/spaces/ns_auth/schema.ts')
+    );
     assert(authSchema !== undefined);
     const before = await Deno.readTextFile(authSchema);
-    for (const table of AUTH_TABLES) assertStringIncludes(before, `@@map("${table}")`);
+    for (const table of AUTH_TABLES) assertStringIncludes(before, `'${table}'`);
 
     await run(['plugin', 'install', 'auth', '--name', 'auth', '--project-root', root, '--force'], {
       backend: 'kv-oauth',
@@ -152,12 +154,16 @@ Deno.test('better-auth preserves four tables and switching to KV adds no schema 
     assertEquals(await Deno.readTextFile(authSchema), before);
 
     // An existing SQL app must not gain auth tables for KV. Remove only the proven test-owned
-    // auth fragment and reinstall once more to prove it is not re-contributed.
-    await Deno.remove(authSchema);
+    // auth space and reinstall once more to prove it is not re-contributed.
+    await Deno.remove(join(root, 'database/postgres/spaces/ns_auth'), { recursive: true });
     await run(['plugin', 'install', 'auth', '--name', 'auth', '--project-root', root, '--force'], {
       backend: 'kv-oauth',
     });
-    assertFalse((await prismaFiles(root)).some((path) => path.endsWith('/auth/auth.prisma')));
+    assertFalse(
+      (await spaceFiles(root)).some((path) =>
+        path.replaceAll('\\', '/').includes('/spaces/ns_auth/')
+      ),
+    );
     await run(['generate', 'plugins', '--project-root', root]);
     await run(['generate', 'runtime-schemas', '--project-root', root]);
   });
@@ -187,21 +193,40 @@ for (const publicInstall of [false, true]) {
         '--local-path',
         join(REPO, 'plugins/workers'),
       ], { public: publicInstall });
-      // Ordinary local packages keep their scaffold-owned SQL selection. Reading every
-      // database file from their source package injects PostgreSQL types into SQLite.
-      const result = await new Deno.Command(Deno.execPath(), {
-        args: ['task', 'db:generate'],
+      // Ordinary local packages keep their dialect-matched Drizzle space selection
+      // (SQLite space, never PostgreSQL DDL) and migrate + check cleanly on SQLite.
+      const dbEnv = { DATABASE_URL: 'file:./sqlite.db', SQLITE_URI: 'file:./sqlite.db' };
+      const migrate = await new Deno.Command(Deno.execPath(), {
+        args: ['task', 'db:migrate'],
         cwd: join(root, 'database/sqlite'),
-        env: { DATABASE_URL: 'file:./sqlite.db', SQLITE_URI: 'file:./sqlite.db' },
+        env: dbEnv,
         stdout: 'piped',
         stderr: 'piped',
       }).output();
-      const output = new TextDecoder().decode(result.stdout) +
-        new TextDecoder().decode(result.stderr);
-      assertEquals(result.code, 0, output);
-      assertFalse(
-        (await prismaFiles(root)).some((path) => path.endsWith('/workers/workers.prisma')),
+      assertEquals(
+        migrate.code,
+        0,
+        new TextDecoder().decode(migrate.stdout) + new TextDecoder().decode(migrate.stderr),
       );
+      const check = await new Deno.Command(Deno.execPath(), {
+        args: ['task', 'db:check'],
+        cwd: join(root, 'database/sqlite'),
+        env: dbEnv,
+        stdout: 'piped',
+        stderr: 'piped',
+      }).output();
+      assertEquals(
+        check.code,
+        0,
+        new TextDecoder().decode(check.stdout) + new TextDecoder().decode(check.stderr),
+      );
+      const workersSchema = (await spaceFiles(root)).find((path) =>
+        path.replaceAll('\\', '/').endsWith('/spaces/ns_workers/schema.ts')
+      );
+      assert(workersSchema !== undefined);
+      const workersSource = await Deno.readTextFile(workersSchema);
+      assertStringIncludes(workersSource, 'drizzle-orm/sqlite-core');
+      assertFalse(workersSource.includes('drizzle-orm/pg-core'));
     }, { public: publicInstall, db: 'sqlite' });
   });
 }

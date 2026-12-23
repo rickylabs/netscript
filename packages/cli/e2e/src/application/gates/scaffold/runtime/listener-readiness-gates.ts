@@ -36,7 +36,7 @@ export interface ListenerFaultExpectation extends ListenerReadinessExpectation {
 
 /** Build the listener readiness expectation for any configured PostgreSQL target key (e.g. `main`). */
 export function postgresTargetListenerExpectation(
-  target: string = ASPIRE_RESOURCE.POSTGRES,
+  target: string = ASPIRE_RESOURCE.MAIN,
 ): ListenerReadinessExpectation {
   return {
     resource: target,
@@ -48,8 +48,17 @@ export function postgresTargetListenerExpectation(
 /** Resolve the named custom health report attached to a runtime backing service. */
 export function listenerReadinessExpectation(
   resource: AspireResource,
+  database?: DatabaseEngine,
 ): ListenerReadinessExpectation | undefined {
   switch (resource) {
+    case ASPIRE_RESOURCE.MAIN:
+      return {
+        resource,
+        healthCheckKey: `${resource}_listener`,
+        timeoutSeconds: database === DATABASE.MSSQL
+          ? MSSQL_LISTENER_FAILURE_CEILING_SECONDS
+          : DEFAULT_LISTENER_FAILURE_CEILING_SECONDS,
+      };
     case ASPIRE_RESOURCE.POSTGRES:
     case ASPIRE_RESOURCE.MYSQL:
       return {
@@ -131,9 +140,9 @@ export function listenerFaultExpectations(
   switch (database) {
     case DATABASE.POSTGRES:
       return [{
-        resource: ASPIRE_RESOURCE.POSTGRES,
+        resource: ASPIRE_RESOURCE.MAIN,
         healthCheckKey: TEST_ONLY_POSTGRES_HEALTH_KEY,
-        realHealthCheckKey: 'postgres_listener',
+        realHealthCheckKey: 'main_listener',
         controllerListener: 'postgres',
         timeoutSeconds: DEFAULT_LISTENER_FAILURE_CEILING_SECONDS,
       }, garnet];

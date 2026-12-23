@@ -9,7 +9,7 @@ import { installGeneratedProbe } from './install-generated-probe.ts';
 
 const EVIDENCE_MARKER = '__NETSCRIPT_SERVICE_CLIENT_EVIDENCE__';
 const PROBE_FILE = '__service_client_e2e_probe.ts';
-const GENERATED_ZOD_CRUD_SUFFIX = '/schema/.generated/zod/crud.ts';
+const GENERATED_DTO_SUFFIX = '/spaces/app/dto.ts';
 const INPUT_DERIVATION_MODULE_URL =
   new URL('./service-client-input-probe.ts', import.meta.url).href;
 
@@ -238,20 +238,20 @@ export async function probeGeneratedServiceClients(
   }
 }
 
-/** Require the real database-codegen output before importing a generated service contract. */
+/** Require the real database DTO output before importing a generated service contract. */
 export async function assertGeneratedServiceSchemaReady(projectRoot: string): Promise<string> {
   const databaseRoot = join(projectRoot, 'database');
   try {
     for await (const path of walkFiles(databaseRoot)) {
       const normalized = path.replaceAll('\\', '/');
-      if (normalized.endsWith(GENERATED_ZOD_CRUD_SUFFIX)) return path;
+      if (normalized.endsWith(GENERATED_DTO_SUFFIX)) return path;
     }
   } catch (error) {
     if (!(error instanceof Deno.errors.NotFound)) throw error;
   }
   throw new Error(
-    `generated service contracts require database codegen before the client probe; expected ${
-      join(databaseRoot, '<engine>', 'schema', '.generated', 'zod', 'crud.ts')
+    `generated service contracts require database schema DTOs before the client probe; expected ${
+      join(databaseRoot, '<engine>', 'spaces', 'app', 'dto.ts')
     }`,
   );
 }

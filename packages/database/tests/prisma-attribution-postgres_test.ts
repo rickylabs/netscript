@@ -1,14 +1,12 @@
 import { assertEquals } from '@std/assert';
 import { fromFileUrl } from '@std/path';
-import { prepareLockedFixture } from '../../../../../../.llm/tools/testing/locked-fixture.ts';
-import { postgresProvider } from '../../adapters/database/providers/postgres.provider.ts';
-import { generateDatabaseDenoJson } from './generate-db-deno-json.ts';
-import workspace from '../../../../../../deno.json' with { type: 'json' };
+import { prepareLockedFixture } from '../../../.llm/tools/testing/locked-fixture.ts';
+import workspace from '../../../deno.json' with { type: 'json' };
 
-const databasePackage = new URL('../../../../../database/', import.meta.url);
+const databasePackage = new URL('../', import.meta.url);
 
 Deno.test({
-  name: 'concurrent requests keep their own SQL spans on the scaffolded Prisma client',
+  name: 'concurrent requests keep their own SQL spans on the Prisma client',
   ignore: !Deno.env.get('COMMAND_POSTGRES_SOCKET'),
   async fn() {
     const fixture = fromFileUrl(new URL('tests/fixtures/command-store/', databasePackage));
@@ -24,13 +22,6 @@ Deno.test({
       return output;
     }
     try {
-      // Take the Prisma ranges from the CLI output, so a scaffold upgrade moves this test too.
-      const { imports: scaffold }: { imports: Record<string, string> } = JSON.parse(
-        generateDatabaseDenoJson(postgresProvider, {
-          projectName: 'attribution',
-          importMode: 'jsr',
-        }),
-      );
       const config = temp + '/deno.json';
       await Deno.writeTextFile(
         config,
@@ -41,16 +32,15 @@ Deno.test({
               workspace.catalog['@opentelemetry/api'],
             '@opentelemetry/context-async-hooks': 'npm:@opentelemetry/context-async-hooks@^3.2.0',
             '@opentelemetry/sdk-trace': 'npm:@opentelemetry/sdk-trace@^3.2.0',
-            '@prisma/instrumentation-contract': scaffold['@prisma/instrumentation-contract'],
-            '@prisma/client': scaffold['@prisma/client'],
-            '@prisma/adapter-pg': scaffold['@prisma/adapter-pg'],
-            prisma: scaffold.prisma,
+            '@prisma/instrumentation-contract': 'npm:@prisma/instrumentation-contract@^7.10.1',
+            '@prisma/client': 'npm:@prisma/client@^7.10.1',
+            '@prisma/adapter-pg': 'npm:@prisma/adapter-pg@^7.10.1',
+            prisma: 'npm:prisma@7.10.1',
           },
         }),
       );
       await Deno.copyFile(fixture + 'schema.prisma', temp + '/schema.prisma');
       let frozen = await prepareLockedFixture(temp);
-      // Run the version the frozen fixture selected for the scaffold's range.
       const { imports: locked }: { imports: Record<string, string> } = JSON.parse(
         await Deno.readTextFile(config),
       );

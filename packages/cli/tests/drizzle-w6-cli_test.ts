@@ -1,6 +1,7 @@
 import { assert, assertEquals, assertRejects, assertStringIncludes } from '@std/assert';
 import { join } from '@std/path';
 import { DbError } from '@netscript/database/contracts';
+import { ScaffoldValidationError } from '../src/kernel/domain/errors.ts';
 import { migrationDigest } from '@netscript/database-drizzle/migrations';
 import { DenoFileSystem } from '../src/kernel/adapters/runtime/file-system/deno-file-system.ts';
 import { Scaffolder } from '../src/kernel/adapters/scaffold/scaffolder.ts';
@@ -153,7 +154,7 @@ Deno.test('Drizzle PG 18 scaffold emits main target, RoleScoped, AutoSeed, zero 
   });
 });
 
-Deno.test('Drizzle driver supports all five engines while Prisma rejects Drizzle-only Turso', async () => {
+Deno.test('Drizzle driver supports all five engines while legacy prisma driver is rejected fail-closed', async () => {
   await withTempProject(async (dir) => {
     const fs = new DenoFileSystem();
     const tpl = new StringTemplateAdapter(fs);
@@ -179,12 +180,12 @@ Deno.test('Drizzle driver supports all five engines while Prisma rejects Drizzle
           projectName: 'demo',
           targetPath: dir,
           engine: 'turso',
-          driver: 'prisma',
+          driver: 'prisma' as unknown as 'drizzle',
           importMode: 'jsr',
         }),
-      DbError,
+      ScaffoldValidationError,
     );
-    assertEquals(err.code, 'db.capability.unsupported');
+    assertStringIncludes(err.message, 'netscript db adopt');
   });
 });
 

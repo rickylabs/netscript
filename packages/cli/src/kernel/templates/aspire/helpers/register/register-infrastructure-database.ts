@@ -49,7 +49,6 @@ export interface DatabaseRegistrationOutput {
 /** Generate Aspire registration blocks and import needs for every configured database. */
 export function buildDatabaseRegistrationBlocks(
   databases: Record<string, DatabaseEntry>,
-  hasLegacyPrismaStudio: boolean,
 ): DatabaseRegistrationOutput {
   const entries = Object.entries(databases);
   const blocks: string[] = [];
@@ -174,9 +173,7 @@ export function buildDatabaseRegistrationBlocks(
       entry.Engine === 'Mssql';
     const hasCdc = isPostgres && (entry.CdcProjections ?? 0) > 0;
     const isRoleScoped = isServerEngine && entry.RoleScoped === true;
-    const emitPgWeb = isPostgres &&
-      (entry.Studio === 'pgweb' ||
-        (entry.Studio === undefined && !hasLegacyPrismaStudio));
+    const emitPgWeb = isPostgres && entry.Studio !== 'none';
 
     if (entry.Persistent || entry.DataPath !== undefined) {
       usesIsolatedStart = true;

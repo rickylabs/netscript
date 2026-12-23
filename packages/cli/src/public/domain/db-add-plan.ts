@@ -9,7 +9,7 @@ export interface DbAddRequest {
   /** Raw engine name received from the command surface. */
   readonly engine: string;
 
-  /** Database driver family (`prisma` default; `drizzle` supported for PostgreSQL). */
+  /** Database driver family (`drizzle`). */
   readonly driver?: DatabaseDriver;
 
   /** Config key under `NetScript.Databases`; defaults to the engine name. */
@@ -27,7 +27,7 @@ export interface DbAddPlan {
   /** Database engine identifier. */
   readonly engine: DbEngine;
 
-  /** Database driver family (`prisma` default; `drizzle` supported for PostgreSQL). */
+  /** Database driver family (`drizzle`). */
   readonly driver: DatabaseDriver;
 
   /** Config key under `NetScript.Databases`. */

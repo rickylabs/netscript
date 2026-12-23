@@ -285,9 +285,9 @@ export function assertOwnedListenerFaultExpectation(
   expectation: ListenerFaultExpectation,
 ): void {
   const ownedPostgres = expectation.controllerListener === 'postgres' &&
-    expectation.resource === 'postgres' &&
+    expectation.resource === 'main' &&
     expectation.healthCheckKey === TEST_ONLY_POSTGRES_HEALTH_KEY &&
-    expectation.realHealthCheckKey === 'postgres_listener';
+    expectation.realHealthCheckKey === 'main_listener';
   const ownedGarnet = expectation.controllerListener === 'garnet' &&
     expectation.resource === 'garnet' &&
     expectation.healthCheckKey === TEST_ONLY_GARNET_HEALTH_KEY &&

@@ -37,8 +37,7 @@ export interface SelectDbOperationExecutorOptions {
  * Choose how database operations reach the database: through the project's
  * Aspire AppHost when it was scaffolded, otherwise directly through the
  * generated database workspace tasks. When `offline: true` is requested for
- * `validate` or `generate`, bypass the AppHost even when `aspire/apphost.mts`
- * exists so Prisma schema validation and client generation run offline.
+ * offline operations, bypass the AppHost even when `aspire/apphost.mts` exists.
  *
  * @param projectRoot - Absolute project root.
  * @param fs - Filesystem adapter.

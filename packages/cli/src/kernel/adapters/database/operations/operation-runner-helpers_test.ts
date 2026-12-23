@@ -31,8 +31,13 @@ Deno.test('isNoRunningAppHostOutput rejects a failure that only quotes the phras
 
 Deno.test('db migrate forwards artifact name and terminal identity to the generated task', () => {
   const env = buildDbCliEnv('migrate', 'postgres', 'add-profile', true);
-  assertEquals(env.PRISMA_MIGRATION_NAME, 'add-profile');
+  assertEquals(env.NETSCRIPT_DB_DRIVER, 'drizzle');
+  assertEquals(env.NETSCRIPT_DB_OPERATION, 'migrate');
+  assertEquals(env.NETSCRIPT_DB_TASK_OPERATION, 'migrate');
+  assertEquals(env.NETSCRIPT_DB_TARGET, 'postgres');
+  assertEquals(env.NETSCRIPT_DB_MIGRATION_NAME, 'add-profile');
   assertEquals(env.NETSCRIPT_MIGRATION_INTERACTIVE, 'true');
+  assertEquals('PRISMA_MIGRATION_NAME' in env, false);
   assertEquals('NETSCRIPT_PRISMA_NAME' in env, false);
 });
 

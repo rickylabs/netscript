@@ -1,18 +1,62 @@
-import { assertEquals, assertRejects, assertStringIncludes } from 'jsr:@std/assert@^1';
+import { assert, assertEquals, assertRejects, assertStringIncludes } from 'jsr:@std/assert@^1';
 
 import { MemoryFileSystemAdapter } from '../scaffold/memory-fs.ts';
 import { Scaffolder } from '../scaffold/scaffolder.ts';
 import { StringTemplateAdapter } from '../scaffold/template-adapter.ts';
-import { copyPluginSchemasToRootDb, copyPluginSchemaToRootDb } from './db-integration.ts';
+import {
+  copyPluginSchemasToRootDb,
+  copyPluginSchemaToRootDb,
+  detectPluginDbRequirement,
+} from './db-integration.ts';
 import { ScaffoldValidationError } from '../../domain/errors.ts';
 
-Deno.test('copyPluginSchemaToRootDb copies plugin schema into active root DB schema tree', async () => {
-  const fs = new MemoryFileSystemAdapter();
-  const templateAdapter = new StringTemplateAdapter(fs);
-  const scaffolder = new Scaffolder(templateAdapter, fs);
-  const schema = 'model Example { id String @id }\n';
+function sampleSpaceFragments(spaceId: string, dialect = 'postgres') {
+  return [
+    {
+      path: `database/${dialect}/schema.ts`,
+      content: `import { pgSchema, text } from 'drizzle-orm/pg-core';
+const s = pgSchema(${JSON.stringify(spaceId)});
+export const items = s.table('items', { id: text('id').primaryKey() });
+`,
+    },
+    {
+      path: `database/${dialect}/dto.ts`,
+      content: `import { z } from 'zod';
+export const ItemSchema = z.object({ id: z.string() });
+`,
+    },
+    {
+      path: `database/${dialect}/migrations.generated.ts`,
+      content: `export const migrations = [
+  {
+    id: '0001_init',
+    sql: 'CREATE SCHEMA IF NOT EXISTS "${spaceId}";\\nCREATE TABLE "${spaceId}"."items" ("id" text PRIMARY KEY NOT NULL);',
+    digest: 'abc123',
+  },
+] as const;
+`,
+    },
+    {
+      path: `database/${dialect}/space.generated.ts`,
+      content: `import { defineDbSpace } from '@netscript/database-drizzle-postgres';
+import * as schema from './schema.ts';
+import { migrations } from './migrations.generated.ts';
+export const space = defineDbSpace(${JSON.stringify(spaceId)}, {
+  schema,
+  migrations,
+  rls: { enabled: false },
+});
+`,
+    },
+  ];
+}
 
-  await fs.writeFile('/project/plugins/test-worker/database/schema.prisma', schema);
+Deno.test('copyPluginSchemaToRootDb installs plugin Drizzle space files, snapshot, owner, and regenerates registry', async () => {
+  const fs = new MemoryFileSystemAdapter();
+  const scaffolder = new Scaffolder(new StringTemplateAdapter(fs), fs);
+  for (const frag of sampleSpaceFragments('ns_test_worker')) {
+    await fs.writeFile(`/project/plugins/test-worker/${frag.path}`, frag.content);
+  }
 
   const result = await copyPluginSchemaToRootDb(
     '/project',
@@ -20,35 +64,39 @@ Deno.test('copyPluginSchemaToRootDb copies plugin schema into active root DB sch
     {
       requiresDb: true,
       dbExists: true,
-      targetConfigKey: 'postgres',
+      targetConfigKey: 'main',
       targetEngine: 'postgres',
       needsProvisioning: false,
     },
     { fs, scaffolder },
   );
 
-  if (result === null) {
-    throw new Error('Expected schema copy result.');
-  }
+  if (result === null) throw new Error('Expected Drizzle space install result.');
+  assertEquals(result.spaceId, 'ns_test_worker');
+  assertEquals(result.engine, 'postgres');
   assertEquals(
-    result.targetPath.replace(/\\/g, '/'),
-    '/project/database/postgres/schema/plugins/test-worker/test-worker.prisma',
+    await fs.exists('/project/database/postgres/spaces/ns_test_worker/space.generated.ts'),
+    true,
   );
   assertEquals(
-    await fs.readFile(result.targetPath),
-    schema,
+    await fs.exists('/project/database/postgres/spaces/ns_test_worker/snapshot.json'),
+    true,
   );
+  const owner = JSON.parse(
+    await fs.readFile('/project/database/postgres/spaces/ns_test_worker/.owner.json'),
+  );
+  assertEquals(owner.pluginName, 'test-worker');
+  const registry = await fs.readFile('/project/database/postgres/spaces/registry.generated.ts');
+  assertStringIncludes(registry, './ns_test_worker/space.generated.ts');
+  assertStringIncludes(registry, 'registeredSpaces');
 });
 
 Deno.test('copyPluginSchemaToRootDb skips non-DB plugins', async () => {
   const fs = new MemoryFileSystemAdapter();
-  const templateAdapter = new StringTemplateAdapter(fs);
-  const scaffolder = new Scaffolder(templateAdapter, fs);
-
-  await fs.writeFile(
-    '/project/plugins/no-db/database/schema.prisma',
-    'model Example { id String @id }\n',
-  );
+  const scaffolder = new Scaffolder(new StringTemplateAdapter(fs), fs);
+  for (const frag of sampleSpaceFragments('ns_no_db')) {
+    await fs.writeFile(`/project/plugins/no-db/${frag.path}`, frag.content);
+  }
 
   const result = await copyPluginSchemaToRootDb(
     '/project',
@@ -65,102 +113,51 @@ Deno.test('copyPluginSchemaToRootDb skips non-DB plugins', async () => {
 
   assertEquals(result, null);
   assertEquals(
-    await fs.exists('/project/database/postgres/schema/plugins/no-db/no-db.prisma'),
+    await fs.exists('/project/database/postgres/spaces/ns_no_db/space.generated.ts'),
     false,
   );
 });
 
-Deno.test('copyPluginSchemasToRootDb copies production plugin schema filenames', async () => {
-  const fs = new MemoryFileSystemAdapter();
-  const templateAdapter = new StringTemplateAdapter(fs);
-  const scaffolder = new Scaffolder(templateAdapter, fs);
-  const schema = 'model WorkerRecord { id String @id }\n';
-
-  await fs.writeFile('/project/plugins/workers/database/workers.prisma', schema);
-
-  const result = await copyPluginSchemasToRootDb(
-    '/project',
-    'workers',
-    {
-      requiresDb: true,
-      dbExists: true,
-      targetConfigKey: 'postgres',
-      targetEngine: 'postgres',
-      needsProvisioning: false,
-    },
-    { fs, scaffolder },
-  );
-
-  assertEquals(result.length, 1);
-  assertEquals(
-    result[0].targetPath.replace(/\\/g, '/'),
-    '/project/database/postgres/schema/plugins/workers/workers.prisma',
-  );
-  assertEquals(await fs.readFile(result[0].targetPath), schema);
-});
-
-Deno.test('copyPluginSchemasToRootDb prefers package fragments over copied placeholders', async () => {
+Deno.test('copyPluginSchemasToRootDb prefers package fragments over local placeholders and maps turso to sqlite', async () => {
   const fs = new MemoryFileSystemAdapter();
   const scaffolder = new Scaffolder(new StringTemplateAdapter(fs), fs);
-  const realSchema = 'model SagaInstance { id String @id }\n';
-  await fs.writeFile('/project/plugins/sagas/database/schema.prisma', '// placeholder\n');
+  const sqliteFragments = sampleSpaceFragments('ns_sagas', 'sqlite');
 
-  const result = await copyPluginSchemasToRootDb(
+  const results = await copyPluginSchemasToRootDb(
     '/project',
     'sagas',
     {
       requiresDb: true,
       dbExists: true,
-      targetConfigKey: 'postgres',
-      targetEngine: 'postgres',
+      targetConfigKey: 'main',
+      targetEngine: 'turso',
       needsProvisioning: false,
     },
     { fs, scaffolder },
     {
-      packageFragments: [{ path: 'database/sagas.prisma', content: realSchema }],
+      packageFragments: sqliteFragments,
       schemaDeclared: true,
     },
   );
 
-  assertEquals(result.length, 1);
+  assertEquals(results.length, 4);
+  assert(results.every((r) => r.spaceId === 'ns_sagas' && r.engine === 'turso'));
   assertEquals(
-    result[0].targetPath.replaceAll('\\', '/'),
-    '/project/database/postgres/schema/plugins/sagas/sagas.prisma',
+    await fs.exists('/project/database/turso/spaces/ns_sagas/space.generated.ts'),
+    true,
   );
-  assertEquals(await fs.readFile(result[0].targetPath), realSchema);
+  const registry = await fs.readFile('/project/database/turso/spaces/registry.generated.ts');
+  assertStringIncludes(registry, './ns_sagas/space.generated.ts');
 });
 
-Deno.test('copyPluginSchemasToRootDb keeps the bare schema filename rule for package fragments', async () => {
+Deno.test('copyPluginSchemasToRootDb fails closed when declared space is missing, without widening no-DB behavior', async () => {
   const fs = new MemoryFileSystemAdapter();
   const scaffolder = new Scaffolder(new StringTemplateAdapter(fs), fs);
-  const result = await copyPluginSchemasToRootDb(
-    '/project',
-    'custom',
-    {
-      requiresDb: true,
-      dbExists: true,
-      targetConfigKey: 'postgres',
-      targetEngine: 'postgres',
-      needsProvisioning: false,
-    },
-    { fs, scaffolder },
-    { packageFragments: [{ path: '/database/schema.prisma', content: 'model Custom {}\n' }] },
-  );
-
-  assertEquals(
-    result[0].targetPath.replaceAll('\\', '/'),
-    '/project/database/postgres/schema/plugins/custom/custom.prisma',
-  );
-});
-
-Deno.test('copyPluginSchemasToRootDb validates declared schemas without widening no-DB behavior', async () => {
-  const fs = new MemoryFileSystemAdapter();
-  const scaffolder = new Scaffolder(new StringTemplateAdapter(fs), fs);
-  const packageSearchPath = 'jsr:@example/plugin@0.0.2/database/**/*.prisma';
+  const packageSearchPath = 'jsr:@example/plugin@0.0.2/database/postgres/space.generated.ts';
   const detection = {
     requiresDb: true,
     dbExists: true,
-    targetConfigKey: 'postgres',
+    targetConfigKey: 'main',
     targetEngine: 'postgres' as const,
     needsProvisioning: false,
   };
@@ -178,6 +175,7 @@ Deno.test('copyPluginSchemasToRootDb validates declared schemas without widening
   );
   assertStringIncludes(error.message, 'missing-db-plugin');
   assertEquals(error.context?.searchedPaths, [
+    '/project/plugins/missing-db-plugin/database/postgres',
     '/project/plugins/missing-db-plugin/database',
     packageSearchPath,
   ]);
@@ -203,144 +201,78 @@ Deno.test('copyPluginSchemasToRootDb validates declared schemas without widening
   );
 });
 
-Deno.test('copyPluginSchemasToRootDb rejects a dependency fragment that collides with a base declaration', async () => {
+Deno.test('copyPluginSchemasToRootDb rejects spaceId collision with another plugin, and allows same-plugin reinstall', async () => {
   const fs = new MemoryFileSystemAdapter();
   const scaffolder = new Scaffolder(new StringTemplateAdapter(fs), fs);
-  const basePath = '/project/database/postgres/schema/schema.prisma';
-  const fragmentPath = 'database/auth.prisma';
-  await fs.writeFile(basePath, 'model User {\n  id String @id\n}\n');
+  const detection = {
+    requiresDb: true,
+    dbExists: true,
+    targetConfigKey: 'main',
+    targetEngine: 'postgres' as const,
+    needsProvisioning: false,
+  };
+  const frags = sampleSpaceFragments('ns_shared');
+
+  await copyPluginSchemasToRootDb('/project', 'plugin-a', detection, { fs, scaffolder }, {
+    packageFragments: frags,
+    schemaDeclared: true,
+  });
+
+  // Different plugin targeting same spaceId fails closed
+  await assertRejects(
+    () =>
+      copyPluginSchemasToRootDb('/project', 'plugin-b', detection, { fs, scaffolder }, {
+        packageFragments: frags,
+        schemaDeclared: true,
+      }),
+    ScaffoldValidationError,
+    'owned by plugin "plugin-a"',
+  );
+
+  // Same plugin reinstalling with overwrite succeeds
+  const updated = frags.map((f) =>
+    f.path.endsWith('dto.ts') ? { ...f, content: `${f.content}// updated\n` } : f
+  );
+  const rerun = await copyPluginSchemasToRootDb('/project', 'plugin-a', detection, {
+    fs,
+    scaffolder,
+  }, {
+    packageFragments: updated,
+    schemaDeclared: true,
+    overwrite: true,
+  });
+  assertEquals(rerun.length, 4);
+  assertStringIncludes(
+    await fs.readFile('/project/database/postgres/spaces/ns_shared/dto.ts'),
+    '// updated',
+  );
+});
+
+Deno.test('detectPluginDbRequirement fails closed when --db <engine> is ambiguous across multiple databases', async () => {
+  const fs = new MemoryFileSystemAdapter();
+  await fs.writeFile(
+    '/project/appsettings.json',
+    JSON.stringify({
+      NetScript: {
+        PrimaryDatabase: 'main',
+        Databases: {
+          main: { Enabled: true, Engine: 'Postgres', DatabaseName: 'demo-db' },
+          analytics: { Enabled: true, Engine: 'Postgres', DatabaseName: 'demo-analytics-db' },
+        },
+      },
+    }),
+  );
 
   const error = await assertRejects(
     () =>
-      copyPluginSchemasToRootDb(
+      detectPluginDbRequirement(
         '/project',
-        'auth',
-        {
-          requiresDb: true,
-          dbExists: true,
-          targetConfigKey: 'postgres',
-          targetEngine: 'postgres',
-          needsProvisioning: false,
-        },
-        { fs, scaffolder },
-        {
-          packageFragments: [{
-            path: fragmentPath,
-            content: 'model User {\n  id Int @id\n}\n',
-          }],
-          schemaDeclared: true,
-        },
+        { defaultRequiresDb: true } as never,
+        { db: 'postgres' },
+        fs,
       ),
     ScaffoldValidationError,
+    'Multiple "postgres" databases are configured (main, analytics)',
   );
-
-  assertStringIncludes(error.message, 'auth');
-  assertStringIncludes(error.message, fragmentPath);
-  assertStringIncludes(error.message, 'User');
-  assertStringIncludes(error.message, basePath);
-  assertEquals(error.context, {
-    pluginName: 'auth',
-    fragmentPath,
-    declarationKind: 'model',
-    declarationName: 'User',
-    existingPath: basePath,
-  });
-});
-
-Deno.test('copyPluginSchemasToRootDb deduplicates an identical base declaration', async () => {
-  const fs = new MemoryFileSystemAdapter();
-  const scaffolder = new Scaffolder(new StringTemplateAdapter(fs), fs);
-  const schema = 'model User {\n  id String @id\n}\n';
-  const targetPath = '/project/database/postgres/schema/plugins/auth/auth.prisma';
-  await fs.writeFile('/project/database/postgres/schema/schema.prisma', schema);
-
-  const results = await copyPluginSchemasToRootDb(
-    '/project',
-    'auth',
-    {
-      requiresDb: true,
-      dbExists: true,
-      targetConfigKey: 'postgres',
-      targetEngine: 'postgres',
-      needsProvisioning: false,
-    },
-    { fs, scaffolder },
-    {
-      packageFragments: [{ path: 'database/auth.prisma', content: schema }],
-      schemaDeclared: true,
-    },
-  );
-
-  assertEquals(results, [{
-    sourcePath: 'database/auth.prisma',
-    targetPath,
-    written: false,
-  }]);
-  assertEquals(await fs.exists(targetPath), false);
-});
-
-Deno.test('copyPluginSchemasToRootDb reinstalls a changed fragment without self-collision', async () => {
-  const fs = new MemoryFileSystemAdapter();
-  const scaffolder = new Scaffolder(new StringTemplateAdapter(fs), fs);
-  const targetPath = '/project/database/postgres/schema/plugins/auth/auth.prisma';
-  // A prior install already wrote the fragment; the plugin now ships a changed body.
-  await fs.writeFile(targetPath, 'model AuthUser {\n  id String @id\n}\n');
-  const updated = 'model AuthUser {\n  id String @id\n  email String\n}\n';
-
-  const results = await copyPluginSchemasToRootDb(
-    '/project',
-    'auth',
-    {
-      requiresDb: true,
-      dbExists: true,
-      targetConfigKey: 'postgres',
-      targetEngine: 'postgres',
-      needsProvisioning: false,
-    },
-    { fs, scaffolder },
-    {
-      packageFragments: [{ path: 'database/auth.prisma', content: updated }],
-      schemaDeclared: true,
-      overwrite: true,
-    },
-  );
-
-  // The fragment must not be compared against its own previously-written copy.
-  assertEquals(results, [{
-    sourcePath: 'database/auth.prisma',
-    targetPath,
-    written: true,
-  }]);
-  assertEquals(await fs.readFile(targetPath), updated);
-});
-
-Deno.test('plugin schema copy installs immutable SQL sidecars beside deduplicated Prisma models', async () => {
-  const fs = new MemoryFileSystemAdapter();
-  const scaffolder = new Scaffolder(new StringTemplateAdapter(fs), fs);
-  const schema = 'model CopiedOutbox { id String @id }\n';
-  await fs.writeFile('/project/database/postgres/schema/copied.prisma', schema);
-  const result = await copyPluginSchemasToRootDb(
-    '/project',
-    'example',
-    {
-      requiresDb: true,
-      dbExists: true,
-      targetConfigKey: 'postgres',
-      targetEngine: 'postgres',
-      needsProvisioning: false,
-    },
-    { fs, scaffolder },
-    {
-      schemaDeclared: true,
-      packageFragments: [
-        { path: 'database/runtime.prisma', content: schema },
-        {
-          path: 'database/checks.migration.sql',
-          content: 'ALTER TABLE example ADD CHECK (id > 0);',
-        },
-      ],
-    },
-  );
-  assertEquals(result[0].written, false);
-  assertEquals(await fs.readFile(result[1].targetPath), 'ALTER TABLE example ADD CHECK (id > 0);');
+  assertEquals(error.context?.matchingDatabases, ['main', 'analytics']);
 });

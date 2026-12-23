@@ -40,7 +40,7 @@ export interface V8Profile {
  *   capped at 512 MB, full JIT (long-running, compute-heavy job execution)
  *
  * IMPORTANT: --max-semi-space-size CANNOT be combined with --max-old-space-size
- * (causes a fatal V8 assertion). --jitless is also unsafe because Prisma uses WASM.
+ * (causes a fatal V8 assertion). --jitless is also unsafe for WASM dependencies.
  */
 function buildV8FlagArray(type: CompileTarget['type']): string[] {
   const maxMB = DEFAULT_V8_HEAP_MB[type];

@@ -33,8 +33,9 @@ export const MAX_BACKGROUND_RESTART_MS = 12_000;
 export async function runResourceCommands(
   appHost: string,
   projectRoot: string,
-  database: string,
+  databaseResource: string,
   receiptPath: string,
+  databaseEngine: string = databaseResource === 'sqlite' ? 'sqlite' : databaseResource,
 ): Promise<number> {
   const startReceipt = `${projectRoot}/.netscript/e2e/aspire-start.json`;
   try {
@@ -59,7 +60,7 @@ export async function runResourceCommands(
     [
       'aspire',
       'resource',
-      `${database}-cli`,
+      `${databaseResource}-cli`,
       'migrate',
       '--timeout',
       '60',
@@ -108,7 +109,7 @@ export async function runResourceCommands(
       }
     }
     const expectedResources = [
-      ...(database === 'sqlite' ? [] : [database]),
+      ...(databaseEngine === 'sqlite' ? [] : [databaseResource]),
       'workers',
       'sagas',
       'triggers',
@@ -143,9 +144,11 @@ async function writeReceipt(path: string, value: unknown): Promise<void> {
 }
 
 if (import.meta.main) {
-  const [appHost, projectRoot, database, receiptPath] = Deno.args;
-  if (!appHost || !projectRoot || !database || !receiptPath) {
+  const [appHost, projectRoot, databaseResource, receiptPath, databaseEngine] = Deno.args;
+  if (!appHost || !projectRoot || !databaseResource || !receiptPath) {
     throw new Error('resource command requires AppHost, project root, database, and receipt path');
   }
-  Deno.exit(await runResourceCommands(appHost, projectRoot, database, receiptPath));
+  Deno.exit(
+    await runResourceCommands(appHost, projectRoot, databaseResource, receiptPath, databaseEngine),
+  );
 }

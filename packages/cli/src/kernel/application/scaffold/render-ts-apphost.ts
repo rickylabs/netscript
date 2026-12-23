@@ -92,16 +92,13 @@ export async function scaffoldTsAppHost(
   const db = buildDatabaseBlock(
     options.dbEngine,
     options.name,
-    options.databaseDriver ?? 'prisma',
+    options.databaseDriver ?? 'drizzle',
   );
   const databases: NetScriptConfig['Databases'] = db
     ? {
       [db.key]: {
         Enabled: true,
         Persistent: db.block.Persistent ?? false,
-        ...(db.block.Engine === 'Mssql' && options.databaseDriver !== 'drizzle'
-          ? { ImageTag: '2022-latest' }
-          : {}),
         ...db.block,
       },
     }
@@ -151,7 +148,7 @@ export async function scaffoldTsAppHost(
     BackgroundProcessors: {},
     Databases: databases,
     Cache: caches,
-    Tools: buildDefaultTools(primaryDatabase, options.databaseDriver ?? 'prisma'),
+    Tools: buildDefaultTools(primaryDatabase, options.databaseDriver ?? 'drizzle'),
   };
 
   // 6. Run helpers generator pipeline → apphost.mts + .helpers/*.mts

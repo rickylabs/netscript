@@ -19,10 +19,14 @@ import {
   assertNoConflictingTargetFlags,
   readProcessEnv,
 } from '../../../../kernel/adapters/database/drizzle/control-plane-adapter.ts';
-import type { DrizzleDbVerb } from '../../../../kernel/application/database/run-drizzle-db-operation.ts';
+import type {
+  DrizzleDbVerb,
+  RunDrizzleDbOperationResult,
+} from '../../../../kernel/application/database/run-drizzle-db-operation.ts';
+import { ScaffoldValidationError } from '../../../../kernel/domain/errors.ts';
 import { RemoteError } from '../../../../kernel/domain/errors/cli-exit-error.ts';
 import type { DbOperation } from '../../../../kernel/domain/db-engine.ts';
-import { executeDrizzleCliVerb } from './drizzle-cli-runtime.ts';
+import { emitStructuredResult, executeDrizzleCliVerb } from './drizzle-cli-runtime.ts';
 import { assertGovernedDbPolicy, isGovernedDbPolicyActive } from './governed-db-policy.ts';
 
 /** Common options for database operation commands. */
@@ -182,18 +186,36 @@ export function createDbOperationCommand(
 const DRIZZLE_DIRECT_VERBS = new Set<string>([
   'plan',
   'generate',
+  'init',
   'migrate',
   'deploy',
   'push',
   'check',
+  'validate',
   'status',
   'seed',
   'reset',
   'pull',
+  'introspect',
+  'sync',
   'dto-emit',
   'doctor',
   'studio',
 ]);
+
+function mapDrizzleVerb(operation: DbOperation): DrizzleDbVerb {
+  switch (operation) {
+    case 'deploy':
+    case 'init':
+      return 'migrate';
+    case 'validate':
+      return 'check';
+    case 'introspect':
+      return 'pull';
+    default:
+      return operation as DrizzleDbVerb;
+  }
+}
 
 function mapPolicyVerb(operation: DbOperation): string {
   if (operation === 'resolve-applied' || operation === 'resolve-rolled-back') return 'resolve';
@@ -229,31 +251,75 @@ export async function runDbOperation(
   const databases = await resolver.discoverDatabases(projectRoot);
   const target = resolver.resolveTarget(databases, targetArg);
 
-  const selected = target.kind === 'single' ? target.database : target.databases[0];
-  if (
-    selected?.driver === 'drizzle' &&
-    DRIZZLE_DIRECT_VERBS.has(operation)
-  ) {
-    const drizzleVerb: DrizzleDbVerb = operation === 'deploy'
-      ? 'migrate'
-      : (operation as DrizzleDbVerb);
-    const res = await executeDrizzleCliVerb({
-      verb: drizzleVerb,
-      policyVerb: operation,
-      projectRoot,
-      target: selected.configKey,
-      spaceId: options.space,
-      migrationName: options.migrationName ?? options.name,
-      mode,
-      tool: options.tool,
-      url: options.url,
-      json: options.json,
-      expectedDigest: options.expectedDigest,
-      expectedTarget: options.expectedTarget,
-      readOnly: options.readOnly,
-      requireReadOnly: options.requireReadOnly,
-    });
-    return res.exitCode;
+  const selectedTargets = target.kind === 'single' ? [target.database] : target.databases;
+
+  if (operation === 'resolve-applied' || operation === 'resolve-rolled-back') {
+    throw new ScaffoldValidationError(
+      '`netscript db resolve` was a Prisma migration-history command and is not used with Drizzle ORM v1. ' +
+        'Use `netscript db status`, `netscript db check --live`, `netscript db plan`, or `netscript db migrate` instead.',
+      {
+        operation,
+        target: selectedTargets[0]?.configKey ?? operation,
+      },
+    );
+  }
+
+  if (DRIZZLE_DIRECT_VERBS.has(operation)) {
+    const drizzleVerb = mapDrizzleVerb(operation);
+    const effectiveMode = options.offline ? 'direct' : mode;
+    const targetsToRun = drizzleVerb === 'studio' ? selectedTargets.slice(0, 1) : selectedTargets;
+    if (targetsToRun.length > 1 && options.url !== undefined) {
+      throw new ScaffoldValidationError(
+        'Cannot combine --url with a multi-target selection (--db all). ' +
+          'Specify a single database target with --db <configKey>.',
+        {
+          operation,
+          targets: targetsToRun.map((dbTarget) => dbTarget.configKey),
+        },
+      );
+    }
+
+    const aggregateJson = targetsToRun.length > 1 && options.json === true;
+    const aggregatedResults: RunDrizzleDbOperationResult[] = [];
+    for (const dbTarget of targetsToRun) {
+      const res = await executeDrizzleCliVerb({
+        verb: drizzleVerb,
+        policyVerb: operation,
+        projectRoot,
+        target: dbTarget.configKey,
+        spaceId: options.space,
+        migrationName: drizzleVerb === 'generate'
+          ? (options.migrationName ?? options.name)
+          : undefined,
+        mode: effectiveMode,
+        live: operation === 'validate' ? false : undefined,
+        tool: options.tool,
+        url: options.url,
+        json: options.json,
+        suppressOutput: aggregateJson,
+        expectedDigest: options.expectedDigest,
+        expectedTarget: options.expectedTarget,
+        readOnly: options.readOnly,
+        requireReadOnly: options.requireReadOnly,
+      });
+      if (aggregateJson) {
+        aggregatedResults.push(res);
+      } else if (res.exitCode !== 0) {
+        return res.exitCode;
+      }
+    }
+    if (aggregateJson) {
+      const firstFailure = aggregatedResults.find((res) => res.exitCode !== 0);
+      const aggregate = {
+        ok: firstFailure === undefined,
+        exitCode: firstFailure?.exitCode ?? (0 as const),
+        verb: drizzleVerb,
+        targets: aggregatedResults,
+      };
+      emitStructuredResult(aggregate, true);
+      return aggregate.exitCode;
+    }
+    return 0;
   }
 
   if (
@@ -262,7 +328,7 @@ export async function runDbOperation(
     (isGovernedDbPolicyActive(env) &&
       (operation === 'migrate' || operation === 'deploy' || operation === 'seed'))
   ) {
-    throw new DbError('db.policy.denied', { target: selected?.configKey ?? operation });
+    throw new DbError('db.policy.denied', { target: selectedTargets[0]?.configKey ?? operation });
   }
 
   const executor = await selectDbOperationExecutor(projectRoot, fs, {
@@ -274,6 +340,7 @@ export async function runDbOperation(
     operation,
     target,
     migrationName: options.migrationName,
+    spaceId: options.space,
     interactive: dependencies.isInteractive?.() ?? Deno.stdin.isTerminal(),
     projectRoot,
   });

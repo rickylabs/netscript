@@ -17,11 +17,11 @@ export const CREDENTIAL_FAULT_DEPENDENT_RESOURCE = 'credential-fault-dependent';
 export const CREDENTIAL_FAULT_PROBE_DIR = '.netscript/e2e/credential-fault-probe';
 /** Project-relative state file that records the fixture's wrong password for leak checks. */
 export const CREDENTIAL_FAULT_STATE_FILE = '.netscript/e2e/credential-fault.json';
-/** Real credential check whose attachment marks the injection point (default `'postgres'`). */
-export const POSTGRES_AUTH_HEALTH_KEY = 'postgres_auth';
+/** Real credential check whose attachment marks the injection point (default `'main'`). */
+export const POSTGRES_AUTH_HEALTH_KEY = 'main_auth';
 
 /** Build the credential readiness health check key for a PostgreSQL database config key. */
-export function postgresAuthHealthKey(target: string = 'postgres'): string {
+export function postgresAuthHealthKey(target: string = 'main'): string {
   return `${target}_auth`;
 }
 
@@ -45,7 +45,7 @@ function buildAuthAttachmentPattern(healthCheckKey: string): RegExp {
 export function injectCredentialFaultHealthCheck(
   source: string,
   wrongPassword: string,
-  target: string = 'postgres',
+  target: string = 'main',
 ): string {
   if (source.includes(TEST_ONLY_POSTGRES_AUTH_REJECTED_KEY)) {
     throw new Error('test-only credential fault check was already registered');
@@ -86,7 +86,7 @@ export function createCredentialFaultPassword(): string {
 export async function prepareCredentialFaultFixture(
   projectRoot: string,
   registerInfrastructure: string,
-  target: string = 'postgres',
+  target: string = 'main',
 ): Promise<string> {
   const wrongPassword = createCredentialFaultPassword();
   const probeDir = `${projectRoot}/${CREDENTIAL_FAULT_PROBE_DIR}`;

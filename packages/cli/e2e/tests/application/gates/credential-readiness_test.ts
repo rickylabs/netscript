@@ -25,7 +25,6 @@ import {
   assertProcessDatabaseConnection,
 } from '../../../src/application/gates/scaffold/runtime/credential-secret-surfaces.ts';
 import {
-  assertPrismaStudioDatabaseRead,
   verifyDashboardResourceDetailObservation,
 } from '../../../src/application/gates/scaffold/runtime/dashboard-resource-masking.ts';
 import {
@@ -76,12 +75,12 @@ Deno.test('credential fault probe task stays alive for repeated Aspire health ev
   }
 });
 
-Deno.test('credential fault splice reuses the generated postgres_auth server binding', () => {
+Deno.test('credential fault splice reuses the generated main_auth server binding', () => {
   const source = injectListenerFaultHealthChecks(postgresInfrastructure(), DATABASE.POSTGRES);
   const injected = injectCredentialFaultHealthCheck(source, WRONG_PASSWORD);
   const lines = injected.split('\n');
   const attachment = lines.findIndex((line) =>
-    line.trim() === 'await db_0_server.withHealthCheck("postgres_auth");'
+    line.trim() === 'await db_0_server.withHealthCheck("main_auth");'
   );
 
   assertEquals(attachment > 0, true);
@@ -119,7 +118,7 @@ Deno.test('credential fault splice reuses the generated postgres_auth server bin
   assertStringIncludes(injected, 'createPostgresCredentialReadinessCheck,');
 });
 
-Deno.test('credential fault splice fails closed without exactly one postgres_auth marker', () => {
+Deno.test('credential fault splice fails closed without exactly one main_auth marker', () => {
   const sqlite = generateRegisterInfrastructure({
     databases: {
       sqlite: { Enabled: true, Engine: 'Sqlite', DataPath: '.data/app.sqlite', Persistent: false },
@@ -129,7 +128,7 @@ Deno.test('credential fault splice fails closed without exactly one postgres_aut
   assertThrows(
     () => injectCredentialFaultHealthCheck(sqlite, WRONG_PASSWORD),
     Error,
-    'must attach postgres_auth once; found 0',
+    'must attach main_auth once; found 0',
   );
   const injected = injectCredentialFaultHealthCheck(postgresInfrastructure(), WRONG_PASSWORD);
   assertThrows(
@@ -156,11 +155,11 @@ Deno.test('rejection evidence requires an auth-classified report beside a Health
 
 Deno.test('rejection evidence selects PostgreSQL beside its CLI tool and secret parameter', () => {
   const topology = JSON.parse(snapshot());
-  topology.resources[0].name = 'postgres-f012abcd';
-  topology.resources[0].displayName = 'postgres';
+  topology.resources[0].name = 'main-f012abcd';
+  topology.resources[0].displayName = 'main';
   topology.resources.unshift(
-    { name: 'postgres-cli-command', displayName: 'postgres-cli', healthReports: {} },
-    { name: 'postgres-password', displayName: 'postgres-password', healthReports: {} },
+    { name: 'main-cli-command', displayName: 'main-cli', healthReports: {} },
+    { name: 'main-password', displayName: 'main-password', healthReports: {} },
   );
   const evidence = assertCredentialRejectionEvidence(JSON.stringify(topology), SECRETS);
   assertEquals(evidence.listener.status, 'Healthy');
@@ -170,31 +169,31 @@ Deno.test('rejection evidence selects PostgreSQL beside its CLI tool and secret 
 Deno.test('rejection evidence does not borrow healthy reports from PostgreSQL sibling resources', () => {
   const topology = JSON.parse(snapshot());
   const postgres = topology.resources.find((resource: { name: string }) =>
-    resource.name === 'postgres'
+    resource.name === 'main'
   );
-  postgres.name = 'postgres-f012abcd';
-  postgres.displayName = 'postgres';
+  postgres.name = 'main-f012abcd';
+  postgres.displayName = 'main';
   topology.resources.unshift({
-    name: 'postgres-cli-command',
-    displayName: 'postgres-cli',
+    name: 'main-cli-command',
+    displayName: 'main-cli',
     healthReports: postgres.healthReports,
   });
   postgres.healthReports = {};
   assertThrows(
     () => assertCredentialRejectionEvidence(JSON.stringify(topology), SECRETS),
     Error,
-    'resource postgres health key postgres_listener was never published',
+    'resource main health key main_listener was never published',
   );
 });
 
 Deno.test('rejection evidence requires PostgreSQL itself even if a sibling has healthy checks', () => {
   const topology = JSON.parse(snapshot());
-  topology.resources[0].name = 'postgres-cli-command';
-  topology.resources[0].displayName = 'postgres-cli';
+  topology.resources[0].name = 'main-cli-command';
+  topology.resources[0].displayName = 'main-cli';
   assertThrows(
     () => assertCredentialRejectionEvidence(JSON.stringify(topology), SECRETS),
     Error,
-    'resource postgres was never published',
+    'resource main was never published',
   );
 });
 
@@ -219,7 +218,7 @@ Deno.test('rejection evidence refuses a non-auth failure or a degraded real serv
   assertThrows(
     () => assertCredentialRejectionEvidence(snapshot({ realAuthStatus: 'Unhealthy' }), SECRETS),
     Error,
-    'postgres postgres_auth is Unhealthy',
+    'main main_auth is Unhealthy',
   );
   assertThrows(
     () => assertCredentialRejectionEvidence(snapshot({ rejectedClass: 'listener' }), SECRETS),
@@ -394,7 +393,7 @@ Deno.test('wrong-credential probe and dependant reject even transient Healthy up
   }
 });
 
-Deno.test('credential readiness gates wait on postgres_auth and run the rejection verifier', () => {
+Deno.test('credential readiness gates wait on main_auth and run the rejection verifier', () => {
   const [accepted, rejected] = createCredentialReadinessGates();
   if (accepted.kind !== 'command' || rejected.kind !== 'command') {
     throw new Error('credential readiness gates must be command gates');
@@ -403,14 +402,16 @@ Deno.test('credential readiness gates wait on postgres_auth and run the rejectio
   assertEquals(rejected.id, GATE.RUNTIME_HEALTH_CREDENTIAL_REJECTED);
   assertEquals(accepted.command(runContext()).slice(-4), [
     '/workspace/app/aspire/apphost.mts',
-    'postgres',
-    'postgres_auth',
+    'main',
+    'main_auth',
     '300000',
   ]);
-  assertEquals(rejected.command(runContext()).slice(-3), [
+  assertEquals(rejected.command(runContext()).slice(-5), [
     '/repo/packages/cli/e2e/src/application/gates/scaffold/runtime/verify-credential-rejection.ts',
     '/workspace/app/aspire/apphost.mts',
     '/workspace/app',
+    'main',
+    'role-scoped',
   ]);
   assertEquals(rejected.command(runContext()).includes('--allow-all'), true);
   assertEquals(
@@ -419,43 +420,31 @@ Deno.test('credential readiness gates wait on postgres_auth and run the rejectio
   );
 });
 
-Deno.test('#2259 consumer connection masking checks users and prisma-studio in describe', () => {
+Deno.test('#2259 consumer connection masking checks users in describe', () => {
   const validTopology = {
     resources: [
       {
-        name: 'postgres-11111111',
-        displayName: 'postgres',
+        name: 'main-11111111',
+        displayName: 'main',
         urls: [{ name: 'tcp', url: 'tcp://localhost:55432' }],
       },
       {
         name: 'users-22222222',
         displayName: 'users',
         state: 'Running',
-        environment: {
-          DATABASE_URL: null,
-          POSTGRES_URI: null,
-          ConnectionStrings__postgres: null,
-        },
-      },
-      {
-        name: 'prisma-studio-33333333',
-        displayName: 'prisma-studio',
-        state: 'Running',
         properties: { 'executable.pid': 4242 },
         environment: {
           DATABASE_URL: null,
-          POSTGRES_URI: null,
-          ConnectionStrings__postgres: null,
+          MAIN_URI: null,
+          ConnectionStrings__main: null,
         },
       },
     ],
   };
   assertEquals(assertConsumerConnectionStringsRedacted(validTopology), {
     postgresPort: 55432,
-    prismaStudioPid: 4242,
+    usersPid: 4242,
     usersResourceName: 'users-22222222',
-    prismaStudioResourceName: 'prisma-studio-33333333',
-    prismaStudioUrl: undefined,
   });
 
   const leakedUrl = structuredClone(validTopology);
@@ -467,18 +456,18 @@ Deno.test('#2259 consumer connection masking checks users and prisma-studio in d
     'users DATABASE_URL is not redacted',
   );
 
-  const missingStudio = structuredClone(validTopology);
-  missingStudio.resources.pop();
+  const missingUsers = structuredClone(validTopology);
+  missingUsers.resources.pop();
   assertThrows(
-    () => assertConsumerConnectionStringsRedacted(missingStudio),
+    () => assertConsumerConnectionStringsRedacted(missingUsers),
     Error,
-    'omitted prisma-studio',
+    'omitted users',
   );
 
-  const stoppedStudio = structuredClone(validTopology);
-  stoppedStudio.resources[2].state = 'Exited';
+  const stoppedUsers = structuredClone(validTopology);
+  stoppedUsers.resources[1].state = 'Exited';
   assertThrows(
-    () => assertConsumerConnectionStringsRedacted(stoppedStudio),
+    () => assertConsumerConnectionStringsRedacted(stoppedUsers),
     Error,
     'expected "Running"',
   );
@@ -486,18 +475,18 @@ Deno.test('#2259 consumer connection masking checks users and prisma-studio in d
 
 Deno.test('#2259 live process DB check supports URL and Npgsql dialects without echoing secrets', () => {
   const urlEnv = new Map([
-    ['DATABASE_URL', `postgresql://postgres:${REAL_PASSWORD}@127.0.0.1:55432/app`],
-    ['POSTGRES_URI', `postgresql://postgres:${REAL_PASSWORD}@127.0.0.1:55432/app`],
+    ['DATABASE_URL', `postgresql://netscript_tenant_runtime:${REAL_PASSWORD}@127.0.0.1:55432/app`],
+    ['MAIN_URI', `postgresql://netscript_tenant_runtime:${REAL_PASSWORD}@127.0.0.1:55432/app`],
   ]);
-  assertEquals(assertProcessDatabaseConnection(urlEnv, 55432, REAL_PASSWORD, 'prisma-studio'), {
+  assertEquals(assertProcessDatabaseConnection(urlEnv, 55432, REAL_PASSWORD, 'users'), {
     databaseName: 'app',
   });
 
   const npgsqlEnv = new Map([
     ['DATABASE_URL', `Host=127.0.0.1;Port=55432;Database=app;Password=${REAL_PASSWORD}`],
-    ['POSTGRES_URI', `Host=127.0.0.1;Port=55432;Database=app;Password=${REAL_PASSWORD}`],
+    ['MAIN_URI', `Host=127.0.0.1;Port=55432;Database=app;Password=${REAL_PASSWORD}`],
   ]);
-  assertEquals(assertProcessDatabaseConnection(npgsqlEnv, 55432, REAL_PASSWORD, 'prisma-studio'), {
+  assertEquals(assertProcessDatabaseConnection(npgsqlEnv, 55432, REAL_PASSWORD, 'users'), {
     databaseName: 'app',
   });
 
@@ -506,25 +495,25 @@ Deno.test('#2259 live process DB check supports URL and Npgsql dialects without 
       assertProcessDatabaseConnection(
         new Map([
           ['DATABASE_URL', `postgresql://postgres:${REAL_PASSWORD}@127.0.0.1:55432/app`],
-          ['POSTGRES_URI', `postgresql://postgres:${REAL_PASSWORD}@127.0.0.1:55432/other_db`],
+          ['MAIN_URI', `postgresql://postgres:${REAL_PASSWORD}@127.0.0.1:55432/other_db`],
         ]),
         55432,
         REAL_PASSWORD,
-        'prisma-studio',
+        'users',
       ),
     Error,
     'targeted different databases',
   );
 
   const wrongPortError = assertThrows(
-    () => assertProcessDatabaseConnection(urlEnv, 5432, REAL_PASSWORD, 'prisma-studio'),
+    () => assertProcessDatabaseConnection(urlEnv, 5432, REAL_PASSWORD, 'users'),
     Error,
     '55432',
   );
   assertEquals(wrongPortError.message.includes(REAL_PASSWORD), false);
 
   const wrongSecretError = assertThrows(
-    () => assertProcessDatabaseConnection(urlEnv, 55432, WRONG_PASSWORD, 'prisma-studio'),
+    () => assertProcessDatabaseConnection(urlEnv, 55432, WRONG_PASSWORD, 'users'),
     Error,
     'did not match expected credential',
   );
@@ -613,89 +602,6 @@ Deno.test('#2259 dashboard API scanner checks resources and logs contracts and r
   }
 });
 
-Deno.test('#2259 Prisma Studio /bff read proves live DB query success and rejects failures or leaks', async () => {
-  const receipt = await assertPrismaStudioDatabaseRead(
-    'http://127.0.0.1:5555',
-    SECRETS,
-    {
-      expectedDatabaseName: 'postgres',
-      fetchImpl: () =>
-        Promise.resolve(
-          new Response(
-            JSON.stringify([null, [{ database_name: 'postgres', name: 'Seed User' }]]),
-            { status: 200 },
-          ),
-        ),
-      timeoutMs: 0,
-      delayMs: 0,
-    },
-  );
-  assertEquals(receipt, {
-    url: 'http://127.0.0.1:5555',
-    databaseName: 'postgres',
-    sampledRecordName: 'Seed User',
-  });
-
-  await assertRejects(
-    () =>
-      assertPrismaStudioDatabaseRead('http://127.0.0.1:5555', SECRETS, {
-        expectedDatabaseName: 'postgres',
-        fetchImpl: () =>
-          Promise.resolve(
-            new Response(
-              JSON.stringify([null, [{
-                database_name: 'unrelated-scaffold-db',
-                name: 'Seed User',
-              }]]),
-              { status: 200 },
-            ),
-          ),
-        timeoutMs: 0,
-        delayMs: 0,
-      }),
-    Error,
-    'unexpected database',
-  );
-  await assertRejects(
-    () =>
-      assertPrismaStudioDatabaseRead('http://127.0.0.1:5555', SECRETS, {
-        expectedDatabaseName: 'postgres',
-        fetchImpl: () => Promise.resolve(new Response(JSON.stringify([null, []]), { status: 200 })),
-        timeoutMs: 0,
-        delayMs: 0,
-      }),
-    Error,
-    'zero rows',
-  );
-  await assertRejects(
-    () =>
-      assertPrismaStudioDatabaseRead('http://127.0.0.1:5555', SECRETS, {
-        expectedDatabaseName: 'postgres',
-        fetchImpl: () =>
-          Promise.resolve(
-            new Response(JSON.stringify([{ message: 'relation missing' }]), { status: 200 }),
-          ),
-        timeoutMs: 0,
-        delayMs: 0,
-      }),
-    Error,
-    'SQL error: relation missing',
-  );
-  const leakErr = await assertRejects(
-    () =>
-      assertPrismaStudioDatabaseRead('http://127.0.0.1:5555', SECRETS, {
-        expectedDatabaseName: 'postgres',
-        fetchImpl: () =>
-          Promise.resolve(new Response(`postgres:${REAL_PASSWORD}`, { status: 200 })),
-        timeoutMs: 0,
-        delayMs: 0,
-      }),
-    Error,
-    'prisma-studio bff output contains credential',
-  );
-  assertEquals(leakErr.message.includes(REAL_PASSWORD), false);
-});
-
 Deno.test('#2259 dashboard resource detail observation parameterizes target URI env key for main', () => {
   const mainRows = [
     { name: 'ConnectionStrings__main', valueText: '••••••••', masked: true },
@@ -736,9 +642,9 @@ Deno.test('#2259 dashboard resource detail observation parameterizes target URI 
 
 Deno.test('#2259 dashboard resource detail observation requires exact target and masked connection rows', () => {
   const validRows = [
-    { name: 'ConnectionStrings__postgres', valueText: '••••••••', masked: true },
+    { name: 'ConnectionStrings__main', valueText: '••••••••', masked: true },
     { name: 'DATABASE_URL', valueText: '••••••••', masked: true },
-    { name: 'POSTGRES_URI', valueText: '••••••••', masked: true },
+    { name: 'MAIN_URI', valueText: '••••••••', masked: true },
   ];
   assertEquals(
     verifyDashboardResourceDetailObservation(
@@ -751,7 +657,7 @@ Deno.test('#2259 dashboard resource detail observation requires exact target and
       'users-22222222',
       SECRETS,
     ),
-    ['DATABASE_URL', 'POSTGRES_URI', 'ConnectionStrings__postgres'],
+    ['DATABASE_URL', 'MAIN_URI', 'ConnectionStrings__main'],
   );
 
   assertThrows(
@@ -768,22 +674,22 @@ Deno.test('#2259 dashboard resource detail observation requires exact target and
     () =>
       verifyDashboardResourceDetailObservation(
         {
-          resourceName: 'prisma-studio-33333333',
+          resourceName: 'users-22222222',
           html: '<div/>',
           text: 'x',
           envRows: validRows.slice(0, 2),
         },
-        'prisma-studio-33333333',
+        'users-22222222',
         SECRETS,
       ),
     Error,
-    'omitted POSTGRES_URI',
+    'omitted MAIN_URI',
   );
   assertThrows(
     () =>
       verifyDashboardResourceDetailObservation(
         {
-          resourceName: 'prisma-studio-33333333',
+          resourceName: 'users-22222222',
           html: '<div/>',
           text: 'x',
           envRows: [
@@ -792,7 +698,7 @@ Deno.test('#2259 dashboard resource detail observation requires exact target and
             validRows[2],
           ],
         },
-        'prisma-studio-33333333',
+        'users-22222222',
         SECRETS,
       ),
     Error,
@@ -819,10 +725,10 @@ Deno.test('#2259 dashboard resource detail observation requires exact target and
 function postgresInfrastructure(): string {
   return generateRegisterInfrastructure({
     databases: {
-      postgres: { Enabled: true, Engine: 'Postgres', Mode: 'Container', Persistent: false },
+      main: { Enabled: true, Engine: 'Postgres', Mode: 'Container', Persistent: false },
     },
     caches: { garnet: { Enabled: true, Engine: 'Garnet', Mode: 'Container' } },
-    primaryDatabase: 'postgres',
+    primaryDatabase: 'main',
     primaryCache: 'garnet',
   });
 }
@@ -837,13 +743,13 @@ function snapshot(overrides: {
   return JSON.stringify({
     resources: [
       {
-        name: 'postgres',
+        name: 'main',
         state: 'Running',
         healthStatus: 'Healthy',
         environment: overrides.extraEnvironment ? [overrides.extraEnvironment] : [],
         healthReports: {
-          postgres_listener: { status: 'Healthy', description: 'postgres listener ready' },
-          postgres_auth: {
+          main_listener: { status: 'Healthy', description: 'postgres listener ready' },
+          main_auth: {
             status: overrides.realAuthStatus ?? 'Healthy',
             description: 'postgres credentials accepted on localhost:54321',
           },
@@ -958,7 +864,6 @@ Deno.test('parameterized #1726 helpers support Drizzle target=main with RoleScop
 
   const redacted = assertConsumerConnectionStringsRedacted(mainTopology, {
     target: 'main',
-    hasPrismaStudio: false,
   });
   assertEquals(redacted.postgresPort, 54399);
   assertEquals(redacted.usersPid, 4242);
@@ -994,7 +899,6 @@ Deno.test('parameterized #1726 helpers support Drizzle target=main with RoleScop
   const gates = createCredentialReadinessGates({
     target: 'main',
     roleScoped: true,
-    hasPrismaStudio: false,
   });
   assertEquals(gates.length, 2);
   assertEquals(gates[0].id, GATE.RUNTIME_HEALTH_CREDENTIAL_ACCEPTED);

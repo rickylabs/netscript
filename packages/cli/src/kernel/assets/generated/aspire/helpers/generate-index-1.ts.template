@@ -26,7 +26,7 @@ import { registerTools } from '{{__slot10__}}';
  * 6. Service reference wiring (service→service + service→plugin refs)
  * 7. Background processors (workers, sagas, triggers)
  * 8. Applications (web apps, Tauri desktop, task apps)
- * 9. Development tools (Prisma Studio, etc.)
+ * 9. Development tools (PgWeb, etc.)
  *
  * @param builder - The Aspire distributed application builder
  * @param configPath - Path to appsettings.json

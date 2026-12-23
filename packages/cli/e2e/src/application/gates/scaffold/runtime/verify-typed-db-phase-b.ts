@@ -31,7 +31,8 @@ export async function verifyTypedDbPhaseB(
 ): Promise<void> {
   if (database === 'sqlite') throw new Error('S8 Phase-B requires a listener-backed database');
   const expectation = ownedPostgresExpectation(database);
-  const resource = `${database}-cli`;
+  const target = expectation.resource;
+  const resource = `${target}-cli`;
   const before = await countMatchingAppHosts(appHost);
   if (before !== 1) {
     throw new Error(`expected one resident AppHost for ${appHost}, found ${before}`);
@@ -129,7 +130,7 @@ export async function verifyTypedDbPhaseB(
         '--project-root',
         projectRoot,
         '--db',
-        database,
+        target,
         '--name',
         'init',
       ],
@@ -144,7 +145,7 @@ export async function verifyTypedDbPhaseB(
     }
     requireText(
       `${boundedFailure.stdout}\n${boundedFailure.stderr}`,
-      [database, String(WAIT_TIMEOUT_SECONDS)],
+      [target, String(WAIT_TIMEOUT_SECONDS)],
       'bounded database wait diagnostic',
     );
   } finally {

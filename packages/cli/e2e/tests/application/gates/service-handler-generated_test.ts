@@ -10,7 +10,7 @@ import { addServiceHandler } from '../../../../src/public/features/services/add-
 const REPO_ROOT = fromFileUrl(new URL('../../../../../../', import.meta.url));
 const CLI = join(REPO_ROOT, 'packages/cli/bin/netscript-dev.ts');
 
-for (const variant of ['memory', 'prisma'] as const) {
+for (const variant of ['memory', 'drizzle'] as const) {
   Deno.test(`add-handler binds and type-checks a real ${variant} ServiceScaffolder project`, async () => {
     await Deno.mkdir(join(REPO_ROOT, '.llm/tmp'), { recursive: true });
     const parent = await Deno.makeTempDir({
@@ -26,7 +26,7 @@ for (const variant of ['memory', 'prisma'] as const) {
         '--path',
         parent,
         '--db',
-        variant === 'prisma' ? 'sqlite' : 'none',
+        variant === 'drizzle' ? 'sqlite' : 'none',
         '--service',
         '--service-name',
         'team-members',
@@ -46,7 +46,8 @@ for (const variant of ['memory', 'prisma'] as const) {
         modelName: 'TeamMember',
         targetPath: projectRoot,
         servicePort: 3001,
-        hasDatabase: variant === 'prisma',
+        hasDatabase: variant === 'drizzle',
+        dbEngine: variant === 'drizzle' ? 'sqlite' : undefined,
         importMode: 'local',
         localBase: '../..',
         force: true,
@@ -73,7 +74,7 @@ for (const variant of ['memory', 'prisma'] as const) {
       assertStringIncludes(router, 'archive: v1.teamMembers.archive.handler');
       assertStringIncludes(router, "throw new Error('Not implemented: archive')");
       assertStringIncludes(router, '  }),\n  };\n}');
-      if (variant === 'prisma') {
+      if (variant === 'drizzle') {
         await deno(['task', 'db:generate'], join(projectRoot, 'database/sqlite'));
       } else {
         // Execute the exact quickstart contract → service → handler loop.

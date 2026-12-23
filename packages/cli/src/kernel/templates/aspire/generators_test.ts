@@ -170,34 +170,36 @@ describe('generateAppsettings', () => {
     const config = JSON.parse(
       generateAppsettings({ name: 'alpha-app', dbEngine: 'postgres' }),
     );
-    assertEquals(config.NetScript.PrimaryDatabase, 'postgres');
-    assertEquals(config.NetScript.Databases.postgres.Engine, 'Postgres');
-    assertEquals(config.NetScript.Databases.postgres.Mode, 'Container');
-    assertEquals(config.NetScript.Databases.postgres.Persistent, true);
-    assertEquals(config.NetScript.Databases.postgres.DataPath, '.data/postgres');
-    assertEquals(config.NetScript.Tools['prisma-studio'].Enabled, true);
-    assertEquals(config.NetScript.Tools['prisma-studio'].TaskName, 'db:studio');
-    assertEquals(config.NetScript.Tools['prisma-studio'].Database, 'postgres');
+    assertEquals(config.NetScript.PrimaryDatabase, 'main');
+    assertEquals(config.NetScript.Databases.main.Engine, 'Postgres');
+    assertEquals(config.NetScript.Databases.main.Mode, 'Container');
+    assertEquals(config.NetScript.Databases.main.Persistent, true);
+    assertEquals(config.NetScript.Databases.main.DataPath, '.data/main');
+    assertEquals(config.NetScript.Databases.main.AutoMigrate, 'on-start');
+    assertEquals(config.NetScript.Databases.main.AutoSeed, 'on-empty');
+    assertEquals(config.NetScript.Databases.main.RoleScoped, true);
+    assertEquals(config.NetScript.Tools, {});
   });
 
-  it('should register Sqlite engine without Mode', () => {
+  it('should register Sqlite engine with Local mode and DataPath', () => {
     const config = JSON.parse(
       generateAppsettings({ name: 'alpha-app', dbEngine: 'sqlite' }),
     );
-    assertEquals(config.NetScript.PrimaryDatabase, 'sqlite');
-    assertEquals(config.NetScript.Databases.sqlite.Engine, 'Sqlite');
-    assertEquals(config.NetScript.Databases.sqlite.Mode, undefined);
+    assertEquals(config.NetScript.PrimaryDatabase, 'main');
+    assertEquals(config.NetScript.Databases.main.Engine, 'Sqlite');
+    assertEquals(config.NetScript.Databases.main.Mode, 'Local');
+    assertEquals(config.NetScript.Databases.main.DataPath, '.data/main/alpha_app.db');
   });
 
   it('should register MSSQL engine with matching Aspire password parameter', () => {
     const config = JSON.parse(
       generateAppsettings({ name: 'alpha-app', dbEngine: 'mssql' }),
     );
-    assertEquals(config.Parameters['mssql-password'], 'NetscriptE2e!Sql2026');
-    assertEquals(config.NetScript.PrimaryDatabase, 'mssql');
-    assertEquals(config.NetScript.Databases.mssql.Engine, 'Mssql');
-    assertEquals(config.NetScript.Databases.mssql.Mode, 'Container');
-    assertEquals(config.NetScript.Databases.mssql.Persistent, true);
+    assertEquals(config.Parameters['main-password'], 'NetscriptE2e!Sql2026');
+    assertEquals(config.NetScript.PrimaryDatabase, 'main');
+    assertEquals(config.NetScript.Databases.main.Engine, 'Mssql');
+    assertEquals(config.NetScript.Databases.main.Mode, 'Container');
+    assertEquals(config.NetScript.Databases.main.Persistent, true);
   });
 
   it('should include example service when provided, pinning no host port', () => {
@@ -279,20 +281,19 @@ describe('generateAppsettings', () => {
       'Apps',
       'Tools',
     ]);
-    assertEquals(Object.keys(config.NetScript.Databases.postgres), [
+    assertEquals(Object.keys(config.NetScript.Databases.main), [
+      'Enabled',
       'Engine',
       'Mode',
       'DatabaseName',
       'Persistent',
       'DataPath',
+      'AutoMigrate',
+      'AutoSeed',
+      'RoleScoped',
     ]);
     assertEquals(Object.keys(config.NetScript.Services), ['users']);
     assertEquals(Object.keys(config.NetScript.Apps), ['dashboard']);
-    assertEquals(Object.keys(config.NetScript.Tools['prisma-studio']), [
-      'Enabled',
-      'TaskName',
-      'Database',
-      'Description',
-    ]);
+    assertEquals(config.NetScript.Tools, {});
   });
 });

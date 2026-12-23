@@ -465,17 +465,27 @@ Deno.test({
           spaces: { main: [rtSpace] },
         }).connect();
         let rtCount = -1;
+        let hasSeedOrder = false;
         try {
-          rtCount = await rtHandle.spaces.app!.execute(async (d) => {
+          const check = await rtHandle.spaces.app!.execute(async (d) => {
             const countRes = await d.execute(
               sql`SELECT count(*)::int AS cnt FROM "app"."orders"`,
             );
-            return Number((countRes.rows[0] as { cnt?: number })?.cnt ?? 0);
+            const seedRes = await d.execute(
+              sql`SELECT 1 AS ok FROM "app"."orders" WHERE "name" = 'Seed Order' LIMIT 1`,
+            );
+            return {
+              cnt: Number((countRes.rows[0] as { cnt?: number })?.cnt ?? 0),
+              hasSeed: seedRes.rows.length === 1,
+            };
           });
+          rtCount = check.cnt;
+          hasSeedOrder = check.hasSeed;
         } finally {
           await rtHandle.close();
         }
-        assertEquals(rtCount, 3);
+        assertEquals(rtCount, 40);
+        assertEquals(hasSeedOrder, true);
 
         // 3. AutoSeed CI / production / idempotency matrix
         const secondSeed = await runWorkspaceSeed({
@@ -660,7 +670,7 @@ Deno.test({
         );
         assertEquals(
           (explicitSeedJson.data as { insertedRows?: number }).insertedRows,
-          3,
+          40,
         );
 
         const afterReset = await runCli([
@@ -1209,6 +1219,217 @@ model Invoice {
         ]);
       } finally {
         await Deno.remove(root, { recursive: true });
+      }
+    });
+  },
+});
+
+Deno.test({
+  name:
+    'Live PG 18 plugin space composition: sagas + triggers migrate, RoleScoped DML, runtime db.spaces mounting, and plugin remove cleanup',
+  ignore: !BASE_PG_URL,
+  async fn() {
+    const devCliBin = join(REPO_ROOT, 'packages', 'cli', 'bin', 'netscript-dev.ts');
+    const runDevCli = async (
+      args: readonly string[],
+      cwd: string,
+      env: Readonly<Record<string, string | undefined>> = {},
+    ): Promise<CliRunResult> => {
+      const mergedEnv: Record<string, string> = {};
+      for (const [k, v] of Object.entries(Deno.env.toObject())) {
+        mergedEnv[k] = v;
+      }
+      for (const [k, v] of Object.entries(env)) {
+        if (v === undefined) delete mergedEnv[k];
+        else mergedEnv[k] = v;
+      }
+      const started = performance.now();
+      const out = await new Deno.Command(Deno.execPath(), {
+        args: ['run', '--allow-all', '--unstable-kv', devCliBin, ...args],
+        cwd,
+        env: mergedEnv,
+        clearEnv: true,
+        stdout: 'piped',
+        stderr: 'piped',
+      }).output();
+      return {
+        code: out.code,
+        stdout: new TextDecoder().decode(out.stdout),
+        stderr: new TextDecoder().decode(out.stderr),
+        durationMs: performance.now() - started,
+      };
+    };
+
+    await withScratchDatabase(BASE_PG_URL!, 'w9b_plugins', async (dbUrl) => {
+      const parent = join(REPO_ROOT, '.llm', 'tmp', `w9b-plugins-${crypto.randomUUID()}`);
+      await Deno.mkdir(parent, { recursive: true });
+      const root = join(parent, 'plugin-live-demo');
+      try {
+        // 1. Scaffold default Drizzle PG 18 project from local sources
+        const initRes = await runDevCli(
+          [
+            'init',
+            'plugin-live-demo',
+            '--db',
+            'postgres',
+            '--service',
+            '--service-name',
+            'orders',
+            '--model-name',
+            'Order',
+            '--ci',
+            '--yes',
+            '--no-git',
+            '--path',
+            parent,
+          ],
+          REPO_ROOT,
+        );
+        assertEquals(initRes.code, 0, `${initRes.stdout}\n${initRes.stderr}`);
+
+        // 2. Install streams, workers, sagas (--saga-store-backend database), and triggers
+        for (
+          const installArgs of [
+            ['plugin', 'install', 'streams', '--no-samples', '--project-root', root],
+            ['plugin', 'install', 'workers', '--no-samples', '--project-root', root],
+            [
+              'plugin',
+              'install',
+              'sagas',
+              '--saga-store-backend',
+              'database',
+              '--no-samples',
+              '--project-root',
+              root,
+            ],
+            ['plugin', 'install', 'triggers', '--no-samples', '--project-root', root],
+          ]
+        ) {
+          const res = await runDevCli(installArgs, root);
+          assertEquals(
+            res.code,
+            0,
+            `${installArgs.join(' ')} failed:\n${res.stdout}\n${res.stderr}`,
+          );
+        }
+
+        const registrySrc = await Deno.readTextFile(
+          join(root, 'database', 'postgres', 'spaces', 'registry.generated.ts'),
+        );
+        assert(registrySrc.includes('./ns_sagas/space.generated.ts'));
+        assert(registrySrc.includes('./ns_triggers/space.generated.ts'));
+        assert(registrySrc.includes('./ns_workers/space.generated.ts'));
+
+        // 3. Execute generated scripts/migrate.ts with RoleScoped & AutoSeed against live PG 18
+        const rtPass = 'w9b_plugin_runtime_pass_456';
+        const migrateOut = await new Deno.Command(Deno.execPath(), {
+          args: ['run', '-A', './scripts/migrate.ts', '--target', 'main'],
+          cwd: join(root, 'database', 'postgres'),
+          env: {
+            ...Deno.env.toObject(),
+            CI: '',
+            NETSCRIPT_ENV: 'development',
+            NETSCRIPT_DB_TARGET: 'main',
+            NETSCRIPT_DB_ROLE_SCOPED: 'true',
+            NETSCRIPT_DB_RUNTIME_PASSWORD: rtPass,
+            NETSCRIPT_DB_AUTO_SEED: 'on-empty',
+            ConnectionStrings__main: dbUrl,
+            DATABASE_URL: dbUrl,
+          },
+          stdout: 'piped',
+          stderr: 'piped',
+        }).output();
+        const migrateStderr = new TextDecoder().decode(migrateOut.stderr);
+        assertEquals(migrateOut.code, 0, migrateStderr);
+
+        // 4. Probe generated database/mod.ts mounted spaces + netscript_tenant_runtime DML!
+        const rtUrl = new URL(dbUrl);
+        rtUrl.username = 'netscript_tenant_runtime';
+        rtUrl.password = rtPass;
+        const probePath = join(root, 'database', 'postgres', 'probe-runtime-spaces.ts');
+        await Deno.writeTextFile(
+          probePath,
+          `import { sql } from 'drizzle-orm';
+import { database } from '../mod.ts';
+
+const handle = await database.connect();
+try {
+  const spaceKeys = Object.keys(handle.spaces).sort();
+  const appCount = await handle.spaces.app.execute(async (d) => {
+    const res = await d.execute(sql\`SELECT count(*)::int AS cnt FROM "app"."orders"\`);
+    return Number((res.rows[0] as { cnt?: number })?.cnt ?? 0);
+  });
+  // Verify netscript_tenant_runtime has DML rights inside ns_sagas and ns_triggers
+  const sagaName = 'live-order-saga-dml';
+  await handle.spaces.ns_sagas.execute(async (d) => {
+    await d.execute(sql\`
+      INSERT INTO "ns_sagas"."saga_definitions" ("name", "display_name", "description", "tags")
+      VALUES (\${sagaName}, 'Live Order Saga', 'live check', ARRAY['live'])
+    \`);
+    const found = await d.execute(
+      sql\`SELECT "display_name" FROM "ns_sagas"."saga_definitions" WHERE "name" = \${sagaName}\`,
+    );
+    if (found.rows.length !== 1) throw new Error('Expected inserted saga definition row');
+    await d.execute(sql\`DELETE FROM "ns_sagas"."saga_definitions" WHERE "name" = \${sagaName}\`);
+  });
+  const triggerId = 'trig-live-dml-1';
+  await handle.spaces.ns_triggers.execute(async (d) => {
+    await d.execute(sql\`
+      INSERT INTO "ns_triggers"."trigger_definitions" ("id", "name", "type", "config")
+      VALUES (\${triggerId}, 'LiveWebhook', 'webhook', '{}'::jsonb)
+    \`);
+    const found = await d.execute(
+      sql\`SELECT "name" FROM "ns_triggers"."trigger_definitions" WHERE "id" = \${triggerId}\`,
+    );
+    if (found.rows.length !== 1) throw new Error('Expected inserted trigger definition row');
+    await d.execute(sql\`DELETE FROM "ns_triggers"."trigger_definitions" WHERE "id" = \${triggerId}\`);
+  });
+  console.log(JSON.stringify({ spaceKeys, appCount, dmlOk: true }));
+} finally {
+  await handle.close();
+}
+`,
+        );
+        const probeOut = await new Deno.Command(Deno.execPath(), {
+          args: ['run', '-A', probePath],
+          cwd: join(root, 'database', 'postgres'),
+          env: {
+            ...Deno.env.toObject(),
+            ConnectionStrings__main: rtUrl.toString(),
+          },
+          stdout: 'piped',
+          stderr: 'piped',
+        }).output();
+        const probeStdout = new TextDecoder().decode(probeOut.stdout).trim();
+        const probeStderr = new TextDecoder().decode(probeOut.stderr);
+        assertEquals(probeOut.code, 0, `${probeStdout}\n${probeStderr}`);
+        const probeData = JSON.parse(probeStdout) as {
+          spaceKeys: string[];
+          appCount: number;
+          dmlOk: boolean;
+        };
+        assertEquals(probeData.dmlOk, true);
+        assertEquals(probeData.appCount, 40);
+        assertEquals(probeData.spaceKeys, ['app', 'ns_sagas', 'ns_triggers', 'ns_workers']);
+
+        // 5. Remove sagas plugin and verify space directory + registry.generated.ts cleanup
+        const removeRes = await runDevCli(
+          ['plugin', 'remove', 'sagas', '--project-root', root],
+          root,
+        );
+        assertEquals(removeRes.code, 0, `${removeRes.stdout}\n${removeRes.stderr}`);
+        const sagasDirGone = await Deno.stat(
+          join(root, 'database', 'postgres', 'spaces', 'ns_sagas'),
+        ).then(() => false).catch(() => true);
+        assertEquals(sagasDirGone, true, 'ns_sagas space directory must be removed');
+        const registryAfter = await Deno.readTextFile(
+          join(root, 'database', 'postgres', 'spaces', 'registry.generated.ts'),
+        );
+        assertEquals(registryAfter.includes('ns_sagas'), false);
+        assert(registryAfter.includes('./ns_triggers/space.generated.ts'));
+        assert(registryAfter.includes('./ns_workers/space.generated.ts'));
+      } finally {
+        await Deno.remove(parent, { recursive: true });
       }
     });
   },

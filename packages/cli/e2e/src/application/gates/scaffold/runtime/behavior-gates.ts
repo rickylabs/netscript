@@ -1,5 +1,5 @@
 import { BROWSER_EXECUTABLE_ENV } from '../service-client-browser-probe.ts';
-import { GATE, GATE_PHASE } from '../../../../domain/cli-surface.ts';
+import { ASPIRE_RESOURCE, GATE, GATE_PHASE } from '../../../../domain/cli-surface.ts';
 import { DATABASE, type DatabaseEngine } from '../../../../domain/extension-axes.ts';
 import type { GateDefinition } from '../../../../domain/gate-definition.ts';
 import type { RunContext } from '../../../../domain/run-context.ts';
@@ -172,7 +172,7 @@ export function createRuntimeBehaviorGates(
         context.project.projectRoot,
         context.project.repoRoot,
         context.project.appHost,
-        database,
+        ASPIRE_RESOURCE.MAIN,
       ],
       (context) => context.project.projectRoot,
     ),
@@ -235,7 +235,7 @@ export function createRuntimeBehaviorGates(
         `${context.project.repoRoot}/packages/cli/e2e/src/application/gates/scaffold/verify-live-db-endpoint.ts`,
         context.project.appHost,
         context.project.projectRoot,
-        database,
+        ASPIRE_RESOURCE.MAIN,
       ],
     ),
     commandGate(

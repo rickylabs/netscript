@@ -58,6 +58,7 @@ Deno.test('run-tool shares one persisted byte budget across flooded diagnostic s
         join(root, 'deno.json'),
         JSON.stringify({
           tasks: {
+            'db:seed': 'deno run --allow-all combined-failure.ts',
             'db:seed:combined-cap': 'deno run --allow-all combined-failure.ts',
           },
         }),
@@ -74,7 +75,7 @@ Deno.exit(16);
       Deno.writeTextFile(
         requestPath,
         JSON.stringify({
-          NETSCRIPT_PRISMA_OPERATION: 'seed',
+          NETSCRIPT_DB_OPERATION: 'seed',
           NETSCRIPT_DB_RESULT_FILE: resultPath,
         }),
       ),
@@ -136,7 +137,7 @@ Deno.test('run-tool selects failure-shaped diagnostics in observed cross-stream 
         join(root, 'deno.json'),
         JSON.stringify({
           tasks: {
-            'db:seed:stream-order': 'deno run --allow-all ordered-failure.ts',
+            'db:seed': 'deno run --allow-all ordered-failure.ts',
           },
         }),
       ),
@@ -151,7 +152,7 @@ Deno.exit(16);
       Deno.writeTextFile(
         requestPath,
         JSON.stringify({
-          NETSCRIPT_PRISMA_OPERATION: 'seed',
+          NETSCRIPT_DB_OPERATION: 'seed',
           NETSCRIPT_DB_RESULT_FILE: resultPath,
         }),
       ),

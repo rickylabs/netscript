@@ -185,6 +185,7 @@ export async function executeDrizzleCliVerb(options: {
   readonly tool?: string;
   readonly url?: string;
   readonly json?: boolean;
+  readonly suppressOutput?: boolean;
   readonly autoSeed?: 'on-empty' | 'manual';
   readonly includePluginSpaces?: readonly string[];
 }): Promise<RunDrizzleDbOperationResult> {
@@ -237,6 +238,7 @@ export async function executeDrizzleCliVerb(options: {
       operation: options.verb as DbOperation,
       target: resolvedTarget,
       migrationName: options.migrationName,
+      spaceId: options.spaceId,
       interactive: false,
       projectRoot: resolve(options.projectRoot),
     });
@@ -248,12 +250,14 @@ export async function executeDrizzleCliVerb(options: {
       target: options.target ?? 'main',
       data: { via: 'aspire', exitCode: code },
     };
-    if (options.json) emitStructuredResult(outcome, true);
-    else if (exitCode !== 0) {
-      throw new DbCliExitError(
-        exitCode,
-        `Aspire database ${options.verb} exited with code ${code}`,
-      );
+    if (options.suppressOutput !== true) {
+      if (options.json) emitStructuredResult(outcome, true);
+      else if (exitCode !== 0) {
+        throw new DbCliExitError(
+          exitCode,
+          `Aspire database ${options.verb} exited with code ${code}`,
+        );
+      }
     }
     return outcome;
   }
@@ -319,7 +323,9 @@ export async function executeDrizzleCliVerb(options: {
     },
   );
 
-  emitStructuredResult(result, options.json === true);
+  if (options.suppressOutput !== true) {
+    emitStructuredResult(result, options.json === true);
+  }
   return result;
 }
 

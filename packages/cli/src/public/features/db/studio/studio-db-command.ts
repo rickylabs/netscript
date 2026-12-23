@@ -22,7 +22,7 @@ export class StudioDbCommand extends CliCommand<CliffyCommand> {
   define(): CliffyCommand {
     return new Command()
       .name('studio')
-      .description('Open database studio (PgWeb on Drizzle PostgreSQL; Prisma Studio on Prisma)')
+      .description('Open PgWeb database studio for Drizzle PostgreSQL targets')
       .option('--db <target:string>', 'Database target (config key or database name)')
       .option('--target <target:string>', 'Alias for --db')
       .option('--project-root <path:string>', 'Project root directory')

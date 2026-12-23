@@ -4,7 +4,7 @@
 
 import type { DbEngineProvider } from '../../../domain/db-engine.ts';
 
-/** Turso (libSQL) provider metadata (Drizzle-only; no Prisma provider). */
+/** Turso (libSQL) provider metadata. */
 export const tursoProvider: DbEngineProvider = Object.freeze({
   engine: 'turso',
   displayName: 'Turso',
@@ -12,9 +12,4 @@ export const tursoProvider: DbEngineProvider = Object.freeze({
   aspireMethod: 'addParameter',
   supportsContainerMode: false,
   defaultImageTag: null,
-  capabilities: Object.freeze({
-    hasZodGeneration: false,
-    hasPrismaFormat: false,
-    clientEntrypoint: 'client.server.ts',
-  }),
 });

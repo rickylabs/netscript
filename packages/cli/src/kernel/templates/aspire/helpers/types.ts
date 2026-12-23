@@ -56,8 +56,6 @@ export interface RegisterInfrastructureOptions {
   readonly caches: Record<string, CacheEntry>;
   readonly primaryDatabase?: string;
   readonly primaryCache?: string;
-  /** True when legacy `NetScript.Tools['prisma-studio']` is configured, suppressing default PgWeb. */
-  readonly hasLegacyPrismaStudio?: boolean;
 }
 
 /** Options for db-cli-mode.mts generation. */
@@ -74,7 +72,7 @@ export interface RegisterServicesOptions {
   readonly databaseEngine?: DatabaseEntry['Engine'];
   /** Provisioning mode for the primary database (`Local`, `Sync`, `External`, `Container`). */
   readonly databaseMode?: DatabaseEntry['Mode'];
-  /** Active database driver family (`'prisma'` vs `'drizzle'`). */
+  /** Active database driver family (`'drizzle'`). */
   readonly databaseDriver?: DatabaseDriver;
   /** Scoped write directories required for file-backed SQLite / Turso targets. */
   readonly databaseWritePaths?: readonly string[];
@@ -89,7 +87,7 @@ export interface RegisterPluginsOptions {
   readonly databaseEngine?: DatabaseEntry['Engine'];
   /** Provisioning mode for the primary database (`Local`, `Sync`, `External`, `Container`). */
   readonly databaseMode?: DatabaseEntry['Mode'];
-  /** Active database driver family (`'prisma'` vs `'drizzle'`). */
+  /** Active database driver family (`'drizzle'`). */
   readonly databaseDriver?: DatabaseDriver;
   /** Scoped write directories required for file-backed SQLite / Turso targets. */
   readonly databaseWritePaths?: readonly string[];
@@ -104,7 +102,7 @@ export interface RegisterBackgroundOptions {
   readonly databaseEngine?: DatabaseEntry['Engine'];
   /** Provisioning mode for the primary database (`Local`, `Sync`, `External`, `Container`). */
   readonly databaseMode?: DatabaseEntry['Mode'];
-  /** Active database driver family (`'prisma'` vs `'drizzle'`). */
+  /** Active database driver family (`'drizzle'`). */
   readonly databaseDriver?: DatabaseDriver;
   /** Scoped write directories required for file-backed SQLite / Turso targets. */
   readonly databaseWritePaths?: readonly string[];

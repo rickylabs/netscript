@@ -56,11 +56,16 @@ function dbEngine(raw: string | undefined): DbEngineChoice | undefined {
 
 function databaseDriver(raw: string | undefined): DatabaseDriver | undefined {
   if (raw === undefined) return undefined;
-  const normalized = raw.toLowerCase() as DatabaseDriver;
-  if (!DB_DRIVERS.includes(normalized)) {
+  const normalized = raw.toLowerCase();
+  if (normalized === 'prisma') {
+    throw new Error(
+      'Prisma scaffolding has been removed. NetScript scaffolds Drizzle ORM v1 by default; use `netscript db adopt` to migrate an existing Prisma database.',
+    );
+  }
+  if (!(DB_DRIVERS as readonly string[]).includes(normalized)) {
     throw new Error(`--database-driver must be one of: ${DB_DRIVERS.join(', ')}`);
   }
-  return normalized;
+  return normalized as DatabaseDriver;
 }
 
 function editor(raw: string | undefined): EditorChoice | undefined {

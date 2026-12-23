@@ -61,7 +61,7 @@ export async function assertMcpResourcesHaveNoSecrets(
   projectRoot: string,
   appHost: string,
   secrets: readonly string[],
-  target: string = 'postgres',
+  target: string = 'main',
 ): Promise<void> {
   const transport = createStdioAspireMcpTransport(await readAspireMcpEntryPoint(projectRoot));
   try {
@@ -132,10 +132,8 @@ export async function assertDashboardApiHasNoSecrets(
 
 /** Options parameterizing consumer connection-string redaction checks by database target. */
 export interface ConsumerRedactionOptions {
-  /** Database config key / Aspire resource name (defaults to `'postgres'`). */
+  /** Database config key / Aspire resource name (defaults to `'main'`). */
   readonly target?: string;
-  /** Whether legacy `prisma-studio` must be verified alongside `users` (defaults to `true`). */
-  readonly hasPrismaStudio?: boolean;
 }
 
 function targetUriEnvKey(target: string): string {
@@ -149,13 +147,9 @@ export function assertConsumerConnectionStringsRedacted(
 ): {
   readonly postgresPort: number;
   readonly usersPid?: number;
-  readonly prismaStudioPid: number | undefined;
   readonly usersResourceName: string;
-  readonly prismaStudioResourceName: string;
-  readonly prismaStudioUrl: string | undefined;
 } {
-  const dbTarget = options.target ?? 'postgres';
-  const hasPrismaStudio = options.hasPrismaStudio ?? true;
+  const dbTarget = options.target ?? 'main';
   const uriEnvKey = targetUriEnvKey(dbTarget);
   const resources = isRecord(topology) && Array.isArray(topology.resources)
     ? topology.resources.filter(isRecord)
@@ -166,7 +160,7 @@ export function assertConsumerConnectionStringsRedacted(
   if (!postgres) throw new Error(`aspire describe omitted ${dbTarget} resource`);
   const postgresPort = extractTcpPort(postgres);
 
-  const consumers = hasPrismaStudio ? ['users', 'prisma-studio'] as const : ['users'] as const;
+  const consumers = ['users'] as const;
   for (const target of consumers) {
     const resource = findExactResource(resources, target);
     if (!resource) throw new Error(`aspire describe omitted ${target} resource`);
@@ -188,11 +182,7 @@ export function assertConsumerConnectionStringsRedacted(
   }
 
   const users = findExactResource(resources, 'users')!;
-  const prismaStudio = hasPrismaStudio ? findExactResource(resources, 'prisma-studio')! : undefined;
   const usersResourceName = typeof users.name === 'string' ? users.name : 'users';
-  const prismaStudioResourceName = prismaStudio && typeof prismaStudio.name === 'string'
-    ? prismaStudio.name
-    : 'prisma-studio';
   const readPid = (resource: Record<string, unknown> | undefined): number | undefined => {
     const raw = resource && isRecord(resource.properties)
       ? resource.properties['executable.pid']
@@ -203,10 +193,7 @@ export function assertConsumerConnectionStringsRedacted(
   return {
     postgresPort,
     ...(usersPid !== undefined ? { usersPid } : {}),
-    prismaStudioPid: readPid(prismaStudio),
     usersResourceName,
-    prismaStudioResourceName,
-    prismaStudioUrl: prismaStudio ? extractOptionalHttpUrl(prismaStudio) : undefined,
   };
 }
 
@@ -220,7 +207,7 @@ export interface VerifiedProcessDatabaseConnection {
 
 /** Options parameterizing live process connection-string verification. */
 export interface ProcessDatabaseConnectionOptions {
-  /** Database config key (defaults to `'postgres'`, resolving `POSTGRES_URI` / `MAIN_URI`). */
+  /** Database config key (defaults to `'main'`, resolving `MAIN_URI` / `POSTGRES_URI`). */
   readonly target?: string;
   /** Expected scoped PostgreSQL role (e.g. `'netscript_tenant_runtime'`). */
   readonly expectedRole?: string;
@@ -236,7 +223,7 @@ export function assertProcessDatabaseConnection(
   label: string,
   options: ProcessDatabaseConnectionOptions = {},
 ): VerifiedProcessDatabaseConnection {
-  const dbTarget = options.target ?? 'postgres';
+  const dbTarget = options.target ?? 'main';
   const uriKey = targetUriEnvKey(dbTarget);
   const databaseUrl = env.get('DATABASE_URL');
   if (!databaseUrl) throw new Error(`${label} process omitted DATABASE_URL`);
@@ -313,15 +300,6 @@ function findExactResource(
   target: string,
 ): Record<string, unknown> | undefined {
   return resources.find((entry) => entry.displayName === target || entry.name === target);
-}
-
-function extractOptionalHttpUrl(resource: Record<string, unknown>): string | undefined {
-  const urls = Array.isArray(resource.urls) ? resource.urls : [];
-  for (const item of urls) {
-    const raw = isRecord(item) ? item.url : item;
-    if (typeof raw === 'string' && /^https?:\/\//.test(raw)) return raw;
-  }
-  return undefined;
 }
 
 function extractTcpPort(resource: Record<string, unknown>): number {
