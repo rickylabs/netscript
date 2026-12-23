@@ -83,7 +83,7 @@ Deno.test('toBetterAuthDrizzleConfig bridges queries through space.execute, alia
   );
 });
 
-Deno.test('createNetscriptBetterAuth accepts canonical Drizzle space alongside transitional Prisma overload', () => {
+Deno.test('createNetscriptBetterAuth accepts canonical Drizzle space', () => {
   const nsAuth = pgSchema('ns_auth');
   const authUsers = nsAuth.table('auth_users', {
     id: varchar('id', { length: 191 }).primaryKey(),

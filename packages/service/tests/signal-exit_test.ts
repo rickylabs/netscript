@@ -4,7 +4,7 @@ const redisUrl = Deno.env.get('NETSCRIPT_TEST_REDIS_URL');
 
 for (const hangs of [false, true]) {
   Deno.test({
-    name: `service SIGTERM closes Redis and Prisma clients and exits after ${
+    name: `service SIGTERM closes Redis and database clients and exits after ${
       hangs ? 'timed-out' : 'clean'
     } drain`,
     ignore: !redisUrl || Deno.build.os === 'windows',
@@ -18,7 +18,7 @@ for (const hangs of [false, true]) {
           import { getKv, closeKv } from '@netscript/kv';
           import { createService } from '@netscript/service';
           await (await getKv({ provider: 'redis', redisUrl: Deno.env.get('NETSCRIPT_TEST_REDIS_URL'), skipServiceDiscovery: true })).get(['shutdown-probe']);
-          const client = { $queryRaw: async () => [], $disconnect: async () => { console.log('PROBE_DB_CLOSED'); } };
+          const client = { checkHealth: async () => ({ target: 'primary', healthy: true, durationMs: 1 }), close: async () => { console.log('PROBE_DB_CLOSED'); } };
           await createService({}, { name: 'shutdown-probe' })
             .withDatabase({ first: client, alias: client })
             .onShutdown(async () => { if (${hangs}) await new Promise(() => {}); })
@@ -73,7 +73,7 @@ for (const hangs of [false, true]) {
         assertEquals(
           output.split('PROBE_DB_CLOSED').length - 1,
           1,
-          'acquired Prisma client closed once despite aliases',
+          'acquired database client closed once despite aliases',
         );
       } finally {
         clearTimeout(timer);

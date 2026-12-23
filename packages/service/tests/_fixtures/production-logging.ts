@@ -11,7 +11,7 @@ const marker = 'fixture-only-omit-this-text';
 const failure = (code: string) =>
   os.handler(() => {
     throw Object.assign(new Error(marker, { cause: { data: { value: marker } } }), {
-      name: 'PrismaClientKnownRequestError',
+      name: 'DbError',
       code,
       meta: { detail: marker },
     });
@@ -54,10 +54,10 @@ try {
     plain: os.handler(() => {
       throw { code: 'CONFLICT', status: 409, message: marker, data: { nested: marker } };
     }),
-    conflict: failure('P2002'),
-    reference: failure('P2003'),
-    absent: failure('P2025'),
-    unknown: failure('P9999'),
+    conflict: failure('db.constraint.unique'),
+    reference: failure('db.constraint.foreign_key'),
+    absent: failure('db.query.not_found'),
+    unknown: failure('db.tx.unknown_commit_outcome'),
     v1: {
       health: {
         live: os.handler(() => true),

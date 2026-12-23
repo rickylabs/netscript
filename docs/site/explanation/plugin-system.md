@@ -83,7 +83,7 @@ chained `.with*()` call adds a **contribution** along an **extension axis**.
     {
       label: "workers manifest",
       lang: "ts",
-      code: "// plugins/workers/src/public/mod.ts (abridged)\nimport { definePlugin } from \"@netscript/plugin\";\n\n// definePlugin(name, version) returns a builder. No behavior runs here —\n// each .with*() call only NAMES a contribution against a fixed axis.\nexport const workersManifest = definePlugin(\"@netscript/plugin-workers\", \"" + releaseVersion + "\")\n  .withType(\"background-processor\")\n  .withService({ name: \"workers-api\", entrypoint: \"./services/src/main.ts\" })\n  .withBackgroundProcessor({ name: \"workers-combined\", entrypoint: \"./bin/combined.ts\", concurrency: 2 })\n  .withBackgroundProcessor({ name: \"workers-worker\", entrypoint: \"./bin/worker.ts\", concurrency: 2 })\n  .withBackgroundProcessor({ name: \"workers-scheduler\", entrypoint: \"./bin/scheduler.ts\" })\n  .withDbSchemas([{ path: \"./database/workers.prisma\", engine: \"postgres\" }])\n  .withContractVersions([{ version: \"v1\", loader: \"./contracts/v1/mod.ts\" }])\n  .withRuntimeConfigTopics([{ name: \"workers\", schemaPath: \"./runtime/workers.schema.json\" }])\n  .withAspire(\"./src/aspire/mod.ts\")\n  .build();"
+      code: "// plugins/workers/src/public/mod.ts (abridged)\nimport { definePlugin } from \"@netscript/plugin\";\n\n// definePlugin(name, version) returns a builder. No behavior runs here —\n// each .with*() call only NAMES a contribution against a fixed axis.\nexport const workersManifest = definePlugin(\"@netscript/plugin-workers\", \"" + releaseVersion + "\")\n  .withType(\"background-processor\")\n  .withService({ name: \"workers-api\", entrypoint: \"./services/src/main.ts\" })\n  .withBackgroundProcessor({ name: \"workers-combined\", entrypoint: \"./bin/combined.ts\", concurrency: 2 })\n  .withBackgroundProcessor({ name: \"workers-worker\", entrypoint: \"./bin/worker.ts\", concurrency: 2 })\n  .withBackgroundProcessor({ name: \"workers-scheduler\", entrypoint: \"./bin/scheduler.ts\" })\n  .withDatabaseSpaces([{ id: \"ns_workers\", module: \"./database/postgres/mod.ts\" }])\n  .withContractVersions([{ version: \"v1\", loader: \"./contracts/v1/mod.ts\" }])\n  .withRuntimeConfigTopics([{ name: \"workers\", schemaPath: \"./runtime/workers.schema.json\" }])\n  .withAspire(\"./src/aspire/mod.ts\")\n  .build();"
     }
   ]
 }) }}
@@ -98,7 +98,7 @@ plugin. The most used axes:
   rows: [
     ["<code>.withService(…)</code>", "An HTTP service: name, entrypoint, port.", "The plugin's oRPC API resource."],
     ["<code>.withBackgroundProcessor(…)</code>", "A long-running processor: name, entrypoint, concurrency.", "Workers, runners, processors — runs apart from the API."],
-    ["<code>.withDbSchemas(…)</code>", "A Prisma schema fragment + engine.", "Owned tables merged into the workspace schema."],
+    ["<code>.withDatabaseSpaces(…)</code>", "A compiled Drizzle database space.", "Owned tables and migrations composed into the workspace database."],
     ["<code>.withStreamTopics(…)</code>", "Typed stream topic definitions.", "Durable change-data channels."],
     ["<code>.withRuntimeConfigTopics(…)</code>", "A named, schema-validated config topic.", "Per-plugin runtime configuration."],
     ["<code>.withContractVersions(…)</code>", "A versioned contract loader.", "Forward/backward contract compatibility."],

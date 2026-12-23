@@ -25,4 +25,4 @@ export {
   type PgFastSqlClient,
   type PgFastSslOption,
   resolvePgFastConfig,
-} from './adapters/pg-fast.ts';
+} from './src/adapters/pg-fast.ts';

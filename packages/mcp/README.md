@@ -460,8 +460,8 @@ agent filesystem fallback is a separate optional receipt.
   `db add|remove|generate|migrate|deploy|pull|seed|resolve|dto-emit|adopt|sync` and
   `plugin db emit`; and denies `deploy`, `init`, `marketplace`, `db reset`, `db push`, `db studio`,
   `plugin remove`, and `ui:remove` (plus unmatched legacy commands such as `db init` and
-  `db introspect`). Pre-Drizzle Prisma scaffolds must run mutating DB verbs interactively in a
-  terminal or provide signed approvals for `confirm`-tier commands.
+  `db introspect`). Legacy pre-Drizzle workspaces should run `netscript db adopt` to migrate to
+  Drizzle before using governed migration tools.
 
 The full flag reference, policy table, and composition options are on the docs site.
 

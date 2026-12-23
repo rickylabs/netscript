@@ -22,11 +22,9 @@ export type {
   DatabaseSpaceDialectBinding,
   DatabaseSpaceModuleRef,
   DatabaseSpaceRequirement,
-  DbSchemaContribution,
   SpaceRoleGrant,
 } from './domain/db-schema-contribution.ts';
 export type { E2eContribution } from './domain/e2e-contribution.ts';
-export type { MigrationContribution } from './domain/migration-contribution.ts';
 export type { PluginContributions } from './domain/plugin-contributions.ts';
 export type {
   FrontendContributionPointer,

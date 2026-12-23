@@ -2,12 +2,8 @@ import { PluginValidationError } from '../../domain/mod.ts';
 import { SINGLETON_CONTRIBUTION_KEYS } from '../domain/contribution-identity.ts';
 import type { BackgroundProcessorContribution } from '../domain/background-processor-contribution.ts';
 import type { ContractVersionContribution } from '../domain/contract-version-contribution.ts';
-import type {
-  DatabaseSpaceContribution,
-  DbSchemaContribution,
-} from '../domain/db-schema-contribution.ts';
+import type { DatabaseSpaceContribution } from '../domain/db-schema-contribution.ts';
 import type { E2eContribution } from '../domain/e2e-contribution.ts';
-import type { MigrationContribution } from '../domain/migration-contribution.ts';
 import type { PluginContributions } from '../domain/plugin-contributions.ts';
 import type { RuntimeConfigTopicContribution } from '../domain/runtime-config-topic-contribution.ts';
 import type { SdkClientContributionReference } from '../domain/sdk-client-contribution-reference.ts';
@@ -58,13 +54,11 @@ export function accumulateCollections(
   const sdkClients: SdkClientContributionReference[] = [];
   const backgroundProcessors: BackgroundProcessorContribution[] = [];
   const streamTopics: StreamTopicContribution[] = [];
-  const databaseSchemas: DbSchemaContribution[] = [];
   const databaseSpaces: DatabaseSpaceContribution[] = [];
   const runtimeConfigTopics: RuntimeConfigTopicContribution[] = [];
   const contractVersions: ContractVersionContribution[] = [];
   const e2e: E2eContribution[] = [];
   const telemetry: TelemetryContribution[] = [];
-  const migrations: MigrationContribution[] = [];
 
   for (const group of groups) {
     append(doctorChecks, group.cli?.doctorChecks);
@@ -72,13 +66,11 @@ export function accumulateCollections(
     append(sdkClients, group.sdkClients);
     append(backgroundProcessors, group.backgroundProcessors);
     append(streamTopics, group.streamTopics);
-    append(databaseSchemas, group.databaseSchemas);
     append(databaseSpaces, group.databaseSpaces);
     append(runtimeConfigTopics, group.runtimeConfigTopics);
     append(contractVersions, group.contractVersions);
     append(e2e, group.e2e);
     append(telemetry, group.telemetry);
-    append(migrations, group.migrations);
   }
 
   return {
@@ -87,13 +79,11 @@ export function accumulateCollections(
     sdkClients,
     backgroundProcessors,
     streamTopics,
-    databaseSchemas,
     databaseSpaces,
     runtimeConfigTopics,
     contractVersions,
     e2e,
     telemetry,
-    migrations,
   };
 }
 

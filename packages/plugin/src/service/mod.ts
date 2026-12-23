@@ -60,7 +60,6 @@ export type {
   AuthzRequest,
   ContextFactory,
   CorsOptions,
-  Database,
   DbContext,
   DbExecutionContext,
   DbExecutionContextResolver,

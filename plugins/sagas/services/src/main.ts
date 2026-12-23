@@ -95,8 +95,8 @@ export async function startSagasService(ctx: PluginServiceContext, options: {
       ctx.env.NETSCRIPT_PROJECT_ROOT ?? Deno.env.get('NETSCRIPT_PROJECT_ROOT') ?? Deno.cwd(),
       serviceAppsettings(ctx),
     ),
-  }, { loadPrisma: () => ctx.db.getClient() });
-  const sagaDbClient = query.prisma;
+  }, { loadDatabase: () => ctx.db.getClient() });
+  const sagaDbClient = query.database;
   const sagaPublisher = createSagaDeliveryPublisher();
 
   const service = await createPluginService(router, {
@@ -121,7 +121,7 @@ export async function startSagasService(ctx: PluginServiceContext, options: {
     try {
       await registerSagas();
       if (sagaDbClient) {
-        void startSagasStreamMirror({ prisma: sagaDbClient })
+        void startSagasStreamMirror({ database: sagaDbClient })
           .catch((error) => {
             console.warn('[Sagas API] Durable stream hook skipped:', error);
           });

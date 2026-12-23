@@ -9,6 +9,7 @@
  * @module
  */
 import { host, invalid, port, readSettings, required } from './ado-net.ts';
+export { AdoNetConnectionStringSyntaxError } from './tokenize-ado-net.ts';
 
 /** ADO.NET connection settings for one MySQL server. Keep the result private. */
 export interface MysqlConnectionSettings {

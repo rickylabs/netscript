@@ -8,9 +8,7 @@ export type {
   PluginSchemaResult,
 } from '../domain/mod.ts';
 export { PluginContractVersionContribution } from './plugin-contract-version-contribution.ts';
-export { PluginDbSchemaContribution } from './plugin-db-schema-contribution.ts';
 export { PluginE2eContribution } from './plugin-e2e-contribution.ts';
-export { PluginMigrationContribution } from './plugin-migration-contribution.ts';
 export { PluginRuntimeConfigTopicContribution } from './plugin-runtime-config-topic-contribution.ts';
 export { PluginServiceContribution } from './plugin-service-contribution.ts';
 export { PluginStreamTopicContribution } from './plugin-stream-topic-contribution.ts';

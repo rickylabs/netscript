@@ -1,39 +1,113 @@
 import { CommandStoreError } from '../../../ports/command-store-error.ts';
 
-// Prisma errors are matched by shape, never `instanceof`, and nothing is imported from Prisma:
-// a consumer's generated client may load its own `@prisma/client` / driver-adapter instance,
-// whose classes differ from any copy this package could resolve.
-type KnownRequestError = Readonly<{ code: string; meta?: Readonly<Record<string, unknown>> }>;
+const SQLSTATE_PATTERN = /^[0-9A-Z]{5}$/;
 
-// Prisma request codes are `P` plus four digits; every known-request error carries a client
-// version. Callback errors that only borrow the name stay unclassified and pass through.
-const PRISMA_REQUEST_CODE = /^P\d{4}$/;
+const DRIVER_ADMISSION_CODES = new Set([
+  'CONNECT_TIMEOUT',
+  'CONNECTION_ENDED',
+  'CONNECTION_CLOSED',
+  'CONNECTION_DESTROYED',
+]);
 
-function isKnownRequestError(error: object): error is KnownRequestError {
-  const code: unknown = Reflect.get(error, 'code');
-  return Reflect.get(error, 'name') === 'PrismaClientKnownRequestError' &&
-    typeof code === 'string' && PRISMA_REQUEST_CODE.test(code) &&
-    typeof Reflect.get(error, 'clientVersion') === 'string';
+const DB_ERROR_ADMISSION_CODES = new Set([
+  'db.connection.timeout',
+  'db.connection.unavailable',
+]);
+
+const DB_ERROR_SQLSTATE_MAP: ReadonlyMap<string, string> = new Map([
+  ['db.tx.serialization_failure', '40001'],
+  ['db.tx.deadlock_detected', '40P01'],
+]);
+
+function readProp(value: unknown, key: string): unknown {
+  if (typeof value !== 'object' || value === null) return undefined;
+  try {
+    return Reflect.get(value, key);
+  } catch {
+    return undefined;
+  }
 }
 
-/** Same predicate as `isDriverAdapterError` in `@prisma/driver-adapter-utils`, null-safe. */
-function driverAdapterCode(error: unknown): string | undefined {
-  if (typeof error !== 'object' || error === null) return;
-  if (Reflect.get(error, 'name') !== 'DriverAdapterError') return;
-  const cause: unknown = Reflect.get(error, 'cause');
-  if (typeof cause !== 'object' || cause === null) return;
-  const code: unknown = Reflect.get(cause, 'originalCode');
-  return typeof code === 'string' ? code : undefined;
+/** Authentic `postgres` (`postgres@4.3.0`) wire error shape (`name`, `severity`, 5-char SQLSTATE). */
+function postgresWireCode(entry: unknown): string | undefined {
+  if (!(entry instanceof Error)) return undefined;
+  if (readProp(entry, 'name') !== 'PostgresError') return undefined;
+  if (typeof readProp(entry, 'severity') !== 'string') return undefined;
+  const code = readProp(entry, 'code');
+  return typeof code === 'string' && SQLSTATE_PATTERN.test(code) ? code : undefined;
 }
 
-/** SQLSTATE of a Prisma PostgreSQL failure from any module instance, else `undefined`. */
+/** Authentic `@netscript/database/contracts` `DbError` shape (matched structurally across instances). */
+function netscriptDbErrorCode(entry: unknown): string | undefined {
+  if (!(entry instanceof Error)) return undefined;
+  if (readProp(entry, 'name') !== 'DbError') return undefined;
+  const code = readProp(entry, 'code');
+  return typeof code === 'string' && code.startsWith('db.') ? code : undefined;
+}
+
+/** Authentic `postgres` driver connection/pool admission failure code. */
+function isPostgresDriverAdmissionError(entry: unknown): boolean {
+  if (!(entry instanceof Error)) return false;
+  const code = readProp(entry, 'code');
+  if (typeof code !== 'string' || !DRIVER_ADMISSION_CODES.has(code)) return false;
+  const name = readProp(entry, 'name');
+  // `postgres@4.3.0` sets `name === 'PostgresError'` or `Error` with explicit connection codes
+  // (`CONNECT_TIMEOUT`, `CONNECTION_ENDED`, `CONNECTION_CLOSED`, `CONNECTION_DESTROYED`).
+  return name === 'PostgresError' || name === 'Error';
+}
+
+/** Walk up to 4 `.cause` hops strictly through recognized database error wrappers. */
+function unwrapRecognizedChain(error: unknown): readonly unknown[] {
+  const seen = new Set<unknown>();
+  const chain: unknown[] = [];
+  let current: unknown = error;
+  while (current !== undefined && current !== null && !seen.has(current) && chain.length < 4) {
+    seen.add(current);
+    chain.push(current);
+    const name = readProp(current, 'name');
+    if (name === 'DrizzleQueryError' || name === 'DbError') {
+      current = readProp(current, 'cause');
+    } else {
+      break;
+    }
+  }
+  return chain;
+}
+
+/**
+ * Extract the PostgreSQL 5-character SQLSTATE from an authentic PostgreSQL driver error
+ * (`postgres` `PostgresError`, directly or wrapped in `DrizzleQueryError` / `DbError`) or
+ * mapped `@netscript/database/contracts` `DbError`. Unnamed errors, Node errors (`EPERM`,
+ * `EPIPE`), plain objects, and severity-less lookalikes return `undefined`.
+ */
 export function postgresCommandCode(error: unknown): string | undefined {
-  if (typeof error !== 'object' || error === null) return;
-  if (!isKnownRequestError(error)) return driverAdapterCode(error);
-  if (error.code === 'P2034') return '40001';
-  const nested = driverAdapterCode(error.meta?.driverAdapterError);
-  if (nested) return nested;
-  return typeof error.meta?.code === 'string' ? error.meta.code : undefined;
+  const chain = unwrapRecognizedChain(error);
+  for (const entry of chain) {
+    const wire = postgresWireCode(entry);
+    if (wire !== undefined) return wire;
+  }
+  for (const entry of chain) {
+    const dbCode = netscriptDbErrorCode(entry);
+    if (dbCode !== undefined) {
+      const mapped = DB_ERROR_SQLSTATE_MAP.get(dbCode);
+      if (mapped !== undefined) return mapped;
+    }
+  }
+  return undefined;
+}
+
+function isPostgresAdmissionFailure(error: unknown): boolean {
+  const chain = unwrapRecognizedChain(error);
+  for (const entry of chain) {
+    const dbCode = netscriptDbErrorCode(entry);
+    if (dbCode !== undefined && DB_ERROR_ADMISSION_CODES.has(dbCode)) {
+      return true;
+    }
+    if (isPostgresDriverAdmissionError(entry)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 export function postgresCommandFailure(
@@ -41,10 +115,8 @@ export function postgresCommandFailure(
   phase: 'begin' | 'claim' | 'business' | 'flush' | 'complete' | 'commit',
 ): CommandStoreError {
   const code = postgresCommandCode(cause);
-  // Prisma 7 reports interactive transaction admission timeout as P2028, without a SQLSTATE.
   // Only a failure before callback entry proves this transaction never ran business work.
-  const admission = phase === 'begin' && typeof cause === 'object' && cause !== null &&
-    isKnownRequestError(cause) && cause.code === 'P2028' && code === undefined;
+  const admission = phase === 'begin' && code === undefined && isPostgresAdmissionFailure(cause);
   return new CommandStoreError({
     kind: 'store_failure',
     retryable: admission || code === '40001' || code === '40P01',

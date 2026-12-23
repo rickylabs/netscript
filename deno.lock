@@ -108,13 +108,7 @@
     "npm:@orpc/zod@2.0.0-beta.55": "2.0.0-beta.55_zod@4.6.7",
     "npm:@preact/signals@2.12.0": "2.12.0_preact@11.3.0_preact-render-to-string@6.8.4",
     "npm:@prefresh/vite@^4.0.2": "4.0.2_preact@11.3.0_vite@8.4.4_@types+node@26.6.12_preact-render-to-string@6.8.4_rolldown@1.5.1",
-    "npm:@prisma/adapter-mssql@^7.10.1": "7.10.1",
-    "npm:@prisma/adapter-pg@7.10.1": "7.10.1",
-    "npm:@prisma/adapter-pg@^7.10.1": "7.10.1",
-    "npm:@prisma/client@^7.10.1": "7.10.1_prisma@7.10.1_typescript@7.1.2_@types+node@26.6.12_@types+react@19.3.4_react@19.3.1_react-dom@19.3.1",
     "npm:@prisma/config@^7.10.1": "7.10.1",
-    "npm:@prisma/driver-adapter-utils@^7.10.1": "7.10.1",
-    "npm:@prisma/instrumentation-contract@^7.10.1": "7.10.1_@opentelemetry+api@1.10.0",
     "npm:@saga-bus/core@~0.2.2": "0.2.2_typescript@7.1.2",
     "npm:@tanstack/ai-anthropic@1.4.1": "1.4.1_@tanstack+ai@1.15.0_@opentelemetry+api@1.10.0_zod@4.6.7",
     "npm:@tanstack/ai-client@1.6.0": "1.6.0_@opentelemetry+api@1.10.0_zod@4.6.7",
@@ -169,8 +163,6 @@
     "npm:postgres@4.3.0": "4.3.0",
     "npm:preact-render-to-string@^6.8.4": "6.8.4_preact@11.3.0",
     "npm:preact@^11.3.0": "11.3.0_preact-render-to-string@6.8.4",
-    "npm:prisma@7.10.1": "7.10.1_typescript@7.1.2_@types+node@26.6.12_@types+react@19.3.4_react@19.3.1_react-dom@19.3.1",
-    "npm:prisma@^7.10.1": "7.10.1_typescript@7.1.2_@types+node@26.6.12_@types+react@19.3.4_react@19.3.1_react-dom@19.3.1",
     "npm:react@^19.3.1": "19.3.1",
     "npm:rolldown@^1.5.1": "1.5.1",
     "npm:rou3@1": "1.0.0",
@@ -1511,23 +1503,6 @@
         "vite"
       ]
     },
-    "@prisma/adapter-mssql@7.10.1": {
-      "integrity": "sha512-Xmkpoo2RuWeJU5IJ4DJA7n3Sy60pR+4Jb6bO3UzxyGW2rcY3nynSn7VFTkZV0AnLKMZMtOZiszI3n82XxAJFQA==",
-      "dependencies": [
-        "@prisma/driver-adapter-utils",
-        "async-mutex",
-        "mssql"
-      ]
-    },
-    "@prisma/adapter-pg@7.10.1": {
-      "integrity": "sha512-EP9ruPYHjKP80WZlb5qVaEXKgZjJieBFjAxcBtQnDAHD6+16UN4keVmBh6L/RUpuDQT2FQRbvKNgq5d4Ix+IkQ==",
-      "dependencies": [
-        "@prisma/driver-adapter-utils",
-        "@types/pg",
-        "pg",
-        "postgres-array@3.0.4"
-      ]
-    },
     "@prisma/client-runtime-utils@7.10.1": {
       "integrity": "sha512-AzoATVIgmO3lcZfM443+9SI7+cyLMW2+Psw4op8WQHpHvHCX//CKxv8fwhiL0yGWF8DjdQrFewxrZo5McBdB8g=="
     },
@@ -1578,12 +1553,6 @@
         "zeptomatch"
       ]
     },
-    "@prisma/driver-adapter-utils@7.10.1": {
-      "integrity": "sha512-DJ4c6xvVnm3s9ZUyql9nCUicADSqyvH+CjXRCM9L6m5zJxCNmebCElG6X4irICq3rosBwlX+S19Dxq/4IrZk3A==",
-      "dependencies": [
-        "@prisma/debug@7.10.1"
-      ]
-    },
     "@prisma/engines-version@8.1.0-1.d1b3f377ca835d73fd50954a5e22128b9ebdd6b8": {
       "integrity": "sha512-XjXmwjN2NE340RpXoXv8ZF8aNAvr0FE+7gNfkKeW6vyjXs7F8uxvEbWQoVrhioXDQoIsnNmv7r+wxvzfdEZaWA=="
     },
@@ -1615,12 +1584,6 @@
       "integrity": "sha512-k1V0l0Td1732EHpAfi2eySTezyllok9dXb6UQanajkJQzPUGi3vO2z7jdkz67SypFTdmbnyGYxvEvYZdZsMAVA==",
       "dependencies": [
         "@prisma/debug@7.2.0"
-      ]
-    },
-    "@prisma/instrumentation-contract@7.10.1_@opentelemetry+api@1.10.0": {
-      "integrity": "sha512-QgcBmjcOBF0hMo9+Vc/Gg2yCW8+QekvRy+Vb4vjLEaPKo5CS1gRI1Djd5WPqeGHjMrSLmVn8Xj8u0ZTngbyH8A==",
-      "dependencies": [
-        "@opentelemetry/api@1.10.0"
       ]
     },
     "@prisma/query-plan-executor@7.2.0": {
@@ -2177,14 +2140,6 @@
         "undici-types"
       ]
     },
-    "@types/pg@8.23.1": {
-      "integrity": "sha512-fKVHpikPdg4GKks3JuLEhvwSyvwzF23hnabPy6DD8ljVbC7+6J5dQzdv4arV6jqq57djnMgs1HKBxX4P8aBI3A==",
-      "dependencies": [
-        "@types/node",
-        "pg-protocol",
-        "pg-types"
-      ]
-    },
     "@types/react@19.3.4": {
       "integrity": "sha512-T+yZThgNTZ3fbdj82vUZZMO8JtHd6YiHXHhd65LkIyi8wrWmc3rMXgQsFM0M7AqNqkr+A0Yvvg9+Do6MlK5GbA==",
       "dependencies": [
@@ -2450,12 +2405,6 @@
         "object-is",
         "object.assign",
         "util@0.12.5"
-      ]
-    },
-    "async-mutex@0.5.0": {
-      "integrity": "sha512-1A94B18jkJ3DYq284ohPxoXbfTA5HsQ7/Mf4DEhcyLx3Bz27Rh59iScbB6EPiP+B+joue6YCxcMXSbFC1tZKwA==",
-      "dependencies": [
-        "tslib"
       ]
     },
     "available-typed-arrays@1.0.7": {
@@ -4124,7 +4073,7 @@
       "integrity": "sha512-qTAAlrEsl8s4OiEQY69wDvcMIdQN6wdz5ojQiOy6YRMuynxenON0O5oCpJI6lshc6scgAY8qvJ2On/p+CXY0GA==",
       "dependencies": [
         "pg-int8",
-        "postgres-array@2.0.0",
+        "postgres-array",
         "postgres-bytea",
         "postgres-date",
         "postgres-interval"
@@ -4193,9 +4142,6 @@
     },
     "postgres-array@2.0.0": {
       "integrity": "sha512-VpZrUqU5A69eQyW2c5CA1jtLecCsN2U/bD6VilrFDWq5+5UIEVO7nazS3TEcHf1zuPYO/sqGvUvW62g86RXZuA=="
-    },
-    "postgres-array@3.0.4": {
-      "integrity": "sha512-nAUSGfSDGOaOAEGwqsRY27GPOea7CNipJPOA7lPbdEpx5Kg3qzdP0AaWC5MlhTWV9s4hFX39nomVZ+C4tnGOJQ=="
     },
     "postgres-bytea@1.0.1": {
       "integrity": "sha512-5+5HqXnsZPE65IJZSMkZtURARZelel2oXUEO8rH83VS/hxH5vv1uHquPg5wZs8yMAfdv971IU+kcPUczi7NVBQ=="
@@ -4986,19 +4932,9 @@
       },
       "packages/database": {
         "dependencies": [
+          "npm:@opentelemetry/api@^1.10.0",
           "npm:postgres@4.3.0"
-        ],
-        "packageJson": {
-          "dependencies": [
-            "npm:@opentelemetry/api@^1.10.0",
-            "npm:@prisma/adapter-mssql@^7.10.1",
-            "npm:@prisma/adapter-pg@^7.10.1",
-            "npm:@prisma/client@^7.10.1",
-            "npm:@prisma/instrumentation-contract@^7.10.1",
-            "npm:pg@^8.23.1",
-            "npm:prisma@7.10.1"
-          ]
-        }
+        ]
       },
       "packages/database-drizzle": {
         "dependencies": [
@@ -5342,14 +5278,6 @@
           "dependencies": [
             "npm:@orpc/contract@2.0.0-beta.55",
             "npm:@orpc/server@2.0.0-beta.55"
-          ]
-        }
-      },
-      "packages/prisma-adapter-mysql": {
-        "packageJson": {
-          "dependencies": [
-            "npm:@prisma/driver-adapter-utils@^7.10.1",
-            "npm:mysql2@^3.27.0"
           ]
         }
       },

@@ -625,7 +625,10 @@ finding into a debt entry.
 - **Target:** W1 checks, W9 closure.
 - **Linked plan:** RFC 0019 § Required Architecture Doctrine Amendments, #2790.
 - **Created:** 2026-04-29
-- **Status:** open
+- **Status:** closed 2026-12-23 — W9c (#2799 / PR #3238) deleted the legacy Prisma adapter,
+  extensions, scripts, tracing, and testing modules; `packages/database` now contains only narrow
+  ports, browser-safe contracts, transaction runtime scopes, connection-string parsers, `pg-fast`,
+  and PostgreSQL command stores with F-3 and F-11 passing (`FAIL=0 WARN=0`).
 - **Gate:** W9 must show passing F-3 and F-11 on the database family, no legacy adapter,
   no `interfaces/` folder, and an explicit composition root.
 
@@ -637,7 +640,9 @@ finding into a debt entry.
 - **Target:** W9 removal.
 - **Linked plan:** RFC 0019 § W1 and W9, #2790.
 - **Created:** 2026-12-16
-- **Status:** open
+- **Status:** closed 2026-12-23 — W9c (#2799 / PR #3238) removed `DatabaseAdapter<TClient>`,
+  its exports, factories, mocks, and final callers; `git grep -n -w DatabaseAdapter -- packages plugins`
+  returns 0 matches, and all consumers type-check against the narrow database ports.
 - **Gate:** Remove the interface, exports, factories and final callers. Require zero live
   references from `git grep -n -w DatabaseAdapter -- packages plugins`, passing public
   surface and layering checks (F-5, F-3), and consumer type checks against the narrow ports.
@@ -805,16 +810,16 @@ finding into a debt entry.
 
 ## plugins/sagas — deferred Prisma SagaIdempotencyPort parity
 
-- **Reason:** `PrismaSagaStore` now provides durable saga state persistence, but idempotency and
-  applied-key storage remain backed by KV (`KvSagaIdempotencyStore` / `KvSagaAppliedKeyStore`).
-  Prisma `SagaIdempotencyPort` parity is intentionally out of scope for the sagas-prisma-store
-  slice.
+- **Reason:** `PrismaSagaStore` previously provided durable saga state persistence while idempotency
+  and applied-key storage remained backed by KV (`KvSagaIdempotencyStore` / `KvSagaAppliedKeyStore`).
 - **Owner:** Prime-time saga durability follow-up.
 - **Target:** Before advertising fully Prisma-only saga runtime persistence.
 - **Linked plan:**
   `.llm/tmp/run/feat-framework-prime-time--supervisor/slices/sagas-prisma-store/plan.md`
 - **Created:** 2026-06-20
-- **Status:** open
+- **Status:** closed 2026-12-23 — superseded and deleted in W9c (#2799 / PR #3238): `PrismaSagaStore`
+  was removed in favor of the Drizzle `ns_sagas` atomic transition, applied-key, and outbox stores
+  across all five SQL dialects (`postgres`, `mysql`, `mssql`, `sqlite`, `turso`).
 - **Gate:** F-13; add Prisma idempotency/applied-key adapter tests and a Prisma-backed duplicate
   message runtime test.
 
@@ -1449,18 +1454,18 @@ finding into a debt entry.
 
 ## plugins/sagas/src/runtime — saga runtime folder cardinality (`sagas-runtime-folder-cardinality`)
 
-- **Reason:** The `sagas-prisma-store` slice adds a Prisma durable state adapter and backend
-  resolver beside the existing saga runtime modules. The public runtime export remains stable, but
-  the folder now exceeds the doctrine cardinality warning threshold and needs a follow-up split of
-  store/backend implementation files into a role-named subfolder without changing the exported
-  runtime API.
+- **Reason:** Saga runtime backend resolvers and durable store wiring sit beside the existing saga
+  runtime modules (originally introduced by the historical `sagas-prisma-store` slice and migrated
+  to Drizzle database spaces in RFC 0019 W9c). The public runtime export remains stable, but the
+  folder still needs a follow-up check/split of store/backend wiring into a role-named subfolder
+  without changing the exported runtime API.
 - **Owner:** saga runtime maintainers.
 - **Target:** before beta package-quality freeze.
 - **Linked plan:**
   `.llm/tmp/run/feat-framework-prime-time--supervisor/slices/sagas-prisma-store/plan.md`.
 - **Created:** 2026-06-20.
-- **Status:** open, DEBT_ACCEPTED for `sagas-prisma-store`; no `SagaStorePort` or `KvSagaStore`
-  behavior changes are included in the debt.
+- **Status:** open, DEBT_ACCEPTED; no `SagaStorePort` or `KvSagaStore` behavior changes are
+  included in the debt.
 - **Gate:** F-16 folder cardinality is back under threshold and F-13 saga runtime invariants remain
   green.
 
@@ -1532,13 +1537,11 @@ match the merged exemplars). IMPL-EVAL must not FAIL a slice for retaining eithe
 
 - **Reason:** Every plugin service carries pre-existing single-step boundary casts where an
   **external or untyped surface** is narrowed to the plugin's internal port type. These are NOT in
-  handler business logic — they sit at the I/O seam between third-party SDKs / Deno KV / Prisma
+  handler business logic — they sit at the I/O seam between third-party SDKs / Deno KV / database
   clients / plugin-bootstrap context and the service's typed interior. They are arbitrary in the
   sense that the external surface cannot be made to flow its own precise type to the port without a
-  dedicated adapter-typing pass. Confirmed in the merged exemplar:
-  `plugins/sagas/services/src/main.ts:89,102` (`dbClient as unknown as PrismaSagaStoreClient`,
-  `... as unknown as SagaStreamPrismaClient`), `v1-helpers.ts` (KV deserialization), and the same
-  class exists across `workers`, `triggers`, `streams`, and `auth`. In `auth` specifically:
+  dedicated adapter-typing pass. Confirmed across `sagas` (`v1-helpers.ts` KV deserialization and
+  database projection boundary), `workers`, `triggers`, `streams`, and `auth`. In `auth` specifically:
   `services/src/backend-registry.ts` (WorkOS SDK session client, `ArrayBuffer` views),
   `services/src/init.ts` (`WatchableKv`, `PluginServiceContext`), `services/src/main.ts`
   (`ServiceDatabaseClient`, the `AuthRunningService` builder return, `PluginServiceBootstrap`).
@@ -1594,7 +1597,7 @@ match the merged exemplars). IMPL-EVAL must not FAIL a slice for retaining eithe
 
 - **R1 — DB schema generation for plugins (REQUIRED for R0 to be usable):** plugins that need tables
   (`organization` → org/member/invitation, `twoFactor`, `passkey`, `apiKey`) do nothing until their
-  Prisma models + migration exist. Wrap better-auth's schema-generation CLI through `netscript db` /
+  Drizzle schema space + migration exist. Wrap better-auth's schema-generation CLI through `netscript db` /
   scaffold so enabling a plugin also generates its required schema. Without R1, R0 enables the
   plugin at the better-auth layer but it fails at runtime on a missing table — docs MUST state this
   honestly until R1 lands.
@@ -1618,7 +1621,7 @@ match the merged exemplars). IMPL-EVAL must not FAIL a slice for retaining eithe
 
 - **R5 — plugin-aware Principal mapping + adapters:** typed accessors/mappers per plugin output
   (`apiKey` permissions, `admin` roles, `multiSession`) plus any additional better-auth adapter
-  wiring beyond Prisma, and CLI support (e.g. `netscript auth add-plugin <name>`) to scaffold the
+  wiring beyond Drizzle, and CLI support (e.g. `netscript auth add-plugin <name>`) to scaffold the
   plugin + its schema + wiring in one step.
 
 - **Status:** OPEN — R0 scheduled in the docs-v4 run; R1–R5 tracked here as the seamless-auth
@@ -2374,8 +2377,9 @@ match the merged exemplars). IMPL-EVAL must not FAIL a slice for retaining eithe
 - **Linked evidence:** `.llm/tmp/run/feat-scaffold-crud-surface--impl/drift.md` (2026-07-01
   scaffold-static root-cause), PR #208 C14 (`fee58a6b`).
 - **Created:** 2026-07-01.
-- **Status:** open — worked around in the e2e harness (C14 `database.codegen` gate); the CLI command
-  itself remains Aspire-coupled.
+- **Status:** closed 2026-12-23 — superseded by Drizzle zero-codegen architecture in RFC 0019
+  W6–W9c (#2796, #2799 / PR #3238): Drizzle workspaces require no Prisma client generation step,
+  and `netscript db dto-emit` / `netscript db check` run purely offline without Aspire.
 - **Progress (2026-10-10, #1996 / PR #2170):** projects without `aspire/apphost.mts` (`init
   --no-aspire`) now run every `db` operation through the database workspace task
   (`DbWorkspaceTaskRunner`, selected by `selectDbOperationExecutor` in

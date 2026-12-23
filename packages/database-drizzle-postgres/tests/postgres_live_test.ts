@@ -836,9 +836,9 @@ Deno.test({
     assertEquals(lowPrivExt.installed, false);
     assertEquals(lowPrivExt.permitted, false);
 
-    // 3. Apply shipped plugins/sagas/database/command-outbox.migration.sql dollar-quoted DO block
+    // 3. Apply the local dollar-quoted DO block fixture
     const outboxDoSql = await Deno.readTextFile(
-      new URL('../../../plugins/sagas/database/command-outbox.migration.sql', import.meta.url),
+      new URL('./fixtures/command-outbox-do-block.sql', import.meta.url),
     );
     const setupSql = `
       CREATE TABLE netscript_command_outbox (

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "source": "W9b default Drizzle CLI tests",
+  "source": "W9c Prisma purge and zero-Prisma test suites",
   "shardCount": 6,
   "files": [
     {
@@ -190,15 +190,15 @@
       "shard": 3
     },
     {
-      "path": ".llm/tools/fitness/check-doctrine-docs_test.ts",
-      "durationMs": 27,
-      "tests": 6,
-      "shard": 4
-    },
-    {
       "path": ".llm/tools/fitness/check-doctrine_test.ts",
       "durationMs": 907,
       "tests": 2,
+      "shard": 4
+    },
+    {
+      "path": ".llm/tools/fitness/check-doctrine-docs_test.ts",
+      "durationMs": 27,
+      "tests": 6,
       "shard": 4
     },
     {
@@ -370,16 +370,16 @@
       "shard": 2
     },
     {
-      "path": ".llm/tools/release/canary-label_test.ts",
-      "durationMs": 425,
-      "tests": 15,
-      "shard": 4
-    },
-    {
       "path": ".llm/tools/release/canary_test.ts",
       "durationMs": 34,
       "tests": 12,
       "shard": 6
+    },
+    {
+      "path": ".llm/tools/release/canary-label_test.ts",
+      "durationMs": 425,
+      "tests": 15,
+      "shard": 4
     },
     {
       "path": ".llm/tools/release/check-jsr-publish-budget_test.ts",
@@ -406,16 +406,16 @@
       "shard": 3
     },
     {
-      "path": ".llm/tools/release/github-release-pagination_test.ts",
-      "durationMs": 49,
-      "tests": 6,
-      "shard": 3
-    },
-    {
       "path": ".llm/tools/release/github-release_test.ts",
       "durationMs": 1682,
       "tests": 32,
       "shard": 5
+    },
+    {
+      "path": ".llm/tools/release/github-release-pagination_test.ts",
+      "durationMs": 49,
+      "tests": 6,
+      "shard": 3
     },
     {
       "path": ".llm/tools/release/preflight-release_test.ts",
@@ -594,12 +594,6 @@
     {
       "path": "docs/site/reference/cron/examples_test.ts",
       "durationMs": 12,
-      "tests": 1,
-      "shard": 5
-    },
-    {
-      "path": "docs/site/reference/prisma-adapter-mysql/examples_test.ts",
-      "durationMs": 1,
       "tests": 1,
       "shard": 5
     },
@@ -832,16 +826,16 @@
       "shard": 4
     },
     {
-      "path": "packages/auth-better-auth/tests/better-auth-node-compat_test.ts",
-      "durationMs": 32,
-      "tests": 1,
-      "shard": 3
-    },
-    {
       "path": "packages/auth-better-auth/tests/better-auth_test.ts",
       "durationMs": 122,
       "tests": 10,
       "shard": 2
+    },
+    {
+      "path": "packages/auth-better-auth/tests/better-auth-node-compat_test.ts",
+      "durationMs": 32,
+      "tests": 1,
+      "shard": 3
     },
     {
       "path": "packages/auth-kv-oauth/tests/auth_kv_oauth_test.ts",
@@ -1486,16 +1480,16 @@
       "shard": 3
     },
     {
-      "path": "packages/cli/src/kernel/adapters/deploy/compile/compile-platform_test.ts",
-      "durationMs": 18,
-      "tests": 4,
-      "shard": 2
-    },
-    {
       "path": "packages/cli/src/kernel/adapters/deploy/compile/compile_test.ts",
       "durationMs": 1202,
       "tests": 3,
       "shard": 5
+    },
+    {
+      "path": "packages/cli/src/kernel/adapters/deploy/compile/compile-platform_test.ts",
+      "durationMs": 18,
+      "tests": 4,
+      "shard": 2
     },
     {
       "path": "packages/cli/src/kernel/adapters/deploy/runtime-detect_test.ts",
@@ -1510,15 +1504,15 @@
       "shard": 6
     },
     {
-      "path": "packages/cli/src/kernel/adapters/linux/systemd/systemd-environment_test.ts",
-      "durationMs": 2,
-      "tests": 2,
-      "shard": 4
-    },
-    {
       "path": "packages/cli/src/kernel/adapters/linux/systemd/systemd_test.ts",
       "durationMs": 32,
       "tests": 11,
+      "shard": 4
+    },
+    {
+      "path": "packages/cli/src/kernel/adapters/linux/systemd/systemd-environment_test.ts",
+      "durationMs": 2,
+      "tests": 2,
       "shard": 4
     },
     {
@@ -1942,16 +1936,16 @@
       "shard": 6
     },
     {
-      "path": "packages/cli/src/kernel/templates/aspire/helpers/tests/service-environment-runtime_test.ts",
-      "durationMs": 2626,
-      "tests": 16,
-      "shard": 2
-    },
-    {
       "path": "packages/cli/src/kernel/templates/aspire/helpers/tests/service-environment_test.ts",
       "durationMs": 56,
       "tests": 14,
       "shard": 3
+    },
+    {
+      "path": "packages/cli/src/kernel/templates/aspire/helpers/tests/service-environment-runtime_test.ts",
+      "durationMs": 2626,
+      "tests": 16,
+      "shard": 2
     },
     {
       "path": "packages/cli/src/kernel/templates/aspire/pristine-scaffold-ports_test.ts",
@@ -2098,16 +2092,16 @@
       "shard": 5
     },
     {
-      "path": "packages/cli/src/public/features/agent/init/init-agent-command_test.ts",
-      "durationMs": 8,
-      "tests": 2,
-      "shard": 4
-    },
-    {
       "path": "packages/cli/src/public/features/agent/init/init-agent_test.ts",
       "durationMs": 13861,
       "tests": 22,
       "shard": 6
+    },
+    {
+      "path": "packages/cli/src/public/features/agent/init/init-agent-command_test.ts",
+      "durationMs": 8,
+      "tests": 2,
+      "shard": 4
     },
     {
       "path": "packages/cli/src/public/features/agent/mcp/agent-mcp-command_test.ts",
@@ -2218,16 +2212,16 @@
       "shard": 2
     },
     {
-      "path": "packages/cli/src/public/features/deploy/target/desktop/package/package-desktop-command_test.ts",
-      "durationMs": 126,
-      "tests": 6,
-      "shard": 5
-    },
-    {
       "path": "packages/cli/src/public/features/deploy/target/desktop/package/package-desktop_test.ts",
       "durationMs": 195,
       "tests": 9,
       "shard": 4
+    },
+    {
+      "path": "packages/cli/src/public/features/deploy/target/desktop/package/package-desktop-command_test.ts",
+      "durationMs": 126,
+      "tests": 6,
+      "shard": 5
     },
     {
       "path": "packages/cli/src/public/features/deploy/target/desktop/package/plan-desktop-packages_test.ts",
@@ -2302,15 +2296,15 @@
       "shard": 3
     },
     {
-      "path": "packages/cli/src/public/features/generate/resource/generate-resource-command_test.ts",
-      "durationMs": 375,
-      "tests": 10,
-      "shard": 6
-    },
-    {
       "path": "packages/cli/src/public/features/generate/resource/generate-resource_test.ts",
       "durationMs": 47,
       "tests": 3,
+      "shard": 6
+    },
+    {
+      "path": "packages/cli/src/public/features/generate/resource/generate-resource-command_test.ts",
+      "durationMs": 375,
+      "tests": 10,
       "shard": 6
     },
     {
@@ -2398,16 +2392,16 @@
       "shard": 6
     },
     {
-      "path": "packages/cli/src/public/features/plugins/install/install-plugin-command_test.ts",
-      "durationMs": 2027,
-      "tests": 2,
-      "shard": 4
-    },
-    {
       "path": "packages/cli/src/public/features/plugins/install/install-plugin_test.ts",
       "durationMs": 45308,
       "tests": 34,
       "shard": 5
+    },
+    {
+      "path": "packages/cli/src/public/features/plugins/install/install-plugin-command_test.ts",
+      "durationMs": 2027,
+      "tests": 2,
+      "shard": 4
     },
     {
       "path": "packages/cli/src/public/features/plugins/install/manifest-service-shape_test.ts",
@@ -2626,6 +2620,12 @@
       "shard": 5
     },
     {
+      "path": "packages/contracts/tests/procedure-meta_test.ts",
+      "durationMs": 1,
+      "tests": 1,
+      "shard": 5
+    },
+    {
       "path": "packages/contracts/tests/procedure-meta-independence_test.ts",
       "durationMs": 525,
       "tests": 1,
@@ -2636,12 +2636,6 @@
       "durationMs": 2,
       "tests": 1,
       "shard": 2
-    },
-    {
-      "path": "packages/contracts/tests/procedure-meta_test.ts",
-      "durationMs": 1,
-      "tests": 1,
-      "shard": 5
     },
     {
       "path": "packages/contracts/tests/schema-types_test.ts",
@@ -2680,28 +2674,22 @@
       "shard": 2
     },
     {
+      "path": "packages/database-drizzle-postgres/tests/command-outbox-do-block_live_test.ts",
+      "durationMs": 50,
+      "tests": 1,
+      "shard": 4
+    },
+    {
       "path": "packages/database/tests/_fixtures/docs-examples_test.ts",
       "durationMs": 30,
       "tests": 2,
       "shard": 2
     },
     {
-      "path": "packages/database/tests/adapter-contract_test.ts",
-      "durationMs": 1,
-      "tests": 1,
-      "shard": 6
-    },
-    {
       "path": "packages/database/tests/bound-outbox_test.ts",
       "durationMs": 18,
       "tests": 1,
       "shard": 2
-    },
-    {
-      "path": "packages/database/tests/commands-generated-transaction_test.ts",
-      "durationMs": 13405,
-      "tests": 1,
-      "shard": 5
     },
     {
       "path": "packages/database/tests/commands-postgres_test.ts",
@@ -2722,22 +2710,16 @@
       "shard": 3
     },
     {
-      "path": "packages/database/tests/migrate-artifacts_test.ts",
-      "durationMs": 25,
-      "tests": 3,
-      "shard": 5
+      "path": "packages/database/tests/create-postgres-command-client_test.ts",
+      "durationMs": 50,
+      "tests": 5,
+      "shard": 1
     },
     {
-      "path": "packages/database/tests/migrate-retry_test.ts",
-      "durationMs": 13,
-      "tests": 12,
-      "shard": 4
-    },
-    {
-      "path": "packages/database/tests/zod-crud-barrel_test.ts",
-      "durationMs": 36,
-      "tests": 2,
-      "shard": 4
+      "path": "packages/database/tests/mysql-connection-string_test.ts",
+      "durationMs": 20,
+      "tests": 4,
+      "shard": 2
     },
     {
       "path": "packages/fresh-ui/tests/_fixtures/docs-examples_test.ts",
@@ -3262,6 +3244,12 @@
       "shard": 5
     },
     {
+      "path": "packages/fresh/tests/query-hydration_test.ts",
+      "durationMs": 90,
+      "tests": 3,
+      "shard": 6
+    },
+    {
       "path": "packages/fresh/tests/query-hydration-roundtrip_test.tsx",
       "durationMs": 196,
       "tests": 14,
@@ -3272,12 +3260,6 @@
       "durationMs": 5359,
       "tests": 2,
       "shard": 2
-    },
-    {
-      "path": "packages/fresh/tests/query-hydration_test.ts",
-      "durationMs": 90,
-      "tests": 3,
-      "shard": 6
     },
     {
       "path": "packages/kv/tests/_fixtures/docs-examples_test.ts",
@@ -3406,27 +3388,27 @@
       "shard": 5
     },
     {
-      "path": "packages/mcp/tests/docs-source-policy_test.ts",
-      "durationMs": 20,
-      "tests": 2,
-      "shard": 3
-    },
-    {
       "path": "packages/mcp/tests/docs_test.ts",
       "durationMs": 11956,
       "tests": 18,
       "shard": 2
     },
     {
-      "path": "packages/mcp/tests/doctor-families_test.ts",
-      "durationMs": 46,
-      "tests": 4,
-      "shard": 2
+      "path": "packages/mcp/tests/docs-source-policy_test.ts",
+      "durationMs": 20,
+      "tests": 2,
+      "shard": 3
     },
     {
       "path": "packages/mcp/tests/doctor_test.ts",
       "durationMs": 132,
       "tests": 7,
+      "shard": 2
+    },
+    {
+      "path": "packages/mcp/tests/doctor-families_test.ts",
+      "durationMs": 46,
+      "tests": 4,
       "shard": 2
     },
     {
@@ -3580,16 +3562,16 @@
       "shard": 2
     },
     {
-      "path": "packages/plugin-auth-core/src/adapters/auth-service-authenticator.http_test.ts",
-      "durationMs": 474,
-      "tests": 2,
-      "shard": 6
-    },
-    {
       "path": "packages/plugin-auth-core/src/adapters/auth-service-authenticator_test.ts",
       "durationMs": 30,
       "tests": 3,
       "shard": 3
+    },
+    {
+      "path": "packages/plugin-auth-core/src/adapters/auth-service-authenticator.http_test.ts",
+      "durationMs": 474,
+      "tests": 2,
+      "shard": 6
     },
     {
       "path": "packages/plugin-auth-core/src/adapters/bearer-credential_test.ts",
@@ -3670,18 +3652,6 @@
       "shard": 5
     },
     {
-      "path": "packages/plugin-sagas-core/src/stores/prisma-saga-store_integration_test.ts",
-      "durationMs": 15,
-      "tests": 7,
-      "shard": 4
-    },
-    {
-      "path": "packages/plugin-sagas-core/src/stores/prisma-saga-store_test.ts",
-      "durationMs": 6,
-      "tests": 6,
-      "shard": 3
-    },
-    {
       "path": "packages/plugin-sagas-core/src/stores/saga-store-backend_test.ts",
       "durationMs": 7,
       "tests": 5,
@@ -3703,18 +3673,6 @@
       "path": "packages/plugin-sagas-core/tests/integration/publisher/publish-saga-or-throw_test.ts",
       "durationMs": 2,
       "tests": 3,
-      "shard": 6
-    },
-    {
-      "path": "packages/plugin-sagas-core/tests/prisma-transition-postgres_test.ts",
-      "durationMs": 0,
-      "tests": 1,
-      "shard": 5
-    },
-    {
-      "path": "packages/plugin-sagas-core/tests/prisma-transition-store_test.ts",
-      "durationMs": 40,
-      "tests": 1,
       "shard": 6
     },
     {
@@ -3770,12 +3728,6 @@
       "durationMs": 25,
       "tests": 1,
       "shard": 2
-    },
-    {
-      "path": "packages/plugin-sagas-core/tests/saga-relay-cohort_test.ts",
-      "durationMs": 0,
-      "tests": 1,
-      "shard": 6
     },
     {
       "path": "packages/plugin-sagas-core/tests/saga-transition-commit_test.ts",
@@ -3850,6 +3802,12 @@
       "shard": 3
     },
     {
+      "path": "packages/plugin-streams-core/tests/application/durable-stream-producer_test.ts",
+      "durationMs": 60,
+      "tests": 3,
+      "shard": 2
+    },
+    {
       "path": "packages/plugin-streams-core/tests/application/durable-stream-producer-contract_behavior_test.ts",
       "durationMs": 34,
       "tests": 8,
@@ -3860,12 +3818,6 @@
       "durationMs": 570,
       "tests": 4,
       "shard": 4
-    },
-    {
-      "path": "packages/plugin-streams-core/tests/application/durable-stream-producer_test.ts",
-      "durationMs": 60,
-      "tests": 3,
-      "shard": 2
     },
     {
       "path": "packages/plugin-streams-core/tests/application/stream-sse-v1_test.ts",
@@ -4264,6 +4216,12 @@
       "shard": 6
     },
     {
+      "path": "packages/plugin/tests/service/create-plugin-service_test.ts",
+      "durationMs": 52,
+      "tests": 3,
+      "shard": 6
+    },
+    {
       "path": "packages/plugin/tests/service/create-plugin-service-auth_test.ts",
       "durationMs": 1329,
       "tests": 6,
@@ -4276,46 +4234,10 @@
       "shard": 2
     },
     {
-      "path": "packages/plugin/tests/service/create-plugin-service_test.ts",
-      "durationMs": 52,
-      "tests": 3,
-      "shard": 6
-    },
-    {
       "path": "packages/plugin/tests/service/plugin-contract-binder_test.ts",
       "durationMs": 12,
       "tests": 1,
       "shard": 4
-    },
-    {
-      "path": "packages/prisma-adapter-mysql/tests/capabilities_test.ts",
-      "durationMs": 2,
-      "tests": 2,
-      "shard": 2
-    },
-    {
-      "path": "packages/prisma-adapter-mysql/tests/connection_errors_test.ts",
-      "durationMs": 14,
-      "tests": 38,
-      "shard": 4
-    },
-    {
-      "path": "packages/prisma-adapter-mysql/tests/conversion_test.ts",
-      "durationMs": 6,
-      "tests": 3,
-      "shard": 5
-    },
-    {
-      "path": "packages/prisma-adapter-mysql/tests/errors_test.ts",
-      "durationMs": 2,
-      "tests": 7,
-      "shard": 3
-    },
-    {
-      "path": "packages/prisma-adapter-mysql/tests/surface_test.ts",
-      "durationMs": 1,
-      "tests": 1,
-      "shard": 3
     },
     {
       "path": "packages/queue/tests/_fixtures/docs-examples_test.ts",
@@ -4450,16 +4372,16 @@
       "shard": 3
     },
     {
-      "path": "packages/sdk/tests/cache/cache-query-kv-limit_test.ts",
-      "durationMs": 83,
-      "tests": 1,
-      "shard": 6
-    },
-    {
       "path": "packages/sdk/tests/cache/cache-query_test.ts",
       "durationMs": 81,
       "tests": 5,
       "shard": 5
+    },
+    {
+      "path": "packages/sdk/tests/cache/cache-query-kv-limit_test.ts",
+      "durationMs": 83,
+      "tests": 1,
+      "shard": 6
     },
     {
       "path": "packages/sdk/tests/cache/cache-telemetry_test.ts",
@@ -4630,16 +4552,16 @@
       "shard": 6
     },
     {
-      "path": "packages/service/tests/auth/service-auth-policy-soundness_test.ts",
-      "durationMs": 1,
-      "tests": 1,
-      "shard": 2
-    },
-    {
       "path": "packages/service/tests/auth/service-auth-policy_test.ts",
       "durationMs": 2,
       "tests": 38,
       "shard": 5
+    },
+    {
+      "path": "packages/service/tests/auth/service-auth-policy-soundness_test.ts",
+      "durationMs": 1,
+      "tests": 1,
+      "shard": 2
     },
     {
       "path": "packages/service/tests/body-limit_test.ts",
@@ -4702,16 +4624,16 @@
       "shard": 3
     },
     {
-      "path": "packages/service/tests/define-service-middleware_test.ts",
-      "durationMs": 148,
-      "tests": 3,
-      "shard": 2
-    },
-    {
       "path": "packages/service/tests/define-service_test.ts",
       "durationMs": 83,
       "tests": 5,
       "shard": 3
+    },
+    {
+      "path": "packages/service/tests/define-service-middleware_test.ts",
+      "durationMs": 148,
+      "tests": 3,
+      "shard": 2
     },
     {
       "path": "packages/service/tests/handlers_test.ts",
@@ -4756,16 +4678,16 @@
       "shard": 5
     },
     {
-      "path": "packages/service/tests/runtime-host_test.ts",
-      "durationMs": 53,
-      "tests": 3,
-      "shard": 4
-    },
-    {
       "path": "packages/service/tests/runtime_test.ts",
       "durationMs": 140,
       "tests": 10,
       "shard": 5
+    },
+    {
+      "path": "packages/service/tests/runtime-host_test.ts",
+      "durationMs": 53,
+      "tests": 3,
+      "shard": 4
     },
     {
       "path": "packages/service/tests/service-builder_test.ts",
@@ -5050,12 +4972,6 @@
       "shard": 4
     },
     {
-      "path": "plugins/sagas/services/src/database-client_test.ts",
-      "durationMs": 2,
-      "tests": 3,
-      "shard": 2
-    },
-    {
       "path": "plugins/sagas/src/adapter/resources/resources.test.ts",
       "durationMs": 1,
       "tests": 7,
@@ -5162,6 +5078,12 @@
       "durationMs": 9,
       "tests": 2,
       "shard": 2
+    },
+    {
+      "path": "plugins/sagas/tests/runtime/saga-relay-cohort-postgres_test.ts",
+      "durationMs": 50,
+      "tests": 4,
+      "shard": 3
     },
     {
       "path": "plugins/sagas/tests/runtime/saga-runner_test.ts",

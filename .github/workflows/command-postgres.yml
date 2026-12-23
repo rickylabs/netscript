@@ -33,7 +33,6 @@ on:
       - 'packages/cli/e2e/tests/drizzle-engine-matrix_test.ts'
       - 'deno.lock'
       - 'packages/cli/src/public/infra/jsr/**'
-      - 'packages/cli/tests/fixtures/install-saga-command-schema.ts'
       - 'packages/plugin-sagas-core/**'
       - 'packages/plugin-workers-core/**'
       - 'packages/plugin-triggers-core/**'
@@ -59,7 +58,7 @@ jobs:
           deno-version: '2.9.8'
       - name: Install native PostgreSQL
         run: sudo apt-get update -qq && sudo apt-get install -y postgresql
-      - name: Real generated-client PostgreSQL conformance
+      - name: Real PostgreSQL command & saga conformance (zero-Prisma)
         run: bash .llm/tools/command-postgres-conformance.sh
   drizzle-postgres-18:
     runs-on: ubuntu-latest
@@ -88,6 +87,7 @@ jobs:
         run: |
           deno run --allow-read --allow-write --allow-run .llm/tools/run-deno-test.ts -- \
             --allow-all --unstable-kv \
+            packages/database-drizzle-postgres/tests/command-outbox-do-block_live_test.ts \
             packages/database-drizzle-postgres/tests/attribution_live_test.ts \
             packages/service/tests/drizzle-postgres-plugins_test.ts \
             packages/cli/tests/drizzle-w6-postgres_live_test.ts \

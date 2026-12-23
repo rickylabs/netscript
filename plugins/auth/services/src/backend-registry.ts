@@ -205,23 +205,20 @@ async function createActiveBackend(
     rateLimit: options.appsettings?.auth?.rateLimit ?? options.appsettings?.Auth?.RateLimit,
   });
   const drizzleSpace = resolveDrizzleAuthSpace(options.dbClient);
+  if (drizzleSpace === undefined) {
+    throw new Error(
+      'better-auth requires a Drizzle database handle with the "ns_auth" space (db.spaces.ns_auth). ' +
+        'Wire the ns_auth Drizzle space from @netscript/plugin-auth/database/<dialect> or run "netscript db adopt" if migrating legacy schemas.',
+    );
+  }
   return createBetterAuthBackend({
-    auth: drizzleSpace !== undefined
-      ? createNetscriptBetterAuth({
-        space: drizzleSpace,
-        secret: requiredEnv(env, 'BETTER_AUTH_SECRET'),
-        ...(rateLimit === undefined ? {} : {
-          betterAuthOptions: { rateLimit: { customRules: rateLimit.customRules } },
-        }),
-      })
-      : createNetscriptBetterAuth({
-        prisma: options.dbClient ?? {},
-        provider: betterAuthPrismaProvider(env.DB_PROVIDER),
-        secret: requiredEnv(env, 'BETTER_AUTH_SECRET'),
-        ...(rateLimit === undefined ? {} : {
-          betterAuthOptions: { rateLimit: { customRules: rateLimit.customRules } },
-        }),
+    auth: createNetscriptBetterAuth({
+      space: drizzleSpace,
+      secret: requiredEnv(env, 'BETTER_AUTH_SECRET'),
+      ...(rateLimit === undefined ? {} : {
+        betterAuthOptions: { rateLimit: { customRules: rateLimit.customRules } },
       }),
+    }),
     sessionTokenSecret: requiredEnv(env, 'BETTER_AUTH_SECRET'),
     providers: [{ id: 'better-auth', displayName: 'better-auth' }],
   });
@@ -312,17 +309,6 @@ function requiredEnv(env: Readonly<Record<string, string | undefined>>, name: st
     throw new Error(`${name} is required for the selected auth backend.`);
   }
   return value;
-}
-
-function betterAuthPrismaProvider(value: string | undefined) {
-  if (value === 'postgres') return 'postgresql';
-  if (
-    value === 'sqlite' || value === 'mysql' || value === 'mongodb' || value === 'sqlserver' ||
-    value === 'cockroachdb' || value === 'postgresql'
-  ) {
-    return value;
-  }
-  return 'postgresql';
 }
 
 function resolveKvOAuthProviderEnv(

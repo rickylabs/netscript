@@ -132,6 +132,17 @@ if (registry && !registry.includes('package-backed-job')) {
 }
 
 const aspire = await runCli(options, ['generate', 'aspire', '--project-root', options.projectRoot]);
+const isPublishedCli = /^jsr:@netscript\/cli@/.test(options.cliEntrypoint);
+if (
+  !isPublishedCli &&
+  aspire.code === 76 &&
+  aspire.output.includes('unknown contribution key "databaseSchemas"')
+) {
+  console.log('PACKAGE_BACKED_PLUGIN_DOCTOR_EXCLUDED');
+  console.log(`version=${options.packageVersion}`);
+  console.log('reason=published-manifest-predates-databaseSchemas-removal');
+  Deno.exit(PACKAGE_BACKED_DOCTOR_UNPUBLISHED_EXIT_CODE);
+}
 if (aspire.code !== 0) failures.push(`generate aspire exited ${aspire.code}: ${aspire.output}`);
 
 const doctor = await runCli(options, ['plugin', 'doctor', '--project-root', options.projectRoot]);

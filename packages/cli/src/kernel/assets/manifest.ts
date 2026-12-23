@@ -461,7 +461,6 @@ export const TEMPLATE_KEYS = {
     'generated/aspire/helpers/generate-register-services-1.ts.template',
   generatedAspireHelpersGenerateRegisterTools1:
     'generated/aspire/helpers/generate-register-tools-1.ts.template',
-  databasePostgresConnectionString: 'generated/database/postgres-connection-string.ts.template',
   generatedPluginsGeneratePluginContracts1:
     'generated/plugins/generate-plugin-contracts-1.ts.template',
   generatedPluginsGeneratePluginSamples1: 'generated/plugins/generate-plugin-samples-1.ts.template',

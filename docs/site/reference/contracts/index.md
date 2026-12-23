@@ -215,12 +215,12 @@ Runtime enforcement is a separate opt-in through `@netscript/service`.
 
 | Symbol | Kind | Signature | Description |
 | --- | --- | --- | --- |
-| `paginatedQuery` | function | `function paginatedQuery<T>(model: PrismaModelDelegate, options?: PaginatedQueryOptions): Promise<PaginatedResult<T>>` | Executes a page-based paginated query on a Prisma model. |
-| `offsetPaginatedQuery` | function | `function offsetPaginatedQuery<T>(model: PrismaModelDelegate, options?: OffsetPaginatedQueryOptions): Promise<{ data: T[]; total: number; hasMore: boolean; }>` | Executes an offset-based paginated query on a Prisma model. |
-| `cursorPaginatedQuery` | function | `function cursorPaginatedQuery<T extends { id: string \| number }>(model: PrismaModelDelegate, options?: CursorPaginatedQueryOptions): Promise<{ data: T[]; nextCursor: string \| null; hasMore: boolean; }>` | Executes a cursor-based paginated query on a Prisma model. |
-| `buildPrismaWhere` | function | `function buildPrismaWhere(filters: FilterCondition[]): Record<string, unknown>` | Builds a Prisma `where` clause from filter conditions. |
-| `buildSearchCondition` | function | `function buildSearchCondition(query: string, fields: string[]): Record<string, unknown> \| null` | Builds a Prisma search condition across the given fields. |
-| `combineConditions` | function | `function combineConditions(options: { filters?; search?; searchFields?; }): Record<string, unknown>` | Combines filter and search conditions into one Prisma clause. |
+| `paginatedQuery` | function | `function paginatedQuery<T>(model: QueryModelDelegate, options?: PaginatedQueryOptions): Promise<PaginatedResult<T>>` | Executes a page-based paginated query on a model delegate. |
+| `offsetPaginatedQuery` | function | `function offsetPaginatedQuery<T>(model: QueryModelDelegate, options?: OffsetPaginatedQueryOptions): Promise<{ data: T[]; total: number; hasMore: boolean; }>` | Executes an offset-based paginated query on a model delegate. |
+| `cursorPaginatedQuery` | function | `function cursorPaginatedQuery<T extends { id: string \| number }>(model: QueryModelDelegate, options?: CursorPaginatedQueryOptions): Promise<{ data: T[]; nextCursor: string \| null; hasMore: boolean; }>` | Executes a cursor-based paginated query on a model delegate. |
+| `buildFilterWhere` | function | `function buildFilterWhere(filters: FilterCondition[]): Record<string, unknown>` | Builds a structured `where` clause from filter conditions. |
+| `buildSearchCondition` | function | `function buildSearchCondition(query: string, fields: string[]): Record<string, unknown> \| null` | Builds a structured search condition across the given fields. |
+| `combineConditions` | function | `function combineConditions(options: { filters?; search?; searchFields?; }): Record<string, unknown>` | Combines filter and search conditions into one `where` clause. |
 | `createPaginatedOutput` | function | `function createPaginatedOutput<T>(itemSchema: ContractSchema<T>): ContractObjectSchema<PaginatedResult<T>>` | Wraps an item schema in an offset-paginated output schema. |
 | `createCursorPaginatedOutput` | function | `function createCursorPaginatedOutput<T>(itemSchema: ContractSchema<T>): ContractObjectSchema<CursorPaginatedResult<T>>` | Wraps an item schema in a cursor-paginated output schema. |
 | `PaginationInputSchema` | const | `const PaginationInputSchema: ContractObjectSchema<PaginationInput>` | Page/limit pagination input schema. |
@@ -246,9 +246,9 @@ Runtime enforcement is a separate opt-in through `@netscript/service`.
 | `PaginatedQueryOptions` | interface | `interface PaginatedQueryOptions extends Partial<PaginationInput>` | Options for an offset-paginated query. |
 | `OffsetPaginatedQueryOptions` | interface | `interface OffsetPaginatedQueryOptions` | Options for an offset-paginated query. |
 | `CursorPaginatedQueryOptions` | interface | `interface CursorPaginatedQueryOptions` | Options for a cursor-paginated query. |
-| `PrismaModelDelegate` | interface | `interface PrismaModelDelegate` | Minimal Prisma delegate contract used by query helpers. |
+| `QueryModelDelegate` | interface | `interface QueryModelDelegate` | Minimal model delegate contract used by query helpers. |
 
-The three executors apply validated pagination parameters to a Prisma query:
+The three executors apply validated pagination parameters to a query delegate:
 
 | Executor | Input | Returns |
 | --- | --- | --- |
@@ -407,7 +407,7 @@ const mcp = getMcpMeta(getOrder);
 
 ### Page pagination (page and limit)
 
-Schema, contract, validated input, typed Prisma execution and response metadata.
+Schema, contract, validated input, typed query execution and response metadata.
 
 ```typescript
 import { z } from 'zod';

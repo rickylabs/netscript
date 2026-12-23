@@ -1,11 +1,10 @@
 /** Signal- and lifecycle-owned database disposal for the service builder. @module */
 import type { DbContext } from '../types.ts';
 
-/** Minimal database lifecycle contract, supporting Drizzle `close()`/`AsyncDisposable` and legacy `$disconnect()`. */
+/** Minimal database lifecycle contract supporting `close()` and `AsyncDisposable`. */
 export type ServiceDatabaseResource =
   | { readonly close: () => Promise<void> }
-  | { readonly [Symbol.asyncDispose]: () => Promise<void> }
-  | { readonly $disconnect: () => Promise<void> };
+  | { readonly [Symbol.asyncDispose]: () => Promise<void> };
 
 /** Record already-acquired clients, deduplicating multi-database aliases by identity. */
 export function registerServiceDatabases(
@@ -42,17 +41,12 @@ async function disposeResource(client: ServiceDatabaseResource): Promise<void> {
     await (client as { readonly close: () => Promise<void> }).close();
     return;
   }
-  if (typeof Reflect.get(client, Symbol.asyncDispose) === 'function') {
-    await (client as AsyncDisposable)[Symbol.asyncDispose]();
-    return;
-  }
-  await (client as { readonly $disconnect: () => Promise<void> }).$disconnect();
+  await (client as AsyncDisposable)[Symbol.asyncDispose]();
 }
 
 function isDatabaseResource(value: unknown): value is ServiceDatabaseResource {
   return typeof value === 'object' && value !== null && (
     typeof Reflect.get(value, 'close') === 'function' ||
-    typeof Reflect.get(value, Symbol.asyncDispose) === 'function' ||
-    typeof Reflect.get(value, '$disconnect') === 'function'
+    typeof Reflect.get(value, Symbol.asyncDispose) === 'function'
   );
 }

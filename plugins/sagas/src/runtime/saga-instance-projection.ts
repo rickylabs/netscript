@@ -20,7 +20,7 @@ import type {
 } from '@netscript/plugin-sagas-core/domain';
 import { getKv, type WatchableKv } from '@netscript/kv';
 
-/** Version of the nested business-state document stored in the Prisma JSON column. */
+/** Version of the nested business-state document stored in the JSON state column. */
 export const SAGA_INSTANCE_PROJECTION_VERSION = 2;
 
 /** Query-model projection written after one durable saga transition. */
@@ -93,7 +93,7 @@ export function parseSagaInstanceReadModel(value: unknown): SagaInstanceReadMode
   return SagaInstanceReadModelSchema.parse(value);
 }
 
-/** KV implementation used when the generated Prisma client has no saga delegates. */
+/** KV implementation of the API-facing saga instance projection. */
 export class KvSagaInstanceProjection implements SagaInstanceProjectionPort {
   readonly #injectedKv?: WatchableKv;
   readonly #completedDays?: (envelope: SagaStateEnvelope) => number;
@@ -134,65 +134,29 @@ export class KvSagaInstanceProjection implements SagaInstanceProjectionPort {
   }
 }
 
-/** Prisma subset required to update the `saga_instances` projection. */
-export type PrismaSagaInstanceProjectionClient = Readonly<{
-  sagaInstance: Readonly<{
-    upsert(args: Readonly<Record<string, unknown>>): Promise<unknown>;
-  }>;
-}>;
-
-/** Prisma implementation of the API-facing saga instance projection. */
-export class PrismaSagaInstanceProjection implements SagaInstanceProjectionPort {
-  readonly #prisma: PrismaSagaInstanceProjectionClient;
+/**
+ * Projection filter that delegates only matching saga IDs.
+ *
+ * Used when `projectionBackend === 'kv'` and a subset of saga topic groups
+ * opt into SQL archival via `retention.archiveToDb`.
+ */
+export class FilteredSagaInstanceProjection implements SagaInstanceProjectionPort {
+  readonly #delegate: SagaInstanceProjectionPort;
   readonly #shouldProject: (sagaId: string) => boolean;
 
-  /** Create a projector around the host-owned Prisma client. */
+  /** Wrap `delegate` so only sagas satisfying `shouldProject` are projected. */
   constructor(
-    prisma: PrismaSagaInstanceProjectionClient,
-    archiveToDb: (sagaId: string) => boolean = () => true,
-    querySource: 'kv' | 'prisma' = 'kv',
+    delegate: SagaInstanceProjectionPort,
+    shouldProject: (sagaId: string) => boolean,
   ) {
-    this.#prisma = prisma;
-    // Prisma query storage is required runtime state, independently of optional archival.
-    this.#shouldProject = querySource === 'prisma' ? () => true : archiveToDb;
+    this.#delegate = delegate;
+    this.#shouldProject = shouldProject;
   }
 
-  /** Upsert a stable row keyed by saga definition and engine instance id. */
+  /** Forward upsert to the delegate only when `shouldProject(projection.sagaId)` is true. */
   async upsert(projection: SagaInstanceProjection): Promise<void> {
     if (!this.#shouldProject(projection.sagaId)) return;
-    const state = {
-      ...sagaInstanceReadModel(projection, projection.transition.transition.message.type),
-      projectionVersion: SAGA_INSTANCE_PROJECTION_VERSION,
-    };
-    const dates = projectionDates(projection.envelope.metadata);
-    const create = {
-      id: projection.instanceId,
-      sagaName: projection.sagaId,
-      correlationId: projection.correlationKey,
-      version: projection.envelope.metadata.version,
-      status: projection.envelope.metadata.status,
-      isCompleted: projection.envelope.metadata.status === 'completed',
-      state,
-      createdAt: dates.createdAt,
-      updatedAt: dates.updatedAt,
-    };
-    await this.#prisma.sagaInstance.upsert({
-      where: {
-        sagaName_id: {
-          sagaName: projection.sagaId,
-          id: projection.instanceId,
-        },
-      },
-      create,
-      update: {
-        correlationId: projection.correlationKey,
-        version: projection.envelope.metadata.version,
-        status: projection.envelope.metadata.status,
-        isCompleted: projection.envelope.metadata.status === 'completed',
-        state,
-        updatedAt: dates.updatedAt,
-      },
-    });
+    await this.#delegate.upsert(projection);
   }
 }
 

@@ -22,10 +22,13 @@ Deno.test('workersPlugin manifest exposes service, processor, stream, contract, 
   assert(topics.some((topic) => topic.name === 'workers.tasks'));
   assert(topics.some((topic) => topic.name === 'workers.workflows'));
 
-  assert(
-    workersPlugin.contributions.databaseSchemas?.some((schema) =>
-      schema.path === './database/workers.prisma' && schema.engine === 'postgres'
-    ),
+  const space = workersPlugin.contributions.databaseSpaces?.find((entry) =>
+    entry.id === 'ns_workers'
+  );
+  assert(space !== undefined);
+  assertEquals(
+    Object.keys(space.dialectModules ?? {}).sort(),
+    ['mssql', 'mysql', 'postgres', 'sqlite', 'turso'],
   );
   assert(
     workersPlugin.contributions.contractVersions?.some((contract) =>

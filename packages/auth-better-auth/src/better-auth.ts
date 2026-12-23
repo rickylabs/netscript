@@ -7,7 +7,6 @@ import type {
 } from '@netscript/service/auth';
 import { betterAuth, type BetterAuthOptions } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
-import { prismaAdapter } from 'better-auth/adapters/prisma';
 import {
   type BetterAuthDrizzleConfig,
   betterAuthProvider,
@@ -27,78 +26,11 @@ export {
   toBetterAuthDrizzleConfig,
 };
 
-const AUTH_PRISMA_MODEL_NAMES = {
-  user: 'authUser',
-  session: 'authSession',
-  account: 'authAccount',
-  verification: 'authVerification',
-} as const;
-
-/** Prisma providers supported by better-auth's first-party Prisma adapter. */
-export type BetterAuthPrismaProvider =
-  | 'sqlite'
-  | 'cockroachdb'
-  | 'mysql'
-  | 'postgresql'
-  | 'sqlserver'
-  | 'mongodb';
-
-/** Structural Prisma client accepted by better-auth's first-party Prisma adapter. */
-export type BetterAuthPrismaClient = object;
-
 /**
- * Options for constructing a better-auth instance backed by either a canonical
- * NetScript Drizzle space (`{ space }`) or transitional consumer-owned Prisma (`{ prisma, provider }`).
+ * Options for constructing a better-auth instance backed by a canonical
+ * NetScript Drizzle database space (`{ space }`).
  */
-export type NetscriptBetterAuthOptions =
-  | NetscriptBetterAuthDrizzleOptions
-  | {
-    /** Consumer-owned Prisma client (transitional; slated for removal once Drizzle migration completes). */
-    readonly prisma: BetterAuthPrismaClient;
-    /** Prisma provider name passed to better-auth's first-party Prisma adapter. */
-    readonly provider: BetterAuthPrismaProvider;
-    /** Enable better-auth Prisma adapter debug logs. */
-    readonly debugLogs?: boolean;
-    /** Use plural better-auth table names. */
-    readonly usePlural?: boolean;
-    /** Enable better-auth adapter transactions when supported by the provider. */
-    readonly transaction?: boolean;
-    /** better-auth application name. */
-    readonly appName?: string;
-    /** better-auth base URL. */
-    readonly baseURL?: string;
-    /** better-auth base path. */
-    readonly basePath?: string;
-    /** better-auth secret. */
-    readonly secret?: string;
-    /** Origins trusted by better-auth. */
-    readonly trustedOrigins?: string[];
-    /** better-auth advanced runtime options used by NetScript tests and local adapters. */
-    readonly advanced?: {
-      readonly disableCSRFCheck?: boolean;
-    };
-    /** better-auth telemetry options. */
-    readonly telemetry?: {
-      readonly enabled?: boolean;
-      readonly debug?: boolean;
-    };
-    /**
-     * better-auth server plugins.
-     *
-     * Table-backed plugins such as organization, twoFactor, admin, and apiKey
-     * require their better-auth schema to be generated and migrated before they
-     * are runnable. Stateless plugins such as bearer and jwt can run through this
-     * passthrough alone.
-     */
-    readonly plugins?: BetterAuthOptions['plugins'];
-    /**
-     * Additional better-auth options not surfaced directly by NetScript.
-     *
-     * NetScript owns `database` through the Prisma adapter, and `plugins` should
-     * use the dedicated top-level field.
-     */
-    readonly betterAuthOptions?: Omit<BetterAuthOptions, 'database' | 'plugins'>;
-  };
+export type NetscriptBetterAuthOptions = NetscriptBetterAuthDrizzleOptions;
 
 /** Session shape returned by `auth.api.getSession`. */
 export interface BetterAuthSessionPayload {
@@ -185,21 +117,20 @@ export interface BetterAuthAuthenticatorOptions {
   readonly auth: BetterAuthInstance;
 }
 
-/** Creates a better-auth server instance backed by better-auth's Prisma adapter.
+/** Creates a better-auth server instance backed by a NetScript Drizzle space.
  *
- * @param options - Consumer Prisma client, provider, and better-auth options.
+ * @param options - NetScript Drizzle space handle and better-auth options.
  * @returns A better-auth instance suitable for `createBetterAuthAuthenticator`.
  *
  * @example
  * ```ts
- * import { type BetterAuthPrismaClient, createNetscriptBetterAuth } from '@netscript/auth-better-auth';
+ * import { createNetscriptBetterAuth, type NetscriptBetterAuthOptions } from '@netscript/auth-better-auth';
  * import { organization } from 'better-auth/plugins';
  *
- * declare const prisma: BetterAuthPrismaClient;
+ * declare const space: NetscriptBetterAuthOptions['space'];
  *
  * const auth = createNetscriptBetterAuth({
- *   prisma,
- *   provider: 'postgresql',
+ *   space,
  *   secret: Deno.env.get('BETTER_AUTH_SECRET')!,
  *   plugins: [organization()],
  * });
@@ -211,57 +142,14 @@ export function createNetscriptBetterAuth(
   return betterAuth(configureNetscriptBetterAuthOptions(options));
 }
 
-/** Compose better-auth options with NetScript-owned Drizzle or transitional Prisma adapter precedence. */
+/** Compose better-auth options with NetScript-owned Drizzle adapter precedence. */
 export function configureNetscriptBetterAuthOptions(
   options: NetscriptBetterAuthOptions,
 ): BetterAuthOptions {
-  if ('space' in options) {
-    const {
-      space,
-      extensionSpaces,
-      dialect,
-      debugLogs,
-      usePlural,
-      transaction,
-      plugins,
-      betterAuthOptions,
-      ...explicitBetterAuthOptions
-    } = options;
-    if (dialect !== undefined && dialect !== space.descriptor.dialect) {
-      throw new DbError('db.capability.unsupported', { space: space.descriptor.id });
-    }
-    if (space.descriptor.dialect === 'pglite') {
-      throw new DbError('db.capability.unsupported', { space: space.descriptor.id });
-    }
-    if (space.descriptor.dialect === 'mssql') {
-      return {
-        ...betterAuthOptions,
-        ...explicitBetterAuthOptions,
-        ...(plugins === undefined ? {} : { plugins }),
-        database: createMssqlDrizzleBetterAuthAdapter(space, extensionSpaces, {
-          debugLogs,
-          usePlural,
-          transaction,
-        }),
-      };
-    }
-    const drizzleConfig = toBetterAuthDrizzleConfig(space, extensionSpaces);
-    return {
-      ...betterAuthOptions,
-      ...explicitBetterAuthOptions,
-      ...(plugins === undefined ? {} : { plugins }),
-      database: drizzleAdapter(drizzleConfig.db, {
-        provider: drizzleConfig.provider,
-        schema: { ...drizzleConfig.schema },
-        debugLogs,
-        usePlural,
-        transaction,
-      }),
-    };
-  }
   const {
-    prisma,
-    provider,
+    space,
+    extensionSpaces,
+    dialect,
     debugLogs,
     usePlural,
     transaction,
@@ -269,16 +157,32 @@ export function configureNetscriptBetterAuthOptions(
     betterAuthOptions,
     ...explicitBetterAuthOptions
   } = options;
+  if (dialect !== undefined && dialect !== space.descriptor.dialect) {
+    throw new DbError('db.capability.unsupported', { space: space.descriptor.id });
+  }
+  if (space.descriptor.dialect === 'pglite') {
+    throw new DbError('db.capability.unsupported', { space: space.descriptor.id });
+  }
+  if (space.descriptor.dialect === 'mssql') {
+    return {
+      ...betterAuthOptions,
+      ...explicitBetterAuthOptions,
+      ...(plugins === undefined ? {} : { plugins }),
+      database: createMssqlDrizzleBetterAuthAdapter(space, extensionSpaces, {
+        debugLogs,
+        usePlural,
+        transaction,
+      }),
+    };
+  }
+  const drizzleConfig = toBetterAuthDrizzleConfig(space, extensionSpaces);
   return {
-    user: { modelName: AUTH_PRISMA_MODEL_NAMES.user },
-    session: { modelName: AUTH_PRISMA_MODEL_NAMES.session },
-    account: { modelName: AUTH_PRISMA_MODEL_NAMES.account },
-    verification: { modelName: AUTH_PRISMA_MODEL_NAMES.verification },
     ...betterAuthOptions,
     ...explicitBetterAuthOptions,
     ...(plugins === undefined ? {} : { plugins }),
-    database: prismaAdapter(prisma, {
-      provider,
+    database: drizzleAdapter(drizzleConfig.db, {
+      provider: drizzleConfig.provider,
+      schema: { ...drizzleConfig.schema },
       debugLogs,
       usePlural,
       transaction,

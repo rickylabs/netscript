@@ -5,7 +5,6 @@ import { defineSaga } from '../mod.ts';
 import { registeredSagaDefinition, SagaEngine } from '../src/runtime/saga-engine.ts';
 import { MemorySagaStore } from '../src/testing/memory-saga-store.ts';
 import { KvSagaStore } from '../src/stores/kv-saga-store.ts';
-import { PrismaSagaStore, type PrismaSagaStoreClient } from '../src/stores/prisma-saga-store.ts';
 import type { SagaCorrelationKey, SagaId, SagaInstanceId, SagaState } from '../src/domain/mod.ts';
 const at = new Date('2026-01-01T00:00:00Z');
 const instanceId = 'document:one' as SagaInstanceId;
@@ -130,7 +129,7 @@ Deno.test('memory atomic transition commits all rows once and rolls back invalid
   assertEquals((await store.load(instanceId))?.state.count, 2);
 });
 
-Deno.test('atomic saga composition refuses KV and unbound Prisma before handler or storage work', async () => {
+Deno.test('atomic saga composition refuses KV store before handler or storage work', async () => {
   const legacy = {
     id: 'legacy-registry',
     durability: 't1',
@@ -155,39 +154,6 @@ Deno.test('atomic saga composition refuses KV and unbound Prisma before handler 
   }
   let calls = 0;
   const kv = new KvSagaStore({ kv: new MemoryKvAdapter() });
-  const unexpectedIo = (): never => {
-    calls++;
-    throw new Error('unexpected database work');
-  };
-  assertThrows(
-    () => new PrismaSagaStore({ prisma: {} as PrismaSagaStoreClient }),
-    TypeError,
-    'applied-key',
-  );
-  const prisma = new PrismaSagaStore({
-    prisma: {
-      sagaRuntimeCommandAppliedKey: { findUnique: unexpectedIo, createMany: unexpectedIo },
-      sagaRuntimeState: {
-        findUnique: unexpectedIo,
-        findMany: unexpectedIo,
-        create: unexpectedIo,
-        upsert: unexpectedIo,
-        updateMany: unexpectedIo,
-        deleteMany: unexpectedIo,
-      },
-      sagaRuntimeCorrelation: {
-        findUnique: unexpectedIo,
-        upsert: unexpectedIo,
-        deleteMany: unexpectedIo,
-      },
-      sagaRuntimeTransition: {
-        findMany: unexpectedIo,
-        create: unexpectedIo,
-        deleteMany: unexpectedIo,
-      },
-      $transaction: unexpectedIo,
-    },
-  });
   const definition = {
     ...defineSaga('document').durableWorkerCommands().state({ count: 0 } as SagaState).on(
       'start' as string,
@@ -198,13 +164,11 @@ Deno.test('atomic saga composition refuses KV and unbound Prisma before handler 
     ).build(),
   };
   assertStrictEquals(registeredSagaDefinition(definition), definition);
-  for (const store of [kv, prisma]) {
-    const engine = new SagaEngine({ store });
-    await assertRejects(
-      async () => await engine.register([definition]),
-      Error,
-      'atomic transition/outbox',
-    );
-  }
+  const engine = new SagaEngine({ store: kv });
+  await assertRejects(
+    async () => await engine.register([definition]),
+    Error,
+    'atomic transition/outbox',
+  );
   assertEquals(calls, 0);
 });

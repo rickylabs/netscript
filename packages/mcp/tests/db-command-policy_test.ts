@@ -976,3 +976,32 @@ Deno.test('Pass 1 regression: B1/B3/B4/B5/B6 policy, target parity, hashing, sym
     await Deno.remove(root, { recursive: true });
   }
 });
+
+Deno.test('inspectSpaces detects legacy-prisma and unknown drivers when Driver is omitted and drizzle.config.ts is absent', async () => {
+  const root = await Deno.makeTempDir({ prefix: 'netscript-w9c-driver-detect-' });
+  try {
+    await Deno.writeTextFile(
+      join(root, 'appsettings.json'),
+      JSON.stringify({
+        NetScript: {
+          Databases: {
+            legacy: { Name: 'legacy', Engine: 'Postgres' },
+            empty: { Name: 'empty', Engine: 'Sqlite' },
+          },
+        },
+      }),
+    );
+    await Deno.mkdir(join(root, 'database', 'postgres', 'schema'), { recursive: true });
+    await Deno.writeTextFile(
+      join(root, 'database', 'postgres', 'schema', 'app.prisma'),
+      'model User { id String @id }\n',
+    );
+    const cp = new WorkspaceDbControlPlane({ projectRoot: root });
+    const inspected = await cp.inspectSpaces();
+    const byKey = new Map(inspected.map((t) => [t.configKey, t.driver]));
+    assertEquals(byKey.get('legacy'), 'legacy-prisma');
+    assertEquals(byKey.get('empty'), 'unknown');
+  } finally {
+    await Deno.remove(root, { recursive: true });
+  }
+});

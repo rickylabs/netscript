@@ -9,10 +9,10 @@
  *
  * @example
  * ```typescript
- * import { createService, type Database, type ServiceRouter } from '@netscript/service';
+ * import { createService, type DbHealthPort, type ServiceRouter } from '@netscript/service';
  *
  * declare const router: ServiceRouter;
- * declare const db: Database;
+ * declare const db: DbHealthPort;
  *
  * const running = await createService(router, { name: 'users', version: '1.0.0' })
  *   .withCors()
@@ -260,7 +260,7 @@ export interface ServiceBuilder<
    * ```typescript
    * const running = await createService(router, { name: 'users' })
    *   .onShutdown(async () => {
-   *     await db.$disconnect();
+   *     await db.close();
    *   })
    *   .serve({ port: 3000 });
    *

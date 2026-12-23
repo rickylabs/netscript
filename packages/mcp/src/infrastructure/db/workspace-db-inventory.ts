@@ -298,9 +298,11 @@ export async function inspectWorkspaceSpaces(
   for (const [configKey, cfg] of filtered) {
     const engine = (cfg?.Engine ?? 'postgres').toLowerCase();
     const hasDrizzleConfig = await pathExists(join(root, 'database', engine, 'drizzle.config.ts'));
+    const hasLegacyPrismaSchema = !hasDrizzleConfig &&
+      await hasLegacyPrismaFiles(join(root, 'database', engine, 'schema'));
     const driver = cfg?.Driver
       ? cfg.Driver.toLowerCase()
-      : (hasDrizzleConfig ? 'drizzle' : 'prisma');
+      : (hasDrizzleConfig ? 'drizzle' : (hasLegacyPrismaSchema ? 'legacy-prisma' : 'unknown'));
     const spacesRoot = join(root, 'database', engine, 'spaces');
     const spaces = await readSpaceInventory(spacesRoot);
     const connectionUrl = resolveTargetConnectionUrlFromEnv(configKey, env);
@@ -387,6 +389,14 @@ export async function exportWorkspaceDdl(
     ddlHash: await sha256Hex(ddlText),
     ddlText,
   };
+}
+
+async function hasLegacyPrismaFiles(schemaDir: string): Promise<boolean> {
+  if (!(await pathExists(schemaDir))) return false;
+  for await (const entry of Deno.readDir(schemaDir)) {
+    if (entry.isFile && entry.name.endsWith('.prisma')) return true;
+  }
+  return false;
 }
 
 async function hashPrismaSchemaFiles(schemaDir: string): Promise<string> {

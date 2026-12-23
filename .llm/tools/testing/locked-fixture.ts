@@ -16,7 +16,7 @@ interface FixtureLock {
   readonly remote?: Readonly<Record<string, string>>;
 }
 
-function qualifyNpmSection(
+export function qualifyNpmSection(
   npm: Readonly<Record<string, LockedPackage>> | undefined,
 ): Record<string, LockedPackage> {
   if (!npm) return {};

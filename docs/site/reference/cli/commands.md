@@ -26,7 +26,7 @@ in your installed version, run `netscript --help` or `netscript <group> --help`.
 | `--db <engine>`             | Database engine: `postgres`, `mysql`, `mssql`, `sqlite`, or `none`.                            |
 | `--service [enabled]`       | Scaffold an example oRPC service.                                                              |
 | `--service-name <name>`     | Example service name.                                                                          |
-| `--model-name <name>`       | Prisma model name for the scaffolded CRUD surface.                                             |
+| `--model-name <name>`       | Entity model name for the scaffolded CRUD surface.                                             |
 | `--service-port <port>`     | Example service port.                                                                          |
 | `--cache [enabled]`         | Scaffold a shared cache resource.                                                              |
 | `--cache-backend <backend>` | Shared cache backend: `redis`, `garnet`, or `deno-kv`.                                         |
@@ -311,7 +311,7 @@ carries the target-management and migration-history verbs:
 | `netscript db list`               | List registered database targets. Flags: `--project-root <path>`, `--json`.                                                                                                       |
 | `netscript db remove <configKey>` | Deregister a database target. Flags: `--project-root <path>`, `--purge` (delete the workspace when no target still uses it).                                                      |
 | `netscript db deploy`             | Apply pending migrations without creating one. Flags: `--db <target>` (config key, database name, or `all`), `--project-root <path>`.                                             |
-| `netscript db validate`           | Validate database schemas. Flags: `--db <target>`, `--project-root <path>`, `--offline` (run Prisma validation directly in the database workspace without starting or contacting Aspire).                                                                                         |
+| `netscript db validate`           | Validate database schemas. Flags: `--db <target>`, `--project-root <path>`, `--offline` (run schema validation directly in the database workspace without starting or contacting Aspire).                                                                                         |
 | `netscript db resolve`            | Resolve migration history state. Flags: `--db <target>`, `--project-root <path>`, `--applied <migration>` (mark as applied), `--rolled-back <migration>` (mark as rolled back).   |
 | `netscript db plan`               | Compute the ordered pending migration plan for Drizzle targets (`postgres`, `mysql`, `mssql`, `sqlite`, `turso`) without applying changes. Flags: `--db <target>`, `--mode <auto\|aspire\|direct>`, `--url <url>`, `--project-root <path>`, `--json`. |
 | `netscript db check`              | Verify offline Drizzle schema, migration digests, dependency DAG, and snapshots, or verify live catalog parity with `--live`. Flags: `--db <target>`, `--live`, `--mode <auto\|aspire\|direct>`, `--url <url>`, `--project-root <path>`, `--json`. |
@@ -324,9 +324,9 @@ carries the target-management and migration-history verbs:
 
 > [!IMPORTANT]
 > Database commands that connect to a live database require Aspire to be running
-> (`cd aspire && aspire start`) unless you scaffolded a file-backed `sqlite` engine. Schema-only
-> `netscript db validate --offline` and `netscript db generate --offline` bypass Aspire and run
-> Prisma directly inside each database workspace.
+> (`cd aspire && aspire start`) unless you pass `--mode direct` / `--url` or scaffolded a
+> file-backed `sqlite` engine. Schema-only `netscript db check`, `netscript db validate --offline`,
+> and `netscript db dto-emit` bypass Aspire and run directly inside each database workspace.
 
 ## `tokens` — Fresh application design tokens
 
@@ -580,8 +580,8 @@ not persist new values), and `--non-interactive`.
 ### Compile a single service
 
 `netscript compile <entry> --out <path>` creates a standalone executable from the project's
-frozen dependency graph. Run it from the root with a committed lockfile. Generate the Prisma
-client first when required. This command works without a deployment configuration.
+frozen dependency graph. Run it from the root with a committed lockfile. This command works
+without a deployment configuration.
 
 ```sh
 netscript compile src/main.ts --out dist/app --allow-net --allow-env

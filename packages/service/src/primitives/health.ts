@@ -4,10 +4,10 @@
  * @example
  * ```typescript
  * import type { Hono } from 'hono';
- * import { createHealthHandler, type Database, healthChecks } from '@netscript/service';
+ * import { createHealthHandler, type DbHealthPort, healthChecks } from '@netscript/service';
  *
  * declare const app: Hono;
- * declare const db: Database;
+ * declare const db: DbHealthPort;
  *
  * app.get('/health', createHealthHandler({
  *   checks: [
@@ -66,27 +66,23 @@ export function isDbHealthPort(value: unknown): value is DbHealthPort {
     typeof Reflect.get(value, 'checkHealth') === 'function';
 }
 
-/** Execute one sanitized health/readiness probe against either `DbHealthPort` or legacy `Database`. */
+/** Execute one sanitized health/readiness probe via `DbHealthPort.checkHealth()`. */
 export async function probeServiceDatabase(
   db: ServiceHealthDatabase,
   options?: Pick<HealthCheckAdapterOptions, 'timeoutMs' | 'signal'>,
 ): Promise<{ healthy: boolean; message?: string; latency?: number }> {
-  if (isDbHealthPort(db)) {
-    const start = performance.now();
-    const checkOptions = options?.timeoutMs !== undefined || options?.signal !== undefined
-      ? {
-        ...(options.timeoutMs !== undefined ? { timeoutMs: options.timeoutMs } : {}),
-        ...(options.signal !== undefined ? { signal: options.signal } : {}),
-      }
-      : undefined;
-    const report = await db.checkHealth(checkOptions);
-    const latency = report.durationMs ?? Math.round(performance.now() - start);
-    return report.healthy
-      ? { healthy: true, latency }
-      : { healthy: false, message: report.code, latency };
-  }
-  await db.$queryRaw`SELECT 1`;
-  return { healthy: true };
+  const start = performance.now();
+  const checkOptions = options?.timeoutMs !== undefined || options?.signal !== undefined
+    ? {
+      ...(options.timeoutMs !== undefined ? { timeoutMs: options.timeoutMs } : {}),
+      ...(options.signal !== undefined ? { signal: options.signal } : {}),
+    }
+    : undefined;
+  const report = await db.checkHealth(checkOptions);
+  const latency = report.durationMs ?? Math.round(performance.now() - start);
+  return report.healthy
+    ? { healthy: true, latency }
+    : { healthy: false, message: report.code, latency };
 }
 
 /**
@@ -126,10 +122,10 @@ export interface HealthHandlerOptions {
  * @example
  * ```typescript
  * import type { Hono } from 'hono';
- * import { type Database, healthChecks } from '@netscript/service';
+ * import { type DbHealthPort, healthChecks } from '@netscript/service';
  *
  * declare const app: Hono;
- * declare const db: Database;
+ * declare const db: DbHealthPort;
  *
  * app.get('/health', createHealthHandler({
  *   checks: [healthChecks.database(db)],
@@ -194,7 +190,7 @@ export function createHealthHandler(options?: HealthHandlerOptions): ServiceHand
  */
 export const healthChecks: {
   /**
-   * Database health check using Prisma.
+   * Database health check via `DbHealthPort.checkHealth()`.
    *
    * @example
    * ```typescript
@@ -240,7 +236,7 @@ export const healthChecks: {
   ) => HealthCheck;
 } = {
   /**
-   * Database health check supporting `DbHealthPort.checkHealth()` and legacy `$queryRaw`.
+   * Database health check via `DbHealthPort.checkHealth()`.
    *
    * @example
    * ```typescript
@@ -345,13 +341,13 @@ export function createLivenessHandler(): ServiceHandler {
  * @example
  * ```typescript
  * import type { Hono } from 'hono';
- * import type { Database } from '@netscript/service';
+ * import type { DbHealthPort } from '@netscript/service';
  *
  * declare const app: Hono;
- * declare const db: Database;
+ * declare const db: DbHealthPort;
  *
  * app.get('/health/ready', createReadinessHandler([
- *   async () => { await db.$queryRaw`SELECT 1`; return true; },
+ *   async () => (await db.checkHealth()).healthy,
  * ]));
  * ```
  */

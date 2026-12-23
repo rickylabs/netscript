@@ -18,7 +18,7 @@ export interface DbTargetSummary {
   readonly configKey: string;
   /** Logical database name. */
   readonly name: string;
-  /** Configured database driver (`'drizzle'` or `'prisma'`). */
+  /** Configured database driver (`'drizzle'`, `'legacy-prisma'`, or `'unknown'`). */
   readonly driver: string;
   /** Configured SQL engine (`'postgres'`, `'sqlite'`, `'turso'`, `'mysql'`, `'mssql'`). */
   readonly engine: string;

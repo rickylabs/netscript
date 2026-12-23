@@ -2,9 +2,8 @@
  * PostgreSQL schema DDL, identifier validation, and structural client adapters for
  * `@netscript/plugin-notifications-core/postgres` (`#2902`).
  *
- * Compatible with `@netscript/database/pg-fast` (`PgFastSqlClient`), Prisma interactive
- * transactions (`$queryRawUnsafe`), and `pg` (`Pool` / `PoolClient`) with zero npm runtime
- * dependency leakage.
+ * Compatible with `@netscript/database/pg-fast` (`PgFastSqlClient`) and `pg`
+ * (`Pool` / `PoolClient`) with zero npm runtime dependency leakage.
  *
  * @module
  */
@@ -52,17 +51,6 @@ export interface PgFastLikeClient {
   readonly begin?: <T>(work: (tx: PgFastLikeClient) => Promise<T>) => Promise<T>;
 }
 
-/** Structural shape matching Prisma `PrismaClient` or an interactive transaction client `tx`. */
-export interface PrismaLikeSqlClient {
-  readonly $queryRawUnsafe: <T = unknown>(
-    query: string,
-    ...values: unknown[]
-  ) => Promise<T>;
-  readonly $transaction?: <T>(
-    fn: (tx: PrismaLikeSqlClient) => Promise<T>,
-  ) => Promise<T>;
-}
-
 /** Structural shape matching `pg` `Pool` / `PoolClient`. */
 export interface PgPoolLikeClient {
   readonly query: (
@@ -88,35 +76,6 @@ export function adaptPgFastClient(
       ? {
         begin: <T>(work: (tx: NotificationsSqlClient) => Promise<T>) =>
           client.begin!((tx) => work(adaptPgFastClient(tx, { inTransaction: true }))),
-      }
-      : {}),
-  };
-}
-
-/**
- * Adapt a Prisma `PrismaClient` OR an active Prisma interactive transaction client (`tx`) into
- * {@linkcode NotificationsSqlClient}.
- *
- * Pass `tx` inside `prisma.$transaction(async (tx) => ...)` with `{ inTransaction: true }` (or
- * omit `$transaction` on `tx`) to commit host business writes and notifications in ONE atomic
- * PostgreSQL transaction.
- */
-export function adaptPrismaSqlClient(
-  client: PrismaLikeSqlClient,
-  options: { readonly inTransaction?: boolean } = {},
-): NotificationsSqlClient {
-  return {
-    query: async <T extends NotificationsSqlRow = NotificationsSqlRow>(
-      statement: string,
-      parameters: readonly NotificationsSqlParameter[] = [],
-    ): Promise<readonly T[]> => {
-      const rows = await client.$queryRawUnsafe<readonly T[]>(statement, ...parameters);
-      return Array.isArray(rows) ? rows : [];
-    },
-    ...(!options.inTransaction && typeof client.$transaction === 'function'
-      ? {
-        begin: <T>(work: (tx: NotificationsSqlClient) => Promise<T>) =>
-          client.$transaction!((tx) => work(adaptPrismaSqlClient(tx, { inTransaction: true }))),
       }
       : {}),
   };

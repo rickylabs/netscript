@@ -25,8 +25,9 @@ import {
 } from '../../database/sqlite/schema.ts';
 import { resolveSagasSpaceDialect } from '../../src/runtime/drizzle-dialect-dispatch.ts';
 import type {
-  PrismaRecord,
   SagaHistoryEntry,
+  SagaInstanceDbRecord,
+  SagaInstanceOrderByInput,
   SagaInstanceWhereInput,
   SagaServiceDatabaseClient,
 } from './routers/v1-types.ts';
@@ -46,6 +47,7 @@ interface InstancesTableLike {
   readonly status: AnyColumn;
   readonly isCompleted: AnyColumn;
   readonly createdAt: AnyColumn;
+  readonly updatedAt: AnyColumn;
 }
 
 interface HistoryTableLike {
@@ -56,7 +58,7 @@ interface HistoryTableLike {
 
 interface GenericSelectChain extends PromiseLike<Record<string, unknown>[]> {
   where(clause: unknown): GenericSelectChain;
-  orderBy(col: unknown): GenericSelectChain;
+  orderBy(...cols: unknown[]): GenericSelectChain;
   limit(n: number): GenericSelectChain;
   offset(n: number): GenericSelectChain & { fetch(n: number): Promise<Record<string, unknown>[]> };
 }
@@ -108,7 +110,29 @@ function buildInstanceFilters(table: InstancesTableLike, where?: SagaInstanceWhe
   return filters.length > 0 ? and(...filters) : undefined;
 }
 
-function mapInstanceRow(row: Record<string, unknown>): PrismaRecord {
+function buildInstanceOrderBy(
+  table: InstancesTableLike,
+  orderBy: SagaInstanceOrderByInput,
+): unknown[] {
+  const clauses = Array.isArray(orderBy) ? orderBy : [orderBy];
+  const cols: unknown[] = [];
+  for (const clause of clauses) {
+    if (clause.updatedAt !== undefined) {
+      cols.push(clause.updatedAt === 'asc' ? asc(table.updatedAt) : desc(table.updatedAt));
+    }
+    if (clause.createdAt !== undefined) {
+      cols.push(clause.createdAt === 'asc' ? asc(table.createdAt) : desc(table.createdAt));
+    }
+    if (clause.correlationId !== undefined) {
+      cols.push(
+        clause.correlationId === 'asc' ? asc(table.correlationId) : desc(table.correlationId),
+      );
+    }
+  }
+  return cols.length > 0 ? cols : [desc(table.createdAt)];
+}
+
+function mapInstanceRow(row: Record<string, unknown>): SagaInstanceDbRecord {
   return {
     id: String(row.id),
     sagaName: String(row.sagaName),
@@ -156,7 +180,7 @@ export function createDrizzleSagaServiceDatabaseClient(
     sagaInstance: Object.freeze({
       async findFirst(args: {
         where: { sagaName: string; correlationId: string };
-      }): Promise<PrismaRecord | null> {
+      }): Promise<SagaInstanceDbRecord | null> {
         const clause = and(
           eq(instances.sagaName, args.where.sagaName),
           eq(instances.correlationId, args.where.correlationId),
@@ -172,19 +196,18 @@ export function createDrizzleSagaServiceDatabaseClient(
 
       async findMany(args: {
         where?: SagaInstanceWhereInput;
-        orderBy: { createdAt?: 'asc' | 'desc' };
+        orderBy: SagaInstanceOrderByInput;
         take?: number;
         skip?: number;
-      }): Promise<PrismaRecord[]> {
+        select?: Readonly<Record<string, boolean>>;
+      }): Promise<SagaInstanceDbRecord[]> {
         const rows = await space.execute(async (rawDb) => {
           const db = rawDb as GenericDrizzleRunner;
-          const orderCol = args.orderBy.createdAt === 'asc'
-            ? asc(instances.createdAt)
-            : desc(instances.createdAt);
+          const orderCols = buildInstanceOrderBy(instances, args.orderBy);
           const clause = buildInstanceFilters(instances, args.where);
           if (isMssql) {
             if (args.skip !== undefined && args.skip > 0) {
-              const offsetChain = db.select().from(instances).where(clause).orderBy(orderCol)
+              const offsetChain = db.select().from(instances).where(clause).orderBy(...orderCols)
                 .offset(args.skip);
               return args.take !== undefined
                 ? await offsetChain.fetch(args.take)
@@ -192,12 +215,12 @@ export function createDrizzleSagaServiceDatabaseClient(
             }
             if (args.take !== undefined) {
               return await db.select().top(args.take).from(instances).where(clause).orderBy(
-                orderCol,
+                ...orderCols,
               );
             }
-            return await db.select().from(instances).where(clause).orderBy(orderCol);
+            return await db.select().from(instances).where(clause).orderBy(...orderCols);
           }
-          const base = db.select().from(instances).where(clause).orderBy(orderCol);
+          const base = db.select().from(instances).where(clause).orderBy(...orderCols);
           const limited = args.take !== undefined ? base.limit(args.take) : base;
           return args.skip !== undefined ? await limited.offset(args.skip) : await limited;
         });

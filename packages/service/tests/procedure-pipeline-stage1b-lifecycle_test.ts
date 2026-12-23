@@ -89,8 +89,8 @@ Deno.test('Stage 1b lifecycle: start() drains in-flight work, rolls back startup
   // 1. Failed startup hook rolls back registered onShutdown hooks and disconnects databases.
   const rollbackEvents: string[] = [];
   const rollbackDb = {
-    $queryRaw: () => Promise.resolve(1),
-    $disconnect: () => {
+    checkHealth: () => Promise.resolve({ target: 'primary', healthy: true, durationMs: 1 }),
+    close: () => {
       rollbackEvents.push('db-disconnected');
       return Promise.resolve();
     },
@@ -143,8 +143,8 @@ Deno.test('Stage 1b lifecycle: start() drains in-flight work, rolls back startup
   });
   let dbDisconnects = 0;
   const fakeDb = {
-    $queryRaw: () => Promise.resolve(1),
-    $disconnect: () => {
+    checkHealth: () => Promise.resolve({ target: 'primary', healthy: true, durationMs: 1 }),
+    close: () => {
       dbDisconnects += 1;
       events.push('db-disconnected');
       return Promise.resolve();
@@ -243,8 +243,8 @@ Deno.test('Stage 1b lifecycle: drain deadline aborts handler signal, runs shutdo
     }),
   });
   const fakeDb = {
-    $queryRaw: () => Promise.resolve(1),
-    $disconnect: () => {
+    checkHealth: () => Promise.resolve({ target: 'primary', healthy: true, durationMs: 1 }),
+    close: () => {
       dbDisconnected = true;
       hookEvents.push('db-disconnected');
       return Promise.resolve();

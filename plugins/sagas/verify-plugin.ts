@@ -24,11 +24,6 @@ export function verifySagasPlugin(): PluginVerificationResult {
       { alias: 'streams', message: 'expected streams plugin dependency' },
     ],
     services: [{ name: 'sagas-api', message: 'expected a sagas-api service contribution' }],
-    databaseSchemas: [{
-      path: './database/sagas.prisma',
-      engine: 'postgres',
-      message: 'expected the sagas Prisma database schema contribution',
-    }],
     databaseSpaces: [{
       id: 'ns_sagas',
       dialect: 'postgres',

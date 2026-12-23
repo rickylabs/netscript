@@ -1,5 +1,6 @@
 import { assertEquals, assertInstanceOf, assertRejects, assertStrictEquals } from '@std/assert';
 import { FakeTime } from 'jsr:@std/testing@1/time';
+import { DbError } from '../src/contracts/mod.ts';
 import { CommandStoreError } from '../commands.ts';
 import {
   createPostgresCommandStore,
@@ -7,32 +8,38 @@ import {
   type ReceiptClaim,
 } from '../commands-postgres.ts';
 
-// Structurally identical to the Prisma 7 classes, but loaded from a second module instance:
-// a consumer's generated client can resolve its own `@prisma/client` copy, so these never
-// satisfy `instanceof` against the package's import.
-class DriverAdapterError extends Error {
-  override name = 'DriverAdapterError';
-  override cause: { kind: string; originalCode?: string };
-  constructor(payload: { kind: string; originalCode?: string }) {
-    super(payload.kind);
-    this.cause = payload;
-  }
-}
-
-class PrismaClientKnownRequestError extends Error {
+// Structurally identical to `postgres` (`postgres@4.3.0`) wire errors and Drizzle wrappers,
+// matched by authentic driver/adapter shape rather than a single module instance.
+class PostgresWireError extends Error {
+  override name = 'PostgresError';
+  severity: string;
   code: string;
-  meta?: Record<string, unknown>;
-  clientVersion = '7.10.0';
-  constructor(code: string, meta?: Record<string, unknown>) {
-    super('known request error');
-    this.name = 'PrismaClientKnownRequestError';
+  constructor(code: string, severity = 'ERROR') {
+    super(`postgres ${code}`);
+    this.severity = severity;
     this.code = code;
-    this.meta = meta;
   }
 }
 
-const postgresError = (originalCode: string) =>
-  new DriverAdapterError({ kind: 'postgres', originalCode });
+class DrizzleQueryError extends Error {
+  override name = 'DrizzleQueryError';
+  override cause: unknown;
+  constructor(cause: unknown) {
+    super('drizzle query failed');
+    this.cause = cause;
+  }
+}
+
+class PostgresDriverConnectionError extends Error {
+  override name = 'PostgresError';
+  code: string;
+  constructor(code: string) {
+    super(`driver ${code}`);
+    this.code = code;
+  }
+}
+
+const postgresError = (sqlstate: string) => new PostgresWireError(sqlstate);
 
 const claim: ReceiptClaim = {
   id: 'r1',
@@ -73,18 +80,15 @@ const store = (failure: { insertError?: unknown; commitError?: unknown }) =>
 
 for (
   const [label, error] of [
-    ['driver adapter error', postgresError('55P03')],
+    ['PostgresError wire error', postgresError('55P03')],
+    ['DrizzleQueryError wrapping PostgresError', new DrizzleQueryError(postgresError('55P03'))],
     [
-      'known request error wrapping a driver adapter error',
-      new PrismaClientKnownRequestError('P2010', { driverAdapterError: postgresError('55P03') }),
-    ],
-    [
-      'known request error carrying meta.code',
-      new PrismaClientKnownRequestError('P2010', { code: '55P03' }),
+      'DbError wrapping PostgresError',
+      Object.assign(new DbError('db.connection.unavailable'), { cause: postgresError('55P03') }),
     ],
   ] as const
 ) {
-  Deno.test(`foreign-instance 55P03 ${label} is a busy claim`, async () => {
+  Deno.test(`authentic 55P03 ${label} is a busy claim`, async () => {
     const result = await store({ insertError: error }).transaction(
       { receiptClaimWaitMs: 25 },
       async (tx) => await tx.claimReceipt(claim),
@@ -95,16 +99,14 @@ for (
 
 for (
   const [label, error] of [
-    ['driver adapter 40001', postgresError('40001')],
-    ['driver adapter 40P01', postgresError('40P01')],
-    ['known request error P2034', new PrismaClientKnownRequestError('P2034')],
-    [
-      'known request error wrapping 40001',
-      new PrismaClientKnownRequestError('P2010', { driverAdapterError: postgresError('40001') }),
-    ],
+    ['PostgresError 40001', postgresError('40001')],
+    ['PostgresError 40P01', postgresError('40P01')],
+    ['DrizzleQueryError wrapping 40001', new DrizzleQueryError(postgresError('40001'))],
+    ['DbError db.tx.serialization_failure', new DbError('db.tx.serialization_failure')],
+    ['DbError db.tx.deadlock_detected', new DbError('db.tx.deadlock_detected')],
   ] as const
 ) {
-  Deno.test(`foreign-instance ${label} at commit is a retryable store failure`, async () => {
+  Deno.test(`authentic ${label} at commit is a retryable store failure`, async () => {
     const failure = await assertRejects(
       () =>
         store({ commitError: error }).transaction(
@@ -122,10 +124,17 @@ for (
   const [label, error] of [
     ['an unrelated SQLSTATE', postgresError('23505')],
     ['an unnamed error carrying a SQLSTATE code', Object.assign(new Error('x'), { code: '40001' })],
+    ['a Node EPERM error', Object.assign(new Error('eperm'), { code: 'EPERM' })],
+    ['a Node EPIPE error', Object.assign(new Error('epipe'), { code: 'EPIPE' })],
     [
-      'a lookalike name without a cause object',
-      Object.assign(new Error('x'), { name: 'DriverAdapterError' }),
+      'a PostgresError lookalike without severity',
+      Object.assign(new Error('x'), { name: 'PostgresError', code: '40001' }),
     ],
+    ['a plain object carrying a SQLSTATE code', {
+      name: 'PostgresError',
+      severity: 'ERROR',
+      code: '40001',
+    }],
     ['a thrown primitive', 'boom'],
     ['a thrown null', null],
   ] as const
@@ -146,20 +155,25 @@ for (
 for (
   const [label, error] of [
     ['a SQLSTATE code', Object.assign(new Error('domain'), { code: '40001' })],
-    // The native conformance fixture's business error: Prisma's name, but no Prisma request code.
+    ['a Node EPERM code', Object.assign(new Error('domain'), { code: 'EPERM' })],
+    ['a Node EPIPE code', Object.assign(new Error('domain'), { code: 'EPIPE' })],
     [
-      "Prisma's name with a SQLSTATE code",
+      'a severity-less PostgresError lookalike',
       Object.assign(new Error('business'), {
         code: '40001',
-        name: 'PrismaClientKnownRequestError',
-        meta: { code: '40001' },
+        name: 'PostgresError',
       }),
     ],
     [
-      "Prisma's name and code without a client version",
+      'a non-Error plain object lookalike',
+      { name: 'PostgresError', severity: 'ERROR', code: '40001' },
+    ],
+    [
+      'a legacy Prisma-named lookalike',
       Object.assign(new Error('business'), {
         code: 'P2034',
         name: 'PrismaClientKnownRequestError',
+        clientVersion: '7.10.0',
       }),
     ],
   ] as const
@@ -398,8 +412,11 @@ Deno.test('a partial legacy append aborts the transaction even after an earlier 
   assertEquals(hints, 0);
 });
 
-Deno.test('Prisma P2028 is retryable only at admission with no specific SQLSTATE', async () => {
-  const exhausted = new PrismaClientKnownRequestError('P2028');
+Deno.test('authentic connection/pool admission failure is retryable only at begin with no SQLSTATE', async () => {
+  const timeout = new DbError('db.connection.timeout');
+  const unavailable = new DbError('db.connection.unavailable');
+  const driverTimeout = new PostgresDriverConnectionError('CONNECT_TIMEOUT');
+  const driverEnded = new PostgresDriverConnectionError('CONNECTION_ENDED');
   let entered = false;
   const work = () => {
     entered = true;
@@ -407,27 +424,37 @@ Deno.test('Prisma P2028 is retryable only at admission with no specific SQLSTATE
   };
   for (
     const [cause, retryable] of [
-      [exhausted, true],
-      [new PrismaClientKnownRequestError('P2028', { code: '23505' }), false],
+      [timeout, true],
+      [unavailable, true],
+      [driverTimeout, true],
+      [driverEnded, true],
+      [
+        Object.assign(new DbError('db.connection.timeout'), { cause: postgresError('23505') }),
+        false,
+      ],
+      [new TypeError('command client is closed'), false],
       [Object.assign(new Error('unrelated'), { code: 'P2028' }), false],
+      [Object.assign(new Error('unrelated'), { code: 'EPERM' }), false],
     ] as const
   ) {
-    const unavailable = createPostgresCommandStore<PostgresCommandClient>({
+    const failing = createPostgresCommandStore<PostgresCommandClient>({
       $transaction: () => Promise.reject(cause),
     }, { transactionTimeoutMs: 5000 });
     const error = await assertRejects(
-      () => unavailable.transaction({ receiptClaimWaitMs: 25 }, work),
+      () => failing.transaction({ receiptClaimWaitMs: 25 }, work),
       CommandStoreError,
     );
     assertEquals(error.failure, { kind: 'store_failure', retryable, phase: 'begin' });
     assertEquals(entered, false);
   }
-  const commit = await assertRejects(
-    () => store({ commitError: exhausted }).transaction({ receiptClaimWaitMs: 25 }, work),
-    CommandStoreError,
-  );
-  assertEquals(entered, true);
-  assertEquals(commit.failure, { kind: 'store_failure', phase: 'commit', retryable: false });
+  for (const commitCause of [timeout, driverTimeout, driverEnded]) {
+    const commit = await assertRejects(
+      () => store({ commitError: commitCause }).transaction({ receiptClaimWaitMs: 25 }, work),
+      CommandStoreError,
+    );
+    assertEquals(entered, true);
+    assertEquals(commit.failure, { kind: 'store_failure', phase: 'commit', retryable: false });
+  }
 });
 
 for (const side of ['audit', 'outbox'] as const) {

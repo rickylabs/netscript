@@ -60,10 +60,10 @@
  * @example Use health primitives directly in a host app.
  * ```typescript
  * import type { Hono } from 'hono';
- * import { createHealthHandler, type Database, healthChecks } from '@netscript/service';
+ * import { createHealthHandler, type DbHealthPort, healthChecks } from '@netscript/service';
  *
  * declare const app: Hono;
- * declare const db: Database;
+ * declare const db: DbHealthPort;
  *
  * app.get('/health', createHealthHandler({
  *   checks: [healthChecks.database(db)],
@@ -163,7 +163,6 @@ export {
 export type {
   ContextFactory,
   CorsOptions,
-  Database,
   DbContext,
   DbExecutionContextResolver,
   FetchHandler,

@@ -17,7 +17,7 @@ const PRODUCER_ID = 'sagas-service';
 let producer: DurableStreamProducer<SagasStreamDefinition> | undefined;
 let reconciliationStarted = false;
 
-/** Selected Prisma fields required to mirror saga instance state. */
+/** Selected database fields required to mirror saga instance state. */
 export type SagaInstanceRecordSelect = {
   correlationId: true;
   sagaName: true;
@@ -28,7 +28,7 @@ export type SagaInstanceRecordSelect = {
   updatedAt: true;
 };
 
-/** Minimal saga instance record shape returned by the Prisma-like client. */
+/** Minimal saga instance record shape returned by the read-side database client. */
 export type SagaInstanceRecord = {
   correlationId: string;
   sagaName: string;
@@ -39,8 +39,8 @@ export type SagaInstanceRecord = {
   updatedAt: Date;
 };
 
-/** Minimal Prisma-like client needed for saga stream state reconciliation. */
-export interface SagaStreamPrismaClient {
+/** Minimal database client needed for saga stream state reconciliation. */
+export interface SagaStreamDatabaseClient {
   /** Saga instance repository used for paged reconciliation. */
   sagaInstance: {
     /** Return a deterministic page of saga instance records. */
@@ -61,8 +61,10 @@ export interface SagaStreamPrismaClient {
 export interface SagasStreamMirrorOptions {
   /** Abort signal used to stop reconciliation. */
   readonly signal?: AbortSignal;
-  /** Prisma-like client used to read existing saga instances. */
-  readonly prisma?: SagaStreamPrismaClient | null;
+  /** Database client used to read existing saga instances. */
+  readonly database?: SagaStreamDatabaseClient | null;
+  /** Optional stream producer override (defaults to the shared sagas stream producer). */
+  readonly producer?: StreamProducerPort;
 }
 
 /** Get or create the sagas stream producer. */
@@ -98,14 +100,14 @@ export async function startSagasStreamMirror(
   input?: AbortSignal | SagasStreamMirrorOptions,
 ): Promise<void> {
   const options = normalizeMirrorOptions(input);
-  await startSagaStateReconciliation(getSagasStreamProducer(), options);
+  await startSagaStateReconciliation(options.producer ?? getSagasStreamProducer(), options);
 }
 
 async function startSagaStateReconciliation(
-  streamProducer: DurableStreamProducer<SagasStreamDefinition>,
+  streamProducer: StreamProducerPort,
   options: SagasStreamMirrorOptions,
 ): Promise<void> {
-  if (reconciliationStarted || !options.prisma) {
+  if (reconciliationStarted || !options.database) {
     return;
   }
 
@@ -115,7 +117,7 @@ async function startSagaStateReconciliation(
 
   try {
     while (!options.signal?.aborted) {
-      const records = await options.prisma.sagaInstance.findMany({
+      const records = await options.database.sagaInstance.findMany({
         orderBy: [
           { updatedAt: 'asc' },
           { correlationId: 'asc' },

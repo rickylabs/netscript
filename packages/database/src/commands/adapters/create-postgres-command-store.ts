@@ -103,6 +103,17 @@ export function createPostgresCommandStore<TTx extends PostgresCommandClient>(
         throw new TypeError('[netscript.command.store] invalid transaction policy');
       }
       if (signal?.aborted) throw new CommandStoreError({ kind: 'aborted', retryable: true });
+      if (
+        ['$transaction', 'close', '$queryRawUnsafe'].every((key) =>
+          typeof Reflect.get(root, key) === 'function'
+        ) || ['begin', 'end', 'reserve'].every((key) =>
+          typeof Reflect.get(root, key) === 'function'
+        )
+      ) {
+        throw new TypeError(
+          '[netscript.command.store] root client refused. Use createPostgresCommandClient(...) from @netscript/database/commands/postgres or pass a transaction-scoped client without root lifecycle methods.',
+        );
+      }
       let invoked = false, wroteOutbox = false;
       let result: TResult;
       let callbackError: Readonly<{ cause: unknown }> | undefined;
@@ -112,11 +123,19 @@ export function createPostgresCommandStore<TTx extends PostgresCommandClient>(
           if (invoked) throw new TypeError('[netscript.command.store] callback reentry refused');
           invoked = true;
           for (
-            const key of ['$transaction', '$connect', '$disconnect', '$on', '$use', '$extends']
+            const key of [
+              '$transaction',
+              'begin',
+              'end',
+              'close',
+              'reserve',
+              'listen',
+              Symbol.asyncDispose,
+            ] as const
           ) {
             if (typeof Reflect.get(business, key) === 'function') {
               const cause = new TypeError(
-                '[netscript.command.store] root operation in callback client. Use prismaTransactions(prisma) from @netscript/database/commands/prisma with stock Prisma.',
+                '[netscript.command.store] root operation in callback client. Use createPostgresCommandClient(...) from @netscript/database/commands/postgres or pass a transaction-scoped client without root lifecycle methods.',
               );
               callbackError = { cause };
               throw cause;

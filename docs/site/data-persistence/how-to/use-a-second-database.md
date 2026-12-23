@@ -186,97 +186,87 @@ The two clients are independent `PrismaClient` instances, so a service can read 
 
 ## Connect an external database by hand
 
-If the second database is **external** — a managed MySQL you do not want NetScript to migrate
-or provision — skip `db add` and wire a driver adapter in application code. NetScript wraps each
-Prisma 7 driver in a small `DatabaseAdapter` with a uniform lifecycle
-(`getDriverAdapter` → `setClient` → `connect`/`healthCheck`/`getStatus`). The MySQL and SQL Server
-adapters are **sub-exports** (not in the `@netscript/database/adapters` barrel), so a Postgres-only
-app never pulls in their drivers:
+If the second database is **external** (for example a managed MySQL or SQL Server you do not want
+NetScript to provision), skip `db add` and wire the matching `@netscript/database-drizzle-*` dialect
+package directly in application code. Each dialect package ships independently so a Postgres-only
+service never loads MySQL, SQL Server, SQLite, or Turso drivers:
 
 {{ comp.apiTable({
-  caption: "Second-database adapter factories (each implements DatabaseAdapter)",
+  caption: "Second-database dialect packages (each implements the narrow database ports)",
   rows: [
-    { name: "createMysqlAdapter(opts)", type: "@netscript/database/adapters/mysql", desc: "MySQL 8.x / MariaDB via the native-Deno @netscript/prisma-adapter-mysql driver. MysqlConnectionOptions adds charset, timezone, connectionLimit, multipleStatements over the shared parts." },
-    { name: "createMssqlAdapter(opts)", type: "@netscript/database/adapters/mssql", desc: "SQL Server via @prisma/adapter-mssql. MssqlConnectionOptions adds instanceName, encrypt, trustServerCertificate, integratedSecurity, connectTimeout, requestTimeout." },
-    { name: "createPostgresAdapter(opts)", type: "@netscript/database/adapters", desc: "PostgreSQL via @prisma/adapter-pg. The only adapter in the barrel; PostgresConnectionOptions adds schema and applicationName." }
+    { name: "createMysqlDatabase(opts)", type: "@netscript/database-drizzle-mysql", desc: "MySQL 8.0 / 8.4 via mysql2 with space prefixing, GET_LOCK migrations, and DbHealthPort." },
+    { name: "createMssqlDatabase(opts)", type: "@netscript/database-drizzle-mssql", desc: "SQL Server 2022+ via node-mssql with mssqlSchema isolation, sp_getapplock migrations, and DbHealthPort." },
+    { name: "createTursoDatabase(opts)", type: "@netscript/database-drizzle-turso", desc: "Turso Local, Sync, and zero-FFI External modes with space prefixing and DbHealthPort." },
+    { name: "createSqliteDatabase(opts)", type: "@netscript/database-drizzle-sqlite", desc: "Zero-FFI node:sqlite database with serialized async transactions and DbHealthPort." },
+    { name: "createPostgresDatabase(opts)", type: "@netscript/database-drizzle-postgres", desc: "PostgreSQL 18 pure-TS adapter with three-principal RLS, schema isolation, and DbHealthPort." }
   ]
 }) }}
 
-The shared options come from `DatabaseConnectionOptions` (`@netscript/database/ports`): pass a
-`connectionString`, or the structured `host` / `port` / `database` / `username` / `password` /
-`ssl` / `poolSize` / `timeout` parts.
+Use the dependency-free connection-string parsers in `@netscript/database/connection-strings/*`
+when converting Aspire ADO.NET settings into structured host/port/TLS options:
 
 {{ comp.tabbedCode({ tabs: [
   {
-    label: "MySQL — createMysqlAdapter",
+    label: "MySQL — createMysqlDatabase",
     lang: "ts",
-    code: "// services/reporting/src/external-db.ts\n// Sub-export — import from /adapters/mysql, NOT the barrel.\nimport { createMysqlAdapter } from '@netscript/database/adapters/mysql';\nimport { PrismaClient } from '../database/mysql/schema/.generated/client.server.ts';\n\n// 1) Build the adapter from structured parts (or pass { connectionString }).\nconst adapter = createMysqlAdapter({\n  host: Deno.env.get('MYSQL_HOST') ?? 'localhost',\n  port: 3306,\n  database: 'reporting',\n  username: Deno.env.get('MYSQL_USER') ?? 'root',\n  password: Deno.env.get('MYSQL_PASSWORD'),\n  ssl: false,\n});\n\n// 2) Pass the driver adapter into Prisma, then hand the client BACK to the adapter.\nexport const reporting = new PrismaClient({ adapter: adapter.getDriverAdapter() });\nadapter.setClient(reporting);\n\n// 3) Lifecycle + health now run off the same client.\nawait adapter.connect();\nconst ok = await adapter.healthCheck(); // SELECT 1\nconsole.log('mysql healthy:', ok, await adapter.getStatus());"
+    code: "// services/reporting/src/external-db.ts\nimport { createMysqlDatabase } from '@netscript/database-drizzle-mysql';\nimport { normalizeMysqlConnectionString } from '@netscript/database/connection-strings/mysql';\nimport { reportingSpace } from './reporting-space.ts';\n\nconst settings = normalizeMysqlConnectionString(Deno.env.get('ConnectionStrings__reporting') ?? '');\nexport const reporting = createMysqlDatabase({\n  target: 'reporting',\n  connection: settings,\n  spaces: [reportingSpace],\n});\n\nconst health = await reporting.checkHealth({ timeoutMs: 2_000 });\nconsole.log('mysql healthy:', health.healthy);"
   },
   {
-    label: "Env-driven config",
+    label: "SQL Server — createMssqlDatabase",
     lang: "ts",
-    code: "// Prefer reading config from the environment? getMysqlConfig() reads structured\n// MYSQL_HOST / MYSQL_PORT / MYSQL_DATABASE / MYSQL_USER / MYSQL_PASSWORD vars and\n// falls back to a connection-string env var (MYSQLDB_URI, then DATABASE_URL).\nimport { createMysqlAdapter, getMysqlConfig } from '@netscript/database/adapters/mysql';\n\nconst cfg = getMysqlConfig(); // → MysqlAdapterConfig, or throws if nothing is set\nconst adapter = createMysqlAdapter({\n  host: cfg.hostname,\n  port: cfg.port,\n  database: cfg.db,\n  username: cfg.username,\n  password: cfg.password,\n});\n// (getMssqlConfig has the same shape for SQL Server, reading MSSQL_* / MSSQLDB_URI.)"
-  },
-  {
-    label: "SQL Server variant",
-    lang: "ts",
-    code: "// services/reporting/src/external-db.ts — SQL Server (same lifecycle)\nimport { createMssqlAdapter } from '@netscript/database/adapters/mssql';\nimport { PrismaClient } from '../database/mssql/schema/.generated/client.server.ts';\n\nconst adapter = createMssqlAdapter({\n  host: Deno.env.get('MSSQL_SERVER') ?? 'localhost',\n  port: 1433,\n  database: 'reporting',\n  username: 'sa',\n  password: Deno.env.get('MSSQL_PASSWORD'),\n  encrypt: true,              // local-dev TLS knobs; tighten for production\n  trustServerCertificate: true,\n});\n\nexport const reporting = new PrismaClient({ adapter: adapter.getDriverAdapter() });\nadapter.setClient(reporting);\nawait adapter.connect();"
+    code: "// services/reporting/src/external-db.ts — SQL Server (same narrow ports)\nimport { createMssqlDatabase } from '@netscript/database-drizzle-mssql';\nimport { normalizeMssqlConnectionString } from '@netscript/database/connection-strings/mssql';\nimport { reportingSpace } from './reporting-space.ts';\n\nconst settings = normalizeMssqlConnectionString(Deno.env.get('ConnectionStrings__reporting') ?? '');\nexport const reporting = createMssqlDatabase({\n  target: 'reporting',\n  connection: settings,\n  spaces: [reportingSpace],\n});\n\nconst health = await reporting.checkHealth({ timeoutMs: 2_000 });\nconsole.log('mssql healthy:', health.healthy);"
   }
 ] }) }}
 
-{{ comp callout { type: "important", title: "getClient() throws until you call setClient()" } }}
-The adapter does <strong>not</strong> own the <code>PrismaClient</code> — you construct it.
-The order is always: build the adapter, call <code>getDriverAdapter()</code>, pass that to
-<code>new PrismaClient({ adapter })</code>, then call
-<code>adapter.setClient(client)</code>. Only then do <code>getClient()</code>,
-<code>connect()</code>, <code>healthCheck()</code>, and <code>executeRaw()</code> work — call
-<code>getClient()</code> before <code>setClient()</code> and it throws
-<code>"… client not initialized. Call setClient() …"</code>.
-{{ /comp }}
+### Unsupported by NetScript, supported by Drizzle (custom external driver example)
 
-### Unsupported by NetScript, supported by Prisma (libSQL / Turso example)
+When you need a backing database that Drizzle supports (such as Cloudflare D1 or a custom HTTP SQL
+proxy) that NetScript does not ship a dedicated `@netscript/database-drizzle-*` package for, wire
+the upstream Drizzle driver directly in application code.
 
-When you need a backing database that Prisma supports (such as **libSQL / Turso** via `@prisma/adapter-libsql`, PlanetScale, or Cloudflare D1) but NetScript does not ship a pre-packaged wrapper for, wire Prisma's driver adapter directly in application code.
+#### 1. Distinguishing an upstream Drizzle driver from NetScript's narrow database ports
 
-#### 1. Distinguishing Prisma's driver adapter from NetScript's `DatabaseAdapter`
+It is important to distinguish the two levels of integration:
 
-It is important to distinguish the two levels of adapters:
+- **Upstream Drizzle driver**: Low-level driver client and `drizzle(...)` wrapper provided by
+  `drizzle-orm` or the database vendor. You instantiate and query it directly in one service.
+- **NetScript narrow database ports**: Framework contracts (`DbConnectionPort`, `TransactionPort`,
+  `DbHealthPort`, `MigrationPort`, `SeedPort`, `DbTelemetryPort` from `@netscript/database/ports`)
+  implemented by NetScript's dialect packages so services, plugins, and `netscript db` commands
+  share uniform lifecycle, health checks, and migrations.
 
-- **Prisma driver adapter (`PrismaLibSql`)**: Low-level engine adapter provided by upstream (`@prisma/adapter-libsql`). Its sole job is bridging Prisma 7 query engine calls to the underlying driver (e.g. `@libsql/client`). You pass this directly to `new PrismaClient({ adapter })`.
-- **NetScript `DatabaseAdapter` wrapper**: High-level framework port (`@netscript/database/ports`) implemented by NetScript's factories (`createPostgresAdapter`, `createMysqlAdapter`, `createMssqlAdapter`). It encapsulates connection lifecycle (`connect()`, `disconnect()`), health checks (`healthCheck()`), status metrics (`getStatus()`), and raw query dispatch (`executeRaw()`).
+When using an unsupported external driver directly, your application owns the Drizzle client
+without implementing a reusable framework dialect package.
 
-When using an unsupported driver like libSQL/Turso directly, your application uses Prisma's driver adapter without implementing NetScript's `DatabaseAdapter`.
+#### 2. Code example (custom external HTTP driver)
 
-#### 2. Code example (libSQL / Turso)
-
-Below is a complete, pasteable example using `@prisma/adapter-libsql` and the generated Deno Prisma client shape:
+Below is a complete pattern wiring an external Drizzle client alongside a `DbHealthPort` wrapper:
 
 ```ts
-// database/turso/mod.ts (or services/chat/src/db.ts)
-import { PrismaLibSql } from '@prisma/adapter-libsql';
-import { PrismaClient as TursoClient } from './schema/.generated/client.server.ts';
+// services/analytics/src/external-db.ts
+import type { DbHealthPort } from '@netscript/database/ports';
 
-// 1. Resolve environment variables under Deno
-const connectionString = Deno.env.get('TURSO_DATABASE_URL') ?? 'libsql://my-app.turso.io';
-const authToken = Deno.env.get('TURSO_AUTH_TOKEN');
+export interface ExternalClient {
+  execute(sql: string): Promise<unknown>;
+  close(): Promise<void>;
+}
 
-// 2. Construct Prisma's driver adapter directly
-const adapter = new PrismaLibSql({
-  url: connectionString,
-  authToken,
-});
-
-// 3. Instantiate the generated Deno Prisma client with the driver adapter
-export const turso = new TursoClient({ adapter });
-
-// 4. Application-owned health check ping
-export async function checkTursoHealth(): Promise<boolean> {
-  try {
-    await turso.$queryRaw`SELECT 1`;
-    return true;
-  } catch {
-    return false;
-  }
+export function createExternalHealthPort(client: ExternalClient): DbHealthPort {
+  return {
+    async checkHealth() {
+      const start = performance.now();
+      try {
+        await client.execute('SELECT 1');
+        return { healthy: true, latencyMs: Math.round(performance.now() - start) };
+      } catch (error) {
+        return {
+          healthy: false,
+          latencyMs: Math.round(performance.now() - start),
+          message: error instanceof Error ? error.message : String(error),
+        };
+      }
+    },
+  };
 }
 ```
 
@@ -284,32 +274,36 @@ export async function checkTursoHealth(): Promise<boolean> {
 
 Because NetScript does not wrap the driver, the application owns the following responsibilities:
 
-- **Client generation & output shape**: Configure `schema/schema.prisma` with `generator client { provider = "prisma-client", output = "./.generated", runtime = "deno" }`. Run `netscript db generate --db <name>` to output the Deno-compatible client at `./schema/.generated/client.server.ts`.
-- **Environment & connection management**: Resolve URL and credentials (such as `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN`) via `Deno.env.get()`.
-- **Lifecycle & health**: Manage startup/shutdown (`turso.$connect()`, `turso.$disconnect()`) and implement custom health checks (e.g. `turso.$queryRaw`SELECT 1\``) for readiness probes or health reporting.
-- **Tracing & telemetry**: Configure query logging or OpenTelemetry tracing directly on the `PrismaClient` instance if desired.
-- **Permissions (driver-dependent)**: Grant the specific Deno runtime permissions required by your database driver (`--allow-net`, `--allow-env`, `--allow-read` for network/cloud drivers like libSQL over HTTP; `--allow-ffi` is driver-dependent and only needed if using native/C bindings), and declare required permissions on Aspire apphost entries when launching under Aspire.
+- **Schema and migrations**: Maintain your Drizzle schema files and run upstream `drizzle-kit`
+  migrations for that external datasource.
+- **Environment and connection management**: Resolve URL and credentials via `Deno.env.get()`.
+- **Lifecycle and health**: Close the client inside `.onShutdown()` (`await client.close()`) and
+  supply a `DbHealthPort` wrapper to `healthChecks.database(...)` for readiness probes.
+- **Tracing and telemetry**: Record spans or counters directly around external queries if desired.
+- **Permissions (driver-dependent)**: Grant the specific Deno runtime permissions required by your
+  database driver (`--allow-net`, `--allow-env`, `--allow-read`), and declare required permissions
+  on Aspire apphost entries when launching under Aspire.
 
-#### 4. Decision rule: Direct use vs. reusable `DatabaseAdapter` wrapper
+#### 4. Decision rule: Direct application ownership vs. reusable integration adapter
 
-- **Use direct Prisma driver adapter (`new PrismaClient({ adapter })`) app-locally when**:
-  - You are adding a single service/datasource with an upstream driver (e.g. libSQL/Turso).
-  - Standard `PrismaClient` methods satisfy all query needs.
-  - You do not need centralized `netscript db` lifecycle hooks or multi-plugin status reporting.
-- **Implement a reusable NetScript `DatabaseAdapter` wrapper when**:
+- **Use direct application ownership with an upstream driver app-locally when**:
+  - You are adding a single service or datasource with an upstream driver.
+  - Standard Drizzle queries satisfy all access needs.
+  - You do not need centralized `netscript db` migration hooks or multi-plugin space composition.
+- **Implement a reusable integration adapter behind NetScript's narrow ports when**:
   - The database driver will be shared across multiple plugins or workspace packages.
-  - You need uniform `connect()`, `disconnect()`, `healthCheck()`, and `getStatus()` behavior across the workspace.
-  - CLI tools or plugin doctor require standardized status reporting.
+  - You need uniform `DbConnectionPort`, `TransactionPort`, `DbHealthPort`, and `MigrationPort`
+    behavior across the workspace.
+  - CLI tools or plugin doctor require standardized health and migration reporting.
 
 ## Production notes
 
-- **Stale second client.** Each datasource has its *own* `.generated/`. Editing
-  `database/mysql/schema/schema.prisma` without `netscript db generate --db mysql` leaves your code
-  typed against the old shape.
-- **Importing the wrong client.** The primary is
-  `database/postgres/schema/.generated/client.server.ts`; the second is
-  `database/mysql/schema/.generated/client.server.ts`. They are distinct `PrismaClient`s, and crossing
-  the imports queries the wrong database.
+- **Distinct target workspaces.** Each datasource has its *own* `database/<name>/` directory,
+  `drizzle.config.ts`, and migration ledger. Run `netscript db migrate --db <name>` and
+  `netscript db check --db <name>` per target.
+- **Importing the right space.** Keep imports scoped to each target's composed handle (`@database`
+  for the primary target, or a dedicated import alias for the second target) so queries never hit
+  the wrong engine.
 - **Docker down.** Aspire provisions a scaffolded (container-mode) second database; if Docker or
   Podman is not running, its resource never turns green. A hand-wired external database doesn't need
   it.
@@ -322,9 +316,9 @@ Pick a backend for your queues in
 [Choose a queue provider](/data-persistence/how-to/choose-a-queue-provider/); its PostgreSQL backend
 can share one of these datasources.
 
-- {{ comp.xref({ key: "cap:database", text: "Database & Prisma" }) }}: driver adapters and the
-  aggregated primary datasource.
+- {{ comp.xref({ key: "cap:database", text: "Database & Drizzle" }) }}: dialect adapters and the
+  composed primary datasource.
 - {{ comp.xref({ key: "ref:database", text: "@netscript/database reference" }) }} and
-  {{ comp.xref({ key: "ref:prisma-adapter-mysql", text: "@netscript/prisma-adapter-mysql reference" }) }}.
+  {{ comp.xref({ key: "ref:database-drizzle-mysql", text: "@netscript/database-drizzle-mysql reference" }) }}.
 - {{ comp.xref({ key: "explain:aspire", text: "Orchestration with Aspire" }) }}: how the AppHost
   provisions each database container.

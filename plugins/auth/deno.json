@@ -62,8 +62,7 @@
       "src/**/*.ts",
       "services/**/*.ts",
       "streams/**/*.ts",
-      "database/**/*.ts",
-      "database/**/*.prisma"
+      "database/**/*.ts"
     ],
     "exclude": [
       "**/*_test.ts",

@@ -89,7 +89,6 @@ export const CONFIG_SECTIONS = {
   Databases: 'NetScript:Databases',
   Cache: 'NetScript:Cache',
   Tools: 'NetScript:Tools',
-  PrismaStudio: 'NetScript:Tools:prisma-studio',
 } as const;
 
 /**

@@ -40,8 +40,8 @@ for outstanding receipts and deliveries.
 ## Choose a store with real transaction guarantees
 
 The shipped durable adapter is `createPostgresCommandStore` from
-`@netscript/database/commands/postgres`, paired with `prismaTransactions` from
-`@netscript/database/commands/prisma` for stock PostgreSQL Prisma 7 and migrated models.
+`@netscript/database/commands/postgres`, paired with `createPostgresCommandClient` from the same
+subpath and migrated command tables.
 It invokes work once, binds all side writes to that same transaction and
 reports completion after commit/rollback. PostgreSQL receipt claim waits must be 1–60,000 ms; an
 unbounded zero setting is refused. The memory testing store's immediate contention and simulated

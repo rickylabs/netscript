@@ -2,9 +2,9 @@ import { assertEquals, assertThrows } from '@std/assert';
 import { adapterCommand } from '../src/domain/split.ts';
 import { splitPostgresSql, splitSqlForDialect } from '../src/migrations/mod.ts';
 
-Deno.test('the shipped sagas command outbox is one complete procedural statement', async () => {
+Deno.test('the command outbox dollar-quoted DO block fixture is one complete procedural statement', async () => {
   const source = await Deno.readTextFile(
-    new URL('../../../plugins/sagas/database/command-outbox.migration.sql', import.meta.url),
+    new URL('./fixtures/command-outbox-do-block.sql', import.meta.url),
   );
   const expected = source.trim().slice(0, -1);
   assertEquals(source.trim().endsWith('$netscript$;'), true);

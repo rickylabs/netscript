@@ -98,7 +98,6 @@ const workersManifest = definePlugin('@netscript/plugin-workers', VERSION)
       ),
     ),
   ])
-  .withDbSchemas([{ path: './database/workers.prisma', engine: 'postgres' }])
   .withDatabaseSpaces([{
     id: 'ns_workers',
     dialect: 'postgres',

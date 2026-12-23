@@ -10,7 +10,7 @@ databases, plugins, Fresh UI, deployment — with verbs that regenerate the deri
 Most scaffolds hand you a starting point and walk away; from then on, every added service or plugin
 means hand-editing orchestration files. The `netscript` binary works the other way around. `init`
 lays down a complete, running backend workspace — contracts, an example oRPC service, a
-Prisma-backed database, the Fresh app, and the Aspire orchestration host — and every later verb that
+Drizzle-backed database, the Fresh app, and the Aspire orchestration host — and every later verb that
 changes the workspace's shape regenerates what is derived from it: the AppHost helpers, the plugin
 registries, the contract version aggregates. You never hand-maintain the wiring.
 
@@ -150,7 +150,7 @@ for configuration.
 | `init`        | Scaffold a new workspace (`--db`, `--service`, `--no-aspire`, `--dry-run`).                                                        |
 | `contract`    | `add`, `add-route`, `version`, `inspect`, `list`, `remove` — the typed oRPC contract surface.                                      |
 | `service`     | `add`, `add-handler`, `ref`, `set`, `list`, `remove`, `generate` — service workspaces and their orchestration registration.        |
-| `db`          | `add`, `init`, `migrate`, `generate`, `seed`, `status`, `studio`, `introspect`, `reset`, `deploy` — Prisma lifecycle.              |
+| `db`          | `add`, `init`, `migrate`, `plan`, `check`, `push`, `pull`, `dto-emit`, `doctor`, `seed`, `status`, `studio`, `reset`, `deploy`, `adopt` — Drizzle database lifecycle. |
 | `plugin`      | `new`, `scaffold`, `install`, `remove`, `sync`, `update`, `doctor`, `list`, `info`, `ai`, `auth` — first- and third-party plugins. |
 | `ui:*` | `ui:init`, `ui:add` (including `a2ui` / `mcp-apps` with `--routes`), `ui:apply`, `ui:catalog`, discovery, registry/preset management, `ui:build`, `ui:migrate variants` and `ui:migrate charts` — app-owned Fresh UI copies, A2UI v1.0 catalogs, and tokens. |
 | `tokens`      | `init`, `build`, `clean` — app-owned DTCG sources and generated Fresh UI assets, selected with `--app` or `--project-root`. |
@@ -263,8 +263,7 @@ netscript compile src/main.ts --out dist/app --otel --allow-net --allow-env
 dist/app
 ```
 
-Generate the Prisma client first if the service uses one. The compiler stages the reachable graph,
-checks its resolutions against your lock and minifies the service and its workers. A bundle failure
+The compiler stages the reachable graph, checks its resolutions against your lock and minifies the service and its workers. A bundle failure
 stops the build. Use `--no-bundle` to request direct compilation. Grant each runtime permission
 explicitly. The build reports the embedded grants, tracing capability, workers, target, V8 profile,
 old-space cap per isolate and executable size. Run `netscript compile --help` for all options.
@@ -465,7 +464,7 @@ The always-current symbol list is
 ## Compatibility
 
 Requires Deno 2.x; the binary is installed with `--allow-all` because scaffolding, database, and
-deployment verbs read and write the workspace, spawn tools (`prisma`, `aspire`, `docker`, `gcloud`),
+deployment verbs read and write the workspace, spawn tools (`aspire`, `docker`, `gcloud`),
 and probe local services. Generated workspaces additionally use the .NET SDK for the Aspire
 orchestration host.
 

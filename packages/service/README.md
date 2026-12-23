@@ -1063,9 +1063,8 @@ or is cancelled. With an SDK, register a provider, context manager and W3C
 propagator before serving. Compact procedure spans use the declared procedure name, omit
 input and exception details, and report failures with ERROR. Deno's native server span
 can include the original URL before middleware runs. Keep credentials out of URLs and
-configure URL redaction at collection. Child work such as commands
-and SQL keeps the procedure parent. Select the same detail separately on
-`enablePrismaTracing` for database spans. Omission and `'verbose'` retain oRPC step spans.
+configure URL redaction at collection. Child work such as commands and Drizzle SQL keeps the procedure parent. Omission and `'verbose'`
+retain oRPC step spans.
 
 When `.withLogger()` and `.withRPC()` are combined, `ServiceBuilder` propagates the HTTP
 `requestId` (`X-Request-ID` or the ID minted by `loggerMiddleware`) into `LoggingPlugin` and

@@ -177,10 +177,10 @@ netscript plugin install saga --name sagas
 ```
 
 The plugin owns its setup — the CLI ships no embedded templates. The scaffolder wires the Saga API
-service, the saga runtime, stream topics, database schema, and Aspire resources into your workspace,
-then pins the matching `@netscript/*` versions. Sagas require Deno KV and optionally Postgres for
-durable state (`--saga-store-backend kv|prisma`); the install records these requirements so
-`netscript db` and Aspire provision them for you.
+service, the saga runtime, stream topics, the `ns_sagas` Drizzle database space, and Aspire
+resources into your workspace, then pins the matching `@netscript/*` versions. Sagas require Deno
+KV and optionally a relational database for durable state (`--saga-store-backend kv|database`); the
+install records these requirements so `netscript db` and Aspire provision them for you.
 
 To consume the plugin programmatically (custom hosts, tests, tooling), add it as a library:
 
@@ -276,23 +276,19 @@ The manifest itself is plain data and can be imported anywhere TypeScript runs.
 Apache-2.0 — see [LICENSE](https://github.com/rickylabs/netscript/blob/main/LICENSE). Published to
 JSR with cryptographically verified provenance.
 
-## PostgreSQL command retention
+## SQL command outbox and retention
 
-The sagas plugin contributes `NetScriptCommandOutbox` and `SagaRuntimeCommandAppliedKey` through its
-installed Prisma schema. SQL sidecars supply the reviewed outbox CHECK constraints; the normal
-application migration command appends pending contributions before deployment. Existing equivalent
-copied models are deduplicated without dropping their tables.
+The sagas plugin contributes the `ns_sagas` Drizzle space (including `netscript_command_outbox` and
+`saga_runtime_command_applied_key`) across PostgreSQL, MySQL, SQL Server, SQLite, and Turso. Native
+Drizzle CHECK constraints and partial due-work indexes ship inside the space's compiled migrations;
+`netscript db migrate` applies them before deployment.
 
-Use `createPrismaSagaCommandRetention` from `@netscript/plugin-sagas-core/stores` in the existing
-background retention job. Pass the saga groups' completed-days policy as
-`completedRetentionDaysBySaga` (seven-day default), and persist `nextCursor` between invocations.
-Each page examines/deletes at most 100 rows per family. Pending/leased outbox records and active
-saga markers survive; terminal marker age starts at completion, and deletion rechecks fresh state.
-Keep canonical state until replay markers are gone. The shared outbox window defaults to the longest
-configured saga window.
+Use `createDrizzlePostgresSagaTransitionStore` (or the dialect-matched factory exported from
+`@netscript/plugin-sagas/database/*`) to commit state, transitions, applied replay markers, and
+outbox intents atomically in a single database transaction.
 
 See the
-[schema, migration and cursor recipe](https://rickylabs.github.io/netscript/reference/plugin-sagas-core/#installed-outbox-schema-and-postgresql-retention).
+[schema and transition contract](https://rickylabs.github.io/netscript/reference/plugin-sagas-core/).
 
 ## Compensation persistence and retry
 
@@ -300,12 +296,11 @@ See the
 transition. Its replay identity includes the saga, instance and version being compensated. The
 replay digest, next state, correlation ownership and transition history commit together:
 
-| Canonical store                                 | Guarantee                                                                                                                                                |
-| ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `KvSagaStore` on Deno KV                        | One atomic compare-and-swap includes every row and the replay digest. A rejected write leaves the previous `compensating` state and no committed digest. |
-| `KvSagaStore` on Redis                          | The same atomic batch commits through the Redis adapter; reopening the store preserves the same state/replay relationship.                               |
-| `PrismaSagaStore` on PostgreSQL                 | The replay insert and state/history writes share one interactive transaction. A failure after the insert rolls it back with the other rows.              |
-| `createPrismaSagaTransitionStore` on PostgreSQL | The existing transaction commits compensation state and replay together, including when the adapter also supports worker-command intents.                |
+| Canonical store                                     | Guarantee                                                                                                                                                |
+| --------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `KvSagaStore` on Deno KV                            | One atomic compare-and-swap includes every row and the replay digest. A rejected write leaves the previous `compensating` state and no committed digest. |
+| `KvSagaStore` on Redis                              | The same atomic batch commits through the Redis adapter; reopening the store preserves the same state/replay relationship.                               |
+| `createDrizzlePostgresSagaTransitionStore` (and sibling dialects) | One Drizzle space transaction commits compensation state, replay digest, transition history, and worker-command outbox intents atomically.               |
 
 Retry the **same compensation outcome**, with its original expected version, after a persistence
 failure. If the transaction failed, the retry can commit; if the commit succeeded but its
@@ -343,10 +338,11 @@ is guaranteed only after their terminal deadline has been assigned. No API read 
 drives cleanup.
 
 Transport reservations already use their separate deduplication TTL. With a KV query projection,
-`archiveToDb: true` explicitly enables the optional Prisma archive for that saga group and requires
-a host Prisma client. The default `archiveToDb: false` skips it, keeping KV-only installs DB-free.
-With `Sagas.Projection.Backend: prisma`, the Prisma query model remains required runtime state so
-`listInstances`, `getInstance`, and stream hydration stay populated independently of archival.
+`archiveToDb: true` explicitly enables the optional Drizzle `ns_sagas` archive for that saga group
+and requires a host Drizzle database handle containing `ns_sagas`. The default `archiveToDb: false`
+skips it, keeping KV-only installs DB-free. With `Sagas.Projection.Backend: database`, the Drizzle
+query model remains required runtime state so `listInstances`, `getInstance`, and stream hydration
+stay populated independently of archival.
 
 Migration: `KvSagaAppliedKeyStore.activeTtlMs` is deprecated and no longer expires open replay
 markers. Configure `completedRetentionDays` to match the canonical terminal window instead. Markers
@@ -382,9 +378,9 @@ response fields instead of `response.state` or `response.state.metadata`.
 application's business state. The v1 route and the published response schema stay
 in place; the payload semantics are corrected.
 
-The KV projection stores this separated response document. The Prisma projection's
+The KV projection stores this separated response document. The Drizzle SQL projection's
 JSON `state` column stores the same document with `projectionVersion: 2`; its nested
-`state` property is the business payload. Raw Prisma readers should check that
+`state` property is the business payload. Raw SQL readers should check that
 version and read `row.state.state` for business data. The relational `row.status`
 column is the canonical runtime lifecycle (`SAGA_INSTANCE_STATUSES`); new projections
 write it on both insert and update, alongside the versioned JSON document. Instance
@@ -395,9 +391,9 @@ existing cleanup consumers; it does not determine the status of new API response
 Stream startup reconciliation continues to validate the versioned JSON document;
 startup snapshots preserve the same business state as live updates.
 
-Existing KV query documents and flat Prisma JSON payloads remain readable in their
+Existing KV query documents and flat SQL JSON payloads remain readable in their
 legacy shape until a new committed transition writes an updated projection or
-retention removes them. The Prisma reader accepts rows without the new scalar
+retention removes them. The database reader accepts rows without the new scalar
 value using the existing versioned/flat status mapping. Values already overwritten in an
 old projection cannot be recovered by a read-time migration. Restore them from
 canonical state or an application-controlled replay if a refreshed projection is
@@ -406,36 +402,19 @@ needed; do not infer missing business values from runtime metadata.
 With a KV projection, single-instance GET reads the canonical correlation index and
 then loads that instance through the configured store, independently of list size
 or projection freshness. KV persistence needs exactly two KV reads for an existing
-instance; Prisma persistence with a KV projection uses two keyed runtime queries.
+instance; database persistence with a KV projection uses two keyed runtime queries.
 Missing or expired canonical state returns `NOT_FOUND` even if an old projection
-remains. With a Prisma projection, GET uses one indexed query on saga name and
+remains. With a database projection, GET uses one indexed query on saga name and
 correlation ID. With projection `none`, GET still reads the canonical store and
 lists remain empty. Direct canonical GET can omit optional `lastMessageType`, which
 is only recorded in the projection; it does not read transition history to fill it.
 
+### Instance status CHECK constraint
 
-### Upgrade the Prisma instance status column
-
-Stop older saga writers and API processes, synchronize the upgraded plugin assets,
-and run the application's normal `netscript db migrate` flow before starting the
-new runtime. Regenerate the host Prisma client with the upgraded schema. Avoid
-mixed-version writers: an older binary does not update the new status column.
-
-The declared `instance-status.migration.sql` contribution is appended by the
-database migration tooling after Prisma creates the defaulted `status` column and
-its index. It backfills existing rows using a valid version-2 document's runtime
-status first; for flat legacy rows, `is_completed` wins, then a valid top-level
-runtime status, otherwise `running`. It changes only the status column, preserving
-business JSON, ids, versions and timestamps. Historical lifecycle information
-already lost by an older projection cannot be reconstructed from a completion
-boolean alone.
-
-The forward migration makes filtered lists correct for existing rows immediately,
-while the read-compatible mapping keeps older document shapes readable. No
-runtime backfill or parallel query path is added. PostgreSQL rejects non-canonical
-column values with `saga_instances_status_check`. When the core lifecycle vocabulary
-changes, ship a new immutable migration to update that constraint; never edit an
-already-installed SQL contribution.
+The `ns_sagas` Drizzle schema declares `status` with a CHECK constraint (`saga_instances_status_check`
+on PostgreSQL) enforcing `SAGA_INSTANCE_STATUSES`, alongside an index on `(saga_name, status)`.
+When the core lifecycle vocabulary changes, ship a new immutable space migration to update that
+constraint; never edit an already-applied migration.
 
 ## Replaying API event notifications
 

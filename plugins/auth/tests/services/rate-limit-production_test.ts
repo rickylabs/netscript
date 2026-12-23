@@ -54,10 +54,21 @@ export function createNetscriptBetterAuth(options) {
           '--import-map',
           importMap,
           `import { createAuthServiceBackendRegistry } from ${JSON.stringify(REGISTRY)};
+import { nsAuthSpace } from ${
+            JSON.stringify(new URL('../../database/sqlite/mod.ts', import.meta.url).href)
+          };
 import * as provider from ${JSON.stringify(toFileUrl(wrapper).href)};
 await createAuthServiceBackendRegistry({
   env: { NETSCRIPT_AUTH_BACKEND: 'better-auth', BETTER_AUTH_SECRET: 'test-secret-that-is-at-least-32-characters-long' },
   appsettings: ${JSON.stringify(appsettings)},
+  dbClient: {
+    spaces: {
+      ns_auth: {
+        descriptor: nsAuthSpace,
+        execute: () => Promise.resolve([]),
+      },
+    },
+  },
 });
 if (!provider.auth) throw new Error('The import-map wrapper did not observe provider construction.');
 const statuses = [];

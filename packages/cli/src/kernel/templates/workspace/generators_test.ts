@@ -353,7 +353,10 @@ Deno.test('generateDenoJson expands copied workspace packages in stable order', 
   ]);
   assertEquals(
     result.workspace[result.workspace.length - 1],
-    './packages/prisma-adapter-mysql',
+    './packages/watchers',
+  );
+  assert(
+    result.workspace.includes('./packages/database-drizzle-mysql'),
   );
 });
 

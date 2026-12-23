@@ -254,10 +254,6 @@ Deno.test('W5 staged publishable plugin exports pass cold external consumer deno
         'drizzle-orm/': `npm:drizzle-orm@${catalog['drizzle-orm']}/`,
         'zod': `npm:zod@${catalog['zod']}`,
         '@opentelemetry/api': `npm:@opentelemetry/api@${catalog['@opentelemetry/api']}`,
-        '@prisma/adapter-pg': `npm:@prisma/adapter-pg@${catalog['@prisma/adapter-pg']}`,
-        '@prisma/instrumentation-contract': `npm:@prisma/instrumentation-contract@${
-          catalog['@prisma/instrumentation-contract']
-        }`,
         '@standard-schema/spec': 'jsr:@standard-schema/spec@1.1.0',
         '@netscript/database/commands': join(stagedRoot, 'packages/database/commands.ts'),
         '@netscript/database/contracts': join(stagedRoot, 'packages/database/src/contracts/mod.ts'),
@@ -852,9 +848,6 @@ Deno.test({
             },
             {
               openKv: () => Promise.resolve(sagaKv),
-              loadPrisma: () => {
-                throw new Error('database projection must not invoke loadPrisma');
-              },
               loadDatabase: () => Promise.resolve(pluginDb),
             },
           );

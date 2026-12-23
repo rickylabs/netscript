@@ -423,7 +423,6 @@ Measured 2026-12-22. This table uses the same 55 top-level paths as the verdict 
 | `packages/plugin-streams-core` | 3 — Runtime/Behavior |
 | `packages/plugin-triggers-core` | 3 — Runtime/Behavior |
 | `packages/plugin-workers-core` | 3 — Runtime/Behavior |
-| `packages/prisma-adapter-mysql` | 2 — Integration |
 | `packages/push-fcm` | 2 — Integration |
 | `packages/push-webpush` | 2 — Integration |
 | `packages/queue` | 2 — Integration |

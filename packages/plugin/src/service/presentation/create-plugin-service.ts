@@ -31,13 +31,13 @@ import { resolvePluginRpcRouter } from './plugin-contract-binder.ts';
 /**
  * Options forwarded to `ServiceBuilder.withDatabase()`.
  *
- * Carries the per-request database context and an optional Prisma-style client
+ * Carries the per-request database context and an optional `DbHealthPort` handle
  * used for the readiness health probe.
  */
 export interface PluginDatabaseConfig {
   /** Per-request database context merged into the oRPC handler context. */
   readonly context: DbContext;
-  /** Optional handle used for the database health/readiness check (`DbHealthPort` or legacy `$queryRaw`). */
+  /** Optional `DbHealthPort` handle used for the database health/readiness check. */
   readonly healthClient?: ServiceHealthDatabase;
   /** Optional resolver binding trusted per-request `DbExecutionContext`. */
   readonly dbExecutionContext?: DbExecutionContextResolver;

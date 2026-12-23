@@ -20,27 +20,30 @@ Start with the [command guide](/services-sdk/commands/). Use the
 
 ## Compose one relay in your existing backend
 
-Use the relay process's stock generated Prisma 7 PostgreSQL client after applying the outbox
-migration. This example imports that client as `db` from the application's `@database` module.
-Pass the original client before applying extensions. The example delivers to the
-[sagas plugin](/durable-workflows/sagas/). Its HTTP publisher finds the sagas API through Aspire or
-`SAGAS_API_URL`. The publisher has no deadline of its own, so the example sets one that ends well
-before the lease. The checked sink verifies that the API accepted this message type. The acceptance
-time is when the publisher received that answer.
+Construct a pooled PostgreSQL command client with `createPostgresCommandClient` after applying the
+outbox migration. The example delivers to the [sagas plugin](/durable-workflows/sagas/). Its HTTP
+publisher finds the sagas API through Aspire or `SAGAS_API_URL`. The publisher has no deadline of
+its own, so the example sets one that ends well before the lease. The checked sink verifies that
+the API accepted this message type. The acceptance time is when the publisher received that answer.
 
 ```ts
 import { createCommandOutboxRelay } from '@netscript/service/commands/relay';
-import { db as prisma } from '@database';
-import { prismaTransactions } from '@netscript/database/commands/prisma';
-import { createPostgresCommandOutboxRelayStore } from '@netscript/database/commands/postgres';
+import {
+  createPostgresCommandClient,
+  createPostgresCommandOutboxRelayStore,
+} from '@netscript/database/commands/postgres';
 import { createSagaPublisher } from '@netscript/plugin-sagas/runtime';
 import { createSagaCommandOutboxSink } from '@netscript/plugin-sagas-core/integration/commands';
 
 const DESTINATION = 'sagas';
 const RETRY_DELAY_MS = 1000;
 const PUBLISH_TIMEOUT_MS = 10000;
-const transactions = prismaTransactions(prisma);
-const store = createPostgresCommandOutboxRelayStore(transactions, { transactionTimeoutMs: 5000 });
+const client = createPostgresCommandClient({
+  connectionString: Deno.env.get('DATABASE_URL') ?? 'postgres://postgres:postgres@127.0.0.1:5432/app',
+});
+const store = createPostgresCommandOutboxRelayStore(client.transactions, {
+  transactionTimeoutMs: 5000,
+});
 const publisher = createSagaPublisher({
   fetcher: (input, init) => fetch(input, { ...init, signal: AbortSignal.timeout(PUBLISH_TIMEOUT_MS) }),
 });
@@ -65,6 +68,7 @@ async function scheduledDrain(signal: AbortSignal): Promise<number> {
 }
 async function shutdown(): Promise<void> {
   await relay.stop();
+  await client.close();
 }
 ```
 

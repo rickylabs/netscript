@@ -44,11 +44,6 @@ export function verifyWorkersPlugin(): PluginVerificationResult {
         message: 'expected workers.workflows stream topic contribution',
       },
     ],
-    databaseSchemas: [{
-      path: './database/workers.prisma',
-      engine: 'postgres',
-      message: 'expected the workers Prisma database schema contribution',
-    }],
     databaseSpaces: [{
       id: 'ns_workers',
       dialect: 'postgres',

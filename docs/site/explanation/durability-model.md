@@ -110,54 +110,54 @@ them, chosen at startup:
   caption: "Durable saga store backends — NETSCRIPT_SAGA_STORE",
   rows: [
     { name: "kv", type: "KvSagaStore", desc: "Persists saga runtime state to Deno KV. The default scaffold backend, with no external dependencies; suited to local development and KV-native deployments." },
-    { name: "prisma", type: "PrismaSagaStore", desc: "Persists saga runtime state through a host-owned Prisma client into your scaffolded relational database (Postgres in the recommended setup; mysql / mssql / sqlite all work — the store follows your Prisma client, it is not Postgres-specific), across three saga_runtime_* tables. Choose this when you want saga state in your relational store alongside the rest of your data. Requires a Prisma client at construction." }
+    { name: "database", type: "Drizzle ns_sagas store", desc: "Persists saga runtime state through the compiled ns_sagas Drizzle database space (postgres, mysql, mssql, sqlite, or turso) across three saga_runtime_* tables. Choose this when you want saga state in your relational store alongside the rest of your data. Requires a composed database space at construction." }
   ]
 }) }}
 
 Both backends implement the same `SagaStorePort`, so the choice is operational, not behavioral.
-`kv` is the path the scaffold and tests exercise most. `prisma` is implemented and tested, and
-assumes you run the database and hand the store a Prisma client yourself.
+`kv` is the path the scaffold and tests exercise most. `database` persists runtime state in your
+configured SQL engine through the compiled `ns_sagas` Drizzle space.
 
 The selection is **mandatory**: the runtime throws at startup if neither source provides it
-(`Saga store backend is required. Set NETSCRIPT_SAGA_STORE=kv|prisma …`). Set it in one of two
+(`Saga store backend is required. Set NETSCRIPT_SAGA_STORE=kv|database …`). Set it in one of two
 places:
 
-- **Environment:** `NETSCRIPT_SAGA_STORE=kv` or `NETSCRIPT_SAGA_STORE=prisma`.
-- **App settings:** `sagas.store.backend: "kv" | "prisma"`.
+- **Environment:** `NETSCRIPT_SAGA_STORE=kv` or `NETSCRIPT_SAGA_STORE=database`.
+- **App settings:** `sagas.store.backend: "kv" | "database"`.
 
 The composition root is `createDurableSagaRuntime(...)`, exported from the
-`@netscript/plugin-sagas/runtime` subpath. The Prisma backend requires a client; the KV backend can
-take a `Deno.Kv` or open the default:
+`@netscript/plugin-sagas/runtime` subpath. The database backend accepts a Drizzle transition store
+from `@netscript/plugin-sagas/database/*`; the KV backend takes a `Deno.Kv` or opens the default:
 
 ```ts
 // composition root — pick the backend once, at startup
 import { createDurableSagaRuntime } from '@netscript/plugin-sagas/runtime';
 
 const { runtime, store, dispose } = await createDurableSagaRuntime({
-  backend: 'prisma',     // or 'kv'
-  prisma: prismaClient,  // pass when backend === 'prisma'
+  backend: 'database',   // or 'kv'
+  store: drizzleStore,   // pass when backend === 'database'
 });
 // `runtime` registers SagaDefinitions and applies messages;
-// `store` is the KvSagaStore or PrismaSagaStore instance; `dispose` releases it.
+// `store` is the KvSagaStore or Drizzle saga store instance; `dispose` releases it.
 ```
 
-### Prisma store tables
+### Database store tables
 
-The `PrismaSagaStore` is a thin delegate over a host-owned Prisma client. The durable write path
-spans three `saga_runtime_*` tables, each holding one facet of the persisted machine:
+The Drizzle `ns_sagas` store owns the durable write path across three `saga_runtime_*` tables, each
+holding one facet of the persisted machine:
 
 {{ comp.apiTable({
-  caption: "Prisma durable write-path models",
+  caption: "Database durable write-path tables",
   rows: [
-    { name: "SagaRuntimeState", type: "saga_runtime_state", desc: "The current persisted state object for an instance — the durable 'position' the runtime rehydrates before the next message." },
-    { name: "SagaRuntimeTransition", type: "saga_runtime_transition", desc: "The applied transitions, keyed by instance and version, so the durable workflow records its history as well as its latest snapshot." },
-    { name: "SagaRuntimeCorrelation", type: "saga_runtime_correlation", desc: "The correlation index that maps a saga id plus correlation key back to its instance — how the runtime finds the right state to load." }
+    { name: "saga_runtime_state", type: "ns_sagas", desc: "The current persisted state object for an instance — the durable 'position' the runtime rehydrates before the next message." },
+    { name: "saga_runtime_transition", type: "ns_sagas", desc: "The applied transitions, keyed by instance and version, so the durable workflow records its history as well as its latest snapshot." },
+    { name: "saga_runtime_correlation", type: "ns_sagas", desc: "The correlation index that maps a saga id plus correlation key back to its instance — how the runtime finds the right state to load." }
   ]
 }) }}
 
-These tables are separate from the read-model `SagaInstance` table (`saga_instances`) that backs the
-listing API. The `saga_runtime_*` tables are the **durability mechanism**; `SagaInstance` is a
-projection used to *display* instances. Choosing the `prisma` backend opts the durable write path
+These tables are separate from the read-model `saga_instances` table that backs the
+listing API. The `saga_runtime_*` tables are the **durability mechanism**; `saga_instances` is a
+projection used to *display* instances. Choosing the `database` backend opts the durable write path
 into Postgres; the `kv` backend keeps the same logical structure in Deno KV.
 
 ## Compensation
@@ -289,7 +289,7 @@ When the process dies mid-workflow:
 
 - **Persisted state over in-memory closures.** The cost is that you think in transitions, not in
   straight-line code; the benefit is correctness across process lifetimes.
-- **A pluggable store over a hard-wired backend.** One `KvSagaStore` / `PrismaSagaStore` seam,
+- **A pluggable store over a hard-wired backend.** One `KvSagaStore` / Drizzle `ns_sagas` seam,
   selected by one explicit setting, lets the same saga run on Deno KV in development and on Postgres
   in production. The cost is one mandatory choice at startup; the benefit is that durability is a
   deployment decision, not a code rewrite.

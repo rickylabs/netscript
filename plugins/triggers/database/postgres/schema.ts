@@ -1,8 +1,8 @@
 /**
  * PostgreSQL 18 Drizzle schema for the `ns_triggers` plugin space.
  *
- * Replaces `triggers.prisma` with PostgreSQL `text[]` + GIN indexing on `tags`,
- * durable event/definition tables, idempotency deduplication, and DLQ storage.
+ * Uses PostgreSQL `text[]` + GIN indexing on `tags`, durable event/definition
+ * tables, idempotency deduplication, and DLQ storage.
  *
  * @module
  */

@@ -69,16 +69,11 @@ const TEST_FILE_SUFFIXES: readonly string[] = [
   '.test.tsx',
 ];
 
-const MYSQL_ADAPTER_PACKAGE = 'prisma-adapter-mysql';
 const SOURCE_ROOT_MARKER = '.netscript-source-root';
 
 interface RootDenoJson {
   workspace?: unknown;
   catalog?: unknown;
-}
-
-interface PackageDenoJson {
-  exports?: Record<string, string>;
 }
 
 /**
@@ -151,10 +146,6 @@ export async function copyLocalPackages(
     options.sourceRoot + '\n',
   );
 
-  if (!allPackages.includes(MYSQL_ADAPTER_PACKAGE)) {
-    await pruneMysqlAdapterFromDatabasePackage(destPackagesRoot, filesCreated);
-  }
-
   return {
     directoriesCreated,
     filesCreated,
@@ -199,40 +190,4 @@ async function updateRootWorkspaceConfig(
 
   root.workspace = [...next];
   await Deno.writeTextFile(denoJsonPath, JSON.stringify(root, null, 2) + '\n');
-}
-
-async function pruneMysqlAdapterFromDatabasePackage(
-  destPackagesRoot: string,
-  filesCreated: string[],
-): Promise<void> {
-  const adapterPath = join(
-    destPackagesRoot,
-    'database',
-    'adapters',
-    'mysql.adapter.ts',
-  );
-  try {
-    await Deno.remove(adapterPath);
-    removeCreatedFile(filesCreated, adapterPath);
-  } catch (error) {
-    if (!(error instanceof Deno.errors.NotFound)) {
-      throw error;
-    }
-  }
-
-  const denoJsonPath = join(destPackagesRoot, 'database', 'deno.json');
-  const raw = JSON.parse(
-    await Deno.readTextFile(denoJsonPath),
-  ) as PackageDenoJson;
-  if (raw.exports) {
-    delete raw.exports['./adapters/mysql'];
-  }
-  await Deno.writeTextFile(denoJsonPath, JSON.stringify(raw, null, 2) + '\n');
-}
-
-function removeCreatedFile(filesCreated: string[], path: string): void {
-  const index = filesCreated.indexOf(path);
-  if (index >= 0) {
-    filesCreated.splice(index, 1);
-  }
 }
