@@ -1,6 +1,7 @@
 import { dirname, join, resolve } from '@std/path';
 import {
   findUnpublishedFixturePackages,
+  isPreDrizzleDatabaseSchemasOnlyFailure,
   PACKAGE_BACKED_DOCTOR_UNPUBLISHED_EXIT_CODE,
 } from './package-backed-plugin-version.ts';
 
@@ -132,11 +133,14 @@ if (registry && !registry.includes('package-backed-job')) {
 }
 
 const aspire = await runCli(options, ['generate', 'aspire', '--project-root', options.projectRoot]);
-const isPublishedCli = /^jsr:@netscript\/cli@/.test(options.cliEntrypoint);
 if (
-  !isPublishedCli &&
-  aspire.code === 76 &&
-  aspire.output.includes('unknown contribution key "databaseSchemas"')
+  isPreDrizzleDatabaseSchemasOnlyFailure({
+    cliEntrypoint: options.cliEntrypoint,
+    packageVersion: options.packageVersion,
+    priorFailureCount: failures.length,
+    exitCode: aspire.code,
+    output: aspire.output,
+  })
 ) {
   console.log('PACKAGE_BACKED_PLUGIN_DOCTOR_EXCLUDED');
   console.log(`version=${options.packageVersion}`);

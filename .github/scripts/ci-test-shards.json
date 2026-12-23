@@ -3652,6 +3652,12 @@
       "shard": 5
     },
     {
+      "path": "packages/plugin-sagas-core/src/stores/postgres-saga-command-retention_test.ts",
+      "durationMs": 25,
+      "tests": 2,
+      "shard": 3
+    },
+    {
       "path": "packages/plugin-sagas-core/src/stores/saga-store-backend_test.ts",
       "durationMs": 7,
       "tests": 5,

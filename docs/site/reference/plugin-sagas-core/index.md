@@ -214,14 +214,57 @@ Run the normal application migration workflow after installation:
 netscript db migrate --db postgres
 ```
 
-For bounded outbox cleanup, use `CommandOutboxRetentionStore` (`pruneSettled`) on the PostgreSQL
-relay store from `@netscript/database/commands/postgres`. Only published or terminal rows strictly
-older than the retention window are deleted. Pending work and any row with a lease survive,
-including an expired lease. Each call examines and deletes at most `limit` rows (1–100) using a
-primary-key cursor (`afterId` / `nextAfterId`) so retained rows do not block progress.
+For bounded PostgreSQL cleanup of both `netscript_command_outbox` and
+`saga_runtime_command_applied_key`, use `createPostgresSagaCommandRetention` from
+`@netscript/plugin-sagas-core/stores` with `createPostgresCommandClient({ ..., searchPath: 'ns_sagas' }).transactions`:
+
+```ts
+import { loadConfig } from '@netscript/config';
+import {
+  createPostgresSagaCommandRetention,
+  type SagaCommandRetentionCursor,
+} from '@netscript/plugin-sagas-core/stores';
+import type {
+  PostgresCommandClient,
+  TransactionClientPort,
+} from '@netscript/database/commands/postgres';
+
+declare const root: TransactionClientPort<PostgresCommandClient>;
+declare function loadRetentionCursor(): Promise<SagaCommandRetentionCursor | undefined>;
+declare function saveRetentionCursor(cursor: SagaCommandRetentionCursor | undefined): Promise<void>;
+
+const config = await loadConfig();
+const completedRetentionDaysBySaga: Record<string, number> = {};
+for (const group of config.sagas?.groups ?? []) {
+  for (const saga of group.sagas) {
+    completedRetentionDaysBySaga[saga.id] = group.retention?.completedDays ?? 7;
+  }
+}
+const retention = createPostgresSagaCommandRetention(root, {
+  transactionTimeoutMs: 5000,
+  completedRetentionDaysBySaga,
+});
+const page = await retention.prune({
+  now: new Date(),
+  limit: 50,
+  cursor: await loadRetentionCursor(),
+});
+await saveRetentionCursor(page.nextCursor);
+```
+
+Only published or terminal rows strictly older than the retention window are deleted. Pending work
+and any row with a lease survive, including an expired lease. Applied keys expire only for
+`completed`, `failed`, `cancelled`, or `compensated` canonical state. Each call examines and
+deletes at most `limit` rows per family (1–100) using primary-key cursors so retained rows do not
+block progress.
 
 | Symbol | Kind | Description |
 | --- | --- | --- |
+| `createPostgresSagaCommandRetention` | function | Compose bounded PostgreSQL outbox and atomic replay cleanup. |
+| `PostgresSagaCommandRetentionOptions` | type alias | Finite transaction deadline and default/per-saga/outbox windows. |
+| `PostgresSagaCommandRetention` | interface | Explicit-clock `prune` page operation with cancellation. |
+| `SagaCommandRetentionCursor` | type alias | Progress across both primary-key scans. |
+| `SagaCommandRetentionResult` | type alias | Per-family scanned/deleted counts and the next cursor. |
 | `CommandOutboxRetentionResult` | type alias | Shared outbox page result re-exported from the database contract. |
 
 ## KV retention

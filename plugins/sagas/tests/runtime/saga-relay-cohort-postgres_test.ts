@@ -352,8 +352,8 @@ Deno.test({
       await reset();
       const refused = defineSaga('document').durableWorkerCommands().state({ count: 0 })
         .on('start', () => {
-          // @ts-expect-error The selected job requires a string documentId.
           return [
+            // @ts-expect-error The selected job requires a string documentId.
             workerJobEffect(job, { documentId: 42 }, { destination: 'workers', topic: 'document' }),
           ];
         }).build();
@@ -459,6 +459,25 @@ Deno.test({
       assertEquals(await checkedRetry.drainOnce(), 1);
       await checkedRetry.stop();
       assert((await outboxRow()).acceptance_identity);
+
+      await reset();
+      requests.length = 0;
+      await produce();
+      now = new Date(now.getTime() + 1000);
+      const mismatched = relay(
+        rawRelay(),
+        sink(() =>
+          Promise.resolve({ jobId: 'another-definition', runId: 'unchecked', acceptedAt })
+        ),
+      );
+      assertEquals(await mismatched.drainOnce(), 0);
+      await mismatched.stop();
+      assertEquals((await outboxRow()).acceptance_identity, null);
+      assertEquals((await outboxRow()).published_at, null);
+      now = new Date(now.getTime() + 2);
+      const targetRetry = relay(rawRelay());
+      assertEquals(await targetRetry.drainOnce(), 1);
+      await targetRetry.stop();
 
       await reset();
       requests.length = 0;

@@ -73,6 +73,13 @@ export type {
 } from './saga-store-backend.ts';
 
 export { snapshotTransitionCommit } from '../application/validate-transition-commit.ts';
+export {
+  createPostgresSagaCommandRetention,
+  type PostgresSagaCommandRetention,
+  type PostgresSagaCommandRetentionOptions,
+  type SagaCommandRetentionCursor,
+  type SagaCommandRetentionResult,
+} from './postgres-saga-command-retention.ts';
 export type {
   SagaTransitionCommitPort,
   SagaTransitionCommitRequest,

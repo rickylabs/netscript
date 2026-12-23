@@ -14,7 +14,7 @@ import { accumulateCollections } from './contribution-merger.ts';
  * - duplicate manifest names;
  * - unknown contribution keys and malformed contribution values;
  * - duplicate contribution identities within a plugin, and across plugins on root-owned axes
- *   (contract versions, schema paths, and migrations stay plugin-scoped);
+ *   (contract versions stay plugin-scoped);
  * - missing declared dependencies, and composed dependencies whose version does not satisfy the
  *   declared semver range.
  *

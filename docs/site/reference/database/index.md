@@ -198,8 +198,12 @@ Every claim, completion, audit and outbox insert uses that same callback. Receip
 milliseconds; PostgreSQL's unbounded zero setting is refused. Successful claims restore local lock
 timeout; busy causes rollback with no later side query. A locally claimed receipt must be complete
 before commit. Serialization/deadlock failures are retryable without callback retries. Cooperative
-cancellation checks framework boundaries and the finite provider timeout bounds in-flight work. Raw
-diagnostics stay in the trusted cause.
+cancellation checks framework boundaries, and `createPostgresCommandClient` enforces both `maxWait`
+admission timeouts and finite transaction `timeout` deadlines (`statement_timeout`,
+`idle_in_transaction_session_timeout`, and callback deadline). Raw diagnostics stay in the trusted
+cause. Note: when passing pre-stringified JSON into `$queryRawUnsafe` / `$executeRawUnsafe` over
+`postgres@4.3.0`, cast `($1::text)::jsonb` (or pass the structured JS value directly) so the driver
+does not double-encode the string into a JSONB scalar.
 
 Package import and construction run no DDL and have no queue dependency.
 

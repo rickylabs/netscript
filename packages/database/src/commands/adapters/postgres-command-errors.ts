@@ -61,7 +61,7 @@ function unwrapRecognizedChain(error: unknown): readonly unknown[] {
   const seen = new Set<unknown>();
   const chain: unknown[] = [];
   let current: unknown = error;
-  while (current !== undefined && current !== null && !seen.has(current) && chain.length < 4) {
+  while (current !== undefined && current !== null && !seen.has(current) && chain.length <= 4) {
     seen.add(current);
     chain.push(current);
     const name = readProp(current, 'name');

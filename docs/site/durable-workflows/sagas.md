@@ -322,7 +322,7 @@ before publishing.
   {
     label: "database backend",
     lang: "ts",
-    code: "import { createDurableSagaRuntime } from '@netscript/plugin-sagas/runtime';\nimport { createDrizzlePostgresSagaTransitionStore } from '@netscript/plugin-sagas/database/postgres';\n\n// Low-level Drizzle database construction. Prefer startSagaRunner() for complete delivery + lifecycle.\nconst store = createDrizzlePostgresSagaTransitionStore({ space: db.spaces.ns_sagas });\nconst { runtime, dispose } = await createDurableSagaRuntime({ backend: 'database', store });\nawait runtime.register(definitions);\nawait runtime.start();\n// A definition that emits schedule() also requires an injected scheduler on this low-level path.\nawait runtime.publish(message);\nawait runtime.stop('application shutdown');\nawait dispose();"
+    code: "import { createDurableSagaRuntime } from '@netscript/plugin-sagas/runtime';\nimport { createDrizzlePostgresSagaTransitionStore } from '@netscript/plugin-sagas/database/postgres';\n\n// Low-level Drizzle database construction. Prefer startSagaRunner() for complete delivery + lifecycle.\nconst store = createDrizzlePostgresSagaTransitionStore(db);\nconst { runtime, dispose } = await createDurableSagaRuntime({ backend: 'database', store });\nawait runtime.register(definitions);\nawait runtime.start();\n// A definition that emits schedule() also requires an injected scheduler on this low-level path.\nawait runtime.publish(message);\nawait runtime.stop('application shutdown');\nawait dispose();"
   },
   {
     label: "resolve from env / appsettings",

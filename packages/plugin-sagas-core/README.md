@@ -287,12 +287,14 @@ The sagas plugin contributes the `ns_sagas` Drizzle space (including `netscript_
 `saga_runtime_command_applied_key`) with native PostgreSQL CHECK constraints and partial due-work
 index predicates.
 
-Use the Drizzle command retention helpers in `@netscript/plugin-sagas` in the background retention
-job. Pass the saga groups' completed-days policy as `completedRetentionDaysBySaga` (seven-day
-default), and persist `nextCursor` between invocations. Each page examines/deletes at most 100 rows
-per family. Pending/leased outbox records and active saga markers survive; terminal marker age
-starts at completion, and deletion rechecks fresh state. Keep canonical state until replay markers
-are gone. The shared outbox window defaults to the longest configured saga window.
+Use `createPostgresSagaCommandRetention` from `@netscript/plugin-sagas-core/stores` in the
+background retention job. Pass `createPostgresCommandClient({ ..., searchPath: 'ns_sagas' }).transactions`,
+a finite `transactionTimeoutMs`, and the saga groups' completed-days policy as
+`completedRetentionDaysBySaga` (seven-day default), persisting `nextCursor` between invocations.
+Each page examines/deletes at most 100 rows per family. Pending/leased outbox records and active
+saga markers survive; terminal marker age starts at completion, and deletion rechecks fresh state.
+Keep canonical state until replay markers are gone. The shared outbox window defaults to the
+longest configured saga window.
 
 See the [schema, migration and cursor recipe](https://rickylabs.github.io/netscript/reference/plugin-sagas-core/#installed-outbox-schema-and-postgresql-retention).
 

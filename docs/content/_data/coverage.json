@@ -4217,6 +4217,54 @@
     "group": 10
   },
   {
+    "source": "reference/prisma-adapter-mysql/index.md",
+    "group": 9,
+    "to": "dropped",
+    "reason": "Removed @netscript/prisma-adapter-mysql in RFC 0019 W9c; superseded by @netscript/database-drizzle-mysql."
+  },
+  {
+    "source": "reference/prisma-adapter-mysql/index.md#sub-path-exports",
+    "group": 9,
+    "to": "dropped",
+    "reason": "Removed @netscript/prisma-adapter-mysql in RFC 0019 W9c; superseded by @netscript/database-drizzle-mysql."
+  },
+  {
+    "source": "reference/prisma-adapter-mysql/index.md#adapter-factory",
+    "group": 9,
+    "to": "dropped",
+    "reason": "Removed @netscript/prisma-adapter-mysql in RFC 0019 W9c; superseded by @netscript/database-drizzle-mysql."
+  },
+  {
+    "source": "reference/prisma-adapter-mysql/index.md#connected-adapter",
+    "group": 9,
+    "to": "dropped",
+    "reason": "Removed @netscript/prisma-adapter-mysql in RFC 0019 W9c; superseded by @netscript/database-drizzle-mysql."
+  },
+  {
+    "source": "reference/prisma-adapter-mysql/index.md#query-and-result-types",
+    "group": 9,
+    "to": "dropped",
+    "reason": "Removed @netscript/prisma-adapter-mysql in RFC 0019 W9c; superseded by @netscript/database-drizzle-mysql."
+  },
+  {
+    "source": "reference/prisma-adapter-mysql/index.md#configuration-types",
+    "group": 9,
+    "to": "dropped",
+    "reason": "Removed @netscript/prisma-adapter-mysql in RFC 0019 W9c; superseded by @netscript/database-drizzle-mysql."
+  },
+  {
+    "source": "reference/prisma-adapter-mysql/index.md#runtime-and-deployment-constraints",
+    "group": 9,
+    "to": "dropped",
+    "reason": "Removed @netscript/prisma-adapter-mysql in RFC 0019 W9c; superseded by @netscript/database-drizzle-mysql."
+  },
+  {
+    "source": "reference/prisma-adapter-mysql/index.md#examples",
+    "group": 9,
+    "to": "dropped",
+    "reason": "Removed @netscript/prisma-adapter-mysql in RFC 0019 W9c; superseded by @netscript/database-drizzle-mysql."
+  },
+  {
     "source": "reference/push-fcm/index.md",
     "group": 3
   },

@@ -167,23 +167,23 @@ backed by Drizzle ORM v1 spaces (`@netscript/database-drizzle`) and five per-dia
 {{ comp.apiTable({
   caption: "Drizzle dialect adapter packages",
   rows: [
-    { name: "@netscript/database-drizzle-postgres", type: "createPostgresDatabase(opts)", desc: "PostgreSQL 18 pure-TS adapter with three-principal RLS, schema isolation, advisory-lock migrations, and test kit." },
-    { name: "@netscript/database-drizzle-mysql", type: "createMysqlDatabase(opts)", desc: "MySQL 8.0 / 8.4 adapter over mysql2 with table-prefix space isolation, GET_LOCK migrations, and test kit." },
-    { name: "@netscript/database-drizzle-mssql", type: "createMssqlDatabase(opts)", desc: "SQL Server 2022+ adapter over node-mssql with mssqlSchema isolation, sp_getapplock migrations, and test kit." },
-    { name: "@netscript/database-drizzle-sqlite", type: "createSqliteDatabase(opts)", desc: "Zero-FFI node:sqlite adapter with serialized async transactions, space prefixing, migrations, and test kit." },
-    { name: "@netscript/database-drizzle-turso", type: "createTursoDatabase(opts)", desc: "Turso Local (multiprocess_wal), Sync, and zero-FFI External adapter with space prefixing, migrations, and test kit." }
+    { name: "@netscript/database-drizzle-postgres", type: "defineDatabase / defineAppDatabase + postgres({ connection })", desc: "PostgreSQL 18 pure-TS adapter with three-principal RLS, schema isolation, advisory-lock migrations, and test kit." },
+    { name: "@netscript/database-drizzle-mysql", type: "defineDatabase / defineAppDatabase + mysql({ connection })", desc: "MySQL 8.0 / 8.4 adapter over mysql2 with table-prefix space isolation, GET_LOCK migrations, and test kit." },
+    { name: "@netscript/database-drizzle-mssql", type: "defineDatabase / defineAppDatabase + mssql({ connection })", desc: "SQL Server 2022+ adapter over node-mssql with mssqlSchema isolation, sp_getapplock migrations, and test kit." },
+    { name: "@netscript/database-drizzle-sqlite", type: "defineDatabase / defineAppDatabase + sqlite({ connection })", desc: "Zero-FFI node:sqlite adapter with serialized async transactions, space prefixing, migrations, and test kit." },
+    { name: "@netscript/database-drizzle-turso", type: "defineDatabase / defineAppDatabase + turso({ mode, connection })", desc: "Turso Local (multiprocess_wal), Sync, and zero-FFI External adapter with space prefixing, migrations, and test kit." }
   ]
 }) }}
 
 {{ comp.apiTable({
   caption: "Narrow port surface (@netscript/database/ports)",
   rows: [
-    { name: "DbConnectionPort", type: "capabilities() / close()", desc: "Exposes target dialect capabilities and deterministic connection teardown (close() and Symbol.asyncDispose)." },
-    { name: "TransactionPort", type: "withTransaction(fn, opts)", desc: "Runs a callback inside a scoped DbTransactionHandle that fails closed on cross-scope or post-commit reuse." },
-    { name: "DbHealthPort", type: "checkHealth(opts?)", desc: "Bounded readiness probe returning { healthy, latencyMs, message? } for service health handlers." },
-    { name: "MigrationPort", type: "plan() / apply() / drift()", desc: "Plans and applies compiled Drizzle space migrations with per-engine distributed locks." },
-    { name: "SeedPort", type: "seed(spaces?)", desc: "Runs idempotent space seeders in topological dependency order." },
-    { name: "DbTelemetryPort", type: "snapshot()", desc: "Exposes aggregate query counts, latency histograms, and failure counts for observability." }
+    { name: "DbConnectionPort", type: "target / capabilities / close()", desc: "Exposes target identity, capabilities property, and deterministic connection teardown (close() and Symbol.asyncDispose)." },
+    { name: "TransactionPort", type: "transaction(fn, opts?)", desc: "Runs a callback inside a scoped DbTransactionHandle that fails closed on cross-scope or post-commit reuse." },
+    { name: "DbHealthPort", type: "checkHealth(opts?)", desc: "Bounded readiness probe returning { target, healthy, durationMs?, code? } (code is present only when unhealthy)." },
+    { name: "MigrationPort", type: "plan() / apply() / verifyNoDrift()", desc: "Plans, applies, and drift-checks compiled Drizzle space migrations under per-engine distributed locks." },
+    { name: "SeedPort", type: "seed(target, spaceIds?, options?)", desc: "Runs idempotent space seed jobs in topological dependency order and reports applied/skipped receipts." },
+    { name: "DbTelemetryPort", type: "snapshotMetrics()", desc: "Exposes aggregate query counts, latency measurements, and failure counters without exporting raw SQL or values." }
   ]
 }) }}
 

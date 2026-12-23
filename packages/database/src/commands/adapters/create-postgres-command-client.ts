@@ -8,6 +8,7 @@
  */
 import postgres from 'postgres';
 import { normalizePostgresConnectionString } from '../../../connection-strings/postgres.ts';
+import { DbError } from '../../contracts/mod.ts';
 import type { IsolationLevel, TransactionOptions } from '../../../ports/transaction-options.ts';
 import type { TransactionClientPort } from '../../../ports/transaction-client.ts';
 import type { PostgresCommandClient } from '../ports/postgres-command-client.ts';
@@ -80,6 +81,24 @@ export interface PostgresCommandClientHandle {
 
 type SqlParam = string | number | boolean | bigint | Date | Uint8Array | null | readonly SqlParam[];
 
+/** Minimal structural pool surface used internally and by unit tests. */
+export interface PostgresCommandPoolLike {
+  unsafe(
+    query: string,
+    params?: readonly SqlParam[],
+  ): Promise<Iterable<unknown> & { count?: number }>;
+  begin<TResult>(
+    options: string,
+    cb: (tx: {
+      unsafe(
+        query: string,
+        params?: readonly SqlParam[],
+      ): Promise<Iterable<unknown> & { count?: number }>;
+    }) => Promise<TResult>,
+  ): Promise<TResult>;
+  end(options?: { timeout?: number }): Promise<void>;
+}
+
 function validatePositiveInt(value: number | undefined, name: string, fallback: number): number {
   const resolved = value ?? fallback;
   if (!Number.isSafeInteger(resolved) || resolved < 1) {
@@ -115,18 +134,183 @@ function isolationSql(isolationLevel: IsolationLevel | undefined): string {
   return mode;
 }
 
-function validateTimeoutMs(timeout: number | undefined): number | undefined {
-  if (timeout === undefined) return undefined;
-  if (!Number.isSafeInteger(timeout) || timeout < 1 || timeout > 60000) {
+function validateBoundedMs(value: number | undefined, label: string): number | undefined {
+  if (value === undefined) return undefined;
+  if (!Number.isSafeInteger(value) || value < 1 || value > 60000) {
     throw new TypeError(
-      '[netscript.command.postgres] transaction timeout must be an integer between 1 and 60000 ms',
+      `[netscript.command.postgres] transaction ${label} must be an integer between 1 and 60000 ms`,
     );
   }
-  return timeout;
+  return value;
 }
 
 function normalizeDriverValues(values: readonly unknown[]): SqlParam[] {
   return values as SqlParam[];
+}
+
+/** Package-internal builder separating lazy pool acquisition from transaction/deadline invariants. */
+export function createBoundPostgresCommandClient(
+  openPool: () => PostgresCommandPoolLike,
+): PostgresCommandClientHandle {
+  let pool: PostgresCommandPoolLike | undefined;
+  let closed = false;
+  let closing: Promise<void> | undefined;
+
+  function requirePool(): PostgresCommandPoolLike {
+    if (closed) {
+      // Non-retryable TypeError distinguishes caller-initiated shutdown from transient pool loss.
+      throw new TypeError('[netscript.command.postgres] command client is closed');
+    }
+    pool ??= openPool();
+    return pool;
+  }
+
+  const transactions: TransactionClientPort<PostgresCommandClient> = Object.freeze({
+    async $transaction<TResult>(
+      work: (tx: PostgresCommandClient) => Promise<TResult>,
+      txOptions?: TransactionOptions,
+    ): Promise<TResult> {
+      const isolation = isolationSql(txOptions?.isolationLevel);
+      const timeoutMs = validateBoundedMs(txOptions?.timeout, 'timeout');
+      const maxWaitMs = validateBoundedMs(txOptions?.maxWait, 'maxWait');
+      const activePool = requirePool();
+
+      let entered = false;
+      let admitted = false;
+      let admissionExpired = false;
+      let waitTimer: ReturnType<typeof setTimeout> | undefined;
+
+      const beginPromise = activePool.begin(`isolation level ${isolation}`, async (rawTx) => {
+        if (entered) {
+          throw new TypeError('[netscript.command.postgres] transaction callback reentry refused');
+        }
+        entered = true;
+        admitted = true;
+        if (waitTimer !== undefined) {
+          clearTimeout(waitTimer);
+          waitTimer = undefined;
+        }
+        if (admissionExpired) {
+          // Admission already timed out; abort immediately so the driver rolls back cleanly
+          // without invoking the caller's work callback.
+          throw new DbError('db.connection.timeout');
+        }
+
+        let active = true;
+        let timedOut = false;
+        const deadline = timeoutMs !== undefined ? Date.now() + timeoutMs : undefined;
+        let txTimer: ReturnType<typeof setTimeout> | undefined;
+
+        const assertActive = (): void => {
+          if (timedOut || (deadline !== undefined && Date.now() > deadline)) {
+            active = false;
+            timedOut = true;
+            throw new DbError('db.connection.timeout');
+          }
+          if (!active) {
+            throw new TypeError('[netscript.command.postgres] inactive transaction client');
+          }
+        };
+
+        if (timeoutMs !== undefined) {
+          await rawTx.unsafe(`SET LOCAL statement_timeout = '${timeoutMs}ms'`);
+          await rawTx.unsafe(`SET LOCAL idle_in_transaction_session_timeout = '${timeoutMs}ms'`);
+        }
+
+        const scopedClient: PostgresCommandClient = Object.freeze({
+          async $queryRawUnsafe<T = unknown>(query: string, ...values: unknown[]): Promise<T> {
+            assertActive();
+            const rows = await rawTx.unsafe(query, normalizeDriverValues(values));
+            return Array.from(rows) as T;
+          },
+          async $executeRawUnsafe(query: string, ...values: unknown[]): Promise<number> {
+            assertActive();
+            const outcome = await rawTx.unsafe(query, normalizeDriverValues(values));
+            return Number(outcome.count ?? 0);
+          },
+        });
+
+        try {
+          if (timeoutMs === undefined) {
+            return await work(scopedClient);
+          }
+          const workPromise = Promise.resolve().then(() => work(scopedClient));
+          // Prevent unhandled rejection if timeout settles before work rejects.
+          workPromise.catch(() => {});
+          const deadlinePromise = new Promise<never>((_, reject) => {
+            txTimer = setTimeout(() => {
+              active = false;
+              timedOut = true;
+              reject(new DbError('db.connection.timeout'));
+            }, timeoutMs);
+          });
+          return await Promise.race([workPromise, deadlinePromise]);
+        } finally {
+          active = false;
+          if (txTimer !== undefined) {
+            clearTimeout(txTimer);
+            txTimer = undefined;
+          }
+        }
+      });
+
+      if (maxWaitMs === undefined) {
+        return await beginPromise as TResult;
+      }
+
+      // Prevent unhandled rejection if admission expires before beginPromise settles.
+      beginPromise.catch(() => {});
+      const waitPromise = new Promise<never>((_, reject) => {
+        waitTimer = setTimeout(() => {
+          if (!admitted) {
+            admissionExpired = true;
+            reject(new DbError('db.connection.timeout'));
+          }
+        }, maxWaitMs);
+      });
+
+      try {
+        return await Promise.race([beginPromise, waitPromise]) as TResult;
+      } finally {
+        if (waitTimer !== undefined) {
+          clearTimeout(waitTimer);
+          waitTimer = undefined;
+        }
+      }
+    },
+  });
+
+  const root: PostgresCommandRecoveryOptions['root'] = Object.freeze({
+    async $queryRawUnsafe<T = unknown>(query: string, ...values: unknown[]): Promise<T> {
+      const activePool = requirePool();
+      const rows = await activePool.unsafe(query, normalizeDriverValues(values));
+      return Array.from(rows) as T;
+    },
+    $transaction<TResult>(
+      work: (tx: PostgresCommandClient) => Promise<TResult>,
+    ): Promise<TResult> {
+      return transactions.$transaction(work);
+    },
+  });
+
+  function close(): Promise<void> {
+    closed = true;
+    const activePool = pool;
+    pool = undefined;
+    if (closing !== undefined) return closing;
+    if (activePool === undefined) return Promise.resolve();
+    closing = activePool.end({ timeout: 5 }).catch(() => {});
+    return closing;
+  }
+
+  return Object.freeze({
+    transactions,
+    root,
+    close,
+    [Symbol.asyncDispose](): Promise<void> {
+      return close();
+    },
+  });
 }
 
 /**
@@ -184,16 +368,7 @@ export function createPostgresCommandClient(
     }
   }
 
-  let sql: postgres.Sql | undefined;
-  let closed = false;
-  let closing: Promise<void> | undefined;
-
-  function requireSql(): postgres.Sql {
-    if (closed) {
-      // Non-retryable TypeError distinguishes caller-initiated shutdown from transient pool loss.
-      throw new TypeError('[netscript.command.postgres] command client is closed');
-    }
-    if (sql !== undefined) return sql;
+  return createBoundPostgresCommandClient(() => {
     const baseOptions: postgres.Options<Record<string, never>> = {
       max,
       connect_timeout: connectTimeout,
@@ -201,92 +376,14 @@ export function createPostgresCommandClient(
       onnotice: () => {},
       ...(searchPath !== undefined ? { connection: { search_path: searchPath } } : {}),
     };
-    if (normalizedUri !== undefined) {
-      sql = postgres(normalizedUri, baseOptions);
-    } else {
-      sql = postgres({
-        ...baseOptions,
-        ...(options.socketPath !== undefined
-          ? { path: options.socketPath }
-          : { host: options.host }),
-        port: options.port ?? 5432,
-        database: options.database,
-        ...(options.username !== undefined ? { username: options.username } : {}),
-        ...(options.password !== undefined ? { password: options.password } : {}),
-      });
-    }
-    return sql;
-  }
-
-  const transactions: TransactionClientPort<PostgresCommandClient> = Object.freeze({
-    async $transaction<TResult>(
-      work: (tx: PostgresCommandClient) => Promise<TResult>,
-      txOptions?: TransactionOptions,
-    ): Promise<TResult> {
-      const isolation = isolationSql(txOptions?.isolationLevel);
-      const timeoutMs = validateTimeoutMs(txOptions?.timeout);
-      const pool = requireSql();
-      let entered = false;
-      const result = await pool.begin(`isolation level ${isolation}`, async (rawTx) => {
-        if (entered) {
-          throw new TypeError('[netscript.command.postgres] transaction callback reentry refused');
-        }
-        entered = true;
-        let active = true;
-        const assertActive = (): void => {
-          if (!active) {
-            throw new TypeError('[netscript.command.postgres] inactive transaction client');
-          }
-        };
-        if (timeoutMs !== undefined) {
-          await rawTx.unsafe(`SET LOCAL statement_timeout = '${timeoutMs}ms'`);
-        }
-        const scopedClient: PostgresCommandClient = Object.freeze({
-          async $queryRawUnsafe<T = unknown>(query: string, ...values: unknown[]): Promise<T> {
-            assertActive();
-            const rows = await rawTx.unsafe(query, normalizeDriverValues(values));
-            return Array.from(rows) as T;
-          },
-          async $executeRawUnsafe(query: string, ...values: unknown[]): Promise<number> {
-            assertActive();
-            const outcome = await rawTx.unsafe(query, normalizeDriverValues(values));
-            return Number(outcome.count ?? 0);
-          },
-        });
-        try {
-          return await work(scopedClient);
-        } finally {
-          active = false;
-        }
-      });
-      return result as TResult;
-    },
-  });
-
-  const root: PostgresCommandRecoveryOptions['root'] = Object.freeze({
-    async $queryRawUnsafe<T = unknown>(query: string, ...values: unknown[]): Promise<T> {
-      const pool = requireSql();
-      const rows = await pool.unsafe(query, normalizeDriverValues(values));
-      return Array.from(rows) as T;
-    },
-    $transaction<TResult>(
-      work: (tx: PostgresCommandClient) => Promise<TResult>,
-    ): Promise<TResult> {
-      return transactions.$transaction(work);
-    },
-  });
-
-  function close(): Promise<void> {
-    closed = true;
-    const activeSql = sql;
-    if (activeSql === undefined) return Promise.resolve();
-    return closing ??= activeSql.end({ timeout: 5 });
-  }
-
-  return Object.freeze({
-    transactions,
-    root,
-    close,
-    [Symbol.asyncDispose]: close,
+    const instance = normalizedUri !== undefined ? postgres(normalizedUri, baseOptions) : postgres({
+      ...baseOptions,
+      ...(options.socketPath !== undefined ? { path: options.socketPath } : { host: options.host }),
+      port: options.port ?? 5432,
+      database: options.database,
+      ...(options.username !== undefined ? { username: options.username } : {}),
+      ...(options.password !== undefined ? { password: options.password } : {}),
+    });
+    return instance as unknown as PostgresCommandPoolLike;
   });
 }

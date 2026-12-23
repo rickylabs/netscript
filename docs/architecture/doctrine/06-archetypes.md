@@ -379,7 +379,7 @@ archetypes.
 
 ## Archetype assignments for current packages
 
-Measured 2026-12-22. This table uses the same 55 top-level paths as the verdict table in
+Measured 2026-12-23. This table uses the same 54 top-level paths as the verdict table in
 [`10-codebase-verdict-and-handoff.md`](./10-codebase-verdict-and-handoff.md).
 
 | Path | Archetype |

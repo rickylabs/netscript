@@ -1,6 +1,7 @@
 import { assertEquals, assertInstanceOf, assertRejects, assertStrictEquals } from '@std/assert';
 import { FakeTime } from 'jsr:@std/testing@1/time';
 import { DbError } from '../src/contracts/mod.ts';
+import { postgresCommandCode } from '../src/commands/adapters/postgres-command-errors.ts';
 import { CommandStoreError } from '../commands.ts';
 import {
   createPostgresCommandStore,
@@ -579,4 +580,20 @@ Deno.test('combined counts use the submitted batch even if the caller reuses the
     CommandStoreError,
   );
   assertEquals(error.failure, { kind: 'store_failure', phase: 'flush', retryable: false });
+});
+
+Deno.test('postgresCommandCode walks up to 4 recognized .cause hops', () => {
+  const leaf = Object.assign(new Error('serialization failure'), {
+    name: 'PostgresError',
+    severity: 'ERROR',
+    code: '40001',
+  });
+  const hop1 = Object.assign(new Error('wrap1', { cause: leaf }), { name: 'DrizzleQueryError' });
+  const hop2 = Object.assign(new Error('wrap2', { cause: hop1 }), { name: 'DbError' });
+  const hop3 = Object.assign(new Error('wrap3', { cause: hop2 }), { name: 'DrizzleQueryError' });
+  const hop4 = Object.assign(new Error('wrap4', { cause: hop3 }), { name: 'DbError' });
+  const hop5 = Object.assign(new Error('wrap5', { cause: hop4 }), { name: 'DbError' });
+
+  assertEquals(postgresCommandCode(hop4), '40001');
+  assertEquals(postgresCommandCode(hop5), undefined);
 });

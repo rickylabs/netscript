@@ -194,27 +194,27 @@ service never loads MySQL, SQL Server, SQLite, or Turso drivers:
 {{ comp.apiTable({
   caption: "Second-database dialect packages (each implements the narrow database ports)",
   rows: [
-    { name: "createMysqlDatabase(opts)", type: "@netscript/database-drizzle-mysql", desc: "MySQL 8.0 / 8.4 via mysql2 with space prefixing, GET_LOCK migrations, and DbHealthPort." },
-    { name: "createMssqlDatabase(opts)", type: "@netscript/database-drizzle-mssql", desc: "SQL Server 2022+ via node-mssql with mssqlSchema isolation, sp_getapplock migrations, and DbHealthPort." },
-    { name: "createTursoDatabase(opts)", type: "@netscript/database-drizzle-turso", desc: "Turso Local, Sync, and zero-FFI External modes with space prefixing and DbHealthPort." },
-    { name: "createSqliteDatabase(opts)", type: "@netscript/database-drizzle-sqlite", desc: "Zero-FFI node:sqlite database with serialized async transactions and DbHealthPort." },
-    { name: "createPostgresDatabase(opts)", type: "@netscript/database-drizzle-postgres", desc: "PostgreSQL 18 pure-TS adapter with three-principal RLS, schema isolation, and DbHealthPort." }
+    { name: "defineAppDatabase + mysql({ connection })", type: "@netscript/database-drizzle-mysql", desc: "MySQL 8.0 / 8.4 via mysql2 with space prefixing, GET_LOCK migrations, and DbHealthPort." },
+    { name: "defineAppDatabase + mssql({ connection })", type: "@netscript/database-drizzle-mssql", desc: "SQL Server 2022+ via node-mssql with mssqlSchema isolation, sp_getapplock migrations, and DbHealthPort." },
+    { name: "defineAppDatabase + turso({ mode, connection })", type: "@netscript/database-drizzle-turso", desc: "Turso Local, Sync, and zero-FFI External modes with space prefixing and DbHealthPort." },
+    { name: "defineAppDatabase + sqlite({ connection })", type: "@netscript/database-drizzle-sqlite", desc: "Zero-FFI node:sqlite database with serialized async transactions and DbHealthPort." },
+    { name: "defineAppDatabase + postgres({ connection })", type: "@netscript/database-drizzle-postgres", desc: "PostgreSQL 18 pure-TS adapter with three-principal RLS, schema isolation, and DbHealthPort." }
   ]
 }) }}
 
-Use the dependency-free connection-string parsers in `@netscript/database/connection-strings/*`
-when converting Aspire ADO.NET settings into structured host/port/TLS options:
+Each dialect helper accepts a connection URI, an Aspire ADO.NET connection string, or
+`fromAspire('<resourceName>')` directly on `connection` (or a lazy getter returning the string):
 
 {{ comp.tabbedCode({ tabs: [
   {
-    label: "MySQL — createMysqlDatabase",
+    label: "MySQL — defineAppDatabase",
     lang: "ts",
-    code: "// services/reporting/src/external-db.ts\nimport { createMysqlDatabase } from '@netscript/database-drizzle-mysql';\nimport { normalizeMysqlConnectionString } from '@netscript/database/connection-strings/mysql';\nimport { reportingSpace } from './reporting-space.ts';\n\nconst settings = normalizeMysqlConnectionString(Deno.env.get('ConnectionStrings__reporting') ?? '');\nexport const reporting = createMysqlDatabase({\n  target: 'reporting',\n  connection: settings,\n  spaces: [reportingSpace],\n});\n\nconst health = await reporting.checkHealth({ timeoutMs: 2_000 });\nconsole.log('mysql healthy:', health.healthy);"
+    code: "// services/reporting/src/external-db.ts\nimport { defineAppDatabase, defineDbSpace, fromAspire, mysql } from '@netscript/database-drizzle-mysql';\n\nconst reportingSpace = defineDbSpace('reporting', { schema: {} });\nconst reportingDef = defineAppDatabase({\n  target: mysql({ connection: fromAspire('reporting') }),\n  space: reportingSpace,\n});\n\nexport const reporting = await reportingDef.connect();\nconst health = await reporting.checkHealth({ timeoutMs: 2_000 });\nconsole.log('mysql healthy:', health.healthy);"
   },
   {
-    label: "SQL Server — createMssqlDatabase",
+    label: "SQL Server — defineAppDatabase",
     lang: "ts",
-    code: "// services/reporting/src/external-db.ts — SQL Server (same narrow ports)\nimport { createMssqlDatabase } from '@netscript/database-drizzle-mssql';\nimport { normalizeMssqlConnectionString } from '@netscript/database/connection-strings/mssql';\nimport { reportingSpace } from './reporting-space.ts';\n\nconst settings = normalizeMssqlConnectionString(Deno.env.get('ConnectionStrings__reporting') ?? '');\nexport const reporting = createMssqlDatabase({\n  target: 'reporting',\n  connection: settings,\n  spaces: [reportingSpace],\n});\n\nconst health = await reporting.checkHealth({ timeoutMs: 2_000 });\nconsole.log('mssql healthy:', health.healthy);"
+    code: "// services/reporting/src/external-db.ts — SQL Server (same narrow ports)\nimport { defineAppDatabase, defineDbSpace, fromAspire, mssql } from '@netscript/database-drizzle-mssql';\n\nconst reportingSpace = defineDbSpace('reporting', { schema: {} });\nconst reportingDef = defineAppDatabase({\n  target: mssql({ connection: fromAspire('reporting') }),\n  space: reportingSpace,\n});\n\nexport const reporting = await reportingDef.connect();\nconst health = await reporting.checkHealth({ timeoutMs: 2_000 });\nconsole.log('mssql healthy:', health.healthy);"
   }
 ] }) }}
 
@@ -251,18 +251,23 @@ export interface ExternalClient {
   close(): Promise<void>;
 }
 
-export function createExternalHealthPort(client: ExternalClient): DbHealthPort {
+export function createExternalHealthPort(client: ExternalClient, target = 'analytics'): DbHealthPort {
   return {
     async checkHealth() {
       const start = performance.now();
       try {
         await client.execute('SELECT 1');
-        return { healthy: true, latencyMs: Math.round(performance.now() - start) };
-      } catch (error) {
         return {
+          target,
+          healthy: true,
+          durationMs: Math.round(performance.now() - start),
+        };
+      } catch {
+        return {
+          target,
           healthy: false,
-          latencyMs: Math.round(performance.now() - start),
-          message: error instanceof Error ? error.message : String(error),
+          durationMs: Math.round(performance.now() - start),
+          code: 'db.connection.unavailable',
         };
       }
     },
