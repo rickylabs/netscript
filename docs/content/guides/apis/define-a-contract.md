@@ -76,25 +76,33 @@ With the auth plugin installed, the service returns 403 for an operation without
 Put the handler in its own file and add `invite` to the object in `routers/v1.ts`. `input` and `errors` get their types from the contract.
 
 <!-- role: code -->
-<!-- file: services/members/src/routers/invite.ts | focus: lines 8 to 13 | point at: errors.ALREADY_MEMBER -->
+<!-- file: services/members/src/routers/invite.ts | focus: lines 10 to 15 | point at: errors.ALREADY_MEMBER -->
 ```ts
-import { db } from '@database';
+import { eq } from 'drizzle-orm';
+import { appSchema, db } from '@database';
 import { v1 } from '@my-app/contracts';
 
 export const invite = v1.members.invite.handler(async ({ input, errors }) => {
-  const member = await db.client.member.findUnique({
-    where: { email: input.email },
-  });
+  const [member] = await db.spaces.app.execute((tx) =>
+    tx.select().from(appSchema.members).where(eq(appSchema.members.email, input.email)).limit(1)
+  );
   if (member) {
     throw errors.ALREADY_MEMBER({
       message: `${member.name} is already a member.`,
       data: { name: member.name },
     });
   }
-  return await db.client.invitation.upsert({
-    where: { email: input.email },
-    create: { email: input.email },
-    update: {},
+  return await db.spaces.app.execute(async (tx) => {
+    await tx
+      .insert(appSchema.invitations)
+      .values({ email: input.email })
+      .onConflictDoNothing({ target: appSchema.invitations.email });
+    const [row] = await tx
+      .select()
+      .from(appSchema.invitations)
+      .where(eq(appSchema.invitations.email, input.email))
+      .limit(1);
+    return row!;
   });
 });
 ```

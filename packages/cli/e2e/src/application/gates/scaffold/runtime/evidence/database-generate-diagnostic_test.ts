@@ -58,7 +58,7 @@ Deno.test('database generate remains the direct child; evidence follows original
     '--project-root',
     '/repo/run/app',
     '--db',
-    'postgres',
+    'main',
   ];
   assertEquals(definition.command(context), expected);
   for (

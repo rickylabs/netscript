@@ -3,7 +3,7 @@ import { resolveWorkspaceSurface } from '../../../../.llm/tools/docs/snippet-wor
 
 /** Folder of the files that the pages show, below the content. */
 export const EXAMPLE_DIR = 'docs/content/_example';
-const SCHEMA = 'database/sqlite/schema/schema.prisma';
+const SCHEMA = 'database/sqlite/spaces/app/schema.ts';
 /** What the project keeps from the CLI. The packages come from the checkout instead. */
 const KEPT = ['apps', 'contracts', 'database', 'plugins', 'services'];
 

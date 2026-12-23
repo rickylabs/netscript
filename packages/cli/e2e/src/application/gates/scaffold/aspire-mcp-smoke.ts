@@ -1,6 +1,6 @@
 import { dirname, join, resolve } from '@std/path';
 import { SCAFFOLD_VERSIONS } from '../../../../../src/kernel/constants/scaffold/scaffold-versions.ts';
-import { GATE, GATE_PHASE } from '../../../domain/cli-surface.ts';
+import { ASPIRE_RESOURCE, GATE, GATE_PHASE } from '../../../domain/cli-surface.ts';
 import type { CommandGateDefinition } from '../../../domain/gate-definition.ts';
 import { generatedAppName } from './runtime/generated-app-name.ts';
 import type {
@@ -70,7 +70,7 @@ export function createAspireMcpSmokeGate(): CommandGateDefinition {
       context.project.repoRoot,
       context.project.projectRoot,
       context.project.appHost,
-      context.request.options.database,
+      ASPIRE_RESOURCE.MAIN,
       generatedAppName(context),
       context.request.suiteId.replaceAll('.', '-'),
     ],
@@ -162,14 +162,18 @@ async function describeResources(
 }
 
 async function readSecretValues(appHostPath: string, database: string): Promise<readonly string[]> {
-  const path = join(dirname(appHostPath), '.data', 'aspire-secrets', `${database}.password`);
-  try {
-    const value = (await Deno.readTextFile(path)).trim();
-    return value ? [value] : [];
-  } catch (error) {
-    if (error instanceof Deno.errors.NotFound) return [];
-    throw error;
+  const secretsDir = join(dirname(appHostPath), '.data', 'aspire-secrets');
+  const values: string[] = [];
+  for (const filename of [`${database}.password`, `${database}-runtime.password`]) {
+    try {
+      const value = (await Deno.readTextFile(join(secretsDir, filename))).trim();
+      if (value) values.push(value);
+    } catch (error) {
+      if (error instanceof Deno.errors.NotFound) continue;
+      throw error;
+    }
   }
+  return values;
 }
 
 async function persistEvidence(
