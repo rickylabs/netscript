@@ -280,7 +280,7 @@ test('a press while a theme opens reaches the button below the picture', async (
     )
   );
   const terminal = themes.locator('[value=terminal]');
-  const presses = await terminal.evaluateHandle((button) => {
+  const presses = await terminal.evaluateHandle((button: HTMLElement) => {
     const keys: boolean[] = [];
     button.addEventListener('click', ({ ctrlKey }) => keys.push(ctrlKey));
     return keys;
