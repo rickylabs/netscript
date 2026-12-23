@@ -12,7 +12,7 @@
 | --- | --- | --- |
 | App CPUs / DB CPUs | `1` app CPU / `4` DB CPUs | `1` app CPU / `1` DB CPU (DinD container) |
 | Client topology | 8 tenants over full HTTP service + load generator | 8 tenants via in-process Drizzle client + Garnet RESP2 |
-| Conditioning & warmup | 60 s saturation + 4 × 30 s warmup windows | 4 s conditioning + 2 × 3 s unthrottled warmup windows |
+| Conditioning & warmup | 60 s saturation + 4 × 30 s warmup windows | 4 s conditioning + 4 × 2 s unthrottled warmup windows |
 | Measured duration | 60 s saturation + 60 s steady at 50 RPS | 2 s saturation + 4 s steady at 50 RPS |
 | Warmup drift cap | 15% | 15% |
 | Workload / dataset hashes | Private `W0_PRIVATE` workload & dataset digests | In-repo `fixtures/guarded-workload.ts` & `dataset-seed.sql` digests |

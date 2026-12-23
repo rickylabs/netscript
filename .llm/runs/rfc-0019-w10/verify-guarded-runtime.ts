@@ -641,7 +641,7 @@ export async function runLiveGuardedVerification(
     pgImageRef = 'postgres:18-alpine',
     garnetImageRef = 'ghcr.io/microsoft/garnet:2.2.14',
     clients = 8,
-    warmupSeconds = 3,
+    warmupSeconds = 2,
     durationSeconds = 4,
     maxWarmupDriftPct = 15,
   } = options;
@@ -787,7 +787,7 @@ export async function runLiveGuardedVerification(
           `--cache=${cacheMode}`,
           `--clients=${clients}`,
           `--warmup-seconds=${warmupSeconds}`,
-          `--warmup-windows=2`,
+          `--warmup-windows=4`,
           `--duration-seconds=${durationSeconds}`,
           `--max-warmup-drift-pct=${maxWarmupDriftPct}`,
         ];
@@ -816,7 +816,7 @@ export async function runLiveGuardedVerification(
           `--cache=${cacheMode}`,
           `--clients=${clients}`,
           `--warmup-seconds=${warmupSeconds}`,
-          `--warmup-windows=2`,
+          `--warmup-windows=4`,
           `--duration-seconds=${durationSeconds}`,
           `--max-warmup-drift-pct=${maxWarmupDriftPct}`,
         ]);
@@ -853,7 +853,7 @@ export async function runLiveGuardedVerification(
         window: 'full',
         steadyRps: 50,
         warmupSeconds,
-        warmupWindows: 2,
+        warmupWindows: 4,
         durationSeconds,
         maxWarmupDriftPct,
         policy: Object.freeze({
@@ -926,13 +926,13 @@ export async function runLiveGuardedVerification(
       baselineComparison = Object.freeze({
         compared: false as const,
         reason:
-          'W0_PRIVATE is set, but neither --baseline-cold-manifest nor --baseline-warm-manifest was supplied. Note also that this DinD smoke candidate (1 DB CPU, in-process Drizzle client, 4s conditioning + 2x3s warmup, 4s steady) does not share the W0 private HTTP benchmark controls (4 DB CPUs, 60s conditioning + 4x30s warmup, 60s steady/saturation, private W0 workload/dataset hashes) and requires a matched W0-protocol rerun on Drizzle 1.0.0 GA.',
+          'W0_PRIVATE is set, but neither --baseline-cold-manifest nor --baseline-warm-manifest was supplied. Note also that this DinD smoke candidate (1 DB CPU, in-process Drizzle client, 4s conditioning + 4x2s warmup, 4s steady) does not share the W0 private HTTP benchmark controls (4 DB CPUs, 60s conditioning + 4x30s warmup, 60s steady/saturation, private W0 workload/dataset hashes) and requires a matched W0-protocol rerun on Drizzle 1.0.0 GA.',
       });
     } else {
       baselineComparison = Object.freeze({
         compared: false as const,
         reason:
-          'W0_PRIVATE baseline store is not mounted and drizzle-orm is pre-GA (1.0.0-rc.6). Additionally, this DinD smoke candidate (1 DB CPU, in-process Drizzle client, 4s conditioning + 2x3s warmup, 4s steady) does not share W0 private HTTP benchmark controls (4 DB CPUs, 60s conditioning + 4x30s warmup, 60s steady/saturation, private W0 workload/dataset hashes); final W0 parity requires running the matched W0 private workload against Drizzle 1.0.0 GA.',
+          'W0_PRIVATE baseline store is not mounted and drizzle-orm is pre-GA (1.0.0-rc.6). Additionally, this DinD smoke candidate (1 DB CPU, in-process Drizzle client, 4s conditioning + 4x2s warmup, 4s steady) does not share W0 private HTTP benchmark controls (4 DB CPUs, 60s conditioning + 4x30s warmup, 60s steady/saturation, private W0 workload/dataset hashes); final W0 parity requires running the matched W0 private workload against Drizzle 1.0.0 GA.',
       });
     }
 

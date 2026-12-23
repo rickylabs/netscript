@@ -297,7 +297,12 @@ function createMemoryCacheStore(): CacheStore {
       });
     },
     set(key: CacheKey, value: unknown, options?: { expireIn?: number }) {
-      entries.set(keyToString(key), {
+      const k = keyToString(key);
+      if (!entries.has(k) && entries.size >= 1024) {
+        const oldest = entries.keys().next().value;
+        if (oldest !== undefined) entries.delete(oldest);
+      }
+      entries.set(k, {
         key,
         value,
         expiresAt: options?.expireIn ? Date.now() + options.expireIn : undefined,
@@ -834,17 +839,20 @@ async function runGuardedRun(args: readonly string[]): Promise<void> {
     // 4s V8 JIT/pool conditioning before measuring unthrottled warmup stability windows.
     await runSaturationWindow(4);
 
-    // Measure `warmupWindows` consecutive UNTHROTTLED saturation windows so `warmupDriftPct`
-    // is a genuine falsifiable stability metric (not paced to a constant rate).
+    // Measure `warmupWindows` consecutive UNTHROTTLED saturation windows and compare
+    // first-half vs second-half mean throughput (matching W0's half-split drift formula).
     const warmupThroughputs: number[] = [];
     for (let w = 0; w < warmupWindows; w++) {
       warmupThroughputs.push(await runSaturationWindow(warmupSeconds));
     }
 
-    const wFirst = warmupThroughputs[0] ?? 1;
-    const wLast = warmupThroughputs.at(-1) ?? 1;
+    const half = Math.max(1, Math.floor(warmupThroughputs.length / 2));
+    const firstHalfMean = warmupThroughputs.slice(0, half).reduce((a, b) => a + b, 0) / half;
+    const secondHalfSlice = warmupThroughputs.slice(half);
+    const secondHalfMean = secondHalfSlice.reduce((a, b) => a + b, 0) /
+      Math.max(1, secondHalfSlice.length);
     const warmupDriftPct = Number(
-      ((Math.abs(wLast - wFirst) / Math.max(wFirst, 1)) * 100).toFixed(3),
+      ((Math.abs(secondHalfMean - firstHalfMean) / Math.max(firstHalfMean, 1)) * 100).toFixed(3),
     );
 
     // Steady-state measurement window at 50 scheduled RPS for nearest-rank p99 latency & drops.
