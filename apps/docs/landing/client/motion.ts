@@ -22,8 +22,8 @@ export function whenNarrowChanges(run: () => void): void {
 /** Run once, when a share of the element is on the screen. A tall element needs less of it. */
 export function whenSeen(element: Element, run: () => void, share = .3): void {
   const height = Math.max(1, element.getBoundingClientRect().height);
-  const observer = new IntersectionObserver(([entry]) => {
-    if (!entry.isIntersecting) return;
+  const observer = new IntersectionObserver((entries) => {
+    if (!hasArrived(entries)) return;
     observer.disconnect();
     run();
   }, { threshold: Math.min(share, innerHeight * .4 / height) });
@@ -32,12 +32,20 @@ export function whenSeen(element: Element, run: () => void, share = .3): void {
 
 /** Run once, shortly before the element comes onto the screen. */
 export function whenNear(element: Element, run: () => void): void {
-  const observer = new IntersectionObserver(([entry]) => {
-    if (!entry.isIntersecting) return;
+  const observer = new IntersectionObserver((entries) => {
+    if (!hasArrived(entries)) return;
     observer.disconnect();
     run();
   }, { rootMargin: '900px 0px' });
   observer.observe(element);
+}
+
+/**
+ * A busy browser tells in one call that an element was not on the screen and that it is now. So
+ * the first entry alone does not count.
+ */
+function hasArrived(entries: readonly IntersectionObserverEntry[]): boolean {
+  return entries.some(({ isIntersecting }) => isIntersecting);
 }
 
 export type Pause = (ms: number) => Promise<void>;

@@ -191,8 +191,8 @@ export function startSystem(net: HTMLElement): void {
   bar.to(simulation.stage);
   new ResizeObserver(fit).observe(host);
   void document.fonts.ready.then(fit);
-  new IntersectionObserver(([entry]) => {
-    isVisible = entry.isIntersecting;
+  new IntersectionObserver((entries) => {
+    isVisible = entries.at(-1)!.isIntersecting;
     if (isVisible) wake();
   }).observe(host);
 
