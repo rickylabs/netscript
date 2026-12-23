@@ -65,7 +65,7 @@ export function start(section: HTMLElement): void {
     log.write();
     picture.update();
     news.textContent = log.isStreamUp ? LIVE_NEWS.written : LIVE_NEWS.kept;
-    if (log.isStreamUp) timer ??= setTimeout(deliver, FIRST_WRITE_MS);
+    if (log.isStreamUp) timer ??= setTimeout(deliver, calm.matches ? 0 : FIRST_WRITE_MS);
   });
   stream.addEventListener('click', switchStream);
 

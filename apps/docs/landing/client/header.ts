@@ -13,6 +13,7 @@ export function connectHeader(): void {
   const openMenu = (open: boolean) => {
     bar.toggleAttribute('data-open', open);
     menu.ariaExpanded = `${open}`;
+    if (narrow.matches) where.ariaExpanded = `${open}`;
     menu.firstElementChild!.toggleAttribute('data-on', open);
   };
   const openChapters = (open: boolean) => {
@@ -26,7 +27,7 @@ export function connectHeader(): void {
   menu.addEventListener('click', () => openMenu(!bar.hasAttribute('data-open')));
   where.addEventListener('click', () => {
     // On a phone the chapters stand in the menu.
-    if (narrow.matches) openMenu(true);
+    if (narrow.matches) openMenu(!bar.hasAttribute('data-open'));
     else openChapters(!bar.hasAttribute('data-toc'));
   });
   chapters.addEventListener('click', close);
@@ -36,7 +37,8 @@ export function connectHeader(): void {
   });
   bar.addEventListener('keydown', ({ key }) => {
     if (key !== 'Escape') return;
-    const opener = bar.hasAttribute('data-toc') ? where : menu;
+    const opener = bar.hasAttribute('data-toc') ? where : bar.hasAttribute('data-open') && menu;
+    if (!opener) return;
     close();
     opener.focus();
   });

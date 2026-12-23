@@ -1,6 +1,7 @@
 /** What is included: a cell of the comparison shows the answers of both frameworks. */
 import { type Comparison, FIRST_ANSWER, levelOf, longOrigin } from '../../data/included.ts';
-import { byId, narrow, whenNarrowChanges } from '../motion.ts';
+import { readFile } from '../files.ts';
+import { narrow, whenNarrowChanges } from '../motion.ts';
 import { textMark } from '../text-mark.ts';
 
 /** A cell: the index of its feature and of its framework. */
@@ -20,9 +21,7 @@ const STEPS: Readonly<Record<string, readonly [down: number, right: number]>> = 
 const wrap = (index: number, length: number) => (index + length) % length;
 
 export async function start(section: HTMLElement): Promise<void> {
-  const { base } = byId('main').dataset;
-  const response = await fetch(`${base}landing-files/comparison.json`);
-  const { features, frameworks }: Comparison = await response.json();
+  const { features, frameworks } = await readFile<Comparison>('comparison.json');
 
   const figure = section.querySelector<HTMLElement>('.matrix')!;
   const table = figure.querySelector('table')!;

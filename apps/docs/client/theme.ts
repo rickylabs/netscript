@@ -36,8 +36,9 @@ export function chooseScheme(next: 'light' | 'dark' | 'system'): Promise<void> {
   return show();
 }
 
-async function show(): Promise<void> {
-  const dark = choice === 'system' ? systemDark.matches : choice === 'dark';
+async function show(
+  dark = choice === 'system' ? systemDark.matches : choice === 'dark',
+): Promise<void> {
   root.dataset.scheme = dark ? 'dark' : 'light';
   await Promise.all(listeners.map((listener) => listener(dark)));
 }
@@ -45,10 +46,8 @@ async function show(): Promise<void> {
 document.querySelector('[data-theme-button]')?.addEventListener('click', () => {
   void chooseScheme(isDark() ? 'light' : 'dark');
 });
-systemDark.addEventListener('change', show);
+systemDark.addEventListener('change', () => void show());
 // Paper is always light.
-addEventListener('beforeprint', () => {
-  root.dataset.scheme = 'light';
-});
-addEventListener('afterprint', show);
+addEventListener('beforeprint', () => void show(false));
+addEventListener('afterprint', () => void show());
 void show();

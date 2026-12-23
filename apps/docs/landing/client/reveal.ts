@@ -1,8 +1,11 @@
 /** A change of a whole document: the new picture opens as a circle from the place of the click. */
 import { calm } from './motion.ts';
 
-/** The page does not wait longer than this for a font. */
+/** The page does not wait longer than this for a font, or for the sheet that names it. */
 const FONT_LIMIT_MS = 400;
+const SHEET_LIMIT_MS = 4000;
+
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export interface CircleOptions {
   /** Where the circle starts, in pixels of the window of the document. */
@@ -42,8 +45,13 @@ export function isOnScreen(frame: Element): boolean {
 /** A theme can bring its own font. The document asks for it when a text needs it. */
 export async function fontsLoaded(page: Document): Promise<void> {
   page.documentElement.getBoundingClientRect();
-  await Promise.race([
-    page.fonts.ready,
-    new Promise((resolve) => setTimeout(resolve, FONT_LIMIT_MS)),
-  ]);
+  await Promise.race([page.fonts.ready, wait(FONT_LIMIT_MS)]);
+}
+
+/** A sheet that loads is there, or it has failed. The page goes on in both cases. */
+export async function sheetSettled(link: HTMLLinkElement): Promise<void> {
+  const events = ['load', 'error'].map((type) =>
+    new Promise((resolve) => link.addEventListener(type, resolve, { once: true }))
+  );
+  await Promise.race([...events, wait(SHEET_LIMIT_MS)]);
 }

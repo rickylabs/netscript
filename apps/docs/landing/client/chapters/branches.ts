@@ -54,8 +54,8 @@ export function branches(
     for (const result of figure.querySelectorAll<HTMLElement>('[data-to]')) {
       const name = result.dataset.to!;
       const line = lineOf(name);
-      if (!line || !result.offsetParent) continue;
-      const text = [...line.querySelector('.tx')!.getClientRects()].at(-1)!;
+      const text = line && [...line.querySelector('.tx')!.getClientRects()].at(-1);
+      if (!line || !text || !result.offsetParent) continue;
       const end = result.getBoundingClientRect();
       let stem = stems.get(line);
       if (!stem) {

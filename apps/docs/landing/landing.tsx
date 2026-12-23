@@ -22,12 +22,6 @@ import { Start } from './sections/start.tsx';
 import { Trace } from './sections/trace.tsx';
 import { Why } from './sections/why.tsx';
 
-export const TITLE =
-  'NetScript, a TypeScript framework for full-stack web apps and distributed systems';
-export const HEADLINE = 'A TypeScript framework for full-stack web apps and distributed systems.';
-export const DESCRIPTION =
-  'Pages, APIs, background jobs and AI agents in one project on Deno, Fresh and Preact.';
-
 export function Landing(): JSX.Element {
   return (
     <>

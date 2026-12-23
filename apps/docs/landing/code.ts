@@ -28,6 +28,12 @@ export function readRegion(source: string, name: string): Region {
   return { text: found[1], offset: source.slice(0, found.index).split('\n').length };
 }
 
+/** The names that a line has at its end. */
+function keysOf(line: string): string[] {
+  const found = KEYS.exec(line);
+  return found ? (found[1] ?? found[2]).trim().split(' ') : [];
+}
+
 /** Colour the region of a file and mark its names. The lines of `names` count in the file. */
 export function readLines(
   source: string,
@@ -41,12 +47,12 @@ export function readLines(
   return region.text.split('\n').map((raw, index, all) => {
     const found = KEYS.exec(raw);
     const text = found ? raw.slice(0, found.index) : raw;
-    let keys = found ? (found[1] ?? found[2]).trim().split(' ') : open ? [open] : [];
+    let keys = found ? keysOf(raw) : open ? [open] : [];
     const end = keys.find((key) => key.startsWith(END))?.slice(END.length);
     if (end) {
       keys = [end];
       open = '';
-    } else if (found && all.slice(index + 1).some((next) => next.endsWith(`@${END}${keys[0]}`))) {
+    } else if (all.slice(index + 1).some((next) => keysOf(next).includes(END + keys[0]))) {
       open = keys[0];
     }
     const line = index + region.offset;
@@ -98,7 +104,8 @@ export function keptRanges(text: string): [from: number, to: number][] {
   for (let index = 0; index < text.length; index++) {
     const char = text[index];
     if (quote) {
-      if (char === quote) quote = '';
+      if (char === '\\') index++;
+      else if (char === quote) quote = '';
     } else if (`'"\``.includes(char)) quote = char;
     else if ('([{'.includes(char)) open.push(index);
     else if (')]}'.includes(char) && open.length > 0) {

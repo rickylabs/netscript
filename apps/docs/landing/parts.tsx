@@ -101,6 +101,7 @@ export function Code({ sample, steps, notes, beside, fold }: CodeProps): JSX.Ele
     numbers.set(line, index + 1);
   });
   const folded = fold ? lines.findIndex(({ keys }) => keys.includes(fold)) : lines.length;
+  if (folded < 0) throw new Error(`No line of ${sample} has the name "${fold}".`);
   return (
     <pre
       class='code'

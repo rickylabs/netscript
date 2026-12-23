@@ -117,9 +117,10 @@ export function startSystem(net: HTMLElement): void {
   const partOf = (target: EventTarget | null) =>
     (target as Element).closest<HTMLButtonElement>('button[data-id]');
 
-  host.addEventListener('click', ({ target }) => {
+  host.addEventListener('click', ({ target, detail }) => {
     const id = partOf(target)?.dataset.id as PartId | undefined;
-    if (!id || wasDragged) return;
+    // A click with the keys has no count, and it never ends a drag.
+    if (!id || (wasDragged && detail > 0)) return;
     isOnTour = false;
     const [route, answer] = ANSWERS[originalOf(id)]!;
     text.textContent = answer;

@@ -65,7 +65,8 @@ export function scale(bar: HTMLElement, { choose, drag }: ScaleEvents): Scale {
   let moved = false;
   bar.addEventListener('click', (event) => {
     const stop = (event.target as Element).closest('button');
-    if (stop && !moved) choose(stops.indexOf(stop), true);
+    // A click with the keys has no count, and it never ends a drag.
+    if (stop && !(moved && event.detail > 0)) choose(stops.indexOf(stop), true);
   });
   bar.addEventListener('keydown', (event) => {
     const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key];

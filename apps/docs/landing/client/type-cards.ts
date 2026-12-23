@@ -4,6 +4,7 @@
  */
 import type { CodePiece, TypeCard } from '../model.ts';
 import { pieceClass } from '../syntax.ts';
+import { readJson } from './files.ts';
 
 const NAME = '[data-type]';
 const CODE = 'pre.code';
@@ -36,11 +37,12 @@ export function connectTypeCards(address: string): void {
   document.body.append(card);
 
   // The file is large, so the page gets it when a visitor comes near the code.
-  let types: Promise<TypeCard[]> | undefined;
+  let types: Promise<readonly TypeCard[]> | undefined;
+  // Without the file a name has no card, and the next one asks for it again.
   const load = () =>
-    types ??= fetch(address).then((response) => {
-      if (!response.ok) throw new Error(`The types did not load: ${response.status}.`);
-      return response.json();
+    types ??= readJson<readonly TypeCard[]>(address).catch(() => {
+      types = undefined;
+      return [];
     });
   let shown: HTMLElement | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -60,7 +62,7 @@ export function connectTypeCards(address: string): void {
     hide();
     shown = name;
     name.dataset.on = '';
-    const type = (await load().catch(() => []))[Number(name.dataset.type)];
+    const type = (await load())[Number(name.dataset.type)];
     // The visitor may have gone on to the next name.
     if (shown !== name) return;
     if (!type) return hide();
@@ -130,7 +132,7 @@ export function connectTypeCards(address: string): void {
   addEventListener('pointerover', ({ target, pointerType }) => {
     if (pointerType !== 'mouse' || !(target instanceof Element)) return;
     clearTimeout(timer);
-    if (target.closest(CODE)) load().catch(() => {});
+    if (target.closest(CODE)) void load();
     const name = nameAt(target);
     if (name) timer = setTimeout(show, shown ? 60 : 160, name);
     else if (shown && !card.contains(target)) timer = setTimeout(hide, 160);
@@ -145,7 +147,9 @@ export function connectTypeCards(address: string): void {
     const block = event.target instanceof Element && event.target.closest(CODE);
     const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
     if (!block || !step || event.altKey || event.ctrlKey || event.metaKey) return;
-    const names = [...block.querySelectorAll<HTMLElement>(NAME)];
+    // A phone folds some lines of a long sample.
+    const names = [...block.querySelectorAll<HTMLElement>(NAME)]
+      .filter((name) => name.getClientRects().length > 0);
     const current = shown ? names.indexOf(shown) : -1;
     const next = names[current >= 0 ? current + step : step > 0 ? 0 : names.length - 1];
     if (!next) return;

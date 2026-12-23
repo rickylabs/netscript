@@ -94,7 +94,8 @@ async function checkSamples(): Promise<CheckedSamples> {
     encode(JSON.stringify(surface)),
     await Deno.readFile(new URL(import.meta.url)),
     await Deno.readFile(join(APP_ROOT, 'landing/code.ts')),
-    encode(JSON.stringify(PROVIDERS)),
+    await Deno.readFile(join(APP_ROOT, 'landing/data/sign-in.ts')),
+    await Deno.readFile(join(APP_ROOT, 'deno.json')),
     await Deno.readFile(join(REPO_ROOT, 'deno.lock')),
     ...(await Promise.all([
       hashFiles(join(APP_ROOT, 'landing/samples'), sources),
@@ -230,6 +231,7 @@ async function renameField(
   for (const name of RENAMED) {
     const { region } = samples.find((sample) => sample.name === name)!;
     for (const { range: { start, end }, code, message } of await readErrors(server, name)) {
+      if (end.line !== start.line) throw new Error(`An error in ${name} has more than one line.`);
       errors.push({
         sample: name,
         line: start.line - region!.offset,

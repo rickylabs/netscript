@@ -8,6 +8,7 @@ import {
 } from '../../data/sign-in.ts';
 import { choiceMark, dotBefore } from '../choice-mark.ts';
 import { connectTabs, press } from '../controls.ts';
+import { calm } from '../motion.ts';
 
 export function start(section: HTMLElement): void {
   const text = section.querySelector('.words__text')!;
@@ -79,6 +80,7 @@ function startPrincipal(figure: HTMLElement): void {
         if (field.textContent === value) continue;
         field.textContent = value;
         field.toggleAttribute('data-none', !values[index]);
+        if (calm.matches) continue;
         field.getAnimations().forEach((animation) => animation.cancel());
         field.animate({ opacity: [0, 1] }, { duration: 300, easing: 'ease-out' });
       }

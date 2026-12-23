@@ -19,9 +19,11 @@ function startWindow(figure: HTMLElement): void {
   const open = figure.querySelector<HTMLButtonElement>('.desktop__open')!;
   const text = figure.querySelector<HTMLElement>('.desktop__text')!;
 
+  let starting: ReturnType<typeof setTimeout> | undefined;
   function restart(ready: () => void): void {
+    clearTimeout(starting);
     app.toggleAttribute('data-off', true);
-    setTimeout(() => {
+    starting = setTimeout(() => {
       ready();
       app.removeAttribute('data-off');
     }, calm.matches ? 0 : RESTART_MS);
@@ -45,6 +47,7 @@ function startWindow(figure: HTMLElement): void {
 
   const actions: Readonly<Record<string, (button: HTMLButtonElement) => void>> = {
     hide() {
+      clearTimeout(starting);
       app.toggleAttribute('data-hidden', true);
       open.hidden = false;
       open.focus({ preventScroll: true });

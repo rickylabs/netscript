@@ -1,6 +1,7 @@
 /** The search of the MCP server for a function. It has every function with a description. */
 import type { FunctionEntry } from '../../data/agents.ts';
-import { byId, whenNear } from '../motion.ts';
+import { readFile } from '../files.ts';
+import { whenNear } from '../motion.ts';
 import { textMark } from '../text-mark.ts';
 import { type Indexed, indexFunctions, searchFunctions, wordsOf } from './search.ts';
 
@@ -40,10 +41,7 @@ export function startFinder(figure: HTMLElement): void {
     });
   }
   whenNear(figure, async () => {
-    const { base } = byId('main').dataset;
-    const answer = await fetch(`${base}landing-files/functions.json`);
-    if (!answer.ok) return;
-    entries = indexFunctions(await answer.json());
+    entries = indexFunctions(await readFile<readonly FunctionEntry[]>('functions.json'));
     show();
   });
   show();

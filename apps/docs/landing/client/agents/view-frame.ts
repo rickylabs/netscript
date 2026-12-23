@@ -8,6 +8,7 @@ import {
 } from '../../../../../tools/docs-site/fresh-ui/catalog.ts';
 import { onScheme } from '../../../client/theme.ts';
 import type { ThemeId } from '../../data/themes.ts';
+import { readJson } from '../files.ts';
 import { whenNear } from '../motion.ts';
 import { fontsLoaded, isOnScreen, openAsCircle } from '../reveal.ts';
 import { onThemePick, pickedTheme } from '../theme-choice.ts';
@@ -35,13 +36,7 @@ export class ViewFrame {
   constructor(frame: HTMLIFrameElement, connect: (page: Document) => void) {
     this.#frame = frame;
     whenNear(frame, () => {
-      frame.addEventListener('load', async () => {
-        await this.#setTheme(pickedTheme());
-        this.#ready = true;
-        this.#update();
-        connect(this.#page);
-        frame.toggleAttribute('data-on', true);
-      }, { once: true });
+      frame.addEventListener('load', () => void this.#start(connect), { once: true });
       frame.src = frame.dataset.src!;
     });
     onThemePick((theme) => {
@@ -64,6 +59,19 @@ export class ViewFrame {
     void openAsCircle(this.#page, () => this.#update(), { at });
   }
 
+  async #start(connect: (page: Document) => void): Promise<void> {
+    // The reader can pick another theme before the files of the first one are there.
+    let theme: ThemeId;
+    do {
+      theme = pickedTheme();
+      await this.#setTheme(theme);
+    } while (theme !== pickedTheme());
+    this.#ready = true;
+    this.#update();
+    connect(this.#page);
+    this.#frame.toggleAttribute('data-on', true);
+  }
+
   get #page(): Document {
     return this.#frame.contentDocument!;
   }
@@ -81,16 +89,16 @@ export class ViewFrame {
     this.#page.documentElement.dataset.scheme = this.#dark ? 'dark' : 'light';
   }
 
+  /** Show a theme, unless the reader has picked another one by the time its files are there. */
   async #setTheme(theme: ThemeId): Promise<void> {
     const [{ presets }, ...sheets] = await Promise.all([
-      this.#loadPresets(),
+      readJson<PresetCatalog>(this.#address('fresh-ui/presets.json')),
       this.#loadSheet(`fonts/themes/${theme}.css`),
       this.#loadSheet(`fresh-ui/presets/${theme}.css`),
     ]);
-    // The reader can pick another theme before the files of this one are there.
-    if (theme !== pickedTheme()) return sheets.forEach((sheet) => sheet.remove());
     const { id, style, language, flavor, density } = presets.find(({ id }) => id === theme)!;
     const apply = async () => {
+      if (theme !== pickedTheme()) return sheets.forEach((sheet) => sheet.remove());
       for (const sheet of this.#sheets) sheet.remove();
       for (const sheet of sheets) sheet.media = 'all';
       this.#sheets = sheets;
@@ -109,10 +117,6 @@ export class ViewFrame {
     await openAsCircle(this.#page, apply, { at: [innerWidth / 2, 0] });
   }
 
-  async #loadPresets(): Promise<PresetCatalog> {
-    return await (await fetch(this.#address('fresh-ui/presets.json'))).json();
-  }
-
   /** Load a sheet without using it. The change of the theme then takes no time. */
   #loadSheet(path: string): Promise<HTMLLinkElement> {
     const sheet = this.#page.createElement('link');
@@ -120,7 +124,10 @@ export class ViewFrame {
     sheet.media = 'not all';
     return new Promise((resolve, reject) => {
       sheet.onload = () => resolve(sheet);
-      sheet.onerror = () => reject(new Error(`Cannot load ${path}.`));
+      sheet.onerror = () => {
+        sheet.remove();
+        reject(new Error(`${path} did not load.`));
+      };
       sheet.href = this.#address(path);
       this.#page.querySelector('#after-theme')!.before(sheet);
     });

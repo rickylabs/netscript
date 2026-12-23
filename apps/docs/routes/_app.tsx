@@ -1,6 +1,6 @@
 import type { ComponentType, VNode } from 'preact';
 import { Layout } from '../components/layout.tsx';
-import { DESCRIPTION, HEADLINE, TITLE } from '../landing/landing.tsx';
+import { DESCRIPTION, HEADLINE, TITLE } from '../landing/page.ts';
 import { findManifestPage, logicalPage, site } from '../site.ts';
 import { resolveDocsUrl } from '../../../tools/docs-site/url-resolver.ts';
 import theme from '../theme.json' with { type: 'json' };

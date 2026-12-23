@@ -98,3 +98,13 @@ Deno.test('a race has one dot for each group of requests, and the first stack fi
   assertEquals(count(rival.rate), Math.round(rival.rate / grid.requests));
   assert(Math.ceil(count(first.rate) / 3) * grid.pitch <= 1000.01);
 });
+
+Deno.test('the radar says where another stack is ahead', () => {
+  const describe = (rival: string) =>
+    drawChart('radar', 900, measurements, { rival, percentile: P99 }).label;
+  for (const { name, memory } of others) {
+    const ahead = `NetScript is ahead of ${name} on every axis`;
+    const isLighter = memory < first.memory;
+    assert(describe(name).endsWith(isLighter ? `${ahead} except memory.` : `${ahead}.`), name);
+  }
+});

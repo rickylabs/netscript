@@ -58,8 +58,13 @@ function loadChapters(): void {
     if (!chapter) return;
     waiting.delete(section);
     observer.unobserve(section);
-    await (await chapter()).start(section);
-    section.dataset.ready = '';
+    try {
+      await (await chapter()).start(section);
+      section.dataset.ready = '';
+    } catch (error) {
+      // The other chapters still start.
+      console.error(error);
+    }
   };
   const observer = new IntersectionObserver((entries) => {
     for (const { isIntersecting, target } of entries) {

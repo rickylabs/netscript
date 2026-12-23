@@ -74,7 +74,7 @@ function renderExpress(source: string, file: string): string {
   );
   if (errors.length > 0) throw new Error(`${file} does not render: ${JSON.stringify(errors)}`);
   // The settings of the charts are for the browser, and nothing runs in this document.
-  return html.replace(/<script[^>]*>.*?<\/script>/g, '');
+  return html.replace(/<script\b[^>]*>.*?<\/script\s*>/gis, '');
 }
 
 function writePage(css: string, views: string): string {

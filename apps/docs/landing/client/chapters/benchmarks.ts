@@ -17,15 +17,14 @@ import { type Picked, SMALL } from '../benchmarks/drawing.ts';
 import { percentileAt } from '../benchmarks/percentiles.ts';
 import { dots, gridFor } from '../benchmarks/race.ts';
 import { press } from '../controls.ts';
+import { readFile } from '../files.ts';
 import { byId, calm, clamp, narrow, whenSeen } from '../motion.ts';
 import { textMark } from '../text-mark.ts';
 
 const SECOND_MS = 1000;
 
 export async function start(section: HTMLElement): Promise<void> {
-  const { base } = byId('main').dataset;
-  const response = await fetch(`${base}landing-files/benchmarks.json`);
-  const data: Measurements = await response.json();
+  const data = await readFile<Measurements>('benchmarks.json');
 
   let picked: Picked = { rival: FIRST_RIVAL, percentile: P99 };
   const charts = [...section.querySelectorAll<SVGSVGElement>('[data-chart]')].map((svg) =>

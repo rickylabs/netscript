@@ -42,6 +42,15 @@ function axesOf({ stacks }: Measurements): Axis[] {
   ];
 }
 
+/** On which axes NetScript is ahead of the other stack, in words. */
+function describe(axes: readonly Axis[], us: Stack, rival: Stack): string {
+  const behind = axes.filter((axis) => axis.share(us) < axis.share(rival)).map(({ name }) => name);
+  const except = behind.length > 0
+    ? ` except ${new Intl.ListFormat('en').format(behind).toLowerCase()}`
+    : '';
+  return `${us.name} is ahead of ${rival.name} on every axis${except}.`;
+}
+
 export const radar: Chart = (data, { width, small }, { rival }) => {
   const height = small ? 350 : 420;
   const [cx, cy] = [width / 2, height / 2];
@@ -71,7 +80,8 @@ export const radar: Chart = (data, { width, small }, { rival }) => {
   });
   return {
     height,
-    label: `Radar of requests, response times and memory. ${US} is outside ${rival}.`,
+    label: 'Radar of requests, response times and memory. ' +
+      describe(axes, us, findStack(data, rival)),
     body: [1, .75, .5, .25].map((share) => path(share === 1 ? 'axis' : 'grid', shape(() => share)))
       .join('') +
       axes.map((_, index) => path('grid', polyline([[cx, cy], place(index, 1)]))).join('') +

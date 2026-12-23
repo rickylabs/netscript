@@ -5,7 +5,7 @@
 import { onScheme } from '../../client/theme.ts';
 import { fromPreview } from '../../../../tools/docs-site/fresh-ui/preview-message.ts';
 import { clamp } from './motion.ts';
-import { fontsLoaded, isOnScreen, openAsCircle } from './reveal.ts';
+import { fontsLoaded, isOnScreen, openAsCircle, sheetSettled } from './reveal.ts';
 
 /** How large the screen is drawn, and how tall the window should be, in pixels of the screen. */
 export interface PreviewSize {
@@ -81,8 +81,8 @@ export class ThemePreview {
   async setTheme(theme: string, x = .5): Promise<void> {
     this.#theme = theme;
     if (!this.#ready) return;
-    // With its files in the cache a theme does not wait for the network.
-    await Promise.all(
+    // With its files in the cache a theme does not wait for the network. Without them it still works.
+    await Promise.allSettled(
       [this.#link('tokens'), this.#link('fonts')].map(({ href }) =>
         fetch(new URL(`${theme}.css`, href))
       ),
@@ -132,28 +132,31 @@ export class ThemePreview {
   }
 
   async #applyTheme(): Promise<void> {
-    const theme = this.#theme;
-    const shown = new Promise<void>((resolve) => {
-      const observer = new MutationObserver(() => {
-        if (this.#root.dataset.preset !== theme) return;
-        observer.disconnect();
-        resolve();
-      });
-      observer.observe(this.#root, { attributeFilter: ['data-preset'] });
-    });
-    this.#send({ theme });
-    await shown;
+    this.#send({ theme: this.#theme });
+    await this.#themeShown();
     this.#fit(this.#height);
     await this.#fontsLoaded();
     this.#fit(this.#height);
   }
 
+  /** The frame has the picked theme, also when the reader picks another one on the way. */
+  #themeShown(): Promise<void> {
+    return new Promise((resolve) => {
+      const check = () => {
+        if (this.#root.dataset.preset !== this.#theme) return;
+        observer.disconnect();
+        resolve();
+      };
+      const observer = new MutationObserver(check);
+      observer.observe(this.#root, { attributeFilter: ['data-preset'] });
+      check();
+    });
+  }
+
   /** A theme can bring its own font, which changes the rows once it is there. */
   async #fontsLoaded(): Promise<void> {
     const link = this.#link('fonts');
-    if (link.sheet?.href !== link.href) {
-      await new Promise((resolve) => link.addEventListener('load', resolve, { once: true }));
-    }
+    if (link.sheet?.href !== link.href) await sheetSettled(link);
     await fontsLoaded(this.#document);
   }
 

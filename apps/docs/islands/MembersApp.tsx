@@ -271,7 +271,7 @@ function SignIns({ attributes }: { attributes: ZoneAttributes }): JSX.Element {
       <b class='no'>3</b>
       <p class='z-t'>
         <span>
-          Sign-ins<span class='z-days'>{' '}in 14 days</span>
+          Sign-ins <span class='z-days'>in 14 days</span>
         </span>
         <span class='num'>{`${SIGN_INS[day ?? LAST_DAY]}${when}`}</span>
       </p>
@@ -375,10 +375,8 @@ function Invitations({ attributes, request }: {
     ];
     setInvitations(add('Sending'));
     field.value = '';
-    setTimeout(() => {
-      setInvitations(add('Now'));
-      call();
-    }, calm.matches ? 0 : 520);
+    call();
+    setTimeout(() => setInvitations(add('Now')), calm.matches ? 0 : 520);
   }
 
   return (
