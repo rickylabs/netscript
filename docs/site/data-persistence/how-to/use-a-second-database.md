@@ -9,13 +9,17 @@ oldUrl: /how-to/use-a-second-database/
 
 # Use a second database
 
-This recipe adds a second SQL target, such as a MySQL, SQL Server, Turso, SQLite, or isolated
-PostgreSQL database, alongside the workspace's primary `main` target. Each target keeps its own
-Drizzle spaces directory, SQL migration ledger, and `database/registry.ts` binding.
+This recipe adds a second SQL target, such as a MySQL, SQL Server, Turso, SQLite, or second
+PostgreSQL instance, alongside the workspace's primary `main` target.
 
 The default scaffold composes application and plugin Drizzle spaces into one primary target (`main`,
-see [Migrate the database](/data-persistence/how-to/database-migration/)). A second target maintains
-an independent migration history and never merges into the primary target's spaces.
+see [Migrate the database](/data-persistence/how-to/database-migration/)). Adding a different SQL
+engine with `netscript db add <engine>` scaffolds a separate per-engine directory
+(`database/<engine>/`) with its own Drizzle spaces, migration ledger, and `drizzle.config.ts`.
+Adding a second target of the **same** engine (for example a second PostgreSQL container via
+`netscript db add postgres --name analytics`) registers a separate Aspire container and
+`NetScript.Databases.<name>` entry while sharing `database/<engine>/`; place isolated tables for
+that target in a dedicated space or connect it directly with `@netscript/database-drizzle-postgres`.
 
 `netscript db add <engine>` supports all five engines (`postgres`, `mysql`, `mssql`, `sqlite`, and
 `turso`). Container engines (`postgres`, `mysql`, `mssql`) run as Aspire resources (`addPostgres`,
@@ -72,8 +76,11 @@ to the engine name.
 
 In one pass, `netscript db add`:
 
-- creates `database/<target>/` with `drizzle.config.ts`, `spaces/app/schema.ts`, `spaces/app/dto.ts`,
-  `migrations/`, and `scripts/{migrate,seed}.ts`;
+- when `<engine>` is not yet present in the workspace, creates `database/<engine>/` with
+  `drizzle.config.ts`, `spaces/app/schema.ts`, `spaces/app/dto.ts`,
+  `spaces/app/migrations/0001_init/migration.sql`, and `scripts/{migrate,seed}.ts`;
+- when `<engine>` already exists (for example adding a second `postgres` target named `analytics`),
+  reuses `database/<engine>/` without overwriting existing space files (`Created 0 database files`);
 - registers `NetScript.Databases.<target>` in `appsettings.json` without changing
   `PrimaryDatabase`;
 - updates `database/registry.ts` so services can resolve both `main` and `<target>` handles;
@@ -104,8 +111,11 @@ Open the Aspire dashboard URL printed by `aspire start` and confirm the new targ
 
 ## Step 3: Migrate and verify the second target
 
-Every `netscript db` command accepts `--db <target>` (a config key, database name, or `all`). Run
-these from the workspace root while Aspire is running:
+Pass `--db <target>` to run commands against a secondary target from the workspace root while Aspire
+is running. Multi-target fan-out (`--db all`) is supported by lifecycle operation verbs (`init`,
+`generate`, `migrate`, `deploy`, `seed`, `status`, `validate`, `resolve`, `introspect`, and
+`reset`), whereas single-target Drizzle verbs (`plan`, `check`, `push`, `pull`, `dto-emit`,
+`doctor`, `sync`, and `adopt`) run against one explicit `--db <target>` at a time:
 
 1. Initialize and apply migrations for the second target only:
 
@@ -122,20 +132,23 @@ these from the workspace root while Aspire is running:
    netscript db check --db mysql --live
    ```
 
-To run an operation across every registered target (`main` and all secondary targets):
+To fan out lifecycle commands across every registered target (`main` and all secondary targets),
+then verify each target individually:
 
 ```bash
 netscript db generate --db all
 netscript db migrate --db all
-netscript db check --db all --live
+netscript db check --db main --live
+netscript db check --db mysql --live
 ```
 
-Each target keeps its own migration directory and lock. Running `netscript db migrate --db mysql`
-never alters `main`, and migrating `main` never alters `mysql`.
+Each engine keeps its own `database/<engine>/` directory and distributed lock. Running
+`netscript db migrate --db mysql` never alters `main`, and migrating `main` never alters `mysql`.
 
 > [!IMPORTANT]
 > Omitting `--db` resolves to `PrimaryDatabase` (`main`). Pass `--db <target>` when targeting a
-> secondary database, or `--db all` to fan out across every registered target.
+> secondary database, and reserve `--db all` for multi-target lifecycle commands (`generate`,
+> `migrate`, `deploy`, `seed`, `status`).
 
 ## Step 4: Query both targets from application code
 
@@ -275,9 +288,9 @@ Because NetScript does not wrap the driver, the application owns:
 
 ## Production notes
 
-- **Distinct target workspaces:** Each datasource has its own `database/<target>/` directory,
-  `drizzle.config.ts`, and migration ledger. Run `netscript db migrate --db <target>` and
-  `netscript db check --db <target> --live` per target.
+- **Distinct engine directories:** Each distinct SQL engine keeps its own `database/<engine>/`
+  directory, `drizzle.config.ts`, and per-space `migrations/` ledger. Run
+  `netscript db migrate --db <target>` and `netscript db check --db <target> --live` per target.
 - **Explicit handle scope:** Keep imports scoped to each target's composed handle (`database/registry.ts`
   or a dedicated service module) so queries never hit the wrong datasource.
 - **Health checks:** Register each datasource's `DbHealthPort` separately with `healthChecks.database`

@@ -241,28 +241,39 @@ NetScript replaces Prisma 7 with Drizzle ORM v1 and Drizzle Kit v1 across all fi
 runtime, `DatabaseAdapter`, `@netscript/prisma-adapter-mysql`, or Prisma client codegen survives
 into the Drizzle release.
 
-### 1. Adopt an existing 0.0.x Prisma workspace
+### 1. Adopt an existing 0.0.x PostgreSQL Prisma workspace
 
-Run the one-shot adoption command from the workspace root before upgrading dependencies:
+Run the one-shot PostgreSQL adoption command from the workspace root before upgrading dependencies:
 
 ```bash
 netscript db adopt --dry-run
 netscript db adopt
 ```
 
-`netscript db adopt` parses your existing `.prisma` models and migration history, emits Drizzle
-TypeScript spaces under `database/<engine>/spaces/app/schema.ts`, generates the browser-safe DTO
-barrel at `spaces/app/dto.ts`, registers `NetScript.Databases.main` (`PrimaryDatabase: "main"`,
-`DataPath: ".data/main"`) in `appsettings.json`, and reconciles existing migration history without
-dropping production tables. After adoption, verify schema parity with
-`netscript db check --db main --live` and `netscript db doctor`.
+`netscript db adopt` targets PostgreSQL workspaces (`database/postgres/`). When existing `.prisma`
+models are present, it parses those models and migration history, writes the converted Drizzle
+space to `database/postgres/spaces/public/{schema.ts,dto.ts,space.ts}` (with `adoptPublic: true`),
+removes the legacy `.prisma` schema files, updates `appsettings.json` (`AutoMigrate`, `AutoSeed`,
+`RoleScoped`, removing `prisma-studio`), and reconciles existing migration history without dropping
+production tables. Existing target names and data paths are preserved (for example `postgres` and
+`.data/postgres` on adopted 0.0.x workspaces).
+
+After adoption:
+
+1. Update `@database/dto` and `@database/zod` in root `deno.json` and `contracts/deno.json` to
+   point to `./database/postgres/spaces/public/dto.ts` (`db adopt` does not rewrite legacy
+   `@database/zod` import-map entries automatically).
+2. Verify schema parity against your preserved target key (for example `postgres`):
+   `netscript db check --db postgres --live` and `netscript db doctor --db postgres`.
 
 ### 2. Update schema, DTO, and type imports
 
-- **`@database/zod` to `@database/dto`:** Both aliases now resolve to
-  `database/<engine>/spaces/app/dto.ts`. Prefer `@database/dto` in new contracts and generate CRUD
-  schemas with `crudSchemas`, `wireCodec`, and `cursorPage` from `@netscript/database-drizzle/dto`
-  (returning `{ idSchema, entitySchema, createSchema, updateSchema }`).
+- **`@database/zod` to `@database/dto`:** Newly scaffolded workspaces map both aliases to
+  `database/<engine>/spaces/app/dto.ts` (adopted PostgreSQL workspaces map them to
+  `database/postgres/spaces/public/dto.ts`). Prefer `@database/dto` in new contracts and generate
+  CRUD schemas with `crudSchemas`, `wireCodec`, and `cursorPage` from
+  `@netscript/database-drizzle/dto` (returning
+  `{ idSchema, entitySchema, createSchema, updateSchema }`).
 - **`Decimal` columns return strings:** Prisma's `Decimal` object wrapper is removed. Drizzle
   `numeric` / `decimal` columns return exact decimal strings (`string`); parse or format them at the
   service or UI boundary with `wireCodec({ amount: { kind: 'decimal', precision: 12, scale: 2 } })`.
@@ -289,9 +300,10 @@ dropping production tables. After adoption, verify schema parity with
 - **Custom plugins:** Replace `.withDbSchemas(...)` and `.withMigrations(...)` with
   `DatabaseSpaceContribution` (`./database/{postgres,mysql,mssql,sqlite}`) and run
   `netscript plugin db emit --verify` before publishing to JSR.
-- **Primary target name `main`:** New and adopted workspaces name the primary Aspire database
-  resource `main` (`.data/main`). Update scripts and CI checks from `aspire wait postgres` to
-  `aspire wait main`.
+- **Primary target name `main` on new scaffolds:** Newly scaffolded workspaces name the primary
+  Aspire database resource `main` (`.data/main`), so scripts targeting new workspaces use
+  `aspire wait main`. Adopted 0.0.x workspaces retain their existing target key (typically
+  `postgres`) unless you rename the key in `appsettings.json`.
 
 See [Database & Drizzle](/data-persistence/database/),
 [MSSQL and database engines](/data-persistence/mssql-and-engines/),

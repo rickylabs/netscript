@@ -8,11 +8,11 @@ next: { label: "4 · Provision job", href: "/tutorials/workspace/04-provision-jo
 
 # Workspace data
 
-In this chapter you give the workspace a **second, isolated database** with its own Drizzle spaces,
-migration ledger, and composed handle, separate from the primary `main` Postgres target. One
-`netscript db add` scaffolds the datasource and joins it to the Aspire graph; after one
-generate-and-migrate pass you query the workspace tables directly through Drizzle with zero client
-codegen.
+In this chapter you give the workspace a **second, isolated PostgreSQL container target**
+(`workspace`) alongside the primary `main` Postgres target. One `netscript db add` registers the
+second target and joins its container to the Aspire graph; after defining your Drizzle tables and
+running one generate-and-migrate pass against `--db workspace`, you query the workspace database
+directly through Drizzle with zero client codegen.
 
 {{ comp.learningPath({ steps: [
   { label: "1 · Scaffold", href: "/tutorials/workspace/01-scaffold/" },
@@ -25,10 +25,10 @@ codegen.
 
 ## What you will build
 
-A second Postgres datasource named `workspace`, scaffolded by `netscript db add`, with `workspaces`
-and `members` Drizzle tables, its own migration ledger, and its own composed handle. At the end you
-query workspace records through `@netscript/database-drizzle-postgres` independently of the primary
-`main` target and the KV-backed auth sessions.
+A second Postgres datasource named `workspace`, registered by `netscript db add`, with `workspaces`
+and `members` Drizzle tables migrated into the isolated `workspace` container and queried through
+its own composed `@netscript/database-drizzle-postgres` handle, independently of the primary
+`main` database and the KV-backed auth sessions.
 
 ## Before you begin
 
@@ -48,28 +48,28 @@ If you only need a new <em>table</em>, add a model to the primary schema instead
 datasource on purpose, to keep workspace records separate from auth.
 {{ /comp }}
 
-## Step 1 — Scaffold the second database
+## Step 1 — Register the second PostgreSQL target
 
 From the workspace root, run `netscript db add <engine>`. The `--name` flag sets the **config key**
-the datasource is registered under. Use `workspace` so it doesn't collide with the primary
-`postgres`:
+the datasource is registered under. Use `workspace` so it doesn't collide with `main`:
 
 ```sh
-# Add a second Postgres for workspace records. Registered under
-# NetScript.Databases.workspace, scaffolded into database/workspace/.
+# Add a second Postgres container registered under NetScript.Databases.workspace.
 netscript db add postgres --name workspace
 ```
 
-`db add` does four things in one pass:
+`db add` does three things in one pass:
 
-- scaffolds a workspace at `database/workspace/` with its own `spaces/app/schema.ts`,
-  `spaces/app/dto.ts`, `drizzle.config.ts`, `migrations/`, and `scripts/`;
-- registers the datasource in `appsettings.json` under `NetScript.Databases.workspace`;
-- adds it to `database/registry.ts` and the workspace;
-- regenerates the Aspire config so the new container joins the resource graph.
+- registers the second Postgres container in `appsettings.json` under
+  `NetScript.Databases.workspace` (reusing the existing `database/postgres/` workspace directory
+  because `postgres` is already scaffolded, so it prints `Created 0 database files`);
+- updates `database/registry.ts` so both `main` and `workspace` targets are registered;
+- regenerates the Aspire helpers so the new `workspace` container joins the resource graph.
 
-It does **not** run a migration: `spaces/app/schema.ts` ships a starter space and you generate and
-apply the migration yourself in Step 4.
+It does **not** run a migration yet: you add the workspace tables to
+`database/postgres/spaces/app/schema.ts` in Step 3 and migrate `--db workspace` in Step 4. (If you
+add a different engine such as `mysql` or `mssql`, `db add` scaffolds a separate
+`database/<engine>/` directory.)
 
 {{ comp callout { type: "note", title: "The engine is swappable" } }}
 <code>db add</code> also accepts <code>mysql</code>, <code>mssql</code>, <code>sqlite</code>, and
@@ -97,11 +97,12 @@ migration in Step 4 has nothing to reach.
 
 ## Step 3 — Define the workspace Drizzle tables
 
-Edit the second datasource's Drizzle space. A `workspaces` row is a team; a `members` row links a
-signed-in user, by their auth `subject`, to a workspace:
+Edit `database/postgres/spaces/app/schema.ts` to add the `workspaces` and `members` tables. A
+`workspaces` row is a team; a `members` row links a signed-in user, by their auth `subject`, to a
+workspace:
 
 ```ts
-// database/workspace/spaces/app/schema.ts
+// database/postgres/spaces/app/schema.ts
 import { pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { defineDbSpace } from '@netscript/database-drizzle';
 
@@ -126,7 +127,7 @@ export const members = pgTable(
   (table) => [uniqueIndex('members_workspace_subject_uidx').on(table.workspaceId, table.subject)],
 );
 
-export const workspaceSpace = defineDbSpace('app', {
+export const appSpace = defineDbSpace('app', {
   schema: { workspaces, members },
 });
 ```
@@ -136,20 +137,19 @@ for a signed-in user. A member is "this auth identity, in this workspace".
 
 ## Step 4 — Generate and apply migrations for the second datasource
 
-Every `netscript db` operation takes a `--db <target>` flag, where the target is a config key, a
-database name or `all`. Point each command at the `workspace` datasource, from the workspace root,
-with `aspire start` up:
+Point each command at the `workspace` target with `--db workspace` from the workspace root while
+`aspire start` is running:
 
 {{ comp.tabbedCode({ tabs: [
   {
     label: "1 · generate",
     lang: "sh",
-    code: "# Generate the Drizzle Kit v1 SQL migration for the SECOND datasource only.\nnetscript db generate --db workspace"
+    code: "# Generate the Drizzle Kit v1 SQL migration under database/postgres/spaces/app/migrations/.\nnetscript db generate --db workspace"
   },
   {
     label: "2 · migrate",
     lang: "sh",
-    code: "# Apply pending migrations under PostgreSQL's advisory lock.\nnetscript db migrate --db workspace"
+    code: "# Apply pending migrations to the workspace container under PostgreSQL's advisory lock.\nnetscript db migrate --db workspace"
   },
   {
     label: "3 · status",
@@ -158,14 +158,14 @@ with `aspire start` up:
   }
 ] }) }}
 
-Each datasource keeps its **own** Drizzle spaces and migration ledger. Migrating `--db workspace`
-never touches the primary `main` Postgres or the KV-backed auth sessions. Each database migration
-targets its selected datasource.
+Migrating `--db workspace` applies migrations to the isolated `workspace` Postgres container and
+never mutates data in the primary `main` Postgres container or the KV-backed auth sessions.
 
 {{ comp callout { type: "note", title: "Omitting --db targets the primary" } }}
 A <code>db</code> command without <code>--db</code> runs against the <strong>primary</strong>
 target (<code>main</code>). Pass <code>--db workspace</code> for the second one, or
-<code>--db all</code> to run against every registered datasource.
+<code>--db all</code> on multi-target lifecycle commands (<code>generate</code>,
+<code>migrate</code>, <code>status</code>) to run across every registered datasource.
 {{ /comp }}
 
 ## Step 5 — Query the workspace handle
@@ -182,18 +182,18 @@ import {
   postgres,
 } from '@netscript/database-drizzle-postgres';
 import {
-  workspaceSpace,
+  appSpace,
   workspaces,
-} from '../../database/workspace/spaces/app/schema.ts';
+} from '../../../database/postgres/spaces/app/schema.ts';
 
 const workspaceDef = defineAppDatabase({
   target: postgres({ connection: fromAspire('workspace') }),
-  space: workspaceSpace,
+  space: appSpace,
 });
 
 export const workspaceDb = await workspaceDef.connect();
 
-// Fully typed off the workspace Drizzle space — separate from the primary `main` target.
+// Fully typed off the Drizzle space, bound to the isolated `workspace` Postgres container.
 const teams = await workspaceDb.spaces.app.execute((db) =>
   db.select().from(workspaces).limit(20)
 );
@@ -203,7 +203,7 @@ console.log(teams.length);
 {{ comp callout { type: "warning", title: "Bind the right target" } }}
 The primary target resolves via <code>fromAspire('main')</code> and the workspace target via
 <code>fromAspire('workspace')</code>. Crossing the targets queries the wrong database. After
-editing <code>database/workspace/spaces/app/schema.ts</code>, run
+editing <code>database/postgres/spaces/app/schema.ts</code>, run
 <code>netscript db generate --db workspace</code> and
 <code>netscript db migrate --db workspace</code> to keep SQL tables in step with your TypeScript
 types.
@@ -232,9 +232,9 @@ netscript db check --db workspace --live
 `db status --db workspace` reports the datasource migrated and in sync, and `db check --live`
 confirms the live schema matches `spaces/app/schema.ts`.
 
-- [ ] `netscript db add postgres --name workspace` scaffolded `database/workspace/`.
+- [ ] `netscript db add postgres --name workspace` registered `NetScript.Databases.workspace`.
 - [ ] The `workspace` resource is green in the Aspire dashboard.
-- [ ] `database/workspace/spaces/app/schema.ts` defines `workspaces` and `members`.
+- [ ] `database/postgres/spaces/app/schema.ts` defines `workspaces` and `members`.
 - [ ] `netscript db status --db workspace` reports migrated and in sync.
 - [ ] `netscript db check --db workspace --live` passes with zero drift.
 

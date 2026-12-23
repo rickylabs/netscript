@@ -92,10 +92,10 @@ my-app/
 │   ├── registry.ts                        # [generated] composed Drizzle database handles
 │   └── postgres/
 │       ├── drizzle.config.ts              # [owned] Drizzle Kit v1 migration config
-│       ├── migrations/                    # [generated history] SQL migrations (0001_init.sql); review and commit
 │       └── spaces/
 │           ├── app/schema.ts              # [owned] Drizzle persistence tables
-│           └── app/dto.ts                 # [owned] browser-safe Zod DTO barrel (@database/dto, @database/zod)
+│           ├── app/dto.ts                 # [owned] browser-safe Zod DTO barrel (@database/dto, @database/zod)
+│           └── app/migrations/            # [generated history] SQL migrations (0001_init/migration.sql); review and commit
 ├── plugins/                               # [CLI-managed] installed capability workspaces
 ├── tests/                                 # [owned] workspace-level integration test suite
 ├── aspire/
@@ -178,7 +178,8 @@ deno task check
 
 This order is required for an Aspire-managed database. If the AppHost is stopped, a `db` command
 fails fast instead of rebuilding the resource graph. The scaffold registers the primary target as
-`main` with `AutoMigrate: "on-start"` and a shipped `0001_init` migration.
+`main` with `AutoMigrate: "on-start"` and a shipped
+`database/postgres/spaces/app/migrations/0001_init/migration.sql` migration.
 
 - `db init` initializes or verifies the initial Drizzle migration ledger for `main`.
 - `db generate` runs Drizzle Kit v1 to emit versioned SQL migrations and snapshot metadata from any

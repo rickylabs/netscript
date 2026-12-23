@@ -122,7 +122,7 @@ netscript db seed               # optional: seed development data
 ```
 
 Outside Aspire, for example in an isolated CI container, point these commands at your own database
-with `POSTGRES_URI` or `DATABASE_URL`; see
+with `ConnectionStrings__main` (or `MAIN_URI` / `DATABASE_URL`); see
 {{ comp.xref({ key: "howto:database-migration", text: "Migrate the database" }) }}.
 
 ## Step 5 — Use the dashboard

@@ -5,17 +5,21 @@
  *
  * Modes:
  * - `--mode=setup`: provisions 3-principal RLS roles (`migration_owner`, `tenant_runtime`,
- *   `replication_reader`, `netscript_app_tenant`), applies `dataset-seed.sql`, creates MV
- *   watermark table, and verifies `verifyRlsPrincipals`.
- * - `--mode=guarded-run`: executes 2 warmup windows + steady 50 RPS + ceiling burst under
- *   full guarded policy (`rls: true, hooks: true, views: true, sdkCaching: true, otel: 'sanitized'`).
- * - `--mode=cdc-conformance`: proves failing-sink LSN hold, disconnect/reconnect zero-loss
- *   replay, ack-gated Durable Streams fan-out, Garnet cache invalidation, coalesced MV refresh
- *   under concurrent multi-tenant readers, and `bindCdcStreamProxy` authorization + revocation.
+ *   `replication_reader`, `netscript_app_tenant`), applies `dataset-seed.sql` (8 tenants x 16 rows),
+ *   creates MV watermark table, and verifies `verifyRlsPrincipals`.
+ * - `--mode=guarded-run`: executes 2 unthrottled saturation warmup windows + steady 50 RPS +
+ *   ceiling burst across 8 tenants under full guarded policy (`rls: true, hooks: true,
+ *   views: true, sdkCaching: true, otel: 'sanitized'`). In BOTH `cold` and `warm` modes,
+ *   every request runs a guarded 16-row `security_invoker=true` view query under forced RLS,
+ *   synchronous hooks, and sanitized OTel alongside the Garnet-fenced per-tenant header cache.
+ * - `--mode=cdc-conformance`: proves failing-sink LSN hold, ungraceful `pg_terminate_backend`
+ *   server disconnect + reconnect zero-loss replay, falsifiable PostgreSQL durable side-effect
+ *   deduplication (`bench.cdc_durable_log`), ack-gated Durable Streams fan-out, Garnet cache
+ *   invalidation, coalesced MV refresh under concurrent multi-tenant readers, and
+ *   `bindCdcStreamProxy` authorization + revocation.
  */
 
 import { ROOT_CONTEXT, type SpanKind, type SpanStatusCode } from 'npm:@opentelemetry/api@^1.10.0';
-import { eq } from 'npm:drizzle-orm@1.0.0-rc.6';
 import { integer, pgSchema, primaryKey, text } from 'npm:drizzle-orm@1.0.0-rc.6/pg-core';
 import { createPool } from 'npm:drizzle-orm@1.0.0-rc.6/postgres';
 import { defineStreamEndpoint } from '@netscript/contracts/streams';
@@ -57,6 +61,19 @@ import { CacheOutcomes, CacheTiers } from '@netscript/telemetry/attributes';
 // Schema & View declarations (views: true, rls: true)
 // ---------------------------------------------------------------------------
 
+const TENANTS = [
+  'tenant_1',
+  'tenant_2',
+  'tenant_3',
+  'tenant_4',
+  'tenant_5',
+  'tenant_6',
+  'tenant_7',
+  'tenant_8',
+] as const;
+
+type TenantId = (typeof TENANTS)[number];
+
 const benchSchema = pgSchema('bench');
 
 const ordersTable = benchSchema.table(
@@ -69,6 +86,16 @@ const ordersTable = benchSchema.table(
     secret: text('secret').notNull(),
   },
   (t) => [primaryKey({ columns: [t.tenantId, t.id] }), tenantIsolation(t, { type: 'text' })],
+);
+
+const tenantHeadersTable = benchSchema.table(
+  'tenant_headers',
+  {
+    ...tenantColumn({ type: 'text' }),
+    displayName: text('display_name').notNull(),
+    tier: text('tier').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.tenantId] }), tenantIsolation(t, { type: 'text' })],
 );
 
 const activeOrdersView = benchSchema.view('active_orders_v', {
@@ -361,6 +388,17 @@ async function queryRows<R = Record<string, unknown>>(
   }
 }
 
+async function readPostgresMajor(url: string): Promise<number> {
+  const rows = await queryRows<{ server_version_num: string }>(url, 'SHOW server_version_num');
+  const num = Number.parseInt(rows[0]?.server_version_num ?? '0', 10);
+  if (!Number.isFinite(num) || num <= 0) {
+    throw new Error(
+      `Invalid PostgreSQL server_version_num: ${String(rows[0]?.server_version_num)}`,
+    );
+  }
+  return Math.floor(num / 10_000);
+}
+
 function readPeakRssBytes(): number {
   let rss = Deno.memoryUsage().rss;
   try {
@@ -470,6 +508,13 @@ function createSanitizedTelemetryHarness() {
     database: 'netscript_w10',
     operations: [
       {
+        name: 'bench.tenant_headers.get',
+        space: 'bench',
+        namespace: 'bench',
+        collection: 'tenant_headers',
+        operation: 'SELECT',
+      },
+      {
         name: 'bench.active_orders.list',
         space: 'bench',
         namespace: 'bench',
@@ -515,7 +560,7 @@ async function runSetup(): Promise<void> {
   });
   await execStatements(adminUrl, provisioningSql);
 
-  // 2. Apply pinned deterministic dataset-seed.sql.
+  // 2. Apply pinned deterministic dataset-seed.sql (8 tenants x 16 rows).
   const seedStatements = splitSqlStatements(seedSql);
   await execStatements(adminUrl, seedStatements);
 
@@ -534,7 +579,10 @@ async function runSetup(): Promise<void> {
       const report = await verifyRlsPrincipals(conn, {
         target: 'main',
         tenantRuntimeRole: 'tenant_runtime',
-        rlsTables: [{ schema: 'bench', table: 'orders' }],
+        rlsTables: [
+          { schema: 'bench', table: 'orders' },
+          { schema: 'bench', table: 'tenant_headers' },
+        ],
         views: [{ schema: 'bench', view: 'active_orders_v' }],
         crossTenantMaterializedViews: [{ schema: 'bench', view: 'tenant_order_totals_mv' }],
       });
@@ -561,7 +609,7 @@ async function runGuardedRun(args: readonly string[]): Promise<void> {
   const warmupSeconds = Number.parseInt(parseFlag(args, 'warmup-seconds') ?? '2', 10);
   const warmupWindows = Number.parseInt(parseFlag(args, 'warmup-windows') ?? '2', 10);
   const durationSeconds = Number.parseInt(parseFlag(args, 'duration-seconds') ?? '4', 10);
-  const maxWarmupDriftPct = Number.parseFloat(parseFlag(args, 'max-warmup-drift-pct') ?? '35');
+  const maxWarmupDriftPct = Number.parseFloat(parseFlag(args, 'max-warmup-drift-pct') ?? '15');
   const steadyRps = 50 as const;
 
   const runtimeUrl = Deno.env.get('W10_RUNTIME_URL')!;
@@ -573,8 +621,11 @@ async function runGuardedRun(args: readonly string[]): Promise<void> {
   const appImage = Deno.env.get('W10_APP_IMAGE') ?? `sha256:${'a'.repeat(64)}`;
   const pgImage = Deno.env.get('W10_PG_IMAGE') ?? `sha256:${'b'.repeat(64)}`;
 
+  // Dynamically measure live PostgreSQL major version (never hardcoded).
+  const postgresMajor = await readPostgresMajor(runtimeUrl);
+
   const benchSpace = defineDbSpace('bench', {
-    schema: { ordersTable, activeOrdersView },
+    schema: { ordersTable, tenantHeadersTable, activeOrdersView },
     views: [activeOrdersViewDescriptor, tenantTotalsMvDescriptor],
     rls: { enabled: true },
   });
@@ -607,7 +658,7 @@ async function runGuardedRun(args: readonly string[]): Promise<void> {
     {
       target: 'main',
       space: 'bench',
-      entity: 'active_orders_v',
+      entity: 'tenant_headers',
       scope: 'tenant',
       softTtlMs: cacheMode === 'warm' ? 60_000 : 0,
       staleWhileRevalidateMs: cacheMode === 'warm' ? 60_000 : 0,
@@ -619,9 +670,9 @@ async function runGuardedRun(args: readonly string[]): Promise<void> {
     generationStore,
     cacheQuery,
   });
-  const singleflight = createSingleflight({
-    softTtlMs: cacheMode === 'warm' ? 60_000 : 0,
-  });
+  // Singleflight coalesces concurrent header cache misses only (softTtlMs: 0 so Garnet generation
+  // checks and the guarded view query run on EVERY request in both cold and warm modes).
+  const headerSingleflight = createSingleflight({ softTtlMs: 0 });
 
   let crossTenantReads = 0;
   let errors = 0;
@@ -629,64 +680,99 @@ async function runGuardedRun(args: readonly string[]): Promise<void> {
   let opSeq = 0;
   let peakRssBytes = readPeakRssBytes();
 
-  const executeGuardedOp = async (tenantId: 'tenant_a' | 'tenant_b'): Promise<number> => {
+  const executeGuardedOp = async (tenantId: TenantId): Promise<number> => {
     const seq = ++opSeq;
     const started = performance.now();
     try {
-      const queryKey = cacheMode === 'warm' ? ['active', 'open'] : ['active', 'open', String(seq)];
-      const sfKey = `${tenantId}:${queryKey.join(':')}`;
-      const rows = await singleflight.do(sfKey, () =>
+      // 1. Per-tenant header read through Garnet-fenced SDK CacheCoordinator + singleflight.
+      //    In `warm` mode, Garnet generation + CacheQuery serves the cached header;
+      //    in `cold` mode, unique queryKey forces a guarded RLS header load from PG 18.
+      const headerQueryKey = cacheMode === 'warm' ? ['header'] : ['header', String(seq)];
+      const sfKey = `${tenantId}:${headerQueryKey.join(':')}`;
+      const header = await headerSingleflight.do(sfKey, () =>
         coordinator.read({
           target: 'main',
           space: 'bench',
-          entity: 'active_orders_v',
+          entity: 'tenant_headers',
           tenantId,
-          queryKey,
+          queryKey: headerQueryKey,
           loader: async () => {
             hooks.query('beforeQuery', {
               target: 'main',
               space: 'bench',
               operation: 'SELECT',
-              collection: 'active_orders_v',
-              hasWhere: true,
-              limit: 20,
+              collection: 'tenant_headers',
+              hasWhere: false,
+              limit: 1,
             });
             const qStart = performance.now();
-            const result = await telemetry.observe(
-              'bench.active_orders.list',
+            const rows = await telemetry.observe(
+              'bench.tenant_headers.get',
               { rlsActive: true, txDepth: 1, parent: ROOT_CONTEXT },
               () =>
                 withDbExecutionContext({ tenantId }, () =>
                   db.spaces.bench.execute(async (drizzleDb) =>
-                    await drizzleDb
-                      .select()
-                      .from(activeOrdersView)
-                      .where(eq(activeOrdersView.status, 'open'))
+                    await drizzleDb.select().from(tenantHeadersTable).limit(1)
                   )),
             );
             hooks.query('afterQuery', {
               target: 'main',
               space: 'bench',
               operation: 'SELECT',
-              collection: 'active_orders_v',
-              hasWhere: true,
-              limit: 20,
+              collection: 'tenant_headers',
+              hasWhere: false,
+              limit: 1,
               durationMs: performance.now() - qStart,
             });
-            return result;
+            return rows[0] ?? null;
           },
         }));
 
-      if (rows.length === 0) {
+      if (!header || header.tenantId !== tenantId) {
+        if (header && header.tenantId !== tenantId) crossTenantReads += 1;
+        else errors += 1;
+      }
+
+      // 2. Live guarded 16-row view query on EVERY request (BOTH cold and warm modes) exercising
+      //    3-principal RLS, security_invoker view, synchronous hooks, and sanitized OTel!
+      hooks.query('beforeQuery', {
+        target: 'main',
+        space: 'bench',
+        operation: 'SELECT',
+        collection: 'active_orders_v',
+        hasWhere: false,
+        limit: 16,
+      });
+      const vStart = performance.now();
+      const rows = await telemetry.observe(
+        'bench.active_orders.list',
+        { rlsActive: true, txDepth: 1, parent: ROOT_CONTEXT },
+        () =>
+          withDbExecutionContext(
+            { tenantId },
+            () =>
+              db.spaces.bench.execute(async (drizzleDb) =>
+                await drizzleDb.select().from(activeOrdersView).limit(16)
+              ),
+          ),
+      );
+      hooks.query('afterQuery', {
+        target: 'main',
+        space: 'bench',
+        operation: 'SELECT',
+        collection: 'active_orders_v',
+        hasWhere: false,
+        limit: 16,
+        durationMs: performance.now() - vStart,
+      });
+
+      if (rows.length !== 16) {
         errors += 1;
       }
       for (const row of rows) {
         if (row.tenantId !== tenantId) {
           crossTenantReads += 1;
         }
-      }
-      if (cacheMode === 'cold') {
-        singleflight.forget(sfKey);
       }
     } catch {
       errors += 1;
@@ -697,44 +783,62 @@ async function runGuardedRun(args: readonly string[]): Promise<void> {
     return elapsed;
   };
 
+  const runSaturationWindow = async (seconds: number): Promise<number> => {
+    const windowStart = performance.now();
+    const windowEnd = windowStart + seconds * 1000;
+    let ops = 0;
+    await Promise.all(
+      Array.from({ length: clients }, async (_, workerIdx) => {
+        let iter = workerIdx;
+        while (performance.now() < windowEnd) {
+          const tenant = TENANTS[iter % TENANTS.length]!;
+          iter += 1;
+          await executeGuardedOp(tenant);
+          ops += 1;
+        }
+      }),
+    );
+    const elapsedSec = Math.max((performance.now() - windowStart) / 1000, 0.001);
+    return ops / elapsedSec;
+  };
+
   try {
-    // Verify tenant_runtime cannot read cross-tenant MV even under RLS context.
+    // Negative controls:
+    // (a) tenant_runtime cannot read cross-tenant MV.
     let mvDenied = false;
     try {
       await queryRows(runtimeUrl, `SELECT * FROM bench.tenant_order_totals_mv`);
     } catch {
       mvDenied = true;
     }
-    if (!mvDenied) {
-      crossTenantReads += 1;
-    }
+    if (!mvDenied) crossTenantReads += 1;
 
-    // Pre-prime cache in warm mode so both warmup windows measure warm-cache behavior.
+    // (b) unscoped tenant read without withDbExecutionContext must fail closed.
+    let unscopedDenied = false;
+    try {
+      await db.spaces.bench.execute(async (drizzleDb) =>
+        await drizzleDb.select().from(activeOrdersView).limit(1)
+      );
+    } catch {
+      unscopedDenied = true;
+    }
+    if (!unscopedDenied) errors += 1;
+
+    // Prime warm per-tenant headers across all 8 tenants before warmup conditioning.
     if (cacheMode === 'warm') {
-      await executeGuardedOp('tenant_a');
-      await executeGuardedOp('tenant_b');
+      for (const tenant of TENANTS) {
+        await executeGuardedOp(tenant);
+      }
     }
 
-    // Run 2 paced warmup windows at 50 RPS and compute drift between windows.
+    // Brief 1s JIT/pool conditioning before measuring unthrottled warmup stability windows.
+    await runSaturationWindow(1);
+
+    // Measure `warmupWindows` consecutive UNTHROTTLED saturation windows so `warmupDriftPct`
+    // is a genuine falsifiable stability metric (not paced to a constant rate).
     const warmupThroughputs: number[] = [];
     for (let w = 0; w < warmupWindows; w++) {
-      const totalOps = steadyRps * warmupSeconds;
-      const intervalMs = 1000 / steadyRps;
-      const windowStart = performance.now();
-      const pending: Promise<number>[] = [];
-      for (let i = 0; i < totalOps; i++) {
-        const due = windowStart + i * intervalMs;
-        const waitMs = due - performance.now();
-        if (waitMs > 1) await new Promise((r) => setTimeout(r, waitMs));
-        const tenant: 'tenant_a' | 'tenant_b' = i % 2 === 0 ? 'tenant_a' : 'tenant_b';
-        pending.push(executeGuardedOp(tenant));
-        if (pending.length >= clients) {
-          await Promise.all(pending.splice(0, pending.length));
-        }
-      }
-      await Promise.all(pending);
-      const elapsedSec = Math.max((performance.now() - windowStart) / 1000, 0.001);
-      warmupThroughputs.push(totalOps / elapsedSec);
+      warmupThroughputs.push(await runSaturationWindow(warmupSeconds));
     }
 
     const wFirst = warmupThroughputs[0] ?? 1;
@@ -743,7 +847,7 @@ async function runGuardedRun(args: readonly string[]): Promise<void> {
       ((Math.abs(wLast - wFirst) / Math.max(wFirst, 1)) * 100).toFixed(3),
     );
 
-    // Steady-state measurement window at 50 RPS for p99 latency.
+    // Steady-state measurement window at 50 scheduled RPS for nearest-rank p99 latency & drops.
     const steadyLatencies: number[] = [];
     const steadyOps = steadyRps * durationSeconds;
     const steadyIntervalMs = 1000 / steadyRps;
@@ -751,12 +855,20 @@ async function runGuardedRun(args: readonly string[]): Promise<void> {
     const inFlight: Promise<void>[] = [];
     for (let i = 0; i < steadyOps; i++) {
       const due = steadyStart + i * steadyIntervalMs;
-      const waitMs = due - performance.now();
-      if (waitMs > 1) await new Promise((r) => setTimeout(r, waitMs));
-      const tenant: 'tenant_a' | 'tenant_b' = i % 2 === 0 ? 'tenant_a' : 'tenant_b';
+      const now = performance.now();
+      const waitMs = due - now;
+      if (waitMs > 1) {
+        await new Promise((r) => setTimeout(r, waitMs));
+      } else if (waitMs < -1000) {
+        // Missed scheduling deadline by > 1s under overload -> count as dropped.
+        dropped += 1;
+        continue;
+      }
+      const tenant = TENANTS[i % TENANTS.length]!;
+      const scheduledAt = performance.now();
       inFlight.push(
-        executeGuardedOp(tenant).then((ms) => {
-          steadyLatencies.push(ms);
+        executeGuardedOp(tenant).then(() => {
+          steadyLatencies.push(performance.now() - scheduledAt);
         }),
       );
       if (inFlight.length >= clients) {
@@ -765,24 +877,8 @@ async function runGuardedRun(args: readonly string[]): Promise<void> {
     }
     await Promise.all(inFlight);
 
-    // Unthrottled ceiling burst across `clients` workers under 1-vCPU limit.
-    const burstDurationMs = Math.min(durationSeconds, 2) * 1000;
-    const burstEnd = performance.now() + burstDurationMs;
-    let burstOps = 0;
-    const burstStart = performance.now();
-    await Promise.all(
-      Array.from({ length: clients }, async (_, workerIdx) => {
-        let iter = workerIdx;
-        while (performance.now() < burstEnd) {
-          const tenant: 'tenant_a' | 'tenant_b' = iter % 2 === 0 ? 'tenant_a' : 'tenant_b';
-          iter += 1;
-          await executeGuardedOp(tenant);
-          burstOps += 1;
-        }
-      }),
-    );
-    const burstElapsedSec = Math.max((performance.now() - burstStart) / 1000, 0.001);
-    const ceiling = Number((burstOps / burstElapsedSec).toFixed(2));
+    // Unthrottled ceiling saturation window across `clients` workers under 1-vCPU limit.
+    const ceiling = Number((await runSaturationWindow(Math.min(durationSeconds, 2))).toFixed(2));
     const steadyP99Ms = Math.max(percentile(steadyLatencies, 99), 0.001);
     const otelAttributeViolations = getViolations();
 
@@ -793,7 +889,7 @@ async function runGuardedRun(args: readonly string[]): Promise<void> {
       dataset: datasetHash,
       clients,
       engine: 'postgres18' as const,
-      postgresMajor: 18 as const,
+      postgresMajor,
       vcpu: 1 as const,
       mode: 'guarded' as const,
       window: 'full' as const,
@@ -855,6 +951,11 @@ async function runCdcConformance(): Promise<void> {
   let proxyAuthorizedTenantA = false;
   let proxyRejectedRevokedOrForeign = false;
 
+  // Reset durable CDC audit tables for a clean conformance run.
+  await execStatements(adminUrl, [
+    `TRUNCATE TABLE bench.cdc_applied_keys, bench.cdc_durable_log`,
+  ]);
+
   // 1. Verify 3-principal RLS + view + MV catalog invariants.
   const verifyPool = createPool({ url: adminUrl, max: 1 });
   try {
@@ -863,7 +964,10 @@ async function runCdcConformance(): Promise<void> {
       const report = await verifyRlsPrincipals(conn, {
         target: 'main',
         tenantRuntimeRole: 'tenant_runtime',
-        rlsTables: [{ schema: 'bench', table: 'orders' }],
+        rlsTables: [
+          { schema: 'bench', table: 'orders' },
+          { schema: 'bench', table: 'tenant_headers' },
+        ],
         views: [{ schema: 'bench', view: 'active_orders_v' }],
         crossTenantMaterializedViews: [{ schema: 'bench', view: 'tenant_order_totals_mv' }],
       });
@@ -929,7 +1033,7 @@ async function runCdcConformance(): Promise<void> {
   const flushBefore = await readFlushLsn(ordersProj.slotName);
   await execStatements(adminUrl, [
     `INSERT INTO bench.orders (tenant_id, id, status, amount_cents, secret)
-     VALUES ('tenant_a', 'ord_cdc_fail_01', 'open', 500, 'SECRET_CDC_FAIL_01')`,
+     VALUES ('tenant_1', 'ord_cdc_fail_01', 'open', 500, 'SECRET_CDC_FAIL_01')`,
   ]);
   await failTriggered.promise;
   await new Promise((r) => setTimeout(r, 120));
@@ -941,7 +1045,8 @@ async function runCdcConformance(): Promise<void> {
     earlyWalAcknowledgements += 1;
   }
 
-  // 4. Multi-sink ack-gated fan-out: Durable Streams publisher + Garnet cache invalidation + MV refresher.
+  // 4. Multi-sink ack-gated fan-out: Durable Streams + PostgreSQL durable idempotency log +
+  //    Garnet cache invalidation + MV refresher.
   const garnetClient = await Resp2Client.connect(garnetUrl);
   const generationStore = createRedisDbCacheGenerationStore({
     client: garnetClient,
@@ -965,9 +1070,8 @@ async function runCdcConformance(): Promise<void> {
     cacheQuery,
   });
 
-  // Prime tenant_a cache BEFORE CDC commits arrive.
   const benchSpace = defineDbSpace('bench', {
-    schema: { ordersTable, activeOrdersView },
+    schema: { ordersTable, tenantHeadersTable, activeOrdersView },
     views: [activeOrdersViewDescriptor, tenantTotalsMvDescriptor],
     rls: { enabled: true },
   });
@@ -976,16 +1080,16 @@ async function runCdcConformance(): Promise<void> {
     spaces: { main: [benchSpace] },
   }).connect();
 
-  const readTenantACountCached = async (): Promise<number> => {
+  const readTenant1CountCached = async (): Promise<number> => {
     const rows = await cacheCoordinator.read({
       target: 'main',
       space: 'bench',
       entity: 'orders',
-      tenantId: 'tenant_a',
+      tenantId: 'tenant_1',
       queryKey: ['count'],
       loader: () =>
         withDbExecutionContext(
-          { tenantId: 'tenant_a' },
+          { tenantId: 'tenant_1' },
           () =>
             runtimeDb.spaces.bench.execute(async (drizzleDb) =>
               await drizzleDb.select().from(activeOrdersView)
@@ -993,34 +1097,27 @@ async function runCdcConformance(): Promise<void> {
         ),
     });
     for (const r of rows) {
-      if (r.tenantId !== 'tenant_a') crossTenantReads += 1;
+      if (r.tenantId !== 'tenant_1') crossTenantReads += 1;
     }
     return rows.length;
   };
 
-  const countBefore = await readTenantACountCached(); // primed at g:0
+  const countBefore = await readTenant1CountCached(); // primed at g:0
 
-  // Durable stream producer with idempotency dedupe tracking.
-  const durableAppliedKeys = new Set<string>();
   const deliveredOrderIds = new Set<string>();
+  const capturedCommits: CdcCommit[] = [];
   let nextReceiptId = 1;
 
   const streamPublisher = createCdcStreamPublisher({
     projection: ordersProj,
     resolveProducer: () => ({
-      upsert(_entityType, value, context) {
+      upsert(_entityType, value) {
         const id = nextReceiptId++;
-        const idKey = context?.messageId ?? `${String(value.id)}:${id}`;
         if ('secret' in value) {
           throw new Error('Secret column leaked through CDC projection');
         }
-        if (durableAppliedKeys.has(idKey)) {
-          // Idempotent dedupe — verify we never apply a duplicate durable side effect!
-        } else {
-          durableAppliedKeys.add(idKey);
-          if (typeof value.id === 'string') {
-            deliveredOrderIds.add(value.id);
-          }
+        if (typeof value.id === 'string') {
+          deliveredOrderIds.add(value.id);
         }
         return {
           id,
@@ -1051,8 +1148,8 @@ async function runCdcConformance(): Promise<void> {
     },
   });
 
-  const seenCommitEventIds = new Set<string>();
-  const durableSideEffectIds = new Set<string>();
+  // Durable PostgreSQL pool for the idempotency-guarded side-effect sink (`bench.cdc_durable_log`).
+  const effectsPool = createPool({ url: adminUrl, max: 2 });
 
   const multiSinkDeliverer = createCdcFanoutDeliverer({
     target: 'main',
@@ -1060,34 +1157,59 @@ async function runCdcConformance(): Promise<void> {
       {
         name: 'durable-streams',
         async deliver(commit: CdcCommit) {
+          capturedCommits.push(commit);
           await streamPublisher.deliver(commit);
           return { status: 'delivered' as const };
         },
       },
       {
-        name: 'garnet-cache-invalidation',
+        name: 'durable-side-effects-and-garnet-invalidation',
         async deliver(commit: CdcCommit) {
-          for (const ch of commit.changes) {
-            const payload = ch.payload as CdcProjectedChange;
-            const tenantId = String(payload.row?.tenant_id ?? payload.oldRow?.tenant_id ?? '');
-            const lsn = payload.endLsn ?? payload.commitLsn ?? '0/1';
-            const dedupeKey = makeRealtimeIdempotencyKey(payload.pk, lsn, 'bench.live');
-            if (!seenCommitEventIds.has(dedupeKey)) {
-              seenCommitEventIds.add(dedupeKey);
-              if (durableSideEffectIds.has(dedupeKey)) {
-                duplicateDurableSideEffects += 1;
+          const conn = await effectsPool.acquire();
+          try {
+            for (const ch of commit.changes) {
+              const payload = ch.payload as CdcProjectedChange;
+              const tenantId = String(payload.row?.tenant_id ?? payload.oldRow?.tenant_id ?? '');
+              const orderId = String(payload.row?.id ?? payload.oldRow?.id ?? payload.pk);
+              const lsn = payload.endLsn ?? payload.commitLsn ?? '0/1';
+              const idempotencyKey = makeRealtimeIdempotencyKey(payload.pk, lsn, 'bench.live');
+
+              // Atomic PostgreSQL idempotency guard + durable append into bench.cdc_durable_log.
+              await conn.query('BEGIN');
+              try {
+                const inserted = await conn.query(
+                  `INSERT INTO bench.cdc_applied_keys (idempotency_key)
+                   VALUES ($1)
+                   ON CONFLICT (idempotency_key) DO NOTHING
+                   RETURNING idempotency_key`,
+                  [idempotencyKey],
+                  { mode: 'object' },
+                );
+                if (inserted.rows.length === 1) {
+                  await conn.query(
+                    `INSERT INTO bench.cdc_durable_log (idempotency_key, order_id)
+                     VALUES ($1, $2)`,
+                    [idempotencyKey, orderId],
+                  );
+                }
+                await conn.query('COMMIT');
+              } catch (err) {
+                await conn.query('ROLLBACK').catch(() => {});
+                throw err;
               }
-              durableSideEffectIds.add(dedupeKey);
+
+              if (tenantId) {
+                await cacheCoordinator.applyCommit({
+                  target: 'main',
+                  space: 'bench',
+                  entity: 'orders',
+                  tenantId,
+                  watermark: lsn,
+                });
+              }
             }
-            if (tenantId) {
-              await cacheCoordinator.applyCommit({
-                target: 'main',
-                space: 'bench',
-                entity: 'orders',
-                tenantId,
-                watermark: lsn,
-              });
-            }
+          } finally {
+            effectsPool.release(conn);
           }
           return { status: 'delivered' as const };
         },
@@ -1111,6 +1233,8 @@ async function runCdcConformance(): Promise<void> {
       target: 'main',
       connection: adminUrl,
       projections: [ordersProj],
+      retryDelayMs: () => null, // exit cleanly on forced backend termination so Phase B reconnects
+      onFatalError: () => {},
     });
     const runnerA = await portA.start(
       { target: 'main', subscriptionId: ordersProj.slotName, spaceIds: ['bench'] },
@@ -1119,9 +1243,9 @@ async function runCdcConformance(): Promise<void> {
     try {
       await execStatements(adminUrl, [
         `INSERT INTO bench.orders (tenant_id, id, status, amount_cents, secret)
-         VALUES ('tenant_a', 'ord_cdc_live_01', 'open', 700, 'SECRET_CDC_LIVE_01')`,
+         VALUES ('tenant_1', 'ord_cdc_live_01', 'open', 700, 'SECRET_CDC_LIVE_01')`,
         `INSERT INTO bench.orders (tenant_id, id, status, amount_cents, secret)
-         VALUES ('tenant_b', 'ord_cdc_live_02', 'paid', 900, 'SECRET_CDC_LIVE_02')`,
+         VALUES ('tenant_2', 'ord_cdc_live_02', 'paid', 900, 'SECRET_CDC_LIVE_02')`,
       ]);
       await waitFor(
         () =>
@@ -1131,17 +1255,39 @@ async function runCdcConformance(): Promise<void> {
         (ok) => ok,
         10_000,
       );
+
+      // Phase B1: REAL ungraceful server-side disconnect via pg_terminate_backend on active slot PID!
+      const slotRows = await queryRows<{ active_pid: number | null }>(
+        adminUrl,
+        `SELECT active_pid FROM pg_catalog.pg_replication_slots WHERE slot_name = $1`,
+        [ordersProj.slotName],
+      );
+      const activePid = slotRows[0]?.active_pid;
+      if (activePid) {
+        await queryRows(adminUrl, `SELECT pg_terminate_backend($1)`, [activePid]);
+        await waitFor(
+          async () => {
+            const check = await queryRows<{ active: boolean }>(
+              adminUrl,
+              `SELECT active FROM pg_catalog.pg_replication_slots WHERE slot_name = $1`,
+              [ordersProj.slotName],
+            );
+            return check[0]?.active === false;
+          },
+          (inactive) => inactive,
+          5_000,
+        );
+      }
     } finally {
-      // Forced disconnect!
       await runnerA.stop();
     }
 
-    // Phase B: Commit rows while CDC consumer is disconnected, then reconnect!
+    // Phase B2: Commit rows while replication slot is disconnected, then reconnect!
     await execStatements(adminUrl, [
       `INSERT INTO bench.orders (tenant_id, id, status, amount_cents, secret)
-       VALUES ('tenant_a', 'ord_cdc_reconn_01', 'open', 1100, 'SECRET_CDC_RECONN_01')`,
+       VALUES ('tenant_1', 'ord_cdc_reconn_01', 'open', 1100, 'SECRET_CDC_RECONN_01')`,
       `INSERT INTO bench.orders (tenant_id, id, status, amount_cents, secret)
-       VALUES ('tenant_b', 'ord_cdc_reconn_02', 'paid', 1300, 'SECRET_CDC_RECONN_02')`,
+       VALUES ('tenant_2', 'ord_cdc_reconn_02', 'paid', 1300, 'SECRET_CDC_RECONN_02')`,
     ]);
 
     const portB = createPostgresCdcPort({
@@ -1165,6 +1311,13 @@ async function runCdcConformance(): Promise<void> {
       await runnerB.stop();
     }
 
+    // Explicit redelivery replay check: re-deliver a captured commit through the fan-out sink
+    // to prove bench.cdc_applied_keys prevents duplicate appends in bench.cdc_durable_log.
+    if (capturedCommits.length > 0) {
+      await multiSinkDeliverer.deliver(capturedCommits[0]!);
+    }
+
+    // Falsifiable SQL audit directly against PostgreSQL bench.cdc_durable_log!
     const expectedIds = [
       'ord_cdc_fail_01',
       'ord_cdc_live_01',
@@ -1172,14 +1325,30 @@ async function runCdcConformance(): Promise<void> {
       'ord_cdc_reconn_01',
       'ord_cdc_reconn_02',
     ];
+    const loggedOrderRows = await queryRows<{ order_id: string }>(
+      adminUrl,
+      `SELECT DISTINCT order_id FROM bench.cdc_durable_log`,
+    );
+    const loggedOrderSet = new Set(loggedOrderRows.map((r) => r.order_id));
     for (const id of expectedIds) {
-      if (!deliveredOrderIds.has(id)) {
+      if (!loggedOrderSet.has(id)) {
         lostCommittedEvents += 1;
       }
     }
+    const dupRows = await queryRows<{ dups: number }>(
+      adminUrl,
+      `SELECT COALESCE(SUM(cnt - 1), 0)::int4 AS dups
+       FROM (
+         SELECT idempotency_key, COUNT(*)::int4 AS cnt
+         FROM bench.cdc_durable_log
+         GROUP BY idempotency_key
+         HAVING COUNT(*) > 1
+       ) dup_groups`,
+    );
+    duplicateDurableSideEffects = Number(dupRows[0]?.dups ?? 0);
 
-    // Verify Garnet generation invalidation invalidated cached tenant_a count (no stale reads!).
-    const countAfter = await readTenantACountCached();
+    // Verify Garnet generation invalidation invalidated cached tenant_1 count (no stale reads!).
+    const countAfter = await readTenant1CountCached();
     if (countAfter < countBefore + 2) {
       stalePostInvalidationReads += 1;
     }
@@ -1187,7 +1356,7 @@ async function runCdcConformance(): Promise<void> {
     // Phase C: Concurrent MV refresh + parallel multi-tenant readers via tenant_runtime.
     await mvRefresher.markDirty('FFFFFFFF/FFFFFFFE');
     const readerTasks = Array.from({ length: 4 }, (_, idx) => {
-      const tenant: 'tenant_a' | 'tenant_b' = idx % 2 === 0 ? 'tenant_a' : 'tenant_b';
+      const tenant = TENANTS[idx % TENANTS.length]!;
       return (async () => {
         for (let iter = 0; iter < 10; iter++) {
           const rows = await withDbExecutionContext(
@@ -1239,8 +1408,8 @@ async function runCdcConformance(): Promise<void> {
       },
       authorize: ({ request }) => {
         const auth = request.headers.get('authorization');
-        if (auth === 'Bearer valid-tenant-a' && !revokedTokens.has(auth)) {
-          return { allow: true, grant: { tenantId: 'tenant_a', token: auth } };
+        if (auth === 'Bearer valid-tenant-1' && !revokedTokens.has(auth)) {
+          return { allow: true, grant: { tenantId: 'tenant_1', token: auth } };
         }
         return { allow: false, status: 403, reason: 'forbidden-or-revoked' };
       },
@@ -1252,7 +1421,7 @@ async function runCdcConformance(): Promise<void> {
     const controller = new AbortController();
     const okRes = await mount.handle(
       new Request('http://app.local/streams/bench', {
-        headers: { authorization: 'Bearer valid-tenant-a' },
+        headers: { authorization: 'Bearer valid-tenant-1' },
       }),
       {
         params: {},
@@ -1262,12 +1431,12 @@ async function runCdcConformance(): Promise<void> {
     );
     if (okRes.body) await okRes.text();
     proxyAuthorizedTenantA = okRes.status === 200 &&
-      capturedUpstreamPath === '/v1/stream/netscript/ns_bench_live/tenant%3Atenant_a%3Aorders';
+      capturedUpstreamPath === '/v1/stream/netscript/ns_bench_live/tenant%3Atenant_1%3Aorders';
 
-    revokedTokens.add('Bearer valid-tenant-a');
+    revokedTokens.add('Bearer valid-tenant-1');
     const revokedRes = await mount.handle(
       new Request('http://app.local/streams/bench', {
-        headers: { authorization: 'Bearer valid-tenant-a' },
+        headers: { authorization: 'Bearer valid-tenant-1' },
       }),
       {
         params: {},
@@ -1277,7 +1446,7 @@ async function runCdcConformance(): Promise<void> {
     );
     const foreignRes = await mount.handle(
       new Request('http://app.local/streams/bench', {
-        headers: { authorization: 'Bearer foreign-tenant-b' },
+        headers: { authorization: 'Bearer foreign-tenant-2' },
       }),
       {
         params: {},
@@ -1287,6 +1456,7 @@ async function runCdcConformance(): Promise<void> {
     );
     proxyRejectedRevokedOrForeign = revokedRes.status === 403 && foreignRes.status === 403;
   } finally {
+    await effectsPool.end();
     await mvRefresher.close();
     await runtimeDb.close();
     garnetClient.close();

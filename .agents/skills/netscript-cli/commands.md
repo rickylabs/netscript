@@ -77,7 +77,7 @@ Primary targets register as `main` in `appsettings.json` (`PrimaryDatabase: "mai
 - `netscript db resolve` — reconciles migration ledger state explicitly.
 - `netscript db introspect` — introspects the configured database schema.
 - `netscript db doctor` — diagnoses target wiring, driver availability, single-writer SQLite/Turso hazards, and PostgreSQL principal separation.
-- `netscript db studio` — opens Drizzle Studio for the target.
+- `netscript db studio` — opens PgWeb for Drizzle PostgreSQL targets (`--tool drizzle-studio` is refused fail-closed).
 
 ### Data, DTOs, Turso sync, adoption, and plugin emission
 

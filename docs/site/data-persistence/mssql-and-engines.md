@@ -77,7 +77,8 @@ export async function listInvoices(): Promise<readonly { id: number; accountCode
 
 - **Connection strings:** `mssql({ connection })` accepts URI strings, ADO.NET semicolon
   key-value strings from Aspire (`Server=...;Database=...;User Id=...;Password=...`), or
-  `fromAspire('<target>')` (parsed by `buildMssqlConnectionString` in `@netscript/database`).
+  `fromAspire('<target>')` (parsed by `normalizeMssqlConnectionString` in `@netscript/database`;
+  use `buildMssqlConnectionString` to assemble a string from parts).
 - **Views and plugins:** Define views with `mssqlView` from `drizzle-orm/mssql-core` wrapped in
   `defineView` from `@netscript/database-drizzle`. First-party `ns_auth` uses a dedicated SQL Server
   Better Auth Drizzle adapter; `ns_sagas`, `ns_workers`, and `ns_triggers` use `nvarchar(max)` with
@@ -119,7 +120,7 @@ native npm binaries. It requires no Docker container and no Aspire container res
 | Mode | Runtime requirements | Migrations (`db migrate`) | Typical use |
 | --- | --- | --- | --- |
 | `Local` | Native binding (`--allow-ffi`), `multiprocess_wal` | Local file | Single-writer local or desktop workspace |
-| `Sync` | Native binding (`--allow-ffi`) + `TURSO_SYNC_URL` | Always executed against remote primary; fails closed offline | Local-first embedded replica syncing to a remote Turso primary |
+| `Sync` | Native binding (`--allow-ffi`) + `NETSCRIPT_DB_SYNC_URL` | Always executed against remote primary; fails closed offline | Local-first embedded replica syncing to a remote Turso primary |
 | `External` | Zero FFI (`@tursodatabase/serverless`) | Remote HTTP/libSQL primary | Edge or multi-replica server workloads |
 
 Manage sync state with `netscript db sync pull`, `netscript db sync push`, and
@@ -133,9 +134,10 @@ unreachable, while DDL (`netscript db migrate`) fails closed with
   `mapSqliteError`, or `mapTursoError` to normalize driver codes into closed `DbError` values
   (`db.connection.unavailable`, `db.connection.timeout`, `db.constraint.unique`,
   `db.tx.serialization_failure`, `db.capability.unsupported`).
-- **Refused experimental drivers:** `@tursodatabase/database-wasm` and
-  `drizzle-orm/postgres/pglite` fail closed at adapter initialization due to verified upstream
-  runtime incompatibilities. Do not wire either into production targets.
+- **Refused experimental drivers:** `@tursodatabase/database-wasm` fails closed at Turso adapter
+  initialization due to verified upstream runtime incompatibilities. `pglite` is not shipped as a
+  supported NetScript adapter target and fails closed in `@netscript/auth-better-auth` with
+  `DbError('db.capability.unsupported')`. Do not wire either into production targets.
 - **Operation:** Monitor every engine identically through `DbHealthPort.checkHealth`,
   `DbTelemetryPort.snapshotMetrics`, `netscript db check --db <target> --live`,
   `netscript db doctor --db <target>`, and MCP `analyze_db_bottlenecks`.

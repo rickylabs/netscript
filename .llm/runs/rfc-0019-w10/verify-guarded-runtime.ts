@@ -360,6 +360,41 @@ export function validateCandidateManifest(
  * - Never includes baseline measurements, deltas, or ratios in return values or error text.
  * - Fails closed on any control mismatch or threshold regression.
  */
+export function resolveComparisonStatuses(
+  options: Readonly<{
+    readonly coldVerdict?: W0ComparisonVerdict;
+    readonly warmVerdict?: W0ComparisonVerdict;
+  }>,
+): Readonly<{
+  readonly overall: GuardedRuntimeReceipt['status'];
+  readonly cold: GuardedCandidateManifest['status'];
+  readonly warm: GuardedCandidateManifest['status'];
+}> {
+  const verdictToStatus = (
+    verdict: W0ComparisonVerdict | undefined,
+  ): GuardedCandidateManifest['status'] =>
+    verdict === undefined
+      ? CANDIDATE_UNMATCHED_STATUS
+      : verdict.verdict === 'PASS'
+      ? CANDIDATE_COMPARED_PASS_STATUS
+      : CANDIDATE_COMPARED_FAIL_STATUS;
+
+  const cold = verdictToStatus(options.coldVerdict);
+  const warm = verdictToStatus(options.warmVerdict);
+  const compared = [options.coldVerdict, options.warmVerdict].filter(
+    (v): v is W0ComparisonVerdict => v !== undefined,
+  );
+  const overall: GuardedRuntimeReceipt['status'] = compared.length === 0
+    ? CANDIDATE_UNMATCHED_STATUS
+    : compared.some((v) => v.verdict === 'FAIL')
+    ? CANDIDATE_COMPARED_FAIL_STATUS
+    : cold === CANDIDATE_COMPARED_PASS_STATUS && warm === CANDIDATE_COMPARED_PASS_STATUS
+    ? CANDIDATE_COMPARED_PASS_STATUS
+    : CANDIDATE_UNMATCHED_STATUS;
+
+  return Object.freeze({ overall, cold, warm });
+}
+
 export function compareAgainstW0Baseline(
   options: Readonly<{
     readonly baselineStoreDir: string;
@@ -383,6 +418,9 @@ export function compareAgainstW0Baseline(
   ) as Record<string, unknown>;
 
   const failedControls: string[] = [];
+  if (!candidateManifest.drizzleGaReady) {
+    failedControls.push('drizzleGaReady');
+  }
   for (const key of MATCHED_CONTROL_KEYS) {
     if (!isDeepStrictEqual(candidateManifest[key], baselineManifest[key])) {
       failedControls.push(key);
@@ -394,7 +432,7 @@ export function compareAgainstW0Baseline(
       verdict: 'FAIL',
       compared: true,
       cacheMode: candidateManifest.policy.cache,
-      checkedControls: Object.freeze([...MATCHED_CONTROL_KEYS]),
+      checkedControls: Object.freeze(['drizzleGaReady', ...MATCHED_CONTROL_KEYS]),
       failedControls: Object.freeze(failedControls),
       failedThresholds: Object.freeze([]),
     });
@@ -434,7 +472,7 @@ export function compareAgainstW0Baseline(
     verdict: failedThresholds.length === 0 ? 'PASS' : 'FAIL',
     compared: true,
     cacheMode: candidateManifest.policy.cache,
-    checkedControls: Object.freeze([...MATCHED_CONTROL_KEYS]),
+    checkedControls: Object.freeze(['drizzleGaReady', ...MATCHED_CONTROL_KEYS]),
     failedControls: Object.freeze([]),
     failedThresholds: Object.freeze(failedThresholds),
   });
@@ -605,7 +643,7 @@ export async function runLiveGuardedVerification(
     clients = 8,
     warmupSeconds = 2,
     durationSeconds = 4,
-    maxWarmupDriftPct = 35,
+    maxWarmupDriftPct = 15,
   } = options;
 
   const fixturesDir = join(runDir, 'fixtures');
@@ -857,16 +895,13 @@ export async function runLiveGuardedVerification(
     }
 
     // 6. Optional W0 private baseline comparison (confidential PASS/FAIL only).
-    let receiptStatus: GuardedRuntimeReceipt['status'] = CANDIDATE_UNMATCHED_STATUS;
-    let baselineComparison: GuardedRuntimeReceipt['baselineComparison'] = Object.freeze({
-      compared: false as const,
-      reason:
-        'W0_PRIVATE baseline store is not mounted in this environment; candidate receipts are labeled unmatched until compared against W0_PRIVATE on Drizzle 1.0.0 GA.',
-    });
-
     const baselineStoreDir = options.baselineStoreDir ?? Deno.env.get('W0_PRIVATE');
+    let coldVerdict: W0ComparisonVerdict | undefined;
+    let warmVerdict: W0ComparisonVerdict | undefined;
+    let baselineComparison: GuardedRuntimeReceipt['baselineComparison'];
+
     if (baselineStoreDir && (options.baselineColdManifest || options.baselineWarmManifest)) {
-      const coldVerdict = options.baselineColdManifest
+      coldVerdict = options.baselineColdManifest
         ? compareAgainstW0Baseline({
           baselineStoreDir,
           baselineManifestHash: options.baselineColdManifest,
@@ -874,7 +909,7 @@ export async function runLiveGuardedVerification(
           candidateRawRunsByHash: rawRunsByHash,
         })
         : undefined;
-      const warmVerdict = options.baselineWarmManifest
+      warmVerdict = options.baselineWarmManifest
         ? compareAgainstW0Baseline({
           baselineStoreDir,
           baselineManifestHash: options.baselineWarmManifest,
@@ -882,21 +917,31 @@ export async function runLiveGuardedVerification(
           candidateRawRunsByHash: rawRunsByHash,
         })
         : undefined;
-      const allPassed = [coldVerdict, warmVerdict]
-        .filter((v): v is W0ComparisonVerdict => v !== undefined)
-        .every((v) => v.verdict === 'PASS');
-      receiptStatus = allPassed ? CANDIDATE_COMPARED_PASS_STATUS : CANDIDATE_COMPARED_FAIL_STATUS;
       baselineComparison = Object.freeze({
         compared: true as const,
         ...(coldVerdict ? { cold: coldVerdict } : {}),
         ...(warmVerdict ? { warm: warmVerdict } : {}),
       });
+    } else if (baselineStoreDir) {
+      baselineComparison = Object.freeze({
+        compared: false as const,
+        reason:
+          'W0_PRIVATE is set, but neither --baseline-cold-manifest nor --baseline-warm-manifest was supplied. Note also that this DinD smoke candidate (1 DB CPU, in-process Drizzle client, 2x2s warmup, 4s steady) does not share the W0 private HTTP benchmark controls (4 DB CPUs, 60s conditioning + 4x30s warmup, 60s steady/saturation, private W0 workload/dataset hashes) and requires a matched W0-protocol rerun on Drizzle 1.0.0 GA.',
+      });
+    } else {
+      baselineComparison = Object.freeze({
+        compared: false as const,
+        reason:
+          'W0_PRIVATE baseline store is not mounted and drizzle-orm is pre-GA (1.0.0-rc.6). Additionally, this DinD smoke candidate (1 DB CPU, in-process Drizzle client, 2x2s warmup, 4s steady) does not share W0 private HTTP benchmark controls (4 DB CPUs, 60s conditioning + 4x30s warmup, 60s steady/saturation, private W0 workload/dataset hashes); final W0 parity requires running the matched W0 private workload against Drizzle 1.0.0 GA.',
+      });
     }
+
+    const statuses = resolveComparisonStatuses({ coldVerdict, warmVerdict });
 
     const receipt: GuardedRuntimeReceipt = Object.freeze({
       schema: 'rfc0019.w10.guarded-runtime-receipt.v1',
       generatedAt: new Date().toISOString(),
-      status: receiptStatus,
+      status: statuses.overall,
       drizzleOrmVersion,
       drizzleGaReady,
       revision,
@@ -908,8 +953,8 @@ export async function runLiveGuardedVerification(
         pgCpus: 1 as const,
       }),
       manifests: Object.freeze({
-        cold: Object.freeze({ ...manifests.cold!, status: receiptStatus }),
-        warm: Object.freeze({ ...manifests.warm!, status: receiptStatus }),
+        cold: Object.freeze({ ...manifests.cold!, status: statuses.cold }),
+        warm: Object.freeze({ ...manifests.warm!, status: statuses.warm }),
       }),
       candidateSummaries: Object.freeze({
         cold: summarizeRuns(runsByMode.cold!),
@@ -961,4 +1006,7 @@ if (import.meta.main) {
     null,
     2,
   ));
+  if (receipt.status === CANDIDATE_COMPARED_FAIL_STATUS) {
+    Deno.exitCode = 1;
+  }
 }

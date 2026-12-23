@@ -1,12 +1,17 @@
 import { assert, assertEquals, assertFalse, assertThrows } from '@std/assert';
-import { join } from '@std/path';
+import { dirname, join, resolve } from '@std/path';
 import { pinnedMain } from '../rfc-0019-w0/evidence.ts';
 import {
+  CANDIDATE_COMPARED_FAIL_STATUS,
+  CANDIDATE_COMPARED_PASS_STATUS,
   CANDIDATE_SCHEMA,
   CANDIDATE_UNMATCHED_STATUS,
   compareAgainstW0Baseline,
   type GuardedCandidateManifest,
   type GuardedRunRecord,
+  type GuardedRuntimeReceipt,
+  resolveComparisonStatuses,
+  sha256Bytes,
   sha256Text,
   validateCandidateManifest,
 } from './verify-guarded-runtime.ts';
@@ -142,6 +147,7 @@ function buildCandidate(params: {
   pgImage?: string;
   crossTenantReads?: number;
   otelAttributeViolations?: number;
+  drizzleGaReady?: boolean;
 }): {
   manifest: GuardedCandidateManifest;
   rawRunsByHash: Record<string, GuardedRunRecord>;
@@ -151,6 +157,7 @@ function buildCandidate(params: {
   const maxWarmupDriftPct = params.maxWarmupDriftPct ?? 35;
   const appImage = params.appImage ?? APP_IMG;
   const pgImage = params.pgImage ?? PG_IMG;
+  const drizzleGaReady = params.drizzleGaReady ?? true;
 
   const policy = {
     rls: true as const,
@@ -205,8 +212,8 @@ function buildCandidate(params: {
     schema: CANDIDATE_SCHEMA,
     status: CANDIDATE_UNMATCHED_STATUS,
     revision: CANDIDATE_REV,
-    drizzleOrmVersion: '1.0.0-rc.6',
-    drizzleGaReady: false,
+    drizzleOrmVersion: drizzleGaReady ? '1.0.0' : '1.0.0-rc.6',
+    drizzleGaReady,
     workload: params.workloadHash,
     dataset: params.datasetHash,
     clients,
@@ -476,4 +483,95 @@ Deno.test('compareAgainstW0Baseline fails closed on ceiling, steadyP99Ms (>1.25x
   } finally {
     await Deno.remove(synth.storeDir, { recursive: true });
   }
+});
+
+Deno.test('compareAgainstW0Baseline refuses pre-GA candidates and resolveComparisonStatuses keeps uncompared modes unmatched', async () => {
+  const synth = await createSyntheticW0Store('warm');
+  try {
+    const preGa = buildCandidate({
+      workloadHash: synth.workloadHash,
+      datasetHash: synth.datasetHash,
+      cacheMode: 'warm',
+      drizzleGaReady: false,
+    });
+    const verdict = compareAgainstW0Baseline({
+      baselineStoreDir: synth.storeDir,
+      baselineManifestHash: synth.manifestHash,
+      candidateManifest: preGa.manifest,
+      candidateRawRunsByHash: preGa.rawRunsByHash,
+    });
+    assertEquals(verdict.verdict, 'FAIL');
+    assertEquals(verdict.failedControls, ['drizzleGaReady']);
+    assertConfidentialOutput(verdict);
+  } finally {
+    await Deno.remove(synth.storeDir, { recursive: true });
+  }
+
+  const passWarm = {
+    verdict: 'PASS' as const,
+    compared: true as const,
+    cacheMode: 'warm' as const,
+    checkedControls: [],
+    failedControls: [],
+    failedThresholds: [],
+  };
+  const passCold = { ...passWarm, cacheMode: 'cold' as const };
+  const failCold = { ...passCold, verdict: 'FAIL' as const };
+
+  // Comparing only warm MUST leave cold and overall unmatched (never promote cold).
+  assertEquals(resolveComparisonStatuses({ warmVerdict: passWarm }), {
+    overall: CANDIDATE_UNMATCHED_STATUS,
+    cold: CANDIDATE_UNMATCHED_STATUS,
+    warm: CANDIDATE_COMPARED_PASS_STATUS,
+  });
+  // Both passing -> compared-pass.
+  assertEquals(resolveComparisonStatuses({ coldVerdict: passCold, warmVerdict: passWarm }), {
+    overall: CANDIDATE_COMPARED_PASS_STATUS,
+    cold: CANDIDATE_COMPARED_PASS_STATUS,
+    warm: CANDIDATE_COMPARED_PASS_STATUS,
+  });
+  // Any failing -> compared-fail overall, per-mode preserved.
+  assertEquals(resolveComparisonStatuses({ coldVerdict: failCold, warmVerdict: passWarm }), {
+    overall: CANDIDATE_COMPARED_FAIL_STATUS,
+    cold: CANDIDATE_COMPARED_FAIL_STATUS,
+    warm: CANDIDATE_COMPARED_PASS_STATUS,
+  });
+});
+
+Deno.test('committed guarded-runtime-receipt.json and raw run files match current fixtures and pass manifest validation', async () => {
+  const runDir = resolve(dirname(new URL(import.meta.url).pathname));
+  const receipt = JSON.parse(
+    await Deno.readTextFile(join(runDir, 'guarded-runtime-receipt.json')),
+  ) as GuardedRuntimeReceipt;
+  const expectedWorkloadHash = sha256Bytes(
+    await Deno.readFile(join(runDir, 'fixtures', 'guarded-workload.ts')),
+  );
+  const expectedDatasetHash = sha256Bytes(
+    await Deno.readFile(join(runDir, 'fixtures', 'dataset-seed.sql')),
+  );
+
+  const rawRunsByHash: Record<string, GuardedRunRecord> = {};
+  for (const mode of ['cold', 'warm'] as const) {
+    const manifest = receipt.manifests[mode];
+    assertEquals(manifest.workload, expectedWorkloadHash);
+    assertEquals(manifest.dataset, expectedDatasetHash);
+    assertEquals(manifest.runs.length, 5);
+    for (const hash of manifest.runs) {
+      const rawText = await Deno.readTextFile(join(runDir, 'raw', `${hash}.json`));
+      assertEquals(sha256Text(rawText), hash);
+      rawRunsByHash[hash] = JSON.parse(rawText) as GuardedRunRecord;
+    }
+    const validated = validateCandidateManifest(manifest, rawRunsByHash);
+    assertEquals(validated.length, 5);
+  }
+
+  assertEquals(receipt.cdcConformance.ok, true);
+  assertEquals(receipt.cdcConformance.earlyWalAcknowledgements, 0);
+  assertEquals(receipt.cdcConformance.lostCommittedEvents, 0);
+  assertEquals(receipt.cdcConformance.duplicateDurableSideEffects, 0);
+  assertEquals(receipt.cdcConformance.crossTenantReads, 0);
+  assertEquals(receipt.cdcConformance.stalePostInvalidationReads, 0);
+  assertEquals(receipt.cdcConformance.proxyAuthorizedTenantA, true);
+  assertEquals(receipt.cdcConformance.proxyRejectedRevokedOrForeign, true);
+  assertEquals(receipt.status, CANDIDATE_UNMATCHED_STATUS);
 });

@@ -52,9 +52,10 @@
           <p>
             When you add a delivery date, run
             <code>netscript db generate</code>
-            to generate the SQL migration from your Drizzle spaces and update
-            the DTO barrel. Apply the database migration before you deploy code
-            that writes the field.
+            to generate the SQL migration from your Drizzle spaces and
+            <code>netscript db dto-emit</code>
+            to update the DTO barrel. Apply the database migration before you
+            deploy code that writes the field.
             <a
               href="https://rickylabs.github.io/netscript/data-persistence/database/"
             >

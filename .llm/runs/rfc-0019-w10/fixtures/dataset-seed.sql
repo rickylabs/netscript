@@ -1,5 +1,7 @@
 -- RFC 0019 W10 pinned deterministic dataset seed for 1-vCPU guarded runtime verification.
 -- Executed by migration_owner after buildPrincipalProvisioningSql creates roles and schema.
+-- Seeds 8 tenants (tenant_1..tenant_8) with 16 rows per tenant (128 deterministic rows)
+-- plus durable CDC side-effect audit tables for falsifiable deduplication verification.
 
 CREATE TABLE IF NOT EXISTS bench.orders (
   tenant_id TEXT NOT NULL DEFAULT current_setting('netscript.tenant_id', true),
@@ -27,6 +29,27 @@ CREATE POLICY bench_orders_tenant_isolation
 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE bench.orders TO tenant_runtime, netscript_app_tenant;
 GRANT SELECT ON TABLE bench.orders TO replication_reader;
 
+CREATE TABLE IF NOT EXISTS bench.tenant_headers (
+  tenant_id TEXT NOT NULL DEFAULT current_setting('netscript.tenant_id', true),
+  display_name TEXT NOT NULL,
+  tier TEXT NOT NULL,
+  PRIMARY KEY (tenant_id)
+);
+
+ALTER TABLE bench.tenant_headers ENABLE ROW LEVEL SECURITY;
+ALTER TABLE bench.tenant_headers FORCE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS bench_tenant_headers_isolation ON bench.tenant_headers;
+CREATE POLICY bench_tenant_headers_isolation
+  ON bench.tenant_headers
+  AS PERMISSIVE
+  FOR ALL
+  TO netscript_app_tenant
+  USING (tenant_id = current_setting('netscript.tenant_id', true))
+  WITH CHECK (tenant_id = current_setting('netscript.tenant_id', true));
+
+GRANT SELECT ON TABLE bench.tenant_headers TO tenant_runtime, netscript_app_tenant;
+
 CREATE OR REPLACE VIEW bench.active_orders_v
   WITH (security_invoker = true) AS
 SELECT tenant_id, id, status, amount_cents
@@ -48,32 +71,38 @@ CREATE UNIQUE INDEX tenant_order_totals_mv_tenant_uidx
 
 REVOKE ALL ON TABLE bench.tenant_order_totals_mv FROM PUBLIC, tenant_runtime, netscript_app_tenant;
 
+CREATE TABLE IF NOT EXISTS bench.cdc_applied_keys (
+  idempotency_key TEXT PRIMARY KEY,
+  applied_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS bench.cdc_durable_log (
+  seq SERIAL PRIMARY KEY,
+  idempotency_key TEXT NOT NULL,
+  order_id TEXT NOT NULL,
+  applied_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+REVOKE ALL ON TABLE bench.cdc_applied_keys, bench.cdc_durable_log FROM PUBLIC, tenant_runtime, netscript_app_tenant;
+
 DROP PUBLICATION IF EXISTS ns_pub_bench_live;
 CREATE PUBLICATION ns_pub_bench_live FOR TABLE bench.orders;
 
-TRUNCATE TABLE bench.orders;
+TRUNCATE TABLE bench.orders, bench.tenant_headers, bench.cdc_applied_keys, bench.cdc_durable_log;
+
+INSERT INTO bench.tenant_headers (tenant_id, display_name, tier)
+SELECT 'tenant_' || t::text,
+       'Tenant ' || t::text,
+       CASE WHEN t % 2 = 0 THEN 'enterprise' ELSE 'standard' END
+  FROM generate_series(1, 8) AS t;
 
 INSERT INTO bench.orders (tenant_id, id, status, amount_cents, secret)
-VALUES
-  ('tenant_a', 'ord_a_01', 'open', 1200, 'SECRET_TENANT_A_01'),
-  ('tenant_a', 'ord_a_02', 'paid', 2400, 'SECRET_TENANT_A_02'),
-  ('tenant_a', 'ord_a_03', 'open', 3600, 'SECRET_TENANT_A_03'),
-  ('tenant_a', 'ord_a_04', 'paid', 4800, 'SECRET_TENANT_A_04'),
-  ('tenant_a', 'ord_a_05', 'open', 6000, 'SECRET_TENANT_A_05'),
-  ('tenant_a', 'ord_a_06', 'paid', 7200, 'SECRET_TENANT_A_06'),
-  ('tenant_a', 'ord_a_07', 'open', 8400, 'SECRET_TENANT_A_07'),
-  ('tenant_a', 'ord_a_08', 'paid', 9600, 'SECRET_TENANT_A_08'),
-  ('tenant_a', 'ord_a_09', 'open', 10800, 'SECRET_TENANT_A_09'),
-  ('tenant_a', 'ord_a_10', 'paid', 12000, 'SECRET_TENANT_A_10'),
-  ('tenant_b', 'ord_b_01', 'open', 1500, 'SECRET_TENANT_B_01'),
-  ('tenant_b', 'ord_b_02', 'paid', 3000, 'SECRET_TENANT_B_02'),
-  ('tenant_b', 'ord_b_03', 'open', 4500, 'SECRET_TENANT_B_03'),
-  ('tenant_b', 'ord_b_04', 'paid', 6000, 'SECRET_TENANT_B_04'),
-  ('tenant_b', 'ord_b_05', 'open', 7500, 'SECRET_TENANT_B_05'),
-  ('tenant_b', 'ord_b_06', 'paid', 9000, 'SECRET_TENANT_B_06'),
-  ('tenant_b', 'ord_b_07', 'open', 10500, 'SECRET_TENANT_B_07'),
-  ('tenant_b', 'ord_b_08', 'paid', 12000, 'SECRET_TENANT_B_08'),
-  ('tenant_b', 'ord_b_09', 'open', 13500, 'SECRET_TENANT_B_09'),
-  ('tenant_b', 'ord_b_10', 'paid', 15000, 'SECRET_TENANT_B_10');
+SELECT 'tenant_' || t::text,
+       'ord_t' || t::text || '_' || lpad(i::text, 2, '0'),
+       CASE WHEN i % 2 = 0 THEN 'paid' ELSE 'open' END,
+       (t * 1000) + (i * 100),
+       'SECRET_TENANT_' || t::text || '_' || lpad(i::text, 2, '0')
+  FROM generate_series(1, 8) AS t
+ CROSS JOIN generate_series(1, 16) AS i;
 
 REFRESH MATERIALIZED VIEW CONCURRENTLY bench.tenant_order_totals_mv;

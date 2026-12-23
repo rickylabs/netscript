@@ -41,14 +41,15 @@ to target a non-primary database (or `--db all`), and `--project-root <path>` in
 
 > [!NOTE]
 > In a `--no-aspire` workspace, skip Step 2 and point the workspace at your own database using
-> `ConnectionStrings__main` (or `POSTGRES_URI` / `DATABASE_URL` for PostgreSQL). `appsettings.json`
-> registers the target with `Mode: "External"`, and `netscript db` runs the workspace migration
-> scripts directly against that connection string.
+> `ConnectionStrings__main` (read by `fromAspire('main')` and `drizzle.config.ts`; `drizzle.config.ts`
+> also accepts `MAIN_URI` and `DATABASE_URL` as fallbacks). `appsettings.json` registers the target
+> with `Mode: "External"`, and `netscript db` runs the workspace migration scripts directly against
+> that connection string.
 
 ## Step 1: Confirm the database layout
 
-A scaffolded workspace already includes its Drizzle space, initial migration (`0001_init.sql`),
-DTO barrel, and seed script:
+A scaffolded workspace already includes its Drizzle space, initial migration
+(`database/postgres/spaces/app/migrations/0001_init/migration.sql`), DTO barrel, and seed script:
 
 ```tree
 my-app/
@@ -58,12 +59,12 @@ my-app/
     ├── registry.ts               # Composes application and plugin spaces into typed handles
     └── postgres/
         ├── drizzle.config.ts     # Drizzle Kit v1 migration config
-        ├── migrations/           # Committed SQL migrations + meta/snapshot.json
         ├── scripts/              # migrate.ts, seed.ts
         └── spaces/
             ├── app/
             │   ├── schema.ts     # Application Drizzle tables
-            │   └── dto.ts        # Browser-safe Zod DTO barrel (@database/dto and @database/zod)
+            │   ├── dto.ts        # Browser-safe Zod DTO barrel (@database/dto and @database/zod)
+            │   └── migrations/   # Committed SQL migrations (0001_init/migration.sql, snapshot.json)
             └── plugins/          # Installed plugin Drizzle spaces (ns_workers, ns_sagas, ns_triggers, ns_auth)
 ```
 
@@ -160,7 +161,7 @@ Confirm the database is migrated and seeded in order of authority:
 | --- | --- |
 | A `db` command reports that the resident AppHost is stopped. | Start `aspire start` from `aspire/`, wait for `aspire wait main --status healthy --timeout 60`, and re-run from the workspace root. |
 | The `main` resource never turns healthy. | Confirm Docker or Podman is running and check `aspire logs main --tail 50`. |
-| `db check --live` reports schema drift after a TypeScript edit. | Run `netscript db generate --db main`, review the generated SQL file under `database/postgres/migrations/`, then run `netscript db migrate --db main`. |
+| `db check --live` reports schema drift after a TypeScript edit. | Run `netscript db generate --db main`, review the generated SQL file under `database/postgres/spaces/app/migrations/`, then run `netscript db migrate --db main`. |
 | Contracts miss a new column added to a table. | Update `database/postgres/spaces/app/dto.ts` or run `netscript db dto-emit --db main`, then run `deno task check`. |
 
 ## Next steps

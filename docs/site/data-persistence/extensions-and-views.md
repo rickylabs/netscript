@@ -126,11 +126,16 @@ const tenantCountDto = z.object({ tenantId: z.string(), total: z.number().int() 
 export const tenantCountsView = defineView(tenantCountsQuery, {
   dto: tenantCountDto,
   sources: [{ space: 'app', table: 'members' }],
-  scope: 'tenant',
-  tenantRead: true,
+  scope: 'cross-tenant',
   materialized: { uniqueIndex: 'tenant_member_counts_mv_tenant_uidx' },
 });
 ```
+
+> [!WARNING]
+> PostgreSQL does not enforce Row-Level Security on materialized views. Materialized views spanning
+> multiple tenants must declare `scope: 'cross-tenant'` (never `tenantRead: true`), revoke `SELECT`
+> from `tenant_runtime` and `netscript_app_tenant` (verified by `verifyRlsPrincipals`), and be read
+> only through privileged `SystemDbCapability` or audited administrative paths.
 
 ## Materialized view refresh guarantees
 
@@ -148,12 +153,13 @@ views fresh without overlapping concurrent refreshes:
   on the materialized view. Without one, PostgreSQL rejects the concurrent refresh and the
   refresher surfaces a typed failure rather than falling back to a table-locking refresh.
 - **Failure behavior:** A failed refresh leaves the previous materialized view contents readable,
-  keeps the watermark at the last completed LSN, and reports the error through the refresher hook
-  and OpenTelemetry spans.
-- **Operation and cost:** Monitor refresh duration and failure counts through `DbTelemetryPort` and
-  `netscript db doctor`. Materialized views require extra disk storage and periodic refresh CPU
-  proportional to view row count, and regular views add no storage while computing projections at
-  query time.
+  keeps the watermark at the last completed LSN, and reports the error through the refresher's
+  `onRefreshError` callback.
+- **Operation and cost:** Attach `onRefreshStart`, `onPublished`, and `onRefreshError` callbacks on
+  `createMaterializedViewRefresher` to record refresh duration and failures in your service
+  telemetry, and check target wiring with `netscript db doctor`. Materialized views require extra
+  disk storage and periodic refresh CPU proportional to view row count, and regular views add no
+  storage while computing projections at query time.
 - **Alternative:** For sub-second reactive client feeds or cross-service event fan-out, pair base
   tables with [Drizzle Realtime and SDK caching](/data-persistence/realtime-and-caching/) instead of
   polling a materialized view.

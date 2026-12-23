@@ -49,12 +49,12 @@ my-app/
     ├── registry.ts               # Composes primary and secondary database handles
     └── postgres/
         ├── drizzle.config.ts     # Drizzle Kit v1 configuration for migration generation
-        ├── migrations/           # Committed SQL migrations (0001_init.sql, meta/snapshot.json)
         ├── scripts/              # migrate.ts, seed.ts
         └── spaces/
             ├── app/
             │   ├── schema.ts     # Application Drizzle tables (for example ExampleRecord)
-            │   └── dto.ts        # Browser-safe Zod DTO barrel (@database/dto and @database/zod)
+            │   ├── dto.ts        # Browser-safe Zod DTO barrel (@database/dto and @database/zod)
+            │   └── migrations/   # Committed SQL migrations (0001_init/migration.sql, snapshot.json)
             └── plugins/          # Installed plugin Drizzle spaces (ns_workers, ns_sagas, ns_triggers, ns_auth)
 ```
 
@@ -209,7 +209,7 @@ loads MySQL, SQL Server, SQLite, or Turso drivers.
     { name: "MigrationPort", type: "plan() / apply() / verifyNoDrift()", desc: "Plans, applies, and drift-checks Drizzle space migrations under per-engine distributed locks." },
     { name: "SeedPort", type: "seed(target, spaceIds?, options?)", desc: "Runs idempotent space seed jobs in topological dependency order and returns applied/skipped receipts." },
     { name: "DbTelemetryPort", type: "snapshotMetrics()", desc: "Exposes aggregate query counts, latency measurements, and failure counters without exporting raw SQL or parameter values." },
-    { name: "DbCdcPort", type: "start(handlers) / stop()", desc: "Streams PostgreSQL logical WAL commits to ack-gated durable sinks before advancing confirmed_flush_lsn." }
+    { name: "DbCdcPort", type: "start(spec, handlers) -> handle.stop()", desc: "Streams PostgreSQL logical WAL commits to ack-gated durable sinks before advancing confirmed_flush_lsn." }
   ]
 }) }}
 
@@ -233,9 +233,11 @@ for multi-target and external datasources.
   seeding, and all four first-party plugins are supported. The optional
   `@netscript/database-drizzle-postgres/effect` subpath runs an independent pool and refuses mixed
   Promise/Effect ambient transactions with `db.tx.context_mismatch`.
-- **Testing kits:** Every dialect package exports `./testing` (`createTestDatabase`, `withRollback`,
-  `withDbExecutionContext`, and `provisionTestPrincipals` on PostgreSQL) for isolated integration
-  tests without shared mutable state.
+- **Testing kits:** Every dialect package exports `./testing` for isolated integration tests
+  without shared mutable state: `@netscript/database-drizzle-postgres/testing` exports
+  `createTestDatabase`, `withRollback`, `withDbExecutionContext`, and `provisionTestPrincipals`;
+  the MySQL, SQL Server, SQLite, and Turso `./testing` subpaths export `createTestMysqlDatabase`,
+  `createTestMssqlDatabase`, `createTestSqliteDatabase`, and `createTestTursoDatabase`.
 - **When to choose an alternative:** Use `@netscript/kv` for sub-millisecond ephemeral lookups or
   distributed locks, `@netscript/plugin-streams` for append-only event logs across non-PostgreSQL
   databases, or a hand-wired upstream Drizzle driver when integrating a single external service that

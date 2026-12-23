@@ -177,9 +177,10 @@ Start the built app with the environment variables of the service:
 SQLITE_URI=file:///srv/data/acme.db DB_PROVIDER=sqlite deno task --cwd apps/dashboard start
 ```
 
-For PostgreSQL, use `POSTGRES_URI` and `DB_PROVIDER=postgres`. Give SQLite an absolute path, because
-a relative path starts in the folder where the app runs. Without `DB_PROVIDER`, the service checks
-for a MySQL server when it starts.
+For PostgreSQL, set `ConnectionStrings__main` (or `MAIN_URI` / `DATABASE_URL` for Drizzle CLI
+configs) and `DB_PROVIDER=postgres`. Give SQLite an absolute path, because a relative path starts
+in the folder where the app runs. Without `DB_PROVIDER`, the service checks for a MySQL server
+when it starts.
 
 To deploy the app, copy `apps/dashboard/.output` and run `deno task start` in the copied folder. If
 you built for another runtime with `NITRO_PRESET`, run `npm start` for `node-server` or
@@ -224,19 +225,20 @@ at boot.
    ```
 
 {{ comp callout { type: "warning", title: "Database commands need a live Postgres" } }}
-Every <code>netscript db &lt;cmd&gt;</code> talks to a live Postgres, which the scaffold provisions through Aspire. Run <code>cd aspire &amp;&amp; aspire start</code> before any <code>netscript db init</code>, <code>db generate</code> or <code>db seed</code>. With no Postgres reachable, for example in an isolated CI container, the command fails fast. In production, point the same commands at your managed Postgres with <code>POSTGRES_URI</code> or <code>DATABASE_URL</code>. <a href="/data-persistence/how-to/database-migration/">Database migration</a> has the full sequence.
+Every <code>netscript db &lt;cmd&gt;</code> talks to a live Postgres, which the scaffold provisions through Aspire. Run <code>cd aspire &amp;&amp; aspire start</code> before any <code>netscript db init</code>, <code>db generate</code> or <code>db seed</code>. With no Postgres reachable, for example in an isolated CI container, the command fails fast. In production, point the same commands at your managed Postgres with <code>ConnectionStrings__main</code> (or <code>MAIN_URI</code> / <code>DATABASE_URL</code>). <a href="/data-persistence/how-to/database-migration/">Database migration</a> has the full sequence.
 {{ /comp }}
 
 ## Step 3 — Provision backing services
 
 In production, provision Postgres and Redis as durable, managed resources instead of Aspire
 containers, and pass their connection details to NetScript through environment variables.
-NetScript reads the database URL from `ConnectionStrings__main` or `POSTGRES_URI` (falling back to
-`DATABASE_URL`) and normalizes engine-specific connection strings in
-`database/postgres/drizzle.config.ts` and `@netscript/database/connection-strings/*`.
+`fromAspire('main')` reads `ConnectionStrings__main`, and the scaffolded
+`database/postgres/drizzle.config.ts` resolves `ConnectionStrings__main`, then `MAIN_URI`, then
+`DATABASE_URL` before normalizing engine-specific connection strings with
+`@netscript/database/connection-strings/*`.
 
 {{ comp.apiTable({ caption: "Production environment a NetScript deployment expects", rows: [
-  { name: "POSTGRES_URI", type: "string (url)", desc: "Primary Postgres connection. <code>ConnectionStrings__main</code> and <code>DATABASE_URL</code> are accepted fallbacks. Read by Drizzle config and <code>fromAspire('main')</code>." },
+  { name: "ConnectionStrings__main", type: "string (url)", desc: "Primary Postgres connection read by <code>fromAspire('main')</code> and <code>drizzle.config.ts</code>. Drizzle CLI config also accepts <code>MAIN_URI</code> and <code>DATABASE_URL</code> as fallbacks." },
   { name: "REDIS_URI / cache url", type: "string", desc: "Redis-compatible cache endpoint for the <code>redis</code> KV/cache resource (the default backend). With <code>--cache-backend garnet</code> the key is <code>GARNET_URI</code> for the <code>garnet</code> resource (managed Redis or Garnet in prod)." },
   { name: "NETSCRIPT_UNIFIED_SERVICES", type: "string (list)", desc: "Read when you build the web app. Services to put into the app, separated by commas. See <a href=\"#build-a-service-into-the-web-app\">Build a service into the web app</a>." },
   { name: "DB_PROVIDER", type: "postgres | mysql | mssql | sqlite | turso", desc: "Database engine the service checks when it starts. Aspire sets it. Without it, the service checks for MySQL." },

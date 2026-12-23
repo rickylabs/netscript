@@ -113,7 +113,7 @@ queries the database through the injected Drizzle handle:
 // services/orders/src/routers/v1.ts (the list handler, trimmed)
 import { eq, sql } from 'drizzle-orm';
 import { v1 } from '@my-dashboard/contracts';
-import { orders as ordersTable } from '@database/spaces/app/schema.ts';
+import { orders as ordersTable } from '../../../database/postgres/spaces/app/schema.ts';
 
 const router = v1.orders.$context<{ db: OrdersDb }>();
 
