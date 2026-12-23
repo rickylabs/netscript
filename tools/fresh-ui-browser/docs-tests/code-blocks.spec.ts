@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { preview, setPreviewSize } from './documentation-checks.ts';
+import { preview, setPreviewSize, TABS_ARTICLE } from './documentation-checks.ts';
 test.use({ baseURL: preview, hasTouch: true });
 test.beforeEach(setPreviewSize);
 test('syntax, type signatures and clipboard feedback use the active example', async ({ page, context }) => {
@@ -24,7 +24,7 @@ test('syntax, type signatures and clipboard feedback use the active example', as
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
     await page.locator('article pre code').first().textContent(),
   );
-  await page.goto('');
+  await page.goto(TABS_ARTICLE);
   const group = page.locator('.ns-tabbed').first();
   await group.locator('[role=tab]').first().press('ArrowRight');
   await expect(group.locator('[role=tab]').nth(1)).toHaveAttribute(
@@ -41,6 +41,8 @@ test('syntax, type signatures and clipboard feedback use the active example', as
   // Clicking a tab positioned inside the scroll-padding-top zone must select on the first click.
   const thirdTab = group.locator('[role=tab]').nth(2);
   await thirdTab.evaluate((el) => {
+    // On a phone the row of tabs is wider than the screen.
+    el.scrollIntoView({ inline: 'center' });
     scrollTo(0, el.getBoundingClientRect().top + scrollY - 62);
   });
   const box = (await thirdTab.boundingBox())!;

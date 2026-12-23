@@ -4,6 +4,8 @@ export const ORIGIN = 'https://rickylabs.github.io';
 export const ROOT = '/netscript/';
 export const NEXT = '/netscript/next/';
 export const PROVENANCE = 'docs-provenance.json';
+/** Fresh has the landing page here, and Lume an article. */
+export const LANDING = '/';
 
 export interface Provenance {
   commit: string;

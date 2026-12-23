@@ -4,6 +4,7 @@ import {
   expectSquareCorners,
   preview,
   setPreviewSize,
+  TABS_ARTICLE,
 } from './documentation-checks.ts';
 
 test.use({ baseURL: preview });
@@ -20,7 +21,6 @@ test('compiled articles, catalog frames, builder and agent files stay in the pre
   });
   for (
     const path of [
-      '',
       'quickstart/',
       'web-layer/builders/',
       'web-layer/partials/',
@@ -102,7 +102,6 @@ test('desktop top bar stays aligned, marks active sections, and switches channel
     const mobileLefts: number[] = [];
     for (
       const path of [
-        '',
         'explore/',
         'benchmarks/',
         'web-layer/builders/',
@@ -163,7 +162,7 @@ test('desktop top bar stays aligned, marks active sections, and switches channel
     height: number;
   }[] = [];
   const desktopLanes = 'header nav[aria-label="Documentation lanes"]';
-  for (const path of ['', 'explore/', 'benchmarks/', 'web-layer/builders/']) {
+  for (const path of ['explore/', 'benchmarks/', 'web-layer/builders/']) {
     await page.goto(path);
     const box = await page.evaluate((sel) => ({
       logoLeft: document.querySelector('.docs-logo')!.getBoundingClientRect().left,
@@ -172,10 +171,7 @@ test('desktop top bar stays aligned, marks active sections, and switches channel
       height: document.querySelector('header')!.getBoundingClientRect().height,
     }), desktopLanes);
     positions.push({ path, ...box });
-    if (path === '') {
-      await expect(page.locator(desktopLanes + ' [aria-current]'))
-        .toHaveCount(0);
-    } else if (path === 'explore/') {
+    if (path === 'explore/') {
       await expect(page.locator(desktopLanes + ' a[aria-current=page]'))
         .toHaveText('Explore');
       await expect(page.locator('.docs-banner a[data-channel-link=stable]'))
@@ -211,12 +207,12 @@ test('desktop top bar stays aligned, marks active sections, and switches channel
   );
   expect(laneFont).toEqual({ size: '14px', weight: '500' });
 
-  // Verify control-border WCAG 1.4.11 (>= 3:1), card title hierarchy (19px) & left-aligned actions,
-  // hovered active code tab contrast (>= 4.5:1), unclipped tab focus ring, and desktop lane hover.
-  await page.goto('');
+  // Verify control-border WCAG 1.4.11 (>= 3:1), hovered active code tab contrast (>= 4.5:1),
+  // unclipped tab focus ring, and desktop lane hover.
+  await page.goto(TABS_ARTICLE);
   const firstTab = page.locator('.ns-tabbed [role=tab][aria-selected=true]').first();
   await firstTab.hover();
-  const homeAudit = await page.evaluate(() => {
+  const controls = await page.evaluate(() => {
     const ctx = document.createElement('canvas').getContext('2d')!;
     const rgb = (value: string) => {
       ctx.fillStyle = value;
@@ -236,10 +232,6 @@ test('desktop top bar stays aligned, marks active sections, and switches channel
     const tab = getComputedStyle(tabEl);
     const tabRect = tabEl.getBoundingClientRect();
     const listRect = document.querySelector('.ns-tabbed__tablist')!.getBoundingClientRect();
-    const titleEl = document.querySelector('.ns-card__title')!;
-    const cardTitleSize = parseFloat(getComputedStyle(titleEl).fontSize);
-    const cardTitle = titleEl.getBoundingClientRect().left;
-    const cardAction = document.querySelector('.ns-card__action')!.getBoundingClientRect().left;
     return {
       controlBorderRatio: ratio(searchBorder, bg),
       activeTabRatio: ratio(tab.color, tab.backgroundColor),
@@ -248,15 +240,11 @@ test('desktop top bar stays aligned, marks active sections, and switches channel
         listRect.bottom - tabRect.bottom,
         tabRect.left - listRect.left,
       ),
-      cardTitleSize,
-      cardActionDelta: Math.abs(cardAction - cardTitle),
     };
   });
-  expect(homeAudit.controlBorderRatio).toBeGreaterThanOrEqual(3);
-  expect(homeAudit.activeTabRatio).toBeGreaterThanOrEqual(4.5);
-  expect(homeAudit.tabRingClearance).toBeGreaterThanOrEqual(6);
-  expect(homeAudit.cardTitleSize).toBeGreaterThanOrEqual(19);
-  expect(homeAudit.cardActionDelta).toBeLessThanOrEqual(2);
+  expect(controls.controlBorderRatio).toBeGreaterThanOrEqual(3);
+  expect(controls.activeTabRatio).toBeGreaterThanOrEqual(4.5);
+  expect(controls.tabRingClearance).toBeGreaterThanOrEqual(6);
 
   await firstTab.focus();
   await page.keyboard.press('ArrowRight');
@@ -409,8 +397,10 @@ test.describe('static reader', () => {
       await expect(page.locator('.docs-menu [aria-current=page]'))
         .toBeVisible();
     }
-    await page.goto('');
+    await page.goto('design-system/');
     await page.locator('article details:not([open]) > summary').first().click();
+    await expect(page.locator('article details[open]')).toHaveCount(1);
+    await page.goto(TABS_ARTICLE);
     const panels = page.locator('article [role=tabpanel]');
     expect(await panels.count()).toBeGreaterThan(1);
     for (const panel of await panels.all()) await expect(panel).toBeVisible();
