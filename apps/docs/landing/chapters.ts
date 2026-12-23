@@ -6,6 +6,7 @@ export const CHAPTERS = [
   ['client', 'Client'],
   ['pages', 'Pages'],
   ['interface', 'Interface'],
+  ['components', 'Components'],
   ['jobs', 'Background jobs'],
   ['live', 'Live data'],
   ['sign-in', 'Authentication'],

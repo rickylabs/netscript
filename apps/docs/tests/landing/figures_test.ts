@@ -1,5 +1,6 @@
 /** The figures that run on the landing page behave like the software that they show. */
 import { assert, assertEquals } from '@std/assert';
+import { windows } from '../../landing/benchmarks.ts';
 import { indexFunctions, searchFunctions, wordsOf } from '../../landing/client/agents/search.ts';
 import { drawMachines, gapsOf } from '../../landing/client/deploy/machines.ts';
 import { processes } from '../../landing/client/desktop/processes.ts';
@@ -20,7 +21,6 @@ import { type Attempt, type Job, JobSystem } from '../../landing/client/jobs/mod
 import { ChangeLog, isDelivered, RECEIVERS } from '../../landing/client/live/model.ts';
 import { seam } from '../../landing/client/plugins/seam.ts';
 import { TARGETS } from '../../landing/data/deploy.ts';
-import { WINDOW_KINDS } from '../../landing/data/desktop.ts';
 
 const isDrawable = (source: string) => source.length > 20 && !/NaN|undefined|Infinity/.test(source);
 
@@ -155,7 +155,7 @@ Deno.test('a machine has the processes that its target puts on it', () => {
 Deno.test('the area of the bodies is the memory of the window', () => {
   const areaOf = (source: string) =>
     [...source.matchAll(/ r="([\d.]+)"/g)].reduce((sum, [, r]) => sum + Number(r) ** 2, 0);
-  const [first, ...others] = WINDOW_KINDS;
+  const [first, ...others] = windows;
   const unit = areaOf(processes(first, 1)) / first.memory;
   for (const kind of others) {
     const source = processes(kind, 1);

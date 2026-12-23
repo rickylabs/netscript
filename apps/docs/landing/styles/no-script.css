@@ -16,6 +16,8 @@
   .words,
   .call__ask,
   .plugin-map__app,
+  #components .own,
+  .river,
   #main button.btn,
   .field .icon-btn,
   .bar .icon-btn,

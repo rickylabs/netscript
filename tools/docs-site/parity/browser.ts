@@ -66,7 +66,7 @@ export async function browserChecks(url: string, dir: string): Promise<BrowserCh
   for (const color of ['light', 'dark']) {
     for (const width of [390, 1440]) {
       const project = color + '-' + width;
-      if (tests.filter((t) => t.startsWith(project + ' ')).length < 26) {
+      if (tests.filter((t) => t.startsWith(project + ' ')).length < 30) {
         throw new Error('Incomplete browser matrix ' + project);
       }
     }

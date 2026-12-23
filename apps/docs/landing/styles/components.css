@@ -1,0 +1,447 @@
+/* The components: values, the wall that follows them, and the command that keeps them. */
+
+/* The charts move numbers. A shadow root can't declare them. */
+@property --ns-plot-grow {
+  syntax: '<number>';
+  inherits: false;
+  initial-value: 1;
+}
+
+@property --ns-plot-u {
+  syntax: '<number>';
+  inherits: false;
+  initial-value: 0;
+}
+
+@property --ns-plot-v {
+  syntax: '<number>';
+  inherits: false;
+  initial-value: 0;
+}
+
+#components .lead code {
+  color: var(--ink);
+  font-size: .9em;
+  letter-spacing: -.03em;
+}
+
+.own[hidden] {
+  display: none;
+}
+
+.own__hint {
+  margin-top: 28px;
+  color: var(--subtle);
+  font-size: 15px;
+  line-height: 22px;
+}
+
+.own__values {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 24px 32px;
+}
+
+.own__name {
+  color: var(--subtle);
+  font-size: 15px;
+  line-height: 22px;
+}
+
+.own__name b {
+  margin-left: 5px;
+  color: var(--ink);
+  font-weight: 500;
+}
+
+.own__choices {
+  position: relative;
+  display: flex;
+  margin: 6px 0 0 -8px;
+}
+
+.own__choices button {
+  display: grid;
+  place-items: center;
+  min-width: 46px;
+  height: 52px;
+  padding: 0 9px 8px;
+  color: var(--faint);
+  touch-action: manipulation;
+  transition: color .24s var(--curve);
+}
+
+.own__choices button[aria-pressed='true'] {
+  color: var(--ink);
+}
+
+.own__choices svg:not(.choice-mark) {
+  width: 28px;
+  height: 28px;
+  overflow: visible;
+}
+
+.own__value[data-value='color'] circle:not([fill]) {
+  fill: var(--ink);
+}
+
+.own__line {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.own__disc {
+  fill: var(--plate);
+  stroke: currentColor;
+  stroke-width: 1.5;
+}
+
+.own__shadow {
+  fill: currentColor;
+}
+
+.own__shadow[data-blur='soft'] {
+  opacity: .45;
+  filter: blur(2.5px);
+}
+
+.own__shadow[data-blur='float'] {
+  opacity: .6;
+  filter: blur(4px);
+}
+
+.own__choices span {
+  font-weight: 600;
+  font-size: 25px;
+  line-height: 1;
+  letter-spacing: -.02em;
+}
+
+@media (hover: hover) {
+  .own__choices button:hover {
+    color: var(--ink);
+  }
+}
+
+#own-names,
+#own-groups {
+  display: none;
+}
+
+.own__wall {
+  margin-top: clamp(36px, 4vw, 64px);
+  min-height: 980px;
+}
+
+.own__command {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  margin-top: 40px;
+}
+
+.own__command .field {
+  width: min(100%, 860px);
+  min-height: 52px;
+}
+
+.own__command .field code {
+  padding-block: 12px;
+  white-space: normal;
+}
+
+/* The river: every source runs into one body, and every file gets its values from there. The
+   numbers are the ones of `client/tokens/river.ts`. */
+.river__field {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+}
+
+.river .drawn {
+  position: absolute;
+  inset: 0;
+  fill: var(--ink);
+  pointer-events: none;
+}
+
+.river__quiet {
+  fill: var(--bar);
+}
+
+.river__from {
+  display: grid;
+  width: 132px;
+}
+
+.river__from button {
+  height: 78px;
+  color: var(--subtle);
+  font-weight: 500;
+  font-size: 22px;
+  letter-spacing: -.024em;
+  text-align: left;
+  touch-action: manipulation;
+  transition: color .24s var(--curve);
+}
+
+.river__from button[aria-pressed='true'] {
+  color: var(--ink);
+}
+
+.river__values {
+  position: absolute;
+  top: 50%;
+  left: calc((100% + 132px - 316px) / 2);
+  display: flex;
+  gap: 20px;
+  color: var(--canvas);
+  transform: translate(-50%, -50%);
+}
+
+.river__values > span {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+}
+
+.river__values svg {
+  width: 28px;
+  height: 28px;
+  overflow: visible;
+}
+
+.river__values [data-value='type'] span {
+  font-weight: 600;
+  font-size: 25px;
+  line-height: 1;
+  letter-spacing: -.02em;
+}
+
+.river__values [data-value='color'] circle:not([fill]) {
+  fill: var(--canvas);
+}
+
+.river__values .own__disc {
+  fill: var(--ink);
+}
+
+.river__to {
+  width: 316px;
+}
+
+.river__to li {
+  display: grid;
+  align-content: center;
+  height: 78px;
+  font-weight: 500;
+  font-size: 19px;
+  line-height: 26px;
+  letter-spacing: -.018em;
+}
+
+.river__to code {
+  color: var(--subtle);
+  font-weight: 400;
+  font-size: 14px;
+  line-height: 20px;
+  letter-spacing: -.02em;
+}
+
+.river__source {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px var(--gut);
+  align-items: center;
+  margin-top: clamp(32px, 3.4vw, 52px);
+}
+
+.river__source p {
+  display: grid;
+  align-content: center;
+  max-width: 34em;
+  min-height: 78px;
+  color: var(--muted);
+  font-size: 17px;
+  line-height: 26px;
+  text-wrap: pretty;
+}
+
+.river__source .field {
+  min-height: 52px;
+}
+
+.river__source .field code {
+  padding-block: 12px;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.own__command .flag,
+.river__source .flag {
+  white-space: nowrap;
+}
+
+@media (hover: hover) {
+  .river__from button:hover {
+    color: var(--ink);
+  }
+}
+
+@media (max-width: 1099px) {
+  .river__field {
+    display: block;
+    max-width: 560px;
+  }
+
+  .river .drawn {
+    height: var(--height-phone);
+  }
+
+  .river__from {
+    grid-template-columns: repeat(4, 1fr);
+    width: auto;
+  }
+
+  .river__from button {
+    height: 48px;
+    font-size: clamp(16px, 4.6vw, 19px);
+    text-align: center;
+  }
+
+  .river__values {
+    top: 176px;
+    left: 50%;
+    gap: clamp(12px, 5vw, 26px);
+  }
+
+  .river__to {
+    width: auto;
+    padding: 236px 0 0 30px;
+  }
+
+  .river__to li {
+    align-content: start;
+    height: 64px;
+    font-size: 18px;
+  }
+
+  .river__source {
+    grid-template-columns: minmax(0, 1fr);
+    margin-top: 20px;
+  }
+}
+
+@media (max-width: 1359px) {
+  .own__choices {
+    margin-left: -6px;
+  }
+
+  .own__choices button {
+    min-width: 40px;
+    padding-inline: 6px;
+  }
+}
+
+@media (max-width: 1199px) {
+  #own-groups {
+    display: flex;
+    margin-top: 48px;
+  }
+
+  .own__hint {
+    margin-top: 12px;
+  }
+
+  .own__wall {
+    margin-top: 22px;
+    min-height: 620px;
+  }
+
+  .own__command {
+    display: block;
+  }
+
+  .own__command .themes__links {
+    margin-top: 18px;
+  }
+}
+
+@media (min-width: 900px) and (max-width: 1099px) {
+  .river {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--gut);
+    align-items: start;
+  }
+
+  /* The words begin next to the body of the figure. */
+  .river__source {
+    margin-top: 110px;
+  }
+}
+
+@media (max-width: 1099px) {
+  #own-names {
+    display: flex;
+    flex-wrap: nowrap;
+    justify-content: space-between;
+    gap: 0;
+  }
+
+  #own-names button {
+    font-size: clamp(14px, 4.4vw, 18px);
+  }
+
+  .own__choices button {
+    min-width: 46px;
+  }
+
+  .own__value:not([data-on]) {
+    display: none;
+  }
+
+  /* The label stands in the row above, so only the picked value is next to the choices. */
+  .own__value {
+    display: flex;
+    flex-direction: row-reverse;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: 14px;
+  }
+
+  .own__name span {
+    display: none;
+  }
+
+  /* The words stand level with the choices, which have their mark below them. */
+  .own__name {
+    margin-bottom: 7px;
+  }
+
+  .own__name b {
+    margin: 0;
+    font-size: 16px;
+  }
+
+  .own__choices {
+    margin-top: 0;
+  }
+}
+
+@media (min-width: 700px) and (max-width: 1099px) {
+  #own-names {
+    justify-content: flex-start;
+    gap: 36px;
+  }
+
+  .own__value {
+    gap: 24px;
+  }
+}

@@ -1,7 +1,9 @@
 /** Desktop: the same app in a window of its own. */
 import { Fragment, type JSX } from 'preact';
 import { processes } from '../client/desktop/processes.ts';
-import { DESKTOP_LINES, WINDOW_KINDS } from '../data/desktop.ts';
+import { windows } from '../benchmarks.ts';
+import { DESKTOP_LINES } from '../data/desktop.ts';
+import { pageUrl } from '../links.ts';
 import { ChapterHead, Code, CommandTable, Kept, PartHead, Picture } from '../parts.tsx';
 
 const APP = 'Acme Studio';
@@ -22,10 +24,15 @@ export function Desktop(): JSX.Element {
             Preact draws it straight on the GPU, through GPUIX. The window and its service are one
             process. The app starts your workers next to it, and stops them when it closes.
           </p>
-          <Memory />
-          <p class='caption'>
-            The window with its service, on Linux. The area is the memory, and memory that processes
-            share counts once.
+          <p class='desktop__start'>
+            <strong class='num'>
+              {windows[0].start}
+              <small>ms</small>
+            </strong>
+            <span>
+              from the start to a window with its data, compiled with Bun, on Linux without a
+              graphics card
+            </span>
           </p>
         </div>
       </div>
@@ -36,16 +43,17 @@ export function Desktop(): JSX.Element {
         <Code sample='desktop.tsx' beside={(key) => DESKTOP_LINES[key]} />
       </div>
       <PartHead title='Or keep the pages you have.'>
-        A web view shows your pages as they are. Fresh UI has the window frame, the tray menu, the
-        dialogs and the notifications for it. Both kinds of window get the same installers and
-        signed updates.
+        A web view, from the system or with Chromium inside, shows your pages as they are. Fresh UI
+        has the window frame, the tray menu, the dialogs and the notifications for it. Both kinds of
+        window get the same installers and signed updates.
       </PartHead>
+      <Memory />
       <CommandTable
         caption='Commands for desktop apps'
         rows={[
           [
             'netscript ui:add native --app studio',
-            'Copies components into your app that draw on the GPU and in a browser.',
+            'Adds components that draw on the GPU and in a browser.',
           ],
           [
             <Fragment key='package'>
@@ -116,29 +124,41 @@ function Window(): JSX.Element {
   );
 }
 
-/** One process, three or eight. */
+/** The same app in four windows. */
 function Memory(): JSX.Element {
   return (
-    <dl class='processes'>
-      {WINDOW_KINDS.map((kind) => (
-        <div key={kind.name}>
-          <dt>{kind.name}</dt>
-          <dd class='processes__figure'>
-            <svg
-              viewBox='0 0 120 120'
-              aria-hidden='true'
-              dangerouslySetInnerHTML={{ __html: processes(kind, 1) }}
-            />
-          </dd>
-          <dd class='num'>
-            {kind.memory}
-            <small>MB</small>
-          </dd>
-          <dd class='caption'>
-            {kind.processes === 1 ? '1 process' : `${kind.processes} processes`}
-          </dd>
-        </div>
-      ))}
-    </dl>
+    <figure class='fig memory'>
+      <dl class='processes'>
+        {windows.map(({ name, processes: count, memory, start }) => (
+          <div key={name}>
+            <dt>{name}</dt>
+            <dd class='processes__figure'>
+              <svg
+                viewBox='0 0 120 120'
+                aria-hidden='true'
+                data-processes={count}
+                data-memory={memory}
+                dangerouslySetInnerHTML={{
+                  __html: processes({ processes: count, memory }, 1),
+                }}
+              />
+            </dd>
+            <dd class='num'>
+              {memory}
+              <small>MB</small>
+            </dd>
+            <dd class='caption'>
+              {count === 1 ? '1 process' : `${count} processes`}, open after {start} ms
+            </dd>
+          </div>
+        ))}
+      </dl>
+      <figcaption class='caption'>
+        The same app in four windows, with its service, on Linux with 2 vCPUs and without a graphics
+        card. Each circle is a process, and together their area is the memory. What processes share
+        counts once.{' '}
+        <a class='link' href={pageUrl('/benchmarks/#desktop-linux')}>All desktop results</a>
+      </figcaption>
+    </figure>
   );
 }

@@ -1,5 +1,4 @@
 /** Desktop: the buttons of the window work, and the processes divide. */
-import { WINDOW_KINDS } from '../../data/desktop.ts';
 import { processes } from '../desktop/processes.ts';
 import { calm, clamp, easeOut, whenSeen } from '../motion.ts';
 
@@ -72,11 +71,12 @@ function startWindow(figure: HTMLElement): void {
 }
 
 function startProcesses(list: HTMLElement): void {
-  const figures = [...list.querySelectorAll('svg')];
+  const figures = [...list.querySelectorAll('svg')].map((figure) => ({
+    figure,
+    kind: { processes: +figure.dataset.processes!, memory: +figure.dataset.memory! },
+  }));
   const draw = (time: number) => {
-    for (const [index, figure] of figures.entries()) {
-      figure.innerHTML = processes(WINDOW_KINDS[index], time);
-    }
+    for (const { figure, kind } of figures) figure.innerHTML = processes(kind, time);
   };
   if (calm.matches) return;
   draw(0);
@@ -88,5 +88,5 @@ function startProcesses(list: HTMLElement): void {
       if (time < 1) requestAnimationFrame(step);
     };
     requestAnimationFrame(step);
-  }, .7);
+  }, .6);
 }

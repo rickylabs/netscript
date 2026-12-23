@@ -225,25 +225,31 @@ export function Command({ id, children = '', label = 'Copy the command' }: {
   );
 }
 
-/** Commands and what each of them does. */
+/** Commands and what each of them does. The reader opens the list. */
 export function CommandTable({ caption, rows }: {
   caption: string;
   rows: readonly (readonly [command: ComponentChildren, text: string])[];
 }): JSX.Element {
   return (
-    <table class='cmds'>
-      <caption class='sr'>{caption}</caption>
-      <tbody>
-        {rows.map(([command, text]) => (
-          <tr key={text}>
-            <th scope='row'>
-              <code>{command}</code>
-            </th>
-            <td>{text}</td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
+    <details class='cmds'>
+      <summary>
+        {caption}
+        <LineIcon name='down' />
+      </summary>
+      <table>
+        <caption class='sr'>{caption}</caption>
+        <tbody>
+          {rows.map(([command, text]) => (
+            <tr key={text}>
+              <th scope='row'>
+                <code>{command}</code>
+              </th>
+              <td>{text}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </details>
   );
 }
 

@@ -5,6 +5,7 @@ import { measurements } from '../benchmarks.ts';
 import {
   count,
   describeFactor,
+  describeFrames,
   describeLead,
   describeLoad,
   describeRace,
@@ -19,6 +20,7 @@ import {
 } from '../data/benchmarks.ts';
 import { type ChartName, drawChart } from '../client/benchmarks/charts.ts';
 import { gridFor } from '../client/benchmarks/race.ts';
+import { pageUrl } from '../links.ts';
 import { ChapterHead, Drawn, Kept, Onward, PickList, Words } from '../parts.tsx';
 
 const us = findStack(measurements, US);
@@ -31,6 +33,7 @@ const WIDTHS: Readonly<Record<ChartName, number>> = {
   memory: 746,
   restart: 526,
   load: 1296,
+  frames: 1296,
   'typescript-api': 612,
   'typescript-app': 612,
   pages: 746,
@@ -42,7 +45,7 @@ const PHONE_WIDTH = 351;
 const LANE = { wide: 1022, phone: PHONE_WIDTH } as const;
 
 export function Benchmarks(): JSX.Element {
-  const { stacks, starts, cache, pages } = measurements;
+  const { stacks, starts, cache, pages, frames: [ours] } = measurements;
   const cached = Math.round(cache.hits / (cache.hits + cache.misses) * 100);
   return (
     <section class='sec wrap' id='benchmarks'>
@@ -91,10 +94,22 @@ export function Benchmarks(): JSX.Element {
           <Chart name='radar' title={describeFactor(measurements, FIRST_RIVAL)} titleId='factor'>
             <p>
               The outer line is the best of all {stacks.length}{' '}
-              stacks, the centre is zero. The figures are those of NetScript.
+              stacks, the center is zero. The figures are those of NetScript.
             </p>
             <ReadOut id='at-rate' values={[us, rival].map(({ rate }) => count(rate))} />
           </Chart>
+          <figure class='chart chart--full'>
+            <figcaption>
+              <h3>The first HTML arrives after {ours.ms.toFixed(1)} ms with Bun</h3>
+              <p>
+                <span id='frames'>{describeFrames(measurements, FIRST_RIVAL)}</span>{' '}
+                <a class='link' href={pageUrl('/benchmarks/#streaming-ssr-f2')}>
+                  All streaming results
+                </a>
+              </p>
+            </figcaption>
+            <Drawing name='frames' />
+          </figure>
           <Chart name='memory' title={`${us.memory} MiB of memory at full load`} wide>
             <p>
               The API on 4 vCPUs. Requests per second against peak memory, both on a log scale.
@@ -130,17 +145,23 @@ export function Benchmarks(): JSX.Element {
           </div>
         </figure>
         <h3 class='charts__title'>Pages, compared with Next.js</h3>
-        <Chart name='pages' level='h4' title='Server-rendered pages per second' wide>
+        <Chart
+          name='pages'
+          level='h4'
+          title={`${count(pages.runtimes[0].rate)} pages per second with Bun`}
+          wide
+        >
           <p>
-            On one vCPU, NetScript renders {count(pages.runtimes[0].rate)} and Next.js{' '}
-            {pages.rival}.
+            Each page shows 50 orders from PostgreSQL, on 2 vCPUs. NetScript reads them through
+            Drizzle ORM, and Next.js with plain SQL. Next.js renders {count(pages.rival)}{' '}
+            pages per second.{' '}
+            <a class='link' href={pageUrl('/benchmarks/#web-ssr-f1')}>All page results</a>
           </p>
         </Chart>
-        <Chart name='script' level='h4' title='A fifth of the JavaScript'>
+        <Chart name='script' level='h4' title='No JavaScript when nothing needs it'>
           <p>
-            {Math.round(pages.script.us)} KB, where Next.js sends {Math.round(pages.script.rival)}
-            {' '}
-            KB for the same page.
+            This page has no islands, so NetScript sends no script file. Next.js sends{' '}
+            {Math.round(pages.script.rival)} KB with gzip for the same page.
           </p>
         </Chart>
         <h3 class='charts__title'>Cache and cold start</h3>
@@ -166,8 +187,8 @@ export function Benchmarks(): JSX.Element {
       <Onward id='all-results' href={`/benchmarks/${query({ ...RESULTS, vs: rival.id })}`}>
         All results
         <small>
-          The method, the machine, the data and the source code of every stack. The same PostgreSQL,
-          64 connections and an ORM in all of them.
+          The method, the machine, the data and the source code of every stack. In the tests of the
+          API, all of them have the same PostgreSQL, 64 connections and an ORM.
         </small>
       </Onward>
     </section>

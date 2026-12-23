@@ -6,6 +6,7 @@ import { Agents } from './sections/agents.tsx';
 import { Benchmarks } from './sections/benchmarks.tsx';
 import { Client } from './sections/client.tsx';
 import { Closing } from './sections/closing.tsx';
+import { Components } from './sections/components.tsx';
 import { Contracts } from './sections/contracts.tsx';
 import { Deploy } from './sections/deploy.tsx';
 import { Desktop } from './sections/desktop.tsx';
@@ -35,6 +36,7 @@ export function Landing(): JSX.Element {
         <Client />
         <Pages />
         <Interface />
+        <Components />
         <Jobs />
         <Live />
         <SignIn />

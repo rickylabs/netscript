@@ -1,5 +1,6 @@
-/** The measurements on the page and what it says about them. Every figure comes from one file. */
+/** The measurements on the page and what it says about them. Every figure comes from two files. */
 import type { Receipts } from '../../content/benchmark-model.ts';
+import type { WindowKind } from './desktop.ts';
 
 export const US = 'NetScript';
 /** The stack that the charts compare first. */
@@ -59,15 +60,64 @@ export interface Measurements {
     readonly runtimes: readonly Rate[];
     /** Pages per second of Next.js. */
     readonly rival: number;
-    /** KB of JavaScript that one page sends. */
+    /** KB of the script files that one page loads. */
     readonly script: { readonly us: number; readonly rival: number };
   };
+  /** How long a page takes to show its frame. NetScript is first, then the fastest. */
+  readonly frames: readonly FrameTime[];
 }
+
+export interface FrameTime {
+  readonly name: string;
+  /** NetScript ran on more than one. */
+  readonly runtime?: string;
+  readonly ms: number;
+}
+
+interface Median {
+  readonly median: number;
+}
+
+interface Track {
+  readonly rows: readonly {
+    readonly stack: string;
+    readonly runtime: string;
+    readonly metrics: Readonly<Record<string, Median>>;
+  }[];
+}
+
+/** The measurements of web pages and desktop windows, as their file has them. */
+export interface Edition {
+  readonly tracks: {
+    /** A page with 50 rows from PostgreSQL. */
+    readonly F1: Track;
+    /** A page with four parts that stream in. */
+    readonly F2: Track;
+    readonly desktopLinux: {
+      readonly rows: readonly {
+        readonly id: string;
+        readonly processCount: number;
+        readonly memoryPssMb: Median;
+        readonly coldStartMs: Median;
+      }[];
+    };
+  };
+}
+
+/** The stacks of the second file by the names that they have in the first one. */
+const STACKS: Readonly<Record<string, string>> = {
+  netscript: US,
+  aspnet: 'ASP.NET Core',
+  nextjs: FIRST_RIVAL,
+};
 
 const sum = (values: readonly number[]) => values.reduce((total, value) => total + value, 0);
 
 /** Take what the page shows out of all measurements. */
-export function pickMeasurements({ cells, labels, cold, web, runtimes }: Receipts): Measurements {
+export function pickMeasurements(
+  { cells, labels, cold }: Receipts,
+  { tracks: { F1, F2 } }: Edition,
+): Measurements {
   const nameOf = (id: string) => id === OURS ? US : labels[id];
   const stacks = Object.entries(cells['batteries.4'])
     .filter(([id]) => id !== OLDER)
@@ -93,23 +143,47 @@ export function pickMeasurements({ cells, labels, cold, web, runtimes }: Receipt
     )
   );
   const { cache, n } = cells['batteries.2'][OURS];
-  const page = (id: string) => web.find(([name]) => name === id)!.map(Number);
-  const runtime = (id: string) => Number(runtimes.find(([name]) => name === id)![1]);
+  const page = (stack: string) => F1.rows.filter((row) => row.stack === stack);
+  const [ours, [rival]] = [page('netscript'), page('nextjs')];
   return {
     stacks,
     typescript,
     starts: SETTINGS.map((setting) => cold[`${OURS}.${setting}`]),
     cache: { hits: cache![0], misses: cache![1], writes: sum(n!.slice(2)) },
     pages: {
-      runtimes: [
-        { name: 'Bun', rate: runtime('Bun') },
-        { name: 'Node.js', rate: runtime('Node 24') },
-        { name: 'Deno', rate: runtime('Deno') },
-      ],
-      rival: page('Next.js')[1],
-      script: { us: page(OURS)[2], rival: page('Next.js')[2] },
+      runtimes: ours.map(({ runtime, metrics }) => ({
+        name: firstWord(runtime),
+        rate: metrics['f.page_rps'].median,
+      })),
+      rival: rival.metrics['f.page_rps'].median,
+      script: { us: ours[0].metrics['f.js_kb'].median, rival: rival.metrics['f.js_kb'].median },
     },
+    frames: F2.rows.map(({ stack, runtime, metrics }) => ({
+      name: STACKS[stack],
+      runtime: stack === 'netscript' ? firstWord(runtime) : undefined,
+      ms: metrics['f.shell_ms'].median,
+    })).sort((a, b) => Number(b.name === US) - Number(a.name === US) || a.ms - b.ms),
   };
+}
+
+/** The four windows that the page compares, with their place in the file. */
+const WINDOWS = {
+  'gpuix-next-bun-aot': 'GPUIX, with Bun',
+  'gpuix-next-deno': 'GPUIX, with Deno',
+  'webview-webkitgtk': 'System web view',
+  'cef-chromium': 'Bundled Chromium',
+} as const;
+
+export function pickWindows({ tracks: { desktopLinux: { rows } } }: Edition): WindowKind[] {
+  return Object.entries(WINDOWS).map(([id, name]) => {
+    const { processCount, memoryPssMb, coldStartMs } = rows.find((row) => row.id === id)!;
+    return {
+      name,
+      processes: processCount,
+      memory: Math.round(memoryPssMb.median),
+      start: Math.round(coldStartMs.median),
+    };
+  });
 }
 
 /** A whole number with a comma between the thousands. */
@@ -120,6 +194,11 @@ export function count(value: number): string {
 /** How many times as much: `3.4`, or `12` without a fraction when it is a large number. */
 export function times(factor: number): string {
   return factor >= 10 ? count(factor) : factor.toFixed(1);
+}
+
+/** `Spring Boot` becomes `Spring`, and `Bun 1.5` becomes `Bun`. */
+export function firstWord(name: string): string {
+  return name.replace(/ .*/, '');
 }
 
 export function median(sorted: readonly number[]): number {
@@ -170,6 +249,16 @@ export function describeLoad(data: Measurements, rival: string): string {
     : '';
   return 'The most requests per second while p99 stays within a time limit, on 4 vCPUs. ' +
     `A dot marks the highest load.${result}`;
+}
+
+export function describeFrames({ frames }: Measurements, rival: string): string {
+  const other = frames.find(({ name }) => name === rival);
+  const names = frames.filter(({ name }) => name !== US).map(({ name }) => name);
+  return 'On 2 vCPUs. The header, the styles and the outline of the page go out first, and its ' +
+    'four parts follow when their data is there, up to 800 ms later. ' +
+    (other
+      ? `${rival} needs ${other.ms.toFixed(1)} ms.`
+      : `This test ran with ${names.join(' and ')}, not with ${rival}.`);
 }
 
 export function describeLead({ typescript }: Measurements): string {

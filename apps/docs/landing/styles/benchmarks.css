@@ -356,6 +356,11 @@
 }
 
 @media (max-width: 1199px) and (min-width: 900px) {
+  /* The last circle keeps its distance from the next chart. */
+  .drawn[data-chart='pages'] {
+    width: calc(100% - 40px);
+  }
+
   .rival .words {
     display: grid;
     grid-template-columns: repeat(6, auto);

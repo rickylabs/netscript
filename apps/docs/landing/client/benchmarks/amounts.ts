@@ -3,8 +3,6 @@ import { count, US } from '../../data/benchmarks.ts';
 import { bridge } from '../shapes.ts';
 import { type Amount, body, type Chart, dot, fixed, text } from './drawing.ts';
 
-const WORDS_PX = 27;
-
 /** Where the reads and the writes of one run go. */
 export const cache: Chart = ({ cache: { hits, misses, writes } }, { width, small }) => {
   const reads = hits + misses;
@@ -64,53 +62,61 @@ export const cache: Chart = ({ cache: { hits, misses, writes } }, { width, small
   };
 };
 
-/** Pages per second on three runtimes, and Next.js. */
+/** Pages per second on each runtime, and Next.js. */
 export const pages: Chart = ({ pages: { runtimes, rival } }, { width, small }) => {
   const space = small ? 7 : 12;
-  const apart = small ? 20 : 46;
-  const count3 = runtimes.length;
+  const apart = small ? 18 : 46;
   const most = Math.max(...runtimes.map(({ rate }) => rate));
-  const size = Math.min(104, (width - space * 2 - apart - WORDS_PX * 2) / (count3 * 2));
-  const radius = (rate: number) => size * Math.sqrt(rate / most);
+  const share = Math.sqrt(rival / most);
+  const widths = runtimes.reduce((sum, { rate }) => sum + Math.sqrt(rate / most), share) * 2;
+  const size = Math.min(140, (width - space - apart) / widths);
   const y = size + 1;
   let left = 0;
   const bodies = runtimes.map(({ name, rate }) => {
-    const r = radius(rate);
+    const r = size * Math.sqrt(rate / most);
     const place = { x: left + r, y, r };
     left += r * 2 + space;
-    return body(place, { value: count(rate), name, fill: 'fill-us', ink: 'on-us', scale: 1.18 });
+    return body(place, {
+      value: count(rate),
+      name: small ? name : `${US}, ${name}`,
+      fill: 'fill-us',
+      ink: 'on-us',
+      scale: 1.1,
+    });
   });
-  const last = { x: Math.min(width - WORDS_PX, left - space + apart + WORDS_PX), r: radius(rival) };
+  const last = { x: left - space + apart + size * share, r: size * share };
   const under = y + last.r;
+  // On a phone the bodies have room for one name, and the other one joins them from below.
+  const whose = small ? text(size * 2 + space / 2, size * 2 + 13, US, 'name strong', 'middle') : '';
   return {
-    height: Math.round(Math.max(size * 2 + 2, under + (small ? 46 : 62))),
+    height: Math.round(size * 2 + (small ? 20 : 2)),
     label: `Pages per second. ${US}: ${
-      runtimes.map(({ name, rate }) => `${count(rate)} on ${name}`).join(', ')
-    }. Next.js: ${rival}.`,
-    body: bodies.join('') + dot(last.x, y, last.r, 'fill-rival') +
-      `<text x="${fixed(last.x)}" y="${fixed(under + (small ? 22 : 34))}" class="value" ` +
-      `style="font-size:${small ? 20 : 30}px" text-anchor="middle">${rival}</text>` +
-      text(last.x, under + (small ? 41 : 56), 'Next.js', 'name strong', 'middle'),
+      runtimes.map(({ name, rate }) => `${count(rate)} with ${name}`).join(', ')
+    }. Next.js: ${count(rival)}.`,
+    body: bodies.join('') + whose + dot(last.x, y, last.r, 'fill-rival') +
+      `<text x="${fixed(last.x)}" y="${fixed(under + (small ? 24 : 36))}" class="value" ` +
+      `style="font-size:${small ? 20 : 32}px" text-anchor="middle">${count(rival)}</text>` +
+      text(last.x, under + (small ? 43 : 58), 'Next.js', 'name strong', 'middle'),
   };
 };
 
-/** The JavaScript of one page. */
-export const script: Chart = ({ pages: { script: { us, rival } } }, { width }) => {
-  const space = 28;
-  const share = Math.sqrt(us / rival);
-  const large = Math.min(116, (width - space) / 2.92);
-  const r = large * share;
+/** The script files of one page. Nothing has no body, so its number stands alone. */
+export const script: Chart = ({ pages: { script: { us, rival } } }, { width, small }) => {
+  const r = Math.min(116, width * .29);
   const kb = (value: number) => `${Math.round(value)} KB`;
+  const y = r + 1;
+  const size = small ? 60 : 84;
   return {
-    height: Math.round(large * 2 + 2),
-    label: `${US} sends ${kb(us)} of JavaScript, Next.js ${kb(rival)}.`,
-    body: body(
-      { x: r, y: large + 1, r },
-      { value: kb(us), name: US, fill: 'fill-us', ink: 'on-us' },
-    ) +
+    height: Math.round(r * 2 + 2),
+    label: `${US} loads ${kb(us)} of JavaScript, Next.js ${kb(rival)}.`,
+    body:
+      `<text x="-3" y="${fixed(y + size * .3)}" class="value" style="font-size:${size}px">${
+        kb(us)
+      }</text>` +
+      text(0, y + size * .3 + (small ? 25 : 32), US, 'name strong') +
       body(
-        { x: r * 2 + space + large, y: large + 1, r: large },
-        { value: kb(rival), name: 'Next.js', fill: 'fill-base', ink: 'strong' },
+        { x: width - r, y, r },
+        { value: kb(rival), name: 'Next.js', fill: 'fill-rival', ink: 'on-rival' },
       ),
   };
 };

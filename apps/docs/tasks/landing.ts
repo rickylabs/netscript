@@ -24,6 +24,7 @@ import type { Reference } from '../reference/types.ts';
 import { APP_ROOT, GENERATED_DIR, readRecords } from './app.ts';
 import { listFunctions } from './landing-functions.ts';
 import { readViews } from './landing-views.tsx';
+import { wallScript, wallStyles } from './landing-wall.ts';
 import { REPO_ROOT } from './options.ts';
 
 const SAMPLES_DIR = join(APP_ROOT, 'landing/samples');
@@ -51,16 +52,20 @@ interface CheckedSamples {
 /** Check the samples, and write what the browser loads later to `static/landing-files/`. */
 export async function buildLanding({ modules }: Pick<Reference, 'modules'>): Promise<Landing> {
   const functions = listFunctions(modules);
-  const [{ lines, renameErrors, types }, views, parts] = await Promise.all([
+  const [{ lines, renameErrors, types }, views, parts, wall, wallCss] = await Promise.all([
     checkSamples(),
     readViews(),
     countParts(),
+    wallScript(),
+    wallStyles(),
   ]);
   await Deno.mkdir(PUBLIC_DIR, { recursive: true });
   const write = (name: string, text: string) => Deno.writeTextFile(join(PUBLIC_DIR, name), text);
   await write('types.json', JSON.stringify(types));
   await write('functions.json', JSON.stringify(functions));
   await write('views.html', views.page);
+  await write('wall.js', wall);
+  await write('wall.css', wallCss);
   await write('benchmarks.json', JSON.stringify(measurements));
   await write('comparison.json', JSON.stringify(comparison));
   return {
@@ -132,12 +137,18 @@ async function askCompiler(surface: WorkspaceSurface): Promise<CheckedSamples> {
   // The compiler needs minutes to read the workspace, and seconds to read one map of its packages.
   const { compilerOptions } = JSON.parse(await Deno.readTextFile(join(APP_ROOT, 'deno.json')));
   const { imports, scopes, catalog } = surface;
+  // The answer of an earlier build stands in this folder too, and the caller writes the new one.
+  await Deno.remove(CHECK_DIR, { recursive: true }).catch(() => {});
   await Deno.mkdir(CHECK_DIR, { recursive: true });
   await Deno.copyFile(join(REPO_ROOT, 'deno.lock'), join(CHECK_DIR, 'deno.lock'));
   await Deno.writeTextFile(
     join(CHECK_DIR, 'deno.json'),
     JSON.stringify({ compilerOptions, imports, scopes, catalog }),
   );
+  // A sample can import one that the server has not opened yet. It then reads the file.
+  for (const { name, source } of samples) {
+    await Deno.writeTextFile(join(CHECK_DIR, name), source);
+  }
   await using server = await LanguageServer.start(CHECK_DIR);
   for (const { name, source } of samples) server.write(name, source);
   await assertSamples(server, samples);
@@ -196,25 +207,27 @@ async function readTypes(
   { text, offset }: Region,
   cards: Cards,
 ): Promise<LineName[]> {
-  const names = await Promise.all(
-    readNames(text).map(async (found) => {
-      const line = found.line + offset;
-      const hover = await server.hover(name, { line, character: found.column });
-      const { signature, docs } = readHover(hover ?? '');
-      // An import has no type of its own.
-      if (!signature || signature.startsWith('import ')) return undefined;
-      // The compiler adds the import below the type of an imported name.
-      const type = signature.replace(/\nimport .*$/s, '');
-      const from = type.startsWith('(alias)') ? importOf(source, found.text) : undefined;
-      const card = cards.add({
-        signature: colourLines(formatSignature(type).text, 'ts'),
-        ...(docs ? { text: docs } : {}),
-        ...(from && !from.startsWith('.') ? { from: from.replace(/^(?:npm|jsr):/, '') } : {}),
-      });
-      return { line, column: found.column, length: found.text.length, card };
+  const found = await Promise.all(
+    readNames(text).map(async ({ line, column, text }) => {
+      const place = { line: line + offset, column, length: text.length };
+      const hover = await server.hover(name, { line: place.line, character: column });
+      return { ...place, text, ...readHover(hover ?? '') };
     }),
   );
-  return names.filter((found) => found !== undefined);
+  // The answers arrive in any order. The cards follow the code, so each build gives the same page.
+  return found.flatMap(({ text, signature, docs, ...place }) => {
+    // An import has no type of its own.
+    if (!signature || signature.startsWith('import ')) return [];
+    // The compiler adds the import below the type of an imported name.
+    const type = signature.replace(/\nimport .*$/s, '');
+    const from = type.startsWith('(alias)') ? importOf(source, text) : undefined;
+    const card = cards.add({
+      signature: colourLines(formatSignature(type).text, 'ts'),
+      ...(docs ? { text: docs } : {}),
+      ...(from && !from.startsWith('.') ? { from: from.replace(/^(?:npm|jsr):/, '') } : {}),
+    });
+    return [{ ...place, card }];
+  });
 }
 
 /** Rename `email` in the contract only, and read where the compiler reports the old name. */

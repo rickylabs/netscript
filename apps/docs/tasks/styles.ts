@@ -22,6 +22,7 @@ const LANDING_SHEETS = [
   'client',
   'pages',
   'interface',
+  'components',
   'jobs',
   'live',
   'sign-in',

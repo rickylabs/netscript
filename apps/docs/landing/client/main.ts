@@ -15,6 +15,7 @@ const CHAPTERS: Readonly<Record<string, () => Promise<Chapter>>> = {
   contracts: () => import('./chapters/contracts.ts'),
   client: () => import('./chapters/client.ts'),
   interface: () => import('./chapters/interface.ts'),
+  components: () => import('./chapters/components.ts'),
   jobs: () => import('./chapters/jobs.ts'),
   live: () => import('./chapters/live.ts'),
   'sign-in': () => import('./chapters/sign-in.ts'),

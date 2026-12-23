@@ -22,6 +22,9 @@ export interface ShowOptions {
 
 /** A view opens from its left side, where the code stands. */
 const FROM = { x: 0, y: .3 } as const;
+/** The sheets of a theme come before this element of the document. */
+const THEME_PLACE = '#after-theme';
+const AGAIN_MS = 1500;
 
 export class ViewFrame {
   readonly #frame: HTMLIFrameElement;
@@ -41,13 +44,7 @@ export class ViewFrame {
   constructor(frame: HTMLIFrameElement, connect: (page: Document) => void) {
     this.#frame = frame;
     this.#connect = connect;
-    whenNear(frame, () => {
-      frame.addEventListener('load', () => {
-        this.#loaded = true;
-        void this.#showTheme();
-      }, { once: true });
-      frame.src = frame.dataset.src!;
-    });
+    whenNear(frame, () => this.#load());
     onThemePick(() => {
       if (this.#loaded) void this.#showTheme();
     });
@@ -70,6 +67,19 @@ export class ViewFrame {
 
   get #page(): Document {
     return this.#frame.contentDocument!;
+  }
+
+  /** Load the document. A busy server can answer with a page of its own, so ask it once more. */
+  #load(again = true): void {
+    this.#frame.addEventListener('load', () => {
+      if (this.#page.querySelector(THEME_PLACE)) {
+        this.#loaded = true;
+        void this.#showTheme();
+      } else if (again) {
+        setTimeout(() => this.#load(false), AGAIN_MS);
+      }
+    }, { once: true });
+    this.#frame.src = this.#frame.dataset.src!;
   }
 
   #update(): void {
@@ -155,7 +165,7 @@ export class ViewFrame {
       sheet.onerror = () => reject(new Error(`${path} did not load.`));
     });
     sheet.href = this.#address(path);
-    this.#page.querySelector('#after-theme')!.before(sheet);
+    this.#page.querySelector(THEME_PLACE)!.before(sheet);
     return { sheet, loaded };
   }
 

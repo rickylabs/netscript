@@ -302,10 +302,50 @@ pre,
 
 /* Commands and what they do. */
 .cmds {
-  width: 100%;
   margin-top: clamp(56px, 6vw, 88px);
+  border-block: 1px solid var(--line);
+}
+
+.cmds summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 64px;
+  font-weight: 500;
+  font-size: 19px;
+  letter-spacing: -.018em;
+  list-style: none;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.cmds summary::-webkit-details-marker {
+  display: none;
+}
+
+.cmds summary svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  color: var(--subtle);
+  transition: transform .3s var(--curve), color .2s var(--curve);
+}
+
+.cmds[open] summary svg {
+  transform: rotate(180deg);
+}
+
+.cmds table {
+  width: 100%;
+  margin-bottom: 10px;
   border-collapse: collapse;
   table-layout: fixed;
+}
+
+@media (hover: hover) {
+  .cmds summary:hover svg {
+    color: var(--ink);
+  }
 }
 
 .cmds tr {

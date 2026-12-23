@@ -163,7 +163,14 @@
 
 .desktop__text {
   grid-column: 9 / -1;
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
   padding-left: clamp(8px, 1.4vw, 24px);
+}
+
+.desktop__start {
+  margin-top: auto;
 }
 
 .desktop__text .heading {
@@ -181,11 +188,8 @@
 /* One process, three or eight. The area of each figure is its memory. */
 .processes {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 0 16px;
-  margin-top: clamp(28px, 3vw, 48px);
-  border-top: 1px solid var(--line);
-  padding-top: 22px;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0 var(--gut);
 }
 
 .processes > div {
@@ -201,20 +205,20 @@
 
 .processes svg {
   width: 100%;
-  max-width: 132px;
+  max-width: 236px;
   overflow: visible;
   fill: var(--bar);
 }
 
-.processes > :first-child svg {
-  fill: var(--ink);
+.processes [data-processes='1'] {
+  fill: var(--sig);
 }
 
 .processes .num {
   order: 0;
-  margin-top: 16px;
+  margin-top: 22px;
   font-weight: 500;
-  font-size: clamp(30px, 2.75vw, 42px);
+  font-size: clamp(38px, 3.9vw, 58px);
   line-height: 1;
   letter-spacing: -.05em;
   white-space: nowrap;
@@ -229,6 +233,7 @@
 }
 
 .processes dt {
+  text-wrap: balance;
   order: 1;
   margin-top: 9px;
   font-weight: 500;
@@ -243,10 +248,35 @@
   padding: 0;
 }
 
-.desktop__text > .caption {
-  margin-top: 20px;
+.memory .processes + .caption {
+  margin-top: clamp(28px, 2.6vw, 40px);
   border-top: 1px solid var(--line);
   padding-top: 12px;
+}
+
+/* The time to the first picture stands at the foot of the window. */
+.desktop__start strong {
+  display: block;
+  font-weight: 500;
+  font-size: clamp(72px, 8.6vw, 128px);
+  line-height: .86;
+  letter-spacing: -.06em;
+  margin-left: -.05em;
+}
+
+.desktop__start small {
+  font-size: .3em;
+  letter-spacing: -.02em;
+  margin-left: .2em;
+}
+
+.desktop__start span {
+  display: block;
+  margin-top: 16px;
+  font-size: 16px;
+  line-height: 25px;
+  color: var(--muted);
+  text-wrap: balance;
 }
 
 @media (min-width: 900px) {
@@ -261,7 +291,6 @@
   .desktop[data-wide] .desktop__text {
     display: grid;
     grid-template-columns: repeat(12, 1fr);
-    grid-template-rows: auto 1fr auto;
     gap: 0 var(--gut);
     padding: 0;
     margin-top: clamp(40px, 4vw, 64px);
@@ -271,12 +300,8 @@
     grid-column: 1 / span 5;
   }
 
-  .desktop[data-wide] :is(.processes, .desktop__text > .caption) {
-    grid-column: 7 / -1;
-  }
-
-  .desktop[data-wide] .processes {
-    grid-row: 1 / span 2;
+  .desktop[data-wide] .desktop__start {
+    grid-area: 1 / 7 / span 2 / -1;
     margin-top: 0;
   }
 }
@@ -320,8 +345,16 @@
     padding: 0;
   }
 
+  .desktop__start {
+    margin-top: 36px;
+  }
+
   .processes {
-    max-width: 480px;
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .processes > :nth-child(n + 3) .processes__figure {
+    margin-top: 36px;
   }
 }
 

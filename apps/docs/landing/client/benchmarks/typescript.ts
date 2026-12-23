@@ -1,9 +1,8 @@
 /** The TypeScript stacks on 1, 2 and 4 CPUs. The filled band is the lead over the next stack. */
-import { count, CPUS, type Measurements, US } from '../../data/benchmarks.ts';
+import { count, CPUS, firstWord, type Measurements, US } from '../../data/benchmarks.ts';
 import {
   baseline,
   type Drawing,
-  firstWord,
   type Frame,
   path,
   type Place,

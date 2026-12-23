@@ -2,6 +2,7 @@
 import type { Measurements } from '../../data/benchmarks.ts';
 import { cache, pages, script } from './amounts.ts';
 import { type Chart, type Drawing, type Picked, SMALL } from './drawing.ts';
+import { frames } from './frames.ts';
 import { load } from './load.ts';
 import { memory } from './memory.ts';
 import { percentiles } from './percentiles.ts';
@@ -16,6 +17,7 @@ export type ChartName =
   | 'memory'
   | 'restart'
   | 'load'
+  | 'frames'
   | 'typescript-api'
   | 'typescript-app'
   | 'pages'
@@ -29,6 +31,7 @@ const CHARTS: Readonly<Record<ChartName, Chart>> = {
   memory,
   restart,
   load,
+  frames,
   'typescript-api': (data, size) => typescript(data, size, 0),
   'typescript-app': (data, size) => typescript(data, size, 1),
   pages,

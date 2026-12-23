@@ -10,9 +10,9 @@ export function Start(): JSX.Element {
   return (
     <section class='sec wrap' id='start'>
       <ChapterHead title='Start'>
-        Start from a finished app. Leave out <code class='nb'>--from</code>{' '}
-        to start with an empty project. You need Deno, the Aspire CLI and the .NET SDK, which Aspire
-        runs on.
+        Take a finished app and make it yours, or leave out <code class='nb'>--from</code>{' '}
+        and start with an empty project. You need Deno, the Aspire CLI and the .NET SDK, which
+        Aspire runs on.
       </ChapterHead>
       <div class='fig starter'>
         <Tabs label='Starter' panel={panel} choices={STARTERS} />

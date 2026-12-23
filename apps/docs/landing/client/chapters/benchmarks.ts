@@ -2,6 +2,7 @@
 import {
   count,
   describeFactor,
+  describeFrames,
   describeLoad,
   describeRace,
   describeRestart,
@@ -22,13 +23,19 @@ import { byId, calm, clamp, narrow, whenSeen } from '../motion.ts';
 import { textMark } from '../text-mark.ts';
 
 const SECOND_MS = 1000;
+/** The page has its frame after a few ms. The drops take this long, so an eye can follow them. */
+const FRAMES_MS = 1500;
 
 export async function start(section: HTMLElement): Promise<void> {
   const data = await readFile<Measurements>('benchmarks.json');
 
   let picked: Picked = { rival: FIRST_RIVAL, percentile: P99 };
-  const charts = [...section.querySelectorAll<SVGSVGElement>('[data-chart]')].map((svg) =>
-    connectChart(svg, () => [data, picked])
+  let time: number | undefined;
+  const charts = new Map(
+    [...section.querySelectorAll<SVGSVGElement>('[data-chart]')].map((svg) => [
+      svg.dataset.chart as ChartName,
+      connectChart(svg, () => [data, { ...picked, time }]),
+    ]),
   );
   const race = startRace(section, data);
 
@@ -36,7 +43,7 @@ export async function start(section: HTMLElement): Promise<void> {
     picked = { ...picked, ...change };
     const { rival, percentile } = picked;
     const [us, other] = [findStack(data, US), findStack(data, rival)];
-    for (const draw of charts) draw();
+    for (const draw of charts.values()) draw();
     readOut(
       byId('at-percentile'),
       rival,
@@ -47,6 +54,7 @@ export async function start(section: HTMLElement): Promise<void> {
     byId('factor').textContent = describeFactor(data, rival);
     byId('restart').textContent = describeRestart(data, rival);
     byId('load').textContent = describeLoad(data, rival);
+    byId('frames').textContent = describeFrames(data, rival);
     race.mark(rival);
     const results = byId<HTMLAnchorElement>('all-results');
     const address = new URL(results.href);
@@ -63,6 +71,28 @@ export async function start(section: HTMLElement): Promise<void> {
   };
   lines.addEventListener('pointermove', follow);
   lines.addEventListener('pointerdown', follow);
+
+  if (!calm.matches) {
+    const slowest = Math.max(...data.frames.map(({ ms }) => ms));
+    runWhenSeen(section.querySelector<SVGSVGElement>('[data-chart=frames]')!, (share) => {
+      time = share < 1 ? slowest * share : undefined;
+      charts.get('frames')!();
+    });
+  }
+}
+
+/** Call `draw` with 0 now, and with a share that grows to 1 when the figure is seen. */
+function runWhenSeen(figure: Element, draw: (share: number) => void): void {
+  draw(0);
+  whenSeen(figure, () => {
+    const from = performance.now();
+    const step = (now: number) => {
+      const share = clamp((now - from) / FRAMES_MS);
+      draw(share);
+      if (share < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  }, .5);
 }
 
 /** Draw a chart now and after each change of its width. Returns how to draw it again. */
