@@ -53,5 +53,37 @@ export function financeFiles(
       TEMPLATE_KEYS.financeServiceSignInPolicyTest,
     ],
     [`database/${engine}/scripts/seed.ts`, TEMPLATE_KEYS.financeSeed],
+    ['starter/setup.ts', TEMPLATE_KEYS.financeSetup],
+    [
+      'starter/steps.ts',
+      engine === 'postgres'
+        ? TEMPLATE_KEYS.starterSetupStepsPostgres
+        : TEMPLATE_KEYS.starterSetupStepsSqlite,
+    ],
+    ['starter/README.md', TEMPLATE_KEYS.financeReadme],
+    ['starter/resources/workers/services.ts', TEMPLATE_KEYS.financeJobServices],
+    [
+      'starter/resources/workers/jobs/expense-approval.ts',
+      TEMPLATE_KEYS.financeExpenseApprovalJob,
+    ],
+    ['starter/resources/workers/jobs/import-records.ts', TEMPLATE_KEYS.financeImportRecordsJob],
+    ['starter/resources/workers/jobs/export-records.ts', TEMPLATE_KEYS.financeExportRecordsJob],
+    ['starter/resources/workers/jobs/deliver-webhook.ts', TEMPLATE_KEYS.financeDeliverWebhookJob],
+    [
+      'starter/resources/sagas/expense-approval/expense-approval-saga.ts',
+      TEMPLATE_KEYS.financeExpenseApprovalSaga,
+    ],
+    [
+      'starter/resources/sagas/expense-approval/expense-approval.config.ts',
+      TEMPLATE_KEYS.financeExpenseApprovalConfig,
+    ],
+    [
+      'starter/resources/triggers/unfinished-approvals-schedule.ts',
+      TEMPLATE_KEYS.financeUnfinishedApprovalsSchedule,
+    ],
+    [
+      'starter/resources/triggers/retry-webhooks-schedule.ts',
+      TEMPLATE_KEYS.financeRetryWebhooksSchedule,
+    ],
   ];
 }

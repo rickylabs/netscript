@@ -37,4 +37,16 @@ export const FINANCE_TEMPLATE_KEYS = {
   financeServiceImportsTest: 'starters/finance/service/tests/imports_test.ts.template',
   financeServiceRolesTest: 'starters/finance/service/tests/roles_test.ts.template',
   financeServiceSignInPolicyTest: 'starters/finance/service/tests/sign_in_policy_test.ts.template',
+  financeSetup: 'starters/finance/setup.ts.template',
+  financeReadme: 'starters/finance/README.md.template',
+  financeJobServices: 'starters/finance/background/services.ts.template',
+  financeExpenseApprovalSaga: 'starters/finance/background/expense-approval-saga.ts.template',
+  financeExpenseApprovalConfig: 'starters/finance/background/expense-approval.config.ts.template',
+  financeExpenseApprovalJob: 'starters/finance/background/expense-approval.ts.template',
+  financeImportRecordsJob: 'starters/finance/background/import-records.ts.template',
+  financeExportRecordsJob: 'starters/finance/background/export-records.ts.template',
+  financeDeliverWebhookJob: 'starters/finance/background/deliver-webhook.ts.template',
+  financeUnfinishedApprovalsSchedule:
+    'starters/finance/background/unfinished-approvals-schedule.ts.template',
+  financeRetryWebhooksSchedule: 'starters/finance/background/retry-webhooks-schedule.ts.template',
 } as const;

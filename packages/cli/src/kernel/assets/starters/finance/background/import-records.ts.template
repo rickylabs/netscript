@@ -1,0 +1,114 @@
+// netscript-workers-resource: {"kind":"job","id":"import-records","enabled":true,"entrypoint":"workers/jobs/import-records.ts","topic":"default","maxRetries":3,"timeout":120000,"tags":["finance","imports"]}
+import { createSuccessResult, defineJobHandler } from '@netscript/plugin-workers-core';
+import { z } from 'zod';
+import type { ImportKind } from '../../contracts/versions/v1/finance.contract.ts';
+import {
+  parseCsv,
+  type ValidExpenseImportRow,
+  type ValidInvoiceImportRow,
+  validateImportRow,
+} from '../../services/finance/src/domain/csv.ts';
+import { type CallOptions, finance } from '../services.ts';
+
+const payload = z.object({ batchId: z.number().int().positive() });
+
+export interface ImportRecordsPorts {
+  readonly finance: {
+    claimImportBatch(
+      input: { batchId: number },
+      options: CallOptions,
+    ): Promise<{
+      readonly batchId: number;
+      readonly kind: ImportKind;
+      readonly rawCsv: string;
+      readonly createdById: string;
+      readonly attemptCount: number;
+    } | null>;
+    applyImportRow(
+      input: {
+        readonly batchId: number;
+        readonly rowNumber: number;
+        readonly rawLine: string;
+        readonly valid: boolean;
+        readonly errorMessage: string | null;
+        readonly invoice?: ValidInvoiceImportRow;
+        readonly expense?: ValidExpenseImportRow;
+      },
+      options: CallOptions,
+    ): Promise<{ readonly outcome: 'imported' | 'already_imported' | 'rejected'; readonly entityId: number | null }>;
+    finishImportBatch(
+      input: { readonly batchId: number; readonly totalRows: number; readonly failedError?: string },
+      options: CallOptions,
+    ): Promise<{
+      readonly id: number;
+      readonly status: string;
+      readonly importedCount: number;
+      readonly rejectedCount: number;
+    } | null>;
+  };
+}
+
+/** Parses and applies an import CSV batch row-by-row idempotently. */
+export function createImportRecordsJob(ports: ImportRecordsPorts = { finance: finance.internal }) {
+  return defineJobHandler(payload, async (job) => {
+    job.signal.throwIfAborted();
+    const options: CallOptions = { context: { signal: job.signal } };
+    const claimed = await ports.finance.claimImportBatch({ batchId: job.payload.batchId }, options);
+    if (!claimed) {
+      return createSuccessResult({ batchId: job.payload.batchId, skipped: true });
+    }
+
+    let parsed;
+    try {
+      parsed = parseCsv(claimed.rawCsv);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Invalid CSV format.';
+      await ports.finance.finishImportBatch(
+        { batchId: claimed.batchId, totalRows: 0, failedError: message },
+        options,
+      );
+      return createSuccessResult({ batchId: claimed.batchId, status: 'failed', error: message });
+    }
+
+    const total = parsed.rows.length;
+    for (let index = 0; index < total; index++) {
+      job.signal.throwIfAborted();
+      const row = parsed.rows[index]!;
+      const checked = validateImportRow(claimed.kind, parsed.headers, row.fields);
+      await ports.finance.applyImportRow(
+        {
+          batchId: claimed.batchId,
+          rowNumber: row.rowNumber,
+          rawLine: row.rawLine,
+          valid: checked.valid,
+          errorMessage: checked.valid ? null : checked.errorMessage,
+          ...(checked.valid && 'invoice' in checked ? { invoice: checked.invoice } : {}),
+          ...(checked.valid && 'expense' in checked ? { expense: checked.expense } : {}),
+        },
+        options,
+      );
+      const pct = Math.max(1, Math.min(99, Math.round(((index + 1) / Math.max(1, total)) * 100)));
+      await job.reportProgress?.(pct, `Processed row ${index + 1} of ${total}`);
+    }
+
+    const finished = await ports.finance.finishImportBatch(
+      { batchId: claimed.batchId, totalRows: total },
+      options,
+    );
+    await job.reportProgress?.(
+      100,
+      finished
+        ? `Finished batch #${finished.id}: ${finished.importedCount} imported, ${finished.rejectedCount} rejected`
+        : `Finished batch #${claimed.batchId}`,
+    );
+    return createSuccessResult({
+      batchId: claimed.batchId,
+      status: finished?.status ?? 'completed',
+      importedCount: finished?.importedCount ?? 0,
+      rejectedCount: finished?.rejectedCount ?? 0,
+    });
+  });
+}
+
+export const importRecordsJob = createImportRecordsJob();
+export default importRecordsJob;

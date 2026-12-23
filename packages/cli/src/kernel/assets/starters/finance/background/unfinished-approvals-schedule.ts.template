@@ -1,0 +1,22 @@
+import { defineScheduledTrigger, enqueueJob } from '@netscript/plugin-triggers-core/builders';
+import type { JobDefinition } from '@netscript/plugin-workers-core';
+
+const expenseApproval = {
+  id: 'expense-approval' as JobDefinition<'expense-approval'>['id'],
+  name: 'Expense approval',
+  topic: 'default',
+} satisfies JobDefinition<'expense-approval'>;
+
+/** Every minute, reconcile any expense whose approval saga did not start or finish. */
+export const unfinishedApprovals = defineScheduledTrigger(
+  () => Promise.resolve([enqueueJob(expenseApproval, { payload: {} })]),
+  {
+    id: 'unfinished-approvals',
+    description: 'Reconciles submitted or decided expenses whose approval saga is unfinished.',
+    cron: '* * * * *',
+    timezone: 'UTC',
+    tags: ['finance', 'approvals'],
+  },
+);
+
+export default unfinishedApprovals;

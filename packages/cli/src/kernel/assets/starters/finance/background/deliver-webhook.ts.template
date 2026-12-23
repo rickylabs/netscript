@@ -1,0 +1,211 @@
+// netscript-workers-resource: {"kind":"job","id":"deliver-webhook","enabled":true,"entrypoint":"workers/jobs/deliver-webhook.ts","topic":"default","maxRetries":0,"timeout":30000,"tags":["finance","webhooks"]}
+import { env } from 'node:process';
+import { createSuccessResult, defineJobHandler } from '@netscript/plugin-workers-core';
+import { z } from 'zod';
+import { isLocalHost } from '../../services/finance/src/adapters/mail.ts';
+import {
+  isBlockedIpAddress,
+  LOCAL_DEMO_WEBHOOK_URL,
+  signWebhookPayload,
+  validateWebhookUrl,
+} from '../../services/finance/src/domain/webhook-url.ts';
+import { type CallOptions, finance, financeServiceUrl } from '../services.ts';
+
+const payload = z.object({ deliveryId: z.number().int().positive().optional() });
+
+export interface DeliverWebhookPorts {
+  readonly finance: {
+    claimWebhookDelivery(
+      input: { deliveryId: number },
+      options: CallOptions,
+    ): Promise<{
+      readonly claimed: boolean;
+      readonly deliveryId: number;
+      readonly deliveryKey?: string;
+      readonly claimToken?: string;
+      readonly url?: string;
+      readonly secret?: string;
+      readonly isLocalDemo?: boolean;
+      readonly eventType?: string;
+      readonly payloadJson?: string;
+    }>;
+    reportWebhookDelivery(
+      input: {
+        readonly deliveryId: number;
+        readonly claimToken: string;
+        readonly delivered: boolean;
+        readonly statusCode: number | null;
+        readonly error: string | null;
+        readonly signatureVerified: boolean;
+      },
+      options: CallOptions,
+    ): Promise<{ readonly updated: boolean }>;
+    dueWebhookDeliveries(
+      input: undefined,
+      options: CallOptions,
+    ): Promise<{ readonly deliveryIds: number[] }>;
+  };
+  readonly resolveDns: (hostname: string) => Promise<readonly string[]>;
+  readonly fetchFn: typeof fetch;
+  readonly localFinanceUrl: () => string;
+  readonly isProdEnv: () => boolean;
+  readonly nowSeconds: () => string;
+}
+
+async function defaultResolveDns(hostname: string): Promise<string[]> {
+  const [v4, v6] = await Promise.all([
+    Deno.resolveDns(hostname, 'A').catch(() => [] as string[]),
+    Deno.resolveDns(hostname, 'AAAA').catch(() => [] as string[]),
+  ]);
+  return [...v4, ...v6];
+}
+
+function defaultIsProdEnv(): boolean {
+  return (
+    env.NODE_ENV === 'production' ||
+    env.DENO_ENV === 'production' ||
+    env.NETSCRIPT_ENV === 'production' ||
+    Boolean(env.DENO_DEPLOYMENT_ID)
+  );
+}
+
+/**
+ * Single-owner lease-based outbound webhook delivery job (`maxRetries: 0`).
+ * Retries are owned strictly by DB `next_attempt_at` + `lease_until` + `retry-webhooks-schedule`.
+ */
+export function createDeliverWebhookJob(
+  ports: DeliverWebhookPorts = {
+    finance: finance.internal,
+    resolveDns: defaultResolveDns,
+    fetchFn: fetch,
+    localFinanceUrl: financeServiceUrl,
+    isProdEnv: defaultIsProdEnv,
+    nowSeconds: () => String(Math.floor(Date.now() / 1000)),
+  },
+) {
+  return defineJobHandler(payload, async (job) => {
+    job.signal.throwIfAborted();
+    const options: CallOptions = { context: { signal: job.signal } };
+
+    const deliverOne = async (deliveryId: number): Promise<'delivered' | 'failed' | 'skipped'> => {
+      job.signal.throwIfAborted();
+      const claimed = await ports.finance.claimWebhookDelivery({ deliveryId }, options);
+      if (
+        !claimed.claimed ||
+        !claimed.claimToken ||
+        !claimed.url ||
+        !claimed.secret ||
+        !claimed.deliveryKey ||
+        !claimed.payloadJson
+      ) {
+        return 'skipped';
+      }
+
+      const fail = async (statusCode: number | null, error: string): Promise<'failed'> => {
+        await ports.finance.reportWebhookDelivery(
+          {
+            deliveryId,
+            claimToken: claimed.claimToken!,
+            delivered: false,
+            statusCode,
+            error,
+            signatureVerified: false,
+          },
+          options,
+        );
+        return 'failed';
+      };
+
+      let targetUrl: string;
+      if (claimed.isLocalDemo && claimed.url === LOCAL_DEMO_WEBHOOK_URL) {
+        if (ports.isProdEnv()) {
+          return await fail(null, 'Local demo webhook receiver is disabled in production.');
+        }
+        const resolved = new URL('/local-webhook-sink', ports.localFinanceUrl());
+        if (!isLocalHost(resolved.hostname)) {
+          return await fail(null, 'Local demo webhook target must resolve to loopback.');
+        }
+        targetUrl = resolved.toString();
+      } else {
+        const checked = validateWebhookUrl(claimed.url);
+        if (!checked.ok) return await fail(null, checked.reason);
+        const hostname = new URL(checked.url).hostname.replace(/^\[|\]$/g, '');
+        const addresses = await ports.resolveDns(hostname);
+        if (addresses.length === 0) {
+          return await fail(null, `DNS resolution returned no addresses for "${hostname}".`);
+        }
+        if (addresses.some((ip) => isBlockedIpAddress(ip))) {
+          return await fail(
+            null,
+            `Blocked private or loopback DNS address for "${hostname}".`,
+          );
+        }
+        targetUrl = checked.url;
+      }
+
+      const timestamp = ports.nowSeconds();
+      const signature = await signWebhookPayload(
+        claimed.secret,
+        timestamp,
+        claimed.deliveryKey,
+        claimed.payloadJson,
+      );
+
+      try {
+        const response = await ports.fetchFn(targetUrl, {
+          method: 'POST',
+          redirect: 'error',
+          headers: {
+            'content-type': 'application/json',
+            'webhook-id': claimed.deliveryKey,
+            'webhook-timestamp': timestamp,
+            'webhook-signature': `v1=${signature}`,
+          },
+          body: claimed.payloadJson,
+          signal: AbortSignal.any([job.signal, AbortSignal.timeout(10_000)]),
+        });
+        let signatureVerified = false;
+        if (response.ok) {
+          const text = await response.text().catch(() => '');
+          try {
+            const body = JSON.parse(text);
+            signatureVerified = Boolean(body?.verified === true);
+          } catch {
+            signatureVerified = false;
+          }
+          await ports.finance.reportWebhookDelivery(
+            {
+              deliveryId,
+              claimToken: claimed.claimToken,
+              delivered: true,
+              statusCode: response.status,
+              error: null,
+              signatureVerified,
+            },
+            options,
+          );
+          return 'delivered';
+        }
+        await response.body?.cancel();
+        return await fail(response.status, `Endpoint returned HTTP ${response.status}.`);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : 'Network delivery error.';
+        return await fail(null, message);
+      }
+    };
+
+    if (job.payload.deliveryId !== undefined) {
+      const outcome = await deliverOne(job.payload.deliveryId);
+      await job.reportProgress?.(100, `Webhook delivery #${job.payload.deliveryId}: ${outcome}`);
+      return createSuccessResult({ deliveryId: job.payload.deliveryId, outcome });
+    }
+
+    const { deliveryIds } = await ports.finance.dueWebhookDeliveries(undefined, options);
+    const outcomes = await Promise.all(deliveryIds.map(deliverOne));
+    await job.reportProgress?.(100, `Processed ${deliveryIds.length} due webhook delivery(s)`);
+    return createSuccessResult({ deliveryIds, outcomes });
+  });
+}
+
+export const deliverWebhookJob = createDeliverWebhookJob();
+export default deliverWebhookJob;

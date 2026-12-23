@@ -1,0 +1,54 @@
+/** Pure state machine for expense approvals. Both approve and reject complete cleanly via sagaComplete. */
+import { defineSaga, sagaComplete } from '@netscript/plugin-sagas-core';
+import type { SagaCorrelationKey } from '@netscript/plugin-sagas-core/domain';
+import { z } from 'zod';
+
+type ExpenseSagaState = {
+  status?: 'awaiting_approval' | 'approved' | 'rejected';
+  submittedAt?: string;
+  decidedAt?: string;
+  outcome?: 'approved' | 'rejected';
+};
+
+type ExpenseEventPayload = { expenseId: number };
+const payloadSchema = z.object({ expenseId: z.number().int().positive() });
+
+export const expenseApprovalSaga = defineSaga('expense-approval').durability('t1')
+  .state<ExpenseSagaState>({})
+  .on<'expense.submitted', ExpenseEventPayload>('expense.submitted', (saga, _message, { now }) => {
+    if (saga.state.outcome) return [];
+    saga.state = {
+      ...saga.state,
+      status: 'awaiting_approval',
+      submittedAt: saga.state.submittedAt ?? now.toISOString(),
+    };
+    return [];
+  })
+  .on<'expense.approved', ExpenseEventPayload>('expense.approved', (saga, message, { now }) => {
+    if (saga.state.outcome) return [];
+    const { expenseId } = payloadSchema.parse(message.payload);
+    saga.state = {
+      ...saga.state,
+      status: 'approved',
+      decidedAt: now.toISOString(),
+      outcome: 'approved',
+    };
+    return [sagaComplete({ expenseId, outcome: 'approved' })];
+  })
+  .on<'expense.rejected', ExpenseEventPayload>('expense.rejected', (saga, message, { now }) => {
+    if (saga.state.outcome) return [];
+    const { expenseId } = payloadSchema.parse(message.payload);
+    saga.state = {
+      ...saga.state,
+      status: 'rejected',
+      decidedAt: now.toISOString(),
+      outcome: 'rejected',
+    };
+    return [sagaComplete({ expenseId, outcome: 'rejected' })];
+  })
+  .correlate((message) =>
+    `expense-${payloadSchema.parse(message.payload).expenseId}` as SagaCorrelationKey
+  )
+  .build();
+
+export default expenseApprovalSaga;

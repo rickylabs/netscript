@@ -1,0 +1,13 @@
+import { defineSagaConfig } from '@netscript/plugin-sagas-core/config';
+
+/** Register the expense approval saga in the generated saga registry. */
+export const expenseApprovalSagaConfig = defineSagaConfig(
+  'expense-approval',
+  'sagas/expense-approval/expense-approval-saga.ts',
+)
+  .name('Expense approval')
+  .description('Tracks expense submissions through approval or rejection to clean completion.')
+  .tags('finance', 'approvals')
+  .build();
+
+export default expenseApprovalSagaConfig;

@@ -42,6 +42,7 @@ export async function scaffoldFinance(
     starterConfiguration(source, options, {
       ...signInImports(),
       '@netscript/sdk/client': netscriptJsrSpecifier('sdk', '/client'),
+      '@netscript/sdk/discovery': netscriptJsrSpecifier('sdk', '/discovery'),
       '@netscript/plugin-workers-core/contracts/v1': netscriptJsrSpecifier(
         'plugin-workers-core',
         '/contracts/v1',

@@ -4,6 +4,7 @@ import { assert, assertEquals, assertStringIncludes } from '@std/assert';
 import { renderTemplate } from '../../src/kernel/adapters/scaffold/template-adapter.ts';
 import { analyticsFiles } from '../../src/kernel/adapters/starters/analytics/analytics-files.ts';
 import { assistantFiles } from '../../src/kernel/adapters/starters/assistant/assistant-files.ts';
+import { financeFiles } from '../../src/kernel/adapters/starters/finance/finance-files.ts';
 import { shopFiles } from '../../src/kernel/adapters/starters/shop/shop-files.ts';
 
 const assets = fromFileUrl(new URL('../../src/kernel/assets/', import.meta.url));
@@ -36,6 +37,11 @@ const STARTERS = {
     files: (engine: 'sqlite' | 'postgres') => analyticsFiles('web', engine),
     plugins: ['streams', 'workers', 'triggers'],
     copied: 'workers/jobs/store-event.ts',
+  },
+  finance: {
+    files: (engine: 'sqlite' | 'postgres') => financeFiles('web', engine),
+    plugins: ['streams', 'workers', 'sagas', 'triggers'],
+    copied: 'workers/jobs/expense-approval.ts',
   },
 };
 
