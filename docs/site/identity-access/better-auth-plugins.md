@@ -11,25 +11,27 @@ This page shows how to enable [better-auth](https://www.better-auth.com/) plugin
 better-auth backend, what each kind of plugin needs before it runs, and how to protect a route with
 the session it resolves. better-auth ships its features as plugins: organizations, two-factor, API
 keys, bearer and JWT tokens, magic links, passkeys and more. NetScript mounts them through a typed
-passthrough on `createNetscriptBetterAuth` and keeps ownership of the Prisma-backed database adapter.
+passthrough on `createNetscriptBetterAuth` and keeps ownership of the Drizzle database adapter.
 
 ## Enabling a plugin
 
 `createNetscriptBetterAuth` accepts a `plugins` array typed as better-auth's own
 `BetterAuthOptions["plugins"]`. Pass plugin instances exactly as better-auth documents them;
-NetScript forwards them into the underlying better-auth server and supplies the Prisma adapter
-itself.
+NetScript forwards them into the underlying better-auth server and supplies the Drizzle adapter
+from your `ns_auth` space.
 
 ```ts
 import { organization } from "better-auth/plugins";
 import {
   createBetterAuthBackend,
   createNetscriptBetterAuth,
+  type NetscriptBetterAuthOptions,
 } from "@netscript/auth-better-auth";
 
+declare const space: NetscriptBetterAuthOptions["space"];
+
 const auth = createNetscriptBetterAuth({
-  prisma,
-  provider: "postgresql",
+  space,
   secret: Deno.env.get("BETTER_AUTH_SECRET")!,
   plugins: [organization()],
 });
@@ -42,7 +44,7 @@ const backend = createBetterAuthBackend({
 
 For better-auth options that NetScript does not surface directly, use `betterAuthOptions`, typed as
 `Omit<BetterAuthOptions, "database" | "plugins">`. Both keys are excluded because NetScript owns
-`database` through its Prisma adapter and plugins have the dedicated `plugins` field.
+`database` through its Drizzle adapter and plugins have the dedicated `plugins` field.
 
 With the `organization` plugin enabled, the active-organization fields better-auth writes onto the
 session (`activeOrganizationId`, role, roles and permissions) and the user's roles flow through
@@ -63,7 +65,7 @@ Whether it runs depends on what it needs at runtime:
 | Plugins | What they need | Through NetScript |
 | --- | --- | --- |
 | `bearer`, `jwt` | No tables of their own. | Run as-is, with no further setup. |
-| `organization`, `twoFactor`, `admin`, `apiKey` | Their own database tables. | Run once you generate and apply those tables with your database and Prisma tools; `netscript db` does not generate them. |
+| `organization`, `twoFactor`, `admin`, `apiKey` | Their own database tables. | Run once you declare those tables in your Drizzle space and generate and apply migrations with `netscript db generate` and `netscript db migrate`. |
 | Interactive plugins, such as magic links and passkeys | better-auth's own handlers to drive sign-in. | NetScript verifies the session cookie they establish. Its `signin` and `callback` endpoints return `AUTH_PROVIDER_ERROR` on this backend. |
 
 <!-- caveat: arch-debt:seamless-auth-roadmap -->

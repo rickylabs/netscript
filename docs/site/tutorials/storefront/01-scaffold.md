@@ -84,14 +84,14 @@ the Resources view or <code>aspire describe</code>. Set <code>SERVICE_URL</code>
 running a health probe; no fixed service port is required.
 {{ /comp }}
 
-This track uses Postgres. You can swap `--db postgres` for `mysql`, `mssql` or `sqlite` and the
-scaffold wires Prisma for that engine instead; SQLite is file-backed, with no Aspire container. Keep
-`--db postgres` to follow along. Run `netscript init --help` for every option; these are the common
-ones:
+This track uses Postgres. You can swap `--db postgres` for `mysql`, `mssql`, `sqlite`, or `turso`
+and the scaffold wires Drizzle ORM v1 for that engine instead; SQLite and local Turso are
+file-backed, with no Aspire container. Keep `--db postgres` to follow along. Run
+`netscript init --help` for every option; these are the common ones:
 
 {{ comp.apiTable({ caption: "Common netscript init options", rows: [
   { name: "--service --service-name <name> --service-port <port>", type: "flag group", desc: "Include an example oRPC service at the endpoint Aspire reports." },
-  { name: "--db <engine>", type: "flag", desc: "Scaffold a Prisma-backed database workspace. First-class engines: postgres (default for this track), mysql, mssql, sqlite. Omit or use --db none to skip database tooling." },
+  { name: "--db <engine>", type: "flag", desc: "Scaffold a Drizzle ORM v1 database workspace. First-class engines: postgres (default for this track), mysql, mssql, sqlite, turso. Omit or use --db none to skip database tooling." },
   { name: "--no-aspire", type: "flag", desc: "Skip the Aspire orchestration files — you would then wire infrastructure yourself. Do NOT pass this for the track; we rely on aspire start." },
   { name: "--editor <none|zed|vscode>", type: "flag", desc: "Generate editor settings for the chosen editor." },
   { name: "--dry-run", type: "flag", desc: "Plan the scaffold and print totals without writing any files." }
@@ -107,7 +107,7 @@ ones:
     { name: "contracts/", comment: "Shared oRPC contracts, versioned under versions/v1/" },
     { name: "services/products/", comment: "The example oRPC service (src/main.ts, router.ts, routers/)" },
     { name: "plugins/", comment: "Plugin registry + manifests — empty until chapter 4" },
-    { name: "database/", comment: "Postgres workspace (Prisma schema + migrations) — initialize before editing" },
+    { name: "database/", comment: "Postgres workspace (Drizzle spaces + SQL migrations) — initialize before editing" },
     { name: "tests/", comment: "Workspace-level test suite scaffolded alongside the project" },
     { name: "aspire/", children: [
       { name: "apphost.mts", comment: "Entry point for aspire start" },
@@ -133,8 +133,9 @@ What each piece is for:
   [chapter 6](/tutorials/storefront/06-storefront-ui/).
 - **`plugins/`** — where background capabilities (workers, sagas, triggers, streams) register. Empty
   until [chapter 4](/tutorials/storefront/04-checkout-saga/).
-- **`database/`** — the Postgres database workspace: the Prisma schema and migrations behind
-  `context.db` in your handlers. You initialize it in Step 4.
+- **`database/`** — the Postgres database workspace: the Drizzle spaces (`spaces/app/schema.ts`),
+  DTO barrel (`spaces/app/dto.ts`), and SQL migrations behind `context.db` in your handlers. You
+  initialize it in Step 4.
 - **`tests/`** — the workspace-level test suite. Extend it as you add handlers and contracts.
 - **`aspire/`** — the orchestrator. `aspire start` reads `apphost.mts` and starts every resource your
   app declares: Postgres, the Redis cache and your services.
@@ -187,12 +188,13 @@ netscript db generate
 netscript db seed
 ```
 
-`db init` creates and applies the initial migration, `db generate` produces the Prisma client and
-the `@database/zod` schemas, and `db seed` runs the generated seed script. The CLI runs each command
-as a database-operation resource inside the running graph, so it uses the existing Postgres
-connection and never provisions a second container over the same data directory. A successful run
-proves the resource graph, connection string, Prisma schema and migration path agree before chapter 2
-adds catalog behavior.
+`db init` initializes and applies the initial Drizzle migration ledger, `db generate` runs Drizzle
+Kit v1 to emit versioned SQL migrations from changed spaces (with zero application client codegen),
+and `db seed` runs the generated seed script. The CLI runs each command as a database-operation
+resource inside the running graph, so it uses the existing `main` Postgres connection and never
+provisions a second container over the same data directory. A successful run proves the resource
+graph, connection string, Drizzle spaces and migration ledger agree before chapter 2 adds catalog
+behavior.
 
 ## Verify your progress
 

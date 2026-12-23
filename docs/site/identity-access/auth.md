@@ -247,7 +247,7 @@ caption: "Backend adapters: factory, capability, and what each one needs",
 rows: [
 { name: "@netscript/auth-kv-oauth", type: "createKvOAuthBackend(options)", desc: "Interactive (default). Full OAuth/OIDC redirect flow, Deno KV session store, real createSession / refreshSession / revokeSession, refresh-on-read (refreshMode / refreshSkewMs), opaque session token, __Host-ns_session cookie, AES-256-GCM token-at-rest. Needs a provider preset or defineOAuthProvider config." },
 { name: "@netscript/auth-workos", type: "createWorkosBackend({ workos, cookiePassword })", desc: "Non-interactive. WorkOS AuthKit sealed sessions, stateless verification. Needs a WorkOS SDK client and a cookie password. signin / callback return AUTH_PROVIDER_ERROR; session mutations throw AuthBackendOperationUnsupportedError." },
-{ name: "@netscript/auth-better-auth", type: "createBetterAuthBackend({ auth, sessionTokenSecret })", desc: "Non-interactive. Validates externally-issued sessions via auth.api.getSession over a Prisma store (createNetscriptBetterAuth wires the better-auth Prisma adapter). Needs a better-auth instance and a token secret." }
+{ name: "@netscript/auth-better-auth", type: "createBetterAuthBackend({ auth, sessionTokenSecret })", desc: "Non-interactive. Validates externally-issued sessions via auth.api.getSession over a Drizzle ns_auth space (createNetscriptBetterAuth wires the better-auth Drizzle adapter). Needs a better-auth instance and a token secret." }
 ]
 }) }}
 
@@ -339,14 +339,14 @@ code and the posture choices.
 
 ## Database & runtime events
 
-Only when the selected backend is `better-auth` does the plugin contribute a package-provided
-`auth.prisma` schema with four models:
-`AuthUser` → `auth_users`, `AuthSession` → `auth_sessions`, `AuthAccount` → `auth_accounts` and
-`AuthVerification` → `auth_verifications`. These tables back the better-auth adapter; `kv-oauth`
-keeps its sessions in Deno KV, and WorkOS keeps revocation state in host KV. Neither contributes
-SQL tables or requires a database. better-auth persists through Prisma, so the
-tables follow the engine you scaffolded with `--db` (Postgres is recommended; `mysql`, `mssql` and
-`sqlite` also work). As with every plugin schema, run the database workflow after Aspire is up; see
+Only when the selected backend is `better-auth` does the plugin contribute a compiled Drizzle
+`ns_auth` space (`DatabaseSpaceContribution`) with four tables:
+`auth_users`, `auth_sessions`, `auth_accounts`, and `auth_verifications`. These tables back the
+better-auth Drizzle adapter; `kv-oauth` keeps its sessions in Deno KV, and WorkOS keeps revocation
+state in host KV. Neither contributes SQL tables or requires a database. better-auth persists
+through Drizzle ORM v1, so the tables follow whichever engine you scaffolded with `--db` (Postgres
+is recommended; `mysql`, `mssql`, `sqlite`, and `turso` also work). As with every plugin space, run
+the database workflow after Aspire is up; see
 [Database migrations](/data-persistence/how-to/database-migration/).
 
 The plugin also emits five durable `auth.*` runtime events through the durable-streams runtime, the

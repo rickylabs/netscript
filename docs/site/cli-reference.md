@@ -81,9 +81,9 @@ the “Preview” column says which ones do.
 | `netscript contract version add` / `netscript contract remove` | Versioned contract source | Version and root aggregate exports | Service and SDK imports | No |
 | `netscript service add` / `netscript service set` / `netscript service remove` | Service workspace plus `aspire/appsettings.json` | Contract aggregates, optional `apps/<app>/lib/<service>.ts` via `--with-client`, and Aspire helper files | AppHost resource graph, typed callers | No |
 | `netscript service ref add` / `netscript service ref remove` | Caller `ServiceReferences` in `aspire/appsettings.json` | Aspire helper files | AppHost environment/reference injection | No |
-| `netscript db add` / `netscript db remove` | Database target configuration and workspace membership | Aspire configuration and AppHost helpers | Prisma tasks, services, Aspire resources | No |
-| `netscript db init` / `netscript db migrate` | Prisma schema and migration history | Migration directories and generated client inputs | Prisma engine and application repositories | No; database operation |
-| `netscript db generate` | Prisma schema, including plugin contributions | Prisma client and Zod output | Services, plugins, repositories | No |
+| `netscript db add` / `netscript db remove` | Database target configuration and workspace membership | `database/registry.ts`, Aspire configuration, and AppHost helpers | Drizzle spaces, services, Aspire resources | No |
+| `netscript db init` / `netscript db migrate` / `netscript db deploy` | Drizzle spaces and migration history | Applied migration ledger under per-engine lock | Drizzle dialect adapters and application services | `db plan` previews without mutating |
+| `netscript db generate` / `netscript db dto-emit` | Drizzle spaces (`spaces/app/schema.ts`) and plugin space contributions | SQL migration files, Drizzle Kit snapshots, and `@database/dto` files | Services, plugins, contracts | No |
 | `netscript plugin install` / `netscript plugin update` / `netscript plugin remove` | Plugin dependency and host registration | Workspace glue, plugin registries, Aspire helpers | AppHost and plugin service/runtime discovery | `install --dry-run`; others no |
 | `netscript generate plugins` | Installed plugin manifests and project source | `.netscript/generated` plugin registries | Plugin host and generated imports | `--dry-run` |
 | `netscript generate runtime-schemas` | Runtime topic declarations | Runtime-config JSON Schema files | Editors, validators, runtime override tooling | `--dry-run` |
@@ -112,9 +112,9 @@ in the last column, because a filesystem-only `--dry-run` can't model those effe
     { name: "Create a workspace", type: "netscript init my-app", desc: "Scaffold everything — contracts, plugin registry, Fresh app, a default Redis cache, and the Aspire layer. On a terminal it prompts for whatever you omit (name, database, service, cache)." },
     { name: "Preview first", type: "netscript init my-app --dry-run", desc: "Print every file and directory the scaffold would create, and write nothing." },
     { name: "Fully specified, no prompts", type: "netscript init my-app --db postgres --service --service-name users --yes", desc: "Postgres database support, an example oRPC <code>users</code> service on its assigned port, defaults for the rest. <code>--yes</code> accepts defaults, <code>--ci</code> is non-interactive; both engage automatically when stdin is not a terminal." },
-    { name: "Pick a database engine", type: "netscript init my-app --db postgres", desc: "<code>postgres</code> (recommended), <code>mysql</code>, <code>mssql</code>, <code>sqlite</code>, or <code>none</code> — the default is no database unless you pass <code>--db</code>." },
+    { name: "Pick a database engine", type: "netscript init my-app --db postgres", desc: "<code>postgres</code> (recommended), <code>mysql</code>, <code>mssql</code>, <code>sqlite</code>, <code>turso</code>, or <code>none</code> — the default is no database unless you pass <code>--db</code>." },
     { name: "Skip Aspire", type: "netscript init my-app --no-aspire", desc: "Scaffold without the Aspire footprint; start the Fresh app directly with <code>deno task --cwd apps/dashboard dev</code>." },
-    { name: "Tune the rest", type: "--cache-backend garnet · --model-name Product · --path ./apps · --editor zed", desc: "Cache backend (<code>redis</code> default, <code>garnet</code>, or app-level <code>deno-kv</code>; <code>--cache=false</code> for none), the Prisma model name for the scaffolded CRUD surface, the target directory, and editor settings." }
+    { name: "Tune the rest", type: "--cache-backend garnet · --model-name Product · --path ./apps · --editor zed", desc: "Cache backend (<code>redis</code> default, <code>garnet</code>, or app-level <code>deno-kv</code>; <code>--cache=false</code> for none), the Drizzle model name for the scaffolded CRUD surface, the target directory, and editor settings." }
   ]
 }) }}
 
@@ -293,27 +293,29 @@ to regenerate stale or orphaned artifacts, or update the plugin package for comp
 
 ## Database
 
-The database workflow uses Prisma with the Deno runtime. Every command below needs Aspire running
-first, except with the file-backed `sqlite` engine. The same `generate` and `migrate` pass picks up
-plugin schemas (`workers`, `sagas`, `triggers`, and `auth` with the `better-auth` backend). The
+The database workflow uses Drizzle ORM v1 and Drizzle Kit v1 across five engines (`postgres`,
+`mysql`, `mssql`, `sqlite`, `turso`) with zero application client codegen. Containerized targets
+(`postgres`, `mysql`, `mssql`) reach the `main` database through Aspire; file-backed `sqlite` and
+local `turso` targets need no container. Migrations include compiled plugin spaces (`ns_workers`,
+`ns_sagas`, `ns_triggers`, and `ns_auth` when the auth backend is `better-auth`). The
 [database & migration how-to]({{ "howto:database-migration" |> xref }}) walks through the workflow.
 
 {{ comp.apiTable({
-  caption: "Database workflow (Aspire must be running)",
+  caption: "Database workflow (Aspire must be running for containerized engines)",
   rows: [
-    { name: "Initialize + first migration", type: "netscript db init --name init", desc: "Initialize database tooling and create the named migration." },
-    { name: "Generate the client", type: "netscript db generate", desc: "Generate the Deno-runtime Prisma client (and zod) — including plugin schemas such as <code>auth.prisma</code> when the auth backend is <code>better-auth</code>." },
-    { name: "Migrate & seed", type: "netscript db migrate · netscript db seed", desc: "Apply migrations (including each plugin's contributed schema), then run the workspace seed scripts." },
-    { name: "Inspect", type: "netscript db status · netscript db studio", desc: "Show migration/tooling status, or open the database studio for browsing data." },
-    { name: "Recover", type: "netscript db introspect · netscript db reset", desc: "Introspect the configured database, or reset it back to a clean state." },
-    { name: "Multiple databases", type: "netscript db add <engine> · netscript db list", desc: "Add a second database workspace to an existing project and list registered targets." }
+    { name: "Initialize + plan", type: "netscript db init --name init · netscript db plan", desc: "Initialize the Drizzle migration ledger for <code>main</code> or preview pending migration SQL and locks without mutating." },
+    { name: "Generate migrations & DTOs", type: "netscript db generate · netscript db dto-emit", desc: "Run Drizzle Kit v1 to generate versioned SQL migrations from TypeScript spaces (including plugin spaces such as <code>ns_auth</code>), or regenerate browser-safe <code>@database/dto</code> files." },
+    { name: "Migrate, deploy & seed", type: "netscript db migrate · netscript db deploy · netscript db seed", desc: "Apply pending migrations under a per-engine distributed lock (PostgreSQL advisory lock, MySQL <code>GET_LOCK</code>, SQL Server <code>sp_getapplock</code>) and run idempotent workspace seeds." },
+    { name: "Verify & inspect", type: "netscript db check [--live] · netscript db doctor · netscript db status · netscript db studio", desc: "Check space/migration checksums and live schema drift, diagnose target wiring and driver rules, inspect applied migrations, or open PgWeb for PostgreSQL targets (<code>drizzle-studio</code> is refused fail-closed)." },
+    { name: "Sync, push, pull & recover", type: "netscript db sync · netscript db push · netscript db pull · netscript db introspect · netscript db validate · netscript db resolve · netscript db reset", desc: "Manage Turso embedded replica sync, push local dev diffs, pull/introspect schemas, validate or reconcile migration history, or reset local dev state." },
+    { name: "Multiple targets & adoption", type: "netscript db add <engine> · netscript db list · netscript db remove <target> · netscript db adopt · netscript plugin db emit", desc: "Manage secondary targets (<code>--db &lt;target&gt;</code> or <code>--db all</code>), adopt a legacy workspace to Drizzle spaces, or emit compiled plugin dialect spaces." }
   ]
 }) }}
 
-The scaffolded workspace also defines `deno task db:*` tasks (`db:generate`, `db:migrate`,
-`db:seed`, `db:studio`, …) inside `database/<engine>/`. They run Prisma directly, without Aspire;
-use them in Deno-only or CI jobs. The target-management and migration-history verbs (`db deploy`,
-`validate`, `resolve`, `remove`) are in the [command reference](/reference/cli/commands/).
+The scaffolded workspace also defines `deno task db:*` tasks (`db:generate` for Drizzle Kit v1 SQL
+migrations, `db:migrate`, `db:seed`, `db:studio`, …) inside `database/<engine>/`. They run Drizzle
+directly without Aspire for Deno-only or CI jobs. Every flag and subcommand is documented in the
+[command reference](/reference/cli/commands/).
 
 ## Generate
 

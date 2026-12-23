@@ -67,7 +67,7 @@ export default userOnboardingSaga;
   caption: "The defineSaga(...) builder chain",
   rows: [
     { name: "defineSaga(id)", type: "(id: string) => SagaBuilder", desc: "Opens the builder and names the saga. The id is the registry key and shows up at GET /api/v1/sagas/sagas." },
-    { name: ".durability(tier)", type: "(tier: 't1' | 't2' | 't3') => SagaBuilder", desc: "Declares the saga-definition durability TIER — how aggressively the runtime should persist this saga. Defaults to t1. This is a property of the definition, distinct from which physical store (kv or prisma) the runtime writes to." },
+    { name: ".durability(tier)", type: "(tier: 't1' | 't2' | 't3') => SagaBuilder", desc: "Declares the saga-definition durability TIER — how aggressively the runtime should persist this saga. Defaults to t1. This is a property of the definition, distinct from which physical store (kv or database) the runtime writes to." },
     { name: ".state<S>(initial)", type: "<S>(initial: S) => SagaBuilder", desc: "Declares the persisted state shape and its initial value. This object is what survives across messages and restarts. Must precede any handler." },
     { name: ".on<T,P>(type, handler)", type: "(type, (saga, msg, ctx) => Effect[]) => SagaBuilder", desc: "Registers a transition for one message type. The handler mutates saga.state and returns an array of effects (for example sagaComplete(...))." },
     { name: ".compensate(type, handler)", type: "(type, (saga, msg, ctx) => Effect[]) => SagaBuilder", desc: "Registers a compensation handler for a FAILED event type — the first-class rollback hook (see below). Same handler shape as .on(...)." },
@@ -210,7 +210,7 @@ across three plugins, and it is the same continuous app the [tutorials](/tutoria
        ▼                           ▼                      [ sagaComplete({...}) ]
   worker job enqueued        saga message published      workflow terminal
                                                           (state persisted to
-                                                           kv | prisma store)
+                                                           kv | database store)
 ```
 
 1. **A trigger turns an inbound webhook into a job.** The triggers plugin exposes raw webhook routes alongside its typed oRPC management contract
@@ -227,7 +227,7 @@ across three plugins, and it is the same continuous app the [tutorials](/tutoria
 3. **A saga consumes the message and emits `sagaComplete`.** The sagas plugin registers
    `userOnboardingSaga`, whose `.on('UserSettingsCreated', ...)` handler mutates `saga.state` and
    returns `[ sagaComplete({...}) ]`. That terminal effect finishes the workflow, and the new state
-   is written to the configured store (`kv` or `prisma`).
+   is written to the configured store (`kv` or `database`).
 
 ```ts
 // workers/jobs/create-user-settings.ts — the publish step, verbatim core

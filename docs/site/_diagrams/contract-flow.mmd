@@ -4,9 +4,9 @@
 flowchart LR
   subgraph optional["optional for DB-backed products"]
     direction LR
-    model["DB model"]
-    generated["db generate<br/><b>@database/zod</b>"]
-    model -. "db generate" .-> generated
+    model["Drizzle space<br/>spaces/app/schema.ts"]
+    generated["spaces/app/dto.ts<br/><b>@database/dto</b>"]
+    model -. "crudSchemas" .-> generated
   end
   schema["narrowed / extended versioned API schema + oc.route<br/><b>the public boundary</b>"]
   subgraph typed["typed from the contract"]

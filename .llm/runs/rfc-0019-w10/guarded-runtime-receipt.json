@@ -1,0 +1,129 @@
+{
+  "schema": "rfc0019.w10.guarded-runtime-receipt.v1",
+  "generatedAt": "2026-12-23T14:24:43.623Z",
+  "status": "candidate, unmatched until compared",
+  "drizzleOrmVersion": "1.0.0-rc.6",
+  "drizzleGaReady": false,
+  "revision": "c9d9c270a0d165f3191b1ddbb8975544baa4886f",
+  "containerEnvironment": {
+    "appImage": "sha256:bb1c4756668e9942d2c3c353b13ae02779d1422146d30d2ab22e782c33f8f041",
+    "pgImage": "sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5",
+    "garnetImage": "sha256:9ea4c7f379e0366e5647c94ddbe17710d3aba434a92d974658dd90e4a3efc4ed",
+    "appCpus": 1,
+    "pgCpus": 1
+  },
+  "manifests": {
+    "cold": {
+      "schema": "rfc0019.w10.guarded-candidate.v1",
+      "status": "candidate, unmatched until compared",
+      "revision": "c9d9c270a0d165f3191b1ddbb8975544baa4886f",
+      "drizzleOrmVersion": "1.0.0-rc.6",
+      "drizzleGaReady": false,
+      "workload": "6683f68e24522c2589b597d98f16cbbe40e8abe4b48edcdf0d8bfb1f50a96090",
+      "dataset": "72cf83a734b746164546be655a7c2666e14e54d16184952612c78e1adf019f9c",
+      "clients": 8,
+      "engine": "postgres18",
+      "postgresMajor": 18,
+      "vcpu": 1,
+      "mode": "guarded",
+      "window": "full",
+      "steadyRps": 50,
+      "warmupSeconds": 2,
+      "warmupWindows": 4,
+      "durationSeconds": 4,
+      "maxWarmupDriftPct": 15,
+      "policy": {
+        "rls": true,
+        "hooks": true,
+        "views": true,
+        "sdkCaching": true,
+        "otel": "sanitized",
+        "cache": "cold"
+      },
+      "appImage": "sha256:bb1c4756668e9942d2c3c353b13ae02779d1422146d30d2ab22e782c33f8f041",
+      "pgImage": "sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5",
+      "runs": [
+        "d60e86ff4f898366f6a794e92b95c82749e2cb1b9203a87be77fc2a9bc1c57f6",
+        "e99066f2c3cedb5ed67bf6a2bbc7f02ddc25ffe9a0c885a89081c644c44aa334",
+        "e4aac4ea408624033b46a783ce55c132d48482d159f0805292d3d604b62e3335",
+        "ae3c6053bc250b6d64fc620d5a86c4c52dfd1d0a98217c971f6fb73605652b8a",
+        "51072a1a47c9e3d614306cc70b9f0b5a5699bf8928e15759d58ea103d4388737"
+      ]
+    },
+    "warm": {
+      "schema": "rfc0019.w10.guarded-candidate.v1",
+      "status": "candidate, unmatched until compared",
+      "revision": "c9d9c270a0d165f3191b1ddbb8975544baa4886f",
+      "drizzleOrmVersion": "1.0.0-rc.6",
+      "drizzleGaReady": false,
+      "workload": "6683f68e24522c2589b597d98f16cbbe40e8abe4b48edcdf0d8bfb1f50a96090",
+      "dataset": "72cf83a734b746164546be655a7c2666e14e54d16184952612c78e1adf019f9c",
+      "clients": 8,
+      "engine": "postgres18",
+      "postgresMajor": 18,
+      "vcpu": 1,
+      "mode": "guarded",
+      "window": "full",
+      "steadyRps": 50,
+      "warmupSeconds": 2,
+      "warmupWindows": 4,
+      "durationSeconds": 4,
+      "maxWarmupDriftPct": 15,
+      "policy": {
+        "rls": true,
+        "hooks": true,
+        "views": true,
+        "sdkCaching": true,
+        "otel": "sanitized",
+        "cache": "warm"
+      },
+      "appImage": "sha256:bb1c4756668e9942d2c3c353b13ae02779d1422146d30d2ab22e782c33f8f041",
+      "pgImage": "sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5",
+      "runs": [
+        "5782eb908c149707732f0505b90e4ecd2c8425be237829591ce71b57fa6aa080",
+        "130b752d6886aa016ebff8c6465185f09143f9ac6a51e8bb61bd4c2f41ad1fa2",
+        "1f5153626883cc595d8f2d11de2ac8119028532aed3cd6e4988ecb74448f61ad",
+        "64edf359663e1d72eb496421474e337b995505bd55e6a900ac52cc890ef7f4fc",
+        "de0f9b6af1506aa09ff326837452ca25daf90e22d9fbb179e6df0d967512210f"
+      ]
+    }
+  },
+  "candidateSummaries": {
+    "cold": {
+      "runCount": 5,
+      "medianCeilingRps": 1153.15,
+      "medianSteadyP99Ms": 11.793,
+      "medianPeakRssBytes": 222683136,
+      "maxObservedWarmupDriftPct": 7.24,
+      "crossTenantReads": 0,
+      "otelAttributeViolations": 0
+    },
+    "warm": {
+      "runCount": 5,
+      "medianCeilingRps": 2628.11,
+      "medianSteadyP99Ms": 4.27,
+      "medianPeakRssBytes": 218460160,
+      "maxObservedWarmupDriftPct": 11.418,
+      "crossTenantReads": 0,
+      "otelAttributeViolations": 0
+    }
+  },
+  "cdcConformance": {
+    "ok": true,
+    "rlsPrincipalsVerified": true,
+    "cdcPrerequisitesVerified": true,
+    "failingSinkHeldFlushLsn": true,
+    "earlyWalAcknowledgements": 0,
+    "lostCommittedEvents": 0,
+    "duplicateDurableSideEffects": 0,
+    "crossTenantReads": 0,
+    "stalePostInvalidationReads": 0,
+    "materializedViewRefreshesCompleted": 2,
+    "proxyAuthorizedTenantA": true,
+    "proxyRejectedRevokedOrForeign": true
+  },
+  "baselineComparison": {
+    "compared": false,
+    "reason": "W0_PRIVATE baseline store is not mounted and drizzle-orm is pre-GA (1.0.0-rc.6). Additionally, this DinD smoke candidate (1 DB CPU, in-process Drizzle client, 4s conditioning + 4x2s warmup, 4s steady) does not share W0 private HTTP benchmark controls (4 DB CPUs, 60s conditioning + 4x30s warmup, 60s steady/saturation, private W0 workload/dataset hashes); final W0 parity requires running the matched W0 private workload against Drizzle 1.0.0 GA."
+  }
+}

@@ -16,9 +16,10 @@ OAuth/OIDC sign-in on the default `kv-oauth` backend.
 ## Prerequisites
 
 - **A NetScript workspace with KV.** The default `kv-oauth` backend needs KV for sessions and no
-  SQL database. Only `better-auth` requires SQL and contributes Prisma tables; installation can
-  provision its database if needed. Postgres is recommended for that backend; `mysql`, `mssql`
-  and `sqlite` also work. If you have no workspace yet, scaffold one with the tutorials first.
+  SQL database. Only `better-auth` requires SQL and contributes the `ns_auth` Drizzle space;
+  installation can provision its database if needed. Postgres is recommended for that backend;
+  `mysql`, `mssql`, `sqlite`, and `turso` also work. If you have no workspace yet, scaffold one with
+  the tutorials first.
 - **The `netscript` CLI on your `PATH`.** Install it with
   `deno install --global --allow-all --name netscript jsr:@netscript/cli{{ releaseSpecifier }}` and
   confirm with `netscript --help`.
@@ -46,7 +47,7 @@ netscript plugin install @netscript/plugin-auth
 This installs the `@netscript/plugin-auth` dependency, emits the user-owned `auth/mod.ts` glue
 barrel and registers it. The plugin composes one active backend behind the `auth-api` oRPC service
 and contributes the service entry and the `/api/v1/auth/*` routes. Only the `better-auth` backend
-contributes the `auth.prisma` schema; the default `kv-oauth` backend needs no SQL database. The
+contributes the `ns_auth` Drizzle space; the default `kv-oauth` backend needs no SQL database. The
 installer pins exact alpha specifiers such as `jsr:@netscript/plugin-auth-core{{ releaseSpecifier }}`,
 so the workspace gets matching dependencies, generated glue, registry entries and Aspire resources
 together.
@@ -66,7 +67,7 @@ caption: "Auth backends — capability matrix (NETSCRIPT_AUTH_BACKEND)",
 rows: [
 { name: "kv-oauth", type: "interactive (default)", desc: "Full OAuth/OIDC redirect flow. Real signin + callback, KV-backed sessions with refresh-on-read, signout. The only backend that implements InteractiveFlowPort. Package @netscript/auth-kv-oauth." },
 { name: "workos", type: "non-interactive", desc: "WorkOS AuthKit sealed cookie under NETSCRIPT_AUTH_COOKIE_NAME (default __Host-ns_session). The CLI WorkOS preset explicitly selects wos-session to match AuthKit. Subject-wide logout uses a durable KV fence and background upstream cleanup. Validates an existing session; signin/callback return AUTH_PROVIDER_ERROR (no interactive flow). Package @netscript/auth-workos." },
-{ name: "better-auth", type: "non-interactive", desc: "better-auth over Prisma. Validates an existing session; signin/callback return AUTH_PROVIDER_ERROR. Package @netscript/auth-better-auth." }
+{ name: "better-auth", type: "non-interactive", desc: "better-auth over Drizzle ORM v1 (ns_auth space). Validates an existing session; signin/callback return AUTH_PROVIDER_ERROR. Package @netscript/auth-better-auth." }
 ]
 }) }}
 
@@ -171,32 +172,33 @@ code: "export NETSCRIPT_AUTH_BACKEND=workos\nexport NETSCRIPT_AUTH_COOKIE_NAME=_
 {
 label: "better-auth (non-interactive)",
 lang: "sh",
-code: "export NETSCRIPT_AUTH_BACKEND=better-auth\n\nexport BETTER_AUTH_SECRET=at-least-32-characters-of-entropy\nexport DB_PROVIDER=postgres\n\n# Persists users/sessions/accounts via auth.prisma (Step 4).\n# signin/callback return AUTH_PROVIDER_ERROR — validate-only.\n# Aspire injects PORT; do not set a fixed listener port."
+code: "export NETSCRIPT_AUTH_BACKEND=better-auth\n\nexport BETTER_AUTH_SECRET=at-least-32-characters-of-entropy\nexport DB_PROVIDER=postgres\n\n# Persists users/sessions/accounts via the ns_auth Drizzle space (Step 4).\n# signin/callback return AUTH_PROVIDER_ERROR — validate-only.\n# Aspire injects PORT; do not set a fixed listener port."
 }
 ] }) }}
 
 ## Step 4 — Start Aspire (migrate auth tables only for better-auth)
 
-When `better-auth` is selected, the plugin's package-provided **`auth.prisma`** schema is copied
-into your project's database schema during installation. Its models persist through Prisma, so
-they follow whichever engine you scaffolded with `--db`. That backend defines four models:
+When `better-auth` is selected, the plugin contributes its compiled **`ns_auth`** Drizzle space
+into your project's primary database target during installation. Its tables persist through Drizzle
+ORM v1, so they follow whichever engine you scaffolded with `--db`. That backend defines four
+tables:
 
 {{ comp.apiTable({
-caption: "auth.prisma models → your database tables",
+caption: "ns_auth Drizzle space tables",
 rows: [
-{ name: "AuthUser", type: "auth_users", desc: "Authenticated principals. Populated by backends that persist users (better-auth)." },
-{ name: "AuthSession", type: "auth_sessions", desc: "Server-side session records. kv-oauth keeps sessions in KV; this table backs the Prisma-persisting backend." },
-{ name: "AuthAccount", type: "auth_accounts", desc: "Linked provider accounts (the OAuth/OIDC identities behind a user)." },
-{ name: "AuthVerification", type: "auth_verifications", desc: "Verification / challenge records used during account flows." }
+{ name: "auth_users", type: "ns_auth", desc: "Authenticated principals. Populated by backends that persist users (better-auth)." },
+{ name: "auth_sessions", type: "ns_auth", desc: "Server-side session records. kv-oauth keeps sessions in KV; this table backs the SQL-persisting backend." },
+{ name: "auth_accounts", type: "ns_auth", desc: "Linked provider accounts (the OAuth/OIDC identities behind a user)." },
+{ name: "auth_verifications", type: "ns_auth", desc: "Verification / challenge records used during account flows." }
 ]
 }) }}
 
 Only a `better-auth` install provisions these tables. This recipe uses `kv-oauth`, which stores
-sessions in Deno KV and contributes no Prisma schema or database requirement. WorkOS also
+sessions in Deno KV and contributes no Drizzle space or database requirement. WorkOS also
 contributes no SQL schema; it verifies sealed cookies and keeps revocation fences, outbox jobs
 and per-session tombstones in host KV. When switching an installed backend to `better-auth`,
 select it first and reinstall with `netscript plugin install auth --name auth --force` so its
-schema and database wiring are added. Existing tables are preserved when switching away.
+space and database wiring are added. Existing tables are preserved when switching away.
 
 With the Step 3 environment exported, start Aspire from the workspace root:
 
@@ -211,8 +213,9 @@ migration with Aspire running:
 
 ```sh
 if [ "${NETSCRIPT_AUTH_BACKEND:-kv-oauth}" = better-auth ]; then
-  netscript db init --name init    # first time only — create the migration
-  netscript db generate            # generate Prisma client + Zod schemas
+  netscript db init --name init    # first time only — initialize the migration ledger
+  netscript db generate            # generate Drizzle SQL migrations for ns_auth
+  netscript db migrate             # apply pending migrations
   netscript db seed                # optional seed data
   netscript db status              # confirm the migration is applied
 fi
@@ -553,4 +556,4 @@ callbacks and refreshed cookies into your own routes for each backend.
 - {{ comp.xref({ key: "explain:auth-model", text: "The authentication model" }) }}: why the backend
   is an adapter behind `AuthBackendPort`.
 - [Run a database migration](/data-persistence/how-to/database-migration/): the full `db` workflow
-  that applies `auth.prisma` for the `better-auth` backend.
+  that applies the `ns_auth` Drizzle space for the `better-auth` backend.

@@ -50,7 +50,7 @@ hands.
   },
   {
     title: "Contract-first",
-    body: "Every service surface is an <code>@orpc/contract</code> route with Zod input and output schemas, many generated from Prisma. The server handler, the typed client and the OpenAPI projection all derive from one schema.",
+    body: "Every service surface is an <code>@orpc/contract</code> route with Zod input and output schemas, many derived from Drizzle spaces via <code>@database/dto</code>. The server handler, the typed client and the OpenAPI projection all derive from one schema.",
     href: "/tutorials/storefront/02-catalog-service/"
   },
   {
@@ -77,7 +77,7 @@ capability and ends with a command whose output you can check.
   },
   {
     title: "2 · Catalog service",
-    body: "Read the typed <code>products</code> contract generated from Prisma, its Postgres-backed handlers and its <code>defineService</code> entry point, then add a typed 404.",
+    body: "Read the typed <code>products</code> contract derived from Drizzle spaces, its Postgres-backed handlers and its <code>defineService</code> entry point, then add a typed 404.",
     href: "/tutorials/storefront/02-catalog-service/"
   },
   {

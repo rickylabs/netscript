@@ -96,7 +96,7 @@ run brings up:
 | --- | --- | --- |
 | Aspire dashboard | the URL Aspire prints | Live resource list, console logs, structured logs and traces. |
 | OTLP collector | `the OTLP URL Aspire prints` | The OpenTelemetry endpoint (http/protobuf) the dashboard runs. Framework spans and structured logs land here automatically. |
-| `postgres` | Container | Provisioned through Docker; the database `netscript db` commands target. Postgres is the recommended engine (`--db postgres`); `--db mysql` and `--db mssql` select those engines, also as containers, and `--db sqlite` gives a file-backed database with no container. |
+| `main` (Postgres) | Container | Provisioned through Docker under the primary target name `main`. Postgres is the recommended engine (`--db postgres`); `--db mysql` and `--db mssql` select those engines, also as containers, and `--db sqlite` and local `--db turso` are file-backed with no container. |
 | `redis` | Container (cache) | The default `--cache-backend`, Redis-compatible, backing KV and queue workloads for the runtime plugins. Swap it for `garnet` (also a container) or app-level `deno-kv` with `--cache-backend`. |
 | `users` (example service) | High-range port | The scaffolded oRPC service when you init with `--service`. OpenAPI at `/api/v1/users/*` and RPC at `/api/rpc/*`. |
 | Plugin APIs | High-range port | Each installed runtime plugin's HTTP API (workers, sagas, triggers, auth). |
@@ -115,13 +115,14 @@ workspace root in a second terminal, and leave `aspire start` running in the fir
 
 ```bash
 # From the workspace root, with `aspire start` still up in another terminal.
-netscript db init --name init   # create + apply the first migration
-netscript db generate           # generate the Prisma client
+netscript db init --name init   # initialize the Drizzle migration ledger
+netscript db generate           # generate Drizzle SQL migrations from spaces
+netscript db migrate            # apply pending migrations
 netscript db seed               # optional: seed development data
 ```
 
 Outside Aspire, for example in an isolated CI container, point these commands at your own database
-with `POSTGRES_URI` or `DATABASE_URL`; see
+with `ConnectionStrings__main` (or `MAIN_URI` / `DATABASE_URL`); see
 {{ comp.xref({ key: "howto:database-migration", text: "Migrate the database" }) }}.
 
 ## Step 5 — Use the dashboard

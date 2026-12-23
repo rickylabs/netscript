@@ -1,90 +1,84 @@
 ---
 layout: layouts/base.vto
-title: Database & Prisma
+title: Database & Drizzle
+description: Drizzle ORM v1 spaces, seven narrow database ports, three-principal PostgreSQL RLS, and zero client codegen.
 templateEngine: [vento, md]
 order: 1
 ---
 
-# Database & Prisma
+# Database & Drizzle
 
-This page explains how NetScript wires its database layer: where the schema and connection settings
-live, how one schema edit reaches the typed client, the validation schemas and the migration, and how
-to choose or add a database engine.
+NetScript composes relational persistence from TypeScript Drizzle ORM v1 spaces behind seven narrow
+database ports, with Aspire provisioning local containers and connection strings.
 
-The persistence layer is **Prisma 7 over a driver adapter**, generated for the Deno runtime and
-provisioned by **Aspire**. Postgres is the recommended engine; MSSQL and MySQL adapters ship
-alongside it. Every plugin contributes its own `.prisma` models, and NetScript aggregates them into
-one generated client over one primary datasource. The `.prisma` file is the single source: edit it,
-run `netscript db generate`, and the Deno-runtime client and the matching zod schemas regenerate
-together. The same `netscript db` workflow creates and applies the migration.
+Application workspaces run Drizzle directly against TypeScript table definitions with zero client
+codegen. First-party plugins (`workers`, `sagas`, `triggers`, `auth`) ship compiled Drizzle spaces
+(`ns_workers`, `ns_sagas`, `ns_triggers`, `ns_auth`) that join the same primary database target
+(`main`) under explicit schema or table-prefix isolation.
 
-Use the database for records that survive restarts, are queried with a typed client and are shared
-across a service and its plugins. For ephemeral or high-throughput state, such as counters, locks,
-work queues and scheduled triggers, use [KV, queues & cron](/data-persistence/kv-queues-cron/). The
-scaffold uses both: Postgres for records, Redis/KV for execution state. Postgres can also back the
-work queue when you select it with an explicit `provider: 'postgres'`.
+Use SQL databases for durable relational records shared across services and plugins. Use
+[KV, queues & cron](/data-persistence/kv-queues-cron/) for counters, locks, rate limits, work
+queues, and scheduled ticks. PostgreSQL can also back the work queue when configured with
+`provider: 'postgres'`.
 
 {{ comp.diagram({
   src: "/assets/diagrams/database-schema-aggregation.svg",
-  alt: "Per-plugin .prisma schema files (root ExampleRecord, workers, sagas, triggers, auth) under database/postgres/schema/plugins are aggregated by netscript db generate into a single Deno-runtime Prisma client and matching zod schemas; the client talks to one datasource through a selected driver adapter — postgres, mssql, or mysql.",
-  caption: "One generated client, many contributors. Each plugin's .prisma file is aggregated into the same datasource; an adapter (postgres / mssql / mysql) selects the driver underneath."
+  alt: "Application and plugin Drizzle spaces (app, ns_workers, ns_sagas, ns_triggers, ns_auth) compose inside defineAppDatabase and connect through one of five dialect adapters: postgres, mysql, mssql, sqlite, or turso.",
+  caption: "One composed database handle, isolated spaces. Application and plugin Drizzle spaces bind to a single target through the selected dialect package."
 }) }}
 
 > [!IMPORTANT]
-> Start Aspire before any `netscript db` command. In the default layout Aspire provisions Postgres as
-> a container, so `cd aspire && aspire start` must be running, with Docker or Podman up, before you
-> run `netscript db init`. [Orchestration with Aspire](/explanation/aspire/) explains why the AppHost
-> owns the database container.
+> Start Aspire before running `netscript db` commands against a containerized engine (`postgres`,
+> `mysql`, or `mssql`). Run `cd aspire && aspire start` with Docker or Podman available so the
+> resident AppHost provisions the `main` database container and injects role-scoped connection
+> strings. [Orchestration with Aspire](/explanation/aspire/) explains why the AppHost owns local
+> containers.
 
 ## How persistence is wired
 
-You choose the engine at scaffold time with `--db`:
-`netscript init my-app --db postgres|mysql|mssql|sqlite`. Postgres is the recommended engine and the
-one every tutorial uses. `postgres`, `mysql` and `mssql` run as Aspire container resources; `sqlite`
-is file-backed and has no container resource. A `--db postgres` scaffold lays down this workspace,
-and another engine lays down `database/<engine>/`:
+Select the primary database engine at scaffold time with `--db`:
+`netscript init my-app --db postgres|mysql|mssql|sqlite|turso`. PostgreSQL is the primary dialect
+used across tutorials. `postgres`, `mysql`, and `mssql` run as Aspire container resources; `sqlite`
+and local `turso` targets are file-backed and require no container.
 
 ```tree
 my-app/
-├── appsettings.json              # NetScript.Databases.postgres — Engine/Mode/DatabaseName (the real config)
-├── netscript.config.ts           # databases.config is intentionally EMPTY here
-└── database/postgres/
-    ├── schema/
-    │   ├── schema.prisma          # root: generator client (runtime="deno"), generator zod, datasource db
-    │   └── plugins/               # per-plugin .prisma models aggregated here
-    │       ├── workers/workers.prisma
-    │       ├── sagas/sagas.prisma
-    │       ├── triggers/triggers.prisma
-    │       └── auth/auth.prisma   # appears once the auth plugin is added (better-auth backend)
-    ├── prisma.config.ts           # schema dir + migrations path + datasource url
-    ├── scripts/                   # migrate.ts, seed.ts, generate-zod.ts, fix-zod-imports.ts, …
-    └── schema/.generated/         # appears after `db generate`: Prisma client + zod schemas
+├── appsettings.json              # NetScript.Databases.main (PrimaryDatabase: "main", DataPath: ".data/main")
+├── netscript.config.ts           # databases.config stays empty for Aspire-managed targets
+└── database/
+    ├── registry.ts               # Composes primary and secondary database handles
+    └── postgres/
+        ├── drizzle.config.ts     # Drizzle Kit v1 configuration for migration generation
+        ├── scripts/              # migrate.ts, seed.ts
+        └── spaces/
+            ├── app/
+            │   ├── schema.ts     # Application Drizzle tables (for example ExampleRecord)
+            │   ├── dto.ts        # Browser-safe Zod DTO barrel (@database/dto and @database/zod)
+            │   └── migrations/   # Committed SQL migrations (0001_init/migration.sql, snapshot.json)
+            └── plugins/          # Installed plugin Drizzle spaces (ns_workers, ns_sagas, ns_triggers, ns_auth)
 ```
 
-Three things differ from a typical single-file Prisma setup:
+Three rules govern the default layout:
 
-- **`appsettings.json` drives the datasource, not `netscript.config.ts`.** In the scaffold,
-  `netscript.config.ts` has `databases: { config: [] }` (empty). The connection details live in
-  `appsettings.json` under `NetScript.Databases.postgres`: `Engine: "Postgres"`, `Mode: "Container"`,
-  a generated `DatabaseName`, a persistent `DataPath` of `.data/postgres`, and
-  `PrimaryDatabase: "postgres"`. Aspire reads that block to provision the container.
-- **One datasource, many contributors.** There is a single primary Postgres datasource. Each
-  first-party plugin ships its own `database/<plugin>.prisma`, aggregated under
-  `database/postgres/schema/plugins/<plugin>/`. After you add `workers`, `sagas` and `triggers`,
-  their tables (for example `model JobDefinition` from workers) join the root `ExampleRecord` model
-  in the same database, and one `db init` / `db generate` cycle covers the app and its plugins.
-- **The client is generated for Deno.** `schema.prisma` sets `generator client` with
-  `runtime = "deno"` and `output = "./.generated"`, plus a `generator zod` (prisma-zod-generator)
-  that writes matching zod schemas to `./.generated/zod`. One generate gives you the type-safe client
-  and the runtime validation schemas.
+- **`appsettings.json` owns target declarations.** `PrimaryDatabase` defaults to `"main"`, and
+  `NetScript.Databases.main` stores `Engine`, `Mode`, `DatabaseName`, `DataPath` (`.data/main`),
+  `AutoMigrate` (`"on-start"` in local dev), and `AutoSeed` (`"on-empty"` or `"manual"`). Aspire
+  reads this block to provision the container and inject `ConnectionStrings__main`.
+- **Spaces isolate ownership inside one database.** Each space declares its schema or table prefix
+  via `defineDbSpace`. On PostgreSQL and SQL Server, spaces map to distinct SQL schemas; on MySQL,
+  SQLite, and Turso, spaces map to deterministic table prefixes. Cross-space foreign keys are
+  permitted only along declared `dependsOn` edges.
+- **Zero application client codegen.** Editing `database/postgres/spaces/app/schema.ts` updates
+  TypeScript query types immediately without a generated client step. `netscript db generate` runs
+  Drizzle Kit v1 to emit versioned SQL migrations and snapshot metadata.
 
 ## Generated schemas feed public contracts
 
-`netscript db generate` also writes the NetScript-owned CRUD barrel that contract modules import as
-`@database/zod`. It exposes `<Model>Schema`, `<Model>CreateInput` and `<Model>UpdateInput` for every
-discovered model. The workspace root and the `contracts/` member map the alias to different relative
-targets, but consumer code imports `@database/zod` in both. In a contract module, derive the public
-shape instead of copying the model or exporting it unchanged:
+Application spaces ship a browser-safe DTO barrel at `database/<engine>/spaces/app/dto.ts`, mapped
+in both the workspace root `deno.json` and `contracts/deno.json` under `@database/dto` (with
+`@database/zod` aliased to the same file). Build DTOs from Drizzle tables with `crudSchemas`,
+`wireCodec`, and `cursorPage` from `@netscript/database-drizzle/dto`, then narrow or extend them in
+versioned contract modules:
 
 ```ts
 import { UserSchema as DatabaseUserSchema } from '@database/zod';
@@ -97,156 +91,165 @@ export const UsersListItemSchemaV1 = DatabaseUserSchema
   });
 ```
 
-The generated schema stays authoritative for column types and nullability. The versioned contract
-selects what crosses the service boundary and adds stricter or public-only rules.
-[Contracts & type flow](/explanation/contracts/#where-the-public-shape-begins) covers the DB-less
-counterpart, private-field omission and explicit multi-model relation composition.
+`crudSchemas(table, { idSchema, entitySchema, createSchema, updateOmit? })` returns
+`{ idSchema, entitySchema, createSchema, updateSchema }` without importing `drizzle-orm` or
+server-only drivers into browser islands.
+[Contracts & type flow](/explanation/contracts/#where-the-public-shape-begins) explains how versioned
+contracts select public fields and compose relations explicitly.
 
-## A model and a query
+## Define a space and run a query
 
-Define models in `.prisma` files, then query them through the generated Deno client. The root
-`schema.prisma` ships one sample model, `ExampleRecord`; plugin schema files add their own.
+Define tables with standard Drizzle column builders inside `defineDbSpace`, bind the space with
+`defineAppDatabase`, and query inside scoped transactions or space handles.
 
 {{ comp.tabbedCode({ tabs: [
   {
-    label: "schema.prisma",
-    lang: "prisma",
-    code: "// database/postgres/schema/schema.prisma\ngenerator client {\n  provider = \"prisma-client\"\n  output   = \"./.generated\"\n  runtime  = \"deno\"\n}\n\ngenerator zod {\n  provider = \"prisma-zod-generator\"\n  output   = \"./.generated/zod\"\n}\n\ndatasource db {\n  provider = \"postgresql\"\n  // The datasource URL is resolved by prisma.config.ts (POSTGRES_URI / DATABASE_URL),\n  // not declared here.\n}\n\nmodel ExampleRecord {\n  id        String   @id @default(uuid())\n  name      String\n  createdAt DateTime @default(now())\n  updatedAt DateTime @updatedAt\n}"
+    label: "spaces/app/schema.ts",
+    lang: "ts",
+    code: "import { pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';\nimport { defineDbSpace } from '@netscript/database-drizzle';\n\nexport const members = pgTable('members', {\n  id: uuid('id').defaultRandom().primaryKey(),\n  name: text('name').notNull(),\n  email: text('email').notNull().unique(),\n  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),\n});\n\nexport const appSpace = defineDbSpace('app', {\n  schema: { members },\n});"
   },
   {
     label: "query.ts",
     lang: "ts",
-    code: "// Import the Deno-runtime client generated by `netscript db generate`.\nimport { PrismaClient } from '../database/postgres/schema/.generated/client.server.ts';\n\nconst prisma = new PrismaClient();\n\n// Insert a record, then read it back — fully typed off the model above.\nconst created = await prisma.exampleRecord.create({\n  data: { name: 'first' },\n});\n\nconst recent = await prisma.exampleRecord.findMany({\n  orderBy: { createdAt: 'desc' },\n  take: 10,\n});\n\nconsole.log(created.id, recent.length);"
+    code: "import { desc } from 'drizzle-orm';\nimport { defineAppDatabase, fromAspire, postgres } from '@netscript/database-drizzle-postgres';\nimport { appSpace, members } from './spaces/app/schema.ts';\n\nconst database = defineAppDatabase({\n  target: postgres({ connection: fromAspire('main') }),\n  space: appSpace,\n});\n\nconst handle = await database.connect();\ntry {\n  const { created, recent } = await handle.spaces.app.execute(async (db) => {\n    const [inserted] = await db\n      .insert(members)\n      .values({ name: 'Ada Lovelace', email: 'ada@acme.example' })\n      .returning();\n    const latest = await db\n      .select()\n      .from(members)\n      .orderBy(desc(members.createdAt))\n      .limit(10);\n    return { created: inserted, recent: latest };\n  });\n  console.log(created.id, recent.length);\n} finally {\n  await handle.close();\n}"
   }
 ] }) }}
 
+## Three-principal PostgreSQL RLS and isolation guarantees
+
+On PostgreSQL, NetScript separates database privileges into three login principals and one
+non-login execution role (`@netscript/database-drizzle-postgres/rls`):
+
+| Identity | Kind | Responsibility |
+| --- | --- | --- |
+| `migration_owner` | Login principal | Runs DDL migrations, creates schemas, tables, policies, and views. |
+| `tenant_runtime` | Login principal | Executes application queries; never owns tables and cannot bypass `FORCE ROW LEVEL SECURITY`. |
+| `replication_reader` | Login principal | Reads PostgreSQL logical replication slots for `DbCdcPort` (`REPLICATION` attribute only). |
+| `netscript_app_tenant` | `NOLOGIN` role (`TENANT_ROLE_NAME`) | Assumed via `SET LOCAL ROLE netscript_app_tenant` inside every tenant-scoped transaction alongside `set_config('netscript.tenant_id', tenantId, true)`. |
+
+Mark tenant-owned tables with `tenantColumn` and `tenantIsolation`, and verify live principal
+separation at startup or in tests with `verifyRlsPrincipals`.
+
+- **Transaction scoping:** `TransactionPort.transaction(fn, opts?)` passes an opaque
+  `DbTransactionHandle` that refuses post-commit reuse and cross-scope mixing with
+  `DbError('db.tx.context_mismatch')`.
+- **Fail-closed defaults:** A query against an RLS-enabled space without an active tenant in
+  `withDbExecutionContext` fails before reaching PostgreSQL rather than returning unfiltered rows.
+  Declaring RLS on MySQL, SQL Server, SQLite, or Turso fails closed with
+  `DbError('db.capability.unsupported')`.
+- **Cost:** Standalone queries on RLS-enabled spaces open a short transaction (`BEGIN`,
+  `SET LOCAL ROLE`, `set_config`, query, `COMMIT`). Wrap multi-query flows in one explicit
+  `transaction(...)` call to amortize those setup statements.
+
 ## The database workflow
 
-Run the public `netscript db` commands from the workspace root while `aspire start` runs from
-`aspire/`. To target another workspace, pass `--project-root <path>`. The generated client under
-`database/postgres/schema/.generated/` is a build artifact: after a `.prisma` edit, your code is
-typed against the old shape until you run `netscript db generate` again.
+Run `netscript db` commands from the workspace root while `aspire start` runs from `aspire/`.
+Pass `--db <target>` to select a non-primary target (or `--db all`), and `--project-root <path>` in
+CI scripts.
 
-| Command | What it does |
+| Command | Purpose |
 | --- | --- |
-| `netscript db init --name init` | Creates the first migration from the current Prisma schema and applies it. `--name` labels the migration directory. |
-| `netscript db generate` | Generates the Deno-runtime Prisma client and the zod schemas into `database/postgres/schema/.generated`. |
-| `netscript db seed` | Runs the workspace seed scripts (`database/postgres/scripts/seed.ts`) to populate baseline rows. |
-| `netscript db status` | Shows which migrations are applied and whether the database is in sync with the schema. |
-| `netscript db migrate --name add_orders` | Creates and applies the next migration after a schema change. Run `netscript db generate` after it. |
+| `netscript db init --name init` | Applies the initial Drizzle migration ledger for the target. |
+| `netscript db generate` | Runs Drizzle Kit v1 to generate SQL migrations and snapshot metadata from changed TypeScript spaces. |
+| `netscript db plan` | Prints pending migration steps and lock requirements without mutating the database. |
+| `netscript db migrate` | Applies pending migrations under a per-engine distributed lock (PostgreSQL advisory lock, MySQL `GET_LOCK`, SQL Server `sp_getapplock`). |
+| `netscript db check [--live]` | Verifies space declarations and migration checksums offline, or compares live schema state with `--live`. |
+| `netscript db seed` | Runs idempotent workspace seed scripts (`database/<engine>/scripts/seed.ts`). |
+| `netscript db status` | Reports applied and pending migrations for the target. |
+| `netscript db doctor` | Checks target wiring, driver availability, single-writer SQLite/Turso hazards, and principal configuration. |
+| `netscript db dto-emit` | Regenerates browser-safe `@database/dto` files from Drizzle spaces. |
+| `netscript db adopt` | One-shot migration tool converting a legacy Prisma workspace to Drizzle spaces and preserving history. |
 
-[Migrate the database](/data-persistence/how-to/database-migration/) runs this cycle step by step.
+[Migrate the database](/data-persistence/how-to/database-migration/) covers the full command list,
+`AutoMigrate` policies (`on-start`, `watch`, `explicit`, `off`), and `AutoSeed` behavior.
 
-## Plugins contribute models
+## Plugins contribute compiled spaces
 
-Adding a first-party plugin installs its Prisma models into the same datasource; there is no second
-database. The models land under `database/postgres/schema/plugins/<plugin>/` and migrate in the same
-`db init` / `migrate` cycle as your app.
+Installing a first-party plugin registers a `DatabaseSpaceContribution` pointing to compiled
+per-dialect Drizzle modules (`./database/postgres`, `./database/mysql`, `./database/mssql`,
+`./database/sqlite`). Plugin tables migrate inside the same target as application spaces.
 
 {{ comp.apiTable({
-  caption: "Plugin-contributed Prisma models (same primary datasource)",
+  caption: "First-party plugin Drizzle spaces (composed into the primary target)",
   rows: [
-    { name: "workers", type: "@netscript/plugin-workers", desc: "Job and schedule definitions (for example JobDefinition) backing the durable background-job runtime." },
-    { name: "sagas", type: "@netscript/plugin-sagas", desc: "Durable saga state — saga_runtime_state / saga_runtime_transition / saga_runtime_correlation — when the saga store backend is prisma (vs kv). See Durable sagas." },
-    { name: "triggers", type: "@netscript/plugin-triggers", desc: "Trigger definitions and delivery bookkeeping for the inbound webhook/ingest runtime." },
-    { name: "auth", type: "@netscript/plugin-auth", desc: "auth.prisma: auth_users / auth_sessions / auth_accounts / auth_verifications — used by the better-auth backend. (kv-oauth stores sessions in KV; WorkOS is stateless.)" }
+    { name: "workers", type: "ns_workers (@netscript/plugin-workers)", desc: "Job and schedule definitions backing the durable background-job runtime across all five SQL engines." },
+    { name: "sagas", type: "ns_sagas (@netscript/plugin-sagas)", desc: "Durable saga instances, transitions, correlations, and projections when NETSCRIPT_SAGA_STORE=database." },
+    { name: "triggers", type: "ns_triggers (@netscript/plugin-triggers)", desc: "Trigger definitions, delivery records, and idempotent (event.pk, lsn) deduplication across all five SQL engines." },
+    { name: "auth", type: "ns_auth (@netscript/plugin-auth)", desc: "Better Auth users, sessions, accounts, and verifications when NETSCRIPT_AUTH_BACKEND=better-auth." }
   ]
 }) }}
 
 > [!NOTE]
-> Run the auth migration only when `NETSCRIPT_AUTH_BACKEND` selects the better-auth backend. The
-> default kv-oauth backend keeps sessions in KV and WorkOS is stateless (sealed cookie), so neither
-> depends on the `ns_auth` Drizzle space tables.
+> `ns_auth` tables are required only when `NETSCRIPT_AUTH_BACKEND=better-auth`. The `kv-oauth`
+> backend stores sessions in KV and `workos` uses sealed cookies, so neither queries `ns_auth`.
 
-## Dialect adapters
+## Dialect adapters and seven narrow ports
 
-NetScript composes SQL databases through narrow ports (`DbConnectionPort`, `TransactionPort`,
-`DbHealthPort`, `MigrationPort`, `SeedPort`, `DbTelemetryPort`) from `@netscript/database/ports`,
-backed by Drizzle ORM v1 spaces (`@netscript/database-drizzle`) and five per-dialect packages:
+All database access flows through seven narrow ports from `@netscript/database/ports` backed by five
+per-dialect Drizzle packages. Each dialect package ships independently so a PostgreSQL service never
+loads MySQL, SQL Server, SQLite, or Turso drivers.
 
 {{ comp.apiTable({
   caption: "Drizzle dialect adapter packages",
   rows: [
-    { name: "@netscript/database-drizzle-postgres", type: "defineDatabase / defineAppDatabase + postgres({ connection })", desc: "PostgreSQL 18 pure-TS adapter with three-principal RLS, schema isolation, advisory-lock migrations, and test kit." },
-    { name: "@netscript/database-drizzle-mysql", type: "defineDatabase / defineAppDatabase + mysql({ connection })", desc: "MySQL 8.0 / 8.4 adapter over mysql2 with table-prefix space isolation, GET_LOCK migrations, and test kit." },
-    { name: "@netscript/database-drizzle-mssql", type: "defineDatabase / defineAppDatabase + mssql({ connection })", desc: "SQL Server 2022+ adapter over node-mssql with mssqlSchema isolation, sp_getapplock migrations, and test kit." },
+    { name: "@netscript/database-drizzle-postgres", type: "defineDatabase / defineAppDatabase + postgres({ connection })", desc: "PostgreSQL 18 pure-TS adapter with three-principal RLS, extensions, Realtime CDC, Effect preview, and test kit." },
+    { name: "@netscript/database-drizzle-mysql", type: "defineDatabase / defineAppDatabase + mysql({ connection })", desc: "MySQL 8 adapter over mysql2 with table-prefix space isolation, GET_LOCK migrations, and test kit." },
+    { name: "@netscript/database-drizzle-mssql", type: "defineDatabase / defineAppDatabase + mssql({ connection })", desc: "SQL Server adapter over node-mssql with mssqlSchema isolation, sp_getapplock migrations, and test kit." },
     { name: "@netscript/database-drizzle-sqlite", type: "defineDatabase / defineAppDatabase + sqlite({ connection })", desc: "Zero-FFI node:sqlite adapter with serialized async transactions, space prefixing, migrations, and test kit." },
     { name: "@netscript/database-drizzle-turso", type: "defineDatabase / defineAppDatabase + turso({ mode, connection })", desc: "Turso Local (multiprocess_wal), Sync, and zero-FFI External adapter with space prefixing, migrations, and test kit." }
   ]
 }) }}
 
 {{ comp.apiTable({
-  caption: "Narrow port surface (@netscript/database/ports)",
+  caption: "Seven narrow ports (@netscript/database/ports)",
   rows: [
-    { name: "DbConnectionPort", type: "target / capabilities / close()", desc: "Exposes target identity, capabilities property, and deterministic connection teardown (close() and Symbol.asyncDispose)." },
-    { name: "TransactionPort", type: "transaction(fn, opts?)", desc: "Runs a callback inside a scoped DbTransactionHandle that fails closed on cross-scope or post-commit reuse." },
-    { name: "DbHealthPort", type: "checkHealth(opts?)", desc: "Bounded readiness probe returning { target, healthy, durationMs?, code? } (code is present only when unhealthy)." },
-    { name: "MigrationPort", type: "plan() / apply() / verifyNoDrift()", desc: "Plans, applies, and drift-checks compiled Drizzle space migrations under per-engine distributed locks." },
-    { name: "SeedPort", type: "seed(target, spaceIds?, options?)", desc: "Runs idempotent space seed jobs in topological dependency order and reports applied/skipped receipts." },
-    { name: "DbTelemetryPort", type: "snapshotMetrics()", desc: "Exposes aggregate query counts, latency measurements, and failure counters without exporting raw SQL or values." }
+    { name: "DbConnectionPort", type: "target / capabilities / close()", desc: "Exposes target identity, static DbCapabilities, and idempotent teardown (close() and Symbol.asyncDispose)." },
+    { name: "TransactionPort", type: "transaction(fn, opts?)", desc: "Executes a callback inside a scoped DbTransactionHandle that refuses cross-scope or post-settlement reuse." },
+    { name: "DbHealthPort", type: "checkHealth(opts?)", desc: "Bounded readiness probe returning { target, healthy, durationMs?, code? } (code is set only when unhealthy)." },
+    { name: "MigrationPort", type: "plan() / apply() / verifyNoDrift()", desc: "Plans, applies, and drift-checks Drizzle space migrations under per-engine distributed locks." },
+    { name: "SeedPort", type: "seed(target, spaceIds?, options?)", desc: "Runs idempotent space seed jobs in topological dependency order and returns applied/skipped receipts." },
+    { name: "DbTelemetryPort", type: "snapshotMetrics()", desc: "Exposes aggregate query counts, latency measurements, and failure counters without exporting raw SQL or parameter values." },
+    { name: "DbCdcPort", type: "start(spec, handlers) -> handle.stop()", desc: "Streams PostgreSQL logical WAL commits to ack-gated durable sinks before advancing confirmed_flush_lsn." }
   ]
 }) }}
 
+See [MSSQL and database engines](/data-persistence/mssql-and-engines/) for dialect-specific defaults
+and limits, [Extensions and views](/data-persistence/extensions-and-views/) for `pgvector`, PostGIS,
+and cross-dialect views, [Drizzle Realtime and SDK caching](/data-persistence/realtime-and-caching/)
+for `DbCdcPort` and cache invalidation, and
 [Use a second database](/data-persistence/how-to/use-a-second-database/#connect-an-external-database-by-hand)
-shows how to add or wire a secondary MySQL, SQL Server, SQLite, or Turso datasource.
+for multi-target and external datasources.
+
+## Failure behavior, limits, and alternatives
+
+- **Failure modes:** Connection loss, lock timeouts, serialization failures (`40001`), deadlocks
+  (`40P01`), and constraint violations map to typed `DbError` codes (`db.connection.unavailable`,
+  `db.connection.timeout`, `db.tx.serialization_failure`, `db.constraint.unique`,
+  `db.capability.unsupported`) that `@netscript/telemetry`'s error plugin translates to stable HTTP
+  and oRPC statuses without leaking SQL text.
+- **Limits:** PostgreSQL `rls` and `DbCdcPort` are PostgreSQL-only and fail closed on other
+  dialects. `PGlite` remains gated until upstream stream support stabilizes. On SQL Server, `RQBv2`
+  (`db.query.*`) stays gated pending Drizzle GA while Query Builder, joins, views, migrations,
+  seeding, and all four first-party plugins are supported. The optional
+  `@netscript/database-drizzle-postgres/effect` subpath runs an independent pool and refuses mixed
+  Promise/Effect ambient transactions with `db.tx.context_mismatch`.
+- **Testing kits:** Every dialect package exports `./testing` for isolated integration tests
+  without shared mutable state: `@netscript/database-drizzle-postgres/testing` exports
+  `createTestDatabase`, `withRollback`, `withDbExecutionContext`, and `provisionTestPrincipals`;
+  the MySQL, SQL Server, SQLite, and Turso `./testing` subpaths export `createTestMysqlDatabase`,
+  `createTestMssqlDatabase`, `createTestSqliteDatabase`, and `createTestTursoDatabase`.
+- **When to choose an alternative:** Use `@netscript/kv` for sub-millisecond ephemeral lookups or
+  distributed locks, `@netscript/plugin-streams` for append-only event logs across non-PostgreSQL
+  databases, or a hand-wired upstream Drizzle driver when integrating a single external service that
+  does not participate in NetScript migrations.
 
 ## Query telemetry and tracing
 
-Database dialect adapters emit structured query spans and metrics directly through OpenTelemetry
-and `DbTelemetryPort` without needing external instrumentation hooks. Bind request identity at the
-service boundary with `ServiceBuilder.withDbExecutionContext(resolver)` or
-`withDbExecutionContext` from `@netscript/database/runtime` so every SQL query executes under the
-active trace and verified tenant/actor context.
-
-## A second database
-
-A second datasource, such as a reporting MySQL instance beside the primary Postgres, is a separate
-Drizzle database workspace (for example `database/mysql/`) with its own `drizzle.config.ts`,
-migrations, and space composition. It does not merge into the Postgres workspace; you plan, check,
-and migrate each datasource on its own. [Use a second database](/data-persistence/how-to/use-a-second-database/)
-covers both ways to add one: scaffolding it with `netscript db add`, or wiring an external database
-by hand with one of the `@netscript/database-drizzle-*` packages.
-
-## Endpoints & ports
-
-The database is not an HTTP service. You work with the Aspire resources and the connection-string
-variables the workspace resolves:
-
-{{ comp.apiTable({
-  caption: "Database surface (provisioned by Aspire)",
-  rows: [
-    { name: "postgres", type: "Aspire resource", desc: "The Postgres container Aspire provisions from appsettings.json NetScript.Databases.postgres. Watch it go green in the dashboard." },
-    { name: "redis", type: "Aspire resource", desc: "Redis cache — the default `--cache-backend`; Redis-compatible — backing KV/queues. A separate concern from Postgres; see KV, queues & cron. (`garnet` and `deno-kv` are alternative backends.)" },
-    { name: "the URL Aspire prints", type: "dashboard", desc: "Aspire dashboard (anonymous local access in the generated profile) — confirm the postgres resource is healthy." },
-    { name: "POSTGRES_URI / DATABASE_URL", type: "env", desc: "Connection string resolved by prisma.config.ts and normalized to a URL. Set these yourself under --no-aspire." }
-  ]
-}) }}
-
-## How it compares
-
-Convex replaces the relational engine with its own reactive datastore and a TypeScript-declared
-schema. Supabase standardizes on hosted Postgres with a SQL schema. NetScript leaves the engine
-choice to you and makes the Prisma schema the contract everything else is generated from.
-
-| | NetScript | Convex | Supabase |
-|---|---|---|---|
-| Choice of relational engine (Postgres / MySQL / MSSQL / SQLite) | Yes — `--db` at scaffold time | No — Convex is its own datastore | No — Postgres |
-| Schema authored in Prisma files | Yes — aggregated per plugin | No — declared in TypeScript | No — SQL migrations |
-| Database runs in your own infrastructure by default | Yes — Aspire-provisioned container, or a server you point at | No — Convex Cloud by default (self-hosting available) | No — hosted Postgres by default (self-hosting available) |
-
-If your product wants a managed reactive datastore, those platforms are built for it. If it needs a
-specific relational engine, such as an existing MSSQL estate, a Postgres you already operate or a
-file-backed SQLite for a desktop app, the driver adapters keep your query code identical across all
-of them.
-
-## Next steps
-
-Run the [database migration](/data-persistence/how-to/database-migration/) recipe to bring up
-Postgres and apply your first migration.
-
-- [Use a second database](/data-persistence/how-to/use-a-second-database/): add an MSSQL or MySQL
-  datasource beside Postgres.
-- [Team Workspace tutorial, step 03](/tutorials/workspace/03-workspace-data/): wire workspace data
-  through the database from scratch.
-- [`@netscript/database` reference](/reference/database/): ports, the postgres/mssql/mysql adapters,
-  extensions and tracing.
+Database dialect adapters emit sanitized OpenTelemetry spans and metrics through
+`@netscript/database-drizzle/telemetry` (`instrument`) and `DbTelemetryPort`. Spans record target,
+space, operation name, duration, and `DbError` code while stripping raw SQL literals, parameter
+values, and tenant credentials. Bind request identity at the service boundary with
+`ServiceBuilder.withDbExecutionContext(resolver)` or `withDbExecutionContext` from
+`@netscript/database/runtime` so every SQL query runs under the active trace and verified
+tenant/actor context. Inspect live latency and query counts with MCP `analyze_db_bottlenecks` or
+`netscript db doctor`.

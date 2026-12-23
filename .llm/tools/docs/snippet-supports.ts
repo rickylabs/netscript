@@ -57,6 +57,7 @@ export async function materializeSharedSupports(
   const supportRoot = join(tempRoot, '_support');
   const supports: Record<string, string> = {
     '@database': join(supportRoot, 'database.ts'),
+    '@database/dto': join(supportRoot, 'database-zod.ts'),
     '@database/zod': join(supportRoot, 'database-zod.ts'),
     '@playground/contracts': join(supportRoot, 'playground-contracts.ts'),
     '@my-app/contracts': join(supportRoot, 'my-app-contracts.ts'),
@@ -72,8 +73,8 @@ export async function materializeSharedSupports(
     supports['@database'],
     `export const db: any = {
   async close(): Promise<void> {},
-  async checkHealth(): Promise<{ healthy: boolean; latencyMs: number }> {
-    return { healthy: true, latencyMs: 1 };
+  async checkHealth(): Promise<{ target: string; healthy: boolean; durationMs: number }> {
+    return { target: 'main', healthy: true, durationMs: 1 };
   },
   async [Symbol.asyncDispose](): Promise<void> {},
 };

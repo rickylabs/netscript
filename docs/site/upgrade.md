@@ -234,10 +234,79 @@ update for Babel 8 AST and tokenizer changes: dynamic `import()` emits `ImportEx
 default, `TSImportType` renames `argument` to `source`, and tokenized template literals emit
 `templateNonTail` and `templateTail` tokens instead of `template`.
 
-## Database migration status
+## Database: Prisma to Drizzle ORM v1
 
-[RFC 0019](https://github.com/rickylabs/netscript/blob/next/rfcs/0019-drizzle-v1-database-architecture.md)
-plans the move from Prisma to Drizzle ORM v1 and Drizzle Kit v1. The database ports on this
-branch are part of that work. Keep the Prisma schema and migration history for an existing
-[Prisma workspace](/data-persistence/database/). The proposed adoption command is still under
-development.
+NetScript replaces Prisma 7 with Drizzle ORM v1 and Drizzle Kit v1 across all five SQL engines
+(`postgres`, `mysql`, `mssql`, `sqlite`, `turso`) under the No-Compatibility Law: no legacy Prisma
+runtime, `DatabaseAdapter`, `@netscript/prisma-adapter-mysql`, or Prisma client codegen survives
+into the Drizzle release.
+
+### 1. Adopt an existing 0.0.x PostgreSQL Prisma workspace
+
+Run the one-shot PostgreSQL adoption command from the workspace root before upgrading dependencies:
+
+```bash
+netscript db adopt --dry-run
+netscript db adopt
+```
+
+`netscript db adopt` targets PostgreSQL workspaces (`database/postgres/`). When existing `.prisma`
+models are present, it parses those models and migration history, writes the converted Drizzle
+space to `database/postgres/spaces/public/{schema.ts,dto.ts,space.ts}` (with `adoptPublic: true`),
+removes the legacy `.prisma` schema files, updates `appsettings.json` (`AutoMigrate`, `AutoSeed`,
+`RoleScoped`, removing `prisma-studio`), and reconciles existing migration history without dropping
+production tables. Existing target names and data paths are preserved (for example `postgres` and
+`.data/postgres` on adopted 0.0.x workspaces).
+
+After adoption:
+
+1. Update `@database/dto` and `@database/zod` in root `deno.json` and `contracts/deno.json` to
+   point to `./database/postgres/spaces/public/dto.ts` (`db adopt` does not rewrite legacy
+   `@database/zod` import-map entries automatically).
+2. Verify schema parity against your preserved target key (for example `postgres`):
+   `netscript db check --db postgres --live` and `netscript db doctor --db postgres`.
+
+### 2. Update schema, DTO, and type imports
+
+- **`@database/zod` to `@database/dto`:** Newly scaffolded workspaces map both aliases to
+  `database/<engine>/spaces/app/dto.ts` (adopted PostgreSQL workspaces map them to
+  `database/postgres/spaces/public/dto.ts`). Prefer `@database/dto` in new contracts and generate
+  CRUD schemas with `crudSchemas`, `wireCodec`, and `cursorPage` from
+  `@netscript/database-drizzle/dto` (returning
+  `{ idSchema, entitySchema, createSchema, updateSchema }`).
+- **`Decimal` columns return strings:** Prisma's `Decimal` object wrapper is removed. Drizzle
+  `numeric` / `decimal` columns return exact decimal strings (`string`); parse or format them at the
+  service or UI boundary with `wireCodec({ amount: { kind: 'decimal', precision: 12, scale: 2 } })`.
+- **Filter and delegate renames (`@netscript/contracts`):** Replace `buildPrismaWhere` with
+  `buildFilterWhere` and `PrismaModelDelegate` with `QueryModelDelegate`.
+- **Seven narrow ports replace `DatabaseAdapter`:** Replace monolithic `DatabaseAdapter` and
+  `PrismaClient` imports with `@netscript/database/ports` (`DbConnectionPort`, `TransactionPort`,
+  `DbHealthPort`, `MigrationPort`, `SeedPort`, `DbTelemetryPort`, `DbCdcPort`) backed by
+  `defineDatabase` / `defineAppDatabase` from `@netscript/database-drizzle-{postgres,mysql,mssql,sqlite,turso}`.
+
+### 3. Update command stores, sagas, plugins, and Aspire scripts
+
+- **PostgreSQL command client (`@netscript/database/commands/postgres`):** Replace
+  `adaptPrismaSqlClient` with `createPostgresCommandClient({ connectionString, searchPath })`
+  (backed by `postgres@4.3.0`). Pass `client.transactions` to `createPostgresCommandStore` and
+  `client.root` to `createPostgresCommandOutboxRelayStore(..., { recovery: true, root })`. When
+  passing `JSON.stringify(...)` into raw SQL `$queryRawUnsafe` / `$executeRawUnsafe` JSONB
+  parameters on `postgres@4.3.0`, cast `($1::text)::jsonb` so the driver does not double-encode the
+  string.
+- **Saga storage and retention:** Replace `NETSCRIPT_SAGA_STORE=prisma` and
+  `NETSCRIPT_SAGA_PROJECTION_BACKEND=prisma` with `database` (passing `prisma` now fails closed with
+  a remediation `nextAction`). Replace removed Prisma saga retention helpers with
+  `createPostgresSagaCommandRetention` from `@netscript/plugin-sagas-core/stores`.
+- **Custom plugins:** Replace `.withDbSchemas(...)` and `.withMigrations(...)` with
+  `DatabaseSpaceContribution` (`./database/{postgres,mysql,mssql,sqlite}`) and run
+  `netscript plugin db emit --verify` before publishing to JSR.
+- **Primary target name `main` on new scaffolds:** Newly scaffolded workspaces name the primary
+  Aspire database resource `main` (`.data/main`), so scripts targeting new workspaces use
+  `aspire wait main`. Adopted 0.0.x workspaces retain their existing target key (typically
+  `postgres`) unless you rename the key in `appsettings.json`.
+
+See [Database & Drizzle](/data-persistence/database/),
+[MSSQL and database engines](/data-persistence/mssql-and-engines/),
+[Extensions and views](/data-persistence/extensions-and-views/), and
+[Drizzle Realtime and SDK caching](/data-persistence/realtime-and-caching/) for complete Drizzle
+usage guides.

@@ -111,10 +111,12 @@ Wait on a DOM selector or a content condition instead.
 
 ```sh
 aspire doctor --format Json     # diagnoses Aspire environment issues and verifies setup
+netscript db doctor             # diagnoses Drizzle database targets, drivers, and principals
+netscript plugin doctor         # diagnoses installed plugins and generated wiring
 ```
 
-There is **no `netscript doctor`** command in `0.0.3`. If NetScript's own setup looks wrong, check
-`netscript --version` and `netscript config` instead.
+For workspace-wide diagnostics from an agent host, call the MCP `doctor` tool. If NetScript's own
+CLI setup looks wrong, check `netscript --version` and `netscript config` as well.
 
 ## A plugin install succeeded, but nothing is wired
 

@@ -67,7 +67,7 @@ The target directory already exists. **Fix:** Choose another project name to kee
 | Option               | Effect                                                                                                                                                                                           |
 | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `--preset cupertino` | Apply the Cupertino theme. The theme list above sets this option.                                                                                                                                |
-| `--db sqlite`        | Add a SQLite database. Other choices are `postgres`, `mysql`, `mssql` and `none`.                                                                                                                |
+| `--db sqlite`        | Add a SQLite database. Other choices are `postgres`, `mysql`, `mssql`, `turso` and `none`.                                                                                                       |
 | `--from shop`        | Create the [shop](/starters/shop/) app. Substitute [assistant](/starters/assistant/) or [analytics](/starters/analytics/) for `shop` to run another starter. Follow the setup steps on its page. |
 
 <!-- role: step -->

@@ -23,11 +23,11 @@ Choose how the session reaches the server before you wire anything:
 
 ## better-auth: mounting and header forwarding
 
-The better-auth adapter (`@netscript/auth-better-auth`) delegates the database tables to Prisma and
-leaves routing and session verification to NetScript. better-auth exposes a fetch-compatible
-`auth.handler(request)` that drives its own database and provider operations, such as magic links,
-user settings and credential verification. Mount that handler under `/api/auth/**` in your web
-server.
+The better-auth adapter (`@netscript/auth-better-auth`) delegates the database tables to Drizzle
+ORM v1 (`ns_auth`) and leaves routing and session verification to NetScript. better-auth exposes a
+fetch-compatible `auth.handler(request)` that drives its own database and provider operations, such
+as magic links, user settings and credential verification. Mount that handler under `/api/auth/**`
+in your web server.
 
 > [!WARNING]
 > Forward refreshed session headers. When `backend.authenticate(authnReq)` verifies a session on a
@@ -39,14 +39,17 @@ The example mounts the handler and forwards both on a protected route:
 
 ```ts
 import { Hono } from "jsr:@hono/hono@5.0.3";
-import { createBetterAuthBackend, createNetscriptBetterAuth } from "@netscript/auth-better-auth";
+import {
+  createBetterAuthBackend,
+  createNetscriptBetterAuth,
+  type NetscriptBetterAuthOptions,
+} from "@netscript/auth-better-auth";
 import type { AuthnRequest } from "@netscript/service/auth";
 
-// 1. Initialize Prisma and NetScript Better Auth
-const prisma = {}; // Your Prisma client instance
+// 1. Initialize NetScript Better Auth over your composed ns_auth Drizzle space
+declare const space: NetscriptBetterAuthOptions["space"];
 const auth = createNetscriptBetterAuth({
-  prisma,
-  provider: "postgresql",
+  space,
   secret: Deno.env.get("BETTER_AUTH_SECRET")!,
 });
 

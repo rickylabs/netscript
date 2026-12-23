@@ -247,8 +247,8 @@ docs/site/data-persistence/how-to/choose-a-queue-provider.md	doc:public-page	S11
 docs/site/data-persistence/how-to/database-migration.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
 docs/site/data-persistence/how-to/queue-kv-cron.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
 docs/site/data-persistence/how-to/use-a-second-database.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
-docs/site/data-persistence/index.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
 docs/site/data-persistence/kv-queues-cron.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
+docs/site/data-persistence/mssql-and-engines.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
 docs/site/durable-workflows/sagas.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
 docs/site/durable-workflows/streams.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
 docs/site/durable-workflows/triggers.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
@@ -348,6 +348,7 @@ docs/site/tutorials/workspace/04-provision-job.md	doc:public-page	S11	prose swee
 docs/site/tutorials/workspace/05-route-authz.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
 docs/site/tutorials/workspace/06-deploy.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
 docs/site/tutorials/workspace/index.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
+docs/site/upgrade.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
 docs/site/web-layer/fresh-ui.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
 docs/site/web-layer/how-to/build-a-desktop-frontend.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
 docs/site/web-layer/how-to/customize-fresh-ui.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint

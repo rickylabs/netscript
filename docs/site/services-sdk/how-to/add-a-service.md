@@ -42,8 +42,9 @@ Let the CLI scaffold the service workspace. For a new project, pass the service 
 netscript init my-app --db postgres --service --service-name users --yes
 ```
 
-`--db postgres` is the recommended default. Use `mysql`, `mssql`, or `sqlite` for a different
-Prisma-backed engine; `sqlite` is file-backed and runs without an Aspire container.
+`--db postgres` is the recommended default. Use `mysql`, `mssql`, `sqlite`, or `turso` for a
+different Drizzle-backed engine; `sqlite` and local `turso` are file-backed and run without an
+Aspire container.
 
 In an existing workspace, use `netscript service add` with the `--name` and `--port` flags. The
 `service` group also has `list` and `generate`; `service generate` regenerates generated-marked
@@ -67,7 +68,7 @@ services/users/
     ├── router.ts          # compose use-cases and aggregate version bindings
     ├── application/       # one entity module with use-cases and its repository port
     ├── domain/            # pure policy
-    ├── adapters/          # Prisma or instance-owned seeded memory repository
+    ├── adapters/          # Drizzle or instance-owned seeded memory repository
     └── routers/
         ├── v1.ts          # thin contract bindings calling application use-cases
         └── health.ts      # health.check handler
@@ -187,7 +188,7 @@ export function createRouter(repository: UsersRepository) {
 export type Router = ReturnType<typeof createRouter>;
 ```
 
-The Prisma variant uses the model's filename, such as `application/user.ts`, and binds the CRUD
+The Drizzle variant uses the model's filename, such as `application/user.ts`, and binds the CRUD
 procedures instead. Its repository implements the same layering rule. See
 [Service layout](/services-sdk/service-layout/) for the full vocabulary and migration steps.
 

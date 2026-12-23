@@ -102,9 +102,9 @@ Concrete extension axes we already have or anticipate:
 
 For each axis, the doctrine demands:
 
-1. **A typed identifier** (`type DatabaseEngine = 'postgres' | 'mysql'`).
-2. **A factory function** that maps the identifier to the concrete collaborator
-   (`createDatabaseAdapter(engine, options)`).
+1. **A typed identifier** (`type DbDialect = 'postgres' | 'mysql' | 'mssql' | 'sqlite' | 'turso'`).
+2. **A factory function** that maps the identifier or target options to the concrete collaborator
+   (for example `defineAppDatabase({ target: postgres(options), space })`).
 3. **A registration mechanism** if the axis is open to consumers (e.g. plugin authors registering a
    new database engine — this is rare, so think hard before opening the axis).
 

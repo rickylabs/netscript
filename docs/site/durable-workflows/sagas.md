@@ -18,8 +18,8 @@ reading state, not reconstructing intent.
 
 {{ comp.diagram({
   src: "/assets/diagrams/saga-state-machine.svg",
-  alt: "Saga state machine: an event advances the saga through typed states, a compensation branch unwinds a failed step, and every transition checkpoints to a kv or prisma store.",
-  caption: "A saga is a state machine. Each inbound message runs a handler that mutates typed state and returns an effect ledger (advance, complete, fail, compensate); the runtime checkpoints state between messages to the durable store (kv or prisma) so an instance survives a crash."
+  alt: "Saga state machine: an event advances the saga through typed states, a compensation branch unwinds a failed step, and every transition checkpoints to a kv or database store.",
+  caption: "A saga is a state machine. Each inbound message runs a handler that mutates typed state and returns an effect ledger (advance, complete, fail, compensate); the runtime checkpoints state between messages to the durable store (kv or database) so an instance survives a crash."
 }) }}
 
 ## What it is
@@ -184,7 +184,7 @@ returned `SagaBuilder`.
 {{ comp.apiTable({
   caption: "defineSaga(id) — SagaBuilder methods",
   rows: [
-    { name: ".durability(tier)", type: "SagaDurabilityTier ('t1' | 't2' | 't3')", desc: "Set the persistence tier the runtime checkpoints state to. Defaults to t1. Distinct from the kv/prisma store backend (see below)." },
+    { name: ".durability(tier)", type: "SagaDurabilityTier ('t1' | 't2' | 't3')", desc: "Set the persistence tier the runtime checkpoints state to. Defaults to t1. Distinct from the kv/database store backend (see below)." },
     { name: ".state<S>(initial)", type: "S extends SagaState", desc: "Declare the typed initial state, seeded once at instance creation. MUST be called before any handler (typestate-enforced)." },
     { name: ".on<T, P>(type, handler)", type: "SagaHandler", desc: "Register a forward handler for a message type. Receives (saga, event, context), mutates saga.state, returns an effect ledger." },
     { name: ".compensate<T, P>(type, handler)", type: "SagaHandler", desc: "Register a compensation (undo) handler keyed by message type. Routed when a handler returns sagaCompensate(...)." },
@@ -502,7 +502,7 @@ The instance lives in Deno KV or in your `saga_runtime_*` tables, depending on t
 ## Production notes
 
 {{ comp callout { type: "warning", title: "Start Aspire first" } }}
-The sagas service needs Postgres and Redis before it can persist and list instances. Run <code>cd aspire &amp;&amp; aspire start</code> (dashboard at the URL Aspire prints) before any <code>netscript db</code> command, and before you expect <code>/api/v1/sagas/instances</code> to return durable state. Both backends depend on it: <code>kv</code> needs Redis/KV, and <code>prisma</code> needs Postgres with the <code>saga_runtime_*</code> tables migrated.
+The sagas service needs Postgres and Redis before it can persist and list instances. Run <code>cd aspire &amp;&amp; aspire start</code> (dashboard at the URL Aspire prints) before any <code>netscript db</code> command, and before you expect <code>/api/v1/sagas/instances</code> to return durable state. Both backends depend on it: <code>kv</code> needs Redis/KV, and <code>database</code> needs Postgres with the <code>ns_sagas</code> <code>saga_runtime_*</code> tables migrated.
 {{ /comp }}
 
 {{ comp callout { type: "important", title: "Handlers are synchronous and pure" } }}
@@ -512,7 +512,7 @@ A <code>SagaHandler</code> returns <code>readonly CascadedMessage[]</code>. It i
 ## When to use a saga
 
 - **Use a saga** for a multi-step process whose steps can fail independently and whose state
-  between steps must survive a crash: onboarding, checkout, provisioning. Pick `prisma` as the
+  between steps must survive a crash: onboarding, checkout, provisioning. Pick `database` as the
   store backend when you also want that in-flight state queryable in your relational database.
 - **Use a [background job](/background-processing/workers/)** for a single idempotent unit with
   no state between steps.
@@ -531,14 +531,14 @@ sibling fields. For example, a checkout can return
 `{ "state": { "status": "payment_pending" }, "status": "running" }`.
 The nested status is your workflow's business value; the sibling status is the
 runtime lifecycle. The same separation applies to lists and single-instance reads,
-for both KV and Prisma projections. Your state's `metadata`, identifiers, dates,
+for both KV and database projections. Your state's `metadata`, identifiers, dates,
 and other properties also remain unchanged.
 
 If you read runtime fields from `response.state` in an earlier release, move those
 reads to the top-level response fields: `response.status`, `response.instanceId`,
 `response.version`, `response.createdAt`, and `response.updatedAt`. Your business
-fields stay under `response.state`. Prisma's JSON projection now has
-`projectionVersion: 2`; direct database consumers read its nested `state` property
+fields stay under `response.state`. Database JSON projections use
+`projectionVersion: 2`; direct database consumers read the nested `state` property
 for business data. The API and stream startup reconciliation handle the persisted
 version for you.
 
@@ -549,7 +549,7 @@ application-controlled replay to refresh them.
 
 `GET /instances/{sagaName}/{correlationId}` resolves the correlation index and loads
 the canonical instance when the projection is KV or disabled. An existing instance
-on KV takes exactly two reads, independent of the number of instances. A Prisma
+on KV takes exactly two reads, independent of the number of instances. A database
 projection uses one indexed query. Direct canonical reads may omit optional
 `lastMessageType`, and a missing canonical instance returns `NOT_FOUND` even if an
 old query projection is still present. Disabling projections keeps list results

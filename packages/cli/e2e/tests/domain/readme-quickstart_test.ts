@@ -104,10 +104,10 @@ Deno.test('README Quickstart substitution permits only version and receipt-backe
 });
 
 Deno.test('README Quickstart argv rejects shell quoting instead of rewriting it', () => {
-  assertEquals(readmeQuickstartArgv('aspire wait postgres --status healthy', 1), [
+  assertEquals(readmeQuickstartArgv('aspire wait main --status healthy', 1), [
     'aspire',
     'wait',
-    'postgres',
+    'main',
     '--status',
     'healthy',
   ]);

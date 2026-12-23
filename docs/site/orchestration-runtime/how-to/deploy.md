@@ -45,7 +45,7 @@ A NetScript deployment has three layers, and you choose how much of each you kee
 
 | Layer | In development | In production |
 | --- | --- | --- |
-| Backing services | Aspire provisions Postgres (recommended; `mysql`, `mssql` or `sqlite` via `--db`) and Redis (the default `--cache-backend`; `garnet` and `deno-kv` are alternatives) as containers. `sqlite` is file-backed and has no container. | You bring your own: a managed database and a managed Redis-compatible cache. |
+| Backing services | Aspire provisions Postgres (recommended; `mysql`, `mssql`, `sqlite`, or `turso` via `--db`) and Redis (the default `--cache-backend`; `garnet` and `deno-kv` are alternatives) as containers. `sqlite` and local `turso` are file-backed and have no container. | You bring your own: a managed database and a managed Redis-compatible cache. |
 | NetScript processes | Each API service, plugin service, background processor and the Fresh app is one Deno process with an entrypoint, a port and an explicit permission set, all declared in `appsettings.json`. | The same processes, started by Aspire or by your own supervisor. |
 | Orchestration | Aspire's AppHost wires the graph together. | Keep Aspire, which can publish a deployment manifest, or drop it and run each process yourself. |
 
@@ -68,7 +68,7 @@ first-party plugins installed, the graph looks like this:
 | `workers` / `sagas` | background processor | Generated entrypoints `workers/runtime.ts` and `sagas/runtime.ts`. Watch mode and telemetry on. Workers runtime pool via `WORKERS_CONCURRENCY`; sagas via `SAGA_CONCURRENCY`. |
 | `triggers` | background processor | Entrypoint `src/runtime/trigger-processor.ts`. Concurrency 10 via `TRIGGER_CONCURRENCY`. |
 | `dashboard` | app | Fresh frontend. References service `users`. |
-| `postgres` / `redis` | infrastructure | `Mode=Container` in development. `PrimaryDatabase=postgres`, `PrimaryCache=redis` (the default; `garnet` via `--cache-backend garnet`). |
+| `main` / `redis` | infrastructure | `Mode=Container` in development. `PrimaryDatabase=main`, `PrimaryCache=redis` (the default; `garnet` via `--cache-backend garnet`). |
 
 Each entry carries what a deploy needs: `Runtime`, `Port`, `Entrypoint`, `Workdir`,
 `RequiresDb`/`RequiresKv`, the Deno `Permissions` array, the concurrency environment variable and
@@ -84,8 +84,8 @@ The <code>Permissions</code> array on each resource is the exact Deno permission
 ### Compile one service for a container
 
 Run `netscript compile` from the directory containing `deno.json` or `deno.jsonc`. The command
-needs a Deno 2.9 lockfile covering the entrypoint and its workers. Generate the Prisma client
-first if needed. A NetScript workspace is optional.
+needs a Deno 2.9 lockfile covering the entrypoint and its workers. Drizzle spaces compile directly
+from TypeScript with zero client codegen. A NetScript workspace is optional.
 
 ```sh
 netscript compile src/main.ts --out dist/app --otel --allow-net --allow-env --allow-read=/proc/self/limits
@@ -177,9 +177,10 @@ Start the built app with the environment variables of the service:
 SQLITE_URI=file:///srv/data/acme.db DB_PROVIDER=sqlite deno task --cwd apps/dashboard start
 ```
 
-For PostgreSQL, use `POSTGRES_URI` and `DB_PROVIDER=postgres`. Give SQLite an absolute path, because
-a relative path starts in the folder where the app runs. Without `DB_PROVIDER`, the service checks
-for a MySQL server when it starts.
+For PostgreSQL, set `ConnectionStrings__main` (or `MAIN_URI` / `DATABASE_URL` for Drizzle CLI
+configs) and `DB_PROVIDER=postgres`. Give SQLite an absolute path, because a relative path starts
+in the folder where the app runs. Without `DB_PROVIDER`, the service checks for a MySQL server
+when it starts.
 
 To deploy the app, copy `apps/dashboard/.output` and run `deno task start` in the copied folder. If
 you built for another runtime with `NITRO_PRESET`, run `npm start` for `node-server` or
@@ -192,8 +193,8 @@ If your project has an older `start` task without `--node-modules-dir=manual`, a
 
 ### Run the workspace from source
 
-Validate, cache dependencies and optionally pre-generate the database client and plugin registries
-so the container does no generation at boot.
+Validate, cache dependencies and pre-generate plugin registries so the container does no generation
+at boot.
 
 1. Validate the workspace:
 
@@ -215,47 +216,48 @@ so the container does no generation at boot.
    deno cache plugins/triggers/services/src/main.ts
    ```
 
-3. Pre-generate the Prisma client and plugin registries:
+3. Verify migrations and pre-generate plugin registries:
 
    ```bash
-   # Requires Aspire (and therefore Postgres) up first — see the DB callout below.
-   # Bake the Prisma client + plugin registries into the artifact so boot is deterministic.
-   netscript db generate
+   # Verify Drizzle spaces and bake plugin registries into the artifact so boot is deterministic.
+   netscript db check
    netscript generate plugins
    ```
 
 {{ comp callout { type: "warning", title: "Database commands need a live Postgres" } }}
-Every <code>netscript db &lt;cmd&gt;</code> talks to a live Postgres, which the scaffold provisions through Aspire. Run <code>cd aspire &amp;&amp; aspire start</code> before any <code>netscript db init</code>, <code>db generate</code> or <code>db seed</code>. With no Postgres reachable, for example in an isolated CI container, the command fails fast. In production, point the same commands at your managed Postgres with <code>POSTGRES_URI</code> or <code>DATABASE_URL</code>. <a href="/data-persistence/how-to/database-migration/">Database migration</a> has the full sequence.
+Every <code>netscript db &lt;cmd&gt;</code> talks to a live Postgres, which the scaffold provisions through Aspire. Run <code>cd aspire &amp;&amp; aspire start</code> before any <code>netscript db init</code>, <code>db generate</code> or <code>db seed</code>. With no Postgres reachable, for example in an isolated CI container, the command fails fast. In production, point the same commands at your managed Postgres with <code>ConnectionStrings__main</code> (or <code>MAIN_URI</code> / <code>DATABASE_URL</code>). <a href="/data-persistence/how-to/database-migration/">Database migration</a> has the full sequence.
 {{ /comp }}
 
 ## Step 3 — Provision backing services
 
 In production, provision Postgres and Redis as durable, managed resources instead of Aspire
 containers, and pass their connection details to NetScript through environment variables.
-NetScript reads the database URL from `POSTGRES_URI` (falling back to `DATABASE_URL`) and
-normalizes engine-specific connection strings to a URL in `database/postgres/prisma.config.ts`.
+`fromAspire('main')` reads `ConnectionStrings__main`, and the scaffolded
+`database/postgres/drizzle.config.ts` resolves `ConnectionStrings__main`, then `MAIN_URI`, then
+`DATABASE_URL` before normalizing engine-specific connection strings with
+`@netscript/database/connection-strings/*`.
 
 {{ comp.apiTable({ caption: "Production environment a NetScript deployment expects", rows: [
-  { name: "POSTGRES_URI", type: "string (url)", desc: "Primary Postgres connection. <code>DATABASE_URL</code> is the accepted fallback. Read by Prisma config." },
+  { name: "ConnectionStrings__main", type: "string (url)", desc: "Primary Postgres connection read by <code>fromAspire('main')</code> and <code>drizzle.config.ts</code>. Drizzle CLI config also accepts <code>MAIN_URI</code> and <code>DATABASE_URL</code> as fallbacks." },
   { name: "REDIS_URI / cache url", type: "string", desc: "Redis-compatible cache endpoint for the <code>redis</code> KV/cache resource (the default backend). With <code>--cache-backend garnet</code> the key is <code>GARNET_URI</code> for the <code>garnet</code> resource (managed Redis or Garnet in prod)." },
   { name: "NETSCRIPT_UNIFIED_SERVICES", type: "string (list)", desc: "Read when you build the web app. Services to put into the app, separated by commas. See <a href=\"#build-a-service-into-the-web-app\">Build a service into the web app</a>." },
-  { name: "DB_PROVIDER", type: "postgres | mysql | mssql | sqlite", desc: "Database engine the service checks when it starts. Aspire sets it. Without it, the service checks for MySQL." },
+  { name: "DB_PROVIDER", type: "postgres | mysql | mssql | sqlite | turso", desc: "Database engine the service checks when it starts. Aspire sets it. Without it, the service checks for MySQL." },
   { name: "PORT", type: "number", desc: "Per-process listen port. Each service reads it and falls back to its default (assigned dynamically per project at scaffold time)." },
   { name: "OTEL_EXPORTER_OTLP_ENDPOINT", type: "string (url)", desc: "OTLP collector. The AppHost injects the allocated local collector endpoint (http/protobuf)." },
-  { name: "NETSCRIPT_SAGA_STORE", type: "kv | prisma", desc: "Durable saga store backend (mandatory when sagas run). Also settable via appsettings <code>sagas.store.backend</code>." },
+  { name: "NETSCRIPT_SAGA_STORE", type: "kv | database", desc: "Durable saga store backend (mandatory when sagas run). Also settable via appsettings <code>sagas.store.backend</code>." },
   { name: "NETSCRIPT_AUTH_BACKEND", type: "string", desc: "Active auth backend if the auth plugin is installed. Default <code>kv-oauth</code>." },
   { name: "WORKERS_CONCURRENCY", type: "number", desc: "Concurrent in-process job executions per queue consumer. Aspire injects 2; a bare runtime defaults to 1. This does not create processes or schedulers." },
   { name: "SAGA_CONCURRENCY", type: "number", desc: "Sagas background processor concurrency (default 2)." },
   { name: "TRIGGER_CONCURRENCY", type: "number", desc: "Triggers background processor concurrency (default 10)." }
 ] }) }}
 
-The `Otel.HttpEndpoint`, `Databases.postgres`, `Cache.redis` (or `Cache.garnet` with
+The `Otel.HttpEndpoint`, `Databases.main`, `Cache.redis` (or `Cache.garnet` with
 `--cache-backend garnet`) and per-process `ConcurrencyEnvVar` values in `appsettings.json` list
 every setting to externalize. Treat that file as the contract between your infrastructure and the
 NetScript processes.
 
 {{ comp callout { type: "important", title: "Choose queue and saga backends before you ship" } }}
-<strong>Queue</strong> has four backends: Deno KV, Redis, RabbitMQ and PostgreSQL. Auto-discovery probes RabbitMQ → Redis → Deno KV only; PostgreSQL is explicit-provider only (<code>provider: 'postgres'</code> with <code>connection.postgres.{url, tableName}</code>). <strong>Sagas</strong> persist durable runtime state to <code>kv</code> or <code>prisma</code>, selected by <code>NETSCRIPT_SAGA_STORE</code> (or appsettings). The selection is mandatory: the runtime throws if it is unset. The Prisma path writes the <code>saga_runtime_*</code> tables. See <a href="/data-persistence/kv-queues-cron/">Queues &amp; cron</a> and <a href="/durable-workflows/sagas/">Durable sagas</a> for the backend matrices.
+<strong>Queue</strong> has four backends: Deno KV, Redis, RabbitMQ and PostgreSQL. Auto-discovery probes RabbitMQ → Redis → Deno KV only; PostgreSQL is explicit-provider only (<code>provider: 'postgres'</code> with <code>connection.postgres.{url, tableName}</code>). <strong>Sagas</strong> persist durable runtime state to <code>kv</code> or <code>database</code>, selected by <code>NETSCRIPT_SAGA_STORE</code> (or appsettings). The selection is mandatory: the runtime throws if it is unset. The database path writes the <code>ns_sagas</code> <code>saga_runtime_*</code> tables. See <a href="/data-persistence/kv-queues-cron/">Queues &amp; cron</a> and <a href="/durable-workflows/sagas/">Durable sagas</a> for the backend matrices.
 {{ /comp }}
 
 ## Step 4 — Choose an orchestration path

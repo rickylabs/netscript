@@ -1,31 +1,27 @@
 ---
 layout: layouts/base.vto
 title: Data & persistence
-description: Prisma databases, KV, queues, and cron.
+description: Drizzle ORM v1 databases, five SQL engines, extensions, views, Realtime CDC, KV, queues, and cron.
 templateEngine: [vento, md]
 ---
 
 # Data & persistence
 
-This section covers where a NetScript app keeps its state and how a schema change ships.
-
-**Records** (durable, relational, queried with a typed client) live in the
-[database layer](/data-persistence/database/), where every plugin contributes its models to the same
-datasource. **Execution state** (caches, sessions, work queues, scheduled ticks) lives in
-[KV, queues & cron](/data-persistence/kv-queues-cron/), provider-agnostic packages that run on
-zero-config local backends until [Aspire](/explanation/aspire/) provisions the production ones. One
-`.prisma` edit and one `netscript db generate` regenerate the typed client and the matching zod
-schemas, and the same `netscript db` workflow creates the migration, so a model change is one cycle
-rather than three separate updates that an agent or a person can miss.
+NetScript separates durable SQL records from ephemeral execution state. Application and plugin tables
+live in [Drizzle ORM v1 spaces](/data-persistence/database/) behind seven narrow database ports,
+while caches, sessions, queues, and schedules live in
+[KV, queues & cron](/data-persistence/kv-queues-cron/). Application workspaces require no client
+codegen: edit a TypeScript Drizzle schema, run `netscript db generate` to emit SQL migrations, and
+derive public contract schemas from `@database/dto`.
 
 {{ comp.cardsGrid({ columns: 3, cards: [
-  { eyebrow: "Concept", title: "Database & Prisma", body: "Schema aggregation, the generated Deno client and the driver adapters.", href: "/data-persistence/database/" },
+  { eyebrow: "Concept", title: "Database & Drizzle", body: "Drizzle spaces, seven narrow ports, three-principal PostgreSQL RLS, and testing kits.", href: "/data-persistence/database/" },
   { eyebrow: "Concept", title: "KV, queues & cron", body: "Provider-agnostic state, queues and schedules with local fallbacks.", href: "/data-persistence/kv-queues-cron/" },
-  { eyebrow: "Tutorial", title: "Storefront: data contracts", body: "Cart contracts back a real database schema from chapter 3 on.", href: "/tutorials/storefront/03-cart-contracts/" },
-  { eyebrow: "How-to", title: "Migrate the database", body: "Initialize and migrate the primary datasource.", href: "/data-persistence/how-to/database-migration/" },
-  { eyebrow: "How-to", title: "Use a second database", body: "Add and address another datasource from the workspace.", href: "/data-persistence/how-to/use-a-second-database/" },
-  { eyebrow: "How-to", title: "Use KV, queues, and cron", body: "Enqueue and consume, read and write KV, schedule a job.", href: "/data-persistence/how-to/queue-kv-cron/" },
-  { eyebrow: "How-to", title: "Choose a queue provider", body: "Auto-discovery, explicit providers and the PostgreSQL backend.", href: "/data-persistence/how-to/choose-a-queue-provider/" },
-  { eyebrow: "Reference", title: "`@netscript/database`", body: "API reference for the database package.", href: resolveXref("ref:database").href },
-  { eyebrow: "Reference", title: "`@netscript/kv`", body: "API reference for the KV package.", href: "/reference/kv/" }
+  { eyebrow: "Guide", title: "MSSQL and database engines", body: "SQL Server, MySQL 8, SQLite, Turso modes, and capability boundaries.", href: "/data-persistence/mssql-and-engines/" },
+  { eyebrow: "Guide", title: "Extensions and views", body: "pgvector, PostGIS, citext, custom SQLWrapper helpers, and cross-dialect views.", href: "/data-persistence/extensions-and-views/" },
+  { eyebrow: "Guide", title: "Drizzle Realtime and SDK caching", body: "Logical WAL CDC, ack-gated fan-out, Garnet LSN invalidation, and stream proxies.", href: "/data-persistence/realtime-and-caching/" },
+  { eyebrow: "How-to", title: "Migrate the database", body: "Plan, generate, apply, verify, seed, and inspect migrations across engines.", href: "/data-persistence/how-to/database-migration/" },
+  { eyebrow: "How-to", title: "Use a second database", body: "Register a second SQL target or connect an external datasource by hand.", href: "/data-persistence/how-to/use-a-second-database/" },
+  { eyebrow: "How-to", title: "Use KV, queues, and cron", body: "Enqueue and consume, read and write KV, and schedule a job.", href: "/data-persistence/how-to/queue-kv-cron/" },
+  { eyebrow: "Reference", title: "`@netscript/database`", body: "Narrow ports, typed DbError codes, and PostgreSQL command stores.", href: resolveXref("ref:database").href }
 ] }) }}

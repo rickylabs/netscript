@@ -96,9 +96,12 @@ deno run -A packages/cli/bin/netscript-dev.ts plugin install stream --name strea
 
 deno run -A packages/cli/bin/netscript-dev.ts plugin list --project-root scaffold/full-test
 
-deno run -A packages/cli/bin/netscript-dev.ts db init --project-root scaffold/full-test --db postgres --name init
-deno run -A packages/cli/bin/netscript-dev.ts db generate --project-root scaffold/full-test --db postgres
-deno run -A packages/cli/bin/netscript-dev.ts db seed --project-root scaffold/full-test --db postgres
+deno run -A packages/cli/bin/netscript-dev.ts db init --project-root scaffold/full-test --db main --name init
+deno run -A packages/cli/bin/netscript-dev.ts db generate --project-root scaffold/full-test --db main
+deno run -A packages/cli/bin/netscript-dev.ts db migrate --project-root scaffold/full-test --db main
+deno run -A packages/cli/bin/netscript-dev.ts db seed --project-root scaffold/full-test --db main
+deno run -A packages/cli/bin/netscript-dev.ts db check --project-root scaffold/full-test --db main
+deno run -A packages/cli/bin/netscript-dev.ts db doctor --project-root scaffold/full-test --db main
 
 deno run -A packages/cli/bin/netscript-dev.ts generate plugins --project-root scaffold/full-test
 Push-Location scaffold/full-test
@@ -125,9 +128,14 @@ deno run -A packages/cli/bin/netscript-dev.ts sync plugin <kind> [name] --projec
 deno run -A packages/cli/bin/netscript-dev.ts sync templates --target-path <project>
 deno run -A packages/cli/bin/netscript-dev.ts test scaffold scaffold.runtime --cleanup --format pretty
 deno run -A packages/cli/bin/netscript-dev.ts plugin install <kind> --name <name> --project-root <project> --force
-deno run -A packages/cli/bin/netscript-dev.ts db init --project-root <project> --db <engine> --name init
-deno run -A packages/cli/bin/netscript-dev.ts db generate --project-root <project> --db <engine>
-deno run -A packages/cli/bin/netscript-dev.ts db seed --project-root <project> --db <engine>
+deno run -A packages/cli/bin/netscript-dev.ts db init --project-root <project> --db main --name init
+deno run -A packages/cli/bin/netscript-dev.ts db generate --project-root <project> --db main
+deno run -A packages/cli/bin/netscript-dev.ts db plan --project-root <project> --db main
+deno run -A packages/cli/bin/netscript-dev.ts db migrate --project-root <project> --db main
+deno run -A packages/cli/bin/netscript-dev.ts db seed --project-root <project> --db main
+deno run -A packages/cli/bin/netscript-dev.ts db check --project-root <project> --db main --live
+deno run -A packages/cli/bin/netscript-dev.ts db doctor --project-root <project> --db main
+deno run -A packages/cli/bin/netscript-dev.ts plugin db emit --verify
 deno run -A packages/cli/bin/netscript-dev.ts generate plugins --project-root <project>
 ```
 

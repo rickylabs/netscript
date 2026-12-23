@@ -36,12 +36,12 @@ the same path end to end.
 
 1. **Scaffold.** `netscript init my-app --db postgres --service` creates the contracts, an example
    service, the Fresh app, the plugin registry and the Aspire layer. With a database and a service,
-   it generates a Prisma-backed CRUD contract and an oRPC playground at `GET /`. Add `--dry-run`
+   it generates a Drizzle-backed CRUD contract and an oRPC playground at `GET /`. Add `--dry-run`
    to print every file the scaffold would create without writing anything.
 2. **Orchestrate.** `cd aspire && aspire start` brings up the database and cache and opens the
    dashboard at the URL Aspire prints.
-3. **Database.** `netscript db init`, `generate` and `seed` run the Prisma-on-Deno workflow,
-   including every plugin's contributed schema. Run them only after Aspire is up.
+3. **Database.** `netscript db init`, `generate`, `migrate` and `seed` run the Drizzle ORM v1
+   workflow, including every plugin's contributed Drizzle space. Run them only after Aspire is up.
 4. **Extend.** Install streams before workers, then run `netscript generate plugins` to update the registry.
 
 ```bash

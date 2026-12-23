@@ -6,7 +6,7 @@
     <title>Database and storage | NetScript</title>
     <meta
       name="description"
-      content="The order service and its plugins share a Prisma client. Each plugin supplies the models it needs."
+      content="The order service and its plugins share a Drizzle ORM v1 database target. Each plugin supplies the spaces it needs."
     />
     <link rel="stylesheet" href="tour.css" />
     <script defer src="tour.js"></script>
@@ -33,8 +33,8 @@
         <small>Database and storage</small>
         <h1>The order database</h1>
         <p>
-          The order service and its plugins share a Prisma client. Each plugin
-          supplies the models it needs.
+          The order service and its plugins share a Drizzle ORM v1 database
+          target. Each plugin supplies the spaces it needs.
         </p>
         <div class="actions">
           <a
@@ -52,8 +52,10 @@
           <p>
             When you add a delivery date, run
             <code>netscript db generate</code>
-            to regenerate the client and validation schemas. Apply the database
-            migration before you deploy code that writes the field.
+            to generate the SQL migration from your Drizzle spaces and
+            <code>netscript db dto-emit</code>
+            to update the DTO barrel. Apply the database migration before you
+            deploy code that writes the field.
             <a
               href="https://rickylabs.github.io/netscript/data-persistence/database/"
             >

@@ -106,7 +106,7 @@ block and the handler wrapper in place, then refreshes the worker registry. Edit
 
 1. Extend the generated payload schema with `workspaceId`, `subject` and `role`.
 2. Import `createFailureResult`.
-3. Add the workspace Prisma import and client.
+3. Import `workspaceDb` and `members` from your workspace database module.
 4. Replace the starter handler body with this logic:
 
 ```ts
@@ -118,9 +118,12 @@ const handler = defineJobHandler(async (ctx) => {
 
   const { workspaceId, subject, role } = parsed.data;
 
-  const member = await workspaceDb.member.create({
-    data: { workspaceId, subject, role },
-  });
+  const [member] = await workspaceDb.spaces.app.execute((db) =>
+    db
+      .insert(members)
+      .values({ workspaceId, subject, role })
+      .returning()
+  );
 
   return createSuccessResult({ memberId: member.id, workspaceId, subject });
 });

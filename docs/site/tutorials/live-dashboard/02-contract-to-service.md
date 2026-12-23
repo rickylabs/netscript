@@ -95,22 +95,25 @@ Two ideas:
    and returns; the contract has no handler body. `baseContract` is the scaffold's shared base that
    pre-declares common errors (`NOT_FOUND`, `VALIDATION_ERROR` and others).
 
-{{ comp callout { type: "note", title: "The scaffold derives these schemas from Prisma" } }}
-Your generated contract takes its order schemas from <code>@database/zod</code>, Zod schemas
-generated from your Prisma models, so the contract and the database can't drift. The hand-written
-<code>OrdersSchemaV1</code> above is the <em>same shape</em>, spelled out so you can read it. For real
-persistence, prefer the generated schemas. See <a href="/data-persistence/database/">Database &amp; Prisma</a>.
+{{ comp callout { type: "note", title: "The scaffold derives these schemas from Drizzle spaces" } }}
+Your generated contract takes its order schemas from <code>@database/dto</code> (also aliased as
+<code>@database/zod</code>), built from your Drizzle tables with <code>crudSchemas</code> so the
+contract and the database can't drift. The hand-written <code>OrdersSchemaV1</code> above is the
+<em>same shape</em>, spelled out so you can read it. For real persistence, prefer the DTO barrel.
+See <a href="/data-persistence/database/">Database &amp; Drizzle</a>.
 {{ /comp }}
 
 ## Step 2 — Read the handler
 
 A contract describes the shape; a handler supplies the behavior. Open
 `services/orders/src/routers/v1.ts`. The `list` handler binds to the contract's `list` route and
-queries the database through the injected context:
+queries the database through the injected Drizzle handle:
 
 ```ts
 // services/orders/src/routers/v1.ts (the list handler, trimmed)
+import { eq, sql } from 'drizzle-orm';
 import { v1 } from '@my-dashboard/contracts';
+import { orders as ordersTable } from '../../../database/postgres/spaces/app/schema.ts';
 
 const router = v1.orders.$context<{ db: OrdersDb }>();
 
@@ -119,17 +122,23 @@ export const ordersV1 = {
     const { db } = context;
     const { limit, offset, status } = input;
 
-    const where = status ? { status } : {};
-    const total = await db.netscript.order.count({ where });
-    const orders = await db.netscript.order.findMany({
-      where,
-      include: { items: true },
-      skip: offset,
-      take: limit,
+    const filter = status ? eq(ordersTable.status, status) : undefined;
+    const { rows, total } = await db.spaces.app.execute(async (tx) => {
+      const [{ count }] = await tx
+        .select({ count: sql<number>`count(*)::int` })
+        .from(ordersTable)
+        .where(filter);
+      const list = await tx
+        .select()
+        .from(ordersTable)
+        .where(filter)
+        .limit(limit)
+        .offset(offset);
+      return { rows: list, total: count };
     });
 
     return {
-      items: orders.map(toOrderResponse),
+      items: rows.map(toOrderResponse),
       total,
       limit,
       offset,
@@ -203,8 +212,9 @@ The `list` handler reads from Postgres, so the database needs its schema and som
 `aspire start` still up, run these from the **workspace root** in a second terminal:
 
 ```sh
-netscript db init --name init   # create + apply the first migration
-netscript db generate           # generate the Prisma client
+netscript db init --name init   # initialize the Drizzle migration ledger
+netscript db generate           # generate Drizzle SQL migrations from spaces
+netscript db migrate            # apply pending migrations
 netscript db seed               # seed development data (orders, users, products)
 ```
 
