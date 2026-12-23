@@ -27,11 +27,11 @@
 }
 
 .part--fields {
-  margin-top: 112px;
+  margin-top: 140px;
 }
 
 .part--list {
-  margin-top: 366px;
+  margin-top: 418px;
 }
 
 .part.part--time {
@@ -40,7 +40,7 @@
 
 .part--calendar,
 .part--share {
-  margin-top: 448px;
+  margin-top: 482px;
 }
 
 .part:is(.part--calendar, .part--switches) {
@@ -80,6 +80,19 @@
   font-size: var(--ns-text-sm);
   line-height: 1.5;
   letter-spacing: 0;
+}
+
+/* The room of the tallest form, so a change of the form moves nothing below it. */
+.part--fields .part__stage {
+  min-height: 170px;
+}
+
+.part--hours .part__stage {
+  min-height: 217px;
+}
+
+.part--share .part__stage {
+  min-height: 418px;
 }
 
 /* The parts stand on the page and not on a card. */
@@ -124,7 +137,7 @@
   gap: 12px;
   width: fit-content;
   min-height: 44px;
-  margin: 4px 0 0;
+  margin: 0 0 4px;
   border: 0;
   padding: 0;
   background: none;
@@ -173,6 +186,13 @@ button.part__name {
 .stack {
   display: grid;
   gap: var(--ns-space-4);
+}
+
+/* The first four columns are narrow, and the address in Fields needs its room. */
+@media (min-width: 1200px) and (max-width: 1279px) {
+  .wall {
+    column-gap: 24px;
+  }
 }
 
 /* On a phone one panel is on the screen, under the values. */

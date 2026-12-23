@@ -434,12 +434,14 @@
 }
 
 .finder__list {
+  /* Every result has one height, so a search moves nothing below the list. */
+  --row: 82px;
   list-style: none;
   margin: clamp(18px, 2vw, 30px) 0 0;
   padding: 0;
   display: grid;
-  grid-auto-rows: 1fr;
-  min-height: calc(5 * 78px);
+  grid-auto-rows: var(--row);
+  min-height: calc(5 * var(--row));
 }
 
 .finder__list li {
@@ -448,8 +450,14 @@
   gap: 0 var(--gut);
   align-items: baseline;
   border-top: 1px solid var(--line);
-  padding: 14px 0 12px;
-  min-height: 78px;
+  padding: 14px 0 0;
+}
+
+.finder__list :is(b, p, code) {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 
 .finder__list li:first-child {
@@ -549,13 +557,16 @@
   }
 
   .finder__list {
-    min-height: calc(4 * 106px);
+    --row: 119px;
+    min-height: calc(4 * var(--row));
   }
 
   .finder__list li {
     display: block;
-    padding: 14px 0 12px;
-    min-height: 106px;
+  }
+
+  .finder__list :is(b, code) {
+    -webkit-line-clamp: 1;
   }
 
   .finder__list li:nth-child(5) {
@@ -563,7 +574,6 @@
   }
 
   .finder__list b {
-    display: block;
     font-size: 15px;
     line-height: 24px;
   }
@@ -575,7 +585,6 @@
   }
 
   .finder__list code {
-    display: block;
     text-align: left;
     font-size: 12px;
     line-height: 20px;

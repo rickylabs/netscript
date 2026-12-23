@@ -250,7 +250,13 @@ test('with motion, the views and the themes open without a view transition in a 
     ).toBe(0);
   }
 
+  // The views change their theme while they are on the screen.
   const themes = page.locator('#interface').getByRole('group', { name: 'Theme' });
+  await frame.scrollIntoViewIfNeeded();
+  await themes.locator('[value=bloom]').evaluate((button: HTMLElement) => button.click());
+  await expect(frame).toBeInViewport();
+  await expect(frame.contentFrame().locator('html')).toHaveAttribute('data-preset', 'bloom');
+
   await themes.scrollIntoViewIfNeeded();
   const preview = page.locator('#interface iframe');
   await expect(preview).toHaveAttribute('data-on');
@@ -273,9 +279,19 @@ test('a press while a theme opens reaches the button below the picture', async (
       (effect as KeyframeEffect).pseudoElement === '::view-transition-new(part)'
     )
   );
-  const { x, y, width, height } = (await themes.locator('[value=terminal]').boundingBox())!;
+  const terminal = themes.locator('[value=terminal]');
+  const presses = await terminal.evaluateHandle((button) => {
+    const keys: boolean[] = [];
+    button.addEventListener('click', ({ ctrlKey }) => keys.push(ctrlKey));
+    return keys;
+  });
+  const { x, y, width, height } = (await terminal.boundingBox())!;
+  await page.keyboard.down('Control');
   await page.mouse.click(x + width / 2, y + height / 2);
-  await expect(themes.locator('[value=terminal]')).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.up('Control');
+  await expect(terminal).toHaveAttribute('aria-pressed', 'true');
+  // The press arrives once, with its key.
+  expect(await presses.jsonValue()).toEqual([true]);
   await expect(preview.contentFrame().locator('html')).toHaveAttribute('data-preset', 'terminal');
   await expect(page.locator('html[data-part-changes]')).toHaveCount(0);
 });
@@ -318,11 +334,21 @@ test('every form of a component has its own room', async ({ page }) => {
   await components.getByRole('button', { name: 'Comfortable', exact: true }).click();
   const names = components.locator('button.part__name');
   await expect(names).toHaveCount(10);
+  const placeOf = (name: Locator) =>
+    name.evaluate((button) => {
+      const { host } = button.getRootNode() as ShadowRoot;
+      return Math.round(button.getBoundingClientRect().top - host.getBoundingClientRect().top);
+    });
+  const places = await Promise.all((await names.all()).map(placeOf));
   for (const name of await names.all()) {
     const label = await name.getAttribute('aria-label');
     const count = Number(/of (\d+)/.exec(label!)![1]);
     // A click fails when something lies over the button.
-    for (let form = 1; form <= count; form++) await name.click({ timeout: 3000 });
+    for (let form = 1; form <= count; form++) {
+      await name.click({ timeout: 3000 });
+      // No name moves away from the pointer, and nothing below it moves.
+      expect(await Promise.all((await names.all()).map(placeOf)), `${label}`).toEqual(places);
+    }
     await expect(name).toHaveAttribute('aria-label', label!);
   }
 });
@@ -370,23 +396,27 @@ test('a pick counts before the components have played their example', async ({ p
 });
 
 test('the example plays without moving what follows', async ({ page }) => {
-  // From the top of the page, so the example has not begun.
-  await page.goto('');
-  await page.evaluate(() => document.fonts.ready);
+  const { width, height: windowHeight } = page.viewportSize()!;
   const components = page.locator('#components');
   const command = components.locator('.own__command code');
   const height = () => components.evaluate((section) => section.getBoundingClientRect().height);
-  const before = await height();
-  await expect(async () => {
-    await components.locator('.own__wall').evaluate((wall) => {
-      scrollTo(0, wall.getBoundingClientRect().top + scrollY - 200);
+  for (const size of [width, isPhone(page) ? 480 : 699]) {
+    // From the top of the page, so the example has not begun.
+    await page.setViewportSize({ width: size, height: windowHeight });
+    await page.goto('');
+    await page.evaluate(() => document.fonts.ready);
+    const before = await height();
+    await expect(async () => {
+      await components.locator('.own__wall').evaluate((wall) => {
+        scrollTo(0, wall.getBoundingClientRect().top + scrollY - 200);
+      });
+      await expect(command).toContainText('--primary', { timeout: 1500 });
+    }).toPass();
+    await expect(command).toContainText(/--shadows soft --(chart|dates|buttons)/, {
+      timeout: 10_000,
     });
-    await expect(command).toContainText('--primary', { timeout: 1500 });
-  }).toPass();
-  await expect(command).toContainText(/--shadows soft --(chart|dates|buttons)/, {
-    timeout: 10_000,
-  });
-  expect(await height()).toBe(before);
+    expect(await height(), `${size} px`).toBe(before);
+  }
 });
 
 test('a kind that is picked early is on the screen when the components arrive', async ({ page }) => {
@@ -467,9 +497,12 @@ test('a tool call waits for an approval, and the finder searches the exports', a
   await finder.scrollIntoViewIfNeeded();
   await expect(results.first()).toBeVisible();
   const before = await results.first().textContent();
+  const height = () => finder.evaluate((element) => element.getBoundingClientRect().height);
+  const room = await height();
   await finder.getByRole('button', { name: 'rate limit' }).click();
   await expect(results.first()).not.toHaveText(before!);
   await expect(results.first()).toContainText(/rate/i);
+  expect(await height()).toBe(room);
 });
 
 test('a target shows its commands', async ({ page }) => {
