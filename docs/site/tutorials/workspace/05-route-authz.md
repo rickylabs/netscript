@@ -252,7 +252,7 @@ import { asc, eq } from 'drizzle-orm';
 import { os } from '@orpc/server';
 import { createService, type ServiceHandlerContext } from '@netscript/service';
 import { WorkspaceV1 } from '../../../contracts/versions/v1/workspace.contract.ts';
-import { members as membersTable } from '../../../database/workspace/spaces/app/schema.ts';
+import { members as membersTable } from '../../../database/postgres/spaces/app/schema.ts';
 import { workspaceDb } from './db.ts'; // the chapter 3 workspace Drizzle handle
 import { authenticator, authorizer } from './auth.ts';
 
