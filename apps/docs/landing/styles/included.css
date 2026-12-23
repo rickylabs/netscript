@@ -584,6 +584,13 @@
   }
 }
 
+/* The longest name and its function do not fit in one line. */
+@media (max-width: 359px) {
+  .parts td:nth-child(3) {
+    grid-column: 1 / -1;
+  }
+}
+
 @media (max-width: 1279px) and (min-width: 900px) {
   .matrix__top {
     display: block;
