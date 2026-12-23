@@ -68,9 +68,6 @@
 .finance-amount[data-tone='muted'] {
   color: var(--ns-muted-fg);
 }
-.finance-amount[data-tone] .finance-cents {
-  color: inherit;
-}
 
 /* The figures of a page stand in one strip, divided like the columns of a ledger. */
 .finance-figures[data-scope='stats-grid'] {
@@ -104,12 +101,14 @@
   text-transform: none;
 }
 .finance-figures [data-part='badge'] {
+  display: flex;
+  justify-content: end;
   inline-size: 5.5rem;
   block-size: 100%;
 }
-.finance-overdue {
-  --ns-chart-1: var(--ns-destructive);
-  display: block;
+.finance-figures [data-part='badge'] > [data-scope='badge'] {
+  flex: none;
+  block-size: fit-content;
 }
 .finance-faces {
   display: flex;
@@ -118,7 +117,7 @@
 }
 .finance-figures [data-part='value'] {
   font-family: var(--ns-font-number, inherit);
-  font-size: min(var(--ns-text-xl), 11cqi);
+  font-size: round(down, min(var(--ns-text-xl), 11cqi), 1px);
   font-weight: 600;
   line-height: var(--ns-leading-tight);
   overflow-wrap: normal;
@@ -144,7 +143,7 @@
   gap: var(--finance-gap);
 }
 .finance-bento [data-span='8'] {
-  --ns-chart-height: 14.5rem;
+  --ns-chart-height: 18.5rem;
 }
 .finance-bento > * {
   grid-column: span 4;
@@ -152,6 +151,9 @@
 }
 .finance-bento > [data-span='5'] {
   grid-column: span 5;
+}
+.finance-bento > [data-span='6'] {
+  grid-column: span 6;
 }
 .finance-bento > [data-span='7'] {
   grid-column: span 7;
@@ -169,12 +171,19 @@
   padding: var(--ns-space-4) var(--finance-pad);
 }
 
-.finance-chart [data-form='ring'] [data-part='whole'] {
-  --size: 9.5rem;
-  --w: 0.875rem;
+/* Solid steps: the strong color is money that arrived, and the pale part is still open. */
+.finance-cash [data-tone='quiet'] {
+  --tone: color-mix(in oklab, var(--ns-chart-1) 42%, var(--ns-card));
 }
-.finance-chart [data-form='ring'] [data-part='centre'] {
-  --plot-figure: var(--ns-text-lg);
+.finance-cash [data-part='area'] {
+  background: var(--tone);
+}
+.finance-due[data-span='8'] {
+  --ns-chart-height: 15.5rem;
+}
+/* Late money has the color of an error, wherever a chart shows it. */
+.finance-due [data-tone='2'] {
+  --tone: var(--ns-destructive);
 }
 
 /* A titled area. Lists and tables reach its edges. */
@@ -235,6 +244,28 @@
 .finance-items a:hover {
   text-decoration: underline;
   text-underline-offset: 0.2em;
+}
+
+/* The open work: a name and a count above each group of rows. */
+.finance-work h3 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0;
+  padding: var(--ns-space-2) var(--finance-pad);
+  border-block: var(--finance-rule);
+  background: var(--ns-table-head-bg, var(--ns-muted));
+  color: var(--ns-muted-fg);
+  font-family: inherit;
+  font-size: var(--ns-text-xs);
+  font-weight: 500;
+  letter-spacing: 0;
+}
+.finance-work h3 span {
+  font-variant-numeric: tabular-nums;
+}
+.finance-work h3 a:hover {
+  color: var(--ns-fg);
 }
 
 /* What happened, the latest entry first. */
@@ -324,7 +355,7 @@
   font-size: var(--ns-text-xs);
   font-variant-numeric: tabular-nums;
 }
-/* Tabs, columns and long lines of code fade out at the edge that has more of them. */
+/* Tabs and columns fade out at the edge that has more of them. */
 @property --finance-fade-start {
   syntax: '<length>';
   inherits: false;
@@ -347,8 +378,7 @@
     animation: finance-fade linear both;
     animation-timeline: scroll(self inline);
   }
-  .finance-matrix,
-  .finance-page .ns-code__content {
+  .finance-matrix {
     mask-image: linear-gradient(
       to right,
       var(--ns-fg) calc(100% - var(--finance-fade-end)),
@@ -432,7 +462,7 @@
   color: var(--ns-destructive-text);
 }
 
-/* Receivables by due date: overdue in the color of errors, the rest in the green of the brand. */
+/* Receivables by due date. */
 .finance-aging [data-chart='share'] [data-part='whole'] {
   block-size: var(--ns-space-3);
 }
@@ -442,17 +472,30 @@
     grid-template-columns: repeat(3, minmax(0, 1fr));
     column-gap: var(--ns-space-8);
   }
+  /* The amount stands below its name, not at the far end of the column. */
   .finance-aging [data-chart='share'] [data-part='items'] > [data-i] {
+    display: grid;
     grid-column: auto;
-    grid-template-columns: auto minmax(0, 1fr) auto auto;
-    column-gap: var(--ns-space-2);
+    grid-template-columns: auto auto 1fr;
+    gap: 0 var(--ns-space-2);
     border: 0;
   }
+  .finance-aging [data-part='items'] > [data-i] > [data-part='name'] {
+    grid-area: 1 / 2 / auto / span 2;
+  }
+  .finance-aging [data-part='items'] > [data-i] > b {
+    grid-area: 2 / 2;
+  }
+  .finance-aging [data-part='items'] > [data-i] > em {
+    grid-area: 2 / 3;
+    text-align: start;
+  }
 }
+/* Green means paid on this page, so money that is not due yet stays neutral. */
 .finance-aging {
   --ns-chart-1: var(--ns-destructive);
   --ns-chart-2: var(--ns-warning);
-  --ns-chart-3: var(--ns-primary-text, var(--ns-primary));
+  --ns-chart-3: color-mix(in oklab, var(--ns-fg) 38%, var(--ns-card));
 }
 
 /* Detail pages and forms. */
@@ -492,6 +535,15 @@
 .finance-detail > [data-part] {
   gap: var(--finance-gap);
 }
+/* The next step comes first on a phone, and stands at the right on a wide page. */
+@media (width >= 80rem) {
+  .finance-detail > [data-part='main'] {
+    grid-area: 1 / 1;
+  }
+  .finance-detail > [data-part='aside'] {
+    grid-area: 1 / 2;
+  }
+}
 .finance-section__body {
   display: grid;
   gap: var(--ns-space-4);
@@ -519,15 +571,45 @@
 .finance-fields[data-first] {
   padding-block-start: var(--ns-space-4);
 }
+@media (width > 60rem) {
+  .finance-fields[data-columns='4'] {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .finance-fields[data-columns='4'] > .finance-most {
+    grid-column: span 3;
+  }
+}
 .finance-submit {
   display: flex;
   flex-wrap: wrap;
   gap: var(--ns-space-2);
 }
 
-/* A second line that only a narrow table needs. */
+/* A second line that only a narrow table needs, and the text that it replaces. */
 .finance-narrow {
   display: none;
+}
+.finance-narrow[data-tone='destructive'] {
+  color: var(--ns-destructive-text);
+}
+small.finance-narrow:not([data-tone]) {
+  color: var(--ns-muted-fg);
+  font-size: var(--ns-text-xs);
+  font-weight: 400;
+}
+.finance-quiet {
+  color: var(--ns-muted-fg);
+  font-size: var(--ns-text-sm);
+}
+p.finance-quiet {
+  margin: 0;
+}
+/* A step that takes something away says so before the dialog opens. */
+.finance-danger > .ns-btn {
+  color: var(--ns-destructive-text);
+}
+.finance-section__body > .finance-danger > .ns-btn {
+  inline-size: 100%;
 }
 
 /* The invoice on paper. A double line closes the total, as in a ledger. */
@@ -625,6 +707,16 @@
   font-weight: 600;
   letter-spacing: 0;
 }
+/* A long form fades out above the buttons, so it is clear that more follows. */
+.finance-panel .ns-sheet__footer::before {
+  position: absolute;
+  inset-block-end: calc(100% + var(--ns-border-width, 1px));
+  inset-inline: 0;
+  block-size: var(--ns-space-8);
+  background: linear-gradient(to top, var(--ns-card), transparent);
+  content: '';
+  pointer-events: none;
+}
 .finance-panel .ns-sheet__header p {
   margin: var(--ns-space-1) 0 0;
   color: var(--ns-muted-fg);
@@ -643,7 +735,7 @@
 }
 .finance-lines li {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 6rem 8rem minmax(6rem, auto) auto;
+  grid-template-columns: minmax(0, 1fr) 6rem 8.5rem 7rem var(--ns-control-height, 2.25rem);
   align-items: end;
   gap: var(--ns-space-3);
   padding: 0 var(--finance-pad) var(--ns-space-3);
@@ -660,7 +752,7 @@
   text-align: end;
 }
 .finance-lines li > :has(output) {
-  text-align: end;
+  justify-items: end;
 }
 .finance-lines output {
   display: grid;
@@ -682,6 +774,10 @@
 }
 .finance-lines__end > button {
   margin-block-start: var(--ns-space-4);
+}
+/* The totals end where the amounts of the lines end. */
+.finance-lines__end .finance-total {
+  padding-inline-end: calc(var(--finance-pad) + var(--ns-control-height, 2.25rem) + var(--ns-space-3));
 }
 
 /* Small texts that several tables use. */
@@ -705,6 +801,9 @@
   display: flex;
   flex-wrap: wrap;
   gap: var(--ns-space-1);
+}
+:is(.finance-page, .finance-panel) .ns-badge {
+  font-size: var(--ns-text-xs);
 }
 .finance-chip.ns-badge {
   white-space: nowrap;
@@ -789,6 +888,26 @@
   font-family: var(--ns-font-data, var(--ns-font-mono));
   font-size: var(--ns-text-xs);
   white-space: nowrap;
+}
+/* The first row of the chosen file, with the name of each column. */
+.finance-first {
+  display: grid;
+  gap: var(--ns-space-2);
+}
+.finance-first h3 {
+  margin: 0;
+  color: var(--ns-muted-fg);
+  font-family: inherit;
+  font-size: var(--ns-text-xs);
+  font-weight: 500;
+  letter-spacing: 0;
+}
+.finance-first code {
+  font-family: var(--ns-font-data, var(--ns-font-mono));
+  font-size: var(--ns-text-xs);
+}
+.finance-first dd {
+  overflow-wrap: anywhere;
 }
 .finance-progress {
   display: grid;
@@ -890,6 +1009,33 @@
   font-size: var(--ns-text-xs);
 }
 
+/* The same roles below each other, for a phone. */
+.finance-roles {
+  display: none;
+}
+.finance-roles > .ns-collapsible {
+  border-block-start: var(--finance-rule);
+}
+.finance-roles > .ns-collapsible > [data-part='trigger'] {
+  inline-size: 100%;
+  padding: var(--ns-space-3) var(--finance-pad);
+  border-radius: 0;
+}
+.finance-roles [data-part='label'] {
+  display: grid;
+}
+.finance-roles small {
+  color: var(--ns-muted-fg);
+  font-size: var(--ns-text-xs);
+  font-weight: 400;
+}
+.finance-roles [data-scope='collapsible'][data-part='content'] {
+  display: grid;
+  justify-items: start;
+  gap: var(--ns-space-4);
+  padding: 0 var(--finance-pad) var(--ns-space-4);
+}
+
 /* One receiver of events: the address and the events on the left, its secret on the right. */
 .finance-endpoint__actions {
   display: flex;
@@ -915,6 +1061,17 @@
   align-content: start;
   gap: var(--ns-space-3);
   min-inline-size: 0;
+}
+.finance-secret__open {
+  display: grid;
+  gap: var(--ns-space-1);
+}
+.finance-secret__open p {
+  margin: 0;
+  font-size: var(--ns-text-xs);
+}
+.finance-secret__open p:first-child {
+  font-weight: var(--ns-weight-label, 500);
 }
 .finance-receiver {
   display: grid;
@@ -1025,6 +1182,10 @@
 .finance-methods .ns-toggle {
   justify-content: center;
 }
+.finance-ways {
+  display: grid;
+  gap: var(--ns-space-2);
+}
 .finance-methods form[hidden] {
   display: none;
 }
@@ -1049,9 +1210,12 @@
   font-size: var(--ns-text-xs);
 }
 .finance-samples > div {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  display: flex;
+  flex-wrap: wrap;
   gap: var(--ns-space-2);
+}
+.finance-samples .ns-btn {
+  flex: 1 0 28%;
 }
 .finance-field-error {
   margin: 0;
@@ -1147,6 +1311,15 @@
   .finance-narrow {
     display: block;
   }
+  .finance-desk {
+    display: none;
+  }
+  .finance-roles {
+    display: block;
+  }
+  .finance-roles ~ .finance-matrix {
+    display: none;
+  }
   .finance-paper [data-scope='facts'] {
     inline-size: 100%;
   }
@@ -1157,7 +1330,7 @@
     block-size: auto;
   }
   .finance-figures [data-part='value'] {
-    font-size: min(var(--ns-text-xl) * 0.75, 17cqi);
+    font-size: round(down, min(var(--ns-text-xl) * 0.75, 17cqi), 1px);
   }
   /* An odd figure fills the last row. */
   .finance-figures > [data-part='card']:last-child:nth-child(odd) {
@@ -1188,9 +1361,6 @@
   }
   .finance-entry .ns-inline-notice {
     padding-inline: var(--ns-space-5);
-  }
-  .finance-samples > div {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .finance-role {
     margin-inline-start: calc(var(--ns-avatar-md) + var(--ns-space-3));

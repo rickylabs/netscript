@@ -52,7 +52,7 @@ type Local<N> =
   | 'sign'
   | 'link'
   | 'onView'
-  | (N extends 'OverTime' ? 'groups' : N extends 'Flow' ? 'tone' : never);
+  | (N extends 'OverTime' ? 'groups' : N extends 'Flow' | 'Share' ? 'tone' : never);
 type Contract = {
   [N in keyof Props]: {
     [K in Exclude<keyof Props[N], Local<N>>]-?: Record<never, never> extends Pick<Props[N], K>

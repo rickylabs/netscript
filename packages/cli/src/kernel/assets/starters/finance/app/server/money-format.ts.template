@@ -76,6 +76,18 @@ export function parseDecimalInputToCents(raw: string): number | null {
   return Number.isSafeInteger(cents) && cents > 0 ? cents : null;
 }
 
+/**
+ * The moment of a payment from the day in a form. Today keeps the current time, so it is left out.
+ * A later day is refused.
+ */
+export function paidAtOf(day: string, now = new Date()): { paidAt?: string } | null {
+  const today = now.toISOString().slice(0, 10);
+  if (!day || day === today) return {};
+  return /^\d{4}-\d{2}-\d{2}$/.test(day) && day < today ? { paidAt: `${day}T12:00:00.000Z` } : null;
+}
+
+export const PAID_LATER = 'Choose today or an earlier day.';
+
 /** The permissions of each area: what a form says, and the word for the table of roles. */
 export const PERMISSION_AREAS: readonly {
   readonly area: string;
@@ -87,35 +99,39 @@ export const PERMISSION_AREAS: readonly {
 }[] = [
   {
     area: 'Overview',
-    permissions: [{ key: 'overview.read', word: 'View', text: 'See the overview' }],
+    permissions: [{ key: 'overview.read', word: 'View', text: 'View the overview' }],
   },
   {
     area: 'Invoices',
     permissions: [
-      { key: 'invoices.read', word: 'View', text: 'See invoices' },
+      { key: 'invoices.read', word: 'View', text: 'View invoices' },
       { key: 'invoices.write', word: 'edit', text: 'Create, issue and void invoices' },
     ],
   },
   {
     area: 'Expenses',
     permissions: [
-      { key: 'expenses.read', word: 'View', text: 'See expenses' },
+      { key: 'expenses.read', word: 'View', text: 'View expenses' },
       { key: 'expenses.submit', word: 'submit', text: 'Submit expenses' },
-      { key: 'expenses.approve', word: 'approve', text: 'Approve or reject expenses of others' },
+      {
+        key: 'expenses.approve',
+        word: 'approve',
+        text: 'Approve or reject expenses of other people',
+      },
     ],
   },
   {
     area: 'Payments',
     permissions: [
-      { key: 'payments.read', word: 'View', text: 'See payments' },
+      { key: 'payments.read', word: 'View', text: 'View payments' },
       { key: 'payments.write', word: 'record', text: 'Record payments and payouts' },
     ],
   },
   {
     area: 'Imports',
     permissions: [
-      { key: 'imports.read', word: 'View', text: 'See imports' },
-      { key: 'imports.run', word: 'run', text: 'Import files and run them again' },
+      { key: 'imports.read', word: 'View', text: 'View imports' },
+      { key: 'imports.run', word: 'run', text: 'Run and re-run imports' },
     ],
   },
   {
@@ -124,20 +140,20 @@ export const PERMISSION_AREAS: readonly {
   },
   {
     area: 'Audit log',
-    permissions: [{ key: 'audit.read', word: 'View', text: 'Read the audit log' }],
+    permissions: [{ key: 'audit.read', word: 'View', text: 'View the audit log' }],
   },
   {
     area: 'Team',
     permissions: [
-      { key: 'team.read', word: 'View', text: 'See members and roles' },
-      { key: 'roles.manage', word: 'manage', text: 'Create roles and invite members' },
+      { key: 'team.read', word: 'View', text: 'View members and roles' },
+      { key: 'roles.manage', word: 'manage', text: 'Manage roles and members' },
     ],
   },
   {
     area: 'Webhooks',
     permissions: [
-      { key: 'webhooks.read', word: 'View', text: 'See endpoints and deliveries' },
-      { key: 'webhooks.manage', word: 'manage', text: 'Change endpoints and read their secrets' },
+      { key: 'webhooks.read', word: 'View', text: 'View endpoints and deliveries' },
+      { key: 'webhooks.manage', word: 'manage', text: 'Manage endpoints and their secrets' },
     ],
   },
 ];

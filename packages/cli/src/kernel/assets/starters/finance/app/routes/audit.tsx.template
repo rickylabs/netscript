@@ -1,12 +1,19 @@
 /** The audit log: who changed what, the latest entry first. The page has no way to change it. */
-import { Badge, Card, InlineNotice, PageHeader, ResponsiveTable } from '@app/components/ui/mod.ts';
+import {
+  Badge,
+  Button,
+  Card,
+  InlineNotice,
+  PageHeader,
+  ResponsiveTable,
+} from '@app/components/ui/mod.ts';
 import { hasPermission } from '@app/lib/account.ts';
 import { read } from '@app/lib/calls.ts';
 import { financeClient } from '@app/lib/finance.ts';
 import { clockText, dateText, localeOf } from '@app/lib/format.ts';
 import { appRoutes } from '@app/router.ts';
 import { definePage } from '@app/utils.ts';
-import type { AuditEntry } from '../../../../contracts/versions/v1/finance.contract.ts';
+import type { Account, AuditEntry } from '../../../../contracts/versions/v1/finance.contract.ts';
 import {
   listAddress,
   ListFind,
@@ -46,7 +53,11 @@ const RECORDS: Readonly<
 };
 
 interface AuditProps {
+  readonly account?: Account;
   readonly permitted: boolean;
+  readonly canExport?: boolean;
+  /** The number of every invoice by its id. */
+  readonly numbers?: Readonly<Record<string, string>>;
   readonly state: 'ready' | 'unavailable';
   readonly entries: readonly AuditEntry[];
   readonly entityType?: string;
@@ -55,13 +66,12 @@ interface AuditProps {
   readonly locale: string;
 }
 
-/** The record that changed. A long id stays in one piece and shows its start. */
-function RecordChip({ entry }: { readonly entry: AuditEntry }) {
+/** The record that changed. An invoice has its number, and every other record the name of its kind. */
+function RecordChip({ entry, number }: { readonly entry: AuditEntry; readonly number?: string }) {
   const kind = RECORDS[entry.entityType];
-  const short = entry.entityId.length > 10 ? `${entry.entityId.slice(0, 8)}…` : entry.entityId;
   const chip = (
-    <Badge variant='secondary' class='finance-chip' title={entry.entityId}>
-      {kind?.name ?? entry.entityType} {short}
+    <Badge variant='secondary' class='finance-chip' title={`ID ${entry.entityId}`}>
+      {number ?? kind?.name ?? entry.entityType}
     </Badge>
   );
   return kind?.href && /^\d+$/.test(entry.entityId)
@@ -69,17 +79,31 @@ function RecordChip({ entry }: { readonly entry: AuditEntry }) {
     : chip;
 }
 
-function AuditPage({ permitted, state, entries, entityType, search, url, locale }: AuditProps) {
-  if (!permitted) return <PermissionDenied title='Audit log' permission='audit.read' />;
+function AuditPage(
+  { account, permitted, canExport, numbers, state, entries, entityType, search, url, locale }:
+    AuditProps,
+) {
+  if (!permitted) {
+    return <PermissionDenied title='Audit log' permission='audit.read' account={account} />;
+  }
   const address = appRoutes.audit.href();
   const list = pageOf(entries, url, 12);
   const keep = { entityType };
   return (
     <section class='finance-page'>
-      <PageHeader class='finance-heading' title='Audit log' />
-      <InlineNotice variant='neutral' class='finance-lock' title='The log only grows'>
-        Every entry is written together with the change that it describes. Entries cannot be edited
-        or deleted.
+      <PageHeader
+        class='finance-heading'
+        title='Audit log'
+        actions={canExport && (
+          <form method='post' action={appRoutes.imports.href()} f-client-nav={false}>
+            <input type='hidden' name='action' value='export' />
+            <input type='hidden' name='kind' value='audit_logs' />
+            <Button type='submit' variant='outline'>Export to CSV</Button>
+          </form>
+        )}
+      />
+      <InlineNotice variant='neutral' class='finance-lock' title='Nobody can change this log'>
+        Each entry is saved with the change it records. It cannot be edited or deleted.
       </InlineNotice>
       {state !== 'ready'
         ? <NotLoaded title='The audit log could not be loaded' />
@@ -112,8 +136,8 @@ function AuditPage({ permitted, state, entries, entityType, search, url, locale 
               rows={list.rows}
               getRowKey={(entry) => entry.id}
               emptyState={
-                <Nothing title='No entry found'>
-                  Choose another kind of record or search again.
+                <Nothing title='No matching entries'>
+                  Choose another kind of record or clear the search.
                 </Nothing>
               }
               columns={[
@@ -133,7 +157,14 @@ function AuditPage({ permitted, state, entries, entityType, search, url, locale 
                   key: 'record',
                   compact: 'end',
                   label: 'Record',
-                  cell: (entry) => <RecordChip entry={entry} />,
+                  cell: (entry) => (
+                    <RecordChip
+                      entry={entry}
+                      number={entry.entityType === 'invoice'
+                        ? numbers?.[entry.entityId]
+                        : undefined}
+                    />
+                  ),
                 },
                 {
                   key: 'actor',
@@ -179,17 +210,34 @@ export const auditPage = definePage().withRoute(appRoutes.audit)
       const account = ctx.state.account;
       const locale = localeOf(ctx.req);
       if (!hasPermission(account, 'audit.read')) {
-        return { permitted: false, state: 'ready' as const, entries: [], url: ctx.url, locale };
+        return {
+          account,
+          permitted: false,
+          state: 'ready' as const,
+          entries: [],
+          url: ctx.url,
+          locale,
+        };
       }
       const entityType = ctx.url.searchParams.get('entityType')?.trim() || undefined;
       const search = ctx.url.searchParams.get('search')?.trim() || undefined;
       const { client, context } = financeClient(ctx.req);
-      const res = await read(
-        'audit',
-        () => client.audit.list({ entityType, search, limit: 200 }, { context }),
-      );
+      const [res, invoices] = await Promise.all([
+        read(
+          'audit',
+          () => client.audit.list({ entityType, search, limit: 200 }, { context }),
+        ),
+        hasPermission(account, 'invoices.read')
+          ? read('invoices', () => client.invoices.list({}, { context }))
+          : undefined,
+      ]);
       return {
+        account,
         permitted: true,
+        canExport: hasPermission(account, 'exports.run'),
+        numbers: invoices?.state === 'ready'
+          ? Object.fromEntries(invoices.data.data.map(({ id, number }) => [String(id), number]))
+          : undefined,
         state: res.state === 'ready' ? 'ready' as const : 'unavailable' as const,
         entries: res.state === 'ready' ? res.data.data : [],
         entityType,

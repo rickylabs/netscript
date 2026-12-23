@@ -12,6 +12,7 @@ import {
   type Expense,
   type ExpenseStatus,
   ExpenseStatusSchema,
+  type Payment,
 } from '../../../../../contracts/versions/v1/finance.contract.ts';
 import {
   listAddress,
@@ -30,53 +31,63 @@ interface ExpensesProps {
   readonly account?: Account;
   /** Every expense that matches the search. Without it, the service did not answer. */
   readonly expenses?: readonly Expense[];
+  /** The payouts, for a person who may see payments. */
+  readonly payouts?: readonly Payment[];
   readonly status?: ExpenseStatus;
   readonly search?: string;
   readonly url: URL;
   readonly locale: string;
 }
 
-/** Three sums in the currency of the reports. */
+/** What waits and what was paid, in the currency of the reports. */
 function Figures(
-  { expenses, currency, locale }: {
+  { expenses, payouts, currency, locale }: {
     readonly expenses: readonly Expense[];
+    readonly payouts?: readonly Payment[];
     readonly currency: string;
     readonly locale: string;
   },
 ) {
   const since = Date.now() - 30 * DAY;
-  const figure = (label: string, rows: readonly Expense[]) => (
+  const figure = (
+    label: string,
+    rows: readonly { readonly amountCents: number }[],
+    name = 'expense',
+  ) => (
     <StatsGrid.Card
       label={label}
       value={
         <Amount
-          cents={rows.reduce((sum, expense) => sum + expense.amountCents, 0)}
+          cents={rows.reduce((sum, row) => sum + row.amountCents, 0)}
           currency={currency}
           locale={locale}
         />
       }
-      detail={`${rows.length} ${rows.length === 1 ? 'expense' : 'expenses'}`}
+      detail={`${rows.length} ${rows.length === 1 ? name : `${name}s`}`}
     />
   );
   const own = expenses.filter((expense) => expense.currency === currency);
   return (
-    <StatsGrid class='finance-figures' columns={3} joined>
+    <StatsGrid class='finance-figures' columns={payouts ? 3 : 2} joined>
       {figure(
-        'Waiting for approval',
+        'Awaiting approval',
         own.filter(({ status }) => status === 'submitted' || status === 'awaiting_approval'),
       )}
-      {figure('Waiting for payout', own.filter(({ status }) => status === 'approved'))}
-      {figure(
+      {figure('Awaiting payout', own.filter(({ status }) => status === 'approved'))}
+      {payouts && figure(
         'Paid in the last 30 days',
-        own.filter(({ status, updatedAt }) => status === 'paid' && Date.parse(updatedAt) >= since),
+        payouts.filter((payment) =>
+          payment.currency === currency && Date.parse(payment.paidAt) >= since
+        ),
+        'payout',
       )}
     </StatsGrid>
   );
 }
 
-function ExpensesPage({ account, expenses, status, search, url, locale }: ExpensesProps) {
+function ExpensesPage({ account, expenses, payouts, status, search, url, locale }: ExpensesProps) {
   if (!hasPermission(account, 'expenses.read')) {
-    return <PermissionDenied title='Expenses' permission='expenses.read' />;
+    return <PermissionDenied title='Expenses' permission='expenses.read' account={account} />;
   }
   const address = appRoutes.expenses.href();
   const header = (
@@ -101,7 +112,7 @@ function ExpensesPage({ account, expenses, status, search, url, locale }: Expens
       <section class='finance-page'>
         {header}
         <Card class='finance-section'>
-          <Nothing title='No expense yet'>Submitted expenses appear here.</Nothing>
+          <Nothing title='No expenses yet'>Submitted expenses appear here.</Nothing>
         </Card>
       </section>
     );
@@ -122,6 +133,7 @@ function ExpensesPage({ account, expenses, status, search, url, locale }: Expens
       {!search && (
         <Figures
           expenses={expenses}
+          payouts={payouts}
           currency={account?.reportingCurrency ?? 'USD'}
           locale={locale}
         />
@@ -131,7 +143,7 @@ function ExpensesPage({ account, expenses, status, search, url, locale }: Expens
           <ListTabs
             address={address}
             name='status'
-            label='State of the expenses'
+            label='Status of the expenses'
             value={status}
             search={search}
             tabs={[
@@ -148,8 +160,8 @@ function ExpensesPage({ account, expenses, status, search, url, locale }: Expens
           rows={list.rows}
           getRowKey={(expense) => expense.id}
           emptyState={
-            <Nothing title='No expense matches'>
-              Choose another state or clear the search.
+            <Nothing title='No matching expenses'>
+              Choose another status or clear the search.
             </Nothing>
           }
           columns={[
@@ -167,6 +179,9 @@ function ExpensesPage({ account, expenses, status, search, url, locale }: Expens
                     {expense.title}
                   </a>
                   <small>{expense.merchant}</small>
+                  <small class='finance-narrow'>
+                    {expense.submittedByName}, {dateText(expense.incurredOn, locale)}
+                  </small>
                 </span>
               ),
             },
@@ -227,8 +242,17 @@ export const expensesPage = definePage().withRoute(appRoutes.expenses)
       const page = { account, status, search, url: ctx.url, locale: localeOf(ctx.req) };
       if (!hasPermission(account, 'expenses.read')) return page;
       const { client, context } = financeClient(ctx.req);
-      const list = await read('expenses', () => client.expenses.list({ search }, { context }));
-      return { ...page, expenses: list.state === 'ready' ? list.data.data : undefined };
+      const [list, payouts] = await Promise.all([
+        read('expenses', () => client.expenses.list({ search }, { context })),
+        hasPermission(account, 'payments.read')
+          ? read('payouts', () => client.payments.list({ direction: 'outbound' }, { context }))
+          : undefined,
+      ]);
+      return {
+        ...page,
+        expenses: list.state === 'ready' ? list.data.data : undefined,
+        payouts: payouts?.state === 'ready' ? payouts.data.data : undefined,
+      };
     },
   })
   .withLayout((slots) => slots.expenses())

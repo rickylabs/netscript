@@ -1,14 +1,8 @@
 /** The people of the organization, their roles and what every role may do. */
 import type { Renderable } from '@app/lib/public-types.ts';
-import {
-  Alert,
-  Badge,
-  Button,
-  Checkbox,
-  PageHeader,
-  ResponsiveTable,
-} from '@app/components/ui/mod.ts';
+import { Alert, Button, Checkbox, PageHeader, ResponsiveTable } from '@app/components/ui/mod.ts';
 import ConfirmAction from '@app/islands/ConfirmAction.tsx';
+import RoleList from '@app/islands/RoleList.tsx';
 import { hasPermission } from '@app/lib/account.ts';
 import { explain, read, redirect, refuseForeign } from '@app/lib/calls.ts';
 import { financeClient } from '@app/lib/finance.ts';
@@ -18,6 +12,7 @@ import { PERMISSION_AREAS, PROVIDER_NAMES } from '@app/lib/money-format.ts';
 import { appRoutes } from '@app/router.ts';
 import { definePage } from '@app/utils.ts';
 import {
+  type Account,
   type FinancePermission,
   FinancePermissionSchema,
   type Role,
@@ -31,6 +26,7 @@ import { SidePanel } from '../(_components)/side-panel.tsx';
 import { TextField } from '../(_components)/text-field.tsx';
 
 interface TeamProps {
+  readonly account?: Account;
   readonly permitted: boolean;
   readonly canManage: boolean;
   readonly heldPermissions: readonly FinancePermission[];
@@ -75,7 +71,7 @@ function RoleForm(
         <TextField
           name='description'
           id={`${id}-description`}
-          label='What the role is for'
+          label='Description'
           required
           maxLength={240}
           placeholder='Reads invoices and payments and exports them'
@@ -133,16 +129,16 @@ function MemberPanel(
           label='Role'
           options={roleOptions(roles)}
           value={String(member.roleId)}
-          help='The new role counts from the next page that this person opens.'
+          help='Takes effect the next time this person loads a page.'
         />
       </form>
       <div class='finance-leave'>
-        <p>Records of this person stay. The sign-in stops working for this team.</p>
+        <p>Their records are kept. They lose access to this team.</p>
         <ConfirmAction
-          label='Remove from the team'
+          label='Remove member'
           title={`Remove ${member.name}?`}
           text='This person loses access to every page. You can invite them again later.'
-          confirm='Remove'
+          confirm='Remove member'
           values={{ action: 'remove-member', userId: member.userId }}
         />
       </div>
@@ -177,12 +173,10 @@ function Members({ members, roles, canManage, locale }: TeamProps) {
             compact: 'hidden',
             label: 'Signs in with',
             cell: (member) => (
-              <span class='finance-chips'>
-                {member.providers.map((provider) => (
-                  <Badge key={provider} variant='secondary' class='finance-chip'>
-                    {PROVIDER_NAMES[provider] ?? provider}
-                  </Badge>
-                ))}
+              <span class='finance-quiet'>
+                {new Intl.ListFormat(locale, { type: 'unit' }).format(
+                  member.providers.map((provider) => PROVIDER_NAMES[provider] ?? provider),
+                )}
               </span>
             ),
           },
@@ -223,11 +217,18 @@ function Invitations({ invitations, canManage, locale }: TeamProps) {
             compact: 'start',
             label: 'Email',
             priority: 'primary',
-            cell: (invitation) => <span class='finance-strong'>{invitation.email}</span>,
+            cell: (invitation) => (
+              <span class='finance-two'>
+                <span class='finance-strong'>{invitation.email}</span>
+                <small class='finance-narrow'>
+                  {invitation.roleName}, valid until {dateText(invitation.expiresAt, locale)}
+                </small>
+              </span>
+            ),
           },
           {
             key: 'role',
-            compact: 'start',
+            compact: 'hidden',
             label: 'Role',
             cell: (invitation) => invitation.roleName,
           },
@@ -247,7 +248,7 @@ function Invitations({ invitations, canManage, locale }: TeamProps) {
               header: <span class='finance-hidden'>Withdraw</span>,
               align: 'end' as const,
               cell: (invitation: TeamInvitation) => (
-                <form method='post' f-client-nav={false}>
+                <form method='post' class='finance-danger' f-client-nav={false}>
                   <input type='hidden' name='action' value='revoke-invitation' />
                   <input type='hidden' name='invitationId' value={String(invitation.id)} />
                   <Button type='submit' size='sm' variant='outline'>Withdraw</Button>
@@ -261,11 +262,29 @@ function Invitations({ invitations, canManage, locale }: TeamProps) {
   );
 }
 
-/** Every role beside the others: a row for each area, and in words what the role may do there. */
+/** What a role may do in every area, in words. */
+const areasOf = (role: Role) =>
+  PERMISSION_AREAS.map(({ area, permissions }) => ({
+    area,
+    words: permissions.filter(({ key }) => role.permissions.includes(key))
+      .map(({ word }) => word).join(', '),
+  }));
+
+/** Every role beside the others. A phone shows them below each other. */
 function Roles({ roles, canManage, heldPermissions }: TeamProps) {
   const held = new Set(heldPermissions);
+  const editable = canManage ? roles.filter((role) => !role.isSystem) : [];
   return (
     <Section title='Roles and permissions'>
+      <RoleList
+        roles={roles.map((role) => ({
+          id: role.id,
+          name: role.name,
+          members: role.memberCount,
+          areas: areasOf(role),
+          panel: editable.includes(role) ? `edit-role-${role.id}` : undefined,
+        }))}
+      />
       <div class='finance-matrix' tabIndex={0} role='region' aria-label='Roles and permissions'>
         <table>
           <thead>
@@ -282,56 +301,32 @@ function Roles({ roles, canManage, heldPermissions }: TeamProps) {
             </tr>
           </thead>
           <tbody>
-            {PERMISSION_AREAS.map(({ area, permissions }) => (
+            {PERMISSION_AREAS.map(({ area }, index) => (
               <tr key={area}>
                 <th scope='row'>{area}</th>
                 {roles.map((role) => {
-                  const words = permissions.filter(({ key }) => role.permissions.includes(key))
-                    .map(({ word }) => word);
-                  return (
-                    <td key={role.id} data-none={words.length === 0}>
-                      {words.length > 0 ? words.join(', ') : 'No access'}
-                    </td>
-                  );
+                  const words = areasOf(role)[index]?.words;
+                  return <td key={role.id} data-none={!words}>{words || 'No access'}</td>;
                 })}
               </tr>
             ))}
           </tbody>
-          {canManage && roles.some((role) => !role.isSystem) && (
+          {editable.length > 0 && (
             <tfoot>
               <tr>
                 <th scope='row'>Change</th>
                 {roles.map((role) => (
                   <td key={role.id}>
-                    {role.isSystem ? 'Fixed role' : (
-                      <SidePanel
-                        id={`edit-role-${role.id}`}
-                        label='Edit'
-                        title={role.name}
-                        text='The change counts for every member with this role.'
-                        submit='Save role'
+                    {role.isSystem ? 'Built in' : (
+                      <Button
+                        type='button'
                         variant='outline'
                         size='sm'
+                        commandfor={`edit-role-${role.id}`}
+                        command='show-modal'
                       >
-                        <RoleForm role={role} held={held}>
-                          <div class='finance-leave'>
-                            <p>
-                              {role.memberCount === 0
-                                ? 'No member has this role.'
-                                : 'Give every member another role before you delete this one.'}
-                            </p>
-                            {role.memberCount === 0 && (
-                              <ConfirmAction
-                                label='Delete role'
-                                title={`Delete ${role.name}?`}
-                                text='A deleted role cannot be restored.'
-                                confirm='Delete'
-                                values={{ action: 'delete-role', roleId: String(role.id) }}
-                              />
-                            )}
-                          </div>
-                        </RoleForm>
-                      </SidePanel>
+                        Edit
+                      </Button>
                     )}
                   </td>
                 ))}
@@ -340,13 +335,43 @@ function Roles({ roles, canManage, heldPermissions }: TeamProps) {
           )}
         </table>
       </div>
+      {editable.map((role) => (
+        <SidePanel
+          key={role.id}
+          id={`edit-role-${role.id}`}
+          title={role.name}
+          text='Changes apply to every member with this role.'
+          submit='Save role'
+        >
+          <RoleForm role={role} held={held}>
+            <div class='finance-leave'>
+              <p>
+                {role.memberCount === 0
+                  ? 'No member has this role.'
+                  : 'Give every member another role before you delete this one.'}
+              </p>
+              {role.memberCount === 0 && (
+                <ConfirmAction
+                  label='Delete role'
+                  title={`Delete ${role.name}?`}
+                  text='A deleted role cannot be restored.'
+                  confirm='Delete role'
+                  values={{ action: 'delete-role', roleId: String(role.id) }}
+                />
+              )}
+            </div>
+          </RoleForm>
+        </SidePanel>
+      ))}
     </Section>
   );
 }
 
 function TeamPage(props: TeamProps) {
-  const { permitted, canManage, heldPermissions, roles, members, error } = props;
-  if (!permitted) return <PermissionDenied title='Team' permission='team.read' />;
+  const { account, permitted, canManage, heldPermissions, roles, members, error } = props;
+  if (!permitted) {
+    return <PermissionDenied title='Team' permission='team.read' account={account} />;
+  }
   return (
     <section class='finance-page'>
       <PageHeader
@@ -358,7 +383,7 @@ function TeamPage(props: TeamProps) {
               id='new-role'
               label='Create role'
               title='Create a role'
-              text='A role can hold every permission that you hold yourself.'
+              text='You can only grant permissions that you have.'
               submit='Create role'
               variant='outline'
             >
@@ -368,8 +393,8 @@ function TeamPage(props: TeamProps) {
               id='invite'
               label='Invite member'
               title='Invite a member'
-              text='The app sends no email. The person signs in with this address and gets the role.'
-              submit='Create invitation'
+              text='No email is sent. The person gets the role when they sign in with this address.'
+              submit='Invite member'
             >
               <form id='invite-form' method='post' class='finance-form' f-client-nav={false}>
                 <input type='hidden' name='action' value='invite' />
@@ -415,6 +440,7 @@ export const teamPage = definePage().withRoute(appRoutes.team)
       const error = (ctx.data as { error?: string } | undefined)?.error;
       if (!hasPermission(account, 'team.read')) {
         return {
+          account,
           permitted: false,
           canManage,
           heldPermissions: [],
@@ -430,6 +456,7 @@ export const teamPage = definePage().withRoute(appRoutes.team)
         read('team', () => client.team.list(undefined, { context })),
       ]);
       return {
+        account,
         permitted: true,
         canManage,
         heldPermissions: account?.permissions ?? [],

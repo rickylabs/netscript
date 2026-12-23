@@ -1,11 +1,12 @@
 /** Invoices: open receivables by due date, and every invoice with its state and balance. */
 import { ChartScope } from '@netscript/charts';
 import { Share } from '@netscript/charts/share';
-import { Alert, Button, Card, PageHeader, ResponsiveTable } from '@app/components/ui/mod.ts';
+import { Button, Card, PageHeader, ResponsiveTable } from '@app/components/ui/mod.ts';
 import { hasPermission } from '@app/lib/account.ts';
 import { read } from '@app/lib/calls.ts';
 import { financeClient } from '@app/lib/finance.ts';
 import { dateText, localeOf } from '@app/lib/format.ts';
+import { formatMoney } from '@app/lib/money-format.ts';
 import { appRoutes } from '@app/router.ts';
 import { definePage } from '@app/utils.ts';
 import {
@@ -29,13 +30,17 @@ const DAY = 86_400_000;
 const daysUntil = (date: string) =>
   Math.round((Date.parse(date) - Date.parse(new Date().toISOString().slice(0, 10))) / DAY);
 
-const count = (days: number) => `${days} ${days === 1 ? 'day' : 'days'}`;
+const daysText = (days: number) => `${days} ${days === 1 ? 'day' : 'days'}`;
 
 /** The due date in words, for an invoice that still waits for money. */
 function dueText({ displayStatus, dueDate }: Invoice): string | undefined {
   if (displayStatus !== 'issued' && displayStatus !== 'overdue') return undefined;
   const days = daysUntil(dueDate);
-  return days < 0 ? `${count(-days)} overdue` : days === 0 ? 'Due today' : `Due in ${count(days)}`;
+  return days < 0
+    ? `${daysText(-days)} overdue`
+    : days === 0
+    ? 'Due today'
+    : `Due in ${daysText(days)}`;
 }
 
 /** Open invoices in the currency of the reports, in three parts by due date. */
@@ -50,7 +55,7 @@ function Receivables(
     invoice.status === 'issued' && invoice.currency === currency
   );
   const parts = [
-    { name: 'Overdue', rows: open.filter((invoice) => invoice.isOverdue) },
+    { name: 'Overdue', status: 'overdue', rows: open.filter((invoice) => invoice.isOverdue) },
     {
       name: 'Due within 14 days',
       rows: open.filter((invoice) => !invoice.isOverdue && daysUntil(invoice.dueDate) <= 14),
@@ -59,8 +64,9 @@ function Receivables(
       name: 'Due later',
       rows: open.filter((invoice) => !invoice.isOverdue && daysUntil(invoice.dueDate) > 14),
     },
-  ].map(({ name, rows }) => ({
+  ].map(({ name, status = 'issued', rows }) => ({
     name: `${name}, ${rows.length} ${rows.length === 1 ? 'invoice' : 'invoices'}`,
+    href: rows.length > 0 ? listAddress(appRoutes.invoices.href(), { status }) : undefined,
     amount: rows.reduce((sum, invoice) => sum + invoice.balanceCents, 0) / 100,
   }));
   return (
@@ -72,6 +78,7 @@ function Receivables(
           data={parts}
           name='name'
           value='amount'
+          href={(part) => part.href}
           format={{ style: 'currency', currency }}
           form='bar'
           message='Every issued invoice is paid.'
@@ -93,7 +100,7 @@ interface InvoicesProps {
 
 function InvoicesPage({ account, invoices, status, search, url, locale }: InvoicesProps) {
   if (!hasPermission(account, 'invoices.read')) {
-    return <PermissionDenied title='Invoices' permission='invoices.read' />;
+    return <PermissionDenied title='Invoices' permission='invoices.read' account={account} />;
   }
   const address = appRoutes.invoices.href();
   const state = { status };
@@ -120,7 +127,7 @@ function InvoicesPage({ account, invoices, status, search, url, locale }: Invoic
       <section class='finance-page'>
         {header}
         <Card class='finance-section'>
-          <Nothing title='No invoice yet'>A new invoice starts as a draft.</Nothing>
+          <Nothing title='No invoices yet'>A new invoice starts as a draft.</Nothing>
         </Card>
       </section>
     );
@@ -146,7 +153,7 @@ function InvoicesPage({ account, invoices, status, search, url, locale }: Invoic
           <ListTabs
             address={address}
             name='status'
-            label='State of the invoices'
+            label='Status of the invoices'
             value={status}
             search={search}
             tabs={[
@@ -171,8 +178,8 @@ function InvoicesPage({ account, invoices, status, search, url, locale }: Invoic
           rows={list.rows}
           getRowKey={(invoice) => invoice.id}
           emptyState={
-            <Nothing title='No invoice matches'>
-              Choose another state or clear the search.
+            <Nothing title='No matching invoices'>
+              Choose another status or clear the search.
             </Nothing>
           }
           columns={[
@@ -195,7 +202,20 @@ function InvoicesPage({ account, invoices, status, search, url, locale }: Invoic
               compact: 'start',
               label: 'Customer',
               cell: (invoice) => (
-                <Person name={invoice.customerName} detail={invoice.customerEmail} />
+                <Person
+                  name={invoice.customerName}
+                  detail={
+                    <>
+                      <span class='finance-desk'>{invoice.customerEmail}</span>
+                      <span
+                        class='finance-narrow'
+                        data-tone={invoice.isOverdue ? 'destructive' : undefined}
+                      >
+                        {dueText(invoice) ?? `Due ${dateText(invoice.dueDate, locale)}`}
+                      </span>
+                    </>
+                  }
+                />
               ),
             },
             {
@@ -223,7 +243,14 @@ function InvoicesPage({ account, invoices, status, search, url, locale }: Invoic
               label: 'Total',
               align: 'end',
               cell: (invoice) => (
-                <Amount cents={invoice.totalCents} currency={invoice.currency} locale={locale} />
+                <>
+                  <Amount cents={invoice.totalCents} currency={invoice.currency} locale={locale} />
+                  {invoice.status === 'issued' && invoice.paidCents > 0 && (
+                    <small class='finance-narrow'>
+                      {formatMoney(invoice.balanceCents, invoice.currency, locale)} open
+                    </small>
+                  )}
+                </>
               ),
             },
             {
@@ -231,16 +258,17 @@ function InvoicesPage({ account, invoices, status, search, url, locale }: Invoic
               compact: 'hidden',
               label: 'Open balance',
               align: 'end',
-              cell: (invoice) => (
-                <Amount
-                  cents={invoice.status === 'issued' ? invoice.balanceCents : 0}
-                  currency={invoice.currency}
-                  locale={locale}
-                  tone={invoice.status === 'issued' && invoice.balanceCents > 0
-                    ? undefined
-                    : 'muted'}
-                />
-              ),
+              cell: (invoice) =>
+                invoice.status === 'draft' ? <span class='finance-quiet'>Not issued</span> : (
+                  <Amount
+                    cents={invoice.status === 'issued' ? invoice.balanceCents : 0}
+                    currency={invoice.currency}
+                    locale={locale}
+                    tone={invoice.status === 'issued' && invoice.balanceCents > 0
+                      ? undefined
+                      : 'muted'}
+                  />
+                ),
             },
           ]}
         />

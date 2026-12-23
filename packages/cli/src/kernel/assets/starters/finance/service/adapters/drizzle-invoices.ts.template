@@ -9,7 +9,7 @@ import {
   PaymentMethodSchema,
 } from '../../../../contracts/versions/v1/finance.contract.ts';
 import {
-  formatCentsPlain,
+  formatCentsText,
   invoiceBalanceCents,
   invoiceDisplayStatus,
   isInvoiceOverdue,
@@ -140,9 +140,7 @@ export function createDrizzleInvoiceStore(database: AppDb): InvoiceStore {
           .orderBy(desc(invoices.createdAt), desc(invoices.id))
       );
       const mapped = rows.map((row) => toInvoice(row, now));
-      return filter.status
-        ? mapped.filter((item) => item.displayStatus === filter.status)
-        : mapped;
+      return filter.status ? mapped.filter((item) => item.displayStatus === filter.status) : mapped;
     },
 
     get: (invoiceId, now) =>
@@ -236,7 +234,9 @@ export function createDrizzleInvoiceStore(database: AppDb): InvoiceStore {
 
     async issue(invoiceId, actor, now) {
       return await inTx(database, async (d) => {
-        const [existing] = await d.select().from(invoices).where(eq(invoices.id, invoiceId)).limit(1);
+        const [existing] = await d.select().from(invoices).where(eq(invoices.id, invoiceId)).limit(
+          1,
+        );
         if (!existing) return 'not-found' as const;
         if (existing.status !== 'draft') return 'invalid-state' as const;
         const updated = await d.update(invoices)
@@ -249,8 +249,9 @@ export function createDrizzleInvoiceStore(database: AppDb): InvoiceStore {
           action: 'invoice.issued',
           entityType: 'invoice',
           entityId: invoiceId,
-          summary:
-            `Issued invoice ${existing.number} (${formatCentsPlain(existing.totalCents)} ${existing.currency}).`,
+          summary: `Issued invoice ${existing.number} for ${
+            formatCentsText(existing.totalCents, existing.currency)
+          }.`,
           details: { number: existing.number, totalCents: existing.totalCents },
           occurredAt: now,
         });
@@ -276,7 +277,9 @@ export function createDrizzleInvoiceStore(database: AppDb): InvoiceStore {
 
     async voidInvoice(invoiceId, reason, actor, now) {
       return await inTx(database, async (d) => {
-        const [existing] = await d.select().from(invoices).where(eq(invoices.id, invoiceId)).limit(1);
+        const [existing] = await d.select().from(invoices).where(eq(invoices.id, invoiceId)).limit(
+          1,
+        );
         if (!existing) return 'not-found' as const;
         if (existing.status === 'paid' || existing.status === 'void' || existing.paidCents > 0) {
           return 'invalid-state' as const;

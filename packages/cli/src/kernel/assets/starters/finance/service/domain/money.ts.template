@@ -18,12 +18,16 @@ export function computeInvoiceTotals(
   readonly subtotalCents: number;
   readonly taxCents: number;
   readonly totalCents: number;
-  readonly lines: readonly (InvoiceLineInput & { readonly position: number; readonly lineTotalCents: number })[];
+  readonly lines:
+    readonly (InvoiceLineInput & { readonly position: number; readonly lineTotalCents: number })[];
 } {
   let subtotalCents = 0;
   const computed = lines.map((line, position) => {
     const lineTotalCents = line.quantity * line.unitPriceCents;
-    if (!Number.isSafeInteger(lineTotalCents) || lineTotalCents <= 0 || lineTotalCents > MAX_MONEY_CENTS) {
+    if (
+      !Number.isSafeInteger(lineTotalCents) || lineTotalCents <= 0 ||
+      lineTotalCents > MAX_MONEY_CENTS
+    ) {
       throw new RangeError('Line item total exceeds the maximum supported invoice amount.');
     }
     subtotalCents += lineTotalCents;
@@ -77,6 +81,11 @@ export function parseAmountToCents(raw: string): number | null {
 
 export function formatCentsPlain(cents: number): string {
   return (cents / 100).toFixed(2);
+}
+
+/** An amount for a sentence of the audit log, such as "$1,250.50". */
+export function formatCentsText(cents: number, currency: string): string {
+  return new Intl.NumberFormat('en', { style: 'currency', currency }).format(cents / 100);
 }
 
 /** Keep overview totals strictly in the reporting currency and report any other currencies seen. */

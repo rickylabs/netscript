@@ -1,5 +1,6 @@
 .ns-alert-dialog {
   box-sizing: border-box;
+  margin: auto;
   inline-size: calc(var(--ns-space-16) * 8);
   max-inline-size: calc(100vw - var(--ns-space-8));
   max-block-size: calc(100vh - var(--ns-space-8));

@@ -7,6 +7,8 @@ import { dateText, localeOf } from '@app/lib/format.ts';
 import { textOf } from '@app/lib/forms.ts';
 import {
   formatMoney,
+  PAID_LATER,
+  paidAtOf,
   parseDecimalInputToCents,
   PAYMENT_METHODS,
   statusLabel,
@@ -23,13 +25,22 @@ import {
   PaymentMethodSchema,
 } from '../../../../contracts/versions/v1/finance.contract.ts';
 import { SelectField } from '../(_components)/finance-fields.tsx';
-import { listAddress, ListPages, ListTabs, pageOf } from '../(_components)/finance-lists.tsx';
+import {
+  listAddress,
+  ListFind,
+  ListPages,
+  ListTabs,
+  pageOf,
+} from '../(_components)/finance-lists.tsx';
 import { Amount, Nothing, NotLoaded } from '../(_components)/finance-parts.tsx';
 import { PermissionDenied } from '../(_components)/permission-denied.tsx';
 import { SidePanel } from '../(_components)/side-panel.tsx';
 import { TextField } from '../(_components)/text-field.tsx';
 
 const DAY = 86_400_000;
+
+/** Today in UTC, as the value of a date field. */
+const today = () => new Date().toISOString().slice(0, 10);
 
 interface Refused {
   readonly error?: string;
@@ -43,11 +54,12 @@ interface PaymentsProps extends Refused {
   readonly invoices?: readonly Invoice[];
   readonly expenses?: readonly Expense[];
   readonly direction?: PaymentDirection;
+  readonly search?: string;
   readonly url: URL;
   readonly locale: string;
 }
 
-/** Money in, money out and the difference of the last 30 days. */
+/** Money in, money out and the net cash flow of the last 30 days. */
 function Figures(
   { payments, currency, locale }: {
     readonly payments: readonly Payment[];
@@ -74,7 +86,7 @@ function Figures(
       />
       <StatsGrid.Card label='Money out' value={amount(paid.cents)} detail={detail(paid.count)} />
       <StatsGrid.Card
-        label='Difference'
+        label='Net cash flow'
         value={amount(received.cents - paid.cents)}
         detail='Money in minus money out'
       />
@@ -89,7 +101,7 @@ function RecordPayment({ invoices, panel, error, locale }: PaymentsProps) {
       id='record-payment'
       label='Record payment'
       title='Record a payment'
-      text='Money that a customer paid for an issued invoice.'
+      text='A customer paid an issued invoice.'
       submit='Record payment'
       open={panel === 'inbound'}
     >
@@ -113,8 +125,17 @@ function RecordPayment({ invoices, panel, error, locale }: PaymentsProps) {
           name='amount'
           label='Amount'
           inputMode='decimal'
-          placeholder='The whole open balance'
-          help='Leave it empty when the customer paid everything.'
+          placeholder='Full open balance'
+          help='Leave it empty if the customer paid in full.'
+        />
+        <TextField
+          name='paidOn'
+          id='paidOn'
+          label='Received on'
+          type='date'
+          required
+          value={today()}
+          max={today()}
         />
         <SelectField name='method' label='Method' options={PAYMENT_METHODS} />
         <TextField
@@ -122,7 +143,7 @@ function RecordPayment({ invoices, panel, error, locale }: PaymentsProps) {
           label='Reference'
           required
           maxLength={120}
-          placeholder='Number on the bank statement'
+          placeholder='From the bank statement'
         />
       </form>
     </SidePanel>
@@ -136,7 +157,7 @@ function PayExpense({ expenses, panel, error, locale }: PaymentsProps) {
       id='pay-expense'
       label='Pay expense'
       title='Pay an expense'
-      text='Approved expenses are paid in one amount.'
+      text='An approved expense is paid in full.'
       submit='Record payout'
       variant='outline'
       open={panel === 'outbound'}
@@ -158,13 +179,22 @@ function PayExpense({ expenses, panel, error, locale }: PaymentsProps) {
             }`,
           }))}
         />
+        <TextField
+          name='paidOn'
+          id='payoutPaidOn'
+          label='Paid on'
+          type='date'
+          required
+          value={today()}
+          max={today()}
+        />
         <SelectField name='method' id='payout-method' label='Method' options={PAYMENT_METHODS} />
         <TextField
           name='payoutReference'
           label='Reference'
           required
           maxLength={120}
-          placeholder='Number of the transfer'
+          placeholder='From the bank transfer'
         />
       </form>
     </SidePanel>
@@ -191,15 +221,23 @@ function Purpose({ payment }: { readonly payment: Payment }) {
       {record.href
         ? <a class='finance-key' href={record.href}>{record.text}</a>
         : <span class='finance-key'>{record.text}</span>}
-      <small>{record.kind}</small>
+      <small class='finance-desk'>{record.kind}</small>
+      <small class='finance-narrow'>{statusLabel(payment.method)}, {payment.reference}</small>
     </span>
   );
 }
 
+/** The search of the list. The service only filters payments by direction. */
+function matches(payment: Payment, search: string): boolean {
+  const { reference, invoiceNumber, expenseTitle } = payment;
+  return [reference, invoiceNumber, expenseTitle]
+    .some((text) => text?.toLowerCase().includes(search.toLowerCase()));
+}
+
 function PaymentsPage(props: PaymentsProps) {
-  const { account, payments, direction, url, locale } = props;
+  const { account, payments, direction, search, url, locale } = props;
   if (!hasPermission(account, 'payments.read')) {
-    return <PermissionDenied title='Payments' permission='payments.read' />;
+    return <PermissionDenied title='Payments' permission='payments.read' account={account} />;
   }
   const address = appRoutes.payments.href();
   const header = (
@@ -227,21 +265,29 @@ function PaymentsPage(props: PaymentsProps) {
       <section class='finance-page'>
         {header}
         <Card class='finance-section'>
-          <Nothing title='No payment yet'>Recorded payments appear here.</Nothing>
+          <Nothing title='No payments yet'>Recorded payments appear here.</Nothing>
         </Card>
       </section>
     );
   }
+  const keep = { direction };
+  const found = search ? payments.filter((payment) => matches(payment, search)) : payments;
   const list = pageOf(
-    direction ? payments.filter((payment) => payment.direction === direction) : payments,
+    direction ? found.filter((payment) => payment.direction === direction) : found,
     url,
   );
   const count = (value: PaymentDirection) =>
-    payments.filter((payment) => payment.direction === value).length;
+    found.filter((payment) => payment.direction === value).length;
   return (
     <section class='finance-page'>
       {header}
-      <Figures payments={payments} currency={account?.reportingCurrency ?? 'USD'} locale={locale} />
+      {!search && (
+        <Figures
+          payments={payments}
+          currency={account?.reportingCurrency ?? 'USD'}
+          locale={locale}
+        />
+      )}
       <Card class='finance-section'>
         <div class='finance-toolbar'>
           <ListTabs
@@ -249,11 +295,18 @@ function PaymentsPage(props: PaymentsProps) {
             name='direction'
             label='Direction of the payments'
             value={direction}
+            search={search}
             tabs={[
-              { label: 'All', count: payments.length },
+              { label: 'All', count: found.length },
               { label: 'Money in', value: 'inbound', count: count('inbound') },
               { label: 'Money out', value: 'outbound', count: count('outbound') },
             ]}
+          />
+          <ListFind
+            address={address}
+            label='Reference or record'
+            search={search}
+            keep={keep}
           />
         </div>
         <ResponsiveTable
@@ -261,12 +314,16 @@ function PaymentsPage(props: PaymentsProps) {
           captionHidden
           rows={list.rows}
           getRowKey={(payment) => payment.id}
-          emptyState={<Nothing title='No payment in this direction' />}
+          emptyState={
+            <Nothing title='No matching payments'>
+              Choose another direction or clear the search.
+            </Nothing>
+          }
           columns={[
             {
               key: 'purpose',
               compact: 'start',
-              label: 'For',
+              label: 'Paid for',
               priority: 'primary',
               cell: (payment) => <Purpose payment={payment} />,
             },
@@ -312,7 +369,7 @@ function PaymentsPage(props: PaymentsProps) {
         <ListPages
           list={list}
           name='payments'
-          href={(page) => listAddress(address, { direction, page })}
+          href={(page) => listAddress(address, { direction, search, page })}
         />
       </Card>
     </section>
@@ -330,6 +387,7 @@ export const paymentsPage = definePage().withRoute(appRoutes.payments)
         ...(ctx.data as Refused | undefined),
         account,
         direction,
+        search: ctx.url.searchParams.get('search')?.trim() || undefined,
         url: ctx.url,
         locale: localeOf(ctx.req),
       };
@@ -368,6 +426,8 @@ export const paymentsPage = definePage().withRoute(appRoutes.payments)
     const amount = textOf(form, 'amount');
     const asked = parseDecimalInputToCents(amount);
     if (amount && !asked) return refuse('Enter the amount as a number, for example 145.00.');
+    const paidOn = paidAtOf(textOf(form, 'paidOn'));
+    if (!paidOn) return refuse(PAID_LATER);
     const method = PaymentMethodSchema.parse(textOf(form, 'method') || 'bank_transfer');
     const reference = textOf(form, 'reference') || textOf(form, 'payoutReference');
     const { client, context } = financeClient(ctx.req);
@@ -382,6 +442,7 @@ export const paymentsPage = definePage().withRoute(appRoutes.payments)
           amountCents,
           method,
           reference,
+          ...paidOn,
         }, { context });
       } else {
         const expenseId = Number(textOf(form, 'expenseId'));
@@ -393,6 +454,7 @@ export const paymentsPage = definePage().withRoute(appRoutes.payments)
           amountCents,
           method,
           reference,
+          ...paidOn,
         }, { context });
       }
       return redirect(appRoutes.payments.href());

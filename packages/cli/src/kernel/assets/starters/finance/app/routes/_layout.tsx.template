@@ -2,6 +2,7 @@
 import { Partial } from '@netscript/fresh-runtime/runtime';
 import { financeNavigation } from '@app/lib/navigation.ts';
 import { rendersAppChrome } from '@app/navigation.ts';
+import { appRoutes } from '@app/router.ts';
 import { define } from '@app/utils.ts';
 import { WorkspaceFrame } from './(_components)/workspace-frame.tsx';
 
@@ -18,6 +19,9 @@ export default define.layout(function RootLayout({ Component, state, url }) {
       <WorkspaceFrame
         pathname={url.pathname}
         navigation={financeNavigation(state.account)}
+        path={state.account
+          ? [{ label: state.account.organizationName, href: appRoutes.home.href() }]
+          : []}
         searchLabel='Search finance pages'
         account={state.account}
       >

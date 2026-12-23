@@ -18,7 +18,9 @@ import { statusLabel } from '@app/lib/money-format.ts';
 import { appRoutes } from '@app/router.ts';
 import { definePage } from '@app/utils.ts';
 import type {
+  Account,
   ImportBatchDetail,
+  ImportKind,
   ImportRow,
 } from '../../../../../contracts/versions/v1/finance.contract.ts';
 import { ListPages, pageOf } from '../../(_components)/finance-lists.tsx';
@@ -26,10 +28,13 @@ import { BackLink, Section, Status } from '../../(_components)/finance-parts.tsx
 import { PermissionDenied } from '../../(_components)/permission-denied.tsx';
 
 interface BatchProps {
+  readonly account?: Account;
   readonly permitted: boolean;
   readonly canRetry: boolean;
   readonly state: 'ready' | 'missing' | 'unavailable';
   readonly batch?: ImportBatchDetail;
+  /** The invoice number or the title of the expense, by the id of the stored record. */
+  readonly names?: Readonly<Record<string, string>>;
   readonly error?: string;
   readonly url: URL;
   readonly locale: string;
@@ -77,7 +82,7 @@ function CsvLine({ text }: { readonly text: string }) {
 
 function RejectedRows({ rows }: { readonly rows: readonly ImportRow[] }) {
   return (
-    <Section title='Rows to correct' text='Correct these rows in a new file and import it.'>
+    <Section title='Rows to fix' text='Fix these rows in a new file, then import it.'>
       <ResponsiveTable
         caption='Rejected rows'
         captionHidden
@@ -94,13 +99,13 @@ function RejectedRows({ rows }: { readonly rows: readonly ImportRow[] }) {
           {
             key: 'problem',
             compact: 'start',
-            label: 'What to correct',
+            label: 'Problem',
             cell: (row) => <Problems message={row.errorMessage ?? 'The row was rejected.'} />,
           },
           {
             key: 'line',
             compact: 'start',
-            label: 'Text of the row',
+            label: 'Line in the file',
             cell: (row) => <CsvLine text={row.rawLine} />,
           },
         ]}
@@ -110,7 +115,7 @@ function RejectedRows({ rows }: { readonly rows: readonly ImportRow[] }) {
 }
 
 function ImportedRows(
-  { batch, url }: { readonly batch: ImportBatchDetail; readonly url: URL },
+  { batch, names, url }: Required<Pick<BatchProps, 'batch'>> & Pick<BatchProps, 'names' | 'url'>,
 ) {
   const list = pageOf(batch.rows.filter((row) => row.status === 'imported'), url);
   if (list.total === 0) return null;
@@ -135,20 +140,20 @@ function ImportedRows(
           {
             key: 'record',
             compact: 'end',
-            label: 'Stored as',
+            label: record.name,
             cell: (row) =>
               row.entityId
                 ? (
                   <a class='finance-link' href={record.href(String(row.entityId))}>
-                    {record.name} {row.entityId}
+                    {names?.[row.entityId] ?? `Open the ${record.name.toLowerCase()}`}
                   </a>
                 )
-                : 'Stored',
+                : 'Saved',
           },
           {
             key: 'line',
             compact: 'hidden',
-            label: 'Text of the row',
+            label: 'Line in the file',
             cell: (row) => <CsvLine text={row.rawLine} />,
           },
         ]}
@@ -164,8 +169,12 @@ function ImportedRows(
   );
 }
 
-function ImportBatchPage({ permitted, canRetry, state, batch, error, url, locale }: BatchProps) {
-  if (!permitted) return <PermissionDenied title='Import' permission='imports.read' />;
+function ImportBatchPage(
+  { account, permitted, canRetry, state, batch, names, error, url, locale }: BatchProps,
+) {
+  if (!permitted) {
+    return <PermissionDenied title='Import' permission='imports.read' account={account} />;
+  }
   const back = <BackLink href={appRoutes.imports.href()}>All imports</BackLink>;
   if (state !== 'ready' || !batch) {
     const missing = state === 'missing';
@@ -205,13 +214,13 @@ function ImportBatchPage({ permitted, canRetry, state, batch, error, url, locale
         }`}
         actions={canRetry && !running && (
           <form method='post' f-client-nav={false}>
-            <Button type='submit' variant='outline'>Run the file again</Button>
+            <Button type='submit' variant='outline'>Re-run import</Button>
           </form>
         )}
       />
       {error && <Alert variant='destructive' title='The import was not started'>{error}</Alert>}
       {running && (
-        <InlineNotice variant='info' title='The worker reads the file'>
+        <InlineNotice variant='info' title='Import in progress'>
           <ReloadSoon />
           <Progress
             value={batch.processedRows}
@@ -223,29 +232,52 @@ function ImportBatchPage({ permitted, canRetry, state, batch, error, url, locale
       )}
       <StatsGrid class='finance-figures' columns={3} joined>
         <StatsGrid.Card
-          label='Rows read'
+          label='Rows'
           value={batch.processedRows}
           detail={`Attempt #${batch.attemptCount}`}
         />
         <StatsGrid.Card
-          label='Imported once'
+          label='Imported'
           value={batch.importedCount}
-          detail='Another run skips these rows'
+          detail='Skipped if you import the file again'
         />
         <StatsGrid.Card
-          label='Rejected lines'
+          label='Rejected'
           value={batch.rejectedCount}
-          detail={batch.rejectedCount > 0 ? 'Nothing of them was stored' : 'Every row is valid'}
+          detail={batch.rejectedCount > 0
+            ? 'Nothing from these rows was saved'
+            : 'Every row is valid'}
         />
       </StatsGrid>
       {rejected.length > 0 && <RejectedRows rows={rejected} />}
-      <ImportedRows batch={batch} url={url} />
+      <ImportedRows batch={batch} names={names} url={url} />
     </section>
   );
 }
 
+/** What the imported records are called in the lists of the app. */
+async function namesOf(
+  kind: ImportKind,
+  account: Account | undefined,
+  request: Request,
+): Promise<Readonly<Record<string, string>> | undefined> {
+  const { client, context } = financeClient(request);
+  if (kind === 'invoices' && hasPermission(account, 'invoices.read')) {
+    const list = await read('invoices', () => client.invoices.list({}, { context }));
+    if (list.state === 'ready') {
+      return Object.fromEntries(list.data.data.map(({ id, number }) => [id, number]));
+    }
+  }
+  if (kind === 'expenses' && hasPermission(account, 'expenses.read')) {
+    const list = await read('expenses', () => client.expenses.list({}, { context }));
+    if (list.state === 'ready') {
+      return Object.fromEntries(list.data.data.map(({ id, title }) => [id, title]));
+    }
+  }
+}
+
 export const importBatchPage = definePage().withRoute(appRoutes.importBatch)
-  .withMeta(() => ({ title: 'Import batch | {{projectName}}' }))
+  .withMeta(() => ({ title: 'Import | {{projectName}}' }))
   .withLayer('batch', ImportBatchPage, {
     loader: async (ctx) => {
       const account = ctx.state.account;
@@ -253,7 +285,14 @@ export const importBatchPage = definePage().withRoute(appRoutes.importBatch)
       const canRetry = hasPermission(account, 'imports.run');
       const error = (ctx.data as { error?: string } | undefined)?.error;
       if (!hasPermission(account, 'imports.read')) {
-        return { permitted: false, canRetry, state: 'ready' as const, url: ctx.url, locale };
+        return {
+          account,
+          permitted: false,
+          canRetry,
+          state: 'ready' as const,
+          url: ctx.url,
+          locale,
+        };
       }
       const batchId = idOf(ctx.params.batch ?? '');
       if (!batchId) {
@@ -261,11 +300,14 @@ export const importBatchPage = definePage().withRoute(appRoutes.importBatch)
       }
       const { client, context } = financeClient(ctx.req);
       const res = await read('import batch', () => client.imports.get({ batchId }, { context }));
+      const batch = res.state === 'ready' ? res.data : undefined;
       return {
+        account,
         permitted: true,
         canRetry,
         state: res.state,
-        batch: res.state === 'ready' ? res.data : undefined,
+        batch,
+        names: batch && await namesOf(batch.kind, account, ctx.req),
         error,
         url: ctx.url,
         locale,

@@ -149,6 +149,16 @@
   padding-inline: var(--ns-stack-gap);
   white-space: pre;
 }
+.ns-code[data-wrap='true'] pre {
+  inline-size: auto;
+}
+.ns-code[data-wrap='true'] .ns-code__line {
+  white-space: pre-wrap;
+}
+.ns-code[data-wrap='true'] [data-part='code'] {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
 .ns-code [data-part='line-number'] {
   flex: none;
   inline-size: 32px;

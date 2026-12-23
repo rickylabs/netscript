@@ -17,7 +17,7 @@ export default function CodeEntry(
       <input type='hidden' name='email' value={email} />
       <InputOTP
         name='code'
-        label='Code of 6 digits'
+        label='6-digit code'
         length={LENGTH}
         groups={2}
         required

@@ -7,7 +7,6 @@ import {
   Card,
   Checkbox,
   Facts,
-  InlineNotice,
   PageHeader,
   ResponsiveTable,
   SecretField,
@@ -24,6 +23,7 @@ import { ALL_WEBHOOK_EVENTS } from '@app/lib/money-format.ts';
 import { appRoutes } from '@app/router.ts';
 import { definePage } from '@app/utils.ts';
 import {
+  type Account,
   type WebhookDelivery,
   type WebhookEndpoint,
   WebhookEventSchema,
@@ -35,6 +35,7 @@ import { SidePanel } from '../(_components)/side-panel.tsx';
 import { TextField } from '../(_components)/text-field.tsx';
 
 interface WebhooksProps {
+  readonly account?: Account;
   readonly permitted: boolean;
   readonly canManage: boolean;
   /** Without them, the service did not answer. */
@@ -99,7 +100,7 @@ function EndpointForm({ endpoint }: { readonly endpoint?: WebhookEndpoint }) {
           type='url'
           required
           placeholder='https://hooks.partner.example/finance'
-          help='A public https address. Addresses of a private network are refused.'
+          help='A public HTTPS address. Private network addresses are not allowed.'
           value={endpoint?.url}
         />
       )}
@@ -161,12 +162,12 @@ function Endpoint(
               <EndpointForm endpoint={endpoint} />
               {!isLocalDemo && (
                 <div class='finance-leave'>
-                  <p>Its deliveries are deleted with it.</p>
+                  <p>Its delivery history is deleted with it.</p>
                   <ConfirmAction
                     label='Delete endpoint'
                     title={`Delete ${name}?`}
-                    text='The endpoint receives no further events. A new endpoint gets a new secret.'
-                    confirm='Delete'
+                    text='It receives no further events, and its secret cannot be used again.'
+                    confirm='Delete endpoint'
                     values={{ action: 'delete', webhookId: String(id) }}
                   />
                 </div>
@@ -194,22 +195,27 @@ function Endpoint(
         <div class='finance-secret'>
           {secret
             ? (
-              <CodeBlock
-                filename='Signing secret'
-                code={secret}
-                header='title'
-                copy={false}
-                scrollbar={false}
-                size='sm'
-              />
+              <div class='finance-secret__open'>
+                <p>Signing secret</p>
+                <CodeBlock
+                  code={secret}
+                  header='none'
+                  copy={false}
+                  size='sm'
+                  wrap
+                  aria-label='Signing secret'
+                />
+                <p>Copy it to the receiver now. It is hidden again when you leave this page.</p>
+              </div>
             )
             : (
               <SecretField
                 label='Signing secret'
                 hasValue
                 readOnly
-                statusLabels={{ readonly: endpoint.secretPreview }}
-                helpText='The receiver checks every delivery with this secret.'
+                preview={endpoint.secretPreview}
+                statusLabels={{ readonly: 'Hidden' }}
+                helpText='The receiver uses it to verify the signature of each delivery.'
               />
             )}
           {canManage && (
@@ -218,10 +224,10 @@ function Endpoint(
                 ? <CopyButton label='Copy secret' text={secret} />
                 : <Step action='reveal-secret' id={id} label='Show secret' size='md' />}
               <ConfirmAction
-                label='Replace secret'
-                title='Replace the signing secret?'
-                text='The old secret stops working at once. Enter the new one at the receiver.'
-                confirm='Replace'
+                label='Rotate secret'
+                title='Rotate the signing secret?'
+                text='The current secret stops working at once. Enter the new one at the receiver.'
+                confirm='Rotate secret'
                 destructive={false}
                 values={{ action: 'rotate-secret', webhookId: String(id) }}
               />
@@ -244,8 +250,8 @@ function Deliveries({ deliveries, canManage, url, locale }: WebhooksProps) {
         rows={list.rows}
         getRowKey={(delivery) => delivery.id}
         emptyState={
-          <Nothing title='No delivery yet'>
-            Send a test or issue an invoice. The delivery appears here.
+          <Nothing title='No deliveries yet'>
+            Send a test or issue an invoice. Deliveries appear here.
           </Nothing>
         }
         columns={[
@@ -277,10 +283,10 @@ function Deliveries({ deliveries, canManage, url, locale }: WebhooksProps) {
           {
             key: 'answer',
             compact: 'start',
-            label: 'Answer',
+            label: 'Response',
             cell: (delivery) => (
               <span class='finance-date'>
-                {delivery.lastStatusCode ? `HTTP ${delivery.lastStatusCode}` : 'No answer yet'}
+                {delivery.lastStatusCode ? `HTTP ${delivery.lastStatusCode}` : 'No response yet'}
               </span>
             ),
           },
@@ -295,7 +301,7 @@ function Deliveries({ deliveries, canManage, url, locale }: WebhooksProps) {
             key: 'signature',
             compact: 'hidden',
             label: 'Signature',
-            cell: (delivery) => delivery.signatureVerified ? 'Confirmed' : 'Not confirmed',
+            cell: (delivery) => delivery.signatureVerified ? 'Verified' : 'Not verified',
           },
           {
             key: 'time',
@@ -310,8 +316,8 @@ function Deliveries({ deliveries, canManage, url, locale }: WebhooksProps) {
             ? [{
               key: 'again',
               compact: 'end' as const,
-              label: 'Send again',
-              header: <span class='finance-hidden'>Send again</span>,
+              label: 'Retry',
+              header: <span class='finance-hidden'>Retry</span>,
               align: 'end' as const,
               cell: (delivery: WebhookDelivery) =>
                 (delivery.status === 'failed' || delivery.status === 'pending') && (
@@ -319,7 +325,7 @@ function Deliveries({ deliveries, canManage, url, locale }: WebhooksProps) {
                     action='retry-delivery'
                     name='deliveryId'
                     id={delivery.id}
-                    label='Send again'
+                    label='Retry'
                   />
                 ),
             }]
@@ -347,14 +353,14 @@ function LocalReceiver(
   const [latest] = entries;
   return (
     <Section
-      title='Receiver on this computer'
-      text='It runs with the development server and checks the signature like a real receiver.'
+      title='Local receiver'
+      text='Runs with the development server and verifies every signature.'
     >
       {latest
         ? (
           <div class='finance-receiver'>
             <ResponsiveTable
-              caption='Events that arrived'
+              caption='Received events'
               captionHidden
               rows={entries.slice(0, 6)}
               getRowKey={(entry) => entry.id}
@@ -372,7 +378,7 @@ function LocalReceiver(
                   label: 'Signature',
                   cell: (entry) => (
                     <Badge variant={entry.verified ? 'success' : 'destructive'}>
-                      {entry.verified ? 'HMAC valid' : 'HMAC wrong'}
+                      {entry.verified ? 'Verified' : 'Not verified'}
                     </Badge>
                   ),
                 },
@@ -388,18 +394,19 @@ function LocalReceiver(
               ]}
             />
             <CodeBlock
-              filename={`Latest body, ${latest.event}`}
+              filename={`Latest payload: ${latest.event}`}
               code={JSON.stringify(latest.payload, null, 2)}
               lang='json'
               header='title'
               copy={false}
               size='sm'
+              wrap
             />
           </div>
         )
         : (
-          <Nothing title='Nothing arrived yet'>
-            Send a test to the local endpoint. A restart of the server clears this list.
+          <Nothing title='Nothing received since the server started'>
+            Send a test to the local endpoint. A restart clears this list.
           </Nothing>
         )}
     </Section>
@@ -407,20 +414,23 @@ function LocalReceiver(
 }
 
 function WebhooksPage(props: WebhooksProps) {
-  const { permitted, canManage, endpoints, localSink, revealedSecret, error, locale } = props;
-  if (!permitted) return <PermissionDenied title='Webhooks' permission='webhooks.read' />;
+  const { account, permitted, canManage, endpoints, localSink, revealedSecret, error, locale } =
+    props;
+  if (!permitted) {
+    return <PermissionDenied title='Webhooks' permission='webhooks.read' account={account} />;
+  }
   return (
     <section class='finance-page'>
       <PageHeader
         class='finance-heading'
         title='Webhooks'
-        description='Other systems receive a signed message when a record changes.'
+        description='Send signed events to other systems when a record changes.'
         actions={canManage && (
           <SidePanel
             id='new-endpoint'
             label='Add endpoint'
             title='Add an endpoint'
-            text='The app creates the signing secret. You can show it after saving.'
+            text='A signing secret is created for it. You can show the secret after saving.'
             submit='Add endpoint'
           >
             <EndpointForm />
@@ -428,18 +438,13 @@ function WebhooksPage(props: WebhooksProps) {
         )}
       />
       {error && <Alert variant='destructive' title='The request was refused'>{error}</Alert>}
-      {revealedSecret && (
-        <InlineNotice variant='info' title='The signing secret is visible on this page'>
-          Copy it to the receiver. It is hidden again when you leave the page.
-        </InlineNotice>
-      )}
       {!endpoints
         ? <NotLoaded title='The endpoints could not be loaded' />
         : endpoints.length === 0
         ? (
           <Card class='finance-section'>
-            <Nothing title='No endpoint yet'>
-              Add the address of a system that needs the events.
+            <Nothing title='No endpoints yet'>
+              Add the address of a system that should receive events.
             </Nothing>
           </Card>
         )
@@ -470,6 +475,7 @@ export const webhooksPage = definePage().withRoute(appRoutes.webhooks)
       } | undefined) ?? {};
       if (!hasPermission(account, 'webhooks.read')) {
         return {
+          account,
           permitted: false,
           canManage,
           endpoints: [],
@@ -485,6 +491,7 @@ export const webhooksPage = definePage().withRoute(appRoutes.webhooks)
         loadLocalWebhookSink(ctx.req),
       ]);
       return {
+        account,
         permitted: true,
         canManage,
         endpoints: endpointsRes.state === 'ready' ? endpointsRes.data.data : undefined,

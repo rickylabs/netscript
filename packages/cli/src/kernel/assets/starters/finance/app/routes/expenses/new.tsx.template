@@ -22,7 +22,9 @@ function NewExpensePage(
   { account, values, error }: NewExpenseData & { readonly account?: Account },
 ) {
   if (!hasPermission(account, 'expenses.submit')) {
-    return <PermissionDenied title='Submit expense' permission='expenses.submit' />;
+    return (
+      <PermissionDenied title='Submit expense' permission='expenses.submit' account={account} />
+    );
   }
   const currency = values.currency ?? account?.reportingCurrency ?? 'USD';
   const today = new Date().toISOString().slice(0, 10);
@@ -32,20 +34,28 @@ function NewExpensePage(
         class='finance-heading'
         breadcrumb={<BackLink href={appRoutes.expenses.href()}>All expenses</BackLink>}
         title='Submit expense'
-        description='Somebody else approves it. After that, it can be paid out.'
+        description='Someone else has to approve it before it is paid.'
       />
       {error && <Alert variant='destructive' title='The expense was not submitted'>{error}</Alert>}
       <form method='post' class='finance-form' f-client-nav={false}>
         <Card class='finance-section'>
-          <div class='finance-fields' data-first='true'>
+          <div class='finance-fields' data-first='true' data-columns='4'>
             <TextField
               name='title'
-              label='What was it for?'
+              label='Description'
               required
               maxLength={160}
               placeholder='Train to the client workshop'
               value={values.title}
-              fieldClass='finance-wide'
+              fieldClass='finance-most'
+            />
+            <TextField
+              name='incurredOn'
+              label='Expense date'
+              type='date'
+              required
+              max={today}
+              value={values.incurredOn ?? today}
             />
             <TextField
               name='merchant'
@@ -76,21 +86,13 @@ function NewExpensePage(
                 .map((code) => ({ value: code, label: code }))}
               value={currency}
             />
-            <TextField
-              name='incurredOn'
-              label='Date on the receipt'
-              type='date'
-              required
-              max={today}
-              value={values.incurredOn ?? today}
-            />
             <div class='finance-wide'>
               <TextAreaField
                 name='notes'
                 label='Note for the approver'
                 maxLength={500}
                 rows={3}
-                placeholder='The project, the people or the receipt number'
+                placeholder='The project, the people or the reason'
                 value={values.notes}
               />
             </div>

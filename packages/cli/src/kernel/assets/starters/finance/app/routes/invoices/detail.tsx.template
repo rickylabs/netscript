@@ -17,6 +17,8 @@ import { dateText, localeOf } from '@app/lib/format.ts';
 import { textOf } from '@app/lib/forms.ts';
 import {
   formatMoney,
+  PAID_LATER,
+  paidAtOf,
   parseDecimalInputToCents,
   PAYMENT_METHODS,
   statusLabel,
@@ -40,6 +42,9 @@ interface InvoiceDetailProps {
   readonly error?: string;
   readonly locale: string;
 }
+
+/** Today in UTC, as the value of a date field. */
+const today = () => new Date().toISOString().slice(0, 10);
 
 /** The invoice on paper: who, when, what and how much. */
 function Paper(
@@ -140,24 +145,34 @@ function PaymentForm({ invoice }: { readonly invoice: InvoiceDetail }) {
         required
         value={(invoice.balanceCents / 100).toFixed(2)}
       />
+      <TextField
+        name='paidOn'
+        id='paidOn'
+        label='Received on'
+        type='date'
+        required
+        value={today()}
+        max={today()}
+      />
       <SelectField name='method' label='Method' options={PAYMENT_METHODS} />
       <TextField
         name='reference'
         label='Reference'
         required
         maxLength={120}
-        placeholder='Number on the bank statement'
+        placeholder='From the bank statement'
       />
       <Button type='submit'>Record payment</Button>
     </form>
   );
 }
 
-/** What the invoice still brings in, and the form for the next payment. */
+/** What the invoice still brings in, and the next step of the signed-in person. */
 function Balance(
-  { invoice, canPay, locale }: {
+  { invoice, canPay, canWrite, locale }: {
     readonly invoice: InvoiceDetail;
     readonly canPay: boolean;
+    readonly canWrite: boolean;
     readonly locale: string;
   },
 ) {
@@ -167,11 +182,7 @@ function Balance(
     <Card class='finance-section'>
       <div class='finance-balance'>
         <span>
-          {status === 'void'
-            ? 'Void, nothing is owed'
-            : status === 'draft'
-            ? 'To invoice'
-            : 'Open balance'}
+          {status === 'void' ? 'Nothing owed' : status === 'draft' ? 'Draft total' : 'Open balance'}
         </span>
         <strong>
           <Amount
@@ -194,10 +205,33 @@ function Balance(
           </>
         )}
       </div>
+      {status === 'draft' && canWrite && (
+        <div class='finance-section__body'>
+          <p class='finance-quiet'>
+            The customer owes the amount as soon as you issue the invoice.
+          </p>
+          <form method='post' class='finance-form' f-client-nav={false}>
+            <input type='hidden' name='action' value='issue' />
+            <Button type='submit'>Issue invoice</Button>
+          </form>
+        </div>
+      )}
       {open && canPay && (
         <div class='finance-section__body'>
           <h2>Record a payment</h2>
           <PaymentForm invoice={invoice} />
+        </div>
+      )}
+      {canWrite && (status === 'draft' || status === 'issued') && (
+        <div class='finance-section__body'>
+          <ConfirmAction
+            label='Void invoice'
+            title={`Void ${invoice.number}?`}
+            text='A void invoice cannot be issued or paid. Its number stays in the list.'
+            confirm='Void invoice'
+            values={{ action: 'void' }}
+            question={{ name: 'reason', label: 'Reason', maxLength: 300 }}
+          />
         </div>
       )}
     </Card>
@@ -206,7 +240,7 @@ function Balance(
 
 function InvoiceDetailPage({ account, state, invoice, error, locale }: InvoiceDetailProps) {
   if (!hasPermission(account, 'invoices.read')) {
-    return <PermissionDenied title='Invoice' permission='invoices.read' />;
+    return <PermissionDenied title='Invoice' permission='invoices.read' account={account} />;
   }
   const back = <BackLink href={appRoutes.invoices.href()}>All invoices</BackLink>;
   if (!invoice) {
@@ -225,8 +259,6 @@ function InvoiceDetailPage({ account, state, invoice, error, locale }: InvoiceDe
       </section>
     );
   }
-  const canWrite = hasPermission(account, 'invoices.write');
-  const canVoid = invoice.status === 'draft' || invoice.status === 'issued';
   return (
     <section class='finance-page'>
       <PageHeader
@@ -239,33 +271,24 @@ function InvoiceDetailPage({ account, state, invoice, error, locale }: InvoiceDe
           </span>
         }
         description={invoice.customerName}
-        actions={canWrite && canVoid && (
-          <>
-            <ConfirmAction
-              label='Void'
-              title={`Void ${invoice.number}?`}
-              text='A void invoice cannot be issued or paid again. Its number stays in the books.'
-              confirm='Void invoice'
-              values={{ action: 'void' }}
-              question={{ name: 'reason', label: 'Reason', maxLength: 300 }}
-            />
-            {invoice.status === 'draft' && (
-              <form method='post' f-client-nav={false}>
-                <input type='hidden' name='action' value='issue' />
-                <Button type='submit'>Issue invoice</Button>
-              </form>
-            )}
-          </>
-        )}
       />
-      {error && <Alert variant='destructive' title='Action refused'>{error}</Alert>}
+      {error && <Alert variant='destructive' title='The change was refused'>{error}</Alert>}
+      {/* The next step comes first in the document, so a phone shows it above the invoice. */}
       <DetailLayout class='finance-detail'>
+        <DetailLayout.Aside>
+          <Balance
+            invoice={invoice}
+            canPay={hasPermission(account, 'payments.write')}
+            canWrite={hasPermission(account, 'invoices.write')}
+            locale={locale}
+          />
+        </DetailLayout.Aside>
         <DetailLayout.Main>
           <Paper invoice={invoice} from={account?.organizationName ?? ''} locale={locale} />
           <Section title='Payments'>
             {invoice.payments.length === 0
               ? (
-                <Nothing title='No payment yet'>
+                <Nothing title='No payments yet'>
                   {invoice.status === 'draft'
                     ? 'Issue the invoice before you record a payment.'
                     : 'Payments for this invoice appear here.'}
@@ -315,13 +338,6 @@ function InvoiceDetailPage({ account, state, invoice, error, locale }: InvoiceDe
               )}
           </Section>
         </DetailLayout.Main>
-        <DetailLayout.Aside>
-          <Balance
-            invoice={invoice}
-            canPay={hasPermission(account, 'payments.write')}
-            locale={locale}
-          />
-        </DetailLayout.Aside>
       </DetailLayout>
     </section>
   );
@@ -365,6 +381,8 @@ export const invoiceDetailPage = definePage().withRoute(appRoutes.invoice)
       } else if (action === 'pay') {
         const amountCents = parseDecimalInputToCents(textOf(form, 'amount'));
         if (!amountCents) return { data: { error: 'Enter a valid positive payment amount.' } };
+        const paid = paidAtOf(textOf(form, 'paidOn'));
+        if (!paid) return { data: { error: PAID_LATER } };
         const method = PaymentMethodSchema.parse(textOf(form, 'method') || 'bank_transfer');
         await client.payments.record({
           direction: 'inbound',
@@ -372,6 +390,7 @@ export const invoiceDetailPage = definePage().withRoute(appRoutes.invoice)
           amountCents,
           method,
           reference: textOf(form, 'reference') || `PAY-${invoiceId}`,
+          ...paid,
         }, { context });
       }
       return redirect(appRoutes.invoice.href({ path: { invoice: String(invoiceId) } }));

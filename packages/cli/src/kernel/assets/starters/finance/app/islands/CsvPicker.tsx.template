@@ -2,7 +2,7 @@
 import { useState } from 'preact/hooks';
 import { Icon } from '@netscript/fresh-ui/primitives';
 import { Dropzone } from '@app/components/ui/dropzone.tsx';
-import { Button, IconButton, InlineNotice, Item } from '@app/components/ui/mod.ts';
+import { Button, Facts, IconButton, InlineNotice, Item } from '@app/components/ui/mod.ts';
 import { ToggleGroup } from '@app/components/ui/toggle-group.tsx';
 
 export interface CsvKind {
@@ -28,6 +28,19 @@ const columnsOf = (text: string) =>
     name.trim().replace(/^"|"$/g, '').toLowerCase().replace(/\s+/g, '_')
   );
 
+/** The first row below the names of the columns. It shows whether the file is read as expected. */
+function firstRowOf(text: string): Readonly<Record<string, string>> | undefined {
+  const row = /^[^\n]*\n((?:"[^"]*"|[^"\n])+)/.exec(text.replace(/^\uFEFF/, ''))?.[1];
+  if (!row) return undefined;
+  const values = row.match(/(?:^|,)(?:"(?:[^"]|"")*"|[^,]*)/g) ?? [];
+  return Object.fromEntries(
+    columnsOf(text).map((name, index) => [
+      name,
+      (values[index] ?? '').replace(/^,/, '').trim().replace(/^"|"$/g, '').replaceAll('""', '"'),
+    ]),
+  );
+}
+
 export default function CsvPicker({ kinds, maxBytes }: CsvPickerProps) {
   const [value, setValue] = useState(kinds[0]?.value);
   const [file, setFile] = useState<{ readonly name: string; readonly text: string }>();
@@ -37,6 +50,7 @@ export default function CsvPicker({ kinds, maxBytes }: CsvPickerProps) {
 
   const missing = file ? kind.columns.filter((name) => !columnsOf(file.text).includes(name)) : [];
   const rows = file ? Math.max(0, rowsOf(file.text)) : 0;
+  const first = file && missing.length === 0 ? firstRowOf(file.text) : undefined;
 
   async function take(chosen: File) {
     if (chosen.size > maxBytes) {
@@ -98,16 +112,35 @@ export default function CsvPicker({ kinds, maxBytes }: CsvPickerProps) {
           Add {missing.join(', ')} to the first line of the file.
         </InlineNotice>
       )}
-      <p class='finance-columns'>
-        <span>Every file needs</span>
-        {kind.columns.map((name) => <code key={name}>{name}</code>)}
-      </p>
-      {kind.optional.length > 0 && (
-        <p class='finance-columns'>
-          <span>Optional columns</span>
-          {kind.optional.map((name) => <code key={name}>{name}</code>)}
-        </p>
-      )}
+      {first
+        ? (
+          <div class='finance-first'>
+            <h3>First row of the file</h3>
+            <Facts align='start' divided={false}>
+              {[...kind.columns, ...kind.optional]
+                .filter((name) => name in first)
+                .map((name) => (
+                  <Facts.Row key={name} label={<code>{name}</code>}>
+                    {first[name] || 'Empty'}
+                  </Facts.Row>
+                ))}
+            </Facts>
+          </div>
+        )
+        : (
+          <>
+            <p class='finance-columns'>
+              <span>Required columns</span>
+              {kind.columns.map((name) => <code key={name}>{name}</code>)}
+            </p>
+            {kind.optional.length > 0 && (
+              <p class='finance-columns'>
+                <span>Optional columns</span>
+                {kind.optional.map((name) => <code key={name}>{name}</code>)}
+              </p>
+            )}
+          </>
+        )}
       <div class='finance-submit'>
         {file
           ? (

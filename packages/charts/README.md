@@ -125,6 +125,27 @@ export function Members(props: { sources: Source[]; teams: Team[]; steps: Step[]
 }
 ```
 
+The colors of `Share` follow the order of the rows. `tone` gives a part its own color, so that a
+category keeps it when another one becomes the largest:
+
+```tsx
+import { Share } from '@netscript/charts/share';
+
+const TONES = { Software: 1, Travel: 2, Office: 3 } as const;
+
+export function Spending({ rows }: { rows: { category: keyof typeof TONES; amount: number }[] }) {
+  return (
+    <Share
+      title='Spending by category'
+      data={rows}
+      name='category'
+      value='amount'
+      tone={(row) => TONES[row.category]}
+    />
+  );
+}
+```
+
 `Goal` shows one value against its goal. `Trend` is a small drawing beside a number, and it has no
 heading and no table:
 

@@ -128,6 +128,9 @@ export const columns = (): ChartContent[] => [
   <Share {...rows} value={(row) => row.team} />,
   // @ts-expect-error The question has no such form.
   <Share {...rows} form='pie' />,
+  <Share {...rows} tone={(row) => row.team === 'Support' ? 1 : 'quiet'} />,
+  // @ts-expect-error The theme has eight colors.
+  <Share {...rows} tone={() => 9} />,
   // @ts-expect-error A yes or a no is not a value.
   <Ranking {...rows} value='open' />,
   // @ts-expect-error A name is not an earlier value.

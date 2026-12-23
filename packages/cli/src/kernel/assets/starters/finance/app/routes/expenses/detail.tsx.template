@@ -16,7 +16,13 @@ import { explain, idOf, read, redirect, refuseForeign } from '@app/lib/calls.ts'
 import { financeClient } from '@app/lib/finance.ts';
 import { dateText, localeOf, shortTimeText } from '@app/lib/format.ts';
 import { textOf } from '@app/lib/forms.ts';
-import { formatMoney, PAYMENT_METHODS, statusLabel } from '@app/lib/money-format.ts';
+import {
+  formatMoney,
+  PAID_LATER,
+  paidAtOf,
+  PAYMENT_METHODS,
+  statusLabel,
+} from '@app/lib/money-format.ts';
 import { appRoutes } from '@app/router.ts';
 import { definePage } from '@app/utils.ts';
 import {
@@ -36,6 +42,9 @@ interface ExpenseDetailProps {
   readonly error?: string;
   readonly locale: string;
 }
+
+/** Today in UTC, as the value of a date field. */
+const today = () => new Date().toISOString().slice(0, 10);
 
 const isOpen = ({ status }: ExpenseDetail) =>
   status === 'submitted' || status === 'awaiting_approval';
@@ -62,7 +71,7 @@ function stepsOf(expense: ExpenseDetail, locale: string): StepperStep[] {
       title: status === 'rejected' ? 'Rejected' : isOpen(expense) ? 'Decision' : 'Approved',
       description: expense.decidedByName && expense.decidedAt
         ? byAndWhen(expense.decidedByName, expense.decidedAt, locale)
-        : 'Waiting for an approver',
+        : 'Not decided yet',
       status: status === 'rejected' ? 'error' : isOpen(expense) ? 'current' : 'complete',
     },
     {
@@ -74,7 +83,7 @@ function stepsOf(expense: ExpenseDetail, locale: string): StepperStep[] {
         ? 'Ready to pay'
         : status === 'rejected'
         ? 'Not paid'
-        : 'After the approval',
+        : 'After approval',
       status: status === 'paid' ? 'complete' : status === 'approved' ? 'current' : 'upcoming',
     },
   ];
@@ -94,10 +103,13 @@ function NextStep(
         <strong>
           <Amount cents={amountCents} currency={currency} locale={locale} />
         </strong>
+        <small>
+          {expense.category}, submitted by {expense.submittedByName}
+        </small>
       </div>
       {isOpen(expense) && own && (
         <div class='finance-section__body'>
-          <InlineNotice variant='info' role='note' title='Another person decides'>
+          <InlineNotice variant='info' role='note' title='Someone else must approve this'>
             You submitted this expense, so another approver must review it.
           </InlineNotice>
         </div>
@@ -111,14 +123,14 @@ function NextStep(
               name='note'
               label='Note (optional)'
               maxLength={300}
-              placeholder='Receipt checked against the budget'
+              placeholder='Within the travel budget'
             />
             <Button type='submit' name='decision' value='approved'>Approve expense</Button>
           </form>
           <ConfirmAction
             label='Reject expense'
             title={`Reject ${expense.title}?`}
-            text={`${expense.submittedByName} sees the reason. A rejected expense cannot be paid.`}
+            text={`${expense.submittedByName} sees the reason. A rejected expense is not paid.`}
             confirm='Reject expense'
             values={{ action: 'decide', decision: 'rejected' }}
             question={{ name: 'note', label: 'Reason', maxLength: 300 }}
@@ -131,6 +143,15 @@ function NextStep(
           <form method='post' class='finance-form' f-client-nav={false}>
             <input type='hidden' name='action' value='pay' />
             <input type='hidden' name='amountCents' value={String(amountCents)} />
+            <TextField
+              name='paidOn'
+              id='paidOn'
+              label='Paid on'
+              type='date'
+              required
+              value={today()}
+              max={today()}
+            />
             <SelectField name='method' label='Method' options={PAYMENT_METHODS} />
             <TextField
               name='reference'
@@ -150,7 +171,7 @@ function NextStep(
 /** The steps in the words of the page. The service stores them as codes. */
 const STEPS: Readonly<Record<string, string>> = {
   submitted: 'Submitted for approval',
-  awaiting_approval: 'Approvers were asked to decide',
+  awaiting_approval: 'Sent to the approvers',
   decision: 'Decision recorded',
   saga_completed: 'Approval completed',
 };
@@ -158,7 +179,7 @@ const STEPS: Readonly<Record<string, string>> = {
 function ExpenseDetailPage(props: ExpenseDetailProps) {
   const { account, state, expense, error, locale } = props;
   if (!hasPermission(account, 'expenses.read')) {
-    return <PermissionDenied title='Expense' permission='expenses.read' />;
+    return <PermissionDenied title='Expense' permission='expenses.read' account={account} />;
   }
   const back = <BackLink href={appRoutes.expenses.href()}>All expenses</BackLink>;
   if (!expense) {
@@ -190,8 +211,12 @@ function ExpenseDetailPage(props: ExpenseDetailProps) {
         }
         description={`${expense.merchant}, ${dateText(expense.incurredOn, locale)}`}
       />
-      {error && <Alert variant='destructive' title='Action refused'>{error}</Alert>}
+      {error && <Alert variant='destructive' title='The change was refused'>{error}</Alert>}
+      {/* The next step comes first in the document, so a phone shows it above the details. */}
       <DetailLayout class='finance-detail'>
+        <DetailLayout.Aside>
+          <NextStep {...props} expense={expense} />
+        </DetailLayout.Aside>
         <DetailLayout.Main>
           <Card class='finance-steps'>
             <Stepper aria-label='Approval of the expense' steps={stepsOf(expense, locale)} />
@@ -204,13 +229,13 @@ function ExpenseDetailPage(props: ExpenseDetailProps) {
                 </Facts.Row>
                 <Facts.Row label='Merchant'>{expense.merchant}</Facts.Row>
                 <Facts.Row label='Category'>{expense.category}</Facts.Row>
-                <Facts.Row label='Date on the receipt'>
+                <Facts.Row label='Expense date'>
                   {dateText(expense.incurredOn, locale)}
                 </Facts.Row>
                 {expense.notes && <Facts.Row label='Note'>{expense.notes}</Facts.Row>}
                 {expense.decisionNote && (
                   <Facts.Row
-                    label={expense.status === 'rejected' ? 'Reason' : 'Note of the approver'}
+                    label={expense.status === 'rejected' ? 'Reason' : 'Approver’s note'}
                   >
                     {expense.decisionNote}
                   </Facts.Row>
@@ -246,9 +271,6 @@ function ExpenseDetailPage(props: ExpenseDetailProps) {
             </Item.Group>
           </Section>
         </DetailLayout.Main>
-        <DetailLayout.Aside>
-          <NextStep {...props} expense={expense} />
-        </DetailLayout.Aside>
       </DetailLayout>
     </section>
   );
@@ -292,6 +314,8 @@ export const expenseDetailPage = definePage().withRoute(appRoutes.expense)
         );
       } else if (action === 'pay') {
         const amountCents = Number(textOf(form, 'amountCents'));
+        const paid = paidAtOf(textOf(form, 'paidOn'));
+        if (!paid) return { data: { error: PAID_LATER } };
         const method = PaymentMethodSchema.parse(textOf(form, 'method') || 'wire');
         await client.payments.record({
           direction: 'outbound',
@@ -299,6 +323,7 @@ export const expenseDetailPage = definePage().withRoute(appRoutes.expense)
           amountCents,
           method,
           reference: textOf(form, 'reference') || `PAY-EXP-${expenseId}`,
+          ...paid,
         }, { context });
       }
       return redirect(appRoutes.expense.href({ path: { expense: String(expenseId) } }));

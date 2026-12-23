@@ -114,6 +114,7 @@ const appFiles: readonly (readonly [string, TemplateKey])[] = [
   ['islands/CopyButton.tsx', TEMPLATE_KEYS.financeCopyButtonIsland],
   ['islands/CodeEntry.tsx', TEMPLATE_KEYS.financeCodeEntryIsland],
   ['islands/SignInMethods.tsx', TEMPLATE_KEYS.financeSignInMethodsIsland],
+  ['islands/RoleList.tsx', TEMPLATE_KEYS.financeRoleListIsland],
   ['islands/OverviewCharts.tsx', TEMPLATE_KEYS.financeOverviewChartsIsland],
   ['routes/(_components)/text-field.tsx', TEMPLATE_KEYS.starterTextField],
   ['routes/(_components)/sign-in-frame.tsx', TEMPLATE_KEYS.financeSignInFrame],

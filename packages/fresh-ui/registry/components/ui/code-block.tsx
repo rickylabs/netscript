@@ -64,6 +64,8 @@ export interface CodeBlockProps extends
   footer?: boolean;
   footerContent?: ComponentChildren;
   scrollbar?: boolean;
+  /** Wraps a long line inside the block, for a value that somebody has to see in full. */
+  wrap?: boolean;
   value?: string;
   defaultValue?: string;
   onValueChange?: (value: string) => void;
@@ -211,6 +213,7 @@ function CodeBlockRoot({
   footer = false,
   footerContent,
   scrollbar = true,
+  wrap = false,
   value,
   defaultValue,
   onValueChange,
@@ -371,6 +374,7 @@ function CodeBlockRoot({
       data-header={tabbed ? 'tabs' : chrome ? 'title' : 'none'}
       data-state={copied ? 'copied' : 'rest'}
       data-scrollbar={String(scrollbar)}
+      data-wrap={wrap ? 'true' : undefined}
     >
       {tabbed && active
         ? (

@@ -1,38 +1,99 @@
-/** The rows of the cash flow chart. */
-import type { OverviewReport } from '../../../contracts/versions/v1/finance.contract.ts';
+/** The rows of the charts on the overview. */
+import type { Invoice, OverviewReport } from '../../../contracts/versions/v1/finance.contract.ts';
 
-const MOST_ROWS = 15;
+const MOST_BARS = 15;
 const DAY = 86_400_000;
 
-export interface CashflowRow {
-  readonly date: Date;
+/** What came in and what was invoiced during a few days. */
+export interface CashflowPart {
+  /** The first day. */
+  readonly from: Date;
+  /** The last day. */
+  readonly to: Date;
   readonly invoiced: number;
   readonly collected: number;
-  /** Everything since the start of the period. */
-  readonly invoicedTotal: number;
-  readonly collectedTotal: number;
 }
 
-/** Join neighboring parts of the period until at most 15 remain, and add the running totals. */
-export function cashflowRows(
-  series: OverviewReport['cashflowSeries'],
-): { readonly rows: readonly CashflowRow[]; readonly days: number } {
-  const size = Math.max(1, Math.ceil(series.length / MOST_ROWS));
-  const dates = series.map(({ bucket }) => new Date(`${bucket}T00:00:00Z`));
-  const step = dates.length > 1 ? Math.round((Number(dates[1]) - Number(dates[0])) / DAY) : 1;
-  const rows: CashflowRow[] = [];
+/** Everything since the start of the period, at the end of a day. */
+export interface CashflowTotal {
+  readonly day: Date;
+  readonly invoiced: number;
+  readonly collected: number;
+}
+
+type Series = OverviewReport['cashflowSeries'];
+
+const dayOf = (text: string) => new Date(`${text.slice(0, 10)}T00:00:00Z`);
+
+/** Join neighboring parts of the period until at most 15 remain. */
+export function cashflowParts(series: Series, end: string): readonly CashflowPart[] {
+  const size = Math.max(1, Math.ceil(series.length / MOST_BARS));
+  const parts: CashflowPart[] = [];
   for (let start = 0; start < series.length; start += size) {
-    const part = series.slice(start, start + size);
-    const invoiced = part.reduce((sum, row) => sum + row.invoicedCents, 0) / 100;
-    const collected = part.reduce((sum, row) => sum + row.collectedCents, 0) / 100;
-    const last = rows.at(-1);
-    rows.push({
-      date: dates[start],
-      invoiced,
-      collected,
-      invoicedTotal: (last?.invoicedTotal ?? 0) + invoiced,
-      collectedTotal: (last?.collectedTotal ?? 0) + collected,
+    const rows = series.slice(start, start + size);
+    const next = series[start + size];
+    parts.push({
+      from: dayOf(series[start].bucket),
+      to: next ? new Date(dayOf(next.bucket).getTime() - DAY) : dayOf(end),
+      invoiced: rows.reduce((sum, row) => sum + row.invoicedCents, 0) / 100,
+      collected: rows.reduce((sum, row) => sum + row.collectedCents, 0) / 100,
     });
   }
-  return { rows, days: size * step };
+  return parts;
+}
+
+/** The running totals. The first row is zero, so both steps start on the axis. */
+export function cashflowTotals(series: Series, end: string): readonly CashflowTotal[] {
+  if (!series[0]) return [];
+  const totals: CashflowTotal[] = [{ day: dayOf(series[0].bucket), invoiced: 0, collected: 0 }];
+  series.forEach((row, index) => {
+    const last = totals[totals.length - 1];
+    totals.push({
+      day: dayOf(series[index + 1]?.bucket ?? end),
+      invoiced: last.invoiced + row.invoicedCents / 100,
+      collected: last.collected + row.collectedCents / 100,
+    });
+  });
+  return totals;
+}
+
+/** The open balances that are due in one week. */
+export interface DueWeek {
+  /** The Monday of the week. */
+  readonly from: Date;
+  /** The Sunday of the week. */
+  readonly to: Date;
+  readonly overdue: number | null;
+  readonly due: number | null;
+}
+
+const MOST_WEEKS = 12;
+
+/** Open balances by the week of their due date, without a gap between two weeks. */
+export function dueWeeks(
+  invoices: readonly Pick<Invoice, 'dueDate' | 'balanceCents' | 'isOverdue'>[],
+): readonly DueWeek[] {
+  const mondayOf = (text: string) => {
+    const day = dayOf(text);
+    return day.getTime() - ((day.getUTCDay() + 6) % 7) * DAY;
+  };
+  const mondays = invoices.map(({ dueDate }) => mondayOf(dueDate));
+  if (mondays.length === 0) return [];
+  const last = Math.max(...mondays);
+  // One very late invoice would leave no room for the others, so the first bar holds the rest.
+  const first = Math.max(Math.min(...mondays), last - (MOST_WEEKS - 1) * 7 * DAY);
+  return Array.from({ length: (last - first) / (7 * DAY) + 1 }, (_, index) => {
+    const monday = first + index * 7 * DAY;
+    const rows = invoices.filter((_, row) => Math.max(first, mondays[row]) === monday);
+    /** Nothing instead of zero, so an empty week has no number. */
+    const sum = (late: boolean) =>
+      rows.reduce((cents, row) => row.isOverdue === late ? cents + row.balanceCents : cents, 0) /
+        100 || null;
+    return {
+      from: new Date(monday),
+      to: new Date(monday + 6 * DAY),
+      overdue: sum(true),
+      due: sum(false),
+    };
+  });
 }

@@ -104,6 +104,26 @@ Deno.test('two rows with the same name stay two rows', () => {
   assertEquals(count(html(<Share {...SHARE} data={[sources[0], sources[0]]} />), '<li'), 2);
 });
 
+Deno.test('a part keeps its own color when the order of the parts changes', () => {
+  const tones = { Software: 2, Travel: 5 } as const;
+  const data = [{ name: 'Software', count: 9 }, { name: 'Travel', count: 4 }, {
+    name: 'Other',
+    count: 1,
+  }];
+  const tone = ({ name }: { name: string }) => tones[name as keyof typeof tones];
+  for (const rows of [data, [data[1], data[0], data[2]]]) {
+    const page = html(<Share {...SHARE} data={rows} tone={tone} />);
+    // The mark and the row of the list agree. A part without its own color takes the next one.
+    rows.forEach(({ name }, i) =>
+      assertEquals(
+        count(page, `data-i="${i}" data-tone="${tones[name as keyof typeof tones] ?? 3}"`),
+        2,
+        name,
+      )
+    );
+  }
+});
+
 Deno.test('a chart without a value is empty, and a chart of zeros is not', () => {
   const statusOf = (page: string) => /data-status="(\w+)"/.exec(page)?.[1];
   const none: Part[] = sources.map((row) => ({ ...row, count: null }));

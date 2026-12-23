@@ -16,11 +16,15 @@ export function Amount(
     readonly tone?: 'success' | 'destructive' | 'muted';
   },
 ) {
-  const parts = new Intl.NumberFormat(locale, {
+  const signed = new Intl.NumberFormat(locale, {
     style: 'currency',
     currency,
     signDisplay: sign ? 'exceptZero' : 'auto',
   }).formatToParts(cents / 100);
+  // A minus sign is as wide as a plus sign. A hyphen is shorter and hangs lower.
+  const parts = signed.map((part) =>
+    part.type === 'minusSign' ? { ...part, value: '\u2212' } : part
+  );
   const split = parts.findIndex(({ type }) => type === 'decimal');
   const text = (list: typeof parts) => list.map(({ value }) => value).join('');
   return (
@@ -76,6 +80,7 @@ export function Section(
     readonly children: Renderable;
     readonly class?: string;
     readonly id?: string;
+    readonly 'data-span'?: string;
   },
 ) {
   return (

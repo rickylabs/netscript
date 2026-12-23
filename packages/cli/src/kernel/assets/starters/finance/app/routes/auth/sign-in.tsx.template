@@ -12,6 +12,7 @@ const SAMPLES = {
   password: 'acme-demo-2026',
   accounts: [
     { role: 'Owner', email: 'owner@example.com' },
+    { role: 'Controller', email: 'controller@acme.example' },
     { role: 'Approver', email: 'approver@acme.example' },
     { role: 'Bookkeeper', email: 'clerk@acme.example' },
     { role: 'Auditor', email: 'auditor@acme.example' },
@@ -24,7 +25,7 @@ function LocalInbox() {
     <InlineNotice
       variant='neutral'
       icon={false}
-      title='The email stays on this computer'
+      title='The email is in the local inbox'
       actions={
         <Button
           type='link'
@@ -33,21 +34,36 @@ function LocalInbox() {
           href={appRoutes.inbox.href()}
           target='_blank'
         >
-          Open the inbox
+          Open inbox
         </Button>
       }
     >
-      The development server does not send it.
+      The development server keeps it on this computer.
     </InlineNotice>
   );
 }
 
-/** Forgets the address and starts again. */
-function StartAgain({ children }: { readonly children: string }) {
+/** A second email to the same address, or another way to sign in. */
+function OtherWays(
+  { intent, email, again }: {
+    readonly intent: 'code' | 'magic';
+    readonly email: string;
+    readonly again: string;
+  },
+) {
   return (
-    <form method='post' f-client-nav={false}>
-      <Button type='submit' variant='outline' name='restart' value='yes'>{children}</Button>
-    </form>
+    <div class='finance-ways'>
+      <form method='post' f-client-nav={false}>
+        <input type='hidden' name='intent' value={intent} />
+        <input type='hidden' name='email' value={email} />
+        <Button type='submit' variant='outline'>{again}</Button>
+      </form>
+      <form method='post' f-client-nav={false}>
+        <Button type='submit' variant='ghost' name='restart' value='yes'>
+          Use another way to sign in
+        </Button>
+      </form>
+    </div>
   );
 }
 
@@ -58,13 +74,13 @@ function SignInPage({ view, local }: { readonly view: SignInView; readonly local
         title='Enter your code'
         text={
           <>
-            We sent 6 digits to <strong>{view.email}</strong>. They are valid for 10 minutes.
+            We sent a 6-digit code to <strong>{view.email}</strong>. It expires in 10 minutes.
           </>
         }
         below={local && <LocalInbox />}
       >
         <CodeEntry email={view.email} error={view.error} />
-        <StartAgain>Use another way to sign in</StartAgain>
+        <OtherWays intent='code' email={view.email} again='Send a new code' />
       </SignInFrame>
     );
   }
@@ -74,12 +90,13 @@ function SignInPage({ view, local }: { readonly view: SignInView; readonly local
         title='Check your email'
         text={
           <>
-            We sent a link to <strong>{view.email}</strong>. It works once.
+            We sent a sign-in link to{' '}
+            <strong>{view.email}</strong>. It works once and expires in 10 minutes.
           </>
         }
         below={local && <LocalInbox />}
       >
-        <StartAgain>Use another way to sign in</StartAgain>
+        <OtherWays intent='magic' email={view.email} again='Send a new link' />
       </SignInFrame>
     );
   }

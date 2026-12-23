@@ -5,8 +5,8 @@ import type { Renderable } from '@app/lib/public-types.ts';
 
 interface SidePanelProps {
   readonly id: string;
-  /** The text of the button that opens the panel. */
-  readonly label: string;
+  /** The text of the button that opens the panel. Without it, the page has its own button. */
+  readonly label?: string;
   readonly title: string;
   readonly text?: string;
   /** The text of the button that sends the form `<id>-form` inside the panel. */
@@ -23,9 +23,11 @@ export function SidePanel(
 ) {
   return (
     <>
-      <Button type='button' variant={variant} size={size} commandfor={id} command='show-modal'>
-        {label}
-      </Button>
+      {label && (
+        <Button type='button' variant={variant} size={size} commandfor={id} command='show-modal'>
+          {label}
+        </Button>
+      )}
       <dialog
         id={id}
         class='finance-panel'

@@ -18,6 +18,7 @@ import { statusLabel } from '@app/lib/money-format.ts';
 import { appRoutes } from '@app/router.ts';
 import { definePage } from '@app/utils.ts';
 import {
+  type Account,
   type ExportJob,
   type ExportKind,
   ExportKindSchema,
@@ -61,13 +62,14 @@ const EXPORT_TEXT: Readonly<Record<ExportKind, string>> = {
   invoices: 'Invoices',
   expenses: 'Expenses',
   payments: 'Payments',
-  audit_logs: 'Audit log, latest 1,000 entries',
+  audit_logs: 'Audit log (latest 1,000)',
 };
 
 const busy = ({ status }: { readonly status: string }) =>
   status === 'queued' || status === 'running';
 
 interface ImportsProps {
+  readonly account?: Account;
   readonly permitted: boolean;
   readonly allowedImportKinds: readonly ImportKind[];
   readonly allowedExportKinds: readonly ExportKind[];
@@ -89,7 +91,7 @@ function ExportRow(
     readonly locale: string;
   },
 ) {
-  const state = !job ? 'No file yet' : job.status === 'completed'
+  const state = !job ? 'Not exported yet' : job.status === 'completed'
     ? (
       <>
         {job.rowCount} {job.rowCount === 1 ? 'row' : 'rows'},{' '}
@@ -98,7 +100,7 @@ function ExportRow(
     )
     : job.status === 'failed'
     ? job.errorMessage ?? 'The last export failed'
-    : 'The worker is writing the file';
+    : 'Preparing the file';
   return (
     <Item
       title={EXPORT_TEXT[kind]}
@@ -152,7 +154,7 @@ function History(
         captionHidden
         rows={list.rows}
         getRowKey={(batch) => batch.id}
-        emptyState={<Nothing title='No import yet'>Imported files appear here.</Nothing>}
+        emptyState={<Nothing title='No imports yet'>Imported files appear here.</Nothing>}
         columns={[
           {
             key: 'file',
@@ -167,25 +169,32 @@ function History(
                 >
                   {batch.fileName}
                 </a>
-                <small>{statusLabel(batch.kind)}</small>
+                <small>{statusLabel(batch.kind)}, by {batch.createdByName}</small>
+                <small class='finance-narrow'>
+                  {batch.importedCount} imported, {batch.rejectedCount} rejected
+                </small>
               </span>
             ),
           },
           {
             key: 'rows',
             compact: 'hidden',
-            label: 'Rows read',
-            cell: (batch) => (
-              <span class='finance-progress'>
-                <Progress
-                  size='sm'
-                  value={batch.processedRows}
-                  max={Math.max(1, batch.totalRows)}
-                  label={`Rows read of ${batch.fileName}`}
-                />
-                <small>{batch.processedRows} of {batch.totalRows}</small>
-              </span>
-            ),
+            label: 'Rows',
+            align: 'end',
+            cell: (batch) =>
+              busy(batch)
+                ? (
+                  <span class='finance-progress'>
+                    <Progress
+                      size='sm'
+                      value={batch.processedRows}
+                      max={Math.max(1, batch.totalRows)}
+                      label={`Rows read of ${batch.fileName}`}
+                    />
+                    <small>{batch.processedRows} of {batch.totalRows}</small>
+                  </span>
+                )
+                : batch.totalRows,
           },
           {
             key: 'stored',
@@ -206,12 +215,6 @@ function History(
             compact: 'end',
             label: 'Status',
             cell: (batch) => <Status value={batch.status} />,
-          },
-          {
-            key: 'by',
-            compact: 'hidden',
-            label: 'Started by',
-            cell: (batch) => batch.createdByName,
           },
           {
             key: 'date',
@@ -235,6 +238,7 @@ function History(
 
 function ImportsPage(
   {
+    account,
     permitted,
     allowedImportKinds,
     allowedExportKinds,
@@ -247,7 +251,9 @@ function ImportsPage(
     locale,
   }: ImportsProps,
 ) {
-  if (!permitted) return <PermissionDenied title='Imports' permission='imports.read' />;
+  if (!permitted) {
+    return <PermissionDenied title='Imports' permission='imports.read' account={account} />;
+  }
   const importing = allowedImportKinds.length > 0;
   const exporting = canExport && allowedExportKinds.length > 0;
   return (
@@ -255,7 +261,7 @@ function ImportsPage(
       <PageHeader
         class='finance-heading'
         title='Imports and exports'
-        description='A worker reads each file row by row. A record that is already stored is not stored again.'
+        description='Files are read in the background. Records that already exist are skipped.'
       />
       {error && <Alert variant='destructive' title='The request was refused'>{error}</Alert>}
       {(batches?.some(busy) || exports?.some(busy)) && <ReloadSoon />}
@@ -274,7 +280,7 @@ function ImportsPage(
           {exporting && (
             <Section
               title='Export to CSV'
-              text='Cells that start like a formula are stored as text.'
+              text='Cells that look like formulas are exported as text.'
               data-span='5'
             >
               {exports
@@ -331,6 +337,7 @@ export const importsPage = definePage().withRoute(appRoutes.imports)
 
       if (!canReadImports && !canExport) {
         return {
+          account,
           permitted: false,
           allowedImportKinds: [],
           allowedExportKinds: [],
@@ -353,6 +360,7 @@ export const importsPage = definePage().withRoute(appRoutes.imports)
           : Promise.resolve({ state: 'ready' as const, data: { data: [] as ExportJob[] } }),
       ]);
       return {
+        account,
         permitted: true,
         allowedImportKinds,
         allowedExportKinds,

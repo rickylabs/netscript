@@ -2,7 +2,7 @@
 import { createNetscriptBetterAuth } from '@netscript/auth-better-auth';
 import { count, eq } from 'drizzle-orm';
 import { SEEDED_ROLE_PERMISSIONS } from '../../../services/finance/src/domain/permissions.ts';
-import { formatCentsPlain } from '../../../services/finance/src/domain/money.ts';
+import { formatCentsPlain, formatCentsText } from '../../../services/finance/src/domain/money.ts';
 import { LOCAL_DEMO_WEBHOOK_URL } from '../../../services/finance/src/domain/webhook-url.ts';
 import {
   appSchema,
@@ -88,11 +88,11 @@ const ROLE_DEFS = [
 ] as const;
 
 const SEED_USERS = [
-  { key: 'owner', name: 'Nora Lind', email: 'owner@example.com', roleSlug: 'owner' },
-  { key: 'controller', name: 'Martin Keller', email: 'controller@acme.example', roleSlug: 'controller' },
-  { key: 'approver', name: 'Sora Sato', email: 'approver@acme.example', roleSlug: 'approver' },
-  { key: 'clerk', name: 'Tomas Berg', email: 'clerk@acme.example', roleSlug: 'bookkeeper' },
-  { key: 'auditor', name: 'Klara Holm', email: 'auditor@acme.example', roleSlug: 'auditor' },
+  { key: 'owner', name: 'Nora Lind', email: 'owner@example.com', roleSlug: 'owner', joinedDaysAgo: 181 },
+  { key: 'controller', name: 'Martin Keller', email: 'controller@acme.example', roleSlug: 'controller', joinedDaysAgo: 179 },
+  { key: 'approver', name: 'Sora Sato', email: 'approver@acme.example', roleSlug: 'approver', joinedDaysAgo: 152 },
+  { key: 'clerk', name: 'Tomas Berg', email: 'clerk@acme.example', roleSlug: 'bookkeeper', joinedDaysAgo: 179 },
+  { key: 'auditor', name: 'Klara Holm', email: 'auditor@acme.example', roleSlug: 'auditor', joinedDaysAgo: 96 },
 ] as const;
 
 const PAYMENT_TERM_DAYS = 30;
@@ -195,6 +195,13 @@ const EXPENSES: readonly ExpenseSpec[] = [
 
 function utcDayOffset(now: Date, offsetDays: number): string {
   return new Date(now.getTime() + offsetDays * DAY_MS).toISOString().slice(0, 10);
+}
+
+/** A moment between 8 and 17 o'clock on an earlier day. Another order gives another time. */
+function officeTime(now: Date, daysAgo: number, order: number): Date {
+  const moment = new Date(now.getTime() - daysAgo * DAY_MS);
+  moment.setUTCHours(8 + (order * 5) % 9, (order * 37) % 60, (order * 13) % 60, 0);
+  return moment;
 }
 
 /** Seed Acme finance data idempotently. Never modifies existing audit entries. */
@@ -359,7 +366,12 @@ export async function runSeed(options: SeedRunOptions = {}): Promise<SeedRunResu
       const roleId = roleIds.get(user.roleSlug)!;
       await handle.spaces.app.execute(async (d) => {
         const res = await d.insert(appSchema.teamMembers)
-          .values({ userId: userId!, roleId, joinedAt: now, updatedAt: now })
+          .values({
+            userId: userId!,
+            roleId,
+            joinedAt: officeTime(now, user.joinedDaysAgo, roleId),
+            updatedAt: now,
+          })
           .onConflictDoNothing({ target: appSchema.teamMembers.userId })
           .returning({ userId: appSchema.teamMembers.userId });
         if (res.length > 0) insertedRows++;
@@ -426,10 +438,11 @@ export async function runSeed(options: SeedRunOptions = {}): Promise<SeedRunResu
     if (Number(existingInvoiceCount?.total ?? 0) === 0) {
       await handle.withSpaces([appSpace], async ({ app }) => {
         const d = app!;
+        const importedAt = officeTime(now, 1, 7);
         const seededInvoices = new Map<number, { id: number; number: string }>();
         const year = now.getUTCFullYear();
         const audits: (typeof appSchema.auditLogs.$inferInsert)[] = [{
-          occurredAt: new Date(now.getTime() - 180 * DAY_MS),
+          occurredAt: officeTime(now, 181, 0),
           ...actorOf('owner'),
           action: 'organization.initialized',
           entityType: 'organization',
@@ -442,8 +455,9 @@ export async function runSeed(options: SeedRunOptions = {}): Promise<SeedRunResu
           const [customer, cents, ageDays, paidAfterDays, special] = spec;
           const [customerName, customerEmail] = CUSTOMERS[customer];
           const number = `INV-${year}-${1001 + index}`;
-          const createdAt = new Date(now.getTime() - ageDays * DAY_MS);
           const status = special?.status ?? (paidAfterDays === null ? 'issued' : 'paid');
+          // The drafts came from one file, see below.
+          const createdAt = status === 'draft' ? importedAt : officeTime(now, ageDays, index);
           const paidCents = status === 'paid' ? cents : special?.paidCents ?? 0;
           const [invoice] = await d.insert(appSchema.invoices)
             .values({
@@ -494,13 +508,13 @@ export async function runSeed(options: SeedRunOptions = {}): Promise<SeedRunResu
               action: 'invoice.issued',
               entityType: 'invoice',
               entityId: String(invoice!.id),
-              summary: `Issued invoice ${number} (${formatCentsPlain(cents)} USD).`,
+              summary: `Issued invoice ${number} for ${formatCentsText(cents, 'USD')}.`,
               detailsJson: JSON.stringify({ number, totalCents: cents }),
             });
           }
           if (status === 'void') {
             audits.push({
-              occurredAt: new Date(createdAt.getTime() + DAY_MS),
+              occurredAt: officeTime(now, ageDays - 1, index + 1),
               ...actorOf('controller'),
               action: 'invoice.voided',
               entityType: 'invoice',
@@ -510,15 +524,16 @@ export async function runSeed(options: SeedRunOptions = {}): Promise<SeedRunResu
             });
           }
           if (paidCents > 0 && paidAfterDays !== null) {
-            const paidAt = new Date(createdAt.getTime() + paidAfterDays * DAY_MS);
-            const reference = `ACH-${number}`;
+            const paidAt = officeTime(now, ageDays - paidAfterDays, index + 2);
+            const isCard = index % 6 === 4;
+            const reference = `${isCard ? 'CARD' : 'ACH'}-${1001 + index}`;
             await d.insert(appSchema.payments).values({
               direction: 'inbound',
               invoiceId: invoice!.id,
               expenseId: null,
               amountCents: paidCents,
               currency: 'USD',
-              method: index % 6 === 4 ? 'card' : 'bank_transfer',
+              method: isCard ? 'card' : 'bank_transfer',
               reference,
               paidAt,
               recordedById: clerkId,
@@ -537,10 +552,10 @@ export async function runSeed(options: SeedRunOptions = {}): Promise<SeedRunResu
           insertedRows++;
         }
 
-        for (const spec of EXPENSES) {
+        for (const [index, spec] of EXPENSES.entries()) {
           const [title, category, merchant, cents, status, submitter, decider, ageDays] = spec;
-          const createdAt = new Date(now.getTime() - ageDays * DAY_MS);
-          const decidedAt = decider ? new Date(createdAt.getTime() + DAY_MS) : null;
+          const createdAt = officeTime(now, ageDays, index + 3);
+          const decidedAt = decider ? officeTime(now, ageDays - 1, index + 5) : null;
           const decisionNote = status === 'rejected'
             ? 'Outside the quarterly event budget.'
             : decider
@@ -566,8 +581,13 @@ export async function runSeed(options: SeedRunOptions = {}): Promise<SeedRunResu
             })
             .returning();
           const entityId = String(created!.id);
+          const paidAt = officeTime(now, ageDays - 2, index + 4);
           await d.update(appSchema.expenses)
-            .set({ sagaCorrelationId: `expense-${created!.id}` })
+            // Without a time here, the column would take the moment of the seed.
+            .set({
+              sagaCorrelationId: `expense-${created!.id}`,
+              updatedAt: status === 'paid' ? paidAt : decidedAt ?? createdAt,
+            })
             .where(eq(appSchema.expenses.id, created!.id));
           await d.insert(appSchema.expenseApprovals).values({
             expenseId: created!.id,
@@ -583,7 +603,7 @@ export async function runSeed(options: SeedRunOptions = {}): Promise<SeedRunResu
             action: 'expense.submitted',
             entityType: 'expense',
             entityId,
-            summary: `Submitted expense "${title}" (${formatCentsPlain(cents)} USD).`,
+            summary: `Submitted expense "${title}" for ${formatCentsText(cents, 'USD')}.`,
             detailsJson: JSON.stringify({ merchant, category, amountCents: cents }),
           });
           if (decidedAt && decider) {
@@ -607,7 +627,6 @@ export async function runSeed(options: SeedRunOptions = {}): Promise<SeedRunResu
             });
           }
           if (status === 'paid') {
-            const paidAt = new Date(createdAt.getTime() + 2 * DAY_MS);
             const reference = `PAY-EXP-${created!.id}`;
             await d.insert(appSchema.payments).values({
               direction: 'outbound',
@@ -635,7 +654,6 @@ export async function runSeed(options: SeedRunOptions = {}): Promise<SeedRunResu
         }
 
         // The drafts at the end of the list came from one CSV file, whose last two lines were refused.
-        const importedAt = new Date(now.getTime() - DAY_MS);
         const importLines = [
           ...INVOICES.flatMap(([customer, cents, , , special], index) => {
             if (special?.status !== 'draft') return [];

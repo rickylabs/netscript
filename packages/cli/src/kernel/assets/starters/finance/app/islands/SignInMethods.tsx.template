@@ -35,7 +35,12 @@ export default function SignInMethods(props: SignInMethodsProps) {
     <form method='post' class='finance-form' hidden={method !== value} f-client-nav={false}>
       <input type='hidden' name='intent' value={value} />
       {failed && value === method && (
-        <Alert variant='destructive' title='The sign-in did not work'>{failed}</Alert>
+        <Alert
+          variant='destructive'
+          title={value === 'signup' ? 'The account was not created' : 'Sign-in failed'}
+        >
+          {failed}
+        </Alert>
       )}
       {value === 'signup' && (
         <FormField name='signup-name' label='Name'>
@@ -62,7 +67,11 @@ export default function SignInMethods(props: SignInMethodsProps) {
         />
       </FormField>
       {secret && (
-        <FormField name={`${value}-password`} label='Password'>
+        <FormField
+          name={`${value}-password`}
+          label='Password'
+          helpText={value === 'signup' ? 'At least 8 characters.' : undefined}
+        >
           <Input
             id={`${value}-password`}
             name='password'
@@ -84,8 +93,8 @@ export default function SignInMethods(props: SignInMethodsProps) {
       <h1>{method === 'signup' ? 'Create your account' : `Sign in to ${props.brand}`}</h1>
       <p class='finance-entry__text'>
         {method === 'signup'
-          ? 'An owner gives you a role after that.'
-          : 'The books of Acme in one place.'}
+          ? 'An owner assigns your role after you sign up.'
+          : 'Invoices, expenses and payments of Acme.'}
       </p>
       <div class='finance-methods'>
         {method !== 'signup' && (
@@ -98,11 +107,15 @@ export default function SignInMethods(props: SignInMethodsProps) {
           />
         )}
         {form('password', 'Sign in with password', undefined, 'current-password')}
-        {form('code', 'Send email code', 'You get a code of 6 digits. It is valid for 10 minutes.')}
-        {form('magic', 'Send magic link', 'You get a link that works once.')}
+        {form('code', 'Send email code', 'You get a 6-digit code that expires in 10 minutes.')}
+        {form(
+          'magic',
+          'Send magic link',
+          'You get a link that works once and expires in 10 minutes.',
+        )}
         {form('signup', 'Create account', undefined, 'new-password')}
         <p class='finance-methods__other'>
-          {method === 'signup' ? 'You have an account?' : 'You are new here?'}
+          {method === 'signup' ? 'Already have an account?' : 'New here?'}
           <Button
             type='button'
             variant='ghost'
@@ -114,7 +127,7 @@ export default function SignInMethods(props: SignInMethodsProps) {
         </p>
         {props.samples && method === 'password' && (
           <div class='finance-samples'>
-            <p>Sample accounts on this computer</p>
+            <p>Sample accounts</p>
             <div>
               {props.samples.accounts.map((account) => (
                 <Button

@@ -19,6 +19,7 @@
  */
 import { ChartFigure, RowName } from '../figure/chart-figure.tsx';
 import type { ChartContent } from '../domain/content.ts';
+import type { Tone } from '../domain/marks.ts';
 import type { CHART_QUESTIONS, FormOf } from '../domain/questions.ts';
 import type { ChartProps } from '../domain/root.ts';
 import type { RowAmount, RowName as NameOfRow } from '../domain/rows.ts';
@@ -66,6 +67,11 @@ export interface ShareProps<Row> extends ChartProps {
   readonly total?: string;
   /** Where the name of a part leads. */
   readonly href?: (row: Row) => string | undefined;
+  /**
+   * The colour of a part, so that it stays the same when the order of the parts changes. Without
+   * it, the first part has the first colour of the theme.
+   */
+  readonly tone?: (row: Row) => Tone | undefined;
   /** The form of this chart. The theme chooses it otherwise. */
   readonly form?: FormOf<'share'>;
 }
@@ -98,7 +104,8 @@ const TONES = 8;
 /** The longest total that stands in the middle of a ring. */
 const LONGEST = 9;
 
-const toneOf = (row: number) => row < TONES ? row + 1 : 'quiet';
+/** The colour by place, for a part without its own. */
+const toneAt = (row: number) => row < TONES ? row + 1 : 'quiet';
 
 /**
  * Show the parts of a whole. Below the drawing, a list has every value and its part of the sum.
@@ -139,6 +146,7 @@ export function Share<Row>(props: ShareProps<Row>): ChartContent {
     [data],
   );
   const shares = sharesOf(values);
+  const toneOf = (i: number) => props.tone?.(data[i]) ?? toneAt(i);
   const most = Math.max(...shares, 0);
   const sum = sumOf(values);
   const shape = SHAPES[form];

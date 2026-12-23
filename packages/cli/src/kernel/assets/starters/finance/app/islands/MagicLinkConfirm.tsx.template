@@ -24,7 +24,7 @@ export default function MagicLinkConfirm({ error }: { readonly error?: string })
         ? (
           <>
             <input type='hidden' name='token' value={token} />
-            <p class='finance-entry__text'>Your link is ready. The button opens your session.</p>
+            <p class='finance-entry__text'>Your link is ready. Select the button to sign in.</p>
           </>
         )
         : (

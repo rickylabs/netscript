@@ -1,11 +1,17 @@
 /** The page of somebody whose role does not cover it. */
 import { Button, Card, EmptyState, PageHeader } from '@app/components/ui/mod.ts';
 import { permissionText } from '@app/lib/money-format.ts';
-import { appRoutes } from '@app/router.ts';
+import { financeNavigation } from '@app/lib/navigation.ts';
+import type { Account } from '../../../../contracts/versions/v1/finance.contract.ts';
 
 export function PermissionDenied(
-  { title, permission }: { readonly title: string; readonly permission: string },
+  { title, permission, account }: {
+    readonly title: string;
+    readonly permission: string;
+    readonly account?: Account;
+  },
 ) {
+  const first = financeNavigation(account)[0]?.items[0];
   return (
     <section class='finance-page'>
       <PageHeader class='finance-heading' title={title} />
@@ -15,9 +21,9 @@ export function PermissionDenied(
             Your role does not include “{permissionText(permission)}”. An owner can change it on the
             Team page.
           </p>
-          <Button type='link' variant='outline' href={appRoutes.home.href()}>
-            Open your first page
-          </Button>
+          {first && (
+            <Button type='link' variant='outline' href={first.href}>Go to {first.label}</Button>
+          )}
         </EmptyState>
       </Card>
     </section>

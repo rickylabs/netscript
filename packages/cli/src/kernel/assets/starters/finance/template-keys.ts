@@ -67,6 +67,7 @@ export const FINANCE_TEMPLATE_KEYS = {
   financeCopyButtonIsland: 'starters/finance/app/islands/CopyButton.tsx.template',
   financeCodeEntryIsland: 'starters/finance/app/islands/CodeEntry.tsx.template',
   financeSignInMethodsIsland: 'starters/finance/app/islands/SignInMethods.tsx.template',
+  financeRoleListIsland: 'starters/finance/app/islands/RoleList.tsx.template',
   financeOverviewChartsIsland: 'starters/finance/app/islands/OverviewCharts.tsx.template',
   financePermissionDenied: 'starters/finance/app/components/permission-denied.tsx.template',
   financeSignInFrame: 'starters/finance/app/components/sign-in-frame.tsx.template',

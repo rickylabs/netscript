@@ -70,7 +70,7 @@ export default function InvoiceLines(props: InvoiceLinesProps) {
                 onInput={(event) => change(key, { quantity: event.currentTarget.value })}
               />
             </FormField>
-            <FormField name={`unitPrice-${key}`} label='Unit price'>
+            <FormField name={`unitPrice-${key}`} label={`Unit price in ${currency}`}>
               <Input
                 id={`unitPrice-${key}`}
                 name='unitPrice'
@@ -117,7 +117,7 @@ export default function InvoiceLines(props: InvoiceLinesProps) {
           </div>
           <div>
             <dt>
-              <label for='tax'>Tax</label>
+              <label for='tax'>Tax in {currency}</label>
             </dt>
             <dd>
               <Input

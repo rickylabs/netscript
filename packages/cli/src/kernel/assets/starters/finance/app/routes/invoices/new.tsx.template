@@ -31,7 +31,7 @@ interface NewInvoiceProps extends NewInvoiceData {
 
 function NewInvoicePage({ account, values, lines, error, locale }: NewInvoiceProps) {
   if (!hasPermission(account, 'invoices.write')) {
-    return <PermissionDenied title='New invoice' permission='invoices.write' />;
+    return <PermissionDenied title='New invoice' permission='invoices.write' account={account} />;
   }
   const currency = values.currency ?? account?.reportingCurrency ?? 'USD';
   return (
@@ -40,7 +40,7 @@ function NewInvoicePage({ account, values, lines, error, locale }: NewInvoicePro
         class='finance-heading'
         breadcrumb={<BackLink href={appRoutes.invoices.href()}>All invoices</BackLink>}
         title='New invoice'
-        description='Saved as a draft. The customer owes nothing until you issue it.'
+        description='It is saved as a draft. The customer owes nothing until you issue it.'
       />
       {error && <Alert variant='destructive' title='The invoice was not saved'>{error}</Alert>}
       <form method='post' class='finance-form' f-client-nav={false}>
@@ -56,7 +56,7 @@ function NewInvoicePage({ account, values, lines, error, locale }: NewInvoicePro
             />
             <TextField
               name='customerEmail'
-              label='Email for invoices'
+              label='Billing email'
               type='email'
               required
               placeholder='billing@harbor.example'
@@ -67,7 +67,7 @@ function NewInvoicePage({ account, values, lines, error, locale }: NewInvoicePro
               label='Due date'
               type='date'
               required
-              help={`Set to ${TERM_DAYS} days from today`}
+              help={`${TERM_DAYS} days from today, unless you change it.`}
               value={values.dueDate ??
                 new Date(Date.now() + TERM_DAYS * DAY).toISOString().slice(0, 10)}
             />
@@ -89,7 +89,7 @@ function NewInvoicePage({ account, values, lines, error, locale }: NewInvoicePro
               label='Note to the customer'
               maxLength={500}
               rows={3}
-              placeholder='Payment instructions or a reference of the customer'
+              placeholder='Payment instructions or a purchase order number'
               value={values.notes}
             />
           </div>
