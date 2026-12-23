@@ -266,6 +266,21 @@ test('with motion, the views and the themes open without a view transition in a 
   await expect(page.locator('html[data-part-changes]')).toHaveCount(0);
 });
 
+test('the window of the themes has the height that ends below a row of cards', async ({ page }) => {
+  const { width, height } = page.viewportSize()!;
+  for (const size of isPhone(page) ? [320, width, 480, 768] : [900, width]) {
+    await page.setViewportSize({ width: size, height });
+    await page.goto('');
+    const view = (await openChapter(page, 'interface')).locator('.themes__view');
+    await expect(view.locator('iframe')).toHaveAttribute('data-on');
+    const [has, wants] = await view.evaluate((element: HTMLElement) => [
+      getComputedStyle(element).height,
+      element.style.height,
+    ]);
+    expect(has, `${size} px`).toBe(wants);
+  }
+});
+
 test('a press while a theme opens reaches the button below the picture', async ({ page }) => {
   await withMotion(page);
   await openChapter(page, 'interface');
@@ -294,6 +309,20 @@ test('a press while a theme opens reaches the button below the picture', async (
   expect(await presses.jsonValue()).toEqual([true]);
   await expect(preview.contentFrame().locator('html')).toHaveAttribute('data-preset', 'terminal');
   await expect(page.locator('html[data-part-changes]')).toHaveCount(0);
+
+  // Of two presses in one moment the first one counts.
+  await themes.locator('[value=fluent]').click();
+  await page.waitForFunction(() => document.documentElement.hasAttribute('data-part-changes'));
+  await page.evaluate(([clientX, clientY]) => {
+    for (const ctrlKey of [false, true]) {
+      document.documentElement.dispatchEvent(
+        new MouseEvent('click', { bubbles: true, clientX, clientY, ctrlKey }),
+      );
+    }
+  }, [x + width / 2, y + height / 2]);
+  await expect(terminal).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('html[data-part-changes]')).toHaveCount(0);
+  expect(await presses.jsonValue()).toEqual([true, false]);
 });
 
 /** The background of an element in the three values that a screen has. */
@@ -328,26 +357,54 @@ test('the components follow the values and forms that are picked', async ({ page
   await expect(tokens.locator('.field')).toContainText('--preset https://');
 });
 
+/** Where the name of each part of the wall stands, and which parts lie over each other. */
+function placesOf(wall: Element): { names: Record<string, number>; over: string[] } {
+  const parts = [...wall.shadowRoot!.querySelectorAll('.part')].map((part) => {
+    const { left, right, top } = part.querySelector('.part__name')!.getBoundingClientRect();
+    const boxes = [...part.querySelector('.part__stage')!.children].map((child) =>
+      child.getBoundingClientRect()
+    );
+    return {
+      name: part.getAttribute('aria-label')!,
+      left,
+      right: Math.max(right, ...boxes.map((box) => box.right)),
+      top,
+      bottom: Math.max(...boxes.map((box) => box.bottom)),
+    };
+  });
+  const { top } = wall.getBoundingClientRect();
+  return {
+    names: Object.fromEntries(parts.map((part) => [part.name, Math.round(part.top - top)])),
+    over: parts.flatMap((one) =>
+      parts.filter((other) =>
+        other.top > one.top && other.top < one.bottom && other.left < one.right &&
+        other.right > one.left
+      ).map((other) => `${other.name} over ${one.name}`)
+    ),
+  };
+}
+
 test('every form of a component has its own room', async ({ page }) => {
+  // The columns of a desktop are the narrowest here.
+  if (!isPhone(page)) await page.setViewportSize({ width: 1200, height: 900 });
   const components = await openChapter(page, 'components');
-  if (isPhone(page)) await components.getByRole('button', { name: 'Density', exact: true }).click();
-  await components.getByRole('button', { name: 'Comfortable', exact: true }).click();
+  const wall = components.locator('.own__wall');
   const names = components.locator('button.part__name');
   await expect(names).toHaveCount(10);
-  const placeOf = (name: Locator) =>
-    name.evaluate((button) => {
-      const { host } = button.getRootNode() as ShadowRoot;
-      return Math.round(button.getBoundingClientRect().top - host.getBoundingClientRect().top);
-    });
-  const places = await Promise.all((await names.all()).map(placeOf));
+  const first = await wall.evaluate(placesOf);
+  if (isPhone(page)) await components.getByRole('button', { name: 'Density', exact: true }).click();
+  await components.getByRole('button', { name: 'Comfortable', exact: true }).click();
+  const places = { ...await wall.evaluate(placesOf), over: [] };
+  // On a phone the parts stand one below the other and take the room that they need.
+  if (!isPhone(page)) expect(places).toEqual(first);
   for (const name of await names.all()) {
     const label = await name.getAttribute('aria-label');
     const count = Number(/of (\d+)/.exec(label!)![1]);
     // A click fails when something lies over the button.
     for (let form = 1; form <= count; form++) {
       await name.click({ timeout: 3000 });
-      // No name moves away from the pointer, and nothing below it moves.
-      expect(await Promise.all((await names.all()).map(placeOf)), `${label}`).toEqual(places);
+      // No name moves away from the pointer, and no part reaches the next one.
+      expect(await wall.evaluate(placesOf), `${label}`).toEqual(places);
     }
     await expect(name).toHaveAttribute('aria-label', label!);
   }
@@ -492,6 +549,8 @@ test('a tool call waits for an approval, and the finder searches the exports', a
   await chat.getByRole('button', { name: 'As a viewer' }).click();
   await expect(badge).toHaveText('Forbidden');
 
+  // The narrowest columns of a phone and of a desktop.
+  await page.setViewportSize({ width: isPhone(page) ? 320 : 900, height: 900 });
   const finder = agents.locator('.finder');
   const results = finder.getByRole('listitem');
   await finder.scrollIntoViewIfNeeded();
@@ -502,6 +561,23 @@ test('a tool call waits for an approval, and the finder searches the exports', a
   await finder.getByRole('button', { name: 'rate limit' }).click();
   await expect(results.first()).not.toHaveText(before!);
   await expect(results.first()).toContainText(/rate/i);
+  expect(await height()).toBe(room);
+  // Each name and each address is whole, and ends above the next result.
+  const cut = await results.evaluateAll((rows) =>
+    rows.filter((row) => row.getClientRects().length > 0).flatMap((row) =>
+      [...row.querySelectorAll('b, code')].filter((text) =>
+        text.scrollHeight > text.clientHeight + 1 ||
+        text.getBoundingClientRect().bottom > row.getBoundingClientRect().bottom
+      ).map((text) => text.textContent)
+    )
+  );
+  expect(cut).toEqual([]);
+
+  await finder.getByRole('searchbox').fill('encryption');
+  await expect(results).toHaveCount(1);
+  await expect(results).toContainText('No function has this name.');
+  const answer = results.locator('p');
+  expect(await answer.evaluate((p) => p.scrollHeight - p.clientHeight)).toBeLessThanOrEqual(1);
   expect(await height()).toBe(room);
 });
 

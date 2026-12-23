@@ -134,7 +134,7 @@
 
 .own__wall {
   margin-top: clamp(36px, 4vw, 64px);
-  min-height: 980px;
+  min-height: 1000px;
 }
 
 .own__command {
@@ -394,6 +394,7 @@
 
   /* The words begin next to the body of the figure. */
   .river__source {
+    min-height: 256px;
     margin-top: 110px;
   }
 }

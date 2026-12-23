@@ -12,7 +12,7 @@
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   column-gap: clamp(24px, 3.4vw, 56px);
-  height: 980px;
+  height: 1000px;
 }
 
 .panel {
@@ -31,7 +31,7 @@
 }
 
 .part--list {
-  margin-top: 418px;
+  margin-top: 402px;
 }
 
 .part.part--time {
@@ -93,6 +93,10 @@
 
 .part--share .part__stage {
   min-height: 418px;
+}
+
+.part--prompt .part__stage {
+  min-height: 100px;
 }
 
 /* The parts stand on the page and not on a card. */

@@ -184,6 +184,7 @@ export class ThemePreview {
       const suits = end < goal * 1.4 ? end * .93 + ROOM.around : goal;
       height = Math.round(suits * scale);
       this.#window.style.height = `${height}px`;
+      this.#window.style.maxHeight = 'none';
     }
     this.#height = height;
 
