@@ -152,7 +152,7 @@ function ExpensesPage({ account, expenses, payouts, status, search, url, locale 
               ...states.filter(({ value, count }) => value !== 'submitted' || count > 0),
             ]}
           />
-          <ListFind address={address} label='Title or merchant' search={search} keep={keep} />
+          <ListFind address={address} label='Description or merchant' search={search} keep={keep} />
         </div>
         <ResponsiveTable
           caption='Expenses'

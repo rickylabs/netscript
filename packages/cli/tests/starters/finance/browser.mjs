@@ -1,8 +1,10 @@
 /**
  * Playwright Chromium visual & responsive proof for the finance starter:
- * verifies all 8 main screens in BOTH light and dark mode at 1280x800 and 390x844
- * (zero pageerror, HTTP 200, visible h1, zero horizontal overflow, @netscript/charts rendered,
- * and distinct light vs dark theme backgrounds).
+ * verifies the 8 main screens, the detail pages, the forms and the side panels in BOTH light and
+ * dark mode at 1280x800 and 390x844 (zero pageerror, HTTP 200, visible h1, zero horizontal
+ * overflow, @netscript/charts rendered, distinct light vs dark theme backgrounds, no word or
+ * record number broken in two, and buttons of at least 44 px under a finger).
+ * On /sign-in, each of the three methods shows exactly one form.
  *
  * Usage: node packages/cli/tests/starters/finance/browser.mjs <baseUrl>
  */
@@ -32,6 +34,23 @@ const SCREENS = [
   { path: '/audit', heading: 'Audit log' },
   { path: '/team', heading: 'Team' },
   { path: '/webhooks', heading: 'Webhooks' },
+  { path: '/invoices/new', heading: 'New invoice' },
+  { path: '/expenses/new', heading: 'Submit expense' },
+];
+
+/** Pages of one record: the first link of the list leads there. */
+const RECORDS = [
+  { list: '/invoices', link: /^\/invoices\/\d+$/ },
+  { list: '/expenses', link: /^\/expenses\/\d+$/ },
+  { list: '/imports', link: /^\/imports\/\d+$/ },
+];
+
+/** Side panels: the button that opens one, and the title that it must show. */
+const PANELS = [
+  { path: '/payments', button: 'Record payment', title: 'Record a payment' },
+  { path: '/team', button: 'Create role', title: 'Create a role' },
+  { path: '/team', button: 'Invite member', title: 'Invite a member' },
+  { path: '/webhooks', button: 'Add endpoint', title: 'Add an endpoint' },
 ];
 
 const VIEWPORTS = [
@@ -40,6 +59,33 @@ const VIEWPORTS = [
 ];
 
 const SCHEMES = ['light', 'dark'];
+
+/** Runs in the page: words and record numbers that a line break cuts in two. */
+function brokenWords() {
+  const root = document.querySelector('dialog[open]') ?? document.querySelector('main');
+  const walker = document.createTreeWalker(root ?? document.body, NodeFilter.SHOW_TEXT);
+  const broken = [];
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const parent = node.parentElement;
+    if (!parent?.checkVisibility() || parent.closest('pre, option')) continue;
+    for (const { 0: word, index } of node.data.matchAll(/[A-Z]{2,}-[\dA-Z-]+|[\p{L}\d]+/gu)) {
+      const range = document.createRange();
+      range.setStart(node, index);
+      range.setEnd(node, index + word.length);
+      const lines = new Set([...range.getClientRects()].map((rect) => Math.round(rect.top)));
+      if (lines.size > 1) broken.push(word);
+    }
+  }
+  return broken;
+}
+
+/** Runs in the page: buttons that are too small for a finger. */
+function smallButtons() {
+  const root = document.querySelector('dialog[open]') ?? document.querySelector('main');
+  return [...(root ?? document.body).querySelectorAll('.ns-btn')]
+    .filter((button) => button.checkVisibility() && button.getBoundingClientRect().height < 43.5)
+    .map((button) => button.textContent.trim() || button.getAttribute('aria-label'));
+}
 
 const browser = await chromium.launch({ headless: true });
 const failures = [];
@@ -53,6 +99,23 @@ try {
   if (!signInRes || signInRes.status() !== 200) {
     throw new Error(`/sign-in returned ${signInRes?.status()}`);
   }
+  // Each method stands alone: choosing one hides the forms of the other two.
+  for (
+    const [label, intent] of [['Email code', 'code'], ['Email link', 'magic'], [
+      'Password',
+      'password',
+    ]]
+  ) {
+    await authPage.getByRole('main').getByText(label, { exact: true }).first().click();
+    const visible = await authPage.locator('form:has(input[name="intent"])').evaluateAll((forms) =>
+      forms.filter((form) => form.checkVisibility()).map((form) =>
+        form.querySelector('input[name="intent"]').value
+      )
+    );
+    if (visible.join() !== intent) {
+      failures.push(`/sign-in "${label}": expected the form "${intent}", got "${visible.join()}"`);
+    }
+  }
   const passwordForm = authPage.locator('form:has(input[name="intent"][value="password"])');
   await passwordForm.locator('input[name="email"]').fill('owner@example.com');
   await passwordForm.locator('input[name="password"]').fill('acme-demo-2026');
@@ -61,6 +124,15 @@ try {
     passwordForm.locator('button[type="submit"]').click(),
   ]);
   const storageState = await authContext.storageState();
+  for (const { list, link } of RECORDS) {
+    await authPage.goto(`${baseUrl}${list}`, { waitUntil: 'networkidle' });
+    const paths = await authPage.locator('main a[href]').evaluateAll((links) =>
+      links.map((element) => element.getAttribute('href'))
+    );
+    const path = paths.find((candidate) => link.test(candidate));
+    if (path) SCREENS.push({ path, heading: '' });
+    else failures.push(`${list}: no link to a record`);
+  }
   await authContext.close();
 
   for (const scheme of SCHEMES) {
@@ -69,6 +141,8 @@ try {
         storageState,
         viewport: { width: vp.width, height: vp.height },
         colorScheme: scheme,
+        hasTouch: vp.width < 600,
+        isMobile: vp.width < 600,
       });
       const page = await context.newPage();
       const pageErrors = [];
@@ -116,6 +190,14 @@ try {
             `${scheme}/${vp.name} ${screen.path}: horizontal overflow scrollWidth=${metrics.scrollWidth} > innerWidth=${metrics.innerWidth}`,
           );
         }
+        const broken = await page.evaluate(brokenWords);
+        if (broken.length > 0) {
+          failures.push(`${scheme}/${vp.name} ${screen.path}: broken words: ${broken.join(', ')}`);
+        }
+        const small = vp.width < 600 ? await page.evaluate(smallButtons) : [];
+        if (small.length > 0) {
+          failures.push(`${scheme}/${vp.name} ${screen.path}: small buttons: ${small.join(', ')}`);
+        }
         if (screen.expectCharts && metrics.charts < 1) {
           failures.push(
             `${scheme}/${vp.name} ${screen.path}: expected @netscript/charts to render`,
@@ -124,6 +206,23 @@ try {
         if (pageErrors.length > 0) {
           failures.push(`${scheme}/${vp.name} ${screen.path}: pageerror: ${pageErrors.join('; ')}`);
         }
+      }
+
+      for (const panel of PANELS) {
+        const name = `${scheme}/${vp.name} ${panel.path} "${panel.button}"`;
+        await page.goto(`${baseUrl}${panel.path}`, { waitUntil: 'networkidle' });
+        await page.getByRole('button', { name: panel.button }).first().click();
+        const dialog = page.locator('dialog[open]');
+        await dialog.getByRole('heading', { name: panel.title }).waitFor({ timeout: 5_000 });
+        await page.waitForTimeout(400);
+        const box = await dialog.boundingBox();
+        if (!box || box.x < -1 || box.x + box.width > vp.width + 1) {
+          failures.push(`${name}: the panel leaves the screen (${JSON.stringify(box)})`);
+        }
+        const broken = await page.evaluate(brokenWords);
+        if (broken.length > 0) failures.push(`${name}: broken words: ${broken.join(', ')}`);
+        const small = vp.width < 600 ? await page.evaluate(smallButtons) : [];
+        if (small.length > 0) failures.push(`${name}: small buttons: ${small.join(', ')}`);
       }
       await context.close();
     }
@@ -153,6 +252,7 @@ console.log(
   JSON.stringify({
     ok: true,
     screens: SCREENS.length,
+    panels: PANELS.length,
     schemes: SCHEMES,
     viewports: VIEWPORTS.map((v) => v.name),
     backgroundByScheme,

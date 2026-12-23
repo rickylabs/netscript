@@ -82,7 +82,7 @@ function CsvLine({ text }: { readonly text: string }) {
 
 function RejectedRows({ rows }: { readonly rows: readonly ImportRow[] }) {
   return (
-    <Section title='Rows to fix' text='Fix these rows in a new file, then import it.'>
+    <Section title='Rows to fix' text='Correct them in the file, then import it again.'>
       <ResponsiveTable
         caption='Rejected rows'
         captionHidden
@@ -234,7 +234,7 @@ function ImportBatchPage(
         <StatsGrid.Card
           label='Rows'
           value={batch.processedRows}
-          detail={`Attempt #${batch.attemptCount}`}
+          detail={batch.attemptCount > 1 ? `Attempt ${batch.attemptCount}` : 'First attempt'}
         />
         <StatsGrid.Card
           label='Imported'

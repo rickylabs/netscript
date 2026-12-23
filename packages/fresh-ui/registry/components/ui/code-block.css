@@ -159,6 +159,10 @@
   min-inline-size: 0;
   overflow-wrap: anywhere;
 }
+.ns-code[data-wrap='true'] .ns-code__line > [data-part='code'] {
+  padding-inline-start: var(--ns-code-indent, 0px);
+  text-indent: calc(-1 * var(--ns-code-indent, 0px));
+}
 .ns-code [data-part='line-number'] {
   flex: none;
   inline-size: 32px;

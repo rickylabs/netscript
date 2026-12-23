@@ -172,6 +172,17 @@ Deno.test('the states speak, keep the drawing and have no links', async (t) => {
   }
 });
 
+Deno.test('a chart without a figure has no place for one, in any state', () => {
+  for (const status of ['ready', 'loading', 'empty', 'unavailable'] as const) {
+    const total = (figure?: false) =>
+      html(<Share {...SHARE} form='waffle' figure={figure} status={status} />).includes(
+        'data-part="total"',
+      );
+    assertEquals(total(), true, status);
+    assertEquals(total(false), false, status);
+  }
+});
+
 Deno.test('a goal says how much is reached, also above the goal and without one', () => {
   assertStringIncludes(
     html(<Goal {...GOAL} />),

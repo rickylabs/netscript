@@ -279,7 +279,7 @@ export async function probeFinance(appHost: string, appName: string): Promise<vo
     ['note', 'Self attempt'],
   ]);
   assert(
-    selfAttempt.location === null && selfAttempt.body.includes('Action refused'),
+    selfAttempt.location === null && selfAttempt.body.includes('The change was refused'),
     'Self-approval POST was not refused!',
   );
 
@@ -364,20 +364,20 @@ export async function probeFinance(appHost: string, appName: string): Promise<vo
     async () => textOf(await owner.html(batchLoc)),
     (txt) =>
       txt.includes('Completed with errors') &&
-      txt.includes('Imported once 2') &&
-      txt.includes('Rejected lines 1'),
+      txt.includes('Imported 2') &&
+      txt.includes('Rejected 1'),
     'CSV import worker did not complete with 2 imported and 1 rejected',
   );
 
-  // Retry the exact same batch -> must stay Imported once 2, Rejected lines 1 on Attempt #2!
+  // Retry the exact same batch -> must stay Imported 2, Rejected 1 on Attempt #2!
   assert(await owner.submit(batchLoc, {}) === batchLoc, 'Import retry failed');
   await eventually(
     async () => textOf(await owner.html(batchLoc)),
     (txt) =>
-      txt.includes('Attempt #2') &&
+      txt.includes('Attempt 2') &&
       txt.includes('Completed with errors') &&
-      txt.includes('Imported once 2') &&
-      txt.includes('Rejected lines 1'),
+      txt.includes('Imported 2') &&
+      txt.includes('Rejected 1'),
     'Retried CSV import did not preserve exact 2 imported / 1 rejected counts',
   );
 
@@ -402,17 +402,19 @@ export async function probeFinance(appHost: string, appName: string): Promise<vo
     'Export download missing imported invoices',
   );
 
-  // 6. Append-only audit log verification
-  const auditHtml = await owner.html('/audit');
-  const auditText = textOf(auditHtml);
-  assert(
-    auditText.includes('cannot be edited or deleted') &&
-      auditText.includes('E2E-INV-PAY-1') &&
-      auditText.includes('Invoice Viewer E2E') &&
-      !auditHtml.includes('Edit entry') &&
-      !auditHtml.includes('Delete entry'),
-    'Audit log missing expected immutable entries',
-  );
+  // 6. Append-only audit log verification. The log is paged, so each entry is looked up by its text.
+  for (const entry of ['E2E-INV-PAY-1', 'Invoice Viewer E2E']) {
+    const auditHtml = await owner.html(`/audit?${new URLSearchParams({ search: entry })}`);
+    const rows = /<tbody[\s\S]*<\/tbody>/.exec(auditHtml)?.[0] ?? '';
+    assert(
+      textOf(auditHtml).includes('cannot be edited or deleted') &&
+        textOf(rows).includes(entry) &&
+        !auditHtml.includes('Edit entry') &&
+        !auditHtml.includes('Delete entry') &&
+        !/<(form|button)/.test(rows),
+      `Audit log missing the immutable entry "${entry}"`,
+    );
+  }
 
   // 7. Signed local webhook delivery verification
   const webhooksHtml = await owner.html('/webhooks');
@@ -424,9 +426,13 @@ export async function probeFinance(appHost: string, appName: string): Promise<vo
     await owner.submit('/webhooks', { action: 'send-test', webhookId: demoId }) === '/webhooks',
     'Webhook test send failed',
   );
+  // The receiver checks the HMAC itself, so its own list has to report the delivery as verified.
   await eventually(
     async () => textOf(await owner.html('/webhooks')),
-    (txt) => txt.includes('Delivered') && txt.includes('HMAC valid'),
+    (txt) =>
+      txt.includes('Delivered') &&
+      /Local receiver.*webhook\.test Verified/.test(txt) &&
+      !txt.includes('Not verified'),
     'Local webhook delivery did not complete with HMAC verification',
   );
 

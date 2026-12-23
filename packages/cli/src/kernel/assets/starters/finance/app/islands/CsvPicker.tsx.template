@@ -2,7 +2,7 @@
 import { useState } from 'preact/hooks';
 import { Icon } from '@netscript/fresh-ui/primitives';
 import { Dropzone } from '@app/components/ui/dropzone.tsx';
-import { Button, Facts, IconButton, InlineNotice, Item } from '@app/components/ui/mod.ts';
+import { Button, IconButton, InlineNotice, Item, ResponsiveTable } from '@app/components/ui/mod.ts';
 import { ToggleGroup } from '@app/components/ui/toggle-group.tsx';
 
 export interface CsvKind {
@@ -19,27 +19,18 @@ interface CsvPickerProps {
   readonly maxBytes: number;
 }
 
-/** A line break inside quotes does not start a new row. */
-const rowsOf = (text: string) =>
-  text.replace(/"[^"]*"/g, '').split(/\r?\n/).filter((line) => line.trim()).length - 1;
+/** The lines of the file. A line break inside quotes starts no new one. */
+const linesOf = (text: string): readonly string[] =>
+  (text.replace(/^\uFEFF/, '').match(/(?:"(?:[^"]|"")*(?:"|$)|[^"\r\n])+/g) ?? [])
+    .filter((line) => line.trim());
 
-const columnsOf = (text: string) =>
-  (text.replace(/^\uFEFF/, '').split(/\r?\n/, 1)[0] ?? '').split(',').map((name) =>
-    name.trim().replace(/^"|"$/g, '').toLowerCase().replace(/\s+/g, '_')
+const cellsOf = (line: string): readonly string[] =>
+  (line.match(/(?:^|,)(?:"(?:[^"]|"")*"|[^,]*)/g) ?? []).map((cell) =>
+    cell.replace(/^,/, '').trim().replace(/^"|"$/g, '').replaceAll('""', '"')
   );
 
-/** The first row below the names of the columns. It shows whether the file is read as expected. */
-function firstRowOf(text: string): Readonly<Record<string, string>> | undefined {
-  const row = /^[^\n]*\n((?:"[^"]*"|[^"\n])+)/.exec(text.replace(/^\uFEFF/, ''))?.[1];
-  if (!row) return undefined;
-  const values = row.match(/(?:^|,)(?:"(?:[^"]|"")*"|[^,]*)/g) ?? [];
-  return Object.fromEntries(
-    columnsOf(text).map((name, index) => [
-      name,
-      (values[index] ?? '').replace(/^,/, '').trim().replace(/^"|"$/g, '').replaceAll('""', '"'),
-    ]),
-  );
-}
+/** The rows that the page shows before the import. */
+const SHOWN = 3;
 
 export default function CsvPicker({ kinds, maxBytes }: CsvPickerProps) {
   const [value, setValue] = useState(kinds[0]?.value);
@@ -48,9 +39,11 @@ export default function CsvPicker({ kinds, maxBytes }: CsvPickerProps) {
   const kind = kinds.find((entry) => entry.value === value) ?? kinds[0];
   if (!kind) return null;
 
-  const missing = file ? kind.columns.filter((name) => !columnsOf(file.text).includes(name)) : [];
-  const rows = file ? Math.max(0, rowsOf(file.text)) : 0;
-  const first = file && missing.length === 0 ? firstRowOf(file.text) : undefined;
+  const [head = '', ...lines] = linesOf(file?.text ?? '');
+  const names = cellsOf(head).map((name) => name.toLowerCase().replace(/\s+/g, '_'));
+  const missing = file ? kind.columns.filter((name) => !names.includes(name)) : [];
+  const rows = lines.length;
+  const shown = missing.length === 0 ? lines.slice(0, SHOWN).map(cellsOf) : [];
 
   async function take(chosen: File) {
     if (chosen.size > maxBytes) {
@@ -112,19 +105,29 @@ export default function CsvPicker({ kinds, maxBytes }: CsvPickerProps) {
           Add {missing.join(', ')} to the first line of the file.
         </InlineNotice>
       )}
-      {first
+      {shown.length > 0
         ? (
           <div class='finance-first'>
-            <h3>First row of the file</h3>
-            <Facts align='start' divided={false}>
-              {[...kind.columns, ...kind.optional]
-                .filter((name) => name in first)
-                .map((name) => (
-                  <Facts.Row key={name} label={<code>{name}</code>}>
-                    {first[name] || 'Empty'}
-                  </Facts.Row>
-                ))}
-            </Facts>
+            <h3>{rows > SHOWN ? `First ${SHOWN} of ${rows} rows` : 'Rows of the file'}</h3>
+            <ResponsiveTable
+              caption='Rows of the file'
+              captionHidden
+              rows={shown}
+              getRowKey={(_, index) => index}
+              columns={kind.columns.map((name, index) => ({
+                key: name,
+                label: name,
+                header: <code>{name}</code>,
+                priority: index === 0 ? 'primary' as const : 'secondary' as const,
+                compact: index < 2
+                  ? 'start' as const
+                  : index < kind.columns.length - 2
+                  ? 'hidden' as const
+                  : 'end' as const,
+                align: name === 'amount' ? 'end' as const : undefined,
+                cell: (cells: readonly string[]) => cells[names.indexOf(name)] || 'Empty',
+              }))}
+            />
           </div>
         )
         : (

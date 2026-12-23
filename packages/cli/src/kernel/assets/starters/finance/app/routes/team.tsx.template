@@ -1,6 +1,14 @@
 /** The people of the organization, their roles and what every role may do. */
 import type { Renderable } from '@app/lib/public-types.ts';
-import { Alert, Button, Checkbox, PageHeader, ResponsiveTable } from '@app/components/ui/mod.ts';
+import {
+  Alert,
+  Badge,
+  Button,
+  Checkbox,
+  InlineNotice,
+  PageHeader,
+  ResponsiveTable,
+} from '@app/components/ui/mod.ts';
 import ConfirmAction from '@app/islands/ConfirmAction.tsx';
 import RoleList from '@app/islands/RoleList.tsx';
 import { hasPermission } from '@app/lib/account.ts';
@@ -8,7 +16,7 @@ import { explain, read, redirect, refuseForeign } from '@app/lib/calls.ts';
 import { financeClient } from '@app/lib/finance.ts';
 import { dateText, localeOf } from '@app/lib/format.ts';
 import { textOf } from '@app/lib/forms.ts';
-import { PERMISSION_AREAS, PROVIDER_NAMES } from '@app/lib/money-format.ts';
+import { methodsOf, PERMISSION_AREAS } from '@app/lib/money-format.ts';
 import { appRoutes } from '@app/router.ts';
 import { definePage } from '@app/utils.ts';
 import {
@@ -74,7 +82,7 @@ function RoleForm(
           label='Description'
           required
           maxLength={240}
-          placeholder='Reads invoices and payments and exports them'
+          placeholder='Views and exports invoices and payments'
           value={role?.description}
         />
         {PERMISSION_AREAS.map(({ area, permissions }) => {
@@ -103,8 +111,29 @@ function RoleForm(
 
 /** The role of one person, and the way out of the team. */
 function MemberPanel(
-  { member, roles }: { readonly member: TeamMember; readonly roles: readonly Role[] },
+  { member, roles, last }: {
+    readonly member: TeamMember;
+    readonly roles: readonly Role[];
+    /** The only owner. A team without one could not manage itself. */
+    readonly last: boolean;
+  },
 ) {
+  if (last) {
+    return (
+      <SidePanel
+        id={`member-${member.userId}`}
+        label='Manage'
+        title={member.name}
+        text={member.email}
+        variant='outline'
+        size='sm'
+      >
+        <InlineNotice variant='info' role='note' title='The only owner of this team'>
+          Make another member an owner first. Then you can change this role or remove this member.
+        </InlineNotice>
+      </SidePanel>
+    );
+  }
   return (
     <SidePanel
       id={`member-${member.userId}`}
@@ -129,11 +158,11 @@ function MemberPanel(
           label='Role'
           options={roleOptions(roles)}
           value={String(member.roleId)}
-          help='Takes effect the next time this person loads a page.'
+          help='Applies from the next page that this person opens.'
         />
       </form>
       <div class='finance-leave'>
-        <p>Their records are kept. They lose access to this team.</p>
+        <p>This person loses access. Their records stay.</p>
         <ConfirmAction
           label='Remove member'
           title={`Remove ${member.name}?`}
@@ -173,13 +202,10 @@ function Members({ members, roles, canManage, locale }: TeamProps) {
             compact: 'hidden',
             label: 'Signs in with',
             cell: (member) => (
-              <span class='finance-quiet'>
-                {new Intl.ListFormat(locale, { type: 'unit' }).format(
-                  member.providers.map((provider, index) => {
-                    const name = PROVIDER_NAMES[provider] ?? provider;
-                    return index ? name.toLowerCase() : name;
-                  }),
-                )}
+              <span class='finance-chips'>
+                {methodsOf(member.providers).map((method) => (
+                  <Badge key={method} variant='secondary' class='finance-chip'>{method}</Badge>
+                ))}
               </span>
             ),
           },
@@ -196,7 +222,14 @@ function Members({ members, roles, canManage, locale }: TeamProps) {
               label: 'Manage',
               header: <span class='finance-hidden'>Manage</span>,
               align: 'end' as const,
-              cell: (member: TeamMember) => <MemberPanel member={member} roles={roles} />,
+              cell: (member: TeamMember) => (
+                <MemberPanel
+                  member={member}
+                  roles={roles}
+                  last={member.roleSlug === 'owner' &&
+                    members.filter(({ roleSlug }) => roleSlug === 'owner').length === 1}
+                />
+              ),
             }]
             : []),
         ]}
@@ -317,7 +350,7 @@ function Roles({ roles, canManage, heldPermissions }: TeamProps) {
           {editable.length > 0 && (
             <tfoot>
               <tr>
-                <th scope='row'>Change</th>
+                <th scope='row'>Edit role</th>
                 {roles.map((role) => (
                   <td key={role.id}>
                     {role.isSystem ? 'Built in' : (
@@ -356,7 +389,7 @@ function Roles({ roles, canManage, heldPermissions }: TeamProps) {
               {role.memberCount === 0 && (
                 <ConfirmAction
                   label='Delete role'
-                  title={`Delete "${role.name}"?`}
+                  title={`Delete “${role.name}”?`}
                   text='A deleted role cannot be restored.'
                   confirm='Delete role'
                   values={{ action: 'delete-role', roleId: String(role.id) }}
@@ -386,7 +419,7 @@ function TeamPage(props: TeamProps) {
               id='new-role'
               label='Create role'
               title='Create a role'
-              text='You can only grant permissions that you have.'
+              text='You can only grant permissions that you have yourself.'
               submit='Create role'
               variant='outline'
             >
@@ -396,7 +429,7 @@ function TeamPage(props: TeamProps) {
               id='invite'
               label='Invite member'
               title='Invite a member'
-              text='No email is sent. The person gets the role when they sign in with this address.'
+              text='No email is sent. Ask the person to sign in with this address to get the role.'
               submit='Invite member'
             >
               <form id='invite-form' method='post' class='finance-form' f-client-nav={false}>
@@ -407,7 +440,7 @@ function TeamPage(props: TeamProps) {
                   type='email'
                   required
                   autoComplete='off'
-                  placeholder='analyst@acme.example'
+                  placeholder='name@company.example'
                 />
                 <SelectField
                   name='roleId'
@@ -458,13 +491,19 @@ export const teamPage = definePage().withRoute(appRoutes.team)
         read('roles', () => client.roles.list(undefined, { context })),
         read('team', () => client.team.list(undefined, { context })),
       ]);
+      // The oldest role comes first, and the members stand in the order of their roles.
+      const roles = rolesRes.state === 'ready'
+        ? [...rolesRes.data.data].sort((a, b) => a.id - b.id)
+        : [];
       return {
         account,
         permitted: true,
         canManage,
         heldPermissions: account?.permissions ?? [],
-        roles: rolesRes.state === 'ready' ? rolesRes.data.data : [],
-        members: teamRes.state === 'ready' ? teamRes.data.members : [],
+        roles,
+        members: teamRes.state === 'ready'
+          ? [...teamRes.data.members].sort((a, b) => a.roleId - b.roleId)
+          : [],
         invitations: teamRes.state === 'ready' ? teamRes.data.invitations : [],
         error,
         locale,

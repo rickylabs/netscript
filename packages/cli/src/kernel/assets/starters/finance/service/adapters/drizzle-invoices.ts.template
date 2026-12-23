@@ -219,7 +219,7 @@ export function createDrizzleInvoiceStore(database: AppDb): InvoiceStore {
           action: 'invoice.created',
           entityType: 'invoice',
           entityId: created.id,
-          summary: `Created draft invoice ${created.number} for ${created.customerName}.`,
+          summary: `Created the draft ${created.number} for ${created.customerName}.`,
           details: {
             number: created.number,
             totalCents: created.totalCents,

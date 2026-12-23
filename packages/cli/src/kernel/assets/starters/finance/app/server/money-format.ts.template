@@ -99,7 +99,7 @@ export const PERMISSION_AREAS: readonly {
 }[] = [
   {
     area: 'Overview',
-    permissions: [{ key: 'overview.read', word: 'View', text: 'View the overview' }],
+    permissions: [{ key: 'overview.read', word: 'View', text: 'View overview' }],
   },
   {
     area: 'Invoices',
@@ -116,7 +116,7 @@ export const PERMISSION_AREAS: readonly {
       {
         key: 'expenses.approve',
         word: 'approve',
-        text: 'Approve or reject expenses of other people',
+        text: 'Approve or reject expenses',
       },
     ],
   },
@@ -140,7 +140,7 @@ export const PERMISSION_AREAS: readonly {
   },
   {
     area: 'Audit log',
-    permissions: [{ key: 'audit.read', word: 'View', text: 'View the audit log' }],
+    permissions: [{ key: 'audit.read', word: 'View', text: 'View audit log' }],
   },
   {
     area: 'Team',
@@ -153,7 +153,7 @@ export const PERMISSION_AREAS: readonly {
     area: 'Webhooks',
     permissions: [
       { key: 'webhooks.read', word: 'View', text: 'View endpoints and deliveries' },
-      { key: 'webhooks.manage', word: 'manage', text: 'Manage endpoints and their secrets' },
+      { key: 'webhooks.manage', word: 'manage', text: 'Manage endpoints and secrets' },
     ],
   },
 ];
@@ -163,12 +163,10 @@ export const permissionText = (key: string): string =>
   PERMISSION_AREAS.flatMap(({ permissions }) => permissions).find((entry) => entry.key === key)
     ?.text ?? key;
 
-/** What a sign-in provider is called on the pages. */
-export const PROVIDER_NAMES: Readonly<Record<string, string>> = {
-  credential: 'Password',
-  'email-otp': 'Email code',
-  'magic-link': 'Sign-in link',
-};
+/** How a member can sign in. A code and a link both go to the email address. */
+export const methodsOf = (providers: readonly string[]): readonly string[] => [
+  ...new Set(providers.map((provider) => provider === 'credential' ? 'Password' : 'Email')),
+];
 
 export const ALL_WEBHOOK_EVENTS = [
   'invoice.issued',

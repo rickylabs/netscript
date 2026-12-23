@@ -188,7 +188,7 @@ export function createDrizzleExpenseStore(database: AppDb): ExpenseStore {
           action: 'expense.submitted',
           entityType: 'expense',
           entityId: created!.id,
-          summary: `Submitted expense "${created!.title}" for ${
+          summary: `Submitted “${created!.title}” for ${
             formatCentsText(created!.amountCents, created!.currency)
           }.`,
           details: {
@@ -259,9 +259,7 @@ export function createDrizzleExpenseStore(database: AppDb): ExpenseStore {
           action: eventType,
           entityType: 'expense',
           entityId: expenseId,
-          summary: `${
-            decision === 'approved' ? 'Approved' : 'Rejected'
-          } expense "${existing.title}".`,
+          summary: `${decision === 'approved' ? 'Approved' : 'Rejected'} “${existing.title}”.`,
           details: { decision, note, submittedById: existing.submittedById },
           occurredAt: now,
         });
@@ -326,7 +324,7 @@ export function createDrizzleExpenseStore(database: AppDb): ExpenseStore {
           action: 'expense.saga_advanced',
           entityType: 'expense',
           entityId: expenseId,
-          summary: `Expense "${existing.title}" entered approval queue.`,
+          summary: `Sent “${existing.title}” to the approvers.`,
           details: { initiatorUserId: existing.submittedById, status: 'awaiting_approval' },
           occurredAt: now,
         });
@@ -339,7 +337,7 @@ export function createDrizzleExpenseStore(database: AppDb): ExpenseStore {
         const updated = await d.update(expenses)
           .set({ sagaCompletedAt: now, updatedAt: now })
           .where(and(eq(expenses.id, expenseId), isNull(expenses.sagaCompletedAt)))
-          .returning({ id: expenses.id, submittedById: expenses.submittedById });
+          .returning({ title: expenses.title, submittedById: expenses.submittedById });
         if (updated.length === 0) return false;
         await d.insert(expenseApprovals).values({
           expenseId,
@@ -354,7 +352,7 @@ export function createDrizzleExpenseStore(database: AppDb): ExpenseStore {
           action: 'expense.saga_completed',
           entityType: 'expense',
           entityId: expenseId,
-          summary: `Completed approval saga for expense #${expenseId} (${outcome}).`,
+          summary: `Completed the approval of “${updated[0]!.title}” (${outcome}).`,
           details: { initiatorUserId: updated[0]!.submittedById, outcome },
           occurredAt: now,
         });

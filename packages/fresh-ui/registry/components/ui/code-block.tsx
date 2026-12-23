@@ -77,6 +77,8 @@ export interface CodeBlockProps extends
 }
 export interface CodeLineProps extends CodeLineData {
   lineNumbers?: boolean;
+  /** The rest of a wrapped line stands a little further in than its start. */
+  wrap?: boolean;
 }
 export interface CodeTokenProps {
   type: CodeSyntax;
@@ -105,11 +107,13 @@ function CodeToken({ type, typeCard, children, class: className }: CodeTokenProp
 
 /** Numbers are decorative; visible plus/minus marks supplement diff colour. */
 function CodeLine(
-  { text, content, variant = 'default', number = 1, lineNumbers = false }: CodeLineProps,
+  { text, content, variant = 'default', number = 1, lineNumbers = false, wrap }: CodeLineProps,
 ): VNode {
+  const indent = wrap ? /^ */.exec(text)![0].length : 0;
   return (
     <span
       class='ns-code__line'
+      style={indent > 0 ? { '--ns-code-indent': `${indent + 2}ch` } : undefined}
       data-scope='code-block'
       data-part='line'
       data-line-variant={variant}
@@ -154,11 +158,12 @@ function highlightedLines(source: string, language: string): readonly string[] {
 }
 
 /** Each tab body owns stable hooks, including when the host adds or removes files. */
-function CodeRows({ rows, language, variant, lineNumbers }: {
+function CodeRows({ rows, language, variant, lineNumbers, wrap }: {
   rows: readonly CodeLineData[];
   language: string | undefined;
   variant: CodeLineVariant;
   lineNumbers: boolean;
+  wrap: boolean;
 }): VNode {
   const source = rows.map((row) => row.text).join('\n');
   const highlighted = useMemo(
@@ -184,6 +189,7 @@ function CodeRows({ rows, language, variant, lineNumbers }: {
             variant={line.variant ?? variant}
             number={line.number ?? index + 1}
             lineNumbers={lineNumbers}
+            wrap={wrap}
           />
         );
       })}
@@ -282,7 +288,7 @@ function CodeBlockRoot({
     display: readonly CodeLineData[] | undefined,
     syntaxLanguage = lang,
   ) => (
-    <pre><code data-scope='code-block' data-part='code'><CodeRows rows={display ?? rowsFromText(source)} language={syntaxLanguage} variant={defaultLine} lineNumbers={lineNumbers} /></code></pre>
+    <pre><code data-scope='code-block' data-part='code'><CodeRows rows={display ?? rowsFromText(source)} language={syntaxLanguage} variant={defaultLine} lineNumbers={lineNumbers} wrap={wrap} /></code></pre>
   );
   const fileTabs = tabbed
     ? (

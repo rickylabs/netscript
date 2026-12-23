@@ -142,6 +142,10 @@
     > [data-part='frame'] {
       text-decoration-color: transparent;
 
+      /* A key without its name says nothing. */
+      > [data-part='legend'] {
+        visibility: hidden;
+      }
       /* Nobody knows how many rows there will be. */
       &:has(:is(ul, ol, tbody):empty) {
         min-block-size: 9rem;

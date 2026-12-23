@@ -126,7 +126,7 @@ Deno.test('init --from finance scaffolds SQLite & PostgreSQL with 20-table parit
     assertEquals(
       JSON.parse(await Deno.readTextFile(join(sqliteRoot, 'apps/portal/tokens.config.json')))
         .preset,
-      'studio-ledger',
+      'studio-cloud',
     );
     assertStringIncludes(
       await Deno.readTextFile(join(sqliteRoot, 'services/finance/src/service.ts')),

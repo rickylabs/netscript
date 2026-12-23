@@ -93,7 +93,7 @@ export function createDrizzlePaymentStore(database: AppDb): PaymentStore {
           action: 'payment.recorded',
           entityType: 'payment',
           entityId: created!.id,
-          summary: `Recorded inbound payment ${reference} for invoice ${inv.number}.`,
+          summary: `Recorded payment ${reference} for ${inv.number}.`,
           details: {
             direction: 'inbound',
             invoiceId,
@@ -127,7 +127,7 @@ export function createDrizzlePaymentStore(database: AppDb): PaymentStore {
             action: 'invoice.paid',
             entityType: 'invoice',
             entityId: invoiceId,
-            summary: `Invoice ${inv.number} marked paid in full.`,
+            summary: `${inv.number} is paid in full.`,
             details: { paymentId: created!.id, totalCents: inv.totalCents },
             occurredAt: now,
           });
@@ -200,7 +200,7 @@ export function createDrizzlePaymentStore(database: AppDb): PaymentStore {
           action: 'payment.recorded',
           entityType: 'payment',
           entityId: created!.id,
-          summary: `Disbursed payout ${reference} for approved expense "${exp.title}".`,
+          summary: `Recorded payout ${reference} for “${exp.title}”.`,
           details: {
             direction: 'outbound',
             expenseId,

@@ -285,7 +285,7 @@ function ImportsPage(
             >
               {exports
                 ? (
-                  <Item.Group class='finance-items' separators>
+                  <Item.Group class='finance-items finance-exports' separators>
                     {allowedExportKinds.map((kind) => (
                       <ExportRow
                         key={kind}

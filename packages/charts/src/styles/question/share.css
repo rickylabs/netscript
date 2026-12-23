@@ -76,6 +76,14 @@
       z-index: calc(200 - var(--from));
     }
   }
+  /* Without parts, the message stands in the middle of the squares. */
+  &[data-form='waffle'] > [data-part='frame']:has(> ul:empty) {
+    min-block-size: 0;
+
+    > ul {
+      display: none;
+    }
+  }
 
   &[data-form='columns'] [data-part='whole'] {
     display: flex;

@@ -236,12 +236,13 @@ function OverviewPage({ account, days, report, open, payouts, locale }: Overview
                 balanceCents,
                 isOverdue,
               }))}
+              today={report.to.slice(0, 10)}
               currency={currency}
               locale={locale}
             />
           </Card>
         )}
-        <Card class='finance-chart'>
+        <Card class='finance-chart finance-spending'>
           <SpendingChart
             expensesByCategory={report.expensesByCategory}
             currency={currency}
@@ -256,9 +257,9 @@ function OverviewPage({ account, days, report, open, payouts, locale }: Overview
               data={report.topCustomers.slice(0, 5)}
               name='customerName'
               value={(row) => row.totalCents / 100}
-              format={{ style: 'currency', currency, maximumFractionDigits: 0 }}
+              format={{ style: 'currency', currency }}
               form='line'
-              message='No invoice was issued in this period.'
+              message='No invoices in this period.'
             />
           </ChartScope>
         </Card>

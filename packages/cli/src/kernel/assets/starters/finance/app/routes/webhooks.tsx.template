@@ -165,7 +165,7 @@ function Endpoint(
                   <p>Its delivery history is deleted with it.</p>
                   <ConfirmAction
                     label='Delete endpoint'
-                    title={`Delete "${name}"?`}
+                    title={`Delete “${name}”?`}
                     text='It receives no further events, and its secret cannot be used again.'
                     confirm='Delete endpoint'
                     values={{ action: 'delete', webhookId: String(id) }}
@@ -205,7 +205,7 @@ function Endpoint(
                   wrap
                   aria-label='Signing secret'
                 />
-                <p>Copy it to the receiver now. It is hidden again when you leave this page.</p>
+                <p>Copy it now. It is hidden again when you leave this page.</p>
               </div>
             )
             : (
@@ -215,7 +215,7 @@ function Endpoint(
                 readOnly
                 preview={endpoint.secretPreview}
                 statusLabels={{ readonly: 'Hidden' }}
-                helpText='The receiver uses it to verify the signature of each delivery.'
+                helpText='The receiver verifies the signature of each delivery with it.'
               />
             )}
           {canManage && (
@@ -228,7 +228,6 @@ function Endpoint(
                 title='Rotate the signing secret?'
                 text='The current secret stops working at once. Enter the new one at the receiver.'
                 confirm='Rotate secret'
-                destructive={false}
                 values={{ action: 'rotate-secret', webhookId: String(id) }}
               />
             </div>
@@ -430,7 +429,7 @@ function WebhooksPage(props: WebhooksProps) {
             id='new-endpoint'
             label='Add endpoint'
             title='Add an endpoint'
-            text='A signing secret is created for it. You can show the secret after saving.'
+            text='It gets a signing secret of its own, which you can show after saving.'
             submit='Add endpoint'
           >
             <EndpointForm />

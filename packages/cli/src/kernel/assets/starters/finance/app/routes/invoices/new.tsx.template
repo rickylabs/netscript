@@ -40,7 +40,7 @@ function NewInvoicePage({ account, values, lines, error, locale }: NewInvoicePro
         class='finance-heading'
         breadcrumb={<BackLink href={appRoutes.invoices.href()}>All invoices</BackLink>}
         title='New invoice'
-        description='It is saved as a draft. The customer owes nothing until you issue it.'
+        description='Saved as a draft. The customer owes nothing until you issue it.'
       />
       {error && <Alert variant='destructive' title='The invoice was not saved'>{error}</Alert>}
       <form method='post' class='finance-form' f-client-nav={false}>
@@ -67,13 +67,13 @@ function NewInvoicePage({ account, values, lines, error, locale }: NewInvoicePro
               label='Due date'
               type='date'
               required
-              help={`${TERM_DAYS} days from today, unless you change it.`}
+              help={`Set to ${TERM_DAYS} days from today.`}
               value={values.dueDate ??
                 new Date(Date.now() + TERM_DAYS * DAY).toISOString().slice(0, 10)}
             />
           </div>
         </Section>
-        <Section title='Lines'>
+        <Card class='finance-section'>
           <InvoiceLines
             lines={lines}
             tax={values.tax}
@@ -81,7 +81,7 @@ function NewInvoicePage({ account, values, lines, error, locale }: NewInvoicePro
             currencies={[...new Set([currency, ...CURRENCIES])]}
             locale={locale}
           />
-        </Section>
+        </Card>
         <Card class='finance-section'>
           <div class='finance-fields' data-first='true'>
             <TextAreaField

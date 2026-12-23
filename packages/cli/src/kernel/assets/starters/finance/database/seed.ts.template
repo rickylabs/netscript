@@ -447,7 +447,7 @@ export async function runSeed(options: SeedRunOptions = {}): Promise<SeedRunResu
           action: 'organization.initialized',
           entityType: 'organization',
           entityId: '1',
-          summary: 'Initialized Acme finance back office with 5 default roles.',
+          summary: 'Set up Acme with 5 roles.',
           detailsJson: JSON.stringify({ reportingCurrency: 'USD', roles: 5 }),
         }];
 
@@ -545,7 +545,7 @@ export async function runSeed(options: SeedRunOptions = {}): Promise<SeedRunResu
               action: 'payment.recorded',
               entityType: 'invoice',
               entityId: String(invoice!.id),
-              summary: `Recorded inbound payment ${reference} for invoice ${number}.`,
+              summary: `Recorded payment ${reference} for ${number}.`,
               detailsJson: JSON.stringify({ reference, amountCents: paidCents, currency: 'USD' }),
             });
           }
@@ -603,7 +603,7 @@ export async function runSeed(options: SeedRunOptions = {}): Promise<SeedRunResu
             action: 'expense.submitted',
             entityType: 'expense',
             entityId,
-            summary: `Submitted expense "${title}" for ${formatCentsText(cents, 'USD')}.`,
+            summary: `Submitted “${title}” for ${formatCentsText(cents, 'USD')}.`,
             detailsJson: JSON.stringify({ merchant, category, amountCents: cents }),
           });
           if (decidedAt && decider) {
@@ -622,7 +622,7 @@ export async function runSeed(options: SeedRunOptions = {}): Promise<SeedRunResu
               action: `expense.${decision}`,
               entityType: 'expense',
               entityId,
-              summary: `${decision === 'approved' ? 'Approved' : 'Rejected'} expense "${title}".`,
+              summary: `${decision === 'approved' ? 'Approved' : 'Rejected'} “${title}”.`,
               detailsJson: JSON.stringify({ amountCents: cents, currency: 'USD' }),
             });
           }
@@ -646,7 +646,7 @@ export async function runSeed(options: SeedRunOptions = {}): Promise<SeedRunResu
               action: 'payment.recorded',
               entityType: 'expense',
               entityId,
-              summary: `Disbursed payout ${reference} for approved expense "${title}".`,
+              summary: `Recorded payout ${reference} for “${title}”.`,
               detailsJson: JSON.stringify({ reference, amountCents: cents, currency: 'USD' }),
             });
           }
@@ -725,8 +725,7 @@ export async function runSeed(options: SeedRunOptions = {}): Promise<SeedRunResu
             action: 'import.created',
             entityType: 'import_batch',
             entityId: String(batch!.id),
-            summary:
-              `Queued invoices import "retainer-invoices.csv" (${importLines.length} rows).`,
+            summary: `Queued retainer-invoices.csv for import (${importLines.length} rows).`,
             detailsJson: JSON.stringify({ kind: 'invoices', totalRows: importLines.length }),
           },
           {
@@ -736,7 +735,7 @@ export async function runSeed(options: SeedRunOptions = {}): Promise<SeedRunResu
             entityType: 'import_batch',
             entityId: String(batch!.id),
             summary:
-              `Completed import #${batch!.id} (${importedCount} imported, ${rejectedCount} rejected).`,
+              `Imported retainer-invoices.csv: ${importedCount} saved, ${rejectedCount} rejected.`,
             detailsJson: JSON.stringify({ importedCount, rejectedCount }),
           },
         );

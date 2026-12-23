@@ -14,11 +14,7 @@ import { serializeCsv } from '../domain/csv.ts';
 import { formatCentsPlain } from '../domain/money.ts';
 import type { AuditActor } from '../application/accounts.ts';
 import type { ImportStore } from '../application/imports.ts';
-import {
-  appendAuditInTx,
-  queueWebhookDeliveriesInTx,
-  WORKER_ACTOR,
-} from './drizzle-audit.ts';
+import { appendAuditInTx, queueWebhookDeliveriesInTx, WORKER_ACTOR } from './drizzle-audit.ts';
 import { type AppSpaceDb, inTx, toIsoTimestamp } from './drizzle-db.ts';
 
 const {
@@ -33,6 +29,8 @@ const {
   invoices,
   payments,
 } = appSchema;
+
+const rowsText = (count: number) => count === 1 ? '1 row' : `${count} rows`;
 
 async function actorForUser(d: AppSpaceDb, userId: string): Promise<AuditActor> {
   const [user] = await d.select({ id: authUsers.id, name: authUsers.name, email: authUsers.email })
@@ -163,7 +161,7 @@ export function createDrizzleImportStore(database: AppDb): ImportStore {
           action: 'import.created',
           entityType: 'import_batch',
           entityId: created!.id,
-          summary: `Queued ${kind} import "${fileName}" (${totalRows} rows).`,
+          summary: `Queued ${fileName} for import (${rowsText(totalRows)}).`,
           details: { kind, fileName, totalRows },
           occurredAt: now,
         });
@@ -190,7 +188,7 @@ export function createDrizzleImportStore(database: AppDb): ImportStore {
           action: 'import.retried',
           entityType: 'import_batch',
           entityId: batchId,
-          summary: `Queued retry for ${found.batch.kind} import #${batchId}.`,
+          summary: `Queued ${found.batch.fileName} for another import.`,
           details: {
             kind: found.batch.kind,
             originalCreatorId: found.batch.createdById,
@@ -394,8 +392,7 @@ export function createDrizzleImportStore(database: AppDb): ImportStore {
             action: 'invoice.imported',
             entityType: 'invoice',
             entityId: created.id,
-            summary:
-              `Imported invoice ${created.number} from batch #${input.batchId} row ${input.rowNumber}.`,
+            summary: `Imported ${created.number} from row ${input.rowNumber} of a file.`,
             details: {
               batchId: input.batchId,
               rowNumber: input.rowNumber,
@@ -468,8 +465,7 @@ export function createDrizzleImportStore(database: AppDb): ImportStore {
             action: 'expense.imported',
             entityType: 'expense',
             entityId: created.id,
-            summary:
-              `Imported expense "${created.title}" from batch #${input.batchId} row ${input.rowNumber}.`,
+            summary: `Imported “${created.title}” from row ${input.rowNumber} of a file.`,
             details: {
               batchId: input.batchId,
               rowNumber: input.rowNumber,
@@ -539,8 +535,9 @@ export function createDrizzleImportStore(database: AppDb): ImportStore {
           action: 'import.completed',
           entityType: 'import_batch',
           entityId: batchId,
-          summary:
-            `Completed import #${batchId} (${importedCount} imported, ${rejectedCount} rejected).`,
+          summary: failedError
+            ? `The import of ${found.batch.fileName} failed.`
+            : `Imported ${found.batch.fileName}: ${importedCount} saved, ${rejectedCount} rejected.`,
           details: {
             initiatorUserId: found.batch.createdById,
             attemptCount: updated!.attemptCount,
@@ -608,7 +605,7 @@ export function createDrizzleImportStore(database: AppDb): ImportStore {
           action: 'export.requested',
           entityType: 'export_job',
           entityId: created!.id,
-          summary: `Requested ${kind} CSV export (#${created!.id}).`,
+          summary: `Requested a CSV export of ${kind.replace('_', ' ')}.`,
           details: { kind },
           occurredAt: now,
         });
@@ -632,7 +629,16 @@ export function createDrizzleImportStore(database: AppDb): ImportStore {
           const rows = await d.select().from(invoices).orderBy(desc(invoices.id));
           rowCount = rows.length;
           csv = serializeCsv(
-            ['number', 'customer_name', 'customer_email', 'status', 'currency', 'total', 'paid', 'due_date'],
+            [
+              'number',
+              'customer_name',
+              'customer_email',
+              'status',
+              'currency',
+              'total',
+              'paid',
+              'due_date',
+            ],
             rows.map((r) => [
               r.number,
               r.customerName,
@@ -664,7 +670,17 @@ export function createDrizzleImportStore(database: AppDb): ImportStore {
           const rows = await d.select().from(payments).orderBy(desc(payments.id));
           rowCount = rows.length;
           csv = serializeCsv(
-            ['id', 'direction', 'invoice_id', 'expense_id', 'currency', 'amount', 'method', 'reference', 'paid_at'],
+            [
+              'id',
+              'direction',
+              'invoice_id',
+              'expense_id',
+              'currency',
+              'amount',
+              'method',
+              'reference',
+              'paid_at',
+            ],
             rows.map((r) => [
               r.id,
               r.direction,
@@ -709,7 +725,7 @@ export function createDrizzleImportStore(database: AppDb): ImportStore {
           action: 'export.completed',
           entityType: 'export_job',
           entityId: exportId,
-          summary: `Generated ${kind} CSV export #${exportId} (${rowCount} rows).`,
+          summary: `Exported ${kind.replace('_', ' ')} to CSV (${rowsText(rowCount)}).`,
           details: { initiatorUserId: found.job.createdById, kind, rowCount },
           occurredAt: now,
         });

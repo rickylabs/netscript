@@ -1,5 +1,7 @@
 /** The charts of the overview. Every drawing comes from `@netscript/charts`. */
 import { ChartScope, createChart, type Tone } from '@netscript/charts';
+import { Between } from '@netscript/charts/marks';
+import { Rows } from '@netscript/charts/rows';
 import { Share } from '@netscript/charts/share';
 import { useEffect, useState } from 'preact/hooks';
 import { ToggleGroup } from '@app/components/ui/toggle-group.tsx';
@@ -47,12 +49,12 @@ export function CashFlowChart({ cashflowSeries, to, currency, locale }: CashFlow
   const [view, setView] = useState('total');
   const [ready, setReady] = useState(false);
   useEffect(() => setReady(true), []);
-  const parts = cashflowParts(cashflowSeries, to);
+  const parts = cashflowParts(cashflowSeries, to, (day) => days(locale).format(day));
   const chart = {
     title: 'Cash flow',
     format: whole(currency),
     status: parts.some((part) => part.invoiced || part.collected) ? 'ready' : 'empty',
-    message: 'No invoice was issued and no payment arrived in this period.',
+    message: 'No invoices or payments in this period.',
     actions: ready && (
       <ToggleGroup
         label='View of the cash flow'
@@ -72,27 +74,28 @@ export function CashFlowChart({ cashflowSeries, to, currency, locale }: CashFlow
           <Totals.Root
             key={view}
             {...chart}
-            description='Totals since the start of the period'
+            description='Running totals. The hatched area is the difference.'
             data={cashflowTotals(cashflowSeries, to)}
             x='day'
             curve='step'
           >
-            <Totals.Area y='invoiced' label='Invoiced' tone='quiet' />
             <Totals.Area y='collected' label='Collected' tone={1} />
+            <Totals.Line y='invoiced' label='Invoiced' tone='quiet' />
+            <Between<CashflowTotal> y='collected' than='invoiced' />
           </Totals.Root>
         )
         : (
           <Parts.Root
             key={view}
             {...chart}
-            description={size === 1 ? 'Each day' : `In steps of ${size} days`}
+            description={size === 1 ? 'Each day' : `Each pair of bars covers ${size} days`}
             data={parts}
-            x='from'
+            x='start'
             name={rangeOf(locale)}
           >
             <Parts.Group>
-              <Parts.Bar y='invoiced' label='Invoiced' tone='quiet' />
-              <Parts.Bar y='collected' label='Collected' tone={1} />
+              <Parts.Bar y='collected' label='Collected' tone={1} values='all' />
+              <Parts.Bar y='invoiced' label='Invoiced' tone='quiet' values='all' />
             </Parts.Group>
           </Parts.Root>
         )}
@@ -101,27 +104,47 @@ export function CashFlowChart({ cashflowSeries, to, currency, locale }: CashFlow
 }
 
 type DueProps = ChartProps & {
+  /** The current day, such as "2026-12-23". */
+  readonly today: string;
   readonly invoices: readonly Pick<Invoice, 'dueDate' | 'balanceCents' | 'isOverdue'>[];
 };
 
-/** When the open money is due. A bar holds the balances of one week. */
-export function DueChart({ invoices, currency, locale }: DueProps) {
+/** When the open money is due: bars along the weeks, and on a phone one row for each week. */
+export function DueChart({ invoices, today, currency, locale }: DueProps) {
+  const weeks = dueWeeks(invoices);
+  const chart = {
+    title: 'Money due by week',
+    description: 'Open balances by due date. Weeks start on Monday.',
+    message: 'Every issued invoice is paid.',
+  } as const;
   return (
     <ChartScope locale={locale} timeZone='UTC'>
-      <Weeks.Root
-        title='Money due by week'
-        description='Open balances of issued invoices'
-        message='Every issued invoice is paid.'
-        format={whole(currency)}
-        data={dueWeeks(invoices)}
-        x='from'
-        name={rangeOf(locale)}
-      >
-        <Weeks.Stack>
-          <Weeks.Bar y='overdue' label='Overdue' tone={2} values='all' />
-          <Weeks.Bar y='due' label='Not due yet' tone={1} values='all' />
-        </Weeks.Stack>
-      </Weeks.Root>
+      <div class='finance-due__bars'>
+        <Weeks.Root
+          {...chart}
+          format={whole(currency)}
+          data={weeks}
+          x='from'
+          name={rangeOf(locale)}
+        >
+          <Weeks.Stack>
+            <Weeks.Bar y='due' label='Not due yet' tone={1} values='all' />
+            <Weeks.Bar y='overdue' label='Overdue' tone={2} values='all' />
+          </Weeks.Stack>
+          <Weeks.Rule x={new Date(today)} label='Today' />
+        </Weeks.Root>
+      </div>
+      <div class='finance-due__rows'>
+        <Rows
+          {...chart}
+          format={whole(currency)}
+          data={weeks.filter((week) => week.due || week.overdue)
+            .map((week) => ({ ...week, name: rangeOf(locale)(week) }))}
+          name='name'
+          parts={[{ value: 'due', label: 'Not due yet' }, { value: 'overdue', label: 'Overdue' }]}
+          form='stack'
+        />
+      </div>
     </ChartScope>
   );
 }
@@ -135,9 +158,8 @@ const CATEGORY_TONES: Readonly<Record<string, Tone>> = {
   Infrastructure: 3,
   Office: 4,
   Legal: 5,
-  Marketing: 6,
-  Training: 7,
-  Other: 8,
+  Marketing: 7,
+  Training: 6,
 };
 
 /** The approved, waiting and paid expenses of the period by category. */
@@ -146,7 +168,8 @@ export function SpendingChart({ expensesByCategory, currency, locale }: Spending
     <ChartScope locale={locale} timeZone='UTC'>
       <Share
         title='Spending by category'
-        description='Without rejected expenses'
+        description='Each square is 0.5%. Rejected expenses are left out.'
+        figure={expensesByCategory.length === 0 ? false : undefined}
         data={expensesByCategory}
         name='category'
         value={(row) => row.amountCents / 100}

@@ -25,7 +25,7 @@ function LocalInbox() {
     <InlineNotice
       variant='neutral'
       icon={false}
-      title='The email is in the local inbox'
+      title='Read it in the local inbox'
       actions={
         <Button
           type='link'
@@ -38,7 +38,7 @@ function LocalInbox() {
         </Button>
       }
     >
-      The development server keeps it on this computer.
+      During development, no email leaves this computer.
     </InlineNotice>
   );
 }

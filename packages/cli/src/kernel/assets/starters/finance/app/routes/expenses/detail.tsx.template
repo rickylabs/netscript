@@ -123,17 +123,16 @@ function NextStep(
               name='note'
               label='Note (optional)'
               maxLength={300}
-              placeholder='Within the travel budget'
             />
             <Button type='submit' name='decision' value='approved'>Approve expense</Button>
           </form>
           <ConfirmAction
             label='Reject expense'
-            title={`Reject "${expense.title}"?`}
-            text={`${expense.submittedByName} sees the reason. A rejected expense is not paid.`}
+            title={`Reject “${expense.title}”?`}
+            text={`${expense.submittedByName} will see your reason. A rejected expense is not paid.`}
             confirm='Reject expense'
             values={{ action: 'decide', decision: 'rejected' }}
-            question={{ name: 'note', label: 'Reason', maxLength: 300 }}
+            question={{ name: 'note', label: 'Reason (required)', maxLength: 300 }}
           />
         </div>
       )}

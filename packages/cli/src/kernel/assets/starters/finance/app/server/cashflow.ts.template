@@ -1,12 +1,13 @@
 /** The rows of the charts on the overview. */
 import type { Invoice, OverviewReport } from '../../../contracts/versions/v1/finance.contract.ts';
 
-const MOST_BARS = 15;
+const MOST_PARTS = 6;
 const DAY = 86_400_000;
 
 /** What came in and what was invoiced during a few days. */
 export interface CashflowPart {
-  /** The first day. */
+  /** The first day as the axis shows it, such as "Nov 23". */
+  readonly start: string;
   readonly from: Date;
   /** The last day. */
   readonly to: Date;
@@ -25,15 +26,21 @@ type Series = OverviewReport['cashflowSeries'];
 
 const dayOf = (text: string) => new Date(`${text.slice(0, 10)}T00:00:00Z`);
 
-/** Join neighboring parts of the period until at most 15 remain. */
-export function cashflowParts(series: Series, end: string): readonly CashflowPart[] {
-  const size = Math.max(1, Math.ceil(series.length / MOST_BARS));
+/** Join neighboring parts of the period until at most six remain, so each one has a name. */
+export function cashflowParts(
+  series: Series,
+  end: string,
+  nameOf: (day: Date) => string,
+): readonly CashflowPart[] {
+  const size = Math.max(1, Math.ceil(series.length / MOST_PARTS));
   const parts: CashflowPart[] = [];
   for (let start = 0; start < series.length; start += size) {
     const rows = series.slice(start, start + size);
     const next = series[start + size];
+    const from = dayOf(series[start].bucket);
     parts.push({
-      from: dayOf(series[start].bucket),
+      start: nameOf(from),
+      from,
       to: next ? new Date(dayOf(next.bucket).getTime() - DAY) : dayOf(end),
       invoiced: rows.reduce((sum, row) => sum + row.invoicedCents, 0) / 100,
       collected: rows.reduce((sum, row) => sum + row.collectedCents, 0) / 100,

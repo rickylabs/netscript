@@ -89,8 +89,10 @@ function AuditPage(
   const address = appRoutes.audit.href();
   const list = pageOf(entries, url, 12);
   const keep = { entityType };
+  const numberOf = ({ entityType, entityId }: AuditEntry) =>
+    entityType === 'invoice' ? numbers?.[entityId] : undefined;
   return (
-    <section class='finance-page'>
+    <section class='finance-page finance-audit'>
       <PageHeader
         class='finance-heading'
         title='Audit log'
@@ -151,22 +153,20 @@ function AuditPage(
                       <span class='finance-strong'>
                         <Sentence>{entry.summary}</Sentence>
                       </span>
-                      <small class='finance-code'>{entry.action}</small>
+                      <span class='finance-tags'>
+                        <small class='finance-code'>{entry.action}</small>
+                        <span class='finance-narrow'>
+                          <RecordChip entry={entry} number={numberOf(entry)} />
+                        </span>
+                      </span>
                     </span>
                   ),
                 },
                 {
                   key: 'record',
-                  compact: 'end',
+                  compact: 'hidden',
                   label: 'Record',
-                  cell: (entry) => (
-                    <RecordChip
-                      entry={entry}
-                      number={entry.entityType === 'invoice'
-                        ? numbers?.[entry.entityId]
-                        : undefined}
-                    />
-                  ),
+                  cell: (entry) => <RecordChip entry={entry} number={numberOf(entry)} />,
                 },
                 {
                   key: 'actor',

@@ -94,7 +94,7 @@ export default function SignInMethods(props: SignInMethodsProps) {
       <p class='finance-entry__text'>
         {method === 'signup'
           ? 'An owner assigns your role after you sign up.'
-          : 'Invoices, expenses and payments of Acme.'}
+          : 'Acme’s invoices, expenses and payments.'}
       </p>
       <div class='finance-methods'>
         {method !== 'signup' && (
@@ -107,11 +107,11 @@ export default function SignInMethods(props: SignInMethodsProps) {
           />
         )}
         {form('password', 'Sign in with password', undefined, 'current-password')}
-        {form('code', 'Send email code', 'You get a 6-digit code that expires in 10 minutes.')}
+        {form('code', 'Send email code', 'We send you a 6-digit code. It expires in 10 minutes.')}
         {form(
           'magic',
           'Send magic link',
-          'You get a link that works once and expires in 10 minutes.',
+          'We send you a link. It works once and expires in 10 minutes.',
         )}
         {form('signup', 'Create account', undefined, 'new-password')}
         <p class='finance-methods__other'>

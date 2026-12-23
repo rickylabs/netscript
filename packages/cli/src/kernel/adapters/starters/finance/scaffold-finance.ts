@@ -33,6 +33,7 @@ const UI_COMPONENTS = [
   ['input-group'],
   ['input-otp'],
   ['alert-dialog'],
+  ['collapsible'],
 ] as const;
 
 /** Turn the ordinary scaffold into the finance starter. */
@@ -124,7 +125,7 @@ const AGENT_FILES = [
   ['routes/(_components)/finance-parts.tsx', 'amounts, people, states and titled sections'],
   ['routes/(_components)/finance-lists.tsx', 'the tabs, the search and the pages of every list'],
   ['routes/(_components)/side-panel.tsx', 'forms that open beside a page'],
-  ['islands/OverviewCharts.tsx', 'the cash flow and the spending by category'],
+  ['islands/OverviewCharts.tsx', 'cash flow, money due by week and spending by category'],
   ['islands/SignInMethods.tsx', 'the ways to sign in, in one card'],
   ['islands/MagicLinkConfirm.tsx', 'fragment-to-POST magic link confirmation island'],
   ['assets/finance.css', 'page layout, with every color, corner, font and text size from the theme'],

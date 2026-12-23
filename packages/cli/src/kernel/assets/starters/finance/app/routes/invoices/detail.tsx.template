@@ -160,10 +160,41 @@ function PaymentForm({ invoice }: { readonly invoice: InvoiceDetail }) {
         label='Reference'
         required
         maxLength={120}
-        placeholder='From the bank statement'
+        placeholder='Number on the bank statement'
       />
       <Button type='submit'>Record payment</Button>
     </form>
+  );
+}
+
+/** The way out of an invoice, at the end of the page. A recorded payment closes it. */
+function VoidInvoice(
+  { invoice, locale }: { readonly invoice: InvoiceDetail; readonly locale: string },
+) {
+  const { currency, paidCents, number } = invoice;
+  return (
+    <Card class='finance-section finance-last'>
+      <div>
+        <h2>Void this invoice</h2>
+        <p>
+          {paidCents > 0
+            ? `${
+              formatMoney(paidCents, currency, locale)
+            } is already recorded for this invoice, so it can no longer be voided.`
+            : 'Nobody can issue or pay a void invoice. Its number stays in the list.'}
+        </p>
+      </div>
+      {paidCents === 0 && (
+        <ConfirmAction
+          label='Void invoice'
+          title={`Void ${number}?`}
+          text='This cannot be undone. The customer owes nothing for a void invoice.'
+          confirm='Void invoice'
+          values={{ action: 'void' }}
+          question={{ name: 'reason', label: 'Reason (required)', maxLength: 300 }}
+        />
+      )}
+    </Card>
   );
 }
 
@@ -191,7 +222,8 @@ function Balance(
             locale={locale}
           />
         </strong>
-        {status !== 'draft' && status !== 'void' && (
+        {status === 'issued' && paidCents === 0 && <small>Nothing is paid yet</small>}
+        {paidCents > 0 && (
           <>
             <Progress
               value={paidCents}
@@ -208,7 +240,7 @@ function Balance(
       {status === 'draft' && canWrite && (
         <div class='finance-section__body'>
           <p class='finance-quiet'>
-            The customer owes the amount as soon as you issue the invoice.
+            The customer owes this amount once you issue the invoice.
           </p>
           <form method='post' class='finance-form' f-client-nav={false}>
             <input type='hidden' name='action' value='issue' />
@@ -222,18 +254,6 @@ function Balance(
           <PaymentForm invoice={invoice} />
         </div>
       )}
-      {canWrite && (status === 'draft' || status === 'issued') && (
-        <div class='finance-section__body'>
-          <ConfirmAction
-            label='Void invoice'
-            title={`Void ${invoice.number}?`}
-            text='A void invoice cannot be issued or paid. Its number stays in the list.'
-            confirm='Void invoice'
-            values={{ action: 'void' }}
-            question={{ name: 'reason', label: 'Reason', maxLength: 300 }}
-          />
-        </div>
-      )}
     </Card>
   );
 }
@@ -242,6 +262,7 @@ function InvoiceDetailPage({ account, state, invoice, error, locale }: InvoiceDe
   if (!hasPermission(account, 'invoices.read')) {
     return <PermissionDenied title='Invoice' permission='invoices.read' account={account} />;
   }
+  const canWrite = hasPermission(account, 'invoices.write');
   const back = <BackLink href={appRoutes.invoices.href()}>All invoices</BackLink>;
   if (!invoice) {
     const missing = state === 'missing';
@@ -279,7 +300,7 @@ function InvoiceDetailPage({ account, state, invoice, error, locale }: InvoiceDe
           <Balance
             invoice={invoice}
             canPay={hasPermission(account, 'payments.write')}
-            canWrite={hasPermission(account, 'invoices.write')}
+            canWrite={canWrite}
             locale={locale}
           />
         </DetailLayout.Aside>
@@ -337,6 +358,9 @@ function InvoiceDetailPage({ account, state, invoice, error, locale }: InvoiceDe
                 />
               )}
           </Section>
+          {canWrite && (invoice.status === 'draft' || invoice.status === 'issued') && (
+            <VoidInvoice invoice={invoice} locale={locale} />
+          )}
         </DetailLayout.Main>
       </DetailLayout>
     </section>

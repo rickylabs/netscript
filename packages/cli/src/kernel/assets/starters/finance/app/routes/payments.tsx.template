@@ -101,7 +101,7 @@ function RecordPayment({ invoices, panel, error, locale }: PaymentsProps) {
       id='record-payment'
       label='Record payment'
       title='Record a payment'
-      text='A customer paid an issued invoice.'
+      text='For money that a customer paid on an issued invoice.'
       submit='Record payment'
       open={panel === 'inbound'}
     >
@@ -126,7 +126,7 @@ function RecordPayment({ invoices, panel, error, locale }: PaymentsProps) {
           label='Amount'
           inputMode='decimal'
           placeholder='Full open balance'
-          help='Leave it empty if the customer paid in full.'
+          help='In the currency of the invoice. Leave it empty if the customer paid in full.'
         />
         <TextField
           name='paidOn'
@@ -143,7 +143,7 @@ function RecordPayment({ invoices, panel, error, locale }: PaymentsProps) {
           label='Reference'
           required
           maxLength={120}
-          placeholder='From the bank statement'
+          placeholder='Number on the bank statement'
         />
       </form>
     </SidePanel>
@@ -155,8 +155,8 @@ function PayExpense({ expenses, panel, error, locale }: PaymentsProps) {
   return (
     <SidePanel
       id='pay-expense'
-      label='Pay expense'
-      title='Pay an expense'
+      label='Record payout'
+      title='Record a payout'
       text='An approved expense is paid in full.'
       submit='Record payout'
       variant='outline'
@@ -194,7 +194,7 @@ function PayExpense({ expenses, panel, error, locale }: PaymentsProps) {
           label='Reference'
           required
           maxLength={120}
-          placeholder='From the bank transfer'
+          placeholder='Number of the bank transfer'
         />
       </form>
     </SidePanel>

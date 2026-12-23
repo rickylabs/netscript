@@ -39,7 +39,7 @@ export function Amount(
 export function Sentence({ children }: { readonly children: string }) {
   return (
     <>
-      {children.split(/([A-Z]{2,}-[\dA-Z-]+)/).map((part, index) =>
+      {children.split(/([A-Z\d]{2,}(?:-[A-Z\d]+)+)/).map((part, index) =>
         index % 2 ? <span key={index} class='finance-whole'>{part}</span> : part
       )}
     </>
