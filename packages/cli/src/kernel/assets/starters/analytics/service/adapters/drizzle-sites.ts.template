@@ -1,0 +1,96 @@
+/** Sites on the project database. */
+import { and, asc, eq } from 'drizzle-orm';
+import { type AppDb, appSchema } from '@database';
+import type { Site } from '../../../../contracts/versions/v1/analytics.contract.ts';
+import type { SiteLookup } from '../application/intake.ts';
+import type { SiteStore } from '../application/sites.ts';
+import { inTx, isDbError } from './drizzle-db.ts';
+
+const { sites } = appSchema;
+
+function toSite(row: {
+  id: number;
+  workspaceId: number;
+  name: string;
+  domain: string;
+  publicKey: string;
+  createdAt: Date;
+}): Site {
+  return {
+    id: row.id,
+    workspaceId: row.workspaceId,
+    name: row.name,
+    domain: row.domain,
+    publicKey: row.publicKey,
+    createdAt: row.createdAt.toISOString(),
+  };
+}
+
+export function createDrizzleSiteStore(database: AppDb): SiteStore & SiteLookup {
+  return {
+    async findByPublicKey(publicKey) {
+      const [row] = await database.spaces.app.execute((d) =>
+        d.select({ id: sites.id, domain: sites.domain })
+          .from(sites)
+          .where(eq(sites.publicKey, publicKey))
+          .limit(1)
+      );
+      return row ?? null;
+    },
+
+    async list(workspaceId) {
+      const rows = await database.spaces.app.execute((d) =>
+        d.select()
+          .from(sites)
+          .where(eq(sites.workspaceId, workspaceId))
+          .orderBy(asc(sites.name), asc(sites.id))
+      );
+      return rows.map(toSite);
+    },
+
+    async create(workspaceId, { name, domain, publicKey }) {
+      try {
+        const [row] = await database.spaces.app.execute((d) =>
+          d.insert(sites)
+            .values({ workspaceId, name, domain, publicKey })
+            .returning()
+        );
+        return { ok: true, site: toSite(row!) } as const;
+      } catch (error) {
+        if (isDbError(error, 'db.constraint.unique')) {
+          return { ok: false, reason: 'duplicate-domain' } as const;
+        }
+        throw error;
+      }
+    },
+
+    async update(workspaceId, siteId, { name, domain }) {
+      try {
+        const updated = await inTx(database, async (d) => {
+          const [row] = await d.update(sites)
+            .set({ name, domain })
+            .where(and(eq(sites.id, siteId), eq(sites.workspaceId, workspaceId)))
+            .returning();
+          return row ?? null;
+        });
+        if (!updated) return { ok: false, reason: 'not-found' } as const;
+        return { ok: true, site: toSite(updated) } as const;
+      } catch (error) {
+        if (isDbError(error, 'db.constraint.unique')) {
+          return { ok: false, reason: 'duplicate-domain' } as const;
+        }
+        throw error;
+      }
+    },
+
+    async remove(workspaceId, siteId) {
+      // Events, totals and funnels go with the site. The totals job removes the marks of its days.
+      const deleted = await database.spaces.app.execute((d) =>
+        d.delete(sites)
+          .where(and(eq(sites.id, siteId), eq(sites.workspaceId, workspaceId)))
+          .returning({ id: sites.id })
+      );
+      return deleted.length > 0;
+    },
+  };
+}

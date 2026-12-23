@@ -26,6 +26,7 @@ import {
   buildMatchesCatalogCallback,
   type ExpectedSpaceCatalog,
   loadWorkspaceSpaces,
+  parseExpectedCatalogFromDdl,
 } from './catalog-matcher.ts';
 import {
   applyReadOnlyConnectionPosture,
@@ -254,6 +255,8 @@ export async function readDrizzleCliContext(options: {
   let target = options.target ?? 'main';
   let engine: DbEngine = 'postgres';
   let mode: 'Container' | 'External' | 'Local' | 'Sync' | undefined;
+  let dataPath: string | undefined;
+  let databaseName: string | undefined;
   let workspaceDir = join(projectRoot, 'database', 'postgres');
   let autoSeed: 'on-empty' | 'manual' = 'manual';
   let roleScoped = false;
@@ -273,6 +276,8 @@ export async function readDrizzleCliContext(options: {
             {
               Engine?: string;
               Mode?: 'Container' | 'External' | 'Local' | 'Sync';
+              DatabaseName?: string;
+              DataPath?: string;
               AutoSeed?: string;
               RoleScoped?: boolean;
               CdcProjections?: number;
@@ -293,6 +298,8 @@ export async function readDrizzleCliContext(options: {
         target = key;
         engine = parseConfigEngine(entry.Engine);
         mode = entry.Mode ?? (engine === 'sqlite' || engine === 'turso' ? 'Local' : 'Container');
+        dataPath = entry.DataPath;
+        databaseName = entry.DatabaseName;
         workspaceDir = join(projectRoot, 'database', engine);
         autoSeed = entry.AutoSeed === 'on-empty' ? 'on-empty' : 'manual';
         roleScoped = entry.RoleScoped === true;
@@ -354,6 +361,15 @@ export async function readDrizzleCliContext(options: {
     connectionUrl = env[`ConnectionStrings__${target}`] ??
       env[drizzleTargetEnvKey(target)] ??
       env.DATABASE_URL;
+  }
+  if (
+    connectionUrl === undefined &&
+    !options.requireReadOnly &&
+    !roleScoped &&
+    (engine === 'sqlite' || (engine === 'turso' && mode !== 'External'))
+  ) {
+    const localPath = dataPath ?? databaseName ?? `${target}.sqlite`;
+    connectionUrl = resolve(projectRoot, localPath);
   }
   const syncUrl = (syncUrlEnv ? env[syncUrlEnv] : undefined) ?? env.TURSO_DATABASE_URL;
   const authToken = (authTokenEnv ? env[authTokenEnv] : undefined) ?? env.TURSO_AUTH_TOKEN;
@@ -843,7 +859,89 @@ export async function runDrizzlePull(options: {
   };
 }
 
-/** Generate staged migration SQL via Drizzle Kit and persist SQL + `migrations.generated.ts`. */
+/** Normalize a migration slug to match Drizzle Kit's `^[a-z][a-z0-9_]{0,62}$` rule. */
+export function normalizeKitMigrationName(raw?: string): string {
+  const cleaned = (raw ?? 'generated')
+    .toLowerCase()
+    .replace(/[^a-z0-9_]+/g, '_')
+    .replace(/^_+|_+$/g, '');
+  if (!cleaned) return 'generated';
+  const prefixed = /^[a-z]/.test(cleaned) ? cleaned : `m_${cleaned}`;
+  return prefixed.slice(0, 63);
+}
+
+/** Make PostgreSQL `CREATE SCHEMA "<ns>";` idempotent for NetScript migration runner commits. */
+export function normalizeGeneratedMigrationSql(engine: DbEngine, sqlText: string): string {
+  if (engine !== 'postgres') return sqlText;
+  return sqlText.replace(
+    /^(\s*)CREATE\s+SCHEMA\s+(?!IF\s+NOT\s+EXISTS\b)("?[a-zA-Z_][a-zA-Z0-9_]*"?\s*;)/gim,
+    '$1CREATE SCHEMA IF NOT EXISTS $2',
+  );
+}
+
+/** Build the fast-path `spaces/<space>/snapshot.json` document from canonical SQL DDL. */
+export function buildSpaceSnapshotJson(
+  spaceId: string,
+  engine: DbEngine,
+  sqlText: string,
+): string {
+  const catalog = parseExpectedCatalogFromDdl(sqlText, engine);
+  const tables: Record<
+    string,
+    { columns: Record<string, { type: string; notNull: boolean }> }
+  > = {};
+  for (const [tableName, cols] of [...catalog.entries()].sort(([a], [b]) => a.localeCompare(b))) {
+    const columns: Record<string, { type: string; notNull: boolean }> = {};
+    for (const [colName, colSpec] of cols.entries()) {
+      columns[colName] = { type: colSpec.typeNorm, notNull: colSpec.notNull };
+    }
+    tables[tableName] = { columns };
+  }
+  const dialect = engine === 'postgres' ? 'postgresql' : engine;
+  return JSON.stringify(
+    {
+      version: 1,
+      dialect,
+      space: spaceId,
+      tables,
+    },
+    null,
+    2,
+  ) + '\n';
+}
+
+async function collectStagedMigrations(
+  spaceDir: string,
+  existingEntries: readonly { readonly id: string; readonly sql: string }[],
+): Promise<Record<string, string>> {
+  const staged: Record<string, string> = {};
+  const migrationsRoot = join(spaceDir, 'migrations');
+  const walk = async (dir: string, prefix: string): Promise<void> => {
+    try {
+      for await (const entry of Deno.readDir(dir)) {
+        const rel = prefix ? `${prefix}/${entry.name}` : entry.name;
+        const full = join(dir, entry.name);
+        if (entry.isDirectory) {
+          await walk(full, rel);
+        } else if (entry.isFile && (entry.name.endsWith('.sql') || entry.name.endsWith('.json'))) {
+          staged[rel] = await Deno.readTextFile(full);
+        }
+      }
+    } catch (error) {
+      if (!(error instanceof Deno.errors.NotFound)) throw error;
+    }
+  };
+  await walk(migrationsRoot, '');
+  for (const entry of existingEntries) {
+    const sqlKey = `${entry.id}/migration.sql`;
+    if (!(sqlKey in staged)) {
+      staged[sqlKey] = entry.sql;
+    }
+  }
+  return staged;
+}
+
+/** Generate staged migration SQL via Drizzle Kit and persist SQL + `migrations.generated.ts` + `snapshot.json`. */
 export async function runDrizzleGenerate(options: {
   readonly workspaceDir: string;
   readonly engine?: DbEngine;
@@ -861,16 +959,8 @@ export async function runDrizzleGenerate(options: {
     join(spaceDir, 'migrations.generated.ts'),
   );
   const existingEntries = existingSource ? parseMigrationsModule(existingSource) : [];
-  const stagedMigrations: Record<string, string> = {};
-  for (const entry of existingEntries) {
-    stagedMigrations[`${entry.id}/migration.sql`] = entry.sql;
-  }
-  const nextSeq = String(existingEntries.length + 1).padStart(4, '0');
-  const slug = (options.name ?? 'generated').replace(/[^a-zA-Z0-9_]+/g, '_').replace(
-    /^_+|_+$/g,
-    '',
-  ) || 'generated';
-  const migrationName = /^\d{4}_/.test(slug) ? slug : `${nextSeq}_${slug}`;
+  const stagedMigrations = await collectStagedMigrations(spaceDir, existingEntries);
+  const migrationName = normalizeKitMigrationName(options.name);
 
   const result = await runKit({
     operation: 'generate',
@@ -880,13 +970,34 @@ export async function runDrizzleGenerate(options: {
     schema,
     migrations: stagedMigrations,
   });
+  if (result.status === 'no_changes') {
+    const snapPath = join(spaceDir, 'snapshot.json');
+    const snapSrc = buildSpaceSnapshotJson(
+      options.spaceId,
+      engine,
+      existingEntries.map((m) => m.sql).join('\n'),
+    );
+    const currentSnap = await readTextIfExists(snapPath);
+    if (currentSnap !== snapSrc) {
+      await Deno.writeTextFile(snapPath, snapSrc);
+      return { ...result, filesWritten: [snapPath] };
+    }
+    return result;
+  }
   if (result.status !== 'ok') return result;
 
   const filesWritten: string[] = [];
+  const normalizedFiles: Record<string, string> = {};
   const updated = [...existingEntries];
   for (
-    const [relPath, content] of Object.entries(result.files).sort(([a], [b]) => a.localeCompare(b))
+    const [relPath, rawContent] of Object.entries(result.files).sort(([a], [b]) =>
+      a.localeCompare(b)
+    )
   ) {
+    const content = relPath.endsWith('.sql')
+      ? normalizeGeneratedMigrationSql(engine, rawContent)
+      : rawContent;
+    normalizedFiles[relPath] = content;
     const outFile = join(spaceDir, 'migrations', relPath);
     await Deno.mkdir(dirname(outFile), { recursive: true });
     await Deno.writeTextFile(outFile, content);
@@ -909,7 +1020,16 @@ export async function runDrizzleGenerate(options: {
     };\n`;
   await Deno.writeTextFile(genPath, genSrc);
   filesWritten.push(genPath);
-  return { ...result, filesWritten };
+
+  const snapPath = join(spaceDir, 'snapshot.json');
+  const snapSrc = buildSpaceSnapshotJson(
+    options.spaceId,
+    engine,
+    updated.map((m) => m.sql).join('\n'),
+  );
+  await Deno.writeTextFile(snapPath, snapSrc);
+  filesWritten.push(snapPath);
+  return { ...result, files: normalizedFiles, filesWritten };
 }
 
 /** Emit pure-Zod `dto.ts` from a space's `schema.ts` declarations (zero ORM imports). */

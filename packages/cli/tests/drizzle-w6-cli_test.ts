@@ -20,6 +20,7 @@ import {
   buildMatchesCatalogCallback,
   parseExpectedCatalogFromSnapshot,
 } from '../src/kernel/adapters/database/drizzle/catalog-matcher.ts';
+import { readDrizzleCliContext } from '../src/kernel/adapters/database/drizzle/control-plane-adapter.ts';
 import {
   convertPrismaToDrizzleSpace,
   parsePrismaSchema,
@@ -777,5 +778,29 @@ Deno.test('selectDbOperationExecutor honors --mode direct even when aspire/appho
     );
     const direct = await selectDbOperationExecutor(dir, fs, { mode: 'direct' });
     assert(direct instanceof DbWorkspaceTaskRunner);
+  });
+});
+
+Deno.test('readDrizzleCliContext resolves local SQLite DataPath fallback and still fails closed on requireReadOnly', async () => {
+  await withTempProject(async (dir) => {
+    await Deno.writeTextFile(
+      join(dir, 'appsettings.json'),
+      generateAppsettings({
+        name: 'local-shop',
+        dbEngine: 'sqlite',
+        databaseDriver: 'drizzle',
+      }),
+    );
+    const ctx = await readDrizzleCliContext({ projectRoot: dir });
+    assertEquals(ctx.target, 'main');
+    assertEquals(ctx.engine, 'sqlite');
+    assertEquals(ctx.connectionUrl, join(dir, '.data/main/local_shop.db'));
+    assertStringIncludes(ctx.physicalTarget, 'sqlite://');
+
+    const err = await assertRejects(
+      () => readDrizzleCliContext({ projectRoot: dir, requireReadOnly: true }),
+      DbError,
+    );
+    assertEquals(err.code, 'db.policy.denied');
   });
 });

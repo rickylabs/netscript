@@ -80,6 +80,7 @@ export class ServiceScaffolder {
         localBase: options.localBase,
         packagesAsWorkspaceMembers: options.packagesAsWorkspaceMembers,
         hasDatabase: options.hasDatabase,
+        dbEngine: options.dbEngine,
         databaseDriver: options.databaseDriver,
         authServiceName,
       }),

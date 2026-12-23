@@ -1,0 +1,369 @@
+/** The catalogue and the purchases of customers, read from the project database. */
+import {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  exists,
+  gt,
+  inArray,
+  min,
+  or,
+  type SQL,
+  sql,
+} from 'drizzle-orm';
+import { type AppDb, appSchema } from '@database';
+import {
+  OrderStatusSchema,
+  type Purchase,
+  type PurchaseLine,
+} from '../../../../contracts/versions/v1/shop.contract.ts';
+import type { Storefront } from '../application/storefront.ts';
+import { orderable } from '../domain/cart.ts';
+import { type AppSpaceDb, containsText } from './drizzle-db.ts';
+
+const {
+  checkoutLines,
+  checkouts,
+  customers,
+  orderGroups,
+  orderLines,
+  orders,
+  products,
+  productVariants,
+  sellers,
+} = appSchema;
+
+interface ProductLineRef {
+  readonly slug: string;
+  readonly name: string;
+  readonly image: string | null;
+}
+
+interface VariantLineRef {
+  readonly id: number;
+  readonly image: string | null;
+  readonly product: ProductLineRef;
+}
+
+const toLine = (
+  { id: variantId, image, product }: VariantLineRef,
+  line: Pick<PurchaseLine, 'productName' | 'variantName' | 'quantity' | 'unitPrice'>,
+): PurchaseLine => ({
+  variantId,
+  slug: product.slug,
+  image: image ?? product.image,
+  productName: line.productName,
+  variantName: line.variantName,
+  quantity: line.quantity,
+  unitPrice: line.unitPrice,
+  total: line.quantity * line.unitPrice,
+});
+
+function hasForSaleVariant(d: AppSpaceDb, onlyAvailable: boolean): SQL {
+  return exists(
+    d.select({ one: sql`1` })
+      .from(productVariants)
+      .where(
+        onlyAvailable
+          ? and(
+            eq(productVariants.productId, products.id),
+            eq(productVariants.forSale, true),
+            gt(productVariants.stock, 0),
+          )
+          : and(
+            eq(productVariants.productId, products.id),
+            eq(productVariants.forSale, true),
+          ),
+      ),
+  );
+}
+
+async function hydrateStorefrontProducts(
+  d: AppSpaceDb,
+  rows: readonly {
+    readonly product: typeof products.$inferSelect;
+    readonly sellerName: string;
+    readonly sellerCurrency: string;
+  }[],
+) {
+  if (rows.length === 0) return [];
+  const ids = rows.map(({ product }) => product.id);
+  const variantRows = await d.select()
+    .from(productVariants)
+    .where(and(inArray(productVariants.productId, ids), eq(productVariants.forSale, true)))
+    .orderBy(asc(productVariants.position), asc(productVariants.id));
+  const byProduct = Map.groupBy(variantRows, (variant) => variant.productId);
+  return rows.map(({ product, sellerName, sellerCurrency }) => ({
+    ...product,
+    seller: sellerName,
+    currency: sellerCurrency,
+    variants: (byProduct.get(product.id) ?? []).map(({ stock, ...variant }) => ({
+      ...variant,
+      available: orderable(stock),
+    })),
+  }));
+}
+
+async function hydratePurchases(
+  d: AppSpaceDb,
+  groups: readonly {
+    readonly group: typeof orderGroups.$inferSelect;
+    readonly customerEmail: string;
+  }[],
+): Promise<Purchase[]> {
+  if (groups.length === 0) return [];
+  const groupIds = groups.map(({ group }) => group.id);
+  const orderRows = await d.select({
+    order: orders,
+    sellerName: sellers.name,
+  })
+    .from(orders)
+    .innerJoin(sellers, eq(sellers.id, orders.sellerId))
+    .where(inArray(orders.groupId, groupIds))
+    .orderBy(asc(orders.id));
+  const orderIds = orderRows.map(({ order }) => order.id);
+  const lineRows = orderIds.length === 0
+    ? []
+    : await d.select({
+      orderId: orderLines.orderId,
+      productName: orderLines.productName,
+      variantName: orderLines.variantName,
+      quantity: orderLines.quantity,
+      unitPrice: orderLines.unitPrice,
+      variantId: productVariants.id,
+      variantImage: productVariants.image,
+      productSlug: products.slug,
+      currentProductName: products.name,
+      productImage: products.image,
+    })
+      .from(orderLines)
+      .innerJoin(productVariants, eq(productVariants.id, orderLines.variantId))
+      .innerJoin(products, eq(products.id, productVariants.productId))
+      .where(inArray(orderLines.orderId, orderIds))
+      .orderBy(asc(orderLines.id));
+  const linesByOrder = Map.groupBy(lineRows, (line) => line.orderId);
+  const ordersByGroup = Map.groupBy(orderRows, ({ order }) => order.groupId);
+
+  return groups.map(({ group, customerEmail }) => {
+    const groupOrders = (ordersByGroup.get(group.id) ?? []).map(({ order, sellerName }) => ({
+      reference: order.reference,
+      status: OrderStatusSchema.parse(order.status),
+      seller: sellerName,
+      updatedAt: order.updatedAt.toISOString(),
+      lines: (linesByOrder.get(order.id) ?? []).map((line) =>
+        toLine(
+          {
+            id: line.variantId,
+            image: line.variantImage,
+            product: {
+              slug: line.productSlug,
+              name: line.currentProductName,
+              image: line.productImage,
+            },
+          },
+          line,
+        )
+      ),
+    }));
+    return {
+      token: group.token,
+      state: 'placed',
+      problem: null,
+      email: customerEmail,
+      shipping: {
+        name: group.shippingName,
+        address: group.shippingAddress,
+        country: group.shippingCountry,
+      },
+      amount: group.amount,
+      currency: group.currency,
+      createdAt: group.createdAt.toISOString(),
+      lines: groupOrders.flatMap(({ lines }) => lines),
+      orders: groupOrders,
+    };
+  });
+}
+
+export function createDrizzleStorefront(database: AppDb): Storefront {
+  return {
+    async catalogue({ category, search, available, sort, page, limit }) {
+      return await database.spaces.app.execute(async (d) => {
+        const clauses: SQL[] = [hasForSaleVariant(d, Boolean(available))];
+        if (category) clauses.push(eq(products.category, category));
+        if (search) {
+          clauses.push(
+            or(
+              containsText(products.name, search),
+              containsText(products.description, search),
+              containsText(products.category, search),
+            )!,
+          );
+        }
+        const where = and(...clauses)!;
+        const offset = (page - 1) * limit;
+
+        const read = async () => {
+          if (sort === 'newest' || sort === 'name') {
+            const rows = await d.select({
+              product: products,
+              sellerName: sellers.name,
+              sellerCurrency: sellers.currency,
+            })
+              .from(products)
+              .innerJoin(sellers, eq(sellers.id, products.sellerId))
+              .where(where)
+              .orderBy(
+                ...(sort === 'name'
+                  ? [asc(products.name), asc(products.id)]
+                  : [desc(products.id)]),
+              )
+              .limit(limit)
+              .offset(offset);
+            return await hydrateStorefrontProducts(d, rows);
+          }
+          // The price of a product is the price of its cheapest variant.
+          const minPrice = min(productVariants.price);
+          const ordered = await d.select({
+            productId: productVariants.productId,
+            price: minPrice,
+          })
+            .from(productVariants)
+            .innerJoin(products, eq(products.id, productVariants.productId))
+            .where(and(eq(productVariants.forSale, true), where))
+            .groupBy(productVariants.productId)
+            .orderBy(
+              sort === 'price-asc' ? asc(minPrice) : desc(minPrice),
+              asc(productVariants.productId),
+            )
+            .limit(limit)
+            .offset(offset);
+          const ids = ordered.map(({ productId }) => productId);
+          if (ids.length === 0) return [];
+          const rows = await d.select({
+            product: products,
+            sellerName: sellers.name,
+            sellerCurrency: sellers.currency,
+          })
+            .from(products)
+            .innerJoin(sellers, eq(sellers.id, products.sellerId))
+            .where(inArray(products.id, ids));
+          rows.sort((a, b) => ids.indexOf(a.product.id) - ids.indexOf(b.product.id));
+          return await hydrateStorefrontProducts(d, rows);
+        };
+
+        const [data, totals, categoryRows] = await Promise.all([
+          read(),
+          d.select({ total: count() }).from(products).where(where),
+          d.selectDistinct({ category: products.category })
+            .from(products)
+            .where(hasForSaleVariant(d, false))
+            .orderBy(asc(products.category)),
+        ]);
+        return {
+          data,
+          total: Number(totals[0]?.total ?? 0),
+          categories: categoryRows.map((row) => row.category),
+        };
+      });
+    },
+
+    async product(slug) {
+      return await database.spaces.app.execute(async (d) => {
+        const [row] = await d.select({
+          product: products,
+          sellerName: sellers.name,
+          sellerCurrency: sellers.currency,
+        })
+          .from(products)
+          .innerJoin(sellers, eq(sellers.id, products.sellerId))
+          .where(and(eq(products.slug, slug), hasForSaleVariant(d, false)))
+          .limit(1);
+        if (!row) return null;
+        return (await hydrateStorefrontProducts(d, [row]))[0]!;
+      });
+    },
+
+    async purchase(token) {
+      return await database.spaces.app.execute(async (d) => {
+        const [groupRow] = await d.select({
+          group: orderGroups,
+          customerEmail: customers.email,
+        })
+          .from(orderGroups)
+          .innerJoin(customers, eq(customers.id, orderGroups.customerId))
+          .where(eq(orderGroups.token, token))
+          .limit(1);
+        if (groupRow) return (await hydratePurchases(d, [groupRow]))[0]!;
+        const [checkout] = await d.select()
+          .from(checkouts)
+          .where(eq(checkouts.token, token))
+          .limit(1);
+        if (!checkout) return null;
+        const lines = await d.select({
+          quantity: checkoutLines.quantity,
+          unitPrice: checkoutLines.unitPrice,
+          variantId: productVariants.id,
+          variantName: productVariants.name,
+          variantImage: productVariants.image,
+          productSlug: products.slug,
+          productName: products.name,
+          productImage: products.image,
+        })
+          .from(checkoutLines)
+          .innerJoin(productVariants, eq(productVariants.id, checkoutLines.variantId))
+          .innerJoin(products, eq(products.id, productVariants.productId))
+          .where(eq(checkoutLines.checkoutId, checkout.id))
+          .orderBy(asc(checkoutLines.variantId));
+        const { name, address, country, email, amount, currency, createdAt } = checkout;
+        const undone = checkout.status === 'cancelling' || checkout.status === 'cancelled';
+        return {
+          token,
+          state: undone ? 'cancelled' : 'processing',
+          problem: undone ? checkout.problem : null,
+          email,
+          shipping: { name, address, country },
+          amount,
+          currency,
+          createdAt: createdAt.toISOString(),
+          lines: lines.map((line) =>
+            toLine(
+              {
+                id: line.variantId,
+                image: line.variantImage,
+                product: {
+                  slug: line.productSlug,
+                  name: line.productName,
+                  image: line.productImage,
+                },
+              },
+              {
+                productName: line.productName,
+                variantName: line.variantName,
+                quantity: line.quantity,
+                unitPrice: line.unitPrice,
+              },
+            )
+          ),
+          orders: [],
+        };
+      });
+    },
+
+    async purchases(email) {
+      return await database.spaces.app.execute(async (d) => {
+        const groups = await d.select({
+          group: orderGroups,
+          customerEmail: customers.email,
+        })
+          .from(orderGroups)
+          .innerJoin(customers, eq(customers.id, orderGroups.customerId))
+          .where(eq(customers.email, email))
+          .orderBy(desc(orderGroups.id))
+          .limit(50);
+        return await hydratePurchases(d, groups);
+      });
+    },
+  };
+}

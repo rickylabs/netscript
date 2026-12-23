@@ -16,9 +16,12 @@ export function generateDbCliMode(options: DbCliModeOptions): string {
   const dbEntries = Object.entries(options.databases);
   const targetCases = dbEntries.map(([name, entry]) => {
     const databaseName = entry.DatabaseName ?? name;
+    const dataPathLine = entry.DataPath
+      ? `\n      dataPath: ${JSON.stringify(entry.DataPath)},`
+      : '';
     return `    '${name}': {
       configKey: '${name}',
-      databaseName: '${databaseName}',
+      databaseName: '${databaseName}',${dataPathLine}
       envKey: '${toEnvPrefix(name)}_URI',
       engine: '${entry.Engine}',
       mode: '${entry.Mode ?? (entry.Engine === 'Turso' ? 'Local' : 'Container')}',

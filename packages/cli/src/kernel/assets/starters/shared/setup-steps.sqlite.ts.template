@@ -52,13 +52,26 @@ export const merged = (list: readonly string[] | undefined, ...more: string[]): 
   ...new Set([...(list ?? []), ...more]),
 ];
 
-/** Create and fill the database. The first run writes the migration, and a later one applies it. */
-export async function prepareDatabase(): Promise<void> {
-  if (await exists('database/{{dbEngine}}/migrations/migration_lock.toml')) {
-    await netscript('db', 'deploy');
-  } else {
-    await netscript('db', 'init', '--name', 'init');
+/** Restore the Aspire TypeScript SDK when an AppHost is present and not yet restored. */
+export async function restoreAspireSdk(): Promise<void> {
+  if (!(await exists('aspire/apphost.mts'))) return;
+  if (await exists('aspire/.aspire/modules/aspire.mts')) return;
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    console.log('\n› aspire restore --apphost aspire/apphost.mts --non-interactive');
+    const { success, code } = await new Deno.Command('aspire', {
+      cwd: root,
+      args: ['restore', '--apphost', 'aspire/apphost.mts', '--non-interactive'],
+      stdin: 'null',
+    }).spawn().status;
+    if (success) return;
+    if (code === 6 && attempt < 3) continue;
+    throw new Error(`Aspire restore failed (${code})`);
   }
-  await netscript('db', 'generate');
+}
+
+/** Apply migrations and fill the local SQLite database with sample data. */
+export async function prepareDatabase(): Promise<void> {
+  await restoreAspireSdk();
+  await netscript('db', 'migrate');
   await netscript('db', 'seed');
 }

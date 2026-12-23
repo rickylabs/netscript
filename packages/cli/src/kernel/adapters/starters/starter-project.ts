@@ -122,5 +122,4 @@ export const starterVariables = (
   brandName: starter.brand,
   dbEngine: options.dbEngine,
   servicePort: String(options.servicePort),
-  authProvider: options.dbEngine === 'postgres' ? 'postgresql' : 'sqlite',
 });

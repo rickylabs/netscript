@@ -14,17 +14,31 @@ import { getKv } from '@netscript/kv';
 
 type DatabaseModule = {
   readonly db?: {
-    getClient(): Promise<unknown>;
+    getClient?: () => Promise<unknown>;
+    close?: () => Promise<void>;
   };
 };
 
-type OwnedDatabaseClient = { $disconnect(): Promise<void> };
+type OwnedDatabaseClient =
+  | { $disconnect(): Promise<void> }
+  | { close(): Promise<void> };
 const databaseClients = new Set<OwnedDatabaseClient>();
 let disposal: Promise<void> | undefined;
 
 function isOwnedDatabaseClient(value: unknown): value is OwnedDatabaseClient {
   return typeof value === 'object' && value !== null &&
-    typeof Reflect.get(value, '$disconnect') === 'function';
+    (typeof Reflect.get(value, '$disconnect') === 'function' ||
+      typeof Reflect.get(value, 'close') === 'function');
+}
+
+async function closeOwnedDatabaseClient(client: OwnedDatabaseClient): Promise<void> {
+  if ('$disconnect' in client && typeof client.$disconnect === 'function') {
+    await client.$disconnect();
+    return;
+  }
+  if ('close' in client && typeof client.close === 'function') {
+    await client.close();
+  }
 }
 
 /** Dispose only clients acquired by this executable's host resolvers. */
@@ -33,7 +47,7 @@ export function disposePluginServiceContext(): Promise<void> {
     const clients = [...databaseClients];
     databaseClients.clear();
     const results = await Promise.allSettled([
-      ...clients.map(async (client) => await client.$disconnect()),
+      ...clients.map(async (client) => await closeOwnedDatabaseClient(client)),
     ]);
     const failures = results.filter((result): result is PromiseRejectedResult =>
       result.status === 'rejected'
@@ -49,18 +63,20 @@ export function disposePluginServiceContext(): Promise<void> {
 
 async function getDatabaseClient(): Promise<unknown> {
   if (disposal) throw new Error('Plugin host resources are shutting down.');
-  const databaseModule = await import('../../database/mod.ts') as DatabaseModule;
-  if (!databaseModule.db?.getClient) {
-    throw new Error('database/mod.ts does not export a db.getClient() accessor.');
+  const databaseModule = await import('../../database/mod.ts') as unknown as DatabaseModule;
+  if (!databaseModule.db) {
+    throw new Error('database/mod.ts does not export a db handle.');
   }
-  const client = await databaseModule.db.getClient();
+  const client = typeof databaseModule.db.getClient === 'function'
+    ? await databaseModule.db.getClient()
+    : databaseModule.db;
   const clients = isOwnedDatabaseClient(client)
     ? [client]
     : typeof client === 'object' && client !== null
     ? Object.values(client).filter(isOwnedDatabaseClient)
     : [];
   if (disposal) {
-    await Promise.all(clients.map(async (value) => await value.$disconnect()));
+    await Promise.all(clients.map(async (value) => await closeOwnedDatabaseClient(value)));
     throw new Error('Plugin host resources shut down during database acquisition.');
   }
   for (const value of clients) databaseClients.add(value);

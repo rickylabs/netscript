@@ -160,7 +160,8 @@ export function generateDrizzleMigrateScript(options: {
   const spaceDir = options.spaceDir ?? 'app';
   const envKey = drizzleTargetEnvKey(options.configKey);
   return `import { dirname, fromFileUrl, join } from '@std/path';
-import { sql } from 'drizzle-orm';
+import { isTable, sql } from 'drizzle-orm';
+import { getTableConfig, type PgTable } from 'drizzle-orm/pg-core';
 import { DbError } from '@netscript/database/contracts';
 import { normalizePostgresConnectionString } from '@netscript/database/connection-strings/postgres';
 import { normalizePull, runKit } from '@netscript/database-drizzle/control-plane';
@@ -261,6 +262,65 @@ async function provisionScopedRoles(
   }
 }
 
+function normalizePgSnapshotType(raw: string): string {
+  const cleaned = raw
+    .trim()
+    .toLowerCase()
+    .replace(/\\s+/g, ' ')
+    .replace(/\\s+\\(/g, '(')
+    .replace(/^(?:pg_catalog|public)\\./, '')
+    .replace(/^"([^"]+)"$/, '$1');
+  if (cleaned === 'serial' || cleaned === 'int' || cleaned === 'int4') return 'integer';
+  if (cleaned === 'bigserial' || cleaned === 'int8') return 'bigint';
+  if (cleaned === 'smallserial' || cleaned === 'int2') return 'smallint';
+  if (cleaned === 'bool') return 'boolean';
+  if (cleaned === 'float4') return 'real';
+  if (cleaned === 'float8') return 'double precision';
+  if (cleaned === 'timestamptz') return 'timestamp with time zone';
+  if (cleaned === 'timestamp') return 'timestamp without time zone';
+  const tstzPrec = /^timestamptz\\((\\d+)\\)$/.exec(cleaned);
+  if (tstzPrec) return \`timestamp(\${tstzPrec[1]}) with time zone\`;
+  const tsNoTzPrec = /^timestamp\\((\\d+)\\)(?:\\s+without time zone)?$/.exec(cleaned);
+  if (tsNoTzPrec) return \`timestamp(\${tsNoTzPrec[1]}) without time zone\`;
+  if (cleaned === 'timetz') return 'time with time zone';
+  if (cleaned === 'time') return 'time without time zone';
+  const tzPrec = /^timetz\\((\\d+)\\)$/.exec(cleaned);
+  if (tzPrec) return \`time(\${tzPrec[1]}) with time zone\`;
+  const tNoTzPrec = /^time\\((\\d+)\\)(?:\\s+without time zone)?$/.exec(cleaned);
+  if (tNoTzPrec) return \`time(\${tNoTzPrec[1]}) without time zone\`;
+  const vc = /^varchar\\((\\d+)\\)$/.exec(cleaned);
+  if (vc) return \`character varying(\${vc[1]})\`;
+  const ch = /^char\\((\\d+)\\)$/.exec(cleaned);
+  if (ch) return \`character(\${ch[1]})\`;
+  const dec = /^(?:decimal|numeric)\\((\\d+)\\s*,\\s*(\\d+)\\)$/.exec(cleaned);
+  if (dec) return \`numeric(\${dec[1]},\${dec[2]})\`;
+  if (cleaned === 'text[]' || cleaned === '_text') return 'text[]';
+  return cleaned;
+}
+
+function buildSpaceSnapshotJson(): string {
+  const entries: Array<[string, { columns: Record<string, { type: string; notNull: boolean }> }]> = [];
+  for (const value of Object.values(appSpace.schema)) {
+    if (!isTable(value)) continue;
+    const cfg = getTableConfig(value as PgTable);
+    const pkCols = new Set<string>([
+      ...cfg.columns.filter((c) => c.primary).map((c) => c.name),
+      ...cfg.primaryKeys.flatMap((pk) => pk.columns.map((c) => c.name)),
+    ]);
+    const columns: Record<string, { type: string; notNull: boolean }> = {};
+    for (const col of cfg.columns) {
+      columns[col.name] = {
+        type: normalizePgSnapshotType(col.getSQLType()),
+        notNull: Boolean(col.notNull || pkCols.has(col.name)),
+      };
+    }
+    entries.push([cfg.name, { columns }]);
+  }
+  entries.sort(([a], [b]) => a.localeCompare(b));
+  const tables = Object.fromEntries(entries);
+  return \`\${JSON.stringify({ version: 1, dialect: 'postgresql', space: appSpace.id, tables }, null, 2)}\\n\`;
+}
+
 async function main(): Promise<void> {
   const args = new Set(Deno.args);
   const targetIdx = Deno.args.indexOf('--target');
@@ -270,30 +330,69 @@ async function main(): Promise<void> {
   if (args.has('--generate')) {
     const schema = await Deno.readTextFile(join(SPACE_DIR, 'schema.ts'));
     const existing: Record<string, string> = {};
-    for (const m of appSpace.migrations) existing[\`\${m.id}/migration.sql\`] = m.sql;
-    const nextNum = String(appSpace.migrations.length + 1).padStart(4, '0');
+    const migrationsRoot = join(SPACE_DIR, 'migrations');
+    const walkMigrations = async (dir: string, prefix: string): Promise<void> => {
+      try {
+        for await (const entry of Deno.readDir(dir)) {
+          const rel = prefix ? \`\${prefix}/\${entry.name}\` : entry.name;
+          const full = join(dir, entry.name);
+          if (entry.isDirectory) {
+            await walkMigrations(full, rel);
+          } else if (entry.isFile && (entry.name.endsWith('.sql') || entry.name.endsWith('.json'))) {
+            existing[rel] = await Deno.readTextFile(full);
+          }
+        }
+      } catch (error) {
+        if (!(error instanceof Deno.errors.NotFound)) throw error;
+      }
+    };
+    await walkMigrations(migrationsRoot, '');
+    for (const m of appSpace.migrations) {
+      if (!(\`\${m.id}/migration.sql\` in existing)) existing[\`\${m.id}/migration.sql\`] = m.sql;
+    }
+    const nameIdx = Deno.args.indexOf('--name');
+    const rawName = (nameIdx >= 0 && Deno.args[nameIdx + 1] ? Deno.args[nameIdx + 1] : 'generated')
+      .toLowerCase()
+      .replace(/[^a-z0-9_]+/g, '_')
+      .replace(/^_+|_+$/g, '') || 'generated';
+    const kitName = (/^[a-z]/.test(rawName) ? rawName : \`m_\${rawName}\`).slice(0, 63);
     const result = await runKit({
       operation: 'generate',
       space: appSpace.id,
-      name: \`\${nextNum}_generated\`,
+      name: kitName,
       schema,
       migrations: existing,
     });
     if (result.status === 'ok') {
-      const sqlEntries = Object.entries(result.files).filter(([k]) => k.endsWith('.sql')).sort();
       const updated = [...appSpace.migrations];
-      for (const [relPath, content] of sqlEntries) {
-        const id = relPath.split('/')[0] || \`\${nextNum}_generated\`;
-        if (!updated.some((m) => m.id === id)) {
-          updated.push({ id, sql: content, digest: await migrationDigest(content) });
-        }
+      for (const [relPath, rawContent] of Object.entries(result.files).sort(([a], [b]) => a.localeCompare(b))) {
+        const content = relPath.endsWith('.sql')
+          ? rawContent.replace(
+            /^(\\s*)CREATE\\s+SCHEMA\\s+(?!IF\\s+NOT\\s+EXISTS\\b)("?[a-zA-Z_][a-zA-Z0-9_]*"?\\s*;)/gim,
+            '$1CREATE SCHEMA IF NOT EXISTS $2',
+          )
+          : rawContent;
         const outFile = join(SPACE_DIR, 'migrations', relPath);
         await Deno.mkdir(dirname(outFile), { recursive: true });
         await Deno.writeTextFile(outFile, content);
+        if (relPath.endsWith('.sql')) {
+          const id = relPath.split('/')[0] || kitName;
+          if (!updated.some((m) => m.id === id)) {
+            updated.push({ id, sql: content, digest: await migrationDigest(content) });
+          }
+        }
       }
       const modSrc = \`// deno-fmt-ignore-file\\nimport type { SpaceMigration } from '@netscript/database-drizzle';\\n\\nexport const migrations: readonly SpaceMigration[] = \${JSON.stringify(updated, null, 2)};\\n\`;
       await Deno.writeTextFile(join(SPACE_DIR, 'migrations.generated.ts'), modSrc);
-    } else if (result.status !== 'no_changes') {
+      await Deno.writeTextFile(join(SPACE_DIR, 'snapshot.json'), buildSpaceSnapshotJson());
+    } else if (result.status === 'no_changes') {
+      const snapPath = join(SPACE_DIR, 'snapshot.json');
+      const expectedSnap = buildSpaceSnapshotJson();
+      const currentSnap = await Deno.readTextFile(snapPath).catch(() => undefined);
+      if (currentSnap !== expectedSnap) {
+        await Deno.writeTextFile(snapPath, expectedSnap);
+      }
+    } else {
       Deno.exitCode = result.status === 'missing_hints' ? 4 : 2;
     }
     console.log(JSON.stringify(result, null, 2));

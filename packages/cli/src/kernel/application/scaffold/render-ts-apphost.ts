@@ -11,9 +11,8 @@ import { generateAppHostDenoJson } from '../../templates/aspire/generate-apphost
 import { generateTsAspireConfig } from '../../templates/aspire/generate-aspire-config.ts';
 import {
   buildCacheBlock,
+  buildDatabaseBlock,
   buildDefaultTools,
-  deriveContainerDbResourceName,
-  deriveSqliteDbFileName,
 } from '../../templates/aspire/generate-appsettings.ts';
 import { HelpersGeneratorPipeline } from '../../templates/aspire/helpers/helpers-generator-pipeline.ts';
 import type { InitPipelineContext } from './context.ts';
@@ -90,77 +89,24 @@ export async function scaffoldTsAppHost(
     };
   }
 
-  const databases: NetScriptConfig['Databases'] = {};
-  let primaryDatabase: string | undefined;
-  // DatabaseName must match what `generate-appsettings.ts` writes into
-  // appsettings.json — otherwise the helpers generator emits a resource
-  // name that appsettings has never heard of, and the kebab-vs-underscore
-  // drift crashes Aspire's resource-name validator at AppHost startup.
-  // Route both sites through the shared helpers.
-  const containerDbName = deriveContainerDbResourceName(options.name);
-  const sqliteDbFile = deriveSqliteDbFileName(options.name);
-  switch (options.dbEngine) {
-    case 'postgres':
-      if (options.databaseDriver === 'drizzle') {
-        databases.main = {
-          Enabled: true,
-          Engine: 'Postgres',
-          Mode: 'Container',
-          DatabaseName: containerDbName,
-          Persistent: true,
-          DataPath: '.data/main',
-          AutoMigrate: 'on-start',
-          AutoSeed: 'on-empty',
-          RoleScoped: true,
-        };
-        primaryDatabase = 'main';
-      } else {
-        databases.postgres = {
-          Enabled: true,
-          Engine: 'Postgres',
-          Mode: 'Container',
-          DatabaseName: containerDbName,
-          Persistent: true,
-          DataPath: '.data/postgres',
-        };
-        primaryDatabase = 'postgres';
-      }
-      break;
-    case 'mysql':
-      databases.mysql = {
+  const db = buildDatabaseBlock(
+    options.dbEngine,
+    options.name,
+    options.databaseDriver ?? 'prisma',
+  );
+  const databases: NetScriptConfig['Databases'] = db
+    ? {
+      [db.key]: {
         Enabled: true,
-        Engine: 'Mysql',
-        Mode: 'Container',
-        DatabaseName: containerDbName,
-        Persistent: true,
-        DataPath: '.data/mysql',
-      };
-      primaryDatabase = 'mysql';
-      break;
-    case 'mssql':
-      databases.mssql = {
-        Enabled: true,
-        Engine: 'Mssql',
-        Mode: 'Container',
-        DatabaseName: containerDbName,
-        Persistent: true,
-        ImageTag: '2022-latest',
-      };
-      primaryDatabase = 'mssql';
-      break;
-    case 'sqlite':
-      databases.sqlite = {
-        Enabled: true,
-        Engine: 'Sqlite',
-        DatabaseName: sqliteDbFile,
-        Persistent: false,
-      };
-      primaryDatabase = 'sqlite';
-      break;
-    case 'none':
-      // No database registered.
-      break;
-  }
+        Persistent: db.block.Persistent ?? false,
+        ...(db.block.Engine === 'Mssql' && options.databaseDriver !== 'drizzle'
+          ? { ImageTag: '2022-latest' }
+          : {}),
+        ...db.block,
+      },
+    }
+    : {};
+  const primaryDatabase = db?.key;
 
   const cache = options.cache ? buildCacheBlock(options.cacheBackend) : undefined;
   const caches: NetScriptConfig['Cache'] = cache
@@ -217,6 +163,7 @@ export async function scaffoldTsAppHost(
     config: initConfig,
     configPath: `../${SCAFFOLD_FILES.APPSETTINGS}`, // '../appsettings.json'
     generateAppHost: true,
+    databaseDriver: options.databaseDriver,
   });
 
   // 7. Write all generated files under aspire/ (apphost.mts + .helpers/*.mts)

@@ -21,7 +21,7 @@ export interface Starter {
   readonly description: string;
   /** Supported database engines. The first one is the default. */
   readonly databases: readonly [DbEngineChoice, ...DbEngineChoice[]];
-  /** The service and the Prisma model that the ordinary scaffold writes for the starter. */
+  /** The service and the domain model that the ordinary scaffold writes for the starter. */
   readonly service: { readonly name: string; readonly model: string };
 }
 
@@ -71,6 +71,11 @@ export function applyStarter(starter: Starter, options: InitOptions): InitOption
       `The starter "${starter.id}" needs Aspire. Remove --no-aspire.`,
     );
   }
+  if (options.databaseDriver && options.databaseDriver !== 'drizzle') {
+    throw new ScaffoldValidationError(
+      `The starter "${starter.id}" uses Drizzle. Remove --database-driver ${options.databaseDriver}.`,
+    );
+  }
   if (options.dbEngine && !databases.includes(options.dbEngine)) {
     throw new ScaffoldValidationError(
       `The starter "${starter.id}" supports ${
@@ -90,6 +95,7 @@ export function applyStarter(starter: Starter, options: InitOptions): InitOption
   return {
     ...options,
     cache: options.cache ?? false,
+    databaseDriver: 'drizzle',
     dbEngine: options.dbEngine ?? databases[0],
     includeExampleService: true,
     serviceName: service.name,

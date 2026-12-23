@@ -1,0 +1,204 @@
+/** Report storage on the project database. */
+import {
+  and,
+  asc,
+  count,
+  eq,
+  exists,
+  gte,
+  inArray,
+  isNotNull,
+  lte,
+  min,
+  sql,
+  sum,
+} from 'drizzle-orm';
+import { type AppDb, appSchema } from '@database';
+import { OrderStatusSchema } from '../../../../contracts/versions/v1/shop.contract.ts';
+import type { ReportedSeller, ReportStore } from '../application/reports.ts';
+import { isSold, type Period } from '../domain/report.ts';
+import { type AppSpaceDb, toIsoTimestamp } from './drizzle-db.ts';
+
+const { checkoutLines, checkouts, orderGroups, orderLines, orders, products, productVariants } =
+  appSchema;
+
+function sellerCheckoutExists(d: AppSpaceDb, sellerId: number) {
+  return exists(
+    d.select({ one: sql`1` })
+      .from(checkoutLines)
+      .innerJoin(productVariants, eq(productVariants.id, checkoutLines.variantId))
+      .innerJoin(products, eq(products.id, productVariants.productId))
+      .where(
+        and(
+          eq(checkoutLines.checkoutId, checkouts.id),
+          eq(products.sellerId, sellerId),
+        ),
+      ),
+  );
+}
+
+export function createDrizzleReportStore(database: AppDb): ReportStore {
+  return {
+    async period(seller, period) {
+      const { orderRows, lineRows } = await database.spaces.app.execute(async (d) => {
+        // The databases group by day in different ways, so the service adds the days up itself.
+        // A shop with many thousand orders a month needs a table with one row for each day.
+        const orderFilter = and(
+          eq(orders.sellerId, seller.id),
+          eq(orders.currency, seller.currency),
+          gte(orders.createdAt, period.from),
+          lte(orders.createdAt, period.to),
+        );
+        const orderRows = await d.select({
+          id: orders.id,
+          createdAt: orders.createdAt,
+          status: orders.status,
+          amount: orders.amount,
+          country: orderGroups.shippingCountry,
+        })
+          .from(orders)
+          .innerJoin(orderGroups, eq(orderGroups.id, orders.groupId))
+          .where(orderFilter);
+        const lineRows = orderRows.length === 0
+          ? []
+          : await d.select({
+            orderId: orderLines.orderId,
+            quantity: orderLines.quantity,
+            unitPrice: orderLines.unitPrice,
+            productId: products.id,
+            productName: products.name,
+            productCategory: products.category,
+            productImage: products.image,
+          })
+            .from(orderLines)
+            .innerJoin(orders, eq(orders.id, orderLines.orderId))
+            .innerJoin(productVariants, eq(productVariants.id, orderLines.variantId))
+            .innerJoin(products, eq(products.id, productVariants.productId))
+            .where(orderFilter);
+        return { orderRows, lineRows };
+      });
+      const linesByOrder = Map.groupBy(lineRows, (line) => line.orderId);
+      const parsedOrders = orderRows.map((row) => ({
+        createdAt: row.createdAt,
+        status: OrderStatusSchema.parse(row.status),
+        amount: row.amount,
+        country: row.country,
+        lines: linesByOrder.get(row.id) ?? [],
+      }));
+      return {
+        orders: parsedOrders.map(({ lines: _, ...order }) => order),
+        // The products come from the same orders, so both always add up to the same revenue.
+        sales: parsedOrders.filter(isSold).flatMap(({ lines }) =>
+          lines.map((line) => ({
+            product: {
+              id: line.productId,
+              name: line.productName,
+              category: line.productCategory,
+              image: line.productImage,
+            },
+            units: line.quantity,
+            unitPrice: line.unitPrice,
+          }))
+        ),
+      };
+    },
+
+    async checkouts(sellerId, period: Period) {
+      return await database.spaces.app.execute(async (d) => {
+        const base = and(
+          gte(checkouts.createdAt, period.from),
+          lte(checkouts.createdAt, period.to),
+          sellerCheckoutExists(d, sellerId),
+        )!;
+        const [startedRows, paidRows, placedRows] = await Promise.all([
+          d.select({ total: count() }).from(checkouts).where(base),
+          d.select({ total: count() }).from(checkouts).where(
+            and(base, isNotNull(checkouts.payment)),
+          ),
+          d.select({ total: count() }).from(checkouts).where(
+            and(base, eq(checkouts.status, 'placed')),
+          ),
+        ]);
+        return {
+          started: Number(startedRows[0]?.total ?? 0),
+          paid: Number(paidRows[0]?.total ?? 0),
+          placed: Number(placedRows[0]?.total ?? 0),
+        };
+      });
+    },
+
+    async stoppedCheckouts(sellerId, since) {
+      return await database.spaces.app.execute(async (d) => {
+        const [row] = await d.select({ total: count() })
+          .from(checkouts)
+          .where(
+            and(
+              inArray(checkouts.status, ['cancelling', 'cancelled']),
+              gte(checkouts.createdAt, since),
+              sellerCheckoutExists(d, sellerId),
+            ),
+          );
+        return Number(row?.total ?? 0);
+      });
+    },
+
+    async lowStock(sellerId, atMost, limit) {
+      return await database.spaces.app.execute(async (d) => {
+        const where = and(
+          eq(productVariants.forSale, true),
+          lte(productVariants.stock, atMost),
+          eq(products.sellerId, sellerId),
+        )!;
+        const [rows, totals] = await Promise.all([
+          d.select({
+            id: productVariants.id,
+            name: productVariants.name,
+            stock: productVariants.stock,
+            productId: products.id,
+            productName: products.name,
+          })
+            .from(productVariants)
+            .innerJoin(products, eq(products.id, productVariants.productId))
+            .where(where)
+            .orderBy(asc(productVariants.stock), asc(productVariants.id))
+            .limit(limit),
+          d.select({ total: count() })
+            .from(productVariants)
+            .innerJoin(products, eq(products.id, productVariants.productId))
+            .where(where),
+        ]);
+        return {
+          total: Number(totals[0]?.total ?? 0),
+          variants: rows,
+        };
+      });
+    },
+
+    async openOrders(seller: ReportedSeller, statuses) {
+      if (statuses.length === 0) return [];
+      const rows = await database.spaces.app.execute((d) =>
+        d.select({
+          status: orders.status,
+          orders: count(),
+          amount: sum(orders.amount),
+          oldest: min(orders.createdAt),
+        })
+          .from(orders)
+          .where(
+            and(
+              eq(orders.sellerId, seller.id),
+              eq(orders.currency, seller.currency),
+              inArray(orders.status, [...statuses]),
+            ),
+          )
+          .groupBy(orders.status)
+      );
+      return rows.map((row) => ({
+        status: OrderStatusSchema.parse(row.status),
+        orders: Number(row.orders ?? 0),
+        amount: Number(row.amount ?? 0),
+        oldest: toIsoTimestamp(row.oldest!),
+      }));
+    },
+  };
+}

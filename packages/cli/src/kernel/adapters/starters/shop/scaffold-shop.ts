@@ -1,9 +1,11 @@
 import type { ScaffoldResult } from '../../../domain/core-types.ts';
+import type { DbEngine } from '../../../domain/db-engine.ts';
 import type { ValidatedInitOptions } from '../../../domain/scaffold/scaffold-options.ts';
 import { SHOP_STARTER } from '../../../domain/scaffold/starters.ts';
 import { TEMPLATE_KEYS } from '../../../assets/manifest.ts';
-import { readTemplateAssetSync, renderTemplateAssetSync } from '../../templates/template-asset.ts';
-import { replaceOnce, replaceSection, replaceToEnd } from '../edit-source.ts';
+import { renderTemplateAssetSync } from '../../templates/template-asset.ts';
+import { replaceOnce, replaceSection } from '../edit-source.ts';
+import { writeStarterAppSpace } from '../shared/database-space.ts';
 import { agentGuide, projectGuide } from '../shared/guides.ts';
 import { reportFiles } from '../shared/reports.ts';
 import { localServer, signInFiles, signInImports } from '../shared/sign-in.ts';
@@ -13,6 +15,7 @@ import {
   starterVariables,
   type StarterWriterPorts,
 } from '../starter-project.ts';
+import { shopDatabaseSpace } from './database-schema.ts';
 import { orderVocabulary, replacedFiles, shopFiles } from './shop-files.ts';
 
 /** Views of the ordinary scaffold that the shop keeps, with its own words. */
@@ -60,13 +63,11 @@ export async function scaffoldShop(
   await project.addComponents(UI_COMPONENTS);
   const service = SHOP_STARTER.service.name;
   await project.render([
-    ...signInFiles(options.appName, service),
+    ...signInFiles(options.appName, service, options.dbEngine),
     ...reportFiles(options.appName),
     ...shopFiles(options.appName, options.dbEngine),
   ], {
     ...starterVariables(options, SHOP_STARTER),
-    // SQLite already ignores the case of plain letters. PostgreSQL has to be asked.
-    searchMode: options.dbEngine === 'postgres' ? ", mode: 'insensitive' as const" : '',
     streamPath: 'CHAT_STREAM_PATH',
     streamPathModule: './contracts.ts',
   });
@@ -76,11 +77,8 @@ export async function scaffoldShop(
       renderTemplateAssetSync(TEMPLATE_KEYS.shopFulfilRoute, { through }),
     );
   }
-  await patch(
-    `database/${options.dbEngine}/schema/schema.prisma`,
-    (source) =>
-      replaceToEnd(source, 'model Order {', readTemplateAssetSync(TEMPLATE_KEYS.shopSchema)),
-  );
+  const dbEngine = options.dbEngine as DbEngine;
+  await writeStarterAppSpace(project, dbEngine, shopDatabaseSpace(dbEngine));
   await patch('deno.json', (source) => rootConfiguration(source, options));
 
   await write(

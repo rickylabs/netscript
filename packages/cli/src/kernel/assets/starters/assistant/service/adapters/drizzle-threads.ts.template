@@ -1,0 +1,123 @@
+/** Threads on the project database. Every query scopes to userId. */
+import { and, asc, count, desc, eq, exists, isNull, lt, or, type SQL, sql } from 'drizzle-orm';
+import { type AppDb, appSchema } from '@database';
+import type { ThreadStore } from '../application/threads.ts';
+import { containsText, inTx, isDbError } from './drizzle-db.ts';
+import { toAction, toThreadSummary, toTurn } from './drizzle-mappers.ts';
+
+const { actions, tasks, threads, turns } = appSchema;
+
+export function createDrizzleThreadStore(database: AppDb): ThreadStore {
+  return {
+    async list(userId, { search, limit, cursor }) {
+      const rows = await database.spaces.app.execute((d) => {
+        const clauses: SQL[] = [eq(threads.userId, userId)];
+        if (search) {
+          clauses.push(
+            or(
+              containsText(threads.title, search),
+              exists(
+                d.select({ one: sql`1` })
+                  .from(turns)
+                  .where(
+                    and(
+                      eq(turns.threadId, threads.id),
+                      eq(turns.userId, userId),
+                      or(
+                        containsText(turns.userMessage, search),
+                        containsText(turns.partsText, search),
+                      ),
+                    ),
+                  ),
+              ),
+            )!,
+          );
+        }
+        if (cursor) {
+          clauses.push(
+            or(
+              lt(threads.updatedAt, cursor.updatedAt),
+              and(eq(threads.updatedAt, cursor.updatedAt), lt(threads.id, cursor.id)),
+            )!,
+          );
+        }
+        return d.select()
+          .from(threads)
+          .where(and(...clauses))
+          .orderBy(desc(threads.updatedAt), desc(threads.id))
+          .limit(limit + 1);
+      });
+      const hasMore = rows.length > limit;
+      const page = hasMore ? rows.slice(0, limit) : rows;
+      return { rows: page.map(toThreadSummary), hasMore };
+    },
+
+    async get(userId, threadId, now) {
+      return await database.spaces.app.execute(async (d) => {
+        const [row] = await d.select()
+          .from(threads)
+          .where(and(eq(threads.id, threadId), eq(threads.userId, userId)))
+          .limit(1);
+        if (!row) return null;
+        const [turnRows, actionRows] = await Promise.all([
+          d.select()
+            .from(turns)
+            .where(and(eq(turns.threadId, threadId), eq(turns.userId, userId)))
+            .orderBy(asc(turns.createdAt), asc(turns.id)),
+          d.select()
+            .from(actions)
+            .where(and(eq(actions.threadId, threadId), eq(actions.userId, userId)))
+            .orderBy(asc(actions.createdAt), asc(actions.id)),
+        ]);
+        return {
+          ...toThreadSummary(row),
+          turns: turnRows.map(toTurn),
+          actions: actionRows.map((action) => toAction(action, now)),
+        };
+      });
+    },
+
+    async rename(userId, threadId, title, now) {
+      return await inTx(database, async (d) => {
+        const [updated] = await d.update(threads)
+          .set({ title, updatedAt: now })
+          .where(and(eq(threads.id, threadId), eq(threads.userId, userId)))
+          .returning();
+        return updated ? toThreadSummary(updated) : null;
+      });
+    },
+
+    async remove(userId, threadId) {
+      try {
+        return await inTx(database, async (d) => {
+          const [used] = await d.select({ total: count() })
+            .from(tasks)
+            .where(and(eq(tasks.userId, userId), eq(tasks.threadId, threadId)));
+          if (Number(used?.total ?? 0) > 0) return { ok: false, reason: 'used-by-task' } as const;
+
+          // Only an idle thread can be removed; busyTurnId IS NULL serializes with turns.finish.
+          const deleted = await d.delete(threads)
+            .where(
+              and(eq(threads.id, threadId), eq(threads.userId, userId), isNull(threads.busyTurnId)),
+            )
+            .returning({ id: threads.id });
+          if (deleted.length > 0) return { ok: true } as const;
+
+          const [existing] = await d.select({ id: threads.id })
+            .from(threads)
+            .where(and(eq(threads.id, threadId), eq(threads.userId, userId)))
+            .limit(1);
+          return existing
+            ? { ok: false, reason: 'busy' } as const
+            : { ok: false, reason: 'not-found' } as const;
+        });
+      } catch (error) {
+        // A task created concurrently against this thread triggers the Restrict foreign key.
+        if (isDbError(error, 'db.constraint.foreign_key')) {
+          return { ok: false, reason: 'used-by-task' } as const;
+        }
+        throw error;
+      }
+    },
+  };
+}

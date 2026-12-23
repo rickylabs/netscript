@@ -1,0 +1,239 @@
+/** Scheduled tasks on the project database, with atomic per-task due-time claiming. */
+import { and, asc, eq, isNull, lte, sum } from 'drizzle-orm';
+import { type AppDb, appSchema } from '@database';
+import type { ClaimDueTaskResult, TaskStore } from '../application/tasks.ts';
+import { inTx, isDbError } from './drizzle-db.ts';
+import {
+  scheduleFromRow,
+  scheduleToColumns,
+  toTask,
+  toThreadSummary,
+  toTurn,
+} from './drizzle-mappers.ts';
+
+const { tasks, threads, tokenUses, turns } = appSchema;
+
+class SkipDueRun extends Error {
+  constructor(readonly reason: 'busy' | 'skipped') {
+    super(reason);
+  }
+}
+
+export function createDrizzleTaskStore(database: AppDb): TaskStore {
+  return {
+    async list(userId) {
+      const rows = await database.spaces.app.execute((d) =>
+        d.select()
+          .from(tasks)
+          .where(eq(tasks.userId, userId))
+          .orderBy(asc(tasks.createdAt), asc(tasks.id))
+      );
+      return rows.map(toTask);
+    },
+
+    async get(userId, taskId) {
+      const [row] = await database.spaces.app.execute((d) =>
+        d.select().from(tasks).where(and(eq(tasks.id, taskId), eq(tasks.userId, userId))).limit(1)
+      );
+      return row ? toTask(row) : null;
+    },
+
+    async create(userId, input) {
+      return await inTx(database, async (d) => {
+        let threadId = input.threadId;
+        if (threadId) {
+          const [thread] = await d.select({ id: threads.id })
+            .from(threads)
+            .where(and(eq(threads.id, threadId), eq(threads.userId, userId)))
+            .limit(1);
+          if (!thread) return null;
+        } else {
+          const [createdThread] = await d.insert(threads)
+            .values({
+              id: crypto.randomUUID(),
+              userId,
+              title: input.title,
+              createdAt: input.now,
+              updatedAt: input.now,
+            })
+            .returning({ id: threads.id });
+          threadId = createdThread!.id;
+        }
+        const [row] = await d.insert(tasks)
+          .values({
+            id: crypto.randomUUID(),
+            userId,
+            threadId,
+            title: input.title,
+            message: input.message,
+            model: input.model,
+            ...scheduleToColumns(input.schedule),
+            paused: input.paused,
+            nextRunAt: input.nextRunAt,
+            createdAt: input.now,
+            updatedAt: input.now,
+          })
+          .returning();
+        return toTask(row!);
+      });
+    },
+
+    async update(userId, input) {
+      return await inTx(database, async (d) => {
+        const [thread] = await d.select({ id: threads.id })
+          .from(threads)
+          .where(and(eq(threads.id, input.threadId), eq(threads.userId, userId)))
+          .limit(1);
+        if (!thread) return { ok: false, reason: 'thread-not-found' } as const;
+
+        const [row] = await d.update(tasks)
+          .set({
+            title: input.title,
+            message: input.message,
+            model: input.model,
+            threadId: input.threadId,
+            ...scheduleToColumns(input.schedule),
+            paused: input.paused,
+            nextRunAt: input.nextRunAt,
+            updatedAt: input.now,
+          })
+          .where(and(eq(tasks.id, input.taskId), eq(tasks.userId, userId)))
+          .returning();
+        if (!row) return { ok: false, reason: 'task-not-found' } as const;
+        return { ok: true, task: toTask(row) } as const;
+      });
+    },
+
+    async remove(userId, taskId) {
+      const deleted = await database.spaces.app.execute((d) =>
+        d.delete(tasks)
+          .where(and(eq(tasks.id, taskId), eq(tasks.userId, userId)))
+          .returning({ id: tasks.id })
+      );
+      return deleted.length > 0;
+    },
+
+    async listForTurn(turnId) {
+      return await database.spaces.app.execute(async (d) => {
+        const [turn] = await d.select({ userId: turns.userId })
+          .from(turns)
+          .where(eq(turns.id, turnId))
+          .limit(1);
+        if (!turn) return null;
+        const rows = await d.select()
+          .from(tasks)
+          .where(eq(tasks.userId, turn.userId))
+          .orderBy(asc(tasks.createdAt), asc(tasks.id));
+        return rows.map(toTask);
+      });
+    },
+
+    async listDueIds(now) {
+      const rows = await database.spaces.app.execute((d) =>
+        d.select({ id: tasks.id })
+          .from(tasks)
+          .where(and(eq(tasks.paused, false), lte(tasks.nextRunAt, now)))
+          .orderBy(asc(tasks.nextRunAt), asc(tasks.id))
+      );
+      return rows.map((row) => row.id);
+    },
+
+    async claimDueTask(
+      taskId,
+      { now, day, claimExpiresAt, dailyLimit, isModelAvailable, nextRun },
+    ): Promise<ClaimDueTaskResult> {
+      try {
+        return await inTx(database, async (d) => {
+          // Read the task inside the transaction so updatedAt guards against concurrent edits.
+          const [task] = await d.select().from(tasks).where(eq(tasks.id, taskId)).limit(1);
+          if (
+            !task ||
+            task.paused ||
+            !task.nextRunAt ||
+            task.nextRunAt.getTime() > now.getTime() ||
+            !isModelAvailable(task.model)
+          ) {
+            return { status: 'skipped' } as const;
+          }
+
+          const scheduledFor = task.nextRunAt;
+          const schedule = scheduleFromRow(task);
+          const turnId = crypto.randomUUID();
+
+          // Lock the thread before the turn and ensure it is idle.
+          const [lockedThread] = await d.update(threads)
+            .set({ busyTurnId: turnId, updatedAt: now })
+            .where(
+              and(
+                eq(threads.id, task.threadId),
+                eq(threads.userId, task.userId),
+                isNull(threads.busyTurnId),
+              ),
+            )
+            .returning();
+          if (!lockedThread) throw new SkipDueRun('busy');
+
+          const [usage] = await d.select({
+            tokensIn: sum(tokenUses.tokensIn),
+            tokensOut: sum(tokenUses.tokensOut),
+          })
+            .from(tokenUses)
+            .where(and(eq(tokenUses.userId, task.userId), eq(tokenUses.day, day)));
+          const usedToday = Number(usage?.tokensIn ?? 0) + Number(usage?.tokensOut ?? 0);
+          if (usedToday >= dailyLimit) throw new SkipDueRun('skipped');
+
+          const nextAfterNow = nextRun(schedule, now);
+          // Conditioning on nextRunAt and updatedAt prevents losing concurrent task edits or double starts.
+          const advanced = await d.update(tasks)
+            .set({
+              nextRunAt: nextAfterNow,
+              lastRunAt: now,
+              ...(task.scheduleKind === 'once' ? { paused: true } : {}),
+              updatedAt: now,
+            })
+            .where(
+              and(
+                eq(tasks.id, task.id),
+                eq(tasks.userId, task.userId),
+                eq(tasks.paused, false),
+                eq(tasks.nextRunAt, scheduledFor),
+                eq(tasks.updatedAt, task.updatedAt),
+              ),
+            )
+            .returning({ id: tasks.id });
+          if (advanced.length === 0) throw new SkipDueRun('skipped');
+
+          const [turn] = await d.insert(turns)
+            .values({
+              id: turnId,
+              threadId: task.threadId,
+              userId: task.userId,
+              kind: 'task',
+              status: 'queued',
+              model: task.model,
+              userMessage: task.message,
+              partsText: '[]',
+              attempt: 0,
+              stopRequested: false,
+              claimExpiresAt,
+              day,
+              taskId: task.id,
+              scheduledFor,
+              createdAt: now,
+            })
+            .returning();
+          return {
+            status: 'started',
+            userId: task.userId,
+            started: { thread: toThreadSummary(lockedThread), turn: toTurn(turn!) },
+          } as const;
+        });
+      } catch (error) {
+        if (error instanceof SkipDueRun) return { status: error.reason };
+        // Unique key [taskId, scheduledFor] backs up the conditional task advance.
+        if (isDbError(error, 'db.constraint.unique')) return { status: 'skipped' };
+        throw error;
+      }
+    },
+  };
+}

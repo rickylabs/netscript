@@ -5,13 +5,53 @@
  * approved and refused actions, a stopped turn and 180 days of usage across two models) and a
  * second account `sam@example.com` with separate data. Running a second time adds nothing.
  */
+import { count, eq, inArray } from 'drizzle-orm';
 import type { AnswerPart } from '../../../contracts/versions/v1/assistant.contract.ts';
 import { utcDay } from '../../../services/assistant/src/domain/limits.ts';
 import { nextTaskRun } from '../../../services/assistant/src/domain/schedule.ts';
-import { db } from '../mod.ts';
+import {
+  appSchema,
+  appSpace,
+  defineDatabase,
+  fromAspire,
+  {{dbEngine}},
+  target as defaultTarget,
+} from '../mod.ts';
 
 const DAY_MS = 86_400_000;
 const HOUR_MS = 3_600_000;
+const CHUNK_SIZE = 250;
+
+export interface SeedRunOptions {
+  readonly mode?: 'on-empty' | 'manual';
+  readonly target?: string;
+  readonly connectionUrl?: string;
+  readonly now?: Date;
+}
+
+export interface SeedRunResult {
+  readonly seeded: boolean;
+  readonly skippedReason?: 'ci' | 'production' | 'manual' | 'already_seeded' | 'not_empty';
+  readonly insertedRows: number;
+}
+
+function resolveConnectionUrl(target: string): string {
+  const envKey = `${target.replace(/[^a-z0-9]+/gi, '_').replace(/^_+|_+$/g, '').toUpperCase()}_URI`;
+  const direct =
+    Deno.env.get(`ConnectionStrings__${target}`) ??
+    Deno.env.get(envKey) ??
+    Deno.env.get('DATABASE_URL');
+  return (direct ?? fromAspire(target)()).trim();
+}
+
+async function insertChunks<T>(
+  items: readonly T[],
+  insert: (chunk: T[]) => Promise<unknown>,
+): Promise<void> {
+  for (let start = 0; start < items.length; start += CHUNK_SIZE) {
+    await insert(items.slice(start, start + CHUNK_SIZE));
+  }
+}
 
 const USERS = {
   owner: { id: 'seed-user-assistant-owner', name: 'Nora Lind', email: 'owner@example.com' },
@@ -29,552 +69,587 @@ function partsJson(parts: readonly AnswerPart[]): string {
 }
 
 /** Seed deterministic sample data. Existing accounts with threads are left untouched. */
-export async function seedAssistant(now = new Date()): Promise<void> {
-  const client = await db.getClient();
+export async function runSeed(options: SeedRunOptions = {}): Promise<SeedRunResult> {
+  const mode = options.mode ??
+    (Deno.env.get('NETSCRIPT_DB_AUTO_SEED') === 'on-empty' ? 'on-empty' : 'manual');
+  const target = options.target ?? Deno.env.get('NETSCRIPT_DB_TARGET') ?? defaultTarget;
+  const now = options.now ?? new Date();
 
-  for (const user of Object.values(USERS)) {
-    await client.authUser.upsert({
-      where: { email: user.email },
-      create: { id: user.id, name: user.name, email: user.email, emailVerified: true },
-      update: {},
+  if (mode === 'on-empty') {
+    if (Deno.env.get('CI') === 'true') {
+      return { seeded: false, skippedReason: 'ci', insertedRows: 0 };
+    }
+    if (Deno.env.get('NETSCRIPT_ENV') === 'production') {
+      return { seeded: false, skippedReason: 'production', insertedRows: 0 };
+    }
+  }
+
+  const connection = options.connectionUrl ?? resolveConnectionUrl(target);
+  const handle = await defineDatabase({
+    targets: { [target]: {{dbEngine}}({ connection }) },
+    spaces: { [target]: [appSpace] },
+  }).connect();
+
+  try {
+    if (mode === 'on-empty') {
+      const existing = await handle.spaces.app.execute((d) =>
+        d.select({ id: appSchema.threads.id }).from(appSchema.threads).limit(1)
+      );
+      if (existing.length > 0) {
+        return { seeded: false, skippedReason: 'not_empty', insertedRows: 0 };
+      }
+    }
+
+    for (const user of Object.values(USERS)) {
+      await handle.spaces.app.execute((d) =>
+        d.insert(appSchema.authUsers)
+          .values({ id: user.id, name: user.name, email: user.email, emailVerified: true })
+          .onConflictDoNothing({ target: appSchema.authUsers.email })
+      );
+    }
+
+    const users = await handle.spaces.app.execute((d) =>
+      d.select({ id: appSchema.authUsers.id, email: appSchema.authUsers.email })
+        .from(appSchema.authUsers)
+        .where(inArray(appSchema.authUsers.email, [USERS.owner.email, USERS.sam.email]))
+    );
+    const byEmail = new Map(users.map((u) => [u.email, u.id]));
+    const ownerId = byEmail.get(USERS.owner.email)!;
+    const samId = byEmail.get(USERS.sam.email)!;
+
+    const existingThreads = await handle.spaces.app.execute(async (d) => {
+      const [row] = await d.select({ total: count() })
+        .from(appSchema.threads)
+        .where(eq(appSchema.threads.userId, ownerId));
+      return Number(row?.total ?? 0);
     });
-  }
+    if (existingThreads > 0) {
+      console.error('Assistant sample data already exists; nothing added.');
+      return { seeded: false, skippedReason: 'already_seeded', insertedRows: 0 };
+    }
 
-  const users = await client.authUser.findMany({
-    where: { email: { in: [USERS.owner.email, USERS.sam.email] } },
-    select: { id: true, email: true },
-  });
-  const byEmail = new Map(users.map((u) => [u.email, u.id]));
-  const ownerId = byEmail.get(USERS.owner.email)!;
-  const samId = byEmail.get(USERS.sam.email)!;
+    const daysAgo = (days: number, hoursOffset = 2) =>
+      new Date(now.getTime() - days * DAY_MS - hoursOffset * HOUR_MS);
 
-  const existingThreads = await client.thread.count({ where: { userId: ownerId } });
-  if (existingThreads > 0) {
-    console.log('Assistant sample data already exists; nothing added.');
-    return;
-  }
+    // Ten notes for owner@example.com covering the Lantern product launch.
+    const ownerNotes = [
+      {
+        id: seedUuid(1, 1),
+        title: 'Launch checklist',
+        body:
+          '# Launch checklist\n\n- [x] Finalize billing webhooks\n- [ ] Publish release notes\n- [x] Verify smoke test script\n- [ ] Confirm support coverage for launch week',
+        version: 2,
+        days: 1,
+      },
+      {
+        id: seedUuid(1, 2),
+        title: 'Launch FAQ',
+        body:
+          '# Launch FAQ\n\n## Who gets access first?\nAll beta workspaces receive access at 09:00 UTC.\n\n## Can teams keep existing exports?\nYes, existing CSV and JSON exports keep working unchanged.',
+        version: 2,
+        days: 2,
+      },
+      {
+        id: seedUuid(1, 3),
+        title: 'Onboarding walkthrough',
+        body:
+          '# Onboarding walkthrough\n\n1. Create a workspace.\n2. Import sample items.\n3. Invite one reviewer.\n4. Run the verification report.',
+        version: 1,
+        days: 3,
+      },
+      {
+        id: seedUuid(1, 4),
+        title: 'Pricing summary',
+        body:
+          '# Pricing summary\n\n| Plan | Seats | Monthly |\n| --- | --- | --- |\n| Starter | 3 | 29 |\n| Team | 15 | 99 |\n| Growth | 50 | 290 |',
+        version: 1,
+        days: 4,
+      },
+      {
+        id: seedUuid(1, 5),
+        title: 'Support runbook',
+        body:
+          '# Support runbook\n\n- Triage sign-in issues within 15 minutes.\n- Escalate failed exports to engineering.\n- Keep status page updates factual and timestamped.',
+        version: 1,
+        days: 5,
+      },
+      {
+        id: seedUuid(1, 6),
+        title: 'Release notes outline',
+        body:
+          '# Release notes outline\n\n- Faster search index\n- Scheduled check-ins\n- Approval queue for automated edits',
+        version: 1,
+        days: 6,
+      },
+      {
+        id: seedUuid(1, 7),
+        title: 'Beta feedback summary',
+        body:
+          '# Beta feedback summary\n\nTop requests from 14 pilot teams:\n- Clear diff preview before approving changes\n- Timezone-aware daily summaries\n- Search across past threads',
+        version: 1,
+        days: 8,
+      },
+      {
+        id: seedUuid(1, 8),
+        title: 'Rollback procedure',
+        body:
+          '# Rollback procedure\n\n1. Pause scheduled tasks.\n2. Route traffic back to the prior build.\n3. Verify database read-only health check.',
+        version: 1,
+        days: 9,
+      },
+      {
+        id: seedUuid(1, 9),
+        title: 'Documentation index',
+        body:
+          '# Documentation index\n\n- Getting started\n- Keyboard shortcuts\n- Permissions and sign-in\n- Scheduled tasks',
+        version: 1,
+        days: 11,
+      },
+      {
+        id: seedUuid(1, 10),
+        title: 'Old draft notes',
+        body:
+          '# Old draft notes\n\nEarly brainstorm bullets kept for reference until launch finishes.',
+        version: 1,
+        days: 13,
+      },
+    ];
 
-  const daysAgo = (days: number, hoursOffset = 2) =>
-    new Date(now.getTime() - days * DAY_MS - hoursOffset * HOUR_MS);
+    // Eight threads for owner@example.com over the last two weeks.
+    const ownerThreads = [
+      { id: seedUuid(2, 1), title: 'Launch readiness checklist', updatedAt: daysAgo(0, 1) },
+      { id: seedUuid(2, 2), title: 'Milestone dates and owners', updatedAt: daysAgo(1, 3) },
+      { id: seedUuid(2, 3), title: 'Release verification script', updatedAt: daysAgo(2, 2) },
+      { id: seedUuid(2, 4), title: 'Update launch FAQ note', updatedAt: daysAgo(3, 4) },
+      { id: seedUuid(2, 5), title: 'Clean up old draft notes', updatedAt: daysAgo(5, 1) },
+      { id: seedUuid(2, 6), title: 'Draft launch announcement', updatedAt: daysAgo(7, 2) },
+      { id: seedUuid(2, 7), title: 'Daily launch check-in task', updatedAt: daysAgo(9, 3) },
+      { id: seedUuid(2, 8), title: 'Customer onboarding walkthrough', updatedAt: daysAgo(12, 2) },
+    ];
 
-  // Ten notes for owner@example.com covering the Lantern product launch.
-  const ownerNotes = [
-    {
-      id: seedUuid(1, 1),
-      title: 'Launch checklist',
-      body:
-        '# Launch checklist\n\n- [x] Finalize billing webhooks\n- [ ] Publish release notes\n- [x] Verify smoke test script\n- [ ] Confirm support coverage for launch week',
-      version: 2,
-      days: 1,
-    },
-    {
-      id: seedUuid(1, 2),
-      title: 'Launch FAQ',
-      body:
-        '# Launch FAQ\n\n## Who gets access first?\nAll beta workspaces receive access at 09:00 UTC.\n\n## Can teams keep existing exports?\nYes, existing CSV and JSON exports keep working unchanged.',
-      version: 2,
-      days: 2,
-    },
-    {
-      id: seedUuid(1, 3),
-      title: 'Onboarding walkthrough',
-      body:
-        '# Onboarding walkthrough\n\n1. Create a workspace.\n2. Import sample items.\n3. Invite one reviewer.\n4. Run the verification report.',
-      version: 1,
-      days: 3,
-    },
-    {
-      id: seedUuid(1, 4),
-      title: 'Pricing summary',
-      body:
-        '# Pricing summary\n\n| Plan | Seats | Monthly |\n| --- | --- | --- |\n| Starter | 3 | 29 |\n| Team | 15 | 99 |\n| Growth | 50 | 290 |',
-      version: 1,
-      days: 4,
-    },
-    {
-      id: seedUuid(1, 5),
-      title: 'Support runbook',
-      body:
-        '# Support runbook\n\n- Triage sign-in issues within 15 minutes.\n- Escalate failed exports to engineering.\n- Keep status page updates factual and timestamped.',
-      version: 1,
-      days: 5,
-    },
-    {
-      id: seedUuid(1, 6),
-      title: 'Release notes outline',
-      body:
-        '# Release notes outline\n\n- Faster search index\n- Scheduled check-ins\n- Approval queue for automated edits',
-      version: 1,
-      days: 6,
-    },
-    {
-      id: seedUuid(1, 7),
-      title: 'Beta feedback summary',
-      body:
-        '# Beta feedback summary\n\nTop requests from 14 pilot teams:\n- Clear diff preview before approving changes\n- Timezone-aware daily summaries\n- Search across past threads',
-      version: 1,
-      days: 8,
-    },
-    {
-      id: seedUuid(1, 8),
-      title: 'Rollback procedure',
-      body:
-        '# Rollback procedure\n\n1. Pause scheduled tasks.\n2. Route traffic back to the prior build.\n3. Verify database read-only health check.',
-      version: 1,
-      days: 9,
-    },
-    {
-      id: seedUuid(1, 9),
-      title: 'Documentation index',
-      body:
-        '# Documentation index\n\n- Getting started\n- Keyboard shortcuts\n- Permissions and sign-in\n- Scheduled tasks',
-      version: 1,
-      days: 11,
-    },
-    {
-      id: seedUuid(1, 10),
-      title: 'Old draft notes',
-      body:
-        '# Old draft notes\n\nEarly brainstorm bullets kept for reference until launch finishes.',
-      version: 1,
-      days: 13,
-    },
-  ];
+    const approvedActionId = seedUuid(4, 1);
+    const refusedActionId = seedUuid(4, 2);
+    const pendingActionId = seedUuid(4, 3);
 
-  // Eight threads for owner@example.com over the last two weeks.
-  const ownerThreads = [
-    { id: seedUuid(2, 1), title: 'Launch readiness checklist', updatedAt: daysAgo(0, 1) },
-    { id: seedUuid(2, 2), title: 'Milestone dates and owners', updatedAt: daysAgo(1, 3) },
-    { id: seedUuid(2, 3), title: 'Release verification script', updatedAt: daysAgo(2, 2) },
-    { id: seedUuid(2, 4), title: 'Update launch FAQ note', updatedAt: daysAgo(3, 4) },
-    { id: seedUuid(2, 5), title: 'Clean up old draft notes', updatedAt: daysAgo(5, 1) },
-    { id: seedUuid(2, 6), title: 'Draft launch announcement', updatedAt: daysAgo(7, 2) },
-    { id: seedUuid(2, 7), title: 'Daily launch check-in task', updatedAt: daysAgo(9, 3) },
-    { id: seedUuid(2, 8), title: 'Customer onboarding walkthrough', updatedAt: daysAgo(12, 2) },
-  ];
-
-  const approvedActionId = seedUuid(4, 1);
-  const refusedActionId = seedUuid(4, 2);
-  const pendingActionId = seedUuid(4, 3);
-
-  const threadTurns = [
-    // Thread 1: list + tool call (search_notes).
-    {
-      id: seedUuid(3, 1),
-      threadId: ownerThreads[0]!.id,
-      kind: 'user',
-      status: 'done',
-      model: 'local:test',
-      userMessage: 'Find our launch notes and give me the final readiness list.',
-      partsText: partsJson([
-        {
-          type: 'tool-call',
-          id: 'seed-call-1',
-          name: 'search_notes',
-          title: 'Search notes',
-          input: { query: 'launch', limit: 5 },
-          state: 'done',
-          result: 'Found 2 notes: Launch checklist, Launch FAQ',
-          actionId: null,
-        },
-        {
-          type: 'text',
-          text: 'Here is the final readiness list based on your notes:\n\n' +
-            '- Confirm billing webhooks pass end-to-end replay.\n' +
-            '- Publish the release notes and FAQ at 09:00 UTC.\n' +
-            '- Run the smoke verification script on staging.\n' +
-            '- Verify on-call rotation for launch week.',
-        },
-      ]),
-      errorReason: null,
-      attempt: 1,
-      stopRequested: false,
-      tokensIn: 620,
-      tokensOut: 340,
-      durationMs: 1180,
-      createdAt: daysAgo(0, 1),
-      finishedAt: daysAgo(0, 1),
-    },
-    // Thread 2: Markdown table.
-    {
-      id: seedUuid(3, 2),
-      threadId: ownerThreads[1]!.id,
-      kind: 'user',
-      status: 'done',
-      model: 'anthropic:claude-haiku-5-5',
-      userMessage: 'Put our launch milestones into a table with owners and status.',
-      partsText: partsJson([
-        {
-          type: 'text',
-          text: 'Here is the milestone schedule for the Lantern launch:\n\n' +
-            '| Milestone | Owner | Target date | Status |\n' +
-            '| --- | --- | --- | --- |\n' +
-            '| Staging freeze | Mika | Tuesday | Done |\n' +
-            '| Docs review | Nora | Wednesday | In progress |\n' +
-            '| Smoke check | Jonas | Thursday | Ready |\n' +
-            '| Public launch | Team | Friday | Scheduled |',
-        },
-      ]),
-      errorReason: null,
-      attempt: 1,
-      stopRequested: false,
-      tokensIn: 540,
-      tokensOut: 410,
-      durationMs: 1420,
-      createdAt: daysAgo(1, 3),
-      finishedAt: daysAgo(1, 3),
-    },
-    // Thread 3: Markdown code block.
-    {
-      id: seedUuid(3, 3),
-      threadId: ownerThreads[2]!.id,
-      kind: 'user',
-      status: 'done',
-      model: 'local:test',
-      userMessage: 'Write a short shell check for our staging health endpoint before launch.',
-      partsText: partsJson([
-        {
-          type: 'text',
-          text: 'Run this check before switching traffic:\n\n' +
-            '```sh\n' +
-            'set -eu\n' +
-            'curl -fsS https://staging.lantern.example/health | grep -q \'"status":"healthy"\'\n' +
-            'echo "Staging health check passed."\n' +
-            '```\n\n' +
-            'It exits non-zero if the endpoint returns an error or an unhealthy status.',
-        },
-      ]),
-      errorReason: null,
-      attempt: 1,
-      stopRequested: false,
-      tokensIn: 480,
-      tokensOut: 290,
-      durationMs: 960,
-      createdAt: daysAgo(2, 2),
-      finishedAt: daysAgo(2, 2),
-    },
-    // Thread 4: approved save_note action.
-    {
-      id: seedUuid(3, 4),
-      threadId: ownerThreads[3]!.id,
-      kind: 'user',
-      status: 'done',
-      model: 'local:test',
-      userMessage: 'Update the Launch FAQ note to add the export compatibility answer.',
-      partsText: partsJson([
-        {
-          type: 'tool-call',
-          id: 'seed-call-4',
-          name: 'save_note',
-          title: 'Save note: Launch FAQ',
-          input: {
-            noteId: ownerNotes[1]!.id,
-            baseVersion: 1,
-            title: 'Launch FAQ',
-            body: ownerNotes[1]!.body,
+    const threadTurns = [
+      // Thread 1: list + tool call (search_notes).
+      {
+        id: seedUuid(3, 1),
+        threadId: ownerThreads[0]!.id,
+        kind: 'user',
+        status: 'done',
+        model: 'local:test',
+        userMessage: 'Find our launch notes and give me the final readiness list.',
+        partsText: partsJson([
+          {
+            type: 'tool-call',
+            id: 'seed-call-1',
+            name: 'search_notes',
+            title: 'Search notes',
+            input: { query: 'launch', limit: 5 },
+            state: 'done',
+            result: 'Found 2 notes: Launch checklist, Launch FAQ',
+            actionId: null,
           },
-          state: 'pending',
-          result: 'Waiting for approval to save note "Launch FAQ".',
-          actionId: approvedActionId,
-        },
-        {
-          type: 'text',
-          text:
-            'I proposed an update to **Launch FAQ** with the export compatibility section. Approve the action to save version 2.',
-        },
-      ]),
-      errorReason: null,
-      attempt: 1,
-      stopRequested: false,
-      tokensIn: 710,
-      tokensOut: 320,
-      durationMs: 1290,
-      createdAt: daysAgo(3, 4),
-      finishedAt: daysAgo(3, 4),
-    },
-    // Thread 5: refused delete_note action.
-    {
-      id: seedUuid(3, 5),
-      threadId: ownerThreads[4]!.id,
-      kind: 'user',
-      status: 'done',
-      model: 'anthropic:claude-haiku-5-5',
-      userMessage: 'Delete the Old draft notes file.',
-      partsText: partsJson([
-        {
-          type: 'tool-call',
-          id: 'seed-call-5',
-          name: 'delete_note',
-          title: 'Delete note',
-          input: { noteId: ownerNotes[9]!.id, baseVersion: 1 },
-          state: 'pending',
-          result: 'Waiting for approval to delete note.',
-          actionId: refusedActionId,
-        },
-        {
-          type: 'text',
-          text:
-            'I proposed deleting **Old draft notes**. Nothing has been deleted until you decide.',
-        },
-      ]),
-      errorReason: null,
-      attempt: 1,
-      stopRequested: false,
-      tokensIn: 390,
-      tokensOut: 210,
-      durationMs: 880,
-      createdAt: daysAgo(5, 1),
-      finishedAt: daysAgo(5, 1),
-    },
-    // Thread 6: stopped answer keeping partial text.
-    {
-      id: seedUuid(3, 6),
-      threadId: ownerThreads[5]!.id,
-      kind: 'user',
-      status: 'stopped',
-      model: 'local:test',
-      userMessage: 'Write a full launch announcement covering every feature and migration step.',
-      partsText: partsJson([
-        {
-          type: 'text',
-          text:
-            '# Lantern release announcement\n\nToday we are opening Lantern to all teams. Highlights include faster search and scheduled summaries...',
-        },
-      ]),
-      errorReason: null,
-      attempt: 1,
-      stopRequested: true,
-      tokensIn: 520,
-      tokensOut: 140,
-      durationMs: 620,
-      createdAt: daysAgo(7, 2),
-      finishedAt: daysAgo(7, 2),
-    },
-    // Thread 7: pending plan_task action.
-    {
-      id: seedUuid(3, 7),
-      threadId: ownerThreads[6]!.id,
-      kind: 'user',
-      status: 'done',
-      model: 'local:test',
-      userMessage: 'Set up a daily evening reminder task to review open launch blockers.',
-      partsText: partsJson([
-        {
-          type: 'tool-call',
-          id: 'seed-call-7',
-          name: 'plan_task',
-          title: 'Plan task: Evening blocker check',
-          input: {
-            title: 'Evening blocker check',
-            message: 'Review open launch blockers and summarize what still needs an owner.',
-            model: 'local:test',
-            threadId: ownerThreads[6]!.id,
-            schedule: { kind: 'daily', timeOfDay: '17:30', timezone: 'Europe/Zurich' },
+          {
+            type: 'text',
+            text: 'Here is the final readiness list based on your notes:\n\n' +
+              '- Confirm billing webhooks pass end-to-end replay.\n' +
+              '- Publish the release notes and FAQ at 09:00 UTC.\n' +
+              '- Run the smoke verification script on staging.\n' +
+              '- Verify on-call rotation for launch week.',
           },
-          state: 'pending',
-          result: 'Waiting for approval to schedule task "Evening blocker check".',
-          actionId: pendingActionId,
-        },
-        {
-          type: 'text',
-          text:
-            'I proposed the daily **Evening blocker check** task at 17:30 Europe/Zurich. Approve it to activate the schedule.',
-        },
-      ]),
-      errorReason: null,
-      attempt: 1,
-      stopRequested: false,
-      tokensIn: 590,
-      tokensOut: 270,
-      durationMs: 1100,
-      createdAt: daysAgo(9, 3),
-      finishedAt: daysAgo(9, 3),
-    },
-    // Thread 8: multi-turn onboarding discussion.
-    {
-      id: seedUuid(3, 8),
-      threadId: ownerThreads[7]!.id,
-      kind: 'user',
-      status: 'done',
-      model: 'anthropic:claude-haiku-5-5',
-      userMessage: 'Outline a four-step onboarding flow for new teams.',
-      partsText: partsJson([
-        {
-          type: 'text',
-          text: 'Keep first-day onboarding under ten minutes:\n\n' +
-            '1. Create the team workspace.\n' +
-            '2. Import the sample notes.\n' +
-            '3. Try one approval action.\n' +
-            '4. Review the weekly summary schedule.',
-        },
-      ]),
-      errorReason: null,
-      attempt: 1,
-      stopRequested: false,
-      tokensIn: 450,
-      tokensOut: 260,
-      durationMs: 910,
-      createdAt: daysAgo(12, 3),
-      finishedAt: daysAgo(12, 3),
-    },
-    {
-      id: seedUuid(3, 9),
-      threadId: ownerThreads[7]!.id,
-      kind: 'user',
-      status: 'done',
-      model: 'local:test',
-      userMessage: 'What should we verify at the end of step 4?',
-      partsText: partsJson([
-        {
-          type: 'text',
-          text:
-            'Confirm that the timezone matches the team office and that the target thread receives the first test run cleanly.',
-        },
-      ]),
-      errorReason: null,
-      attempt: 1,
-      stopRequested: false,
-      tokensIn: 510,
-      tokensOut: 190,
-      durationMs: 740,
-      createdAt: daysAgo(12, 2),
-      finishedAt: daysAgo(12, 2),
-    },
-  ];
+        ]),
+        errorReason: null,
+        attempt: 1,
+        stopRequested: false,
+        tokensIn: 620,
+        tokensOut: 340,
+        durationMs: 1180,
+        createdAt: daysAgo(0, 1),
+        finishedAt: daysAgo(0, 1),
+      },
+      // Thread 2: Markdown table.
+      {
+        id: seedUuid(3, 2),
+        threadId: ownerThreads[1]!.id,
+        kind: 'user',
+        status: 'done',
+        model: 'anthropic:claude-haiku-5-5',
+        userMessage: 'Put our launch milestones into a table with owners and status.',
+        partsText: partsJson([
+          {
+            type: 'text',
+            text: 'Here is the milestone schedule for the Lantern launch:\n\n' +
+              '| Milestone | Owner | Target date | Status |\n' +
+              '| --- | --- | --- | --- |\n' +
+              '| Staging freeze | Mika | Tuesday | Done |\n' +
+              '| Docs review | Nora | Wednesday | In progress |\n' +
+              '| Smoke check | Jonas | Thursday | Ready |\n' +
+              '| Public launch | Team | Friday | Scheduled |',
+          },
+        ]),
+        errorReason: null,
+        attempt: 1,
+        stopRequested: false,
+        tokensIn: 540,
+        tokensOut: 410,
+        durationMs: 1420,
+        createdAt: daysAgo(1, 3),
+        finishedAt: daysAgo(1, 3),
+      },
+      // Thread 3: Markdown code block.
+      {
+        id: seedUuid(3, 3),
+        threadId: ownerThreads[2]!.id,
+        kind: 'user',
+        status: 'done',
+        model: 'local:test',
+        userMessage: 'Write a short shell check for our staging health endpoint before launch.',
+        partsText: partsJson([
+          {
+            type: 'text',
+            text: 'Run this check before switching traffic:\n\n' +
+              '```sh\n' +
+              'set -eu\n' +
+              'curl -fsS https://staging.lantern.example/health | grep -q \'"status":"healthy"\'\n' +
+              'echo "Staging health check passed."\n' +
+              '```\n\n' +
+              'It exits non-zero if the endpoint returns an error or an unhealthy status.',
+          },
+        ]),
+        errorReason: null,
+        attempt: 1,
+        stopRequested: false,
+        tokensIn: 480,
+        tokensOut: 290,
+        durationMs: 960,
+        createdAt: daysAgo(2, 2),
+        finishedAt: daysAgo(2, 2),
+      },
+      // Thread 4: approved save_note action.
+      {
+        id: seedUuid(3, 4),
+        threadId: ownerThreads[3]!.id,
+        kind: 'user',
+        status: 'done',
+        model: 'local:test',
+        userMessage: 'Update the Launch FAQ note to add the export compatibility answer.',
+        partsText: partsJson([
+          {
+            type: 'tool-call',
+            id: 'seed-call-4',
+            name: 'save_note',
+            title: 'Save note: Launch FAQ',
+            input: {
+              noteId: ownerNotes[1]!.id,
+              baseVersion: 1,
+              title: 'Launch FAQ',
+              body: ownerNotes[1]!.body,
+            },
+            state: 'pending',
+            result: 'Waiting for approval to save note "Launch FAQ".',
+            actionId: approvedActionId,
+          },
+          {
+            type: 'text',
+            text:
+              'I proposed an update to **Launch FAQ** with the export compatibility section. Approve the action to save version 2.',
+          },
+        ]),
+        errorReason: null,
+        attempt: 1,
+        stopRequested: false,
+        tokensIn: 710,
+        tokensOut: 320,
+        durationMs: 1290,
+        createdAt: daysAgo(3, 4),
+        finishedAt: daysAgo(3, 4),
+      },
+      // Thread 5: refused delete_note action.
+      {
+        id: seedUuid(3, 5),
+        threadId: ownerThreads[4]!.id,
+        kind: 'user',
+        status: 'done',
+        model: 'anthropic:claude-haiku-5-5',
+        userMessage: 'Delete the Old draft notes file.',
+        partsText: partsJson([
+          {
+            type: 'tool-call',
+            id: 'seed-call-5',
+            name: 'delete_note',
+            title: 'Delete note',
+            input: { noteId: ownerNotes[9]!.id, baseVersion: 1 },
+            state: 'pending',
+            result: 'Waiting for approval to delete note.',
+            actionId: refusedActionId,
+          },
+          {
+            type: 'text',
+            text:
+              'I proposed deleting **Old draft notes**. Nothing has been deleted until you decide.',
+          },
+        ]),
+        errorReason: null,
+        attempt: 1,
+        stopRequested: false,
+        tokensIn: 390,
+        tokensOut: 210,
+        durationMs: 880,
+        createdAt: daysAgo(5, 1),
+        finishedAt: daysAgo(5, 1),
+      },
+      // Thread 6: stopped answer keeping partial text.
+      {
+        id: seedUuid(3, 6),
+        threadId: ownerThreads[5]!.id,
+        kind: 'user',
+        status: 'stopped',
+        model: 'local:test',
+        userMessage: 'Write a full launch announcement covering every feature and migration step.',
+        partsText: partsJson([
+          {
+            type: 'text',
+            text:
+              '# Lantern release announcement\n\nToday we are opening Lantern to all teams. Highlights include faster search and scheduled summaries...',
+          },
+        ]),
+        errorReason: null,
+        attempt: 1,
+        stopRequested: true,
+        tokensIn: 520,
+        tokensOut: 140,
+        durationMs: 620,
+        createdAt: daysAgo(7, 2),
+        finishedAt: daysAgo(7, 2),
+      },
+      // Thread 7: pending plan_task action.
+      {
+        id: seedUuid(3, 7),
+        threadId: ownerThreads[6]!.id,
+        kind: 'user',
+        status: 'done',
+        model: 'local:test',
+        userMessage: 'Set up a daily evening reminder task to review open launch blockers.',
+        partsText: partsJson([
+          {
+            type: 'tool-call',
+            id: 'seed-call-7',
+            name: 'plan_task',
+            title: 'Plan task: Evening blocker check',
+            input: {
+              title: 'Evening blocker check',
+              message: 'Review open launch blockers and summarize what still needs an owner.',
+              model: 'local:test',
+              threadId: ownerThreads[6]!.id,
+              schedule: { kind: 'daily', timeOfDay: '17:30', timezone: 'Europe/Zurich' },
+            },
+            state: 'pending',
+            result: 'Waiting for approval to schedule task "Evening blocker check".',
+            actionId: pendingActionId,
+          },
+          {
+            type: 'text',
+            text:
+              'I proposed the daily **Evening blocker check** task at 17:30 Europe/Zurich. Approve it to activate the schedule.',
+          },
+        ]),
+        errorReason: null,
+        attempt: 1,
+        stopRequested: false,
+        tokensIn: 590,
+        tokensOut: 270,
+        durationMs: 1100,
+        createdAt: daysAgo(9, 3),
+        finishedAt: daysAgo(9, 3),
+      },
+      // Thread 8: multi-turn onboarding discussion.
+      {
+        id: seedUuid(3, 8),
+        threadId: ownerThreads[7]!.id,
+        kind: 'user',
+        status: 'done',
+        model: 'anthropic:claude-haiku-5-5',
+        userMessage: 'Outline a four-step onboarding flow for new teams.',
+        partsText: partsJson([
+          {
+            type: 'text',
+            text: 'Keep first-day onboarding under ten minutes:\n\n' +
+              '1. Create the team workspace.\n' +
+              '2. Import the sample notes.\n' +
+              '3. Try one approval action.\n' +
+              '4. Review the weekly summary schedule.',
+          },
+        ]),
+        errorReason: null,
+        attempt: 1,
+        stopRequested: false,
+        tokensIn: 450,
+        tokensOut: 260,
+        durationMs: 910,
+        createdAt: daysAgo(12, 3),
+        finishedAt: daysAgo(12, 3),
+      },
+      {
+        id: seedUuid(3, 9),
+        threadId: ownerThreads[7]!.id,
+        kind: 'user',
+        status: 'done',
+        model: 'local:test',
+        userMessage: 'What should we verify at the end of step 4?',
+        partsText: partsJson([
+          {
+            type: 'text',
+            text:
+              'Confirm that the timezone matches the team office and that the target thread receives the first test run cleanly.',
+          },
+        ]),
+        errorReason: null,
+        attempt: 1,
+        stopRequested: false,
+        tokensIn: 510,
+        tokensOut: 190,
+        durationMs: 740,
+        createdAt: daysAgo(12, 2),
+        finishedAt: daysAgo(12, 2),
+      },
+    ];
 
-  // Keep the six months of reports out of the chat that asks for a decision.
-  // Each digest covers at most 30 days, even when a month has 31.
-  const history = 180;
-  const digestTime = (offset: number) => {
-    const date = daysAgo(offset, 0);
-    date.setUTCHours(8, 0, 0, 0);
-    return date > now ? now : date;
-  };
-  const digests = Array.from({ length: history / 30 }, (_, index) => {
-    const createdAt = digestTime(index * 30 + 29);
-    const updatedAt = digestTime(index * 30);
-    return {
-      id: seedUuid(8, index + 1),
-      userId: ownerId,
-      title: `Daily reports · ${utcDay(createdAt)} to ${utcDay(updatedAt)}`,
-      busyTurnId: null,
-      createdAt,
-      updatedAt,
+    // Keep the six months of reports out of the chat that asks for a decision.
+    // Each digest covers at most 30 days, even when a month has 31.
+    const history = 180;
+    const digestTime = (offset: number) => {
+      const date = daysAgo(offset, 0);
+      date.setUTCHours(8, 0, 0, 0);
+      return date > now ? now : date;
     };
-  });
-  const usageTurns = Array.from({ length: history }, (_, index) => {
-    const offset = history - 1 - index;
-    const createdAt = digestTime(offset);
-    const model = offset % 3 === 0 ? 'local:test' : 'anthropic:claude-haiku-5-5';
-    const weekday = createdAt.getUTCDay();
-    const volume = weekday === 0 || weekday === 6 ? 0.45 : 1;
-    const tokensIn = Math.round((1540 + index * 12 + (index * 743 % 2800)) * volume);
-    const tokensOut = Math.round((820 + index * 5 + (index * 313 % 1500)) * volume);
-    return {
-      id: seedUuid(5, index + 1),
-      threadId: digests[Math.floor(offset / 30)]!.id,
-      userId: ownerId,
-      kind: 'task',
-      status: 'done',
-      model,
-      userMessage: `Summarise the launch checklist for ${utcDay(createdAt)}.`,
-      partsText: partsJson([
-        {
-          type: 'text',
-          text: `Summary for ${
-            utcDay(createdAt)
-          }: checklist items remain on schedule with no new blockers.`,
-        },
-      ]),
-      errorReason: null,
-      attempt: 1,
-      stopRequested: false,
-      tokensIn,
-      tokensOut,
-      durationMs: 680 + (offset % 4) * 120,
-      day: utcDay(createdAt),
-      taskId: null,
-      scheduledFor: null,
-      createdAt,
-      finishedAt: createdAt,
+    const digests = Array.from({ length: history / 30 }, (_, index) => {
+      const createdAt = digestTime(index * 30 + 29);
+      const updatedAt = digestTime(index * 30);
+      return {
+        id: seedUuid(8, index + 1),
+        userId: ownerId,
+        title: `Daily reports · ${utcDay(createdAt)} to ${utcDay(updatedAt)}`,
+        busyTurnId: null,
+        createdAt,
+        updatedAt,
+      };
+    });
+    const usageTurns = Array.from({ length: history }, (_, index) => {
+      const offset = history - 1 - index;
+      const createdAt = digestTime(offset);
+      const model = offset % 3 === 0 ? 'local:test' : 'anthropic:claude-haiku-5-5';
+      const weekday = createdAt.getUTCDay();
+      const volume = weekday === 0 || weekday === 6 ? 0.45 : 1;
+      const tokensIn = Math.round((1540 + index * 12 + (index * 743 % 2800)) * volume);
+      const tokensOut = Math.round((820 + index * 5 + (index * 313 % 1500)) * volume);
+      return {
+        id: seedUuid(5, index + 1),
+        threadId: digests[Math.floor(offset / 30)]!.id,
+        userId: ownerId,
+        kind: 'task',
+        status: 'done',
+        model,
+        userMessage: `Summarise the launch checklist for ${utcDay(createdAt)}.`,
+        partsText: partsJson([
+          {
+            type: 'text',
+            text: `Summary for ${
+              utcDay(createdAt)
+            }: checklist items remain on schedule with no new blockers.`,
+          },
+        ]),
+        errorReason: null,
+        attempt: 1,
+        stopRequested: false,
+        tokensIn,
+        tokensOut,
+        durationMs: 680 + (offset % 4) * 120,
+        day: utcDay(createdAt),
+        taskId: null,
+        scheduledFor: null,
+        createdAt,
+        finishedAt: createdAt,
+      };
+    });
+
+    // Three tasks for owner@example.com: daily, weekly, paused.
+    const dailySchedule = { kind: 'daily' as const, timeOfDay: '08:30', timezone: 'Europe/Zurich' };
+    const weeklySchedule = {
+      kind: 'weekly' as const,
+      dayOfWeek: 1,
+      timeOfDay: '09:00',
+      timezone: 'Europe/Zurich',
     };
-  });
+    const ownerTasks = [
+      {
+        id: seedUuid(6, 1),
+        userId: ownerId,
+        threadId: ownerThreads[6]!.id,
+        title: 'Daily launch digest',
+        message: 'Summarize note updates and open items for today.',
+        model: 'local:test',
+        scheduleKind: 'daily',
+        timeOfDay: dailySchedule.timeOfDay,
+        dayOfWeek: null,
+        runDate: null,
+        timezone: dailySchedule.timezone,
+        paused: false,
+        nextRunAt: nextTaskRun(dailySchedule, now),
+        lastRunAt: daysAgo(1, 0),
+        createdAt: daysAgo(13, 2),
+        updatedAt: daysAgo(1, 0),
+      },
+      {
+        id: seedUuid(6, 2),
+        userId: ownerId,
+        threadId: ownerThreads[1]!.id,
+        title: 'Weekly milestone review',
+        message: 'Review upcoming launch milestones and highlight overdue owners.',
+        model: 'local:test',
+        scheduleKind: 'weekly',
+        timeOfDay: weeklySchedule.timeOfDay,
+        dayOfWeek: weeklySchedule.dayOfWeek,
+        runDate: null,
+        timezone: weeklySchedule.timezone,
+        paused: false,
+        nextRunAt: nextTaskRun(weeklySchedule, now),
+        lastRunAt: daysAgo(7, 0),
+        createdAt: daysAgo(13, 1),
+        updatedAt: daysAgo(7, 0),
+      },
+      {
+        id: seedUuid(6, 3),
+        userId: ownerId,
+        threadId: ownerThreads[2]!.id,
+        title: 'Evening staging check',
+        message: 'Remind the team to verify staging health checks before sign-off.',
+        model: 'local:test',
+        scheduleKind: 'daily',
+        timeOfDay: '17:00',
+        dayOfWeek: null,
+        runDate: null,
+        timezone: 'UTC',
+        paused: true,
+        nextRunAt: null,
+        lastRunAt: null,
+        createdAt: daysAgo(10, 2),
+        updatedAt: daysAgo(4, 2),
+      },
+    ];
 
-  // Three tasks for owner@example.com: daily, weekly, paused.
-  const dailySchedule = { kind: 'daily' as const, timeOfDay: '08:30', timezone: 'Europe/Zurich' };
-  const weeklySchedule = {
-    kind: 'weekly' as const,
-    dayOfWeek: 1,
-    timeOfDay: '09:00',
-    timezone: 'Europe/Zurich',
-  };
-  const ownerTasks = [
-    {
-      id: seedUuid(6, 1),
-      userId: ownerId,
-      threadId: ownerThreads[6]!.id,
-      title: 'Daily launch digest',
-      message: 'Summarize note updates and open items for today.',
-      model: 'local:test',
-      scheduleKind: 'daily',
-      timeOfDay: dailySchedule.timeOfDay,
-      dayOfWeek: null,
-      runDate: null,
-      timezone: dailySchedule.timezone,
-      paused: false,
-      nextRunAt: nextTaskRun(dailySchedule, now),
-      lastRunAt: daysAgo(1, 0),
-      createdAt: daysAgo(13, 2),
-      updatedAt: daysAgo(1, 0),
-    },
-    {
-      id: seedUuid(6, 2),
-      userId: ownerId,
-      threadId: ownerThreads[1]!.id,
-      title: 'Weekly milestone review',
-      message: 'Review upcoming launch milestones and highlight overdue owners.',
-      model: 'local:test',
-      scheduleKind: 'weekly',
-      timeOfDay: weeklySchedule.timeOfDay,
-      dayOfWeek: weeklySchedule.dayOfWeek,
-      runDate: null,
-      timezone: weeklySchedule.timezone,
-      paused: false,
-      nextRunAt: nextTaskRun(weeklySchedule, now),
-      lastRunAt: daysAgo(7, 0),
-      createdAt: daysAgo(13, 1),
-      updatedAt: daysAgo(7, 0),
-    },
-    {
-      id: seedUuid(6, 3),
-      userId: ownerId,
-      threadId: ownerThreads[2]!.id,
-      title: 'Evening staging check',
-      message: 'Remind the team to verify staging health checks before sign-off.',
-      model: 'local:test',
-      scheduleKind: 'daily',
-      timeOfDay: '17:00',
-      dayOfWeek: null,
-      runDate: null,
-      timezone: 'UTC',
-      paused: true,
-      nextRunAt: null,
-      lastRunAt: null,
-      createdAt: daysAgo(10, 2),
-      updatedAt: daysAgo(4, 2),
-    },
-  ];
+    // Separate data for sam@example.com so cross-user separation is testable on seeded databases.
+    const samThreadId = seedUuid(7, 1);
+    const samTurnId = seedUuid(7, 2);
+    const samNoteId = seedUuid(7, 3);
+    const samActionId = seedUuid(7, 4);
+    const samTaskId = seedUuid(7, 5);
 
-  // Separate data for sam@example.com so cross-user separation is testable on seeded databases.
-  const samThreadId = seedUuid(7, 1);
-  const samTurnId = seedUuid(7, 2);
-  const samNoteId = seedUuid(7, 3);
-  const samActionId = seedUuid(7, 4);
-  const samTaskId = seedUuid(7, 5);
-
-  await client.$transaction(async (tx) => {
-    await tx.note.createMany({
-      data: [
+    let insertedRows = 0;
+    await handle.withSpaces([appSpace], async ({ app }) => {
+      const d = app!;
+      const noteRows = [
         ...ownerNotes.map((note) => ({
           id: note.id,
           userId: ownerId,
@@ -593,11 +668,10 @@ export async function seedAssistant(now = new Date()): Promise<void> {
           createdAt: daysAgo(2, 2),
           updatedAt: daysAgo(2, 1),
         },
-      ],
-    });
+      ];
+      await insertChunks(noteRows, (chunk) => d.insert(appSchema.notes).values(chunk));
 
-    await tx.thread.createMany({
-      data: [
+      const threadRows = [
         ...digests,
         ...ownerThreads.map((thread) => ({
           id: thread.id,
@@ -615,62 +689,61 @@ export async function seedAssistant(now = new Date()): Promise<void> {
           createdAt: daysAgo(2, 1),
           updatedAt: daysAgo(2, 1),
         },
-      ],
-    });
+      ];
+      await insertChunks(threadRows, (chunk) => d.insert(appSchema.threads).values(chunk));
 
-    const seededTurns = [
-      ...threadTurns.map((turn) => ({
-        ...turn,
-        userId: ownerId,
-        finishedAttempt: turn.attempt,
-        day: utcDay(turn.createdAt),
-        taskId: null,
-        scheduledFor: null,
-      })),
-      ...usageTurns.map((turn) => ({ ...turn, finishedAttempt: turn.attempt })),
-      {
-        id: samTurnId,
-        threadId: samThreadId,
-        userId: samId,
-        kind: 'user',
-        status: 'done',
-        model: 'local:test',
-        userMessage: 'Summarize today support tickets.',
-        partsText: partsJson([
-          {
-            type: 'text',
-            text: 'Two open tickets: one passwordless code delay and one CSV question.',
-          },
-        ]),
-        errorReason: null,
-        attempt: 1,
-        finishedAttempt: 1,
-        stopRequested: false,
-        tokensIn: 310,
-        tokensOut: 150,
-        durationMs: 640,
-        day: utcDay(daysAgo(2, 1)),
-        taskId: null,
-        scheduledFor: null,
-        createdAt: daysAgo(2, 1),
-        finishedAt: daysAgo(2, 1),
-      },
-    ];
+      const seededTurns = [
+        ...threadTurns.map((turn) => ({
+          ...turn,
+          userId: ownerId,
+          finishedAttempt: turn.attempt,
+          day: utcDay(turn.createdAt),
+          taskId: null,
+          scheduledFor: null,
+        })),
+        ...usageTurns.map((turn) => ({ ...turn, finishedAttempt: turn.attempt })),
+        {
+          id: samTurnId,
+          threadId: samThreadId,
+          userId: samId,
+          kind: 'user',
+          status: 'done',
+          model: 'local:test',
+          userMessage: 'Summarize today support tickets.',
+          partsText: partsJson([
+            {
+              type: 'text',
+              text: 'Two open tickets: one passwordless code delay and one CSV question.',
+            },
+          ]),
+          errorReason: null,
+          attempt: 1,
+          finishedAttempt: 1,
+          stopRequested: false,
+          tokensIn: 310,
+          tokensOut: 150,
+          durationMs: 640,
+          day: utcDay(daysAgo(2, 1)),
+          taskId: null,
+          scheduledFor: null,
+          createdAt: daysAgo(2, 1),
+          finishedAt: daysAgo(2, 1),
+        },
+      ];
+      await insertChunks(seededTurns, (chunk) => d.insert(appSchema.turns).values(chunk));
+      await insertChunks(
+        seededTurns.map((turn) => ({
+          turnId: turn.id,
+          userId: turn.userId,
+          day: turn.day,
+          model: turn.model,
+          tokensIn: turn.tokensIn,
+          tokensOut: turn.tokensOut,
+        })),
+        (chunk) => d.insert(appSchema.tokenUses).values(chunk),
+      );
 
-    await tx.turn.createMany({ data: seededTurns });
-    await tx.tokenUse.createMany({
-      data: seededTurns.map((turn) => ({
-        turnId: turn.id,
-        userId: turn.userId,
-        day: turn.day,
-        model: turn.model,
-        tokensIn: turn.tokensIn,
-        tokensOut: turn.tokensOut,
-      })),
-    });
-
-    await tx.action.createMany({
-      data: [
+      const actionRows = [
         {
           id: approvedActionId,
           userId: ownerId,
@@ -746,11 +819,10 @@ export async function seedAssistant(now = new Date()): Promise<void> {
           decidedAt: null,
           createdAt: daysAgo(1, 1),
         },
-      ],
-    });
+      ];
+      await d.insert(appSchema.actions).values(actionRows);
 
-    await tx.task.createMany({
-      data: [
+      const taskRows = [
         ...ownerTasks,
         {
           id: samTaskId,
@@ -770,19 +842,31 @@ export async function seedAssistant(now = new Date()): Promise<void> {
           createdAt: daysAgo(2, 1),
           updatedAt: daysAgo(2, 1),
         },
-      ],
+      ];
+      await d.insert(appSchema.tasks).values(taskRows);
+      insertedRows = noteRows.length + threadRows.length + seededTurns.length + actionRows.length +
+        taskRows.length;
     });
-  }, { timeout: 30_000 });
 
-  console.log(
-    'Assistant sample data ready: 2 accounts, 15 threads, 11 notes, 4 tasks, 4 actions and 180 days of usage.',
-  );
+    console.error(
+      'Assistant sample data ready: 2 accounts, 15 threads, 11 notes, 4 tasks, 4 actions and 180 days of usage.',
+    );
+    return { seeded: true, insertedRows };
+  } finally {
+    await handle.close();
+  }
+}
+
+export async function seedAssistant(now = new Date()): Promise<void> {
+  await runSeed({ mode: 'manual', now });
 }
 
 if (import.meta.main) {
-  try {
-    await seedAssistant();
-  } finally {
-    await db.disconnect();
-  }
+  const modeIdx = Deno.args.indexOf('--mode');
+  const rawMode = modeIdx >= 0 ? Deno.args[modeIdx + 1] : 'manual';
+  const mode = rawMode === 'on-empty' ? 'on-empty' : 'manual';
+  const targetIdx = Deno.args.indexOf('--target');
+  const target = targetIdx >= 0 ? Deno.args[targetIdx + 1] : undefined;
+  const result = await runSeed({ mode, ...(target ? { target } : {}) });
+  console.log(JSON.stringify(result));
 }
