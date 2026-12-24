@@ -136,7 +136,7 @@
 }
 @scope ([data-chart-marks='outline']) to (:scope [data-chart-marks]) {
   @container ns-plot (inline-size >= 30rem) {
-    :scope .ns-plot[data-chart='flow'] [data-part='band'] > path {
+    :scope .ns-plot[data-chart='flow'] [data-part='band']:not([data-thin]) > path {
       fill: color-mix(in oklab, var(--tone) 8%, transparent);
       stroke: var(--tone);
       stroke-width: 1.25px;

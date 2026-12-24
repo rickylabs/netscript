@@ -173,6 +173,11 @@ Deno.test('the percentages of Share add up to 100', () => {
   // A very small part keeps its own digits.
   assertEquals(partsOf([996, 4]), ['99.6%', '0.4%']);
   assertEquals(partsOf([0, 5]), ['0%', '100%']);
+  // The other parts stay whole numbers that are right beside many small ones.
+  assertEquals(partsOf([400, 95, 1, 1, 1, 1, 1]), ['80%', '19%', ...Array(5).fill('0.2%')]);
+  assertEquals(partsOf([990, 5, 5]), ['99%', '0.5%', '0.5%']);
+  assertEquals(partsOf([500, 496, 4]), ['50%', '50%', '0.4%']);
+  assertEquals(partsOf([990, ...Array(10).fill(1)]), ['99%', ...Array(10).fill('0.1%')]);
 });
 
 Deno.test('a chart without a value is empty, and a chart of zeros is not', () => {

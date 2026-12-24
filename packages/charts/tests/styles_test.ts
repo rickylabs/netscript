@@ -75,6 +75,13 @@ Deno.test('a pattern stays out of the bands of a narrow flow, where names cover 
   );
 });
 
+Deno.test('the pattern or the outline of a theme stays off a thin band of a flow', () => {
+  const flow = sheets.find(({ name }) => name === 'flow')?.css ?? '';
+  const themed = flow.slice(flow.indexOf('@scope ([data-chart-marks'));
+  assert(themed.includes("[data-part='band']:not([data-thin])>path{"));
+  assertEquals(themed.match(/\[data-part='band'\]\s*>\s*path/g), null);
+});
+
 Deno.test('a long number gets smaller in a narrow chart instead of being cut', () => {
   assert(rules.includes('font-size:min(var(--plot-figure),14cqi)'));
 });

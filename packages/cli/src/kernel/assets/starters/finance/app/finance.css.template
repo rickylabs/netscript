@@ -651,8 +651,10 @@ a.finance-key,
 @media (width > 60rem) {
   .finance-aging [data-chart='share'] [data-part='items'] {
     display: grid;
-    grid-template-columns: repeat(3, fit-content(33%));
+    grid-template-columns: repeat(3, auto);
     column-gap: var(--ns-space-10);
+    justify-content: start;
+    align-items: start;
   }
   /* The arc stands beside the three amounts. */
   .finance-aging .ns-plot[data-chart='share'] [data-part='frame'] {

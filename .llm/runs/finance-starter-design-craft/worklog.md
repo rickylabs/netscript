@@ -171,3 +171,14 @@ One remark was a guess of a reviewer and turned out to be a fault: in tonal, an 
 was cut on a phone, because the theme had a stronger rule for its size. The pictures before showed 90
 days only. The size now follows the length of the amount, and a script measured the totals of 180
 days in all themes at nine widths.
+
+The tenth review read `268c5248a` and found two faults that must be fixed:
+
+- With several parts below 1%, the other percentages were too low: 80% became 78%. The whole numbers
+  now add up to the share of the parts that have whole numbers.
+- The names beside the arc of the receivables could leave the card between 960 and 1,120 px. Their
+  columns now get narrower when there is no room.
+
+It also saw that thin bands kept a strong outline in the themes with outlines, which is solved. One
+remark stays: a headline of $49.80 can stand above "Left over $49", because the parts of the flow are
+whole amounts that add up to "Collected".

@@ -161,12 +161,15 @@ export function Share<Row>(props: ShareProps<Row>): ChartContent {
   const cells = form === 'waffle' ? cellsOf(shares, CELLS) : undefined;
   const packed = form === 'bubbles' ? circlesOf(shares) : undefined;
   const tiles = form === 'map' ? tilesOf(shares, RATIO) : undefined;
-  const hundredths = cellsOf(shares, 100);
+  // A part below 1%, and one that leaves less than 1%, keeps its own digits. The percentages of the
+  // other parts are whole numbers that add up to what these parts are together.
+  const isExact = (share: number) => Math.min(share, 1 - share) < 0.01;
+  const rounded = shares.map((share) => isExact(share) ? 0 : 100 * share);
+  const together = Math.round(sumOf(rounded)) || 1;
+  const percents = cellsOf(rounded.map((percent) => percent / together), together);
   const partOf = (i: number) => {
     if (!most || (values[i] ?? -1) < 0) return DASH;
-    // The percentages add up to 100. A part below 1% keeps its own digits.
-    const small = Math.min(shares[i], 1 - shares[i]) < 0.01;
-    return texts.percent(small ? shares[i] : hundredths[i] / 100);
+    return texts.percent(isExact(shares[i]) ? shares[i] : percents[i] / 100);
   };
   /** The numbers that a part needs in its form. */
   const styleOf = (i: number) => {
