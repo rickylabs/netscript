@@ -11,11 +11,11 @@ import {
   appScheme,
   facts,
   type FontSettings,
+  kept,
   look,
   type PartName,
   type SettingName,
   show,
-  shown,
   state,
   theme,
   type UseName,
@@ -73,14 +73,18 @@ export async function shuffle(from?: Point): Promise<void> {
   // A change in the meantime counts more.
   if (state.history !== before) return;
   const ids = facts.themes.map(({ id }) => id);
-  const next = module.shuffledLook(look(), state.locks, shown, ids);
+  const next = module.shuffledLook(look(), state.locks, kept, ids);
   if (next === look()) return tell('Everything is locked, so nothing changed.');
   act.replace(next);
   tell(`New combination on ${theme().label}`, from ?? bottomOfApp());
 }
 
 export function step(by: 'undo' | 'redo'): void {
-  if (act.step(by)) tell(by === 'undo' ? 'Undone' : 'Done again');
+  if (!act.step(by)) return;
+  const { past, future } = state.history;
+  const left = (by === 'undo' ? past : future).length;
+  // Another number each time, so a screen reader says it each time.
+  tell(`${by === 'undo' ? 'Undone' : 'Redone'}, ${left} more`);
 }
 
 export function reset(): void {
@@ -153,8 +157,13 @@ async function tellRoom(): Promise<void> {
 
 export function closeList(): void {
   show({ side: false, find: '' });
-  const stops = [opener, ...document.querySelectorAll('.all')] as (HTMLElement | null)[];
-  stops.find((stop) => stop?.isConnected && stop !== document.body && stop.offsetWidth)
+  focusFirst(opener);
+}
+
+/** The focus goes to the first one that can take it, or to the button of the list. */
+function focusFirst(...stops: (Element | null)[]): void {
+  const all = [...stops, ...document.querySelectorAll('.all')] as (HTMLElement | null)[];
+  all.find((stop) => stop?.offsetWidth && stop !== document.body && !stop.closest('[inert]'))
     ?.focus({ preventScroll: true });
 }
 
@@ -172,9 +181,8 @@ export function editInApp(setting: string): void {
 
 export function closedInApp(): void {
   show({ inApp: undefined });
-  if (before?.isConnected && document.activeElement?.tagName === 'IFRAME') {
-    before.focus({ preventScroll: true });
-  }
+  // On a phone the list has closed, so the button that opened it takes the focus.
+  if (before && document.activeElement?.tagName === 'IFRAME') focusFirst(before, opener);
   before = null;
 }
 
@@ -217,6 +225,8 @@ const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, 
 let wallOpener: HTMLElement | null = null;
 let place = 0;
 let isSinking = false;
+/** The wall is on the page, and waits for its pictures before it rises. */
+let covered: Animation | undefined;
 
 const move = (frames: string[], duration: number): Animation =>
   find('.wall')!.animate({ clipPath: frames }, { duration, easing: CURVE, fill: 'forwards' });
@@ -238,12 +248,15 @@ export async function openWall(text = '', problem = ''): Promise<void> {
     (problem ? find('.wall input')! : current).focus({ preventScroll: true });
     if (calm.matches) return;
     // The pictures are there before the wall moves.
-    const covered = move([HIDDEN, HIDDEN], PICTURES_LIMIT_MS * 4);
+    const waiting = covered = move([HIDDEN, HIDDEN], PICTURES_LIMIT_MS * 4);
     const pictures = [...document.querySelectorAll<HTMLImageElement>('.wall img')]
       .filter((picture) => picture.getBoundingClientRect().top < innerHeight);
     const decoded = Promise.all(pictures.map((picture) => picture.decode().catch(() => {})));
     void Promise.race([decoded, wait(PICTURES_LIMIT_MS)]).then(() => {
-      covered.cancel();
+      // Somebody has closed the wall in the meantime.
+      if (covered !== waiting) return;
+      covered = undefined;
+      waiting.cancel();
       move([HIDDEN, OPEN], 380);
     });
   });
@@ -251,11 +264,14 @@ export async function openWall(text = '', problem = ''): Promise<void> {
 
 export async function closeWall(): Promise<void> {
   if (isSinking) return;
-  if (!calm.matches) {
+  if (!calm.matches && !covered) {
     isSinking = true;
-    await move([OPEN, HIDDEN], 320).finished.catch(() => {});
+    // It sinks from where it is, also when it still rises.
+    const { clipPath } = getComputedStyle(find('.wall')!);
+    await move([clipPath === 'none' ? OPEN : clipPath, HIDDEN], 320).finished.catch(() => {});
     isSinking = false;
   }
+  covered = undefined;
   show({ wall: undefined });
   document.documentElement.classList.remove('is-wall');
   scrollTo({ top: place, behavior: 'instant' });

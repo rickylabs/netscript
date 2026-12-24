@@ -95,11 +95,13 @@ export const PAYLOAD_BUDGETS = {
   //   command and the notices. The docs shell, 9,360 raw / 2,810 gzip, is no longer on the page.
   //   After the first screen, the marks on the app and the circle of the next look load too:
   //   80,233 raw / 36,311 gzip.
-  builderJavaScript: { raw: 81_000, gzip: 36_400 },
+  // + The corrections of its review: files that failed load again, a press waits for the editor of
+  //   the app, and the focus comes back from there: 81,881 raw / 37,017 gzip.
+  builderJavaScript: { raw: 82_000, gzip: 37_100 },
   // What only this page has: its stylesheet with the colors and controls of the landing page, the
   // letters of the font names in the front, the marks on the app, and the names of the tokens that
-  // move to their next value: 74,782 raw / 24,438 gzip. It loads no stylesheet of the docs.
-  builderStyles: { raw: 75_000, gzip: 24_600 },
+  // move to their next value: 62,043 raw / 21,789 gzip. It loads no stylesheet of the docs.
+  builderStyles: { raw: 63_000, gzip: 21_900 },
   // Loads at the first use of the preview: Preact, the icon sets and the default screen.
   // + #3070 the four weekly trends use @netscript/charts/trend on first interaction with Overview.
   //   Measured 106,097 raw / 39,826 gzip. The builder loads no chart code on first paint.
@@ -121,7 +123,9 @@ export const PAYLOAD_BUDGETS = {
   // The window in the app with real components for its choices: 106,093 raw / 39,991 gzip.
   builderEditor: { raw: 107_000, gzip: 40_200 },
   // The list of settings with its pictures and the search: 47,592 raw / 15,141 gzip.
-  builderList: { raw: 48_000, gzip: 15_300 },
+  // + The tokens of each pair of colors, and what the pair needs: browser-measured
+  //   48,260 raw / 15,260 gzip.
+  builderList: { raw: 49_000, gzip: 15_300 },
   // The wall of themes. Its pictures load as they come into sight: 6,094 raw / 2,543 gzip.
   builderWall: { raw: 7_000, gzip: 2_600 },
 } as const;

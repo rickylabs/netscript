@@ -95,8 +95,9 @@ test('the window has a tab for each setting of a part, a lock and the way to all
   await expect(choices(page)).toHaveAttribute('data-setting', 'button-corners');
   await choice(page, 'round').click();
   await expectCode(page, 'ns2_studio-utility.button-corners-round');
-  // A lock keeps this setting in a shuffle.
+  // A lock keeps this setting in a shuffle, and its name says which one that is.
   const key = choices(page).getByRole('button', { name: /^Lock / });
+  await expect(key).toHaveAccessibleName('Lock Buttons: Corners');
   await key.click();
   await expect(key).toHaveAttribute('aria-pressed', 'true');
   await tabs.filter({ hasText: 'Font' }).click();
@@ -107,9 +108,12 @@ test('the window has a tab for each setting of a part, a lock and the way to all
   await choices(page).getByRole('button', { name: 'All fonts' }).click();
   await expect(page.locator('[data-row=label-font]')).toHaveAttribute('aria-expanded', 'true');
   await expect(row(page, 'label-font').locator('input[value=geist-mono]')).toBeChecked();
-  await button(page, 'Shuffle').click();
-  await expect.poll(() => codeOf(page)).not.toContain('geist-mono.button');
-  expect(await codeOf(page)).toContain('.button-corners-round');
+  for (let round = 0; round < 3; round++) {
+    const before = await codeOf(page);
+    await button(page, 'Shuffle').click();
+    await expect.poll(() => codeOf(page)).not.toBe(before);
+    expect(await codeOf(page)).toContain('.button-corners-round');
+  }
 });
 
 test('every part answers to the pointer, the finger and the keyboard', async ({ page }) => {
@@ -319,6 +323,88 @@ test('a refused part of the editor loads on the next try', async ({ page }) => {
   await lock(page, 'buttons');
   await expect(choices(page).getByRole('button', { name: /^Lock / }))
     .toHaveAttribute('aria-pressed', 'true');
+});
+
+test('a press on a part before the editor is there opens its choices', async ({ page }) => {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => release = resolve);
+  await page.route(/\/js\/mode-[^/]+\.js$/, async (route) => {
+    await held;
+    await route.continue();
+  });
+  const asked = page.waitForRequest(/\/js\/mode-[^/]+\.js$/);
+  await openBuilder(page);
+  await asked;
+  await main(page).click();
+  await expect(choices(page)).toHaveCount(0);
+  release();
+  await expect(choices(page)).toHaveAttribute('data-setting', 'buttons');
+  // The press has not changed to the full app.
+  await expect(page.locator('.front')).toBeVisible();
+});
+
+for (
+  const [part, file] of [
+    ['themes', /\/assets\/fresh-ui\/presets\.json$/],
+    ['editor', /\/create\/edit\.css$/],
+  ] as const
+) {
+  test(`the ${part} of the app that did not come load again`, async ({ page, errors }) => {
+    await page.route(file, (route) => route.fulfill({ status: 503 }));
+    await openBuilder(page, '?preset=ns2_bloom.corners-round');
+    const notice = page.locator('.notice');
+    await expect(notice).toHaveText(/^A part of the app did not load\./, { timeout: 10_000 });
+    await page.unrouteAll();
+    await notice.getByRole('button', { name: 'Try again' }).click();
+    await expect(root(page)).toHaveAttribute('data-preset', 'bloom');
+    await expect(root(page)).toHaveAttribute('data-edit');
+    await main(page).click();
+    await expect(choices(page)).toHaveAttribute('data-setting', 'buttons');
+    await expect(notice).toBeEmpty();
+    // Each failure is in the console of the browser too.
+    expect(
+      errors.splice(0).filter((text) => !/did not load|^Cannot load the stylesheet/.test(text)),
+    ).toEqual([]);
+  });
+}
+
+test('the focus goes back to where it was', async ({ page }) => {
+  await openBuilder(page);
+  const inApp = () =>
+    root(page).evaluate(() =>
+      document.activeElement!.closest('.ns-card, .ns-btn, body')!.className
+    );
+  // A card takes no focus by itself.
+  const card = app(page).locator('main .ns-card').first();
+  for (const close of ['Escape', 'Enter']) {
+    await card.click({ position: { x: 3, y: 3 } });
+    await expect(choices(page)).toBeVisible();
+    if (close === 'Enter') await choices(page).getByRole('button', { name: 'Close' }).focus();
+    await page.keyboard.press(close);
+    await expect(choices(page)).toHaveCount(0);
+    expect(await inApp()).toContain('ns-card');
+  }
+  // The focus from a list comes back to its row, also from another screen. A phone has no room for
+  // the list then, so it comes back to the button that opened it.
+  await openGroup(page, 'charts');
+  await page.locator('[data-row=chart-share]').focus();
+  await page.keyboard.press('Enter');
+  await expect(root(page)).toHaveAttribute('data-preview-ready', 'analytics');
+  await expect(choices(page).locator(':focus')).toHaveCount(1);
+  await page.keyboard.press('Escape');
+  await expect(choices(page)).toHaveCount(0);
+  await expect(
+    isPhone(page) ? button(page, /^Charts(?:, |$)/) : page.locator('[data-row=chart-share]'),
+  ).toBeFocused();
+});
+
+test('each sample of a form has ids of its own', async ({ page }) => {
+  await openBuilder(page);
+  for (const setting of ['fields', 'choices', 'focus']) {
+    await openRow(page, setting);
+    const ids = await grid(page).locator('[id]').evaluateAll((all) => all.map(({ id }) => id));
+    expect(ids.filter((id, index) => ids.indexOf(id) !== index), setting).toEqual([]);
+  }
 });
 
 test(

@@ -4,6 +4,10 @@ import type { PartName } from '../../builder-state.ts';
 
 export const EDITOR = 'ns-editor';
 
+/** The links of the app and its drawer keep working. A link that looks like a button is a part. */
+export const PLAIN =
+  "a[href^='?component=']:not(.ns-btn), .ns-dashboard__mobile-trigger, .ns-dashboard__sidebar-backdrop";
+
 /** What the editor knows about the page. */
 export interface Tool {
   /** Colors of the front: its face, the text on it, its side and quiet text. */

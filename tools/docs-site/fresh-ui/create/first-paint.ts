@@ -1,7 +1,7 @@
 /**
  * Runs before the page is painted. The app takes the scheme of the page. A look from the address
- * waits for its script, so another one never shows first. A press before the script is there is
- * remembered, and the script repeats it.
+ * waits for its script, so another one never shows first. A press before that look is there waits
+ * too, and the script repeats it.
  */
 export const firstPaint = (defaultCode: string): string =>
   `{
@@ -11,10 +11,11 @@ export const firstPaint = (defaultCode: string): string =>
   if (location.hash.startsWith('#theme=') || (code && code !== ${JSON.stringify(defaultCode)})) {
     root.dataset.wait = '';
   }
-  addEventListener('click', ({ target }) => {
+  addEventListener('click', (event) => {
     if (root.dataset.builderReady) return;
-    const control = target.closest('button, input[type=radio]');
+    const control = event.target.closest('button, input[type=radio]');
     if (!control) return;
+    event.stopPropagation();
     document.querySelector('[data-pressed]')?.removeAttribute('data-pressed');
     control.dataset.pressed = '';
   }, true);

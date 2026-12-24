@@ -88,8 +88,9 @@ async function draw(look: AppLook, still = false): Promise<void> {
 export async function showInApp(look: AppLook, entrance?: Entrance): Promise<void> {
   latest = look;
   if (!isReady) return;
-  if (!entrance) return await draw(look);
-  if (entrance === 'with the page') return await draw(look, true);
+  if (!entrance || entrance === 'with the page') {
+    return await draw(look, entrance !== undefined || reveal.now?.isChanging());
+  }
   const [{ openAsCircle, fontsLoaded, isOnScreen }] = await Promise.all([
     reveal.get().catch(() => ({ openAsCircle: undefined })),
     fetchFiles(look),

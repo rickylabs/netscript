@@ -170,7 +170,7 @@ function Chooser({ opened, tool, actions }: ChooserProps): VNode {
               type='button'
               class='tb-icon tb-lock'
               aria-pressed={isLocked}
-              aria-label={`Lock ${part.title}: Shuffle keeps it`}
+              aria-label={`Lock ${part.title}: ${tabOf(setting)}`}
               title='Shuffle keeps a locked setting'
               onClick={() => actions.lock(setting)}
             >

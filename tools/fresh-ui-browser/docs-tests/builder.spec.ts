@@ -406,6 +406,27 @@ test('a press before the script is there counts', async ({ page }) => {
   await expect(list(page)).toBeVisible();
 });
 
+test('a press while the look of a link still loads counts once', async ({ page }) => {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => release = resolve);
+  await page.route(/\/js\/preset-[^/]+\.js$/, async (route) => {
+    await held;
+    await route.continue();
+  });
+  const asked = page.waitForRequest(/\/js\/preset-[^/]+\.js$/);
+  // The script of the page runs before the document is complete.
+  await page.goto('create/?preset=ns2_bloom.corners-round', { waitUntil: 'domcontentloaded' });
+  await asked;
+  const html = page.locator('html');
+  const scheme = await html.getAttribute('data-scheme');
+  await button(page, 'Page in light or dark').click();
+  await expect(html).toHaveAttribute('data-scheme', scheme!);
+  release();
+  await expect(html).toHaveAttribute('data-builder-ready', 'true');
+  await expect(html).not.toHaveAttribute('data-scheme', scheme!);
+  await expectCode(page, 'ns2_bloom.corners-round');
+});
+
 test('the last of many quick choices counts', async ({ page }) => {
   await openBuilder(page);
   await openRow(page, 'corners');
@@ -568,6 +589,19 @@ test('a file that the server refuses once does not leave a dead control', async 
   await expect(page.locator('.notice')).toBeEmpty();
 });
 
+test('a link whose reader does not come is not a wrong link', async ({ page }) => {
+  await refuse(page, /\/js\/preset-[^/]+\.js$/, 99);
+  await openBuilder(page, '?preset=ns2_bloom.corners-round');
+  const notice = page.locator('.notice');
+  await expect(notice).toHaveText(/^The look of this link did not load\./);
+  await expect(wall(page)).toBeHidden();
+  await page.unrouteAll();
+  await notice.getByRole('button', { name: 'Try again' }).click();
+  await expectCode(page, 'ns2_bloom.corners-round');
+  await expect(root(page)).toHaveAttribute('data-preset', 'bloom');
+  await expect(notice).toBeEmpty();
+});
+
 test('a file that does not come at all says so, and can be asked again', async ({ page }) => {
   await openBuilder(page);
   await refuse(page, /\/create\/wall\.css$/, 99);
@@ -652,7 +686,6 @@ test.describe('with a finger', () => {
   test.use({ hasTouch: true, isMobile: true });
 
   test('controls have names, and targets have the size for a finger', async ({ page }) => {
-    await openBuilder(page);
     /** The controls that have no name, or that a finger misses. The samples are only pictures. */
     const faults = (part: Locator) =>
       part.evaluate((element) =>
@@ -673,6 +706,19 @@ test.describe('with a finger', () => {
         }).filter(({ name, width, height }) => !name || Math.min(width, height) < 43.9)
       );
     const body = page.locator('body');
+    // Tablets and laptops with a screen to touch.
+    for (const width of isPhone(page) ? [] : [980, 1024, 1099, 1440, 1759, 1760]) {
+      await page.setViewportSize({ width, height: 900 });
+      await openBuilder(page);
+      expect(await faults(body), `the first screen at ${width}`).toEqual([]);
+      const over = await page.locator('.front__in').evaluate((node) => {
+        const { right } = node.getBoundingClientRect();
+        return [...node.children].filter((part) => part.getBoundingClientRect().right > right)
+          .map(({ className }) => className);
+      });
+      expect(over, `the front at ${width}`).toEqual([]);
+    }
+    await openBuilder(page);
     expect(await faults(body)).toEqual([]);
     for (const { id } of GROUPS) {
       await openGroup(page, id);
@@ -685,6 +731,25 @@ test.describe('with a finger', () => {
     await openWall(page);
     expect(await faults(wall(page)), 'the wall').toEqual([]);
   });
+});
+
+test('a long name of a theme fits beside its buttons', async ({ page }) => {
+  for (const width of isPhone(page) ? [320, 390] : [980, 1100, 1440]) {
+    await page.setViewportSize({ width, height: 800 });
+    // With an own setting there is one more button beside the name.
+    await openBuilder(page, '?preset=ns2_apple-classic.primary-dc2626');
+    const name = page.locator('.name');
+    await expect.poll(
+      () =>
+        name.evaluate((node) => {
+          const [word, room] = [node.firstElementChild!, node.closest('.choice--theme')!]
+            .map((part) => part.getBoundingClientRect());
+          return word.right <= room.right && node.scrollWidth <= node.clientWidth;
+        }),
+      `at ${width}`,
+    ).toBe(true);
+    await expect(name.locator('svg')).toBeInViewport({ ratio: 1 });
+  }
 });
 
 test('no part of the page has a fault that axe can find', async ({ page }) => {

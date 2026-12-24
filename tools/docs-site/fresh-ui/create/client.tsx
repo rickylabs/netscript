@@ -23,7 +23,7 @@ import { connectFrame, tellEditor } from './app/frame.ts';
 import type { FromEditor, Tool } from './app/messages.ts';
 import { PAGE, type PageFacts } from './facts.ts';
 import { reveal } from './load.ts';
-import { linkedLook, readLook, refresh } from './look.ts';
+import { linkedLook, NotLoaded, readLook, refresh } from './look.ts';
 import { APP, Page } from './page.tsx';
 import { act, appScheme, look, setup, show, state } from './state.ts';
 
@@ -110,8 +110,7 @@ function onEditor(message: FromEditor): void {
 /* The first look. */
 
 /** Open the look of the address. A text that cannot be read stands in the wall, with the reason. */
-async function openAddress(): Promise<void> {
-  const text = linkedLook();
+async function openAddress(text = linkedLook()): Promise<void> {
   if (text) {
     try {
       const { look: linked, json } = await readLook(text);
@@ -119,7 +118,9 @@ async function openAddress(): Promise<void> {
       act.start(linked);
       await refresh();
     } catch (error) {
-      void openWall(text, (error as Error).message);
+      if (error instanceof NotLoaded) {
+        tellFailure('The look of this link did not load.', () => void openAddress(text));
+      } else void openWall(text, (error as Error).message);
     }
   }
   delete root.dataset.wait;
@@ -149,11 +150,13 @@ connectFrame(frame, {
   failed: () => tellFailure('A part of the app did not load.', () => void refresh()),
   editor: onEditor,
 });
-addEventListener('keydown', onKeyDown);
-addEventListener('hashchange', () => {
-  if (location.hash.startsWith('#theme=')) void openLook(location.hash);
+addEventListener('hashchange', async () => {
+  if (!location.hash.startsWith('#theme=')) return;
+  const problem = await openLook(location.hash);
+  if (problem) void openWall(location.hash, problem);
 });
 void openAddress().then(() => {
   root.dataset.builderReady = 'true';
+  addEventListener('keydown', onKeyDown);
   repeatPress();
 });

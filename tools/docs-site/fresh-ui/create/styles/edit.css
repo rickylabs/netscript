@@ -9,6 +9,9 @@
 html[data-edit] :is(.ns-card, .ns-btn, .ns-badge, .ns-choice, .ns-field, .ns-plot, h1) {
   cursor: pointer;
 }
+[data-tb-focus]:focus-visible {
+  outline: none;
+}
 html[data-edit] body {
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;

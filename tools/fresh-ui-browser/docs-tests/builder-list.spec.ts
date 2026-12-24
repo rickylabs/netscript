@@ -144,6 +144,15 @@ test('a wrong color says what is wrong and changes nothing', async ({ page }) =>
   await expectCode(page, 'ns2_studio-utility.primary-0b5fff');
 });
 
+test('the color of the theme has the name that its row shows', async ({ page }) => {
+  // This theme has another color in dark mode, with another name.
+  await openBuilder(page, '?preset=ns2_fluent-2-web');
+  await openRow(page, 'primary');
+  const shown = (await valueOf(page, 'primary').innerText()).trim();
+  await expect(row(page, 'primary').locator('input[value=""]'))
+    .toHaveAccessibleName(`${shown}, the color of the theme`);
+});
+
 test('dark mode follows the main color, or takes its own', async ({ page }) => {
   await openBuilder(page);
   await writeColor(page, 'primary', '#0b5fff');
@@ -234,6 +243,27 @@ test('every pair of colors can be read, the closest to its limit first', async (
   await openRow(page, 'contrast');
   await expect.poll(words).not.toEqual(before);
   await expect(valueOf(page, 'contrast')).toHaveText(/pairs pass$/);
+});
+
+test('the tint of a theme starts in the middle, and each of its choices counts', async ({ page }) => {
+  // The gray of this theme is already strong.
+  await openBuilder(page, '?preset=ns2_studio-cloud');
+  await lock(page, 'tint');
+  await expect(valueOf(page, 'tint')).toHaveText('Medium');
+  const seen = [await ground(page)];
+  for (const [value, code] of [['high', '.tint-high'], ['low', '.tint-low'], ['medium', '']]) {
+    await pick(page, 'tint', value);
+    await expectCode(page, 'ns2_studio-cloud' + code);
+    await expect.poll(() => ground(page)).not.toBe(seen.at(-1));
+    seen.push(await ground(page));
+  }
+  expect(seen[3]).toBe(seen[0]);
+  expect(new Set(seen).size).toBe(3);
+  // The lock keeps what the row says.
+  await chooseTheme(page, 'Studio Signal');
+  await expectCode(page, 'ns2_studio-signal');
+  await openGroup(page, 'color');
+  await expect(valueOf(page, 'tint')).toHaveText('Medium');
 });
 
 test('gray, tint and page change the app in the direction of their names', async ({ page }) => {

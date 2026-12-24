@@ -51,9 +51,14 @@ export function MainColors({ name, all = false }: { name: string; all?: boolean 
           name={name}
           value=''
           checked={!mine}
-          aria-label={`${light[1]}, the color of the theme`}
           onChange={() => pick('primary', '')}
         />
+        <span class='sr'>
+          <InBothSchemes
+            light={`${light[1]}, the color of the theme`}
+            dark={`${dark[1]}, the color of the theme`}
+          />
+        </span>
         <span class='drop' style={{ '--light': light[0], '--dark': dark[0] }} />
       </label>
       {colors.map(([color, label], index) => (

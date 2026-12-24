@@ -115,9 +115,9 @@ const FORMS: Readonly<Record<FormName, (value: string) => VNode>> = {
     </Line>
   ),
   focus: () => <Focused />,
-  fields: () => (
-    <FormField label='City' name='tb-city'>
-      <Input id='tb-city' name='tb-city' defaultValue='Geneva' />
+  fields: (value) => (
+    <FormField label='City' name={`tb-city-${value}`}>
+      <Input id={`tb-city-${value}`} name={`tb-city-${value}`} defaultValue='Geneva' />
     </FormField>
   ),
   checks: () => (

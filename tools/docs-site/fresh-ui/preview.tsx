@@ -2,6 +2,7 @@ import type { ComponentType } from 'preact';
 import type { ThemeSettings } from '../../../packages/fresh-ui/src/tokens/theme/theme-code.ts';
 import type { Editor } from './create/edit/mode.ts';
 import { twice } from '../../../apps/docs/landing/client/files.ts';
+import { PLAIN } from './create/app/messages.ts';
 import {
   DEFAULT_ICON_LIBRARY,
   DEFAULT_PRESET,
@@ -32,6 +33,8 @@ interface PreviewState {
   brandCss?: string;
   /** Local stylesheets for all fonts in the app's import list. */
   fontIds?: readonly string[];
+  /** The builder shows this look as a picture, so nothing in it moves. */
+  still?: boolean;
 }
 
 /**
@@ -51,11 +54,20 @@ export async function start(
   loaders: Readonly<Record<string, PreviewLoader>>,
   initial: string,
 ): Promise<void> {
-  const presets: Promise<PresetCatalog> = twice(async () => {
-    const response = await fetch(new URL('../presets.json', import.meta.url));
-    if (!response.ok) throw new Error(`The themes did not load: ${response.status}.`);
-    return await response.json();
-  });
+  let presets: Promise<PresetCatalog> | undefined;
+  /** After a failure the next look asks again. */
+  const loadPresets = (): Promise<PresetCatalog> => {
+    if (!presets) {
+      presets = twice(async () => {
+        const response = await fetch(new URL('../presets.json', import.meta.url));
+        if (!response.ok) throw new Error(`The themes did not load: ${response.status}.`);
+        return await response.json();
+      });
+      presets.catch(() => presets = undefined);
+    }
+    return presets;
+  };
+  loadPresets();
   const query = new URL(location.href).searchParams;
   const root = document.documentElement;
   const mount = document.querySelector<HTMLElement>('#preview')!;
@@ -101,8 +113,6 @@ export async function start(
   };
   let overrides: typeof import('./preview-overrides.ts') | undefined;
   let editor: Editor | undefined;
-  /** The builder shows the next look as a picture, so nothing in it moves. */
-  let isStill = false;
   const load = async ({ component, icons, settings }: PreviewState): Promise<() => void> => {
     const [live, module] = await Promise.all([import('./live.tsx'), loaders[component]?.()]);
     const view = module?.examples[component];
@@ -116,7 +126,7 @@ export async function start(
     if (form || Object.keys(settings).length || (!embedded && query.size)) {
       overrides ??= await twice(() => import('./preview-overrides.ts'));
     }
-    const catalog = await presets;
+    const catalog = await loadPresets();
     const preset = catalog.presets.find((p) => p.id === theme) ??
       catalog.presets.find((p) => p.id === DEFAULT_PRESET)!;
     // The markup stays as the site build made it as long as nothing in it has to change.
@@ -139,7 +149,7 @@ export async function start(
       await twice(() => loadLink(link, href, stylesheet));
       next = link;
     }
-    const settle = root.dataset.previewReady ? editor?.change(isStill) : undefined;
+    const settle = root.dataset.previewReady ? editor?.change(!!current.still) : undefined;
     if (next) {
       next.media = 'all';
       stylesheet.remove();
@@ -185,7 +195,7 @@ export async function start(
   let latest = 0;
   let informed = false;
   const update = (next: Partial<PreviewState>): Promise<void> => {
-    state = { ...state, ...next };
+    state = { ...state, still: false, ...next };
     const id = ++latest;
     // A failed paint is reported once and must not block later updates.
     queue = queue.catch(() => undefined).then(async () => {
@@ -205,14 +215,47 @@ export async function start(
       event.origin !== location.origin || event.source !== parent ||
       event.data?.type !== 'ns-builder-state'
     ) return;
-    const { state: look, id, still = false } = event.data;
+    const { state: look, id, still } = event.data;
     informed = true;
-    isStill = still;
-    update({ form: undefined, ...look }).catch(fail).finally(() => {
+    if (isShown) void startEditing();
+    update({ form: undefined, ...look, still }).catch(fail).finally(() => {
       if (id) parent.postMessage({ type: 'ns-preview-drawn', id }, location.origin);
     });
   });
   const hasEditor = !!globalThis.frameElement?.hasAttribute('data-editor');
+  /** The first screen is there, or it has failed. */
+  let isShown = false;
+  let isStarting = false;
+  /** What a visitor has pressed before the editor was there. */
+  let pressed: EventTarget | null = null;
+  /** The editor marks the parts of the app. After a failure the next look or press tries again. */
+  const startEditing = async (): Promise<void> => {
+    if (!hasEditor || editor || isStarting) return;
+    isStarting = true;
+    try {
+      const { startEditor } = await twice(() => import('./create/edit/mode.ts'));
+      editor = await startEditor({ open, use, failed: fail, start: takePress });
+    } catch (error) {
+      fail(error);
+    } finally {
+      isStarting = false;
+    }
+  };
+  const beforeEditor = new AbortController();
+  const takePress = (): void => {
+    beforeEditor.abort();
+    pressed?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
+    pressed = null;
+  };
+  if (hasEditor) {
+    addEventListener('click', (event) => {
+      if ((event.target as Element).closest(PLAIN)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      pressed = event.target;
+      if (isShown) void startEditing();
+    }, { capture: true, signal: beforeEditor.signal });
+  }
   /** Load the components of the finished screen. */
   let use = (): void => {};
   if (finished) {
@@ -294,14 +337,8 @@ export async function start(
   // A theme that does not load leaves the default theme. The builder can still send another one.
   await update({}).then(showPart).catch(fail);
   if (embedded) parent.postMessage({ type: 'ns-preview-ready' }, location.origin);
-  if (hasEditor) {
-    try {
-      const { startEditor } = await twice(() => import('./create/edit/mode.ts'));
-      editor = await startEditor({ open, use, failed: fail });
-    } catch (error) {
-      fail(error);
-    }
-  }
+  isShown = true;
+  await startEditing();
 }
 
 /** Load a stylesheet beside the current one. */
