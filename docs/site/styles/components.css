@@ -341,13 +341,16 @@
 .ns-code-header {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  justify-content: flex-end;
   min-height: 44px;
   padding: 0 4px 0 16px;
 }
 .ns-code-header:has(.ns-code-path) + pre {
   padding-top: 0;
+}
+.ns-code-header > span {
+  flex: 1;
+  margin-right: 12px;
 }
 .ns-code-path {
   min-width: 0;
@@ -355,20 +358,37 @@
   color: var(--ns-muted-fg);
   font: 400 12px/18px var(--ns-font-mono);
 }
-/* Without a path the button stands in the corner of the code. */
+/* Without a path the buttons have a low row of their own, so no line of code lies below them. It
+   reaches into the space above the code, and without script it is not there. */
 .ns-code-header:not(:has(.ns-code-path)) {
-  position: absolute;
+  position: relative;
   z-index: 1;
+  min-height: 0;
+}
+.ns-code-header:not(:has(.ns-code-path)) button {
+  margin: 4px 0 -12px;
+}
+/* The button of a single command stands in the corner. */
+.ns-code-block.is-command .ns-code-header {
+  position: absolute;
   top: 4px;
   right: 4px;
-  min-height: 0;
   padding: 0;
   background: var(--ns-code-bg);
 }
-.ns-prose .ns-code-block.is-command pre {
-  padding: 14px 52px 14px 16px;
+.ns-code-block.is-command .ns-code-header button {
+  margin: 0;
 }
-.ns-copy-btn {
+.ns-prose .ns-code-block.is-command pre {
+  margin-right: 52px;
+  padding: 14px 0 14px 16px;
+}
+/* A long line scrolls inside its block. A button in the header wraps it. */
+.ns-prose [data-wrapped] pre code {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.ns-code-header button {
   display: grid;
   flex: none;
   place-items: center;
@@ -379,18 +399,18 @@
   background: none;
   color: var(--ns-muted-fg);
 }
-.ns-copy-btn:hover {
+.ns-code-header button:is(:hover, [aria-pressed="true"]) {
   background: var(--ns-hover);
   color: var(--ns-fg);
 }
-.ns-copy-btn svg {
+.ns-code-header svg {
   stroke-width: 1.75;
 }
 .is-enhanced .ns-code-label {
   display: none;
 }
 @media (pointer: coarse) {
-  .ns-copy-btn {
+  .ns-code-header button {
     width: 44px;
     height: 44px;
   }
