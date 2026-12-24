@@ -13,6 +13,7 @@ import type {
   ExpressSpan,
 } from '../domain/ast.ts';
 import { ExpressValidationError, ParseError } from '../domain/errors.ts';
+import { isHelperCall } from '../domain/program-units.ts';
 import { type CatalogEntry, resolveCatalogFunction } from './compiler-catalog.ts';
 import {
   assertNotAssigned,
@@ -22,11 +23,6 @@ import {
   type LoweringContext,
   wireCatalogId,
 } from './compiler-context.ts';
-
-/** Tells whether a call names one of the reserved helpers, such as `Event`. */
-export function isHelperCall(call: ExpressCallNode, ...names: readonly string[]): boolean {
-  return !call.isSystem && names.includes(call.callee);
-}
 
 /** Tells whether an argument is the placeholder `_`. */
 export function isSkippedArg(arg: ExpressCallArgNode): boolean {
@@ -292,7 +288,7 @@ export function lowerTemplateCall(
   slot: InlineSlot | null,
   { evaluate }: LoweringContext,
 ): Readonly<Record<string, unknown>> {
-  const order = call.callee === '_template' ? ['path', 'componentId'] : ['componentId', 'path'];
+  const order = isHelperCall(call, '_template') ? ['path', 'componentId'] : ['componentId', 'path'];
   const args = new Map<string, unknown>();
   let position = 0;
   for (const arg of call.args) {

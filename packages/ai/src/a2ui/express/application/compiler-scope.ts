@@ -20,8 +20,8 @@ import {
   ExpressIdCollisionError,
   ExpressValidationError,
 } from '../domain/errors.ts';
+import { isHelperCall } from '../domain/program-units.ts';
 import {
-  isHelperCall,
   lowerCheckRule,
   lowerEventCall,
   lowerFunctionCall,
@@ -36,13 +36,15 @@ import {
   assertSafeExpressDataPath,
   assertSafeExpressKey,
   assertSafeExpressReadPath,
+  fitValueToSlot,
   type InlineSlot,
+  itemSlot,
   type LoweringContext,
   type PropertySchema,
+  propertySlot,
   wireCatalogId,
 } from './compiler-context.ts';
 import { assignComponentArguments, type EnvelopeKey, readEnvelope } from './compiler-properties.ts';
-import { fitValueToSlot, itemSlot, propertySlot } from './compiler-slots.ts';
 
 /** A value that a `$path = …` statement writes. */
 export interface CompiledDataWrite {

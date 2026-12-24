@@ -13,7 +13,7 @@ import {
 } from '../../inference/application/stream.ts';
 import type { A2uiInferenceFormat } from '../../inference/domain/format.ts';
 import { createExpressError } from '../domain/errors.ts';
-import { createExpressInferenceFormat } from './express-format.ts';
+import { createExpressInferenceFormat } from './formats.ts';
 
 /** Options for {@link openA2uiStream}. */
 export interface OpenA2uiStreamOptions extends Omit<OpenA2uiInferenceStreamOptions, 'format'> {

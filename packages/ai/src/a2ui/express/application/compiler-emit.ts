@@ -13,7 +13,7 @@ import { ExpressCatalogError, ExpressValidationError, ParseError } from '../doma
 import type { ExpressCatalogIndex } from './compiler-catalog.ts';
 import { assertNotAssigned } from './compiler-context.ts';
 import { type CompiledDataWrite, ExpressScope } from './compiler-scope.ts';
-import type { SurfaceUnit } from './compiler-units.ts';
+import type { SurfaceUnit } from '../domain/program-units.ts';
 
 /** Arguments of a `surface(…)` line. */
 export interface SurfaceHeader {

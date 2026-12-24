@@ -26,7 +26,7 @@ import {
   resolveCatalogComponent,
 } from './compiler-catalog.ts';
 import type { CompileExpressOptions } from './compiler.ts';
-import { type DecompileBlock, groupMessages, type SurfaceBlock } from './decompiler-blocks.ts';
+import { type DecompileBlock, groupMessages, type SurfaceBlock } from '../domain/message-blocks.ts';
 import {
   resolveOwner,
   writeArguments,
@@ -36,6 +36,9 @@ import {
   writeData,
   writeProperty,
 } from './decompiler-values.ts';
+
+/** Calls that have a meaning of their own as a statement. */
+const STATEMENT_NAMES: ReadonlySet<string> = new Set(['surface', 'deleteSurface']);
 
 /** Values of a component that are no properties. */
 interface NodeEnvelope {
@@ -210,9 +213,9 @@ function writeRendererCall(
     names: new Map(),
     allowsOutsideNames: false,
   };
-  const callee = callFunction['@call'];
-  if (callee.startsWith('@') || callee === 'surface' || callee === 'deleteSurface') {
-    throw unrepresentable(`A statement that calls "${callee}"`);
+  const name = callFunction['@call'];
+  if (name.startsWith('@') || STATEMENT_NAMES.has(name)) {
+    throw unrepresentable(`A statement that calls "${name}"`);
   }
   return writeCall(
     callFunction,

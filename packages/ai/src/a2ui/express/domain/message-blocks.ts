@@ -11,7 +11,7 @@ import type {
 } from '../../domain/messages.ts';
 import { isRecord } from '../../domain/schema-primitives.ts';
 import type { A2uiComponentNode } from '../../domain/types.ts';
-import { unrepresentable } from '../domain/notation.ts';
+import { unrepresentable } from './notation.ts';
 
 /** A write into the data model. */
 export interface DataWrite {

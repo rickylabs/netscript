@@ -15,7 +15,7 @@ import { parseExpressProgram } from '../domain/parser.ts';
 import { lowerFunctionCall, takeNamedString } from './compiler-calls.ts';
 import { buildExpressCatalogIndex, type ExpressCatalogIndex } from './compiler-catalog.ts';
 import { compileSurfaceUnit, openExpressScope, type OpenScope } from './compiler-emit.ts';
-import { type CallUnit, splitExpressUnits, type SurfaceUnit } from './compiler-units.ts';
+import { type CallUnit, splitExpressUnits, type SurfaceUnit } from '../domain/program-units.ts';
 
 /** Options controlling {@link compileExpress}. */
 export interface CompileExpressOptions {

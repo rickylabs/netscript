@@ -9,9 +9,13 @@ import type {
   ExpressCallNode,
   ExpressProgramNode,
   ExpressSpan,
-} from '../domain/ast.ts';
-import { ExpressValidationError } from '../domain/errors.ts';
-import { isHelperCall } from './compiler-calls.ts';
+} from './ast.ts';
+import { ExpressValidationError } from './errors.ts';
+
+/** Tells whether a call names one of the reserved helpers, such as `Event`. */
+export function isHelperCall(call: ExpressCallNode, ...names: readonly string[]): boolean {
+  return !call.isSystem && names.includes(call.callee);
+}
 
 /** The statements that belong to one `surface(…)` line, or to a program without one. */
 export interface SurfaceUnit {
