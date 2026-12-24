@@ -601,6 +601,7 @@ change only the charts inside it:
 | `--ns-chart-grid`, `--ns-chart-axis`, `--ns-chart-track`   | 12, 40 and 9 percent of the text color                       |
 | `--ns-chart-up`, `--ns-chart-down`                         | `--ns-success-text`, `--ns-destructive-text`                 |
 | `--ns-chart-text`, `--ns-chart-title`, `--ns-chart-figure` | `--ns-text-caption`, `--ns-text-label`, `--ns-text-kpi-sm`   |
+| `--ns-chart-strong`                                        | `--ns-weight-strong`, the weight of titles and key values    |
 | `--ns-chart-height`                                        | `15rem`                                                      |
 | `--ns-chart-gap`                                           | `--ns-space-3`                                               |
 | `--ns-chart-bar-radius`                                    | `--ns-radius-sm`                                             |

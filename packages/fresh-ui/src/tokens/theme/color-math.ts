@@ -88,6 +88,13 @@ export function mixOklab(left: Color, right: Color, leftWeight: number): Color {
   return toSrgb(left.range(right, { space: 'oklab', premultiplied: true })(1 - leftWeight));
 }
 
+/** Euclidean distance of two colors in OKLab. */
+export function oklabDistance(left: Color, right: Color): number {
+  const [al, aa, ab] = left.to('oklab').coords.map(Number);
+  const [bl, ba, bb] = right.to('oklab').coords.map(Number);
+  return Math.hypot(al - bl, aa - ba, ab - bb);
+}
+
 /** Apply an alpha weight to a solid sRGB color (equivalent to mixing with transparent). */
 export function mixWithTransparent(color: Color, weight: number): Color {
   const srgb = toSrgb(color).clone();
