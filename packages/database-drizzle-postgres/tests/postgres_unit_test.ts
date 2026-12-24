@@ -1,7 +1,9 @@
 import { assert, assertEquals, assertFalse, assertRejects, assertThrows } from '@std/assert';
 import { DbError } from '@netscript/database/contracts';
 import { withDbExecutionContext } from '@netscript/database/runtime';
-import { PgDialect, pgTable, text, vector } from 'drizzle-orm/pg-core';
+import { createDbHooks } from '@netscript/database-drizzle/hooks';
+import { eq, sql } from 'drizzle-orm';
+import { integer, PgDialect, pgSchema, pgTable, text, vector } from 'drizzle-orm/pg-core';
 import {
   defineAppDatabase,
   defineDatabase,
@@ -11,6 +13,11 @@ import {
   postgres,
   postgresCapabilities,
 } from '../mod.ts';
+import {
+  compilePreparedQuery,
+  createGuardedDrizzleDatabase,
+  createParallelDrizzleDatabase,
+} from '../src/adapters/guarded-connection.ts';
 import { buildPostgresDatabaseDefinition } from '../src/application/database.ts';
 import { buildSystemDbCapability } from '../src/application/system-db.ts';
 import type { SystemDbAuditEntry } from '../src/domain/audit.ts';
@@ -546,4 +553,369 @@ Deno.test('extension descriptors and custom SQLWrapper operators generate expect
       }),
     TypeError,
   );
+});
+
+Deno.test('shared PgDialect reuse, guarded d.batch()/pipeline()/parallel(), space.prepare(), and dangling in-flight retirement', async () => {
+  const items = pgSchema('plain').table('items', {
+    id: integer('id').primaryKey(),
+    name: text('name').notNull(),
+  });
+  const secureItems = pgSchema('secure').table('items', {
+    id: integer('id').primaryKey(),
+    name: text('name').notNull(),
+  });
+
+  let acquireCount = 0;
+  let pipelinedCount = 0;
+  let destroyCount = 0;
+  let pipelinedTxCalls = 0;
+  const seenNames: (string | undefined)[] = [];
+  const rawCalls: { sql: string; params: readonly unknown[]; name?: string }[] = [];
+
+  const makeConn = (failOnSql?: string) => {
+    const conn = {
+      state: 'open',
+      inTransaction: false,
+      backendKey: { pid: 4001 },
+      _wireCounters: { writes: 0, roundTrips: 0 },
+      _pipelined<T>(fn: () => T): T {
+        return fn();
+      },
+      pipelinedTransaction(
+        _options: unknown,
+        issue: (c: unknown) => Promise<unknown>[],
+      ): Promise<unknown[]> {
+        pipelinedTxCalls++;
+        conn._wireCounters.writes += 1;
+        conn._wireCounters.roundTrips += 1;
+        return Promise.all(issue(conn));
+      },
+      query(sqlText: string, params: readonly unknown[] = [], opts?: Record<string, unknown>) {
+        rawCalls.push({
+          sql: sqlText,
+          params,
+          name: typeof opts?.name === 'string' ? opts.name : undefined,
+        });
+        seenNames.push(typeof opts?.name === 'string' ? opts.name : undefined);
+        if (failOnSql && sqlText.includes(failOnSql)) {
+          return Promise.reject(
+            Object.assign(new Error(`boom ${SENTINELS[0]}`), {
+              code: '23505',
+              detail: `Key (${SENTINELS[1]})`,
+            }),
+          );
+        }
+        if (sqlText.includes('items')) {
+          return Promise.resolve({
+            rows: opts?.mode === 'array' ? [[1, 'widget']] : [{ id: 1, name: 'widget' }],
+            rowCount: 1,
+            command: 'SELECT',
+            metrics: { statementName: opts?.name, prepared: true },
+          });
+        }
+        return Promise.resolve({
+          rows: [{ ok: 1 }],
+          rowCount: 1,
+          command: 'SELECT',
+          metrics: { statementName: opts?.name, prepared: false },
+        });
+      },
+      bulkInsert: () => Promise.resolve({ rows: [], rowCount: 0, command: 'INSERT' }),
+      bulkUpdate: () => Promise.resolve({ rows: [], rowCount: 0, command: 'UPDATE' }),
+    };
+    return conn;
+  };
+
+  let activeConn = makeConn();
+  const fakeClient: PostgresClientPort = {
+    get rawConnection() {
+      return activeConn;
+    },
+    backendPid: 4001,
+    closed: false,
+    get inTransaction() {
+      return activeConn.inTransaction;
+    },
+    query: <Row = Record<string, unknown>>(
+      sqlText: string,
+      params: readonly unknown[] = [],
+      opts?: { mode?: 'object' | 'array'; name?: string; shape?: unknown },
+    ) =>
+      activeConn.query(sqlText, params, opts as Record<string, unknown>) as unknown as Promise<{
+        rows: readonly Row[];
+        rowCount: number | null;
+        command?: string | null;
+      }>,
+    runInstrumented: (_op, _meta, work) => Promise.resolve(work()),
+    destroy: () => {
+      destroyCount++;
+      return Promise.resolve();
+    },
+  };
+
+  const fakePool: PostgresPoolPort = {
+    target: 'main',
+    acquire: () => {
+      acquireCount++;
+      return Promise.resolve(fakeClient);
+    },
+    release: () => {},
+    outsideTransaction: async (fn) => await fn(fakeClient),
+    queryPipelined: <Row = Record<string, unknown>>(
+      sqlText: string,
+      params: readonly unknown[] = [],
+      opts?: { mode?: 'object' | 'array'; name?: string; shape?: unknown },
+    ) => {
+      pipelinedCount++;
+      return activeConn.query(
+        sqlText,
+        params,
+        opts as Record<string, unknown>,
+      ) as unknown as Promise<{
+        rows: readonly Row[];
+        rowCount: number | null;
+        command?: string | null;
+      }>;
+    },
+    poolCounts: () => ({ connections: 1, pendingRequests: 0 }),
+    end: () => Promise.resolve(),
+  };
+
+  const plainSpace = defineDbSpace('plain', { schema: { items } });
+  const rlsSpace = defineDbSpace('secure', {
+    schema: { secureItems },
+    rls: { enabled: true },
+  });
+
+  // 1. Shared stateless PgDialect across separate guarded handles
+  const db1 = createGuardedDrizzleDatabase(fakeClient, {
+    target: 'main',
+    space: 'plain',
+    rlsActive: false,
+    txDepth: 0,
+    assertActive: () => {},
+    runNested: () => Promise.reject(new Error('unused')),
+  });
+  const db2 = createGuardedDrizzleDatabase(fakeClient, {
+    target: 'main',
+    space: 'plain',
+    rlsActive: false,
+    txDepth: 0,
+    assertActive: () => {},
+    runNested: () => Promise.reject(new Error('unused')),
+  });
+  assert(
+    Reflect.get(db1, 'dialect') === Reflect.get(db2, 'dialect'),
+    'Guarded handles must reuse a single shared PgDialect instance',
+  );
+
+  // 2. Full space integration with real guarded/parallel/prepared adapters on fakePool
+  const hookEvents: string[] = [];
+  const hooks = createDbHooks([
+    {
+      name: 'audit',
+      query: {
+        beforeQuery: (ctx) => {
+          hookEvents.push(`before:${ctx.operation}:${ctx.collection}`);
+        },
+        afterQuery: (ctx) => {
+          hookEvents.push(`after:${ctx.operation}:${ctx.collection}`);
+        },
+        onError: (ctx) => {
+          hookEvents.push(`error:${ctx.operation}:${ctx.collection}`);
+        },
+      },
+    },
+  ]);
+
+  const fastDb = await buildPostgresDatabaseDefinition(
+    {
+      targets: { main: postgres({ connection: 'postgres://app:pw@127.0.0.1:5432/app' }) },
+      spaces: { main: [plainSpace, rlsSpace] },
+    },
+    {
+      createPool: () => fakePool,
+      createGuardedDb: createGuardedDrizzleDatabase,
+      createParallelDb: createParallelDrizzleDatabase,
+      compilePreparedQuery,
+    },
+  ).connect();
+
+  // space.prepare() refuses non-prepared builders and direct execution during build
+  assertThrows(
+    () =>
+      fastDb.spaces.plain.prepare(
+        ((d: ReturnType<typeof createGuardedDrizzleDatabase>) =>
+          d.select().from(items)) as unknown as (
+            d: ReturnType<typeof createGuardedDrizzleDatabase>,
+          ) => { execute(): Promise<unknown> },
+      ),
+    TypeError,
+  );
+  assertThrows(
+    () =>
+      fastDb.spaces.plain.prepare((d) => {
+        void (d as unknown as { $client: { query(): void } }).$client.query();
+        return d.select().from(items).prepare('never');
+      }),
+    DbError,
+  );
+
+  // Standalone non-RLS space.prepare() uses queryPipelined fast path with ZERO pool.acquire()
+  const byId = fastDb.spaces.plain.prepare((d) =>
+    d
+      .select({ id: items.id, name: items.name })
+      .from(items)
+      .where(eq(items.id, sql.placeholder('id')))
+      .prepare('unit_item_by_id')
+  );
+  assertEquals(byId.name, 'unit_item_by_id');
+
+  const rows = await byId.execute({ id: 1 });
+  assertEquals(rows, [{ id: 1, name: 'widget' }]);
+  assertEquals(acquireCount, 0);
+  assertEquals(pipelinedCount, 1);
+  assertEquals(rawCalls[rawCalls.length - 1]?.name, 'unit_item_by_id');
+  assertEquals(rawCalls[rawCalls.length - 1]?.params, [1]);
+
+  // space.prepare() on RLS space refuses missing tenant BEFORE pool checkout
+  const rlsById = fastDb.spaces.secure.prepare((d) =>
+    d
+      .select({ id: secureItems.id, name: secureItems.name })
+      .from(secureItems)
+      .where(eq(secureItems.id, sql.placeholder('id')))
+      .prepare('unit_rls_item')
+  );
+  const rlsMissing = await assertRejects(() => rlsById.execute({ id: 1 }), DbError);
+  assertEquals(rlsMissing.code, 'db.rls.denied');
+  assertEquals(acquireCount, 0);
+
+  // space.prepare() inside active transaction uses the tx connection without extra acquire
+  await fastDb.transaction(async () => {
+    const acquiresInTx = acquireCount;
+    const txRows = await byId.execute({ id: 1 });
+    assertEquals(txRows, [{ id: 1, name: 'widget' }]);
+    assertEquals(acquireCount, acquiresInTx);
+  }, { spaces: ['plain'] });
+
+  // d.batch() inside space.execute() runs pipelinedTransaction with bound space-prepared queries
+  const batchRes = await fastDb.spaces.plain.execute((d) =>
+    d.batch([byId.bind({ id: 1 }), d.select({ id: items.id, name: items.name }).from(items)], {
+      isolation: 'repeatable read',
+      readOnly: true,
+      metrics: 'us',
+    })
+  );
+  assertEquals(batchRes[0], [{ id: 1, name: 'widget' }]);
+  assertEquals(batchRes[1], [{ id: 1, name: 'widget' }]);
+  assertEquals(pipelinedTxCalls, 1);
+  assertEquals(
+    (batchRes as unknown as { metrics?: { roundTrips: number } }).metrics?.roundTrips,
+    1,
+  );
+
+  // d.batch() inside active transaction rejects conflicting tx-start options
+  await fastDb.transaction(async () => {
+    const conflictErr = await assertRejects(
+      () =>
+        fastDb.spaces.plain.execute((d) =>
+          d.batch([byId.bind({ id: 1 })], { isolation: 'serializable' })
+        ),
+      DbError,
+    );
+    assertEquals(conflictErr.code, 'db.tx.context_mismatch');
+  }, { spaces: ['plain'] });
+
+  // d.pipeline() and d.parallel() remain refused inside space.execute()
+  await fastDb.spaces.plain.execute(async (d) => {
+    const e1 = await assertRejects(() => d.pipeline([byId.bind({ id: 1 })]), DbError);
+    assertEquals(e1.code, 'db.tx.context_mismatch');
+    const e2 = await assertRejects(() => d.parallel([byId.bind({ id: 1 })]), DbError);
+    assertEquals(e2.code, 'db.tx.context_mismatch');
+  });
+
+  // space.pipeline() and space.parallel() succeed and sanitize rejected errors with zero sentinels
+  activeConn = makeConn('BROKEN_TABLE');
+  const pipeSettled = await fastDb.spaces.plain.pipeline((d) =>
+    d.pipeline([
+      byId.bind({ id: 1 }),
+      d.execute(sql`SELECT * FROM "BROKEN_TABLE"`),
+      byId.bind({ id: 1 }),
+    ])
+  );
+  assertEquals(pipeSettled.map((r) => r.status), ['fulfilled', 'rejected', 'fulfilled']);
+  assert(pipeSettled[1].status === 'rejected');
+  assert(pipeSettled[1].reason instanceof DbError);
+  assertEquals(pipeSettled[1].reason.code, 'db.constraint.unique');
+  assertNoSentinels(pipeSettled[1].reason);
+
+  const parSettled = await fastDb.spaces.plain.parallel((d) =>
+    d.parallel([
+      byId.bind({ id: 1 }),
+      d.execute(sql`SELECT * FROM "BROKEN_TABLE"`),
+    ])
+  );
+  assertEquals(parSettled.map((r) => r.status), ['fulfilled', 'rejected']);
+  assert(parSettled[1].status === 'rejected');
+  assert(parSettled[1].reason instanceof DbError);
+  assertEquals(parSettled[1].reason.code, 'db.constraint.unique');
+  assertNoSentinels(parSettled[1].reason);
+
+  // Escaped handle from space.execute() / space.pipeline() / space.parallel() fails post-return
+  let escapedExec: ReturnType<typeof createGuardedDrizzleDatabase> | undefined;
+  let escapedPar: ReturnType<typeof createGuardedDrizzleDatabase> | undefined;
+  activeConn = makeConn();
+  await fastDb.spaces.plain.execute((d) => {
+    escapedExec = d;
+    return Promise.resolve();
+  });
+  await fastDb.spaces.plain.parallel((d) => {
+    escapedPar = d;
+    return Promise.resolve();
+  });
+  assertEquals(
+    (await assertRejects(() => escapedExec!.batch([byId.bind({ id: 1 })]), DbError)).code,
+    'db.tx.context_mismatch',
+  );
+  assertEquals(
+    (await assertRejects(() => escapedPar!.parallel([byId.bind({ id: 1 })]), DbError)).code,
+    'db.tx.context_mismatch',
+  );
+
+  // Dangling un-awaited in-flight query retires physical connection on execute() exit
+  const pending = Promise.withResolvers<{ rows: unknown[]; rowCount: number }>();
+  const danglingConn = {
+    ...makeConn(),
+    query: () => pending.promise,
+  };
+  activeConn = danglingConn as unknown as ReturnType<typeof makeConn>;
+  const destroysBefore = destroyCount;
+  await fastDb.spaces.plain.execute((d) => {
+    void d.execute(sql`SELECT 1`).catch(() => {});
+    return Promise.resolve();
+  });
+  assertEquals(destroyCount, destroysBefore + 1);
+  pending.resolve({ rows: [], rowCount: 0 });
+
+  // Hooks fire on hooked database for space.prepare() and d.batch()
+  activeConn = makeConn();
+  const hookedDb = await buildPostgresDatabaseDefinition(
+    {
+      targets: { main: postgres({ connection: 'postgres://app:pw@127.0.0.1:5432/app', hooks }) },
+      spaces: { main: [plainSpace] },
+    },
+    {
+      createPool: () => fakePool,
+      createGuardedDb: createGuardedDrizzleDatabase,
+      createParallelDb: createParallelDrizzleDatabase,
+      compilePreparedQuery,
+    },
+  ).connect();
+  const hookedPrepared = hookedDb.spaces.plain.prepare((d) =>
+    d.select({ id: items.id, name: items.name }).from(items).prepare('hooked_q')
+  );
+  await hookedPrepared.execute();
+  assertEquals(hookEvents, ['before:SELECT:items', 'after:SELECT:items']);
+  await fastDb.close();
+  await hookedDb.close();
 });

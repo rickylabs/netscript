@@ -81,6 +81,7 @@ export function createNativePostgresPool(config: NativePostgresPoolConfig): Post
     ...(acquireTimeoutMillis !== undefined ? { acquireTimeoutMillis } : {}),
     ...(plugins ? { plugins } : {}),
   });
+  const wrappedByConn = new WeakMap<Connection, PostgresClientPort>();
 
   function ensureInstrumented(conn: Connection): InstrumentedConnection | undefined {
     if (!telemetry) return undefined;
@@ -100,8 +101,9 @@ export function createNativePostgresPool(config: NativePostgresPoolConfig): Post
 
   function wrapConnection(conn: Connection): PostgresClientPort {
     const bound = ensureInstrumented(conn);
-    const pid = conn.backendKey?.pid;
-    return {
+    const cached = wrappedByConn.get(conn);
+    if (cached) return cached;
+    const wrapped: PostgresClientPort = {
       rawConnection: conn,
       get backendPid(): number | undefined {
         return conn.backendKey?.pid;
@@ -119,17 +121,21 @@ export function createNativePostgresPool(config: NativePostgresPoolConfig): Post
       ): Promise<PostgresQueryResult<Row>> {
         try {
           const mode = options.mode ?? 'object';
-          const result = mode === 'array'
-            ? await conn.query(sqlText, params, {
-              mode: 'array',
-              ...(options.signal ? { signal: options.signal } : {}),
-              ...(options.timeout !== undefined ? { timeout: options.timeout } : {}),
-            })
-            : await conn.query(sqlText, params, {
-              mode: 'object',
-              ...(options.signal ? { signal: options.signal } : {}),
-              ...(options.timeout !== undefined ? { timeout: options.timeout } : {}),
-            });
+          const extra = {
+            ...(options.name !== undefined ? { name: options.name } : {}),
+            ...(options.shape !== undefined ? { shape: options.shape } : {}),
+            ...(options.signal ? { signal: options.signal } : {}),
+            ...(options.timeout !== undefined ? { timeout: options.timeout } : {}),
+          };
+          const result = await (conn.query as (
+            s: string,
+            p?: readonly unknown[],
+            o?: Record<string, unknown>,
+          ) => Promise<{
+            readonly rows: readonly unknown[];
+            readonly rowCount?: number | null;
+            readonly command?: string | null;
+          }>)(sqlText, params, { mode, ...extra });
           return {
             rows: result.rows as readonly Row[],
             rowCount: result.rowCount ?? null,
@@ -148,6 +154,7 @@ export function createNativePostgresPool(config: NativePostgresPoolConfig): Post
         return await bound.run(operationName, { ...scope, parent: context.active() }, work);
       },
       async destroy(): Promise<void> {
+        const pid = conn.backendKey?.pid;
         if (typeof pid === 'number') instrumentedByPid.delete(pid);
         try {
           await conn.end();
@@ -156,6 +163,8 @@ export function createNativePostgresPool(config: NativePostgresPoolConfig): Post
         }
       },
     };
+    wrappedByConn.set(conn, wrapped);
+    return wrapped;
   }
 
   return {
@@ -206,6 +215,37 @@ export function createNativePostgresPool(config: NativePostgresPoolConfig): Post
           this.release(client);
         }
       });
+    },
+    async queryPipelined<Row = Record<string, unknown>>(
+      sqlText: string,
+      params: readonly unknown[] = [],
+      options: PostgresQueryOptions = {},
+    ): Promise<PostgresQueryResult<Row>> {
+      try {
+        const mode = options.mode ?? 'object';
+        const extra = {
+          ...(options.name !== undefined ? { name: options.name } : {}),
+          ...(options.shape !== undefined ? { shape: options.shape } : {}),
+          ...(options.signal ? { signal: options.signal } : {}),
+          ...(options.timeout !== undefined ? { timeout: options.timeout } : {}),
+        };
+        const result = await (pool.execute as (
+          s: string,
+          p?: readonly unknown[],
+          o?: Record<string, unknown>,
+        ) => Promise<{
+          readonly rows: readonly unknown[];
+          readonly rowCount?: number | null;
+          readonly command?: string | null;
+        }>)(sqlText, params, { mode, ...extra });
+        return {
+          rows: result.rows as readonly Row[],
+          rowCount: result.rowCount ?? null,
+          command: result.command ?? null,
+        };
+      } catch (error) {
+        throw mapPostgresError(error, { target });
+      }
     },
     async end(): Promise<void> {
       instrumentedByPid.clear();

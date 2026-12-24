@@ -75,6 +75,7 @@ export function unwrapPostgresDrizzle<TDriverDb = unknown>(
     space: space.id,
     rlsActive: active.rlsActive,
     txDepth: tx.depth,
+    inTransaction: true,
     signal: tx.signal,
     hooks: rt.hooks,
     telemetry: rt.telemetry,
