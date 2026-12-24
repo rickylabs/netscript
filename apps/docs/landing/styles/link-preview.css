@@ -56,6 +56,12 @@
   user-select: none;
 }
 
+/* The body cuts off what is outside, so the ring is inside. */
+.lp__box:focus-visible {
+  border-radius: 20px;
+  outline-offset: -7px;
+}
+
 .lp__in {
   position: absolute;
   top: 0;
@@ -175,6 +181,7 @@
   .lp__box,
   .lp__box * {
     color: CanvasText;
+    outline-color: Highlight;
   }
 }
 

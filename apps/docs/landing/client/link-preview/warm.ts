@@ -53,7 +53,8 @@ async function get(address: string): Promise<WarmPage> {
     const file = href && new URL(href, address).href;
     if (!file || sheets.has(file)) continue;
     sheets.add(file);
-    void fetch(file, { priority: 'low' }).catch(() => sheets.delete(file));
+    const askAgain = () => sheets.delete(file);
+    void fetch(file, { priority: 'low' }).then(({ ok }) => ok || askAgain(), askAgain);
   }
   return { page, took };
 }

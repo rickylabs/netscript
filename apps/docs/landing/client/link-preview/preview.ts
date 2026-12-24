@@ -78,6 +78,8 @@ class LinkPreview {
   #linkTop = 0;
   /** What happens next: a preview opens, goes to another link, or closes. */
   #timer?: ReturnType<typeof setTimeout>;
+  /** The link that the timer opens. */
+  #next?: HTMLAnchorElement;
 
   #phase: 'closed' | 'open' | 'closing' = 'closed';
   /** The section is here. Until then a drop at the end of the strand waits for it. */
@@ -101,7 +103,8 @@ class LinkPreview {
   /** The end of the strand, and the box that hangs there. */
   #end = { x: 0, y: 0 };
   #final = { left: 0, right: 0, height: 0 };
-  #top = 0;
+  /** Where each text stands, so it stays there while it fades out. */
+  readonly #places = new WeakMap<Element, { left: number; top: number }>();
   /** Where the live point comes to rest. */
   #rest?: Point;
 
@@ -155,7 +158,8 @@ class LinkPreview {
       if (link && link.matches(':focus-visible')) this.#touch(link);
     });
     addEventListener('focusout', ({ target, relatedTarget }) => {
-      if (target === this.#link && !this.#root.contains(relatedTarget as Node)) this.#leave(60);
+      const isOurs = [this.#link, this.#next, this.#box].some((part) => part === target);
+      if (isOurs && !this.#root.contains(relatedTarget as Node)) this.#leave(60);
     });
     addEventListener('keydown', ({ key }) => key === 'Escape' && this.hide());
     addEventListener('click', ({ target }) => {
@@ -167,7 +171,11 @@ class LinkPreview {
       if (!this.#link) return;
       const place = this.#link.getClientRects()[0];
       if (
-        !place || Math.hypot(place.left - this.#linkLeft, place.top + scrollY - this.#linkTop) > 1
+        !place ||
+        Math.hypot(
+            place.left + scrollX - this.#linkLeft,
+            place.top + scrollY - this.#linkTop,
+          ) > 1
       ) {
         this.#finish();
       }
@@ -188,6 +196,7 @@ class LinkPreview {
     void warm(link);
     const isOpen = this.#phase === 'open';
     if (isOpen && link === this.#link) return;
+    this.#next = link;
     this.#timer = setTimeout(() => this.#show(link, at), isOpen ? SWITCH_MS : REST_MS);
   }
 
@@ -202,13 +211,16 @@ class LinkPreview {
   /** Nothing happens until the pointer or the focus goes on. */
   #stay(): void {
     clearTimeout(this.#timer);
-    this.#timer = undefined;
+    this.#timer = this.#next = undefined;
   }
 
   #leave(after: number): void {
+    // The keyboard goes first: to its link the page scrolls, and that moves it under the pointer.
+    if (this.#next?.matches(':focus-visible')) return;
     this.#stay();
-    // With the keyboard on its link the preview is open, wherever the pointer goes.
-    if (this.#phase !== 'open' || this.#link?.matches(':focus-visible')) return;
+    // With the keyboard on its link or in it the preview is open, wherever the pointer goes.
+    const hasFocus = [this.#link, this.#box].some((part) => part?.matches(':focus-visible'));
+    if (this.#phase !== 'open' || hasFocus) return;
     const timer = this.#timer = setTimeout(() => {
       // On a busy page the time is over before the page hears of the pointer. The next frame knows.
       requestAnimationFrame(() => timer === this.#timer && this.hide());
@@ -228,7 +240,7 @@ class LinkPreview {
     this.#forget();
     this.#link = link;
     this.#paragraph = paragraph;
-    this.#linkLeft = rows[0].left;
+    this.#linkLeft = rows[0].left + scrollX;
     this.#linkTop = rows[0].top + scrollY;
     this.#lines = linesOf(paragraph);
     this.#root.hidden = false;
@@ -355,11 +367,12 @@ class LinkPreview {
     const room = this.#room(parseFloat(content.style.getPropertyValue('--pad')));
     const left = Math.max(EDGE, Math.min(room.left, room.right - width));
     const top = this.#side > 0 ? this.#end.y : -this.#end.y - height;
-    // The text of the link before fades out where it stands.
+    // The text of a link before fades out where it stands.
     for (const old of this.#box.querySelectorAll<HTMLElement>('[data-out]')) {
-      old.style.translate = `${this.#final.left - left}px ${this.#top - top}px`;
+      const place = this.#places.get(old);
+      if (place) old.style.translate = `${place.left - left}px ${place.top - top}px`;
     }
-    this.#top = top;
+    this.#places.set(content, { left, top });
     this.#final = { left, right: left + width, height };
     this.#box.style.width = `${width}px`;
     this.#box.style.height = `${height}px`;
@@ -395,9 +408,15 @@ class LinkPreview {
     this.#run();
   }
 
+  /** Away at once, and the link that waits does not open either. */
   #finish(): void {
-    if (this.#phase === 'closed') return;
     this.#stay();
+    this.#close();
+  }
+
+  /** The end of the way back. The pointer can be on the next link already. */
+  #close(): void {
+    if (this.#phase === 'closed') return;
     cancelAnimationFrame(this.#frame);
     this.#frame = 0;
     this.#phase = 'closed';
@@ -409,7 +428,7 @@ class LinkPreview {
   }
 
   #run(): void {
-    if (calm.matches) return this.#phase === 'open' ? this.#settle() : this.#finish();
+    if (calm.matches) return this.#phase === 'open' ? this.#settle() : this.#close();
     if (this.#frame) return;
     this.#last = performance.now();
     this.#frame = requestAnimationFrame((time) => this.#step(time));
@@ -469,7 +488,7 @@ class LinkPreview {
     }
     this.#draw();
     if (!isOpen && this.#grown <= 0 && this.#lineRight.now - this.#lineLeft.now < 2) {
-      return this.#finish();
+      return this.#close();
     }
     const isDone = rests && isOpen && this.#ready && this.#turned >= 1 && this.#carried >= 1;
     this.#frame = isDone ? 0 : requestAnimationFrame((next) => this.#step(next));

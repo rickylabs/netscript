@@ -207,7 +207,7 @@ function piecesOf(sentences: Element | undefined): TextPiece[] {
 function firstSentences(pieces: readonly TextPiece[]): TextPiece[] | undefined {
   const full = pieces.map(({ text }) => text).join('');
   if (!full.trim()) return undefined;
-  const ends = [...full.matchAll(/(?<!\b(?:e\.g|i\.e|vs))[.!?:](?=\s|$)/g)].map(({ index }) =>
+  const ends = [...full.matchAll(/(?<!\b(?:e\.g|i\.e|vs))[.!?:](?=\s|$)/gi)].map(({ index }) =>
     index + 1
   );
   const fits = ends.filter((end) => end <= TEXT_LENGTH);

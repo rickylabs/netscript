@@ -1065,10 +1065,36 @@ test('the preview answers to the keyboard, and Escape closes it', async ({ page 
   await page.mouse.move(8, 340);
   await page.waitForTimeout(500);
   await expect(shownSection(page)).toBeVisible();
-  // The preview repeats a link, so the Tab key does not stop there.
+  // The preview repeats a link, so the Tab key does not stop there. A script can put the focus in.
   await expect(linkPreview(page)).toHaveAttribute('tabindex', '-1');
+  await linkPreview(page).focus();
+  await client.getByRole('heading').first().hover();
+  await page.mouse.move(4, 300);
+  await page.waitForTimeout(500);
+  await expect(shownSection(page)).toBeVisible();
+  const home = page.locator('header a').first();
+  await home.focus();
+  await expect(home).toBeFocused();
+  await expect(page.locator('.lp')).toHaveAttribute('hidden');
+  // The focus only passes by, so nothing opens.
+  const states = await link.evaluate(async (element) => {
+    const back = document.activeElement as HTMLElement;
+    (element as HTMLElement).focus();
+    back.focus();
+    const seen = new Set<boolean>();
+    for (const end = performance.now() + 300; performance.now() < end;) {
+      await new Promise(requestAnimationFrame);
+      seen.add(document.querySelector('.lp')!.hasAttribute('hidden'));
+    }
+    return [...seen];
+  });
+  expect(states).toEqual([true]);
+  // The page scrolls to the link, so something else comes under the pointer.
+  await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
+  await link.focus();
+  await expect(shownSection(page)).toBeVisible();
   await page.keyboard.press('Escape');
-  await expect(page.locator('.lp')).toBeHidden();
+  await expect(page.locator('.lp')).toHaveAttribute('hidden');
   await expect(link).toBeFocused();
   await expect(link).toHaveAccessibleDescription('');
 });
@@ -1124,19 +1150,25 @@ test('the preview has the colors that the reader picked for the system', async (
   await expect(shownSection(page)).toBeVisible();
   const { found, wanted } = await page.evaluate(() => {
     const probe = document.createElement('i');
-    probe.style.cssText = 'forced-color-adjust: none; color: CanvasText; background: Canvas';
+    probe.style.cssText = 'forced-color-adjust: none; color: CanvasText; background: Canvas; ' +
+      'outline-color: Highlight';
     document.body.append(probe);
-    const { color, backgroundColor } = getComputedStyle(probe);
+    const { color, backgroundColor, outlineColor } = getComputedStyle(probe);
     probe.remove();
-    const body = getComputedStyle(document.querySelector('.lp__ink path')!);
+    const [body, line, strand, live] = [
+      ...document.querySelectorAll('.lp__ink path, .lp__live circle'),
+    ].map((shape) => getComputedStyle(shape));
     const texts = document.querySelectorAll('.lp__in, .lp__in *');
     return {
       found: [
         body.fill,
         body.stroke,
+        line.fill,
+        strand.stroke,
+        live.fill,
         ...new Set([...texts].map((it) => getComputedStyle(it).color)),
       ],
-      wanted: [backgroundColor, color, color],
+      wanted: [backgroundColor, color, color, color, outlineColor, color],
     };
   });
   expect(found).toEqual(wanted);
@@ -1152,15 +1184,17 @@ test('a link opens in a new tab, and the preview stays', async ({ page, context 
   for (const target of [link.locator('code'), linkPreview(page)]) {
     const { x, y } = (await target.boundingBox())!;
     await page.mouse.move(x + 12, y + 12);
-    const opened = context.waitForEvent('page');
-    await page.keyboard.down('ControlOrMeta');
-    await page.mouse.down();
-    await page.mouse.up();
-    await page.keyboard.up('ControlOrMeta');
-    const tab = await opened;
-    await expect(tab).toHaveURL(address);
-    await tab.close();
-    await expect(shownSection(page)).toBeVisible();
+    for (const button of ['left', 'middle'] as const) {
+      const opened = context.waitForEvent('page');
+      if (button === 'left') await page.keyboard.down('ControlOrMeta');
+      await page.mouse.down({ button });
+      await page.mouse.up({ button });
+      if (button === 'left') await page.keyboard.up('ControlOrMeta');
+      const tab = await opened;
+      await expect(tab).toHaveURL(address);
+      await tab.close();
+      await expect(shownSection(page)).toBeVisible();
+    }
   }
 });
 
@@ -1213,7 +1247,7 @@ test('a page that does not answer leaves its link as it is', async ({ page }) =>
   const link = jobs.getByRole('link', { name: 'Cron', exact: true });
   await pointAt(link);
   await page.waitForTimeout(600);
-  await expect(page.locator('.lp')).toBeHidden();
+  await expect(page.locator('.lp')).toHaveAttribute('hidden');
   // The next contact asks again.
   isDown = false;
   await page.mouse.move(2, 2);
@@ -1253,7 +1287,52 @@ test('the strand waits for the page, and goes on to the next link', async ({ pag
   await expect(title).toHaveText(await headingOf(next));
   await expect(page.locator('.lp__in')).toHaveCount(1);
   await page.mouse.move(2, 2);
-  await expect(page.locator('.lp')).toBeHidden();
+  await expect(page.locator('.lp')).toHaveAttribute('hidden');
+});
+
+test('a link opens its section while the preview before it still closes', async ({ page }) => {
+  await withMotion(page);
+  const pages = await openPages(page);
+  await pointAt(pages.getByRole('link', { name: 'forms', exact: true }));
+  await expect(shownSection(page)).toBeVisible();
+  const next = pages.getByRole('link', { name: 'layout', exact: true });
+  await page.mouse.move(2, 2);
+  // Almost nothing is left of the line under the word. The end is closer than the rest of a touch.
+  await next.evaluate((link) =>
+    new Promise<void>((resolve) => {
+      const line = document.querySelector<SVGPathElement>('.lp__ink path:nth-child(2)')!;
+      const look = () => {
+        if (line.getBBox().width > 24) requestAnimationFrame(look);
+        else {
+          link.dispatchEvent(
+            new PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse' }),
+          );
+          resolve();
+        }
+      };
+      look();
+    })
+  );
+  await expect(shownSection(page).locator('.lp__title')).toHaveText(await headingOf(next));
+});
+
+test('a style that the server refused is asked for again', async ({ page }) => {
+  const asked: string[] = [];
+  await page.route('**/docs-ui/*.css', async (route) => {
+    if (route.request().resourceType() !== 'fetch') return await route.continue();
+    asked.push(route.request().url());
+    await route.fulfill({ status: 503 });
+  });
+  const pages = await openPages(page);
+  for (const name of ['forms', 'layout']) {
+    await pointAt(pages.getByRole('link', { name, exact: true }));
+    await expect(shownSection(page)).toBeVisible();
+    await page.waitForLoadState('networkidle');
+  }
+  // Both pages have the same styles.
+  expect(asked.length).toBeGreaterThan(new Set(asked).size);
+  const others = errors.filter((error) => !/503/.test(error));
+  errors.splice(0, errors.length, ...others);
 });
 
 test('a page that comes too late does not take the place of the next one', async ({ page }) => {
