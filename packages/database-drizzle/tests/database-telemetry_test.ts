@@ -387,6 +387,7 @@ Deno.test('a process that exports its spans sends each query once', async () => 
     .flatMap((body) => JSON.parse(body).resourceSpans)
     .flatMap(({ scopeSpans }) => scopeSpans)
     .flatMap(({ spans }) => spans.map(({ name }: { name: string }) => name));
-  assertEquals(names, ['OTHER app', 'SELECT app__members', 'SELECT own']);
+  // The batches arrive in any order.
+  assertEquals(names.sort(), ['OTHER app', 'SELECT app__members', 'SELECT own']);
   assertFalse(bodies.join().includes('db.query.text'));
 });
