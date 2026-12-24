@@ -27,6 +27,19 @@ test('keyboard navigation, xref, theme, redirect and 200% zoom stay in the previ
   await expect(page).toHaveURL(preview + 'quickstart/');
   await page.goto('capabilities/sdk/');
   await expect(page).toHaveURL(preview + 'services-sdk/sdk/');
+  for (
+    const [from, to] of [
+      ['comparisons/benchmarks/', 'benchmarks/'],
+      ['comparisons/benchmarks/?vs=rails#method', 'benchmarks/?vs=rails#method'],
+      ['comparisons/enterprise-recovery/', 'benchmarks/#durable-recovery'],
+    ]
+  ) {
+    await page.goto(from);
+    await expect(page).toHaveURL(preview + to);
+    const { hash } = new URL(page.url());
+    if (hash) await expect(page.locator(hash)).toBeInViewport();
+  }
+  await page.goto('services-sdk/sdk/');
   // A browser at 200% has half the width and height for its layout.
   const { width, height } = page.viewportSize()!;
   await page.setViewportSize({ width: width / 2, height: height / 2 });

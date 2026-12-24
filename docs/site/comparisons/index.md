@@ -10,14 +10,14 @@ order: 1
 
 Choose by the application you need to operate. NetScript is most useful when services, background
 work and the browser need shared contracts and resource wiring. The two scenario guides examine those
-boundaries directly. The [PostgreSQL 18 benchmarks](/comparisons/benchmarks/) pair throughput
-with tail latency at 64 connections. A separate [recovery study](/comparisons/enterprise-recovery/)
-follows a worker restart, event replay and saga compensation.
+boundaries directly. The [benchmarks](/benchmarks/) measure 13 application workloads and the same
+order API on 12 stacks. The [recovery test](/benchmarks/#durable-recovery) stops worker processes
+during a run and counts the orders that finish.
 
 {{ comp.cardsGrid({ columns: 3, cards: [
   { eyebrow: "Web apps", title: "Live dashboard, versioned SaaS, admin form", body: "Three service-backed web cases, with checked NetScript code and the usual alternatives.", href: "/comparisons/frontend/" },
   { eyebrow: "Backend work", title: "Order lifecycle, ERP sync, agent operations", body: "Three cases that cross durable runtimes and operational boundaries.", href: "/comparisons/backend/" },
-  { eyebrow: "Benchmarks", title: "PostgreSQL 18 at 1, 2 and 4 vCPUs", body: "Compare database routes and full applications, then web pages, cold starts, memory and built-in features.", href: "/comparisons/benchmarks/" }
+  { eyebrow: "Benchmarks", title: "13 workloads on PostgreSQL 18", body: "Compare web pages, caching, tenant isolation, crash recovery and webhooks, then throughput, latency and memory.", href: "/benchmarks/" }
 ] }) }}
 
 ## Capability table

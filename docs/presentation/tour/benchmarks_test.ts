@@ -3,7 +3,7 @@ import {
   CORE_MYSQL_AND_PG_FRAMEWORKS,
   ENTERPRISE_SLO_SERIES,
   SUBSYSTEM_PANELS,
-} from '../../site/comparisons/_benchmarks-data.ts';
+} from '../data/benchmarks.ts';
 
 const html = await Deno.readTextFile(new URL('./benchmarks.html', import.meta.url));
 const json = html.match(/<script id="report" type="application\/json">([\s\S]*?)<\/script>/);
@@ -88,7 +88,7 @@ Deno.test('Comparison uses actual test implementations with six named providers'
 
 Deno.test('The manual and both tour entry points share the same measured cells', async () => {
   const file = (s: string) => Deno.readTextFile(new URL(s, import.meta.url));
-  const manual = JSON.parse(await file('../../site/comparisons/_pg18.json'));
+  const manual = JSON.parse(await file('../data/pg18.json'));
   const brand = JSON.parse(
     (await file('../brand/results.js')).split('presentationReport=')[1].trim().slice(0, -1),
   );

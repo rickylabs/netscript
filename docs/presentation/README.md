@@ -150,7 +150,7 @@ and faulty runs. Both Spring Boot runs must warm up for at least five minutes.
 The chart flags continued warm-up at one vCPU and the infrastructure limit
 at four vCPUs on the database routes.
 
-The [2 December recovery study](../site/comparisons/enterprise-recovery.page.ts)
+The [2 December recovery study](./data/recovery-study.ts)
 covers queue restarts, stream replay and saga compensation. Its HTTP probes and
 deployment footprints used different builds and stay separate from the charts.
 
@@ -179,8 +179,8 @@ checked-in data. Append `--check` to verify the output without writing it.
 ```sh
 deno run --no-config --no-lock -A tools/docs-site/tour/build-editor.mjs
 deno run --frozen --allow-env --allow-write=docs/presentation/tour/orders.openapi.json tools/docs-site/tour/order-spec.ts
-deno run --frozen --allow-read --allow-write=docs/presentation/tour/benchmarks.html,docs/site/comparisons/_pg18.json,docs/presentation/brand/results.js tools/docs-site/pg18-report.ts /path/to/frozen-index.json --checkpoint=/path/to/major-verified.json --audit=/path/to/major-audit.json --capabilities=/path/to/capabilities/matrix.json --code-size=/path/to/code-size/code-size.json
-deno test --frozen --unstable-kv --allow-read=docs/presentation,docs/site/comparisons docs/presentation/tour
+deno run --frozen --allow-read --allow-write=docs/presentation/tour/benchmarks.html,docs/presentation/data/pg18.json,docs/presentation/brand/results.js tools/docs-site/pg18-report.ts /path/to/frozen-index.json --checkpoint=/path/to/major-verified.json --audit=/path/to/major-audit.json --capabilities=/path/to/capabilities/matrix.json --code-size=/path/to/code-size/code-size.json
+deno test --frozen --unstable-kv --allow-read=docs/presentation docs/presentation/tour
 deno run --frozen --allow-read=docs --allow-write=NetScript-review.html,Benchmark.html tools/docs-site/tour/build-offline.ts NetScript-review.html Benchmark.html
 ```
 
@@ -213,7 +213,7 @@ signed-in customer and the cache uses a separate key for each account. The
 [trace](https://www.figma.com/design/pGRLnkPPRZJZy74evNcQBr?node-id=968-1759)
 uses the operation order and timeline from the design.
 
-The earlier charts use a static snapshot of [the comparison data](../site/comparisons/_benchmarks-data.ts).
+The earlier charts use a static snapshot of [the comparison data](./data/benchmarks.ts).
 For total deployment sizes, sum the unique image byte counts from the pinned
 [footprint files](https://github.com/rickylabs/laravel-framework-benchmarking-2026/tree/8956a0abea5a55dec77768ad5c40d03fbc254448/results/enterprise/footprint)
 before converting to decimal MB. Add the reported shared infrastructure idle RAM
@@ -258,6 +258,6 @@ This directory holds the canonical 22-slide presentation for NetScript `0.0.12`:
 
 - Design language: `docs/design-system/themes/studio/DESIGN.md`
 - Architecture doctrine: `docs/architecture/doctrine/`
-- Historical benchmarks use `docs/site/comparisons/_benchmarks-data.ts`. The paired feature matrix uses the PG18 index described above.
+- Historical benchmarks use `docs/presentation/data/benchmarks.ts`. The paired feature matrix uses the PG18 index described above.
 - Showcase UI captures: `docs/site/assets/design-system/`
 - Interactive TypeScript excerpts use the application types in `tools/docs-site/tour/context.ts`. The deck contains shorter excerpts.
