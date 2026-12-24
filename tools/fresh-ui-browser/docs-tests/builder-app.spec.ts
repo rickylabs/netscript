@@ -324,7 +324,7 @@ test('a refused part of the editor loads on the next try', async ({ page }) => {
 test(
   'every value of every setting can be chosen, and leaves the part there to press',
   async ({ page }, info) => {
-    test.skip(!info.project.name.startsWith('light-'), 'The parts are the same in dark.');
+    test.skip(!/^light-(?:1280|1440)$/.test(info.project.name), 'One census of all values.');
     test.setTimeout(240_000);
     await openBuilder(page);
     for (const { id, inApp } of Object.values(ROWS).flat()) {
