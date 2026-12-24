@@ -367,7 +367,7 @@ for (const [name, [slots, components]] of Object.entries(INVALID_SCREENS)) {
 
 Deno.test('the ID of a screen is checked', () => {
   const components = [{ id: 'root', component: 'Text', text: 'a' }];
-  for (const id of ['', 'none', '../x', 'a b', '-a', 'a'.repeat(129)]) {
+  for (const id of ['', 'none', '../x', 'a b', '-a', 'a'.repeat(129), 'constructor', 'prototype']) {
     assertThrows(
       () => defineA2uiScreen({ id, description: 'x', slots: {}, components }),
       A2uiInferenceError,

@@ -194,8 +194,14 @@ the default.
 - A block is atomic. When its closing tag arrives, it is compiled, checked and applied to the
   surface store as one batch. The result does not depend on the size of the chunks.
 - `A2uiSurfaceStore` gains the optional method `processBatch(messages)`. It checks all messages on a
-  draft, and then publishes all changes or none. A listener hears about each changed surface once. A
-  store without this method gets the block on a copy first, and then message by message.
+  draft, and then publishes all changes or none. Every surface changes before the first listener
+  runs, and a listener hears about each changed surface once. A store without this method gets the
+  block on a copy first, and then message by message.
+- A callback for a renderer call or a function response sees the surfaces as they are at its place
+  in the block. It therefore splits the block, and a surface that changes before and after it is
+  announced twice. A callback may change the store itself. The messages after it are then checked
+  again on top of that change, so neither change is lost. When one of them no longer fits, it is an
+  error, and the messages before the callback stay applied.
 - The draft copies each part of a data model once, and an update is checked without reading the rest
   of the model. The cost of a block with thousands of updates grows with its length. A copy of the
   model for each update would block a server for many seconds.
@@ -293,9 +299,12 @@ format before the surface store. The columns show what `compile` and `openA2uiSt
 - The path of a data update counts as part of its value. `/user/password/0` therefore marks the
   value as a secret, and so does a credential that is itself a segment. An update may replace a
   redacted secret handle, but not a part of it.
-- A credential counts as one after a `/` too, for example in the path of a URL.
-- The messages of a renderer cannot carry a prototype key as the ID of a surface, a component or a
-  function call either.
+- The checks of a block know what its earlier messages wrote. A block therefore cannot create a
+  redacted secret handle and then change a part of it, also when no surface store reads it.
+- A credential counts as one after every character that is no letter, digit or underscore, for
+  example in the path of a URL or between backticks.
+- The messages of a renderer cannot carry a prototype key either: not as an ID, and not in the
+  context of an action, the value of a response or the details of an error.
 - A message and a data model nest at most 100 levels. The surface store applies the same limit to
   the data model that an update builds up over several messages.
 - The surface store and `validateAgentRendererFunctionCall` apply the same rules to renderer calls
@@ -331,11 +340,17 @@ The compiler changes where it disagrees with the A2UI v1.0 schema or the upstrea
 - `--` starts a comment. Unescaped line breaks at the start and end of a `"…"` string are dropped,
   and an escaped `\n` stays. A numeric path segment creates a list in `dataModel`. `compileExpress`
   accepts a source with its `<a2ui>` tags.
-- A variable that is used many times copies its value each time. All variables of a block together
-  may copy ten times the length of the block, and 10,000 values and characters more
-  (`A2UI_EXPRESS_EXPANSION_EXCEEDED`). Without this limit, 20 lines that each use the line above
-  twice fill the memory of the server. Statements may build on each other up to 256 levels deep
-  (`A2UI_EXPRESS_DEPTH_EXCEEDED`).
+- A short block can stand for very large messages. A variable, the ID of a component and the value
+  of a checked field are copied wherever the block uses them, and the ID of the surface is part of
+  every message. A block therefore has two limits (`A2UI_EXPRESS_EXPANSION_EXCEEDED`). What it
+  repeats may be ten times as long as the block, and its messages 100 times as long, each with
+  10,000 values and characters more. Without them, 20 lines that each use the line above twice fill
+  the memory of the server. A dense page that names a long catalog ID on every component reaches a
+  third of the second limit.
+- Statements may build on each other up to 256 levels deep (`A2UI_EXPRESS_DEPTH_EXCEEDED`), in any
+  order of the lines.
+- A value that holds a component cannot be used as data, also when the line stands after the
+  property that shows the component.
 - These are errors now: an empty block, a value outside an enum, a property or argument given twice,
   a root data value that is not a map, and a standalone call that the agent may not make.
 
@@ -486,7 +501,8 @@ output and a tolerant parser accepts what nobody intended.
   attribute such as `src`, an attribute, an ID or an argument given twice, text between elements,
   `<!doctype>`, CDATA, processing instructions, and an unclosed or crossed element.
 - Limits: 64 levels of elements, of an expression and of the JSON in a script, 2,000 elements and
-  262,144 characters.
+  262,144 characters. The two limits of section 4 for the size of the messages apply too
+  (`A2UI_ELEMENTAL_EXPANSION_EXCEEDED`).
 - Attribute values may use the five named and the numeric character references. A reference to 0, to
   a surrogate or above `0x10FFFF` is an error. The content of a `<script>` is raw text and passes
   `JSON.parse`, then the checks of section 3.
@@ -684,12 +700,13 @@ No export is removed or renamed. These behaviors change:
 | A stream raises the original error for an ID collision and a forbidden binding, not a copy of the class `ExpressValidationError`     | Test `category === 'validation'` or the `code`                          |
 | A block over 262,144 characters is an error                                                                                          | Raise `maxBlockLength`                                                  |
 | A surface or a component cannot have a prototype key as its ID, and data nests at most 100 levels, also in the surface store         | Rename the ID, or flatten the data                                      |
-| A function call, and every ID in a message of a renderer, cannot have a prototype key as its ID                                      | Rename the ID                                                           |
-| The variables of an Express block copy a limited amount of data (section 4)                                                          | Write the data once with `$/path = …`, and bind to it                   |
+| A function call cannot have a prototype key as its ID, and a message of a renderer holds no such key                                 | Rename the ID or the key                                                |
+| An Express block has limits for what it repeats and for the size of its messages (section 4)                                         | Write the data once with `$/path = …`, and bind to it. Shorten the IDs  |
 | An update cannot change a part of a redacted secret handle, and a data path below a sensitive name counts as a secret                | Replace the whole handle                                                |
-| The secret checks find a credential after a `/`, for example in a URL                                                                | Remove the credential                                                   |
+| The secret checks find a credential after every mark, for example after a `/` in a URL                                               | Remove the credential                                                   |
 | Errors of the surface store and of function calls leave out a name that reads like a text or a secret                                | Test the `code`                                                         |
-| A stream notifies the listeners of its store once for each surface that a block changes                                              | None                                                                    |
+| A stream notifies the listeners of its store once for each surface that a block changes, or once for each part around a callback     | None                                                                    |
+| The components of a macro shorten the ID of the macro component when it has more than 128 characters                                 | None. The IDs stay different                                            |
 | Express and the store reject a child list that is neither a list of IDs nor `{ componentId, path }`                                  | Send one of the two forms of the protocol                               |
 | Errors of the wire schemas and of Express leave out a name that reads like a text or a secret                                        | Read the `path` of an issue, or the line and column                     |
 | The surface store and `validateAgentRendererFunctionCall` reject more renderer calls (section 3)                                     | Declare the argument, or correct the call                               |

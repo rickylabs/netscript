@@ -106,7 +106,7 @@ function setOrDeleteRecursive(
       );
     }
     copy[idx] = setOrDeleteRecursive(
-      copy[idx] ?? emptyContainer(segments[depth + 1]),
+      idx < copy.length ? copy[idx] : emptyContainer(segments[depth + 1]),
       segments,
       depth + 1,
       value,

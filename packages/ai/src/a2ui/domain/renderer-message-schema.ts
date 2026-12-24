@@ -11,6 +11,7 @@ import {
   type A2uiValidationIssue,
   checkAllowedKeys,
   checkId,
+  checkNoForbiddenKeysDeep,
   parseFunctionCall,
   parseFunctionResponse,
   parseMetadata,
@@ -96,6 +97,7 @@ function validateRendererToAgent(
     if (!isRecord(payload.context)) {
       issues.push({ message: '"action.context" must be an object.', path: ['action', 'context'] });
     }
+    checkNoForbiddenKeysDeep(payload.context, ['action', 'context'], issues);
     const metadata = payload.metadata !== undefined
       ? parseMetadata(payload.metadata, ['action', 'metadata'], issues)
       : undefined;
@@ -210,6 +212,7 @@ function validateRendererToAgent(
     } else {
       checkId(payload.functionCallId, ['error', 'functionCallId'], issues);
     }
+    checkNoForbiddenKeysDeep(payload, ['error'], issues);
     if (
       issues.length > 0 || !isNonEmptyString(payload.code) || !isNonEmptyString(payload.message)
     ) {

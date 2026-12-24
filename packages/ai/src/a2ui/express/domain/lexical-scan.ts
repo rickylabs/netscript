@@ -25,6 +25,8 @@ interface ScanState {
 const IDENTIFIER_START = /[\p{XID_Start}_]/u;
 const IDENTIFIER_PART = /\p{XID_Continue}/u;
 const PATH_PART = /[a-zA-Z0-9_/]/;
+/** What may stand before a number such as `.5`. */
+const BEFORE_NUMBER = /^[\s=,:([{+-]?$/;
 
 function createState(): ScanState {
   return { position: 0, mode: 'code', depth: 0, word: 'none', isOpen: false };
@@ -83,7 +85,8 @@ function readCode(state: ScanState, source: string): number {
   if ('([{'.includes(char)) state.depth++;
   if (')]}'.includes(char)) state.depth--;
   if (!/\s/.test(char)) {
-    state.isOpen = '=,:'.includes(char) || (word === 'none' && '+-/?@'.includes(char));
+    state.isOpen = '=,:'.includes(char) || (word === 'none' && '+-/?@'.includes(char)) ||
+      (char === '.' && BEFORE_NUMBER.test(source[position - 1] ?? ''));
   }
   state.word = word;
   return 1;

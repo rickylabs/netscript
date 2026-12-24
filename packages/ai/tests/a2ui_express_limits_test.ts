@@ -1,4 +1,4 @@
-/** Express programs whose variables cost far more to compile than their source is long. */
+/** Express programs that cost far more to compile, or give far more, than their source is long. */
 
 import { assert, assertEquals } from '@std/assert';
 import { createExpressInferenceFormat } from '../src/a2ui/express/mod.ts';
@@ -64,6 +64,96 @@ for (const [name, write] of Object.entries(DEEP)) {
     EXPRESS.compile(write(40).toReversed().join('\n'));
   });
 }
+
+Deno.test('a chain of names for a component is an error of the block in any order', () => {
+  const write = (count: number) => [
+    'v0 = [Text("a")]',
+    ...chain(count, (name) => name),
+    `root = Column(v${count})`,
+  ];
+  for (const lines of [write(15_000), write(15_000).toReversed()]) {
+    assertEquals(rejectionOf(lines).code, 'A2UI_EXPRESS_DEPTH_EXCEEDED');
+  }
+  for (const lines of [write(100), write(100).toReversed()]) EXPRESS.compile(lines.join('\n'));
+});
+
+Deno.test('data cannot use a value with a component, before or after a property uses it', () => {
+  const lines = ['v = [Text("a")]', 'root = Column(v)', '$/x = v'];
+  for (const [first, second, third] of [[0, 1, 2], [0, 2, 1], [2, 1, 0]] as const) {
+    const error = rejectionOf([lines[first]!, lines[second]!, lines[third]!]);
+    assertEquals(error.code, 'A2UI_EXPRESS_MISPLACED_COMPONENT');
+  }
+});
+
+// --- Size ----------------------------------------------------------------------------------------
+
+const REPEATED = 1_500;
+const repeat = (write: (index: number) => string, separator = ', ') =>
+  Array.from({ length: REPEATED }, (_, index) => write(index)).join(separator);
+
+/** One long text, and many short places that each put it into a message. */
+const LARGE: Readonly<Record<string, (text: string) => readonly string[]>> = {
+  'the ID of a surface with its data': (text) => [
+    `surface("${text}", update=true)`,
+    repeat((index) => `$/a${index} = 1`, '\n'),
+  ],
+  'the ID of a surface with its deletion': (text) => [
+    `surface("${text}")`,
+    repeat(() => 'deleteSurface()', '\n'),
+  ],
+  'the ID of a component in a child list': (text) => [
+    `a = Text("a", id="${text}")`,
+    `root = Column([${repeat(() => 'a')}])`,
+  ],
+  'the ID of a component in the data': (text) => [
+    `a = Text("a", id="${text}")`,
+    `$/x = [${repeat(() => 'a')}]`,
+    'root = Column([a])',
+  ],
+  'the ID of a component in templates': (text) => [
+    `a = Text("a", id="${text}")`,
+    repeat((index) => `t${index} = Column(Template(a, $/a))`, '\n'),
+    'root = Text("a")',
+  ],
+  'the ID of a parent': (text) => [
+    `a = Column([${repeat(() => 'Text("a")')}], id="${text}")`,
+    'root = Column([a])',
+  ],
+  'the name of a parent': (text) => [
+    `${text} = Column([${repeat(() => 'Text("a")')}])`,
+    `root = Column([${text}])`,
+  ],
+  'a key around components': (text) => [
+    `a = [{ "${text}": [${repeat(() => 'Text("a")')}] }]`,
+    'root = Text("a")',
+  ],
+  'the value of a field in its checks': (text) => [
+    `root = TextField("a", "${text}", ${repeat(() => '?required')})`,
+  ],
+  'the path of a field in its checks': (text) => [
+    `root = TextField("a", $/${text}, ${repeat(() => '?required')})`,
+  ],
+  'a variable in calls': (text) => [`a = "${text}"`, repeat(() => 'required(a)', '\n')],
+};
+
+for (const [name, write] of Object.entries(LARGE)) {
+  Deno.test(`a block cannot repeat a long text through ${name}`, () => {
+    EXPRESS.compile(write('abc').join('\n'));
+    const error = rejectionOf(write('a'.repeat(20_000)));
+    assertEquals(error.code, 'A2UI_EXPRESS_EXPANSION_EXCEEDED');
+  });
+}
+
+Deno.test('a large page with generated IDs and the catalog of each component passes', () => {
+  const catalogs = [...CATALOGS, {
+    catalogId: 'https://acme.example/a-second-catalog',
+    components: { Note: { name: 'Note', properties: { text: { type: 'string' as const } } } },
+  }];
+  const card = 'Card(Column([Row([Icon("star"), Text("a")]), Row([Text($/b), Divider()])]))';
+  const source = `surface("s", update=true)\nlist = Column([${repeat(() => card)}])`;
+  const messages = createExpressInferenceFormat(catalogs).compile(source);
+  assertEquals(json(messages).split('"component":"Divider"').length, REPEATED + 1);
+});
 
 Deno.test('a large program that uses its variables once or a few times passes', () => {
   const rows = Array.from({ length: 5_000 }, (_, id) => `{ "id": ${id}, "name": "Row ${id}" }`);

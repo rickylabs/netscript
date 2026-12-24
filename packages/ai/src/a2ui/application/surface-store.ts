@@ -36,7 +36,12 @@ import {
   evaluateSurfaceDynamicValue,
   makeStructuredError,
 } from './dynamic-eval.ts';
-import { type A2uiSurfaceState, applySurfaceMessage, SurfaceDraft } from './surface-messages.ts';
+import {
+  type A2uiSurfaceState,
+  applySurfaceMessage,
+  type SurfaceChanges,
+  SurfaceDraft,
+} from './surface-messages.ts';
 import { validateAgentRendererFunctionCall } from './surface-validation.ts';
 
 export type { A2uiCatalogFunctionHandler, A2uiSurfaceState };
@@ -86,9 +91,12 @@ export interface A2uiSurfaceStore {
   /** Validate and apply a sequence of A2UI v1.0 agent-to-renderer messages in order. */
   readonly processMessages: (rawMessages: readonly unknown[]) => A2uiProcessResult;
   /**
-   * Validate a sequence of messages and apply all of them, or none when one is invalid. A listener
-   * hears about each changed surface once. The cost grows with the size of the messages, and not
-   * with the size of the data model for each of them.
+   * Validate a sequence of messages and apply all of them, or none when one is invalid.
+   *
+   * All surfaces change before the first listener runs, and a listener hears about each of them
+   * once. A callback for a call or a response splits the sequence: it sees the surfaces as they are
+   * at its place, and a later change is announced on its own. When a callback changes the store
+   * itself, the messages after it are checked again on top of that change.
    */
   readonly processBatch?: (rawMessages: readonly unknown[]) => A2uiProcessResult;
   /** Read the current snapshot of a surface by ID. */
@@ -140,6 +148,13 @@ function wireError(rawMessage: unknown, [issue]: readonly A2uiValidationIssue[])
   );
 }
 
+/** Messages of a batch up to the next callback, with the surfaces that they lead to. */
+interface BatchStep {
+  readonly messages: readonly AgentToRendererMessage[];
+  readonly changes: SurfaceChanges;
+  readonly deliver?: () => void;
+}
+
 /**
  * Create a stateful, atomic A2UI v1.0 {@link A2uiSurfaceStore} and message processor.
  *
@@ -186,45 +201,76 @@ export function createA2uiSurfaceStore(options: A2uiSurfaceStoreOptions = {}): A
     defaultLocale: options.locale,
   };
 
-  const notify = (surfaceId: string, state: A2uiSurfaceState | undefined): void => {
-    for (const listener of listeners) listener(surfaceId, state);
-  };
+  /** Counts the changes, so that a batch sees when a callback or a listener made one. */
+  let revision = 0;
 
-  const publish = (draft: SurfaceDraft): void => {
-    for (const [surfaceId, state] of draft.changes()) {
+  /** Changes all surfaces, tells the listeners, and returns the revision that it made. */
+  const publish = (changes: SurfaceChanges): number => {
+    const changed: string[] = [];
+    for (const [surfaceId, state] of changes) {
+      // Nobody has seen a surface that the same messages create and delete.
+      if (state === undefined && !surfaces.delete(surfaceId)) continue;
       if (state) surfaces.set(surfaceId, state);
-      else surfaces.delete(surfaceId);
-      notify(surfaceId, state);
+      changed.push(surfaceId);
     }
+    if (changed.length > 0) revision++;
+    const published = revision;
+    for (const surfaceId of changed) {
+      // A listener may change the surface, so the next one gets the state of this moment.
+      for (const listener of listeners) listener(surfaceId, surfaces.get(surfaceId));
+    }
+    return published;
   };
 
-  /** Hands a call or a response to the application. */
-  const deliver = (message: AgentToRendererMessage): void => {
-    if ('callRendererFunction' in message) {
-      options.onCallRendererFunction?.(message.callRendererFunction);
-    } else if ('agentFunctionResponse' in message) {
-      options.onAgentFunctionResponse?.(message.agentFunctionResponse);
+  /** Returns what hands a call or a response to the application, when it asked for that. */
+  const deliveryOf = (message: AgentToRendererMessage): (() => void) | undefined => {
+    const { onCallRendererFunction, onAgentFunctionResponse } = options;
+    if ('callRendererFunction' in message && onCallRendererFunction) {
+      return () => onCallRendererFunction(message.callRendererFunction);
     }
+    if ('agentFunctionResponse' in message && onAgentFunctionResponse) {
+      return () => onAgentFunctionResponse(message.agentFunctionResponse);
+    }
+    return undefined;
   };
+
+  const openDraft = (): SurfaceDraft => new SurfaceDraft((surfaceId) => surfaces.get(surfaceId));
 
   /** Checks all messages, and then applies all of them or none. */
   const processBatch = (rawMessages: readonly unknown[]): A2uiProcessResult => {
-    const steps: Array<() => void> = [];
-    let draft = new SurfaceDraft((surfaceId) => surfaces.get(surfaceId));
+    const steps: BatchStep[] = [];
+    const draft = openDraft();
+    let messages: AgentToRendererMessage[] = [];
     for (const rawMessage of rawMessages) {
       const parsed = parseAgentToRendererMessage(rawMessage);
       if (!parsed.ok) return { ok: false, errors: [wireError(rawMessage, parsed.issues)] };
       const message = parsed.value;
       const errors = applySurfaceMessage(message, context, draft);
       if (errors.length > 0) return { ok: false, errors };
-      if (!('callRendererFunction' in message) && !('agentFunctionResponse' in message)) continue;
-      // The application sees the surfaces as they are at this message, so its part is complete.
-      const before = draft;
-      steps.push(() => publish(before), () => deliver(message));
-      draft = new SurfaceDraft((surfaceId) => before.get(surfaceId));
+      messages.push(message);
+      const deliver = deliveryOf(message);
+      if (!deliver) continue;
+      steps.push({ messages, changes: draft.takeChanges(), deliver });
+      messages = [];
     }
-    steps.push(() => publish(draft));
-    for (const step of steps) step();
+    steps.push({ messages, changes: draft.takeChanges() });
+    return applySteps(steps);
+  };
+
+  const applySteps = (steps: readonly BatchStep[]): A2uiProcessResult => {
+    let expected = revision;
+    let isStale = false;
+    for (const { messages, changes, deliver } of steps) {
+      // The application changed the store, so the prepared surfaces lack that change.
+      isStale ||= revision !== expected;
+      const draft = openDraft();
+      for (const message of isStale ? messages : []) {
+        const errors = applySurfaceMessage(message, context, draft);
+        if (errors.length > 0) return { ok: false, errors };
+      }
+      expected = publish(isStale ? draft.takeChanges() : changes);
+      deliver?.();
+    }
     return { ok: true, errors: [] };
   };
 

@@ -1,5 +1,6 @@
 /** Hostile input for the formats that write no message themselves: Elemental and known screens. */
 
+import { assert, assertEquals } from '@std/assert';
 import { createDecisionInferenceFormat, defineA2uiScreen } from '../src/a2ui/decision/mod.ts';
 import { createElementalInferenceFormat } from '../src/a2ui/elemental/mod.ts';
 import {
@@ -8,6 +9,7 @@ import {
   CHILD_LISTS,
   errorOf,
   json,
+  PRIVATE,
   RESERVED_IDS,
 } from './fixtures/a2ui_hostile_input.ts';
 
@@ -93,6 +95,7 @@ const LEAKS: readonly [string, typeof ELEMENTAL, (value: string) => string, ...s
     (v) => body(`<ui-text id="root" ${v}="a"/>`),
     'A2UI_ELEMENTAL_UNKNOWN_ATTRIBUTE',
     'A2UI_ELEMENTAL_TAG',
+    'A2UI_SECRET',
   ],
   [
     'Elemental, an option',
@@ -125,6 +128,7 @@ const LEAKS: readonly [string, typeof ELEMENTAL, (value: string) => string, ...s
     (v) => body(`<ui-${v} id="root"/>`),
     'A2UI_ELEMENTAL_UNKNOWN_COMPONENT',
     'A2UI_ELEMENTAL_TAG',
+    'A2UI_SECRET',
   ],
   [
     'Elemental, a key of a script',
@@ -175,3 +179,21 @@ for (const [name, format, write, ...codes] of LEAKS) {
     assertNamesThePlace(format, write, codes);
   });
 }
+
+Deno.test('a credential in a name of an Elemental document stays out of the error', () => {
+  const documents: Readonly<Record<string, (value: string) => string>> = {
+    'an action': (v) => body(`<ui-text id="root" text="a" on-${v}="x"/>`),
+    'an attribute with a prefix': (v) => body(`<ui-text id="root" text="a" data-${v}="x"/>`),
+    'an attribute twice': (v) => body(`<ui-text id="root" ${v}="a" ${v}="b"/>`),
+    'an element without the prefix': (v) => `<x-${v}/>`,
+    'a closing tag': (v) => body(`<ui-row id="root"></ui-${v}>`),
+    'an argument': (v) => `<ui-call-function name="required" value="a" want-${v}="x"/>`,
+  };
+  for (const [name, write] of Object.entries(documents)) {
+    for (const value of [PRIVATE.secret, PRIVATE.name, 'sk-0123456789abcdef']) {
+      const error = errorOf(() => ELEMENTAL.compile(write(value)));
+      assertEquals(error.code, 'A2UI_SECRET', name);
+      assert(!error.message.toLowerCase().includes('0123'), error.message);
+    }
+  }
+});

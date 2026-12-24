@@ -104,10 +104,10 @@ export function defineA2uiScreen<const Slots extends A2uiSlots>(
 ): A2uiScreen<Slots> {
   const { id, description, slots, components } = definition;
   const catalogs = definition.catalogs ?? [BASIC_CATALOG_DEFINITION];
-  if (!ID_PATTERN.test(id) || id === NO_OPTION) {
+  if (!ID_PATTERN.test(id) || id === NO_OPTION || FORBIDDEN_NAMES.has(id)) {
     throw new A2uiInferenceError(
       'validation',
-      `The ID of a screen has letters, digits, "-", "_" or ".", and is not "${NO_OPTION}".`,
+      `The ID of a screen has letters, digits, "-", "_" or ".", and is not "${NO_OPTION}" or a prototype key.`,
       { code: 'A2UI_SCREEN_INVALID' },
     );
   }

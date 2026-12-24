@@ -15,6 +15,14 @@ const addText = (id: string) => ({
   updateComponents: { surfaceId: 's', components: [{ ...TEXT, id }] },
 });
 
+const CALL = {
+  version: '1.0',
+  callRendererFunction: {
+    functionCallId: 'c',
+    callFunction: { '@call': 'required', catalogId: BASIC, args: { value: 'a' } },
+  },
+};
+
 function openStore(options: Parameters<typeof createA2uiSurfaceStore>[0] = {}) {
   const store = createA2uiSurfaceStore({ catalogs: CATALOGS, ...options });
   assert(store.processMessage(surface(TEXT)).ok);
@@ -47,19 +55,12 @@ Deno.test('a batch with one invalid message changes nothing', () => {
     addText('__proto__'),
   ];
   const calls: unknown[] = [];
-  const call = {
-    version: '1.0',
-    callRendererFunction: {
-      functionCallId: 'c',
-      callFunction: { '@call': 'required', catalogId: BASIC, args: { value: 'a' } },
-    },
-  };
   const { store, heard } = openStore({ onCallRendererFunction: (message) => calls.push(message) });
   assert(store.processMessage(write('/rows', [1])).ok);
   const before = store.getSurface('s');
   heard.length = 0;
   for (const message of invalid) {
-    const { ok, errors } = store.processBatch!([write('/rows/0', 2), addText('b'), call, message]);
+    const { ok, errors } = store.processBatch!([write('/rows/0', 2), addText('b'), CALL, message]);
     assert(!ok, JSON.stringify(message));
     assertEquals(errors.length, 1);
     assertStrictEquals(store.getSurface('s'), before);
@@ -82,15 +83,73 @@ Deno.test('a call in a batch sees the surfaces as they are at its place', () => 
   const { store } = openStore({
     onCallRendererFunction: () => seen.push(store.getSurface('s')!.dataModel),
   });
-  const call = {
-    version: '1.0',
-    callRendererFunction: {
-      functionCallId: 'c',
-      callFunction: { '@call': 'required', catalogId: BASIC, args: { value: 'a' } },
-    },
-  };
-  assert(store.processBatch!([write('/a/b', 1), call, write('/a/b', 2), call]).ok);
+  assert(store.processBatch!([write('/a/b', 1), CALL, write('/a/b', 2), CALL]).ok);
   assertEquals(seen, [{ a: { b: 1 } }, { a: { b: 2 } }]);
+});
+
+Deno.test('a listener never sees a part of a batch', () => {
+  const store = createA2uiSurfaceStore({ catalogs: CATALOGS });
+  const heard: string[] = [];
+  store.subscribe((surfaceId) => heard.push(`${surfaceId} of ${store.listSurfaces()}`));
+  const create = (surfaceId: string) => ({
+    version: '1.0',
+    createSurface: { surfaceId, catalogId: BASIC, components: [TEXT] },
+  });
+  assert(store.processBatch!([create('a'), create('b')]).ok);
+  assertEquals(heard, ['a of a,b', 'b of a,b']);
+});
+
+Deno.test('nobody hears about a surface that one batch creates and deletes', () => {
+  const store = createA2uiSurfaceStore({ catalogs: CATALOGS });
+  const heard: string[] = [];
+  store.subscribe((surfaceId) => heard.push(surfaceId));
+  const remove = { version: '1.0', deleteSurface: { surfaceId: 's' } };
+  assert(store.processBatch!([surface(TEXT), remove]).ok);
+  assertEquals([heard, store.listSurfaces()], [[], []]);
+});
+
+Deno.test('a batch keeps what a callback writes to the store', () => {
+  let count = 0;
+  const { store, heard } = openStore({
+    onCallRendererFunction: () => assert(store.processMessage(write('/callback', ++count)).ok),
+  });
+  assert(store.processBatch!([write('/a', 1), CALL, write('/b', 2), CALL, write('/c', 3)]).ok);
+  assertEquals(store.getSurface('s')!.dataModel, { a: 1, callback: 2, b: 2, c: 3 });
+  assertEquals(heard, [
+    's {"a":1}',
+    's {"a":1,"callback":1}',
+    's {"a":1,"callback":1,"b":2}',
+    's {"a":1,"callback":2,"b":2}',
+    's {"a":1,"callback":2,"b":2,"c":3}',
+  ]);
+});
+
+Deno.test('a message that no longer fits after a callback is an error', () => {
+  const { store } = openStore({
+    onCallRendererFunction: () =>
+      assert(store.processMessage({ version: '1.0', deleteSurface: { surfaceId: 's' } }).ok),
+  });
+  const { ok, errors } = store.processBatch!([write('/a', 1), CALL, write('/b', 2)]);
+  assertEquals([ok, errors.length, store.getSurface('s')], [false, 1, undefined]);
+});
+
+Deno.test('a listener that changes the surface does not hide the change from the next one', () => {
+  const { store } = openStore();
+  const seen: unknown[] = [];
+  store.subscribe((_, state) => {
+    if (!state?.dataModel.b) assert(store.processMessage(write('/b', 1)).ok);
+  });
+  store.subscribe((_, state) => seen.push(state?.dataModel));
+  assert(store.processMessage(write('/a', 1)).ok);
+  assertEquals(seen.at(-1), { a: 1, b: 1 });
+});
+
+Deno.test('a batch with thousands of calls takes no deep stack', () => {
+  let count = 0;
+  const { store } = openStore({ onCallRendererFunction: () => count++ });
+  const calls = Array.from({ length: 20_000 }, () => CALL);
+  assert(store.processBatch!([write('/a', 1), ...calls, write('/b', 1)]).ok);
+  assertEquals([count, store.getSurface('s')!.dataModel], [20_000, { a: 1, b: 1 }]);
 });
 
 Deno.test('a snapshot and the values of a message stay as they were', () => {

@@ -91,6 +91,24 @@ export function templateList(componentId: string, path: string): A2uiTemplateChi
   return { componentId, path: path.startsWith('/') ? path : `/${path}` };
 }
 
+/** Longest ID that the generated IDs below it repeat in full. */
+const MAX_PREFIX_LENGTH = 128;
+
+/**
+ * Returns the start of the IDs below a component. A long ID is shortened and gets a checksum, so
+ * that thousands of generated IDs do not each repeat it.
+ */
+function prefixOf(id: string): string {
+  if (id.length <= MAX_PREFIX_LENGTH) return id;
+  let checksum = 0x811c9dc5;
+  for (let index = 0; index < id.length; index++) {
+    checksum = Math.imul(checksum ^ id.charCodeAt(index), 0x01000193);
+  }
+  // The cut must not leave half of a character behind.
+  const start = id.slice(0, MAX_PREFIX_LENGTH).replace(/[\uD800-\uDBFF]$/, '');
+  return `${start}_${(checksum >>> 0).toString(36)}`;
+}
+
 /**
  * Flatten a nested {@link A2uiBuilderNode} tree into a flat A2UI v1.0 `A2uiComponentNode[]`
  * adjacency list, stamping owning `@catalogId` onto nodes outside `defaultCatalogId`.
@@ -143,8 +161,9 @@ export function flattenBuilderTree(
     }
     const index = out.length;
     out.push(node as A2uiComponentNode);
+    const prefix = prefixOf(assignedId);
     for (const [k, v] of Object.entries(builder.props)) {
-      node[k] = lowerValue(v, assignedId, k);
+      node[k] = lowerValue(v, prefix, k);
     }
     out[index] = node as A2uiComponentNode;
     return assignedId;

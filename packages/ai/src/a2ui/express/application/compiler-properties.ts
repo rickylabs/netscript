@@ -126,8 +126,8 @@ export function assignComponentArguments(
   const values: ExpressCallArgNode[] = [];
   for (const arg of rest) {
     const found = checksOf(arg);
-    if (found) checks.push(...found);
-    else values.push(arg);
+    if (!found) values.push(arg);
+    for (const check of found ?? []) checks.push(check);
   }
 
   const properties = new Map<string, ExpressCallArgNode>();

@@ -1,6 +1,6 @@
 /** Macros in the catalog that a model sees: what a format accepts, and what it refuses. */
 
-import { assertEquals, assertStringIncludes, assertThrows } from '@std/assert';
+import { assert, assertEquals, assertStringIncludes, assertThrows } from '@std/assert';
 import { BASIC_CATALOG_DEFINITION } from '../src/a2ui/mod.ts';
 import {
   A2uiExpressError,
@@ -81,4 +81,45 @@ Deno.test('the builders write checks where the protocol has them', () => {
   assertEquals(Object.hasOwn(node.props, 'checks'), false);
   const button = basicComponents.button({ child: 'a', action: eventAction('go') });
   assertEquals(Object.hasOwn(button.props, '@checks'), false);
+});
+
+Deno.test('the components of a macro do not each repeat a long ID', async () => {
+  const List = defineA2uiMacro({
+    name: 'NameList',
+    description: 'A list of names',
+    params: macroParamsObject({ title: a2uiDynamicString() }),
+    authorize: () => true,
+    expand: ({ title }) =>
+      basicComponents.column({
+        children: Array.from({ length: 300 }, () => basicComponents.text({ text: title })),
+      }),
+  });
+  const expand = async (ids: readonly string[]) => {
+    const { messages } = await createA2uiMacroExpander({ macros: [List] }).expandMessages(
+      [{
+        version: '1.0',
+        createSurface: {
+          surfaceId: 's',
+          catalogId: BASIC_CATALOG_DEFINITION.catalogId,
+          components: [
+            { id: 'root', component: 'Column', children: ids },
+            ...ids.map((id) => ({ id, component: 'NameList', title: 'a' })),
+          ],
+        },
+      }],
+      { principal: { id: 'u' }, isFinal: true },
+    );
+    const [message] = messages;
+    assert(message && 'createSurface' in message);
+    return message.createSurface.components!;
+  };
+
+  assertEquals((await expand(['list'])).at(-1)!.id, 'list_children_299');
+  // Two IDs that differ at the end only, and one that has a wide character where the cut is.
+  const long = 'a'.repeat(20_000);
+  const nodes = await expand([`${long}b`, `${long}c`, `${'a'.repeat(127)}\u{20000}${long}`]);
+  assertEquals(new Set(nodes.map(({ id }) => id)).size, 1 + 3 * 301);
+  const size = JSON.stringify(nodes).length;
+  assert(size < 6 * long.length + 900 * 600, `${size} characters`);
+  assertEquals(await expand([`${long}b`]), await expand([`${long}b`]));
 });

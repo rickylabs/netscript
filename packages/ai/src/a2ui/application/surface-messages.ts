@@ -39,31 +39,43 @@ export interface A2uiSurfaceState {
 /** Looks up a surface. */
 export type ReadSurface = (surfaceId: string) => A2uiSurfaceState | undefined;
 
+/** Surfaces by ID. `undefined` stands for a deleted one. */
+export type SurfaceChanges = ReadonlyMap<string, A2uiSurfaceState | undefined>;
+
 /** Surfaces that messages have changed and that nobody outside has seen yet. */
 export class SurfaceDraft {
   readonly #read: ReadSurface;
-  readonly #changed = new Map<string, A2uiSurfaceState | undefined>();
-  /** Parts of the data models that belong to this draft, so that a write needs no further copy. */
-  readonly owned: WeakSet<object> = new WeakSet();
+  readonly #surfaces = new Map<string, A2uiSurfaceState | undefined>();
+  #changes = new Map<string, A2uiSurfaceState | undefined>();
+  #owned = new WeakSet<object>();
 
-  /** Creates a draft on top of published surfaces, or of an earlier draft. */
+  /** Creates a draft on top of published surfaces. */
   constructor(read: ReadSurface) {
     this.#read = read;
   }
 
+  /** Parts of the data models that belong to this draft, so that a write needs no further copy. */
+  get owned(): WeakSet<object> {
+    return this.#owned;
+  }
+
   /** Returns a surface with its changes. */
   get(surfaceId: string): A2uiSurfaceState | undefined {
-    return this.#changed.has(surfaceId) ? this.#changed.get(surfaceId) : this.#read(surfaceId);
+    return this.#surfaces.has(surfaceId) ? this.#surfaces.get(surfaceId) : this.#read(surfaceId);
   }
 
   /** Changes a surface. `undefined` deletes it. */
   set(surfaceId: string, state: A2uiSurfaceState | undefined): void {
-    this.#changed.set(surfaceId, state);
+    this.#surfaces.set(surfaceId, state);
+    this.#changes.set(surfaceId, state);
   }
 
-  /** Lists the changed surfaces. */
-  changes(): Iterable<readonly [string, A2uiSurfaceState | undefined]> {
-    return this.#changed;
+  /** Returns what changed since the last call. Later changes leave these surfaces as they are. */
+  takeChanges(): SurfaceChanges {
+    const changes = this.#changes;
+    this.#changes = new Map();
+    this.#owned = new WeakSet();
+    return changes;
   }
 }
 

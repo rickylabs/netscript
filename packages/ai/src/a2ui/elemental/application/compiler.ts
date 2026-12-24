@@ -13,7 +13,8 @@ import type { AgentToRendererMessage } from '../../domain/messages.ts';
 import { isRecord } from '../../domain/schema/guards.ts';
 import { A2UI_PROTOCOL_VERSION, type A2uiCatalogDefinition } from '../../domain/types.ts';
 import { stripBlockTags } from '../../inference/domain/format.ts';
-import { invalid, isForbiddenKey, unreadable } from '../domain/errors.ts';
+import { SizeBudget } from '../../inference/domain/size-budget.ts';
+import { invalid, isForbiddenKey, type SourcePosition, unreadable } from '../domain/errors.ts';
 import { readAttributeValue } from '../domain/expression.ts';
 import { type MarkupElement, parseMarkup } from '../domain/markup.ts';
 import { CALL_TAG, DELETE_TAG, toCamel, toKebab } from '../domain/names.ts';
@@ -108,6 +109,7 @@ function compileBody(
   body: MarkupElement,
   catalogs: ElementalCatalogs,
   options: CompileElementalOptions,
+  budget: LowerContext['budget'],
 ): readonly AgentToRendererMessage[] {
   assertAttributes(body, ['id', 'update']);
   const surfaceId = readName(body, 'id') ?? options.defaultSurfaceId ?? 'default';
@@ -121,6 +123,7 @@ function compileBody(
     catalogs,
     surfaceCatalogId: catalogId ?? catalogs.defaultCatalogId,
     namesEveryCatalog: isUpdate && catalogs.elements.size > 1,
+    budget,
   };
   const compiler = new ComponentCompiler(context, elements, isUpdate);
   for (const element of elements) compiler.compile(element);
@@ -187,6 +190,7 @@ function compileCall(
   element: MarkupElement,
   catalogs: ElementalCatalogs,
   defaultCallId: string,
+  budget: LowerContext['budget'],
 ): AgentToRendererMessage {
   const { position } = element;
   const name = readName(element, 'name');
@@ -208,6 +212,7 @@ function compileCall(
     catalogs,
     surfaceCatalogId: entry.catalogId,
     namesEveryCatalog: false,
+    budget,
   };
   const names = new Map(
     [...declaredArguments(entry.schema) ?? []].map((key) => [toKebab(key), key]),
@@ -263,18 +268,24 @@ function compileDocument(
   source: string,
   catalogs: ElementalCatalogs,
   options: CompileElementalOptions,
+  budget: LowerContext['budget'],
 ): readonly AgentToRendererMessage[] {
   let calls = 0;
   return parseMarkup(source).flatMap((element): readonly AgentToRendererMessage[] => {
     switch (element.name) {
       case 'body':
-        return compileBody(element, catalogs, options);
+        return compileBody(element, catalogs, options, budget);
       case DELETE_TAG:
         return [compileDelete(element)];
       case CALL_TAG:
         calls++;
         return [
-          compileCall(element, catalogs, `${options.functionCallIdPrefix ?? 'call'}_${calls}`),
+          compileCall(
+            element,
+            catalogs,
+            `${options.functionCallIdPrefix ?? 'call'}_${calls}`,
+            budget,
+          ),
         ];
       default:
         throw misplaced(element, 'at the top of a document');
@@ -312,8 +323,13 @@ export function compileElemental(
   options: CompileElementalOptions = {},
 ): readonly AgentToRendererMessage[] {
   const index = indexCatalogs(catalogs, options.defaultCatalogId);
-  const messages = compileDocument(stripBlockTags(source), index, options);
+  const budget = new SizeBudget<SourcePosition>(
+    source.length,
+    (message, position) => invalid('EXPANSION_EXCEEDED', message, position),
+  );
+  const messages = compileDocument(stripBlockTags(source), index, options, budget);
   if (messages.length === 0) throw unreadable('EMPTY', 'The document has no elements.');
+  budget.assertFits(messages);
   for (const message of messages) {
     const parsed = parseAgentToRendererMessage(message);
     if (!parsed.ok) {

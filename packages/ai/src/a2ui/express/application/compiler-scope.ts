@@ -7,6 +7,7 @@
 import { checkDeclaredValue } from '../../application/catalog-values.ts';
 import { isRecord } from '../../domain/schema/guards.ts';
 import { type A2uiComponentNode, isValidUax31Identifier } from '../../domain/types.ts';
+import { sizeOfData } from '../../inference/domain/size-budget.ts';
 import type {
   ExpressAssignmentNode,
   ExpressCallArgNode,
@@ -15,7 +16,6 @@ import type {
   ExpressSpan,
   ExpressVariableNode,
 } from '../domain/ast.ts';
-import { type CopyBudget, sizeOfData } from '../domain/copy-budget.ts';
 import {
   ExpressForbiddenDatabindingError,
   ExpressIdCollisionError,
@@ -37,6 +37,7 @@ import {
   assertSafeExpressDataPath,
   assertSafeExpressKey,
   assertSafeExpressReadPath,
+  type ExpressBudget,
   fitValueToSlot,
   type InlineSlot,
   itemSlot,
@@ -78,6 +79,8 @@ interface ValueSymbol {
   size: number;
   /** Components inside the value. The first property that uses the value emits them. */
   components: Array<() => void>;
+  /** Whether the value holds a component, also after that one is emitted. */
+  holdsComponent: boolean;
 }
 
 /**
@@ -97,7 +100,7 @@ export class ExpressScope {
   readonly #usedIds = new Set<string>();
   readonly #components: A2uiComponentNode[] = [];
   readonly #context: LoweringContext;
-  readonly #budget: CopyBudget;
+  readonly #budget: ExpressBudget;
   /** Whether the surface exists already, so that a name may stand for one of its components. */
   readonly #isUpdate: boolean;
   #depth = 0;
@@ -110,7 +113,7 @@ export class ExpressScope {
     { isUpdate, namesCatalog, budget }: {
       readonly isUpdate: boolean;
       readonly namesCatalog: boolean;
-      readonly budget: CopyBudget;
+      readonly budget: ExpressBudget;
     },
   ) {
     this.#index = index;
@@ -127,6 +130,7 @@ export class ExpressScope {
       catalogId,
       // A scope without a root creates a surface when it names a catalog, and changes one otherwise.
       namesEveryCatalog: index.byId.size > 1 && (isUpdate || (this.#isUpdate && !namesCatalog)),
+      budget,
       evaluate: (expr, slot) => this.evaluate(expr, slot),
     };
   }
@@ -158,7 +162,7 @@ export class ExpressScope {
       else this.#valueOf(target, symbol, span);
     }
     for (const symbol of this.#symbols.values()) {
-      if (symbol.kind === 'value') this.#emitComponentsOf(symbol);
+      if (symbol.kind === 'value') this.#emitComponentsOf(symbol, symbol.expr.span);
     }
     return { components: this.#components, data };
   }
@@ -245,6 +249,7 @@ export class ExpressScope {
       state: 'new',
       size: 0,
       components: [],
+      holdsComponent: false,
     });
   }
 
@@ -258,6 +263,8 @@ export class ExpressScope {
   }
 
   #reserveId(id: string, span: ExpressSpan): void {
+    // The ID of a component without a name starts with the ID around it, which may be long.
+    this.#budget.write(id.length, span);
     if (!isValidUax31Identifier(id)) {
       throw new ExpressValidationError('The "id" of a component is not a valid UAX 31 name.', {
         code: 'A2UI_EXPRESS_INVALID_ID',
@@ -277,14 +284,17 @@ export class ExpressScope {
       });
     }
     const symbol = this.#symbols.get(name);
-    if (symbol?.kind === 'component') return symbol.id;
+    if (symbol?.kind === 'component') {
+      this.#budget.copy(symbol.id.length, span);
+      return symbol.id;
+    }
     if (symbol?.kind === 'value') {
       const value = this.#valueOf(name, symbol, span);
-      if (symbol.components.length > 0) {
+      if (symbol.holdsComponent) {
         if (slot === null) throw this.#misplacedComponent(`The value "${name}"`, span);
-        slot.deferred.push(() => this.#emitComponentsOf(symbol));
+        slot.deferred.push(() => this.#emitComponentsOf(symbol, span));
       }
-      this.#budget.spend(symbol.size, span);
+      this.#budget.copy(symbol.size, span);
       return structuredClone(value);
     }
     if (this.#isUpdate && slot?.schema?.kind === 'child') return name;
@@ -305,13 +315,17 @@ export class ExpressScope {
       symbol.state = 'running';
       symbol.value = this.evaluate(symbol.expr, { inlineId: name, deferred: symbol.components });
       symbol.size = sizeOfData(symbol.value);
+      symbol.holdsComponent = symbol.components.length > 0;
       symbol.state = 'done';
     }
     return symbol.value;
   }
 
-  #emitComponentsOf(symbol: ValueSymbol): void {
-    for (const emit of symbol.components.splice(0)) emit();
+  /** Emits the components of a value. A value that names another one leads to the next step. */
+  #emitComponentsOf(symbol: ValueSymbol, span: ExpressSpan): void {
+    this.#nest(span, () => {
+      for (const emit of symbol.components.splice(0)) emit();
+    });
   }
 
   #misplacedComponent(subject: string, span: ExpressSpan): ExpressValidationError {

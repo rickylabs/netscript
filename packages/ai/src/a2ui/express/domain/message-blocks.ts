@@ -113,16 +113,18 @@ export function groupMessages(
       if (ids.size < components.length) {
         throw unrepresentable('An update that names a component twice');
       }
-      scopeOf(surfaceId, (scope) =>
+      const target = scopeOf(surfaceId, (scope) =>
         (scope.isCreate || scope.data.length === 0) &&
-        !scope.components.some(({ id }) => ids.has(id))).components.push(...components);
+        !scope.components.some(({ id }) => ids.has(id)));
+      for (const component of components) target.components.push(component);
     } else if ('updateDataModel' in message) {
       const { surfaceId, path = '/', value = null } = message.updateDataModel;
       const pointer = path.startsWith('/') ? path : `/${path}`;
       const { isCreate, data } = scopeOf(surfaceId, () => true);
       // A new surface takes the result only, and a write to the root replaces what came before.
       if (isCreate && pointer === '/' && isRecord(value)) {
-        data.splice(0, data.length, ...splitDataModel(value));
+        data.length = 0;
+        for (const write of splitDataModel(value)) data.push(write);
       } else data.push({ path: pointer, value });
     } else if ('deleteSurface' in message) {
       const { surfaceId } = message.deleteSurface;

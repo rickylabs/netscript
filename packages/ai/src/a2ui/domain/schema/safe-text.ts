@@ -9,11 +9,27 @@
 
 import type { A2uiValidationIssue } from './primitives.ts';
 
-const SECRET_RE =
-  /(?:^|[\s=:,"'({\[])(?:sk-[A-Za-z0-9_-]{16,}|ghp_[A-Za-z0-9]{20,}|gho_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AKIA[0-9A-Z]{16}|xox[baprs]-[A-Za-z0-9-]{10,}|[Bb][Ee][Aa][Rr][Ee][Rr]\s+[A-Za-z0-9._~+/=-]{16,}|eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}|-----BEGIN [A-Z ]*PRIVATE KEY-----)/;
-// `/sk-slovakia-travel-guide` is an ordinary path, so `sk-` counts there only with a long key.
-const SECRET_IN_PATH_RE =
-  /\/(?:sk-[A-Za-z0-9_-]{0,64}[A-Za-z0-9]{20}|ghp_[A-Za-z0-9]{20}|gho_[A-Za-z0-9]{20}|github_pat_[A-Za-z0-9_]{20}|AKIA[0-9A-Z]{16}|xox[baprs]-[A-Za-z0-9-]{10}|eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10})/;
+const PRIVATE_KEY_RE = /-----BEGIN [A-Z ]*PRIVATE KEY-----/;
+/** Keys with a prefix that nothing else has. They count wherever a new word can start. */
+const SERVICE_KEY_RE =
+  /(?<![A-Za-z0-9_])(?:ghp_[A-Za-z0-9]{20}|gho_[A-Za-z0-9]{20}|github_pat_[A-Za-z0-9_]{20}|AKIA[0-9A-Z]{16}|xox[baprs]-[A-Za-z0-9-]{10})/;
+/** A signed token. A `-` belongs to its parts, so each part is read once. */
+const TOKEN_RE =
+  /(?<![A-Za-z0-9_-])eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10}/;
+const SHORT_PREFIX_RE =
+  /(?:^|[\s=:,"'({\[])(?:sk-[A-Za-z0-9_-]{16}|[Bb][Ee][Aa][Rr][Ee][Rr]\s+[A-Za-z0-9._~+/=-]{16})/;
+// `/sk-slovakia-travel-guide` is an ordinary path, so a short prefix needs a long key there.
+const LONG_KEY_RE =
+  /(?<![A-Za-z0-9_])(?:sk-[A-Za-z0-9_-]{0,64}|[Bb][Ee][Aa][Rr][Ee][Rr]\s+[A-Za-z0-9._~+/=-]{0,64})[A-Za-z0-9]{20}/;
+const SECRET_RES = [
+  PRIVATE_KEY_RE,
+  SERVICE_KEY_RE,
+  TOKEN_RE,
+  SHORT_PREFIX_RE,
+  LONG_KEY_RE,
+];
+/** A name shows less than a value, so a short prefix is enough after a tag, a `-` or a `/`. */
+const SECRET_NAME_RE = /(?<![A-Za-z0-9])sk-[A-Za-z0-9_-]{16}/;
 
 const NAME_RE = /^[@?]?[\p{XID_Start}_][\p{XID_Continue}-]{0,63}$/u;
 /** A run of characters that is too long for a name. */
@@ -22,12 +38,17 @@ const INDEX_RE = /^\d{1,6}$/;
 
 /** Tells whether a text holds a credential of a well-known shape. */
 export function looksLikeSecret(text: string): boolean {
-  return SECRET_RE.test(text) || SECRET_IN_PATH_RE.test(text);
+  return SECRET_RES.some((pattern) => pattern.test(text));
+}
+
+/** Tells whether a text that an error would repeat holds a credential. */
+export function namesSecret(text: string): boolean {
+  return SECRET_NAME_RE.test(text) || looksLikeSecret(text);
 }
 
 /** Returns a name as it is, or `…` when it could be a text or a secret. */
 export function safeName(name: string): string {
-  return NAME_RE.test(name) && !looksLikeSecret(name.replace(/^[@?]/, '')) ? name : '…';
+  return NAME_RE.test(name) && !namesSecret(name) ? name : '…';
 }
 
 /** Returns a JSON pointer with every segment that is no index and no {@link safeName} as `…`. */
@@ -39,8 +60,7 @@ export function safePointer(pointer: string): string {
 
 /** Replaces a text that holds a secret. The code and the position still say what is wrong. */
 export function safeMessage(message: string): string {
-  // A tag such as `<ui-text>`, or a mark such as `@`, would hide the start of a name.
-  return looksLikeSecret(message.replace(/<\/?(?:ui-)?|[/@?$]/g, ' '))
+  return namesSecret(message)
     ? 'The input is not valid. The details hold a text that looks like a secret.'
     : message.replace(LONG_NAME_RE, '…');
 }

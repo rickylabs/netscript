@@ -7,6 +7,7 @@
  * @module
  */
 
+import { namesSecret } from '../../domain/schema/safe-text.ts';
 import { decodeReferences } from './characters.ts';
 import { invalid, type SourcePosition, unreadable } from './errors.ts';
 import { isElementName } from './names.ts';
@@ -121,6 +122,15 @@ class MarkupReader {
     return text;
   }
 
+  /** Reads a name. Other code spells it differently, so a credential has to stop here. */
+  #readName(): string {
+    const start = this.#offset;
+    const name = this.#match(NAME_RE);
+    if (!namesSecret(name)) return name;
+    const problem = 'The name of an element or attribute looks like a secret.';
+    throw invalid('A2UI_SECRET', problem, this.#positionAt(start));
+  }
+
   /** Skips spaces and comments. Returns `false` at the end of the document. */
   #skipText(): boolean {
     for (;;) {
@@ -142,7 +152,7 @@ class MarkupReader {
   #readClosingTag(open: OpenElement[]): void {
     const start = this.#offset;
     this.#offset += 2;
-    const name = this.#match(NAME_RE);
+    const name = this.#readName();
     this.#match(SPACE_RE);
     this.#expectTagEnd(start);
     const expected = open.pop();
@@ -172,7 +182,7 @@ class MarkupReader {
   #readOpeningTag(): { readonly element: OpenElement; readonly isClosed: boolean } {
     const start = this.#offset;
     this.#offset++;
-    const name = this.#match(NAME_RE);
+    const name = this.#readName();
     // The document may also end inside the `<!--` of a comment.
     const isCommentStart = '<!--'.startsWith(this.#source.slice(start, start + 4));
     if (this.#offset >= this.#source.length || isCommentStart) {
@@ -223,7 +233,7 @@ class MarkupReader {
     for (;;) {
       const space = this.#match(SPACE_RE);
       const start = this.#offset;
-      const name = this.#match(NAME_RE);
+      const name = this.#readName();
       if (name === '') return attributes;
       if (space === '') {
         throw this.#error('ATTRIBUTE', 'A space has to stand before an attribute.', start);

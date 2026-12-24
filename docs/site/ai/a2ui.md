@@ -26,7 +26,9 @@ active catalog schemas before committing state:
 - **Atomic per message:** If any component, prop enum, topology edge, or secret check fails, zero
   partial state is committed and the previous surface snapshot stays intact.
 - **Batches:** `processBatch(messages)` applies several messages as one unit. When one of them is
-  invalid, none of them takes effect. A listener hears about each changed surface once.
+  invalid, none of them takes effect. All surfaces change before the first listener runs, and a
+  listener hears about each of them once. `onCallRendererFunction` and `onAgentFunctionResponse` see
+  the surfaces as they are at their place, so a later change in the same batch is announced again.
 - **Streaming-ready graph:** Supports delayed `root` arrival and forward child ID references across
   multiple `updateComponents` frames.
 - **RFC 6901 JSON Pointers & explicit `null` deletion:** Resolves escaped segments (`~0` for `~`,
@@ -220,8 +222,10 @@ holds the screens and the numbers.
   checks it, and then applies all of it or nothing.
 - **Limits:** A block has at most 262,144 characters. A longer one is rejected with
   `A2UI_BLOCK_TOO_LONG`, and the stream ignores the rest of the response. A message and a data model
-  nest at most 100 levels (`A2UI_TOO_DEEP`). The variables of an Express block may repeat ten times
-  the length of the block, and 10,000 characters more (`A2UI_EXPRESS_EXPANSION_EXCEEDED`).
+  nest at most 100 levels (`A2UI_TOO_DEEP`). An Express block may repeat ten times its length through
+  variables, IDs and checks, and its messages may be 100 times as long as the block, each with
+  10,000 characters more (`A2UI_EXPRESS_EXPANSION_EXCEEDED`). Its variables may build on each other
+  up to 256 levels deep (`A2UI_EXPRESS_DEPTH_EXCEEDED`).
 - **Errors:** A rejected block raises an `A2uiInferenceError` with a `code`, a `category` and, where
   the format has them, a line and a column. The message names the component and the rule. It never
   repeats a value, and it leaves out a name that reads like a text or a secret. With
@@ -402,7 +406,8 @@ console.log(messages.length, decompileToElemental(messages).startsWith("<body"))
 The parser is strict, because its input is model output. It throws an `A2uiElementalError` for an
 HTML element such as `<div>`, a `<script>` that is not `application/json` or has a `src`, an unknown
 attribute, and an element that is not closed. It executes nothing. A block has at most 2,000
-elements and 64 levels.
+elements and 64 levels, and its messages have the same limits for their size as those of Express
+(`A2UI_ELEMENTAL_EXPANSION_EXCEEDED`).
 
 ## Server-side TypeScript macros (`@netscript/ai/a2ui/macros`)
 

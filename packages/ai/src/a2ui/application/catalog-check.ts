@@ -9,7 +9,7 @@
 
 import { parseJsonPointer } from '../domain/json-pointer.ts';
 import type { AgentToRendererMessage, CallRendererFunctionMessage } from '../domain/messages.ts';
-import { assertSafeDataModelValue } from '../domain/schema/data-model.ts';
+import { assertSafeDataModelValue, writeToDataModel } from '../domain/schema/data-model.ts';
 import {
   isDeeperThan,
   isMessageTooDeep,
@@ -282,14 +282,44 @@ export function checkDataUpdate(
   return checkSafeData(nested, at, allowsSecrets);
 }
 
-/** Rejects a surface ID that a plain object cannot hold as a key. */
-function checkSurfaceId(message: AgentToRendererMessage): Violation | undefined {
-  const isReserved = Object.values(message).some((body) =>
-    isRecord(body) && typeof body.surfaceId === 'string' && isPrototypeKey(body.surfaceId)
-  );
-  return isReserved
-    ? violation('A2UI_FORBIDDEN_KEY', 'The ID of the surface', 'is a prototype key')
-    : undefined;
+const ID_KEYS = [['surfaceId', 'surface'], ['functionCallId', 'call']] as const;
+
+/** Rejects an ID that a plain object cannot hold as a key. */
+function checkIds(message: AgentToRendererMessage): Violation | undefined {
+  for (const body of Object.values(message)) {
+    if (!isRecord(body)) continue;
+    for (const [key, owner] of ID_KEYS) {
+      const id = body[key];
+      if (typeof id !== 'string' || !isPrototypeKey(id)) continue;
+      return violation('A2UI_FORBIDDEN_KEY', `The ID of the ${owner}`, 'is a prototype key');
+    }
+  }
+  return undefined;
+}
+
+type DataModel = Readonly<Record<string, unknown>>;
+
+/** The data models of some messages, as far as the messages themselves tell. */
+class KnownData {
+  readonly #models = new Map<string, DataModel>();
+  readonly #owned = new WeakSet<object>();
+
+  set(surfaceId: string, dataModel: DataModel = {}): void {
+    this.#models.set(surfaceId, dataModel);
+  }
+
+  /** Checks an update against what the messages before it wrote, and remembers it. */
+  update(surfaceId: string, path: string | undefined, value: unknown): Violation | undefined {
+    const dataModel = this.#models.get(surfaceId) ?? {};
+    const found = checkDataUpdate(path, value, { dataModel });
+    if (found) return found;
+    try {
+      this.set(surfaceId, writeToDataModel(dataModel, path, value, this.#owned));
+    } catch {
+      // The rest of the model decides whether the place exists, and only the store knows it.
+    }
+    return undefined;
+  }
 }
 
 /**
@@ -304,6 +334,7 @@ export function findCatalogViolation(
 ): A2uiCatalogViolation | undefined {
   const lookup = createCatalogLookup(catalogs);
   const created = new Map<string, string | undefined>();
+  const data = new KnownData();
   const catalogsOf = (surfaceId: string): readonly (string | undefined)[] => {
     if (created.has(surfaceId)) return [created.get(surfaceId)];
     const known = context.surfaceCatalogId?.(surfaceId);
@@ -311,7 +342,7 @@ export function findCatalogViolation(
   };
 
   for (const message of messages) {
-    let found: Violation | undefined = checkMessageDepth(message) ?? checkSurfaceId(message);
+    let found: Violation | undefined = checkMessageDepth(message) ?? checkIds(message);
     if (found) return found;
     if ('createSurface' in message) {
       const { surfaceId, catalogId, components, dataModel, metadata } = message.createSurface;
@@ -322,11 +353,15 @@ export function findCatalogViolation(
       found = checkSafeData(dataModel ?? {}, 'Data model') ??
         checkSafeData(metadata ?? {}, 'Surface metadata') ??
         checkComponents(components ?? [], [catalogId], lookup);
+      data.set(surfaceId, dataModel);
     } else if ('updateComponents' in message) {
       const { surfaceId, components } = message.updateComponents;
       found = checkComponents(components, catalogsOf(surfaceId), lookup);
     } else if ('updateDataModel' in message) {
-      found = checkDataUpdate(message.updateDataModel.path, message.updateDataModel.value);
+      const { surfaceId, path, value } = message.updateDataModel;
+      found = data.update(surfaceId, path, value);
+    } else if ('deleteSurface' in message) {
+      data.set(message.deleteSurface.surfaceId);
     } else if ('callRendererFunction' in message) {
       found = checkRendererCall(message.callRendererFunction, lookup);
     } else if ('agentFunctionResponse' in message) {

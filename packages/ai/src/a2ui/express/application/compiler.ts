@@ -11,11 +11,12 @@ import type { AgentToRendererMessage } from '../../domain/messages.ts';
 import { describeIssue } from '../../domain/schema/safe-text.ts';
 import { A2UI_PROTOCOL_VERSION, type A2uiCatalogDefinition } from '../../domain/types.ts';
 import { stripBlockTags } from '../../inference/domain/format.ts';
-import { CopyBudget } from '../domain/copy-budget.ts';
+import { SizeBudget } from '../../inference/domain/size-budget.ts';
 import { ExpressValidationError, ParseError } from '../domain/errors.ts';
 import { parseExpressProgram } from '../domain/parser.ts';
 import { lowerFunctionCall, takeNamedString } from './compiler-calls.ts';
 import { buildExpressCatalogIndex, type ExpressCatalogIndex } from './compiler-catalog.ts';
+import type { ExpressBudget } from './compiler-context.ts';
 import { compileSurfaceUnit, openExpressScope, type OpenScope } from './compiler-emit.ts';
 import { type CallUnit, splitExpressUnits, type SurfaceUnit } from '../domain/program-units.ts';
 
@@ -62,11 +63,11 @@ function compileUnits(
   source: string,
   index: ExpressCatalogIndex,
   options: CompileExpressOptions,
+  budget: ExpressBudget,
 ): readonly AgentToRendererMessage[] {
   const units = splitExpressUnits(parseExpressProgram(stripBlockTags(source)));
   const prefix = options.functionCallIdPrefix ?? 'fc';
   const scopes = new Map<SurfaceUnit, OpenScope>();
-  const budget = new CopyBudget(source.length);
   const scopeOf = (unit: SurfaceUnit): OpenScope => {
     const open = scopes.get(unit) ??
       openExpressScope(unit, index, options.defaultSurfaceId ?? 'default', budget);
@@ -105,12 +106,18 @@ export function compileExpress(
   options: CompileExpressOptions = {},
 ): readonly AgentToRendererMessage[] {
   const index = buildExpressCatalogIndex(catalogs, options.defaultCatalogId);
-  const messages = compileUnits(source, index, options);
+  const budget: ExpressBudget = new SizeBudget(
+    source.length,
+    (message, span) =>
+      new ExpressValidationError(message, { code: 'A2UI_EXPRESS_EXPANSION_EXCEEDED', ...span }),
+  );
+  const messages = compileUnits(source, index, options, budget);
   if (messages.length === 0) {
     throw new ParseError('The block has no components, no data and no calls.', {
       code: 'A2UI_EXPRESS_EMPTY_BLOCK',
     });
   }
+  budget.assertFits(messages);
   for (const message of messages) {
     const parsed = parseAgentToRendererMessage(message);
     if (!parsed.ok) {

@@ -9,10 +9,9 @@ import { writeToDataModel } from '../../domain/schema/data-model.ts';
 import { isRecord } from '../../domain/schema/guards.ts';
 import { A2UI_PROTOCOL_VERSION } from '../../domain/types.ts';
 import type { ExpressCallArgNode, ExpressCallNode } from '../domain/ast.ts';
-import type { CopyBudget } from '../domain/copy-budget.ts';
 import { ExpressCatalogError, ExpressValidationError, ParseError } from '../domain/errors.ts';
 import type { ExpressCatalogIndex } from './compiler-catalog.ts';
-import { assertNotAssigned } from './compiler-context.ts';
+import { assertNotAssigned, type ExpressBudget } from './compiler-context.ts';
 import { type CompiledDataWrite, ExpressScope } from './compiler-scope.ts';
 import type { SurfaceUnit } from '../domain/program-units.ts';
 
@@ -121,7 +120,7 @@ export function openExpressScope(
   unit: SurfaceUnit,
   index: ExpressCatalogIndex,
   defaultSurfaceId: string,
-  budget: CopyBudget,
+  budget: ExpressBudget,
 ): OpenScope {
   const header = readSurfaceHeader(unit.header, index, defaultSurfaceId);
   const scope = new ExpressScope(

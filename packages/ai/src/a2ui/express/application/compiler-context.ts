@@ -5,6 +5,7 @@
  */
 
 import { isRecord } from '../../domain/schema/guards.ts';
+import type { SizeBudget } from '../../inference/domain/size-budget.ts';
 import type { ExpressExpressionNode, ExpressSpan } from '../domain/ast.ts';
 import { ExpressValidationError } from '../domain/errors.ts';
 import type { ExpressCatalogIndex } from './compiler-catalog.ts';
@@ -22,6 +23,9 @@ export interface InlineSlot {
   readonly deferred: Array<() => void>;
 }
 
+/** Limits what the block may repeat. */
+export type ExpressBudget = SizeBudget<ExpressSpan>;
+
 /** Evaluates an expression. `null` as the slot means that no component may stand there. */
 export type ExpressEvaluator = (expr: ExpressExpressionNode, slot: InlineSlot | null) => unknown;
 
@@ -37,6 +41,7 @@ export interface LoweringContext {
    * catalogs are active.
    */
   readonly namesEveryCatalog: boolean;
+  readonly budget: ExpressBudget;
   readonly evaluate: ExpressEvaluator;
 }
 

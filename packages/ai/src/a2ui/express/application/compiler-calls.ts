@@ -10,6 +10,7 @@ import {
   SYSTEM_FUNCTIONS,
 } from '../../application/catalog-values.ts';
 import type { A2uiFunctionCall, A2uiFunctionSchema } from '../../domain/types.ts';
+import { sizeOfData } from '../../inference/domain/size-budget.ts';
 import type {
   ExpressCallArgNode,
   ExpressCallNode,
@@ -223,6 +224,7 @@ export function lowerCheckRule(
     catalog.rest[0]?.value.kind === 'path';
   const takesComponentValue = known?.has('value') === true && componentValue !== undefined &&
     !names.has('value') && !startsWithPath;
+  if (takesComponentValue) context.budget.copy(sizeOfData(componentValue), check.span);
   const positions = takesComponentValue ? order.filter((name) => name !== 'value') : order;
   const { value: message, rest } = takeCheckMessage(
     catalog.rest,

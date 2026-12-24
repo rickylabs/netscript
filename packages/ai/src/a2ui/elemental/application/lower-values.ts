@@ -11,6 +11,7 @@ import {
 } from '../../application/catalog-values.ts';
 import type { A2uiFunctionCall } from '../../domain/types.ts';
 import { safeName } from '../../domain/schema/safe-text.ts';
+import { type SizeBudget, sizeOfData } from '../../inference/domain/size-budget.ts';
 import { invalid, type SourcePosition } from '../domain/errors.ts';
 import type { Expression, ExpressionArgument } from '../domain/expression.ts';
 import {
@@ -34,6 +35,8 @@ export interface LowerContext {
    * catalogs are active.
    */
   readonly namesEveryCatalog: boolean;
+  /** Limits what the document may repeat. */
+  readonly budget: SizeBudget<SourcePosition>;
 }
 
 type CallExpression = Extract<Expression, { readonly kind: 'call' }>;
@@ -228,6 +231,7 @@ function lowerCheck(
     : rest[0]?.value.kind === 'path';
   const takesValue = declared?.has('value') === true && componentValue !== undefined &&
     !isValueGiven;
+  if (takesValue) context.budget.copy(sizeOfData(componentValue), position);
   const order = argumentOrder(entry).filter((name) => !takesValue || name !== 'value');
   const args = assignArguments(rest, order, `The check "${call.name}"`, position);
   return {

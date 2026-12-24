@@ -205,6 +205,7 @@ export function parseFunctionResponse(
       error: { code: value.error.code, message: value.error.message },
     };
   }
+  checkNoForbiddenKeysDeep(value.value, [...basePath, 'value'], issues);
   if (issues.length > 0 || !isNonEmptyString(value.functionCallId)) return undefined;
   return { functionCallId: value.functionCallId, value: value.value };
 }
