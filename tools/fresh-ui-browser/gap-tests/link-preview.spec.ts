@@ -354,6 +354,8 @@ test(
     expect(await code.locator('code').innerText()).toBe(
       'const order = await orders.create({\n  lines: 2,\n});',
     );
+    // A screen reader reads the title and no line of code.
+    await expect(page.locator('#create')).toHaveAccessibleDescription('Orders Create');
     await pointAt(page.locator('#late'));
     await expect(text(page)).toHaveText(
       /^A parcel that has not moved .{250,400}\w…$/,
@@ -1041,10 +1043,14 @@ async function writeText(page: Page, width: number, indent: number): Promise<Loc
 
 test('link-preview/starts-where-the-next-line-starts', async ({ page }, info) => {
   await open(page, info);
-  const { height } = page.viewportSize()!;
+  const { width, height } = page.viewportSize()!;
   const link = page.locator('#order');
   const plain = await placeOf(page, link);
   isAt(plain.card.top, plain.lines[0].bottom + 1);
+  // Another size of the window can be another place for everything.
+  await page.setViewportSize({ width, height: height - 10 });
+  await isClosed(page);
+  await page.setViewportSize({ width, height });
   await page.locator('#first').evaluate((it) => it.style.lineHeight = '40px');
   const usual = await placeOf(page, link);
   expect(usual.lines[0].bottom - usual.lines[0].top).toBeCloseTo(40, 0);
@@ -1086,10 +1092,6 @@ test('link-preview/starts-where-the-next-line-starts', async ({ page }, info) =>
     document.documentElement.style.scrollPaddingTop = `${top}px`;
   }, height - 150);
   isAt((await placeOf(page, link, 1)).card.bottom, height - 9);
-
-  // Another size of the window is another place for everything.
-  await page.setViewportSize({ width: page.viewportSize()!.width, height: height - 10 });
-  await isClosed(page);
 });
 
 test('link-preview/its-text-starts-under-the-word', async ({ page }, info) => {
