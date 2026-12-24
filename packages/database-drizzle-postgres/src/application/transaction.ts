@@ -77,6 +77,7 @@ export function unwrapPostgresDrizzle<TDriverDb = unknown>(
     txDepth: tx.depth,
     signal: tx.signal,
     hooks: rt.hooks,
+    telemetry: rt.telemetry,
     operationName: options?.operationName ?? active.operationName ?? rt.defaultOperation,
     assertActive: () => rt.scope.assertActive(tx, active.client.rawConnection, space.id),
     runNested: <T>(nestedWork: () => Promise<T>): Promise<T> =>
