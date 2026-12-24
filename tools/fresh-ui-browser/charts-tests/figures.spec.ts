@@ -493,6 +493,37 @@ test('a flow keeps its words whole on a small phone and never scrolls', async ({
   }
 });
 
+test('a tile of a map shows a text whole or not at all', async ({ page }) => {
+  for (const [name, title] of [['many figures', 'Twelve'], ['share', 'Members by source']]) {
+    await openCharts(page, { page: name });
+    const map = chart(page, `${title}, map`);
+    for (const width of [320, 390, 768, 1280]) {
+      await page.setViewportSize({ width, height: 900 });
+      await expect(map).toBeVisible();
+      const tiles = await map.evaluate((figure) =>
+        [...figure.querySelectorAll('[data-part=part]')].map((tile) => {
+          const height = (text: Element | null) => text ? text.getBoundingClientRect().height : 0;
+          const [label, part] = [
+            tile.querySelector(':scope > b'),
+            tile.querySelector(':scope > em'),
+          ];
+          return { tile: height(tile), name: height(label), number: height(part) };
+        })
+      );
+      // A line of a tile is 20 px high, and a tall tile has two lines for its name.
+      for (const { tile, name, number } of tiles) {
+        expect({ width, tile, name, number }).toEqual({
+          width,
+          tile,
+          name: tile < 28 ? 0 : tile < 80 ? 20 : 40,
+          number: tile < 56 ? 0 : 20,
+        });
+      }
+      expect(tiles.some(({ number }) => number === 20)).toBe(true);
+    }
+  }
+});
+
 test('toggling timeZone on Days keeps hook order stable across renders', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
