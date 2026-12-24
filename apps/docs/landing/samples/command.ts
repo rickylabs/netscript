@@ -2,13 +2,13 @@
 import { defineCommand, jsonCodec } from '@netscript/service/commands';
 import { defineDbSpace } from '@netscript/database-drizzle';
 import { defineAppDatabase, fromAspire, postgres } from '@netscript/database-drizzle-postgres';
-import { pgTable, text, uuid } from 'drizzle-orm/pg-core';
+import { pgSchema, text, uuid } from 'drizzle-orm/pg-core';
 import { z } from 'zod';
 
 const Invitation = z.object({ id: z.uuid(), email: z.email() });
 type Invitation = z.infer<typeof Invitation>;
 type Invite = { email: string };
-const invitations = pgTable('invitations', {
+const invitations = pgSchema('app').table('invitations', {
   id: uuid().defaultRandom().primaryKey(),
   email: text().notNull(),
 });

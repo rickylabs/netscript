@@ -822,6 +822,25 @@ test('a tool call waits for an approval, and the finder searches the exports', a
   }
 });
 
+test('the trace shows the statement of a query, and a button shows every span', async ({ page }) => {
+  const trace = await openChapter(page, 'trace');
+  const query = trace.locator('details:has(> .trace__span)', { hasText: 'INSERT invitations' });
+  await expect(query.locator('.trace__detail')).toBeHidden();
+  await query.locator('summary').click();
+  await expect(query.locator('.trace__detail')).toContainText('insert into "app"."invitations"');
+  await expect(query.locator('.c-keyword').first()).toHaveText(/^insert into/);
+
+  const spans = trace.locator('.trace__process > summary, .trace__span').filter({ visible: true });
+  const main = await spans.count();
+  const button = trace.getByRole('button', { name: /^Show all \d+ spans$/ });
+  const all = Number((await button.textContent())!.match(/\d+/)![0]);
+  expect(main).toBeLessThan(all);
+  await button.click();
+  await expect(spans).toHaveCount(all);
+  await trace.getByRole('button', { name: 'Show the main spans' }).click();
+  expect(await spans.count()).toBeLessThan(all);
+});
+
 test('a target shows its commands', async ({ page }) => {
   const deploy = await openChapter(page, 'deploy');
   const command = deploy.locator('.field code').first();
