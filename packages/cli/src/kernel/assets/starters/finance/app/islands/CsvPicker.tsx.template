@@ -32,10 +32,17 @@ const cellsOf = (line: string): readonly string[] =>
   );
 
 /** A value of the file. The mark says that the service will not take it. */
-function Value({ text, wrong }: { readonly text?: string; readonly wrong: boolean }) {
+function Value(
+  { name, text, wrong }: {
+    readonly name: string;
+    readonly text?: string;
+    readonly wrong: boolean;
+  },
+) {
   if (!wrong) return <>{text || 'Empty'}</>;
   return (
     <span class='finance-wrong'>
+      <code class='finance-narrow'>{name}</code>
       <Icon name='circle-alert' />
       <span class='finance-hidden'>To correct:</span>
       {text || 'Empty'}
@@ -151,12 +158,11 @@ export default function CsvPicker({ kinds, maxBytes }: CsvPickerProps) {
                 align: name === 'amount' ? 'end' as const : undefined,
                 cell: (row: readonly string[]) => (
                   <>
-                    <Value text={row[names.indexOf(name)]} wrong={wrong(row, name)} />
+                    <Value name={name} text={row[names.indexOf(name)]} wrong={wrong(row, name)} />
                     {index === 1 && kind.columns.slice(2, -2).filter((other) => wrong(row, other))
                       .map((other) => (
                         <small key={other} class='finance-narrow'>
-                          <code>{other}</code>
-                          <Value text={row[names.indexOf(other)]} wrong />
+                          <Value name={other} text={row[names.indexOf(other)]} wrong />
                         </small>
                       ))}
                   </>
@@ -172,7 +178,7 @@ export default function CsvPicker({ kinds, maxBytes }: CsvPickerProps) {
                   ? '1 row has a value to correct'
                   : `1 row has ${mistakes[0]} values to correct`}
               >
-                <ul class='finance-rules'>
+                <ul class='finance-problems'>
                   {broken.map((name) => (
                     <li key={name}>
                       <code>{name}</code> {kind.rules[name]?.text}

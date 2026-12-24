@@ -114,7 +114,12 @@ type InvoiceSpec = readonly [
   cents: number,
   ageDays: number,
   paidAfterDays: number | null,
-  special?: { readonly status?: 'draft' | 'void' | 'issued'; readonly paidCents?: number },
+  special?: {
+    readonly status?: 'draft' | 'void' | 'issued';
+    readonly paidCents?: number;
+    readonly taxCents?: number;
+    readonly hours?: number;
+  },
 ];
 
 /** Six months of invoices, the oldest first. */
@@ -150,7 +155,7 @@ const INVOICES: readonly InvoiceSpec[] = [
   ['linden', 615_000, 21, 9],
   ['kestrel', 112_000, 18, 6],
   ['beacon', 318_000, 15, 8],
-  ['harbor', 195_000, 11, 5, { status: 'issued', paidCents: 50_000 }],
+  ['harbor', 195_000, 11, 5, { status: 'issued', paidCents: 50_000, taxCents: 7_500, hours: 3 }],
   ['summit', 268_000, 8, null],
   ['cedar', 340_000, 5, null],
   ['linden', 236_500, 3, null],
@@ -161,7 +166,7 @@ const INVOICES: readonly InvoiceSpec[] = [
 
 type SeedUserKey = typeof SEED_USERS[number]['key'];
 
-/** Title, category, merchant, amount in cents, status, submitter, decider, and age in days. */
+/** Title, category, merchant, amount in cents, status, submitter, decider, age in days, and a note. */
 type ExpenseSpec = readonly [
   title: string,
   category: string,
@@ -171,6 +176,7 @@ type ExpenseSpec = readonly [
   submitter: SeedUserKey,
   decider: SeedUserKey | null,
   ageDays: number,
+  note?: string,
 ];
 
 const EXPENSES: readonly ExpenseSpec[] = [
@@ -185,22 +191,27 @@ const EXPENSES: readonly ExpenseSpec[] = [
   ['Job listing', 'Marketing', 'Openings Board', 38_000, 'paid', 'clerk', 'approver', 37],
   ['Cloud hosting', 'Infrastructure', 'Nordic Compute', 124_000, 'paid', 'clerk', 'controller', 22],
   ['Office supplies', 'Office', 'Bellevue Paper', 18_650, 'paid', 'clerk', 'approver', 18],
-  ['Conference booth upgrade', 'Marketing', 'Expo Hall Zurich', 210_000, 'rejected', 'clerk', 'owner', 14],
+  ['Conference booth upgrade', 'Marketing', 'Expo Hall Zurich', 210_000, 'rejected', 'clerk', 'owner', 14, 'A corner booth for the spring fair.'],
   ['Security training', 'Software', 'Fieldnote Academy', 56_000, 'approved', 'clerk', 'controller', 11],
   ['Customer workshop travel', 'Travel', 'Alpine Rail', 48_500, 'approved', 'clerk', 'approver', 9],
   ['Accounting software renewal', 'Software', 'ClearLedger Tools', 89_000, 'awaiting_approval', 'clerk', null, 3],
-  ['Quarterly compliance review', 'Legal', 'Helvetia Counsel', 165_000, 'awaiting_approval', 'owner', null, 2],
-  ['Client dinner', 'Travel', 'Restaurant Kreis', 27_450, 'awaiting_approval', 'approver', null, 1],
+  ['Quarterly compliance review', 'Legal', 'Helvetia Counsel', 165_000, 'awaiting_approval', 'owner', null, 2, 'Due before the audit in January.'],
+  ['Client dinner', 'Travel', 'Restaurant Kreis', 27_450, 'awaiting_approval', 'approver', null, 1, 'Four people from Harbor Studio.'],
 ];
 
 function utcDayOffset(now: Date, offsetDays: number): string {
   return new Date(now.getTime() + offsetDays * DAY_MS).toISOString().slice(0, 10);
 }
 
-/** A moment between 8 and 17 o'clock on an earlier day. Another order gives another time. */
+/** A moment between 8 and 17 o'clock on an earlier day. The day and the order change the time. */
 function officeTime(now: Date, daysAgo: number, order: number): Date {
   const moment = new Date(now.getTime() - daysAgo * DAY_MS);
-  moment.setUTCHours(8 + (order * 5) % 9, (order * 37) % 60, (order * 13) % 60, 0);
+  moment.setUTCHours(
+    8 + (order * 5 + daysAgo) % 9,
+    (order * 37 + daysAgo * 11) % 60,
+    (order * 13 + daysAgo * 17) % 60,
+    0,
+  );
   return moment;
 }
 
@@ -459,6 +470,7 @@ export async function runSeed(options: SeedRunOptions = {}): Promise<SeedRunResu
           // The drafts came from one file, see below.
           const createdAt = status === 'draft' ? importedAt : officeTime(now, ageDays, index);
           const paidCents = status === 'paid' ? cents : special?.paidCents ?? 0;
+          const taxCents = special?.taxCents ?? 0;
           const [invoice] = await d.insert(appSchema.invoices)
             .values({
               number,
@@ -466,8 +478,8 @@ export async function runSeed(options: SeedRunOptions = {}): Promise<SeedRunResu
               customerEmail,
               currency: 'USD',
               status,
-              subtotalCents: cents,
-              taxCents: 0,
+              subtotalCents: cents - taxCents,
+              taxCents,
               totalCents: cents,
               paidCents,
               issuedAt: status === 'draft' ? null : createdAt,
@@ -479,8 +491,8 @@ export async function runSeed(options: SeedRunOptions = {}): Promise<SeedRunResu
             })
             .returning();
           seededInvoices.set(index, { id: invoice!.id, number });
-          const hours = cents >= ADVISORY_HOUR_CENTS * 20 ? 8 : 0;
-          const retainerCents = cents - hours * ADVISORY_HOUR_CENTS;
+          const hours = special?.hours ?? (cents >= ADVISORY_HOUR_CENTS * 20 ? 8 : 0);
+          const retainerCents = cents - taxCents - hours * ADVISORY_HOUR_CENTS;
           await d.insert(appSchema.invoiceLines).values([
             {
               invoiceId: invoice!.id,
@@ -555,7 +567,8 @@ export async function runSeed(options: SeedRunOptions = {}): Promise<SeedRunResu
         }
 
         for (const [index, spec] of EXPENSES.entries()) {
-          const [title, category, merchant, cents, status, submitter, decider, ageDays] = spec;
+          const [title, category, merchant, cents, status, submitter, decider, ageDays, note] =
+            spec;
           const createdAt = officeTime(now, ageDays, index + 3);
           const decidedAt = decider ? officeTime(now, ageDays - 1, index + 5) : null;
           const decisionNote = status === 'rejected'
@@ -572,7 +585,7 @@ export async function runSeed(options: SeedRunOptions = {}): Promise<SeedRunResu
               currency: 'USD',
               status,
               incurredOn: utcDayOffset(now, -ageDays),
-              notes: null,
+              notes: note ?? null,
               submittedById: userIds.get(submitter)!,
               decidedById: decider ? userIds.get(decider)! : null,
               decidedAt,
@@ -678,13 +691,13 @@ export async function runSeed(options: SeedRunOptions = {}): Promise<SeedRunResu
             line: `INV-${year}-1101,Orchard Foods,accounts.orchard.example,USD,${
               utcDayOffset(now, PAYMENT_TERM_DAYS - 1)
             },Quarterly review,1200.00`,
-            error: 'customer_email must be a valid email',
+            error: 'customer_email must be a valid email address',
           },
           {
             invoiceId: null,
             line: `INV-${year}-1102,Orchard Foods,,USD,31/01,Broken line,-50.00`,
-            error: 'customer_email must be a valid email; due_date must be YYYY-MM-DD; ' +
-              'amount must be a positive decimal number',
+            error: 'customer_email must be a valid email address; due_date must be YYYY-MM-DD; ' +
+              'amount must be a number above 0, such as 25.00',
           },
         ];
         const importedCount = importLines.filter(({ error }) => error === null).length;

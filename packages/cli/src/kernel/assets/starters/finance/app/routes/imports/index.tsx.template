@@ -34,9 +34,12 @@ import { PermissionDenied } from '../../(_components)/permission-denied.tsx';
 const MAX_BYTES = 512 * 1024;
 
 /** The texts are the ones of the service, which checks every value again. */
-const EMAIL = { form: '^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$', text: 'must be a valid email' };
+const EMAIL = { form: '^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$', text: 'must be a valid email address' };
 const DATE = { form: '^\\d{4}-\\d{2}-\\d{2}$', text: 'must be YYYY-MM-DD' };
-const AMOUNT = { form: '^\\d+(\\.\\d{1,2})?$', text: 'must be a positive decimal number' };
+const AMOUNT = {
+  form: '^(?!0+(\\.0+)?$)\\d+(\\.\\d{1,2})?$',
+  text: 'must be a number above 0, such as 25.00',
+};
 
 /** The columns that the service reads. Every sample has one good row and one with errors. */
 const CSV_KINDS: Readonly<Record<ImportKind, CsvKind>> = {
@@ -117,6 +120,7 @@ function ExportRow(
   const action = job?.status === 'completed' ? 'Export again' : 'Export';
   return (
     <Item
+      class='finance-export'
       title={EXPORT_TEXT[kind]}
       description={state}
       actions={

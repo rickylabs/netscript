@@ -1,5 +1,8 @@
 /** Pure RFC-4180 CSV parser, finance row validators, and formula-safe CSV writer. */
-import { EmailSchema, type ImportKind } from '../../../../contracts/versions/v1/finance.contract.ts';
+import {
+  EmailSchema,
+  type ImportKind,
+} from '../../../../contracts/versions/v1/finance.contract.ts';
 import { parseAmountToCents } from './money.ts';
 
 export const MAX_IMPORT_BYTES = 512 * 1024;
@@ -147,13 +150,13 @@ export function validateImportRow(
     if (!customerName || customerName.length > 160 || customerName.includes('\0')) {
       problems.push('customer_name is required (max 160 characters)');
     }
-    if (!emailRes.success) problems.push('customer_email must be a valid email');
+    if (!emailRes.success) problems.push('customer_email must be a valid email address');
     if (!CURRENCY.test(currency)) problems.push('currency must be a 3-letter ISO code');
     if (!isRealIsoDate(dueDate)) problems.push('due_date must be YYYY-MM-DD');
     if (description.length > 200 || description.includes('\0')) {
       problems.push('description must be at most 200 characters');
     }
-    if (amountCents === null) problems.push('amount must be a positive decimal number');
+    if (amountCents === null) problems.push('amount must be a number above 0, such as 25.00');
     if (problems.length > 0) {
       return { valid: false, errorMessage: problems.join('; ') };
     }
@@ -190,7 +193,7 @@ export function validateImportRow(
   }
   if (!CURRENCY.test(currency)) problems.push('currency must be a 3-letter ISO code');
   if (!isRealIsoDate(incurredOn)) problems.push('incurred_on must be YYYY-MM-DD');
-  if (amountCents === null) problems.push('amount must be a positive decimal number');
+  if (amountCents === null) problems.push('amount must be a number above 0, such as 25.00');
   if (problems.length > 0) {
     return { valid: false, errorMessage: problems.join('; ') };
   }

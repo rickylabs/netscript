@@ -812,7 +812,7 @@ p.finance-quiet,
 }
 .finance-print > header {
   display: flex;
-  align-items: end;
+  align-items: last baseline;
   justify-content: space-between;
   gap: var(--ns-space-8);
   padding-block-end: var(--ns-space-4);
@@ -843,7 +843,9 @@ p.finance-quiet,
 }
 .finance-print > header + dl {
   display: grid;
-  grid-template-columns: 2fr repeat(3, 1fr);
+  grid-template-columns: 2fr;
+  grid-auto-columns: 1fr;
+  grid-auto-flow: column;
   gap: var(--ns-space-6);
 }
 .finance-print > header + dl dt {
@@ -862,6 +864,9 @@ p.finance-quiet,
 }
 .finance-print th {
   border-block-end: 1px solid CanvasText;
+}
+.finance-print :is(tr, .finance-total) {
+  break-inside: avoid;
 }
 .finance-print tbody tr:last-child td {
   border-block-end: 1px solid var(--ns-border-subtle);
@@ -1082,6 +1087,10 @@ p.finance-quiet,
 .finance-exports > [data-scope='item'] {
   flex: 1;
 }
+/* The buttons take their own line where the date has no room beside them. */
+.finance-export [data-part='content'] {
+  flex-basis: 11rem;
+}
 /* The rows of a chosen file need more height. The exports keep theirs. */
 .finance-bento:has(.finance-first) > :has(> .finance-exports) {
   align-self: start;
@@ -1138,8 +1147,9 @@ p.finance-quiet,
 .finance-first code {
   font-family: var(--ns-font-data, var(--ns-font-mono));
 }
-.finance-first small code {
-  margin-inline-end: var(--ns-space-2);
+.finance-wrong code {
+  color: var(--ns-muted-fg);
+  font-weight: 400;
 }
 /* A value that the service will not take, with a sign beside the color. */
 .finance-wrong {
@@ -1168,7 +1178,7 @@ p.finance-quiet,
 .finance-problems {
   display: grid;
   gap: var(--ns-space-1);
-  margin: 0;
+  margin: 0 0 var(--ns-space-2);
   padding: 0;
   list-style: none;
 }
@@ -1562,7 +1572,9 @@ p.finance-quiet,
   .ns-dashboard:has(.finance-print) {
     display: block;
     background: Canvas;
-    color-scheme: light;
+    /* The theme sets the dark scheme with a longer selector, and paper has none. */
+    color-scheme: light !important;
+    transition: none;
   }
   .ns-dashboard:has(.finance-print) :is(.ns-dashboard__sidebar, .ns-dashboard__topbar),
   .finance-page:has(> .finance-print) > :not(.finance-print) {

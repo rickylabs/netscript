@@ -14,7 +14,8 @@
   font: var(--ns-text-body)/1.375 var(--ns-font-sans);
   padding-inline: var(--ns-input-pad-start, var(--ns-space-4)) var(--ns-input-pad-end,
     var(--ns-space-4));
-  &::placeholder {
+  &::placeholder,
+  &.ns-select:required:invalid {
     color: var(--ns-tactile-text-muted);
   }
   &:focus {

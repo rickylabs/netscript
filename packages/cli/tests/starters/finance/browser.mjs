@@ -241,7 +241,9 @@ try {
           text: invoice?.checkVisibility() ? invoice.innerText : '',
           seen,
           dark: channels(getComputedStyle(invoice ?? document.body).color).every((c) => c === 0),
-          light: channels(getComputedStyle(document.body).backgroundColor).every((c) => c === 255),
+          light: [document.documentElement, document.body].every((element) =>
+            channels(getComputedStyle(element).backgroundColor).every((c) => c === 255)
+          ),
         };
       });
       const missing = ['Invoice', 'INV-', 'Billed to', 'Total', 'Amount due']

@@ -16,7 +16,9 @@ export function InvoicePrint(
   },
 ) {
   const money = (cents: number) => formatMoney(cents, invoice.currency, locale);
-  const due = invoice.status === 'void' ? 0 : invoice.totalCents - invoice.paidCents;
+  // Nobody pays a void invoice, so it names no due date and no terms.
+  const isVoid = invoice.status === 'void';
+  const due = isVoid ? 0 : invoice.totalCents - invoice.paidCents;
   return (
     <article class='finance-print'>
       <header>
@@ -38,10 +40,12 @@ export function InvoicePrint(
           <dt>Issued</dt>
           <dd>{invoice.issuedAt ? dateText(invoice.issuedAt, locale) : 'Not issued yet'}</dd>
         </div>
-        <div>
-          <dt>Due</dt>
-          <dd>{dateText(invoice.dueDate, locale)}</dd>
-        </div>
+        {!isVoid && (
+          <div>
+            <dt>Due</dt>
+            <dd>{dateText(invoice.dueDate, locale)}</dd>
+          </div>
+        )}
         <div>
           <dt>Amount due</dt>
           <dd>
@@ -104,7 +108,7 @@ export function InvoicePrint(
           </div>
         )}
       </dl>
-      {invoice.notes && <p>{invoice.notes}</p>}
+      {invoice.notes && !isVoid && <p>{invoice.notes}</p>}
     </article>
   );
 }

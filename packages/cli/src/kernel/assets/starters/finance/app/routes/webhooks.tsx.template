@@ -322,8 +322,8 @@ function Deliveries({ deliveries, canManage, url, locale }: WebhooksProps) {
             ? [{
               key: 'again',
               compact: 'end' as const,
-              label: 'Retry',
-              header: <span class='finance-hidden'>Retry</span>,
+              label: 'Send',
+              header: <span class='finance-hidden'>Send</span>,
               align: 'end' as const,
               cell: (delivery: WebhookDelivery) =>
                 (delivery.status === 'failed' || delivery.status === 'pending') && (
@@ -331,7 +331,7 @@ function Deliveries({ deliveries, canManage, url, locale }: WebhooksProps) {
                     action='retry-delivery'
                     name='deliveryId'
                     id={delivery.id}
-                    label='Retry'
+                    label={delivery.attempts === 0 ? 'Send now' : 'Retry'}
                   />
                 ),
             }]
