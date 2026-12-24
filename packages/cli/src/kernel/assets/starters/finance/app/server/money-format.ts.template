@@ -2,6 +2,9 @@
 import type { BadgeVariant } from '@app/components/ui/mod.ts';
 import type { FinancePermission } from '../../../contracts/versions/v1/finance.contract.ts';
 
+/** The minus sign, as wide as a plus sign. A hyphen is shorter and hangs lower. */
+const MINUS = '−';
+
 export function formatMoney(cents: number, currency = 'USD', locale = 'en'): string {
   try {
     return new Intl.NumberFormat(locale, {
@@ -9,10 +12,31 @@ export function formatMoney(cents: number, currency = 'USD', locale = 'en'): str
       currency,
       minimumFractionDigits: 2,
       maximumFractionDigits: 2,
-    }).format(cents / 100);
+    }).format(cents / 100).replace('-', MINUS);
   } catch {
     return `${currency} ${(cents / 100).toFixed(2)}`;
   }
+}
+
+/** An amount in two pieces, so a page can show the fraction quieter than the whole number. */
+export function moneyPieces(
+  cents: number,
+  currency: string,
+  locale?: string,
+  /** Shows plus or minus, for money that comes in or goes out. */
+  sign = false,
+): { readonly whole: string; readonly fraction: string } {
+  const parts = new Intl.NumberFormat(locale, {
+    style: 'currency',
+    currency,
+    signDisplay: sign ? 'exceptZero' : 'auto',
+  }).formatToParts(cents / 100);
+  const split = parts.findIndex(({ type }) => type === 'decimal');
+  const text = (list: typeof parts) =>
+    list.map(({ type, value }) => type === 'minusSign' ? MINUS : value).join('');
+  return split < 0
+    ? { whole: text(parts), fraction: '' }
+    : { whole: text(parts.slice(0, split)), fraction: text(parts.slice(split)) };
 }
 
 /** The currencies that a form offers. The service accepts every code of three letters. */

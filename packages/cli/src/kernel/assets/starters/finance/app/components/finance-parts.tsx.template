@@ -2,7 +2,7 @@
 import { Icon } from '@netscript/fresh-ui/primitives';
 import { Avatar } from '@app/components/ui/avatar.tsx';
 import { Alert, Badge, Button, Card, EmptyState } from '@app/components/ui/mod.ts';
-import { statusLabel, statusVariant } from '@app/lib/money-format.ts';
+import { moneyPieces, statusLabel, statusVariant } from '@app/lib/money-format.ts';
 import type { Renderable } from '@app/lib/public-types.ts';
 
 /** An amount in cents. The fraction is quiet, so the eye finds the whole number first. */
@@ -16,21 +16,11 @@ export function Amount(
     readonly tone?: 'success' | 'destructive' | 'muted';
   },
 ) {
-  const signed = new Intl.NumberFormat(locale, {
-    style: 'currency',
-    currency,
-    signDisplay: sign ? 'exceptZero' : 'auto',
-  }).formatToParts(cents / 100);
-  // A minus sign is as wide as a plus sign. A hyphen is shorter and hangs lower.
-  const parts = signed.map((part) =>
-    part.type === 'minusSign' ? { ...part, value: '\u2212' } : part
-  );
-  const split = parts.findIndex(({ type }) => type === 'decimal');
-  const text = (list: typeof parts) => list.map(({ value }) => value).join('');
+  const { whole, fraction } = moneyPieces(cents, currency, locale, sign);
   return (
     <span class='finance-amount' data-tone={tone}>
-      {text(split < 0 ? parts : parts.slice(0, split))}
-      {split >= 0 && <span class='finance-cents'>{text(parts.slice(split))}</span>}
+      {whole}
+      {fraction && <span class='finance-cents'>{fraction}</span>}
     </span>
   );
 }

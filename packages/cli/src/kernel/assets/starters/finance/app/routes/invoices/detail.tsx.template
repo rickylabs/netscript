@@ -113,7 +113,7 @@ function Paper(
                 <>
                   {line.description}
                   <small class='finance-narrow'>
-                    {line.quantity} × {money(line.unitPriceCents)}
+                    {line.quantity} at {money(line.unitPriceCents)}
                   </small>
                 </>
               ),

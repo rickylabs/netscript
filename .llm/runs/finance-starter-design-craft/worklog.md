@@ -34,6 +34,7 @@ Evaluator: Gemini 4 Neon, a separate session from another model family.
 | --- | --- | --- | --- | --- |
 | 1 | `603bdc841` | CHANGES_REQUIRED | 2 | 5 |
 | 2 | `ddfd4dee0` | PASS | 0 | 1 |
+| 3 | `064ab921f` | PASS | 0 | 0 |
 
 Pass 1 found that the import page and the service disagreed about eight kinds of files, and that two
 new options were missing in the contract of the table and in the reference of the charts. Both points
@@ -44,3 +45,17 @@ Pass 2 confirmed every correction. Its remark is corrected too: the import butto
 it imports only when it can be used. The same commit takes the place of a cell out of the attributes
 of the table contract. It is a value of a column, and as an attribute it multiplied the variants of
 the generated component library past their limit.
+
+## First full hosted run
+
+The full run on `dd5d5fbc7` found two problems of this change.
+
+- The form field was not formatted. That failed the `quality` job, both runtime jobs and the test for
+  copied files. `064ab921f` formats it.
+- Two symbols stood in pages, where only the `Icon` component may draw one. The phone view of an
+  invoice line now says "3 at $120.00". The minus sign of an amount moved to `lib/money-format.ts`,
+  so `Amount` and `formatMoney` write the same sign.
+
+One browser test of `packages/fresh-runtime` ran into its time limit of five seconds in the same run:
+"withMeta renderer reaches the first head and late Suspense metadata reconciles once in Chromium".
+This change does not touch that package.
