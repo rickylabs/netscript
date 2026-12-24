@@ -6,7 +6,7 @@ import { underWords } from '../../../../apps/docs/landing/client/choice-mark.ts'
 import { DEFAULT_STYLE } from '../catalog.ts';
 import { chooseUse, openWall, prepare } from './actions.ts';
 import { Copy } from './copy.tsx';
-import type { ThemeFacts } from './facts.ts';
+import { NO_WAIT, type ThemeFacts } from './facts.ts';
 import { useMark } from './figures.tsx';
 import { Icon } from './icons.tsx';
 import { codec, wall } from './load.ts';
@@ -49,7 +49,7 @@ function textFor(use: UseName, code: string): string {
 
 /** An option stays on one line. */
 const withOptions = (text: string): ComponentChildren =>
-  text.split(/(--from shop|--[a-z][a-z-]*)/).map((part, index) =>
+  text.split(/(--from shop|--[a-z][a-z-]*(?:=\d+)?)/).map((part, index) =>
     index % 2 ? <span key={index} class='kept'>{part}</span> : part
   );
 
@@ -142,6 +142,9 @@ const NewApp = (): VNode => (
         ['--from shop', 'Leave it out for an app without the shop.'],
         ['--yes', 'Takes the default answer to every question.'],
         ['--preset', 'The theme and each setting that you changed.'],
+        ...(facts.cli.includes(NO_WAIT)
+          ? [[NO_WAIT, 'Deno also takes a version from today.'] as const]
+          : []),
       ]}
     />
     <ReadCode />

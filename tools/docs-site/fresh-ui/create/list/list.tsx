@@ -5,7 +5,7 @@ import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
 import { underWords } from '../../../../../apps/docs/landing/client/choice-mark.ts';
 import { closeList, editInApp, pick, reset, takeFonts, toggleLock, travel } from '../actions.ts';
 import { tellEditor } from '../app/frame.ts';
-import { capital, useMark } from '../figures.tsx';
+import { useMark } from '../figures.tsx';
 import { GroupButtons, ViewTools } from '../front.tsx';
 import { Icon, Lock } from '../icons.tsx';
 import {
@@ -26,6 +26,7 @@ import {
   state,
   theme,
 } from '../state.ts';
+import { capital } from '../text.ts';
 import { Choices } from './choices.tsx';
 import { findRows, type Row, ROWS } from './rows.ts';
 

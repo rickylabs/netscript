@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { pick } from './builder-controls.ts';
+import { app, openBuilder, openCode, openScreen } from './builder-controls.ts';
 
 test('Terminal leaves room between each figure icon and the next label', async ({ page }, info) => {
   test.skip(info.project.use.viewport!.width === 390, 'The phone grid has its own gap.');
@@ -29,10 +29,9 @@ test('Studio Cloud keeps the endpoint on each Trend', async ({ page }) => {
 test('changing the preset replaces its component sheets and keeps the selected order', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  await page.goto('create/');
-  await expect(page.locator('html')).toHaveAttribute('data-builder-ready', 'true');
-  await pick(page, 'screen', 'orders');
-  const frame = page.frameLocator('[data-component-preview]');
+  await openBuilder(page);
+  await openScreen(page, 'Orders');
+  const frame = app(page);
   const root = frame.locator('html');
   await expect(root).toHaveAttribute('data-preview-ready', 'orders');
   const layers = frame.locator('link[href*="/fresh-ui/presets/"]');
@@ -54,7 +53,7 @@ test('changing the preset replaces its component sheets and keeps the selected o
       'studio-utility',
     ]
   ) {
-    await pick(page, 'theme', theme);
+    await openCode(page, `ns2_${theme}`);
     await expect(root).toHaveAttribute('data-preset', theme);
     const shared = theme === 'studio-utility';
     const style = shared ? 'style-utility' : `style-${theme}`;

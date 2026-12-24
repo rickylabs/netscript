@@ -6,8 +6,11 @@ import {
   choiceMark,
   type ChoiceMarkOptions,
 } from '../../../../apps/docs/landing/client/choice-mark.ts';
-
-export const capital = (text: string): string => text[0].toUpperCase() + text.slice(1);
+import {
+  THEME_CORNER_PRESETS,
+  THEME_DENSITY_PRESETS,
+} from '../../../../packages/fresh-ui/src/tokens/theme/theme-contract.ts';
+import { capital } from './text.ts';
 
 /** Mark the current choice of a group. The mark moves when `key` changes. */
 export function useMark(
@@ -33,8 +36,6 @@ export const lineBelow = (width: number): ChoiceMarkOptions => ({
   },
 });
 
-export const CORNERS = ['sharp', 'small', 'medium', 'large', 'round'] as const;
-export const DENSITIES = ['dense', 'compact', 'comfortable', 'chunky', 'airy'] as const;
 const RADIUS: Readonly<Record<string, number>> = {
   sharp: 0,
   small: 4,
@@ -79,7 +80,7 @@ interface SlideProps {
 
 /** Five figures. A visitor presses one, or slides over them. */
 export function Slide({ name, label, kind, value, onPick, onEnd }: SlideProps): VNode {
-  const values = kind === 'corners' ? CORNERS : DENSITIES;
+  const values = kind === 'corners' ? THEME_CORNER_PRESETS : THEME_DENSITY_PRESETS;
   const last = useRef(value);
   last.current = value;
   const host = useMark(lineBelow(24), value);

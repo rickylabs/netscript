@@ -3,11 +3,16 @@ import {
   type ComponentCatalog,
   DEFAULT_SCREEN,
   FINISHED_SCREEN,
-  ICON_LIBRARIES,
 } from './catalog.ts';
 import { DOC_CONTENT_BUDGET } from '../../../packages/mcp/src/domain/docs/doc-retrieval-contract.ts';
 import { documentedItems, inputHash, OUTPUT, registryItems, ROOT } from './generate.ts';
-import { assertPayloadBudget, PAYLOAD_BUDGETS, payloadBytes } from './payload-budgets.ts';
+import {
+  assertPayloadBudget,
+  type BuilderPayload,
+  PAYLOAD_BUDGETS,
+  payloadBytes,
+} from './payload-budgets.ts';
+import { PAGE, type PageFacts } from './create/facts.ts';
 import { dirname, join } from '@std/path';
 
 /** Independent freshness verdict for an existing built site, without regenerating its inputs. */
@@ -85,6 +90,10 @@ export async function checkGeneratedSite(): Promise<
   assertBuilderCoverage(
     catalog,
     await Deno.readTextFile(join(ROOT, 'docs/site/_site/create/index.html')),
+    new Set(
+      (await Array.fromAsync(Deno.readDir(join(ROOT, 'docs/site/_site', PAGE.pictures))))
+        .map(({ name }) => name),
+    ),
   );
   return {
     components: expected.length,
@@ -94,80 +103,107 @@ export async function checkGeneratedSite(): Promise<
   };
 }
 
-/** Every shipped preset and icon set must be a selectable builder choice in the built page. */
-export function assertBuilderCoverage(catalog: ComponentCatalog, html: string): void {
-  const choices = (name: string) =>
-    new Set(
-      [...html.matchAll(new RegExp(`<input type="radio" name="${name}" value="([^"]+)"`, 'g'))]
-        .map((match) => match[1]),
-    );
-  const themes = choices('theme');
-  const missing = catalog.presets.map((preset) => preset.id).filter((id) => !themes.has(id));
+/** The choices of the theme builder come from the facts in its page, and the wall has a picture of each. */
+export function assertBuilderCoverage(
+  catalog: ComponentCatalog,
+  html: string,
+  pictures: ReadonlySet<string>,
+): void {
+  const facts = html.match(new RegExp(`<script[^>]*id="${PAGE.facts}"[^>]*>([^<]+)</script>`));
+  if (!facts) throw new Error('Theme builder has no facts about the themes.');
+  const { themes }: PageFacts = JSON.parse(facts[1]);
+  const offered = new Set(themes.map(({ id }) => id));
+  const missing = catalog.presets.map(({ id }) => id).filter((id) => !offered.has(id));
   if (missing.length) throw new Error(`Theme builder is missing presets: ${missing.join(', ')}`);
-  if (themes.size !== catalog.presets.length) {
+  if (themes.length !== catalog.presets.length) {
     throw new Error('Theme builder offers presets that are not in the catalog.');
   }
-  const icons = choices('icons');
-  const absent = ICON_LIBRARIES.map((set) => set.id).filter((id) => !icons.has(id));
-  if (absent.length) throw new Error(`Theme builder is missing icon sets: ${absent.join(', ')}`);
+  const absent = themes.flatMap(({ id }) =>
+    ['light-desktop', 'light-phone', 'dark-desktop', 'dark-phone']
+      .map((kind) => `${id}-${kind}.webp`)
+  ).filter((name) => !pictures.has(name));
+  if (absent.length) {
+    throw new Error(
+      `Theme builder has no picture ${absent.join(', ')}. ` +
+        'tools/fresh-ui-browser/capture-themes.mjs draws them.',
+    );
+  }
+}
+
+interface Payload {
+  readonly raw: number;
+  readonly gzip: number;
 }
 
 /**
- * Follow static imports from the builder and the preview bootstrap, then from the modules that the
- * first use of the preview adds: Preact and the default screen.
+ * The page loads in steps, and each step has a ceiling: what it loads by itself, what the first use
+ * of the app adds, and then the window with the choices, the list of settings and the wall of themes.
+ * Each of the last three counts everything that it adds to a page where nothing else is open.
  */
-export async function checkBuilderPayload(): Promise<{
-  javascript: { raw: number; gzip: number };
-  previewJavascript: { raw: number; gzip: number };
-  presets: { raw: number; gzip: number };
-  screen: { raw: number; gzip: number };
-}> {
+export async function checkBuilderPayload(): Promise<Record<BuilderPayload, Payload>> {
   const root = join(ROOT, 'docs/site/_site/assets/fresh-ui');
   const files: string[] = JSON.parse(await Deno.readTextFile(join(OUTPUT, 'bundle-files.json')));
+  const read = (name: string) => Deno.readFile(join(root, name));
+  /** Every file that an entry imports. A dynamic import is not part of its load. */
+  const closure = async (entries: readonly string[]): Promise<Set<string>> => {
+    const seen = new Set<string>();
+    const visit = async (name: string): Promise<void> => {
+      if (seen.has(name)) return;
+      seen.add(name);
+      const code = new TextDecoder().decode(await read(join('js', name)));
+      // Bundle output uses relative ESM imports.
+      for (const [, path] of code.matchAll(/(?:from\s*|import\s*)["'](\.[^"']+)["']/g)) {
+        await visit(join(dirname(name), path));
+      }
+    };
+    for (const entry of entries) await visit(entry);
+    return seen;
+  };
   const chunk = (module: string): string => {
-    const name = files.find((file) => new RegExp(`^${module}-[A-Z0-9]+\\.js$`).test(file));
-    if (!name) throw new Error('Missing split preview module: ' + module);
-    return name;
+    const names = files.filter((file) => new RegExp(`^${module}-[A-Z0-9]+\\.js$`).test(file));
+    if (names.length !== 1) throw new Error(`Expected one module ${module}, found ${names.length}`);
+    return names[0];
   };
-  const seen = new Set<string>();
-  let assets: Uint8Array<ArrayBuffer>[] = [];
-  const visit = async (name: string): Promise<void> => {
-    if (seen.has(name)) return;
-    seen.add(name);
-    const bytes = await Deno.readFile(join(root, 'js', name));
-    assets.push(bytes);
-    // Bundle output uses relative ESM imports. Dynamic imports are not part of the first load.
-    for (
-      const match of new TextDecoder().decode(bytes).matchAll(
-        /(?:from\s*|import\s*)["'](\.[^"']+)["']/g,
-      )
-    ) {
-      await visit(join(dirname(name), match[1]));
-    }
+  const add = async (
+    before: ReadonlySet<string>,
+    entries: readonly string[],
+    ...more: readonly string[]
+  ): Promise<Payload> => {
+    const scripts = [...await closure(entries)].filter((name) => !before.has(name));
+    const paths = [...scripts.map((name) => join('js', name)), ...more];
+    return await payloadBytes(await Promise.all(paths.map(read)));
   };
-  for (const entry of ['builder.js', 'preview.js']) await visit(entry);
-  const javascript = await payloadBytes(assets);
-  assets = [];
-  for (const entry of [chunk('live'), chunk(DEFAULT_SCREEN)]) await visit(entry);
-  const previewJavascript = await payloadBytes(assets);
-  const presets = await payloadBytes([await Deno.readFile(join(root, 'presets.json'))]);
-  assertPayloadBudget('Builder JavaScript', javascript, PAYLOAD_BUDGETS.builderJavaScript);
-  assertPayloadBudget(
-    'Preview JavaScript',
-    previewJavascript,
-    PAYLOAD_BUDGETS.previewJavaScript,
-  );
-  assertPayloadBudget('Builder presets', presets, PAYLOAD_BUDGETS.builderPresets);
+  // The marks on the app and the circle of the next look load after the first screen is there.
+  const page = ['create.js', 'preview.js', chunk('mode'), chunk('reveal')];
+  const app = [chunk('live'), chunk(DEFAULT_SCREEN)];
   const finished = await Deno.readTextFile(join(OUTPUT, FINISHED_SCREEN));
-  const page = await Deno.readTextFile(join(root, 'screens/index.html'));
+  const screens = await Deno.readTextFile(join(root, 'screens/index.html'));
   // The site build writes `viewBox` in lower case and `inert` as `inert=""`.
   const same = (html: string) => html.toLowerCase().replaceAll('=""', '');
-  if (!finished.includes('<h1') || !same(page).includes(same(finished))) {
+  if (!finished.includes('<h1') || !same(screens).includes(same(finished))) {
     throw new Error('The preview page does not contain the finished first screen');
   }
-  const screen = await payloadBytes([new TextEncoder().encode(finished)]);
-  assertPayloadBudget('Finished screen', screen, PAYLOAD_BUDGETS.finishedScreen);
-  return { javascript, previewJavascript, presets, screen };
+  const payload: Record<BuilderPayload, Payload> = {
+    builderJavaScript: await add(new Set(), page),
+    builderStyles: await payloadBytes(
+      await Promise.all(['create/page.css', PAGE.frontNames, 'create/edit.css', PAGE.morph].map(read)),
+    ),
+    builderPresets: await payloadBytes([await read('presets.json')]),
+    finishedScreen: await payloadBytes([new TextEncoder().encode(finished)]),
+    previewJavaScript: await add(await closure(page), app),
+    builderEditor: await add(await closure([...page, ...app]), [chunk('window')]),
+    builderList: await add(
+      await closure(page),
+      [chunk('list')],
+      'create/list.css',
+      PAGE.settings,
+    ),
+    builderWall: await add(await closure(page), [chunk('wall')], 'create/wall.css'),
+  };
+  for (const [name, bytes] of Object.entries(payload)) {
+    assertPayloadBudget(name, bytes, PAYLOAD_BUDGETS[name as BuilderPayload]);
+  }
+  return payload;
 }
 
 if (import.meta.main) {

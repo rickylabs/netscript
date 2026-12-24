@@ -10,6 +10,8 @@ import {
 import {
   THEME_AREA_SURFACES,
   THEME_BORDER_PRESETS,
+  THEME_CORNER_PRESETS,
+  THEME_DENSITY_PRESETS,
   THEME_ERROR_PALETTES,
   THEME_GRAY_NAMES,
   THEME_GROUND_PRESETS,
@@ -21,7 +23,7 @@ import {
 import type { ColorPair } from '../../brand.ts';
 import { pick, takeFonts, tellFailure } from '../actions.ts';
 import { MainColors } from '../colors.tsx';
-import { capital, CORNERS, DENSITIES, Figure, type FigureKind, useMark } from '../figures.tsx';
+import { Figure, type FigureKind, useMark } from '../figures.tsx';
 import { engine, fontNames, settingFacts } from '../load.ts';
 import {
   act,
@@ -38,6 +40,7 @@ import {
   state,
   theme,
 } from '../state.ts';
+import { capital } from '../text.ts';
 import { Area, BorderCard, GraySteps, Ground, LineCard, ShadowCard } from './pictures.tsx';
 
 const underWord = {
@@ -462,7 +465,7 @@ function Control({ name, label }: { name: string; label: string }): VNode | null
         <Values
           name={name}
           label={label}
-          values={CORNERS}
+          values={THEME_CORNER_PRESETS}
           value={shown(name)!}
           columns={5}
           draw={figure('corners')}
@@ -473,7 +476,7 @@ function Control({ name, label }: { name: string; label: string }): VNode | null
         <Values
           name={name}
           label={label}
-          values={DENSITIES}
+          values={THEME_DENSITY_PRESETS}
           value={shown(name)!}
           draw={figure('density')}
         />

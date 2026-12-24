@@ -5,12 +5,13 @@ import { findCatalogFont } from '../../../../../packages/fresh-ui/src/tokens/the
 import {
   THEME_AREA_SURFACES,
   THEME_BORDER_PRESETS,
+  THEME_CORNER_PRESETS,
   THEME_GROUND_PRESETS,
   THEME_LINE_PRESETS,
   THEME_SHADOW_PRESETS,
 } from '../../../../../packages/fresh-ui/src/tokens/theme/theme-contract.ts';
 import { DEFAULT_ICON_LIBRARY, ICON_LIBRARIES } from '../../catalog.ts';
-import { capital, CORNERS } from '../figures.tsx';
+import { capital } from '../text.ts';
 
 /** Fonts that a part can take at its place. The list of settings has all of them. */
 const FONTS: Readonly<Record<string, readonly string[]>> = {
@@ -51,9 +52,9 @@ const VALUES: Readonly<Record<string, readonly string[]>> = {
   ...FONTS,
   ...COMPONENT_FORMS,
   ...Object.fromEntries(CHART_RULES.map(({ name, values }) => [name, values])),
-  'button-corners': CORNERS,
-  'field-corners': CORNERS,
-  'card-corners': CORNERS,
+  'button-corners': THEME_CORNER_PRESETS,
+  'field-corners': THEME_CORNER_PRESETS,
+  'card-corners': THEME_CORNER_PRESETS,
   shadows: THEME_SHADOW_PRESETS,
   borders: THEME_BORDER_PRESETS,
   lines: THEME_LINE_PRESETS,

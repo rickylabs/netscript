@@ -67,8 +67,15 @@ export const FRONT_FONTS: readonly string[] = [
   ...FRONT_PAIRS.map((index) => FONT_PAIRS[index].heading!),
 ];
 
-/** Starts the CLI. The page of a preview release adds its version. */
-export const CLI = 'deno run -A jsr:@netscript/cli';
+/** Deno waits a day before it takes a new version, unless this option says otherwise. */
+export const NO_WAIT = '--minimum-dependency-age=0';
+/** A terminal starts the CLI with this. It takes a preview release only by its version. */
+export const CLI: Readonly<Record<'stable' | 'preview', string>> = {
+  stable: 'deno run -A jsr:@netscript/cli',
+  preview: `deno run -A ${NO_WAIT} jsr:@netscript/cli@VERSION`,
+};
+/** The page as the generator has drawn it, for each of the two commands. */
+export const pageFile = (kind: keyof typeof CLI): string => `page-${kind}.html`;
 
 /** The parts of the page that both sides know by name: the site build writes them, the script reads them. */
 export const PAGE = {

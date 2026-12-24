@@ -119,4 +119,5 @@ export function partAt(element: Element): Found | undefined {
     const found = element.closest<HTMLElement>(part.at);
     if (found) return { part, element: found };
   }
+  return undefined;
 }

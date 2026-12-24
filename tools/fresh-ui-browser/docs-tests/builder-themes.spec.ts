@@ -192,7 +192,7 @@ test('one command, a prompt or a file, and copy takes what is shown', async ({ p
   await openBuilder(page, '?preset=ns2_studio-cloud.corners-round.icons-sharp');
   const code = 'ns2_studio-cloud.corners-round.icons-sharp';
   const clipboard = () => page.evaluate(() => navigator.clipboard.readText());
-  const cli = /^deno run -A jsr:@netscript\/cli(?:@\S+)? /;
+  const cli = /^deno run -A (?:jsr:@netscript\/cli|--minimum-dependency-age=0 jsr:@netscript\/cli@\S+) /;
   for (
     const [name, copy, words] of [
       ['New app', 'Copy the command', `init my-app --from shop --yes --preset ${code}`],

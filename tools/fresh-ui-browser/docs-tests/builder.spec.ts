@@ -1,5 +1,6 @@
 /** The page of the theme builder: its first choices, the history, light and dark, links and sizes. */
-import { expect, type Page } from '@playwright/test';
+import { expect, type Page, type Response } from '@playwright/test';
+import { gzipSync } from 'node:zlib';
 import {
   app,
   button,
@@ -22,6 +23,7 @@ import {
   writeColor,
 } from './builder-controls.ts';
 import { ROWS } from '../../docs-site/fresh-ui/create/list/rows.ts';
+import { type BuilderPayload, PAYLOAD_BUDGETS } from '../../docs-site/fresh-ui/payload-budgets.ts';
 import { expectAccessible } from './documentation-checks.ts';
 
 const said = (page: Page) => page.locator('.front > [role=status]');
@@ -96,6 +98,8 @@ test('undo, redo and reset go through every change', async ({ page }) => {
   for (let step = 0; step < 3; step++) await button(page, 'Redo').click();
   await expectCode(page, 'ns2_studio-cloud.primary-7c3aed.icons-sharp');
   await expect(root(page)).toHaveAttribute('data-icons', 'sharp');
+  await expect(app(page).locator('svg[data-scope=icon]').first())
+    .toHaveAttribute('stroke-linecap', 'square');
   // Reset goes back to the theme, and is a step too.
   await openGroup(page, 'color');
   await button(page, 'Reset 2 changes').click();
@@ -409,6 +413,93 @@ test('the last of many quick choices counts', async ({ page }) => {
   }
 });
 
+test('an app that is there late takes the last look, with its colors', async ({ page }) => {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => release = resolve);
+  await page.addInitScript(() => {
+    const looks: { theme: string; brandCss: string }[] = [];
+    Object.assign(globalThis, { looks });
+    addEventListener('message', ({ data }) => data?.type === 'ns-builder-state' && looks.push(data.state));
+  });
+  await page.route('**/fresh-ui/js/preview.js', async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.goto('create/?preset=ns2_studio-utility.primary-0b5fff', { waitUntil: 'commit' });
+  await expect(page.locator('html')).toHaveAttribute('data-builder-ready', 'true');
+  await button(page, 'Next theme').click();
+  await expectCode(page, 'ns2_studio-cloud.primary-0b5fff');
+  release();
+  await expect(root(page)).toHaveAttribute('data-preset', 'studio-cloud');
+  const looks = await root(page).evaluate(() =>
+    (globalThis as unknown as { looks: { theme: string; brandCss: string }[] }).looks
+  );
+  expect(new Set(looks.map(({ theme }) => theme))).toEqual(new Set(['studio-cloud']));
+  for (const { brandCss } of looks) expect(brandCss.includes('#0b5fff')).toBe(true);
+});
+
+/* What the page loads, and when. */
+
+test('the first screen loads only what it shows, and each part its own files', async ({ page }) => {
+  const responses: Response[] = [];
+  const known = new Set<string>();
+  // The page and the app share files. The second one comes from the cache.
+  page.on('response', (response) => {
+    if (!known.has(response.url())) responses.push(response);
+    known.add(response.url());
+  });
+  const names = () => responses.map((response) => new URL(response.url()).pathname);
+  /** The scripts since the last call, and more files, are within their budget. */
+  const expectWithin = async (step: BuilderPayload, more: RegExp = /$^/) => {
+    await page.waitForLoadState('networkidle');
+    const files = responses.splice(0).filter((response) =>
+      /\.js$/.test(new URL(response.url()).pathname) || more.test(response.url())
+    );
+    const sizes = await Promise.all(files.map(async (file) => {
+      const body = await file.body();
+      return { raw: body.byteLength, gzip: gzipSync(body).byteLength };
+    }));
+    for (const kind of ['raw', 'gzip'] as const) {
+      const sum = sizes.reduce((total, size) => total + size[kind], 0);
+      expect(sum, `${step} ${kind}`).toBeGreaterThan(0);
+      expect(sum, `${step} ${kind}`).toBeLessThanOrEqual(PAYLOAD_BUDGETS[step][kind]);
+    }
+  };
+  for (const query of ['?preset=ns2_studio-cloud', '']) {
+    known.clear();
+    responses.length = 0;
+    await openBuilder(page, query);
+    await expect(root(page)).toHaveAttribute('data-preview-ready', 'overview');
+    await page.waitForLoadState('networkidle');
+    const later = names().filter((path) =>
+      /\/(?:list|wall|forms|more-charts)\.css$|\/(?:catalog|settings)\.json$/.test(path) ||
+      /\/(?:brand|preset|list|wall|window|live|overview|builder-shuffle)-[^/]+\.js$/.test(path) ||
+      /\/assets\/theme-builder\//.test(path)
+    );
+    // A shared code needs the module that reads it.
+    expect(later.filter((path) => !query || !/\/preset-[^/]+\.js$/.test(path))).toEqual([]);
+  }
+  await expectWithin('builderJavaScript');
+  await openGroup(page, 'shape');
+  await expectWithin('builderList', /\/create\/(?:list\.css|settings\.json)$/);
+  await page.keyboard.press('Escape');
+  await page.locator('.name').click();
+  await expect(wall(page)).toBeVisible();
+  await expectWithin('builderWall', /\/create\/wall\.css$/);
+});
+
+test('without scripts the page shows the app, the command and how to go on', async ({ browser, baseURL }) => {
+  const context = await browser.newContext({ javaScriptEnabled: false, baseURL });
+  const page = await context.newPage();
+  await page.goto('create/');
+  await expect(page.locator('.no-script')).toBeVisible();
+  await expect(page.locator('.no-script code')).toHaveText(
+    /^deno run -A (?:--minimum-dependency-age=0 )?jsr:@netscript\/cli(?:@\S+)? init my-app --preset ns2_studio-utility$/,
+  );
+  await expect(app(page).getByRole('heading', { level: 1, name: 'Overview' })).toBeVisible();
+  await context.close();
+});
+
 /* Files that a server refuses. */
 
 /** The server refuses each of these files so many times. */
@@ -570,8 +661,13 @@ test('every theme draws the app in light and dark, with its own fonts from this 
           missing: ['--ns-font-sans', '--ns-font-heading'].map(first)
             .filter((family) => !loaded.includes(family)),
           wide: html.scrollWidth > html.clientWidth,
+          // A figure that is taller than its line covers the label above it.
           cut: [...document.querySelectorAll<HTMLElement>('.ns-stats-grid__value')]
-            .filter((node) => node.scrollWidth > node.clientWidth).length,
+            .filter((node) => {
+              const { fontSize, lineHeight } = getComputedStyle(node);
+              return node.scrollWidth > node.clientWidth ||
+                parseFloat(fontSize) > parseFloat(lineHeight);
+            }).length,
         };
       });
       grounds.push(state.ground);

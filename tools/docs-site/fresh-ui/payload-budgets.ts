@@ -91,14 +91,23 @@ export const PAYLOAD_BUDGETS = {
   // + Rows for a font pair and four fonts. The names in their own fonts are a stylesheet that loads
   //   when the group opens: browser-measured 38,473 raw / 15,202 gzip.
   // + The corrections of its review: browser-measured 38,676 raw / 15,316 gzip.
-  builderJavaScript: { raw: 38_900, gzip: 15_400 },
+  // + The page is one app: Preact, which was a part of `previewJavaScript`, draws the front, the
+  //   command and the notices. The docs shell, 9,360 raw / 2,810 gzip, is no longer on the page.
+  //   After the first screen, the marks on the app and the circle of the next look load too:
+  //   79,718 raw / 36,074 gzip.
+  builderJavaScript: { raw: 80_000, gzip: 36_300 },
+  // What only this page has: its stylesheet with the colors and controls of the landing page, the
+  // letters of the font names in the front, the marks on the app, and the names of the tokens that
+  // move to their next value: 74,782 raw / 24,438 gzip. It loads no stylesheet of the docs.
+  builderStyles: { raw: 75_000, gzip: 24_600 },
   // Loads at the first use of the preview: Preact, the icon sets and the default screen.
   // + #3070 the four weekly trends use @netscript/charts/trend on first interaction with Overview.
   //   Measured 106,097 raw / 39,826 gzip. The builder loads no chart code on first paint.
   // + #3088 OverTime, Ranking and ChartProvider on first interaction, 158,140 raw / 62,702 gzip.
   // + The charts of the analytics screen are in chunks of their own, so the shared chart code is in
   //   more files: 157,417 raw / 62,891 gzip.
-  previewJavaScript: { raw: 159_000, gzip: 63_000 },
+  // + Preact is in `builderJavaScript`: 142,639 raw / 56,767 gzip.
+  previewJavaScript: { raw: 143_000, gzip: 56_900 },
   // HTML of the first screen: 22,386 raw / 3,417 gzip when the budget was set.
   // + The overview of the shared shop has a full navigation, order figures and a table; its 43 icons
   //   are 25,816 of 62,547 raw bytes: 5,507 gzip. Only the raw ceiling went up, from 40,000.
@@ -108,7 +117,20 @@ export const PAYLOAD_BUDGETS = {
   // + The entry of the analytics screen in the navigation, 63,975 raw / 6,918 gzip.
   finishedScreen: { raw: 64_000, gzip: 7_000 },
   builderPresets: { raw: 16_000, gzip: 4_000 },
+  // Each of these loads when somebody opens it: scripts, styles and data together.
+  // The window in the app with real components for its choices: 106,093 raw / 39,991 gzip.
+  builderEditor: { raw: 107_000, gzip: 40_200 },
+  // The list of settings with its pictures and the search: 47,592 raw / 15,141 gzip.
+  builderList: { raw: 48_000, gzip: 15_300 },
+  // The wall of themes. Its pictures load as they come into sight: 6,094 raw / 2,543 gzip.
+  builderWall: { raw: 7_000, gzip: 2_600 },
 } as const;
+
+/** The steps in which the theme builder and the app of its preview load. */
+export type BuilderPayload = Exclude<
+  keyof typeof PAYLOAD_BUDGETS,
+  'componentCss' | 'formsCss' | 'blocksCss'
+>;
 
 /** Registry item type whose stylesheets count toward the `blocksCss` budget. */
 export const BLOCK_CSS_ITEM_TYPE = 'registry:block';

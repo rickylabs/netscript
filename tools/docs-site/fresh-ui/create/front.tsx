@@ -20,7 +20,7 @@ import {
   toTake,
 } from './actions.ts';
 import { InBothSchemes, MainColors } from './colors.tsx';
-import { capital, Slide, useMark } from './figures.tsx';
+import { Slide, useMark } from './figures.tsx';
 import { FRONT_PAIRS } from './facts.ts';
 import { type GroupName, groupOf, GROUPS } from './groups.ts';
 import { Icon, Lock } from './icons.tsx';
@@ -42,6 +42,7 @@ import {
   state,
   theme,
 } from './state.ts';
+import { capital } from './text.ts';
 
 const NAME_SIZE = 48;
 /** Room for the arrow behind the name. */

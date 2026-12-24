@@ -6,6 +6,7 @@ import {
   setPreviewSize,
   TABS_ARTICLE,
 } from './documentation-checks.ts';
+import { app, openBuilder } from './builder-controls.ts';
 
 test.use({ baseURL: preview });
 test.beforeEach(setPreviewSize);
@@ -27,7 +28,6 @@ test('compiled articles, catalog frames, builder and agent files stay in the pre
       'design-system/components/button/',
       'tutorials/chat/03-chat-ui/',
       'upgrade/',
-      'create/',
     ]
   ) {
     await page.goto(path);
@@ -51,20 +51,18 @@ test('compiled articles, catalog frames, builder and agent files stay in the pre
       await iframe.scrollIntoViewIfNeeded();
       await expect(iframe.contentFrame().locator('body')).not.toBeEmpty();
     }
-    if (path === 'create/') {
-      for (
-        const link of [
-          'design-system/token-contract/',
-          'web-layer/how-to/theme-your-app/',
-        ]
-      ) {
-        await expect(
-          page.locator('article a[href="' + mount + link + '"]').first(),
-        ).toBeAttached();
-      }
-      await expect(page.locator('article iframe').first()).toBeVisible();
-    }
   }
+  // The theme builder draws its whole page itself.
+  await openBuilder(page);
+  await expect(page.getByRole('heading', { level: 1, name: 'Theme builder' })).toBeVisible();
+  await expect(app(page).getByRole('heading', { level: 1 })).toBeVisible();
+  for (const link of ['design-system/token-contract/', 'web-layer/how-to/theme-your-app/']) {
+    const { origin } = new URL(preview);
+    const links = page.locator(`article a[href="${mount + link}"]`);
+    await expect(links).not.toHaveCount(0);
+    expect((await page.request.get(origin + mount + link)).ok(), link).toBe(true);
+  }
+  expect((await page.request.get('create/index.md')).ok()).toBe(true);
   expect(errors).toEqual([]);
 });
 test('the current branch expands and closing the bottom sheet returns focus', async ({ page }) => {
@@ -105,7 +103,6 @@ test('desktop top bar stays aligned, marks active sections, and switches channel
         'explore/',
         'benchmarks/',
         'web-layer/builders/',
-        'create/',
         'comparisons/benchmarks/',
       ]
     ) {
@@ -136,8 +133,8 @@ test('desktop top bar stays aligned, marks active sections, and switches channel
     expect(layout.tocDisplay).not.toBe('list-item');
     expect(layout.tocWidth).toBeGreaterThanOrEqual(300);
 
-    // Wide manifest pages (/create/, /comparisons/benchmarks/) keep styled mobile TOC and hidden breadcrumb.
-    for (const path of ['create/', 'comparisons/benchmarks/']) {
+    // A wide manifest page (/comparisons/benchmarks/) keeps styled mobile TOC and hidden breadcrumb.
+    for (const path of ['comparisons/benchmarks/']) {
       await page.goto(path);
       const wideMobile = await page.evaluate(() => {
         const crumb = document.querySelector('.docs-breadcrumb');
@@ -269,7 +266,7 @@ test('desktop top bar stays aligned, marks active sections, and switches channel
   expect(laneHoverMatchesFg).toBe(true);
 
   // Verify wide manifest pages hide breadcrumbs and mobile TOC on desktop.
-  for (const path of ['create/', 'comparisons/benchmarks/']) {
+  for (const path of ['comparisons/benchmarks/']) {
     await page.goto(path);
     const wideDesktop = await page.evaluate(() => {
       const crumb = document.querySelector('.docs-breadcrumb');
