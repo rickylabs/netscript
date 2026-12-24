@@ -1,4 +1,5 @@
 /** Reads a command, for the server and for the browser, which changes some of the commands. */
+import { type CommandWords, commandWords } from '../content/code/shell.ts';
 import type { CodePiece, CodeRun } from './model.ts';
 
 /** A run of a command. Between two words it follows a space, inside of a word it does not. */
@@ -12,20 +13,27 @@ const KEPT_WIDTH = 34;
 const WORD = /(?:'[^']*'|"[^"]*"|[^\s'"])+/g;
 const OPTION = /^--?\w/;
 
-/** The program, the options and the texts have the colours that the documentation gives them. */
-function piecesOf(word: string, isProgram: boolean): CodePiece[] {
-  if (isProgram) return [[word, 'function']];
+/** Each word has the colour that the documentation gives it. */
+function piecesOf(word: string, isProgram: boolean, names: CommandWords): CodePiece[] {
+  if (isProgram) {
+    names.start(word);
+    return [[word, 'function']];
+  }
   if (/^['"]/.test(word)) return [[word, 'string']];
-  if (!OPTION.test(word)) return [[word]];
+  if (!OPTION.test(word)) {
+    const syntax = names.next(word);
+    return [syntax ? [word, syntax] : [word]];
+  }
+  names.end();
   const at = word.indexOf('=');
   if (at < 0) return [[word, 'tag']];
   return [[word.slice(0, at), 'tag'], ['=', 'punctuation'], [word.slice(at + 1)]];
 }
 
 /** The runs of a long word. A code of a theme breaks after a dot, and an address before a `{`. */
-function runsOf(word: string, isProgram: boolean): CommandRun[] {
-  if (word.length <= KEPT_WIDTH) return [{ kept: true, pieces: piecesOf(word, isProgram) }];
-  const pieces = piecesOf(word, isProgram);
+function runsOf(word: string, isProgram: boolean, names: CommandWords): CommandRun[] {
+  const pieces = piecesOf(word, isProgram, names);
+  if (word.length <= KEPT_WIDTH) return [{ kept: true, pieces }];
   const [value, syntax] = pieces.pop()!;
   const parts = value.split(/^ns\d_/.test(value) ? /(?<=\.)/ : /(?=\{)/);
   return parts.map((part, index) => ({
@@ -37,6 +45,7 @@ function runsOf(word: string, isProgram: boolean): CommandRun[] {
 
 export function readCommand(command: string): CommandRun[] {
   const words = command.match(WORD) ?? [];
+  const names = commandWords();
   const runs: CommandRun[] = [];
   for (let index = 0; index < words.length; index++) {
     const word = words[index];
@@ -46,10 +55,10 @@ export function readCommand(command: string): CommandRun[] {
     if (takesValue) {
       runs.push({
         kept: true,
-        pieces: [...piecesOf(word, false), [' '], ...piecesOf(value, false)],
+        pieces: [...piecesOf(word, false, names), [' '], ...piecesOf(value, false, names)],
       });
       index++;
-    } else runs.push(...runsOf(word, index === 0 && !OPTION.test(word)));
+    } else runs.push(...runsOf(word, index === 0 && !OPTION.test(word), names));
   }
   return runs;
 }

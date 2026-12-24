@@ -26,16 +26,6 @@ for (const group of groups) {
     panels.forEach((panel, i) => {
       panel.hidden = i !== index;
     });
-    const language = group.querySelector('[data-tab-language]');
-    if (language) language.textContent = tabs[index].dataset.codeLanguage;
-    const filename = group.querySelector('[data-tab-filename]');
-    if (filename) {
-      filename.textContent = tabs[index].dataset.codeFilename || '';
-      filename.title = filename.textContent;
-      filename.hidden = !filename.textContent;
-    }
-    const copy = group.querySelector('[data-tab-copy]');
-    if (copy) copy.setAttribute('aria-label', `Copy ${tabs[index].textContent.trim()} code`);
     if (persist && group.hasAttribute('data-ns-runtime-group')) {
       rememberRuntime(tabs[index].dataset.nsRuntime, group);
     }
@@ -89,26 +79,25 @@ status.className = 'ns-sr-only';
 status.setAttribute('role', 'status');
 document.body.append(status);
 async function copy(text, button) {
-  const previous = [...button.childNodes].map((node) => node.cloneNode(true));
+  const drawing = button.querySelector('svg');
+  button.icon ??= drawing.innerHTML;
   try {
     await navigator.clipboard.writeText(text);
-    button.textContent = 'Copied';
+    drawing.innerHTML = '<path d="M4 12.5l5.2 5.2L20 7"/>';
     status.textContent = 'Copied to clipboard';
   } catch {
-    button.textContent = 'Copy unavailable';
     status.textContent = 'Clipboard unavailable. Select the text and copy it.';
+    return;
   }
   setTimeout(() => {
-    button.replaceChildren(...previous);
+    drawing.innerHTML = button.icon;
   }, 1800);
 }
 for (const button of document.querySelectorAll('[data-code-copy]')) {
   button.addEventListener(
     'click',
     () => {
-      const code = button.hasAttribute('data-tab-copy')
-        ? button.closest('.ns-tabbed').querySelector('[role="tabpanel"]:not([hidden]) pre code')
-        : button.closest('[data-code-block]').querySelector('pre code');
+      const code = button.closest('[data-code-block]').querySelector('pre code');
       if (code) copy(code.textContent, button);
     },
   );

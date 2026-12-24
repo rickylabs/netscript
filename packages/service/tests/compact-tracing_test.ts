@@ -121,9 +121,14 @@ Deno.test('compact RPC and OpenAPI keep HTTP → procedure → command across la
       }
     }
     for (const id of ['4', '5']) {
+      const names = byId(id).map((s) => s.name);
       for (const step of ['find_procedure', 'decode_input', 'validate_input.0', 'handler']) {
-        assert(byId(id).some((s) => s.name === step), step);
+        assert(names.includes(step), step);
       }
+      assertEquals(names.filter((name) => name.startsWith('middleware.')), ['middleware.policy']);
+      const policy = byId(id).find((s) => s.name === 'middleware.policy');
+      const call = byId(id).find((s) => s.name === 'call_procedure');
+      assertEquals(policy?.parentSpanContext?.spanId, call?.spanContext().spanId);
     }
     assertEquals(byId('9'), []);
     assertEquals(spans.length, started.length);
@@ -134,5 +139,22 @@ Deno.test('compact RPC and OpenAPI keep HTTP → procedure → command across la
     context.disable();
     trace.disable();
     propagation.disable();
+  }
+});
+
+Deno.test('the pipeline keeps the name of its span in a minified service', async () => {
+  const fixture = new URL('./_fixtures/pipeline-name.ts', import.meta.url).href;
+  const directory = await Deno.makeTempDir();
+  const output = `${directory}/service.js`;
+  async function run(...args: string[]): Promise<string> {
+    const { code, stdout, stderr } = await new Deno.Command(Deno.execPath(), { args }).output();
+    assertEquals(code, 0, new TextDecoder().decode(stderr));
+    return new TextDecoder().decode(stdout);
+  }
+  try {
+    await run('bundle', '--frozen', '--minify', '--platform=deno', `--output=${output}`, fixture);
+    assertEquals(JSON.parse(await run('run', '--allow-all', '--no-lock', output)), ['policy']);
+  } finally {
+    await Deno.remove(directory, { recursive: true });
   }
 });

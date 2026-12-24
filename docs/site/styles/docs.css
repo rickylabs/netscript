@@ -1,6 +1,10 @@
 /* Utility docs: values live in the generated token layer; anatomy lives here. */
 @import "./tokens.css";
+@import "./palette.css";
 @import "./components.css";
+@import "./diagram.css";
+@import "./figures.css";
+@import "./file-tree.css";
 @import "./search.css";
 @import "./benchmarks.css";
 

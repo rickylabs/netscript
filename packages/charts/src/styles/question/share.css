@@ -39,7 +39,7 @@
   }
   &[data-form='arc'] [data-part='whole'] {
     --size: min(14rem, 100cqi);
-    --w: 1.5rem;
+    --w: min(1.5rem, 11cqi);
 
     /* The box shows half of the ring, and each part is the whole one. */
     [data-shape] {

@@ -9,8 +9,8 @@ Deno.test('a diagram has the same list in the Markdown copy and the HTML tree', 
       '\n# Jobs\n\n```mermaid\nflowchart LR\n a[Queue] -->|lease| b[Worker]\n```',
   });
   const node = site.pages[0].blocks[0].nodes.at(-1)!;
-  assert(node.type === 'list' && node.data?.figure && 'svg' in node.data.figure);
-  assert(node.data.figure.svg.includes('var(--ns-'));
+  assert(node.type === 'list' && node.data?.figure && 'diagram' in node.data.figure);
+  assert(node.data.figure.diagram.includes('<svg class="dg'));
   const copy = writeCopy(site.pages[0], site.baseUrl);
   assert(
     copy.includes('1. Queue') && copy.includes('lease → Worker') && copy.includes('2. Worker'),

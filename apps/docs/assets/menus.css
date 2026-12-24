@@ -1,0 +1,217 @@
+/* What opens over a page: the release channels, the menu of a phone and the sections of the page. The
+   script adds this file after the first paint, so no page waits for it. */
+.docs-ver a {
+  padding-block: 9px;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 20px;
+}
+.docs-ver b {
+  font-size: 15px;
+  line-height: 22px;
+}
+.docs-ver span {
+  font-variant-numeric: tabular-nums;
+}
+.docs-ver small {
+  font-size: 14px;
+}
+.docs-ver [aria-current] b,
+.docs-ver a:hover b {
+  color: var(--ink);
+}
+
+/* Sheets: the menu of a phone, and the sections of the page. */
+dialog[data-scope=sheet] {
+  flex-direction: column;
+  border: 0;
+  padding: 0;
+  background: var(--plate);
+  color: var(--ink);
+}
+dialog[data-scope=sheet][open] {
+  display: flex;
+}
+html:has(dialog[data-scope=sheet][open]) {
+  overflow: hidden;
+}
+.docs-sheet-head {
+  flex: none;
+  justify-content: space-between;
+  height: 64px;
+  padding: 8px calc(var(--m) - 11px) 0 var(--m);
+  font-weight: 500;
+  font-size: 20px;
+  line-height: 28px;
+  letter-spacing: -.014em;
+}
+dialog .ns-sheet__body {
+  position: static;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  padding: 0;
+}
+
+@media (max-width: 1239px) {
+  .docs-mobile-toc dialog {
+    position: fixed;
+    inset: calc(var(--bar-h) + 56px) auto auto calc(var(--m) + 272px);
+    width: 340px;
+    max-height: calc(100dvh - var(--bar-h) - 80px);
+    margin: 0;
+    border: var(--line);
+    border-radius: 16px;
+    padding: 12px 20px 14px;
+    box-shadow: var(--layer);
+  }
+  .docs-mobile-toc dialog::backdrop {
+    background: none;
+  }
+  .docs-mobile-toc .docs-sheet-head {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+  .docs-mobile-toc a {
+    font-size: 14px;
+    line-height: 20px;
+  }
+  .docs-mobile-toc .docs-page-tools {
+    margin-top: 12px;
+    border-top: var(--line);
+    padding-top: 12px;
+  }
+}
+@media (max-width: 1060px) {
+  /* The menu lies under the header, and its own button stands on the button that opened it. */
+  .docs-mobile dialog {
+    position: fixed;
+    inset: var(--bar-h) 0 0;
+    width: 100%;
+    max-width: none;
+    height: calc(100dvh - var(--bar-h));
+    max-height: none;
+    margin: 0;
+    background: var(--canvas);
+  }
+  .docs-mobile dialog::backdrop {
+    background: none;
+  }
+  .docs-mobile .docs-sheet-head {
+    display: contents;
+  }
+  .docs-mobile .docs-sheet-head > span {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+  .docs-mobile .docs-sheet-head > button {
+    position: fixed;
+    top: 6px;
+    right: calc(var(--m) - 11px);
+    background: var(--canvas);
+  }
+  .docs-menu .docs-lanes--menu {
+    display: grid;
+    flex: none;
+    grid-template-columns: repeat(3, max-content);
+    justify-content: space-between;
+    margin: 0;
+    border-bottom: var(--line);
+    padding: 12px var(--m) 14px;
+  }
+  .docs-lanes--menu a {
+    justify-self: start;
+    min-width: 44px;
+    height: 44px;
+    padding: 0;
+    color: var(--subtle);
+    font-weight: 500;
+    font-size: 18px;
+    line-height: 26px;
+    letter-spacing: -.01em;
+  }
+  .docs-lanes--menu [aria-current]::after {
+    inset: auto 0 4px;
+  }
+  .docs-menu__tree {
+    flex: 1;
+    margin: 0;
+    padding: 0 var(--m);
+  }
+  .docs-menu__foot {
+    flex: none;
+    justify-content: space-between;
+    margin-top: auto;
+    border-top: var(--line);
+    padding: 6px calc(var(--m) - 11px) max(20px, env(safe-area-inset-bottom)) calc(var(--m) - 13px);
+  }
+  .docs-menu .docs-ver nav {
+    inset: auto auto 50px 13px;
+  }
+  .docs-mobile-toc dialog {
+    inset: auto 0 0;
+    width: 100%;
+    max-width: none;
+    max-height: 86dvh;
+    border: 0;
+    border-radius: 16px 16px 0 0;
+    padding: 0;
+    box-shadow: none;
+  }
+  .docs-mobile-toc dialog::before {
+    content: '';
+    position: absolute;
+    top: 8px;
+    left: calc(50% - 18px);
+    width: 36px;
+    height: 4px;
+    border-radius: 4px;
+    background: var(--edge);
+  }
+  .docs-mobile-toc dialog::backdrop {
+    background: var(--scrim);
+  }
+  .docs-mobile-toc .docs-sheet-head {
+    position: static;
+    clip-path: none;
+  }
+  dialog .docs-sections {
+    margin: 0;
+    padding: 0 var(--m);
+  }
+  .docs-mobile-toc a {
+    padding-block: 10px;
+    font-size: 16px;
+    line-height: 24px;
+  }
+  .docs-mobile-toc .docs-page-tools {
+    flex: none;
+    margin: 0;
+    padding: 6px var(--m) max(20px, env(safe-area-inset-bottom));
+  }
+
+  .docs-menu .docs-tree > li + li {
+    border-top: var(--line);
+  }
+  .docs-menu .docs-tree a,
+  .docs-menu .docs-tree summary {
+    min-height: 44px;
+    padding-block: 10px;
+    font-size: 16px;
+    line-height: 24px;
+  }
+  .docs-menu .docs-tree > li > :is(a, details > summary) {
+    min-height: 52px;
+    padding-block: 14px;
+    font-size: 17px;
+  }
+  .docs-menu .docs-tree details > ul {
+    margin-bottom: 16px;
+  }
+}
+@media (max-width: 359px) {
+  .docs-menu .docs-lanes--menu {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}

@@ -125,7 +125,15 @@ Deno.test('compact and verbose nested services choose their own request detail c
     const group = (id: string) =>
       finished().filter((s) => s.spanContext().traceId === id.repeat(32));
     assertEquals(group('1').length, group('4').length + 2);
-    for (const name of ['find_procedure', 'decode_input', 'validate_input.0', 'handler']) {
+    for (
+      const name of [
+        'find_procedure',
+        'decode_input',
+        'middleware.policy',
+        'validate_input.0',
+        'handler',
+      ]
+    ) {
       assert(group('1').some((s) => s.name === name), name);
       assert(!group('3').some((s) => s.name === name), name);
     }

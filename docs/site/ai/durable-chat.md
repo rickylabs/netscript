@@ -61,9 +61,7 @@ across several chunks, and a single reconciled row would lose those intermediate
 `resolveChatSnapshot` (the SSR seed) and the live island projection run the same reducer,
 `projectChatSnapshot`. They are two entry points into one function applied to one chunk log:
 
-```text
-chunks --> [ projectChatSnapshot ] --> { messages, renderParts }
-```
+{{ comp.diagram({ src: "/assets/diagrams/chat-projection.svg", alt: "The chunks go through projectChatSnapshot, which gives the messages and the render parts." }) }}
 
 If the seed path and the live path diverge, tool cards drift: a card materialized at seed time
 renders differently, or vanishes, once the first live chunk arrives, because the two projections

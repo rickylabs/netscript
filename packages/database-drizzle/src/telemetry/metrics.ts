@@ -31,12 +31,12 @@ interface Measurements {
   shutdown(): Promise<void>;
 }
 
-export function createMetrics(port: MeterPort, target: string): Measurements {
+export function createMetrics(port: MeterPort, system: string, target: string): Measurements {
   const meter = port.getMeter('@netscript/database-drizzle');
   const duration = meter.createHistogram('db.client.operation.duration', { unit: 's' });
   const useTime = meter.createHistogram('db.client.connection.use_time', { unit: 's' });
   const size = meter.createHistogram('netscript.db.batch.size', { unit: '{query}' });
-  const common = labels(target);
+  const common = labels(system, target);
   const totals = { queries: 0, inFlight: 0, failures: 0, durationMs: 0 };
   const samples = new Map<string, number>();
   const cleanup: Array<() => void> = [];
@@ -96,7 +96,9 @@ export function createMetrics(port: MeterPort, target: string): Measurements {
       if (errorType) totals.failures++;
       if (Number.isFinite(durationMs) && durationMs >= 0) {
         totals.durationMs += durationMs;
-        safely(() => duration.record(durationMs / 1000, labels(target, binding, errorType)));
+        safely(() =>
+          duration.record(durationMs / 1000, labels(system, target, binding, errorType))
+        );
       }
       drain();
     },
@@ -122,7 +124,7 @@ export function createMetrics(port: MeterPort, target: string): Measurements {
     batch(binding: DbOperation, value: number) {
       open();
       measurement(value, true);
-      safely(() => size.record(value, labels(target, binding)));
+      safely(() => size.record(value, labels(system, target, binding)));
     },
     shutdown(): Promise<void> {
       shutdown ??= Promise.resolve().then(async () => {

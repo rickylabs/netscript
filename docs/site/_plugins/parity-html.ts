@@ -33,7 +33,7 @@ export function parsePage(html: string): Page {
   const prose = (value: string) => value.replace(/[\t\n\r ]+/g, ' ').trim();
   for (
     const e of article.querySelectorAll(
-      'button[data-code-copy], .ns-code__copy, .ns-heading-anchor, script, style',
+      'button[data-code-copy], .ns-code__copy, .ns-heading-anchor, .docs-inpage, script, style',
     )
   ) e.remove();
   // Retain all text, even in a custom layout. Inline syntax spans carry no semantics.

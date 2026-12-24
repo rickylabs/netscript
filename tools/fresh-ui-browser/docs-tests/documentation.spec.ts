@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import {
+  contrast,
   expectAccessible,
-  expectSquareCorners,
   preview,
   setPreviewSize,
   TABS_ARTICLE,
@@ -43,7 +43,6 @@ test('compiled articles, catalog frames, builder and agent files stay in the pre
     expect((await page.request.get((await twin.getAttribute('href'))!)).ok())
       .toBe(true);
     if (path === 'web-layer/builders/' || path === 'upgrade/') {
-      await expectSquareCorners(page);
       await expectAccessible(page);
     }
     if (path === 'design-system/components/button/') {
@@ -73,28 +72,50 @@ test('the current branch expands and closing the bottom sheet returns focus', as
     'web-layer/builders/"]';
   if (page.viewportSize()!.width === 390) {
     const trigger = page.locator('.docs-mobile > details > summary');
+    const place = (await trigger.boundingBox())!;
     await trigger.click();
     const sheet = page.getByRole('dialog', { name: 'Menu' });
     await expect(sheet).toBeVisible();
-    await expect(sheet.locator('.docs-sheet-head span')).toHaveText('Menu');
-    const headBox = await sheet.locator('.docs-sheet-head').boundingBox();
-    const bodyBox = await sheet.locator('.ns-sheet__body').boundingBox();
-    expect(headBox!.y + headBox!.height).toBeLessThanOrEqual(bodyBox!.y + 1);
+    // The menu lies under the header, and its button to close stands on the one that opened it.
+    const header = (await page.locator('header.docs-bar').boundingBox())!;
+    expect((await sheet.boundingBox())!.y).toBeGreaterThanOrEqual(header.y + header.height - 1);
+    const close = (await sheet.getByRole('button', { name: 'Close' }).boundingBox())!;
+    expect(Math.abs(close.x - place.x)).toBeLessThanOrEqual(1);
+    expect(Math.abs(close.y - place.y)).toBeLessThanOrEqual(1);
     await expect(sheet.locator('[data-version-mobile] a[data-channel-link]'))
       .toHaveCount(3);
-    await expect(sheet.locator(current)).toBeVisible();
+    await expect(sheet.locator(current)).toBeInViewport();
     await page.keyboard.press('Escape');
     await expect(trigger).toBeFocused();
-    await page.locator('.docs-mobile-toc summary').click();
-    await expect(page.locator('dialog[open] .docs-sheet-head span')).toHaveText(
-      'On this page',
-    );
-    await page.locator('dialog[open] nav a').first().click();
+    await page.locator('.docs-inpage').click();
+    const sections = page.getByRole('dialog', { name: 'On this page' });
+    await expect(sections.locator('.docs-sheet-head span')).toHaveText('On this page');
+    const link = sections.locator('nav a').nth(1);
+    const id = new URL((await link.getAttribute('href'))!, preview).hash.slice(1);
+    await link.click();
     await expect(page.locator('dialog[open]')).toHaveCount(0);
+    // The chosen section stands right under the header, which names it.
+    const heading = page.locator(`[id="${id}"]`);
+    await expect(heading).toBeFocused();
+    const top = (await heading.boundingBox())!.y;
+    expect(top).toBeGreaterThan(header.height);
+    expect(top).toBeLessThan(header.height + 60);
+    await expect(page.locator('.docs-where')).toHaveText((await heading.innerText()).trim());
   } else {
-    await expect(page.locator('.ns-dashboard__sidebar ' + current))
+    await expect(page.locator('.docs-nav ' + current))
       .toBeVisible();
   }
+});
+test('cards and chapters keep their own distance to the text above them', async ({ page }) => {
+  const phone = page.viewportSize()!.width === 390;
+  const above = (selector: string) =>
+    page.locator(selector).first().evaluate((el) =>
+      el.getBoundingClientRect().top - el.previousElementSibling!.getBoundingClientRect().bottom
+    );
+  await page.goto('tutorials/');
+  expect(await above('.ns-prose > p + .ns-feature-grid')).toBeCloseTo(32, 0);
+  await page.goto('tutorials/storefront/01-scaffold/');
+  expect(await above('.ns-prose > .ns-learning-path')).toBeCloseTo(phone ? 20 : 32, 0);
 });
 test('desktop top bar stays aligned, marks active sections, and switches channels cleanly', async ({ page }) => {
   const mobile = page.viewportSize()!.width === 390;
@@ -120,37 +141,37 @@ test('desktop top bar stays aligned, marks active sections, and switches channel
     }
     await page.goto('web-layer/builders/');
     const layout = await page.evaluate(() => {
-      const menu = document.querySelector('.docs-mobile > details > summary')!;
-      const logo = document.querySelector('.docs-logo')!;
-      const toc = document.querySelector('.docs-mobile-toc summary')!;
+      const box = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
+      const [logo, search, menu, row] = [
+        '.docs-logo',
+        '.docs-search',
+        '.docs-mobile > details > summary',
+        '.docs-inpage',
+      ].map(box);
       return {
-        menuRight: menu.getBoundingClientRect().right,
-        logoLeft: logo.getBoundingClientRect().left,
-        menuDisplay: getComputedStyle(menu).display,
-        tocDisplay: getComputedStyle(toc).display,
-        tocWidth: toc.getBoundingClientRect().width,
+        order: logo.right <= search.left && search.right <= menu.left,
+        targets: Math.min(search.width, search.height, menu.width, menu.height, row.height),
+        rowWidth: row.width,
+        markers: ['.docs-mobile > details > summary', '.docs-inpage'].map((selector) =>
+          getComputedStyle(document.querySelector(selector)!).display
+        ),
       };
     });
-    expect(layout.menuRight).toBeLessThanOrEqual(layout.logoLeft);
-    expect(layout.menuDisplay).not.toBe('list-item');
-    expect(layout.tocDisplay).not.toBe('list-item');
-    expect(layout.tocWidth).toBeGreaterThanOrEqual(300);
+    expect(layout.order).toBe(true);
+    expect(layout.targets).toBeGreaterThanOrEqual(44);
+    expect(layout.rowWidth).toBeGreaterThanOrEqual(300);
+    expect(layout.markers).not.toContain('list-item');
 
-    // Wide manifest pages (/create/, /comparisons/benchmarks/) keep styled mobile TOC and hidden breadcrumb.
+    // Wide manifest pages (/create/, /comparisons/benchmarks/) have no breadcrumb. Their sections open from the header.
     for (const path of ['create/', 'comparisons/benchmarks/']) {
       await page.goto(path);
       const wideMobile = await page.evaluate(() => {
         const crumb = document.querySelector('.docs-breadcrumb');
-        const toc = document.querySelector('.docs-mobile-toc summary');
-        return {
-          crumbHidden: !crumb || getComputedStyle(crumb).display === 'none',
-          tocDisplay: toc ? getComputedStyle(toc).display : null,
-        };
+        const row = document.querySelector('.docs-inpage');
+        const opener = document.querySelector('[data-open-sections]');
+        return { hasRow: Boolean(crumb || row), canOpen: Boolean(opener) };
       });
-      expect(wideMobile.crumbHidden, path).toBe(true);
-      if (wideMobile.tocDisplay !== null) {
-        expect(wideMobile.tocDisplay, path).not.toBe('list-item');
-      }
+      expect(wideMobile, path).toEqual({ hasRow: false, canOpen: true });
     }
     return;
   }
@@ -198,53 +219,53 @@ test('desktop top bar stays aligned, marks active sections, and switches channel
       .toBeLessThanOrEqual(1);
   }
 
-  // Verify desktop lane links render at 14px / 500 (not dropped shorthand 16px / 400).
-  const laneFont = await page.locator(desktopLanes + ' a').first().evaluate(
-    (el) => {
+  // The sheet of the menus arrives after the page. The header keeps its height.
+  await expect(page.locator('html[data-menus]')).toBeAttached();
+  expect((await page.locator('header.docs-bar').boundingBox())!.height, 'after the menus')
+    .toBe(baseline.height);
+
+  // The current section stands out by its weight and its line.
+  const fontOf = (selector: string) =>
+    page.locator(desktopLanes + selector).first().evaluate((el) => {
       const s = getComputedStyle(el);
       return { size: s.fontSize, weight: s.fontWeight };
-    },
-  );
-  expect(laneFont).toEqual({ size: '14px', weight: '500' });
+    });
+  expect(await fontOf(' a:not([aria-current])')).toEqual({ size: '15px', weight: '400' });
+  expect(await fontOf(' a[aria-current]')).toEqual({ size: '15px', weight: '500' });
 
-  // Verify control-border WCAG 1.4.11 (>= 3:1), hovered active code tab contrast (>= 4.5:1),
-  // unclipped tab focus ring, and desktop lane hover.
+  // The words of the header and an active code tab have enough contrast, and the focus ring of a
+  // tab is not cut off.
   await page.goto(TABS_ARTICLE);
   const firstTab = page.locator('.ns-tabbed [role=tab][aria-selected=true]').first();
   await firstTab.hover();
-  const controls = await page.evaluate(() => {
-    const ctx = document.createElement('canvas').getContext('2d')!;
-    const rgb = (value: string) => {
-      ctx.fillStyle = value;
-      ctx.fillRect(0, 0, 1, 1);
-      return [...ctx.getImageData(0, 0, 1, 1).data].slice(0, 3);
+  const colors = await page.evaluate(() => {
+    const color = (selector: string) => getComputedStyle(document.querySelector(selector)!).color;
+    const ground = (selector: string) => {
+      // The nearest element that paints a ground: a tab may be a word on the page.
+      let element = document.querySelector(selector)!;
+      const clear = /^rgba\(0, 0, 0, 0\)$/;
+      while (element.parentElement && clear.test(getComputedStyle(element).backgroundColor)) {
+        element = element.parentElement;
+      }
+      return getComputedStyle(element).backgroundColor;
     };
-    const lum = (c: number[]) =>
-      c.map((v) => v / 255).map((v) => v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
-        .reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0.05);
-    const ratio = (a: string, b: string) => {
-      const [x, y] = [lum(rgb(a)), lum(rgb(b))];
-      return Math.max(x / y, y / x);
-    };
-    const bg = getComputedStyle(document.documentElement).backgroundColor;
-    const searchBorder = getComputedStyle(document.querySelector('.docs-search')!).borderTopColor;
-    const tabEl = document.querySelector('.ns-tabbed [role=tab][aria-selected=true]')!;
-    const tab = getComputedStyle(tabEl);
-    const tabRect = tabEl.getBoundingClientRect();
-    const listRect = document.querySelector('.ns-tabbed__tablist')!.getBoundingClientRect();
-    return {
-      controlBorderRatio: ratio(searchBorder, bg),
-      activeTabRatio: ratio(tab.color, tab.backgroundColor),
-      tabRingClearance: Math.min(
-        tabRect.top - listRect.top,
-        listRect.bottom - tabRect.bottom,
-        tabRect.left - listRect.left,
-      ),
-    };
+    const tab = '.ns-tabbed [role=tab][aria-selected=true]';
+    return [
+      [color('.docs-search'), ground('.docs-search')],
+      [color('.docs-lanes a:not([aria-current])'), ground('.docs-bar')],
+      [color('.docs-pick'), ground('.docs-bar')],
+      [color('.docs-nav a:not([aria-current])'), ground('body')],
+      [color('.docs-sections a:not([aria-current])'), ground('body')],
+      [color(tab), ground(tab)],
+    ] as [string, string][];
   });
-  expect(controls.controlBorderRatio).toBeGreaterThanOrEqual(3);
-  expect(controls.activeTabRatio).toBeGreaterThanOrEqual(4.5);
-  expect(controls.tabRingClearance).toBeGreaterThanOrEqual(6);
+  for (const ratio of await contrast(page, colors)) expect(ratio).toBeGreaterThanOrEqual(4.5);
+  const clearance = await firstTab.evaluate((tab) => {
+    const [box, list] = [tab, tab.closest('.ns-tabbed__tablist')!]
+      .map((el) => el.getBoundingClientRect());
+    return Math.min(box.top - list.top, list.bottom - box.bottom, box.left - list.left);
+  });
+  expect(clearance).toBeGreaterThanOrEqual(6);
 
   await firstTab.focus();
   await page.keyboard.press('ArrowRight');
@@ -264,7 +285,7 @@ test('desktop top bar stays aligned, marks active sections, and switches channel
   const hoverLane = page.locator(desktopLanes + ' a:not([aria-current])').first();
   await hoverLane.hover();
   const laneHoverMatchesFg = await hoverLane.evaluate((el) =>
-    getComputedStyle(el).color === getComputedStyle(document.documentElement).color
+    getComputedStyle(el).color === getComputedStyle(document.body).color
   );
   expect(laneHoverMatchesFg).toBe(true);
 
@@ -282,9 +303,9 @@ test('desktop top bar stays aligned, marks active sections, and switches channel
     expect(wideDesktop, path).toEqual({ crumbHidden: true, tocHidden: true });
   }
 
-  // Verify tight desktop widths (1101px, 1185px) stay single-row without horizontal overlap.
+  // At every width between a tablet and a wide screen the header is one row without overlap.
   await page.goto('web-layer/builders/');
-  for (const width of [1101, 1185]) {
+  for (const width of [1061, 1101, 1185, 1240, 1320, 1361]) {
     await page.setViewportSize({ width, height: 900 });
     const tight = await page.evaluate((sel) => {
       const header = document.querySelector('header')!.getBoundingClientRect();
@@ -298,7 +319,7 @@ test('desktop top bar stays aligned, marks active sections, and switches channel
         overflowX: document.documentElement.scrollWidth - innerWidth,
       };
     }, desktopLanes);
-    expect(tight.height, `width ${width}`).toBeLessThanOrEqual(57);
+    expect(tight.height, `width ${width}`).toBeLessThanOrEqual(65);
     expect(tight.lanesRight, `width ${width}`).toBeLessThanOrEqual(
       tight.toolsLeft,
     );
@@ -306,16 +327,11 @@ test('desktop top bar stays aligned, marks active sections, and switches channel
   }
   await page.setViewportSize({ width: 1440, height: 900 });
 
-  // Verify sidebar folders have drawn chevrons (not browser list-item triangles) and lane subtitle.
-  await expect(page.locator('.ns-dashboard__sidebar .docs-lane-head__title'))
-    .toHaveText('Build');
-  await expect(page.locator('.ns-dashboard__sidebar .docs-lane-head__subtitle'))
-    .not.toBeEmpty();
-  const folderDisplay = await page.locator(
-    'summary.ns-dashboard__nav-group-label',
-  ).first()
-    .evaluate((el) => getComputedStyle(el).display);
-  expect(folderDisplay).not.toBe('list-item');
+  // The pages of the section have a name, and their folders a drawn chevron.
+  await expect(page.locator('.docs-nav nav')).toHaveAccessibleName('Build navigation');
+  const folder = page.locator('.docs-nav summary').first();
+  await expect(folder.locator('svg')).toBeVisible();
+  expect(await folder.evaluate((el) => getComputedStyle(el).display)).not.toBe('list-item');
 
   // Verify desktop channel switcher preserves the current page path and closes on Escape.
   const summary = page.locator('[data-version-switcher] > summary');
@@ -369,7 +385,7 @@ test('search filters the mounted index and loads Pagefind for body text', async 
     .toContainText('result');
   // Exercise full-text results on both sides of a lane change.
   await query.fill('workspace changes that affect');
-  await expect(first.locator('.ns-cmdk__item-kind')).toHaveText('Text');
+  await expect(first).toContainText('affect');
   for (
     const href of await page.locator('a.ns-cmdk__item').evaluateAll((nodes) =>
       nodes.map((node) => (node as HTMLAnchorElement).href)
@@ -384,6 +400,74 @@ test('search filters the mounted index and loads Pagefind for body text', async 
   await expect(first).toHaveAttribute('href', mount + 'upgrade/');
   await query.press('Enter');
   await expect(page).toHaveURL(preview + 'upgrade/');
+});
+test('breadcrumbs expose direct steps, phone tables sit in two columns, and 320 px benchmarks stay inside article', async ({ page, browser }) => {
+  await page.goto('web-layer/builders/');
+  const steps = await page.locator('[aria-label="Breadcrumb"] > *').evaluateAll((nodes) =>
+    nodes.map((node) => node.textContent?.trim() ?? '')
+  );
+  expect(steps.length).toBeGreaterThanOrEqual(3);
+  expect(steps[0]).toBe('Home');
+  expect(steps.at(-1)).toBeTruthy();
+
+  await page.goto('create/');
+  const wideSteps = await page.locator('[aria-label="Breadcrumb"] > *').evaluateAll((nodes) =>
+    nodes.map((node) => node.textContent?.trim() ?? '')
+  );
+  expect(wideSteps.length).toBeGreaterThanOrEqual(2);
+
+  if (page.viewportSize()!.width === 390) {
+    const touch = await browser.newContext({
+      baseURL: preview,
+      hasTouch: true,
+      viewport: { width: 390, height: 844 },
+    });
+    try {
+      const touchPage = await touch.newPage();
+      await touchPage.goto('web-layer/builders/');
+      const crumbOverlap = await touchPage.locator('.docs-breadcrumb > a').evaluateAll((links) => {
+        const boxes = links.map((el) => el.getBoundingClientRect());
+        return boxes.slice(1).some((box, i) => box.left < boxes[i].right - 0.5);
+      });
+      expect(crumbOverlap).toBe(false);
+    } finally {
+      await touch.close();
+    }
+
+    await page.goto('explanation/contracts/');
+    const tableState = await page.evaluate(() => {
+      const cell = document.querySelector<HTMLElement>('.ns-prose .stack td[data-label]');
+      if (!cell) return null;
+      const cols = getComputedStyle(cell).gridTemplateColumns.trim().split(/\s+/);
+      const value = cell.querySelector<HTMLElement>(':scope > span');
+      const cellBox = cell.getBoundingClientRect();
+      const valBox = value?.getBoundingClientRect();
+      return {
+        columns: cols.length,
+        sideBySide: Boolean(valBox && valBox.left > cellBox.left + 60),
+        overflowX: document.documentElement.scrollWidth - innerWidth,
+      };
+    });
+    expect(tableState).toEqual({ columns: 2, sideBySide: true, overflowX: 0 });
+
+    await page.goto('design-system/themes/liquid/');
+    const themeTableOverflow = await page.locator('.ns-design__table').evaluateAll((boxes) =>
+      Math.max(0, ...boxes.map((box) => box.scrollWidth - box.clientWidth))
+    );
+    expect(themeTableOverflow).toBe(0);
+
+    await page.setViewportSize({ width: 320, height: 900 });
+    await page.goto('benchmarks/');
+    await page.evaluate(() => scrollTo(0, document.body.scrollHeight));
+    const benchOverflow = await page.evaluate(() => {
+      const article = document.querySelector('article')!;
+      return {
+        articleOverflow: article.scrollWidth - article.clientWidth,
+        docOverflow: document.documentElement.scrollWidth - innerWidth,
+      };
+    });
+    expect(benchOverflow).toEqual({ articleOverflow: 0, docOverflow: 0 });
+  }
 });
 test.describe('static reader', () => {
   test.use({ javaScriptEnabled: false });

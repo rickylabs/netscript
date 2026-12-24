@@ -1,10 +1,427 @@
+/* The search window: the question on top, results by their kind, and what the current one holds. */
+:root {
+  --mark: #dfe1dd;
+}
+[data-scheme=dark] {
+  --mark: #3d454d;
+}
+::highlight(search) {
+  background: var(--mark);
+  color: var(--ink);
+}
+.ns-cmdk__backdrop {
+  width: min(1000px, 100vw - 64px);
+  max-width: none;
+  height: min(638px, 100dvh - 128px);
+  max-height: none;
+  margin: 104px auto auto;
+  border: 1px solid var(--edge);
+  border-radius: 20px;
+  padding: 0;
+  background: var(--plate);
+  color: var(--ink);
+  box-shadow: var(--layer);
+  overflow: hidden;
+}
+.ns-cmdk__backdrop::backdrop {
+  background: var(--scrim);
+}
+.ns-cmdk__sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.ns-cmdk__backdrop > [data-scope=combobox],
+.ns-cmdk,
+.ns-cmdk__content {
+  height: 100%;
+}
+.ns-cmdk__content {
+  display: grid;
+  grid-template: 68px minmax(0, 1fr) 52px / 520px minmax(0, 1fr) auto auto;
+}
+.ns-cmdk :is(.ns-cmdk__input-row, .ns-cmdk__footer) {
+  display: contents;
+}
+.ns-cmdk__input-row > [data-part=kbd] {
+  display: none;
+}
+
+/* The top row. */
+.ns-cmdk__search-icon {
+  position: absolute;
+  top: 24px;
+  left: 26px;
+  color: var(--muted);
+}
+.ns-cmdk__search-icon svg {
+  display: block;
+  width: 22px;
+  height: 22px;
+}
+.ns-cmdk__input {
+  grid-area: 1 / 1 / auto / span 2;
+  min-width: 0;
+  border: 0;
+  border-bottom: var(--line);
+  border-radius: 0;
+  padding: 0 12px 0 62px;
+  background: none;
+  color: var(--ink);
+  font: 20px/28px var(--sans);
+  letter-spacing: -.008em;
+  outline: 0;
+}
+.ns-cmdk__input::placeholder {
+  color: var(--subtle);
+  opacity: 1;
+}
+.ns-cmdk__filters {
+  grid-area: 1 / 3;
+  border-bottom: var(--line);
+}
 .ns-cmdk__filters label {
+  position: relative;
   display: flex;
-  gap: 12px;
   align-items: center;
-  padding: 8px 16px;
+  height: 100%;
+  color: var(--muted);
+}
+.ns-cmdk__filters svg {
+  position: absolute;
+  right: 6px;
+  pointer-events: none;
 }
 .ns-cmdk__filters select {
-  background: var(--ns-card);
-  border: 1px solid var(--ctrl);
+  appearance: none;
+  height: 44px;
+  border: 0;
+  border-radius: 10px;
+  padding: 0 30px 0 10px;
+  background: var(--plate);
+  color: inherit;
+  font: 15px/22px var(--sans);
+  field-sizing: content;
+  cursor: pointer;
+}
+.ns-cmdk__filters select:hover {
+  color: var(--ink);
+}
+.ns-cmdk__close {
+  grid-area: 1 / 4;
+  border: 0;
+  border-bottom: var(--line);
+  padding: 0 20px 0 12px;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+.ns-cmdk__close > span {
+  display: none;
+}
+.ns-cmdk__close::before {
+  content: '';
+  display: block;
+  width: 22px;
+  height: 22px;
+  background: currentcolor;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.75' stroke-linecap='round'%3E%3Cpath d='M6 6L18 18M18 6L6 18'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+}
+.ns-cmdk__close:hover {
+  color: var(--ink);
+}
+.ns-cmdk :is(select, button):focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: -6px;
+}
+
+/* The results hang on the strand, and its mark is on the current one. */
+.ns-cmdk__list {
+  grid-area: 2 / 1;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 8px 0 32px;
+  scroll-padding-block: 48px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--bar) #0000;
+  mask: linear-gradient(#000 calc(100% - 48px), #0000);
+}
+.ns-cmdk__group-label {
+  padding: 14px 26px 6px;
+  color: var(--subtle);
+  font-size: 14px;
+  line-height: 20px;
+}
+.ns-cmdk__item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  height: 38px;
+  margin-left: 26px;
+  border-left: var(--line);
+  padding: 0 20px 0 17px;
+  color: var(--muted);
+  text-decoration: none;
+  cursor: pointer;
+}
+.ns-cmdk :is(.ns-cmdk__item-copy, .ns-cmdk__item-heading) {
+  display: contents;
+}
+.ns-cmdk__item-label {
+  overflow: hidden;
+  font-weight: 500;
+  font-size: 16px;
+  line-height: 24px;
+  letter-spacing: -.006em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ns-cmdk__item-hash {
+  flex: none;
+  order: 2;
+  max-width: 50%;
+  margin-left: auto;
+  overflow: hidden;
+  color: var(--subtle);
+  font-size: 14px;
+  line-height: 20px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ns-cmdk__item-excerpt {
+  display: none;
+}
+.ns-cmdk__item-kind {
+  order: 1;
+  color: var(--subtle);
+  font-size: 14px;
+}
+/* Names of the code have the type of the code. */
+.ns-cmdk__group[aria-labelledby*=Commands] .ns-cmdk__item-label,
+.ns-cmdk__item:has(.ns-cmdk__item-kind) .ns-cmdk__item-label,
+.docs-peek > [data-code] {
+  font-weight: 400;
+  font-family: var(--mono);
+  letter-spacing: -.02em;
+}
+.ns-cmdk__item-return {
+  order: 3;
+  height: 20px;
+  color: var(--ink);
+  visibility: hidden;
+}
+.ns-cmdk__item-return svg {
+  width: 20px;
+  height: 20px;
+}
+.ns-cmdk__item:hover {
+  color: var(--ink);
+}
+/* Enter opens the first result until an arrow key has chosen another one. */
+.ns-cmdk__item[data-highlighted],
+.ns-cmdk__list:not(:has([data-highlighted])) > .ns-cmdk__group:first-child > :nth-child(2) {
+  color: var(--ink);
+}
+.ns-cmdk__item[data-highlighted] .ns-cmdk__item-return,
+.ns-cmdk__list:not(:has([data-highlighted])) > .ns-cmdk__group:first-child > :nth-child(2) .ns-cmdk__item-return {
+  visibility: visible;
+}
+.ns-cmdk__item[data-highlighted]::before {
+  content: '';
+  position: absolute;
+  inset: 2px auto 2px -3.5px;
+  width: 6px;
+  background: var(--ink);
+  mask: var(--swell) center / 100% 100%;
+}
+.ns-cmdk__item[data-highlighted] .ns-cmdk__item-hash {
+  color: var(--muted);
+}
+
+/* Beside the list: the page of the current result and its sections. */
+.docs-peek {
+  grid-area: 2 / 2 / auto / -1;
+  border-left: var(--line);
+  padding: 24px 28px 28px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--bar) #0000;
+}
+.docs-peek small {
+  color: var(--subtle);
+  font-size: 14px;
+  line-height: 20px;
+}
+.docs-peek > b {
+  display: block;
+  margin-top: 4px;
+  font-weight: 500;
+  font-size: 23px;
+  line-height: 30px;
+  letter-spacing: -.016em;
+  overflow-wrap: anywhere;
+}
+.docs-peek > [data-code] {
+  font-size: 20px;
+}
+.docs-peek p {
+  margin-top: 10px;
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 23px;
+}
+.docs-peek ul {
+  margin: 20px 0 0;
+  border-top: var(--line);
+  padding: 0;
+  list-style: none;
+}
+.docs-peek a {
+  display: block;
+  border-bottom: var(--line);
+  padding: 10px 0 11px;
+  color: var(--ink);
+  font-size: 15px;
+  line-height: 22px;
+  text-decoration: none;
+}
+.docs-peek a :is(b, span) {
+  display: block;
+  font-weight: 500;
+}
+.docs-peek a span {
+  color: var(--muted);
+  font-weight: 400;
+}
+.docs-peek a:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.docs-peek a:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+/* No result yet, or none at all. */
+.ns-cmdk__empty {
+  grid-area: 2 / 1 / auto / -1;
+  display: flex;
+  align-items: center;
+  align-self: start;
+  gap: 10px;
+  padding: 28px 26px;
+  color: var(--muted);
+  font-size: 16px;
+  line-height: 24px;
+}
+.ns-cmdk__empty :is(svg, .ns-spinner) {
+  display: none;
+}
+
+.docs-keys {
+  grid-area: 3 / 1 / auto / -1;
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  border-top: var(--line);
+  padding: 0 26px;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 20px;
+}
+.docs-keys > span {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.docs-keys :is(b, svg) {
+  color: var(--ink);
+  font-weight: 500;
+}
+.docs-keys svg + svg {
+  margin-left: -9px;
+  rotate: 180deg;
+}
+.docs-keys > :nth-child(4) {
+  margin-left: auto;
+}
+
+@media (max-width: 1060px) {
+  .ns-cmdk__content {
+    grid-template-columns: minmax(0, 1fr) 0 auto auto;
+  }
+  .ns-cmdk__list {
+    grid-column: 1 / -1;
+  }
+  .docs-peek {
+    display: none;
+  }
+}
+@media (max-width: 767px) {
+  .ns-cmdk__backdrop {
+    width: 100vw;
+    height: 100dvh;
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+    background: var(--canvas);
+  }
+  .ns-cmdk__content {
+    grid-template-rows: 56px minmax(0, 1fr);
+  }
+  .docs-keys {
+    display: none;
+  }
+  .ns-cmdk__search-icon {
+    top: 17px;
+    left: var(--m);
+  }
+  .ns-cmdk__input {
+    padding-left: calc(var(--m) + 34px);
+  }
+  .ns-cmdk__filters select {
+    background: var(--canvas);
+  }
+  .ns-cmdk__close {
+    padding: 0 calc(var(--m) - 1px) 0 6px;
+  }
+  .ns-cmdk__group-label {
+    padding-inline: var(--m);
+  }
+  .ns-cmdk__item {
+    flex-wrap: wrap;
+    gap: 0 9px;
+    height: auto;
+    margin-left: var(--m);
+    padding: 9px var(--m) 10px 17px;
+  }
+  .ns-cmdk__item:has(.ns-cmdk__item-kind) .ns-cmdk__item-label {
+    max-width: calc(100% - 78px);
+  }
+  .ns-cmdk__item :is(.ns-cmdk__item-hash, .ns-cmdk__item-excerpt) {
+    flex: 0 0 100%;
+    max-width: 100%;
+    margin: 0;
+  }
+  .ns-cmdk__item-excerpt {
+    order: 3;
+    display: block;
+    overflow: hidden;
+    color: var(--muted);
+    font-size: 14px;
+    line-height: 20px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .ns-cmdk__item-excerpt > strong {
+    font-weight: 500;
+  }
+  .ns-cmdk__item-excerpt > strong:first-child,
+  .ns-cmdk__item-return {
+    display: none;
+  }
 }

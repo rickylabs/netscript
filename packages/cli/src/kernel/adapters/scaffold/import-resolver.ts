@@ -56,6 +56,9 @@ const PACKAGE_TO_JSR: Record<string, string> = {
   [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_DRIZZLE_CONTROL_PLANE]: `${
     JSR_SPECIFIERS['database-drizzle']
   }/control-plane`,
+  [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_DRIZZLE_TELEMETRY]: `${
+    JSR_SPECIFIERS['database-drizzle']
+  }/telemetry`,
   [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_DRIZZLE_POSTGRES]:
     JSR_SPECIFIERS['database-drizzle-postgres'],
   [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_DRIZZLE_POSTGRES_MIGRATIONS]: `${
@@ -223,6 +226,8 @@ const PACKAGE_TO_LOCAL_PATH: Readonly<Record<string, string>> = {
     'packages/database-drizzle/src/migrations/mod.ts',
   [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_DRIZZLE_CONTROL_PLANE]:
     'packages/database-drizzle/src/control-plane/mod.ts',
+  [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_DRIZZLE_TELEMETRY]:
+    'packages/database-drizzle/src/telemetry/mod.ts',
   [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_DRIZZLE_POSTGRES]:
     'packages/database-drizzle-postgres/mod.ts',
   [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_DRIZZLE_POSTGRES_MIGRATIONS]:

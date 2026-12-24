@@ -1,5 +1,6 @@
 import type { List, Nodes, RootContent } from 'mdast';
-import { fit, parse, toSteps, toSvg } from './diagrams/mod.ts';
+import { parse, toSteps } from './diagrams/mod.ts';
+import { figureHtml } from './diagrams/view/figure.ts';
 import { lineOf, type Page } from './page.ts';
 import type { PassContext } from './site.ts';
 import { page as jobs } from '../client/drawings/jobs.page.ts';
@@ -16,7 +17,7 @@ export const drawingCss: string = drawings.map(([page]) => css(page)).join('\n')
 declare module 'mdast' {
   interface ListData {
     figure?:
-      | { svg: string; width: number }
+      | { diagram: string }
       | { html: string; assets: string; height: number };
   }
 }
@@ -50,25 +51,20 @@ export async function prepareFigures(
       try {
         if (node.lang === 'mermaid') {
           const diagram = parse(node.value);
-          const drawing = await fit(diagram, 680) ?? await fit(diagram, 1128);
-          if (!drawing) throw new Error('Split the diagram into smaller diagrams.');
           const steps = toSteps(diagram);
           if (steps.length === 0) throw new Error('The diagram has no steps.');
           const result = list(
             steps.map(
-              (s) => [
-                [s.group, s.title].filter(Boolean).join(': '),
-                ...s.detail,
-                ...s.next.map((n) => [n.label, '→', n.to].filter(Boolean).join(' ')),
+              ({ group, title, detail, next }) => [
+                [group?.text, title.text].filter(Boolean).join(': '),
+                ...detail.map((line) => line.text),
+                ...next.map(({ label, to }) =>
+                  [label.text, '→', to.text].filter(Boolean).join(' ')
+                ),
               ],
             ),
           );
-          result.data = {
-            figure: {
-              svg: toSvg(drawing, steps[0].title),
-              width: Math.ceil(drawing.w),
-            },
-          };
+          result.data = { figure: { diagram: await figureHtml(diagram) } };
           return result;
         }
         if (node.lang === 'drawing') {

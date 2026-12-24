@@ -2,6 +2,7 @@ import { enhanceDisclosure } from '../../packages/fresh-ui/src/runtime/dialog/en
 import './client/theme.ts';
 import './client/open-search.ts';
 import { enhanceChannels } from './client/channels.ts';
+import { followSections } from './client/sections.ts';
 
 enhanceChannels();
 
@@ -11,12 +12,24 @@ if (document.querySelector('article iframe')) {
   document.querySelector('main')?.setAttribute('aria-label', 'Documentation');
 }
 
-/** Add a framed title bar and square close icon button to enhanced bottom sheets. */
+// No page waits for the styles of what opens over it. The sheets show when these are here.
+const frame = document.querySelector<HTMLElement>('.docs-bar') &&
+  document.querySelector<HTMLElement>('[data-base]');
+if (frame) {
+  const styles = document.createElement('link');
+  styles.rel = 'stylesheet';
+  styles.href = frame.dataset.base + 'docs-ui/menus.css';
+  styles.onload = styles.onerror = () => document.documentElement.dataset.menus = '';
+  document.head.append(styles);
+}
+
+const CLOSE_ICON =
+  '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M6 6L18 18M18 6L6 18"/></svg>';
+
+/** Give an enhanced sheet its title and a round button that closes it. */
 function frameSheet(dialog: HTMLDialogElement): void {
-  if (dialog.querySelector('.docs-sheet-head')) return;
   const close = dialog.querySelector<HTMLButtonElement>(':scope > button[data-part=close]');
   if (!close) return;
-  const svgNs = 'http://www.w3.org/2000/svg';
   const head = document.createElement('div');
   head.className = 'docs-sheet-head';
   const title = document.createElement('span');
@@ -24,21 +37,8 @@ function frameSheet(dialog: HTMLDialogElement): void {
   const label = close.textContent?.trim() || 'Close';
   close.setAttribute('aria-label', label);
   close.title = label;
-  close.classList.add('docs-icon-button');
-  const icon = document.createElementNS(svgNs, 'svg');
-  icon.setAttribute('viewBox', '0 0 24 24');
-  icon.setAttribute('width', '16');
-  icon.setAttribute('height', '16');
-  icon.setAttribute('aria-hidden', 'true');
-  icon.setAttribute('fill', 'none');
-  icon.setAttribute('stroke', 'currentColor');
-  icon.setAttribute('stroke-width', '2');
-  icon.setAttribute('stroke-linecap', 'butt');
-  icon.setAttribute('stroke-linejoin', 'miter');
-  const path = document.createElementNS(svgNs, 'path');
-  path.setAttribute('d', 'M5 5l14 14M19 5L5 19');
-  icon.append(path);
-  close.replaceChildren(icon);
+  close.className = 'docs-round';
+  close.innerHTML = CLOSE_ICON;
   head.append(title, close);
   dialog.prepend(head);
 }
@@ -52,8 +52,31 @@ for (
 ) {
   enhanceDisclosure(disclosure, sheetSignal);
   const next = disclosure.nextElementSibling;
-  if (next instanceof HTMLDialogElement && next.dataset.scope === 'sheet') frameSheet(next);
+  if (!(next instanceof HTMLDialogElement) || next.dataset.scope !== 'sheet') continue;
+  frameSheet(next);
+  // A long list opens at the current page or section.
+  disclosure.querySelector('summary')?.addEventListener('click', () => {
+    next.querySelector(':is(.docs-menu__tree, .docs-sections) [aria-current]')
+      ?.scrollIntoView({ block: 'center' });
+  });
 }
+
+// On a phone, the row before the first section and the name in the header open the same sheet.
+const sections = document.querySelector<HTMLElement>('.docs-mobile-toc');
+for (const opener of document.querySelectorAll<HTMLElement>('[data-open-sections]')) {
+  opener.setAttribute('aria-haspopup', 'dialog');
+  opener.addEventListener('click', () => {
+    sections?.querySelector<HTMLElement>('summary')?.click();
+    sections?.querySelector('dialog')?.addEventListener(
+      'close',
+      () => opener.focus({ preventScroll: true }),
+      {
+        once: true,
+      },
+    );
+  });
+}
+followSections();
 
 const landing = document.querySelector<HTMLElement>('[data-landing]');
 if (landing) {
@@ -76,9 +99,24 @@ async function enhanceArticle(): Promise<void> {
 }
 
 void enhanceArticle();
+if (document.querySelector('.ns-diagram')) {
+  void import('./client/figures/open.ts').then(({ enhanceFigures }) => enhanceFigures());
+}
 
+// A link closes the sheet it stands in. A sheet gives the focus back to its button, and that would
+// stop the jump to the chosen section, so the section takes the focus instead.
 document.addEventListener('click', (event) => {
-  if (event.target instanceof Element && event.target.closest('a')) {
-    event.target.closest('dialog')?.close();
+  const link = event.target instanceof Element && event.target.closest('a');
+  const dialog = link && link.closest('dialog');
+  if (!dialog) return;
+  const section = link.pathname === location.pathname &&
+    document.getElementById(decodeURIComponent(link.hash.slice(1)));
+  if (section) {
+    dialog.addEventListener('close', () => {
+      section.tabIndex = -1;
+      section.focus({ preventScroll: true });
+      section.scrollIntoView();
+    }, { once: true });
   }
+  dialog.close();
 });

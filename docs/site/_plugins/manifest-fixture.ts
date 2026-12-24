@@ -135,13 +135,13 @@ for (const route of routes) {
       const selector of [
         '.docs-logo',
         '[data-version-switcher]',
-        '[data-scope="app-shell"]',
+        '.docs-page > main article.ns-prose',
         '[data-side="bottom"]',
         ...(record.headings.some((h) => h.level > 1 && h.id)
           ? ['[aria-label="On this page"]']
           : []),
         '[aria-label="Breadcrumb"]',
-        '[data-scope="sidebar"] a[aria-current="page"]',
+        '.docs-nav a[aria-current="page"]',
       ]
     ) {
       ok(doc.querySelector(selector), route + ' needs ' + selector);
@@ -153,22 +153,20 @@ for (const route of routes) {
     }));
     deepStrictEqual(record.headings, headings);
     deepStrictEqual(
-      [...doc.querySelectorAll('.manifest-reader aside nav a')].map((a) => a.getAttribute('href')),
+      [...doc.querySelectorAll('.docs-toc nav a')].map((a) => a.getAttribute('href')),
       headings.filter((h) => h.level > 1 && h.id).map((h) =>
         new URL(baseUrl).pathname + route.slice(1) + '#' + h.id
       ),
     );
+    // Fresh adds the button that opens the list of sections on a phone.
+    actual.querySelector('.docs-inpage')?.remove();
     // Fresh places component examples in their own frame. Builder styles belong to /create/.
     if (route.startsWith('/design-system/components/')) {
       expected.querySelector('link[href$="/assets/fresh-ui/docs.css"]')?.remove();
     }
-    // Compare every element and attribute, normalizing only the presentation spans in TS fences.
+    // Compare every element and attribute, normalizing only the presentation spans of the code.
     for (const tree of [actual, expected]) {
-      for (
-        const code of tree.querySelectorAll(
-          'pre > code.language-typescript, pre > code.language-tsx, pre > code.language-ts',
-        )
-      ) {
+      for (const code of tree.querySelectorAll('pre > code[class*="language-"]')) {
         const source = code.textContent;
         code.textContent = source;
       }

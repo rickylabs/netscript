@@ -60,7 +60,9 @@ export function Panel(
       </div>
       {table && (
         <details>
-          <summary aria-label={'Table for ' + title} title='Table view'>◫</summary>
+          <summary aria-label={'Table for ' + title} title='Table view'>
+            <Line d='M4.5 8A2.5 2.5 0 0 1 7 5.5H17A2.5 2.5 0 0 1 19.5 8V16A2.5 2.5 0 0 1 17 18.5H7A2.5 2.5 0 0 1 4.5 16ZM4.5 10.2H19.5M10 10.2V18.5' />
+          </summary>
           <div class='scroll' tabIndex={0} role='region' aria-label={title}>
             <table aria-label={title}>
               <thead>
@@ -82,20 +84,49 @@ export function Panel(
     </section>
   );
 }
-export type Select = (id: string) => void;
-export function Picker({ m, select }: { m: Model; select: Select }): VNode {
-  const move = (n: number) =>
-    select(m.rivals[(m.rivals.indexOf(m.vs) + n + m.rivals.length) % m.rivals.length]);
+/** A drawing of one line, as the icons of the documentation. */
+export const Line = ({ d }: { d: string }): VNode => (
+  <svg
+    viewBox='0 0 24 24'
+    fill='none'
+    stroke='currentColor'
+    stroke-width='1.75'
+    stroke-linecap='round'
+    stroke-linejoin='round'
+    aria-hidden='true'
+  >
+    <path d={d} />
+  </svg>
+);
+/** A choice from a list. */
+export function Choice(
+  { label, value, options, change }: {
+    label: string;
+    value: string;
+    options: readonly (readonly [value: string, name: string])[];
+    change: (value: string) => void;
+  },
+): VNode {
   return (
-    <div class='picker'>
-      <button type='button' aria-label='Previous rival' onClick={() => move(-1)}>‹</button>
-      <select aria-label='Rival' value={m.vs} onChange={(e) => select(e.currentTarget.value)}>
-        {m.rivals.map((id) => (
-          <option key={id} value={id} selected={id === m.vs}>{m.label(id)}</option>
+    <span class='docs-select'>
+      <select aria-label={label} value={value} onChange={(e) => change(e.currentTarget.value)}>
+        {options.map(([id, name]) => (
+          <option key={id} value={id} selected={id === value}>{name}</option>
         ))}
       </select>
-      <button type='button' aria-label='Next rival' onClick={() => move(1)}>›</button>
-    </div>
+      <Line d='M6 9.5L12 15.5L18 9.5' />
+    </span>
+  );
+}
+export type Select = (id: string) => void;
+export function Picker({ m, select }: { m: Model; select: Select }): VNode {
+  return (
+    <Choice
+      label='Rival'
+      value={m.vs}
+      options={m.rivals.map((id) => [id, m.label(id)] as const)}
+      change={select}
+    />
   );
 }
 export function focus(vs: string): (s: { id: string }) => 1 | 2 | 3 | undefined {
@@ -356,19 +387,19 @@ export function Runtimes({ data }: { data: Receipts }): VNode {
       note='1 vCPU, 16 connections. The better value is at the top of each axis.'
       table={table}
     >
-      <label>
-        Runtime{' '}
-        <select onChange={(e) => set(e.currentTarget.selectedIndex)}>
-          {rows.map((r, i) => <option key={r.name} selected={at === i}>{r.name}</option>)}
-        </select>
-      </label>
+      <Choice
+        label='Runtime'
+        value={rows[at].name}
+        options={rows.map(({ name }) => [name, name] as const)}
+        change={(name) => set(rows.findIndex((r) => r.name === name))}
+      />
       <div class='axes'>
         <svg viewBox='0 0 100 100' preserveAspectRatio='none' aria-hidden='true'>
           {points.map((row, i) => (
             <polyline
               points={row.map((v, j) => j * 20 + ',' + v).join(' ')}
               vector-effect='non-scaling-stroke'
-              stroke={at === i ? 'var(--hot)' : 'var(--edge)'}
+              stroke={at === i ? 'var(--sig)' : 'var(--edge)'}
               stroke-width={at === i ? 3 : 1}
               fill='none'
               onClick={() => set(i)}

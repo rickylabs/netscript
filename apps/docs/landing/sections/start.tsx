@@ -24,7 +24,7 @@ export function Start(): JSX.Element {
           <Shell>--from</Shell>
         </code>{' '}
         and start with an empty project. You need{' '}
-        <Docs to='/quickstart/'>Deno, the Aspire CLI and the .NET SDK</Docs>, which Aspire runs on.
+        <Docs to='/quickstart/'>Deno and the Aspire CLI</Docs>.
       </ChapterHead>
       <div class='fig starter'>
         <Tabs label='Starter' panel={panel} choices={STARTERS} />

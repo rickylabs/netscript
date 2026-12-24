@@ -1,4 +1,4 @@
-// Exercise a real hydrated card. A successful parent response is part of the control.
+// Exercise the links of a chosen package. A successful parent response is part of the control.
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright-core';
 
@@ -7,8 +7,8 @@ const browser = await chromium.launch();
 try {
   const page = await browser.newPage();
   await page.goto(base + 'explore/');
-  await page.locator('.network a .halo').nth(1).click();
-  const action = page.locator('main .preview a').first();
+  await page.locator('.explorer__every li a').nth(1).click();
+  const action = page.locator('.explorer__about a').first();
   const valid = await action.evaluate((a) => a.href);
   assert(valid.startsWith(base));
   assert.equal((await page.request.get(valid)).status(), 200);

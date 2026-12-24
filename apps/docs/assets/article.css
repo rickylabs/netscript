@@ -1,300 +1,964 @@
-.manifest-shell {
-  --ns-topbar-height: 56px;
-}
-:root .manifest-shell header[data-scope=top-bar] {
-  position: sticky;
-  top: 0;
-  z-index: 20;
-  border-bottom: var(--line);
-  height: var(--docs-topbar-height);
-  padding-inline: var(--pad);
-  background: var(--ns-bg);
-  justify-content: space-between;
-  gap: 16px;
-}
-.manifest-shell .ns-dashboard__topbar-start {
-  gap: 20px;
-  min-width: 0;
-}
-@media (max-width: 1100px) {
-  .ns-dashboard__topbar-start > .docs-lanes {
-    display: none;
-  }
-}
-.manifest-reader {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 192px;
-  gap: 4vw;
-}
-.manifest-shell .manifest-reader > aside {
-  align-self: start;
-  position: sticky;
-  top: 88px;
-  max-height: calc(100vh - 112px);
-  overflow: auto;
-  padding-inline-start: 16px;
-  border-inline-start: var(--line);
-  font-size: 14px;
-}
-.docs-breadcrumb,
-.docs-section-links a,
-.docs-twin {
-  font-size: 14px;
-  color: var(--ns-fg-subtle);
-  text-decoration: none;
-}
-.docs-breadcrumb {
-  margin: 4px 0 24px;
-}
-.docs-section-links a,
-.docs-twin {
-  display: block;
-  margin-top: 10px;
-  line-height: 1.4;
-}
-.docs-section-links [data-level="3"] {
-  padding-left: 10px;
-}
-.docs-twin {
-  padding-top: 16px;
-  border-top: var(--line);
-}
-.docs-section-links a:hover,
-.docs-twin:hover {
-  color: var(--ns-fg);
-  text-decoration: underline;
-}
+/* The text of an article. A line of text holds 66 characters, tables and code take the column. */
 .ns-prose {
-  min-width: 0;
-  overflow-wrap: anywhere;
-  line-height: 1.65;
-  font-size: 17px;
+  overflow-wrap: break-word;
+  padding-top: 14px;
+}
+/* The space between blocks is as weak as one class, so that a component can set its own. */
+:is(.ns-prose, .pg-study) > :where(:not(link, script, style)) + * {
+  margin-top: 20px;
+}
+:is(.ns-prose, .pg-study) > :is(p, ul, ol, dl, blockquote) {
+  max-width: 576px;
 }
 .ns-prose :is(h1, h2, h3, h4) {
-  font-weight: 500;
-  text-wrap: balance;
+  overflow-wrap: break-word;
 }
 .ns-prose h1 {
-  font-size: clamp(34px, 3.4vw, 52px);
-  line-height: 1.08;
-  letter-spacing: -.034em;
-  margin: 0 0 .5em;
+  font-size: 44px;
+  line-height: 50px;
+  letter-spacing: -.028em;
+  text-wrap: balance;
+}
+.ns-prose > h1 + p,
+.ns-lede,
+.ns-prose .ns-hero__subhead {
+  max-width: 640px;
+  margin-top: 16px;
+  color: var(--muted);
+  font-size: 20px;
+  line-height: 31px;
+  letter-spacing: -.008em;
+  text-wrap: pretty;
 }
 .ns-prose h2 {
   font-size: 28px;
-  line-height: 1.2;
-  letter-spacing: -.022em;
-  margin: 1.65em 0 .55em;
+  line-height: 36px;
+  letter-spacing: -.02em;
+  text-wrap: balance;
+}
+:is(.ns-prose, .pg-study) > h2 {
+  margin-top: 60px;
+  border-top: var(--line);
+  padding-top: 32px;
 }
 .ns-prose h3 {
-  font-size: 22px;
-  line-height: 1.28;
+  font-size: 23px;
+  line-height: 30px;
   letter-spacing: -.016em;
-  margin: 1.5em 0 .5em;
 }
-.ns-prose h1 + p,
-.ns-lede {
-  font-size: 19px;
-  line-height: 1.6;
-  color: var(--ns-fg-subtle);
+:is(.ns-prose, .pg-study) > h3 {
+  margin-top: 44px;
 }
-.ns-prose a {
-  text-decoration-color: var(--ctrl);
+.ns-prose h4 {
+  font-size: 17px;
+  line-height: 24px;
 }
-.ns-prose a:hover {
-  text-decoration-color: var(--ns-fg);
-  text-decoration-thickness: 2px;
+:is(.ns-prose, .pg-study) > h4 {
+  margin-top: 32px;
+}
+:is(.ns-prose, .pg-study) > :where(h2, h3, h4) + *,
+:is(.ns-prose, .pg-study) > :is(h2, h3) + :is(h3, h4) {
+  margin-top: 14px;
 }
 .ns-heading-anchor {
   display: inline-block;
-  width: 1em;
-  text-decoration: none;
+  width: 20px;
+  height: 20px;
+  margin: 0 -28px 0 8px;
+  background: var(--subtle);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.75' stroke-linecap='round'%3E%3Cpath d='M10.2 13.8A3.9 3.9 0 0 0 15.7 13.8L18.6 10.9A3.9 3.9 0 0 0 13.1 5.4L11.9 6.6M13.8 10.2A3.9 3.9 0 0 0 8.3 10.2L5.4 13.1A3.9 3.9 0 0 0 10.9 18.6L12.1 17.4'/%3E%3C/svg%3E")
+    center / 20px no-repeat;
+  opacity: 0;
 }
-:is(h2, h3, h4):hover .ns-heading-anchor:after,
-.ns-heading-anchor:focus:after {
-  content: ' #';
-  color: var(--ns-brand);
+/* The list of sections gives a heading the focus. */
+:is(h2, h3, h4):focus {
+  outline: none;
+}
+:is(h2, h3, h4):hover > .ns-heading-anchor,
+.ns-heading-anchor:focus-visible {
+  opacity: 1;
+}
+
+/* Words. Code in a sentence changes the typeface and nothing else. */
+.ns-prose :is(p, li, td, dd) a:not([class]),
+.ns-prose .ns-xref {
+  text-decoration: underline 1px var(--edge);
+  text-underline-offset: 4px;
+}
+:is(.ns-prose, .docs-banner) a:not([class*=card]):hover {
+  text-decoration: underline 2px var(--ink);
+}
+code,
+pre {
+  font-family: var(--mono);
+  font-variant-ligatures: none;
+  font-feature-settings: 'liga' 0, 'calt' 0;
+}
+.ns-prose :not(pre) > code {
+  border: 0;
+  padding: 0;
+  background: none;
+  font-size: 16px;
+  line-height: 1;
+  letter-spacing: -.01em;
+  overflow-wrap: break-word;
+}
+.ns-prose :is(h1, h2, h3, h4) code {
+  font: inherit;
+  letter-spacing: inherit;
+}
+.ns-prose > h1 + p > code {
+  font-size: 18px;
+}
+.ns-prose .ns-card__body code {
+  font-size: 14px;
+}
+.ns-prose ul {
+  padding: 0;
+  list-style: none;
+}
+.ns-prose ul ul,
+.ns-callout__body ul {
+  margin-top: 10px;
+}
+.ns-prose :is(ul:not([class]), .ns-callout__body ul) > li {
+  position: relative;
+  padding-left: 22px;
+}
+.ns-prose ul:not([class]) > li::before {
+  content: '';
+  position: absolute;
+  top: 12px;
+  left: 3px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--faint);
+}
+.ns-prose ol:not([class]) {
+  padding-left: 30px;
+}
+.ns-prose ol:not([class]) > li::marker {
+  color: var(--subtle);
+  font-variant-numeric: tabular-nums;
+}
+.ns-prose :is(ul, ol):not([class]) > li + li,
+.ns-prose li > * + :is(p, ul, ol, div, figure, blockquote) {
+  margin-top: 10px;
+}
+.ns-prose hr {
+  height: 1px;
+  border: 0;
+  background: var(--hair);
 }
 .ns-prose :is(img, svg, video, iframe) {
   max-width: 100%;
 }
-.ns-component-preview {
-  border: var(--line);
-  background: var(--ns-card);
-  width: 100%;
-  min-height: 144px;
-  display: block;
-}
-.ns-prose table,
-.ns-diagram__viewport,
-.ns-api-table-wrap {
-  max-width: 100%;
-  overflow: auto;
-  display: block;
-}
+
+/* Tables: lines between rows, no box. */
 .ns-prose table {
+  width: 100%;
   border-collapse: collapse;
   font-size: 15px;
+  line-height: 23px;
   text-align: left;
-  background: var(--ns-card);
 }
-.ns-prose :is(th, td) {
-  padding: 10px 12px;
-  border: var(--line);
+.ns-prose .ns-api-table-wrap,
+.ns-prose > table {
+  margin-block: 28px 36px;
+}
+.ns-prose caption {
+  padding-bottom: 18px;
+  font-weight: 500;
+  font-size: 17px;
+  line-height: 24px;
+  text-align: left;
+}
+.ns-prose thead th {
+  border-bottom: 1px solid var(--edge);
+  padding: 0 20px 10px 0;
+  color: var(--subtle);
+  font-weight: 400;
+  font-size: 14px;
+  line-height: 20px;
+  vertical-align: bottom;
+}
+.ns-prose :is(td, tbody th) {
+  border-bottom: var(--line);
+  padding: 14px 20px 14px 0;
+  color: var(--muted);
   vertical-align: top;
-  min-width: 100px;
 }
-.ns-prose th {
-  background: var(--ns-container);
+.ns-prose :is(th, td):last-child {
+  padding-right: 8px;
+}
+.ns-prose tbody th {
+  font-size: inherit;
+  line-height: inherit;
+}
+.ns-prose :is(tbody tr > :first-child, td a, td code) {
+  color: var(--ink);
+}
+.ns-prose :is(td, tbody th) > code,
+.ns-prose td :not(.ns-code-block) > code {
+  font-size: 14px;
+}
+.ns-prose thead th code {
+  color: inherit;
+  font-size: 13px;
+}
+.ns-prose .ns-api-table:not([data-variant=generic]) {
+  table-layout: fixed;
+  overflow-wrap: break-word;
+}
+[data-variant=object] th:first-child {
+  width: 43%;
+}
+.ns-api-table__identity code:not(:has(+ .ns-api-table__required)) {
+  display: block;
+}
+.ns-prose .ns-api-table__name,
+.ns-prose .ns-api-table__name code {
+  font-size: 15px;
+  line-height: 23px;
+}
+.ns-prose .ns-api-table__identity .ns-api-table__type {
+  margin-top: 2px;
+  color: var(--ty);
+  font-size: 13px;
+  line-height: 20px;
+  letter-spacing: -.02em;
+}
+.ns-prose .is-text {
+  font-family: var(--sans);
+  letter-spacing: 0;
+}
+.ns-prose .ns-api-table__name.is-text {
   font-weight: 500;
 }
+.ns-prose .ns-api-table__type.is-text,
+.is-text span {
+  color: var(--muted);
+  font-size: 14px;
+}
+.ns-api-table__required {
+  margin-left: 8px;
+  color: var(--subtle);
+  font-size: 13px;
+}
+.ns-prose kbd {
+  display: inline-block;
+  min-width: 24px;
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+  padding: 0 6px;
+  background: var(--plate);
+  color: var(--muted);
+  font: 13px/22px var(--sans);
+  text-align: center;
+  white-space: nowrap;
+}
+.ns-api-kind {
+  color: var(--subtle);
+  font-size: 13px;
+}
+/* Symbols: the name and its kind on the left, the description over the signature on the right. */
+[data-variant=symbols],
+[data-variant=symbols] :is(thead, tbody) {
+  display: block;
+}
+[data-variant=symbols] tr {
+  display: grid;
+  grid-template-columns: 248px minmax(0, 1fr) auto;
+  column-gap: 20px;
+  border-bottom: var(--line);
+  padding: 16px 0 18px;
+}
+[data-variant=symbols] thead tr {
+  border-color: var(--edge);
+  padding: 0 0 10px;
+}
+.ns-prose [data-variant=symbols] :is(td, th) {
+  border: 0;
+  padding: 0;
+}
+[data-variant=symbols] :is(td, th):nth-child(1) {
+  grid-area: 1 / 1;
+}
+[data-variant=symbols] :is(td, th):nth-child(2) {
+  grid-area: 1 / 3;
+}
+[data-variant=symbols] :is(td, th):last-child {
+  grid-area: 1 / 2;
+}
+[data-variant=symbols] td.ns-api-table__type {
+  grid-area: 2 / 1 / auto / -1;
+  margin-top: 10px;
+}
+.ns-prose [data-variant=symbols] .ns-api-table__type code {
+  display: block;
+  font-size: 14px;
+  line-height: 22px;
+}
+[data-variant=symbols] th:nth-child(3):not(:last-child) {
+  display: none;
+}
+
+/* From three columns on, a long name breaks in its cell. From four on, the table can scroll. */
+.ns-table-frame {
+  margin-block: 28px 36px;
+  overflow-x: auto;
+}
+.ns-prose .ns-table-frame > table {
+  font-size: 14px;
+  line-height: 21px;
+}
+.ns-prose tr:has(> :nth-child(6)) > * {
+  min-width: 136px;
+}
+
+/* A name in the text stays whole where it fits, see `docs/site/_plugins/reading.ts`. */
+.w {
+  white-space: nowrap;
+}
+.w wbr {
+  display: none;
+}
+:is(.stack:has(tr > :nth-child(3)), h1, h2, h3, h4) .w[class*=k] {
+  white-space: normal;
+}
+:is(.stack:has(tr > :nth-child(3)), h1, h2, h3, h4) .w[class*=k] > wbr {
+  display: inline;
+}
+.ns-prose :is(p, li, dd):has(code > .w),
+.stack td + td > span {
+  container: text / inline-size;
+}
+.ns-file-path {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.ns-file-path__value {
+  min-width: 0;
+  letter-spacing: -.02em;
+}
+.ns-file-path .ns-chip-copy {
+  --size: 32px;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--size);
+  height: var(--size);
+  margin: calc(12px - var(--size) / 2) 0 calc(12px - var(--size) / 2) calc(20px - var(--size) / 2);
+  border: 0;
+  border-radius: 999px;
+  padding: 0;
+  background: none;
+  color: var(--muted);
+}
+@media (hover: hover) {
+  .ns-file-path .ns-chip-copy:hover {
+    background: var(--hover);
+    color: var(--ink);
+  }
+}
+.ns-chip-copy svg {
+  width: 18px;
+  height: 18px;
+  stroke-width: 1.75;
+  stroke-linejoin: round;
+}
+.ns-chip-copy rect {
+  rx: 3px;
+}
+@media (pointer: coarse) {
+  .ns-file-path .ns-chip-copy {
+    --size: 44px;
+  }
+}
+/* A phone with enlarged text can be narrower than one name. */
+@media (max-width: 767px) {
+  .stack td:first-child,
+  .ns-callout__body {
+    container: text / inline-size;
+  }
+  @container text (max-width: 12.6em) {
+    .w {
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+  }
+}
+@container text (max-width: 15.7em) {
+  .k27,
+  .k27 > wbr {
+    white-space: normal;
+    display: inline;
+  }
+}
+@container text (max-width: 16.85em) {
+  .k29,
+  .k29 > wbr {
+    white-space: normal;
+    display: inline;
+  }
+}
+@container text (max-width: 18.05em) {
+  .k31,
+  .k31 > wbr {
+    white-space: normal;
+    display: inline;
+  }
+}
+@container text (max-width: 20.95em) {
+  .k36,
+  .k36 > wbr {
+    white-space: normal;
+    display: inline;
+  }
+}
+
+/* Callouts: an aside stands beside a line. Only a risk gets a ground of its own. */
 .ns-callout,
-.ns-file-tree--root,
-blockquote {
-  background: var(--ns-container);
-  border: var(--line);
-  padding: 16px 20px;
-  margin: 24px 0;
+.ns-prose blockquote {
+  position: relative;
+  max-width: 596px;
+  padding-left: 20px;
 }
 .ns-callout {
-  border-left: 2px solid var(--ns-fg);
+  --tone: var(--info);
+}
+.ns-callout::before,
+.ns-prose blockquote::before {
+  content: '';
+  position: absolute;
+  inset: 2px auto 2px 0;
+  width: 2px;
+  border-radius: 2px;
+  background: var(--edge);
+}
+.ns-prose > .ns-callout {
+  margin-block: 32px;
 }
 .ns-callout__head {
   display: flex;
   gap: 8px;
+  color: var(--tone);
   font-weight: 500;
+  line-height: 24px;
+  letter-spacing: -.004em;
 }
-.ns-callout__body > :last-child {
-  margin-bottom: 0;
+.ns-callout__icon svg {
+  width: 20px;
+  height: 20px;
+  margin-top: 2px;
+  stroke-width: 1.75;
 }
-.ns-file-tree {
-  list-style: none;
-  font: 14px/2 'Fragment Mono', monospace;
-  white-space: nowrap;
-  padding-left: 18px;
+.ns-callout__body {
+  margin-top: 6px;
 }
-.ns-file-tree--root {
-  overflow: auto;
+.ns-callout__body > * + * {
+  margin-top: 10px;
 }
-.ns-file-tree__comment,
-.ns-file-tree__ownership {
-  color: var(--ns-fg-subtle);
-  margin-left: 12px;
+.ns-callout[data-variant=tip] {
+  --tone: var(--ok);
 }
-.ns-cards-grid,
-.ns-feature-grid {
+.ns-callout[data-variant=important] {
+  --tone: var(--ink);
+}
+.ns-callout:is([data-variant=warning], [data-tone=destructive]) {
+  --tone: var(--warn);
+  max-width: 576px;
+  border-radius: 12px;
+  padding: 18px 22px 20px;
+  background: var(--warn-soft);
+}
+.ns-callout[data-tone=destructive] {
+  --tone: var(--err);
+  background: var(--err-soft);
+}
+.ns-callout:is([data-variant=warning], [data-tone=destructive])::before {
+  content: none;
+}
+
+/* Cards: a line, a name, a sentence. */
+.ns-feature-grid,
+.ns-cards-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(258px, 100%), 1fr));
-  gap: 16px;
-  margin-block: 24px;
+  grid-template-columns: 1fr 1fr;
+  gap: 36px 32px;
+  margin-block: 32px;
 }
-.ns-prose a.ns-card {
-  display: flex;
-  flex-direction: column;
+.ns-card {
+  display: block;
   height: 100%;
+  border-top: 1px solid var(--edge);
+  padding-top: 16px;
   text-decoration: none;
-  padding: 20px;
-  background: var(--ns-card);
-  border: var(--line);
-  transition: border-color 140ms ease, background 140ms ease;
-}
-.ns-prose a.ns-card:hover {
-  border-color: var(--ns-fg);
-  background: var(--ns-container);
-  color: var(--ns-fg);
-}
-.ns-prose :is(a, div).ns-card :is(.ns-card__head, .ns-card__title) {
-  font-size: 19px;
-  font-weight: 500;
-  letter-spacing: -.012em;
-  line-height: 1.25;
 }
 .ns-card__head {
   display: flex;
-  gap: 10px;
   align-items: center;
+  justify-content: space-between;
+  font-weight: 500;
+  font-size: 20px;
+  line-height: 28px;
+  letter-spacing: -.014em;
 }
 .ns-card__arrow {
-  margin-left: auto;
-  color: var(--ns-muted-fg);
+  color: var(--subtle);
 }
-.ns-card__body {
+.ns-prose .ns-card__body {
+  margin-top: 6px;
+  color: var(--muted);
   font-size: 15px;
-  line-height: 1.55;
-  color: var(--ns-muted-fg);
-  margin: 10px 0 0;
+  line-height: 23px;
 }
-.ns-card__action {
-  align-self: flex-start;
-  margin-top: auto;
-  padding-top: 14px;
-  font-size: 14px;
-  font-weight: 500;
-  color: var(--ns-fg);
+.ns-card__body strong {
+  color: var(--ink);
 }
-.ns-nextprev {
-  display: flex;
-  gap: 20px;
-  justify-content: space-between;
-  border-top: var(--line);
-  margin-block: 48px;
-  padding-top: 18px;
+a.ns-card:hover {
+  border-color: var(--ink);
+  box-shadow: 0 -1px var(--ink);
 }
-.ns-nextprev [rel=next] {
-  margin-left: auto;
+a.ns-card:hover .ns-card__arrow {
+  color: var(--ink);
 }
-@media print {
-  header,
-  .ns-dashboard__sidebar,
-  .manifest-reader > aside,
-  .docs-mobile-toc,
-  .docs-banner,
-  .docs-tools {
-    display: none !important;
+@media (min-width: 768px) {
+  :is(.ns-feature-grid, .ns-cards-grid):has(> :nth-child(3):last-child) {
+    grid-template-columns: repeat(3, 1fr);
   }
-  .manifest-shell,
-  .manifest-reader {
+  :is(.ns-feature-grid, .ns-cards-grid):has(> :nth-child(5):last-child) > :first-child {
+    grid-column: 1 / -1;
+  }
+}
+
+/* One line for each page: its name, a sentence, and the whole line is the link. */
+.ns-index {
+  padding: 0;
+}
+.ns-prose > .ns-index {
+  max-width: none;
+  margin-top: 16px;
+}
+.ns-index li {
+  position: relative;
+  display: grid;
+  grid-template-columns: 232px 1fr 18px;
+  align-items: start;
+  gap: 20px;
+  padding-block: 9px;
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 23px;
+}
+.ns-prose .ns-index > li + li {
+  margin: 0;
+  border-top: var(--line);
+}
+.ns-index a {
+  color: var(--ink);
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.ns-prose .ns-index a {
+  text-decoration: none;
+}
+.ns-index a::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+.ns-prose .ns-index li:hover a {
+  text-decoration: underline;
+}
+.ns-index li::after {
+  content: '';
+  width: 18px;
+  height: 18px;
+  margin-top: 3px;
+  background: var(--subtle);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4.5 12H19M13.2 6.2L19 12L13.2 17.8'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+}
+
+/* The chapters of a tutorial are beads on one strand, in ink up to the current one. */
+.ns-learning-path {
+  display: grid;
+  grid-auto-columns: 1fr;
+  grid-auto-flow: column;
+  margin-top: 32px;
+  padding: 0;
+  list-style: none;
+}
+.ns-prose > .ns-learning-path {
+  max-width: none;
+}
+.ns-learning-path li {
+  position: relative;
+}
+.ns-learning-path li:not(:last-child)::before {
+  content: '';
+  position: absolute;
+  inset: 13px -1px auto 27px;
+  height: 2px;
+  background: var(--bar);
+}
+.ns-learning-path a {
+  position: relative;
+  display: grid;
+  gap: 10px;
+  padding-right: 14px;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 20px;
+  text-decoration: none;
+}
+.ns-learning-path__index {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--bar);
+  color: var(--ink);
+  font-weight: 500;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+/* The strand grows out of a bead on both sides. */
+.ns-learning-path__index::before {
+  content: '';
+  position: absolute;
+  inset: 0 -9px;
+  z-index: -1;
+  background: inherit;
+  clip-path: path('M0 13C6 13 10 9 14 3L32 3C36 9 40 13 46 13V15C40 15 36 19 32 25H14C10 19 6 15 0 15Z');
+}
+.ns-learning-path li:has(~ li [aria-current]) :is(::before, .ns-learning-path__index),
+.ns-learning-path [aria-current] .ns-learning-path__index {
+  background: var(--ink);
+  color: var(--on-ink);
+}
+.ns-learning-path [aria-current] {
+  color: var(--ink);
+  font-weight: 500;
+}
+
+/* Smaller parts. */
+.ns-prose details:not([data-ns-disclosure]) {
+  border-bottom: var(--line);
+}
+.ns-prose details > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 52px;
+  font-weight: 500;
+}
+.ns-prose details:not([data-ns-disclosure]) > summary::after {
+  content: '';
+  width: 20px;
+  height: 20px;
+  background: var(--subtle);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9.5L12 15.5L18 9.5'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+  transition: rotate .16s;
+}
+.ns-prose details[open] > summary::after {
+  rotate: 180deg;
+}
+.ns-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 14px;
+  line-height: 20px;
+}
+.ns-badge__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ok);
+}
+[data-variant=warning] > .ns-badge__dot {
+  background: var(--warn);
+}
+.ns-eyebrow {
+  color: var(--subtle);
+  font-size: 14px;
+  line-height: 20px;
+}
+.ns-component-preview {
+  display: block;
+  width: 100%;
+  min-height: 144px;
+  border: var(--line);
+  border-radius: 12px;
+  background: var(--plate);
+}
+/* A drawing is as wide as its text column at most, and its labels have the line height of a label. */
+.ns-prose figure {
+  margin-block: 32px;
+  overflow-x: auto;
+  line-height: 1.2;
+}
+/* The opening of the two pages that say what NetScript is. */
+.ns-hero__main > .ns-eyebrow {
+  display: none;
+}
+.ns-hero__ctas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 28px;
+}
+.ns-hero__cta {
+  border: 1px solid var(--control);
+  border-radius: 999px;
+  padding: 10px 20px;
+  font-weight: 500;
+  font-size: 16px;
+  line-height: 24px;
+}
+.ns-hero__cta[data-variant=primary] {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--canvas);
+}
+.ns-hero__cta:hover {
+  border-color: var(--ink);
+}
+.ns-prose .ns-hero a {
+  text-decoration: none;
+}
+.ns-hero__aside {
+  margin-top: 40px;
+}
+.ns-hero__aside > .ns-code-block {
+  margin: 12px 0 28px;
+}
+.ns-path-stack {
+  display: grid;
+  justify-items: start;
+  gap: 4px 32px;
+  margin-top: 8px;
+}
+.ns-path-stack > p:empty {
+  display: none;
+}
+/* One scenario at a time: a choice, the problem, the code, and the other way. */
+.ns-scenarios__picker:not([hidden]) {
+  display: grid;
+  grid-template-columns: minmax(0, max-content);
+  gap: 8px;
+  color: var(--subtle);
+  font-size: 14px;
+  line-height: 20px;
+}
+.ns-prose select {
+  max-width: 100%;
+  height: 44px;
+  appearance: none;
+  border: 1px solid var(--control);
+  border-radius: 999px;
+  padding: 0 42px 0 18px;
+  background: var(--plate)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%237d8188' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9.5L12 15.5L18 9.5'/%3E%3C/svg%3E")
+    right 14px center / 18px no-repeat;
+  color: var(--ink);
+  font: 16px/24px var(--sans);
+  text-overflow: ellipsis;
+}
+.ns-scenarios__panel,
+.ns-scenarios__alternative {
+  margin-top: 24px;
+}
+.ns-scenarios__panel > * + *,
+.ns-scenarios__panel .ns-eyebrow + * {
+  margin-top: 14px;
+}
+.ns-scenarios p {
+  max-width: 576px;
+}
+.ns-scenarios__sources {
+  margin-top: 6px;
+  color: var(--subtle);
+  font-size: 14px;
+}
+.ns-prose figcaption {
+  margin-top: 12px;
+  color: var(--subtle);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+@media (min-width: 768px) {
+  .ns-prose > table:not(:has(tr > :nth-child(3))) td:first-child {
+    min-width: 272px;
+  }
+}
+@media (max-width: 1060px) {
+  .ns-prose {
+    padding-top: 8px;
+  }
+  .ns-prose > .docs-inpage + h2 {
+    margin-top: 0;
+  }
+}
+@media (max-width: 379px) {
+  .ns-prose .w {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .ns-prose .w > wbr {
+    display: inline;
+  }
+}
+@media (max-width: 767px) {
+  .ns-heading-anchor {
+    display: none;
+  }
+  .ns-prose .k36,
+  .ns-prose .k36 > wbr {
+    white-space: normal;
+    display: inline;
+  }
+  .ns-prose h1 {
+    font-size: 34px;
+    line-height: 40px;
+  }
+  .ns-prose > h1 + p,
+  .ns-lede,
+  .ns-prose .ns-hero__subhead {
+    font-size: 18px;
+    line-height: 27px;
+  }
+  .ns-prose h2 {
+    font-size: 25px;
+    line-height: 32px;
+  }
+  .ns-prose > h2 {
+    margin-top: 52px;
+    padding-top: 28px;
+  }
+  .ns-prose > h3 {
+    margin-top: 36px;
+  }
+  .ns-callout {
+    padding-left: 18px;
+  }
+  .ns-feature-grid,
+  .ns-cards-grid {
+    grid-template-columns: 1fr;
+    gap: 28px;
+  }
+  .ns-index li {
+    grid-template-columns: 1fr 18px;
+    gap: 0 12px;
+    padding-block: 12px;
+  }
+  .ns-index li > span {
+    grid-area: 2 / 1;
+  }
+
+  /* The rows of a table stand as short lists. The heads stay for a screen reader. */
+  .ns-prose :is(.ns-api-table, .stack),
+  .ns-prose :is([data-variant=object], .stack) :is(tbody, tr, td, tbody th) {
     display: block;
   }
+  .ns-prose :is(.ns-api-table, .stack) thead {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .ns-prose :is(.ns-api-table, .stack) {
+    border-top: 1px solid var(--edge);
+  }
+  .ns-prose caption {
+    display: block;
+  }
+  .ns-prose :is([data-variant=object], .stack) tr {
+    border-bottom: var(--line);
+    padding: 14px 0 16px;
+  }
+  .ns-prose :is([data-variant=object], .stack) tbody :is(td, th) {
+    border: 0;
+    padding: 0;
+  }
+  [data-variant=object] td + td {
+    margin-top: 8px;
+  }
+  .ns-prose .stack [data-label] {
+    display: grid;
+    grid-template-columns: 94px minmax(0, 1fr);
+    column-gap: 12px;
+    margin-top: 6px;
+  }
+  .ns-prose .stack td > span {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .ns-prose .stack [data-label] > span :is(.w, .w wbr) {
+    display: inline;
+    white-space: normal;
+  }
+  .stack td::before {
+    content: attr(data-label) / '';
+    color: var(--subtle);
+    font-size: 14px;
+  }
+  [data-variant=symbols] tr {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  [data-variant=symbols] td:nth-child(2) {
+    grid-area: 1 / 2;
+  }
+  [data-variant=symbols] td:last-child {
+    grid-area: 2 / 1 / auto / span 2;
+    margin-top: 6px;
+  }
+  [data-variant=symbols] td.ns-api-table__type {
+    grid-area: 3 / 1 / auto / span 2;
+  }
+
+  /* The chapters stand below each other. */
+  .ns-learning-path {
+    margin-top: 20px;
+    grid-auto-flow: row;
+    grid-auto-rows: 46px;
+  }
+  .ns-learning-path li:not(:last-child)::before {
+    inset: 27px auto -1px 13px;
+    width: 2px;
+    height: auto;
+  }
+  .ns-learning-path__index::before {
+    rotate: 90deg;
+  }
+  .ns-learning-path a {
+    grid-template-columns: 28px 1fr;
+    align-items: center;
+    gap: 16px;
+    height: 46px;
+    margin-top: -9px;
+    font-size: 16px;
+    line-height: 24px;
+  }
 }
-.manifest-shell .ns-dashboard__sidebar-header {
-  min-height: 0;
-  padding: 14px 16px 12px;
+@media (min-width: 360px) and (max-width: 379px) {
+  .ns-prose .stack [data-label] {
+    grid-template-columns: 80px minmax(0, 1fr);
+  }
 }
-.manifest-shell .ns-dashboard__sidebar-body {
-  padding: 12px 10px 24px;
-}
-.manifest-shell summary.ns-dashboard__nav-group-label:hover {
-  color: var(--ns-fg);
-}
-.manifest-shell .ns-dashboard__nav-list .ns-dashboard__nav-list {
-  margin-inline-start: 10px;
-  padding-inline-start: 8px;
-  border-inline-start: var(--line);
-}
-.manifest-shell [data-scope='sidebar'][data-part='nav-item'] {
-  padding: 6px 10px 6px 12px;
-  min-height: 32px;
-}
-.manifest-shell [data-scope='sidebar'][data-part='nav-item'][aria-current='page'] {
-  background: var(--ns-container);
-  color: var(--ns-fg);
-  font-weight: 500;
-}
-.manifest-shell [data-scope='sidebar'][data-part='nav-item'][aria-current='page']::before {
-  inset-inline-start: 0;
-  top: 4px;
-  bottom: 4px;
-  width: 2px;
-  height: auto;
-  background: var(--ns-fg);
-}
-.manifest-shell .ns-dashboard__nav-marker {
-  display: none;
-  border-radius: 0;
-}
-.manifest-shell .ns-dashboard__nav-label {
-  white-space: normal;
-  line-height: 1.4;
-  overflow-wrap: anywhere;
+@media (max-width: 359px) {
+  .ns-prose .stack [data-label] {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }

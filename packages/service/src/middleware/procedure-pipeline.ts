@@ -408,6 +408,8 @@ function createProcedurePipelineMiddleware(
       }
     },
   );
+  // oRPC names the span after the function. A minified service loses the name in the source.
+  Object.defineProperty(middleware, 'name', { value: 'policy' });
   PIPELINE_MIDDLEWARE_SERVICE.set(middleware, serviceId);
   return middleware;
 }

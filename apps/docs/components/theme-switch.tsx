@@ -6,13 +6,13 @@ export function ThemeButton(): VNode {
   return (
     <button
       type='button'
-      class='docs-icon-button'
+      class='docs-round'
       aria-label={label}
       title={label}
       data-theme-button
     >
-      <Icon name='dark' size={18} />
-      <Icon name='light' size={18} />
+      <Icon name='moon' size={22} />
+      <Icon name='sun' size={22} />
     </button>
   );
 }

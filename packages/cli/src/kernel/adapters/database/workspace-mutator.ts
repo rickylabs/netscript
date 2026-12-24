@@ -180,9 +180,11 @@ export class DatabaseWorkspaceMutator {
       if (value === null || typeof value !== 'object' || Array.isArray(value)) continue;
       const entry = value as Record<string, unknown>;
       if (entry.Enabled === false) continue;
+      const engine = mapEngine(entry.Engine);
       targets.push({
         configKey,
-        engine: mapEngine(entry.Engine),
+        engine,
+        ...(await this.exportsTelemetry(projectRoot, engine) ? {} : { telemetry: false }),
       });
     }
 
@@ -212,6 +214,16 @@ export class DatabaseWorkspaceMutator {
       generateDrizzleDatabaseFacadeMod(primary.engine),
       true,
     );
+  }
+
+  /** Whether the engine module of this project exports what `database/registry.ts` needs for spans. */
+  private async exportsTelemetry(projectRoot: string, engine: DbEngine): Promise<boolean> {
+    const path = join(projectRoot, SCAFFOLD_DIRS.DATABASE, engine, SCAFFOLD_FILES.MOD);
+    // A new target writes its module after this step.
+    if (!(await this.fs.exists(path))) return true;
+    const source = (await this.fs.readFile(path)).replaceAll(/\/\*[\s\S]*?\*\/|\/\/.*/g, '');
+    return /\bexport\s+(?:function|const)\s+developmentTelemetry\b/.test(source) ||
+      /\bexport\s*\{[^}]*\bdevelopmentTelemetry\s*[,}]/.test(source);
   }
 
   /** Regenerate `aspire.config.json` with the configured DB engines. */
