@@ -905,7 +905,7 @@ a.ns-card:hover .ns-card__arrow {
     min-width: 0;
     overflow-wrap: anywhere;
   }
-  .ns-prose .stack td + td > span :is(.w, .w wbr) {
+  .ns-prose .stack [data-label] > span :is(.w, .w wbr) {
     display: inline;
     white-space: normal;
   }

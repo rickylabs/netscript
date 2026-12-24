@@ -410,6 +410,12 @@ test('breadcrumbs expose direct steps, phone tables sit in two columns, and 320 
   expect(steps[0]).toBe('Home');
   expect(steps.at(-1)).toBeTruthy();
 
+  const crumbOverlap = await page.locator('.docs-breadcrumb > a').evaluateAll((links) => {
+    const boxes = links.map((el) => el.getBoundingClientRect());
+    return boxes.slice(1).some((box, i) => box.left < boxes[i].right - 0.5);
+  });
+  expect(crumbOverlap).toBe(false);
+
   await page.goto('create/');
   const wideSteps = await page.locator('[aria-label="Breadcrumb"] > *').evaluateAll((nodes) =>
     nodes.map((node) => node.textContent?.trim() ?? '')
@@ -432,6 +438,12 @@ test('breadcrumbs expose direct steps, phone tables sit in two columns, and 320 
       };
     });
     expect(tableState).toEqual({ columns: 2, sideBySide: true, overflowX: 0 });
+
+    await page.goto('design-system/themes/liquid/');
+    const themeOverflow = await page.evaluate(() =>
+      document.documentElement.scrollWidth - innerWidth
+    );
+    expect(themeOverflow).toBe(0);
 
     await page.setViewportSize({ width: 320, height: 900 });
     await page.goto('benchmarks/');
