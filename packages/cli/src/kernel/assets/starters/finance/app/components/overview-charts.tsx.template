@@ -77,7 +77,7 @@ export function SpendingChart(
           value={(row) => row.amountCents / 100}
           tone={(row) => toneOf(row.category)}
           format={{ style: 'currency', currency }}
-          form='bubbles'
+          suggest='bubbles'
           message='No expenses in this period.'
         />
       </ChartScope>
@@ -105,7 +105,7 @@ export function CustomersChart(
           value={(row) => row.totalCents / 100}
           history={(row) => row.history}
           format={{ style: 'currency', currency, maximumFractionDigits: 0 }}
-          form='trends'
+          suggest='trends'
           message='No invoices in this period.'
         />
       </ChartScope>
@@ -126,7 +126,7 @@ export function PaceChart(
           data={paymentSteps(daysToPay)}
           label='Paid invoices'
           messages={{ dotUnit: '{label} for each dot: {count}' }}
-          form='dots'
+          suggest='dots'
           status={daysToPay.length > 0 ? 'ready' : 'empty'}
           message='No paid invoices yet.'
         />

@@ -139,7 +139,7 @@ details.report-panel .workspace-section {
   gap: .65rem;
 }
 :where(.ns-dashboard) .ns-dashboard__nav-item[aria-current='page'] {
-  color: var(--ns-primary);
+  color: var(--ns-primary-text, var(--ns-primary));
   background: var(--ns-primary-subtle);
   border-radius: .625rem;
 }
@@ -231,4 +231,8 @@ details.report-panel .workspace-section {
     row-gap: 1rem;
   }
   .report-summary .workspace-stats [data-part='card']:nth-child(odd) { border-inline-start: none; }
+}
+/* The choices of a period fit side by side on the smallest phones, also in a theme with wide buttons. */
+@media (width < 22.5rem) {
+  :root[data-theme] .ns-button-group:has(> [aria-current]) > .ns-btn { padding-inline: var(--ns-space-3); }
 }

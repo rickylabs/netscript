@@ -81,7 +81,7 @@ function Receivables(
           value='amount'
           href={(part) => part.href}
           format={{ style: 'currency', currency }}
-          form='arc'
+          suggest='arc'
           message='Every issued invoice is paid.'
         />
       </ChartScope>

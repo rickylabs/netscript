@@ -234,13 +234,13 @@
     flex: 1;
     min-block-size: 21.5rem;
   }
-  /* The bubbles stand beside their list and not above it. */
+  /* The parts stand beside their list and not above it. */
   .finance-spending .ns-plot[data-status='ready'] [data-part='frame'] {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
     gap: var(--ns-space-6);
     align-items: center;
   }
-  .finance-spending .ns-plot[data-status='ready'] [data-part='whole'] {
+  .finance-spending [data-form='bubbles'][data-status='ready'] [data-part='whole'] {
     inline-size: min(100%, 18rem);
   }
 }

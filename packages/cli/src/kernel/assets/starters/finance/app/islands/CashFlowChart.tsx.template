@@ -1,6 +1,7 @@
 /** The cash flow of the overview, drawn with `@netscript/charts`. */
 import { ChartScope, createChart } from '@netscript/charts';
 import { Between } from '@netscript/charts/marks';
+import { OverTime } from '@netscript/charts/over-time';
 import { useEffect, useState } from 'preact/hooks';
 import { ToggleGroup } from '@app/components/ui/toggle-group.tsx';
 import {
@@ -23,7 +24,6 @@ const views = [
   { value: 'waves', label: 'In and out' },
   { value: 'totals', label: 'Against invoices' },
 ];
-const Waves = createChart<CashflowWave>();
 const Totals = createChart<CashflowTotal>();
 
 /** What came in and went out, or the running totals of the invoices and the money for them. */
@@ -60,18 +60,17 @@ export function CashFlowChart({ cashflowSeries, series, to, currency, locale }: 
     <ChartScope locale={locale} timeZone='UTC'>
       {view === 'waves'
         ? (
-          <Waves.Root
+          <OverTime<CashflowWave>
             key={view}
             {...chart}
             message='No payments in this period.'
             data={waves}
             x='from'
+            y='collected'
+            label='Collected'
+            against={{ y: 'paidOut', label: 'Paid out', tone: 3 }}
             name={({ from, to }) => days.formatRange(from, to)}
-            curve='smooth'
-          >
-            <Waves.Area y='collected' label='Collected' tone={1} />
-            <Waves.Area y='paidOut' label='Paid out' tone={3} />
-          </Waves.Root>
+          />
         )
         : (
           <Totals.Root
