@@ -1,6 +1,6 @@
 /** One small chart for each value of a chart setting, with the numbers of the shop. */
-import type { VNode } from 'preact';
-import { ChartProvider } from '@netscript/charts';
+import { cloneElement, type VNode } from 'preact';
+import { ChartScope } from '@netscript/charts';
 import { OverTime } from '@netscript/charts/over-time';
 import { Trend } from '@netscript/charts/trend';
 import { chartSettings } from '../../../../../packages/fresh-ui/src/tokens/theme/chart-settings.ts';
@@ -38,19 +38,24 @@ const SHOWN_ON: Readonly<Record<string, ThemeSettings>> = {
   'chart-curve': { 'chart-time': 'line' },
 };
 
+/** A scope takes a setting that it does not name from the app, so it names all of them. */
+const NONE = { curve: undefined, highlight: undefined };
+const NO_FORMS = Object.fromEntries(Object.keys(CHARTS).map((name) => [name, undefined]));
+
 export function ChartSample({ name, value, settings }: {
   name: string;
   value: string;
   settings: ThemeSettings;
 }): VNode {
   const question = name.slice('chart-'.length);
-  const Chart = SMALL[question] ?? SMALL.time;
-  const look = { ...settings, ...SHOWN_ON[name], [name]: value };
+  const chart = (SMALL[question] ?? SMALL.time)();
+  const { forms, ...own } = chartSettings({ ...settings, ...SHOWN_ON[name], [name]: value });
   return (
-    <ChartProvider settings={chartSettings(look)}>
+    <ChartScope settings={{ ...NONE, ...own, forms: { ...NO_FORMS, ...forms } }}>
       <div class='tb-chart'>
-        <Chart />
+        {/* The samples and the app show the same numbers, so the id tells them apart. */}
+        {cloneElement(chart, { id: `tb-${name}-${value || 'theme'}` })}
       </div>
-    </ChartProvider>
+    </ChartScope>
   );
 }

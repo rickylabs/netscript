@@ -1,5 +1,6 @@
 /** The controls of the theme builder, used the way a person does. */
 import { expect, type FrameLocator, type Locator, type Page, test as base } from '@playwright/test';
+import { contrastRatio } from '../../docs-site/contrast.ts';
 import { type GroupName, GROUPS } from '../../docs-site/fresh-ui/create/groups.ts';
 import { ROWS } from '../../docs-site/fresh-ui/create/list/rows.ts';
 
@@ -92,7 +93,7 @@ export async function lock(page: Page, name: string): Promise<void> {
   await openRow(page, name);
   const key = isInApp(name)
     ? choices(page).getByRole('button', { name: /^Lock / })
-    : row(page, name).getByRole('button', { name: 'Lock', exact: true });
+    : row(page, name).getByRole('button', { name: /^Lock: / });
   await key.click();
 }
 
@@ -131,3 +132,25 @@ export async function openScreen(page: Page, name: string): Promise<void> {
   if (isPhone(page)) await app(page).getByRole('button', { name: 'Open navigation' }).click();
   await app(page).locator('.ns-dashboard__sidebar').getByRole('link', { name }).first().click();
 }
+
+/** The text and the background of an element, with see-through colors over the ones behind them. */
+const painted = (part: Locator) =>
+  part.evaluate((element) => {
+    const canvas = document.createElement('canvas').getContext('2d')!;
+    const colors: string[] = [];
+    for (let node: Element | null = element; node; node = node.parentElement) {
+      colors.unshift(getComputedStyle(node).backgroundColor);
+    }
+    const paint = (color: string): string => {
+      canvas.fillStyle = color;
+      canvas.fillRect(0, 0, 1, 1);
+      return `rgb(${[...canvas.getImageData(0, 0, 1, 1).data].slice(0, 3).join(', ')})`;
+    };
+    const [ground] = colors.map(paint).slice(-1);
+    return { ground, ink: paint(getComputedStyle(element).color) };
+  });
+export const groundOf = async (part: Locator) => (await painted(part)).ground;
+export const contrastOf = async (part: Locator) => {
+  const { ink, ground } = await painted(part);
+  return contrastRatio(ink, ground);
+};

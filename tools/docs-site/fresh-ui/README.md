@@ -147,7 +147,7 @@ maintained preview inventory.
    commands that write it.
 2. Add its row to `create/list/rows.ts`, with its choices in `create/list/choices.tsx`. If it
    changes one part of the app, set `inApp` and add it to `create/edit/parts.ts` instead. Add it to
-   shuffle in `builder-state.ts`. `create/create_test.ts` fails for a setting without a row, and for
+   shuffle in `builder-shuffle.ts`. `create/create_test.ts` fails for a setting without a row, and for
    a part without its values.
 3. Let the app draw it, so that the page shows what the commands write.
 

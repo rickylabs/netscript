@@ -7,6 +7,7 @@ import {
   choices,
   chooseTheme,
   codeOf,
+  contrastOf,
   expectCode,
   isPhone,
   list,
@@ -24,6 +25,7 @@ import {
   wall,
   writeColor,
 } from './builder-controls.ts';
+import { AA_TEXT_CONTRAST } from '../../docs-site/contrast.ts';
 import { GROUPS } from '../../docs-site/fresh-ui/create/groups.ts';
 import { ROWS } from '../../docs-site/fresh-ui/create/list/rows.ts';
 import { type BuilderPayload, PAYLOAD_BUDGETS } from '../../docs-site/fresh-ui/payload-budgets.ts';
@@ -590,16 +592,42 @@ test('a file that the server refuses once does not leave a dead control', async 
 });
 
 test('a link whose reader does not come is not a wrong link', async ({ page }) => {
-  await refuse(page, /\/js\/preset-[^/]+\.js$/, 99);
-  await openBuilder(page, '?preset=ns2_bloom.corners-round');
+  let release = () => {};
+  const held = new Promise<void>((resolve) => release = resolve);
+  const reader = /\/js\/preset-[^/]+\.js$/;
+  await page.route(reader, async (route) => {
+    await held;
+    await route.fulfill({ status: 503 });
+  });
+  const asked = page.waitForRequest(reader);
+  await page.goto('create/?preset=ns2_bloom.corners-round', { waitUntil: 'domcontentloaded' });
+  await asked;
+  const html = page.locator('html');
+  const scheme = await html.getAttribute('data-scheme');
+  // A press that waits for the look does not take the message away, and a later choice does not.
+  await button(page, 'Page in light or dark').click();
+  release();
   const notice = page.locator('.notice');
   await expect(notice).toHaveText(/^The look of this link did not load\./);
+  await expect(html).not.toHaveAttribute('data-scheme', scheme!);
   await expect(wall(page)).toBeHidden();
+  await chooseTheme(page, 'Cloud');
+  await expect(root(page)).toHaveAttribute('data-preset', 'studio-cloud');
+  await expect(notice).toHaveText(/^The look of this link did not load\./);
   await page.unrouteAll();
   await notice.getByRole('button', { name: 'Try again' }).click();
   await expectCode(page, 'ns2_bloom.corners-round');
   await expect(root(page)).toHaveAttribute('data-preset', 'bloom');
   await expect(notice).toBeEmpty();
+  // The choice in between is a step that comes back.
+  await button(page, 'Undo').click();
+  await expectCode(page, 'ns2_studio-cloud');
+  // The same for a link that opens in the page.
+  await openBuilder(page);
+  await refuse(page, reader, 99);
+  await page.evaluate(() => location.hash = '#theme=ns2_bloom');
+  await expect(notice).toHaveText(/^The look of this link did not load\./);
+  await expect(wall(page)).toBeHidden();
 });
 
 test('a file that does not come at all says so, and can be asked again', async ({ page }) => {
@@ -709,13 +737,18 @@ test.describe('with a finger', () => {
     // Tablets and laptops with a screen to touch.
     for (const width of isPhone(page) ? [] : [980, 1024, 1099, 1440, 1759, 1760]) {
       await page.setViewportSize({ width, height: 900 });
-      await openBuilder(page);
+      // An own color takes one more place.
+      await openBuilder(page, '?preset=ns2_apple-classic.primary-dc2626');
       expect(await faults(body), `the first screen at ${width}`).toEqual([]);
-      const over = await page.locator('.front__in').evaluate((node) => {
-        const { right } = node.getBoundingClientRect();
-        return [...node.children].filter((part) => part.getBoundingClientRect().right > right)
-          .map(({ className }) => className);
-      });
+      const over = await page.locator('.front__in').evaluate((node) =>
+        [...node.children].filter((part) => {
+          const { right } = part.getBoundingClientRect();
+          return right > node.getBoundingClientRect().right ||
+            [...part.querySelectorAll('label')].some((label) =>
+              label.getBoundingClientRect().right > right + 1
+            );
+        }).map(({ className }) => className)
+      );
       expect(over, `the front at ${width}`).toEqual([]);
     }
     await openBuilder(page);
@@ -761,6 +794,15 @@ test('no part of the page has a fault that axe can find', async ({ page }) => {
   await expectAccessible(page);
   await openRow(page, 'buttons');
   await expectAccessible(page);
+  // The fonts have one more button, below the samples.
+  await choices(page).locator('.tb-tabs').getByRole('button', { name: 'Font' }).click();
+  const allFonts = choices(page).getByRole('button', { name: 'All fonts' });
+  await expect(allFonts).toBeVisible();
+  await expectAccessible(page);
+  // axe can't tell what is behind a window, so its own buttons are measured here.
+  for (const part of [allFonts, ...await choices(page).locator('.tb-band button').all()]) {
+    expect(await contrastOf(part), await part.innerText()).toBeGreaterThanOrEqual(AA_TEXT_CONTRAST);
+  }
   await page.locator('.name').click();
   await expect(page.locator('.wall')).toBeVisible();
   await expectAccessible(page);

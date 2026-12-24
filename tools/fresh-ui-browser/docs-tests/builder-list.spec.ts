@@ -1,6 +1,6 @@
 /** The list of all settings: groups, search, colors, surfaces, fonts and shapes. */
-import { expect, type Locator, type Page } from '@playwright/test';
-import { AA_TEXT_CONTRAST, contrastRatio } from '../../docs-site/contrast.ts';
+import { expect, type Page } from '@playwright/test';
+import { AA_TEXT_CONTRAST } from '../../docs-site/contrast.ts';
 import { GROUPS } from '../../docs-site/fresh-ui/create/groups.ts';
 import { ROWS } from '../../docs-site/fresh-ui/create/list/rows.ts';
 import {
@@ -9,7 +9,9 @@ import {
   chooseTheme,
   codeOf,
   colorField,
+  contrastOf,
   expectCode,
+  groundOf,
   isPhone,
   list,
   lock,
@@ -34,28 +36,6 @@ const styleOf = (page: Page, selector: string, property: string) =>
     .evaluate((node, name) => getComputedStyle(node).getPropertyValue(name), property);
 const ground = (page: Page) =>
   root(page).evaluate((html) => getComputedStyle(html).getPropertyValue('--ns-bg').trim());
-
-/** The text and the background of an element, with see-through colors over the ones behind them. */
-const painted = (part: Locator) =>
-  part.evaluate((element) => {
-    const canvas = document.createElement('canvas').getContext('2d')!;
-    const colors: string[] = [];
-    for (let node: Element | null = element; node; node = node.parentElement) {
-      colors.unshift(getComputedStyle(node).backgroundColor);
-    }
-    const paint = (color: string): string => {
-      canvas.fillStyle = color;
-      canvas.fillRect(0, 0, 1, 1);
-      return `rgb(${[...canvas.getImageData(0, 0, 1, 1).data].slice(0, 3).join(', ')})`;
-    };
-    const [ground] = colors.map(paint).slice(-1);
-    return { ground, ink: paint(getComputedStyle(element).color) };
-  });
-const groundOf = async (part: Locator) => (await painted(part)).ground;
-const contrastOf = async (part: Locator) => {
-  const { ink, ground } = await painted(part);
-  return contrastRatio(ink, ground);
-};
 
 test('five groups hold every setting, and a search finds each by its name', async ({ page }) => {
   await openBuilder(page);
@@ -123,7 +103,7 @@ test('a main color changes the app like the command, and its shades keep the con
     await expect(row(page, 'primary').locator('.note').first())
       .toContainText('the closest shade with enough contrast.');
   }
-  await row(page, 'primary').getByRole('button', { name: 'Back to the theme' }).click();
+  await button(page, 'Back to the theme: Main color').click();
   await expectCode(page, 'ns2_studio-utility');
   await expect(row(page, 'primary').getByRole('radio').first()).toBeChecked();
 });
@@ -249,6 +229,7 @@ test('the tint of a theme starts in the middle, and each of its choices counts',
   // The gray of this theme is already strong.
   await openBuilder(page, '?preset=ns2_studio-cloud');
   await lock(page, 'tint');
+  await expect(button(page, 'Locked: Tint of the gray')).toBeVisible();
   await expect(valueOf(page, 'tint')).toHaveText('Medium');
   const seen = [await ground(page)];
   for (const [value, code] of [['high', '.tint-high'], ['low', '.tint-low'], ['medium', '']]) {
@@ -326,6 +307,7 @@ test('every move of one press on the hue slider is one step', async ({ page }) =
   expect(Math.abs(Number(degrees) - 0.6 * 359)).toBeLessThan(12);
   await expectCode(page, `ns2_studio-utility.gray-hue-${degrees}`);
   await expect(valueOf(page, 'gray')).toHaveText(`Hue ${degrees}`);
+  await expect(slider).toHaveAttribute('aria-valuetext', `${degrees}°`);
   await expect(row(page, 'gray').locator('input[type=radio]:checked')).toHaveCount(0);
   await undo(page);
   await expectCode(page, 'ns2_studio-utility');
@@ -443,7 +425,7 @@ test('a pair of fonts, one other font, and back to the theme', async ({ page }) 
   await expect(root(page)).toHaveCSS('font-synthesis-weight', 'none');
   await pick(page, 'body', 'inter');
   await expect.poll(() => fontOf(page, 'main p')).toBe('Inter loaded');
-  await row(page, 'body').getByRole('button', { name: 'Back to the theme' }).click();
+  await button(page, 'Back to the theme: Text').click();
   await expectCode(page, 'ns2_studio-cloud.heading-newsreader');
   await undo(page);
   await expectCode(page, 'ns2_studio-cloud.body-inter.heading-newsreader');

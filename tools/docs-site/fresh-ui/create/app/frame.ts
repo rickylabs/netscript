@@ -21,8 +21,6 @@ export interface AppLook {
 }
 
 export interface FrameEvents {
-  /** The app shows its first screen. */
-  ready(): void;
   /** A file of the app did not load. */
   failed(): void;
   editor(message: FromEditor): void;
@@ -50,7 +48,6 @@ export function connectFrame(element: HTMLIFrameElement, events: FrameEvents): v
     isReady = true;
     void reveal.get().catch(() => {});
     if (latest) void draw(latest);
-    events.ready();
   };
   addEventListener('message', (event) => {
     if (fromPreview(event, frame, 'ns-preview-ready')) start();

@@ -10,6 +10,7 @@ import {
   act,
   appScheme,
   facts,
+  failure,
   type FontSettings,
   kept,
   look,
@@ -104,14 +105,20 @@ export function setAppScheme(scheme: Scheme, from: Point = bottomOfApp()): void 
 }
 
 /** Read a code, a link, JSON or a file. The result says why it cannot be read. */
-export async function openLook(input: string | File, from?: Point): Promise<string | undefined> {
+export async function openLook(input: string | File, isFirst = false): Promise<Error | undefined> {
   try {
     const { look: next, json } = await readLook(input);
     state.json = json;
-    act.replace(next);
-    tell(`Opened: ${theme(next.theme).label}`, from);
+    show({ notice: undefined });
+    if (isFirst) {
+      act.start(next);
+      await refresh();
+    } else {
+      act.replace(next);
+      tell(`Opened: ${theme(next.theme).label}`);
+    }
   } catch (error) {
-    return (error as Error).message;
+    return error as Error;
   }
 }
 
@@ -297,7 +304,7 @@ export async function chooseTheme(id: string): Promise<void> {
 
 /** Open what a visitor has put into the field of the wall. */
 export async function openFromWall(input: string | File): Promise<string | undefined> {
-  const problem = await openLook(input);
+  const problem = (await openLook(input))?.message;
   if (!problem) await closeWall();
   return problem;
 }
@@ -337,7 +344,5 @@ export function onKeyDown(event: KeyboardEvent): void {
 
 /* What did not work. */
 
-/** A file that a server refuses must not leave a dead control. */
-export function tellFailure(text: string, run: () => void): void {
-  show({ notice: { text, action: { label: 'Try again', run } } });
-}
+export const tellFailure = (...about: Parameters<typeof failure>): void =>
+  show({ notice: failure(...about) });

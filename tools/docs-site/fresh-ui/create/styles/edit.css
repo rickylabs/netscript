@@ -223,7 +223,7 @@ html[data-edit] body {
   scrollbar-width: none;
 }
 
-#tb :is(.tb-band button, .tb-more) {
+#tb :where(.tb-band button, .tb-more) {
   appearance: none;
   margin: 0;
   border: 0;

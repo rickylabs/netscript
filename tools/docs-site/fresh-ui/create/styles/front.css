@@ -466,6 +466,12 @@ html[data-app] .drop--any {
     display: none;
   }
 }
+@media (pointer: coarse) and (980px <= width < 1024px) {
+  .front .drops label:nth-child(4):not(:has(:checked)),
+  .front .drops:has(label:is(:nth-child(4), :nth-child(5), :nth-child(6)) :checked) label:nth-child(3) {
+    display: none;
+  }
+}
 
 @media (width < 980px) {
   .front {

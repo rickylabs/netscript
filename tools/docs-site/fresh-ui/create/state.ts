@@ -53,7 +53,16 @@ export interface Settled {
 export interface Notice {
   readonly text: string;
   readonly action?: { readonly label: string; run(): void };
+  /** It is still true after another choice, so only its own buttons close it. */
+  readonly stays?: boolean;
 }
+
+/** A file that a server refuses must not leave a dead control. */
+export const failure = (text: string, run: () => void, stays?: boolean): Notice => ({
+  text,
+  action: { label: 'Try again', run },
+  stays,
+});
 
 export type UseName = 'new' | 'existing' | 'agent' | 'json';
 

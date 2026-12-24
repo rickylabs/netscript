@@ -91,24 +91,28 @@ interface LockProps {
   readonly name: PartName;
   readonly words: readonly [open: string, locked: string];
   readonly title: string;
+  /** A screen reader can reach the button without its row, so its name has the row too. */
+  readonly row?: string;
 }
 
-function LockButton({ name, words, title }: LockProps): VNode {
+function LockButton({ name, words, title, row }: LockProps): VNode {
   const isLocked = state.locks.has(name);
+  const word = words[isLocked ? 1 : 0];
   return (
     <button
       type='button'
+      aria-label={row && `${word}: ${row}`}
       aria-pressed={isLocked}
       title={title}
       onClick={() => toggleLock(name)}
     >
       <Lock on={isLocked} />
-      {words[isLocked ? 1 : 0]}
+      {word}
     </button>
   );
 }
 
-function RowFoot({ id }: Row): VNode | null {
+function RowFoot({ id, title }: Row): VNode | null {
   // Nothing in these two comes from the theme.
   if (id === 'contrast' || id === 'scheme') return null;
   const hasChange = isOwn(id);
@@ -119,10 +123,12 @@ function RowFoot({ id }: Row): VNode | null {
           name={id as PartName}
           words={['Lock', 'Locked']}
           title='Shuffle keeps a locked setting'
+          row={title}
         />
       )}
       <button
         type='button'
+        aria-label={`Back to the theme: ${title}`}
         aria-disabled={!hasChange}
         onClick={() => {
           if (!hasChange) return;

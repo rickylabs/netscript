@@ -7,6 +7,7 @@ import { codec, earlierCodes, engine } from './load.ts';
 import {
   appScheme,
   facts,
+  failure,
   iconsNow,
   kept,
   type Look,
@@ -51,7 +52,8 @@ let written: typeof state.history | undefined;
  */
 export async function refresh(entrance?: Entrance): Promise<void> {
   const id = ++turn;
-  show({ notice: undefined });
+  // A message is about the last change, so the next one takes it away.
+  show({ notice: state.notice?.stays ? state.notice : undefined });
   // While the whole page opens there are no frames, and it waits for this look.
   if (entrance !== 'with the page') await nextFrame();
   if (id !== turn) return;
@@ -61,7 +63,7 @@ export async function refresh(entrance?: Entrance): Promise<void> {
     if (id !== turn) return;
     if (!settled) return goBack(history);
     written = history;
-    show({ settled, notice: noticeOf(settled) });
+    show({ settled, notice: noticeOf(settled) ?? state.notice });
     writeAddress();
   }
   const { settled } = state;
@@ -79,26 +81,20 @@ export async function refresh(entrance?: Entrance): Promise<void> {
 function goBack(failed: typeof state.history): void {
   state.history = written ?? startHistory(state.settled.look);
   show({
-    notice: {
-      text: 'This choice did not load, so the last look is back.',
-      action: {
-        label: 'Try again',
-        run() {
-          state.history = failed;
-          void refresh();
-        },
-      },
-    },
+    notice: failure('This choice did not load, so the last look is back.', () => {
+      state.history = failed;
+      void refresh();
+    }),
   });
 }
 
 function noticeOf({ outcome, unknown }: Settled): typeof state.notice {
   if (outcome?.message) return { text: outcome.message };
   if (unknown) {
-    return {
-      text: 'The colors did not load, so the app shows the ones of the theme.',
-      action: { label: 'Try again', run: () => void refresh() },
-    };
+    return failure(
+      'The colors did not load, so the app shows the ones of the theme.',
+      () => void refresh(),
+    );
   }
 }
 
@@ -121,22 +117,20 @@ function writeAddress(): void {
 
 /** Nothing is wrong with the text, but the file that reads it did not load. */
 export class NotLoaded extends Error {}
+const notLoaded = (): never => {
+  throw new NotLoaded('This did not load. Open it once more.');
+};
 
 /**
  * Read a code, a link, JSON or a file. An earlier code and the name of a theme say nothing about
  * the colors, so an own or locked value stays.
  */
 export async function readLook(input: string | File): Promise<{ look: Look; json: boolean }> {
-  const { readChoice } = await codec.get().catch(() => {
-    throw new NotLoaded('This did not load. Open it once more.');
-  });
+  const { readChoice } = await codec.get().catch(notLoaded);
   const { theme: id, settings, complete, json = false } = await readChoice(
     input,
     facts.themes.map(({ id }) => id),
-    async () =>
-      await earlierCodes.get().catch(() => {
-        throw new NotLoaded('This did not load. Open it once more.');
-      }),
+    () => earlierCodes.get().catch(notLoaded),
   );
   if (complete) return { look: { theme: id, settings }, json };
   const next = switchTheme(look(), id, state.locks, kept);

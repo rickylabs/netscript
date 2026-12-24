@@ -23,9 +23,9 @@ import { connectFrame, tellEditor } from './app/frame.ts';
 import type { FromEditor, Tool } from './app/messages.ts';
 import { PAGE, type PageFacts } from './facts.ts';
 import { reveal } from './load.ts';
-import { linkedLook, NotLoaded, readLook, refresh } from './look.ts';
+import { linkedLook, NotLoaded, refresh } from './look.ts';
 import { APP, Page } from './page.tsx';
-import { act, appScheme, look, setup, show, state } from './state.ts';
+import { appScheme, look, setup, show, state } from './state.ts';
 
 const CIRCLE_MS = 720;
 
@@ -111,18 +111,11 @@ function onEditor(message: FromEditor): void {
 
 /** Open the look of the address. A text that cannot be read stands in the wall, with the reason. */
 async function openAddress(text = linkedLook()): Promise<void> {
-  if (text) {
-    try {
-      const { look: linked, json } = await readLook(text);
-      state.json = json;
-      act.start(linked);
-      await refresh();
-    } catch (error) {
-      if (error instanceof NotLoaded) {
-        tellFailure('The look of this link did not load.', () => void openAddress(text));
-      } else void openWall(text, (error as Error).message);
-    }
-  }
+  // Later on, somebody can have changed something, and Undo brings it back.
+  const problem = text ? await openLook(text, !root.dataset.builderReady) : undefined;
+  if (problem instanceof NotLoaded) {
+    tellFailure('The look of this link did not load.', () => void openAddress(text), true);
+  } else if (problem) void openWall(text, problem.message);
   delete root.dataset.wait;
 }
 
@@ -146,14 +139,11 @@ onScheme((dark) => {
   if (root.dataset.builderReady) return refresh('with the page');
 });
 connectFrame(frame, {
-  ready: () => {},
   failed: () => tellFailure('A part of the app did not load.', () => void refresh()),
   editor: onEditor,
 });
-addEventListener('hashchange', async () => {
-  if (!location.hash.startsWith('#theme=')) return;
-  const problem = await openLook(location.hash);
-  if (problem) void openWall(location.hash, problem);
+addEventListener('hashchange', () => {
+  if (location.hash.startsWith('#theme=')) void openAddress();
 });
 void openAddress().then(() => {
   root.dataset.builderReady = 'true';

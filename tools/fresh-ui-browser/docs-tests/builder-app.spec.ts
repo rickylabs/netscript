@@ -398,11 +398,14 @@ test('the focus goes back to where it was', async ({ page }) => {
   ).toBeFocused();
 });
 
-test('each sample of a form has ids of its own', async ({ page }) => {
+test('each sample has ids of its own, also beside the same chart in the app', async ({ page }) => {
   await openBuilder(page);
-  for (const setting of ['fields', 'choices', 'focus']) {
+  for (
+    const setting of ['fields', 'choices', 'focus', 'chart-time', 'chart-share', 'chart-marks']
+  ) {
     await openRow(page, setting);
-    const ids = await grid(page).locator('[id]').evaluateAll((all) => all.map(({ id }) => id));
+    await expect(grid(page).locator('label').first()).toBeVisible();
+    const ids = await root(page).locator('[id]').evaluateAll((all) => all.map(({ id }) => id));
     expect(ids.filter((id, index) => ids.indexOf(id) !== index), setting).toEqual([]);
   }
 });
