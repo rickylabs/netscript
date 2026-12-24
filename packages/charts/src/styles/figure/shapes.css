@@ -129,7 +129,7 @@
 /* Shared sizing and clipping for ring and half-ring forms in Share and Goal. */
 .ns-plot:is([data-form='ring'], [data-form='arc']) :is([data-part='whole'], [data-part='meter']) {
   --size: min(11rem, 100cqi);
-  --w: 1.0625rem;
+  --w: min(1.0625rem, 10cqi);
   inline-size: var(--size);
   block-size: var(--size);
   margin-inline: auto;
@@ -145,9 +145,21 @@
     clip-path: inset(0 0 50%);
   }
   > [data-part='centre'] {
+    /* The ring is narrower at the top of the number, and a label has one line. */
     --most: min(var(--plot-figure) * 1.25, var(--size) * 0.22);
-    --free: 3rem;
+    --fit: min(
+      (var(--in) - 0.41 * var(--label)) / (var(--digits) * 0.31 + 0.4),
+      (var(--in) - var(--label)) / (var(--digits) * 0.13 + 0.96)
+    );
     align-content: end;
+
+    &:has(> bdi) {
+      --label: calc(var(--plot-text) * 1.2);
+    }
+    > bdi {
+      max-inline-size: calc(1.8 * var(--in));
+      -webkit-line-clamp: 1;
+    }
   }
 }
 /* The space between the cells. The one after the last cell lies outside. */

@@ -113,28 +113,28 @@
   }
   /* The number inside a ring or a half of one. */
   [data-part='centre'] {
-    /* The number is as large as the theme wants, and always smaller than the room in the ring. */
+    /* The number is as large as the theme wants, and all corners of its text stay in the ring. */
     --most: calc(var(--plot-figure) * 1.25);
-    --free: 1rem;
+    --in: calc(var(--size) / 2 - var(--w) - 0.25rem);
+    --label: 0px;
+    --fit: min(
+      (var(--in) - 0.2 * var(--label)) / (var(--digits) * 0.31 + 0.15),
+      (1.4 * var(--in) - var(--label)) / 1.2
+    );
     position: absolute;
     inset: 0;
     display: grid;
     align-content: center;
     justify-items: center;
-    padding-inline: calc(var(--w) + 0.5rem);
     color: var(--plot-label);
     text-align: center;
 
-    /* A label below the number moves it up, where the ring is narrower. */
     &:has(> bdi) {
-      --free: 3rem;
+      --label: calc(var(--plot-text) * 2.4);
     }
     > strong {
       color: var(--plot-ink);
-      font-size: min(
-        var(--most),
-        (var(--size) - 2 * var(--w) - var(--free)) / (var(--digits) * 0.62)
-      );
+      font-size: min(var(--most), var(--fit));
       font-weight: var(--plot-strong);
       letter-spacing: -0.02em;
       line-height: 1.2;
@@ -142,6 +142,8 @@
     > bdi {
       display: -webkit-box;
       overflow: hidden;
+      max-inline-size: calc(1.4 * var(--in));
+      overflow-wrap: anywhere;
       -webkit-box-orient: vertical;
       -webkit-line-clamp: 2;
     }

@@ -131,32 +131,50 @@ test.describe('without movement', () => {
     }
   });
 
-  test('the number in a ring never touches the ring', async ({ page }) => {
-    for (const name of ['share', 'goal']) {
+  test('the texts in a ring never touch the ring', async ({ page }) => {
+    for (const name of ['share', 'goal', 'long figures']) {
       await openCharts(page, { page: name });
-      // A theme can have much larger figures.
-      await page.evaluate(() =>
-        document.documentElement.style.setProperty('--ns-chart-figure', '3rem')
-      );
-      for (const width of [290, 390, 1240]) {
-        await page.setViewportSize({ width, height: 900 });
-        const free = await page.locator('[data-part="centre"] > strong').evaluateAll((numbers) =>
-          numbers.map((number) => {
-            const range = document.createRange();
-            range.selectNodeContents(number);
-            const text = range.getBoundingClientRect();
-            const ring = number.parentElement!.parentElement!.querySelector('[data-shape="arc"]')!;
-            const box = ring.getBoundingClientRect();
-            const thick = parseFloat(getComputedStyle(ring).getPropertyValue('--w')) * 16;
-            // The digits are not as high as their line.
-            const size = parseFloat(getComputedStyle(number).fontSize);
-            const top = (text.top + text.bottom) / 2 - size * 0.36;
-            const radius = box.width / 2;
-            return radius - thick - Math.hypot(text.width / 2, box.top + radius - top);
-          })
-        );
-        expect(free.length, name).toBeGreaterThan(0);
-        for (const room of free) expect(room, `${name} at ${width}`).toBeGreaterThan(0);
+      // A theme can have much larger figures, and a reader a larger text.
+      for (const [figure, text] of [['', ''], ['3rem', ''], ['3rem', '200%']]) {
+        await page.evaluate(([size, root]) => {
+          document.documentElement.style.setProperty('--ns-chart-figure', size);
+          document.documentElement.style.fontSize = root;
+        }, [figure, text]);
+        for (const width of [290, 390, 1240]) {
+          await page.setViewportSize({ width, height: 900 });
+          const texts = await page.locator('[data-part="centre"] > *').evaluateAll((parts) =>
+            parts.map((part) => {
+              const range = document.createRange();
+              range.selectNodeContents(part);
+              const ring = part.parentElement!.parentElement!.querySelector('[data-shape="arc"]')!;
+              const box = ring.getBoundingClientRect();
+              const ruler = ring.parentElement!.appendChild(document.createElement('i'));
+              ruler.style.cssText = 'position: absolute; inline-size: var(--w)';
+              const thick = ruler.getBoundingClientRect().width;
+              ruler.remove();
+              const radius = box.width / 2;
+              const [x, y] = [box.left + radius, box.top + radius];
+              const size = parseFloat(getComputedStyle(part).fontSize);
+              const shown = part.getBoundingClientRect();
+              // The lines after the last one that shows are cut off.
+              const lines = [...range.getClientRects()].filter(({ top }) => top < shown.bottom - 2);
+              // Letters are not as high as their line, so the corners of a line are empty.
+              const corners = lines.flatMap((line) => {
+                const middle = (line.top + line.bottom) / 2;
+                return [middle - size * 0.36, middle + size * 0.36].flatMap((edge) =>
+                  [line.left, line.right].map((side) => Math.hypot(side - x, edge - y))
+                );
+              });
+              return { words: part.textContent, size, free: radius - thick - Math.max(...corners) };
+            })
+          );
+          expect(texts.length, name).toBeGreaterThan(0);
+          for (const { words, size, free } of texts) {
+            const what = `"${words}" in ${name} at ${width}, ${figure || 'standard'} ${text}`;
+            expect.soft(free, what).toBeGreaterThan(0);
+            expect.soft(size, what).toBeGreaterThan(9);
+          }
+        }
       }
     }
   });

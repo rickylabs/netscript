@@ -1096,6 +1096,41 @@ test(
   },
 );
 
+test('a screen without its styles leaves the last one, and opens later', async ({ page }) => {
+  let requests = 0;
+  await page.route('**/more-charts.css', async (route) => {
+    requests++;
+    if (requests <= 2) await route.fulfill({ status: 503 });
+    else await route.continue();
+  });
+  await page.goto('assets/fresh-ui/screens/?component=overview');
+  const root = page.locator('html');
+  await expect(root).toHaveAttribute('data-preview-ready', 'overview');
+  // On a phone the link stands in a closed drawer.
+  const open = () => page.locator('a[href*="component=analytics"]').first().dispatchEvent('click');
+  const refused = page.waitForEvent('pageerror');
+  await open();
+  await refused;
+  expect(requests).toBe(2);
+  await expect(root).toHaveAttribute('data-preview-ready', 'overview');
+  await expect(page.locator('#chart-share')).toHaveCount(0);
+  await open();
+  await expect(root).toHaveAttribute('data-preview-ready', 'analytics');
+  await expect(page.locator('#chart-share .ns-plot')).toBeVisible();
+});
+
+test('every screen has a whole link in the top bar of Brutal', async ({ page }, info) => {
+  test.skip(info.project.use.viewport!.width < 700, 'On a phone the links stand in a drawer.');
+  await page.goto('assets/fresh-ui/screens/?component=overview&theme=brutal');
+  await expect(page.locator('html')).toHaveAttribute('data-preview-ready', 'overview');
+  for (const width of [1030, 1100, 1180, 1264, 1265, 1280, 1320, 1360]) {
+    await page.setViewportSize({ width, height: 800 });
+    const hidden = await page.locator('.ns-dashboard__sidebar-body')
+      .evaluate((bar) => bar.scrollWidth - bar.clientWidth);
+    expect(hidden, `at ${width}`).toBe(0);
+  }
+});
+
 test('amounts and states keep their place in the theme with the widest text', async ({ page }) => {
   await page.goto('assets/fresh-ui/screens/?component=components&theme=studio-atelier');
   await expect(page.locator('html')).toHaveAttribute('data-preview-ready', 'components');

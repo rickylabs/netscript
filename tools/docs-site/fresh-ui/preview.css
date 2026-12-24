@@ -333,9 +333,14 @@ html[data-component-style='style-brutal'] {
   & .shop-date { font-size: var(--ns-text-caption); }
   & .shop-person strong { font-weight: var(--ns-weight-heading); }
   & .shop-search { inline-size: min(15rem, 34vw); }
-  @media (1025px <= width <= 79rem) {
-    & .shop-search { inline-size: clamp(7rem, 100vw - 58rem, 15rem); }
+  /* The links stand in the top bar and keep their whole words, so the search gets shorter. The bar
+     has closer links up to 79rem. */
+  @media (1025px <= width <= 84rem) {
+    & .shop-search { inline-size: clamp(4.5rem, 100vw - 68rem, 15rem); }
     & .shop-search kbd { display: none; }
+  }
+  @media (1025px <= width <= 79rem) {
+    & .shop-search { inline-size: clamp(4.5rem, 100vw - 60rem, 15rem); }
   }
   @media (width <= 40rem) {
     & .shop-tools { padding-inline: var(--ns-space-3); }

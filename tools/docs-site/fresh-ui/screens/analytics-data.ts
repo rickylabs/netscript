@@ -231,5 +231,5 @@ export const COUNTRIES: readonly CountryOrders[] = [
   { country: 'Germany', before: 803, paid: 486, shipped: 230, open: 33, refunded: 15 },
   { country: 'France', before: 512, paid: 392, shipped: 168, open: 27, refunded: 11 },
   { country: 'Italy', before: 318, paid: 224, shipped: 95, open: 17, refunded: 6 },
-  { country: 'Spain', before: 342, paid: 180, shipped: 69, open: 15, refunded: 4 },
+  { country: 'United Kingdom', before: 342, paid: 180, shipped: 69, open: 15, refunded: 4 },
 ].map((row) => ({ ...row, now: row.paid + row.shipped + row.open + row.refunded }));

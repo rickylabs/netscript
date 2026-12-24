@@ -14,7 +14,9 @@ const COMMAS = new Intl.DateTimeFormat('en-GB', {
   .format(0).includes(',');
 
 /** The HTML of an element without what each render and each language data writes in its own way. */
-function normalized(element: HTMLElement): string {
+function normalized(source: HTMLElement): string {
+  // The page keeps its own values, because the styles need them.
+  const element = source.cloneNode(true) as HTMLElement;
   for (const styled of element.querySelectorAll<HTMLElement>('[style]')) {
     // The language data of two browsers writes 1K and 1k, or 1B and 1bn, so its length differs too.
     if (styled.matches('[data-part="centre"]')) styled.style.removeProperty('--digits');
