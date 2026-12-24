@@ -98,7 +98,7 @@ export function forgetAfterRequests(signal: AbortSignal): void {
   const observer = new PerformanceObserver((list) => {
     const isOther = list.getEntriesByType('resource').some((entry) =>
       /^(?:fetch|xmlhttprequest)$/.test((entry as PerformanceResourceTiming).initiatorType) &&
-      !requests.has(entry.name)
+      !requests.has(entry.name.split('#')[0])
     );
     if (!isOther) return;
     for (const { page, rest, drop } of entries.values()) {
