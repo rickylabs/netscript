@@ -5,6 +5,7 @@ import {
   type DbInstrumentation,
   type DbQueryScope,
 } from '@netscript/database-drizzle/telemetry';
+import { DbError } from '@netscript/database/contracts';
 import { eq, sql } from 'drizzle-orm';
 import { integer, pgSchema, varchar } from 'drizzle-orm/pg-core';
 import { createGuardedDrizzleDatabase } from '../src/adapters/guarded-connection.ts';
@@ -107,6 +108,7 @@ Deno.test('the span of a failed query has the error code that the caller gets', 
     setStatus() {},
     end() {},
   };
+  trace.disable();
   trace.setGlobalTracerProvider({ getTracer: () => ({ startSpan: () => span }) } as never);
   const spaces = [{
     id: 'app',
@@ -123,6 +125,8 @@ Deno.test('the span of a failed query has the error code that the caller gets', 
       [new Error('mk7f3a', { cause: { code: '23503' } }), 'db.constraint.foreign_key'],
       [new DOMException('mk7f3a', 'AbortError'), 'db.connection.timeout'],
       [Object.assign(new Error('mk7f3a'), { code: 'ECONNRESET' }), 'db.connection.unavailable'],
+      [new Error('mk7f3a', { cause: { code: '08006' } }), 'db.connection.unavailable'],
+      [new Error('Connection terminated by mk7f3a'), 'db.connection.unavailable'],
       [Object.assign(new Error('mk7f3a'), { code: '22P02' }), 'unknown'],
     ] as const
   ) {
@@ -133,8 +137,10 @@ Deno.test('the span of a failed query has the error code that the caller gets', 
       };
       const failing = { ...client, rawConnection: { query } } as unknown as typeof client;
       const db = createGuardedDrizzleDatabase(failing, { ...guard, telemetry });
-      await assertRejects(async () => await db.select().from(members));
+      const caught = await assertRejects(async () => await db.select().from(members), DbError);
+      assertEquals(caught.code, code === 'unknown' ? 'db.connection.unavailable' : code);
       assertEquals(codes.splice(0), [code, code]);
     }
   }
+  trace.disable();
 });

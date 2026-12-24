@@ -4,6 +4,7 @@ import {
   type DbQueryScope,
   instrument,
 } from '@netscript/database-drizzle/telemetry';
+import { DbError } from '@netscript/database/contracts';
 import { eq, sql } from 'drizzle-orm';
 import { int, mssqlSchema, varchar } from 'drizzle-orm/mssql-core';
 import { createGuardedMssqlDatabase } from '../src/adapters/guarded-connection.ts';
@@ -100,6 +101,8 @@ Deno.test('the span of a failed query has the error code that the caller gets', 
       [{ code: 'EREQUEST', number: 2627 }, 'db.constraint.unique'],
       [{ code: 'EREQUEST', number: 1205 }, 'db.tx.deadlock_detected'],
       [{ code: 'ESOCKET' }, 'db.connection.unavailable'],
+      [{ code: 'EREQUEST', originalError: { code: 'ESOCKET' } }, 'db.connection.unavailable'],
+      [{ message: 'Connection is closed: mk7f3a' }, 'db.connection.unavailable'],
       [{ code: 'EREQUEST', number: 102 }, 'unknown'],
     ] as const
   ) {
@@ -115,7 +118,8 @@ Deno.test('the span of a failed query has the error code that the caller gets', 
         telemetry,
         operationName: 'read',
       });
-      await assertRejects(async () => await db.select().from(members));
+      const caught = await assertRejects(async () => await db.select().from(members), DbError);
+      assertEquals(caught.code, code === 'unknown' ? 'db.connection.unavailable' : code);
       assertEquals(codes.splice(0), [code, code]);
     }
   }

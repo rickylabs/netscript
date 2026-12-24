@@ -4,6 +4,7 @@ import {
   type DbQueryScope,
   instrument,
 } from '@netscript/database-drizzle/telemetry';
+import { DbError } from '@netscript/database/contracts';
 import { eq, sql } from 'drizzle-orm';
 import { int, mysqlTable, varchar } from 'drizzle-orm/mysql-core';
 import { createGuardedMysqlDatabase } from '../src/adapters/guarded-connection.ts';
@@ -99,6 +100,8 @@ Deno.test('the span of a failed query has the error code that the caller gets', 
       [{ code: 'ER_DUP_ENTRY', errno: 1062 }, 'db.constraint.unique'],
       [{ code: 'ER_LOCK_DEADLOCK', errno: 1213 }, 'db.tx.deadlock_detected'],
       [{ code: 'PROTOCOL_CONNECTION_LOST' }, 'db.connection.unavailable'],
+      [{ cause: { code: 'ECONNRESET' } }, 'db.connection.unavailable'],
+      [{ message: 'Connection lost: mk7f3a' }, 'db.connection.unavailable'],
       [{ code: 'ER_PARSE_ERROR', errno: 1064 }, 'unknown'],
     ] as const
   ) {
@@ -117,7 +120,8 @@ Deno.test('the span of a failed query has the error code that the caller gets', 
         telemetry,
         operationName: 'read',
       });
-      await assertRejects(async () => await db.select().from(members));
+      const caught = await assertRejects(async () => await db.select().from(members), DbError);
+      assertEquals(caught.code, code === 'unknown' ? 'db.connection.unavailable' : code);
       assertEquals(codes.splice(0), [code, code]);
     }
   }

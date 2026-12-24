@@ -3,7 +3,7 @@ import type { DbHooks, DbQueryContext } from '@netscript/database-drizzle/hooks'
 import type { DbInstrumentation } from '@netscript/database-drizzle/telemetry';
 import { drizzle, type MySql2Database } from 'drizzle-orm/mysql2';
 import type { Connection } from 'mysql2/promise';
-import { mapMysqlError } from '../domain/errors.ts';
+import { knownMysqlError, mapMysqlError } from '../domain/errors.ts';
 import type { MysqlClientPort } from '../ports/pool.ts';
 
 /** Per-dispatch guard verifying transaction lifetime, hooks, telemetry, and error sanitization. */
@@ -106,20 +106,11 @@ export function createGuardedMysqlDatabase(
     };
     guard.hooks?.query('beforeQuery', baseCtx);
     const start = performance.now();
-    const sanitized = (error: unknown) =>
-      mapMysqlError(error, { target: guard.target, space: guard.space });
-    // The span of a failed query has the code that the caller gets, or `unknown` for an error without one.
-    const run = async () => {
-      try {
-        return await raceWithAbort(exec(), guard.signal, guard.target, guard.space, () => {
-          guard.onAbort?.();
-          void client.destroy();
-        });
-      } catch (error) {
-        const mapped = sanitized(error);
-        throw mapped.code === 'db.connection.unavailable' ? error : mapped;
-      }
-    };
+    const run = () =>
+      raceWithAbort(exec(), guard.signal, guard.target, guard.space, () => {
+        guard.onAbort?.();
+        void client.destroy();
+      });
     try {
       const operationName = guard.telemetry?.operation
         ? guard.telemetry.operation(guard.space, baseCtx.operation, baseCtx.collection)
@@ -133,14 +124,21 @@ export function createGuardedMysqlDatabase(
             statement: sqlText,
             dialect: 'mysql',
           },
-          run,
+          async () => {
+            try {
+              return await run();
+            } catch (error) {
+              // The span of a failed query has the code that the caller gets, or `unknown` for an error without an entry.
+              throw knownMysqlError(error, { target: guard.target, space: guard.space }) ?? error;
+            }
+          },
         )
         : await run();
       guard.hooks?.query('afterQuery', { ...baseCtx, durationMs: performance.now() - start });
       return result;
     } catch (error) {
       guard.hooks?.query('onError', { ...baseCtx, durationMs: performance.now() - start });
-      throw sanitized(error);
+      throw mapMysqlError(error, { target: guard.target, space: guard.space });
     }
   }
 

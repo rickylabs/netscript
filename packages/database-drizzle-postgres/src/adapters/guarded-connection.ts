@@ -2,7 +2,7 @@ import { DbError } from '@netscript/database/contracts';
 import type { DbHooks, DbQueryContext } from '@netscript/database-drizzle/hooks';
 import type { DbInstrumentation } from '@netscript/database-drizzle/telemetry';
 import { type Connection, drizzle, type PostgresDatabase } from 'drizzle-orm/postgres';
-import { mapPostgresError } from '../domain/errors.ts';
+import { knownPostgresError, mapPostgresError } from '../domain/errors.ts';
 import type { PostgresClientPort } from '../ports/pool.ts';
 
 /** Per-dispatch guard verifying transaction lifetime, hooks, telemetry, and error sanitization. */
@@ -46,7 +46,6 @@ function observed<T>(
   query: DbQueryContext,
   statement: string | undefined,
   exec: () => PromiseLike<T>,
-  sanitized: (error: unknown) => DbError,
 ): PromiseLike<T> {
   const { operationName, rlsActive, txDepth, telemetry } = guard;
   const scope = { rlsActive, txDepth, statement, dialect: 'postgres' } as const;
@@ -58,9 +57,9 @@ function observed<T>(
       try {
         return await exec();
       } catch (error) {
-        // The span of a failed query has the code that the caller gets, or `unknown` for an error without one.
-        const mapped = sanitized(error);
-        throw mapped.code === 'db.connection.unavailable' ? error : mapped;
+        // The span of a failed query has the code that the caller gets, or `unknown` for an error without an entry.
+        const context = { target: query.target, space: query.space, rlsContext: rlsActive };
+        throw knownPostgresError(error, context) ?? error;
       }
     });
   }
@@ -94,21 +93,19 @@ export function createGuardedDrizzleDatabase(
       collection,
       hasWhere: hasWhereClause(sqlText),
     };
-    const sanitized = (error: unknown) =>
-      mapPostgresError(error, {
-        target: guard.target,
-        space: guard.space,
-        rlsContext: guard.rlsActive,
-      });
     guard.hooks?.query('beforeQuery', baseCtx);
     const start = performance.now();
     try {
-      const result = await observed(client, guard, baseCtx, statement, exec, sanitized);
+      const result = await observed(client, guard, baseCtx, statement, exec);
       guard.hooks?.query('afterQuery', { ...baseCtx, durationMs: performance.now() - start });
       return result;
     } catch (error) {
       guard.hooks?.query('onError', { ...baseCtx, durationMs: performance.now() - start });
-      throw sanitized(error);
+      throw mapPostgresError(error, {
+        target: guard.target,
+        space: guard.space,
+        rlsContext: guard.rlsActive,
+      });
     }
   }
 

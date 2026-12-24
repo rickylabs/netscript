@@ -3,7 +3,7 @@ import type { DbHooks, DbQueryContext } from '@netscript/database-drizzle/hooks'
 import type { DbInstrumentation } from '@netscript/database-drizzle/telemetry';
 import { drizzle, type NodeMsSqlDatabase } from 'drizzle-orm/node-mssql';
 import type mssql from 'mssql';
-import { mapMssqlError } from '../domain/errors.ts';
+import { knownMssqlError, mapMssqlError } from '../domain/errors.ts';
 
 /** Per-dispatch guard verifying transaction lifetime, hooks, telemetry, and RQBv2 gating. */
 export interface MssqlDispatchGuard {
@@ -104,24 +104,15 @@ export function createGuardedMssqlDatabase(
     };
     guard.hooks?.query('beforeQuery', baseCtx);
     const start = performance.now();
-    const sanitized = (error: unknown) =>
-      mapMssqlError(error, { target: guard.target, space: guard.space });
-    // The span of a failed query has the code that the caller gets, or `unknown` for an error without one.
-    const run = async () => {
-      try {
-        return await raceWithAbort(exec(), guard.signal, guard.target, guard.space, () => {
-          try {
-            if (typeof req.cancel === 'function') req.cancel();
-          } catch {
-            // Best-effort cancel.
-          }
-          guard.onAbort?.();
-        });
-      } catch (error) {
-        const mapped = sanitized(error);
-        throw mapped.code === 'db.connection.unavailable' ? error : mapped;
-      }
-    };
+    const run = () =>
+      raceWithAbort(exec(), guard.signal, guard.target, guard.space, () => {
+        try {
+          if (typeof req.cancel === 'function') req.cancel();
+        } catch {
+          // Best-effort cancel.
+        }
+        guard.onAbort?.();
+      });
     try {
       const operationName = guard.telemetry?.operation
         ? guard.telemetry.operation(guard.space, baseCtx.operation, baseCtx.collection)
@@ -135,14 +126,21 @@ export function createGuardedMssqlDatabase(
             statement: sqlText,
             dialect: 'mssql',
           },
-          run,
+          async () => {
+            try {
+              return await run();
+            } catch (error) {
+              // The span of a failed query has the code that the caller gets, or `unknown` for an error without an entry.
+              throw knownMssqlError(error, { target: guard.target, space: guard.space }) ?? error;
+            }
+          },
         )
         : await run();
       guard.hooks?.query('afterQuery', { ...baseCtx, durationMs: performance.now() - start });
       return result;
     } catch (error) {
       guard.hooks?.query('onError', { ...baseCtx, durationMs: performance.now() - start });
-      throw sanitized(error);
+      throw mapMssqlError(error, { target: guard.target, space: guard.space });
     }
   }
 
