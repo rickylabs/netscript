@@ -3,10 +3,12 @@ import { resolveDocsUrl } from '../../../tools/docs-site/url-resolver.ts';
 
 /** Fresh emits identical chart bundle links from SSR and the island on every route.
  * Keep complete sheets. The first plot has its styles in the dashboard's critical CSS.
+ * `own` holds the rules of the page for the other plots, which arrive in the same file.
  */
 export async function chartAssets(
   dist: string,
   baseUrl: string,
+  own: string,
 ): Promise<(html: string) => string> {
   const assets = join(dist, 'assets');
   const links: string[] = [];
@@ -24,6 +26,6 @@ export async function chartAssets(
     );
   }
   if (!css) throw new Error('Missing dashboard charts');
-  await Deno.writeTextFile(join(dist, 'docs-ui/charts.css'), css);
+  await Deno.writeTextFile(join(dist, 'docs-ui/charts.css'), css + own);
   return (html: string) => links.reduce((result, link) => result.replaceAll(link, ''), html);
 }

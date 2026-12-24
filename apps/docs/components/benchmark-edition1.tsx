@@ -4,7 +4,7 @@ import edition1 from '../content/benchmark-edition1.json' with { type: 'json' };
 import { fmt } from '../content/benchmark-model.ts';
 
 function range(min: number, max: number, digits = 0): string {
-  return `${fmt(min, digits)} to ${fmt(max, digits)}`;
+  return `${fmt(min, digits)}\u00a0to\u00a0${fmt(max, digits)}`;
 }
 
 function webSeriesLabel(stack: string, label: string): string {

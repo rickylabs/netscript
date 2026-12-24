@@ -1,0 +1,87 @@
+/* The design system pages: their own markup in the rhythm of an article. The navigation and the list
+   of sections stand beside the page already. */
+.ns-prose :is(.ns-design__nav, .ns-design__contents) {
+  display: none;
+}
+.ns-design :is(header, section, article, .ns-design__rules) > * + *,
+.ns-design > * + * {
+  margin-top: 20px;
+}
+.ns-design > .ns-design__nav + * {
+  margin-top: 0;
+}
+.ns-design :is(p, ul, ol, blockquote) {
+  max-width: 576px;
+}
+.ns-design :is(h2, h3, h4) + * {
+  margin-top: 14px;
+}
+.ns-design :is(.ns-design__rules, section) > h2,
+.ns-design > :is(h2, section) {
+  margin-top: 60px;
+  border-top: var(--line);
+  padding-top: 32px;
+}
+.ns-design > section > h2:first-child {
+  margin: 0;
+  border: 0;
+  padding: 0;
+}
+.ns-design h3 {
+  margin-top: 44px;
+}
+.ns-prose .ns-design h1 + p {
+  max-width: 640px;
+  margin-top: 16px;
+  color: var(--muted);
+  font-size: 20px;
+  line-height: 31px;
+  letter-spacing: -.008em;
+}
+.ns-prose .ns-design :is(.ns-design__label, .ns-design__eyebrow) {
+  color: var(--subtle);
+  font: 14px/20px var(--sans);
+  letter-spacing: 0;
+  text-transform: none;
+}
+.ns-prose .ns-design__rules > ol {
+  max-width: none;
+  padding: 0;
+}
+.ns-prose .ns-design__rules li {
+  margin: 0;
+}
+.ns-prose .ns-design__sources {
+  font-size: 14px;
+}
+.ns-prose .ns-design__preset :is(p, summary, h3) {
+  font-size: 15px;
+  line-height: 23px;
+}
+.ns-prose .ns-design__preset h3 {
+  font-size: 17px;
+}
+.ns-design :is(.ns-design__preview, .ns-design__compare img) {
+  border-color: var(--hair);
+  border-radius: 8px;
+}
+.ns-design .ns-design__compare figcaption {
+  font: 14px/20px var(--sans);
+}
+.ns-prose .ns-design__table caption {
+  position: absolute;
+  clip-path: inset(50%);
+}
+.ns-prose .ns-design__swatch {
+  border-radius: 6px;
+}
+.ns-design summary {
+  width: auto;
+}
+
+@media (max-width: 767px) {
+  .ns-prose .ns-design h1 + p {
+    font-size: 18px;
+    line-height: 27px;
+  }
+}

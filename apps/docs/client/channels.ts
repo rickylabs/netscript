@@ -25,11 +25,10 @@ export function enhanceChannels(
   loc: Pick<Location, 'pathname' | 'search' | 'hash'> = location,
   fetchImpl: typeof fetch = fetch,
 ): void {
-  const switcher = doc.querySelector<HTMLDetailsElement>('[data-version-switcher]');
-  const currentChannel = switcher?.dataset.currentChannel;
-  const currentMount = switcher?.dataset.mountPath ||
-    doc.querySelector<HTMLElement>('[data-base]')?.dataset.base || '/netscript/';
-  const versionsUrl = switcher?.dataset.versionsUrl;
+  // The header, the line above the article and the menu of a phone each have the same control.
+  const switchers = [...doc.querySelectorAll<HTMLDetailsElement>('.docs-ver')];
+  if (!switchers.length) return;
+  const { currentChannel, mountPath = '/netscript/', versionsUrl } = switchers[0].dataset;
 
   function syncLinks(): void {
     for (
@@ -42,7 +41,7 @@ export function enhanceChannels(
       const rootOnly = link.closest('[data-channel-root-only]') !== null &&
         id !== currentChannel;
       const rewritten = mount
-        ? rewriteChannelUrl(loc.pathname, loc.search, loc.hash, currentMount, mount, rootOnly)
+        ? rewriteChannelUrl(loc.pathname, loc.search, loc.hash, mountPath, mount, rootOnly)
         : null;
       if (rewritten) link.setAttribute('href', rewritten);
     }
@@ -73,26 +72,25 @@ export function enhanceChannels(
           const entry = id ? available.get(id) : undefined;
           if (entry && typeof entry.version === 'string') badge.textContent = entry.version;
         }
-        const current = switcher?.dataset.currentChannel
-          ? available.get(switcher.dataset.currentChannel)
-          : undefined;
-        const label = switcher?.querySelector<HTMLElement>('[data-current-version-label]');
-        const summary = switcher?.querySelector('summary');
-        if (current && label && typeof current.version === 'string') {
-          label.textContent = current.version;
-          summary?.setAttribute('aria-label', `Documentation version ${current.version}`);
+        const version = currentChannel ? available.get(currentChannel)?.version : undefined;
+        if (typeof version !== 'string') return;
+        for (const switcher of switchers) {
+          switcher.querySelector('summary')?.setAttribute(
+            'aria-label',
+            `Documentation version ${version}`,
+          );
         }
       })
       .catch(() => {/* versions.json is optional in local/PR previews */});
   }
 
-  if (switcher) {
-    doc.addEventListener('click', (event) => {
-      const target = event.target as Node | null;
-      if (switcher.open && target && !switcher.contains(target)) {
-        switcher.open = false;
-      }
-    });
+  doc.addEventListener('click', (event) => {
+    const target = event.target as Node | null;
+    for (const switcher of switchers) {
+      if (switcher.open && target && !switcher.contains(target)) switcher.open = false;
+    }
+  });
+  for (const switcher of switchers) {
     switcher.addEventListener('focusout', (event) => {
       const next = (event as FocusEvent).relatedTarget as Node | null;
       if (switcher.open && next && !switcher.contains(next)) {
@@ -113,9 +111,4 @@ export function enhanceChannels(
       }
     });
   }
-
-  doc.querySelector('.docs-mobile > details > summary')?.addEventListener('click', () => {
-    syncLinks();
-    loadVersions();
-  });
 }
