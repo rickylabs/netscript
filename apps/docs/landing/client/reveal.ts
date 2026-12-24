@@ -96,6 +96,8 @@ export async function openAsCircle(
   if (isPage ? !hasCircle() : !page.startViewTransition || calm.matches) {
     return void await change();
   }
+  // The page has not taken its new picture yet, so what changes in a frame opens with the page.
+  if (!isPage && current?.page === document && !current.circle) return void await change();
   endChange();
   const goOn = isPage ? undefined : holdStill(page);
   const { innerWidth, innerHeight } = page.defaultView!;

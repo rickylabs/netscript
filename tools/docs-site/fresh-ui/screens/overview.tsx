@@ -32,8 +32,6 @@ interface CategoryAmount extends Amount {
   readonly weeks: readonly number[];
 }
 
-const thousands = (amount: number): number => Math.round(amount / 1000);
-
 /** Data of the overview. An app loads it from its services. */
 export interface OverviewData {
   readonly period: string;
@@ -91,10 +89,11 @@ export function OverviewPage({ data }: { data: OverviewData }) {
             value='value'
             data={data.categories.map(({ label, value, before, weeks }) => ({
               label,
-              value: thousands(value),
-              before: thousands(before),
-              weeks: weeks.map(thousands),
+              value: value / 1000,
+              before: before / 1000,
+              weeks: weeks.map((week) => week / 1000),
             }))}
+            format={{ maximumFractionDigits: 0 }}
             before='before'
             history={(row) => row.weeks}
           />

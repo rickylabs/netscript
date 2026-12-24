@@ -372,6 +372,13 @@ html[data-scheme='dark'] .bar .swap > :nth-child(1) {
   padding: 10px 8px 10px 0;
   line-height: 24px;
 }
+.notice b {
+  display: block;
+  overflow-wrap: anywhere;
+  font-weight: 500;
+  user-select: all;
+  -webkit-user-select: all;
+}
 .notice button:not(.icon) {
   min-height: 44px;
   padding: 0 14px;

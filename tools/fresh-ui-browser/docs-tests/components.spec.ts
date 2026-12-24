@@ -659,6 +659,13 @@ test('amounts and states keep their place in the theme with the widest text', as
   expect(named).toBe(true);
 });
 
+test('the categories together grow as much as the revenue', async ({ page }) => {
+  await page.goto('assets/fresh-ui/preview/?component=overview&chart-ranking=table');
+  const all = page.locator('[data-chart=ranking] tfoot em');
+  const revenue = page.getByRole('main').getByText(/^\+\d+\.\d%$/).first();
+  await expect(all).toHaveText((await revenue.textContent())!);
+});
+
 test('the command palette of the preview shows its whole placeholder', async ({ page }) => {
   await page.goto('assets/fresh-ui/screens/?component=command');
   await expect(page.locator('html')).toHaveAttribute('data-preview-ready', 'command');

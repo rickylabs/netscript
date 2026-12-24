@@ -53,15 +53,14 @@ export interface Settled {
 export interface Notice {
   readonly text: string;
   readonly action?: { readonly label: string; run(): void };
-  /** It is still true after another choice, so only its own buttons close it. */
-  readonly stays?: boolean;
+  /** A text to copy by hand. */
+  readonly copy?: string;
 }
 
 /** A file that a server refuses must not leave a dead control. */
-export const failure = (text: string, run: () => void, stays?: boolean): Notice => ({
+export const failure = (text: string, run: () => void): Notice => ({
   text,
   action: { label: 'Try again', run },
-  stays,
 });
 
 export type UseName = 'new' | 'existing' | 'agent' | 'json';
@@ -90,7 +89,10 @@ export interface State {
   use: UseName;
   /** For a screen reader. */
   said: string;
+  /** About the last change. The next one takes it away. */
   notice?: Notice;
+  /** The link of the page did not load. That is still true after a change. */
+  unopened?: Notice;
   /** The setting whose choices are open in the app. */
   inApp?: string;
   /** The page came from a file or a link with JSON, so its address keeps this form. */

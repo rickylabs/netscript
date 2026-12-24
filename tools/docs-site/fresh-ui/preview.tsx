@@ -167,7 +167,7 @@ export async function start(
       fonts.href = new URL(preset.id + '.css', fonts.href).href;
     }
     brand.textContent = override;
-    shownCharts = preset.charts;
+    if (!failure) shownCharts = preset.charts;
     Object.assign(root.dataset, {
       preset: preset.id,
       componentStyle: preset.style ?? DEFAULT_STYLE,

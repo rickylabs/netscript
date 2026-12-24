@@ -107,11 +107,13 @@ export const PAYLOAD_BUDGETS = {
   //   the app, and the focus comes back from there: 81,994 raw / 37,043 gzip.
   // + #3075 the app takes the charts of each theme, also in the samples of the choices:
   //   82,113 raw / 37,115 gzip.
-  // + The parts of the first builder are gone: 81,896 raw / 37,022 gzip.
-  builderJavaScript: { raw: 82_000, gzip: 37_100 },
+  // + The link that did not load stays behind a later message, and a message has the text that
+  //   the browser does not copy, and comes into sight: 82,386 raw / 37,229 gzip.
+  // + The parts of the first builder are gone: 82,169 raw / 37,145 gzip.
+  builderJavaScript: { raw: 83_000, gzip: 37_200 },
   // What only this page has: its stylesheet with the colors and controls of the landing page, the
   // letters of the font names in the front, the marks on the app, and the names of the tokens that
-  // move to their next value: 62,328 raw / 21,816 gzip. It loads no stylesheet of the docs.
+  // move to their next value: 62,431 raw / 21,836 gzip. It loads no stylesheet of the docs.
   builderStyles: { raw: 63_000, gzip: 21_900 },
   // Loads at the first use of the preview: Preact, the icon sets and the default screen.
   // + #3070 the four weekly trends use @netscript/charts/trend on first interaction with Overview.
@@ -123,7 +125,7 @@ export const PAYLOAD_BUDGETS = {
   // + ChartScope stands in the file of ChartProvider. The samples of the chart forms use it, and
   //   write no second script element of their settings: 143,054 raw / 56,890 gzip.
   // + #3075 the charts of the preview take the settings and forms of each theme, and parts keep their
-  //   own colors: 144,296 raw / 57,428 gzip. The overview has the weeks of each category.
+  //   own colors: 144,306 raw / 57,419 gzip. The overview has the weeks of each category.
   previewJavaScript: { raw: 145_000, gzip: 57_500 },
   // HTML of the first screen: 22,386 raw / 3,417 gzip when the budget was set.
   // + The overview of the shared shop has a full navigation, order figures and a table; its 43 icons
@@ -136,10 +138,10 @@ export const PAYLOAD_BUDGETS = {
   // What the app in the frame needs to show a theme, with its charts: 5,811 raw / 805 gzip.
   builderPresets: { raw: 6_000, gzip: 900 },
   // Each of these loads when somebody opens it: scripts, styles and data together.
-  // The window in the app with real components for its choices: 106,252 raw / 40,043 gzip.
+  // The window in the app with real components for its choices: 106,379 raw / 40,086 gzip.
   builderEditor: { raw: 107_000, gzip: 40_200 },
   // The list of settings with its pictures and the search. The stylesheets count as the site build
-  // minifies them: 46,323 raw / 15,161 gzip.
+  // minifies them: 46,323 raw / 15,162 gzip.
   builderList: { raw: 47_000, gzip: 15_200 },
   // The wall of themes. Its pictures load as they come into sight: 5,268 raw / 2,383 gzip.
   builderWall: { raw: 6_000, gzip: 2_400 },
