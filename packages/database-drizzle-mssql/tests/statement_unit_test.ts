@@ -1,5 +1,9 @@
 import { assertEquals, assertRejects } from '@std/assert';
-import type { DbInstrumentation, DbQueryScope } from '@netscript/database-drizzle/telemetry';
+import {
+  type DbInstrumentation,
+  type DbQueryScope,
+  instrument,
+} from '@netscript/database-drizzle/telemetry';
 import { eq, sql } from 'drizzle-orm';
 import { int, mssqlSchema, varchar } from 'drizzle-orm/mssql-core';
 import { createGuardedMssqlDatabase } from '../src/adapters/guarded-connection.ts';
@@ -71,26 +75,48 @@ Deno.test('a query without a name has a span only when the telemetry can name it
   assertEquals(own.seen.map(([name]) => name), ['app/SELECT/members']);
 });
 
-Deno.test('the telemetry gets the error code that the caller gets', async () => {
+Deno.test('the span of a failed query has the error code that the caller gets', async () => {
   const codes: unknown[] = [];
-  const observe = (_: string, __: DbQueryScope, work: () => PromiseLike<unknown>) =>
-    Promise.resolve(work()).catch((error) => {
-      codes.push([error.code, error.message.includes('mk7f3a')]);
-      throw error;
-    });
-  const telemetry = { operation: () => 'read', observe } as unknown as DbInstrumentation;
+  const span = {
+    setAttribute: (_: string, code: unknown) => codes.push(code),
+    recordException: ({ message }: { message: string }) => codes.push(message),
+    setStatus() {},
+    end() {},
+  };
+  const meter = {
+    createHistogram: () => ({ record() {} }),
+    createObservableGauge: () => ({ addCallback() {}, removeCallback() {} }),
+  };
+  const read = { name: 'read', space: 'app', namespace: 'app', operation: 'SELECT' } as const;
+  const telemetry = instrument({
+    target: 'main',
+    database: 'main',
+    operations: [{ ...read, collection: 'members' }],
+    meter: { getMeter: () => meter, forceFlush() {} } as never,
+    tracer: { startSpan: () => span },
+  });
   for (
-    const [driverError, code] of [
+    const [details, code] of [
       [{ code: 'EREQUEST', number: 2627 }, 'db.constraint.unique'],
       [{ code: 'EREQUEST', number: 1205 }, 'db.tx.deadlock_detected'],
+      [{ code: 'ESOCKET' }, 'db.connection.unavailable'],
+      [{ code: 'EREQUEST', number: 102 }, 'unknown'],
     ] as const
   ) {
-    const fail = () => Promise.reject(Object.assign(new Error("near 'mk7f3a'"), driverError));
-    const failing = {
-      request: () => ({ ...request, query: fail }),
-    } as unknown as typeof client;
-    const db = createGuardedMssqlDatabase(failing, { ...guard, telemetry });
-    await assertRejects(async () => await db.select().from(members));
-    assertEquals(codes.splice(0), [[code, false]]);
+    for (const throws of [true, false]) {
+      const query = () => {
+        const error = Object.assign(new Error("near 'mk7f3a'"), details);
+        if (throws) throw error;
+        return Promise.reject(error);
+      };
+      const failing = { request: () => ({ ...request, query }) } as unknown as typeof client;
+      const db = createGuardedMssqlDatabase(failing, {
+        ...guard,
+        telemetry,
+        operationName: 'read',
+      });
+      await assertRejects(async () => await db.select().from(members));
+      assertEquals(codes.splice(0), [code, code]);
+    }
   }
 });

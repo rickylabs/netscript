@@ -46,13 +46,23 @@ function observed<T>(
   query: DbQueryContext,
   statement: string | undefined,
   exec: () => PromiseLike<T>,
+  sanitized: (error: unknown) => DbError,
 ): PromiseLike<T> {
   const { operationName, rlsActive, txDepth, telemetry } = guard;
   const scope = { rlsActive, txDepth, statement, dialect: 'postgres' } as const;
   if (telemetry?.operation) {
     // The binding of a connection takes one query at a time, and a caller can send several.
     const name = telemetry.operation(query.space, query.operation, query.collection);
-    return name ? telemetry.observe(name, scope, exec) : exec();
+    if (!name) return exec();
+    return telemetry.observe(name, scope, async () => {
+      try {
+        return await exec();
+      } catch (error) {
+        // The span of a failed query has the code that the caller gets, or `unknown` for an error without one.
+        const mapped = sanitized(error);
+        throw mapped.code === 'db.connection.unavailable' ? error : mapped;
+      }
+    });
   }
   return operationName ? client.runInstrumented(operationName, scope, exec) : exec();
 }
@@ -84,19 +94,21 @@ export function createGuardedDrizzleDatabase(
       collection,
       hasWhere: hasWhereClause(sqlText),
     };
-    guard.hooks?.query('beforeQuery', baseCtx);
-    const start = performance.now();
-    try {
-      const result = await observed(client, guard, baseCtx, statement, exec);
-      guard.hooks?.query('afterQuery', { ...baseCtx, durationMs: performance.now() - start });
-      return result;
-    } catch (error) {
-      guard.hooks?.query('onError', { ...baseCtx, durationMs: performance.now() - start });
-      throw mapPostgresError(error, {
+    const sanitized = (error: unknown) =>
+      mapPostgresError(error, {
         target: guard.target,
         space: guard.space,
         rlsContext: guard.rlsActive,
       });
+    guard.hooks?.query('beforeQuery', baseCtx);
+    const start = performance.now();
+    try {
+      const result = await observed(client, guard, baseCtx, statement, exec, sanitized);
+      guard.hooks?.query('afterQuery', { ...baseCtx, durationMs: performance.now() - start });
+      return result;
+    } catch (error) {
+      guard.hooks?.query('onError', { ...baseCtx, durationMs: performance.now() - start });
+      throw sanitized(error);
     }
   }
 

@@ -192,7 +192,7 @@ export function createInstrumentation(config: InstrumentationConfig): DbInstrume
     let rows = described.get(binding);
     if (!rows) described.set(binding, rows = [[], []]);
     const row = rows[rlsActive ? 1 : 0];
-    return row[txDepth] ??= attributes(system, target, database, binding, scope);
+    return row[txDepth] ??= attributes(system, target, database, binding, { rlsActive, txDepth });
   }
 
   function open(attrs: Attributes, parent: NonNullable<DbQueryScope['parent']>) {

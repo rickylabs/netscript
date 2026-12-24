@@ -1,5 +1,9 @@
 import { assertEquals, assertRejects } from '@std/assert';
-import type { DbInstrumentation, DbQueryScope } from '@netscript/database-drizzle/telemetry';
+import {
+  type DbInstrumentation,
+  type DbQueryScope,
+  instrument,
+} from '@netscript/database-drizzle/telemetry';
 import { eq, sql } from 'drizzle-orm';
 import { int, mysqlTable, varchar } from 'drizzle-orm/mysql-core';
 import { createGuardedMysqlDatabase } from '../src/adapters/guarded-connection.ts';
@@ -70,27 +74,51 @@ Deno.test('a query without a name has a span only when the telemetry can name it
   assertEquals(own.seen.map(([name]) => name), ['app/SELECT/app__members']);
 });
 
-Deno.test('the telemetry gets the error code that the caller gets', async () => {
+Deno.test('the span of a failed query has the error code that the caller gets', async () => {
   const codes: unknown[] = [];
-  const observe = (_: string, __: DbQueryScope, work: () => PromiseLike<unknown>) =>
-    Promise.resolve(work()).catch((error) => {
-      codes.push([error.code, error.message.includes('mk7f3a')]);
-      throw error;
-    });
-  const telemetry = { operation: () => 'read', observe } as unknown as DbInstrumentation;
+  const span = {
+    setAttribute: (_: string, code: unknown) => codes.push(code),
+    recordException: ({ message }: { message: string }) => codes.push(message),
+    setStatus() {},
+    end() {},
+  };
+  const meter = {
+    createHistogram: () => ({ record() {} }),
+    createObservableGauge: () => ({ addCallback() {}, removeCallback() {} }),
+  };
+  const read = { name: 'read', space: 'app', namespace: 'app', operation: 'SELECT' } as const;
+  const telemetry = instrument({
+    target: 'main',
+    database: 'main',
+    operations: [{ ...read, collection: 'members' }],
+    meter: { getMeter: () => meter, forceFlush() {} } as never,
+    tracer: { startSpan: () => span },
+  });
   for (
-    const [driverError, code] of [
+    const [details, code] of [
       [{ code: 'ER_DUP_ENTRY', errno: 1062 }, 'db.constraint.unique'],
       [{ code: 'ER_LOCK_DEADLOCK', errno: 1213 }, 'db.tx.deadlock_detected'],
+      [{ code: 'PROTOCOL_CONNECTION_LOST' }, 'db.connection.unavailable'],
+      [{ code: 'ER_PARSE_ERROR', errno: 1064 }, 'unknown'],
     ] as const
   ) {
-    const fail = () => Promise.reject(Object.assign(new Error("near 'mk7f3a'"), driverError));
-    const failing = {
-      rawConnection: { query: fail, execute: fail },
-      destroy: () => Promise.resolve(),
-    } as unknown as typeof client;
-    const db = createGuardedMysqlDatabase(failing, { ...guard, telemetry });
-    await assertRejects(async () => await db.select().from(members));
-    assertEquals(codes.splice(0), [[code, false]]);
+    for (const throws of [true, false]) {
+      const query = () => {
+        const error = Object.assign(new Error("near 'mk7f3a'"), details);
+        if (throws) throw error;
+        return Promise.reject(error);
+      };
+      const failing = {
+        rawConnection: { query, execute: query },
+        destroy: () => Promise.resolve(),
+      } as unknown as typeof client;
+      const db = createGuardedMysqlDatabase(failing, {
+        ...guard,
+        telemetry,
+        operationName: 'read',
+      });
+      await assertRejects(async () => await db.select().from(members));
+      assertEquals(codes.splice(0), [code, code]);
+    }
   }
 });

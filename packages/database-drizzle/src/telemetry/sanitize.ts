@@ -75,17 +75,21 @@ export function registry(operations: readonly DbOperation[]): (name: string) => 
 
 // An adapter reports a failure as a `DbError` with one of these codes.
 const codes: readonly DbErrorCode[] = [
+  'db.query.not_found',
   'db.constraint.unique',
   'db.constraint.foreign_key',
   'db.constraint.check',
   'db.tx.serialization_failure',
   'db.tx.deadlock_detected',
   'db.tx.context_mismatch',
+  'db.tx.unknown_commit_outcome',
   'db.connection.unavailable',
   'db.connection.timeout',
   'db.rls.denied',
   'db.policy.denied',
   'db.capability.unsupported',
+  'db.migration.stale_plan',
+  'db.migration.digest_mismatch',
 ];
 const failures = new Map<string, DbErrorCode>([
   ...codes.map((code) => [code, code] as const),
@@ -98,6 +102,17 @@ const failures = new Map<string, DbErrorCode>([
   ['42501', 'db.policy.denied'],
   ...['08000', '08001', '08003', '08006', '08007', '57P01', '57P02', '57P03']
     .map((state) => [state, 'db.connection.unavailable'] as const),
+  // Socket and driver codes of a lost or refused connection.
+  ...[
+    'ECONNRESET',
+    'ECONNREFUSED',
+    'EPIPE',
+    'ENOTFOUND',
+    'EHOSTUNREACH',
+    'PROTOCOL_CONNECTION_LOST',
+    'ESOCKET',
+    'ECONNCLOSED',
+  ].map((code) => [code, 'db.connection.unavailable'] as const),
   ['57014', 'db.connection.timeout'],
   ['QUERY_TIMEOUT', 'db.connection.timeout'],
 ]);

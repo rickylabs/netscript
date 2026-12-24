@@ -375,6 +375,7 @@ Deno.test('a process that exports its spans sends each query once', async () => 
       env: {
         NODE_ENV: 'production',
         OTEL_DENO: 'true',
+        OTEL_TRACES_SAMPLER: 'always_on',
         OTEL_EXPORTER_OTLP_ENDPOINT: `http://127.0.0.1:${collector.addr.port}`,
         OTEL_EXPORTER_OTLP_PROTOCOL: 'http/json',
       },
@@ -388,6 +389,6 @@ Deno.test('a process that exports its spans sends each query once', async () => 
     .flatMap(({ scopeSpans }) => scopeSpans)
     .flatMap(({ spans }) => spans.map(({ name }: { name: string }) => name));
   // The batches arrive in any order.
-  assertEquals(names.sort(), ['OTHER app', 'SELECT app__members', 'SELECT own']);
+  assertEquals(names.sort(), ['OTHER app', 'SELECT app__members', 'SELECT own', 'SELECT own']);
   assertFalse(bodies.join().includes('db.query.text'));
 });

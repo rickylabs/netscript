@@ -106,18 +106,22 @@ export function createGuardedMssqlDatabase(
     const start = performance.now();
     const sanitized = (error: unknown) =>
       mapMssqlError(error, { target: guard.target, space: guard.space });
-    // The span of a failed query has the code that the caller gets.
-    const run = () =>
-      raceWithAbort(exec(), guard.signal, guard.target, guard.space, () => {
-        try {
-          if (typeof req.cancel === 'function') req.cancel();
-        } catch {
-          // Best-effort cancel.
-        }
-        guard.onAbort?.();
-      }).catch((error) => {
-        throw sanitized(error);
-      });
+    // The span of a failed query has the code that the caller gets, or `unknown` for an error without one.
+    const run = async () => {
+      try {
+        return await raceWithAbort(exec(), guard.signal, guard.target, guard.space, () => {
+          try {
+            if (typeof req.cancel === 'function') req.cancel();
+          } catch {
+            // Best-effort cancel.
+          }
+          guard.onAbort?.();
+        });
+      } catch (error) {
+        const mapped = sanitized(error);
+        throw mapped.code === 'db.connection.unavailable' ? error : mapped;
+      }
+    };
     try {
       const operationName = guard.telemetry?.operation
         ? guard.telemetry.operation(guard.space, baseCtx.operation, baseCtx.collection)
