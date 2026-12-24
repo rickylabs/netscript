@@ -54,21 +54,19 @@ export type {
 export { type ExpressToken, type ExpressTokenKind, tokenizeExpress } from './domain/lexer.ts';
 export { parseExpressProgram } from './domain/parser.ts';
 export { compileExpress, type CompileExpressOptions } from './application/compiler.ts';
+export { decompileToExpress } from './application/decompiler.ts';
 export {
   type A2uiPromptSnippetOptions,
-  decompileToExpress,
-  generateA2uiPromptSnippet,
-} from './application/decompiler.ts';
-export {
-  type A2uiInferenceFormat,
-  type A2uiInferenceFormatName,
-  type A2uiResponseStream,
-  type A2uiStreamErrorPart,
-  type A2uiStreamMessagesPart,
-  type A2uiStreamPart,
-  type A2uiStreamTextPart,
   createDirectJsonInferenceFormat,
   createExpressInferenceFormat,
-  openA2uiStream,
-  type OpenA2uiStreamOptions,
-} from './application/stream.ts';
+  generateA2uiPromptSnippet,
+} from './application/formats.ts';
+export { openA2uiStream, type OpenA2uiStreamOptions } from './application/stream.ts';
+export type { A2uiInferenceFormat, A2uiInferenceFormatName } from '../inference/domain/format.ts';
+export type {
+  A2uiResponseStream,
+  A2uiStreamErrorPart,
+  A2uiStreamMessagesPart,
+  A2uiStreamPart,
+  A2uiStreamTextPart,
+} from '../inference/application/stream.ts';

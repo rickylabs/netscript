@@ -19,6 +19,7 @@ provider SDK.
 | `@netscript/ai/ports` | `./src/ports/mod.ts` | [Capability port interfaces](#capability-ports-netscriptaiports), their no-op/unconfigured defaults, and the provider registries. |
 | `@netscript/ai/skills` | `./src/skills/mod.ts` | [Validated Agent Skills](/reference/ai/skills/) parsing, loading, tag and semantic matching, and an in-memory content source. |
 | `@netscript/ai/a2ui` | `./src/a2ui/mod.ts` | [A2UI v1.0 protocol core](#a2ui-v10-protocol-core-netscriptaia2ui): wire schemas, atomic surface store, Basic Catalog functions, and security guards. |
+| `@netscript/ai/a2ui/inference` | `./src/a2ui/inference/mod.ts` | [A2UI inference formats](#a2ui-inference-formats-netscriptaia2uiinference): the contract of a format, the response stream, the catalog checks, and the error class. |
 | `@netscript/ai/a2ui/express` | `./src/a2ui/express/mod.ts` | [A2UI Express streaming](#a2ui-express-streaming-netscriptaia2uiexpress): zero-dependency `Express.g4` parser, compiler, decompiler, prompt generator, and `openA2uiStream`. |
 | `@netscript/ai/a2ui/macros` | `./src/a2ui/macros/mod.ts` | [A2UI TypeScript macros](#a2ui-typescript-macros-netscriptaia2uimacros): design-system-agnostic `defineA2uiMacro`, Basic Catalog builders, and transactional `createA2uiMacroExpander`. |
 | `@netscript/ai/a2ui/mcp` | `./src/a2ui/mcp/mod.ts` | [A2UI MCP Catalog & A2UI-over-MCP](#a2ui-mcp-catalog-netscriptaia2uimcp): `McpApp`, `callMcpTool`, pure-TS JMESPath `transformData`, `regexCapture`, and `application/a2ui+json` resource helpers. |
@@ -354,6 +355,21 @@ guards.
 | `createOriginCheckedLinkPolicy` / `OriginCheckedLinkPolicy` | function / interface | Scheme and privileged-origin guard for `openUrl` and navigation links. |
 | `assertNoUnredactedSecrets` / `isRedactedSecretHandle` | function | Fail-closed recursive secret-leak detector and strict redacted-handle guard. |
 
+## A2UI inference formats (`@netscript/ai/a2ui/inference`)
+
+The contract that every inference format implements, and what the formats share. The guide is
+[A2UI declarative UI](/ai/a2ui/#inference-formats-netscriptaia2uiinference).
+
+| Symbol | Kind | Description |
+| --- | --- | --- |
+| `A2uiInferenceFormat` / `A2uiInferenceFormatFactory` / `A2uiInferenceFormatName` | interface / type | A notation with `compile` and `promptSnippet`, and optionally `decompile`, `isComplete` and `createBlockScanner`. A factory creates it for a set of catalogs. |
+| `defineA2uiInferenceFormat` | function | Declares a format of an application. Checks its name and its catalogs, and checks the messages that `compile` returns. |
+| `openA2uiInferenceStream` / `OpenA2uiInferenceStreamOptions` / `A2uiResponseStream` | function / interface | Reads a response in any format, chunk by chunk, into a surface store. |
+| `A2uiStreamPart` / `A2uiStreamTextPart` / `A2uiStreamMessagesPart` / `A2uiStreamErrorPart` | type / interface | The parts that a stream returns: text, the messages of one accepted block, or the error of a rejected block. |
+| `assertClosedCatalogMessages` / `AssertClosedCatalogMessagesOptions` | function / interface | Throws when messages use something that the catalogs do not declare, hold a prototype key, or hold a secret. |
+| `A2uiInferenceError` / `isA2uiInferenceError` / `A2uiInferenceErrorCategory` / `A2uiInferenceErrorDetails` / `A2uiInferencePartialPart` | class / function / type | The error of a rejected block, with `category`, `code`, `line`, `column`, `truncated` and `partialResults`. |
+| `A2UI_BLOCK_OPEN_TAG` / `A2UI_BLOCK_CLOSE_TAG` / `A2UI_MAX_BLOCK_LENGTH` / `A2uiBlockScanner` | const / interface | The tags around a block, its longest length of 262,144 characters, and the function that finds its end. |
+
 ## A2UI Express streaming (`@netscript/ai/a2ui/express`)
 
 Zero-dependency `Express.g4` parser, catalog-validated compiler, round-trip decompiler, prompt
@@ -364,7 +380,7 @@ snippet generator, and chunked response stream with explicit `isFinal` / `trunca
 | `tokenizeExpress` / `parseExpressProgram` | function | Strict `Express.g4` lexer and recursive-descent AST parser (double-quoted strings only). |
 | `compileExpress` / `decompileToExpress` | function | Catalog-validated compiler to A2UI `"1.0"` messages and round-trip decompiler preserving falsy values. |
 | `generateA2uiPromptSnippet` | function | Deterministic system-prompt generator for `express` and `direct-json` formats. |
-| `createExpressInferenceFormat` / `createDirectJsonInferenceFormat` / `A2uiInferenceFormat` | function / interface | Unified inference-format seam supporting Express and Direct JSON. |
+| `createExpressInferenceFormat` / `createDirectJsonInferenceFormat` / `A2uiInferenceFormat` | function / interface | Create the inference formats for Express and Direct JSON. |
 | `openA2uiStream` / `A2uiResponseStream` | function / interface | Incremental `<a2ui>` stream parser with chunk-boundary invariance and explicit `isFinal` / `truncated` signaling. |
 | `A2uiExpressError` / `ParseError` / `ExpressValidationError` / `ExpressIdCollisionError` / `ExpressForbiddenDatabindingError` / `ExpressCatalogError` / `isA2uiExpressError` | class / function | Categorized (`parse` \| `validation` \| `catalog`) error hierarchy carrying partial stream results and truncation flags. |
 

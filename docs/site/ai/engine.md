@@ -28,6 +28,7 @@ adds no schema DSL of its own. Install it with `deno add jsr:@netscript/ai{{ rel
     ["<code>./tools</code>", "Tool definition / validation / registry, plus the built-in <code>render_ui</code> contract."],
     ["<code>./agent</code>", "The agent loop."],
     ["<code>./a2ui</code>", "A2UI v1.0 protocol core, atomic surface store, Basic Catalog functions, and link/secret security guards."],
+    ["<code>./a2ui/inference</code>", "The contract of an A2UI inference format, the response stream, and the catalog checks."],
     ["<code>./a2ui/express</code>", "Zero-dependency A2UI Express parser, compiler, decompiler, and streaming parser with explicit truncation detection."],
     ["<code>./a2ui/macros</code>", "Design-system-agnostic TypeScript A2UI macro engine with Standard Schema validation, authorization, and host-only data isolation."],
     ["<code>./mcp</code>", "MCP transport adapters (stdio + Streamable-HTTP)."],
@@ -40,7 +41,7 @@ adds no schema DSL of its own. Install it with `deno add jsr:@netscript/ai{{ rel
   ]
 }) }}
 
-The first six subpaths are the engine itself. The provider subpaths are opt-in, and `./testing`
+The subpaths before `./anthropic` are the engine itself. The provider subpaths are opt-in, and `./testing`
 replaces them in tests.
 
 ## The runtime and registries

@@ -1,0 +1,2449 @@
+[
+ {
+  "name": "test_express_stream_text_and_single_chunk_block",
+  "steps": [
+   {
+    "input": "Here is the ",
+    "expect": [
+     {
+      "text": "Here is the"
+     }
+    ]
+   },
+   {
+    "input": "greeting.\n",
+    "expect": [
+     {
+      "text": " greeting."
+     }
+    ]
+   },
+   {
+    "input": "<a2ui>surface(\"s1\")\nroot = Text(\"Hello\")</a2ui>",
+    "expect": [
+     {
+      "a2ui": [
+       {
+        "version": "1.0",
+        "createSurface": {
+         "surfaceId": "s1",
+         "catalogId": "conformance/simplified",
+         "components": [
+          {
+           "id": "root",
+           "component": "Text",
+           "text": "Hello"
+          }
+         ]
+        }
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "input": "\nAll done.",
+    "expect": [
+     {
+      "text": "All done."
+     }
+    ]
+   }
+  ],
+  "expect_matches_single_shot": true,
+  "catalogs": [
+   "simplified"
+  ]
+ },
+ {
+  "name": "test_express_stream_split_open_and_close_sentinel_tags",
+  "steps": [
+   {
+    "input": "Preparing surface.\n<a2",
+    "expect": [
+     {
+      "text": "Preparing surface."
+     }
+    ]
+   },
+   {
+    "input": "ui>\nsurface(\"s1\")\nroot = Text(\"Ready\")\n</a2",
+    "expect": [
+     {
+      "a2ui": [
+       {
+        "version": "1.0",
+        "createSurface": {
+         "surfaceId": "s1",
+         "catalogId": "conformance/simplified",
+         "components": [
+          {
+           "id": "root",
+           "component": "Text",
+           "text": "Ready"
+          }
+         ]
+        }
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "input": "ui>\nFinished.",
+    "expect": [
+     {
+      "text": "Finished."
+     }
+    ]
+   }
+  ],
+  "expect_matches_single_shot": true,
+  "catalogs": [
+   "simplified"
+  ],
+  "args": {
+   "progressive_keys": []
+  }
+ },
+ {
+  "name": "test_express_stream_outer_markdown_fences_around_block",
+  "steps": [
+   {
+    "input": "Run:\n```sh\nls\n```\nAnd UI:\n```",
+    "expect": [
+     {
+      "text": "Run:\n```sh\nls\n```\nAnd UI:"
+     }
+    ]
+   },
+   {
+    "input": "a2ui\n<a2ui>\nsurface(\"s1\")\nroot = Text(\"Hello\")\n</a2ui>\n`",
+    "expect": [
+     {
+      "a2ui": [
+       {
+        "version": "1.0",
+        "createSurface": {
+         "surfaceId": "s1",
+         "catalogId": "conformance/simplified",
+         "components": [
+          {
+           "id": "root",
+           "component": "Text",
+           "text": "Hello"
+          }
+         ]
+        }
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "input": "``\nDone.",
+    "expect": [
+     {
+      "text": "Done."
+     }
+    ]
+   }
+  ],
+  "expect_matches_single_shot": true,
+  "catalogs": [
+   "simplified"
+  ],
+  "args": {
+   "progressive_keys": []
+  }
+ },
+ {
+  "name": "test_express_stream_top_down_components_across_chunks",
+  "steps": [
+   {
+    "input": "<a2ui>\nsurface(\"s1\")\n$/title = \"Menu\"\nroot = Card(col)\n",
+    "expect": [
+     {
+      "a2ui": [
+       {
+        "version": "1.0",
+        "createSurface": {
+         "surfaceId": "s1",
+         "catalogId": "conformance/simplified",
+         "components": [
+          {
+           "id": "root",
+           "component": "Card",
+           "child": "col"
+          }
+         ],
+         "dataModel": {
+          "title": "Menu"
+         }
+        }
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "input": "col = Column([item1])\n",
+    "expect": [
+     {
+      "a2ui": [
+       {
+        "version": "1.0",
+        "updateComponents": {
+         "surfaceId": "s1",
+         "components": [
+          {
+           "id": "col",
+           "component": "Column",
+           "children": [
+            "item1"
+           ]
+          }
+         ]
+        }
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "input": "item1 = Text($/title)\n</a2ui>",
+    "expect": [
+     {
+      "a2ui": [
+       {
+        "version": "1.0",
+        "updateComponents": {
+         "surfaceId": "s1",
+         "components": [
+          {
+           "id": "item1",
+           "component": "Text",
+           "text": {
+            "@path": "/title"
+           }
+          }
+         ]
+        }
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "catalogs": [
+   "simplified"
+  ],
+  "args": {
+   "progressive_keys": []
+  }
+ },
+ {
+  "name": "test_express_stream_post_root_data_model_emits_per_path_deltas",
+  "steps": [
+   {
+    "input": "<a2ui>\nsurface(\"s1\")\nroot = Text($/title)\n",
+    "expect": [
+     {
+      "a2ui": [
+       {
+        "version": "1.0",
+        "createSurface": {
+         "surfaceId": "s1",
+         "catalogId": "conformance/simplified",
+         "components": [
+          {
+           "id": "root",
+           "component": "Text",
+           "text": {
+            "@path": "/title"
+           }
+          }
+         ]
+        }
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "input": "$/title = \"Welcome\"\n",
+    "expect": [
+     {
+      "a2ui": [
+       {
+        "version": "1.0",
+        "updateDataModel": {
+         "surfaceId": "s1",
+         "path": "/title",
+         "value": "Welcome"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "input": "</a2ui>",
+    "expect": []
+   }
+  ],
+  "catalogs": [
+   "simplified"
+  ],
+  "args": {
+   "progressive_keys": []
+  }
+ },
+ {
+  "name": "test_express_stream_pre_root_statements_held_until_root",
+  "steps": [
+   {
+    "input": "<a2ui>\nsurface(\"s1\")\n$/title = \"Menu\"\n",
+    "expect": []
+   },
+   {
+    "input": "body = Text($/title)\n",
+    "expect": []
+   },
+   {
+    "input": "root = Card(body)\n</a2ui>",
+    "expect": [
+     {
+      "a2ui": [
+       {
+        "version": "1.0",
+        "createSurface": {
+         "surfaceId": "s1",
+         "catalogId": "conformance/simplified",
+         "components": [
+          {
+           "id": "body",
+           "component": "Text",
+           "text": {
+            "@path": "/title"
+           }
+          },
+          {
+           "id": "root",
+           "component": "Card",
+           "child": "body"
+          }
+         ],
+         "dataModel": {
+          "title": "Menu"
+         }
+        }
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "expect_matches_single_shot": true,
+  "catalogs": [
+   "simplified"
+  ],
+  "args": {
+   "progressive_keys": []
+  }
+ },
+ {
+  "name": "test_express_stream_progressive_text_healing_positional",
+  "steps": [
+   {
+    "input": "<a2ui>\nsurface(\"s1\")\nroot = Text(\"Hello ",
+    "expect": [
+     {
+      "a2ui": [
+       {
+        "version": "1.0",
+        "createSurface": {
+         "surfaceId": "s1",
+         "catalogId": "conformance/simplified",
+         "components": [
+          {
+           "id": "root",
+           "component": "Text",
+           "text": "Hello "
+          }
+         ]
+        }
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "input": "world\")\n</a2ui>",
+    "expect": [
+     {
+      "a2ui": [
+       {
+        "version": "1.0",
+        "updateComponents": {
+         "surfaceId": "s1",
+         "components": [
+          {
+           "id": "root",
+           "component": "Text",
+           "text": "Hello world"
+          }
+         ]
+        }
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "catalogs": [
+   "simplified"
+  ],
+  "args": {
+   "progressive_keys": [
+    "text"
+   ]
+  }
+ },
+ {
+  "name": "test_express_stream_progressive_keys_disabled_waits_for_statement_close",
+  "steps": [
+   {
+    "input": "<a2ui>\nsurface(\"s1\")\nroot = Text(\"Hello ",
+    "expect": []
+   },
+   {
+    "input": "world\")\n</a2ui>",
+    "expect": [
+     {
+      "a2ui": [
+       {
+        "version": "1.0",
+        "createSurface": {
+         "surfaceId": "s1",
+         "catalogId": "conformance/simplified",
+         "components": [
+          {
+           "id": "root",
+           "component": "Text",
+           "text": "Hello world"
+          }
+         ]
+        }
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "expect_matches_single_shot": true,
+  "catalogs": [
+   "simplified"
+  ],
+  "args": {
+   "progressive_keys": []
+  }
+ },
+ {
+  "name": "test_express_stream_progressive_data_path_healing",
+  "steps": [
+   {
+    "input": "<a2ui>\nsurface(\"s1\")\nroot = Text($/text)\n",
+    "expect": [
+     {
+      "a2ui": [
+       {
+        "version": "1.0",
+        "createSurface": {
+         "surfaceId": "s1",
+         "catalogId": "conformance/simplified",
+         "components": [
+          {
+           "id": "root",
+           "component": "Text",
+           "text": {
+            "@path": "/text"
+           }
+          }
+         ]
+        }
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "input": "$/text = \"Good ",
+    "expect": [
+     {
+      "a2ui": [
+       {
+        "version": "1.0",
+        "updateDataModel": {
+         "surfaceId": "s1",
+         "path": "/text",
+         "value": "Good "
+        }
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "input": "morning\"\n</a2ui>",
+    "expect": [
+     {
+      "a2ui": [
+       {
+        "version": "1.0",
+        "updateDataModel": {
+         "surfaceId": "s1",
+         "path": "/text",
+         "value": "Good morning"
+        }
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "catalogs": [
+   "simplified"
+  ],
+  "args": {
+   "progressive_keys": [
+    "text"
+   ]
+  }
+ },
+ {
+  "name": "test_express_stream_data_path_outside_progressive_keys_waits",
+  "steps": [
+   {
+    "input": "<a2ui>\nsurface(\"s1\")\nroot = Text($/status)\n",
+    "expect": [
+     {
+      "a2ui": [
+       {
+        "version": "1.0",
+        "createSurface": {
+         "surfaceId": "s1",
+         "catalogId": "conformance/simplified",
+         "components": [
+          {
+           "id": "root",
+           "component": "Text",
+           "text": {
+            "@path": "/status"
+           }
+          }
+         ]
+        }
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "input": "$/status = \"act",
+    "expect": []
+   },
+   {
+    "input": "ive\"\n</a2ui>",
+    "expect": [
+     {
+      "a2ui": [
+       {
+        "version": "1.0",
+        "updateDataModel": {
+         "surfaceId": "s1",
+         "path": "/status",
+         "value": "active"
+        }
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "catalogs": [
+   "simplified"
+  ],
+  "args": {
+   "progressive_keys": [
+    "text"
+   ]
+  }
+ },
+ {
+  "name": "test_express_stream_forward_value_variable_held_until_defined",
+  "steps": [
+   {
+    "input": "<a2ui>\nsurface(\"s1\")\nroot = Button(Text(\"Save\"), action=save_evt)\n",
+    "expect": []
+   },
+   {
+    "input": "save_evt = Event(\"save\")\n</a2ui>",
+    "expect": [
+     {
+      "a2ui": [
+       {
+        "version": "1.0",
+        "createSurface": {
+         "surfaceId": "s1",
+         "catalogId": "conformance/simplified",
+         "components": [
+          {
+           "id": "root",
+           "component": "Button",
+           "child": "root_child",
+           "action": {
+            "event": {
+             "name": "save"
+            }
+           }
+          },
+          {
+           "id": "root_child",
+           "component": "Text",
+           "text": "Save"
+          }
+         ]
+        }
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "expect_matches_single_shot": true,
+  "catalogs": [
+   "simplified"
+  ],
+  "args": {
+   "progressive_keys": []
+  }
+ },
+ {
+  "name": "test_express_stream_forward_component_explicit_id_re_emits_parent",
+  "steps": [
+   {
+    "input": "<a2ui>\nsurface(\"s1\")\nroot = Card(hdr)\n",
+    "expect": [
+     {
+      "a2ui": [
+       {
+        "version": "1.0",
+        "createSurface": {
+         "surfaceId": "s1",
+         "catalogId": "conformance/simplified",
+         "components": [
+          {
+           "id": "root",
+           "component": "Card",
+           "child": "hdr"
+          }
+         ]
+        }
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "input": "hdr = Text(\"Header\", id=\"custom_hdr\")\n</a2ui>",
+    "expect": [
+     {
+      "a2ui": [
+       {
+        "version": "1.0",
+        "updateComponents": {
+         "surfaceId": "s1",
+         "components": [
+          {
+           "id": "root",
+           "component": "Card",
+           "child": "custom_hdr"
+          },
+          {
+           "id": "custom_hdr",
+           "component": "Text",
+           "text": "Header"
+          }
+         ]
+        }
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "catalogs": [
+   "simplified"
+  ],
+  "args": {
+   "progressive_keys": []
+  }
+ },
+ {
+  "name": "test_express_stream_update_existing_surface_and_delete_surface",
+  "steps": [
+   {
+    "input": "<a2ui>\nsurface(\"s1\")\nroot = Card(body)\nbody = Text($/msg)\n</a2ui>",
+    "expect": [
+     {
+      "a2ui": [
+       {
+        "version": "1.0",
+        "createSurface": {
+         "surfaceId": "s1",
+         "catalogId": "conformance/simplified",
+         "components": [
+          {
+           "id": "root",
+           "component": "Card",
+           "child": "body"
+          },
+          {
+           "id": "body",
+           "component": "Text",
+           "text": {
+            "@path": "/msg"
+           }
+          }
+         ]
+        }
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "input": "<a2ui>\nsurface(\"s1\", update=true)\n$/msg = \"Updated\"\n",
+    "expect": [
+     {
+      "a2ui": [
+       {
+        "version": "1.0",
+        "updateDataModel": {
+         "surfaceId": "s1",
+         "path": "/msg",
+         "value": "Updated"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "input": "body = Text(\"Replaced\")\n</a2ui>",
+    "expect": [
+     {
+      "a2ui": [
+       {
+        "version": "1.0",
+        "updateComponents": {
+         "surfaceId": "s1",
+         "components": [
+          {
+           "id": "body",
+           "component": "Text",
+           "text": "Replaced"
+          }
+         ]
+        }
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "input": "<a2ui>\ndeleteSurface(\"s1\")\n</a2ui>",
+    "expect": [
+     {
+      "a2ui": [
+       {
+        "version": "1.0",
+        "deleteSurface": {
+         "surfaceId": "s1"
+        }
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "catalogs": [
+   "simplified"
+  ],
+  "args": {
+   "progressive_keys": []
+  }
+ },
+ {
+  "name": "test_express_stream_delete_and_recreate_surface_in_same_block",
+  "steps": [
+   {
+    "input": "<a2ui>\nsurface(\"s1\")\nroot = Text(\"First\")\n</a2ui>",
+    "expect": [
+     {
+      "a2ui": [
+       {
+        "version": "1.0",
+        "createSurface": {
+         "surfaceId": "s1",
+         "catalogId": "conformance/simplified",
+         "components": [
+          {
+           "id": "root",
+           "component": "Text",
+           "text": "First"
+          }
+         ]
+        }
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "input": "<a2ui>\ndeleteSurface(\"s1\")\n",
+    "expect": [
+     {
+      "a2ui": [
+       {
+        "version": "1.0",
+        "deleteSurface": {
+         "surfaceId": "s1"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "input": "surface(\"s1\")\nroot = Text(\"Second\")\n</a2ui>",
+    "expect": [
+     {
+      "a2ui": [
+       {
+        "version": "1.0",
+        "createSurface": {
+         "surfaceId": "s1",
+         "catalogId": "conformance/simplified",
+         "components": [
+          {
+           "id": "root",
+           "component": "Text",
+           "text": "Second"
+          }
+         ]
+        }
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "catalogs": [
+   "simplified"
+  ],
+  "args": {
+   "progressive_keys": []
+  }
+ },
+ {
+  "name": "test_express_stream_rootless_scope_updates_existing_surface_without_update_flag",
+  "steps": [
+   {
+    "input": "<a2ui>\nsurface(\"s1\")\nroot = Card(body)\nbody = Text(\"Initial\")\n</a2ui>",
+    "expect": [
+     {
+      "a2ui": [
+       {
+        "version": "1.0",
+        "createSurface": {
+         "surfaceId": "s1",
+         "catalogId": "conformance/simplified",
+         "components": [
+          {
+           "id": "root",
+           "component": "Card",
+           "child": "body"
+          },
+          {
+           "id": "body",
+           "component": "Text",
+           "text": "Initial"
+          }
+         ]
+        }
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "input": "<a2ui>\nsurface(\"s1\")\nbody = Text(label)\n",
+    "expect": []
+   },
+   {
+    "input": "label = \"Updated\"\n$/title = \"Menu\"\n</a2ui>",
+    "expect": [
+     {
+      "a2ui": [
+       {
+        "version": "1.0",
+        "updateComponents": {
+         "surfaceId": "s1",
+         "components": [
+          {
+           "id": "body",
+           "component": "Text",
+           "text": "Updated"
+          }
+         ]
+        }
+       },
+       {
+        "version": "1.0",
+        "updateDataModel": {
+         "surfaceId": "s1",
+         "path": "/title",
+         "value": "Menu"
+        }
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "expect_matches_single_shot": true,
+  "catalogs": [
+   "simplified"
+  ],
+  "args": {
+   "progressive_keys": []
+  }
+ },
+ {
+  "name": "test_express_stream_two_rootless_surface_scopes_in_block",
+  "steps": [
+   {
+    "input": "<a2ui>\nsurface(\"s1\")\nroot = Card(header)\nheader = Text(\"Old top\")\nsurface(\"s2\")\nroot = Card(footer)\nfooter = Text(\"Old bottom\")\n</a2ui>",
+    "expect": [
+     {
+      "a2ui": [
+       {
+        "version": "1.0",
+        "createSurface": {
+         "surfaceId": "s1",
+         "catalogId": "conformance/simplified",
+         "components": [
+          {
+           "id": "root",
+           "component": "Card",
+           "child": "header"
+          },
+          {
+           "id": "header",
+           "component": "Text",
+           "text": "Old top"
+          }
+         ]
+        }
+       },
+       {
+        "version": "1.0",
+        "createSurface": {
+         "surfaceId": "s2",
+         "catalogId": "conformance/simplified",
+         "components": [
+          {
+           "id": "root",
+           "component": "Card",
+           "child": "footer"
+          },
+          {
+           "id": "footer",
+           "component": "Text",
+           "text": "Old bottom"
+          }
+         ]
+        }
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "input": "<a2ui>\nsurface(\"s1\")\nheader = Text(top)\n",
+    "expect": []
+   },
+   {
+    "input": "top = \"Top\"\nsurface(\"s2\")\nfooter = Text(\"Bottom\")\n</a2ui>",
+    "expect": [
+     {
+      "a2ui": [
+       {
+        "version": "1.0",
+        "updateComponents": {
+         "surfaceId": "s1",
+         "components": [
+          {
+           "id": "header",
+           "component": "Text",
+           "text": "Top"
+          }
+         ]
+        }
+       },
+       {
+        "version": "1.0",
+        "updateComponents": {
+         "surfaceId": "s2",
+         "components": [
+          {
+           "id": "footer",
+           "component": "Text",
+           "text": "Bottom"
+          }
+         ]
+        }
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "expect_matches_single_shot": true,
+  "catalogs": [
+   "simplified"
+  ],
+  "args": {
+   "progressive_keys": []
+  }
+ },
+ {
+  "name": "test_express_stream_comment_with_apostrophe_before_close_tag",
+  "steps": [
+   {
+    "input": "<a2ui>\nsurface(\"s1\")\n# user's \"card\nroot = Text(\"Hello\")\n</a2ui>\nDone.",
+    "expect": [
+     {
+      "a2ui": [
+       {
+        "version": "1.0",
+        "createSurface": {
+         "surfaceId": "s1",
+         "catalogId": "conformance/simplified",
+         "components": [
+          {
+           "id": "root",
+           "component": "Text",
+           "text": "Hello"
+          }
+         ]
+        }
+       }
+      ]
+     },
+     {
+      "text": "Done."
+     }
+    ]
+   }
+  ],
+  "expect_matches_single_shot": true,
+  "catalogs": [
+   "simplified"
+  ],
+  "args": {
+   "progressive_keys": []
+  }
+ },
+ {
+  "name": "test_express_stream_dangling_forward_component_raises_validation_error_on_close",
+  "steps": [
+   {
+    "input": "<a2ui>\nsurface(\"s1\")\nroot = Card(missing_child)\n",
+    "expect": [
+     {
+      "a2ui": [
+       {
+        "version": "1.0",
+        "createSurface": {
+         "surfaceId": "s1",
+         "catalogId": "conformance/simplified",
+         "components": [
+          {
+           "id": "root",
+           "component": "Card",
+           "child": "missing_child"
+          }
+         ]
+        }
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "input": "</a2ui>",
+    "expect_error": {
+     "category": "ValidationError"
+    }
+   }
+  ],
+  "catalogs": [
+   "simplified"
+  ],
+  "args": {
+   "progressive_keys": []
+  }
+ },
+ {
+  "name": "test_express_stream_dangling_value_variable_raises_validation_error_on_close",
+  "steps": [
+   {
+    "input": "<a2ui>\nsurface(\"s1\")\nroot = Text(missing_var)\n",
+    "expect": []
+   },
+   {
+    "input": "</a2ui>",
+    "expect_error": {
+     "category": "ValidationError"
+    }
+   }
+  ],
+  "catalogs": [
+   "simplified"
+  ],
+  "args": {
+   "progressive_keys": []
+  }
+ },
+ {
+  "name": "test_express_stream_unknown_component_raises_validation_error",
+  "steps": [
+   {
+    "input": "<a2ui>\nsurface(\"s1\")\nroot = UnknownWidget(\"Hello\")\n",
+    "expect_error": {
+     "category": "ValidationError"
+    }
+   }
+  ],
+  "catalogs": [
+   "simplified"
+  ],
+  "args": {
+   "progressive_keys": []
+  }
+ },
+ {
+  "name": "test_express_stream_rootless_scope_on_uncreated_surface_raises_validation_error_on_close",
+  "steps": [
+   {
+    "input": "<a2ui>\nsurface(\"s0\")\nroot = Text(\"Seed\")\n</a2ui>",
+    "expect": [
+     {
+      "a2ui": [
+       {
+        "version": "1.0",
+        "createSurface": {
+         "surfaceId": "s0",
+         "catalogId": "conformance/simplified",
+         "components": [
+          {
+           "id": "root",
+           "component": "Text",
+           "text": "Seed"
+          }
+         ]
+        }
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "input": "<a2ui>\nsurface(\"s1\")\n$/title = \"Menu\"\n",
+    "expect": []
+   },
+   {
+    "input": "body = Text($/title)\n",
+    "expect": []
+   },
+   {
+    "input": "</a2ui>",
+    "expect_error": {
+     "category": "ValidationError"
+    }
+   }
+  ],
+  "catalogs": [
+   "simplified"
+  ],
+  "args": {
+   "progressive_keys": []
+  }
+ },
+ {
+  "name": "test_express_stream_cutoff_block_raises_parse_error_on_close",
+  "steps": [
+   {
+    "input": "<a2ui>\nsurface(\"s1\")\nroot = Text(\"Complete\")\nextra = Text(\"Cut off",
+    "expect": [
+     {
+      "a2ui": [
+       {
+        "version": "1.0",
+        "createSurface": {
+         "surfaceId": "s1",
+         "catalogId": "conformance/simplified",
+         "components": [
+          {
+           "id": "root",
+           "component": "Text",
+           "text": "Complete"
+          }
+         ]
+        }
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "expect_error": {
+   "category": "ParseError"
+  },
+  "catalogs": [
+   "simplified"
+  ],
+  "args": {
+   "progressive_keys": []
+  }
+ },
+ {
+  "name": "test_express_stream_error_carries_the_text_before_the_failing_block",
+  "steps": [
+   {
+    "input": "Before <a2ui>\nroot = (\n</a2ui>",
+    "expect_error": {
+     "category": "ParseError"
+    },
+    "expect_partial_results": [
+     {
+      "text": "Before"
+     }
+    ],
+    "expect_in_block": false
+   }
+  ],
+  "catalogs": [
+   "simplified"
+  ],
+  "args": {
+   "progressive_keys": []
+  }
+ },
+ {
+  "name": "test_express_stream_continue_returns_an_error_part_for_an_unreadable_block",
+  "steps": [
+   {
+    "input": "Before <a2ui>\nroot = (\n</a2ui> after",
+    "expect": [
+     {
+      "text": "Before"
+     },
+     {
+      "error": {
+       "category": "ParseError"
+      }
+     },
+     {
+      "text": "after"
+     }
+    ]
+   }
+  ],
+  "expect_close": [],
+  "catalogs": [
+   "simplified"
+  ],
+  "args": {
+   "progressive_keys": [],
+   "after_rejected_block": "continue"
+  }
+ },
+ {
+  "name": "test_express_stream_continue_keeps_the_messages_emitted_before_the_rejection",
+  "steps": [
+   {
+    "input": "<a2ui>\nsurface(\"s1\")\nroot = Text(\"Kept\")\n",
+    "expect": [
+     {
+      "a2ui": [
+       {
+        "version": "1.0",
+        "createSurface": {
+         "surfaceId": "s1",
+         "catalogId": "conformance/simplified",
+         "components": [
+          {
+           "id": "root",
+           "component": "Text",
+           "text": "Kept"
+          }
+         ]
+        }
+       }
+      ]
+     }
+    ],
+    "expect_in_block": true
+   },
+   {
+    "input": "extra = UnknownWidget(\"x\")\n",
+    "expect": [
+     {
+      "error": {
+       "category": "ValidationError"
+      }
+     }
+    ],
+    "expect_in_block": true
+   },
+   {
+    "input": "more = Text(\"skipped\")\n</a2ui>\n<a2ui>\nsurface(\"s1\", update=true)\n$/title = \"Next\"\n</a2ui>",
+    "expect": [
+     {
+      "a2ui": [
+       {
+        "version": "1.0",
+        "updateDataModel": {
+         "surfaceId": "s1",
+         "path": "/title",
+         "value": "Next"
+        }
+       }
+      ]
+     }
+    ],
+    "expect_in_block": false
+   }
+  ],
+  "expect_close": [],
+  "catalogs": [
+   "simplified"
+  ],
+  "args": {
+   "progressive_keys": [],
+   "after_rejected_block": "continue"
+  }
+ },
+ {
+  "name": "test_express_stream_continue_returns_an_error_part_for_a_block_still_open_at_the_end",
+  "steps": [
+   {
+    "input": "<a2ui>\nsurface(\"s1\")\nroot = Text(\"Open\")\n",
+    "expect": [
+     {
+      "a2ui": [
+       {
+        "version": "1.0",
+        "createSurface": {
+         "surfaceId": "s1",
+         "catalogId": "conformance/simplified",
+         "components": [
+          {
+           "id": "root",
+           "component": "Text",
+           "text": "Open"
+          }
+         ]
+        }
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "expect_close": [
+   {
+    "error": {
+     "category": "ParseError"
+    }
+   }
+  ],
+  "catalogs": [
+   "simplified"
+  ],
+  "args": {
+   "progressive_keys": [],
+   "after_rejected_block": "continue"
+  }
+ },
+ {
+  "name": "test_express_stream_in_block_from_the_open_tag_to_the_close_tag",
+  "steps": [
+   {
+    "input": "Text <a2",
+    "expect": [
+     {
+      "text": "Text"
+     }
+    ],
+    "expect_in_block": false
+   },
+   {
+    "input": "ui>\n",
+    "expect": [],
+    "expect_in_block": true
+   },
+   {
+    "input": "surface(\"s1\")\nroot = Text(\"Hi\")\n",
+    "expect": [
+     {
+      "a2ui": [
+       {
+        "version": "1.0",
+        "createSurface": {
+         "surfaceId": "s1",
+         "catalogId": "conformance/simplified",
+         "components": [
+          {
+           "id": "root",
+           "component": "Text",
+           "text": "Hi"
+          }
+         ]
+        }
+       }
+      ]
+     }
+    ],
+    "expect_in_block": true
+   },
+   {
+    "input": "</a2ui> after",
+    "expect": [
+     {
+      "text": "after"
+     }
+    ],
+    "expect_in_block": false
+   }
+  ],
+  "catalogs": [
+   "simplified"
+  ],
+  "args": {
+   "progressive_keys": []
+  }
+ },
+ {
+  "name": "test_express_stream_progressive_heal_followed_by_explicit_id_override",
+  "steps": [
+   {
+    "input": "<a2ui>\nsurface(\"s1\")\nroot = Card(hdr)\nhdr = Text(\"Head",
+    "expect": [
+     {
+      "a2ui": [
+       {
+        "version": "1.0",
+        "createSurface": {
+         "surfaceId": "s1",
+         "catalogId": "conformance/simplified",
+         "components": [
+          {
+           "id": "root",
+           "component": "Card",
+           "child": "hdr"
+          },
+          {
+           "id": "hdr",
+           "component": "Text",
+           "text": "Head"
+          }
+         ]
+        }
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "input": "er\", id=\"custom_hdr\")\n</a2ui>",
+    "expect": [
+     {
+      "a2ui": [
+       {
+        "version": "1.0",
+        "updateComponents": {
+         "surfaceId": "s1",
+         "components": [
+          {
+           "id": "root",
+           "component": "Card",
+           "child": "custom_hdr"
+          },
+          {
+           "id": "custom_hdr",
+           "component": "Text",
+           "text": "Header"
+          }
+         ]
+        }
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "catalogs": [
+   "simplified"
+  ],
+  "args": {
+   "progressive_keys": [
+    "text"
+   ]
+  }
+ },
+ {
+  "name": "test_express_stream_syntax_error_on_completed_statement_before_close_tag",
+  "steps": [
+   {
+    "input": "<a2ui>\nsurface(\"s1\")\nroot = Text(\"ok\")\n",
+    "expect": [
+     {
+      "a2ui": [
+       {
+        "version": "1.0",
+        "createSurface": {
+         "surfaceId": "s1",
+         "catalogId": "conformance/simplified",
+         "components": [
+          {
+           "id": "root",
+           "component": "Text",
+           "text": "ok"
+          }
+         ]
+        }
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "input": "broken = = Text(\"bad\")\n",
+    "expect_error": {
+     "category": "ParseError"
+    }
+   }
+  ],
+  "catalogs": [
+   "simplified"
+  ],
+  "args": {
+   "progressive_keys": []
+  }
+ },
+ {
+  "name": "test_express_stream_triple_quoted_string_split_after_two_quotes",
+  "steps": [
+   {
+    "input": "<a2ui>\nsurface(\"s1\")\nroot = Text(\"\"",
+    "expect": []
+   },
+   {
+    "input": "\"Line 1\nLine 2\"\"\")\n</a2ui>",
+    "expect": [
+     {
+      "a2ui": [
+       {
+        "version": "1.0",
+        "createSurface": {
+         "surfaceId": "s1",
+         "catalogId": "conformance/simplified",
+         "components": [
+          {
+           "id": "root",
+           "component": "Text",
+           "text": "Line 1\nLine 2"
+          }
+         ]
+        }
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "expect_matches_single_shot": true,
+  "catalogs": [
+   "simplified"
+  ],
+  "args": {
+   "progressive_keys": []
+  }
+ },
+ {
+  "name": "test_express_stream_update_existing_default_surface_without_surface_directive",
+  "steps": [
+   {
+    "input": "<a2ui>\nroot = Card(body)\nbody = Text(\"Initial\")\n</a2ui>",
+    "expect": [
+     {
+      "a2ui": [
+       {
+        "version": "1.0",
+        "createSurface": {
+         "surfaceId": "default_surface",
+         "catalogId": "conformance/simplified",
+         "components": [
+          {
+           "id": "root",
+           "component": "Card",
+           "child": "body"
+          },
+          {
+           "id": "body",
+           "component": "Text",
+           "text": "Initial"
+          }
+         ]
+        }
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "input": "<a2ui>\nbody = Text(\"Updated\")\n</a2ui>",
+    "expect": [
+     {
+      "a2ui": [
+       {
+        "version": "1.0",
+        "updateComponents": {
+         "surfaceId": "default_surface",
+         "components": [
+          {
+           "id": "body",
+           "component": "Text",
+           "text": "Updated"
+          }
+         ]
+        }
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "catalogs": [
+   "simplified"
+  ],
+  "args": {
+   "progressive_keys": []
+  }
+ },
+ {
+  "name": "test_express_stream_recreate_existing_surface_without_update_is_rejected",
+  "steps": [
+   {
+    "input": "<a2ui>\nsurface(\"s1\")\nroot = Text(\"First\")\n</a2ui>",
+    "expect": [
+     {
+      "a2ui": [
+       {
+        "version": "1.0",
+        "createSurface": {
+         "surfaceId": "s1",
+         "catalogId": "conformance/simplified",
+         "components": [
+          {
+           "id": "root",
+           "component": "Text",
+           "text": "First"
+          }
+         ]
+        }
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "input": "<a2ui>\nsurface(\"s1\")\nroot = Text(\"Second\")\n</a2ui>",
+    "expect_error": {
+     "category": "ValidationError"
+    }
+   }
+  ],
+  "catalogs": [
+   "simplified"
+  ],
+  "args": {
+   "progressive_keys": []
+  }
+ },
+ {
+  "name": "test_express_stream_close_tag_inside_string_and_block_comment",
+  "steps": [
+   {
+    "input": "<a2ui>\nsurface(\"s1\")\n/* comment with </a2ui> inside */\nroot = Text(\"Literal </a2ui> tag\")\n</a2ui>\nDone.",
+    "expect": [
+     {
+      "a2ui": [
+       {
+        "version": "1.0",
+        "createSurface": {
+         "surfaceId": "s1",
+         "catalogId": "conformance/simplified",
+         "components": [
+          {
+           "id": "root",
+           "component": "Text",
+           "text": "Literal </a2ui> tag"
+          }
+         ]
+        }
+       }
+      ]
+     },
+     {
+      "text": "Done."
+     }
+    ]
+   }
+  ],
+  "catalogs": [
+   "simplified"
+  ],
+  "args": {
+   "progressive_keys": []
+  }
+ },
+ {
+  "name": "test_express_stream_raw_string_ending_in_backslash_before_close_tag",
+  "steps": [
+   {
+    "input": "<a2ui>\nsurface(\"s1\")\nroot = Text(r\"C:\\path\\\")\n</a2ui>\nAfter",
+    "expect": [
+     {
+      "a2ui": [
+       {
+        "version": "1.0",
+        "createSurface": {
+         "surfaceId": "s1",
+         "catalogId": "conformance/simplified",
+         "components": [
+          {
+           "id": "root",
+           "component": "Text",
+           "text": "C:\\path\\"
+          }
+         ]
+        }
+       }
+      ]
+     },
+     {
+      "text": "After"
+     }
+    ]
+   }
+  ],
+  "catalogs": [
+   "simplified"
+  ],
+  "args": {
+   "progressive_keys": []
+  }
+ },
+ {
+  "name": "test_express_stream_inner_markdown_fences_and_inline_code_after_close_tag",
+  "steps": [
+   {
+    "input": "<a2ui>\n```express\nsurface(\"s1\")\nroot = Text(\"Fenced\")\n```\n</a2ui> `code` after",
+    "expect": [
+     {
+      "a2ui": [
+       {
+        "version": "1.0",
+        "createSurface": {
+         "surfaceId": "s1",
+         "catalogId": "conformance/simplified",
+         "components": [
+          {
+           "id": "root",
+           "component": "Text",
+           "text": "Fenced"
+          }
+         ]
+        }
+       }
+      ]
+     },
+     {
+      "text": "`code` after"
+     }
+    ]
+   }
+  ],
+  "catalogs": [
+   "simplified"
+  ],
+  "args": {
+   "progressive_keys": []
+  }
+ },
+ {
+  "name": "test_express_stream_nested_child_slot_in_tabs_streams_top_down",
+  "steps": [
+   {
+    "input": "<a2ui>\nsurface(\"s1\")\nroot = Tabs([{title: \"Tab 1\", child: panel1}])\n",
+    "expect": [
+     {
+      "a2ui": [
+       {
+        "version": "1.0",
+        "createSurface": {
+         "surfaceId": "s1",
+         "catalogId": "conformance/list_item_action",
+         "components": [
+          {
+           "id": "root",
+           "component": "Tabs",
+           "tabItems": [
+            {
+             "title": "Tab 1",
+             "child": "panel1"
+            }
+           ]
+          }
+         ]
+        }
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "input": "panel1 = Text(\"Content\")\n</a2ui>",
+    "expect": [
+     {
+      "a2ui": [
+       {
+        "version": "1.0",
+        "updateComponents": {
+         "surfaceId": "s1",
+         "components": [
+          {
+           "id": "panel1",
+           "component": "Text",
+           "text": "Content"
+          }
+         ]
+        }
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "catalogs": [
+   "list_item_action"
+  ],
+  "args": {
+   "progressive_keys": []
+  }
+ },
+ {
+  "name": "test_express_stream_update_surface_heals_reassigned_custom_id_without_dropping_baseline",
+  "steps": [
+   {
+    "input": "<a2ui>\nsurface(\"s1\")\nroot = Column([hdr, body])\nhdr = Text(\"Header\")\nbody = Text(\"Initial\")\n</a2ui>",
+    "expect": [
+     {
+      "a2ui": [
+       {
+        "version": "1.0",
+        "createSurface": {
+         "surfaceId": "s1",
+         "catalogId": "conformance/simplified",
+         "components": [
+          {
+           "id": "root",
+           "component": "Column",
+           "children": [
+            "hdr",
+            "body"
+           ]
+          },
+          {
+           "id": "hdr",
+           "component": "Text",
+           "text": "Header"
+          },
+          {
+           "id": "body",
+           "component": "Text",
+           "text": "Initial"
+          }
+         ]
+        }
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "input": "<a2ui>\nsurface(\"s1\", update=true)\nhdr = Text(\"Upd",
+    "expect": [
+     {
+      "a2ui": [
+       {
+        "version": "1.0",
+        "updateComponents": {
+         "surfaceId": "s1",
+         "components": [
+          {
+           "id": "hdr",
+           "component": "Text",
+           "text": "Upd"
+          }
+         ]
+        }
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "input": "ated\", id=\"body\")\n</a2ui>",
+    "expect": [
+     {
+      "a2ui": [
+       {
+        "version": "1.0",
+        "updateComponents": {
+         "surfaceId": "s1",
+         "components": [
+          {
+           "id": "body",
+           "component": "Text",
+           "text": "Updated"
+          }
+         ]
+        }
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "catalogs": [
+   "simplified"
+  ],
+  "args": {
+   "progressive_keys": [
+    "text"
+   ]
+  }
+ },
+ {
+  "name": "test_express_stream_duplicate_component_id_across_variables_raises_validation_error",
+  "steps": [
+   {
+    "input": "<a2ui>\nsurface(\"s1\")\nroot = Column([b, a])\nb = Text(\"bbbb\")\na = Text(\"aaaa",
+    "expect": [
+     {
+      "a2ui": [
+       {
+        "version": "1.0",
+        "createSurface": {
+         "surfaceId": "s1",
+         "catalogId": "conformance/simplified",
+         "components": [
+          {
+           "id": "root",
+           "component": "Column",
+           "children": [
+            "b",
+            "a"
+           ]
+          },
+          {
+           "id": "b",
+           "component": "Text",
+           "text": "bbbb"
+          },
+          {
+           "id": "a",
+           "component": "Text",
+           "text": "aaaa"
+          }
+         ]
+        }
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "input": " aaaa\", id=\"b\")\n</a2ui>",
+    "expect_error": {
+     "category": "ValidationError"
+    }
+   }
+  ],
+  "catalogs": [
+   "simplified"
+  ],
+  "args": {
+   "progressive_keys": [
+    "text"
+   ]
+  }
+ },
+ {
+  "name": "test_express_stream_cached_inline_component_id_collision_raises_validation_error",
+  "steps": [
+   {
+    "input": "<a2ui>\nsurface(\"s1\")\nroot = Card(Text(\"Inline\"))\n",
+    "expect": [
+     {
+      "a2ui": [
+       {
+        "version": "1.0",
+        "createSurface": {
+         "surfaceId": "s1",
+         "catalogId": "conformance/simplified",
+         "components": [
+          {
+           "id": "root",
+           "component": "Card",
+           "child": "root_child"
+          },
+          {
+           "id": "root_child",
+           "component": "Text",
+           "text": "Inline"
+          }
+         ]
+        }
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "input": "root_child = Text(\"Collision\")\n</a2ui>",
+    "expect_error": {
+     "category": "ValidationError"
+    }
+   }
+  ],
+  "catalogs": [
+   "simplified"
+  ],
+  "args": {
+   "progressive_keys": []
+  }
+ },
+ {
+  "name": "test_express_stream_double_dash_comment_and_close_tag_on_comment_line",
+  "steps": [
+   {
+    "input": "<a2ui>\nsurface(\"s1\")\n-- SQL style \"comment\nroot = Text(\"Hello\") -- inline comment </a2ui>\nTrailing note: x = 1",
+    "expect": [
+     {
+      "a2ui": [
+       {
+        "version": "1.0",
+        "createSurface": {
+         "surfaceId": "s1",
+         "catalogId": "conformance/simplified",
+         "components": [
+          {
+           "id": "root",
+           "component": "Text",
+           "text": "Hello"
+          }
+         ]
+        }
+       }
+      ]
+     },
+     {
+      "text": "Trailing note: x = 1"
+     }
+    ]
+   }
+  ],
+  "expect_matches_single_shot": true,
+  "catalogs": [
+   "simplified"
+  ],
+  "args": {
+   "progressive_keys": []
+  }
+ },
+ {
+  "name": "test_express_stream_inline_code_adjacent_to_sentinel_tags_without_whitespace",
+  "steps": [
+   {
+    "input": "See `foo`<a2ui>\nsurface(\"s1\")\nroot = Text(\"Bar\")\n</a2ui>`baz` done.",
+    "expect": [
+     {
+      "text": "See `foo`"
+     },
+     {
+      "a2ui": [
+       {
+        "version": "1.0",
+        "createSurface": {
+         "surfaceId": "s1",
+         "catalogId": "conformance/simplified",
+         "components": [
+          {
+           "id": "root",
+           "component": "Text",
+           "text": "Bar"
+          }
+         ]
+        }
+       }
+      ]
+     },
+     {
+      "text": "`baz` done."
+     }
+    ]
+   }
+  ],
+  "expect_matches_single_shot": true,
+  "catalogs": [
+   "simplified"
+  ],
+  "args": {
+   "progressive_keys": []
+  }
+ },
+ {
+  "name": "test_express_stream_raw_triple_quoted_code_split_across_chunks",
+  "steps": [
+   {
+    "input": "<a2ui>\nsurface(\"s1\")\ncode = Text(r",
+    "expect": []
+   },
+   {
+    "input": "\"\"",
+    "expect": []
+   },
+   {
+    "input": "\"\n// comment -- not Express /* block */ # hash\nconst re = /^\\",
+    "expect": []
+   },
+   {
+    "input": "d+\\t\\n$/, tag = \"<a2ui></a2",
+    "expect": []
+   },
+   {
+    "input": "ui>\";\nsurface(\"no\"); root = Text(\"no\");\nconst s = `v=$",
+    "expect": []
+   },
+   {
+    "input": "{x} $/path`, q = 'it\\'s \"ok\"';\n\"\"",
+    "expect": []
+   },
+   {
+    "input": "\")\nroot = Card(code)\n</a2",
+    "expect": [
+     {
+      "a2ui": [
+       {
+        "version": "1.0",
+        "createSurface": {
+         "surfaceId": "s1",
+         "catalogId": "conformance/simplified",
+         "components": [
+          {
+           "id": "code",
+           "component": "Text",
+           "text": "\n// comment -- not Express /* block */ # hash\nconst re = /^\\d+\\t\\n$/, tag = \"<a2ui></a2ui>\";\nsurface(\"no\"); root = Text(\"no\");\nconst s = `v=${x} $/path`, q = 'it\\'s \"ok\"';\n"
+          },
+          {
+           "id": "root",
+           "component": "Card",
+           "child": "code"
+          }
+         ]
+        }
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "input": "ui>\nThe app is ready.",
+    "expect": [
+     {
+      "text": "The app is ready."
+     }
+    ]
+   }
+  ],
+  "expect_matches_single_shot": true,
+  "catalogs": [
+   "simplified"
+  ],
+  "args": {
+   "progressive_keys": []
+  }
+ },
+ {
+  "name": "test_express_stream_raw_triple_quoted_ending_in_backslash_split_across_chunks",
+  "steps": [
+   {
+    "input": "<a2ui>\nsurface(\"s1\")\nroot = Text(r\"\"\"line 1",
+    "expect": []
+   },
+   {
+    "input": "\nC:\\\"\"\")\n</a2ui>\nAfter text.",
+    "expect": [
+     {
+      "a2ui": [
+       {
+        "version": "1.0",
+        "createSurface": {
+         "surfaceId": "s1",
+         "catalogId": "conformance/simplified",
+         "components": [
+          {
+           "id": "root",
+           "component": "Text",
+           "text": "line 1\nC:\\"
+          }
+         ]
+        }
+       }
+      ]
+     },
+     {
+      "text": "After text."
+     }
+    ]
+   }
+  ],
+  "expect_matches_single_shot": true,
+  "catalogs": [
+   "simplified"
+  ],
+  "args": {
+   "progressive_keys": []
+  }
+ },
+ {
+  "name": "test_express_stream_progressive_raw_triple_quoted_string",
+  "steps": [
+   {
+    "input": "<a2ui>\nsurface(\"s1\")\nroot = Text(r\"\"\"dir C:\\",
+    "expect": [
+     {
+      "a2ui": [
+       {
+        "version": "1.0",
+        "createSurface": {
+         "surfaceId": "s1",
+         "catalogId": "conformance/simplified",
+         "components": [
+          {
+           "id": "root",
+           "component": "Text",
+           "text": "dir C:\\"
+          }
+         ]
+        }
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "input": "temp\nmsg = \"hi\"",
+    "expect": []
+   },
+   {
+    "input": ";\n\"\"\")\n</a2ui>",
+    "expect": [
+     {
+      "a2ui": [
+       {
+        "version": "1.0",
+        "updateComponents": {
+         "surfaceId": "s1",
+         "components": [
+          {
+           "id": "root",
+           "component": "Text",
+           "text": "dir C:\\temp\nmsg = \"hi\";\n"
+          }
+         ]
+        }
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "catalogs": [
+   "simplified"
+  ],
+  "args": {
+   "progressive_keys": [
+    "text"
+   ]
+  }
+ },
+ {
+  "name": "test_express_stream_identifier_ending_in_r_split_before_quote",
+  "steps": [
+   {
+    "input": "<a2ui>\nbar",
+    "expect": [],
+    "expect_in_block": true
+   },
+   {
+    "input": "\"escaped \\\"</a2ui>\\\"\"\n",
+    "expect": [],
+    "expect_in_block": true
+   },
+   {
+    "input": "</a2ui>\nAfter",
+    "expect": [
+     {
+      "error": {
+       "category": "ParseError"
+      }
+     },
+     {
+      "text": "After"
+     }
+    ],
+    "expect_in_block": false
+   }
+  ],
+  "expect_close": [],
+  "catalogs": [
+   "simplified"
+  ],
+  "args": {
+   "progressive_keys": [],
+   "after_rejected_block": "continue"
+  }
+ },
+ {
+  "name": "test_express_stream_identifier_split_before_trailing_r_and_quote",
+  "steps": [
+   {
+    "input": "<a2ui>\nba",
+    "expect": [],
+    "expect_in_block": true
+   },
+   {
+    "input": "r\"escaped \\\"</a2ui>\\\"\"\n",
+    "expect": [],
+    "expect_in_block": true
+   },
+   {
+    "input": "</a2ui>\nAfter",
+    "expect": [
+     {
+      "error": {
+       "category": "ParseError"
+      }
+     },
+     {
+      "text": "After"
+     }
+    ],
+    "expect_in_block": false
+   }
+  ],
+  "expect_close": [],
+  "catalogs": [
+   "simplified"
+  ],
+  "args": {
+   "progressive_keys": [],
+   "after_rejected_block": "continue"
+  }
+ },
+ {
+  "name": "test_express_stream_statement_split_guards_raw_prefix_boundary",
+  "steps": [
+   {
+    "input": "<a2ui>\nsurface(\"s1\")\nroot = Text(\"Kept\")\n",
+    "expect": [
+     {
+      "a2ui": [
+       {
+        "version": "1.0",
+        "createSurface": {
+         "surfaceId": "s1",
+         "catalogId": "conformance/simplified",
+         "components": [
+          {
+           "id": "root",
+           "component": "Text",
+           "text": "Kept"
+          }
+         ]
+        }
+       }
+      ]
+     }
+    ],
+    "expect_in_block": true
+   },
+   {
+    "input": "$/a = bar\"escaped \\\";",
+    "expect": [],
+    "expect_in_block": true
+   },
+   {
+    "input": "\")(\n</a2ui>\nAfter",
+    "expect": [
+     {
+      "error": {
+       "category": "ParseError"
+      }
+     },
+     {
+      "text": "After"
+     }
+    ],
+    "expect_in_block": false
+   }
+  ],
+  "expect_close": [],
+  "catalogs": [
+   "simplified"
+  ],
+  "args": {
+   "progressive_keys": [],
+   "after_rejected_block": "continue"
+  }
+ }
+]

@@ -33,8 +33,15 @@ export type A2uiLayoutJustify =
 /** Flex cross-axis alignment options for Basic Catalog layout builders. */
 export type A2uiLayoutAlign = 'start' | 'center' | 'end' | 'stretch';
 
-const basic = <T extends Readonly<Record<string, unknown>>>(name: string) =>
-  createComponentBuilder<T>(A2UI_BASIC_CATALOG_ID, name);
+/** Creates a Basic Catalog builder. `checks` belongs to the envelope, where its key is `@checks`. */
+const basic = <T extends Readonly<Record<string, unknown>>>(name: string) => {
+  const build = createComponentBuilder<Readonly<Record<string, unknown>>>(
+    A2UI_BASIC_CATALOG_ID,
+    name,
+  );
+  return ({ checks, ...props }: T & { readonly id?: string }): A2uiBuilderNode =>
+    build({ ...props, '@checks': checks });
+};
 
 /** Official Basic Catalog v1.0 component builders (design-system-agnostic). */
 export interface BasicCatalogBuilders {

@@ -8,7 +8,7 @@
 
 import { createA2uiSurfaceStore } from '../../application/surface-store.ts';
 import { parseAgentToRendererMessage } from '../../domain/agent-message-schema.ts';
-import { applyDataModelUpdate } from '../../domain/json-pointer.ts';
+import { writeToDataModel } from '../../domain/schema/data-model.ts';
 import type { AgentToRendererMessage } from '../../domain/messages.ts';
 import { assertNoUnredactedSecrets, type SecretGuardOptions } from '../../domain/security.ts';
 import {
@@ -70,8 +70,9 @@ export function mergeCreateSurfaceWrites(
   let merged: Readonly<Record<string, unknown>> | undefined = initialDataModel !== undefined
     ? structuredClone(initialDataModel)
     : undefined;
+  const owned = new WeakSet<object>();
   for (const write of writes) {
-    merged = applyDataModelUpdate(merged ?? {}, write.pointer, write.value);
+    merged = writeToDataModel(merged ?? {}, write.pointer, write.value, { owned });
   }
   return merged;
 }
