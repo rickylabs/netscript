@@ -3,8 +3,8 @@ import { expect, type Locator, type Page } from '@playwright/test';
 import {
   app,
   button,
-  chooseTheme,
   choices,
+  chooseTheme,
   codeOf,
   expectCode,
   isPhone,
@@ -49,7 +49,9 @@ async function expectInSight(page: Page): Promise<void> {
   expect(box.x).toBeGreaterThanOrEqual(frame.x - 1);
   expect(box.x + box.width).toBeLessThanOrEqual(frame.x + frame.width + 1);
   expect(box.y).toBeGreaterThanOrEqual(frame.y - 1);
-  expect(box.y + box.height).toBeLessThanOrEqual(Math.min(frame.y + frame.height, screen.height) + 1);
+  expect(box.y + box.height).toBeLessThanOrEqual(
+    Math.min(frame.y + frame.height, screen.height) + 1,
+  );
   const edge = await restingBox(app(page).locator(EDGE));
   expect(edge.y).toBeLessThan(frame.y + frame.height);
   expect(edge.y + edge.height).toBeGreaterThan(frame.y);
@@ -190,7 +192,8 @@ test('forms and charts load with their first choice, and reach the app and the a
   await pick(page, 'chart-time', 'bars');
   await pick(page, 'chart-grid', 'dots');
   await pick(page, 'chart-ranking', 'numbers');
-  const code = 'ns2_studio-utility.chart-grid-dots.chart-time-bars.chart-ranking-numbers.meters-fat';
+  const code =
+    'ns2_studio-utility.chart-grid-dots.chart-time-bars.chart-ranking-numbers.meters-fat';
   await expectCode(page, code);
   const plot = (kind: string) => app(page).locator(`main [data-chart=${kind}]`).first();
   await expect(plot('axes')).toHaveAttribute('data-form', 'bars');
@@ -295,16 +298,20 @@ test('the focus of a form stays visible in forced colors', async ({ page }) => {
   const input = grid(page).locator('input[name^="tb-"]:checked');
   await expect(input).toBeFocused();
   const label = input.locator('xpath=..');
-  expect(await label.evaluate((node) => {
-    const { outlineStyle, outlineWidth } = getComputedStyle(node);
-    return outlineStyle !== 'none' && parseFloat(outlineWidth) >= 2;
-  })).toBe(true);
+  expect(
+    await label.evaluate((node) => {
+      const { outlineStyle, outlineWidth } = getComputedStyle(node);
+      return outlineStyle !== 'none' && parseFloat(outlineWidth) >= 2;
+    }),
+  ).toBe(true);
 });
 
 test('a refused part of the editor loads on the next try', async ({ page }) => {
   let left = 1;
-  await page.route(/\/js\/window-[^/]+\.js$/, (route) =>
-    left-- > 0 ? route.fulfill({ status: 503 }) : route.continue());
+  await page.route(
+    /\/js\/window-[^/]+\.js$/,
+    (route) => left-- > 0 ? route.fulfill({ status: 503 }) : route.continue(),
+  );
   await openBuilder(page);
   await main(page).click();
   await expect(choices(page)).toHaveAttribute('data-setting', 'buttons');

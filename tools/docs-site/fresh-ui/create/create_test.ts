@@ -8,11 +8,11 @@ import { type ComponentCatalog, ICON_LIBRARIES } from '../catalog.ts';
 import { assertBuilderCoverage } from '../check.ts';
 import { FONT_PAIRS, FONT_SETTINGS } from '../font-choices.ts';
 import { iconSamples, presetChoices } from '../generate.ts';
-import { PARTS, partOf } from './edit/parts.ts';
+import { partOf, PARTS } from './edit/parts.ts';
 import { isFont, valuesOf } from './edit/values.ts';
 import { CLI, FRONT_FONTS, PAGE, type PageFacts } from './facts.ts';
 import { colorName, pageFacts } from './facts-build.ts';
-import { GROUPS, groupOf } from './groups.ts';
+import { groupOf, GROUPS } from './groups.ts';
 import { findRows, ROWS } from './list/rows.ts';
 import { morphNames } from './morph-build.ts';
 
@@ -32,7 +32,9 @@ Deno.test('the page knows every theme, and the check misses a theme or a picture
   const html = (data: PageFacts) =>
     `<script type="application/json" id="${PAGE.facts}">${JSON.stringify(data)}</script>`;
   const pictures = facts.themes.flatMap(({ id }) =>
-    ['light', 'dark'].flatMap((scheme) => [`${id}-${scheme}-desktop.webp`, `${id}-${scheme}-phone.webp`])
+    ['light', 'dark'].flatMap((
+      scheme,
+    ) => [`${id}-${scheme}-desktop.webp`, `${id}-${scheme}-phone.webp`])
   );
   assertBuilderCoverage(catalog, html(facts), new Set(pictures));
   assertEquals(new Set(facts.themes.map(({ name }) => name)).size, facts.themes.length);
@@ -125,7 +127,9 @@ Deno.test('a token moves to its next value only as a color or a length of its ow
     { size: '4px', paint: 'oklch(50% 0.1 200)', same: '4px', rule: '1px solid red', unread: '1px' },
     { size: '0', paint: '#ffffff', same: '4px', rule: '2px solid red', unread: '2px' },
   ];
-  const css = ['size', 'paint', 'same', 'rule'].map((name) => `.x { y: var(--ns-${name}) }`).join('');
+  const css = ['size', 'paint', 'same', 'rule'].map((name) => `.x { y: var(--ns-${name}) }`).join(
+    '',
+  );
   assertEquals(morphNames(looks, css), { lengths: ['--ns-size'], colors: ['--ns-paint'] });
   // A token that one look does not have keeps the fallback of the component.
   assertEquals(morphNames([...looks, { paint: '#000000' }], css).lengths, []);

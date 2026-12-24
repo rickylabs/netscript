@@ -124,7 +124,8 @@ test('JSON from a link, the field and a file opens the same theme, and stays in 
   const requests: string[] = [];
   page.on('request', (request) => requests.push(`${request.method()} ${request.url()}`));
   await openBuilder(page, '#theme=' + encodeURIComponent(JSON.stringify(doc)));
-  const base = 'ns2_studio-cloud.primary-0f7a5a.sidebar-brand.topbar-dark.scheme-light.errors-orange';
+  const base =
+    'ns2_studio-cloud.primary-0f7a5a.sidebar-brand.topbar-dark.scheme-light.errors-orange';
   await expectCode(page, base + '.icons-sharp');
   await expect(root(page)).toHaveAttribute('data-scheme', 'light');
   await pick(page, 'icons', 'minimal');
@@ -192,7 +193,8 @@ test('one command, a prompt or a file, and copy takes what is shown', async ({ p
   await openBuilder(page, '?preset=ns2_studio-cloud.corners-round.icons-sharp');
   const code = 'ns2_studio-cloud.corners-round.icons-sharp';
   const clipboard = () => page.evaluate(() => navigator.clipboard.readText());
-  const cli = /^deno run -A (?:jsr:@netscript\/cli|--minimum-dependency-age=0 jsr:@netscript\/cli@\S+) /;
+  const cli =
+    /^deno run -A (?:jsr:@netscript\/cli|--minimum-dependency-age=0 jsr:@netscript\/cli@\S+) /;
   for (
     const [name, copy, words] of [
       ['New app', 'Copy the command', `init my-app --from shop --yes --preset ${code}`],
@@ -205,7 +207,9 @@ test('one command, a prompt or a file, and copy takes what is shown', async ({ p
     await expect(use(page, name)).toHaveAttribute('aria-pressed', 'true');
     await expect(shown(page)).toContainText(words);
     await button(page, copy).click();
-    await expect.poll(async () => flat(await clipboard())).toBe(flat(await shown(page).textContent()));
+    await expect.poll(async () => flat(await clipboard())).toBe(
+      flat(await shown(page).textContent()),
+    );
     if (name.endsWith('app')) expect(await clipboard()).toMatch(cli);
   }
   expect(JSON.parse(await clipboard())).toMatchObject({
@@ -223,7 +227,9 @@ test('one command, a prompt or a file, and copy takes what is shown', async ({ p
 });
 
 test('a browser without a clipboard says so, and the message can go away', async ({ page }) => {
-  await page.addInitScript(() => Object.defineProperty(navigator, 'clipboard', { value: undefined }));
+  await page.addInitScript(() =>
+    Object.defineProperty(navigator, 'clipboard', { value: undefined })
+  );
   await openBuilder(page);
   await button(page, 'Copy the command').click();
   const notice = page.locator('.notice');
@@ -242,7 +248,9 @@ test('no option of a command breaks over two lines', async ({ page }) => {
     );
     expect(broken, name).toEqual([]);
     // The commands break at a space or a dot, so the field has no sideways scroll.
-    expect(await shown(page).evaluate((node) => node.scrollWidth <= node.clientWidth + 1)).toBe(true);
+    expect(await shown(page).evaluate((node) => node.scrollWidth <= node.clientWidth + 1)).toBe(
+      true,
+    );
   }
 });
 
@@ -258,7 +266,9 @@ test('the app runs without the builder at its own address', async ({ page }) => 
   await expect(html).toHaveAttribute('data-icons', 'sharp');
   await expect(page.locator('[data-chart=axes]').first()).toHaveAttribute('data-form', 'line');
   // The color for dark mode has two names in links.
-  expect(await html.evaluate((node) => getComputedStyle(node).getPropertyValue('--ns-primary').trim()))
+  expect(
+    await html.evaluate((node) => getComputedStyle(node).getPropertyValue('--ns-primary').trim()),
+  )
     .toMatch(/#ff0000|oklch\(0?\.?62/);
   // Nobody edits it here, so a press works like in an app.
   await page.getByRole('button', { name: 'Last 5 weeks' }).click();

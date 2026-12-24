@@ -16,6 +16,8 @@ export const PAGE_LIMITS: PageWeight = { scripts: 40, styles: 12, fonts: 80 };
 /** The first page shows every part of the framework, so it has more styles than an article. */
 export const LANDING_LIMITS: PageWeight = { ...PAGE_LIMITS, styles: 24 };
 export const BENCHMARK_LIMITS: PageWeight = { ...PAGE_LIMITS, scripts: 60 };
+/** The theme builder draws its whole page, and its styles carry the letters of five font names. */
+export const BUILDER_LIMITS: PageWeight = { ...PAGE_LIMITS, styles: 20 };
 export const DATA_LIMIT_KB = 20;
 
 const REFERENCES = {
@@ -58,6 +60,7 @@ export async function weighPage(dist: string, page: string, baseUrl: string): Pr
 /** The limits of a built page. `page` is its path in `dist`. */
 export function limitsOf(page: string): PageWeight {
   if (page === 'index.html') return LANDING_LIMITS;
+  if (page === join('create', 'index.html')) return BUILDER_LIMITS;
   return page === join('benchmarks', 'index.html') ? BENCHMARK_LIMITS : PAGE_LIMITS;
 }
 

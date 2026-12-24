@@ -201,69 +201,75 @@ test('a lock also holds against an own color, another theme id and an earlier co
   await expectCode(page, `ns2_bloom.${own}.icons-sharp`);
 });
 
-test('the keys work on the page and in the app, and not in a text field', async ({ page }, info) => {
-  await openBuilder(page);
-  const scheme = info.project.use.colorScheme!;
-  const other = scheme === 'dark' ? 'light' : 'dark';
-  await page.locator('.name').focus();
-  await page.keyboard.press('r');
-  await expect.poll(() => codeOf(page)).not.toBe('ns2_studio-utility');
-  const shuffled = await codeOf(page);
-  await page.keyboard.press('Control+z');
-  await expectCode(page, 'ns2_studio-utility');
-  await page.keyboard.press('Control+Shift+z');
-  await expectCode(page, shuffled);
-  await page.keyboard.press('d');
-  await expect(root(page)).toHaveAttribute('data-scheme', other);
-  await expect(page.locator('html')).toHaveAttribute('data-scheme', scheme);
-  // The same keys inside the app.
-  await app(page).locator('main').click({ position: { x: 4, y: 4 } });
-  await page.keyboard.press('Escape');
-  await app(page).locator('.ns-dashboard__sidebar a, .ns-dashboard__mobile-trigger')
-    .filter({ visible: true }).first().focus();
-  await page.keyboard.press('d');
-  await expect(root(page)).toHaveAttribute('data-scheme', scheme);
-  await page.keyboard.press('Control+z');
-  await expectCode(page, 'ns2_studio-utility');
-  // The search opens with its key, and takes letters as text.
-  await page.keyboard.press('/');
-  const find = page.getByRole('searchbox', { name: 'Find a setting' });
-  await expect(find).toBeFocused();
-  await page.keyboard.type('rd');
-  await expect(find).toHaveValue('rd');
-  await expectCode(page, 'ns2_studio-utility');
-  await page.keyboard.press('Escape');
-  await expect(list(page)).toBeHidden();
-});
+test(
+  'the keys work on the page and in the app, and not in a text field',
+  async ({ page }, info) => {
+    await openBuilder(page);
+    const scheme = info.project.use.colorScheme!;
+    const other = scheme === 'dark' ? 'light' : 'dark';
+    await page.locator('.name').focus();
+    await page.keyboard.press('r');
+    await expect.poll(() => codeOf(page)).not.toBe('ns2_studio-utility');
+    const shuffled = await codeOf(page);
+    await page.keyboard.press('Control+z');
+    await expectCode(page, 'ns2_studio-utility');
+    await page.keyboard.press('Control+Shift+z');
+    await expectCode(page, shuffled);
+    await page.keyboard.press('d');
+    await expect(root(page)).toHaveAttribute('data-scheme', other);
+    await expect(page.locator('html')).toHaveAttribute('data-scheme', scheme);
+    // The same keys inside the app.
+    await app(page).locator('main').click({ position: { x: 4, y: 4 } });
+    await page.keyboard.press('Escape');
+    await app(page).locator('.ns-dashboard__sidebar a, .ns-dashboard__mobile-trigger')
+      .filter({ visible: true }).first().focus();
+    await page.keyboard.press('d');
+    await expect(root(page)).toHaveAttribute('data-scheme', scheme);
+    await page.keyboard.press('Control+z');
+    await expectCode(page, 'ns2_studio-utility');
+    // The search opens with its key, and takes letters as text.
+    await page.keyboard.press('/');
+    const find = page.getByRole('searchbox', { name: 'Find a setting' });
+    await expect(find).toBeFocused();
+    await page.keyboard.type('rd');
+    await expect(find).toHaveValue('rd');
+    await expectCode(page, 'ns2_studio-utility');
+    await page.keyboard.press('Escape');
+    await expect(list(page)).toBeHidden();
+  },
+);
 
-test('light and dark: the page takes the app along, and the app can go alone', async ({ page }, info) => {
-  await openBuilder(page);
-  const scheme = info.project.use.colorScheme!;
-  const other = scheme === 'dark' ? 'light' : 'dark';
-  const html = page.locator('html');
-  await expect(root(page)).toHaveAttribute('data-scheme', scheme);
-  if (isPhone(page)) await openGroup(page, 'color');
-  const half = button(page, 'App in dark');
-  await expect(half).toHaveAttribute('aria-pressed', `${scheme === 'dark'}`);
-  await half.click();
-  await expect(root(page)).toHaveAttribute('data-scheme', other);
-  await expect(half).toHaveAttribute('aria-pressed', `${other === 'dark'}`);
-  await expect(html).toHaveAttribute('data-scheme', scheme);
-  await expect(said(page)).toHaveText(`App: ${other}`);
-  await button(page, 'Page in light or dark').click();
-  await expect(html).toHaveAttribute('data-scheme', other);
-  await expect(root(page)).toHaveAttribute('data-scheme', other);
-  await button(page, 'Page in light or dark').click();
-  await expect(html).toHaveAttribute('data-scheme', scheme);
-  await expect(root(page)).toHaveAttribute('data-scheme', scheme);
-  // The page keeps the choice.
-  await button(page, 'Page in light or dark').click();
-  await expect(html).toHaveAttribute('data-scheme', other);
-  await page.reload();
-  await expect(html).toHaveAttribute('data-builder-ready', 'true');
-  await expect(html).toHaveAttribute('data-scheme', other);
-  await expect(root(page)).toHaveAttribute('data-scheme', other);
-});
+test(
+  'light and dark: the page takes the app along, and the app can go alone',
+  async ({ page }, info) => {
+    await openBuilder(page);
+    const scheme = info.project.use.colorScheme!;
+    const other = scheme === 'dark' ? 'light' : 'dark';
+    const html = page.locator('html');
+    await expect(root(page)).toHaveAttribute('data-scheme', scheme);
+    if (isPhone(page)) await openGroup(page, 'color');
+    const half = button(page, 'App in dark');
+    await expect(half).toHaveAttribute('aria-pressed', `${scheme === 'dark'}`);
+    await half.click();
+    await expect(root(page)).toHaveAttribute('data-scheme', other);
+    await expect(half).toHaveAttribute('aria-pressed', `${other === 'dark'}`);
+    await expect(html).toHaveAttribute('data-scheme', scheme);
+    await expect(said(page)).toHaveText(`App: ${other}`);
+    await button(page, 'Page in light or dark').click();
+    await expect(html).toHaveAttribute('data-scheme', other);
+    await expect(root(page)).toHaveAttribute('data-scheme', other);
+    await button(page, 'Page in light or dark').click();
+    await expect(html).toHaveAttribute('data-scheme', scheme);
+    await expect(root(page)).toHaveAttribute('data-scheme', scheme);
+    // The page keeps the choice.
+    await button(page, 'Page in light or dark').click();
+    await expect(html).toHaveAttribute('data-scheme', other);
+    await page.reload();
+    await expect(html).toHaveAttribute('data-builder-ready', 'true');
+    await expect(html).toHaveAttribute('data-scheme', other);
+    await expect(root(page)).toHaveAttribute('data-scheme', other);
+  },
+);
 
 test('the app as on a phone, and alone on the screen', async ({ page }) => {
   await openBuilder(page);
@@ -419,7 +425,10 @@ test('an app that is there late takes the last look, with its colors', async ({ 
   await page.addInitScript(() => {
     const looks: { theme: string; brandCss: string }[] = [];
     Object.assign(globalThis, { looks });
-    addEventListener('message', ({ data }) => data?.type === 'ns-builder-state' && looks.push(data.state));
+    addEventListener(
+      'message',
+      ({ data }) => data?.type === 'ns-builder-state' && looks.push(data.state),
+    );
   });
   await page.route('**/fresh-ui/js/preview.js', async (route) => {
     await held;
@@ -560,7 +569,9 @@ test('without the check of the colors, the code keeps the color and the page say
   await openBuilder(page, '?preset=ns2_studio-utility.primary-0b5fff');
   await expectCode(page, 'ns2_studio-utility.primary-0b5fff');
   const notice = page.locator('.notice');
-  await expect(notice).toHaveText(/^The colors did not load, so the app shows the ones of the theme\./);
+  await expect(notice).toHaveText(
+    /^The colors did not load, so the app shows the ones of the theme\./,
+  );
   await chooseTheme(page, 'Bloom');
   await expect(root(page)).toHaveAttribute('data-preset', 'bloom');
   await expectCode(page, 'ns2_bloom.primary-0b5fff');
@@ -575,31 +586,35 @@ test('without the check of the colors, the code keeps the color and the page say
 
 /* Sizes, names and contrast. */
 
-test('nothing is wider than the page, from a small phone to a wide screen', async ({ page }, info) => {
-  test.skip(!/^light-(?:1280|1440)$/.test(info.project.name), 'One census over all widths.');
-  for (const width of [320, 390, 599, 768, 979, 1024, 1280, 1440, 1920]) {
-    await page.setViewportSize({ width, height: 900 });
-    await openBuilder(page);
-    const fits = () =>
-      page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
-    expect(await fits(), `page at ${width}`).toBe(true);
-    // The front keeps its choices apart, and the first screen has the front and the command.
-    const over = await page.locator('.front__in > .choice').evaluateAll((parts) => {
-      const boxes = parts.map((part) => part.getBoundingClientRect()).filter((box) => box.width);
-      return boxes.slice(1).filter((box, i) => box.top < boxes[i].bottom && box.left < boxes[i].right - 1)
-        .length;
-    });
-    expect(over, `choices of the front at ${width}`).toBe(0);
-    if (width < 980) await button(page, 'Shape').click();
-    else await button(page, 'All settings').click();
-    await expect(list(page)).toBeVisible();
-    expect(await fits(), `list at ${width}`).toBe(true);
-    await page.keyboard.press('Escape');
-    await page.locator('.name').click();
-    await expect(page.locator('.wall')).toBeVisible();
-    expect(await fits(), `wall at ${width}`).toBe(true);
-  }
-});
+test(
+  'nothing is wider than the page, from a small phone to a wide screen',
+  async ({ page }, info) => {
+    test.skip(!/^light-(?:1280|1440)$/.test(info.project.name), 'One census over all widths.');
+    for (const width of [320, 390, 599, 768, 979, 1024, 1280, 1440, 1920]) {
+      await page.setViewportSize({ width, height: 900 });
+      await openBuilder(page);
+      const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
+      expect(await fits(), `page at ${width}`).toBe(true);
+      // The front keeps its choices apart, and the first screen has the front and the command.
+      const over = await page.locator('.front__in > .choice').evaluateAll((parts) => {
+        const boxes = parts.map((part) => part.getBoundingClientRect()).filter((box) => box.width);
+        return boxes.slice(1).filter((box, i) =>
+          box.top < boxes[i].bottom && box.left < boxes[i].right - 1
+        )
+          .length;
+      });
+      expect(over, `choices of the front at ${width}`).toBe(0);
+      if (width < 980) await button(page, 'Shape').click();
+      else await button(page, 'All settings').click();
+      await expect(list(page)).toBeVisible();
+      expect(await fits(), `list at ${width}`).toBe(true);
+      await page.keyboard.press('Escape');
+      await page.locator('.name').click();
+      await expect(page.locator('.wall')).toBeVisible();
+      expect(await fits(), `wall at ${width}`).toBe(true);
+    }
+  },
+);
 
 test('controls have names, and targets have the size for a finger', async ({ page }) => {
   await openBuilder(page);
@@ -607,7 +622,9 @@ test('controls have names, and targets have the size for a finger', async ({ pag
   const controls = await page.locator('body').evaluate((body) =>
     [...body.querySelectorAll<HTMLElement>(
       'button, summary, header a, label:has(> input[type=radio])',
-    )].filter((node) => node.checkVisibility({ visibilityProperty: true }) && !node.matches('.skip'))
+    )].filter((node) =>
+      node.checkVisibility({ visibilityProperty: true }) && !node.matches('.skip')
+    )
       .map((node) => {
         const { width, height } = node.getBoundingClientRect();
         const name = node.getAttribute('aria-label') ?? node.title ??
@@ -634,51 +651,54 @@ test('no part of the page has a fault that axe can find', async ({ page }) => {
   await expectAccessible(page);
 });
 
-test('every theme draws the app in light and dark, with its own fonts from this site', async ({ page, baseURL }, info) => {
-  test.skip(!/^light-(?:1280|1440)$/.test(info.project.name), 'One census across both schemes.');
-  test.setTimeout(240_000);
-  const { origin } = new URL(baseURL!);
-  const outside: string[] = [];
-  page.on('request', ({ url }) => new URL(url()).origin !== origin && outside.push(url()));
-  await openBuilder(page);
-  const { themes } = JSON.parse((await page.locator('#theme-builder-facts').textContent())!) as {
-    themes: { id: string }[];
-  };
-  expect(themes).toHaveLength(24);
-  for (const { id } of themes) {
-    await expect(root(page)).toHaveAttribute('data-preset', id);
-    const grounds: string[] = [];
-    for (let round = 0; round < 2; round++) {
-      const state = await root(page).evaluate(async (html) => {
-        await document.fonts.ready;
-        const style = getComputedStyle(html);
-        const first = (role: string) =>
-          style.getPropertyValue(role).split(',')[0].trim().replaceAll(/["']/g, '');
-        const loaded = [...document.fonts].filter(({ status }) => status === 'loaded')
-          .map(({ family }) => family.replaceAll(/["']/g, ''));
-        return {
-          ground: style.backgroundColor,
-          missing: ['--ns-font-sans', '--ns-font-heading'].map(first)
-            .filter((family) => !loaded.includes(family)),
-          wide: html.scrollWidth > html.clientWidth,
-          // A figure that is taller than its line covers the label above it.
-          cut: [...document.querySelectorAll<HTMLElement>('.ns-stats-grid__value')]
-            .filter((node) => {
-              const { fontSize, lineHeight } = getComputedStyle(node);
-              return node.scrollWidth > node.clientWidth ||
-                parseFloat(fontSize) > parseFloat(lineHeight);
-            }).length,
-        };
-      });
-      grounds.push(state.ground);
-      expect(state, id).toMatchObject({ missing: [], wide: false, cut: 0 });
-      const scheme = await root(page).getAttribute('data-scheme');
-      await button(page, 'App in dark').click();
-      await expect(root(page)).not.toHaveAttribute('data-scheme', scheme!);
+test(
+  'every theme draws the app in light and dark, with its own fonts from this site',
+  async ({ page, baseURL }, info) => {
+    test.skip(!/^light-(?:1280|1440)$/.test(info.project.name), 'One census across both schemes.');
+    test.setTimeout(240_000);
+    const { origin } = new URL(baseURL!);
+    const outside: string[] = [];
+    page.on('request', ({ url }) => new URL(url()).origin !== origin && outside.push(url()));
+    await openBuilder(page);
+    const { themes } = JSON.parse((await page.locator('#theme-builder-facts').textContent())!) as {
+      themes: { id: string }[];
+    };
+    expect(themes).toHaveLength(24);
+    for (const { id } of themes) {
+      await expect(root(page)).toHaveAttribute('data-preset', id);
+      const grounds: string[] = [];
+      for (let round = 0; round < 2; round++) {
+        const state = await root(page).evaluate(async (html) => {
+          await document.fonts.ready;
+          const style = getComputedStyle(html);
+          const first = (role: string) =>
+            style.getPropertyValue(role).split(',')[0].trim().replaceAll(/["']/g, '');
+          const loaded = [...document.fonts].filter(({ status }) => status === 'loaded')
+            .map(({ family }) => family.replaceAll(/["']/g, ''));
+          return {
+            ground: style.backgroundColor,
+            missing: ['--ns-font-sans', '--ns-font-heading'].map(first)
+              .filter((family) => !loaded.includes(family)),
+            wide: html.scrollWidth > html.clientWidth,
+            // A figure that is taller than its line covers the label above it.
+            cut: [...document.querySelectorAll<HTMLElement>('.ns-stats-grid__value')]
+              .filter((node) => {
+                const { fontSize, lineHeight } = getComputedStyle(node);
+                return node.scrollWidth > node.clientWidth ||
+                  parseFloat(fontSize) > parseFloat(lineHeight);
+              }).length,
+          };
+        });
+        grounds.push(state.ground);
+        expect(state, id).toMatchObject({ missing: [], wide: false, cut: 0 });
+        const scheme = await root(page).getAttribute('data-scheme');
+        await button(page, 'App in dark').click();
+        await expect(root(page)).not.toHaveAttribute('data-scheme', scheme!);
+      }
+      expect(grounds[0], `${id} has a dark look of its own`).not.toBe(grounds[1]);
+      await button(page, 'Next theme').click();
     }
-    expect(grounds[0], `${id} has a dark look of its own`).not.toBe(grounds[1]);
-    await button(page, 'Next theme').click();
-  }
-  await expect(root(page)).toHaveAttribute('data-preset', themes[0].id);
-  expect(outside).toEqual([]);
-});
+    await expect(root(page)).toHaveAttribute('data-preset', themes[0].id);
+    expect(outside).toEqual([]);
+  },
+);

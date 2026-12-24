@@ -186,7 +186,9 @@ export async function checkBuilderPayload(): Promise<Record<BuilderPayload, Payl
   const payload: Record<BuilderPayload, Payload> = {
     builderJavaScript: await add(new Set(), page),
     builderStyles: await payloadBytes(
-      await Promise.all(['create/page.css', PAGE.frontNames, 'create/edit.css', PAGE.morph].map(read)),
+      await Promise.all(
+        ['create/page.css', PAGE.frontNames, 'create/edit.css', PAGE.morph].map(read),
+      ),
     ),
     builderPresets: await payloadBytes([await read('presets.json')]),
     finishedScreen: await payloadBytes([new TextEncoder().encode(finished)]),

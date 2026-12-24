@@ -69,20 +69,24 @@ test('five groups hold every setting, and a search finds each by its name', asyn
       ),
     ).toEqual(ROWS[id].map((row) => row.id));
   }
-  for (const [text, first] of [
-    ['rounded', 'corners'],
-    ['Grey', 'gray'],
-    ['font', 'pair'],
-    ['pie', 'chart-share'],
-    ['modal', 'dialogs'],
-    ['icon set', 'icons'],
-    ['dark mode color', 'primary-dark'],
-    ['wcag', 'contrast'],
-  ]) {
+  for (
+    const [text, first] of [
+      ['rounded', 'corners'],
+      ['Grey', 'gray'],
+      ['font', 'pair'],
+      ['pie', 'chart-share'],
+      ['modal', 'dialogs'],
+      ['icon set', 'icons'],
+      ['dark mode color', 'primary-dark'],
+      ['wcag', 'contrast'],
+    ]
+  ) {
     await find(page).fill(text);
     await expect(page.locator('.row__head').first(), text).toHaveAttribute('data-row', first);
     const count = await page.locator('.row__head').count();
-    await expect(status(page)).toHaveText(count === 1 ? '1 setting found' : `${count} settings found`);
+    await expect(status(page)).toHaveText(
+      count === 1 ? '1 setting found' : `${count} settings found`,
+    );
     await expect(page.getByRole('group', { name: 'Groups' })).toHaveCount(0);
   }
   await find(page).fill('zzz');
@@ -149,7 +153,9 @@ test('dark mode follows the main color, or takes its own', async ({ page }) => {
   await expect(valueOf(page, 'primary-dark')).toHaveText('#dda0dd');
   const main = app(page).locator('main .ns-btn[data-variant=primary]').first();
   await expect.poll(() => groundOf(main)).toBe(
-    await root(page).getAttribute('data-scheme') === 'dark' ? 'rgb(221, 160, 221)' : 'rgb(11, 95, 255)',
+    await root(page).getAttribute('data-scheme') === 'dark'
+      ? 'rgb(221, 160, 221)'
+      : 'rgb(11, 95, 255)',
   );
   await row(page, 'primary-dark').getByRole('button', { name: 'Back to the theme' }).click();
   await expectCode(page, 'ns2_studio-utility.primary-0b5fff');
@@ -352,17 +358,20 @@ test('the sidebar, the top bar and errors take the colors of their pictures', as
   }
 });
 
-test('the first visit decides the app until somebody chooses light or dark', async ({ page }, info) => {
-  const other = info.project.use.colorScheme === 'dark' ? 'light' : 'dark';
-  await openBuilder(page, '?preset=ns2_studio-cloud');
-  await pick(page, 'scheme', other);
-  await expectCode(page, `ns2_studio-cloud.scheme-${other}`);
-  await expect(root(page)).toHaveAttribute('data-scheme', other);
-  await expect(valueOf(page, 'scheme')).toHaveText(other === 'dark' ? 'Dark' : 'Light');
-  await button(page, 'App in dark').click();
-  await expect(root(page)).toHaveAttribute('data-scheme', info.project.use.colorScheme!);
-  await expectCode(page, `ns2_studio-cloud.scheme-${other}`);
-});
+test(
+  'the first visit decides the app until somebody chooses light or dark',
+  async ({ page }, info) => {
+    const other = info.project.use.colorScheme === 'dark' ? 'light' : 'dark';
+    await openBuilder(page, '?preset=ns2_studio-cloud');
+    await pick(page, 'scheme', other);
+    await expectCode(page, `ns2_studio-cloud.scheme-${other}`);
+    await expect(root(page)).toHaveAttribute('data-scheme', other);
+    await expect(valueOf(page, 'scheme')).toHaveText(other === 'dark' ? 'Dark' : 'Light');
+    await button(page, 'App in dark').click();
+    await expect(root(page)).toHaveAttribute('data-scheme', info.project.use.colorScheme!);
+    await expectCode(page, `ns2_studio-cloud.scheme-${other}`);
+  },
+);
 
 /** The family of an element in the app, and whether a loaded file has its weight. */
 const fontOf = (page: Page, selector: string) =>
@@ -380,7 +389,10 @@ const fontOf = (page: Page, selector: string) =>
 
 test('a pair of fonts, one other font, and back to the theme', async ({ page }) => {
   const names: string[] = [];
-  page.on('request', (request) => request.url().endsWith('/catalog/names.css') && names.push(request.url()));
+  page.on(
+    'request',
+    (request) => request.url().endsWith('/catalog/names.css') && names.push(request.url()),
+  );
   await openBuilder(page, '?preset=ns2_studio-cloud');
   expect(names, 'the samples of the names load with the choices').toEqual([]);
   await openRow(page, 'pair');
@@ -417,7 +429,9 @@ test('a font with one weight, and a font that the server refuses', async ({ page
   await openRow(page, 'heading');
   await row(page, 'heading').locator('input[value=instrument-serif]').locator('xpath=..').click();
   await expectCode(page, 'ns2_studio-cloud.heading-instrument-serif');
-  await expect.poll(async () => (await fontOf(page, 'h1')).startsWith('Instrument Serif')).toBe(true);
+  await expect.poll(async () => (await fontOf(page, 'h1')).startsWith('Instrument Serif')).toBe(
+    true,
+  );
   // The text keeps the font of the theme with all its weights.
   await expect.poll(() => fontOf(page, 'main .ns-btn')).toBe('Figtree loaded');
   await page.route('**/catalog/fredoka.css', (route) => route.abort());
@@ -517,7 +531,10 @@ test('the names of rows and values have room on a small phone', async ({ page })
 });
 
 test('a choice keeps the screen and the place of the app', async ({ page }) => {
-  test.skip(isPhone(page), 'The list of a phone moves the app, so that its main button is in sight.');
+  test.skip(
+    isPhone(page),
+    'The list of a phone moves the app, so that its main button is in sight.',
+  );
   await openBuilder(page);
   await openScreen(page, 'Orders');
   await expect(root(page)).toHaveAttribute('data-preview-ready', 'orders');
