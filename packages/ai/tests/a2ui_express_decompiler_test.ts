@@ -17,6 +17,7 @@ import {
   ExpressCatalogError,
   ExpressValidationError,
 } from '../src/a2ui/express/mod.ts';
+import { withAbsentKeys } from './fixtures/a2ui_hostile_input.ts';
 
 const OPS = 'https://acme.example/ops';
 const OPS_CATALOG: A2uiCatalogDefinition = {
@@ -187,6 +188,7 @@ for (const [name, messages] of Object.entries(ROUND_TRIPS)) {
     const usesOps = JSON.stringify(messages).includes(OPS);
     const catalogs = usesOps ? CATALOGS : [BASIC_CATALOG_DEFINITION];
     assertEquals(sameEffect(messages, catalogs), messages);
+    assertEquals(sameEffect(withAbsentKeys(messages), catalogs), messages);
     // The source is safe inside the tags of a response.
     const format = createExpressInferenceFormat(catalogs);
     const source = format.decompile!(messages);

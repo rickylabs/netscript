@@ -13,7 +13,7 @@ import type { AgentToRendererMessage } from '../../domain/messages.ts';
 import type { A2uiCatalogDefinition } from '../../domain/types.ts';
 import {
   assertWithinLimits,
-  assertWritable,
+  toWritableMessages,
 } from '../../inference/application/decompile-checks.ts';
 import { stripMarkdownFences } from '../../inference/application/markdown-fences.ts';
 import { type A2uiInferenceFormat, stripBlockTags } from '../../inference/domain/format.ts';
@@ -98,8 +98,7 @@ function writeDirectJson(
   indent?: number,
 ): string {
   const reject = (subject: string) => unrepresentable(subject, 'Direct JSON');
-  assertWritable(messages, reject);
-  const source = JSON.stringify(messages, null, indent);
+  const source = JSON.stringify(toWritableMessages(messages, reject), null, indent);
   assertWithinLimits(() => compileDirectJson(source, catalogs), LIMIT_CODES, reject);
   return source;
 }

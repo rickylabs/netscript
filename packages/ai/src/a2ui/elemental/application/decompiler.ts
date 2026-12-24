@@ -10,7 +10,7 @@ import { isRecord } from '../../domain/schema/guards.ts';
 import type { A2uiCatalogDefinition, A2uiComponentNode } from '../../domain/types.ts';
 import {
   assertWithinLimits,
-  assertWritable,
+  toWritableMessages,
 } from '../../inference/application/decompile-checks.ts';
 import { invalid, unrepresentable } from '../domain/errors.ts';
 import { CALL_TAG, DELETE_TAG, TAG_PREFIX, toCamel, toKebab } from '../domain/names.ts';
@@ -99,7 +99,7 @@ function groupMessages(messages: readonly AgentToRendererMessage[]): readonly Bl
       const { surfaceId, components } = message.updateComponents;
       if (components.length > 0) openUpdate(surfaceId, components);
     } else if ('updateDataModel' in message) {
-      const { surfaceId, path = '/', value = null } = message.updateDataModel;
+      const { surfaceId, path = '/', value } = message.updateDataModel;
       const last = blocks.at(-1);
       const block = last?.kind === 'surface' && last.surfaceId === surfaceId
         ? last
@@ -394,10 +394,10 @@ export function decompileToElemental(
   catalogs: readonly A2uiCatalogDefinition[] = [BASIC_CATALOG_DEFINITION],
   options: CompileElementalOptions = {},
 ): string {
-  assertWritable(messages, unrepresentable);
+  const writable = toWritableMessages(messages, unrepresentable);
   const index = indexCatalogs(catalogs, options.defaultCatalogId);
   let calls = 0;
-  const source = groupMessages(messages).flatMap((block): readonly string[] => {
+  const source = groupMessages(writable).flatMap((block): readonly string[] => {
     switch (block.kind) {
       case 'surface':
         return writeSurface(block, index);

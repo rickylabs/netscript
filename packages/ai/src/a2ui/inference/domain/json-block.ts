@@ -82,9 +82,10 @@ export function parseJsonBlock(source: string): JsonBlockResult {
 }
 
 /**
- * Names the first value that `JSON.stringify` drops, turns into `null` or cannot write.
+ * Names the first value that `JSON.stringify` drops, replaces by another one or cannot write.
  *
- * A key without a value counts as absent. The value may not contain itself.
+ * A key without a value counts as absent, and an object of a class counts by its own fields, as it
+ * does in the surface store. The value may not contain itself.
  */
 export function findNonJson(value: unknown): string | undefined {
   if (value === null || typeof value === 'string' || typeof value === 'boolean') return undefined;
@@ -92,10 +93,11 @@ export function findNonJson(value: unknown): string | undefined {
     return Number.isFinite(value) ? undefined : `The number ${value}`;
   }
   if (typeof value !== 'object') return `A value of type "${typeof value}"`;
+  if (typeof (value as Readonly<Record<string, unknown>>).toJSON === 'function') {
+    return 'An object with a "toJSON" method';
+  }
   if (Array.isArray(value)) return findFirstNonJson(value);
-  const isMap = Object.prototype.toString.call(value) === '[object Object]' &&
-    typeof (value as Readonly<Record<string, unknown>>).toJSON !== 'function';
-  return isMap
+  return Object.prototype.toString.call(value) === '[object Object]'
     ? findFirstNonJson(Object.values(value).filter((entry) => entry !== undefined))
     : 'An object that is not a plain map';
 }
@@ -107,4 +109,15 @@ function findFirstNonJson(values: readonly unknown[]): string | undefined {
     if (found !== undefined) return found;
   }
   return undefined;
+}
+
+/** Copies a value that {@link findNonJson} accepts without the keys that have no value. */
+export function withoutAbsentKeys(value: unknown): unknown {
+  if (value === null || typeof value !== 'object') return value;
+  if (Array.isArray(value)) return value.map(withoutAbsentKeys);
+  return Object.fromEntries(
+    Object.entries(value).flatMap(([key, entry]) =>
+      entry === undefined ? [] : [[key, withoutAbsentKeys(entry)]]
+    ),
+  );
 }

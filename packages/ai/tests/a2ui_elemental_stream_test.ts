@@ -17,7 +17,7 @@ Deno.test('closing tags inside a value or a comment cost no more than other text
   assertLinearTime(format, (tags) => `<body><!--${tags}--><ui-text id="root" text="a" /></body>`);
 });
 
-Deno.test('Elemental writes only what it can read', () => assertWritesOnlyItsLimits(format));
+Deno.test('Elemental writes only what it can read', () => assertWritesOnlyItsLimits(format, 64));
 
 const BLOCK = `<body id="s">
   <!-- a comment with </a2ui> and "one quote -->

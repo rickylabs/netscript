@@ -118,7 +118,7 @@ export function groupMessages(
         !scope.components.some(({ id }) => ids.has(id)));
       for (const component of components) target.components.push(component);
     } else if ('updateDataModel' in message) {
-      const { surfaceId, path = '/', value = null } = message.updateDataModel;
+      const { surfaceId, path = '/', value } = message.updateDataModel;
       const pointer = path.startsWith('/') ? path : `/${path}`;
       const { isCreate, data } = scopeOf(surfaceId, () => true);
       // A new surface takes the result only, and a write to the root replaces what came before.

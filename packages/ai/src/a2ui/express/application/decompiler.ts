@@ -15,7 +15,7 @@ import {
 } from '../../domain/types.ts';
 import {
   assertWithinLimits,
-  assertWritable,
+  toWritableMessages,
 } from '../../inference/application/decompile-checks.ts';
 import { ExpressCatalogError, ExpressValidationError } from '../domain/errors.ts';
 import {
@@ -302,9 +302,9 @@ export function decompileToExpress(
   catalogs: readonly A2uiCatalogDefinition[] = [BASIC_CATALOG_DEFINITION],
   options: CompileExpressOptions = {},
 ): string {
-  assertWritable(messages, unrepresentable);
+  const writable = toWritableMessages(messages, unrepresentable);
   const index = buildExpressCatalogIndex(catalogs, options.defaultCatalogId);
-  const blocks = groupMessages(messages);
+  const blocks = groupMessages(writable);
   const catalogOf = (block: DecompileBlock | undefined): string =>
     (block?.kind === 'surface' ? block.catalogId : undefined) ?? index.defaultCatalogId;
   // A call before the first surface() line belongs to the scope of that line.

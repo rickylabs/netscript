@@ -14,6 +14,7 @@ import {
   createElementalInferenceFormat,
   decompileToElemental,
 } from '../src/a2ui/elemental/mod.ts';
+import { withAbsentKeys } from './fixtures/a2ui_hostile_input.ts';
 
 const OPS = 'https://acme.example/ops';
 const CHILD = { type: 'string', kind: 'child', allowBinding: false };
@@ -268,6 +269,7 @@ for (const [name, messages] of Object.entries(ROUND_TRIPS)) {
     const source = decompileToElemental(messages);
     assertEquals(compileElemental(source), messages, source);
     assertEquals(decompileToElemental(compileElemental(source)), source);
+    assertEquals(decompileToElemental(withAbsentKeys(messages)), source);
   });
 }
 
@@ -342,6 +344,7 @@ for (const [name, messages] of Object.entries(TWO_CATALOGS)) {
   Deno.test(`round trip with two catalogs: ${name}`, () => {
     const source = decompileToElemental(messages, CATALOGS);
     assertEquals(sorted(compileElemental(source, CATALOGS)), sorted(messages), source);
+    assertEquals(decompileToElemental(withAbsentKeys(messages), CATALOGS), source);
   });
 }
 

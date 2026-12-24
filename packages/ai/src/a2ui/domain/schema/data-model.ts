@@ -10,13 +10,20 @@
 import { parseJsonPointer } from '../json-pointer.ts';
 import { isDeeperThan, isPrototypeKey, isRecord, MAX_DATA_DEPTH } from './guards.ts';
 
+/** The data model would nest deeper than {@link MAX_DATA_DEPTH} levels. */
+export class DataModelDepthError extends Error {
+  constructor() {
+    super(`The data model would nest deeper than ${MAX_DATA_DEPTH} levels.`);
+  }
+}
+
 /**
  * Verify that `value` nests at most {@link MAX_DATA_DEPTH} levels and carries no prototype-pollution
  * key (`__proto__`, `constructor`, `prototype`). `depth` counts the levels that hold the value.
  */
 export function assertSafeDataModelValue(value: unknown, depth = 0): void {
   if (depth > MAX_DATA_DEPTH || isDeeperThan(value, MAX_DATA_DEPTH, depth)) {
-    throw new Error(`The data model would nest deeper than ${MAX_DATA_DEPTH} levels.`);
+    throw new DataModelDepthError();
   }
   assertNoPrototypeKeys(value, new WeakSet());
 }

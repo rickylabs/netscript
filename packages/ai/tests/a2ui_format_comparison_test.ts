@@ -20,6 +20,7 @@ import {
   createExpressInferenceFormat,
 } from '../src/a2ui/express/mod.ts';
 import { openA2uiInferenceStream } from '../src/a2ui/inference/mod.ts';
+import { withAbsentKeys } from './fixtures/a2ui_hostile_input.ts';
 
 const CATALOGS = [BASIC_CATALOG_DEFINITION];
 const bind = (path: string) => ({ '@path': path });
@@ -174,6 +175,7 @@ for (const screen of Object.keys(BLOCKS)) {
     for (const name of NAMES) {
       const format = FORMATS[name];
       const source = format.decompile!(messages);
+      assertEquals(format.decompile!(withAbsentKeys(messages)), source, name);
       assertEquals(surfaces(format.compile(source)), expected, `${name}\n${source}`);
 
       const stream = openA2uiInferenceStream({ format });

@@ -15,7 +15,11 @@ import {
   defineA2uiInferenceFormat,
   openA2uiInferenceStream,
 } from '../src/a2ui/inference/mod.ts';
-import { assertLinearTime, assertWritesOnlyItsLimits } from './fixtures/a2ui_hostile_input.ts';
+import {
+  asMessages,
+  assertLinearTime,
+  assertWritesOnlyItsLimits,
+} from './fixtures/a2ui_hostile_input.ts';
 
 const CATALOGS = [BASIC_CATALOG_DEFINITION];
 const greeting = (text: string, surfaceId = 'line'): AgentToRendererMessage => ({
@@ -190,7 +194,12 @@ Deno.test('closing tags inside a text cost no more than other text', () => {
 
 Deno.test('Express and Direct JSON write only what they can read', () => {
   assertWritesOnlyItsLimits(express.createExpressInferenceFormat(CATALOGS));
-  assertWritesOnlyItsLimits(express.createDirectJsonInferenceFormat(CATALOGS));
+  const json = express.createDirectJsonInferenceFormat(CATALOGS);
+  assertWritesOnlyItsLimits(json);
+  // An agent function that returns nothing answers with `null`.
+  const answer = (value: unknown) =>
+    asMessages({ version: '1.0', agentFunctionResponse: { functionCallId: 'c', value } });
+  assertEquals(json.compile(json.decompile!(answer(undefined))), answer(null));
 });
 
 Deno.test('a response that stops anywhere inside a block emits nothing of it', () => {

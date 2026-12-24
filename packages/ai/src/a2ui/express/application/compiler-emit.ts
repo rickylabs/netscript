@@ -5,7 +5,7 @@
  */
 
 import type { AgentToRendererMessage } from '../../domain/messages.ts';
-import { writeToDataModel } from '../../domain/schema/data-model.ts';
+import { DataModelDepthError, writeToDataModel } from '../../domain/schema/data-model.ts';
 import { isRecord } from '../../domain/schema/guards.ts';
 import { A2UI_PROTOCOL_VERSION } from '../../domain/types.ts';
 import type { ExpressCallArgNode, ExpressCallNode } from '../domain/ast.ts';
@@ -100,9 +100,12 @@ function buildDataModel(
     try {
       dataModel = writeToDataModel(dataModel ?? {}, path, value, { owned });
     } catch (cause) {
+      const code = cause instanceof DataModelDepthError
+        ? 'A2UI_TOO_DEEP'
+        : 'A2UI_EXPRESS_INVALID_DATA_PATH';
       throw new ExpressValidationError(
         cause instanceof Error ? cause.message : 'Invalid data model write.',
-        { code: 'A2UI_EXPRESS_INVALID_DATA_PATH', ...span },
+        { code, ...span },
       );
     }
   }

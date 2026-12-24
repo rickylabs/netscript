@@ -79,6 +79,25 @@ export function assertNamesThePlace(
   }
 }
 
+/** Adds a key without a value to every map, which has no meaning in JSON. */
+export function withAbsentKeys<T>(value: T): T {
+  if (value === null || typeof value !== 'object') return value;
+  const result: unknown = Array.isArray(value) ? value.map(withAbsentKeys) : Object.fromEntries([
+    ['absent', undefined],
+    ...Object.entries(value).map(([key, entry]) => [key, withAbsentKeys(entry)]),
+  ]);
+  return result as T;
+}
+
+/** An object of a class, with a field that JSON shows and one that it does not. */
+class Person {
+  readonly name = 'Ada';
+  readonly #age = 36;
+  get age(): number {
+    return this.#age;
+  }
+}
+
 /** Values that `JSON.stringify` drops, turns into another one, or cannot write. */
 const NON_JSON: Readonly<Record<string, unknown>> = {
   'NaN': NaN,
@@ -91,13 +110,18 @@ const NON_JSON: Readonly<Record<string, unknown>> = {
   'a date': new Date(0),
   'a map of the language': new Map([['a', 1]]),
   'an object with toJSON': { toJSON: () => 'a' },
+  'a list with toJSON': Object.assign([1], { toJSON: () => 'a' }),
 };
 
-/** Checks that a format says what it cannot write, for a decompiled source and a prompt example. */
-export function assertWritesOnlyItsLimits(format: A2uiInferenceFormat): void {
+/**
+ * Checks that a format says what it cannot write, for a decompiled source and a prompt example.
+ *
+ * @param levels How deep the format can nest the data of a new surface.
+ */
+export function assertWritesOnlyItsLimits(format: A2uiInferenceFormat, levels = 100): void {
   const update = (value: unknown, path = '/a') =>
     asMessages({ version: '1.0', updateDataModel: { surfaceId: 's', path, value } });
-  const deep = (levels: number) => nest(levels, (inner) => ({ a: inner }));
+  const deep = (count: number) => nest(count, (inner) => ({ a: inner }));
   const create = (dataModel: unknown) =>
     asMessages({
       version: '1.0',
@@ -115,6 +139,9 @@ export function assertWritesOnlyItsLimits(format: A2uiInferenceFormat): void {
     ),
     ['data of 100 levels below a path', update(deep(100))],
     ['a path of 101 levels', update(1, '/a'.repeat(101))],
+    ...[levels + 1, 101, 103, 106, 110].map((count) =>
+      [`a new surface with data of ${count} levels`, create(deep(count))] as const
+    ),
   ];
   for (const [name, messages] of rejected) {
     for (
@@ -128,10 +155,23 @@ export function assertWritesOnlyItsLimits(format: A2uiInferenceFormat): void {
     }
   }
   // A key without a value is the same as no key, and data may hold the keys of a binding.
-  const same = (messages: readonly AgentToRendererMessage[]) =>
-    assertEquals(format.compile(format.decompile!(messages)), messages);
-  assertEquals(format.compile(format.decompile!(update({ b: undefined }))), update({}));
+  const reads = (
+    messages: readonly AgentToRendererMessage[],
+    expected: readonly AgentToRendererMessage[],
+  ) => assertEquals(format.compile(format.decompile!(messages)), expected);
+  const same = (messages: readonly AgentToRendererMessage[]) => {
+    reads(messages, messages);
+    reads(withAbsentKeys(messages), messages);
+  };
+  for (const [data, expected] of [[{ b: undefined }, {}], [new Person(), { name: 'Ada' }]]) {
+    reads(update(data), update(expected));
+    reads(create(data), create(expected));
+  }
+  // A write without a value deletes, as `null` does.
+  reads(update(undefined), update(null));
+  reads(update(undefined, '/'), update(null, '/'));
   same(update(deep(50)));
+  same(create(deep(levels)));
   for (const data of [{ '@path': '/x' }, { '@call': 'now' }]) {
     same(create(data));
     same(update(data, '/'));

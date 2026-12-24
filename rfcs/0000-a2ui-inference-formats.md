@@ -368,10 +368,11 @@ The compiler changes where it disagrees with the A2UI v1.0 schema or the upstrea
 - `decompileToExpress` throws for messages that go past one of these limits, because no source could
   give them back. The other decompilers do the same with the limits of their format. All of them
   throw for a value that JSON does not have, such as `NaN` or a `Date`, and so do the examples of a
-  prompt. `JSON.stringify` would write `null` for the number, and that deletes the value.
-  `decompileToExpress` also throws for a property or an argument whose name has another meaning in
-  Express, such as an undeclared property `extensions`. Such a source would compile to another
-  surface.
+  prompt. `JSON.stringify` would write `null` for the number, and that deletes the value. A key with
+  the value `undefined` counts as left out, an update with that value deletes as `null` does, and an
+  object of a class counts by its own fields. `decompileToExpress` also throws for a property or an
+  argument whose name has another meaning in Express, such as an undeclared property `extensions`.
+  Such a source would compile to another surface.
 - These are errors now: an empty block, a value outside an enum, a property or argument given twice,
   a root data value that is not a map, and a standalone call that the agent may not make.
 

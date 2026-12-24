@@ -11,6 +11,7 @@ import {
   decompileToExpress,
   ExpressValidationError,
 } from '../src/a2ui/express/mod.ts';
+import { withAbsentKeys } from './fixtures/a2ui_hostile_input.ts';
 
 const ACME = 'https://acme.example/reserved';
 const CATALOG: A2uiCatalogDefinition = {
@@ -97,6 +98,7 @@ for (const [name, [messages, written]] of Object.entries(SOURCES)) {
   Deno.test(`round trip of a check: ${name}`, () => {
     const source = decompileToExpress(messages, CATALOGS);
     assertEquals(source, `surface("s")\nroot = Field("a", ${written})`);
+    assertEquals(decompileToExpress(withAbsentKeys(messages), CATALOGS), source);
     assertEquals(compileExpress(source, CATALOGS), messages);
   });
 }

@@ -265,12 +265,24 @@ Deno.test('messages of a screen can be written as a block again', () => {
   assertEquals(codeOf(() => format.decompile!(late)), 'UNREPRESENTABLE');
   const foreign = [{ version: '1.0' as const, createSurface: { surfaceId: 'x' } }];
   assertEquals(codeOf(() => format.decompile!(foreign)), 'UNREPRESENTABLE');
+  // An update without a value empties its slot, as `null` does.
+  const emptied = block({
+    screen: 'order-status',
+    surfaceId: 'a',
+    slots: { eta: null },
+    update: true,
+  });
+  const update = { surfaceId: 'a', path: '/eta', value: undefined };
+  assertEquals(
+    format.compile(format.decompile!([...first, { version: '1.0', updateDataModel: update }])),
+    [...first, ...emptied],
+  );
   // A block that says the same does not exist, so none is written.
   for (
     const change of [
       { path: 'eta', value: 'Friday' },
       { path: '/eta', value: 5 },
-      { path: '/eta', value: undefined },
+      { path: '/number', value: undefined },
       { path: '/eta/day', value: 'Friday' },
       { path: '/number', value: null },
       { value: { number: '2' } },
@@ -283,6 +295,25 @@ Deno.test('messages of a screen can be written as a block again', () => {
       JSON.stringify(change),
     );
   }
+});
+
+Deno.test('a property that a layout leaves without a value is no property', () => {
+  const note = defineA2uiScreen({
+    id: 'note',
+    description: 'A note that can be quiet.',
+    slots: { text: { type: 'text', required: true }, isQuiet: { type: 'boolean' } },
+    components: ({ isQuiet }): readonly A2uiComponentNode[] => [{
+      id: 'root',
+      component: 'Text',
+      text: { '@path': '/text' },
+      variant: isQuiet ? 'caption' : undefined,
+    }],
+  });
+  const notes = createDecisionInferenceFormat({ screens: [note] })(BASIC);
+  const source = JSON.stringify({ screen: 'note', surfaceId: 'n', slots: { text: 'a' } });
+  const messages = notes.compile(source);
+  assertEquals(notes.decompile!(messages), source);
+  assertEquals(notes.decompile!(JSON.parse(JSON.stringify(messages))), source);
 });
 
 Deno.test('a value without a JSON form fits no slot', () => {

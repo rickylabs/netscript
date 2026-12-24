@@ -7,7 +7,9 @@
 import type { AgentToRendererMessage } from '../../domain/messages.ts';
 import { isRecord } from '../../domain/schema/guards.ts';
 import { A2UI_PROTOCOL_VERSION as version } from '../../domain/types.ts';
+import { toWritableMessages } from '../../inference/application/decompile-checks.ts';
 import { A2uiInferenceError } from '../../inference/domain/errors.ts';
+import { withoutAbsentKeys } from '../../inference/domain/json-block.ts';
 import type { A2uiScreen } from '../domain/screen.ts';
 import { readSlotValue, type SlotData } from '../domain/slots.ts';
 
@@ -174,7 +176,8 @@ function produces(
   write: () => readonly AgentToRendererMessage[],
 ): boolean {
   try {
-    return isSame(write(), [message]);
+    // A layout may leave a property without a value, and the message has no such key.
+    return isSame(withoutAbsentKeys(write()), [message]);
   } catch {
     // The values belong to another screen, or to none.
     return false;
@@ -206,8 +209,12 @@ export function decompileScreens(
   if (messages.length > MAX_ENTRIES) {
     throw rejected('UNREPRESENTABLE', `A block has at most ${MAX_ENTRIES} entries.`);
   }
+  const writable = toWritableMessages(
+    messages,
+    (subject) => rejected('UNREPRESENTABLE', `${subject} has no form in a block.`),
+  );
   const shown = new Map<string, A2uiScreen>();
-  return messages.map((message) => {
+  return writable.map((message) => {
     if ('deleteSurface' in message) {
       const { surfaceId } = message.deleteSurface;
       shown.delete(surfaceId);
