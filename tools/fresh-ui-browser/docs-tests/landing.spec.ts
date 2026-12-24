@@ -118,14 +118,15 @@ test('the header leads to a chapter and names it', async ({ page }) => {
 test('the header and the footer lead to the documentation', async ({ page }) => {
   const hub = page.getByRole('heading', { level: 1, name: 'NetScript Documentation' });
   await page.goto('');
+  const docs = page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Docs' });
   if (isPhone(page)) await page.getByRole('button', { name: 'Menu' }).click();
-  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Docs' }).click();
+  await docs.click();
   await expect(hub).toBeVisible();
 
   await page.goto('');
   const footer = page.locator('.foot');
   const title = footer.getByRole('link', { name: 'Documentation' });
-  // The three titles stand on one line, and the one that is a link is large enough for a finger.
+  // The three titles stand on one line, and the first link of the group takes no press of the title.
   const lines = await footer.locator('b').evaluateAll((titles) =>
     titles.map((title) => {
       const text = document.createRange();
@@ -135,7 +136,13 @@ test('the header and the footer lead to the documentation', async ({ page }) => 
     })
   );
   expect(new Set(lines).size).toBe(1);
-  expect((await title.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await title.scrollIntoViewIfNeeded();
+  const pressed = await title.evaluate((link) => {
+    const { left, top, height } = link.getBoundingClientRect();
+    const rows = Array.from({ length: Math.round(height) }, (_, row) => top + row + .5);
+    return rows.filter((y) => document.elementFromPoint(left + 8, y) === link).length;
+  });
+  expect(pressed).toBeGreaterThanOrEqual(44);
   await title.click();
   await expect(hub).toBeVisible();
 });
