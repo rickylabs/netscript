@@ -1,6 +1,7 @@
 import { Icon } from '@netscript/fresh-ui/primitives';
 import type { VNode } from 'preact';
 import type { ManifestLane } from '../../../tools/docs-site/manifest/contract.ts';
+import { HUB_PATH } from '../content/hub-model.ts';
 import type { Site } from '../site.ts';
 import { Channels } from './channels.tsx';
 import { Contents } from './contents.tsx';
@@ -19,20 +20,22 @@ interface HeaderProps {
 }
 
 function Lanes({ site, lane, path, url, isMenu }: HeaderProps & { isMenu?: boolean }): VNode {
-  const pages = [['Explore', '/explore/'], ['Benchmarks', '/benchmarks/']];
+  const own = (name: string, to: string) => (
+    <a href={url(to)} aria-current={path === to ? 'page' : undefined}>{name}</a>
+  );
   return (
     <nav
       class={isMenu ? 'docs-lanes docs-lanes--menu' : 'docs-lanes'}
       aria-label={isMenu ? 'Documentation sections' : 'Documentation lanes'}
     >
+      {own('Docs', HUB_PATH)}
       {site.navigation.navLanes.map((entry) => (
         <a key={entry.id} href={url(entry.href)} aria-current={lane === entry ? 'true' : undefined}>
           {entry.label}
         </a>
       ))}
-      {pages.map(([name, to]) => (
-        <a key={to} href={url(to)} aria-current={path === to ? 'page' : undefined}>{name}</a>
-      ))}
+      {own('Explore', '/explore/')}
+      {own('Benchmarks', '/benchmarks/')}
     </nav>
   );
 }
@@ -43,7 +46,7 @@ export function Header(props: HeaderProps): VNode {
   return (
     <header class='docs-bar'>
       <div class='docs-wrap'>
-        <a class='docs-brand' href={url('/')} aria-label='NetScript documentation'>
+        <a class='docs-brand' href={url('/')} aria-label='NetScript home'>
           <Logo />
         </a>
         {hasSections && (

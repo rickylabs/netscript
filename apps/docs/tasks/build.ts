@@ -53,10 +53,18 @@ for (const path of files) {
   await Deno.mkdir(dirname(dest), { recursive: true });
   await Deno.copyFile(join(root, path), dest);
 }
-const keys = [...site.pages.map((p) => p.logicalUrl.slice(1, -1)), 'explore', 'benchmarks'];
+const keys = [
+  ...site.pages.map((p) => p.logicalUrl.slice(1, -1)),
+  'docs',
+  'explore',
+  'benchmarks',
+];
 if (new Set(keys).size !== keys.length) throw new Error('Duplicate Fresh route');
 const withoutSharedCharts = await chartAssets(DIST_DIR, site.baseUrl, benchmarkCharts());
 await savePages(keys);
+// The words of the hub come from the site that `assembleSite()` has just written.
+const { hubMarkdown } = await import('../content/hub.ts');
+await Deno.writeTextFile(join(DIST_DIR, 'docs/index.md'), hubMarkdown());
 await Deno.mkdir(join(DIST_DIR, 'benchmarks'), { recursive: true });
 await Deno.copyFile(
   join(APP_ROOT, 'content/benchmark-edition1.json'),

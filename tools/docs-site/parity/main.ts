@@ -54,7 +54,7 @@ try {
   const weights = report.payload = JSON.parse(await Deno.readTextFile(payload));
   const comparison = report.comparison = await compare(baseline, fresh);
   if (comparison.differences.length) throw new Error('Output comparison failed');
-  if (Object.keys(weights.weights).length !== comparison.baseline.articles.length + 2) {
+  if (Object.keys(weights.weights).length !== comparison.baseline.articles.length + 3) {
     throw new Error('Missing payload measurements');
   }
   const receipt = report.provenance = await provenance(fresh, commit, 'next', NEXT);
