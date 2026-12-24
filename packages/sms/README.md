@@ -4,7 +4,7 @@
 [![CI](https://github.com/rickylabs/netscript/actions/workflows/ci.yml/badge.svg)](https://github.com/rickylabs/netscript/actions/workflows/ci.yml)
 [![Docs](https://img.shields.io/badge/docs-rickylabs.github.io-blue)](https://rickylabs.github.io/netscript/)
 
-**Standalone, provider-neutral transactional SMS transport for NetScript (RFC 0021): GSM-7/UCS-2
+**Standalone, provider-neutral transactional SMS transport for NetScript: GSM-7/UCS-2
 segment guards, WebOTP formatting, Bird Platform API v1, Twilio REST, signed delivery/STOP webhooks,
 and layered conformance testing.**
 

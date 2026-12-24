@@ -7,7 +7,7 @@ templateEngine: [vento, md]
 
 # Durable workflows
 
-This section covers work that must outlive a request and a process. A
+Some work must outlive a request and a process. A
 [saga](/durable-workflows/sagas/) carries multi-step state across crashes, a
 [trigger](/durable-workflows/triggers/) turns inbound events into durable work, and a
 [stream](/durable-workflows/streams/) publishes current state to live consumers. Each one is a

@@ -348,11 +348,10 @@ Migration: `KvSagaAppliedKeyStore.activeTtlMs` is deprecated and no longer expir
 markers. Configure `completedRetentionDays` to match the canonical terminal window instead. Markers
 survive open instances and receive their deadline only after terminal state.
 
-Delayed saga messages remain owned by the queue adapter. The queue scheduling port currently has no
-terminal-instance cancellation/expiry contract, so their retention window is not proven by this
-change. Terminal records written before this policy was installed also need a migration/backfill;
-this change assigns deadlines when a terminal state is written. These remaining acceptance items
-keep issue #2109 open.
+The default runner cancels pending scheduled cascades after the origin's terminal deadline. It does
+not cover unscoped schedules or delayed entries held by a native queue provider. A write of a
+terminal state assigns its deadline. For terminal records written before this policy was installed,
+follow [Backfill legacy KV runtime retention](https://github.com/rickylabs/netscript/blob/main/docs/operations/kv-runtime-retention-backfill.md).
 
 ## Instance API state migration
 

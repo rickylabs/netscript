@@ -13,12 +13,12 @@ re-renders when data arrives without a polling loop, refresh button or refetch. 
 the sagas stream, which the sagas plugin updates after each durable saga transition.
 
 {{ comp.learningPath({ steps: [
-  { label: "1 · Scaffold", href: "/tutorials/live-dashboard/01-scaffold/" },
-  { label: "2 · Contract to service", href: "/tutorials/live-dashboard/02-contract-to-service/" },
-  { label: "3 · Cache-first query", href: "/tutorials/live-dashboard/03-sdk-cache-first-query/" },
-  { label: "4 · definePage + island", href: "/tutorials/live-dashboard/04-definePage-QueryIsland/" },
-  { label: "5 · Live stream", href: "/tutorials/live-dashboard/05-live-stream/" },
-  { label: "6 · Deploy", href: "/tutorials/live-dashboard/06-deploy/" }
+  { label: "Scaffold", href: "/tutorials/live-dashboard/01-scaffold/" },
+  { label: "Contract to service", href: "/tutorials/live-dashboard/02-contract-to-service/" },
+  { label: "Cache-first query", href: "/tutorials/live-dashboard/03-sdk-cache-first-query/" },
+  { label: "definePage + island", href: "/tutorials/live-dashboard/04-definePage-QueryIsland/" },
+  { label: "Live stream", href: "/tutorials/live-dashboard/05-live-stream/" },
+  { label: "Deploy", href: "/tutorials/live-dashboard/06-deploy/" }
 ] }) }}
 
 ## What you will build
@@ -284,7 +284,7 @@ deno task check
       with no reload.
 - [ ] `deno task check` is clean.
 
-{{ comp callout { type: "tip", title: "No row after the restart?" } }}
+{{ comp callout { type: "tip", title: "No row after the restart" } }}
 Work down the path in order. <code>ns-sagas list --instances --json</code> shows whether the instance
 exists; if it doesn't, the saga never registered (<code>ns-sagas list --registered --json</code>) or
 the publish failed. If the instance exists but no row arrives, check that the streams runtime is up

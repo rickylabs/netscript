@@ -12,12 +12,12 @@ Create `chat-app/`, a NetScript workspace with a Fresh frontend, the streams run
 sessions live in, and your model key, all running under Aspire.
 
 {{ comp.learningPath({ steps: [
-  { label: "1 · Scaffold", href: "/tutorials/chat/01-scaffold/" },
-  { label: "2 · Durable chat route", href: "/tutorials/chat/02-durable-chat-route/" },
-  { label: "3 · Chat UI", href: "/tutorials/chat/03-chat-ui/" },
-  { label: "4 · Server-side tool call", href: "/tutorials/chat/04-tool-call/" },
-  { label: "5 · MCP tools & widgets", href: "/tutorials/chat/05-mcp/" },
-  { label: "6 · Live streaming", href: "/tutorials/chat/06-live-streaming/" }
+  { label: "Scaffold", href: "/tutorials/chat/01-scaffold/" },
+  { label: "Durable chat route", href: "/tutorials/chat/02-durable-chat-route/" },
+  { label: "Chat UI", href: "/tutorials/chat/03-chat-ui/" },
+  { label: "Server-side tool call", href: "/tutorials/chat/04-tool-call/" },
+  { label: "MCP tools & widgets", href: "/tutorials/chat/05-mcp/" },
+  { label: "Live streaming", href: "/tutorials/chat/06-live-streaming/" }
 ] }) }}
 
 ## What you will build
@@ -86,7 +86,7 @@ A durable chat session is one append-only stream, addressed through the streams 
 netscript plugin install stream --name streams --samples
 ```
 
-{{ comp callout { type: "note", title: "Why streams, for a chat app?" } }}
+{{ comp callout { type: "note", title: "A chat session is a durable stream" } }}
 <code>@netscript/fresh/ai</code> does not implement its own transport. It addresses each chat session as one durable stream under the <code>@netscript/plugin-streams-core</code> seam, the same seam <code>@netscript/fresh/streams</code> uses for live tables. Without a <code>streams</code> runtime the session log has nowhere to live, and <code>resolveChatSnapshot</code> and the connection have nothing to read.
 {{ /comp }}
 
@@ -140,7 +140,7 @@ Leave `aspire start` running in this terminal. It is your control plane for the 
 - [ ] `aspire start` is up; the dashboard at the URL Aspire prints lists the streams runtime and the Fresh app.
 - [ ] `deno task check` is clean.
 
-{{ comp callout { type: "tip", title: "If something is not green" } }}
+{{ comp callout { type: "tip", title: "If a check is not green" } }}
 Three checks cover most first-run problems: (1) is <code>aspire start</code> still up, with the streams runtime healthy in the <a href="/explanation/aspire/">dashboard</a>? (2) is Docker running (<code>docker info</code>)? (3) did you <code>cd aspire</code> before <code>aspire start</code>, so it found <code>apphost.mts</code>?
 {{ /comp }}
 

@@ -7,18 +7,16 @@ order: 2
 
 # Runtime configuration
 
-This page explains NetScript's two configuration layers, shows how to load each one, and lists the
-types and functions you work with.
-
-NetScript splits configuration into a **typed project config** that you author once in
+NetScript splits configuration into two layers: a **typed project config** that you author once in
 `netscript.config.ts` and load at startup (`@netscript/config`), and a **hot-reloadable runtime
 override layer** that operators roll out without redeploying (`@netscript/runtime-config`).
+
 Defaults come from the schema, values from the config file and the environment, and last-mile
 operational overrides apply at runtime.
 
 {{ comp.diagram({ src: "/assets/diagrams/runtime-config-resolution.svg", alt: "Two configuration layers. In @netscript/config, environment values reach the config file through resolveEnv and getEnv, schema defaults fill omitted fields, and loadConfig validates the result at startup. In @netscript/runtime-config, loadRuntimeConfig returns a snapshot of versioned JSON override files, and watchRuntimeConfig reloads it. The app reads both layers.", caption: "Two layers, read separately. The project config is validated at startup, and runtime overrides change without a redeploy." }) }}
 
-## Two layers
+## Project config and runtime overrides {#two-layers}
 
 | | Project config | Runtime overrides |
 | --- | --- | --- |
@@ -81,19 +79,19 @@ You author `NetScriptConfigInput`; `loadConfig` and `initConfig` return the full
 `NetScriptConfig`. These are its load-bearing fields:
 
 {{ comp.apiTable({
-  caption: "NetScriptConfig — the validated project config (returned by loadConfig / initConfig / getConfig)",
+  caption: "NetScriptConfig: the validated project config (returned by loadConfig / initConfig / getConfig)",
   rows: [
     { name: "name", type: "string (required)", desc: "Project name." },
     { name: "version", type: "string (required)", desc: "Project version." },
     { name: "paths", type: "PathsConfig (required)", desc: "Workspace path conventions (services, packages, apps, workers, sagas, triggers, plugins, contracts, database, tasks, deploy)." },
-    { name: "databases", type: "DatabasesConfig (required)", desc: "{ active?: provider, config: DatabaseConfig[] } — configured databases and the active selector." },
+    { name: "databases", type: "DatabasesConfig (required)", desc: "{ active?: provider, config: DatabaseConfig[] }: configured databases and the active selector." },
     { name: "plugins", type: "string[] (required)", desc: "Enabled plugin package names or specifiers." },
     { name: "services", type: "Record<string, ServiceConfig>?", desc: "Service configuration by service name." },
     { name: "apps", type: "Record<string, AppConfig>?", desc: "Frontend application configuration by app name." },
     { name: "logging", type: "LoggingConfig?", desc: "{ level, format, timestamps, colors? } logging behavior." },
     { name: "aspire", type: "AspireConfig?", desc: "{ appHost, dashboardPort } Aspire orchestration settings." },
     { name: "sagas / triggers / gateway / sdk / deploy", type: "section objects?", desc: "Optional per-capability config sections." },
-    { name: "runtimeConfig", type: "RuntimeConfigSection?", desc: "Runtime schema/config OUTPUT settings (where generated runtime schema is written) — not the live overrides." }
+    { name: "runtimeConfig", type: "RuntimeConfigSection?", desc: "Runtime schema/config OUTPUT settings (where generated runtime schema is written), not the live overrides." }
   ]
 }) }}
 
@@ -101,7 +99,7 @@ You author `NetScriptConfigInput`; `loadConfig` and `initConfig` return the full
 array loaded from one topic directory:
 
 {{ comp.apiTable({
-  caption: "RuntimeConfig — the hot-reloadable override snapshot (returned by loadRuntimeConfig)",
+  caption: "RuntimeConfig: the hot-reloadable override snapshot (returned by loadRuntimeConfig)",
   rows: [
     { name: "jobs", type: "JobOverride[]", desc: "Job overrides from runtime/jobs/*.json (enabled, schedule, timeout, maxRetries, timezone, concurrency)." },
     { name: "sagas", type: "SagaOverride[]", desc: "Saga overrides from runtime/sagas/*.json (enabled, timeout, maxRetries, compensationTimeout)." },
@@ -145,7 +143,7 @@ const env = resolveEnv({
 ```
 
 {{ comp.apiTable({
-  caption: "@netscript/config — primary functions",
+  caption: "@netscript/config: primary functions",
   rows: [
     { kind: "function", name: "defineConfig(input)", type: "(NetScriptConfigInput) => NetScriptConfig", desc: "Type-safe, validated config definition for netscript.config.ts. The 80% path." },
     { kind: "function", name: "defineConfigAsync(fn)", type: "((env: ConfigEnv) => …) => () => Promise<NetScriptConfig>", desc: "Async/env-aware config when the shape depends on { mode, command }." },
@@ -161,7 +159,7 @@ const env = resolveEnv({
 }) }}
 
 {{ comp.apiTable({
-  caption: "@netscript/runtime-config — primary functions",
+  caption: "@netscript/runtime-config: primary functions",
   rows: [
     { kind: "function", name: "loadRuntimeConfig()", type: "() => Promise<RuntimeConfig>", desc: "Load overrides from the runtime dir via the 'current' pointer; empty defaults when files are missing." },
     { kind: "function", name: "watchRuntimeConfig(onChange, opts?)", type: "(cb, { signal?, prefix? }) => void", desc: "Watch the runtime config files and invoke onChange after debounced reloads." },

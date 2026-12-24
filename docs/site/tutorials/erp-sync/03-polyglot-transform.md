@@ -14,11 +14,11 @@ is wrong by a factor of 100. The builder defines a standalone script spawned as 
 result captured. `deno` is the only task runtime NetScript sandboxes.
 
 {{ comp.learningPath({ steps: [
-  { label: "1 · Scaffold", href: "/tutorials/erp-sync/01-scaffold/" },
-  { label: "2 · Import job", href: "/tutorials/erp-sync/02-import-job/" },
-  { label: "3 · Polyglot transform", href: "/tutorials/erp-sync/03-polyglot-transform/" },
-  { label: "4 · Queue & cron", href: "/tutorials/erp-sync/04-queue-and-cron/" },
-  { label: "5 · Deploy", href: "/tutorials/erp-sync/05-deploy/" }
+  { label: "Scaffold", href: "/tutorials/erp-sync/01-scaffold/" },
+  { label: "Import job", href: "/tutorials/erp-sync/02-import-job/" },
+  { label: "Polyglot transform", href: "/tutorials/erp-sync/03-polyglot-transform/" },
+  { label: "Queue & cron", href: "/tutorials/erp-sync/04-queue-and-cron/" },
+  { label: "Deploy", href: "/tutorials/erp-sync/05-deploy/" }
 ] }) }}
 
 ## What you will build
@@ -94,7 +94,7 @@ console.log(JSON.stringify({ input, output, read: lines.length - 1, written: out
 The script imports nothing from NetScript. It is an ordinary program with a narrow I/O contract,
 which lets the same execution model run a TypeScript script or a Python one.
 
-{{ comp callout { type: "warning", title: "The result is the LAST stdout line — and only if it is a JSON object" } }}
+{{ comp callout { type: "warning", title: "The result is the LAST stdout line, and only if it is a JSON object" } }}
 A trailing log line, a pretty-print, a JSON <em>array</em> or a stray newline after the payload makes the parsed result <code>null</code>, even when the task otherwise succeeds. Emit the JSON object last and send everything else to <code>stderr</code>, as the script above does.
 {{ /comp }}
 

@@ -7,9 +7,10 @@ order: 3
 
 # Plugin system
 
-This page explains how a NetScript plugin works: the **core package** behind it, the typed
-**manifest** of contributions it declares, the generated **registries** that wire it into a host,
-and why its HTTP API and background work run as separate processes.
+A NetScript plugin has a **core package** that holds its logic, a typed **manifest** of the
+contributions it declares, and generated **registries** that wire it into a host. Its HTTP API and
+its background work run as separate processes, so a crash or a load spike in one does not take the
+others down.
 
 To add a plugin to a workspace, follow the
 {{ comp.xref({ key: "howto:add-a-plugin", text: "add-a-plugin how-to" }) }}; to write one, see

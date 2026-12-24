@@ -371,9 +371,10 @@ await scheduler.stop();
 Custom scheduler stores retain their existing API; binding canonical retention requires their
 optional `cancel` and `cleanupRetention` capabilities. All core schedulers, including unbound ones,
 use content-hashed replay identities; unbound schedulers do not enforce originating-instance
-retention. This core store does not archive to a database. New and legacy unscoped schedules,
-native-provider delayed entries, and terminal-family migration evidence remain acceptance scope for
-issue #2109.
+retention. This core store does not archive to a database. Retention does not cover unscoped
+schedules or delayed entries held by a native queue provider. To assign deadlines to terminal
+records written before retention was enabled, follow
+[Backfill legacy KV runtime retention](https://github.com/rickylabs/netscript/blob/main/docs/operations/kv-runtime-retention-backfill.md).
 
 ## Discovery metadata
 
@@ -403,9 +404,9 @@ Drizzle `ns_sagas` transition store in `@netscript/plugin-sagas` for atomic work
 stores must migrate to the atomic commit contract before registration. Projection and recording
 decorators preserve their delegate's exact guarantees.
 
-Scheduled and cascaded effects still dispatch after the transition commit. Recovery across a crash
-in that later window requires the separate `SagaOutboxPort` dispatcher follow-up tracked by #2159.
-This state/replay change does not claim recoverable delivery of those effects.
+Scheduled and cascaded effects dispatch after the transition commit. A crash between the commit and
+the dispatch can lose them, because redelivery of a committed message does not run its cascades
+again. `SagaOutboxPort` is the reserved port for committing those effects with the state.
 
 ## Ordered observation feed
 

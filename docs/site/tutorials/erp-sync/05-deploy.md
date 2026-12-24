@@ -14,11 +14,11 @@ chapter 1, each plugin contributed its API and background processor to the graph
 boots them all with cross-references resolved, without manual orchestration wiring.
 
 {{ comp.learningPath({ steps: [
-  { label: "1 · Scaffold", href: "/tutorials/erp-sync/01-scaffold/" },
-  { label: "2 · Import job", href: "/tutorials/erp-sync/02-import-job/" },
-  { label: "3 · Polyglot transform", href: "/tutorials/erp-sync/03-polyglot-transform/" },
-  { label: "4 · Queue & cron", href: "/tutorials/erp-sync/04-queue-and-cron/" },
-  { label: "5 · Deploy", href: "/tutorials/erp-sync/05-deploy/" }
+  { label: "Scaffold", href: "/tutorials/erp-sync/01-scaffold/" },
+  { label: "Import job", href: "/tutorials/erp-sync/02-import-job/" },
+  { label: "Polyglot transform", href: "/tutorials/erp-sync/03-polyglot-transform/" },
+  { label: "Queue & cron", href: "/tutorials/erp-sync/04-queue-and-cron/" },
+  { label: "Deploy", href: "/tutorials/erp-sync/05-deploy/" }
 ] }) }}
 
 ## What you will build
@@ -29,7 +29,7 @@ You initialize the database through the running AppHost and read the import pipe
 Aspire dashboard: resources, console logs, and the traces that connect a file drop to its job
 execution.
 
-{{ comp callout { type: "important", title: "Aspire is the LOCAL story — not a production deployer" } }}
+{{ comp callout { type: "important", title: "Aspire runs the LOCAL graph and is not a production deployer" } }}
 <code>aspire start</code> turns <code>git clone</code> plus one command into a complete, observable, correctly wired stack on <strong>one machine</strong>. The Postgres and Redis it starts are throwaway Docker containers for development, <strong>not</strong> your production database or cache. Shipping to a remote target (managed infrastructure, your own process lifecycle) is the <a href="/orchestration-runtime/how-to/deploy/">Deploy</a> recipe. The full local walkthrough is <a href="/orchestration-runtime/how-to/deploy-local-aspire/">Deploy locally with Aspire</a>.
 {{ /comp }}
 
@@ -58,7 +58,7 @@ edit to `apphost.mts`. With workers and triggers installed, `aspire start` stand
   rows: [
     { name: "aspire (dashboard)", type: "the URL Aspire prints", desc: "Live resource list, console logs, structured logs and traces. The generated local profile allows anonymous dashboard access." },
     { name: "OTLP collector", type: "the OTLP URL Aspire prints", desc: "OpenTelemetry endpoint the dashboard runs; framework spans and structured logs land here automatically." },
-    { name: "main", type: "Container (Postgres)", desc: "Throwaway Docker Postgres under the primary target name main. The database netscript db commands target — reachable only while Aspire is up." },
+    { name: "main", type: "Container (Postgres)", desc: "Throwaway Docker Postgres under the primary target name main. The database netscript db commands target. It is reachable only while Aspire is up." },
     { name: "redis", type: "Container (cache)", desc: "Redis cache, the default `--cache-backend`; Redis-compatible. Backs the KV/queue workloads; auto-discovery resolves the queue to it once it is up." },
     { name: "workers API + processor", type: "allocated port + executable", desc: "The API enqueues; a separate background processor drains the queue and runs your import job." },
     { name: "triggers API + processor", type: "allocated port + executable", desc: "The API plus the processor that runs your file-watch and cron triggers." }

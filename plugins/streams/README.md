@@ -125,8 +125,6 @@ For backup, stop producers and gracefully stop streams, then copy the **entire**
 (LMDB metadata and native segment files together). Restore that complete copy into an existing,
 writable directory with the service stopped, keep the same storage/protocol versions, and verify
 HTTP replay before resuming producers. Live file copies are not a supported consistent backup.
-Durable-by-default provisioning and migration remain separate work in
-[#2114](https://github.com/rickylabs/netscript/issues/2114).
 
 Durable recovery reads native frame headers through a reusable 64 KiB window. Tail reads seek from
 recent verified frame boundaries and allocate only the requested complete messages. The recent

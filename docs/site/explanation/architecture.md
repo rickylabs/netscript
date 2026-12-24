@@ -14,7 +14,7 @@ locally by **Aspire**.
 
 {{ comp.diagram({ src: "/assets/diagrams/architecture-overview.svg", alt: "The layers of a NetScript app. An app layer with Fresh UI and the SDK stands on a plugin layer with services, workers, sagas, triggers, streams and auth. Both stand on a framework base of packages, runtime and database adapters. Aspire runs all of them.", caption: "The layers an app author works with. Each layer builds on the one below, and Aspire runs them all." }) }}
 
-This page explains why NetScript is split the way it is. For hands-on work, use the
+The sections below give the reasons for this split. For hands-on work, use the
 [tutorials]({{ "tut:index" |> xref }}) and the guides and recipes in [Build]({{ "howto:index" |> xref }}); the
 [glossary](/glossary/) defines each term.
 
@@ -36,7 +36,7 @@ Two consequences explain most of the design decisions you will meet:
 [Contracts &amp; type flow]({{ "explain:contracts" |> xref }}) covers the rationale for this
 contract-first stance.
 
-## Three layers, one direction of dependency {#four-layers-one-direction-of-dependency}
+## Layers and dependency direction {#four-layers-one-direction-of-dependency}
 
 The **app layer** holds your pages and the SDK that calls your services. The **plugin layer** holds
 the services and the capabilities that you enable. The **framework base** holds the packages, the

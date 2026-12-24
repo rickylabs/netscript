@@ -4,7 +4,7 @@
 [![CI](https://github.com/rickylabs/netscript/actions/workflows/ci.yml/badge.svg)](https://github.com/rickylabs/netscript/actions/workflows/ci.yml)
 [![Docs](https://img.shields.io/badge/docs-rickylabs.github.io-blue)](https://rickylabs.github.io/netscript/)
 
-**Standalone, provider-neutral email transport for NetScript (RFC 0021): pure-Deno TLS SMTP, Resend
+**Standalone, provider-neutral email transport for NetScript: pure-Deno TLS SMTP, Resend
 HTTP v1, Bird Platform API v1, signed delivery webhooks, and layered conformance testing.**
 
 ## Install

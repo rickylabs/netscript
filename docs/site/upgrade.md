@@ -32,7 +32,7 @@ export `handlers`. Middleware keeps `handler`.
 Build the app with Vite and start the Nitro server from `.output/server/index.mjs`. Check a page
 request and an island interaction against that build. The
 [Fresh runtime reference](/reference/fresh-runtime/) describes the server entry point.
-[RFC 0017](https://github.com/rickylabs/netscript/blob/next/rfcs/0017-fresh3-unified-web-runtime.md)
+The [runtime design document](https://github.com/rickylabs/netscript/blob/next/rfcs/0017-fresh3-unified-web-runtime.md)
 describes the unified runtime.
 
 If you store [query snapshots](/web-layer/query-bridge/#dehydrate-or-props), regenerate them

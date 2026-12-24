@@ -47,7 +47,7 @@ and deployed endpoints without a registry or a config file.
   MessagePort and oRPC link, preserving the existing service contract without ambient webview
   declarations.
 - **In-process service link** — `./in-process` dispatches typed oRPC calls directly to a mounted
-  `ServiceApp` over Web Platform `Request` / `Response` with HTTP middleware, RFC 0001
+  `ServiceApp` over Web Platform `Request` / `Response` with HTTP middleware, client
   contributions, W3C tracing, abort lifecycle, and composition-root `AsyncLocalStorage` isolation.
 
 ## Architecture
@@ -256,9 +256,11 @@ effect must add the explicit call above. Existing Fresh bootstraps that call `de
 the default provider without another change. Cache engine symbols such as `KvCacheStore` and
 `cacheQuery` now come from `@netscript/sdk/cache`, not the root.
 
-### Two query dialects — pick one per data layer
+<a id="two-query-dialects--pick-one-per-data-layer"></a>
 
-`queries.*` and `queryUtils.*` are not interchangeable, and their call shapes differ by exactly one
+### Choose `queries.*` or `queryUtils.*`
+
+Use one of them per data layer. `queries.*` and `queryUtils.*` are not interchangeable, and their call shapes differ by exactly one
 pair of braces.
 
 |                      | `queries.*` (`createQueryFactories`)                                                                      | `queryUtils.*` (`createServiceQueryUtils`)                        |
@@ -329,7 +331,7 @@ to produce complete topology.
 ### In-process service link
 
 On server or single-process hosts, `@netscript/sdk/in-process` dispatches typed oRPC calls directly
-to a mounted `ServiceApp` without opening a TCP socket while preserving HTTP middleware, RFC 0001
+to a mounted `ServiceApp` without opening a TCP socket while preserving HTTP middleware, client
 contributions, response-cache partitioning, W3C tracing, abort propagation, and composition-root
 `AsyncLocalStorage.snapshot()` isolation:
 
@@ -628,4 +630,3 @@ adapter with Fresh's multi-type StreamDB, including their different schema and r
 The [Expo reference](../../resources/examples/expo-streams/README.md) includes checked fetch types,
 a complete React Native screen, and an executable Hermes probe. See the
 [streams how-to](https://netscript.dev/durable-workflows/expo-streams/) for replay and lifecycle.
-Native Hermes and Expo network integration still require the recorded device acceptance run.

@@ -43,7 +43,7 @@ across several chunks, and a single reconciled row would lose those intermediate
 ## The primitives at a glance
 
 {{ comp.apiTable({
-  caption: "@netscript/fresh/ai — the durable-chat surface",
+  caption: "@netscript/fresh/ai: the durable-chat surface",
   rows: [
     { name: "createNetScriptChatStreamProxy", type: "(options) => handler", desc: "Build the durable chat-stream proxy handler. It resolves the session target (static or per request), proxies to the durable-stream URL with server auth, passes the body through unbuffered and tears down on client abort." },
     { name: "toNetScriptChatResponse", type: "(options) => Promise<Response>", desc: "Produce a durable-session `Response` from a server chat stream. It enforces `authorize` (a denial becomes `403`) before it touches the session stream. With `producer: { id, epoch }`, appends are fenced against stale writers." },
@@ -286,7 +286,7 @@ across SSR seed snapshots and live subscriptions. It is separate from the rich p
 `RenderPart` of the [chat UI](/ai/chat-ui/), which widens this transport contract.
 
 {{ comp.apiTable({
-  caption: "RenderPart (transport) — @netscript/fresh/ai",
+  caption: "RenderPart (transport) in @netscript/fresh/ai",
   rows: [
     { name: "kind", type: "\"text\" | \"tool\" | \"a2ui-surface\" | \"mcp-app\"", desc: "Whether this part renders message text, a tool card, a folded A2UI v1.0 surface, or an MCP App resource." },
     { name: "id", type: "string", desc: "Stable id of this part within the transcript (`${messageId}:a2ui:${surfaceId}` for surfaces; `${messageId}:mcp-app:${toolCallId}` for MCP Apps)." },

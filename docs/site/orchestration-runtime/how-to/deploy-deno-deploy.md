@@ -167,7 +167,7 @@ processors on infrastructure that permits `--unstable-kv`, as covered in
 | `up --prod` throws about unstable APIs | The guard found `Deno.openKv`, `Deno.cron`, `BroadcastChannel` or `Temporal`. | Deploy a KV-free entrypoint, or move the unstable usage off the entrypoint path. |
 | The wrong org or app is targeted | Flags override config, and a config default may be stale. | Check `deploy.targets['deno-deploy']`, or pass `--org` and `--app` explicitly. |
 | Environment variables aren't applied | The value is passed as `--env-file <path>` to `deno deploy`. | Confirm the path exists and is a `.env`-style file. |
-| `down` or `status` behaves unexpectedly | The `deno deploy show` and `delete` subcommands they map to aren't yet verified against a live Deno Deploy account. | NetScript keeps the argv in one adapter, so an upstream change is a framework fix, not a config error. |
+| `down` or `status` behaves unexpectedly | NetScript runs `deno deploy show` for `status` and `deno deploy delete` for `down`. Your version of the `deno deploy` CLI may not have these subcommands. | Compare them with `deno deploy --help`. Read the state with `deno deploy apps get` and `deno deploy deployments list`. NetScript builds the arguments in one adapter, so a config change does not alter them. |
 
 ## Next steps
 

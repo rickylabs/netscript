@@ -444,7 +444,7 @@ export function hubMarkdown(): string {
       `### ${title}`,
       steps.map((step, i) => `${i + 1}. ${line(step, step.line)}`).join('\n'),
     ]),
-    '## Four kinds of page',
+    '## Kinds of page',
     ...HUB_KINDS.flatMap(({ title, line: text, all, pages }) => [
       `### ${title}`,
       text,

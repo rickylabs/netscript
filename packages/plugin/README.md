@@ -487,7 +487,8 @@ unchanged: a custom nonempty `allowAnonymous` list replaces the native default. 
 built-in health routes remain public because they are registered before auth middleware; raw routes
 are installed after it and follow the configured guards.
 
-The existing first-party public declarations record unfinished adoption, not proof that those
-services are guarded. Their credential propagation, session seeding, per-service access policy and
-auth discovery work remain under #1383; auth signout authorization remains under #1384. This source
-change does not imply availability in an existing published package.
+The workers, sagas, triggers and streams APIs resolve their policy with `resolvePluginApiAuth()`.
+When the project enables the auth plugin, they require an active session or an internal credential
+for that API, and the health routes stay public. Without the auth plugin they accept anonymous
+requests. The auth service guards sign-out and session revocation and leaves its sign-in routes
+public.

@@ -7,7 +7,7 @@ order: 8
 
 # Partials
 
-This page covers partials: routes that render one region of a page instead of the whole document.
+A partial is a route that renders one region of a page instead of the whole document.
 Fresh swaps that region into an already-rendered page without a full navigation. NetScript uses
 partials for **navigation that repaints part of the screen** and for **deferred regions that fill in
 or refresh after first paint**.

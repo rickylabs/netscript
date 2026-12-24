@@ -470,9 +470,6 @@ available. See the
 transport example. The React Native collection binding, live-query hook, and Expo reference are
 described in the [Expo streams how-to](/durable-workflows/expo-streams/).
 
-> [!NOTE]
-> Native Hermes runtime support is unverified.
-
 Use `@netscript/sdk/streams/consumer` for the fetch source and binding in shared/browser/React
 Native code. Its import graph excludes telemetry, OTel, and modules using `Deno.*`. The wider
 `./streams` facade retains server producer exports. By default every non-2xx response (including

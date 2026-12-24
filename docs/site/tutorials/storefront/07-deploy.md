@@ -14,13 +14,13 @@ service, runtime plugins, webhook and Fresh page joined one resource graph chapt
 `netscript init` scaffolded the graph, so no orchestrator editing is needed.
 
 {{ comp.learningPath({ steps: [
-  { label: "1 · Scaffold", href: "/tutorials/storefront/01-scaffold/" },
-  { label: "2 · Catalog service", href: "/tutorials/storefront/02-catalog-service/" },
-  { label: "3 · Cart contracts", href: "/tutorials/storefront/03-cart-contracts/" },
-  { label: "4 · Checkout saga", href: "/tutorials/storefront/04-checkout-saga/" },
-  { label: "5 · Shipping webhook", href: "/tutorials/storefront/05-shipping-webhook/" },
-  { label: "6 · Storefront UI", href: "/tutorials/storefront/06-storefront-ui/" },
-  { label: "7 · Deploy", href: "/tutorials/storefront/07-deploy/" }
+  { label: "Scaffold", href: "/tutorials/storefront/01-scaffold/" },
+  { label: "Catalog service", href: "/tutorials/storefront/02-catalog-service/" },
+  { label: "Cart contracts", href: "/tutorials/storefront/03-cart-contracts/" },
+  { label: "Checkout saga", href: "/tutorials/storefront/04-checkout-saga/" },
+  { label: "Shipping webhook", href: "/tutorials/storefront/05-shipping-webhook/" },
+  { label: "Storefront UI", href: "/tutorials/storefront/06-storefront-ui/" },
+  { label: "Deploy", href: "/tutorials/storefront/07-deploy/" }
 ] }) }}
 
 ## What you will build
@@ -107,14 +107,14 @@ it brings up for the storefront:
 {{ comp.apiTable({ caption: "What `aspire start` brings up for my-shop/", rows: [
   { name: "aspire (dashboard)", type: "the URL Aspire prints", desc: "Live resource list, console logs, structured logs and traces. The generated local profile allows anonymous dashboard access." },
   { name: "OTLP collector", type: "the OTLP URL Aspire prints", desc: "OpenTelemetry endpoint the dashboard runs; framework spans and structured logs land here automatically." },
-  { name: "postgres", type: "Container", desc: "Provisioned via Docker. The database your products handlers and saga store target — reachable only while Aspire is up." },
-  { name: "redis", type: "Container (cache)", desc: "Redis cache — the default `--cache-backend`; Redis-compatible. Backs KV/queue workloads for the runtime plugins." },
+  { name: "postgres", type: "Container", desc: "Provisioned via Docker. The database your products handlers and saga store target. It is reachable only while Aspire is up." },
+  { name: "redis", type: "Container (cache)", desc: "Redis cache. It is the default `--cache-backend` and Redis-compatible. Backs KV/queue workloads for the runtime plugins." },
   { name: "products (service)", type: "allocated endpoint", desc: "Your catalog service. OpenAPI at /api/products/* and RPC at /api/rpc/*." },
-  { name: "sagas API", type: "allocated port", desc: "Lists sagas and instances — where you watched CheckoutSaga in chapter 4." },
-  { name: "triggers API", type: "allocated port", desc: "The Hono webhook ingress from chapter 5 — /api/v1/webhooks/shipping/status." },
-  { name: "workers API", type: "allocated port", desc: "Lists job executions — where the enqueued shipping and payment jobs run." },
+  { name: "sagas API", type: "allocated port", desc: "Lists sagas and instances. You watched CheckoutSaga here in chapter 4." },
+  { name: "triggers API", type: "allocated port", desc: "The Hono webhook ingress from chapter 5: /api/v1/webhooks/shipping/status." },
+  { name: "workers API", type: "allocated port", desc: "Lists job executions, including the enqueued shipping and payment jobs." },
   { name: "streams", type: "allocated port", desc: "The durable streams transport that carries cross-plugin messages between the saga and the workers." },
-  { name: "background processors", type: "executables (no port)", desc: "Each plugin's isolated runners (workers, sagas, triggers) — separate processes, not threads inside the API." }
+  { name: "background processors", type: "executables (no port)", desc: "Each plugin's isolated runners (workers, sagas, triggers). They are separate processes, not threads inside the API." }
 ] }) }}
 
 {{ comp callout { type: "note", title: "Read allocated endpoints" } }}
@@ -128,7 +128,7 @@ Open the URL Aspire prints (the generated local profile allows anonymous access)
 
 {{ comp.apiTable({ caption: "Aspire dashboard surfaces", rows: [
   { name: "Resources", type: "tab", desc: "Every container and executable above with status, endpoints, and resolved environment. The authority for which port each resource bound." },
-  { name: "Console logs", type: "tab", desc: "stdout/stderr per resource — a failing background processor is one click away, not buried in a terminal." },
+  { name: "Console logs", type: "tab", desc: "stdout/stderr per resource, including a failing background processor." },
   { name: "Structured logs + Traces", type: "tab", desc: "Spans and structured logs your handlers emit, correlated by traceparent across services. Collected via the OTLP endpoint at the OTLP URL Aspire prints." }
 ] }) }}
 

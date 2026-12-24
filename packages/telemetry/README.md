@@ -285,14 +285,13 @@ that span active for the existing W3C propagation helpers. The consumer owns its
 span or a deferred/batch root span linked to the publication. These wrappers perform no relay or
 queue work.
 
-Command spans expose only the eight RFC command attributes plus optional stable `error.type`.
+Command spans expose only the eight command attributes plus optional stable `error.type`.
 There are no exception events, error messages/stacks, metric instruments, or arbitrary attribute
 spreads. Raw actors, scope, keys/digests, hashes, row identities, payloads/responses, version tokens,
 correlation IDs, and topic/destination strings are excluded. Configured static definition versions
 are distinct from private optimistic version tokens.
 
-This deliberate RFC 0003 ownership decision is stricter than neighboring messaging and saga
-conventions. Existing `netscript.correlation.id` and `netscript.idempotency.key` remain owned by
+This policy is stricter than the neighboring messaging and saga conventions. Existing `netscript.correlation.id` and `netscript.idempotency.key` remain owned by
 those domains. Their presence does not authorize command emission; command traces join through
 span context. Command policy also overrides the general correlation-floor and exception-recording
 checklist for this domain. No additional permissions are needed by the adapter; the selected

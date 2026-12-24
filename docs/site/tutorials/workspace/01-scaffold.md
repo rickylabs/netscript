@@ -13,12 +13,12 @@ it under Aspire. The auth backend, team database, provisioning job and route gua
 all attach to this app.
 
 {{ comp.learningPath({ steps: [
-  { label: "1 · Scaffold", href: "/tutorials/workspace/01-scaffold/" },
-  { label: "2 · Auth", href: "/tutorials/workspace/02-auth/" },
-  { label: "3 · Workspace data", href: "/tutorials/workspace/03-workspace-data/" },
-  { label: "4 · Provision job", href: "/tutorials/workspace/04-provision-job/" },
-  { label: "5 · Route authz", href: "/tutorials/workspace/05-route-authz/" },
-  { label: "6 · Deploy", href: "/tutorials/workspace/06-deploy/" }
+  { label: "Scaffold", href: "/tutorials/workspace/01-scaffold/" },
+  { label: "Auth", href: "/tutorials/workspace/02-auth/" },
+  { label: "Workspace data", href: "/tutorials/workspace/03-workspace-data/" },
+  { label: "Provision job", href: "/tutorials/workspace/04-provision-job/" },
+  { label: "Route authz", href: "/tutorials/workspace/05-route-authz/" },
+  { label: "Deploy", href: "/tutorials/workspace/06-deploy/" }
 ] }) }}
 
 ## What you will build
@@ -112,7 +112,7 @@ You return to two of them most: **`services/workspace/`** is the oRPC service wh
 protect in chapter 5, and **`plugins/`** is where the `auth` plugin lands in chapter 2. Everything
 takes its types from `contracts/`, the typed seam between your services and any client.
 
-{{ comp callout { type: "note", title: "Where is packages/?" } }}
+{{ comp callout { type: "note", title: "The packages/ directory" } }}
 If you scaffolded from a checkout of the NetScript repo, you may see a vendored
 <code>packages/</code> directory. A normal JSR install doesn't have one: your project pulls
 <code>@netscript/*</code> from the registry. Ignore <code>packages/</code> throughout this track.
@@ -164,7 +164,7 @@ deno task check
 - [ ] `curl "$SERVICE_URL/health"` returns a healthy response.
 - [ ] `deno task check` passes.
 
-{{ comp callout { type: "tip", title: "If something is not green" } }}
+{{ comp callout { type: "tip", title: "If a check is not green" } }}
 Check three things: (1) is <code>aspire start</code> still up, with <code>postgres</code> and
 <code>redis</code> healthy in the dashboard? (2) is Docker running (<code>docker info</code>)? (3) did
 you <code>cd aspire</code> before <code>aspire start</code>, so it found <code>apphost.mts</code>? A

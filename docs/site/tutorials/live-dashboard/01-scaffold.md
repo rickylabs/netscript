@@ -13,12 +13,12 @@ Create `my-dashboard/`, the workspace that grows into the order-queue dashboard 
 database. Then boot it under Aspire so the rest of the track has a running system.
 
 {{ comp.learningPath({ steps: [
-  { label: "1 · Scaffold", href: "/tutorials/live-dashboard/01-scaffold/" },
-  { label: "2 · Contract to service", href: "/tutorials/live-dashboard/02-contract-to-service/" },
-  { label: "3 · Cache-first query", href: "/tutorials/live-dashboard/03-sdk-cache-first-query/" },
-  { label: "4 · definePage + island", href: "/tutorials/live-dashboard/04-definePage-QueryIsland/" },
-  { label: "5 · Live stream", href: "/tutorials/live-dashboard/05-live-stream/" },
-  { label: "6 · Deploy", href: "/tutorials/live-dashboard/06-deploy/" }
+  { label: "Scaffold", href: "/tutorials/live-dashboard/01-scaffold/" },
+  { label: "Contract to service", href: "/tutorials/live-dashboard/02-contract-to-service/" },
+  { label: "Cache-first query", href: "/tutorials/live-dashboard/03-sdk-cache-first-query/" },
+  { label: "definePage + island", href: "/tutorials/live-dashboard/04-definePage-QueryIsland/" },
+  { label: "Live stream", href: "/tutorials/live-dashboard/05-live-stream/" },
+  { label: "Deploy", href: "/tutorials/live-dashboard/06-deploy/" }
 ] }) }}
 
 ## What you will build
@@ -76,7 +76,7 @@ running a health probe; no fixed service port is required.
 {{ comp.apiTable({
   caption: "init options this track uses (run netscript init --help for the full list)",
   rows: [
-    { name: "--service --service-name orders", type: "flags", desc: "Include an example oRPC service named orders — the read-model the dashboard consumes." },
+    { name: "--service --service-name orders", type: "flags", desc: "Include an example oRPC service named orders: the read-model the dashboard consumes." },
     { name: "--db postgres", type: "flag", desc: "Scaffold a Postgres database workspace. The orders read-model is persisted here. Postgres is this track's stack; swap --db postgres for mysql, mssql, or sqlite for a different engine." },
     { name: "--dry-run", type: "flag", desc: "Plan the scaffold and print totals without writing any files (Step 1)." }
   ]
@@ -215,7 +215,7 @@ A clean check confirms the scaffold, contracts, and service line up.
 - [ ] `curl "$SERVICE_URL/health"` returns a healthy response.
 - [ ] `deno task check` is clean.
 
-{{ comp callout { type: "tip", title: "If something is not green" } }}
+{{ comp callout { type: "tip", title: "If a check is not green" } }}
 Check three things: (1) is <code>aspire start</code> still up, with <code>postgres</code> and
 <code>redis</code> healthy in the <a href="/explanation/aspire/">dashboard</a>? (2) is Docker running
 (<code>docker info</code>)? (3) did you <code>cd aspire</code> before <code>aspire start</code>, so it

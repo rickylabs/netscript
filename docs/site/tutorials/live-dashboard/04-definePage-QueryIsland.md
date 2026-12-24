@@ -13,12 +13,12 @@ and hydrate a TanStack Query island so the table reads and mutates on the client
 from cache and refetches in the background. This is the longest chapter in the track.
 
 {{ comp.learningPath({ steps: [
-  { label: "1 · Scaffold", href: "/tutorials/live-dashboard/01-scaffold/" },
-  { label: "2 · Contract to service", href: "/tutorials/live-dashboard/02-contract-to-service/" },
-  { label: "3 · Cache-first query", href: "/tutorials/live-dashboard/03-sdk-cache-first-query/" },
-  { label: "4 · definePage + island", href: "/tutorials/live-dashboard/04-definePage-QueryIsland/" },
-  { label: "5 · Live stream", href: "/tutorials/live-dashboard/05-live-stream/" },
-  { label: "6 · Deploy", href: "/tutorials/live-dashboard/06-deploy/" }
+  { label: "Scaffold", href: "/tutorials/live-dashboard/01-scaffold/" },
+  { label: "Contract to service", href: "/tutorials/live-dashboard/02-contract-to-service/" },
+  { label: "Cache-first query", href: "/tutorials/live-dashboard/03-sdk-cache-first-query/" },
+  { label: "definePage + island", href: "/tutorials/live-dashboard/04-definePage-QueryIsland/" },
+  { label: "Live stream", href: "/tutorials/live-dashboard/05-live-stream/" },
+  { label: "Deploy", href: "/tutorials/live-dashboard/06-deploy/" }
 ] }) }}
 
 ## What you will build
@@ -49,7 +49,7 @@ Three terms carry this chapter:
   caption: "The definePage triad",
   rows: [
     { name: "Layer", type: "withLayer(name, Component, config)", desc: "A named region of the page. Each layer has its own server loader, its own fallback skeleton, and its own staleness window. The page is a composition of layers." },
-    { name: "Partial", type: "partial + partialName on a layer", desc: "The Fresh partial route a layer re-renders through. It lets one layer refresh on the server without a full page navigation — the cache-first refresh path." },
+    { name: "Partial", type: "partial + partialName on a layer", desc: "The Fresh partial route a layer re-renders through. It lets one layer refresh on the server without a full page navigation, along the cache-first refresh path." },
     { name: "Island", type: "a layer whose Component is a Fresh island", desc: "An interactive layer that hydrates in the browser. Here it is the QueryIsland: client-side reads, refetch, and optimistic mutations." }
   ]
 }) }}
@@ -381,7 +381,7 @@ deno task check
 - [ ] Advancing a status updates the row optimistically.
 - [ ] `deno task check` is clean.
 
-{{ comp callout { type: "tip", title: "Table is empty or spinning forever?" } }}
+{{ comp callout { type: "tip", title: "The table stays empty or keeps spinning" } }}
 A table that stays empty usually means the KV cache is cold and the loader returned
 <code>undefined</code> with nothing to refetch. Confirm <code>aspire start</code> is up, so
 <code>services__orders__http__0</code> resolves, and that <code>netscript db seed</code> ran. The

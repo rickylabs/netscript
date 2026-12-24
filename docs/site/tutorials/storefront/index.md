@@ -15,13 +15,13 @@ playground as a shop. One typed oRPC contract carries through every layer, valid
 handler and typing the page query and checkout mutation; a wrong field is a compile error.
 
 {{ comp.learningPath({ steps: [
-  { label: "1 · Scaffold", href: "/tutorials/storefront/01-scaffold/" },
-  { label: "2 · Catalog service", href: "/tutorials/storefront/02-catalog-service/" },
-  { label: "3 · Cart contracts", href: "/tutorials/storefront/03-cart-contracts/" },
-  { label: "4 · Checkout saga", href: "/tutorials/storefront/04-checkout-saga/" },
-  { label: "5 · Shipping webhook", href: "/tutorials/storefront/05-shipping-webhook/" },
-  { label: "6 · Storefront UI", href: "/tutorials/storefront/06-storefront-ui/" },
-  { label: "7 · Deploy", href: "/tutorials/storefront/07-deploy/" }
+  { label: "Scaffold", href: "/tutorials/storefront/01-scaffold/" },
+  { label: "Catalog service", href: "/tutorials/storefront/02-catalog-service/" },
+  { label: "Cart contracts", href: "/tutorials/storefront/03-cart-contracts/" },
+  { label: "Checkout saga", href: "/tutorials/storefront/04-checkout-saga/" },
+  { label: "Shipping webhook", href: "/tutorials/storefront/05-shipping-webhook/" },
+  { label: "Storefront UI", href: "/tutorials/storefront/06-storefront-ui/" },
+  { label: "Deploy", href: "/tutorials/storefront/07-deploy/" }
 ] }) }}
 
 ## What you will build
@@ -66,41 +66,41 @@ starts from an empty folder. If you have never run the framework locally, skim t
 [Quickstart](/quickstart/) first; it covers the same scaffold more slowly. Each chapter adds one
 capability and ends with a command whose output you can check.
 
-## The seven chapters
+## Chapters {#the-seven-chapters}
 
 {{ comp.featureGrid({ items: [
   {
-    title: "1 · Scaffold",
+    title: "1. Scaffold",
     body: "Create <code>my-shop/</code> with the <code>netscript</code> CLI and boot it under Aspire: Postgres, the Redis cache and your service come up together, and the dashboard answers on the URL Aspire prints.",
     href: "/tutorials/storefront/01-scaffold/"
   },
   {
-    title: "2 · Catalog service",
+    title: "2. Catalog service",
     body: "Read the typed <code>products</code> contract derived from Drizzle spaces, its Postgres-backed handlers and its <code>defineService</code> entry point, then add a typed 404.",
     href: "/tutorials/storefront/02-catalog-service/"
   },
   {
-    title: "3 · Cart contracts",
+    title: "3. Cart contracts",
     body: "Model a new <code>cart</code> domain contract-first (list, getById, create, update) with shared typed errors, then derive a typed client from it.",
     href: "/tutorials/storefront/03-cart-contracts/"
   },
   {
-    title: "4 · Checkout saga",
+    title: "4. Checkout saga",
     body: "Turn checkout into a durable workflow with <code>defineSaga</code>: a state machine that walks an order through payment and compensates when payment fails.",
     href: "/tutorials/storefront/04-checkout-saga/"
   },
   {
-    title: "5 · Shipping webhook",
+    title: "5. Shipping webhook",
     body: "Accept an HMAC-verified shipping webhook with <code>defineWebhook</code> and hand each inbound event to a background job with <code>enqueueJob</code>.",
     href: "/tutorials/storefront/05-shipping-webhook/"
   },
   {
-    title: "6 · Storefront UI",
+    title: "6. Storefront UI",
     body: "A typed cart route with <code>createRouteReference</code>, and a catalog query and checkout mutation driven through <code>createServiceClient</code> → <code>createQueryFactories</code> in a Fresh island.",
     href: "/tutorials/storefront/06-storefront-ui/"
   },
   {
-    title: "7 · Deploy",
+    title: "7. Deploy",
     body: "Run the whole storefront locally under one <code>aspire start</code>: every service, plugin API and background processor in one resource graph, observable from the dashboard.",
     href: "/tutorials/storefront/07-deploy/"
   }

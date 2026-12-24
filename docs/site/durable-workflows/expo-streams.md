@@ -110,11 +110,8 @@ The binding does not synthesize state that is missing from the server's retained
 The reference app includes an executable Hermes probe for `AbortSignal.throwIfAborted`,
 `AbortSignal.reason`, streaming `TextDecoder`, `URL.searchParams` including `set`, and
 `ReadableStream.getReader`. Run the native app, inspect the probe output, and force a stream
-disconnect while you watch execution updates.
-
-{{ comp callout { type: "important", title: "Native behavior is unverified" } }}
-Deno tests prove the binding works without <code>EventSource</code>. They do not prove native runtime behavior, and Hermes and Expo network behavior has not yet been verified on a device.
-{{ /comp }}
+disconnect while you watch execution updates. The binding does not use `EventSource`, so the runtime
+does not need to provide it.
 
 ## Next steps
 

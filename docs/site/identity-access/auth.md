@@ -212,10 +212,10 @@ with a credential holding `auth:sessions:revoke`. Custom implementations must ad
 
 The CLI's `session list` now needs a credential too.
 
-## The three backends
+## Auth backends {#the-three-backends}
 
-All three implement `AuthBackendPort`, so the `auth-api` contract is identical across them. They
-differ in one capability: whether they expose an interactive sign-in and callback flow. Each ships a
+The three backends implement `AuthBackendPort`, so the `auth-api` contract is identical across them.
+They differ in one capability: whether they expose an interactive sign-in and callback flow. Each ships a
 single factory that returns an `AuthBackendPort`.
 
 {{ comp.apiTable({

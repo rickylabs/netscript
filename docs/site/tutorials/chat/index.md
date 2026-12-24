@@ -44,32 +44,32 @@ Each chapter adds one link to the durable-chat spine.
 
 {{ comp.featureGrid({ items: [
   {
-    title: "1 · Scaffold the workspace",
+    title: "1. Scaffold the workspace",
     body: "Create <code>chat-app/</code> with <code>netscript init</code>, add the <code>streams</code> plugin, set <code>ANTHROPIC_API_KEY</code> and boot under Aspire.",
     href: "/tutorials/chat/01-scaffold/"
   },
   {
-    title: "2 · The durable chat route",
+    title: "2. The durable chat route",
     body: "Wire the session route with <code>toNetScriptChatResponse</code> and a required <code>authorize</code> hook, mount <code>createNetScriptChatStreamProxy</code>, and call the model on <code>@tanstack/ai</code>.",
     href: "/tutorials/chat/02-durable-chat-route/"
   },
   {
-    title: "3 · The chat UI",
+    title: "3. The chat UI",
     body: "Copy the fresh-ui <code>ai</code> collection and hydrate an island that seeds from <code>resolveChatSnapshot</code> and drives <code>createNetScriptChatConnection</code>.",
     href: "/tutorials/chat/03-chat-ui/"
   },
   {
-    title: "4 · A server-side tool call",
+    title: "4. A server-side tool call",
     body: "Add one <code>@tanstack/ai</code> tool, render the call as a <code>tool-call-card</code> and its citations as chips.",
     href: "/tutorials/chat/04-tool-call/"
   },
   {
-    title: "5 · MCP tools & widgets",
+    title: "5. MCP tools & widgets",
     body: "Connect a remote MCP server with <code>createMcpTransportPool</code>, bridge its tools into the turn, and render <code>ui://</code> widgets through <code>createMcpSandboxHandler</code> and <code>McpUiWidget</code>.",
     href: "/tutorials/chat/05-mcp/"
   },
   {
-    title: "6 · Live streaming",
+    title: "6. Live streaming",
     body: "Switch the island from settle-then-render to <code>connection.subscribe(signal)</code>, so replies stream in as they arrive, across tabs.",
     href: "/tutorials/chat/06-live-streaming/"
   }

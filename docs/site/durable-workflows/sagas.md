@@ -272,7 +272,7 @@ await notifications.listen(async (message) => {
 });
 ```
 
-{{ comp callout { type: "note", title: "Two concurrency settings" } }}
+{{ comp callout { type: "note", title: "Queue concurrency and saga concurrency" } }}
 <code>createParallelQueue({ concurrency })</code> sets how many <em>queue</em> messages a listener processes at once. <code>defineSaga().concurrency({ limit, key })</code> bounds how many messages run against one <em>saga instance</em> or derived key, and rejects overlapping publishes for the same key. Use the queue setting for parallel fan-out and the builder setting to serialize work on one business entity, such as one order or one tenant.
 {{ /comp }}
 

@@ -72,11 +72,8 @@ that grace the runtime stops waiting and rejects the dispatch; a handler cannot 
 into successful completion. This runner executes JavaScript in process, so it cannot physically
 terminate a handler that ignores the signal, and CPU-blocking code can delay timers. Deadlines,
 grace timers and parent listeners are disposed when dispatch settles. Late calls to `reportProgress`
-reject after abort.
-
-Once a release contains this executor-driven signal and deadline, EIS's `createJobAbortScope`
-deadline/parent-signal workaround can be removed for job handlers. Source qualification alone does
-not establish that released-consumer deletion condition.
+reject after abort. A job handler does not need its own deadline timer or parent-signal wiring; pass
+the context `signal` to the work it starts.
 
 ## Job retry policy
 

@@ -7,9 +7,9 @@ order: 5
 
 # Durability model
 
-This page explains how NetScript keeps long-running, message-driven work alive across process
-restarts: what a saga is, where its state lives, and how compensation and correlation fit. For the
-headline API, see {{ comp.xref({ key: "cap:durable-sagas" }) }}; for the exported symbols, see
+NetScript keeps long-running, message-driven work alive across process restarts with the **saga**, a
+state machine whose state lives in a durable store outside the process. Correlation routes each
+message to its instance, and compensation handles a failed event. For the headline API, see {{ comp.xref({ key: "cap:durable-sagas" }) }}; for the exported symbols, see
 {{ comp.xref({ key: "ref:sagas" }) }}.
 
 {{ comp.diagram({ src: "/assets/diagrams/saga-state-machine.svg", alt: "A saga as a persisted state machine: an inbound message is routed by correlation id to the right instance, the runtime loads its state from the durable store, the matching handler advances the state and returns effects, and the new state is written back.", caption: "A saga is a persisted state machine. Messages drive transitions; the runtime loads state by correlation, applies the matching handler, and writes the new state back to the durable store." }) }}
@@ -67,10 +67,10 @@ export default userOnboardingSaga;
   caption: "The defineSaga(...) builder chain",
   rows: [
     { name: "defineSaga(id)", type: "(id: string) => SagaBuilder", desc: "Opens the builder and names the saga. The id is the registry key and shows up at GET /api/v1/sagas/sagas." },
-    { name: ".durability(tier)", type: "(tier: 't1' | 't2' | 't3') => SagaBuilder", desc: "Declares the saga-definition durability TIER — how aggressively the runtime should persist this saga. Defaults to t1. This is a property of the definition, distinct from which physical store (kv or database) the runtime writes to." },
+    { name: ".durability(tier)", type: "(tier: 't1' | 't2' | 't3') => SagaBuilder", desc: "Declares the saga-definition durability TIER: how aggressively the runtime should persist this saga. Defaults to t1. This is a property of the definition, distinct from which physical store (kv or database) the runtime writes to." },
     { name: ".state<S>(initial)", type: "<S>(initial: S) => SagaBuilder", desc: "Declares the persisted state shape and its initial value. This object is what survives across messages and restarts. Must precede any handler." },
     { name: ".on<T,P>(type, handler)", type: "(type, (saga, msg, ctx) => Effect[]) => SagaBuilder", desc: "Registers a transition for one message type. The handler mutates saga.state and returns an array of effects (for example sagaComplete(...))." },
-    { name: ".compensate(type, handler)", type: "(type, (saga, msg, ctx) => Effect[]) => SagaBuilder", desc: "Registers a compensation handler for a FAILED event type — the first-class rollback hook (see below). Same handler shape as .on(...)." },
+    { name: ".compensate(type, handler)", type: "(type, (saga, msg, ctx) => Effect[]) => SagaBuilder", desc: "Registers a compensation handler for a FAILED event type (see below). Same handler shape as .on(...)." },
     { name: ".build()", type: "() => SagaDefinition", desc: "Freezes the chain into a SagaDefinition after at least one handler exists. Nothing runs until build() and registration." }
   ]
 }) }}
@@ -107,7 +107,7 @@ ships two interchangeable backends, and the runtime persists every transition to
 them, chosen at startup:
 
 {{ comp.apiTable({
-  caption: "Durable saga store backends — NETSCRIPT_SAGA_STORE",
+  caption: "Durable saga store backends: NETSCRIPT_SAGA_STORE",
   rows: [
     { name: "kv", type: "KvSagaStore", desc: "Persists saga runtime state to Deno KV. The default scaffold backend, with no external dependencies; suited to local development and KV-native deployments." },
     { name: "database", type: "Drizzle ns_sagas store", desc: "Persists saga runtime state through the compiled ns_sagas Drizzle database space (postgres, mysql, mssql, sqlite, or turso) across three saga_runtime_* tables. Choose this when you want saga state in your relational store alongside the rest of your data. Requires a composed database space at construction." }
@@ -149,9 +149,9 @@ holding one facet of the persisted machine:
 {{ comp.apiTable({
   caption: "Database durable write-path tables",
   rows: [
-    { name: "saga_runtime_state", type: "ns_sagas", desc: "The current persisted state object for an instance — the durable 'position' the runtime rehydrates before the next message." },
+    { name: "saga_runtime_state", type: "ns_sagas", desc: "The current persisted state object for an instance. The runtime loads it before the next message." },
     { name: "saga_runtime_transition", type: "ns_sagas", desc: "The applied transitions, keyed by instance and version, so the durable workflow records its history as well as its latest snapshot." },
-    { name: "saga_runtime_correlation", type: "ns_sagas", desc: "The correlation index that maps a saga id plus correlation key back to its instance — how the runtime finds the right state to load." }
+    { name: "saga_runtime_correlation", type: "ns_sagas", desc: "The correlation index that maps a saga id plus correlation key back to its instance. The runtime uses it to find the state to load." }
   ]
 }) }}
 
@@ -177,11 +177,11 @@ registry API. The registry stores saga metadata in Deno KV, and the API service 
 and live instances:
 
 {{ comp.apiTable({
-  caption: "Sagas API — registry and instances (on its assigned port)",
+  caption: "Sagas API: registry and instances (on its assigned port)",
   rows: [
-    { name: "GET /api/v1/sagas/sagas", type: "list definitions", desc: "Every registered saga definition and its handled message types — this is where your built saga shows up." },
+    { name: "GET /api/v1/sagas/sagas", type: "list definitions", desc: "Every registered saga definition and its handled message types, including the saga you built." },
     { name: "GET /api/v1/sagas/instances", type: "list instances", desc: "Live saga instances. Each instance carries its own persisted state." },
-    { name: "GET /api/v1/sagas/instances/{sagaName}/{correlationId}", type: "single instance", desc: "One instance addressed by saga name plus correlation id — the durable position of one workflow." },
+    { name: "GET /api/v1/sagas/instances/{sagaName}/{correlationId}", type: "single instance", desc: "One instance addressed by saga name plus correlation id, with its persisted state." },
     { name: "POST /api/v1/sagas/publish", type: "publish a message", desc: "Hand a message to the saga runtime, which routes it to the matching handler on the correct instance." },
     { name: "GET /health/live", type: "liveness", desc: "The sagas service liveness probe." }
   ]
