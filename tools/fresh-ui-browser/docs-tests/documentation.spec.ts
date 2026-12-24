@@ -476,7 +476,7 @@ test.describe('static reader', () => {
     await page.goto('web-layer/builders/');
     await expect(page.locator('article pre').first()).toBeVisible();
     await expect(page.locator('.docs-search')).toBeHidden();
-    await expect(page.locator('[data-code-copy]:visible')).toHaveCount(0);
+    await expect(page.locator('[data-code-copy]:visible, [data-code-wrap]:visible')).toHaveCount(0);
     if (page.viewportSize()!.width === 390) {
       await page.locator('.docs-mobile > details > summary').click();
       await expect(page.locator('.docs-menu [aria-current=page]'))
