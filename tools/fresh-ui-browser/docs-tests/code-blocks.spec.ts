@@ -70,9 +70,13 @@ test('syntax, type signatures and clipboard feedback use the active example', as
       for (
         const span of document.querySelectorAll(':not(pre) > code.hljs span')
       ) {
-        const chip = span.closest('code.hljs')!;
+        // Inline code stands on the ground of the text around it.
+        let ground: Element = span;
+        while (getComputedStyle(ground).backgroundColor === 'rgba(0, 0, 0, 0)') {
+          ground = ground.parentElement!;
+        }
         const fg = getComputedStyle(span).color;
-        const bg = getComputedStyle(chip).backgroundColor;
+        const bg = getComputedStyle(ground).backgroundColor;
         min = Math.min(min, ratio(fg, bg));
       }
       return min;
