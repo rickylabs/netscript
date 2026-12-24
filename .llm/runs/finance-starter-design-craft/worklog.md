@@ -321,3 +321,9 @@ writes 1B and a browser that writes 1bn agree. The stylesheet of the benchmark p
 from #3275. The preview of the theme builder draws the charts of each theme, and with the new
 analytics screen its script needs 63,313 bytes in the hosted build and 63,295 here. The limit is
 63,400 now.
+
+The seventeenth review read `4dd5fae5b` and found one fault. A browser test from #3268 measures a
+ring on the analytics screen, but the default theme shows shares as blocks now, so the test waited
+for a ring that never came. The test is about styles that arrive after a refused request, so it asks
+for the ring in its address now. It failed here before the change and passes in all four windows
+after it.

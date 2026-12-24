@@ -1063,7 +1063,8 @@ test(
       if (styles.length === 1) await route.fulfill({ status: 503 });
       else await route.continue();
     });
-    await page.goto('assets/fresh-ui/screens/?component=overview');
+    // The shares are a ring here, whatever form the theme has for them.
+    await page.goto('assets/fresh-ui/screens/?component=overview&chart-share=ring');
     await expect(page.locator('html')).toHaveAttribute('data-preview-ready', 'overview');
     if (info.project.use.viewport!.width < 700) {
       await page.getByRole('button', { name: 'Open navigation' }).click();
