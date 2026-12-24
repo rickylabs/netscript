@@ -241,7 +241,7 @@ NetScript replaces Prisma 7 with Drizzle ORM v1 and Drizzle Kit v1 across all fi
 runtime, `DatabaseAdapter`, `@netscript/prisma-adapter-mysql`, or Prisma client codegen survives
 into the Drizzle release.
 
-### 1. Adopt an existing 0.0.x PostgreSQL Prisma workspace
+### 1. Adopt an existing PostgreSQL workspace with Prisma {#1-adopt-an-existing-00x-postgresql-prisma-workspace}
 
 Run the one-shot PostgreSQL adoption command from the workspace root before upgrading dependencies:
 

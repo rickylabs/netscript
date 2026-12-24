@@ -195,15 +195,17 @@ differently.
 
 ## Worked example: user onboarding
 
-Durability matters most when capabilities compose. The scaffold ships one user-onboarding flow
-across three plugins, and it is the same continuous app the [tutorials](/tutorials/) build:
+Durability matters most when capabilities compose. The samples of three plugins contain the parts of
+one user-onboarding flow:
 
 {{ comp.diagram({ src: "/assets/diagrams/user-onboarding.svg", alt: "An inbound HTTP request reaches the triggers API. Its webhook handler enqueues the create-user-settings job. The job publishes UserSettingsCreated to the user-onboarding saga. The saga returns sagaComplete, and its terminal state goes to the kv or database store." }) }}
 
 1. **A trigger turns an inbound webhook into a job.** The triggers plugin exposes raw webhook routes alongside its typed oRPC management contract
    (not oRPC). The webhook handler returns an array of `enqueueJob(jobRef, { payload, priority })`
-   effects, so a `POST` to `/api/v1/webhooks/inbound/generic` at the triggers URL Aspire prints enqueues a worker job: the
-   *ingress* of the durable flow. A handler can also return `defer({ until })`; the runtime persists
+   effects: the *ingress* of the durable flow. The sample webhook at `/api/v1/webhooks/inbound/generic`
+   enqueues `workers-plugin-health-check`. To start the flow above, [enqueue
+   `create-user-settings`](/durable-workflows/triggers/#author-and-call-a-trigger) with a `userId`.
+   A handler can also return `defer({ until })`; the runtime persists
    the event and replays it once at or after that timestamp, including after a process restart.
    See {{ comp.xref({ key: "cap:triggers" }) }}.
 2. **A worker job publishes the saga message.** The workers plugin's `create-user-settings` sample is

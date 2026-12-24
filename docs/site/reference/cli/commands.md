@@ -18,7 +18,7 @@ The top-level groups are `agent`, `config`, `deploy`, `init`, `contract`, `db`, 
 | Flag                        | Description                                                                                    |
 | --------------------------- | ---------------------------------------------------------------------------------------------- |
 | `--app-name <name>`         | Frontend application name (kebab-case).                                                        |
-| `--db <engine>`             | Database engine: `postgres`, `mysql`, `mssql`, `sqlite`, or `none`.                            |
+| `--db <engine>`             | Database engine: `postgres`, `mysql`, `mssql`, `sqlite`, `turso`, or `none`.                   |
 | `--service [enabled]`       | Scaffold an example oRPC service.                                                              |
 | `--service-name <name>`     | Example service name.                                                                          |
 | `--model-name <name>`       | Entity model name for the scaffolded CRUD surface.                                             |

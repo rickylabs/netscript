@@ -16,7 +16,7 @@ Read the allocated endpoint from Aspire. `NETSCRIPT_AUTH_BACKEND` selects the ba
 {{ comp.diagram({
 src: "/assets/diagrams/auth-flow.svg",
 alt: "A client sends a sign-in request to the auth service. The adapter selector picks one adapter: KV-OAuth, WorkOS or Better-Auth. KV-OAuth redirects to an OIDC or OAuth identity provider, which calls back to the auth service. The auth service hands a Principal to downstream services.",
-caption: "Auth flow from browser to auth-api, resolved backend, provider redirect and callback, session store, __Host-ns_session cookie, and Principal."
+caption: "One adapter handles each sign-in. KV-OAuth sends the browser to the identity provider, and downstream services receive a Principal."
 }) }}
 
 ## The port and its adapters

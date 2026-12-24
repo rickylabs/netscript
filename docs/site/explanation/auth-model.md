@@ -62,16 +62,16 @@ under `/auth`. The same authentication contract covers API keys, bearer tokens, 
 auth backends, so downstream code receives one `Principal` shape.
 
 {{ comp.tabbedCode({ tabs: [
-{
-label: "The neutral shapes (@netscript/service/auth)",
-lang: "ts",
-code: "// A backend never returns vendor types to your app. It returns these.\n\n// Who the request is, in framework-neutral terms.\ninterface Principal {\n  readonly subject: string; // stable user id\n  readonly scheme: \"api-key\" | \"bearer\" | \"trusted-header\" | \"custom\";\n  readonly claims: Readonly<Record<string, unknown>>;\n  // ...\n}\n\n// The result of authenticating a request: success xor typed failure.\ntype AuthnResult =\n  | { ok: true; principal: Principal; readonly setCookies?: readonly string[] }\n  | { ok: false; reason: string };"
-},
-{
-label: "What a backend produces",
-lang: "ts",
-code: "// Every OAuth/OIDC backend stamps its principals with scheme: \"custom\" —\n// distinguishing an interactively-authenticated user from an api-key or\n// bearer caller, while still flowing through the SAME AuthnResult seam.\n\nconst result: AuthnResult = {\n  ok: true,\n  principal: {\n    subject: \"user_01H...\",\n    scheme: \"custom\", // <- auth adapters always use \"custom\"\n    claims: { email: \"a@b.dev\", provider: \"github\" },\n  },\n  setCookies: [\"__Host-ns_session=...; HttpOnly; Secure; SameSite=Lax\"],\n};"
-}
+  {
+    label: "The neutral shapes (@netscript/service/auth)",
+    lang: "ts",
+    code: "// A backend never returns vendor types to your app. It returns these.\n\n// Who the request is, in framework-neutral terms.\ninterface Principal {\n  readonly subject: string; // stable user id\n  readonly scheme: \"api-key\" | \"bearer\" | \"trusted-header\" | \"custom\";\n  readonly claims: Readonly<Record<string, unknown>>;\n  // ...\n}\n\n// The result of authenticating a request: success xor typed failure.\ntype AuthnResult =\n  | { ok: true; principal: Principal; readonly setCookies?: readonly string[] }\n  | { ok: false; reason: string };"
+  },
+  {
+    label: "What a backend produces",
+    lang: "ts",
+    code: "// Every OAuth/OIDC backend stamps its principals with scheme: \"custom\" —\n// distinguishing an interactively-authenticated user from an api-key or\n// bearer caller, while still flowing through the SAME AuthnResult seam.\n\nconst result: AuthnResult = {\n  ok: true,\n  principal: {\n    subject: \"user_01H...\",\n    scheme: \"custom\", // <- auth adapters always use \"custom\"\n    claims: { email: \"a@b.dev\", provider: \"github\" },\n  },\n  setCookies: [\"__Host-ns_session=...; HttpOnly; Secure; SameSite=Lax\"],\n};"
+  }
 ] }) }}
 
 The `principalMapper` sub-port is the only place where a backend's vendor identity touches NetScript
