@@ -38,6 +38,7 @@ export type {
   TokenShadowDerivation,
   TokenValue,
 } from './src/tokens/domain/token-contract.ts';
+export type { ChartSettings } from './src/tokens/theme/chart-settings.ts';
 export { TOKEN_PRESETS } from './src/tokens/domain/token-presets.ts';
 export { TOKEN_DENSITIES, TOKEN_SCHEMES } from './src/tokens/domain/token-contract.ts';
 

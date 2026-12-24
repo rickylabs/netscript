@@ -2,6 +2,7 @@
 import { implement } from '@orpc/server';
 import { accessMeta, baseContract, routeMeta } from '@netscript/contracts';
 import { z } from 'zod';
+import { EMAIL_PATTERN, MAX_EMAIL_LENGTH, MAX_IMPORT_BYTES } from './finance-import.ts';
 
 const id = z.int32().positive();
 const count = z.number().int().nonnegative();
@@ -13,7 +14,7 @@ const optionalText = (max: number) => z.string().trim().max(max).regex(/^[^\0]*$
 const CurrencySchema = z.string().trim().toUpperCase().regex(/^[A-Z]{3}$/);
 const IsoDateSchema = z.iso.date();
 
-export const EmailSchema = z.email().max(254).toLowerCase();
+export const EmailSchema = z.email({ pattern: EMAIL_PATTERN }).max(MAX_EMAIL_LENGTH).toLowerCase();
 export const SignInCodeSchema = z.string().regex(/^\d{6}$/);
 export const PasswordSchema = z.string().min(8).max(128);
 export const MagicTokenSchema = z.string().trim().min(16).max(512);
@@ -189,6 +190,8 @@ export const PaymentSchema = z.object({
   invoiceNumber: z.string().nullable(),
   expenseId: id.nullable(),
   expenseTitle: z.string().nullable(),
+  /** The customer of the invoice, or the merchant of the expense. */
+  partyName: z.string(),
   amountCents: cents,
   currency: CurrencySchema,
   method: PaymentMethodSchema,
@@ -349,7 +352,25 @@ export const OverviewReportSchema = z.object({
   topCustomers: z.array(z.object({
     customerName: z.string(),
     totalCents: aggregateCents,
+    /** The invoiced amounts of the last six months of 30 days, the oldest first. */
+    history: z.array(aggregateCents),
   })),
+  /** The payments of the period, for a person who may see payments, invoices and expenses. */
+  moneyFlow: z.object({
+    paidOutCents: compared(aggregateCents),
+    /** The customers who paid the most. The row without a name holds all others. */
+    byCustomer: z.array(z.object({ name: z.string().nullable(), amountCents: aggregateCents })),
+    /** The categories of the paid expenses, in the same way. */
+    byCategory: z.array(z.object({ name: z.string().nullable(), amountCents: aggregateCents })),
+    /** One row for each row of `cashflowSeries`. */
+    series: z.array(z.object({
+      bucket: IsoDateSchema,
+      collectedCents: aggregateCents,
+      paidOutCents: aggregateCents,
+    })),
+    /** The invoices of the last six months by the days until they were paid, the fewest first. */
+    daysToPay: z.array(z.object({ days: count, invoices: count })),
+  }).nullable(),
   pendingApprovals: z.array(ExpenseSchema).nullable(),
   recentAudit: z.array(AuditEntrySchema).nullable(),
 });
@@ -475,11 +496,15 @@ export const FinanceContractV1 = {
         lines: z.array(InvoiceLineInputSchema).min(1).max(25),
       }))
       .output(InvoiceDetailSchema),
-    issue: financeBase.meta(routeMeta({ method: 'POST', path: '/finance/invoices/{invoiceId}/issue' }))
+    issue: financeBase.meta(
+      routeMeta({ method: 'POST', path: '/finance/invoices/{invoiceId}/issue' }),
+    )
       .meta(accessMeta(signedIn.access))
       .input(z.object({ invoiceId: id }))
       .output(InvoiceDetailSchema),
-    void: financeBase.meta(routeMeta({ method: 'POST', path: '/finance/invoices/{invoiceId}/void' }))
+    void: financeBase.meta(
+      routeMeta({ method: 'POST', path: '/finance/invoices/{invoiceId}/void' }),
+    )
       .meta(accessMeta(signedIn.access))
       .input(z.object({ invoiceId: id, reason: optionalText(300).optional() }))
       .output(InvoiceDetailSchema),
@@ -549,7 +574,7 @@ export const FinanceContractV1 = {
       .input(z.object({
         kind: ImportKindSchema,
         fileName: text(180),
-        csv: z.string().min(1).max(512 * 1024),
+        csv: z.string().min(1).max(MAX_IMPORT_BYTES),
       }))
       .output(ImportBatchSchema),
     retry: financeBase.meta(routeMeta({ method: 'POST', path: '/finance/imports/{batchId}/retry' }))
@@ -634,7 +659,9 @@ export const FinanceContractV1 = {
       .meta(accessMeta(signedIn.access))
       .input(z.object({ invitationId: id }))
       .output(z.object({ revoked: z.literal(true) })),
-    remove: financeBase.meta(routeMeta({ method: 'DELETE', path: '/finance/team/members/{userId}' }))
+    remove: financeBase.meta(
+      routeMeta({ method: 'DELETE', path: '/finance/team/members/{userId}' }),
+    )
       .meta(accessMeta(signedIn.access))
       .input(z.object({ userId: text(191) }))
       .output(z.object({ removed: z.literal(true) })),
@@ -646,7 +673,9 @@ export const FinanceContractV1 = {
     deliveries: financeBase
       .meta(routeMeta({ method: 'GET', path: '/finance/webhooks/deliveries' }))
       .meta(accessMeta(signedIn.access))
-      .input(z.object({ webhookId: id.optional(), limit: z.number().int().min(1).max(100).default(50) }))
+      .input(
+        z.object({ webhookId: id.optional(), limit: z.number().int().min(1).max(100).default(50) }),
+      )
       .output(z.object({ data: z.array(WebhookDeliverySchema) })),
     create: financeBase.meta(routeMeta({ method: 'POST', path: '/finance/webhooks' }))
       .meta(accessMeta(signedIn.access))
@@ -703,7 +732,9 @@ export const FinanceContractV1 = {
       .input(z.object({ expenseId: id }))
       .output(z.object({ expenseId: id, status: ExpenseStatusSchema, transitioned: z.boolean() })),
     completeExpenseSaga: financeBase
-      .meta(routeMeta({ method: 'POST', path: '/finance/internal/expenses/{expenseId}/saga-complete' }))
+      .meta(
+        routeMeta({ method: 'POST', path: '/finance/internal/expenses/{expenseId}/saga-complete' }),
+      )
       .meta(accessMeta(internal.access))
       .input(z.object({ expenseId: id, outcome: z.enum(['approved', 'rejected']) }))
       .output(z.object({ expenseId: id, completed: z.boolean() })),
@@ -715,13 +746,15 @@ export const FinanceContractV1 = {
       .meta(routeMeta({ method: 'POST', path: '/finance/internal/imports/{batchId}/claim' }))
       .meta(accessMeta(internal.access))
       .input(z.object({ batchId: id }))
-      .output(z.object({
-        batchId: id,
-        kind: ImportKindSchema,
-        rawCsv: z.string(),
-        createdById: z.string(),
-        attemptCount: count,
-      }).nullable()),
+      .output(
+        z.object({
+          batchId: id,
+          kind: ImportKindSchema,
+          rawCsv: z.string(),
+          createdById: z.string(),
+          attemptCount: count,
+        }).nullable(),
+      ),
     applyImportRow: financeBase
       .meta(routeMeta({ method: 'POST', path: '/finance/internal/imports/{batchId}/apply-row' }))
       .meta(accessMeta(internal.access))
@@ -764,7 +797,12 @@ export const FinanceContractV1 = {
       .input(z.object({ exportId: id }))
       .output(ExportJobSchema.nullable()),
     claimWebhookDelivery: financeBase
-      .meta(routeMeta({ method: 'POST', path: '/finance/internal/webhooks/deliveries/{deliveryId}/claim' }))
+      .meta(
+        routeMeta({
+          method: 'POST',
+          path: '/finance/internal/webhooks/deliveries/{deliveryId}/claim',
+        }),
+      )
       .meta(accessMeta(internal.access))
       .input(z.object({ deliveryId: id }))
       .output(z.object({
@@ -779,7 +817,12 @@ export const FinanceContractV1 = {
         payloadJson: z.string().optional(),
       })),
     reportWebhookDelivery: financeBase
-      .meta(routeMeta({ method: 'POST', path: '/finance/internal/webhooks/deliveries/{deliveryId}/result' }))
+      .meta(
+        routeMeta({
+          method: 'POST',
+          path: '/finance/internal/webhooks/deliveries/{deliveryId}/result',
+        }),
+      )
       .meta(accessMeta(internal.access))
       .input(z.object({
         deliveryId: id,

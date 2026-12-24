@@ -1,0 +1,227 @@
+/** Parts that several finance pages share: people, amounts, states, panels and empty lists. */
+import { Icon } from '@netscript/fresh-ui/primitives';
+import { Avatar } from '@app/components/ui/avatar.tsx';
+import { Alert, Badge, Button, Card, EmptyState } from '@app/components/ui/mod.ts';
+import { moneyPieces, statusLabel, statusVariant } from '@app/lib/money-format.ts';
+import type { Renderable } from '@app/lib/public-types.ts';
+
+/** An amount in cents. The fraction is quiet, so the eye finds the whole number first. */
+export function Amount(
+  { cents, currency, locale, sign, tone, fit }: {
+    readonly cents: number;
+    readonly currency: string;
+    readonly locale?: string;
+    /** Shows plus or minus, for money that comes in or goes out. */
+    readonly sign?: boolean;
+    readonly tone?: 'success' | 'destructive' | 'muted';
+    /** Makes a long amount smaller, so that it fits the card of a figure. */
+    readonly fit?: boolean;
+  },
+) {
+  const { whole, fraction } = moneyPieces(cents, currency, locale, sign);
+  return (
+    <span
+      class='finance-amount'
+      data-tone={tone}
+      style={fit ? { '--letters': `${whole}${fraction}`.length } : undefined}
+    >
+      {whole}
+      {fraction && <span class='finance-cents'>{fraction}</span>}
+    </span>
+  );
+}
+
+/** A sentence about a record. A number such as INV-2026-1032 moves to the next line in one piece. */
+export function Sentence({ children }: { readonly children: string }) {
+  return (
+    <>
+      {children.split(/([A-Z\d]{2,}(?:-[A-Z\d]+)+)/).map((part, index) =>
+        index % 2 ? <span key={index} class='finance-whole'>{part}</span> : part
+      )}
+    </>
+  );
+}
+
+/** An email address. A narrow column breaks it after the @ and not in the middle of a word. */
+export function Email({ children }: { readonly children: string }) {
+  const at = children.indexOf('@') + 1;
+  return (
+    <>
+      {children.slice(0, at)}
+      <wbr />
+      {children.slice(at)}
+    </>
+  );
+}
+
+/** A person or a company with a second line, such as an email address. */
+export function Person(
+  { name, detail, href, size = 'sm' }: {
+    readonly name: string;
+    readonly detail?: Renderable;
+    readonly href?: string;
+    readonly size?: 'sm' | 'md';
+  },
+) {
+  return (
+    <span class='finance-person'>
+      <Avatar name={name} size={size} aria-hidden='true' />
+      <span class='finance-person__text'>
+        {href ? <a href={href}>{name}</a> : <span class='finance-person__name'>{name}</span>}
+        {detail && (
+          <span class='finance-person__detail'>
+            {typeof detail === 'string' ? <Email>{detail}</Email> : detail}
+          </span>
+        )}
+      </span>
+    </span>
+  );
+}
+
+/** The way back to the list, above the title of a record. */
+export function BackLink({ href, children }: { readonly href: string; readonly children: string }) {
+  return (
+    <a class='finance-back' href={href}>
+      <Icon name='chevron-left' />
+      {children}
+    </a>
+  );
+}
+
+/** The state of a record in words. The color repeats the text. */
+export function Status({ value, label }: { readonly value: string; readonly label?: string }) {
+  return <Badge variant={statusVariant(value)}>{label ?? statusLabel(value)}</Badge>;
+}
+
+/** A titled area of a page, with one link or control beside the title. */
+export function Section(
+  { title, text, link, actions, children, class: className, ...props }: {
+    readonly title: string;
+    readonly text?: Renderable;
+    readonly link?: { readonly href: string; readonly label: string };
+    readonly actions?: Renderable;
+    readonly children: Renderable;
+    readonly class?: string;
+    readonly id?: string;
+    readonly 'data-span'?: string;
+  },
+) {
+  return (
+    <Card {...props} class={`finance-section${className ? ` ${className}` : ''}`}>
+      <header class='finance-section__head'>
+        <div>
+          <h2>{title}</h2>
+          {text && <p>{text}</p>}
+        </div>
+        {link && (
+          <a class='finance-more' href={link.href}>
+            {link.label}
+            <Icon name='chevron-right' />
+          </a>
+        )}
+        {actions}
+      </header>
+      {children}
+    </Card>
+  );
+}
+
+/** Takes the place of a record that is not there, or that the service could not load. */
+export function NoRecord(
+  { name, missing, list }: {
+    readonly name: string;
+    readonly missing: boolean;
+    /** The list that has every record of this kind. */
+    readonly list: { readonly label: string; readonly href: string };
+  },
+) {
+  if (!missing) return <NotLoaded title={`The ${name} could not be loaded`} />;
+  return (
+    <Card class='finance-section'>
+      <EmptyState class='finance-empty' heading={`This ${name} does not exist`}>
+        <p>No {name} has the number in this address.</p>
+        <Button type='link' variant='outline' href={list.href}>{list.label}</Button>
+      </EmptyState>
+    </Card>
+  );
+}
+
+/** What the last form changed. The address of the next page carries the short name. */
+const OUTCOMES = {
+  drafted: 'The draft is saved',
+  issued: 'The invoice is issued',
+  voided: 'The invoice is void',
+  received: 'The payment is recorded',
+  submitted: 'The expense is submitted',
+  approved: 'The expense is approved',
+  rejected: 'The expense is rejected',
+  'paid-out': 'The payout is recorded',
+  invited: 'The invitation is saved',
+  withdrawn: 'The invitation is withdrawn',
+  'role-created': 'The role is created',
+  'role-saved': 'The role is saved',
+  'role-deleted': 'The role is deleted',
+  'member-saved': 'The member has another role',
+  'member-removed': 'The member is removed',
+  'endpoint-created': 'The endpoint is created',
+  'endpoint-saved': 'The endpoint is saved',
+  'endpoint-deleted': 'The endpoint is deleted',
+  'test-queued': 'The test event is queued',
+  'delivery-queued': 'The delivery is queued again',
+} as const;
+
+export type OutcomeName = keyof typeof OUTCOMES;
+
+/** These end something, so a green check would say too much. */
+const ENDINGS: readonly string[] = [
+  'voided',
+  'rejected',
+  'withdrawn',
+  'role-deleted',
+  'member-removed',
+  'endpoint-deleted',
+] satisfies OutcomeName[];
+
+/** The page to open after a form, with the name of what the form changed. */
+export const withOutcome = (address: string, name: OutcomeName) => `${address}?done=${name}`;
+
+/** Reads that name again. The answer to another form says nothing about the last one. */
+export const outcomeOf = (request: Request): string | undefined =>
+  request.method === 'GET' ? new URL(request.url).searchParams.get('done') ?? undefined : undefined;
+
+/** Says above a page what the last form changed, or why the service refused it. */
+export function Outcome(
+  { done, refused, error }: {
+    readonly done?: string;
+    /** The title of a refusal. */
+    readonly refused?: string;
+    readonly error?: string;
+  },
+) {
+  if (refused) return <Alert variant='destructive' title={refused}>{error}</Alert>;
+  if (!done || !Object.hasOwn(OUTCOMES, done)) return null;
+  return (
+    <Alert
+      variant={ENDINGS.includes(done) ? 'neutral' : 'success'}
+      title={OUTCOMES[done as OutcomeName]}
+    />
+  );
+}
+
+/** An empty list says what will stand here. */
+export function Nothing({ title, children }: { title: string; children?: Renderable }) {
+  return (
+    <EmptyState class='finance-empty' heading={title}>
+      {children && <p>{children}</p>}
+    </EmptyState>
+  );
+}
+
+/** The service gave no answer. An empty list would claim that there are no records. */
+export function NotLoaded({ title }: { title: string }) {
+  return (
+    <Alert variant='warning' title={title}>
+      The finance service did not answer. Reload the page in a moment.
+    </Alert>
+  );
+}

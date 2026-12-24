@@ -1,5 +1,7 @@
+import type { ChartSettings } from '@netscript/charts';
 import configured from '@app/assets/theme-preset.json' with { type: 'json' };
 import fonts from '@app/assets/fonts.json' with { type: 'json' };
+import { charts as chosen } from '@app/lib/theme/settings.ts';
 
 /** Small metadata shared by the app shell and request-local design previews. */
 export interface AppTheme {
@@ -11,6 +13,8 @@ export interface AppTheme {
     /** Mode for a visitor who has not chosen one. Without it, the device decides. */
     readonly scheme?: string;
     readonly forms?: Readonly<Record<string, string>>;
+    /** How the theme draws charts. */
+    readonly charts?: Readonly<Record<string, unknown>>;
   };
   readonly label: string;
   readonly fontImports: readonly string[];
@@ -40,6 +44,14 @@ interface ConfiguredPreset {
   readonly fontImports?: readonly string[];
   readonly scheme?: string;
   readonly forms?: Readonly<Record<string, string>>;
+  readonly charts?: Readonly<Record<string, unknown>>;
+}
+
+/** The charts of the theme, with the choices of `netscript ui:theme --chart` over them. */
+export function themeCharts({ charts }: AppTheme['preset']): ChartSettings {
+  const theme: ChartSettings = charts ?? {};
+  const own: ChartSettings = chosen;
+  return { ...theme, ...own, forms: { ...theme.forms, ...own.forms } };
 }
 
 /** Production routes depend only on the configured preset and font requests. */

@@ -42,17 +42,18 @@ export default defineConfig({
 | `@netscript/charts/radar`     | `./src/plots/radar.tsx`         | [`Radar`](#radar): a profile on several measures                                                 |
 | `@netscript/charts/flow`      | `./src/plots/flow.tsx`          | [`Flow`](#flow): the ways between names                                                          |
 | `@netscript/charts/swarm`     | `./src/plots/swarm.tsx`         | [`Swarm`](#swarm): every single value                                                            |
+| `@netscript/charts/spans`     | `./src/plots/spans.tsx`         | [`Spans`](#spans): how long each row runs, and until when                                        |
 | `@netscript/charts/marks`     | `./src/axis/marks/mod.ts`       | [Extra marks](#extra-marks) for a composed chart                                                 |
 | `@netscript/charts/questions` | `./src/domain/mod.ts`           | [Forms, settings and the state machine](#forms-and-the-state-machine), without Preact            |
 
 ## Charts in A2UI
 
-| Symbol                             | Kind     | Description                                                         |
-| ---------------------------------- | -------- | ------------------------------------------------------------------- |
-| `CHARTS_CATALOG_ID`                | constant | Catalog URI for the chart components in a `createSurface` message   |
-| `CHARTS_A2UI_CATALOG`              | constant | Frozen A2UI v1.0 catalog schemas for all sixteen chart components   |
-| `CHARTS_CATALOG_COMPONENT_ENTRIES` | constant | Frozen renderer entries for `A2uiComponentRegistry.extend()`        |
-| `createChartsA2uiRegistry`         | function | Creates an immutable A2UI registry with all sixteen chart renderers |
+| Symbol                             | Kind     | Description                                                           |
+| ---------------------------------- | -------- | --------------------------------------------------------------------- |
+| `CHARTS_CATALOG_ID`                | constant | Catalog URI for the chart components in a `createSurface` message     |
+| `CHARTS_A2UI_CATALOG`              | constant | Frozen A2UI v1.0 catalog schemas for all seventeen chart components   |
+| `CHARTS_CATALOG_COMPONENT_ENTRIES` | constant | Frozen renderer entries for `A2uiComponentRegistry.extend()`          |
+| `createChartsA2uiRegistry`         | function | Creates an immutable A2UI registry with all seventeen chart renderers |
 
 Pass `catalogs` and `registry` to `A2uiSurface`. Set `createSurface.catalogId` to
 `CHARTS_CATALOG_ID` for a chart surface. In a Fresh UI surface, set `@catalogId` on the chart.
@@ -82,22 +83,23 @@ const chart = {
 };
 ```
 
-All sixteen components accept JSON. Use column names for row values. To read rows from the data
+All seventeen components accept JSON. Use column names for row values. To read rows from the data
 model, set `data` to `{ "@path": "/metrics/rows" }`. The renderer ignores callbacks, `href`,
 `format` and JSX slots. To extend a registry yourself, pass `CHARTS_CATALOG_COMPONENT_ENTRIES` to
 `extend`.
 
 Send ISO 8601 text for the `x` column and `view` endpoints of `OverTime` (`OverTime` also accepts
-numbers) and for the `day` column of `Days`. A date such as `2026-06-01` or a timestamp without an
-offset is resolved in `timeZone` (UTC by default). A timestamp with an offset keeps its instant.
-Invalid dates leave gaps. An invalid endpoint clears the range.
+numbers), for the `day` column of `Days`, and for the `start` and `end` columns, `now` and `from` of
+`Spans`. A date such as `2026-06-01` or a timestamp without an offset is resolved in `timeZone` (UTC
+by default). A timestamp with an offset keeps its instant. Invalid dates leave gaps. An invalid
+endpoint clears the range.
 
 ## OverTime
 
 | Symbol          | Kind      | Description                                                                           |
 | --------------- | --------- | ------------------------------------------------------------------------------------- |
 | `OverTime`      | function  | Draws one measure over time in one of twelve forms                                    |
-| `OverTimeProps` | interface | Rows, columns, the earlier period, the goal, the visible part, live data and the form |
+| `OverTimeProps` | interface | Rows, columns, the earlier period, a measure in the other direction, the goal, the visible part, live data and the form |
 | `Measure`       | interface | A column with its name                                                                |
 
 ```tsx
@@ -126,6 +128,9 @@ export function Invitations({ days }: { days: Day[] }) {
 
 `area` is the default form. `diff` needs `before`, `limit` and `level` need `goal`, `stack` needs
 `parts`, and `weeks` needs `groups`. Without the property, the chart draws `area` or `bars`.
+
+`against` is a measure whose values are zero or below, such as the members who left. It is drawn
+like the first measure, and the forms that have no place for it become `area` or `bars`.
 
 With 150 visible rows or more, a form with bars warns in development, because a line is easier to
 read.
@@ -160,14 +165,17 @@ scale from zero to the highest one.
 
 ## Share
 
-| Symbol       | Kind      | Description                                                                |
-| ------------ | --------- | -------------------------------------------------------------------------- |
-| `Share`      | function  | Draws the parts of a whole in one of nine forms, with a list of all values |
-| `ShareProps` | interface | The rows, their names and values, the unit, the total and the links        |
+| Symbol       | Kind      | Description                                                                 |
+| ------------ | --------- | --------------------------------------------------------------------------- |
+| `Share`      | function  | Draws the parts of a whole in one of nine forms, with a list of all values  |
+| `ShareProps` | interface | The rows, their names, values and colors, the unit, the total and the links |
 
 A value below zero has no area. Its row in the list has the number and a dash, and the total
 contains it. `total` replaces the sum that the chart computes, for example with the exact sum from a
 database.
+
+The colors follow the order of the rows. `tone` returns the color of a part, so that a category
+keeps its color when another one becomes the largest.
 
 ## Goal
 
@@ -187,8 +195,8 @@ the goal is due, with `null` for the steps ahead. Without it, the form `pace` dr
 | `RankingProps` | interface | The rows, an earlier value, the values over time, the confirmed part, the colors and the links |
 
 Rows keep their order. `range` and `table` need `before`, and `bump` and `trends` need `history`.
-Without the property, the chart draws `bars`. `replay` adds a button that lets the bars grow again.
-It stands only in an island.
+Without the property, the chart draws `bars`. `labels` names the earlier and the later moment.
+`replay` adds a button that lets the bars grow again. It stands only in an island.
 
 ## Funnel
 
@@ -322,6 +330,44 @@ warning in development.
 A line marks the median of each group. Above 2,000 values, the console has a warning in development.
 [`Spread`](#spread) counts them in steps.
 
+## Spans
+
+| Symbol       | Kind      | Description                                                             |
+| ------------ | --------- | ----------------------------------------------------------------------- |
+| `Spans`      | function  | Draws each row as a drop from its first day to its last one             |
+| `SpansProps` | interface | The rows, their two days, their value, today, a detail, a color, a link |
+
+```tsx
+import { Spans } from '@netscript/charts/spans';
+
+interface Invoice {
+  customer: string;
+  issued: Date;
+  due: Date;
+  balance: number;
+}
+
+export function OpenInvoices(props: { invoices: Invoice[]; today: Date }) {
+  return (
+    <Spans
+      title='Open invoices'
+      data={props.invoices}
+      name='customer'
+      start='issued'
+      end='due'
+      value='balance'
+      now={props.today}
+    />
+  );
+}
+```
+
+The area of the round end is the value of the row. `now` draws a line through all rows, and a row
+that ended before that day is late: it has the color of an error, and a hatched stretch leads from
+its end to the line. `from` starts the scale later than the first day of the rows. `detail` writes a
+few words below the value. The labels of the scale count from today in days or whole weeks. A
+screen reader reads both days, and the text `late` in `messages` after the days of a late row.
+
 ## Compose a chart
 
 | Symbol           | Kind      | Description                                                                                     |
@@ -378,6 +424,11 @@ of them in common need their own `id`.
 | `FormOf`             | type      | The forms of one question                                                                     |
 | `ChartMessages`      | interface | The texts of the package, with their placeholders                                             |
 
+Every question takes `suggest`, the form that suits its data, and `form`. A chart uses the first one
+that it finds: its `form`, the form of the theme, its `suggest`, the first form of the question.
+When a chart has no data for the form of the theme, such as `trends` without `history`, `suggest`
+applies.
+
 `ChartProvider` stands in the app shell. A deferred part is rendered without the shell, so its
 charts need a `ChartScope` with the same settings.
 
@@ -386,7 +437,7 @@ charts need a `ChartScope` with the same settings.
 | Symbol         | Kind      | Description                                                           |
 | -------------- | --------- | --------------------------------------------------------------------- |
 | `Between`      | const     | Fills the area between two lines                                      |
-| `BetweenProps` | interface | The two columns                                                       |
+| `BetweenProps` | interface | The two columns, and the name of the gap in the legend                |
 | `Groups`       | const     | Names groups of rows under the axis                                   |
 | `GroupsProps`  | interface | The function that names the group of a row, and the measure to add up |
 | `Strip`        | const     | Draws a second measure as small bars under the axis                   |

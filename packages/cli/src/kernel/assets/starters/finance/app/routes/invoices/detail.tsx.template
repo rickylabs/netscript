@@ -1,248 +1,403 @@
-/** Screen 2c: Invoice detail page with Facts, line items, Issue/Void actions, and payment recording. */
+/** One invoice as the customer reads it, with its payments and the next step beside it. */
 import {
-  Alert,
-  Badge,
   Button,
   Card,
   DetailLayout,
   Facts,
   PageHeader,
+  Progress,
+  ResponsiveTable,
 } from '@app/components/ui/mod.ts';
+import ConfirmAction from '@app/islands/ConfirmAction.tsx';
 import { hasPermission } from '@app/lib/account.ts';
-import { explain, idOf, read, redirect, refuseForeign } from '@app/lib/calls.ts';
+import { explain, fieldErrors, idOf, read, redirect, refuseForeign } from '@app/lib/calls.ts';
 import { financeClient } from '@app/lib/finance.ts';
-import { dateText, localeOf, shortTimeText } from '@app/lib/format.ts';
+import { dateText, localeOf } from '@app/lib/format.ts';
 import { textOf } from '@app/lib/forms.ts';
 import {
   formatMoney,
-  parseDecimalInputToCents,
   statusLabel,
-  statusVariant,
+  type TypedPayment,
+  typedPayment,
 } from '@app/lib/money-format.ts';
+import PrintButton from '@app/islands/PrintButton.tsx';
 import { appRoutes } from '@app/router.ts';
 import { definePage } from '@app/utils.ts';
 import {
+  type Account,
   type InvoiceDetail,
   PaymentMethodSchema,
 } from '../../../../../contracts/versions/v1/finance.contract.ts';
+import { PaymentFields } from '../../(_components)/finance-fields.tsx';
+import { InvoicePrint } from '../../(_components)/invoice-print.tsx';
+import {
+  Amount,
+  BackLink,
+  Email,
+  NoRecord,
+  Nothing,
+  Outcome,
+  type OutcomeName,
+  outcomeOf,
+  Section,
+  Status,
+  withOutcome,
+} from '../../(_components)/finance-parts.tsx';
 import { PermissionDenied } from '../../(_components)/permission-denied.tsx';
+import { TextField } from '../../(_components)/text-field.tsx';
 
-interface InvoiceDetailProps {
-  readonly permitted: boolean;
-  readonly canWrite: boolean;
-  readonly canPay: boolean;
-  readonly state: 'ready' | 'missing' | 'unavailable';
-  readonly invoice?: InvoiceDetail;
+/** A form that was refused. A payment stays in its form as it was typed. */
+interface Refused {
+  readonly refused?: string;
   readonly error?: string;
+  readonly payment?: TypedPayment;
+}
+
+interface InvoiceDetailProps extends Refused {
+  readonly account?: Account;
+  readonly state?: 'ready' | 'missing' | 'unavailable';
+  readonly invoice?: InvoiceDetail;
+  readonly done?: string;
   readonly locale: string;
 }
 
-function InvoiceDetailPage({
-  permitted,
-  canWrite,
-  canPay,
-  state,
-  invoice,
-  error,
-  locale,
-}: InvoiceDetailProps) {
-  if (!permitted) return <PermissionDenied title='Invoice' permission='invoices.read' />;
-  if (state === 'missing') {
-    return (
-      <section class='finance-page'>
-        <PageHeader title='Invoice not found' />
-        <Alert variant='warning' title='Not found'>This invoice does not exist.</Alert>
-      </section>
-    );
-  }
-  if (state !== 'ready' || !invoice) {
-    return (
-      <section class='finance-page'>
-        <PageHeader title='Invoice' />
-        <Alert variant='warning' title='Unavailable'>The invoice could not be loaded.</Alert>
-      </section>
-    );
-  }
+/** The invoice on paper: who, when, what and how much. */
+function Paper(
+  { invoice, from, locale }: {
+    readonly invoice: InvoiceDetail;
+    readonly from: string;
+    readonly locale: string;
+  },
+) {
+  const money = (cents: number) => (
+    <Amount cents={cents} currency={invoice.currency} locale={locale} />
+  );
+  // Nobody has to pay a void invoice, so it has no due date and no terms.
+  const isVoid = invoice.status === 'void';
+  return (
+    <Card class='finance-paper' data-status={invoice.status}>
+      <header>
+        <Facts align='start' divided={false}>
+          <Facts.Row label='From'>{from}</Facts.Row>
+          <Facts.Row label='To'>
+            {invoice.customerName}
+            <small>
+              <Email>{invoice.customerEmail}</Email>
+            </small>
+          </Facts.Row>
+        </Facts>
+        <Facts align='start' divided={false}>
+          <Facts.Row label='Issued'>
+            {invoice.issuedAt
+              ? dateText(invoice.issuedAt, locale)
+              : isVoid
+              ? 'Never issued'
+              : 'Not issued yet'}
+          </Facts.Row>
+          {!isVoid && <Facts.Row label='Due'>{dateText(invoice.dueDate, locale)}</Facts.Row>}
+        </Facts>
+      </header>
+      <div class='finance-paper__lines'>
+        <ResponsiveTable
+          caption='Lines of the invoice'
+          captionHidden
+          rows={invoice.lines}
+          getRowKey={(line) => line.id}
+          columns={[
+            {
+              key: 'line',
+              compact: 'start',
+              label: 'Description',
+              priority: 'primary',
+              cell: (line) => (
+                <>
+                  {line.description}
+                  <small class='finance-narrow'>
+                    {line.quantity} at {money(line.unitPriceCents)}
+                  </small>
+                </>
+              ),
+            },
+            {
+              key: 'quantity',
+              compact: 'hidden',
+              label: 'Quantity',
+              align: 'end',
+              cell: (line) => line.quantity,
+            },
+            {
+              key: 'unit',
+              compact: 'hidden',
+              label: 'Unit price',
+              align: 'end',
+              cell: (line) => money(line.unitPriceCents),
+            },
+            {
+              key: 'amount',
+              compact: 'end',
+              label: 'Amount',
+              align: 'end',
+              cell: (line) => money(line.lineTotalCents),
+            },
+          ]}
+        />
+      </div>
+      <dl class='finance-total'>
+        <div>
+          <dt>Subtotal</dt>
+          <dd>{money(invoice.subtotalCents)}</dd>
+        </div>
+        <div>
+          <dt>Tax</dt>
+          <dd>{money(invoice.taxCents)}</dd>
+        </div>
+        <div data-strong='true'>
+          <dt>Total</dt>
+          <dd>{money(invoice.totalCents)}</dd>
+        </div>
+      </dl>
+      {(isVoid || invoice.notes) && (
+        <p class='finance-paper__note'>
+          {isVoid ? 'This invoice is void. No payment is due.' : invoice.notes}
+        </p>
+      )}
+    </Card>
+  );
+}
 
+function PaymentForm(
+  { invoice, typed }: { readonly invoice: InvoiceDetail; readonly typed?: TypedPayment },
+) {
+  return (
+    <form method='post' class='finance-form' f-client-nav={false}>
+      <input type='hidden' name='action' value='pay' />
+      <TextField
+        name='amount'
+        label={`Amount in ${invoice.currency}`}
+        inputMode='decimal'
+        required
+        value={typed ? typed.amount : (invoice.balanceCents / 100).toFixed(2)}
+        error={typed?.mistakes.amount}
+      />
+      <PaymentFields day='Received on' placeholder='Bank statement reference' typed={typed} />
+      <Button type='submit'>Record payment</Button>
+    </form>
+  );
+}
+
+/** The way out of an invoice, at the end of the page. A recorded payment closes it. */
+function VoidInvoice(
+  { invoice, locale }: { readonly invoice: InvoiceDetail; readonly locale: string },
+) {
+  const { currency, customerName, paidCents, number, status, totalCents } = invoice;
+  const total = formatMoney(totalCents, currency, locale);
+  return (
+    <Card class='finance-section finance-last'>
+      <div>
+        <h2>{paidCents > 0 ? 'This invoice cannot be voided' : 'Void this invoice'}</h2>
+        <p>
+          {paidCents > 0
+            ? `A payment of ${formatMoney(paidCents, currency, locale)} is already recorded.`
+            : 'A void invoice cannot be issued or paid. Its number stays in the list.'}
+        </p>
+      </div>
+      {paidCents === 0 && (
+        <ConfirmAction
+          label='Void invoice'
+          title={`Void ${number}?`}
+          text={status === 'draft'
+            ? `This draft for ${total} can no longer be issued. This cannot be undone.`
+            : `${customerName} will no longer owe ${total}. This cannot be undone.`}
+          confirm='Void invoice'
+          values={{ action: 'void' }}
+          question={{ name: 'reason', label: 'Reason (required)', maxLength: 300 }}
+        />
+      )}
+    </Card>
+  );
+}
+
+/** What the invoice still brings in, and the next step of the signed-in person. */
+function Balance(
+  { invoice, payment, canPay, canWrite, canAudit, locale }: {
+    readonly invoice: InvoiceDetail;
+    readonly payment?: TypedPayment;
+    readonly canPay: boolean;
+    readonly canAudit: boolean;
+    readonly canWrite: boolean;
+    readonly locale: string;
+  },
+) {
+  const { currency, totalCents, paidCents, balanceCents, status } = invoice;
+  const open = status === 'issued' && balanceCents > 0;
+  return (
+    <Card class='finance-section'>
+      <div class='finance-balance'>
+        <span>
+          {status === 'void' ? 'Nothing owed' : status === 'draft' ? 'Draft total' : 'Open balance'}
+        </span>
+        <strong>
+          <Amount
+            cents={status === 'void' ? 0 : status === 'draft' ? totalCents : balanceCents}
+            currency={currency}
+            locale={locale}
+          />
+        </strong>
+        {status === 'issued' && paidCents === 0 && <small>Nothing is paid yet</small>}
+        {status === 'void' && canAudit && (
+          <small>
+            <a href={`${appRoutes.audit.href()}?search=${encodeURIComponent(invoice.number)}`}>
+              See the reason in the audit log
+            </a>
+          </small>
+        )}
+        {paidCents > 0 && (
+          <>
+            <Progress
+              value={paidCents}
+              max={Math.max(1, totalCents)}
+              aria-label='Paid part of the invoice'
+            />
+            <small>
+              {formatMoney(paidCents, currency, locale)} of{' '}
+              {formatMoney(totalCents, currency, locale)} paid
+            </small>
+          </>
+        )}
+      </div>
+      {status === 'draft' && canWrite && (
+        <div class='finance-section__body'>
+          <p class='finance-quiet'>
+            The customer owes this amount once you issue the invoice.
+          </p>
+          <form method='post' class='finance-form' f-client-nav={false}>
+            <input type='hidden' name='action' value='issue' />
+            <Button type='submit'>Issue invoice</Button>
+          </form>
+        </div>
+      )}
+      {open && canPay && (
+        <div class='finance-section__body'>
+          <h2>Record a payment</h2>
+          <PaymentForm invoice={invoice} typed={payment} />
+        </div>
+      )}
+    </Card>
+  );
+}
+
+function InvoiceDetailPage(
+  { account, state, invoice, refused, error, payment, done, locale }: InvoiceDetailProps,
+) {
+  if (!hasPermission(account, 'invoices.read')) {
+    return <PermissionDenied title='Invoice' permission='invoices.read' account={account} />;
+  }
+  const canWrite = hasPermission(account, 'invoices.write');
+  const back = <BackLink href={appRoutes.invoices.href()}>All invoices</BackLink>;
+  if (!invoice) {
+    const missing = state === 'missing';
+    return (
+      <section class='finance-page'>
+        <PageHeader class='finance-heading' breadcrumb={back} title='Invoice' />
+        <NoRecord
+          name='invoice'
+          missing={missing}
+          list={{ label: 'All invoices', href: appRoutes.invoices.href() }}
+        />
+      </section>
+    );
+  }
   return (
     <section class='finance-page'>
       <PageHeader
-        title={invoice.number}
-        description={`${invoice.customerName} (${invoice.customerEmail})`}
-        status={
-          <Badge variant={statusVariant(invoice.displayStatus)}>
-            {statusLabel(invoice.displayStatus)}
-          </Badge>
+        class='finance-heading finance-heading--beside'
+        breadcrumb={back}
+        title={
+          <span class='finance-title'>
+            {invoice.number}
+            <Status value={invoice.displayStatus} />
+          </span>
         }
-        actions={
-          <div class='finance-inline-actions'>
-            <Button type='link' variant='outline' href={appRoutes.invoices.href()}>
-              All invoices
-            </Button>
-            {canWrite && invoice.status === 'draft' && (
-              <form method='post' f-client-nav={false}>
-                <input type='hidden' name='action' value='issue' />
-                <Button type='submit'>Issue invoice</Button>
-              </form>
-            )}
-            {canWrite && (invoice.status === 'draft' || invoice.status === 'issued') && (
-              <form method='post' f-client-nav={false}>
-                <input type='hidden' name='action' value='void' />
-                <Button type='submit' variant='outline'>Void</Button>
-              </form>
-            )}
-          </div>
-        }
+        description={invoice.customerName}
+        actions={invoice.status !== 'draft' && <PrintButton />}
       />
-
-      {error && <Alert variant='destructive' title='Action refused'>{error}</Alert>}
-
-      <DetailLayout>
-        <DetailLayout.Main>
-          <Card>
-            <Card.Header>
-              <Card.Title>Line items</Card.Title>
-            </Card.Header>
-            <Card.Body>
-              <div class='finance-table-wrap'>
-                <table class='finance-table'>
-                  <thead>
-                    <tr>
-                      <th>Description</th>
-                      <th>Qty</th>
-                      <th>Unit price</th>
-                      <th>Line total</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {invoice.lines.map((line) => (
-                      <tr key={line.id}>
-                        <td>{line.description}</td>
-                        <td class='finance-num'>{line.quantity}</td>
-                        <td class='finance-num'>
-                          {formatMoney(line.unitPriceCents, invoice.currency, locale)}
-                        </td>
-                        <td class='finance-num'>
-                          {formatMoney(line.lineTotalCents, invoice.currency, locale)}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </Card.Body>
-          </Card>
-
-          <Card>
-            <Card.Header>
-              <Card.Title>Recorded payments</Card.Title>
-            </Card.Header>
-            <Card.Body>
-              {invoice.payments.length === 0
-                ? <p class='finance-muted'>No payments recorded yet.</p>
-                : (
-                  <div class='finance-table-wrap'>
-                    <table class='finance-table'>
-                      <thead>
-                        <tr>
-                          <th>Date</th>
-                          <th>Method</th>
-                          <th>Reference</th>
-                          <th>Amount</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {invoice.payments.map((p) => (
-                          <tr key={p.id}>
-                            <td class='finance-num'>{shortTimeText(p.paidAt, locale)}</td>
-                            <td>{statusLabel(p.method)}</td>
-                            <td class='finance-mono'>{p.reference}</td>
-                            <td class='finance-num'>
-                              {formatMoney(p.amountCents, p.currency, locale)}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
-            </Card.Body>
-          </Card>
-        </DetailLayout.Main>
-
+      <Outcome done={done} refused={refused} error={error} />
+      {/* The next step comes first in the document, so a phone shows it above the invoice. */}
+      <DetailLayout class='finance-detail'>
         <DetailLayout.Aside>
-          <Card>
-            <Card.Header>
-              <Card.Title>Summary</Card.Title>
-            </Card.Header>
-            <Card.Body>
-              <Facts>
-                <Facts.Row label='Status'>{statusLabel(invoice.displayStatus)}</Facts.Row>
-                <Facts.Row label='Due date'>{dateText(invoice.dueDate, locale)}</Facts.Row>
-                <Facts.Row label='Subtotal'>
-                  {formatMoney(invoice.subtotalCents, invoice.currency, locale)}
-                </Facts.Row>
-                <Facts.Row label='Tax'>
-                  {formatMoney(invoice.taxCents, invoice.currency, locale)}
-                </Facts.Row>
-                <Facts.Row label='Total' strong>
-                  {formatMoney(invoice.totalCents, invoice.currency, locale)}
-                </Facts.Row>
-                <Facts.Row label='Paid'>
-                  {formatMoney(invoice.paidCents, invoice.currency, locale)}
-                </Facts.Row>
-                <Facts.Row label='Open balance' strong>
-                  {formatMoney(invoice.balanceCents, invoice.currency, locale)}
-                </Facts.Row>
-              </Facts>
-            </Card.Body>
-          </Card>
-
-          {canPay && invoice.status === 'issued' && invoice.balanceCents > 0 && (
-            <Card>
-              <Card.Header>
-                <Card.Title>Record inbound payment</Card.Title>
-              </Card.Header>
-              <Card.Body>
-                <form method='post' class='finance-form' f-client-nav={false}>
-                  <input type='hidden' name='action' value='pay' />
-                  <div class='finance-field'>
-                    <label for='pay-amount'>Amount ({invoice.currency})</label>
-                    <input
-                      id='pay-amount'
-                      name='amount'
-                      type='text'
-                      inputMode='decimal'
-                      required
-                      value={(invoice.balanceCents / 100).toFixed(2)}
-                    />
-                  </div>
-                  <div class='finance-field'>
-                    <label for='pay-method'>Method</label>
-                    <select id='pay-method' name='method' value='bank_transfer'>
-                      <option value='bank_transfer'>Bank transfer</option>
-                      <option value='wire'>Wire</option>
-                      <option value='card'>Card</option>
-                      <option value='check'>Check</option>
-                    </select>
-                  </div>
-                  <div class='finance-field'>
-                    <label for='pay-ref'>Reference</label>
-                    <input
-                      id='pay-ref'
-                      name='reference'
-                      type='text'
-                      required
-                      placeholder={`PAY-${invoice.number}`}
-                    />
-                  </div>
-                  <Button type='submit'>Record payment</Button>
-                </form>
-              </Card.Body>
-            </Card>
-          )}
+          <Balance
+            invoice={invoice}
+            payment={payment}
+            canPay={hasPermission(account, 'payments.write')}
+            canAudit={hasPermission(account, 'audit.read')}
+            canWrite={canWrite}
+            locale={locale}
+          />
         </DetailLayout.Aside>
+        <DetailLayout.Main>
+          <Paper invoice={invoice} from={account?.organizationName ?? ''} locale={locale} />
+          {(invoice.status !== 'void' || invoice.payments.length > 0) && (
+            <Section title='Payments' class='finance-received'>
+              {invoice.payments.length === 0
+                ? (
+                  <Nothing title='No payments yet'>
+                    {invoice.status === 'draft'
+                      ? 'Issue the invoice before you record a payment.'
+                      : 'Payments for this invoice appear here.'}
+                  </Nothing>
+                )
+                : (
+                  <ResponsiveTable
+                    caption='Payments for this invoice'
+                    captionHidden
+                    rows={invoice.payments}
+                    getRowKey={(payment) => payment.id}
+                    columns={[
+                      {
+                        key: 'reference',
+                        compact: 'start',
+                        label: 'Reference',
+                        priority: 'primary',
+                        cell: (payment) => <span class='finance-code'>{payment.reference}</span>,
+                      },
+                      {
+                        key: 'method',
+                        compact: 'start',
+                        label: 'Method',
+                        cell: (payment) =>
+                          statusLabel(payment.method),
+                      },
+                      {
+                        key: 'date',
+                        compact: 'end',
+                        label: 'Received',
+                        cell: (payment) =>
+                          dateText(payment.paidAt, locale),
+                      },
+                      {
+                        key: 'amount',
+                        compact: 'end',
+                        label: 'Amount',
+                        align: 'end',
+                        cell: (payment) => (
+                          <Amount
+                            cents={payment.amountCents}
+                            currency={payment.currency}
+                            locale={locale}
+                          />
+                        ),
+                      },
+                    ]}
+                  />
+                )}
+            </Section>
+          )}
+          {canWrite && (invoice.status === 'draft' || invoice.status === 'issued') && (
+            <VoidInvoice invoice={invoice} locale={locale} />
+          )}
+        </DetailLayout.Main>
       </DetailLayout>
+      <InvoicePrint invoice={invoice} from={account?.organizationName ?? ''} locale={locale} />
     </section>
   );
 }
@@ -251,28 +406,22 @@ export const invoiceDetailPage = definePage().withRoute(appRoutes.invoice)
   .withMeta(() => ({ title: 'Invoice | {{projectName}}' }))
   .withLayer('invoice', InvoiceDetailPage, {
     loader: async (ctx) => {
-      const account = ctx.state.account;
-      const locale = localeOf(ctx.req);
-      const canWrite = hasPermission(account, 'invoices.write');
-      const canPay = hasPermission(account, 'payments.write');
-      const error = (ctx.data as { error?: string } | undefined)?.error;
-      if (!hasPermission(account, 'invoices.read')) {
-        return { permitted: false, canWrite, canPay, state: 'ready' as const, locale };
-      }
+      const { account } = ctx.state;
+      const page = {
+        ...(ctx.data as Refused | undefined),
+        account,
+        done: outcomeOf(ctx.req),
+        locale: localeOf(ctx.req),
+      };
+      if (!hasPermission(account, 'invoices.read')) return page;
       const invoiceId = idOf(ctx.params.invoice ?? '');
-      if (!invoiceId) {
-        return { permitted: true, canWrite, canPay, state: 'missing' as const, locale };
-      }
+      if (!invoiceId) return { ...page, state: 'missing' as const };
       const { client, context } = financeClient(ctx.req);
       const res = await read('invoice', () => client.invoices.get({ invoiceId }, { context }));
       return {
-        permitted: true,
-        canWrite,
-        canPay,
+        ...page,
         state: res.state,
         invoice: res.state === 'ready' ? res.data : undefined,
-        error,
-        locale,
       };
     },
   })
@@ -282,30 +431,48 @@ export const invoiceDetailPage = definePage().withRoute(appRoutes.invoice)
     const foreign = refuseForeign(ctx.req);
     if (foreign) return foreign;
     const invoiceId = idOf(ctx.params.invoice ?? '');
-    if (!invoiceId) return { data: { error: 'Invalid invoice ID.' }, status: 404 };
+    if (!invoiceId) return { data: {}, status: 404 };
     const form = await ctx.req.formData();
     const action = textOf(form, 'action');
     const { client, context } = financeClient(ctx.req);
-    try {
-      if (action === 'issue') {
-        await client.invoices.issue({ invoiceId }, { context });
-      } else if (action === 'void') {
-        await client.invoices.void({ invoiceId, reason: 'Voided from back office' }, { context });
-      } else if (action === 'pay') {
-        const amountCents = parseDecimalInputToCents(textOf(form, 'amount'));
-        if (!amountCents) return { data: { error: 'Enter a valid positive payment amount.' } };
-        const method = PaymentMethodSchema.parse(textOf(form, 'method') || 'bank_transfer');
+    const address = appRoutes.invoice.href({ path: { invoice: String(invoiceId) } });
+    const done = (name: OutcomeName) => redirect(withOutcome(address, name));
+    if (action === 'pay') {
+      const { typed, cents, moment } = typedPayment(form, true);
+      const refuse = (payment: TypedPayment, error?: string) => ({
+        data: { refused: 'The payment was not recorded', error, payment } satisfies Refused,
+      });
+      if (!cents || !moment) return refuse(typed);
+      try {
         await client.payments.record({
           direction: 'inbound',
           invoiceId,
-          amountCents,
-          method,
-          reference: textOf(form, 'reference') || `PAY-${invoiceId}`,
+          amountCents: cents,
+          method: PaymentMethodSchema.parse(typed.method || 'bank_transfer'),
+          reference: typed.reference || `PAY-${invoiceId}`,
+          ...moment,
         }, { context });
+        return done('received');
+      } catch (error) {
+        const { amountCents: amount } = fieldErrors(error);
+        return amount ? refuse({ ...typed, mistakes: { amount } }) : refuse(typed, explain(error));
       }
-      return redirect(appRoutes.invoice.href({ path: { invoice: String(invoiceId) } }));
+    }
+    try {
+      if (action === 'issue') {
+        await client.invoices.issue({ invoiceId }, { context });
+        return done('issued');
+      }
+      if (action === 'void') {
+        const reason = textOf(form, 'reason') || undefined;
+        await client.invoices.void({ invoiceId, reason }, { context });
+        return done('voided');
+      }
+      return redirect(address);
     } catch (error) {
-      return { data: { error: explain(error) } };
+      return {
+        data: { refused: 'The change was refused', error: explain(error) } satisfies Refused,
+      };
     }
   })
   .build();

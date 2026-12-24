@@ -1,0 +1,73 @@
+/** A form beside the page. The browser opens the dialog itself, so a button needs no script. */
+import { Icon } from '@netscript/fresh-ui/primitives';
+import { Button, IconButton } from '@app/components/ui/mod.ts';
+import KeepPanelOpen from '@app/islands/KeepPanelOpen.tsx';
+import type { Renderable } from '@app/lib/public-types.ts';
+
+interface SidePanelProps {
+  readonly id: string;
+  /** The text of the button that opens the panel. Without it, the page has its own button. */
+  readonly label?: string;
+  readonly title: string;
+  readonly text?: string;
+  /** The text of the button that sends the form `<id>-form` inside the panel, if it has one. */
+  readonly submit?: string;
+  readonly variant?: 'primary' | 'outline' | 'ghost';
+  readonly size?: 'sm' | 'md';
+  /** Shows the panel with the page, for a form that the service refused. */
+  readonly open?: boolean;
+  readonly children: Renderable;
+}
+
+export function SidePanel(
+  { id, label, title, text, submit, variant = 'primary', size, open, children }: SidePanelProps,
+) {
+  return (
+    <>
+      {label && (
+        <Button type='button' variant={variant} size={size} commandfor={id} command='show-modal'>
+          {label}
+        </Button>
+      )}
+      <dialog
+        id={id}
+        class='finance-panel'
+        data-scope='sheet'
+        data-part='content'
+        data-side='right'
+        aria-labelledby={`${id}-title`}
+        closedby='any'
+        open={open}
+        data-returned={open || undefined}
+      >
+        <header class='ns-sheet__header'>
+          <div>
+            <h2 id={`${id}-title`}>{title}</h2>
+            {text && <p>{text}</p>}
+          </div>
+          <IconButton
+            type='button'
+            variant='ghost'
+            label='Close'
+            icon={<Icon name='x' />}
+            commandfor={id}
+            command='close'
+          />
+        </header>
+        <div class='ns-sheet__body'>{children}</div>
+        <footer class='ns-sheet__footer'>
+          {submit && <Button type='submit' form={`${id}-form`}>{submit}</Button>}
+          <Button
+            type='button'
+            variant={submit ? 'ghost' : 'outline'}
+            commandfor={id}
+            command='close'
+          >
+            {submit ? 'Cancel' : 'Close'}
+          </Button>
+        </footer>
+      </dialog>
+      {open && <KeepPanelOpen panel={id} />}
+    </>
+  );
+}

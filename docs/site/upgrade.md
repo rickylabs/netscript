@@ -187,7 +187,7 @@ Node 22.11+ compatibility).
 ## AI stack and TanStack AI 1.x
 
 [`@netscript/ai`](/reference/ai/) and [`@netscript/fresh/ai`](/reference/fresh/) now use the
-`@tanstack/ai` 1.x family (`@tanstack/ai@1.15.0`, `@tanstack/ai-anthropic@1.4.1`,
+`@tanstack/ai` 1.x family (`@tanstack/ai@1.16.0`, `@tanstack/ai-anthropic@1.4.1`,
 `@tanstack/ai-client@1.6.0`, `@tanstack/ai-mcp@1.5.0`, `@tanstack/ai-openai@1.5.0`, and
 `@tanstack/ai-preact@1.3.0`).
 
