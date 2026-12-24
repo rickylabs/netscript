@@ -1,5 +1,6 @@
 /** Starts the landing page. A chapter gets its script when the reader comes near it. */
 import { connectChoices, connectCopyButtons } from './controls.ts';
+import { connectDocsLinks } from './docs-links.ts';
 import { twice } from './files.ts';
 import { connectHeader } from './header.ts';
 import { highlight } from './highlight.ts';
@@ -35,6 +36,7 @@ export function startLanding({ dataset }: HTMLElement): void {
   connectChoices();
   connectCopyButtons();
   connectHeader();
+  connectDocsLinks();
   startSystem(byId('net'));
   connectTypeCards(`${dataset.base}landing-files/types.json`);
   for (const figure of document.querySelectorAll<HTMLElement>('[data-lines]')) highlight(figure);

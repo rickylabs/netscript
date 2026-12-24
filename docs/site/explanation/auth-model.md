@@ -65,12 +65,12 @@ auth backends, so downstream code receives one `Principal` shape.
 {
 label: "The neutral shapes (@netscript/service/auth)",
 lang: "ts",
-code: "// A backend never returns vendor types to your app. It returns these.\n\n// Who the request is, in framework-neutral terms.\ninterface Principal {\n readonly subject: string; // stable user id\n readonly scheme: \"api-key\" | \"bearer\" | \"trusted-header\" | \"custom\";\n readonly claims: Readonly<Record<string, unknown>>;\n // ...\n}\n\n// The result of authenticating a request: success xor typed failure.\ntype AuthnResult =\n | { ok: true; principal: Principal; readonly setCookies?: readonly string[] }\n | { ok: false; reason: string };"
+code: "// A backend never returns vendor types to your app. It returns these.\n\n// Who the request is, in framework-neutral terms.\ninterface Principal {\n  readonly subject: string; // stable user id\n  readonly scheme: \"api-key\" | \"bearer\" | \"trusted-header\" | \"custom\";\n  readonly claims: Readonly<Record<string, unknown>>;\n  // ...\n}\n\n// The result of authenticating a request: success xor typed failure.\ntype AuthnResult =\n  | { ok: true; principal: Principal; readonly setCookies?: readonly string[] }\n  | { ok: false; reason: string };"
 },
 {
 label: "What a backend produces",
 lang: "ts",
-code: "// Every OAuth/OIDC backend stamps its principals with scheme: \"custom\" —\n// distinguishing an interactively-authenticated user from an api-key or\n// bearer caller, while still flowing through the SAME AuthnResult seam.\n\nconst result: AuthnResult = {\n ok: true,\n principal: {\n subject: \"user_01H...\",\n scheme: \"custom\", // <- auth adapters always use \"custom\"\n claims: { email: \"a@b.dev\", provider: \"github\" },\n },\n setCookies: [\"__Host-ns_session=...; HttpOnly; Secure; SameSite=Lax\"],\n};"
+code: "// Every OAuth/OIDC backend stamps its principals with scheme: \"custom\" —\n// distinguishing an interactively-authenticated user from an api-key or\n// bearer caller, while still flowing through the SAME AuthnResult seam.\n\nconst result: AuthnResult = {\n  ok: true,\n  principal: {\n    subject: \"user_01H...\",\n    scheme: \"custom\", // <- auth adapters always use \"custom\"\n    claims: { email: \"a@b.dev\", provider: \"github\" },\n  },\n  setCookies: [\"__Host-ns_session=...; HttpOnly; Secure; SameSite=Lax\"],\n};"
 }
 ] }) }}
 
@@ -118,7 +118,7 @@ A backend that cannot perform an operation exposed by its sub-port throws
 reason instead of returning `undefined`, logging a warning or doing nothing. Other backend capability
 failures in the framework follow the same typed boundary.
 
-{{ comp.codeBlock({ lang: "ts", code: "// A non-interactive backend declining a session mutation. The error names\n// the backend, the operation, and the reason — you find out at the call site,\n// not three hops later from a malformed cookie.\n\nconst revoke = async (sessionId: string): Promise<void> => {\n throw new AuthBackendOperationUnsupportedError(\n \"workos\", // backend name\n \"sessions.revoke\", // the operation\n \"WorkOS AuthKit owns session lifecycle; revoke via the WorkOS dashboard or API.\",\n );\n};\n\n// At the service edge, the interactive endpoints translate the same boundary\n// into a typed HTTP error rather than a stack trace:\n// POST /api/v1/auth/signin -> AUTH_PROVIDER_ERROR (502)\n// POST /api/v1/auth/callback -> AUTH_PROVIDER_ERROR (502)" }) }}
+{{ comp.codeBlock({ lang: "ts", code: "// A non-interactive backend declining a session mutation. The error names\n// the backend, the operation, and the reason — you find out at the call site,\n// not three hops later from a malformed cookie.\n\nconst revoke = async (sessionId: string): Promise<void> => {\n  throw new AuthBackendOperationUnsupportedError(\n    \"workos\", // backend name\n    \"sessions.revoke\", // the operation\n    \"WorkOS AuthKit owns session lifecycle; revoke via the WorkOS dashboard or API.\",\n  );\n};\n\n// At the service edge, the interactive endpoints translate the same boundary\n// into a typed HTTP error rather than a stack trace:\n// POST /api/v1/auth/signin -> AUTH_PROVIDER_ERROR (502)\n// POST /api/v1/auth/callback -> AUTH_PROVIDER_ERROR (502)" }) }}
 
 A handler that supports interactive and hosted backends can branch on `backend.interactive` instead
 of catching errors afterward. The optional port and typed error both express that the backend does
@@ -132,27 +132,7 @@ values are `kv-oauth`, `workos` and `better-auth`; the default is `kv-oauth`. Th
 `auth-api` oRPC service on its assigned port, with six endpoints under `/api/v1/auth/`: `signin`,
 `callback`, `signout`, `sessions/revoke`, `session` and `me`.
 
-```text
-                  NETSCRIPT_AUTH_BACKEND  (default: kv-oauth)
-                               │
-                               ▼
-      ┌──────────────────────────────────────────────┐
-      │  @netscript/plugin-auth  (auth-api)          │
-      │  resolves ONE active backend from the registry│
-      └──────────────────────────────────────────────┘
-                               │  exactly one of:
-      ┌────────────────────────┼─────────────────────────┐
-      ▼                        ▼                          ▼
-auth-kv-oauth            auth-workos              auth-better-auth
-(interactive)            (non-interactive)        (non-interactive)
-full redirect flow       verify wos-session       verify better-auth
-KV sessions              hosted AuthKit           Drizzle-backed (ns_auth)
-      │                        │                          │
-      └────────────── all satisfy AuthBackendPort ────────┘
-                               │
-                               ▼
-               Principal (scheme: "custom")  →  your app
-```
+{{ comp.diagram({ src: "/assets/diagrams/auth-active-backend.svg", alt: "NETSCRIPT_AUTH_BACKEND, kv-oauth by default, tells the auth-api of @netscript/plugin-auth which backend to resolve. Exactly one of auth-kv-oauth, auth-workos and auth-better-auth is active, and all three satisfy AuthBackendPort. The active one gives your app a Principal." }) }}
 
 The single-active-backend boundary is deliberate in v1. One authenticator answers at a time, giving
 the application one `Principal` source, one session authority and one sign-in state to reason about.

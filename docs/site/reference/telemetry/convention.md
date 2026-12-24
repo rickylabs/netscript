@@ -15,7 +15,7 @@ exported `TelemetryConventionChecklist`; the symbols are in the
 
 NetScript instrumentation sets this OpenTelemetry opt-in value:
 
-```text
+```dotenv
 OTEL_SEMCONV_STABILITY_OPT_IN=messaging,rpc,gen_ai_latest_experimental
 ```
 

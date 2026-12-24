@@ -8,6 +8,8 @@ import { resolveDocsUrl } from '../../../tools/docs-site/url-resolver.ts';
 import { siteAddress } from './options.ts';
 import { join } from '@std/path';
 import { APP_ROOT } from './app.ts';
+import { buildPalette } from './palette.ts';
+import { usedRules } from './registry-rules.ts';
 
 const LANDING_SHEETS = [
   'tokens',
@@ -39,6 +41,9 @@ const LANDING_SHEETS = [
 ];
 
 const read = (name: string) => Deno.readTextFileSync(join(APP_ROOT, 'assets', name + '.css'));
+/** A sheet that the Lume build of the documentation uses as well. */
+const readShared = (name: string) =>
+  Deno.readTextFileSync(join(APP_ROOT, '../../docs/site/styles', name + '.css'));
 
 /** Collapse CSS whitespace and comments while leaving quoted string literals verbatim. */
 export function minifyCss(css: string): string {
@@ -98,13 +103,14 @@ export async function writeStyles(pages: ManifestPage[]): Promise<Record<string,
       : '';
     await Deno.writeTextFile(
       join(APP_ROOT, 'static', file),
-      minifyCss(registry + css + sheetOverrides),
+      usedRules(minifyCss(registry)) + minifyCss(buildPalette(css) + css + sheetOverrides),
     );
     return file;
   }
   const common = resolveFonts(read('fonts')) + read('docs');
   const manifestShell = read('manifest-shell');
   await sheet('search', ['command-palette', 'dialog'], read('search'));
+  await sheet('viewer', [], readShared('diagram') + readShared('figures') + read('viewer'));
   result['/explore/'] = await sheet('explore', ['sheet'], common + read('explorer'));
   result['/benchmarks/'] = await sheet(
     'benchmarks',
@@ -123,9 +129,7 @@ export async function writeStyles(pages: ManifestPage[]): Promise<Record<string,
         'comparison',
         ['sheet'],
         common + manifestShell +
-          Deno.readTextFileSync(
-            new URL('../../../docs/site/styles/benchmarks.css', import.meta.url),
-          ),
+          readShared('benchmarks'),
       );
     } else {
       const enterprise = html.includes('assets/docs/pg18.css');
@@ -134,10 +138,20 @@ export async function writeStyles(pages: ManifestPage[]): Promise<Record<string,
       const components: string[] = enterprise ? [] : ['sheet'];
       if (!enterprise) components.push('sidebar-shell');
       if (html.includes('class="ns-card"')) components.push('card');
+      const hasFigure = html.includes('class="ns-diagram"');
+      const hasTree = html.includes('ns-file-tree--root');
+      const parts = [
+        ...(enterprise ? ['enterprise'] : components),
+        ...(hasCode ? ['code'] : []),
+        ...(hasFigure ? ['figure'] : []),
+        ...(hasTree ? ['tree'] : []),
+      ];
       result[path] = await sheet(
-        components.join('-') || (hasCode ? 'enterprise-code' : 'enterprise'),
+        parts.join('-'),
         components,
-        common + read('article') + (hasCode ? read('code') : '') + manifestShell,
+        common + read('article') + (hasCode ? read('code') : '') +
+          (hasFigure ? readShared('diagram') + readShared('figures') : '') +
+          (hasTree ? readShared('file-tree') : '') + manifestShell,
       );
     }
   }

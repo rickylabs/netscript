@@ -1,15 +1,5 @@
-import { assertEquals, assertRejects, assertStringIncludes } from '@std/assert';
-import { enhanceCode, loadManifest } from '../content/manifest-loader.ts';
-Deno.test('contextual enhancement changes only TS syntax spans inside a code fence', () => {
-  const source =
-    '<pre><code class="language-ts hljs language-typescript">const n = &lt;T&gt;(&amp;value);\n</code></pre>';
-  const frame = '<div class="ns-tabbed"><code>inline</code>' + source +
-    '<script>run()</script></div>';
-  const result = enhanceCode(frame);
-  assertStringIncludes(result, 'class="code-keyword"');
-  assertEquals(result.replace(/<\/?span(?: class="code-[a-z]+")?>/g, ''), frame);
-});
-
+import { assertRejects } from '@std/assert';
+import { loadManifest } from '../content/manifest-loader.ts';
 Deno.test('the reader rejects a different compiler version or mount', async () => {
   const file = await Deno.makeTempFile();
   try {

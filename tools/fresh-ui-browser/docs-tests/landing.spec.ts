@@ -1,3 +1,5 @@
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { expect, type Locator, type Page, test } from '@playwright/test';
 import { expectAccessible, preview, setPreviewSize } from './documentation-checks.ts';
 
@@ -907,4 +909,491 @@ test('a starter and the desktop window answer to their buttons', async ({ page }
   await expect(open).toBeFocused();
   await open.click();
   await expect(desktop.locator('.window')).toBeVisible();
+});
+
+test('no chapter changes its height while its script starts', async ({ page }) => {
+  await page.addInitScript(() => {
+    const heights: Record<string, number[]> = {};
+    Object.assign(globalThis, { heights });
+    addEventListener('DOMContentLoaded', () => {
+      const observer = new ResizeObserver((entries) => {
+        for (const { target, borderBoxSize: [{ blockSize }] } of entries) {
+          (heights[target.id] ??= []).push(Math.round(blockSize));
+        }
+      });
+      for (const chapter of document.querySelectorAll('main section[id]')) {
+        observer.observe(chapter);
+      }
+    });
+  });
+  await page.goto('./#live');
+  await expect(startedChapters(page)).toHaveCount(CHAPTERS);
+  await page.waitForTimeout(500);
+  const heights = await page.evaluate(() =>
+    (globalThis as unknown as { heights: Record<string, number[]> }).heights
+  );
+  expect(Object.keys(heights).length).toBeGreaterThan(CHAPTERS);
+  const changed = Object.entries(heights)
+    .filter(([, all]) => Math.max(...all) - Math.min(...all) > 1);
+  expect(changed).toEqual([]);
+});
+
+const linkPreview = (page: Page) => page.locator('.lp__box');
+/** The section that the preview shows. For a moment the one before it fades out. */
+const shownSection = (page: Page) => page.locator('.lp__in[data-in]:not([data-out])');
+
+/** Bring the paragraph of a link near the top of the window, and point at the link. */
+async function pointAt(link: Locator): Promise<void> {
+  const [x, y] = await link.evaluate((element) => {
+    const top = element.closest('p')!.getBoundingClientRect().top + scrollY;
+    scrollTo({ top: top - 160, behavior: 'instant' });
+    const word = element.getClientRects()[0];
+    return [word.x + word.width / 2, word.y + word.height / 2];
+  });
+  await link.page().mouse.move(x, y);
+}
+
+/** The heading that the link leads to, as its page has it today. */
+async function headingOf(link: Locator): Promise<string> {
+  const address = await link.evaluate((element) => (element as HTMLAnchorElement).href);
+  const answer = await link.page().request.get(address);
+  return await link.page().evaluate(([text, id]) => {
+    const heading = new DOMParser().parseFromString(text, 'text/html').getElementById(id)!;
+    for (const extra of heading.querySelectorAll('a[href^="#"], button, svg')) extra.remove();
+    return heading.textContent!.replace(/\s+/g, ' ').trim();
+  }, [await answer.text(), new URL(address).hash.slice(1)]);
+}
+
+/** Open the chapter about pages. It has no script of its own. */
+async function openPages(page: Page): Promise<Locator> {
+  await page.goto('./#pages');
+  await expect(startedChapters(page)).not.toHaveCount(0);
+  return page.locator('#pages');
+}
+
+/** Count how often a script asks for a page. The browser asks for it after a click. */
+async function countRequests(page: Page, path: string): Promise<() => number> {
+  let count = 0;
+  await page.route(`**${path}`, async (route) => {
+    if (route.request().resourceType() === 'fetch') count++;
+    await route.continue();
+  });
+  return () => count;
+}
+
+test('pointing at a link shows its section, and a press opens the page', async ({ page }) => {
+  await page.clock.install();
+  const requests = await countRequests(page, '/web-layer/form/');
+  const pages = await openPages(page);
+  const link = pages.getByRole('link', { name: 'forms', exact: true });
+  await pointAt(link);
+  const section = shownSection(page);
+  const heading = await headingOf(link);
+  await expect(section.locator('.lp__title')).toHaveText(heading);
+  await expect(section.locator('.lp__place')).toContainText(/\S.*Ready in \d+ ms/);
+  await expect(section.locator('.lp__code')).toContainText('.withForm(');
+  await expect(section.locator('.lp__code .c-property').first()).toBeVisible();
+
+  // A slow pointer can go over the paragraph and the gap under it into the preview.
+  const box = (await linkPreview(page).boundingBox())!;
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 10_000));
+  for (const above of [28, 20, 12, 2]) {
+    await page.mouse.move(box.x + 40, box.y - above);
+    await page.clock.runFor(500);
+  }
+  await page.mouse.move(box.x + 40, box.y + 40);
+  await page.clock.runFor(2000);
+  await expect(section).toBeVisible();
+  await page.clock.resume();
+  expect(requests()).toBe(1);
+
+  const address = await link.getAttribute('href');
+  await page.mouse.down();
+  await page.mouse.up();
+  await expect(page).toHaveURL(new URL(address!, page.url()).href);
+  await expect(page.getByRole('heading', { name: heading })).toBeInViewport();
+});
+
+test('every link to the documentation has a preview', async ({ page }) => {
+  await openPages(page);
+  await pointAt(page.locator('#pages a.docs').first());
+  await expect(shownSection(page)).toBeVisible();
+  const previews = await page.evaluate(async () => {
+    const found: { address: string; title?: string; body?: string; fits?: boolean }[] = [];
+    for (const link of document.querySelectorAll<HTMLAnchorElement>('main a.docs')) {
+      dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+      // The text of a choice that is not picked is hidden, with its link.
+      const paragraph = link.closest('p')!;
+      const wasHidden = paragraph.hidden;
+      paragraph.hidden = false;
+      paragraph.scrollIntoView({ block: 'center', behavior: 'instant' });
+      const shown = () => document.querySelector('.lp__in[data-in]');
+      // The browser also tells where the real pointer is after the page has moved.
+      for (let turn = 0; turn < 20 && !shown(); turn++) {
+        link.dispatchEvent(
+          new PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse' }),
+        );
+        await new Promise((resolve) => setTimeout(resolve, 160));
+      }
+      const box = document.querySelector('.lp__box')!.getBoundingClientRect();
+      found.push({
+        address: link.href,
+        title: shown()?.querySelector('.lp__title')?.textContent?.trim(),
+        body: shown()?.querySelector('.lp__code, .lp__text')?.textContent?.trim(),
+        fits: box.left >= 0 && box.right <= document.documentElement.clientWidth &&
+          document.documentElement.scrollWidth <= innerWidth,
+      });
+      paragraph.hidden = wasHidden;
+    }
+    return found;
+  });
+  expect(previews.length).toBeGreaterThan(40);
+  expect(previews.filter(({ title, body, fits }) => !title || !body || !fits)).toEqual([]);
+});
+
+test('the preview answers to the keyboard, and Escape closes it', async ({ page }) => {
+  const client = await openChapter(page, 'client');
+  const link = client.getByRole('link', { name: 'createServiceClient()' });
+  // The browser shows the focus after a key.
+  await page.keyboard.press('Tab');
+  await link.focus();
+  const heading = await headingOf(link);
+  await expect(shownSection(page).locator('.lp__title')).toHaveText(heading);
+  await expect(link).toHaveAccessibleDescription(new RegExp(`\\S.*${heading}`));
+  // The pointer lies somewhere else, and that does not close it.
+  await page.mouse.move(4, 300);
+  await page.mouse.move(8, 340);
+  await page.waitForTimeout(500);
+  await expect(shownSection(page)).toBeVisible();
+  // The preview repeats a link, so the Tab key does not stop there. A script can put the focus in.
+  await expect(linkPreview(page)).toHaveAttribute('tabindex', '-1');
+  await linkPreview(page).focus();
+  await client.getByRole('heading').first().hover();
+  await page.mouse.move(4, 300);
+  await page.waitForTimeout(500);
+  await expect(shownSection(page)).toBeVisible();
+  const home = page.locator('header a').first();
+  await home.focus();
+  await expect(home).toBeFocused();
+  await expect(page.locator('.lp')).toHaveAttribute('hidden');
+  // The focus only passes by, so nothing opens.
+  const states = await link.evaluate(async (element) => {
+    const back = document.activeElement as HTMLElement;
+    (element as HTMLElement).focus();
+    back.focus();
+    const seen = new Set<boolean>();
+    for (const end = performance.now() + 300; performance.now() < end;) {
+      await new Promise(requestAnimationFrame);
+      seen.add(document.querySelector('.lp')!.hasAttribute('hidden'));
+    }
+    return [...seen];
+  });
+  expect(states).toEqual([true]);
+  // The page scrolls to the link, so something else comes under the pointer.
+  await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
+  await link.focus();
+  await expect(shownSection(page)).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.lp')).toHaveAttribute('hidden');
+  await expect(link).toBeFocused();
+  await expect(link).toHaveAccessibleDescription('');
+});
+
+test('the preview scrolls with its paragraph, and closes when the page changes', async ({ page }) => {
+  const live = await openChapter(page, 'live');
+  const link = live.getByRole('link', { name: 'write-ahead log' });
+  const isDark = await page.evaluate(() => matchMedia('(prefers-color-scheme: dark)').matches);
+  const changes = [
+    () => page.emulateMedia({ colorScheme: isDark ? 'light' : 'dark' }),
+    () => page.locator('main').evaluate((main) => main.style.paddingTop = '40px'),
+    () => page.setViewportSize({ width: page.viewportSize()!.width - 20, height: 880 }),
+  ];
+  for (const change of changes) {
+    await page.mouse.move(2, 2);
+    await pointAt(link);
+    await expect(shownSection(page)).toBeVisible();
+    const { x, y } = (await linkPreview(page).boundingBox())!;
+    await page.mouse.move(x + 80, y + 80);
+    const distance = async () =>
+      (await linkPreview(page).boundingBox())!.y - (await link.boundingBox())!.y;
+    const before = await distance();
+    await page.evaluate(() => scrollBy({ top: 24, behavior: 'instant' }));
+    await expect(shownSection(page)).toBeVisible();
+    expect(await distance()).toBeCloseTo(before, 0);
+    await change();
+    await expect(page.locator('.lp')).toHaveAttribute('hidden');
+  }
+});
+
+test('near the lower edge of the window the preview stands above its paragraph', async ({ page }) => {
+  const pages = await openPages(page);
+  const link = page.getByRole('link', { name: 'forms', exact: true });
+  const paragraph = pages.locator('p', { has: link });
+  // The chapter needs room above its first paragraph.
+  await page.locator('#pages').evaluate((chapter) => chapter.style.paddingTop = '400px');
+  await paragraph.evaluate((element) => {
+    const { bottom } = element.getBoundingClientRect();
+    scrollBy({ top: bottom - innerHeight + 30, behavior: 'instant' });
+  });
+  const word = (await link.boundingBox())!;
+  await page.mouse.move(word.x + word.width / 2, word.y + 8);
+  await expect(shownSection(page)).toBeVisible();
+  const box = (await linkPreview(page).boundingBox())!;
+  expect(box.y + box.height).toBeLessThan((await paragraph.boundingBox())!.y);
+  expect(box.y).toBeGreaterThan(60);
+});
+
+test('the preview has the colors that the reader picked for the system', async ({ page }) => {
+  await page.emulateMedia({ forcedColors: 'active' });
+  const pages = await openPages(page);
+  await pointAt(pages.getByRole('link', { name: 'forms', exact: true }));
+  await expect(shownSection(page)).toBeVisible();
+  const { found, wanted } = await page.evaluate(() => {
+    const probe = document.createElement('i');
+    probe.style.cssText = 'forced-color-adjust: none; color: CanvasText; background: Canvas; ' +
+      'outline-color: Highlight';
+    document.body.append(probe);
+    const { color, backgroundColor, outlineColor } = getComputedStyle(probe);
+    probe.remove();
+    const [body, line, strand, live] = [
+      ...document.querySelectorAll('.lp__ink path, .lp__live circle'),
+    ].map((shape) => getComputedStyle(shape));
+    const texts = document.querySelectorAll('.lp__in, .lp__in *');
+    return {
+      found: [
+        body.fill,
+        body.stroke,
+        line.fill,
+        strand.stroke,
+        live.fill,
+        ...new Set([...texts].map((it) => getComputedStyle(it).color)),
+      ],
+      wanted: [backgroundColor, color, color, color, outlineColor, color],
+    };
+  });
+  expect(found).toEqual(wanted);
+});
+
+test('a link opens in a new tab, and the preview stays', async ({ page, context }) => {
+  const components = await openChapter(page, 'components');
+  // This link has an element inside.
+  const link = components.getByRole('link', { name: 'ui:add', exact: true });
+  await pointAt(link);
+  await expect(shownSection(page)).toBeVisible();
+  const address = await link.evaluate((element) => (element as HTMLAnchorElement).href);
+  for (const target of [link.locator('code'), linkPreview(page)]) {
+    const { x, y } = (await target.boundingBox())!;
+    await page.mouse.move(x + 12, y + 12);
+    for (const button of ['left', 'middle'] as const) {
+      const opened = context.waitForEvent('page');
+      if (button === 'left') await page.keyboard.down('ControlOrMeta');
+      await page.mouse.down({ button });
+      await page.mouse.up({ button });
+      if (button === 'left') await page.keyboard.up('ControlOrMeta');
+      const tab = await opened;
+      await expect(tab).toHaveURL(address);
+      await tab.close();
+      await expect(shownSection(page)).toBeVisible();
+    }
+  }
+});
+
+test('after the preview a click asks the server for nothing that is here already', async ({ page }) => {
+  // The site is behind a server that lets the browser keep its files, as GitHub Pages does.
+  const asked: string[] = [];
+  const server = createServer(async (request, response) => {
+    asked.push(request.url!);
+    const answer = await fetch(new URL(request.url!, preview));
+    response.writeHead(answer.status, {
+      'content-type': answer.headers.get('content-type') ?? 'application/octet-stream',
+      'cache-control': 'max-age=600',
+    });
+    response.end(new Uint8Array(await answer.arrayBuffer()));
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  try {
+    const { port } = server.address() as AddressInfo;
+    await page.goto(`http://127.0.0.1:${port}${new URL(preview).pathname}#pages`);
+    await expect(startedChapters(page)).not.toHaveCount(0);
+    const link = page.locator('#pages').getByRole('link', { name: 'forms', exact: true });
+    await pointAt(link);
+    await expect(shownSection(page)).toBeVisible();
+    await page.waitForLoadState('networkidle');
+    const known = new Set(asked.splice(0));
+    for (const file of [/\/web-layer\/form\/$/, /\/docs-ui\/[^/]*\.css$/]) {
+      expect([...known]).toContainEqual(expect.stringMatching(file));
+    }
+    await link.click();
+    await expect(page).toHaveURL(/\/web-layer\/form\/#/);
+    await page.waitForLoadState('networkidle');
+    const again = asked.filter((path) => known.has(path));
+    expect(again).toEqual([]);
+  } finally {
+    server.closeAllConnections();
+    server.close();
+  }
+});
+
+test('a page that does not answer leaves its link as it is', async ({ page }) => {
+  let isDown = true;
+  await page.route('**/durable-workflows/triggers/', async (route) => {
+    if (isDown && route.request().resourceType() === 'fetch') await route.abort();
+    else await route.continue();
+  });
+  const jobs = await openChapter(page, 'jobs');
+  await jobs.locator('p:has(> a.docs)').evaluateAll((all) => {
+    for (const paragraph of all) paragraph.removeAttribute('hidden');
+  });
+  const link = jobs.getByRole('link', { name: 'Cron', exact: true });
+  await pointAt(link);
+  await page.waitForTimeout(600);
+  await expect(page.locator('.lp')).toHaveAttribute('hidden');
+  // The next contact asks again.
+  isDown = false;
+  await page.mouse.move(2, 2);
+  await pointAt(link);
+  await expect(shownSection(page).locator('.lp__title')).toContainText('Scheduled triggers');
+  const others = errors.filter((error) => !/ERR_FAILED/.test(error));
+  errors.splice(0, errors.length, ...others);
+});
+
+test('the strand waits for the page, and goes on to the next link', async ({ page }) => {
+  await withMotion(page);
+  let answer = () => {};
+  const answered = new Promise<void>((resolve) => answer = resolve);
+  await page.route('**/web-layer/resources/', async (route) => {
+    if (route.request().resourceType() === 'fetch') await answered;
+    await route.continue();
+  });
+  const pages = await openPages(page);
+  await pointAt(pages.getByRole('link', { name: 'resources', exact: true }));
+  // A small drop hangs under the paragraph.
+  const body = page.locator('.lp__ink path').first();
+  const height = () => body.evaluate((shape) => (shape as SVGPathElement).getBBox().height);
+  await expect.poll(height).toBeGreaterThan(10);
+  await page.waitForTimeout(300);
+  expect(await height()).toBeLessThan(40);
+  await expect(shownSection(page)).toHaveCount(0);
+
+  answer();
+  const title = shownSection(page).locator('.lp__title');
+  await expect(title).toHaveText(
+    await headingOf(pages.getByRole('link', { name: 'resources', exact: true })),
+  );
+  await expect.poll(height).toBeGreaterThan(200);
+
+  const next = pages.getByRole('link', { name: 'layout', exact: true });
+  await pointAt(next);
+  await expect(title).toHaveText(await headingOf(next));
+  await expect(page.locator('.lp__in')).toHaveCount(1);
+  await page.mouse.move(2, 2);
+  await expect(page.locator('.lp')).toHaveAttribute('hidden');
+});
+
+test('a link opens its section while the preview before it still closes', async ({ page }) => {
+  await withMotion(page);
+  const pages = await openPages(page);
+  await pointAt(pages.getByRole('link', { name: 'forms', exact: true }));
+  await expect(shownSection(page)).toBeVisible();
+  const next = pages.getByRole('link', { name: 'layout', exact: true });
+  await page.mouse.move(2, 2);
+  // Almost nothing is left of the line under the word. The end is closer than the rest of a touch.
+  await next.evaluate((link) =>
+    new Promise<void>((resolve) => {
+      const line = document.querySelector<SVGPathElement>('.lp__ink path:nth-child(2)')!;
+      const look = () => {
+        if (line.getBBox().width > 24) requestAnimationFrame(look);
+        else {
+          link.dispatchEvent(
+            new PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse' }),
+          );
+          resolve();
+        }
+      };
+      look();
+    })
+  );
+  await expect(shownSection(page).locator('.lp__title')).toHaveText(await headingOf(next));
+});
+
+test('a style that the server refused is asked for again', async ({ page }) => {
+  const asked: string[] = [];
+  await page.route('**/docs-ui/*.css', async (route) => {
+    if (route.request().resourceType() !== 'fetch') return await route.continue();
+    asked.push(route.request().url());
+    await route.fulfill({ status: 503 });
+  });
+  const pages = await openPages(page);
+  for (const name of ['forms', 'layout']) {
+    await pointAt(pages.getByRole('link', { name, exact: true }));
+    await expect(shownSection(page)).toBeVisible();
+    await page.waitForLoadState('networkidle');
+  }
+  // Both pages have the same styles.
+  expect(asked.length).toBeGreaterThan(new Set(asked).size);
+  const others = errors.filter((error) => !/503/.test(error));
+  errors.splice(0, errors.length, ...others);
+});
+
+test('a page that comes too late does not take the place of the next one', async ({ page }) => {
+  let answer = () => {};
+  const answered = new Promise<void>((resolve) => answer = resolve);
+  await page.route('**/web-layer/resources/', async (route) => {
+    if (route.request().resourceType() === 'fetch') await answered;
+    await route.continue();
+  });
+  const pages = await openPages(page);
+  await pointAt(pages.getByRole('link', { name: 'resources', exact: true }));
+  await expect(page.locator('.lp__live circle')).toBeVisible();
+  const next = pages.getByRole('link', { name: 'forms', exact: true });
+  await pointAt(next);
+  const heading = await headingOf(next);
+  await expect(shownSection(page).locator('.lp__title')).toHaveText(heading);
+  const late = page.waitForResponse('**/web-layer/resources/');
+  answer();
+  await (await late).finished();
+  await page.waitForTimeout(200);
+  await expect(page.locator('.lp__title')).toHaveText([heading]);
+});
+
+test('without motion the preview opens and closes at once', async ({ page }) => {
+  const pages = await openPages(page);
+  const link = pages.getByRole('link', { name: 'forms', exact: true });
+  await pointAt(link);
+  await expect(shownSection(page)).toBeVisible();
+  const shapes = () =>
+    page.locator('.lp path').evaluateAll((all) => all.map((path) => path.getAttribute('d')));
+  const before = await shapes();
+  await page.waitForTimeout(200);
+  expect(await shapes()).toEqual(before);
+  const isClosed = await page.evaluate(() => {
+    dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    return document.querySelector<HTMLElement>('.lp')!.hidden;
+  });
+  expect(isClosed).toBe(true);
+});
+
+test.describe('without a preview', () => {
+  test.use({ hasTouch: true });
+
+  test('a tap opens the page', async ({ page }) => {
+    const requests = await countRequests(page, '/web-layer/form/');
+    const styles = await countRequests(page, '/landing-files/link-preview.css');
+    const pages = await openPages(page);
+    await pages.getByRole('link', { name: 'forms', exact: true }).tap();
+    await expect(page).toHaveURL(/\/web-layer\/form\/#one-call-four-installs$/);
+    expect([requests(), styles()]).toEqual([0, 0]);
+  });
+
+  test('a reader who saves data does not get pages in advance', async ({ page }) => {
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, 'connection', { value: { saveData: true } });
+    });
+    const requests = await countRequests(page, '/web-layer/form/');
+    const pages = await openPages(page);
+    await pointAt(pages.getByRole('link', { name: 'forms', exact: true }));
+    await page.waitForTimeout(600);
+    expect(requests()).toBe(0);
+    await expect(page.locator('.lp')).toHaveCount(0);
+  });
 });

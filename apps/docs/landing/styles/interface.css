@@ -39,6 +39,8 @@
   width: calc(var(--wide) - 14px);
   margin-left: calc((100% - var(--wide))/2 + 14px);
   aspect-ratio: 1282/857;
+  /* The frame has the size of its layout before it gets smaller, and does not push the window. */
+  min-height: 0;
   background: var(--well);
   transition: height .36s var(--curve);
 }
@@ -75,6 +77,13 @@
 
   .themes__links a {
     white-space: nowrap;
+  }
+}
+
+/* From here on the app has its full size, and its lines are longer. */
+@media (min-width: 1580px) {
+  .themes__view {
+    aspect-ratio: 1426/921;
   }
 }
 

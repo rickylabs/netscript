@@ -18,6 +18,7 @@ export const LANGUAGE_LABELS: Readonly<Record<string, string>> = {
   md: 'Markdown',
   markdown: 'Markdown',
   dotenv: 'Environment',
+  dockerfile: 'Dockerfile',
   yaml: 'YAML',
   yml: 'YAML',
   css: 'CSS',

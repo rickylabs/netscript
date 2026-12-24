@@ -13,7 +13,7 @@ Live `DirectoryPort` queries look up users and groups, read stable provider-immu
 
 {{ comp.diagram({
   src: "/assets/diagrams/directory-architecture.svg",
-  alt: "Architecture of NetScript live directory queries: an external OIDC provider authenticates through plugin-auth to establish a Principal, while the application binds subjects to immutable DirectoryRef keys and queries memberOfAny through DirectoryPort and read-only adapters such as directory-ldap to compute effective roles for service authz.",
+  alt: "An identity provider signs users in through @netscript/plugin-auth, which establishes a Principal. The app binds the subject to a DirectoryRef, and its grant evaluator reads the grant store and queries memberOfAny through DirectoryPort and the read-only directory-ldap adapter for Active Directory or Samba. Role and scope guards receive the roles and scopes of the Principal and the effective roles.",
   caption: "How live directory queries compose with plugin-auth and service authorization without duplicating directory state."
 }) }}
 
