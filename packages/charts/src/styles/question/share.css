@@ -40,6 +40,11 @@
   &[data-form='arc'] [data-part='whole'] {
     --size: min(14rem, 100cqi);
     --w: 1.5rem;
+
+    /* Each part is a piece of a complete circle, and only its upper half shows. */
+    > span > i {
+      block-size: var(--size);
+    }
   }
 
   &:is([data-form='bar'], [data-form='thin'], [data-form='blocks']) [data-part='whole'] {

@@ -108,6 +108,10 @@ export interface ChartMessages {
    * One group of `Swarm`, read aloud. Placeholders: `{count}`, `{low}`, `{high}` and `{median}`.
    */
   readonly group: string;
+  /** The label of the present day in `Spans`. */
+  readonly today: string;
+  /** The days of one row of `Spans`, read aloud. Placeholders: `{from}` and `{to}`. */
+  readonly span: string;
 }
 
 /** The texts that only a spread has. */
@@ -165,6 +169,8 @@ export type AxisMessages = Omit<
   | 'measure'
   | 'link'
   | 'group'
+  | 'today'
+  | 'span'
 >;
 
 /** The English texts of the states. A chart without an axis loads no other text of one with axes. */
@@ -271,6 +277,12 @@ export const FLOW_ENGLISH: Pick<ChartMessages, 'link' | 'missing'> = {
 export const SWARM_ENGLISH: Pick<ChartMessages, 'median' | 'group'> = {
   median: 'Median',
   group: '{count} values from {low} to {high}, median {median}',
+};
+
+/** The English texts of `Spans`. */
+export const SPANS_ENGLISH: Pick<ChartMessages, 'today' | 'span'> = {
+  today: 'Today',
+  span: '{from} to {to}',
 };
 
 /** The English texts of `Hours`. */

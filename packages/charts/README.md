@@ -352,6 +352,45 @@ The values of `Radar` go from 0 in the middle to 1 at the rim, and `text` of a s
 percentages beside the measures. A link of `Flow` has a `from`, a `to` and a `value`. `Swarm` draws
 a dot for each value and a line at the median of each group.
 
+## Things with a start and an end
+
+`Spans` shows how long each row runs, until when, and how large it is. It suits open invoices,
+loans, orders and contracts:
+
+```tsx
+import { Spans } from '@netscript/charts/spans';
+
+interface Invoice {
+  customer: string;
+  issued: Date;
+  due: Date;
+  balance: number;
+  path: string;
+}
+
+export function OpenInvoices(props: { invoices: Invoice[]; today: Date }) {
+  return (
+    <Spans
+      title='Open invoices'
+      data={props.invoices}
+      name='customer'
+      start='issued'
+      end='due'
+      value='balance'
+      now={props.today}
+      detail={(row) => row.due < props.today ? 'late' : 'on time'}
+      href={(row) => row.path}
+      format={{ style: 'currency', currency: 'EUR' }}
+    />
+  );
+}
+```
+
+A drop grows from the first day of a row to its last one, and the area of its round end is the
+value. `now` draws a line through all rows. A row that ended before that day is late: it has the
+color of an error, and a hatched stretch leads from its end to the line. The server and the browser
+need the same `now`, so pass it from the page and do not read the clock in the component.
+
 ## Labels
 
 A label never stands on the data. The chart names its highest value above the bar or the line. When
@@ -434,8 +473,8 @@ export function DeferredCharts(props: { charts: ChartSettings; children: Compone
 | `Ranking`  | `bars` `line` `range` `bump` `trends` `table` `numbers` `units` `rings`                   |
 | `Funnel`   | `steps` `flow` `bars` `center` `lost` `rings`                                             |
 
-`Scatter`, `Radar`, `Flow` and `Swarm` have one form each. `fit` leaves the choice to the theme,
-then to `suggest`, then to `line`.
+`Scatter`, `Radar`, `Flow`, `Swarm` and `Spans` have one form each. `fit` leaves the choice to the
+theme, then to `suggest`, then to `line`.
 
 Some forms need a property. Without it, the chart draws another form:
 
@@ -572,6 +611,8 @@ In the charts without a time axis:
   table contain it, with a warning in development. `scale='log'` only applies to the form `steps`.
 - `max` of `Rows` and `Swarm` ends the scale. A longer row is cut with a gap in it, and a higher
   value of `Swarm` stands at the edge.
+- A row of `Spans` without two days in order has a text and no drop, with a warning in development.
+  That is also true for a value below zero. A row that starts before `from` begins at the edge.
 - A value of `Radar` below 0 or above 1 stands in the middle or at the rim, with a warning in
   development.
 - A link of `Flow` that leads back to a name before it has no band, and neither has a link without a
@@ -610,7 +651,7 @@ The script of a component in the browser, compressed, without Preact, has these 
 | `Spread`                           | 16.5 KB |
 | `Trend`, `Share`, `Goal`, `Funnel` | 4.5 KB  |
 | `Days`, `Compare`, `Rows`          | 4.5 KB  |
-| `Radar`, `Flow`, `Swarm`           | 4.5 KB  |
+| `Radar`, `Flow`, `Swarm`, `Spans`  | 4.5 KB  |
 | `Cohort`                           | 5.5 KB  |
 | `Hours`                            | 6 KB    |
 | `Ranking`                          | 5.2 KB  |
@@ -627,6 +668,7 @@ change only the charts inside it:
 | `--ns-chart-surface`, `--ns-chart-ink`, `--ns-chart-label` | `--ns-card`, `--ns-card-fg`, `--ns-muted-fg`                 |
 | `--ns-chart-grid`, `--ns-chart-axis`, `--ns-chart-track`   | 12, 40 and 9 percent of the text color                       |
 | `--ns-chart-up`, `--ns-chart-down`                         | `--ns-success-text`, `--ns-destructive-text`                 |
+| `--ns-chart-late`                                          | `--ns-destructive`, the marks of the late rows of `Spans`    |
 | `--ns-chart-text`, `--ns-chart-title`, `--ns-chart-figure` | `--ns-text-caption`, `--ns-text-label`, `--ns-text-kpi-sm`   |
 | `--ns-chart-height`                                        | `15rem`                                                      |
 | `--ns-chart-gap`                                           | `--ns-space-3`                                               |
@@ -687,15 +729,16 @@ const chart = {
 };
 ```
 
-All sixteen components accept JSON. Use column names for row values. To read rows from the data
+All seventeen components accept JSON. Use column names for row values. To read rows from the data
 model, set `data` to `{ "@path": "/metrics/rows" }`. The renderer ignores callbacks, `href`,
 `format` and JSX slots. To extend a registry yourself, pass `CHARTS_CATALOG_COMPONENT_ENTRIES` to
 `extend`.
 
 Send ISO 8601 text for the `x` column and `view` endpoints of `OverTime` (`OverTime` also accepts
-numbers) and for the `day` column of `Days`. A date such as `2026-06-01` or a timestamp without an
-offset is resolved in `timeZone` (UTC by default). A timestamp with an offset keeps its instant.
-Invalid dates leave gaps. An invalid endpoint clears the range.
+numbers), for the `day` column of `Days`, and for the `start` and `end` columns, `now` and `from` of
+`Spans`. A date such as `2026-06-01` or a timestamp without an offset is resolved in `timeZone` (UTC
+by default). A timestamp with an offset keeps its instant. Invalid dates leave gaps. An invalid
+endpoint clears the range.
 
 ## Public surface
 
@@ -719,6 +762,7 @@ Invalid dates leave gaps. An invalid endpoint clears the range.
 | `./radar`     | `Radar` and its types                                                                           |
 | `./flow`      | `Flow` and its types                                                                            |
 | `./swarm`     | `Swarm` and its types                                                                           |
+| `./spans`     | `Spans` and its properties                                                                      |
 | `./scatter`   | `Scatter` and its properties                                                                    |
 | `./questions` | `CHART_QUESTIONS`, `CHART_SETTINGS` and the state machine of a reader. This entry has no Preact |
 

@@ -14,6 +14,7 @@ import type { ScatterProps } from '../src/plots/scatter.tsx';
 import type { RadarProps } from '../src/plots/radar.tsx';
 import type { FlowProps } from '../src/plots/flow.tsx';
 import type { SwarmProps } from '../src/plots/swarm.tsx';
+import type { SpansProps } from '../src/plots/spans.tsx';
 import { assert, assertEquals } from '@std/assert';
 import {
   CHARTS_A2UI_CATALOG,
@@ -39,6 +40,7 @@ type Props = {
   Radar: RadarProps;
   Flow: FlowProps;
   Swarm: SwarmProps;
+  Spans: SpansProps<Row>;
 };
 // ChartContent fields accept plain text. Keep JSX slots, format, callbacks and stateful links local.
 type Local<N> =
@@ -52,7 +54,7 @@ type Local<N> =
   | 'sign'
   | 'link'
   | 'onView'
-  | (N extends 'OverTime' ? 'groups' : N extends 'Flow' | 'Share' ? 'tone' : never);
+  | (N extends 'OverTime' ? 'groups' : N extends 'Flow' | 'Share' | 'Spans' ? 'tone' : never);
 type Contract = {
   [N in keyof Props]: {
     [K in Exclude<keyof Props[N], Local<N>>]-?: Record<never, never> extends Pick<Props[N], K>
@@ -174,6 +176,18 @@ const expected = {
   Radar: { ...common, measures: true, series: true },
   Flow: { ...common, links: true },
   Swarm: { ...common, groups: true, max: false },
+  Spans: {
+    ...common,
+    data: true,
+    name: true,
+    start: true,
+    end: true,
+    value: true,
+    now: false,
+    from: false,
+    detail: false,
+    timeZone: false,
+  },
 } satisfies Contract;
 function assertDeepFrozen(value: unknown, path = 'root'): void {
   if (!value || typeof value !== 'object') return;
@@ -183,7 +197,7 @@ function assertDeepFrozen(value: unknown, path = 'root'): void {
   }
 }
 
-Deno.test('wire keys, nested shapes, enums, freezing and required flags match all sixteen prop interfaces', () => {
+Deno.test('wire keys, nested shapes, enums, freezing and required flags match all seventeen prop interfaces', () => {
   assertEquals(CHARTS_CATALOG_ID, 'https://netscript.dev/a2ui/charts/v1.0/catalog.json');
   assertEquals(CHARTS_A2UI_CATALOG.catalogId, CHARTS_CATALOG_ID);
   assertDeepFrozen(CHARTS_A2UI_CATALOG, 'CHARTS_A2UI_CATALOG');

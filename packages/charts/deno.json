@@ -23,7 +23,8 @@
     "./scatter": "./src/plots/scatter.tsx",
     "./radar": "./src/plots/radar.tsx",
     "./flow": "./src/plots/flow.tsx",
-    "./swarm": "./src/plots/swarm.tsx"
+    "./swarm": "./src/plots/swarm.tsx",
+    "./spans": "./src/plots/spans.tsx"
   },
   "tasks": {
     "styles:build": "deno run --allow-read=src/styles --allow-write=src/styles scripts/build-styles.ts",

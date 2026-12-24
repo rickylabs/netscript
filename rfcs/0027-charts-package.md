@@ -108,7 +108,8 @@ same in both places.
 | `Rows`     | What is each row made of?                 | `stack` `share` `steps`                                                                   |
 
 `fit` takes the form that the component around the chart suggests, or `line`. `Scatter`, `Radar`,
-`Flow` and `Swarm` have one form each.
+`Flow`, `Swarm` and `Spans` have one form each. `Spans` shows how long each row runs, until when,
+and how large it is, such as the open invoices of a company.
 
 ### Let the theme choose the form
 
@@ -229,7 +230,7 @@ packages/charts/
   src/model/        rows to axis units, ticks, paths, tiles, spring
   src/axis/         root, marks, readout, legend, table
   src/questions/    one file for each question
-  src/plots/        scatter, radar, flow, swarm
+  src/plots/        scatter, radar, flow, swarm, spans
   src/styles/       CSS sources and the modules generated from them
   src/a2ui/         catalog entries and renderers
   tests/
@@ -243,7 +244,7 @@ packages/charts/
 | `./questions`                                                                | `CHART_QUESTIONS`, `CHART_SETTINGS`, `FormOf`, the state machine                           | No             |
 | `./a2ui`                                                                     | Catalog entries and renderers for the components                                           | Yes            |
 
-The root export does not contain the sixteen components. An import of one of them never loads
+The root export does not contain the seventeen components. An import of one of them never loads
 another one, also in tools that do not remove unused code. `./questions` is data without Preact. The
 theme builder, the CLI and the tests read their lists from it.
 
@@ -269,6 +270,7 @@ Every component except `Trend` accepts `title`, `id`, `description`, `figure`, `
 | `Radar`           | `measures` `series`                     |                                                                                                                            |
 | `Flow`            | `links`                                 | `tone`                                                                                                                     |
 | `Swarm`           | `groups`                                | `max`                                                                                                                      |
+| `Spans`           | `data` `name` `start` `end` `value`     | `now` `from` `detail` `tone` `href` `timeZone`                                                                             |
 
 A property that reads a row takes the name of a column. Charts without a value axis also accept a
 function, such as `value={(row) => row.paid - row.refunded}`. Marks on axes accept only a name,
@@ -499,6 +501,7 @@ its defaults, and a theme can set a `--ns-chart-*` variable to change only the c
 | `--ns-chart-1` to `--ns-chart-8`, `--ns-chart-grid`, `--ns-chart-axis`, `--ns-chart-track` | Exist today in every theme                                      |
 | `--ns-chart-surface`, `--ns-chart-ink`, `--ns-chart-label`                                 | `--ns-card`, `--ns-card-fg`, `--ns-muted-fg`                    |
 | `--ns-chart-up`, `--ns-chart-down`                                                         | `--ns-success-text`, `--ns-destructive-text`                    |
+| `--ns-chart-late`, for the marks of late rows                                              | `--ns-destructive`                                              |
 | `--ns-chart-bar-radius`, `--ns-chart-gap`                                                  | `--ns-radius-sm`, `--ns-space-3`                                |
 | `--ns-chart-text`, `--ns-chart-title`, `--ns-chart-figure`                                 | `--ns-text-caption`, `--ns-text-label`, `--ns-text-kpi-sm`      |
 | `--ns-chart-spring`                                                                        | `--ns-motion-easing-settle`                                     |
@@ -596,13 +599,14 @@ Compressed with gzip, without Preact, measured in the package as Vite builds it 
 | `./radar`                    | 2.9 KB  | 4.5 KB      |
 | `./flow`                     | 3.5 KB  | 4.5 KB      |
 | `./swarm`                    | 3.5 KB  | 4.5 KB      |
-| Every stylesheet             | 28.6 KB | 29 KB       |
+| `./spans`                    | 3.8 KB  | 4.5 KB      |
+| Every stylesheet             | 29.5 KB | 30 KB       |
 
 `Hours` and `Cohort` have higher limits than the other components without axis marks. Each of them
 has six forms, and the forms with a drawing load the code for lines and for names along an edge.
 
-The stylesheets cover narrow charts, forced colors and print for all sixteen components. Rules that
-several components use stand once in `styles/figure`.
+The stylesheets cover narrow charts, forced colors and print for all seventeen components. Rules
+that several components use stand once in `styles/figure`.
 
 A page that uses no island sends no script for its charts.
 

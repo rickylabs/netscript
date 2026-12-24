@@ -11,6 +11,7 @@ import type { ChartSettings, FormOf } from '../../src/domain/questions.ts';
 import { Flow } from '../../src/plots/flow.tsx';
 import { Radar } from '../../src/plots/radar.tsx';
 import { Scatter } from '../../src/plots/scatter.tsx';
+import { Spans } from '../../src/plots/spans.tsx';
 import { Swarm } from '../../src/plots/swarm.tsx';
 import { Cohort } from '../../src/questions/cohort.tsx';
 import { Compare } from '../../src/questions/compare.tsx';
@@ -162,6 +163,7 @@ export const columns = (): ChartContent[] => [
   <Radar title='Quality' measures={['Speed']} series={[{ name: 'Now', values: [null] }]} />,
   <Flow title='Ways' links={[{ from: 'a', to: 'b', value: 1 }]} />,
   <Swarm title='Times' groups={[{ name: 'Now', values: [1] }]} />,
+  <Spans {...rows} start='day' end={(row) => row.day} now={new Date(0)} detail='team' />,
   // @ts-expect-error A moment is not a name.
   <Hours {...rows} row='day' column='team' />,
   // @ts-expect-error A value is not a name.
@@ -182,6 +184,12 @@ export const columns = (): ChartContent[] => [
   <Flow title='Ways' links={[]} tone={() => 9} />,
   // @ts-expect-error A text is not a value.
   <Radar title='Quality' measures={['Speed']} series={[{ name: 'Now', values: ['1'] }]} />,
+  // @ts-expect-error A name is not a day.
+  <Spans {...rows} start='day' end='team' />,
+  // @ts-expect-error A row needs its last day.
+  <Spans {...rows} start='day' />,
+  // @ts-expect-error A theme has eight colors.
+  <Spans {...rows} start='day' end='day' tone={() => 9} />,
   // @ts-expect-error A single value is not a missing one.
   <Swarm title='Times' groups={[{ name: 'Now', values: [null] }]} />,
 ];

@@ -175,7 +175,7 @@ test.describe('without movement', () => {
           return found;
         },
       );
-      expect(Object.keys(heights)).toHaveLength(name === 'row states' ? 8 : 5);
+      expect(Object.keys(heights)).toHaveLength(name === 'row states' ? 9 : 5);
       for (const [question, list] of Object.entries(heights)) {
         expect(list).toHaveLength(5);
         expect(Math.max(...list) - Math.min(...list), `${question}: ${list}`)

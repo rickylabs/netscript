@@ -124,7 +124,8 @@
 
     > strong {
       color: var(--plot-ink);
-      font-size: calc(var(--plot-figure) * 1.25);
+      /* A theme with a large figure must not write over the ring. */
+      font-size: min(calc(var(--plot-figure) * 1.25), calc(var(--size, 14rem) * 0.18));
       font-weight: 600;
       letter-spacing: -0.02em;
       line-height: 1.2;

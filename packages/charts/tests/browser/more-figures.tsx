@@ -6,10 +6,14 @@ import { Hours, type HoursProps } from '@netscript/charts/hours';
 import { CHART_QUESTIONS, type ChartQuestion, type FormOf } from '@netscript/charts/questions';
 import { Radar, type RadarProps } from '@netscript/charts/radar';
 import { Rows, type RowsProps } from '@netscript/charts/rows';
+import { Spans, type SpansProps } from '@netscript/charts/spans';
 import { Swarm, type SwarmProps } from '@netscript/charts/swarm';
 import type { VNode } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import {
+  type Bill,
+  bills,
+  BILLS_READ,
   durations,
   type Hour,
   type Plan,
@@ -108,6 +112,20 @@ const swarm: SwarmProps = {
   ],
 };
 
+const spans: SpansProps<Bill> = {
+  title: 'Open invoices',
+  description: 'Until the due date',
+  data: bills,
+  name: 'customer',
+  start: 'issued',
+  end: 'due',
+  value: 'amount',
+  now: BILLS_READ,
+  detail: (row) => row.due < BILLS_READ ? 'late' : 'on time',
+  href: (row) => `/invoices/${row.customer}`,
+  format: { style: 'currency', currency: 'EUR' },
+};
+
 const formsOf = <Question extends ChartQuestion>(
   question: Question,
   title: string,
@@ -150,6 +168,7 @@ const each = (more: { readonly title?: string; readonly status?: typeof STATES[n
   radar: () => <Radar {...radar} {...more} />,
   flow: () => <Flow {...flow} {...more} />,
   swarm: () => <Swarm {...swarm} {...more} />,
+  spans: () => <Spans {...spans} {...more} />,
 });
 /** Counts as high as the ones of a large company. */
 const large = (value: number | null) => value === null ? null : value * 1e6 + 345_678;
@@ -235,6 +254,23 @@ export const MORE_FIGURES: Readonly<Record<string, Charts>> = {
     ),
     swarm: () => <Swarm {...swarm} />,
     swarmMax: () => <Swarm {...swarm} title='With an end' max={60} />,
+    spans: () => <Spans {...spans} />,
+    spansFrom: () => (
+      <Spans
+        {...spans}
+        title='From June on'
+        from={new Date(Date.UTC(2026, 5, 1))}
+      />
+    ),
+    spansDone: () => (
+      <Spans
+        {...spans}
+        title='Without today'
+        now={undefined}
+        detail={undefined}
+        tone={(row) => row.amount && row.amount > 4000 ? 2 : undefined}
+      />
+    ),
   },
   'long rows': {
     ...all({
@@ -293,6 +329,18 @@ export const MORE_FIGURES: Readonly<Record<string, Charts>> = {
       <Swarm
         title={LONG}
         groups={[{ name: LONG, values: durations(60, 4e7, 3.3) }]}
+      />
+    ),
+    spans: () => (
+      <Spans
+        {...spans}
+        title={LONG}
+        data={bills.map((row) => ({
+          ...row,
+          customer: `${LONG} for ${row.customer}`,
+          amount: large(row.amount),
+        }))}
+        detail={() => '128 days late'}
       />
     ),
   },
@@ -363,6 +411,21 @@ export const MORE_FIGURES: Readonly<Record<string, Charts>> = {
         ]}
       />
     ),
+    /** One day long, reversed, without a day, without a value and below zero. */
+    spans: () => (
+      <Spans
+        {...spans}
+        data={[
+          bills[0],
+          { ...bills[0], due: bills[0].issued },
+          { ...bills[1], issued: bills[1].due, due: bills[1].issued },
+          { ...bills[2], due: new Date(NaN) },
+          { ...bills[3], amount: null },
+          { ...bills[3], amount: -40 },
+          { ...bills[4], amount: 0 },
+        ]}
+      />
+    ),
   },
   'zero rows': {
     ...all({
@@ -373,6 +436,7 @@ export const MORE_FIGURES: Readonly<Record<string, Charts>> = {
       rows: { data: plans.map(({ plan }) => ({ plan, yearly: 0, monthly: 0, trial: 0 })) },
     }),
     swarm: () => <Swarm title='Zeros' groups={[{ name: 'Zeros', values: [0, 0, 0] }]} />,
+    spans: () => <Spans {...spans} data={bills.map((row) => ({ ...row, amount: 0 }))} />,
   },
   /** More rows than a column has room for, and one row alone. */
   'many rows': {
@@ -386,6 +450,18 @@ export const MORE_FIGURES: Readonly<Record<string, Charts>> = {
       rows: { data: plans.slice(0, 1) },
       cohort: { data: returns.slice(0, 1) },
     }),
+    spans: () => (
+      <Spans
+        {...spans}
+        data={Array.from({ length: 24 }, (_, i) => ({
+          customer: `Customer ${i + 1}`,
+          issued: new Date(Date.UTC(2025, i, 5)),
+          due: new Date(Date.UTC(2025, i + 1 + i % 3, 5)),
+          amount: 400 + 370 * (i % 7),
+        }))}
+      />
+    ),
+    spansOne: () => <Spans {...spans} title='One invoice' data={bills.slice(3, 4)} />,
     one: () => <Compare {...compare} title='One' data={teamsOverTime.slice(0, 1)} form='slope' />,
     oneFall: () => (
       <Compare {...compare} title='One step' data={teamsOverTime.slice(0, 1)} form='waterfall' />
@@ -417,6 +493,7 @@ export const MORE_FIGURES: Readonly<Record<string, Charts>> = {
     radar: () => <Radar {...radar} series={[]} />,
     flow: () => <Flow {...flow} links={[]} />,
     swarm: () => <Swarm {...swarm} groups={[]} />,
+    spans: () => <Spans {...spans} data={[]} />,
   },
   'switch zone': {
     days() {
