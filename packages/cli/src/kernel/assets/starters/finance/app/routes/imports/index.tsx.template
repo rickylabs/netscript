@@ -10,7 +10,7 @@ import {
 } from '@app/components/ui/mod.ts';
 import CsvPicker, { type CsvKind } from '@app/islands/CsvPicker.tsx';
 import ReloadSoon from '@app/islands/ReloadSoon.tsx';
-import { hasPermission } from '@app/lib/account.ts';
+import { canImport, hasPermission } from '@app/lib/account.ts';
 import { explain, read, redirect, refuseForeign } from '@app/lib/calls.ts';
 import { financeClient } from '@app/lib/finance.ts';
 import { dateText, localeOf, shortTimeText } from '@app/lib/format.ts';
@@ -25,30 +25,18 @@ import {
   ExportKindSchema,
   type ImportBatch,
   type ImportKind,
+  importKinds,
   ImportKindSchema,
 } from '../../../../../contracts/versions/v1/finance.contract.ts';
 import { ListPages, pageOf } from '../../(_components)/finance-lists.tsx';
 import { Nothing, NotLoaded, Section, Status } from '../../(_components)/finance-parts.tsx';
 import { PermissionDenied } from '../../(_components)/permission-denied.tsx';
 
-const MAX_BYTES = 512 * 1024;
-
-/** The texts are the ones of the service, which checks every value again. */
-const EMAIL = { form: '^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$', text: 'must be a valid email address' };
-const DATE = { form: '^\\d{4}-\\d{2}-\\d{2}$', text: 'must be YYYY-MM-DD' };
-const AMOUNT = {
-  form: '^(?!0+(\\.0+)?$)\\d+(\\.\\d{1,2})?$',
-  text: 'must be a number above 0, such as 25.00',
-};
-
-/** The columns that the service reads. Every sample has one good row and one with errors. */
+/** Every sample has one good row and one with errors. */
 const CSV_KINDS: Readonly<Record<ImportKind, CsvKind>> = {
   invoices: {
     value: 'invoices',
     label: 'Invoices',
-    columns: ['number', 'customer_name', 'customer_email', 'due_date', 'amount'],
-    optional: ['currency', 'description'],
-    rules: { customer_email: EMAIL, due_date: DATE, amount: AMOUNT },
     sample: [
       'number,customer_name,customer_email,currency,due_date,description,amount',
       'INV-2026-4101,Linden Health,finance@linden.example,USD,2027-01-15,Quarterly retainer,1450.00',
@@ -58,9 +46,6 @@ const CSV_KINDS: Readonly<Record<ImportKind, CsvKind>> = {
   expenses: {
     value: 'expenses',
     label: 'Expenses',
-    columns: ['title', 'category', 'merchant', 'incurred_on', 'amount'],
-    optional: ['currency'],
-    rules: { incurred_on: DATE, amount: AMOUNT },
     sample: [
       'title,category,merchant,currency,incurred_on,amount',
       'Train to the client workshop,Travel,Alpine Rail,USD,2026-12-14,86.00',
@@ -289,10 +274,7 @@ function ImportsPage(
           {importing && (
             <Section title='Import a file' data-span='7'>
               <div class='finance-section__pad'>
-                <CsvPicker
-                  kinds={allowedImportKinds.map((kind) => CSV_KINDS[kind])}
-                  maxBytes={MAX_BYTES}
-                />
+                <CsvPicker kinds={allowedImportKinds.map((kind) => CSV_KINDS[kind])} />
               </div>
             </Section>
           )}
@@ -337,16 +319,9 @@ export const importsPage = definePage().withRoute(appRoutes.imports)
       const locale = localeOf(ctx.req);
       const error = (ctx.data as { error?: string } | undefined)?.error;
       const canReadImports = hasPermission(account, 'imports.read');
-      const canRunImports = hasPermission(account, 'imports.run');
       const canExport = hasPermission(account, 'exports.run');
 
-      const allowedImportKinds: ImportKind[] = [];
-      if (canRunImports && hasPermission(account, 'invoices.write')) {
-        allowedImportKinds.push('invoices');
-      }
-      if (canRunImports && hasPermission(account, 'expenses.submit')) {
-        allowedImportKinds.push('expenses');
-      }
+      const allowedImportKinds = importKinds.filter((kind) => canImport(account, kind));
 
       const allowedExportKinds: ExportKind[] = [];
       if (canExport && hasPermission(account, 'invoices.read')) allowedExportKinds.push('invoices');

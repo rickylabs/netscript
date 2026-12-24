@@ -8,6 +8,7 @@ export function financeFiles(
   return [
     [`apps/${app}/static/mark.svg`, TEMPLATE_KEYS.financeMark],
     ['contracts/versions/v1/finance.contract.ts', TEMPLATE_KEYS.financeContract],
+    ['contracts/versions/v1/finance-import.ts', TEMPLATE_KEYS.financeImportFormat],
     [
       'services/finance/src/adapters/drizzle-db.ts',
       engine === 'postgres'

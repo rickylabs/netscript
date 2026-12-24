@@ -64,7 +64,8 @@ export const data_display_2: readonly ComponentContract[] = [
       },
       'columns': {
         'kind': 'collection',
-        'description': 'Supported Utility public prop; native attributes pass through separately.',
+        'description':
+          'The columns in reading order. In a narrow table, compact puts a value at the start or the end of a short entry, or hides it. A list in which no column has it shows labeled cells.',
       },
       'rows': {
         'kind': 'collection',
@@ -196,6 +197,17 @@ export const data_display_2: readonly ComponentContract[] = [
           'true',
         ],
         'parts': ['caption'],
+      },
+      'data-compact': {
+        'values': [
+          'true',
+          'start',
+          'end',
+          'hidden',
+        ],
+        'parts': ['root', 'cell'],
+        'description':
+          'The root has true when a column sets compact. Each cell then names its place in a narrow table.',
       },
     },
     'booleans': [],

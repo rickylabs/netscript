@@ -118,6 +118,10 @@ const AGENT_FILES = [
     'contracts/versions/v1/finance.contract.ts',
     'the v1 service contract, schemas, and 16 finance permissions',
   ],
+  [
+    'contracts/versions/v1/finance-import.ts',
+    'the columns of an import file and the check of each value, for the service and the browser',
+  ],
   ['routes/(signed-in)/_middleware.ts', 'the signed-in guard requiring an assigned team role'],
   ['lib/finance.ts', 'typed finance service client and local webhook sink loader'],
   ['lib/sign-in.ts', 'multi-provider sign-in (password, email code, scanner-safe magic link)'],

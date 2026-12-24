@@ -135,7 +135,8 @@ delivers signed events to the loopback-only `/local-webhook-sink` endpoint on th
 | API procedures, schemas and 16 permissions | `contracts/versions/v1/finance.contract.ts` |
 | Permission rules and audit sanitization | `services/finance/src/domain/permissions.ts` |
 | Money arithmetic and derived overdue rules | `services/finance/src/domain/money.ts` |
-| CSV parser, row validation and formula escaping | `services/finance/src/domain/csv.ts` |
+| Columns of an import file and the check of each value | `contracts/versions/v1/finance-import.ts` |
+| Imported rows and formula escaping | `services/finance/src/domain/csv.ts` |
 | Webhook URL SSRF rules and HMAC signing | `services/finance/src/domain/webhook-url.ts` |
 | Business use cases | `services/finance/src/application/` |
 | Drizzle queries and transactions | `services/finance/src/adapters/drizzle-*.ts` |

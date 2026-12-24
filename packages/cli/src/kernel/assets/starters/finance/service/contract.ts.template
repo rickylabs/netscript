@@ -2,6 +2,7 @@
 import { implement } from '@orpc/server';
 import { accessMeta, baseContract, routeMeta } from '@netscript/contracts';
 import { z } from 'zod';
+import { EMAIL_PATTERN, MAX_EMAIL_LENGTH, MAX_IMPORT_BYTES } from './finance-import.ts';
 
 const id = z.int32().positive();
 const count = z.number().int().nonnegative();
@@ -13,7 +14,7 @@ const optionalText = (max: number) => z.string().trim().max(max).regex(/^[^\0]*$
 const CurrencySchema = z.string().trim().toUpperCase().regex(/^[A-Z]{3}$/);
 const IsoDateSchema = z.iso.date();
 
-export const EmailSchema = z.email().max(254).toLowerCase();
+export const EmailSchema = z.email({ pattern: EMAIL_PATTERN }).max(MAX_EMAIL_LENGTH).toLowerCase();
 export const SignInCodeSchema = z.string().regex(/^\d{6}$/);
 export const PasswordSchema = z.string().min(8).max(128);
 export const MagicTokenSchema = z.string().trim().min(16).max(512);
@@ -555,7 +556,7 @@ export const FinanceContractV1 = {
       .input(z.object({
         kind: ImportKindSchema,
         fileName: text(180),
-        csv: z.string().min(1).max(512 * 1024),
+        csv: z.string().min(1).max(MAX_IMPORT_BYTES),
       }))
       .output(ImportBatchSchema),
     retry: financeBase.meta(routeMeta({ method: 'POST', path: '/finance/imports/{batchId}/retry' }))

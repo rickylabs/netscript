@@ -470,12 +470,14 @@ function TeamPage(props: TeamProps) {
     return <PermissionDenied title='Team' permission='team.read' account={account} />;
   }
   const invited = refused?.panel === 'invite' ? refused : undefined;
+  // There is always an owner and a built-in role. A list without one was not loaded.
+  const loaded = members.length > 0 && roles.length > 0;
   return (
     <section class='finance-page'>
       <PageHeader
         class='finance-heading'
         title='Team'
-        actions={canManage && (
+        actions={canManage && loaded && (
           <>
             <SidePanel
               id='new-role'
@@ -533,7 +535,7 @@ function TeamPage(props: TeamProps) {
         refused={refused && !refused.panel ? 'The change was refused' : undefined}
         error={refused?.problem}
       />
-      {members.length === 0 ? <NotLoaded title='The team could not be loaded' /> : (
+      {!loaded ? <NotLoaded title='The team could not be loaded' /> : (
         <>
           <Members {...props} />
           <Invitations {...props} />

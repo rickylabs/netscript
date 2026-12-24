@@ -13,7 +13,7 @@ The service, the database, the roles, the jobs and the webhooks work already and
 ## Archetypes and scope
 
 - `packages/cli`: Archetype 6 (CLI tooling). Only templates of the finance starter, its tests and its
-  end-to-end probe change. One line of the analytics starter changes with the chart library.
+  end-to-end probe change. One icon of the analytics starter is corrected.
 - `packages/fresh-ui`: copy-in registry. Existing parts get small options. No new item.
 - `packages/charts`: existing parts get small options. No new part.
 - Overlays: `SCOPE-frontend.md`, `SCOPE-docs.md`.

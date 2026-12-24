@@ -25,3 +25,16 @@ dark, 1440, 1280, 1024, 768, 390 and 320 px, open panels and refused forms.
 | 1 | `8acfd1d9c` | 8.7 | 3 | 9.1 | 2 |
 | 2 | `3720200a6` | 9.0 | 1 | 9.6 | 0 |
 | 3 | `ee01b4a2f` | 9.2 | 0 | 9.7 | 0 |
+
+## Evaluation of the implementation
+
+Evaluator: Gemini 4 Neon, a separate session from another model family.
+
+| Pass | Commit | Verdict | Blocking | Remarks |
+| --- | --- | --- | --- | --- |
+| 1 | `603bdc841` | CHANGES_REQUIRED | 2 | 5 |
+
+Pass 1 found that the import page and the service disagreed about eight kinds of files, and that two
+new options were missing in the contract of the table and in the reference of the charts. Both points
+and all five remarks are corrected. The browser walk now gives the import page five files with known
+problems and expects the answer of the service for each.

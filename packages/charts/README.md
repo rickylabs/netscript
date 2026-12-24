@@ -146,6 +146,9 @@ export function Spending({ rows }: { rows: { category: keyof typeof TONES; amoun
 }
 ```
 
+The heading of `Share` shows the total, except in the forms `ring` and `arc`, which have it in the
+middle. `figure` puts another value there, and `figure={false}` leaves the heading without one.
+
 `Goal` shows one value against its goal. `Trend` is a small drawing beside a number, and it has no
 heading and no table:
 

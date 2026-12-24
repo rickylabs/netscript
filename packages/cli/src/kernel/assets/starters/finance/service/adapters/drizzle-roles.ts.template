@@ -5,7 +5,6 @@ import {
   type FinancePermission,
   FinancePermissionSchema,
   type Role,
-  type TeamInvitation,
   type TeamMember,
 } from '../../../../contracts/versions/v1/finance.contract.ts';
 import { OWNER_ROLE_SLUG } from '../domain/permissions.ts';

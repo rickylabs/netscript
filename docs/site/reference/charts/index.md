@@ -163,11 +163,14 @@ scale from zero to the highest one.
 | Symbol       | Kind      | Description                                                                |
 | ------------ | --------- | -------------------------------------------------------------------------- |
 | `Share`      | function  | Draws the parts of a whole in one of nine forms, with a list of all values |
-| `ShareProps` | interface | The rows, their names and values, the unit, the total and the links        |
+| `ShareProps` | interface | The rows, their names, values and colors, the unit, the total and the links |
 
 A value below zero has no area. Its row in the list has the number and a dash, and the total
 contains it. `total` replaces the sum that the chart computes, for example with the exact sum from a
 database.
+
+The colors follow the order of the rows. `tone` returns the color of a part, so that a category keeps
+its color when another one becomes the largest.
 
 ## Goal
 

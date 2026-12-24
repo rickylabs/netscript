@@ -1,91 +1,21 @@
-/** Pure RFC-4180 CSV parser, finance row validators, and formula-safe CSV writer. */
+/** Finance row validators and formula-safe CSV writer. The browser shares the rules of the file. */
 import {
   EmailSchema,
   type ImportKind,
 } from '../../../../contracts/versions/v1/finance.contract.ts';
-import { parseAmountToCents } from './money.ts';
+import {
+  importProblems,
+  importValue,
+  parseAmountToCents,
+} from '../../../../contracts/versions/v1/finance-import.ts';
 
-export const MAX_IMPORT_BYTES = 512 * 1024;
-export const MAX_IMPORT_ROWS = 500;
-
-export interface ParsedCsvRow {
-  /** 1-based data row number (line 2 of the CSV file is row 1). */
-  readonly rowNumber: number;
-  readonly rawLine: string;
-  readonly fields: readonly string[];
-}
-
-export interface ParsedCsv {
-  readonly headers: readonly string[];
-  readonly rows: readonly ParsedCsvRow[];
-}
-
-/** Parse RFC-4180 CSV into normalized lowercase headers and 1-based data rows. */
-export function parseCsv(input: string): ParsedCsv {
-  const normalized = input.replace(/^\uFEFF/, '').replaceAll('\r\n', '\n').replaceAll('\r', '\n');
-  const records: { fields: string[]; raw: string }[] = [];
-  let field = '';
-  let fields: string[] = [];
-  let raw = '';
-  let inQuotes = false;
-
-  for (let i = 0; i < normalized.length; i++) {
-    const ch = normalized[i]!;
-    if (inQuotes) {
-      raw += ch;
-      if (ch === '"') {
-        if (normalized[i + 1] === '"') {
-          field += '"';
-          raw += '"';
-          i++;
-        } else {
-          inQuotes = false;
-        }
-      } else {
-        field += ch;
-      }
-      continue;
-    }
-    if (ch === '"' && field.length === 0) {
-      inQuotes = true;
-      raw += ch;
-    } else if (ch === ',') {
-      fields.push(field.trim());
-      field = '';
-      raw += ch;
-    } else if (ch === '\n') {
-      fields.push(field.trim());
-      if (fields.some((cell) => cell.length > 0)) {
-        records.push({ fields, raw });
-      }
-      fields = [];
-      field = '';
-      raw = '';
-    } else {
-      field += ch;
-      raw += ch;
-    }
-  }
-  if (inQuotes) {
-    throw new Error('A quoted value in the file has no closing quotation mark.');
-  }
-  if (field.length > 0 || fields.length > 0) {
-    fields.push(field.trim());
-    if (fields.some((cell) => cell.length > 0)) {
-      records.push({ fields, raw });
-    }
-  }
-  if (records.length === 0) {
-    return { headers: [], rows: [] };
-  }
-  const headers = records[0]!.fields.map((h) => h.toLowerCase().replace(/\s+/g, '_'));
-  const rows = records.slice(1).map((record, index) => ({
-    rowNumber: index + 1,
-    rawLine: record.raw,
-    fields: record.fields,
-  }));
-  return { headers, rows };
-}
+export {
+  MAX_IMPORT_BYTES,
+  MAX_IMPORT_ROWS,
+  parseCsv,
+  type ParsedCsv,
+  type ParsedCsvRow,
+} from '../../../../contracts/versions/v1/finance-import.ts';
 
 export interface ValidInvoiceImportRow {
   readonly number: string;
@@ -111,101 +41,44 @@ export type ValidatedImportRow =
   | { readonly valid: true; readonly expense: ValidExpenseImportRow }
   | { readonly valid: false; readonly errorMessage: string };
 
-const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
-const CURRENCY = /^[A-Z]{3}$/;
-
-function isRealIsoDate(value: string): boolean {
-  if (!ISO_DATE.test(value)) return false;
-  const parsed = new Date(`${value}T00:00:00Z`);
-  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().startsWith(value);
-}
-
-function rowRecord(headers: readonly string[], fields: readonly string[]): Record<string, string> {
-  const map: Record<string, string> = {};
-  for (let i = 0; i < headers.length; i++) {
-    map[headers[i]!] = (fields[i] ?? '').trim();
-  }
-  return map;
-}
-
 export function validateImportRow(
   kind: ImportKind,
   headers: readonly string[],
   fields: readonly string[],
 ): ValidatedImportRow {
-  const row = rowRecord(headers, fields);
+  const problems = importProblems(kind, headers, fields);
+  if (problems.length > 0) {
+    return {
+      valid: false,
+      errorMessage: problems.map(({ name, text }) => `${name} ${text}`).join('; '),
+    };
+  }
+  const value = (name: string) => importValue(headers, fields, name);
+  const currency = (value('currency') || 'USD').toUpperCase();
+  const amountCents = parseAmountToCents(value('amount'))!;
   if (kind === 'invoices') {
-    const number = row.number ?? '';
-    const customerName = row.customer_name ?? '';
-    const emailRes = EmailSchema.safeParse(row.customer_email ?? '');
-    const currency = (row.currency || 'USD').toUpperCase();
-    const dueDate = row.due_date ?? '';
-    const description = row.description || 'Imported line item';
-    const amountCents = parseAmountToCents(row.amount ?? '');
-
-    const problems: string[] = [];
-    if (!number || number.length > 40 || number.includes('\0')) {
-      problems.push('number is required (max 40 characters)');
-    }
-    if (!customerName || customerName.length > 160 || customerName.includes('\0')) {
-      problems.push('customer_name is required (max 160 characters)');
-    }
-    if (!emailRes.success) problems.push('customer_email must be a valid email address');
-    if (!CURRENCY.test(currency)) problems.push('currency must be a 3-letter ISO code');
-    if (!isRealIsoDate(dueDate)) problems.push('due_date must be YYYY-MM-DD');
-    if (description.length > 200 || description.includes('\0')) {
-      problems.push('description must be at most 200 characters');
-    }
-    if (amountCents === null) problems.push('amount must be a number above 0, such as 25.00');
-    if (problems.length > 0) {
-      return { valid: false, errorMessage: problems.join('; ') };
-    }
     return {
       valid: true,
       invoice: {
-        number,
-        customerName,
-        customerEmail: emailRes.data!,
+        number: value('number'),
+        customerName: value('customer_name'),
+        customerEmail: EmailSchema.parse(value('customer_email')),
         currency,
-        dueDate,
-        description,
-        amountCents: amountCents!,
+        dueDate: value('due_date'),
+        description: value('description') || 'Imported line item',
+        amountCents,
       },
     };
-  }
-
-  const title = row.title ?? '';
-  const category = row.category ?? '';
-  const merchant = row.merchant ?? '';
-  const currency = (row.currency || 'USD').toUpperCase();
-  const incurredOn = row.incurred_on ?? '';
-  const amountCents = parseAmountToCents(row.amount ?? '');
-
-  const problems: string[] = [];
-  if (!title || title.length > 160 || title.includes('\0')) {
-    problems.push('title is required (max 160 characters)');
-  }
-  if (!category || category.length > 60 || category.includes('\0')) {
-    problems.push('category is required (max 60 characters)');
-  }
-  if (!merchant || merchant.length > 160 || merchant.includes('\0')) {
-    problems.push('merchant is required (max 160 characters)');
-  }
-  if (!CURRENCY.test(currency)) problems.push('currency must be a 3-letter ISO code');
-  if (!isRealIsoDate(incurredOn)) problems.push('incurred_on must be YYYY-MM-DD');
-  if (amountCents === null) problems.push('amount must be a number above 0, such as 25.00');
-  if (problems.length > 0) {
-    return { valid: false, errorMessage: problems.join('; ') };
   }
   return {
     valid: true,
     expense: {
-      title,
-      category,
-      merchant,
-      amountCents: amountCents!,
+      title: value('title'),
+      category: value('category'),
+      merchant: value('merchant'),
+      amountCents,
       currency,
-      incurredOn,
+      incurredOn: value('incurred_on'),
     },
   };
 }

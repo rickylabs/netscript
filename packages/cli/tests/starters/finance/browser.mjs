@@ -10,6 +10,7 @@
  *
  * Usage: node packages/cli/tests/starters/finance/browser.mjs <baseUrl>
  */
+import { Buffer } from 'node:buffer';
 import { createRequire } from 'node:module';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -53,6 +54,30 @@ const PANELS = [
   { path: '/team', button: 'Create role', title: 'Create a role' },
   { path: '/team', button: 'Invite member', title: 'Invite a member' },
   { path: '/webhooks', button: 'Add endpoint', title: 'Add an endpoint' },
+];
+
+/** Files for the import: what the page says about each one, and what its button offers. */
+const HEAD = 'number,customer_name,customer_email,due_date,amount';
+const ROW = 'INV-9001,Linden Health,finance@linden.example,2027-01-15,100.00';
+const FILES = [
+  { name: 'good', csv: `${HEAD}\n${ROW}\n,,,,\n`, says: '1 row', offers: 'Import 1 row' },
+  {
+    name: 'first value empty',
+    csv: `${HEAD}\n${ROW.replace('INV-9001', '')}`,
+    says: 'number is required (max 40 characters)',
+  },
+  {
+    name: 'impossible date',
+    csv: `${HEAD}\n${ROW.replace('01-15', '02-31')}\n${ROW}`,
+    says: 'due_date must be YYYY-MM-DD',
+    offers: 'Import 1 row',
+  },
+  { name: 'open quotation mark', csv: `${HEAD}\n"${ROW}`, says: 'has no closing quotation mark' },
+  {
+    name: 'too many rows',
+    csv: [HEAD, ...Array(501).fill(ROW)].join('\n'),
+    says: 'The file has 501 rows.',
+  },
 ];
 
 const VIEWPORTS = [
@@ -134,6 +159,24 @@ try {
     const path = paths.find((candidate) => link.test(candidate));
     if (path) SCREENS.push({ path, heading: '' });
     else failures.push(`${list}: no link to a record`);
+  }
+  // Before the upload, the page judges a file by the rules of the service.
+  await authPage.goto(`${baseUrl}/imports`, { waitUntil: 'networkidle' });
+  for (const { name, csv, says, offers } of FILES) {
+    const form = authPage.locator('form:has(input[name="csv"])');
+    await form.locator('input[type="file"]').setInputFiles({
+      name: `${name}.csv`,
+      mimeType: 'text/csv',
+      buffer: Buffer.from(csv),
+    });
+    await form.getByText(`${name}.csv`).waitFor({ timeout: 5_000 });
+    const text = (await form.innerText()).replace(/\s+/g, ' ');
+    const button = form.locator('button[type="submit"]');
+    const offered = await button.isEnabled() ? (await button.innerText()).trim() : undefined;
+    if (!text.includes(says) || offered !== offers) {
+      failures.push(`/imports "${name}": expected "${says}", got ${offered}: ${text}`);
+    }
+    await form.getByRole('button', { name: 'Remove the file' }).click();
   }
   await authContext.close();
 
@@ -309,6 +352,7 @@ console.log(
     ok: true,
     screens: SCREENS.length,
     panels: PANELS.length,
+    files: FILES.length,
     schemes: SCHEMES,
     viewports: VIEWPORTS.map((v) => v.name),
     backgroundByScheme,

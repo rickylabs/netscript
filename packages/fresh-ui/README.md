@@ -495,6 +495,12 @@ browsers without style-query support hide these decorations with no layout space
 all three. No series, fetching or chart engine is synthesized. Grid, borders, surfaces and typography
 consume the existing KPI/theme roles; no token values change.
 
+### Errors of a group of fields
+
+`FieldGroup` accepts `error` for a problem of the whole group, such as no choice where one is
+needed. The message stands below the fields, and screen readers announce it with the group. An error
+of one field stays in `error` of its `FormField`.
+
 ### ResponsiveTable on narrow screens
 
 A narrow `ResponsiveTable` lists each value of a row with its label. Set `compact` on the columns to

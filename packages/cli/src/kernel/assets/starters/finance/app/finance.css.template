@@ -1309,9 +1309,9 @@ p.finance-quiet,
 }
 .finance-wrong svg {
   flex: none;
-  align-self: center;
+  align-self: start;
   inline-size: 0.875rem;
-  block-size: 0.875rem;
+  block-size: 1lh;
 }
 /* In a narrow table, each of them has a line of its own with the name of its column. */
 @container ns-table (inline-size <= 30rem) {
@@ -1320,6 +1320,7 @@ p.finance-quiet,
     grid-column: 1 / -1;
     order: 1;
     --ns-table-cell-start: max(var(--ns-space-2), var(--ns-table-edge, var(--ns-space-4)) - var(--ns-table-inset, 0px));
+    --ns-table-cell-end: var(--ns-table-cell-start);
     text-align: start;
     white-space: normal;
   }

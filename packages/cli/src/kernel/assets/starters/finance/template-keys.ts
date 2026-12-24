@@ -2,6 +2,7 @@
 export const FINANCE_TEMPLATE_KEYS = {
   financeSeed: 'starters/finance/database/seed.ts.template',
   financeContract: 'starters/finance/service/contract.ts.template',
+  financeImportFormat: 'starters/finance/service/import-format.ts.template',
   financeServiceMain: 'starters/finance/service/main.ts.template',
   financeServiceSetup: 'starters/finance/service/service.ts.template',
   financeServiceRouter: 'starters/finance/service/router.ts.template',

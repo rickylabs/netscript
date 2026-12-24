@@ -10,7 +10,7 @@ import {
   StatsGrid,
 } from '@app/components/ui/mod.ts';
 import ReloadSoon from '@app/islands/ReloadSoon.tsx';
-import { hasPermission } from '@app/lib/account.ts';
+import { canImport, hasPermission } from '@app/lib/account.ts';
 import { explain, idOf, read, redirect, refuseForeign } from '@app/lib/calls.ts';
 import { financeClient } from '@app/lib/finance.ts';
 import { localeOf, shortTimeText } from '@app/lib/format.ts';
@@ -321,13 +321,12 @@ export const importBatchPage = definePage().withRoute(appRoutes.importBatch)
     loader: async (ctx) => {
       const account = ctx.state.account;
       const locale = localeOf(ctx.req);
-      const canRetry = hasPermission(account, 'imports.run');
       const error = (ctx.data as { error?: string } | undefined)?.error;
       if (!hasPermission(account, 'imports.read')) {
         return {
           account,
           permitted: false,
-          canRetry,
+          canRetry: false,
           state: 'ready' as const,
           url: ctx.url,
           locale,
@@ -335,7 +334,13 @@ export const importBatchPage = definePage().withRoute(appRoutes.importBatch)
       }
       const batchId = idOf(ctx.params.batch ?? '');
       if (!batchId) {
-        return { permitted: true, canRetry, state: 'missing' as const, url: ctx.url, locale };
+        return {
+          permitted: true,
+          canRetry: false,
+          state: 'missing' as const,
+          url: ctx.url,
+          locale,
+        };
       }
       const { client, context } = financeClient(ctx.req);
       const res = await read('import batch', () => client.imports.get({ batchId }, { context }));
@@ -343,7 +348,7 @@ export const importBatchPage = definePage().withRoute(appRoutes.importBatch)
       return {
         account,
         permitted: true,
-        canRetry,
+        canRetry: batch !== undefined && canImport(account, batch.kind),
         state: res.state,
         batch,
         names: batch && await namesOf(batch.kind, account, ctx.req),

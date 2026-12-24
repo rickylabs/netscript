@@ -4,87 +4,110 @@ import { Icon } from '@netscript/fresh-ui/primitives';
 import { Dropzone } from '@app/components/ui/dropzone.tsx';
 import { Button, IconButton, InlineNotice, Item, ResponsiveTable } from '@app/components/ui/mod.ts';
 import { ToggleGroup } from '@app/components/ui/toggle-group.tsx';
+import type { ImportKind } from '../../../contracts/versions/v1/finance.contract.ts';
+import {
+  IMPORT_COLUMNS,
+  importProblems,
+  importValue,
+  MAX_IMPORT_BYTES,
+  MAX_IMPORT_ROWS,
+  parseCsv,
+} from '../../../contracts/versions/v1/finance-import.ts';
 
 export interface CsvKind {
-  readonly value: string;
+  readonly value: ImportKind;
   readonly label: string;
-  /** The columns that every file of this kind needs. */
-  readonly columns: readonly string[];
-  readonly optional: readonly string[];
-  /** The pattern of a column whose values need a certain form, and what it asks for. */
-  readonly rules: Readonly<Record<string, { readonly form: string; readonly text: string }>>;
   readonly sample: string;
 }
 
 interface CsvPickerProps {
   readonly kinds: readonly CsvKind[];
-  readonly maxBytes: number;
 }
 
-/** The lines of the file. A line break inside quotes starts no new one. */
-const linesOf = (text: string): readonly string[] =>
-  (text.replace(/^\uFEFF/, '').match(/(?:"(?:[^"]|"")*(?:"|$)|[^"\r\n])+/g) ?? [])
-    .filter((line) => line.trim());
+interface CsvFile {
+  readonly name: string;
+  readonly text: string;
+  readonly headers: readonly string[];
+  readonly rows: readonly (readonly string[])[];
+  /** Why the service would refuse the whole file. */
+  readonly problem?: string;
+}
 
-const cellsOf = (line: string): readonly string[] =>
-  (line.match(/(?:^|,)(?:"(?:[^"]|"")*"|[^,]*)/g) ?? []).map((cell) =>
-    cell.replace(/^,/, '').trim().replace(/^"|"$/g, '').replaceAll('""', '"')
-  );
+/** The file as the service reads it. */
+function readFile(name: string, text: string): CsvFile {
+  try {
+    const { headers, rows } = parseCsv(text);
+    const problem = rows.length === 0
+      ? 'The file has no rows below its first line.'
+      : rows.length > MAX_IMPORT_ROWS
+      ? `The file has ${rows.length} rows. Split it into files of up to ${MAX_IMPORT_ROWS} rows.`
+      : undefined;
+    return { name, text, headers, rows: rows.map(({ fields }) => fields), problem };
+  } catch (error) {
+    const problem = error instanceof Error ? error.message : 'The file could not be read.';
+    return { name, text, headers: [], rows: [], problem };
+  }
+}
+
+/** The characters of a value that the page shows. */
+const SHOWN_TEXT = 40;
 
 /** A value of the file. The mark says that the service will not take it. */
 function Value(
   { name, text, wrong }: {
     readonly name: string;
-    readonly text?: string;
+    readonly text: string;
     readonly wrong: boolean;
   },
 ) {
-  if (!wrong) return <>{text || 'Empty'}</>;
+  const shown = text.length > SHOWN_TEXT ? `${text.slice(0, SHOWN_TEXT)}…` : text || 'Empty';
+  if (!wrong) return <>{shown}</>;
   return (
     <span class='finance-wrong'>
       <code class='finance-narrow'>{name}</code>
       <Icon name='circle-alert' />
       <span class='finance-hidden'>To correct:</span>
-      {text || 'Empty'}
+      {shown}
     </span>
   );
 }
 
 /** The rows that the page shows before the import. */
 const SHOWN = 3;
+const MAX_KB = MAX_IMPORT_BYTES / 1024;
 
-export default function CsvPicker({ kinds, maxBytes }: CsvPickerProps) {
+export default function CsvPicker({ kinds }: CsvPickerProps) {
   const [value, setValue] = useState(kinds[0]?.value);
-  const [file, setFile] = useState<{ readonly name: string; readonly text: string }>();
+  const [file, setFile] = useState<CsvFile>();
   const [refused, setRefused] = useState<string>();
   const kind = kinds.find((entry) => entry.value === value) ?? kinds[0];
   if (!kind) return null;
 
-  const [head = '', ...lines] = linesOf(file?.text ?? '');
-  const names = cellsOf(head).map((name) => name.toLowerCase().replace(/\s+/g, '_'));
-  const missing = file ? kind.columns.filter((name) => !names.includes(name)) : [];
-  const rows = lines.length;
-  const cells = missing.length === 0 ? lines.map(cellsOf) : [];
-  const shown = cells.slice(0, SHOWN);
-  const wrong = (row: readonly string[], name: string) => {
-    const rule = kind.rules[name];
-    return !!rule && !new RegExp(rule.form).test(row[names.indexOf(name)] ?? '');
-  };
-  const mistakes = cells.map((row) => kind.columns.filter((name) => wrong(row, name)).length)
-    .filter((count) => count > 0);
-  const broken = kind.columns.filter((name) => cells.some((row) => wrong(row, name)));
+  const all = IMPORT_COLUMNS[kind.value];
+  const columns = all.filter((column) => !column.optional).map(({ name }) => name);
+  const optional = all.filter((column) => column.optional).map(({ name }) => name);
+  const { headers = [], rows: cells = [], problem } = file ?? {};
+  const rows = cells.length;
+  const missing = file && !problem ? columns.filter((name) => !headers.includes(name)) : [];
+  const usable = !problem && missing.length === 0;
+  const shown = usable ? cells.slice(0, SHOWN) : [];
+  const problems = usable ? cells.map((row) => importProblems(kind.value, headers, row)) : [];
+  const mistakes = problems.map((found) => found.length).filter((count) => count > 0);
+  const broken = all.filter((column) => problems.some((found) => found.includes(column)));
   const refusedRows = mistakes.length;
   const good = rows - refusedRows;
+  // An optional column is in the table when one of its values has to be corrected.
+  const listed = all.filter((column) => !column.optional || broken.includes(column));
 
   async function take(chosen: File) {
-    if (chosen.size > maxBytes) {
+    if (chosen.size > MAX_IMPORT_BYTES) {
       setRefused(
-        `${chosen.name} is larger than ${maxBytes / 1024} KB. Split it into smaller files.`,
+        `${chosen.name} is larger than ${MAX_KB} KB. Split it into smaller files.`,
       );
       return;
     }
     setRefused(undefined);
-    setFile({ name: chosen.name, text: await chosen.text() });
+    setFile(readFile(chosen.name, await chosen.text()));
   }
 
   return (
@@ -100,7 +123,10 @@ export default function CsvPicker({ kinds, maxBytes }: CsvPickerProps) {
           size='sm'
           items={kinds}
           value={[kind.value]}
-          onValueChange={([next]) => next && setValue(next)}
+          onValueChange={([next]) => {
+            const chosen = kinds.find((entry) => entry.value === next);
+            if (chosen) setValue(chosen.value);
+          }}
         />
       )}
       {file
@@ -109,7 +135,7 @@ export default function CsvPicker({ kinds, maxBytes }: CsvPickerProps) {
             variant='outline'
             media={<Icon name='file-text' />}
             title={file.name}
-            description={rows === 1 ? '1 row' : `${rows} rows`}
+            description={rows === 0 ? undefined : rows === 1 ? '1 row' : `${rows} rows`}
             actions={
               <IconButton
                 type='button'
@@ -124,14 +150,19 @@ export default function CsvPicker({ kinds, maxBytes }: CsvPickerProps) {
         : (
           <Dropzone
             label='Drop a CSV file or choose one'
-            hint={`Up to 500 rows and ${maxBytes / 1024} KB`}
+            hint={`Up to ${MAX_IMPORT_ROWS} rows and ${MAX_KB} KB`}
             accept='.csv,text/csv'
             onFile={take}
             onReject={() => setRefused('Only CSV files can be imported.')}
           />
         )}
       {refused && <InlineNotice variant='destructive' role='alert'>{refused}</InlineNotice>}
-      {file && missing.length > 0 && (
+      {problem && (
+        <InlineNotice variant='destructive' role='alert' title='The file cannot be imported'>
+          {problem}
+        </InlineNotice>
+      )}
+      {missing.length > 0 && (
         <InlineNotice variant='warning' title='Some columns are missing'>
           Add {missing.join(', ')} to the first line of the file.
         </InlineNotice>
@@ -145,19 +176,23 @@ export default function CsvPicker({ kinds, maxBytes }: CsvPickerProps) {
               captionHidden
               rows={shown}
               getRowKey={(_, index) => index}
-              columns={kind.columns.map((name, index) => ({
+              columns={listed.map(({ name }) => ({
                 key: name,
                 label: name,
                 header: <code>{name}</code>,
-                priority: index === 0 ? 'primary' as const : 'secondary' as const,
-                compact: index < 2
+                priority: name === columns[0] ? 'primary' as const : 'secondary' as const,
+                compact: columns.slice(0, 2).includes(name)
                   ? 'start' as const
-                  : index < kind.columns.length - 2
-                  ? 'hidden' as const
-                  : 'end' as const,
+                  : columns.slice(-2).includes(name)
+                  ? 'end' as const
+                  : 'hidden' as const,
                 align: name === 'amount' ? 'end' as const : undefined,
                 cell: (row: readonly string[]) => (
-                  <Value name={name} text={row[names.indexOf(name)]} wrong={wrong(row, name)} />
+                  <Value
+                    name={name}
+                    text={importValue(headers, row, name)}
+                    wrong={importProblems(kind.value, headers, row).some((it) => it.name === name)}
+                  />
                 ),
               }))}
             />
@@ -171,9 +206,9 @@ export default function CsvPicker({ kinds, maxBytes }: CsvPickerProps) {
                   : `1 row has ${mistakes[0]} values to correct`}
               >
                 <ul class='finance-problems'>
-                  {broken.map((name) => (
+                  {broken.map(({ name, text }) => (
                     <li key={name}>
-                      <code>{name}</code> {kind.rules[name]?.text}
+                      <code>{name}</code> {text}
                     </li>
                   ))}
                 </ul>
@@ -190,22 +225,20 @@ export default function CsvPicker({ kinds, maxBytes }: CsvPickerProps) {
           <>
             <p class='finance-columns'>
               <span>Required columns</span>
-              {kind.columns.map((name) => <code key={name}>{name}</code>)}
+              {columns.map((name) => <code key={name}>{name}</code>)}
             </p>
-            {kind.optional.length > 0 && (
-              <p class='finance-columns'>
-                <span>Optional columns</span>
-                {kind.optional.map((name) => <code key={name}>{name}</code>)}
-              </p>
-            )}
+            <p class='finance-columns'>
+              <span>Optional columns</span>
+              {optional.map((name) => <code key={name}>{name}</code>)}
+            </p>
           </>
         )}
       <div class='finance-submit'>
         {file
           ? (
             // The keys keep the two buttons apart. Otherwise one click would also send the form.
-            <Button key='import' type='submit' disabled={good === 0 || missing.length > 0}>
-              {good === 1 ? 'Import 1 row' : `Import ${good} rows`}
+            <Button key='import' type='submit' disabled={!usable || good === 0}>
+              {good === 1 ? 'Import 1 row' : usable ? `Import ${good} rows` : 'Import'}
             </Button>
           )
           : (
@@ -215,7 +248,7 @@ export default function CsvPicker({ kinds, maxBytes }: CsvPickerProps) {
               variant='outline'
               onClick={() => {
                 setRefused(undefined);
-                setFile({ name: `sample-${kind.value}.csv`, text: kind.sample });
+                setFile(readFile(`sample-${kind.value}.csv`, kind.sample));
               }}
             >
               Use a sample file

@@ -421,17 +421,17 @@ export const paymentsPage = definePage().withRoute(appRoutes.payments)
     const foreign = refuseForeign(ctx.req);
     if (foreign) return foreign;
     const form = await ctx.req.formData();
-    const panel = PaymentDirectionSchema.parse(textOf(form, 'direction') || 'inbound');
+    const panel = textOf(form, 'direction') === 'outbound' ? 'outbound' : 'inbound';
     const record = textOf(form, panel === 'inbound' ? 'invoiceId' : 'expenseId');
     const { typed, cents, moment } = typedPayment(form, false);
     const refuse = (payment: TypedPayment, error?: string) => ({
       data: { panel, record, payment, error } satisfies Refused,
     });
     if (!moment || typed.mistakes.amount) return refuse(typed);
-    const method = PaymentMethodSchema.parse(typed.method || 'bank_transfer');
     const { reference } = typed;
     const { client, context } = financeClient(ctx.req);
     try {
+      const method = PaymentMethodSchema.parse(typed.method || 'bank_transfer');
       if (panel === 'inbound') {
         const invoiceId = Number(record);
         const amountCents = cents ??
