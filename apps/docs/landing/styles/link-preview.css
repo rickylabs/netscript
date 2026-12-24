@@ -1,0 +1,158 @@
+/* The preview of a link to the documentation. The page gets this file with its script. */
+.lp {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 30;
+  height: 0;
+  /* The shapes keep their colours, so the text on them has to keep its own. */
+  forced-color-adjust: none;
+}
+
+.lp__ink,
+.lp__live {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  overflow: visible;
+  color: var(--fill);
+  transform-origin: 0 0;
+  pointer-events: none;
+}
+
+/* The body has an edge in the colour of the ground, so it stands out from a shape of its colour. */
+.lp__ink path:first-child {
+  stroke: var(--ground);
+  stroke-width: 6;
+  paint-order: stroke;
+}
+
+/* The strand is a line between the word and the body. */
+.lp__ink path:last-child {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.lp__live circle {
+  fill: var(--sig);
+  opacity: 0;
+  transition: opacity .16s var(--curve);
+}
+
+.lp__live circle[data-on] {
+  opacity: 1;
+}
+
+.lp__box {
+  position: absolute;
+  top: 0;
+  left: 0;
+  overflow: hidden;
+  color: var(--ink);
+  user-select: none;
+}
+
+.lp__in {
+  position: absolute;
+  top: 0;
+  left: 0;
+  padding: 24px var(--pad) 28px;
+  opacity: 0;
+  transform: translateY(6px);
+  transition: opacity .14s var(--curve), transform .32s var(--curve);
+}
+
+.lp__in[data-in] {
+  opacity: 1;
+  transform: none;
+  transition-delay: .09s;
+}
+
+.lp__in[data-out] {
+  opacity: 0;
+  transform: none;
+  transition-delay: 0s;
+}
+
+.lp__place {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 22px;
+}
+
+.lp__state {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+/* The live point comes to rest here. */
+.lp__state i {
+  width: 9px;
+  height: 9px;
+}
+
+.lp__title {
+  margin-top: 2px;
+  font-weight: 500;
+  font-size: 23px;
+  line-height: 30px;
+  letter-spacing: -.018em;
+  text-wrap: balance;
+}
+
+/* A line that is longer than its place fades out. */
+.lp__code {
+  overflow: hidden;
+  margin: 18px calc(-1 * min(26px, var(--pad))) 0 0;
+  padding-right: min(26px, var(--pad));
+  font-size: 13px;
+  line-height: 21px;
+  letter-spacing: -.005em;
+  tab-size: 2;
+  mask-image: linear-gradient(90deg, #000 calc(100% - 26px), transparent);
+}
+
+.lp__code code {
+  display: inline-block;
+}
+
+.lp__text {
+  margin-top: 14px;
+  font-size: 17px;
+  line-height: 27px;
+  text-wrap: pretty;
+}
+
+.lp__text code {
+  font-size: .88em;
+  letter-spacing: -.02em;
+}
+
+@media (max-width: 599px) {
+  .lp__in {
+    padding-block: 18px 22px;
+  }
+
+  .lp__code {
+    font-size: 12px;
+    line-height: 19px;
+    letter-spacing: -.03em;
+  }
+}
+
+@media print {
+  .lp {
+    display: none;
+  }
+}

@@ -908,3 +908,202 @@ test('a starter and the desktop window answer to their buttons', async ({ page }
   await open.click();
   await expect(desktop.locator('.window')).toBeVisible();
 });
+
+const linkPreview = (page: Page) => page.locator('.lp__box');
+/** The section that the preview shows. For a moment the one before it fades out. */
+const shownSection = (page: Page) => page.locator('.lp__in[data-in]:not([data-out])');
+
+/** Bring the paragraph of a link near the top of the window, and point at the link. */
+async function pointAt(link: Locator): Promise<void> {
+  const [x, y] = await link.evaluate((element) => {
+    const top = element.closest('p')!.getBoundingClientRect().top + scrollY;
+    scrollTo({ top: top - 160, behavior: 'instant' });
+    const word = element.getClientRects()[0];
+    return [word.x + word.width / 2, word.y + word.height / 2];
+  });
+  await link.page().mouse.move(x, y);
+}
+
+/** Open the chapter about pages. It has no script of its own. */
+async function openPages(page: Page): Promise<Locator> {
+  await page.goto('./#pages');
+  await expect(startedChapters(page)).not.toHaveCount(0);
+  return page.locator('#pages');
+}
+
+/** Count how often a script asks for a page. The browser asks for it after a click. */
+async function countRequests(page: Page, path: string): Promise<() => number> {
+  let count = 0;
+  await page.route(`**${path}`, async (route) => {
+    if (route.request().resourceType() === 'fetch') count++;
+    await route.continue();
+  });
+  return () => count;
+}
+
+test('pointing at a link shows its section, and a press opens the page', async ({ page }) => {
+  const requests = await countRequests(page, '/web-layer/form/');
+  const pages = await openPages(page);
+  const link = pages.getByRole('link', { name: 'forms', exact: true });
+  await pointAt(link);
+  const section = shownSection(page);
+  await expect(section.locator('.lp__title')).toHaveText('One call, four installs');
+  await expect(section.locator('.lp__place')).toContainText('Server-validated forms');
+  await expect(section.locator('.lp__place')).toContainText(/Ready in \d+ ms/);
+  await expect(section.locator('.lp__code')).toContainText(".withForm('contact', ContactForm, {");
+  await expect(section.locator('.lp__code .c-property').first()).toBeVisible();
+
+  // The pointer can go over the text of the paragraph and into the preview.
+  const box = (await linkPreview(page).boundingBox())!;
+  await page.mouse.move(box.x + 40, box.y - 20, { steps: 4 });
+  await page.mouse.move(box.x + 40, box.y + 40, { steps: 4 });
+  await page.waitForTimeout(700);
+  await expect(section).toBeVisible();
+  expect(requests()).toBe(1);
+
+  const address = await link.getAttribute('href');
+  await page.mouse.down();
+  await page.mouse.up();
+  await expect(page).toHaveURL(new URL(address!, page.url()).href);
+  await expect(page.getByRole('heading', { name: 'One call, four installs' })).toBeInViewport();
+});
+
+test('every link to the documentation has a preview', async ({ page }) => {
+  await openPages(page);
+  await pointAt(page.locator('#pages a.docs').first());
+  await expect(shownSection(page)).toBeVisible();
+  const previews = await page.evaluate(async () => {
+    const found: { address: string; title?: string; body?: string; fits?: boolean }[] = [];
+    for (const link of document.querySelectorAll<HTMLAnchorElement>('main a.docs')) {
+      dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+      // The text of a choice that is not picked is hidden, with its link.
+      const paragraph = link.closest('p')!;
+      const wasHidden = paragraph.hidden;
+      paragraph.hidden = false;
+      paragraph.scrollIntoView({ block: 'center', behavior: 'instant' });
+      const shown = () => document.querySelector('.lp__in[data-in]');
+      // The browser also tells where the real pointer is after the page has moved.
+      for (let turn = 0; turn < 20 && !shown(); turn++) {
+        link.dispatchEvent(
+          new PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse' }),
+        );
+        await new Promise((resolve) => setTimeout(resolve, 160));
+      }
+      const box = document.querySelector('.lp__box')!.getBoundingClientRect();
+      found.push({
+        address: link.href,
+        title: shown()?.querySelector('.lp__title')?.textContent?.trim(),
+        body: shown()?.querySelector('.lp__code, .lp__text')?.textContent?.trim(),
+        fits: box.left >= 0 && box.right <= document.documentElement.clientWidth &&
+          document.documentElement.scrollWidth <= innerWidth,
+      });
+      paragraph.hidden = wasHidden;
+    }
+    return found;
+  });
+  expect(previews.length).toBeGreaterThan(40);
+  expect(previews.filter(({ title, body, fits }) => !title || !body || !fits)).toEqual([]);
+});
+
+test('the preview answers to the keyboard, and Escape closes it', async ({ page }) => {
+  const client = await openChapter(page, 'client');
+  const link = client.getByRole('link', { name: 'createServiceClient()' });
+  // The browser shows the focus after a key.
+  await page.keyboard.press('Tab');
+  await link.focus();
+  await expect(shownSection(page).locator('.lp__title')).toHaveText('Minimal example');
+  await expect(link).toHaveAccessibleDescription(/Typed SDK & client.*Minimal example/);
+  // The preview repeats a link, so the Tab key does not stop there.
+  await expect(linkPreview(page)).toHaveAttribute('tabindex', '-1');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.lp')).toBeHidden();
+  await expect(link).toBeFocused();
+  await expect(link).toHaveAccessibleDescription('');
+});
+
+test('the preview closes when the page moves under it', async ({ page }) => {
+  const live = await openChapter(page, 'live');
+  const link = live.getByRole('link', { name: 'write-ahead log' });
+  await pointAt(link);
+  await expect(shownSection(page)).toBeVisible();
+  await page.locator('main').evaluate((main) => main.style.paddingTop = '40px');
+  await expect(page.locator('.lp')).toBeHidden();
+});
+
+test('a page that does not answer leaves its link as it is', async ({ page }) => {
+  let isDown = true;
+  await page.route('**/durable-workflows/triggers/', async (route) => {
+    if (isDown && route.request().resourceType() === 'fetch') await route.abort();
+    else await route.continue();
+  });
+  const jobs = await openChapter(page, 'jobs');
+  await jobs.locator('p:has(> a.docs)').evaluateAll((all) => {
+    for (const paragraph of all) paragraph.removeAttribute('hidden');
+  });
+  const link = jobs.getByRole('link', { name: 'Cron', exact: true });
+  await pointAt(link);
+  await page.waitForTimeout(600);
+  await expect(page.locator('.lp')).toBeHidden();
+  // The next contact asks again.
+  isDown = false;
+  await page.mouse.move(2, 2);
+  await pointAt(link);
+  await expect(shownSection(page).locator('.lp__title')).toContainText('Scheduled triggers');
+  const others = errors.filter((error) => !/ERR_FAILED/.test(error));
+  errors.splice(0, errors.length, ...others);
+});
+
+test('the strand waits for the page, and goes on to the next link', async ({ page }) => {
+  await withMotion(page);
+  let answer = () => {};
+  const answered = new Promise<void>((resolve) => answer = resolve);
+  await page.route('**/web-layer/resources/', async (route) => {
+    if (route.request().resourceType() === 'fetch') await answered;
+    await route.continue();
+  });
+  const pages = await openPages(page);
+  await pointAt(pages.getByRole('link', { name: 'resources', exact: true }));
+  // A small drop hangs under the paragraph.
+  const body = page.locator('.lp__ink path').first();
+  const height = () => body.evaluate((shape) => (shape as SVGPathElement).getBBox().height);
+  await expect.poll(height).toBeGreaterThan(10);
+  await page.waitForTimeout(300);
+  expect(await height()).toBeLessThan(40);
+  await expect(shownSection(page)).toHaveCount(0);
+
+  answer();
+  const title = shownSection(page).locator('.lp__title');
+  await expect(title).toHaveText('Shared substrate, local props');
+  await expect.poll(height).toBeGreaterThan(200);
+
+  await pointAt(pages.getByRole('link', { name: 'layout', exact: true }));
+  await expect(title).toHaveText('Placing layers with withLayout');
+  await expect(page.locator('.lp__in')).toHaveCount(1);
+  await page.mouse.move(2, 2);
+  await expect(page.locator('.lp')).toBeHidden();
+});
+
+test.describe('without a preview', () => {
+  test.use({ hasTouch: true });
+
+  test('a tap opens the page', async ({ page }) => {
+    const requests = await countRequests(page, '/web-layer/form/');
+    const styles = await countRequests(page, '/landing-files/link-preview.css');
+    const pages = await openPages(page);
+    await pages.getByRole('link', { name: 'forms', exact: true }).tap();
+    await expect(page).toHaveURL(/\/web-layer\/form\/#one-call-four-installs$/);
+    expect([requests(), styles()]).toEqual([0, 0]);
+  });
+
+  test('a reader who saves data does not get pages in advance', async ({ page }) => {
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, 'connection', { value: { saveData: true } });
+    });
+    const requests = await countRequests(page, '/web-layer/form/');
+    const pages = await openPages(page);
+    await pointAt(pages.getByRole('link', { name: 'forms', exact: true }));
+    await page.waitForTimeout(600);
+    expect(requests()).toBe(0);
+    await expect(page.locator('.lp')).toHaveCount(0);
+  });
+});
