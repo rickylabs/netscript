@@ -1,0 +1,11 @@
+flowchart LR
+  accTitle: The order from schema to client
+  schema["Schema<br/>zod shape"]:::strong
+  contract["Contract<br/><code>oc.route</code><br/>verb and io"]
+  server(["<code>implement()</code><br/>binds the contract<br/>to a server object"])
+  handler(["Handler<br/>your code runs the logic"])
+  client["Client<br/>derived, not written by hand"]
+  schema --> contract
+  contract --> server
+  server --> handler
+  handler --> client

@@ -198,20 +198,7 @@ differently.
 Durability matters most when capabilities compose. The scaffold ships one user-onboarding flow
 across three plugins, and it is the same continuous app the [tutorials](/tutorials/) build:
 
-```text
-  Inbound HTTP                Background job              Durable saga
-  (triggers API)              (workers API)              (sagas API)
-  ────────────────           ────────────────           ────────────────
-  POST /api/v1/webhooks ───▶  create-user-settings ───▶  user-onboarding
-  /inbound/generic            job runs:                  saga handles:
-       │                      publishes                  'UserSettingsCreated'
-  enqueueJob(jobRef)          UserSettingsCreated         │
-       │                           │                      returns
-       ▼                           ▼                      [ sagaComplete({...}) ]
-  worker job enqueued        saga message published      workflow terminal
-                                                          (state persisted to
-                                                           kv | database store)
-```
+{{ comp.diagram({ src: "/assets/diagrams/user-onboarding.svg", alt: "An inbound HTTP request reaches the triggers API. Its webhook handler enqueues the create-user-settings job. The job publishes UserSettingsCreated to the user-onboarding saga. The saga returns sagaComplete, and its terminal state goes to the kv or database store." }) }}
 
 1. **A trigger turns an inbound webhook into a job.** The triggers plugin exposes raw webhook routes alongside its typed oRPC management contract
    (not oRPC). The webhook handler returns an array of `enqueueJob(jobRef, { payload, priority })`

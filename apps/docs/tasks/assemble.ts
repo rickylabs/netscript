@@ -1,5 +1,6 @@
 import { join } from '@std/path';
-import { enhanceCode, loadManifest } from '../content/manifest-loader.ts';
+import { enhanceCode } from '../content/code/article-code.ts';
+import { loadManifest } from '../content/manifest-loader.ts';
 import { buildExplorer } from '../content/explorer-graph.ts';
 import type { Site } from '../site.ts';
 import { REPO_ROOT, siteOptions } from './options.ts';

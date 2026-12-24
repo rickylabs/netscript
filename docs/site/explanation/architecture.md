@@ -12,7 +12,7 @@ way the dependencies point. NetScript is a set of Deno-native framework packages
 [JSR](https://jsr.io), composed into a running backend by **first-party plugins** and orchestrated
 locally by **Aspire**.
 
-{{ comp.diagram({ src: "/assets/diagrams/architecture-overview.svg", alt: "A NetScript workspace as four stacked layers: typed contracts at the base, packages and plugins composed on top, the host wiring plugins through generated registries, and the runtime executing services and background processors — all orchestrated by Aspire.", caption: "The four layers an app author works with: typed contracts, packages and plugins, the host that assembles them, and the runtime that executes services and background processors." }) }}
+{{ comp.diagram({ src: "/assets/diagrams/architecture-overview.svg", alt: "The layers of a NetScript app. An app layer with Fresh UI and the SDK stands on a plugin layer with services, workers, sagas, triggers, streams and auth. Both stand on a framework base of packages, runtime and database adapters. Aspire runs all of them.", caption: "The layers an app author works with. Each layer builds on the one below, and Aspire runs them all." }) }}
 
 This page explains why NetScript is split the way it is. For hands-on work, use the
 [tutorials]({{ "tut:index" |> xref }}) and the guides and recipes in [Build]({{ "howto:index" |> xref }}); the
@@ -107,36 +107,7 @@ contract, and all started together by Aspire. Two kinds of process run here:
 
 The topology below is a fully loaded workspace, with every first-party plugin enabled.
 
-```text
-                              ┌───────────────────────────────────┐
-                              │            Aspire AppHost          │
-                              │   dashboard  the URL Aspire prints│
-                              │  provisions Postgres + Redis (KV)  │
-                              └───────────────┬───────────────────┘
-                                              │ wires env, ports, resources
-            ┌─────────────────────────────────┼─────────────────────────────────┐
-            │                                  │                                 │
-   ┌────────▼────────┐                ┌────────▼─────────────────────────┐
-   │  example service │                │      PLUGIN SERVICES (oRPC)      │
-   │   users (service)│                ├──────────────────────────────────┤
-   │  /api/rpc/*      │                │  workers (jobs/tasks)            │
-   │  oRPC contract   │                │  sagas (durable flows)           │
-   └────────┬─────────┘                │  triggers (raw ingress)          │
-            │                          │  auth (oRPC /api/rpc)            │
-            │ contracts                └────────┬─────────────────────────┘
-            │ (@orpc/contract + zod)            │
-            │                          ┌────────▼─────────┐
-   ┌────────▼──────────────────────────┴──────────────────┴──────────────────────┐
-   │                  PACKAGES  (@netscript/* platform substrate)                  │
-   │  config · runtime-config · service · contracts · sdk · plugin · database      │
-   │  queue · kv · cron · logger · telemetry · aspire                              │
-   └────────┬──────────────────────────────────────────────────────────┬──────────┘
-            │ produces durable change-data events                       │
-   ┌────────▼─────────┐                                      ┌──────────▼─────────┐
-   │  streams  (port)  │  durable-stream service             │  Postgres / Redis   │
-   │  HTTP / SSE       │  workers · auth · sagas mirror here  │  (relational + KV)  │
-   └───────────────────┘                                      └────────────────────┘
-```
+{{ comp.diagram({ src: "/assets/diagrams/workspace-topology.svg", alt: "A workspace with every first-party plugin. The Aspire AppHost provisions Postgres and Redis and wires env, ports and resources into the users example service and into the plugin services: workers, sagas, triggers and auth. Both build on the @netscript packages. The packages produce durable change-data events for the streams service and use Postgres and Redis." }) }}
 
 Read the picture in three bands. **Aspire** sits on top as the local orchestrator:
 `cd aspire && aspire start` brings up Postgres and Redis (the default cache backend; `garnet` or

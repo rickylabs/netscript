@@ -26,6 +26,7 @@ import { listFunctions } from './landing-functions.ts';
 import { readViews } from './landing-views.tsx';
 import { wallScript, wallStyles } from './landing-wall.ts';
 import { REPO_ROOT } from './options.ts';
+import { minifyCss } from './styles.ts';
 
 const SAMPLES_DIR = join(APP_ROOT, 'landing/samples');
 const PUBLIC_DIR = join(APP_ROOT, 'static/landing-files');
@@ -66,6 +67,7 @@ export async function buildLanding({ modules }: Pick<Reference, 'modules'>): Pro
   await write('views.html', views.page);
   await write('wall.js', wall);
   await write('wall.css', wallCss);
+  await write('link-preview.css', await linkPreviewStyles());
   await write('benchmarks.json', JSON.stringify(measurements));
   await write('comparison.json', JSON.stringify(comparison));
   return {
@@ -74,6 +76,11 @@ export async function buildLanding({ modules }: Pick<Reference, 'modules'>): Pro
     renameErrors,
     views: views.sources,
   };
+}
+
+/** The page gets these styles with the script of the previews. */
+async function linkPreviewStyles(): Promise<string> {
+  return minifyCss(await Deno.readTextFile(join(APP_ROOT, 'landing/styles/link-preview.css')));
 }
 
 /** Count what the registry has, so the text of the page is right after a release. */

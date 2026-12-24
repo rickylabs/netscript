@@ -1,8 +1,6 @@
-import type { Reference } from '../reference/types.ts';
 import { dirname, join } from '@std/path';
 import type { DocsSiteManifest } from '../../../tools/docs-site/manifest/contract.ts';
 import { assertInMount, resolveDocsUrl } from '../../../tools/docs-site/url-resolver.ts';
-import { highlightTypeScript } from './code/ts-highlight.ts';
 
 /** The compiler validates the entire graph. Bind this build to the same mount and release. */
 export async function loadManifest(
@@ -47,60 +45,4 @@ export async function loadManifest(
     }
   }
   return { manifest, root: join(dirname(file), manifest.outputDirectory) };
-}
-
-/** Only replace highlight.js spans inside TS fences. Preserve the frame, tabs and exact source. */
-export function enhanceCode(html: string, reference?: Reference): string {
-  return html.replace(
-    /(<pre\b[^>]*><code class="language-(tsx|ts|typescript)\b[^"]*">)([\s\S]*?)(<\/code><\/pre>)/g,
-    (all, open: string, language: string, body: string, close: string) => {
-      const text = body.replace(/<\/?span(?: class="[^"]*")?>/g, '');
-      if (text.includes('<')) return all;
-      const source = text
-        .replaceAll('&lt;', '<')
-        .replaceAll('&gt;', '>')
-        .replaceAll('&quot;', '"')
-        .replaceAll('&#39;', "'")
-        .replaceAll('&#x27;', "'")
-        .replaceAll('&apos;', "'")
-        .replaceAll('&amp;', '&');
-      // Link imported bindings to the actual overloads exported by the installed package.
-      const types = new Map<string, string>();
-      for (
-        const [, bindings, specifier] of source.matchAll(
-          /import\s+(?:type\s+)?\{([^}]+)\}\s+from\s+['"](@netscript\/[^'"]+)['"]/g,
-        )
-      ) {
-        const mod = reference?.modules.find((item) => item.specifier === specifier);
-        if (!mod) continue;
-        for (const binding of bindings.split(',')) {
-          const [name, alias = name] = binding.trim().replace(/^type\s+/, '').split(/\s+as\s+/);
-          const symbol = mod.names.find((item) => item.name === name);
-          const signature = symbol?.forms[0]?.signature;
-          if (signature) types.set(alias, signature);
-        }
-      }
-      const lines = highlightTypeScript(source, language === 'tsx', false);
-      const code = lines.map((line) =>
-        line.map(([token, kind]) => {
-          const escaped = token.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll(
-            '>',
-            '&gt;',
-          );
-          const type = types.get(token);
-          if (type) {
-            const safe = type.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll(
-              '<',
-              '&lt;',
-            ).replaceAll('>', '&gt;');
-            return `<span tabindex="0" data-type-card="${safe}" class="code-${
-              kind || 'type'
-            }">${escaped}</span>`;
-          }
-          return kind ? `<span class="code-${kind}">${escaped}</span>` : escaped;
-        }).join('')
-      ).join('\n');
-      return open + code + close;
-    },
-  );
 }

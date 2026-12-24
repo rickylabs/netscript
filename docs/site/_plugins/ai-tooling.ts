@@ -4,6 +4,7 @@ import { Page } from 'lume/core/file.ts';
 import { releaseVersion } from '../_data.ts';
 import { buildLlmsFull, sectionOf, SECTIONS } from './llms-policy.ts';
 import { TREE_SOURCE_ATTRIBUTE } from './file-tree.ts';
+import { diagramName } from '../../../tools/docs-site/diagram-figure.ts';
 import { ALERT_ATTRIBUTE } from './callout.ts';
 
 /**
@@ -505,6 +506,12 @@ function figureMd(fig: Element, origin: URL): string {
   if (caption) {
     const text = singleLineMd(inlineChildren(caption, origin));
     if (text) parts.push(`*${text}*`);
+  }
+  // The source of a diagram says in text what its drawing shows.
+  if (img && fig.classList.contains('ns-diagram')) {
+    const name = diagramName(img.getAttribute('src') ?? '');
+    const source = Deno.readTextFileSync(new URL(`../_diagrams/${name}.mmd`, import.meta.url));
+    parts.push(`\`\`\`mermaid\n${source.trim()}\n\`\`\``);
   }
   return parts.join('\n\n');
 }

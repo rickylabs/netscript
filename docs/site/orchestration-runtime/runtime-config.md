@@ -16,7 +16,7 @@ override layer** that operators roll out without redeploying (`@netscript/runtim
 Defaults come from the schema, values from the config file and the environment, and last-mile
 operational overrides apply at runtime.
 
-{{ comp.diagram({ src: "/assets/diagrams/runtime-config-resolution.svg", alt: "Configuration resolution chain: schema defaults flow into the loaded config file, environment variables override typed values via resolveEnv, and hot-reloadable runtime override files apply last to produce a frozen resolved config.", caption: "Resolution chain — schema defaults → config file (defineConfig / loadConfig) → environment (resolveEnv / getEnv) → runtime override files (loadRuntimeConfig) → the validated config the framework reads." }) }}
+{{ comp.diagram({ src: "/assets/diagrams/runtime-config-resolution.svg", alt: "Two configuration layers. In @netscript/config, environment values reach the config file through resolveEnv and getEnv, schema defaults fill omitted fields, and loadConfig validates the result at startup. In @netscript/runtime-config, loadRuntimeConfig returns a snapshot of versioned JSON override files, and watchRuntimeConfig reloads it. The app reads both layers.", caption: "Two layers, read separately. The project config is validated at startup, and runtime overrides change without a redeploy." }) }}
 
 ## Two layers
 

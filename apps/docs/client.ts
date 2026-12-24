@@ -76,6 +76,9 @@ async function enhanceArticle(): Promise<void> {
 }
 
 void enhanceArticle();
+if (document.querySelector('.ns-diagram')) {
+  void import('./client/figures/open.ts').then(({ enhanceFigures }) => enhanceFigures());
+}
 
 document.addEventListener('click', (event) => {
   if (event.target instanceof Element && event.target.closest('a')) {
