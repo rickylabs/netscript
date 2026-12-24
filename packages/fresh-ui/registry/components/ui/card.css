@@ -65,6 +65,11 @@
   }
 }
 
+/* The cards of these themes are see-through, so a chart stands on the page. */
+:root:where([data-theme='filigrane'], [data-theme='fluent-2-web'], [data-theme='studio']:where(:not([data-flavor]), [data-flavor='utility'], [data-flavor='atelier'])) .ns-card {
+  --ns-chart-surface: var(--ns-bg);
+}
+
 /* Studio divides a card with quiet lines and gives the footer its own ground. */
 :root:where([data-theme='studio'], [data-theme='studio-utility']) {
   & :is(.ns-card__header + .ns-card__body, .ns-card__footer) {

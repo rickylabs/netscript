@@ -201,8 +201,11 @@
       max-inline-size: 100%;
       overflow: hidden;
       text-overflow: ellipsis;
+      /* In the middle of its position. Only near an edge, it moves into the plot. */
+      --part: calc((var(--u) - var(--x0)) * var(--kx));
       translate: calc(
-        var(--flow) * clamp(0, (var(--u) - var(--x0)) * var(--kx), 1) * -100%
+        var(--flow) * -100% *
+        (clamp(0, var(--part) * 5, 0.5) + clamp(0, var(--part) * 5 - 4.5, 0.5))
       )
         0;
     }

@@ -58,7 +58,9 @@ export const PAYLOAD_BUDGETS = {
   //   code (code-block), a closer row for a phone (responsive-table), the arrow and the quiet hint
   //   of a select (form-control-styles), and a centered dialog on a solid ground (alert-dialog):
   //   measured 425,026 -> 427,569 raw and 61,767 -> 62,185 gzip.
-  componentCss: { raw: 428_000, gzip: 62_200 },
+  // + #3075 the ground that a chart paints behind its labels, with the page in themes with
+  //   see-through cards (card): measured 427,569 -> 427,915 raw and 62,185 -> 62,242 gzip.
+  componentCss: { raw: 428_000, gzip: 62_300 },
   // #2412. The 120 optional forms load on demand. An app copies only the selected sheets.
   formsCss: { raw: 114_000, gzip: 10_000 },
   // The 11 registry:block items (9 own a stylesheet): 24,445 raw / 3,919 gzip when the budget was set.

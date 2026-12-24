@@ -75,6 +75,8 @@ Deno.test('the form that suits the data steps in when the form of the theme lack
   assertEquals(themed(<Ranking {...PARTS} suggest='range' />), 'bars');
   assertEquals(themed(<OverTime {...SENT} against={against} />), 'area');
   assertEquals(themed(<Goal {...goal} />), 'arc');
+  // An unknown name, such as one from a newer version, falls through like in every other chart.
+  assertEquals(themed(<Ranking {...PARTS} form={'later' as 'bars'} suggest='rings' />), 'rings');
   // The own form of a chart does not give way to the one of the theme or of the data.
   assertEquals(themed(<Ranking {...PARTS} form='table' suggest='rings' />), 'bars');
 });

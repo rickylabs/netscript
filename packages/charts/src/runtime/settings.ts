@@ -94,7 +94,7 @@ export function useFormWithData<Question extends ChartQuestion, Form extends For
   suggested?: string,
 ): Form {
   const form = useForm(question, forms, own, suggested);
-  return !own && lacks(form) ? firstKnown(forms, suggested, form) : form;
+  return form !== own && lacks(form) ? firstKnown(forms, suggested, form) : form;
 }
 
 /** The compiler compares the list with the one of the package. */
