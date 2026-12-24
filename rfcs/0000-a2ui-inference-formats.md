@@ -4,7 +4,7 @@ title: A2UI inference formats
 status: Draft
 authors: ['@rickylabs']
 created: 2026-12-24
-tracking-issue: to be opened with the pull request
+tracking-issue: https://github.com/rickylabs/netscript/issues/3250
 target-milestone: AI & MCP Stack
 ---
 
