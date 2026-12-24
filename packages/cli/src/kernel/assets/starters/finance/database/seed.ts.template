@@ -734,8 +734,7 @@ export async function runSeed(options: SeedRunOptions = {}): Promise<SeedRunResu
             action: 'import.completed',
             entityType: 'import_batch',
             entityId: String(batch!.id),
-            summary:
-              `Imported retainer-invoices.csv: ${importedCount} saved, ${rejectedCount} rejected.`,
+            summary: `retainer-invoices.csv: ${importedCount} imported, ${rejectedCount} rejected.`,
             detailsJson: JSON.stringify({ importedCount, rejectedCount }),
           },
         );

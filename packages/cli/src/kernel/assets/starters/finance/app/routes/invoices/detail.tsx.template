@@ -59,7 +59,7 @@ function Paper(
     <Amount cents={cents} currency={invoice.currency} locale={locale} />
   );
   return (
-    <Card class='finance-paper'>
+    <Card class='finance-paper' data-status={invoice.status}>
       <header>
         <Facts align='start' divided={false}>
           <Facts.Row label='From'>{from}</Facts.Row>
@@ -285,7 +285,7 @@ function InvoiceDetailPage({ account, state, invoice, error, locale }: InvoiceDe
   return (
     <section class='finance-page'>
       <PageHeader
-        class='finance-heading'
+        class='finance-heading finance-heading--beside'
         breadcrumb={back}
         title={
           <span class='finance-title'>
@@ -294,7 +294,7 @@ function InvoiceDetailPage({ account, state, invoice, error, locale }: InvoiceDe
           </span>
         }
         description={invoice.customerName}
-        actions={<PrintButton />}
+        actions={invoice.status !== 'draft' && <PrintButton />}
       />
       {error && <Alert variant='destructive' title='The change was refused'>{error}</Alert>}
       {/* The next step comes first in the document, so a phone shows it above the invoice. */}

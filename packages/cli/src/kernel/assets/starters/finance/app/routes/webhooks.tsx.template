@@ -226,7 +226,7 @@ function Endpoint(
               <ConfirmAction
                 label='Rotate secret'
                 title='Rotate the signing secret?'
-                text='The current secret stops working immediately. Update the receiver with the new one.'
+                text='The current secret stops working immediately. Give the receiver the new secret.'
                 confirm='Rotate secret'
                 values={{ action: 'rotate-secret', webhookId: String(id) }}
               />
@@ -305,7 +305,9 @@ function Deliveries({ deliveries, canManage, url, locale }: WebhooksProps) {
                 ? 'Verified'
                 : delivery.status === 'pending'
                 ? 'Not checked yet'
-                : 'Not verified',
+                : delivery.status === 'failed'
+                ? 'Not checked'
+                : 'Not confirmed',
           },
           {
             key: 'time',

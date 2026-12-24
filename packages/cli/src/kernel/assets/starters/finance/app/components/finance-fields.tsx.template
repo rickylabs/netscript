@@ -3,7 +3,7 @@ import type { TextareaHTMLAttributes } from 'preact';
 import { FormField, Select, type SelectOption, Textarea } from '@app/components/ui/mod.ts';
 
 export function SelectField(
-  { name, label, id = name, options, value, help, required }: {
+  { name, label, id = name, options, value, help, required, choose }: {
     readonly name: string;
     readonly label: string;
     readonly id?: string;
@@ -11,6 +11,8 @@ export function SelectField(
     readonly value?: string;
     readonly help?: string;
     readonly required?: boolean;
+    /** Text of an empty first entry. The person must then choose, because nothing is chosen yet. */
+    readonly choose?: string;
   },
 ) {
   return (
@@ -19,7 +21,8 @@ export function SelectField(
         id={id}
         name={name}
         options={options}
-        defaultValue={value ?? options[0]?.value}
+        placeholder={choose}
+        defaultValue={value ?? (choose ? undefined : options[0]?.value)}
         required={required}
         aria-describedby={help ? `${id}-description` : undefined}
       />

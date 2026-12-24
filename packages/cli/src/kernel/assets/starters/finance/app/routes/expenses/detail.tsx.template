@@ -116,7 +116,7 @@ function NextStep(
       )}
       {isOpen(expense) && !canApprove && !own && (
         <div class='finance-section__body'>
-          <p class='finance-quiet'>Waiting for the decision of an approver.</p>
+          <p class='finance-quiet'>Waiting for an approver to decide.</p>
         </div>
       )}
       {isOpen(expense) && canApprove && !own && (
@@ -146,7 +146,16 @@ function NextStep(
       {expense.status === 'rejected' && expense.decisionNote && (
         <div class='finance-section__body'>
           <h2>Reason for the rejection</h2>
-          <p class='finance-quiet'>{expense.decisionNote}</p>
+          <p class='finance-reason'>{expense.decisionNote}</p>
+          {own && hasPermission(account, 'expenses.submit') && (
+            <Button
+              type='link'
+              variant='outline'
+              href={`${appRoutes.newExpense.href()}?from=${expense.id}`}
+            >
+              Submit a new expense
+            </Button>
+          )}
         </div>
       )}
       {expense.status === 'approved' && hasPermission(account, 'payments.write') && (

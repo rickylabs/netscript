@@ -1,7 +1,7 @@
 /** A new expense. Another person with the right to approve decides about it. */
 import { Alert, Button, Card, PageHeader } from '@app/components/ui/mod.ts';
 import { hasPermission } from '@app/lib/account.ts';
-import { explain, redirect, refuseForeign } from '@app/lib/calls.ts';
+import { explain, idOf, read, redirect, refuseForeign } from '@app/lib/calls.ts';
 import { financeClient } from '@app/lib/finance.ts';
 import { textOf } from '@app/lib/forms.ts';
 import { CURRENCIES, EXPENSE_CATEGORIES, parseDecimalInputToCents } from '@app/lib/money-format.ts';
@@ -107,6 +107,25 @@ function NewExpensePage(
   );
 }
 
+/** The values of a rejected expense, so that the person only corrects what was wrong. */
+async function valuesFrom(request: Request, account?: Account): Promise<NewExpenseData['values']> {
+  const expenseId = idOf(new URL(request.url).searchParams.get('from') ?? '');
+  if (!expenseId || !hasPermission(account, 'expenses.read')) return {};
+  const { client, context } = financeClient(request);
+  const earlier = await read('expense', () => client.expenses.get({ expenseId }, { context }));
+  if (earlier.state !== 'ready' || earlier.data.submittedById !== account?.id) return {};
+  const { title, merchant, category, incurredOn, amountCents, currency, notes } = earlier.data;
+  return {
+    title,
+    merchant,
+    category,
+    incurredOn: incurredOn.slice(0, 10),
+    amount: (amountCents / 100).toFixed(2),
+    currency,
+    notes: notes ?? '',
+  };
+}
+
 export const newExpensePage = definePage().withRoute(appRoutes.newExpense)
   .withMeta(() => ({ title: 'Submit expense | {{projectName}}' }))
   .withLayer('newExpense', NewExpensePage, {
@@ -116,7 +135,9 @@ export const newExpensePage = definePage().withRoute(appRoutes.newExpense)
     }),
   })
   .withLayout((slots) => slots.newExpense())
-  .withHandler('GET', () => ({ data: { values: {} } }))
+  .withHandler('GET', async (ctx) => ({
+    data: { values: await valuesFrom(ctx.req, ctx.state.account) },
+  }))
   .withHandler('POST', async (ctx) => {
     const foreign = refuseForeign(ctx.req);
     if (foreign) return foreign;

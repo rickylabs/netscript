@@ -19,6 +19,13 @@
 .ns-textarea::placeholder {
   color: var(--ns-muted-fg);
 }
+/* A required select without a choice shows its first entry like a placeholder. */
+.ns-select:required:invalid {
+  color: var(--ns-muted-fg);
+}
+.ns-select > option {
+  color: var(--ns-fg);
+}
 
 .ns-input:hover,
 .ns-select:hover,

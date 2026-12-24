@@ -597,6 +597,17 @@ a.finance-key,
 .finance-chart__wide {
   grid-column: 1 / -1;
 }
+/* The two short choices beside the title of a chart stay on one line. */
+:root[data-theme] .finance-chart .ns-toggle-group[data-variant] {
+  & [data-part='track'] {
+    flex-wrap: nowrap;
+    inline-size: max-content;
+  }
+  & .ns-toggle {
+    flex: none;
+    white-space: nowrap;
+  }
+}
 .finance-title {
   display: inline-flex;
   flex-wrap: wrap;
@@ -686,11 +697,15 @@ small.finance-narrow:not([data-tone]) {
   color: var(--ns-muted-fg);
   font-size: var(--ns-text-sm);
 }
-p.finance-quiet {
+p.finance-quiet,
+.finance-reason {
   margin: 0;
 }
-/* A step that takes something away says so before the dialog opens. */
-.finance-danger > .ns-btn {
+.finance-reason {
+  font-size: var(--ns-text-base);
+}
+/* A step that takes something away says so before the dialog opens, in every theme. */
+:root[data-theme] .finance-danger > .ns-btn:enabled {
   color: var(--finance-alert);
 }
 .finance-section__body > .finance-danger > .ns-btn {
@@ -1349,7 +1364,7 @@ p.finance-quiet {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: var(--ns-space-1-5, 0.375rem);
+  gap: var(--ns-space-1);
   margin: 0;
   color: var(--ns-muted-fg);
   font-size: var(--ns-text-sm);
@@ -1466,9 +1481,13 @@ p.finance-quiet {
     display: block;
     background: none;
 
-    :is(.ns-dashboard__sidebar, .ns-dashboard__topbar, .finance-back, .finance-title > .ns-badge),
+    :is(.ns-dashboard__sidebar, .ns-dashboard__topbar, .finance-back),
     :is([data-scope='page-header'][data-part='actions'], .ns-alert, .ns-detail-layout__aside),
     .finance-paper ~ * {
+      display: none;
+    }
+    /* On paper, only a draft and a void invoice need their state. */
+    &:has(.finance-paper:is([data-status='issued'], [data-status='paid'])) .finance-title > .ns-badge {
       display: none;
     }
     .finance-paper {
@@ -1507,6 +1526,15 @@ p.finance-quiet {
   .finance-heading [data-scope='page-header'][data-part='layout'] {
     align-items: stretch;
     flex-direction: column;
+  }
+  /* A small button that is seldom used stays beside the name. */
+  .finance-heading--beside [data-scope='page-header'][data-part='layout'] {
+    align-items: end;
+    flex-flow: row nowrap;
+  }
+  .finance-heading--beside [data-scope='page-header'][data-part='intro'] {
+    flex: 1;
+    min-width: 0;
   }
   .finance-overview .finance-heading [data-scope='page-header'][data-part='actions'] {
     justify-content: space-between;

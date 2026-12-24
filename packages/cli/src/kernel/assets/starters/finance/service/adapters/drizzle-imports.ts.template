@@ -537,7 +537,7 @@ export function createDrizzleImportStore(database: AppDb): ImportStore {
           entityId: batchId,
           summary: failedError
             ? `The import of ${found.batch.fileName} failed.`
-            : `Imported ${found.batch.fileName}: ${importedCount} saved, ${rejectedCount} rejected.`,
+            : `${found.batch.fileName}: ${importedCount} imported, ${rejectedCount} rejected.`,
           details: {
             initiatorUserId: found.batch.createdById,
             attemptCount: updated!.attemptCount,

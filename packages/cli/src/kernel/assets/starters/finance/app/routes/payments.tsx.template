@@ -76,15 +76,20 @@ function Figures(
     return { count: rows.length, cents: rows.reduce((sum, row) => sum + row.amountCents, 0) };
   });
   const amount = (cents: number) => <Amount cents={cents} currency={currency} locale={locale} />;
-  const detail = (count: number) => `${count} ${count === 1 ? 'payment' : 'payments'} in 30 days`;
+  const detail = (count: number, name: string) =>
+    `${count} ${count === 1 ? name : `${name}s`} in 30 days`;
   return (
     <StatsGrid class='finance-figures' columns={3} joined>
       <StatsGrid.Card
         label='Money in'
         value={amount(received.cents)}
-        detail={detail(received.count)}
+        detail={detail(received.count, 'payment')}
       />
-      <StatsGrid.Card label='Money out' value={amount(paid.cents)} detail={detail(paid.count)} />
+      <StatsGrid.Card
+        label='Money out'
+        value={amount(paid.cents)}
+        detail={detail(paid.count, 'payout')}
+      />
       <StatsGrid.Card
         label='Net cash flow'
         value={amount(received.cents - paid.cents)}
@@ -114,6 +119,7 @@ function RecordPayment({ invoices, panel, error, locale }: PaymentsProps) {
           name='invoiceId'
           label='Invoice'
           required
+          choose='Choose an invoice'
           options={invoices.map((invoice) => ({
             value: String(invoice.id),
             label: `${invoice.number}, ${invoice.customerName}, ${
@@ -172,6 +178,7 @@ function PayExpense({ expenses, panel, error, locale }: PaymentsProps) {
           id='expenseId'
           label='Approved expense'
           required
+          choose='Choose an expense'
           options={expenses.map((expense) => ({
             value: String(expense.id),
             label: `${expense.title}, ${
@@ -304,7 +311,7 @@ function PaymentsPage(props: PaymentsProps) {
           />
           <ListFind
             address={address}
-            label='Reference or record'
+            label='Reference, invoice or expense'
             search={search}
             keep={keep}
           />
@@ -317,7 +324,7 @@ function PaymentsPage(props: PaymentsProps) {
           emptyState={
             <Nothing title='No matching payments'>
               {search
-                ? 'Try another reference or record, or clear the search.'
+                ? 'Try another reference, invoice or expense, or clear the search.'
                 : 'Choose another direction.'}
             </Nothing>
           }
@@ -325,7 +332,7 @@ function PaymentsPage(props: PaymentsProps) {
             {
               key: 'purpose',
               compact: 'start',
-              label: 'Paid for',
+              label: 'Invoice or expense',
               priority: 'primary',
               cell: (payment) => <Purpose payment={payment} />,
             },
