@@ -150,7 +150,7 @@ button.choice__label::after {
   white-space: nowrap;
 }
 
-.name > span {
+.name > [data-new] {
   animation: name .36s var(--curve);
 }
 @keyframes name {
@@ -472,6 +472,11 @@ html[data-app] .drop--any {
     grid-area: 2 / 1;
     padding-bottom: env(safe-area-inset-bottom);
     clip-path: none;
+  }
+  /* The front is there at once, and so are its choices. */
+  .front,
+  .front__in,
+  .front__words {
     animation: none;
   }
   .front__in {

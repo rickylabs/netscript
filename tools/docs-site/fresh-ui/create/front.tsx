@@ -100,6 +100,9 @@ function Label({ title, group, row, kept, children }: LabelProps): VNode {
 function ThemeName(): VNode {
   const { label, name, group } = theme();
   const button = useRef<HTMLButtonElement>(null);
+  /** The name on the first screen stands still. Each later one rises into its place. */
+  const first = useRef<string | undefined>(name);
+  if (first.current !== name) first.current = undefined;
   useEffect(() => {
     const fit = () => button.current && fitName(button.current);
     fit();
@@ -149,7 +152,7 @@ function ThemeName(): VNode {
         onFocus={prepare(wall)}
         onClick={() => void openWall()}
       >
-        <span key={name}>
+        <span key={name} data-new={first.current === undefined || undefined}>
           {isStudio && <span class='name__group'>Studio</span>}
           {isStudio ? name.slice('Studio '.length) : name}
         </span>

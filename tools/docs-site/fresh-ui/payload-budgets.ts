@@ -94,7 +94,7 @@ export const PAYLOAD_BUDGETS = {
   // + The page is one app: Preact, which was a part of `previewJavaScript`, draws the front, the
   //   command and the notices. The docs shell, 9,360 raw / 2,810 gzip, is no longer on the page.
   //   After the first screen, the marks on the app and the circle of the next look load too:
-  //   80,154 raw / 36,282 gzip.
+  //   80,233 raw / 36,311 gzip.
   builderJavaScript: { raw: 81_000, gzip: 36_400 },
   // What only this page has: its stylesheet with the colors and controls of the landing page, the
   // letters of the font names in the front, the marks on the app, and the names of the tokens that

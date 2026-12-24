@@ -37,6 +37,24 @@ test.beforeEach(async ({ page }) => {
 });
 test.afterEach(() => expect(faults).toEqual([]));
 
+test('the first screen stands still, and the name of the next theme rises', async ({ page }) => {
+  await page.addInitScript(() => {
+    const started: string[] = [];
+    Object.assign(globalThis, { started });
+    document.addEventListener('animationstart', (event) => started.push(event.animationName));
+  });
+  const started = () =>
+    page.evaluate(() => (globalThis as unknown as { started: string[] }).started);
+  await openBuilder(page);
+  await expect(page.locator('.name')).toBeVisible();
+  // On a wide screen the front opens from the edge of the window. On a phone it is there at once.
+  if (!isPhone(page)) await expect.poll(started).toContain('front-in');
+  expect(await started()).not.toContain('name');
+  await chooseTheme(page, 'Bloom');
+  await expect.poll(started).toContain('name');
+  if (isPhone(page)) expect(await started()).not.toContain('front-in');
+});
+
 test('a new look grows out of the last one, also while that one still moves', async ({ page }) => {
   await openBuilder(page);
   const radius = () =>

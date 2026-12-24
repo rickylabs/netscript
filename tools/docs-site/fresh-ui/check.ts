@@ -13,7 +13,8 @@ import {
   payloadBytes,
 } from './payload-budgets.ts';
 import { PAGE, type PageFacts } from './create/facts.ts';
-import { dirname, join } from '@std/path';
+import { withImports } from './create/scripts.ts';
+import { join } from '@std/path';
 
 /** Independent freshness verdict for an existing built site, without regenerating its inputs. */
 export function assertCatalogFresh(
@@ -144,21 +145,8 @@ export async function checkBuilderPayload(): Promise<Record<BuilderPayload, Payl
   const root = join(ROOT, 'docs/site/_site/assets/fresh-ui');
   const files: string[] = JSON.parse(await Deno.readTextFile(join(OUTPUT, 'bundle-files.json')));
   const read = (name: string) => Deno.readFile(join(root, name));
-  /** Every file that an entry imports. A dynamic import is not part of its load. */
-  const closure = async (entries: readonly string[]): Promise<Set<string>> => {
-    const seen = new Set<string>();
-    const visit = async (name: string): Promise<void> => {
-      if (seen.has(name)) return;
-      seen.add(name);
-      const code = new TextDecoder().decode(await read(join('js', name)));
-      // Bundle output uses relative ESM imports.
-      for (const [, path] of code.matchAll(/(?:from\s*|import\s*)["'](\.[^"']+)["']/g)) {
-        await visit(join(dirname(name), path));
-      }
-    };
-    for (const entry of entries) await visit(entry);
-    return seen;
-  };
+  const closure = (entries: readonly string[]): Promise<Set<string>> =>
+    withImports(entries, (name) => Deno.readTextFile(join(root, 'js', name)));
   const chunk = (module: string): string => {
     const names = files.filter((file) => new RegExp(`^${module}-[A-Z0-9]+\\.js$`).test(file));
     if (names.length !== 1) throw new Error(`Expected one module ${module}, found ${names.length}`);
