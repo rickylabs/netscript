@@ -22,6 +22,14 @@
   forced-color-adjust: none;
 }
 
+/* In Playful a preview has the violet of the buttons. A dimmed text would be too weak on it. */
+:root:where([data-theme='studio'][data-flavor='playful']) .ns-link-preview {
+  --ns-link-preview-fill: var(--ns-primary);
+  --ns-link-preview-ink: var(--ns-primary-fg);
+  --ns-link-preview-muted: var(--ns-link-preview-ink);
+  --ns-link-preview-live: var(--ns-link-preview-ink);
+}
+
 .ns-link-preview[hidden] {
   display: none;
 }

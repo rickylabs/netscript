@@ -24,7 +24,12 @@ export type ReadSection = (page: Document, link: HTMLAnchorElement) => Section |
 const HEADING = 'h1, h2, h3, h4, h5, h6';
 /** These parts are around the content, or on top of it. */
 const AROUND = 'nav, aside, footer, form, dialog, details, [hidden], [aria-hidden=true]';
+/** A list whose items have parts like these is a part of an app, and not a text. */
+const RICH = 'div, button, input, select, img';
 const TEXT_LENGTH = 210;
+/** A sentence that is longer than this is cut. */
+const SENTENCE_LENGTH = 420;
+const CODE_LINES = 8;
 
 /** The section behind the hash of a link, or the start of its page. */
 export const readSection: ReadSection = (page, link) => {
@@ -33,19 +38,53 @@ export const readSection: ReadSection = (page, link) => {
   const heading = goal?.matches(HEADING) ? goal : goal?.querySelector(HEADING);
   if (!heading) return undefined;
   const title = titleOf(heading);
-  const text = firstSentences(piecesOf(firstParagraph(heading, page)));
+  const content = contentOf(firstBlock(heading, page));
   // A title that the link says already is no preview.
-  if (!title || !text && title === plain(link)) return undefined;
+  if (!title || !content && title === plain(link)) return undefined;
   const place = heading === top ? parentOf(page) : top ? titleOf(top) : page.title;
-  return { place, title, text };
+  return { place, title, ...content };
 };
 
-/** The first paragraph of the section that starts with this heading. */
-function firstParagraph(heading: Element, page: Document): Element | undefined {
-  const parts = [...page.querySelectorAll(`${HEADING}, p`)];
-  const next = parts.slice(parts.indexOf(heading) + 1)
-    .find((part) => part.matches(HEADING) || !part.closest(AROUND) && plain(part) !== '');
-  return next?.matches('p') ? next : undefined;
+/** What the section that starts with this heading begins with. */
+function firstBlock(heading: Element, page: Document): Element | undefined {
+  const parts = [...page.querySelectorAll(`${HEADING}, p, ul, ol, pre`)];
+  const next = parts.slice(parts.indexOf(heading) + 1).find((part) =>
+    part.matches(HEADING) ||
+    !part.closest(AROUND) && plain(part) !== '' &&
+      !(part.matches('ul, ol') && part.querySelector(RICH))
+  );
+  return next?.matches(HEADING) ? undefined : next;
+}
+
+function contentOf(block: Element | undefined): Pick<Section, 'text' | 'code'> | undefined {
+  if (!block) return undefined;
+  if (block.matches('pre')) return { code: firstLines(block) };
+  return { text: block.matches('p') ? firstSentences(piecesOf(block)) : firstItems(block) };
+}
+
+/** As many items of a list as the preview has room for, one after the other. */
+function firstItems(list: Element): TextPiece[] {
+  const shown: TextPiece[] = [];
+  for (const item of list.children) {
+    const pieces = piecesOf(item);
+    if (shown.length === 0) {
+      shown.push(...firstSentences(pieces) ?? []);
+      continue;
+    }
+    const isSentence = /[.!?;,]$/.test(shown.at(-1)!.text);
+    shown.push({ text: isSentence ? ' ' : ', ' });
+    if (lengthOf(shown) + lengthOf(pieces) > TEXT_LENGTH) return [...shown, { text: '…' }];
+    shown.push(...pieces);
+  }
+  return shown;
+}
+
+/** The first lines of a code sample, without the space that all of them start with. */
+function firstLines({ textContent }: Element): Section['code'] {
+  const lines = textContent!.replace(/^(?:[ \t]*\n)+/, '').trimEnd().split('\n')
+    .slice(0, CODE_LINES);
+  const indent = Math.min(...lines.filter((line) => line.trim()).map((line) => line.search(/\S/)));
+  return lines.map((line) => [[line.slice(indent)]]);
 }
 
 /** The page above this one: from its breadcrumb, or the last part of its title. */
@@ -70,7 +109,7 @@ export function piecesOf(sentences: Element | undefined): TextPiece[] {
     const text = (node.textContent ?? '').replace(/\s+/g, ' ');
     if (text) pieces.push({ text, isCode: Boolean(node.parentElement?.closest('code')) });
   }
-  return pieces;
+  return atTheEdge(pieces);
 }
 
 /** As many whole sentences as the preview has room for, and at least one. */
@@ -82,16 +121,38 @@ export function firstSentences(pieces: readonly TextPiece[]): TextPiece[] | unde
   );
   const fits = ends.filter((end) => end <= TEXT_LENGTH);
   const end = fits.findLast((at) => full[at - 1] !== ':') ?? fits.at(-1) ?? ends[0] ?? full.length;
-  let rest = end;
-  const kept = pieces.flatMap((piece) => {
-    const text = piece.text.slice(0, Math.max(0, rest));
-    rest -= piece.text.length;
-    return text ? [{ ...piece, text }] : [];
-  });
+  if (end > SENTENCE_LENGTH) {
+    return [...upTo(full.lastIndexOf(' ', SENTENCE_LENGTH), pieces), { text: '…' }];
+  }
+  const kept = upTo(end, pieces);
   // A sentence that announced a list ends here.
   const last = kept.at(-1)!;
   return [...kept.slice(0, -1), { ...last, text: last.text.replace(/:$/, '.') }];
 }
+
+/** The pieces up to this character. */
+function upTo(end: number, pieces: readonly TextPiece[]): TextPiece[] {
+  let rest = end;
+  return pieces.flatMap((piece) => {
+    const text = piece.text.slice(0, Math.max(0, rest));
+    rest -= piece.text.length;
+    return text ? [{ ...piece, text }] : [];
+  });
+}
+
+/** Without the space before the first word and behind the last one. */
+function atTheEdge(pieces: readonly TextPiece[]): TextPiece[] {
+  const words = pieces.filter(({ text }, index) =>
+    text !== ' ' || index > 0 && index < pieces.length - 1
+  );
+  return words.map((piece, index) => {
+    const text = index > 0 ? piece.text : piece.text.trimStart();
+    return { ...piece, text: index < words.length - 1 ? text : text.trimEnd() };
+  });
+}
+
+const lengthOf = (pieces: readonly TextPiece[]) =>
+  pieces.reduce((length, { text }) => length + text.length, 0);
 
 /** The id that a hash leads to. */
 export function idOf(hash: string): string {
