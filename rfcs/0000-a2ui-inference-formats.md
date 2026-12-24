@@ -83,11 +83,13 @@ input and the chunks through. The prompt then has no A2UI rules, and the client 
 ### Answer from a known screen
 
 ```ts
+import { BASIC_CATALOG_DEFINITION } from '@netscript/ai/a2ui';
 import { createA2uiDecisionRouter, defineA2uiScreen } from '@netscript/ai/a2ui/decision';
 
 const orderStatus = defineA2uiScreen({
   id: 'order-status',
   description: 'The state of one order: number, status and delivery date.',
+  catalogs: [BASIC_CATALOG_DEFINITION],
   slots: {
     number: { type: 'text', description: 'Order number', required: true },
     status: { type: 'choice', options: ['open', 'shipped', 'delivered'], required: true },
@@ -317,18 +319,23 @@ The default surface ID `default` and the call ID `fc-<n>` stay. Both are options
 
 ### 5. Decision format
 
-A **screen** is an ID, a description, typed slots and a list of components. Components bind to slots
-through `@path`, so a slot value reaches the data model and never the component tree.
+A **screen** is an ID, a description, its catalogs, typed slots and a list of components. Components
+bind to slots through `@path`, so a slot value reaches the data model and never the component tree.
 
-- Slot types are `text`, `number`, `boolean`, `choice` and `list`. A list has typed fields and a
-  maximum length, and a text has a maximum length of 2,000 characters unless the slot sets another.
-  `defineA2uiScreen` infers the TypeScript type of the values from the slots.
+- `catalogs` names the catalogs of the components, by default the Basic Catalog. The first one is
+  the catalog of the surface, and a component from another one carries `@catalogId`, as on the wire.
+  So the order of the catalogs in the app does not matter, and the format and the router know before
+  any question which screens a renderer can show. They leave out the others.
+- Slot types are `text`, `number`, `boolean`, `choice` and `list`. The items of a list have typed
+  fields, and every item has every field. A text has at most 2,000 characters and a list at most 50
+  items, unless the slot sets another limit. `defineA2uiScreen` infers the TypeScript type of the
+  values from the slots.
 - `components` may be a function of the slot values, for a screen with optional parts. Its result
-  passes the same checks on every call.
-- `createDecisionInferenceFormat({ screens })(catalogs)` validates every fixed layout once, when it
-  is created: catalog rules, one `root`, no missing child, and no path to an undeclared slot. The
-  template of a list may bind to a `list` slot, and the components below it to the fields of an item
-  through a relative path.
+  passes the same checks on every call. A result that breaks them is an error in the app: it throws
+  `A2UI_SCREEN_INVALID` and is not a fallback.
+- `defineA2uiScreen` checks every fixed layout once: catalog rules, one `root`, no missing child, no
+  component inside itself, and no path to an undeclared slot. The template of a list may bind to a
+  `list` slot, and the components below it to the fields of an item through a relative path.
 
 **The block.** A language model may write a block itself. The format then has a short prompt, which
 lists screens and slots instead of a catalog:
@@ -337,11 +344,14 @@ lists screens and slots instead of a catalog:
 { "screen": "order-status", "surfaceId": "s1", "slots": { "number": "8492", "status": "shipped" } }
 ```
 
-| Key               | Rule                                                                                                                                                                                |
-| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `screen`, `slots` | Found with `Object.hasOwn`. An unknown screen, slot or key, a missing required slot and a value of the wrong type are errors                                                        |
-| `"update": true`  | A fixed layout compiles to one `updateDataModel` for each given slot. A layout that is a function needs all required slots and compiles to `updateComponents` and `updateDataModel` |
-| `"delete": true`  | Compiles to `deleteSurface`. It excludes `update` and `slots`                                                                                                                       |
+A block holds one such map or a list of them. `surfaceId` is the ID of the screen unless the block
+sets it. When a renderer can show none of the screens, the prompt is empty.
+
+| Key               | Rule                                                                                                                                                                                                                       |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `screen`, `slots` | Found with `Object.hasOwn`. An unknown screen, slot or key, a missing required slot and a value of the wrong type are errors. `null` empties an optional slot                                                              |
+| `"update": true`  | A fixed layout compiles to one `updateDataModel` for each given slot. A layout that is a function needs all required slots and compiles to `updateComponents`, with `@catalogId` on every component, and `updateDataModel` |
+| `"delete": true`  | Compiles to `deleteSurface`. It excludes `update` and `slots`                                                                                                                                                              |
 
 **The decision model.** A decision model answers closed questions with a confidence. It does not
 write text. The port has one method, and NetScript ships no network client for it:
@@ -369,8 +379,9 @@ export interface A2uiDecisionAnswer {
 }
 ```
 
-`route({ state, facts, screen, catalogs, signal })` considers only screens whose components all come
-from `catalogs`. It asks at most two batches:
+`route({ state, facts, screen, catalogs, surfaceId, signal })` considers only screens whose catalogs
+are all in `catalogs`. A new surface gets the ID of the screen with a random suffix, unless the
+caller sets `surfaceId`. The router asks at most two batches:
 
 1. Is a screen needed, and which one? The caller can name the screen and skip this batch.
 2. What fills each slot? A `boolean` or `choice` slot is a question of its own. A `text`, `number`
@@ -385,6 +396,7 @@ types and the list is not longer than the slot allows. Only the declared fields 
 
 | Condition                                                                                                                                      | Outcome                              |
 | ---------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ |
+| No screen has all its catalogs in `catalogs`, or `screen` names none of those                                                                  | `fallback`, `no-screen`              |
 | The model says that no screen is needed, at or above the threshold                                                                             | `text`                               |
 | No screen fits, or the confidence is below `minConfidence` (default 0.7)                                                                       | `fallback`, `low-confidence`         |
 | A required slot has no candidate or a low confidence                                                                                           | `fallback`, `missing-slot`           |
@@ -485,8 +497,12 @@ authenticated `principal` and optionally `tenant`, `session` and `knownSurfaces`
   Otherwise the request gets plain text.
 - The model sees `expander.transformCatalogs(expander.baseCatalogs)`. Its schema marks an action or
   child parameter with that `kind`, so the checks of section 3 accept an action there.
-- After compilation, a block passes `expandMessages`, the checks of section 3 against
-  `expander.baseCatalogs`, and the store. The macro nodes never reach the store or a chunk.
+- After compilation, a block passes these steps: the checks of section 3 against the catalogs that
+  the model sees, `expandMessages`, the checks of section 3 against `expander.baseCatalogs`, and the
+  store. Both checks read the catalog of an existing surface from the store. The first one stops a
+  component that `passthroughComponents` hides from the model, and it keeps a secret, a prototype
+  key or an undeclared argument away from `authorize` and `expand`. The macro nodes never reach the
+  store or a chunk.
 - `surfaces` is required with macros. It is the store with every surface of the conversation, and a
   new conversation passes an empty one. The expander refuses to change a surface whose history it
   cannot see, and never takes a missing entry as proof that a surface is new. So the wrapper keeps
@@ -545,17 +561,17 @@ nothing.
 
 ### 8. Tests
 
-| Subject              | Evidence                                                                                                               |
-| -------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| Port                 | A custom format in a stream, a plain object that violates section 3, name rules, unchanged exports of `./a2ui/express` |
-| Express              | Pinned upstream compile, decompile and stream cases, with the declined ones by name                                    |
-| Streaming            | Every format in chunks of 1 and 7 characters and whole gives the same store. Truncation at every position              |
-| Round trip           | `compile(decompile(m))` equals `m` for the same screens in every format that has a decompiler                          |
-| Security             | One table with a hostile message for each row of section 3, run against each format, the stream and the store          |
-| Elemental            | Each rejected element, placement, reference and limit of section 6                                                     |
-| Decision router      | One test for each row of the outcome table                                                                             |
-| Agent and chat route | Fallback without negotiation, macros without leaks across several blocks, abort, and the scaffolded route over HTTP    |
-| Size                 | The same Basic Catalog screens in each format, with characters and estimated tokens for the answer and the prompt      |
+| Subject              | Evidence                                                                                                                                                                                  |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Port                 | A custom format in a stream, a plain object that violates section 3, name rules, unchanged exports of `./a2ui/express`                                                                    |
+| Express              | Pinned upstream compile, decompile and stream cases, with the declined ones by name                                                                                                       |
+| Streaming            | Every format in chunks of 1 and 7 characters and whole gives the same store. Truncation at every position                                                                                 |
+| Round trip           | `compile(decompile(m))` equals `m` for the same screens in every format that has a decompiler                                                                                             |
+| Security             | One table with a hostile message for each row of section 3, run against each format, the stream and the store                                                                             |
+| Elemental            | Each rejected element, placement, reference and limit of section 6                                                                                                                        |
+| Decision router      | One test for each row of the outcome table                                                                                                                                                |
+| Agent and chat route | Fallback without negotiation, macros without leaks across several blocks, a format without checks of its own with macros and hidden components, abort, and the scaffolded route over HTTP |
+| Size                 | The same Basic Catalog screens in each format, with characters and estimated tokens for the answer and the prompt                                                                         |
 
 The token estimate in the test is a deterministic count of words, digits and punctuation. It
 compares formats and is not a billing number.

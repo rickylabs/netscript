@@ -24,7 +24,7 @@ async function modulesIn(directory: string): Promise<readonly string[]> {
 }
 
 Deno.test('the format entries import nothing from outside the package and use no Deno API', async () => {
-  for (const directory of ['inference', 'express']) {
+  for (const directory of ['inference', 'express', 'decision']) {
     for (const path of await modulesIn(directory)) {
       const external = (await importsOf(path)).filter((specifier) => !specifier.startsWith('.'));
       assertEquals(external, [], relative(ROOT, path));
