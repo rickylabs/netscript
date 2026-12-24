@@ -1,16 +1,30 @@
-/** Addresses on the landing page. A link to a page that does not exist stops the build. */
+/** Addresses on the landing page. A link to a page or a section that does not exist stops the build. */
 import { site } from '../site.ts';
 import { resolveDocsUrl } from '../../../tools/docs-site/url-resolver.ts';
 
 export const REPOSITORY = 'https://github.com/rickylabs/netscript';
 export const FIRST_GUIDE = '/quickstart/';
 
-const pages = new Set([...site.pages.map(({ logicalUrl }) => logicalUrl), '/benchmarks/']);
+/** The sections of each page. The benchmarks are not in the manifest, so only `check:links` reads theirs. */
+const pages = new Map<string, ReadonlySet<string> | undefined>([
+  ...site.pages.map(({ logicalUrl, headings }) =>
+    [logicalUrl, new Set(headings.map(({ id }) => id))] as const
+  ),
+  ['/benchmarks/', undefined],
+]);
 
-/** The address of a page of the documentation, such as `/reference/sdk/`. */
+/** The address of a page or a section of the documentation, such as `/reference/sdk/#sub-path-exports`. */
 export function pageUrl(path: string): string {
-  const page = path.replace(/[?#].*$/, '');
+  const { pathname: page, hash } = new URL(path, 'https://docs');
+  const section = hash.slice(1);
   if (!pages.has(page)) throw new Error(`The landing page links to ${page}, which does not exist.`);
+  const sections = pages.get(page);
+  if (section && sections && !sections.has(section)) {
+    throw new Error(
+      `The landing page links to ${path}, and ${page} has no section #${section}. ` +
+        `Give the heading its old id with {#${section}}, or change the link.`,
+    );
+  }
   return resolveDocsUrl(site.baseUrl, path);
 }
 

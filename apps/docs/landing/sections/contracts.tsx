@@ -1,7 +1,7 @@
 /** What a contract checks before the code of a service runs. */
 import type { JSX } from 'preact';
 import { FIRST_REQUEST, REQUESTS, STEPS } from '../data/contracts.ts';
-import { ChapterHead, Source, Words } from '../parts.tsx';
+import { ChapterHead, Docs, Inline, Source, Words } from '../parts.tsx';
 
 export function Contracts(): JSX.Element {
   const { status, code, text, input, answer } = REQUESTS[FIRST_REQUEST];
@@ -9,9 +9,15 @@ export function Contracts(): JSX.Element {
     <section class='band band--soft' id='contracts'>
       <div class='sec wrap'>
         <ChapterHead title='Contracts'>
-          You write the contract first: route, access rule, input, errors and output. Routing,
-          validation and error handling are abstracted away, and you only see your implementation
-          code. It's ideal for a business that writes the specs before it ships the product.
+          You write the <Docs to='/explanation/contracts/#anatomy-of-a-contract'>contract</Docs>
+          {' '}
+          first: route,{' '}
+          <Docs to='/reference/service/#contract-declared-authentication-and-authorization'>
+            access rule
+          </Docs>, input, <Docs to='/services-sdk/sdk/#safe-error-narrowing'>errors</Docs>{' '}
+          and output. Routing, validation and error handling are abstracted away, and you only see
+          your implementation code. It's ideal for a business that writes the specs before it ships
+          the product.
         </ChapterHead>
         <div class='fig gate'>
           <Words
@@ -33,11 +39,15 @@ export function Contracts(): JSX.Element {
               <dl class='gate__wire mono'>
                 <div>
                   <dt>Request</dt>
-                  <dd>{input}</dd>
+                  <dd>
+                    <Inline>{input}</Inline>
+                  </dd>
                 </div>
                 <div>
                   <dt>Response</dt>
-                  <dd>{answer}</dd>
+                  <dd>
+                    <Inline>{answer}</Inline>
+                  </dd>
                 </div>
               </dl>
             </div>

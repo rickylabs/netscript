@@ -224,6 +224,23 @@ svg .full {
   right: 0;
 }
 
+/* A word of a sentence that leads to the documentation. */
+.docs {
+  background:
+    linear-gradient(var(--ink), var(--ink)) 0 100% / 0 1px no-repeat,
+    linear-gradient(var(--edge), var(--edge)) 0 100% / 100% 1px no-repeat;
+  color: var(--ink);
+  transition: background-size .36s var(--curve);
+}
+
+.docs code {
+  color: inherit;
+}
+
+.docs:focus-visible {
+  background-size: 100% 1px, 100% 1px;
+}
+
 /* Choices are words in a large size. The current one is ink, and a drop marks it. */
 .words {
   --fs: clamp(26px, 2.5vw, 38px);
@@ -356,6 +373,10 @@ svg.text-mark {
 }
 
 @media (hover: hover) {
+  .docs:hover {
+    background-size: 100% 1px, 100% 1px;
+  }
+
   .btn:hover {
     border-color: var(--ink);
     background: var(--hover);

@@ -114,6 +114,8 @@ apps/docs/content/tokens.ts	doc:site-infra	S11	xref/plugin wiring; wording check
 apps/docs/landing/data/agents.ts	doc:site-infra	S11	xref/plugin wiring; wording check only
 apps/docs/landing/data/deploy.ts	doc:site-infra	S11	xref/plugin wiring; wording check only
 apps/docs/landing/data/included.ts	doc:site-infra	S11	xref/plugin wiring; wording check only
+apps/docs/landing/samples/command.ts	doc:site-infra	S11	xref/plugin wiring; wording check only
+apps/docs/landing/samples/invite.ts	doc:site-infra	S11	xref/plugin wiring; wording check only
 apps/docs/landing/sections/client.tsx	doc:site-infra	S11	xref/plugin wiring; wording check only
 apps/docs/landing/sections/deploy.tsx	doc:site-infra	S11	xref/plugin wiring; wording check only
 apps/docs/landing/sections/start.tsx	doc:site-infra	S11	xref/plugin wiring; wording check only

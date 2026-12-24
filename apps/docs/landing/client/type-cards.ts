@@ -2,9 +2,9 @@
  * The type of a name. A name in the code shows what the compiler knows about it: with the mouse,
  * with a tap, or with the arrow keys in a focused block.
  */
-import type { CodePiece, TypeCard } from '../model.ts';
-import { pieceClass } from '../syntax.ts';
+import type { TypeCard } from '../model.ts';
 import { readJson } from './files.ts';
+import { paintPieces } from './paint.ts';
 
 const NAME = '[data-type]';
 const CODE = 'pre.code';
@@ -14,17 +14,9 @@ const FINGER = 22;
 /** The colours of a piece of code, as on the server. */
 export function paint(lines: TypeCard['signature']): DocumentFragment {
   const out = document.createDocumentFragment();
-  const add = ([text, syntax]: CodePiece) => {
-    const name = pieceClass(syntax);
-    if (!name) return out.append(text);
-    const piece = document.createElement('i');
-    piece.className = name;
-    piece.textContent = text;
-    out.append(piece);
-  };
   for (const [index, line] of lines.entries()) {
     if (index > 0) out.append('\n');
-    line.forEach(add);
+    out.append(...paintPieces(line));
   }
   return out;
 }

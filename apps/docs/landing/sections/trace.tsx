@@ -10,7 +10,7 @@ import {
   TRACE,
   type TracePart,
 } from '../data/trace.ts';
-import { ChapterHead } from '../parts.tsx';
+import { ChapterHead, Docs, Inline } from '../parts.tsx';
 
 const COLORS: Readonly<Record<ProcessId, string>> = {
   web: 'var(--ink)',
@@ -28,8 +28,12 @@ export function Trace(): JSX.Element {
     <section class='band inked' id='trace'>
       <div class='sec wrap'>
         <ChapterHead title='Traces'>
-          OpenTelemetry is wired everywhere: services, database, queues, jobs and subprocesses. This
-          is one request across 4 processes, and there is no tracing code in the app.
+          <Docs to='/observability/telemetry/#what-is-traced-automatically'>OpenTelemetry</Docs>
+          {' '}
+          is wired everywhere: services, database, queues, jobs and subprocesses. This is{' '}
+          <Docs to='/observability/telemetry/#one-trace-across-processes'>
+            one request across 4 processes
+          </Docs>, and there is no tracing code in the app.
         </ChapterHead>
         <div class='fig trace'>
           {TRACE.map((part) => (
@@ -78,8 +82,8 @@ export function Trace(): JSX.Element {
               Show all {SPAN_COUNT} spans
             </button>
             <p class='caption'>
-              The Aspire dashboard shows your traces while you develop. Any OpenTelemetry backend
-              can store them.
+              The <Docs to='/explanation/aspire/#the-dashboard'>Aspire dashboard</Docs>{' '}
+              shows your traces while you develop. Any OpenTelemetry backend can store them.
             </p>
           </div>
         </div>
@@ -141,7 +145,9 @@ function SpanRow({ span: [name, , , detail, label], children }: {
         ? (
           <details open={label === OPEN_SPAN}>
             <summary class='trace__span'>{row}</summary>
-            <p class='trace__detail mono'>{detail}</p>
+            <p class='trace__detail mono'>
+              <Inline>{detail}</Inline>
+            </p>
           </details>
         )
         : <div class='trace__span'>{row}</div>}

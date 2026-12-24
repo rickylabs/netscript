@@ -1,5 +1,5 @@
 /** Background work: what the figures of the chapter say. */
-import type { Fact } from '../parts.tsx';
+import type { DocumentedChoice, Fact } from '../parts.tsx';
 
 /** What happens to the job in the timeline. */
 export const JOB_NEWS = {
@@ -89,10 +89,7 @@ export const COMMAND_REQUESTS: readonly CommandRequest[] = [
   },
 ];
 
-export interface WorkKind {
-  readonly value: string;
-  readonly label: string;
-  readonly text: string;
+export interface WorkKind extends DocumentedChoice {
   readonly path: string;
   readonly sample: string;
   readonly facts: readonly Fact[];
@@ -103,6 +100,8 @@ export const WORK_KINDS: readonly WorkKind[] = [
     value: 'saga',
     label: 'Saga',
     text: 'A workflow with state and timers.',
+    link: 'workflow',
+    page: '/durable-workflows/sagas/#the-builder-api',
     path: 'sagas/invitation.ts',
     sample: 'saga.ts',
     facts: [
@@ -133,6 +132,8 @@ export const WORK_KINDS: readonly WorkKind[] = [
     value: 'schedule',
     label: 'Schedule',
     text: 'Cron with a time zone.',
+    link: 'Cron',
+    page: '/durable-workflows/triggers/#scheduled-triggers-cron-without-a-daemon',
     path: 'triggers/nightly-export.ts',
     sample: 'trigger-cron.ts',
     facts: [
@@ -153,6 +154,8 @@ export const WORK_KINDS: readonly WorkKind[] = [
     value: 'webhook',
     label: 'Webhook',
     text: 'Signed calls from other systems.',
+    link: 'Signed calls',
+    page: '/durable-workflows/triggers/#hmac-verification',
     path: 'triggers/mail-bounced.ts',
     sample: 'trigger-webhook.ts',
     facts: [
@@ -177,6 +180,8 @@ export const WORK_KINDS: readonly WorkKind[] = [
     value: 'task',
     label: 'Task',
     text: 'A program in another language.',
+    link: 'program',
+    page: '/background-processing/polyglot-tasks/#minimal-example',
     path: 'workers/tasks/export-members.ts',
     sample: 'trigger-task.ts',
     facts: [

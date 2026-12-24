@@ -1,4 +1,5 @@
 /** Three ways to sign in, and the principal that each of them gives. */
+import type { DocumentedChoice } from '../parts.tsx';
 
 /** A provider with a preset, and how its settings are written. */
 export interface Provider {
@@ -46,11 +47,7 @@ export function sampleFor(provider: Provider, sample: string): string {
   );
 }
 
-export interface SignInKind {
-  readonly value: string;
-  readonly label: string;
-  /** What it is, below the choices. */
-  readonly text: string;
+export interface SignInKind extends DocumentedChoice {
   readonly sample: string;
   /** What it does for you, below the code. */
   readonly note: string;
@@ -63,6 +60,8 @@ export const SIGN_IN_KINDS: readonly SignInKind[] = [
     value: 'oauth',
     label: 'OAuth',
     text: `OAuth and OpenID Connect, with ${PROVIDERS.length} provider presets.`,
+    link: 'provider presets',
+    page: '/identity-access/auth/#provider-presets-and-custom-providers',
     sample: 'auth-oauth.ts',
     note: 'PKCE runs on every sign-in, and tokens are encrypted before they are stored.',
   },
@@ -70,6 +69,8 @@ export const SIGN_IN_KINDS: readonly SignInKind[] = [
     value: 'better-auth',
     label: 'Better Auth',
     text: 'Your own instance and its plugins.',
+    link: 'plugins',
+    page: '/identity-access/better-auth-plugins/',
     sample: 'auth-better.ts',
     note: 'Your accounts stay in your own database.',
     parts: [
@@ -83,6 +84,8 @@ export const SIGN_IN_KINDS: readonly SignInKind[] = [
     value: 'workos',
     label: 'WorkOS',
     text: 'Single sign-on for the companies you sell to.',
+    link: 'Single sign-on',
+    page: '/identity-access/auth/#the-three-backends',
     sample: 'auth-workos.ts',
     note: 'Sign a person out, and all of their sessions end.',
     parts: [

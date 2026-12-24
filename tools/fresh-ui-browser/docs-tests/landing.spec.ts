@@ -705,6 +705,12 @@ test('jobs, commands and the stream of changes answer to their buttons', async (
   );
   await jobs.getByRole('tab', { name: 'Webhook' }).click();
   await expect(jobs.getByRole('tabpanel')).toBeVisible();
+  const text = jobs.locator('.words__text').filter({ visible: true });
+  await expect(text).toHaveText('Signed calls from other systems.');
+  await expect(text.getByRole('link')).toHaveAttribute(
+    'href',
+    /\/durable-workflows\/triggers\/#/,
+  );
 
   const live = await openChapter(page, 'live');
   await live.getByRole('button', { name: 'Start the stream' }).click();
@@ -810,6 +816,10 @@ test('the comparison answers for the picked feature and framework', async ({ pag
   } else await feature.getByRole('button', { name: /^Laravel,/ }).click();
   await expect(answers.locator('.matrix__question b')).toHaveText(name!);
   await expect(answers).toContainText('Laravel');
+  await expect(answers.getByRole('link', { name: 'Read the docs' })).toHaveAttribute(
+    'href',
+    (await feature.getAttribute('data-page'))!,
+  );
   await expect(answers.getByRole('link', { name: 'Source' })).toHaveAttribute(
     'href',
     /^https:/,
@@ -837,8 +847,8 @@ test('a starter and the desktop window answer to their buttons', async ({ page }
   await page.keyboard.press('ArrowRight');
   const second = start.getByRole('tab').nth(1);
   await expect(second).toHaveAttribute('aria-selected', 'true');
-  await expect(start.locator('[data-starter]')).toHaveText(
-    (await second.getAttribute('value'))!,
+  await expect(start.locator('.field code').first()).toContainText(
+    `--from ${await second.getAttribute('value')}`,
   );
 
   const desktop = await openChapter(page, 'desktop');
