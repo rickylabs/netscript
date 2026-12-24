@@ -55,6 +55,7 @@ export async function browserChecks(url: string, dir: string, tries = 1): Promis
     '--retries=' + (tries - 1),
     'landing.spec.ts',
     'documentation.spec.ts',
+    'hub.spec.ts',
     'explorer.spec.ts',
     'code-blocks.spec.ts',
     'benchmarks.spec.ts',

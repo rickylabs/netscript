@@ -156,6 +156,7 @@ export async function writeStyles(pages: ManifestPage[]): Promise<Record<string,
   await sheet('search', [], read('search'));
   await sheet('viewer', [], readShared('diagram') + readShared('figures') + read('viewer'));
   await sheet('menus', [], read('lists') + read('menus'));
+  result['/docs/'] = await sheet('hub', [], frame + read('hub'));
   result['/explore/'] = await sheet('explore', [], frame + read('tools') + read('explorer'));
   result['/benchmarks/'] = await sheet(
     'benchmarks',

@@ -9,6 +9,8 @@ const additions = new Set([
   'explore/index.html',
   'benchmarks/index.html',
   'benchmarks/edition-1.json',
+  'docs/index.html',
+  'docs/index.md',
   'preview/index.html',
   'docs-favicon.svg',
   PROVENANCE,

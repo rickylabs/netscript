@@ -1,3 +1,4 @@
+import { kindOf, kindTitle, logicalPath } from '../content/page-kind.ts';
 import type { Hit } from './rank.ts';
 
 /** A titled part of the result list. */
@@ -9,14 +10,12 @@ export interface ResultGroup {
 /** Results that a reader sees first keep their order, whatever kind they have. */
 const BEST = 3;
 
-function groupOf(hit: Hit): string {
-  if (hit.kind === 'Command') return 'Commands';
-  if (hit.kind === 'Symbol') return 'Reference';
-  return ['Reference', 'Concepts', 'Design system'].includes(hit.scope) ? hit.scope : 'Guides';
-}
-
-/** Put the results in groups. The best ones stand alone when they belong to several groups. */
-export function groupResults(hits: readonly Hit[]): ResultGroup[] {
+/**
+ * Put the results in groups by the kind of their page, as the hub does. The best ones stand alone
+ * when they belong to several groups. `mount` is the path where the site is published.
+ */
+export function groupResults(hits: readonly Hit[], mount: string): ResultGroup[] {
+  const groupOf = ({ url }: Hit) => kindTitle(kindOf(logicalPath(url, mount)));
   const best = hits.slice(0, BEST);
   const split = new Set(best.map(groupOf)).size > 1;
   const rest = Map.groupBy(split ? hits.slice(BEST) : hits, groupOf);
