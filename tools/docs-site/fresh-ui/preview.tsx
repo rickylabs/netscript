@@ -5,6 +5,7 @@ import {
   DEFAULT_PRESET,
   DEFAULT_STYLE,
   type PresetCatalog,
+  type PresetChoice,
   STYLE_SETTINGS,
 } from './catalog.ts';
 
@@ -86,11 +87,16 @@ export async function start(
     if (embedded) parent.postMessage({ type: 'ns-preview-failed' }, location.origin);
   };
   let overrides: typeof import('./preview-overrides.ts') | undefined;
-  const load = async ({ component, icons, settings }: PreviewState): Promise<() => void> => {
+  const load = async (
+    { component, icons, settings }: PreviewState,
+    charts?: PresetChoice['charts'],
+    finishedCharts?: PresetChoice['charts'],
+  ): Promise<() => void> => {
     const [live, module] = await Promise.all([import('./live.tsx'), loaders[component]?.()]);
     const view = module?.examples[component];
     if (!view) throw new Error('Unknown component preview: ' + component);
-    return () => live.show(mount, view, icons, component === finished, settings);
+    const start = component === finished ? finishedCharts : undefined;
+    return () => live.show(mount, view, icons, start, charts, settings);
   };
   const paint = async (): Promise<void> => {
     const current = state;
@@ -99,15 +105,15 @@ export async function start(
       overrides ??= await import('./preview-overrides.ts');
     }
     const catalog = await presets;
-    const preset = catalog.presets.find((p) => p.id === theme) ??
-      catalog.presets.find((p) => p.id === DEFAULT_PRESET)!;
+    const usual = catalog.presets.find((p) => p.id === DEFAULT_PRESET)!;
+    const preset = catalog.presets.find((p) => p.id === theme) ?? usual;
     // The markup stays as the site build made it as long as nothing in it has to change.
-    const changed = component !== finished || icons !== DEFAULT_ICON_LIBRARY ||
+    const changed = component !== finished || preset !== usual || icons !== DEFAULT_ICON_LIBRARY ||
       Object.keys(settings).some((key) => key.startsWith('chart-'));
     // A screen or an icon set that does not load leaves the one on the page. The theme still applies.
     let failure: unknown;
     const show = changed || used
-      ? await load(current).catch((error) => void (failure = error))
+      ? await load(current, preset.charts, usual.charts).catch((error) => void (failure = error))
       : undefined;
     const override = overrides
       ? await overrides.applyOverrides(root, fonts, preset.id, query, current)

@@ -4,5 +4,18 @@
   "language": "ns-one",
   "flavor": null,
   "density": "comfortable",
-  "sourceDensity": "Comfortable"
+  "sourceDensity": "Comfortable",
+  "charts": {
+    "marks": "outline",
+    "axis": "left",
+    "grid": "dots",
+    "readout": "card",
+    "curve": "smooth",
+    "forms": {
+      "time": "area",
+      "share": "ring",
+      "ranking": "trends",
+      "spread": "mirror"
+    }
+  }
 }

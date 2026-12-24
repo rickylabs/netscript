@@ -63,7 +63,7 @@ apps/dashboard/
 
 ## Pick a preset
 
-A preset sets a design language: type, colors, shape, and density. NetScript ships 24, and the
+A preset sets a design language: type, colors, shape, density and charts. NetScript ships 24, and the
 [design system](/design-system/) shows each one.
 
 | Group | Preset ids |
@@ -154,9 +154,10 @@ netscript ui:theme --buttons lip --meters ruler
 On an unchanged Studio Utility app, `netscript ui:preset read` now prints
 `ns2_studio-utility.buttons-lip.meters-ruler`. You can use the same names and values in theme JSON.
 
-You can set charts and component forms together. For example, run
-`netscript ui:theme --chart time=bars --buttons lip` to show time series as bars and give buttons a
-raised edge. Changing the chart later keeps your button choice.
+Each theme also has its own charts. Studio Cloud draws soft bars, for example, and NS One draws thin
+lines. `--chart` changes one choice of the theme, and you can set charts and component forms
+together. For example, run `netscript ui:theme --chart time=bars --buttons lip` to show time series
+as bars and give buttons a raised edge. Changing the chart later keeps your button choice.
 
 | Flag | Forms |
 | --- | --- |

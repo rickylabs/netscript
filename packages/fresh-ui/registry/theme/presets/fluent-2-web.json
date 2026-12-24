@@ -4,5 +4,18 @@
   "language": "fluent-2-web",
   "flavor": null,
   "density": "comfortable",
-  "sourceDensity": "Comfortable"
+  "sourceDensity": "Comfortable",
+  "charts": {
+    "marks": "solid",
+    "axis": "left",
+    "grid": "lines",
+    "readout": "card",
+    "curve": "straight",
+    "forms": {
+      "time": "area",
+      "share": "columns",
+      "ranking": "bars",
+      "spread": "bands"
+    }
+  }
 }

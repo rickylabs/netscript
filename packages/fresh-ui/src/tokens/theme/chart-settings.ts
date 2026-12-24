@@ -41,7 +41,12 @@ type Selected<Table extends Record<string, readonly string[]>> = {
   readonly [Key in keyof Table]?: Table[Key][number];
 };
 
-type ChartSettings = Selected<typeof CHART_SETTINGS> & {
+/**
+ * The chart settings of a theme or an app, in the shape that `ChartProvider` of `@netscript/charts`
+ * takes.
+ */
+export type ChartSettings = Selected<typeof CHART_SETTINGS> & {
+  /** One form for each question, such as `{ share: 'waffle' }`. */
   readonly forms?: Selected<typeof CHART_QUESTIONS>;
 };
 

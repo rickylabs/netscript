@@ -1,3 +1,4 @@
+import type { ChartSettings } from '../../../packages/fresh-ui/src/tokens/theme/chart-settings.ts';
 import type { ComponentContract } from '../../../packages/fresh-ui/contracts.ts';
 import type {
   ThemeSettingName,
@@ -78,6 +79,8 @@ export interface PresetChoice {
   readonly accent: string;
   readonly density: string;
   readonly sourceDensity?: string;
+  /** How the theme draws charts. */
+  readonly charts?: ChartSettings;
   readonly values: Readonly<Record<string, string>>;
   /** Display name, for example `Studio Utility` or `macOS 27`. */
   readonly label?: string;

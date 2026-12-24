@@ -1,3 +1,8 @@
+/* A chart paints the ground of its card behind a label. */
+.ns-card {
+  --ns-chart-surface: var(--ns-card-bg);
+}
+
 .ns-card[data-variant='default']:has(> .ns-responsive-table) {
   --ns-component-card-padding: var(--ns-space-2);
   background: transparent;

@@ -4,5 +4,18 @@
   "language": "studio",
   "flavor": "atelier",
   "density": "comfortable",
-  "sourceDensity": "Airy"
+  "sourceDensity": "Airy",
+  "charts": {
+    "marks": "outline",
+    "axis": "none",
+    "grid": "none",
+    "readout": "note",
+    "curve": "smooth",
+    "forms": {
+      "time": "slim",
+      "share": "arc",
+      "ranking": "line",
+      "spread": "curve"
+    }
+  }
 }
