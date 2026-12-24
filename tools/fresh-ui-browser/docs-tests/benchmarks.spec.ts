@@ -1,5 +1,6 @@
 import { AxeBuilder } from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
+import { contrast } from './documentation-checks.ts';
 
 const port = Number(process.env.DOCS_BROWSER_PORT || 4179) + 1;
 const baseURL = process.env.DOCUMENTATION_BASE_URL ||
@@ -11,17 +12,19 @@ async function fits(page: Page, width: number) {
   await page.evaluate(() => document.fonts.ready);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
   if (width <= 390) {
-    const top = page.locator('.duel .top');
-    const boxes = await top.locator(':scope > *').evaluateAll((nodes) =>
-      nodes.map((n) => n.getBoundingClientRect().toJSON())
+    // On a phone the title of a panel, its choices and its drawing stand under each other.
+    const duel = page.locator('.duel');
+    const [title, tools, drawing] = await Promise.all(
+      ['.top > :first-child', '.top > :last-child', '.drawing'].map((part) =>
+        duel.locator(part).first().boundingBox()
+      ),
     );
-    expect(boxes).toHaveLength(3);
-    expect(boxes[0].bottom).toBeLessThanOrEqual(boxes[1].top);
-    expect(boxes[1].bottom).toBeLessThanOrEqual(boxes[2].top);
-    expect(boxes[2].right).toBeLessThan(width);
+    expect(title!.y + title!.height).toBeLessThanOrEqual(tools!.y + 1);
+    expect(tools!.y + tools!.height).toBeLessThanOrEqual(drawing!.y + 1);
+    expect(tools!.x + tools!.width).toBeLessThanOrEqual(width);
   }
 }
-test('sticky controls cover panel shadows and comparison values clear the bars', async ({ page }) => {
+test('the controls stay under the header and comparison values clear the bars', async ({ page }) => {
   const phone = page.viewportSize()!.width < 768;
   await page.goto('benchmarks/');
   await expect(page.locator('.dashboard[data-ready]')).toBeVisible();
@@ -31,24 +34,27 @@ test('sticky controls cover panel shadows and comparison values clear the bars',
     await page.setViewportSize({ width, height: 960 });
     await duel.evaluate((panel) => scrollTo(0, panel.getBoundingClientRect().top + scrollY + 40));
     const bounds = await duel.evaluate((panel) => {
-      const controls = document.querySelector('.controls')!.getBoundingClientRect();
-      const box = panel.getBoundingClientRect();
+      const box = (el: Element) => el.getBoundingClientRect();
+      const controls = box(document.querySelector('.controls')!);
       const root = document.documentElement;
       return {
+        header: box(document.querySelector('header')!).bottom,
         top: controls.top,
         left: controls.left,
         right: controls.right,
-        panelTop: box.top,
-        shadowLeft: box.left - 5,
-        panelRight: box.right,
+        panel: box(panel).toJSON() as DOMRect,
         overflow: root.scrollWidth - root.clientWidth,
       };
     });
-    expect(bounds.top).toBe(0);
-    expect(bounds.panelTop).toBeLessThan(0);
-    expect(bounds.left).toBeLessThanOrEqual(bounds.shadowLeft);
-    expect(bounds.right).toBeGreaterThanOrEqual(bounds.panelRight);
+    expect(bounds.panel.top).toBeLessThan(0);
     expect(bounds.overflow).toBe(0);
+    // A small screen keeps its height for the charts, so the controls scroll away there.
+    if (width < 1240) expect(bounds.top).toBeLessThan(0);
+    else {
+      expect(Math.abs(bounds.top - bounds.header)).toBeLessThanOrEqual(1);
+      expect(bounds.left).toBeLessThanOrEqual(bounds.panel.left);
+      expect(bounds.right).toBeGreaterThanOrEqual(bounds.panel.right);
+    }
     const pairs = duel.locator('.pair');
     await expect(pairs).toHaveCount(8);
     const overlaps = await pairs.evaluateAll((rows) =>
@@ -61,33 +67,23 @@ test('sticky controls cover panel shadows and comparison values clear the bars',
     );
     expect(overlaps).toEqual([]);
   }
-  const controlRatios = await page.evaluate(() => {
-    const ctx = document.createElement('canvas').getContext('2d')!;
-    const rgb = (value: string) => {
-      ctx.fillStyle = value;
-      ctx.fillRect(0, 0, 1, 1);
-      return [...ctx.getImageData(0, 0, 1, 1).data].slice(0, 3);
-    };
-    const lum = (c: number[]) =>
-      c.map((v) => v / 255).map((v) => v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
-        .reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0.05);
-    const ratio = (a: string, b: string) => {
-      const [x, y] = [lum(rgb(a)), lum(rgb(b))];
-      return Math.max(x / y, y / x);
-    };
-    const bg = getComputedStyle(document.documentElement).backgroundColor;
-    const select = getComputedStyle(document.querySelector('.controls .picker select')!);
-    const pressed = getComputedStyle(
-      document.querySelector('.controls .switch button[aria-pressed=true]')!,
-    );
-    const track = getComputedStyle(document.querySelector('.controls .switch')!).backgroundColor;
-    return {
-      selectBorder: ratio(select.borderTopColor, bg),
-      pressedBorder: ratio(pressed.borderTopColor, track),
-    };
+  // The border of a choice, the words of a switch and the line under the pressed one.
+  const colors = await page.evaluate(() => {
+    const style = (selector: string, part?: string) =>
+      getComputedStyle(document.querySelector(selector)!, part);
+    const ground = style('body').backgroundColor;
+    const pressed = '.controls .switch button[aria-pressed=true]';
+    return [
+      [style('.controls select').borderTopColor, ground],
+      [style(pressed, '::after').backgroundColor, ground],
+      [style('.controls .switch button[aria-pressed=false]').color, ground],
+      [style(pressed).color, ground],
+    ] as [string, string][];
   });
-  expect(controlRatios.selectBorder).toBeGreaterThanOrEqual(3);
-  expect(controlRatios.pressedBorder).toBeGreaterThanOrEqual(3);
+  const [border, line, ...words] = await contrast(page, colors);
+  expect(border).toBeGreaterThanOrEqual(3);
+  expect(line).toBeGreaterThanOrEqual(3);
+  for (const word of words) expect(word).toBeGreaterThanOrEqual(4.5);
 });
 
 test('traffic replays at normal and quarter speed', async ({ page }) => {
@@ -128,17 +124,8 @@ test('the dashboard fits the viewport and exposes the measured values', async ({
   await page.locator('.runtime select').selectOption('Deno');
   await expect(page.locator('.axes strong').first()).toHaveText('1,007');
   if (phone) {
-    await page.locator('.matrix select').selectOption('Outbox');
+    await page.locator('.matrix select').selectOption({ label: 'Outbox' });
     await expect(page.locator('.matrix thead [data-feature]')).toHaveText('Outbox');
-    await page.locator('.duel').evaluate((el) =>
-      scrollTo(0, el.getBoundingClientRect().top + scrollY - 220)
-    );
-    await expect(page.locator('.compact')).toBeVisible();
-    if (folder) {
-      await page.screenshot({
-        path: folder + '/' + info.project.use.colorScheme + '-sticky-phone.png',
-      });
-    }
   }
   const slider = page.locator('[data-chart=scatter] input[data-part=keys]');
   await slider.press('ArrowRight');
@@ -194,21 +181,20 @@ test('one selection drives charts, browser history, filters and share links', as
   await expect(list).toHaveText('9.1');
   await page.getByRole('button', { name: 'Share', exact: true }).click();
   await expect(page.locator('[data-chart=rows][data-form=share]')).toBeVisible();
-  if (phone) await page.getByRole('button', { name: 'Filters' }).click();
   const controls = page.locator('.controls');
   await controls.getByRole('button', { name: '1 vCPU' }).click();
-  await controls.locator('select').selectOption('axum-seaorm');
+  await controls.getByLabel('Rival').selectOption('axum-seaorm');
   await expect(page.getByText(/No 2-vCPU warm-up sample/)).toBeAttached();
   await controls.getByRole('button', { name: 'Database only' }).click();
-  await controls.getByRole('button', { name: 'TypeScript' }).click();
+  await controls.getByLabel('Stack group').selectOption({ label: 'TypeScript' });
   await expect(page).toHaveURL(/cpu=1&mode=raw&group=typescript/);
   await expect(page.locator('.hero big').first()).toHaveText('6,050');
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
-  await controls.getByRole('button', { name: 'Copy comparison link' }).click();
+  await controls.getByRole('button', { name: 'Copy link' }).click();
   await expect(controls.getByText('Copied')).toBeVisible();
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(page.url());
   await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { value: undefined }));
-  await controls.locator('.bottom button').click();
+  await controls.locator('.copy').click();
   await expect(controls.locator('input')).toHaveValue(page.url());
   await page.reload();
   await expect(page.locator('.hero big').first()).toHaveText('6,050');

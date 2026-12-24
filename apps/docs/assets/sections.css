@@ -1,0 +1,53 @@
+/* The bar with the sections of the page, where they have no column of their own. */
+@media (max-width: 1239px) {
+  :root {
+    scroll-padding-top: 136px;
+  }
+  .docs-page > main {
+    padding-top: 0;
+  }
+  .docs-trail {
+    margin-top: 28px;
+  }
+  .docs-mobile-toc {
+    position: sticky;
+    top: var(--bar-h);
+    z-index: 20;
+    display: block;
+    border-bottom: var(--line);
+    background: var(--canvas);
+  }
+  .docs-mobile-toc summary {
+    gap: 9px;
+    height: 47px;
+    font-weight: 500;
+    font-size: 15px;
+    line-height: 22px;
+  }
+  .docs-mobile-toc summary svg {
+    color: var(--muted);
+  }
+}
+@media (min-width: 1061px) {
+  .docs-page--wide .docs-mobile-toc {
+    display: none;
+  }
+}
+@media (max-width: 1060px) {
+  :root {
+    scroll-padding-top: 80px;
+  }
+  .docs-trail {
+    margin-top: 20px;
+  }
+  .docs-page--wide .docs-trail {
+    margin-top: 12px;
+  }
+  .enhanced .docs-mobile-toc > details {
+    display: none;
+  }
+  .docs-mobile-toc:not(:has(details[open])) {
+    position: static;
+    border: 0;
+  }
+}

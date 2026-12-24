@@ -128,17 +128,15 @@ export function valueTables(theme: Theme): string {
   const groups = Object.entries(theme.values).filter(([key]) =>
     !['name', 'description', 'version'].includes(key)
   );
-  return `<section aria-label="Theme values"><p class="ns-design__eyebrow">Specification values · ${
-    escapeHtml(theme.version)
-  }</p><h2 id="design-values">Theme values</h2>${
+  return `<section aria-label="Theme values"><h2 id="design-values">Theme values</h2>${
     groups.map(([group, values]) => {
       const label = GROUP_LABELS[group] ?? group;
       return `<h3 id="values-${escapeHtml(group)}">Values: ${escapeHtml(label)}</h3>
       <div class="ns-design__table" role="region" aria-label="${
         escapeHtml(label)
       } values" tabindex="0"><table>
-      <caption>${escapeHtml(theme.name)} · ${escapeHtml(label)}${
-        theme.id === 'studio' ? ' · Utility flavor' : ''
+      <caption>${escapeHtml(label)} of ${escapeHtml(theme.name)}${
+        theme.id === 'studio' ? ' Utility' : ''
       }</caption>
       <thead><tr><th scope="col">Property</th><th scope="col">Value</th></tr></thead><tbody>${
         valueRows(values).map(({ path, value }) => {
@@ -180,7 +178,7 @@ export function renderTheme(
   const specimens = previews.map((preview) =>
     `<article${preview.flavor ? ` id="design-flavor-${preview.flavor}"` : ''}>
     <h3>${escapeHtml(preview.name)}${
-      preview.id === 'studio-utility' ? ' · NetScript default' : ''
+      preview.id === 'studio-utility' ? ', the NetScript default' : ''
     }</h3>${compare(preview, sources.imageSizes)}
   </article>`
   ).join('');
@@ -200,7 +198,9 @@ export function renderDesignPages(
   sources: DesignSources,
   md: MarkdownRenderer,
 ): DesignPage[] {
-  const { guidelines, themes, previews, templates } = sources;
+  const { themes, previews, templates } = sources;
+  // A note on the status of the work is for its authors and not for the readers of the page.
+  const guidelines = sources.guidelines.replace(/^> \*\*Status:.*\n(?:>.*\n)*\n?/m, '');
   validateSections(guidelines, GUIDELINE_SECTIONS, 'GUIDELINES.md');
   const guidelineHtml = sourceLinks(md(guidelines), 'GUIDELINES.md');
   // Use the configured Markdown engine's actual IDs, including its slugifier.
@@ -223,9 +223,9 @@ export function renderDesignPages(
         themeUrl('studio')
       }#design-flavor-utility">Studio · Utility</a> <code>neutral × ink</code></p>
       <div class="ns-design__rules">${renderGuidelines(guidelineSection(guidelines, 1))}</div>
-      <h2 id="design-catalogue">Theme catalogue</h2><p>${themes.length} languages · ${
+      <h2 id="design-catalogue">Theme catalogue</h2><p>${themes.length} design languages and ${
         previews.filter((preview) => preview.flavor).length
-      } Studio flavors · light and dark</p>
+      } flavors of Studio, each in light and dark.</p>
       <div class="ns-design__gallery">${
         previews.filter((preview) => !preview.flavor || preview.flavor === 'utility').map((
           preview,
@@ -239,7 +239,7 @@ export function renderDesignPages(
           preview,
         ) => galleryCard(preview, sources.imageSizes)).join('')
       }</div>
-      <p><a href="${DESIGN_ROOT}guidelines/">Read the complete guidelines</a> · <a href="${DESIGN_ROOT}create-your-own-theme/">Create your own theme</a> · <a href="/reference/fresh-ui/">Fresh UI API reference</a></p>`,
+      <p>Read the <a href="${DESIGN_ROOT}guidelines/">complete guidelines</a>, <a href="${DESIGN_ROOT}create-your-own-theme/">create your own theme</a>, or look up the <a href="/reference/fresh-ui/">Fresh UI API</a>.</p>`,
     },
     {
       url: `${DESIGN_ROOT}guidelines/`,
