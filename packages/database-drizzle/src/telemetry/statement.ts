@@ -116,7 +116,8 @@ const MODIFIERS = words('OR REPLACE TEMP TEMPORARY RECURSIVE MATERIALIZED');
 const DEFINITIONS = words('VIEW POLICY');
 /** Word before the options of a view, for each command. */
 const OPTIONS: Readonly<Record<string, string>> = { CREATE: 'WITH', ALTER: 'SET' };
-/** Commands that read or define. A `SET` in them starts another statement. */
+/** Commands that a `SET` belongs to, and commands after which it starts another statement. */
+const WITH_SET = words('UPDATE INSERT REPLACE ALTER');
 const WITHOUT_SET = words('SELECT VALUES DELETE CREATE CALL');
 const NONE: Relations = new Map();
 const KINDS = ['value', 'name', 'either', 'word', 'mark'] as const;
@@ -142,6 +143,8 @@ class Reader {
   #defining = false;
   /** Open parentheses in the options of a view. */
   #options = 0;
+  /** Whether the command can have a `SET` here. */
+  #settable = false;
   /** Words since `SET`. A second one means a setting with a bare word as its value. */
   #setting = 0;
   #previous = '';
@@ -175,6 +178,7 @@ class Reader {
     if (!this.#command) {
       if (!this.grammar.commands.has(word)) return undefined;
       this.#command = word;
+      this.#settable = WITH_SET.has(word);
       this.#defining = word === 'CREATE' || word === 'ALTER';
       return token;
     }
@@ -185,8 +189,11 @@ class Reader {
         : token;
     }
     if (this.grammar.refused?.has(word)) return undefined;
+    if (word === 'UPDATE' && !WITHOUT_SET.has(this.#command)) this.#settable = true;
+    else if (WITHOUT_SET.has(word) && this.#command !== 'UPDATE') this.#settable = false;
     if (word === 'SET') {
-      if (WITHOUT_SET.has(this.#command)) return undefined;
+      if (!this.#settable) return undefined;
+      this.#settable = false;
       this.#setting = 1;
     } else if (this.#setting && ++this.#setting > 2) return undefined;
     return (word === 'TRUE' || word === 'FALSE') && this.#previous !== '.' ? '?' : token;

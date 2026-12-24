@@ -28,6 +28,9 @@ Deno.test('placeholders and names stay as Drizzle writes them', () => {
   verify('mysql', [[
     'insert into `app__members` (`id`, `name`) values (default, ?) on duplicate key update `name` = ?',
     'insert into `app__members` (`id`, `name`) values (default, ?) on duplicate key update `name` = ?',
+  ], [
+    'update `t` join (select `id` from `u`) `x` on `x`.`id` = `t`.`id` set `t`.`a` = ?',
+    'update `t` join (select `id` from `u`) `x` on `x`.`id` = `t`.`id` set `t`.`a` = ?',
   ]]);
   verify('mssql', [[
     'select [id] from [app].[members] order by [id] offset @par0 rows fetch next @par1 rows only',
@@ -205,6 +208,36 @@ Deno.test('a double-quoted word that SQLite can read as a string becomes a quest
       'delete from "app__members" returning lower("name") as "status"',
       'delete from "app__members" returning lower("name") as "status"',
     ],
+    // These words are no keywords here.
+    [
+      'select "Anna" as materialized from "app__members"',
+      'select ? as materialized from "app__members"',
+    ],
+    ['select "Anna" as not from "app__members"', 'select ? as not from "app__members"'],
+    ['select "id", "Anna" as (1) from "app__members"', 'select "id", ? as (?) from "app__members"'],
+    [
+      'select with, "id", "app__members" as materialized from "app__members"',
+      'select with, "id", ? as materialized from "app__members"',
+    ],
+    [
+      'insert into "app__members" ("id") select 1 from "a`b" join t on conflict and "name" = 1',
+      'insert into "app__members" ("id") select ? from "a`b" join t on conflict and ? = ?',
+    ],
+    [
+      'select "id" from (select "id" union from "app__members") "t"',
+      'select ? from (select "id" union from "app__members") "t"',
+    ],
+    ['select "Anna" from t where view "Anna"', 'select ? from t where view ?'],
+    // The engine refuses these, but the span of the error has the statement.
+    ['select 1 from (t join u on view "Anna")', 'select ? from (t join u on view ?)'],
+    ['select 1 from t join u on t.a = u.a "Anna"', 'select ? from t join u on t.a = u.a ?'],
+    ['select 1 from t join u using (a) "Anna"', 'select ? from t join u using (a) ?'],
+    ['select 1 in (with, "Anna" as (1))', 'select ? in (with, ? as (?))'],
+    ['insert into "app__members" ("id") "Anna"', 'insert into "app__members" ("id") ?'],
+    [
+      'insert into "app__members" ("id", 1 + "Anna")',
+      'insert into "app__members" ("id", ? + ?)',
+    ],
     // The inner query has no column with the name `END`.
     [
       'select "END" from (select case when 1 then 2 end from "app__teams") "t"',
@@ -339,6 +372,8 @@ Deno.test('a statement that the grammar does not cover has no text', () => {
     ['select a from t set language value', undefined],
     ['select a from t set language [value]', undefined],
     ['select 1 set (a = value)', undefined],
+    ['update t set a = 1 set (b = value)', undefined],
+    ['with q as (select 1) select 1 set b = value', undefined],
     // A batch needs no semicolon between its statements.
     ...[
       'alter login value disable',

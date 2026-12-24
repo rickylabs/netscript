@@ -14,9 +14,11 @@ const NONE: ReadonlySet<string> = new Set();
 const EXPRESSIONS = new Set(
   ['SELECT', 'WHERE', 'GROUP', 'HAVING', 'ORDER', 'SET', 'CONFLICT', 'RETURNING'],
 );
-/** Clauses that end the list after `SELECT`. */
+/** Words between two `SELECT`s. */
+const COMPOUND = new Set(['UNION', 'EXCEPT', 'INTERSECT']);
+/** Words that end the list after `SELECT`. */
 const AFTER_LIST = new Set(
-  ['FROM', 'WHERE', 'GROUP', 'HAVING', 'ORDER', 'LIMIT', 'UNION', 'EXCEPT', 'INTERSECT'],
+  ['FROM', 'WHERE', 'GROUP', 'HAVING', 'ORDER', 'LIMIT', ...COMPOUND],
 );
 /** Clauses in which an alias can follow. */
 const ALIASES = new Set(['SELECT', 'FROM', 'UPDATE', 'INTO', 'RETURNING']);
@@ -105,15 +107,21 @@ export function quotedNames(
 ): ReadonlySet<number> {
   const shown = new Set<number>();
   const at = (index: number) => tokens[index]?.source ?? '';
-  /** Whether `AS (` or `AS MATERIALIZED (` follows, which only a query after `WITH` has. */
-  const isQuery = (index: number) =>
-    at(index + 1) === 'AS' && /^(?:\(|MATERIALIZED|NOT)$/.test(at(index + 2));
+  /** Whether `AS (` or `AS [NOT] MATERIALIZED (` follows. `MATERIALIZED` alone can be a name. */
+  function startsQuery(index: number): boolean {
+    let next = index + 2;
+    if (at(next) === 'NOT') next++;
+    if (at(next) === 'MATERIALIZED') next++;
+    return at(index + 1) === 'AS' && at(next) === '(';
+  }
+  /** Whether a query after `WITH` has its name here, with or without a list of columns. */
+  const isQuery = (index: number) => at(index + 1) === '(' || startsQuery(index);
   const queries = new Map<string, ReadonlySet<string>>();
   // A query after `WITH` hides a table with the same name, also before its own place.
   const single = new Set<string>();
   for (let i = 1; i < tokens.length; i++) {
     if (!/^(?:WITH|RECURSIVE|,)$/.test(at(i - 1))) continue;
-    if (at(i + 1) !== '(' && !isQuery(i)) continue;
+    if (!isQuery(i)) continue;
     const name = unquoted(at(i)).toLowerCase();
     if (queries.has(name) || relations.has(name)) single.delete(name);
     else single.add(name);
@@ -144,6 +152,7 @@ export function quotedNames(
   /** Whether the token follows an operand, where only an alias can stand. */
   function isAlias(index: number): boolean {
     if (at(index - 1) === 'AS') return true;
+    if (level.clause === 'INTO' || level.clause === 'UPDATE') return isTable(index - 1);
     const kind = tokens[index - 1]?.kind;
     return at(index - 1) === ')' || kind === 'value' || kind === 'name' || kind === 'either' ||
       (kind === 'word' && isTable(index - 1));
@@ -189,6 +198,14 @@ export function quotedNames(
       level.outputs ??= level.scope.outputs;
     } else if ((text === 'DISTINCT' || text === 'ALL') && before === 'SELECT') {
       level.item = index + 1;
+    } else if (
+      text === 'WITH' && (before === '(' || level.clause === '' || level.clause === 'INTO') &&
+      (at(index + 1) === 'RECURSIVE' || isQuery(index + 1))
+    ) {
+      level.clause = text;
+    } else if (COMPOUND.has(text) && !/^(?:SELECT|VALUES|ALL)$/.test(at(index + 1))) {
+      // A name. Turso does not reserve these words.
+      return;
     } else if (AFTER_LIST.has(text) && !(text === 'FROM' && before === 'DISTINCT')) {
       if (!level.own) {
         if (!EXPRESSIONS.has(text)) level.clause = '';
@@ -196,21 +213,27 @@ export function quotedNames(
       }
       if (level.clause === 'SELECT') endItem(index);
       level.clause = text;
-      if (text === 'UNION' || text === 'EXCEPT' || text === 'INTERSECT') level.compound = true;
+      if (COMPOUND.has(text)) level.compound = true;
       // Sorts the whole result, which has no columns of its own.
       if (text === 'ORDER' && level.compound) start(new Scope(level.outputs));
       if (text !== 'FROM') return;
       if (before === 'DELETE') target = columns(index + 1, true);
       level.scope.add(columns(index + 1, true));
     } else if (text === 'JOIN') {
+      if (level.clause === 'ON') level.clause = 'FROM';
       level.scope.add(NONE);
+    } else if (level.clause === 'FROM' && (text === 'ON' || text === 'USING')) {
+      level.clause = 'ON';
     } else if (levels.length > 1) {
       if (text === 'VALUES') level.clause = text;
     } else if (text === 'INTO' || (text === 'UPDATE' && before !== 'DO')) {
       level.clause = text;
       target = columns(index + 1, false);
       if (text === 'UPDATE') level.scope.add(target);
-    } else if (text === 'RETURNING' || (text === 'CONFLICT' && before === 'ON')) {
+    } else if (
+      // `JOIN … ON conflict` reads a column.
+      text === 'RETURNING' || (text === 'CONFLICT' && before === 'ON' && level.clause !== 'ON')
+    ) {
       start(new Scope().add(target));
       level.clause = text;
     } else if (text === 'SET' || text === 'VALUES') {
@@ -245,8 +268,10 @@ export function quotedNames(
     const [before, after] = [at(index - 1), at(index + 1)];
     const { clause } = level;
     if (
-      before === '.' || after === '.' || before === 'VIEW' || clause === 'COLUMNS' ||
-      isQuery(index) ||
+      before === '.' || after === '.' ||
+      (clause === 'COLUMNS' && (before === '(' || before === ',')) ||
+      (clause === '' && levels.length === 1 && before === 'VIEW') ||
+      (clause === 'WITH' && /^(?:WITH|RECURSIVE|,)$/.test(before) && startsQuery(index)) ||
       (clause === 'SET' && after === '=' && (before === 'SET' || before === ',')) ||
       (ALIASES.has(clause) && (isTable(index) || isAlias(index)))
     ) shown.add(index);
@@ -264,8 +289,10 @@ export function quotedNames(
     if (kind === 'word') word(source, i);
     else if (kind === 'either') quoted(i);
     else if (source === ',' && level.clause === 'SELECT') endItem(i);
-    else if (source === ',' && level.clause === 'FROM') level.scope.add(NONE);
-    else if (source === '(') enter(i);
+    else if (source === ',' && (level.clause === 'FROM' || level.clause === 'ON')) {
+      level.clause = 'FROM';
+      level.scope.add(NONE);
+    } else if (source === '(') enter(i);
     else if (source === ')') {
       if (levels.length === 1) return new Set();
       leave(i);

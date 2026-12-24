@@ -101,7 +101,7 @@ An observer failure leaves the database outcome unchanged.
 
 | Symbol | Purpose |
 | --- | --- |
-| `developmentTelemetry`, `DevelopmentTelemetryOptions`, `ObservedSpace` | Record a span for each query in development. The tables in `spaces` name the spans. Outside development it returns `undefined`. |
+| `developmentTelemetry`, `DevelopmentTelemetryOptions`, `ObservedSpace`, `SpaceDialect` | Record a span for each query in development. The tables in `spaces` name the spans. Outside development it returns `undefined`. |
 | `instrument`, `DbTelemetryOptions`, `DbInstrumentation` | Register a tracer, meter, operations and an optional log callback for a target. |
 | `DbOperation`, `DbQueryScope` | Choose a registered operation and capture the parent context, row security state and transaction depth. |
 | `InstrumentedConnection` | Install one plugin per physical connection. Wrap the awaited query with `run` during an exclusive checkout. |
@@ -139,8 +139,9 @@ background processors in a local run. `isDevelopmentRun` in
 returns the result.
 
 SQLite and Turso read a double-quoted word as a string when no name fits. The text keeps the
-word as a table, an alias, a name behind its table, or a column of the one table that its query
-reads. `developmentTelemetry` takes the columns from `spaces`.
+word where only a name can stand, such as a table, an alias or a column behind its table. In an
+expression it keeps the columns of the table when the query reads only one.
+`developmentTelemetry` takes the columns from `spaces`.
 
 Set `queryText: false` to leave the statement out in development. `developmentTelemetry` and
 `instrument` both have the option.

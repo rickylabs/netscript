@@ -106,6 +106,10 @@ Deno.test('a project keeps working when its engine module has no telemetry to ex
       'export { postgres };\n',
       '// developmentTelemetry is not here.\nexport { postgres };\n',
       "import { developmentTelemetry } from './own.ts';\nexport { postgres };\n",
+      '// export function developmentTelemetry() {}\nexport { postgres };\n',
+      '/* export const developmentTelemetry = 1; */\nexport { postgres };\n',
+      'export { postgres /* developmentTelemetry */ };\n',
+      "export { developmentTelemetry as other, postgres } from './own.ts';\n",
     ]
   ) {
     const registry = await registryOf(postgres, sqlite);

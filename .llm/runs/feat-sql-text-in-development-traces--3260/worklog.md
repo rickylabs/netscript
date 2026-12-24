@@ -39,22 +39,27 @@ engine.
 | PostgreSQL 18, `standard_conforming_strings` on and off | 761,691 | 185,024 | 18,251 | 0 |
 | MySQL 8.4, four SQL modes | 1,370,763 | 191,901 | 12,526 | 0 |
 | SQL Server 2022, `QUOTED_IDENTIFIER` on and off | 825,660 | 83,725 | 4,844 | 0 |
-| `node:sqlite` | 2,433,503 | 740,880 | 32,239 | 0 |
-| Turso | 1,177,164 | 350,750 | 24,480 | 0 |
+| `node:sqlite` | 6,574,485 | 2,002,931 | 86,737 | 0 |
+| Turso | 3,700,822 | 1,101,581 | 76,250 | 0 |
+
+The last two rows are from the code after the second review. For the other three engines that code gives the
+same text as the reviewed one, or none, in 3,060,000 random statements.
 
 ## Double-quoted words in SQLite and Turso
 
 Random queries over two tables and a view: joins, inner queries, `with`, compound queries, `insert`,
-`update`, `delete`, `on conflict` and `returning`. Each word that stays in the text goes back to the
+`update`, `delete`, `on conflict` and `returning`. Columns and aliases also have the names of keywords,
+such as `materialized`, `conflict` or, in Turso, `union`. Each word that stays in the text goes back to the
 engine in backticks, which never hold a string. The engine refuses the statement when such a word is no
 name.
 
 | Engine | Accepted | With a word read as a string | Words kept | Wrong |
 | --- | --- | --- | --- | --- |
-| `node:sqlite` with `enableDoubleQuotedStringLiterals` | 158,202 | 108,902 | 647,956 | 0 |
-| Turso | 11,163 | 7,655 | 41,485 | 0 |
+| `node:sqlite` with `enableDoubleQuotedStringLiterals` | 436,341 | 282,763 | 1,617,690 | 0 |
+| Turso | 19,665 | 12,843 | 63,794 | 0 |
 
-The code before the first review fails this check in 11,945 of 19,220 statements. Turso's engine
+The code before the first review fails this check in 11,945 of 19,220 statements, the code
+before the second review in 582 of 83,315. Turso's engine
 stops with a panic on some of the generated queries, so its runs are short. A smaller form of the check
 is in `statement_test.ts`.
 
@@ -81,3 +86,17 @@ Reviewed head: `aeeabe1fa`. Verdict: FAIL, with two blockers, five important and
 | 11, 12, 13, 14 | No change. The review calls them safe or no bug. |
 
 13 of the new or changed tests fail on the reviewed code.
+
+## Second review
+
+Reviewed head: `2e321fbd3`. Verdict: FAIL, with one blocker and four minor points.
+
+| Point | Answer |
+| --- | --- |
+| 1: `select "value" as materialized` keeps the value | Fixed. A query after `with` needs its whole form and its place. The same goes for each other keyword that SQLite or Turso also accepts as a name. |
+| 2: exports in comments or under another name | Fixed. |
+| 3: a second `SET` on an error span | Fixed. A command has one `SET`, and none after `SELECT` or `VALUES`. |
+| 4: documentation | Corrected. |
+| 5: safe question marks | No change. The review calls them safe, and no statement of Drizzle has them. |
+
+The new cases fail on the reviewed code.

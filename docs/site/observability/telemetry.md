@@ -79,7 +79,7 @@ framework emits from what is a scaffold stub.
 | --- | --- |
 | Structured logging | `@netscript/logger` gives every service and plugin a level-aware structured logger. Declare it in `netscript.config.ts` (`logging: { level: 'info', format: 'text' }`); output is text or JSON and filterable in the dashboard. |
 | Traces | Service request paths propagate W3C trace context, and the worker runtime traces the job lifecycle (see the next section). |
-| Database statements | In development each database span has its statement in `db.query.text`. Values appear as placeholders or `?`. See [Query telemetry and tracing](/data-persistence/database/#query-telemetry-and-tracing). |
+| Database statements | In development a database span has its statement in `db.query.text`. Values appear as placeholders or `?`. `queryText: false` leaves the statement out. See [Query telemetry and tracing](/data-persistence/database/#query-telemetry-and-tracing). |
 | OTLP export and dashboard | The generated AppHost configures an OTLP endpoint and the Aspire dashboard, so traces, metrics and logs from every resource land in one place with no collector to deploy. |
 | Browser console logs | Generated app resources call `withBrowserLogs()` (the AppHost pins `Aspire.Hosting.Browsers`). A Fresh/Vite app's browser console output, including a client-side `TypeError` an island throws, appears in that resource's **Console logs** in the dashboard, correlated with the server-side spans of the same request. |
 
