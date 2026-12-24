@@ -126,14 +126,14 @@ Deno.test('an answer ends with its signal, with a write, and with a failure', as
 
     // A write changes what a page says, so an answer from before it is old.
     assert.equal(await ask('#region'),'5:?read');
-    await page.locator('#form button').click();
+    await click('#form button');
     await content('saved');
     await click('#region');
     await content('6:?read');
 
     // So is an answer that came while the write was running.
-    await page.evaluate(()=>{document.querySelector('#form').action='/?wait=400'});
-    await page.locator('#form button').click();
+    await page.evaluate(()=>{document.querySelector('#form').action='/?wait=1200'});
+    await click('#form button');
     await page.waitForFunction(()=>document.querySelector('#form').dataset.freshState==='pending');
     assert.equal(await ask('#a'),'7:?a');
     await content('saved');
@@ -142,7 +142,7 @@ Deno.test('an answer ends with its signal, with a write, and with a failure', as
 
     // The server may have stored a write long before its reply is here.
     assert.equal(await ask('#region'),'9:?read');
-    await page.locator('#form button').click();
+    await click('#form button');
     await page.waitForFunction(()=>document.querySelector('#form').dataset.freshState==='pending');
     await click('#region');
     await content('10:?read');
