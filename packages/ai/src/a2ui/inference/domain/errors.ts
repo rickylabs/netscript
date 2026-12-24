@@ -5,6 +5,7 @@
  */
 
 import type { AgentToRendererMessage } from '../../domain/messages.ts';
+import { looksLikeSecret } from '../../domain/security.ts';
 
 /** What failed: the notation, a value against its schema, or the choice of a catalog. */
 export type A2uiInferenceErrorCategory = 'parse' | 'validation' | 'catalog';
@@ -37,10 +38,18 @@ export interface A2uiInferenceErrorDetails {
   readonly cause?: unknown;
 }
 
+/** Replaces a text that holds a secret. The code and the position still say what is wrong. */
+function withoutSecret(message: string): string {
+  // A tag such as `<ui-text>` would otherwise hide the start of its name from the pattern.
+  return looksLikeSecret(message.replace(/<\/?(?:ui-)?/g, ' '))
+    ? 'The block is not valid. The details hold a text that looks like a secret.'
+    : message;
+}
+
 /** Fills the private field behind {@link A2uiInferenceError.partialResults}. */
 let assignPartialResults: (
   error: A2uiInferenceError,
-  parts: readonly A2uiInferencePartialPart[],
+  read: () => readonly A2uiInferencePartialPart[],
 ) => void;
 
 /**
@@ -60,11 +69,11 @@ export class A2uiInferenceError extends Error {
   readonly column?: number;
   /** Whether the source ended before the block did. */
   readonly truncated: boolean;
-  #partialResults: readonly A2uiInferencePartialPart[];
+  #readPartialResults: () => readonly A2uiInferencePartialPart[];
 
   static {
-    assignPartialResults = (error, parts) => {
-      error.#partialResults = parts;
+    assignPartialResults = (error, read) => {
+      error.#readPartialResults = read;
     };
   }
 
@@ -74,19 +83,23 @@ export class A2uiInferenceError extends Error {
     message: string,
     details: A2uiInferenceErrorDetails,
   ) {
-    super(message, details.cause === undefined ? undefined : { cause: details.cause });
+    super(
+      withoutSecret(message),
+      details.cause === undefined ? undefined : { cause: details.cause },
+    );
     this.name = 'A2uiInferenceError';
     this.category = category;
     this.code = details.code;
     if (details.line !== undefined) this.line = details.line;
     if (details.column !== undefined) this.column = details.column;
     this.truncated = details.truncated ?? false;
-    this.#partialResults = details.partialResults ?? [];
+    const { partialResults = [] } = details;
+    this.#readPartialResults = () => partialResults;
   }
 
   /** The parts that the stream emitted before the error. Empty when no stream was involved. */
   get partialResults(): readonly A2uiInferencePartialPart[] {
-    return this.#partialResults;
+    return this.#readPartialResults();
   }
 }
 
@@ -119,12 +132,16 @@ export const createInferenceError: A2uiInferenceErrorFactory = (category, messag
 /**
  * Records what a stream emitted before an error. The object, and with it the class, stays the same.
  *
+ * The error reads the first parts of a history that only grows. A copy for each error would cost
+ * quadratic memory in a response with many rejected blocks.
+ *
  * @internal
  */
 export function withPartialResults<E extends A2uiInferenceError>(
   error: E,
-  parts: readonly A2uiInferencePartialPart[],
+  history: readonly A2uiInferencePartialPart[],
 ): E {
-  assignPartialResults(error, parts);
+  const { length } = history;
+  assignPartialResults(error, () => history.slice(0, length));
   return error;
 }

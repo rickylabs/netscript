@@ -5,7 +5,7 @@
  */
 
 import { type CatalogLookup, createCatalogLookup } from '../../application/catalog-values.ts';
-import { isRecord } from '../../domain/schema-primitives.ts';
+import { isRecord } from '../../domain/schema/guards.ts';
 import type {
   A2uiCatalogDefinition,
   A2uiComponentSchema,

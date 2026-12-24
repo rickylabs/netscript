@@ -26,7 +26,7 @@ import type {
   ErrorMessage,
   RendererFunctionResponseMessage,
 } from '../domain/messages.ts';
-import { isRecord } from '../domain/schema-primitives.ts';
+import { isRecord } from '../domain/schema/guards.ts';
 import { assertNoUnredactedSecrets, type OriginCheckedLinkPolicy } from '../domain/security.ts';
 import {
   A2UI_PROTOCOL_VERSION,
@@ -35,6 +35,7 @@ import {
   type A2uiFunctionResponse,
 } from '../domain/types.ts';
 import { checkSafeData } from './catalog-check.ts';
+import { safeName } from './safe-text.ts';
 import {
   type A2uiCatalogFunctionHandler,
   evaluateSurfaceDynamicValue,
@@ -211,7 +212,7 @@ export function createA2uiSurfaceStore(options: A2uiSurfaceStoreOptions = {}): A
             makeSurfaceError(
               'DUPLICATE_SURFACE',
               surfaceId,
-              `Surface "${surfaceId}" already exists; delete it before re-creating.`,
+              `Surface "${safeName(surfaceId)}" already exists; delete it before re-creating.`,
             ),
           ],
         };
@@ -223,7 +224,7 @@ export function createA2uiSurfaceStore(options: A2uiSurfaceStoreOptions = {}): A
             makeSurfaceError(
               'UNKNOWN_CATALOG',
               surfaceId,
-              `Surface "${surfaceId}" references unregistered catalog "${catalogId}".`,
+              `Surface "${safeName(surfaceId)}" references an unregistered catalog.`,
             ),
           ],
         };
@@ -292,7 +293,11 @@ export function createA2uiSurfaceStore(options: A2uiSurfaceStoreOptions = {}): A
         return {
           ok: false,
           errors: [
-            makeSurfaceError('UNKNOWN_SURFACE', surfaceId, `Surface "${surfaceId}" not found.`),
+            makeSurfaceError(
+              'UNKNOWN_SURFACE',
+              surfaceId,
+              `Surface "${safeName(surfaceId)}" not found.`,
+            ),
           ],
         };
       }
@@ -320,7 +325,11 @@ export function createA2uiSurfaceStore(options: A2uiSurfaceStoreOptions = {}): A
         return {
           ok: false,
           errors: [
-            makeSurfaceError('UNKNOWN_SURFACE', surfaceId, `Surface "${surfaceId}" not found.`),
+            makeSurfaceError(
+              'UNKNOWN_SURFACE',
+              surfaceId,
+              `Surface "${safeName(surfaceId)}" not found.`,
+            ),
           ],
         };
       }
@@ -353,7 +362,11 @@ export function createA2uiSurfaceStore(options: A2uiSurfaceStoreOptions = {}): A
         return {
           ok: false,
           errors: [
-            makeSurfaceError('UNKNOWN_SURFACE', surfaceId, `Surface "${surfaceId}" not found.`),
+            makeSurfaceError(
+              'UNKNOWN_SURFACE',
+              surfaceId,
+              `Surface "${safeName(surfaceId)}" not found.`,
+            ),
           ],
         };
       }

@@ -6,7 +6,7 @@
 
 import { BASIC_CATALOG_DEFINITION } from '../../domain/basic-catalog.ts';
 import type { AgentToRendererMessage, CallRendererFunctionMessage } from '../../domain/messages.ts';
-import { isRecord } from '../../domain/schema-primitives.ts';
+import { isRecord } from '../../domain/schema/guards.ts';
 import type { A2uiCatalogDefinition, A2uiComponentNode } from '../../domain/types.ts';
 import { invalid, unrepresentable } from '../domain/errors.ts';
 import { CALL_TAG, DELETE_TAG, TAG_PREFIX, toCamel, toKebab } from '../domain/names.ts';

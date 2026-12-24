@@ -64,7 +64,7 @@ function resolveEntry<Schema>(
   };
   if (explicitCatalogId !== undefined) {
     const catalog = index.byId.get(explicitCatalogId);
-    if (!catalog) throw new ExpressCatalogError(`Unknown catalogId "${explicitCatalogId}".`);
+    if (!catalog) throw new ExpressCatalogError('The "catalogId" names no active catalog.');
     return entryOf(catalog);
   }
   const active = entryOf(index.byId.get(activeCatalogId));

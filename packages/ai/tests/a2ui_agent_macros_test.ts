@@ -366,7 +366,8 @@ Deno.test('stop ends a macro that ignores its signal', async () => {
     },
   });
   const provider = createFakeChatModelProvider('test', [[
-    { type: 'text', delta: '<a2ui>surface("s")\nroot = Slow("x")</a2ui>' },
+    { type: 'text', delta: '<a2ui>surface("s")\n' },
+    { type: 'text', delta: 'root = Slow("x")</a2ui> Done.' },
   ]]);
   const surfaces = createA2uiSurfaceStore();
   const loop = withA2uiOutput(createAgentLoop({ modelProvider: provider }), {
@@ -382,7 +383,11 @@ Deno.test('stop ends a macro that ignores its signal', async () => {
   const chunks = Array.fromAsync(loop.run(INPUT));
   await started.promise;
   loop.stop();
-  assertEquals(await chunks, [{ type: 'done' }]);
+  // The block has no end, because nothing of it was accepted.
+  assertEquals(await chunks, [
+    { type: 'a2ui-stream-status', status: 'streaming', isFinal: false },
+    { type: 'done' },
+  ]);
   assertEquals(loop.state, 'aborted');
   assertEquals(surfaces.listSurfaces(), []);
 });

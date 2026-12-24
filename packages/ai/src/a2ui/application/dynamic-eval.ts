@@ -12,7 +12,7 @@ import type {
 } from '../domain/basic-functions.ts';
 import { type A2uiDataScope, resolveJsonPointer } from '../domain/json-pointer.ts';
 import type { ErrorMessage } from '../domain/messages.ts';
-import { isRecord } from '../domain/schema-primitives.ts';
+import { isRecord } from '../domain/schema/guards.ts';
 import {
   A2UI_BASIC_CATALOG_ID,
   A2UI_PROTOCOL_VERSION,

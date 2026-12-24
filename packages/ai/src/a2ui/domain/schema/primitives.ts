@@ -14,7 +14,8 @@ import {
   type A2uiFunctionCall,
   type A2uiFunctionResponse,
   isValidUax31Identifier,
-} from './types.ts';
+} from '../types.ts';
+import { isNonEmptyString, isPrototypeKey, isRecord } from './guards.ts';
 
 /** Validation issue matching `StandardSchemaV1.Issue`. */
 export interface A2uiValidationIssue {
@@ -26,8 +27,6 @@ export interface A2uiValidationIssue {
 
 const FUNCTION_RESPONSE_KEYS = new Set(['functionCallId', 'value', 'error']);
 const FUNCTION_ERROR_KEYS = new Set(['code', 'message']);
-const FORBIDDEN_OBJECT_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
-
 function pushIssue(
   issues: A2uiValidationIssue[],
   path: readonly (string | number)[],
@@ -36,14 +35,20 @@ function pushIssue(
   issues.push({ message, path });
 }
 
-/** Type guard for non-array plain object records. */
-export function isRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value);
-}
-
-/** Type guard for non-empty strings. */
-export function isNonEmptyString(value: unknown): value is string {
-  return typeof value === 'string' && value.length > 0;
+/** Checks the ID of a surface and adds an issue when it is missing or a prototype key. */
+export function checkSurfaceId(
+  value: unknown,
+  basePath: readonly (string | number)[],
+  issues: A2uiValidationIssue[],
+): value is string {
+  const name = [...basePath, 'surfaceId'];
+  if (!isNonEmptyString(value)) {
+    pushIssue(issues, name, `"${name.join('.')}" must be a non-empty string.`);
+    return false;
+  }
+  if (!isPrototypeKey(value)) return true;
+  pushIssue(issues, name, `"${name.join('.')}" must not be a prototype key.`);
+  return false;
 }
 
 /** Recursively reject forbidden prototype keys (`__proto__`, `constructor`, `prototype`). */
@@ -64,7 +69,7 @@ export function checkNoForbiddenKeysDeep(
   }
   const record = value as Record<string, unknown>;
   for (const key of Object.getOwnPropertyNames(record)) {
-    if (FORBIDDEN_OBJECT_KEYS.has(key)) {
+    if (isPrototypeKey(key)) {
       issues.push({ message: `Forbidden prototype key "${key}".`, path: [...basePath, key] });
     } else {
       checkNoForbiddenKeysDeep(record[key], [...basePath, key], issues, seen);
@@ -80,10 +85,10 @@ export function checkAllowedKeys(
   issues: A2uiValidationIssue[],
 ): void {
   for (const key of Object.keys(record)) {
-    if (FORBIDDEN_OBJECT_KEYS.has(key)) {
+    if (isPrototypeKey(key)) {
       issues.push({ message: `Forbidden prototype key "${key}".`, path: [...basePath, key] });
     } else if (!allowed.has(key)) {
-      issues.push({ message: `Unexpected property "${key}".`, path: [...basePath, key] });
+      issues.push({ message: 'Unexpected property.', path: [...basePath, key] });
     }
   }
 }
@@ -95,16 +100,16 @@ export function validateExtensionKeys(
   issues: A2uiValidationIssue[],
 ): void {
   for (const key of Object.keys(record)) {
-    if (FORBIDDEN_OBJECT_KEYS.has(key)) {
+    if (isPrototypeKey(key)) {
       issues.push({ message: `Forbidden prototype key "${key}".`, path: [...basePath, key] });
     } else if (!isValidUax31Identifier(key)) {
       issues.push({
-        message: `Extension key "${key}" must be a valid UAX 31 identifier.`,
+        message: 'Extension key must be a valid UAX 31 identifier.',
         path: [...basePath, key],
       });
     } else if (key.startsWith(A2UI_RESERVED_EXTENSION_PREFIX)) {
       issues.push({
-        message: `Extension key "${key}" uses reserved "${A2UI_RESERVED_EXTENSION_PREFIX}" prefix.`,
+        message: `Extension key uses reserved "${A2UI_RESERVED_EXTENSION_PREFIX}" prefix.`,
         path: [...basePath, key],
       });
     }
@@ -131,7 +136,7 @@ export function parseFunctionCall(
       : isValidUax31Identifier(fnName))
   ) {
     issues.push({
-      message: `Invalid function identifier "${fnName}".`,
+      message: 'Invalid function identifier.',
       path: [...basePath, '@call'],
     });
   }
@@ -232,10 +237,10 @@ export function parseComponentsList(
     }
     const id = item.id;
     const comp = item.component;
-    if (!isNonEmptyString(id) || !isValidUax31Identifier(id)) {
+    if (!isNonEmptyString(id) || !isValidUax31Identifier(id) || isPrototypeKey(id)) {
       pushIssue(issues, [...itemPath, 'id'], 'Component "id" must be a valid UAX 31 identifier.');
     } else if (seenIds.has(id)) {
-      pushIssue(issues, [...itemPath, 'id'], `Duplicate component id "${id}" in single message.`);
+      pushIssue(issues, [...itemPath, 'id'], 'Duplicate component id in single message.');
     } else {
       seenIds.add(id);
     }
@@ -253,7 +258,7 @@ export function parseComponentsList(
       parseMetadata(item['@metadata'], [...itemPath, '@metadata'], issues);
     }
     for (const key of Object.keys(item)) {
-      if (FORBIDDEN_OBJECT_KEYS.has(key)) {
+      if (isPrototypeKey(key)) {
         pushIssue(issues, [...itemPath, key], `Forbidden prototype key "${key}".`);
       }
     }
@@ -276,7 +281,7 @@ export function parseMetadata(
   }
   for (const key of Object.keys(value)) {
     if (key !== 'extensions') {
-      issues.push({ message: `Unexpected metadata key "${key}".`, path: [...basePath, key] });
+      issues.push({ message: 'Unexpected metadata key.', path: [...basePath, key] });
     }
   }
   if (value.extensions !== undefined) {

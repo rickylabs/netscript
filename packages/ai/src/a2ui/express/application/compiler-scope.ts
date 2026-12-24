@@ -5,7 +5,7 @@
  */
 
 import { checkDeclaredValue } from '../../application/catalog-values.ts';
-import { isRecord } from '../../domain/schema-primitives.ts';
+import { isRecord } from '../../domain/schema/guards.ts';
 import { type A2uiComponentNode, isValidUax31Identifier } from '../../domain/types.ts';
 import type {
   ExpressAssignmentNode,
@@ -215,7 +215,7 @@ export class ExpressScope {
 
   #reserveId(id: string, span: ExpressSpan): void {
     if (!isValidUax31Identifier(id)) {
-      throw new ExpressValidationError(`Component identifier "${id}" is not a valid UAX 31 name.`, {
+      throw new ExpressValidationError('The "id" of a component is not a valid UAX 31 name.', {
         code: 'A2UI_EXPRESS_INVALID_ID',
         ...span,
       });
@@ -326,7 +326,7 @@ export class ExpressScope {
       node['@checks'] = checks.map((check) => lowerCheckRule(check, node.value, this.#context));
     }
     for (const name of schema.requiredProps ?? []) {
-      if (node[name] === undefined) {
+      if (!Object.hasOwn(node, name) || node[name] === undefined) {
         throw new ExpressValidationError(
           `Component "${call.callee}" (${id}) is missing required property "${name}".`,
           { code: 'A2UI_EXPRESS_MISSING_REQUIRED_PROP', ...call.span },

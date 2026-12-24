@@ -103,7 +103,7 @@ export function readEscapedExpressString(
         case 'u': {
           const hex = source.slice(cursor.pos, cursor.pos + 4);
           if (!HEX4_RE.test(hex)) {
-            throw new ParseError(`Invalid Unicode escape "\\u${hex}".`, {
+            throw new ParseError('Invalid Unicode escape. "\\u" needs four hexadecimal digits.', {
               code: 'A2UI_EXPRESS_INVALID_ESCAPE',
               line: cursor.line,
               column: cursor.col,

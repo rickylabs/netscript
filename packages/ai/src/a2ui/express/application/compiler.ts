@@ -5,6 +5,7 @@
  */
 
 import { findCatalogViolation } from '../../application/catalog-check.ts';
+import { describeIssue } from '../../application/safe-text.ts';
 import { parseAgentToRendererMessage } from '../../domain/agent-message-schema.ts';
 import { BASIC_CATALOG_DEFINITION } from '../../domain/basic-catalog.ts';
 import type { AgentToRendererMessage } from '../../domain/messages.ts';
@@ -112,9 +113,7 @@ export function compileExpress(
     const parsed = parseAgentToRendererMessage(message);
     if (!parsed.ok) {
       throw new ExpressValidationError(
-        `Compiled A2UI message failed v1.0 wire validation: ${
-          parsed.issues[0]?.message ?? 'unknown error'
-        }`,
+        `Compiled A2UI message failed v1.0 wire validation: ${describeIssue(parsed.issues)}`,
         { code: 'A2UI_EXPRESS_WIRE_VALIDATION_FAILED' },
       );
     }

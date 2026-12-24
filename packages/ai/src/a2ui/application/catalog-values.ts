@@ -5,12 +5,13 @@
  */
 
 import { parseJsonPointer } from '../domain/json-pointer.ts';
-import { isRecord } from '../domain/schema-primitives.ts';
+import { isRecord } from '../domain/schema/guards.ts';
 import {
   type A2uiCatalogDefinition,
   type A2uiFunctionSchema,
   isA2uiCallerAllowed,
 } from '../domain/types.ts';
+import { safeName } from './safe-text.ts';
 
 /** Stable code of a {@link Violation}. */
 export type ViolationCode =
@@ -27,6 +28,7 @@ export type ViolationCode =
   | 'A2UI_INVALID_ACTION'
   | 'A2UI_INVALID_CHECK'
   | 'A2UI_CALLER_NOT_ALLOWED'
+  | 'A2UI_TOO_DEEP'
   | 'A2UI_USER_ACTIVATION_REQUIRED'
   | 'A2UI_SECRET';
 
@@ -86,6 +88,7 @@ export function defaultCheckMessage(name: string): string {
 
 const CALL_KEYS = new Set(['@call', 'catalogId', 'args']);
 const EVENT_KEYS = new Set(['name', 'userMessage', 'context']);
+const TEMPLATE_KEYS = new Set(['componentId', 'path']);
 const CHECK_KEYS = new Set(['condition', 'message']);
 
 /** Matches a key that the protocol keeps for itself: one leading `@`. A double `@@` is escaped. */
@@ -152,7 +155,7 @@ export function checkFunctionCall(
   place: string,
 ): Violation | undefined {
   const name = call['@call'];
-  const at = `${place.replace(/,$/, '')}, function "${name}",`;
+  const at = `${place.replace(/,$/, '')}, function "${safeName(name)}",`;
   if (!hasOnlyKeys(call, CALL_KEYS)) {
     return violation('A2UI_UNKNOWN_ARGUMENT', at, 'has a key that a call does not allow');
   }
@@ -190,7 +193,11 @@ export function checkFunctionCall(
   }
   for (const [key, value] of Object.entries(args)) {
     if (allowed && !allowed.has(key)) {
-      return violation('A2UI_UNKNOWN_ARGUMENT', `${at} argument "${key}"`, 'is not declared');
+      return violation(
+        'A2UI_UNKNOWN_ARGUMENT',
+        `${at} argument "${safeName(key)}"`,
+        'is not declared',
+      );
     }
     if (Object.hasOwn(types, key) && !isDynamic(value) && !matchesType(value, types[key])) {
       return violation(
@@ -254,6 +261,7 @@ export function checkDeclaredValue(
 ): Violation | undefined {
   if (schema.kind === 'action') return checkActionValue(value, scope, place);
   if (schema.kind === 'checks') return checkCheckRules(value, scope, place);
+  if (schema.kind === 'childList') return checkChildList(value, place);
   return checkPropertyValue(value, schema, scope, place);
 }
 
@@ -274,9 +282,6 @@ function checkPropertyValue(
   if (!matchesType(value, schema.type)) {
     return violation('A2UI_INVALID_VALUE', place, `is not of the type ${String(schema.type)}`);
   }
-  if (schema.kind === 'childList' && isRecord(value) && typeof value.path === 'string') {
-    return checkPath(value.path, place);
-  }
   const itemProperties = isRecord(schema.itemProperties) ? schema.itemProperties : undefined;
   if (itemProperties && Array.isArray(value)) {
     return checkItems(value, itemProperties, scope, place);
@@ -284,6 +289,17 @@ function checkPropertyValue(
   return schema.allowBinding === false && holdsDynamic(value)
     ? violation('A2UI_FORBIDDEN_BINDING', place, 'takes a literal value, not a binding or a call')
     : checkDynamicContent(value, scope, place, schema.type === 'object');
+}
+
+/** Checks a child list: the IDs of components, or a template with the path of its items. */
+export function checkChildList(value: unknown, place: string): Violation | undefined {
+  if (Array.isArray(value) && value.every((id) => typeof id === 'string')) return undefined;
+  const isTemplate = isRecord(value) && hasOnlyKeys(value, TEMPLATE_KEYS) &&
+    typeof value.componentId === 'string' && typeof value.path === 'string';
+  if (isTemplate) return checkPath(value.path as string, place);
+  return holdsDynamic(value)
+    ? violation('A2UI_FORBIDDEN_BINDING', place, 'takes components, not a binding or a call')
+    : violation('A2UI_INVALID_VALUE', place, 'needs a list of component IDs or a template');
 }
 
 function holdsDynamic(value: unknown): boolean {
@@ -302,7 +318,7 @@ function checkItems(
       return violation('A2UI_INVALID_VALUE', place, 'has an item that is not a map');
     }
     for (const [key, value] of Object.entries(item)) {
-      const at = `${place.replace(/,$/, '')}, item property "${key}",`;
+      const at = `${place.replace(/,$/, '')}, item property "${safeName(key)}",`;
       const schema = Object.hasOwn(properties, key) ? properties[key] : undefined;
       if (!isRecord(schema)) return violation('A2UI_UNKNOWN_PROPERTY', at, 'is not declared');
       const found = checkDeclaredValue(value, schema, scope, at);

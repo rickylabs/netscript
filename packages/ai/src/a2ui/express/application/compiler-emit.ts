@@ -6,7 +6,7 @@
 
 import { applyDataModelUpdate } from '../../domain/json-pointer.ts';
 import type { AgentToRendererMessage } from '../../domain/messages.ts';
-import { isRecord } from '../../domain/schema-primitives.ts';
+import { isRecord } from '../../domain/schema/guards.ts';
 import { A2UI_PROTOCOL_VERSION } from '../../domain/types.ts';
 import type { ExpressCallArgNode, ExpressCallNode } from '../domain/ast.ts';
 import { ExpressCatalogError, ExpressValidationError, ParseError } from '../domain/errors.ts';
@@ -67,7 +67,7 @@ export function readSurfaceHeader(
   const catalogId = read('catalogId', 'string') as string | undefined;
   if (catalogId !== undefined && !index.byId.has(catalogId)) {
     throw new ExpressCatalogError(
-      `Unknown surface catalogId "${catalogId}".`,
+      'The "catalogId" of the surface names no active catalog.',
       args.get('catalogId')!.span,
     );
   }

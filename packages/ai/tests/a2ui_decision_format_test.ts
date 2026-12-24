@@ -243,6 +243,24 @@ Deno.test('messages of a screen can be written as a block again', () => {
   assertEquals(format.compile(format.decompile!(first)), first);
   const foreign = [{ version: '1.0' as const, createSurface: { surfaceId: 'x' } }];
   assertEquals(codeOf(() => format.decompile!(foreign)), 'UNREPRESENTABLE');
+  // A block that says the same does not exist, so none is written.
+  for (
+    const change of [
+      { path: 'eta', value: 'Friday' },
+      { path: '/eta', value: 5 },
+      { path: '/eta', value: undefined },
+      { path: '/eta/day', value: 'Friday' },
+      { path: '/number', value: null },
+      { value: { number: '2' } },
+    ]
+  ) {
+    const update = { version: '1.0' as const, updateDataModel: { surfaceId: 'a', ...change } };
+    assertEquals(
+      codeOf(() => format.decompile!([...first, update])),
+      'UNREPRESENTABLE',
+      JSON.stringify(change),
+    );
+  }
 });
 
 Deno.test('the prompt lists the screens and no catalog', () => {

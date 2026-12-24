@@ -217,10 +217,12 @@ holds the screens and the numbers.
   a response in any format, in chunks of any size. It compiles a block when the closing tag arrives,
   tries it on a copy of the surfaces, and then applies all of it or nothing.
 - **Limits:** A block has at most 262,144 characters. A longer one is rejected with
-  `A2UI_BLOCK_TOO_LONG`, and the stream ignores the rest of the response.
+  `A2UI_BLOCK_TOO_LONG`, and the stream ignores the rest of the response. A message and a data model
+  nest at most 100 levels (`A2UI_TOO_DEEP`).
 - **Errors:** A rejected block raises an `A2uiInferenceError` with a `code`, a `category` and, where
-  the format has them, a line and a column. The message names the component and the rule and never
-  repeats a value. With `afterRejectedBlock: "continue"`, the error is a part of the stream.
+  the format has them, a line and a column. The message names the component and the rule. It never
+  repeats a value, and it leaves out a name that reads like a text or a secret. With
+  `afterRejectedBlock: "continue"`, the error is a part of the stream.
 
 `defineA2uiInferenceFormat` adds a format of your own. Its name must not be one of the four built-in
 names. The checks run on what `compile` returns, so a format cannot reach a component or function
@@ -549,6 +551,8 @@ export async function answer(agent: AgentLoop, metadata: Record<string, unknown>
 - **Surfaces:** The steps of one run share a surface store. Pass `surfaces` with the store of the
   conversation when the model may change a surface of an earlier turn. Without it, every run starts
   empty.
+- **Stop:** After a stop, no further block is read. A block or a screen that the surfaces already
+  hold still arrives in full, so the client shows the same state as the server.
 - **Log:** `onRejectedBlock` receives the error of every rejected block. Its `cause` can hold
   private data, so keep it on the server.
 - **Route:** `route` runs before the language model and returns the outcome of a decision router. A

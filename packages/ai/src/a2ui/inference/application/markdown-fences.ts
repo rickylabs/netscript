@@ -19,14 +19,29 @@ export function stripMarkdownFences(raw: string): string {
   return text;
 }
 
+/** Tells whether a response starts with a fence that does not close. */
+export function hasOpenFence(raw: string): boolean {
+  const text = raw.trim();
+  return text.startsWith('```') && !(text.includes('\n') && text.endsWith('```'));
+}
+
 /** A fence that opens before a block and closes after it. */
 type OuterFence = '```' | '`';
 
-const OPENING_TAIL = /(```)[a-zA-Z0-9_-]*\s*$|(`)\s*$/;
-const HELD_TAIL = /`{1,3}[a-zA-Z0-9_-]*\s*(?:<a2ui|<a2u|<a2|<a|<)?$/;
+// A stream holds back text that may belong to a fence. The limits keep that text short, so reading
+// it again with every chunk costs no time. The same limits apply when the text arrives at once.
+const MAX_GAP = 32;
+const OPENING_TAIL = /(```)[a-zA-Z0-9_-]{0,32}\s{0,32}$|(`)\s{0,32}$/;
+const HELD_TAIL = /`{1,3}[a-zA-Z0-9_-]{0,32}\s{0,32}(?:<a2ui|<a2u|<a2|<a|<)?$/;
+const CLOSING_START = /^\s{0,32}`{0,2}$/;
 
 function count(text: string, mark: string): number {
   return text.split(mark).length - 1;
+}
+
+/** Counts the single backticks of the last line. */
+function countInline(text: string): number {
+  return count(text.slice(text.lastIndexOf('\n') + 1).replaceAll('```', ''), '`');
 }
 
 /**
@@ -35,14 +50,18 @@ function count(text: string, mark: string): number {
  */
 export class ProseFences {
   #blockFences = 0;
-  #line = '';
+  /** Single backticks on the current line. */
+  #inline = 0;
   #outer: OuterFence | undefined;
 
   /** Records prose that the stream emits. */
   record(text: string): void {
     this.#blockFences += count(text, '```');
-    const newline = text.lastIndexOf('\n');
-    this.#line = newline === -1 ? this.#line + text : text.slice(newline + 1);
+    this.#inline = this.#inlineAfter(text);
+  }
+
+  #inlineAfter(text: string): number {
+    return countInline(text) + (text.includes('\n') ? 0 : this.#inline);
   }
 
   /** Returns the length of the tail that may still turn out to be a fence around a block. */
@@ -57,11 +76,9 @@ export class ProseFences {
     if (!tail) return text;
     const fence: OuterFence = tail[1] ? '```' : '`';
     const before = text.slice(0, tail.index);
-    const newline = before.lastIndexOf('\n');
-    const line = newline === -1 ? this.#line + before : before.slice(newline + 1);
     const earlier = fence === '```'
       ? this.#blockFences + count(before, '```')
-      : count(line.replaceAll('```', ''), '`');
+      : this.#inlineAfter(before);
     // An odd number of earlier fences means that this one closes something before the block.
     if (earlier % 2 === 1) return text;
     this.#outer = fence;
@@ -70,7 +87,7 @@ export class ProseFences {
 
   /** Tells whether prose after a block is too short to show whether the outer fence closes. */
   awaitsClosingFence(text: string): boolean {
-    return this.#outer !== undefined && /^\s*`{0,2}$/.test(text);
+    return this.#outer !== undefined && CLOSING_START.test(text);
   }
 
   /** Removes the fence that {@link beforeBlock} found, where it closes after the block. */
@@ -79,6 +96,8 @@ export class ProseFences {
     this.#outer = undefined;
     if (fence === undefined) return text;
     const start = text.length - text.trimStart().length;
-    return text.startsWith(fence, start) ? text.slice(start + fence.length) : text;
+    return start <= MAX_GAP && text.startsWith(fence, start)
+      ? text.slice(start + fence.length)
+      : text;
   }
 }

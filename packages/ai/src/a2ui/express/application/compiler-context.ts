@@ -4,7 +4,7 @@
  * @module
  */
 
-import { isRecord } from '../../domain/schema-primitives.ts';
+import { isRecord } from '../../domain/schema/guards.ts';
 import type { ExpressExpressionNode, ExpressSpan } from '../domain/ast.ts';
 import { ExpressValidationError } from '../domain/errors.ts';
 import type { ExpressCatalogIndex } from './compiler-catalog.ts';

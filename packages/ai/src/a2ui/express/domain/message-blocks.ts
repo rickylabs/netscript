@@ -9,7 +9,7 @@ import type {
   CallRendererFunctionMessage,
   CreateSurfaceMessage,
 } from '../../domain/messages.ts';
-import { isRecord } from '../../domain/schema-primitives.ts';
+import { isRecord } from '../../domain/schema/guards.ts';
 import type { A2uiComponentNode } from '../../domain/types.ts';
 import { unrepresentable } from './notation.ts';
 

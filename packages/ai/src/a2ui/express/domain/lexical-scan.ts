@@ -8,6 +8,7 @@
  */
 
 import { A2UI_BLOCK_CLOSE_TAG, type A2uiBlockScanner } from '../../inference/domain/format.ts';
+import { type ExpressToken, tokenizeExpress } from './lexer.ts';
 
 type Mode = 'code' | 'line-comment' | 'block-comment' | 'string' | 'triple' | 'raw' | 'raw-triple';
 
@@ -81,7 +82,9 @@ function readCode(state: ScanState, source: string): number {
   }
   if ('([{'.includes(char)) state.depth++;
   if (')]}'.includes(char)) state.depth--;
-  if (!/\s/.test(char)) state.isOpen = '=,:'.includes(char);
+  if (!/\s/.test(char)) {
+    state.isOpen = '=,:'.includes(char) || (word === 'none' && '-/?@'.includes(char));
+  }
   state.word = word;
   return 1;
 }
@@ -137,10 +140,45 @@ export function createExpressBlockScanner(): A2uiBlockScanner {
   };
 }
 
+/** Lists the names that a program declares. A name with `=` inside brackets is an argument. */
+function declaredNames(tokens: readonly ExpressToken[]): ReadonlySet<string> {
+  const names = new Set<string>();
+  let depth = 0;
+  for (const [index, { kind, value }] of tokens.entries()) {
+    if (kind === 'LPAREN' || kind === 'LBRACKET' || kind === 'LBRACE') depth++;
+    if (kind === 'RPAREN' || kind === 'RBRACKET' || kind === 'RBRACE') depth--;
+    if (depth === 0 && kind === 'IDENTIFIER' && tokens[index + 1]?.kind === 'EQUALS') {
+      names.add(value);
+    }
+  }
+  return names;
+}
+
+/**
+ * Tells whether a source stops at a name that nothing explains.
+ *
+ * `root` alone needs a value, and `root = Text` needs the arguments of `Text`, unless another
+ * statement declares that name.
+ */
+function endsAtOpenName(source: string): boolean {
+  let tokens: readonly ExpressToken[];
+  try {
+    tokens = tokenizeExpress(source).filter(({ kind }) => kind !== 'EOF');
+  } catch {
+    // The compiler reports the mistake with its position.
+    return false;
+  }
+  const last = tokens.at(-1);
+  if (last?.kind === 'SYSTEM_IDENTIFIER') return true;
+  if (last?.kind !== 'IDENTIFIER') return false;
+  return tokens.at(-2)?.kind !== 'EQUALS' || !declaredNames(tokens).has(last.value);
+}
+
 /** Tells whether every string, comment and bracket is closed and the last statement has a value. */
 export function isCompleteExpressSource(source: string): boolean {
   const state = createState();
   while (state.position < source.length) readToken(state, source);
   const isClosed = state.mode === 'code' || state.mode === 'line-comment';
-  return isClosed && state.position === source.length && state.depth <= 0 && !state.isOpen;
+  return isClosed && state.position === source.length && state.depth <= 0 && !state.isOpen &&
+    !endsAtOpenName(source);
 }

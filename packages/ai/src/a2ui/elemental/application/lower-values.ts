@@ -10,6 +10,7 @@ import {
   SYSTEM_FUNCTIONS,
 } from '../../application/catalog-values.ts';
 import type { A2uiFunctionCall } from '../../domain/types.ts';
+import { safeName } from '../../application/safe-text.ts';
 import { invalid, type SourcePosition } from '../domain/errors.ts';
 import type { Expression, ExpressionArgument } from '../domain/expression.ts';
 import {
@@ -94,7 +95,11 @@ function resolveCall(
   const named = args.find((arg) => arg.name === 'catalogId')?.value;
   const catalogId = named?.kind === 'literal' ? named.value : undefined;
   if (named && typeof catalogId !== 'string') {
-    throw invalid('ARGUMENTS', `The "catalogId" of "${name}" has to be a text.`, position);
+    throw invalid(
+      'ARGUMENTS',
+      `The "catalogId" of "${safeName(name)}" has to be a text.`,
+      position,
+    );
   }
   if (typeof catalogId === 'string') assertActiveCatalog(context.catalogs, catalogId, position);
   const entry = findFunction(
@@ -106,7 +111,7 @@ function resolveCall(
   if (!entry) {
     throw invalid(
       'UNKNOWN_FUNCTION',
-      `No active catalog declares the function "${name}".`,
+      `No active catalog declares the function "${safeName(name)}".`,
       position,
     );
   }

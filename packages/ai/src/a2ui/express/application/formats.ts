@@ -5,7 +5,8 @@
  * @module
  */
 
-import { findCatalogViolation } from '../../application/catalog-check.ts';
+import { checkMessageDepth, findCatalogViolation } from '../../application/catalog-check.ts';
+import { describeIssue } from '../../application/safe-text.ts';
 import { parseAgentToRendererMessage } from '../../domain/agent-message-schema.ts';
 import { BASIC_CATALOG_DEFINITION } from '../../domain/basic-catalog.ts';
 import type { AgentToRendererMessage } from '../../domain/messages.ts';
@@ -57,11 +58,13 @@ function compileDirectJson(
     });
   }
   const items = Array.isArray(json.value) ? json.value : [json.value];
+  const tooDeep = items.map(checkMessageDepth).find((found) => found !== undefined);
+  if (tooDeep) throw new ExpressValidationError(tooDeep.message, { code: tooDeep.code });
   const messages = items.map((item: unknown) => {
     const parsed = parseAgentToRendererMessage(item);
     if (parsed.ok) return parsed.value;
     throw new ExpressValidationError(
-      `Invalid A2UI v1.0 message: ${parsed.issues[0]?.message ?? 'schema error'}`,
+      `Invalid A2UI v1.0 message: ${describeIssue(parsed.issues)}`,
       { code: 'A2UI_DIRECT_JSON_VALIDATION_ERROR' },
     );
   });

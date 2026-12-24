@@ -88,7 +88,7 @@ export type {
   UpdateComponentsMessage,
   UpdateDataModelMessage,
 } from './domain/messages.ts';
-export type { A2uiValidationIssue } from './domain/schema-primitives.ts';
+export type { A2uiValidationIssue } from './domain/schema/primitives.ts';
 export {
   agentCapabilitiesSchema,
   readRendererCapabilities,

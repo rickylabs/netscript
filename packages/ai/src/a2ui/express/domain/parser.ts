@@ -35,7 +35,7 @@ export function parseExpressProgram(source: string): ExpressProgramNode {
   const consume = (expected?: ExpressTokenKind): ExpressToken => {
     const tok = peek();
     if (expected !== undefined && tok.kind !== expected) {
-      syntaxError(`Expected ${expected} but found ${tok.kind} (${JSON.stringify(tok.raw)}).`, tok);
+      syntaxError(`Expected ${expected} but found ${tok.kind}.`, tok);
     }
     if (idx < tokens.length - 1) idx++;
     return tok;
@@ -64,9 +64,7 @@ export function parseExpressProgram(source: string): ExpressProgramNode {
         if (peek().kind === closeKind) break;
       } else if (peek().kind !== closeKind) {
         syntaxError(
-          `Expected "," or ${closeKind} in ${label}, found ${peek().kind} (${
-            JSON.stringify(peek().raw)
-          }).`,
+          `Expected "," or ${closeKind} in ${label}, found ${peek().kind}.`,
           peek(),
         );
       }
@@ -216,7 +214,7 @@ export function parseExpressProgram(source: string): ExpressProgramNode {
         consume('NUMBER');
         const num = Number(tok.value);
         if (!Number.isFinite(num)) {
-          syntaxError(`Invalid numeric literal "${tok.raw}".`, tok, 'A2UI_EXPRESS_INVALID_NUMBER');
+          syntaxError('Invalid numeric literal.', tok, 'A2UI_EXPRESS_INVALID_NUMBER');
         }
         return { kind: 'literal', value: num, raw: tok.raw, span: spanOf(tok) };
       }
@@ -228,7 +226,7 @@ export function parseExpressProgram(source: string): ExpressProgramNode {
         return { kind: 'literal', value: null, raw: tok.raw, span: spanOf(tok) };
       default:
         syntaxError(
-          `Unexpected token ${tok.kind} (${JSON.stringify(tok.raw)}) while parsing expression.`,
+          `Unexpected token ${tok.kind} while parsing expression.`,
           tok,
         );
     }

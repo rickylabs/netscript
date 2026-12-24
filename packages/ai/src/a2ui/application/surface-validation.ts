@@ -6,7 +6,7 @@
  */
 
 import type { CallRendererFunctionMessage, ErrorMessage } from '../domain/messages.ts';
-import { isRecord } from '../domain/schema-primitives.ts';
+import { isRecord } from '../domain/schema/guards.ts';
 import { assertNoUnredactedSecrets } from '../domain/security.ts';
 import {
   type A2uiCatalogDefinition,
@@ -15,7 +15,7 @@ import {
   isA2uiCallerAllowed,
 } from '../domain/types.ts';
 import { checkRendererCall } from './catalog-check.ts';
-import { createCatalogLookup } from './catalog-values.ts';
+import { checkChildList, createCatalogLookup } from './catalog-values.ts';
 import {
   extractDirectChildIds,
   makeFunctionCallError,
@@ -154,6 +154,20 @@ export function validateAndMergeSurfaceComponents(
       for (const [propName, propSchema] of Object.entries(resolved.schema.properties)) {
         if (!Object.hasOwn(node, propName) || node[propName] === undefined) continue;
         const propVal = node[propName];
+        if (propSchema.kind === 'childList') {
+          const found = checkChildList(propVal, `The property ${node.component}.${propName}`);
+          if (!found) continue;
+          errors.push(
+            makeStructuredError(
+              'VALIDATION_FAILED',
+              surface.surfaceId,
+              `/components/${i}/${propName}`,
+              found.message,
+            ),
+          );
+          nodeValid = false;
+          continue;
+        }
         if (isDynamicExpression(propVal)) continue;
         const enumValues = propSchema.enum;
         if (Array.isArray(enumValues) && !enumValues.includes(propVal)) {

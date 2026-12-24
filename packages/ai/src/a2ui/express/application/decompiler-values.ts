@@ -5,7 +5,7 @@
  */
 
 import { defaultCheckMessage, SYSTEM_FUNCTIONS } from '../../application/catalog-values.ts';
-import { isRecord } from '../../domain/schema-primitives.ts';
+import { isRecord } from '../../domain/schema/guards.ts';
 import type { A2uiCatalogDefinition, A2uiFunctionSchema } from '../../domain/types.ts';
 import { ExpressCatalogError, ExpressValidationError } from '../domain/errors.ts';
 import {

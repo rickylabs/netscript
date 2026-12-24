@@ -7,7 +7,7 @@
 import { findCatalogViolation } from '../../application/catalog-check.ts';
 import { isCallExpression, isPathBinding } from '../../application/catalog-values.ts';
 import { parseAgentToRendererMessage } from '../../domain/agent-message-schema.ts';
-import { isRecord } from '../../domain/schema-primitives.ts';
+import { isRecord } from '../../domain/schema/guards.ts';
 import {
   A2UI_PROTOCOL_VERSION,
   type A2uiCatalogDefinition,

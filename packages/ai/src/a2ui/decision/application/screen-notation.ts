@@ -5,7 +5,7 @@
  */
 
 import type { AgentToRendererMessage } from '../../domain/messages.ts';
-import { isRecord } from '../../domain/schema-primitives.ts';
+import { isRecord } from '../../domain/schema/guards.ts';
 import { A2UI_PROTOCOL_VERSION as version } from '../../domain/types.ts';
 import { A2uiInferenceError } from '../../inference/domain/errors.ts';
 import type { A2uiScreen } from '../domain/screen.ts';
@@ -162,6 +162,19 @@ function isSame(left: unknown, right: unknown): boolean {
     keys.every((key) => Object.hasOwn(right, key) && isSame(left[key], right[key]));
 }
 
+/** Tells whether the notation writes exactly this message for the given values. */
+function produces(
+  message: AgentToRendererMessage,
+  write: () => readonly AgentToRendererMessage[],
+): boolean {
+  try {
+    return isSame(write(), [message]);
+  } catch {
+    // The values belong to another screen, or to none.
+    return false;
+  }
+}
+
 /** Finds the screen and the values that produce a message. */
 function readCreate(
   message: AgentToRendererMessage,
@@ -170,11 +183,7 @@ function readCreate(
   if (!('createSurface' in message)) return undefined;
   const { surfaceId, dataModel: values = {} } = message.createSurface;
   for (const screen of screens.values()) {
-    try {
-      if (isSame(createScreen(screen, surfaceId, values), [message])) return { screen, values };
-    } catch {
-      // The values belong to another screen.
-    }
+    if (produces(message, () => createScreen(screen, surfaceId, values))) return { screen, values };
   }
   return undefined;
 }
@@ -202,9 +211,9 @@ export function decompileScreens(
     if ('updateDataModel' in message) {
       const { surfaceId, path = '/', value } = message.updateDataModel;
       const screen = shown.get(surfaceId);
-      const name = path.slice(1);
-      if (screen?.isFixed && Object.hasOwn(screen.slots, name)) {
-        return { screen: screen.id, surfaceId, slots: { [name]: value }, update: true };
+      const slots = { [path.slice(1)]: value };
+      if (screen?.isFixed && produces(message, () => updateScreen(screen, surfaceId, slots))) {
+        return { screen: screen.id, surfaceId, slots, update: true };
       }
     }
     throw rejected('UNREPRESENTABLE', 'No screen produces one of the messages.');

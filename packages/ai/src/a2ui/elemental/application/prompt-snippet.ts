@@ -5,7 +5,7 @@
  */
 
 import type { AgentToRendererMessage } from '../../domain/messages.ts';
-import { isRecord } from '../../domain/schema-primitives.ts';
+import { isRecord } from '../../domain/schema/guards.ts';
 import type { A2uiCatalogDefinition, A2uiFunctionSchema } from '../../domain/types.ts';
 import { sharedCatalogNames } from '../../inference/application/catalog-signatures.ts';
 import { TAG_PREFIX, toKebab } from '../domain/names.ts';

@@ -169,21 +169,23 @@ export function withA2uiOutput(loop: AgentLoopPort, options: A2uiOutputOptions):
     }
   };
 
-  /** Writes the parts of one chunk of text. */
+  /** Writes the parts of one chunk of text. An abort ends it between two blocks. */
   async function* write(
     parts: readonly A2uiStreamPart[],
     writer: BlockWriter,
     signal: AbortSignal,
   ): AsyncGenerator<AgentChunk> {
     for (const part of parts) {
+      if (signal.aborted) return;
       if (part.type === 'text') {
         yield { type: 'text', delta: part.text };
         continue;
       }
       try {
         if (part.type === 'error') throw part.error;
-        yield* await writer.write(part.messages, signal);
-        yield completeChunk(part.messages);
+        const chunks = await writer.write(part.messages, signal);
+        yield* chunks;
+        yield completeChunk(chunks.map(({ message }) => message));
       } catch (cause) {
         if (signal.aborted) return;
         if (!(cause instanceof A2uiInferenceError)) throw cause;
@@ -213,12 +215,14 @@ export function withA2uiOutput(loop: AgentLoopPort, options: A2uiOutputOptions):
     const system = input.system ? `${input.system}\n\n${snippet}` : snippet;
     for await (const chunk of loop.run({ ...input, system }, runOptions)) {
       if (chunk.type === 'text') {
+        if (signal.aborted) continue;
         stream ??= open();
         let hasEnded = false;
         for await (const written of write(stream.feed(chunk.delta), writer, signal)) {
           hasEnded ||= written.type === 'a2ui-stream-status';
           yield written;
         }
+        if (signal.aborted) continue;
         if (hasEnded) isAnnounced = false;
         if (stream.isInBlock && !isAnnounced) {
           isAnnounced = true;
@@ -259,7 +263,10 @@ export function withA2uiOutput(loop: AgentLoopPort, options: A2uiOutputOptions):
       const planned = await plan(input, signal);
       if (planned.kind === 'chunks') {
         for (const chunk of planned.chunks) {
-          if (chunk.type === 'done') ownState = planned.state;
+          // The surfaces hold the whole screen by now, so the client gets all of it.
+          if (chunk.type === 'done') {
+            ownState = signal.aborted && planned.state === 'done' ? 'aborted' : planned.state;
+          }
           yield chunk;
         }
         return;

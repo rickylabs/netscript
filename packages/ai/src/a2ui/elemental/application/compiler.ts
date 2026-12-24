@@ -6,10 +6,11 @@
 
 import { checkRendererCall, findCatalogViolation } from '../../application/catalog-check.ts';
 import { declaredArguments } from '../../application/catalog-values.ts';
+import { describeIssue, safeName } from '../../application/safe-text.ts';
 import { parseAgentToRendererMessage } from '../../domain/agent-message-schema.ts';
 import { BASIC_CATALOG_DEFINITION } from '../../domain/basic-catalog.ts';
 import type { AgentToRendererMessage } from '../../domain/messages.ts';
-import { isRecord } from '../../domain/schema-primitives.ts';
+import { isRecord } from '../../domain/schema/guards.ts';
 import { A2UI_PROTOCOL_VERSION, type A2uiCatalogDefinition } from '../../domain/types.ts';
 import { stripBlockTags } from '../../inference/domain/format.ts';
 import { invalid, isForbiddenKey, unreadable } from '../domain/errors.ts';
@@ -198,7 +199,7 @@ function compileCall(
   if (!entry) {
     throw invalid(
       'UNKNOWN_FUNCTION',
-      `No active catalog declares the function "${name}".`,
+      `No active catalog declares the function "${safeName(name)}".`,
       position,
     );
   }
@@ -215,7 +216,7 @@ function compileCall(
   const assign = (key: string, value: unknown): void => {
     if (isForbiddenKey(key)) throw invalid('ARGUMENTS', 'An argument is not allowed.', position);
     if (Object.hasOwn(args, key)) {
-      throw invalid('ARGUMENTS', `The argument "${key}" is given twice.`, position);
+      throw invalid('ARGUMENTS', `The argument "${safeName(key)}" is given twice.`, position);
     }
     args[key] = value;
   };
@@ -318,7 +319,7 @@ export function compileElemental(
     if (!parsed.ok) {
       throw invalid(
         'INVALID_MESSAGE',
-        `The document gives an invalid message: ${parsed.issues[0]?.message ?? 'schema error'}`,
+        `The document gives an invalid message: ${describeIssue(parsed.issues)}`,
       );
     }
   }

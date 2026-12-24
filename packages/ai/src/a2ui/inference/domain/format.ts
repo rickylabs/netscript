@@ -25,6 +25,8 @@ export interface A2uiBlockScanner {
   /**
    * Returns the index of the closing tag, or `-1` while the block is open.
    *
+   * A stream calls this method each time a closing tag has arrived, and not for every chunk.
+   *
    * @param source The source of the block so far. It only grows between two calls.
    */
   scan(source: string): number;

@@ -4,7 +4,7 @@
  * @module
  */
 
-import { isRecord } from '../../domain/schema-primitives.ts';
+import { isRecord } from '../../domain/schema/guards.ts';
 
 /** Longest text that a slot takes, unless the slot sets another limit. */
 export const DEFAULT_MAX_TEXT_LENGTH = 2_000;

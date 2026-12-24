@@ -4,7 +4,7 @@
  * @module
  */
 
-import { isRecord } from '../../domain/schema-primitives.ts';
+import { isRecord } from '../../domain/schema/guards.ts';
 import type {
   A2uiDecisionAnswer,
   A2uiDecisionModel,

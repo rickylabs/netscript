@@ -146,7 +146,7 @@ export function lowerFunctionCall(
   const { order, known } = argumentNames(entry.schema);
   const args = assignArguments(rest, order, known, owner, context);
   for (const required of entry.schema.requiredArgs ?? []) {
-    if (args[required] === undefined) {
+    if (!Object.hasOwn(args, required) || args[required] === undefined) {
       throw new ExpressValidationError(
         `Function "${call.callee}" is missing required argument "${required}".`,
         { code: 'A2UI_EXPRESS_MISSING_ARG', ...call.span },

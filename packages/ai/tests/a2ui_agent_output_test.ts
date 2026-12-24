@@ -2,7 +2,7 @@
 
 import { assert, assertEquals, assertStringIncludes, assertThrows } from '@std/assert';
 import { createAgentLoop } from '../agent.ts';
-import type { AgentLoopInput } from '../agent.ts';
+import type { AgentLoop, AgentLoopInput } from '../agent.ts';
 import {
   A2UI_BASIC_CATALOG_ID,
   type A2uiRendererCapabilities,
@@ -473,6 +473,82 @@ Deno.test('the signal of the run stops the route and the model', async () => {
   }
   assertEquals(chunks.at(-1)?.type, 'done');
   assertEquals(output.state, 'aborted');
+});
+
+/** Runs until the predicate holds, stops, and returns everything that still arrives. */
+async function stopAt(
+  output: AgentLoop,
+  isReached: (chunk: AgentChunk) => boolean,
+): Promise<AgentChunk[]> {
+  const chunks: AgentChunk[] = [];
+  for await (const chunk of output.run(INPUT)) {
+    chunks.push(chunk);
+    if (isReached(chunk)) output.stop();
+  }
+  assertEquals(chunks.at(-1), { type: 'done' });
+  assertEquals(output.state, 'aborted');
+  return chunks;
+}
+
+Deno.test('a run that stops inside a block reports no end of it', async () => {
+  const { loop } = agent([step(`${BLOCK} and ${BLOCK}`)]);
+  const surfaces = createA2uiSurfaceStore();
+  const chunks = await stopAt(
+    withA2uiOutput(loop, options({ surfaces })),
+    (chunk) => chunk.type === 'a2ui-stream-status',
+  );
+  assertEquals(statusesOf(chunks), ['streaming']);
+  assertEquals(surfacesOf(chunks), []);
+  assertEquals(surfaces.getSurface('s'), undefined);
+});
+
+Deno.test('an accepted block arrives as a whole, also after a stop', async () => {
+  const messages = ['s', 't'].map((surfaceId) => ({
+    version: '1.0',
+    createSurface: {
+      surfaceId,
+      catalogId: A2UI_BASIC_CATALOG_ID,
+      components: [{ id: 'root', component: 'Text', text: 'Ready' }],
+    },
+  }));
+  const text = `<a2ui>${JSON.stringify(messages)}</a2ui> and <a2ui>[]</a2ui>`;
+  const surfaces = createA2uiSurfaceStore();
+  const chunks = await stopAt(
+    withA2uiOutput(
+      agent([step(text, text.length)]).loop,
+      options({ surfaces, format: createDirectJsonInferenceFormat }),
+    ),
+    (chunk) => chunk.type === 'a2ui-message',
+  );
+  assertEquals(surfacesOf(chunks), ['s', 't']);
+  assertEquals(statusesOf(chunks), ['complete']);
+  assertEquals(textOf(chunks), '');
+  assert(surfaces.getSurface('s') && surfaces.getSurface('t'));
+});
+
+Deno.test('a screen of a route arrives as a whole, and the run still counts as stopped', async () => {
+  const router = routerWith(true);
+  const { loop, provider } = agent([step('unused')]);
+  const surfaces = createA2uiSurfaceStore();
+  const output = withA2uiOutput(
+    loop,
+    options({
+      surfaces,
+      route: (_input, { catalogs, signal }) =>
+        router.route({
+          state: 'Where is it?',
+          facts: { order: { number: '8492' } },
+          surfaceId: 'order',
+          catalogs,
+          signal,
+        }),
+    }),
+  );
+  const chunks = await stopAt(output, (chunk) => chunk.type === 'a2ui-message');
+  assertEquals(surfacesOf(chunks), ['order']);
+  assertEquals(statusesOf(chunks), ['complete']);
+  assert(surfaces.getSurface('order'));
+  assertEquals(provider.requests.length, 0);
 });
 
 Deno.test('a run can follow another one', async () => {

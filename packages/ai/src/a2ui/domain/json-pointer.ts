@@ -11,7 +11,7 @@
  * @module
  */
 
-const FORBIDDEN_POINTER_SEGMENTS = new Set(['__proto__', 'constructor', 'prototype']);
+import { isDeeperThan, isPrototypeKey, isRecord, MAX_DATA_DEPTH } from './schema/guards.ts';
 
 /** Template scope frame pushed when expanding a data-driven {@link A2uiTemplateChildList}. */
 export interface A2uiDataScope {
@@ -82,7 +82,7 @@ export function parseJsonPointer(
       throw new Error(`Invalid RFC 6901 escape sequence in pointer segment "${raw}".`);
     }
     const decoded = decodeJsonPointerSegment(raw);
-    if (FORBIDDEN_POINTER_SEGMENTS.has(decoded)) {
+    if (isPrototypeKey(decoded)) {
       throw new Error(`Forbidden prototype-pollution segment "${decoded}" in JSON Pointer.`);
     }
     segments.push(decoded);
@@ -155,10 +155,6 @@ export function resolveJsonPointer(
   return readAtSegments(dataModel, parsed.segments);
 }
 
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value);
-}
-
 /** Verify no nested object inside `value` carries prototype-pollution keys (`__proto__`, `constructor`, `prototype`). */
 export function assertSafeDataModelValue(
   value: unknown,
@@ -172,7 +168,7 @@ export function assertSafeDataModelValue(
     return;
   }
   for (const key of Object.getOwnPropertyNames(value)) {
-    if (FORBIDDEN_POINTER_SEGMENTS.has(key)) {
+    if (isPrototypeKey(key)) {
       throw new Error(`Forbidden prototype-pollution key "${key}" in data model value.`);
     }
     assertSafeDataModelValue((value as Record<string, unknown>)[key], seen);
@@ -237,10 +233,10 @@ function setOrDeleteRecursive(
     return copy;
   }
 
-  if (!isPlainObject(node)) {
+  if (!isRecord(node)) {
     if (value === null) return node;
   }
-  const baseObj: Record<string, unknown> = isPlainObject(node) ? { ...node } : {};
+  const baseObj: Record<string, unknown> = isRecord(node) ? { ...node } : {};
   if (isLeaf) {
     if (value === null) {
       delete baseObj[segment];
@@ -288,12 +284,16 @@ export function applyDataModelUpdate(
   const clonedValue = value === undefined ? undefined : structuredClone(value);
   if (path === undefined || path === '' || path === '/') {
     if (clonedValue === null) return {};
-    if (!isPlainObject(clonedValue)) {
+    if (!isRecord(clonedValue)) {
       throw new Error('Root data model update value must be a plain object or null.');
     }
     return clonedValue;
   }
   const parsed = parseJsonPointer(path);
+  const { length } = parsed.segments;
+  if (length > MAX_DATA_DEPTH || isDeeperThan(clonedValue, MAX_DATA_DEPTH, length)) {
+    throw new Error(`The data model would nest deeper than ${MAX_DATA_DEPTH} levels.`);
+  }
   const updated = setOrDeleteRecursive(dataModel, parsed.segments, 0, clonedValue);
-  return isPlainObject(updated) ? updated : {};
+  return isRecord(updated) ? updated : {};
 }

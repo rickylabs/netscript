@@ -10,6 +10,7 @@
 import { findCatalogViolation } from '../../application/catalog-check.ts';
 import { type A2uiSurfaceStore, createA2uiSurfaceStore } from '../../application/surface-store.ts';
 import type { AgentToRendererMessage } from '../../domain/messages.ts';
+import { isRecord } from '../../domain/schema/guards.ts';
 import { A2UI_PROTOCOL_VERSION, type A2uiCatalogDefinition } from '../../domain/types.ts';
 import {
   A2uiInferenceError,
@@ -24,7 +25,7 @@ import {
   type A2uiBlockScanner,
   type A2uiInferenceFormat,
 } from '../domain/format.ts';
-import { ProseFences, stripMarkdownFences } from './markdown-fences.ts';
+import { hasOpenFence, ProseFences, stripMarkdownFences } from './markdown-fences.ts';
 
 /** Prose between the blocks of a response. */
 export interface A2uiStreamTextPart {
@@ -81,7 +82,11 @@ export interface OpenA2uiInferenceStreamOptions {
   readonly format: A2uiInferenceFormat;
   /** Store that receives the messages. The stream creates one when this is omitted. */
   readonly store?: A2uiSurfaceStore;
-  /** Whether `<a2ui>` tags delimit the blocks. The default is `true`. */
+  /**
+   * Whether `<a2ui>` tags delimit the blocks. The default is `true`.
+   *
+   * Without tags, a response that stops inside a number or a path can look complete.
+   */
   readonly wrapped?: boolean;
   /** What happens after a rejected block. The default is `throw`. */
   readonly afterRejectedBlock?: 'throw' | 'continue';
@@ -137,13 +142,24 @@ function partialOpenTagLength(text: string): number {
   return 0;
 }
 
-/** Copies the surfaces of a store, so that a batch can be tried without touching the original. */
+/** Lists the surfaces that a batch names. */
+function surfacesOf(messages: readonly AgentToRendererMessage[]): ReadonlySet<string> {
+  const bodies = messages.flatMap((message) => Object.values(message));
+  return new Set(
+    bodies.flatMap((body) =>
+      isRecord(body) && typeof body.surfaceId === 'string' ? [body.surfaceId] : []
+    ),
+  );
+}
+
+/** Copies the surfaces that a batch names, so that it can be tried without touching the store. */
 function copyStore(
   store: A2uiSurfaceStore,
   catalogs: readonly A2uiCatalogDefinition[],
+  messages: readonly AgentToRendererMessage[],
 ): A2uiSurfaceStore {
   const copy = createA2uiSurfaceStore({ catalogs });
-  for (const surfaceId of store.listSurfaces()) {
+  for (const surfaceId of surfacesOf(messages)) {
     const surface = store.getSurface(surfaceId);
     if (!surface) continue;
     copy.processMessage({
@@ -191,7 +207,7 @@ export function applyBatch(
     surfaceCatalogId: (surfaceId) => store.getSurface(surfaceId)?.catalogId,
   });
   if (violation) throw createError('validation', violation.message, { code: violation.code });
-  processAll(copyStore(store, catalogs), messages, createError);
+  processAll(copyStore(store, catalogs, messages), messages, createError);
   processAll(store, messages, createError);
 }
 
@@ -216,6 +232,8 @@ export function createResponseStream(
 
   let prose = '';
   let block = '';
+  /** The end of the block, where a closing tag may have started. */
+  let tail = '';
   let scanner = createPlainScanner();
   let inBlock = !wrapped;
   let afterBlock = false;
@@ -244,7 +262,7 @@ export function createResponseStream(
     );
 
   const reject = (cause: A2uiInferenceError, out: A2uiStreamPart[]): void => {
-    const error = withPartialResults(cause, [...history]);
+    const error = withPartialResults(cause, history);
     if (afterRejectedBlock === 'continue') {
       out.push({ type: 'error', error, isFinal: false, truncated: error.truncated });
       return;
@@ -305,7 +323,10 @@ export function createResponseStream(
 
   const readBlock = (chunk: string, out: A2uiStreamPart[]): string => {
     block += chunk;
-    const end = scanner.scan(block);
+    const recent = tail + chunk;
+    tail = recent.slice(1 - A2UI_BLOCK_CLOSE_TAG.length);
+    // Reading the whole block with every chunk would take seconds when a model sends characters.
+    const end = recent.includes(A2UI_BLOCK_CLOSE_TAG) ? scanner.scan(block) : -1;
     // The end of an open block may be the start of its closing tag, which does not count.
     const length = end === -1 ? block.length - A2UI_BLOCK_CLOSE_TAG.length + 1 : end;
     if (length > maxBlockLength) return rejectLength(out);
@@ -323,6 +344,7 @@ export function createResponseStream(
 
   const leaveBlock = (): void => {
     block = '';
+    tail = '';
     inBlock = false;
     afterBlock = true;
   };
@@ -344,8 +366,9 @@ export function createResponseStream(
   const closeUnwrapped = (out: A2uiStreamPart[]): void => {
     inBlock = false;
     const source = stripMarkdownFences(block);
-    if (source.length === 0) return;
-    if (format.isComplete?.(source) === false) {
+    const isFenceOpen = hasOpenFence(block);
+    if (source.length === 0 && !isFenceOpen) return;
+    if (isFenceOpen || format.isComplete?.(source) === false) {
       reject(truncation('The response ended before the A2UI source was complete.'), out);
       return;
     }

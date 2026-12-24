@@ -219,6 +219,11 @@ const DEFAULT_SECRET_KEY_PATTERN =
 const DEFAULT_SECRET_VALUE_PATTERN =
   /(?:^|[\s=:,"'({\[])(?:sk-[A-Za-z0-9_-]{16,}|ghp_[A-Za-z0-9]{20,}|gho_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AKIA[0-9A-Z]{16}|xox[baprs]-[A-Za-z0-9-]{10,}|[Bb][Ee][Aa][Rr][Ee][Rr]\s+[A-Za-z0-9._~+/=-]{16,}|eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}|-----BEGIN [A-Z ]*PRIVATE KEY-----)/;
 
+/** Tells whether a text holds a credential of a well-known shape. @internal */
+export function looksLikeSecret(text: string): boolean {
+  return DEFAULT_SECRET_VALUE_PATTERN.test(text);
+}
+
 /**
  * Fail-closed structural guard rejecting unredacted secret wrappers, sensitive key values, or
  * raw secret-shaped credentials before serializing A2UI `dataModel`, component props, or payloads.
@@ -241,21 +246,20 @@ export function assertNoUnredactedSecrets(value: unknown, options: SecretGuardOp
     (options.sensitiveKeyNames ?? []).map((key) => key.toLowerCase()),
   );
   const seen = new WeakSet<object>();
+  const isSecret = (text: string) =>
+    looksLikeSecret(text) || options.isSecretString?.(text) === true;
 
   const walk = (node: unknown, path: string): void => {
     if (node === null || node === undefined) return;
     if (typeof node === 'string') {
-      if (DEFAULT_SECRET_VALUE_PATTERN.test(node) || options.isSecretString?.(node) === true) {
+      if (isSecret(node)) {
         throw new Error(`Unredacted secret-shaped value blocked at "${path}".`);
       }
       return;
     }
-    if (typeof node !== 'object') return;
-    if (seen.has(node)) return;
+    if (typeof node !== 'object' || seen.has(node)) return;
     seen.add(node);
-
     if (isRedactedSecretHandle(node)) return;
-
     if (Array.isArray(node)) {
       for (let i = 0; i < node.length; i++) {
         walk(node[i], `${path}/${i}`);
@@ -276,6 +280,7 @@ export function assertNoUnredactedSecrets(value: unknown, options: SecretGuardOp
     }
 
     for (const key of Object.getOwnPropertyNames(record)) {
+      if (isSecret(key)) throw new Error(`Unredacted secret-shaped key blocked in "${path}".`);
       const child = record[key];
       const childPath = `${path}/${key}`;
       const isSensitiveKey = DEFAULT_SECRET_KEY_PATTERN.test(key) ||

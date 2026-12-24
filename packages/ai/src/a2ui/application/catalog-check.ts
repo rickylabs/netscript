@@ -9,6 +9,13 @@
 
 import { assertSafeDataModelValue, parseJsonPointer } from '../domain/json-pointer.ts';
 import type { AgentToRendererMessage, CallRendererFunctionMessage } from '../domain/messages.ts';
+import {
+  isDeeperThan,
+  isMessageTooDeep,
+  isPrototypeKey,
+  isRecord,
+  MAX_DATA_DEPTH,
+} from '../domain/schema/guards.ts';
 import { assertNoUnredactedSecrets } from '../domain/security.ts';
 import type {
   A2uiCatalogDefinition,
@@ -26,6 +33,7 @@ import {
   type Violation,
   violation,
 } from './catalog-values.ts';
+import { safeName } from './safe-text.ts';
 
 /** Reason why {@link findCatalogViolation} rejects a message. */
 export type A2uiCatalogViolation = Violation;
@@ -54,15 +62,32 @@ function isFiniteData(value: unknown, seen = new WeakSet<object>()): boolean {
 }
 
 /**
- * Checks what holds for all data: no prototype key, no number without a JSON form, and no secret.
+ * Rejects a message that no part of the checks may walk. A caller of a wire schema runs it first.
  *
+ * @internal
+ */
+export function checkMessageDepth(message: unknown): Violation | undefined {
+  return isMessageTooDeep(message) ? tooDeep('The message') : undefined;
+}
+
+function tooDeep(place: string): Violation {
+  return violation('A2UI_TOO_DEEP', place, `is nested deeper than ${MAX_DATA_DEPTH} levels`);
+}
+
+/**
+ * Checks what holds for all data: limited nesting, no prototype key, no number without a JSON form,
+ * and no secret.
+ *
+ * @param depth How many levels already stand around the value.
  * @internal
  */
 export function checkSafeData(
   value: unknown,
   path: string,
   allowsSecrets = false,
+  depth = 0,
 ): Violation | undefined {
+  if (isDeeperThan(value, MAX_DATA_DEPTH, depth)) return tooDeep(path);
   try {
     assertSafeDataModelValue(value);
   } catch {
@@ -103,6 +128,11 @@ function resolveComponent(
     : violation('A2UI_UNKNOWN_COMPONENT', path, 'is not a component of its catalog');
 }
 
+/** Names a component in an error. */
+function placeOf({ component, id }: A2uiComponentNode): string {
+  return `${safeName(component)} "${safeName(id)}"`;
+}
+
 /**
  * Checks one component against the catalog that it names, or the one of its surface.
  *
@@ -113,7 +143,7 @@ export function checkComponent(
   surfaceCatalogId: string | undefined,
   lookup: CatalogLookup,
 ): Violation | undefined {
-  const path = `${node.component} "${node.id}"`;
+  const path = placeOf(node);
   const schema = resolveComponent(node, surfaceCatalogId, lookup, path);
   if ('code' in schema) return schema;
   const scope: ValueScope = {
@@ -125,7 +155,7 @@ export function checkComponent(
 
   for (const [name, value] of Object.entries(node)) {
     if (value === undefined || ENVELOPE_KEYS.has(name)) continue;
-    const at = `${path}, property "${name}",`;
+    const at = `${path}, property "${safeName(name)}",`;
     if (!Object.hasOwn(properties, name)) {
       if (isClosed) return violation('A2UI_UNKNOWN_PROPERTY', at, 'is not declared');
       const found = checkDynamicContent(value, scope, at);
@@ -137,7 +167,7 @@ export function checkComponent(
   }
 
   for (const name of schema.requiredProps ?? []) {
-    if (node[name] === undefined) {
+    if (!Object.hasOwn(node, name) || node[name] === undefined) {
       return violation('A2UI_MISSING_PROPERTY', `${path}, property "${name}",`, 'is required');
     }
   }
@@ -165,8 +195,11 @@ function checkComponents(
   surfaceCatalogIds: readonly (string | undefined)[],
   lookup: CatalogLookup,
 ): Violation | undefined {
-  const unsafe = first(nodes, (node) => checkSafeData(node, `${node.component} "${node.id}"`));
+  const unsafe = first(nodes, (node) => checkSafeData(node, placeOf(node)));
   if (unsafe) return unsafe;
+  if (nodes.length > 0 && surfaceCatalogIds.length === 0) {
+    return violation('A2UI_UNKNOWN_CATALOG', placeOf(nodes[0]!), 'has no active catalog');
+  }
   const violations: Violation[] = [];
   for (const catalogId of surfaceCatalogIds) {
     const found = first(nodes, (node) => checkComponent(node, catalogId, lookup));
@@ -188,7 +221,7 @@ export function checkRendererCall(
   allowsSecrets = false,
 ): Violation | undefined {
   const { callFunction } = call;
-  const path = `Renderer call "${callFunction['@call']}"`;
+  const path = `Renderer call "${safeName(callFunction['@call'])}"`;
   const unsafe = checkSafeData(callFunction.args ?? {}, path, allowsSecrets);
   if (unsafe) return unsafe;
   return checkFunctionCall(
@@ -208,7 +241,18 @@ function checkDataUpdate(path: string | undefined, value: unknown): Violation | 
   }
   const last = segments.at(-1);
   // The key belongs to the check: `/user/password` marks its value as a secret.
-  return checkSafeData(last === undefined ? value : { [last]: value }, at);
+  if (last === undefined) return checkSafeData(value, at);
+  return checkSafeData({ [last]: value }, at, false, segments.length - 1);
+}
+
+/** Rejects a surface ID that a plain object cannot hold as a key. */
+function checkSurfaceId(message: AgentToRendererMessage): Violation | undefined {
+  const isReserved = Object.values(message).some((body) =>
+    isRecord(body) && typeof body.surfaceId === 'string' && isPrototypeKey(body.surfaceId)
+  );
+  return isReserved
+    ? violation('A2UI_FORBIDDEN_KEY', 'The ID of the surface', 'is a prototype key')
+    : undefined;
 }
 
 /**
@@ -230,7 +274,8 @@ export function findCatalogViolation(
   };
 
   for (const message of messages) {
-    let found: Violation | undefined;
+    let found: Violation | undefined = checkMessageDepth(message) ?? checkSurfaceId(message);
+    if (found) return found;
     if ('createSurface' in message) {
       const { surfaceId, catalogId, components, dataModel, metadata } = message.createSurface;
       if (catalogId !== undefined && !lookup.catalogs.has(catalogId)) {

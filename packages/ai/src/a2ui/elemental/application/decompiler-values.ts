@@ -5,7 +5,7 @@
  */
 
 import { declaredArguments, defaultCheckMessage } from '../../application/catalog-values.ts';
-import { isRecord } from '../../domain/schema-primitives.ts';
+import { isRecord } from '../../domain/schema/guards.ts';
 import { A2uiElementalError, invalid, isForbiddenKey, unrepresentable } from '../domain/errors.ts';
 import {
   type AttributeSource,

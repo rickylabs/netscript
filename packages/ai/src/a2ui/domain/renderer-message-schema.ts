@@ -6,15 +6,14 @@
 
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 import type { A2uiStructuredErrorPayload, RendererToAgentMessage } from './messages.ts';
+import { isMessageTooDeep, isNonEmptyString, isRecord } from './schema/guards.ts';
 import {
   type A2uiValidationIssue,
   checkAllowedKeys,
-  isNonEmptyString,
-  isRecord,
   parseFunctionCall,
   parseFunctionResponse,
   parseMetadata,
-} from './schema-primitives.ts';
+} from './schema/primitives.ts';
 import { A2UI_PROTOCOL_VERSION } from './types.ts';
 
 const CALL_AGENT_FN_KEYS = new Set(['surfaceId', 'functionCallId', 'callFunction']);
@@ -50,6 +49,9 @@ function validateRendererToAgent(
 } {
   if (!isRecord(value)) {
     return { issues: [{ message: 'A2UI renderer message must be an object.' }] };
+  }
+  if (isMessageTooDeep(value)) {
+    return { issues: [{ message: 'A2UI renderer message is nested too deeply.' }] };
   }
   const issues: A2uiValidationIssue[] = [];
   if (value.version !== A2UI_PROTOCOL_VERSION) {

@@ -176,7 +176,7 @@ export type A2uiInferenceFormatFactory = (
 ) => A2uiInferenceFormat;
 
 export interface A2uiBlockScanner {
-  /** Returns the index of the closing tag in the block so far, or -1. The source only grows. */
+  /** Returns the index of the closing tag in the block so far, or -1. Runs when a tag arrives. */
   scan(source: string): number;
 }
 ```
@@ -193,11 +193,17 @@ the default.
 
 - A block is atomic. When its closing tag arrives, it is compiled, checked, tried on a copy of the
   surface store and then applied. The result does not depend on the size of the chunks.
-- A scanner keeps its position between calls, so the cost is linear. It waits when the end of the
-  source may be the start of a closing tag.
+- A scanner keeps its position between calls, and the stream asks it only when a closing tag has
+  arrived. The cost therefore grows with the length of the response, also when a model sends one
+  character at a time. The prose that a stream holds back because it may belong to a Markdown fence
+  has a limit too.
 - A response that ends inside a block is truncated (`A2UI_STREAM_TRUNCATED`), also when the block
   holds a closing tag inside a string or comment that does not end. Nothing of the block is emitted,
   neither as messages nor as text.
+- With `wrapped: false`, the whole response is one block without tags. It is truncated when its
+  Markdown fence does not close, or when `isComplete` says so. For Express, that is an open string,
+  comment or bracket, a statement without a value, and a last name that no statement declares. A
+  response that stops inside a number or a path looks complete, because a shorter one is valid too.
 - A block has at most `maxBlockLength` characters, by default 262,144. A longer one is an error
   (`A2UI_BLOCK_TOO_LONG`), and the stream ignores the rest of the response, because it cannot tell
   where the block ends.
@@ -242,6 +248,9 @@ format before the surface store. The columns show what `compile` and `openA2uiSt
 | A secret in a component or in the data model                                                             | Store                          | Store                          |
 | A secret in surface metadata, in the arguments of a renderer call or in a function response              | No                             | No                             |
 | A number that is not finite, such as `1e400`                                                             | Yes                            | No                             |
+| A child list that is neither a list of IDs nor `{ componentId, path }`                                   | Only a binding                 | No                             |
+| `__proto__`, `constructor` or `prototype` as the ID of a surface or a component                          | No                             | No                             |
+| A message or a data model that nests deeper than 100 levels (`A2UI_TOO_DEEP`)                            | Yes, from 64 levels of source  | No                             |
 
 - Names are found with `Object.hasOwn`. A function with an empty argument list accepts no argument.
   A function that declares no list, which only an app catalog can have, stays open.
@@ -267,7 +276,13 @@ format before the surface store. The columns show what `compile` and `openA2uiSt
   `surface(…, update=true)` chooses the catalog that a name belongs to, and is written out the same
   way.
 - An error names the component, the property and a code. It never repeats a value. The surface store
-  does so today for an enum violation (`surface-validation.ts`), and this changes.
+  does so today for an enum violation (`surface-validation.ts`), and this changes. The model writes
+  the names in a block too, so a name appears only when it reads like one: an identifier of at most
+  64 characters that does not look like a credential. Everything else appears as `…`. The
+  constructor of `A2uiInferenceError` also replaces a message that holds a credential of a known
+  shape, which covers the formats of an application.
+- A message and a data model nest at most 100 levels. The surface store applies the same limit to
+  the data model that an update builds up over several messages.
 - The surface store and `validateAgentRendererFunctionCall` apply the same rules to renderer calls
   and metadata, so a message that reaches the store without a format is checked too.
 - The catalog is the contract, not the renderer. Some Fresh UI renderers read properties that
@@ -497,6 +512,11 @@ catalog.
    the step or `maxTokens` cut off emits `truncated`. Neither names a surface, because the block
    changed none. The text continues. The optional `onRejectedBlock` receives the whole error, with
    its `cause`, for a log on the server.
+6. **Abort.** After `stop()` or an abort of the signal, no further block is read and no further text
+   is emitted. An accepted block, or the screen of a route, is always delivered whole, because the
+   surface store of the conversation holds all of it already. The client and the store agree this
+   way. An open block gets no status, and the run ends with `done` and the state `aborted`. A custom
+   `AgentLoopPort` has to end its own `run` when the signal aborts, as it does without the wrapper.
 
 **Macros.** `macros: { expander, context }` adds the macros of RFC 0014. `context` returns the
 authenticated `principal` and optionally `tenant`, `session` and `knownSurfaces` from the
@@ -643,6 +663,9 @@ No export is removed or renamed. These behaviors change:
 | `A2uiExpressError` is the same class as `A2uiInferenceError`, so a direct instance has that `name`                                   | Test with `isA2uiExpressError` or `instanceof`, as before               |
 | A stream raises the original error for an ID collision and a forbidden binding, not a copy of the class `ExpressValidationError`     | Test `category === 'validation'` or the `code`                          |
 | A block over 262,144 characters is an error                                                                                          | Raise `maxBlockLength`                                                  |
+| A surface or a component cannot have a prototype key as its ID, and data nests at most 100 levels, also in the surface store         | Rename the ID, or flatten the data                                      |
+| Express and the store reject a child list that is neither a list of IDs nor `{ componentId, path }`                                  | Send one of the two forms of the protocol                               |
+| Errors of the wire schemas and of Express leave out a name that reads like a text or a secret                                        | Read the `path` of an issue, or the line and column                     |
 | The surface store and `validateAgentRendererFunctionCall` reject more renderer calls (section 3)                                     | Declare the argument, or correct the call                               |
 | `foldA2uiCustomChunk` leaves a final surface alone when a later block fails                                                          | None. The status of the message still reports the failure               |
 
