@@ -85,6 +85,10 @@ Deno.test('literals inside a view and a policy become question marks', () => {
       `alter policy p on "app"."members" using (tenant = 'x')`,
       'alter policy p on "app"."members" using (tenant = ?)',
     ],
+    [
+      'alter view v set (security_barrier = yes, check_option = local)',
+      'alter view v set (security_barrier = ?, check_option = ?)',
+    ],
   ]);
   for (const dialect of dialects) {
     verify(dialect, [["create view v as select 'x' as a", 'create view v as select ? as a']]);

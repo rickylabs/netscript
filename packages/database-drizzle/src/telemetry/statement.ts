@@ -119,6 +119,8 @@ const GRAMMARS: Readonly<Record<SpaceDialect, Grammar>> = {
 
 const MODIFIERS = words('OR REPLACE TEMP TEMPORARY RECURSIVE MATERIALIZED');
 const DEFINITIONS = words('VIEW POLICY');
+/** Word before the options of a view, for each command. */
+const OPTIONS: Readonly<Record<string, string>> = { CREATE: 'WITH', ALTER: 'SET' };
 const NONE: ReadonlySet<string> = new Set();
 const KINDS = ['value', 'name', 'either', 'word', 'mark'] as const;
 type Kind = typeof KINDS[number];
@@ -193,9 +195,7 @@ class Reader {
   #mark(token: string): void {
     if (token === ';') this.#command = '';
     else if (token === ')') this.#options = false;
-    else if (token === '(' && this.#command === 'CREATE' && this.#previous === 'WITH') {
-      this.#options = true;
-    }
+    else if (token === '(' && OPTIONS[this.#command] === this.#previous) this.#options = true;
   }
 
   #isName(token: string, qualifies: boolean): boolean {
