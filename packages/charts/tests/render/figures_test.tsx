@@ -97,13 +97,13 @@ Deno.test('the number inside a ring knows its length, so a long one gets smaller
       form='arc'
     />,
   );
-  assertStringIncludes(page, '--letters:9');
+  assertStringIncludes(page, '--digits:9');
   // The unit of a short number has one letter or two, which depends on the language data.
   assertStringIncludes(
     html(<Share {...SHARE} data={[{ name: 'Open', count: 12e9 }]} form='ring' />),
-    '--letters:4',
+    '--digits:4',
   );
-  assertStringIncludes(html(<Goal {...GOAL} form='ring' />), '--letters:3');
+  assertStringIncludes(html(<Goal {...GOAL} form='ring' />), '--digits:3');
 });
 
 Deno.test('a part below zero has its text and no area', () => {

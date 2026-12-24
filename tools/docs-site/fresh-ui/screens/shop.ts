@@ -79,9 +79,9 @@ export const WEEKS = [
   { label: '28 Nov', value: 53321, tone: 'primary' },
 ] as const;
 
-// Weekly counts add up to the totals above.
-const orders = [582, 615, 608, 769, 608];
-const refunds = [9, 10, 13, 14, 11];
+/** Orders of each week. They add up to the totals above, as the refunds do. */
+export const ORDERS_PER_WEEK: readonly number[] = [582, 615, 608, 769, 608];
+export const REFUNDS_PER_WEEK: readonly number[] = [9, 10, 13, 14, 11];
 
 export const REFUND_RATE = 1.8;
 
@@ -105,7 +105,7 @@ export const FIGURES: readonly ShopFigure[] = [
     tone: 'success',
     detail: 'from 3,057',
     accent: 'success',
-    weeks: orders,
+    weeks: ORDERS_PER_WEEK,
     icon: 'cart',
   },
   {
@@ -116,7 +116,7 @@ export const FIGURES: readonly ShopFigure[] = [
     tone: 'success',
     detail: 'from $86.14',
     accent: 'warning',
-    weeks: WEEKS.map(({ value }, week) => value / orders[week]),
+    weeks: WEEKS.map(({ value }, week) => value / ORDERS_PER_WEEK[week]),
     icon: 'receipt',
   },
   {
@@ -127,7 +127,7 @@ export const FIGURES: readonly ShopFigure[] = [
     tone: 'destructive',
     detail: '57 orders',
     accent: 'destructive',
-    weeks: refunds.map((count, week) => count / orders[week] * 100),
+    weeks: REFUNDS_PER_WEEK.map((count, week) => count / ORDERS_PER_WEEK[week] * 100),
     icon: 'undo',
   },
 ];

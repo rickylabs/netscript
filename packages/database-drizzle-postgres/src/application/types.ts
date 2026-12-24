@@ -181,6 +181,7 @@ export interface PostgresRuntimeAdapters<TDriverDb = unknown> {
       readonly txDepth: number;
       readonly signal: AbortSignal;
       readonly hooks?: DbHooks;
+      readonly telemetry?: DbInstrumentation;
       readonly operationName?: string;
       assertActive(): void;
       runNested<T>(work: () => Promise<T>): Promise<T>;

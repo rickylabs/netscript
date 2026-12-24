@@ -313,3 +313,10 @@ leaves unused rules out of the styles of the docs, so the benchmark page now has
 hosted run also failed one test of the landing page, "near the lower edge of the window the preview
 stands above its paragraph". It came with #3262 and failed on `feat/landing-drizzle-trace` too. That
 branch has the correction in `f611c75dd`.
+
+The branch took in `next` again with #3268, #3274 and #3275. Both sides had made the number in a
+ring smaller when it is long. The way of #3268 is kept, because it uses the inner radius of the
+ring, and the one of this branch is gone. Its count of the characters stays, so that a server that
+writes 1B and a browser that writes 1bn agree. The stylesheet of the benchmark page is the new one
+from #3275. The preview of the theme builder draws the charts of each theme, and with the new
+analytics screen its script needs 63,295 bytes. The limit is 63,300 now.

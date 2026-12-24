@@ -307,6 +307,7 @@ export function buildPostgresDatabaseDefinition<
                   txDepth: 0,
                   signal,
                   hooks: rt.hooks,
+                  telemetry: rt.telemetry,
                   operationName: execOpts?.operationName ?? rt.defaultOperation,
                   assertActive: () => {
                     if (!live || signal.aborted) {

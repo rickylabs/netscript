@@ -1,6 +1,7 @@
 import { context } from '@opentelemetry/api';
 import type {
   DbInstrumentation,
+  DbQueryScope,
   InstrumentedConnection,
 } from '@netscript/database-drizzle/telemetry';
 import { type Connection, createPool, type Pool } from 'drizzle-orm/postgres';
@@ -140,7 +141,7 @@ export function createNativePostgresPool(config: NativePostgresPoolConfig): Post
       },
       async runInstrumented<T>(
         operationName: string,
-        scope: { readonly rlsActive: boolean; readonly txDepth: number },
+        scope: DbQueryScope,
         work: () => PromiseLike<T>,
       ): Promise<T> {
         if (!bound) return await work();

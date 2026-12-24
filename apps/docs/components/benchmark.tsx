@@ -12,14 +12,11 @@ export function Benchmark({ baseUrl }: { baseUrl: string }): VNode {
       data-pagefind-body=''
       data-pagefind-filter='lane:Concepts'
     >
-      <div class='intro'>
-        <h1>NetScript benchmarks</h1>
-        <p>
-          Compare the same order API on {receipts.database}{' '}
-          with 64 connections. NetScript-next is a prototype.{' '}
-          <a href={resolveDocsUrl(baseUrl, '/comparisons/benchmarks/#method')}>Method and tables</a>
-        </p>
-      </div>
+      <h1>Benchmarks</h1>
+      <p class='docs-lead'>
+        The same order API on {receipts.database} with 64 connections, in NetScript and{' '}
+        {Object.keys(receipts.cells['batteries.2']).length - 2} other stacks.
+      </p>
       <Dashboard data={receipts} sections={sections} />
       <EditionOneBenchmarks baseUrl={baseUrl} />
       <section id='method'>
@@ -27,10 +24,11 @@ export function Benchmark({ baseUrl }: { baseUrl: string }): VNode {
           <h2>Measurement conditions</h2>
           <p>
             The full application adds authentication, validation, rate limiting, Redis, an outbox
-            and OpenTelemetry. The dashboard starts at 2 vCPU. The comparison tables also include
-            Encore with Prisma at 1 vCPU. Those runs lack the detailed dashboard metrics. Each point
-            shows the fastest run in requests per second. Latency uses milliseconds and memory uses
-            MiB.
+            and OpenTelemetry. The dashboard starts at 2 vCPU. Each point shows the fastest run in
+            requests per second. Latency uses milliseconds and memory uses MiB.{' '}
+            <a href={resolveDocsUrl(baseUrl, '/comparisons/benchmarks/#method')}>
+              Method and tables
+            </a>
           </p>
         </div>
         <p>

@@ -113,23 +113,28 @@
   }
   /* The number inside a ring or a half of one. */
   [data-part='centre'] {
+    /* The number is as large as the theme wants, and all corners of its text stay in the ring. */
+    --most: calc(var(--plot-figure) * 1.25);
+    --in: calc(var(--size) / 2 - var(--w) - 0.25rem);
+    --label: 0px;
+    --fit: min(
+      (var(--in) - 0.2 * var(--label)) / (var(--digits) * 0.31 + 0.15),
+      (1.4 * var(--in) - var(--label)) / 1.2
+    );
     position: absolute;
     inset: 0;
     display: grid;
     align-content: center;
     justify-items: center;
-    padding-inline: calc(var(--w) + 0.5rem);
     color: var(--plot-label);
     text-align: center;
 
+    &:has(> bdi) {
+      --label: calc(var(--plot-text) * 2.4);
+    }
     > strong {
       color: var(--plot-ink);
-      /* A theme with a large figure or a long number must not write over the ring. */
-      font-size: min(
-        var(--plot-figure) * 1.25,
-        var(--size, 14rem) * 0.18,
-        (var(--size, 14rem) - 2 * var(--w) - 1rem) / (var(--letters, 1) * 0.6)
-      );
+      font-size: min(var(--most), var(--fit));
       font-weight: var(--plot-strong);
       letter-spacing: -0.02em;
       line-height: 1.2;
@@ -137,6 +142,8 @@
     > bdi {
       display: -webkit-box;
       overflow: hidden;
+      max-inline-size: calc(1.4 * var(--in));
+      overflow-wrap: anywhere;
       -webkit-box-orient: vertical;
       -webkit-line-clamp: 2;
     }

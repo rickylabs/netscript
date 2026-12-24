@@ -6,7 +6,7 @@ import { workersContract } from '@netscript/plugin-workers-core/contracts/v1';
 import { createServiceClient } from '@netscript/sdk/client';
 import { implement } from '@orpc/server';
 import { eq } from 'drizzle-orm';
-import { pgTable, text, uuid } from 'drizzle-orm/pg-core';
+import { pgSchema, text, uuid } from 'drizzle-orm/pg-core';
 import { z } from 'zod';
 
 const Name = z.object({ name: z.string() });
@@ -22,12 +22,13 @@ const contract = {
   },
 };
 const v1 = implement(contract);
-const members = pgTable('members', {
+const own = pgSchema('app');
+const members = own.table('members', {
   id: uuid().primaryKey(),
   name: text().notNull(),
   email: text().notNull(),
 });
-const invitations = pgTable('invitations', {
+const invitations = own.table('invitations', {
   id: uuid().defaultRandom().primaryKey(),
   email: text().notNull(),
 });

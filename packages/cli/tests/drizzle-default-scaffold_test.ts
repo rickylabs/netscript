@@ -22,6 +22,11 @@ import type { DbEngine } from '../src/kernel/domain/db-engine.ts';
 
 const REPO_ROOT = resolve(dirname(fromFileUrl(import.meta.url)), '../../..');
 
+/** The probes load package files from outside their workspace, so the root maps what those import. */
+const PACKAGE_IMPORTS = {
+  '@opentelemetry/api': `npm:@opentelemetry/api@${rootDenoJson.catalog['@opentelemetry/api']}`,
+};
+
 await DEFAULT_TEMPLATE_REGISTRY.hydrate();
 
 const noopFormatter = {
@@ -278,6 +283,7 @@ Deno.test('B2: same-engine multi-DB database/registry.ts imports cleanly and yie
       JSON.stringify(
         {
           workspace: [],
+          imports: PACKAGE_IMPORTS,
           catalog: rootDenoJson.catalog,
         },
         null,
@@ -366,6 +372,7 @@ Deno.test('B3: installing all first-party DB plugins onto a Turso workspace rewr
       JSON.stringify(
         {
           workspace: ['./database/turso'],
+          imports: PACKAGE_IMPORTS,
           catalog: rootDenoJson.catalog,
         },
         null,

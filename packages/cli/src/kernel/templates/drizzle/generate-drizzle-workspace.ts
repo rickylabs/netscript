@@ -60,6 +60,11 @@ export interface MultiEngineDatabaseTarget {
   readonly configKey: string;
   /** Engine backing this target. */
   readonly engine: DbEngine;
+  /**
+   * Set to `false` when `database/<engine>/mod.ts` does not export `developmentTelemetry`. A project
+   * keeps the module that its own release generated.
+   */
+  readonly telemetry?: false;
 }
 
 /** Generated starter `app` space files and table metadata. */
@@ -599,6 +604,8 @@ export function generateDrizzleDatabaseDenoJson(
         resolved[SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_DRIZZLE_MIGRATIONS],
       [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_DRIZZLE_CONTROL_PLANE]:
         resolved[SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_DRIZZLE_CONTROL_PLANE],
+      [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_DRIZZLE_TELEMETRY]:
+        resolved[SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_DRIZZLE_TELEMETRY],
       ...buildEngineImports(engine, resolved),
       'drizzle-orm': `npm:drizzle-orm@${SCAFFOLD_APP_CATALOG.DRIZZLE_ORM}`,
       zod: `npm:zod@${SCAFFOLD_APP_CATALOG.ZOD}`,
@@ -613,7 +620,46 @@ export function generateDrizzleDatabaseDenoJson(
   return JSON.stringify(config, null, 2) + '\n';
 }
 
-function renderTursoTargetHelper(fromAspireSymbol: string, tursoSymbol: string): string {
+/** Names under which `database/registry.ts` imports the exports of one engine module. */
+interface EngineSymbols {
+  readonly target: string;
+  readonly fromAspire: string;
+  readonly telemetry: string;
+  readonly spaces: string;
+}
+
+const SOLE_ENGINE = {
+  fromAspire: 'fromAspire',
+  telemetry: 'developmentTelemetry',
+  spaces: 'registeredSpaces',
+} as const;
+
+function hasTelemetry(
+  targets: readonly MultiEngineDatabaseTarget[],
+  engine: DbEngine,
+): boolean {
+  return !targets.some((target) => target.engine === engine && target.telemetry === false);
+}
+
+/** Render the database spans of one target. Outside development the call returns nothing. */
+function renderTelemetry(symbols: EngineSymbols, targetKey: string, indent: string): string {
+  return `${indent}telemetry: ${symbols.telemetry}({ target: ${targetKey}, spaces: ${symbols.spaces} }),\n`;
+}
+
+/** Render one entry of `defineDatabase({ targets })`. */
+function renderTargetEntry(
+  target: MultiEngineDatabaseTarget,
+  symbols: EngineSymbols,
+  telemetry: boolean,
+): string {
+  const key = JSON.stringify(target.configKey);
+  if (target.engine === 'turso') return `    ${key}: resolveTursoTarget(${key}),`;
+  return `    ${key}: ${symbols.target}({\n      connection: ${symbols.fromAspire}(${key}),\n${
+    telemetry ? renderTelemetry(symbols, key, '      ') : ''
+  }    }),`;
+}
+
+function renderTursoTargetHelper(symbols: EngineSymbols, telemetry: boolean): string {
   return `function resolveTursoTarget(targetKey: string) {
   const mode =
     (Deno.env.get('NETSCRIPT_DB_TURSO_MODE') as 'Local' | 'Sync' | 'External' | undefined) ??
@@ -626,10 +672,10 @@ function renderTursoTargetHelper(fromAspireSymbol: string, tursoSymbol: string):
   const authToken = (authEnvKey ? Deno.env.get(authEnvKey) : undefined) ??
     Deno.env.get('NETSCRIPT_DB_AUTH_TOKEN') ??
     Deno.env.get('TURSO_AUTH_TOKEN');
-  return ${tursoSymbol}({
+  return ${symbols.target}({
     mode,
-    connection: ${fromAspireSymbol}(targetKey),
-    ...(mode === 'Sync' && syncUrl
+    connection: ${symbols.fromAspire}(targetKey),
+${telemetry ? renderTelemetry(symbols, 'targetKey', '    ') : ''}    ...(mode === 'Sync' && syncUrl
       ? {
         sync: {
           remoteUrl: syncUrl,
@@ -657,24 +703,21 @@ export function generateMultiEngineDatabaseRegistry(
   if (engines.length === 1) {
     const engine = engines[0]!;
     const label = ENGINE_DISPLAY[engine];
+    const symbols: EngineSymbols = { target: engine, ...SOLE_ENGINE };
+    const telemetry = hasTelemetry(effectiveTargets, engine);
+    const telemetryImport = telemetry ? `\n  ${symbols.telemetry},` : '';
     const exportedSpaces = effectiveTargets.map((t) =>
       `  ${JSON.stringify(t.configKey)}: registeredSpaces,`
     ).join('\n');
     const tursoHelper = engine === 'turso'
-      ? `\n${renderTursoTargetHelper('fromAspire', 'turso')}`
+      ? `\n${renderTursoTargetHelper(symbols, telemetry)}`
       : '';
 
     if (effectiveTargets.length === 1) {
       const only = effectiveTargets[0]!;
-      const targetEntry = engine === 'turso'
-        ? `    ${JSON.stringify(only.configKey)}: resolveTursoTarget(${
-          JSON.stringify(only.configKey)
-        }),`
-        : `    ${JSON.stringify(only.configKey)}: ${engine}({\n      connection: fromAspire(${
-          JSON.stringify(only.configKey)
-        }),\n    }),`;
+      const targetEntry = renderTargetEntry(only, symbols, telemetry);
       return `import {
-  defineDatabase,
+  defineDatabase,${telemetryImport}
   fromAspire,
   ${engine},
   registeredSpaces,
@@ -708,11 +751,7 @@ export const databases = {
     // Multiple targets sharing one engine must each own an independent defineDatabase
     // instance because a single defineDatabase rejects duplicate space ids across targets.
     const targetDefinitions = effectiveTargets.map((t, index) => {
-      const targetEntry = engine === 'turso'
-        ? `    ${JSON.stringify(t.configKey)}: resolveTursoTarget(${JSON.stringify(t.configKey)}),`
-        : `    ${JSON.stringify(t.configKey)}: ${engine}({\n      connection: fromAspire(${
-          JSON.stringify(t.configKey)
-        }),\n    }),`;
+      const targetEntry = renderTargetEntry(t, symbols, telemetry);
       return `const targetDatabase_${index} = defineDatabase({
   targets: {
 ${targetEntry}
@@ -727,7 +766,7 @@ ${targetEntry}
     ).join('\n');
 
     return `import {
-  defineDatabase,
+  defineDatabase,${telemetryImport}
   fromAspire,
   ${engine},
   registeredSpaces,
@@ -758,11 +797,21 @@ export const database = databases[primaryTarget];
   const importBlocks: string[] = [];
   let hasTurso = false;
 
+  const symbolsOf = (engine: DbEngine): EngineSymbols => ({
+    target: `${engine}Target`,
+    fromAspire: `from${toPascalCase(engine)}Aspire`,
+    telemetry: `${engine}Telemetry`,
+    spaces: `${engine}Spaces`,
+  });
+
   for (const engine of engines) {
     const pascal = toPascalCase(engine);
     if (engine === 'turso') hasTurso = true;
+    const telemetryImport = hasTelemetry(effectiveTargets, engine)
+      ? `\n  developmentTelemetry as ${engine}Telemetry,`
+      : '';
     importBlocks.push(`import {
-  defineDatabase as define${pascal}Database,
+  defineDatabase as define${pascal}Database,${telemetryImport}
   fromAspire as from${pascal}Aspire,
   ${engine} as ${engine}Target,
   registeredSpaces as ${engine}Spaces,
@@ -771,13 +820,11 @@ export const database = databases[primaryTarget];
 
   const targetDefinitions = effectiveTargets.map((t, index) => {
     const pascal = toPascalCase(t.engine);
-    const targetEntry = t.engine === 'turso'
-      ? `    ${JSON.stringify(t.configKey)}: resolveTursoTarget(${JSON.stringify(t.configKey)}),`
-      : `    ${
-        JSON.stringify(t.configKey)
-      }: ${t.engine}Target({\n      connection: from${pascal}Aspire(${
-        JSON.stringify(t.configKey)
-      }),\n    }),`;
+    const targetEntry = renderTargetEntry(
+      t,
+      symbolsOf(t.engine),
+      hasTelemetry(effectiveTargets, t.engine),
+    );
     return `const targetDatabase_${index} = define${pascal}Database({
   targets: {
 ${targetEntry}
@@ -795,7 +842,7 @@ ${targetEntry}
     `  ${JSON.stringify(t.configKey)}: targetDatabase_${index},`
   ).join('\n');
   const tursoHelper = hasTurso
-    ? `\n${renderTursoTargetHelper('fromTursoAspire', 'tursoTarget')}`
+    ? `\n${renderTursoTargetHelper(symbolsOf('turso'), hasTelemetry(effectiveTargets, 'turso'))}`
     : '';
 
   return `${importBlocks.join('\n')}
@@ -857,7 +904,12 @@ export function generateDrizzleEngineMod(
 ): string {
   const label = ENGINE_DISPLAY[engine];
   const pkg = ENGINE_ADAPTER_SPECIFIER[engine];
-  return `export {
+  return `import {
+  developmentTelemetry as recordSpans,
+  type DevelopmentTelemetryOptions,
+} from '${SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_DRIZZLE_TELEMETRY}';
+
+export {
   defineDatabase,
   fromAspire,
   ${engine},
@@ -870,6 +922,11 @@ export { migrations } from './spaces/${spaceDir}/migrations.generated.ts';
 
 /** Primary target key for this ${label} database workspace. */
 export const target = ${JSON.stringify(configKey)} as const;
+
+/** Record a span for each query in development. \`queryText: false\` leaves the statement out. */
+export function developmentTelemetry(options: DevelopmentTelemetryOptions) {
+  return recordSpans({ queryText: true, ...options });
+}
 `;
 }
 

@@ -1,10 +1,11 @@
 import { render, type VNode } from 'preact';
-import { useEffect, useState } from 'preact/hooks';
-import { IconProvider } from '@netscript/fresh-ui/primitives';
-import { NETSCRIPT_ICONS } from '@registry/lib/netscript-icons.ts';
+import { useEffect, useLayoutEffect, useState } from 'preact/hooks';
+import { Icon, IconProvider } from '@netscript/fresh-ui/primitives';
 import { CommandPalette } from '@registry/components/ui/command-palette.tsx';
 import { assertInMount, resolveDocsUrl } from '../../../tools/docs-site/url-resolver.ts';
+import { DOCS_ICONS } from '../components/icons.ts';
 import { findsWord, type Hit, rank } from './rank.ts';
+import { groupResults, placeOf, sectionsOf } from './results.ts';
 interface Pagefind {
   init(): Promise<void>;
   search(
@@ -34,9 +35,53 @@ const engine: Promise<Pagefind> = import(/* @vite-ignore */ asset('/pagefind/pag
 );
 const decode = (html: string) =>
   new DOMParser().parseFromString(html, 'text/html').body.textContent ?? '';
+const ALL = 'All pages';
+/** Wash the words of the search in the names. The names stay plain text for a screen reader. */
+function markWords(query: string): void {
+  if (!('highlights' in CSS)) return;
+  const words = query.toLowerCase().split(/\s+/).filter((word) => word.length > 1);
+  const ranges: Range[] = [];
+  for (const element of document.querySelectorAll('.ns-cmdk__item-label, .docs-peek :is(b, p)')) {
+    const node = element.firstChild;
+    const text = node?.textContent?.toLowerCase() ?? '';
+    for (const word of words) {
+      const start = text.indexOf(word);
+      if (!node || start < 0) continue;
+      const range = new Range();
+      range.setStart(node, start);
+      range.setEnd(node, start + word.length);
+      ranges.push(range);
+    }
+  }
+  CSS.highlights.set('search', new Highlight(...ranges));
+}
+/** What the page of a result is about, beside the list. */
+function Peek({ hit, sections }: { hit: Hit; sections: readonly Hit[] }): VNode {
+  return (
+    <aside class='docs-peek' aria-label='About this result'>
+      <small>{placeOf(hit)}</small>
+      <b data-code={hit.kind === 'Symbol' || hit.kind === 'Command' || undefined}>{hit.name}</b>
+      {hit.summary !== hit.page && <p>{hit.summary}</p>}
+      {sections.length > 0 && (
+        <ul>
+          {sections.map((section) => (
+            <li key={section.url}>
+              <a href={section.url}>
+                <b>{section.name}</b>
+                {section.summary !== section.page && <span>{section.summary}</span>}
+              </a>
+            </li>
+          ))}
+        </ul>
+      )}
+    </aside>
+  );
+}
 function Search(): VNode {
   const [query, setQuery] = useState('');
-  const [lane, setLane] = useState('All');
+  const [lane, setLane] = useState(ALL);
+  const [all, setAll] = useState<Hit[]>([]);
+  const [active, setActive] = useState<string>();
   const [lanes, setLanes] = useState<string[]>([]);
   const [results, setResults] = useState<Hit[]>([]);
   const [loading, setLoading] = useState(true);
@@ -58,14 +103,25 @@ function Search(): VNode {
     document.addEventListener('keydown', enter);
     return () => document.removeEventListener('keydown', enter);
   }, []);
+  // The palette keeps the active result to itself. Its input names it.
+  useEffect(() => {
+    const observer = new MutationObserver(([{ target }]) => {
+      const id = (target as Element).getAttribute('aria-activedescendant');
+      setActive(id && document.getElementById(id)?.getAttribute('href') || undefined);
+    });
+    observer.observe(host, { subtree: true, attributeFilter: ['aria-activedescendant'] });
+    return () => observer.disconnect();
+  }, []);
+  useLayoutEffect(() => markWords(query), [query, results, active, loading]);
   useEffect(() => {
     let cancelled = false;
     setError(false);
     const run = async () => {
       const hits = await index;
       if (cancelled) return;
-      setLanes(['All', ...new Set(hits.map((h) => h.scope))]);
-      const entries = lane === 'All' ? hits : hits.filter((h) => h.scope === lane);
+      setAll(hits);
+      setLanes([ALL, ...new Set(hits.map((h) => h.scope))]);
+      const entries = lane === ALL ? hits : hits.filter((h) => h.scope === lane);
       const exact = (query.trim() ? rank(entries, query) : entries.filter((h) =>
         h.kind === 'Title'
       )).slice(0, 20);
@@ -74,7 +130,7 @@ function Search(): VNode {
       if (!query.trim() || exact.length >= 20) {
         return;
       }
-      const found = await (await engine).search(query, lane === 'All' ? {} : { filters: { lane } });
+      const found = await (await engine).search(query, lane === ALL ? {} : { filters: { lane } });
       if (cancelled) {
         return;
       }
@@ -91,7 +147,11 @@ function Search(): VNode {
         const url = asset(item.url);
         const page = entries.find((h) => h.kind === 'Title' && h.url === url);
         if (!page || merged.some((h) => h.url === url)) continue;
-        merged.push({ ...page, kind: 'Text', summary: decode(item.excerpt) });
+        merged.push({
+          ...page,
+          kind: 'Text',
+          summary: decode(item.excerpt).replace(/^(?=\p{Ll})/u, '… '),
+        });
       }
       setResults(merged);
       setLoading(false);
@@ -106,8 +166,10 @@ function Search(): VNode {
       cancelled = true;
     };
   }, [lane, query]);
+  const groups = groupResults(results);
+  const current = results.find((hit) => hit.url === active) ?? groups[0]?.hits[0];
   return (
-    <IconProvider iconSet={NETSCRIPT_ICONS}>
+    <IconProvider iconSet={DOCS_ICONS}>
       <CommandPalette
         open
         onOpenChange={(value) => {
@@ -125,7 +187,6 @@ function Search(): VNode {
         }}
         filters={
           <label>
-            Lane{' '}
             <select
               aria-label='Lane'
               value={lane}
@@ -137,22 +198,44 @@ function Search(): VNode {
             >
               {lanes.map((name) => <option key={name}>{name}</option>)}
             </select>
+            <Icon name='chevron-down' size={18} />
           </label>
         }
-        groups={[{
-          id: 'results',
-          items: results.map((hit) => ({
+        groups={groups.map(({ label, hits }) => ({
+          id: label,
+          label,
+          items: hits.map((hit) => ({
             id: hit.url,
             href: hit.url,
             label: hit.name,
-            kind: hit.kind,
-            type: hit.kind === 'Heading' ? 'section' : 'page',
-            // Expose the matched phrase for task synonyms and fuzzy hits in the palette's text filter.
-            excerpt: (query && !hit.name.toLowerCase().includes(query.trim().toLowerCase())
-              ? query + ' · '
-              : '') + hit.summary.slice(0, 130),
+            hash: placeOf(hit),
+            kind: hit.kind === 'Symbol' ? hit.place : undefined,
+            // The palette filters by its text. The query stands first there, and the styles hide it.
+            excerpt: `${query.trim()} ${hit.summary.slice(0, 130)}`,
           })),
-        }]}
+        }))}
+        footer={
+          <>
+            {current && !loading && (
+              <Peek hit={current} sections={sectionsOf(all, current, query, 4)} />
+            )}
+            <span class='docs-keys'>
+              <span>
+                <Icon name='arrow-up' size={18} />
+                <Icon name='arrow-up' size={18} /> Move
+              </span>
+              <span>
+                <Icon name='corner-down-left' size={18} /> Open
+              </span>
+              <span>
+                <b>Esc</b> Close
+              </span>
+              {results.length > 0 && !loading && (
+                <span>{results.length === 1 ? '1 result' : `${results.length} results`}</span>
+              )}
+            </span>
+          </>
+        }
       />
     </IconProvider>
   );

@@ -44,6 +44,9 @@ interface Sample {
   readonly region?: Region;
 }
 
+/** What the build asks the compiler. */
+export type Compiler = Pick<LanguageServer, 'diagnostics' | 'hover'>;
+
 interface CheckedSamples {
   readonly lines: Readonly<Record<string, readonly CodeLine[]>>;
   readonly renameErrors: readonly RenameError[];
@@ -158,8 +161,21 @@ async function askCompiler(surface: WorkspaceSurface): Promise<CheckedSamples> {
   }
   await using server = await LanguageServer.start(CHECK_DIR);
   for (const { name, source } of samples) server.write(name, source);
-  await assertSamples(server, samples);
+  const { lines, types } = await readSamples(server, samples);
+  return { lines, renameErrors: await renameField(server, samples), types };
+}
 
+/**
+ * Read the errors of the samples, and then the type of each name in them.
+ *
+ * The compiler names the parts of a union in the order in which it first met them. So it gets one
+ * question after the other, in the order of the samples, and each build shows the same cards.
+ */
+export async function readSamples(
+  server: Compiler,
+  samples: readonly Sample[],
+): Promise<Pick<CheckedSamples, 'lines' | 'types'>> {
+  await assertSamples(server, samples);
   const cards = new Cards();
   const lines: Record<string, CodeLine[]> = {};
   for (const sample of samples) {
@@ -168,7 +184,7 @@ async function askCompiler(surface: WorkspaceSurface): Promise<CheckedSamples> {
     const names = await readTypes(server, sample, region, cards);
     lines[name] = readLines(source, region, name.endsWith('x'), names);
   }
-  return { lines, renameErrors: await renameField(server, samples), types: cards.list };
+  return { lines, types: cards.list };
 }
 
 /** Two names with the same card share it. */
@@ -186,14 +202,13 @@ class Cards {
   }
 }
 
-async function assertSamples(server: LanguageServer, samples: readonly Sample[]): Promise<void> {
-  const found = (await Promise.all(
-    samples.map(async ({ name }) =>
-      (await readErrors(server, name)).map(({ range, code, message }) =>
-        `landing/samples/${name}:${range.start.line + 1} TS${code} ${message}`
-      )
-    ),
-  )).flat();
+async function assertSamples(server: Compiler, samples: readonly Sample[]): Promise<void> {
+  const found: string[] = [];
+  for (const { name } of samples) {
+    for (const { range, code, message } of await readErrors(server, name)) {
+      found.push(`landing/samples/${name}:${range.start.line + 1} TS${code} ${message}`);
+    }
+  }
   if (found.length > 0) {
     throw new Error(
       `The code of the landing page does not compile. Correct each line below and build again.\n` +
@@ -202,39 +217,36 @@ async function assertSamples(server: LanguageServer, samples: readonly Sample[])
   }
 }
 
-async function readErrors(server: LanguageServer, name: string) {
+async function readErrors(server: Compiler, name: string) {
   return (await server.diagnostics(name)).filter(({ severity, code }) =>
     severity === 1 && !ISOLATED_DECLARATIONS.test(`${code}`)
   );
 }
 
 async function readTypes(
-  server: LanguageServer,
+  server: Compiler,
   { name, source }: Sample,
   { text, offset }: Region,
   cards: Cards,
 ): Promise<LineName[]> {
-  const found = await Promise.all(
-    readNames(text).map(async ({ line, column, text }) => {
-      const place = { line: line + offset, column, length: text.length };
-      const hover = await server.hover(name, { line: place.line, character: column });
-      return { ...place, text, ...readHover(hover ?? '') };
-    }),
-  );
-  // The answers arrive in any order. The cards follow the code, so each build gives the same page.
-  return found.flatMap(({ text, signature, docs, ...place }) => {
+  const found: LineName[] = [];
+  for (const { line, column, text: word } of readNames(text)) {
+    const place = { line: line + offset, column, length: word.length };
+    const hover = await server.hover(name, { line: place.line, character: column });
+    const { signature, docs } = readHover(hover ?? '');
     // An import has no type of its own.
-    if (!signature || signature.startsWith('import ')) return [];
+    if (!signature || signature.startsWith('import ')) continue;
     // The compiler adds the import below the type of an imported name.
     const type = signature.replace(/\nimport .*$/s, '');
-    const from = type.startsWith('(alias)') ? importOf(source, text) : undefined;
+    const from = type.startsWith('(alias)') ? importOf(source, word) : undefined;
     const card = cards.add({
       signature: colourLines(formatSignature(type).text, 'ts'),
       ...(docs ? { text: docs } : {}),
       ...(from && !from.startsWith('.') ? { from: from.replace(/^(?:npm|jsr):/, '') } : {}),
     });
-    return [{ ...place, card }];
-  });
+    found.push({ ...place, card });
+  }
+  return found;
 }
 
 /** Rename `email` in the contract only, and read where the compiler reports the old name. */
