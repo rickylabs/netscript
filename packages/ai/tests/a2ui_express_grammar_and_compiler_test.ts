@@ -286,7 +286,10 @@ Deno.test('decompileToExpress round-trips falsy values, non-identifier keys, esc
     examples: [original],
   });
   assertMatch(expressPrompt, /A2UI v1\.0 Output Format \(Express\)/);
-  assertMatch(expressPrompt, /Text\(text, variant\?, weight\?\)/);
+  assertMatch(
+    expressPrompt,
+    /- Text\(text: string\$, variant\?: "caption"\|"body", weight\?: number\)/,
+  );
   assertMatch(expressPrompt, /<a2ui>/);
 
   const jsonPrompt = generateA2uiPromptSnippet([BASIC_CATALOG_DEFINITION], {

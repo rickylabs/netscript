@@ -74,7 +74,10 @@ export interface ValueScope {
 
 type PropertySchema = Readonly<Record<string, unknown>>;
 
-const SYSTEM_FUNCTIONS: Readonly<Record<string, readonly string[]>> = { '@index': ['offset'] };
+/** Functions of the protocol itself, with the names of their arguments. */
+export const SYSTEM_FUNCTIONS: Readonly<Record<string, readonly string[]>> = {
+  '@index': ['offset'],
+};
 const CALL_KEYS = new Set(['@call', 'catalogId', 'args']);
 const EVENT_KEYS = new Set(['name', 'userMessage', 'context']);
 const CHECK_KEYS = new Set(['condition', 'message']);
@@ -295,9 +298,8 @@ function checkItems(
     for (const [key, value] of Object.entries(item)) {
       const at = `${place.replace(/,$/, '')}, item property "${key}",`;
       const schema = Object.hasOwn(properties, key) ? properties[key] : undefined;
-      const found = isRecord(schema)
-        ? checkDeclaredValue(value, schema, scope, at)
-        : checkDynamicContent(value, scope, at);
+      if (!isRecord(schema)) return violation('A2UI_UNKNOWN_PROPERTY', at, 'is not declared');
+      const found = checkDeclaredValue(value, schema, scope, at);
       if (found) return found;
     }
   }

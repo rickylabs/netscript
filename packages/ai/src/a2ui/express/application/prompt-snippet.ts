@@ -7,6 +7,11 @@
 import { BASIC_CATALOG_DEFINITION } from '../../domain/basic-catalog.ts';
 import type { AgentToRendererMessage } from '../../domain/messages.ts';
 import type { A2uiCatalogDefinition } from '../../domain/types.ts';
+import {
+  describeCatalogs,
+  sharedCatalogNames,
+  SIGNATURE_LEGEND,
+} from '../../inference/application/catalog-signatures.ts';
 import { ExpressCatalogError } from '../domain/errors.ts';
 import { decompileToExpress } from './decompiler.ts';
 
@@ -16,6 +21,67 @@ export interface A2uiPromptSnippetOptions {
   readonly format?: 'express' | 'direct-json';
   /** Optional A2UI message examples translated into the target format. */
   readonly examples?: readonly (readonly AgentToRendererMessage[])[];
+}
+
+const EXPRESS_RULES = [
+  '## A2UI v1.0 Output Format (Express)',
+  'Write a user interface between `<a2ui>` and `</a2ui>`, without a code fence. Text outside the ' +
+  'tags is shown as text. Use only the components and functions listed below.',
+  '- Assign the top component to `root`. Nest the others or give them a name: ' +
+  '`root = Parent([first, Other("Text")])`.',
+  '- Arguments follow the order of the signatures. Skip an optional one with `_`, or write its ' +
+  'name: `size="small"`.',
+  '- Strings have double quotes: `"…"`, or `"""…"""` over several lines. Escapes are `\\n`, `\\"` ' +
+  'and `\\\\`, and `r"…"` has none. Lists are `[…]` and maps `{key: value}`.',
+  '- `$/user/name` reads the data model, and `$/user/name = "Ada"` on a line of its own fills it.',
+  '- `_template($/items, row)` repeats the component `row` for every item. Inside it, `$name` ' +
+  'reads the item, `$` is the item itself, and `@index()` is its position.',
+  '- An action is `Event("save", {id: $/id})`, which the server handles, or a function call.',
+  '- `?required("Enter a name")` after the arguments of a component that takes checks validates ' +
+  'its value. The last string is the message.',
+  '- `surface("orders")` before `root` names a new screen. `surface("orders", update=true)` ' +
+  'changes an existing one, and `deleteSurface("orders")` removes it.',
+] as const;
+
+const DIRECT_JSON_RULES = [
+  '## A2UI v1.0 Output Format (Direct JSON)',
+  'Write a user interface as one JSON array of messages between `<a2ui>` and `</a2ui>`, without a ' +
+  'code fence. Text outside the tags is shown as text. Use only the components and functions ' +
+  'listed below.',
+  '- New screen: `{"version":"1.0","createSurface":{"surfaceId":"orders","catalogId":"…",' +
+  '"components":[…],"dataModel":{…}}}`.',
+  '- Change: `{"version":"1.0","updateComponents":{"surfaceId":"orders","components":[…]}}` or ' +
+  '`{"version":"1.0","updateDataModel":{"surfaceId":"orders","path":"/user/name","value":"Ada"}}`.',
+  '- Removal: `{"version":"1.0","deleteSurface":{"surfaceId":"orders"}}`.',
+  '- A component is `{"id":"title","component":"Name",…}` with its properties beside these keys. ' +
+  'The top one has the ID `root`. Children are named by ID.',
+  '- `{"@path":"/user/name"}` reads the data model.',
+  '- `{"componentId":"row","path":"/items"}` as `components` repeats `row` for every item. Inside ' +
+  'it, a path without a leading `/` reads the item.',
+  '- `{"@call":"name","args":{…}}` calls a function.',
+  '- An action is `{"event":{"name":"save","context":{…}}}` or `{"functionCall":{"@call":…}}`.',
+  '- A component that takes checks has `"@checks":[{"condition":{"@call":…},"message":"…"}]`.',
+] as const;
+
+/** Tells the model how to choose between catalogs. One catalog needs no such rule. */
+function catalogRules(
+  catalogs: readonly A2uiCatalogDefinition[],
+  format: 'express' | 'direct-json',
+): readonly string[] {
+  if (catalogs.length < 2) return [];
+  const shared = sharedCatalogNames(catalogs);
+  const names = shared.length > 0
+    ? ` Several catalogs declare ${shared.map((name) => `\`${name}\``).join(', ')}.`
+    : '';
+  return format === 'express'
+    ? [
+      `- A name belongs to the first catalog that declares it.${names} Name another catalog with ` +
+      '`catalogId="…"` in the call, or with `{catalogId: "…"}` in a check.',
+    ]
+    : [
+      '- A component or a function call that is not from the catalog of its screen names its own ' +
+      `with \`"@catalogId"\` or \`"catalogId"\`.${names}`,
+    ];
 }
 
 /**
@@ -32,59 +98,20 @@ export function generateA2uiPromptSnippet(
     );
   }
   const format = options.format ?? 'express';
-  const sections: string[] = [];
-
-  if (format === 'express') {
-    sections.push(
-      '## A2UI v1.0 Output Format (Express)',
-      'Wrap UI declarations in `<a2ui>...</a2ui>` tags using double-quoted strings only (`"..."`).',
-      'Assign the top-level root component to `root = ...` and bind data via `$` paths (`$/field` for root paths, `$field` for template-relative paths).',
-      'Use `Event("name", { ... })` for actions, `?check` for checkable inputs, and `@index()` inside templates.',
-    );
-  } else {
-    sections.push(
-      '## A2UI v1.0 Output Format (Direct JSON)',
-      'Wrap a JSON array of A2UI `"1.0"` `AgentToRendererMessage` objects inside `<a2ui>...</a2ui>` tags.',
-    );
-  }
-
-  for (const cat of catalogs) {
-    sections.push(`\n### Catalog: ${cat.title ?? cat.catalogId} (${cat.catalogId})`);
-    if (cat.instructions) sections.push(cat.instructions);
-
-    const compNames = Object.keys(cat.components ?? {}).sort();
-    if (compNames.length > 0) {
-      sections.push('Components:');
-      for (const name of compNames) {
-        const schema = cat.components![name]!;
-        const props = Object.keys(schema.properties ?? {});
-        const reqSet = new Set(schema.requiredProps ?? []);
-        const sig = props.map((p) => (reqSet.has(p) ? p : `${p}?`)).join(', ');
-        const desc = schema.description ? ` — ${schema.description}` : '';
-        sections.push(`- ${name}(${sig})${desc}`);
-      }
-    }
-
-    const fnNames = Object.keys(cat.functions ?? {}).sort();
-    if (fnNames.length > 0) {
-      sections.push('Functions:');
-      for (const name of fnNames) {
-        const fn = cat.functions![name]!;
-        const args = (fn.argOrder ?? fn.requiredArgs ?? []).join(', ');
-        sections.push(`- ${name}(${args}) -> ${fn.returnType}`);
-      }
-    }
-  }
-
+  const sections: string[] = [
+    ...(format === 'express' ? EXPRESS_RULES : DIRECT_JSON_RULES),
+    ...catalogRules(catalogs, format),
+    SIGNATURE_LEGEND,
+    ...describeCatalogs(catalogs),
+  ];
   if (options.examples && options.examples.length > 0) {
     sections.push('\n### Examples');
-    for (const ex of options.examples) {
+    for (const example of options.examples) {
       const rendered = format === 'express'
-        ? decompileToExpress(ex, catalogs)
-        : JSON.stringify(ex, null, 2);
+        ? decompileToExpress(example, catalogs)
+        : JSON.stringify(example, null, 2);
       sections.push(`<a2ui>\n${rendered}\n</a2ui>`);
     }
   }
-
   return sections.join('\n');
 }

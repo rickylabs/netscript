@@ -4,7 +4,7 @@
  * @module
  */
 
-import { declaredArguments } from '../../application/catalog-values.ts';
+import { declaredArguments, SYSTEM_FUNCTIONS } from '../../application/catalog-values.ts';
 import type { A2uiFunctionCall, A2uiFunctionSchema } from '../../domain/types.ts';
 import type {
   ExpressCallArgNode,
@@ -22,11 +22,6 @@ import {
   type LoweringContext,
   wireCatalogId,
 } from './compiler-context.ts';
-
-/** Arguments of the functions that the protocol defines. */
-export const SYSTEM_FUNCTIONS: Readonly<Record<string, readonly string[]>> = {
-  '@index': ['offset'],
-};
 
 /** Tells whether a call names one of the reserved helpers, such as `Event`. */
 export function isHelperCall(call: ExpressCallNode, ...names: readonly string[]): boolean {
