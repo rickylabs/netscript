@@ -78,6 +78,14 @@ export interface A2uiMessageChunk {
   readonly surfaceId?: string;
   /** Whether the enclosing A2UI block reached clean termination. */
   readonly isFinal: boolean;
+  /**
+   * JSON Pointers into the data model whose values must not go back to the model.
+   *
+   * A server that expands macros fills this. The list holds paths and no values.
+   */
+  readonly hostOnlyPaths?: readonly string[];
+  /** JSON Pointers into the data model whose values the model may read in a later turn. */
+  readonly modelVisiblePaths?: readonly string[];
 }
 
 /** Terminal or incremental status signal for an A2UI stream block (including truncation). */

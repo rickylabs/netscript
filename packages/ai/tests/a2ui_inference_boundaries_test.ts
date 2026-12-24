@@ -23,8 +23,8 @@ async function modulesIn(directory: string): Promise<readonly string[]> {
   return files;
 }
 
-Deno.test('the format entries import nothing from outside the package and use no Deno API', async () => {
-  for (const directory of ['inference', 'express', 'decision', 'elemental']) {
+Deno.test('the entries import nothing from outside the package and use no Deno API', async () => {
+  for (const directory of ['inference', 'express', 'decision', 'elemental', 'agent']) {
     for (const path of await modulesIn(directory)) {
       const external = (await importsOf(path)).filter((specifier) => !specifier.startsWith('.'));
       assertEquals(external, [], relative(ROOT, path));
@@ -39,6 +39,20 @@ Deno.test('the port knows no format', async () => {
     for (const specifier of await importsOf(path)) {
       const target = relative(ROOT, join(dirname(path), specifier));
       assertEquals(/^(?:express|decision|elemental|macros|agent)\//.test(target), false, target);
+    }
+  }
+});
+
+Deno.test('the agent entry loads no format, no router and no macro engine', async () => {
+  for (const path of await modulesIn('agent')) {
+    const source = (await Deno.readTextFile(path)).replace(/\/\*[\s\S]*?\*\//g, '');
+    const loaded = [...source.matchAll(/^import (?!type )[\s\S]*?from '([^']+)'/gm)]
+      .map(([, specifier]) => relative(ROOT, join(dirname(path), specifier!)));
+    for (const target of loaded) {
+      assert(
+        /^(?:agent|application|inference)\//.test(target),
+        `${relative(ROOT, path)}: ${target}`,
+      );
     }
   }
 });
