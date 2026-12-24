@@ -11,15 +11,22 @@
     [data-part='swatch'] {
       display: none;
     }
-    dl > div:first-child {
+    /* Without the swatch, a short name is narrower than its usual width. */
+    dt {
+      flex-basis: auto;
+    }
+    dl > div:first-child dd {
+      max-inline-size: none;
+      font-size: var(--plot-title);
+      font-weight: var(--plot-strong);
+    }
+    /* One value needs no name, because the heading has it. Two values need both names. */
+    dl > div:only-child {
       dt {
         display: none;
       }
       dd {
-        max-inline-size: none;
         margin: 0;
-        font-size: var(--plot-title);
-        font-weight: var(--plot-strong);
       }
     }
   }

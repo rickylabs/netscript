@@ -68,6 +68,44 @@ Deno.test('a form without its data falls back to the first one', () => {
   }
 });
 
+Deno.test('every row of a ranking has its ring, up to eight', () => {
+  for (const [rows, rings] of [[6, 6], [8, 8], [9, 8]]) {
+    const data = Array.from({ length: rows }, (_, i) => ({ name: `Row ${i}`, count: 20 - i }));
+    const page = html(<Ranking title='Rows' data={data} name='name' value='count' form='rings' />);
+    assertEquals(count(page, 'data-part="track"'), rings);
+    assertStringIncludes(page, `--count:${rings}`);
+  }
+});
+
+Deno.test('the lines of a ranking have the names of their two moments below them', () => {
+  const chart = (labels?: readonly [string, string]) =>
+    html(<Ranking {...RANKING} history={(row) => row.months} labels={labels} form='trends' />);
+  assertStringIncludes(
+    chart(['May', 'October']),
+    '<li data-part="ends" aria-hidden="true"><div><span>May</span><span>October</span></div></li>',
+  );
+  assertEquals(count(chart(), 'data-part="ends"'), 0);
+});
+
+Deno.test('the number inside a ring knows its length, so a long one gets smaller', () => {
+  const data = [{ name: 'Open', count: 3990 }];
+  const page = html(
+    <Share
+      {...SHARE}
+      data={data}
+      format={{ style: 'currency', currency: 'USD' }}
+      form='arc'
+    />,
+  );
+  assertStringIncludes(page, '--digits:9');
+  // The unit of a short number has one letter or two, which depends on the language data.
+  assertStringIncludes(
+    html(<Share {...SHARE} data={[{ name: 'Open', count: 12e9 }]} form='ring' />),
+    '--digits:4',
+  );
+  assertStringIncludes(html(<Goal {...GOAL} form='ring' />), '--digits:3');
+});
+
 Deno.test('a part below zero has its text and no area', () => {
   const data = [{ name: 'Paid', count: 30 }, { name: 'Refunds', count: -10 }, {
     name: 'Unknown',
@@ -102,6 +140,44 @@ Deno.test('two rows with the same name stay two rows', () => {
     assertEquals(count(page, '<bdi>Support</bdi>'), 2, form);
   }
   assertEquals(count(html(<Share {...SHARE} data={[sources[0], sources[0]]} />), '<li'), 2);
+});
+
+Deno.test('a part keeps its own color when the order of the parts changes', () => {
+  const tones = { Software: 2, Travel: 5 } as const;
+  const data = [{ name: 'Software', count: 9 }, { name: 'Travel', count: 4 }, {
+    name: 'Other',
+    count: 1,
+  }];
+  const tone = ({ name }: { name: string }) => tones[name as keyof typeof tones];
+  for (const rows of [data, [data[1], data[0], data[2]]]) {
+    const page = html(<Share {...SHARE} data={rows} tone={tone} />);
+    // The mark and the row of the list agree. A part without its own color takes the next one.
+    rows.forEach(({ name }, i) =>
+      assertEquals(
+        count(page, `data-i="${i}" data-tone="${tones[name as keyof typeof tones] ?? 3}"`),
+        2,
+        name,
+      )
+    );
+  }
+});
+
+Deno.test('the percentages of Share add up to 100', () => {
+  const partsOf = (counts: readonly number[]) => {
+    const data = counts.map((count, i) => ({ name: `Part ${i}`, count }));
+    return [...html(<Share {...SHARE} data={data} />).matchAll(/<em>([^<]+)<\/em>/g)]
+      .map(([, text]) => text);
+  };
+  assertEquals(partsOf([1, 1, 1]), ['34%', '33%', '33%']);
+  assertEquals(partsOf([17.4, 41.3, 41.3]), ['18%', '41%', '41%']);
+  // A very small part keeps its own digits.
+  assertEquals(partsOf([996, 4]), ['99.6%', '0.4%']);
+  assertEquals(partsOf([0, 5]), ['0%', '100%']);
+  // The other parts stay whole numbers that are right beside many small ones.
+  assertEquals(partsOf([400, 95, 1, 1, 1, 1, 1]), ['80%', '19%', ...Array(5).fill('0.2%')]);
+  assertEquals(partsOf([990, 5, 5]), ['99%', '0.5%', '0.5%']);
+  assertEquals(partsOf([500, 496, 4]), ['50%', '50%', '0.4%']);
+  assertEquals(partsOf([990, ...Array(10).fill(1)]), ['99%', ...Array(10).fill('0.1%')]);
 });
 
 Deno.test('a chart without a value is empty, and a chart of zeros is not', () => {
@@ -149,6 +225,17 @@ Deno.test('the states speak, keep the drawing and have no links', async (t) => {
         if (!drawn) assertNotMatch(page, /<a |<details/);
       }
     });
+  }
+});
+
+Deno.test('a chart without a figure has no place for one, in any state', () => {
+  for (const status of ['ready', 'loading', 'empty', 'unavailable'] as const) {
+    const total = (figure?: false) =>
+      html(<Share {...SHARE} form='waffle' figure={figure} status={status} />).includes(
+        'data-part="total"',
+      );
+    assertEquals(total(), true, status);
+    assertEquals(total(false), false, status);
   }
 });
 

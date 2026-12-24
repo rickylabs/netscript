@@ -1,7 +1,7 @@
-/** Page for signed-in users who do not yet have a team role assigned. */
-import { Alert, Button } from '@app/components/ui/mod.ts';
-import { redirect } from '@app/lib/calls.ts';
+/** The page for somebody who is signed in and has no role in the team. */
+import { Button, InlineNotice } from '@app/components/ui/mod.ts';
 import { startPage } from '@app/lib/account.ts';
+import { redirect } from '@app/lib/calls.ts';
 import { requireAccount } from '@app/lib/sign-in.ts';
 import { appRoutes } from '@app/router.ts';
 import { definePage } from '@app/utils.ts';
@@ -11,19 +11,27 @@ function NoAccessPage(
   { email, emailVerified }: { readonly email: string; readonly emailVerified: boolean },
 ) {
   return (
-    <SignInFrame>
-      <h1>No team role assigned</h1>
-      <p>
-        You are signed in as <strong>{email}</strong>, which does not currently hold a role in
-        Acme.
-      </p>
+    <SignInFrame
+      title='You have no role yet'
+      text={
+        <>
+          You are signed in as{' '}
+          <strong>{email}</strong>. Ask an owner of Acme to invite this address.
+        </>
+      }
+    >
       {!emailVerified && (
-        <Alert variant='warning' title='Email verification required'>
-          Pending invitations are claimed automatically only after you verify your email via an
-          email code or magic link.
-        </Alert>
+        <InlineNotice variant='warning' title='Confirm your email first'>
+          An invitation counts only for a confirmed address. Sign out, then sign in with an email
+          code or an email link.
+        </InlineNotice>
       )}
-      <form method='post' action={appRoutes.signOut.href()} f-client-nav={false}>
+      <form
+        method='post'
+        class='finance-form'
+        action={appRoutes.signOut.href()}
+        f-client-nav={false}
+      >
         <Button type='submit' variant='outline'>Sign out</Button>
       </form>
     </SignInFrame>

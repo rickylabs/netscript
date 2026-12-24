@@ -80,6 +80,23 @@ export function useForm<Question extends ChartQuestion, Form extends FormOf<Ques
   return firstKnown(forms, own, useSharedSettings().settings?.forms?.[question], suggested);
 }
 
+/**
+ * The form of a chart whose forms do not all have their data. When the form of the theme lacks its
+ * data, the chart takes the suggested one.
+ *
+ * @param lacks Whether the chart has no data for a form.
+ */
+export function useFormWithData<Question extends ChartQuestion, Form extends FormOf<Question>>(
+  question: Question,
+  forms: readonly Form[],
+  lacks: (form: Form) => boolean,
+  own: string | undefined,
+  suggested?: string,
+): Form {
+  const form = useForm(question, forms, own, suggested);
+  return form !== own && lacks(form) ? firstKnown(forms, suggested, form) : form;
+}
+
 /** The compiler compares the list with the one of the package. */
 const CURVES: typeof CHART_SETTINGS.curve = ['smooth', 'straight', 'step'];
 

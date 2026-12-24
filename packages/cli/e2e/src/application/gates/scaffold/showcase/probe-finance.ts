@@ -8,72 +8,14 @@
 import { fromFileUrl } from '@std/path';
 import { resolveResourceUrlsFromAppHost } from '../generated-app-endpoint.ts';
 import {
-  assert,
-  createVisitor,
-  eventually,
-  redirectOf,
-  visibleHtml,
-  type Visitor,
-} from './visitor.ts';
-
-const textOf = (html: string) =>
-  visibleHtml(html).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
-
-async function submitEntries(
-  visitor: Visitor,
-  base: string,
-  path: string,
-  entries: readonly (readonly [string, string])[],
-): Promise<{ readonly status: number; readonly location: string | null; readonly body: string }> {
-  const params = new URLSearchParams();
-  for (const [k, v] of entries) params.append(k, v);
-  const response = await visitor.send(path, {
-    method: 'POST',
-    headers: { origin: new URL(base).origin },
-    body: params,
-  });
-  const body = await response.text();
-  return {
-    status: response.status,
-    location: response.status === 303 ? response.headers.get('location') : null,
-    body,
-  };
-}
-
-async function submitRedirect(
-  visitor: Visitor,
-  base: string,
-  path: string,
-  entries: readonly (readonly [string, string])[],
-  expectedLocation: string,
-  label: string,
-): Promise<void> {
-  const res = await submitEntries(visitor, base, path, entries);
-  assert(
-    res.status === 303 && res.location === expectedLocation,
-    `${label} failed (status=${res.status}, loc=${res.location}, expected=${expectedLocation}, body=${
-      textOf(res.body).slice(0, 600)
-    })`,
-  );
-}
-
-async function signInPassword(base: string, email: string, password: string): Promise<Visitor> {
-  const visitor = createVisitor(base);
-  const loc = await visitor.submit('/sign-in', { intent: 'password', email, password });
-  assert(loc !== null, `Password sign-in failed for ${email}`);
-  const follow = await redirectOf(visitor, loc);
-  const target = follow ?? loc;
-  assert(
-    target.startsWith('/overview') || target.startsWith('/invoices'),
-    `Unexpected landing page after password sign-in for ${email}: ${target}`,
-  );
-  return visitor;
-}
-
-async function signOut(visitor: Visitor, base: string): Promise<void> {
-  const res = await submitEntries(visitor, base, '/sign-out', []);
-  assert(res.status === 303 && res.location === '/sign-in', `Sign-out failed (${res.status})`);
-}
+  pageAfter,
+  signInPassword,
+  signOut,
+  submitEntries,
+  submitRedirect,
+  textOf,
+} from './finance-visitor.ts';
+import { assert, createVisitor, eventually, redirectOf, type Visitor } from './visitor.ts';
 
 async function probeMultiProviderSignIn(base: string): Promise<Visitor> {
   // Foreign POST to /sign-in is rejected with 403 CSRF check; /inbox is loopback-only.
@@ -206,7 +148,7 @@ export async function probeFinance(appHost: string, appName: string): Promise<vo
   const owner = await probeMultiProviderSignIn(base);
 
   // 2. Invoice create -> issue -> pay
-  const invLoc = await owner.submit('/invoices/new', {
+  const draftLoc = await owner.submit('/invoices/new', {
     customerName: 'Beacon Robotics',
     customerEmail: 'ap@beacon.example',
     currency: 'USD',
@@ -215,8 +157,32 @@ export async function probeFinance(appHost: string, appName: string): Promise<vo
     unitPrice: '950.00',
     quantity: '1',
   });
-  assert(invLoc !== null && /^\/invoices\/\d+$/.test(invLoc), `Invoice create failed (${invLoc})`);
-  await submitRedirect(owner, base, invLoc, [['action', 'issue']], invLoc, 'Invoice issue');
+  const invLoc = pageAfter(draftLoc, /^\/invoices\/\d+$/, 'drafted', 'Invoice create');
+  assert(
+    textOf(await owner.html(draftLoc!)).includes('The draft is saved'),
+    'The page of a new invoice does not say that the draft is saved',
+  );
+  await submitRedirect(
+    owner,
+    base,
+    invLoc,
+    [['action', 'issue']],
+    `${invLoc}?done=issued`,
+    'Invoice issue',
+  );
+  const tooMuch = await submitEntries(owner, base, invLoc, [
+    ['action', 'pay'],
+    ['amount', '9500.00'],
+    ['method', 'card'],
+    ['reference', 'E2E-TOO-MUCH'],
+  ]);
+  assert(
+    tooMuch.location === null &&
+      textOf(tooMuch.body).includes('The payment was not recorded') &&
+      textOf(tooMuch.body).includes('The amount is more than the open balance') &&
+      tooMuch.body.includes('value="9500.00"') && tooMuch.body.includes('value="E2E-TOO-MUCH"'),
+    'A payment above the open balance was not refused with the typed values kept',
+  );
   await submitRedirect(
     owner,
     base,
@@ -227,7 +193,7 @@ export async function probeFinance(appHost: string, appName: string): Promise<vo
       ['method', 'bank_transfer'],
       ['reference', 'E2E-INV-PAY-1'],
     ],
-    invLoc,
+    `${invLoc}?done=received`,
     'Invoice payment',
   );
   assert(textOf(await owner.html(invLoc)).includes('Paid'), 'Invoice did not transition to Paid');
@@ -238,7 +204,7 @@ export async function probeFinance(appHost: string, appName: string): Promise<vo
 
   // 3. Expense submit + saga advance + self-approval refusal + approver approval + payout
   const clerk = await signInPassword(base, 'clerk@acme.example', 'acme-demo-2026');
-  const expLoc = await clerk.submit('/expenses/new', {
+  const submittedLoc = await clerk.submit('/expenses/new', {
     title: 'E2E Conference Rail Ticket',
     merchant: 'Alpine Rail',
     category: 'Travel',
@@ -246,7 +212,7 @@ export async function probeFinance(appHost: string, appName: string): Promise<vo
     amount: '215.00',
     currency: 'USD',
   });
-  assert(expLoc !== null && /^\/expenses\/\d+$/.test(expLoc), `Expense submit failed (${expLoc})`);
+  const expLoc = pageAfter(submittedLoc, /^\/expenses\/\d+$/, 'submitted', 'Expense submit');
 
   // Wait for background worker + expense-approval saga to advance submitted -> awaiting_approval.
   await eventually(
@@ -256,7 +222,7 @@ export async function probeFinance(appHost: string, appName: string): Promise<vo
   );
 
   // Owner submits own expense and verifies self-approval is blocked in UI AND POST!
-  const ownerExpLoc = await owner.submit('/expenses/new', {
+  const ownExpense = await owner.submit('/expenses/new', {
     title: 'Owner Self Expense Check',
     merchant: 'Zurich Coffee',
     category: 'Meals',
@@ -264,9 +230,11 @@ export async function probeFinance(appHost: string, appName: string): Promise<vo
     amount: '35.00',
     currency: 'USD',
   });
-  assert(
-    ownerExpLoc !== null && /^\/expenses\/\d+$/.test(ownerExpLoc),
-    'Owner expense submit failed',
+  const ownerExpLoc = pageAfter(
+    ownExpense,
+    /^\/expenses\/\d+$/,
+    'submitted',
+    'Owner expense submit',
   );
   const ownerExpText = textOf(await owner.html(ownerExpLoc));
   assert(
@@ -279,7 +247,7 @@ export async function probeFinance(appHost: string, appName: string): Promise<vo
     ['note', 'Self attempt'],
   ]);
   assert(
-    selfAttempt.location === null && selfAttempt.body.includes('Action refused'),
+    selfAttempt.location === null && selfAttempt.body.includes('The change was refused'),
     'Self-approval POST was not refused!',
   );
 
@@ -290,7 +258,7 @@ export async function probeFinance(appHost: string, appName: string): Promise<vo
       action: 'decide',
       decision: 'approved',
       note: 'Verified receipt',
-    }) === expLoc,
+    }) === `${expLoc}?done=approved`,
     'Approver failed to approve expense',
   );
   assert(textOf(await owner.html(expLoc)).includes('Approved'), 'Expense did not reach Approved');
@@ -300,7 +268,7 @@ export async function probeFinance(appHost: string, appName: string): Promise<vo
       amountCents: '21500',
       method: 'wire',
       reference: 'E2E-EXP-PAY-1',
-    }) === expLoc,
+    }) === `${expLoc}?done=paid-out`,
     'Approved expense payout failed',
   );
   assert(textOf(await owner.html(expLoc)).includes('Paid'), 'Expense did not reach Paid');
@@ -313,7 +281,10 @@ export async function probeFinance(appHost: string, appName: string): Promise<vo
     ['permissions', 'overview.read'],
     ['permissions', 'invoices.read'],
   ]);
-  assert(roleRes.status === 303 && roleRes.location === '/team', 'Custom role creation failed');
+  assert(
+    roleRes.status === 303 && roleRes.location === '/team?done=role-created',
+    'Custom role creation failed',
+  );
   const teamHtml = await owner.html('/team');
   const customRoleId = /<option value="(\d+)">Invoice Viewer E2E<\/option>/.exec(teamHtml)?.[1];
   const auditorRowMatch = /auditor@acme\.example[\s\S]*?name="userId" value="([^"]+)"/.exec(
@@ -328,7 +299,7 @@ export async function probeFinance(appHost: string, appName: string): Promise<vo
       action: 'assign-role',
       userId: auditorRowMatch[1],
       roleId: customRoleId,
-    }) === '/team',
+    }) === '/team?done=member-saved',
     'Assigning custom role failed',
   );
 
@@ -364,20 +335,20 @@ export async function probeFinance(appHost: string, appName: string): Promise<vo
     async () => textOf(await owner.html(batchLoc)),
     (txt) =>
       txt.includes('Completed with errors') &&
-      txt.includes('Imported once 2') &&
-      txt.includes('Rejected lines 1'),
+      txt.includes('Imported 2') &&
+      txt.includes('Rejected 1'),
     'CSV import worker did not complete with 2 imported and 1 rejected',
   );
 
-  // Retry the exact same batch -> must stay Imported once 2, Rejected lines 1 on Attempt #2!
+  // Retry the exact same batch -> must stay Imported 2, Rejected 1 on Attempt #2!
   assert(await owner.submit(batchLoc, {}) === batchLoc, 'Import retry failed');
   await eventually(
     async () => textOf(await owner.html(batchLoc)),
     (txt) =>
-      txt.includes('Attempt #2') &&
+      txt.includes('Attempt 2') &&
       txt.includes('Completed with errors') &&
-      txt.includes('Imported once 2') &&
-      txt.includes('Rejected lines 1'),
+      txt.includes('Imported 2') &&
+      txt.includes('Rejected 1'),
     'Retried CSV import did not preserve exact 2 imported / 1 rejected counts',
   );
 
@@ -402,17 +373,19 @@ export async function probeFinance(appHost: string, appName: string): Promise<vo
     'Export download missing imported invoices',
   );
 
-  // 6. Append-only audit log verification
-  const auditHtml = await owner.html('/audit');
-  const auditText = textOf(auditHtml);
-  assert(
-    auditText.includes('cannot be edited or deleted') &&
-      auditText.includes('E2E-INV-PAY-1') &&
-      auditText.includes('Invoice Viewer E2E') &&
-      !auditHtml.includes('Edit entry') &&
-      !auditHtml.includes('Delete entry'),
-    'Audit log missing expected immutable entries',
-  );
+  // 6. Append-only audit log verification. The log is paged, so each entry is looked up by its text.
+  for (const entry of ['E2E-INV-PAY-1', 'Invoice Viewer E2E']) {
+    const auditHtml = await owner.html(`/audit?${new URLSearchParams({ search: entry })}`);
+    const rows = /<tbody[\s\S]*<\/tbody>/.exec(auditHtml)?.[0] ?? '';
+    assert(
+      textOf(auditHtml).includes('cannot be edited or deleted') &&
+        textOf(rows).includes(entry) &&
+        !auditHtml.includes('Edit entry') &&
+        !auditHtml.includes('Delete entry') &&
+        !/<(form|button)/.test(rows),
+      `Audit log missing the immutable entry "${entry}"`,
+    );
+  }
 
   // 7. Signed local webhook delivery verification
   const webhooksHtml = await owner.html('/webhooks');
@@ -421,24 +394,32 @@ export async function probeFinance(appHost: string, appName: string): Promise<vo
   )?.[1];
   assert(demoId, 'Local demo webhook send-test form not found on /webhooks');
   assert(
-    await owner.submit('/webhooks', { action: 'send-test', webhookId: demoId }) === '/webhooks',
+    await owner.submit('/webhooks', { action: 'send-test', webhookId: demoId }) ===
+      '/webhooks?done=test-queued',
     'Webhook test send failed',
   );
+  // The receiver checks the HMAC itself, so its own list has to report the delivery as verified.
   await eventually(
     async () => textOf(await owner.html('/webhooks')),
-    (txt) => txt.includes('Delivered') && txt.includes('HMAC valid'),
+    (txt) =>
+      txt.includes('Delivered') &&
+      /Received by the local endpoint.*webhook\.test Verified/.test(txt) &&
+      !txt.includes('Not verified'),
     'Local webhook delivery did not complete with HMAC verification',
   );
 
   // 8. Optional Playwright Chromium light/dark/390px visual check across all 8 screens
   if (Deno.env.get('FINANCE_BROWSER') === '1') {
     const script = new URL('../../../../../../tests/starters/finance/browser.mjs', import.meta.url);
-    const { success } = await new Deno.Command('node', {
+    const { success, stdout, stderr } = await new Deno.Command('node', {
       args: [fromFileUrl(script), base],
-      stdout: 'inherit',
-      stderr: 'inherit',
-    }).spawn().status;
-    assert(success, 'Finance Playwright light/dark/390px browser check failed');
+      stdout: 'piped',
+      stderr: 'piped',
+    }).output();
+    // The gate report keeps only the end of the output, so the reason belongs in the error itself.
+    const report = new TextDecoder().decode(success ? stdout : stderr).trim();
+    assert(success, `Finance Playwright light/dark/390px browser check failed:\n${report}`);
+    console.log(report);
   }
 
   console.log(

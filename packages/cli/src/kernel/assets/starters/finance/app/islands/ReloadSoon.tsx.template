@@ -1,0 +1,12 @@
+/** Loads the page again while a worker is busy with it. */
+import { useEffect } from 'preact/hooks';
+
+export default function ReloadSoon({ after = 2000 }: { readonly after?: number }) {
+  useEffect(() => {
+    const timer = setInterval(() => {
+      if (document.visibilityState === 'visible') globalThis.location.reload();
+    }, after);
+    return () => clearInterval(timer);
+  }, [after]);
+  return null;
+}

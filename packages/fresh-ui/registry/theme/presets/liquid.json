@@ -5,5 +5,18 @@
   "flavor": null,
   "density": "comfortable",
   "sourceDensity": "Comfortable",
-  "style": "style-liquid"
+  "style": "style-liquid",
+  "charts": {
+    "marks": "soft",
+    "axis": "inside",
+    "grid": "none",
+    "readout": "flag",
+    "curve": "smooth",
+    "forms": {
+      "time": "area",
+      "share": "arc",
+      "ranking": "line",
+      "spread": "curve"
+    }
+  }
 }

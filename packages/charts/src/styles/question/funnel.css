@@ -215,14 +215,14 @@
         inset-inline-end: 0;
         background: repeating-linear-gradient(135deg, var(--plot-quiet) 0
           1.25px, transparent 1.25px
-          5px);
+          4.95px);
         opacity: 0.5;
       }
     }
     em {
       grid-area: 1 / 4;
       color: inherit;
-      font-weight: 550;
+      font-weight: min(550, var(--plot-strong));
     }
     small {
       grid-area: 1 / 5;

@@ -1,345 +1,547 @@
-/** Screen 7: Custom role management, permission matrix, team members with linked providers, and invitations. */
-import { Alert, Badge, Button, Card, PageHeader } from '@app/components/ui/mod.ts';
+/** The people of the organization, their roles and what every role may do. */
+import type { Renderable } from '@app/lib/public-types.ts';
+import { FieldGroup } from '@app/components/ui/form-field.tsx';
+import {
+  Alert,
+  Badge,
+  Button,
+  Checkbox,
+  InlineNotice,
+  PageHeader,
+  ResponsiveTable,
+} from '@app/components/ui/mod.ts';
+import ConfirmAction from '@app/islands/ConfirmAction.tsx';
+import RoleList from '@app/islands/RoleList.tsx';
 import { hasPermission } from '@app/lib/account.ts';
-import { explain, read, redirect, refuseForeign } from '@app/lib/calls.ts';
+import { explain, problem, read, redirect, refuseForeign } from '@app/lib/calls.ts';
 import { financeClient } from '@app/lib/finance.ts';
-import { localeOf, shortTimeText } from '@app/lib/format.ts';
-import { textOf } from '@app/lib/forms.ts';
-import { ALL_FINANCE_PERMISSIONS } from '@app/lib/money-format.ts';
+import { dateText, localeOf } from '@app/lib/format.ts';
+import { type FormState, refused as refusedForm, textOf } from '@app/lib/forms.ts';
+import { methodsOf, PERMISSION_AREAS } from '@app/lib/money-format.ts';
 import { appRoutes } from '@app/router.ts';
 import { definePage } from '@app/utils.ts';
 import {
+  type Account,
   type FinancePermission,
   FinancePermissionSchema,
   type Role,
   type TeamInvitation,
   type TeamMember,
 } from '../../../../contracts/versions/v1/finance.contract.ts';
+import { SelectField } from '../(_components)/finance-fields.tsx';
+import {
+  Email,
+  NotLoaded,
+  Outcome,
+  type OutcomeName,
+  outcomeOf,
+  Person,
+  Section,
+  withOutcome,
+} from '../(_components)/finance-parts.tsx';
 import { PermissionDenied } from '../(_components)/permission-denied.tsx';
+import { SidePanel } from '../(_components)/side-panel.tsx';
+import { TextField } from '../(_components)/text-field.tsx';
+
+/** A form that was refused. Its panel opens again with what was typed. */
+interface Refused extends FormState<'name' | 'description' | 'permissions' | 'email'> {
+  /** The panel with the form. Without it, the message stands above the page. */
+  readonly panel?: string;
+  readonly permissions: readonly FinancePermission[];
+  readonly roleId: string;
+}
+
+/** The field with the name or the address that somebody else has already. */
+const TAKEN: Readonly<Record<string, string>> = {
+  'create-role': 'name',
+  'update-role': 'name',
+  invite: 'email',
+};
 
 interface TeamProps {
+  readonly account?: Account;
   readonly permitted: boolean;
   readonly canManage: boolean;
   readonly heldPermissions: readonly FinancePermission[];
   readonly roles: readonly Role[];
   readonly members: readonly TeamMember[];
   readonly invitations: readonly TeamInvitation[];
-  readonly error?: string;
+  readonly refused?: Refused;
+  readonly done?: string;
   readonly locale: string;
 }
 
-function TeamPage({
-  permitted,
-  canManage,
-  heldPermissions,
-  roles,
-  members,
-  invitations,
-  error,
-  locale,
-}: TeamProps) {
-  if (!permitted) return <PermissionDenied title='Team and roles' permission='team.read' />;
-  const heldSet = new Set(heldPermissions);
+const roleOptions = (roles: readonly Role[]) =>
+  roles.map((role) => ({ value: String(role.id), label: role.name }));
 
+/** The name, the purpose and the permissions of a role. */
+function RoleForm(
+  { role, held, refused, children }: {
+    readonly role?: Role;
+    readonly held: ReadonlySet<FinancePermission>;
+    readonly refused?: Refused;
+    readonly children?: Renderable;
+  },
+) {
+  const id = role ? `role-${role.id}` : 'new-role';
+  const given = refused?.values ?? role;
+  const chosen = (refused ?? role)?.permissions;
+  return (
+    <>
+      <form
+        id={role ? `edit-role-${role.id}-form` : 'new-role-form'}
+        method='post'
+        class='finance-form'
+        f-client-nav={false}
+      >
+        {refused && (
+          <Alert variant='destructive' title='The role was not saved'>{refused.problem}</Alert>
+        )}
+        <input type='hidden' name='action' value={role ? 'update-role' : 'create-role'} />
+        {role && <input type='hidden' name='roleId' value={String(role.id)} />}
+        <TextField
+          name='name'
+          id={`${id}-name`}
+          label='Name'
+          required
+          maxLength={80}
+          placeholder='Treasury analyst'
+          error={refused?.errors.name}
+          value={given?.name}
+        />
+        <TextField
+          name='description'
+          id={`${id}-description`}
+          label='Description'
+          required
+          maxLength={240}
+          placeholder='Views and exports invoices and payments'
+          error={refused?.errors.description}
+          value={given?.description}
+        />
+        <FieldGroup
+          legend='Permissions'
+          class='finance-permissions'
+          error={refused?.errors.permissions}
+        >
+          {PERMISSION_AREAS.map(({ area, permissions }) => {
+            const offered = permissions.filter(({ key }) => held.has(key));
+            return offered.length > 0 && (
+              <fieldset key={area} class='finance-choices' id={`${id}-${area}`}>
+                <legend>{area}</legend>
+                {offered.map(({ key, text }) => (
+                  <Checkbox
+                    key={key}
+                    name='permissions'
+                    value={key}
+                    defaultChecked={chosen?.includes(key)}
+                  >
+                    {text}
+                  </Checkbox>
+                ))}
+              </fieldset>
+            );
+          })}
+        </FieldGroup>
+      </form>
+      {children}
+    </>
+  );
+}
+
+/** The role of one person, and the way out of the team. */
+function MemberPanel(
+  { member, roles, last }: {
+    readonly member: TeamMember;
+    readonly roles: readonly Role[];
+    /** The only owner. A team without one could not manage itself. */
+    readonly last: boolean;
+  },
+) {
+  if (last) {
+    return (
+      <SidePanel
+        id={`member-${member.userId}`}
+        label='Manage'
+        title={member.name}
+        text={member.email}
+        variant='outline'
+        size='sm'
+      >
+        <InlineNotice variant='info' role='note' title='The only owner of this team'>
+          Assign another owner first. Then you can change this role or remove this member.
+        </InlineNotice>
+      </SidePanel>
+    );
+  }
+  return (
+    <SidePanel
+      id={`member-${member.userId}`}
+      label='Manage'
+      title={member.name}
+      text={member.email}
+      submit='Save role'
+      variant='outline'
+      size='sm'
+    >
+      <form
+        id={`member-${member.userId}-form`}
+        method='post'
+        class='finance-form'
+        f-client-nav={false}
+      >
+        <input type='hidden' name='action' value='assign-role' />
+        <input type='hidden' name='userId' value={member.userId} />
+        <SelectField
+          name='roleId'
+          id={`role-of-${member.userId}`}
+          label='Role'
+          options={roleOptions(roles)}
+          value={String(member.roleId)}
+          help='Takes effect when they open their next page.'
+        />
+      </form>
+      <div class='finance-leave'>
+        <p>Removing {member.name} ends their access. Their records stay.</p>
+        <ConfirmAction
+          label='Remove member'
+          title={`Remove ${member.name}?`}
+          text='They lose access to every page. You can invite them again.'
+          confirm='Remove member'
+          values={{ action: 'remove-member', userId: member.userId }}
+        />
+      </div>
+    </SidePanel>
+  );
+}
+
+function Members({ members, roles, canManage, locale }: TeamProps) {
+  return (
+    <Section title='Members' class='finance-members'>
+      <ResponsiveTable
+        caption='Members of the team'
+        captionHidden
+        rows={members}
+        getRowKey={(member) => member.userId}
+        columns={[
+          {
+            key: 'person',
+            compact: 'start',
+            label: 'Person',
+            priority: 'primary',
+            cell: (member) => (
+              <Person
+                name={member.name}
+                detail={
+                  <>
+                    <Email>{member.email}</Email>
+                    <span class='finance-strong finance-narrow'>
+                      {member.roleName}
+                    </span>
+                  </>
+                }
+                size='md'
+              />
+            ),
+          },
+          {
+            key: 'role',
+            compact: 'hidden',
+            label: 'Role',
+            cell: (member) => <span class='finance-strong'>{member.roleName}</span>,
+          },
+          {
+            key: 'methods',
+            compact: 'hidden',
+            label: 'Signs in with',
+            cell: (member) => (
+              <span class='finance-chips'>
+                {methodsOf(member.providers).map((method) => (
+                  <Badge key={method} variant='secondary' class='finance-chip'>{method}</Badge>
+                ))}
+              </span>
+            ),
+          },
+          {
+            key: 'joined',
+            compact: 'hidden',
+            label: 'Member since',
+            cell: (member) => <span class='finance-date'>{dateText(member.joinedAt, locale)}</span>,
+          },
+          ...(canManage
+            ? [{
+              key: 'manage',
+              compact: 'end' as const,
+              label: 'Manage',
+              header: <span class='finance-hidden'>Manage</span>,
+              align: 'end' as const,
+              cell: (member: TeamMember) => (
+                <MemberPanel
+                  member={member}
+                  roles={roles}
+                  last={member.roleSlug === 'owner' &&
+                    members.filter(({ roleSlug }) => roleSlug === 'owner').length === 1}
+                />
+              ),
+            }]
+            : []),
+        ]}
+      />
+    </Section>
+  );
+}
+
+function Invitations({ invitations, canManage, locale }: TeamProps) {
+  if (invitations.length === 0) return null;
+  return (
+    <Section title='Open invitations'>
+      <ResponsiveTable
+        caption='Open invitations'
+        captionHidden
+        rows={invitations}
+        getRowKey={(invitation) => invitation.id}
+        columns={[
+          {
+            key: 'email',
+            compact: 'start',
+            label: 'Email',
+            priority: 'primary',
+            cell: (invitation) => (
+              <span class='finance-two'>
+                <span class='finance-strong'>
+                  <Email>{invitation.email}</Email>
+                </span>
+                <small class='finance-narrow'>
+                  {invitation.roleName}, valid until{' '}
+                  <span class='finance-date'>{dateText(invitation.expiresAt, locale)}</span>
+                </small>
+              </span>
+            ),
+          },
+          {
+            key: 'role',
+            compact: 'hidden',
+            label: 'Role',
+            cell: (invitation) => invitation.roleName,
+          },
+          {
+            key: 'until',
+            compact: 'hidden',
+            label: 'Valid until',
+            cell: (invitation) => (
+              <span class='finance-date'>{dateText(invitation.expiresAt, locale)}</span>
+            ),
+          },
+          ...(canManage
+            ? [{
+              key: 'withdraw',
+              compact: 'end' as const,
+              label: 'Withdraw',
+              header: <span class='finance-hidden'>Withdraw</span>,
+              align: 'end' as const,
+              cell: (invitation: TeamInvitation) => (
+                <form method='post' class='finance-danger' f-client-nav={false}>
+                  <input type='hidden' name='action' value='revoke-invitation' />
+                  <input type='hidden' name='invitationId' value={String(invitation.id)} />
+                  <Button type='submit' size='sm' variant='outline'>Withdraw</Button>
+                </form>
+              ),
+            }]
+            : []),
+        ]}
+      />
+    </Section>
+  );
+}
+
+/** What a role may do in every area, in words. */
+const areasOf = (role: Role) =>
+  PERMISSION_AREAS.map(({ area, permissions }) => ({
+    area,
+    words: permissions.filter(({ key }) => role.permissions.includes(key))
+      .map(({ word }) => word).join(', '),
+  }));
+
+/** Every role beside the others. A phone shows them below each other. */
+function Roles({ roles, canManage, heldPermissions, refused }: TeamProps) {
+  const held = new Set(heldPermissions);
+  const editable = canManage ? roles.filter((role) => !role.isSystem) : [];
+  return (
+    <Section title='Roles and permissions'>
+      <RoleList
+        roles={roles.map((role) => ({
+          id: role.id,
+          name: role.name,
+          members: role.memberCount,
+          areas: areasOf(role),
+          panel: editable.includes(role) ? `edit-role-${role.id}` : undefined,
+        }))}
+      />
+      <div class='finance-matrix' tabIndex={0} role='region' aria-label='Roles and permissions'>
+        <table>
+          <thead>
+            <tr>
+              <th scope='col'>Area</th>
+              {roles.map((role) => (
+                <th key={role.id} scope='col'>
+                  <span class='finance-matrix__role'>{role.name}</span>
+                  <span class='finance-matrix__count'>
+                    {role.memberCount === 1 ? '1 member' : `${role.memberCount} members`}
+                  </span>
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {PERMISSION_AREAS.map(({ area }, index) => (
+              <tr key={area}>
+                <th scope='row'>{area}</th>
+                {roles.map((role) => {
+                  const words = areasOf(role)[index]?.words;
+                  return <td key={role.id} data-none={!words}>{words || 'No access'}</td>;
+                })}
+              </tr>
+            ))}
+          </tbody>
+          {editable.length > 0 && (
+            <tfoot>
+              <tr>
+                <th scope='row'>Edit role</th>
+                {roles.map((role) => (
+                  <td key={role.id}>
+                    {role.isSystem ? 'Built in' : (
+                      <Button
+                        type='button'
+                        variant='outline'
+                        size='sm'
+                        commandfor={`edit-role-${role.id}`}
+                        command='show-modal'
+                      >
+                        Edit
+                      </Button>
+                    )}
+                  </td>
+                ))}
+              </tr>
+            </tfoot>
+          )}
+        </table>
+      </div>
+      {editable.map((role) => (
+        <SidePanel
+          key={role.id}
+          id={`edit-role-${role.id}`}
+          title={role.name}
+          text='Changes apply to every member with this role.'
+          submit='Save role'
+          open={refused?.panel === `edit-role-${role.id}`}
+        >
+          <RoleForm
+            role={role}
+            held={held}
+            refused={refused?.panel === `edit-role-${role.id}` ? refused : undefined}
+          >
+            <div class='finance-leave'>
+              <p>
+                {role.memberCount === 0
+                  ? 'No member has this role.'
+                  : 'Give every member another role before you delete this one.'}
+              </p>
+              {role.memberCount === 0 && (
+                <ConfirmAction
+                  label='Delete role'
+                  title={`Delete “${role.name}”?`}
+                  text='A deleted role cannot be restored.'
+                  confirm='Delete role'
+                  values={{ action: 'delete-role', roleId: String(role.id) }}
+                />
+              )}
+            </div>
+          </RoleForm>
+        </SidePanel>
+      ))}
+    </Section>
+  );
+}
+
+function TeamPage(props: TeamProps) {
+  const { account, permitted, canManage, heldPermissions, roles, members, refused, done } = props;
+  if (!permitted) {
+    return <PermissionDenied title='Team' permission='team.read' account={account} />;
+  }
+  const invited = refused?.panel === 'invite' ? refused : undefined;
+  // There is always an owner and a built-in role. A list without one was not loaded.
+  const loaded = members.length > 0 && roles.length > 0;
   return (
     <section class='finance-page'>
       <PageHeader
-        title='Team and roles'
-        description='Assign granular finance permissions, create custom roles, and inspect linked sign-in providers.'
-      />
-
-      {error && <Alert variant='destructive' title='Update refused'>{error}</Alert>}
-
-      <Card>
-        <Card.Header>
-          <Card.Title>Team members</Card.Title>
-        </Card.Header>
-        <Card.Body>
-          <div class='finance-table-wrap'>
-            <table class='finance-table'>
-              <thead>
-                <tr>
-                  <th>Member</th>
-                  <th>Sign-in methods</th>
-                  <th>Role</th>
-                  {canManage && <th>Change role</th>}
-                </tr>
-              </thead>
-              <tbody>
-                {members.map((member) => (
-                  <tr key={member.userId}>
-                    <td>
-                      <div><strong>{member.name}</strong></div>
-                      <div class='finance-muted'>{member.email}</div>
-                    </td>
-                    <td>
-                      <div class='finance-badge-list'>
-                        {member.providers.map((provider) => (
-                          <Badge key={provider} variant='secondary'>{provider}</Badge>
-                        ))}
-                      </div>
-                    </td>
-                    <td>
-                      <Badge variant={member.roleSlug === 'owner' ? 'primary' : 'info'}>
-                        {member.roleName}
-                      </Badge>
-                    </td>
-                    {canManage && (
-                      <td>
-                        <div class='finance-inline-actions'>
-                          <form method='post' class='finance-inline-actions' f-client-nav={false}>
-                            <input type='hidden' name='action' value='assign-role' />
-                            <input type='hidden' name='userId' value={member.userId} />
-                            <select
-                              name='roleId'
-                              aria-label={`Role for ${member.email}`}
-                              value={String(member.roleId)}
-                            >
-                              {roles.map((r) => (
-                                <option key={r.id} value={String(r.id)}>{r.name}</option>
-                              ))}
-                            </select>
-                            <Button type='submit' size='sm' variant='outline'>Save</Button>
-                          </form>
-                          <form method='post' f-client-nav={false}>
-                            <input type='hidden' name='action' value='remove-member' />
-                            <input type='hidden' name='userId' value={member.userId} />
-                            <Button type='submit' size='sm' variant='ghost'>Remove</Button>
-                          </form>
-                        </div>
-                      </td>
-                    )}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </Card.Body>
-      </Card>
-
-      <div class='finance-grid finance-grid--two'>
-        <Card>
-          <Card.Header>
-            <Card.Title>Roles</Card.Title>
-          </Card.Header>
-          <Card.Body>
-            <div class='finance-table-wrap'>
-              <table class='finance-table'>
-                <thead>
-                  <tr>
-                    <th>Role</th>
-                    <th>Members</th>
-                    <th>Permissions</th>
-                    {canManage && <th>Action</th>}
-                  </tr>
-                </thead>
-                <tbody>
-                  {roles.map((role) => (
-                    <tr key={role.id}>
-                      <td>
-                        <div><strong>{role.name}</strong></div>
-                        <div class='finance-muted'>{role.description}</div>
-                      </td>
-                      <td class='finance-num'>{role.memberCount}</td>
-                      <td>
-                        <div class='finance-badge-list'>
-                          {role.permissions.map((perm) => (
-                            <Badge key={perm} variant='muted'>{perm}</Badge>
-                          ))}
-                        </div>
-                      </td>
-                      {canManage && (
-                        <td>
-                          {role.isSystem
-                            ? <span class='finance-muted'>System</span>
-                            : (
-                              <div class='finance-grid'>
-                                <details>
-                                  <summary>Edit</summary>
-                                  <form method='post' class='finance-form' f-client-nav={false}>
-                                    <input type='hidden' name='action' value='update-role' />
-                                    <input type='hidden' name='roleId' value={String(role.id)} />
-                                    <div class='finance-field'>
-                                      <label for={`edit-role-name-${role.id}`}>Name</label>
-                                      <input
-                                        id={`edit-role-name-${role.id}`}
-                                        name='name'
-                                        type='text'
-                                        required
-                                        value={role.name}
-                                      />
-                                    </div>
-                                    <div class='finance-field'>
-                                      <label for={`edit-role-desc-${role.id}`}>Description</label>
-                                      <input
-                                        id={`edit-role-desc-${role.id}`}
-                                        name='description'
-                                        type='text'
-                                        required
-                                        value={role.description}
-                                      />
-                                    </div>
-                                    <div class='finance-checkbox-grid'>
-                                      {ALL_FINANCE_PERMISSIONS.filter(([key]) => heldSet.has(key))
-                                        .map(([key, label]) => (
-                                          <label key={key} class='finance-checkbox-item'>
-                                            <input
-                                              type='checkbox'
-                                              name='permissions'
-                                              value={key}
-                                              checked={role.permissions.includes(key)}
-                                            />
-                                            <span>
-                                              <strong>{key}</strong>
-                                              <div class='finance-muted'>{label}</div>
-                                            </span>
-                                          </label>
-                                        ))}
-                                    </div>
-                                    <Button type='submit' size='sm'>Save role</Button>
-                                  </form>
-                                </details>
-                                {role.memberCount === 0
-                                  ? (
-                                    <form method='post' f-client-nav={false}>
-                                      <input type='hidden' name='action' value='delete-role' />
-                                      <input type='hidden' name='roleId' value={String(role.id)} />
-                                      <Button type='submit' size='sm' variant='outline'>
-                                        Delete
-                                      </Button>
-                                    </form>
-                                  )
-                                  : <span class='finance-muted'>In use</span>}
-                              </div>
-                            )}
-                        </td>
-                      )}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </Card.Body>
-        </Card>
-
-        {canManage && (
-          <div class='finance-grid'>
-            <Card>
-              <Card.Header>
-                <Card.Title>Create custom role</Card.Title>
-                <Card.Description>
-                  Select any subset of permissions that your own role holds.
-                </Card.Description>
-              </Card.Header>
-              <Card.Body>
-                <form method='post' class='finance-form' f-client-nav={false}>
-                  <input type='hidden' name='action' value='create-role' />
-                  <div class='finance-field'>
-                    <label for='role-name'>Role name</label>
-                    <input
-                      id='role-name'
-                      name='name'
-                      type='text'
-                      required
-                      placeholder='Treasury Analyst'
-                    />
-                  </div>
-                  <div class='finance-field'>
-                    <label for='role-desc'>Description</label>
-                    <input
-                      id='role-desc'
-                      name='description'
-                      type='text'
-                      required
-                      placeholder='Reviews invoices, payments, and exports'
-                    />
-                  </div>
-                  <div class='finance-checkbox-grid'>
-                    {ALL_FINANCE_PERMISSIONS.filter(([key]) => heldSet.has(key)).map(
-                      ([key, label]) => (
-                        <label key={key} class='finance-checkbox-item'>
-                          <input type='checkbox' name='permissions' value={key} />
-                          <span>
-                            <strong>{key}</strong>
-                            <div class='finance-muted'>{label}</div>
-                          </span>
-                        </label>
-                      ),
-                    )}
-                  </div>
-                  <Button type='submit'>Create role</Button>
-                </form>
-              </Card.Body>
-            </Card>
-
-            <Card>
-              <Card.Header>
-                <Card.Title>Invite team member</Card.Title>
-                <Card.Description>
-                  Invited users receive their role automatically once their email is verified.
-                </Card.Description>
-              </Card.Header>
-              <Card.Body class='finance-grid'>
-                <form method='post' class='finance-form' f-client-nav={false}>
-                  <input type='hidden' name='action' value='invite' />
-                  <div class='finance-form-row'>
-                    <div class='finance-field'>
-                      <label for='inv-email'>Email</label>
-                      <input
-                        id='inv-email'
-                        name='email'
-                        type='email'
-                        required
-                        placeholder='analyst@acme.example'
-                      />
-                    </div>
-                    <div class='finance-field'>
-                      <label for='inv-role'>Role</label>
-                      <select id='inv-role' name='roleId'>
-                        {roles.map((r) => (
-                          <option key={r.id} value={String(r.id)}>{r.name}</option>
-                        ))}
-                      </select>
-                    </div>
-                  </div>
-                  <Button type='submit' variant='outline'>Create invitation</Button>
-                </form>
-
-                {invitations.length > 0 && (
-                  <div class='finance-table-wrap'>
-                    <table class='finance-table'>
-                      <thead>
-                        <tr>
-                          <th>Email</th>
-                          <th>Role</th>
-                          <th>Expires</th>
-                          <th>Action</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {invitations.map((inv) => (
-                          <tr key={inv.id}>
-                            <td>{inv.email}</td>
-                            <td>{inv.roleName}</td>
-                            <td class='finance-num'>{shortTimeText(inv.expiresAt, locale)}</td>
-                            <td>
-                              <form method='post' f-client-nav={false}>
-                                <input type='hidden' name='action' value='revoke-invitation' />
-                                <input type='hidden' name='invitationId' value={String(inv.id)} />
-                                <Button type='submit' size='sm' variant='outline'>Revoke</Button>
-                              </form>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
+        class='finance-heading'
+        title='Team'
+        actions={canManage && loaded && (
+          <>
+            <SidePanel
+              id='new-role'
+              label='Create role'
+              title='Create a role'
+              text='You can only grant permissions that you have yourself.'
+              submit='Create role'
+              variant='outline'
+              open={refused?.panel === 'new-role'}
+            >
+              <RoleForm
+                held={new Set(heldPermissions)}
+                refused={refused?.panel === 'new-role' ? refused : undefined}
+              />
+            </SidePanel>
+            <SidePanel
+              id='invite'
+              label='Invite member'
+              title='Invite a member'
+              text='No email is sent. The person gets the role when they sign in or create an account with this address.'
+              submit='Invite member'
+              open={Boolean(invited)}
+            >
+              <form id='invite-form' method='post' class='finance-form' f-client-nav={false}>
+                {invited && (
+                  <Alert variant='destructive' title='The invitation was not saved'>
+                    {invited.problem}
+                  </Alert>
                 )}
-              </Card.Body>
-            </Card>
-          </div>
+                <input type='hidden' name='action' value='invite' />
+                <TextField
+                  name='email'
+                  label='Email'
+                  type='email'
+                  required
+                  autoComplete='off'
+                  placeholder='name@company.example'
+                  value={invited?.values.email}
+                  error={invited?.errors.email}
+                />
+                <SelectField
+                  name='roleId'
+                  id='invite-role'
+                  label='Role'
+                  options={roleOptions(roles)}
+                  value={invited?.roleId || String(roles.at(-1)?.id ?? '')}
+                />
+              </form>
+            </SidePanel>
+          </>
         )}
-      </div>
+      />
+      <Outcome
+        done={done}
+        refused={refused && !refused.panel ? 'The change was refused' : undefined}
+        error={refused?.problem}
+      />
+      {!loaded ? <NotLoaded title='The team could not be loaded' /> : (
+        <>
+          <Members {...props} />
+          <Invitations {...props} />
+          <Roles {...props} />
+        </>
+      )}
     </section>
   );
 }
@@ -351,9 +553,10 @@ export const teamPage = definePage().withRoute(appRoutes.team)
       const account = ctx.state.account;
       const locale = localeOf(ctx.req);
       const canManage = hasPermission(account, 'roles.manage');
-      const error = (ctx.data as { error?: string } | undefined)?.error;
+      const refused = (ctx.data as { refused?: Refused } | undefined)?.refused;
       if (!hasPermission(account, 'team.read')) {
         return {
+          account,
           permitted: false,
           canManage,
           heldPermissions: [],
@@ -368,14 +571,22 @@ export const teamPage = definePage().withRoute(appRoutes.team)
         read('roles', () => client.roles.list(undefined, { context })),
         read('team', () => client.team.list(undefined, { context })),
       ]);
+      // The oldest role comes first, and the members stand in the order of their roles.
+      const roles = rolesRes.state === 'ready'
+        ? [...rolesRes.data.data].sort((a, b) => a.id - b.id)
+        : [];
       return {
+        account,
         permitted: true,
         canManage,
         heldPermissions: account?.permissions ?? [],
-        roles: rolesRes.state === 'ready' ? rolesRes.data.data : [],
-        members: teamRes.state === 'ready' ? teamRes.data.members : [],
+        roles,
+        members: teamRes.state === 'ready'
+          ? [...teamRes.data.members].sort((a, b) => a.roleId - b.roleId)
+          : [],
         invitations: teamRes.state === 'ready' ? teamRes.data.invitations : [],
-        error,
+        refused,
+        done: outcomeOf(ctx.req),
         locale,
       };
     },
@@ -387,58 +598,70 @@ export const teamPage = definePage().withRoute(appRoutes.team)
     if (foreign) return foreign;
     const form = await ctx.req.formData();
     const action = textOf(form, 'action');
+    const [name, description, email, roleId, userId] = [
+      'name',
+      'description',
+      'email',
+      'roleId',
+      'userId',
+    ].map((field) => textOf(form, field));
+    const permissions = form.getAll('permissions')
+      .map((value) => FinancePermissionSchema.safeParse(String(value)))
+      .flatMap((result) => result.success ? [result.data] : []);
+    const panels: Readonly<Record<string, string>> = {
+      'create-role': 'new-role',
+      'update-role': `edit-role-${roleId}`,
+      invite: 'invite',
+    };
+    const values = { name, description, email, permissions: '' };
+    const refuse = (state: FormState<keyof typeof values>) => ({
+      data: { refused: { ...state, panel: panels[action], permissions, roleId } satisfies Refused },
+    });
     const { client, context } = financeClient(ctx.req);
+    const done = (what: OutcomeName) => redirect(withOutcome(appRoutes.team.href(), what));
+    if (['create-role', 'update-role'].includes(action) && permissions.length === 0) {
+      return refuse({ values, errors: { permissions: 'Select at least one permission.' } });
+    }
     try {
       if (action === 'create-role') {
-        const permissions = form.getAll('permissions')
-          .map((v) => FinancePermissionSchema.safeParse(String(v)))
-          .filter((r) => r.success)
-          .map((r) => r.data);
-        if (permissions.length === 0) {
-          return { data: { error: 'Select at least one permission.' } };
-        }
-        await client.roles.create({
-          name: textOf(form, 'name'),
-          description: textOf(form, 'description'),
-          permissions,
-        }, { context });
-      } else if (action === 'update-role') {
-        const permissions = form.getAll('permissions')
-          .map((v) => FinancePermissionSchema.safeParse(String(v)))
-          .filter((r) => r.success)
-          .map((r) => r.data);
-        if (permissions.length === 0) {
-          return { data: { error: 'Select at least one permission.' } };
-        }
-        await client.roles.update({
-          roleId: Number(textOf(form, 'roleId')),
-          name: textOf(form, 'name'),
-          description: textOf(form, 'description'),
-          permissions,
-        }, { context });
-      } else if (action === 'delete-role') {
-        await client.roles.remove({ roleId: Number(textOf(form, 'roleId')) }, { context });
-      } else if (action === 'assign-role') {
-        await client.team.assignRole({
-          userId: textOf(form, 'userId'),
-          roleId: Number(textOf(form, 'roleId')),
-        }, { context });
-      } else if (action === 'remove-member') {
-        await client.team.remove({ userId: textOf(form, 'userId') }, { context });
-      } else if (action === 'invite') {
-        await client.team.invite({
-          email: textOf(form, 'email'),
-          roleId: Number(textOf(form, 'roleId')),
-        }, { context });
-      } else if (action === 'revoke-invitation') {
-        await client.team.revokeInvitation(
-          { invitationId: Number(textOf(form, 'invitationId')) },
-          { context },
-        );
+        await client.roles.create({ name, description, permissions }, { context });
+        return done('role-created');
+      }
+      if (action === 'update-role') {
+        const role = { roleId: Number(roleId), name, description, permissions };
+        await client.roles.update(role, { context });
+        return done('role-saved');
+      }
+      if (action === 'delete-role') {
+        await client.roles.remove({ roleId: Number(roleId) }, { context });
+        return done('role-deleted');
+      }
+      if (action === 'assign-role') {
+        await client.team.assignRole({ userId, roleId: Number(roleId) }, { context });
+        return done('member-saved');
+      }
+      if (action === 'remove-member') {
+        await client.team.remove({ userId }, { context });
+        return done('member-removed');
+      }
+      if (action === 'invite') {
+        await client.team.invite({ email, roleId: Number(roleId) }, { context });
+        return done('invited');
+      }
+      if (action === 'revoke-invitation') {
+        const invitationId = Number(textOf(form, 'invitationId'));
+        await client.team.revokeInvitation({ invitationId }, { context });
+        return done('withdrawn');
       }
       return redirect(appRoutes.team.href());
     } catch (error) {
-      return { data: { error: explain(error) } };
+      const taken = problem(error, 'code') === 'CONFLICT' ? TAKEN[action] : undefined;
+      if (taken) return refuse({ values, errors: { [taken]: explain(error) } });
+      return refuse(
+        panels[action]
+          ? refusedForm(values, error)
+          : { values, errors: {}, problem: explain(error) },
+      );
     }
   })
   .build();

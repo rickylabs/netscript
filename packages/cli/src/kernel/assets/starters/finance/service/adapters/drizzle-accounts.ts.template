@@ -2,10 +2,7 @@
 import { and, eq, gt } from 'drizzle-orm';
 import { type AppDb, appSchema } from '@database';
 import { FinancePermissionSchema } from '../../../../contracts/versions/v1/finance.contract.ts';
-import {
-  type AccountIdentity,
-  accountPrincipal,
-} from '../application/accounts.ts';
+import { type AccountIdentity, accountPrincipal } from '../application/accounts.ts';
 import { appendAuditInTx } from './drizzle-audit.ts';
 import { inTx } from './drizzle-db.ts';
 
@@ -33,7 +30,9 @@ export function createDrizzleAccounts(database: AppDb, now: () => Date = () => n
         .where(eq(authUsers.id, userId))
         .limit(1);
       if (!user) return undefined;
-      const [org] = await d.select().from(organizationSettings).where(eq(organizationSettings.id, 1))
+      const [org] = await d.select().from(organizationSettings).where(
+        eq(organizationSettings.id, 1),
+      )
         .limit(1);
       const linked = await d.select({ providerId: authAccounts.providerId })
         .from(authAccounts)
@@ -93,7 +92,7 @@ export function createDrizzleAccounts(database: AppDb, now: () => Date = () => n
           action: 'team.invitation_accepted',
           entityType: 'team_member',
           entityId: user.id,
-          summary: `${user.email} accepted invitation and joined the team.`,
+          summary: `${user.email} joined the team by invitation.`,
           details: { roleId: invite.roleId, invitationId: invite.id },
           occurredAt: currentTime,
         });

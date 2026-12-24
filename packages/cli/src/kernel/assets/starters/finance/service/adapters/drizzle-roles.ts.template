@@ -5,7 +5,6 @@ import {
   type FinancePermission,
   FinancePermissionSchema,
   type Role,
-  type TeamInvitation,
   type TeamMember,
 } from '../../../../contracts/versions/v1/finance.contract.ts';
 import { OWNER_ROLE_SLUG } from '../domain/permissions.ts';
@@ -118,7 +117,9 @@ function createLockSession(d: AppSpaceDb, now: Date): TeamLockSession {
     async countRoleUsage(roleId) {
       const [[m], [inv]] = await Promise.all([
         d.select({ total: count() }).from(teamMembers).where(eq(teamMembers.roleId, roleId)),
-        d.select({ total: count() }).from(teamInvitations).where(eq(teamInvitations.roleId, roleId)),
+        d.select({ total: count() }).from(teamInvitations).where(
+          eq(teamInvitations.roleId, roleId),
+        ),
       ]);
       return { members: Number(m?.total ?? 0), invitations: Number(inv?.total ?? 0) };
     },
@@ -135,7 +136,7 @@ function createLockSession(d: AppSpaceDb, now: Date): TeamLockSession {
         action: 'role.created',
         entityType: 'role',
         entityId: created!.id,
-        summary: `Created role "${name}" with ${permissions.length} permission(s).`,
+        summary: `Created the role “${name}”.`,
         details: { slug, permissions },
         occurredAt: now,
       });
@@ -175,7 +176,7 @@ function createLockSession(d: AppSpaceDb, now: Date): TeamLockSession {
         action: 'role.updated',
         entityType: 'role',
         entityId: roleId,
-        summary: `Updated role "${name}" (${permissions.length} permissions).`,
+        summary: `Changed the role “${name}”.`,
         details: { name, permissions },
         occurredAt: now,
       });
@@ -207,7 +208,9 @@ function createLockSession(d: AppSpaceDb, now: Date): TeamLockSession {
     },
 
     async deleteRole(roleId, actor) {
-      const [existing] = await d.select({ name: roles.name }).from(roles).where(eq(roles.id, roleId))
+      const [existing] = await d.select({ name: roles.name }).from(roles).where(
+        eq(roles.id, roleId),
+      )
         .limit(1);
       await d.delete(roles).where(eq(roles.id, roleId));
       await appendAuditInTx(d, {
@@ -215,7 +218,7 @@ function createLockSession(d: AppSpaceDb, now: Date): TeamLockSession {
         action: 'role.deleted',
         entityType: 'role',
         entityId: roleId,
-        summary: `Deleted custom role "${existing?.name ?? roleId}".`,
+        summary: `Deleted the role “${existing?.name ?? roleId}”.`,
         occurredAt: now,
       });
       const deliveryIds = await queueWebhookDeliveriesInTx(d, {
@@ -250,7 +253,7 @@ function createLockSession(d: AppSpaceDb, now: Date): TeamLockSession {
         action: 'team.role_assigned',
         entityType: 'team_member',
         entityId: userId,
-        summary: `Assigned ${updated.email} to role "${updated.roleName}".`,
+        summary: `Gave ${updated.email} the role “${updated.roleName}”.`,
         details: {
           previousRoleId: before?.roleId ?? null,
           previousRoleName: before?.roleName ?? null,
@@ -371,7 +374,7 @@ function createLockSession(d: AppSpaceDb, now: Date): TeamLockSession {
         action: 'team.invited',
         entityType: 'team_invitation',
         entityId: saved!.id,
-        summary: `Invited ${normalized} with role "${role?.name ?? roleId}".`,
+        summary: `Invited ${normalized} with the role “${role?.name ?? roleId}”.`,
         details: { email: normalized, roleId, roleName: role?.name ?? null },
         occurredAt: now,
       });
@@ -395,7 +398,7 @@ function createLockSession(d: AppSpaceDb, now: Date): TeamLockSession {
         action: 'team.invitation_revoked',
         entityType: 'team_invitation',
         entityId: invitationId,
-        summary: `Revoked invitation for ${deleted.email}.`,
+        summary: `Withdrew the invitation for ${deleted.email}.`,
         details: { email: deleted.email },
         occurredAt: now,
       });
@@ -433,7 +436,8 @@ export function createDrizzleRoleStore(
         ]);
         const providersByUser = new Map<string, Set<string>>();
         for (const acc of accountRows) {
-          const set = providersByUser.get(acc.userId) ?? new Set<string>(['email-otp', 'magic-link']);
+          const set = providersByUser.get(acc.userId) ??
+            new Set<string>(['email-otp', 'magic-link']);
           set.add(acc.providerId);
           providersByUser.set(acc.userId, set);
         }
