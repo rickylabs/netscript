@@ -64,7 +64,7 @@ export function parseCsv(input: string): ParsedCsv {
     }
   }
   if (inQuotes) {
-    throw new Error('CSV contains an unclosed quoted field.');
+    throw new Error('A quoted value in the file has no closing quotation mark.');
   }
   if (field.length > 0 || fields.length > 0) {
     fields.push(field.trim());
