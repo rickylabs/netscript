@@ -222,8 +222,8 @@ export class DatabaseWorkspaceMutator {
     // A new target writes its module after this step.
     if (!(await this.fs.exists(path))) return true;
     const source = (await this.fs.readFile(path)).replaceAll(/\/\*[\s\S]*?\*\/|\/\/.*/g, '');
-    return /\bexport\s+(?:function|const)\s+developmentTelemetry\b/.test(source) ||
-      /\bexport\s*\{[^}]*\bdevelopmentTelemetry\s*[,}]/.test(source);
+    return /\bexport\s+(?:function|const)\s+databaseTelemetry\b/.test(source) ||
+      /\bexport\s*\{[^}]*\bdatabaseTelemetry\s*[,}]/.test(source);
   }
 
   /** Regenerate `aspire.config.json` with the configured DB engines. */
