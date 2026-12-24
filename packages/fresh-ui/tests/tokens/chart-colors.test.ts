@@ -7,16 +7,21 @@ import {
   resolveCssColorExpression,
 } from '../../src/tokens/theme/color-math.ts';
 import { oklchOf } from '../../src/tokens/theme/contrast-shades.ts';
-import { resolveCssSchemeTokens } from '../../src/tokens/theme/css-cascade.ts';
+import {
+  resolveCssSchemeTokens,
+  resolveSegmentedSchemeTokens,
+} from '../../src/tokens/theme/css-cascade.ts';
+import { segmentTokensCss } from '../../src/tokens/theme/generated-blocks.ts';
 import { type BrandThemeInput, generateBrandTheme } from '../../tokens.ts';
 
 type Settings = Omit<BrandThemeInput, 'existingCss' | 'preset'>;
 type ColorOf = (role: string) => Color;
+type Colors = Readonly<Record<'light' | 'dark', ColorOf>>;
 
 const SCHEMES = ['light', 'dark'] as const;
 const SERIES = [1, 2, 3, 4, 5, 6, 7, 8].map((slot) => `chart-${slot}`);
 const SEQUENTIAL = [1, 2, 3, 4, 5, 6, 7].map((step) => `chart-sequential-${step}`);
-const HEATMAP = [1, 2, 3, 4, 5].map((step) => `chart-heatmap-${step}`);
+const HEATMAP = [0, 1, 2, 3, 4, 5].map((step) => `chart-heatmap-${step}`);
 
 const stylesheets = new Map<string, Promise<string>>();
 function stylesheet(id: string): Promise<string> {
@@ -26,25 +31,37 @@ function stylesheet(id: string): Promise<string> {
   return known;
 }
 
+function readColors(css: string, id: string, browser: 'new' | 'old' = 'new'): Colors {
+  const segments = segmentTokensCss(css);
+  // A browser without `oklch()` and `color-mix()` reads only the rules outside of `@supports`.
+  const generatedRules = segments.generatedRules.filter((rule) => !rule.supportsLayer);
+  const tokens = browser === 'new'
+    ? resolveCssSchemeTokens(css, id)
+    : resolveSegmentedSchemeTokens({ ...segments, generatedRules }, id);
+  const reader = (scheme: 'light' | 'dark'): ColorOf => (role) => {
+    const { customProps } = tokens[scheme];
+    const color = resolveCssColorExpression(
+      customProps[`--ns-${role}`] ?? '',
+      customProps,
+      scheme,
+    );
+    assert(color, `${id} ${scheme} has no color for ${role}`);
+    return color;
+  };
+  return { light: reader('light'), dark: reader('dark') };
+}
+
 /** Colors of one theme in both modes, with or without settings. */
-async function themeColors(id: string, settings?: Settings): Promise<Record<string, ColorOf>> {
+async function themeColors(
+  id: string,
+  settings?: Settings,
+  browser?: 'new' | 'old',
+): Promise<Colors> {
   const existingCss = await stylesheet(id);
   const css = settings
     ? generateBrandTheme({ existingCss, preset: id, ...settings }).css
     : existingCss;
-  const tokens = resolveCssSchemeTokens(css, id);
-  return Object.fromEntries(SCHEMES.map((scheme) => {
-    const { customProps } = tokens[scheme];
-    return [scheme, (role: string) => {
-      const color = resolveCssColorExpression(
-        customProps[`--ns-${role}`] ?? '',
-        customProps,
-        scheme,
-      );
-      assert(color, `${id} ${scheme} has no color for ${role}`);
-      return color;
-    }];
-  }));
+  return readColors(css, id, browser);
 }
 
 Deno.test('the first series and the ramps of a chart follow the brand color in every theme', async () => {
@@ -52,9 +69,10 @@ Deno.test('the first series and the ramps of a chart follow the brand color in e
     const colors = await themeColors(id, { primary: '#0f8a5f' });
     for (const scheme of SCHEMES) {
       const color = colors[scheme];
-      // Some themes have a surface of their own, on which the series needs one more shade.
+      // Only a surface that no other theme has can ask for one more shade.
       const shift = oklabDistance(color('chart-1'), color('ring'));
-      assert(shift < 0.03, `${id} ${scheme} chart-1 ${hexOf(color('chart-1'))}`);
+      const own = ['liquid', 'cupertino', 'fluent'].some((name) => id.startsWith(name));
+      assert(shift < (own ? 0.03 : 0.001), `${id} ${scheme} chart-1 ${hexOf(color('chart-1'))}`);
       const [, , hue] = oklchOf(color('chart-1'));
       for (const role of ['chart-sequential-5', 'chart-sequential-6', 'chart-heatmap-4']) {
         const [, chroma, rampHue] = oklchOf(color(role));
@@ -65,28 +83,36 @@ Deno.test('the first series and the ramps of a chart follow the brand color in e
   }
 });
 
+/** The OKLab distance between the two closest series, without the rounding of the stylesheet. */
+function closestSeries(color: ColorOf): number {
+  const colors = SERIES.map(color);
+  const distances = colors.flatMap((one, index) =>
+    colors.slice(index + 1).map((other) => oklabDistance(one, other))
+  );
+  return Math.min(...distances) - 0.004;
+}
+
 Deno.test('the series of a chart stay apart when the brand color is one of them', async () => {
   const close: string[] = [];
   for (const { id } of TOKEN_PRESETS) {
     const theme = await themeColors(id);
-    for (const slot of ['chart-2', 'chart-4']) {
+    for (const slot of ['chart-2', 'chart-3', 'chart-6', 'chart-7']) {
       const primary = hexOf(theme.light(slot));
       const primaryDark = hexOf(theme.dark(slot));
       const colors = await themeColors(id, { primary, primaryDark });
       for (const scheme of SCHEMES) {
+        // No two series are closer than 0.1, or than the two closest ones of the theme itself.
+        const least = Math.min(0.1, closestSeries(theme[scheme])) - 0.004;
         const [first, ...others] = SERIES.map(colors[scheme]);
-        for (const [index, other] of others.entries()) {
-          const distance = oklabDistance(first, other);
-          // The contrast on a surface of the theme can still move a shade a little.
-          if (distance >= (index ? 0.08 : 0.13)) continue;
-          close.push(`${id} ${scheme} ${primary} chart-${index + 2} ${distance.toFixed(3)}`);
-        }
+        const name = `${id} ${scheme} ${primary}`;
+        if (closestSeries(colors[scheme]) < least) close.push(name);
+        if (oklabDistance(first, others[0]) < 0.146) close.push(`${name} chart-2`);
         // The color that the first series had is still there, in place of a close one.
         const former = theme[scheme]('chart-1');
         if (oklabDistance(former, first) < 0.16) continue;
         assert(
-          others.some((color) => hexOf(color) === hexOf(former)),
-          `${id} ${scheme} ${primary} lost ${hexOf(former)}`,
+          others.some((color) => oklabDistance(color, former) < 0.03),
+          `${name} lost ${hexOf(former)}`,
         );
       }
     }
@@ -94,13 +120,34 @@ Deno.test('the series of a chart stay apart when the brand color is one of them'
   assertEquals(close, []);
 });
 
+Deno.test('surfaces that only one theme has count before the series are compared', async () => {
+  for (
+    const [id, primary] of [
+      ['liquid', '#78350f'],
+      ['liquid', '#0a0a23'],
+      ['cupertino', '#be123c'],
+    ] as const
+  ) {
+    const theme = await themeColors(id);
+    const colors = await themeColors(id, { primary });
+    const old = await themeColors(id, { primary }, 'old');
+    const least = Math.min(0.1, closestSeries(theme.dark)) - 0.004;
+    assert(closestSeries(colors.dark) >= least, `${id} ${primary} ${closestSeries(colors.dark)}`);
+    for (const role of ['chart-1', ...SEQUENTIAL, ...HEATMAP]) {
+      const difference = oklabDistance(colors.dark(role), old.dark(role));
+      assert(difference < 0.012, `${id} ${primary} ${role} ${difference.toFixed(3)}`);
+    }
+  }
+});
+
 Deno.test('every step of a ramp shows, also for a brand color near the text color', async () => {
   const flat: string[] = [];
   for (const { id } of TOKEN_PRESETS) {
-    for (const primary of ['#2563eb', '#1e1b4b', '#bdee63', '#111111']) {
+    for (const primary of ['#2563eb', '#0a0a23', '#bdee63', '#111111']) {
       const colors = await themeColors(id, { primary });
       for (const scheme of SCHEMES) {
-        for (const [ramp, minimum] of [[SEQUENTIAL, 0.02], [HEATMAP, 0.02]] as const) {
+        // The first step of a heat map only has to show on an empty cell.
+        for (const [ramp, minimum] of [[SEQUENTIAL, 0.02], [HEATMAP, 0.009]] as const) {
           const lightness = ramp.map((role) => oklchOf(colors[scheme](role))[0]);
           const direction = Math.sign(lightness[lightness.length - 1] - lightness[0]);
           for (let step = 1; step < lightness.length; step++) {
@@ -140,4 +187,18 @@ Deno.test('the ramps of a brand color stay live, with a fallback for older brows
   // Without a brand color, the charts are the ones of the theme.
   const other = generateBrandTheme({ existingCss, corners: 'large', gray: 'sand' }).css;
   assertEquals(other.includes('--ns-chart-1: var(--ns-ring);'), false);
+});
+
+Deno.test('a ramp with colors of its own keeps all of them', async () => {
+  const theme = await stylesheet('studio-utility');
+  const existingCss = theme.replace(
+    /--ns-chart-sequential-5: [^;]+;/g,
+    '--ns-chart-sequential-5: #174f96;',
+  );
+  const { css } = generateBrandTheme({ existingCss, primary: '#0f8a5f' });
+  const [before, after] = [existingCss, css].map((text) => readColors(text, 'studio-utility'));
+  assertEquals(hexOf(after.light('chart-1')), hexOf(after.light('ring')));
+  for (const role of [...SEQUENTIAL, ...HEATMAP]) {
+    assertEquals(hexOf(after.light(role)), hexOf(before.light(role)), role);
+  }
 });

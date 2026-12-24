@@ -35,8 +35,9 @@ const orders = (
 For A2UI surfaces, add the catalog and renderers from `@netscript/charts/a2ui` and replace
 the former `Chart`, `ChartBlock` and `Donut` nodes with nodes from that catalog.
 
-- Charts follow `ui:theme --primary`. The first series and the shades of a heat map take your color,
-  and a series that looks too much like it gets the former first color. Run the command again to
+- Charts follow `ui:theme --primary`. The first series and the shades of a heat map take your color.
+  With a gray, the heat map keeps the first other series that has a hue. A series that looks too
+  much like your color gets the former first color, or another shade. Run the command again to
   update an app that already has a color of its own.
 - `--shadows` also sets the shadow of `Questionnaire` and `ToolApprovalCard`.
 

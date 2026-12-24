@@ -119,8 +119,9 @@ color lighter that is hard to see on a dark page. Pass `--primary-dark <color>` 
 yourself. `--gray` sets the hue of the grays, `--tint` how strong that hue is, and `--ground` how
 light the page and the cards are. All three apply in light and dark mode.
 
-The first series of a chart and the shades of a heat map take your color. If another series looks
-too much like it, that series gets the color that the first one had before.
+The first series of a chart and the shades of a heat map take your color. With a gray, the heat map
+keeps the first other series that has a hue. If another series looks too much like your color, it
+gets the color that the first one had before, or another shade.
 
 Use `--sidebar` and `--topbar` to set the colors of `SidebarShell` navigation and its top bar.
 `--errors` changes the color of error messages, invalid fields and delete buttons. The CLI warns

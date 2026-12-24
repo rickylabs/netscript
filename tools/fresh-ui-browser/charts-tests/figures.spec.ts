@@ -132,16 +132,24 @@ test.describe('without movement', () => {
   });
 
   test('no title is bolder than the strong text of the theme', async ({ page }) => {
-    for (const name of ['theme', 'figures']) {
-      await openCharts(page, { page: name });
-      await page.evaluate(() =>
-        document.documentElement.style.setProperty('--ns-weight-strong', '480')
+    const weightsWith = async (property: string, value: string) => {
+      await page.evaluate(
+        ([name, weight]) => document.documentElement.style.setProperty(name, weight),
+        [property, value],
       );
-      const weights = await page.locator('.ns-plot, .ns-plot *').evaluateAll((parts) =>
+      return await page.locator('.ns-plot, .ns-plot *').evaluateAll((parts) =>
         parts.map((part) => Number(getComputedStyle(part).fontWeight))
       );
-      expect(weights, name).toContain(480);
-      expect(weights.filter((weight) => weight >= 600), name).toEqual([]);
+    };
+    for (const name of ['theme', 'figures']) {
+      await openCharts(page, { page: name });
+      const theme = await weightsWith('--ns-weight-strong', '480');
+      expect(theme, name).toContain(480);
+      expect(theme.filter((weight) => weight >= 600), name).toEqual([]);
+      // The charts can have a weight of their own.
+      const own = await weightsWith('--ns-chart-strong', '520');
+      expect(own, name).toContain(520);
+      expect(own, name).not.toContain(480);
     }
   });
 

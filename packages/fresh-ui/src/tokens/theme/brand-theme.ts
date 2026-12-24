@@ -18,7 +18,7 @@ import {
   parseSurfaceGround,
   parseSurfaceTint,
 } from './brand-inputs.ts';
-import { deriveChartColors } from './chart-colors.ts';
+import { deriveChartColors, FIRST_SERIES } from './chart-colors.ts';
 import {
   collectReferencedCustomProps,
   hexOf,
@@ -36,7 +36,7 @@ import {
   type SegmentedTokensCss,
   segmentTokensCss,
 } from './generated-blocks.ts';
-import { type ColorOfRole, correctRegisteredPairs } from './registered-pairs.ts';
+import { type ColorOfRole, correctRegisteredPairs, registeredGrounds } from './registered-pairs.ts';
 import {
   deriveBorderDeclarations,
   deriveCornerDeclarations,
@@ -481,11 +481,13 @@ export function generateBrandTheme(input: BrandThemeInput): BrandThemeResult {
       Object.assign(layer.mix, brand.mix);
       adjustments.push(...brand.adjustments);
       const branded = current();
+      const after = colorReader(branded, scheme);
       const charts = deriveChartColors({
         scheme,
         declarations: branded,
         before: themeColor,
-        after: colorReader(branded, scheme),
+        after,
+        grounds: registeredGrounds(FIRST_SERIES, { scheme, presets, after }),
       });
       Object.assign(layer.base, charts.base);
       Object.assign(layer.oklch, charts.oklch);
