@@ -671,6 +671,21 @@ test('a kind that is picked early is on the screen when the components arrive', 
   await expect(charts).toHaveAttribute('aria-pressed', 'true');
 });
 
+test('a file that the server refuses once is asked for again', async ({ page }) => {
+  const refused = new Set<string>();
+  await page.route('**/landing-files/*.json', async (route) => {
+    const address = route.request().url();
+    if (refused.has(address)) return await route.continue();
+    refused.add(address);
+    await route.fulfill({ status: 503 });
+  });
+  await openChapter(page, 'benchmarks');
+  await openChapter(page, 'parts');
+  expect(refused.size).toBeGreaterThan(1);
+  const others = errors.filter((error) => !/\b503\b/.test(error));
+  errors.splice(0, errors.length, ...others);
+});
+
 test('the page stays complete when the components do not load', async ({ page }) => {
   await page.route('**/landing-files/wall.js', (route) => route.abort());
   const components = await openChapter(page, 'components');

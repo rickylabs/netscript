@@ -13,6 +13,10 @@ export interface BrowserChecks {
   study: Study;
 }
 
+/** The public server sometimes refuses a file for a moment, so a check may run this many times. */
+const TRIES = 3;
+
+/** Check the public site in a browser. The checks before a merge have no second try. */
 export async function browserChecks(url: string, dir: string): Promise<BrowserChecks> {
   const output = resolve(dir, 'playwright');
   const report = resolve(dir, 'search.json');
@@ -32,7 +36,15 @@ export async function browserChecks(url: string, dir: string): Promise<BrowserCh
     });
     if (!(await proc.output()).success) throw new Error('Browser check failed ' + args.join(' '));
   }
-  await run(['docs-tests/search.mjs']);
+  for (let tries = 1;; tries++) {
+    try {
+      await run(['docs-tests/search.mjs']);
+      break;
+    } catch (error) {
+      if (tries === TRIES) throw error;
+      console.warn('Search check runs again', tries + 1, 'of', TRIES);
+    }
+  }
   const study: Study = JSON.parse(await Deno.readTextFile(report));
   if (study.queries.length !== 42 || !study.deferred.length) {
     throw new Error('Incomplete search report');
@@ -43,6 +55,7 @@ export async function browserChecks(url: string, dir: string): Promise<BrowserCh
     '--config',
     'docs.playwright.config.ts',
     '--workers=2',
+    '--retries=' + (TRIES - 1),
     'landing.spec.ts',
     'documentation.spec.ts',
     'explorer.spec.ts',
@@ -55,10 +68,12 @@ export async function browserChecks(url: string, dir: string): Promise<BrowserCh
     for (const child of suite.suites ?? []) collect(child);
     for (const spec of suite.specs ?? []) {
       for (const test of spec.tests) {
-        if (test.status !== 'expected') {
+        const name = test.projectName + ' ' + spec.title;
+        if (test.status === 'flaky') console.warn('Passed after another try:', name);
+        else if (test.status !== 'expected') {
           throw new Error('Missing or failed browser check ' + spec.title);
         }
-        tests.push(test.projectName + ' ' + spec.title);
+        tests.push(name);
       }
     }
   }
