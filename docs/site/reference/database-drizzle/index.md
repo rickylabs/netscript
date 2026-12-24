@@ -135,6 +135,7 @@ The exception of a failed query has the same code in place of the message of the
 | --- | --- |
 | `db.client.operation.duration` | The duration of each query in seconds, with target, space, command and error code |
 | `db.client.connection.use_time` | The time that a call of `execute` or a transaction holds its connection, in seconds |
+| `db.client.connection.count`, `db.client.connection.pending_requests` | The open connections of a PostgreSQL pool, and the callers that wait for one |
 
 `enabled: false` turns the spans and the metrics of a target off. A query inside `observe` or `run`
 of an `instrument` with the same target has only the span of `instrument`.
