@@ -24,8 +24,6 @@ export interface Block {
 export interface Page {
   /** Address of the page without slashes at its ends, such as `guides/ui/change-the-theme`. */
   readonly key: string;
-  /** Trusted HTML produced by the theme builder at build time. */
-  readonly builder?: string;
   /** Path of the Markdown file in the repository. */
   readonly file: string;
   readonly frontMatter: FrontMatter;

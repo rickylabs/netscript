@@ -68,7 +68,7 @@ export const familyOf = (font: string): string => findCatalogFont(font)!.family;
 
 /** Every value of a setting. An empty value is the one of the theme. */
 export const valuesOf = (setting: string): readonly string[] =>
-  setting === 'icons' ? ICON_LIBRARIES.map(({ id }) => id) : ['', ...VALUES[setting]];
+  setting === 'icons' ? ICON_LIBRARIES : ['', ...VALUES[setting]];
 
 /** The value that is in use. Every theme has the same icons. */
 export const valueNow = (setting: string, own = ''): string =>

@@ -29,8 +29,8 @@ const sourceUrl = (page: ComponentPage): string =>
 /** The first sentence of a description. */
 const firstSentence = (text: string): string => text.match(/^.*?[.!?](?= [A-Z]|$)/)?.[0] ?? text;
 /** Stylesheet and script of every page with a live preview. */
-export const previewAssets = (script: 'builder' | 'reference'): string =>
-  `<link rel="stylesheet" href="${PREVIEW_ROOT}docs.css"><script type="module" src="${PREVIEW_ROOT}js/${script}.js"></script>`;
+const PREVIEW_ASSETS =
+  `<link rel="stylesheet" href="${PREVIEW_ROOT}docs.css"><script type="module" src="${PREVIEW_ROOT}js/reference.js"></script>`;
 
 function preview(name: string): string {
   return `<p><a href="${PREVIEW_ROOT}preview/?component=${
@@ -116,7 +116,7 @@ export function componentUsage(page: ComponentPage, catalog: ComponentCatalog): 
 function componentContent(page: ComponentPage, catalog: ComponentCatalog): string {
   const contract = page.contract;
   const usage = componentUsage(page, catalog);
-  return previewAssets('reference') +
+  return PREVIEW_ASSETS +
     `<h1 id="${slug(page.name)}">${e(page.symbol)}</h1><p>${e(page.description)}</p>` +
     `<p>Try it in the <a href="/create/">theme builder</a>, or read the <a href="${
       sourceUrl(page)

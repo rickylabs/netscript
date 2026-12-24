@@ -7,7 +7,7 @@ import { THEME_SETTINGS } from '../../../../packages/fresh-ui/src/tokens/theme/t
 import { type ComponentCatalog, ICON_LIBRARIES } from '../catalog.ts';
 import { assertBuilderCoverage } from '../check.ts';
 import { FONT_PAIRS, FONT_SETTINGS } from '../font-choices.ts';
-import { iconSamples, presetChoices } from '../generate.ts';
+import { presetChoices } from '../generate.ts';
 import { partOf, PARTS } from './edit/parts.ts';
 import { isFont, valuesOf } from './edit/values.ts';
 import { CLI, FRONT_FONTS, PAGE, type PageFacts } from './facts.ts';
@@ -22,7 +22,6 @@ const catalog: ComponentCatalog = {
   styleCssSources: {},
   components: [],
   presets: await presetChoices(),
-  icons: iconSamples(),
 };
 const facts = pageFacts(catalog, CLI.stable);
 const rows = Object.values(ROWS).flat();
@@ -93,7 +92,7 @@ Deno.test('fonts of the front, the pairs and the window are fonts that a theme c
   for (const name of FONT_SETTINGS.filter(isFont)) {
     for (const id of valuesOf(name).filter(Boolean)) assert(ids.includes(id), `${name} ${id}`);
   }
-  assertEquals(valuesOf('icons'), ICON_LIBRARIES.map(({ id }) => id));
+  assertEquals(valuesOf('icons'), [...ICON_LIBRARIES]);
 });
 
 Deno.test('a search finds rows by title, by other words and by their values', () => {
