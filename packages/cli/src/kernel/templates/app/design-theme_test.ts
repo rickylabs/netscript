@@ -7,17 +7,27 @@ import { TEMPLATE_KEYS } from '../../assets/manifest.ts';
 const TEMPLATES = new URL('../../assets/app/', import.meta.url);
 const DESIGN_THEME = 'routes/(design)/design/(_shared)/theme.ts';
 const PRESETS = {
-  'ns-one': { id: 'ns-one', language: 'ns-one', density: 'comfortable', flavor: null },
+  'ns-one': {
+    id: 'ns-one',
+    language: 'ns-one',
+    density: 'comfortable',
+    flavor: null,
+    charts: { marks: 'outline', grid: 'dots', forms: { time: 'area', share: 'ring' } },
+  },
   'studio-utility': {
     id: 'studio-utility',
     language: 'studio',
     density: 'compact',
     flavor: 'utility',
+    charts: { marks: 'ticks', grid: 'lines', forms: { time: 'area', share: 'blocks' } },
   },
 };
+/** The file that `ui:theme --chart grid=dashed --chart time=bars` writes. */
+const SETTINGS = "export const charts = { grid: 'dashed', forms: { time: 'bars' } } as const;";
 
 interface PreviewTheme {
   readonly id: string;
+  readonly preset: (typeof PRESETS)[keyof typeof PRESETS];
   readonly fontImports: readonly string[];
   readonly previewStylesheet?: string;
 }
@@ -79,6 +89,8 @@ for (
             : await Deno.readTextFile(new URL(`${path}.template`, TEMPLATES)),
         );
       }
+      await Deno.mkdir(join(root, 'lib/theme'));
+      await Deno.writeTextFile(join(root, 'lib/theme/settings.ts'), SETTINGS);
       await Deno.mkdir(join(root, 'assets'));
       for (
         const [name, value] of Object.entries({
@@ -116,6 +128,15 @@ for (
         new URL(`http://app.test/design/tokens?preset=${scenario.requested}`),
       );
       assertEquals(theme.id, scenario.id);
+      // The charts follow the theme in the preview, and the choices of the app stand over them.
+      const { themeCharts } = await server.ssrLoadModule('/lib/theme.ts');
+      const { marks, forms: { share } } = theme.preset.charts;
+      assertEquals(themeCharts(theme.preset), {
+        marks,
+        grid: 'dashed',
+        forms: { time: 'bars', share },
+      });
+      assertEquals(themeCharts({}), { grid: 'dashed', forms: { time: 'bars' } });
       assertEquals(
         theme.fontImports,
         scenario.id === 'ns-one' ? ['/ns-one-font.css'] : ['/utility-font.css'],
@@ -166,6 +187,8 @@ for (const surface of ['authoring', 'shipped'] as const) {
         'https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600&display=swap',
         'https://fonts.googleapis.com/css2?family=Newsreader:wght@700;800&display=swap',
       ];
+      await Deno.mkdir(join(root, 'lib/theme'));
+      await Deno.writeTextFile(join(root, 'lib/theme/settings.ts'), SETTINGS);
       await Deno.mkdir(join(root, 'assets'));
       await Deno.mkdir(join(root, 'static/presets'), { recursive: true });
       await Deno.writeTextFile(

@@ -106,15 +106,16 @@ files.
 
 <!-- role: body -->
 
-Register `createNetScriptVitePlugin()` in the app. `@netscript/charts` supplies 16 server-rendered
-components. Twelve question components cover 80 question forms and four plot components take
+Register `createNetScriptVitePlugin()` in the app. `@netscript/charts` supplies 17 server-rendered
+components. Twelve question components cover 80 question forms and five plot components take
 explicit data. Use `@netscript/charts/a2ui` for charts in generated interfaces.
 
 <!-- role: body -->
 
 `ChartProvider` applies the settings in `ChartSettings`. Six of its seven fields correspond to the
 six groups in `CHART_SETTINGS`, with 24 selectable values across the groups. The seventh field,
-`forms`, selects the chart form for each question.
+`forms`, selects the chart form for each question. Each theme brings these settings along. A page
+names the form that suits its data with `suggest`, and the theme may choose another one.
 
 <!-- role: next -->
 

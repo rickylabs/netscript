@@ -3,7 +3,10 @@ import { cloneElement, type VNode } from 'preact';
 import { ChartScope } from '@netscript/charts';
 import { OverTime } from '@netscript/charts/over-time';
 import { Trend } from '@netscript/charts/trend';
-import { chartSettings } from '../../../../../packages/fresh-ui/src/tokens/theme/chart-settings.ts';
+import {
+  type ChartSettings,
+  chartSettings,
+} from '../../../../../packages/fresh-ui/src/tokens/theme/chart-settings.ts';
 import type { ThemeSettings } from '../../../../../packages/fresh-ui/src/tokens/theme/theme-code.ts';
 import { REVENUE } from '../../screens/analytics-data.ts';
 import { CHARTS } from '../../screens/analytics.tsx';
@@ -42,16 +45,20 @@ const SHOWN_ON: Readonly<Record<string, ThemeSettings>> = {
 const NONE = { curve: undefined, highlight: undefined };
 const NO_FORMS = Object.fromEntries(Object.keys(CHARTS).map((name) => [name, undefined]));
 
-export function ChartSample({ name, value, settings }: {
+export function ChartSample({ name, value, settings, usual }: {
   name: string;
   value: string;
   settings: ThemeSettings;
+  /** The charts of the theme, below the choices of the visitor. */
+  usual?: ChartSettings;
 }): VNode {
   const question = name.slice('chart-'.length);
   const chart = (SMALL[question] ?? SMALL.time)();
   const { forms, ...own } = chartSettings({ ...settings, ...SHOWN_ON[name], [name]: value });
   return (
-    <ChartScope settings={{ ...NONE, ...own, forms: { ...NO_FORMS, ...forms } }}>
+    <ChartScope
+      settings={{ ...NONE, ...usual, ...own, forms: { ...NO_FORMS, ...usual?.forms, ...forms } }}
+    >
       <div class='tb-chart'>
         {/* The samples and the app show the same numbers, so the id tells them apart. */}
         {cloneElement(chart, { id: `tb-${name}-${value || 'theme'}` })}

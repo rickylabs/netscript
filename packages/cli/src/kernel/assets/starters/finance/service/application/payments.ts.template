@@ -5,11 +5,7 @@ import type {
   PaymentMethod,
 } from '../../../../contracts/versions/v1/finance.contract.ts';
 import type { AuditActor, FinanceJobQueue } from './accounts.ts';
-import {
-  FinanceConflictError,
-  FinanceNotFoundError,
-  FinanceValidationError,
-} from './errors.ts';
+import { FinanceConflictError, FinanceNotFoundError, FinanceValidationError } from './errors.ts';
 
 export interface RecordPaymentResult {
   readonly payment: Payment;
@@ -83,7 +79,7 @@ export function createPayments(
         }
         if (res === 'exceeds-balance') {
           throw new FinanceValidationError(
-            'Payment amount exceeds the open invoice balance.',
+            'The amount is more than the open balance of the invoice.',
             'amountCents',
           );
         }

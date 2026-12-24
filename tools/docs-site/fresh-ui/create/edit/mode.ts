@@ -6,6 +6,7 @@
  *
  * @module
  */
+import type { ChartSettings } from '../../../../../packages/fresh-ui/src/tokens/theme/chart-settings.ts';
 import { calm } from '../../../../../apps/docs/landing/client/motion.ts';
 import { loadStylesheet } from '../../preview-stylesheet.ts';
 import { EDITOR, type FromEditor, PLAIN, type ToEditor, type Tool } from '../app/messages.ts';
@@ -21,6 +22,8 @@ export interface App {
   open(screen: string): Promise<void>;
   /** Load the components, so that the app works like an app. */
   use(): void;
+  /** How the theme of the app draws charts. */
+  charts(): ChartSettings | undefined;
   /** A file did not load. */
   failed(error: unknown): void;
   /** From now on the editor takes each press. */
@@ -99,7 +102,8 @@ export async function startEditor(app: App): Promise<Editor> {
       spots,
       hint: hint && !tool.use && !opened,
     });
-    chooser.now?.drawWindow(layer, isReady ? opened : undefined, tool, {
+    const shown = { ...tool, charts: app.charts() };
+    chooser.now?.drawWindow(layer, isReady ? opened : undefined, shown, {
       pick: (name, value) => tell({ event: 'set', name, value }),
       open: (setting) => void showSetting(setting).catch(app.failed),
       lock: (name) => tell({ event: 'lock', name }),

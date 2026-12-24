@@ -8,6 +8,7 @@ import {
   DEFAULT_PRESET,
   DEFAULT_STYLE,
   type PresetCatalog,
+  type PresetChoice,
   STYLE_SETTINGS,
 } from './catalog.ts';
 
@@ -43,9 +44,9 @@ interface PreviewState {
  * The builder updates an open preview with `ns-builder-state` messages, so preset, scheme, icon
  * set and screen changes re-render in place instead of reloading the document.
  *
- * The first screen of the builder is HTML from the site build. Themes, colors and light or dark are
+ * The first screen of the builder is HTML from the site build. Colors and light or dark are
  * stylesheets, so they need no render. Preact and the components load when the reader uses the
- * preview, or with a choice that changes the markup.
+ * preview, or with a choice that changes the markup, such as a theme with charts of its own.
  *
  * In a frame with `data-editor`, a press on a part opens the choices for it, until the builder shows
  * the app alone.
@@ -113,12 +114,19 @@ export async function start(
   };
   let overrides: typeof import('./preview-overrides.ts') | undefined;
   let editor: Editor | undefined;
-  const load = async ({ component, icons, settings }: PreviewState): Promise<() => void> => {
+  /** The charts of the theme that the page shows. */
+  let shownCharts: PresetChoice['charts'];
+  const load = async (
+    { component, icons, settings }: PreviewState,
+    charts?: PresetChoice['charts'],
+    finishedCharts?: PresetChoice['charts'],
+  ): Promise<() => void> => {
     const [live, module] = await Promise.all([import('./live.tsx'), loaders[component]?.()]);
     const view = module?.examples[component];
     if (!view) throw new Error('Unknown component preview: ' + component);
+    const start = component === finished ? finishedCharts : undefined;
     await module.ready?.();
-    return () => live.show(mount, view, icons, component === finished, settings);
+    return () => live.show(mount, view, icons, start, charts, settings);
   };
   const paint = async (): Promise<void> => {
     const current = state;
@@ -127,15 +135,16 @@ export async function start(
       overrides ??= await twice(() => import('./preview-overrides.ts'));
     }
     const catalog = await loadPresets();
-    const preset = catalog.presets.find((p) => p.id === theme) ??
-      catalog.presets.find((p) => p.id === DEFAULT_PRESET)!;
+    const usual = catalog.presets.find((p) => p.id === DEFAULT_PRESET)!;
+    const preset = catalog.presets.find((p) => p.id === theme) ?? usual;
     // The markup stays as the site build made it as long as nothing in it has to change.
-    const changed = component !== finished || icons !== DEFAULT_ICON_LIBRARY ||
+    const changed = component !== finished || preset !== usual || icons !== DEFAULT_ICON_LIBRARY ||
       Object.keys(settings).some((key) => key.startsWith('chart-'));
     // A screen or an icon set that does not load leaves the one on the page. The theme still applies.
     let failure: unknown;
     const show = changed || used
-      ? await twice(() => load(current)).catch((error) => void (failure = error))
+      ? await twice(() => load(current, preset.charts, usual.charts))
+        .catch((error) => void (failure = error))
       : undefined;
     const override = overrides
       ? await overrides.applyOverrides(root, fonts, preset.id, query, current)
@@ -158,6 +167,7 @@ export async function start(
       fonts.href = new URL(preset.id + '.css', fonts.href).href;
     }
     brand.textContent = override;
+    shownCharts = preset.charts;
     Object.assign(root.dataset, {
       preset: preset.id,
       componentStyle: preset.style ?? DEFAULT_STYLE,
@@ -234,7 +244,13 @@ export async function start(
     isStarting = true;
     try {
       const { startEditor } = await twice(() => import('./create/edit/mode.ts'));
-      editor = await startEditor({ open, use, failed: fail, start: takePress });
+      editor = await startEditor({
+        open,
+        use,
+        charts: () => shownCharts,
+        failed: fail,
+        start: takePress,
+      });
     } catch (error) {
       fail(error);
     } finally {

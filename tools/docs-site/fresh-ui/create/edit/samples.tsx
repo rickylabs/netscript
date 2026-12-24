@@ -24,6 +24,7 @@ import {
   COMPONENT_FORMS,
   type FormName,
 } from '../../../../../packages/fresh-ui/src/tokens/theme/component-forms.ts';
+import type { ChartSettings } from '../../../../../packages/fresh-ui/src/tokens/theme/chart-settings.ts';
 import type { ThemeSettings } from '../../../../../packages/fresh-ui/src/tokens/theme/theme-code.ts';
 import { loadStylesheet } from '../../preview-stylesheet.ts';
 import { lazy, settingFacts } from '../load.ts';
@@ -340,14 +341,16 @@ interface SampleProps {
   readonly value: string;
   /** The settings of the app, so that a chart keeps its other ones. */
   readonly settings: ThemeSettings;
+  /** How the theme draws charts. */
+  readonly charts?: ChartSettings;
 }
 
 /** What a value looks like. */
-export function Sample({ name, value, settings }: SampleProps): VNode {
+export function Sample({ name, value, settings, charts: usual }: SampleProps): VNode {
   if (isForm(name)) return <div {...{ [`data-form-${name}`]: value }}>{FORMS[name](value)}</div>;
   if (isChart(name)) {
     const { ChartSample } = charts.now!;
-    return <ChartSample name={name} value={value} settings={settings} />;
+    return <ChartSample {...{ name, value, settings, usual }} />;
   }
   return <Measure name={name} value={value} />;
 }

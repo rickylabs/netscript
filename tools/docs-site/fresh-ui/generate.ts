@@ -313,6 +313,7 @@ export async function presetChoices(
       accent: preset.accentMode,
       density: preset.density,
       sourceDensity: preset.sourceDensity,
+      charts: preset.charts,
       values: schemes.light,
       label: PRESET_LABELS[preset.id] ??
         (preset.language === 'studio' ? `Studio ${preset.flavorMode}` : preset.themeMode),

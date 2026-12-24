@@ -535,8 +535,9 @@ test('the first screen loads only what it shows, and each part its own files', a
       /\/(?:brand|preset|list|wall|window|live|overview|builder-shuffle)-[^/]+\.js$/.test(path) ||
       /\/assets\/theme-builder\//.test(path)
     );
-    // A shared code needs the module that reads it.
-    expect(later.filter((path) => !query || !/\/preset-[^/]+\.js$/.test(path))).toEqual([]);
+    // A shared code needs the module that reads it, and another theme draws charts of its own.
+    const needed = query ? /\/(?:preset|live|overview)-[^/]+\.js$/ : /$^/;
+    expect(later.filter((path) => !needed.test(path))).toEqual([]);
   }
   await expectWithin('builderJavaScript');
   await openGroup(page, 'shape');
