@@ -26,12 +26,20 @@ interface Amount {
   readonly tone: 'primary';
 }
 
+interface CategoryAmount extends Amount {
+  /** The same time before. */
+  readonly before: number;
+  readonly weeks: readonly number[];
+}
+
+const thousands = (amount: number): number => Math.round(amount / 1000);
+
 /** Data of the overview. An app loads it from its services. */
 export interface OverviewData {
   readonly period: string;
   readonly figures: readonly ShopFigure[];
   readonly weeks: readonly Amount[];
-  readonly categories: readonly Amount[];
+  readonly categories: readonly CategoryAmount[];
   readonly tasks: readonly ShopTask[];
   readonly orders: readonly ShopOrder[];
   readonly products: readonly ShopProduct[];
@@ -81,10 +89,14 @@ export function OverviewPage({ data }: { data: OverviewData }) {
             title='Thousands of USD'
             name='label'
             value='value'
-            data={data.categories.map(({ label, value }) => ({
+            data={data.categories.map(({ label, value, before, weeks }) => ({
               label,
-              value: Math.round(value / 1000),
+              value: thousands(value),
+              before: thousands(before),
+              weeks: weeks.map(thousands),
             }))}
+            before='before'
+            history={(row) => row.weeks}
           />
           <h3 class='shop-subtitle'>Best sellers</h3>
           <Item.Group separators>

@@ -1,5 +1,6 @@
 /** The app in the theme builder: a press on a part opens the choices that change it. */
 import { expect, type Locator, type Page } from '@playwright/test';
+import { PRESET_CHARTS } from '../../../packages/fresh-ui/src/tokens/domain/preset-charts.ts';
 import { ROWS } from '../../docs-site/fresh-ui/create/list/rows.ts';
 import {
   app,
@@ -396,6 +397,33 @@ test('the focus goes back to where it was', async ({ page }) => {
   await expect(
     isPhone(page) ? button(page, /^Charts(?:, |$)/) : page.locator('[data-row=chart-share]'),
   ).toBeFocused();
+});
+
+test('each sample of a chart form shows this form, and the first one the form of the theme', async ({ page }) => {
+  await openBuilder(page, '?preset=ns2_brutal');
+  const forms: Readonly<Record<string, string | undefined>> = PRESET_CHARTS.brutal.forms!;
+  for (const { id } of ROWS.charts) {
+    const question = id.slice('chart-'.length);
+    await openRow(page, id);
+    const samples = await grid(page).locator('label').evaluateAll((labels) =>
+      labels.map((label) => ({
+        value: label.querySelector('input')!.value,
+        form: label.querySelector<HTMLElement>('[data-form]')?.dataset.form,
+      }))
+    );
+    if (forms[question]) expect(samples[0].form, id).toBe(forms[question]);
+    // `fit` takes another form for each kind of numbers, and `none` draws nothing.
+    if (!samples[1].form || question === 'trend') continue;
+    expect(samples.slice(1).map(({ form }) => form), id)
+      .toEqual(samples.slice(1).map(({ value }) => value));
+  }
+  // The numbers of the app have what every form needs.
+  const ranking = root(page).locator('[data-chart=ranking]').first();
+  await expect(ranking).toHaveAttribute('data-form', forms.ranking!);
+  for (const form of ['bump', 'table']) {
+    await pick(page, 'chart-ranking', form);
+    await expect(ranking).toHaveAttribute('data-form', form);
+  }
 });
 
 test('each sample has ids of its own, also beside the same chart in the app', async ({ page }) => {
