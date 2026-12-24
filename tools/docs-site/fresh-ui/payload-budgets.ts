@@ -107,8 +107,8 @@ export const PAYLOAD_BUDGETS = {
   // + The charts of the analytics screen are in chunks of their own, so the shared chart code is in
   //   more files: 157,417 raw / 62,891 gzip.
   // + #3075 the charts of the preview take the settings and forms of each theme, and parts keep their
-  //   own colors: measured 158,452 raw / 63,295 gzip.
-  previewJavaScript: { raw: 159_000, gzip: 63_300 },
+  //   own colors: measured 158,452 raw / 63,313 gzip in CI.
+  previewJavaScript: { raw: 159_000, gzip: 63_400 },
   // HTML of the first screen: 22,386 raw / 3,417 gzip when the budget was set.
   // + The overview of the shared shop has a full navigation, order figures and a table; its 43 icons
   //   are 25,816 of 62,547 raw bytes: 5,507 gzip. Only the raw ceiling went up, from 40,000.

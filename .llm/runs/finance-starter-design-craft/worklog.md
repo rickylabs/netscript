@@ -319,4 +319,5 @@ ring smaller when it is long. The way of #3268 is kept, because it uses the inne
 ring, and the one of this branch is gone. Its count of the characters stays, so that a server that
 writes 1B and a browser that writes 1bn agree. The stylesheet of the benchmark page is the new one
 from #3275. The preview of the theme builder draws the charts of each theme, and with the new
-analytics screen its script needs 63,295 bytes. The limit is 63,300 now.
+analytics screen its script needs 63,313 bytes in the hosted build and 63,295 here. The limit is
+63,400 now.
