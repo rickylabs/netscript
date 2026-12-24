@@ -276,3 +276,20 @@ changed nothing:
 The thirteenth review read `e517d11a3` and passed without a finding or a remark. It rendered
 `Spread` with 17 sets of values in five forms and compared every generated file with its source.
 That commit also has the changes of `next`. The pull request lists the results of the final checks.
+
+The branch then took in `next` with #3261, which also changes the styles of the charts. Both
+branches had corrected the same two faults: the ground behind a row of bars and the flat parts of an
+arc. The size rules of this branch and the strong weight of the theme from #3261 are both kept, and
+`Spans` follows that weight too. The styles of all charts have 31.1 KB together, so their limit is
+31.5 KB.
+
+Pictures before and after the merge showed one new fault. Titles now follow the strong weight of the
+theme, but the amounts beside the marks had a fixed weight of 550. In themes such as brutal and
+studio-utility, small amounts were bolder than the large one. No text of a chart is bolder than the
+strong text of the theme now, and a browser check covers it. The look of Alder itself did not
+change.
+
+The hosted run on `47c0c9b90` failed because of a new release of `@tanstack/openai-base`, which
+concerns every branch. #3266 solves it, and its commits are part of this branch.
+
+The fourteenth review read the merge at `3a12d5666` and passed without a finding or a remark.

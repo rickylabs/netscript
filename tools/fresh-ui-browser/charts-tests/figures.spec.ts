@@ -141,11 +141,11 @@ test.describe('without movement', () => {
         parts.map((part) => Number(getComputedStyle(part).fontWeight))
       );
     };
-    for (const name of ['theme', 'figures']) {
+    for (const name of ['theme', 'figures', 'plots']) {
       await openCharts(page, { page: name });
       const theme = await weightsWith('--ns-weight-strong', '480');
       expect(theme, name).toContain(480);
-      expect(theme.filter((weight) => weight >= 600), name).toEqual([]);
+      expect(theme.filter((weight) => weight > 500), name).toEqual([]);
       // The charts can have a weight of their own.
       const own = await weightsWith('--ns-chart-strong', '520');
       expect(own, name).toContain(520);

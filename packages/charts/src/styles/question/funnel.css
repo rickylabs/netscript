@@ -222,7 +222,7 @@
     em {
       grid-area: 1 / 4;
       color: inherit;
-      font-weight: 550;
+      font-weight: min(550, var(--plot-strong));
     }
     small {
       grid-area: 1 / 5;

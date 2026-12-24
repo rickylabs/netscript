@@ -67,7 +67,7 @@
 
       &:nth-last-child(3) {
         inset-block-start: 0;
-        font-weight: 550;
+        font-weight: min(550, var(--plot-strong));
       }
       &:last-child {
         inset-block-start: 6.5rem;

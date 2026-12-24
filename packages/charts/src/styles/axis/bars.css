@@ -74,7 +74,7 @@
   [data-part='label']:where(:not([data-scope])) {
     inset-block-end: calc((var(--v) - var(--y0)) * var(--ky) * 100% + 3px);
     inline-size: max-content;
-    font-weight: 550;
+    font-weight: min(550, var(--plot-strong));
 
     &[data-down] {
       inset-block: calc((var(--y1) - var(--v)) * var(--ky) * 100% + 3px) auto;
