@@ -49,6 +49,7 @@ const NAVIGATION = [
     items: [
       item('overview', 'Overview', 'layout-grid'),
       item('orders', 'Orders', 'package', { count: ORDER_COUNTS.awaiting }),
+      item('analytics', 'Analytics', 'chart'),
       item('components', 'Products', 'tag', { part: 'products' }),
       item('components', 'Customers', 'users', { part: 'customer' }),
       item('components', 'Delivery', 'truck', { part: 'delivery' }),
@@ -88,7 +89,7 @@ const BRAND = (
 /** The frame of the shop. The theme decides where the navigation and the search stand. */
 export function ShopShell(
   { active, children }: {
-    active: 'overview' | 'orders' | 'components' | 'command';
+    active: 'overview' | 'orders' | 'analytics' | 'components' | 'command';
     children: Content;
   },
 ) {

@@ -398,12 +398,10 @@ input[name="errors"]:checked + .ns-sample-color { background: var(--error-choice
 .ns-component-index { columns: 2; }
 .ns-component-index li { break-inside: avoid; }
 
-/* The list beside the button says what it copies, so the word goes first where the room is small. */
-@media (max-width: 1400px) {
-  .ns-copy [data-copy-what] { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-}
+/* The list beside the button already shows what it copies. */
+.ns-copy [data-copy-what] { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 /* A list of the screens keeps the toolbar on one line. */
-@media (max-width: 1340px) {
+@media (max-width: 1400px) {
   .ns-builder [data-seg='screen'] { display: none; }
   .ns-builder__toolbar > .ns-select { display: grid; }
 }
