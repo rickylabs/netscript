@@ -219,9 +219,14 @@ export function chartModel(
     const [from, to] = range;
     if (time) {
       const ticks = timeTicks(from, band ? to - 1 : to, timeZone, step);
+      // A tick in a bar chart names the bar, so it stands under the middle of it. When some ticks
+      // lie inside of bars, all of them stand at their moment, so equal steps look equal.
+      const names = band &&
+        !ticks.some(({ moment }) =>
+          starts.some((start, row) => start < moment && moment < ends[row])
+        );
       const texts = ticks.map((tick) => {
-        // A tick in a bar chart names the bar, so it stands under the middle of it.
-        const bar = band ? starts.indexOf(tick.moment) : -1;
+        const bar = names ? starts.indexOf(tick.moment) : -1;
         const at = bar < 0 ? toU(tick.moment) : middle(bar);
         return { key: String(tick.moment), at, text: times.tick(tick), level: tick.level };
       });

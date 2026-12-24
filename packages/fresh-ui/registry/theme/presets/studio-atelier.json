@@ -7,7 +7,7 @@
   "sourceDensity": "Airy",
   "charts": {
     "marks": "outline",
-    "axis": "none",
+    "axis": "left",
     "grid": "none",
     "readout": "note",
     "curve": "smooth",

@@ -193,7 +193,7 @@ export function Goal(props: GoalProps): ChartContent {
           </div>
         )}
         {round && (
-          <p data-part='centre'>
+          <p data-part='centre' style={variables({ '--letters': percent.length })}>
             <strong>{hidden ? DASH : percent}</strong>
             <bdi>{of}</bdi>
           </p>

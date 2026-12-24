@@ -441,7 +441,7 @@
         "sourceDensity": "Airy",
         "charts": {
           "marks": "outline",
-          "axis": "none",
+          "axis": "left",
           "grid": "none",
           "readout": "note",
           "curve": "smooth",
@@ -1028,7 +1028,7 @@
         "style": "style-bloom",
         "charts": {
           "marks": "solid",
-          "axis": "none",
+          "axis": "inside",
           "grid": "none",
           "readout": "flag",
           "curve": "smooth",

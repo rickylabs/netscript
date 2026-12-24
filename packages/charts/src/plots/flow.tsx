@@ -80,6 +80,10 @@ export interface FlowProps extends ChartProps {
 const LONGEST = 9;
 /** A drawing with more levels than this can be wider than a phone. */
 const NARROW_LEVELS = 3;
+/** How far the only level in the middle moves to the end on a phone, where the first names are long. */
+const LEAN = 0.2;
+/** The pattern of a theme would cut a band that is lower than this into dots. In rem. */
+const THIN = 0.25;
 
 /** The outline of a band in a box of 1,000 by 1,000. Without a smooth curve, it has corners. */
 function outline({ y0, y1, height }: FlowBand, smooth: boolean): string {
@@ -153,6 +157,7 @@ export function Flow(props: FlowProps): ChartContent {
                 aria-hidden='true'
                 style={variables({
                   '--levels': last,
+                  '--lean': last === 2 ? LEAN : undefined,
                   '--tall': tall,
                   '--letters': longestOf(
                     ends.flatMap(({ name, sum }) => [name, amounts.text(sum)]),
@@ -164,6 +169,7 @@ export function Flow(props: FlowProps): ChartContent {
                     key={band.link}
                     data-part='band'
                     data-tone={toneOf(band.to.name)}
+                    data-thin={band.height * tall < THIN || undefined}
                     viewBox='0 0 1000 1000'
                     preserveAspectRatio='none'
                     style={variables({
@@ -182,7 +188,12 @@ export function Flow(props: FlowProps): ChartContent {
                     data-part='node'
                     data-last={level === levels - 1 || undefined}
                     data-tone={toneOf(name)}
-                    style={variables({ '--x': level / last, '--y': y, '--h': height })}
+                    style={variables({
+                      '--x': level / last,
+                      '--w': 1 / last,
+                      '--y': y,
+                      '--h': height,
+                    })}
                   >
                     <i />
                     <p>

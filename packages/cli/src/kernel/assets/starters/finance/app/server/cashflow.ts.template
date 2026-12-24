@@ -92,14 +92,16 @@ export function moneyLinks(
     taken.add(name);
     return name;
   };
+  // The chart has no cents. Each amount is rounded here, so the sums in the chart add up.
+  const wholeOf = (row: { readonly amountCents: number }) => Math.round(row.amountCents / 100);
   const customers = byCustomer.map((row) => ({
     name: placeOf(row.name ?? 'Other customers'),
-    value: row.amountCents / 100,
+    value: wholeOf(row),
   }));
   const categories = byCategory.map((row) => ({
     name: placeOf(row.name ?? 'Other categories'),
     category: row.name,
-    value: row.amountCents / 100,
+    value: wholeOf(row),
   }));
   const sumOf = (rows: readonly { readonly value: number }[]) =>
     rows.reduce((sum, row) => sum + row.value, 0);

@@ -33,6 +33,17 @@
       inline-size: min(100%, 7.5rem);
       block-size: 1.5rem;
     }
+    /* The two moments stand below the ends of the lines. Longer names begin further to the left. */
+    > [data-part='ends'] > div {
+      display: flex;
+      grid-column: 2;
+      justify-content: space-between;
+      column-gap: 0.5rem;
+      color: var(--plot-label);
+      justify-self: end;
+      min-inline-size: min(100%, 7.5rem);
+      white-space: nowrap;
+    }
   }
   &[data-form='numbers'] {
     [data-part='rows'] {

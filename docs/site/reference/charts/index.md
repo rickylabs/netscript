@@ -195,8 +195,8 @@ the goal is due, with `null` for the steps ahead. Without it, the form `pace` dr
 | `RankingProps` | interface | The rows, an earlier value, the values over time, the confirmed part, the colors and the links |
 
 Rows keep their order. `range` and `table` need `before`, and `bump` and `trends` need `history`.
-Without the property, the chart draws `bars`. `replay` adds a button that lets the bars grow again.
-It stands only in an island.
+Without the property, the chart draws `bars`. `labels` names the earlier and the later moment.
+`replay` adds a button that lets the bars grow again. It stands only in an island.
 
 ## Funnel
 

@@ -147,6 +147,18 @@ Deno.test('monthly rows have the names of their months', () => {
   assertEquals(chart.label(1), 'Feb 2026');
 });
 
+Deno.test('bars of six days have dates at equal distances', () => {
+  const rows = Array.from({ length: 15 }, (_, i) => ({
+    day: new Date(Date.UTC(2026, 8, 25) + 6 * i * DAY),
+    invitations: i,
+  }));
+  const places = model(rows, [BAR]).xTicks.map(({ at }) => at);
+  assert(places.length > 4);
+  for (const [i, place] of places.entries()) {
+    if (i > 1) assertAlmostEquals(place - places[i - 1], places[1] - places[0], 1e-9);
+  }
+});
+
 Deno.test('the day is left out beside a moment of the same day', () => {
   const texts = timeTexts('en', 'UTC', HOUR, DAY);
   const noon = Date.parse('2026-05-12T12:00Z');

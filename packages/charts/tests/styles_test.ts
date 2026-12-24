@@ -69,7 +69,7 @@ Deno.test('a pattern stays out of the bands of a narrow flow, where names cover 
   const [before] = flow.split('mask-composite');
   // The band with the mask is the first rule after the condition.
   assertEquals(
-    /@container ns-plot \(inline-size\s*>=\s*30rem\)\s*\{[^{]*\[data-part='band'\]\{mask:var\(--mask\);$/
+    /@container ns-plot \(inline-size\s*>=\s*30rem\)\s*\{[^{]*\[data-part='band'\]:not\(\[data-thin\]\)\{mask:var\(--mask\);$/
       .test(before),
     true,
   );

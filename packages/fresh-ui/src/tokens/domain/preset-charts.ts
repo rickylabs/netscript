@@ -91,7 +91,7 @@ export const PRESET_CHARTS: Readonly<Record<string, ChartSettings>> = {
   'studio-ledger': ledger,
   'studio-atelier': {
     marks: 'outline',
-    axis: 'none',
+    axis: 'left',
     grid: 'none',
     readout: 'note',
     curve: 'smooth',
@@ -114,7 +114,7 @@ export const PRESET_CHARTS: Readonly<Record<string, ChartSettings>> = {
   },
   bloom: {
     marks: 'solid',
-    axis: 'none',
+    axis: 'inside',
     grid: 'none',
     readout: 'flag',
     curve: 'smooth',

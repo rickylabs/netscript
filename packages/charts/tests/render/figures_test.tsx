@@ -68,6 +68,39 @@ Deno.test('a form without its data falls back to the first one', () => {
   }
 });
 
+Deno.test('every row of a ranking has its ring, up to eight', () => {
+  for (const [rows, rings] of [[6, 6], [8, 8], [9, 8]]) {
+    const data = Array.from({ length: rows }, (_, i) => ({ name: `Row ${i}`, count: 20 - i }));
+    const page = html(<Ranking title='Rows' data={data} name='name' value='count' form='rings' />);
+    assertEquals(count(page, 'data-part="track"'), rings);
+    assertStringIncludes(page, `--count:${rings}`);
+  }
+});
+
+Deno.test('the lines of a ranking have the names of their two moments below them', () => {
+  const chart = (labels?: readonly [string, string]) =>
+    html(<Ranking {...RANKING} history={(row) => row.months} labels={labels} form='trends' />);
+  assertStringIncludes(
+    chart(['May', 'October']),
+    '<li data-part="ends" aria-hidden="true"><div><span>May</span><span>October</span></div></li>',
+  );
+  assertEquals(count(chart(), 'data-part="ends"'), 0);
+});
+
+Deno.test('the number inside a ring knows its length, so a long one gets smaller', () => {
+  const data = [{ name: 'Open', count: 3990 }];
+  const page = html(
+    <Share
+      {...SHARE}
+      data={data}
+      format={{ style: 'currency', currency: 'USD' }}
+      form='arc'
+    />,
+  );
+  assertStringIncludes(page, '--letters:9');
+  assertStringIncludes(html(<Goal {...GOAL} form='ring' />), '--letters:3');
+});
+
 Deno.test('a part below zero has its text and no area', () => {
   const data = [{ name: 'Paid', count: 30 }, { name: 'Refunds', count: -10 }, {
     name: 'Unknown',

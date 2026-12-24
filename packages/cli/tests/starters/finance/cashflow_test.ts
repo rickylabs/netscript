@@ -62,6 +62,22 @@ Deno.test('the money flow leads from the customers to the balance and the catego
   assertEquals(cashflow.moneyLinks({ byCustomer: [], byCategory: [] }).links, []);
 });
 
+Deno.test('the amounts of the money flow are whole and add up', async () => {
+  const { finance, cashflow } = await load();
+  await using _finance = finance;
+  const { links } = cashflow.moneyLinks({
+    byCustomer: [{ name: 'Harbor Studio', amountCents: 5_970_000 }],
+    byCategory: [{ name: 'Office', amountCents: 873_650 }, { name: 'Travel', amountCents: 63_350 }],
+  });
+  assertEquals(links.map(({ to, value }) => [to, value]), [
+    ['Collected', 59_700],
+    ['Left over', 50_329],
+    ['Paid out', 9_371],
+    ['Office', 8_737],
+    ['Travel', 634],
+  ]);
+});
+
 Deno.test('the balance of earlier days pays what the customers did not cover', async () => {
   const { finance, cashflow } = await load();
   await using _finance = finance;

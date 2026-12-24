@@ -146,3 +146,20 @@ The preview of the theme builder showed two more at the usual resolution of a sc
 hatching had different widths, because their distance was no whole number of pixels. The patterns of
 a theme broke up the small bars beside a number, so those stay solid. The overview of the theme
 builder was looked at in all seven component styles, light and dark.
+
+The grading of all themes named more places, which are corrected:
+
+- On a narrow phone, long names in the money flow were cut off. They have two lines now, and the
+  level in the middle stands further to the end.
+- The lines of `Ranking form='trends'` did not name their period. With `labels`, both moments stand
+  below them. The starter names six months ago and now.
+- The dates below bars had unequal distances when one of them would have stood at the middle of its
+  bar and the next one not. All of them now stand at their moment in that case.
+- `bloom` and `studio-atelier` had no values on the axis, so only the highest bar could be read.
+- The rings of `Ranking` ran into each other from the seventh row on. They become thinner, and
+  only the first eight rows have a ring. The list below names all rows.
+- The number in a ring or an arc follows its own length too.
+- The empty part of a small bar beside a number had the color of the card in `fluent`.
+- `studio-atelier` has a red brand color, so invoices in time looked late. In themes with outlines,
+  they are black or white now.
+- The money flow rounds each customer and each category once, so its sums add up.

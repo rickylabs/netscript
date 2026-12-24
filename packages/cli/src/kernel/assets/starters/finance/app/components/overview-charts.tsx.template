@@ -99,11 +99,12 @@ export function CustomersChart(
       <ChartScope locale={locale} timeZone='UTC'>
         <Ranking
           title='Top customers'
-          description='Invoiced in this period and in six months'
+          description='Invoiced in this period'
           data={topCustomers}
           name='customerName'
           value={(row) => row.totalCents / 100}
           history={(row) => row.history.map((cents) => cents / 100)}
+          labels={['6 months ago', 'Now']}
           format={{ style: 'currency', currency, maximumFractionDigits: 0 }}
           suggest='trends'
           message='No invoices in this period.'
@@ -125,7 +126,10 @@ export function PaceChart(
           description='Invoices paid in the last six months'
           data={paymentSteps(daysToPay)}
           label='Paid invoices'
-          messages={{ dotUnit: '{label} for each dot: {count}' }}
+          note='days (median)'
+          messages={{
+            dotUnit: '{label} for each dot: {count}. The middle half has a stronger color',
+          }}
           suggest='dots'
           status={daysToPay.length > 0 ? 'ready' : 'empty'}
           message='No paid invoices yet.'

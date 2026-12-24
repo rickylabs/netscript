@@ -433,6 +433,18 @@ Deno.test('a circle of links ends, and every link has a text', () => {
   }
 });
 
+Deno.test('a very low band has no pattern, and one level in the middle leans on a phone', () => {
+  const links = [
+    { from: 'a', to: 'b', value: 1000 },
+    { from: 'b', to: 'c', value: 999 },
+    { from: 'b', to: 'd', value: 1 },
+  ];
+  const page = html(<Flow {...FLOW} links={links} />);
+  assertEquals(count(page, 'data-thin'), 1);
+  assertStringIncludes(page, '--lean:0.2');
+  assertNotMatch(html(<Flow {...FLOW} links={links.slice(0, 1)} />), /--lean/);
+});
+
 Deno.test('a band and the tail of a row follow the curve of the theme', () => {
   const pathOf = (chart: VNode, curve?: 'smooth' | 'straight' | 'step') =>
     / d="([^"]+)"/.exec(html(<ChartScope settings={{ curve }}>{chart}</ChartScope>))?.[1] ?? '';

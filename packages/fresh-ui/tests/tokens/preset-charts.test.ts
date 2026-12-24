@@ -1,4 +1,4 @@
-import { assertEquals } from '@std/assert';
+import { assertEquals, assertNotEquals } from '@std/assert';
 import { TOKEN_PRESETS } from '../../token-config.ts';
 import { PRESET_CHARTS } from '../../src/tokens/domain/preset-charts.ts';
 
@@ -10,6 +10,10 @@ Deno.test('every theme has its own charts, and an app gets them with the theme',
     const written = JSON.parse(await Deno.readTextFile(new URL(id + '.json', presets)));
     assertEquals(written.charts, charts, `${id}: run \`deno task tokens:build\``);
   }
+});
+
+Deno.test('the charts of every theme name the values of their axis', () => {
+  for (const { id, charts } of TOKEN_PRESETS) assertNotEquals(charts?.axis, 'none', id);
 });
 
 Deno.test('the charts of two Studio themes never look the same', () => {

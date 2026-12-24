@@ -1,6 +1,8 @@
 /* A small drawing beside a number. It is as wide as its container and has no frame. */
 .ns-plot[data-chart='trend'] {
   --pad: 0.25rem;
+  /* The empty part says how much is missing, so it shows on a card of any color. */
+  --plot-track: color-mix(in oklab, var(--plot-ink) 14%, transparent);
   container-type: normal;
   position: relative;
   box-sizing: border-box;

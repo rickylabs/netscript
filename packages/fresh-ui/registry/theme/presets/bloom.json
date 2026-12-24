@@ -8,7 +8,7 @@
   "style": "style-bloom",
   "charts": {
     "marks": "solid",
-    "axis": "none",
+    "axis": "inside",
     "grid": "none",
     "readout": "flag",
     "curve": "smooth",

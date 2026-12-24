@@ -137,3 +137,11 @@ in a wide card, the message of an empty or loading money flow stood below the ch
 
 The browser tests of the charts ran in Chromium: 231 of 233 passed. Two pages ran into their time
 limit, because the machine was busy with other work, and passed alone.
+
+The hosted run on `bc0caee46` failed in five jobs for three reasons, which are fixed in `0ac84cc51`:
+a test of the landing page counts the kinds of charts, a fixture of Fresh expected the chart settings
+of before, and the styles of the benchmark page were 0.1 KB over their limit.
+
+Sonnet and Helium graded the new charts and all themes on 92 pictures. Sonnet gave the app 8.9 and
+the design 9.0 with seven findings that must be fixed. Helium gave 9.2 and 9.5 with two, which are
+also among the seven of Sonnet. All of them are corrected, and four smaller remarks as well.

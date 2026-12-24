@@ -123,6 +123,10 @@
   }
 }
 @scope ([data-chart-marks='outline']) to (:scope [data-chart-marks]) {
+  /* The outline of a drop in time is black or white. In the red of a theme it would look late. */
+  :scope .ns-plot[data-chart='spans'] [data-tone='1']:not([data-late]) {
+    --tone: var(--plot-ink);
+  }
   :scope .ns-plot[data-chart='spans'] [data-part='lane'] > svg > path {
     fill: color-mix(in oklab, var(--tone) 8%, transparent);
     stroke: var(--tone);
