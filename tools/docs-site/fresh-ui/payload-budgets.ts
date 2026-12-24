@@ -54,7 +54,11 @@ export const PAYLOAD_BUDGETS = {
   //   responsive-table, toggle-group), and tabs in every theme (layouts): measured
   //   426,544 -> 441,256 raw and 60,096 -> 63,999 gzip.
   // #3088 moves charts out of the registry. The remaining CSS measures 425,026 raw / 61,767 gzip.
-  componentCss: { raw: 426_000, gzip: 61_800 },
+  // + #3075 finance parts: short secret with its first and last characters (secret-field), wrapped
+  //   code (code-block), a closer row for a phone (responsive-table), the arrow and the quiet hint
+  //   of a select (form-control-styles), and a centered dialog on a solid ground (alert-dialog):
+  //   measured 425,026 -> 427,569 raw and 61,767 -> 62,185 gzip.
+  componentCss: { raw: 428_000, gzip: 62_200 },
   // #2412. The 120 optional forms load on demand. An app copies only the selected sheets.
   formsCss: { raw: 114_000, gzip: 10_000 },
   // The 11 registry:block items (9 own a stylesheet): 24,445 raw / 3,919 gzip when the budget was set.
@@ -68,7 +72,9 @@ export const PAYLOAD_BUDGETS = {
   //   row (pagination): measured 43,009 raw / 7,640 gzip.
   // + #3070 rows, lines and states of the data table from the roles of the theme (data-table):
   //   measured 43,009 -> 50,343 raw and 7,640 -> 8,977 gzip.
-  blocksCss: { raw: 50_500, gzip: 9_000 },
+  // + #3075 the closer row for a phone (responsive-table): measured 50,343 -> 51,934 raw and
+  //   8,977 -> 9,112 gzip.
+  blocksCss: { raw: 52_000, gzip: 9_200 },
   // + #2584 preview loader entries for the 17 added identities (scroll-area, aspect-ratio,
   //   resizable, marker, trace, attachment, message-scroller, questionnaire, file-path-chip,
   //   attribute-chip, file-tree, figure, toc, anchor-nav, ruled-grid, hero, direction; +292 gzip)

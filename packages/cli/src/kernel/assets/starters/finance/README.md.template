@@ -74,10 +74,20 @@ address is verified.
    `triggers/unfinished-approvals-schedule.ts` reconciles any expense whose saga did not finish.
 5. Outbound payouts in **Payments** succeed only for expenses in `approved` status and transition
    them to `paid`.
+6. The person who submitted a rejected expense reads the reason on its page and can open a new
+   expense with the same values. It goes through the approval from the start.
+
+## Print an invoice
+
+The page of an issued, paid or void invoice has a **Print** button. The print styles in
+`apps/{{appName}}/assets/finance.css` leave only the invoice on the page, in black on white. Drafts
+have no print view.
 
 ## CSV imports and exports
 
-Upload or paste a CSV file on **Imports** (up to 512 KB and 500 rows per batch). Running an import
+Upload a CSV file on **Imports** (up to 512 KB and 500 rows per batch). Before the upload, the page
+checks the column names and the form of the values, shows the first rows and counts the rows that the
+import will reject. The service checks every value again. Running an import
 requires `imports.run` plus the target write permission (`invoices.write` or `expenses.submit`).
 The worker `workers/jobs/import-records.ts` validates each row, stores valid rows once under a
 unique `source_import_key` and records invalid lines with their exact validation errors. Retrying a
