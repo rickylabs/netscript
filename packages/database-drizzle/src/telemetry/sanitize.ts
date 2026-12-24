@@ -1,4 +1,5 @@
 import { identifier, physicalName } from '../domain/order.ts';
+import type { DbSpaceDescriptor } from '../domain/space.ts';
 
 /** Trusted registration for one logical query shape. */
 export interface DbOperation {
@@ -22,6 +23,10 @@ export interface DbQueryScope {
   readonly txDepth: number;
   /** Explicit request parent. Defaults to the active context at dispatch. */
   readonly parent?: ReturnType<(typeof import('@opentelemetry/api'))['context']['active']>;
+  /** SQL text of the query. In development its span carries the text without the values. */
+  readonly statement?: string;
+  /** Engine that reads the statement. Without it the span carries no text. */
+  readonly dialect?: DbSpaceDescriptor['dialect'];
 }
 
 /** Filtered record delivered to a structured log sink. */
@@ -91,12 +96,13 @@ export function classify(error: unknown): string {
 }
 
 export function labels(
+  system: string,
   target: string,
   binding?: DbOperation,
   errorType?: string,
 ): Readonly<Record<string, string>> {
   return Object.freeze({
-    'db.system.name': 'postgresql',
+    'db.system.name': system,
     'netscript.db.target': target,
     ...(binding && { 'netscript.db.space': binding.space, 'db.operation.name': binding.operation }),
     ...(errorType && { 'error.type': errorType }),
@@ -104,21 +110,24 @@ export function labels(
 }
 
 export function attributes(
+  system: string,
   target: string,
   database: string,
   binding: DbOperation,
   scope: DbQueryScope,
+  text?: string,
 ): Readonly<Record<string, string | number | boolean> & { 'db.query.summary': string }> {
   const { rlsActive, txDepth } = scope;
   if (typeof rlsActive !== 'boolean' || !Number.isSafeInteger(txDepth) || txDepth < 0) {
     throw new TypeError('Invalid query scope.');
   }
   return Object.freeze({
-    ...labels(target, binding),
+    ...labels(system, target, binding),
     'db.namespace': database + '.' + binding.namespace,
     'db.collection.name': binding.collection,
     'db.query.summary': binding.operation + ' ' + binding.collection,
     'netscript.db.rls_active': rlsActive,
     'netscript.db.tx_depth': txDepth,
+    ...(text !== undefined && { 'db.query.text': text }),
   });
 }

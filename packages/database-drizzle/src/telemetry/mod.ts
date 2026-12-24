@@ -12,6 +12,7 @@
  * ```
  * @module
  */
+export { developmentTelemetry, type DevelopmentTelemetryOptions } from './development.ts';
 export {
   type DbInstrumentation,
   type DbTelemetryOptions,
