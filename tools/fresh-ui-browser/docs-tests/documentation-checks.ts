@@ -1,14 +1,17 @@
 import { AxeBuilder } from '@axe-core/playwright';
 import { expect, type Page } from '@playwright/test';
 
-// Chart points and rings encode data. Create illustrates the radius of other themes.
+// Chart points and rings encode data. Create illustrates the radius of other themes. Code, figures
+// and file trees have the round shapes of the landing page.
 export async function expectSquareCorners(page: Page): Promise<void> {
   const rounded = await page.locator('body *').evaluateAll((elements) =>
     elements.flatMap((element) => {
       if (
         element.matches(
           '[data-chart] i:is([data-part=dot],[data-part=point],[data-part=was]), ' +
-            '[data-form=ring] span[data-part=part], .ns-thumb i, span.ns-corner',
+            '[data-form=ring] span[data-part=part], .ns-thumb i, span.ns-corner, ' +
+            ':is(.ns-code-block, .ns-tabbed, .ns-diagram, .ns-file-tree--root, .docs-type), ' +
+            ':is(.ns-code-block, .ns-tabbed, .ns-diagram, .ns-file-tree--root, .docs-type) *',
         )
       ) return [];
       const style = getComputedStyle(element);

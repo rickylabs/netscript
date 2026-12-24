@@ -30,21 +30,7 @@ chapters in order.
 
 ## The arc
 
-```text
-SAP export job drops products_2024.csv     (a file lands in .data/incoming/products)
-        │  defineFileWatch trigger fires on 'create'
-        ▼
-enqueueJob('import-products')              (a durable worker job)
-        │  the job parses + records the raw SAP rows
-        ▼
-normalize-sap transform task               (sandboxed deno subprocess: SAP shape → Dynamics shape)
-        │
-        ▼
-queue provider (Deno KV → Redis/RabbitMQ)  (sized for backfill bursts in config)
-        │
-        ▼
-cron / scheduled trigger                   (nightly re-sync until cutover)
-```
+{{ comp.diagram({ src: "/assets/diagrams/erp-arc.svg", alt: "A SAP export job drops products_2024.csv into .data/incoming/products. A file watch or the nightly scheduled trigger enqueues import-products. The queue provider hands the job to a worker, which parses and records the raw SAP rows and passes them to the normalize-sap transform task." }) }}
 
 Each chapter ends on something you can observe: a JSON body, a log line or a file on disk. The
 exception is the Python variant of the transform in chapter 3, a step for your own host, because

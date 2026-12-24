@@ -13,8 +13,9 @@ export function Levels(): JSX.Element {
         {' '}
         approach we took: the software you build should not be limited to what we ship built in. You
         get{' '}
-        <Docs to='/services-sdk/services/#two-ways-to-construct-a-service'>the right patterns</Docs>
-        {' '}
+        <Docs to='/services-sdk/services/#two-ways-to-construct-a-service' words>
+          the right patterns
+        </Docs>{' '}
         to extend it freely.
       </ChapterHead>
       <div class='fig levels'>

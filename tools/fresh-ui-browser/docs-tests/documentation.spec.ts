@@ -231,7 +231,8 @@ test('desktop top bar stays aligned, marks active sections, and switches channel
     const listRect = document.querySelector('.ns-tabbed__tablist')!.getBoundingClientRect();
     return {
       controlBorderRatio: ratio(searchBorder, bg),
-      activeTabRatio: ratio(tab.color, tab.backgroundColor),
+      // A tab is a word on the page, without a ground of its own.
+      activeTabRatio: ratio(tab.color, bg),
       tabRingClearance: Math.min(
         tabRect.top - listRect.top,
         listRect.bottom - tabRect.bottom,

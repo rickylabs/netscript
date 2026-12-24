@@ -1,25 +1,17 @@
-%% streams-pipeline — durable event streams (offline Mermaid source for streams-pipeline.svg)
 flowchart LR
-  subgraph Producers
-    Svc["Services"]
-    Saga["Sagas"]
-    Trig["Triggers"]
+  accTitle: Producers, log and consumers
+  subgraph producers["Producers"]
+    services(["Services"])
+    sagas(["Sagas"])
+    triggers(["Triggers"])
   end
-
-  Log["Append-only log<br/>offset n, n+1, n+2"]
-  Store[("Durable store<br/>KV / Database")]
-
-  Svc -->|append| Log
-  Saga -->|append| Log
-  Trig -->|append| Log
-  Log --> Store
-
-  subgraph Subscriptions
-    A["Consumer A"]
-    B["Consumer B"]
-    C["Consumer C"]
+  log[("Append-only log<br/>offset n, n+1, n+2")]:::strong
+  store[("Durable store<br/>KV / Database")]
+  subgraph subscriptions["Subscriptions"]
+    a(["Consumer A"])
+    b(["Consumer B"])
+    c(["Consumer C"])
   end
-
-  Log -->|at-least-once| A
-  Log -->|at-least-once| B
-  Log -->|at-least-once| C
+  producers -->|append| log
+  log -->|at-least-once| subscriptions
+  log --> store
