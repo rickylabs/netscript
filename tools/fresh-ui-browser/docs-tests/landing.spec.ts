@@ -705,17 +705,19 @@ test('jobs, commands and the stream of changes answer to their buttons', async (
   );
 
   const live = await openChapter(page, 'live');
+  const colorOf = (code: Locator) => code.evaluate((element) => getComputedStyle(element).color);
+  const waiting = await colorOf(live.locator('.log li:not([data-done]) code').first());
   await live.getByRole('button', { name: 'Start the stream' }).click();
   await expect(live.locator('.live__controls p')).toHaveText(
     /Everyone has every commit/,
   );
   // The code of a commit that everybody has steps back, with all of its parts. A phone has no parts.
-  const quiet = await live.locator('.log li[data-done] code').first().evaluate((code) => {
-    const color = getComputedStyle(code).color;
-    return [...code.querySelectorAll('i')].map((part) => getComputedStyle(part).color === color);
-  });
-  expect(quiet.length > 0).toBe(!isPhone(page));
-  expect(quiet).not.toContain(false);
+  const delivered = live.locator('.log li[data-done] code').first();
+  const quiet = await colorOf(delivered);
+  expect(quiet).not.toBe(waiting);
+  const parts = await delivered.locator('i').all();
+  expect(parts.length > 0).toBe(!isPhone(page));
+  for (const part of parts) expect(await colorOf(part)).toBe(quiet);
   await live.getByRole('button', { name: 'Stop the stream' }).click();
   await live.getByRole('button', { name: 'Change a row' }).click();
   await expect(live.locator('.live__controls p')).toHaveText(
@@ -739,6 +741,7 @@ test('each kind of work and of sign-in has its text and its link', async ({ page
       await page.keyboard.press('Tab');
       await expect(text.getByRole('link')).toBeFocused();
       await page.keyboard.press('Shift+Tab');
+      await expect(tabs.nth(index)).toBeFocused();
     }
     expect(links.length).toBeGreaterThan(2);
     expect(new Set(links).size).toBe(links.length);

@@ -49,7 +49,7 @@ export function Desktop(): JSX.Element {
           window frame
         </Docs>, the tray menu, the dialogs and the notifications for it. Both kinds of window get
         the same installers and{' '}
-        <Docs to='/reference/cli/commands/#deploy-cloud-and-container-targets'>
+        <Docs to='/reference/cli/commands/#packaging'>
           signed updates
         </Docs>.
       </PartHead>

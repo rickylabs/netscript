@@ -15,7 +15,7 @@ const pages = new Map<string, ReadonlySet<string> | undefined>([
 
 /** The address of a page or a section of the documentation, such as `/reference/sdk/#sub-path-exports`. */
 export function pageUrl(path: string): string {
-  if (!path.startsWith('/') || path.endsWith('#')) {
+  if (!/^\/(?!\/)/.test(path) || path.endsWith('#')) {
     throw new Error(`"${path}" is no address of the documentation.`);
   }
   const { pathname: page, hash } = new URL(path, 'https://docs');

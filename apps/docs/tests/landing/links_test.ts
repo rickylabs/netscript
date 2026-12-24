@@ -18,7 +18,7 @@ Deno.test('a link to a page or a section that does not exist stops the build', a
     assertEquals(pageUrl('/benchmarks/?vs=gin'), '/docs/benchmarks/?vs=gin');
     assertThrows(() => pageUrl('/job/'), Error, 'which does not exist');
     assertThrows(() => pageUrl('/jobs/#lease'), Error, 'has no section #lease');
-    for (const path of ['https://example.com/#x', 'jobs/', '/jobs/#']) {
+    for (const path of ['https://example.com/#x', '//example.com/jobs/', 'jobs/', '/jobs/#']) {
       assertThrows(() => pageUrl(path), Error, 'is no address of the documentation');
     }
   } finally {
