@@ -1387,7 +1387,7 @@
       "area": "AI",
       "question": "Can a tool wait for a person, also over a restart, and run with the rights of the user?",
       "level": "first-party",
-      "answer": "A tool can wait for an answer, and a saga keeps the open call over a restart. The call runs with the rights of the user who asked.",
+      "answer": "A tool saves its call in your database and waits for the answer, also over a restart. The approved call runs once, with the rights of the user who asked.",
       "page": "/ai/durable-chat/",
       "rivals": [
         {
