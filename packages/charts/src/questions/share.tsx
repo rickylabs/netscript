@@ -155,6 +155,8 @@ export function Share<Row>(props: ShareProps<Row>): ChartContent {
   const round = form === 'ring' || form === 'arc';
   const full = props.total ?? texts.full(sum);
   const middle = props.total === undefined && full.length > LONGEST ? texts.short(sum) : full;
+  // The language data of a server writes 1B and the one of a browser 1bn. Both count as two letters.
+  const letters = middle.replace(/(\d) ?\p{L}{1,2}\b/u, '$1bn').length;
 
   const cells = form === 'waffle' ? cellsOf(shares, CELLS) : undefined;
   const packed = form === 'bubbles' ? circlesOf(shares) : undefined;
@@ -228,7 +230,7 @@ export function Share<Row>(props: ShareProps<Row>): ChartContent {
               )
             )}
             {round && (
-              <p data-part='centre' style={variables({ '--letters': middle.length })}>
+              <p data-part='centre' style={variables({ '--letters': letters })}>
                 <strong>{blank ? DASH : middle}</strong>
                 {unit && <bdi>{unit}</bdi>}
               </p>
