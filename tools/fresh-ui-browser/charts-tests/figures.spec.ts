@@ -494,6 +494,7 @@ test('a flow keeps its words whole on a small phone and never scrolls', async ({
 });
 
 test('a tile of a map shows a text whole or not at all', async ({ page }) => {
+  let narrow = false;
   for (const [name, title] of [['many figures', 'Twelve'], ['share', 'Members by source']]) {
     await openCharts(page, { page: name });
     const map = chart(page, `${title}, map`);
@@ -503,25 +504,31 @@ test('a tile of a map shows a text whole or not at all', async ({ page }) => {
       const tiles = await map.evaluate((figure) =>
         [...figure.querySelectorAll('[data-part=part]')].map((tile) => {
           const height = (text: Element | null) => text ? text.getBoundingClientRect().height : 0;
+          const wide = tile.getBoundingClientRect().width;
           const [label, part] = [
             tile.querySelector(':scope > b'),
             tile.querySelector(':scope > em'),
           ];
-          return { tile: height(tile), name: height(label), number: height(part) };
+          return { tile: height(tile), wide, name: height(label), number: height(part) };
         })
       );
-      // A line of a tile is 20 px high, and a tall tile has two lines for its name.
-      for (const { tile, name, number } of tiles) {
-        expect({ width, tile, name, number }).toEqual({
+      // A line of a tile is 20 px high, and a tall tile has two lines for its name. A number needs
+      // 56 px of height and 40 px of width.
+      for (const { tile, wide, name, number } of tiles) {
+        expect({ width, tile, wide, name, number }).toEqual({
           width,
           tile,
+          wide,
           name: tile < 28 ? 0 : tile < 80 ? 20 : 40,
-          number: tile < 56 ? 0 : 20,
+          number: tile < 56 || wide < 40 ? 0 : 20,
         });
       }
       expect(tiles.some(({ number }) => number === 20)).toBe(true);
+      narrow ||= tiles.some(({ tile, wide }) => tile >= 56 && wide < 40);
     }
   }
+  // The pages have a tile that is high enough for its number and too narrow for it.
+  expect(narrow).toBe(true);
 });
 
 test('toggling timeZone on Days keeps hook order stable across renders', async ({ page }) => {
