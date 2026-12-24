@@ -180,6 +180,35 @@ focus alone do not start a request. To measure the effect, listen on `document` 
 `intent.prefetch.started`, `intent.prefetch.claimed` and `intent.prefetch.drained`.
 A claim's `detail.timeSavedMs` measures the time between intent and click.
 
+### Reading a page ahead of the click
+
+A page can read what a link opens before anybody clicks it, for example to show a preview.
+Dispatch `intent.prefetch.request` on the link. The runtime makes the request of the click, gives
+the page a copy of the answer and keeps the answer for the click.
+
+```ts
+function readAhead(link: HTMLAnchorElement, keep: AbortSignal): Promise<Response> | undefined {
+  const detail: { signal: AbortSignal; response?: Promise<Response> } = { signal: keep };
+  link.dispatchEvent(new CustomEvent('intent.prefetch.request', { bubbles: true, detail }));
+  return detail.response;
+}
+```
+
+`signal` decides how long the answer counts as fresh. Abort it when the answer may be old, for
+example after a few seconds or when an island saves something. One click takes one answer. A
+managed form submission ends all of them.
+
+`response` stays `undefined` when a click on the link would not read a partial. This is the case
+for another origin, a download, a new window, `f-client-nav={false}` and a section of the same page.
+It is also `undefined` when the answer for this link is here already, and with Save-Data or the
+reduced-data preference. The events above report these requests too.
+
+Read ahead only what a GET may read. A link that changes something has to be a form with POST.
+
+A script can also read the whole page with a plain `fetch`. A page without `Fresh-Partial` in its
+request sends `Vary: Fresh-Partial`, so the browser cache can give that answer to a click that
+opens the page. `Cache-Control` decides whether it does.
+
 See [route changes](/web-layer/route/#observing-route-changes) for history and
 [form submissions](/web-layer/form/#partial-submission-outcomes) for writes.
 

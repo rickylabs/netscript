@@ -1,7 +1,14 @@
 // Adapted from @frsh/fresh dist/client/partials.js. See THIRD_PARTY_NOTICES.md.
 import { installHistory, type ReadResult } from './history.ts';
 import { applyPartial } from './partials-dom.ts';
-import { enabled, fetchPartial, local, prefetch } from './partials-prefetch.ts';
+import {
+  enabled,
+  fetchPartial,
+  local,
+  type PartialLoad,
+  prefetch,
+  requested,
+} from './partials-prefetch.ts';
 import type { Slots } from './slot.ts';
 
 interface Intent {
@@ -9,6 +16,7 @@ interface Intent {
   region: boolean;
   command?: { form: HTMLFormElement; method: string; body: FormData };
   claim?: boolean;
+  taken?: Promise<PartialLoad | undefined>;
 }
 
 function submission(form: HTMLFormElement, state: string) {
@@ -30,12 +38,15 @@ export function installPartials(slots: Slots, signal: AbortSignal): void {
   const regions = new Map<string, AbortController>();
   const reads = new Set<AbortController>();
   const submitting = new WeakSet<HTMLFormElement>();
-  const pending = prefetch(signal, () => generation);
+  const ahead = requested(signal, () => generation);
+  const pending = prefetch(signal, () => generation, ahead.has);
 
   async function run(intent: Intent): Promise<ReadResult> {
     const { url, command, region } = intent;
-    const claimed = intent.claim ? pending.claim(url) : undefined;
+    const claimed = intent.taken ?? (intent.claim ? pending.claim(url) : undefined);
     pending.clear();
+    // A write can change what the other pages say, so no answer from before its end is kept.
+    if (command) ahead.clear();
     const id = ++generation;
     const targets = new Set<string>();
     const read = new AbortController();
@@ -135,6 +146,7 @@ export function installPartials(slots: Slots, signal: AbortSignal): void {
       reads.delete(read);
       for (const name of targets) if (regions.get(name) === read) regions.delete(name);
       if (command) {
+        ahead.clear();
         submitting.delete(command.form);
         submission(command.form, terminal);
       }
@@ -189,5 +201,5 @@ export function installPartials(slots: Slots, signal: AbortSignal): void {
     void run({ url: url.href, region: true });
   }, { signal });
   document.addEventListener('submit', submit, { signal });
-  installHistory(nav, signal, run);
+  installHistory(nav, signal, run, ahead.take);
 }
