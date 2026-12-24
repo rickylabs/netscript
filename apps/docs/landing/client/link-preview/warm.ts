@@ -15,6 +15,8 @@ interface Entry {
 const LIMIT_MS = 4000;
 
 const entries = new Map<string, Entry>();
+/** The styles that are here already. The pages of the documentation share most of them. */
+const sheets = new Set<string>();
 
 const addressOf = ({ origin, pathname }: HTMLAnchorElement) => origin + pathname;
 
@@ -48,7 +50,10 @@ async function get(address: string): Promise<WarmPage> {
   // The page needs its styles for the first paint.
   for (const sheet of page.querySelectorAll('link[rel=stylesheet]')) {
     const href = sheet.getAttribute('href');
-    if (href) void fetch(new URL(href, address), { priority: 'low' }).catch(() => {});
+    const file = href && new URL(href, address).href;
+    if (!file || sheets.has(file)) continue;
+    sheets.add(file);
+    void fetch(file, { priority: 'low' }).catch(() => sheets.delete(file));
   }
   return { page, took };
 }

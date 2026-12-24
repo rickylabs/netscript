@@ -19,16 +19,18 @@ export interface Section {
 }
 
 const CODE_LINES = 8;
+/** A sample of up to this many lines is shown whole. */
+const WHOLE_LINES = 10;
 /** Fewer lines than this do not end at an empty line. */
 const LEAST_LINES = 4;
+/** One command says little without the sentence about it. */
+const ALONE_LINES = 3;
 const TEXT_LENGTH = 210;
 const HEADING = /^H[1-6]$/;
 
 /** The section that a link leads to. `hash` is empty for a whole page. */
 export function readSection(page: Document, hash: string, link: Element): Section | undefined {
-  const heading = hash
-    ? page.getElementById(decodeURIComponent(hash.slice(1)))
-    : page.querySelector('main h1');
+  const heading = hash ? page.getElementById(idOf(hash)) : page.querySelector('main h1');
   if (!heading) return undefined;
   const trail = [...page.querySelectorAll('[aria-label=Breadcrumb] > *')]
     .map((step) => plain(step).replace(/^\/\s*/, ''));
@@ -42,10 +44,13 @@ export function readSection(page: Document, hash: string, link: Element): Sectio
     title: titleOf(heading),
   };
   // A page starts with a sentence about itself. A section shows its code, when it has some.
-  const source = hash ? first(parts, 'pre > code') : undefined;
+  const hasCode = hash !== '' && !link.hasAttribute('data-words');
+  const source = hasCode ? first(parts, 'pre > code') : undefined;
   if (source) {
     const code = bestLines(codeLinesOf(source), namesIn(link, heading, first(parts, 'p')));
-    if (code.length > 0) return { ...head, code };
+    if (code.length >= ALONE_LINES) return { ...head, code };
+    const about = first(parts, 'p', plain(link)) ?? first(parts, 'p');
+    if (code.length > 0) return { ...head, code, text: firstSentences(piecesOf(about)) };
   }
   const block = first(parts, 'p, table');
   if (block?.matches('table')) return { ...head, ...firstColumn(block) };
@@ -53,13 +58,24 @@ export function readSection(page: Document, hash: string, link: Element): Sectio
   return text && { ...head, text };
 }
 
-function first(parts: readonly Element[], selector: string): Element | undefined {
-  for (const part of parts) {
-    if (part.matches('aside, blockquote')) continue;
-    const found = part.matches(selector) ? part : part.querySelector(selector);
-    if (found && plain(found)) return found;
+function idOf(hash: string): string {
+  try {
+    return decodeURIComponent(hash.slice(1));
+  } catch {
+    return hash.slice(1);
   }
-  return undefined;
+}
+
+/** The first element of this kind that has the word. Notes and folded parts are not the section. */
+function first(parts: readonly Element[], selector: string, word = ''): Element | undefined {
+  return parts
+    .flatMap((part) => part.matches(selector) ? [part] : [...part.querySelectorAll(selector)])
+    .find((found) => !found.closest('aside, blockquote, details') && has(found, word));
+}
+
+function has(element: Element, word: string): boolean {
+  const text = plain(element);
+  return text !== '' && text.includes(word);
 }
 
 function plain({ textContent }: Element): string {
@@ -113,11 +129,13 @@ function namesIn(link: Element, heading: Element, sentences: Element | undefined
 const isComment = (text: string) => /^\s*(?:\/\/|\/?\*|#(?!!))/.test(text);
 const indentOf = (text: string) => /^ */.exec(text)![0].length;
 
-/** Up to eight lines that belong together. They start where one of the names is used. */
+/** Lines that belong together: the whole sample, or those where one of the names is used. */
 function bestLines(lines: readonly CodePiece[][], names: readonly string[]): CodePiece[][] {
   const texts = lines.map(textOf);
   const last = texts.findLastIndex((text) => text.trim());
   const from = firstStatement(texts);
+  const whole = withComment(from, texts);
+  if (last - whole < WHOLE_LINES) return atTheEdge(lines.slice(whole, last + 1));
   const start = names.map((name) => statementWith(name, texts, from))
     .find((at) => at !== undefined && last - at + 1 >= LEAST_LINES) ?? from;
   // The next part starts behind an empty line or with a comment.
@@ -125,9 +143,20 @@ function bestLines(lines: readonly CodePiece[][], names: readonly string[]): Cod
     at >= start + LEAST_LINES && (!text.trim() || isComment(text))
   );
   const end = Math.min(last + 1, start + CODE_LINES, next < 0 ? Infinity : next);
-  const shown = lines.slice(start, end);
+  return atTheEdge(lines.slice(start, end));
+}
+
+/** Without the space that all lines start with. */
+function atTheEdge(shown: readonly CodePiece[][]): CodePiece[][] {
   const indent = Math.min(...shown.map(textOf).filter((text) => text.trim()).map(indentOf));
   return Number.isFinite(indent) ? shown.map((line) => withoutIndent(line, indent)) : [];
+}
+
+/** The comment right above a statement belongs to it. */
+function withComment(statement: number, texts: readonly string[]): number {
+  let at = statement;
+  while (at > 0 && isComment(texts[at - 1])) at--;
+  return at;
 }
 
 /** The line behind the imports and the first comments. */
@@ -178,7 +207,9 @@ function piecesOf(sentences: Element | undefined): TextPiece[] {
 function firstSentences(pieces: readonly TextPiece[]): TextPiece[] | undefined {
   const full = pieces.map(({ text }) => text).join('');
   if (!full.trim()) return undefined;
-  const ends = [...full.matchAll(/[.!?:](?=\s|$)/g)].map(({ index }) => index + 1);
+  const ends = [...full.matchAll(/(?<!\b(?:e\.g|i\.e|vs))[.!?:](?=\s|$)/g)].map(({ index }) =>
+    index + 1
+  );
   const fits = ends.filter((end) => end <= TEXT_LENGTH);
   const end = fits.findLast((at) => full[at - 1] !== ':') ?? fits.at(-1) ?? ends[0] ?? full.length;
   let rest = end;

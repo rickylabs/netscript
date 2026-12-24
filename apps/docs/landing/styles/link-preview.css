@@ -78,6 +78,11 @@
   transition-delay: 0s;
 }
 
+/* The body is there already when the preview goes on to the next link. */
+.lp__in[data-out] ~ .lp__in[data-in] {
+  transition-delay: .03s;
+}
+
 .lp__place {
   display: flex;
   justify-content: space-between;
@@ -148,6 +153,28 @@
     font-size: 12px;
     line-height: 19px;
     letter-spacing: -.03em;
+  }
+}
+
+/* With the colours of the system the body has the ground of the page and a line around it. */
+@media (forced-colors: active) {
+  .lp__ink {
+    color: CanvasText;
+  }
+
+  .lp__ink path:first-child {
+    fill: Canvas;
+    stroke: CanvasText;
+    stroke-width: 4;
+  }
+
+  .lp__live circle {
+    fill: Highlight;
+  }
+
+  .lp__box,
+  .lp__box * {
+    color: CanvasText;
   }
 }
 

@@ -209,7 +209,8 @@ export function rootOf(
 /** The point of the strand at this height below its start. */
 function along(points: readonly Point[], down: number): Point {
   const goal = points[0][1] + down;
-  const at = Math.max(1, points.findIndex(([, y]) => y >= goal));
+  const next = points.findIndex(([, y]) => y >= goal);
+  const at = next < 0 ? points.length - 1 : Math.max(1, next);
   const [[ax, ay], [bx, by]] = [points[at - 1], points[at]];
   const t = by > ay ? Math.min(1, (goal - ay) / (by - ay)) : 0;
   return [ax + (bx - ax) * t, goal];

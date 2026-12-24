@@ -25,7 +25,7 @@ import { pageOf, warm } from './warm.ts';
 /** The pointer rests this long before the preview opens, and before it goes to another link. */
 const REST_MS = 110;
 const SWITCH_MS = 80;
-/** The way from the word to its preview crosses the paragraph, so there is more time on it. */
+/** The preview closes after this time. On the way from the word into the preview there is more. */
 const LEAVE_MS = 220;
 const CROSS_MS = 600;
 /** Half of the line under the word, and half of the strand. */
@@ -42,6 +42,7 @@ const USUAL_HEIGHT = 280;
 const LEAST_WIDTH = 520;
 /** The space beside the text of the preview. */
 const PAD = 28;
+const LEAST_PAD = 16;
 /** A narrow window gives its whole width to the preview. */
 const NARROW = 600;
 
@@ -73,7 +74,9 @@ class LinkPreview {
   #link?: HTMLAnchorElement;
   #paragraph?: HTMLElement;
   /** Where the link stood when its preview opened. */
+  #linkLeft = 0;
   #linkTop = 0;
+  /** What happens next: a preview opens, goes to another link, or closes. */
   #timer?: ReturnType<typeof setTimeout>;
 
   #phase: 'closed' | 'open' | 'closing' = 'closed';
@@ -98,6 +101,7 @@ class LinkPreview {
   /** The end of the strand, and the box that hangs there. */
   #end = { x: 0, y: 0 };
   #final = { left: 0, right: 0, height: 0 };
+  #top = 0;
   /** Where the live point comes to rest. */
   #rest?: Point;
 
@@ -136,27 +140,37 @@ class LinkPreview {
       if (event.pointerType === 'touch' || !(event.target instanceof Element)) return;
       const link = event.target.closest<HTMLAnchorElement>('a.docs');
       if (link) return this.#touch(link, event);
-      clearTimeout(this.#timer);
-      if (this.#root.contains(event.target)) return;
-      this.#leave(this.#paragraph?.contains(event.target) ? CROSS_MS : LEAVE_MS);
+      if (this.#root.contains(event.target)) return this.#stay();
+      this.#leave(this.#isOnTheWay(event) ? CROSS_MS : LEAVE_MS);
     });
+    // A slow pointer keeps the preview as long as it comes nearer.
+    addEventListener('pointermove', (event) => {
+      if (this.#phase !== 'open' || event.movementY * this.#side <= 0) return;
+      if (event.target instanceof Element && event.target.closest('a.docs, .lp')) return;
+      if (this.#isOnTheWay(event)) this.#leave(CROSS_MS);
+    }, { passive: true });
     document.documentElement.addEventListener('pointerleave', () => this.#leave(LEAVE_MS));
     addEventListener('focusin', ({ target }) => {
       const link = target instanceof Element && target.closest<HTMLAnchorElement>('a.docs');
       if (link && link.matches(':focus-visible')) this.#touch(link);
     });
-    addEventListener('focusout', ({ target }) => {
-      if (target === this.#link) this.#leave(60);
+    addEventListener('focusout', ({ target, relatedTarget }) => {
+      if (target === this.#link && !this.#root.contains(relatedTarget as Node)) this.#leave(60);
     });
     addEventListener('keydown', ({ key }) => key === 'Escape' && this.hide());
     addEventListener('click', ({ target }) => {
-      if (!this.#root.contains(target as Node) && target !== this.#link) this.hide();
+      const isOurs = [this.#root, this.#link].some((part) => part?.contains(target as Node));
+      if (!isOurs) this.hide();
     });
     // The preview stands on the page. It closes when its link goes somewhere else.
     const check = () => {
       if (!this.#link) return;
-      const top = this.#link.getClientRects()[0]?.top;
-      if (top === undefined || Math.abs(top + scrollY - this.#linkTop) > 1) this.#finish();
+      const place = this.#link.getClientRects()[0];
+      if (
+        !place || Math.hypot(place.left - this.#linkLeft, place.top + scrollY - this.#linkTop) > 1
+      ) {
+        this.#finish();
+      }
     };
     addEventListener('scroll', check, { passive: true });
     new ResizeObserver(check).observe(document.body);
@@ -170,16 +184,35 @@ class LinkPreview {
 
   /** The request starts with the first contact. The preview waits until the pointer rests. */
   #touch(link: HTMLAnchorElement, at?: PointerEvent): void {
-    clearTimeout(this.#timer);
+    this.#stay();
     void warm(link);
     const isOpen = this.#phase === 'open';
     if (isOpen && link === this.#link) return;
     this.#timer = setTimeout(() => this.#show(link, at), isOpen ? SWITCH_MS : REST_MS);
   }
 
-  #leave(after: number): void {
+  /** Whether the pointer is on the paragraph or in the gap between it and the preview. */
+  #isOnTheWay({ clientX, clientY }: PointerEvent): boolean {
+    if (!this.#paragraph) return false;
+    const { left, right, top, bottom } = this.#paragraph.getBoundingClientRect();
+    return clientX > left - PAD && clientX < right + PAD &&
+      clientY > top - DROP - 2 && clientY < bottom + DROP + 2;
+  }
+
+  /** Nothing happens until the pointer or the focus goes on. */
+  #stay(): void {
     clearTimeout(this.#timer);
-    if (this.#phase === 'open') this.#timer = setTimeout(() => this.hide(), after);
+    this.#timer = undefined;
+  }
+
+  #leave(after: number): void {
+    this.#stay();
+    // With the keyboard on its link the preview is open, wherever the pointer goes.
+    if (this.#phase !== 'open' || this.#link?.matches(':focus-visible')) return;
+    const timer = this.#timer = setTimeout(() => {
+      // On a busy page the time is over before the page hears of the pointer. The next frame knows.
+      requestAnimationFrame(() => timer === this.#timer && this.hide());
+    }, after);
   }
 
   async #show(link: HTMLAnchorElement, at?: PointerEvent): Promise<void> {
@@ -195,6 +228,7 @@ class LinkPreview {
     this.#forget();
     this.#link = link;
     this.#paragraph = paragraph;
+    this.#linkLeft = rows[0].left;
     this.#linkTop = rows[0].top + scrollY;
     this.#lines = linesOf(paragraph);
     this.#root.hidden = false;
@@ -231,7 +265,7 @@ class LinkPreview {
     const content = contentOf(section, took);
     this.#box.append(content);
     const isNarrow = document.documentElement.clientWidth < NARROW;
-    const pad = isNarrow ? this.#textLeft() - EDGE : PAD;
+    const pad = isNarrow ? Math.max(LEAST_PAD, this.#textLeft() - EDGE) : PAD;
     content.style.setProperty('--pad', `${pad}px`);
     const { left, right } = this.#room(pad);
     if (isNarrow) content.style.width = `${right - left}px`;
@@ -321,6 +355,11 @@ class LinkPreview {
     const room = this.#room(parseFloat(content.style.getPropertyValue('--pad')));
     const left = Math.max(EDGE, Math.min(room.left, room.right - width));
     const top = this.#side > 0 ? this.#end.y : -this.#end.y - height;
+    // The text of the link before fades out where it stands.
+    for (const old of this.#box.querySelectorAll<HTMLElement>('[data-out]')) {
+      old.style.translate = `${this.#final.left - left}px ${this.#top - top}px`;
+    }
+    this.#top = top;
     this.#final = { left, right: left + width, height };
     this.#box.style.width = `${width}px`;
     this.#box.style.height = `${height}px`;
@@ -347,7 +386,7 @@ class LinkPreview {
   }
 
   hide(): void {
-    clearTimeout(this.#timer);
+    this.#stay();
     if (this.#phase === 'closed') return;
     this.#link?.removeAttribute('aria-describedby');
     this.#phase = 'closing';
@@ -358,7 +397,7 @@ class LinkPreview {
 
   #finish(): void {
     if (this.#phase === 'closed') return;
-    clearTimeout(this.#timer);
+    this.#stay();
     cancelAnimationFrame(this.#frame);
     this.#frame = 0;
     this.#phase = 'closed';
@@ -449,7 +488,8 @@ class LinkPreview {
     const isDrop = this.#height.now < 34 && this.#right.now - this.#left.now < 60;
     this.#left.goal = isDrop ? x - 20 : this.#final.left;
     this.#right.goal = isDrop ? x + 20 : this.#final.right;
-    this.#height.goal = this.#final.height;
+    // First it is round, then it spreads.
+    this.#height.goal = isDrop ? 46 : this.#final.height;
   }
 
   /** The strand and the line go to the next word of the paragraph. */
