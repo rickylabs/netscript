@@ -124,7 +124,7 @@
 
     /* The place of the parts is a bubble too. */
     &:not(:has(> *)) {
-      inline-size: 12rem;
+      inline-size: min(100%, 12rem);
       aspect-ratio: 1;
       border-radius: 50%;
     }

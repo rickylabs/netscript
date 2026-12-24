@@ -128,3 +128,12 @@ The state boards in Figma showed three more faults, which are fixed:
 The first import of the new charts into Figma differed from the pages in four places: the curves of
 the cash flow, the dots, the line of today and the outline of labels. A comparison of the pixels did
 not find them, so every imported screen is now also compared by eye.
+
+The eighth review passed on `3f57eb5bd` with two remarks, and both are solved. The names of a loading
+money flow are now hidden with their ground, which stood on the bands in themes with patterned marks.
+The round place of the bubbles fits a narrow column too. The pictures for it showed one more fault:
+in a wide card, the message of an empty or loading money flow stood below the chart, because
+`finance.css` changed the layout of the chart in every state.
+
+The browser tests of the charts ran in Chromium: 231 of 233 passed. Two pages ran into their time
+limit, because the machine was busy with other work, and passed alone.

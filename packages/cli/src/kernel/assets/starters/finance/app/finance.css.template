@@ -225,10 +225,16 @@
 }
 @container finance-chart (inline-size >= 30rem) {
   /* The bands fill the height of the list beside them. */
-  .finance-flow :is(.finance-chart__wide, .ns-plot, [data-part='frame'], [data-part='scroll']) {
+  .finance-flow
+    :is(.finance-chart__wide, [data-status='ready'], [data-part='frame'], [data-part='scroll']) {
     display: flex;
     flex: 1;
     flex-direction: column;
+  }
+  /* A message stands in the middle of the bands. */
+  .finance-flow .ns-plot:not([data-status='ready']) {
+    flex: 1;
+    grid-template-rows: auto auto 1fr;
   }
   .finance-flow .finance-chart__wide [data-part='flow'] {
     flex: 1;
