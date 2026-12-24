@@ -22,6 +22,7 @@ core packages, the five dialect packages are adapters, `@netscript/cli` is the g
 | `@netscript/database-drizzle/telemetry` | `DbTelemetryOptions.queryText?: boolean` | Turns the text off in development. It never turns it on elsewhere. |
 | `@netscript/database-drizzle/telemetry` | `DbQueryScope.statement`, `DbQueryScope.dialect` | The adapter passes the raw text to the seam that cleans it. |
 | `@netscript/database-drizzle/telemetry` | `developmentTelemetry()` | Spans for a generated project, `undefined` outside development. |
+| `@netscript/database-drizzle/telemetry` | `DevelopmentTelemetryOptions`, `ObservedSpace`, `SpaceDialect` (type, also at the root) | The options of `developmentTelemetry()`, without a private type in the entry point. |
 | `@netscript/database-drizzle/telemetry` | `DbInstrumentation.operation?()` | Names a statement that the caller did not name. Only `developmentTelemetry()` has it. |
 
 ## Rule for development
@@ -64,5 +65,5 @@ for the export maps, `publish:dry-run`, `arch:check`, `quality:gate`, `docs:copy
 
 ## Out of scope
 
-- Database spans of a generated project in production. That is a product decision with its own issue.
-- `db.system.name` of an explicit `instrument()` for the other dialects. It has its own issue.
+- Database spans of a generated project in production. That is a product decision: #3263.
+- `db.system.name` of an explicit `instrument()` for the other dialects: #3264.
