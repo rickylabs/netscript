@@ -1,8 +1,9 @@
-import { assertEquals, assertFalse, assertRejects, assertStrictEquals } from '@std/assert';
+import { assert, assertEquals, assertFalse, assertRejects, assertStrictEquals } from '@std/assert';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { type Context, context, ROOT_CONTEXT, trace } from '@opentelemetry/api';
 import { eq, sql } from 'drizzle-orm';
 import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
+import { fromFileUrl } from '@std/path';
 import * as sqliteAdapter from '@netscript/database-drizzle-sqlite';
 import * as tursoAdapter from '@netscript/database-drizzle-turso';
 import { getTracer } from '@netscript/telemetry/tracer';
@@ -254,6 +255,30 @@ function followContext() {
   });
 }
 
+for (const engine of ['sqlite', 'turso'] as const) {
+  Deno.test(`${engine}: a failed query has the code that the caller gets`, async () => {
+    await using db = await engines[engine]('production');
+    const run = (statement: string) => db.spaces.app.execute((d) => d.run(sql.raw(statement)));
+    await run('pragma foreign_keys = on');
+    await run(`create table app__members (id integer primary key, name text not null unique,
+      age integer check (age > 0), lead integer references app__members(id))`);
+    await run("insert into app__members values (1, 'mk7f3a', 1, null)");
+    spans = [];
+    const failures = [
+      ["2, 'mk7f3a', 1, null", 'db.constraint.unique'],
+      ["3, 'mk7f3a3', 1, 77", 'db.constraint.foreign_key'],
+      ["4, 'mk7f3a4', 0, null", 'db.constraint.check'],
+      ['5, null, 1, null', 'db.constraint.check'],
+    ];
+    for (const [row, code] of failures) {
+      const error = await assertRejects(() => run(`insert into app__members values (${row})`));
+      assertEquals((error as { code?: string }).code, code);
+      assertEquals(spans.at(-1)!.events, [['error.type', code], { name: code, message: code }]);
+    }
+    assertFalse(JSON.stringify(spans).includes('mk7f3a'));
+  });
+}
+
 Deno.test('a query that the project records with instrument() is recorded once', async () => {
   followContext();
   try {
@@ -305,9 +330,16 @@ async function recordOnce() {
   assertEquals(await names(() => main.observe('members.read', read, query)), ['SELECT members']);
   assertEquals(db.snapshotMetrics().queries, 1);
   assertEquals(durations.length, 1);
-  // The binding of a connection has its span from the driver.
-  assertEquals(await names(() => main.connection().run('members.read', read, query)), []);
-  assertEquals(db.snapshotMetrics().queries, 1);
+  // The binding of another connection does not record this query.
+  assertEquals(await names(() => main.connection().run('members.read', read, query)), [
+    'SELECT app__members',
+  ]);
+  const both = () => own('other').observe('members.read', read, query);
+  assertEquals(await names(() => main.observe('members.read', read, both)), [
+    'SELECT members',
+    'SELECT members',
+  ]);
+  assertEquals(db.snapshotMetrics().queries, 2);
   // A lazy query runs when it is awaited.
   const lazy: PromiseLike<unknown> = {
     then: (done, failed) => query().then(done, failed),
@@ -322,3 +354,39 @@ async function recordOnce() {
     'SELECT app__members',
   ]);
 }
+
+Deno.test('a process that exports its spans sends each query once', async () => {
+  const bodies: string[] = [];
+  const collector = Deno.serve(
+    { port: 0, hostname: '127.0.0.1', onListen() {} },
+    async (request) => {
+      if (request.url.endsWith('/v1/traces')) bodies.push(await request.text());
+      else await request.body?.cancel();
+      return Response.json({});
+    },
+  );
+  try {
+    const { success, stderr } = await new Deno.Command(Deno.execPath(), {
+      args: [
+        'run',
+        '--allow-all',
+        fromFileUrl(new URL('./fixtures/exported-spans.ts', import.meta.url)),
+      ],
+      env: {
+        NODE_ENV: 'production',
+        OTEL_DENO: 'true',
+        OTEL_EXPORTER_OTLP_ENDPOINT: `http://127.0.0.1:${collector.addr.port}`,
+        OTEL_EXPORTER_OTLP_PROTOCOL: 'http/json',
+      },
+    }).output();
+    assert(success, new TextDecoder().decode(stderr));
+  } finally {
+    await collector.shutdown();
+  }
+  const names = bodies
+    .flatMap((body) => JSON.parse(body).resourceSpans)
+    .flatMap(({ scopeSpans }) => scopeSpans)
+    .flatMap(({ spans }) => spans.map(({ name }: { name: string }) => name));
+  assertEquals(names, ['OTHER app', 'SELECT app__members', 'SELECT own']);
+  assertFalse(bodies.join().includes('db.query.text'));
+});

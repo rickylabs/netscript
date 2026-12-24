@@ -87,8 +87,8 @@ export interface DbInstrumentation {
   /** Observe one dialect-neutral query execution with registered span, metric, and log recording. */
   observe<T>(name: string, scope: DbQueryScope, work: () => PromiseLike<T>): Promise<T>;
   /**
-   * Return the registered operation for a statement that the caller did not name. Without this method
-   * such a statement has no span.
+   * Name the operation of a statement. An adapter prefers this name to the `operationName` of a call.
+   * Without this method a statement has a span only when the call names it.
    */
   operation?(
     space: string,
@@ -145,8 +145,12 @@ function markFailed(span: Span | undefined) {
   safely(() => span?.setStatus({ code: SpanStatusCode.ERROR }));
 }
 
-/** Holds the target of the query that an `instrument()` of the project records. */
-const RECORDED_TARGET = createContextKey('netscript.db.recorded_target');
+/** Holds the targets whose `instrument()` records the running query. */
+const RECORDED_TARGETS = createContextKey('netscript.db.recorded_targets');
+
+function recordedTargets(active: ReturnType<typeof context.active>): readonly string[] {
+  return active.getValue(RECORDED_TARGETS) as readonly string[] | undefined ?? [];
+}
 
 /** Checked configuration of one instrumentation. */
 export interface InstrumentationConfig extends Omit<DbTelemetryOptions, 'operations'> {
@@ -179,7 +183,10 @@ export function createInstrumentation(config: InstrumentationConfig): DbInstrume
   function describe(binding: DbOperation, scope: DbQueryScope): Attributes {
     const text = queryText(scope);
     const { rlsActive, txDepth } = scope;
-    if (text !== undefined || typeof rlsActive !== 'boolean' || !(txDepth < 8)) {
+    if (
+      text !== undefined || typeof rlsActive !== 'boolean' || typeof txDepth !== 'number' ||
+      !(txDepth < 8)
+    ) {
       return attributes(system, target, database, binding, scope, text);
     }
     let rows = described.get(binding);
@@ -240,9 +247,9 @@ export function createInstrumentation(config: InstrumentationConfig): DbInstrume
 
   /** Run the work so that the automatic telemetry of the target leaves it out. */
   async function claim<T>(work: () => PromiseLike<T>): Promise<T> {
-    if (automatic) return await work();
     // A lazy query starts when it is awaited, so the wait belongs inside.
-    const claimed = context.active().setValue(RECORDED_TARGET, target);
+    const active = context.active();
+    const claimed = active.setValue(RECORDED_TARGETS, [...recordedTargets(active), target]);
     return await context.with(claimed, async () => await work());
   }
 
@@ -259,7 +266,7 @@ export function createInstrumentation(config: InstrumentationConfig): DbInstrume
         metrics.enter();
         current = capture;
         try {
-          return await claim(work);
+          return await work();
         } finally {
           current = undefined;
           metrics.leave();
@@ -274,7 +281,7 @@ export function createInstrumentation(config: InstrumentationConfig): DbInstrume
     work: () => PromiseLike<T>,
   ): Promise<T> {
     const active = context.active();
-    if (automatic && active.getValue(RECORDED_TARGET) === target) return await work();
+    if (automatic && recordedTargets(active).includes(target)) return await work();
     const binding = lookup(name);
     const attrs = describe(binding, scope);
     metrics.enter();
@@ -282,7 +289,7 @@ export function createInstrumentation(config: InstrumentationConfig): DbInstrume
     const start = performance.now();
     let errorType: string | undefined;
     try {
-      return await claim(work);
+      return await (automatic ? work() : claim(work));
     } catch (error) {
       errorType = classify(error);
       describeFailure(span, errorType);

@@ -1,4 +1,4 @@
-import { assertEquals } from '@std/assert';
+import { assertEquals, assertRejects } from '@std/assert';
 import type { DbInstrumentation, DbQueryScope } from '@netscript/database-drizzle/telemetry';
 import { eq, sql } from 'drizzle-orm';
 import { int, mssqlSchema, varchar } from 'drizzle-orm/mssql-core';
@@ -69,4 +69,28 @@ Deno.test('a query without a name has a span only when the telemetry can name it
   const own = telemetry(true);
   await query({ telemetry: own.value, operationName: 'members.read' });
   assertEquals(own.seen.map(([name]) => name), ['app/SELECT/members']);
+});
+
+Deno.test('the telemetry gets the error code that the caller gets', async () => {
+  const codes: unknown[] = [];
+  const observe = (_: string, __: DbQueryScope, work: () => PromiseLike<unknown>) =>
+    Promise.resolve(work()).catch((error) => {
+      codes.push([error.code, error.message.includes('mk7f3a')]);
+      throw error;
+    });
+  const telemetry = { operation: () => 'read', observe } as unknown as DbInstrumentation;
+  for (
+    const [driverError, code] of [
+      [{ code: 'EREQUEST', number: 2627 }, 'db.constraint.unique'],
+      [{ code: 'EREQUEST', number: 1205 }, 'db.tx.deadlock_detected'],
+    ] as const
+  ) {
+    const fail = () => Promise.reject(Object.assign(new Error("near 'mk7f3a'"), driverError));
+    const failing = {
+      request: () => ({ ...request, query: fail }),
+    } as unknown as typeof client;
+    const db = createGuardedMssqlDatabase(failing, { ...guard, telemetry });
+    await assertRejects(async () => await db.select().from(members));
+    assertEquals(codes.splice(0), [[code, false]]);
+  }
 });

@@ -55,8 +55,8 @@ const SYSTEMS: Readonly<Record<SpaceDialect, string>> = {
  * `db.query.text`: placeholders stay, each literal becomes `?` and comments are left out.
  *
  * With `enabled: false` the function returns `undefined`, and the database runs without telemetry.
- * A query that runs inside `observe` or `run` of an `instrument()` with the same target is not
- * recorded again.
+ * A query inside `observe` of an `instrument()` with the same target is not recorded again. The active
+ * OpenTelemetry context carries this mark.
  *
  * Call the function once for each target. Its `shutdown` sends the measurements and keeps the
  * instrumentation, so the target can connect again.

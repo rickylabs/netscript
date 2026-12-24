@@ -104,6 +104,9 @@ export function createGuardedMssqlDatabase(
     };
     guard.hooks?.query('beforeQuery', baseCtx);
     const start = performance.now();
+    const sanitized = (error: unknown) =>
+      mapMssqlError(error, { target: guard.target, space: guard.space });
+    // The span of a failed query has the code that the caller gets.
     const run = () =>
       raceWithAbort(exec(), guard.signal, guard.target, guard.space, () => {
         try {
@@ -112,6 +115,8 @@ export function createGuardedMssqlDatabase(
           // Best-effort cancel.
         }
         guard.onAbort?.();
+      }).catch((error) => {
+        throw sanitized(error);
       });
     try {
       const operationName = guard.telemetry?.operation
@@ -133,7 +138,7 @@ export function createGuardedMssqlDatabase(
       return result;
     } catch (error) {
       guard.hooks?.query('onError', { ...baseCtx, durationMs: performance.now() - start });
-      throw mapMssqlError(error, { target: guard.target, space: guard.space });
+      throw sanitized(error);
     }
   }
 

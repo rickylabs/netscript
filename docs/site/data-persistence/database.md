@@ -277,8 +277,9 @@ In production a process sends its spans and metrics to the collector in
 `OTEL_EXPORTER_OTLP_ENDPOINT` when `OTEL_DENO` is `true`. `OTEL_TRACES_SAMPLER` selects the share of
 the traces that it sends. [Observability](/observability/telemetry/) has the settings.
 
-Each database has two switches in `database/<engine>/mod.ts`. `enabled: false` turns its spans and
-metrics off in each environment. `queryText: false` leaves the statement out in development:
+`database/<engine>/mod.ts` has two switches for the databases of an engine. `enabled: false` turns
+their spans and metrics off in each environment. `queryText: false` leaves the statement out in
+development:
 
 ```ts
 export function databaseTelemetry(options: DatabaseTelemetryOptions) {
@@ -287,7 +288,7 @@ export function databaseTelemetry(options: DatabaseTelemetryOptions) {
 ```
 
 `instrument` from `@netscript/database-drizzle/telemetry` records spans and metrics for the operations
-that you register. A query inside its `observe` or `run` has one span when both use the same target.
+that you register. A query inside its `observe` has one span when both use the same target.
 [Spans and metrics of a query](/reference/database-drizzle/#spans-and-metrics-of-a-query) lists the
 attributes, and [Statements in development](/reference/database-drizzle/#statements-in-development)
 has the rules for the statement.

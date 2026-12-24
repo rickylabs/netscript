@@ -106,10 +106,15 @@ export function createGuardedMysqlDatabase(
     };
     guard.hooks?.query('beforeQuery', baseCtx);
     const start = performance.now();
+    const sanitized = (error: unknown) =>
+      mapMysqlError(error, { target: guard.target, space: guard.space });
+    // The span of a failed query has the code that the caller gets.
     const run = () =>
       raceWithAbort(exec(), guard.signal, guard.target, guard.space, () => {
         guard.onAbort?.();
         void client.destroy();
+      }).catch((error) => {
+        throw sanitized(error);
       });
     try {
       const operationName = guard.telemetry?.operation
@@ -131,7 +136,7 @@ export function createGuardedMysqlDatabase(
       return result;
     } catch (error) {
       guard.hooks?.query('onError', { ...baseCtx, durationMs: performance.now() - start });
-      throw mapMysqlError(error, { target: guard.target, space: guard.space });
+      throw sanitized(error);
     }
   }
 
