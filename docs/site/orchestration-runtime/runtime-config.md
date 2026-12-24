@@ -113,7 +113,8 @@ array loaded from one topic directory:
 
 ## Resolution & precedence
 
-Each package resolves values with its own precedence. The diagram shows the conceptual chain:
+Each package resolves its own values. In the table, a later source takes precedence over an earlier
+one:
 
 {{ comp.apiTable({
   caption: "How a value is resolved (lowest precedence first)",

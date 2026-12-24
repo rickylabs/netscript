@@ -16,7 +16,7 @@ Read the allocated endpoint from Aspire. `NETSCRIPT_AUTH_BACKEND` selects the ba
 {{ comp.diagram({
 src: "/assets/diagrams/auth-flow.svg",
 alt: "A client sends a sign-in request to the auth service. The adapter selector picks one adapter: KV-OAuth, WorkOS or Better-Auth. KV-OAuth redirects to an OIDC or OAuth identity provider, which calls back to the auth service. The auth service hands a Principal to downstream services.",
-caption: "Auth flow from browser to auth-api, resolved backend, provider redirect and callback, session store, __Host-ns_session cookie, and Principal."
+caption: "One adapter handles each sign-in. KV-OAuth sends the browser to the identity provider, and downstream services receive a Principal."
 }) }}
 
 ## The port and its adapters
@@ -45,16 +45,16 @@ your identity provider is not a preset, define it with `defineOAuthProvider` and
 factory.
 
 {{ comp.tabbedCode({ tabs: [
-{
-label: "Simple: provider preset",
-lang: "ts",
-code: "// Add the plugin from the workspace root:\n// netscript plugin install @netscript/plugin-auth\n// Default backend is already kv-oauth (NETSCRIPT_AUTH_BACKEND=kv-oauth).\n\nimport { createKvOAuthBackend, getRequiredEnv, providers } from '@netscript/auth-kv-oauth';\n\n// One of 14 presets: github, google, gitlab, discord, slack, spotify,\n// facebook, twitter, auth0, okta, awsCognito, azureAd, logto, clerk.\nexport const backend = await createKvOAuthBackend({\n  provider: providers.google({\n    clientId: getRequiredEnv('NETSCRIPT_AUTH_CLIENT_ID'),\n    clientSecret: getRequiredEnv('NETSCRIPT_AUTH_CLIENT_SECRET'),\n    redirectUri: getRequiredEnv('NETSCRIPT_AUTH_REDIRECT_URI'),\n  }),\n});\n\n// backend.name === 'kv-oauth': the only adapter with backend.interactive."
-},
-{
-label: "Advanced: explicit provider",
-lang: "ts",
-code: "// Same factory, but define the OIDC provider yourself when your IdP\n// is not one of the built-in presets.\nimport { createKvOAuthBackend, defineOAuthProvider, getRequiredEnv } from '@netscript/auth-kv-oauth';\n\nconst provider = defineOAuthProvider({\n  id: 'my-idp',\n  clientId: getRequiredEnv('NETSCRIPT_AUTH_CLIENT_ID'),\n  clientSecret: getRequiredEnv('NETSCRIPT_AUTH_CLIENT_SECRET'),\n  authorizationEndpoint: getRequiredEnv('NETSCRIPT_AUTH_AUTHORIZATION_ENDPOINT'),\n  tokenEndpoint: getRequiredEnv('NETSCRIPT_AUTH_TOKEN_ENDPOINT'),\n  userInfoEndpoint: getRequiredEnv('NETSCRIPT_AUTH_USERINFO_ENDPOINT'),\n  redirectUri: getRequiredEnv('NETSCRIPT_AUTH_REDIRECT_URI'),\n  scopes: ['openid', 'profile', 'email'],\n});\n\nexport const backend = await createKvOAuthBackend({ provider });"
-}
+  {
+    label: "Simple: provider preset",
+    lang: "ts",
+    code: "// Add the plugin from the workspace root:\n// netscript plugin install @netscript/plugin-auth\n// Default backend is already kv-oauth (NETSCRIPT_AUTH_BACKEND=kv-oauth).\n\nimport { createKvOAuthBackend, getRequiredEnv, providers } from '@netscript/auth-kv-oauth';\n\n// One of 14 presets: github, google, gitlab, discord, slack, spotify,\n// facebook, twitter, auth0, okta, awsCognito, azureAd, logto, clerk.\nexport const backend = await createKvOAuthBackend({\n  provider: providers.google({\n    clientId: getRequiredEnv('NETSCRIPT_AUTH_CLIENT_ID'),\n    clientSecret: getRequiredEnv('NETSCRIPT_AUTH_CLIENT_SECRET'),\n    redirectUri: getRequiredEnv('NETSCRIPT_AUTH_REDIRECT_URI'),\n  }),\n});\n\n// backend.name === 'kv-oauth': the only adapter with backend.interactive."
+  },
+  {
+    label: "Advanced: explicit provider",
+    lang: "ts",
+    code: "// Same factory, but define the OIDC provider yourself when your IdP\n// is not one of the built-in presets.\nimport { createKvOAuthBackend, defineOAuthProvider, getRequiredEnv } from '@netscript/auth-kv-oauth';\n\nconst provider = defineOAuthProvider({\n  id: 'my-idp',\n  clientId: getRequiredEnv('NETSCRIPT_AUTH_CLIENT_ID'),\n  clientSecret: getRequiredEnv('NETSCRIPT_AUTH_CLIENT_SECRET'),\n  authorizationEndpoint: getRequiredEnv('NETSCRIPT_AUTH_AUTHORIZATION_ENDPOINT'),\n  tokenEndpoint: getRequiredEnv('NETSCRIPT_AUTH_TOKEN_ENDPOINT'),\n  userInfoEndpoint: getRequiredEnv('NETSCRIPT_AUTH_USERINFO_ENDPOINT'),\n  redirectUri: getRequiredEnv('NETSCRIPT_AUTH_REDIRECT_URI'),\n  scopes: ['openid', 'profile', 'email'],\n});\n\nexport const backend = await createKvOAuthBackend({ provider });"
+  }
 ] }) }}
 
 ## Sign in, resolve the session, sign out
@@ -65,16 +65,16 @@ requests resolve the session from that cookie. The second tab uses the backend p
 server code.
 
 {{ comp.tabbedCode({ tabs: [
-{
-label: "Browser / typed client flow",
-lang: "ts",
-code: "// Use the generated app's same-origin browser route.\nlocation.assign('/auth/signin');\n// The provider returns through /auth/callback.\n// Server loaders use auth/bff.ts and its typed session client.\n// /auth/session returns a redacted view, without exposing a bearer.\n"
-},
-{
-label: "Server-side backend port",
-lang: "ts",
-code: "// server/auth-guard.ts: use the resolved backend directly in app code\nimport { AuthBackendOperationUnsupportedError } from '@netscript/plugin-auth-core/ports';\nimport { backend } from './backend.ts';\n\n// Resolve the current session from an incoming Request via the session store.\nconst session = await backend.sessions.getSession({ request: incoming });\nif (session?.state === 'active') {\n  // Map the normalized session to a NetScript Principal for authorization.\n  const { principal } = backend.principalMapper.mapSessionToPrincipal(session);\n  console.log(principal.subject, principal.scopes, principal.roles);\n}\n\n// Interactive sign-in is optional capability: guard before you call it.\nif (!backend.interactive) {\n  throw new AuthBackendOperationUnsupportedError(\n    backend.name,\n    'interactive.signIn',\n    'The active backend authenticates sessions only.',\n  );\n}\nconst redirect = await backend.interactive.signIn(incoming);"
-}
+  {
+    label: "Browser / typed client flow",
+    lang: "ts",
+    code: "// Use the generated app's same-origin browser route.\nlocation.assign('/auth/signin');\n// The provider returns through /auth/callback.\n// Server loaders use auth/bff.ts and its typed session client.\n// /auth/session returns a redacted view, without exposing a bearer.\n"
+  },
+  {
+    label: "Server-side backend port",
+    lang: "ts",
+    code: "// server/auth-guard.ts: use the resolved backend directly in app code\nimport { AuthBackendOperationUnsupportedError } from '@netscript/plugin-auth-core/ports';\nimport { backend } from './backend.ts';\n\n// Resolve the current session from an incoming Request via the session store.\nconst session = await backend.sessions.getSession({ request: incoming });\nif (session?.state === 'active') {\n  // Map the normalized session to a NetScript Principal for authorization.\n  const { principal } = backend.principalMapper.mapSessionToPrincipal(session);\n  console.log(principal.subject, principal.scopes, principal.roles);\n}\n\n// Interactive sign-in is optional capability: guard before you call it.\nif (!backend.interactive) {\n  throw new AuthBackendOperationUnsupportedError(\n    backend.name,\n    'interactive.signIn',\n    'The active backend authenticates sessions only.',\n  );\n}\nconst redirect = await backend.interactive.signIn(incoming);"
+  }
 ] }) }}
 
 ## Core types
