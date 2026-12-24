@@ -176,6 +176,16 @@ const OUTCOMES = {
 
 export type OutcomeName = keyof typeof OUTCOMES;
 
+/** These end something, so a green check would say too much. */
+const ENDINGS: readonly string[] = [
+  'voided',
+  'rejected',
+  'withdrawn',
+  'role-deleted',
+  'member-removed',
+  'endpoint-deleted',
+] satisfies OutcomeName[];
+
 /** The page to open after a form, with the name of what the form changed. */
 export const withOutcome = (address: string, name: OutcomeName) => `${address}?done=${name}`;
 
@@ -194,7 +204,12 @@ export function Outcome(
 ) {
   if (refused) return <Alert variant='destructive' title={refused}>{error}</Alert>;
   if (!done || !Object.hasOwn(OUTCOMES, done)) return null;
-  return <Alert variant='success' title={OUTCOMES[done as OutcomeName]} />;
+  return (
+    <Alert
+      variant={ENDINGS.includes(done) ? 'neutral' : 'success'}
+      title={OUTCOMES[done as OutcomeName]}
+    />
+  );
 }
 
 /** An empty list says what will stand here. */

@@ -334,7 +334,7 @@ export function createDrizzleImportStore(database: AppDb): ImportStore {
             .limit(1);
           if (dupNumber) {
             return await recordRejection(
-              `Invoice number "${input.invoice.number}" already exists.`,
+              `Invoice number “${input.invoice.number}” already exists.`,
             );
           }
 
@@ -373,7 +373,7 @@ export function createDrizzleImportStore(database: AppDb): ImportStore {
               };
             }
             return await recordRejection(
-              `Invoice number "${input.invoice.number}" already exists.`,
+              `Invoice number “${input.invoice.number}” already exists.`,
             );
           }
 

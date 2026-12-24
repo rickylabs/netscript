@@ -176,7 +176,7 @@ export function createDrizzleInvoiceStore(database: AppDb): InvoiceStore {
         if (input.number) {
           created = await insertWithNumber(input.number);
           if (!created) {
-            throw new FinanceConflictError(`Invoice number "${input.number}" already exists.`);
+            throw new FinanceConflictError(`Invoice number “${input.number}” already exists.`);
           }
         } else {
           const year = now.getUTCFullYear();

@@ -1,5 +1,6 @@
 /** Webhooks: who receives the events, the signing secrets, and every delivery. */
 import { CodeBlock } from '@app/components/ui/code-block.tsx';
+import { FieldGroup } from '@app/components/ui/form-field.tsx';
 import {
   Alert,
   Badge,
@@ -18,7 +19,7 @@ import { hasPermission } from '@app/lib/account.ts';
 import { explain, read, redirect, refuseForeign } from '@app/lib/calls.ts';
 import { financeClient, loadLocalWebhookSink, type LocalWebhookEntry } from '@app/lib/finance.ts';
 import { localeOf, shortTimeText } from '@app/lib/format.ts';
-import { textOf } from '@app/lib/forms.ts';
+import { type FormState, refused as refusedForm, textOf } from '@app/lib/forms.ts';
 import { ALL_WEBHOOK_EVENTS } from '@app/lib/money-format.ts';
 import { appRoutes } from '@app/router.ts';
 import { definePage } from '@app/utils.ts';
@@ -45,12 +46,9 @@ import { SidePanel } from '../(_components)/side-panel.tsx';
 import { TextField } from '../(_components)/text-field.tsx';
 
 /** A form that was refused. Its panel opens again with what was typed. */
-interface Refused {
-  readonly error: string;
+interface Refused extends FormState<'name' | 'url' | 'events'> {
   /** The panel with the form. Without it, the message stands above the page. */
   readonly panel?: string;
-  readonly name: string;
-  readonly url: string;
   readonly events: readonly WebhookEvent[];
 }
 
@@ -92,7 +90,8 @@ function EndpointForm(
   { endpoint, refused }: { readonly endpoint?: WebhookEndpoint; readonly refused?: Refused },
 ) {
   const id = endpoint ? `endpoint-${endpoint.id}` : 'new-endpoint';
-  const given = refused ?? endpoint;
+  const given = refused?.values ?? endpoint;
+  const chosen = (refused ?? endpoint)?.events;
   return (
     <form
       id={endpoint ? `edit-endpoint-${endpoint.id}-form` : 'new-endpoint-form'}
@@ -101,7 +100,7 @@ function EndpointForm(
       f-client-nav={false}
     >
       {refused && (
-        <Alert variant='destructive' title='The endpoint was not saved'>{refused.error}</Alert>
+        <Alert variant='destructive' title='The endpoint was not saved'>{refused.problem}</Alert>
       )}
       <input type='hidden' name='action' value={endpoint ? 'update' : 'create'} />
       {endpoint && (
@@ -117,6 +116,7 @@ function EndpointForm(
         required
         maxLength={120}
         placeholder='Accounting system'
+        error={refused?.errors.name}
         value={given?.name}
       />
       {!endpoint?.isLocalDemo && (
@@ -127,23 +127,25 @@ function EndpointForm(
           type='url'
           required
           placeholder='https://hooks.partner.example/finance'
+          error={refused?.errors.url}
           help='A public HTTPS address. Private network addresses are not allowed.'
           value={given?.url}
         />
       )}
-      <fieldset class='finance-choices'>
-        <legend>Events</legend>
-        {ALL_WEBHOOK_EVENTS.map((event) => (
-          <Checkbox
-            key={event}
-            name='events'
-            value={event}
-            defaultChecked={given?.events.includes(event) ?? true}
-          >
-            <code class='finance-code'>{event}</code>
-          </Checkbox>
-        ))}
-      </fieldset>
+      <FieldGroup legend='Events' error={refused?.errors.events}>
+        <div class='finance-choices'>
+          {ALL_WEBHOOK_EVENTS.map((event) => (
+            <Checkbox
+              key={event}
+              name='events'
+              value={event}
+              defaultChecked={chosen?.includes(event) ?? true}
+            >
+              <code class='finance-code'>{event}</code>
+            </Checkbox>
+          ))}
+        </div>
+      </FieldGroup>
     </form>
   );
 }
@@ -489,7 +491,7 @@ function WebhooksPage(props: WebhooksProps) {
       <Outcome
         done={props.done}
         refused={refusedIn() && 'The request was refused'}
-        error={refusedIn()?.error}
+        error={refusedIn()?.problem}
       />
       {!endpoints
         ? <NotLoaded title='The endpoints could not be loaded' />
@@ -576,14 +578,18 @@ export const webhooksPage = definePage().withRoute(appRoutes.webhooks)
       : action === 'update'
       ? `edit-endpoint-${webhookId}`
       : undefined;
-    const refuse = (error: string) => ({
-      data: { refused: { error, panel, name, url, events } satisfies Refused },
+    const values = { name, url, events: '' };
+    const refuse = (state: FormState<keyof typeof values>) => ({
+      data: { refused: { ...state, panel, events } satisfies Refused },
     });
     const { client, context } = financeClient(ctx.req);
     const address = appRoutes.webhooks.href();
     const done = (what: OutcomeName) => redirect(withOutcome(address, what));
     if (['create', 'update', 'toggle-active'].includes(action) && events.length === 0) {
-      return refuse('Select at least one event.');
+      const text = 'Select at least one event.';
+      return refuse(
+        panel ? { values, errors: { events: text } } : { values, errors: {}, problem: text },
+      );
     }
     try {
       if (action === 'create') {
@@ -624,7 +630,9 @@ export const webhooksPage = definePage().withRoute(appRoutes.webhooks)
       }
       return redirect(address);
     } catch (error) {
-      return refuse(explain(error));
+      return refuse(
+        panel ? refusedForm(values, error) : { values, errors: {}, problem: explain(error) },
+      );
     }
   })
   .build();

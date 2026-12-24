@@ -476,12 +476,15 @@ export async function probeFinance(appHost: string, appName: string): Promise<vo
   // 8. Optional Playwright Chromium light/dark/390px visual check across all 8 screens
   if (Deno.env.get('FINANCE_BROWSER') === '1') {
     const script = new URL('../../../../../../tests/starters/finance/browser.mjs', import.meta.url);
-    const { success } = await new Deno.Command('node', {
+    const { success, stdout, stderr } = await new Deno.Command('node', {
       args: [fromFileUrl(script), base],
-      stdout: 'inherit',
-      stderr: 'inherit',
-    }).spawn().status;
-    assert(success, 'Finance Playwright light/dark/390px browser check failed');
+      stdout: 'piped',
+      stderr: 'piped',
+    }).output();
+    // The gate report keeps only the end of the output, so the reason belongs in the error itself.
+    const report = new TextDecoder().decode(success ? stdout : stderr).trim();
+    assert(success, `Finance Playwright light/dark/390px browser check failed:\n${report}`);
+    console.log(report);
   }
 
   console.log(

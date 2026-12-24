@@ -65,7 +65,8 @@ function Receivables(
       rows: open.filter((invoice) => !invoice.isOverdue && daysUntil(invoice.dueDate) > 14),
     },
   ].map(({ name, status = 'issued', rows }) => ({
-    name: `${name}, ${rows.length} ${rows.length === 1 ? 'invoice' : 'invoices'}`,
+    // The count stays with its noun when the line breaks.
+    name: `${name}, ${rows.length}\u00a0${rows.length === 1 ? 'invoice' : 'invoices'}`,
     href: rows.length > 0 ? listAddress(appRoutes.invoices.href(), { status }) : undefined,
     amount: rows.reduce((sum, invoice) => sum + invoice.balanceCents, 0) / 100,
   }));

@@ -216,7 +216,9 @@ function Purpose({ payment }: { readonly payment: Payment }) {
         ? <a class='finance-key' href={record.href}>{record.text}</a>
         : <span class='finance-key'>{record.text}</span>}
       <small>{payment.partyName}</small>
-      <small class='finance-narrow'>{statusLabel(payment.method)}, {payment.reference}</small>
+      <small class='finance-narrow'>
+        {statusLabel(payment.method)}, <span class='finance-whole'>{payment.reference}</span>
+      </small>
     </span>
   );
 }

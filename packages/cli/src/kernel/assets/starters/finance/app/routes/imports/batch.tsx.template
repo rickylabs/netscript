@@ -85,6 +85,7 @@ function RejectedRows(
 ) {
   return (
     <Section
+      class='finance-fix'
       title={rows.length === 1 ? 'Row to fix' : 'Rows to fix'}
       text={`Correct ${rows.length === 1 ? 'it' : 'them'} in the file, then import the file again.`}
       actions={canImport && (
@@ -242,16 +243,14 @@ function ImportBatchPage(
           title={batch.status === 'queued' ? 'Waiting to start' : 'Import in progress'}
         >
           <ReloadSoon />
-          {batch.status === 'queued'
-            ? 'This page updates on its own when the import starts.'
-            : (
-              <Progress
-                value={batch.processedRows}
-                max={Math.max(1, batch.totalRows)}
-                indeterminate={batch.totalRows === 0}
-                label='Rows read'
-              />
-            )}
+          {batch.status === 'queued' ? 'This page updates on its own.' : (
+            <Progress
+              value={batch.processedRows}
+              max={Math.max(1, batch.totalRows)}
+              indeterminate={batch.totalRows === 0}
+              label='Rows read'
+            />
+          )}
         </InlineNotice>
       )}
       <StatsGrid class='finance-figures' columns={3} joined>

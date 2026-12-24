@@ -145,6 +145,11 @@
   justify-content: end;
   gap: var(--ns-space-1);
 }
+/* Three pictures leave room for the name of the figure, also in a theme with large ones. */
+.finance-faces .ns-avatar {
+  max-inline-size: var(--ns-space-7);
+  max-block-size: var(--ns-space-7);
+}
 .finance-figures [data-part='value'] {
   font-family: var(--ns-font-number, inherit);
   font-size: round(down, min(var(--ns-text-xl), 11cqi), 1px);
@@ -428,7 +433,8 @@
   initial-value: 0;
 }
 @supports (animation-timeline: scroll()) {
-  .finance-tabs {
+  .finance-tabs,
+  .finance-matrix {
     mask-image: linear-gradient(
       to right,
       transparent,
@@ -436,31 +442,24 @@
       var(--ns-fg) calc(100% - var(--finance-fade-end)),
       transparent
     );
-    animation: finance-fade linear both;
+    animation: finance-fade-start linear both, finance-fade-end linear both;
     animation-timeline: scroll(self inline);
+    /* As long as the way that is left to scroll, so a few hidden pixels hide no text. */
+    animation-range: 0 var(--ns-space-12), calc(100% - var(--ns-space-12)) 100%;
   }
+  /* The names of the rows stay at the start of the table. */
   .finance-matrix {
-    mask-image: linear-gradient(
-      to right,
-      var(--ns-fg) calc(100% - var(--finance-fade-end)),
-      transparent
-    );
-    animation: finance-fade linear both;
-    animation-timeline: scroll(self inline);
+    animation-name: none, finance-fade-end;
   }
 }
-@keyframes finance-fade {
-  from {
-    --finance-fade-start: 0px;
-    --finance-fade-end: var(--ns-space-12);
-  }
-  10%, 90% {
-    --finance-fade-start: var(--ns-space-12);
-    --finance-fade-end: var(--ns-space-12);
-  }
+@keyframes finance-fade-start {
   to {
     --finance-fade-start: var(--ns-space-12);
-    --finance-fade-end: 0px;
+  }
+}
+@keyframes finance-fade-end {
+  from {
+    --finance-fade-end: var(--ns-space-12);
   }
 }
 /* A form of the registry clips its corners, and this one has no frame. */
@@ -563,6 +562,11 @@ a.finance-key,
 }
 .finance-two[data-wrap] .finance-key {
   white-space: normal;
+}
+/* A reference moves to the next line as a whole, and breaks only when it is longer than a line. */
+.finance-whole {
+  display: inline-block;
+  max-inline-size: 100%;
 }
 .finance-date {
   font-variant-numeric: tabular-nums;
@@ -839,10 +843,11 @@ p.finance-quiet,
   font-size: var(--ns-text-sm);
 }
 /*
- * A theme may enlarge the amounts of a list. The lines of an invoice stay as large as their total,
- * and a count is no amount.
+ * A theme may enlarge the amounts of a list. The lines and payments of an invoice stay as large as
+ * its total, and a count is no amount.
  */
 .finance-paper .ns-responsive-table__cell[data-align='end'],
+.finance-received .ns-responsive-table__cell[data-align='end'],
 .finance-page .ns-responsive-table__cell[data-align='end']:where(:not(:has(.finance-amount))) {
   font-size: inherit;
 }
@@ -1178,6 +1183,7 @@ p.finance-quiet,
 .finance-empty p {
   max-inline-size: 26rem;
   margin: 0 auto;
+  text-wrap: balance;
 }
 .finance-empty .ns-btn {
   margin-block-start: var(--ns-space-4);
@@ -1236,12 +1242,15 @@ p.finance-quiet,
 }
 /* The first rows of the chosen file. */
 .finance-first {
-  --ns-table-zebra: transparent;
   display: grid;
   gap: var(--ns-space-2);
 }
-/* Five columns fit beside the exports, also in a theme with tall rows. */
+/*
+ * Five columns fit beside the exports, also in a theme with tall rows. No row has a stripe, because
+ * that would look like the mark of a rejected one.
+ */
 .finance-first .ns-responsive-table[data-scope] {
+  --ns-table-zebra: var(--ns-table-row-bg);
   --ns-table-cell-padding-x: var(--ns-space-3);
   --ns-table-inset: 0px;
   --ns-table-row-gap: 0px;
@@ -1319,6 +1328,10 @@ p.finance-quiet,
 }
 
 /* Boxes to tick, in groups with a name. */
+/* The title of a group stays below the title of its panel. */
+.finance-form > .ns-field-group {
+  --ns-text-heading: var(--ns-text-base);
+}
 .finance-choices {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(13rem, 100%), 1fr));
@@ -1334,8 +1347,9 @@ p.finance-quiet,
   grid-column: 1 / -1;
   inline-size: 100%;
   padding: 0;
+  color: var(--ns-muted-fg);
   font-size: var(--ns-text-sm);
-  font-weight: 600;
+  font-weight: 500;
 }
 .finance-leave {
   display: grid;
@@ -1770,6 +1784,11 @@ p.finance-quiet,
   .finance-tabs {
     gap: var(--ns-space-4);
   }
+  .finance-tags {
+    display: grid;
+    justify-items: start;
+    padding-block-end: var(--ns-space-1);
+  }
 }
 /* The path keeps its last step when both do not fit on one line. */
 @media (width < 22.5rem) {
@@ -1834,7 +1853,7 @@ p.finance-quiet,
   .finance-figures > [data-part='card']:last-child:nth-child(odd) {
     grid-column: 1 / -1;
   }
-  .finance-endpoint .finance-section__head {
+  :is(.finance-endpoint, .finance-fix) > .finance-section__head {
     align-items: start;
     flex-direction: column;
   }

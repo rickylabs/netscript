@@ -35,9 +35,26 @@ interface FieldGroupProps
   /** Names the group for screen readers, too. */
   legend: Renderable;
   description?: Renderable;
+  /** What is wrong with the whole group, such as no choice where one is needed. */
+  error?: string;
   class?: string;
   children: Renderable;
 }
+
+/** The message of a field or a group. The id belongs in `aria-describedby`. */
+const ErrorRow = ({ id, text }: { id: string; text: string }): VNode => (
+  <div class='ns-field__error-row' data-part='error-row' data-scope='field'>
+    <span
+      aria-hidden='true'
+      class='ns-field__error-icon'
+      data-part='error-icon'
+      data-scope='field'
+    >
+      <Icon name='circle-alert' />
+    </span>
+    <p id={id} class='ns-error-text' data-part='error' data-scope='field'>{text}</p>
+  </div>
+);
 
 /**
  * Renders a labeled form field wrapper with help and error messaging.
@@ -67,21 +84,7 @@ export function FormField({
       <Label data-part='label' data-scope='field' htmlFor={name} required={required}>{label}</Label>
       <div class='ns-field__control' data-part='control' data-scope='field'>{children}</div>
       {error
-        ? (
-          <div class='ns-field__error-row' data-part='error-row' data-scope='field'>
-            <span
-              aria-hidden='true'
-              class='ns-field__error-icon'
-              data-part='error-icon'
-              data-scope='field'
-            >
-              <Icon name='circle-alert' />
-            </span>
-            <p id={`${name}-error`} class='ns-error-text' data-part='error' data-scope='field'>
-              {error}
-            </p>
-          </div>
-        )
+        ? <ErrorRow id={`${name}-error`} text={error} />
         : helpText
         ? (
           <p
@@ -115,14 +118,16 @@ export function FieldGroup(
   {
     legend,
     description,
+    error,
     class: className,
     children,
     'aria-describedby': describedBy,
     ...props
   }: FieldGroupProps,
 ): VNode {
-  const descriptionId = useId();
-  const messages = [description ? descriptionId : undefined, describedBy].filter(Boolean).join(' ');
+  const id = useId();
+  const messages = [description && `${id}-description`, error && `${id}-error`, describedBy]
+    .filter(Boolean).join(' ');
   return (
     <fieldset
       {...props}
@@ -135,11 +140,17 @@ export function FieldGroup(
       <legend class='ns-field-group__legend' data-part='legend' data-scope='field'>{legend}</legend>
       {description
         ? (
-          <p id={descriptionId} class='ns-help-text' data-part='description' data-scope='field'>
+          <p
+            id={`${id}-description`}
+            class='ns-help-text'
+            data-part='description'
+            data-scope='field'
+          >
             {description}
           </p>
         )
         : null}
+      {error ? <ErrorRow id={`${id}-error`} text={error} /> : null}
       {children}
     </fieldset>
   );

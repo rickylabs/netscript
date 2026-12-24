@@ -203,6 +203,19 @@ the former `Chart`, `ChartBlock` and `Donut` nodes with nodes from that catalog.
   color of the text.
 - `Card.Action` next to a title without a description adds no height.
 - A link in the actions of `Alert` and `InlineNotice` starts in line with the text.
+- `ResponsiveTable`: `compact` for each column. On a narrow screen, the table becomes a list with
+  values at the start and at the end of a row, and leaves out the values that only the wide table
+  shows. Tables without it look as before.
+- `CodeBlock`: `wrap` shows a long line in full instead of scrolling it.
+- `SecretField`: `preview` shows a shortened form of the stored secret, such as `whsec_****cdef`, in
+  place of the dots.
+- `FieldGroup`: `error` says what is wrong with the whole group, such as no choice where one is needed.
+- `Select` draws its own arrow, so it looks the same in every browser. The first entry of a required
+  select has the color of a placeholder until somebody chooses.
+- A field with a mistake keeps its red border while it has the focus.
+- `AlertDialog` and `Sheet` have a solid ground in themes with translucent cards.
+- `InputGroup` draws one frame around its input. The input had a second one.
+- The account in the top bar of Bloom and Brutal has no line above it.
 - Format every stylesheet of the registry. `deno fmt` in an application no longer changes a copied
   component, so the copy does not count as edited.
 - Add component slots that a theme can place and draw:

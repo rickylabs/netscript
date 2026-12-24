@@ -5,7 +5,8 @@
  * overflow, @netscript/charts rendered, distinct light vs dark theme backgrounds, no word or
  * record number broken in two, and buttons of at least 44 px under a finger).
  * On /sign-in, each of the three methods shows exactly one form. A refused form in a side panel
- * keeps what was typed. A printed invoice shows nothing of the page around it.
+ * keeps what was typed and explains the wrong field. A printed invoice shows nothing of the page
+ * around it.
  *
  * Usage: node packages/cli/tests/starters/finance/browser.mjs <baseUrl>
  */
@@ -226,16 +227,31 @@ try {
         if (small.length > 0) failures.push(`${name}: small buttons: ${small.join(', ')}`);
       }
 
-      // A refused form comes back above the page, with its message and the typed values.
+      // A refused form comes back above the page, with the typed values and the field to correct.
       await page.goto(`${baseUrl}/team`, { waitUntil: 'networkidle' });
       await page.getByRole('button', { name: 'Create role' }).first().click();
       const role = page.locator('dialog:modal');
       await role.getByLabel('Name', { exact: true }).fill('Owner');
       await role.getByLabel('Description', { exact: true }).fill('A name that is taken');
       await role.getByRole('button', { name: 'Create role' }).click();
-      await role.getByRole('alert').getByText('The role was not saved').waitFor({ timeout: 5_000 });
-      const typed = await role.getByLabel('Name', { exact: true }).inputValue();
-      if (typed !== 'Owner') failures.push(`${scheme}/${vp.name} refused role: name "${typed}"`);
+      // Without a permission, the message stands at the permissions.
+      const permissions = role.getByRole('group', { name: 'Permissions', exact: true });
+      await permissions.getByText('Select at least one permission.').waitFor({ timeout: 5_000 });
+      await permissions.getByLabel('View overview').check();
+      await role.getByRole('button', { name: 'Create role' }).click();
+      await role.getByText('is a built-in role').waitFor({ timeout: 5_000 });
+      const name = await role.getByLabel('Name', { exact: true }).evaluate((input) => ({
+        value: input.value,
+        invalid: input.getAttribute('aria-invalid'),
+        focused: document.activeElement === input,
+        message: document.getElementById(input.getAttribute('aria-describedby') ?? '')?.textContent,
+      }));
+      if (
+        name.value !== 'Owner' || name.invalid !== 'true' || !name.focused ||
+        !name.message?.includes('built-in role')
+      ) {
+        failures.push(`${scheme}/${vp.name} refused role: name ${JSON.stringify(name)}`);
+      }
 
       // On paper, only the invoice is left, in black on white.
       await page.goto(`${baseUrl}/invoices?status=issued`, { waitUntil: 'networkidle' });

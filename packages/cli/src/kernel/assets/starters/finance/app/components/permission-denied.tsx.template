@@ -32,8 +32,7 @@ export function PermissionDenied(
       <Card class='finance-section'>
         <EmptyState class='finance-empty' heading='Permission required'>
           <p>
-            Your role does not include “{permissionText(permission)}”. An owner can change it on the
-            Team page.
+            Your role does not include “{permissionText(permission)}”. Ask an owner to add it.
           </p>
           {back && <Button type='link' variant='outline' href={back.href}>{back.label}</Button>}
         </EmptyState>

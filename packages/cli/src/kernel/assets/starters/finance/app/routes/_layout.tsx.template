@@ -1,6 +1,6 @@
 /** Shared workspace frame around signed-in finance screens; auth and design pages use their own frame. */
 import { Partial } from '@netscript/fresh-runtime/runtime';
-import { financeNavigation } from '@app/lib/navigation.ts';
+import { closedPage, financeNavigation } from '@app/lib/navigation.ts';
 import { rendersAppChrome } from '@app/navigation.ts';
 import { appRoutes } from '@app/router.ts';
 import { define } from '@app/utils.ts';
@@ -14,16 +14,21 @@ export default define.layout(function RootLayout({ Component, state, url }) {
       </Partial>
     );
   }
+  const { account } = state;
+  const closed = account && closedPage(account, url.pathname);
   return (
     <Partial name='page'>
       <WorkspaceFrame
         pathname={url.pathname}
-        navigation={financeNavigation(state.account)}
-        path={state.account
-          ? [{ label: state.account.organizationName, href: appRoutes.home.href() }]
+        navigation={financeNavigation(account)}
+        path={account
+          ? [
+            { label: account.organizationName, href: appRoutes.home.href() },
+            ...(closed ? [{ label: closed.label }] : []),
+          ]
           : []}
         searchLabel='Search finance pages'
-        account={state.account}
+        account={account}
       >
         <Component />
       </WorkspaceFrame>

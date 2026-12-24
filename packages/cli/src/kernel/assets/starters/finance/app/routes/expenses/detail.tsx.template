@@ -95,7 +95,7 @@ function stepsOf(expense: ExpenseDetail, locale: string): StepperStep[] {
         : status === 'approved'
         ? 'Ready to pay'
         : status === 'rejected'
-        ? 'Not paid'
+        ? 'Nothing to pay'
         : 'After approval',
       status: status === 'paid' ? 'complete' : status === 'approved' ? 'current' : 'upcoming',
     },

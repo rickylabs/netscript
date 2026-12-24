@@ -10,6 +10,8 @@ review that did not exist as a design. Every correction of a review is in both p
 
 - `packages/fresh-ui`: options on `secret-field`, `code-block`, `responsive-table`, and corrections in
   `alert-dialog`, `form-control-styles`, `input-group`, `item` and `sheet`.
+- `packages/fresh-ui`: `FieldGroup` has `error`, for a group in which nothing is chosen. The `bloom`
+  and `brutal` top bars take the line and the padding from the block with the account.
 - `packages/charts`: options on `Share` and `Between`, a readout that names its series, a figure that
   can hide its value.
 - `starters/analytics/app/islands/TrafficCharts.tsx.template`: one line that follows a chart option.
@@ -23,7 +25,9 @@ review that did not exist as a design. Every correction of a review is in both p
 
 The audit log and the import page show texts that the service writes. Some of them are clearer now.
 The records, the permissions and the events are the same. `csv.ts` names the problem when a file has
-an open quotation mark. The entries of payments and decisions name the amount.
+an open quotation mark. The entries of payments and decisions name the amount. The refusals of a role
+name and of a private webhook address say what to enter instead, so `roles_test.ts.template` looks
+for "built-in role" in place of "reserved".
 
 ## D4: one more field in the contract
 

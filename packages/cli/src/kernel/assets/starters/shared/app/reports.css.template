@@ -70,7 +70,8 @@ details.report-panel .workspace-section {
   --report-surface: var(--ns-card);
   --report-accent: color-mix(in oklab, var(--ns-primary) 44%, var(--ns-fg));
 }
-:root[data-scheme='dark'] .ns-dashboard .ns-dashboard__nav-item[aria-current='page']:not([href='/chat']),
+/* A theme with a ground of its own behind the open page also sets the color on it. */
+:where(:root[data-scheme='dark'] .ns-dashboard) .ns-dashboard__nav-item[aria-current='page']:not([href='/chat']),
 :root[data-scheme='dark'] .ns-dashboard .workspace-record-link {
   color: var(--report-accent);
 }

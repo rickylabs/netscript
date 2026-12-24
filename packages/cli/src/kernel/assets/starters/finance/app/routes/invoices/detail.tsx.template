@@ -152,7 +152,11 @@ function Paper(
           <dd>{money(invoice.totalCents)}</dd>
         </div>
       </dl>
-      {invoice.notes && !isVoid && <p class='finance-paper__note'>{invoice.notes}</p>}
+      {(isVoid || invoice.notes) && (
+        <p class='finance-paper__note'>
+          {isVoid ? 'This invoice is void. Nothing has to be paid.' : invoice.notes}
+        </p>
+      )}
     </Card>
   );
 }
@@ -328,7 +332,7 @@ function InvoiceDetailPage(
         </DetailLayout.Aside>
         <DetailLayout.Main>
           <Paper invoice={invoice} from={account?.organizationName ?? ''} locale={locale} />
-          <Section title='Payments'>
+          <Section title='Payments' class='finance-received'>
             {invoice.payments.length === 0
               ? (
                 <Nothing title={invoice.status === 'void' ? 'No payments' : 'No payments yet'}>
