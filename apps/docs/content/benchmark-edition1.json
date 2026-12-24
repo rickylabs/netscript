@@ -1,19 +1,20 @@
 {
-  "schema": "netscript-benchmarks/edition-1-confirmed@1",
-  "generatedAt": "2026-12-23T05:25:43.529Z",
+  "schema": "netscript-benchmarks/edition-1-confirmed@2",
+  "generatedAt": "2026-12-24T18:39:12.615Z",
   "evidence": "confirmed",
   "netscriptCommit": "1e56cd6ec",
   "host": {
-    "cpu": "AMD Ryzen 7 9700X (8 cores, 16 threads)",
-    "pinning": "Application pinned to 2 SMT sibling threads (CPUs 2,10); PostgreSQL and origin pinned to CPUs 0,1,4,5,8,9,12,13; load generator pinned to CPUs 6,7,14,15.",
+    "cpu": "AMD Ryzen 7 255 w/ Radeon 780M Graphics (8 cores, 16 threads)",
+    "pinning": "Application pinned to 2 SMT sibling threads (CPUs 2,10); PostgreSQL, cache, and origin pinned to CPUs 0,1,4,5,8,9,12,13; load generator pinned to CPUs 6,7,14,15.",
     "database": "PostgreSQL 18.7 (100,000 orders across 50 tenants)",
-    "desktopEnvironment": "Ubuntu 24.04 container, 2 pinned vCPUs (CPUs 2,10), Xvfb 1440x900x24, Mesa lavapipe software Vulkan, embedded NetScript service without external workers, same continuous session."
+    "caches": "Redis 6.2.24 and Microsoft Garnet 2.2.15",
+    "desktopEnvironment": "Ubuntu 24.04 container, 2 pinned SMT sibling threads (CPUs 2,10), Xvfb 1440x900x24, Mesa lavapipe software Vulkan, embedded NetScript service without external workers, same continuous session."
   },
   "tracks": {
     "F1": {
       "title": "Server-rendered 50-row PostgreSQL 18 page",
       "anchor": "/benchmarks/#web-ssr-f1",
-      "workload": "GET /orders?status=paid&limit=50 with 32 concurrent connections, 10 s warmup, 8 timed 20 s blocks per stack on 2 vCPU.",
+      "workload": "GET /orders?status=paid&limit=50 with 32 concurrent connections, 10 s warmup, 8 timed 20 s blocks per stack on 2 SMT sibling threads.",
       "jsNote": "JavaScript size is the gzipped transfer size of external <script src> assets referenced by the rendered page. Inline script payloads are excluded.",
       "driverNote": "NetScript queries PostgreSQL 18 through Drizzle ORM v1. Rival containers in this suite query PostgreSQL 18 through raw SQL drivers (Npgsql, pg, pg gem, Laravel PDO).",
       "rows": [
@@ -460,7 +461,7 @@
     "F2": {
       "title": "Out-of-order streaming page shell latency",
       "anchor": "/benchmarks/#streaming-ssr-f2",
-      "workload": "Four parallel origin regions (0 ms, 50 ms, 200 ms faultable, 800 ms slow) with fault-isolated region fallback. 2 warmup probes, then 8 blocks of 10 sequential probes (80 measured probes per stack) on 2 vCPU.",
+      "workload": "Four parallel healthy origin regions (0 ms, 50 ms, 200 ms, 800 ms) with fault-isolated region fallback verified in a separate conformance check. 2 warmup probes, then 8 blocks of 10 sequential probes (80 measured probes per stack) on 2 SMT sibling threads.",
       "metricNote": "Shell time is time to first HTTP chunk containing the HTML document, stylesheet, and layout shell. Region overhead is total time to the 800 ms slow region minus 800 ms.",
       "rows": [
         {
@@ -684,9 +685,9 @@
     "desktopLinux": {
       "title": "Desktop host memory and startup on Linux",
       "anchor": "/benchmarks/#desktop-linux",
-      "workload": "Same continuous container session on Ubuntu 24.04, 2 pinned vCPUs, Xvfb 1440x900x24 and Mesa lavapipe software Vulkan. 8 fresh launches for cold start, memory (3 s after first data-backed frame), and 5 s idle CPU; 5 fresh runs at 20 events/s for active CPU.",
+      "workload": "Same continuous container session on Ubuntu 24.04, 2 pinned SMT sibling threads, Xvfb 1440x900x24 and Mesa lavapipe software Vulkan. 8 fresh launches for cold start, memory (3 s after first data-backed frame), and 5 s idle CPU; 5 fresh runs at 20 events/s for active CPU.",
       "memoryNote": "PSS (Proportional Set Size) divides shared pages evenly across processes so multi-process browser engines are not double-counted. RSS sum is listed beside PSS.",
-      "cpuNote": "Container has no hardware GPU: active and idle CPU figures include software Vulkan rasterization (lavapipe) for GPUIX and software compositing for WebKitGTK and CEF.",
+      "cpuNote": "Container has no hardware GPU: active and idle CPU figures include software Vulkan rasterization (lavapipe) for GPUIX and software compositing for WebKitGTK and CEF. GPUIX-first caps live stream commits at 250 ms; other rows commit every event.",
       "rows": [
         {
           "id": "gpuix-next-bun-aot",
@@ -1028,119 +1029,6 @@
           }
         },
         {
-          "id": "gpuix-009-deno",
-          "label": "GPUIX 0.0.9 (Deno compiled)",
-          "host": "GPUIX",
-          "runtime": "Deno 2.9.8 compiled",
-          "commit": "0.0.9",
-          "primary": false,
-          "vcpu": 2,
-          "evidence": "confirmed",
-          "processCount": 1,
-          "memoryPssMb": {
-            "median": 262.5,
-            "min": 262,
-            "max": 275,
-            "trials": 8,
-            "values": [
-              275,
-              263,
-              262,
-              263,
-              264,
-              262,
-              262,
-              262
-            ],
-            "unit": "MB PSS",
-            "vcpu": 2,
-            "commit": "0.0.9",
-            "runtime": "Deno 2.9.8 compiled"
-          },
-          "memoryRssMb": {
-            "median": 276.5,
-            "min": 276,
-            "max": 288,
-            "trials": 8,
-            "values": [
-              288,
-              277,
-              276,
-              277,
-              278,
-              276,
-              276,
-              276
-            ],
-            "unit": "MB RSS",
-            "vcpu": 2,
-            "commit": "0.0.9",
-            "runtime": "Deno 2.9.8 compiled"
-          },
-          "coldStartMs": {
-            "median": 423,
-            "min": 405,
-            "max": 992,
-            "trials": 8,
-            "values": [
-              992,
-              435,
-              412,
-              406,
-              453,
-              420,
-              426,
-              405
-            ],
-            "unit": "ms",
-            "vcpu": 2,
-            "commit": "0.0.9",
-            "runtime": "Deno 2.9.8 compiled"
-          },
-          "idleCpuPct": {
-            "median": 1.5,
-            "min": 1.4,
-            "max": 1.6,
-            "trials": 8,
-            "values": [
-              1.4,
-              1.6,
-              1.4,
-              1.6,
-              1.4,
-              1.4,
-              1.6,
-              1.6
-            ],
-            "unit": "% of 1 core",
-            "vcpu": 2,
-            "commit": "0.0.9",
-            "runtime": "Deno 2.9.8 compiled"
-          },
-          "activeCpuPct": {
-            "median": 136,
-            "min": 133.6,
-            "max": 139.2,
-            "trials": 5,
-            "values": [
-              139.2,
-              133.6,
-              138.2,
-              136,
-              135.8
-            ],
-            "unit": "% of 1 core",
-            "vcpu": 2,
-            "commit": "0.0.9",
-            "runtime": "Deno 2.9.8 compiled"
-          },
-          "parallel4": {
-            "allReadyMs": 1185,
-            "totalPssMb": 717,
-            "totalRssMb": 1097
-          }
-        },
-        {
           "id": "webview-webkitgtk",
           "label": "System WebView (WebKitGTK)",
           "host": "Deno Desktop WebKitGTK",
@@ -1361,6 +1249,3689 @@
             "runtime": "Deno 2.9.8 + Chromium CEF"
           },
           "parallel4": null
+        }
+      ]
+    },
+    "C1": {
+      "title": "Cache stampede coalescing under 500 concurrent misses",
+      "anchor": "/benchmarks/#cache-stampede-c1",
+      "workload": "500 concurrent requests per cold key across 30 bursts per trial (8 trials = 240 bursts per stack) plus 20 s closed-loop 64-connection warm cache reads on 2 SMT sibling threads.",
+      "note": "NetScript enables singleflight coalescing by default without extra user code. Rival stacks are measured in both default cache-aside mode and tuned mode with hand-written singleflight or distributed locking.",
+      "rows": [
+        {
+          "stack": "netscript",
+          "label": "NetScript (Bun AOT)",
+          "variant": "built-in",
+          "cache": "Redis 6.2.24",
+          "runtime": "Bun 1.5.0 AOT",
+          "vcpu": 2,
+          "commit": "1e56cd6ec",
+          "evidence": "confirmed",
+          "passed": true,
+          "receiptId": "6e4e3bee90aba0dcb67ca1bf5a4ba8d621a27361313376c562d041a2fda18dcb",
+          "metrics": {
+            "c.loads_1": {
+              "median": 1,
+              "min": 1,
+              "max": 1,
+              "trials": 8,
+              "values": [
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1
+              ],
+              "unit": "loads/key",
+              "vcpu": 2,
+              "commit": "1e56cd6ec",
+              "runtime": "Bun 1.5.0 AOT"
+            },
+            "c.herd_ms": {
+              "median": 433.78,
+              "min": 392,
+              "max": 607.4,
+              "trials": 8,
+              "values": [
+                607.4,
+                405.37,
+                392,
+                431.1,
+                436.46,
+                428.75,
+                473.6,
+                460.48
+              ],
+              "unit": "ms",
+              "vcpu": 2,
+              "commit": "1e56cd6ec",
+              "runtime": "Bun 1.5.0 AOT"
+            },
+            "c.herd_cpu_ms": {
+              "median": 387.71,
+              "min": 370.77,
+              "max": 444.67,
+              "trials": 8,
+              "values": [
+                444.67,
+                372.4,
+                371.56,
+                388.77,
+                415.25,
+                386.65,
+                370.77,
+                408.37
+              ],
+              "unit": "ms/burst",
+              "vcpu": 2,
+              "commit": "1e56cd6ec",
+              "runtime": "Bun 1.5.0 AOT"
+            },
+            "c.hit_rps": {
+              "median": 1312.8,
+              "min": 1179.8,
+              "max": 1448.5,
+              "trials": 8,
+              "values": [
+                1308.7,
+                1448.5,
+                1398.8,
+                1313.5,
+                1312,
+                1179.8,
+                1260.2,
+                1385
+              ],
+              "unit": "req/s",
+              "vcpu": 2,
+              "commit": "1e56cd6ec",
+              "runtime": "Bun 1.5.0 AOT"
+            },
+            "c.hit_ms": {
+              "median": 73.18,
+              "min": 58.88,
+              "max": 100.51,
+              "trials": 8,
+              "values": [
+                82.47,
+                58.88,
+                63.55,
+                77.27,
+                70.61,
+                100.51,
+                75.75,
+                62.95
+              ],
+              "unit": "ms",
+              "vcpu": 2,
+              "commit": "1e56cd6ec",
+              "runtime": "Bun 1.5.0 AOT"
+            }
+          }
+        },
+        {
+          "stack": "netscript",
+          "label": "NetScript (Bun AOT)",
+          "variant": "built-in",
+          "cache": "Garnet 2.2.15",
+          "runtime": "Bun 1.5.0 AOT",
+          "vcpu": 2,
+          "commit": "1e56cd6ec",
+          "evidence": "confirmed",
+          "passed": true,
+          "receiptId": "db050dd4410f98c2d0e2fe1509a06aab52852e3acf1311781b19f3b9fb791876",
+          "metrics": {
+            "c.loads_1": {
+              "median": 1,
+              "min": 1,
+              "max": 1,
+              "trials": 8,
+              "values": [
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1
+              ],
+              "unit": "loads/key",
+              "vcpu": 2,
+              "commit": "1e56cd6ec",
+              "runtime": "Bun 1.5.0 AOT"
+            },
+            "c.herd_ms": {
+              "median": 419.38,
+              "min": 393.86,
+              "max": 485.32,
+              "trials": 8,
+              "values": [
+                393.86,
+                424.1,
+                419.33,
+                414.29,
+                433.27,
+                485.32,
+                419.43,
+                402.62
+              ],
+              "unit": "ms",
+              "vcpu": 2,
+              "commit": "1e56cd6ec",
+              "runtime": "Bun 1.5.0 AOT"
+            },
+            "c.herd_cpu_ms": {
+              "median": 389.64,
+              "min": 355.77,
+              "max": 417.75,
+              "trials": 8,
+              "values": [
+                355.77,
+                399.1,
+                386.45,
+                387.88,
+                417.75,
+                373.66,
+                395.37,
+                391.39
+              ],
+              "unit": "ms/burst",
+              "vcpu": 2,
+              "commit": "1e56cd6ec",
+              "runtime": "Bun 1.5.0 AOT"
+            },
+            "c.hit_rps": {
+              "median": 1458.1,
+              "min": 1414.2,
+              "max": 1492.5,
+              "trials": 8,
+              "values": [
+                1447.6,
+                1489,
+                1468.7,
+                1414.2,
+                1474.5,
+                1492.5,
+                1437.6,
+                1439.8
+              ],
+              "unit": "req/s",
+              "vcpu": 2,
+              "commit": "1e56cd6ec",
+              "runtime": "Bun 1.5.0 AOT"
+            },
+            "c.hit_ms": {
+              "median": 61.22,
+              "min": 57.45,
+              "max": 62.13,
+              "trials": 8,
+              "values": [
+                61.26,
+                57.45,
+                62.13,
+                61.13,
+                61.18,
+                58.35,
+                61.98,
+                62.12
+              ],
+              "unit": "ms",
+              "vcpu": 2,
+              "commit": "1e56cd6ec",
+              "runtime": "Bun 1.5.0 AOT"
+            }
+          }
+        },
+        {
+          "stack": "netscript",
+          "label": "NetScript (Deno)",
+          "variant": "built-in",
+          "cache": "Redis 6.2.24",
+          "runtime": "Deno 2.9.8",
+          "vcpu": 2,
+          "commit": "1e56cd6ec",
+          "evidence": "confirmed",
+          "passed": true,
+          "receiptId": "a584e7d56e2ccc244398686ec428377fd9cdd16e868ec812e9db503cbebe2df4",
+          "metrics": {
+            "c.loads_1": {
+              "median": 1,
+              "min": 1,
+              "max": 1,
+              "trials": 8,
+              "values": [
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1
+              ],
+              "unit": "loads/key",
+              "vcpu": 2,
+              "commit": "1e56cd6ec",
+              "runtime": "Deno 2.9.8"
+            },
+            "c.herd_ms": {
+              "median": 421.54,
+              "min": 375.37,
+              "max": 563.73,
+              "trials": 8,
+              "values": [
+                563.73,
+                375.37,
+                421.47,
+                462.73,
+                424.8,
+                421.61,
+                388.5,
+                406.06
+              ],
+              "unit": "ms",
+              "vcpu": 2,
+              "commit": "1e56cd6ec",
+              "runtime": "Deno 2.9.8"
+            },
+            "c.herd_cpu_ms": {
+              "median": 395.35,
+              "min": 355.5,
+              "max": 435.67,
+              "trials": 8,
+              "values": [
+                407.83,
+                355.5,
+                407.97,
+                435.67,
+                401.42,
+                388.99,
+                389.28,
+                383.53
+              ],
+              "unit": "ms/burst",
+              "vcpu": 2,
+              "commit": "1e56cd6ec",
+              "runtime": "Deno 2.9.8"
+            },
+            "c.hit_rps": {
+              "median": 1249.3,
+              "min": 1190.8,
+              "max": 1390.4,
+              "trials": 8,
+              "values": [
+                1317,
+                1190.8,
+                1232.7,
+                1206.6,
+                1265.9,
+                1228.5,
+                1390.4,
+                1345.2
+              ],
+              "unit": "req/s",
+              "vcpu": 2,
+              "commit": "1e56cd6ec",
+              "runtime": "Deno 2.9.8"
+            },
+            "c.hit_ms": {
+              "median": 73.54,
+              "min": 66.98,
+              "max": 111.94,
+              "trials": 8,
+              "values": [
+                69.63,
+                84.89,
+                73.26,
+                75.98,
+                73.82,
+                111.94,
+                66.98,
+                70.27
+              ],
+              "unit": "ms",
+              "vcpu": 2,
+              "commit": "1e56cd6ec",
+              "runtime": "Deno 2.9.8"
+            }
+          }
+        },
+        {
+          "stack": "netscript",
+          "label": "NetScript (Deno)",
+          "variant": "built-in",
+          "cache": "Garnet 2.2.15",
+          "runtime": "Deno 2.9.8",
+          "vcpu": 2,
+          "commit": "1e56cd6ec",
+          "evidence": "confirmed",
+          "passed": true,
+          "receiptId": "358af3bd46236738a3650b5e90e672a7aa6f6005a2ca93e0c05ba208233cede0",
+          "metrics": {
+            "c.loads_1": {
+              "median": 1,
+              "min": 1,
+              "max": 1,
+              "trials": 8,
+              "values": [
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1
+              ],
+              "unit": "loads/key",
+              "vcpu": 2,
+              "commit": "1e56cd6ec",
+              "runtime": "Deno 2.9.8"
+            },
+            "c.herd_ms": {
+              "median": 415.32,
+              "min": 357.34,
+              "max": 506.6,
+              "trials": 8,
+              "values": [
+                506.6,
+                357.34,
+                380.1,
+                405.75,
+                483.24,
+                424.88,
+                384.57,
+                505.4
+              ],
+              "unit": "ms",
+              "vcpu": 2,
+              "commit": "1e56cd6ec",
+              "runtime": "Deno 2.9.8"
+            },
+            "c.herd_cpu_ms": {
+              "median": 397.02,
+              "min": 351.74,
+              "max": 412.58,
+              "trials": 8,
+              "values": [
+                404.84,
+                351.74,
+                377.2,
+                399.5,
+                412.58,
+                402.72,
+                376.68,
+                394.54
+              ],
+              "unit": "ms/burst",
+              "vcpu": 2,
+              "commit": "1e56cd6ec",
+              "runtime": "Deno 2.9.8"
+            },
+            "c.hit_rps": {
+              "median": 1324.3,
+              "min": 1100.3,
+              "max": 1391.5,
+              "trials": 8,
+              "values": [
+                1365.2,
+                1388.8,
+                1264.3,
+                1283.5,
+                1152.9,
+                1368.7,
+                1391.5,
+                1100.3
+              ],
+              "unit": "req/s",
+              "vcpu": 2,
+              "commit": "1e56cd6ec",
+              "runtime": "Deno 2.9.8"
+            },
+            "c.hit_ms": {
+              "median": 66.56,
+              "min": 61.31,
+              "max": 94.75,
+              "trials": 8,
+              "values": [
+                64.62,
+                61.31,
+                71.31,
+                67.94,
+                84.35,
+                65.19,
+                61.89,
+                94.75
+              ],
+              "unit": "ms",
+              "vcpu": 2,
+              "commit": "1e56cd6ec",
+              "runtime": "Deno 2.9.8"
+            }
+          }
+        },
+        {
+          "stack": "go",
+          "label": "Go",
+          "variant": "default",
+          "cache": "Redis 6.2.24",
+          "runtime": "Go 1.27.5",
+          "vcpu": 2,
+          "commit": "bench-app-v1",
+          "evidence": "confirmed",
+          "passed": true,
+          "receiptId": "fe99082b515c9acd65d1da9bd29f189468190a678e4a36be6ff5317f9b7f3b0f",
+          "metrics": {
+            "c.loads_1": {
+              "median": 496.58,
+              "min": 453.37,
+              "max": 500,
+              "trials": 8,
+              "values": [
+                500,
+                497.23,
+                500,
+                500,
+                464.87,
+                490.23,
+                453.37,
+                495.93
+              ],
+              "unit": "loads/key",
+              "vcpu": 2,
+              "commit": "bench-app-v1",
+              "runtime": "Go 1.27.5"
+            },
+            "c.herd_ms": {
+              "median": 439.67,
+              "min": 270.01,
+              "max": 747.15,
+              "trials": 8,
+              "values": [
+                270.91,
+                747.15,
+                270.01,
+                282.65,
+                549.89,
+                398.3,
+                481.05,
+                720.31
+              ],
+              "unit": "ms",
+              "vcpu": 2,
+              "commit": "bench-app-v1",
+              "runtime": "Go 1.27.5"
+            },
+            "c.herd_cpu_ms": {
+              "median": 236.13,
+              "min": 183.01,
+              "max": 354.4,
+              "trials": 8,
+              "values": [
+                183.01,
+                272.4,
+                196.23,
+                209.14,
+                354.4,
+                229.42,
+                338.28,
+                242.84
+              ],
+              "unit": "ms/burst",
+              "vcpu": 2,
+              "commit": "bench-app-v1",
+              "runtime": "Go 1.27.5"
+            },
+            "c.hit_rps": {
+              "median": 15808.2,
+              "min": 11877.9,
+              "max": 17877.3,
+              "trials": 8,
+              "values": [
+                16186.8,
+                11877.9,
+                13616,
+                17594.6,
+                16997.7,
+                13354,
+                17877.3,
+                15429.6
+              ],
+              "unit": "req/s",
+              "vcpu": 2,
+              "commit": "bench-app-v1",
+              "runtime": "Go 1.27.5"
+            },
+            "c.hit_ms": {
+              "median": 11.96,
+              "min": 9.48,
+              "max": 18.03,
+              "trials": 8,
+              "values": [
+                12.23,
+                16.06,
+                18.03,
+                9.81,
+                10.47,
+                16.61,
+                9.48,
+                11.68
+              ],
+              "unit": "ms",
+              "vcpu": 2,
+              "commit": "bench-app-v1",
+              "runtime": "Go 1.27.5"
+            }
+          }
+        },
+        {
+          "stack": "go",
+          "label": "Go",
+          "variant": "tuned",
+          "cache": "Redis 6.2.24",
+          "runtime": "Go 1.27.5",
+          "vcpu": 2,
+          "commit": "bench-app-v1",
+          "evidence": "confirmed",
+          "passed": true,
+          "receiptId": "7015271fd71ad4b708e852bc4d6e7fc0c0183d6224a4fb863db50c3e9093473a",
+          "metrics": {
+            "c.loads_1": {
+              "median": 1,
+              "min": 1,
+              "max": 1.13,
+              "trials": 8,
+              "values": [
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1.13,
+                1
+              ],
+              "unit": "loads/key",
+              "vcpu": 2,
+              "commit": "bench-app-v1",
+              "runtime": "Go 1.27.5"
+            },
+            "c.herd_ms": {
+              "median": 157.36,
+              "min": 149.2,
+              "max": 235.51,
+              "trials": 8,
+              "values": [
+                155.13,
+                153.62,
+                174.75,
+                158.71,
+                177.41,
+                149.2,
+                235.51,
+                156.01
+              ],
+              "unit": "ms",
+              "vcpu": 2,
+              "commit": "bench-app-v1",
+              "runtime": "Go 1.27.5"
+            },
+            "c.herd_cpu_ms": {
+              "median": 67.42,
+              "min": 63.16,
+              "max": 122.38,
+              "trials": 8,
+              "values": [
+                65.94,
+                68.52,
+                66.31,
+                64.02,
+                69.89,
+                71.64,
+                122.38,
+                63.16
+              ],
+              "unit": "ms/burst",
+              "vcpu": 2,
+              "commit": "bench-app-v1",
+              "runtime": "Go 1.27.5"
+            },
+            "c.hit_rps": {
+              "median": 18124.3,
+              "min": 15991.4,
+              "max": 20762.2,
+              "trials": 8,
+              "values": [
+                18454.5,
+                15991.4,
+                16118.1,
+                18964.7,
+                17794.2,
+                20604.7,
+                20762.2,
+                17135.7
+              ],
+              "unit": "req/s",
+              "vcpu": 2,
+              "commit": "bench-app-v1",
+              "runtime": "Go 1.27.5"
+            },
+            "c.hit_ms": {
+              "median": 9.26,
+              "min": 7.7,
+              "max": 12.33,
+              "trials": 8,
+              "values": [
+                8.95,
+                12.33,
+                11.33,
+                8.99,
+                9.53,
+                7.86,
+                7.7,
+                11.39
+              ],
+              "unit": "ms",
+              "vcpu": 2,
+              "commit": "bench-app-v1",
+              "runtime": "Go 1.27.5"
+            }
+          }
+        },
+        {
+          "stack": "aspnet",
+          "label": "ASP.NET Core",
+          "variant": "default",
+          "cache": "Redis 6.2.24",
+          "runtime": ".NET 9.0",
+          "vcpu": 2,
+          "commit": "bench-app-v1",
+          "evidence": "confirmed",
+          "passed": true,
+          "receiptId": "7df2c1eb502e016a33a290f752f1d19de3e784e284889b95e93edeff58f21e6a",
+          "metrics": {
+            "c.loads_1": {
+              "median": 500,
+              "min": 500,
+              "max": 500,
+              "trials": 8,
+              "values": [
+                500,
+                500,
+                500,
+                500,
+                500,
+                500,
+                500,
+                500
+              ],
+              "unit": "loads/key",
+              "vcpu": 2,
+              "commit": "bench-app-v1",
+              "runtime": ".NET 9.0"
+            },
+            "c.herd_ms": {
+              "median": 269.79,
+              "min": 263.85,
+              "max": 342.05,
+              "trials": 8,
+              "values": [
+                342.05,
+                273.4,
+                270.81,
+                263.85,
+                265.32,
+                275.08,
+                266.31,
+                268.76
+              ],
+              "unit": "ms",
+              "vcpu": 2,
+              "commit": "bench-app-v1",
+              "runtime": ".NET 9.0"
+            },
+            "c.herd_cpu_ms": {
+              "median": 171.51,
+              "min": 166.81,
+              "max": 241.76,
+              "trials": 8,
+              "values": [
+                241.76,
+                170.01,
+                166.81,
+                170.11,
+                168.32,
+                176.68,
+                179.9,
+                172.91
+              ],
+              "unit": "ms/burst",
+              "vcpu": 2,
+              "commit": "bench-app-v1",
+              "runtime": ".NET 9.0"
+            },
+            "c.hit_rps": {
+              "median": 8722.8,
+              "min": 7037.8,
+              "max": 9773.4,
+              "trials": 8,
+              "values": [
+                8213,
+                8482.7,
+                9461.5,
+                9008.4,
+                9773.4,
+                7037.8,
+                8772.5,
+                8673
+              ],
+              "unit": "req/s",
+              "vcpu": 2,
+              "commit": "bench-app-v1",
+              "runtime": ".NET 9.0"
+            },
+            "c.hit_ms": {
+              "median": 16.26,
+              "min": 14.6,
+              "max": 21.96,
+              "trials": 8,
+              "values": [
+                16.81,
+                16.16,
+                14.6,
+                14.92,
+                15.18,
+                21.96,
+                16.37,
+                17.06
+              ],
+              "unit": "ms",
+              "vcpu": 2,
+              "commit": "bench-app-v1",
+              "runtime": ".NET 9.0"
+            }
+          }
+        },
+        {
+          "stack": "aspnet",
+          "label": "ASP.NET Core",
+          "variant": "tuned",
+          "cache": "Redis 6.2.24",
+          "runtime": ".NET 9.0",
+          "vcpu": 2,
+          "commit": "bench-app-v1",
+          "evidence": "confirmed",
+          "passed": true,
+          "receiptId": "6964be47dd52100831b2eb45990da94297d02d2b3c4eeaebb9caf6c490d65c2f",
+          "metrics": {
+            "c.loads_1": {
+              "median": 1,
+              "min": 1,
+              "max": 1,
+              "trials": 8,
+              "values": [
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1
+              ],
+              "unit": "loads/key",
+              "vcpu": 2,
+              "commit": "bench-app-v1",
+              "runtime": ".NET 9.0"
+            },
+            "c.herd_ms": {
+              "median": 173.7,
+              "min": 151.59,
+              "max": 232.96,
+              "trials": 8,
+              "values": [
+                157.72,
+                176.24,
+                232.96,
+                174.13,
+                151.59,
+                154.01,
+                176.48,
+                173.26
+              ],
+              "unit": "ms",
+              "vcpu": 2,
+              "commit": "bench-app-v1",
+              "runtime": ".NET 9.0"
+            },
+            "c.herd_cpu_ms": {
+              "median": 42.67,
+              "min": 39.55,
+              "max": 61.87,
+              "trials": 8,
+              "values": [
+                61.87,
+                42.54,
+                50.66,
+                42.16,
+                39.55,
+                40.96,
+                42.81,
+                44.82
+              ],
+              "unit": "ms/burst",
+              "vcpu": 2,
+              "commit": "bench-app-v1",
+              "runtime": ".NET 9.0"
+            },
+            "c.hit_rps": {
+              "median": 7776.9,
+              "min": 6376.6,
+              "max": 9716.2,
+              "trials": 8,
+              "values": [
+                8324.8,
+                6376.6,
+                7229,
+                9305.8,
+                9716.2,
+                8741.9,
+                6380.3,
+                7202.1
+              ],
+              "unit": "req/s",
+              "vcpu": 2,
+              "commit": "bench-app-v1",
+              "runtime": ".NET 9.0"
+            },
+            "c.hit_ms": {
+              "median": 17.83,
+              "min": 14.39,
+              "max": 24.66,
+              "trials": 8,
+              "values": [
+                16.7,
+                24.66,
+                18.95,
+                14.39,
+                14.53,
+                15.98,
+                23.25,
+                21.5
+              ],
+              "unit": "ms",
+              "vcpu": 2,
+              "commit": "bench-app-v1",
+              "runtime": ".NET 9.0"
+            }
+          }
+        },
+        {
+          "stack": "spring-boot",
+          "label": "Spring Boot",
+          "variant": "default",
+          "cache": "Redis 6.2.24",
+          "runtime": "Java 21",
+          "vcpu": 2,
+          "commit": "bench-app-v1",
+          "evidence": "confirmed",
+          "passed": true,
+          "receiptId": "3f7b271d7c6e99d7f5a6eb0b938ef584c8e8019542a80cd325d7f174cf941515",
+          "metrics": {
+            "c.loads_1": {
+              "median": 500,
+              "min": 463.07,
+              "max": 500,
+              "trials": 8,
+              "values": [
+                463.07,
+                500,
+                500,
+                500,
+                500,
+                500,
+                500,
+                500
+              ],
+              "unit": "loads/key",
+              "vcpu": 2,
+              "commit": "bench-app-v1",
+              "runtime": "Java 21"
+            },
+            "c.herd_ms": {
+              "median": 304.26,
+              "min": 222.27,
+              "max": 1240.77,
+              "trials": 8,
+              "values": [
+                1240.77,
+                309.52,
+                303.93,
+                288.95,
+                304.6,
+                229.69,
+                352.47,
+                222.27
+              ],
+              "unit": "ms",
+              "vcpu": 2,
+              "commit": "bench-app-v1",
+              "runtime": "Java 21"
+            },
+            "c.herd_cpu_ms": {
+              "median": 286.46,
+              "min": 223.42,
+              "max": 1142.52,
+              "trials": 8,
+              "values": [
+                1142.52,
+                349.71,
+                285.44,
+                287.48,
+                297.22,
+                249.51,
+                284.95,
+                223.42
+              ],
+              "unit": "ms/burst",
+              "vcpu": 2,
+              "commit": "bench-app-v1",
+              "runtime": "Java 21"
+            },
+            "c.hit_rps": {
+              "median": 7876,
+              "min": 5355.3,
+              "max": 9447.3,
+              "trials": 8,
+              "values": [
+                5355.3,
+                9447.3,
+                7158.4,
+                6963.8,
+                8080.2,
+                7709.7,
+                8436.9,
+                8042.3
+              ],
+              "unit": "req/s",
+              "vcpu": 2,
+              "commit": "bench-app-v1",
+              "runtime": "Java 21"
+            },
+            "c.hit_ms": {
+              "median": 20.4,
+              "min": 15.4,
+              "max": 31.57,
+              "trials": 8,
+              "values": [
+                31.57,
+                15.4,
+                20.32,
+                20.93,
+                19.37,
+                21.2,
+                17.84,
+                20.47
+              ],
+              "unit": "ms",
+              "vcpu": 2,
+              "commit": "bench-app-v1",
+              "runtime": "Java 21"
+            }
+          }
+        },
+        {
+          "stack": "spring-boot",
+          "label": "Spring Boot",
+          "variant": "tuned",
+          "cache": "Redis 6.2.24",
+          "runtime": "Java 21",
+          "vcpu": 2,
+          "commit": "bench-app-v1",
+          "evidence": "confirmed",
+          "passed": true,
+          "receiptId": "ebabfc90123663598b18c45aafe9928e6d8e4b3f58bc4c783a3556361f0c3187",
+          "metrics": {
+            "c.loads_1": {
+              "median": 1,
+              "min": 1,
+              "max": 1.1,
+              "trials": 8,
+              "values": [
+                1.1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1
+              ],
+              "unit": "loads/key",
+              "vcpu": 2,
+              "commit": "bench-app-v1",
+              "runtime": "Java 21"
+            },
+            "c.herd_ms": {
+              "median": 207.57,
+              "min": 183.78,
+              "max": 567.79,
+              "trials": 8,
+              "values": [
+                567.79,
+                196.51,
+                187.03,
+                183.78,
+                223.03,
+                318.17,
+                200.69,
+                214.45
+              ],
+              "unit": "ms",
+              "vcpu": 2,
+              "commit": "bench-app-v1",
+              "runtime": "Java 21"
+            },
+            "c.herd_cpu_ms": {
+              "median": 131.25,
+              "min": 120.21,
+              "max": 512.66,
+              "trials": 8,
+              "values": [
+                512.66,
+                120.21,
+                127.44,
+                129.08,
+                133.42,
+                153.13,
+                138.37,
+                127.48
+              ],
+              "unit": "ms/burst",
+              "vcpu": 2,
+              "commit": "bench-app-v1",
+              "runtime": "Java 21"
+            },
+            "c.hit_rps": {
+              "median": 8174,
+              "min": 6992.3,
+              "max": 9172.9,
+              "trials": 8,
+              "values": [
+                7806.6,
+                9172.9,
+                8954.5,
+                8281.9,
+                6992.3,
+                7890.5,
+                8729.5,
+                8066.1
+              ],
+              "unit": "req/s",
+              "vcpu": 2,
+              "commit": "bench-app-v1",
+              "runtime": "Java 21"
+            },
+            "c.hit_ms": {
+              "median": 17.4,
+              "min": 15.45,
+              "max": 22.18,
+              "trials": 8,
+              "values": [
+                21.27,
+                16.22,
+                16.45,
+                16.9,
+                22.18,
+                17.89,
+                15.45,
+                18.77
+              ],
+              "unit": "ms",
+              "vcpu": 2,
+              "commit": "bench-app-v1",
+              "runtime": "Java 21"
+            }
+          }
+        },
+        {
+          "stack": "nestjs",
+          "label": "NestJS",
+          "variant": "default",
+          "cache": "Redis 6.2.24",
+          "runtime": "Node 26.15.1",
+          "vcpu": 2,
+          "commit": "bench-app-v1",
+          "evidence": "confirmed",
+          "passed": true,
+          "receiptId": "6a0f3424aa1f4245f010d86ee659bbbf34890bc5513e28fae50040e883539319",
+          "metrics": {
+            "c.loads_1": {
+              "median": 500,
+              "min": 500,
+              "max": 500,
+              "trials": 8,
+              "values": [
+                500,
+                500,
+                500,
+                500,
+                500,
+                500,
+                500,
+                500
+              ],
+              "unit": "loads/key",
+              "vcpu": 2,
+              "commit": "bench-app-v1",
+              "runtime": "Node 26.15.1"
+            },
+            "c.herd_ms": {
+              "median": 339.75,
+              "min": 319.21,
+              "max": 391.35,
+              "trials": 8,
+              "values": [
+                361.99,
+                329.65,
+                350.17,
+                391.35,
+                342.36,
+                337.13,
+                319.21,
+                335.18
+              ],
+              "unit": "ms",
+              "vcpu": 2,
+              "commit": "bench-app-v1",
+              "runtime": "Node 26.15.1"
+            },
+            "c.herd_cpu_ms": {
+              "median": 280.89,
+              "min": 258.31,
+              "max": 313.18,
+              "trials": 8,
+              "values": [
+                283.34,
+                258.31,
+                277.12,
+                313.18,
+                269.23,
+                287.6,
+                279.59,
+                282.19
+              ],
+              "unit": "ms/burst",
+              "vcpu": 2,
+              "commit": "bench-app-v1",
+              "runtime": "Node 26.15.1"
+            },
+            "c.hit_rps": {
+              "median": 7654.9,
+              "min": 7124.4,
+              "max": 8122.1,
+              "trials": 8,
+              "values": [
+                8122.1,
+                7843.6,
+                7565.1,
+                7964.6,
+                7617.7,
+                7692.1,
+                7124.4,
+                7465.8
+              ],
+              "unit": "req/s",
+              "vcpu": 2,
+              "commit": "bench-app-v1",
+              "runtime": "Node 26.15.1"
+            },
+            "c.hit_ms": {
+              "median": 17.78,
+              "min": 16.82,
+              "max": 20.08,
+              "trials": 8,
+              "values": [
+                16.82,
+                17.19,
+                18.12,
+                17.04,
+                17.73,
+                17.82,
+                20.08,
+                18.24
+              ],
+              "unit": "ms",
+              "vcpu": 2,
+              "commit": "bench-app-v1",
+              "runtime": "Node 26.15.1"
+            }
+          }
+        },
+        {
+          "stack": "nestjs",
+          "label": "NestJS",
+          "variant": "tuned",
+          "cache": "Redis 6.2.24",
+          "runtime": "Node 26.15.1",
+          "vcpu": 2,
+          "commit": "bench-app-v1",
+          "evidence": "confirmed",
+          "passed": true,
+          "receiptId": "9794cc841a94718c4785971e532c4fddcce2b5140ca9d2bd51bc2909c4cdbf9f",
+          "metrics": {
+            "c.loads_1": {
+              "median": 1,
+              "min": 1,
+              "max": 1,
+              "trials": 8,
+              "values": [
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1
+              ],
+              "unit": "loads/key",
+              "vcpu": 2,
+              "commit": "bench-app-v1",
+              "runtime": "Node 26.15.1"
+            },
+            "c.herd_ms": {
+              "median": 173.07,
+              "min": 162.22,
+              "max": 237.03,
+              "trials": 8,
+              "values": [
+                163.52,
+                237.03,
+                171.66,
+                175.01,
+                184.36,
+                162.22,
+                166.94,
+                174.49
+              ],
+              "unit": "ms",
+              "vcpu": 2,
+              "commit": "bench-app-v1",
+              "runtime": "Node 26.15.1"
+            },
+            "c.herd_cpu_ms": {
+              "median": 124.69,
+              "min": 116.25,
+              "max": 129.52,
+              "trials": 8,
+              "values": [
+                121.5,
+                127.87,
+                116.63,
+                122.93,
+                129.52,
+                116.25,
+                126.45,
+                126.75
+              ],
+              "unit": "ms/burst",
+              "vcpu": 2,
+              "commit": "bench-app-v1",
+              "runtime": "Node 26.15.1"
+            },
+            "c.hit_rps": {
+              "median": 6965.5,
+              "min": 6490.4,
+              "max": 7397.6,
+              "trials": 8,
+              "values": [
+                7397.6,
+                6490.4,
+                6916.9,
+                7014.2,
+                6660.7,
+                7198.5,
+                6905.6,
+                7134.4
+              ],
+              "unit": "req/s",
+              "vcpu": 2,
+              "commit": "bench-app-v1",
+              "runtime": "Node 26.15.1"
+            },
+            "c.hit_ms": {
+              "median": 19.81,
+              "min": 18.63,
+              "max": 21.14,
+              "trials": 8,
+              "values": [
+                18.63,
+                21.14,
+                20.94,
+                20.52,
+                19.8,
+                19.29,
+                19.82,
+                19.03
+              ],
+              "unit": "ms",
+              "vcpu": 2,
+              "commit": "bench-app-v1",
+              "runtime": "Node 26.15.1"
+            }
+          }
+        },
+        {
+          "stack": "nextjs",
+          "label": "Next.js 16",
+          "variant": "default",
+          "cache": "Redis 6.2.24",
+          "runtime": "Node 26.15.1",
+          "vcpu": 2,
+          "commit": "bench-app-v1",
+          "evidence": "confirmed",
+          "passed": true,
+          "receiptId": "3ec52b1787efa6d6eb353c8a449626f7eb1f300919fc7e4b1808928b0440b7c2",
+          "metrics": {
+            "c.loads_1": {
+              "median": 500,
+              "min": 500,
+              "max": 500,
+              "trials": 8,
+              "values": [
+                500,
+                500,
+                500,
+                500,
+                500,
+                500,
+                500,
+                500
+              ],
+              "unit": "loads/key",
+              "vcpu": 2,
+              "commit": "bench-app-v1",
+              "runtime": "Node 26.15.1"
+            },
+            "c.herd_ms": {
+              "median": 576.56,
+              "min": 479.86,
+              "max": 644.46,
+              "trials": 8,
+              "values": [
+                612.94,
+                485.65,
+                479.86,
+                580.42,
+                534.62,
+                572.69,
+                644.46,
+                601.63
+              ],
+              "unit": "ms",
+              "vcpu": 2,
+              "commit": "bench-app-v1",
+              "runtime": "Node 26.15.1"
+            },
+            "c.herd_cpu_ms": {
+              "median": 641.92,
+              "min": 579.59,
+              "max": 729.96,
+              "trials": 8,
+              "values": [
+                640.93,
+                587.83,
+                579.59,
+                642.91,
+                613.29,
+                653.61,
+                729.96,
+                664.15
+              ],
+              "unit": "ms/burst",
+              "vcpu": 2,
+              "commit": "bench-app-v1",
+              "runtime": "Node 26.15.1"
+            },
+            "c.hit_rps": {
+              "median": 2369.3,
+              "min": 2037.2,
+              "max": 2462.6,
+              "trials": 8,
+              "values": [
+                2446.3,
+                2460.4,
+                2037.2,
+                2208.9,
+                2451.2,
+                2462.6,
+                2133.2,
+                2292.3
+              ],
+              "unit": "req/s",
+              "vcpu": 2,
+              "commit": "bench-app-v1",
+              "runtime": "Node 26.15.1"
+            },
+            "c.hit_ms": {
+              "median": 55.26,
+              "min": 49.67,
+              "max": 61.25,
+              "trials": 8,
+              "values": [
+                49.99,
+                54.24,
+                61.25,
+                58.13,
+                49.94,
+                49.67,
+                56.27,
+                58.26
+              ],
+              "unit": "ms",
+              "vcpu": 2,
+              "commit": "bench-app-v1",
+              "runtime": "Node 26.15.1"
+            }
+          }
+        },
+        {
+          "stack": "nextjs",
+          "label": "Next.js 16",
+          "variant": "tuned",
+          "cache": "Redis 6.2.24",
+          "runtime": "Node 26.15.1",
+          "vcpu": 2,
+          "commit": "bench-app-v1",
+          "evidence": "confirmed",
+          "passed": true,
+          "receiptId": "d9e3225e8f3896de2eeb08cb7bf96358191cdc2a1f61a48d879c216c30ddc480",
+          "metrics": {
+            "c.loads_1": {
+              "median": 1,
+              "min": 1,
+              "max": 1,
+              "trials": 8,
+              "values": [
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1
+              ],
+              "unit": "loads/key",
+              "vcpu": 2,
+              "commit": "bench-app-v1",
+              "runtime": "Node 26.15.1"
+            },
+            "c.herd_ms": {
+              "median": 319.42,
+              "min": 264.31,
+              "max": 341.21,
+              "trials": 8,
+              "values": [
+                321.24,
+                264.31,
+                341.21,
+                328.27,
+                319.51,
+                279.63,
+                266.94,
+                319.33
+              ],
+              "unit": "ms",
+              "vcpu": 2,
+              "commit": "bench-app-v1",
+              "runtime": "Node 26.15.1"
+            },
+            "c.herd_cpu_ms": {
+              "median": 366.01,
+              "min": 346.06,
+              "max": 402.27,
+              "trials": 8,
+              "values": [
+                360.12,
+                362.73,
+                382.56,
+                387.87,
+                402.27,
+                346.99,
+                346.06,
+                369.3
+              ],
+              "unit": "ms/burst",
+              "vcpu": 2,
+              "commit": "bench-app-v1",
+              "runtime": "Node 26.15.1"
+            },
+            "c.hit_rps": {
+              "median": 2310.7,
+              "min": 1935.5,
+              "max": 2420.2,
+              "trials": 8,
+              "values": [
+                2420.2,
+                2297.9,
+                2127.1,
+                1935.5,
+                2231.2,
+                2394.5,
+                2323.4,
+                2361.5
+              ],
+              "unit": "req/s",
+              "vcpu": 2,
+              "commit": "bench-app-v1",
+              "runtime": "Node 26.15.1"
+            },
+            "c.hit_ms": {
+              "median": 49.13,
+              "min": 46.23,
+              "max": 60.53,
+              "trials": 8,
+              "values": [
+                46.29,
+                49.2,
+                50.68,
+                60.53,
+                56.57,
+                46.23,
+                49.05,
+                47.8
+              ],
+              "unit": "ms",
+              "vcpu": 2,
+              "commit": "bench-app-v1",
+              "runtime": "Node 26.15.1"
+            }
+          }
+        },
+        {
+          "stack": "rails",
+          "label": "Rails 8",
+          "variant": "default",
+          "cache": "Redis 6.2.24",
+          "runtime": "Ruby 3.4",
+          "vcpu": 2,
+          "commit": "bench-app-v1",
+          "evidence": "confirmed",
+          "passed": true,
+          "receiptId": "73229b6a6d9eb0c7cfdfc0c8930d95e4386a6c26fe79f03692a42f653f693a70",
+          "metrics": {
+            "c.loads_1": {
+              "median": 32,
+              "min": 32,
+              "max": 32,
+              "trials": 8,
+              "values": [
+                32,
+                32,
+                32,
+                32,
+                32,
+                32,
+                32,
+                32
+              ],
+              "unit": "loads/key",
+              "vcpu": 2,
+              "commit": "bench-app-v1",
+              "runtime": "Ruby 3.4"
+            },
+            "c.herd_ms": {
+              "median": 480.2,
+              "min": 393.98,
+              "max": 622.77,
+              "trials": 8,
+              "values": [
+                488.74,
+                558.65,
+                393.98,
+                488.85,
+                449.96,
+                471.67,
+                411.63,
+                622.77
+              ],
+              "unit": "ms",
+              "vcpu": 2,
+              "commit": "bench-app-v1",
+              "runtime": "Ruby 3.4"
+            },
+            "c.herd_cpu_ms": {
+              "median": 592.43,
+              "min": 521.8,
+              "max": 735.58,
+              "trials": 8,
+              "values": [
+                608.27,
+                631.44,
+                521.8,
+                595.65,
+                589.2,
+                589.1,
+                544.23,
+                735.58
+              ],
+              "unit": "ms/burst",
+              "vcpu": 2,
+              "commit": "bench-app-v1",
+              "runtime": "Ruby 3.4"
+            },
+            "c.hit_rps": {
+              "median": 1871.3,
+              "min": 1714.8,
+              "max": 2109.1,
+              "trials": 8,
+              "values": [
+                1768.3,
+                1829.3,
+                1948.3,
+                1913.3,
+                1781.2,
+                1978.4,
+                2109.1,
+                1714.8
+              ],
+              "unit": "req/s",
+              "vcpu": 2,
+              "commit": "bench-app-v1",
+              "runtime": "Ruby 3.4"
+            },
+            "c.hit_ms": {
+              "median": 47.6,
+              "min": 44.62,
+              "max": 146.49,
+              "trials": 8,
+              "values": [
+                48.94,
+                54.22,
+                47.38,
+                46.37,
+                47.83,
+                44.91,
+                44.62,
+                146.49
+              ],
+              "unit": "ms",
+              "vcpu": 2,
+              "commit": "bench-app-v1",
+              "runtime": "Ruby 3.4"
+            }
+          }
+        },
+        {
+          "stack": "rails",
+          "label": "Rails 8",
+          "variant": "tuned",
+          "cache": "Redis 6.2.24",
+          "runtime": "Ruby 3.4",
+          "vcpu": 2,
+          "commit": "bench-app-v1",
+          "evidence": "confirmed",
+          "passed": true,
+          "receiptId": "eed52a4f6824f47caa62e11e6651095553dd5ad750ffdd32d1329bef4bcbde34",
+          "metrics": {
+            "c.loads_1": {
+              "median": 2,
+              "min": 2,
+              "max": 2,
+              "trials": 8,
+              "values": [
+                2,
+                2,
+                2,
+                2,
+                2,
+                2,
+                2,
+                2
+              ],
+              "unit": "loads/key",
+              "vcpu": 2,
+              "commit": "bench-app-v1",
+              "runtime": "Ruby 3.4"
+            },
+            "c.herd_ms": {
+              "median": 463.12,
+              "min": 318.96,
+              "max": 544.93,
+              "trials": 8,
+              "values": [
+                330.53,
+                318.96,
+                473.98,
+                544.93,
+                512.47,
+                452.26,
+                513.43,
+                357.29
+              ],
+              "unit": "ms",
+              "vcpu": 2,
+              "commit": "bench-app-v1",
+              "runtime": "Ruby 3.4"
+            },
+            "c.herd_cpu_ms": {
+              "median": 523.75,
+              "min": 401.29,
+              "max": 611.48,
+              "trials": 8,
+              "values": [
+                412.42,
+                401.29,
+                570.12,
+                611.48,
+                584.46,
+                545.3,
+                502.19,
+                451.08
+              ],
+              "unit": "ms/burst",
+              "vcpu": 2,
+              "commit": "bench-app-v1",
+              "runtime": "Ruby 3.4"
+            },
+            "c.hit_rps": {
+              "median": 2120.1,
+              "min": 1682.4,
+              "max": 2565.1,
+              "trials": 8,
+              "values": [
+                2565.1,
+                2428.5,
+                1682.8,
+                1682.4,
+                1705.5,
+                1845.2,
+                2395.1,
+                2409.6
+              ],
+              "unit": "req/s",
+              "vcpu": 2,
+              "commit": "bench-app-v1",
+              "runtime": "Ruby 3.4"
+            },
+            "c.hit_ms": {
+              "median": 55.13,
+              "min": 36.66,
+              "max": 89.08,
+              "trials": 8,
+              "values": [
+                36.66,
+                38.66,
+                81.26,
+                82.57,
+                89.08,
+                66.04,
+                43.2,
+                44.21
+              ],
+              "unit": "ms",
+              "vcpu": 2,
+              "commit": "bench-app-v1",
+              "runtime": "Ruby 3.4"
+            }
+          }
+        },
+        {
+          "stack": "laravel",
+          "label": "Laravel 12",
+          "variant": "default",
+          "cache": "Redis 6.2.24",
+          "runtime": "PHP 8.4 FPM",
+          "vcpu": 2,
+          "commit": "bench-app-v1",
+          "evidence": "confirmed",
+          "passed": true,
+          "receiptId": "32b6603b12e52498a6c5a56463a463c41113aa93c612563acb20f481d452eda6",
+          "metrics": {
+            "c.loads_1": {
+              "median": 30.18,
+              "min": 27.5,
+              "max": 32,
+              "trials": 8,
+              "values": [
+                32,
+                31.47,
+                31.2,
+                29.53,
+                30.53,
+                29.07,
+                27.5,
+                29.83
+              ],
+              "unit": "loads/key",
+              "vcpu": 2,
+              "commit": "bench-app-v1",
+              "runtime": "PHP 8.4 FPM"
+            },
+            "c.herd_ms": {
+              "median": 2244.94,
+              "min": 1793.28,
+              "max": 2422.63,
+              "trials": 8,
+              "values": [
+                1793.28,
+                2239.75,
+                2135.75,
+                2383.64,
+                2422.63,
+                2157.56,
+                2250.14,
+                2292.3
+              ],
+              "unit": "ms",
+              "vcpu": 2,
+              "commit": "bench-app-v1",
+              "runtime": "PHP 8.4 FPM"
+            },
+            "c.herd_cpu_ms": {
+              "median": 3663.06,
+              "min": 2849.23,
+              "max": 3967.83,
+              "trials": 8,
+              "values": [
+                2849.23,
+                3001.48,
+                3364.76,
+                3678.57,
+                3763.44,
+                3731.99,
+                3967.83,
+                3647.55
+              ],
+              "unit": "ms/burst",
+              "vcpu": 2,
+              "commit": "bench-app-v1",
+              "runtime": "PHP 8.4 FPM"
+            },
+            "c.hit_rps": {
+              "median": 270.1,
+              "min": 242.9,
+              "max": 294.8,
+              "trials": 8,
+              "values": [
+                260.9,
+                270.3,
+                285.9,
+                285.1,
+                294.8,
+                242.9,
+                250.6,
+                269.9
+              ],
+              "unit": "req/s",
+              "vcpu": 2,
+              "commit": "bench-app-v1",
+              "runtime": "PHP 8.4 FPM"
+            },
+            "c.hit_ms": {
+              "median": 431.12,
+              "min": 392.26,
+              "max": 484.08,
+              "trials": 8,
+              "values": [
+                414.15,
+                418.59,
+                443.65,
+                392.26,
+                403.86,
+                484.08,
+                470.34,
+                446.53
+              ],
+              "unit": "ms",
+              "vcpu": 2,
+              "commit": "bench-app-v1",
+              "runtime": "PHP 8.4 FPM"
+            }
+          }
+        },
+        {
+          "stack": "laravel",
+          "label": "Laravel 12",
+          "variant": "tuned",
+          "cache": "Redis 6.2.24",
+          "runtime": "PHP 8.4 FPM",
+          "vcpu": 2,
+          "commit": "bench-app-v1",
+          "evidence": "confirmed",
+          "passed": true,
+          "receiptId": "cc010eba5398d322d10f86da78da8d965f914f4fdd5b12696f6b2c18b8e298ac",
+          "metrics": {
+            "c.loads_1": {
+              "median": 1,
+              "min": 1,
+              "max": 1,
+              "trials": 8,
+              "values": [
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                1
+              ],
+              "unit": "loads/key",
+              "vcpu": 2,
+              "commit": "bench-app-v1",
+              "runtime": "PHP 8.4 FPM"
+            },
+            "c.herd_ms": {
+              "median": 2401.88,
+              "min": 2071.1,
+              "max": 3057.1,
+              "trials": 8,
+              "values": [
+                2357.57,
+                2288.95,
+                2390.17,
+                2427.32,
+                2963.3,
+                2413.59,
+                3057.1,
+                2071.1
+              ],
+              "unit": "ms",
+              "vcpu": 2,
+              "commit": "bench-app-v1",
+              "runtime": "PHP 8.4 FPM"
+            },
+            "c.herd_cpu_ms": {
+              "median": 3537.45,
+              "min": 2954.28,
+              "max": 4118.67,
+              "trials": 8,
+              "values": [
+                2954.28,
+                3327.65,
+                3367.27,
+                4009.57,
+                3843.69,
+                4118.67,
+                3707.64,
+                3146.99
+              ],
+              "unit": "ms/burst",
+              "vcpu": 2,
+              "commit": "bench-app-v1",
+              "runtime": "PHP 8.4 FPM"
+            },
+            "c.hit_rps": {
+              "median": 248.3,
+              "min": 205.1,
+              "max": 354.4,
+              "trials": 8,
+              "values": [
+                255.8,
+                354.4,
+                235.1,
+                237.3,
+                205.1,
+                247,
+                249.6,
+                325.4
+              ],
+              "unit": "req/s",
+              "vcpu": 2,
+              "commit": "bench-app-v1",
+              "runtime": "PHP 8.4 FPM"
+            },
+            "c.hit_ms": {
+              "median": 456.52,
+              "min": 369.46,
+              "max": 808.62,
+              "trials": 8,
+              "values": [
+                471.65,
+                369.46,
+                431.62,
+                808.62,
+                548.35,
+                615.93,
+                441.4,
+                390.25
+              ],
+              "unit": "ms",
+              "vcpu": 2,
+              "commit": "bench-app-v1",
+              "runtime": "PHP 8.4 FPM"
+            }
+          }
+        }
+      ]
+    },
+    "P9": {
+      "title": "Durable worker crash recovery and end-to-end trace continuity",
+      "anchor": "/benchmarks/#durable-recovery-p9",
+      "workload": "8 trials of 100 steady-state orders plus 30 orders interrupted mid-flight by SIGKILL to the worker container (1,040 orders and 8 live worker kills per runtime) on PostgreSQL 18 with SSE confirmation and payment-provider idempotency keys.",
+      "memoryNote": "Cgroup working-set memory (memory.current minus inactive_file) summed across the web and worker containers.",
+      "rows": [
+        {
+          "stack": "netscript",
+          "label": "NetScript (Bun AOT)",
+          "runtime": "Bun 1.5.0 AOT",
+          "vcpu": 2,
+          "commit": "1e56cd6ec",
+          "evidence": "confirmed",
+          "passed": true,
+          "receiptId": "30da5cb984ecde5e042ec89b371d1d0e69f21dcfed4d9ffebbd0e32c74b20bbd",
+          "ordersPerTrial": 130,
+          "totalOrders": 1040,
+          "sigkillCrashes": 8,
+          "metrics": {
+            "p.journey_p50_ms": {
+              "median": 466.19,
+              "min": 434.37,
+              "max": 514.78,
+              "trials": 8,
+              "values": [
+                514.78,
+                460.54,
+                471.83,
+                435.8,
+                434.37,
+                460.11,
+                482.4,
+                473.45
+              ],
+              "unit": "ms",
+              "vcpu": 2,
+              "commit": "1e56cd6ec",
+              "runtime": "Bun 1.5.0 AOT"
+            },
+            "p.journey_ms": {
+              "median": 738.52,
+              "min": 688.58,
+              "max": 898.92,
+              "trials": 8,
+              "values": [
+                793.49,
+                734.65,
+                749.2,
+                693.67,
+                688.58,
+                737.86,
+                898.92,
+                739.18
+              ],
+              "unit": "ms",
+              "vcpu": 2,
+              "commit": "1e56cd6ec",
+              "runtime": "Bun 1.5.0 AOT"
+            },
+            "p.journey_sigkill_p99_ms": {
+              "median": 899.46,
+              "min": 297.85,
+              "max": 2115.62,
+              "trials": 8,
+              "values": [
+                1351.43,
+                2115.62,
+                900.25,
+                898.68,
+                297.85,
+                1831.79,
+                875.33,
+                855.1
+              ],
+              "unit": "ms",
+              "vcpu": 2,
+              "commit": "1e56cd6ec",
+              "runtime": "Bun 1.5.0 AOT"
+            },
+            "p.journey_unfinished_at_kill": {
+              "median": 14,
+              "min": 0,
+              "max": 24,
+              "trials": 8,
+              "values": [
+                24,
+                10,
+                14,
+                14,
+                0,
+                17,
+                14,
+                14
+              ],
+              "unit": "orders",
+              "vcpu": 2,
+              "commit": "1e56cd6ec",
+              "runtime": "Bun 1.5.0 AOT"
+            },
+            "p.journey_crash_distinct_key_double_charges": {
+              "median": 0,
+              "min": 0,
+              "max": 0,
+              "trials": 8,
+              "values": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "unit": "charges",
+              "vcpu": 2,
+              "commit": "1e56cd6ec",
+              "runtime": "Bun 1.5.0 AOT"
+            },
+            "p.journey_crash_idempotent_retries": {
+              "median": 0,
+              "min": 0,
+              "max": 6,
+              "trials": 8,
+              "values": [
+                6,
+                4,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "unit": "retries",
+              "vcpu": 2,
+              "commit": "1e56cd6ec",
+              "runtime": "Bun 1.5.0 AOT"
+            },
+            "p.trace_links": {
+              "median": 100,
+              "min": 100,
+              "max": 100,
+              "trials": 8,
+              "values": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "unit": "%",
+              "vcpu": 2,
+              "commit": "1e56cd6ec",
+              "runtime": "Bun 1.5.0 AOT"
+            },
+            "p.journey_mem_mib": {
+              "median": 43.3,
+              "min": 27.6,
+              "max": 48.5,
+              "trials": 8,
+              "values": [
+                27.6,
+                27.6,
+                42.8,
+                43.1,
+                45.5,
+                48.5,
+                43.4,
+                46
+              ],
+              "unit": "MiB",
+              "vcpu": 2,
+              "commit": "1e56cd6ec",
+              "runtime": "Bun 1.5.0 AOT"
+            },
+            "p.journey_cpu_ms": {
+              "median": 3.184,
+              "min": 2.653,
+              "max": 4.13,
+              "trials": 8,
+              "values": [
+                4.13,
+                2.653,
+                3.096,
+                3.105,
+                3.231,
+                3.335,
+                3.321,
+                3.138
+              ],
+              "unit": "ms/order",
+              "vcpu": 2,
+              "commit": "1e56cd6ec",
+              "runtime": "Bun 1.5.0 AOT"
+            },
+            "p.journey_processes": {
+              "median": 2,
+              "min": 2,
+              "max": 2,
+              "trials": 8,
+              "values": [
+                2,
+                2,
+                2,
+                2,
+                2,
+                2,
+                2,
+                2
+              ],
+              "unit": "processes",
+              "vcpu": 2,
+              "commit": "1e56cd6ec",
+              "runtime": "Bun 1.5.0 AOT"
+            }
+          }
+        },
+        {
+          "stack": "netscript",
+          "label": "NetScript (Deno)",
+          "runtime": "Deno 2.9.8",
+          "vcpu": 2,
+          "commit": "1e56cd6ec",
+          "evidence": "confirmed",
+          "passed": true,
+          "receiptId": "1670858bdc9a65f6ca9a318e314701321d0110d0f889b41963aedf911e860be7",
+          "ordersPerTrial": 130,
+          "totalOrders": 1040,
+          "sigkillCrashes": 8,
+          "metrics": {
+            "p.journey_p50_ms": {
+              "median": 487.56,
+              "min": 465.16,
+              "max": 559.01,
+              "trials": 8,
+              "values": [
+                559.01,
+                477.08,
+                499.09,
+                465.16,
+                488.64,
+                486.47,
+                520.01,
+                474.21
+              ],
+              "unit": "ms",
+              "vcpu": 2,
+              "commit": "1e56cd6ec",
+              "runtime": "Deno 2.9.8"
+            },
+            "p.journey_ms": {
+              "median": 749.18,
+              "min": 697.53,
+              "max": 814.73,
+              "trials": 8,
+              "values": [
+                782.98,
+                715.21,
+                746.43,
+                697.53,
+                751.94,
+                778.62,
+                814.73,
+                702.37
+              ],
+              "unit": "ms",
+              "vcpu": 2,
+              "commit": "1e56cd6ec",
+              "runtime": "Deno 2.9.8"
+            },
+            "p.journey_sigkill_p99_ms": {
+              "median": 1623.74,
+              "min": 300.35,
+              "max": 2299.47,
+              "trials": 8,
+              "values": [
+                300.35,
+                1562.55,
+                1493.18,
+                1652.15,
+                1595.33,
+                1654.12,
+                2299.47,
+                2231.25
+              ],
+              "unit": "ms",
+              "vcpu": 2,
+              "commit": "1e56cd6ec",
+              "runtime": "Deno 2.9.8"
+            },
+            "p.journey_unfinished_at_kill": {
+              "median": 14,
+              "min": 14,
+              "max": 30,
+              "trials": 8,
+              "values": [
+                14,
+                14,
+                14,
+                15,
+                14,
+                14,
+                30,
+                15
+              ],
+              "unit": "orders",
+              "vcpu": 2,
+              "commit": "1e56cd6ec",
+              "runtime": "Deno 2.9.8"
+            },
+            "p.journey_crash_distinct_key_double_charges": {
+              "median": 0,
+              "min": 0,
+              "max": 0,
+              "trials": 8,
+              "values": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "unit": "charges",
+              "vcpu": 2,
+              "commit": "1e56cd6ec",
+              "runtime": "Deno 2.9.8"
+            },
+            "p.journey_crash_idempotent_retries": {
+              "median": 15.5,
+              "min": 0,
+              "max": 16,
+              "trials": 8,
+              "values": [
+                0,
+                16,
+                16,
+                15,
+                16,
+                16,
+                0,
+                15
+              ],
+              "unit": "retries",
+              "vcpu": 2,
+              "commit": "1e56cd6ec",
+              "runtime": "Deno 2.9.8"
+            },
+            "p.trace_links": {
+              "median": 100,
+              "min": 100,
+              "max": 100,
+              "trials": 8,
+              "values": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "unit": "%",
+              "vcpu": 2,
+              "commit": "1e56cd6ec",
+              "runtime": "Deno 2.9.8"
+            },
+            "p.journey_mem_mib": {
+              "median": 340.6,
+              "min": 329.8,
+              "max": 355.8,
+              "trials": 8,
+              "values": [
+                352.4,
+                329.8,
+                344.3,
+                354.7,
+                355.8,
+                336.8,
+                335.3,
+                337
+              ],
+              "unit": "MiB",
+              "vcpu": 2,
+              "commit": "1e56cd6ec",
+              "runtime": "Deno 2.9.8"
+            },
+            "p.journey_cpu_ms": {
+              "median": 5.747,
+              "min": 5.036,
+              "max": 10,
+              "trials": 8,
+              "values": [
+                10,
+                6.165,
+                5.573,
+                5.921,
+                5.036,
+                5.352,
+                6.194,
+                5.183
+              ],
+              "unit": "ms/order",
+              "vcpu": 2,
+              "commit": "1e56cd6ec",
+              "runtime": "Deno 2.9.8"
+            },
+            "p.journey_processes": {
+              "median": 2,
+              "min": 2,
+              "max": 2,
+              "trials": 8,
+              "values": [
+                2,
+                2,
+                2,
+                2,
+                2,
+                2,
+                2,
+                2
+              ],
+              "unit": "processes",
+              "vcpu": 2,
+              "commit": "1e56cd6ec",
+              "runtime": "Deno 2.9.8"
+            }
+          }
+        }
+      ]
+    },
+    "S2": {
+      "title": "Zero-line service extraction from in-process to HTTP",
+      "anchor": "/benchmarks/#service-extraction-s2",
+      "workload": "Same caller and contract code deployed in-process and extracted over HTTP with 64 concurrent connections, 10 s warmup, and 8 timed 20 s blocks per topology on 2 SMT sibling threads.",
+      "rows": [
+        {
+          "stack": "netscript",
+          "label": "NetScript (Bun AOT)",
+          "runtime": "Bun 1.5.0 AOT",
+          "vcpu": 2,
+          "commit": "1e56cd6ec",
+          "evidence": "confirmed",
+          "passed": true,
+          "receiptId": "599156bcfa7ef1b2e073b2864947b20ddab66e1b6d6d68efa2c58a2dea803692",
+          "metrics": {
+            "s.extract_lines": {
+              "median": 0,
+              "min": 0,
+              "max": 0,
+              "trials": 8,
+              "values": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "unit": "lines",
+              "vcpu": 2,
+              "commit": "1e56cd6ec",
+              "runtime": "Bun 1.5.0 AOT"
+            },
+            "s.bff_in_rps": {
+              "median": 4946.5,
+              "min": 4294.6,
+              "max": 5152.3,
+              "trials": 8,
+              "values": [
+                4294.6,
+                4465.9,
+                5152.3,
+                4918.8,
+                4914.6,
+                5064.3,
+                5142.5,
+                4974.3
+              ],
+              "unit": "req/s",
+              "vcpu": 2,
+              "commit": "1e56cd6ec",
+              "runtime": "Bun 1.5.0 AOT"
+            },
+            "s.bff_in_ms": {
+              "median": 28.6,
+              "min": 24.48,
+              "max": 31.12,
+              "trials": 8,
+              "values": [
+                30.6,
+                31.12,
+                29.07,
+                28.57,
+                26.25,
+                28.63,
+                24.48,
+                26.71
+              ],
+              "unit": "ms",
+              "vcpu": 2,
+              "commit": "1e56cd6ec",
+              "runtime": "Bun 1.5.0 AOT"
+            },
+            "s.bff_http_rps": {
+              "median": 2609.9,
+              "min": 2164.4,
+              "max": 2967.6,
+              "trials": 8,
+              "values": [
+                2907.4,
+                2967.6,
+                2164.4,
+                2601.8,
+                2439.7,
+                2313,
+                2675.7,
+                2617.9
+              ],
+              "unit": "req/s",
+              "vcpu": 2,
+              "commit": "1e56cd6ec",
+              "runtime": "Bun 1.5.0 AOT"
+            },
+            "s.bff_http_ms": {
+              "median": 53.95,
+              "min": 43.9,
+              "max": 125.39,
+              "trials": 8,
+              "values": [
+                44.34,
+                43.9,
+                125.39,
+                53.06,
+                54.84,
+                75.03,
+                47.9,
+                92.87
+              ],
+              "unit": "ms",
+              "vcpu": 2,
+              "commit": "1e56cd6ec",
+              "runtime": "Bun 1.5.0 AOT"
+            }
+          }
+        },
+        {
+          "stack": "netscript",
+          "label": "NetScript (Deno)",
+          "runtime": "Deno 2.9.8",
+          "vcpu": 2,
+          "commit": "1e56cd6ec",
+          "evidence": "confirmed",
+          "passed": true,
+          "receiptId": "3f8944b4ffac5a5edfc5a0d08ffa40a4cf0acd96015cb819425db12b9e7a06f7",
+          "metrics": {
+            "s.extract_lines": {
+              "median": 0,
+              "min": 0,
+              "max": 0,
+              "trials": 8,
+              "values": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "unit": "lines",
+              "vcpu": 2,
+              "commit": "1e56cd6ec",
+              "runtime": "Deno 2.9.8"
+            },
+            "s.bff_in_rps": {
+              "median": 2802.5,
+              "min": 2449.3,
+              "max": 3202.9,
+              "trials": 8,
+              "values": [
+                2553.7,
+                2881.2,
+                2449.3,
+                2984.6,
+                2723.8,
+                2691.9,
+                3137.6,
+                3202.9
+              ],
+              "unit": "req/s",
+              "vcpu": 2,
+              "commit": "1e56cd6ec",
+              "runtime": "Deno 2.9.8"
+            },
+            "s.bff_in_ms": {
+              "median": 58.9,
+              "min": 52.1,
+              "max": 66.09,
+              "trials": 8,
+              "values": [
+                66.09,
+                56.66,
+                65.87,
+                55.52,
+                61.13,
+                61.67,
+                53.05,
+                52.1
+              ],
+              "unit": "ms",
+              "vcpu": 2,
+              "commit": "1e56cd6ec",
+              "runtime": "Deno 2.9.8"
+            },
+            "s.bff_http_rps": {
+              "median": 1885,
+              "min": 1707.3,
+              "max": 2008,
+              "trials": 8,
+              "values": [
+                1884.8,
+                1707.3,
+                1885.2,
+                1833,
+                1912.3,
+                1779.2,
+                1936.3,
+                2008
+              ],
+              "unit": "req/s",
+              "vcpu": 2,
+              "commit": "1e56cd6ec",
+              "runtime": "Deno 2.9.8"
+            },
+            "s.bff_http_ms": {
+              "median": 75.08,
+              "min": 69.4,
+              "max": 85.45,
+              "trials": 8,
+              "values": [
+                75.29,
+                85.45,
+                76.05,
+                74.87,
+                74.74,
+                77.34,
+                73.48,
+                69.4
+              ],
+              "unit": "ms",
+              "vcpu": 2,
+              "commit": "1e56cd6ec",
+              "runtime": "Deno 2.9.8"
+            }
+          }
+        }
+      ]
+    },
+    "D5": {
+      "title": "PostgreSQL Row-Level Security tenant isolation",
+      "anchor": "/benchmarks/#tenant-isolation-d5",
+      "workload": "8 security attack probes (cross-tenant read/update, unfiltered raw SELECT, 1,000 interleaved requests across 50 tenants on 4 pooled connections, error-tx and cancelled-tx connection reuse, role escalation, missing tenant context) plus 8 trials of 100-request p50 RLS overhead measurement.",
+      "rows": [
+        {
+          "stack": "netscript",
+          "label": "NetScript (Bun AOT)",
+          "runtime": "Bun 1.5.0 AOT",
+          "vcpu": 2,
+          "commit": "1e56cd6ec",
+          "evidence": "confirmed",
+          "passed": true,
+          "receiptId": "53428ecc6c37c4c5d3ec35035ffcf2cc2205dcb8e654bf26b13c71803fdd1257",
+          "metrics": {
+            "d.isolation": {
+              "median": 8,
+              "min": 8,
+              "max": 8,
+              "trials": 8,
+              "values": [
+                8,
+                8,
+                8,
+                8,
+                8,
+                8,
+                8,
+                8
+              ],
+              "unit": "attacks blocked",
+              "vcpu": 2,
+              "commit": "1e56cd6ec",
+              "runtime": "Bun 1.5.0 AOT"
+            },
+            "d.isolation_ms": {
+              "median": 0.505,
+              "min": 0.139,
+              "max": 1.203,
+              "trials": 8,
+              "values": [
+                0.492,
+                1.203,
+                0.518,
+                0.492,
+                0.139,
+                0.445,
+                1.043,
+                0.602
+              ],
+              "unit": "ms",
+              "vcpu": 2,
+              "commit": "1e56cd6ec",
+              "runtime": "Bun 1.5.0 AOT"
+            }
+          }
+        },
+        {
+          "stack": "netscript",
+          "label": "NetScript (Deno)",
+          "runtime": "Deno 2.9.8",
+          "vcpu": 2,
+          "commit": "1e56cd6ec",
+          "evidence": "confirmed",
+          "passed": true,
+          "receiptId": "c2110023bf377529fbe4d80f3be13b011db32759bab2fa8405549c53a5b52313",
+          "metrics": {
+            "d.isolation": {
+              "median": 8,
+              "min": 8,
+              "max": 8,
+              "trials": 8,
+              "values": [
+                8,
+                8,
+                8,
+                8,
+                8,
+                8,
+                8,
+                8
+              ],
+              "unit": "attacks blocked",
+              "vcpu": 2,
+              "commit": "1e56cd6ec",
+              "runtime": "Deno 2.9.8"
+            },
+            "d.isolation_ms": {
+              "median": 0.734,
+              "min": 0.072,
+              "max": 1.396,
+              "trials": 8,
+              "values": [
+                0.637,
+                0.072,
+                1.396,
+                0.244,
+                0.133,
+                0.831,
+                0.858,
+                1.328
+              ],
+              "unit": "ms",
+              "vcpu": 2,
+              "commit": "1e56cd6ec",
+              "runtime": "Deno 2.9.8"
+            }
+          }
+        }
+      ]
+    },
+    "D4": {
+      "title": "Cache invalidation freshness on API and raw SQL mutations",
+      "anchor": "/benchmarks/#cache-invalidation-d4",
+      "workload": "8 trials measuring elapsed time until a cached read reflects a PATCH API mutation and a direct out-of-band PostgreSQL SQL UPDATE propagated via database notification.",
+      "rows": [
+        {
+          "stack": "netscript",
+          "label": "NetScript (Bun AOT)",
+          "runtime": "Bun 1.5.0 AOT",
+          "vcpu": 2,
+          "commit": "1e56cd6ec",
+          "evidence": "confirmed",
+          "passed": true,
+          "receiptId": "f7028c3482a2dac52ade118ab9e4fedd9d7549f7993ecfdbe04b61c60b960578",
+          "metrics": {
+            "d.stale_api_ms": {
+              "median": 1.83,
+              "min": 1.47,
+              "max": 2.38,
+              "trials": 8,
+              "values": [
+                1.79,
+                1.85,
+                2.36,
+                1.49,
+                1.81,
+                1.47,
+                2.38,
+                1.97
+              ],
+              "unit": "ms",
+              "vcpu": 2,
+              "commit": "1e56cd6ec",
+              "runtime": "Bun 1.5.0 AOT"
+            },
+            "d.stale_sql_ms": {
+              "median": 13.49,
+              "min": 9.84,
+              "max": 19.12,
+              "trials": 8,
+              "values": [
+                15.07,
+                14.81,
+                12.17,
+                11.37,
+                9.84,
+                11.06,
+                19.12,
+                15.38
+              ],
+              "unit": "ms",
+              "vcpu": 2,
+              "commit": "1e56cd6ec",
+              "runtime": "Bun 1.5.0 AOT"
+            }
+          }
+        },
+        {
+          "stack": "netscript",
+          "label": "NetScript (Deno)",
+          "runtime": "Deno 2.9.8",
+          "vcpu": 2,
+          "commit": "1e56cd6ec",
+          "evidence": "confirmed",
+          "passed": true,
+          "receiptId": "7e65eacbd8eb94ff8cecb03259731ffa18fca753916bb811b2d552071b76fb3b",
+          "metrics": {
+            "d.stale_api_ms": {
+              "median": 4.23,
+              "min": 3.48,
+              "max": 5.36,
+              "trials": 8,
+              "values": [
+                3.85,
+                4.55,
+                4.11,
+                4.72,
+                5.36,
+                4.19,
+                4.27,
+                3.48
+              ],
+              "unit": "ms",
+              "vcpu": 2,
+              "commit": "1e56cd6ec",
+              "runtime": "Deno 2.9.8"
+            },
+            "d.stale_sql_ms": {
+              "median": 19.41,
+              "min": 16.47,
+              "max": 28.5,
+              "trials": 8,
+              "values": [
+                28.5,
+                18.35,
+                22.53,
+                23.82,
+                20.46,
+                17.72,
+                16.47,
+                16.78
+              ],
+              "unit": "ms",
+              "vcpu": 2,
+              "commit": "1e56cd6ec",
+              "runtime": "Deno 2.9.8"
+            }
+          }
+        }
+      ]
+    },
+    "D2": {
+      "title": "Sustained PostgreSQL 18 and Redis throughput",
+      "anchor": "/benchmarks/#sustained-slo-d2",
+      "workload": "GET /api/orders?status=paid&limit=20 through Drizzle ORM v1 and Redis 6.2.24 with 64 concurrent connections, 10 s warmup, and 8 timed 20 s blocks on 2 SMT sibling threads.",
+      "rows": [
+        {
+          "stack": "netscript",
+          "label": "NetScript (Bun AOT)",
+          "runtime": "Bun 1.5.0 AOT",
+          "cache": "Redis 6.2.24",
+          "driver": "Drizzle ORM v1",
+          "vcpu": 2,
+          "commit": "1e56cd6ec",
+          "evidence": "confirmed",
+          "passed": true,
+          "receiptId": "da0e6e38557b419a7ff092f2ea040f9d084c5ddbe471722d0f0ad2c0f8dfee46",
+          "metrics": {
+            "d.slo_rps": {
+              "median": 4711.5,
+              "min": 4453.1,
+              "max": 5931.9,
+              "trials": 8,
+              "values": [
+                5266.4,
+                4453.1,
+                5436.6,
+                5931.9,
+                4481.1,
+                4508.1,
+                4770.9,
+                4652.1
+              ],
+              "unit": "req/s",
+              "vcpu": 2,
+              "commit": "1e56cd6ec",
+              "runtime": "Bun 1.5.0 AOT"
+            },
+            "d.p99_ms": {
+              "median": 23.86,
+              "min": 18.38,
+              "max": 26.89,
+              "trials": 8,
+              "values": [
+                24.21,
+                24.18,
+                20.61,
+                18.38,
+                26.89,
+                24.18,
+                23.54,
+                22.58
+              ],
+              "unit": "ms",
+              "vcpu": 2,
+              "commit": "1e56cd6ec",
+              "runtime": "Bun 1.5.0 AOT"
+            },
+            "d.cpu_ms": {
+              "median": 0.4233,
+              "min": 0.3374,
+              "max": 0.4481,
+              "trials": 8,
+              "values": [
+                0.3791,
+                0.4481,
+                0.3676,
+                0.3374,
+                0.4409,
+                0.4425,
+                0.4177,
+                0.4288
+              ],
+              "unit": "ms/req",
+              "vcpu": 2,
+              "commit": "1e56cd6ec",
+              "runtime": "Bun 1.5.0 AOT"
+            }
+          }
+        },
+        {
+          "stack": "netscript",
+          "label": "NetScript (Deno)",
+          "runtime": "Deno 2.9.8",
+          "cache": "Redis 6.2.24",
+          "driver": "Drizzle ORM v1",
+          "vcpu": 2,
+          "commit": "1e56cd6ec",
+          "evidence": "confirmed",
+          "passed": true,
+          "receiptId": "3e045632901d8d05f963135ad79b3d8f39fb6b0467a2481786660f5e3b631df7",
+          "metrics": {
+            "d.slo_rps": {
+              "median": 5326.9,
+              "min": 4698.1,
+              "max": 5704.3,
+              "trials": 8,
+              "values": [
+                5114.8,
+                5316.6,
+                5633.6,
+                5522,
+                5704.3,
+                5337.3,
+                4698.1,
+                5147.4
+              ],
+              "unit": "req/s",
+              "vcpu": 2,
+              "commit": "1e56cd6ec",
+              "runtime": "Deno 2.9.8"
+            },
+            "d.p99_ms": {
+              "median": 50.35,
+              "min": 43.12,
+              "max": 57.43,
+              "trials": 8,
+              "values": [
+                50.99,
+                49.02,
+                49.71,
+                51.12,
+                43.12,
+                47.7,
+                57.43,
+                51.86
+              ],
+              "unit": "ms",
+              "vcpu": 2,
+              "commit": "1e56cd6ec",
+              "runtime": "Deno 2.9.8"
+            },
+            "d.cpu_ms": {
+              "median": 0.375,
+              "min": 0.3504,
+              "max": 0.4247,
+              "trials": 8,
+              "values": [
+                0.3908,
+                0.3754,
+                0.3536,
+                0.3619,
+                0.3504,
+                0.3747,
+                0.4247,
+                0.3866
+              ],
+              "unit": "ms/req",
+              "vcpu": 2,
+              "commit": "1e56cd6ec",
+              "runtime": "Deno 2.9.8"
+            }
+          }
+        }
+      ]
+    },
+    "S5": {
+      "title": "Contract-derived MCP tool execution",
+      "anchor": "/benchmarks/#mcp-surface-s5",
+      "workload": "20 auto-derived JSON-RPC MCP tool schemas verified against the service contract, followed by 2 s warmup and 8 timed 10 s bursts at 16 concurrent clients on 2 SMT sibling threads.",
+      "rows": [
+        {
+          "stack": "netscript",
+          "label": "NetScript (Bun AOT)",
+          "runtime": "Bun 1.5.0 AOT",
+          "vcpu": 2,
+          "commit": "1e56cd6ec",
+          "evidence": "confirmed",
+          "passed": true,
+          "receiptId": "a5a2b11a4e734df35827a988cbdfeba46749bbb9957a8f7f68e97b0f6043b4c1",
+          "metrics": {
+            "s.mcp_schema": {
+              "median": 20,
+              "min": 20,
+              "max": 20,
+              "trials": 8,
+              "values": [
+                20,
+                20,
+                20,
+                20,
+                20,
+                20,
+                20,
+                20
+              ],
+              "unit": "tools",
+              "vcpu": 2,
+              "commit": "1e56cd6ec",
+              "runtime": "Bun 1.5.0 AOT"
+            },
+            "s.mcp_rps": {
+              "median": 3449.6,
+              "min": 2716,
+              "max": 3550.2,
+              "trials": 8,
+              "values": [
+                3334.9,
+                3010.2,
+                3515.1,
+                3550.2,
+                3469.1,
+                3488.1,
+                3430.1,
+                2716
+              ],
+              "unit": "req/s",
+              "vcpu": 2,
+              "commit": "1e56cd6ec",
+              "runtime": "Bun 1.5.0 AOT"
+            },
+            "s.mcp_ms": {
+              "median": 10.38,
+              "min": 9.75,
+              "max": 14.71,
+              "trials": 8,
+              "values": [
+                10.73,
+                12.98,
+                9.96,
+                9.75,
+                10.44,
+                10.19,
+                10.32,
+                14.71
+              ],
+              "unit": "ms",
+              "vcpu": 2,
+              "commit": "1e56cd6ec",
+              "runtime": "Bun 1.5.0 AOT"
+            }
+          }
+        },
+        {
+          "stack": "netscript",
+          "label": "NetScript (Deno)",
+          "runtime": "Deno 2.9.8",
+          "vcpu": 2,
+          "commit": "1e56cd6ec",
+          "evidence": "confirmed",
+          "passed": true,
+          "receiptId": "e25d0b702fb9ae3ecf42f1799af075e78375e1f2a65746e46dfbd1cae60d5c87",
+          "metrics": {
+            "s.mcp_schema": {
+              "median": 20,
+              "min": 20,
+              "max": 20,
+              "trials": 8,
+              "values": [
+                20,
+                20,
+                20,
+                20,
+                20,
+                20,
+                20,
+                20
+              ],
+              "unit": "tools",
+              "vcpu": 2,
+              "commit": "1e56cd6ec",
+              "runtime": "Deno 2.9.8"
+            },
+            "s.mcp_rps": {
+              "median": 2077.1,
+              "min": 1258.3,
+              "max": 2708.8,
+              "trials": 8,
+              "values": [
+                2028.9,
+                2708.8,
+                1258.3,
+                1282.9,
+                1556.8,
+                2125.4,
+                2440.7,
+                2299.1
+              ],
+              "unit": "req/s",
+              "vcpu": 2,
+              "commit": "1e56cd6ec",
+              "runtime": "Deno 2.9.8"
+            },
+            "s.mcp_ms": {
+              "median": 20.46,
+              "min": 14.15,
+              "max": 27.28,
+              "trials": 8,
+              "values": [
+                20.27,
+                14.15,
+                27.28,
+                22.68,
+                20.86,
+                20.65,
+                15.24,
+                16.25
+              ],
+              "unit": "ms",
+              "vcpu": 2,
+              "commit": "1e56cd6ec",
+              "runtime": "Deno 2.9.8"
+            }
+          }
+        }
+      ]
+    },
+    "F6": {
+      "title": "Interactive server-rendered dashboard with islands",
+      "anchor": "/benchmarks/#interactive-dashboard-f6",
+      "workload": "365-day deterministic multi-chart SSR dashboard with interactive island hydration, 32 concurrent connections, 10 s warmup, and 8 timed 20 s blocks on 2 SMT sibling threads.",
+      "rows": [
+        {
+          "stack": "netscript",
+          "label": "NetScript (Bun AOT)",
+          "runtime": "Bun 1.5.0 AOT",
+          "vcpu": 2,
+          "commit": "1e56cd6ec",
+          "evidence": "confirmed",
+          "passed": true,
+          "receiptId": "33c6a0e108d5f94dfe2da196f03df1186ed6c8c73bd31e2d56ed55ec1b0b017b",
+          "metrics": {
+            "f.dashboard_rps": {
+              "median": 106.1,
+              "min": 86.6,
+              "max": 126.8,
+              "trials": 8,
+              "values": [
+                100.3,
+                86.6,
+                96.2,
+                106.7,
+                105.5,
+                110.8,
+                126.8,
+                114
+              ],
+              "unit": "pages/s",
+              "vcpu": 2,
+              "commit": "1e56cd6ec",
+              "runtime": "Bun 1.5.0 AOT"
+            },
+            "f.dashboard_p99_ms": {
+              "median": 702.71,
+              "min": 529.71,
+              "max": 1499.99,
+              "trials": 8,
+              "values": [
+                830.68,
+                1499.99,
+                718.25,
+                579.14,
+                747.02,
+                655.66,
+                529.71,
+                687.17
+              ],
+              "unit": "ms",
+              "vcpu": 2,
+              "commit": "1e56cd6ec",
+              "runtime": "Bun 1.5.0 AOT"
+            },
+            "f.dashboard_kb": {
+              "median": 0.245,
+              "min": 0.245,
+              "max": 0.245,
+              "trials": 8,
+              "values": [
+                0.245,
+                0.245,
+                0.245,
+                0.245,
+                0.245,
+                0.245,
+                0.245,
+                0.245
+              ],
+              "unit": "KB gzip",
+              "vcpu": 2,
+              "commit": "1e56cd6ec",
+              "runtime": "Bun 1.5.0 AOT"
+            },
+            "f.dashboard_html_gz_kb": {
+              "median": 56.61,
+              "min": 56.61,
+              "max": 56.61,
+              "trials": 8,
+              "values": [
+                56.61,
+                56.61,
+                56.61,
+                56.61,
+                56.61,
+                56.61,
+                56.61,
+                56.61
+              ],
+              "unit": "KB gzip",
+              "vcpu": 2,
+              "commit": "1e56cd6ec",
+              "runtime": "Bun 1.5.0 AOT"
+            }
+          }
+        },
+        {
+          "stack": "netscript",
+          "label": "NetScript (Deno)",
+          "runtime": "Deno 2.9.8",
+          "vcpu": 2,
+          "commit": "1e56cd6ec",
+          "evidence": "confirmed",
+          "passed": true,
+          "receiptId": "ba3bb09cbf8d1883047564b2a8066faaf2b1f7b4fb5e00bbc8987dedda777d64",
+          "metrics": {
+            "f.dashboard_rps": {
+              "median": 80.1,
+              "min": 74,
+              "max": 85.8,
+              "trials": 8,
+              "values": [
+                74.2,
+                74,
+                79.7,
+                84.2,
+                76.9,
+                80.5,
+                85.8,
+                81.2
+              ],
+              "unit": "pages/s",
+              "vcpu": 2,
+              "commit": "1e56cd6ec",
+              "runtime": "Deno 2.9.8"
+            },
+            "f.dashboard_p99_ms": {
+              "median": 516.96,
+              "min": 469.75,
+              "max": 616.56,
+              "trials": 8,
+              "values": [
+                578.45,
+                542.63,
+                517.41,
+                516.52,
+                469.75,
+                616.56,
+                482.2,
+                487.1
+              ],
+              "unit": "ms",
+              "vcpu": 2,
+              "commit": "1e56cd6ec",
+              "runtime": "Deno 2.9.8"
+            },
+            "f.dashboard_kb": {
+              "median": 0.245,
+              "min": 0.245,
+              "max": 0.245,
+              "trials": 8,
+              "values": [
+                0.245,
+                0.245,
+                0.245,
+                0.245,
+                0.245,
+                0.245,
+                0.245,
+                0.245
+              ],
+              "unit": "KB gzip",
+              "vcpu": 2,
+              "commit": "1e56cd6ec",
+              "runtime": "Deno 2.9.8"
+            },
+            "f.dashboard_html_gz_kb": {
+              "median": 56.61,
+              "min": 56.61,
+              "max": 56.61,
+              "trials": 8,
+              "values": [
+                56.61,
+                56.61,
+                56.61,
+                56.61,
+                56.61,
+                56.61,
+                56.61,
+                56.61
+              ],
+              "unit": "KB gzip",
+              "vcpu": 2,
+              "commit": "1e56cd6ec",
+              "runtime": "Deno 2.9.8"
+            }
+          }
+        }
+      ]
+    },
+    "P3": {
+      "title": "Signed webhook trigger burst ingestion and settle time",
+      "anchor": "/benchmarks/#trigger-burst-p3",
+      "workload": "8 trials of 1,000 HMAC-signed webhooks per burst at 64 concurrency with duplicate/invalid rejection verified and 25 ms downstream effect delay on 2 SMT sibling threads.",
+      "rows": [
+        {
+          "stack": "netscript",
+          "label": "NetScript (Bun AOT)",
+          "runtime": "Bun 1.5.0 AOT",
+          "vcpu": 2,
+          "commit": "1e56cd6ec",
+          "evidence": "confirmed",
+          "passed": true,
+          "receiptId": "899cb515bcff03f18ed436996f88de00ffbddd0ace88893503de38082df05fbc",
+          "metrics": {
+            "p.hooks_s": {
+              "median": 1734.1,
+              "min": 1514,
+              "max": 2959,
+              "trials": 8,
+              "values": [
+                1514,
+                1663.6,
+                1661.3,
+                1636.3,
+                1804.6,
+                1878.5,
+                2959,
+                2720.2
+              ],
+              "unit": "hooks/s",
+              "vcpu": 2,
+              "commit": "1e56cd6ec",
+              "runtime": "Bun 1.5.0 AOT"
+            },
+            "p.hook_settle_ms": {
+              "median": 961.91,
+              "min": 848.93,
+              "max": 1051.49,
+              "trials": 8,
+              "values": [
+                1036.58,
+                979.29,
+                974.21,
+                949.62,
+                871.6,
+                1051.49,
+                863.18,
+                848.93
+              ],
+              "unit": "ms",
+              "vcpu": 2,
+              "commit": "1e56cd6ec",
+              "runtime": "Bun 1.5.0 AOT"
+            }
+          }
+        },
+        {
+          "stack": "netscript",
+          "label": "NetScript (Deno)",
+          "runtime": "Deno 2.9.8",
+          "vcpu": 2,
+          "commit": "1e56cd6ec",
+          "evidence": "confirmed",
+          "passed": true,
+          "receiptId": "217936088b254c5e775bb159fa86e5c232dfbfff6f8ecf2b28481c7fc6a06744",
+          "metrics": {
+            "p.hooks_s": {
+              "median": 1556.6,
+              "min": 1138.7,
+              "max": 1806.2,
+              "trials": 8,
+              "values": [
+                1138.7,
+                1508.9,
+                1538.7,
+                1506.8,
+                1574.5,
+                1806.2,
+                1645.3,
+                1752.8
+              ],
+              "unit": "hooks/s",
+              "vcpu": 2,
+              "commit": "1e56cd6ec",
+              "runtime": "Deno 2.9.8"
+            },
+            "p.hook_settle_ms": {
+              "median": 893.86,
+              "min": 862.85,
+              "max": 1111.22,
+              "trials": 8,
+              "values": [
+                1111.22,
+                925.49,
+                884.53,
+                896.26,
+                862.85,
+                891.45,
+                867.81,
+                1033.59
+              ],
+              "unit": "ms",
+              "vcpu": 2,
+              "commit": "1e56cd6ec",
+              "runtime": "Deno 2.9.8"
+            }
+          }
+        },
+        {
+          "stack": "go",
+          "label": "Go",
+          "runtime": "Go 1.27.5",
+          "vcpu": 2,
+          "commit": "bench-app-v1",
+          "evidence": "confirmed",
+          "passed": true,
+          "receiptId": "168d8f605524411d817d9c7b7361a44fd4cff6ee5054cb324705ffe99325a43d",
+          "metrics": {
+            "p.hooks_s": {
+              "median": 5482.4,
+              "min": 2404.8,
+              "max": 8601.8,
+              "trials": 8,
+              "values": [
+                5170.7,
+                8601.8,
+                7725.1,
+                5794.1,
+                3175,
+                2404.8,
+                5150.6,
+                7287.3
+              ],
+              "unit": "hooks/s",
+              "vcpu": 2,
+              "commit": "bench-app-v1",
+              "runtime": "Go 1.27.5"
+            },
+            "p.hook_settle_ms": {
+              "median": 1004.14,
+              "min": 852.79,
+              "max": 1332.69,
+              "trials": 8,
+              "values": [
+                1025.63,
+                969.38,
+                1020.97,
+                1216.84,
+                1332.69,
+                987.32,
+                939.52,
+                852.79
+              ],
+              "unit": "ms",
+              "vcpu": 2,
+              "commit": "bench-app-v1",
+              "runtime": "Go 1.27.5"
+            }
+          }
+        }
+      ]
+    },
+    "E4": {
+      "title": "Compile-time cross-layer refactor safety",
+      "anchor": "/benchmarks/#refactor-safety-e4",
+      "workload": "12 deterministic breaking mutations across service contracts, Drizzle schema columns, HTTP route metadata, MCP annotations, PostgreSQL RLS privileges, and chart bindings verified with deno check.",
+      "evidence": "confirmed",
+      "commit": "1e56cd6ec",
+      "baselineCompiles": true,
+      "caught": 12,
+      "total": 12,
+      "mutations": [
+        {
+          "id": "01-rename-output-field",
+          "description": "Rename output field totalCents -> amountCents in contract",
+          "caughtAtCompileTime": true
+        },
+        {
+          "id": "02-change-input-type",
+          "description": "Change input tenantId from number to string in contract",
+          "caughtAtCompileTime": true
+        },
+        {
+          "id": "03-add-required-input",
+          "description": "Add required currency field to contract input",
+          "caughtAtCompileTime": true
+        },
+        {
+          "id": "04-widen-status-enum",
+          "description": "Add new enum variant refunded to contract output",
+          "caughtAtCompileTime": true
+        },
+        {
+          "id": "05-rename-procedure",
+          "description": "Rename contract procedure get -> fetchOne",
+          "caughtAtCompileTime": true
+        },
+        {
+          "id": "06-handler-wrong-return-type",
+          "description": "Handler returns string instead of number for totalCents",
+          "caughtAtCompileTime": true
+        },
+        {
+          "id": "07-drizzle-column-rename",
+          "description": "Rename Drizzle schema column totalCents -> grandTotalCents",
+          "caughtAtCompileTime": true
+        },
+        {
+          "id": "08-drizzle-column-type-mismatch",
+          "description": "Change Drizzle column totalCents to text while query compares number",
+          "caughtAtCompileTime": true
+        },
+        {
+          "id": "09-invalid-http-method",
+          "description": "Pass invalid HTTP method FETCH to routeMeta()",
+          "caughtAtCompileTime": true
+        },
+        {
+          "id": "10-invalid-mcp-annotation-type",
+          "description": "Pass non-boolean readOnlyHint to mcpMeta()",
+          "caughtAtCompileTime": true
+        },
+        {
+          "id": "11-invalid-rls-privilege",
+          "description": "Pass typo privilege SELECCT to buildPrincipalProvisioningSql()",
+          "caughtAtCompileTime": true
+        },
+        {
+          "id": "12-chart-missing-y-column",
+          "description": "Rename chart row property revenue -> rev without updating <OverTime y=\"revenue\" />",
+          "caughtAtCompileTime": true
         }
       ]
     }

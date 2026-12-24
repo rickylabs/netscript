@@ -96,3 +96,22 @@ Deno.test('checkInternalLinks resolves multi-segment base paths for channel moun
     await Deno.remove(siteDir, { recursive: true });
   }
 });
+
+Deno.test('checkInternalLinks lets a page of the docs app pass only when the caller names it', async () => {
+  const siteDir = await Deno.makeTempDir();
+  try {
+    await Deno.writeTextFile(
+      join(siteDir, 'index.html'),
+      `<!doctype html><html><body>
+        <a href="/netscript/benchmarks/#durable-recovery">Benchmarks</a>
+        <a href="/netscript/benchmark/">Typing error</a>
+      </body></html>`,
+    );
+    const without = await checkInternalLinks(siteDir, '/netscript/');
+    assertEquals(without.unresolved.get('/index.html')?.size, 2);
+    const { unresolved } = await checkInternalLinks(siteDir, '/netscript/', ['/benchmarks/']);
+    assertEquals([...unresolved.get('/index.html')!], ['/netscript/benchmark/']);
+  } finally {
+    await Deno.remove(siteDir, { recursive: true });
+  }
+});

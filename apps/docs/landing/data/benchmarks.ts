@@ -12,7 +12,6 @@ export const P99 = 3;
 export const RESULTS = { cpu: 4, mode: 'raw', group: 0 } as const;
 
 const OURS = 'netscript-next';
-const OLDER = 'netscript-stable';
 const TYPESCRIPT = [OURS, 'express-prisma', 'fastify-prisma', 'nestjs', 'nextjs', 'adonis'];
 export const CPUS = [1, 2, 4] as const;
 /** The API with its database, and the same API with every service of a real application. */
@@ -120,7 +119,6 @@ export function pickMeasurements(
 ): Measurements {
   const nameOf = (id: string) => id === OURS ? US : labels[id];
   const stacks = Object.entries(cells['batteries.4'])
-    .filter(([id]) => id !== OLDER)
     .map(([id, full]) => {
       const { rps, p, peak } = cells['raw.4'][id];
       return {

@@ -163,9 +163,8 @@ export async function writeStyles(pages: ManifestPage[]): Promise<Record<string,
     frame + read('tools') + baseChart + ranking + read('benchmarks'),
     read('benchmark-charts'),
   );
-  const shell = frame + read('sections');
-  const reader = shell + read('manifest-shell');
-  const article = reader + read('lists') + read('article');
+  const article = frame +
+    ['sections', 'manifest-shell', 'lists', 'article'].map(read).join('');
   const code = read('code');
   for (const { logicalUrl: path, articleHtml: html } of pages) {
     if (path === '/') result[path] = await writeLandingStyles();
@@ -176,11 +175,6 @@ export async function writeStyles(pages: ManifestPage[]): Promise<Record<string,
         join(APP_ROOT, 'static', file),
         minifyCss(resolveFonts(read('fonts'))),
       );
-    } else if (path === '/comparisons/benchmarks/') {
-      const comparison = Deno.readTextFileSync(
-        new URL('../../../docs/site/styles/benchmarks.css', import.meta.url),
-      );
-      result[path] = await sheet('comparison', [], reader + comparison + read('comparison'));
     } else if (html.includes('class="ns-design"')) {
       const design = Deno.readTextFileSync(
         new URL('../../../docs/site/_components/design/styles.css', import.meta.url),

@@ -2,7 +2,7 @@
 import {
   recoveryStudy,
   title as studyTitle,
-} from '../../../docs/site/comparisons/enterprise-recovery.page.ts';
+} from '../../../docs/presentation/data/recovery-study.ts';
 
 const [out, benchmark] = Deno.args;
 if (!out) throw Error('Supply an output HTML path');
@@ -42,10 +42,10 @@ await Deno.writeTextFile(out, html);
 if (benchmark) {
   const fonts = style('brand/style.css').match(/@font-face\s*\{[^}]+\}/g)?.join('\n') ?? '';
   const snapshot = JSON.stringify({
-    ...JSON.parse(read('../site/comparisons/_pg18.json')),
+    ...JSON.parse(read('data/pg18.json')),
     study: { title: studyTitle, content: recoveryStudy() },
   }).replaceAll('<', '\\u003c');
-  const script = read('../site/assets/docs/pg18.js').replace(/<\/script/gi, '<\\/script');
+  const script = read('brand/pg18.js').replace(/<\/script/gi, '<\\/script');
   await Deno.writeTextFile(
     benchmark,
     `<!doctype html>
@@ -53,7 +53,7 @@ if (benchmark) {
 <title>NetScript benchmarks</title>
 <style>
 ${fonts}
-${style('../site/assets/docs/pg18.css')}
+${style('brand/pg18.css')}
 ${style('brand/benchmark.css')}
 body{margin:0}#ns-matrix{margin:0;padding:16px}
 </style>

@@ -304,7 +304,7 @@
   height: 416px;
   margin-top: 68px;
 }
-:is(.gains, .endnames, .web) button {
+:is(.gains, .endnames) button {
   border: 0;
   padding: 0;
   background: none;
@@ -312,7 +312,7 @@
   text-align: left;
   cursor: pointer;
 }
-:is(.gains, .endnames, .web) button:is(:hover, [data-tone="1"], [data-tone="3"]) {
+:is(.gains, .endnames) button:is(:hover, [data-tone="1"], [data-tone="3"]) {
   color: var(--ink);
 }
 .gains {
@@ -331,97 +331,6 @@
   display: block;
   color: var(--ink);
   font-size: 18px;
-}
-
-/* Pages: a column, squares of one kilobyte, a line. */
-.web button {
-  position: relative;
-  display: flex;
-  align-items: start;
-  justify-content: space-between;
-  width: 100%;
-  margin: 18px 0;
-}
-.web i {
-  position: absolute;
-  bottom: -7px;
-  left: 0;
-  width: var(--size);
-  height: 5px;
-  background: var(--tone);
-}
-.web0 {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 6px;
-}
-.web .web0,
-.web0 button {
-  align-items: center;
-}
-.web0 button {
-  flex-direction: column;
-  justify-content: end;
-  gap: 4px;
-  height: 200px;
-  font-size: 14px;
-}
-.web0 span {
-  order: 1;
-}
-.web0 i {
-  position: static;
-  order: -1;
-  width: 100%;
-  height: calc(var(--size) * .72);
-}
-.web1 button {
-  display: grid;
-  grid-template-columns: 1fr auto;
-}
-.web1 .squares {
-  grid-area: 2 / 1 / auto / -1;
-  display: grid;
-  grid-template-columns: repeat(30, 1fr);
-  gap: 2px;
-  margin-top: 4px;
-}
-.web1 .squares i {
-  position: static;
-  width: 100%;
-  height: auto;
-  aspect-ratio: 1;
-}
-[data-part=meter] {
-  position: relative;
-  width: min(100%, 260px);
-  margin: 34px auto;
-  aspect-ratio: 2;
-  overflow: hidden;
-}
-[data-part=meter] [data-part=reach] {
-  position: absolute;
-  inset: 0 0 -100%;
-  background: conic-gradient(from -90deg, var(--sig) calc(var(--q) / var(--goal) * 180deg),
-    var(--rest) 0);
-  mask: radial-gradient(closest-side, #0000 75%, #000 76% 99%, #0000), repeating-conic-gradient(#000
-    0 3deg, #0000 3deg 5deg);
-  mask-composite: intersect;
-}
-[data-part=meter]::before {
-  content: attr(aria-valuenow);
-  position: absolute;
-  inset: auto 0 0;
-  font-weight: 500;
-  font-size: 50px;
-  line-height: 1;
-  text-align: center;
-}
-.dial-label {
-  display: flex;
-  justify-content: space-between;
-  margin-top: -24px;
-  color: var(--subtle);
 }
 
 /* One app on five runtimes. */

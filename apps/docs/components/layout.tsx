@@ -8,7 +8,7 @@ import { Contents } from './contents.tsx';
 import { Footer } from './footer.tsx';
 import { Header } from './header.tsx';
 import { DOCS_ICONS } from './icons.ts';
-import { isWide, sectionsOf } from './page.ts';
+import { sectionsOf } from './page.ts';
 import { Sections } from './sections.tsx';
 
 /** Brings the current page into the view of a long list before the first paint. */
@@ -26,7 +26,6 @@ export function Layout(
 ): VNode {
   const url = (to: string) => resolveDocsUrl(site.baseUrl, to);
   const lane = page && site.navigation.navLanes.find(({ id }) => id === page.lane);
-  const wide = isWide(page);
   const rootOnly = !page;
   const hasSections = sectionsOf(page).length > 0;
   // The page itself has its name in the title below, so the visible line shows only the way to it,
@@ -45,8 +44,8 @@ export function Layout(
     <IconProvider iconSet={DOCS_ICONS}>
       <a href='#main-content' class='docs-skip'>Skip to content</a>
       <Header {...{ site, lane, path, rootOnly, hasSections, url }} />
-      <div class={wide ? 'docs-wrap docs-page docs-page--wide' : 'docs-wrap docs-page'}>
-        {!wide && (
+      <div class={rootOnly ? 'docs-wrap docs-page docs-page--wide' : 'docs-wrap docs-page'}>
+        {!rootOnly && (
           <>
             <aside class='docs-nav'>
               <nav aria-label={lane!.label + ' navigation'}>
@@ -75,7 +74,7 @@ export function Layout(
             </div>
           )}
           <div class='docs-trail'>
-            {!wide && (
+            {!rootOnly && (
               <nav class='docs-breadcrumb' aria-label='Breadcrumb'>
                 {home && <span class='docs-sr'>{home.label}</span>}
                 {trail.map(({ href, label }) =>
@@ -86,19 +85,13 @@ export function Layout(
                 {here && <span class='docs-sr' aria-current='page'>{here.label}</span>}
               </nav>
             )}
-            {wide && page && (
-              <nav aria-label='Breadcrumb' hidden>
-                {page.breadcrumbs.map(({ label }) => <span key={label}>{label}</span>)}
-              </nav>
-            )}
             <ReleaseNote site={site} rootOnly={rootOnly} />
             <Channels site={site} rootOnly={rootOnly} place='page' />
           </div>
           {children}
-          {wide && sections}
           <Footer url={url} />
         </main>
-        {!wide && sections}
+        {!rootOnly && sections}
       </div>
     </IconProvider>
   );

@@ -10,8 +10,11 @@
  *   deno run --allow-read .llm/tools/docs/check-internal-links.ts [site-root]
  *   deno run --allow-read .llm/tools/docs/check-internal-links.ts --help
  *
- * site-root defaults to `docs/site/_site`.
+ * site-root defaults to `docs/site/_site`. `--app-routes` lets links to the pages that only the docs
+ * app builds pass. Use it for a site of the compiler.
  */
+
+import { APP_ROUTES } from '../../../tools/docs-site/app-routes.ts';
 
 const htmlHrefPattern = /\bhref\s*=\s*["']([^"']+)["']/gi;
 const skippedSchemes = [
@@ -39,8 +42,9 @@ function printHelp(): void {
       '  deno run --allow-read .llm/tools/docs/check-internal-links.ts [site-root]',
       '',
       'Arguments:',
-      '  site-root   built-site directory to scan (default: docs/site/_site)',
-      '  --help, -h  show this help',
+      '  site-root     built-site directory to scan (default: docs/site/_site)',
+      '  --app-routes  let links to pages that only the docs app builds pass',
+      '  --help, -h    show this help',
       '',
       'Exit codes: 0 = all internal links resolve · 1 = one or more unresolved.',
     ].join('\n'),
@@ -50,6 +54,7 @@ function printHelp(): void {
 export async function checkInternalLinks(
   rootArg: string = 'docs/site/_site',
   basePathOverride?: string,
+  appRoutes: readonly string[] = [],
 ): Promise<CheckInternalLinksResult> {
   const siteRoot = await absolutePath(rootArg);
   const siteRootPrefix = siteRoot.endsWith('/') ? siteRoot : `${siteRoot}/`;
@@ -118,6 +123,7 @@ export async function checkInternalLinks(
       }
 
       const { filePath, directoryPath, targetSitePath, fragment } = resolved;
+      if (appRoutes.includes(targetSitePath)) continue;
 
       const pageExists = hasExtension(targetSitePath)
         ? (emittedFiles.has(filePath) || emittedFiles.has(targetSitePath))
@@ -163,6 +169,7 @@ if (import.meta.main) {
 
   let rootArg = 'docs/site/_site';
   let basePathOverride: string | undefined;
+  let appRoutes: readonly string[] = [];
   for (let i = 0; i < Deno.args.length; i++) {
     const arg = Deno.args[i];
     if (arg === '--base-path') {
@@ -170,11 +177,13 @@ if (import.meta.main) {
       if (!basePathOverride) {
         throw new Error('Missing value for --base-path');
       }
+    } else if (arg === '--app-routes') {
+      appRoutes = APP_ROUTES;
     } else if (!arg.startsWith('-')) {
       rootArg = arg;
     }
   }
-  const result = await checkInternalLinks(rootArg, basePathOverride);
+  const result = await checkInternalLinks(rootArg, basePathOverride, appRoutes);
 
   if (result.unresolved.size > 0) {
     console.error('Unresolved internal links:');
