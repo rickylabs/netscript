@@ -1,0 +1,274 @@
+/* What a visitor takes home. */
+
+.take {
+  display: grid;
+  grid-template-columns: 366px minmax(0, 1fr);
+  gap: 0 24px;
+  padding: 16px 0 72px;
+}
+.kept {
+  white-space: nowrap;
+}
+
+.take__words {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  grid-area: 1 / 1 / 3 / 2;
+  align-content: start;
+  gap: 0 18px;
+  padding: 3px 0 0 var(--depth);
+}
+
+.take__words button {
+  height: 44px;
+  color: var(--subtle);
+  font-weight: 500;
+  font-size: 16px;
+  letter-spacing: -.012em;
+  white-space: nowrap;
+  transition: color .2s;
+}
+
+.take__words [aria-pressed='true'] {
+  color: var(--ink);
+}
+.take__use,
+.take__share {
+  grid-column: 2;
+}
+
+.take__field {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 52px;
+  border-radius: 26px;
+  padding: 4px 4px 4px 24px;
+  background: var(--well);
+}
+
+.take__field .btn {
+  gap: 9px;
+  flex: none;
+}
+
+.take__field code {
+  min-width: 0;
+  max-height: 56px;
+  overflow: auto;
+  border-radius: 2px;
+  padding: 7px 0;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 21px;
+  overflow-wrap: anywhere;
+  scrollbar-width: thin;
+}
+
+.take__field code[data-more]:not(:focus) {
+  mask-image: linear-gradient(#000 55%, transparent);
+}
+/* Pressed, the command opens as a whole. */
+.take__field code:focus {
+  max-height: none;
+}
+.take__field[data-block] {
+  align-items: flex-end;
+}
+
+.take__field[data-block] code {
+  max-height: none;
+  padding: 14px 0;
+  color: inherit;
+  line-height: 23px;
+  white-space: pre-wrap;
+  mask-image: none;
+}
+
+.take mark {
+  background: none;
+  color: var(--ink);
+  font-weight: 500;
+  animation: wrote .5s var(--curve);
+}
+@keyframes wrote {
+  from {
+    background: var(--track);
+  }
+}
+.take__more {
+  max-width: 880px;
+  padding: 26px 0 0 24px;
+}
+.take__more > p:first-child {
+  max-width: 38em;
+  font-size: 19px;
+  line-height: 29px;
+  letter-spacing: -.01em;
+  text-wrap: pretty;
+}
+/* A name stays on one line. */
+.take__more p code {
+  white-space: nowrap;
+}
+.take__more > dl {
+  margin-top: 18px;
+}
+.take dl div {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+  gap: 4px 24px;
+  padding: 9px 0;
+}
+.take dt {
+  overflow-wrap: anywhere;
+}
+.take dd,
+.more p,
+.take__read {
+  color: var(--muted);
+}
+.more {
+  margin-top: 10px;
+}
+
+.more summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: max-content;
+  max-width: 100%;
+  min-height: 44px;
+  font-weight: 500;
+  list-style: none;
+  cursor: pointer;
+}
+
+.more summary::-webkit-details-marker {
+  display: none;
+}
+.more summary svg {
+  color: var(--subtle);
+  transition: transform .2s var(--curve);
+}
+.more[open] summary svg {
+  transform: rotate(180deg);
+}
+.more > div {
+  padding: 0 0 10px;
+}
+
+.take__block {
+  display: block;
+  overflow: auto;
+  margin: 0 0 10px;
+  border-radius: 22px;
+  padding: 16px 22px;
+  background: var(--well);
+  font-size: 14px;
+  line-height: 23px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.ids {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+}
+.take__read {
+  margin-top: 18px;
+}
+.take__buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 22px;
+}
+.take__share {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 24px 0 0 24px;
+}
+
+@media (hover: hover) {
+  .take__words button:hover {
+    color: var(--ink);
+  }
+}
+
+@media (pointer: coarse) and (width >= 980px) {
+  .take__words button {
+    min-width: 44px;
+  }
+}
+
+@media (width < 1320px) {
+  .take {
+    grid-template-columns: 344px minmax(0, 1fr);
+    gap: 0 12px;
+  }
+  .take__words {
+    gap: 0 13px;
+  }
+  .take__words button {
+    font-size: 15.5px;
+  }
+}
+
+@media (width < 980px) {
+  .take {
+    display: block;
+    padding: 34px 16px 40px;
+  }
+  .take__words {
+    justify-content: space-between;
+    gap: 0 5vw;
+    margin-bottom: 12px;
+    padding: 0;
+  }
+  .take__words button {
+    min-width: 44px;
+    height: 48px;
+    font-size: clamp(14.5px, 4.1vw, 18px);
+  }
+  .take__field,
+  .take__field[data-block] {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+    padding: 12px 8px 8px 20px;
+  }
+  .take__field code,
+  .take__field[data-block] code {
+    max-height: none;
+    padding: 6px 8px 8px 0;
+    line-height: 23px;
+    mask-image: none;
+  }
+  .take__field[data-block] code {
+    max-height: 420px;
+  }
+  .take__field .btn {
+    margin-left: -12px;
+  }
+  .take__more {
+    padding: 24px 0 0;
+  }
+  .take__more > p:first-child {
+    font-size: 18px;
+    line-height: 27px;
+  }
+  .take dl div {
+    grid-template-columns: 1fr;
+  }
+  .take__share {
+    padding-left: 0;
+  }
+  :is(.take__buttons, .take__share) .btn {
+    flex: 1;
+  }
+}

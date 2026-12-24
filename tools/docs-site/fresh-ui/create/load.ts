@@ -1,7 +1,7 @@
 /** Files that load when somebody needs them. A server sometimes refuses one, so each asks twice. */
 import { twice } from '../../../../apps/docs/landing/client/files.ts';
 import { loadStylesheet } from '../preview-stylesheet.ts';
-import { PAGE, type SettingFacts } from './facts.ts';
+import { FRONT_FONTS, PAGE, type SettingFacts } from './facts.ts';
 
 export interface Lazy<Module> {
   /** The module, once it is there. */
@@ -66,5 +66,6 @@ export const reveal: Lazy<typeof import('../../../../apps/docs/landing/client/re
 /** The name of every font, drawn in that font. */
 export const fontNames = (): Promise<void> => loadStylesheet('../fonts/catalog/names.css');
 /** The name of one font. Without it, the letters have the font of the page. */
-export const fontName = (id: string): Promise<void> =>
-  loadStylesheet(`create/names/${id}.css`).catch(() => {});
+export const fontName = async (id: string): Promise<void> => {
+  if (!FRONT_FONTS.includes(id)) await loadStylesheet(`create/names/${id}.css`).catch(() => {});
+};

@@ -42,6 +42,9 @@ export async function inputHash(): Promise<string> {
     'docs/site/deno.json',
     'docs/site/design-system/components.page.ts',
     'docs/site/_plugins/escape-html.ts',
+    'docs/site/assets/fonts/catalog/names.css',
+    'apps/docs/client/theme.ts',
+    'apps/docs/components/logo.tsx',
     'packages/fresh-ui/registry.json',
     'packages/fresh-ui/src/tokens/domain/token-presets.ts',
     'packages/fresh-ui/src/registry/style-sheets.ts',
@@ -55,6 +58,9 @@ export async function inputHash(): Promise<string> {
       'packages/fresh-ui/src/contracts',
       'packages/fresh-ui/src/tokens/theme',
       'tools/docs-site/fresh-ui',
+      // The theme builder has the look and the motion of the landing page.
+      'apps/docs/landing/client',
+      'apps/docs/landing/styles',
     ]
   ) {
     for await (const file of sourceFiles(join(ROOT, root))) {
@@ -531,6 +537,19 @@ await start(Object.hasOwn(screens, name) ? screens : (await import('./components
   ]);
   await run([
     'run',
+    '--config',
+    config,
+    '--import-map',
+    config,
+    '--allow-env',
+    '--allow-read',
+    `--allow-write=${OUTPUT}`,
+    fromFileUrl(new URL('./create/render.tsx', import.meta.url)),
+    join(OUTPUT, 'catalog.json'),
+    join(OUTPUT, 'create'),
+  ]);
+  await run([
+    'run',
     '--allow-read',
     '--allow-write',
     '--allow-run',
@@ -541,17 +560,23 @@ await start(Object.hasOwn(screens, name) ? screens : (await import('./components
     fromFileUrl(new URL('./preview.tsx', import.meta.url)),
     '--file',
     fromFileUrl(new URL('./finished-screen.tsx', import.meta.url)),
+    '--file',
+    fromFileUrl(new URL('./create/render.tsx', import.meta.url)),
+    '--file',
+    fromFileUrl(new URL('./create/client.tsx', import.meta.url)),
     '--deno-arg',
     `--config=${config}`,
     '--deno-arg',
     `--import-map=${config}`,
   ]);
-  const pages = ['builder.ts', 'reference.ts'];
-  for (const page of pages) {
+  const pages = [];
+  for (const [name, source] of [['create', 'create/client.tsx'], ['reference', 'reference.ts']]) {
+    const page = join(OUTPUT, `${name}.ts`);
     await Deno.writeTextFile(
-      join(OUTPUT, page),
-      `import ${JSON.stringify(new URL(page, import.meta.url).href)};`,
+      page,
+      `import ${JSON.stringify(new URL(source, import.meta.url).href)};`,
     );
+    pages.push(page);
   }
   // A fresh output directory prevents retired chunk files from entering the published inventory.
   const bundleDir = await Deno.makeTempDir({ prefix: 'fresh-ui-docs-' });
@@ -569,7 +594,7 @@ await start(Object.hasOwn(screens, name) ? screens : (await import('./components
       '--outdir',
       bundleDir,
       join(OUTPUT, 'preview.tsx'),
-      ...pages.map((page) => join(OUTPUT, page)),
+      ...pages,
     ]);
     const files: string[] = [];
     await Deno.mkdir(join(OUTPUT, 'js'), { recursive: true });

@@ -1,7 +1,5 @@
 /** The site build reads the facts of the page from the catalog. It needs Color.js, so no browser file imports it. */
-import {
-  FONT_CATALOG,
-} from '../../../../packages/fresh-ui/src/tokens/theme/font-catalog.ts';
+import { FONT_CATALOG } from '../../../../packages/fresh-ui/src/tokens/theme/font-catalog.ts';
 import { hexOf } from '../../../../packages/fresh-ui/src/tokens/theme/color-math.ts';
 import { parseBrandColor } from '../../../../packages/fresh-ui/src/tokens/theme/brand-inputs.ts';
 import { type ComponentCatalog, PRESET_GROUPS } from '../catalog.ts';

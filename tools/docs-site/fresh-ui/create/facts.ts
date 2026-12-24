@@ -7,7 +7,7 @@
  * @module
  */
 import type { PresetGroup, ShapeSamples, SurfaceSamples } from '../catalog.ts';
-import type { FontSettings } from '../font-choices.ts';
+import { FONT_PAIRS, type FontSettings } from '../font-choices.ts';
 import type { ShapeSettings } from '../shape-choices.ts';
 import type { ThemeSettings } from '../../../../packages/fresh-ui/src/tokens/theme/theme-code.ts';
 
@@ -61,6 +61,14 @@ export interface SettingFacts {
 
 /** The front has room for these pairs of fonts. Each number is a place in the list of pairs. */
 export const FRONT_PAIRS: readonly number[] = [2, 0, 8, 10];
+/** The names of these fonts are in one file, because the first screen shows them. */
+export const FRONT_FONTS: readonly string[] = [
+  'host-grotesk',
+  ...FRONT_PAIRS.map((index) => FONT_PAIRS[index].heading!),
+];
+
+/** Starts the CLI. The page of a preview release adds its version. */
+export const CLI = 'deno run -A jsr:@netscript/cli';
 
 /** The parts of the page that both sides know by name: the site build writes them, the script reads them. */
 export const PAGE = {

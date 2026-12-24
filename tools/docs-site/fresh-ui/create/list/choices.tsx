@@ -163,9 +163,12 @@ function MainColor(): VNode {
       )}
       {errorWarning && (
         <p class='note'>
-          {errorWarning}{' '}
-          {suggestedErrors && (
-            <button type='button' class='text' onClick={() => pick('errors', suggestedErrors)}>
+          {errorWarning} {suggestedErrors && (
+            <button
+              type='button'
+              class='text'
+              onClick={() => pick('errors', suggestedErrors)}
+            >
               Use {suggestedErrors} for errors
             </button>
           )}
@@ -335,7 +338,11 @@ function Contrast(): VNode {
             ))}
           </ul>
           {!showsAll && pairs.length > FEW_PAIRS && (
-            <button type='button' class='text' onClick={() => showAll(true)}>
+            <button
+              type='button'
+              class='text'
+              onClick={() => showAll(true)}
+            >
               Show all {pairs.length}
             </button>
           )}
@@ -429,7 +436,9 @@ function Control({ name, label }: { name: string; label: string }): VNode | null
           value={own(name) ?? ''}
           columns={4}
           draw={(id) => {
-            const color = id ? colors.errors[THEME_ERROR_PALETTES.findIndex((e) => e === id)] : colors.error;
+            const color = id
+              ? colors.errors[THEME_ERROR_PALETTES.findIndex((e) => e === id)]
+              : colors.error;
             return <span class='dot' style={{ background: color }} />;
           }}
         />

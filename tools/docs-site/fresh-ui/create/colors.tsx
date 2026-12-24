@@ -39,7 +39,12 @@ export function MainColors({ name, all = false }: { name: string; all?: boolean 
   const host = useMark(lineBelow(18), `${look().theme} ${mine}`);
   const colors = shownChoices(mine, all);
   return (
-    <div class={all ? 'drops drops--all' : 'drops'} ref={host} role='radiogroup' aria-label='Main color'>
+    <div
+      class={all ? 'drops drops--all' : 'drops'}
+      ref={host}
+      role='radiogroup'
+      aria-label='Main color'
+    >
       <label title='The color of the theme'>
         <input
           type='radio'

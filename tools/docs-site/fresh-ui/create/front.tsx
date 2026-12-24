@@ -22,7 +22,7 @@ import {
 import { InBothSchemes, MainColors } from './colors.tsx';
 import { capital, Slide, useMark } from './figures.tsx';
 import { FRONT_PAIRS } from './facts.ts';
-import { type GroupName, GROUPS, groupOf } from './groups.ts';
+import { type GroupName, groupOf, GROUPS } from './groups.ts';
 import { Icon, Lock } from './icons.tsx';
 import { fontName, list, wall } from './load.ts';
 import {
@@ -69,7 +69,8 @@ function fitFonts(name: HTMLElement, heading: string, body: string): void {
 }
 
 /** Shuffle keeps this value. */
-const Kept = ({ name }: { name: PartName }): VNode | null => state.locks.has(name) ? <Lock on /> : null;
+const Kept = ({ name }: { name: PartName }): VNode | null =>
+  state.locks.has(name) ? <Lock on /> : null;
 
 interface LabelProps {
   readonly title: string;
@@ -148,7 +149,7 @@ function ThemeName(): VNode {
         onClick={() => void openWall()}
       >
         <span key={name}>
-          {isStudio && <span class='name__group'>Studio{' '}</span>}
+          {isStudio && <span class='name__group'>Studio</span>}
           {isStudio ? name.slice('Studio '.length) : name}
         </span>
         <Icon name='down' size={24} />
@@ -163,7 +164,9 @@ function ColorChoice(): VNode {
   return (
     <div class='choice choice--color'>
       <Label title='Color' group='color' row='primary' kept='primary'>
-        <b>{mine ? nameOfColor(mine) ?? mine : <InBothSchemes light={light[1]} dark={dark[1]} />}</b>
+        <b>
+          {mine ? nameOfColor(mine) ?? mine : <InBothSchemes light={light[1]} dark={dark[1]} />}
+        </b>
       </Label>
       <MainColors name='front-primary' />
     </div>
@@ -281,7 +284,8 @@ export function ViewTools(): VNode {
         aria-pressed={isDark}
         aria-label='App in dark'
         title='App in light or dark (D)'
-        onClick={({ currentTarget }) => setAppScheme(isDark ? 'light' : 'dark', middleOf(currentTarget))}
+        onClick={({ currentTarget }) =>
+          setAppScheme(isDark ? 'light' : 'dark', middleOf(currentTarget))}
       >
         <Icon name='half' />
       </button>

@@ -145,8 +145,7 @@ onScheme((dark) => {
 hydrate(<Page address={frame.getAttribute('src') ?? APP} onDraw={afterDraw} />, mount);
 connectFrame(frame, {
   ready: () => {},
-  failed: () =>
-    tellFailure('A part of the app did not load.', () => void refresh()),
+  failed: () => tellFailure('A part of the app did not load.', () => void refresh()),
   editor: onEditor,
 });
 addEventListener('keydown', onKeyDown);

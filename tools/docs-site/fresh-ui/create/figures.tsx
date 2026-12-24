@@ -13,9 +13,9 @@ export const capital = (text: string): string => text[0].toUpperCase() + text.sl
 export function useMark(
   options: ChoiceMarkOptions,
   key: unknown,
-): RefObject<HTMLDivElement> {
+): RefObject<HTMLDivElement | null> {
   const host = useRef<HTMLDivElement>(null);
-  const mark = useRef<ChoiceMark>();
+  const mark = useRef<ChoiceMark | undefined>(undefined);
   useEffect(() => {
     if (mark.current) mark.current.place();
     else if (host.current) mark.current = choiceMark(host.current, options);

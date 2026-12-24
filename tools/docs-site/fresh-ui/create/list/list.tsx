@@ -3,15 +3,7 @@ import type { VNode } from 'preact';
 import { Fragment } from 'preact';
 import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
 import { underWords } from '../../../../../apps/docs/landing/client/choice-mark.ts';
-import {
-  closeList,
-  editInApp,
-  pick,
-  reset,
-  takeFonts,
-  toggleLock,
-  travel,
-} from '../actions.ts';
+import { closeList, editInApp, pick, reset, takeFonts, toggleLock, travel } from '../actions.ts';
 import { tellEditor } from '../app/frame.ts';
 import { capital, useMark } from '../figures.tsx';
 import { GroupButtons, ViewTools } from '../front.tsx';

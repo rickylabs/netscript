@@ -17,6 +17,9 @@ import share from '../../../packages/charts/src/styles/share.sheet.ts';
 import spread from '../../../packages/charts/src/styles/spread.sheet.ts';
 import trend from '../../../packages/charts/src/styles/trend.sheet.ts';
 import type { ComponentCatalog } from './catalog.ts';
+import { PAGE } from './create/facts.ts';
+import { CREATE_OUTPUT } from './create/page.ts';
+import { createStyles } from './create/styles.ts';
 import {
   DEFAULT_ICON_LIBRARY,
   DEFAULT_PRESET,
@@ -145,6 +148,13 @@ export async function* previewAssets(
       ['tools/docs-site/fresh-ui/' + source],
     );
   }
+  for await (const { path, content, sources } of createStyles()) {
+    yield await css(path, content, sources);
+  }
+  yield {
+    url: PREVIEW_ROOT + PAGE.settings,
+    content: await Deno.readTextFile(new URL('settings.json', CREATE_OUTPUT)),
+  };
   for (const preset of catalog.presets) {
     const source = 'packages/fresh-ui/registry/theme/presets/' + preset.id + '.css';
     const content = await Deno.readTextFile(new URL('../../../' + source, import.meta.url));

@@ -53,17 +53,26 @@ const withOptions = (text: string): ComponentChildren =>
     index % 2 ? <span key={index} class='kept'>{part}</span> : part
   );
 
-/** A code breaks after a dot, and never inside of a setting. */
-const CodeOfTheme = ({ code }: { code: string }): VNode => (
-  <mark key={code}>
-    {code.split(/(?<=\.)/).map((part) => (
-      <Fragment key={part}>
-        <span class='kept'>{part}</span>
-        <wbr />
-      </Fragment>
-    ))}
-  </mark>
-);
+/** A code breaks after a dot, and never inside of a setting. Its start stays beside `--preset`. */
+function CodeOfTheme({ code, option }: { code: string; option: string }): VNode {
+  const [theme, ...settings] = code.split(/(?<=\.)/);
+  return (
+    <>
+      <span class='kept'>
+        {option}
+        <mark key={theme}>{theme}</mark>
+      </span>
+      <mark key={code}>
+        {settings.map((part) => (
+          <Fragment key={part}>
+            <wbr />
+            <span class='kept'>{part}</span>
+          </Fragment>
+        ))}
+      </mark>
+    </>
+  );
+}
 
 function CommandText({ text, code, isShown }: {
   text: string;
@@ -76,13 +85,14 @@ function CommandText({ text, code, isShown }: {
     const { scrollHeight, clientHeight } = host.current!;
     host.current!.toggleAttribute('data-more', scrollHeight > clientHeight + 4);
   }, [text, isShown]);
-  const [before, after] = text.split(code);
+  const [start, after] = text.split(code);
+  const [before, option = ''] = start.split(/(--preset )$/);
   return (
     <code tabIndex={0} ref={host}>
       {after === undefined ? text : (
         <>
           {withOptions(before)}
-          <CodeOfTheme code={code} />
+          <CodeOfTheme code={code} option={option} />
           {withOptions(after)}
         </>
       )}
@@ -125,8 +135,7 @@ const ReadCode = (): VNode => (
 const NewApp = (): VNode => (
   <>
     <p>
-      You need Deno. The command creates <code>my-app</code>{' '}
-      from the shop starter, with this theme.
+      You need Deno. The command creates <code>my-app</code> from the shop starter, with this theme.
     </p>
     <Facts
       rows={[

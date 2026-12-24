@@ -3,7 +3,18 @@ import { DEFAULT_ICON_LIBRARY } from '../catalog.ts';
 import type { ThemeSettings } from '../../../../packages/fresh-ui/src/tokens/theme/theme-code.ts';
 import { showInApp } from './app/frame.ts';
 import { codec, engine } from './load.ts';
-import { appScheme, facts, iconsNow, look, type Look, type Settled, show, state, styleOf, theme } from './state.ts';
+import {
+  appScheme,
+  facts,
+  iconsNow,
+  type Look,
+  look,
+  type Settled,
+  show,
+  state,
+  styleOf,
+  theme,
+} from './state.ts';
 
 /** A place in the window of the page. */
 export type Point = readonly [x: number, y: number];

@@ -36,8 +36,7 @@ let greet = (): void => {};
 /** Commands for the editor wait until its file is there. */
 const editor = new Promise<void>((resolve) => greet = resolve);
 
-const post = (message: object): void =>
-  frame.contentWindow?.postMessage(message, location.origin);
+const post = (message: object): void => frame.contentWindow?.postMessage(message, location.origin);
 
 export function connectFrame(element: HTMLIFrameElement, events: FrameEvents): void {
   frame = element;
