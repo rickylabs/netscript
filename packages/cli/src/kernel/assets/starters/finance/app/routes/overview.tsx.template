@@ -9,7 +9,7 @@ import { hasPermission } from '@app/lib/account.ts';
 import { read } from '@app/lib/calls.ts';
 import { changeOf } from '@app/lib/figures.ts';
 import { financeClient } from '@app/lib/finance.ts';
-import { dateText, localeOf, rangeText, shortTimeText } from '@app/lib/format.ts';
+import { localeOf, rangeText, shortTimeText } from '@app/lib/format.ts';
 import { formatMoney } from '@app/lib/money-format.ts';
 import { appRoutes } from '@app/router.ts';
 import { definePage } from '@app/utils.ts';
