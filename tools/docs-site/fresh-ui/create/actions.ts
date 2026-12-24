@@ -1,0 +1,308 @@
+/** What a visitor can do on the page. Each action changes the state and draws it again. */
+import { bottomOfApp, focusApp, tellEditor } from './app/frame.ts';
+import type { PressedKey } from './app/messages.ts';
+import type { Scheme } from './facts.ts';
+import type { GroupName } from './groups.ts';
+import { type Lazy, list, shuffler, wall } from './load.ts';
+import { type Point, readLook, refresh } from './look.ts';
+import {
+  act,
+  appScheme,
+  facts,
+  type FontSettings,
+  look,
+  type PartName,
+  type SettingName,
+  show,
+  shown,
+  state,
+  theme,
+} from './state.ts';
+
+/** Below this width the list grows out of the front, over the lower part of the app. */
+const PHONE = '(max-width: 979px)';
+export const onPhone = (): boolean => matchMedia(PHONE).matches;
+const isCalm = (): boolean => matchMedia('(prefers-reduced-motion: reduce)').matches;
+/** The page moves to a place, or stands there at once. */
+export const travel = (): ScrollBehavior => isCalm() ? 'instant' : 'smooth';
+
+const find = (selector: string): HTMLElement | null => document.querySelector(selector);
+const afterDrawing = (run: () => void): void => void requestAnimationFrame(run);
+
+/** The middle of a control. A new look opens from there. */
+export function middleOf(control: Element): Point {
+  const { left, top, width, height } = control.getBoundingClientRect();
+  return [left + width / 2, top + height / 2];
+}
+
+/** Say something to a screen reader, then draw. */
+function tell(said: string, from?: Point): void {
+  state.said = said;
+  void refresh(from);
+}
+
+/* The look. */
+
+/** Take a value. The values of one drag are one step for Undo. */
+export function pick(name: string, value: string, dragged = false): void {
+  act.set(name as SettingName, value, dragged);
+  tell('');
+}
+
+export function takeFonts(fonts: FontSettings): void {
+  act.fonts(fonts);
+  tell('');
+}
+
+export function takeTheme(id: string, from?: Point): void {
+  act.theme(id);
+  tell(`Theme: ${theme(id).label}`, from);
+}
+
+export function nextTheme(by: 1 | -1, from: Point): void {
+  const { themes } = facts;
+  const now = themes.findIndex(({ id }) => id === look().theme);
+  takeTheme(themes[(now + by + themes.length) % themes.length].id, from);
+}
+
+export async function shuffle(from?: Point): Promise<void> {
+  const before = state.history;
+  const module = await shuffler.get().catch(() => undefined);
+  if (!module) return tellFailure('Shuffle did not load.', () => void shuffle(from));
+  // A change in the meantime counts more.
+  if (state.history !== before) return;
+  const ids = facts.themes.map(({ id }) => id);
+  const next = module.shuffledLook(look(), state.locks, shown, ids);
+  if (next === look()) return tell('Everything is locked, so nothing changed.');
+  act.replace(next);
+  tell(`New combination on ${theme().label}`, from ?? bottomOfApp());
+}
+
+export function step(by: 'undo' | 'redo'): void {
+  if (act.step(by)) tell(by === 'undo' ? 'Undone' : 'Done again');
+}
+
+export function reset(): void {
+  act.reset();
+  tell('All settings are back to the theme');
+}
+
+export function toggleLock(name: string): void {
+  act.lock(name as PartName);
+  show();
+}
+
+/** Light or dark for the app alone. */
+export function setAppScheme(scheme: Scheme, from: Point = bottomOfApp()): void {
+  state.scheme = scheme;
+  tell(`App: ${scheme}`, from);
+}
+
+/** Read a code, a link, JSON or a file. The result says why it cannot be read. */
+export async function openLook(input: string | File, from?: Point): Promise<string | undefined> {
+  try {
+    const { look: next, json } = await readLook(input);
+    state.json = json;
+    act.replace(next);
+    tell(`Opened: ${theme(next.theme).label}`, from);
+  } catch (error) {
+    return (error as Error).message;
+  }
+}
+
+/* The list of settings. */
+
+/** What opened the list gets the focus back. */
+let opener: Element | null = null;
+
+/** Load a part of the page when a visitor comes near its control, so it is there with the press. */
+export const prepare = (part: Lazy<unknown>) => (): void => void part.get().catch(() => {});
+
+export async function openList(
+  { group = state.group, row, focus }: {
+    group?: GroupName;
+    row?: string;
+    /** Move the focus to the field for the search, or to the open row. */
+    focus?: 'find' | 'row';
+  } = {},
+): Promise<void> {
+  if (!state.side) {
+    opener = document.activeElement;
+    // The list stands beside the app, at the top of the page.
+    if (scrollY > 0) scrollTo({ top: 0, behavior: travel() });
+  }
+  show({ side: true, group, row, find: '' });
+  if (!list.now) {
+    if (!await list.get().catch(() => undefined)) {
+      show({ side: false });
+      return tellFailure('The settings did not load.', () => void openList({ group, row, focus }));
+    }
+    show();
+  }
+  if (onPhone()) void tellRoom();
+  const target = { find: '.list__find input', row: `[data-row="${row}"]` };
+  if (focus) afterDrawing(() => find(target[focus])?.focus({ preventScroll: onPhone() }));
+}
+
+/** On a phone the list covers the lower part of the app. */
+async function tellRoom(): Promise<void> {
+  const [app, side] = [find('.app')!, find('.side')!];
+  await tellEditor({ do: 'room', height: app.offsetHeight - side.offsetHeight });
+}
+
+export function closeList(): void {
+  show({ side: false, find: '' });
+  const stops = [opener, ...document.querySelectorAll('.all')] as (HTMLElement | null)[];
+  stops.find((stop) => stop?.isConnected && stop !== document.body && stop.offsetWidth)
+    ?.focus({ preventScroll: true });
+}
+
+/** Where the focus was before it went into the app. */
+let before: HTMLElement | null = null;
+
+/** Show the choices of a setting at a part of the app that it changes. */
+export function editInApp(setting: string): void {
+  before = document.activeElement as HTMLElement;
+  const keys = !!before?.matches(':focus-visible');
+  if (onPhone()) show({ side: false });
+  focusApp();
+  void tellEditor({ do: 'edit', setting, keys });
+}
+
+export function closedInApp(): void {
+  show({ inApp: undefined });
+  if (before?.isConnected && document.activeElement?.tagName === 'IFRAME') {
+    before.focus({ preventScroll: true });
+  }
+  before = null;
+}
+
+/* The app alone. */
+
+export function setFull(full: boolean): void {
+  show({ full, side: false });
+  if (!full) afterDrawing(() => find('[data-full-size]')?.focus());
+}
+
+/* The wall of themes. It rises out of the front, and sinks back into it. */
+
+const CURVE = 'cubic-bezier(.3,0,.1,1)';
+const HIDDEN = 'inset(100% 0 0)';
+const OPEN = 'inset(0)';
+/** The wall waits no longer than this for its first pictures. */
+const PICTURES_LIMIT_MS = 110;
+/** The app shows the theme behind the wall. After this time the wall sinks in any case. */
+const THEME_LIMIT_MS = 1200;
+const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+let wallOpener: HTMLElement | null = null;
+let place = 0;
+let isSinking = false;
+
+const move = (frames: string[], duration: number): Animation =>
+  find('.wall')!.animate({ clipPath: frames }, { duration, easing: CURVE, fill: 'forwards' });
+
+export async function openWall(text = '', problem = ''): Promise<void> {
+  wallOpener = document.activeElement as HTMLElement;
+  const module = await wall.get().catch(() => undefined);
+  if (!module) return tellFailure('The themes did not load.', () => void openWall(text, problem));
+  if (state.wall) return;
+  place = scrollY;
+  show({ wall: { text, problem }, side: false });
+  scrollTo({ top: 0, behavior: 'instant' });
+  document.documentElement.classList.add('is-wall');
+  afterDrawing(() => {
+    const current = find('.wall [aria-pressed=true]')!;
+    if (!problem && current.getBoundingClientRect().top > innerHeight - 160) {
+      current.scrollIntoView({ block: 'center' });
+    }
+    (problem ? find('.wall input')! : current).focus({ preventScroll: true });
+    if (isCalm()) return;
+    // The pictures are there before the wall moves.
+    const covered = move([HIDDEN, HIDDEN], PICTURES_LIMIT_MS * 4);
+    const pictures = [...document.querySelectorAll<HTMLImageElement>('.wall img')]
+      .filter((picture) => picture.getBoundingClientRect().top < innerHeight);
+    const decoded = Promise.all(pictures.map((picture) => picture.decode().catch(() => {})));
+    void Promise.race([decoded, wait(PICTURES_LIMIT_MS)]).then(() => {
+      covered.cancel();
+      move([HIDDEN, OPEN], 380);
+    });
+  });
+}
+
+export async function closeWall(): Promise<void> {
+  if (isSinking) return;
+  if (!isCalm()) {
+    isSinking = true;
+    await move([OPEN, HIDDEN], 320).finished.catch(() => {});
+    isSinking = false;
+  }
+  show({ wall: undefined });
+  document.documentElement.classList.remove('is-wall');
+  scrollTo({ top: place, behavior: 'instant' });
+  afterDrawing(() =>
+    (wallOpener?.isConnected ? wallOpener : find('.name'))?.focus({ preventScroll: true })
+  );
+}
+
+/** The app takes the theme behind the wall. Then the wall sinks. */
+export async function chooseTheme(id: string): Promise<void> {
+  if (isSinking) return;
+  place = 0;
+  act.theme(id);
+  state.said = `Theme: ${theme(id).label}`;
+  await Promise.all([
+    Promise.race([refresh(), wait(THEME_LIMIT_MS)]),
+    // The mark reaches the name of the theme first.
+    wait(isCalm() ? 0 : 180),
+  ]);
+  scrollTo({ top: 0, behavior: 'instant' });
+  await closeWall();
+}
+
+/** Open what a visitor has put into the field of the wall. */
+export async function openFromWall(input: string | File): Promise<string | undefined> {
+  const problem = await openLook(input);
+  if (!problem) await closeWall();
+  return problem;
+}
+
+/* The keyboard. */
+
+/** One key for one action. The app in the frame sends its keys here too. */
+export function press({ key, ctrlKey, metaKey, shiftKey }: PressedKey): void {
+  if (ctrlKey || metaKey) return step(shiftKey ? 'redo' : 'undo');
+  if (key === 'Escape') {
+    if (state.wall) return void closeWall();
+    if (state.full) return setFull(false);
+    if (state.side) closeList();
+    return;
+  }
+  if (state.wall) return;
+  switch (key.toLowerCase()) {
+    case 'r':
+      return void shuffle();
+    case 'd':
+      return setAppScheme(appScheme() === 'dark' ? 'light' : 'dark');
+    case '/':
+      return void openList({ focus: 'find' });
+  }
+}
+
+const TEXT = 'input:not([type=radio], [type=range], [type=color]), textarea, select';
+
+export function onKeyDown(event: KeyboardEvent): void {
+  const { key, ctrlKey, metaKey, altKey, target } = event;
+  if (key === 'Escape') return press(event);
+  if (altKey || (target as Element).matches(TEXT)) return;
+  if (ctrlKey || metaKey ? key.toLowerCase() !== 'z' : !/^[rd/]$/i.test(key)) return;
+  event.preventDefault();
+  press(event);
+}
+
+/* What did not work. */
+
+/** A file that a server refuses must not leave a dead control. */
+export function tellFailure(text: string, run: () => void): void {
+  show({ notice: { text, action: { label: 'Try again', run } } });
+}

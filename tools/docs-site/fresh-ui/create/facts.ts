@@ -1,0 +1,69 @@
+/**
+ * What the theme builder knows about the themes before a visitor touches it.
+ *
+ * The page carries {@linkcode PageFacts} in its HTML, so the first choices need no request. The list
+ * of settings and the editor in the app load {@linkcode SettingFacts} when somebody opens them.
+ *
+ * @module
+ */
+import type { PresetGroup, ShapeSamples, SurfaceSamples } from '../catalog.ts';
+import type { FontSettings } from '../font-choices.ts';
+import type { ShapeSettings } from '../shape-choices.ts';
+import type { ThemeSettings } from '../../../../packages/fresh-ui/src/tokens/theme/theme-code.ts';
+
+/** The two looks of every theme. */
+export type Scheme = 'light' | 'dark';
+
+/** A main color in hex, and its name in words. */
+export type NamedColor = readonly [hex: string, name: string];
+
+export interface ThemeFacts {
+  readonly id: string;
+  /** The full name, for example `Studio Utility`. */
+  readonly label: string;
+  /** The name without the group, unless another theme has the same one. */
+  readonly name: string;
+  readonly group: PresetGroup;
+  readonly code: string;
+  /** The component style that the CLI installs with it. */
+  readonly style?: string;
+  readonly color: Readonly<Record<Scheme, NamedColor>>;
+  readonly fonts: Required<FontSettings>;
+  readonly shape: Required<ShapeSettings>;
+  readonly surfaces: Required<Pick<ThemeSettings, 'gray' | 'tint' | 'ground'>>;
+  /** How many pairs of colors the site build has checked. */
+  readonly pairs: number;
+}
+
+export interface PageFacts {
+  readonly themes: readonly ThemeFacts[];
+  /** The family of each font that a setting can name. */
+  readonly fonts: Readonly<Record<string, string>>;
+  /** How a terminal starts the CLI. */
+  readonly cli: string;
+}
+
+/** Colors of a theme that the pictures in the list are drawn with. */
+export interface ThemeColors {
+  readonly bg: string;
+  readonly muted: string;
+  readonly error: string;
+  /** Orange, crimson and magenta, as this theme shows them. */
+  readonly errors: readonly string[];
+  readonly brand: string;
+}
+
+export interface SettingFacts {
+  readonly surfaces: SurfaceSamples;
+  readonly shapes: ShapeSamples;
+  readonly colors: Readonly<Record<string, Readonly<Record<Scheme, ThemeColors>>>>;
+}
+
+/** The parts of the page that both sides know by name: the site build writes them, the script reads them. */
+export const PAGE = {
+  app: 'theme-builder',
+  facts: 'theme-builder-facts',
+  /** Beside the scripts and styles of the preview. */
+  settings: 'create/settings.json',
+  pictures: '/assets/theme-builder/',
+} as const;

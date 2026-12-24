@@ -14,7 +14,7 @@ import {
 } from '../../../packages/fresh-ui/src/tokens/theme/theme-contract.ts';
 import { CHART_RULES } from '../../../packages/fresh-ui/src/tokens/theme/chart-settings.ts';
 import { ICON_LIBRARIES } from './catalog.ts';
-import { BRAND_CHOICES } from './color-choices.ts';
+import { BRAND_CHOICES } from './brand-choices.ts';
 import { FONT_PAIRS, FONT_SETTINGS, type FontSettings } from './font-choices.ts';
 import {
   changeSetting,
