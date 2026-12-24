@@ -16,6 +16,7 @@ export const firstPaint = (defaultCode: string): string =>
     const control = event.target.closest('button, input[type=radio]');
     if (!control) return;
     event.stopPropagation();
+    event.preventDefault();
     document.querySelector('[data-pressed]')?.removeAttribute('data-pressed');
     control.dataset.pressed = '';
   }, true);

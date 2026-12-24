@@ -11,11 +11,12 @@ interface CopyProps {
   readonly label: string;
   /** The name for a screen reader, where the label is too short. */
   readonly name?: string;
-  /** The strong button stands beside its text. */
   readonly strong?: boolean;
+  /** The whole text stands beside the button. */
+  readonly isShown?: boolean;
 }
 
-export function Copy({ text, label, name, strong }: CopyProps): VNode {
+export function Copy({ text, label, name, strong, isShown }: CopyProps): VNode {
   const [isDone, setDone] = useState(false);
   const timer = useRef(0);
   const copy = async (): Promise<void> => {
@@ -25,7 +26,7 @@ export function Copy({ text, label, name, strong }: CopyProps): VNode {
       return show({
         notice: {
           text: 'The browser blocked the clipboard. Select the text to copy it.',
-          copy: strong ? undefined : text(),
+          copy: isShown ? undefined : text(),
         },
       });
     }

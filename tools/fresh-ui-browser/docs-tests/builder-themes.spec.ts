@@ -242,8 +242,8 @@ test('a browser without a clipboard says so, and the message can go away', async
   const notice = page.locator('.notice');
   await expect(notice).toHaveText(/^The browser blocked the clipboard\./);
   await expect(notice).toBeInViewport({ ratio: 1 });
-  // The command stands on the page. A link does not, so the message has it.
-  await expect(notice.locator('b')).toHaveCount(0);
+  // The field shows only the first lines of a long command, so the message has all of it.
+  await expect(notice.locator('b')).toHaveText(/init .+ns2_studio-utility$/);
   await button(page, 'Copy the link to this theme').click();
   await expect(notice.locator('b')).toHaveText(/\/create\/\?preset=ns2_studio-utility$/);
   await expect(notice).toBeInViewport({ ratio: 1 });
@@ -252,6 +252,10 @@ test('a browser without a clipboard says so, and the message can go away', async
   expect(await page.evaluate(() => getSelection()!.toString())).toBe(
     await notice.locator('b').textContent(),
   );
+  // The whole prompt stands on the page.
+  await use(page, 'Coding agent').click();
+  await button(page, 'Copy the prompt').click();
+  await expect(notice.locator('b')).toHaveCount(0);
   await notice.getByRole('button', { name: 'Close the message' }).click();
   await expect(notice).toBeEmpty();
 });

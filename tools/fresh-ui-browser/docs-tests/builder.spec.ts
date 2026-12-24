@@ -429,6 +429,25 @@ test('a press while the look of a link still loads counts once', async ({ page }
   await expectCode(page, 'ns2_bloom.corners-round');
 });
 
+test('a choice while the look of a link still loads is one step', async ({ page }) => {
+  test.skip(isPhone(page), 'The front of a phone has no choices of its own.');
+  let release = () => {};
+  const held = new Promise<void>((resolve) => release = resolve);
+  await page.route(/\/js\/preset-[^/]+\.js$/, async (route) => {
+    await held;
+    await route.continue();
+  });
+  const asked = page.waitForRequest(/\/js\/preset-[^/]+\.js$/);
+  await page.goto('create/?preset=ns2_bloom.density-airy', { waitUntil: 'domcontentloaded' });
+  await asked;
+  await page.locator('label:has(> input[name=front-corners][value=sharp])').click();
+  release();
+  await expectCode(page, 'ns2_bloom.corners-sharp.density-airy');
+  await button(page, 'Undo').click();
+  await expectCode(page, 'ns2_bloom.density-airy');
+  await expect(button(page, 'Undo')).toHaveAttribute('aria-disabled', 'true');
+});
+
 test('the last of many quick choices counts', async ({ page }) => {
   await openBuilder(page);
   await openRow(page, 'corners');
@@ -610,6 +629,8 @@ test('a link whose reader does not come is not a wrong link', async ({ page }) =
   release();
   const notice = page.locator('.notice');
   await expect(notice).toHaveText(/^The look of this link did not load\./);
+  // The app does not wait for the look any more.
+  await expect(root(page)).not.toHaveAttribute('data-preview-wait');
   await expect(html).not.toHaveAttribute('data-scheme', scheme!);
   await expect(wall(page)).toBeHidden();
   await chooseTheme(page, 'Cloud');
@@ -646,12 +667,38 @@ test('a press before a link with a mistake opens changes nothing behind the wall
   });
   await page.goto('create/?preset=ns2_nothing', { waitUntil: 'domcontentloaded' });
   await button(page, 'Existing app').click();
+  // The last press counts, so this one has the wall in front of it too.
+  if (!isPhone(page)) {
+    await page.locator('label:has(> input[name=front-corners][value=round])').click();
+  }
   release();
   await expect(wall(page)).toBeVisible();
   await expect(page.locator('html')).toHaveAttribute('data-builder-ready', 'true');
   await page.keyboard.press('Escape');
   await expect(wall(page)).toBeHidden();
   await expect(button(page, 'New app')).toHaveAttribute('aria-pressed', 'true');
+  await expectCode(page, 'ns2_studio-utility');
+  await expect(root(page)).not.toHaveAttribute('data-preview-wait');
+});
+
+test('a message covers no choice', async ({ page }) => {
+  await refuse(page, /\/js\/preset-[^/]+\.js$/, 99);
+  await openBuilder(page, '?preset=ns2_bloom.corners-round');
+  await expect(page.locator('.notice')).toHaveText(/^The look of this link did not load\./);
+  const boxOf = async (part: Locator) => (await part.boundingBox())!;
+  const isFree = async (part: Locator) => {
+    const one = await boxOf(page.locator('.notice__in'));
+    const other = await boxOf(part);
+    return one.x + one.width <= other.x || other.x + other.width <= one.x ||
+      one.y + one.height <= other.y || other.y + other.height <= one.y;
+  };
+  await openGroup(page, 'color');
+  await expect.poll(() => isFree(page.locator('.side'))).toBe(true);
+  await button(page, 'Lock theme').click();
+  if (!isPhone(page)) return;
+  await openRow(page, 'buttons');
+  await expect.poll(() => isFree(choices(page))).toBe(true);
+  await expect(page.locator('.notice')).toBeInViewport({ ratio: 1 });
 });
 
 test('a file that does not come at all says so, and can be asked again', async ({ page }) => {

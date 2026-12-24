@@ -113,6 +113,8 @@ function onEditor(message: FromEditor): void {
 async function openAddress(text = linkedLook()): Promise<void> {
   // Later on, somebody can have changed something, and Undo brings it back.
   const problem = text ? await openLook(text, !root.dataset.builderReady) : undefined;
+  // The app has waited for this look too.
+  if (problem) void refresh();
   if (problem instanceof NotLoaded) {
     const again = (): void => void openAddress(text);
     show({ unopened: failure('The look of this link did not load.', again) });
@@ -125,10 +127,7 @@ function repeatPress(): void {
   const control = document.querySelector<HTMLElement>('[data-pressed]');
   control?.removeAttribute('data-pressed');
   // A link with a mistake has opened the wall. Nothing changes behind it.
-  if (!control || (state.wall && mount.contains(control))) return;
-  if (control instanceof HTMLInputElement) {
-    control.dispatchEvent(new Event('change', { bubbles: true }));
-  } else control.click();
+  if (!state.wall || !mount.contains(control)) control?.click();
 }
 
 const mount = byId(PAGE.app);
