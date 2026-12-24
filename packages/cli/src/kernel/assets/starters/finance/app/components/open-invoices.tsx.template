@@ -56,7 +56,7 @@ export function OpenInvoices(
           href={(row) => appRoutes.invoice.href({ path: { invoice: String(row.id) } })}
           format={{ style: 'currency', currency }}
           footer={more > 0 && plural(more, 'more open invoice')}
-          message='Every issued invoice is paid'
+          message='Every issued invoice is paid.'
         />
       </ChartScope>
     </Card>

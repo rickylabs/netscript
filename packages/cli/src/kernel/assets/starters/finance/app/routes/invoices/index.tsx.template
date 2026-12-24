@@ -70,18 +70,20 @@ function Receivables(
     href: rows.length > 0 ? listAddress(appRoutes.invoices.href(), { status }) : undefined,
     amount: rows.reduce((sum, invoice) => sum + invoice.balanceCents, 0) / 100,
   }));
+  const total = open.reduce((sum, invoice) => sum + invoice.balanceCents, 0);
   return (
     <Card class='finance-chart finance-aging'>
       <ChartScope locale={locale} timeZone='UTC'>
         <Share
           title='Open receivables'
-          description={`By due date, in ${currency}`}
+          description={`${formatMoney(total, currency, locale)} by due date`}
           data={parts}
           name='name'
           value='amount'
           href={(part) => part.href}
           format={{ style: 'currency', currency }}
-          suggest='arc'
+          // The list below matters more, so this chart stays low in every theme.
+          form='arc'
           message='Every issued invoice is paid.'
         />
       </ChartScope>

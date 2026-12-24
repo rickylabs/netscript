@@ -113,3 +113,18 @@ covers it.
 
 The machine had about 5 GB of free memory, so the suites of Fresh UI ran in parts, one after the
 other.
+
+The seventh review passed on `aff3a5b49` without a remark. `publish:dry-run` for the whole workspace
+ran out of memory on this machine, so it ran for the three changed packages one by one. The hosted
+run covers the rest.
+
+The state boards in Figma showed three more faults, which are fixed:
+
+- While a chart loads, its bands had white gaps in the shape of the hidden labels.
+- Without data, the place of the bubbles was a wide gray box. It is one round bubble now.
+- "Open receivables" took the bubbles of the starter's own theme and pushed the list of invoices
+  down. It is an arc in every theme now.
+
+The first import of the new charts into Figma differed from the pages in four places: the curves of
+the cash flow, the dots, the line of today and the outline of labels. A comparison of the pixels did
+not find them, so every imported screen is now also compared by eye.

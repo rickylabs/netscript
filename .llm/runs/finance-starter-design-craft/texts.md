@@ -53,7 +53,7 @@ This file replaces `OverviewCharts.tsx`.
 
 ## app/components/open-invoices.tsx
 
-**Added:** All invoices | Every issued invoice is paid | From the issue date to the due date | Open invoices | ${count} more open invoices | ${days} days late | due in ${days} days | due today
+**Added:** All invoices | Every issued invoice is paid. | From the issue date to the due date | Open invoices | ${count} more open invoices | ${days} days late | due in ${days} days | due today
 
 ## app/islands/PrintButton.tsx
 
@@ -124,7 +124,7 @@ This file replaces `OverviewCharts.tsx`.
 ## app/routes/invoices/index.tsx
 **Removed:** Balance | Create an invoice or broaden your filter. | Draft, issued, overdue, and settled customer invoices. | Invoice number or customer | Invoices could not be loaded. | No invoices found | Number
 
-**Added:** ${daysText(-days)} overdue | A new invoice starts as a draft. | By due date, in ${currency} | Due ${dateText(invoice.dueDate, locale)} | Due in ${daysText(days)} | Due later | Due today | Due within 14 days | No invoices yet | No matching invoices | Not issued | Number or customer | Status of the invoices | The invoices could not be loaded | Try another number or customer, or clear the search.
+**Added:** ${daysText(-days)} overdue | A new invoice starts as a draft. | ${formatMoney(total, currency, locale)} by due date | Due ${dateText(invoice.dueDate, locale)} | Due in ${daysText(days)} | Due later | Due today | Due within 14 days | No invoices yet | No matching invoices | Not issued | Number or customer | Status of the invoices | The invoices could not be loaded | Try another number or customer, or clear the search.
 
 ## app/routes/invoices/new.tsx
 **Removed:** Back to invoices | Could not create invoice | Create a draft invoice. Issue it on the detail page when ready to collect payment. | Create draft invoice | Customer email | Customer name | Enter a positive decimal unit amount (for example 1200.00). | Line item description | Monthly advisory retainer | Optional payment instructions | Quantity must be a positive whole number. | Unit amount

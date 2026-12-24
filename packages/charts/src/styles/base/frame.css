@@ -107,6 +107,7 @@
     filter: grayscale(1);
     pointer-events: none;
     /* Only the shape stays. An old number under "Loading" would read as a new one. */
+    --plot-halo: 0 transparent;
     -webkit-text-fill-color: transparent;
   }
   > [data-part='message'] {
