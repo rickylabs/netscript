@@ -38,7 +38,7 @@ export interface Calendar {
 }
 
 /** The calendar day of a moment in a time zone, as the start of this day in UTC. */
-function dayOf(moment: unknown, timeZone: string): number {
+export function dayOf(moment: unknown, timeZone: string): number {
   if (!(moment instanceof Date) || Number.isNaN(moment.getTime())) return NaN;
   const parts: Record<string, string> = {};
   const format = dateFormat('en-US', {

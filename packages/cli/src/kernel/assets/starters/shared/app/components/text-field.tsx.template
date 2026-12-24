@@ -19,12 +19,14 @@ export interface TextFieldInput extends
     | 'step'
     | 'value'
   > {
-  readonly type?: 'text' | 'email' | 'number' | 'date' | 'time';
+  readonly type?: 'text' | 'email' | 'url' | 'number' | 'date' | 'time';
   readonly list?: string;
 }
 
 interface TextFieldProps extends TextFieldInput {
   readonly name: string;
+  /** Differs from the name when a page has two forms with the same field. */
+  readonly id?: string;
   readonly label: string;
   readonly error?: string;
   readonly help?: string;
@@ -33,17 +35,17 @@ interface TextFieldProps extends TextFieldInput {
 }
 
 export function TextField(
-  { name, label, type = 'text', error, help, fieldClass, ...input }: TextFieldProps,
+  { name, id = name, label, type = 'text', error, help, fieldClass, ...input }: TextFieldProps,
 ) {
   return (
-    <FormField name={name} label={label} error={error} helpText={help} class={fieldClass}>
+    <FormField name={id} label={label} error={error} helpText={help} class={fieldClass}>
       <Input
         {...input}
         type={type}
-        id={name}
+        id={id}
         name={name}
         error={Boolean(error)}
-        aria-describedby={error ? `${name}-error` : help ? `${name}-description` : undefined}
+        aria-describedby={error ? `${id}-error` : help ? `${id}-description` : undefined}
       />
     </FormField>
   );

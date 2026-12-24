@@ -32,12 +32,12 @@ import { Brush } from '../axis/marks/brush.tsx';
 import { Groups } from '../axis/marks/groups.tsx';
 import { Strip } from '../axis/marks/strip.tsx';
 import type { ChartContent } from '../domain/content.ts';
-import type { AreaProps, BarProps, GroupsProps } from '../domain/marks.ts';
+import type { AreaProps, BarProps, GroupsProps, Tone } from '../domain/marks.ts';
 import type { CHART_QUESTIONS, FormOf } from '../domain/questions.ts';
 import type { ChartProps, RootProps } from '../domain/root.ts';
 import { type LooseRow, type NumberColumn, readAmount } from '../domain/rows.ts';
 import { laterHalf } from '../model/rows.ts';
-import { useForm, useSharedSettings } from '../runtime/settings.ts';
+import { useFormWithData, useSharedSettings } from '../runtime/settings.ts';
 import '../styles/over-time.sheet.ts';
 
 /**
@@ -92,10 +92,16 @@ export interface OverTimeProps<Row> extends
     | 'scale'
     | 'curve'
     | 'rest'
+    | 'name'
     | 'timeZone'
   > {
   /** The same measure one period earlier. */
   readonly before?: Measure<Row>;
+  /**
+   * What goes the other way, such as the members who left. Its values are zero or below, and it is
+   * drawn like the first measure. The forms for one measure alone become `bars` or `area`.
+   */
+  readonly against?: Measure<Row> & { readonly tone?: Tone };
   /** The value to reach. The forms `limit` and `level` read every value against it. */
   readonly goal?: { readonly value: number; readonly label: string };
   /** The same total in parts, for the form `stack`. */
@@ -104,13 +110,17 @@ export interface OverTimeProps<Row> extends
   readonly count?: Measure<Row>;
   /** Weeks, months or teams, for the form `weeks`. */
   readonly groups?: GroupsProps<Row>;
-  /** The form of this chart. The theme chooses it otherwise. */
+  /** The form that suits the data. The theme can choose another one. */
+  readonly suggest?: FormOf<'time'>;
+  /** The form of this chart, whatever the theme chooses. */
   readonly form?: FormOf<'time'>;
   /** More marks, drawn on top in every form. */
   readonly children?: ChartContent;
 }
 
 const Chart = createChart<LooseRow>();
+/** Only the first measure has a strong bar. */
+const nothing = () => false;
 
 /**
  * Show one measure over time. The theme chooses one of twelve forms, and the app keeps the same
@@ -149,11 +159,16 @@ export function OverTime<Row extends object>(props: OverTimeProps<Row>): ChartCo
   // The type of the row only exists for TypeScript, which has checked the columns here.
   const raw: object = props;
   const loose = raw as OverTimeProps<LooseRow>;
-  const { x, y, label, data, before, goal, parts, groups, count, children } = loose;
+  const { x, y, label, data, before, against, goal, parts, groups, count, children } = loose;
   const { settings } = useSharedSettings();
   const { Area, Bar, Line, Stack } = Chart;
   const area = (more?: Partial<AreaProps<LooseRow>>) => <Area y={y} label={label} {...more} />;
-  const bars = (more: Partial<BarProps<LooseRow>>) => <Bar y={y} label={label} {...more} />;
+  const bars = (more: Partial<BarProps<LooseRow>>) => (
+    <>
+      <Bar y={y} label={label} {...more} />
+      {against && <Bar {...against} shape={more.shape} focus={more.focus && nothing} />}
+    </>
+  );
   const past = (dash?: boolean) => before && <Line {...before} tone='quiet' dash={dash} />;
   const peak = 'peak' as const;
   /** The compiler compares the keys with `CHART_QUESTIONS.time`. */
@@ -161,6 +176,7 @@ export function OverTime<Row extends object>(props: OverTimeProps<Row>): ChartCo
     area: () => (
       <>
         {area()}
+        {against && <Area {...against} />}
         {past(true)}
       </>
     ),
@@ -173,6 +189,7 @@ export function OverTime<Row extends object>(props: OverTimeProps<Row>): ChartCo
     line: () => (
       <>
         <Line y={y} label={label} />
+        {against && <Line {...against} />}
         {past(true)}
       </>
     ),
@@ -204,7 +221,7 @@ export function OverTime<Row extends object>(props: OverTimeProps<Row>): ChartCo
         {groups && <Groups<LooseRow> {...groups} />}
       </>
     ),
-    pills: () => bars({ shape: 'pill', track: true, focus: peak }),
+    pills: () => bars({ shape: 'pill', track: !against, focus: against ? undefined : peak }),
     limit: () =>
       goal && (
         <>
@@ -219,13 +236,24 @@ export function OverTime<Row extends object>(props: OverTimeProps<Row>): ChartCo
       ),
     level: () => bars({ split: goal?.value, focus: peak }),
   };
-  const wish = useForm('time', Object.keys(marks) as FormOf<'time'>[], loose.form);
-  const form: FormOf<'time'> = wish === 'stack' && !parts?.length || wish === 'weeks' && !groups ||
-      wish === 'level' && !goal
-    ? 'bars'
-    : wish === 'limit' && !goal || wish === 'diff' && !before
-    ? 'area'
-    : wish;
+  /** What a form cannot do without. None of these forms has a place for `against`. */
+  const needs: Partial<Record<FormOf<'time'>, unknown>> = {
+    pair: true,
+    diff: before,
+    limit: goal,
+    level: goal,
+    stack: parts?.length,
+    weeks: groups,
+  };
+  const lacks = (form: FormOf<'time'>) => form in needs && (!needs[form] || Boolean(against));
+  const wish = useFormWithData(
+    'time',
+    Object.keys(marks) as FormOf<'time'>[],
+    lacks,
+    loose.form,
+    loose.suggest,
+  );
+  const form = !lacks(wish) ? wish : ['level', 'stack', 'weeks'].includes(wish) ? 'bars' : 'area';
   const later = useMemo(() => form === 'brush' ? laterHalf(data, x) : undefined, [form, data, x]);
   return (
     <Chart.Root

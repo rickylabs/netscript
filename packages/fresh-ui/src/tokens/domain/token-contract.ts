@@ -1,3 +1,5 @@
+import type { ChartSettings } from '../theme/chart-settings.ts';
+
 /** DTCG values used by the NetScript token boundary. */
 export type TokenValue = string | number | boolean | null | TokenValue[] | {
   [key: string]: TokenValue;
@@ -159,6 +161,8 @@ export interface TokenPreset {
   readonly density: TokenDensity;
   /** Registry item of the component style. A theme without one uses the shared component shapes. */
   readonly style?: string;
+  /** How the charts of the theme look. Without it, each chart takes the form that suits its data. */
+  readonly charts?: ChartSettings;
 }
 
 /** Figma's export shape, kept independent of DTCG's type vocabulary. */

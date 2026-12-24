@@ -1,209 +1,2003 @@
-/* Alder finance starter styles: theme roles (--ns-*) and responsive layout only. */
+/* Alder: page layout and the few parts that belong to a finance team. Every color, corner, font and
+   text size comes from the theme. */
 
+/* The frame: the top bar lies flat on the page. */
+.ns-dashboard {
+  --ns-topbar-radius: 0px;
+  --ns-topbar-shadow-y: 0px;
+  --ns-topbar-shadow-blur: 0px;
+  --ns-topbar-bg: var(--ns-bg);
+}
+@media (width <= 40rem) {
+  .ns-dashboard {
+    --ns-page-gutter: var(--ns-space-4);
+  }
+}
+
+/* Text in the color of an error. It stays red in a theme whose own text for it is nearly black. */
+.finance-page,
+.finance-entry {
+  --finance-alert: color-mix(in oklab, var(--ns-destructive), var(--ns-destructive-text));
+}
+/* No line of a text holds a single word. */
+.finance-page :is(p, small),
+.finance-entry p {
+  text-wrap: pretty;
+}
 .finance-page {
+  --finance-gap: var(--ns-space-4);
+  --finance-pad: var(--ns-space-5);
+  --finance-rule: var(--ns-border-width, 1px) solid var(--ns-border-subtle, var(--ns-border));
   display: grid;
-  gap: var(--ns-space-5, 1.25rem);
+  gap: var(--finance-gap);
   min-width: 0;
 }
+/* A control that the browser scrolls to stays clear of the top bar. */
+.finance-page :is(a, button, input, select, textarea, summary) {
+  scroll-margin-block-start: calc(var(--ns-topbar-height, var(--ns-space-16)) + var(--ns-space-10));
+}
 
-.finance-grid {
+/* Page heading: name and period on the left, at most one filled button on the right. */
+:root[data-theme] .finance-heading[data-scope='page-header'][data-part='root'] {
+  gap: var(--ns-space-3);
+  padding-block: 0 var(--ns-space-1);
+}
+.finance-heading [data-scope='page-header'][data-part='layout'] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: start;
+  justify-content: space-between;
+  gap: var(--ns-space-3) var(--ns-space-5);
+}
+.finance-heading [data-scope='page-header'][data-part='intro'] {
+  gap: var(--ns-space-1);
+}
+:root[data-theme] .finance-heading[data-scope='page-header'] h1 {
+  font-size: min(var(--ns-text-title), var(--ns-text-2xl));
+  font-weight: 600;
+  line-height: var(--ns-leading-tight);
+}
+.finance-heading [data-scope='page-header'][data-part='description'],
+.finance-heading .ns-lede {
+  color: var(--ns-muted-fg);
+  font-size: var(--ns-text-sm);
+}
+.finance-heading [data-scope='page-header'][data-part='actions'] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ns-space-3);
+}
+
+/* Amounts: digits of one width, and a quiet fraction. */
+.finance-amount {
+  font-family: var(--ns-font-number, inherit);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.finance-cents {
+  color: var(--ns-muted-fg);
+}
+.finance-amount[data-tone='success'] {
+  color: var(--ns-success-text);
+}
+.finance-amount[data-tone='destructive'] {
+  color: var(--finance-alert);
+}
+.finance-amount[data-tone='muted'] {
+  color: var(--ns-muted-fg);
+}
+
+/* The figures of a page stand in one strip, divided like the columns of a ledger. */
+.finance-figures[data-scope='stats-grid'] {
+  --ns-chart-1: var(--ns-primary-text, var(--ns-primary));
+  gap: 0;
+  border: var(--ns-border-width, 1px) solid var(--ns-card-border, var(--ns-border));
+  border-radius: var(--ns-radius-card, var(--ns-radius-lg));
+  background: var(--ns-card);
+  overflow: hidden;
+}
+.finance-figures > [data-part='card'][data-scope='stats-grid'] {
+  --ns-kpi-pad-x: var(--finance-pad);
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: 1px 0 0 var(--ns-border-subtle, var(--ns-border)), 0 1px 0 var(--ns-border-subtle, var(--ns-border));
+}
+.finance-figures [data-part='body'] {
+  align-content: start;
+  gap: var(--ns-space-1);
+}
+/* The name and the picture stand on one line in every theme, so the amounts do too. */
+:root[data-theme] .finance-figures > [data-part='card'][data-variant] [data-part='header'] {
+  display: flex;
+  align-items: start;
+  block-size: var(--ns-space-7, 1.75rem);
+}
+.finance-figures [data-part='label'] {
+  font-family: var(--ns-font-sans);
+  font-size: var(--ns-text-sm);
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.finance-figures [data-part='badge'] {
+  display: flex;
+  justify-content: end;
+  inline-size: 5.5rem;
+  block-size: 100%;
+}
+.finance-figures [data-part='badge']:has(> :is(.ns-badge, .finance-faces)) {
+  inline-size: auto;
+}
+.finance-figures [data-part='badge'] > .ns-badge {
+  flex: none;
+  block-size: fit-content;
+}
+/* The line below the amount says the same, so a small figure keeps its name on one line. */
+@container (inline-size < 14rem) {
+  .finance-figures [data-part='badge']:has(> .ns-badge) {
+    display: none;
+  }
+}
+.finance-faces {
+  display: flex;
+  justify-content: end;
+  gap: var(--ns-space-1);
+}
+/* Three pictures leave room for the name of the figure, also in a theme with large ones. */
+.finance-faces .ns-avatar {
+  max-inline-size: var(--ns-space-7);
+  max-block-size: var(--ns-space-7);
+}
+/* An amount fits its card in every theme, so this size wins over the one of the theme. */
+:root[data-theme] .finance-figures > [data-part='card'] [data-part='value'] {
+  font-size: round(down, min(var(--ns-text-xl), 11cqi), 1px);
+}
+.finance-figures [data-part='value'] {
+  font-family: var(--ns-font-number, inherit);
+  font-weight: 600;
+  line-height: var(--ns-leading-tight);
+  overflow-wrap: normal;
+}
+/* The digits of a theme are up to 0.6 of their height wide. */
+.finance-figures .finance-amount {
+  font-size: min(1em, 100cqi / var(--letters, 1) / 0.6);
+}
+.finance-figures [data-part='detail'] {
+  font-size: var(--ns-text-xs);
+}
+.finance-figures [data-part='detail'] a {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--ns-border-strong, var(--ns-border));
+  text-underline-offset: 0.2em;
+}
+.finance-figures [data-part='detail'] .finance-late {
+  color: var(--finance-alert);
+  text-decoration-color: currentColor;
+}
+
+/* Twelve columns on a wide page. */
+.finance-bento {
   display: grid;
-  gap: var(--ns-space-4, 1rem);
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: var(--finance-gap);
+}
+.finance-bento > * {
+  grid-column: span 4;
   min-width: 0;
 }
-
-.finance-grid--two {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+.finance-bento > [data-span='5'] {
+  grid-column: span 5;
+}
+.finance-bento > [data-span='6'] {
+  grid-column: span 6;
+}
+.finance-bento > [data-span='7'] {
+  grid-column: span 7;
+}
+.finance-bento > [data-span='8'] {
+  grid-column: span 8;
+}
+.finance-bento > [data-span='12'] {
+  grid-column: 1 / -1;
 }
 
-.finance-grid--three {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+/* Charts take the green of the brand. The theme gives every other color. */
+.finance-chart {
+  --ns-chart-1: var(--ns-primary-text, var(--ns-primary));
+  --ns-chart-down: var(--finance-alert);
+  --ns-chart-height: 12.5rem;
+  --ns-chart-title: var(--ns-text-base);
+  --ns-text-kpi-sm: var(--ns-text-xl);
+  padding: var(--ns-space-4) var(--finance-pad);
+}
+.finance-cash {
+  --ns-chart-height: 16rem;
+}
+.finance-pace {
+  --ns-chart-height: 7rem;
+}
+/* A narrow card has fewer bars, or a row for each week, so that every name keeps its room. */
+.finance-chart {
+  container: finance-chart / inline-size;
+}
+.finance-chart__narrow {
+  display: none;
+}
+.finance-flow {
+  display: flex;
+  flex-direction: column;
+}
+/* A chart without data is as high as the card beside it, so its message stands in the middle. */
+.finance-chart:has(.ns-plot[data-status='empty']) {
+  display: flex;
+  flex-direction: column;
+}
+.finance-chart .ns-plot[data-status='empty'] {
+  flex: 1;
+  grid-template-rows: auto auto 1fr;
+}
+@container finance-chart (inline-size >= 30rem) {
+  /* The bands fill the height of the list beside them. */
+  .finance-flow
+    :is(.finance-chart__wide, [data-status='ready'], [data-part='frame'], [data-part='scroll']) {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+  }
+  /* A message stands in the middle of the bands. */
+  .finance-flow .ns-plot:not([data-status='ready']) {
+    flex: 1;
+    grid-template-rows: auto auto 1fr;
+  }
+  .finance-flow .finance-chart__wide [data-part='flow'] {
+    flex: 1;
+    min-block-size: 21.5rem;
+  }
+  /* The parts stand beside their list and not above it. */
+  /* A flat form has the whole width, and a figure stands beside its list. */
+  .finance-spending .ns-plot[data-status='ready']:not([data-form='bar'], [data-form='thin'], [data-form='blocks'], [data-form='waffle']) [data-part='frame'] {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+    gap: var(--ns-space-6);
+    align-items: center;
+  }
+  .finance-spending [data-form='waffle'] [data-part='whole'] {
+    --columns: 40;
+    --rows: 5;
+    aspect-ratio: 8;
+  }
+  .finance-spending [data-form='bubbles'][data-status='ready'] [data-part='whole'] {
+    inline-size: min(100%, 18rem);
+  }
+}
+@container finance-chart (inline-size < 30rem) {
+  .finance-chart__wide {
+    display: none;
+  }
+  .finance-chart__narrow {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+  }
+  /* Room for a readout of two lines between the control and the plot. */
+  .finance-cash [data-part='legend'] {
+    margin-block-start: var(--ns-space-3);
+  }
+}
+/* Late money has the color of an error, wherever a chart shows it. */
+.finance-figures [data-tone='2'] {
+  --tone: var(--ns-destructive);
 }
 
-.finance-card-head {
+/* A titled area. Lists and tables reach its edges. */
+.finance-section {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+}
+.finance-section__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ns-space-3);
+  padding: var(--ns-space-4) var(--finance-pad) var(--ns-space-3);
+}
+.finance-section__head h2 {
+  margin: 0;
+  font-family: var(--ns-font-sans);
+  font-size: var(--ns-text-base);
+  font-weight: 600;
+  letter-spacing: 0;
+  line-height: var(--ns-leading-normal);
+}
+.finance-section__head p {
+  margin: 0;
+  color: var(--ns-muted-fg);
+  font-size: var(--ns-text-sm);
+}
+.finance-more {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ns-space-1);
+  color: var(--ns-muted-fg);
+  font-size: var(--ns-text-sm);
+  white-space: nowrap;
+}
+.finance-more:hover {
+  color: var(--ns-fg);
+}
+
+/* Rows of a short list. */
+.finance-items [data-scope='item'][data-part='root'] {
+  padding: var(--ns-space-3) var(--finance-pad);
+  border-radius: 0;
+}
+.finance-items [data-scope='item'][data-part='root'] {
+  border-inline-width: 0;
+}
+.finance-items .finance-amount {
+  font-size: var(--ns-text-sm);
+  font-weight: 500;
+}
+.finance-items a:not(.ns-btn) {
+  color: var(--ns-fg);
+  font-weight: 500;
+}
+.finance-items a:not(.ns-btn):hover {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+/* The open work: a name and a count above each group of rows. */
+.finance-work h3 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0;
+  padding: var(--ns-space-2) var(--finance-pad);
+  border-block: var(--finance-rule);
+  background: var(--ns-table-head-bg, var(--ns-muted));
+  color: var(--ns-muted-fg);
+  font-family: var(--ns-font-sans);
+  font-size: var(--ns-text-xs);
+  font-weight: 500;
+  letter-spacing: 0;
+}
+.finance-work h3 span {
+  font-variant-numeric: tabular-nums;
+}
+.finance-work h3 a:hover {
+  color: var(--ns-fg);
+}
+
+/* What happened, the latest entry first. */
+.finance-feed {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.finance-feed li {
+  display: grid;
+  gap: var(--ns-space-1);
+  padding: var(--ns-space-2) var(--finance-pad);
+  border-block-start: var(--finance-rule);
+  font-size: var(--ns-text-sm);
+}
+.finance-feed p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.finance-feed span {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--ns-space-3);
+  color: var(--ns-muted-fg);
+  font-size: var(--ns-text-xs);
+}
+.finance-feed time {
+  white-space: nowrap;
+}
+
+/* People and companies. */
+.finance-person {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ns-space-3);
+  min-width: 0;
+}
+.finance-person__text {
+  display: grid;
+  min-width: 0;
+}
+.finance-person__detail {
+  color: var(--ns-muted-fg);
+  font-size: var(--ns-text-xs);
+}
+.finance-person__detail .finance-strong {
+  font-size: var(--ns-text-sm);
+}
+
+/*
+ * The controls above a list: states on the left, the search on the right. A narrow list has the
+ * search in a row of its own.
+ */
+.finance-section:is(:has(> .finance-toolbar), .finance-members) {
+  container: finance-list / inline-size;
+}
+.finance-toolbar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: var(--ns-space-3, 0.75rem);
+  gap: var(--ns-space-2) var(--ns-space-5);
+  padding-inline: var(--finance-pad);
+  border-block-end: var(--finance-rule);
+}
+.finance-tabs {
+  display: flex;
+  gap: var(--ns-space-5);
+  min-width: 0;
+  overflow-x: auto;
+  scroll-padding-inline: var(--ns-space-12);
+  scrollbar-width: none;
+}
+.finance-tabs a {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ns-space-1-5, 0.375rem);
+  min-block-size: var(--ns-space-12);
+  border-block: 2px solid transparent;
+  color: var(--ns-muted-fg);
+  font-size: var(--ns-text-sm);
+  font-weight: 500;
+  white-space: nowrap;
+}
+.finance-tabs a:hover {
+  color: var(--ns-fg);
+}
+.finance-tabs a[aria-current] {
+  border-block-end-color: var(--ns-primary-text, var(--ns-primary));
+  color: var(--ns-fg);
+  /* The chosen tab is in view when the page opens. */
+  scroll-initial-target: nearest;
+}
+.finance-tabs span {
+  color: var(--ns-muted-fg);
+  font-size: var(--ns-text-xs);
+  font-variant-numeric: tabular-nums;
+}
+/* Tabs and columns fade out at the edge that has more of them. */
+@property --finance-fade-start {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0;
+}
+@property --finance-fade-end {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0;
+}
+@supports (animation-timeline: scroll()) {
+  .finance-tabs,
+  .finance-matrix {
+    mask-image: linear-gradient(
+      to right,
+      transparent,
+      var(--ns-fg) var(--finance-fade-start),
+      var(--ns-fg) calc(100% - var(--finance-fade-end)),
+      transparent
+    );
+    animation: finance-fade-start linear both, finance-fade-end linear both;
+    animation-timeline: scroll(self inline);
+    /* As long as the way that is left to scroll, so a few hidden pixels hide no text. */
+    animation-range: 0 var(--ns-space-12), calc(100% - var(--ns-space-12)) 100%;
+  }
+  /* The names of the rows stay at the start of the table. */
+  .finance-matrix {
+    animation-name: none, finance-fade-end;
+  }
+}
+@keyframes finance-fade-start {
+  to {
+    --finance-fade-start: var(--ns-space-12);
+  }
+}
+@keyframes finance-fade-end {
+  from {
+    --finance-fade-end: var(--ns-space-12);
+  }
+}
+/* A form of the registry clips its corners, and this one has no frame. */
+.finance-find[data-scope='filter-form'] {
+  overflow: visible;
+  display: flex;
+  align-items: center;
+  gap: var(--ns-space-2);
+  margin-inline-start: auto;
+  padding-block: var(--ns-space-2);
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+.finance-find .ns-input-group {
+  inline-size: 16rem;
+}
+@container finance-list (inline-size < 54rem) {
+  .finance-toolbar {
+    padding-block-end: var(--ns-space-3);
+  }
+  .finance-tabs {
+    flex-basis: 100%;
+    margin-inline: calc(-1 * var(--finance-pad));
+    padding-inline: var(--finance-pad);
+  }
+  .finance-find[data-scope='filter-form'] {
+    flex: 1 0 100%;
+    padding-block: 0;
+  }
+  .finance-find .ns-input-group {
+    flex: 1;
+    inline-size: 100%;
+  }
+}
+/* On a tablet, the columns stand closer, and a kind that repeats the first column moves into it. */
+@container finance-list (30rem < inline-size < 52rem) {
+  .finance-section :is(.ns-responsive-table__header, .ns-responsive-table__cell) {
+    --ns-table-cell-start: var(--ns-space-2);
+    --ns-table-cell-end: var(--ns-space-2);
+  }
+  .finance-wide {
+    display: none;
+  }
+  .finance-person__detail {
+    white-space: nowrap;
+  }
+  .finance-person__detail wbr {
+    display: none;
+  }
+  .finance-tags .finance-narrow {
+    display: block;
+  }
+  .finance-person:not(:has(.finance-person__detail)) > .ns-avatar {
+    display: none;
+  }
+}
+.finance-pages {
+  padding: var(--ns-space-3) var(--finance-pad);
+  border-block-start: var(--finance-rule);
 }
 
-.finance-inline-actions {
+/* Tables inside a card. Numbers, references and addresses never break in the middle. */
+.finance-section > .ns-responsive-table {
+  --ns-table-edge: var(--finance-pad);
+}
+/*
+ * Some themes take the ground away from a card that is only a list. An invoice is a document, so its
+ * lines have a wrapper: the card keeps its ground, and the lines keep their place on it.
+ */
+.finance-paper__lines > .ns-responsive-table {
+  --ns-table-inset: 0px;
+  --ns-table-row-bg: transparent;
+  --ns-table-zebra: transparent;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+.finance-paper__lines :is(.ns-responsive-table__header, .ns-responsive-table__cell) {
+  &:first-child {
+    --ns-table-cell-start: var(--finance-pad);
+  }
+  &:last-child {
+    --ns-table-cell-end: var(--finance-pad);
+  }
+}
+.finance-page :is(.finance-paper__lines, .finance-first) .ns-responsive-table__table {
+  background: none;
+}
+.finance-key {
+  color: var(--ns-fg);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  white-space: nowrap;
+}
+a.finance-key,
+.finance-link {
+  color: var(--ns-fg);
+  text-decoration: underline;
+  text-decoration-color: var(--ns-border-strong, var(--ns-border));
+  text-underline-offset: 0.2em;
+}
+:is(a.finance-key, .finance-link):hover {
+  text-decoration-color: currentColor;
+}
+.finance-tags {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--ns-space-2, 0.5rem);
+  gap: var(--ns-space-1) var(--ns-space-2);
 }
-
-.finance-filter-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: var(--ns-space-3, 0.75rem);
-}
-
-.finance-filter-bar > * {
-  min-width: 0;
-}
-
-.finance-table-wrap {
-  width: 100%;
-  max-width: 100%;
-  overflow-x: auto;
-  -webkit-overflow-scrolling: touch;
-}
-
-.finance-table {
-  width: 100%;
-  border-collapse: collapse;
-  color: var(--ns-fg);
-  font-family: var(--ns-font-sans);
-}
-
-.finance-table th,
-.finance-table td {
-  padding-block: var(--ns-space-3, 0.75rem);
-  padding-inline: var(--ns-space-3, 0.75rem);
-  text-align: start;
-  border-bottom: 1px solid var(--ns-border);
-  vertical-align: top;
-}
-
-.finance-table th {
-  color: var(--ns-muted-fg);
-  font-weight: var(--ns-font-weight-semibold, 600);
+.finance-code {
+  font-family: var(--ns-font-data, var(--ns-font-mono));
+  font-size: var(--ns-text-xs);
   white-space: nowrap;
 }
-
-.finance-num {
-  font-family: var(--ns-font-number, var(--ns-font-mono));
+.finance-two {
+  display: grid;
+  white-space: nowrap;
+}
+.finance-two[data-wrap] {
+  white-space: normal;
+}
+.finance-two[data-wrap] .finance-key {
+  white-space: normal;
+}
+/* A reference moves to the next line as a whole, and breaks only when it is longer than a line. */
+.finance-whole {
+  display: inline-block;
+  max-inline-size: 100%;
+}
+.finance-date {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-
-.finance-mono {
-  font-family: var(--ns-font-data, var(--ns-font-mono));
-  word-break: break-word;
-}
-
-.finance-muted {
+.finance-two small,
+.finance-paper small {
   color: var(--ns-muted-fg);
+  font-size: var(--ns-text-xs);
+}
+.finance-two small[data-tone='destructive'] {
+  color: var(--finance-alert);
 }
 
+/* Receivables by due date. */
+@media (width > 60rem) {
+  .finance-aging [data-chart='share'] [data-part='items'] {
+    display: grid;
+    grid-template-columns: repeat(3, auto);
+    column-gap: var(--ns-space-10);
+    justify-content: start;
+    align-items: start;
+  }
+  /* The arc stands beside the three amounts. */
+  .finance-aging .ns-plot[data-chart='share'] [data-part='frame'] {
+    grid-template-columns: 15rem minmax(0, 1fr);
+    gap: var(--ns-space-10);
+    align-items: center;
+  }
+  /* The amount stands below its name, not at the far end of the column. */
+  .finance-aging [data-chart='share'] [data-part='items'] > [data-i] {
+    display: grid;
+    grid-column: auto;
+    grid-template-columns: auto auto 1fr;
+    gap: 0 var(--ns-space-2);
+    border: 0;
+  }
+  .finance-aging [data-part='items'] > [data-i] > [data-part='name'] {
+    grid-area: 1 / 2 / auto / span 2;
+  }
+  .finance-aging [data-part='items'] > [data-i] > b {
+    grid-area: 2 / 2;
+  }
+  .finance-aging [data-part='items'] > [data-i] > em {
+    grid-area: 2 / 3;
+    text-align: start;
+  }
+}
+/* Green means paid on this page, so money that is not due yet stays neutral. */
+.finance-aging {
+  --ns-chart-1: var(--ns-destructive);
+  --ns-chart-2: var(--ns-warning);
+  --ns-chart-3: color-mix(in oklab, var(--ns-fg) 38%, var(--ns-card));
+}
+
+/* Detail pages and forms. */
+.finance-back {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ns-space-1);
+  inline-size: fit-content;
+  color: var(--ns-muted-fg);
+  font-size: var(--ns-text-sm);
+}
+.finance-back:hover {
+  color: var(--ns-fg);
+}
+.finance-steps {
+  padding: var(--finance-pad);
+}
+.finance-section__plain {
+  padding: 0 var(--finance-pad) var(--ns-space-3);
+}
+.finance-section__plain [data-part='row']:has(.finance-person) {
+  align-items: center;
+}
+/* The two short choices beside the title of a chart stay on one line. */
+:root[data-theme] .finance-chart .ns-toggle-group[data-variant] {
+  & [data-part='track'] {
+    flex-wrap: nowrap;
+    inline-size: max-content;
+  }
+  & .ns-toggle {
+    flex: none;
+    white-space: nowrap;
+  }
+}
+.finance-title {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ns-space-3);
+}
+.finance-title .ns-badge {
+  font-family: var(--ns-font-sans);
+  letter-spacing: 0;
+}
+.finance-detail[data-scope='detail-layout'] {
+  gap: var(--finance-gap);
+}
+.finance-detail > [data-part] {
+  gap: var(--finance-gap);
+}
+/* The next step comes first on a small page, and stands at the right on a wide one. */
+@media (width >= 80rem) {
+  .finance-detail > [data-part='main'] {
+    grid-area: 1 / 1;
+  }
+  .finance-detail > [data-part='aside'] {
+    grid-area: 1 / 2;
+  }
+}
+.finance-section__body {
+  display: grid;
+  gap: var(--ns-space-4);
+  padding: var(--ns-space-4) var(--finance-pad) var(--finance-pad);
+  border-block-start: var(--finance-rule);
+}
+/* On a tablet, the amount stands beside its form, and the form has two columns. */
+.finance-detail > [data-part='aside'] {
+  container: finance-next / inline-size;
+}
+@container finance-next (inline-size > 36rem) {
+  .finance-section:has(> .finance-section__body) {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  }
+  .finance-balance {
+    align-content: start;
+  }
+  .finance-section__body {
+    align-content: start;
+    border-block-start: 0;
+    border-inline-start: var(--finance-rule);
+  }
+  .finance-section__body > .finance-form {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .finance-section__body .ns-btn {
+    justify-self: start;
+  }
+  .finance-section__body > .finance-form > .ns-btn {
+    grid-column: 1 / -1;
+  }
+  /* The two answers to an expense stand side by side. */
+  .finance-section__body:has(> .finance-danger) {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .finance-section__body:has(> .finance-danger) > .finance-form {
+    display: contents;
+  }
+  .finance-section__body:has(> .finance-danger) > h2,
+  .finance-section__body:has(> .finance-danger) > .finance-form > .ns-field {
+    grid-column: 1 / -1;
+  }
+  .finance-section__body:has(> .finance-danger) > .finance-form > .ns-btn {
+    grid-column: 1;
+  }
+  .finance-section__body > .finance-danger {
+    justify-self: start;
+  }
+}
+.finance-section__body h2 {
+  margin: 0;
+  font-family: var(--ns-font-sans);
+  font-size: var(--ns-text-base);
+  font-weight: 600;
+  letter-spacing: 0;
+}
 .finance-form {
   display: grid;
-  gap: var(--ns-space-4, 1rem);
+  gap: var(--ns-space-4);
   min-width: 0;
 }
-
-.finance-form-row {
+/* Nine groups of boxes fit into the panel without a scroll. */
+.finance-form:has(> .finance-choices ~ .finance-choices) {
+  gap: var(--ns-space-3);
+}
+.finance-fields {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--ns-space-3, 0.75rem);
-  min-width: 0;
+  grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr));
+  gap: var(--ns-space-4);
+  padding: 0 var(--finance-pad) var(--finance-pad);
 }
-
-.finance-field {
-  display: grid;
-  gap: var(--ns-space-1, 0.25rem);
-  min-width: 0;
+.finance-fields[data-first] {
+  padding-block-start: var(--ns-space-4);
 }
-
-.finance-field label {
-  color: var(--ns-fg);
-  font-weight: var(--ns-font-weight-medium, 500);
+@media (width > 60rem) {
+  .finance-fields[data-columns='4'] {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .finance-fields[data-columns='4'] > .finance-most {
+    grid-column: span 3;
+  }
 }
-
-.finance-field input,
-.finance-field select,
-.finance-field textarea {
-  box-sizing: border-box;
-  width: 100%;
-  min-width: 0;
-  padding-block: var(--ns-space-2, 0.5rem);
-  padding-inline: var(--ns-space-3, 0.75rem);
-  border: 1px solid var(--ns-border-input, var(--ns-border));
-  border-radius: var(--ns-radius-md);
-  background: var(--ns-surface, var(--ns-card));
-  color: var(--ns-fg);
-  font-family: var(--ns-font-sans);
+.finance-fields > .finance-wide {
+  grid-column: 1 / -1;
 }
-
-.finance-field textarea {
-  min-height: 7rem;
-  font-family: var(--ns-font-data, var(--ns-font-mono));
-}
-
-.finance-field__error {
-  color: var(--ns-destructive-text, var(--ns-destructive));
-  margin: 0;
-}
-
-.finance-checkbox-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
-  gap: var(--ns-space-2, 0.5rem);
-}
-
-.finance-checkbox-item {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--ns-space-2, 0.5rem);
-  padding: var(--ns-space-2, 0.5rem);
-  border: 1px solid var(--ns-border);
-  border-radius: var(--ns-radius-sm);
-  background: var(--ns-card);
-  color: var(--ns-fg);
-}
-
-.finance-provider-tabs {
-  display: grid;
-  gap: var(--ns-space-4, 1rem);
-}
-
-.finance-sign-in-section {
-  display: grid;
-  gap: var(--ns-space-3, 0.75rem);
-  padding-top: var(--ns-space-4, 1rem);
-  border-top: 1px solid var(--ns-border);
-}
-
-.finance-sign-in-section:first-of-type {
-  padding-top: 0;
-  border-top: 0;
-}
-
-.finance-badge-list {
+.finance-submit {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--ns-space-1, 0.25rem);
+  gap: var(--ns-space-2);
 }
 
-.finance-chart-panel {
-  min-width: 0;
-  overflow: hidden;
+/* A second line that only a narrow table needs, and the text that it replaces. */
+.finance-narrow {
+  display: none;
 }
-
-.finance-code-block {
+.finance-narrow[data-tone='destructive'] {
+  color: var(--finance-alert);
+}
+small.finance-narrow:not([data-tone]) {
+  color: var(--ns-muted-fg);
+  font-size: var(--ns-text-xs);
+  font-weight: 400;
+}
+.finance-quiet {
+  color: var(--ns-muted-fg);
+  font-size: var(--ns-text-sm);
+}
+p.finance-quiet,
+.finance-reason {
   margin: 0;
-  padding: var(--ns-space-3, 0.75rem);
-  border: 1px solid var(--ns-border);
-  border-radius: var(--ns-radius-md);
+}
+.finance-reason {
+  font-size: var(--ns-text-base);
+}
+/* A step that takes something away says so before the dialog opens, in every theme. */
+:root[data-theme] .finance-danger > .ns-btn:enabled {
+  color: var(--finance-alert);
+}
+.finance-section__body > .finance-danger > .ns-btn {
+  inline-size: 100%;
+}
+/* The step that ends a record stands alone at the end of its page. */
+.finance-last {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ns-space-3) var(--ns-space-5);
+  padding: var(--ns-space-4) var(--finance-pad);
+}
+.finance-last > :first-child {
+  flex: 1 1 16rem;
+}
+.finance-last h2 {
+  margin: 0;
+  font-family: var(--ns-font-sans);
+  font-size: var(--ns-text-base);
+  font-weight: 600;
+  letter-spacing: 0;
+}
+.finance-last p {
+  margin: 0;
+  color: var(--ns-muted-fg);
+  font-size: var(--ns-text-sm);
+}
+
+/* The invoice on paper. A double line closes the total, as in a ledger. */
+.finance-paper > header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--ns-space-4) var(--ns-space-8);
+  padding: var(--finance-pad);
+}
+.finance-paper [data-scope='facts'] small {
+  display: block;
+}
+.finance-paper__note {
+  margin: 0;
+  padding: var(--ns-space-4) var(--finance-pad);
+  border-block-start: var(--finance-rule);
+  color: var(--ns-muted-fg);
+  font-size: var(--ns-text-sm);
+}
+/*
+ * A theme may enlarge the amounts of a list. The lines and payments of an invoice stay as large as
+ * its total, and a count is no amount.
+ */
+.finance-paper .ns-responsive-table__cell[data-align='end'],
+.finance-received .ns-responsive-table__cell[data-align='end'],
+.finance-page .ns-responsive-table__cell[data-align='end']:where(:not(:has(.finance-amount))) {
+  font-size: inherit;
+}
+.finance-total {
+  display: grid;
+  gap: var(--ns-space-2);
+  inline-size: min(100%, 20rem);
+  margin: 0 0 0 auto;
+  padding: var(--ns-space-4) var(--finance-pad) var(--finance-pad);
+  font-size: var(--ns-text-sm);
+}
+.finance-total > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ns-space-4);
+}
+.finance-total dt {
+  color: var(--ns-muted-fg);
+}
+.finance-total dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+.finance-total dd :is(.ns-input, .ns-select) {
+  inline-size: 7rem;
+  text-align: end;
+}
+.finance-total [data-strong] {
+  padding-block: var(--ns-space-2);
+  border-block-start: var(--ns-border-width, 1px) solid var(--ns-fg);
+  border-block-end: 3px double var(--ns-fg);
+  font-size: var(--ns-text-base);
+  font-weight: 600;
+}
+.finance-total [data-strong] dt {
+  color: inherit;
+}
+
+/* The invoice as the customer gets it. Only the print view shows it. */
+.finance-print {
+  --ns-fg: CanvasText;
+  --ns-muted-fg: CanvasText;
+  --ns-border-subtle: color-mix(in srgb, CanvasText 25%, Canvas);
+  --finance-pad: 0px;
+  display: none;
+  gap: var(--ns-space-8);
+  color: CanvasText;
+  font-size: var(--ns-text-sm);
+}
+.finance-print * {
+  background: none;
+  color: inherit;
+}
+.finance-print small {
+  display: block;
+  font-size: inherit;
+}
+.finance-print > header {
+  display: flex;
+  align-items: last baseline;
+  justify-content: space-between;
+  gap: var(--ns-space-8);
+  padding-block-end: var(--ns-space-4);
+  border-block-end: 2px solid CanvasText;
+}
+.finance-print :is(p, h1, dd, header + dl) {
+  margin: 0;
+}
+.finance-print > header :is(p, h1) {
+  font-family: var(--ns-font-heading);
+  font-size: var(--ns-text-xl);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: var(--ns-leading-tight);
+}
+.finance-print h1 {
+  text-align: end;
+}
+.finance-print strong {
+  font-weight: 600;
+}
+.finance-print h1 small {
+  letter-spacing: 0;
+  margin-block-start: var(--ns-space-1);
+  font-family: var(--ns-font-sans);
+  font-size: var(--ns-text-base);
+  font-weight: 400;
+}
+.finance-print > header + dl {
+  display: grid;
+  grid-template-columns: 2fr;
+  grid-auto-columns: 1fr;
+  grid-auto-flow: column;
+  gap: var(--ns-space-6);
+}
+.finance-print > header + dl dt {
+  margin-block-end: var(--ns-space-1);
+  font-size: var(--ns-text-xs);
+}
+.finance-print > header + dl > :last-child {
+  text-align: end;
+}
+.finance-print .ns-responsive-table {
+  border: 0;
+}
+.finance-print .ns-responsive-table,
+.finance-print :is(th, td) {
+  border-radius: 0;
+}
+.finance-print th {
+  border-block-end: 1px solid CanvasText;
+}
+.finance-print :is(tr, .finance-total) {
+  break-inside: avoid;
+}
+.finance-print tbody tr:last-child td {
+  border-block-end: 1px solid var(--ns-border-subtle);
+}
+.finance-print :is(th, td):first-child {
+  padding-inline-start: 0;
+}
+.finance-print :is(th, td):last-child {
+  padding-inline-end: 0;
+}
+
+/* The amount that the page is about. */
+.finance-balance {
+  display: grid;
+  gap: var(--ns-space-2);
+  padding: var(--finance-pad);
+  font-size: var(--ns-text-sm);
+}
+.finance-balance > :is(span, small) {
+  color: var(--ns-muted-fg);
+}
+.finance-balance small {
+  font-size: var(--ns-text-xs);
+  font-variant-numeric: tabular-nums;
+}
+.finance-balance small a {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--ns-border-strong, var(--ns-border));
+  text-underline-offset: 0.2em;
+}
+.finance-balance strong {
+  font-size: min(var(--ns-text-title), var(--ns-text-2xl));
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: var(--ns-leading-tight);
+}
+
+/* A form beside the page. It also opens from the cells of a table, and keeps nothing of them. */
+.finance-panel {
+  color: var(--ns-fg);
+  text-align: start;
+  white-space: normal;
+}
+.finance-panel[open] {
+  display: flex;
+  flex-direction: column;
+}
+/* A panel that comes back with a refused form is there at once. */
+:root dialog.finance-panel[data-returned][open],
+:root dialog.finance-panel[data-returned][open]::backdrop {
+  animation: none;
+}
+.finance-panel .ns-sheet__body {
+  flex: 1 0 auto;
+}
+.finance-panel h2 {
+  margin: 0;
+  font-size: var(--ns-text-lg);
+  font-weight: 600;
+  letter-spacing: 0;
+}
+/* A long form fades out above the buttons, so it is clear that more follows. */
+.finance-panel .ns-sheet__footer::before {
+  position: absolute;
+  inset-block-end: calc(100% + var(--ns-border-width, 1px));
+  inset-inline: 0;
+  block-size: var(--ns-space-8);
+  background: linear-gradient(var(--ns-card), var(--ns-card)), var(--ns-bg);
+  mask-image: linear-gradient(to top, var(--ns-fg), transparent);
+  content: '';
+  pointer-events: none;
+}
+.finance-panel .ns-sheet__header p {
+  margin: var(--ns-space-1) 0 0;
+  color: var(--ns-muted-fg);
+  font-size: var(--ns-text-sm);
+}
+
+/* The lines of a new invoice. */
+.finance-lines__currency {
+  display: flex;
+  align-items: center;
+  gap: var(--ns-space-3);
+  color: var(--ns-muted-fg);
+  font-size: var(--ns-text-sm);
+}
+.finance-lines__currency .ns-select {
+  inline-size: 6rem;
+}
+.finance-lines ol {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.finance-lines li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 6rem 8.5rem 7rem var(--ns-control-height, 2.25rem);
+  align-items: start;
+  gap: var(--ns-space-3);
+  padding: 0 var(--finance-pad) var(--ns-space-3);
+}
+.finance-lines li > button {
+  align-self: end;
+}
+.finance-lines li:not(:first-child) label {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.finance-lines li :is([name='quantity'], [name='unitPrice']) {
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+.finance-lines li > :has(output) {
+  justify-items: end;
+}
+.finance-lines output {
+  display: grid;
+  align-content: center;
+  block-size: var(--ns-control-height, 2.25rem);
+  font-size: var(--ns-text-sm);
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  text-align: end;
+}
+.finance-lines__end {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: start;
+  justify-content: space-between;
+  gap: var(--ns-space-4);
+  padding-inline-start: var(--finance-pad);
+  border-block-start: var(--finance-rule);
+}
+.finance-lines__end > button {
+  margin-block-start: var(--ns-space-4);
+}
+/* The totals end where the amounts of the lines end. Only several lines have a remove button. */
+.finance-lines:not([data-single]) .finance-total {
+  padding-inline-end: calc(var(--finance-pad) + var(--ns-control-height, 2.25rem) + var(--ns-space-3));
+}
+.finance-lines[data-single] li {
+  grid-template-columns: minmax(0, 1fr) 6rem 8.5rem 7rem;
+}
+
+/* Small texts that several tables use. */
+.finance-strong {
+  color: var(--ns-fg);
+  font-weight: 500;
+}
+.finance-anywhere {
+  overflow-wrap: anywhere;
+}
+.finance-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ns-space-1);
+}
+:is(.finance-page, .finance-panel) .ns-badge {
+  font-size: var(--ns-text-xs);
+}
+.finance-chip.ns-badge {
+  white-space: nowrap;
+}
+/* The name of an event is part of the contract, so no theme changes its letters. */
+.finance-chip.finance-code {
+  text-transform: none;
+}
+.finance-chip-link:hover .ns-badge {
+  border-color: var(--ns-border-strong, var(--ns-border));
+  color: var(--ns-fg);
+}
+
+.finance-whole {
+  white-space: nowrap;
+}
+/* An address, a secret or a line of a file stays in one piece and scrolls inside its box. */
+.finance-raw {
+  display: block;
+  max-inline-size: 100%;
+  overflow-x: auto;
+  font-family: var(--ns-font-data, var(--ns-font-mono));
+  font-size: var(--ns-text-xs);
+  line-height: var(--ns-leading-relaxed);
+  scrollbar-width: thin;
+  white-space: nowrap;
+}
+.finance-csv-line {
+  color: var(--ns-muted-fg);
+  font-family: var(--ns-font-data, var(--ns-font-mono));
+  font-size: var(--ns-text-xs);
+  line-height: var(--ns-leading-relaxed);
+}
+/* Text for screen readers only. */
+.finance-hidden {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+/* An empty list needs no second frame inside its card. */
+.finance-empty[data-scope='empty-state'] {
+  display: grid;
+  justify-items: center;
+  max-inline-size: none;
+  padding: var(--ns-space-8) var(--finance-pad);
+  border: 0;
+  background: none;
+  text-align: center;
+}
+.finance-empty p {
+  max-inline-size: 26rem;
+  margin: 0 auto;
+  text-wrap: balance;
+}
+.finance-empty .ns-btn {
+  margin-block-start: var(--ns-space-4);
+}
+.signed-in form .ns-btn {
+  padding-inline: var(--ns-space-2);
+}
+/* Some themes lay the navigation on top of the page. The initials say who is signed in there. */
+.ns-dashboard__sidebar {
+  container: finance-nav / inline-size;
+}
+@container finance-nav (inline-size > 30rem) {
+  .signed-in > div {
+    position: absolute;
+    overflow: hidden;
+    inline-size: 1px;
+    block-size: 1px;
+    clip-path: inset(50%);
+  }
+  .signed-in form {
+    margin-inline-start: 0;
+  }
+}
+
+/* Imports and exports. The four exports share the height of the card beside them. */
+.finance-exports {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+}
+.finance-exports > [data-scope='item'] {
+  flex: 1;
+}
+/* The buttons take their own line where the date has no room beside them. */
+.finance-export [data-part='content'] {
+  flex-basis: 11rem;
+}
+/* The rows of a chosen file need more height. The exports keep theirs. */
+.finance-bento:has(.finance-first) > :has(> .finance-exports) {
+  align-self: start;
+}
+.finance-section__pad {
+  padding: 0 var(--finance-pad) var(--finance-pad);
+}
+.finance-csv .ns-toggle-group {
+  justify-self: start;
+}
+.finance-columns {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ns-space-1) var(--ns-space-2);
+  margin: 0;
+  color: var(--ns-muted-fg);
+  font-size: var(--ns-text-xs);
+}
+.finance-columns + .finance-columns {
+  margin-block-start: calc(-1 * var(--ns-space-2));
+}
+.finance-columns code,
+.finance-problems code {
+  padding: 0 var(--ns-space-1);
+  border-radius: var(--ns-radius-sm);
   background: var(--ns-muted);
   color: var(--ns-fg);
   font-family: var(--ns-font-data, var(--ns-font-mono));
-  overflow-x: auto;
-  max-width: 100%;
+  font-size: var(--ns-text-xs);
+  white-space: nowrap;
+}
+.finance-page .ns-inline-notice .ns-progress {
+  margin-block: var(--ns-space-2) var(--ns-space-1);
+}
+/* The first rows of the chosen file. */
+.finance-first {
+  display: grid;
+  gap: var(--ns-space-2);
+}
+/*
+ * Five columns fit beside the exports, also in a theme with tall rows. No row has a stripe, because
+ * that would look like the mark of a rejected one.
+ */
+.finance-first .ns-responsive-table[data-scope] {
+  --ns-table-zebra: var(--ns-table-row-bg);
+  --ns-table-cell-padding-x: var(--ns-space-3);
+  --ns-table-inset: 0px;
+  --ns-table-row-gap: 0px;
+  --ns-table-row-height: 3.25rem;
+}
+.finance-first h3 {
+  margin: 0;
+  color: var(--ns-muted-fg);
+  font-family: var(--ns-font-sans);
+  font-size: var(--ns-text-xs);
+  font-weight: 500;
+  letter-spacing: 0;
+}
+.finance-page .finance-first :is(code, td, [data-align]) {
+  font-size: var(--ns-text-xs);
+  white-space: nowrap;
+}
+.finance-first code {
+  font-family: var(--ns-font-data, var(--ns-font-mono));
+}
+.finance-wrong code {
+  color: var(--ns-muted-fg);
+  font-weight: 400;
+}
+/* A value that the service will not take, with a sign beside the color. */
+.finance-wrong {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--ns-space-1);
+  color: var(--finance-alert);
+  font-weight: 500;
+}
+.finance-wrong svg {
+  flex: none;
+  align-self: start;
+  inline-size: 0.875rem;
+  block-size: 1lh;
+}
+/* In a narrow table, each of them has a line of its own with the name of its column. */
+@container ns-table (inline-size <= 30rem) {
+  .finance-first .ns-responsive-table[data-compact] .ns-responsive-table__cell[data-compact]:has(.finance-wrong) {
+    display: block;
+    grid-column: 1 / -1;
+    order: 1;
+    --ns-table-cell-start: max(var(--ns-space-2), var(--ns-table-edge, var(--ns-space-4)) - var(--ns-table-inset, 0px));
+    --ns-table-cell-end: var(--ns-table-cell-start);
+    text-align: start;
+    white-space: normal;
+  }
+  .finance-first .finance-wrong {
+    display: grid;
+    grid-template-columns: 7.5rem auto minmax(0, 1fr);
+    gap: var(--ns-space-2);
+    overflow-wrap: anywhere;
+  }
+  .finance-first .finance-wrong .finance-narrow {
+    display: block;
+  }
+}
+.finance-progress {
+  display: grid;
+  gap: var(--ns-space-1);
+  min-inline-size: 7rem;
+}
+.finance-progress small {
+  color: var(--ns-muted-fg);
+  font-size: var(--ns-text-xs);
+  font-variant-numeric: tabular-nums;
+}
+.finance-problems {
+  display: grid;
+  gap: var(--ns-space-1);
+  margin: 0 0 var(--ns-space-2);
+  padding: 0;
+  list-style: none;
 }
 
-@media (max-width: 56rem) {
-  .finance-grid--two,
-  .finance-grid--three,
-  .finance-form-row {
+/* Boxes to tick, in groups with a name. */
+/* The title of a group stays below the title of its panel. */
+.finance-form > .ns-field-group {
+  --ns-text-heading: var(--ns-text-base);
+}
+.finance-choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(13rem, 100%), 1fr));
+  gap: var(--ns-space-2) var(--ns-space-4);
+  min-inline-size: 0;
+  margin: 0;
+  padding: var(--ns-space-2) 0 0;
+  border: 0;
+  border-block-start: var(--finance-rule);
+}
+.finance-choices legend {
+  float: inline-start;
+  grid-column: 1 / -1;
+  inline-size: 100%;
+  padding: 0;
+  color: var(--ns-muted-fg);
+  font-size: var(--ns-text-sm);
+  font-weight: 500;
+}
+.finance-leave {
+  display: grid;
+  justify-items: start;
+  gap: var(--ns-space-3);
+  margin-block-start: var(--ns-space-6);
+  padding-block-start: var(--ns-space-4);
+  border-block-start: var(--finance-rule);
+}
+.finance-leave p {
+  margin: 0;
+  color: var(--ns-muted-fg);
+  font-size: var(--ns-text-sm);
+}
+
+/* What every role may do: one column for each role. The names stay visible while it scrolls. */
+.finance-matrix {
+  overflow-x: auto;
+  border-block-start: var(--finance-rule);
+}
+.finance-matrix table {
+  inline-size: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: var(--ns-text-sm);
+}
+.finance-matrix :is(th, td) {
+  min-inline-size: 9rem;
+  padding: var(--ns-space-3) var(--ns-space-4);
+  border-block-end: var(--finance-rule);
+  font-weight: 400;
+  text-align: start;
+  vertical-align: top;
+}
+.finance-matrix tr > :first-child {
+  position: sticky;
+  inset-inline-start: 0;
+  min-inline-size: 7rem;
+  padding-inline-start: var(--finance-pad);
+  background: var(--ns-card);
+  font-weight: 500;
+}
+.finance-matrix tr > :last-child {
+  padding-inline-end: var(--finance-pad);
+}
+.finance-matrix :is(tbody, tfoot):last-child tr:last-child > * {
+  border-block-end: 0;
+}
+.finance-matrix tfoot > tr > * {
+  vertical-align: middle;
+}
+.finance-matrix [data-none='true'],
+.finance-matrix__count,
+.finance-matrix tfoot td {
+  color: var(--ns-muted-fg);
+}
+.finance-matrix__role {
+  display: block;
+  font-weight: 600;
+}
+.finance-matrix__count {
+  font-size: var(--ns-text-xs);
+}
+
+/* The same roles below each other, for a phone. */
+.finance-roles {
+  display: none;
+}
+.finance-roles > .ns-collapsible {
+  border-block-start: var(--finance-rule);
+}
+.finance-roles > .ns-collapsible > [data-part='trigger'] {
+  inline-size: 100%;
+  padding: var(--ns-space-3) var(--finance-pad);
+  border-radius: 0;
+}
+.finance-roles [data-part='label'] {
+  display: grid;
+}
+.finance-roles small {
+  color: var(--ns-muted-fg);
+  font-size: var(--ns-text-xs);
+  font-weight: 400;
+}
+.finance-roles [data-scope='collapsible'][data-part='content'] {
+  display: grid;
+  justify-items: start;
+  gap: var(--ns-space-4);
+  padding: 0 var(--finance-pad) var(--ns-space-4);
+}
+
+/* One receiver of events: the address and the events on the left, its secret on the right. */
+.finance-endpoint__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ns-space-2);
+}
+.finance-switch {
+  margin-inline-end: var(--ns-space-2);
+}
+.finance-switch .ns-choice {
+  align-items: center;
+}
+.finance-endpoint__body {
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  gap: var(--ns-space-5) var(--ns-space-8);
+  padding: var(--ns-space-4) var(--finance-pad) var(--finance-pad);
+  border-block-start: var(--finance-rule);
+}
+.finance-secret {
+  display: grid;
+  align-content: start;
+  gap: var(--ns-space-3);
+  min-inline-size: 0;
+}
+.finance-secret__open {
+  display: grid;
+  gap: var(--ns-space-1);
+}
+.finance-secret__open p {
+  margin: 0;
+  font-size: var(--ns-text-xs);
+}
+.finance-secret__open p:first-child {
+  font-weight: var(--ns-weight-label, 500);
+}
+.finance-secret__open p:last-child {
+  color: var(--ns-muted-fg);
+}
+.finance-secret__open .ns-code__content {
+  --ns-stack-gap: var(--ns-control-padding-x);
+  padding-block: var(--ns-space-2);
+}
+/* The column for added and removed lines, which a secret and a payload have no use for. */
+.finance-page .ns-code [data-part="sign"] {
+  display: none;
+}
+.finance-receiver {
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  border-block-start: var(--finance-rule);
+}
+/* The card around it draws the frame already. */
+:root[data-theme] .finance-receiver > .ns-responsive-table {
+  border: 0;
+  border-inline-end: var(--finance-rule);
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+.finance-receiver :is(.ns-responsive-table__header, .ns-responsive-table__cell) {
+  --ns-table-cell-start: var(--finance-pad);
+  --ns-table-cell-end: var(--finance-pad);
+}
+.finance-receiver > .ns-code {
+  align-self: start;
+  margin: var(--finance-pad);
+}
+
+/* The pages before the sign-in. */
+.finance-entry {
+  background: var(--ns-bg);
+}
+.finance-entry .workspace-brand {
+  gap: var(--ns-space-3);
+  font-size: var(--ns-text-lg);
+  font-weight: 600;
+}
+.finance-entry .workspace-mark {
+  inline-size: var(--ns-space-8);
+  block-size: var(--ns-space-8);
+  border-radius: var(--ns-radius-md);
+  background: var(--ns-primary);
+}
+.finance-entry .workspace-mark img {
+  inline-size: 62%;
+}
+.finance-entry > main {
+  display: grid;
+  gap: var(--ns-space-4);
+  inline-size: min(100%, 27rem);
+}
+.finance-entry__card {
+  display: grid;
+  gap: var(--ns-space-5);
+  padding: var(--ns-space-8);
+  border: var(--ns-border-width, 1px) solid var(--ns-card-border, var(--ns-border));
+  border-radius: var(--ns-radius-card, var(--ns-radius-lg));
+  background: var(--ns-card);
+}
+.finance-entry__card h1 {
+  font-size: min(var(--ns-text-xl), var(--ns-text-title));
+  font-weight: 600;
+  line-height: var(--ns-leading-tight);
+}
+.finance-entry__text {
+  margin: 0;
+  color: var(--ns-muted-fg);
+  font-size: var(--ns-text-sm);
+}
+.finance-entry__card h1 + .finance-entry__text {
+  margin-block-start: calc(-1 * var(--ns-space-3));
+}
+.finance-entry__text strong {
+  color: var(--ns-fg);
+  font-weight: 500;
+}
+.finance-entry form {
+  margin: 0;
+}
+.finance-entry form > .ns-btn:only-of-type {
+  inline-size: 100%;
+}
+.finance-entry .ns-alert {
+  margin: 0;
+}
+.finance-entry .ns-inline-notice {
+  padding: var(--ns-space-5) var(--ns-space-8);
+}
+.finance-entry .ns-input-otp,
+.finance-entry .ns-input-otp__visual {
+  display: flex;
+  inline-size: 100%;
+}
+.finance-entry .ns-input-otp [data-part='group'] {
+  flex: 1;
+}
+.finance-entry .ns-input-otp [data-part='slot'] {
+  flex: 1;
+  block-size: var(--ns-control-height-lg, var(--ns-control-height));
+}
+.finance-methods {
+  display: grid;
+  gap: var(--ns-space-5);
+}
+.finance-methods .ns-toggle-group {
+  inline-size: calc(100% + 2 * var(--ns-space-1));
+}
+.finance-methods .ns-toggle-group [data-part='track'] {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  inline-size: 100%;
+}
+.finance-methods .ns-toggle {
+  justify-content: center;
+}
+.finance-ways {
+  display: grid;
+  gap: var(--ns-space-2);
+}
+.finance-methods form[hidden] {
+  display: none;
+}
+.finance-methods__other {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ns-space-1);
+  margin: 0;
+  color: var(--ns-muted-fg);
+  font-size: var(--ns-text-sm);
+}
+.finance-methods__other .ns-btn {
+  padding-inline: 0;
+  color: var(--ns-fg);
+  text-decoration: underline;
+  text-decoration-color: var(--ns-border-strong, var(--ns-border));
+  text-underline-offset: 0.2em;
+}
+.finance-samples {
+  display: grid;
+  gap: var(--ns-space-2);
+  padding-block-start: var(--ns-space-5);
+  border-block-start: var(--ns-border-width, 1px) solid var(--ns-border-subtle, var(--ns-border));
+}
+.finance-samples p {
+  margin: 0;
+  color: var(--ns-muted-fg);
+  font-size: var(--ns-text-xs);
+}
+.finance-samples > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ns-space-2);
+}
+.finance-samples .ns-btn {
+  flex: 1 0 28%;
+}
+.finance-field-error {
+  margin: 0;
+  color: var(--finance-alert);
+  font-size: var(--ns-text-sm);
+}
+
+.ns-dashboard__topbar .workspace-search {
+  block-size: var(--ns-control-height);
+  border-radius: var(--ns-radius-md);
+}
+
+/* Fingers need 44 px. The theme scales every control from these heights. */
+@media (pointer: coarse) {
+  :is(.finance-page, .finance-entry, .finance-panel, .ns-dashboard__topbar) {
+    --ns-control-height: 44px;
+    --ns-control-height-sm: 44px;
+    --ns-control-h-sm: 44px;
+    --ns-component-button-height: 44px;
+    --ns-component-input-height: 44px;
+  }
+  .ns-dashboard__topbar .workspace-search,
+  :is(.ns-dashboard__topbar, .finance-entry) .ns-theme-toggle {
+    inline-size: 44px;
+    block-size: 44px;
+  }
+  /* A link inside a line of text stays small, and a finger may land beside it. */
+  :is(
+    a.finance-key,
+    .finance-link,
+    .finance-chip-link,
+    .finance-back,
+    .finance-more,
+    .finance-tabs a,
+    .finance-figures a,
+    .finance-balance a,
+    .finance-items a:not(.ns-btn),
+    .finance-work h3 a,
+    .ns-dashboard__topbar .ns-breadcrumb__link,
+    .finance-entry .workspace-brand
+  ) {
+    position: relative;
+  }
+  :is(
+    a.finance-key,
+    .finance-link,
+    .finance-chip-link,
+    .finance-figures a,
+    .finance-balance a,
+    .finance-items a:not(.ns-btn)
+  ) {
+    display: inline-block;
+  }
+  :is(
+    a.finance-key,
+    .finance-link,
+    .finance-chip-link,
+    .finance-back,
+    .finance-more,
+    .finance-tabs a,
+    .finance-figures a,
+    .finance-balance a,
+    .finance-items a:not(.ns-btn),
+    .finance-work h3 a,
+    .ns-dashboard__topbar .ns-breadcrumb__link,
+    .finance-entry .workspace-brand
+  )::after {
+    position: absolute;
+    inset-block: min(0px, calc((100% - 44px) / 2));
+    inset-inline: calc(-1 * var(--ns-space-2));
+    content: '';
+  }
+  /* The shortest name is one word such as "All". */
+  .finance-tabs a::after {
+    inset-inline: min(calc(-1 * var(--ns-space-2)), calc((100% - 44px) / 2));
+  }
+  .finance-choices {
+    row-gap: 0;
+  }
+  :is(.finance-choices, .finance-switch) .ns-choice {
+    align-items: center;
+    min-block-size: 44px;
+  }
+}
+/* An invoice prints without the page around it: black on white, also in the dark mode. */
+@media print {
+  :root:has(.finance-print),
+  :root:has(.finance-print) body,
+  .ns-dashboard:has(.finance-print) {
+    display: block;
+    background: Canvas;
+    /* The theme sets the dark scheme with a longer selector, and paper has none. */
+    color-scheme: light !important;
+    transition: none;
+  }
+  .ns-dashboard:has(.finance-print) :is(.ns-dashboard__sidebar, .ns-dashboard__topbar),
+  .finance-page:has(> .finance-print) > :not(.finance-print) {
+    display: none;
+  }
+  .finance-page > .finance-print {
+    display: grid;
+  }
+}
+@media (width <= 68rem) {
+  .finance-bento > :is(*, [data-span]) {
+    grid-column: 1 / -1;
+  }
+  .finance-matrix :is(th, td) {
+    min-inline-size: 6.5rem;
+    padding-inline: var(--ns-space-2);
+  }
+  .finance-endpoint__body,
+  .finance-receiver {
     grid-template-columns: minmax(0, 1fr);
   }
-
-  .finance-checkbox-grid {
+  :root[data-theme] .finance-receiver > .ns-responsive-table {
+    border-inline-end: 0;
+  }
+  .finance-receiver > .ns-code {
+    margin-block-start: var(--ns-space-2);
+  }
+}
+/* Between a phone and a wide page, the small cards of the overview stand in pairs. */
+@media (40rem < width <= 68rem) {
+  .finance-overview .finance-bento {
+    grid-auto-flow: row dense;
+  }
+  .finance-overview .finance-bento > :not([data-span='8'], [data-span='12'], .finance-spending, :last-child) {
+    grid-column: span 6;
+  }
+}
+/* The smallest phones: a long state gets its own line, and names keep one. */
+@media (width < 22.5rem) {
+  .finance-section .ns-responsive-table[data-compact] .ns-responsive-table__cell.finance-state {
+    grid-column: 1 / -1;
+    order: 1;
+    --ns-table-cell-start: max(var(--ns-space-2), var(--ns-table-edge, var(--ns-space-4)) - var(--ns-table-inset, 0px));
+    text-align: start;
+  }
+  .finance-figures [data-part='label'] {
+    font-size: var(--ns-text-xs);
+  }
+  .finance-tabs {
+    gap: var(--ns-space-4);
+  }
+  .finance-tags {
+    display: grid;
+    justify-items: start;
+    padding-block-end: var(--ns-space-1);
+  }
+}
+/* The path keeps its last step when both do not fit on one line. */
+@media (width < 22.5rem) {
+  .ns-dashboard__topbar :is(.ns-breadcrumb__item:not(:last-child), .ns-breadcrumb__separator) {
+    display: none;
+  }
+}
+@media (width <= 40rem) {
+  .finance-page {
+    --finance-pad: var(--ns-space-4);
+  }
+  .finance-endpoint [data-scope='facts'][data-align='start'] > [data-scope='facts'] {
     grid-template-columns: minmax(0, 1fr);
+    gap: var(--ns-space-1);
+  }
+  .finance-heading [data-scope='page-header'][data-part='layout'] {
+    align-items: stretch;
+    flex-direction: column;
+  }
+  /* A small button that is seldom used stays beside the name. */
+  .finance-heading--beside [data-scope='page-header'][data-part='layout'] {
+    align-items: end;
+    flex-flow: row nowrap;
+  }
+  .finance-heading--beside [data-scope='page-header'][data-part='intro'] {
+    flex: 1;
+    min-width: 0;
+  }
+  /* A number such as INV-2026-1033 fits beside the button in every theme. */
+  :root[data-theme] .finance-heading--beside[data-scope='page-header'] h1 {
+    font-size: min(var(--ns-text-title), var(--ns-text-2xl), 8.5vw);
+    white-space: nowrap;
+  }
+  .finance-overview .finance-heading [data-scope='page-header'][data-part='actions'] {
+    justify-content: space-between;
+  }
+  .finance-narrow {
+    display: block;
+  }
+  .finance-desk {
+    display: none;
+  }
+  .finance-roles {
+    display: block;
+  }
+  .finance-roles ~ .finance-matrix {
+    display: none;
+  }
+  .finance-paper [data-scope='facts'] {
+    inline-size: 100%;
+  }
+  .finance-figures [data-part='badge'] {
+    display: none;
+  }
+  :root[data-theme] .finance-figures > [data-part='card'][data-variant] [data-part='header'] {
+    block-size: auto;
+  }
+  :root[data-theme] .finance-figures > [data-part='card'] [data-part='value'] {
+    font-size: round(down, min(var(--ns-text-xl) * 0.75, 17cqi), 1px);
+  }
+  /* An odd figure fills the last row. */
+  .finance-figures > [data-part='card']:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+  :is(.finance-endpoint, .finance-fix) > .finance-section__head {
+    align-items: start;
+    flex-direction: column;
+  }
+  .finance-entry {
+    padding-block: var(--ns-space-4);
+    padding-inline: var(--ns-space-4);
+  }
+  .finance-entry > main {
+    align-self: start;
+    padding-block: var(--ns-space-6) 0;
+  }
+  .finance-entry__card {
+    padding: var(--ns-space-5);
+  }
+  .finance-entry .ns-inline-notice {
+    padding: var(--ns-space-4) var(--ns-space-5);
+  }
+  .finance-audit .finance-person__detail {
+    display: none;
+  }
+  .finance-lines li,
+  .finance-lines[data-single] li {
+    grid-template-columns: 4.5rem minmax(0, 1fr) minmax(5rem, auto);
+    padding-block-end: var(--ns-space-4);
+  }
+  .finance-lines li > button {
+    grid-area: 1 / 3;
+    justify-self: end;
+  }
+  .finance-lines li:not(:first-child) {
+    padding-block-start: var(--ns-space-4);
+    border-block-start: var(--finance-rule);
+  }
+  .finance-lines li:not(:first-child) label {
+    position: static;
+    inline-size: auto;
+    block-size: auto;
+    clip-path: none;
+  }
+  .finance-lines li > :first-child {
+    grid-column: 1 / 3;
+  }
+  .finance-lines[data-single] li > :first-child {
+    grid-column: 1 / -1;
+  }
+  .finance-total {
+    inline-size: 100%;
+  }
+  .finance-lines__end {
+    padding-inline: var(--finance-pad);
+  }
+  .finance-lines .finance-total,
+  .finance-lines:not([data-single]) .finance-total {
+    padding-inline: 0;
   }
 }

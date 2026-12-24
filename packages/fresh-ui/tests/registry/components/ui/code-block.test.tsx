@@ -235,3 +235,16 @@ Deno.test('CodeBlock preserves empty rows, raw CRLF copy text and hostile closin
     assertStringIncludes(hostile, '&lt;');
   }
 });
+
+Deno.test('CodeBlock wraps long lines only when asked', () => {
+  const code = `{"message":"${'Signed test delivery '.repeat(8)}"}`;
+  assert(!render(<CodeBlock code={code} lang='json' />).includes('data-wrap'));
+  assertStringIncludes(render(<CodeBlock code={code} lang='json' wrap />), 'data-wrap="true"');
+});
+
+Deno.test('a wrapped line continues further in than its own indent', () => {
+  const code = '{\n    "message": "Signed test delivery"\n}';
+  assert(!render(<CodeBlock code={code} />).includes('--ns-code-indent'));
+  const wrapped = render(<CodeBlock code={code} wrap />);
+  assertEquals(wrapped.match(/--ns-code-indent:\s*\d+ch/g), ['--ns-code-indent:6ch']);
+});

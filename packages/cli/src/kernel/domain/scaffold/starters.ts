@@ -30,7 +30,7 @@ export const SHOP_STARTER: Starter = {
   id: 'shop',
   brand: 'Forma',
   preset:
-    'ns2_studio-utility.primary-a33b19.gray-sand.ground-paper.body-dm-sans.heading-instrument-sans',
+    'ns2_studio-utility.primary-a33b19.gray-sand.ground-paper.body-dm-sans.heading-instrument-sans.chart-marks-solid.chart-axis-left.chart-readout-card.chart-curve-smooth',
   aliases: ['showcase'],
   name: 'Shop',
   description:
@@ -43,7 +43,8 @@ export const SHOP_STARTER: Starter = {
 export const ASSISTANT_STARTER: Starter = {
   id: 'assistant',
   brand: 'Cove',
-  preset: 'ns2_studio-cloud.primary-08705b.gray-mist.ground-soft.body-figtree.heading-dm-sans',
+  preset:
+    'ns2_studio-cloud.primary-08705b.gray-mist.ground-soft.body-figtree.heading-dm-sans.chart-marks-solid.chart-grid-lines',
   aliases: [],
   name: 'Assistant',
   description: 'An AI assistant with chats, notes, planned tasks and changes that you approve.',
@@ -55,7 +56,8 @@ export const ASSISTANT_STARTER: Starter = {
 export const ANALYTICS_STARTER: Starter = {
   id: 'analytics',
   brand: 'Relay',
-  preset: 'ns2_studio-ledger.primary-4542c6.gray-slate.ground-soft.body-inter.number-font-geist',
+  preset:
+    'ns2_studio-ledger.primary-4542c6.gray-slate.ground-soft.body-inter.number-font-geist.chart-axis-left.chart-readout-card.chart-curve-smooth',
   aliases: [],
   name: 'Analytics',
   description: 'Web analytics without cookies, for several workspaces with members and websites.',
@@ -68,7 +70,7 @@ export const FINANCE_STARTER: Starter = {
   id: 'finance',
   brand: 'Alder',
   preset:
-    'ns2_studio-ledger.primary-0f624c.gray-stone.ground-soft.body-ibm-plex-sans.heading-instrument-sans.number-font-ibm-plex-mono',
+    'ns2_studio-cloud.primary-0f624c.gray-stone.ground-soft.body-ibm-plex-sans.heading-instrument-sans.number-font-ibm-plex-sans.corners-medium.density-comfortable.avatars-tone.steps-circles.chart-marks-solid.chart-grid-dashed.chart-readout-dark.chart-time-area.chart-share-bubbles.chart-ranking-trends.chart-spread-dots.shadows-none.lines-clear',
   aliases: [],
   name: 'Finance',
   description:

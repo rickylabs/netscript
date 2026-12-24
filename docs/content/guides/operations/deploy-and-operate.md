@@ -154,8 +154,8 @@ persistent workers and local file watchers on a host that runs them continuously
 <!-- role: body -->
 
 Add `createNetScriptVitePlugin()` from `@netscript/fresh/vite` to the Fresh app's Vite plugins so
-chart styles load. The 16 server-rendered components in `@netscript/charts` include 12 question
-components and four plots. Check the chart and its table view before shipping.
+chart styles load. The 17 server-rendered components in `@netscript/charts` include 12 question
+components and five plots. Check the chart and its table view before shipping.
 
 Fresh UI includes built-in style packs such as `style-utility`, `style-cupertino`, `style-tonal`,
 `style-fluent`, `style-liquid`, `style-bloom` and `style-brutal`. Start with one of the 24 presets

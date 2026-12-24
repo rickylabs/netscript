@@ -131,7 +131,8 @@ export function validateWebhookUrl(rawUrl: string): { readonly ok: true; readonl
   ) {
     return {
       ok: false,
-      reason: 'Webhook URLs cannot target localhost, private, or link-local addresses.',
+      reason:
+        'Use a public address. Addresses on this server or in a private network are not allowed.',
     };
   }
   if (!host.includes('.') && !host.includes(':')) {
