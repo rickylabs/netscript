@@ -292,7 +292,23 @@ Deno.test('capture one registered snapshot and classify errors without reading r
   });
   const errors = [
     inaccessible,
-    ...['23503', '23514', '40001', '40P01', '42501', 'QUERY_TIMEOUT', '08006', marker, 'toString']
+    ...[
+      '23503',
+      '23514',
+      '40001',
+      '40P01',
+      '42501',
+      'QUERY_TIMEOUT',
+      '08006',
+      marker,
+      'toString',
+      '23502',
+      '57014',
+      '57P01',
+      'db.rls.denied',
+      'db.' + marker,
+      'db.tx.unknown_commit_outcome',
+    ]
       .map(
         (code) => Object.assign(new Error(marker), { code }),
       ),
@@ -313,6 +329,12 @@ Deno.test('capture one registered snapshot and classify errors without reading r
     'db.connection.unavailable',
     'unknown',
     'unknown',
+    'db.constraint.check',
+    'db.connection.timeout',
+    'db.connection.unavailable',
+    'db.rls.denied',
+    'unknown',
+    'db.tx.unknown_commit_outcome',
   ]);
   assert(!JSON.stringify([out.spans, out.logs, out.samples]).includes(marker));
   assertEquals(db.snapshotMetrics().failures, errors.length);
