@@ -8,7 +8,15 @@ import { createHash } from 'node:crypto';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { analyzeStylePolicy } from '../../docs-site/style-policy.ts';
-import { app, chooseTheme, openBuilder, openScreen, root as appRoot } from './builder-controls.ts';
+import {
+  app,
+  chooseTheme,
+  leaveFullSize,
+  openBuilder,
+  openFullSize,
+  root as appRoot,
+} from './builder-controls.ts';
+import { FRONT_FONTS } from '../../docs-site/fresh-ui/create/facts.ts';
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 const SITE = resolve(REPO, 'docs/site/_site/assets/fresh-ui');
@@ -83,6 +91,25 @@ test(
         ...(preset.style ? styles[preset.style] : []),
       ];
     }
+    const builder = 'tools/docs-site/fresh-ui/create/styles/';
+    for (const name of ['list', 'wall', 'edit']) {
+      expected[`create/${name}.css`] = [`${builder}${name}.css`];
+    }
+    expected['create/page.css'] = [
+      'apps/docs/landing/styles/tokens.css',
+      'apps/docs/landing/styles/controls.css',
+      ...['page', 'front', 'take'].map((name) => `${builder}${name}.css`),
+    ];
+    // The catalog of font names is large, so each font has a file with its own part of it.
+    const catalog = 'docs/site/assets/fonts/catalog/names.css';
+    const lines = (await readFile(resolve(REPO, catalog), 'utf8')).split('\n');
+    const names = new Map(lines.flatMap((line, i) => {
+      const id = /^\[data-font='([\w-]+)'\]/.exec(line)?.[1];
+      return id ? [[id, lines[i - 1]] as const] : [];
+    }));
+    const parts = new Map([...names].map(([id, face]) => [`create/names/${id}.css`, face]));
+    parts.set('create/names/front.css', FRONT_FONTS.map((id) => names.get(id)).join('\n'));
+    for (const path of parts.keys()) expected[path] = [catalog];
     const manifest: { path: string; sources: string[]; sourceSha256: string; sha256: string }[] =
       JSON.parse(await readFile(resolve(SITE, 'css-manifest.json'), 'utf8'));
     const files = (await readdir(SITE, { recursive: true })).map((path) =>
@@ -95,7 +122,7 @@ test(
       const sources = expected[asset.path];
       if (!sources) throw new Error('Unexpected isolated stylesheet: ' + asset.path);
       expect(asset.sources).toEqual(sources);
-      const source = (await Promise.all(sources.map(async (path) => {
+      const source = parts.get(asset.path) ?? (await Promise.all(sources.map(async (path) => {
         const file = resolve(REPO, path);
         if (!path.endsWith('.sheet.ts')) return await readFile(file, 'utf8');
         // Playwright can load the package outside this test workspace as a CommonJS namespace.
@@ -298,7 +325,7 @@ test('the first screen is finished HTML, and its first use keeps its elements', 
   expect(scripts).toEqual([]);
   await expect(root).not.toHaveAttribute('data-preview-live');
 
-  await frame.getByRole('heading', { level: 1 }).hover();
+  await openFullSize(page);
   await expect(root).toHaveAttribute('data-preview-live', 'true');
   expect(scripts.length).toBeGreaterThan(0);
   await expect(trends).toHaveCount(4);
@@ -317,10 +344,10 @@ test('the first screen is finished HTML, and its first use keeps its elements', 
   await expect(frame.locator('h1[data-kept]')).toHaveCount(1);
 
   // A click that comes before the components waits for them.
-  await page.reload();
-  await expect(root).toHaveAttribute('data-preview-ready', 'overview');
-  await frame.locator('.shop-search').evaluate((node) => (node as HTMLElement).click());
-  await expect(root).toHaveAttribute('data-preview-ready', 'command');
+  await page.goto('assets/fresh-ui/screens/?component=overview');
+  await expect(page.locator('html')).toHaveAttribute('data-preview-ready', 'overview');
+  await page.locator('.shop-search').evaluate((node) => (node as HTMLElement).click());
+  await expect(page.locator('html')).toHaveAttribute('data-preview-ready', 'command');
 
   // Another first screen replaces the finished one.
   await page.goto('assets/fresh-ui/screens/?component=orders');
@@ -398,20 +425,21 @@ test('the first screen works without the files that come later', async ({ page }
   await page.route('**/js/live-*.js', (route) => route.abort());
   await openBuilder(page);
   await expect(preview).toHaveAttribute('data-preview-ready', 'overview');
-  const failed = page.waitForEvent('requestfailed');
-  await frame.getByRole('heading', { level: 1 }).dispatchEvent('pointerover');
-  await failed;
+  await openFullSize(page);
+  await expect(page.locator('.notice')).toHaveText(/^A part of the app did not load\./);
+  await leaveFullSize(page);
   await chooseTheme(page, 'Cloud');
   await expect(preview).toHaveAttribute('data-flavor', 'cloud');
   await expect(preview).not.toHaveAttribute('data-preview-live');
   // A screen that does not load leaves the one on the page, and the next theme still applies.
-  await openScreen(page, 'Orders');
+  // On a phone its link stands in the navigation, which needs the components.
+  await frame.locator('a[href="?component=orders"]').first().dispatchEvent('click');
   await expect(page.locator('.notice')).toHaveText(/^A part of the app did not load\./);
   await chooseTheme(page, 'Workshop');
   await expect(preview).toHaveAttribute('data-flavor', 'workshop');
   await expect(frame.getByRole('heading', { level: 1 })).toHaveText('Overview');
   await page.unroute('**/js/live-*.js');
-  await frame.getByRole('heading', { level: 1 }).dispatchEvent('pointerover');
+  await openFullSize(page);
   await expect(preview).toHaveAttribute('data-preview-live', 'true');
   await expect(preview).toHaveAttribute('data-flavor', 'workshop');
 });
@@ -549,12 +577,8 @@ test(
 );
 
 test('a screen without its styles leaves the last one, and opens later', async ({ page }) => {
-  let requests = 0;
-  await page.route('**/more-charts.css', async (route) => {
-    requests++;
-    if (requests <= 2) await route.fulfill({ status: 503 });
-    else await route.continue();
-  });
+  const styles = '**/more-charts.css';
+  await page.route(styles, (route) => route.fulfill({ status: 503 }));
   await page.goto('assets/fresh-ui/screens/?component=overview');
   const root = page.locator('html');
   await expect(root).toHaveAttribute('data-preview-ready', 'overview');
@@ -563,9 +587,9 @@ test('a screen without its styles leaves the last one, and opens later', async (
   const refused = page.waitForEvent('pageerror');
   await open();
   await refused;
-  expect(requests).toBe(2);
   await expect(root).toHaveAttribute('data-preview-ready', 'overview');
   await expect(page.locator('#chart-share')).toHaveCount(0);
+  await page.unroute(styles);
   await open();
   await expect(root).toHaveAttribute('data-preview-ready', 'analytics');
   await expect(page.locator('#chart-share .ns-plot')).toBeVisible();

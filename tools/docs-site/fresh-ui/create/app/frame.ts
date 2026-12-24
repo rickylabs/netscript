@@ -5,6 +5,11 @@ import type { Scheme } from '../facts.ts';
 import { reveal } from '../load.ts';
 import { EDITOR, type FromEditor, type ToEditor } from './messages.ts';
 
+/** A place in the window of the page. */
+export type Point = readonly [x: number, y: number];
+/** How a look comes into the app: as a circle from a place, or together with the whole page. */
+export type Entrance = Point | 'with the page';
+
 /** Everything that the app needs to draw a look. */
 export interface AppLook {
   readonly theme: string;
@@ -79,11 +84,12 @@ async function draw(look: AppLook, still = false): Promise<void> {
   await Promise.race([done, new Promise((resolve) => setTimeout(resolve, DRAWN_LIMIT_MS))]);
 }
 
-/** Show a look in the app. With a place in the window of the page, it opens as a circle from there. */
-export async function showInApp(look: AppLook, from?: readonly [number, number]): Promise<void> {
+/** Show a look in the app. */
+export async function showInApp(look: AppLook, entrance?: Entrance): Promise<void> {
   latest = look;
   if (!isReady) return;
-  if (!from) return await draw(look);
+  if (!entrance) return await draw(look);
+  if (entrance === 'with the page') return await draw(look, true);
   const [{ openAsCircle, fontsLoaded, isOnScreen }] = await Promise.all([
     reveal.get().catch(() => ({ openAsCircle: undefined })),
     fetchFiles(look),
@@ -92,7 +98,7 @@ export async function showInApp(look: AppLook, from?: readonly [number, number])
   if (!openAsCircle || !isOnScreen!(frame)) return await draw(look);
   const page = frame.contentDocument!;
   const { left, top, height } = frame.getBoundingClientRect();
-  const at = [from[0] - left, Math.min(from[1] - top, height)] as const;
+  const at = [entrance[0] - left, Math.min(entrance[1] - top, height)] as const;
   await openAsCircle(async () => {
     await draw(look, true);
     await fontsLoaded!(page);
@@ -124,7 +130,7 @@ export function focusApp(): void {
 
 export const appHeight = (): number => frame.offsetHeight;
 /** The lower edge of the app, in the middle. Changes without a control open from there. */
-export function bottomOfApp(): readonly [number, number] {
+export function bottomOfApp(): Point {
   const { left, width, bottom } = frame.getBoundingClientRect();
   return [left + width / 2, bottom];
 }

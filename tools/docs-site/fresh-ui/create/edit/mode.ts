@@ -294,9 +294,9 @@ export async function startEditor(app: App): Promise<Editor> {
 
   return {
     change(isStill) {
-      const goOn = isStill ? undefined : morph();
+      const goOn = morph(isStill);
       return () => {
-        goOn?.();
+        goOn();
         settle();
       };
     },

@@ -1,7 +1,7 @@
 /**
  * Sizes and colors of a theme move to their next value.
  *
- * The site build lists the tokens that every theme has as a length or as a color. Once the browser
+ * The site build lists the tokens that are always a length or always a color. While the browser
  * knows their type, one animation on the root element moves all of them.
  */
 import { calm } from '../../../../../apps/docs/landing/client/motion.ts';
@@ -17,51 +17,74 @@ const MORPH_MS = 320;
 const PILL = '28px';
 
 const root = document.documentElement;
-let names: readonly string[] = [];
+let names: readonly { readonly name: string; readonly type: string }[] = [];
 let animation: Animation | undefined;
+/**
+ * The types of the tokens that move now. At rest no token has a type: a typed token without a value
+ * is zero or see-through, so a component would lose the value that it falls back to.
+ */
+let types: HTMLStyleElement | undefined;
 
-/** Load the names. Until then, and in a browser without typed properties, a look changes at once. */
+/** Load the names. Until then a look changes at once. */
 export async function prepareMorph(address: URL): Promise<void> {
-  if (!CSS.registerProperty) return;
   const { lengths, colors } = await twice(async (): Promise<MorphNames> => {
     const response = await fetch(address);
     if (!response.ok) throw new Error(`The names did not load: ${response.status}.`);
     return await response.json();
   });
-  for (const name of lengths) {
-    CSS.registerProperty({ name, syntax: '<length>', inherits: true, initialValue: '0px' });
-  }
-  for (const name of colors) {
-    CSS.registerProperty({ name, syntax: '<color>', inherits: true, initialValue: 'transparent' });
-  }
-  names = [...lengths, ...colors];
+  names = [
+    ...lengths.map((name) => ({
+      name,
+      type: `@property ${name}{syntax:'<length>';inherits:true;initial-value:0px}`,
+    })),
+    ...colors.map((name) => ({
+      name,
+      type: `@property ${name}{syntax:'<color>';inherits:true;initial-value:transparent}`,
+    })),
+  ];
 }
 
 const measure = (): readonly string[] => {
   const style = getComputedStyle(root);
-  return names.map((name) => style.getPropertyValue(name));
+  return names.map(({ name }) => style.getPropertyValue(name).trim());
 };
 
-/** Call it before the look changes. The result starts the way to the new values. */
-export function morph(): () => void {
+function stop(): void {
   animation?.cancel();
   animation = undefined;
-  if (calm.matches || !names.length) return () => {};
-  const before = measure();
+  types?.remove();
+  types = undefined;
+}
+
+/**
+ * Call it before the look changes. The result starts the way to the new values, except for a still
+ * look. A look that comes during the way starts from the place where the last one is.
+ */
+export function morph(isStill: boolean): () => void {
+  const before = isStill || calm.matches ? [] : measure();
+  stop();
+  if (!before.length) return () => {};
   return () => {
     const after = measure();
     const from: Record<string, string> = {};
     const to: Record<string, string> = {};
-    names.forEach((name, index) => {
-      if (before[index] === after[index]) return;
-      const isPill = name.includes('radius') && parseFloat(before[index]) > 200;
-      from[name] = isPill ? PILL : before[index];
-      to[name] = after[index];
+    let rules = '';
+    names.forEach(({ name, type }, index) => {
+      const [start, end] = [before[index], after[index]];
+      if (!start || !end || start === end) return;
+      const isPill = name.includes('radius') && parseFloat(start) > 200;
+      from[name] = isPill ? PILL : start;
+      to[name] = end;
+      rules += type;
     });
-    if (!Object.keys(from).length) return;
+    if (!rules) return;
+    types = document.createElement('style');
+    types.textContent = rules;
+    document.head.append(types);
     animation = root.animate([from, to], {
       duration: MORPH_MS,
       easing: 'cubic-bezier(.2, 0, 0, 1)',
     });
+    animation.onfinish = stop;
   };
 }

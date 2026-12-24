@@ -2,7 +2,7 @@
 import { DEFAULT_ICON_LIBRARY } from '../catalog.ts';
 import type { ThemeSettings } from '../../../../packages/fresh-ui/src/tokens/theme/theme-code.ts';
 import { startHistory, switchTheme, withSetting } from '../builder-state.ts';
-import { showInApp } from './app/frame.ts';
+import { type Entrance, showInApp } from './app/frame.ts';
 import { codec, engine } from './load.ts';
 import {
   appScheme,
@@ -17,9 +17,6 @@ import {
   styleOf,
   theme,
 } from './state.ts';
-
-/** A place in the window of the page. */
-export type Point = readonly [x: number, y: number];
 
 const isEmpty = (values: object): boolean => !Object.keys(values).length;
 
@@ -50,12 +47,13 @@ let written: typeof state.history | undefined;
 
 /**
  * Show the current state. The controls answer first, the app and the code follow in the next frame,
- * and of many changes in a row only the last one counts. With a place, the app opens from there.
+ * and of many changes in a row only the last one counts.
  */
-export async function refresh(from?: Point): Promise<void> {
+export async function refresh(entrance?: Entrance): Promise<void> {
   const id = ++turn;
   show({ notice: undefined });
-  await nextFrame();
+  // While the whole page opens there are no frames, and it waits for this look.
+  if (entrance !== 'with the page') await nextFrame();
   if (id !== turn) return;
   const { history } = state;
   if (state.settled.look !== history.look || state.settled.unknown) {
@@ -74,7 +72,7 @@ export async function refresh(from?: Point): Promise<void> {
     settings: settingsInApp(settled),
     brandCss: settled.outcome?.css ?? '',
     fontIds: settled.outcome?.fontIds,
-  }, from);
+  }, entrance);
 }
 
 /** Without its code, the command would belong to another look than the app. */

@@ -218,7 +218,14 @@ const Agent = (): VNode => (
       ]}
     />
     <More title={`The names of all ${facts.themes.length} themes`}>
-      <p class='ids'>{facts.themes.map(({ id }) => <code key={id}>{id}</code>)}</p>
+      <p class='ids'>
+        {facts.themes.map(({ id }) => (
+          <Fragment key={id}>
+            <code>{id}</code>
+            {' '}
+          </Fragment>
+        ))}
+      </p>
     </More>
   </>
 );

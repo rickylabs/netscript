@@ -1,5 +1,6 @@
 /** The app in the theme builder: a press on a part opens the choices that change it. */
 import { expect, type Locator, type Page } from '@playwright/test';
+import { ROWS } from '../../docs-site/fresh-ui/create/list/rows.ts';
 import {
   app,
   button,
@@ -320,30 +321,66 @@ test('a refused part of the editor loads on the next try', async ({ page }) => {
     .toHaveAttribute('aria-pressed', 'true');
 });
 
-test.describe('with motion', () => {
-  test('a new look grows out of the last one, also while that one still moves', async ({ page }) => {
-    await page.emulateMedia({ reducedMotion: 'no-preference' });
+test(
+  'every setting of the app opens in every theme, and no part changes in the frame',
+  async ({ page, context }, info) => {
+    test.skip(!/^light-(?:1280|1440)$/.test(info.project.name), 'One census of all themes.');
+    test.setTimeout(300_000);
+    const settings = Object.values(ROWS).flat().filter(({ inApp }) => inApp).map(({ id }) => id);
     await openBuilder(page);
-    const radius = () =>
-      main(page).evaluate((node) => parseFloat(getComputedStyle(node).borderTopLeftRadius));
-    const seen = root(page).evaluate(async () => {
-      const node = document.querySelector('main .ns-btn[data-variant=primary]')!;
-      const values = new Set<number>();
-      const end = performance.now() + 2_500;
-      while (performance.now() < end) {
-        await new Promise((next) => requestAnimationFrame(next));
-        values.add(parseFloat(getComputedStyle(node).borderTopLeftRadius));
-      }
-      return [...values];
-    });
-    await pick(page, 'corners', 'round');
-    await expect.poll(radius).toBeGreaterThan(8);
-    const steps = (await seen).sort((a, b) => a - b);
-    const last = await radius();
-    // Between the first corner and the last one there are others.
-    expect(steps.filter((value) => value > 0 && value < last).length).toBeGreaterThan(2);
-    // Many choices one after the other end at the last one.
-    for (const value of ['sharp', 'large', 'sharp']) await pick(page, 'corners', value);
-    await expect.poll(radius).toBe(0);
-  });
-});
+    const { themes } = JSON.parse((await page.locator('#theme-builder-facts').textContent())!) as {
+      themes: { id: string }[];
+    };
+    const { width, height } = (await page.locator('iframe[data-editor]').boundingBox())!;
+    const alone = await context.newPage();
+    await alone.setViewportSize({ width: Math.round(width), height: Math.round(height) });
+    /** The size and the colors of each element. */
+    const looks = (html: Locator) =>
+      html.evaluate(async () => {
+        await document.fonts.ready;
+        return [...document.querySelectorAll('#preview .ns-dashboard *')].map((node) => {
+          const { color, backgroundColor, borderRadius } = getComputedStyle(node);
+          const { width, height } = node.getBoundingClientRect();
+          return [
+            node.className,
+            width.toFixed(1),
+            height.toFixed(1),
+            color,
+            backgroundColor,
+            borderRadius,
+          ].join(' ');
+        });
+      });
+    for (const { id } of themes) {
+      await openCode(page, id);
+      await expect(root(page)).toHaveAttribute('data-preset', id);
+      const missing = await page.evaluate(async (settings) => {
+        const frame = document.querySelector<HTMLIFrameElement>('iframe[data-editor]')!;
+        const missing: string[] = [];
+        for (const setting of settings) {
+          const isOpen = new Promise<boolean>((resolve) => {
+            const hear = ({ data }: MessageEvent) => {
+              if (data?.event !== 'opened' || data.setting !== setting) return;
+              removeEventListener('message', hear);
+              resolve(true);
+            };
+            addEventListener('message', hear);
+            setTimeout(resolve, 5000, false);
+          });
+          frame.contentWindow!.postMessage(
+            { type: 'ns-editor', do: 'edit', setting, keys: false },
+            location.origin,
+          );
+          if (!await isOpen) missing.push(setting);
+        }
+        return missing;
+      }, settings);
+      expect(missing, id).toEqual([]);
+      await page.keyboard.press('Escape');
+      await alone.goto(`assets/fresh-ui/screens/?component=analytics&theme=${id}`);
+      await expect(alone.locator('html')).toHaveAttribute('data-preview-ready', 'analytics');
+      await expect(root(page)).toHaveAttribute('data-preview-ready', 'analytics');
+      expect(await looks(root(page)), id).toEqual(await looks(alone.locator('html')));
+    }
+  },
+);

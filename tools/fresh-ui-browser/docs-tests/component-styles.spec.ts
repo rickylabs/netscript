@@ -1,5 +1,12 @@
 import { expect, test } from '@playwright/test';
-import { app, openBuilder, openCode, openScreen } from './builder-controls.ts';
+import {
+  app,
+  leaveFullSize,
+  openBuilder,
+  openCode,
+  openFullSize,
+  openScreen,
+} from './builder-controls.ts';
 
 test('Terminal leaves room between each figure icon and the next label', async ({ page }, info) => {
   test.skip(info.project.use.viewport!.width === 390, 'The phone grid has its own gap.');
@@ -37,10 +44,12 @@ test('changing the preset replaces its component sheets and keeps the selected o
   const layers = frame.locator('link[href*="/fresh-ui/presets/"]');
   await expect(layers).toHaveCount(1);
   const order = frame.getByRole('checkbox', { name: 'Select SO-10482' });
+  await openFullSize(page);
   await order.press('Space');
   await expect(order).toBeChecked();
   const note = frame.getByRole('textbox', { name: 'Internal note' });
   await note.fill('Leave with the concierge.');
+  await leaveFullSize(page);
   for (
     const theme of [
       'cupertino',
@@ -73,7 +82,7 @@ test('changing the preset replaces its component sheets and keeps the selected o
       visible: theme === 'fluent' || theme === 'liquid' || theme === 'brutal' ||
         theme === 'tactile',
     });
-    await expect(page.locator('[data-written-config]')).toContainText(`"style": "${style}"`);
+    await expect(page.locator('#take')).toContainText(`"style": "${style}"`);
     await expect(layers).toHaveCount(1);
     await expect(layers).toHaveAttribute('href', new RegExp('/' + theme + '[.]css$'));
     await expect(order).toBeChecked();
@@ -81,6 +90,7 @@ test('changing the preset replaces its component sheets and keeps the selected o
     await expect(frame.locator('tbody tr[data-state="selected"]')).toHaveCount(1);
     expect(await root.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
   }
+  await openFullSize(page);
   await frame.getByRole('button', { name: 'Clear selection (1)' }).press('Enter');
   await expect(order).not.toBeChecked();
   await expect(frame.locator('tbody tr[data-state="selected"]')).toHaveCount(0);

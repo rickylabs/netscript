@@ -436,7 +436,7 @@ test('an app that is there late takes the last look, with its colors', async ({ 
   });
   await page.goto('create/?preset=ns2_studio-utility.primary-0b5fff', { waitUntil: 'commit' });
   await expect(page.locator('html')).toHaveAttribute('data-builder-ready', 'true');
-  await button(page, 'Next theme').click();
+  await chooseTheme(page, 'Cloud');
   await expectCode(page, 'ns2_studio-cloud.primary-0b5fff');
   release();
   await expect(root(page)).toHaveAttribute('data-preset', 'studio-cloud');
@@ -597,13 +597,18 @@ test(
       expect(await fits(), `page at ${width}`).toBe(true);
       // The front keeps its choices apart, and the first screen has the front and the command.
       const over = await page.locator('.front__in > .choice').evaluateAll((parts) => {
-        const boxes = parts.map((part) => part.getBoundingClientRect()).filter((box) => box.width);
-        return boxes.slice(1).filter((box, i) =>
-          box.top < boxes[i].bottom && box.left < boxes[i].right - 1
-        )
-          .length;
+        const boxes = parts.map((part) => {
+          const { left, right, top, bottom, width } = part.getBoundingClientRect();
+          return { name: part.className, left, right, top, bottom, width };
+        }).filter(({ width }) => width);
+        return boxes.flatMap((one, i) =>
+          boxes.slice(i + 1).filter((other) =>
+            Math.min(one.right, other.right) - Math.max(one.left, other.left) > 1 &&
+            Math.min(one.bottom, other.bottom) - Math.max(one.top, other.top) > 1
+          ).map((other) => [one, other])
+        );
       });
-      expect(over, `choices of the front at ${width}`).toBe(0);
+      expect(over, `choices of the front at ${width}`).toEqual([]);
       if (width < 980) await button(page, 'Shape').click();
       else await button(page, 'All settings').click();
       await expect(list(page)).toBeVisible();
@@ -658,7 +663,10 @@ test(
     test.setTimeout(240_000);
     const { origin } = new URL(baseURL!);
     const outside: string[] = [];
-    page.on('request', ({ url }) => new URL(url()).origin !== origin && outside.push(url()));
+    page.on('request', (request) => {
+      const url = request.url();
+      if (new URL(url).origin !== origin) outside.push(url);
+    });
     await openBuilder(page);
     const { themes } = JSON.parse((await page.locator('#theme-builder-facts').textContent())!) as {
       themes: { id: string }[];

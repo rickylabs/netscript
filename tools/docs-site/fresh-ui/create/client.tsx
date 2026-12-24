@@ -142,7 +142,7 @@ const frame = mount.querySelector('iframe')!;
 hydrate(<Page address={frame.getAttribute('src') ?? APP} onDraw={afterDraw} />, mount);
 onScheme((dark) => {
   show({ page: dark ? 'dark' : 'light' });
-  if (root.dataset.builderReady) return refresh();
+  if (root.dataset.builderReady) return refresh('with the page');
 });
 connectFrame(frame, {
   ready: () => {},

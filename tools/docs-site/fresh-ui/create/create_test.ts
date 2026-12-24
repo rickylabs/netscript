@@ -131,6 +131,7 @@ Deno.test('a token moves to its next value only as a color or a length of its ow
     '',
   );
   assertEquals(morphNames(looks, css), { lengths: ['--ns-size'], colors: ['--ns-paint'] });
-  // A token that one look does not have keeps the fallback of the component.
-  assertEquals(morphNames([...looks, { paint: '#000000' }], css).lengths, []);
+  // The browser leaves out a token that the last or the next look does not have.
+  assertEquals(morphNames([...looks, { paint: '#000000' }], css).lengths, ['--ns-size']);
+  assertEquals(morphNames([...looks, { size: '#000000' }], css).lengths, []);
 });

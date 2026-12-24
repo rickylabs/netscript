@@ -115,6 +115,17 @@ export async function openCode(page: Page, text: string): Promise<void> {
   await wall(page).getByRole('button', { name: 'Open', exact: true }).click();
 }
 
+/** Show the app alone on the screen. There a press reaches its controls, and all of them load. */
+export async function openFullSize(page: Page): Promise<void> {
+  if (isPhone(page)) await openGroup(page, 'color');
+  await button(page, 'App in full size').click();
+  await expect(page.locator('.front')).toBeHidden();
+}
+export async function leaveFullSize(page: Page): Promise<void> {
+  await button(page, 'Back to the builder').click();
+  await expect(page.locator('.front')).toBeVisible();
+}
+
 /** Open a screen of the app with its own link. */
 export async function openScreen(page: Page, name: string): Promise<void> {
   if (isPhone(page)) await app(page).getByRole('button', { name: 'Open navigation' }).click();

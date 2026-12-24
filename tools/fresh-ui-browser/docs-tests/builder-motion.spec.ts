@@ -1,0 +1,139 @@
+/** The theme builder with motion. The other tests of the page ask for less of it. */
+import { expect, type Page } from '@playwright/test';
+import {
+  app,
+  button,
+  chooseTheme,
+  expectCode,
+  isPhone,
+  openBuilder,
+  openCode,
+  openGroup,
+  openScreen,
+  openWall,
+  pick,
+  root,
+  test,
+  wall,
+} from './builder-controls.ts';
+import { waitForCircle, withMotion } from './with-motion.ts';
+
+const FRAME = 'iframe[data-editor]';
+/** What moves in the app. */
+const moving = (page: Page) =>
+  root(page).evaluate((html) =>
+    html.ownerDocument.getAnimations().filter(({ playState }) => playState === 'running').length
+  );
+const typed = (page: Page) =>
+  app(page).locator('style').evaluateAll((styles) =>
+    styles.filter(({ textContent }) => textContent!.includes('@property')).length
+  );
+
+let faults: string[] = [];
+test.beforeEach(async ({ page }) => {
+  faults = [];
+  page.on('console', (message) => message.type() === 'error' && faults.push(message.text()));
+  await withMotion(page);
+});
+test.afterEach(() => expect(faults).toEqual([]));
+
+test('a new look grows out of the last one, also while that one still moves', async ({ page }) => {
+  await openBuilder(page);
+  const radius = () =>
+    app(page).locator('main .ns-btn[data-variant=primary]').first()
+      .evaluate((node) => parseFloat(getComputedStyle(node).borderTopLeftRadius));
+  const seen = root(page).evaluate(async () => {
+    const node = document.querySelector('main .ns-btn[data-variant=primary]')!;
+    const values = new Set<number>();
+    const end = performance.now() + 2_500;
+    while (performance.now() < end) {
+      await new Promise((next) => requestAnimationFrame(next));
+      values.add(parseFloat(getComputedStyle(node).borderTopLeftRadius));
+    }
+    return [...values];
+  });
+  await pick(page, 'corners', 'round');
+  await expect.poll(radius).toBeGreaterThan(8);
+  const steps = (await seen).sort((a, b) => a - b);
+  const last = await radius();
+  // Between the first corner and the last one there are others.
+  expect(steps.filter((value) => value > 0 && value < last).length).toBeGreaterThan(2);
+  // Many choices one after the other end at the last one.
+  for (const value of ['sharp', 'large', 'sharp']) await pick(page, 'corners', value);
+  await expect.poll(radius).toBe(0);
+  // At rest no token has a type. A typed one without a value would take a part its size.
+  await expect.poll(() => typed(page)).toBe(0);
+});
+
+test('a theme without all tokens keeps the sizes of its parts', async ({ page }) => {
+  await openBuilder(page);
+  await openCode(page, 'ns-one');
+  await expect(root(page)).toHaveAttribute('data-preset', 'ns-one');
+  await openScreen(page, 'Components');
+  await expect(root(page)).toHaveAttribute('data-preview-ready', 'components');
+  await pick(page, 'corners', 'large');
+  const avatar = app(page).locator('main .ns-avatar').first();
+  await expect.poll(async () => (await avatar.boundingBox())!.width).toBe(24);
+  await expect.poll(() => typed(page)).toBe(0);
+  expect((await avatar.boundingBox())!.width).toBe(24);
+});
+
+test('themes and light and dark can change faster than they open', async ({ page }) => {
+  test.skip(isPhone(page), 'A phone has no arrows beside the name.');
+  await openBuilder(page);
+  const press = (name: string) => button(page, name).evaluate((node: HTMLElement) => node.click());
+  const pageScheme = () =>
+    page.locator('[data-scheme-button]').evaluate((node: HTMLElement) => node.click());
+  const before = await page.locator('html').getAttribute('data-scheme');
+  for (let round = 0; round < 3; round++) {
+    await press('Next theme');
+    await waitForCircle(page, FRAME);
+    // The page changes while the theme still opens, and changes back while it opens itself.
+    await pageScheme();
+    await waitForCircle(page);
+    await pageScheme();
+    await waitForCircle(page);
+    await press('Undo');
+    await press('App in dark');
+    await waitForCircle(page, FRAME);
+  }
+  await expect(page.locator('html')).toHaveAttribute('data-scheme', before!);
+  await expect.poll(() => page.evaluate(() => document.getAnimations().length)).toBe(0);
+  await expect.poll(() => moving(page)).toBe(0);
+  await press('Next theme');
+  await press('Next theme');
+  await expect.poll(() => moving(page)).toBe(0);
+  await expect.poll(() => typed(page)).toBe(0);
+});
+
+test('the wall rises, sinks and gives the theme to the app', async ({ page }) => {
+  await openBuilder(page);
+  await openWall(page);
+  const shape = () =>
+    wall(page).evaluate((node) => getComputedStyle(node.closest('.wall')!).clipPath);
+  await expect.poll(shape).toMatch(/^inset\(0(?:%|px)/);
+  await wall(page).getByRole('button', { name: 'Bloom', exact: true }).click();
+  await expect(wall(page)).toBeHidden();
+  await expect(root(page)).toHaveAttribute('data-preset', 'bloom');
+  await expectCode(page, 'ns2_bloom');
+  // It opens again at once, and Escape closes it while it still rises.
+  await openWall(page);
+  await page.keyboard.press('Escape');
+  await expect(wall(page)).toBeHidden();
+  await chooseTheme(page, 'Terminal');
+  await expect(root(page)).toHaveAttribute('data-preset', 'terminal');
+  await expect.poll(() => moving(page)).toBe(0);
+});
+
+test('undo, redo and shuffle in a row end at the look of the code', async ({ page }) => {
+  await openBuilder(page);
+  if (isPhone(page)) await openGroup(page, 'color');
+  for (let round = 0; round < 4; round++) await button(page, 'Shuffle').click();
+  for (let round = 0; round < 4; round++) await button(page, 'Undo').click();
+  await expectCode(page, 'ns2_studio-utility');
+  await expect(root(page)).toHaveAttribute('data-preset', 'studio-utility');
+  for (let round = 0; round < 4; round++) await button(page, 'Redo').click();
+  for (let round = 0; round < 4; round++) await button(page, 'Undo').click();
+  await expect(root(page)).toHaveAttribute('data-preset', 'studio-utility');
+  await expect.poll(() => typed(page)).toBe(0);
+});

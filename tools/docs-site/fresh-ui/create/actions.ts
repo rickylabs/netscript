@@ -1,11 +1,11 @@
 /** What a visitor can do on the page. Each action changes the state and draws it again. */
 import { calm } from '../../../../apps/docs/landing/client/motion.ts';
-import { bottomOfApp, focusApp, tellEditor } from './app/frame.ts';
+import { bottomOfApp, focusApp, type Point, tellEditor } from './app/frame.ts';
 import type { PressedKey } from './app/messages.ts';
 import type { Scheme } from './facts.ts';
 import type { GroupName } from './groups.ts';
 import { codec, type Lazy, list, shuffler, wall } from './load.ts';
-import { type Point, readLook, refresh } from './look.ts';
+import { readLook, refresh } from './look.ts';
 import {
   act,
   appScheme,
