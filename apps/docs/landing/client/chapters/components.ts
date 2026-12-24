@@ -17,7 +17,7 @@ import {
 import { FIRST_SOURCE, presetCommand, SOURCES, TOKEN_TARGETS } from '../../data/tokens.ts';
 import { choiceMark, underWords } from '../choice-mark.ts';
 import { press } from '../controls.ts';
-import { addressOf, readText } from '../files.ts';
+import { addressOf, readText, twice } from '../files.ts';
 import { calm, player, whenNear, whenSeen } from '../motion.ts';
 import { writeCommand } from '../paint.ts';
 import { sheetSettled } from '../reveal.ts';
@@ -167,7 +167,7 @@ function connectValues(
     const sheet = new CSSStyleSheet();
     const [text, module] = await Promise.all([
       readText('wall.css'),
-      import(/* @vite-ignore */ addressOf('wall.js')) as Promise<{ draw: DrawWall }>,
+      twice(() => import(/* @vite-ignore */ addressOf('wall.js')) as Promise<{ draw: DrawWall }>),
     ]);
     FONTS.forEach(loadFont);
     sheet.replaceSync(text);

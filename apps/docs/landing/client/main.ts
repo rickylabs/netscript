@@ -1,5 +1,6 @@
 /** Starts the landing page. A chapter gets its script when the reader comes near it. */
 import { connectChoices, connectCopyButtons } from './controls.ts';
+import { twice } from './files.ts';
 import { connectHeader } from './header.ts';
 import { highlight } from './highlight.ts';
 import { startSystem } from './hero/system.ts';
@@ -60,7 +61,7 @@ function loadChapters(): void {
     waiting.delete(section);
     observer.unobserve(section);
     try {
-      await (await chapter()).start(section);
+      await (await twice(chapter)).start(section);
       section.dataset.ready = '';
     } catch (error) {
       // The other chapters still start.
