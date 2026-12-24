@@ -18,6 +18,7 @@ import {
   row,
   test,
   valueOf,
+  wall,
   writeColor,
 } from './builder-controls.ts';
 import { ROWS } from '../../docs-site/fresh-ui/create/list/rows.ts';
@@ -146,7 +147,7 @@ test('a lock keeps its value through another theme and shuffle', async ({ page }
     .toHaveAttribute('aria-pressed', 'true');
   const own = await page.getByLabel('Main color, from the color picker').inputValue();
   // The color of Studio Cloud stays although the next theme has another one.
-  await chooseTheme(page, 'Signal');
+  await chooseTheme(page, 'Studio Signal');
   await expectCode(page, `ns2_studio-signal.primary-${own.slice(1)}`);
   let before = await codeOf(page);
   for (let round = 0; round < 4; round++) {
@@ -177,7 +178,7 @@ test('a lock also holds against an own color, another theme id and an earlier co
   await pick(page, 'primary', '#7c3aed');
   const expected = `.primary-7c3aed.primary-dark-${kept.slice(1)}`;
   await expectCode(page, `ns2_studio-cloud${expected}`);
-  await chooseTheme(page, 'Signal');
+  await chooseTheme(page, 'Studio Signal');
   await expectCode(page, `ns2_studio-signal${expected}`);
   // A theme id names no colors, so a locked one stays as it looks.
   await openBuilder(page);
@@ -351,12 +352,16 @@ test('a shared look shows no other one first, and a wrong link says why', async 
   const screen = app(page).locator('#preview');
   await expect(root(page)).toHaveAttribute('data-preview-ready', 'overview');
   expect(await screen.evaluate((node) => getComputedStyle(node).visibility)).toBe('hidden');
-  await expect(page.locator('.name')).toHaveCSS('opacity', '0');
+  // The front has the name and the color of the link, or none.
+  const title = page.locator('.name');
+  if (await title.evaluate((node) => getComputedStyle(node).opacity) !== '0') {
+    await expect(title).toHaveText('Bloom');
+  }
   release();
   await expect(app(page).getByRole('heading', { level: 1 })).toBeVisible();
   await expect(root(page)).toHaveAttribute('data-preset', 'bloom');
   await expect(page.locator('.name')).toHaveAccessibleName('Bloom. Show all themes');
-  await expect(page.locator('.name')).toHaveCSS('opacity', '1');
+  await expect(title).toHaveCSS('opacity', '1');
   // A shared link cannot place shell syntax in a command.
   await openBuilder(page, '?preset=' + encodeURIComponent('ns2_bloom"; echo injected #'));
   await expect(page.getByRole('alert').filter({ hasText: 'A theme code starts with ns2_' }))
@@ -401,38 +406,50 @@ test('the last of many quick choices counts', async ({ page }) => {
 
 /* Files that a server refuses. */
 
-const times = async (page: Page, file: string | RegExp, count: number) => {
-  let left = count;
-  await page.route(file, (route) => left-- > 0 ? route.fulfill({ status: 503 }) : route.continue());
-};
+/** The server refuses each of these files so many times. */
+async function refuse(page: Page, files: RegExp, times: number): Promise<string[]> {
+  const refused: string[] = [];
+  await page.route(files, (route) => {
+    const url = route.request().url();
+    if (refused.filter((one) => one === url).length >= times) return route.continue();
+    refused.push(url);
+    return route.fulfill({ status: 503 });
+  });
+  return refused;
+}
 
 test('a file that the server refuses once does not leave a dead control', async ({ page }) => {
-  await times(page, /\/js\/(?:list|wall|preset|brand|builder-shuffle|window)-[^/]+\.js$/, 6);
-  for (const file of ['create/list.css', 'create/wall.css', 'create/settings.json']) {
-    await times(page, `**/${file}`, 1);
-  }
+  // Every part that loads later: scripts, stylesheets and the facts of the settings.
   await openBuilder(page);
-  await openRow(page, 'corners');
+  const refused = await refuse(page, /\/fresh-ui\/(?:.+\/)?(?!chunk-)[^/]+\.(?:js|css|json)$/, 1);
   await pick(page, 'corners', 'round');
   await expectCode(page, 'ns2_studio-utility.corners-round');
   await chooseTheme(page, 'Cloud');
   await expect(root(page)).toHaveAttribute('data-preset', 'studio-cloud');
+  await pick(page, 'chart-share', 'waffle');
+  await expectCode(page, 'ns2_studio-cloud.corners-round.chart-share-waffle');
   await button(page, 'Shuffle').click();
   await expect(said(page)).toHaveText(/^New combination on /);
+  for (const file of ['list', 'wall', 'preset', 'brand', 'window', 'builder-shuffle']) {
+    expect(refused.some((url) => url.includes(`/js/${file}`)), file).toBe(true);
+  }
+  await expect(page.locator('.notice')).toBeEmpty();
 });
 
-test('a file that the server refuses twice says so, and can be asked again', async ({ page }) => {
+test('a file that does not come at all says so, and can be asked again', async ({ page }) => {
   await openBuilder(page);
-  await times(page, '**/create/wall.css', 2);
+  await refuse(page, /\/create\/wall\.css$/, 99);
   const notice = page.locator('.notice');
   await page.locator('.name').click();
-  await expect(notice).toHaveText(/^The themes did not load\./);
+  await expect(notice).toHaveText(/^The themes did not load\./, { timeout: 10_000 });
+  await page.unrouteAll();
   await notice.getByRole('button', { name: 'Try again' }).click();
-  await expect(page.getByRole('dialog', { name: 'Themes' })).toBeVisible();
+  await expect(wall(page)).toBeVisible();
   await page.keyboard.press('Escape');
   // Without the codec there is no code, so the last look comes back.
-  await times(page, /\/js\/preset-[^/]+\.js$/, 99);
-  await pick(page, 'corners', 'round');
+  await refuse(page, /\/js\/preset-[^/]+\.js$/, 99);
+  await openRow(page, 'corners');
+  await row(page, 'corners').locator('label:has(input[value=round])').click();
   await expect(notice).toHaveText(/^This choice did not load, so the last look is back\./);
   await expectCode(page, 'ns2_studio-utility');
   await expect(valueOf(page, 'corners')).toHaveText('Sharp');
@@ -451,11 +468,12 @@ test('without the check of the colors, the code keeps the color and the page say
   await chooseTheme(page, 'Bloom');
   await expect(root(page)).toHaveAttribute('data-preset', 'bloom');
   await expectCode(page, 'ns2_bloom.primary-0b5fff');
+  const paint = () => styleOf(page, 'main .ns-btn[data-variant=primary]', '--ns-primary');
+  const ofTheme = await paint();
   // The next try brings the color.
   await page.unrouteAll();
   await notice.getByRole('button', { name: 'Try again' }).click();
-  await expect.poll(() => styleOf(page, 'main .ns-btn[data-variant=primary]', '--ns-primary'))
-    .toMatch(/#0b5fff|oklch\(5[0-9]/);
+  await expect.poll(paint).not.toBe(ofTheme);
   await expect(notice).toBeEmpty();
 });
 

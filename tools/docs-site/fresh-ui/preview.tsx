@@ -51,8 +51,11 @@ export async function start(
   loaders: Readonly<Record<string, PreviewLoader>>,
   initial: string,
 ): Promise<void> {
-  const presets: Promise<PresetCatalog> = fetch(new URL('../presets.json', import.meta.url))
-    .then((response) => response.json());
+  const presets: Promise<PresetCatalog> = twice(async () => {
+    const response = await fetch(new URL('../presets.json', import.meta.url));
+    if (!response.ok) throw new Error(`The themes did not load: ${response.status}.`);
+    return await response.json();
+  });
   const query = new URL(location.href).searchParams;
   const root = document.documentElement;
   const mount = document.querySelector<HTMLElement>('#preview')!;
@@ -111,7 +114,7 @@ export async function start(
     const current = state;
     const { theme, scheme, icons, component, settings, form } = current;
     if (form || Object.keys(settings).length || (!embedded && query.size)) {
-      overrides ??= await import('./preview-overrides.ts');
+      overrides ??= await twice(() => import('./preview-overrides.ts'));
     }
     const catalog = await presets;
     const preset = catalog.presets.find((p) => p.id === theme) ??
@@ -122,7 +125,7 @@ export async function start(
     // A screen or an icon set that does not load leaves the one on the page. The theme still applies.
     let failure: unknown;
     const show = changed || used
-      ? await load(current).catch((error) => void (failure = error))
+      ? await twice(() => load(current)).catch((error) => void (failure = error))
       : undefined;
     const override = overrides
       ? await overrides.applyOverrides(root, fonts, preset.id, query, current)
@@ -131,9 +134,10 @@ export async function start(
     let next: HTMLLinkElement | undefined;
     if (stylesheet.href !== href || !stylesheet.sheet) {
       // Keep the current preset applied until the next one has loaded, so a switch never flashes.
-      next = stylesheet.cloneNode() as HTMLLinkElement;
-      next.media = 'not all';
-      await loadLink(next, href, stylesheet);
+      const link = stylesheet.cloneNode() as HTMLLinkElement;
+      link.media = 'not all';
+      await twice(() => loadLink(link, href, stylesheet));
+      next = link;
     }
     const settle = root.dataset.previewReady ? editor?.change(isStill) : undefined;
     if (next) {
@@ -218,7 +222,7 @@ export async function start(
       if (loading || !finished) return;
       loading = true;
       try {
-        await load(state);
+        await twice(() => load(state));
         if (!finished) return;
         used = true;
         await update({});

@@ -74,14 +74,16 @@ export async function pick(page: Page, name: string, value: string): Promise<voi
   const group = isInApp(name) ? choices(page).locator('.tb-grid') : row(page, name);
   const input = group.locator(`input[type=radio][value="${value}"]`);
   // A sample can have controls of its own, so the label is the one around this input.
-  await input.locator('xpath=..').click();
+  await input.locator('xpath=..').click({ timeout: 10_000 });
   await expect(input).toBeChecked();
 }
 
+export const colorField = (page: Page, name: string): Locator =>
+  row(page, name).getByLabel(/, any CSS color$/);
 /** Write a color into its field. */
 export async function writeColor(page: Page, name: string, text: string): Promise<void> {
   await openRow(page, name);
-  const field = row(page, name).getByRole('textbox');
+  const field = colorField(page, name);
   await field.fill(text);
   await field.press('Enter');
 }

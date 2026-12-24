@@ -1,6 +1,7 @@
 /** From a change to the app: the theme function, the code, the address and the message to the app. */
 import { DEFAULT_ICON_LIBRARY } from '../catalog.ts';
 import type { ThemeSettings } from '../../../../packages/fresh-ui/src/tokens/theme/theme-code.ts';
+import { startHistory, switchTheme, withSetting } from '../builder-state.ts';
 import { showInApp } from './app/frame.ts';
 import { codec, engine } from './load.ts';
 import {
@@ -11,6 +12,7 @@ import {
   look,
   type Settled,
   show,
+  shown,
   state,
   styleOf,
   theme,
@@ -43,7 +45,7 @@ function settingsInApp({ look: { settings }, outcome }: Settled): ThemeSettings 
 }
 
 let turn = 0;
-/** The history of the last look that has a code. */
+/** The history of the last look that got its code here. */
 let written: typeof state.history | undefined;
 
 /**
@@ -52,7 +54,6 @@ let written: typeof state.history | undefined;
  */
 export async function refresh(from?: Point): Promise<void> {
   const id = ++turn;
-  written ??= state.history;
   show({ notice: undefined });
   await nextFrame();
   if (id !== turn) return;
@@ -78,7 +79,7 @@ export async function refresh(from?: Point): Promise<void> {
 
 /** Without its code, the command would belong to another look than the app. */
 function goBack(failed: typeof state.history): void {
-  state.history = written!;
+  state.history = written ?? startHistory(state.settled.look);
   show({
     notice: {
       text: 'This choice did not load, so the last look is back.',
@@ -117,15 +118,21 @@ function writeAddress(): void {
   globalThis.history.replaceState(globalThis.history.state, '', address);
 }
 
-/** Read a code, a link, JSON or a file. An earlier code says nothing about the colors, so they stay. */
+/**
+ * Read a code, a link, JSON or a file. An earlier code and the name of a theme say nothing about
+ * the colors, so an own or locked value stays.
+ */
 export async function readLook(input: string | File): Promise<{ look: Look; json: boolean }> {
   const { readChoice } = await codec.get();
   const { theme: id, settings, complete, json = false } = await readChoice(
     input,
     facts.themes.map(({ id }) => id),
   );
+  if (complete) return { look: { theme: id, settings }, json };
+  const next = switchTheme(look(), id, state.locks, shown);
+  const { icons } = settings;
   return {
-    look: { theme: id, settings: complete ? settings : { ...look().settings, ...settings } },
+    look: icons && !state.locks.has('icons') ? withSetting(next, 'icons', icons) : next,
     json,
   };
 }

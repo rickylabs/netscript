@@ -18,8 +18,9 @@ export function Copy({ text, label, name, strong }: CopyProps): VNode {
   const [isDone, setDone] = useState(false);
   const timer = useRef(0);
   const copy = async (): Promise<void> => {
-    const isCopied = await navigator.clipboard.writeText(text()).then(() => true, () => false);
-    if (!isCopied) {
+    try {
+      await navigator.clipboard.writeText(text());
+    } catch {
       return show({
         notice: { text: 'The browser blocked the clipboard. Select the text to copy it.' },
       });

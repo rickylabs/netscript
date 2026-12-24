@@ -1,0 +1,331 @@
+/** The app in the theme builder: a press on a part opens the choices that change it. */
+import { expect, type Locator, type Page } from '@playwright/test';
+import {
+  app,
+  button,
+  chooseTheme,
+  choices,
+  codeOf,
+  expectCode,
+  isPhone,
+  lock,
+  openBuilder,
+  openCode,
+  openRow,
+  openScreen,
+  pick,
+  root,
+  row,
+  test,
+  valueOf,
+} from './builder-controls.ts';
+
+const EDGE = '.tb-edge';
+const SPOT = '.tb-spot';
+const main = (page: Page) => app(page).locator('main .ns-btn[data-variant=primary]').first();
+const grid = (page: Page) => choices(page).locator('.tb-grid');
+const choice = (page: Page, value: string) =>
+  grid(page).locator(`:scope > label:has(> input[value="${value}"])`);
+/** The box of an element, once it stands still. */
+async function restingBox(part: Locator) {
+  let last = '';
+  await expect.poll(async () => {
+    const before = last;
+    last = JSON.stringify(await part.boundingBox());
+    return last === before;
+  }, { intervals: [80] }).toBe(true);
+  return (await part.boundingBox())!;
+}
+/** The window is in the app, and its part is in sight beside it. */
+async function expectInSight(page: Page): Promise<void> {
+  const frame = (await page.locator('iframe[data-editor]').boundingBox())!;
+  const box = await restingBox(choices(page));
+  const screen = page.viewportSize()!;
+  expect(box.x).toBeGreaterThanOrEqual(frame.x - 1);
+  expect(box.x + box.width).toBeLessThanOrEqual(frame.x + frame.width + 1);
+  expect(box.y).toBeGreaterThanOrEqual(frame.y - 1);
+  expect(box.y + box.height).toBeLessThanOrEqual(Math.min(frame.y + frame.height, screen.height) + 1);
+  const edge = await restingBox(app(page).locator(EDGE));
+  expect(edge.y).toBeLessThan(frame.y + frame.height);
+  expect(edge.y + edge.height).toBeGreaterThan(frame.y);
+}
+
+test('a press on a part opens its choices beside it, and a choice changes all of its kind', async ({ page }) => {
+  await openBuilder(page);
+  await main(page).click();
+  await expect(choices(page)).toHaveAttribute('data-setting', 'buttons');
+  await expect(choices(page)).toHaveAccessibleName(/^Buttons: /);
+  await expectInSight(page);
+  // The first choice is the one of the theme, and it is in use.
+  await expect(choice(page, '').locator('> input')).toBeChecked();
+  await choice(page, 'lip').click();
+  await expectCode(page, 'ns2_studio-utility.buttons-lip');
+  await expect(root(page)).toHaveAttribute('data-form-buttons', 'lip');
+  await expect(choice(page, 'lip').locator('> input')).toBeChecked();
+  // The mark goes with its part.
+  const [edge, part] = [
+    await restingBox(app(page).locator(EDGE)),
+    await restingBox(main(page)),
+  ];
+  expect(edge.x).toBeLessThanOrEqual(part.x);
+  expect(edge.x + edge.width).toBeGreaterThanOrEqual(part.x + part.width - 1);
+  // A press beside every part, or on the same one again, closes it.
+  await main(page).click();
+  await expect(choices(page)).toHaveCount(0);
+  // The list and the command keep the choice.
+  await openRow(page, 'buttons');
+  await expect(valueOf(page, 'buttons')).toHaveText('Lip');
+  await expectCode(page, 'ns2_studio-utility.buttons-lip');
+});
+
+test('the window has a tab for each setting of a part, a lock and the way to all fonts', async ({ page }) => {
+  await openBuilder(page);
+  await main(page).click();
+  const tabs = choices(page).locator('.tb-tabs').getByRole('button');
+  await expect(tabs).toHaveText(['Form', 'Corners', 'Focus', 'Font']);
+  await tabs.filter({ hasText: 'Corners' }).click();
+  await expect(choices(page)).toHaveAttribute('data-setting', 'button-corners');
+  await choice(page, 'round').click();
+  await expectCode(page, 'ns2_studio-utility.button-corners-round');
+  // A lock keeps this setting in a shuffle.
+  const key = choices(page).getByRole('button', { name: /^Lock / });
+  await key.click();
+  await expect(key).toHaveAttribute('aria-pressed', 'true');
+  await tabs.filter({ hasText: 'Font' }).click();
+  await expect(key).toHaveAttribute('aria-pressed', 'false');
+  await choice(page, 'geist-mono').click();
+  await expectCode(page, 'ns2_studio-utility.label-font-geist-mono.button-corners-round');
+  // The list has the fonts that the window has no room for.
+  await choices(page).getByRole('button', { name: 'All fonts' }).click();
+  await expect(page.locator('[data-row=label-font]')).toHaveAttribute('aria-expanded', 'true');
+  await expect(row(page, 'label-font').locator('input[value=geist-mono]')).toBeChecked();
+  await button(page, 'Shuffle').click();
+  await expect.poll(() => codeOf(page)).not.toContain('geist-mono.button');
+  expect(await codeOf(page)).toContain('.button-corners-round');
+});
+
+test('every part answers to the pointer, the finger and the keyboard', async ({ page }) => {
+  await openBuilder(page);
+  if (!isPhone(page)) {
+    // The pointer marks a part before the press.
+    await main(page).hover();
+    const mark = app(page).locator('.tb-mark');
+    await expect(mark).toBeVisible();
+    const [around, part] = [await restingBox(mark), await restingBox(main(page))];
+    expect(around.x).toBeLessThanOrEqual(part.x);
+    expect(around.y).toBeLessThanOrEqual(part.y);
+  }
+  // With the keyboard, Enter on a button opens its choices, and Escape goes back to the button.
+  await main(page).focus();
+  await page.keyboard.press('Enter');
+  await expect(choice(page, '').locator('> input')).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await expect(grid(page).locator(':scope > label > input').nth(1)).toBeChecked();
+  await expectCode(page, /^ns2_studio-utility\.buttons-/);
+  // Tab stays in the window.
+  for (let step = 0; step < 12; step++) {
+    await page.keyboard.press(step < 8 ? 'Tab' : 'Shift+Tab');
+    expect(await choices(page).evaluate((win) => win.contains(document.activeElement))).toBe(true);
+  }
+  await page.keyboard.press('Escape');
+  await expect(choices(page)).toHaveCount(0);
+  await expect(main(page)).toBeFocused();
+});
+
+test('each part of the first screen opens its own choices', async ({ page }) => {
+  test.skip(isPhone(page), 'The sidebar of a phone is closed.');
+  await openBuilder(page);
+  for (
+    const [at, setting] of [
+      ['main h1', 'heading'],
+      ['.ns-dashboard__sidebar .ns-dashboard__brand, .ns-dashboard__sidebar', 'sidebar'],
+      ['.ns-search', 'fields'],
+      ['main .ns-badge', 'badges'],
+      ['.ns-stats-grid__value', 'number-font'],
+      [".ns-plot[data-chart='axes']", 'chart-time'],
+    ]
+  ) {
+    const part = app(page).locator(at).filter({ visible: true }).first();
+    await part.scrollIntoViewIfNeeded();
+    await part.click({ position: { x: 3, y: 3 } });
+    await expect(choices(page), at).toHaveAttribute('data-setting', setting);
+    await expectInSight(page);
+    await page.keyboard.press('Escape');
+    await expect(choices(page)).toHaveCount(0);
+  }
+});
+
+test('a setting of another screen opens there, and the links of the app keep working', async ({ page }) => {
+  await openBuilder(page);
+  await expect(root(page)).toHaveAttribute('data-preview-ready', 'overview');
+  await openRow(page, 'chart-share');
+  await expect(root(page)).toHaveAttribute('data-preview-ready', 'analytics');
+  await expectInSight(page);
+  await expect(row(page, 'chart-share')).toHaveAttribute('data-here');
+  await pick(page, 'dates', 'rounds');
+  await expect(root(page)).toHaveAttribute('data-preview-ready', 'components');
+  await expect(root(page)).toHaveAttribute('data-form-dates', 'rounds');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await openScreen(page, 'Orders');
+  await expect(root(page)).toHaveAttribute('data-preview-ready', 'orders');
+  await expect(root(page)).toHaveAttribute('data-form-dates', 'rounds');
+  await expect.poll(() => root(page).evaluate((html) => html.scrollTop)).toBe(0);
+});
+
+test('forms and charts load with their first choice, and reach the app and the address', async ({ page }) => {
+  await openBuilder(page);
+  const sheet = app(page).locator('link[href$="forms.css"]');
+  await expect(root(page)).toHaveAttribute('data-preview-ready', 'overview');
+  await expect(sheet).toHaveCount(0);
+  await pick(page, 'meters', 'fat');
+  await expect(root(page)).toHaveAttribute('data-form-meters', 'fat');
+  const track = app(page).locator('main .ns-progress__track').first();
+  await expect(track).toHaveCSS('height', '18px');
+  await pick(page, 'chart-time', 'bars');
+  await pick(page, 'chart-grid', 'dots');
+  await pick(page, 'chart-ranking', 'numbers');
+  const code = 'ns2_studio-utility.chart-grid-dots.chart-time-bars.chart-ranking-numbers.meters-fat';
+  await expectCode(page, code);
+  const plot = (kind: string) => app(page).locator(`main [data-chart=${kind}]`).first();
+  await expect(plot('axes')).toHaveAttribute('data-form', 'bars');
+  await expect(plot('ranking')).toHaveAttribute('data-form', 'numbers');
+  await page.reload();
+  await expectCode(page, code);
+  await expect(root(page)).toHaveAttribute('data-form-meters', 'fat');
+  await expect(plot('axes')).toHaveAttribute('data-form', 'bars');
+  // The empty value is the one of the theme.
+  await pick(page, 'chart-time', '');
+  await expect(plot('axes')).toHaveAttribute('data-form', 'area');
+  await expectCode(page, 'ns2_studio-utility.chart-grid-dots.chart-ranking-numbers.meters-fat');
+});
+
+test('the samples of the window are real components in the look of the app', async ({ page }) => {
+  await openBuilder(page);
+  for (const name of ['chart-share', 'chart-time', 'badges', 'shadows', 'topbar']) {
+    await openRow(page, name);
+    const cells = grid(page).locator('.tb-cell');
+    expect(await cells.count(), name).toBeGreaterThan(2);
+    for (const cell of await cells.all()) {
+      const fits = () =>
+        cell.evaluate((node) => {
+          const [box, sample] = [node, node.firstElementChild!].map((part) =>
+            part.getBoundingClientRect()
+          );
+          return sample.width > 8 && sample.height > 4 && sample.width <= box.width + 1 &&
+            sample.height <= box.height + 1;
+        });
+      await expect.poll(fits, name).toBe(true);
+    }
+    // A sample is a picture for the eye. Its choice has a name.
+    await expect(cells.first()).toHaveAttribute('inert');
+    await expect(cells.first()).toHaveAttribute('aria-hidden', 'true');
+  }
+  // Another main color reaches the samples too.
+  await openRow(page, 'buttons');
+  const sample = grid(page).locator('.tb-cell .ns-btn').first();
+  const paint = () => sample.evaluate((node) => getComputedStyle(node).backgroundColor);
+  const before = await paint();
+  await openCode(page, 'ns2_studio-utility.primary-0b5fff');
+  await openRow(page, 'buttons');
+  await expect.poll(paint).not.toBe(before);
+});
+
+test('the window stays in sight when another theme moves its part', async ({ page }) => {
+  test.skip(isPhone(page), 'The list of a phone closes with the wall.');
+  await openBuilder(page);
+  await openRow(page, 'button-corners');
+  await expectInSight(page);
+  for (const theme of ['Playful', 'Terminal', 'Pixel', 'macOS 27']) {
+    await chooseTheme(page, theme);
+    await expect(choices(page)).toBeVisible();
+    await expectInSight(page);
+  }
+});
+
+test('on a phone the choices stand in a sheet, and the part above it', async ({ page }) => {
+  test.skip(!isPhone(page), 'A wide screen has room beside the part.');
+  await openBuilder(page);
+  await main(page).tap();
+  await expect(choices(page)).toBeVisible();
+  const [sheet, edge, frame] = [
+    await restingBox(choices(page)),
+    await restingBox(app(page).locator(EDGE)),
+    (await page.locator('iframe[data-editor]').boundingBox())!,
+  ];
+  expect(sheet.width).toBeGreaterThan(frame.width * 0.9);
+  expect(edge.y + edge.height).toBeLessThanOrEqual(sheet.y + 1);
+  await expectInSight(page);
+  await choice(page, 'lip').tap();
+  await expectCode(page, 'ns2_studio-utility.buttons-lip');
+  await choices(page).getByRole('button', { name: 'Close' }).tap();
+  await expect(choices(page)).toHaveCount(0);
+});
+
+test('a row marks its parts in the app, and the app marks the row', async ({ page }) => {
+  test.skip(isPhone(page), 'A finger does not hover.');
+  await openBuilder(page);
+  await openRow(page, 'corners');
+  await page.locator('[data-row=button-corners]').hover();
+  await expect(app(page).locator(SPOT).first()).toBeVisible();
+  await page.locator('.name').hover();
+  await expect(app(page).locator(SPOT)).toHaveCount(0);
+  await main(page).click();
+  await expect(page.locator('[data-row=buttons]')).toBeVisible();
+  await expect(row(page, 'buttons')).toHaveAttribute('data-here');
+});
+
+test('the focus of a form stays visible in forced colors', async ({ page }) => {
+  await openBuilder(page);
+  await openRow(page, 'focus');
+  await page.keyboard.press('ArrowRight');
+  await expectCode(page, /\.focus-/);
+  await page.emulateMedia({ forcedColors: 'active' });
+  const input = grid(page).locator(':scope > label > input:checked');
+  await expect(input).toBeFocused();
+  const label = input.locator('xpath=..');
+  expect(await label.evaluate((node) => {
+    const { outlineStyle, outlineWidth } = getComputedStyle(node);
+    return outlineStyle !== 'none' && parseFloat(outlineWidth) >= 2;
+  })).toBe(true);
+});
+
+test('a refused part of the editor loads on the next try', async ({ page }) => {
+  let left = 1;
+  await page.route(/\/js\/window-[^/]+\.js$/, (route) =>
+    left-- > 0 ? route.fulfill({ status: 503 }) : route.continue());
+  await openBuilder(page);
+  await main(page).click();
+  await expect(choices(page)).toHaveAttribute('data-setting', 'buttons');
+  await lock(page, 'buttons');
+  await expect(choices(page).getByRole('button', { name: /^Lock / }))
+    .toHaveAttribute('aria-pressed', 'true');
+});
+
+test.describe('with motion', () => {
+  test('a new look grows out of the last one, also while that one still moves', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await openBuilder(page);
+    const radius = () =>
+      main(page).evaluate((node) => parseFloat(getComputedStyle(node).borderTopLeftRadius));
+    const seen = root(page).evaluate(async () => {
+      const node = document.querySelector('main .ns-btn[data-variant=primary]')!;
+      const values = new Set<number>();
+      const end = performance.now() + 2_500;
+      while (performance.now() < end) {
+        await new Promise((next) => requestAnimationFrame(next));
+        values.add(parseFloat(getComputedStyle(node).borderTopLeftRadius));
+      }
+      return [...values];
+    });
+    await pick(page, 'corners', 'round');
+    await expect.poll(radius).toBeGreaterThan(8);
+    const steps = (await seen).sort((a, b) => a - b);
+    const last = await radius();
+    // Between the first corner and the last one there are others.
+    expect(steps.filter((value) => value > 0 && value < last).length).toBeGreaterThan(2);
+    // Many choices one after the other end at the last one.
+    for (const value of ['sharp', 'large', 'sharp']) await pick(page, 'corners', value);
+    await expect.poll(radius).toBe(0);
+  });
+});

@@ -49,6 +49,7 @@ export function MainColors({ name, all = false }: { name: string; all?: boolean 
         <input
           type='radio'
           name={name}
+          value=''
           checked={!mine}
           aria-label={`${light[1]}, the color of the theme`}
           onChange={() => pick('primary', '')}
@@ -60,6 +61,7 @@ export function MainColors({ name, all = false }: { name: string; all?: boolean 
           <input
             type='radio'
             name={name}
+            value={color}
             checked={mine === color}
             aria-label={label}
             onChange={() => pick('primary', color)}
