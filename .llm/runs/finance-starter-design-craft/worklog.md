@@ -182,3 +182,13 @@ The tenth review read `268c5248a` and found two faults that must be fixed:
 It also saw that thin bands kept a strong outline in the themes with outlines, which is solved. One
 remark stays: a headline of $49.80 can stand above "Left over $49", because the parts of the flow are
 whole amounts that add up to "Collected".
+
+The hosted run on `268c5248a` found four checks that described the old charts, and all four are
+corrected:
+
+- A test of the brand theme had its own copy of the settings of studio-cloud. It now reads them from
+  the theme.
+- The browser check of the starter counted the line "6 months ago … Now" of the ranking as a customer.
+- Two checks of the theme builder expected the line and the bars of the old themes, and no component
+  code after a change of theme. A theme now has its own charts, so the checks name the form of each
+  theme and expect the code.

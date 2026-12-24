@@ -826,9 +826,6 @@ test('the first screen is finished HTML, and its first use keeps its elements', 
   await frame.getByRole('heading', { level: 1 }).evaluate((node) =>
     node.setAttribute('data-kept', '')
   );
-  // A theme is a stylesheet, so it needs no component code.
-  await openCode(page, 'studio-cloud');
-  await expect(root).toHaveAttribute('data-flavor', 'cloud');
   expect(scripts).toEqual([]);
   await expect(root).not.toHaveAttribute('data-preview-live');
 
@@ -849,6 +846,16 @@ test('the first screen is finished HTML, and its first use keeps its elements', 
   ).toEqual({ kept: true, sameText: true, added: ['keys', 'readout'] });
   await finished.dispose();
   await expect(frame.locator('h1[data-kept]')).toHaveCount(1);
+
+  // A theme has its own charts, so the finished screen draws them with the component code.
+  await page.reload();
+  await expect(root).toHaveAttribute('data-preview-ready', 'overview');
+  const sales = screen.locator('[data-chart=axes]');
+  await expect(sales).toHaveAttribute('data-form', 'area');
+  await openCode(page, 'studio-cloud');
+  await expect(root).toHaveAttribute('data-flavor', 'cloud');
+  await expect(sales).toHaveAttribute('data-form', 'bars');
+  await expect(root).toHaveAttribute('data-preview-live', 'true');
 
   // A click that comes before the components waits for them.
   await page.reload();

@@ -310,13 +310,16 @@ for (const theme of ['cupertino', 'tonal']) {
       const ranking = page.locator('[data-chart=ranking]');
       await expect(axes).toHaveAttribute('data-status', 'ready');
       await expect(ranking).toHaveAttribute('data-status', 'ready');
-      const line = await axes.locator('[data-part=line] path').first().evaluate((el) =>
-        getComputedStyle(el).stroke
+      // Each theme draws its own form, and both charts begin with the same color.
+      await expect(axes).toHaveAttribute('data-form', tonal ? 'bars' : 'pills');
+      await expect(ranking).toHaveAttribute('data-form', tonal ? 'bars' : 'rings');
+      const bar = await axes.locator('[data-part=bar]:not([data-dim])').first().evaluate((el) =>
+        getComputedStyle(el).backgroundColor
       );
-      await expect(ranking.locator('[data-part=reach]').first()).toHaveCSS(
-        'background-color',
-        line,
-      );
+      const first = ranking.locator(
+        tonal ? '[data-part=reach]' : '[data-part=rings] [data-shape=arc]:not([data-part=track])',
+      ).first();
+      await expect(first).toHaveCSS('background-color', bar);
       if (info.project.use.viewport!.width === 390) {
         await expect(axes).toHaveCSS('--ns-chart-height', '12rem');
         for (const chart of [axes, ranking]) {

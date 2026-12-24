@@ -173,7 +173,8 @@ try {
   }
   // In six months, the months that a screen reader hears add up to the amount beside the name.
   await authPage.goto(`${baseUrl}/overview?days=180`, { waitUntil: 'networkidle' });
-  const customers = await authPage.locator('figure[data-chart="ranking"] li').evaluateAll((rows) =>
+  const ranking = authPage.locator('figure[data-chart="ranking"]');
+  const customers = await ranking.locator('li:not([data-part="ends"])').evaluateAll((rows) =>
     rows.map((row) => {
       const [total, ...months] = [...row.textContent.matchAll(/\$([\d,]+)/g)]
         .map(([, digits]) => Number(digits.replaceAll(',', '')));
