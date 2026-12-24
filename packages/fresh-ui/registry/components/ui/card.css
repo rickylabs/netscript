@@ -36,6 +36,8 @@
     border-width: var(--ns-card-border-top) var(--ns-card-border-side) var(--ns-card-border-bottom);
     border-radius: var(--ns-component-card-radius);
     background: var(--ns-card-bg);
+    /* A chart paints the ground of its card behind a label. */
+    --ns-chart-surface: var(--ns-card-bg);
   }
 
   /* A card without a border gets a line while the pointer is on it. */

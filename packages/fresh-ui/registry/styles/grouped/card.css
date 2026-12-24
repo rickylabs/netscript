@@ -1,8 +1,3 @@
-/* A chart paints the ground of its card behind a label. */
-.ns-card {
-  --ns-chart-surface: var(--ns-card-bg);
-}
-
 .ns-card__header > .ns-card__title {
   font-size: var(--ns-text-heading);
   font-weight: var(--ns-weight-heading);
