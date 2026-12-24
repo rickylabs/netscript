@@ -61,7 +61,9 @@ resolve through the configured asset map. The serializer accepts explicit island
 factories and signals. It never automatically includes request state or handler data. The build
 transform generates the asset map at startup. Only a same-origin fetch with explicit browser
 fetch metadata can use the query flag alone. An explicit `Fresh-Partial` header takes precedence
-and only the value `true` requests a partial response.
+and only the value `true` requests a partial response. A request with neither the header nor the
+query flag always gets the page, so its response varies only on `Fresh-Partial`. The responses to
+the other requests also vary on the fetch metadata.
 
 ## Browser ownership
 
@@ -78,6 +80,11 @@ an island's own `history.pushState()` entry stay local to the browser.
 One same-origin `f-intent="prefetch"` response can be
 claimed by the matching navigation during a 750 ms window. Reduced-data preferences disable
 speculation. Unclaimed reads drain without populating a response cache.
+
+A page can ask for the partial of a link with the event `intent.prefetch.request`. It gets a copy
+of the answer. The original stays in memory until its abort signal fires, a managed submission
+starts or ends, or one click takes it. An error is never kept. The click takes the answer in the
+`navigate` event, before the address changes, because a page may give its answers up at that point.
 
 A managed form submits its identifier as the idempotency key. The browser drains stale
 responses. A newer page navigation or an overlapping region update supersedes the pending

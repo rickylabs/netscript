@@ -3,10 +3,9 @@ import type { ManifestPage } from '../../../tools/docs-site/manifest/contract.ts
 const VOID = new Set(['br', 'hr', 'img', 'input', 'link', 'meta', 'source', 'wbr']);
 const TAG = /<(\/?)([a-z][\w-]*)(?:"[^"]*"|'[^']*'|[^'">])*>/gi;
 
-/** Explore, Benchmarks, the theme builder and the comparison of benchmarks bring their own columns. */
+/** Explore, Benchmarks and the theme builder bring their own columns. */
 export function isWide(page: ManifestPage | undefined): boolean {
-  return !page || page.logicalUrl === '/create/' ||
-    page.logicalUrl === '/comparisons/benchmarks/';
+  return !page || page.logicalUrl === '/create/';
 }
 
 /** The sections that a list of the page can link to. */

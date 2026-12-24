@@ -8,6 +8,6 @@
   </head>
   <body>
     <p>This page moved to <a href="{{ redirectTo |> url }}">{{ redirectTo }}</a>.</p>
-    <script>location.replace({{ redirectTo |> url |> JSON.stringify }} + location.search + location.hash);</script>
+    <script>const to = new URL({{ redirectTo |> url |> JSON.stringify }}, location.href); to.search = location.search; to.hash = location.hash || to.hash; location.replace(to);</script>
   </body>
 </html>

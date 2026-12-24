@@ -1,13 +1,6 @@
 // Dated, portable excerpt from the enterprise discovery and subsystem records.
 // This workload predates the public PostgreSQL matrix and has its own CPU scope.
-export const layout = 'layouts/base.vto';
 export const title = 'What happens when a worker dies?';
-export const nav_title = 'Recovery under load';
-export const url = '/comparisons/enterprise-recovery/';
-export const order = 5;
-export const edit_source = '/comparisons/enterprise-recovery.page.ts';
-export const description =
-  'Queue recovery, stream replay, compensation and the HTTP limits of three feed applications on 2 December 2026.';
 
 const deployments = [
   { name: 'NetScript 0.0.10', rates: [100, 275, 400], images: 230.06 },
@@ -70,9 +63,4 @@ Neither the proxy nor the generator could saturate. k6 had to exit successfully 
 <p>Some builds included uncommitted changes. We did not complete the planned three ten-minute repeats.
 These probes describe the deployments on that date. They cannot establish a repeatable performance advantage.</p>
 </div>`;
-}
-
-export default function page(): string {
-  return '<h1>' + title + '</h1>' + recoveryStudy() +
-    '<p><a href="/comparisons/benchmarks/">Back to benchmarks</a></p>';
 }

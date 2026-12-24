@@ -28,7 +28,6 @@ import {
   query,
   type Receipts,
   type Selection,
-  stable,
   type Stack,
   sum,
   support,
@@ -43,7 +42,6 @@ import {
   Runtimes,
   Scaling,
   Switch,
-  Web,
 } from '../components/benchmark-panels.tsx';
 interface Props {
   data: Receipts;
@@ -82,7 +80,7 @@ function stackSwitch(m: Model, current: number, change: (i: number) => void) {
   return (
     <Switch
       label='Stack'
-      options={['ns-next', 'ns-stable', m.label(m.vs)]}
+      options={m.picks.map(m.label)}
       current={current}
       change={change}
     />
@@ -152,7 +150,7 @@ export default function Dashboard({ data, sections }: Props): VNode {
     set({ ...s, vs: comparison(data, s).vs });
   }
   function select(id: string) {
-    if (id !== next && id !== stable && m.cells[id]) {
+    if (id !== next && m.cells[id]) {
       update({ vs: id, ...(!m.rivals.includes(id) && { group: 0 }) });
     }
   }
@@ -182,7 +180,7 @@ export default function Dashboard({ data, sections }: Props): VNode {
   return (
     <div class='dashboard' data-ready={ready || undefined} onClick={rowClick}>
       <div class='controls'>
-        <span>NetScript-next and</span>
+        <span>NetScript and</span>
         <Picker m={m} select={select} />
         <Switch
           label='Workload'
@@ -229,10 +227,8 @@ export default function Dashboard({ data, sections }: Props): VNode {
       {intro(5)}
       <Scaling m={m} select={select} cpu={cpu} />
       {intro(6)}
-      <Web data={data} vs={vs} select={select} />
-      {intro(7)}
       <Runtimes data={data} />
-      {intro(8)}
+      {intro(7)}
       <div class='matrix'>
         <div class='key'>
           <div>
@@ -307,15 +303,22 @@ function Hero({ m }: { m: Model }) {
   const [play, replay] = useState({ id: 0, duration: 1000 });
   const { cells, stacks, cold, context, vs, label } = m,
     ns = cells[next],
-    st = cells[stable],
+    rival = cells[vs],
+    pair = [ns, rival],
     rank = m.rank(next, 0);
   const unitSize = Math.ceil(stacks[0].rps / 320);
+  const names = [label(next), label(vs)];
   const kpis = [
-    ['p99 latency', ns.p[3], st.p[3], 'ms'],
-    ['Cold start', cold[0].values[7], cold[1].values[7], 'ms'],
-    ['Idle memory', ns.idle, st.idle, 'MiB'],
-    ['CPU time per request', ns.cpu && sum(ns.cpu), st.cpu && sum(st.cpu), 'ms'],
-  ] as const;
+    { title: 'p99 latency', unit: 'ms', names, values: pair.map((c) => c.p[3]) },
+    {
+      title: 'Cold start',
+      unit: 'ms',
+      names: cold.map((c) => c.name),
+      values: cold.map((c) => c.values[7]),
+    },
+    { title: 'Idle memory', unit: 'MiB', names, values: pair.map((c) => c.idle) },
+    { title: 'CPU time per request', unit: 'ms', names, values: pair.map((c) => sum(c.cpu ?? [])) },
+  ];
   return (
     <>
       <Panel
@@ -331,9 +334,9 @@ function Hero({ m }: { m: Model }) {
           <big>{fmt(ns.rps)}</big>
           <div>
             <p>
-              requests in a second with <span>NetScript-next</span>. That is{' '}
-              {fmt(ns.rps / cells[vs].rps, 2)} times <strong>{label(vs)}</strong> with{' '}
-              {fmt(cells[vs].rps)}, and {placeOf(rank)} of {stacks.length} results.
+              requests in a second with NetScript. That is {fmt(ns.rps / rival.rps, 2)} times{' '}
+              <strong>{label(vs)}</strong> with {fmt(rival.rps)}, and {placeOf(rank)} of{' '}
+              {stacks.length} stacks.
             </p>
             <small>
               A square is <span class='wideUnit'>{unitSize}</span>
@@ -371,20 +374,24 @@ function Hero({ m }: { m: Model }) {
         </div>
       </Panel>
       <div class='grid four kpis'>
-        {kpis.map(([title, v, other, unit], i) => (
+        {kpis.map(({ title, unit, names, values: [v, other] }, i) => (
           <Panel
             title={title}
-            note={'ns-next and ns-stable' + (i === 1 ? ', 1 vCPU' : '')}
-            table={v && other
-              ? [['Stack', unit], [label(next), v], [label(stable), other]]
+            note={i === 1 ? 'Median of 15 starts, 1 vCPU' : names.join(' and ')}
+            table={v
+              ? [[i === 1 ? 'Test' : 'Stack', unit], [names[0], v], [names[1], other]]
               : undefined}
           >
-            {v && other
+            {v
               ? (
                 <>
                   <p>
-                    <big>{fmt(v, i === 3 ? 2 : 0)}</big> {unit}{' '}
-                    <span class='delta'>{fmt(100 * (v / other - 1), 0)}%</span>
+                    <big>{fmt(v, i === 3 ? 2 : 0)}</big> {unit}
+                    {i !== 1 && (
+                      <span class='delta'>
+                        {fmt(100 * Math.abs(v / other - 1), 0)}% {v < other ? 'lower' : 'higher'}
+                      </span>
+                    )}
                   </p>
                   {i === 0
                     ? (
@@ -393,14 +400,14 @@ function Hero({ m }: { m: Model }) {
                         preserveAspectRatio='none'
                         aria-label='Latency percentiles'
                       >
-                        {[st, ns].map((s, j) => (
+                        {[rival, ns].map((s, j) => (
                           <polyline
                             points={s.p.map((n, k) =>
                               [0, 125, 166, 203, 221, 240][k] + ',' +
-                              (100 - n * 95 / Math.max(st.p[5], ns.p[5]))
+                              (100 - n * 95 / Math.max(rival.p[5], ns.p[5]))
                             ).join(' ')}
                             fill='none'
-                            data-tone={2 - j}
+                            data-tone={j ? 1 : 3}
                             vector-effect='non-scaling-stroke'
                             stroke='var(--tone)'
                             stroke-width='2'
@@ -408,9 +415,9 @@ function Hero({ m }: { m: Model }) {
                         ))}
                       </svg>
                     )
-                    : [ns, st].map((s, j) => (
-                      <div class='mini' data-metric={i} data-tone={j + 1}>
-                        {j ? 'ns-stable' : 'ns-next'}, {fmt(j ? other : v, i === 3 ? 2 : 0)}
+                    : pair.map((s, j) => (
+                      <div class='mini' data-metric={i} data-tone={j ? i === 1 ? 2 : 3 : 1}>
+                        {names[j]}, {fmt(j ? other : v, i === 3 ? 2 : 0)}
                         {i === 2 ? ' to ' + fmt(s.peak) : ''} {unit}
                         <div>
                           {(i === 3
@@ -421,7 +428,9 @@ function Hero({ m }: { m: Model }) {
                               <i
                                 style={{
                                   width: n * 100 /
-                                      (i === 2 ? Math.max(ns.peak, st.peak) : Math.max(v, other)) +
+                                      (i === 2
+                                        ? Math.max(ns.peak, rival.peak)
+                                        : Math.max(v, other)) +
                                     '%',
                                 }}
                               />
@@ -440,8 +449,7 @@ function Hero({ m }: { m: Model }) {
                       ns.cpu
                         ? [
                           'Application ' + fmt(ns.cpu[0] * 100 / v, 0) + '%',
-                          'PostgreSQL ' +
-                          fmt(ns.cpu[1] * 100 / v, 0) + '%',
+                          'PostgreSQL ' + fmt(ns.cpu[1] * 100 / v, 0) + '%',
                         ]
                         : [],
                     ][i].map((value) => <span key={value}>{value}</span>)}
@@ -612,7 +620,7 @@ function Start({ m }: { m: Model }) {
         title='Throughput after a restart'
         note='Full application, 2 vCPU, 15-second intervals'
         table={[
-          ['Seconds', 'ns-next', rival],
+          ['Seconds', 'NetScript', rival],
           ...(warmValues ?? warm[next].warm!).map((
             v,
             i,
@@ -646,9 +654,9 @@ function Start({ m }: { m: Model }) {
       </Panel>
       <Panel
         title='Every cold start'
-        note='Container start to first response, 1 vCPU, 15 starts each'
+        note='NetScript, from container start to first response, 1 vCPU, 15 starts each'
         table={[[
-          'Stack',
+          'Test',
           ...cold[0].values.map((_, i) => i + 1),
         ], ...cold.map((c) => [c.name, ...c.values])]}
       >
@@ -748,7 +756,7 @@ function Costs({ m, select }: ChartProps) {
             {memory.map((s, i) =>
               tone(s)
                 ? '[data-chart=compare] li[data-i="' + i + '"]{--tone:var(--' +
-                  (s.id === next ? 'sig' : s.id === stable ? 'muted' : 'ink') + ')}'
+                  (s.id === next ? 'sig' : 'ink') + ')}'
                 : ''
             ).join('')}
           </style>
@@ -846,9 +854,9 @@ function Costs({ m, select }: ChartProps) {
   );
 }
 function Operations({ m }: { m: Model }) {
-  const [percent, setPercent] = useState(2), [cache, setCache] = useState(0);
-  const { cells, stacks, vs, picks, full, context } = m, tone = focus(vs);
-  const counts = cacheLinks(cells[picks[cache]]);
+  const [percent, setPercent] = useState(2);
+  const { cells, stacks, vs, full, context } = m, tone = focus(vs);
+  const counts = cacheLinks(cells[next]);
   const heatPercentiles = [0, 2, 3];
   const heatIndex = heatPercentiles[percent];
   const heat = full ? stacks.map((s) => s.L![0]!.slice(1).map((v) => v[heatIndex])) : [];
@@ -897,8 +905,7 @@ function Operations({ m }: { m: Model }) {
       </Panel>
       <Panel
         title='Cache requests'
-        note={context}
-        tools={stackSwitch(m, cache, setCache)}
+        note={'NetScript, ' + context}
         table={counts.length
           ? [['From', 'To', 'Requests'], ...counts.map((l) => [l.from, l.to, l.value])]
           : undefined}
@@ -917,7 +924,7 @@ function Operations({ m }: { m: Model }) {
               />
             </>
           )
-          : <p>No cache counts for this stack</p>}
+          : missing}
       </Panel>
     </div>
   );

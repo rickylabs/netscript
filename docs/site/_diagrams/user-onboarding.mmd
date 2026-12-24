@@ -5,7 +5,7 @@ sequenceDiagram
   participant workers as Workers API<br/>create-user-settings
   participant sagas as Sagas API<br/>user-onboarding
   participant store@{ "type": "database" } as Store<br/>kv or database
-  caller->>triggers: <code>POST …/inbound/generic</code>
+  caller->>triggers: <code>POST …/webhooks/…</code>
   triggers->>workers: <code>enqueueJob(jobRef)</code>
   workers->>sagas: <code>UserSettingsCreated</code>
   sagas->>sagas: <code>sagaComplete({…})</code>

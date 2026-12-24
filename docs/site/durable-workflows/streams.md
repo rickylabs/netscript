@@ -440,7 +440,7 @@ entity replay. Offsets order the retained updates, and reducing by execution id 
 newest record with its last progress value and terminal status. Intermediate updates may be visible
 in the retained log, but this is not a separate progress-history API.
 
-## Known limitations
+## Subscriber capacity {#known-limitations}
 
 ### Measured subscriber workload
 
@@ -492,13 +492,9 @@ The largest sampled companion RSS was 235.3 MiB, the highest phase-average CPU u
 The largest end-of-window logical storage size was 63,443 bytes. The companion exited
 cleanly and the temporary directory was removed.
 
-**Per-reader access-time persistence ([#2661](https://github.com/rickylabs/netscript/issues/2661),
-resolved by [#2662](https://github.com/rickylabs/netscript/pull/2662)).** Earlier file-backed
-builds synchronously wrote per-reader access-time metadata on the append path, causing
-multi-reader append backlogs under fan-out. [#2662](https://github.com/rickylabs/netscript/pull/2662)
-resolved [#2661](https://github.com/rickylabs/netscript/issues/2661) by keeping per-reader access
-persistence off the append path. The measurements above come from the fixed file-backed companion;
-append latency still depends on the cost of synchronous storage persistence on the append path.
+The companion records when a reader last read a stream outside of the append path, so more readers
+do not add writes to an append. Append latency depends on the cost of the synchronous writes to
+storage.
 
 These measurements describe this workload. Replays of larger histories, bursts, more active
 streams, and browser or ingress behavior each call for measurements under those conditions.
