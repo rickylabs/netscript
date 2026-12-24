@@ -33,6 +33,9 @@ const HUE_TURNS = [0, 20, -20, 40, -40, 60, -60] as const;
 
 /** A series color inside the expression of a ramp. */
 const SERIES_REFERENCE = /var\(\s*--ns-chart-[1-8]\s*\)/g;
+/** A color that is written out. `oklch(from var(…))` only changes the color of another role. */
+const OWN_COLOR =
+  /#[\da-f]{3,8}\b|\b(?:rgba?|hsla?|hwb|(?:ok)?lab|(?:ok)?lch|color)\((?!\s*from\b)/i;
 /** The ramps of one hue: heat maps and every other scale from little to much. */
 const RAMP_ROLE = /^--ns-chart-(?:sequential|heatmap)-\d$/;
 const HEAT_ROLE = /^--ns-chart-heatmap-\d$/;
@@ -151,7 +154,7 @@ export function deriveChartColors(input: ChartSchemeInput): ChartSchemeColors {
   const reference = `var(--ns-${start})`;
   const steps = Object.entries(declarations).filter(([prop]) => RAMP_ROLE.test(prop));
   const ramp: Record<string, string> = {};
-  if (steps.every(([, value]) => value.includes('var('))) {
+  if (steps.every(([, value]) => value.includes('var(') && !OWN_COLOR.test(value))) {
     for (const [prop, value] of steps) {
       if (value.search(SERIES_REFERENCE) < 0) continue;
       ramp[prop] = value.replace(SERIES_REFERENCE, reference);

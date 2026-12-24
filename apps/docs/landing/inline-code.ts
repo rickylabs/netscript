@@ -2,13 +2,14 @@
 import type { CodePiece } from './model.ts';
 import type { Syntax } from '../content/code/highlight.ts';
 
-const SQL = /^(?:SELECT|INSERT|UPDATE|DELETE FROM|BEGIN|COMMIT)\b/;
+const SQL =
+  /^(?:(?:SELECT|INSERT|UPDATE|DELETE FROM|BEGIN|COMMIT)\b|(?:select|insert into|update|delete from) )/;
 const REQUEST = /^(GET|POST|PUT|PATCH|DELETE)( \S+)(?:( )(\d+))?$/;
 
 const SQL_PARTS = /'(?:[^']|'')*'|"[^"]*"|\$?\d+|\w+|\s+|[^\w\s]/g;
 const SQL_WORDS = new Set(
-  ('SELECT FROM WHERE AND OR LIMIT OFFSET INSERT INTO VALUES RETURNING UPDATE SET DELETE BEGIN ' +
-    'COMMIT').split(' '),
+  ('SELECT FROM WHERE AND OR LIMIT OFFSET INSERT INTO VALUES DEFAULT RETURNING UPDATE SET DELETE ' +
+    'BEGIN COMMIT').split(' '),
 );
 /** The name after one of these is a table. */
 const BEFORE_TABLE = new Set(['FROM', 'INTO', 'UPDATE']);
@@ -32,14 +33,18 @@ function joined(pieces: readonly CodePiece[]): CodePiece[] {
 
 function sqlPieces(statement: string): CodePiece[] {
   const parts = statement.match(SQL_PARTS) ?? [];
-  let word = '';
+  /** True from `from` to the end of the name after it, such as `"app"."members"`. */
+  let isNamingTable = false;
   return parts.map((part, index): CodePiece => {
     if (!part.trim()) return [part];
-    const isTable = BEFORE_TABLE.has(word) || parts[index + 1] === '.';
-    word = part;
+    if (part === '.') return [part, 'punctuation'];
+    const isInPath = parts[index + 1] === '.';
+    const isTable = isNamingTable || isInPath;
+    const word = part.toUpperCase();
+    isNamingTable = BEFORE_TABLE.has(word) || isNamingTable && isInPath;
     if (part.startsWith("'")) return [part, 'string'];
     if (/^\$?\d/.test(part)) return [part, 'number'];
-    if (SQL_WORDS.has(part)) return [part, 'keyword'];
+    if (SQL_WORDS.has(word)) return [part, 'keyword'];
     if (/^["\w]/.test(part)) return [part, isTable ? 'type' : 'property'];
     return [part, 'punctuation'];
   });

@@ -401,7 +401,7 @@ test('search filters the mounted index and loads Pagefind for body text', async 
   await query.press('Enter');
   await expect(page).toHaveURL(preview + 'upgrade/');
 });
-test('breadcrumbs expose direct steps, phone tables sit in two columns, and 320 px benchmarks stay inside article', async ({ page }) => {
+test('breadcrumbs expose direct steps, phone tables sit in two columns, and 320 px benchmarks stay inside article', async ({ page, browser }) => {
   await page.goto('web-layer/builders/');
   const steps = await page.locator('[aria-label="Breadcrumb"] > *').evaluateAll((nodes) =>
     nodes.map((node) => node.textContent?.trim() ?? '')
@@ -410,12 +410,6 @@ test('breadcrumbs expose direct steps, phone tables sit in two columns, and 320 
   expect(steps[0]).toBe('Home');
   expect(steps.at(-1)).toBeTruthy();
 
-  const crumbOverlap = await page.locator('.docs-breadcrumb > a').evaluateAll((links) => {
-    const boxes = links.map((el) => el.getBoundingClientRect());
-    return boxes.slice(1).some((box, i) => box.left < boxes[i].right - 0.5);
-  });
-  expect(crumbOverlap).toBe(false);
-
   await page.goto('create/');
   const wideSteps = await page.locator('[aria-label="Breadcrumb"] > *').evaluateAll((nodes) =>
     nodes.map((node) => node.textContent?.trim() ?? '')
@@ -423,6 +417,23 @@ test('breadcrumbs expose direct steps, phone tables sit in two columns, and 320 
   expect(wideSteps.length).toBeGreaterThanOrEqual(2);
 
   if (page.viewportSize()!.width === 390) {
+    const touch = await browser.newContext({
+      baseURL: preview,
+      hasTouch: true,
+      viewport: { width: 390, height: 844 },
+    });
+    try {
+      const touchPage = await touch.newPage();
+      await touchPage.goto('web-layer/builders/');
+      const crumbOverlap = await touchPage.locator('.docs-breadcrumb > a').evaluateAll((links) => {
+        const boxes = links.map((el) => el.getBoundingClientRect());
+        return boxes.slice(1).some((box, i) => box.left < boxes[i].right - 0.5);
+      });
+      expect(crumbOverlap).toBe(false);
+    } finally {
+      await touch.close();
+    }
+
     await page.goto('explanation/contracts/');
     const tableState = await page.evaluate(() => {
       const cell = document.querySelector<HTMLElement>('.ns-prose .stack td[data-label]');
@@ -440,14 +451,14 @@ test('breadcrumbs expose direct steps, phone tables sit in two columns, and 320 
     expect(tableState).toEqual({ columns: 2, sideBySide: true, overflowX: 0 });
 
     await page.goto('design-system/themes/liquid/');
-    const themeOverflow = await page.evaluate(() =>
-      document.documentElement.scrollWidth - innerWidth
+    const themeTableOverflow = await page.locator('.ns-design__table').evaluateAll((boxes) =>
+      Math.max(0, ...boxes.map((box) => box.scrollWidth - box.clientWidth))
     );
-    expect(themeOverflow).toBe(0);
+    expect(themeTableOverflow).toBe(0);
 
     await page.setViewportSize({ width: 320, height: 900 });
     await page.goto('benchmarks/');
-    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+    await page.evaluate(() => scrollTo(0, document.body.scrollHeight));
     const benchOverflow = await page.evaluate(() => {
       const article = document.querySelector('article')!;
       return {

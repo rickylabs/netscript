@@ -15,6 +15,7 @@ import data from '../../landing/data/comparison.json' with { type: 'json' };
 import { type Comparison, FIRST_ANSWER, levelOf, PARTS } from '../../landing/data/included.ts';
 import { checkServiceName, type Layer, OTHER_PLUGIN, PLUGINS } from '../../landing/data/plugins.ts';
 import { PROVIDERS, sampleFor, variableOf } from '../../landing/data/sign-in.ts';
+import { SPANS, TRACE } from '../../landing/data/trace.ts';
 
 const MANIFESTS: Readonly<Record<string, PluginManifest>> = {
   Jobs: workersPlugin,
@@ -122,4 +123,27 @@ Deno.test('the comparison has an answer with a source for every feature and fram
       assertEquals(rival.level === 'vendor', rival.vendor !== undefined, where);
     }
   }
+});
+
+Deno.test('the recorded request fits its axis, and its queries are those of the sample', async () => {
+  for (const { from, to, processes } of TRACE) {
+    for (const [[, first, length], ...spans] of processes.map(({ id }) => SPANS[id])) {
+      assert(first >= from && first + length <= to);
+      for (const [name, start, time] of spans) {
+        assert(start >= first && start + time <= first + length, name);
+      }
+    }
+  }
+  const [[, , response]] = SPANS.web;
+  const [[, job]] = SPANS.worker;
+  assertEquals(TRACE[1].title, `Job, ${Math.round(job - response)} ms after the response`);
+
+  const sample = await Deno.readTextFile(
+    new URL('../../landing/samples/invite.ts', import.meta.url),
+  );
+  const tables = [...sample.matchAll(/own\.table\('(\w+)'/g)].map(([, table]) => table);
+  const queried = SPANS.members.flatMap(([, , , detail]) =>
+    detail?.match(/^(?:select .* from|insert into) "app"\."(\w+)"/)?.[1] ?? []
+  );
+  assertEquals(queried, tables);
 });
