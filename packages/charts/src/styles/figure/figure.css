@@ -113,6 +113,9 @@
   }
   /* The number inside a ring or a half of one. */
   [data-part='centre'] {
+    /* The number is as large as the theme wants, and always smaller than the room in the ring. */
+    --most: calc(var(--plot-figure) * 1.25);
+    --free: 1rem;
     position: absolute;
     inset: 0;
     display: grid;
@@ -122,9 +125,16 @@
     color: var(--plot-label);
     text-align: center;
 
+    /* A label below the number moves it up, where the ring is narrower. */
+    &:has(> bdi) {
+      --free: 3rem;
+    }
     > strong {
       color: var(--plot-ink);
-      font-size: calc(var(--plot-figure) * 1.25);
+      font-size: min(
+        var(--most),
+        (var(--size) - 2 * var(--w) - var(--free)) / (var(--digits) * 0.62)
+      );
       font-weight: var(--plot-strong);
       letter-spacing: -0.02em;
       line-height: 1.2;

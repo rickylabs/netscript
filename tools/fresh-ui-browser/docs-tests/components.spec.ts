@@ -1,13 +1,6 @@
 import { AxeBuilder } from '@axe-core/playwright';
+import { CHART_QUESTIONS } from '../../../packages/charts/src/domain/questions.ts';
 import { COMPONENT_FORMS } from '../../../packages/fresh-ui/src/tokens/theme/component-forms.ts';
-import chartBase from '../../../packages/charts/src/styles/base.sheet.ts';
-import chartAxis from '../../../packages/charts/src/styles/axis.sheet.ts';
-import chartMarks from '../../../packages/charts/src/styles/marks.sheet.ts';
-import chartOverTime from '../../../packages/charts/src/styles/over-time.sheet.ts';
-import chartFigure from '../../../packages/charts/src/styles/figure.sheet.ts';
-import chartRanking from '../../../packages/charts/src/styles/ranking.sheet.ts';
-import chartGoal from '../../../packages/charts/src/styles/goal.sheet.ts';
-import chartTrend from '../../../packages/charts/src/styles/trend.sheet.ts';
 import { expect, type Response as BrowserResponse, test } from '@playwright/test';
 import type { ComponentCatalog } from '../../docs-site/fresh-ui/catalog.ts';
 import { readdir, readFile } from 'node:fs/promises';
@@ -79,6 +72,17 @@ test(
         'packages/charts/src/styles/over-time.sheet.ts',
         'packages/charts/src/styles/ranking.sheet.ts',
       ],
+      'more-charts.css': [
+        'packages/charts/src/styles/matrix.sheet.ts',
+        'packages/charts/src/styles/share.sheet.ts',
+        'packages/charts/src/styles/hours.sheet.ts',
+        'packages/charts/src/styles/days.sheet.ts',
+        'packages/charts/src/styles/funnel.sheet.ts',
+        'packages/charts/src/styles/cohort.sheet.ts',
+        'packages/charts/src/styles/spread.sheet.ts',
+        'packages/charts/src/styles/compare.sheet.ts',
+        'packages/charts/src/styles/rows.sheet.ts',
+      ],
       'docs.css': ['tools/docs-site/fresh-ui/styles.css'],
       'preview.css': ['tools/docs-site/fresh-ui/preview.css'],
     };
@@ -100,24 +104,13 @@ test(
       const sources = expected[asset.path];
       if (!sources) throw new Error('Unexpected isolated stylesheet: ' + asset.path);
       expect(asset.sources).toEqual(sources);
-      // Playwright can load the package outside this test workspace as a CommonJS namespace.
-      const sheet = (module: string | { default: string }) =>
-        typeof module === 'string' ? module : module.default;
-      const source = asset.path === 'charts.css'
-        ? [
-          chartBase,
-          chartFigure,
-          chartGoal,
-          chartTrend,
-          chartAxis,
-          chartMarks,
-          chartOverTime,
-          chartRanking,
-        ]
-          .map(sheet).join('\n')
-        : (await Promise.all(sources.map((path) => readFile(resolve(REPO, path), 'utf8')))).join(
-          '\n',
-        );
+      const source = (await Promise.all(sources.map(async (path) => {
+        const file = resolve(REPO, path);
+        if (!path.endsWith('.sheet.ts')) return await readFile(file, 'utf8');
+        // Playwright can load the package outside this test workspace as a CommonJS namespace.
+        const sheet: string | { default: string } = (await import(file)).default;
+        return typeof sheet === 'string' ? sheet : sheet.default;
+      }))).join('\n');
       expect(hash(source), asset.path + ' canonical source').toBe(asset.sourceSha256);
       expect(
         hash(await readFile(resolve(SITE, asset.path), 'utf8')),
@@ -775,7 +768,7 @@ test(
         preset.id + ' fonts',
       ).toBe(true);
     }
-    for (const screen of ['orders', 'order', 'command']) {
+    for (const screen of ['orders', 'order', 'analytics', 'command']) {
       await pick(page, 'screen', screen);
       await expect(page.frameLocator('[data-component-preview]').locator('html'))
         .toHaveAttribute('data-preview-ready', screen);
@@ -1047,6 +1040,61 @@ test('the components screen names its messages and filters its products', async 
   await highest.press('ArrowRight');
   await expect(page.getByText('$40 to $145')).toBeVisible();
 });
+
+test(
+  'the analytics screen answers every question and asks again for its styles',
+  async ({ page }, info) => {
+    const styles: string[] = [];
+    await page.route('**/more-charts.css', async (route) => {
+      styles.push(route.request().url());
+      // The server refuses the first request.
+      if (styles.length === 1) await route.fulfill({ status: 503 });
+      else await route.continue();
+    });
+    await page.goto('assets/fresh-ui/screens/?component=overview');
+    await expect(page.locator('html')).toHaveAttribute('data-preview-ready', 'overview');
+    if (info.project.use.viewport!.width < 700) {
+      await page.getByRole('button', { name: 'Open navigation' }).click();
+    }
+    // The first screen needs none of these charts.
+    expect(styles).toEqual([]);
+    await page.getByRole('link', { name: 'Analytics' }).click();
+    await expect(page.locator('html')).toHaveAttribute('data-preview-ready', 'analytics');
+    expect(styles).toHaveLength(2);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Analytics');
+
+    for (const question of Object.keys(CHART_QUESTIONS)) {
+      const card = page.locator('#chart-' + question);
+      await expect(card.locator('.ns-plot').first(), question).toBeVisible();
+      await expect(card.locator('[data-part="message"]'), question).toHaveCount(0);
+    }
+    // Without its styles, a ring is flat, and the days stand below each other.
+    const box = async (selector: string) => (await page.locator(selector).first().boundingBox())!;
+    const ring = await box('#chart-share [data-shape="arc"]');
+    expect(ring.height).toBeGreaterThan(100);
+    expect(ring.width).toBeCloseTo(ring.height, 0);
+    // Every row of cards is full, and its cards end together.
+    const gaps = await page.locator('.shop-grid').evaluate((grid) => {
+      const rows = new Map<number, DOMRect[]>();
+      for (const card of grid.children) {
+        const rect = card.getBoundingClientRect();
+        const top = Math.round(rect.top);
+        rows.set(top, [...rows.get(top) ?? [], rect]);
+      }
+      const right = grid.getBoundingClientRect().right;
+      return [...rows.values()].flatMap((cards) => [
+        right - Math.max(...cards.map((card) => card.right)),
+        ...cards.map((card) => card.bottom - cards[0].bottom),
+      ]).filter((gap) => Math.abs(gap) > 1);
+    });
+    expect(gaps).toEqual([]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+      true,
+    );
+    const { violations } = await new AxeBuilder({ page }).include('.shop-page').analyze();
+    expect(violations).toEqual([]);
+  },
+);
 
 test('amounts and states keep their place in the theme with the widest text', async ({ page }) => {
   await page.goto('assets/fresh-ui/screens/?component=components&theme=studio-atelier');

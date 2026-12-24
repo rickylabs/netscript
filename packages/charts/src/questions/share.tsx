@@ -218,7 +218,7 @@ export function Share<Row>(props: ShareProps<Row>): ChartContent {
               )
             )}
             {round && (
-              <p data-part='centre'>
+              <p data-part='centre' style={variables({ '--digits': middle.length })}>
                 <strong>{blank ? DASH : middle}</strong>
                 {unit && <bdi>{unit}</bdi>}
               </p>

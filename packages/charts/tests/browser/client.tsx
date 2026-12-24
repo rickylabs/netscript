@@ -16,9 +16,10 @@ const COMMAS = new Intl.DateTimeFormat('en-GB', {
 /** The HTML of an element without what each render and each language data writes in its own way. */
 function normalized(element: HTMLElement): string {
   for (const styled of element.querySelectorAll<HTMLElement>('[style]')) {
+    // The language data of two browsers writes 1K and 1k, or 1B and 1bn, so its length differs too.
+    if (styled.matches('[data-part="centre"]')) styled.style.removeProperty('--digits');
     styled.style.cssText = `${styled.style.cssText}`;
   }
-  // The language data of two browsers writes 1K and 1k, or 1B and 1bn.
   const html = element.innerHTML.replace(/(\d) ?(?:[kK]|[mM]|bn|B)(?=\W)/g, '$1 short');
   return COMMAS ? html.replace(/\b(Sun|Mon|Tue|Wed|Thu|Fri|Sat), /g, '$1 ') : html;
 }

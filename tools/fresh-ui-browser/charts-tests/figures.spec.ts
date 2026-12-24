@@ -131,6 +131,36 @@ test.describe('without movement', () => {
     }
   });
 
+  test('the number in a ring never touches the ring', async ({ page }) => {
+    for (const name of ['share', 'goal']) {
+      await openCharts(page, { page: name });
+      // A theme can have much larger figures.
+      await page.evaluate(() =>
+        document.documentElement.style.setProperty('--ns-chart-figure', '3rem')
+      );
+      for (const width of [290, 390, 1240]) {
+        await page.setViewportSize({ width, height: 900 });
+        const free = await page.locator('[data-part="centre"] > strong').evaluateAll((numbers) =>
+          numbers.map((number) => {
+            const range = document.createRange();
+            range.selectNodeContents(number);
+            const text = range.getBoundingClientRect();
+            const ring = number.parentElement!.parentElement!.querySelector('[data-shape="arc"]')!;
+            const box = ring.getBoundingClientRect();
+            const thick = parseFloat(getComputedStyle(ring).getPropertyValue('--w')) * 16;
+            // The digits are not as high as their line.
+            const size = parseFloat(getComputedStyle(number).fontSize);
+            const top = (text.top + text.bottom) / 2 - size * 0.36;
+            const radius = box.width / 2;
+            return radius - thick - Math.hypot(text.width / 2, box.top + radius - top);
+          })
+        );
+        expect(free.length, name).toBeGreaterThan(0);
+        for (const room of free) expect(room, `${name} at ${width}`).toBeGreaterThan(0);
+      }
+    }
+  });
+
   test('no title is bolder than the strong text of the theme', async ({ page }) => {
     const weightsWith = async (property: string, value: string) => {
       await page.evaluate(

@@ -42,7 +42,7 @@ body:has(.shop-app) { padding: 0; text-rendering: geometricPrecision; }
 .shop-widget > .ns-card__footer { margin-block-start: auto; }
 .shop-widget .ns-plot[data-chart='axes'] { --ns-chart-height: 12rem; }
 @container (width > 600px) {
-  .shop-widget .ns-plot[data-chart='axes'] { --ns-chart-height: 18rem; }
+  .shop-widget[data-wide] .ns-plot[data-chart='axes'] { --ns-chart-height: 18rem; }
 }
 .shop-title { display: flex; align-items: center; gap: var(--ns-space-2); min-block-size: 28px; }
 .shop-widget > .ns-card__header > .ns-card__action { grid-row: 1; align-self: center; }
@@ -52,7 +52,11 @@ body:has(.shop-app) { padding: 0; text-rendering: geometricPrecision; }
 .shop-buttons, .shop-badges, .shop-filters { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ns-space-2); }
 .shop-tools > .shop-filters { flex: 1 1 15rem; max-inline-size: 19rem; }
 .shop-filters > .ns-input-frame { flex: 1 1 9rem; min-inline-size: 0; }
-.shop-grid > .shop-widget:has([data-chart='ranking']) { align-self: start; }
+.shop-grid:not(.shop-grid--charts) > .shop-widget:has([data-chart='ranking']) { align-self: start; }
+/* A name, its line and its value share their columns over all rows. */
+.shop-trends { display: grid; flex: 1; grid-template-columns: minmax(0, 1fr) minmax(4rem, 1fr) auto; align-content: space-between; gap: var(--ns-space-4); margin: 0; padding: 0; list-style: none; }
+.shop-trends > li { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; align-items: center; font-size: var(--ns-text-sm); }
+.shop-trends .shop-num { text-align: end; }
 .ns-card > .shop-tools { flex-direction: row; }
 .shop-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ns-space-3); }
 .shop-tools > .ns-toggle-group { max-inline-size: 100%; overflow-x: auto; }

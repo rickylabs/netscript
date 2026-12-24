@@ -145,6 +145,8 @@
     clip-path: inset(0 0 50%);
   }
   > [data-part='centre'] {
+    --most: min(var(--plot-figure) * 1.25, var(--size) * 0.22);
+    --free: 3rem;
     align-content: end;
   }
 }

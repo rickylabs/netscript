@@ -181,6 +181,7 @@ export const SCREENS = [
   { id: 'overview', label: 'Overview' },
   { id: 'orders', label: 'Orders' },
   { id: 'order', label: 'Order details' },
+  { id: 'analytics', label: 'Analytics' },
   { id: 'components', label: 'Components' },
   { id: 'command', label: 'Search' },
 ] as const;
