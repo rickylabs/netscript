@@ -9,23 +9,25 @@ order: 31
 # Transactional commands
 
 A command is a named mutation whose business write, replay receipt, audit and outbox intents share
-one database commit. Import definitions and execution from `@netscript/service/commands`; import
-production persistence from `@netscript/database/commands/postgres`. Commands complement your
-[contract and service handlers](/services-sdk/services/). They do not start a listener, authenticate
+one database commit. Import definitions and execution from `@netscript/service/commands` and
+production persistence from `@netscript/database/commands/postgres`. Commands complement
+[contract and service handlers](/services-sdk/services/) but do not start a listener, authenticate
 a request, schedule a retry or deliver a message.
 
-Start with the executable example below, then read [Relay committed intents](/services-sdk/command-relay/),
-[Operations and reconciliation](/services-sdk/command-operations/), [Security](/services-sdk/command-security/)
-and [Compatibility](/services-sdk/command-compatibility/). The [service reference](/reference/service/#command-definitions-and-codecs)
-lists the public exports.
+The [service reference](/reference/service/#command-definitions-and-codecs) lists public exports.
+[Relay committed intents](/services-sdk/command-relay/),
+[Operations and reconciliation](/services-sdk/command-operations/),
+[Security](/services-sdk/command-security/) and
+[Compatibility](/services-sdk/command-compatibility/) cover committed-intent delivery and
+durable-record evolution.
 
 ## Run an atomic command
 
-This self-contained example uses the **published testing subpath** and an in-memory store. Save the
-fence as `counter.ts` in a consumer with matching NetScript dependencies, `@std/assert` and `zod` installed, then
-run `deno run counter.ts`. It needs no runtime permissions. It demonstrates transaction semantics;
-it does not qualify a real database or deliver the outbox message. The documentation gates compile
-this fence and separately execute its assertions using only public entrypoint mappings.
+The self-contained example uses the **published testing subpath** and an in-memory store. Save it as
+`counter.ts` in a consumer with matching NetScript dependencies, `@std/assert` and `zod` installed,
+then run `deno run counter.ts` without runtime permissions. It demonstrates transaction semantics but
+does not qualify a real database or deliver the outbox message. Documentation gates compile the fence
+and separately execute its assertions using only public entrypoint mappings.
 
 ```ts
 import { assertEquals, assertRejects } from '@std/assert';

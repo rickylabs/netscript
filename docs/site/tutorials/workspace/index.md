@@ -9,11 +9,9 @@ order: 2
 
 # Team Workspace
 
-This track builds the identity layer of a team workspace: who is on the team, where their data
-lives, and which routes they may call. You go from an empty folder to a running, session-protected
-app under Aspire, using NetScript's pluggable auth backend, normalized session and typed
-`.withAuthn()` / `.withAuthz()` route seam instead of a hand-written sign-in flow and route
-middleware.
+Build the identity layer of `my-workspace/`: team membership, data location and route access. Go from
+an empty folder to a running, session-protected app under Aspire with NetScript's pluggable auth
+backend, normalized session and typed `.withAuthn()` / `.withAuthz()` route seam.
 
 {{ comp.learningPath({ steps: [
   { label: "1 · Scaffold", href: "/tutorials/workspace/01-scaffold/" },

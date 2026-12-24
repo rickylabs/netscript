@@ -11,11 +11,11 @@ The AI chat interface ships as the `ai` collection in the `@netscript/fresh-ui` 
 composer, a message thread, tool-call cards, a model picker and a generative-UI block renderer.
 {{ comp.badge({ status: "alpha" }) }}
 
-Install it with `netscript ui:add ai`. The CLI copies each item into your app, where you own it like
-any other source file: edit it, restyle it or delete what you do not need. An update is a new copy,
-not a version bump. The collection is not a package import: the published `@netscript/fresh-ui`
-subpaths (`.`, `./primitives`, `./interactive`, `./registry`) carry no chat symbols, and there is
-no `@netscript/fresh-ui/chat` subpath. [Fresh UI & design](/web-layer/fresh-ui/) describes the
+Install it with `netscript ui:add ai`. The CLI copies each item into your app; edit, restyle or
+delete the copied source. An update creates a new copy rather than a version bump. The collection
+uses copied source rather than package imports: the published `@netscript/fresh-ui` subpaths (`.`,
+`./primitives`, `./interactive`, `./registry`) export no chat symbols, and
+`@netscript/fresh-ui/chat` does not exist. [Fresh UI & design](/web-layer/fresh-ui/) describes the
 copy-source model.
 
 ## The `ai` collection
@@ -62,20 +62,20 @@ answer.
 
 ### The presentation RenderPart
 
-The renderer's `RenderPart` is a rich presentation union. It is separate from the transport
+The renderer's `RenderPart` is a presentation union. It is separate from the transport
 `RenderPart` of [durable chat](/ai/durable-chat/#the-transport-renderpart), which is only
 `text | tool`: the transport part describes how a chunk streams, and the presentation part
 describes how a block is drawn.
 
 {{ comp.apiTable({
-  caption: "Presentation RenderPart (chat-render) — one variant per rendered block",
+  caption: "Presentation RenderPart (chat-render): one variant per rendered block",
   rows: [
     { name: "chart", type: "ChartRenderPart", desc: "A chart block (payload `ChartDatum[]`)." },
     { name: "donut", type: "DonutRenderPart", desc: "A donut block (payload `DonutDatum[]`)." },
     { name: "table", type: "TableRenderPart", desc: "A table block (`TableColumn` / `TableRow`, with `TableAlign`)." },
     { name: "stats", type: "StatsRenderPart", desc: "A stats grid (payload `StatsEntry[]`)." },
     { name: "line", type: "LineRenderPart", desc: "A line chart (payload `LinePoint[]`)." },
-    { name: "text", type: "TextRenderPart", desc: "Verbatim text — the fallback for any unrecognized fence." }
+    { name: "text", type: "TextRenderPart", desc: "Verbatim text: the fallback for any unrecognized fence." }
   ]
 }) }}
 
@@ -110,19 +110,12 @@ toolbar described in the table above.
 For structured agent UI beyond fenced markdown blocks, use NetScript's progressive rendering
 subpaths on `@netscript/fresh-ui`:
 
-- **Tier 1 (Default) — `<A2uiSurface>` (`@netscript/fresh-ui/a2ui`):** Declarative A2UI v1.0
-  surfaces rendered with Preact + per-path `@preact/signals` over closed Basic + Fresh-UI catalogs
-  (`createFreshUiA2uiRegistry`).
-- **Tier 2 — `<McpAppFrame>` (`@netscript/fresh-ui/mcp-apps`):** Two-origin sandboxed MCP Apps host
-  wrapping `@modelcontextprotocol/ext-apps@2.0.4/app-bridge` with automatic 76-key `McpUiHostStyles`
-  and fail-closed `createMcpAppComponent(hostPolicy)` A2UI integration.
-- **Tier 3 (Opt-in) — `<HtmlWidgetFrame>` (`@netscript/fresh-ui/mcp-apps`):** Strictly opt-in
-  (`allowUntrustedHtmlWidgets: true`) opaque-origin zero-network static HTML/SVG frame capped at
-  32 KiB.
-- **Legacy `render_ui` compatibility:** `@netscript/fresh-ui/ai/render-ui` (`renderUiPayload` /
-  `RenderUiSurface`) is `@deprecated` in favor of `@netscript/fresh-ui/a2ui` while preserving all
-  8 legacy block types (`stack`, `grid`, `section`, `chart`, `metric`, `table`, `list`, `card`) and
-  providing `adaptRenderUiPayloadToA2ui` for incremental migration.
+| Tier | Renderer and behavior |
+| --- | --- |
+| Tier 1 (default) | `<A2uiSurface>` from `@netscript/fresh-ui/a2ui` renders declarative A2UI v1.0 surfaces with Preact and per-path `@preact/signals` over closed Basic + Fresh-UI catalogs (`createFreshUiA2uiRegistry`). |
+| Tier 2 | `<McpAppFrame>` from `@netscript/fresh-ui/mcp-apps` hosts two-origin sandboxed MCP Apps. It wraps `@modelcontextprotocol/ext-apps@2.0.4/app-bridge` with automatic 76-key `McpUiHostStyles` and fail-closed `createMcpAppComponent(hostPolicy)` A2UI integration. |
+| Tier 3 (opt-in) | `<HtmlWidgetFrame>` from `@netscript/fresh-ui/mcp-apps` requires `allowUntrustedHtmlWidgets: true`. It provides an opaque-origin, zero-network static HTML/SVG frame capped at 32 KiB. |
+| Legacy `render_ui` compatibility | `@netscript/fresh-ui/ai/render-ui` (`renderUiPayload` / `RenderUiSurface`) is `@deprecated` in favor of `@netscript/fresh-ui/a2ui`. It preserves all 8 legacy block types (`stack`, `grid`, `section`, `chart`, `metric`, `table`, `list`, `card`) and provides `adaptRenderUiPayloadToA2ui` for incremental migration. |
 
 ## Next steps
 

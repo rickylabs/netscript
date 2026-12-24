@@ -8,10 +8,10 @@ order: 2
 
 # A2UI declarative UI
 
-`@netscript/ai/a2ui` brings the **A2UI v1.0** declarative UI protocol to NetScript with zero
-runtime dependencies and full browser safety. Instead of letting a model emit raw executable code,
-an agent emits structured JSON surface messages (`version: "1.0"`) over a closed catalog of
-components and functions, while your application validates, stores, and renders them natively.
+`@netscript/ai/a2ui` implements **A2UI v1.0** with zero runtime dependencies. Agents emit structured
+JSON surface messages (`version: "1.0"`) over a closed catalog of components and functions. The
+application validates, stores and renders them natively. The protocol carries structured data rather
+than raw executable code.
 {{ comp.badge({ status: "alpha" }) }}
 
 Install it with the AI engine: `deno add jsr:@netscript/ai{{ releaseSpecifier }}`.
@@ -76,7 +76,7 @@ if (created.ok) {
 (`https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json`):
 
 {{ comp.apiTable({
-  caption: "Basic Catalog v1.0 — @netscript/ai/a2ui",
+  caption: "Basic Catalog v1.0: @netscript/ai/a2ui",
   columns: ["Surface", "Exports", "Behavior"],
   rows: [
     ["Components (18)", "<code>BASIC_CATALOG_COMPONENTS</code>, <code>BASIC_CATALOG_DEFINITION</code>", "Closed schema set for layout, typography (<code>Text.variant</code>: <code>caption</code> | <code>body</code>), inputs, and media. Unknown components and prototype property names are rejected."],
@@ -179,8 +179,8 @@ linkPolicy.evaluate({
 `assertNoUnredactedSecrets(value)` recursively inspects surface `dataModel` updates and component
 props before committing state. It rejects sensitive property names (`apiKey`, `secret`, `password`,
 `accessToken`, `authorization`, etc.) carrying non-empty values, secret-shaped credential strings
-(`sk-…`, `ghp_…`, `github_pat_…`, `AKIA…`, `Bearer …`, JWTs, PEM keys), and malformed handle
-objects — while allowing strict presence-only redacted handles verified by `isRedactedSecretHandle`
+(`sk-…`, `ghp_…`, `github_pat_…`, `AKIA…`, `Bearer …`, JWTs, PEM keys) and malformed handle objects.
+It allows strict presence-only redacted handles verified by `isRedactedSecretHandle`
 (`{ kind: "redacted-secret", present: boolean }`).
 
 > [!CAUTION]
@@ -190,9 +190,9 @@ objects — while allowing strict presence-only redacted handles verified by `is
 
 ## Streaming A2UI Express (`@netscript/ai/a2ui/express`)
 
-Models emit dramatically fewer tokens in **A2UI Express** than in raw JSON while compiling to the
-exact same validated A2UI `"1.0"` messages. `@netscript/ai/a2ui/express` ships a zero-dependency
-recursive-descent parser conforming strictly to `Express.g4`:
+**A2UI Express** compiles to the exact same validated A2UI `"1.0"` messages as raw JSON.
+`@netscript/ai/a2ui/express` ships a zero-dependency recursive-descent parser that strictly conforms
+to `Express.g4`:
 
 - **Double-quoted strings only:** `"..."`, `"""..."""`, `r"..."`, and `r"""..."""`. Single-quoted
   strings throw `ParseError`.
@@ -236,62 +236,83 @@ console.log(parts.length, stream.store.getSurface("live")?.components.size);
 
 ## Server-side TypeScript macros (`@netscript/ai/a2ui/macros`)
 
-When a model needs to render a rich domain widget backed by private server data, define a
-server-side **A2UI Macro** instead of pushing raw records into the model prompt.
-`@netscript/ai/a2ui/macros` is design-system-agnostic (shipping Basic Catalog builders via
-`basicComponents` and an extensible `createComponentBuilder(catalogId, component)` helper):
+`@netscript/ai/a2ui/macros` defines server-side **A2UI Macros** for domain widgets backed by private
+server data. Macros keep raw records out of the model prompt. The module is design-system-agnostic
+and ships Basic Catalog builders through `basicComponents` plus the extensible
+`createComponentBuilder(catalogId, component)` helper.
 
-- **Untrusted argument validation:** `defineA2uiMacro` accepts any `StandardSchemaV1` schema (Zod,
-  Valibot, or `macroParamsObject`) plus explicit reactive markers (`a2uiDynamicString()`,
-  `a2uiDynamicNumber()`, `a2uiDynamicBoolean()`, `a2uiActionParam()`, `a2uiChildParam()`,
-  `a2uiChildListParam()`). Plain scalar arguments reject `@path`/`@call` bindings before `expand()`
-  runs.
-- **Authorized backend reads:** Every macro receives `{ principal, tenant, session, signal }` and an
-  optional fail-closed `authorize(args, ctx)` hook (must explicitly return `true`; returning `false`
-  or throwing always aborts expansion).
-- **Transactional `ctx.setData` & three-tier visibility isolation:** Writes enter a staging buffer
-  defaulting to `{ visibility: "host-only" }` (explicit opt-ins: `"model-visible"` for LLM-visible
-  state or `"guest-readable"` for sandboxed guest iframes only — excluded from LLM boundaries and
-  actions). If `expand()` throws or the expanded tree fails catalog validation, secret guards, or
-  outbound-leak checks, the staging buffer and visibility entries are discarded completely. Any
-  surface carrying non-`"model-visible"` paths automatically locks `sendDataModel: false` (across
-  both `createSurface` and `updateComponents`, aborting on duplicate active `createSurface`,
-  `sendDataModel: true` conflicts, or missing prior lock/component metadata), retains append-only
-  component version history per epoch so renderer-rejected overwrites never hide prior components,
-  re-scans every stored component version and every outgoing `createSurface`, `updateComponents`,
-  and `callRendererFunction` message for outbound references (`event`, `functionCall.args`,
-  `openUrl`, media URL props such as `Image.url`/`Video.url`/`Video.posterUrl`/`AudioPlayer.url`,
-  `formatString` `${...}` interpolations, RFC 6901 `-` array appends, template-relative root
-  fallbacks, and undeclared or foreign-catalog `@call` arguments), and produces an
-  `A2uiVisibilityManifest` for `filterDataModelForBoundary`.
-- **Expander lifetime & partitioning:** Internal surface lock/visibility/history tracking is
-  strictly partitioned by `(tenant.id, principal.id, session.id, session.threadId, surfaceId)`,
-  bounded by `maxTrackedSurfaces` (default `1024`; set `0` for purely stateless operation), and
-  committed per-surface with per-key ABA-safe compare-and-swap
-  (`A2UI_MACRO_CONCURRENT_SURFACE_MUTATION`). A fresh or per-request instance can safely expand
-  standalone `createSurface` batches (atomic with the renderer's `DUPLICATE_SURFACE` check), but
-  neither cache absence nor a prior deletion tombstone proves a surface does not exist in another
-  replica or the renderer. Multi-message or cross-turn operations (`createSurface` followed by
-  `updateComponents` or `callRendererFunction`, or standalone `updateComponents`) require explicit
-  absence or state proof via same-batch `deleteSurface` or authoritative `ctx.knownSurfaces`
-  (`exists: false` for verified fresh creation, or full
-  `{ sendDataModel, visibilityPaths, components }` for existing surfaces) — missing, evicted, or
-  partial metadata always fails closed, and multi-instance hosts must pass full
-  `ctx.knownSurfaces` on every turn. Because `expandMessages` commits its local cache when it
-  returns, if a host drops or fails to deliver an expanded batch to the renderer, it must pass
-  authoritative `ctx.knownSurfaces` from the renderer's actual state on the next turn. Custom
-  catalog property schemas deeper than 8 nested levels fail closed
-  (`A2UI_MACRO_SCHEMA_DEPTH_EXCEEDED`).
-- **Custom local functions:** Declared local catalog functions receive the full surface `dataModel`
-  during evaluation, so custom local functions used in outbound action contexts must not read and
-  return `"host-only"` paths.
-- **Structural abort vs `passthrough`:** Recoverable non-structural macro failures (parameter
-  validation errors, `A2uiMacroDomainError`, and non-structural runtime errors from `expand()`)
-  honor `onError: "raise" | "passthrough"` (in `passthrough` mode, emitting a schema-valid inert
-  Basic Catalog `Card` containing only the structural error code — never raw values — when Basic
-  Catalog is in `baseCatalogs`). Structural and security errors (`isFinal: false` truncation,
-  authorization denial, secret-guard violation, host-only action leak, `sendDataModel` lock
-  conflict, recursion overflow past `maxMacroDepth: 8`) **always abort** expansion.
+### Validation and authorization
+
+- `defineA2uiMacro` accepts any `StandardSchemaV1` schema (Zod, Valibot or `macroParamsObject`) plus
+  explicit reactive markers: `a2uiDynamicString()`, `a2uiDynamicNumber()`, `a2uiDynamicBoolean()`,
+  `a2uiActionParam()`, `a2uiChildParam()` and `a2uiChildListParam()`. Plain scalar arguments reject
+  `@path`/`@call` bindings before `expand()` runs.
+- Every macro receives `{ principal, tenant, session, signal }` and an optional fail-closed
+  `authorize(args, ctx)` hook. The hook must explicitly return `true`; returning `false` or throwing
+  always aborts expansion.
+
+### Transactional visibility
+
+`ctx.setData` writes enter a staging buffer with `{ visibility: "host-only" }` by default.
+
+| Visibility | Boundary |
+| --- | --- |
+| `"model-visible"` | Includes the path in LLM-visible state. |
+| `"guest-readable"` | Allows sandboxed guest iframes only; excludes the path from LLM boundaries and actions. |
+
+If `expand()` throws or the expanded tree fails catalog validation, secret guards or outbound-leak
+checks, the staging buffer and visibility entries are discarded completely.
+
+Any surface with non-`"model-visible"` paths locks `sendDataModel: false` across `createSurface` and
+`updateComponents`. The lock aborts on a duplicate active `createSurface`, a `sendDataModel: true`
+conflict or missing prior lock/component metadata. The surface retains append-only component version
+history per epoch so renderer-rejected overwrites never hide prior components.
+
+Every stored component version and every outgoing `createSurface`, `updateComponents` and
+`callRendererFunction` message is re-scanned for outbound references:
+
+- `event`, `functionCall.args` and `openUrl`;
+- media URL props such as `Image.url`, `Video.url`, `Video.posterUrl` and `AudioPlayer.url`;
+- `formatString` `${...}` interpolations and RFC 6901 `-` array appends;
+- template-relative root fallbacks and undeclared or foreign-catalog `@call` arguments.
+
+The expander produces an `A2uiVisibilityManifest` for `filterDataModelForBoundary`.
+
+### Expander lifetime and partitioning
+
+- Internal surface lock, visibility and history tracking is strictly partitioned by
+  `(tenant.id, principal.id, session.id, session.threadId, surfaceId)`. `maxTrackedSurfaces` bounds
+  the tracking (default `1024`; set `0` for purely stateless operation). Each surface commits with
+  per-key ABA-safe compare-and-swap (`A2UI_MACRO_CONCURRENT_SURFACE_MUTATION`).
+- A fresh or per-request instance can expand standalone `createSurface` batches atomically with the
+  renderer's `DUPLICATE_SURFACE` check. Neither cache absence nor a prior deletion tombstone proves
+  that a surface does not exist in another replica or the renderer.
+- Multi-message or cross-turn operations (`createSurface` followed by `updateComponents` or
+  `callRendererFunction`, or standalone `updateComponents`) require explicit absence or state proof
+  through same-batch `deleteSurface` or authoritative `ctx.knownSurfaces`. Use `exists: false` for
+  verified fresh creation or full `{ sendDataModel, visibilityPaths, components }` for existing
+  surfaces.
+- Missing, evicted or partial metadata always fails closed. Multi-instance hosts must pass full
+  `ctx.knownSurfaces` on every turn.
+- `expandMessages` commits its local cache when it returns. If a host drops or fails to deliver an
+  expanded batch to the renderer, the next turn must pass authoritative `ctx.knownSurfaces` from the
+  renderer's actual state.
+- Custom catalog property schemas deeper than 8 nested levels fail closed with
+  `A2UI_MACRO_SCHEMA_DEPTH_EXCEEDED`.
+
+### Local functions and error handling
+
+Declared local catalog functions receive the full surface `dataModel` during evaluation. Custom local
+functions used in outbound action contexts must not read and return `"host-only"` paths.
+
+Recoverable non-structural macro failures (parameter validation errors, `A2uiMacroDomainError` and
+non-structural runtime errors from `expand()`) honor `onError: "raise" | "passthrough"`. In `passthrough` mode, the expander emits a schema-valid inert
+Basic Catalog `Card` containing only the structural error code, never raw values, when Basic Catalog
+is in `baseCatalogs`.
+
+Structural and security errors always abort expansion: `isFinal: false` truncation, authorization
+denial, secret-guard violation, host-only action leak, `sendDataModel` lock conflict and recursion
+overflow past `maxMacroDepth: 8`.
 
 ```ts
 import {
@@ -351,12 +372,12 @@ if (first && "createSurface" in first) {
 `@netscript/ai/contracts` extends the canonical `AgentChunk` union (mirrored in
 `@netscript/plugin-ai-core`) with three additive UI stream frames:
 
-- **`a2ui-message`** — carries a validated A2UI `"1.0"` `AgentToRendererMessage`, optional
+- **`a2ui-message`**: carries a validated A2UI `"1.0"` `AgentToRendererMessage`, optional
   `surfaceId`, and `isFinal: boolean`.
-- **`a2ui-stream-status`** — signals incremental or terminal stream block state
+- **`a2ui-stream-status`**: signals incremental or terminal stream block state
   (`"streaming" | "complete" | "truncated" | "error"`) with explicit `isFinal: boolean` and
   structural error diagnostics.
-- **`mcp-app-resource`** — advertises an MCP Apps `ui://` resource reference (`uri`, `mimeType`,
+- **`mcp-app-resource`**: advertises an MCP Apps `ui://` resource reference (`uri`, `mimeType`,
   optional `serverName`, `toolCallId`, and `_meta.ui` metadata).
 
 The legacy `renderUiTool` (`render_ui`) contract in `@netscript/ai/tools` is `@deprecated` in favor

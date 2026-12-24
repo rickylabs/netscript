@@ -7,14 +7,13 @@ order: 1
 
 # Durable sagas
 
-This page covers durable sagas: message-driven state machines whose state survives a process
-crash. You author a saga with one fluent builder, the runtime persists it to a durable store, and
-the **sagas plugin** serves it on its assigned port.
+A durable saga is a message-driven state machine whose state survives a process crash. One fluent
+builder defines the saga; the runtime persists it to a durable store, and the **sagas plugin** serves
+it on its assigned port.
 
-Consider the [storefront checkout saga](/tutorials/storefront/04-checkout-saga/). A payment is
-captured, fulfillment fails, and the process restarts in between. A saga keeps that in-between state
-durable and gives the undo, the refund, a declared place in the definition. Recovery then means
-reading state, not reconstructing intent.
+In the [storefront checkout saga](/tutorials/storefront/04-checkout-saga/), payment capture succeeds,
+fulfillment fails and the process restarts between those steps. The saga persists the intermediate
+state and declares the refund as compensation. Recovery reads the persisted state.
 
 {{ comp.diagram({
   src: "/assets/diagrams/saga-state-machine.svg",
@@ -22,13 +21,13 @@ reading state, not reconstructing intent.
   caption: "A saga is a state machine. Each inbound message runs a handler that mutates typed state and returns an effect ledger (advance, complete, fail, compensate); the runtime checkpoints state between messages to the durable store (kv or database) so an instance survives a crash."
 }) }}
 
-## What it is
+## Saga state model {#what-it-is}
 
-A saga is a typed state object plus one handler per message type. Each handler advances the state
-and returns an effect ledger. The runtime persists state between messages, so an instance that is
+A saga pairs a typed state object with one handler per message type. Each handler advances state and
+returns an effect ledger. The runtime persists state between messages so an instance that is
 mid-flight when the process restarts resumes where it left off. A background job is a single
-idempotent unit; a saga correlates many messages into one long-running instance and gives
-compensation, the undo of an already-applied step, a declared place in the model. The
+idempotent unit; a saga correlates many messages into one long-running instance and declares
+compensation, the undo of an already-applied step. The
 {{ comp.xref({ key: "explain:durable-workflows" }) }} explains why state must outlive the process.
 
 | You need | Import from |
@@ -43,13 +42,13 @@ Install streams with `netscript plugin install streams`, then add sagas with
 local-source contributor samples inside the NetScript monorepo, run
 `deno run -A packages/cli/bin/netscript-dev.ts plugin install saga --name sagas --samples`.
 
-## Minimal example — an order saga with compensation
+## Minimal example: an order saga with compensation
 
-This saga has a typed state, three `.on(...)` handlers, and a `.compensate(...)` branch that
-unwinds an already-charged payment when fulfillment fails. It records workflow state and consumes
-results that workers publish; it does not use `send(...)` to address a service or job. The failure
-path returns `sagaCompensate(...)`, so the engine runs the matching compensation handler, records
-the cancellation, and fails the instance.
+This saga defines typed state, three `.on(...)` handlers and a `.compensate(...)` branch that
+unwinds a charged payment when fulfillment fails. It records workflow state and consumes worker
+results; it does not use `send(...)` to address a service or job. The failure path returns
+`sagaCompensate(...)`; the engine runs the matching compensation handler, records cancellation and
+fails the instance.
 
 ```ts
 // plugins/sagas/order-saga.ts
@@ -81,7 +80,7 @@ export const orderSaga = defineSaga('order-saga')
     saga.state = { ...saga.state, orderId: event.payload.orderId };
     return [];
   })
-  // Handler 2: payment captured — advance toward fulfillment.
+  // Handler 2: payment captured. Advance toward fulfillment.
   .on<'PaymentCaptured', PaymentCaptured>('PaymentCaptured', (saga, event) => {
     saga.state = {
       ...saga.state,
@@ -90,7 +89,7 @@ export const orderSaga = defineSaga('order-saga')
     };
     return [];
   })
-  // Handler 3: fulfillment failed AFTER we charged — request the compensation branch.
+  // Handler 3: fulfillment failed AFTER we charged. Request the compensation branch.
   .on<'FulfillmentFailed', FulfillmentFailed>('FulfillmentFailed', (saga, event) => {
     return [sagaCompensate({ type: 'FulfillmentFailed', payload: event.payload }, event.payload.reason)];
   })
@@ -116,7 +115,7 @@ cascades also need `native.resolveCompensation`, so the runtime can recover the 
 instance, and state. Missing compensators, resolvers, matching branches, and unknown effect kinds
 fail with a named `SAGA_NOT_IMPLEMENTED` error instead of being discarded.
 
-### What a compensation persists
+### Compensation persistence {#what-a-compensation-persists}
 
 A compensation is two persisted transitions, and neither needs a follow-up message. The `.on()`
 transition that returns `sagaCompensate(...)` saves the instance as `compensating`. When the
@@ -132,30 +131,28 @@ atomic stores alike:
 | returns `[sagaCompensate(...)]`    | stays `compensating` until the nested branch finishes   |
 | throws                             | `failed`, with `metadata.compensationError` set; every partial state change (including in-place edits of nested objects) is discarded and the error is rethrown |
 
-A branch runs on its own copy of the state, so editing `saga.state` in place is safe: nothing is
-saved unless the branch returns.
-
-When one handler returns several effects, they run in order. Each `sagaCompensate(...)` runs against
-the latest state and version saved for its instance during that dispatch, and saves its own outcome
-as the next version. That latest version includes an earlier compensation, other sagas that handled
-the same message, and any transition a `send(...)` caused, whether the instance handled the message
-itself or it came back through other sagas. For
-`[sagaCompensate(releaseStock), sagaCompensate(refundPayment)]`, both branches' state changes are
-kept, and the last outcome sets the final status.
-
-A `sagaFail(...)` returned from `.on()` saves `failed` first. If a `.compensate()` branch is
-registered for that message type, it then runs, and the table above decides its saved outcome. A
-branch's own `sagaFail` ends the instance; it is never routed back into the branch.
-
-`compensating` means the undo is still running; it is not a final status. An ordinary `.on()`
-handler that returns no terminal effect leaves a `compensating` instance as `compensating` and never
-returns it to `running`. Rows that runtimes before 0.0.8 left at `compensating` still load. To end
-one, deliver a message whose `.on()` handler returns `sagaFail(...)` or `sagaComplete(...)`.
-
-Each outcome commit expects the version the compensation ran against, and takes its replay identity
-from that version. A redelivered outcome is therefore not applied twice:
-`SagaEngine.commitCompensation(...)` reports `committed: false`, and the branch's cascades are not
-dispatched again.
+- **State isolation:** A branch runs on its own copy of the state. Editing `saga.state` in place is
+  safe because nothing is saved unless the branch returns.
+- **Effect ordering:** Effects returned by one handler run in order. Each `sagaCompensate(...)` runs
+  against the latest state and version saved for its instance during that dispatch and saves its own
+  outcome as the next version. That latest version includes an earlier compensation, other sagas
+  that handled the same message and any transition a `send(...)` caused, whether the instance
+  handled the message itself or it came back through other sagas. For
+  `[sagaCompensate(releaseStock), sagaCompensate(refundPayment)]`, both branches' state changes are
+  kept and the last outcome sets the final status.
+- **Failure routing:** A `sagaFail(...)` returned from `.on()` saves `failed` first. If a
+  `.compensate()` branch is registered for that message type, it then runs and the table above
+  decides its saved outcome. A branch's own `sagaFail` ends the instance and is never routed back
+  into the branch.
+- **Compensating status:** `compensating` means the undo is still running; it is not a final status.
+  An ordinary `.on()` handler that returns no terminal effect leaves a `compensating` instance as
+  `compensating` and never returns it to `running`. Rows that runtimes before 0.0.8 left at <!-- copy-ok: version historical breaking-change release scope per R-COPY-VERSION -->
+  `compensating` still load. To end one, deliver a message whose `.on()` handler returns
+  `sagaFail(...)` or `sagaComplete(...)`.
+- **Replay identity:** Each outcome commit expects the version the compensation ran against and
+  takes its replay identity from that version. A redelivered outcome is not applied twice:
+  `SagaEngine.commitCompensation(...)` reports `committed: false`, and the branch's cascades are not
+  dispatched again.
 
 ## Key types
 
@@ -182,7 +179,7 @@ any handler, and `.build()` requires at least one handler. These are the methods
 returned `SagaBuilder`.
 
 {{ comp.apiTable({
-  caption: "defineSaga(id) — SagaBuilder methods",
+  caption: "defineSaga(id): SagaBuilder methods",
   rows: [
     { name: ".durability(tier)", type: "SagaDurabilityTier ('t1' | 't2' | 't3')", desc: "Set the persistence tier the runtime checkpoints state to. Defaults to t1. Distinct from the kv/database store backend (see below)." },
     { name: ".state<S>(initial)", type: "S extends SagaState", desc: "Declare the typed initial state, seeded once at instance creation. MUST be called before any handler (typestate-enforced)." },
@@ -221,7 +218,7 @@ import { defineSagaConfig } from '@netscript/plugin-sagas-core/config';
 // definition that defineSaga(...).build() produces.
 export const orderSagaEntry = defineSagaConfig('order-saga', './plugins/sagas/order-saga.ts')
   .name('Order saga')
-  .description('Reserve, charge, fulfill — with a compensation branch.')
+  .description('Reserve, charge and fulfill with a compensation branch.')
   .topic('orders')
   .tags(['orders', 'checkout'])
   .build();
@@ -235,7 +232,7 @@ the wire vocabulary so that deserialized unsupported effects fail loudly; the pu
 function returns `never` and throws before it creates an effect.
 
 {{ comp.apiTable({
-  caption: "Effect helpers — saga handler outcomes",
+  caption: "Effect helpers: saga handler outcomes",
   rows: [
     { name: "sagaComplete(result?)", type: "=> CascadedMessage<'complete'>", desc: "Terminal success. Marks the instance finished and records the optional result payload." },
     { name: "sagaFail(reason)", type: "string | Error => CascadedMessage<'fail'>", desc: "Terminal failure. Records the reason; no further messages are applied to the instance." },
@@ -246,7 +243,7 @@ function returns `never` and throws before it creates an effect.
   ]
 }) }}
 
-## createParallelQueue — fan-out and concurrent processing
+## createParallelQueue: fan-out and concurrent processing
 
 Saga handlers stay synchronous and pure, so you tune concurrency in the transport layer that
 carries cascaded messages and fan-out work. `createParallelQueue` from
@@ -257,12 +254,12 @@ messages in parallel. For CPU-bound work, use a subprocess task executor instead
 reference lists every `ParallelQueueOptions` field.
 
 ```ts
-// plugins/sagas/fan-out.ts — process saga side-effects concurrently
+// plugins/sagas/fan-out.ts: process saga side-effects concurrently
 import { createParallelQueue, QueueProvider } from '@netscript/queue';
 
 type NotifyMessage = Readonly<{ orderId: string; channel: 'email' | 'sms' }>;
 
-// Four messages processed at a time on a single listener — for I/O-bound fan-out
+// Process four messages at a time on a single listener for I/O-bound fan-out
 // (notifications, webhook calls) a saga emits as it advances.
 const notifications = createParallelQueue<NotifyMessage>('order-notifications', {
   concurrency: 4,
@@ -327,7 +324,7 @@ before publishing.
   {
     label: "resolve from env / appsettings",
     lang: "ts",
-    code: "import { createDurableSagaRuntime } from '@netscript/plugin-sagas/runtime';\nimport { resolveSagaStoreBackend } from '@netscript/plugin-sagas-core/stores';\n\n// Read the backend from the environment (or appsettings) — throws if unset.\nconst backend = resolveSagaStoreBackend({\n  env: Deno.env.toObject(),\n  // appsettings: loadedAppsettings, // sagas.store.backend\n});\n\nconst runtime = await createDurableSagaRuntime({\n  backend,\n  store: backend === 'database' ? drizzleStore : undefined,\n});"
+    code: "import { createDurableSagaRuntime } from '@netscript/plugin-sagas/runtime';\nimport { resolveSagaStoreBackend } from '@netscript/plugin-sagas-core/stores';\n\n// Read the backend from the environment (or appsettings). Throws if unset.\nconst backend = resolveSagaStoreBackend({\n  env: Deno.env.toObject(),\n  // appsettings: loadedAppsettings, // sagas.store.backend\n});\n\nconst runtime = await createDurableSagaRuntime({\n  backend,\n  store: backend === 'database' ? drizzleStore : undefined,\n});"
   }
 ] }) }}
 
@@ -340,7 +337,7 @@ The `saga_runtime_*` tables are the durable **write path** the engine checkpoint
 for API queries, analytics, and debugging. The runtime persists to the first; the API lists from
 the second.
 
-## The HTTP publisher — createSagaPublisher
+## The HTTP publisher: createSagaPublisher
 
 A message reaches a saga through a **publisher**. `createSagaPublisher` from
 `@netscript/plugin-sagas/runtime` returns a `SagaPublisherPort`. Its `publish(...)` POSTs to the
@@ -354,7 +351,7 @@ Queue or provider failures and the publish deadline return a non-2xx response; t
 treats an indefinitely pending publish as success.
 
 {{ comp.apiTable({
-  caption: "createSagaPublisher(options) — HttpSagaPublisherOptions",
+  caption: "createSagaPublisher(options): HttpSagaPublisherOptions",
   rows: [
     { name: "serviceName", type: "string", desc: "Aspire service name to resolve a base URL from. Defaults to the sagas service discovery name." },
     { name: "baseUrl", type: "string", desc: "Explicit base URL override; skips discovery when set." },
@@ -412,7 +409,7 @@ from. Each seam is a subpath of `@netscript/plugin-sagas-core`, documented under
     { name: "/middleware", type: "createSagaMiddleware(), createSSEEventsMiddleware()", desc: "Hono middleware that injects saga helpers into request context, plus SSE event emission with optional durable history (SagaHistoryWriter)." },
     { name: "/transports", type: "createGarnetListTransport(), createNetScriptRedisTransport()", desc: "At-least-once delivery adapters: a Garnet/Redis LIST transport and a Redis Streams transport, both with immediate + delayed publish and ack/nack." },
     { name: "/agent", type: "agent surface", desc: "Agent integration seam for the plugin's agent-facing surface (alpha)." },
-    { name: "/integration/publisher", type: "SagaPublisherPort", desc: "The publisher boundary createSagaPublisher implements — publish() / publishMany() with typed receipts." },
+    { name: "/integration/publisher", type: "SagaPublisherPort", desc: "The publisher boundary createSagaPublisher implements: publish() / publishMany() with typed receipts." },
     { name: "/integration/workers", type: "workers bridge", desc: "The seam that lets a workers job emit and consume saga messages across the plugin boundary." }
   ]
 }) }}
@@ -428,7 +425,7 @@ inspects running instances; a Deno KV registry backs the list. The live scaffold
 routes; {{ comp.xref({ key: "ref:sagas" }) }} has the full generated surface.
 
 {{ comp.apiTable({
-  caption: "Sagas plugin — runtime endpoints (on its assigned port)",
+  caption: "Sagas plugin: runtime endpoints (on its assigned port)",
   rows: [
     { name: "GET /health/live", type: "liveness", desc: "Liveness probe for the sagas API service." },
     { name: "GET /api/v1/sagas/sagas", type: "registry", desc: "List the saga definitions registered into KV (id, name, topic, handled message types, enabled)." },
@@ -483,7 +480,7 @@ history cannot be reconstructed into publish order and is not migrated, scanned 
 new feed. Remove obsolete legacy keys separately through your host's KV maintenance path if
 needed. The 257-key bound covers the new journal, excluding those legacy keys.
 
-## The continuous-app choreography
+## Worker and saga message flow {#the-continuous-app-choreography}
 
 The workers plugin's `create-user-settings` job publishes `UserSettingsCreated` through a saga
 publisher, and the saga's `.on('UserSettingsCreated', ...)` handler consumes it and returns
@@ -518,12 +515,6 @@ A <code>SagaHandler</code> returns <code>readonly CascadedMessage[]</code>. It i
   no state between steps.
 - **Use a database transaction** for atomic work inside one handler. A saga does not replace it.
 
-## Next steps
-
-Build the checkout saga, with a compensation branch, in the
-[storefront tutorial](/tutorials/storefront/04-checkout-saga/). The full API is in the
-{{ comp.xref({ key: "ref:sagas", text: "sagas reference" }) }}.
-
 ## Reading instance state and migrating consumers
 
 The instance API keeps your state under `response.state` and runtime metadata in
@@ -554,3 +545,9 @@ projection uses one indexed query. Direct canonical reads may omit optional
 `lastMessageType`, and a missing canonical instance returns `NOT_FOUND` even if an
 old query projection is still present. Disabling projections keeps list results
 empty while direct reads continue to work.
+
+## Next steps
+
+Build the checkout saga, with a compensation branch, in the
+[storefront tutorial](/tutorials/storefront/04-checkout-saga/). The full API is in the
+{{ comp.xref({ key: "ref:sagas", text: "sagas reference" }) }}.

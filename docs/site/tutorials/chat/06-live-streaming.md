@@ -8,10 +8,9 @@ next: { label: "Build", href: "/how-to/" }
 
 # Live streaming
 
-This chapter makes the chat stream. The chapter 3 island fires a turn, waits for it to **settle**,
-then re-materializes the transcript in one jump. You switch it to a **live subscription** on the
-same durable connection, so the reply appears token by token and a tool card moves through
-`pending → streaming → complete` as chunks arrive.
+The chapter 3 island fires a turn, waits for it to settle, then re-materializes the transcript in one
+jump. Switch to a live subscription on the same durable connection, so the reply appears token by token
+and a tool card moves through `pending → streaming → complete` as chunks arrive.
 
 {{ comp.learningPath({ steps: [
   { label: "1 · Scaffold", href: "/tutorials/chat/01-scaffold/" },
@@ -54,7 +53,7 @@ conversations. The chapter 2 route *produces* chunks into the session log, and t
 below *consumes* them in the browser. The log outlives both the turn that wrote it and the tab that
 was watching.
 
-## Step 1 — Subscribe from the island
+## Step 1: Subscribe from the island
 
 Replace the chapter 3 settle-then-render flow with a live loop. On mount, open a subscription
 seeded at the snapshot's `offset`. For each chunk, re-derive the rendered transcript through the
@@ -124,7 +123,7 @@ same session.
 The live loop re-derives through <code>resolveChatSnapshot</code>, which reduces the session through <code>projectChatSnapshot</code>, the reducer that seeded first paint (the one-projection law from chapter 3). Never hand-roll a separate live reducer: seed and live must share the projection, or a tool card rendered mid-stream can jump or vanish when the next chunk arrives.
 {{ /comp }}
 
-## Step 2 — Tear down cleanly
+## Step 2: Tear down cleanly
 
 The `useEffect` above aborts its `AbortController` and calls `connection.dispose()` on unmount.
 `close`, `stop` and `dispose` are one idempotent teardown: calling it twice is harmless, and calling
@@ -165,12 +164,10 @@ If replies still appear only on settle, confirm the subscription loop is running
 
 ## What you built
 
-A durable AI chat: an `authorize`-gated route that streams and persists each turn, an app-owned
-chat UI, a server-side tool with citation chips, remote MCP tools whose `ui://` widgets render
-themed and sandboxed, and a live subscription that folds the model's chunks into the transcript as
-they land. Every part lives in the durable session rather than the browser, so it holds across
-tabs and reloads. The same progression, from **one agreed message shape** to **durable delivery**
-to a **live stream**, underlies every NetScript real-time surface.
+A durable AI chat combines an `authorize`-gated route that streams and persists each turn, an
+app-owned chat UI, a server-side tool with citation chips, remote MCP tools whose `ui://` widgets
+render themed and sandboxed, and a live subscription that folds the model's chunks into the
+transcript as they land. Every part lives in the durable session and holds across tabs and reloads.
 
 ## Next steps
 

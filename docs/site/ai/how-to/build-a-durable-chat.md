@@ -9,10 +9,10 @@ oldUrl: /how-to/build-a-durable-chat/
 
 # Build a durable chat
 
-Wire an AI chat onto a Fresh route so its message history and in-flight tool calls survive
-reload, reconnect and a second tab. The transcript lives in a durable session stream from
-[`@netscript/fresh/ai`](/ai/durable-chat/), not in component state. You add four pieces: a session
-route, a stream proxy, an SSR seed and a client island.
+Wire an AI chat onto a Fresh route so message history and in-flight tool calls survive reload,
+reconnect and a second tab. The durable session stream from
+[`@netscript/fresh/ai`](/ai/durable-chat/) holds the transcript. Component state does not store it.
+Add a session route, stream proxy, SSR seed and client island.
 
 ## Prerequisites
 
@@ -20,7 +20,7 @@ route, a stream proxy, an SSR seed and a client island.
 - A reachable streams runtime, because durable sessions are addressed through the
   `@netscript/plugin-streams-core` seam. Add it with
   `netscript plugin install stream --name streams` and bring it up under Aspire.
-- A model provider key. This recipe calls Anthropic through [`@tanstack/ai`](https://tanstack.com/ai);
+- A model provider key. The example calls Anthropic through [`@tanstack/ai`](https://tanstack.com/ai);
   export `ANTHROPIC_API_KEY` before you start the app, and Aspire injects it into the app process.
 - A stable `sessionId` per conversation. One durable stream exists per `sessionId`.
 
@@ -29,7 +29,7 @@ route, a stream proxy, an SSR seed and a client island.
 > `projectChatSnapshot`, or tool cards drift once the first live chunk arrives. The steps below
 > follow that rule; [the one-projection law](/ai/durable-chat/#the-one-projection-law) explains why.
 
-## Step 1 — Add the session route
+## Step 1: Add the session route
 
 This route runs one model turn and persists it to the durable session. It needs an `authorize`
 hook, and it hands the model stream to `toNetScriptChatResponse` as its `source`.
@@ -40,8 +40,8 @@ import { chat } from '@tanstack/ai';
 import { anthropicText } from '@tanstack/ai-anthropic';
 import { resolveChatSnapshot, toNetScriptChatResponse } from '@netscript/fresh/ai';
 
-// Only the owner of a session may drive its turns. REQUIRED in production —
-// the factory bakes in no default allow-all.
+// Only the owner of a session may drive its turns. REQUIRED in production.
+// The factory supplies no default authorization.
 const authorize = (request: Request, sessionId: string): boolean =>
   sessionBelongsToUser(request, sessionId);
 
@@ -81,10 +81,10 @@ export const handler = {
 > becomes `403 Forbidden` and the session stream is never touched.
 
 > [!NOTE]
-> This recipe calls the model through `@tanstack/ai` and `@tanstack/ai-anthropic` directly. The
+> The example calls the model through `@tanstack/ai` and `@tanstack/ai-anthropic` directly. The
 > [AI engine](/ai/engine/) can own this model call instead, behind `import '@netscript/ai/anthropic'`.
 
-## Step 2 — Mount the stream proxy
+## Step 2: Mount the stream proxy
 
 The browser never talks to the durable-streams service directly. It reads through one proxy that
 attaches streams auth on the server and keeps every response header accurate. Mount
@@ -106,7 +106,7 @@ The proxy passes the body through unbuffered, strips `content-encoding`, `conten
 hop-by-hop headers, and propagates the client `AbortSignal`. The `Authorization` header it adds
 exists only on the server-to-streams hop and is never echoed to the browser.
 
-## Step 3 — Seed the first paint
+## Step 3: Seed the first paint
 
 In the page loader, materialize the transcript so the chat renders complete on first paint, with
 no loading flash and the same content a reload would show.
@@ -121,10 +121,10 @@ const snapshot = await resolveChatSnapshot({ target: { sessionId } });
 ```
 
 Pass `snapshot` into the island as its initial state. Its `renderParts` use the transport shape
-(`text` | `tool`); rich presentation parts such as charts and tables come from `parseBlocks` in the
+(`text` | `tool`); presentation parts such as charts and tables come from `parseBlocks` in the
 [chat UI](/ai/chat-ui/).
 
-## Step 4 — Build the client island
+## Step 4: Build the client island
 
 The island opens a durable connection, seeds from the SSR snapshot, sends the user message into the
 session, fires the model turn and re-materializes when the turn settles. `close`, `stop` and
@@ -184,6 +184,6 @@ export default Chat;
 
 Walk the same chat end to end in the [AI Chat tutorial](/tutorials/chat/).
 
-- Render rich blocks and citation chips: [Customize Fresh UI](/web-layer/how-to/customize-fresh-ui/).
+- Render structured blocks and citation chips: [Customize Fresh UI](/web-layer/how-to/customize-fresh-ui/).
 - Understand each primitive: [Durable chat](/ai/durable-chat/).
 - Look up exact signatures in the [`@netscript/fresh` reference](/reference/fresh/).
