@@ -126,6 +126,6 @@
 }
 @scope ([data-chart-marks='hatch']) to (:scope [data-chart-marks]) {
   :scope .ns-plot[data-chart='flow'] {
-    --mask: repeating-linear-gradient(135deg, #000 0 1.25px, transparent 1.25px 5px);
+    --mask: repeating-linear-gradient(135deg, #000 0 1.25px, transparent 1.25px 4.95px);
   }
 }

@@ -7,7 +7,7 @@ const css: string = `@layer ns-chart.base, ns-chart.axis, ns-chart.question;
 @scope (:is([data-chart-marks='ticks'],[data-chart-marks='squares'],[data-chart-marks='hatch'])) to (:scope [data-chart-marks]){@container ns-plot (inline-size>= 30rem){:scope .ns-plot[data-chart='flow'] [data-part='band']{mask:var(--mask);mask-composite:intersect;>path{fill:color-mix(in oklab,var(--tone) 70%,transparent)}}:scope .ns-plot[data-chart='flow'] [data-part='node']:not([data-last])>p{inline-size:fit-content;margin-inline-start:-.125rem;padding-inline:.25rem;border-radius:var(--plot-radius);background:var(--plot-surface);-webkit-text-stroke:0}}}
 @scope ([data-chart-marks='ticks']) to (:scope [data-chart-marks]){:scope .ns-plot[data-chart='flow']{--mask:repeating-linear-gradient(90deg,#000 0 1px,transparent 1px 5px)}}
 @scope ([data-chart-marks='squares']) to (:scope [data-chart-marks]){:scope .ns-plot[data-chart='flow']{--mask:repeating-linear-gradient(0deg,#000 0 4px,transparent 4px 6px),repeating-linear-gradient(90deg,#000 0 4px,transparent 4px 6px)}}
-@scope ([data-chart-marks='hatch']) to (:scope [data-chart-marks]){:scope .ns-plot[data-chart='flow']{--mask:repeating-linear-gradient(135deg,#000 0 1.25px,transparent 1.25px 5px)}}
+@scope ([data-chart-marks='hatch']) to (:scope [data-chart-marks]){:scope .ns-plot[data-chart='flow']{--mask:repeating-linear-gradient(135deg,#000 0 1.25px,transparent 1.25px 4.95px)}}
 }
 `;
 

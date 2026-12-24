@@ -78,3 +78,24 @@ Deno.test('a pattern stays out of the bands of a narrow flow, where names cover 
 Deno.test('a long number gets smaller in a narrow chart instead of being cut', () => {
   assert(rules.includes('font-size:min(var(--plot-figure),14cqi)'));
 });
+
+Deno.test('the lines of a hatching are whole pixels apart, so all of them look the same', () => {
+  const hatchings =
+    rules.match(/repeating-linear-gradient\(-?(?:135|45)deg(?:[^()]|\([^()]*\))*\)/g) ?? [];
+  assert(hatchings.length > 5);
+  for (const hatching of hatchings) {
+    const across = Number(/([\d.]+)px\)$/.exec(hatching)?.[1]) * Math.SQRT2;
+    assert(Math.abs(across - Math.round(across)) < 0.001, hatching);
+  }
+});
+
+Deno.test('a pattern stays out of the small bars beside a number', () => {
+  const fills = sheets.find(({ name }) => name === 'base')?.css ?? '';
+  for (const marks of ['ticks', 'squares', 'hatch']) {
+    const [, end] =
+      new RegExp(`@scope \\(\\[data-chart-marks='${marks}'\\]\\)\\s*to \\(([^{]*)\\)\\s*\\{`).exec(
+        fills,
+      ) ?? [];
+    assert(end?.includes("[data-chart='trend']"), marks);
+  }
+});

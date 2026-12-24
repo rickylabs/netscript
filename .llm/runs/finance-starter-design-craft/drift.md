@@ -139,3 +139,8 @@ Phone pictures of six themes showed three more. A long number was cut in a narro
 now follows the width of the card and the length of the number. The names on the bands of a narrow
 flow covered the pattern of a theme, so the bands are plain there. The period buttons were too wide
 for 320 px in the tactile theme.
+
+The preview of the theme builder showed two more at the usual resolution of a screen. The lines of a
+hatching had different widths, because their distance was no whole number of pixels. The patterns of
+a theme broke up the small bars beside a number, so those stay solid. The overview of the theme
+builder was looked at in all seven component styles, light and dark.

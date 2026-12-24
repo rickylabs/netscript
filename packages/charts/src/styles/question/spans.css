@@ -51,7 +51,7 @@
       inset-inline-start: calc(var(--to) * 100%);
       inline-size: calc((var(--now) - var(--to)) * 100%);
       block-size: 0.5rem;
-      background: repeating-linear-gradient(-45deg, var(--tone) 0 1px, transparent 1px 4px);
+      background: repeating-linear-gradient(-45deg, var(--tone) 0 1px, transparent 1px 4.243px);
     }
     > [data-part='now'] {
       inset-block-start: 0;
@@ -160,6 +160,6 @@
 }
 @scope ([data-chart-marks='hatch']) to (:scope [data-chart-marks]) {
   :scope .ns-plot[data-chart='spans'] {
-    --mask: repeating-linear-gradient(135deg, #000 0 1.25px, transparent 1.25px 4px);
+    --mask: repeating-linear-gradient(135deg, #000 0 1.25px, transparent 1.25px 4.243px);
   }
 }

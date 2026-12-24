@@ -215,7 +215,7 @@
         inset-inline-end: 0;
         background: repeating-linear-gradient(135deg, var(--plot-quiet) 0
           1.25px, transparent 1.25px
-          5px);
+          4.95px);
         opacity: 0.5;
       }
     }

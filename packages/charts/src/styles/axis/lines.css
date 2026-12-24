@@ -73,7 +73,7 @@
     background: repeating-linear-gradient(
       135deg,
       var(--plot-quiet) 0 1px,
-      transparent 1px 5px
+      transparent 1px 4.95px
     );
   }
   /* The part of an axis that stands out. The series turns it around from right to left. */
@@ -111,7 +111,7 @@
 @scope (:is([data-chart-marks='hatch'], [data-chart-marks='outline']))
   to (:scope [data-chart-marks]) {
   :scope .ns-plot:where([data-chart='axes']) [data-part='area'] > [data-part='middle'] {
-    background: repeating-linear-gradient(135deg, var(--tone) 0 1px, transparent 1px 5px);
+    background: repeating-linear-gradient(135deg, var(--tone) 0 1px, transparent 1px 4.95px);
   }
 }
 
@@ -128,7 +128,7 @@
 }
 @scope ([data-chart-marks='hatch']) to (:scope [data-chart-marks]) {
   :scope .ns-plot:where([data-chart='axes']:not([data-form='pair'])) :not([data-split]) > [data-part='area'] {
-    background: repeating-linear-gradient(135deg, var(--tone) 0 1px, transparent 1px 5px);
+    background: repeating-linear-gradient(135deg, var(--tone) 0 1px, transparent 1px 4.95px);
   }
 }
 @scope ([data-chart-marks='ticks']) to (:scope [data-chart-marks]) {
