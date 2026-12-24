@@ -930,6 +930,47 @@ test('a starter and the desktop window answer to their buttons', async ({ page }
   await expect(desktop.locator('.window')).toBeVisible();
 });
 
+test('each starter shows its name, command and picture at every width', async ({ page }) => {
+  const start = await openChapter(page, 'start');
+  const tabs = start.getByRole('tab');
+  const starters = await tabs.evaluateAll((all) => all.map((tab) => tab.getAttribute('value')!));
+  expect(starters).toContain('finance');
+  for (const width of [320, 390, 768, 900, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    const heights = new Set<number>();
+    for (const [index, starter] of starters.entries()) {
+      await tabs.nth(index).click();
+      await expect(start.locator('.field code').first()).toContainText(`--from ${starter}`);
+      const picture = start.locator('.starter__view img:visible');
+      await expect(picture).toHaveCount(1);
+      await expect(async () => {
+        const { src, cut } = await picture.evaluate((img: HTMLImageElement) => ({
+          src: img.currentSrc,
+          cut: img.naturalWidth / img.naturalHeight - img.clientWidth / img.clientHeight,
+        }));
+        expect(src).toContain(`/landing/${starter}-`);
+        expect(Math.abs(cut)).toBeLessThan(.02);
+      }).toPass({ timeout: 5000 });
+      heights.add(Math.round((await start.boundingBox())!.height));
+    }
+    expect([width, heights.size]).toEqual([width, 1]);
+
+    // The names share one line, inside the page and clear of the switch for light and dark.
+    const boxes = await tabs.evaluateAll((all) =>
+      all.map((tab) => {
+        const { top, right } = tab.getBoundingClientRect();
+        return { top: Math.round(top), right };
+      })
+    );
+    expect([width, new Set(boxes.map(({ top }) => top)).size]).toEqual([width, 1]);
+    const paper = (await start.locator('.paper-set').boundingBox())!;
+    const beside = paper.y < boxes[0].top + 40 && paper.y + paper.height > boxes[0].top;
+    expect(Math.max(...boxes.map(({ right }) => right))).toBeLessThan(
+      beside ? paper.x - 16 : width,
+    );
+  }
+});
+
 test('no chapter changes its height while its script starts', async ({ page }) => {
   await page.addInitScript(() => {
     const heights: Record<string, number[]> = {};

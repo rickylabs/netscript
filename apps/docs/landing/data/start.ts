@@ -31,4 +31,10 @@ export const STARTERS: readonly Starter[] = [
     text: 'Page views, events and funnels.',
     picture: 'The overview of the analytics starter',
   },
+  {
+    value: 'finance',
+    label: 'Finance',
+    text: 'Invoices, approvals, roles and an audit log.',
+    picture: 'The overview of the finance starter',
+  },
 ];
