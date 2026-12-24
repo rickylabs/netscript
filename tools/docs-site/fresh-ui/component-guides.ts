@@ -53,7 +53,6 @@ request of an island ends the time earlier.</p>
 <tr><td class="ns-api-table__identity">Keyboard</td><td class="ns-api-table__desc">The preview opens with the focus.</td></tr>
 <tr><td class="ns-api-table__identity">Touch</td><td class="ns-api-table__desc">A tap opens the page. Nothing loads before it.</td></tr>
 <tr><td class="ns-api-table__identity">Save-Data or reduced data</td><td class="ns-api-table__desc">A click opens the page. Nothing loads before it.</td></tr>
-<tr><td class="ns-api-table__identity">Reduced motion</td><td class="ns-api-table__desc">The preview opens at once, without its movement.</td></tr>
 </tbody></table></div>
 <h2 id="own-content">Own content</h2>
 <p>A preview shows the section behind the hash of its link, or the start of the page. For something

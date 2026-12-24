@@ -235,10 +235,8 @@ export function hangingBody({ left, right, top, height, x, radius, strand, sag }
   const width = right - left;
   const bottom = top + height;
   // A small body is a round drop. In a large one a corner starts early and turns slowly.
-  const drop = 23 * Math.min(1, Math.max(0, 1 - (height - 46) / 60));
-  const widest = Math.max(radius * 1.45, drop);
-  const e = Math.min(widest, width / 2, height / 2);
-  const pull = .45 - .15 * (widest && e / widest);
+  const e = Math.min(radius * 1.45, width / 2, height / 2);
+  const pull = .45 - .15 * Math.min(1, e / (radius * 1.45));
   const c = e * pull;
   const neck = Math.min(16, 4 + height * .22);
   // The strand opens into the upper edge. Near a corner both share the room that is there.

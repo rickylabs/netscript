@@ -2,13 +2,11 @@ import { createServer } from 'node:http';
 import { AxeBuilder } from '@axe-core/playwright';
 import { expect, type Locator, type Page, test, type TestInfo } from '@playwright/test';
 
-/** The content that is there now. For a moment the one before it fades out. */
-const shown = (page: Page) => page.locator('.ns-link-preview__in[data-in]:not([data-out])');
+const shown = (page: Page) => page.locator('.ns-link-preview:popover-open');
 const title = (page: Page) => shown(page).locator('.ns-link-preview__title');
 const text = (page: Page) => shown(page).locator('.ns-link-preview__text');
-const preview = (page: Page) => page.locator('.ns-link-preview__box');
-/** The element around it has no size, so only its attribute says that nothing is open. */
-const isClosed = (page: Page) => expect(page.locator('.ns-link-preview')).toHaveAttribute('hidden');
+const preview = (page: Page) => page.locator('.ns-link-preview');
+const isClosed = (page: Page) => expect(preview(page)).toHaveAttribute('hidden');
 
 let key = '';
 /** Each test has its own key, so its pages count their own readers. */
@@ -24,13 +22,21 @@ async function reads(page: Page): Promise<{ page: string; by: string }[]> {
   return await (await page.request.get(`/linked/reads?key=${key}`)).json();
 }
 
-/** With one step the pointer jumps over the links on its way. */
+/**
+ * With one step the pointer jumps over the links on its way. An open card covers the lines below
+ * its link, so it has to go before the pointer can reach a link there.
+ */
 async function pointAt(link: Locator, steps = 3): Promise<void> {
   await link.scrollIntoViewIfNeeded();
-  const [x, y] = await link.evaluate((element) => {
+  const [x, y, isCovered] = await link.evaluate((element) => {
     const { left, top, width, height } = element.getClientRects()[0];
-    return [left + width / 2, top + height / 2];
+    const [x, y] = [left + width / 2, top + height / 2];
+    return [x, y, document.elementFromPoint(x, y)?.closest('.ns-link-preview') != null] as const;
   });
+  if (isCovered) {
+    await pointAway(link.page());
+    await isClosed(link.page());
+  }
   await link.page().mouse.move(x, y, { steps });
 }
 
@@ -56,12 +62,12 @@ test(
     const link = page.locator('#states');
     await pointAt(link);
     await expect(title(page)).toHaveText('States of an order');
-    await expect(shown(page).locator('.ns-link-preview__place')).toContainText(
-      'Orders',
-    );
-    await expect(shown(page).locator('.ns-link-preview__place')).toContainText(
-      /Ready in \d+ ms/,
-    );
+    await expect(shown(page).locator('.ns-link-preview__place')).toHaveText('Orders');
+    // The styles of all floating cards ask for these.
+    const card = preview(page);
+    await expect(card).toHaveAttribute('data-scope', 'link-preview');
+    await expect(card).toHaveAttribute('data-part', 'content');
+    await expect(card).toHaveAttribute('data-state', 'open');
     await expect(text(page)).toHaveText(
       'An order is open until its payment arrives. Then it is paid.',
     );
@@ -69,11 +75,7 @@ test(
     await expect(link).toHaveAccessibleDescription(
       /An order is open until its payment arrives/,
     );
-    // The ground of the text is a shape, and axe looks only for the ground of an element.
-    const { violations } = await new AxeBuilder({ page }).include(
-      '.ns-link-preview',
-    )
-      .disableRules('color-contrast').analyze();
+    const { violations } = await new AxeBuilder({ page }).include('.ns-link-preview').analyze();
     expect(violations).toEqual([]);
 
     // The pointer can go into the preview, and it stays.
@@ -84,6 +86,7 @@ test(
     await page.mouse.move(x + width / 2, y + height + 60, { steps: 4 });
     await isClosed(page);
     await expect(link).not.toHaveAttribute('aria-describedby');
+    await expect(card).toHaveAttribute('data-state', 'closed');
 
     // A pointer that leaves the word beside it has time for its way, and a slow one gets more.
     await pointAt(link);
@@ -96,7 +99,7 @@ test(
       await page.mouse.move(side, from + (y - 1 - from) * step / 8);
       await page.waitForTimeout(220);
     }
-    await page.mouse.move(side, y + 12);
+    await page.mouse.move(word.x + 12, y + 12);
     await settle(page);
     await expect(title(page)).toHaveText('States of an order');
     // Then it leaves the window.
@@ -379,6 +382,7 @@ test('link-preview/a-page-can-have-its-own-reader', async ({ page }, info) => {
   await open(page, info, '&own');
   await pointAt(page.locator('#refund'));
   await expect(title(page)).toHaveText('refund in refunds · Handbook');
+  await expect(shown(page).locator('p')).toHaveCount(1);
   // Its island renders again, and the page is still here.
   await addLink(page);
   await pointAway(page);
@@ -437,30 +441,32 @@ test('link-preview/follows-a-page-that-changes', async ({ page }, info) => {
   expect(await isOpen()).toBe(false);
 });
 
-test(
-  'link-preview/the-old-text-leaves-with-the-next-word',
-  async ({ page }, info) => {
-    await open(page, info);
-    await pointAt(page.locator('#order'));
-    await expect(title(page)).toHaveText('Orders');
-    await page.evaluate(() => {
-      const counts: number[] = [];
-      Object.assign(globalThis, { counts });
-      const box = document.querySelector('.ns-link-preview__box')!;
-      new MutationObserver(() =>
-        counts.push(
-          box.querySelectorAll('.ns-link-preview__in[data-in]').length,
-        )
-      ).observe(box, { childList: true, subtree: true, attributes: true });
-    });
-    await pointAt(page.locator('#refund'));
-    await expect(title(page)).toHaveText('Limits');
-    const counts = await page.evaluate(() =>
-      (globalThis as unknown as { counts: number[] }).counts
-    );
-    expect(Math.max(...counts)).toBe(1);
-  },
-);
+test('link-preview/shows-one-section-at-a-time', async ({ page }, info) => {
+  await open(page, info, '&wait=200');
+  await pointAt(page.locator('#refund'));
+  await expect(title(page)).toHaveText('Limits');
+  const box = preview(page);
+  await box.evaluate((it) => {
+    const states = new Set<string>();
+    Object.assign(globalThis, { states });
+    const write = () => {
+      const titles = it.querySelectorAll('.ns-link-preview__title').length;
+      states.add(`${titles} ${it.matches(':popover-open')}`);
+    };
+    new MutationObserver(write).observe(it, { childList: true, attributes: true, subtree: true });
+  });
+  // The card covers the lines below its link, and this one is above it.
+  await pointAt(page.locator('#order'), 1);
+  await expect(title(page)).toHaveText('Orders');
+  // While the section is on its way there is no card, neither the old one nor an empty one.
+  const states = await page.evaluate(() => [
+    ...(globalThis as unknown as { states: Set<string> }).states,
+  ]);
+  expect(states).toContain('1 false');
+  expect(states).not.toContain('0 true');
+  expect(states).toContain('1 true');
+  expect(states.filter((state) => state.startsWith('2'))).toEqual([]);
+});
 
 /** Another link above the last one, and where it is when the page has scrolled to the last one. */
 async function addLinkAbove(page: Page): Promise<{ x: number; y: number }> {
@@ -922,7 +928,10 @@ test('link-preview/a-click-in-it-does-what-its-link-does', async ({ page }, info
   await expect(title(page)).toHaveText('Orders');
   const names = ['href', 'rel', 'f-client-nav', 'f-partial', 'f-no-scroll'];
   const found = () =>
-    preview(page).evaluate((box, names) => names.map((name) => box.getAttribute(name)), names);
+    preview(page).locator('a').evaluate(
+      (box, names) => names.map((name) => box.getAttribute(name)),
+      names,
+    );
   const href = await page.locator('#routed').evaluate((link: HTMLAnchorElement) => link.href);
   expect(await found()).toEqual([href, 'next', '', '/partials/orders', '']);
   await pointAway(page);
@@ -932,64 +941,258 @@ test('link-preview/a-click-in-it-does-what-its-link-does', async ({ page }, info
   expect((await found()).slice(1)).toEqual(['', null, null, null]);
 });
 
-test('link-preview/opens-at-once-without-motion', async ({ page }, info) => {
-  await page.emulateMedia({ reducedMotion: 'reduce' });
-  await open(page, info);
+test('link-preview/a-theme-can-give-it-a-motion', async ({ page }, info) => {
+  await open(page, info, '&wait=200');
+  await page.addStyleTag({
+    content: `
+      .ns-link-preview {
+        opacity: 0;
+        transition: opacity .4s linear, display .4s allow-discrete, overlay .4s allow-discrete;
+      }
+      .ns-link-preview:popover-open { opacity: 1; }`,
+  });
+  const goes = () =>
+    preview(page).evaluate((box) => Number(getComputedStyle(box).opacity) < 1 && box.textContent);
   await pointAt(page.locator('#order'));
   await expect(title(page)).toHaveText('Orders');
   await pointAway(page);
+  // The section is there until the motion is over.
+  await expect.poll(goes, { intervals: [30] }).toContain('Orders');
+  await expect(preview(page)).not.toHaveAttribute('hidden');
   await isClosed(page);
-  // From the first moment the whole preview is there.
-  await page.evaluate(() => {
-    const cuts = new Set<string>();
-    Object.assign(globalThis, { cuts });
-    const box = document.querySelector<HTMLElement>('.ns-link-preview__box')!;
-    new MutationObserver(() => box.textContent && cuts.add(box.style.clipPath))
-      .observe(box, { attributes: true });
-  });
+  // The next link does not wait for the end of it.
   await pointAt(page.locator('#order'));
   await expect(title(page)).toHaveText('Orders');
-  await settle(page);
-  expect(await page.evaluate(() => (globalThis as unknown as { cuts: Set<string> }).cuts.size))
-    .toBe(1);
-  const motions = await page.locator('.ns-link-preview').evaluate((it) =>
-    [...it.querySelectorAll('*')].map((part) => getComputedStyle(part).transitionDuration)
-  );
-  expect(new Set(motions)).toEqual(new Set(['0s']));
+  await pointAway(page);
+  await expect.poll(goes, { intervals: [30] }).toContain('Orders');
+  await pointAt(page.locator('#refund'));
+  await expect(title(page)).toHaveText('Limits');
+  await page.waitForTimeout(600);
+  await expect(title(page)).toHaveText('Limits');
+  // An empty card never fades out in front of the reader, also with a slow page.
+  await preview(page).evaluate((box) => {
+    const seen: string[] = [];
+    Object.assign(globalThis, { seen });
+    const look = () => {
+      if (box.getClientRects().length > 0) seen.push(box.textContent!);
+      requestAnimationFrame(look);
+    };
+    look();
+  });
+  await pointAt(page.locator('#moved'), 1);
+  await expect(title(page)).toHaveText('Moved');
+  const seen = await page.evaluate(() => (globalThis as unknown as { seen: string[] }).seen);
+  expect(seen).not.toContain('');
 });
 
-test('link-preview/has-its-place-in-every-page', async ({ page }, info) => {
-  await open(page, info);
-  const link = page.locator('#order');
-  const gap = async () => {
-    await pointAt(link);
-    await expect(title(page)).toHaveText('Orders');
-    await settle(page);
-    const [box, text] = [
-      await preview(page).boundingBox(),
-      await page.locator('#first').boundingBox(),
-    ];
-    return { below: box!.y - text!.y - text!.height, above: text!.y - box!.y - box!.height };
-  };
-  const usual = await gap();
-  expect(usual.below).toBeGreaterThan(0);
-  // Another size of the window is another place for everything.
-  const { width, height } = page.viewportSize()!;
-  await page.setViewportSize({ width, height: height - 10 });
-  await isClosed(page);
-  // The body of a page can start somewhere else.
+/** Where the card and its text stand in the window, with the link and the text around it. */
+interface Places {
+  /** The lines of the link, each from the top to the bottom of its line box. */
+  readonly lines: { left: number; right: number; top: number; bottom: number }[];
+  readonly text: { left: number; right: number };
+  readonly card: { left: number; right: number; top: number; bottom: number };
+  /** Where the title starts. */
+  readonly title: number;
+}
+
+/** Point at a line of the link and measure. */
+async function placeOf(page: Page, link: Locator, line = 0): Promise<Places> {
   await pointAway(page);
+  await expect(shown(page)).toHaveCount(0);
+  const { lines, text } = await link.evaluate((it) => {
+    const around = it.closest('p')!.getBoundingClientRect();
+    const lineHeight = parseFloat(getComputedStyle(it.closest('p')!).lineHeight);
+    const lines = [...it.getClientRects()].filter(({ width }) => width > 0);
+    return {
+      text: { left: around.left, right: around.right },
+      lines: lines.map(({ left, right, top, bottom }) => {
+        // Without a height of its own a line is as high as its letters.
+        const lead = (lineHeight - (bottom - top)) / 2 || 0;
+        return { left, right, top: top - lead, bottom: bottom + lead };
+      }),
+    };
+  });
+  const { left, right, top, bottom } = lines[line];
+  await page.mouse.move((left + right) / 2, (top + bottom) / 2, { steps: 1 });
+  await expect(shown(page)).toBeVisible();
+  return await preview(page).evaluate((element, { lines, text }) => {
+    const { left, right, top, bottom } = element.getBoundingClientRect();
+    const title = document.createRange();
+    title.selectNodeContents(element.querySelector('.ns-link-preview__title')!);
+    const card = { left, right, top, bottom };
+    return { lines, text, card, title: title.getBoundingClientRect().left };
+  }, { lines, text });
+}
+
+/** The line box has parts of a pixel, and the card stands on a full one. */
+const isAt = (value: number, wanted: number) =>
+  expect(Math.abs(value - wanted), `${value} is at ${wanted}`).toBeLessThanOrEqual(1);
+
+/** A text with a place for each line, so the link stands where the test needs it. */
+async function writeText(page: Page, width: number, indent: number): Promise<Locator> {
+  await page.evaluate(({ width, indent }) => {
+    const main = document.querySelector<HTMLElement>('main')!;
+    Object.assign(main.style, { margin: '0 20px', maxWidth: 'none', width: `${width}px` });
+    document.querySelector<HTMLElement>('#first')!.style.textIndent = `${indent}px`;
+    document.querySelector('#first')!.firstChild!.textContent = '';
+  }, { width, indent });
+  return page.locator('#order');
+}
+
+test('link-preview/starts-where-the-next-line-starts', async ({ page }, info) => {
+  await open(page, info);
+  const { height } = page.viewportSize()!;
+  const link = page.locator('#order');
+  const plain = await placeOf(page, link);
+  isAt(plain.card.top, plain.lines[0].bottom + 1);
+  await page.locator('#first').evaluate((it) => it.style.lineHeight = '40px');
+  const usual = await placeOf(page, link);
+  expect(usual.lines[0].bottom - usual.lines[0].top).toBeCloseTo(40, 0);
+  isAt(usual.card.top, usual.lines[0].bottom + 1);
+
+  // The body of a page can start somewhere else, and the page can be wider than the window.
   await page.evaluate(() => {
     document.body.style.position = 'relative';
     document.body.style.margin = '24px';
+    document.querySelector<HTMLElement>('#last')!.style.width = '3000px';
+    scrollTo(20, 0);
   });
-  expect((await gap()).below).toBeCloseTo(usual.below, 0);
-  // At the lower edge it stands above the text.
-  await pointAway(page);
-  await isClosed(page);
+  const moved = await placeOf(page, link);
+  expect(await page.evaluate(() => scrollX)).toBe(20);
+  isAt(moved.card.top, moved.lines[0].bottom + 1);
+
+  // A link that goes on in the next line has the card below its last one.
+  await link.evaluate((it) => it.replaceChildren('or', document.createElement('br'), 'der'));
+  for (const line of [0, 1]) {
+    const { card, lines } = await placeOf(page, link, line);
+    expect(lines).toHaveLength(2);
+    isAt(card.top, lines[1].bottom + 1);
+  }
+
+  // At the lower edge it stands above the first line, and it goes with the page.
   await page.locator('main').evaluate((main) => main.style.paddingTop = '120vh');
-  await link.evaluate((it) => scrollBy(0, it.getBoundingClientRect().bottom - innerHeight + 90));
-  expect((await gap()).above).toBeGreaterThan(0);
+  const toTheEdge = () =>
+    link.evaluate((it) => scrollBy(0, it.getBoundingClientRect().bottom - innerHeight + 90));
+  await toTheEdge();
+  const last = await placeOf(page, link, 1);
+  isAt(last.card.bottom, last.lines[0].top - 1);
+  await page.evaluate(() => scrollBy(0, 20));
+  isAt((await preview(page).boundingBox())!.y, last.card.top - 20);
+  await expect(title(page)).toHaveText('Orders');
+
+  // A header that stays at the top takes this room.
+  await toTheEdge();
+  await page.evaluate((top) => {
+    document.documentElement.style.scrollPaddingTop = `${top}px`;
+  }, height - 150);
+  isAt((await placeOf(page, link, 1)).card.bottom, height - 9);
+
+  // Another size of the window is another place for everything.
+  await page.setViewportSize({ width: page.viewportSize()!.width, height: height - 10 });
+  await isClosed(page);
+});
+
+test('link-preview/its-text-starts-under-the-word', async ({ page }, info) => {
+  await open(page, info);
+  await page.setViewportSize({ width: 1000, height: 700 });
+  const link = await writeText(page, 700, 140);
+  const under = await placeOf(page, link);
+  isAt(under.title, under.lines[0].left);
+  expect(under.card.left).toBeLessThan(under.title - 8);
+
+  // With less than 64 pixels of the text beside the card it covers all of the line.
+  const pad = under.title - under.card.left;
+  await writeText(page, 700, 64 + pad + 2);
+  const beside = await placeOf(page, link);
+  isAt(beside.title, beside.lines[0].left);
+  await writeText(page, 700, 64 + pad - 2);
+  const covers = await placeOf(page, link);
+  isAt(covers.title, covers.text.left);
+
+  // It ends with the text, and in a narrow one it starts with it.
+  await writeText(page, 700, 600);
+  const ends = await placeOf(page, link);
+  isAt(ends.card.right, ends.text.right + pad);
+  await writeText(page, 420, 300);
+  const narrow = await placeOf(page, link);
+  isAt(narrow.title, narrow.text.left);
+  // The space of the element around the text is not a part of it.
+  await page.locator('#first').evaluate((it) => {
+    it.style.border = '4px solid';
+    it.style.paddingLeft = '30px';
+  });
+  const inside = await placeOf(page, link);
+  isAt(inside.title, inside.text.left + 34);
+  await page.locator('#first').evaluate((it) => {
+    it.style.border = it.style.paddingLeft = '';
+  });
+
+  // Of a link in two lines the part next to the card counts.
+  await writeText(page, 700, 500);
+  await link.evaluate((it) =>
+    it.replaceChildren(
+      'or',
+      document.createElement('br'),
+      Object.assign(
+        document.createElement('span'),
+        { textContent: 'der', style: 'margin-left: 200px' },
+      ),
+    )
+  );
+  const { title: start, lines, text: around } = await placeOf(page, link);
+  expect(lines).toHaveLength(2);
+  expect(lines[0].left).toBeGreaterThan(around.left + 400);
+  isAt(start, around.left);
+
+  // The window is the limit on both sides.
+  await page.setViewportSize({ width: 390, height: 700 });
+  await writeText(page, 360, 280);
+  await page.evaluate(() => document.querySelector('main')!.style.marginLeft = '2px');
+  const { card } = await placeOf(page, page.locator('#states'));
+  expect(card.left).toBeGreaterThanOrEqual(8);
+  expect(card.right).toBeLessThanOrEqual(382);
+});
+
+test('link-preview/a-theme-can-move-its-parts', async ({ page }, info) => {
+  await open(page, info);
+  await page.setViewportSize({ width: 1000, height: 700 });
+  await page.addStyleTag({
+    content: `
+      .ns-link-preview { --ns-link-preview-gap: .5rem; --ns-link-preview-pad: 6px; }
+      .ns-link-preview__place { order: 1; }
+      .ns-link-preview__in { padding: 14px; }
+      .ns-link-preview__title { padding-inline-start: 5px; }`,
+  });
+  const link = await writeText(page, 700, 140);
+  const { card, lines, title: start } = await placeOf(page, link);
+  isAt(card.top, lines[0].bottom + 8);
+  isAt(start, lines[0].left);
+  expect(start - card.left).toBeGreaterThanOrEqual(25);
+  // The order of the text is the same in all themes.
+  const parts = await preview(page).locator('.ns-link-preview__box').evaluate((box) =>
+    [...box.children].map((part) => [part, ...part.children].map((it) => it.className))
+  );
+  expect(parts).toEqual([
+    ['ns-link-preview__place'],
+    ['ns-link-preview__in', 'ns-link-preview__title', 'ns-link-preview__text'],
+  ]);
+  const place = (await shown(page).locator('.ns-link-preview__place').boundingBox())!;
+  const text = (await shown(page).locator('.ns-link-preview__text').boundingBox())!;
+  expect(place.y).toBeGreaterThan(text.y + text.height);
+});
+
+test('link-preview/stays-inside-a-low-window', async ({ page }, info) => {
+  await open(page, info);
+  await page.setViewportSize({ width: 320, height: 200 });
+  const link = page.locator('#order');
+  await link.evaluate((it) => scrollBy(0, it.getBoundingClientRect().top - 90));
+  const { left, right, top, bottom } = (await placeOf(page, link)).card;
+  expect(Math.min(left, top)).toBeGreaterThanOrEqual(8);
+  expect(right).toBeLessThanOrEqual(312);
+  expect(bottom).toBeLessThanOrEqual(192);
+  // It covers the link, and its click does the same.
+  await page.keyboard.press('Escape');
+  await isClosed(page);
 });
 
 test('link-preview/a-tap-opens-the-page @touch', async ({ page }, info) => {

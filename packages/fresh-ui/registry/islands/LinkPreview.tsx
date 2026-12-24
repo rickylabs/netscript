@@ -27,9 +27,9 @@ export default function LinkPreview({ read }: LinkPreviewProps): null {
     const wait = () => {
       stopWaiting = onFirstContact(async () => {
         try {
-          const { startPreviews } = await import('../lib/link-preview/preview.ts');
+          const { startCards } = await import('../lib/link-preview/card.ts');
           if (!isOver) {
-            previews = startPreviews({
+            previews = startCards({
               get read() {
                 return reader.current;
               },

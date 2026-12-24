@@ -1,188 +1,79 @@
-/* The preview of a link. It has the ink of the page as its ground, and grows out of its word. */
+/* The preview of a link. It has the surface of every floating card, and card.ts gives its place. */
 .ns-link-preview {
-  --ns-link-preview-fill: var(--ns-inverse);
-  --ns-link-preview-ink: var(--ns-inverse-fg);
-  --ns-link-preview-muted: color-mix(
-    in oklab,
-    var(--ns-link-preview-ink) 74%,
-    var(--ns-link-preview-fill)
-  );
-  /* This lightness is easy to see on a dark ground and on a light one. */
-  --ns-link-preview-live: oklch(from var(--ns-success) .66 max(c, .13) h);
-  /* The ground around the preview. An edge in this colour sets it off from a shape behind it. */
-  --ns-link-preview-ground: var(--ns-bg);
-  --ns-link-preview-radius: min(var(--ns-radius-card), 1.5rem);
-  --ns-link-preview-curve: cubic-bezier(.2, 0, 0, 1);
-
+  /* The next line starts at the bottom of the line with the link. The card starts this far below. */
+  --ns-link-preview-gap: 1px;
+  --ns-link-preview-pad: var(--ns-card-padding);
   position: absolute;
-  inset: 0 0 auto;
-  z-index: var(--ns-z-dropdown);
-  height: 0;
-  /* The shapes keep their colours, so the text on them has to keep its own. */
-  forced-color-adjust: none;
-}
-
-/* In Playful a preview has the violet of the buttons. A dimmed text would be too weak on it. */
-:root:where([data-theme='studio'][data-flavor='playful']) .ns-link-preview {
-  --ns-link-preview-fill: var(--ns-primary);
-  --ns-link-preview-ink: var(--ns-primary-fg);
-  --ns-link-preview-muted: var(--ns-link-preview-ink);
-  --ns-link-preview-live: var(--ns-link-preview-ink);
-}
-
-.ns-link-preview[hidden] {
-  display: none;
-}
-
-.ns-link-preview__ink,
-.ns-link-preview__live {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 1px;
-  height: 1px;
+  inset: 0 auto auto 0;
+  position-area: none;
+  box-sizing: border-box;
+  inline-size: calc(var(--ns-space-16) * 6);
+  max-inline-size: calc(100% - var(--ns-space-4));
+  margin: var(--ns-link-preview-gap) 0;
+  padding: 0;
   overflow: visible;
-  color: var(--ns-link-preview-fill);
-  fill: currentColor;
-  transform-origin: 0 0;
-  pointer-events: none;
+  border: var(--ns-border-width) solid var(--ns-border);
+  border-radius: var(--ns-radius-card);
+  /* Some themes have a surface that lets light through, and the text behind it would too. */
+  background: linear-gradient(var(--ns-surface-raised), var(--ns-surface-raised)), var(--ns-bg);
+  color: var(--ns-fg);
+  box-shadow: var(--ns-shadow-md);
+  font-size: var(--ns-text-small);
+  line-height: var(--ns-leading-small);
 }
 
-.ns-link-preview__ink path:first-child {
-  stroke: var(--ns-link-preview-ground);
-  stroke-width: 6;
-  paint-order: stroke;
+/* A long line of code makes the card wider. */
+.ns-link-preview:has(.ns-link-preview__code) {
+  inline-size: max-content;
+  min-inline-size: min(calc(var(--ns-space-16) * 6), calc(100% - var(--ns-space-4)));
+  max-inline-size: min(calc(var(--ns-space-16) * 8), calc(100% - var(--ns-space-4)));
 }
 
-/* The strand is a line between the word and the body. */
-.ns-link-preview__ink path:last-child {
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 2;
-  stroke-linejoin: round;
-  stroke-linecap: round;
-}
-
-.ns-link-preview__live circle {
-  fill: var(--ns-link-preview-live);
-  opacity: 0;
-  transition: opacity .16s var(--ns-link-preview-curve);
-}
-
-.ns-link-preview__live circle[data-on] {
-  opacity: 1;
-}
-
+/* The whole card is the link. */
 .ns-link-preview__box {
-  position: absolute;
-  top: 0;
-  left: 0;
-  overflow: hidden;
-  border-radius: var(--ns-link-preview-radius);
-  color: var(--ns-link-preview-ink);
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--ns-space-1);
+  padding: var(--ns-link-preview-pad);
+  border-radius: inherit;
+  color: inherit;
   text-decoration: none;
-  user-select: none;
+  overflow-wrap: anywhere;
 }
 
-/* The body cuts off what is outside, so the ring is inside. */
 .ns-link-preview__box:focus-visible {
-  outline: 2px solid var(--ns-link-preview-ink);
-  outline-offset: -7px;
+  outline: 2px solid var(--ns-ring);
+  outline-offset: 2px;
+}
+
+/* The place stands on its own, so a theme can put it into the head, the foot or the frame. */
+.ns-link-preview__place {
+  margin: 0;
+  color: var(--ns-muted-fg);
+  font-size: var(--ns-text-caption);
+  line-height: var(--ns-leading-caption);
 }
 
 .ns-link-preview__in {
-  position: absolute;
-  top: 0;
-  left: 0;
-  box-sizing: border-box;
-  padding: 24px var(--pad) 28px;
-  overflow-wrap: break-word;
-  opacity: 0;
-  transform: translateY(6px);
-  transition:
-    opacity .14s var(--ns-link-preview-curve),
-    transform .32s var(--ns-link-preview-curve);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--ns-space-1);
 }
 
-.ns-link-preview__in[data-in] {
-  opacity: 1;
-  transform: none;
-  transition-delay: .09s;
-}
-
-.ns-link-preview__in[data-out] {
-  opacity: 0;
-  transform: none;
-  transition-delay: 0s;
-}
-
-/* The body is there already when the preview goes on to the next link. */
-.ns-link-preview__in[data-out] ~ .ns-link-preview__in[data-in] {
-  transition-delay: .03s;
-}
-
-.ns-link-preview__place {
-  display: flex;
-  justify-content: space-between;
-  gap: 16px;
+.ns-link-preview__in > * {
   margin: 0;
-  color: var(--ns-link-preview-muted);
-  font-size: 15px;
-  line-height: 22px;
-}
-
-.ns-link-preview__state {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: 8px;
-  font-size: 14px;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-/* The live point comes to rest here. */
-.ns-link-preview__state i {
-  width: 9px;
-  height: 9px;
 }
 
 .ns-link-preview__title {
-  margin: 2px 0 0;
-  color: inherit;
-  font-family: var(--ns-font-heading, inherit);
-  font-weight: 500;
-  font-size: 23px;
-  line-height: 30px;
-  letter-spacing: -.018em;
+  font-size: var(--ns-text-strong);
+  font-weight: var(--ns-weight-strong);
+  line-height: var(--ns-leading-strong);
   text-wrap: balance;
 }
 
-/* A line that is longer than its place fades out. */
-.ns-link-preview__code {
-  overflow: hidden;
-  margin: 18px calc(-1 * min(26px, var(--pad))) 0 0;
-  padding: 0 min(26px, var(--pad)) 0 0;
-  font-size: 13px;
-  line-height: 21px;
-  letter-spacing: -.005em;
-  tab-size: 2;
-  mask-image: linear-gradient(90deg, #000 calc(100% - 26px), transparent);
-}
-
-.ns-link-preview__code code {
-  display: inline-block;
-}
-
-.ns-link-preview__code i {
-  font-style: normal;
-}
-
 .ns-link-preview__text {
-  margin: 14px 0 0;
-  color: inherit;
-  font-size: 17px;
-  line-height: 27px;
+  color: var(--ns-muted-fg);
   text-wrap: pretty;
 }
 
@@ -193,58 +84,25 @@
   font-family: var(--ns-font-mono);
 }
 
-.ns-link-preview__text code {
-  font-size: .88em;
-  letter-spacing: -.02em;
-}
-
+/* A name stays on one line, as long as the line has room for it. */
 .ns-link-preview__name {
-  white-space: nowrap;
+  display: inline-block;
+  max-inline-size: 100%;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .ns-link-preview__live circle,
-  .ns-link-preview__in {
-    transition: none;
-  }
+/* A line that is longer than its place fades out. */
+.ns-link-preview__code {
+  margin-block-start: var(--ns-space-1);
+  overflow: hidden;
+  font-size: var(--ns-text-caption);
+  line-height: var(--ns-leading-caption);
+  tab-size: 2;
+  white-space: pre;
+  mask-image: linear-gradient(90deg, #000 calc(100% - var(--ns-space-6)), transparent);
 }
 
-@media (max-width: 599px) {
-  .ns-link-preview__in {
-    padding-block: 18px 22px;
-  }
-
-  .ns-link-preview__code {
-    font-size: 12px;
-    line-height: 19px;
-    letter-spacing: -.03em;
-  }
-}
-
-/* With the colours of the system the body has the ground of the page and a line around it. */
-@media (forced-colors: active) {
-  .ns-link-preview__ink {
-    color: CanvasText;
-  }
-
-  .ns-link-preview__ink path:first-child {
-    fill: Canvas;
-    stroke: CanvasText;
-    stroke-width: 4;
-  }
-
-  .ns-link-preview__live circle {
-    fill: Highlight;
-  }
-
-  .ns-link-preview__box,
-  .ns-link-preview__box * {
-    color: CanvasText;
-  }
-
-  .ns-link-preview__box:focus-visible {
-    outline-color: Highlight;
-  }
+.ns-link-preview__code i {
+  font-style: normal;
 }
 
 @media print {

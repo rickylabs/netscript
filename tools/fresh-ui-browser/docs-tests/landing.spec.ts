@@ -1013,7 +1013,8 @@ test('no chapter changes its height while its script starts', async ({ page }) =
 
 const linkPreview = (page: Page) => page.locator('.ns-link-preview__box');
 /** The section that the preview shows. For a moment the one before it fades out. */
-const shownSection = (page: Page) => page.locator('.ns-link-preview__in[data-in]:not([data-out])');
+const shownSection = (page: Page) =>
+  page.locator('.ns-link-preview__section[data-in]:not([data-out])');
 
 /** Bring the paragraph of a link near the top of the window, and point at the link. */
 async function pointAt(link: Locator): Promise<void> {
@@ -1100,7 +1101,7 @@ test('every link to the documentation has a preview', async ({ page }) => {
       const wasHidden = paragraph.hidden;
       paragraph.hidden = false;
       paragraph.scrollIntoView({ block: 'center', behavior: 'instant' });
-      const shown = () => document.querySelector('.ns-link-preview__in[data-in]');
+      const shown = () => document.querySelector('.ns-link-preview__section[data-in]');
       // The browser also tells where the real pointer is after the page has moved.
       for (let turn = 0; turn < 20 && !shown(); turn++) {
         link.dispatchEvent(
@@ -1236,7 +1237,9 @@ test('the preview has the colors that the reader picked for the system', async (
     const [body, line, strand, live] = [
       ...document.querySelectorAll('.ns-link-preview__ink path, .ns-link-preview__live circle'),
     ].map((shape) => getComputedStyle(shape));
-    const texts = document.querySelectorAll('.ns-link-preview__in, .ns-link-preview__in *');
+    const texts = document.querySelectorAll(
+      '.ns-link-preview__section, .ns-link-preview__section *',
+    );
     return {
       found: [
         body.fill,
@@ -1372,7 +1375,7 @@ test('the strand waits for the page, and goes on to the next link', async ({ pag
   const next = pages.getByRole('link', { name: 'layout', exact: true });
   await pointAt(next);
   await expect(title).toHaveText(await headingOf(next));
-  await expect(page.locator('.ns-link-preview__in')).toHaveCount(1);
+  await expect(page.locator('.ns-link-preview__section')).toHaveCount(1);
   await page.mouse.move(2, 2);
   await expect(page.locator('.ns-link-preview')).toHaveAttribute('hidden');
 });

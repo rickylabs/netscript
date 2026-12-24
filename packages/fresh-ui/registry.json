@@ -6108,9 +6108,19 @@
           "target": "@lib/link-preview/ask.ts"
         },
         {
+          "path": "packages/fresh-ui/registry/lib/link-preview/card.ts",
+          "type": "registry:lib",
+          "target": "@lib/link-preview/card.ts"
+        },
+        {
           "path": "packages/fresh-ui/registry/lib/link-preview/contact.ts",
           "type": "registry:lib",
           "target": "@lib/link-preview/contact.ts"
+        },
+        {
+          "path": "packages/fresh-ui/registry/lib/link-preview/content.ts",
+          "type": "registry:lib",
+          "target": "@lib/link-preview/content.ts"
         },
         {
           "path": "packages/fresh-ui/registry/lib/link-preview/links.ts",
@@ -6131,20 +6141,11 @@
           "path": "packages/fresh-ui/registry/lib/link-preview/read.ts",
           "type": "registry:lib",
           "target": "@lib/link-preview/read.ts"
-        },
-        {
-          "path": "packages/fresh-ui/registry/lib/link-preview/spring.ts",
-          "type": "registry:lib",
-          "target": "@lib/link-preview/spring.ts"
-        },
-        {
-          "path": "packages/fresh-ui/registry/lib/link-preview/strand.ts",
-          "type": "registry:lib",
-          "target": "@lib/link-preview/strand.ts"
         }
       ],
       "registryDependencies": [
-        "theme-seed"
+        "theme-seed",
+        "floating-styles"
       ],
       "meta": {
         "netscript": {

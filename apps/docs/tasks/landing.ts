@@ -81,13 +81,9 @@ export async function buildLanding({ modules }: Pick<Reference, 'modules'>): Pro
   };
 }
 
-/** The page gets the styles of the component, and its own ones after them, with their script. */
+/** The page gets these styles with the script of the previews. */
 async function linkPreviewStyles(): Promise<string> {
-  const files = [
-    join(REPO_ROOT, 'packages/fresh-ui/registry/islands/link-preview.css'),
-    join(APP_ROOT, 'landing/styles/link-preview.css'),
-  ];
-  return minifyCss((await Promise.all(files.map((file) => Deno.readTextFile(file)))).join('\n'));
+  return minifyCss(await Deno.readTextFile(join(APP_ROOT, 'landing/styles/link-preview.css')));
 }
 
 /** Count what the registry has, so the text of the page is right after a release. */

@@ -1446,7 +1446,7 @@ test('the page of a link preview opens in the window and not in its frame', asyn
   const link = frame.getByRole('link', { name: 'route contract', exact: true });
   await link.scrollIntoViewIfNeeded();
   await link.hover();
-  const preview = frame.locator('.ns-link-preview__in[data-in]');
+  const preview = frame.locator('.ns-link-preview:popover-open');
   await expect(preview).toContainText('Routing and route contracts');
   // The frame is high enough for the whole preview.
   const isInside = await preview.evaluate((it) =>

@@ -1,19 +1,235 @@
-/* The colours and the fonts of this page for the previews. It gets them after the component. */
+/*
+ * The previews of this page. A preview has the ink of the text as its ground, and grows out of its
+ * word. The script sets --fill, and --ground is the ground around the preview: an edge in this
+ * colour sets it off from a shape behind it.
+ */
 .ns-link-preview {
-  --ns-link-preview-live: var(--sig);
-  --ns-link-preview-radius: 20px;
-  --ns-link-preview-curve: var(--curve);
-  --ns-font-mono: var(--mono);
-
+  position: absolute;
+  inset: 0 0 auto;
   z-index: 30;
+  height: 0;
+  /* The shapes keep their colours, so the text on them has to keep its own. */
+  forced-color-adjust: none;
 }
 
-/* The box has the other scheme. */
+.ns-link-preview[hidden] {
+  display: none;
+}
+
+.ns-link-preview__sectionk,
+.ns-link-preview__live {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  overflow: visible;
+  color: var(--fill);
+  fill: currentColor;
+  transform-origin: 0 0;
+  pointer-events: none;
+}
+
+.ns-link-preview__sectionk path:first-child {
+  stroke: var(--ground);
+  stroke-width: 6;
+  paint-order: stroke;
+}
+
+/* The strand is a line between the word and the body. */
+.ns-link-preview__sectionk path:last-child {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.ns-link-preview__live circle {
+  fill: var(--sig);
+  opacity: 0;
+  transition: opacity .16s var(--curve);
+}
+
+.ns-link-preview__live circle[data-on] {
+  opacity: 1;
+}
+
 .ns-link-preview__box {
-  --ns-link-preview-ink: var(--ink);
-  --ns-link-preview-muted: var(--muted);
+  position: absolute;
+  top: 0;
+  left: 0;
+  overflow: hidden;
+  border-radius: 20px;
+  color: var(--ink);
+  text-decoration: none;
+  user-select: none;
+}
+
+/* The body cuts off what is outside, so the ring is inside. */
+.ns-link-preview__box:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: -7px;
+}
+
+.ns-link-preview__section {
+  position: absolute;
+  top: 0;
+  left: 0;
+  box-sizing: border-box;
+  padding: 24px var(--pad) 28px;
+  opacity: 0;
+  transform: translateY(6px);
+  transition:
+    opacity .14s var(--curve),
+    transform .32s var(--curve);
+}
+
+.ns-link-preview__section[data-in] {
+  opacity: 1;
+  transform: none;
+  transition-delay: .09s;
+}
+
+.ns-link-preview__section[data-out] {
+  opacity: 0;
+  transform: none;
+  transition-delay: 0s;
+}
+
+/* The body is there already when the preview goes on to the next link. */
+.ns-link-preview__section[data-out] ~ .ns-link-preview__section[data-in] {
+  transition-delay: .03s;
+}
+
+.ns-link-preview__place {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 0;
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 22px;
+}
+
+.ns-link-preview__state {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* The live point comes to rest here. */
+.ns-link-preview__state i {
+  width: 9px;
+  height: 9px;
 }
 
 .ns-link-preview__title {
-  font-family: inherit;
+  margin: 2px 0 0;
+  color: inherit;
+  font-weight: 500;
+  font-size: 23px;
+  line-height: 30px;
+  letter-spacing: -.018em;
+  text-wrap: balance;
+}
+
+/* A line that is longer than its place fades out. */
+.ns-link-preview__code {
+  overflow: hidden;
+  margin: 18px calc(-1 * min(26px, var(--pad))) 0 0;
+  padding: 0 min(26px, var(--pad)) 0 0;
+  font-size: 13px;
+  line-height: 21px;
+  letter-spacing: -.005em;
+  tab-size: 2;
+  mask-image: linear-gradient(90deg, #000 calc(100% - 26px), transparent);
+}
+
+.ns-link-preview__code code {
+  display: inline-block;
+}
+
+.ns-link-preview__code i {
+  font-style: normal;
+}
+
+.ns-link-preview__text {
+  margin: 14px 0 0;
+  color: inherit;
+  font-size: 17px;
+  line-height: 27px;
+  text-wrap: pretty;
+}
+
+.ns-link-preview code {
+  padding: 0;
+  background: none;
+  color: inherit;
+  font-family: var(--mono);
+}
+
+.ns-link-preview__text code {
+  font-size: .88em;
+  letter-spacing: -.02em;
+}
+
+.ns-link-preview__name {
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ns-link-preview__live circle,
+  .ns-link-preview__section {
+    transition: none;
+  }
+}
+
+@media (max-width: 599px) {
+  .ns-link-preview__section {
+    padding-block: 18px 22px;
+  }
+
+  .ns-link-preview__code {
+    font-size: 12px;
+    line-height: 19px;
+    letter-spacing: -.03em;
+  }
+}
+
+/* With the colours of the system the body has the ground of the page and a line around it. */
+@media (forced-colors: active) {
+  .ns-link-preview__sectionk {
+    color: CanvasText;
+  }
+
+  .ns-link-preview__sectionk path:first-child {
+    fill: Canvas;
+    stroke: CanvasText;
+    stroke-width: 4;
+  }
+
+  .ns-link-preview__live circle {
+    fill: Highlight;
+  }
+
+  .ns-link-preview__box,
+  .ns-link-preview__box * {
+    color: CanvasText;
+  }
+
+  .ns-link-preview__box:focus-visible {
+    outline-color: Highlight;
+  }
+}
+
+@media print {
+  .ns-link-preview {
+    display: none;
+  }
 }
