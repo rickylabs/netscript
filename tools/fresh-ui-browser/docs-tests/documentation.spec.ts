@@ -381,11 +381,11 @@ test('breadcrumbs expose direct steps, phone tables sit in two columns, and 320 
   expect(steps[0]).toBe('Home');
   expect(steps.at(-1)).toBeTruthy();
 
-  await page.goto('comparisons/benchmarks/');
-  const wideSteps = await page.locator('[aria-label="Breadcrumb"] > *').evaluateAll((nodes) =>
+  await page.goto('upgrade/');
+  const topSteps = await page.locator('[aria-label="Breadcrumb"] > *').evaluateAll((nodes) =>
     nodes.map((node) => node.textContent?.trim() ?? '')
   );
-  expect(wideSteps.length).toBeGreaterThanOrEqual(2);
+  expect(topSteps.length).toBeGreaterThanOrEqual(2);
 
   if (page.viewportSize()!.width === 390) {
     const touch = await browser.newContext({

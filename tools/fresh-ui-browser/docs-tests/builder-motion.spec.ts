@@ -133,6 +133,39 @@ test('themes and light and dark can change faster than they open', async ({ page
   await expect.poll(() => typed(page)).toBe(0);
 });
 
+test('a theme that is on its way opens together with the page', async ({ page }) => {
+  test.skip(isPhone(page), 'A phone has no arrows beside the name.');
+  await openBuilder(page);
+  const { asked } = await page.evaluateHandle(() => {
+    // The files of the theme arrive when the page has just begun to change.
+    let ask = (): void => {};
+    let arrive = (): void => {};
+    const asked = new Promise<void>((resolve) => ask = resolve);
+    const arrived = new Promise<void>((resolve) => arrive = resolve);
+    const start = document.startViewTransition;
+    document.startViewTransition = (update) => {
+      const transition = start.call(document, update);
+      arrive();
+      return transition;
+    };
+    globalThis.fetch = async () => {
+      ask();
+      await arrived;
+      return new Response();
+    };
+    return { asked };
+  }).then(async (handle) => ({ asked: await handle.getProperty('asked') }));
+  await button(page, 'Next theme').click();
+  await asked.evaluate((promise) => promise);
+  const before = await page.locator('html').getAttribute('data-scheme');
+  await button(page, 'Page in light or dark').click();
+  await waitForCircle(page);
+  await expect(page.locator('html')).not.toHaveAttribute('data-scheme', before!);
+  await expect(root(page)).not.toHaveAttribute('data-scheme', before!);
+  await expect(root(page)).toHaveAttribute('data-preset', 'studio-cloud');
+  await expect.poll(() => moving(page)).toBe(0);
+});
+
 test('the wall rises, sinks and gives the theme to the app', async ({ page }) => {
   await openBuilder(page);
   await openWall(page);

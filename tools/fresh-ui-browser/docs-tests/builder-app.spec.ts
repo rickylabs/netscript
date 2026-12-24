@@ -369,6 +369,41 @@ for (
   });
 }
 
+test('charts that did not load are not in the window either', async ({ page, errors }) => {
+  await openBuilder(page);
+  await page.route(/\/js\/live-[^/]+\.js$/, (route) => route.fulfill({ status: 503 }));
+  await chooseTheme(page, 'Cloud');
+  const notice = page.locator('.notice');
+  await expect(notice).toHaveText(/^A part of the app did not load\./, { timeout: 10_000 });
+  await expect(root(page)).toHaveAttribute('data-preset', 'studio-cloud');
+  await openRow(page, 'chart-time');
+  const inApp = app(page).locator('main [data-chart=axes]').first();
+  const ofTheme = choice(page, '').locator('[data-form]').first();
+  await expect(inApp).toHaveAttribute('data-form', 'area');
+  await expect(ofTheme).toHaveAttribute('data-form', 'area');
+  // The next try brings the charts of the theme, in the app and in the open window.
+  await page.unrouteAll();
+  await notice.getByRole('button', { name: 'Try again' }).click();
+  await expect(inApp).toHaveAttribute('data-form', PRESET_CHARTS['studio-cloud'].forms!.time!);
+  await expect(ofTheme).toHaveAttribute('data-form', PRESET_CHARTS['studio-cloud'].forms!.time!);
+  expect(errors.splice(0).filter((text) => !/did not load|import/.test(text))).toEqual([]);
+});
+
+test('a font from the list of settings stands in the window of its part', async ({ page }) => {
+  await openBuilder(page, '?preset=ns2_studio-utility.heading-figtree');
+  await app(page).locator('main h1').first().click();
+  await expect(choices(page)).toHaveAttribute('data-setting', 'heading');
+  await expect(radio(page, 'figtree')).toBeChecked();
+  await expect(radio(page, 'figtree')).toBeFocused();
+  // The name is drawn in its font.
+  await expect(root(page).locator('link[href*="names/figtree"]')).toHaveCount(1);
+  // It stays there as long as the window is open.
+  await choice(page, 'lora').click();
+  await expectCode(page, 'ns2_studio-utility.heading-lora');
+  await choice(page, 'figtree').click();
+  await expectCode(page, 'ns2_studio-utility.heading-figtree');
+});
+
 test('the focus goes back to where it was', async ({ page }) => {
   await openBuilder(page);
   const inApp = () =>

@@ -25,7 +25,7 @@ import { PAGE, type PageFacts } from './facts.ts';
 import { reveal } from './load.ts';
 import { linkedLook, NotLoaded, refresh } from './look.ts';
 import { APP, Page } from './page.tsx';
-import { appScheme, look, setup, show, state } from './state.ts';
+import { appScheme, failure, look, setup, show, state } from './state.ts';
 
 const CIRCLE_MS = 720;
 
@@ -114,16 +114,18 @@ async function openAddress(text = linkedLook()): Promise<void> {
   // Later on, somebody can have changed something, and Undo brings it back.
   const problem = text ? await openLook(text, !root.dataset.builderReady) : undefined;
   if (problem instanceof NotLoaded) {
-    tellFailure('The look of this link did not load.', () => void openAddress(text), true);
-  } else if (problem) void openWall(text, problem.message);
+    const again = (): void => void openAddress(text);
+    show({ unopened: failure('The look of this link did not load.', again) });
+  } else if (problem) await openWall(text, problem.message);
   delete root.dataset.wait;
 }
 
 /** A visitor can press something before this script is there. The press counts now. */
 function repeatPress(): void {
   const control = document.querySelector<HTMLElement>('[data-pressed]');
-  if (!control) return;
-  control.removeAttribute('data-pressed');
+  control?.removeAttribute('data-pressed');
+  // A link with a mistake has opened the wall. Nothing changes behind it.
+  if (!control || (state.wall && mount.contains(control))) return;
   if (control instanceof HTMLInputElement) {
     control.dispatchEvent(new Event('change', { bubbles: true }));
   } else control.click();

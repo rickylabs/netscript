@@ -52,8 +52,7 @@ let written: typeof state.history | undefined;
  */
 export async function refresh(entrance?: Entrance): Promise<void> {
   const id = ++turn;
-  // A message is about the last change, so the next one takes it away.
-  show({ notice: state.notice?.stays ? state.notice : undefined });
+  show({ notice: undefined });
   // While the whole page opens there are no frames, and it waits for this look.
   if (entrance !== 'with the page') await nextFrame();
   if (id !== turn) return;

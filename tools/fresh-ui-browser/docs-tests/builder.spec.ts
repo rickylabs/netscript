@@ -615,6 +615,12 @@ test('a link whose reader does not come is not a wrong link', async ({ page }) =
   await chooseTheme(page, 'Cloud');
   await expect(root(page)).toHaveAttribute('data-preset', 'studio-cloud');
   await expect(notice).toHaveText(/^The look of this link did not load\./);
+  // Another message only stands in front of it.
+  await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { value: undefined }));
+  await button(page, 'Copy the link to this theme').click();
+  await expect(notice).toHaveText(/^The browser blocked the clipboard\./);
+  await notice.getByRole('button', { name: 'Close the message' }).click();
+  await expect(notice).toHaveText(/^The look of this link did not load\./);
   await page.unrouteAll();
   await notice.getByRole('button', { name: 'Try again' }).click();
   await expectCode(page, 'ns2_bloom.corners-round');
@@ -629,6 +635,23 @@ test('a link whose reader does not come is not a wrong link', async ({ page }) =
   await page.evaluate(() => location.hash = '#theme=ns2_bloom');
   await expect(notice).toHaveText(/^The look of this link did not load\./);
   await expect(wall(page)).toBeHidden();
+});
+
+test('a press before a link with a mistake opens changes nothing behind the wall', async ({ page }) => {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => release = resolve);
+  await page.route(/\/js\/preset-[^/]+\.js$/, async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.goto('create/?preset=ns2_nothing', { waitUntil: 'domcontentloaded' });
+  await button(page, 'Existing app').click();
+  release();
+  await expect(wall(page)).toBeVisible();
+  await expect(page.locator('html')).toHaveAttribute('data-builder-ready', 'true');
+  await page.keyboard.press('Escape');
+  await expect(wall(page)).toBeHidden();
+  await expect(button(page, 'New app')).toHaveAttribute('aria-pressed', 'true');
 });
 
 test('a file that does not come at all says so, and can be asked again', async ({ page }) => {

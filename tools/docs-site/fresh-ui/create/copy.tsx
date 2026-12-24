@@ -11,6 +11,7 @@ interface CopyProps {
   readonly label: string;
   /** The name for a screen reader, where the label is too short. */
   readonly name?: string;
+  /** The strong button stands beside its text. */
   readonly strong?: boolean;
 }
 
@@ -22,7 +23,10 @@ export function Copy({ text, label, name, strong }: CopyProps): VNode {
       await navigator.clipboard.writeText(text());
     } catch {
       return show({
-        notice: { text: 'The browser blocked the clipboard. Select the text to copy it.' },
+        notice: {
+          text: 'The browser blocked the clipboard. Select the text to copy it.',
+          copy: strong ? undefined : text(),
+        },
       });
     }
     setDone(true);

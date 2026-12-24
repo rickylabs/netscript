@@ -242,25 +242,29 @@ const THEME_FONTS: Readonly<Record<string, string>> = {
 };
 
 function Grid({ opened: { part, setting }, tool, actions }: ChooserProps): VNode {
-  const values = valuesOf(setting);
   const fonts = isFont(setting);
   const now = valueNow(setting, (tool.settings as Readonly<Record<string, string>>)[setting]);
+  // The list of settings has more fonts. One from there stands here from its first use on.
+  const others = useRef<string[]>([]);
+  const [first, ...rest] = valuesOf(setting);
+  if (![first, ...others.current, ...rest].includes(now)) others.current.push(now);
+  const values = [first, ...others.current, ...rest];
   const { preset, scheme } = root.dataset;
   const settings = JSON.stringify(tool.settings);
   const grid = useMark(underWord, `${now} ${preset}`);
 
   useLayoutEffect(() => {
-    const checked = grid.current!.querySelector<HTMLElement>('label:has(> input:checked)');
+    const checked = grid.current!.querySelector<HTMLElement>('label:has(> input:checked)')!;
     // Only the row moves. `scrollIntoView` would also stop the app on its way to the part.
-    if (checked) {
-      checked.querySelector('input')!.focus({ preventScroll: true });
-      grid.current!.scrollLeft = checked.offsetLeft -
-        (grid.current!.clientWidth - checked.offsetWidth) / 2;
-    }
+    checked.querySelector('input')!.focus({ preventScroll: true });
+    grid.current!.scrollLeft = checked.offsetLeft -
+      (grid.current!.clientWidth - checked.offsetWidth) / 2;
+  }, []);
+  useEffect(() => {
     if (!fonts) return;
     for (const id of values) if (id) void loadStylesheet(`create/names/${id}.css`).catch(() => {});
-  }, []);
-  useFit(grid, [preset, scheme, settings]);
+  }, [values.length]);
+  useFit(grid, [preset, scheme, settings, tool.charts]);
   useSideways(grid);
 
   // The samples are real components, so they are drawn again only when they change.
@@ -303,7 +307,7 @@ function Grid({ opened: { part, setting }, tool, actions }: ChooserProps): VNode
           </span>
         </label>
       );
-    }), [now, preset, scheme, settings]);
+    }), [now, preset, scheme, settings, tool.charts]);
   return (
     <div
       class='tb-grid'

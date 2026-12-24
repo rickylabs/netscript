@@ -109,7 +109,7 @@ export async function openLook(input: string | File, isFirst = false): Promise<E
   try {
     const { look: next, json } = await readLook(input);
     state.json = json;
-    show({ notice: undefined });
+    show({ notice: undefined, unopened: undefined });
     if (isFirst) {
       act.start(next);
       await refresh();
