@@ -24,19 +24,32 @@ const GENERATED: Readonly<Record<string, string>> = {
 const slug = (text: string) =>
   text.trim().toLowerCase().replace(/[^\w\s-]/g, '').replace(/\s+/g, '-');
 
-const page = (logicalUrl: string, title: string, values: Partial<ManifestPage> = {}) => ({
+const page = (
+  logicalUrl: string,
+  title: string,
+  values: Partial<ManifestPage> = {},
+): ManifestPage => ({
   logicalUrl,
+  sourcePath: logicalUrl,
   title,
   navTitle: title,
+  navHide: false,
+  order: 0,
   description: '',
   lane: 'concepts',
+  pageKind: 'markdown',
   indexingPolicy: 'index',
   articleHtml: `<h1>${title}</h1>`,
   headings: [],
   breadcrumbs: [],
-  markdownTwin: { content: `# ${title}\n\nA page.` },
+  referencedAssets: [],
+  markdownTwin: {
+    outputRelativePath: `${logicalUrl.replace(/^\//, '')}index.md`,
+    source: 'docs/site/_plugins/ai-tooling.ts',
+    content: `# ${title}\n\nA page.`,
+  },
   ...values,
-} as unknown as ManifestPage);
+});
 
 function readPage(file: string): ManifestPage | undefined {
   const source = Deno.readTextFileSync(join(SOURCES, file));
@@ -56,7 +69,11 @@ function readPage(file: string): ManifestPage | undefined {
     articleHtml: `<h1>${headings.find(({ level }) => level === 1)?.text ?? data.title}</h1>` +
       links.map((to) => `<a href="${to}"></a>`).join(''),
     headings,
-    markdownTwin: { content: text } as ManifestPage['markdownTwin'],
+    markdownTwin: {
+      outputRelativePath: `${path.replace(/^\//, '')}index.md`,
+      source: 'docs/site/_plugins/ai-tooling.ts',
+      content: text,
+    },
   });
 }
 
@@ -82,11 +99,27 @@ function readManifest(): DocsSiteManifest {
     pages.set(path, page(path, title));
   }
   return {
+    schemaVersion: 1,
     baseUrl: BASE_URL,
+    generatedAt: '2026-12-24T00:00:00.000Z',
+    releaseVersion: '0.0.12',
+    outputDirectory: '_site',
     // The compiler writes the pages in the order of their addresses.
     pages: [...pages.keys()].sort().map((path) => pages.get(path)!),
-    navigation: { navLanes: [{ id: 'concepts', label: 'Concepts' }] },
-  } as unknown as DocsSiteManifest;
+    navigation: {
+      navLanes: [{
+        id: 'concepts',
+        label: 'Concepts',
+        href: '/concepts/',
+        subtitle: '',
+        sort: 'order',
+        children: [],
+      }],
+    },
+    redirects: [],
+    assets: [],
+    agentFiles: { index: 'llms.txt', full: 'llms-full.txt', twins: [] },
+  };
 }
 
 export interface HubSources {
@@ -107,13 +140,24 @@ export async function readHub(): Promise<HubSources> {
     Deno.env.set('DOCS_SITE_FILE', file);
     const hub = await import('../content/hub.ts');
     // One symbol stands for all of them. The build checks the searches again with the real ones.
-    const names = [{ name: 'definePage', kind: 'function', description: 'Defines a page.' }];
+    const source = { file: 'packages/fresh/src/builders.ts', line: 1 };
+    const names = [{
+      name: 'definePage',
+      kind: 'function' as const,
+      description: 'Defines a page.',
+      examples: [],
+      source,
+      forms: [],
+    }];
     const modules = [{
       package: '@netscript/fresh',
       specifier: '@netscript/fresh/builders',
+      key: 'reference/fresh/builders',
+      source,
+      description: '',
       names,
     }];
-    const reference = { modules, commands: [] } as unknown as Reference;
+    const reference: Reference = { modules, commands: [] };
     return { manifest, hub, index: manifestEntries(manifest, reference) };
   } finally {
     if (before === undefined) Deno.env.delete('DOCS_SITE_FILE');

@@ -336,7 +336,7 @@ export default function Hub({ model }: { model: HubModel }): VNode {
       <p class='docs-sr' role='status'>
         {isResting || isLoading
           ? ''
-          : answer.hasFailed
+          : isEmpty && answer.hasFailed
           ? 'The search could not load. Check the connection and type again.'
           : `${counts.All} results. ${matches.length} of ${hub.order.length} packages. ` +
             `${focus} uses ${node.uses.length} and is used by ${hub.usedBy(focus).length}.`}
