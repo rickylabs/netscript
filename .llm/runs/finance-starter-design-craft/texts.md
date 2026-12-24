@@ -39,8 +39,6 @@ Every text that a user of the starter reads and that this branch adds or removes
 ## app/islands/MagicLinkConfirm.tsx
 **Removed:** Link could not be verified | Open this page from the sign-in link in your email, or paste the token below if JavaScript is disabled. | Paste token from your sign-in link | Verification token | Your sign-in token is ready. Confirm below to start your session.
 
-**Added:** The link did not work | The link in your email fills this field. | Token from the link | Your link is ready. Select the button to sign in.
-
 ## app/islands/OverviewCharts.tsx
 **Removed:** Approved, awaiting, and paid operating expenses. | Billed invoice volume by customer. | Collected payments | Expenses by category | Invoiced amount | No customer invoices in this period. | No expenses recorded in this period. | No invoiced or collected amounts in this period. | Totals across the selected reporting window.
 
@@ -54,7 +52,11 @@ Every text that a user of the starter reads and that this branch adds or removes
 
 **Added:** Edit role | No access
 
-## app/islands/SignInMethods.tsx
+## app/islands/auth/MagicLinkConfirm.tsx
+
+**Added:** The link did not work | The link in your email fills this field. | Token from the link | Your link is ready. Select the button to sign in.
+
+## app/islands/auth/SignInMethods.tsx
 
 **Added:** Acme’s invoices, expenses and payments. | Already have an account? | An owner assigns your role after you sign up. | At least 8 characters. | Create an account | Create your account | Email code | Email link | How you sign in | New here? | Sample accounts | Sign in | Sign in to ${props.brand} | Sign-in failed | The account was not created | We send you a 6-digit code. It expires in 10 minutes. | We send you a link. It works once and expires in 10 minutes.
 

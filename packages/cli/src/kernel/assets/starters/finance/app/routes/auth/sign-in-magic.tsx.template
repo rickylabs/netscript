@@ -1,6 +1,6 @@
 /** The page behind the link of the email. Opening it uses nothing up, only the button signs in. */
 import { Button } from '@app/components/ui/mod.ts';
-import MagicLinkConfirm from '@app/islands/MagicLinkConfirm.tsx';
+import MagicLinkConfirm from '@app/islands/auth/MagicLinkConfirm.tsx';
 import { verifyMagicLinkForm } from '@app/lib/sign-in.ts';
 import { appRoutes } from '@app/router.ts';
 import { definePage } from '@app/utils.ts';
