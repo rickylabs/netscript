@@ -1,7 +1,9 @@
+import { Hub } from '../components/hub.tsx';
 import { ManifestArticle } from '../components/manifest-article.tsx';
 import { HttpError } from '@netscript/fresh-runtime/errors';
 import type { VNode } from 'preact';
 import { findManifestPage, logicalPage, site } from '../site.ts';
+import { HUB_PATH } from '../content/hub-model.ts';
 import SystemExplorer from '../islands/SystemExplorer.tsx';
 
 export default function DocsPage({ url }: { url: URL }): VNode {
@@ -17,6 +19,7 @@ export default function DocsPage({ url }: { url: URL }): VNode {
       </section>
     );
   }
+  if (logicalPage(url) === HUB_PATH) return <Hub />;
   const page = findManifestPage(url);
   if (!page) throw new HttpError(404);
   return (

@@ -61,7 +61,7 @@ export interface MultiEngineDatabaseTarget {
   /** Engine backing this target. */
   readonly engine: DbEngine;
   /**
-   * Set to `false` when `database/<engine>/mod.ts` does not export `developmentTelemetry`. A project
+   * Set to `false` when `database/<engine>/mod.ts` does not export `databaseTelemetry`. A project
    * keeps the module that its own release generated.
    */
   readonly telemetry?: false;
@@ -630,7 +630,7 @@ interface EngineSymbols {
 
 const SOLE_ENGINE = {
   fromAspire: 'fromAspire',
-  telemetry: 'developmentTelemetry',
+  telemetry: 'databaseTelemetry',
   spaces: 'registeredSpaces',
 } as const;
 
@@ -641,7 +641,7 @@ function hasTelemetry(
   return !targets.some((target) => target.engine === engine && target.telemetry === false);
 }
 
-/** Render the database spans of one target. Outside development the call returns nothing. */
+/** Render the database spans of one target. The engine module can turn them off. */
 function renderTelemetry(symbols: EngineSymbols, targetKey: string, indent: string): string {
   return `${indent}telemetry: ${symbols.telemetry}({ target: ${targetKey}, spaces: ${symbols.spaces} }),\n`;
 }
@@ -808,7 +808,7 @@ export const database = databases[primaryTarget];
     const pascal = toPascalCase(engine);
     if (engine === 'turso') hasTurso = true;
     const telemetryImport = hasTelemetry(effectiveTargets, engine)
-      ? `\n  developmentTelemetry as ${engine}Telemetry,`
+      ? `\n  databaseTelemetry as ${engine}Telemetry,`
       : '';
     importBlocks.push(`import {
   defineDatabase as define${pascal}Database,${telemetryImport}
@@ -905,8 +905,8 @@ export function generateDrizzleEngineMod(
   const label = ENGINE_DISPLAY[engine];
   const pkg = ENGINE_ADAPTER_SPECIFIER[engine];
   return `import {
-  developmentTelemetry as recordSpans,
-  type DevelopmentTelemetryOptions,
+  databaseTelemetry as recordSpans,
+  type DatabaseTelemetryOptions,
 } from '${SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_DRIZZLE_TELEMETRY}';
 
 export {
@@ -923,9 +923,14 @@ export { migrations } from './spaces/${spaceDir}/migrations.generated.ts';
 /** Primary target key for this ${label} database workspace. */
 export const target = ${JSON.stringify(configKey)} as const;
 
-/** Record a span for each query in development. \`queryText: false\` leaves the statement out. */
-export function developmentTelemetry(options: DevelopmentTelemetryOptions) {
-  return recordSpans({ queryText: true, ...options });
+/**
+ * Record a span and metrics for each query, in development and in production.
+ *
+ * \`enabled: false\` turns them off. The statement is part of a span only in development, and
+ * \`queryText: false\` leaves it out there too.
+ */
+export function databaseTelemetry(options: DatabaseTelemetryOptions) {
+  return recordSpans({ enabled: true, queryText: true, ...options });
 }
 `;
 }

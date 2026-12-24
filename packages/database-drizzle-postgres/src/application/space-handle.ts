@@ -1,7 +1,7 @@
 import { DbError } from '@netscript/database/contracts';
 import type { DbSpaceDescriptor } from '@netscript/database-drizzle';
 import type { DbQueryContext } from '@netscript/database-drizzle/hooks';
-import { mapPostgresError } from '../domain/errors.ts';
+import { knownPostgresError, mapPostgresError } from '../domain/errors.ts';
 import { assertNoActiveProbe, EFFECT_TX_PROBE_NAME } from '../domain/probes.ts';
 import { classifySqlOperation, extractCollection, hasWhereClause } from '../domain/sql-meta.ts';
 import type { PostgresClientPort } from '../ports/pool.ts';
@@ -236,19 +236,30 @@ export function buildPostgresSpaceHandle<
             ...(signal ? { signal } : {}),
           });
         try {
+          const scope = {
+            rlsActive,
+            txDepth,
+            statement: compiled.sql,
+            dialect: 'postgres',
+          } as const;
           let raw;
-          if (operationName && rt.telemetry) {
-            raw = await client.runInstrumented(
-              operationName,
-              { rlsActive, txDepth, statement: compiled.sql, dialect: 'postgres' },
-              execQuery,
-            );
-          } else if (rt.telemetry && telemetryOpName) {
-            raw = await rt.telemetry.observe(
-              telemetryOpName,
-              { rlsActive, txDepth, statement: compiled.sql, dialect: 'postgres' },
-              execQuery,
-            );
+          if (rt.telemetry?.operation) {
+            raw = telemetryOpName
+              ? await rt.telemetry.observe(telemetryOpName, scope, async () => {
+                try {
+                  return await execQuery();
+                } catch (error) {
+                  const context = {
+                    target: targetName,
+                    space: descriptor.id,
+                    rlsContext: rlsActive,
+                  };
+                  throw knownPostgresError(error, context) ?? error;
+                }
+              })
+              : await execQuery();
+          } else if (operationName && rt.telemetry) {
+            raw = await client.runInstrumented(operationName, scope, execQuery);
           } else {
             raw = await execQuery();
           }

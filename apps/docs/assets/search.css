@@ -201,7 +201,6 @@
   font-size: 14px;
 }
 /* Names of the code have the type of the code. */
-.ns-cmdk__group[aria-labelledby*=Commands] .ns-cmdk__item-label,
 .ns-cmdk__item:has(.ns-cmdk__item-kind) .ns-cmdk__item-label,
 .docs-peek > [data-code] {
   font-weight: 400;

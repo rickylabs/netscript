@@ -1,5 +1,11 @@
-import { assertEquals } from '@std/assert';
-import type { DbInstrumentation, DbQueryScope } from '@netscript/database-drizzle/telemetry';
+import { assertEquals, assertRejects } from '@std/assert';
+import { trace } from '@opentelemetry/api';
+import {
+  databaseTelemetry,
+  type DbInstrumentation,
+  type DbQueryScope,
+} from '@netscript/database-drizzle/telemetry';
+import { DbError } from '@netscript/database/contracts';
 import { eq, sql } from 'drizzle-orm';
 import { integer, pgSchema, varchar } from 'drizzle-orm/pg-core';
 import { createGuardedDrizzleDatabase } from '../src/adapters/guarded-connection.ts';
@@ -68,6 +74,11 @@ Deno.test('a query without a name has a span only when the telemetry can name it
   await query({ telemetry: value, operationName: 'members.read' });
   assertEquals(seen, []);
   assertEquals(bound, [['members.read', scope]]);
+  // Telemetry that names a query itself does not know the names of the project.
+  const own = telemetry(true);
+  await query({ telemetry: own.value, operationName: 'members.read' });
+  assertEquals(own.seen, [['app/SELECT/members', scope]]);
+  assertEquals(bound.length, 1);
 });
 
 Deno.test('several queries at once each have a span', async () => {
@@ -87,4 +98,49 @@ Deno.test('a bulk call has a span without a statement', async () => {
   >;
   await bulkInsert('members', { name: 'text' }, [['Anna']]);
   assertEquals(seen, [['app/INSERT/members', { ...scope, statement: undefined }]]);
+});
+
+Deno.test('the span of a failed query has the error code that the caller gets', async () => {
+  const codes: unknown[] = [];
+  const span = {
+    setAttribute: (_: string, code: unknown) => codes.push(code),
+    recordException: ({ message }: { message: string }) => codes.push(message),
+    setStatus() {},
+    end() {},
+  };
+  trace.disable();
+  trace.setGlobalTracerProvider({ getTracer: () => ({ startSpan: () => span }) } as never);
+  const spaces = [{
+    id: 'app',
+    dialect: 'postgres',
+    namespace: 'app',
+    schema: { members },
+  }] as const;
+  const telemetry = databaseTelemetry({ target: 'main', spaces });
+  const denied = "new row violates row-level security policy for 'mk7f3a'";
+  for (
+    const [error, code] of [
+      [Object.assign(new Error('mk7f3a'), { code: '23505' }), 'db.constraint.unique'],
+      [Object.assign(new Error(denied), { code: '42501' }), 'db.rls.denied'],
+      [new Error('mk7f3a', { cause: { code: '23503' } }), 'db.constraint.foreign_key'],
+      [new DOMException('mk7f3a', 'AbortError'), 'db.connection.timeout'],
+      [Object.assign(new Error('mk7f3a'), { code: 'ECONNRESET' }), 'db.connection.unavailable'],
+      [new Error('mk7f3a', { cause: { code: '08006' } }), 'db.connection.unavailable'],
+      [new Error('Connection terminated by mk7f3a'), 'db.connection.unavailable'],
+      [Object.assign(new Error('mk7f3a'), { code: '22P02' }), 'unknown'],
+    ] as const
+  ) {
+    for (const throws of [true, false]) {
+      const query = () => {
+        if (throws) throw error;
+        return Promise.reject(error);
+      };
+      const failing = { ...client, rawConnection: { query } } as unknown as typeof client;
+      const db = createGuardedDrizzleDatabase(failing, { ...guard, telemetry });
+      const caught = await assertRejects(async () => await db.select().from(members), DbError);
+      assertEquals(caught.code, code === 'unknown' ? 'db.connection.unavailable' : code);
+      assertEquals(codes.splice(0), [code, code]);
+    }
+  }
+  trace.disable();
 });

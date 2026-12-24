@@ -10,7 +10,7 @@ import {
   type PostgresPreparedQuery,
   PostgresSession,
 } from 'drizzle-orm/postgres';
-import { mapPostgresError } from '../domain/errors.ts';
+import { knownPostgresError, mapPostgresError } from '../domain/errors.ts';
 import { classifySqlOperation, extractCollection, hasWhereClause } from '../domain/sql-meta.ts';
 import type { PostgresClientPort, PostgresPoolPort, PostgresQueryResult } from '../ports/pool.ts';
 import {
@@ -63,17 +63,22 @@ export function observedQuery<T>(
   exec: () => PromiseLike<T>,
 ): PromiseLike<T> {
   const { operationName, rlsActive, txDepth, telemetry } = guard;
-  if (operationName && client) {
-    return client.runInstrumented(
-      operationName,
-      { rlsActive, txDepth, statement, dialect: 'postgres' },
-      exec,
-    );
+  const scope = { rlsActive, txDepth, statement, dialect: 'postgres' } as const;
+  if (telemetry?.operation) {
+    // The binding of a connection takes one query at a time, and a caller can send several.
+    const name = telemetry.operation(query.space, query.operation, query.collection);
+    if (!name) return exec();
+    return telemetry.observe(name, scope, async () => {
+      try {
+        return await exec();
+      } catch (error) {
+        // The span of a failed query has the code that the caller gets, or `unknown` for an error without an entry.
+        const context = { target: query.target, space: query.space, rlsContext: rlsActive };
+        throw knownPostgresError(error, context) ?? error;
+      }
+    });
   }
-  const name = telemetry?.operation?.(query.space, query.operation, query.collection);
-  return telemetry && name
-    ? telemetry.observe(name, { rlsActive, txDepth, statement, dialect: 'postgres' }, exec)
-    : exec();
+  return operationName && client ? client.runInstrumented(operationName, scope, exec) : exec();
 }
 
 /**
