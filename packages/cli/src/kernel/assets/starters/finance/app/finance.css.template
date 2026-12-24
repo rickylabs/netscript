@@ -924,7 +924,8 @@ p.finance-quiet,
   inset-block-end: calc(100% + var(--ns-border-width, 1px));
   inset-inline: 0;
   block-size: var(--ns-space-8);
-  background: linear-gradient(to top, var(--ns-card), transparent);
+  background: linear-gradient(var(--ns-card), var(--ns-card)), var(--ns-bg);
+  mask-image: linear-gradient(to top, var(--ns-fg), transparent);
   content: '';
   pointer-events: none;
 }

@@ -13,3 +13,4 @@ their own earlier reports and the list of settled points.
 | 4 | 8.4 | 2 | 9.1 | 1 |
 | 5 | 8.7 | 2 | 9.4 | 1 |
 | 6 | 8.8 | 1 | 9.6 | 0 |
+| 7 | 9.1 | 0 | 9.7 | 0 |

@@ -4,7 +4,8 @@ dialog[data-part='content'][data-side] {
   margin: 0;
   padding: 0;
   border: none;
-  background: var(--ns-card);
+  /* A theme with see-through cards keeps the page out of the panel. */
+  background: linear-gradient(var(--ns-card), var(--ns-card)), var(--ns-bg);
   color: var(--ns-card-fg);
   box-shadow:
     -8px 0 30px var(--ns-shadow-overlay-color),
@@ -93,7 +94,7 @@ dialog[data-part='content'][data-side='bottom'][open] {
   border-bottom: var(--ns-border-width) solid var(--ns-border);
   position: sticky;
   top: 0;
-  background: var(--ns-card);
+  background: linear-gradient(var(--ns-card), var(--ns-card)), var(--ns-bg);
   z-index: 1;
 }
 
@@ -109,7 +110,7 @@ dialog[data-part='content'][data-side='bottom'][open] {
   border-top: var(--ns-border-width) solid var(--ns-border);
   position: sticky;
   bottom: 0;
-  background: var(--ns-card);
+  background: linear-gradient(var(--ns-card), var(--ns-card)), var(--ns-bg);
   z-index: 1;
 }
 
