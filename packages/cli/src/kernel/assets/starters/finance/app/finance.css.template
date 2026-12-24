@@ -509,6 +509,9 @@
   .finance-tags .finance-narrow {
     display: block;
   }
+  .finance-person:not(:has(.finance-person__detail)) > .ns-avatar {
+    display: none;
+  }
 }
 .finance-pages {
   padding: var(--ns-space-3) var(--finance-pad);

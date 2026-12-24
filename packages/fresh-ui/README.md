@@ -363,7 +363,7 @@ Hydrate interactive controls inside a Fresh island.
 
 `SecretField` is a write-only credential input (`data-state="unset | set | rotating | invalid | readonly"`)
 that never displays a stored value and provides no reveal control. Pass only `hasValue` from the
-server; untouched stored secrets submit `SECRET_FIELD_UNCHANGED_TOKEN` (`__ns_secret_unchanged__`)
+server, and as `preview` a shortened form such as `whsec_****cdef` that the server made; untouched stored secrets submit `SECRET_FIELD_UNCHANGED_TOKEN` (`__ns_secret_unchanged__`)
 or omit the field (`unchangedMode="omit"`), explicit clear submits `SECRET_FIELD_CLEAR_TOKEN`
 (`__ns_secret_clear__`), and replacement drafts scrub after form serialization (`formdata`) or
 `reset`. Resolve submitted values on the server with `resolveSecretFieldSubmission` from
@@ -435,7 +435,7 @@ When native carousel scrolling moves away from a focused slide link, focus moves
 
 `ui:add code-block` copies single-file, tabbed and diff code surfaces. Hydrate the component in an island for file selection and clipboard feedback. `tabs` contains uniquely keyed `{ value, label, code?, filename?, lang?, lines? }` files; `value`/`defaultValue` and `onValueChange` control selection. Horizontal arrows follow the document direction; Home/End select the first/last file. Code itself retains left-to-right native horizontal scrolling. `header={false}` hides optional metadata/copy chrome while retaining essential file tabs.
 
-`lineNumbers`, `footer`, `footerContent`, `scrollbar`, `size` and `tone` customize the surface. Diff `lines` carry raw `text`, optional `number` and `variant` (`default`, `added`, `removed`, `highlighted`); visible plus/minus signs supplement color. Raw text is escaped. Recognized lang names/aliases use deterministic highlight.js common output, preserving multiline syntax across display rows; each file uses its own language, and unknown names remain plain. Explicit row content overrides automatic highlighting. Diff rows share one displayed source, so removed and added lines can share lexical state; use explicit row content when old and new syntax need independent interpretation. Trusted syntax content can use `CodeBlock.Token` with existing keyword/function/type/string/number/comment/punctuation roles. Clipboard writes use the exact `code` when supplied, otherwise resulting row text excluding removals. `onCopied(source)` and `onCopyError(error)` report actual outcomes; native `onCopy` remains a DOM clipboard event. A pending copy cannot mark a newly selected file copied. The optional `state` prop is a controlled visual snapshot. Published phase-one variant/header aliases remain supported.
+`lineNumbers`, `footer`, `footerContent`, `scrollbar`, `size` and `tone` customize the surface. `wrap` breaks long lines inside the block, for a value that somebody has to see in full. Diff `lines` carry raw `text`, optional `number` and `variant` (`default`, `added`, `removed`, `highlighted`); visible plus/minus signs supplement color. Raw text is escaped. Recognized lang names/aliases use deterministic highlight.js common output, preserving multiline syntax across display rows; each file uses its own language, and unknown names remain plain. Explicit row content overrides automatic highlighting. Diff rows share one displayed source, so removed and added lines can share lexical state; use explicit row content when old and new syntax need independent interpretation. Trusted syntax content can use `CodeBlock.Token` with existing keyword/function/type/string/number/comment/punctuation roles. Clipboard writes use the exact `code` when supplied, otherwise resulting row text excluding removals. `onCopied(source)` and `onCopyError(error)` report actual outcomes; native `onCopy` remains a DOM clipboard event. A pending copy cannot mark a newly selected file copied. The optional `state` prop is a controlled visual snapshot. Published phase-one variant/header aliases remain supported.
 
 Syntax colors use existing code roles directly on `code/bg`. Tinted diff/highlight rows use a contextual 80% syntax / 20% text-foreground mix to retain each syntax hue with readable small-text contrast. All seven syntax roles are measured against all four row surfaces in the real Utility browser matrix; diff signs remain explicit. No shared token values change.
 
@@ -494,6 +494,12 @@ enable the corresponding content with value `1`, using native CSS style queries.
 browsers without style-query support hide these decorations with no layout space. Utility disables
 all three. No series, fetching or chart engine is synthesized. Grid, borders, surfaces and typography
 consume the existing KPI/theme roles; no token values change.
+
+### ResponsiveTable on narrow screens
+
+A narrow `ResponsiveTable` lists each value of a row with its label. Set `compact` on the columns to
+show each row as a short list with two sides: `start` and `end` place a value, and `hidden` keeps it
+for the wide table. The labels stay for screen readers, so the values must explain themselves.
 
 ### DataTable composition and native DataGrid
 

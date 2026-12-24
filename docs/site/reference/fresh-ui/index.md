@@ -441,7 +441,8 @@ one at a time (`netscript ui:add secret-field`, `netscript ui:add key-value-edit
   `unchangedMode="omit"`; explicit clear submits `SECRET_FIELD_CLEAR_TOKEN` (`__ns_secret_clear__`).
   Interpret submitted values on the server with
   `resolveSecretFieldSubmission(formData.get('api_key'), { hadStoredSecret, action })` and reject
-  `{ mode: 'invalid' }` results.
+  `{ mode: 'invalid' }` results. `preview` shows a shortened form such as `whsec_****cdef` that the
+  server made, so a person can tell two secrets apart.
 - **`KeyValueEditor`** renders an accessible key-value table with per-row write-only secret mode
   (backed by `useSecretField`), discriminated `KeyValuePlainRow | KeyValueSecretRow` contracts,
   duplicate/empty/pattern validation (`HTTP_HEADER_NAME_PATTERN` for HTTP headers), keyboard focus
