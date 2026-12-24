@@ -19,6 +19,7 @@ operate this codebase end-to-end without re-deriving the API from documentation 
 | `aspire`             | Aspire/.NET integration, AppHost shape, and Deno hosting package expectations.                  | active |
 | `aspire-upgrade`     | Aspire version bumps: pin map, fixture re-record, carrier chain, runtime proof, canary class.   | active |
 | `netscript-writing`  | Write and check public text: documentation pages, READMEs, error messages, release notes.       | active |
+| `slop-sense`         | Second pass on public text: find and rewrite generic patterns, and keep every fact.             | active |
 
 `.agents/skills/` is the single repository-skill source for every agent. Claude Code discovers that
 source through the lone `.claude/skills/repo-skills/SKILL.md` bridge and reads the matching skill
@@ -34,6 +35,7 @@ If a prompt is vague, route it to the narrowest skill that fits:
 - `use harness` or run orchestration → `netscript-harness`
 - JSR readiness or publish audit → `jsr-audit`
 - A documentation page, README, error message or release note → `netscript-writing`
+- Text that reads as generated, or a second pass after `docs:copy` → `slop-sense`
 - Fresh/Deno frontend → `deno-fresh`
 - Aspire/.NET scaffold or AppHost work → `aspire`
 - Taking a new Aspire release (patch/minor/major pin bump) → `aspire-upgrade`
