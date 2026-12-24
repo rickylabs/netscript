@@ -13,9 +13,15 @@
  * @module
  */
 export {
+  developmentTelemetry,
+  type DevelopmentTelemetryOptions,
+  type ObservedSpace,
+} from './development.ts';
+export {
   type DbInstrumentation,
   type DbTelemetryOptions,
   instrument,
   type InstrumentedConnection,
 } from './instrument.ts';
 export type { DbOperation, DbQueryRecord, DbQueryScope } from './sanitize.ts';
+export type { SpaceDialect } from '../domain/space.ts';

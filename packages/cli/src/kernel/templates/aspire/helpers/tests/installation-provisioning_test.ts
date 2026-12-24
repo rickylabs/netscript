@@ -144,6 +144,7 @@ export function extractServiceReferences(entry) { return entry.ServiceReferences
     const parameters: Array<{ name: string; value: string; secret: boolean }> = [];
     const builder = {
       appHostDirectory: () => Promise.resolve(join(root, 'aspire')),
+      executionContext: () => ({ isRunMode: () => Promise.resolve(false) }),
       addParameter: (
         name: string,
         options: { value: string; secret: boolean },

@@ -79,6 +79,7 @@ Diagnostics, traced-job helpers, and the instrumentation registry contract.
 | `describeTelemetryConfig` | function | `function describeTelemetryConfig(): TelemetryConfigDescription` | Describe the effective configuration for diagnostics. |
 | `isTelemetryEnabled` | function | `function isTelemetryEnabled(): boolean` | Whether telemetry is enabled in the current environment. |
 | `getServiceName` | function | `function getServiceName(): string` | Resolve the configured OTEL service name. |
+| `isDevelopmentRun` | function | `function isDevelopmentRun(): boolean` | Return whether `NETSCRIPT_ENV` is `development` and none of `DENO_ENV`, `NODE_ENV`, `ASPIRE_ENVIRONMENT`, `DOTNET_ENVIRONMENT` and `ASPNETCORE_ENVIRONMENT` names another environment. |
 | `getOtlpEndpoint` | function | `function getOtlpEndpoint(): string \| undefined` | Resolve the OTLP exporter endpoint, if set. |
 | `getOtelEnvVars` | function | `function getOtelEnvVars(): Record<string, string>` | Collect the resolved OTEL environment variables. |
 | `OTEL_ENV_VARS` | const | `const OTEL_ENV_VARS` | Map of the supported OTEL environment variable names. |

@@ -1,4 +1,5 @@
 import { context, SpanKind, SpanStatusCode } from '@opentelemetry/api';
+import { isDevelopmentRun } from '@netscript/telemetry/config';
 import { createPlugin } from '../adapters/drizzle-telemetry.ts';
 import { identifier, physicalName } from '../domain/order.ts';
 import type { TelemetrySink } from '../ports/telemetry-sink.ts';
@@ -11,6 +12,8 @@ import {
   type DbQueryScope,
   registry,
 } from './sanitize.ts';
+import type { Relations } from './names.ts';
+import { cleanStatement } from './statement.ts';
 
 /** Trusted server configuration for one PostgreSQL target. */
 export interface DbTelemetryOptions {
@@ -55,6 +58,11 @@ export interface DbTelemetryOptions {
   };
   /** Optional synchronous, structured completion sink. */
   readonly log?: (record: DbQueryRecord) => void;
+  /**
+   * Set to `false` to leave the statement out of the spans in development too. Every other
+   * environment has no statement, whatever this option says.
+   */
+  readonly queryText?: boolean;
 }
 
 /** Bind one stable plugin to one exclusively borrowed physical connection. */
@@ -78,6 +86,15 @@ export interface DbInstrumentation {
   connection(): InstrumentedConnection;
   /** Observe one dialect-neutral query execution with registered span, metric, and log recording. */
   observe<T>(name: string, scope: DbQueryScope, work: () => PromiseLike<T>): Promise<T>;
+  /**
+   * Return the registered operation for a statement that the caller did not name. Without this method
+   * such a statement has no span.
+   */
+  operation?(
+    space: string,
+    command: DbOperation['operation'],
+    collection: string,
+  ): string | undefined;
   /** Update the measured connection count and queue length. */
   pool(connections: number, pendingRequests: number): void;
   /** Record the duration of a completed checkout in milliseconds. */
@@ -106,14 +123,41 @@ export interface DbInstrumentation {
  * ```
  */
 export function instrument(options: DbTelemetryOptions): DbInstrumentation {
-  const target = identifier(options.target);
-  const database = physicalName(options.database);
-  const lookup = registry(options.operations);
-  const { tracer, log } = options;
-  const metrics = createMetrics(options.meter, target);
+  return createInstrumentation({
+    ...options,
+    system: 'postgresql',
+    target: identifier(options.target),
+    database: physicalName(options.database),
+    lookup: registry(options.operations),
+  });
+}
+
+/** Checked configuration of one instrumentation. */
+export interface InstrumentationConfig extends Omit<DbTelemetryOptions, 'operations'> {
+  /** Value of `db.system.name`. */
+  readonly system: string;
+  /** Return a registered operation or throw. */
+  readonly lookup: (name: string) => DbOperation;
+  /** Tables that a statement can name, with their columns. */
+  readonly relations?: Relations;
+}
+
+/** Build the instrumentation from a checked configuration. */
+export function createInstrumentation(config: InstrumentationConfig): DbInstrumentation {
+  const { system, target, database, lookup, relations, tracer, log } = config;
+  const metrics = createMetrics(config.meter, system, target);
+  // Decided once. A later change of the environment cannot turn the text on.
+  const showsText = config.queryText !== false && isDevelopmentRun();
+
+  function queryText(scope: DbQueryScope): string | undefined {
+    if (!showsText) return undefined;
+    const { statement, dialect } = scope;
+    if (!statement || !dialect) return undefined;
+    return safely(() => cleanStatement(statement, dialect, relations));
+  }
 
   function prepare(binding: DbOperation, scope: DbQueryScope): () => TelemetrySink {
-    const attrs = attributes(target, database, binding, scope);
+    const attrs = attributes(system, target, database, binding, scope, queryText(scope));
     const summary = attrs['db.query.summary'];
     const parent = scope.parent ?? context.active();
     return () => {
