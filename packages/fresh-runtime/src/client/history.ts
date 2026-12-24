@@ -5,8 +5,8 @@ interface Read {
   url: string;
   region: boolean;
   claim?: boolean;
-  /** The answer that a page asked for before the click. */
-  held?: Promise<PartialLoad | undefined>;
+  /** The answer that the page asked for ahead of the click. */
+  taken?: Promise<PartialLoad | undefined>;
 }
 export type ReadResult = 'applied' | 'missing' | 'stale' | { redirect: URL };
 interface Saved extends Read {
@@ -81,8 +81,8 @@ export function installHistory(
     const region = !!override || !!saved?.region;
     const keep = region || source?.closest('[f-no-scroll]');
     const restore = saved?.position ?? (keep ? undefined : { left: 0, top: 0 });
-    // The page can give its answers up as soon as the address changes. The click is earlier.
-    const held = !traverse && source instanceof HTMLAnchorElement ? take(url) : undefined;
+    // The page may give its answers up as soon as the address changes. The click comes first.
+    const taken = !traverse && source instanceof HTMLAnchorElement ? take(url) : undefined;
     event.intercept({
       scroll: 'manual',
       focusReset: 'manual',
@@ -101,7 +101,7 @@ export function installHistory(
           region,
           claim: !traverse && source instanceof HTMLAnchorElement &&
             source.getAttribute('f-intent') === 'prefetch',
-          held,
+          taken,
         });
         if (signal.aborted || nav.currentEntry !== entry) return;
         if (result === 'missing' && (traverse || !region)) {

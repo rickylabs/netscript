@@ -43,7 +43,23 @@ export function enabled(source: Element): boolean {
   return !!owner && owner.getAttribute('f-client-nav') !== 'false';
 }
 
-function emit(action: string, intent: Intent, timeSavedMs?: number) {
+/** The partial that a plain click on this link reads, unless the browser opens the link itself. */
+function managedUrl(link: HTMLAnchorElement): string | undefined {
+  if (
+    !enabled(link) || link.hasAttribute('download') ||
+    link.target && link.target !== '_self' || !local(link.href) ||
+    (link.href.includes('#') || location.hash) &&
+      link.href.split('#')[0] === location.href.split('#')[0]
+  ) return;
+  return local(partialPath(link) || link.href)?.href;
+}
+
+function savesData(): boolean {
+  const connection = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
+  return !!connection?.saveData || matchMedia('(prefers-reduced-data: reduce)').matches;
+}
+
+function emit(action: string, intent: Omit<Intent, 'response' | 'timer'>, timeSavedMs?: number) {
   document.dispatchEvent(
     new CustomEvent('intent.prefetch.' + action, {
       detail: { url: intent.url, generation: intent.generation, timeSavedMs },
@@ -51,66 +67,86 @@ function emit(action: string, intent: Intent, timeSavedMs?: number) {
   );
 }
 
-/** What a page sends with `fresh:prefetch` to read the page of a link before the click. */
-interface Request {
-  /** The answer waits for the click until this ends. */
-  readonly signal?: AbortSignal;
-  /** A copy of the answer that the click takes. Only a managed link has one. */
+/** What a page sends with `intent.prefetch.request` on a link, to read its page before the click. */
+interface PrefetchRequest {
+  /** The answer waits for a click until this ends. */
+  signal: AbortSignal;
+  /** A copy of the answer for the page. It is missing when a click would not read a partial. */
   response?: Promise<Response>;
 }
 
+interface Requested extends Omit<Intent, 'timer'> {
+  /** The hash is no part of a request. A link to another section reads the same answer. */
+  key: string;
+}
+
+const withoutHash = (url: string) => url.split('#')[0];
+
 /**
- * Keep the answers that a page asks for before the click. The page decides how long each one
- * counts as fresh, and a click takes it once.
+ * Keep the answers that a page asks for ahead of a click. The page decides how long each of them
+ * counts as fresh. One click takes one answer.
  */
-export function holdRequested(signal: AbortSignal): {
+export function requested(signal: AbortSignal, generation: () => number): {
   has: (url: string) => boolean;
   take: (url: string) => Promise<PartialLoad | undefined> | undefined;
   clear: () => void;
 } {
-  const held = new Map<string, Promise<PartialLoad | undefined>>();
-  document.addEventListener('fresh:prefetch', (event) => {
+  const held = new Map<string, Requested>();
+  function drop(entry: Requested) {
+    if (held.get(entry.key) !== entry) return;
+    held.delete(entry.key);
+    void entry.response.then((load) => load && emit('drained', entry));
+  }
+  function clear() {
+    for (const entry of held.values()) drop(entry);
+  }
+  document.addEventListener('intent.prefetch.request', (event) => {
+    const request = event instanceof CustomEvent ? event.detail as PrefetchRequest | null : null;
     const link = event.target;
-    const request = event instanceof CustomEvent ? event.detail as Request | null : null;
     if (
       !(link instanceof HTMLAnchorElement) || !(request?.signal instanceof AbortSignal) ||
-      !enabled(link) || link.hasAttribute('download') || link.target && link.target !== '_self' ||
-      !local(link.href)
+      request.signal.aborted || savesData()
     ) return;
-    const url = withoutHash(local(partialPath(link) || link.href)?.href);
-    if (!url || held.has(url)) return;
+    const url = managedUrl(link);
+    if (!url || held.has(withoutHash(url))) return;
     const load = fetchPartial(url, { signal });
     request.response = load.then(({ response }) => response.clone());
+    // The page may have no use for its copy any more.
     request.response.catch(() => undefined);
-    const answer = load.then(({ response, finish }) => {
-      // The network is done at the end of this copy, whether a click takes the answer or not.
-      void response.clone().arrayBuffer().catch(() => undefined).finally(finish);
-      return response.ok ? { response, finish } : undefined;
-    }, () => undefined);
-    held.set(url, answer);
-    request.signal.addEventListener('abort', () => {
-      if (held.get(url) === answer) held.delete(url);
-    }, { once: true, signal });
+    const entry: Requested = {
+      key: withoutHash(url),
+      url,
+      generation: generation(),
+      started: performance.now(),
+      response: load.then(async ({ response, finish }) => {
+        // A click that comes earlier waits here. The network is done when this copy is.
+        await response.clone().arrayBuffer().finally(finish);
+        return response.ok ? { response, finish } : undefined;
+      }).catch(() => undefined),
+    };
+    held.set(entry.key, entry);
+    request.signal.addEventListener('abort', () => drop(entry), { once: true, signal });
+    emit('started', entry);
   }, { signal });
-  signal.addEventListener('abort', () => held.clear(), { once: true });
+  signal.addEventListener('abort', clear, { once: true });
   return {
+    clear,
     has: (url) => held.has(withoutHash(url)),
     take(url) {
-      const answer = held.get(withoutHash(url));
-      held.delete(withoutHash(url));
-      return answer;
+      const entry = held.get(withoutHash(url));
+      if (!entry) return;
+      held.delete(entry.key);
+      emit('claimed', entry, performance.now() - entry.started);
+      return entry.response;
     },
-    clear: () => held.clear(),
   };
 }
-
-const withoutHash = (url = '') => url.split('#')[0];
 
 /** A pending response belongs to one direct click. Never clone or cache it. */
 export function prefetch(
   signal: AbortSignal,
   generation: () => number,
-  isHeld: (url: string) => boolean,
+  isRequested: (url: string) => boolean,
   claimWindowMs = 750,
 ): {
   claim: (url: string) => Promise<PartialLoad | undefined> | undefined;
@@ -141,24 +177,15 @@ export function prefetch(
       (event.button !== 0 || event.ctrlKey || event.altKey || event.shiftKey || event.metaKey)
     ) return;
     const link = event.target.closest<HTMLAnchorElement>('a[href][f-intent="prefetch"]');
-    if (
-      !link || !enabled(link) || link.hasAttribute('download') ||
-      link.target && link.target !== '_self' || !local(link.href) ||
-      (link.href.includes('#') || location.hash) &&
-        link.href.split('#')[0] === location.href.split('#')[0]
-    ) return;
-    const connection =
-      (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
-    if (connection?.saveData || matchMedia('(prefers-reduced-data: reduce)').matches) return;
-    const url = local(partialPath(link) || link.href);
-    if (!url || isHeld(url.href)) return;
-    if (pending?.url === url.href && pending.generation === generation()) return;
+    const url = link && managedUrl(link);
+    if (!url || savesData() || isRequested(url)) return;
+    if (pending?.url === url && pending.generation === generation()) return;
     clear();
     pending = {
-      url: url.href,
+      url,
       generation: generation(),
       started: performance.now(),
-      response: fetchPartial(url.href, { signal }).catch(() => undefined),
+      response: fetchPartial(url, { signal }).catch(() => undefined),
       timer: setTimeout(clear, claimWindowMs),
     };
     emit('started', pending);
