@@ -199,7 +199,21 @@
   transition: color .18s var(--curve);
 }
 
+/* A title that is a link stands on the line of the other titles, and a finger can still hit it. */
+.foot b a {
+  min-height: 0;
+  margin-block: -14px -8px;
+  padding-block: 14px 8px;
+  color: inherit;
+}
+
 @media (hover: hover) {
+  .foot b a:hover {
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 4px;
+  }
+
   .bar__nav a:hover,
   .toc a:hover,
   .foot a:hover {
@@ -258,7 +272,7 @@
     display: block;
     height: calc(100dvh - var(--bar-h));
     overflow-y: auto;
-    padding: 4px var(--m) 24px;
+    padding: 5px var(--m) 24px;
     background: var(--canvas);
     visibility: hidden;
     clip-path: inset(0 0 100% 0);
