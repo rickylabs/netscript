@@ -143,14 +143,20 @@ function AnyColor({ name, label, empty }: AnyColorProps): VNode {
   );
 }
 
-function MainColor(): VNode {
-  const result = own('primary') ? outcome() : undefined;
-  const changed = result?.parts[appScheme()].filter(({ adjusted }) => adjusted) ?? [];
-  const { errorWarning, suggestedErrors } = result ?? {};
+/** What the theme function changed for enough contrast, and a color that looks like an error. */
+function ColorNotes({ name }: { name: 'primary' | 'primary-dark' }): VNode | null {
+  const result = own(name) ? outcome() : undefined;
+  if (!result) return null;
+  const isDark = name === 'primary-dark';
+  const { parts, similarErrors, errorWarning, suggestedErrors } = result;
+  const changed = parts[isDark ? 'dark' : appScheme()].filter(({ adjusted }) => adjusted);
+  const useErrors = ({ currentTarget }: { currentTarget: HTMLElement }): void => {
+    // The button goes away, so the focus stays with the color.
+    currentTarget.closest('.row__in')!.querySelector<HTMLElement>('.any-color__text')!.focus();
+    pick('errors', suggestedErrors!);
+  };
   return (
     <>
-      <MainColors name='list-primary' all />
-      <AnyColor name='primary' label='Main color' />
       {changed.length > 0 && (
         <p class='note'>
           {changed.map(({ label, color }) => (
@@ -161,14 +167,10 @@ function MainColor(): VNode {
           ))} {changed.length > 1 ? 'have' : 'has'} the closest shade with enough contrast.
         </p>
       )}
-      {errorWarning && (
+      {errorWarning && (!isDark || similarErrors!.includes('dark')) && (
         <p class='note'>
           {errorWarning} {suggestedErrors && (
-            <button
-              type='button'
-              class='text'
-              onClick={() => pick('errors', suggestedErrors)}
-            >
+            <button type='button' class='text' onClick={useErrors}>
               Use {suggestedErrors} for errors
             </button>
           )}
@@ -364,14 +366,23 @@ function Control({ name, label }: { name: string; label: string }): VNode | null
   const colors = allColors[theme().id][scheme];
   switch (name) {
     case 'primary':
-      return <MainColor />;
+      return (
+        <>
+          <MainColors name='list-primary' all />
+          <AnyColor name={name} label={label} />
+          <ColorNotes name={name} />
+        </>
+      );
     case 'primary-dark':
       return (
-        <AnyColor
-          name='primary-dark'
-          label='Main color in dark'
-          empty={own('primary') ? 'Follows the main color' : 'Color of the theme'}
-        />
+        <>
+          <AnyColor
+            name={name}
+            label={label}
+            empty={own('primary') ? 'Follows the main color' : 'Color of the theme'}
+          />
+          <ColorNotes name={name} />
+        </>
       );
     case 'gray':
       return <Gray />;
