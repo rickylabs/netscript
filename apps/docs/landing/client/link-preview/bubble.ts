@@ -113,7 +113,7 @@ export class Bubble implements Look {
     this.#live = root.querySelector('circle')!;
   }
 
-  wait({ link, text, row, pointerX, goesOn, section }: View): void {
+  wait({ link, text, pointer, goesOn, section }: View): void {
     this.#forget();
     this.#text = text;
     this.#lines = linesOf(text);
@@ -122,7 +122,7 @@ export class Bubble implements Look {
     this.#live.toggleAttribute('data-on', true);
     const content = section && this.#fill(section);
     // In the same text the strand goes on to the next word.
-    this.#growFrom(row, pointerX, goesOn, content?.offsetHeight ?? USUAL_HEIGHT);
+    this.#growFrom(rowOf(link, pointer), pointer, goesOn, content?.offsetHeight ?? USUAL_HEIGHT);
     this.#phase = 'open';
     if (!section) this.#run();
   }
@@ -200,8 +200,8 @@ export class Bubble implements Look {
 
   /** Find the way of the strand from the word to the free side of its paragraph. */
   #growFrom(
-    { left, right, top, bottom }: View['row'],
-    from: number | undefined,
+    { left, right, top, bottom }: ReturnType<typeof rowOf>,
+    pointer: View['pointer'],
     goesOn: boolean,
     height: number,
   ): void {
@@ -237,7 +237,7 @@ export class Bubble implements Look {
       this.#turned = this.#carried = 0;
       this.#grown = Math.max(this.#grown, .01);
     } else {
-      const entry = clamp(from ?? x, left + LINE, right - LINE);
+      const entry = clamp(pointer ? pointer.clientX + scrollX : x, left + LINE, right - LINE);
       this.#lineLeft.set(entry);
       this.#lineRight.set(entry);
       this.#lineY.set(y);
@@ -458,6 +458,19 @@ export class Bubble implements Look {
     this.#live.setAttribute('cy', (this.side * this.#pointY.now).toFixed(2));
     this.#live.setAttribute('r', (4.5 * Math.min(1, this.#carried * 5)).toFixed(1));
   }
+}
+
+/** The line of the link with the pointer on it, in the coordinates of the page. */
+function rowOf(link: HTMLAnchorElement, at: View['pointer']) {
+  const rows = [...link.getClientRects()];
+  const { left, right, top, bottom } =
+    rows.find((row) => at && at.clientY >= row.top && at.clientY <= row.bottom) ?? rows[0];
+  return {
+    left: left + scrollX,
+    right: right + scrollX,
+    top: top + scrollY,
+    bottom: bottom + scrollY,
+  };
 }
 
 /** The place of the section, with room for the time beside it. */

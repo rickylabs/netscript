@@ -1409,6 +1409,30 @@ test('a link opens its section while the preview before it still closes', async 
   await expect(title).toHaveText(await headingOf(next));
 });
 
+test('of a link in two rows the row with the pointer gets the line', async ({ page }) => {
+  const link = (await openPages(page)).locator('p a').filter({ hasText: /^forms$/ });
+  const forms = (await link.elementHandle())!;
+  await forms.evaluate((it) => it.replaceChildren('fo', document.createElement('br'), 'rms'));
+  for (const row of [0, 1]) {
+    const [x, y, bottom] = await forms.evaluate((it, row) => {
+      it.scrollIntoView({ block: 'center', behavior: 'instant' });
+      const rows = [...it.getClientRects()].filter(({ width }) => width > 0);
+      const { left, top, width, height, bottom } = rows[row];
+      return [left + width / 2, top + height / 2, bottom];
+    }, row);
+    await page.mouse.move(x, y);
+    await expect(shownSection(page)).toBeVisible();
+    // The strand starts at the line and goes down from it.
+    const start = () =>
+      page.locator('.ns-link-preview__ink path').nth(1).evaluate((line) =>
+        line.getBoundingClientRect().top
+      );
+    await expect.poll(async () => Math.abs(await start() - bottom + 3)).toBeLessThan(2);
+    await page.mouse.move(2, 2);
+    await expect(shownSection(page)).toHaveCount(0);
+  }
+});
+
 test('a style that the server refused is asked for again', async ({ page }) => {
   const asked: string[] = [];
   await page.route('**/docs-ui/*.css', async (route) => {

@@ -52,9 +52,8 @@ export interface View {
   readonly link: HTMLAnchorElement;
   /** The text that the link stands in. */
   readonly text: Element;
-  /** The line of the link with the pointer on it, in the coordinates of the page. */
-  readonly row: Pick<DOMRect, 'left' | 'right' | 'top' | 'bottom'>;
-  readonly pointerX?: number;
+  /** Where the pointer came to the link. The keyboard has none. */
+  readonly pointer?: Pick<PointerEvent, 'clientX' | 'clientY'>;
   /** The preview was open for another link of the same text. */
   readonly goesOn: boolean;
   /** The section, when it is here already. */
@@ -254,14 +253,14 @@ class LinkPreview {
   }
 
   /** The request starts with the first contact. The preview waits until the pointer rests. */
-  #touch(link: HTMLAnchorElement, at?: PointerEvent): void {
+  #touch(link: HTMLAnchorElement, pointer?: PointerEvent): void {
     this.#stay();
     const answer = load(link);
     void answer.then(() => this.#release());
     if (this.#isOpen && link === this.#link) return;
     this.#next = link;
     this.#timer = setTimeout(
-      () => this.#show(link, answer, at),
+      () => this.#show(link, answer, pointer),
       this.#isOpen ? SWITCH_MS : REST_MS,
     );
   }
@@ -302,11 +301,11 @@ class LinkPreview {
   async #show(
     link: HTMLAnchorElement,
     answer: Promise<LoadedPage | undefined>,
-    at?: PointerEvent,
+    pointer?: PointerEvent,
   ): Promise<void> {
     this.#next = undefined;
-    const rows = [...link.getClientRects()];
-    if (rows.length === 0) return;
+    const place = link.getClientRects()[0];
+    if (!place) return;
     const known = pageOf(link);
     const section = known && this.#read(known, link);
     if (known && !section) return this.hide();
@@ -318,27 +317,13 @@ class LinkPreview {
     this.#link = link;
     this.#text = text;
     this.#described = link.getAttribute('aria-describedby');
-    this.#linkLeft = rows[0].left + scrollX;
-    this.#linkTop = rows[0].top + scrollY;
+    this.#linkLeft = place.left + scrollX;
+    this.#linkTop = place.top + scrollY;
     this.#root.hidden = false;
     copyLink(link, this.#box);
     this.#changes.observe(document.body, { childList: true, subtree: true });
 
-    const { left, right, top, bottom } =
-      rows.find((row) => at && at.clientY >= row.top && at.clientY <= row.bottom) ?? rows[0];
-    this.#look.wait({
-      link,
-      text,
-      row: {
-        left: left + scrollX,
-        right: right + scrollX,
-        top: top + scrollY,
-        bottom: bottom + scrollY,
-      },
-      pointerX: at?.pageX,
-      goesOn,
-      section,
-    });
+    this.#look.wait({ link, text, pointer, goesOn, section });
     if (section) return this.#open(section);
 
     const page = await answer;

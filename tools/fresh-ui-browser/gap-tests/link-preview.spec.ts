@@ -1099,6 +1099,16 @@ test('link-preview/its-text-starts-under-the-word', async ({ page }, info) => {
   const under = await placeOf(page, link);
   isAt(under.title, under.lines[0].left);
   expect(under.card.left).toBeLessThan(under.title - 8);
+  // Also when the page has scrolled to the side.
+  const scrollAside = (x: number) =>
+    page.evaluate((x) => {
+      document.querySelector<HTMLElement>('#last')!.style.width = '3000px';
+      scrollTo(x, 0);
+    }, x);
+  await scrollAside(20);
+  const aside = await placeOf(page, link);
+  isAt(aside.title, under.title - 20);
+  await scrollAside(0);
 
   // With less than 64 pixels of the text beside the card it covers all of the line.
   const pad = under.title - under.card.left;
@@ -1190,6 +1200,10 @@ test('link-preview/stays-inside-a-low-window', async ({ page }, info) => {
   expect(Math.min(left, top)).toBeGreaterThanOrEqual(8);
   expect(right).toBeLessThanOrEqual(312);
   expect(bottom).toBeLessThanOrEqual(192);
+  // A card that is higher than the window starts at its top.
+  await page.setViewportSize({ width: 320, height: 100 });
+  await link.evaluate((it) => scrollBy(0, it.getBoundingClientRect().top - 40));
+  isAt((await placeOf(page, link)).card.top, 9);
   // It covers the link, and its click does the same.
   await page.keyboard.press('Escape');
   await isClosed(page);
