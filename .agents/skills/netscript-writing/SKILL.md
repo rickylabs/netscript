@@ -56,7 +56,10 @@ the procedure for following them.
    failure behavior.
 2. List the facts in your notes, each with its file. For a feature page, collect an answer for each
    of the eight topics in chapter 12.
-3. Report a question that the source does not answer. Leave that claim out of the page.
+3. File a documented GitHub issue (or record an internal run note) for any bug, missing capability,
+   or question the source does not answer. Leave that claim out of the page; never add caveats, bug
+   disclaimers, provisional issue numbers, or "room for improvement" notes to public-facing text
+   (`R-COPY-PRODUCTION`).
 4. Write. One idea in a sentence, the named component as the subject, the condition and the number
    in the same sentence.
 5. Run `deno task docs:copy <file>`. It lists every finding in the file and ignores the baseline.
@@ -111,6 +114,9 @@ cannot see that PostgreSQL needs an option.
   missing limit, so compare the text with the source.
 - **Replacing a forbidden word with a synonym.** The sentence still has no fact. Name the behavior
   or delete the sentence.
+- **Documenting bugs or caveats in public pages.** Public surfaces must read as production-ready
+  software (`R-COPY-PRODUCTION`). Track defects, unfinished capabilities, and room for improvement
+  in GitHub issues or internal notes, never in user-facing copy.
 - **Adding an exception to pass.** An exception is for a quotation or a fixed name.
 - **Raising a number in the baseline.** A higher number is a defect in the change. Fix the text.
 
@@ -129,4 +135,7 @@ cannot see that PostgreSQL needs an option.
 - [ ] `deno task docs:copy <file>` reports nothing that this change added.
 - [ ] The headings alone describe the page.
 - [ ] No sentence would fit another framework unchanged.
-- [ ] Open questions are reported, not answered by a guess.
+- [ ] No bugs, caveats, internal issue numbers, or "room for improvement" notes appear in
+  public-facing text (`R-COPY-PRODUCTION`).
+- [ ] Open questions, bugs, and gaps are filed as GitHub issues or internal notes, never guessed or
+  published as caveats.

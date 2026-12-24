@@ -1,6 +1,7 @@
 /** Contracts: a request runs through the steps, and stops where the contract stops it. */
 import { FIRST_REQUEST, REQUESTS } from '../../data/contracts.ts';
 import { calm, narrow } from '../motion.ts';
+import { writeCode } from '../paint.ts';
 import { rail, type Station } from '../rail.ts';
 
 export function start(section: HTMLElement): void {
@@ -52,8 +53,8 @@ export function start(section: HTMLElement): void {
       status.textContent = `${request.status}`;
       code.textContent = request.code;
       text.textContent = request.text;
-      input.textContent = request.input;
-      answer.textContent = request.answer;
+      writeCode(input, request.input);
+      writeCode(answer, request.answer);
     }, wait);
   }
 

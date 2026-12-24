@@ -15,7 +15,7 @@ import {
 import { FIRST_SOURCE, presetCommand, SOURCES, TOKEN_TARGETS } from '../data/tokens.ts';
 import { drawRiver } from '../client/tokens/river.ts';
 import { pageUrl } from '../links.ts';
-import { ChapterHead, Command, CommandTable, Drawn, PartHead, Words } from '../parts.tsx';
+import { ChapterHead, Command, CommandTable, Docs, Drawn, PartHead, Words } from '../parts.tsx';
 
 const SIZE = 28;
 
@@ -104,10 +104,14 @@ export function Components(): JSX.Element {
     <section class='sec' id='components'>
       <div class='wrap'>
         <ChapterHead title='Components'>
-          You own all of it. <code>ui:add</code>{' '}
+          You own all of it.{' '}
+          <Docs to='/web-layer/how-to/customize-fresh-ui/#install-more-ui-from-the-registry'>
+            <code>ui:add</code>
+          </Docs>{' '}
           writes the source of a component into your project, and from then on it is your code, like
-          any other file you wrote. Change one value, and all {components}{' '}
-          components follow. Change one file, and only that component does.
+          any other file you wrote. Change one value, and all{' '}
+          <Docs to='/design-system/components/'>{components} components</Docs>{' '}
+          follow. Change one file, and only that component does.
         </ChapterHead>
         <div class='fig own' data-builder={builder}>
           <Words
@@ -185,9 +189,12 @@ function DesignTokens(): JSX.Element {
   return (
     <>
       <PartHead id='design-tokens' title='Design tokens'>
-        Every color, font, corner and shadow is a design token in the DTCG format, and Style
-        Dictionary builds them for light and dark. Each theme also brings a DESIGN.md with its rules
-        for your coding agent.
+        Every color, font, corner and shadow is a{' '}
+        <Docs to='/reference/fresh-ui/#token-build-tooling'>design token</Docs>{' '}
+        in the DTCG format, and Style Dictionary builds them for light and dark. Each theme also
+        brings a <Docs to='/design-system/create-your-own-theme/#design-template'>DESIGN.md</Docs>
+        {' '}
+        with its rules for your coding agent.
       </PartHead>
       <div class='fig river'>
         <p class='own__hint'>Press a source to see how its design gets into your project.</p>

@@ -1,17 +1,20 @@
 /** Changes of the database in every open page. */
 import type { JSX } from 'preact';
 import { LIVE_NEWS, MEMBERS } from '../data/live.ts';
-import { ChapterHead, CodeFacts, Kept } from '../parts.tsx';
+import { ChapterHead, CodeFacts, Docs, Kept } from '../parts.tsx';
 
 export function Live(): JSX.Element {
   return (
     <section class='band band--soft' id='live'>
       <div class='sec wrap'>
         <ChapterHead title='Live data'>
-          NetScript reads the <Kept>write-ahead</Kept>{' '}
-          log of PostgreSQL and sends each commit to your open pages, your cache and your handlers.
-          When one of them is down, your writes continue and the others wait. The log keeps the
-          commits in order until it is back, up to the limit you set.
+          NetScript reads the{' '}
+          <Docs to='/data-persistence/realtime-and-caching/#logical-wal-cdc-dbcdcport-and-durable-fan-out'>
+            <Kept>write-ahead</Kept> log
+          </Docs>{' '}
+          of PostgreSQL and sends each commit to your open pages, your cache and your handlers. When
+          one of them is down, your writes continue and the others wait. The log keeps the commits
+          in order until it is back, up to the limit you set.
         </ChapterHead>
         <div class='fig live'>
           <svg aria-hidden='true' />
@@ -53,8 +56,7 @@ export function Live(): JSX.Element {
             },
           ]}
         >
-          NetScript works with Prisma and Drizzle. Live data comes with the Drizzle adapter for
-          PostgreSQL.
+          Live data comes with the Drizzle adapter for PostgreSQL.
         </CodeFacts>
       </div>
     </section>

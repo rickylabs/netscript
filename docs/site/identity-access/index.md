@@ -7,12 +7,7 @@ templateEngine: [vento, md]
 
 # Identity & access
 
-Identity & Access covers sign-in, sessions and the `Principal` that services authorize against.
-Start here when you add authentication, choose a backend or trace how identity reaches a service.
-
-The `auth` plugin runs exactly one backend, selected by `NETSCRIPT_AUTH_BACKEND`. Every backend
-normalizes to the same `Principal`, and an operation a backend cannot perform fails with a typed
-error instead of falling back to an anonymous session.
+The `auth` plugin provides sign-in, sessions, and a normalized `Principal` for service authorization. `NETSCRIPT_AUTH_BACKEND` selects exactly one backend. Every backend maps to the same `Principal`; unsupported operations return typed errors instead of falling back to an anonymous session.
 
 {{ comp.cardsGrid({ columns: 3, cards: [
   { eyebrow: "Concept", title: "Authentication", body: "The auth plugin: one active backend, the `auth-api` surface, typed failures and the audit surface.", href: "/identity-access/auth/" },

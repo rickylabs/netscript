@@ -1,5 +1,5 @@
 /** Background jobs: a timeline that runs, a transaction, and four kinds of work. */
-import { COMMAND_REQUESTS, JOB_NEWS, WORK_KINDS } from '../../data/jobs.ts';
+import { COMMAND_REQUESTS, JOB_NEWS } from '../../data/jobs.ts';
 import { connectTabs, press } from '../controls.ts';
 import { type Attempt, type Job, JobSystem } from '../jobs/model.ts';
 import { Timeline } from '../jobs/timeline.ts';
@@ -20,10 +20,10 @@ export function start(section: HTMLElement): void {
   startTimeline(section.querySelector<HTMLElement>('.timeline')!);
   startCommand(section.querySelector<HTMLElement>('.command')!);
 
-  const text = section.querySelector('.words__text')!;
+  const texts = section.querySelectorAll<HTMLElement>('.kinds > .words__text');
   const figures = section.querySelectorAll<HTMLElement>('.kinds .facts');
   connectTabs(section.querySelector<HTMLElement>('.kinds [role=tablist]')!, (index) => {
-    text.textContent = WORK_KINDS[index].text;
+    for (const [other, text] of texts.entries()) text.hidden = other !== index;
     for (const [other, figure] of figures.entries()) figure.hidden = other !== index;
   });
 }

@@ -2,16 +2,17 @@
 import type { JSX } from 'preact';
 import { site } from '../../site.ts';
 import { TRANSPORTS } from '../data/client.ts';
-import { ChapterHead, Source, Words } from '../parts.tsx';
+import { ChapterHead, Docs, Source, Words } from '../parts.tsx';
 
 export function Client(): JSX.Element {
   const [first] = TRANSPORTS;
   return (
     <section class='sec wrap' id='client'>
       <ChapterHead title='Client'>
-        The best part of it? The same applies to the frontend. createServiceClient() brings you
-        everything you built in your backend, typed in your frontend, for free. Rename a field, and
-        the compiler shows you every line that still uses the old name.
+        The best part of it? The same applies to the frontend.{' '}
+        <Docs to='/services-sdk/sdk/#minimal-example'>createServiceClient()</Docs>{' '}
+        brings you everything you built in your backend, typed in your frontend, for free. Rename a
+        field, and the compiler shows you every line that still uses the old name.
       </ChapterHead>
       <div class='fig rename' data-errors={JSON.stringify(site.landing.renameErrors)}>
         <div class='rename__top'>

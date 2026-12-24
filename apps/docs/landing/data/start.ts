@@ -1,3 +1,7 @@
+/** The command that creates an app from a starter. */
+export const starterCommand = (starter: string): string =>
+  `deno run -A jsr:@netscript/cli init my-app --from ${starter}`;
+
 /** The finished apps that a new project can start from. */
 export interface Starter {
   /** The name in the command. */

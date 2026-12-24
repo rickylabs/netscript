@@ -7,12 +7,10 @@ order: 4
 
 # Layers, layout, and slots
 
-This page explains `withLayer(id, Component, config)` and `withLayout(slots => …)`. A layer is a
-named region of the page: it loads its own props and can carry its own fallback, freshness window
-and refresh route. `withLayout` places the regions. **Layers resolve concurrently** and **cannot see
-each other**, which is why [request-scoped resources](/web-layer/resources/) exist alongside them.
-
-It assumes you know the [builder chain](/web-layer/builders/).
+`withLayer(id, Component, config)` defines a named page region with its own props, fallback,
+freshness window and refresh route. `withLayout(slots => …)` places those regions. **Layers resolve
+concurrently** and **cannot read each other**. [Request-scoped resources](/web-layer/resources/)
+share values across them.
 
 ## Compared with bare Fresh
 
@@ -44,7 +42,7 @@ export default define.page<typeof handlers>(({ data }) => (
 ));
 ```
 
-This works, but the shape costs more as the page grows:
+A bare handler coordinates these regions through shared state:
 
 - **A region is not addressable.** A skeleton, a freshness window or a URL that re-renders only one
   box each need an identity the region does not have. `routes/_layout.tsx` does not help: a Fresh
@@ -69,7 +67,7 @@ const layers = await Promise.all(
 );
 ```
 
-Four properties follow from it:
+The runtime has these observable properties:
 
 1. **Layers run concurrently.** Resources are a sequential `for…of`; layers are a `Promise.all`.
    Loaders taking 40 ms and 10 ms interleave, so a page's layer cost is its slowest region, not the
@@ -97,7 +95,7 @@ object: <code>.withLayer('banner', Banner, { loader: () => ({}) })</code> render
 fallback rather than the component.
 {{ /comp }}
 
-## Two ways to configure a layer
+## Layer loader shorthand and config object {#two-ways-to-configure-a-layer}
 
 The third argument is either the loader itself or a config object holding it. `resolveLayerConfig`
 normalises the shorthand (`typeof layerConfig === 'function' ? { loader: layerConfig } : …`), so
@@ -141,7 +139,7 @@ documents what the runtime builds from them, and
 [Deferred and streaming UI](/web-layer/defer-streaming-ui/) documents the freshness behaviour they
 select.
 
-Two `delivery` behaviours to know:
+The `delivery` field has these behaviours:
 
 - **`delivery: 'stream'` only streams on a `withStreaming()` page for non-partial `GET` requests.**
   The condition is `config.streaming && !ctx.isPartial && descriptor.config.delivery === 'stream'`.
@@ -168,7 +166,7 @@ freshness stamp:
 })
 ```
 
-That is why `getCachedEntry()` and `withLayer` fit together without an adapter. See
+`getCachedEntry()` supplies the cache-entry shape that `withLayer` unwraps. See
 [the query bridge](/web-layer/query-bridge/#the-loader-half-a-read-not-a-fetch) for what that call
 does and does not do.
 

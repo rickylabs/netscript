@@ -7,15 +7,7 @@ templateEngine: [vento, md]
 
 # Orchestration & runtime
 
-This section covers how a NetScript workspace runs as one system: the CLI scaffold, the Aspire
-AppHost and its resource graph, generated plugin registries, runtime configuration, deployment and
-process lifecycle.
-
-A NetScript app runs as several processes: services, plugin APIs, background processors, a database
-and a cache. `netscript init` scaffolds the workspace, plugin contributions become Aspire resources
-through generated registries, and one `aspire start` brings the whole graph up with its wiring
-resolved. Every resource in the Aspire dashboard at the URL Aspire prints comes from your declared services and
-plugin contributions, not from a hand-edited process list.
+A NetScript workspace runs services, plugin APIs, background processors, databases, and caches as separate processes. `netscript init` scaffolds the workspace, generated registries turn plugin contributions into Aspire resources, and `aspire start` starts the graph with its wiring resolved. The Aspire dashboard at the URL Aspire prints reads the declared services and plugin contributions, not a hand-edited process list.
 
 {{ comp.cardsGrid({ columns: 3, cards: [
   { eyebrow: "Understand", title: "Aspire resource graph", body: "How the AppHost materializes services, plugins, stores and the dashboard.", href: "/explanation/aspire/", icon: "O" },
@@ -31,4 +23,4 @@ plugin contributions, not from a hand-edited process list.
 
 ## Next steps
 
-New to the workspace model? Start with [CLI & scaffold](/orchestration-runtime/cli-scaffold/).
+Start with [CLI & scaffold](/orchestration-runtime/cli-scaffold/) to create and extend a workspace.

@@ -1,8 +1,12 @@
 // deno-fmt-ignore-file The line breaks of the region belong to the page.
 import { accessMeta, baseContract, routeMeta } from '@netscript/contracts';
+import { defineDbSpace } from '@netscript/database-drizzle';
+import { defineAppDatabase, fromAspire, postgres } from '@netscript/database-drizzle-postgres';
 import { workersContract } from '@netscript/plugin-workers-core/contracts/v1';
 import { createServiceClient } from '@netscript/sdk/client';
 import { implement } from '@orpc/server';
+import { eq } from 'drizzle-orm';
+import { pgTable, text, uuid } from 'drizzle-orm/pg-core';
 import { z } from 'zod';
 
 const Name = z.object({ name: z.string() });
@@ -18,30 +22,41 @@ const contract = {
   },
 };
 const v1 = implement(contract);
-declare const db: {
-  member: { findUnique(query: { where: { email: string } }): Promise<{ name: string } | null> };
-  invitation: {
-    create(query: { data: { email: string } }): Promise<{ id: string; email: string }>;
-  };
-};
+const members = pgTable('members', {
+  id: uuid().primaryKey(),
+  name: text().notNull(),
+  email: text().notNull(),
+});
+const invitations = pgTable('invitations', {
+  id: uuid().defaultRandom().primaryKey(),
+  email: text().notNull(),
+});
+const database = defineAppDatabase({
+  target: postgres({ connection: fromAspire('main') }),
+  space: defineDbSpace('app', { schema: { members, invitations } }),
+});
+const { spaces: { app } } = await database.connect();
 const jobs = createServiceClient({
   contract: workersContract,
   serviceName: 'workers-api',
   routerName: 'workers',
 });
 
-export const members = {
+export const router = {
 // #region sample
 invite: v1.members.invite.handler(async ({ input, errors }) => {
   const { email } = input;
-  const member = await db.member.findUnique({
-    where: { email },
-  });
+  const [member] = await app.execute((db) =>
+    db.select().from(members)
+      .where(eq(members.email, email))
+  );
   if (member) { //@fold
     const { name } = member;
     throw errors.ALREADY_MEMBER({ data: { name } }); //@a409
   }
-  const invitation = await db.invitation.create({ data: { email } });
+  const [invitation] = await app.execute((db) =>
+    db.insert(invitations).values({ email }).returning()
+  );
   await jobs.triggerJob({
     id: 'send-invitation',
     payload: invitation,

@@ -29,10 +29,13 @@
   --err-soft: #fbe9ec;
   --fail: #b9213c;
   --kw: #7c40ad;
-  --ty: #085c9a;
+  --fn: #0d56b3;
+  --pr: #9c2d4a;
+  --ty: #026675;
+  --tg: #b43214;
   --st: #086246;
   --nu: #845206;
-  --co: #6a6f76;
+  --co: #575c63;
   --pu: #494e59;
   --bar: #ccd0cf;
   --slab-l: var(--ink);
@@ -72,11 +75,14 @@
   --err-soft: #3a1b22;
   --fail: #c62a4a;
   --kw: #cfacff;
-  --ty: #9cc5ff;
+  --fn: #7cc4fa;
+  --pr: #f6a2b8;
+  --ty: #64dce6;
+  --tg: #ff967d;
   --st: #87d7b9;
   --nu: #f8c68e;
-  --co: #8d95a0;
-  --pu: #c4cad3;
+  --co: #b5bdc8;
+  --pu: #b5beca;
   --bar: #434a52;
   --slab-l: #6b727b;
   --slab-b: #464c54;
@@ -117,12 +123,15 @@
   --faint: #6d7378;
   --deep: #c8cbc7;
   --sig: #d93a0c;
-  --kw: #6b3399;
-  --ty: #074f86;
-  --st: #05553c;
-  --nu: #6f4404;
+  --kw: #6c2e9b;
+  --fn: #024aa0;
+  --pr: #912241;
+  --ty: #045663;
+  --tg: #971f00;
+  --st: #02593f;
+  --nu: #704400;
+  --co: #494e54;
   --pu: #3f434c;
-  --co: #4f545b;
   --err: #a5162f;
   --fail: #a5162f;
   --ok: #00523f;
@@ -145,6 +154,7 @@
   --subtle: #53585f;
   --faint: #7b8187;
   --control: #7b7f85;
+  --tg: #ae2c0c;
 }
 
 [data-scheme='dark'] .band--soft {
@@ -162,6 +172,7 @@
   --subtle: #a2a9b3;
   --faint: #8a929c;
   --control: #7c838d;
+  --tg: #ff967d;
 }
 
 :root {

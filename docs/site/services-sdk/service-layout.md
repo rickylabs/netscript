@@ -7,16 +7,16 @@ order: 3
 
 # Service layout
 
-This page describes the folders inside a generated service, the dependency direction between them,
-when to split a module, and how to move an existing service to this layout. The rule throughout:
-keep routers thin and put service logic behind repository ports.
+Generated services keep routers thin and place service logic behind repository ports. Domain policy
+stays pure, application use-cases depend on ports, and adapters implement those ports. The collapse
+decision table shows when to split a module; the migration steps preserve the public contract.
 
 ## Generated single-entity layout
 
-The CLI emits one application file per entity and keeps its repository interface in that file. This
-is the **collapsed** shape: operations share one application module, and the port does not yet need
-its own directory. Pure policy and technology adapters stay explicit. For a database service named
-`users` with model `User`, the tree is:
+The CLI emits one application file per entity and keeps its repository interface in that file. In
+this **collapsed** shape, operations share one application module and the port needs no separate
+directory. Pure policy and technology adapters stay explicit. For a database service named `users`
+with model `User`, the tree is:
 
 ```tree
 services/users/
@@ -51,10 +51,10 @@ inside either generated service; its test module needs no running database.
 | `src/auth/`        | Service-local authenticator and authorizer composition.                                                |
 | `tests/`           | Cross-module suites; single-module tests may be colocated as `*_test.ts`.                              |
 
-A router depends on the application, and the application depends on domain policy and ports. An
-adapter implements a port and imports its types. `main.ts` selects the concrete repository once,
-passes it to `createRouter(repository)`, and starts `defineService`. The repository port is
-type-only in the collapsed application module, so adapter imports do not reverse that dependency.
+A router depends on the application; the application depends on domain policy and ports. An adapter
+implements a port and imports its types. `main.ts` selects the concrete repository once, passes it to
+`createRouter(repository)` and starts `defineService`. The collapsed application module holds the
+port as a type-only interface, so adapter imports do not reverse the dependency.
 
 ## Collapse decision table
 
@@ -70,8 +70,8 @@ type-only in the collapsed application module, so adapter imports do not reverse
 
 The generator currently emits the single-entity shape. Expanded multi-entity generation and
 `service add-handler` use-case generation are tracked in
-[#2113](https://github.com/rickylabs/netscript/issues/2113) for 0.0.9. Today, place a new operation's
-logic in the application module and bind it from the router manually.
+[#2113](https://github.com/rickylabs/netscript/issues/2113). Place a new operation's logic in the
+application module and bind it from the router manually.
 
 ## Migrate an existing service
 
@@ -85,9 +85,9 @@ logic in the application module and bind it from the router manually.
 5. Add a policy or application test module before running the service's `deno task test`, then
    run its check, lint and formatting gates.
 6. To expand a collapsed service, move the interface to `src/ports/<entity>-repository.ts`, split
-   application operations or entities into cohesive modules, and update the type imports in both
-   application and adapters. Split domain modules only where policy warrants it. Keep routers thin
-   and leave the public contract unchanged.
+   application operations or entities into cohesive modules, and update type imports in applications
+   and adapters. Split domain modules only where policy warrants it. Keep routers thin and the public
+   contract unchanged.
 
 ## Next steps
 

@@ -13,7 +13,8 @@ export interface BrowserChecks {
   study: Study;
 }
 
-export async function browserChecks(url: string, dir: string): Promise<BrowserChecks> {
+/** Check a site in a browser. A check that fails runs again until it had this many `tries`. */
+export async function browserChecks(url: string, dir: string, tries = 1): Promise<BrowserChecks> {
   const output = resolve(dir, 'playwright');
   const report = resolve(dir, 'search.json');
   const env = {
@@ -32,7 +33,15 @@ export async function browserChecks(url: string, dir: string): Promise<BrowserCh
     });
     if (!(await proc.output()).success) throw new Error('Browser check failed ' + args.join(' '));
   }
-  await run(['docs-tests/search.mjs']);
+  for (let attempt = 1;; attempt++) {
+    try {
+      await run(['docs-tests/search.mjs']);
+      break;
+    } catch (error) {
+      if (attempt >= tries) throw error;
+      console.warn('Search check runs again', attempt + 1, 'of', tries);
+    }
+  }
   const study: Study = JSON.parse(await Deno.readTextFile(report));
   if (study.queries.length !== 42 || !study.deferred.length) {
     throw new Error('Incomplete search report');
@@ -43,6 +52,7 @@ export async function browserChecks(url: string, dir: string): Promise<BrowserCh
     '--config',
     'docs.playwright.config.ts',
     '--workers=2',
+    '--retries=' + (tries - 1),
     'landing.spec.ts',
     'documentation.spec.ts',
     'explorer.spec.ts',
@@ -55,10 +65,12 @@ export async function browserChecks(url: string, dir: string): Promise<BrowserCh
     for (const child of suite.suites ?? []) collect(child);
     for (const spec of suite.specs ?? []) {
       for (const test of spec.tests) {
-        if (test.status !== 'expected') {
+        const name = test.projectName + ' ' + spec.title;
+        if (test.status === 'flaky') console.warn('Passed after another try:', name);
+        else if (test.status !== 'expected') {
           throw new Error('Missing or failed browser check ' + spec.title);
         }
-        tests.push(test.projectName + ' ' + spec.title);
+        tests.push(name);
       }
     }
   }

@@ -8,10 +8,9 @@ next: { label: "5 · Live stream", href: "/tutorials/live-dashboard/05-live-stre
 
 # The page builder and the query island
 
-In this chapter you render the orders table with NetScript's `definePage` builder and its
-**layer / partial / island** triad, and hydrate a TanStack Query island so the table reads and
-mutates on the client. At the end the dashboard renders from cache and refetches in the background.
-This is the longest chapter in the track.
+Render the orders table with NetScript's `definePage` builder and its layer / partial / island triad,
+and hydrate a TanStack Query island so the table reads and mutates on the client. The dashboard renders
+from cache and refetches in the background. This is the longest chapter in the track.
 
 {{ comp.learningPath({ steps: [
   { label: "1 · Scaffold", href: "/tutorials/live-dashboard/01-scaffold/" },
@@ -58,7 +57,7 @@ Three terms carry this chapter:
 A `definePage` page places several layers in a layout, each fed by its own loader. The server renders
 every layer from cache, and the island layer then handles interactivity in the browser.
 
-## Step 1 — Declare the route contract
+## Step 1: Declare the route contract
 
 A NetScript route declares its own typed search params. `defineRouteContract` from
 `@netscript/fresh/route` builds the schema, and `paginationSearchSchema` and `fallback` give safe
@@ -91,7 +90,7 @@ throwing, so a hand-edited URL never returns a 500. Every NetScript route that p
 `limit` and `offset` through the same `paginationSearchSchema()` instead of reading `searchParams` by
 hand.
 
-## Step 2 — Define the page and cache-first resource pipeline
+## Step 2: Define the page and cache-first resource pipeline
 
 A request-scoped resource factory computes a value once per render for all layers that ask for it.
 The `list` table reads a cached entry from `ordersData`. The island uses a separate
@@ -149,7 +148,7 @@ time went to KV, the orders service or the render.
 `dehydratedQuery` prefetches orders on the server and serializes the cache into the initial HTML, so
 the island doesn't refetch on hydrate.
 
-## Step 3 — Add layers and partials
+## Step 3: Add layers and partials
 
 Now add the visual regions: the server-rendered table, the interactive query island, and a stats
 panel loaded asynchronously through a deferred partial. Then lay them out and call `build()`. The
@@ -251,7 +250,7 @@ doesn't stream responses, so <code>Deferred</code> acts as a Suspense-ready boun
 streaming the resolved block into the response.
 {{ /comp }}
 
-## Step 4 — Hydrate the QueryIsland client-side
+## Step 4: Hydrate the QueryIsland client-side
 
 Pass the prefetched state to `HydrationBoundary` inside `QueryIsland`. The boundary adds missing
 queries before the table renders. The island needs only the snapshot and the input that selects
@@ -326,7 +325,7 @@ The mutation clears two cache tiers in order:
 You need no API route of your own, and a reload between the two steps can't read around the entry
 just invalidated.
 
-## Step 5 — Render the Deferred stats layer
+## Step 5: Render the Deferred stats layer
 
 Render the asynchronously loaded stats with the `<Deferred>` component. It is a suspense boundary
 that wraps the promise and renders a fallback placeholder until it resolves:
@@ -391,7 +390,7 @@ first request warms the cache; reload once.
 
 ## What you built
 
-A `definePage` orders page that renders cache-first through layers, partials and an island, and a
-hydrated `QueryIsland` that reads with `useQuery` and mutates optimistically with `useMutation`, all
-keyed off the same contract-derived helpers. The table is live on the client. Next, the *server*
-pushes rows into an open page over a durable StreamDB.
+A `definePage` orders page renders cache-first through layers, partials and an island, and a
+hydrated `QueryIsland` reads with `useQuery` and mutates optimistically with `useMutation`, all
+keyed off the same contract-derived helpers. The table is live on the client. The next step pushes
+rows from the *server* into an open page over a durable StreamDB.

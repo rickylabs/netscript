@@ -671,6 +671,30 @@ test('a kind that is picked early is on the screen when the components arrive', 
   await expect(charts).toHaveAttribute('aria-pressed', 'true');
 });
 
+test('a file that the server refuses once is asked for again', async ({ page }) => {
+  const refused = new Set<string>();
+  await page.route('**/landing-files/*.json', async (route) => {
+    const address = route.request().url();
+    if (refused.has(address)) return await route.continue();
+    refused.add(address);
+    await route.fulfill({ status: 503 });
+  });
+  await page.goto('./#benchmarks');
+  for (const id of ['benchmarks', 'parts']) {
+    const chapter = page.locator(`#${id}`);
+    await chapter.scrollIntoViewIfNeeded();
+    await expect(chapter).toHaveAttribute('data-ready', { timeout: 10_000 });
+  }
+  expect(refused.size).toBeGreaterThan(1);
+  // Each file was refused once. The browser writes a line about it that does not name the file.
+  const answers = [...refused].map((address) => `503 ${address}`);
+  expect(errors.filter((error) => error.startsWith('503 ')).sort()).toEqual(answers.sort());
+  const others = errors.filter((error) =>
+    !answers.includes(error) && !/^Failed to load resource.*\b503\b/.test(error)
+  );
+  errors.splice(0, errors.length, ...others);
+});
+
 test('the page stays complete when the components do not load', async ({ page }) => {
   await page.route('**/landing-files/wall.js', (route) => route.abort());
   const components = await openChapter(page, 'components');
@@ -703,19 +727,49 @@ test('jobs, commands and the stream of changes answer to their buttons', async (
   await expect(command.locator('.command__writes')).toContainText(
     'nothing to write',
   );
-  await jobs.getByRole('tab', { name: 'Webhook' }).click();
-  await expect(jobs.getByRole('tabpanel')).toBeVisible();
 
   const live = await openChapter(page, 'live');
+  const colorOf = (code: Locator) => code.evaluate((element) => getComputedStyle(element).color);
+  const waiting = await colorOf(live.locator('.log li:not([data-done]) code').first());
   await live.getByRole('button', { name: 'Start the stream' }).click();
   await expect(live.locator('.live__controls p')).toHaveText(
     /Everyone has every commit/,
   );
+  // The code of a commit that everybody has steps back, with all of its parts. A phone has no parts.
+  const delivered = live.locator('.log li[data-done] code').first();
+  const quiet = await colorOf(delivered);
+  expect(quiet).not.toBe(waiting);
+  const parts = await delivered.locator('i').all();
+  expect(parts.length > 0).toBe(!isPhone(page));
+  for (const part of parts) expect(await colorOf(part)).toBe(quiet);
   await live.getByRole('button', { name: 'Stop the stream' }).click();
   await live.getByRole('button', { name: 'Change a row' }).click();
   await expect(live.locator('.live__controls p')).toHaveText(
     /stays in the log/,
   );
+});
+
+test('each kind of work and of sign-in has its text and its link', async ({ page }) => {
+  for (const id of ['jobs', 'sign-in']) {
+    const chapter = await openChapter(page, id);
+    const text = chapter.locator('.words__text').filter({ visible: true });
+    const tabs = chapter.getByRole('tab').filter({ visible: true });
+    const links: (string | null)[] = [];
+    await tabs.first().focus();
+    for (let index = 0; index < await tabs.count(); index++) {
+      if (index > 0) await page.keyboard.press('ArrowRight');
+      await expect(tabs.nth(index)).toHaveAttribute('aria-selected', 'true');
+      await expect(text).toHaveCount(1);
+      await expect(chapter.getByRole('tabpanel')).toBeVisible();
+      links.push(await text.getByRole('link').getAttribute('href'));
+      await page.keyboard.press('Tab');
+      await expect(text.getByRole('link')).toBeFocused();
+      await page.keyboard.press('Shift+Tab');
+      await expect(tabs.nth(index)).toBeFocused();
+    }
+    expect(links.length).toBeGreaterThan(2);
+    expect(new Set(links).size).toBe(links.length);
+  }
 });
 
 test('a tool call waits for an approval, and the finder searches the exports', async ({ page }) => {
@@ -810,6 +864,10 @@ test('the comparison answers for the picked feature and framework', async ({ pag
   } else await feature.getByRole('button', { name: /^Laravel,/ }).click();
   await expect(answers.locator('.matrix__question b')).toHaveText(name!);
   await expect(answers).toContainText('Laravel');
+  await expect(answers.getByRole('link', { name: 'Read the docs' })).toHaveAttribute(
+    'href',
+    (await feature.getAttribute('data-page'))!,
+  );
   await expect(answers.getByRole('link', { name: 'Source' })).toHaveAttribute(
     'href',
     /^https:/,
@@ -837,8 +895,8 @@ test('a starter and the desktop window answer to their buttons', async ({ page }
   await page.keyboard.press('ArrowRight');
   const second = start.getByRole('tab').nth(1);
   await expect(second).toHaveAttribute('aria-selected', 'true');
-  await expect(start.locator('[data-starter]')).toHaveText(
-    (await second.getAttribute('value'))!,
+  await expect(start.locator('.field code').first()).toContainText(
+    `--from ${await second.getAttribute('value')}`,
   );
 
   const desktop = await openChapter(page, 'desktop');

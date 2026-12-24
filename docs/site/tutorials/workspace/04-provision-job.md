@@ -8,10 +8,10 @@ next: { label: "5 · Route authz", href: "/tutorials/workspace/05-route-authz/" 
 
 # Provision with a background job
 
-In this chapter you move member provisioning off the request path. You add the **workers** plugin,
-write a `defineJobHandler` job that adds a member to the workspace database from chapter 3, and
-trigger it through the Workers API. The caller that starts provisioning gets an immediate answer
-while the membership write runs in the background.
+Move member provisioning off the request path. Add the `workers` plugin, write a `defineJobHandler`
+job that adds a member to the workspace database from chapter 3, and trigger it through the Workers
+API. The caller that starts provisioning gets an immediate answer while the membership write runs in
+the background.
 
 {{ comp.learningPath({ steps: [
   { label: "1 · Scaffold", href: "/tutorials/workspace/01-scaffold/" },
@@ -42,7 +42,7 @@ datasource is ready:
 netscript db status --db workspace   # the workspace datasource from chapter 3
 ```
 
-## Step 1 — Add the workers plugin
+## Step 1: Add the workers plugin
 
 Add the workers plugin with its sample jobs, so you have a working reference to read:
 
@@ -55,7 +55,7 @@ The installer registers the plugin and its service and background resources. The
 configuration points job discovery at `workers/jobs/`; author jobs there. The installed plugin's
 implementation stays under `plugins/workers/`.
 
-## Step 2 — Read the job-authoring API
+## Step 2: Read the job-authoring API
 
 A job is a function wrapped by `defineJobHandler`, given a stable `id`, and exported as the module
 default. The handler receives a `ctx`, does the work, and returns a result built with
@@ -83,7 +83,7 @@ events, <code>trace.withChildSpan</code> records timed child work, and <code>pro
 records progress and forwards it to the workers runtime. <code>log.*</code> stays console-backed.
 {{ /comp }}
 
-## Step 3 — Scaffold the provision-member job
+## Step 3: Scaffold the provision-member job
 
 Generate the job module with the workers CLI rather than writing it by hand. The CLI's `add-job`
 verb is written as `add job` on the command line.
@@ -140,7 +140,7 @@ another NetScript runtime, such as a trigger or a scheduled job, you enqueue wor
 <a href="/background-processing/workers/">background jobs guide</a> cover that path.
 {{ /comp }}
 
-## Step 4 — Confirm the generated registry
+## Step 4: Confirm the generated registry
 
 The Workers API addresses jobs by `id`, and the scaffold command refreshed the generated registry
 before it returned. `provision-member` is already discoverable; don't run a second generation step.
@@ -148,7 +148,7 @@ before it returned. `provision-member` is already discoverable; don't run a seco
 If `aspire start` was already up when you generated the registry, restart it (or let it hot-reload)
 so the Workers API and its background processor pick up the new job.
 
-## Step 5 — Trigger the job
+## Step 5: Trigger the job
 
 The installer picked the Workers API host port, so copy the `workers-api` endpoint from the
 [dashboard](/explanation/aspire/) resource list. Check the service is healthy and the job is
@@ -208,6 +208,6 @@ Aspire resource. Run <code>aspire start</code> from <code>aspire/</code> and ret
 
 ## What you built
 
-A `provision-member` background job that writes a workspace membership off the request path,
-triggered through the Workers API and visible in the Aspire dashboard. The `workspace` service itself
-still answers anyone who asks. Next, you make its routes fail closed.
+A `provision-member` background job writes a workspace membership off the request path, is triggered
+through the Workers API and is visible in the Aspire dashboard. The `workspace` service itself still
+answers anyone who asks. The next step makes the `workspace` routes fail closed.

@@ -3,6 +3,7 @@
  * it got. The stream has a second arm, to the open page.
  */
 import { calm, clamp, narrow, svg } from '../motion.ts';
+import { writeCode } from '../paint.ts';
 import { type Body, bridge, curve, disc, type Line, outline, root } from '../shapes.ts';
 import { type ChangeLog, type Entry, isDelivered, RECEIVERS } from './model.ts';
 import { Spring } from './spring.ts';
@@ -181,7 +182,10 @@ export class LogPicture {
         this.#addNode(entry.id, before && this.#nodes.size > 1 ? before.y.value : goal);
       const text = isBrief ? entry.brief : entry.sql;
       const code = node.item.firstElementChild!;
-      if (code.textContent !== text) code.textContent = text;
+      if (code.textContent !== text) {
+        if (text === entry.sql && entry.id !== 'more') writeCode(code, text);
+        else code.textContent = text;
+      }
       node.item.toggleAttribute('data-done', isDelivered(entry));
       Object.assign(node, { goal, size: commitR, isLeaving: false });
     }

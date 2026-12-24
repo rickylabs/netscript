@@ -17,8 +17,9 @@ import {
 import { FIRST_SOURCE, presetCommand, SOURCES, TOKEN_TARGETS } from '../../data/tokens.ts';
 import { choiceMark, underWords } from '../choice-mark.ts';
 import { press } from '../controls.ts';
-import { addressOf, readText } from '../files.ts';
+import { addressOf, readText, twice } from '../files.ts';
 import { calm, player, whenNear, whenSeen } from '../motion.ts';
+import { writeCommand } from '../paint.ts';
 import { sheetSettled } from '../reveal.ts';
 import { RiverDrawing } from '../tokens/drawing.ts';
 import type { DrawWall } from '../wall/mount.tsx';
@@ -166,7 +167,7 @@ function connectValues(
     const sheet = new CSSStyleSheet();
     const [text, module] = await Promise.all([
       readText('wall.css'),
-      import(/* @vite-ignore */ addressOf('wall.js')) as Promise<{ draw: DrawWall }>,
+      twice(() => import(/* @vite-ignore */ addressOf('wall.js')) as Promise<{ draw: DrawWall }>),
     ]);
     FONTS.forEach(loadFont);
     sheet.replaceSync(text);
@@ -190,33 +191,6 @@ function connectValues(
 function isWhole(element: Element): boolean {
   const { left, right, top, bottom } = element.getBoundingClientRect();
   return left >= 0 && right <= innerWidth && top >= 0 && bottom <= innerHeight;
-}
-
-/** The options of a command and the values of a theme stay in one piece at the end of a line. */
-function writeCommand(field: HTMLElement, command: string): void {
-  const whole = (text: string) => {
-    const piece = document.createElement('span');
-    piece.className = 'flag';
-    piece.textContent = text;
-    return piece;
-  };
-  const [name, ...options] = command.split(/ (?=--)/);
-  const [start, file] = name.split(/(?=\{)/);
-  field.replaceChildren(
-    start,
-    ...(file ? [document.createElement('wbr'), whole(file)] : []),
-    ...options.flatMap((option) => {
-      const [, flag, code] = /^(--preset )(ns\d_.+)$/.exec(option) ?? [];
-      if (code) {
-        const values = code.split(/(?<=\.)/).flatMap((value) => [
-          document.createElement('wbr'),
-          whole(value),
-        ]);
-        return [` ${flag}`, ...values];
-      }
-      return option.length > 34 ? [` ${option}`] : [' ', whole(option)];
-    }),
-  );
 }
 
 /** The figure of the design tokens. Returns how to show the theme that the reader has now. */

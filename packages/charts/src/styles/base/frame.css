@@ -31,7 +31,7 @@
   }
   [data-part='title'] {
     font-size: var(--plot-title);
-    font-weight: 600;
+    font-weight: var(--plot-strong);
     text-wrap: balance;
   }
   [data-part='description'] {
@@ -49,13 +49,13 @@
   [data-part='value'] {
     color: var(--plot-ink);
     font-size: var(--plot-figure);
-    font-weight: 600;
+    font-weight: var(--plot-strong);
     letter-spacing: -0.02em;
     line-height: 1.3;
   }
   [data-part='change'] {
     color: var(--plot-ink);
-    font-weight: 600;
+    font-weight: var(--plot-strong);
   }
   [data-part='footer'] {
     margin-block-start: var(--plot-gap);

@@ -2,7 +2,7 @@
 import type { JSX } from 'preact';
 import { CALLERS, PRINCIPAL, PROVIDERS, SIGN_IN_KINDS } from '../data/sign-in.ts';
 import { pageUrl } from '../links.ts';
-import { ChapterHead, Code, tabId, Tabs, Words } from '../parts.tsx';
+import { ChapterHead, ChoiceTexts, Code, Docs, tabId, Tabs, Words } from '../parts.tsx';
 
 export function SignIn(): JSX.Element {
   const [first] = SIGN_IN_KINDS;
@@ -11,11 +11,12 @@ export function SignIn(): JSX.Element {
     <section class='sec wrap' id='sign-in'>
       <ChapterHead title='Authentication'>
         Pick the sign-in your company already uses. Your services, pages, live data and agents all
-        get the same principal.
+        get the same{' '}
+        <Docs to='/identity-access/auth/#how-auth-integrates-with-services'>principal</Docs>.
       </ChapterHead>
       <div class='fig access'>
         <Tabs label='Backend' panel={panel} choices={SIGN_IN_KINDS} />
-        <p class='words__text'>{first.text}</p>
+        <ChoiceTexts choices={SIGN_IN_KINDS} />
         <div
           class='access__panel'
           id={panel}

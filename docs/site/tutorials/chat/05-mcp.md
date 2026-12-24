@@ -8,11 +8,10 @@ next: { label: "6 · Live streaming", href: "/tutorials/chat/06-live-streaming/"
 
 # MCP tools & widgets
 
-This chapter connects the chat to a remote **Model Context Protocol** server, such as a
-docs-search server, an ops server or a vendor's tool endpoint. You call one of its tools from the
-same `authorize`-gated turn with the `@netscript/ai/mcp` client stack, and render the `ui://`
-**widget** an MCP tool result can carry: sandboxed and themed, never as raw HTML in your island
-tree.
+Connect the chat to a remote Model Context Protocol server through the `@netscript/ai/mcp` client
+stack. Examples include docs-search, ops and vendor endpoints. Call one tool inside the same
+`authorize`-gated turn and render each returned `ui://` widget in a sandboxed, themed frame; never
+insert raw HTML into the island tree.
 
 {{ comp.learningPath({ steps: [
   { label: "1 · Scaffold", href: "/tutorials/chat/01-scaffold/" },
@@ -60,7 +59,7 @@ Three seams do the work:
 NetScript's MCP surface is <strong>client-side</strong>: your app <em>consumes</em> external MCP servers as tools. NetScript does not scaffold an MCP server, and this chapter points your chat <em>at</em> a server rather than making your app one. <a href="/ai/mcp/">The MCP guide</a> covers the full client stack.
 {{ /comp }}
 
-## Step 1 — Declare the server pool
+## Step 1: Declare the server pool
 
 `createMcpTransportPool` turns server declarations into a connected tool surface. The configs are
 **serializable data** (kind, id, URL, auth), so they can live in configuration. Auth is injected
@@ -88,7 +87,7 @@ The Streamable-HTTP transport is built for long-lived sessions. It reconnects wi
 `reconnecting` is a first-class `McpConnectionState`, not an error. Add a second server to the
 `servers` array and the pool keeps each server's tools namespaced.
 
-## Step 2 — Bridge a pooled tool into the chat turn
+## Step 2: Bridge a pooled tool into the chat turn
 
 The route's model call runs on `@tanstack/ai` (chapter 2), so give the model a tool like the one in
 chapter 4, with a handler that **routes through the pool**. `callTool` sends the prefixed tool name
@@ -123,7 +122,7 @@ result and `ui://` references are persisted as a transport `tool` part in the du
 The engine-native path is <code>registerMcpTools(registry, pool)</code>, which surfaces remote tools in the engine's tool registry for its <a href="/ai/engine/">agent loop</a> to dispatch; <code>.stop()</code> reverses the registration. This track bridges through a <code>@tanstack/ai</code> tool instead, because the durable session plane persists and replays TanStack chunk streams (see chapter 2). Both paths use the same pool and servers; choose the one that matches your model-call layer.
 {{ /comp }}
 
-## Step 3 — Mount the sandbox route
+## Step 3: Mount the sandbox route
 
 An MCP tool result can embed `ui://` resources: **UI authored by the server, not by you**. They
 reach the page only through two guardrails, the sandbox route and the widget island.
@@ -149,7 +148,7 @@ export const handler = {
 };
 ```
 
-## Step 4 — Render the widget
+## Step 4: Render the widget
 
 The `ai` collection you copied in chapter 3 includes the `McpUiWidget` island. Hand it a `ui://`
 resource from the tool part's output, and it renders the widget in a sanitized, `no-referrer`
@@ -200,7 +199,7 @@ Check the pool first: <code>connect()</code> returns the discovered tool descrip
 
 ## What you built
 
-A declared MCP server pool, a bridged tool the model calls like any other, and server-authored
-`ui://` widgets rendered through the sandbox route and the copied `McpUiWidget` island: durable in
-the transcript, isolated on the page. Next, you make the transcript live, folding the model's
-chunks into the UI as they arrive instead of after each turn settles.
+A declared MCP server pool contains a bridged tool the model calls like any other, and
+server-authored `ui://` widgets render through the sandbox route and the copied `McpUiWidget`
+island: durable in the transcript, isolated on the page. The next step makes the transcript live,
+folding the model's chunks into the UI as they arrive.
