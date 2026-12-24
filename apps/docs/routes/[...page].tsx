@@ -9,6 +9,10 @@ export default function DocsPage({ url }: { url: URL }): VNode {
     return (
       <section data-pagefind-body='' data-pagefind-filter='lane:Concepts'>
         <h1>System Explorer</h1>
+        <p class='docs-lead'>
+          What each NetScript package is built on, and what is built on it. Choose a package to see
+          its place.
+        </p>
         <SystemExplorer graph={site.graph} />
       </section>
     );

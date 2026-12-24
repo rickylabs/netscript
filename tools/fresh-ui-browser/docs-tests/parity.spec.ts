@@ -8,6 +8,8 @@ test.beforeEach(setPreviewSize);
 test('keyboard navigation, xref, theme, redirect and 200% zoom stay in the preview', async ({ page }) => {
   await page.goto('web-layer/builders/');
   const mobile = page.viewportSize()!.width === 390;
+  // On a phone the button stands in the menu.
+  if (mobile) await page.locator('.docs-mobile > details > summary').press('Enter');
   const theme = page.getByRole('button', { name: 'Switch between light and dark' });
   const before = await page.locator('html').getAttribute('data-scheme');
   await theme.press('Enter');
@@ -15,7 +17,6 @@ test('keyboard navigation, xref, theme, redirect and 200% zoom stay in the previ
     'data-scheme',
     before === 'light' ? 'dark' : 'light',
   );
-  if (mobile) await page.locator('.docs-mobile > details > summary').press('Enter');
   const path = 'web-layer/partials/';
   await page.locator('a[href="' + new URL(preview).pathname + path + '"]:visible').first().press(
     'Enter',
@@ -26,9 +27,9 @@ test('keyboard navigation, xref, theme, redirect and 200% zoom stay in the previ
   await expect(page).toHaveURL(preview + 'quickstart/');
   await page.goto('capabilities/sdk/');
   await expect(page).toHaveURL(preview + 'services-sdk/sdk/');
-  await page.evaluate(() => {
-    document.documentElement.style.zoom = '200%';
-  });
+  // A browser at 200% has half the width and height for its layout.
+  const { width, height } = page.viewportSize()!;
+  await page.setViewportSize({ width: width / 2, height: height / 2 });
   await expect(page.locator('article h1').first()).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });

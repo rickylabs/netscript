@@ -1,0 +1,527 @@
+/* The charts below the first figure. The page loads these rules together with the chart package,
+ * when the reader comes near. */
+.ns-plot[data-chart=axes] [data-part=readout] {
+  display: none;
+}
+:is([data-part=items] li, .load [data-path], .bump path, .bump i, [data-chart=scatter] [data-part=point], [data-form=ring] :is([data-part=part], [data-part=whole]), .axes i) {
+  cursor: pointer;
+}
+[data-part=items] li:hover {
+  background: var(--hover);
+}
+[data-part=dot],
+[data-part=was] {
+  position: absolute;
+  bottom: calc(var(--y) * 100%);
+  left: calc(var(--x) * 100%);
+  width: 8px;
+  height: 8px;
+  translate: -50% 50%;
+  background: var(--tone);
+}
+[data-part=along] span {
+  position: absolute;
+  left: calc(var(--x) * 100%);
+  translate: -50%;
+}
+.ns-plot [data-part=levels] {
+  left: min(32% + 10px, 165px);
+  right: 66px;
+  height: 26px;
+}
+.ns-plot [data-part=lane] > [data-part=middle] {
+  left: calc(var(--x) * 100%);
+  width: 2px;
+  background: var(--rival);
+}
+.ns-plot [data-part=rule] {
+  height: 1px;
+  overflow: visible;
+  border-top: 1px solid var(--subtle);
+  background: none;
+}
+
+/* The rank on each measure, and the steps of the latency. */
+.ns-plot [data-part=radar] {
+  width: min(60cqi, 318px);
+  margin: 64px auto;
+  background: none;
+  clip-path: none;
+}
+.ns-plot [data-part=radar] [data-part=corner] {
+  display: block;
+}
+[data-step="1"] {
+  opacity: .75;
+}
+[data-step="2"] {
+  opacity: .55;
+}
+[data-step="3"] {
+  opacity: .4;
+}
+:is([data-step="4"], [data-step="5"]) {
+  opacity: .25;
+}
+[data-part=lane] > [data-step="3"]::after {
+  content: '';
+  position: absolute;
+  inset: -4px 0 -4px auto;
+  border-right: 3px solid;
+}
+
+/* Parts of a whole. */
+[data-part=whole] {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1;
+  margin: 20px auto;
+}
+[data-form=waffle] [data-part=whole] {
+  max-width: 300px;
+  mask: repeating-linear-gradient(to right, #000 0 9%, #0000 9% 10%), repeating-linear-gradient(#000
+    0 9%, #0000 9% 10%);
+  mask-composite: intersect;
+}
+[data-form=waffle] [data-i] {
+  --tone: color-mix(in srgb, var(--rival) var(--t), var(--rest));
+  --t: 0%;
+}
+[data-form=waffle] [data-i="1"] {
+  --t: 30%;
+}
+[data-form=waffle] [data-i="2"] {
+  --t: 60%;
+}
+[data-form=waffle] [data-i="3"] {
+  --t: 100%;
+}
+[data-form=waffle] [data-i="4"] {
+  --tone: var(--sig);
+}
+[data-shape=cells] {
+  --cells: calc((var(--from) + var(--q)) / 2);
+  --x: calc(mod(var(--cells), 10) * 10%);
+  --y: calc(round(down, var(--cells), 10) * 1%);
+  position: absolute;
+  inset: 0;
+  z-index: calc(200 - var(--from));
+  background: var(--tone);
+  clip-path: polygon(0 0, 100% 0, 100% var(--y), var(--x) var(--y), var(--x) calc(var(--y) + 10%), 0
+    calc(var(--y) + 10%));
+}
+[data-part=items] li {
+  display: grid;
+  grid-template-columns: auto 1fr auto 54px;
+  gap: 6px;
+  align-items: center;
+  padding: 8px 0;
+}
+[data-part=items] em {
+  font-style: normal;
+  text-align: right;
+}
+[data-form=ring] [data-part=whole] {
+  width: min(90%, 265px);
+  height: auto;
+  margin: 26px auto;
+}
+[data-form=ring] [data-part=part] {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: conic-gradient(#0000 0 calc(var(--from) * 1turn), var(--tone) 0 calc((var(--from) +
+    var(--q)) * 1turn), #0000 0);
+  mask: radial-gradient(closest-side, #0000 74%, #000 75% 99%, #0000), repeating-conic-gradient(#000
+    0 3deg, #0000 3deg 5deg);
+  mask-composite: intersect;
+}
+[data-part=centre] {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  text-align: center;
+}
+[data-part=centre] strong {
+  font-size: 42px;
+}
+
+/* PostgreSQL, Redis and OpenTelemetry keep their colour in every chart. */
+[data-tone="4"],
+[data-form=ring] [data-tone="2"],
+[data-chart=rows]:not([data-form=steps]) :is([data-part=lane] > i, [data-part=key]):nth-child(2) {
+  --tone: var(--second);
+}
+[data-form=ring] [data-tone="3"],
+[data-chart=rows]:not([data-form=steps]) :is([data-part=lane] > i, [data-part=key]):nth-child(3) {
+  --tone: var(--third);
+}
+[data-form=ring] [data-tone="4"],
+[data-chart=rows]:not([data-form=steps]) :is([data-part=lane] > i, [data-part=key]):nth-child(4) {
+  --tone: var(--other);
+}
+
+/* The latency as the load rises, with the limit of each stack beside it. */
+.load .drawing {
+  display: grid;
+  grid-template-columns: 1fr 245px;
+  gap: 56px;
+}
+.load .ns-plot {
+  --plot-height: 370px;
+}
+.load [data-tone=quiet] path {
+  opacity: .42;
+  stroke-width: 1;
+}
+.load [data-path],
+.bump :is(path, i) {
+  pointer-events: stroke;
+}
+.load [data-part=series],
+.bump svg,
+.ns-plot [data-part=rule],
+[data-part=centre] {
+  pointer-events: none;
+}
+.load [data-part=rule]::after {
+  content: 'p99 limit, 100 ms';
+  padding: 1px 6px;
+  background: var(--rival);
+  color: var(--canvas);
+}
+.load [data-part=legend],
+.bump [data-part=rows],
+[data-chart=compare] em,
+[data-part=meter] > :not([data-part=reach]),
+[data-part=meter]::after {
+  display: none;
+}
+[data-form=line][data-chart=ranking] li {
+  position: relative;
+  grid-template-columns: 1fr auto;
+}
+[data-form=line] li [data-part=lane] {
+  position: absolute;
+  inset: auto 0 0;
+  grid-area: auto;
+  height: 2px;
+}
+[data-form=pair] [data-tone=quiet] {
+  --tone: var(--rival);
+}
+[data-chart=swarm] li {
+  min-height: 80px;
+}
+[data-chart=swarm] [data-part=lane] {
+  height: 64px;
+}
+[data-chart=compare] li {
+  min-height: 40px;
+  --tone: var(--faint);
+}
+[data-chart=compare] [data-part=lane] {
+  height: 2px;
+}
+[data-chart=compare] [data-part=lane] i:is([data-part=was], [data-part=dot]) {
+  inset: 50% auto auto calc(var(--x) * 100%);
+  translate: -50% -50%;
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--tone);
+  border-radius: 50%;
+}
+[data-chart=compare] [data-kind=line] i {
+  border: 2px solid var(--tone);
+  border-radius: 50%;
+  background: none;
+}
+[data-chart=compare] [data-part=lane] [data-part=was] {
+  background: var(--canvas);
+}
+[data-cut]::after {
+  content: '';
+  position: absolute;
+  inset: 0 12px 0 auto;
+  width: 6px;
+  background: var(--canvas);
+  transform: skewX(-18deg);
+}
+.heat {
+  border-collapse: separate;
+  border-spacing: 2px;
+}
+.heat th {
+  padding: 6px 0;
+  text-align: center;
+}
+.heat th:first-child {
+  width: 20%;
+  text-align: left;
+}
+.heat td {
+  border: 0;
+  padding: 10px 0;
+  background: color-mix(in srgb, var(--tone) var(--level), var(--well));
+  text-align: center;
+}
+.ns-plot [data-part=flow] {
+  height: 380px;
+}
+
+/* From one to four cores. */
+.bump {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 14px;
+}
+.bump [data-part=bump] {
+  display: block;
+}
+.bump [data-part=field] {
+  position: relative;
+  height: 416px;
+}
+.bump svg {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+}
+.bump [data-part=ends] {
+  display: flex;
+  justify-content: space-between;
+}
+.bump [data-part=ends]::after {
+  content: '2 vCPU';
+  order: 1;
+}
+.bump [data-part=ends] span + span {
+  order: 2;
+}
+.endnames {
+  display: grid;
+  height: 416px;
+  margin-top: 68px;
+}
+:is(.gains, .endnames, .web) button {
+  border: 0;
+  padding: 0;
+  background: none;
+  color: var(--muted);
+  text-align: left;
+  cursor: pointer;
+}
+:is(.gains, .endnames, .web) button:is(:hover, [data-tone="1"], [data-tone="3"]) {
+  color: var(--ink);
+}
+.gains {
+  display: grid;
+  margin-top: 20px;
+  grid-template-columns: repeat(auto-fit, minmax(116px, 1fr));
+  gap: 24px 20px;
+}
+.gains svg {
+  display: block;
+  width: 100%;
+  height: 76px;
+  margin: 8px 0;
+}
+.gains strong {
+  display: block;
+  color: var(--ink);
+  font-size: 18px;
+}
+
+/* Pages: a column, squares of one kilobyte, a line. */
+.web button {
+  position: relative;
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  width: 100%;
+  margin: 18px 0;
+}
+.web i {
+  position: absolute;
+  bottom: -7px;
+  left: 0;
+  width: var(--size);
+  height: 5px;
+  background: var(--tone);
+}
+.web0 {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
+.web .web0,
+.web0 button {
+  align-items: center;
+}
+.web0 button {
+  flex-direction: column;
+  justify-content: end;
+  gap: 4px;
+  height: 200px;
+  font-size: 14px;
+}
+.web0 span {
+  order: 1;
+}
+.web0 i {
+  position: static;
+  order: -1;
+  width: 100%;
+  height: calc(var(--size) * .72);
+}
+.web1 button {
+  display: grid;
+  grid-template-columns: 1fr auto;
+}
+.web1 .squares {
+  grid-area: 2 / 1 / auto / -1;
+  display: grid;
+  grid-template-columns: repeat(30, 1fr);
+  gap: 2px;
+  margin-top: 4px;
+}
+.web1 .squares i {
+  position: static;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+}
+[data-part=meter] {
+  position: relative;
+  width: min(100%, 260px);
+  margin: 34px auto;
+  aspect-ratio: 2;
+  overflow: hidden;
+}
+[data-part=meter] [data-part=reach] {
+  position: absolute;
+  inset: 0 0 -100%;
+  background: conic-gradient(from -90deg, var(--sig) calc(var(--q) / var(--goal) * 180deg),
+    var(--rest) 0);
+  mask: radial-gradient(closest-side, #0000 75%, #000 76% 99%, #0000), repeating-conic-gradient(#000
+    0 3deg, #0000 3deg 5deg);
+  mask-composite: intersect;
+}
+[data-part=meter]::before {
+  content: attr(aria-valuenow);
+  position: absolute;
+  inset: auto 0 0;
+  font-weight: 500;
+  font-size: 50px;
+  line-height: 1;
+  text-align: center;
+}
+.dial-label {
+  display: flex;
+  justify-content: space-between;
+  margin-top: -24px;
+  color: var(--subtle);
+}
+
+/* One app on five runtimes. */
+.axes {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+  height: 240px;
+  margin: 92px 66px 42px;
+}
+.axes svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.axes div {
+  position: relative;
+  border-left: var(--line);
+}
+.axes :is(span, strong) {
+  position: absolute;
+  top: -62px;
+  width: max-content;
+  translate: -50%;
+}
+.axes strong {
+  padding: 0 4px;
+  background: var(--canvas);
+  translate: -50% -150%;
+}
+.axes i {
+  position: absolute;
+  top: var(--value);
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  translate: -50% -50%;
+  background: var(--faint);
+}
+.axes [data-active] {
+  z-index: 1;
+  width: 11px;
+  height: 11px;
+  background: var(--sig);
+}
+[data-chart=axes] [data-part=axis-x] {
+  overflow: clip;
+}
+
+/* The features: built in, a package, own code. */
+@media (max-width: 1239px) {
+  [data-part=whole] {
+    max-width: 420px;
+  }
+}
+@media (max-width: 767px) {
+  .load .drawing {
+    grid-template-columns: 100%;
+    gap: 12px;
+  }
+  .axes svg {
+    display: none;
+  }
+  .heat :is(th, td) {
+    font-size: 13px;
+  }
+  .heat th {
+    overflow-wrap: anywhere;
+  }
+  .ns-plot [data-part=radar] {
+    width: 52cqi;
+    font-size: 12px;
+  }
+  .ns-plot [data-part=radar] p {
+    max-width: 72px;
+  }
+  [data-chart=swarm] [data-part=along] :nth-child(even) {
+    display: none;
+  }
+  .axes {
+    display: grid;
+    grid-template-columns: 100%;
+    gap: 22px;
+    height: auto;
+    margin: 24px 0;
+  }
+  .axes div {
+    display: flex;
+    justify-content: space-between;
+    border: 0;
+    border-bottom: var(--line);
+    padding-bottom: 10px;
+  }
+  .axes i {
+    top: 100%;
+    left: clamp(4px, var(--value), 100% - 4px);
+  }
+  .axes :is(span, strong) {
+    position: static;
+    translate: none;
+  }
+}

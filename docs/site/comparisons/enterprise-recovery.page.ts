@@ -73,6 +73,6 @@ These probes describe the deployments on that date. They cannot establish a repe
 }
 
 export default function page(): string {
-  return '<link rel="stylesheet" href="/assets/docs/pg18.css"><h1>' + title + '</h1>' +
-    recoveryStudy() + '<p><a href="/comparisons/benchmarks/">Back to benchmarks</a></p>';
+  return '<h1>' + title + '</h1>' + recoveryStudy() +
+    '<p><a href="/comparisons/benchmarks/">Back to benchmarks</a></p>';
 }

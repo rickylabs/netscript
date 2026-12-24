@@ -4,6 +4,7 @@ import {
   documentedItems,
   iconSamples,
   presetChoices,
+  registryItems,
   renderSvgNode,
   tokenResolver,
 } from './generate.ts';
@@ -24,6 +25,7 @@ import {
   writeThemeJson,
 } from '../../../packages/fresh-ui/theme.ts';
 import { readChoice, writeChoice } from './preset.ts';
+import { COMPONENT_GROUPS, groupComponents } from './component-groups.ts';
 import { builderPage, SETTING_GROUPS } from './builder-page.ts';
 import { referencePages } from './render.ts';
 import {
@@ -474,4 +476,14 @@ Deno.test('raw and gzip builder ceilings fail independently', async () => {
     Error,
     'gzip payload',
   );
+});
+
+Deno.test('every documented component stands in exactly one group of the index', async () => {
+  const names = documentedItems(await registryItems()).map(({ name }) => name).sort();
+  assertEquals(Object.values(COMPONENT_GROUPS).flat().sort(), names);
+  const groups = groupComponents([{ name: 'button' }, { name: 'brand-new' }]);
+  assertEquals(groups, [
+    { title: 'Actions', items: [{ name: 'button' }] },
+    { title: 'More', items: [{ name: 'brand-new' }] },
+  ]);
 });

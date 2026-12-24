@@ -1,4 +1,4 @@
-/** Keeps the light or dark scheme of the page, and runs the theme button of the header. */
+/** Keeps the light or dark scheme of the page, and runs the theme buttons. */
 
 /** The script in the head of the page reads the same key before the first paint. */
 const STORAGE_KEY = 'ns-theme';
@@ -43,9 +43,9 @@ async function show(
   await Promise.all(listeners.map((listener) => listener(dark)));
 }
 
-document.querySelector('[data-theme-button]')?.addEventListener('click', () => {
-  void chooseScheme(isDark() ? 'light' : 'dark');
-});
+for (const button of document.querySelectorAll('[data-theme-button]')) {
+  button.addEventListener('click', () => void chooseScheme(isDark() ? 'light' : 'dark'));
+}
 systemDark.addEventListener('change', () => void show());
 // Paper is always light.
 addEventListener('beforeprint', () => void show(false));

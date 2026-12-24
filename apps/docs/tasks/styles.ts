@@ -8,8 +8,6 @@ import { resolveDocsUrl } from '../../../tools/docs-site/url-resolver.ts';
 import { siteAddress } from './options.ts';
 import { join } from '@std/path';
 import { APP_ROOT } from './app.ts';
-import { buildPalette } from './palette.ts';
-import { usedRules } from './registry-rules.ts';
 
 const LANDING_SHEETS = [
   'tokens',
@@ -41,6 +39,7 @@ const LANDING_SHEETS = [
 ];
 
 const read = (name: string) => Deno.readTextFileSync(join(APP_ROOT, 'assets', name + '.css'));
+
 /** A sheet that the Lume build of the documentation uses as well. */
 const readShared = (name: string) =>
   Deno.readTextFileSync(join(APP_ROOT, '../../docs/site/styles', name + '.css'));
@@ -82,7 +81,55 @@ export async function writeLandingStyles(): Promise<string> {
   return file;
 }
 
-/** Keep interaction styles intact. Each route requests only the registry surfaces it uses. */
+/** The styles of the charts below the first figure of the benchmarks. */
+export function benchmarkCharts(): string {
+  return minifyCss(read('benchmark-charts'));
+}
+
+/** The names of the variables that `css` reads. */
+function readersOf(css: string): Set<string> {
+  return new Set(Array.from(css.matchAll(/var\(\s*(--[\w-]+)/g), (match) => match[1]));
+}
+
+/**
+ * The colours and sizes of the landing page, as far as `css` uses them. In the documentation
+ * `--line` is a whole border, as the code blocks expect, so the colour of a thin line is `--hair`
+ * here.
+ */
+export function buildPalette(css: string): string {
+  const tokens = minifyCss(Deno.readTextFileSync(join(APP_ROOT, 'landing/styles/tokens.css')))
+    .replace(/@media[^{]*\{(?:[^{}]*\{[^{}]*\})*\}/g, '')
+    .replace(/--line\b/g, '--hair');
+  // What the frame sets itself stays out, or a sheet that arrives later would undo it.
+  const frame = new Set(Array.from(read('docs').matchAll(/[{;\s](--[\w-]+)\s*:/g), (m) => m[1]));
+  const blocks = Array.from(tokens.matchAll(/([^{}]+)\{([^{}]+)\}/g), ([, selector, body]) => ({
+    selectors: selector.split(','),
+    values: body.split(';').map((line): [string, string] => {
+      const colon = line.indexOf(':');
+      return [line.slice(0, colon), line.slice(colon + 1)];
+    }),
+  }));
+  const parts = [':root', "[data-scheme='dark']"].map((selector) => ({
+    selector,
+    values: blocks.filter(({ selectors }) => selectors.includes(selector)).flatMap((b) => b.values),
+  }));
+  const used = readersOf(css);
+  // A colour can point to another colour.
+  for (let size = -1; size < used.size;) {
+    size = used.size;
+    for (const [name, value] of parts.flatMap(({ values }) => values)) {
+      if (used.has(name)) { for (const reader of readersOf(value)) used.add(reader); }
+    }
+  }
+  return parts.map(({ selector, values }) =>
+    `${selector}{${
+      values.filter(([name]) => used.has(name) && !frame.has(name)).map((pair) => pair.join(':'))
+        .join(';')
+    }}`
+  ).join('');
+}
+
+/** Each route has one sheet: the frame, its own parts and the roles of the registry that they use. */
 export async function writeStyles(pages: ManifestPage[]): Promise<Record<string, string>> {
   const result: Record<string, string> = {};
   const dir = join(APP_ROOT, 'static/docs-ui');
@@ -92,65 +139,64 @@ export async function writeStyles(pages: ManifestPage[]): Promise<Record<string,
     const file = 'docs-ui/' + name + '.css';
     if (output.has(file)) return file;
     output.add(file);
-    const readers = Array.from((css + external).matchAll(/var\(\s*(--ns-[\w-]+)/g), (m) => m[1]);
-    const registry = buildRegistryCss({
-      theme: parseThemeDocument(theme),
-      components,
-      readers: [...readers, '--ns-icon-stroke-width'],
-    });
-    const sheetOverrides = components.includes('sheet')
-      ? ':root dialog[data-scope=sheet][data-part=content]{background:var(--ns-card);border-color:var(--ctrl);border-radius:0;max-height:82dvh}:root dialog[data-scope=sheet][data-part=content]::before{display:none}dialog .ns-sheet__body{padding:0}'
+    // The frame sets the roles that it knows. The registry adds the others and the components.
+    const own = new Set(Array.from(css.matchAll(/(--ns-[\w-]+)\s*:/g), (match) => match[1]));
+    const readers = [...readersOf(css + external)]
+      .filter((name) => name.startsWith('--ns-') && !own.has(name));
+    const registry = components.length || readers.length
+      ? buildRegistryCss({ theme: parseThemeDocument(theme), components, readers })
       : '';
     await Deno.writeTextFile(
       join(APP_ROOT, 'static', file),
-      usedRules(minifyCss(registry)) + minifyCss(buildPalette(css) + css + sheetOverrides),
+      minifyCss(registry + buildPalette(css + external) + css),
     );
     return file;
   }
-  const common = resolveFonts(read('fonts')) + read('docs');
-  const manifestShell = read('manifest-shell');
-  await sheet('search', ['command-palette', 'dialog'], read('search'));
+  const frame = resolveFonts(read('fonts') + read('docs'));
+  await sheet('search', [], read('search'));
   await sheet('viewer', [], readShared('diagram') + readShared('figures') + read('viewer'));
-  result['/explore/'] = await sheet('explore', ['sheet'], common + read('explorer'));
+  await sheet('menus', [], read('lists') + read('menus'));
+  result['/explore/'] = await sheet('explore', [], frame + read('tools') + read('explorer'));
   result['/benchmarks/'] = await sheet(
     'benchmarks',
     [],
-    common + baseChart + ranking + read('benchmarks'),
+    frame + read('tools') + baseChart + ranking + read('benchmarks'),
+    read('benchmark-charts'),
   );
+  const shell = frame + read('sections');
+  const reader = shell + read('manifest-shell');
+  const article = reader + read('lists') + read('article');
+  const code = read('code');
   for (const { logicalUrl: path, articleHtml: html } of pages) {
     if (path === '/') result[path] = await writeLandingStyles();
     else if (path === '/create/') {
       // The theme builder brings its own styles, and needs only the fonts of the docs.
       const file = result[path] = 'docs-ui/fonts.css';
-      await Deno.writeTextFile(join(APP_ROOT, 'static', file), minifyCss(resolveFonts(read('fonts'))));
-    } else if (path === '/comparisons/benchmarks/') {
-      result[path] = await sheet(
-        'comparison',
-        ['sheet'],
-        common + manifestShell +
-          readShared('benchmarks'),
+      await Deno.writeTextFile(
+        join(APP_ROOT, 'static', file),
+        minifyCss(resolveFonts(read('fonts'))),
       );
+    } else if (path === '/comparisons/benchmarks/') {
+      const comparison = Deno.readTextFileSync(
+        new URL('../../../docs/site/styles/benchmarks.css', import.meta.url),
+      );
+      result[path] = await sheet('comparison', [], reader + comparison + read('comparison'));
+    } else if (html.includes('class="ns-design"')) {
+      const design = Deno.readTextFileSync(
+        new URL('../../../docs/site/_components/design/styles.css', import.meta.url),
+      );
+      result[path] = await sheet('design', [], article + read('design') + code, design);
     } else {
-      const enterprise = html.includes('assets/docs/pg18.css');
-      const hasCode = !enterprise ||
-        /<(?:code|pre)[\s>]|ns-code|data-type-card|\b(?:code|hljs)-/.test(html);
-      const components: string[] = enterprise ? [] : ['sheet'];
-      if (!enterprise) components.push('sidebar-shell');
-      if (html.includes('class="ns-card"')) components.push('card');
+      const hasCode = /<(?:code|pre)[\s>]|ns-code|data-type-card|\b(?:code|hljs)-/.test(html);
       const hasFigure = html.includes('class="ns-diagram"');
       const hasTree = html.includes('ns-file-tree--root');
-      const parts = [
-        ...(enterprise ? ['enterprise'] : components),
-        ...(hasCode ? ['code'] : []),
-        ...(hasFigure ? ['figure'] : []),
-        ...(hasTree ? ['tree'] : []),
-      ];
+      const name = ['article', hasCode && 'code', hasFigure && 'figure', hasTree && 'tree'];
       result[path] = await sheet(
-        parts.join('-'),
-        components,
-        common + read('article') + (hasCode ? read('code') : '') +
+        name.filter(Boolean).join('-'),
+        [],
+        article + (hasCode ? code : '') +
           (hasFigure ? readShared('diagram') + readShared('figures') : '') +
-          (hasTree ? readShared('file-tree') : '') + manifestShell,
+          (hasTree ? readShared('file-tree') : ''),
       );
     }
   }

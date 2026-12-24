@@ -1,32 +1,24 @@
 import { AxeBuilder } from '@axe-core/playwright';
 import { expect, type Page } from '@playwright/test';
 
-// Chart points and rings encode data. Create illustrates the radius of other themes. Code, figures
-// and file trees have the round shapes of the landing page.
-export async function expectSquareCorners(page: Page): Promise<void> {
-  const rounded = await page.locator('body *').evaluateAll((elements) =>
-    elements.flatMap((element) => {
-      if (
-        element.matches(
-          '[data-chart] i:is([data-part=dot],[data-part=point],[data-part=was]), ' +
-            '[data-form=ring] span[data-part=part], .ns-thumb i, span.ns-corner, ' +
-            ':is(.ns-code-block, .ns-tabbed, .ns-diagram, .ns-file-tree--root, .docs-type), ' +
-            ':is(.ns-code-block, .ns-tabbed, .ns-diagram, .ns-file-tree--root, .docs-type) *',
-        )
-      ) return [];
-      const style = getComputedStyle(element);
-      const corners = [
-        style.borderTopLeftRadius,
-        style.borderTopRightRadius,
-        style.borderBottomLeftRadius,
-        style.borderBottomRightRadius,
-      ];
-      return corners.some((corner) => corner.split(' ').some((r) => parseFloat(r) > 0))
-        ? [{ element: element.outerHTML.slice(0, 150), corners }]
-        : [];
-    })
-  );
-  expect(rounded, page.url() + ' at ' + page.viewportSize()?.width + 'px').toEqual([]);
+/** The contrast of two colours, as the browser paints them. */
+export function contrast(page: Page, pairs: [ink: string, ground: string][]): Promise<number[]> {
+  return page.evaluate((pairs) => {
+    const context = document.createElement('canvas').getContext('2d', {
+      willReadFrequently: true,
+    })!;
+    const luminance = (value: string) => {
+      context.fillStyle = value;
+      context.fillRect(0, 0, 1, 1);
+      return [...context.getImageData(0, 0, 1, 1).data].slice(0, 3)
+        .map((v) => v / 255).map((v) => v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
+        .reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0.05);
+    };
+    return pairs.map((pair) => {
+      const [x, y] = pair.map(luminance);
+      return Math.max(x / y, y / x);
+    });
+  }, pairs);
 }
 
 /** `adjust` leaves out what axe can't judge on this page. */

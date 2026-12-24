@@ -1,64 +1,128 @@
 import type { DocsSiteManifest } from '../../../tools/docs-site/manifest/contract.ts';
 import { resolveDocsUrl } from '../../../tools/docs-site/url-resolver.ts';
-import type { Explorer, ModuleNode } from './explorer-model.ts';
+import type { Explorer, PackageNode } from './explorer-model.ts';
+import { join } from '@std/path';
 
-// Coordinates of the package clusters in the original neuronal diagram.
-const positions: Record<string, number[]> = {
-  sdk: [304, 304, -6, 36],
-  contracts: [377, 248, -10, -28],
-  service: [461, 295, 18, -44],
-  config: [342, 368],
-  cli: [406, 386],
-  plugin: [517, 81, 43, -23],
-  'plugin-triggers-core': [399, 94],
-  'plugin-ai-core': [496, 163],
-  'plugin-auth-core': [361, 130],
-  'plugin-workers-core': [533, 144],
-  'plugin-sagas-core': [462, 47],
-  'plugin-streams-core': [413, 54],
-  'plugin-frontend-core': [379, 79],
-  'plugin-directory-core': [489, 58],
-  'plugin-notifications-core': [488, 90],
-  'plugin-workers': [746, 190, 29, -31],
-  'plugin-sagas': [699, 320, 48, 17],
-  'plugin-streams': [613, 190, 12, -27],
-  'plugin-triggers': [765, 236],
-  database: [569, 325, 7, 36],
-  'database-drizzle': [610, 279],
-  'database-drizzle-postgres': [648, 304],
-  'database-drizzle-mysql': [638, 336],
-  'database-drizzle-mssql': [668, 332],
-  'database-drizzle-sqlite': [626, 362],
-  'database-drizzle-turso': [656, 362],
-  kv: [682, 130, -30, -17],
-  queue: [811, 252, 0, 30],
-  cron: [770, 296],
-  watchers: [730, 255],
-  ai: [250, 144, 0, -57],
-  'plugin-ai': [444, 120, 0, 35],
-  mcp: [118, 143, -34, -24],
-  'plugin-auth': [355, 509, -35, -30],
-  'directory-ldap': [375, 468],
-  'plugin-notifications': [452, 516, 10, -32],
-  email: [464, 579, 18, 30],
-  'auth-workos': [318, 540],
-  'auth-better-auth': [331, 566],
-  'auth-kv-oauth': [370, 591],
-  sms: [425, 604],
-  'push-fcm': [407, 564],
-  'push-webpush': [479, 541],
-  fresh: [131, 326, -34, -28],
-  'fresh-runtime': [76, 403],
-  'fresh-ui': [210, 435, -10, 40],
-  'fresh-ui-themes': [141, 463],
-  charts: [221, 354, -14, 29],
-  logger: [702, 465, -55, -18],
-  'runtime-config': [739, 603],
-  'devtools-core': [783, 554],
-  bench: [671, 612],
-  aspire: [760, 490, 18, -34],
-  telemetry: [628, 550, -9, 44],
+/** Every published package stands in one group. The build stops when a new one has none. */
+const GROUPS: Readonly<Record<string, string>> = {
+  Services: 'service sdk contracts config plugin',
+  Web: 'fresh fresh-runtime fresh-ui fresh-ui-themes charts plugin-frontend-core',
+  Data: 'database database-drizzle database-drizzle-mssql database-drizzle-mysql ' +
+    'database-drizzle-postgres database-drizzle-sqlite database-drizzle-turso kv',
+  Background: 'queue cron watchers plugin-workers plugin-workers-core plugin-sagas ' +
+    'plugin-sagas-core plugin-streams plugin-streams-core plugin-triggers plugin-triggers-core',
+  Identity: 'auth-better-auth auth-kv-oauth auth-workos plugin-auth plugin-auth-core ' +
+    'directory-ldap plugin-directory-core',
+  Messages: 'email sms push-fcm push-webpush plugin-notifications plugin-notifications-core',
+  AI: 'ai mcp plugin-ai plugin-ai-core',
+  Operations: 'aspire cli telemetry logger runtime-config devtools-core bench',
 };
+
+const REPOSITORY = join(import.meta.dirname!, '../../..');
+/** These folders hold no code that a package brings to an application. */
+const UNSHIPPED = /^(?:tests|fixtures|examples|benchmarks|templates|e2e|node_modules|\..*)$/;
+const IMPORT =
+  /^(?:import|export)\b[^'";]*?from\s*['"]@netscript\/([\w-]+)|^import\s*['"]@netscript\/([\w-]+)|\bimport\(\s*['"]@netscript\/([\w-]+)/gm;
+
+/** Removes comments and template literal bodies so scaffold snippets are never mistaken for imports. */
+function stripTemplatesAndComments(src: string): string {
+  let out = '';
+  let i = 0;
+  const n = src.length;
+  const templateDepths: number[] = [];
+  let braceDepth = 0;
+  while (i < n) {
+    const c = src[i];
+    const next = src[i + 1];
+    if (c === '/' && next === '/') {
+      while (i < n && src[i] !== '\n') i++;
+    } else if (c === '/' && next === '*') {
+      i += 2;
+      while (i < n && !(src[i] === '*' && src[i + 1] === '/')) {
+        if (src[i] === '\n') out += '\n';
+        i++;
+      }
+      i += 2;
+    } else if (c === "'" || c === '"') {
+      const q = c;
+      out += c;
+      i++;
+      while (i < n && src[i] !== q) {
+        if (src[i] === '\\' && i + 1 < n) {
+          out += src[i] + src[i + 1];
+          i += 2;
+        } else {
+          out += src[i];
+          i++;
+        }
+      }
+      if (i < n) {
+        out += src[i];
+        i++;
+      }
+    } else if (
+      c === '`' ||
+      (c === '}' && templateDepths.length > 0 && templateDepths.at(-1) === braceDepth)
+    ) {
+      if (c === '}') templateDepths.pop();
+      else out += '""';
+      i++;
+      while (i < n && src[i] !== '`') {
+        if (src[i] === '\\' && i + 1 < n) {
+          i += 2;
+        } else if (src[i] === '$' && src[i + 1] === '{') {
+          templateDepths.push(braceDepth);
+          out += ' ';
+          i += 2;
+          break;
+        } else {
+          if (src[i] === '\n') out += '\n';
+          i++;
+        }
+      }
+      if (i < n && src[i] === '`') i++;
+    } else {
+      if (c === '{') braceDepth++;
+      else if (c === '}') braceDepth--;
+      out += c;
+      i++;
+    }
+  }
+  return out;
+}
+
+/** The packages that the source below a folder imports. */
+function importsOf(folder: string, found = new Set<string>()): Set<string> {
+  for (const { name, isDirectory } of Deno.readDirSync(folder)) {
+    const path = join(folder, name);
+    if (isDirectory) {
+      if (!UNSHIPPED.test(name)) importsOf(path, found);
+    } else if (/\.tsx?$/.test(name) && !/[._]test\.tsx?$/.test(name)) {
+      const clean = stripTemplatesAndComments(Deno.readTextFileSync(path));
+      for (const match of clean.matchAll(IMPORT)) {
+        found.add(match[1] ?? match[2] ?? match[3]);
+      }
+    }
+  }
+  return found;
+}
+
+/** What each published package uses, by its name without the scope. */
+export function readUses(): Map<string, string[]> {
+  const uses = new Map<string, string[]>();
+  for (const area of ['packages', 'plugins']) {
+    for (const { name, isDirectory } of Deno.readDirSync(join(REPOSITORY, area))) {
+      if (!isDirectory) continue;
+      const folder = join(REPOSITORY, area, name);
+      const config = JSON.parse(Deno.readTextFileSync(join(folder, 'deno.json')));
+      const id = config.name.split('/')[1];
+      const found = importsOf(folder);
+      found.delete(id);
+      uses.set(id, [...found].sort());
+    }
+  }
+  return uses;
+}
 
 // Prefer an introduction when the package's most frequent mention is in a narrow example.
 // Resolve titles and URLs from this build, including pages written with Vento.
@@ -83,8 +147,11 @@ for (const transport of ['sms', 'email', 'push-webpush', 'push-fcm']) {
   introductions[transport] = '/reference/plugin-notifications/';
 }
 
-/** Each node has a real reference. Edges connect packages mentioned in the same article. */
-export function buildExplorer(manifest: DocsSiteManifest): Explorer {
+/** Every package with its reference, a guide and the packages that it uses. */
+export function buildExplorer(
+  manifest: DocsSiteManifest,
+  uses: ReadonlyMap<string, readonly string[]> = readUses(),
+): Explorer {
   const pages = manifest.pages.filter((p) => p.markdownTwin);
   const url = (path: string) => resolveDocsUrl(manifest.baseUrl, path);
   const corpus = pages.map((page) => {
@@ -92,8 +159,7 @@ export function buildExplorer(manifest: DocsSiteManifest): Explorer {
     const names = [...text.matchAll(/@netscript\/([a-z0-9-]+)/g)].map((m) => m[1]);
     return { page, text, names };
   });
-  const nodes: ModuleNode[] = [];
-  for (const [name, [x, y, dx, dy]] of Object.entries(positions)) {
+  const describe = (name: string): PackageNode => {
     const id = name.replace(/^plugin-(sagas|workers|triggers|streams)$/, '$1');
     const ref = corpus.find((item) =>
       item.page.logicalUrl ===
@@ -108,35 +174,28 @@ export function buildExplorer(manifest: DocsSiteManifest): Explorer {
           b.names.filter((n) => n === name).length - a.names.filter((n) => n === name).length
         )[0]?.page;
     if (introduction && !guide) throw new Error('Missing Explorer guide ' + introduction);
-    const summary = ref.text.split(/\n\s*\n/).slice(1).find((p) =>
-      /^[A-Za-z]/.test(p)
-    )?.replace(/\[([^\]]+)\]\([^)]+\)/g, '$1').replace(/[*`]/g, '').replace(/\s+/g, ' ').split(
+    const summary = ref.text.split(/\n\s*\n/).slice(1).find((p) => /^[A-Za-z]/.test(p))?.replace(
+      /\[([^\]]+)\]\([^)]+\)/g,
+      '$1',
+    ).replace(/[*`]/g, '').replace(/\s+/g, ' ').split(
       /(?<=\.) /,
     )[0] || ref.page.description;
-    nodes.push({
+    return {
       id: name,
-      x,
-      y,
-      label: dx === undefined ? undefined : [dx, dy],
       summary,
       reference: url(ref.page.logicalUrl),
       guide: name === 'bench'
         ? { title: 'Interactive benchmarks', href: url('/benchmarks/') }
         : guide && { title: guide.title, href: url(guide.logicalUrl) },
-    });
-  }
-  const edges: [number, number][] = [];
-  for (const { names } of corpus) {
-    const ids = [
-      ...new Set(names.map((n) => nodes.findIndex((node) => node.id === n)).filter((i) => i >= 0)),
-    ].sort((a, b) => a - b);
-    // Index pages listing every package would draw a complete graph.
-    if (ids.length > 8) continue;
-    for (const from of ids) {
-      for (const to of ids) {
-        if (from < to && !edges.some(([a, b]) => a === from && b === to)) edges.push([from, to]);
-      }
-    }
-  }
-  return { nodes, edges };
+      uses: uses.get(name)!.filter((other) => uses.has(other)),
+    };
+  };
+  const names = Object.values(GROUPS).flatMap((list) => list.split(' '));
+  const wrong = [...uses.keys()].filter((id) => !names.includes(id))
+    .concat(names.filter((id, i) => !uses.has(id) || names.indexOf(id) !== i));
+  if (wrong.length) throw new Error('One Explorer group for each package: ' + wrong.join(', '));
+  return Object.entries(GROUPS).map(([name, list]) => ({
+    name,
+    packages: list.split(' ').map(describe),
+  }));
 }
