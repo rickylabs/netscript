@@ -14,6 +14,16 @@
   }
 }
 
+/* Text in the color of an error. It stays red in a theme whose own text for it is nearly black. */
+.finance-page,
+.finance-entry {
+  --finance-alert: color-mix(in oklab, var(--ns-destructive), var(--ns-destructive-text));
+}
+/* No line of a text holds a single word. */
+.finance-page :is(p, small),
+.finance-entry p {
+  text-wrap: pretty;
+}
 .finance-page {
   --finance-gap: var(--ns-space-4);
   --finance-pad: var(--ns-space-5);
@@ -68,7 +78,7 @@
   color: var(--ns-success-text);
 }
 .finance-amount[data-tone='destructive'] {
-  color: var(--ns-destructive-text);
+  color: var(--finance-alert);
 }
 .finance-amount[data-tone='muted'] {
   color: var(--ns-muted-fg);
@@ -137,7 +147,7 @@
   text-underline-offset: 0.2em;
 }
 .finance-figures [data-part='detail'] .finance-late {
-  color: var(--ns-destructive-text);
+  color: var(--finance-alert);
   text-decoration-color: currentColor;
 }
 
@@ -339,7 +349,13 @@
   font-size: var(--ns-text-xs);
 }
 
-/* The controls above a list: states on the left, the search on the right. */
+/*
+ * The controls above a list: states on the left, the search on the right. A narrow list has the
+ * search in a row of its own.
+ */
+.finance-section:has(> .finance-toolbar) {
+  container: finance-list / inline-size;
+}
 .finance-toolbar {
   display: flex;
   flex-wrap: wrap;
@@ -429,7 +445,9 @@
     --finance-fade-end: 0px;
   }
 }
+/* A form of the registry clips its corners, and this one has no frame. */
 .finance-find[data-scope='filter-form'] {
+  overflow: visible;
   display: flex;
   align-items: center;
   gap: var(--ns-space-2);
@@ -441,6 +459,24 @@
 }
 .finance-find .ns-input-group {
   inline-size: 16rem;
+}
+@container finance-list (inline-size < 54rem) {
+  .finance-toolbar {
+    padding-block-end: var(--ns-space-3);
+  }
+  .finance-tabs {
+    flex-basis: 100%;
+    margin-inline: calc(-1 * var(--finance-pad));
+    padding-inline: var(--finance-pad);
+  }
+  .finance-find[data-scope='filter-form'] {
+    flex: 1 0 100%;
+    padding-block: 0;
+  }
+  .finance-find .ns-input-group {
+    flex: 1;
+    inline-size: 100%;
+  }
 }
 .finance-pages {
   padding: var(--ns-space-3) var(--finance-pad);
@@ -498,7 +534,7 @@ a.finance-key,
   font-size: var(--ns-text-xs);
 }
 .finance-two small[data-tone='destructive'] {
-  color: var(--ns-destructive-text);
+  color: var(--finance-alert);
 }
 
 /* Receivables by due date. */
@@ -554,6 +590,9 @@ a.finance-key,
 }
 .finance-section__plain {
   padding: 0 var(--finance-pad) var(--ns-space-3);
+}
+.finance-section__plain [data-part='row']:has(.finance-person) {
+  align-items: center;
 }
 .finance-chart__wide {
   grid-column: 1 / -1;
@@ -622,6 +661,9 @@ a.finance-key,
     grid-column: span 3;
   }
 }
+.finance-fields > .finance-wide {
+  grid-column: 1 / -1;
+}
 .finance-submit {
   display: flex;
   flex-wrap: wrap;
@@ -633,7 +675,7 @@ a.finance-key,
   display: none;
 }
 .finance-narrow[data-tone='destructive'] {
-  color: var(--ns-destructive-text);
+  color: var(--finance-alert);
 }
 small.finance-narrow:not([data-tone]) {
   color: var(--ns-muted-fg);
@@ -649,7 +691,7 @@ p.finance-quiet {
 }
 /* A step that takes something away says so before the dialog opens. */
 .finance-danger > .ns-btn {
-  color: var(--ns-destructive-text);
+  color: var(--finance-alert);
 }
 .finance-section__body > .finance-danger > .ns-btn {
   inline-size: 100%;
@@ -943,6 +985,10 @@ p.finance-quiet {
 .finance-exports > [data-scope='item'] {
   flex: 1;
 }
+/* The rows of a chosen file need more height. The exports keep theirs. */
+.finance-bento:has(.finance-first) > :has(> .finance-exports) {
+  align-self: start;
+}
 .finance-section__pad {
   padding: 0 var(--finance-pad) var(--finance-pad);
 }
@@ -971,6 +1017,9 @@ p.finance-quiet {
   font-size: var(--ns-text-xs);
   white-space: nowrap;
 }
+.finance-page .ns-inline-notice .ns-progress {
+  margin-block: var(--ns-space-2) var(--ns-space-1);
+}
 /* The first rows of the chosen file. */
 .finance-first {
   --ns-table-zebra: transparent;
@@ -997,7 +1046,7 @@ p.finance-quiet {
   display: inline-flex;
   align-items: center;
   gap: var(--ns-space-1);
-  color: var(--ns-destructive-text);
+  color: var(--finance-alert);
   font-weight: 500;
 }
 .finance-wrong svg {
@@ -1333,7 +1382,7 @@ p.finance-quiet {
 }
 .finance-field-error {
   margin: 0;
-  color: var(--ns-destructive-text);
+  color: var(--finance-alert);
   font-size: var(--ns-text-sm);
 }
 
@@ -1405,6 +1454,33 @@ p.finance-quiet {
     min-block-size: 44px;
   }
 }
+/* An invoice prints as its paper: black on white, also in the dark mode. */
+@media print {
+  :root:has(.finance-paper),
+  :root:has(.finance-paper) body {
+    background: Canvas;
+    color-scheme: light;
+  }
+  .ns-dashboard:has(.finance-paper) {
+    --ns-fg: CanvasText;
+    display: block;
+    background: none;
+
+    :is(.ns-dashboard__sidebar, .ns-dashboard__topbar, .finance-back, .finance-title > .ns-badge),
+    :is([data-scope='page-header'][data-part='actions'], .ns-alert, .ns-detail-layout__aside),
+    .finance-paper ~ * {
+      display: none;
+    }
+    .finance-paper {
+      background: none;
+      box-shadow: none;
+    }
+    :is(.finance-heading, .finance-paper) * {
+      background: none;
+      color: CanvasText;
+    }
+  }
+}
 @media (width <= 68rem) {
   .finance-bento > :is(*, [data-span]) {
     grid-column: 1 / -1;
@@ -1462,22 +1538,6 @@ p.finance-quiet {
   /* An odd figure fills the last row. */
   .finance-figures > [data-part='card']:last-child:nth-child(odd) {
     grid-column: 1 / -1;
-  }
-  .finance-toolbar {
-    padding-block-end: var(--ns-space-3);
-  }
-  .finance-tabs {
-    flex-basis: 100%;
-    margin-inline: calc(-1 * var(--finance-pad));
-    padding-inline: var(--finance-pad);
-  }
-  .finance-find[data-scope='filter-form'] {
-    flex: 1 0 100%;
-    padding-block: 0;
-  }
-  .finance-find .ns-input-group {
-    flex: 1;
-    inline-size: 100%;
   }
   .finance-endpoint .finance-section__head {
     align-items: start;

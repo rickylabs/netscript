@@ -23,6 +23,7 @@ import {
   PAYMENT_METHODS,
   statusLabel,
 } from '@app/lib/money-format.ts';
+import PrintButton from '@app/islands/PrintButton.tsx';
 import { appRoutes } from '@app/router.ts';
 import { definePage } from '@app/utils.ts';
 import {
@@ -293,6 +294,7 @@ function InvoiceDetailPage({ account, state, invoice, error, locale }: InvoiceDe
           </span>
         }
         description={invoice.customerName}
+        actions={<PrintButton />}
       />
       {error && <Alert variant='destructive' title='The change was refused'>{error}</Alert>}
       {/* The next step comes first in the document, so a phone shows it above the invoice. */}

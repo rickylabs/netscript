@@ -138,7 +138,9 @@ function AuditPage(
               getRowKey={(entry) => entry.id}
               emptyState={
                 <Nothing title='No matching entries'>
-                  Choose another kind of record or clear the search.
+                  {search
+                    ? 'Try another text, email or record, or clear the search.'
+                    : 'Choose another kind of record.'}
                 </Nothing>
               }
               columns={[

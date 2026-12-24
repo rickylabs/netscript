@@ -42,9 +42,9 @@ interface OverviewProps {
   readonly locale: string;
 }
 
-/** Join the amounts of neighboring days until at most fifteen bars remain. */
+/** Join the amounts of neighboring days until at most ten bars remain. */
 function fewer(series: readonly number[]): readonly number[] {
-  const size = Math.ceil(series.length / 15);
+  const size = Math.ceil(series.length / 10);
   return series.flatMap((_, index) =>
     index % size ? [] : series.slice(index, index + size).reduce((sum, amount) => sum + amount, 0)
   );

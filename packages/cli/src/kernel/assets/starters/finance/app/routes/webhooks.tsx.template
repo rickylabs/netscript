@@ -300,7 +300,12 @@ function Deliveries({ deliveries, canManage, url, locale }: WebhooksProps) {
             key: 'signature',
             compact: 'hidden',
             label: 'Signature',
-            cell: (delivery) => delivery.signatureVerified ? 'Verified' : 'Not verified',
+            cell: (delivery) =>
+              delivery.signatureVerified
+                ? 'Verified'
+                : delivery.status === 'pending'
+                ? 'Not checked yet'
+                : 'Not verified',
           },
           {
             key: 'time',
@@ -352,8 +357,8 @@ function LocalReceiver(
   const [latest] = entries;
   return (
     <Section
-      title='Local receiver'
-      text='Runs with the development server and verifies every signature.'
+      title='Received by the local endpoint'
+      text='The receiver runs with the development server and checks every signature.'
     >
       {latest
         ? (

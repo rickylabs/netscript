@@ -166,7 +166,7 @@ function MemberPanel(
         <ConfirmAction
           label='Remove member'
           title={`Remove ${member.name}?`}
-          text='They lose access to every page. You can invite them again later.'
+          text='They lose access to every page. Their records stay, and you can invite them again.'
           confirm='Remove member'
           values={{ action: 'remove-member', userId: member.userId }}
         />
@@ -429,7 +429,7 @@ function TeamPage(props: TeamProps) {
               id='invite'
               label='Invite member'
               title='Invite a member'
-              text='No email is sent. Ask the person to sign in with this address to get the role.'
+              text='No email is sent. The person gets the role when they sign in or create an account with this address.'
               submit='Invite member'
             >
               <form id='invite-form' method='post' class='finance-form' f-client-nav={false}>

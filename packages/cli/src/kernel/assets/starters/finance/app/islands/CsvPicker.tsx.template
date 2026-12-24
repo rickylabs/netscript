@@ -63,7 +63,10 @@ export default function CsvPicker({ kinds, maxBytes }: CsvPickerProps) {
     const form = kind.forms[name];
     return !!form && !new RegExp(form).test(row[names.indexOf(name)] ?? '');
   };
-  const refusedRows = cells.filter((row) => kind.columns.some((name) => wrong(row, name))).length;
+  const mistakes = cells.map((row) => kind.columns.filter((name) => wrong(row, name)).length)
+    .filter((count) => count > 0);
+  const refusedRows = mistakes.length;
+  const good = rows - refusedRows;
 
   async function take(chosen: File) {
     if (chosen.size > maxBytes) {
@@ -161,12 +164,17 @@ export default function CsvPicker({ kinds, maxBytes }: CsvPickerProps) {
             {refusedRows > 0 && (
               <InlineNotice
                 variant='warning'
-                title={refusedRows === 1
+                title={refusedRows > 1
+                  ? `${refusedRows} rows have values to correct`
+                  : mistakes[0] === 1
                   ? '1 row has a value to correct'
-                  : `${refusedRows} rows have values to correct`}
+                  : `1 row has ${mistakes[0]} values to correct`}
               >
-                {refusedRows === 1 ? 'This row' : 'These rows'}{' '}
-                will be rejected. All others are imported.
+                {good === 0
+                  ? 'No row can be imported. Correct the file, then choose it again.'
+                  : `${refusedRows === 1 ? 'This row' : 'These rows'} will be rejected. ${
+                    good === 1 ? 'The other row' : `The other ${good} rows`
+                  } will be imported.`}
               </InlineNotice>
             )}
           </div>
@@ -189,8 +197,8 @@ export default function CsvPicker({ kinds, maxBytes }: CsvPickerProps) {
         {file
           ? (
             // The keys keep the two buttons apart. Otherwise one click would also send the form.
-            <Button key='import' type='submit' disabled={rows === 0 || missing.length > 0}>
-              {rows === 1 ? 'Import 1 row' : `Import ${rows} rows`}
+            <Button key='import' type='submit' disabled={good === 0 || missing.length > 0}>
+              {good === 1 ? 'Import 1 row' : `Import ${good} rows`}
             </Button>
           )
           : (

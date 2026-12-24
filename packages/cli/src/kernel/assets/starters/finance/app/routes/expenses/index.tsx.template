@@ -161,7 +161,9 @@ function ExpensesPage({ account, expenses, payouts, status, search, url, locale 
           getRowKey={(expense) => expense.id}
           emptyState={
             <Nothing title='No matching expenses'>
-              Choose another status or clear the search.
+              {search
+                ? 'Try another description or merchant, or clear the search.'
+                : 'Choose another status.'}
             </Nothing>
           }
           columns={[

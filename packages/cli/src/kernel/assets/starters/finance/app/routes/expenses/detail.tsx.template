@@ -134,11 +134,19 @@ function NextStep(
           <ConfirmAction
             label='Reject expense'
             title={`Reject “${expense.title}”?`}
-            text={`${expense.submittedByName} will see your reason. A rejected expense is not paid.`}
+            text={`${expense.submittedByName} will see your reason. The ${
+              formatMoney(amountCents, currency, locale)
+            } will not be paid.`}
             confirm='Reject expense'
             values={{ action: 'decide', decision: 'rejected' }}
             question={{ name: 'note', label: 'Reason (required)', maxLength: 300 }}
           />
+        </div>
+      )}
+      {expense.status === 'rejected' && expense.decisionNote && (
+        <div class='finance-section__body'>
+          <h2>Reason for the rejection</h2>
+          <p class='finance-quiet'>{expense.decisionNote}</p>
         </div>
       )}
       {expense.status === 'approved' && hasPermission(account, 'payments.write') && (
@@ -239,12 +247,8 @@ function ExpenseDetailPage(props: ExpenseDetailProps) {
                   {dateText(expense.incurredOn, locale)}
                 </Facts.Row>
                 {expense.notes && <Facts.Row label='Note'>{expense.notes}</Facts.Row>}
-                {expense.decisionNote && (
-                  <Facts.Row
-                    label={expense.status === 'rejected' ? 'Reason' : 'Approver’s note'}
-                  >
-                    {expense.decisionNote}
-                  </Facts.Row>
+                {expense.decisionNote && expense.status !== 'rejected' && (
+                  <Facts.Row label='Approver’s note'>{expense.decisionNote}</Facts.Row>
                 )}
                 {expense.payments.map((payment) => (
                   <Facts.Row key={payment.id} label='Paid with'>

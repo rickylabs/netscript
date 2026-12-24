@@ -223,17 +223,20 @@ function ImportBatchPage(
         description={`${statusLabel(batch.kind)}, ${batch.createdByName}, ${
           shortTimeText(batch.createdAt, locale)
         }`}
-        actions={canRetry && !running && (
-          <form method='post' f-client-nav={false}>
-            <Button type='submit' variant='outline'>Re-run import</Button>
-          </form>
-        )}
+        // A second run would read the same broken file, so a failed import asks for another one.
+        actions={canRetry && !running && (failed
+          ? <Button type='link' href={appRoutes.imports.href()}>Import the corrected file</Button>
+          : (
+            <form method='post' f-client-nav={false}>
+              <Button type='submit' variant='outline'>Re-run import</Button>
+            </form>
+          ))}
       />
       {error && <Alert variant='destructive' title='The import was not started'>{error}</Alert>}
       {failed && (
         <Alert variant='destructive' title='The file could not be read'>
           No row was saved. Check that every quotation mark in the file is closed, then import the
-          file again.
+          corrected file.
         </Alert>
       )}
       {running && (
@@ -242,24 +245,34 @@ function ImportBatchPage(
           title={batch.status === 'queued' ? 'Waiting to start' : 'Import in progress'}
         >
           <ReloadSoon />
-          <Progress
-            value={batch.processedRows}
-            max={Math.max(1, batch.totalRows)}
-            indeterminate={batch.totalRows === 0}
-            label='Rows read'
-          />
+          {batch.status === 'queued'
+            ? 'This page updates on its own when the import starts.'
+            : (
+              <Progress
+                value={batch.processedRows}
+                max={Math.max(1, batch.totalRows)}
+                indeterminate={batch.totalRows === 0}
+                label='Rows read'
+              />
+            )}
         </InlineNotice>
       )}
       <StatsGrid class='finance-figures' columns={3} joined>
         <StatsGrid.Card
-          label='Rows'
+          label={running ? 'Rows read' : 'Rows'}
           value={batch.processedRows}
-          detail={batch.attemptCount > 1 ? `Attempt ${batch.attemptCount}` : 'First attempt'}
+          detail={running && batch.totalRows > 0
+            ? `of ${batch.totalRows} in the file`
+            : batch.attemptCount > 1
+            ? `Attempt ${batch.attemptCount}`
+            : 'First attempt'}
         />
         <StatsGrid.Card
           label='Imported'
           value={batch.importedCount}
-          detail={batch.importedCount > 0 ? 'Skipped if you import the file again' : undefined}
+          detail={batch.importedCount > 0
+            ? 'Not saved twice if you import the file again'
+            : undefined}
         />
         <StatsGrid.Card
           label='Rejected'

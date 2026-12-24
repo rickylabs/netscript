@@ -316,7 +316,9 @@ function PaymentsPage(props: PaymentsProps) {
           getRowKey={(payment) => payment.id}
           emptyState={
             <Nothing title='No matching payments'>
-              Choose another direction or clear the search.
+              {search
+                ? 'Try another reference or record, or clear the search.'
+                : 'Choose another direction.'}
             </Nothing>
           }
           columns={[

@@ -527,7 +527,7 @@ export async function runSeed(options: SeedRunOptions = {}): Promise<SeedRunResu
             const paidAt = officeTime(now, ageDays - paidAfterDays, index + 2);
             const isCard = index % 6 === 4;
             const reference = `${isCard ? 'CARD' : 'ACH'}-${1001 + index}`;
-            await d.insert(appSchema.payments).values({
+            const [payment] = await d.insert(appSchema.payments).values({
               direction: 'inbound',
               invoiceId: invoice!.id,
               expenseId: null,
@@ -538,13 +538,13 @@ export async function runSeed(options: SeedRunOptions = {}): Promise<SeedRunResu
               paidAt,
               recordedById: clerkId,
               createdAt: paidAt,
-            });
+            }).returning();
             audits.push({
               occurredAt: paidAt,
               ...actorOf('clerk'),
               action: 'payment.recorded',
-              entityType: 'invoice',
-              entityId: String(invoice!.id),
+              entityType: 'payment',
+              entityId: String(payment!.id),
               summary: `Recorded payment ${reference} for ${number}.`,
               detailsJson: JSON.stringify({ reference, amountCents: paidCents, currency: 'USD' }),
             });
@@ -628,7 +628,7 @@ export async function runSeed(options: SeedRunOptions = {}): Promise<SeedRunResu
           }
           if (status === 'paid') {
             const reference = `PAY-EXP-${created!.id}`;
-            await d.insert(appSchema.payments).values({
+            const [payment] = await d.insert(appSchema.payments).values({
               direction: 'outbound',
               invoiceId: null,
               expenseId: created!.id,
@@ -639,13 +639,13 @@ export async function runSeed(options: SeedRunOptions = {}): Promise<SeedRunResu
               paidAt,
               recordedById: controllerId,
               createdAt: paidAt,
-            });
+            }).returning();
             audits.push({
               occurredAt: paidAt,
               ...actorOf('controller'),
               action: 'payment.recorded',
-              entityType: 'expense',
-              entityId,
+              entityType: 'payment',
+              entityId: String(payment!.id),
               summary: `Recorded payout ${reference} for “${title}”.`,
               detailsJson: JSON.stringify({ reference, amountCents: cents, currency: 'USD' }),
             });

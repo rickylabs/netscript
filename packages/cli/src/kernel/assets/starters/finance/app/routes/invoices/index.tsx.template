@@ -179,7 +179,9 @@ function InvoicesPage({ account, invoices, status, search, url, locale }: Invoic
           getRowKey={(invoice) => invoice.id}
           emptyState={
             <Nothing title='No matching invoices'>
-              Choose another status or clear the search.
+              {search
+                ? 'Try another number or customer, or clear the search.'
+                : 'Choose another status.'}
             </Nothing>
           }
           columns={[
