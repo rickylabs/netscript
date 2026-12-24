@@ -4,7 +4,7 @@ import { renderToString } from 'preact-render-to-string';
 import type { ManifestPage } from '../../../tools/docs-site/manifest/contract.ts';
 import { resolveDocsUrl } from '../../../tools/docs-site/url-resolver.ts';
 import { DOCS_ICONS } from './icons.ts';
-import { beforeSections, isWide, sectionsOf } from './page.ts';
+import { beforeSections, sectionsOf } from './page.ts';
 
 /** Opens the list of sections on a phone. It stands between the introduction and the first section. */
 const SECTIONS_ROW = renderToString(
@@ -35,9 +35,9 @@ export function ManifestArticle(
 ): VNode {
   const url = (to: string) => resolveDocsUrl(baseUrl, to, { currentLogicalPage: page.logicalUrl });
   const { prev, next } = page;
-  const html = isWide(page) || !sectionsOf(page).length
-    ? page.articleHtml
-    : beforeSections(page.articleHtml, SECTIONS_ROW);
+  const html = sectionsOf(page).length
+    ? beforeSections(page.articleHtml, SECTIONS_ROW)
+    : page.articleHtml;
   return (
     <>
       <Article page={page} lane={lane} html={html} />

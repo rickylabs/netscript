@@ -420,7 +420,7 @@ export const xref: Record<string, XrefTarget> = {
   'compare:index': { href: '/comparisons/', label: 'Comparisons' },
   'compare:frontend': { href: '/comparisons/frontend/', label: 'NetScript vs frontend frameworks' },
   'compare:backend': { href: '/comparisons/backend/', label: 'NetScript vs backend frameworks' },
-  'compare:benchmarks': { href: '/comparisons/benchmarks/', label: 'Production benchmarks' },
+  'compare:benchmarks': { href: '/benchmarks/', label: 'Benchmarks' },
 
   // ─── Concept / mental-model pages (concept:) ───────────────────────────────
   'concept:contracts': { href: '/explanation/contracts/', label: 'Contracts-first' },

@@ -36,18 +36,22 @@ Two consequences explain most of the design decisions you will meet:
 [Contracts &amp; type flow]({{ "explain:contracts" |> xref }}) covers the rationale for this
 contract-first stance.
 
-## Four layers, one direction of dependency
+## Three layers, one direction of dependency {#four-layers-one-direction-of-dependency}
 
-Each layer depends only on the layers beneath it, and no layer edits another boundary's code. From
-the bottom up:
+The **app layer** holds your pages and the SDK that calls your services. The **plugin layer** holds
+the services and the capabilities that you enable. The **framework base** holds the packages, the
+runtime and the database adapters. Each layer depends only on the layers beneath it, and no layer
+edits another boundary's code. Aspire starts the processes of all three.
+
+The sections below go from the contracts, which every layer imports, up to the running processes.
 
 ### Typed contracts
 
-The contract layer holds schemas and types that describe what a service accepts and returns, with
-almost no runtime and no dependencies of its own. A contract is a plain object built from
-`@orpc/contract` and zod schemas. The service that *implements* it and the client that *calls* it
+A contract holds the schemas and types that describe what a service accepts and returns, with almost
+no runtime and no dependencies of its own. It is a plain object built from `@orpc/contract` and zod
+schemas. The service that *implements* it and the client that *calls* it
 import the same object, so the two cannot drift. Because contracts depend on nothing, every layer
-above can depend on them.
+can depend on them.
 
 A shape change is therefore a type error at compile time, not a 500 in production. The contract
 machinery (`@orpc/contract`, zod, and `implement()`) is the subject of

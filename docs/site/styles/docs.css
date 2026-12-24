@@ -6,7 +6,6 @@
 @import "./figures.css";
 @import "./file-tree.css";
 @import "./search.css";
-@import "./benchmarks.css";
 
 :root {
   --docs-topbar-height: 56px;

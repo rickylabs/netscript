@@ -14,8 +14,8 @@ immediately; the job runs durably behind it.
 
 {{ comp.diagram({
   src: "/assets/diagrams/trigger-ingress-flow.svg",
-  alt: "Trigger ingress flow: a webhook POST is verified by an HMAC check, persisted as an event, and dispatched to the handler which returns an enqueueJob action; a file-watch event is debounced and stabilised before reaching the same handler path.",
-  caption: "Two ingress edges, one processor: webhook POST → HMAC verify → event store → handler → enqueueJob; file-watch → debounce + stability → handler. Both converge on the trigger processor, which retries and DLQs."
+  alt: "Trigger ingress flow: a webhook POST is verified by an HMAC check, stored as an event and passed to the trigger processor. A file-watch event is debounced and reaches the same processor. The processor runs the handler, retries and dead-letters failures, and returns an enqueueJob action.",
+  caption: "A webhook passes a signature check, and a file waits until its size is stable. One processor runs the handler and retries a failure."
 }) }}
 
 Ingress has to absorb two common failures. A payment provider retries the same webhook five times
@@ -444,10 +444,10 @@ Without the install, run <code>deno x -A jsr:@netscript/plugin-workers{{ release
 
 ## Scaffold event flow {#how-it-wires-to-the-rest-of-the-app}
 
-One inbound POST drives the scaffold's whole chain, and every link is scaffold code that compiles.
-The `generic-inbound-webhook` enqueues the workers health-check job. The `create-user-settings`
-job, from the [background jobs](/background-processing/workers/) page, publishes a
-`UserSettingsCreated` saga message, and the [saga](/durable-workflows/sagas/) handles it.
+The `generic-inbound-webhook` sample enqueues the health check of the workers plugin. The webhook with
+validation [above](#author-and-call-a-trigger) enqueues `create-user-settings`, and one inbound POST
+then runs the whole chain. The job, from the [background jobs](/background-processing/workers/) page,
+publishes a `UserSettingsCreated` message, and the [saga](/durable-workflows/sagas/) handles it.
 
 ## Production notes
 

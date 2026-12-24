@@ -17,8 +17,10 @@ write a feature by hand.
 
 {{ comp callout { type: "note", title: "Prerequisites" } }}
 Install <strong><a href="https://docs.deno.com">Deno 2.x</a></strong> and the
-<strong><a href="https://aspire.dev">Aspire CLI</a></strong>, and start Docker. Aspire orchestrates
-the local resources; your application code stays Deno and TypeScript. See
+<strong><a href="https://aspire.dev/get-started/install-cli/">Aspire CLI</a></strong>, and start
+Docker. On Linux and macOS, <code>curl -sSL https://aspire.dev/install.sh | bash</code> installs the
+Aspire CLI. On Windows, run <code>irm https://aspire.dev/install.ps1 | iex</code> in PowerShell.
+Aspire starts the local resources, and Deno runs the AppHost and your application code. See
 <a href="/explanation/aspire/">why NetScript uses Aspire</a> and how to opt out.
 {{ /comp }}
 
