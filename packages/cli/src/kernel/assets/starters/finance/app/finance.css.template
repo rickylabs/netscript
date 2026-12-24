@@ -32,6 +32,10 @@
   gap: var(--finance-gap);
   min-width: 0;
 }
+/* A control that the browser scrolls to stays clear of the top bar. */
+.finance-page :is(a, button, input, select, textarea, summary) {
+  scroll-margin-block-start: calc(var(--ns-topbar-height, var(--ns-space-16)) + var(--ns-space-10));
+}
 
 /* Page heading: name and period on the left, at most one filled button on the right. */
 :root[data-theme] .finance-heading[data-scope='page-header'][data-part='root'] {
@@ -121,9 +125,18 @@
   inline-size: 5.5rem;
   block-size: 100%;
 }
-.finance-figures [data-part='badge'] > [data-scope='badge'] {
+.finance-figures [data-part='badge']:has(> :is(.ns-badge, .finance-faces)) {
+  inline-size: auto;
+}
+.finance-figures [data-part='badge'] > .ns-badge {
   flex: none;
   block-size: fit-content;
+}
+/* The line below the amount says the same, so a small figure keeps its name on one line. */
+@container (inline-size < 16rem) {
+  .finance-figures [data-part='badge']:has(> .ns-badge) {
+    display: none;
+  }
 }
 .finance-faces {
   display: flex;
@@ -353,7 +366,7 @@
  * The controls above a list: states on the left, the search on the right. A narrow list has the
  * search in a row of its own.
  */
-.finance-section:has(> .finance-toolbar) {
+.finance-section:is(:has(> .finance-toolbar), .finance-members) {
   container: finance-list / inline-size;
 }
 .finance-toolbar {
@@ -476,6 +489,25 @@
   .finance-find .ns-input-group {
     flex: 1;
     inline-size: 100%;
+  }
+}
+/* On a tablet, the columns stand closer, and a kind that repeats the first column moves into it. */
+@container finance-list (30rem < inline-size < 52rem) {
+  .finance-section :is(.ns-responsive-table__header, .ns-responsive-table__cell) {
+    --ns-table-cell-start: var(--ns-space-2);
+    --ns-table-cell-end: var(--ns-space-2);
+  }
+  .finance-wide {
+    display: none;
+  }
+  .finance-person__detail {
+    white-space: nowrap;
+  }
+  .finance-person__detail wbr {
+    display: none;
+  }
+  .finance-tags .finance-narrow {
+    display: block;
   }
 }
 .finance-pages {
@@ -891,6 +923,12 @@ p.finance-quiet,
 .finance-balance small {
   font-size: var(--ns-text-xs);
   font-variant-numeric: tabular-nums;
+}
+.finance-balance small a {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--ns-border-strong, var(--ns-border));
+  text-underline-offset: 0.2em;
 }
 .finance-balance strong {
   font-size: min(var(--ns-text-title), var(--ns-text-2xl));
@@ -1526,6 +1564,7 @@ p.finance-quiet,
     .finance-more,
     .finance-tabs a,
     .finance-figures a,
+    .finance-balance a,
     .finance-items a,
     .finance-work h3 a,
     .ns-dashboard__topbar .ns-breadcrumb__link,
@@ -1533,7 +1572,14 @@ p.finance-quiet,
   ) {
     position: relative;
   }
-  :is(a.finance-key, .finance-link, .finance-chip-link, .finance-figures a, .finance-items a) {
+  :is(
+    a.finance-key,
+    .finance-link,
+    .finance-chip-link,
+    .finance-figures a,
+    .finance-balance a,
+    .finance-items a
+  ) {
     display: inline-block;
   }
   :is(
@@ -1544,6 +1590,7 @@ p.finance-quiet,
     .finance-more,
     .finance-tabs a,
     .finance-figures a,
+    .finance-balance a,
     .finance-items a,
     .finance-work h3 a,
     .ns-dashboard__topbar .ns-breadcrumb__link,
@@ -1598,6 +1645,12 @@ p.finance-quiet,
   }
   .finance-receiver > .ns-code {
     margin-block-start: var(--ns-space-2);
+  }
+}
+/* The path keeps its last step when both do not fit on one line. */
+@media (width < 22.5rem) {
+  .ns-dashboard__topbar :is(.ns-breadcrumb__item:not(:last-child), .ns-breadcrumb__separator) {
+    display: none;
   }
 }
 @media (width <= 40rem) {

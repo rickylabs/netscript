@@ -129,7 +129,10 @@ const AGENT_FILES = [
   ['islands/OverviewCharts.tsx', 'cash flow, money due by week and spending by category'],
   ['islands/SignInMethods.tsx', 'the ways to sign in, in one card'],
   ['islands/MagicLinkConfirm.tsx', 'fragment-to-POST magic link confirmation island'],
-  ['assets/finance.css', 'page layout, with every color, corner, font and text size from the theme'],
+  [
+    'assets/finance.css',
+    'page layout, with every color, corner, font and text size from the theme',
+  ],
   ['components/ui/mod.ts', 'app-owned Fresh UI components'],
   ['/design/composition', 'the live L0-L4 ownership and layout guide'],
 ] as const;

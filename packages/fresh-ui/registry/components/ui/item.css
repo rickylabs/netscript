@@ -33,7 +33,7 @@
   background: var(--ns-muted);
   border-radius: var(--ns-radius-badge);
 }
-/* A person or a picture brings its own ground and shape. */
+/* An avatar has its own ground. */
 .ns-item > [data-part='media']:has(> .ns-avatar) {
   min-inline-size: 0;
   background: none;

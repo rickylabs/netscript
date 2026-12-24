@@ -166,6 +166,8 @@ function AuditPage(
                 {
                   key: 'record',
                   compact: 'hidden',
+                  class: 'finance-wide',
+                  headerClass: 'finance-wide',
                   label: 'Type',
                   cell: (entry) => <RecordChip entry={entry} />,
                 },

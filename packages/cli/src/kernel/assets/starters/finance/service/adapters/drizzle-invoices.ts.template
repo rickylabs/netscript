@@ -301,7 +301,7 @@ export function createDrizzleInvoiceStore(database: AppDb): InvoiceStore {
           action: 'invoice.voided',
           entityType: 'invoice',
           entityId: invoiceId,
-          summary: `Voided invoice ${existing.number}.`,
+          summary: `Voided invoice ${existing.number}.${reason ? ` Reason: ${reason}` : ''}`,
           details: { number: existing.number, reason },
           occurredAt: now,
         });

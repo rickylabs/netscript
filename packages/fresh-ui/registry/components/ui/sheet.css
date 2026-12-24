@@ -4,7 +4,7 @@ dialog[data-part='content'][data-side] {
   margin: 0;
   padding: 0;
   border: none;
-  /* A theme with see-through cards keeps the page out of the panel. */
+  /* See-through cards need a solid ground. */
   background: linear-gradient(var(--ns-card), var(--ns-card)), var(--ns-bg);
   color: var(--ns-card-fg);
   box-shadow:

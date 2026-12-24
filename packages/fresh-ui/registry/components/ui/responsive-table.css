@@ -195,7 +195,7 @@
     flex-direction: column;
   }
 
-  /* Rows as a short list: the values stand at the two sides, one below the other. */
+  /* Rows as a short list with values at both sides. */
   .ns-responsive-table[data-compact] .ns-responsive-table__row {
     grid-template-columns: minmax(0, 1fr) auto;
     grid-auto-flow: dense;
@@ -218,7 +218,7 @@
     text-align: end;
   }
 
-  /* One value on the left and two on the right share the same two lines. */
+  /* One value on the left spans two on the right. */
   .ns-responsive-table__row:has(> [data-compact='end'] ~ [data-compact='end']):not(:has(> [data-compact='start'] ~ [data-compact='start'])) > .ns-responsive-table__cell[data-compact='start'] {
     grid-row: 1 / span 2;
   }

@@ -46,6 +46,18 @@ export function Sentence({ children }: { readonly children: string }) {
   );
 }
 
+/** An email address. A narrow column breaks it after the @ and not in the middle of a word. */
+export function Email({ children }: { readonly children: string }) {
+  const at = children.indexOf('@') + 1;
+  return (
+    <>
+      {children.slice(0, at)}
+      <wbr />
+      {children.slice(at)}
+    </>
+  );
+}
+
 /** A person or a company with a second line, such as an email address. */
 export function Person(
   { name, detail, href, size = 'sm' }: {
@@ -60,7 +72,11 @@ export function Person(
       <Avatar name={name} size={size} aria-hidden='true' />
       <span class='finance-person__text'>
         {href ? <a href={href}>{name}</a> : <span class='finance-person__name'>{name}</span>}
-        {detail && <span class='finance-person__detail'>{detail}</span>}
+        {detail && (
+          <span class='finance-person__detail'>
+            {typeof detail === 'string' ? <Email>{detail}</Email> : detail}
+          </span>
+        )}
       </span>
     </span>
   );
@@ -110,6 +126,22 @@ export function Section(
         {actions}
       </header>
       {children}
+    </Card>
+  );
+}
+
+/** Takes the place of a record that is not there, or that the service could not load. */
+export function NoRecord(
+  { name, missing, children }: {
+    readonly name: string;
+    readonly missing: boolean;
+    readonly children: string;
+  },
+) {
+  if (!missing) return <NotLoaded title={`The ${name} could not be loaded`} />;
+  return (
+    <Card class='finance-section'>
+      <Nothing title={`This ${name} does not exist`}>{children}</Nothing>
     </Card>
   );
 }

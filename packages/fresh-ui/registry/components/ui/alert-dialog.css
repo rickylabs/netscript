@@ -8,7 +8,7 @@
   padding: var(--ns-card-padding);
   border: var(--ns-border-width) solid var(--ns-border);
   border-radius: var(--ns-radius-card);
-  /* A theme with see-through cards keeps the page out of the question. */
+  /* See-through cards need a solid ground. */
   background: linear-gradient(var(--ns-card), var(--ns-card)), var(--ns-bg);
   color: var(--ns-fg);
   box-shadow: var(--ns-shadow-md);

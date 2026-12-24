@@ -319,7 +319,7 @@ export function createDrizzleExpenseStore(database: AppDb): ExpenseStore {
           step: 'awaiting_approval',
           status: 'active',
           actorUserId: WORKER_ACTOR.id,
-          note: 'Approval saga registered; awaiting reviewer decision.',
+          note: 'Waiting for a decision.',
           recordedAt: now,
         });
         await appendAuditInTx(d, {
@@ -347,7 +347,7 @@ export function createDrizzleExpenseStore(database: AppDb): ExpenseStore {
           step: 'saga_completed',
           status: 'completed',
           actorUserId: WORKER_ACTOR.id,
-          note: `Approval saga completed with outcome: ${outcome}.`,
+          note: `Result: ${outcome}.`,
           recordedAt: now,
         });
         await appendAuditInTx(d, {

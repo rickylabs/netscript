@@ -31,7 +31,14 @@ import {
   PaymentMethodSchema,
 } from '../../../../../contracts/versions/v1/finance.contract.ts';
 import { SelectField } from '../../(_components)/finance-fields.tsx';
-import { Amount, BackLink, Person, Section, Status } from '../../(_components)/finance-parts.tsx';
+import {
+  Amount,
+  BackLink,
+  NoRecord,
+  Person,
+  Section,
+  Status,
+} from '../../(_components)/finance-parts.tsx';
 import { PermissionDenied } from '../../(_components)/permission-denied.tsx';
 import { TextField } from '../../(_components)/text-field.tsx';
 
@@ -210,14 +217,9 @@ function ExpenseDetailPage(props: ExpenseDetailProps) {
     return (
       <section class='finance-page'>
         <PageHeader class='finance-heading' breadcrumb={back} title='Expense' />
-        <Alert
-          variant='warning'
-          title={missing ? 'This expense does not exist' : 'The expense could not be loaded'}
-        >
-          {missing
-            ? 'Open the list of expenses to find the right one.'
-            : 'The finance service did not answer. Reload the page in a moment.'}
-        </Alert>
+        <NoRecord name='expense' missing={missing}>
+          Open the list of expenses to find the right one.
+        </NoRecord>
       </section>
     );
   }

@@ -33,7 +33,15 @@ import {
 } from '../../../../../contracts/versions/v1/finance.contract.ts';
 import { SelectField } from '../../(_components)/finance-fields.tsx';
 import { InvoicePrint } from '../../(_components)/invoice-print.tsx';
-import { Amount, BackLink, Nothing, Section, Status } from '../../(_components)/finance-parts.tsx';
+import {
+  Amount,
+  BackLink,
+  Email,
+  NoRecord,
+  Nothing,
+  Section,
+  Status,
+} from '../../(_components)/finance-parts.tsx';
 import { PermissionDenied } from '../../(_components)/permission-denied.tsx';
 import { TextField } from '../../(_components)/text-field.tsx';
 
@@ -66,7 +74,9 @@ function Paper(
           <Facts.Row label='From'>{from}</Facts.Row>
           <Facts.Row label='To'>
             {invoice.customerName}
-            <small>{invoice.customerEmail}</small>
+            <small>
+              <Email>{invoice.customerEmail}</Email>
+            </small>
           </Facts.Row>
         </Facts>
         <Facts align='start' divided={false}>
@@ -203,9 +213,10 @@ function VoidInvoice(
 
 /** What the invoice still brings in, and the next step of the signed-in person. */
 function Balance(
-  { invoice, canPay, canWrite, locale }: {
+  { invoice, canPay, canWrite, canAudit, locale }: {
     readonly invoice: InvoiceDetail;
     readonly canPay: boolean;
+    readonly canAudit: boolean;
     readonly canWrite: boolean;
     readonly locale: string;
   },
@@ -226,6 +237,13 @@ function Balance(
           />
         </strong>
         {status === 'issued' && paidCents === 0 && <small>Nothing is paid yet</small>}
+        {status === 'void' && canAudit && (
+          <small>
+            <a href={`${appRoutes.audit.href()}?search=${encodeURIComponent(invoice.number)}`}>
+              See the reason in the audit log
+            </a>
+          </small>
+        )}
         {paidCents > 0 && (
           <>
             <Progress
@@ -272,14 +290,9 @@ function InvoiceDetailPage({ account, state, invoice, error, locale }: InvoiceDe
     return (
       <section class='finance-page'>
         <PageHeader class='finance-heading' breadcrumb={back} title='Invoice' />
-        <Alert
-          variant='warning'
-          title={missing ? 'This invoice does not exist' : 'The invoice could not be loaded'}
-        >
-          {missing
-            ? 'Open the list of invoices to find the right one.'
-            : 'The finance service did not answer. Reload the page in a moment.'}
-        </Alert>
+        <NoRecord name='invoice' missing={missing}>
+          Open the list of invoices to find the right one.
+        </NoRecord>
       </section>
     );
   }
@@ -304,6 +317,7 @@ function InvoiceDetailPage({ account, state, invoice, error, locale }: InvoiceDe
           <Balance
             invoice={invoice}
             canPay={hasPermission(account, 'payments.write')}
+            canAudit={hasPermission(account, 'audit.read')}
             canWrite={canWrite}
             locale={locale}
           />
@@ -313,9 +327,11 @@ function InvoiceDetailPage({ account, state, invoice, error, locale }: InvoiceDe
           <Section title='Payments'>
             {invoice.payments.length === 0
               ? (
-                <Nothing title='No payments yet'>
+                <Nothing title={invoice.status === 'void' ? 'No payments' : 'No payments yet'}>
                   {invoice.status === 'draft'
                     ? 'Issue the invoice before you record a payment.'
+                    : invoice.status === 'void'
+                    ? 'A void invoice cannot receive a payment.'
                     : 'Payments for this invoice appear here.'}
                 </Nothing>
               )

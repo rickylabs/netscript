@@ -531,7 +531,7 @@ export async function runSeed(options: SeedRunOptions = {}): Promise<SeedRunResu
               action: 'invoice.voided',
               entityType: 'invoice',
               entityId: String(invoice!.id),
-              summary: `Voided invoice ${number}.`,
+              summary: `Voided invoice ${number}. Reason: Issued twice.`,
               detailsJson: JSON.stringify({ number, reason: 'Issued twice.' }),
             });
           }

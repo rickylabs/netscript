@@ -24,7 +24,7 @@ import type {
   ImportRow,
 } from '../../../../../contracts/versions/v1/finance.contract.ts';
 import { ListPages, pageOf } from '../../(_components)/finance-lists.tsx';
-import { BackLink, Section, Status } from '../../(_components)/finance-parts.tsx';
+import { BackLink, NoRecord, Section, Status } from '../../(_components)/finance-parts.tsx';
 import { PermissionDenied } from '../../(_components)/permission-denied.tsx';
 
 interface BatchProps {
@@ -195,14 +195,9 @@ function ImportBatchPage(
           breadcrumb={back}
           title={missing ? 'Import not found' : 'Import'}
         />
-        <Alert
-          variant='warning'
-          title={missing ? 'This import does not exist' : 'The import could not be loaded'}
-        >
-          {missing
-            ? 'Open an import from the list.'
-            : 'The finance service did not answer. Reload the page in a moment.'}
-        </Alert>
+        <NoRecord name='import' missing={missing}>
+          Open an import from the list.
+        </NoRecord>
       </section>
     );
   }
@@ -272,6 +267,8 @@ function ImportBatchPage(
           value={batch.importedCount}
           detail={batch.importedCount > 0
             ? 'Importing the file again does not add them twice'
+            : running
+            ? 'None so far'
             : undefined}
         />
         <StatsGrid.Card

@@ -28,7 +28,7 @@ import {
   type TeamMember,
 } from '../../../../contracts/versions/v1/finance.contract.ts';
 import { SelectField } from '../(_components)/finance-fields.tsx';
-import { NotLoaded, Person, Section } from '../(_components)/finance-parts.tsx';
+import { Email, NotLoaded, Person, Section } from '../(_components)/finance-parts.tsx';
 import { PermissionDenied } from '../(_components)/permission-denied.tsx';
 import { SidePanel } from '../(_components)/side-panel.tsx';
 import { TextField } from '../(_components)/text-field.tsx';
@@ -177,7 +177,7 @@ function MemberPanel(
 
 function Members({ members, roles, canManage, locale }: TeamProps) {
   return (
-    <Section title='Members'>
+    <Section title='Members' class='finance-members'>
       <ResponsiveTable
         caption='Members of the team'
         captionHidden
@@ -255,7 +255,9 @@ function Invitations({ invitations, canManage, locale }: TeamProps) {
             priority: 'primary',
             cell: (invitation) => (
               <span class='finance-two'>
-                <span class='finance-strong'>{invitation.email}</span>
+                <span class='finance-strong'>
+                  <Email>{invitation.email}</Email>
+                </span>
                 <small class='finance-narrow'>
                   {invitation.roleName}, valid until {dateText(invitation.expiresAt, locale)}
                 </small>

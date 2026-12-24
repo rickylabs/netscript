@@ -19,7 +19,7 @@
 .ns-textarea::placeholder {
   color: var(--ns-muted-fg);
 }
-/* A required select without a choice shows its first entry like a placeholder. */
+/* No choice yet: the first entry reads like a placeholder. */
 .ns-select:required:invalid {
   color: var(--ns-muted-fg);
 }
@@ -53,8 +53,7 @@
   cursor: not-allowed;
 }
 
-/* The arrow of a select: two strokes in the color of quiet text, as far from the edge as the text.
-   A list box and high contrast keep the drawing of the browser. */
+/* The arrow: two strokes. A list box and high contrast keep the one of the browser. */
 @media (forced-colors: none) {
   .ns-select:where(:not([multiple], [size])) {
     --ns-input-pad-end: calc(var(--ns-control-padding-x) + 10px + var(--ns-control-gap));
