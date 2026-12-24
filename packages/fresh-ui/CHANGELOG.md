@@ -216,6 +216,11 @@ the former `Chart`, `ChartBlock` and `Donut` nodes with nodes from that catalog.
 - `AlertDialog` and `Sheet` have a solid ground in themes with translucent cards.
 - `InputGroup` draws one frame around its input. The input had a second one.
 - The account in the top bar of Bloom and Brutal has no line above it.
+- Each theme has its own charts: `charts` in `theme-preset.json` holds the marks, the axis, the grid,
+  the readout, the curve, the highlighted value and a form for each question. A new app gives them to
+  `ChartProvider`, and `netscript ui:theme --chart` changes one of them. An app that exists already
+  draws its charts as before until it takes over `lib/theme.ts` and `routes/_app.tsx`.
+- A label in a chart stands on the color of its card in every theme.
 - Format every stylesheet of the registry. `deno fmt` in an application no longer changes a copied
   component, so the copy does not count as edited.
 - Add component slots that a theme can place and draw:
