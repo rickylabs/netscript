@@ -28,6 +28,7 @@ import {
   A2UI_BLOCK_OPEN_TAG,
   type A2uiBlockScanner,
   type A2uiInferenceFormat,
+  createWindowScanner,
 } from '../domain/format.ts';
 import { hasOpenFence, ProseFences, stripMarkdownFences } from './markdown-fences.ts';
 
@@ -128,14 +129,11 @@ export function openA2uiInferenceStream(
 
 /** Finds the first closing tag. Used when a format has no scanner of its own. */
 function createPlainScanner(): A2uiBlockScanner {
-  let from = 0;
-  return {
-    scan(source) {
-      const index = source.indexOf(A2UI_BLOCK_CLOSE_TAG, from);
-      from = Math.max(0, source.length - A2UI_BLOCK_CLOSE_TAG.length + 1);
-      return index;
-    },
-  };
+  return createWindowScanner((text, position) => {
+    const index = text.indexOf(A2UI_BLOCK_CLOSE_TAG, position);
+    const undecided = Math.max(position, text.length - A2UI_BLOCK_CLOSE_TAG.length + 1);
+    return index === -1 ? [undecided, false] : [index, true];
+  });
 }
 
 /** Returns the length of the tail that may still become an opening tag. */
@@ -239,9 +237,9 @@ export function createResponseStream(
   const history: A2uiInferencePartialPart[] = [];
 
   let prose = '';
-  let block = '';
-  /** The end of the block, where a closing tag may have started. */
-  let tail = '';
+  /** The chunks of the open block. Joining them with every chunk would copy the block each time. */
+  let block: string[] = [];
+  let blockLength = 0;
   let scanner = createPlainScanner();
   let inBlock = !wrapped;
   let afterBlock = false;
@@ -312,7 +310,6 @@ export function createResponseStream(
     afterBlock = false;
     emitText(fences.beforeBlock(before), true, out);
     inBlock = true;
-    block = '';
     scanner = format.createBlockScanner?.() ?? createPlainScanner();
     return rest;
   };
@@ -330,17 +327,19 @@ export function createResponseStream(
   };
 
   const readBlock = (chunk: string, out: A2uiStreamPart[]): string => {
-    block += chunk;
-    const recent = tail + chunk;
-    tail = recent.slice(1 - A2UI_BLOCK_CLOSE_TAG.length);
-    // Reading the whole block with every chunk would take seconds when a model sends characters.
-    const end = recent.includes(A2UI_BLOCK_CLOSE_TAG) ? scanner.scan(block) : -1;
+    const start = blockLength;
+    const end = scanner.scan(chunk);
     // The end of an open block may be the start of its closing tag, which does not count.
-    const length = end === -1 ? block.length - A2UI_BLOCK_CLOSE_TAG.length + 1 : end;
+    const length = end === -1 ? start + chunk.length - A2UI_BLOCK_CLOSE_TAG.length + 1 : end;
     if (length > maxBlockLength) return rejectLength(out);
-    if (end === -1) return '';
-    const source = block.slice(0, end);
-    const rest = block.slice(end + A2UI_BLOCK_CLOSE_TAG.length);
+    if (end === -1) {
+      keep(chunk);
+      return '';
+    }
+    // Only the part of this block, because one chunk can hold many blocks.
+    const last = chunk.slice(0, Math.max(0, end - start));
+    const source = [...block, last].join('').slice(0, end);
+    const rest = chunk.slice(Math.max(0, end - start + A2UI_BLOCK_CLOSE_TAG.length));
     leaveBlock();
     try {
       emitMessages(format.compile(source), out);
@@ -350,9 +349,14 @@ export function createResponseStream(
     return rest;
   };
 
+  const keep = (chunk: string): void => {
+    block.push(chunk);
+    blockLength += chunk.length;
+  };
+
   const leaveBlock = (): void => {
-    block = '';
-    tail = '';
+    block = [];
+    blockLength = 0;
     inBlock = false;
     afterBlock = true;
   };
@@ -373,8 +377,9 @@ export function createResponseStream(
 
   const closeUnwrapped = (out: A2uiStreamPart[]): void => {
     inBlock = false;
-    const source = stripMarkdownFences(block);
-    const isFenceOpen = hasOpenFence(block);
+    const response = block.join('');
+    const source = stripMarkdownFences(response);
+    const isFenceOpen = hasOpenFence(response);
     if (source.length === 0 && !isFenceOpen) return;
     if (isFenceOpen || format.isComplete?.(source) === false) {
       reject(truncation('The response ended before the A2UI source was complete.'), out);
@@ -409,8 +414,8 @@ export function createResponseStream(
         read(chunk, out);
         return out;
       }
-      block += chunk;
-      if (block.length > maxBlockLength) rejectLength(out);
+      keep(chunk);
+      if (blockLength > maxBlockLength) rejectLength(out);
       return out;
     },
     close() {

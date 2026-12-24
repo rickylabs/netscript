@@ -78,3 +78,86 @@ export function assertNamesThePlace(
     assert(!message.includes(value.slice(3, 9).toLowerCase()), `${kind}: ${errors[0]!.message}`);
   }
 }
+
+/** Values that `JSON.stringify` drops, turns into another one, or cannot write. */
+const NON_JSON: Readonly<Record<string, unknown>> = {
+  'NaN': NaN,
+  'an endless number': -Infinity,
+  'a bigint': 1n,
+  'a function': () => 1,
+  'a symbol': Symbol('a'),
+  'a list with undefined': ['a', undefined],
+  'a list with a gap': Array(2),
+  'a date': new Date(0),
+  'a map of the language': new Map([['a', 1]]),
+  'an object with toJSON': { toJSON: () => 'a' },
+};
+
+/** Checks that a format says what it cannot write, for a decompiled source and a prompt example. */
+export function assertWritesOnlyItsLimits(format: A2uiInferenceFormat): void {
+  const update = (value: unknown, path = '/a') =>
+    asMessages({ version: '1.0', updateDataModel: { surfaceId: 's', path, value } });
+  const deep = (levels: number) => nest(levels, (inner) => ({ a: inner }));
+  const create = (dataModel: unknown) =>
+    asMessages({
+      version: '1.0',
+      createSurface: {
+        surfaceId: 's',
+        catalogId: BASIC,
+        components: [{ id: 'root', component: 'Text', text: 'a' }],
+        dataModel,
+      },
+    });
+  const rejected: (readonly [string, readonly AgentToRendererMessage[]])[] = [
+    ...Object.entries(NON_JSON).flatMap(([name, value]) =>
+      [update(value), update({ b: [value] }), create({ b: value })]
+        .map((messages) => [name, messages] as const)
+    ),
+    ['data of 100 levels below a path', update(deep(100))],
+    ['a path of 101 levels', update(1, '/a'.repeat(101))],
+  ];
+  for (const [name, messages] of rejected) {
+    for (
+      const run of [
+        format.decompile!,
+        (example: typeof messages) => format.promptSnippet([example]),
+      ]
+    ) {
+      const { code } = errorOf(() => run(messages));
+      assert(code.endsWith('UNREPRESENTABLE'), `${name}: ${code}`);
+    }
+  }
+  // A key without a value is the same as no key, and data may hold the keys of a binding.
+  const same = (messages: readonly AgentToRendererMessage[]) =>
+    assertEquals(format.compile(format.decompile!(messages)), messages);
+  assertEquals(format.compile(format.decompile!(update({ b: undefined }))), update({}));
+  same(update(deep(50)));
+  for (const data of [{ '@path': '/x' }, { '@call': 'now' }]) {
+    same(create(data));
+    same(update(data, '/'));
+    same(update(data));
+  }
+}
+
+/** Checks that the time for a block grows with its length when closing tags stand inside a text. */
+export function assertLinearTime(
+  format: A2uiInferenceFormat,
+  write: (text: string) => string,
+): void {
+  const timeOf = (count: number): number => {
+    const response = `<a2ui>${write('</a2ui>'.repeat(count))}</a2ui>`;
+    const stream = openA2uiInferenceStream({ format });
+    const start = performance.now();
+    let types: readonly string[] = [];
+    for (let at = 0; at < response.length; at += 7) {
+      types = [...types, ...stream.feed(response.slice(at, at + 7)).map(({ type }) => type)];
+    }
+    const elapsed = performance.now() - start;
+    assertEquals([...types, ...stream.close()], ['a2ui']);
+    return elapsed;
+  };
+  timeOf(4_000);
+  const short = Math.min(...[1, 2, 3].map(() => timeOf(4_000)));
+  const long = Math.min(...[1, 2, 3].map(() => timeOf(32_000)));
+  assert(long < Math.max(short, 10) * 24, `${short.toFixed(1)} ms, then ${long.toFixed(1)} ms`);
+}

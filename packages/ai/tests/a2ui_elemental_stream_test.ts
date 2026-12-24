@@ -8,7 +8,16 @@ import {
 } from '../src/a2ui/inference/mod.ts';
 import { A2uiElementalError, createElementalInferenceFormat } from '../src/a2ui/elemental/mod.ts';
 
+import { assertLinearTime, assertWritesOnlyItsLimits } from './fixtures/a2ui_hostile_input.ts';
+
 const format = createElementalInferenceFormat();
+
+Deno.test('closing tags inside a value or a comment cost no more than other text', () => {
+  assertLinearTime(format, (tags) => `<body><ui-text id="root" text="${tags}" /></body>`);
+  assertLinearTime(format, (tags) => `<body><!--${tags}--><ui-text id="root" text="a" /></body>`);
+});
+
+Deno.test('Elemental writes only what it can read', () => assertWritesOnlyItsLimits(format));
 
 const BLOCK = `<body id="s">
   <!-- a comment with </a2ui> and "one quote -->

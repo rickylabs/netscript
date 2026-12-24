@@ -285,6 +285,20 @@ Deno.test('messages of a screen can be written as a block again', () => {
   }
 });
 
+Deno.test('a value without a JSON form fits no slot', () => {
+  const [create] = block({ screen: 'order-status', slots: { number: 'A1', status: 'open' } });
+  assert(create && 'createSurface' in create);
+  for (const eta of [NaN, 1n, () => 1, new Date(0), [undefined]]) {
+    const { createSurface } = create;
+    const messages = [{
+      ...create,
+      createSurface: { ...createSurface, dataModel: { ...createSurface.dataModel, eta } },
+    }];
+    assertEquals(codeOf(() => format.decompile!(messages)), 'UNREPRESENTABLE');
+    assertEquals(codeOf(() => format.promptSnippet([messages])), 'UNREPRESENTABLE');
+  }
+});
+
 Deno.test('the prompt lists the screens and no catalog', () => {
   const example = block({ screen: 'banner', slots: { text: 'Hi' } });
   const prompt = format.promptSnippet([example]);

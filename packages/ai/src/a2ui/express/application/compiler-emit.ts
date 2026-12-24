@@ -141,7 +141,7 @@ export function compileSurfaceUnit(
   const { surfaceId, catalogId, sendDataModel, extensions, update } = header;
   const { components, data } = scope.compile();
   for (const { path, value, span } of data) {
-    if (path === '/' && value !== null && (!isRecord(value) || isDynamic(value))) {
+    if (path === '/' && value !== null && !isRecord(value)) {
       throw new ExpressValidationError('The root of the data model must be a map.', {
         code: 'A2UI_EXPRESS_INVALID_DATA_PATH',
         ...span,
@@ -185,8 +185,4 @@ export function compileSurfaceUnit(
     ...(components.length > 0 ? [{ version, updateComponents: { surfaceId, components } }] : []),
     ...data.map(({ path, value }) => ({ version, updateDataModel: { surfaceId, path, value } })),
   ];
-}
-
-function isDynamic(value: Readonly<Record<string, unknown>>): boolean {
-  return typeof value['@path'] === 'string' || typeof value['@call'] === 'string';
 }

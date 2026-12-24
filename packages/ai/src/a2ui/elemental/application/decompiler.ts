@@ -6,9 +6,12 @@
 
 import { BASIC_CATALOG_DEFINITION } from '../../domain/basic-catalog.ts';
 import type { AgentToRendererMessage, CallRendererFunctionMessage } from '../../domain/messages.ts';
-import { isMessageTooDeep, isRecord } from '../../domain/schema/guards.ts';
+import { isRecord } from '../../domain/schema/guards.ts';
 import type { A2uiCatalogDefinition, A2uiComponentNode } from '../../domain/types.ts';
-import { isA2uiInferenceError } from '../../inference/domain/errors.ts';
+import {
+  assertWithinLimits,
+  assertWritable,
+} from '../../inference/application/decompile-checks.ts';
 import { invalid, unrepresentable } from '../domain/errors.ts';
 import { CALL_TAG, DELETE_TAG, TAG_PREFIX, toCamel, toKebab } from '../domain/names.ts';
 import {
@@ -357,25 +360,14 @@ function writeRendererCall(
   ];
 }
 
-/** Limits of the compiler. Messages can be larger than anything that a document may stand for. */
+/** Limits of the compiler. */
 const LIMIT_CODES: ReadonlySet<string> = new Set([
+  'A2UI_TOO_DEEP',
   'A2UI_ELEMENTAL_TOO_DEEP',
   'A2UI_ELEMENTAL_TOO_MANY',
   'A2UI_ELEMENTAL_TOO_LONG',
   'A2UI_ELEMENTAL_EXPANSION_EXCEEDED',
 ]);
-
-const TOO_LARGE = 'A message of this size or depth';
-
-/** Rejects a document that no compiler reads. Messages that break another rule keep theirs. */
-function assertWithinLimits(compile: () => unknown): void {
-  try {
-    compile();
-  } catch (error) {
-    if (!isA2uiInferenceError(error) || !LIMIT_CODES.has(error.code)) return;
-    throw unrepresentable(TOO_LARGE);
-  }
-}
 
 /**
  * Writes A2UI messages as an Elemental document that compiles back to messages with the same effect.
@@ -402,7 +394,7 @@ export function decompileToElemental(
   catalogs: readonly A2uiCatalogDefinition[] = [BASIC_CATALOG_DEFINITION],
   options: CompileElementalOptions = {},
 ): string {
-  if (messages.some(isMessageTooDeep)) throw unrepresentable(TOO_LARGE);
+  assertWritable(messages, unrepresentable);
   const index = indexCatalogs(catalogs, options.defaultCatalogId);
   let calls = 0;
   const source = groupMessages(messages).flatMap((block): readonly string[] => {
@@ -420,6 +412,10 @@ export function decompileToElemental(
         );
     }
   }).join('\n');
-  assertWithinLimits(() => compileElemental(source, catalogs, options));
+  assertWithinLimits(
+    () => compileElemental(source, catalogs, options),
+    LIMIT_CODES,
+    unrepresentable,
+  );
   return source;
 }

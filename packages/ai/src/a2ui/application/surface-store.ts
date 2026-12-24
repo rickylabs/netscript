@@ -320,7 +320,7 @@ export function createA2uiSurfaceStore(options: A2uiSurfaceStoreOptions = {}): A
         return {
           version: A2UI_PROTOCOL_VERSION,
           rendererFunctionResponse: {
-            functionCallId: enforceSecretGuard ? safeId(call.functionCallId) : call.functionCallId,
+            functionCallId: safeId(call.functionCallId, !enforceSecretGuard),
             error: { code: callErr.error.code, message: callErr.error.message },
           },
         };

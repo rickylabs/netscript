@@ -178,9 +178,13 @@ function updateDataModel(
   }
 }
 
-/** Rejects a message that names a surface or a call with a secret, and does not repeat the ID. */
-function checkMessageIds(message: AgentToRendererMessage): readonly ErrorMessage[] {
-  const [unsafe] = Object.values(message).flatMap((payload) => checkIds(payload) ?? []);
+/** Rejects an ID that is a prototype key or a secret, and does not repeat it. */
+function checkMessageIds(
+  message: AgentToRendererMessage,
+  allowsSecrets: boolean,
+): readonly ErrorMessage[] {
+  const [unsafe] = Object.values(message)
+    .flatMap((payload) => checkIds(payload, allowsSecrets) ?? []);
   if (!unsafe) return [];
   const correlated = 'callRendererFunction' in message
     ? message.callRendererFunction
@@ -190,7 +194,7 @@ function checkMessageIds(message: AgentToRendererMessage): readonly ErrorMessage
   return correlated
     ? [makeFunctionCallError(
       'VALIDATION_FAILED',
-      safeId(correlated.functionCallId),
+      safeId(correlated.functionCallId, allowsSecrets),
       unsafe.message,
     )]
     : invalid('unknown', '/surfaceId', unsafe.message);
@@ -203,7 +207,7 @@ export function applySurfaceMessage(
   draft: SurfaceDraft,
 ): readonly ErrorMessage[] {
   const { catalogs, enforceSecretGuard } = context;
-  const unsafeIds = enforceSecretGuard ? checkMessageIds(message) : [];
+  const unsafeIds = checkMessageIds(message, !enforceSecretGuard);
   if (unsafeIds.length > 0) return unsafeIds;
   if ('createSurface' in message) return createSurface(message, context, draft);
   if ('updateComponents' in message) {

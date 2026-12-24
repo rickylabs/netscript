@@ -4,7 +4,11 @@
  * @module
  */
 
-import { A2UI_BLOCK_CLOSE_TAG, type A2uiBlockScanner } from '../../inference/domain/format.ts';
+import {
+  A2UI_BLOCK_CLOSE_TAG,
+  type A2uiBlockScanner,
+  createWindowScanner,
+} from '../../inference/domain/format.ts';
 
 const SCRIPT_OPEN = '<script';
 const SCRIPT_CLOSE = '</script';
@@ -18,7 +22,7 @@ function isStartOf(tag: string, text: string): boolean {
   return text.length < tag.length && tag.startsWith(text);
 }
 
-class ElementalBlockScanner implements A2uiBlockScanner {
+class ElementalReader {
   #offset = 0;
   #place: Place = 'content';
   /** Whether the open tag is the opening tag of a script. */
@@ -26,15 +30,16 @@ class ElementalBlockScanner implements A2uiBlockScanner {
   /** Last character of the open tag that is not a space. A quote opens a value after `=` only. */
   #last = '';
 
-  scan(source: string): number {
+  /** Reads on from a position. Returns the one it reaches, and whether the closing tag is there. */
+  read(source: string, position: number): readonly [position: number, isEnd: boolean] {
+    this.#offset = position;
     while (this.#offset < source.length) {
       const before = this.#offset;
       const place = this.#place;
-      const end = this.#step(source);
-      if (end !== undefined) return end;
-      if (this.#offset === before && this.#place === place) return -1;
+      if (this.#step(source) !== undefined) return [this.#offset, true];
+      if (this.#offset === before && this.#place === place) break;
     }
-    return -1;
+    return [this.#offset, false];
   }
 
   /** Moves on to the next place. It stays where it is when it needs more text. */
@@ -111,5 +116,6 @@ class ElementalBlockScanner implements A2uiBlockScanner {
 
 /** Creates a scanner that skips closing tags inside values, scripts and comments. */
 export function createElementalBlockScanner(): A2uiBlockScanner {
-  return new ElementalBlockScanner();
+  const reader = new ElementalReader();
+  return createWindowScanner((text, position) => reader.read(text, position));
 }

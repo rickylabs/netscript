@@ -6,18 +6,20 @@
 
 import { BASIC_CATALOG_DEFINITION } from '../../domain/basic-catalog.ts';
 import type { AgentToRendererMessage, CallRendererFunctionMessage } from '../../domain/messages.ts';
-import { isMessageTooDeep, isRecord } from '../../domain/schema/guards.ts';
+import { isRecord } from '../../domain/schema/guards.ts';
 import {
   type A2uiCatalogDefinition,
   type A2uiComponentNode,
   type A2uiComponentSchema,
   isValidUax31Identifier,
 } from '../../domain/types.ts';
-import { isA2uiInferenceError } from '../../inference/domain/errors.ts';
+import {
+  assertWithinLimits,
+  assertWritable,
+} from '../../inference/application/decompile-checks.ts';
 import { ExpressCatalogError, ExpressValidationError } from '../domain/errors.ts';
 import {
   isExpressName,
-  TOO_LARGE,
   unrepresentable,
   writeExpressPath,
   writeExpressString,
@@ -276,21 +278,12 @@ function writeRendererCall(
   );
 }
 
-/** Limits of the compiler. Messages can be larger than anything that a source may stand for. */
+/** Limits of the compiler. */
 const LIMIT_CODES: ReadonlySet<string> = new Set([
+  'A2UI_TOO_DEEP',
   'A2UI_EXPRESS_DEPTH_EXCEEDED',
   'A2UI_EXPRESS_EXPANSION_EXCEEDED',
 ]);
-
-/** Rejects a source that no compiler reads. Messages that break another rule keep their source. */
-function assertWithinLimits(compile: () => unknown): void {
-  try {
-    compile();
-  } catch (error) {
-    if (!isA2uiInferenceError(error) || !LIMIT_CODES.has(error.code)) return;
-    throw unrepresentable(TOO_LARGE);
-  }
-}
 
 /**
  * Decompile A2UI v1.0 {@link AgentToRendererMessage}s into Express source.
@@ -309,7 +302,7 @@ export function decompileToExpress(
   catalogs: readonly A2uiCatalogDefinition[] = [BASIC_CATALOG_DEFINITION],
   options: CompileExpressOptions = {},
 ): string {
-  if (messages.some(isMessageTooDeep)) throw unrepresentable(TOO_LARGE);
+  assertWritable(messages, unrepresentable);
   const index = buildExpressCatalogIndex(catalogs, options.defaultCatalogId);
   const blocks = groupMessages(messages);
   const catalogOf = (block: DecompileBlock | undefined): string =>
@@ -336,6 +329,10 @@ export function decompileToExpress(
         ];
     }
   }).join('\n');
-  assertWithinLimits(() => compileExpress(source, catalogs, options));
+  assertWithinLimits(
+    () => compileExpress(source, catalogs, options),
+    LIMIT_CODES,
+    unrepresentable,
+  );
   return source;
 }

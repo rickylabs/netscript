@@ -57,11 +57,9 @@ export { compileExpress, type CompileExpressOptions } from './application/compil
 export { decompileToExpress } from './application/decompiler.ts';
 export {
   type A2uiPromptSnippetOptions,
-  generateA2uiPromptSnippet,
-} from './application/prompt-snippet.ts';
-export {
   createDirectJsonInferenceFormat,
   createExpressInferenceFormat,
+  generateA2uiPromptSnippet,
 } from './application/formats.ts';
 export { openA2uiStream, type OpenA2uiStreamOptions } from './application/stream.ts';
 export type { A2uiInferenceFormat, A2uiInferenceFormatName } from '../inference/domain/format.ts';

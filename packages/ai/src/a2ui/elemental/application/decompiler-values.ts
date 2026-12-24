@@ -4,7 +4,11 @@
  * @module
  */
 
-import { declaredArguments, defaultCheckMessage } from '../../application/catalog-values.ts';
+import {
+  declaredArguments,
+  defaultCheckMessage,
+  takesComponentValue,
+} from '../../application/catalog-values.ts';
 import { isRecord } from '../../domain/schema/guards.ts';
 import { A2uiElementalError, invalid, isForbiddenKey, unrepresentable } from '../domain/errors.ts';
 import {
@@ -226,7 +230,7 @@ function writeCheck(rule: unknown, componentValue: unknown, context: WriteContex
   const { schema, catalogId, isNamed } = findOwner(call, context);
   const declared = declaredArguments(schema);
   const args = (call.args ?? {}) as Data;
-  const takesValue = declared?.has('value') === true && componentValue !== undefined;
+  const takesValue = takesComponentValue(schema) && componentValue !== undefined;
   // The compiler would add a value that is missing here, and read the message as an argument.
   if ((takesValue && args.value === undefined) || declared?.has('message') || 'message' in args) {
     return writeMap(rule, (value) => writeValue(value, context));

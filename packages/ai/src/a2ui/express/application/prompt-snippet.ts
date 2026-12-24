@@ -4,7 +4,6 @@
  * @module
  */
 
-import { BASIC_CATALOG_DEFINITION } from '../../domain/basic-catalog.ts';
 import type { AgentToRendererMessage } from '../../domain/messages.ts';
 import type { A2uiCatalogDefinition } from '../../domain/types.ts';
 import {
@@ -14,15 +13,17 @@ import {
   SIGNATURE_LEGEND,
 } from '../../inference/application/catalog-signatures.ts';
 import { ExpressCatalogError } from '../domain/errors.ts';
-import type { CompileExpressOptions } from './compiler.ts';
-import { decompileToExpress } from './decompiler.ts';
 
-/** Options controlling {@link generateA2uiPromptSnippet}. */
-export interface A2uiPromptSnippetOptions {
-  /** Target inference format (`'express'` default for token efficiency, or `'direct-json'`). */
-  readonly format?: 'express' | 'direct-json';
-  /** Optional A2UI message examples translated into the target format. */
+/** What a prompt says about a format. */
+export interface A2uiPrompt {
+  /** The format that the prompt teaches. */
+  readonly format: 'express' | 'direct-json';
+  /** The catalog that the compiler looks a name up in first. */
+  readonly defaultCatalogId?: string;
+  /** Messages to show as examples. */
   readonly examples?: readonly (readonly AgentToRendererMessage[])[];
+  /** Writes an example in the format. */
+  readonly write: (messages: readonly AgentToRendererMessage[]) => string;
 }
 
 const EXPRESS_RULES = [
@@ -86,23 +87,10 @@ function catalogRules(
     ];
 }
 
-/**
- * Generate a deterministic system-prompt instruction snippet describing active A2UI v1.0
- * catalogs, components, functions, and syntax rules for an LLM.
- */
-export function generateA2uiPromptSnippet(
-  catalogs: readonly A2uiCatalogDefinition[] = [BASIC_CATALOG_DEFINITION],
-  options: A2uiPromptSnippetOptions = {},
-): string {
-  return writeA2uiPrompt(catalogs, options.format ?? 'express', options.examples);
-}
-
-/** Writes the snippet of a format for the options that its compiler uses. */
+/** Writes the part of a system prompt that teaches a format and its catalogs. */
 export function writeA2uiPrompt(
   catalogs: readonly A2uiCatalogDefinition[],
-  format: 'express' | 'direct-json',
-  examples: readonly (readonly AgentToRendererMessage[])[] = [],
-  options: CompileExpressOptions = {},
+  { format, defaultCatalogId, examples = [], write }: A2uiPrompt,
 ): string {
   if (catalogs.length === 0) {
     throw new ExpressCatalogError(
@@ -113,16 +101,11 @@ export function writeA2uiPrompt(
     ...(format === 'express' ? EXPRESS_RULES : DIRECT_JSON_RULES),
     ...catalogRules(catalogs, format),
     SIGNATURE_LEGEND,
-    ...describeCatalogs(orderCatalogs(catalogs, options.defaultCatalogId)),
+    ...describeCatalogs(orderCatalogs(catalogs, defaultCatalogId)),
   ];
   if (examples.length > 0) {
     sections.push('\n### Examples');
-    for (const example of examples) {
-      const rendered = format === 'express'
-        ? decompileToExpress(example, catalogs, options)
-        : JSON.stringify(example, null, 2);
-      sections.push(`<a2ui>\n${rendered}\n</a2ui>`);
-    }
+    for (const example of examples) sections.push(`<a2ui>\n${write(example)}\n</a2ui>`);
   }
   return sections.join('\n');
 }

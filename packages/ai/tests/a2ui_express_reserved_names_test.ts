@@ -34,6 +34,7 @@ const CATALOG: A2uiCatalogDefinition = {
       argOrder: ['value', 'limit', 'note'],
       argTypes: { limit: 'number', note: 'any' },
     },
+    noted: { name: 'noted', returnType: 'boolean', argOrder: ['value', 'note', 'message'] },
     open: { name: 'open', returnType: 'boolean' },
   },
 };
@@ -66,6 +67,22 @@ const SOURCES: Readonly<Record<string, readonly [readonly AgentToRendererMessage
     check('matches', { value: 'a', message: 'c' }, 'No match'),
     '?matches("c", "No match")',
   ],
+  'an argument "message" by name, and a text': [
+    check('matches', { value: 'b', message: 'c' }, 'No match'),
+    '?matches("No match", value="b", message="c")',
+  ],
+  'a text behind an argument that is left out': [
+    check('noted', { value: 'b', message: 'c' }, 'No match'),
+    '?noted(_, "No match", value="b", message="c")',
+  ],
+  'a function without a list of arguments, which gets the value': [
+    check('open', { value: 'a', max: 1 }),
+    '?open(max=1)',
+  ],
+  'a function without a list of arguments, which does not get the value': [
+    check('open', { max: 1 }),
+    '?open(value=_, max=1)',
+  ],
   'an empty text': [
     check('short', { value: 'b', max: 1 }, ''),
     '?short(value="b", max=1, message="")',
@@ -93,6 +110,13 @@ Deno.test('a declared argument "message" goes before the text of the check', () 
   ]);
   assertEquals(checksOf('?short(max=1, message="a")'), [
     { condition: { '@call': 'short', args: { value: 'a', max: 1 } }, message: 'a' },
+  ]);
+  // An argument that has its value by name leaves its place to the others.
+  assertEquals(checksOf('?matches(message="b", "a")'), [
+    { condition: { '@call': 'matches', args: { value: 'a', message: 'b' } }, message: 'a' },
+  ]);
+  assertEquals(checksOf('?short(1, "a", value="b")'), [
+    { condition: { '@call': 'short', args: { max: 1, value: 'b' } }, message: 'a' },
   ]);
   // The last text is the message only where the argument at its place takes no text.
   assertEquals(checksOf('?typed("a")'), [
@@ -126,7 +150,6 @@ Deno.test('a name that Express uses for itself is an error, not another meaning'
       free({ accessibility: { label: 'a' }, '@accessibility': { label: 'b' } }),
       free({ catalogId: 1 }),
       check('open', { message: 'a' }),
-      check('matches', { value: 'b', message: 'c' }, 'No match'),
     ]
   ) {
     // The messages are valid, and Direct JSON can write them.
@@ -162,6 +185,14 @@ Deno.test('an open component keeps ordinary properties next to an earlier envelo
       '@metadata': { extensions: { a: 1 } },
     }),
   );
+});
+
+Deno.test('a gap past the last argument leaves nothing out', () => {
+  assertEquals(checksOf('?short(_, "a", _)'), checksOf('?short(message="a")'));
+  assertEquals(checksOf('?short(1, _, _)'), checksOf('?short(1)'));
+  assertEquals(checksOf('?short, _, _'), checksOf('?short'));
+  const error = assertThrows(() => checksOf('?short(1, _, 2)'), ExpressValidationError);
+  assertEquals(error.code, 'A2UI_EXPRESS_TOO_MANY_ARGS');
 });
 
 Deno.test('Direct JSON writes no source that its compiler rejects', () => {

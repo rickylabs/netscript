@@ -4,7 +4,11 @@
  * @module
  */
 
-import { defaultCheckMessage, SYSTEM_FUNCTIONS } from '../../application/catalog-values.ts';
+import {
+  defaultCheckMessage,
+  SYSTEM_FUNCTIONS,
+  takesComponentValue,
+} from '../../application/catalog-values.ts';
 import { isRecord } from '../../domain/schema/guards.ts';
 import type { A2uiCatalogDefinition, A2uiFunctionSchema } from '../../domain/types.ts';
 import { ExpressCatalogError, ExpressValidationError } from '../domain/errors.ts';
@@ -16,7 +20,7 @@ import {
   writeExpressPath,
   writeExpressString,
 } from '../domain/notation.ts';
-import { argumentNames } from './compiler-calls.ts';
+import { argumentNames, takesTextAt } from './compiler-calls.ts';
 import {
   type CatalogEntry,
   type ExpressCatalogIndex,
@@ -234,6 +238,20 @@ function namesCatalog(value: Readonly<Record<string, unknown>>): boolean {
   return hasOnly(value, 'catalogId') && value.catalogId !== undefined;
 }
 
+/** Writes the text of a check at the first place that takes no string, with `_` before it. */
+function writeTextByPlace(
+  text: string,
+  places: readonly string[],
+  schema: A2uiFunctionSchema,
+  named: Readonly<Record<string, unknown>>,
+): readonly string[] {
+  const place = places.findIndex((key) =>
+    !takesTextAt(text, key, schema, (name) => named[name] !== undefined)
+  );
+  const gaps = place === -1 ? places.length : place;
+  return [...Array.from({ length: gaps }, () => '_'), writeExpressString(text)];
+}
+
 /**
  * Writes a check rule as `?name(…)`.
  *
@@ -259,23 +277,27 @@ export function writeCheckRule(
   if (args.message !== undefined && !known?.has('message')) {
     throw unrepresentable(`The argument name "message" of ${owner}`);
   }
-  const takesComponentValue = known?.has('value') === true && componentValue !== undefined;
-  const isImplicit = takesComponentValue && isSameValue(args.value, componentValue);
+  const takesValue = takesComponentValue(schema) && componentValue !== undefined;
+  const isImplicit = takesValue && isSameValue(args.value, componentValue);
   const positions = isImplicit ? order.filter((position) => position !== 'value') : order;
   const given = isImplicit
     ? Object.fromEntries(Object.entries(args).filter(([key]) => key !== 'value'))
     : args;
   const write = (_name: string, arg: unknown): string => writeValue(arg, context);
+  const text = message === defaultCheckMessage(name) ? undefined : message;
+  const isInOrder = Object.keys(given).every((key) => positions.includes(key));
+  // The text has no name when the function declares an argument `message`, so the arguments have one.
+  const needsNames = text !== undefined && !isInOrder && known?.has('message') === true;
 
   let written = [...writeArguments(given, positions, owner, write)];
   // The compiler reads a path in the first place as the value to check, and a map with nothing but
   // `catalogId` in any place as the catalog of the check.
   const startsWithPath = written[0]?.startsWith('$') === true;
   const hasCatalogMap = Object.values(given).some((arg) => isRecord(arg) && namesCatalog(arg));
-  const isPositional = !hasCatalogMap && (!takesComponentValue ||
+  const isPositional = !hasCatalogMap && !needsNames && (!takesValue ||
     (isImplicit ? !startsWithPath : startsWithPath && positions[0] === 'value'));
   if (!isPositional) {
-    const isLeftOut = takesComponentValue && args.value === undefined;
+    const isLeftOut = takesValue && args.value === undefined;
     written = [
       ...(isLeftOut ? ['value=_'] : []),
       ...Object.entries(given)
@@ -283,15 +305,17 @@ export function writeCheckRule(
         .map(([key, value]) => writeNamed(key, value, owner, write)),
     ];
   }
-  if (message !== undefined && message !== defaultCheckMessage(name)) {
-    const isLast = isPositional && Object.keys(given).every((key) => positions.includes(key));
-    if (!isLast && known?.has('message')) {
-      throw unrepresentable(`A message next to the argument "message" of ${owner}`);
-    }
-    if (isLast) {
-      while (written.length < positions.length) written.push('_');
-    }
-    written.push(`${isLast ? '' : 'message='}${writeExpressString(message)}`);
+  if (text !== undefined && isPositional && isInOrder) {
+    while (written.length < positions.length) written.push('_');
+    written.push(writeExpressString(text));
+  } else if (text !== undefined && known?.has('message')) {
+    // Every argument stands here by its name, so the places before them are free.
+    const places = takesValue || given.value !== undefined
+      ? order.filter((key) => key !== 'value')
+      : order;
+    written.unshift(...writeTextByPlace(text, places, schema, given));
+  } else if (text !== undefined) {
+    written.push(`message=${writeExpressString(text)}`);
   }
   if (isNamed) written.push(`{catalogId: ${writeExpressString(catalogId)}}`);
   return written.length > 0 ? `?${name}(${written.join(', ')})` : `?${name}`;

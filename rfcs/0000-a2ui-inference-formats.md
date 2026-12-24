@@ -176,8 +176,8 @@ export type A2uiInferenceFormatFactory = (
 ) => A2uiInferenceFormat;
 
 export interface A2uiBlockScanner {
-  /** Returns the index of the closing tag in the block so far, or -1. Runs when a tag arrives. */
-  scan(source: string): number;
+  /** Reads the next part of a block. Returns where in the block the closing tag starts, or -1. */
+  scan(chunk: string): number;
 }
 ```
 
@@ -206,10 +206,10 @@ the default.
 - The draft copies each part of a data model once, and an update is checked without reading the rest
   of the model. The cost of a block with thousands of updates grows with its length. A copy of the
   model for each update would block a server for many seconds.
-- A scanner keeps its position between calls, and the stream asks it only when a closing tag has
-  arrived. The cost therefore grows with the length of the response, also when a model sends one
-  character at a time. The prose that a stream holds back because it may belong to a Markdown fence
-  has a limit too.
+- A scanner gets every part of a block once and keeps only the few characters that it cannot decide
+  yet. The cost therefore grows with the length of the response, also when a model sends one
+  character at a time or writes closing tags inside a string. The prose that a stream holds back
+  because it may belong to a Markdown fence has a limit too.
 - A response that ends inside a block is truncated (`A2UI_STREAM_TRUNCATED`), also when the block
   holds a closing tag inside a string or comment that does not end. Nothing of the block is emitted,
   neither as messages nor as text.
@@ -340,8 +340,10 @@ The compiler changes where it disagrees with the A2UI v1.0 schema or the upstrea
   schema and no `paramOrder`. Such a macro stays open, and its own schema checks the parameters.
 - `?required("Text")` takes a trailing string as its message, and a map `{ catalogId: "…" }` names
   the catalog of the check. The message can also be named, as `message="Text"`, unless the function
-  declares an argument called `message`. `Event` takes `userMessage`. `@index(offset)` takes its
-  offset. `_template(path, component)` is accepted next to `Template(component, path)`.
+  declares an argument called `message`. A check gives the function the value of its component as
+  `value`, unless it starts with a path or names `value` itself. An argument that is given by name
+  leaves its place to the message. `Event` takes `userMessage`. `@index(offset)` takes its offset.
+  `_template(path, component)` is accepted next to `Template(component, path)`.
 - `surface(id, update=true)` changes an existing surface, also its `root`. One block may have
   several `surface(…)` scopes.
 - `extensions` becomes `metadata.extensions` on a surface and `@metadata.extensions` on a component.
@@ -364,7 +366,9 @@ The compiler changes where it disagrees with the A2UI v1.0 schema or the upstrea
 - A value that holds a component cannot be used as data, also when the line stands after the
   property that shows the component.
 - `decompileToExpress` throws for messages that go past one of these limits, because no source could
-  give them back. The other decompilers do the same with the limits of their format.
+  give them back. The other decompilers do the same with the limits of their format. All of them
+  throw for a value that JSON does not have, such as `NaN` or a `Date`, and so do the examples of a
+  prompt. `JSON.stringify` would write `null` for the number, and that deletes the value.
   `decompileToExpress` also throws for a property or an argument whose name has another meaning in
   Express, such as an undeclared property `extensions`. Such a source would compile to another
   surface.

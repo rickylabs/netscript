@@ -23,13 +23,40 @@ export type A2uiInferenceFormatName =
 /** Finds the end of one block while its source arrives. */
 export interface A2uiBlockScanner {
   /**
-   * Returns the index of the closing tag, or `-1` while the block is open.
+   * Reads on and returns where the closing tag starts, or `-1` while the block is open.
    *
-   * A stream calls this method each time a closing tag has arrived, and not for every chunk.
+   * The position counts from the start of the block, because the tag can start in an earlier chunk.
    *
-   * @param source The source of the block so far. It only grows between two calls.
+   * @param chunk The next part of the source. A stream passes every part once and in order.
    */
-  scan(source: string): number;
+  scan(chunk: string): number;
+}
+
+/**
+ * Creates a scanner that keeps only the text that `read` has not read.
+ *
+ * `read` gets that text, with one character before it, and the position to read from. It returns the
+ * position that it has reached, and whether the closing tag starts there.
+ *
+ * @internal
+ */
+export function createWindowScanner(
+  read: (text: string, position: number) => readonly [position: number, isEnd: boolean],
+): A2uiBlockScanner {
+  let text = '';
+  let position = 0;
+  /** How many characters of the block stand before `text`. */
+  let dropped = 0;
+  return {
+    scan(chunk) {
+      const start = Math.max(0, position - 1);
+      text = text.slice(start) + chunk;
+      dropped += start;
+      const [reached, isEnd] = read(text, position - start);
+      position = reached;
+      return isEnd ? dropped + reached : -1;
+    },
+  };
 }
 
 /** A notation in which a model writes A2UI, with everything a stream needs to read it. */

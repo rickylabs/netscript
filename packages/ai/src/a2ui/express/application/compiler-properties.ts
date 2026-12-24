@@ -12,6 +12,7 @@ import type {
   ExpressExpressionNode,
 } from '../domain/ast.ts';
 import { ExpressValidationError } from '../domain/errors.ts';
+import { isSkippedArg } from './compiler-calls.ts';
 import {
   assertNotAssigned,
   assertSafeExpressKey,
@@ -140,6 +141,8 @@ export function assignComponentArguments(
         position = skipOptionalEnums(position, order, schema, names);
       }
       name = order[position++];
+      // A gap past the last property leaves nothing out.
+      if (name === undefined && isSkippedArg(arg)) continue;
       if (name === undefined) {
         throw new ExpressValidationError(
           `The ${owner} takes at most ${order.length} positional arguments.`,
@@ -167,7 +170,7 @@ export function assignComponentArguments(
         { code: 'A2UI_EXPRESS_UNKNOWN_PROPERTY', ...arg.span },
       );
     }
-    if (arg.value.kind === 'variable' && arg.value.isSkipped) continue;
+    if (isSkippedArg(arg)) continue;
     assertNotAssigned(properties, name, owner, arg.span);
     properties.set(name, arg);
   }

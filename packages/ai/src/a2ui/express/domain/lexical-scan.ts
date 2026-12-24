@@ -7,7 +7,11 @@
  * @module
  */
 
-import { A2UI_BLOCK_CLOSE_TAG, type A2uiBlockScanner } from '../../inference/domain/format.ts';
+import {
+  A2UI_BLOCK_CLOSE_TAG,
+  type A2uiBlockScanner,
+  createWindowScanner,
+} from '../../inference/domain/format.ts';
 import { type ExpressToken, tokenizeExpress } from './lexer.ts';
 
 type Mode = 'code' | 'line-comment' | 'block-comment' | 'string' | 'triple' | 'raw' | 'raw-triple';
@@ -128,19 +132,18 @@ function readToken(state: ScanState, source: string): void {
  */
 export function createExpressBlockScanner(): A2uiBlockScanner {
   const state = createState();
-  return {
-    scan(source) {
-      while (state.position < source.length) {
-        const mayEnd = state.mode === 'code' || state.mode === 'line-comment';
-        if (mayEnd && source.startsWith(A2UI_BLOCK_CLOSE_TAG, state.position)) {
-          return state.position;
-        }
-        if (isUndecided(state, source)) return -1;
-        readToken(state, source);
+  return createWindowScanner((text, position) => {
+    state.position = position;
+    while (state.position < text.length) {
+      const mayEnd = state.mode === 'code' || state.mode === 'line-comment';
+      if (mayEnd && text.startsWith(A2UI_BLOCK_CLOSE_TAG, state.position)) {
+        return [state.position, true];
       }
-      return -1;
-    },
-  };
+      if (isUndecided(state, text)) break;
+      readToken(state, text);
+    }
+    return [state.position, false];
+  });
 }
 
 /** Lists the names that a program declares. A name with `=` inside brackets is an argument. */

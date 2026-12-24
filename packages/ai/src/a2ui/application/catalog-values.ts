@@ -150,6 +150,15 @@ export function declaredArguments(schema: A2uiFunctionSchema): ReadonlySet<strin
   return argOrder || requiredArgs ? new Set([...argOrder ?? [], ...requiredArgs ?? []]) : undefined;
 }
 
+/**
+ * Tells whether a check gives the value of its component to a function that is not given one.
+ *
+ * @internal
+ */
+export function takesComponentValue(schema: A2uiFunctionSchema): boolean {
+  return declaredArguments(schema)?.has('value') ?? true;
+}
+
 /** Checks a function call with its arguments, at any depth. */
 export function checkFunctionCall(
   call: { readonly '@call': string; readonly args?: unknown; readonly catalogId?: unknown },

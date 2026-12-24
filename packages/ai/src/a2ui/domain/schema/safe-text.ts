@@ -57,8 +57,8 @@ export function safeName(name: string): string {
 }
 
 /** Returns an ID for the field of an error, or `unknown` when no message may carry it. */
-export function safeId(id: string): string {
-  return isPrototypeKey(id) || looksLikeSecret(id) ? 'unknown' : id;
+export function safeId(id: string, allowsSecrets = false): string {
+  return isPrototypeKey(id) || (!allowsSecrets && looksLikeSecret(id)) ? 'unknown' : id;
 }
 
 /** Returns a JSON pointer with every segment that is no index and no {@link safeName} as `…`. */

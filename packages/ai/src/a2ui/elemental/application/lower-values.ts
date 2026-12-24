@@ -8,6 +8,7 @@ import {
   declaredArguments,
   defaultCheckMessage,
   SYSTEM_FUNCTIONS,
+  takesComponentValue,
 } from '../../application/catalog-values.ts';
 import type { A2uiFunctionCall } from '../../domain/types.ts';
 import { safeName } from '../../domain/schema/safe-text.ts';
@@ -229,7 +230,7 @@ function lowerCheck(
   const isValueGiven = hasNames
     ? rest.some(({ name }) => name === 'value')
     : rest[0]?.value.kind === 'path';
-  const takesValue = declared?.has('value') === true && componentValue !== undefined &&
+  const takesValue = takesComponentValue(entry.schema) && componentValue !== undefined &&
     !isValueGiven;
   if (takesValue) context.budget.copy(sizeOfData(componentValue), position);
   const order = argumentOrder(entry).filter((name) => !takesValue || name !== 'value');

@@ -15,6 +15,7 @@ import {
   defineA2uiInferenceFormat,
   openA2uiInferenceStream,
 } from '../src/a2ui/inference/mod.ts';
+import { assertLinearTime, assertWritesOnlyItsLimits } from './fixtures/a2ui_hostile_input.ts';
 
 const CATALOGS = [BASIC_CATALOG_DEFINITION];
 const greeting = (text: string, surfaceId = 'line'): AgentToRendererMessage => ({
@@ -146,6 +147,51 @@ for (const [name, [format, response]] of Object.entries(RESPONSES)) {
     for (const size of [1, 2, 3, 7, 13]) assertEquals(readIn(size, response, format), whole);
   });
 }
+
+Deno.test('a scanner gets every part of a block once and in order', () => {
+  const seen: string[] = [];
+  const format: A2uiInferenceFormat = {
+    ...line,
+    compile: (source) => [greeting('a', source)],
+    createBlockScanner: () => {
+      let length = 0;
+      return {
+        scan(chunk) {
+          seen.push(chunk);
+          const end = chunk.indexOf('</a2ui>');
+          length += chunk.length;
+          return end === -1 ? -1 : length - chunk.length + end;
+        },
+      };
+    },
+  };
+  const stream = openA2uiInferenceStream({ format });
+  const parts = ['a <a2ui>on', 'e t', 'wo', '</a2ui> b <a2ui>three</a2ui> c']
+    .flatMap((chunk) => stream.feed(chunk));
+  assertEquals(seen, ['on', 'e t', 'wo', '</a2ui> b <a2ui>three</a2ui> c', 'three</a2ui> c']);
+  assertEquals(joinText([...parts, ...stream.close()]), [
+    'a ',
+    [greeting('a', 'one two')],
+    ' b ',
+    [greeting('a', 'three')],
+    ' c',
+  ]);
+});
+
+Deno.test('closing tags inside a text cost no more than other text', () => {
+  const [json, text] = [
+    express.createDirectJsonInferenceFormat,
+    express.createExpressInferenceFormat,
+  ];
+  assertLinearTime(text(CATALOGS), (tags) => `root = Text("${tags}")`);
+  assertLinearTime(text(CATALOGS), (tags) => `/*${tags}*/root = Text("a")`);
+  assertLinearTime(json(CATALOGS), (tags) => JSON.stringify([greeting(tags)]));
+});
+
+Deno.test('Express and Direct JSON write only what they can read', () => {
+  assertWritesOnlyItsLimits(express.createExpressInferenceFormat(CATALOGS));
+  assertWritesOnlyItsLimits(express.createDirectJsonInferenceFormat(CATALOGS));
+});
 
 Deno.test('a response that stops anywhere inside a block emits nothing of it', () => {
   const [format, response] = RESPONSES.express!;

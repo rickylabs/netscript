@@ -6,12 +6,15 @@
  */
 
 import { checkMessageDepth, findCatalogViolation } from '../../application/catalog-check.ts';
-import { isMessageTooDeep } from '../../domain/schema/guards.ts';
 import { describeIssue } from '../../domain/schema/safe-text.ts';
 import { parseAgentToRendererMessage } from '../../domain/agent-message-schema.ts';
 import { BASIC_CATALOG_DEFINITION } from '../../domain/basic-catalog.ts';
 import type { AgentToRendererMessage } from '../../domain/messages.ts';
 import type { A2uiCatalogDefinition } from '../../domain/types.ts';
+import {
+  assertWithinLimits,
+  assertWritable,
+} from '../../inference/application/decompile-checks.ts';
 import { stripMarkdownFences } from '../../inference/application/markdown-fences.ts';
 import { type A2uiInferenceFormat, stripBlockTags } from '../../inference/domain/format.ts';
 import {
@@ -21,10 +24,18 @@ import {
 } from '../../inference/domain/json-block.ts';
 import { ExpressValidationError, ParseError } from '../domain/errors.ts';
 import { createExpressBlockScanner, isCompleteExpressSource } from '../domain/lexical-scan.ts';
-import { TOO_LARGE, unrepresentable } from '../domain/notation.ts';
+import { unrepresentable } from '../domain/notation.ts';
 import { compileExpress, type CompileExpressOptions } from './compiler.ts';
 import { decompileToExpress } from './decompiler.ts';
 import { writeA2uiPrompt } from './prompt-snippet.ts';
+
+/** Options controlling {@link generateA2uiPromptSnippet}. */
+export interface A2uiPromptSnippetOptions {
+  /** Target inference format (`'express'` default for token efficiency, or `'direct-json'`). */
+  readonly format?: 'express' | 'direct-json';
+  /** Optional A2UI message examples translated into the target format. */
+  readonly examples?: readonly (readonly AgentToRendererMessage[])[];
+}
 
 /**
  * Create an {@link A2uiInferenceFormat} backed by A2UI Express v1.0.
@@ -36,12 +47,16 @@ export function createExpressInferenceFormat(
   catalogs: readonly A2uiCatalogDefinition[] = [BASIC_CATALOG_DEFINITION],
   options: CompileExpressOptions = {},
 ): A2uiInferenceFormat {
+  const { defaultCatalogId } = options;
+  const write = (messages: readonly AgentToRendererMessage[]): string =>
+    decompileToExpress(messages, catalogs, options);
   return {
     name: 'express',
     catalogs,
     compile: (source) => compileExpress(stripMarkdownFences(source), catalogs, options),
-    promptSnippet: (examples) => writeA2uiPrompt(catalogs, 'express', examples, options),
-    decompile: (messages) => decompileToExpress(messages, catalogs, options),
+    promptSnippet: (examples) =>
+      writeA2uiPrompt(catalogs, { format: 'express', defaultCatalogId, examples, write }),
+    decompile: write,
     isComplete: isCompleteExpressSource,
     createBlockScanner: createExpressBlockScanner,
   };
@@ -74,13 +89,19 @@ function compileDirectJson(
   return messages;
 }
 
-function writeDirectJson(messages: readonly AgentToRendererMessage[]): string {
-  if (messages.some(isMessageTooDeep)) throw unrepresentable(TOO_LARGE, 'Direct JSON');
-  return JSON.stringify(messages, (_key, value: unknown) => {
-    // JSON.stringify would write `null` instead.
-    if (typeof value !== 'number' || Number.isFinite(value)) return value;
-    throw unrepresentable(`The number ${value}`, 'Direct JSON');
-  });
+/** Limits of {@link compileDirectJson}. */
+const LIMIT_CODES: ReadonlySet<string> = new Set(['A2UI_TOO_DEEP']);
+
+function writeDirectJson(
+  messages: readonly AgentToRendererMessage[],
+  catalogs: readonly A2uiCatalogDefinition[],
+  indent?: number,
+): string {
+  const reject = (subject: string) => unrepresentable(subject, 'Direct JSON');
+  assertWritable(messages, reject);
+  const source = JSON.stringify(messages, null, indent);
+  assertWithinLimits(() => compileDirectJson(source, catalogs), LIMIT_CODES, reject);
+  return source;
 }
 
 /** Create an {@link A2uiInferenceFormat} backed by Direct JSON (`AgentToRendererMessage[]`). */
@@ -91,9 +112,28 @@ export function createDirectJsonInferenceFormat(
     name: 'direct-json',
     catalogs,
     compile: (source) => compileDirectJson(source, catalogs),
-    promptSnippet: (examples) => writeA2uiPrompt(catalogs, 'direct-json', examples),
-    decompile: writeDirectJson,
+    promptSnippet: (examples) =>
+      writeA2uiPrompt(catalogs, {
+        format: 'direct-json',
+        examples,
+        write: (messages) => writeDirectJson(messages, catalogs, 2),
+      }),
+    decompile: (messages) => writeDirectJson(messages, catalogs),
     isComplete: isCompleteJsonBlock,
     createBlockScanner: createJsonBlockScanner,
   };
+}
+
+/**
+ * Generate a deterministic system-prompt instruction snippet describing active A2UI v1.0
+ * catalogs, components, functions, and syntax rules for an LLM.
+ */
+export function generateA2uiPromptSnippet(
+  catalogs: readonly A2uiCatalogDefinition[] = [BASIC_CATALOG_DEFINITION],
+  options: A2uiPromptSnippetOptions = {},
+): string {
+  const createFormat = options.format === 'direct-json'
+    ? createDirectJsonInferenceFormat
+    : createExpressInferenceFormat;
+  return createFormat(catalogs).promptSnippet(options.examples);
 }

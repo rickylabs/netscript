@@ -9,6 +9,7 @@ import {
   defaultCheckMessage,
   matchesType,
   SYSTEM_FUNCTIONS,
+  takesComponentValue,
 } from '../../application/catalog-values.ts';
 import type { A2uiFunctionCall, A2uiFunctionSchema } from '../../domain/types.ts';
 import { sizeOfData } from '../../inference/domain/size-budget.ts';
@@ -76,7 +77,10 @@ function assignArguments(
   const assigned: Record<string, unknown> = {};
   let position = 0;
   for (const arg of args) {
-    if (arg.name === undefined && position >= order.length) {
+    const isPastEnd = arg.name === undefined && position >= order.length;
+    // A gap past the last argument leaves nothing out.
+    if (isPastEnd && isSkippedArg(arg)) continue;
+    if (isPastEnd) {
       throw new ExpressValidationError(`Too many positional arguments for ${owner}.`, {
         code: 'A2UI_EXPRESS_TOO_MANY_ARGS',
         ...arg.span,
@@ -177,6 +181,16 @@ function takeCheckCatalog(
   return takeNamedString(args, 'catalogId', `check "?${check.name}"`, context);
 }
 
+/** Tells whether a string by position is an argument of a check, and not its text. */
+export function takesTextAt(
+  text: string,
+  target: string | undefined,
+  schema: A2uiFunctionSchema,
+  isNamed: (name: string) => boolean,
+): boolean {
+  return target !== undefined && !isNamed(target) && matchesType(text, schema.argTypes?.[target]);
+}
+
 /**
  * Finds the text of a check: `message=`, or a string that no argument of the function takes.
  *
@@ -194,11 +208,16 @@ function takeCheckMessage(
     if (named.value !== undefined) return named;
   }
   const positional = args.filter((arg) => arg.name === undefined);
-  const last = positional.at(-1);
+  const place = positional.findLastIndex((arg) => !isSkippedArg(arg));
+  const last = positional[place];
   if (last?.value.kind !== 'literal' || typeof last.value.value !== 'string') return { rest: args };
   const text = last.value.value;
-  const target = order[positional.length - 1];
-  const isArgument = target !== undefined && matchesType(text, schema.argTypes?.[target]);
+  const isArgument = takesTextAt(
+    text,
+    order[place],
+    schema,
+    (name) => args.some((arg) => arg.name === name),
+  );
   return isArgument ? { rest: args } : { value: text, rest: args.filter((arg) => arg !== last) };
 }
 
@@ -227,13 +246,13 @@ export function lowerCheckRule(
     });
   }
   const { order, known } = argumentNames(entry.schema);
-  const names = new Set(catalog.rest.map((arg) => arg.name));
+  const isNamed = catalog.rest.some((arg) => arg.name === 'value');
   const startsWithPath = catalog.rest[0]?.name === undefined &&
     catalog.rest[0]?.value.kind === 'path';
-  const takesComponentValue = known?.has('value') === true && componentValue !== undefined &&
-    !names.has('value') && !startsWithPath;
-  if (takesComponentValue) context.budget.copy(sizeOfData(componentValue), check.span);
-  const positions = takesComponentValue ? order.filter((name) => name !== 'value') : order;
+  const isImplicit = takesComponentValue(entry.schema) && componentValue !== undefined &&
+    !isNamed && !startsWithPath;
+  if (isImplicit) context.budget.copy(sizeOfData(componentValue), check.span);
+  const positions = isImplicit || isNamed ? order.filter((name) => name !== 'value') : order;
   const { value: message, rest } = takeCheckMessage(
     catalog.rest,
     positions,
@@ -242,7 +261,7 @@ export function lowerCheckRule(
     context,
   );
   const args = {
-    ...(takesComponentValue ? { value: componentValue } : {}),
+    ...(isImplicit ? { value: componentValue } : {}),
     ...assignArguments(rest, positions, known, owner, context),
   };
   return {

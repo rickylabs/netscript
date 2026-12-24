@@ -300,7 +300,7 @@ export function validateAgentRendererFunctionCall(
   if (unsafeId) {
     return makeFunctionCallError(
       'INVALID_FUNCTION_CALL',
-      safeId(call.functionCallId),
+      safeId(call.functionCallId, !enforceSecretGuard),
       unsafeId.message,
     );
   }

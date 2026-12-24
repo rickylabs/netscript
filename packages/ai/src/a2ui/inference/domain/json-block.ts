@@ -1,10 +1,10 @@
 /**
- * Block scanner and completeness check for formats that write JSON.
+ * Block scanner, completeness check and value check for formats that write JSON.
  *
  * @module
  */
 
-import { A2UI_BLOCK_CLOSE_TAG, type A2uiBlockScanner } from './format.ts';
+import { A2UI_BLOCK_CLOSE_TAG, type A2uiBlockScanner, createWindowScanner } from './format.ts';
 
 interface JsonScanState {
   position: number;
@@ -42,7 +42,11 @@ function advance(state: JsonScanState, source: string, stopTag?: string): number
 /** Creates a scanner that skips closing tags inside JSON strings. */
 export function createJsonBlockScanner(): A2uiBlockScanner {
   const state: JsonScanState = { position: 0, depth: 0, inString: false };
-  return { scan: (source) => advance(state, source, A2UI_BLOCK_CLOSE_TAG) };
+  return createWindowScanner((text, position) => {
+    state.position = position;
+    const isEnd = advance(state, text, A2UI_BLOCK_CLOSE_TAG) !== -1;
+    return [state.position, isEnd];
+  });
 }
 
 /** Tells whether every string, list and object of a JSON source is closed. */
@@ -75,4 +79,32 @@ export function parseJsonBlock(source: string): JsonBlockResult {
     const lines = source.slice(0, Number(match[1])).split('\n');
     return { ok: false, position: { line: lines.length, column: lines.at(-1)!.length + 1 } };
   }
+}
+
+/**
+ * Names the first value that `JSON.stringify` drops, turns into `null` or cannot write.
+ *
+ * A key without a value counts as absent. The value may not contain itself.
+ */
+export function findNonJson(value: unknown): string | undefined {
+  if (value === null || typeof value === 'string' || typeof value === 'boolean') return undefined;
+  if (typeof value === 'number') {
+    return Number.isFinite(value) ? undefined : `The number ${value}`;
+  }
+  if (typeof value !== 'object') return `A value of type "${typeof value}"`;
+  if (Array.isArray(value)) return findFirstNonJson(value);
+  const isMap = Object.prototype.toString.call(value) === '[object Object]' &&
+    typeof (value as Readonly<Record<string, unknown>>).toJSON !== 'function';
+  return isMap
+    ? findFirstNonJson(Object.values(value).filter((entry) => entry !== undefined))
+    : 'An object that is not a plain map';
+}
+
+function findFirstNonJson(values: readonly unknown[]): string | undefined {
+  // Unlike the methods of an array, this loop also visits the gaps.
+  for (const value of values) {
+    const found = findNonJson(value);
+    if (found !== undefined) return found;
+  }
+  return undefined;
 }

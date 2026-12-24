@@ -18,6 +18,7 @@ import {
   errorOf,
   json,
   PRIVATE,
+  RESERVED_IDS,
 } from './fixtures/a2ui_hostile_input.ts';
 
 const OPEN = 'https://acme.example/open';
@@ -173,4 +174,22 @@ Deno.test('a store without the secret guard keeps the IDs of its messages', () =
   const call = { functionCallId: id, callFunction: { ...PING, '@call': 'unknown' } };
   const { rendererFunctionResponse } = store.executeRendererFunctionCall(call);
   assertEquals(rendererFunctionResponse.functionCallId, id);
+});
+
+Deno.test('a store without the secret guard still rejects a prototype key as an ID', () => {
+  const store = createA2uiSurfaceStore({ catalogs: ACTIVE, enforceSecretGuard: false });
+  for (const id of RESERVED_IDS) {
+    const { ok, errors } = store.processMessage({ ...CREATE, createSurface: { surfaceId: id } });
+    assertEquals([ok, errors[0]!.error], [false, {
+      code: 'VALIDATION_FAILED',
+      surfaceId: 'unknown',
+      path: '/createSurface/surfaceId',
+      message: '"createSurface.surfaceId" must not be a prototype key.',
+    }]);
+    const call = { functionCallId: id, callFunction: PING };
+    const { rendererFunctionResponse } = store.executeRendererFunctionCall(call);
+    assertEquals(rendererFunctionResponse.functionCallId, 'unknown');
+    assert('error' in rendererFunctionResponse);
+  }
+  assertEquals(store.listSurfaces(), []);
 });
