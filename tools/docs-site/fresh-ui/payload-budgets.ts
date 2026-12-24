@@ -107,7 +107,8 @@ export const PAYLOAD_BUDGETS = {
   //   the app, and the focus comes back from there: 81,994 raw / 37,043 gzip.
   // + #3075 the app takes the charts of each theme, also in the samples of the choices:
   //   82,113 raw / 37,115 gzip.
-  builderJavaScript: { raw: 83_000, gzip: 37_200 },
+  // + The parts of the first builder are gone: 81,896 raw / 37,022 gzip.
+  builderJavaScript: { raw: 82_000, gzip: 37_100 },
   // What only this page has: its stylesheet with the colors and controls of the landing page, the
   // letters of the font names in the front, the marks on the app, and the names of the tokens that
   // move to their next value: 62,328 raw / 21,816 gzip. It loads no stylesheet of the docs.
@@ -132,7 +133,8 @@ export const PAYLOAD_BUDGETS = {
   // + #3088 Weekly revenue and category ranking, including the accessible table, 63,030 raw / 6,892 gzip.
   // + The entry of the analytics screen in the navigation, 63,975 raw / 6,918 gzip.
   finishedScreen: { raw: 64_000, gzip: 7_000 },
-  builderPresets: { raw: 16_000, gzip: 4_000 },
+  // What the app in the frame needs to show a theme, with its charts: 5,811 raw / 805 gzip.
+  builderPresets: { raw: 6_000, gzip: 900 },
   // Each of these loads when somebody opens it: scripts, styles and data together.
   // The window in the app with real components for its choices: 106,252 raw / 40,043 gzip.
   builderEditor: { raw: 107_000, gzip: 40_200 },

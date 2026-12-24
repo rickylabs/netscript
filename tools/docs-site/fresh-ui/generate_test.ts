@@ -276,7 +276,7 @@ Deno.test('the browser gets only what the app in the frame needs to show a theme
   const { presets } = presetCatalog({ presets: await presetChoices() });
   assertEquals(presets.length, TOKEN_PRESETS.length);
   for (const preset of presets) {
-    assertEquals(Object.keys(preset), ['id', 'style', 'language', 'flavor', 'density']);
+    assertEquals(Object.keys(preset), ['id', 'style', 'language', 'flavor', 'density', 'charts']);
   }
 });
 
