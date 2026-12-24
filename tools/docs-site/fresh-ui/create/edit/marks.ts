@@ -73,7 +73,7 @@ export class Marks {
       this.#mark = undefined;
     }
     if (!part) return;
-    const name = invited ? 'Press a part to change it' : partAt(part)!.part.title;
+    const name = invited ? 'Press a part to change it' : partAt(part)?.part.title ?? '';
     this.#drawMark(boxAround(part), name, !!invited);
   }
 
