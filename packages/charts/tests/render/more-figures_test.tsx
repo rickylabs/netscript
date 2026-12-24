@@ -445,6 +445,17 @@ Deno.test('a very low band has no pattern, and one level in the middle leans on 
   assertNotMatch(html(<Flow {...FLOW} links={links.slice(0, 1)} />), /--lean/);
 });
 
+Deno.test('a flow knows the longest word of its last names, which stays whole on a phone', () => {
+  const links = [
+    { from: 'A very long company name', to: 'Collected', value: 3 },
+    { from: 'Collected', to: 'Infrastructure costs', value: 2 },
+    { from: 'Collected', to: 'Other', value: 1 },
+  ];
+  const page = html(<Flow {...FLOW} links={links} />);
+  assertMatch(page, /data-part="flow"[^>]*--word:14;/);
+  assertMatch(page, /data-last="true"[^>]*--word:5;/);
+});
+
 Deno.test('a band and the tail of a row follow the curve of the theme', () => {
   const pathOf = (chart: VNode, curve?: 'smooth' | 'straight' | 'step') =>
     / d="([^"]+)"/.exec(html(<ChartScope settings={{ curve }}>{chart}</ChartScope>))?.[1] ?? '';

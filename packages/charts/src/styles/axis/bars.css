@@ -163,8 +163,9 @@
         block-size: var(--z);
       }
     }
+    /* A dot is smaller than a bar, so its weak color is stronger. */
     &[data-dim] > b {
-      --ink: color-mix(in oklab, var(--tone) var(--dim), var(--plot-surface));
+      --ink: color-mix(in oklab, var(--tone) 52%, var(--plot-surface));
     }
   }
 }

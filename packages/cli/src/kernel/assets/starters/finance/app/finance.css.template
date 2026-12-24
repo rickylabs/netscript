@@ -257,10 +257,16 @@
     min-block-size: 21.5rem;
   }
   /* The parts stand beside their list and not above it. */
-  .finance-spending .ns-plot[data-status='ready'] [data-part='frame'] {
+  /* A flat form has the whole width, and a figure stands beside its list. */
+  .finance-spending .ns-plot[data-status='ready']:not([data-form='bar'], [data-form='thin'], [data-form='blocks'], [data-form='waffle']) [data-part='frame'] {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
     gap: var(--ns-space-6);
     align-items: center;
+  }
+  .finance-spending [data-form='waffle'] [data-part='whole'] {
+    --columns: 40;
+    --rows: 5;
+    aspect-ratio: 8;
   }
   .finance-spending [data-form='bubbles'][data-status='ready'] [data-part='whole'] {
     inline-size: min(100%, 18rem);

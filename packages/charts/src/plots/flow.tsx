@@ -167,6 +167,9 @@ export function Flow(props: FlowProps): ChartContent {
                   '--tall': tall,
                   '--first': longestIn(0),
                   '--letters': longestIn(levels - 1),
+                  '--word': longestOf(
+                    nodes.flatMap(({ level, name }) => level === last ? name.split(/\s/) : []),
+                  ),
                 })}
               >
                 {bands.map((band) => (
@@ -195,6 +198,7 @@ export function Flow(props: FlowProps): ChartContent {
                     data-before={isBefore(node) ? node.level : undefined}
                     data-tone={toneOf(node.name)}
                     style={variables({
+                      '--word': longestOf(node.name.split(/\s/)),
                       '--x': node.level / last,
                       '--w': 1 / last,
                       '--y': node.y,

@@ -468,6 +468,31 @@ test('narrow slope chart keeps long row names readable without clipping', async 
   expect(fit).toEqual({ found: true, labelFits: true, figureFits: true });
 });
 
+test('a flow keeps its words whole on a small phone and never scrolls', async ({ page }) => {
+  await openCharts(page, { page: 'plots' });
+  const flow = chart(page, 'Long words');
+  // Letters of equal width need the most room.
+  await flow.evaluate((figure) => (figure as HTMLElement).style.fontFamily = 'monospace');
+  for (const width of [290, 320, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect(flow).toBeVisible();
+    const { broken, over } = await flow.evaluate((figure) => {
+      const broken = [...figure.querySelectorAll('[data-part=node] bdi')].flatMap((name) => {
+        const text = name.firstChild as Text;
+        return [...text.data.matchAll(/\S+/g)].filter(({ 0: word, index }) => {
+          const range = document.createRange();
+          range.setStart(text, index);
+          range.setEnd(text, index + word.length);
+          return new Set([...range.getClientRects()].map(({ top }) => Math.round(top))).size > 1;
+        }).map(([word]) => word);
+      });
+      const scroll = figure.querySelector('[data-part=scroll]')!;
+      return { broken, over: scroll.scrollWidth - scroll.clientWidth };
+    });
+    expect({ width, broken, over }).toEqual({ width, broken: [], over: 0 });
+  }
+});
+
 test('toggling timeZone on Days keeps hook order stable across renders', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));

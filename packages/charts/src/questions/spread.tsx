@@ -102,12 +102,13 @@ function dotUnit(data: readonly Bin[]): number {
   return UNITS.find((unit) => most / unit <= COLUMN) ?? Math.ceil(most / COLUMN);
 }
 
-/** The sentence below a chart that does not draw every value by itself. */
+/** The sentences below a chart: what a mark counts, what is stronger, and what is not drawn. */
 function explanation(
   form: FormOf<'spread'>,
   { data, label }: SpreadProps,
   messages: SpreadMessages,
   full: (value: number) => string,
+  middle: string,
 ): string | undefined {
   const unit = form === 'dots'
     ? [fill(messages.dotUnit, { count: full(dotUnit(data)), label })]
@@ -118,7 +119,9 @@ function explanation(
     : form === 'curve' || form === 'mirror'
     ? [fill(messages.notDrawn, { count: full(last.count), value: full(last.from) })]
     : [fill(messages.lastColumn, { value: full(last.from) })];
-  return [...unit, ...open].join('. ') || undefined;
+  // The bands have their own texts.
+  const parts = [...unit, ...(form === 'bands' ? [] : [middle]), ...open];
+  return parts.length ? `${parts.join('. ')}.` : undefined;
 }
 
 /**
@@ -199,7 +202,16 @@ export function Spread(props: SpreadProps): ChartContent {
       curve='smooth'
       figure={figure ?? (counted ? read(median) : undefined)}
       note={note ?? (counted ? messages.medianNote : undefined)}
-      footer={footer ?? (counted ? explanation(form, props, messages, full) : undefined)}
+      footer={footer ??
+        (counted
+          ? explanation(
+            form,
+            props,
+            messages,
+            full,
+            range(messages.stronger, quarter, threeQuarters),
+          )
+          : undefined)}
     >
       {round
         ? (

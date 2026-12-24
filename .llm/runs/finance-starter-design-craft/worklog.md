@@ -192,3 +192,24 @@ corrected:
 - Two checks of the theme builder expected the line and the bars of the old themes, and no component
   code after a change of theme. A theme now has its own charts, so the checks name the form of each
   theme and expect the code.
+
+The eleventh review read `dcf8c23bf` and asked for one change: the browser check of the first screen
+reloaded a page that still had another theme in its address, so an early click was no longer tested.
+Each part of the check now starts from a clean page, and a change of the style alone is tested again.
+
+Sonnet graded the charts a third time: 9.1 for the app and 9.2 for the design, with three findings
+that must be fixed. All three are:
+
+- In the theme with letters of equal width, "Collected" and "Infrastructure" broke inside the word at
+  320 px. The names now get up to half of a small chart, and a browser check looks at every word.
+- Nothing said what the stronger part of "Days until customers pay" means in eight themes. `Spread`
+  now says it in every form: "The stronger part is the middle half: 9 to 18 days."
+- The sentence below the dots had no full stop and called squares dots. The library now says "Paid
+  invoices per mark: 1."
+
+Four of the smaller remarks led to changes too:
+
+- A bar, blocks or squares in "Spending by category" have the whole width of the card.
+- Patterned bands of the money flow have a light ground, so a narrow band stays in one piece.
+- The names of the money flow have more space on the smallest phones, and weak dots are stronger.
+- brutal shows its top customers as blocks, because it was close to studio-workshop.

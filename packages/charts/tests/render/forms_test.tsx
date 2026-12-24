@@ -158,14 +158,20 @@ Deno.test('the table shows 500 rows and says how many there are', () => {
   );
 });
 
-Deno.test('a spread says what the last bar or a dot counts', () => {
+Deno.test('a spread says what a dot counts, what is stronger and what the last bar has', () => {
   const page = (form: typeof CHART_QUESTIONS.spread[number]) =>
     html(<Spread {...ANSWERS} form={form} />);
-  const last = 'The last column counts all values of 48 or more';
+  const last = 'The last column counts all values of 48 or more.';
+  const half = 'The stronger part is the middle half: 4 to 18.';
+  for (const form of ['bars', 'dots', 'curve', 'mirror'] as const) {
+    assertStringIncludes(page(form), half);
+  }
+  // The bands have a text for each part.
+  assert(!page('bands').includes('stronger'));
   assertStringIncludes(page('bars'), last);
   assertStringIncludes(page('bands'), last);
   assertStringIncludes(page('curve'), 'Values of 48 or more that are not drawn: ');
-  assertMatch(page('dots'), new RegExp(`Invitations: one dot stands for \\d+\\. ${last}`));
+  assertStringIncludes(page('dots'), `Invitations per mark: 5. ${half} ${last}`);
   assertStringIncludes(html(<Spread {...ANSWERS} data={bin([0.1, 0.3, 0.6], 0.25)} />), '0.25');
 });
 

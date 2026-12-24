@@ -68,6 +68,8 @@ export interface ChartMessages {
   readonly lastStep: string;
   /** Below a spread of dots. Placeholders: `{label}` and `{count}`. */
   readonly dotUnit: string;
+  /** Below a spread whose middle half is stronger. Placeholders: `{from}` and `{to}`. */
+  readonly stronger: string;
   /** Below a curve that ends before the last step. Placeholders: `{value}` and `{count}`. */
   readonly notDrawn: string;
   /** Below a spread whose last column has no end. Placeholder: `{value}`. */
@@ -127,6 +129,7 @@ export type SpreadMessages = Pick<
   | 'step'
   | 'lastStep'
   | 'dotUnit'
+  | 'stronger'
   | 'notDrawn'
   | 'lastColumn'
 >;
@@ -214,7 +217,8 @@ export const SPREAD_ENGLISH: SpreadMessages = {
   range: 'Range',
   step: '{from} to {to}',
   lastStep: '{value} or more',
-  dotUnit: '{label}: one dot stands for {count}',
+  dotUnit: '{label} per mark: {count}',
+  stronger: 'The stronger part is the middle half: {from} to {to}',
   notDrawn: 'Values of {value} or more that are not drawn: {count}',
   lastColumn: 'The last column counts all values of {value} or more',
 };

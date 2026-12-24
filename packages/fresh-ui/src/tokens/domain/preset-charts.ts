@@ -129,7 +129,7 @@ export const PRESET_CHARTS: Readonly<Record<string, ChartSettings>> = {
     grid: 'lines',
     readout: 'note',
     curve: 'straight',
-    forms: { time: 'area', share: 'map', ranking: 'bars', spread: 'bars' },
+    forms: { time: 'area', share: 'map', ranking: 'units', spread: 'bars' },
   },
   filigrane: {
     marks: 'outline',

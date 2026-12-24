@@ -233,11 +233,6 @@
     display: none;
   }
 }
-@container (block-size < 3.25rem) {
-  .ns-plot[data-chart='share'][data-form='map'] [data-part='part'] > em {
-    display: none;
-  }
-}
 @container (block-size >= 5rem) {
   .ns-plot[data-chart='share'][data-form='map'] [data-part='part'] > b {
     block-size: 2.5rem;

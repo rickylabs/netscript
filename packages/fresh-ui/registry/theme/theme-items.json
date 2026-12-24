@@ -1299,7 +1299,7 @@
           "forms": {
             "time": "area",
             "share": "map",
-            "ranking": "bars",
+            "ranking": "units",
             "spread": "bars"
           }
         }

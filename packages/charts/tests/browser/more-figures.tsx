@@ -252,6 +252,18 @@ export const MORE_FIGURES: Readonly<Record<string, Charts>> = {
         ]}
       />
     ),
+    flowWords: () => (
+      <Flow
+        title='Long words'
+        links={[
+          { from: 'Beacon Robotics', to: 'Collected', value: 18_705 },
+          { from: 'Other customers', to: 'Collected', value: 1_480 },
+          { from: 'Collected', to: 'Left over', value: 15_871 },
+          { from: 'Collected', to: 'Infrastructure', value: 3_680 },
+          { from: 'Collected', to: 'Other categories', value: 634 },
+        ]}
+      />
+    ),
     swarm: () => <Swarm {...swarm} />,
     swarmMax: () => <Swarm {...swarm} title='With an end' max={60} />,
     spans: () => <Spans {...spans} />,
