@@ -103,7 +103,12 @@ function resolveComponent(
     : violation('A2UI_UNKNOWN_COMPONENT', path, 'is not a component of its catalog');
 }
 
-function checkComponent(
+/**
+ * Checks one component against the catalog that it names, or the one of its surface.
+ *
+ * @internal
+ */
+export function checkComponent(
   node: A2uiComponentNode,
   surfaceCatalogId: string | undefined,
   lookup: CatalogLookup,

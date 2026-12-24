@@ -78,6 +78,12 @@ type PropertySchema = Readonly<Record<string, unknown>>;
 export const SYSTEM_FUNCTIONS: Readonly<Record<string, readonly string[]>> = {
   '@index': ['offset'],
 };
+
+/** Text of a check that names none. A decompiler leaves the same text out. */
+export function defaultCheckMessage(name: string): string {
+  return `${name.charAt(0).toUpperCase()}${name.slice(1)} check failed`;
+}
+
 const CALL_KEYS = new Set(['@call', 'catalogId', 'args']);
 const EVENT_KEYS = new Set(['name', 'userMessage', 'context']);
 const CHECK_KEYS = new Set(['condition', 'message']);

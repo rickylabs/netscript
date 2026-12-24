@@ -267,3 +267,15 @@ Deno.test('the examples of a prompt use the notation of the format', () => {
   const json = createDirectJsonInferenceFormat([BASIC_CATALOG_DEFINITION]);
   assertStringIncludes(json.promptSnippet([messages]), '"componentId": "row"');
 });
+
+Deno.test('a renderer call that names a surface has no notation', () => {
+  const message: AgentToRendererMessage = {
+    version: '1.0',
+    callRendererFunction: {
+      surfaceId: 's',
+      functionCallId: 'fc-1',
+      callFunction: { '@call': 'ping', catalogId: OPS },
+    },
+  };
+  assertThrows(() => decompileToExpress([message], CATALOGS), ExpressValidationError);
+});

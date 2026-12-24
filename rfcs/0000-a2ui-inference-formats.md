@@ -423,23 +423,30 @@ output and a tolerant parser accepts what nobody intended.
 | `<body id="…" [update]>`                    | Top level. Holds components, data scripts and at most one `<link>`                                                                                                              |
 | `<link rel="catalog" href="…">`             | First in a `<body>` without `update`, with these two attributes only. Names the default catalog of the surface, which must be active                                            |
 | `<ui-*>`                                    | Inside `<body>`, `<template>` or another component. An `id` that is missing becomes `comp_<n>`, with the next free number                                                       |
-| `<template>`                                | Inside a component with a child list. Holds exactly one component                                                                                                               |
+| `<template>`                                | Inside a component with a child list. Holds exactly one component. The list is the `path` of the component, or of the `<template>` itself                                       |
 | `<script type="application/json">`          | In `<body>`: the whole data model, or the value at `path`. In a component or `<ui-call-function>`: the property or argument that `slot` names. Never `path` and `slot` together |
 | `<ui-delete-surface>`, `<ui-call-function>` | Top level only                                                                                                                                                                  |
 
 - An attribute value is quoted. An attribute without a value is `true` and is allowed for `update`
   and for properties of the type boolean. `name=value` without quotes is an error.
-- Children go to the only child property of a component, or to the one that `slot` names. `onclick`
-  is the action of a component that has exactly one, and `on-<property>` names any action. `checks`
-  compiles to `@checks`, and a check takes the `value` of its component as in Express.
+- Children go to the only child property of a component. With several, they go to `children` or
+  `child`, or to the one that `slot` names. A child property also takes IDs, as in
+  `children="{['a', 'b']}"`, for components that the document does not hold.
+- `onclick` is the action of a component that has exactly one, and `on-<property>` names any action.
+- `checks` compiles to `@checks`. A check takes the `value` of its component as in Express, and its
+  `message` as a named argument. `metadata` and `accessibility` compile to the keys with `@`.
 - A `<body>` that creates a surface and holds components needs one with `id="root"`, because a
-  renderer shows nothing without it.
+  renderer shows nothing without it. A `<body>` with data only changes the data of a surface. With a
+  `<link>`, it creates one.
+- Every component of an update needs an `id`. A generated one could replace a component that the
+  surface has already.
 - With several catalogs, the rule of Express applies: the surface names its default catalog, and
   `catalog-id` on an element or `catalogId` in a call names another.
 - An expression in `{…}` can hold literals, strings in single or double quotes, paths, lists, maps,
   `Event`, `@index` and functions of the catalogs. `{$this}` and `{$.}` are the item of a list.
   There are no operators, no member access and no template literals, and named and positional
-  arguments cannot be mixed.
+  arguments cannot be mixed. A quote inside `${…}` does not end a string, as in the example of the
+  proposal.
 - Rejected: every other element, a `<script>` with another type, without a type or with any other
   attribute such as `src`, an attribute, an ID or an argument given twice, text between elements,
   `<!doctype>`, CDATA, processing instructions, and an unclosed or crossed element.
@@ -449,16 +456,16 @@ output and a tolerant parser accepts what nobody intended.
   a surrogate or above `0x10FFFF` is an error. The content of a `<script>` is raw text and passes
   `JSON.parse`, then the checks of section 3.
 
-| Deviation from the proposal                                                          | Reason                                                                                       |
-| ------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------- |
-| `version` is `"1.0"`                                                                 | The schema and the upstream suite have `"1.0"`                                               |
-| Several catalogs do not require `catalog-id` on every component                      | Our surfaces name a default catalog, in every format                                         |
-| `required`, `pattern` and `error-message` are errors unless a catalog declares them  | They map to no v1.0 key. `checks` covers them. The upstream compiler does not implement them |
-| An attribute that maps to no property, and an enum value in another case, are errors | Upstream drops or corrects them                                                              |
-| Calls carry no `returnType`, and `as` is rejected                                    | `FunctionCall` in v1.0 allows no such key                                                    |
-| `<template>` compiles to `{ componentId, path }`                                     | It is the `ChildList` of v1.0. The example in the proposal is not                            |
-| `want-response` is an ordinary attribute, so usually an error                        | `callRendererFunction` has no such field                                                     |
-| A missing required action is an error                                                | Upstream invents an event name                                                               |
+| Deviation from the proposal                                                                                           | Reason                                                                                       |
+| --------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| `version` is `"1.0"`                                                                                                  | The schema and the upstream suite have `"1.0"`                                               |
+| Several catalogs do not require `catalog-id` on every component                                                       | Our surfaces name a default catalog, in every format                                         |
+| `required`, `pattern` and `error-message` are errors unless a catalog declares them                                   | They map to no v1.0 key. `checks` covers them. The upstream compiler does not implement them |
+| An attribute that maps to no property, an enum value in another case, and a text for a number or a boolean are errors | Upstream drops or corrects them                                                              |
+| Calls carry no `returnType`, and `as` is rejected                                                                     | `FunctionCall` in v1.0 allows no such key                                                    |
+| `<template>` compiles to `{ componentId, path }`                                                                      | It is the `ChildList` of v1.0. The example in the proposal is not                            |
+| `want-response` is an ordinary attribute, so usually an error                                                         | `callRendererFunction` has no such field                                                     |
+| A missing required action is an error                                                                                 | Upstream invents an event name                                                               |
 
 The prompt has the rules and one TypeScript interface for each component, generated from the
 catalog.

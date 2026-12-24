@@ -200,11 +200,12 @@ function writeSurface(block: SurfaceBlock, index: ExpressCatalogIndex): readonly
 }
 
 function writeRendererCall(
-  { functionCallId, callFunction }: CallRendererFunctionMessage['callRendererFunction'],
+  { surfaceId, functionCallId, callFunction }: CallRendererFunctionMessage['callRendererFunction'],
   index: ExpressCatalogIndex,
   activeCatalogId: string,
   defaultCallId: string,
 ): string {
+  if (surfaceId !== undefined) throw unrepresentable('A call that names a surface');
   // A call inside another belongs to the catalog of the outer one.
   const context: WriteContext = {
     index,

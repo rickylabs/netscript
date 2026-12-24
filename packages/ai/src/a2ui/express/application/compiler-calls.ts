@@ -4,7 +4,11 @@
  * @module
  */
 
-import { declaredArguments, SYSTEM_FUNCTIONS } from '../../application/catalog-values.ts';
+import {
+  declaredArguments,
+  defaultCheckMessage,
+  SYSTEM_FUNCTIONS,
+} from '../../application/catalog-values.ts';
 import type { A2uiFunctionCall, A2uiFunctionSchema } from '../../domain/types.ts';
 import type {
   ExpressCallArgNode,
@@ -27,11 +31,6 @@ import {
 /** Tells whether an argument is the placeholder `_`. */
 export function isSkippedArg(arg: ExpressCallArgNode): boolean {
   return arg.value.kind === 'variable' && arg.value.isSkipped;
-}
-
-/** Text of a check that names none. The decompiler leaves the same text out. */
-export function defaultCheckMessage(name: string): string {
-  return `${name.charAt(0).toUpperCase()}${name.slice(1)} check failed`;
 }
 
 function readString(
