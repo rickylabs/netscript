@@ -21,7 +21,6 @@ interface Entry {
 
 /** After this time nobody waits for the preview any more. */
 const LIMIT_MS = 4000;
-const RETRY_MS = 5000;
 /** A page that says nothing about its age is old this long after its preview is closed. */
 const REST_MS = 10_000;
 /** No page is kept longer than this. */
@@ -38,7 +37,7 @@ export function pageOf(link: HTMLAnchorElement): LoadedPage | undefined {
   return entries.get(addressOf(link))?.page;
 }
 
-/** Ask for the page of a link once. Some time after a failure a contact asks again. */
+/** Ask for the page of a link once. After a failure the next contact asks again. */
 export function load(link: HTMLAnchorElement): Promise<LoadedPage | undefined> {
   const address = addressOf(link);
   const known = entries.get(address);
@@ -62,8 +61,7 @@ export function load(link: HTMLAnchorElement): Promise<LoadedPage | undefined> {
     setTimeout(drop, Math.min(age || LONGEST_MS, LONGEST_MS));
     return entry.page = { page, took: performance.now() - start };
   }).catch(() => {
-    held.abort();
-    setTimeout(drop, RETRY_MS);
+    drop();
     return undefined;
   });
   // A click can still take an answer that comes later than that.

@@ -42,7 +42,11 @@ interface DocsProps {
 
 /** A word of a sentence that leads to its section of the documentation. */
 export function Docs({ to, words, children }: DocsProps): JSX.Element {
-  return <a class='docs' href={pageUrl(to)} data-words={words ? '' : undefined}>{children}</a>;
+  return (
+    <a class='docs' href={pageUrl(to)} data-link-preview data-words={words ? '' : undefined}>
+      {children}
+    </a>
+  );
 }
 
 /** What the current choice is. One line for each choice, and the script shows one of them. */

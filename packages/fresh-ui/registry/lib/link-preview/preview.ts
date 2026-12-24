@@ -3,7 +3,7 @@
  * its live point runs down between the words, and the section that comes back opens under the text.
  */
 import { previewedLink, textAround } from './links.ts';
-import { forgetAfterRequests, forgetAll, load, pageOf, release } from './load.ts';
+import { forgetAfterRequests, forgetAll, load, type LoadedPage, pageOf, release } from './load.ts';
 import { type ReadSection, readSection, type Section } from './read.ts';
 import { Spring } from './spring.ts';
 import {
@@ -277,11 +277,12 @@ class LinkPreview {
   /** The request starts with the first contact. The preview waits until the pointer rests. */
   #touch(link: HTMLAnchorElement, at?: PointerEvent): void {
     this.#stay();
-    void load(link).then(() => this.#release());
+    const answer = load(link);
+    void answer.then(() => this.#release());
     const isOpen = this.#phase === 'open';
     if (isOpen && link === this.#link) return;
     this.#next = link;
-    this.#timer = setTimeout(() => this.#show(link, at), isOpen ? SWITCH_MS : REST_MS);
+    this.#timer = setTimeout(() => this.#show(link, answer, at), isOpen ? SWITCH_MS : REST_MS);
   }
 
   /** Whether the pointer is on the paragraph or in the gap between it and the preview. */
@@ -317,7 +318,11 @@ class LinkPreview {
     }, after);
   }
 
-  async #show(link: HTMLAnchorElement, at?: PointerEvent): Promise<void> {
+  async #show(
+    link: HTMLAnchorElement,
+    answer: Promise<LoadedPage | undefined>,
+    at?: PointerEvent,
+  ): Promise<void> {
     this.#next = undefined;
     const paragraph = textAround(link);
     const rows = [...link.getClientRects()];
@@ -351,7 +356,7 @@ class LinkPreview {
     this.#run();
     if (content) return;
 
-    const page = await load(link);
+    const page = await answer;
     if (link !== this.#link || this.#phase !== 'open') return;
     const late = page && read(page.page, link);
     if (!late) return this.hide();

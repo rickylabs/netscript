@@ -224,6 +224,9 @@
   .ns-link-preview__box,
   .ns-link-preview__box * {
     color: CanvasText;
+  }
+
+  .ns-link-preview__box:focus-visible {
     outline-color: Highlight;
   }
 }
