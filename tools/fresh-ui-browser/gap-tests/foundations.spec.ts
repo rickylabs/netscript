@@ -432,7 +432,7 @@ test('sidebar/narrowing-a-frame-leaves-the-focus-on-the-page-around-it', async (
 
   // With the focus in the frame, its button takes the place of the hidden link.
   await frame.evaluate((element) => element.style.width = '1200px');
-  await expect(trigger).toBeHidden();
+  await expect(sidebar).not.toHaveAttribute('inert');
   await app.getByRole('link', { name: 'Orders' }).focus();
   await frame.evaluate((element) => element.style.width = '600px');
   await expect(trigger).toBeFocused();
