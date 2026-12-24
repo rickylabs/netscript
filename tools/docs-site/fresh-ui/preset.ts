@@ -92,12 +92,14 @@ export function previewHash(code: string): string {
   return themePreviewFragment(buildTheme(code));
 }
 
+/** The whole theme as a JSON document. */
+export const themeJson = (code: string): string => writeThemeJson(buildTheme(code));
+
 /** Export a single JSON document without contacting a service. */
 export function downloadTheme(code: string): void {
-  const documentTheme = buildTheme(code);
-  const file = new Blob([writeThemeJson(documentTheme)], { type: 'application/json' });
+  const file = new Blob([themeJson(code)], { type: 'application/json' });
   const link = document.createElement('a');
-  link.download = documentTheme.theme + '.json';
+  link.download = buildTheme(code).theme + '.json';
   link.href = URL.createObjectURL(file);
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 1000);

@@ -58,6 +58,11 @@ export const wall: Lazy<typeof import('./wall/wall.tsx')> = lazy(async () => {
   return module;
 });
 
+/** Opens a new look or scheme as a circle. */
+export const reveal: Lazy<typeof import('../../../../apps/docs/landing/client/reveal.ts')> = lazy(
+  () => import('../../../../apps/docs/landing/client/reveal.ts'),
+);
+
 /** The name of every font, drawn in that font. */
 export const fontNames = (): Promise<void> => loadStylesheet('../fonts/catalog/names.css');
 /** The name of one font. Without it, the letters have the font of the page. */

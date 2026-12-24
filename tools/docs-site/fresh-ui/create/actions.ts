@@ -1,9 +1,10 @@
 /** What a visitor can do on the page. Each action changes the state and draws it again. */
+import { calm } from '../../../../apps/docs/landing/client/motion.ts';
 import { bottomOfApp, focusApp, tellEditor } from './app/frame.ts';
 import type { PressedKey } from './app/messages.ts';
 import type { Scheme } from './facts.ts';
 import type { GroupName } from './groups.ts';
-import { type Lazy, list, shuffler, wall } from './load.ts';
+import { codec, type Lazy, list, shuffler, wall } from './load.ts';
 import { type Point, readLook, refresh } from './look.ts';
 import {
   act,
@@ -17,14 +18,14 @@ import {
   shown,
   state,
   theme,
+  type UseName,
 } from './state.ts';
 
 /** Below this width the list grows out of the front, over the lower part of the app. */
 const PHONE = '(max-width: 979px)';
 export const onPhone = (): boolean => matchMedia(PHONE).matches;
-const isCalm = (): boolean => matchMedia('(prefers-reduced-motion: reduce)').matches;
 /** The page moves to a place, or stands there at once. */
-export const travel = (): ScrollBehavior => isCalm() ? 'instant' : 'smooth';
+export const travel = (): ScrollBehavior => calm.matches ? 'instant' : 'smooth';
 
 const find = (selector: string): HTMLElement | null => document.querySelector(selector);
 const afterDrawing = (run: () => void): void => void requestAnimationFrame(run);
@@ -186,7 +187,20 @@ export function toTake(event?: Event): void {
   take.querySelector<HTMLElement>('[aria-pressed=true]')!.focus({ preventScroll: true });
 }
 
+/** Show how to use the theme in one place. JSON needs the module that writes it. */
+export async function chooseUse(use: UseName): Promise<void> {
+  if (use === 'json' && !await codec.get().catch(() => undefined)) {
+    return tellFailure('The JSON did not load.', () => void chooseUse(use));
+  }
+  show({ use });
+}
+
 /* The app alone. */
+
+export function enterApp(): void {
+  focusApp();
+  void tellEditor({ do: 'enter' });
+}
 
 export function setFull(full: boolean): void {
   show({ full, side: false });
@@ -226,7 +240,7 @@ export async function openWall(text = '', problem = ''): Promise<void> {
       current.scrollIntoView({ block: 'center' });
     }
     (problem ? find('.wall input')! : current).focus({ preventScroll: true });
-    if (isCalm()) return;
+    if (calm.matches) return;
     // The pictures are there before the wall moves.
     const covered = move([HIDDEN, HIDDEN], PICTURES_LIMIT_MS * 4);
     const pictures = [...document.querySelectorAll<HTMLImageElement>('.wall img')]
@@ -241,7 +255,7 @@ export async function openWall(text = '', problem = ''): Promise<void> {
 
 export async function closeWall(): Promise<void> {
   if (isSinking) return;
-  if (!isCalm()) {
+  if (!calm.matches) {
     isSinking = true;
     await move([OPEN, HIDDEN], 320).finished.catch(() => {});
     isSinking = false;
@@ -263,7 +277,7 @@ export async function chooseTheme(id: string): Promise<void> {
   await Promise.all([
     Promise.race([refresh(), wait(THEME_LIMIT_MS)]),
     // The mark reaches the name of the theme first.
-    wait(isCalm() ? 0 : 180),
+    wait(calm.matches ? 0 : 180),
   ]);
   scrollTo({ top: 0, behavior: 'instant' });
   await closeWall();

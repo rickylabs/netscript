@@ -2,7 +2,7 @@
 import type { ThemeSettings } from '../../../../../packages/fresh-ui/src/tokens/theme/theme-code.ts';
 import { fromPreview } from '../../preview-message.ts';
 import type { Scheme } from '../facts.ts';
-import { lazy } from '../load.ts';
+import { reveal } from '../load.ts';
 import { EDITOR, type FromEditor, type ToEditor } from './messages.ts';
 
 /** Everything that the app needs to draw a look. */
@@ -26,8 +26,6 @@ export interface FrameEvents {
 /** The page goes on after this time, also when the app does not answer. */
 const DRAWN_LIMIT_MS = 4000;
 const CIRCLE_MS = 440;
-
-const reveal = lazy(() => import('../../../../../apps/docs/landing/client/reveal.ts'));
 
 let frame: HTMLIFrameElement;
 let isReady = false;

@@ -201,6 +201,10 @@ export const act = {
   replace(next: Look): void {
     move(record(state.history, next));
   },
+  /** The look of the first visit, for example from a link. Undo stops here. */
+  start(first: Look): void {
+    move(startHistory(first));
+  },
   reset(): void {
     move(record(state.history, { theme: look().theme, settings: {} }));
   },

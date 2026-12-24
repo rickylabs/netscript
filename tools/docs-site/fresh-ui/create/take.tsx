@@ -12,11 +12,19 @@ import { Icon } from './icons.tsx';
 import { codec, wall } from './load.ts';
 import { facts, state, theme, type UseName } from './state.ts';
 
-const USES: readonly { id: UseName; title: string; copy: string }[] = [
+interface Use {
+  readonly id: UseName;
+  readonly title: string;
+  readonly copy: string;
+  /** The text has more than one line. */
+  readonly isBlock?: true;
+}
+
+const USES: readonly Use[] = [
   { id: 'new', title: 'New app', copy: 'Copy the command' },
   { id: 'existing', title: 'Existing app', copy: 'Copy the command' },
-  { id: 'agent', title: 'Coding agent', copy: 'Copy the prompt' },
-  { id: 'json', title: 'JSON', copy: 'Copy the JSON' },
+  { id: 'agent', title: 'Coding agent', copy: 'Copy the prompt', isBlock: true },
+  { id: 'json', title: 'JSON', copy: 'Copy the JSON', isBlock: true },
 ];
 
 const skillOf = ({ id }: ThemeFacts): string => `.agents/skills/fresh-ui-theme-${id}/`;
@@ -57,12 +65,17 @@ const CodeOfTheme = ({ code }: { code: string }): VNode => (
   </mark>
 );
 
-function CommandText({ text, code }: { text: string; code: string }): VNode {
+function CommandText({ text, code, isShown }: {
+  text: string;
+  code: string;
+  isShown: boolean;
+}): VNode {
   const host = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
+    if (!isShown) return;
     const { scrollHeight, clientHeight } = host.current!;
     host.current!.toggleAttribute('data-more', scrollHeight > clientHeight + 4);
-  }, [text]);
+  }, [text, isShown]);
   const [before, after] = text.split(code);
   return (
     <code tabIndex={0} ref={host}>
@@ -160,7 +173,9 @@ function ExistingApp({ code }: { code: string }): VNode {
         />
       </More>
       <More title='Run it as a task'>
-        <pre><code>{`{\n  "tasks": {\n    "theme": "${applyCommand(code)}"\n  }\n}`}</code></pre>
+        <code class='take__block'>
+          {`{\n  "tasks": {\n    "theme": "${applyCommand(code)}"\n  }\n}`}
+        </code>
         <p>
           Put it into <code>deno.json</code>, then run <code>deno task theme</code>.
         </p>
@@ -240,9 +255,7 @@ const underUses = { height: 3.5, spot: underWords(3.5, 6) };
 
 export function Take(): VNode {
   const { use, settled: { code } } = state;
-  const text = textFor(use, code);
   const host = useMark(underUses, use);
-  const Details = DETAILS[use];
   return (
     <section class='take' id='take' aria-label='Use this theme'>
       <div class='take__words' ref={host} role='group' aria-label='Use the theme in'>
@@ -258,23 +271,28 @@ export function Take(): VNode {
           </button>
         ))}
       </div>
-      <div class='take__field' data-block={use === 'agent' || use === 'json' || undefined}>
-        <CommandText key={use} text={text} code={code} />
-        <Copy
-          key={use}
-          strong
-          label='Copy'
-          name={USES.find(({ id }) => id === use)!.copy}
-          text={() => text}
-        />
-      </div>
-      <div class='take__more'>
-        <Details code={code} />
-        <p class='take__share'>
-          <Copy label='Copy theme code' text={() => code} />
-          <Copy label='Copy link' name='Copy the link to this theme' text={() => linkTo(code)} />
-        </p>
-      </div>
+      {USES.map(({ id, title, copy, isBlock }) => {
+        const isShown = use === id;
+        const Details = DETAILS[id];
+        // Every place has its command in the page, so a search and an agent find all of them.
+        const text = isShown || id !== 'json' ? textFor(id, code) : '';
+        return (
+          <div key={id} class='take__use' hidden={!isShown}>
+            <h2 class='sr'>{title}</h2>
+            <div class='take__field' data-block={isBlock}>
+              <CommandText text={text} code={code} isShown={isShown} />
+              <Copy strong label='Copy' name={copy} text={() => text} />
+            </div>
+            <div class='take__more'>
+              <Details code={code} />
+            </div>
+          </div>
+        );
+      })}
+      <p class='take__share'>
+        <Copy label='Copy theme code' text={() => code} />
+        <Copy label='Copy link' name='Copy the link to this theme' text={() => linkTo(code)} />
+      </p>
     </section>
   );
 }
