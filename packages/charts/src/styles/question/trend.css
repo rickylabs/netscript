@@ -123,3 +123,27 @@
     forced-color-adjust: none;
   }
 }
+
+/* A list with a trend in each row. A ranking in another form does not need these rules at once. */
+.ns-plot[data-chart='ranking'][data-form='trends'] [data-part='rows'] {
+  grid-template-columns: fit-content(45%) minmax(3rem, 1fr) auto auto;
+
+  > li:not(:first-child) {
+    border-block-start: 1px solid var(--plot-grid);
+  }
+  [data-chart='trend'] {
+    justify-self: end;
+    inline-size: min(100%, 7.5rem);
+    block-size: 1.5rem;
+  }
+  /* The two moments stand below the ends of the lines. Longer names begin further to the left. */
+  > [data-part='ends'] > div {
+    display: flex;
+    grid-column: 1 / 3;
+    justify-content: space-between;
+    column-gap: 0.5rem;
+    color: var(--plot-label);
+    justify-self: end;
+    min-inline-size: min(100%, 7.5rem);
+  }
+}

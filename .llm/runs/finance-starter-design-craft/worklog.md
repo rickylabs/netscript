@@ -290,6 +290,16 @@ strong text of the theme now, and a browser check covers it. The look of Alder i
 change.
 
 The hosted run on `47c0c9b90` failed because of a new release of `@tanstack/openai-base`, which
-concerns every branch. #3266 solves it, and its commits are part of this branch.
+concerns every branch. This branch has the newer packages from #3266, and `next` got the same change
+with #3270.
 
 The fourteenth review read the merge at `3a12d5666` and passed without a finding or a remark.
+
+The fifteenth review read `f1b171c12` and passed with one remark that needed no change.
+
+The hosted run on that commit stopped at the benchmark page of the docs, which loads at most 12 KB
+of styles. On `next` it had 33 bytes left, and the merged chart styles needed 66 more. The rules of
+the form `trends` now belong to the sheet of the small trends, which every ranking loads as well.
+The page does not use this form, so it no longer waits for its rules. Rules for a list that the page
+lost in #3200 are gone too. A scan of the published page at three widths and with all 117 controls
+found nothing that uses them. The page now has 81 bytes left.
