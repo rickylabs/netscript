@@ -1,32 +1,53 @@
 /** Agents: a chat with an approval, views that a model writes, and the parts of an agent. */
 import type { JSX } from 'preact';
+import { highlight } from '../../content/code/highlight.ts';
 import { site } from '../../site.ts';
 import { AGENT_PARTS, ANSWERS, ROLES, SEARCHES, TOOL_FACTS, VIEWS, WAYS } from '../data/agents.ts';
 import { LineIcon, SearchIcon, ToolIcon } from '../icons.tsx';
 import { assetUrl } from '../links.ts';
-import { ChapterHead, CodeFacts, Command, PartHead, PlainCode, Words } from '../parts.tsx';
+import {
+  ChapterHead,
+  CodeFacts,
+  Command,
+  Docs,
+  Inline,
+  PartHead,
+  PlainCode,
+  Words,
+} from '../parts.tsx';
+import { pieceClass } from '../syntax.ts';
 
 export function Agents(): JSX.Element {
   return (
     <section class='sec wrap' id='agents'>
       <ChapterHead title='AI agents'>
-        A tool is a typed function that calls your API with the session of the user. The agent has
-        the permissions of that user and no others. Chat, approvals, views and MCP come with the
-        framework.
+        A <Docs to='/ai/engine/#tools'>tool</Docs>{' '}
+        is a typed function that calls your API with the session of the user. The agent has the
+        permissions of that user and no others.{' '}
+        <Docs to='/ai/durable-chat/'>Chat</Docs>, approvals, views and{' '}
+        <Docs to='/ai/mcp/'>MCP</Docs> come with the framework.
       </ChapterHead>
       <Chat />
       <CodeFacts path='ai/assistant.ts' sample='tool.ts' facts={TOOL_FACTS} />
       <PartHead title='The model can answer with a view.'>
-        It writes a few lines of A2UI and can only use the components you allow. They are your
-        components, in your theme. An MCP server can bring a view of its own, which runs in a
-        sandbox.
+        It writes a few lines of <Docs to='/ai/a2ui/'>A2UI</Docs>{' '}
+        and can only use the components you allow. They are your components, in your theme. An MCP
+        server can bring{' '}
+        <Docs to='/ai/mcp/#mcp-apps-protocol-and-security-netscriptaimcp-apps'>
+          a view of its own
+        </Docs>, which runs in a sandbox.
       </PartHead>
       <Views />
       <AgentMap />
       <PartHead id='coding' title='NetScript for your coding agent'>
-        NetScript has an MCP server with {site.landing.counts.tools}{' '}
-        tools. Your agent finds the right export, reads the docs of your version, runs commands and
-        follows the traces of the running app. <code>netscript agent init</code>{' '}
+        NetScript has an MCP server with{' '}
+        <Docs to='/ai/agent-tooling/#what-the-server-exposes'>
+          {site.landing.counts.tools} tools
+        </Docs>. Your agent finds the right export, reads the docs of your version, runs commands
+        and follows the traces of the running app.{' '}
+        <Docs to='/ai/agent-tooling/#install-into-a-project'>
+          <code>netscript agent init</code>
+        </Docs>{' '}
         connects Claude Code, VS Code, Zed or OpenCode.
       </PartHead>
       <Finder />
@@ -56,17 +77,21 @@ function Chat(): JSX.Element {
           <div class='call'>
             <p class='call__top'>
               <ToolIcon />
-              <code>invite_member</code>
+              <code class={pieceClass('function')}>invite_member</code>
               <span class='badge' data-tone='waiting'>{badge}</span>
             </p>
             <dl class='mono'>
               <div>
                 <dt>args</dt>
-                <dd>{'{ email: "jonas@example.com" }'}</dd>
+                <dd>
+                  <Inline>{'{ email: "jonas@example.com" }'}</Inline>
+                </dd>
               </div>
               <div>
                 <dt>result</dt>
-                <dd data-result=''>{result}</dd>
+                <dd data-result=''>
+                  <Inline>{result}</Inline>
+                </dd>
               </div>
             </dl>
             <div class='call__ask'>
@@ -94,7 +119,9 @@ function Chat(): JSX.Element {
               <div key={name} style={{ '--i': `${index}` }}>
                 <dt>
                   {name}
-                  <code>{call}</code>
+                  <code>
+                    <Inline>{call}</Inline>
+                  </code>
                 </dt>
                 <dd class='num' data-waits={waits ? '' : undefined}>{waits ? agent : status}</dd>
               </div>
@@ -150,18 +177,25 @@ function Views(): JSX.Element {
   );
 }
 
+/** The browser colours a command. TypeScript gets its colours here, and a path has none. */
+function piecesOf(code: string): string | undefined {
+  if (code.startsWith('netscript ')) return undefined;
+  return JSON.stringify(code.includes("'") ? highlight(code, 'ts')[0] : [[code]]);
+}
+
 function AgentMap(): JSX.Element {
   const [first] = AGENT_PARTS;
   return (
     <div class='fig agent-map'>
       <div class='agent-map__field' role='group' aria-label='The parts of an agent'>
         <svg aria-hidden='true' />
-        {AGENT_PARTS.map(({ id, name, outside }) => (
+        {AGENT_PARTS.map(({ id, name, code, outside }) => (
           <button
             key={id}
             type='button'
             value={id}
             class={outside ? 'infra' : 'own'}
+            data-code={piecesOf(code)}
             aria-pressed={id === first.id}
           >
             {name.split(' ').flatMap((word, index) => index ? [<br key={word} />, word] : [word])}

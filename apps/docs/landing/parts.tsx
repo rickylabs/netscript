@@ -4,6 +4,8 @@ import { site } from '../site.ts';
 import { assetUrl, pageUrl } from './links.ts';
 import { CopyIcon, LineIcon, MoonIcon, SunIcon, SwapIcon } from './icons.tsx';
 import type { CodeLine, CodePiece } from './model.ts';
+import { readCommand } from './command.ts';
+import { readCode } from './inline-code.ts';
 import { pieceClass } from './syntax.ts';
 
 interface HeadProps {
@@ -28,6 +30,29 @@ export function PartHead({ id, title, children }: HeadProps & { id?: string }): 
       <h3 class='heading'>{title}</h3>
       <p class='compact'>{children}</p>
     </div>
+  );
+}
+
+/** A word of a sentence that leads to its section of the documentation. */
+export function Docs({ to, children }: { to: string; children: ComponentChildren }): JSX.Element {
+  return <a class='docs' href={pageUrl(to)}>{children}</a>;
+}
+
+/** What the current choice is. One line for each choice, and the script shows one of them. */
+export function ChoiceTexts({ choices }: { choices: readonly DocumentedChoice[] }): JSX.Element {
+  return (
+    <>
+      {choices.map(({ value, text, link, page }, index) => {
+        const [before, after] = text.split(link);
+        return (
+          <p key={value} class='words__text' hidden={index > 0}>
+            {before}
+            <Docs to={page}>{link}</Docs>
+            {after}
+          </p>
+        );
+      })}
+    </>
   );
 }
 
@@ -206,15 +231,38 @@ export function CodeFacts({ path, sample, facts, hidden, children }: {
   );
 }
 
-/** A command with a button that copies it. A script can change both. */
-export function Command({ id, children = '', label = 'Copy the command' }: {
-  id?: string;
-  children?: ComponentChildren;
+/** A statement, a request or a value in the colours of code. `writeCode` does the same in the browser. */
+export function Inline({ children }: { children: string }): JSX.Element {
+  return <>{readCode(children).map((piece, at) => <Piece key={at} piece={piece} />)}</>;
+}
+
+/** A command in the colours of code. `writeCommand` does the same in the browser. */
+export function Shell({ children }: { children: string }): JSX.Element {
+  return (
+    <>
+      {readCommand(children).map(({ kept, pieces, goesOn }, index) => {
+        const content = pieces.map((piece, at) => <Piece key={at} piece={piece} />);
+        return (
+          <Fragment key={index}>
+            {goesOn ? <wbr /> : index > 0 && ' '}
+            {kept ? <span class='nb'>{content}</span> : content}
+          </Fragment>
+        );
+      })}
+    </>
+  );
+}
+
+/** A command with a button that copies it. A script can change it. */
+export function Command({ children, label = 'Copy the command' }: {
+  children: string;
   label?: string;
 }): JSX.Element {
   return (
-    <div class='field' id={id}>
-      <code>{children}</code>
+    <div class='field'>
+      <code>
+        <Shell>{children}</Shell>
+      </code>
       <button type='button' class='icon-btn' data-copy='' aria-label={label}>
         <SwapIcon>
           <CopyIcon />
@@ -228,7 +276,7 @@ export function Command({ id, children = '', label = 'Copy the command' }: {
 /** Commands and what each of them does. The reader opens the list. */
 export function CommandTable({ caption, rows }: {
   caption: string;
-  rows: readonly (readonly [command: ComponentChildren, text: string])[];
+  rows: readonly (readonly [command: string, text: string])[];
 }): JSX.Element {
   return (
     <details class='cmds'>
@@ -242,7 +290,9 @@ export function CommandTable({ caption, rows }: {
           {rows.map(([command, text]) => (
             <tr key={text}>
               <th scope='row'>
-                <code>{command}</code>
+                <code>
+                  <Shell>{command}</Shell>
+                </code>
               </th>
               <td>{text}</td>
             </tr>
@@ -271,6 +321,15 @@ export interface Choice {
   /** What the script reads. */
   value: string;
   label: string;
+}
+
+/** A choice with a sentence about it. */
+export interface DocumentedChoice extends Choice {
+  readonly text: string;
+  /** The words of `text` that lead to the documentation. */
+  readonly link: string;
+  /** Page or section of the documentation. */
+  readonly page: string;
 }
 
 /** A name with fewer letters gets room on its sides, so a finger can hit it. */

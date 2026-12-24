@@ -14,5 +14,9 @@ export const THEMES = [
 
 export type ThemeId = (typeof THEMES)[number][0];
 
+/** The command that creates an app with a theme. */
+export const newAppCommand = (code: string): string =>
+  `deno run -A jsr:@netscript/cli init my-app --preset ${code}`;
+
 export const FIRST_THEME: ThemeId = 'studio-atelier';
 export const FIRST_THEME_ON_PHONE: ThemeId = 'tonal';

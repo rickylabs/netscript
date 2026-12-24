@@ -1,22 +1,23 @@
 /** Plugins: what each of them brings into an app, and how the definition of one looks. */
-import { Fragment, type JSX } from 'preact';
+import type { JSX } from 'preact';
 import { checkServiceName, DEFINITION, LAYERS, PLUGINS, SERVICE_NAMES } from '../data/plugins.ts';
-import { ChapterHead, Code, Command, CommandTable, Kept, PartHead, Words } from '../parts.tsx';
+import { ChapterHead, Code, Command, CommandTable, Docs, PartHead, Words } from '../parts.tsx';
 
 export function Plugins(): JSX.Element {
   return (
     <section class='band band--soft' id='plugins'>
       <div class='sec wrap'>
         <ChapterHead title='Plugins'>
-          The jobs, the live data, the sign-in and the AI on this page are plugins. Yours can do
-          everything they do. One package brings an API, workers, tables and pages, and plugs into
-          any NetScript app.
+          The jobs, the live data, the sign-in and the AI on this page are{' '}
+          <Docs to='/explanation/plugin-system/'>plugins</Docs>. Yours can do everything they do.
+          One package brings an API, workers, tables and pages, and plugs into any NetScript app.
         </ChapterHead>
         <PluginMap />
         <PartHead title='The definition of a plugin'>
-          NetScript writes the wiring from it, in every app that installs the plugin. Publish it on
-          JSR for everybody, or keep it inside your company. One team builds billing, and every app
-          gets it with one command.
+          NetScript writes{' '}
+          <Docs to='/explanation/plugin-system/#generated-registries'>the wiring</Docs>{' '}
+          from it, in every app that installs the plugin. Publish it on JSR for everybody, or keep
+          it inside your company. One team builds billing, and every app gets it with one command.
         </PartHead>
         <div class='fig definition src'>
           <p class='file'>
@@ -33,9 +34,7 @@ export function Plugins(): JSX.Element {
               'Creates two packages: your logic, and a thin one that connects it to NetScript.',
             ],
             [
-              <Fragment key='install'>
-                netscript plugin install <Kept>@acme/plugin-billing</Kept>
-              </Fragment>,
+              'netscript plugin install @acme/plugin-billing',
               'Adds it to an app: its processes, its tables, its settings and its first files. It asks you before it runs code from somebody else.',
             ],
             [

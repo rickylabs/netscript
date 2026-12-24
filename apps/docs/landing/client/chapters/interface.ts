@@ -1,6 +1,7 @@
 /** One real screen in ten themes. */
-import type { ThemeId } from '../../data/themes.ts';
+import { newAppCommand, type ThemeId } from '../../data/themes.ts';
 import { clamp, narrow } from '../motion.ts';
+import { writeCommand } from '../paint.ts';
 import { onThemePick, pickedTheme, pickTheme } from '../theme-choice.ts';
 import { type PreviewSize, ThemePreview } from '../theme-preview.ts';
 
@@ -12,7 +13,7 @@ export function start(section: HTMLElement): void {
   const names = section.querySelector<HTMLElement>('.words')!;
   const buttons = [...names.querySelectorAll('button')];
   const frame = section.querySelector('iframe')!;
-  const command = section.querySelector<HTMLElement>('[data-preset]')!;
+  const command = section.querySelector('.field code')!;
   const builder = section.querySelector<HTMLAnchorElement>('[data-builder]')!;
   const view = frame.parentElement!;
 
@@ -33,7 +34,7 @@ export function start(section: HTMLElement): void {
   function mark(theme: string): void {
     for (const button of buttons) button.setAttribute('aria-pressed', `${button.value === theme}`);
     const { code } = buttons.find(({ value }) => value === theme)!.dataset;
-    command.textContent = `--preset ${code}`;
+    writeCommand(command, newAppCommand(code!));
     const address = new URL(builder.href);
     address.searchParams.set('preset', code!);
     builder.href = address.href;

@@ -84,12 +84,18 @@
   white-space: nowrap;
 }
 
-.log li code {
-  color: var(--ink);
+.log li code,
+.log li code i {
   transition: color .4s var(--curve);
 }
 
-.log li[data-done] code {
+.log li code {
+  color: var(--ink);
+}
+
+/* Everybody has this commit, so its code steps back. */
+.log li[data-done] code,
+.log li[data-done] code i {
   color: var(--subtle);
 }
 

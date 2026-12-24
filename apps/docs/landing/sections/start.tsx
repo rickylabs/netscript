@@ -1,8 +1,17 @@
 /** Start: one command, and the app that it creates. */
 import type { JSX } from 'preact';
-import { STARTERS } from '../data/start.ts';
+import { starterCommand, STARTERS } from '../data/start.ts';
 import { FIRST_GUIDE, pageUrl } from '../links.ts';
-import { ChapterHead, Command, Kept, Picture, SchemeSwitch, tabId, Tabs } from '../parts.tsx';
+import {
+  ChapterHead,
+  Command,
+  Docs,
+  Picture,
+  SchemeSwitch,
+  Shell,
+  tabId,
+  Tabs,
+} from '../parts.tsx';
 
 export function Start(): JSX.Element {
   const panel = 'starter';
@@ -10,20 +19,18 @@ export function Start(): JSX.Element {
   return (
     <section class='sec wrap' id='start'>
       <ChapterHead title='Start'>
-        Take a finished app and make it yours, or leave out <code class='nb'>--from</code>{' '}
-        and start with an empty project. You need Deno, the Aspire CLI and the .NET SDK, which
-        Aspire runs on.
+        Take a finished app and make it yours, or leave out{' '}
+        <code>
+          <Shell>--from</Shell>
+        </code>{' '}
+        and start with an empty project. You need{' '}
+        <Docs to='/quickstart/'>Deno, the Aspire CLI and the .NET SDK</Docs>, which Aspire runs on.
       </ChapterHead>
       <div class='fig starter'>
         <Tabs label='Starter' panel={panel} choices={STARTERS} />
         <p class='words__text'>{first.text}</p>
         <div class='starter__command'>
-          <Command>
-            deno run -A jsr:@netscript/cli init <Kept>my-app</Kept>{' '}
-            <Kept>
-              --from <span data-starter=''>{first.value}</span>
-            </Kept>
-          </Command>
+          <Command>{starterCommand(first.value)}</Command>
           <a class='btn btn--ink btn--deep' href={pageUrl(FIRST_GUIDE)}>Read the first guide</a>
         </div>
         <SchemeSwitch />

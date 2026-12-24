@@ -39,7 +39,8 @@
   scrollbar-width: none;
 }
 
-.code i {
+code i,
+.mono i {
   font-style: normal;
 }
 
@@ -51,8 +52,20 @@
   color: var(--st);
 }
 
+.c-function {
+  color: var(--fn);
+}
+
+.c-property {
+  color: var(--pr);
+}
+
 .c-type {
   color: var(--ty);
+}
+
+.c-tag {
+  color: var(--tg);
 }
 
 .c-number {

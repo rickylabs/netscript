@@ -11,12 +11,12 @@ import { connectTabs, press } from '../controls.ts';
 import { calm } from '../motion.ts';
 
 export function start(section: HTMLElement): void {
-  const text = section.querySelector('.words__text')!;
+  const texts = section.querySelectorAll<HTMLElement>('.words__text');
   const note = section.querySelector('.access__note')!;
   const parts = section.querySelectorAll<HTMLElement>('[data-kind]');
   connectTabs(section.querySelector<HTMLElement>('[role=tablist]')!, (index) => {
     const kind = SIGN_IN_KINDS[index];
-    text.textContent = kind.text;
+    for (const [other, text] of texts.entries()) text.hidden = other !== index;
     note.textContent = kind.note;
     for (const part of parts) part.hidden = part.dataset.kind !== kind.value;
   });

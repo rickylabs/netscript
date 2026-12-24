@@ -2,6 +2,7 @@
 import { checkServiceName, LAYERS, PLUGINS } from '../../data/plugins.ts';
 import { press } from '../controls.ts';
 import { calm, narrow, player } from '../motion.ts';
+import { writeCommand } from '../paint.ts';
 import { seam } from '../plugins/seam.ts';
 import { textMark } from '../text-mark.ts';
 
@@ -53,7 +54,7 @@ function startMap(figure: HTMLElement): void {
     }
     name.textContent = picked.name ?? picked.label;
     source.textContent = picked.package;
-    command.textContent = picked.command;
+    writeCommand(command, picked.command);
     draw();
   }
 

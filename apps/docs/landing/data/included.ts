@@ -119,7 +119,7 @@ export const PARTS: readonly Part[] = [
   {
     name: 'Database',
     page: '/reference/database/',
-    brings: 'Prisma or Drizzle, migrations, seeds and row level security in PostgreSQL',
+    brings: 'Drizzle with migrations and seeds, and row level security in PostgreSQL',
     start: 'netscript db init',
     port: 'TransactionPort',
   },

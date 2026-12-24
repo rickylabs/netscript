@@ -3,6 +3,7 @@ import { commandOf, describeMachines, FIRST_TARGET, TARGETS } from '../../data/d
 import { choiceMark, dotBefore } from '../choice-mark.ts';
 import { press } from '../controls.ts';
 import { MachineDrawing } from '../deploy/drawing.ts';
+import { writeCommand } from '../paint.ts';
 
 export function start(section: HTMLElement): void {
   const targets = section.querySelector<HTMLElement>('.deploy__targets')!;
@@ -16,7 +17,7 @@ export function start(section: HTMLElement): void {
 
   function showVerb(verb: string): void {
     press(verbs, verb);
-    command.textContent = commandOf(target, verb);
+    writeCommand(command, commandOf(target, verb));
   }
 
   for (const [index, button] of buttons.entries()) {
