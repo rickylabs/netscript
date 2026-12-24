@@ -1148,8 +1148,12 @@ test('near the lower edge of the window the preview stands above its paragraph',
   const pages = await openPages(page);
   const link = page.getByRole('link', { name: 'forms', exact: true });
   const paragraph = pages.locator('p', { has: link });
-  // The chapter needs room above its first paragraph.
-  await page.locator('#pages').evaluate((chapter) => chapter.style.paddingTop = '400px');
+  // The chapter needs room above its first paragraph. The rule for reduced motion spreads each change
+  // of a style over one frame, and the next step has to find the chapter at its new place.
+  await page.locator('#pages').evaluate((chapter) => {
+    chapter.style.setProperty('transition', 'none', 'important');
+    chapter.style.paddingTop = '400px';
+  });
   await paragraph.evaluate((element) => {
     const { bottom } = element.getBoundingClientRect();
     scrollBy({ top: bottom - innerHeight + 30, behavior: 'instant' });
