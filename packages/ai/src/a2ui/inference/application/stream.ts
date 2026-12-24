@@ -8,7 +8,11 @@
  */
 
 import { findCatalogViolation } from '../../application/catalog-check.ts';
-import { type A2uiSurfaceStore, createA2uiSurfaceStore } from '../../application/surface-store.ts';
+import {
+  type A2uiProcessResult,
+  type A2uiSurfaceStore,
+  createA2uiSurfaceStore,
+} from '../../application/surface-store.ts';
 import type { AgentToRendererMessage } from '../../domain/messages.ts';
 import { isRecord } from '../../domain/schema/guards.ts';
 import { A2UI_PROTOCOL_VERSION, type A2uiCatalogDefinition } from '../../domain/types.ts';
@@ -177,19 +181,19 @@ function copyStore(
   return copy;
 }
 
+/** Applies a batch to a store that has no operation for it. */
 function processAll(
   store: A2uiSurfaceStore,
+  catalogs: readonly A2uiCatalogDefinition[],
   messages: readonly AgentToRendererMessage[],
-  createError: A2uiInferenceErrorFactory,
-): void {
-  for (const message of messages) {
-    const { ok, errors } = store.processMessage(message);
-    if (ok) continue;
-    const cause = errors[0]?.error;
-    throw createError('validation', cause?.message ?? 'The surface store rejected a message.', {
-      code: cause?.code ?? 'A2UI_SURFACE_REJECTED',
-    });
+): A2uiProcessResult {
+  for (const target of [copyStore(store, catalogs, messages), store]) {
+    for (const message of messages) {
+      const result = target.processMessage(message);
+      if (!result.ok) return result;
+    }
   }
+  return { ok: true, errors: [] };
 }
 
 /**
@@ -207,8 +211,12 @@ export function applyBatch(
     surfaceCatalogId: (surfaceId) => store.getSurface(surfaceId)?.catalogId,
   });
   if (violation) throw createError('validation', violation.message, { code: violation.code });
-  processAll(copyStore(store, catalogs, messages), messages, createError);
-  processAll(store, messages, createError);
+  const { ok, errors } = store.processBatch?.(messages) ?? processAll(store, catalogs, messages);
+  if (ok) return;
+  const cause = errors[0]?.error;
+  throw createError('validation', cause?.message ?? 'The surface store rejected a message.', {
+    code: cause?.code ?? 'A2UI_SURFACE_REJECTED',
+  });
 }
 
 /**

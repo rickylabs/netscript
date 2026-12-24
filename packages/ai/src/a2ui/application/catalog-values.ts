@@ -6,12 +6,12 @@
 
 import { parseJsonPointer } from '../domain/json-pointer.ts';
 import { isRecord } from '../domain/schema/guards.ts';
+import { safeName } from '../domain/schema/safe-text.ts';
 import {
   type A2uiCatalogDefinition,
   type A2uiFunctionSchema,
   isA2uiCallerAllowed,
 } from '../domain/types.ts';
-import { safeName } from './safe-text.ts';
 
 /** Stable code of a {@link Violation}. */
 export type ViolationCode =

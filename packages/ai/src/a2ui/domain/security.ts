@@ -6,6 +6,8 @@
  * @module
  */
 
+import { looksLikeSecret, safeName } from './schema/safe-text.ts';
+
 /** Trusted provenance source of a URL evaluated by {@link OriginCheckedLinkPolicy}. */
 export type LinkProvenanceSource = 'model' | 'host-verified';
 
@@ -193,16 +195,15 @@ export function isRedactedSecretHandle(
   if (value === null || typeof value !== 'object' || Array.isArray(value)) return false;
   const proto = Object.getPrototypeOf(value);
   if (proto !== Object.prototype && proto !== null) return false;
-  if (hasExactDataKeys(value, ['kind', 'present'])) {
-    return ownData(value, 'kind') === 'redacted-secret' &&
+  // The keys of a large map are listed only when one of them marks a handle.
+  if (ownData(value, 'kind') === 'redacted-secret') {
+    return hasExactDataKeys(value, ['kind', 'present']) &&
       typeof ownData(value, 'present') === 'boolean';
   }
-  if (hasExactDataKeys(value, ['__nsSecretHandle', 'sentinel', 'isSet'])) {
-    return ownData(value, '__nsSecretHandle') === true &&
-      ownData(value, 'sentinel') === RFC_0010_SECRET_SENTINEL &&
-      typeof ownData(value, 'isSet') === 'boolean';
-  }
-  return false;
+  return ownData(value, '__nsSecretHandle') === true &&
+    hasExactDataKeys(value, ['__nsSecretHandle', 'sentinel', 'isSet']) &&
+    ownData(value, 'sentinel') === RFC_0010_SECRET_SENTINEL &&
+    typeof ownData(value, 'isSet') === 'boolean';
 }
 
 /** Options configuring {@link assertNoUnredactedSecrets}. */
@@ -215,14 +216,6 @@ export interface SecretGuardOptions {
 
 const DEFAULT_SECRET_KEY_PATTERN =
   /(?:(?:^|[_-])?(?:password|passwd|secret|api[_-]?key|private[_-]?key|access[_-]?token|refresh[_-]?token|bearer[_-]?token|auth[_-]?token|session[_-]?token|id[_-]?token)$|^authorization$|^token$)/i;
-
-const DEFAULT_SECRET_VALUE_PATTERN =
-  /(?:^|[\s=:,"'({\[])(?:sk-[A-Za-z0-9_-]{16,}|ghp_[A-Za-z0-9]{20,}|gho_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AKIA[0-9A-Z]{16}|xox[baprs]-[A-Za-z0-9-]{10,}|[Bb][Ee][Aa][Rr][Ee][Rr]\s+[A-Za-z0-9._~+/=-]{16,}|eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}|-----BEGIN [A-Z ]*PRIVATE KEY-----)/;
-
-/** Tells whether a text holds a credential of a well-known shape. @internal */
-export function looksLikeSecret(text: string): boolean {
-  return DEFAULT_SECRET_VALUE_PATTERN.test(text);
-}
 
 /**
  * Fail-closed structural guard rejecting unredacted secret wrappers, sensitive key values, or
@@ -282,13 +275,13 @@ export function assertNoUnredactedSecrets(value: unknown, options: SecretGuardOp
     for (const key of Object.getOwnPropertyNames(record)) {
       if (isSecret(key)) throw new Error(`Unredacted secret-shaped key blocked in "${path}".`);
       const child = record[key];
-      const childPath = `${path}/${key}`;
+      const childPath = `${path}/${safeName(key)}`;
       const isSensitiveKey = DEFAULT_SECRET_KEY_PATTERN.test(key) ||
         customKeys.has(key.toLowerCase());
       if (isSensitiveKey) {
         const isSafeEmpty = child === null || child === undefined || child === '';
         if (!isSafeEmpty && !isRedactedSecretHandle(child)) {
-          throw new Error(`Unredacted secret field "${key}" blocked at "${childPath}".`);
+          throw new Error(`Unredacted secret blocked at "${childPath}".`);
         }
       }
       walk(child, childPath);

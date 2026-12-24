@@ -25,6 +25,8 @@ active catalog schemas before committing state:
 
 - **Atomic per message:** If any component, prop enum, topology edge, or secret check fails, zero
   partial state is committed and the previous surface snapshot stays intact.
+- **Batches:** `processBatch(messages)` applies several messages as one unit. When one of them is
+  invalid, none of them takes effect. A listener hears about each changed surface once.
 - **Streaming-ready graph:** Supports delayed `root` arrival and forward child ID references across
   multiple `updateComponents` frames.
 - **RFC 6901 JSON Pointers & explicit `null` deletion:** Resolves escaped segments (`~0` for `~`,
@@ -215,10 +217,11 @@ holds the screens and the numbers.
 
 - **Blocks:** A model writes a block between `<a2ui>` and `</a2ui>`. `openA2uiInferenceStream` reads
   a response in any format, in chunks of any size. It compiles a block when the closing tag arrives,
-  tries it on a copy of the surfaces, and then applies all of it or nothing.
+  checks it, and then applies all of it or nothing.
 - **Limits:** A block has at most 262,144 characters. A longer one is rejected with
   `A2UI_BLOCK_TOO_LONG`, and the stream ignores the rest of the response. A message and a data model
-  nest at most 100 levels (`A2UI_TOO_DEEP`).
+  nest at most 100 levels (`A2UI_TOO_DEEP`). The variables of an Express block may repeat ten times
+  the length of the block, and 10,000 characters more (`A2UI_EXPRESS_EXPANSION_EXCEEDED`).
 - **Errors:** A rejected block raises an `A2uiInferenceError` with a `code`, a `category` and, where
   the format has them, a line and a column. The message names the component and the rule. It never
   repeats a value, and it leaves out a name that reads like a text or a secret. With

@@ -5,12 +5,13 @@
  */
 
 import { findCatalogViolation } from '../../application/catalog-check.ts';
-import { describeIssue } from '../../application/safe-text.ts';
 import { parseAgentToRendererMessage } from '../../domain/agent-message-schema.ts';
 import { BASIC_CATALOG_DEFINITION } from '../../domain/basic-catalog.ts';
 import type { AgentToRendererMessage } from '../../domain/messages.ts';
+import { describeIssue } from '../../domain/schema/safe-text.ts';
 import { A2UI_PROTOCOL_VERSION, type A2uiCatalogDefinition } from '../../domain/types.ts';
 import { stripBlockTags } from '../../inference/domain/format.ts';
+import { CopyBudget } from '../domain/copy-budget.ts';
 import { ExpressValidationError, ParseError } from '../domain/errors.ts';
 import { parseExpressProgram } from '../domain/parser.ts';
 import { lowerFunctionCall, takeNamedString } from './compiler-calls.ts';
@@ -65,9 +66,10 @@ function compileUnits(
   const units = splitExpressUnits(parseExpressProgram(stripBlockTags(source)));
   const prefix = options.functionCallIdPrefix ?? 'fc';
   const scopes = new Map<SurfaceUnit, OpenScope>();
+  const budget = new CopyBudget(source.length);
   const scopeOf = (unit: SurfaceUnit): OpenScope => {
     const open = scopes.get(unit) ??
-      openExpressScope(unit, index, options.defaultSurfaceId ?? 'default');
+      openExpressScope(unit, index, options.defaultSurfaceId ?? 'default', budget);
     scopes.set(unit, open);
     return open;
   };

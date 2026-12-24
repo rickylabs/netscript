@@ -7,8 +7,9 @@
  * @module
  */
 
-import { assertSafeDataModelValue, parseJsonPointer } from '../domain/json-pointer.ts';
+import { parseJsonPointer } from '../domain/json-pointer.ts';
 import type { AgentToRendererMessage, CallRendererFunctionMessage } from '../domain/messages.ts';
+import { assertSafeDataModelValue } from '../domain/schema/data-model.ts';
 import {
   isDeeperThan,
   isMessageTooDeep,
@@ -16,7 +17,8 @@ import {
   isRecord,
   MAX_DATA_DEPTH,
 } from '../domain/schema/guards.ts';
-import { assertNoUnredactedSecrets } from '../domain/security.ts';
+import { safeName } from '../domain/schema/safe-text.ts';
+import { assertNoUnredactedSecrets, isRedactedSecretHandle } from '../domain/security.ts';
 import type {
   A2uiCatalogDefinition,
   A2uiComponentNode,
@@ -33,7 +35,6 @@ import {
   type Violation,
   violation,
 } from './catalog-values.ts';
-import { safeName } from './safe-text.ts';
 
 /** Reason why {@link findCatalogViolation} rejects a message. */
 export type A2uiCatalogViolation = Violation;
@@ -195,7 +196,13 @@ function checkComponents(
   surfaceCatalogIds: readonly (string | undefined)[],
   lookup: CatalogLookup,
 ): Violation | undefined {
-  const unsafe = first(nodes, (node) => checkSafeData(node, placeOf(node)));
+  const unsafe = first(
+    nodes,
+    (node) =>
+      isPrototypeKey(node.id)
+        ? violation('A2UI_FORBIDDEN_KEY', placeOf(node), 'has a prototype key as its ID')
+        : checkSafeData(node, placeOf(node)),
+  );
   if (unsafe) return unsafe;
   if (nodes.length > 0 && surfaceCatalogIds.length === 0) {
     return violation('A2UI_UNKNOWN_CATALOG', placeOf(nodes[0]!), 'has no active catalog');
@@ -231,7 +238,35 @@ export function checkRendererCall(
   );
 }
 
-function checkDataUpdate(path: string | undefined, value: unknown): Violation | undefined {
+/** What an update of a data model meets. */
+export interface DataUpdateContext {
+  /** The data model before the update, when the caller knows it. */
+  readonly dataModel?: Readonly<Record<string, unknown>>;
+  /** Whether secrets are allowed. */
+  readonly allowsSecrets?: boolean;
+}
+
+/** Tells whether a path leads into a redacted secret, which only a whole handle may replace. */
+function entersSecretHandle(dataModel: unknown, segments: readonly string[]): boolean {
+  let node = dataModel;
+  for (const segment of segments) {
+    if (isRedactedSecretHandle(node)) return true;
+    if (node === null || typeof node !== 'object' || !Object.hasOwn(node, segment)) return false;
+    node = (node as Record<string, unknown>)[segment];
+  }
+  return false;
+}
+
+/**
+ * Checks an update of a data model. The cost grows with the update and not with the model.
+ *
+ * @internal
+ */
+export function checkDataUpdate(
+  path: string | undefined,
+  value: unknown,
+  { dataModel, allowsSecrets = false }: DataUpdateContext = {},
+): Violation | undefined {
   const at = 'Data update';
   let segments: readonly string[];
   try {
@@ -239,10 +274,12 @@ function checkDataUpdate(path: string | undefined, value: unknown): Violation | 
   } catch {
     return violation('A2UI_FORBIDDEN_KEY', at, 'has a path that is not allowed');
   }
-  const last = segments.at(-1);
-  // The key belongs to the check: `/user/password` marks its value as a secret.
-  if (last === undefined) return checkSafeData(value, at);
-  return checkSafeData({ [last]: value }, at, false, segments.length - 1);
+  if (!allowsSecrets && entersSecretHandle(dataModel, segments)) {
+    return violation('A2UI_SECRET', at, 'changes a part of a redacted secret');
+  }
+  // The path belongs to the check: `/user/password/0` marks its value as a secret.
+  const nested = segments.reduceRight<unknown>((inner, key) => ({ [key]: inner }), value);
+  return checkSafeData(nested, at, allowsSecrets);
 }
 
 /** Rejects a surface ID that a plain object cannot hold as a key. */

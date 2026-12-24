@@ -5,7 +5,7 @@
  */
 
 import type { AgentToRendererMessage } from '../../domain/messages.ts';
-import { looksLikeSecret } from '../../domain/security.ts';
+import { safeMessage } from '../../domain/schema/safe-text.ts';
 
 /** What failed: the notation, a value against its schema, or the choice of a catalog. */
 export type A2uiInferenceErrorCategory = 'parse' | 'validation' | 'catalog';
@@ -36,17 +36,6 @@ export interface A2uiInferenceErrorDetails {
   readonly partialResults?: readonly A2uiInferencePartialPart[];
   /** The original error of a format that raises errors of another class. */
   readonly cause?: unknown;
-}
-
-/** A run of characters that is too long for a name. */
-const LONG_NAME_RE = /[\p{XID_Continue}-]{65,}/gu;
-
-/** Replaces a text that holds a secret. The code and the position still say what is wrong. */
-function withoutSecret(message: string): string {
-  // A tag such as `<ui-text>` would otherwise hide the start of its name from the pattern.
-  return looksLikeSecret(message.replace(/<\/?(?:ui-)?/g, ' '))
-    ? 'The block is not valid. The details hold a text that looks like a secret.'
-    : message.replace(LONG_NAME_RE, '…');
 }
 
 /** Fills the private field behind {@link A2uiInferenceError.partialResults}. */
@@ -87,7 +76,7 @@ export class A2uiInferenceError extends Error {
     details: A2uiInferenceErrorDetails,
   ) {
     super(
-      withoutSecret(message),
+      safeMessage(message),
       details.cause === undefined ? undefined : { cause: details.cause },
     );
     this.name = 'A2uiInferenceError';

@@ -6,7 +6,7 @@
 
 import { checkRendererCall, findCatalogViolation } from '../../application/catalog-check.ts';
 import { declaredArguments } from '../../application/catalog-values.ts';
-import { describeIssue, safeName } from '../../application/safe-text.ts';
+import { describeIssue, safeName } from '../../domain/schema/safe-text.ts';
 import { parseAgentToRendererMessage } from '../../domain/agent-message-schema.ts';
 import { BASIC_CATALOG_DEFINITION } from '../../domain/basic-catalog.ts';
 import type { AgentToRendererMessage } from '../../domain/messages.ts';

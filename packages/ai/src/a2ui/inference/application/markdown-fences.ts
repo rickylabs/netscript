@@ -35,13 +35,30 @@ const OPENING_TAIL = /(```)[a-zA-Z0-9_-]{0,32}\s{0,32}$|(`)\s{0,32}$/;
 const HELD_TAIL = /`{1,3}[a-zA-Z0-9_-]{0,32}\s{0,32}(?:<a2ui|<a2u|<a2|<a|<)?$/;
 const CLOSING_START = /^\s{0,32}`{0,2}$/;
 
-function count(text: string, mark: string): number {
-  return text.split(mark).length - 1;
+/** Marks in the prose of a response so far. */
+interface Marks {
+  /** Three backticks in a row. */
+  readonly fences: number;
+  /** Single backticks on the current line, without the ones in `run`. */
+  readonly inline: number;
+  /** One or two backticks at the end, which the next characters may complete to a fence. */
+  readonly run: number;
 }
 
-/** Counts the single backticks of the last line. */
-function countInline(text: string): number {
-  return count(text.slice(text.lastIndexOf('\n') + 1).replaceAll('```', ''), '`');
+/** Counts the marks of further prose. The result does not depend on how the prose is split. */
+function countMarks(marks: Marks, text: string): Marks {
+  let { fences, inline, run } = marks;
+  for (const [part] of text.matchAll(/`+|\n|[^`\n]+/g)) {
+    if (part.startsWith('`')) {
+      run += part.length;
+      fences += Math.floor(run / 3);
+      run %= 3;
+      continue;
+    }
+    inline = part === '\n' ? 0 : inline + run;
+    run = 0;
+  }
+  return { fences, inline, run };
 }
 
 /**
@@ -49,19 +66,12 @@ function countInline(text: string): number {
  * a code sample next to it.
  */
 export class ProseFences {
-  #blockFences = 0;
-  /** Single backticks on the current line. */
-  #inline = 0;
+  #marks: Marks = { fences: 0, inline: 0, run: 0 };
   #outer: OuterFence | undefined;
 
   /** Records prose that the stream emits. */
   record(text: string): void {
-    this.#blockFences += count(text, '```');
-    this.#inline = this.#inlineAfter(text);
-  }
-
-  #inlineAfter(text: string): number {
-    return countInline(text) + (text.includes('\n') ? 0 : this.#inline);
+    this.#marks = countMarks(this.#marks, text);
   }
 
   /** Returns the length of the tail that may still turn out to be a fence around a block. */
@@ -76,9 +86,8 @@ export class ProseFences {
     if (!tail) return text;
     const fence: OuterFence = tail[1] ? '```' : '`';
     const before = text.slice(0, tail.index);
-    const earlier = fence === '```'
-      ? this.#blockFences + count(before, '```')
-      : this.#inlineAfter(before);
+    const { fences, inline, run } = countMarks(this.#marks, before);
+    const earlier = fence === '```' ? fences : inline + run;
     // An odd number of earlier fences means that this one closes something before the block.
     if (earlier % 2 === 1) return text;
     this.#outer = fence;
@@ -94,6 +103,9 @@ export class ProseFences {
   afterBlock(text: string): string {
     const fence = this.#outer;
     this.#outer = undefined;
+    // Backticks before a block and after it never form one fence.
+    const { fences, inline, run } = this.#marks;
+    this.#marks = { fences, inline: inline + run, run: 0 };
     if (fence === undefined) return text;
     const start = text.length - text.trimStart().length;
     return start <= MAX_GAP && text.startsWith(fence, start)

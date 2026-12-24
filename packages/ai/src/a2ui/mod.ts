@@ -104,12 +104,12 @@ export {
 } from './domain/renderer-message-schema.ts';
 export {
   type A2uiDataScope,
-  applyDataModelUpdate,
   decodeJsonPointerSegment,
   encodeJsonPointerSegment,
   parseJsonPointer,
   resolveJsonPointer,
 } from './domain/json-pointer.ts';
+export { applyDataModelUpdate } from './domain/schema/data-model.ts';
 export {
   assertNoUnredactedSecrets,
   type ConcreteRedactedSecretHandle,

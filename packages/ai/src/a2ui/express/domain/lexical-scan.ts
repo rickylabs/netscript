@@ -83,7 +83,7 @@ function readCode(state: ScanState, source: string): number {
   if ('([{'.includes(char)) state.depth++;
   if (')]}'.includes(char)) state.depth--;
   if (!/\s/.test(char)) {
-    state.isOpen = '=,:'.includes(char) || (word === 'none' && '-/?@'.includes(char));
+    state.isOpen = '=,:'.includes(char) || (word === 'none' && '+-/?@'.includes(char));
   }
   state.word = word;
   return 1;
@@ -157,8 +157,8 @@ function declaredNames(tokens: readonly ExpressToken[]): ReadonlySet<string> {
 /**
  * Tells whether a source stops at a name that nothing explains.
  *
- * `root` alone needs a value, and `root = Text` needs the arguments of `Text`, unless another
- * statement declares that name.
+ * `root` and `$/user` alone need a value, and `root = Text` needs the arguments of `Text`, unless
+ * another statement declares that name.
  */
 function endsAtOpenName(source: string): boolean {
   let tokens: readonly ExpressToken[];
@@ -170,8 +170,9 @@ function endsAtOpenName(source: string): boolean {
   }
   const last = tokens.at(-1);
   if (last?.kind === 'SYSTEM_IDENTIFIER') return true;
-  if (last?.kind !== 'IDENTIFIER') return false;
-  return tokens.at(-2)?.kind !== 'EQUALS' || !declaredNames(tokens).has(last.value);
+  const isValue = tokens.at(-2)?.kind === 'EQUALS';
+  if (last?.kind === 'PATH') return !isValue;
+  return last?.kind === 'IDENTIFIER' && !(isValue && declaredNames(tokens).has(last.value));
 }
 
 /** Tells whether every string, comment and bracket is closed and the last statement has a value. */

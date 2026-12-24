@@ -15,58 +15,31 @@ import {
   type BasicCatalogFunctionRuntime,
   createBasicCatalogFunctionRuntime,
 } from '../domain/basic-functions.ts';
-import {
-  type A2uiDataScope,
-  applyDataModelUpdate,
-  assertSafeDataModelValue,
-} from '../domain/json-pointer.ts';
+import type { A2uiDataScope } from '../domain/json-pointer.ts';
 import type {
   AgentToRendererMessage,
   CallRendererFunctionMessage,
   ErrorMessage,
   RendererFunctionResponseMessage,
 } from '../domain/messages.ts';
-import { isRecord } from '../domain/schema/guards.ts';
-import { assertNoUnredactedSecrets, type OriginCheckedLinkPolicy } from '../domain/security.ts';
+import { isNonEmptyString, isPrototypeKey, isRecord } from '../domain/schema/guards.ts';
+import type { A2uiValidationIssue } from '../domain/schema/primitives.ts';
+import { safePointer } from '../domain/schema/safe-text.ts';
+import type { OriginCheckedLinkPolicy } from '../domain/security.ts';
 import {
   A2UI_PROTOCOL_VERSION,
   type A2uiCatalogDefinition,
-  type A2uiComponentNode,
   type A2uiFunctionResponse,
 } from '../domain/types.ts';
-import { checkSafeData } from './catalog-check.ts';
-import { safeName } from './safe-text.ts';
 import {
   type A2uiCatalogFunctionHandler,
   evaluateSurfaceDynamicValue,
-  makeFunctionCallError,
   makeStructuredError,
-  makeSurfaceError,
 } from './dynamic-eval.ts';
-import {
-  validateAgentRendererFunctionCall,
-  validateAndMergeSurfaceComponents,
-} from './surface-validation.ts';
+import { type A2uiSurfaceState, applySurfaceMessage, SurfaceDraft } from './surface-messages.ts';
+import { validateAgentRendererFunctionCall } from './surface-validation.ts';
 
-export type { A2uiCatalogFunctionHandler };
-
-/** Immutable snapshot of one active A2UI v1.0 surface. */
-export interface A2uiSurfaceState {
-  /** Globally unique surface identifier. */
-  readonly surfaceId: string;
-  /** Optional surface-level default catalog ID. */
-  readonly catalogId?: string;
-  /** Whether the surface opted into `sendDataModel` (defaults to `false`). */
-  readonly sendDataModel: boolean;
-  /** Whether the `"root"` component has arrived (supports delayed `root` delivery). */
-  readonly isRootReady: boolean;
-  /** Flat adjacency map of component ID -> component node. */
-  readonly components: ReadonlyMap<string, A2uiComponentNode>;
-  /** Current root data model object (deep-cloned on ingest). */
-  readonly dataModel: Readonly<Record<string, unknown>>;
-  /** Optional surface metadata extensions. */
-  readonly metadata?: Readonly<Record<string, unknown>>;
-}
+export type { A2uiCatalogFunctionHandler, A2uiSurfaceState };
 
 /** Result returned by {@link A2uiSurfaceStore.processMessage}. */
 export interface A2uiProcessResult {
@@ -112,6 +85,12 @@ export interface A2uiSurfaceStore {
   readonly processMessage: (rawMessage: unknown) => A2uiProcessResult;
   /** Validate and apply a sequence of A2UI v1.0 agent-to-renderer messages in order. */
   readonly processMessages: (rawMessages: readonly unknown[]) => A2uiProcessResult;
+  /**
+   * Validate a sequence of messages and apply all of them, or none when one is invalid. A listener
+   * hears about each changed surface once. The cost grows with the size of the messages, and not
+   * with the size of the data model for each of them.
+   */
+  readonly processBatch?: (rawMessages: readonly unknown[]) => A2uiProcessResult;
   /** Read the current snapshot of a surface by ID. */
   readonly getSurface: (surfaceId: string) => A2uiSurfaceState | undefined;
   /** List all active surface IDs. */
@@ -144,12 +123,21 @@ function extractFallbackSurfaceId(rawMessage: unknown): string {
   ) {
     const payload = rawMessage[arm];
     if (
-      isRecord(payload) && typeof payload.surfaceId === 'string' && payload.surfaceId.length > 0
+      isRecord(payload) && isNonEmptyString(payload.surfaceId) && !isPrototypeKey(payload.surfaceId)
     ) {
       return payload.surfaceId;
     }
   }
   return 'unknown';
+}
+
+function wireError(rawMessage: unknown, [issue]: readonly A2uiValidationIssue[]): ErrorMessage {
+  return makeStructuredError(
+    'VALIDATION_FAILED',
+    extractFallbackSurfaceId(rawMessage),
+    safePointer(`/${issue?.path?.join('/') ?? ''}`),
+    issue?.message ?? 'Invalid A2UI message.',
+  );
 }
 
 /**
@@ -188,6 +176,7 @@ export function createA2uiSurfaceStore(options: A2uiSurfaceStoreOptions = {}): A
   });
 
   const enforceSecretGuard = options.enforceSecretGuard !== false;
+  const context = { catalogs, enforceSecretGuard };
   const surfaces = new Map<string, A2uiSurfaceState>();
   const listeners = new Set<A2uiSurfaceStoreListener>();
   const evalDeps = {
@@ -201,225 +190,49 @@ export function createA2uiSurfaceStore(options: A2uiSurfaceStoreOptions = {}): A
     for (const listener of listeners) listener(surfaceId, state);
   };
 
-  const applyTypedMessage = (msg: AgentToRendererMessage): A2uiProcessResult => {
-    if ('createSurface' in msg) {
-      const { surfaceId, catalogId, sendDataModel, components, dataModel, metadata } =
-        msg.createSurface;
-      if (surfaces.has(surfaceId)) {
-        return {
-          ok: false,
-          errors: [
-            makeSurfaceError(
-              'DUPLICATE_SURFACE',
-              surfaceId,
-              `Surface "${safeName(surfaceId)}" already exists; delete it before re-creating.`,
-            ),
-          ],
-        };
-      }
-      if (catalogId !== undefined && !catalogs.has(catalogId)) {
-        return {
-          ok: false,
-          errors: [
-            makeSurfaceError(
-              'UNKNOWN_CATALOG',
-              surfaceId,
-              `Surface "${safeName(surfaceId)}" references an unregistered catalog.`,
-            ),
-          ],
-        };
-      }
-      const unsafe = checkSafeData(metadata ?? {}, 'Surface metadata', !enforceSecretGuard);
-      if (unsafe) {
-        return {
-          ok: false,
-          errors: [
-            makeStructuredError('VALIDATION_FAILED', surfaceId, '/metadata', unsafe.message),
-          ],
-        };
-      }
-      let initialData: Readonly<Record<string, unknown>> = {};
-      if (dataModel !== undefined) {
-        try {
-          assertSafeDataModelValue(dataModel);
-          if (enforceSecretGuard) assertNoUnredactedSecrets(dataModel);
-          initialData = structuredClone(dataModel);
-        } catch (err) {
-          return {
-            ok: false,
-            errors: [
-              makeStructuredError(
-                'VALIDATION_FAILED',
-                surfaceId,
-                '/dataModel',
-                err instanceof Error ? err.message : 'Invalid initial dataModel.',
-              ),
-            ],
-          };
-        }
-      }
-      let state: A2uiSurfaceState = {
-        surfaceId,
-        catalogId,
-        sendDataModel: sendDataModel === true,
-        isRootReady: false,
-        components: new Map(),
-        dataModel: initialData,
-        metadata: metadata?.extensions ? structuredClone(metadata.extensions) : undefined,
-      };
-      if (components && components.length > 0) {
-        const res = validateAndMergeSurfaceComponents(
-          catalogs,
-          state,
-          components,
-          enforceSecretGuard,
-        );
-        if (res.errors.length > 0) return { ok: false, errors: res.errors };
-        state = {
-          ...state,
-          components: res.nextComponents,
-          isRootReady: res.nextComponents.has('root'),
-        };
-      }
-      surfaces.set(surfaceId, state);
+  const publish = (draft: SurfaceDraft): void => {
+    for (const [surfaceId, state] of draft.changes()) {
+      if (state) surfaces.set(surfaceId, state);
+      else surfaces.delete(surfaceId);
       notify(surfaceId, state);
-      return { ok: true, errors: [] };
     }
+  };
 
-    if ('updateComponents' in msg) {
-      const { surfaceId, components } = msg.updateComponents;
-      const current = surfaces.get(surfaceId);
-      if (!current) {
-        return {
-          ok: false,
-          errors: [
-            makeSurfaceError(
-              'UNKNOWN_SURFACE',
-              surfaceId,
-              `Surface "${safeName(surfaceId)}" not found.`,
-            ),
-          ],
-        };
-      }
-      const res = validateAndMergeSurfaceComponents(
-        catalogs,
-        current,
-        components,
-        enforceSecretGuard,
-      );
-      if (res.errors.length > 0) return { ok: false, errors: res.errors };
-      const next: A2uiSurfaceState = {
-        ...current,
-        components: res.nextComponents,
-        isRootReady: res.nextComponents.has('root'),
-      };
-      surfaces.set(surfaceId, next);
-      notify(surfaceId, next);
-      return { ok: true, errors: [] };
+  /** Hands a call or a response to the application. */
+  const deliver = (message: AgentToRendererMessage): void => {
+    if ('callRendererFunction' in message) {
+      options.onCallRendererFunction?.(message.callRendererFunction);
+    } else if ('agentFunctionResponse' in message) {
+      options.onAgentFunctionResponse?.(message.agentFunctionResponse);
     }
+  };
 
-    if ('updateDataModel' in msg) {
-      const { surfaceId, path, value } = msg.updateDataModel;
-      const current = surfaces.get(surfaceId);
-      if (!current) {
-        return {
-          ok: false,
-          errors: [
-            makeSurfaceError(
-              'UNKNOWN_SURFACE',
-              surfaceId,
-              `Surface "${safeName(surfaceId)}" not found.`,
-            ),
-          ],
-        };
-      }
-      let nextDataModel: Readonly<Record<string, unknown>>;
-      try {
-        nextDataModel = applyDataModelUpdate(current.dataModel, path, value);
-        if (enforceSecretGuard) assertNoUnredactedSecrets(nextDataModel);
-      } catch (err) {
-        return {
-          ok: false,
-          errors: [
-            makeStructuredError(
-              'VALIDATION_FAILED',
-              surfaceId,
-              path ?? '/',
-              err instanceof Error ? err.message : 'Failed to update dataModel.',
-            ),
-          ],
-        };
-      }
-      const next: A2uiSurfaceState = { ...current, dataModel: nextDataModel };
-      surfaces.set(surfaceId, next);
-      notify(surfaceId, next);
-      return { ok: true, errors: [] };
+  /** Checks all messages, and then applies all of them or none. */
+  const processBatch = (rawMessages: readonly unknown[]): A2uiProcessResult => {
+    const steps: Array<() => void> = [];
+    let draft = new SurfaceDraft((surfaceId) => surfaces.get(surfaceId));
+    for (const rawMessage of rawMessages) {
+      const parsed = parseAgentToRendererMessage(rawMessage);
+      if (!parsed.ok) return { ok: false, errors: [wireError(rawMessage, parsed.issues)] };
+      const message = parsed.value;
+      const errors = applySurfaceMessage(message, context, draft);
+      if (errors.length > 0) return { ok: false, errors };
+      if (!('callRendererFunction' in message) && !('agentFunctionResponse' in message)) continue;
+      // The application sees the surfaces as they are at this message, so its part is complete.
+      const before = draft;
+      steps.push(() => publish(before), () => deliver(message));
+      draft = new SurfaceDraft((surfaceId) => before.get(surfaceId));
     }
-
-    if ('deleteSurface' in msg) {
-      const { surfaceId } = msg.deleteSurface;
-      if (!surfaces.has(surfaceId)) {
-        return {
-          ok: false,
-          errors: [
-            makeSurfaceError(
-              'UNKNOWN_SURFACE',
-              surfaceId,
-              `Surface "${safeName(surfaceId)}" not found.`,
-            ),
-          ],
-        };
-      }
-      surfaces.delete(surfaceId);
-      notify(surfaceId, undefined);
-      return { ok: true, errors: [] };
-    }
-
-    if ('callRendererFunction' in msg) {
-      const callErr = validateAgentRendererFunctionCall(
-        catalogs,
-        msg.callRendererFunction,
-        enforceSecretGuard,
-      );
-      if (callErr) return { ok: false, errors: [callErr] };
-      options.onCallRendererFunction?.(msg.callRendererFunction);
-      return { ok: true, errors: [] };
-    }
-
-    const { agentFunctionResponse } = msg;
-    const unsafe = checkSafeData(agentFunctionResponse, 'Function response', !enforceSecretGuard);
-    if (unsafe) {
-      const { functionCallId } = agentFunctionResponse;
-      return {
-        ok: false,
-        errors: [makeFunctionCallError('VALIDATION_FAILED', functionCallId, unsafe.message)],
-      };
-    }
-    options.onAgentFunctionResponse?.(agentFunctionResponse);
+    steps.push(() => publish(draft));
+    for (const step of steps) step();
     return { ok: true, errors: [] };
   };
 
-  const processMessage = (rawMessage: unknown): A2uiProcessResult => {
-    const parsed = parseAgentToRendererMessage(rawMessage);
-    if (!parsed.ok) {
-      const firstIssue = parsed.issues[0];
-      return {
-        ok: false,
-        errors: [
-          makeStructuredError(
-            'VALIDATION_FAILED',
-            extractFallbackSurfaceId(rawMessage),
-            '/' + (firstIssue?.path?.join('/') ?? ''),
-            firstIssue?.message ?? 'Invalid A2UI message.',
-          ),
-        ],
-      };
-    }
-    return applyTypedMessage(parsed.value);
-  };
+  const processMessage = (rawMessage: unknown): A2uiProcessResult => processBatch([rawMessage]);
 
   return {
     processMessage,
+    processBatch,
     processMessages(rawMessages: readonly unknown[]): A2uiProcessResult {
       const allErrors: ErrorMessage[] = [];
       for (const msg of rawMessages) {

@@ -10,7 +10,7 @@ import {
   SYSTEM_FUNCTIONS,
 } from '../../application/catalog-values.ts';
 import type { A2uiFunctionCall } from '../../domain/types.ts';
-import { safeName } from '../../application/safe-text.ts';
+import { safeName } from '../../domain/schema/safe-text.ts';
 import { invalid, type SourcePosition } from '../domain/errors.ts';
 import type { Expression, ExpressionArgument } from '../domain/expression.ts';
 import {

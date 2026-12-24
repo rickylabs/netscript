@@ -22,8 +22,8 @@ export const surface = (
   version: '1.0',
   createSurface: { surfaceId: 's', catalogId: BASIC, components: components },
 });
-export const asMessages = (...messages: readonly unknown[]) =>
-  messages as unknown as readonly AgentToRendererMessage[];
+export const asMessages = (...messages: readonly unknown[]): readonly AgentToRendererMessage[] =>
+  messages as readonly AgentToRendererMessage[];
 
 export function errorOf(run: () => unknown): A2uiInferenceError {
   return assertThrows(run, A2uiInferenceError);

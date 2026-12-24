@@ -4,11 +4,12 @@
  * @module
  */
 
-import { applyDataModelUpdate } from '../../domain/json-pointer.ts';
 import type { AgentToRendererMessage } from '../../domain/messages.ts';
+import { writeToDataModel } from '../../domain/schema/data-model.ts';
 import { isRecord } from '../../domain/schema/guards.ts';
 import { A2UI_PROTOCOL_VERSION } from '../../domain/types.ts';
 import type { ExpressCallArgNode, ExpressCallNode } from '../domain/ast.ts';
+import type { CopyBudget } from '../domain/copy-budget.ts';
 import { ExpressCatalogError, ExpressValidationError, ParseError } from '../domain/errors.ts';
 import type { ExpressCatalogIndex } from './compiler-catalog.ts';
 import { assertNotAssigned } from './compiler-context.ts';
@@ -94,10 +95,11 @@ export function readSurfaceHeader(
 function buildDataModel(
   data: readonly CompiledDataWrite[],
 ): Readonly<Record<string, unknown>> | undefined {
+  const owned = new WeakSet<object>();
   let dataModel: Readonly<Record<string, unknown>> | undefined;
   for (const { path, value, span } of data) {
     try {
-      dataModel = applyDataModelUpdate(dataModel ?? {}, path, value);
+      dataModel = writeToDataModel(dataModel ?? {}, path, value, owned);
     } catch (cause) {
       throw new ExpressValidationError(
         cause instanceof Error ? cause.message : 'Invalid data model write.',
@@ -119,13 +121,14 @@ export function openExpressScope(
   unit: SurfaceUnit,
   index: ExpressCatalogIndex,
   defaultSurfaceId: string,
+  budget: CopyBudget,
 ): OpenScope {
   const header = readSurfaceHeader(unit.header, index, defaultSurfaceId);
   const scope = new ExpressScope(
     index,
     header.catalogId ?? index.defaultCatalogId,
     unit.assignments,
-    { isUpdate: header.update, namesCatalog: header.catalogId !== undefined },
+    { isUpdate: header.update, namesCatalog: header.catalogId !== undefined, budget },
   );
   return { header, scope };
 }

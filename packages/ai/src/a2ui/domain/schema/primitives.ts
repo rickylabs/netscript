@@ -35,19 +35,18 @@ function pushIssue(
   issues.push({ message, path });
 }
 
-/** Checks the ID of a surface and adds an issue when it is missing or a prototype key. */
-export function checkSurfaceId(
+/** Checks an ID and adds an issue when it is missing or a prototype key. */
+export function checkId(
   value: unknown,
-  basePath: readonly (string | number)[],
+  path: readonly (string | number)[],
   issues: A2uiValidationIssue[],
 ): value is string {
-  const name = [...basePath, 'surfaceId'];
   if (!isNonEmptyString(value)) {
-    pushIssue(issues, name, `"${name.join('.')}" must be a non-empty string.`);
+    pushIssue(issues, path, `"${path.join('.')}" must be a non-empty string.`);
     return false;
   }
   if (!isPrototypeKey(value)) return true;
-  pushIssue(issues, name, `"${name.join('.')}" must not be a prototype key.`);
+  pushIssue(issues, path, `"${path.join('.')}" must not be a prototype key.`);
   return false;
 }
 
@@ -174,13 +173,7 @@ export function parseFunctionResponse(
     return undefined;
   }
   checkAllowedKeys(value, FUNCTION_RESPONSE_KEYS, basePath, issues);
-  if (!isNonEmptyString(value.functionCallId)) {
-    pushIssue(
-      issues,
-      [...basePath, 'functionCallId'],
-      '"functionCallId" must be a non-empty string.',
-    );
-  }
+  checkId(value.functionCallId, [...basePath, 'functionCallId'], issues);
   const hasValue = Object.hasOwn(value, 'value');
   const hasError = Object.hasOwn(value, 'error');
   if (hasValue === hasError) {

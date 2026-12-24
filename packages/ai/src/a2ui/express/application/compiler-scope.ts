@@ -15,6 +15,7 @@ import type {
   ExpressSpan,
   ExpressVariableNode,
 } from '../domain/ast.ts';
+import { type CopyBudget, sizeOfData } from '../domain/copy-budget.ts';
 import {
   ExpressForbiddenDatabindingError,
   ExpressIdCollisionError,
@@ -73,9 +74,19 @@ interface ValueSymbol {
   readonly expr: ExpressExpressionNode;
   state: 'new' | 'running' | 'done';
   value?: unknown;
+  /** What a copy of the value costs. */
+  size: number;
   /** Components inside the value. The first property that uses the value emits them. */
   components: Array<() => void>;
 }
+
+/**
+ * How deep the values and components of a program may build on each other.
+ *
+ * One statement nests at most 64 levels, and a surface holds data of at most 100. The rest is left
+ * for variables that name other variables.
+ */
+const MAX_DEPTH = 256;
 
 /** Symbols, components and data of one surface. */
 export class ExpressScope {
@@ -86,19 +97,26 @@ export class ExpressScope {
   readonly #usedIds = new Set<string>();
   readonly #components: A2uiComponentNode[] = [];
   readonly #context: LoweringContext;
+  readonly #budget: CopyBudget;
   /** Whether the surface exists already, so that a name may stand for one of its components. */
   readonly #isUpdate: boolean;
+  #depth = 0;
 
   /** Declares every name of the scope before anything is evaluated. */
   constructor(
     index: ExpressCatalogIndex,
     catalogId: string,
     assignments: readonly ExpressAssignmentNode[],
-    { isUpdate, namesCatalog }: { readonly isUpdate: boolean; readonly namesCatalog: boolean },
+    { isUpdate, namesCatalog, budget }: {
+      readonly isUpdate: boolean;
+      readonly namesCatalog: boolean;
+      readonly budget: CopyBudget;
+    },
   ) {
     this.#index = index;
     this.#catalogId = catalogId;
     this.#assignments = assignments;
+    this.#budget = budget;
     for (const assignment of assignments) this.#declare(assignment);
     const ids = [...this.#symbols.values()].map((symbol) =>
       symbol.kind === 'component' ? symbol.id : undefined
@@ -147,6 +165,26 @@ export class ExpressScope {
 
   /** Evaluates an expression. `null` as the slot means that no component may stand there. */
   evaluate(expr: ExpressExpressionNode, slot: InlineSlot | null): unknown {
+    return this.#nest(expr.span, () => this.#evaluate(expr, slot));
+  }
+
+  /** Runs a step that can lead to further steps, up to a limit. */
+  #nest<T>(span: ExpressSpan, step: () => T): T {
+    if (this.#depth >= MAX_DEPTH) {
+      throw new ExpressValidationError(
+        `The variables of the block build on each other more than ${MAX_DEPTH} levels deep.`,
+        { code: 'A2UI_EXPRESS_DEPTH_EXCEEDED', ...span },
+      );
+    }
+    this.#depth++;
+    try {
+      return step();
+    } finally {
+      this.#depth--;
+    }
+  }
+
+  #evaluate(expr: ExpressExpressionNode, slot: InlineSlot | null): unknown {
     switch (expr.kind) {
       case 'literal':
         return expr.value;
@@ -201,7 +239,13 @@ export class ExpressScope {
         ...value.span,
       });
     }
-    this.#symbols.set(target, { kind: 'value', expr: value, state: 'new', components: [] });
+    this.#symbols.set(target, {
+      kind: 'value',
+      expr: value,
+      state: 'new',
+      size: 0,
+      components: [],
+    });
   }
 
   /** Reads `id="…"`, which a component takes when its ID is no valid variable name. */
@@ -240,6 +284,7 @@ export class ExpressScope {
         if (slot === null) throw this.#misplacedComponent(`The value "${name}"`, span);
         slot.deferred.push(() => this.#emitComponentsOf(symbol));
       }
+      this.#budget.spend(symbol.size, span);
       return structuredClone(value);
     }
     if (this.#isUpdate && slot?.schema?.kind === 'child') return name;
@@ -259,6 +304,7 @@ export class ExpressScope {
     if (symbol.state === 'new') {
       symbol.state = 'running';
       symbol.value = this.evaluate(symbol.expr, { inlineId: name, deferred: symbol.components });
+      symbol.size = sizeOfData(symbol.value);
       symbol.state = 'done';
     }
     return symbol.value;
@@ -290,6 +336,10 @@ export class ExpressScope {
   }
 
   #compileComponent(call: ExpressCallNode, id: string): void {
+    this.#nest(call.span, () => this.#emitComponent(call, id));
+  }
+
+  #emitComponent(call: ExpressCallNode, id: string): void {
     const catalogArg = readEnvelope(call).envelope.get('catalogId');
     const named = catalogArg && this.#stringOf(catalogArg, 'catalogId');
     const entry = resolveCatalogComponent(this.#index, this.#catalogId, call.callee, named);
@@ -373,6 +423,10 @@ export class ExpressScope {
   }
 
   #assertPlainData(expr: ExpressExpressionNode, owner: string, seen = new Set<string>()): void {
+    this.#nest(expr.span, () => this.#checkPlainData(expr, owner, seen));
+  }
+
+  #checkPlainData(expr: ExpressExpressionNode, owner: string, seen: Set<string>): void {
     if (expr.kind === 'array') {
       for (const element of expr.elements) this.#assertPlainData(element, owner, seen);
     } else if (expr.kind === 'map') {

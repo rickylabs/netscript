@@ -10,7 +10,7 @@ import { isMessageTooDeep, isNonEmptyString, isRecord } from './schema/guards.ts
 import {
   type A2uiValidationIssue,
   checkAllowedKeys,
-  checkSurfaceId,
+  checkId,
   parseComponentsList,
   parseFunctionCall,
   parseFunctionResponse,
@@ -67,7 +67,7 @@ function validateAgentToRenderer(
       };
     }
     checkAllowedKeys(payload, CREATE_SURFACE_KEYS, ['createSurface'], issues);
-    checkSurfaceId(payload.surfaceId, ['createSurface'], issues);
+    checkId(payload.surfaceId, ['createSurface', 'surfaceId'], issues);
     if (payload.catalogId !== undefined && !isNonEmptyString(payload.catalogId)) {
       issues.push({
         message: '"createSurface.catalogId" must be a non-empty string.',
@@ -120,7 +120,7 @@ function validateAgentToRenderer(
       };
     }
     checkAllowedKeys(payload, UPDATE_COMPONENTS_KEYS, ['updateComponents'], issues);
-    checkSurfaceId(payload.surfaceId, ['updateComponents'], issues);
+    checkId(payload.surfaceId, ['updateComponents', 'surfaceId'], issues);
     const components = parseComponentsList(
       payload.components,
       ['updateComponents', 'components'],
@@ -145,7 +145,7 @@ function validateAgentToRenderer(
       };
     }
     checkAllowedKeys(payload, UPDATE_DATA_MODEL_KEYS, ['updateDataModel'], issues);
-    checkSurfaceId(payload.surfaceId, ['updateDataModel'], issues);
+    checkId(payload.surfaceId, ['updateDataModel', 'surfaceId'], issues);
     if (payload.path !== undefined && typeof payload.path !== 'string') {
       issues.push({
         message: '"updateDataModel.path" must be a string.',
@@ -181,7 +181,7 @@ function validateAgentToRenderer(
       };
     }
     checkAllowedKeys(payload, DELETE_SURFACE_KEYS, ['deleteSurface'], issues);
-    checkSurfaceId(payload.surfaceId, ['deleteSurface'], issues);
+    checkId(payload.surfaceId, ['deleteSurface', 'surfaceId'], issues);
     if (issues.length > 0 || !isNonEmptyString(payload.surfaceId)) return { issues };
     return {
       value: { version: A2UI_PROTOCOL_VERSION, deleteSurface: { surfaceId: payload.surfaceId } },
@@ -199,14 +199,9 @@ function validateAgentToRenderer(
     }
     checkAllowedKeys(payload, CALL_RENDERER_FN_KEYS, ['callRendererFunction'], issues);
     if (payload.surfaceId !== undefined) {
-      checkSurfaceId(payload.surfaceId, ['callRendererFunction'], issues);
+      checkId(payload.surfaceId, ['callRendererFunction', 'surfaceId'], issues);
     }
-    if (!isNonEmptyString(payload.functionCallId)) {
-      issues.push({
-        message: '"callRendererFunction.functionCallId" must be a non-empty string.',
-        path: ['callRendererFunction', 'functionCallId'],
-      });
-    }
+    checkId(payload.functionCallId, ['callRendererFunction', 'functionCallId'], issues);
     const callFn = parseFunctionCall(
       payload.callFunction,
       ['callRendererFunction', 'callFunction'],
