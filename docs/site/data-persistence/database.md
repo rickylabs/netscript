@@ -256,10 +256,33 @@ for multi-target and external datasources.
 
 ## Query telemetry and tracing
 
-Database dialect adapters emit sanitized OpenTelemetry spans and metrics through
-`@netscript/database-drizzle/telemetry` (`instrument`) and `DbTelemetryPort`. Spans record target,
-space, operation name, duration, and `DbError` code while stripping raw SQL literals, parameter
-values, and tenant credentials. Bind request identity at the service boundary with
+A project shows its queries in the Aspire dashboard as soon as you run it. Open **Traces**, select a
+request and select a database span. `db.query.text` has the statement:
+
+```sql
+select "id", "name" from "app"."members" where "status" = $1 limit $2
+```
+
+Placeholders stay in the statement. A literal value appears as `?`, and comments are removed, so the
+span contains no value of a row or a request. The span name has the space, the command and the table,
+for example `app/SELECT/members`.
+
+The generated AppHost sets `NETSCRIPT_ENV=development` for a local run, and only a process with this
+setting records the statement. To leave it out in development, set `queryText` to `false` in
+`database/<engine>/mod.ts`:
+
+```ts
+export function developmentTelemetry(options: DevelopmentTelemetryOptions) {
+  return recordSpans({ ...options, queryText: false });
+}
+```
+
+`instrument` from `@netscript/database-drizzle/telemetry` records spans and metrics for the operations
+that you register, in each environment. These spans record target, space, operation name, duration and
+`DbError` code. [Statements in development](/reference/database-drizzle/#statements-in-development)
+lists the rules for the statement.
+
+Bind request identity at the service boundary with
 `ServiceBuilder.withDbExecutionContext(resolver)` or `withDbExecutionContext` from
 `@netscript/database/runtime` so every SQL query runs under the active trace and verified
 tenant/actor context. Inspect live latency and query counts with MCP `analyze_db_bottlenecks` or

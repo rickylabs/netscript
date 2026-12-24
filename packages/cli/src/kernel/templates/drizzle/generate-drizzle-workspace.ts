@@ -904,12 +904,16 @@ export function generateDrizzleEngineMod(
 ): string {
   const label = ENGINE_DISPLAY[engine];
   const pkg = ENGINE_ADAPTER_SPECIFIER[engine];
-  return `export {
+  return `import {
+  developmentTelemetry as recordSpans,
+  type DevelopmentTelemetryOptions,
+} from '${SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_DRIZZLE_TELEMETRY}';
+
+export {
   defineDatabase,
   fromAspire,
   ${engine},
 } from '${pkg}';
-export { developmentTelemetry } from '${SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_DRIZZLE_TELEMETRY}';
 export { appSpace } from './spaces/${spaceDir}/space.ts';
 export { registeredSpaces } from './spaces/registry.generated.ts';
 export * as appSchema from './spaces/${spaceDir}/schema.ts';
@@ -918,6 +922,11 @@ export { migrations } from './spaces/${spaceDir}/migrations.generated.ts';
 
 /** Primary target key for this ${label} database workspace. */
 export const target = ${JSON.stringify(configKey)} as const;
+
+/** Record a span for each query in development. \`queryText: false\` leaves the statement out. */
+export function developmentTelemetry(options: DevelopmentTelemetryOptions) {
+  return recordSpans({ ...options, queryText: true });
+}
 `;
 }
 

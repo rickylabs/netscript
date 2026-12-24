@@ -1,5 +1,5 @@
 import { identifier, physicalName } from '../domain/order.ts';
-import type { DbSpaceDescriptor } from '../domain/space.ts';
+import type { SpaceDialect } from '../domain/space.ts';
 
 /** Trusted registration for one logical query shape. */
 export interface DbOperation {
@@ -26,7 +26,7 @@ export interface DbQueryScope {
   /** SQL text of the query. In development its span carries the text without the values. */
   readonly statement?: string;
   /** Engine that reads the statement. Without it the span carries no text. */
-  readonly dialect?: DbSpaceDescriptor['dialect'];
+  readonly dialect?: SpaceDialect;
 }
 
 /** Filtered record delivered to a structured log sink. */

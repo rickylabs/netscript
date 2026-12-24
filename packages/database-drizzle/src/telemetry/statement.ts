@@ -200,7 +200,7 @@ class Reader {
 
   #isName(token: string, qualifies: boolean): boolean {
     // A string can hold any character. A name that Drizzle writes has no line breaks.
-    if (/[\x00-\x1f]/.test(token)) return false;
+    if (/\p{Cc}/u.test(token)) return false;
     return qualifies || this.#previous === '.' || this.#previous === 'AS' ||
       this.names.has(token.slice(1, -1).replaceAll('""', '"'));
   }

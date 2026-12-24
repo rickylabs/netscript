@@ -10,12 +10,16 @@ import {
 
 const ENGINES = ['postgres', 'mysql', 'mssql', 'sqlite', 'turso'] as const;
 
-Deno.test('each engine module exports the telemetry and can import it', () => {
+Deno.test('each engine module has the telemetry with its switch and can import it', () => {
   for (const engine of ENGINES) {
-    assertStringIncludes(
-      generateDrizzleEngineMod('main', 'app', engine),
-      "export { developmentTelemetry } from '@netscript/database-drizzle/telemetry';",
-    );
+    const source = generateDrizzleEngineMod('main', 'app', engine);
+    for (
+      const part of [
+        "} from '@netscript/database-drizzle/telemetry';",
+        'export function developmentTelemetry(options: DevelopmentTelemetryOptions) {',
+        'return recordSpans({ ...options, queryText: true });',
+      ]
+    ) assertStringIncludes(source, part, engine);
     for (const importMode of ['jsr', 'local'] as const) {
       const { imports } = JSON.parse(
         generateDrizzleDatabaseDenoJson({

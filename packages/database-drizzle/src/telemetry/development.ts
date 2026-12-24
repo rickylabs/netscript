@@ -11,22 +11,34 @@ import {
 import { isDevelopmentRun } from '@netscript/telemetry/config';
 import { createOtelDenoMeter } from '@netscript/telemetry/otel';
 import { getTracer } from '@netscript/telemetry/tracer';
-import type { DbSpaceDescriptor } from '../domain/space.ts';
+import type { SpaceDialect } from '../domain/space.ts';
 import { createInstrumentation, type DbInstrumentation } from './instrument.ts';
 import type { DbOperation } from './sanitize.ts';
+
+/** Part of a space that names its spans. Each `DbSpaceDescriptor` has it. */
+export interface ObservedSpace {
+  /** Stable ID, the first part of a span name. */
+  readonly id: string;
+  /** Engine that reads the statements. */
+  readonly dialect: SpaceDialect;
+  /** Owned schema name or physical prefix. */
+  readonly namespace: string;
+  /** Exported tables, views and other schema values. */
+  readonly schema: object;
+}
 
 /** Database target that a project observes in development. */
 export interface DevelopmentTelemetryOptions {
   /** Target name from `appsettings.json`. */
   readonly target: string;
   /** Spaces of the target. Their tables name the spans. */
-  readonly spaces: readonly DbSpaceDescriptor[];
+  readonly spaces: readonly ObservedSpace[];
   /** Set to `false` to leave the statement out of the spans. */
   readonly queryText?: boolean;
 }
 
 const COMMANDS = ['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'OTHER'] as const;
-const SYSTEMS: Readonly<Record<DbSpaceDescriptor['dialect'], string>> = {
+const SYSTEMS: Readonly<Record<SpaceDialect, string>> = {
   postgres: 'postgresql',
   mysql: 'mysql',
   mssql: 'microsoft.sql_server',
@@ -61,7 +73,7 @@ export function developmentTelemetry(
 
   const operations = new Map<string, DbOperation>();
   const names = new Set<string>();
-  function register(space: DbSpaceDescriptor, namespace: string, collection: string) {
+  function register(space: ObservedSpace, namespace: string, collection: string) {
     names.add(collection);
     for (const operation of COMMANDS) {
       const name = key(space.id, operation, collection);
