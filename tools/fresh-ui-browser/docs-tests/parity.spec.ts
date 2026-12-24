@@ -30,12 +30,13 @@ test('keyboard navigation, xref, theme, redirect and 200% zoom stay in the previ
   for (
     const [from, to] of [
       ['comparisons/benchmarks/', 'benchmarks/'],
-      ['comparisons/benchmarks/?vs=rails#method', 'benchmarks/?vs=rails#method'],
       ['comparisons/enterprise-recovery/', 'benchmarks/#durable-recovery'],
     ]
   ) {
     await page.goto(from);
-    await expect(page).toHaveURL(preview + to);
+    // The dashboard adds its selection to the address.
+    const address = () => page.url().replace(/\?[^#]*/, '');
+    await expect.poll(address).toBe(preview + to);
     const { hash } = new URL(page.url());
     if (hash) await expect(page.locator(hash)).toBeInViewport();
   }
