@@ -27,8 +27,8 @@ core packages, the five dialect packages are adapters, `@netscript/cli` is the g
 
 ## Rule for development
 
-`NETSCRIPT_ENV` is `development`, and each of `DENO_ENV`, `NODE_ENV`, `ASPIRE_ENVIRONMENT` and
-`DOTNET_ENVIRONMENT` that is set says `development` too. A variable that the process may not read
+`NETSCRIPT_ENV` is `development`, and each of `DENO_ENV`, `NODE_ENV`, `ASPIRE_ENVIRONMENT`,
+`DOTNET_ENVIRONMENT` and `ASPNETCORE_ENVIRONMENT` that is set says `development` too. A variable that the process may not read
 counts as no. The generated AppHost sets `NETSCRIPT_ENV` on backends, and only in run mode with the
 Aspire environment `Development`. `aspire publish` and `aspire deploy` run in publish mode.
 
@@ -43,8 +43,8 @@ A tokenizer for each dialect. Each character belongs to a known token, or the st
 - A statement starts with a known command. Commands whose arguments can be bare words (`SET`, `EXEC`,
   `COPY`, `PRAGMA`) send no text.
 - Text that two server settings read in two ways (a backslash before a quote) sends no text.
-- Turso reads an unknown double-quoted word as a string. The text keeps the word only when it is a
-  known table or column, a qualified name or an alias.
+- SQLite and Turso can read a double-quoted word as a string. Its place decides: the text keeps a table,
+  an alias, a name next to a dot, and a column of the one table that its query reads (`names.ts`).
 - The text ends at 4,096 characters, at a token, with ` …`.
 
 ## Order

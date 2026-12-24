@@ -7,5 +7,7 @@
   and `netscript db remove` write that file again, so the switch is in `database/<engine>/mod.ts`.
 - **PostgreSQL adapter.** The connection handle of `instrument()` refuses two queries at the same time.
   Automatically named queries use `observe()`, which has no such limit.
-- **Turso.** Its engine reads an unknown word in double quotes as a string. The cleaner keeps such a word
-  only when it is a known table or column, a qualified name or an alias.
+- **Double-quoted words.** The plan kept a word in double quotes when any table of the target had this
+  name. The first review showed that Turso reads such a word as a string where the name is out of
+  scope. The text now depends on the place of the word, for SQLite too. `cleanStatement` takes the
+  tables with their columns instead of a flat set.

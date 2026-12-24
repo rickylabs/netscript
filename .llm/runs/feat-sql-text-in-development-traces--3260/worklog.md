@@ -36,16 +36,48 @@ engine.
 
 | Engine | Generated | Sent | Accepted | Leaks |
 | --- | --- | --- | --- | --- |
-| PostgreSQL 18, `standard_conforming_strings` on and off | 548,088 | 133,400 | 13,365 | 0 |
-| MySQL 8.4, four SQL modes | 908,032 | 126,512 | 8,251 | 0 |
-| SQL Server 2022, `QUOTED_IDENTIFIER` on and off | 530,708 | 55,993 | 3,076 | 0 |
-| `node:sqlite` | 2,504,668 | 787,354 | 32,862 | 0 |
-| Turso | 1,244,442 | 368,850 | 25,210 | 0 |
+| PostgreSQL 18, `standard_conforming_strings` on and off | 761,691 | 185,024 | 18,251 | 0 |
+| MySQL 8.4, four SQL modes | 1,370,763 | 191,901 | 12,526 | 0 |
+| SQL Server 2022, `QUOTED_IDENTIFIER` on and off | 825,660 | 83,725 | 4,844 | 0 |
+| `node:sqlite` | 2,433,503 | 740,880 | 32,239 | 0 |
+| Turso | 1,177,164 | 350,750 | 24,480 | 0 |
 
-With `enableDoubleQuotedStringLiterals: true` the check finds leaks in SQLite, so it can see one. The
-adapter opens the database itself and never sets this option.
+## Double-quoted words in SQLite and Turso
+
+Random queries over two tables and a view: joins, inner queries, `with`, compound queries, `insert`,
+`update`, `delete`, `on conflict` and `returning`. Each word that stays in the text goes back to the
+engine in backticks, which never hold a string. The engine refuses the statement when such a word is no
+name.
+
+| Engine | Accepted | With a word read as a string | Words kept | Wrong |
+| --- | --- | --- | --- | --- |
+| `node:sqlite` with `enableDoubleQuotedStringLiterals` | 158,202 | 108,902 | 647,956 | 0 |
+| Turso | 11,163 | 7,655 | 41,485 | 0 |
+
+The code before the first review fails this check in 11,945 of 19,220 statements. Turso's engine
+stops with a panic on some of the generated queries, so its runs are short. A smaller form of the check
+is in `statement_test.ts`.
 
 ## Findings on the way
 
 - A bare word in `ALTER VIEW … SET (option = word)` stayed in the text. Fixed, with a test.
 - An id outside of the integer range answers 503 `db.connection.unavailable`. It was so before.
+
+## First review
+
+Reviewed head: `aeeabe1fa`. Verdict: FAIL, with two blockers, five important and seven minor points.
+
+| Point | Answer |
+| --- | --- |
+| 1, 2: a double-quoted value stays in the text (Turso, SQLite) | Fixed. The place of the word decides, for both engines. |
+| 3: options of a view | Fixed, with the depth of the parentheses. Names of roles and other objects stay, as the names of tables do. |
+| 4: the generated module ignores `queryText: false` of a caller | Fixed: `recordSpans({ queryText: true, ...options })`. |
+| 5: SQL Server batches without a semicolon | Fixed. Such a command sends no text. |
+| 6: `ASPNETCORE_ENVIRONMENT` | Fixed. It can turn development off. |
+| 7: documentation | Corrected. |
+| 8: a text that fits is cut | Fixed. |
+| 9: a comment counts as an export | Fixed. |
+| 10: gauges stay after `shutdown` | Intended, now in the JSDoc. |
+| 11, 12, 13, 14 | No change. The review calls them safe or no bug. |
+
+13 of the new or changed tests fail on the reviewed code.
