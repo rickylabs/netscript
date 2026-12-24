@@ -264,12 +264,12 @@ select "id", "name" from "app"."members" where "status" = $1 limit $2
 ```
 
 Placeholders stay in the statement. A literal value appears as `?`, and comments are removed, so the
-span contains no value of a row or a request. The span name has the space, the command and the table,
-for example `app/SELECT/members`.
+span contains no value of a row or a request. The span name has the command and the table, for example
+`SELECT members`.
 
 The generated AppHost sets `NETSCRIPT_ENV=development` for a local run, and only a process with this
 setting records the statement. To leave it out in development, set `queryText` to `false` in
-`database/<engine>/mod.ts`:
+`database/<engine>/mod.ts` and restart the service:
 
 ```ts
 export function developmentTelemetry(options: DevelopmentTelemetryOptions) {
