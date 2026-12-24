@@ -59,6 +59,9 @@ export interface SettingFacts {
   readonly colors: Readonly<Record<string, Readonly<Record<Scheme, ThemeColors>>>>;
 }
 
+/** The front has room for these pairs of fonts. Each number is a place in the list of pairs. */
+export const FRONT_PAIRS: readonly number[] = [2, 0, 8, 10];
+
 /** The parts of the page that both sides know by name: the site build writes them, the script reads them. */
 export const PAGE = {
   app: 'theme-builder',
@@ -66,4 +69,6 @@ export const PAGE = {
   /** Beside the scripts and styles of the preview. */
   settings: 'create/settings.json',
   pictures: '/assets/theme-builder/',
+  /** The names of the fonts in the front, drawn in these fonts. */
+  frontNames: 'create/names/front.css',
 } as const;

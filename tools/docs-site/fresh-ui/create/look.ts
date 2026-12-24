@@ -3,7 +3,7 @@ import { DEFAULT_ICON_LIBRARY } from '../catalog.ts';
 import type { ThemeSettings } from '../../../../packages/fresh-ui/src/tokens/theme/theme-code.ts';
 import { showInApp } from './app/frame.ts';
 import { codec, engine } from './load.ts';
-import { appScheme, iconsNow, look, type Look, type Settled, show, state, styleOf, theme } from './state.ts';
+import { appScheme, facts, iconsNow, look, type Look, type Settled, show, state, styleOf, theme } from './state.ts';
 
 /** A place in the window of the page. */
 export type Point = readonly [x: number, y: number];
@@ -109,7 +109,10 @@ function writeAddress(): void {
 /** Read a code, a link, JSON or a file. An earlier code says nothing about the colors, so they stay. */
 export async function readLook(input: string | File): Promise<{ look: Look; json: boolean }> {
   const { readChoice } = await codec.get();
-  const { theme: id, settings, complete, json = false } = await readChoice(input, themeIds());
+  const { theme: id, settings, complete, json = false } = await readChoice(
+    input,
+    facts.themes.map(({ id }) => id),
+  );
   return {
     look: { theme: id, settings: complete ? settings : { ...look().settings, ...settings } },
     json,

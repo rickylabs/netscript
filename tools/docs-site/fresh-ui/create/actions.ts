@@ -177,6 +177,15 @@ export function closedInApp(): void {
   before = null;
 }
 
+/** Go down to the commands. */
+export function toTake(event?: Event): void {
+  event?.preventDefault();
+  show({ side: false });
+  const take = find('#take')!;
+  take.scrollIntoView({ behavior: travel() });
+  take.querySelector<HTMLElement>('[aria-pressed=true]')!.focus({ preventScroll: true });
+}
+
 /* The app alone. */
 
 export function setFull(full: boolean): void {
