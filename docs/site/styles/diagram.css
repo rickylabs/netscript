@@ -1,0 +1,125 @@
+/* The shapes of a diagram. Both sites and every saved SVG use this file, so it only names colours. */
+.dg {
+  display: block;
+  font-family: var(--sans);
+}
+.dg text {
+  fill: var(--ink);
+  font-size: 15px;
+  font-weight: 500;
+  font-variant-ligatures: none;
+}
+.dg text.dg-code {
+  font-family: var(--mono);
+  font-size: 14px;
+  font-weight: 400;
+}
+.dg text.dg-detail {
+  fill: var(--bar);
+  font-size: 13px;
+  font-weight: 400;
+}
+.dg text:is(.dg-detail, .dg-label, .dg-group).dg-code {
+  font-size: 13px;
+}
+.dg text.dg-title {
+  fill: var(--on-ink);
+}
+.dg text.dg-group {
+  font-size: 13.5px;
+}
+.dg text.dg-label {
+  fill: var(--muted);
+  font-size: 13.5px;
+  font-weight: 400;
+}
+.dg text.dg-label.dg-code {
+  fill: var(--ink);
+}
+.dg-body {
+  fill: var(--ink);
+}
+.dg-is-store .dg-body,
+.dg-body.dg-store {
+  fill: var(--bar);
+}
+.dg-is-part .dg-body {
+  fill: var(--plate);
+  stroke: var(--control);
+}
+.dg-is-part.dg-inside .dg-body {
+  fill: var(--ns-bg);
+  stroke: none;
+}
+.dg-is-choice .dg-body {
+  fill: var(--ns-bg);
+  stroke: var(--ink);
+  stroke-width: 2;
+}
+.dg :is(.dg-is-store, .dg-is-part, .dg-is-outside, .dg-is-choice) text.dg-title {
+  fill: var(--ink);
+}
+.dg :is(.dg-is-store, .dg-is-part, .dg-is-outside, .dg-is-choice) text.dg-detail {
+  fill: var(--muted);
+}
+.dg-ring {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 2.5;
+}
+.dg-signal {
+  fill: var(--sig);
+}
+/* On a full body the mark leans to the text colour, so it stays clear on light and dark ink. */
+.dg-is-run > .dg-signal,
+.dg-work + .dg-signal {
+  fill: color-mix(in srgb, var(--sig) 85%, var(--on-ink));
+}
+.dg-region {
+  fill: var(--sheet);
+}
+.dg-region.dg-inner {
+  fill: color-mix(in srgb, var(--sheet) 91%, var(--ink));
+}
+.dg-line {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 2.5;
+}
+.dg-link:not(.is-on) > .dg-trunk {
+  display: none;
+}
+.dg-dots {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 2.75;
+  stroke-linecap: round;
+  stroke-dasharray: .1 6.5;
+}
+.dg-end {
+  fill: var(--ink);
+}
+.dg-lane {
+  fill: none;
+  stroke: var(--bar);
+  stroke-width: 2.5;
+}
+.dg-work {
+  fill: var(--ink);
+}
+.dg-work.dg-store {
+  fill: var(--faint);
+}
+.dg-rule {
+  stroke: var(--hair);
+}
+.dg text.dg-field,
+.dg text.dg-type,
+.dg text.dg-key {
+  font-size: 13px;
+  font-weight: 400;
+}
+.dg text.dg-type,
+.dg text.dg-key {
+  fill: var(--muted);
+}

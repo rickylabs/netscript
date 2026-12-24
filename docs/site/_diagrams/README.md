@@ -1,65 +1,52 @@
 # Diagram sources (`_diagrams/`)
 
-Diagrams in the docs site are **committed static SVGs**, not client-side Mermaid
-(locked decision OD1). This folder is the underscore-prefixed source-of-truth
-that **Lume ignores** (it is never published).
+A diagram of the documentation has one source, a Mermaid file, and three committed files that
+`render.ts` draws from it with our own engine in `apps/docs/content/diagrams/`. Lume ignores this
+folder.
 
-## How it works
+| File | Who reads it |
+| --- | --- |
+| `_diagrams/<name>.mmd` | You. The Markdown twin of a page carries it as well. |
+| `_diagrams/figures/<name>.html` | The page: a drawing for each column width, and the same content as a list. |
+| `assets/diagrams/<name>.svg` | Everything that needs one picture. It has its own light and dark colours. |
+| `assets/diagrams/<name>.json` | The full-screen view, which loads it when a reader opens the figure. |
 
-1. Author a diagram as a Mermaid source here: `_diagrams/<name>.mmd`.
-2. Render it to a committed SVG: `assets/diagrams/<name>.svg`.
-3. Reference it from a page with the component:
+## Add or change a diagram
+
+1. Write `_diagrams/<name>.mmd`.
+2. Run `deno task diagrams:render` in `docs/site` and commit the result.
+3. Show it on a page:
 
    ```
    {{ comp.diagram({
         src: "/assets/diagrams/<name>.svg",
-        alt: "concise description for screen readers",
-        caption: "short visible caption"
+        alt: "The same facts in words, for a screen reader",
+        caption: "What the reader learns from the figure"
       }) }}
    ```
 
-The component emits `<figure><img …/><figcaption>…</figcaption></figure>`, so
-the diagram is visible with JavaScript off and is a diffable asset in review.
+   Leave the caption out when it would repeat the text above the figure. A page shows a diagram once.
 
-## Render and check
+`deno task diagrams:check` fails when a committed file is not what its source gives. The documentation
+build fails when a page names a figure that is missing. Neither needs a browser or a network.
 
-Rendering is **not** part of `deno task build`. The published site depends only
-on the committed SVGs under `assets/diagrams/`, keeping the build
-dependency-free and offline-safe. The build does validate that every
-`comp.diagram` reference points at an existing committed SVG.
+The style sheets `docs/site/styles/diagram.css` and `apps/docs/landing/styles/tokens.css` are part of
+the SVG files, so render again after a change there.
 
-The pinned renderer is `@mermaid-js/mermaid-cli@10.9.1`. Local and CI installs
-should use the same pin:
+## What the source can say
 
-```
-npx --yes @mermaid-js/mermaid-cli@10.9.1 --version
-```
+`flowchart`, `sequenceDiagram`, `stateDiagram-v2` and `erDiagram` work. The first line after the kind
+is `accTitle:`, the name of the figure in the full-screen view.
 
-To re-render after editing a `.mmd`:
+The shape of a node says what it is:
 
-```
-deno task diagrams:render
-```
+| Mermaid | Drawn as | Meaning |
+| --- | --- | --- |
+| `name(["Worker"])` | dark round body | It runs |
+| `name[("Queue")]` | gray round body | It keeps data |
+| `name["Contract"]` | sheet with corners | It is written or received |
+| `name{"Adapter"}` | outline | It checks or chooses |
+| `name["Browser"]:::outside` | words alone | It is not part of the system |
 
-To prove the committed SVGs match their Mermaid sources:
-
-```
-deno task diagrams:check
-```
-
-`render.ts` shells out to the pinned Mermaid CLI via `npx`. If that toolchain is
-unavailable it prints instructions and exits non-zero; it never runs implicitly
-inside the docs build.
-
-## Hand-authored SVGs
-
-Diagrams with complex layered layouts that cannot be expressed cleanly in Mermaid
-(such as `assets/diagrams/directory-architecture.svg`) may be committed directly
-under `assets/diagrams/*.svg` without a `.mmd` source. Hand-authored SVGs must:
-
-1. Contain **no blank lines** so CommonMark does not terminate the inlined `<svg>` HTML block early.
-2. Pair every `var(--ns-*)` color reference with an explicit light-mode hex fallback (and a canvas
-   background rect) so standalone `<img>` views and Markdown twins render legibly outside the site
-   stylesheet.
-3. Pass the docs build element-count parity check (`<rect>`, `<text>`, `<path>`) and
-   `tools/docs-site/inline-diagram_test.ts`.
+Add `:::strong` to the one part that the page is about. A line in `<code>` is set as code, and the
+lines after the first are details. A `subgraph` is a group, `-->` is a call and `-.->` a dotted line.

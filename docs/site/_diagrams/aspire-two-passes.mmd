@@ -1,0 +1,18 @@
+flowchart TB
+  accTitle: The two passes of aspire start
+  start["<code>aspire start</code><br/>from <code>aspire/</code>"]:::outside
+  host(["<code>createNetScriptAppHost</code><br/><code>appsettings.json</code><br/>composeAppHost with the plugin contributions"])
+  subgraph one["Pass 1: create every resource"]
+    otlp["1. Dashboard OTLP<br/>allocated endpoints"]
+    infrastructure[("2. Infrastructure<br/>postgres, container<br/>redis, cache container")]
+    users(["3. Services<br/>users"])
+  end
+  subgraph two["Pass 2: resolve references, inject env"]
+    apis(["4. Plugin APIs<br/>workers-api, sagas-api<br/>triggers-api, auth-api<br/>streams (port)"])
+    background(["5. Background processors<br/><code>workers/runtime.ts</code><br/><code>sagas/runtime.ts</code><br/><code>triggers/runtime.ts</code>"])
+    apps(["6. Apps<br/>dashboard (Fresh)"])
+    tools(["7. Tools"])
+  end
+  start --> host
+  host --> one
+  one --> two

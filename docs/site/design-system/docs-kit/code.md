@@ -11,7 +11,7 @@ filenameCode: "export interface User {\n  name: string;\n}\nexport const limit =
 
 # Code gallery
 
-Filename blocks and tabs share a header with the language and Copy. Every example remains readable without JavaScript.
+A filename block shows its path beside Copy, and tabs carry one name for each file. Every example remains readable without JavaScript.
 
 ## Mixed-language tabs
 

@@ -1,7 +1,11 @@
-%% Source for assets/diagrams/queue-worker-scheduler.svg
 flowchart LR
-    enqueue["enqueueJob"] --> queue["Durable queue"]
-    cron["Cron scheduler"] -->|scheduled jobs| queue
-    queue --> runner["Background worker process<br/>In-process job runner<br/>Shared event loop; async concurrency"]
-    runner --> store["Job result store"]
-    reserved["Reserved job-runner modes<br/>web-worker / subprocess<br/>Not implemented"]
+  accTitle: From an enqueued job to its result
+  enqueue["<code>enqueueJob</code>"]
+  cron(["Cron scheduler"])
+  queue[("Durable queue")]
+  runner(["Background worker process<br/>In-process job runner<br/>Shared event loop, async concurrency"]):::strong
+  store[("Job result store")]
+  enqueue --> queue
+  cron -->|scheduled jobs| queue
+  queue --> runner
+  runner --> store

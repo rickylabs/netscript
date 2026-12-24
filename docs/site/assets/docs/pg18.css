@@ -1507,7 +1507,7 @@
 }
 .pg-study table th:first-child { text-align: left; }
 @container (max-width: 500px) {
-  .pg-study table :is(td,th) { font-size: 14px; padding: 10px 3px; }
+  .pg-study table :is(td,th) { min-width: 0; font-size: 14px; padding: 10px 3px; }
 }
 
 /* The selection applies to the whole trial, including the adjacent p99. */

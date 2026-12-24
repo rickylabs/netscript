@@ -1,0 +1,9 @@
+flowchart LR
+  accTitle: One field from schema to screen
+  schema["Zod schema<br/><code>UsersStatusSchemaV1</code><br/><code>z.enum([...])</code><br/>one definition"]:::strong
+  contract["Contract<br/><code>.input(InputV1)</code><br/><code>.output(ResponseV1)</code><br/>one boundary, POST"]
+  server(["Server<br/><code>implement(contract)</code><br/><code>.handler(({ input }) => ...)</code><br/>one implementation"])
+  client["Client and UI<br/><code>client.users.list(args)</code><br/>typed from the same schema<br/>no second boundary copy"]
+  schema -->|defines the shape| contract
+  contract -->|binds verb and io| server
+  server -->|typed args and result| client

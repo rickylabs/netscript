@@ -1,18 +1,15 @@
-%% Source for assets/diagrams/trigger-ingress-flow.svg
-%% Two trigger ingress lanes:
-%%   webhook:    external POST -> HMAC verify -> defineWebhook handler -> effect
-%%   file-watch: filesystem change -> debounce (stabilityThreshold) -> defineFileWatch -> effect
 flowchart LR
-    subgraph webhook["Webhook lane"]
-        direction LR
-        post["External POST<br/>inbound request"] --> hmac["HMAC verify<br/>signature check"]
-        hmac --> wh["defineWebhook<br/>handler"]
-        wh --> weff["Effect"]
-    end
-
-    subgraph filewatch["File-watch lane"]
-        direction LR
-        fs["FS change<br/>filesystem event"] --> debounce["Debounce<br/>stabilityThreshold"]
-        debounce --> fw["defineFileWatch<br/>handler"]
-        fw --> feff["Effect"]
-    end
+  accTitle: Two ways into a trigger
+  post["Webhook<br/>external POST"]:::outside
+  hmac{"HMAC verify<br/>signature check"}
+  events[("Event store")]
+  fs["File watch<br/>filesystem event"]:::outside
+  debounce{"Debounce<br/><code>stabilityThreshold</code>"}
+  processor(["Trigger processor<br/>runs the handler<br/>retries, then dead-letters"]):::strong
+  action["<code>enqueueJob</code><br/>returned action"]
+  post --> hmac
+  hmac --> events
+  events --> processor
+  fs --> debounce
+  debounce --> processor
+  processor --> action

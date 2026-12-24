@@ -81,11 +81,11 @@ Deno.test('comments keep code spans and render them as inline code', () => {
   const html = renderFileTree([agents]);
   ok(
     html.includes(
-      '<span class="ns-file-tree__comment"> # added by <code>agent init</code></span>',
+      '<span class="ns-file-tree__comment">added by <code>agent init</code></span>',
     ),
     html,
   );
-  ok(html.includes('<span class="ns-file-tree__ownership"> [guidance]</span>'), html);
+  ok(html.includes('<span class="ns-file-tree__ownership">guidance</span>'), html);
 });
 
 Deno.test('a tree without annotations parses names only', () => {
@@ -206,8 +206,9 @@ Deno.test('renderFileTree emits the component markup and escapes author text', (
   }]);
   ok(
     html.startsWith(
-      '<ul class="ns-file-tree ns-file-tree--root" tabindex="0" aria-label="Project files">' +
-        '<li class="ns-file-tree__item"><span class="ns-file-tree__row"><svg class="ns-file-tree__icon"',
+      '<ul class="ns-file-tree ns-file-tree--root" aria-label="Project files">' +
+        '<li class="ns-file-tree__item"><span class="ns-file-tree__row">' +
+        '<span class="ns-file-tree__entry"><svg class="ns-file-tree__icon"',
     ),
     html,
   );
@@ -217,10 +218,15 @@ Deno.test('renderFileTree emits the component markup and escapes author text', (
     ),
   );
   ok(html.includes('<span class="ns-file-tree__name">&lt;Model&gt;.ts</span>'));
-  ok(html.includes('<span class="ns-file-tree__comment"> # a &amp; b</span>'));
-  strictEqual(html.match(/tabindex/g)?.length, 1, 'only the root is a keyboard stop');
-  strictEqual(html.match(/M3 6h7l2 3h9v11H3z/g)?.length, 1, 'one folder icon');
-  strictEqual(html.match(/M14 2H5v20h14V7z/g)?.length, 1, 'one file icon');
+  ok(html.includes('</span></span> <span class="ns-file-tree__comment">a &amp; b</span>'));
+  ok(html.includes(' <span class="ns-file-tree__ownership">owned</span>'));
+  ok(!html.includes('tabindex'), 'a list that fits its column is no keyboard stop');
+  strictEqual(html.match(/<svg/g)?.length, 1, 'only the folder has an icon');
+  strictEqual(
+    renderFileTree([{ name: 'app/routes/' }]).match(/app\/<wbr>routes\/</)?.length,
+    1,
+    'a path breaks after a folder',
+  );
 });
 
 Deno.test('renderTreeFence keeps the authored ASCII on the root for the twin', () => {

@@ -1,13 +1,15 @@
-%% Source for assets/diagrams/database-schema-aggregation.svg
-%% Application and plugin Drizzle spaces compose inside defineDatabase
-%% and connect through one of five dialect adapters (postgres / mysql / mssql / sqlite / turso).
 flowchart LR
-    app["app<br/>application space"] --> composed
-    workers["ns_workers<br/>plugin space"] --> composed
-    sagas["ns_sagas<br/>plugin space"] --> composed
-    triggers["ns_triggers<br/>plugin space"] --> composed
-    auth["ns_auth<br/>plugin space"] --> composed
-
-    composed["defineDatabase<br/>Drizzle spaces"] --> selector
-
-    selector{"Dialect adapter<br/>postgres / mysql / mssql / sqlite / turso"} --> db[("Database")]
+  accTitle: One database from many spaces
+  subgraph spaces["Schema spaces"]
+    app["<code>app</code><br/>application space"]
+    workers["<code>ns_workers</code><br/>plugin space"]
+    sagas["<code>ns_sagas</code><br/>plugin space"]
+    triggers["<code>ns_triggers</code><br/>plugin space"]
+    auth["<code>ns_auth</code><br/>plugin space"]
+  end
+  composed["<code>defineDatabase</code><br/>Drizzle spaces"]:::strong
+  selector{"Dialect adapter<br/>postgres, mysql, mssql, sqlite or turso"}
+  db[("Database")]
+  spaces --> composed
+  composed --> selector
+  selector --> db

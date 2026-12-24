@@ -1,15 +1,19 @@
-%% Source for assets/diagrams/runtime-config-resolution.svg
-%% Rendered to a committed static SVG by the SEPARATE dev task in render.ts.
-%% This file is NOT consumed by `deno task build`; the site ships the SVG only.
-%% Reality: two packages own two precedence rules. There is NO single frozen
-%% merge pipeline and no Object.freeze. The two layers are read separately.
 flowchart TB
-  subgraph cfg["@netscript/config &middot; defineConfig / loadConfig (build-time typed schema)"]
-    direction LR
-    defaults["Schema defaults<br/>(typed schema)"] --> values["Config values<br/>(defineConfig values)"]
-    values --> envread["Env readers<br/>(env readers)"]
+  accTitle: Two configuration layers
+  subgraph cfg["<code>@netscript/config</code>"]
+    env["Environment<br/><code>resolveEnv</code>, <code>getEnv</code>"]
+    file["Config file<br/><code>defineConfig</code>"]
+    defaults["Schema defaults<br/>fill omitted fields"]
+    load(["<code>loadConfig</code><br/>validates at startup"])
+    env --> file
+    file --> load
+    defaults --> load
   end
-  subgraph rcfg["@netscript/runtime-config &middot; loadRuntimeConfig / watchRuntimeConfig (hot-reloadable overrides)"]
-    direction LR
-    load["loadRuntimeConfig<br/>(overrides applied at runtime)"] --> watch["watchRuntimeConfig<br/>(overrides watched / hot-reloaded)"]
+  subgraph rcfg["<code>@netscript/runtime-config</code>"]
+    files["Runtime override files<br/>versioned JSON"]
+    rload(["<code>loadRuntimeConfig</code><br/>returns a snapshot<br/><code>watchRuntimeConfig</code> reloads it"])
+    files --> rload
   end
+  app(["Your app<br/>reads both layers"])
+  load --> app
+  rload --> app
