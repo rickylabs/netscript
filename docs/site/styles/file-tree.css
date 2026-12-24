@@ -123,6 +123,9 @@
     flex-basis: 100%;
     padding: 0;
   }
+  .ns-file-tree__ownership {
+    white-space: normal;
+  }
   .ns-file-tree .ns-file-tree > .ns-file-tree__item {
     padding-left: 15px;
   }

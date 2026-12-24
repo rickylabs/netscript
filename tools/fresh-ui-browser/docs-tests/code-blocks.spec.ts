@@ -50,7 +50,7 @@ test('syntax, type signatures and clipboard feedback use the active example', as
   await page.mouse.click(box.x + box.width / 2, box.y + 6);
   await expect(thirdTab).toHaveAttribute('aria-selected', 'true');
 
-  // Inline highlighted code chips must keep WCAG AA (>= 4.5:1) syntax contrast.
+  // Inline highlighted code must keep WCAG AA (>= 4.5:1) contrast on the ground that is painted behind it.
   for (const path of ['ai/mcp/', 'reference/fresh/']) {
     await page.goto(path);
     const minRatio = await page.evaluate(() => {
@@ -67,14 +67,18 @@ test('syntax, type signatures and clipboard feedback use the active example', as
         const [x, y] = [lum(rgb(a)), lum(rgb(b))];
         return Math.max(x / y, y / x);
       };
+      const ground = (element: Element | null): string => {
+        for (; element; element = element.parentElement) {
+          const color = getComputedStyle(element).backgroundColor;
+          if (color !== 'rgba(0, 0, 0, 0)') return color;
+        }
+        return 'white';
+      };
       let min = Infinity;
       for (
         const span of document.querySelectorAll(':not(pre) > code.hljs span')
       ) {
-        const chip = span.closest('code.hljs')!;
-        const fg = getComputedStyle(span).color;
-        const bg = getComputedStyle(chip).backgroundColor;
-        min = Math.min(min, ratio(fg, bg));
+        min = Math.min(min, ratio(getComputedStyle(span).color, ground(span)));
       }
       return min;
     });
