@@ -115,6 +115,31 @@ test('the header leads to a chapter and names it', async ({ page }) => {
   await expect(page.locator('.bar .where')).toHaveText(/Deployment/);
 });
 
+test('the header and the footer lead to the documentation', async ({ page }) => {
+  const hub = page.getByRole('heading', { level: 1, name: 'NetScript Documentation' });
+  await page.goto('');
+  if (isPhone(page)) await page.getByRole('button', { name: 'Menu' }).click();
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Docs' }).click();
+  await expect(hub).toBeVisible();
+
+  await page.goto('');
+  const footer = page.locator('.foot');
+  const title = footer.getByRole('link', { name: 'Documentation' });
+  // The three titles stand on one line, and the one that is a link is large enough for a finger.
+  const lines = await footer.locator('b').evaluateAll((titles) =>
+    titles.map((title) => {
+      const text = document.createRange();
+      text.selectNodeContents(title.firstElementChild ?? title);
+      const group = title.parentElement!.getBoundingClientRect();
+      return Math.round(text.getBoundingClientRect().top - group.top);
+    })
+  );
+  expect(new Set(lines).size).toBe(1);
+  expect((await title.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await title.click();
+  await expect(hub).toBeVisible();
+});
+
 test('search opens from the keyboard and finds a guide', async ({ page }) => {
   await page.goto('');
   await page.keyboard.press('Control+k');

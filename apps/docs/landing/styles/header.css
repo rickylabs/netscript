@@ -199,7 +199,21 @@
   transition: color .18s var(--curve);
 }
 
+/* A title that is a link stands on the line of the other titles, and a finger can still hit it. */
+.foot b a {
+  min-height: 0;
+  margin-block: -11px;
+  padding-block: 11px;
+  color: inherit;
+}
+
 @media (hover: hover) {
+  .foot b a:hover {
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 4px;
+  }
+
   .bar__nav a:hover,
   .toc a:hover,
   .foot a:hover {
