@@ -4958,6 +4958,7 @@
           "date-picker": "date-picker",
           "location-marker": "location-marker",
           "navigation-menu": "navigation-menu",
+          "link-preview": "link-preview",
           "stepper": "stepper",
           "menu-items": "menu-items",
           "menubar": "menubar",
