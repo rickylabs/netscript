@@ -246,7 +246,7 @@
       ]
     },
     "links": {
-      "jsr:@netscript/ai@0.0.12": {
+      "jsr:@netscript/ai@0.1.0-alpha.5": {
         "dependencies": [
           "jsr:@standard-schema/spec@1.1.0",
           "jsr:@std/assert@1",
@@ -256,34 +256,34 @@
           "npm:@tanstack/ai@1.16.0"
         ]
       },
-      "jsr:@netscript/aspire@0.0.12": {
+      "jsr:@netscript/aspire@0.1.0-alpha.5": {
         "dependencies": [
           "jsr:@std/assert@1",
           "jsr:@std/fs@1",
           "jsr:@std/path@1"
         ]
       },
-      "jsr:@netscript/auth-better-auth@0.0.12": {
+      "jsr:@netscript/auth-better-auth@0.1.0-alpha.5": {
         "dependencies": [
-          "jsr:@netscript/database-drizzle-postgres@0.0.12",
-          "jsr:@netscript/database-drizzle@0.0.12",
-          "jsr:@netscript/database@0.0.12",
+          "jsr:@netscript/database-drizzle-postgres@0.1.0-alpha.5",
+          "jsr:@netscript/database-drizzle@0.1.0-alpha.5",
+          "jsr:@netscript/database@0.1.0-alpha.5",
           "jsr:@std/assert@1"
         ]
       },
-      "jsr:@netscript/auth-kv-oauth@0.0.12": {
+      "jsr:@netscript/auth-kv-oauth@0.1.0-alpha.5": {
         "dependencies": [
           "jsr:@panva/oauth4webapi@^3.8.9",
           "jsr:@std/assert@1"
         ]
       },
-      "jsr:@netscript/auth-workos@0.0.12": {
+      "jsr:@netscript/auth-workos@0.1.0-alpha.5": {
         "dependencies": [
-          "jsr:@netscript/kv@0.0.12",
+          "jsr:@netscript/kv@0.1.0-alpha.5",
           "jsr:@std/assert@1"
         ]
       },
-      "jsr:@netscript/bench@0.0.12": {
+      "jsr:@netscript/bench@0.1.0-alpha.5": {
         "dependencies": [
           "jsr:@cliffy/command@^1.3.1",
           "jsr:@std/assert@1",
@@ -292,59 +292,59 @@
           "jsr:@std/streams@1"
         ]
       },
-      "jsr:@netscript/charts@0.0.12": {
+      "jsr:@netscript/charts@0.1.0-alpha.5": {
         "dependencies": [
           "jsr:@std/assert@1",
           "jsr:@std/path@1"
         ]
       },
-      "jsr:@netscript/cli-e2e@0.0.12": {
+      "jsr:@netscript/cli-e2e@0.1.0-alpha.5": {
         "dependencies": [
           "jsr:@cliffy/command@^1.3.1",
-          "jsr:@netscript/auth-better-auth@0.0.12",
-          "jsr:@netscript/database-drizzle-mssql@0.0.12",
-          "jsr:@netscript/database-drizzle-mysql@0.0.12",
-          "jsr:@netscript/database-drizzle-postgres@0.0.12",
-          "jsr:@netscript/database-drizzle-sqlite@0.0.12",
-          "jsr:@netscript/database-drizzle-turso@0.0.12",
-          "jsr:@netscript/database-drizzle@0.0.12",
-          "jsr:@netscript/database@0.0.12",
-          "jsr:@netscript/plugin-auth@0.0.12",
-          "jsr:@netscript/plugin-sagas@0.0.12",
-          "jsr:@netscript/plugin-streams-core@0.0.12",
-          "jsr:@netscript/plugin-triggers@0.0.12",
-          "jsr:@netscript/plugin-workers@0.0.12",
+          "jsr:@netscript/auth-better-auth@0.1.0-alpha.5",
+          "jsr:@netscript/database-drizzle-mssql@0.1.0-alpha.5",
+          "jsr:@netscript/database-drizzle-mysql@0.1.0-alpha.5",
+          "jsr:@netscript/database-drizzle-postgres@0.1.0-alpha.5",
+          "jsr:@netscript/database-drizzle-sqlite@0.1.0-alpha.5",
+          "jsr:@netscript/database-drizzle-turso@0.1.0-alpha.5",
+          "jsr:@netscript/database-drizzle@0.1.0-alpha.5",
+          "jsr:@netscript/database@0.1.0-alpha.5",
+          "jsr:@netscript/plugin-auth@0.1.0-alpha.5",
+          "jsr:@netscript/plugin-sagas@0.1.0-alpha.5",
+          "jsr:@netscript/plugin-streams-core@0.1.0-alpha.5",
+          "jsr:@netscript/plugin-triggers@0.1.0-alpha.5",
+          "jsr:@netscript/plugin-workers@0.1.0-alpha.5",
           "jsr:@std/assert@1",
           "jsr:@std/fs@1",
           "jsr:@std/path@1"
         ]
       },
-      "jsr:@netscript/cli@0.0.12": {
+      "jsr:@netscript/cli@0.1.0-alpha.5": {
         "dependencies": [
           "jsr:@cliffy/command@^1.3.1",
           "jsr:@cliffy/prompt@^1.3.1",
           "jsr:@david/dax@0.48",
-          "jsr:@netscript/aspire@0.0.12",
-          "jsr:@netscript/config@0.0.12",
-          "jsr:@netscript/database-drizzle-mssql@0.0.12",
-          "jsr:@netscript/database-drizzle-mysql@0.0.12",
-          "jsr:@netscript/database-drizzle-postgres@0.0.12",
-          "jsr:@netscript/database-drizzle-sqlite@0.0.12",
-          "jsr:@netscript/database-drizzle-turso@0.0.12",
-          "jsr:@netscript/database-drizzle@0.0.12",
-          "jsr:@netscript/database@0.0.12",
-          "jsr:@netscript/devtools-core@0.0.12",
-          "jsr:@netscript/fresh-ui@0.0.12",
-          "jsr:@netscript/fresh@0.0.12",
-          "jsr:@netscript/mcp@0.0.12",
-          "jsr:@netscript/plugin-frontend-core@0.0.12",
-          "jsr:@netscript/plugin-notifications-core@0.0.12",
-          "jsr:@netscript/plugin-sagas-core@0.0.12",
-          "jsr:@netscript/plugin-streams-core@0.0.12",
-          "jsr:@netscript/plugin-triggers-core@0.0.12",
-          "jsr:@netscript/plugin-workers-core@0.0.12",
-          "jsr:@netscript/plugin@0.0.12",
-          "jsr:@netscript/sdk@0.0.12",
+          "jsr:@netscript/aspire@0.1.0-alpha.5",
+          "jsr:@netscript/config@0.1.0-alpha.5",
+          "jsr:@netscript/database-drizzle-mssql@0.1.0-alpha.5",
+          "jsr:@netscript/database-drizzle-mysql@0.1.0-alpha.5",
+          "jsr:@netscript/database-drizzle-postgres@0.1.0-alpha.5",
+          "jsr:@netscript/database-drizzle-sqlite@0.1.0-alpha.5",
+          "jsr:@netscript/database-drizzle-turso@0.1.0-alpha.5",
+          "jsr:@netscript/database-drizzle@0.1.0-alpha.5",
+          "jsr:@netscript/database@0.1.0-alpha.5",
+          "jsr:@netscript/devtools-core@0.1.0-alpha.5",
+          "jsr:@netscript/fresh-ui@0.1.0-alpha.5",
+          "jsr:@netscript/fresh@0.1.0-alpha.5",
+          "jsr:@netscript/mcp@0.1.0-alpha.5",
+          "jsr:@netscript/plugin-frontend-core@0.1.0-alpha.5",
+          "jsr:@netscript/plugin-notifications-core@0.1.0-alpha.5",
+          "jsr:@netscript/plugin-sagas-core@0.1.0-alpha.5",
+          "jsr:@netscript/plugin-streams-core@0.1.0-alpha.5",
+          "jsr:@netscript/plugin-triggers-core@0.1.0-alpha.5",
+          "jsr:@netscript/plugin-workers-core@0.1.0-alpha.5",
+          "jsr:@netscript/plugin@0.1.0-alpha.5",
+          "jsr:@netscript/sdk@0.1.0-alpha.5",
           "jsr:@std/async@1",
           "jsr:@std/cli@1",
           "jsr:@std/collections@1",
@@ -359,105 +359,105 @@
           "npm:jsonc-parser@^3.3.1"
         ]
       },
-      "jsr:@netscript/config@0.0.12": {
+      "jsr:@netscript/config@0.1.0-alpha.5": {
         "dependencies": [
           "jsr:@std/fs@1",
           "jsr:@std/jsonc@1",
           "jsr:@std/path@1"
         ]
       },
-      "jsr:@netscript/contracts@0.0.12": {
+      "jsr:@netscript/contracts@0.1.0-alpha.5": {
         "dependencies": [
           "npm:typebox@^1.4.10"
         ]
       },
-      "jsr:@netscript/cron@0.0.12": {
+      "jsr:@netscript/cron@0.1.0-alpha.5": {
         "dependencies": [
           "jsr:@std/assert@1",
           "jsr:@std/async@1"
         ]
       },
-      "jsr:@netscript/database-drizzle-mssql@0.0.12": {
+      "jsr:@netscript/database-drizzle-mssql@0.1.0-alpha.5": {
         "dependencies": [
-          "jsr:@netscript/database-drizzle@0.0.12",
-          "jsr:@netscript/database@0.0.12"
+          "jsr:@netscript/database-drizzle@0.1.0-alpha.5",
+          "jsr:@netscript/database@0.1.0-alpha.5"
         ]
       },
-      "jsr:@netscript/database-drizzle-mysql@0.0.12": {
+      "jsr:@netscript/database-drizzle-mysql@0.1.0-alpha.5": {
         "dependencies": [
-          "jsr:@netscript/database-drizzle@0.0.12",
-          "jsr:@netscript/database@0.0.12"
+          "jsr:@netscript/database-drizzle@0.1.0-alpha.5",
+          "jsr:@netscript/database@0.1.0-alpha.5"
         ]
       },
-      "jsr:@netscript/database-drizzle-postgres@0.0.12": {
+      "jsr:@netscript/database-drizzle-postgres@0.1.0-alpha.5": {
         "dependencies": [
-          "jsr:@netscript/database-drizzle@0.0.12",
-          "jsr:@netscript/database@0.0.12",
-          "jsr:@netscript/kv@0.0.12",
-          "jsr:@netscript/telemetry@0.0.12"
+          "jsr:@netscript/database-drizzle@0.1.0-alpha.5",
+          "jsr:@netscript/database@0.1.0-alpha.5",
+          "jsr:@netscript/kv@0.1.0-alpha.5",
+          "jsr:@netscript/telemetry@0.1.0-alpha.5"
         ]
       },
-      "jsr:@netscript/database-drizzle-sqlite@0.0.12": {
+      "jsr:@netscript/database-drizzle-sqlite@0.1.0-alpha.5": {
         "dependencies": [
-          "jsr:@netscript/database-drizzle@0.0.12",
-          "jsr:@netscript/database@0.0.12"
+          "jsr:@netscript/database-drizzle@0.1.0-alpha.5",
+          "jsr:@netscript/database@0.1.0-alpha.5"
         ]
       },
-      "jsr:@netscript/database-drizzle-turso@0.0.12": {
+      "jsr:@netscript/database-drizzle-turso@0.1.0-alpha.5": {
         "dependencies": [
-          "jsr:@netscript/database-drizzle@0.0.12",
-          "jsr:@netscript/database@0.0.12"
+          "jsr:@netscript/database-drizzle@0.1.0-alpha.5",
+          "jsr:@netscript/database@0.1.0-alpha.5"
         ]
       },
-      "jsr:@netscript/database-drizzle@0.0.12": {
+      "jsr:@netscript/database-drizzle@0.1.0-alpha.5": {
         "dependencies": [
-          "jsr:@netscript/database@0.0.12",
-          "jsr:@netscript/telemetry@0.0.12"
+          "jsr:@netscript/database@0.1.0-alpha.5",
+          "jsr:@netscript/telemetry@0.1.0-alpha.5"
         ]
       },
-      "jsr:@netscript/database@0.0.12": {
+      "jsr:@netscript/database@0.1.0-alpha.5": {
         "dependencies": [
           "npm:postgres@4.3.0"
         ]
       },
-      "jsr:@netscript/devtools-core@0.0.12": {
+      "jsr:@netscript/devtools-core@0.1.0-alpha.5": {
         "dependencies": [
           "jsr:@standard-schema/spec@1.1.0",
           "jsr:@std/assert@1"
         ]
       },
-      "jsr:@netscript/directory-ldap@0.0.12": {
+      "jsr:@netscript/directory-ldap@0.1.0-alpha.5": {
         "dependencies": [
-          "jsr:@netscript/plugin-directory-core@0.0.12",
+          "jsr:@netscript/plugin-directory-core@0.1.0-alpha.5",
           "jsr:@std/assert@1"
         ]
       },
-      "jsr:@netscript/email@0.0.12": {
+      "jsr:@netscript/email@0.1.0-alpha.5": {
         "dependencies": [
           "jsr:@std/assert@1"
         ]
       },
-      "jsr:@netscript/fresh-runtime@0.0.12": {
+      "jsr:@netscript/fresh-runtime@0.1.0-alpha.5": {
         "dependencies": [
           "npm:rou3@1"
         ]
       },
-      "jsr:@netscript/fresh-ui-themes@0.0.12": {},
-      "jsr:@netscript/fresh-ui@0.0.12": {
+      "jsr:@netscript/fresh-ui-themes@0.1.0-alpha.5": {},
+      "jsr:@netscript/fresh-ui@0.1.0-alpha.5": {
         "dependencies": [
-          "jsr:@netscript/ai@0.0.12",
-          "jsr:@netscript/fresh-ui-themes@0.0.12",
-          "jsr:@netscript/sdk@0.0.12",
+          "jsr:@netscript/ai@0.1.0-alpha.5",
+          "jsr:@netscript/fresh-ui-themes@0.1.0-alpha.5",
+          "jsr:@netscript/sdk@0.1.0-alpha.5",
           "jsr:@std/assert@1",
           "npm:highlight.js@11"
         ]
       },
-      "jsr:@netscript/fresh@0.0.12": {
+      "jsr:@netscript/fresh@0.1.0-alpha.5": {
         "dependencies": [
-          "jsr:@netscript/ai@0.0.12",
-          "jsr:@netscript/plugin-streams-core@0.0.12",
-          "jsr:@netscript/sdk@0.0.12",
-          "jsr:@netscript/telemetry@0.0.12",
+          "jsr:@netscript/ai@0.1.0-alpha.5",
+          "jsr:@netscript/plugin-streams-core@0.1.0-alpha.5",
+          "jsr:@netscript/sdk@0.1.0-alpha.5",
+          "jsr:@netscript/telemetry@0.1.0-alpha.5",
           "jsr:@std/assert@1",
           "jsr:@std/http@1",
           "jsr:@std/jsonc@1",
@@ -469,7 +469,7 @@
           "npm:@tanstack/ai@1.16.0"
         ]
       },
-      "jsr:@netscript/kv@0.0.12": {
+      "jsr:@netscript/kv@0.1.0-alpha.5": {
         "dependencies": [
           "jsr:@olli/kvdex@4",
           "jsr:@std/assert@1",
@@ -479,243 +479,243 @@
           "jsr:@std/ulid@1"
         ]
       },
-      "jsr:@netscript/logger@0.0.12": {
+      "jsr:@netscript/logger@0.1.0-alpha.5": {
         "dependencies": [
           "jsr:@hono/hono@5.0.3",
           "jsr:@logtape/logtape@2",
           "jsr:@std/assert@1"
         ]
       },
-      "jsr:@netscript/mcp@0.0.12": {
+      "jsr:@netscript/mcp@0.1.0-alpha.5": {
         "dependencies": [
-          "jsr:@netscript/aspire@0.0.12",
-          "jsr:@netscript/fresh-ui@0.0.12",
-          "jsr:@netscript/plugin@0.0.12",
-          "jsr:@netscript/telemetry@0.0.12",
+          "jsr:@netscript/aspire@0.1.0-alpha.5",
+          "jsr:@netscript/fresh-ui@0.1.0-alpha.5",
+          "jsr:@netscript/plugin@0.1.0-alpha.5",
+          "jsr:@netscript/telemetry@0.1.0-alpha.5",
           "jsr:@standard-schema/spec@1.1.0",
           "jsr:@std/assert@1",
           "jsr:@std/path@1"
         ]
       },
-      "jsr:@netscript/plugin-ai-core@0.0.12": {
+      "jsr:@netscript/plugin-ai-core@0.1.0-alpha.5": {
         "dependencies": [
-          "jsr:@netscript/ai@0.0.12",
-          "jsr:@netscript/plugin@0.0.12",
+          "jsr:@netscript/ai@0.1.0-alpha.5",
+          "jsr:@netscript/plugin@0.1.0-alpha.5",
           "jsr:@std/assert@1"
         ]
       },
-      "jsr:@netscript/plugin-ai@0.0.12": {
+      "jsr:@netscript/plugin-ai@0.1.0-alpha.5": {
         "dependencies": [
-          "jsr:@netscript/plugin-ai-core@0.0.12",
-          "jsr:@netscript/plugin@0.0.12",
+          "jsr:@netscript/plugin-ai-core@0.1.0-alpha.5",
+          "jsr:@netscript/plugin@0.1.0-alpha.5",
           "jsr:@std/assert@1"
         ]
       },
-      "jsr:@netscript/plugin-auth-core@0.0.12": {
+      "jsr:@netscript/plugin-auth-core@0.1.0-alpha.5": {
         "dependencies": [
-          "jsr:@netscript/plugin-streams-core@0.0.12",
+          "jsr:@netscript/plugin-streams-core@0.1.0-alpha.5",
           "jsr:@std/assert@1"
         ]
       },
-      "jsr:@netscript/plugin-auth@0.0.12": {
+      "jsr:@netscript/plugin-auth@0.1.0-alpha.5": {
         "dependencies": [
-          "jsr:@netscript/auth-better-auth@0.0.12",
-          "jsr:@netscript/auth-kv-oauth@0.0.12",
-          "jsr:@netscript/auth-workos@0.0.12",
-          "jsr:@netscript/contracts@0.0.12",
-          "jsr:@netscript/database-drizzle-postgres@0.0.12",
-          "jsr:@netscript/database-drizzle@0.0.12",
-          "jsr:@netscript/database@0.0.12",
-          "jsr:@netscript/kv@0.0.12",
-          "jsr:@netscript/plugin-auth-core@0.0.12",
-          "jsr:@netscript/plugin-streams-core@0.0.12",
-          "jsr:@netscript/plugin-workers-core@0.0.12",
-          "jsr:@netscript/plugin@0.0.12",
-          "jsr:@netscript/service@0.0.12",
-          "jsr:@netscript/telemetry@0.0.12",
+          "jsr:@netscript/auth-better-auth@0.1.0-alpha.5",
+          "jsr:@netscript/auth-kv-oauth@0.1.0-alpha.5",
+          "jsr:@netscript/auth-workos@0.1.0-alpha.5",
+          "jsr:@netscript/contracts@0.1.0-alpha.5",
+          "jsr:@netscript/database-drizzle-postgres@0.1.0-alpha.5",
+          "jsr:@netscript/database-drizzle@0.1.0-alpha.5",
+          "jsr:@netscript/database@0.1.0-alpha.5",
+          "jsr:@netscript/kv@0.1.0-alpha.5",
+          "jsr:@netscript/plugin-auth-core@0.1.0-alpha.5",
+          "jsr:@netscript/plugin-streams-core@0.1.0-alpha.5",
+          "jsr:@netscript/plugin-workers-core@0.1.0-alpha.5",
+          "jsr:@netscript/plugin@0.1.0-alpha.5",
+          "jsr:@netscript/service@0.1.0-alpha.5",
+          "jsr:@netscript/telemetry@0.1.0-alpha.5",
           "jsr:@std/async@1"
         ]
       },
-      "jsr:@netscript/plugin-directory-core@0.0.12": {
+      "jsr:@netscript/plugin-directory-core@0.1.0-alpha.5": {
         "dependencies": [
           "jsr:@std/assert@1"
         ]
       },
-      "jsr:@netscript/plugin-frontend-core@0.0.12": {
+      "jsr:@netscript/plugin-frontend-core@0.1.0-alpha.5": {
         "dependencies": [
-          "jsr:@netscript/devtools-core@0.0.12",
+          "jsr:@netscript/devtools-core@0.1.0-alpha.5",
           "jsr:@standard-schema/spec@1.1.0",
           "jsr:@std/assert@1"
         ]
       },
-      "jsr:@netscript/plugin-notifications-core@0.0.12": {
+      "jsr:@netscript/plugin-notifications-core@0.1.0-alpha.5": {
         "dependencies": [
-          "jsr:@netscript/contracts@0.0.12",
-          "jsr:@netscript/devtools-core@0.0.12",
-          "jsr:@netscript/kv@0.0.12",
-          "jsr:@netscript/plugin-frontend-core@0.0.12",
-          "jsr:@netscript/plugin@0.0.12",
-          "jsr:@netscript/telemetry@0.0.12",
+          "jsr:@netscript/contracts@0.1.0-alpha.5",
+          "jsr:@netscript/devtools-core@0.1.0-alpha.5",
+          "jsr:@netscript/kv@0.1.0-alpha.5",
+          "jsr:@netscript/plugin-frontend-core@0.1.0-alpha.5",
+          "jsr:@netscript/plugin@0.1.0-alpha.5",
+          "jsr:@netscript/telemetry@0.1.0-alpha.5",
           "jsr:@standard-schema/spec@1.1.0",
           "jsr:@std/assert@1"
         ]
       },
-      "jsr:@netscript/plugin-notifications@0.0.12": {
+      "jsr:@netscript/plugin-notifications@0.1.0-alpha.5": {
         "dependencies": [
-          "jsr:@netscript/contracts@0.0.12",
-          "jsr:@netscript/devtools-core@0.0.12",
-          "jsr:@netscript/kv@0.0.12",
-          "jsr:@netscript/plugin-frontend-core@0.0.12",
-          "jsr:@netscript/plugin-notifications-core@0.0.12",
-          "jsr:@netscript/plugin-streams-core@0.0.12",
-          "jsr:@netscript/plugin@0.0.12",
-          "jsr:@netscript/push-fcm@0.0.12",
-          "jsr:@netscript/push-webpush@0.0.12",
-          "jsr:@netscript/service@0.0.12",
+          "jsr:@netscript/contracts@0.1.0-alpha.5",
+          "jsr:@netscript/devtools-core@0.1.0-alpha.5",
+          "jsr:@netscript/kv@0.1.0-alpha.5",
+          "jsr:@netscript/plugin-frontend-core@0.1.0-alpha.5",
+          "jsr:@netscript/plugin-notifications-core@0.1.0-alpha.5",
+          "jsr:@netscript/plugin-streams-core@0.1.0-alpha.5",
+          "jsr:@netscript/plugin@0.1.0-alpha.5",
+          "jsr:@netscript/push-fcm@0.1.0-alpha.5",
+          "jsr:@netscript/push-webpush@0.1.0-alpha.5",
+          "jsr:@netscript/service@0.1.0-alpha.5",
           "jsr:@std/assert@1"
         ]
       },
-      "jsr:@netscript/plugin-sagas-core@0.0.12": {
+      "jsr:@netscript/plugin-sagas-core@0.1.0-alpha.5": {
         "dependencies": [
           "jsr:@hono/hono@5.0.3",
-          "jsr:@netscript/database@0.0.12",
-          "jsr:@netscript/kv@0.0.12",
-          "jsr:@netscript/plugin-streams-core@0.0.12",
-          "jsr:@netscript/plugin-workers-core@0.0.12",
-          "jsr:@netscript/service@0.0.12",
-          "jsr:@netscript/telemetry@0.0.12",
+          "jsr:@netscript/database@0.1.0-alpha.5",
+          "jsr:@netscript/kv@0.1.0-alpha.5",
+          "jsr:@netscript/plugin-streams-core@0.1.0-alpha.5",
+          "jsr:@netscript/plugin-workers-core@0.1.0-alpha.5",
+          "jsr:@netscript/service@0.1.0-alpha.5",
+          "jsr:@netscript/telemetry@0.1.0-alpha.5",
           "jsr:@std/assert@1",
           "jsr:@std/async@1"
         ]
       },
-      "jsr:@netscript/plugin-sagas@0.0.12": {
+      "jsr:@netscript/plugin-sagas@0.1.0-alpha.5": {
         "dependencies": [
           "jsr:@hono/hono@5.0.3",
-          "jsr:@netscript/config@0.0.12",
-          "jsr:@netscript/contracts@0.0.12",
-          "jsr:@netscript/database-drizzle-postgres@0.0.12",
-          "jsr:@netscript/database-drizzle@0.0.12",
-          "jsr:@netscript/database@0.0.12",
-          "jsr:@netscript/kv@0.0.12",
-          "jsr:@netscript/plugin-sagas-core@0.0.12",
-          "jsr:@netscript/plugin-streams-core@0.0.12",
-          "jsr:@netscript/plugin@0.0.12",
-          "jsr:@netscript/queue@0.0.12",
-          "jsr:@netscript/service@0.0.12",
-          "jsr:@netscript/telemetry@0.0.12",
+          "jsr:@netscript/config@0.1.0-alpha.5",
+          "jsr:@netscript/contracts@0.1.0-alpha.5",
+          "jsr:@netscript/database-drizzle-postgres@0.1.0-alpha.5",
+          "jsr:@netscript/database-drizzle@0.1.0-alpha.5",
+          "jsr:@netscript/database@0.1.0-alpha.5",
+          "jsr:@netscript/kv@0.1.0-alpha.5",
+          "jsr:@netscript/plugin-sagas-core@0.1.0-alpha.5",
+          "jsr:@netscript/plugin-streams-core@0.1.0-alpha.5",
+          "jsr:@netscript/plugin@0.1.0-alpha.5",
+          "jsr:@netscript/queue@0.1.0-alpha.5",
+          "jsr:@netscript/service@0.1.0-alpha.5",
+          "jsr:@netscript/telemetry@0.1.0-alpha.5",
           "jsr:@std/async@1"
         ]
       },
-      "jsr:@netscript/plugin-streams-core@0.0.12": {
+      "jsr:@netscript/plugin-streams-core@0.1.0-alpha.5": {
         "dependencies": [
           "jsr:@logtape/logtape@2",
-          "jsr:@netscript/contracts@0.0.12",
-          "jsr:@netscript/service@0.0.12",
-          "jsr:@netscript/telemetry@0.0.12",
+          "jsr:@netscript/contracts@0.1.0-alpha.5",
+          "jsr:@netscript/service@0.1.0-alpha.5",
+          "jsr:@netscript/telemetry@0.1.0-alpha.5",
           "jsr:@std/assert@1"
         ]
       },
-      "jsr:@netscript/plugin-streams@0.0.12": {
+      "jsr:@netscript/plugin-streams@0.1.0-alpha.5": {
         "dependencies": [
           "jsr:@hono/hono@5.0.3",
-          "jsr:@netscript/aspire@0.0.12",
-          "jsr:@netscript/contracts@0.0.12",
-          "jsr:@netscript/plugin-streams-core@0.0.12",
-          "jsr:@netscript/plugin@0.0.12",
-          "jsr:@netscript/service@0.0.12",
+          "jsr:@netscript/aspire@0.1.0-alpha.5",
+          "jsr:@netscript/contracts@0.1.0-alpha.5",
+          "jsr:@netscript/plugin-streams-core@0.1.0-alpha.5",
+          "jsr:@netscript/plugin@0.1.0-alpha.5",
+          "jsr:@netscript/service@0.1.0-alpha.5",
           "jsr:@standard-schema/spec@1.1.0",
           "jsr:@std/net@1"
         ]
       },
-      "jsr:@netscript/plugin-triggers-core@0.0.12": {
+      "jsr:@netscript/plugin-triggers-core@0.1.0-alpha.5": {
         "dependencies": [
-          "jsr:@netscript/cron@0.0.12",
-          "jsr:@netscript/kv@0.0.12",
-          "jsr:@netscript/watchers@0.0.12",
+          "jsr:@netscript/cron@0.1.0-alpha.5",
+          "jsr:@netscript/kv@0.1.0-alpha.5",
+          "jsr:@netscript/watchers@0.1.0-alpha.5",
           "jsr:@std/assert@1",
           "jsr:@std/async@1"
         ]
       },
-      "jsr:@netscript/plugin-triggers@0.0.12": {
+      "jsr:@netscript/plugin-triggers@0.1.0-alpha.5": {
         "dependencies": [
           "jsr:@hono/hono@5.0.3",
-          "jsr:@netscript/config@0.0.12",
-          "jsr:@netscript/contracts@0.0.12",
-          "jsr:@netscript/database-drizzle-postgres@0.0.12",
-          "jsr:@netscript/database-drizzle@0.0.12",
-          "jsr:@netscript/database@0.0.12",
-          "jsr:@netscript/kv@0.0.12",
-          "jsr:@netscript/logger@0.0.12",
-          "jsr:@netscript/plugin-streams-core@0.0.12",
-          "jsr:@netscript/plugin-triggers-core@0.0.12",
-          "jsr:@netscript/plugin-workers-core@0.0.12",
-          "jsr:@netscript/plugin@0.0.12",
-          "jsr:@netscript/queue@0.0.12",
-          "jsr:@netscript/service@0.0.12",
-          "jsr:@netscript/telemetry@0.0.12",
+          "jsr:@netscript/config@0.1.0-alpha.5",
+          "jsr:@netscript/contracts@0.1.0-alpha.5",
+          "jsr:@netscript/database-drizzle-postgres@0.1.0-alpha.5",
+          "jsr:@netscript/database-drizzle@0.1.0-alpha.5",
+          "jsr:@netscript/database@0.1.0-alpha.5",
+          "jsr:@netscript/kv@0.1.0-alpha.5",
+          "jsr:@netscript/logger@0.1.0-alpha.5",
+          "jsr:@netscript/plugin-streams-core@0.1.0-alpha.5",
+          "jsr:@netscript/plugin-triggers-core@0.1.0-alpha.5",
+          "jsr:@netscript/plugin-workers-core@0.1.0-alpha.5",
+          "jsr:@netscript/plugin@0.1.0-alpha.5",
+          "jsr:@netscript/queue@0.1.0-alpha.5",
+          "jsr:@netscript/service@0.1.0-alpha.5",
+          "jsr:@netscript/telemetry@0.1.0-alpha.5",
           "jsr:@std/assert@1",
           "jsr:@std/path@1"
         ]
       },
-      "jsr:@netscript/plugin-workers-core@0.0.12": {
+      "jsr:@netscript/plugin-workers-core@0.1.0-alpha.5": {
         "dependencies": [
-          "jsr:@netscript/kv@0.0.12",
-          "jsr:@netscript/plugin-streams-core@0.0.12",
-          "jsr:@netscript/plugin@0.0.12",
-          "jsr:@netscript/service@0.0.12",
-          "jsr:@netscript/telemetry@0.0.12",
+          "jsr:@netscript/kv@0.1.0-alpha.5",
+          "jsr:@netscript/plugin-streams-core@0.1.0-alpha.5",
+          "jsr:@netscript/plugin@0.1.0-alpha.5",
+          "jsr:@netscript/service@0.1.0-alpha.5",
+          "jsr:@netscript/telemetry@0.1.0-alpha.5",
           "jsr:@standard-schema/spec@1.1.0",
           "jsr:@std/assert@1",
           "jsr:@std/path@1"
         ]
       },
-      "jsr:@netscript/plugin-workers@0.0.12": {
+      "jsr:@netscript/plugin-workers@0.1.0-alpha.5": {
         "dependencies": [
           "jsr:@hono/hono@5.0.3",
-          "jsr:@netscript/config@0.0.12",
-          "jsr:@netscript/contracts@0.0.12",
-          "jsr:@netscript/cron@0.0.12",
-          "jsr:@netscript/database-drizzle-postgres@0.0.12",
-          "jsr:@netscript/database-drizzle@0.0.12",
-          "jsr:@netscript/database@0.0.12",
-          "jsr:@netscript/kv@0.0.12",
-          "jsr:@netscript/logger@0.0.12",
-          "jsr:@netscript/plugin-streams-core@0.0.12",
-          "jsr:@netscript/plugin-workers-core@0.0.12",
-          "jsr:@netscript/plugin@0.0.12",
-          "jsr:@netscript/queue@0.0.12",
-          "jsr:@netscript/service@0.0.12",
-          "jsr:@netscript/telemetry@0.0.12",
+          "jsr:@netscript/config@0.1.0-alpha.5",
+          "jsr:@netscript/contracts@0.1.0-alpha.5",
+          "jsr:@netscript/cron@0.1.0-alpha.5",
+          "jsr:@netscript/database-drizzle-postgres@0.1.0-alpha.5",
+          "jsr:@netscript/database-drizzle@0.1.0-alpha.5",
+          "jsr:@netscript/database@0.1.0-alpha.5",
+          "jsr:@netscript/kv@0.1.0-alpha.5",
+          "jsr:@netscript/logger@0.1.0-alpha.5",
+          "jsr:@netscript/plugin-streams-core@0.1.0-alpha.5",
+          "jsr:@netscript/plugin-workers-core@0.1.0-alpha.5",
+          "jsr:@netscript/plugin@0.1.0-alpha.5",
+          "jsr:@netscript/queue@0.1.0-alpha.5",
+          "jsr:@netscript/service@0.1.0-alpha.5",
+          "jsr:@netscript/telemetry@0.1.0-alpha.5",
           "jsr:@standard-schema/spec@1.1.0",
           "jsr:@std/async@1",
           "jsr:@std/path@1"
         ]
       },
-      "jsr:@netscript/plugin@0.0.12": {
+      "jsr:@netscript/plugin@0.1.0-alpha.5": {
         "dependencies": [
-          "jsr:@netscript/contracts@0.0.12",
-          "jsr:@netscript/service@0.0.12",
+          "jsr:@netscript/contracts@0.1.0-alpha.5",
+          "jsr:@netscript/service@0.1.0-alpha.5",
           "jsr:@standard-schema/spec@1.1.0",
           "jsr:@std/assert@1",
           "jsr:@std/path@1",
           "jsr:@std/semver@1"
         ]
       },
-      "jsr:@netscript/push-fcm@0.0.12": {
+      "jsr:@netscript/push-fcm@0.1.0-alpha.5": {
         "dependencies": [
-          "jsr:@netscript/plugin-notifications-core@0.0.12",
+          "jsr:@netscript/plugin-notifications-core@0.1.0-alpha.5",
           "jsr:@standard-schema/spec@1.1.0",
           "jsr:@std/assert@1"
         ]
       },
-      "jsr:@netscript/push-webpush@0.0.12": {
+      "jsr:@netscript/push-webpush@0.1.0-alpha.5": {
         "dependencies": [
-          "jsr:@netscript/plugin-notifications-core@0.0.12",
+          "jsr:@netscript/plugin-notifications-core@0.1.0-alpha.5",
           "jsr:@standard-schema/spec@1.1.0",
           "jsr:@std/assert@1"
         ]
       },
-      "jsr:@netscript/queue@0.0.12": {
+      "jsr:@netscript/queue@0.1.0-alpha.5": {
         "dependencies": [
           "jsr:@fedify/amqp@^2.4.7",
           "jsr:@fedify/denokv@^2.4.7",
@@ -724,16 +724,16 @@
           "jsr:@std/async@1"
         ]
       },
-      "jsr:@netscript/runtime-config@0.0.12": {
+      "jsr:@netscript/runtime-config@0.1.0-alpha.5": {
         "dependencies": [
           "jsr:@std/path@1"
         ]
       },
-      "jsr:@netscript/sdk@0.0.12": {
+      "jsr:@netscript/sdk@0.1.0-alpha.5": {
         "dependencies": [
-          "jsr:@netscript/kv@0.0.12",
-          "jsr:@netscript/plugin-streams-core@0.0.12",
-          "jsr:@netscript/service@0.0.12",
+          "jsr:@netscript/kv@0.1.0-alpha.5",
+          "jsr:@netscript/plugin-streams-core@0.1.0-alpha.5",
+          "jsr:@netscript/service@0.1.0-alpha.5",
           "jsr:@standard-schema/spec@1.1.0",
           "jsr:@std/assert@1",
           "npm:@tanstack/db@0.15.2",
@@ -743,23 +743,23 @@
           "npm:react@^19.3.1"
         ]
       },
-      "jsr:@netscript/service@0.0.12": {
+      "jsr:@netscript/service@0.1.0-alpha.5": {
         "dependencies": [
           "jsr:@hono/hono@5.0.3",
-          "jsr:@netscript/database@0.0.12",
-          "jsr:@netscript/kv@0.0.12",
-          "jsr:@netscript/telemetry@0.0.12",
+          "jsr:@netscript/database@0.1.0-alpha.5",
+          "jsr:@netscript/kv@0.1.0-alpha.5",
+          "jsr:@netscript/telemetry@0.1.0-alpha.5",
           "jsr:@standard-schema/spec@1.1.0",
           "jsr:@std/assert@1",
           "npm:rou3@1"
         ]
       },
-      "jsr:@netscript/sms@0.0.12": {
+      "jsr:@netscript/sms@0.1.0-alpha.5": {
         "dependencies": [
           "jsr:@std/assert@1"
         ]
       },
-      "jsr:@netscript/telemetry@0.0.12": {
+      "jsr:@netscript/telemetry@0.1.0-alpha.5": {
         "dependencies": [
           "jsr:@hono/hono@5.0.3",
           "jsr:@standard-schema/spec@1.1.0",
@@ -767,7 +767,7 @@
           "npm:@opentelemetry/semantic-conventions@1.45.0"
         ]
       },
-      "jsr:@netscript/watchers@0.0.12": {
+      "jsr:@netscript/watchers@0.1.0-alpha.5": {
         "dependencies": [
           "jsr:@std/assert@1",
           "jsr:@std/async@1",

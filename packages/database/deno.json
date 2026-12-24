@@ -1,6 +1,6 @@
 {
   "name": "@netscript/database",
-  "version": "0.0.12",
+  "version": "0.1.0-alpha.5",
   "description": "Narrow database ports, browser-safe errors, transaction scopes, Aspire connection strings, PostgreSQL command stores, and pg-fast helpers for NetScript.",
   "license": "Apache-2.0",
   "exports": {

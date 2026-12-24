@@ -1,11 +1,11 @@
 {
   "schemaVersion": 1,
   "name": "@netscript/plugin-streams",
-  "version": "0.0.12",
+  "version": "0.1.0-alpha.5",
   "displayName": "Streams (ephemeral by default)",
   "description": "Ephemeral streams; restart-proven file storage via STREAMS_DATA_DIR.",
   "peerDependencies": {
-    "@netscript/plugin": "0.0.12"
+    "@netscript/plugin": "0.1.0-alpha.5"
   },
   "capabilities": {
     "hasDatabaseMigrations": false,

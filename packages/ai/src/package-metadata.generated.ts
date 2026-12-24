@@ -2,4 +2,4 @@
 // Do not edit by hand. Run `deno task gen:publish-assets`.
 
 /** Version of the published AI package. */
-export const AI_PACKAGE_VERSION: string = '0.0.12';
+export const AI_PACKAGE_VERSION: string = '0.1.0-alpha.5';

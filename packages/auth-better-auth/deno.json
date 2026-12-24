@@ -1,6 +1,6 @@
 {
   "name": "@netscript/auth-better-auth",
-  "version": "0.0.12",
+  "version": "0.1.0-alpha.5",
   "description": "better-auth integration helpers for NetScript services.",
   "license": "Apache-2.0",
   "exports": {
@@ -8,9 +8,9 @@
     "./passwordless": "./src/passwordless/mod.ts"
   },
   "imports": {
-    "@netscript/database": "jsr:@netscript/database@0.0.12",
-    "@netscript/database-drizzle": "jsr:@netscript/database-drizzle@0.0.12",
-    "@netscript/database-drizzle-postgres": "jsr:@netscript/database-drizzle-postgres@0.0.12",
+    "@netscript/database": "jsr:@netscript/database@0.1.0-alpha.5",
+    "@netscript/database-drizzle": "jsr:@netscript/database-drizzle@0.1.0-alpha.5",
+    "@netscript/database-drizzle-postgres": "jsr:@netscript/database-drizzle-postgres@0.1.0-alpha.5",
     "@std/assert": "jsr:@std/assert@^1",
     "drizzle-orm": "catalog:"
   },

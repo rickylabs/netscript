@@ -1,6 +1,6 @@
 {
   "name": "@netscript/database-drizzle-postgres",
-  "version": "0.0.12",
+  "version": "0.1.0-alpha.5",
   "description": "Pure-TS PostgreSQL 18 Drizzle adapter with three-principal RLS, extensions, audited system access, migrations, Effect 4 and test kit.",
   "license": "Apache-2.0",
   "exports": {
@@ -13,10 +13,10 @@
     "./testing": "./src/testing/mod.ts"
   },
   "imports": {
-    "@netscript/database": "jsr:@netscript/database@0.0.12",
-    "@netscript/database-drizzle": "jsr:@netscript/database-drizzle@0.0.12",
-    "@netscript/kv": "jsr:@netscript/kv@0.0.12",
-    "@netscript/telemetry": "jsr:@netscript/telemetry@0.0.12",
+    "@netscript/database": "jsr:@netscript/database@0.1.0-alpha.5",
+    "@netscript/database-drizzle": "jsr:@netscript/database-drizzle@0.1.0-alpha.5",
+    "@netscript/kv": "jsr:@netscript/kv@0.1.0-alpha.5",
+    "@netscript/telemetry": "jsr:@netscript/telemetry@0.1.0-alpha.5",
     "@drizzle-team/minipg": "catalog:",
     "@effect/sql-pg": "catalog:",
     "@opentelemetry/api": "catalog:",

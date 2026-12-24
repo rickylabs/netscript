@@ -1,6 +1,6 @@
 {
   "name": "@netscript/database-drizzle-mysql",
-  "version": "0.0.12",
+  "version": "0.1.0-alpha.5",
   "description": "MySQL 8.0/8.4 Drizzle adapter via mysql2 with space prefixing, GET_LOCK recovery migrations, SKIP LOCKED and test kit.",
   "license": "Apache-2.0",
   "exports": {
@@ -9,8 +9,8 @@
     "./testing": "./src/testing/mod.ts"
   },
   "imports": {
-    "@netscript/database": "jsr:@netscript/database@0.0.12",
-    "@netscript/database-drizzle": "jsr:@netscript/database-drizzle@0.0.12",
+    "@netscript/database": "jsr:@netscript/database@0.1.0-alpha.5",
+    "@netscript/database-drizzle": "jsr:@netscript/database-drizzle@0.1.0-alpha.5",
     "drizzle-orm": "catalog:",
     "mysql2": "catalog:"
   },

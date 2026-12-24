@@ -1,3 +1,3 @@
 {
-  "cli": "jsr:@netscript/cli@0.0.12"
+  "cli": "jsr:@netscript/cli@0.1.0-alpha.5"
 }

@@ -9,7 +9,7 @@
         "--config",
         "deno.json",
         "-A",
-        "jsr:@netscript/cli@0.0.12",
+        "jsr:@netscript/cli@0.1.0-alpha.5",
         "agent",
         "mcp",
         "--project-root",
