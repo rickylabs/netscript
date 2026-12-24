@@ -13,7 +13,6 @@ const BASE_URL = 'https://example.com/netscript/next/';
 
 /** Pages that a program writes. The hub names them by the titles that they have there. */
 const GENERATED: Readonly<Record<string, string>> = {
-  '/comparisons/benchmarks/': 'PostgreSQL 18 throughput comparison',
   '/create/': 'Theme builder',
   '/design-system/': 'Design system',
   '/design-system/components/': 'Components',
@@ -59,8 +58,9 @@ function readPage(file: string): ManifestPage | undefined {
   const path = '/' + file.replace(/(?:index)?\.(?:md|vto)$/, '').replace(/([^/])$/, '$1/');
   const prose = text.replace(/^```.*?^```/gms, '');
   const headings = Array.from(prose.matchAll(/^(#{1,4}) (.+)$/gm), ([, marks, words]) => {
-    const plain = words.replace(/`/g, '').replace(/\[([^\]]+)\]\([^)]*\)/g, '$1');
-    return { level: marks.length, id: slug(plain), text: plain };
+    const [, body, custom] = words.match(/^(.*?)(?:\s+\{#([^}]+)\})?$/)!;
+    const plain = body.replace(/\x60/g, '').replace(/\[([^\]]+)\]\([^)]*\)/g, '$1');
+    return { level: marks.length, id: custom ?? slug(plain), text: plain };
   });
   const links = Array.from(text.matchAll(/(?:\]\(|href[=:]\s*["'])(\/[^)"'\s]+)/g), ([, to]) => to);
   return page(path, data.title, {
