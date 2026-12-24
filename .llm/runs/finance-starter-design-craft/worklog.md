@@ -213,3 +213,8 @@ Four of the smaller remarks led to changes too:
 - Patterned bands of the money flow have a light ground, so a narrow band stays in one piece.
 - The names of the money flow have more space on the smallest phones, and weak dots are stronger.
 - brutal shows its top customers as blocks, because it was close to studio-workshop.
+
+The new pictures showed one more fault that no reviewer had named: in brutal, the smallest tile of
+"Spending by category" cut its percentage in half. The rules for flat and tall tiles were weaker than
+the rules of the map and never applied. They now stand inside the block of the map, and a browser
+check looks at every tile at four widths. It fails with the old rules.
