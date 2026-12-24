@@ -1,5 +1,6 @@
 import { assertEquals, assertFalse, assertRejects, assertStrictEquals } from '@std/assert';
-import { trace } from '@opentelemetry/api';
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { type Context, context, ROOT_CONTEXT, trace } from '@opentelemetry/api';
 import { eq, sql } from 'drizzle-orm';
 import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 import * as sqliteAdapter from '@netscript/database-drizzle-sqlite';
@@ -241,7 +242,28 @@ Deno.test('a span in production has these attributes, and equal queries share th
   assertEquals(spans[2].attributes, { ...attributes, 'netscript.db.tx_depth': 1 });
 });
 
+/** An exporter brings a context that follows the asynchronous work. */
+function followContext() {
+  const store = new AsyncLocalStorage<Context>();
+  context.setGlobalContextManager({
+    active: () => store.getStore() ?? ROOT_CONTEXT,
+    with: (value, work, self, ...rest) => store.run(value, () => work.apply(self, rest)),
+    bind: (_, target) => target,
+    enable: () => context as never,
+    disable: () => context as never,
+  });
+}
+
 Deno.test('a query that the project records with instrument() is recorded once', async () => {
+  followContext();
+  try {
+    await recordOnce();
+  } finally {
+    context.disable();
+  }
+});
+
+async function recordOnce() {
   await using db = await engines.sqlite('production');
   await db.spaces.app.execute((d) => d.run(sql`create table app__members (id, name)`));
   const durations: unknown[] = [];
@@ -299,4 +321,4 @@ Deno.test('a query that the project records with instrument() is recorded once',
     'SELECT members',
     'SELECT app__members',
   ]);
-});
+}

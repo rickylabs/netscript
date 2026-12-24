@@ -1,5 +1,4 @@
-import { AsyncLocalStorage } from 'node:async_hooks';
-import { context, SpanKind, SpanStatusCode } from '@opentelemetry/api';
+import { context, createContextKey, SpanKind, SpanStatusCode } from '@opentelemetry/api';
 import { isDevelopmentRun } from '@netscript/telemetry/config';
 import { createPlugin } from '../adapters/drizzle-telemetry.ts';
 import { identifier, physicalName } from '../domain/order.ts';
@@ -146,8 +145,8 @@ function markFailed(span: Span | undefined) {
   safely(() => span?.setStatus({ code: SpanStatusCode.ERROR }));
 }
 
-/** Target of the query that an `instrument()` of the project records. */
-const recording = new AsyncLocalStorage<string>();
+/** Holds the target of the query that an `instrument()` of the project records. */
+const RECORDED_TARGET = createContextKey('netscript.db.recorded_target');
 
 /** Checked configuration of one instrumentation. */
 export interface InstrumentationConfig extends Omit<DbTelemetryOptions, 'operations'> {
@@ -243,7 +242,8 @@ export function createInstrumentation(config: InstrumentationConfig): DbInstrume
   async function claim<T>(work: () => PromiseLike<T>): Promise<T> {
     if (automatic) return await work();
     // A lazy query starts when it is awaited, so the wait belongs inside.
-    return await recording.run(target, async () => await work());
+    const claimed = context.active().setValue(RECORDED_TARGET, target);
+    return await context.with(claimed, async () => await work());
   }
 
   function connection(): InstrumentedConnection {
@@ -273,11 +273,12 @@ export function createInstrumentation(config: InstrumentationConfig): DbInstrume
     scope: DbQueryScope,
     work: () => PromiseLike<T>,
   ): Promise<T> {
-    if (automatic && recording.getStore() === target) return await work();
+    const active = context.active();
+    if (automatic && active.getValue(RECORDED_TARGET) === target) return await work();
     const binding = lookup(name);
     const attrs = describe(binding, scope);
     metrics.enter();
-    const span = open(attrs, scope.parent ?? context.active());
+    const span = open(attrs, scope.parent ?? active);
     const start = performance.now();
     let errorType: string | undefined;
     try {
