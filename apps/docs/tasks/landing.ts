@@ -44,6 +44,9 @@ interface Sample {
   readonly region?: Region;
 }
 
+/** What the build asks the compiler. */
+export type Compiler = Pick<LanguageServer, 'diagnostics' | 'hover'>;
+
 interface CheckedSamples {
   readonly lines: Readonly<Record<string, readonly CodeLine[]>>;
   readonly renameErrors: readonly RenameError[];
@@ -158,8 +161,21 @@ async function askCompiler(surface: WorkspaceSurface): Promise<CheckedSamples> {
   }
   await using server = await LanguageServer.start(CHECK_DIR);
   for (const { name, source } of samples) server.write(name, source);
-  await assertSamples(server, samples);
+  const { lines, types } = await readSamples(server, samples);
+  return { lines, renameErrors: await renameField(server, samples), types };
+}
 
+/**
+ * Read the errors of the samples, and then the type of each name in them.
+ *
+ * The compiler names the parts of a union in the order in which it first met them. So it gets one
+ * question after the other, in the order of the samples, and each build shows the same cards.
+ */
+export async function readSamples(
+  server: Compiler,
+  samples: readonly Sample[],
+): Promise<Pick<CheckedSamples, 'lines' | 'types'>> {
+  await assertSamples(server, samples);
   const cards = new Cards();
   const lines: Record<string, CodeLine[]> = {};
   for (const sample of samples) {
@@ -168,7 +184,7 @@ async function askCompiler(surface: WorkspaceSurface): Promise<CheckedSamples> {
     const names = await readTypes(server, sample, region, cards);
     lines[name] = readLines(source, region, name.endsWith('x'), names);
   }
-  return { lines, renameErrors: await renameField(server, samples), types: cards.list };
+  return { lines, types: cards.list };
 }
 
 /** Two names with the same card share it. */
@@ -186,11 +202,7 @@ class Cards {
   }
 }
 
-/**
- * The compiler names the parts of a union in the order in which it first met them. So it gets one
- * question after the other, here and in `readTypes`, and each build shows the same cards.
- */
-async function assertSamples(server: LanguageServer, samples: readonly Sample[]): Promise<void> {
+async function assertSamples(server: Compiler, samples: readonly Sample[]): Promise<void> {
   const found: string[] = [];
   for (const { name } of samples) {
     for (const { range, code, message } of await readErrors(server, name)) {
@@ -205,14 +217,14 @@ async function assertSamples(server: LanguageServer, samples: readonly Sample[])
   }
 }
 
-async function readErrors(server: LanguageServer, name: string) {
+async function readErrors(server: Compiler, name: string) {
   return (await server.diagnostics(name)).filter(({ severity, code }) =>
     severity === 1 && !ISOLATED_DECLARATIONS.test(`${code}`)
   );
 }
 
 async function readTypes(
-  server: LanguageServer,
+  server: Compiler,
   { name, source }: Sample,
   { text, offset }: Region,
   cards: Cards,
