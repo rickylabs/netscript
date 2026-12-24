@@ -679,10 +679,19 @@ test('a file that the server refuses once is asked for again', async ({ page }) 
     refused.add(address);
     await route.fulfill({ status: 503 });
   });
-  await openChapter(page, 'benchmarks');
-  await openChapter(page, 'parts');
+  await page.goto('./#benchmarks');
+  for (const id of ['benchmarks', 'parts']) {
+    const chapter = page.locator(`#${id}`);
+    await chapter.scrollIntoViewIfNeeded();
+    await expect(chapter).toHaveAttribute('data-ready', { timeout: 10_000 });
+  }
   expect(refused.size).toBeGreaterThan(1);
-  const others = errors.filter((error) => !/\b503\b/.test(error));
+  // Each file was refused once. The browser writes a line about it that does not name the file.
+  const answers = [...refused].map((address) => `503 ${address}`);
+  expect(errors.filter((error) => error.startsWith('503 ')).sort()).toEqual(answers.sort());
+  const others = errors.filter((error) =>
+    !answers.includes(error) && !/^Failed to load resource.*\b503\b/.test(error)
+  );
   errors.splice(0, errors.length, ...others);
 });
 

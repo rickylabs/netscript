@@ -23,7 +23,12 @@ export interface VerifyLiveOptions {
   attempts?: number;
   delayMs?: number;
   retryDelayMs?: number;
+  /** How often a browser check may run. One try, unless the site is the public one. */
+  browserTries?: number;
 }
+
+/** The public server sometimes refuses a file for a moment. */
+const PUBLIC_BROWSER_TRIES = 3;
 
 export function parseLiveArgs(args: readonly string[]): {
   url: string;
@@ -162,7 +167,7 @@ export async function verifyLive(
       links.checked,
       'links',
     );
-    const browser = await browserChecks(url, out);
+    const browser = await browserChecks(url, out, options.browserTries);
     // The browser has checked the actual origin. Follow all returned destinations, including
     // lower-ranked results and anchors that the keyboard test did not select.
     const linksFromSearch = browser.study.queries.flatMap((q) =>
@@ -191,6 +196,7 @@ if (import.meta.main) {
   const result = await verifyLive(url, tested.provenance, join(dirname(report), 'live'), {
     attempts,
     delayMs,
+    browserTries: PUBLIC_BROWSER_TRIES,
   });
   console.log(result.tests.length, 'browser checks passed');
 }

@@ -13,11 +13,8 @@ export interface BrowserChecks {
   study: Study;
 }
 
-/** The public server sometimes refuses a file for a moment, so a check may run this many times. */
-const TRIES = 3;
-
-/** Check the public site in a browser. The checks before a merge have no second try. */
-export async function browserChecks(url: string, dir: string): Promise<BrowserChecks> {
+/** Check a site in a browser. A check that fails runs again until it had this many `tries`. */
+export async function browserChecks(url: string, dir: string, tries = 1): Promise<BrowserChecks> {
   const output = resolve(dir, 'playwright');
   const report = resolve(dir, 'search.json');
   const env = {
@@ -36,13 +33,13 @@ export async function browserChecks(url: string, dir: string): Promise<BrowserCh
     });
     if (!(await proc.output()).success) throw new Error('Browser check failed ' + args.join(' '));
   }
-  for (let tries = 1;; tries++) {
+  for (let attempt = 1;; attempt++) {
     try {
       await run(['docs-tests/search.mjs']);
       break;
     } catch (error) {
-      if (tries === TRIES) throw error;
-      console.warn('Search check runs again', tries + 1, 'of', TRIES);
+      if (attempt >= tries) throw error;
+      console.warn('Search check runs again', attempt + 1, 'of', tries);
     }
   }
   const study: Study = JSON.parse(await Deno.readTextFile(report));
@@ -55,7 +52,7 @@ export async function browserChecks(url: string, dir: string): Promise<BrowserCh
     '--config',
     'docs.playwright.config.ts',
     '--workers=2',
-    '--retries=' + (TRIES - 1),
+    '--retries=' + (tries - 1),
     'landing.spec.ts',
     'documentation.spec.ts',
     'explorer.spec.ts',
