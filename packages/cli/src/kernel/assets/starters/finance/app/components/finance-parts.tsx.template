@@ -143,7 +143,7 @@ export function NoRecord(
   return (
     <Card class='finance-section'>
       <EmptyState class='finance-empty' heading={`This ${name} does not exist`}>
-        <p>The number in the address belongs to no {name}.</p>
+        <p>No {name} has the number in this address.</p>
         <Button type='link' variant='outline' href={list.href}>{list.label}</Button>
       </EmptyState>
     </Card>

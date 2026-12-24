@@ -523,8 +523,32 @@
 }
 
 /* Tables inside a card. Numbers, references and addresses never break in the middle. */
-:is(.finance-section, .finance-paper) > .ns-responsive-table {
+.finance-section > .ns-responsive-table {
   --ns-table-edge: var(--finance-pad);
+}
+/*
+ * Some themes take the ground away from a card that is only a list. An invoice is a document, so its
+ * lines have a wrapper: the card keeps its ground, and the lines keep their place on it.
+ */
+.finance-paper__lines > .ns-responsive-table {
+  --ns-table-inset: 0px;
+  --ns-table-row-bg: transparent;
+  --ns-table-zebra: transparent;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+.finance-paper__lines :is(.ns-responsive-table__header, .ns-responsive-table__cell) {
+  &:first-child {
+    --ns-table-cell-start: var(--finance-pad);
+  }
+  &:last-child {
+    --ns-table-cell-end: var(--finance-pad);
+  }
+}
+.finance-page :is(.finance-paper__lines, .finance-first) .ns-responsive-table__table {
+  background: none;
 }
 .finance-key {
   color: var(--ns-fg);

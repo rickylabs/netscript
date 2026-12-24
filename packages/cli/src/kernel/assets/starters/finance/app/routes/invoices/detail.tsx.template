@@ -97,47 +97,51 @@ function Paper(
           {!isVoid && <Facts.Row label='Due'>{dateText(invoice.dueDate, locale)}</Facts.Row>}
         </Facts>
       </header>
-      <ResponsiveTable
-        caption='Lines of the invoice'
-        captionHidden
-        rows={invoice.lines}
-        getRowKey={(line) => line.id}
-        columns={[
-          {
-            key: 'line',
-            compact: 'start',
-            label: 'Description',
-            priority: 'primary',
-            cell: (line) => (
-              <>
-                {line.description}
-                <small class='finance-narrow'>{line.quantity} × {money(line.unitPriceCents)}</small>
-              </>
-            ),
-          },
-          {
-            key: 'quantity',
-            compact: 'hidden',
-            label: 'Quantity',
-            align: 'end',
-            cell: (line) => line.quantity,
-          },
-          {
-            key: 'unit',
-            compact: 'hidden',
-            label: 'Unit price',
-            align: 'end',
-            cell: (line) => money(line.unitPriceCents),
-          },
-          {
-            key: 'amount',
-            compact: 'end',
-            label: 'Amount',
-            align: 'end',
-            cell: (line) => money(line.lineTotalCents),
-          },
-        ]}
-      />
+      <div class='finance-paper__lines'>
+        <ResponsiveTable
+          caption='Lines of the invoice'
+          captionHidden
+          rows={invoice.lines}
+          getRowKey={(line) => line.id}
+          columns={[
+            {
+              key: 'line',
+              compact: 'start',
+              label: 'Description',
+              priority: 'primary',
+              cell: (line) => (
+                <>
+                  {line.description}
+                  <small class='finance-narrow'>
+                    {line.quantity} × {money(line.unitPriceCents)}
+                  </small>
+                </>
+              ),
+            },
+            {
+              key: 'quantity',
+              compact: 'hidden',
+              label: 'Quantity',
+              align: 'end',
+              cell: (line) => line.quantity,
+            },
+            {
+              key: 'unit',
+              compact: 'hidden',
+              label: 'Unit price',
+              align: 'end',
+              cell: (line) => money(line.unitPriceCents),
+            },
+            {
+              key: 'amount',
+              compact: 'end',
+              label: 'Amount',
+              align: 'end',
+              cell: (line) => money(line.lineTotalCents),
+            },
+          ]}
+        />
+      </div>
       <dl class='finance-total'>
         <div>
           <dt>Subtotal</dt>
@@ -154,7 +158,7 @@ function Paper(
       </dl>
       {(isVoid || invoice.notes) && (
         <p class='finance-paper__note'>
-          {isVoid ? 'This invoice is void. Nothing has to be paid.' : invoice.notes}
+          {isVoid ? 'This invoice is void. No payment is due.' : invoice.notes}
         </p>
       )}
     </Card>
@@ -332,60 +336,62 @@ function InvoiceDetailPage(
         </DetailLayout.Aside>
         <DetailLayout.Main>
           <Paper invoice={invoice} from={account?.organizationName ?? ''} locale={locale} />
-          <Section title='Payments' class='finance-received'>
-            {invoice.payments.length === 0
-              ? (
-                <Nothing title={invoice.status === 'void' ? 'No payments' : 'No payments yet'}>
-                  {invoice.status === 'draft'
-                    ? 'Issue the invoice before you record a payment.'
-                    : invoice.status === 'void'
-                    ? 'A void invoice cannot receive a payment.'
-                    : 'Payments for this invoice appear here.'}
-                </Nothing>
-              )
-              : (
-                <ResponsiveTable
-                  caption='Payments for this invoice'
-                  captionHidden
-                  rows={invoice.payments}
-                  getRowKey={(payment) => payment.id}
-                  columns={[
-                    {
-                      key: 'reference',
-                      compact: 'start',
-                      label: 'Reference',
-                      priority: 'primary',
-                      cell: (payment) => <span class='finance-code'>{payment.reference}</span>,
-                    },
-                    {
-                      key: 'method',
-                      compact: 'start',
-                      label: 'Method',
-                      cell: (payment) => statusLabel(payment.method),
-                    },
-                    {
-                      key: 'date',
-                      compact: 'end',
-                      label: 'Received',
-                      cell: (payment) => dateText(payment.paidAt, locale),
-                    },
-                    {
-                      key: 'amount',
-                      compact: 'end',
-                      label: 'Amount',
-                      align: 'end',
-                      cell: (payment) => (
-                        <Amount
-                          cents={payment.amountCents}
-                          currency={payment.currency}
-                          locale={locale}
-                        />
-                      ),
-                    },
-                  ]}
-                />
-              )}
-          </Section>
+          {(invoice.status !== 'void' || invoice.payments.length > 0) && (
+            <Section title='Payments' class='finance-received'>
+              {invoice.payments.length === 0
+                ? (
+                  <Nothing title='No payments yet'>
+                    {invoice.status === 'draft'
+                      ? 'Issue the invoice before you record a payment.'
+                      : 'Payments for this invoice appear here.'}
+                  </Nothing>
+                )
+                : (
+                  <ResponsiveTable
+                    caption='Payments for this invoice'
+                    captionHidden
+                    rows={invoice.payments}
+                    getRowKey={(payment) => payment.id}
+                    columns={[
+                      {
+                        key: 'reference',
+                        compact: 'start',
+                        label: 'Reference',
+                        priority: 'primary',
+                        cell: (payment) => <span class='finance-code'>{payment.reference}</span>,
+                      },
+                      {
+                        key: 'method',
+                        compact: 'start',
+                        label: 'Method',
+                        cell: (payment) =>
+                          statusLabel(payment.method),
+                      },
+                      {
+                        key: 'date',
+                        compact: 'end',
+                        label: 'Received',
+                        cell: (payment) =>
+                          dateText(payment.paidAt, locale),
+                      },
+                      {
+                        key: 'amount',
+                        compact: 'end',
+                        label: 'Amount',
+                        align: 'end',
+                        cell: (payment) => (
+                          <Amount
+                            cents={payment.amountCents}
+                            currency={payment.currency}
+                            locale={locale}
+                          />
+                        ),
+                      },
+                    ]}
+                  />
+                )}
+            </Section>
+          )}
           {canWrite && (invoice.status === 'draft' || invoice.status === 'issued') && (
             <VoidInvoice invoice={invoice} locale={locale} />
           )}

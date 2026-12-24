@@ -84,7 +84,8 @@ function Figures({ report, days, open, locale }: OverviewProps & { report: Overv
     ...new Set(report.pendingApprovals?.map((expense) => expense.submittedByName)),
   ];
   const count = report.overdueInvoiceCount;
-  const invoices = `${count} overdue ${count === 1 ? 'invoice' : 'invoices'}`;
+  // No-break spaces keep the number with its words on a phone.
+  const invoices = `${count}\u00a0overdue\u00a0${count === 1 ? 'invoice' : 'invoices'}`;
   return (
     <StatsGrid class='finance-figures' columns={4} joined>
       <PeriodFigure

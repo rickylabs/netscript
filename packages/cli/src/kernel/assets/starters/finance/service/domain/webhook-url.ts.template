@@ -131,7 +131,8 @@ export function validateWebhookUrl(rawUrl: string): { readonly ok: true; readonl
   ) {
     return {
       ok: false,
-      reason: 'Use a public address. This computer and private networks are not allowed.',
+      reason:
+        'Use a public address. Addresses on this server or in a private network are not allowed.',
     };
   }
   if (!host.includes('.') && !host.includes(':')) {
