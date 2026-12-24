@@ -2,7 +2,7 @@ import { DbError } from '@netscript/database/contracts';
 import type { DbHooks, DbQueryContext } from '@netscript/database-drizzle/hooks';
 import type { DbInstrumentation } from '@netscript/database-drizzle/telemetry';
 import { type Connection, drizzle, type PostgresDatabase } from 'drizzle-orm/postgres';
-import { mapPostgresError } from '../domain/errors.ts';
+import { knownPostgresError, mapPostgresError } from '../domain/errors.ts';
 import type { PostgresClientPort } from '../ports/pool.ts';
 
 /** Per-dispatch guard verifying transaction lifetime, hooks, telemetry, and error sanitization. */
@@ -48,18 +48,22 @@ function observed<T>(
   exec: () => PromiseLike<T>,
 ): PromiseLike<T> {
   const { operationName, rlsActive, txDepth, telemetry } = guard;
-  if (operationName) {
-    return client.runInstrumented(
-      operationName,
-      { rlsActive, txDepth, statement, dialect: 'postgres' },
-      exec,
-    );
+  const scope = { rlsActive, txDepth, statement, dialect: 'postgres' } as const;
+  if (telemetry?.operation) {
+    // The binding of a connection takes one query at a time, and a caller can send several.
+    const name = telemetry.operation(query.space, query.operation, query.collection);
+    if (!name) return exec();
+    return telemetry.observe(name, scope, async () => {
+      try {
+        return await exec();
+      } catch (error) {
+        // The span of a failed query has the code that the caller gets, or `unknown` for an error without an entry.
+        const context = { target: query.target, space: query.space, rlsContext: rlsActive };
+        throw knownPostgresError(error, context) ?? error;
+      }
+    });
   }
-  // The binding of a connection takes one query at a time, and a caller can send several.
-  const name = telemetry?.operation?.(query.space, query.operation, query.collection);
-  return telemetry && name
-    ? telemetry.observe(name, { rlsActive, txDepth, statement, dialect: 'postgres' }, exec)
-    : exec();
+  return operationName ? client.runInstrumented(operationName, scope, exec) : exec();
 }
 
 /**

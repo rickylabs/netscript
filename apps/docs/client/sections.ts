@@ -52,7 +52,7 @@ export function followSections(): void {
   observe();
   // The space for the header changes with the width of the window.
   matchMedia('(max-width: 1239px)').addEventListener('change', observe);
-  matchMedia('(max-width: 1060px)').addEventListener('change', observe);
+  matchMedia('(max-width: 1139px)').addEventListener('change', observe);
 
   // A short last section can end before its heading reaches the line.
   document.addEventListener('click', (event) => {

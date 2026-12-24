@@ -1,4 +1,5 @@
 import type { VNode } from 'preact';
+import { HUB_PATH } from '../content/hub-model.ts';
 import { Mark } from './logo.tsx';
 
 const REPOSITORY = 'https://github.com/rickylabs/netscript';
@@ -31,7 +32,9 @@ export function Footer({ url }: { url: (to: string) => string }): VNode {
       <Mark class='docs-foot__mark' />
       {GROUPS.map(([title, links]) => (
         <nav key={title} aria-label={title}>
-          <b>{title}</b>
+          <b>
+            {title === 'Documentation' ? <a href={url(HUB_PATH)}>{title}</a> : title}
+          </b>
           {links.map(([name, to]) => (
             <a key={name} href={to.startsWith('/') ? url(to) : to}>{name}</a>
           ))}
