@@ -1,7 +1,7 @@
 // Adapted from @frsh/fresh dist/client/partials.js. See THIRD_PARTY_NOTICES.md.
 import { installHistory, type ReadResult } from './history.ts';
 import { applyPartial } from './partials-dom.ts';
-import { enabled, fetchPartial, local, prefetch } from './partials-prefetch.ts';
+import { enabled, fetchPartial, holdRequested, local, type PartialLoad, prefetch } from './partials-prefetch.ts';
 import type { Slots } from './slot.ts';
 
 interface Intent {
@@ -9,6 +9,7 @@ interface Intent {
   region: boolean;
   command?: { form: HTMLFormElement; method: string; body: FormData };
   claim?: boolean;
+  held?: Promise<PartialLoad | undefined>;
 }
 
 function submission(form: HTMLFormElement, state: string) {
@@ -30,12 +31,15 @@ export function installPartials(slots: Slots, signal: AbortSignal): void {
   const regions = new Map<string, AbortController>();
   const reads = new Set<AbortController>();
   const submitting = new WeakSet<HTMLFormElement>();
-  const pending = prefetch(signal, () => generation);
+  const requested = holdRequested(signal);
+  const pending = prefetch(signal, () => generation, requested.has);
 
   async function run(intent: Intent): Promise<ReadResult> {
     const { url, command, region } = intent;
-    const claimed = intent.claim ? pending.claim(url) : undefined;
+    const claimed = intent.held ?? (intent.claim ? pending.claim(url) : undefined);
     pending.clear();
+    // A write can change what the other pages say.
+    if (command) requested.clear();
     const id = ++generation;
     const targets = new Set<string>();
     const read = new AbortController();
@@ -189,5 +193,5 @@ export function installPartials(slots: Slots, signal: AbortSignal): void {
     void run({ url: url.href, region: true });
   }, { signal });
   document.addEventListener('submit', submit, { signal });
-  installHistory(nav, signal, run);
+  installHistory(nav, signal, run, requested.take);
 }

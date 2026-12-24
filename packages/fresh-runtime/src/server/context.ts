@@ -2,12 +2,16 @@
 import type { HandlerContext } from '../domain/types.ts';
 import { HttpError } from '../entrypoints/errors.ts';
 
-export const partialVary: readonly string[] = [
-  'Fresh-Partial',
-  'Sec-Fetch-Dest',
-  'Sec-Fetch-Site',
-  'Sec-Fetch-Mode',
-];
+/**
+ * The request headers that choose between a page and its partial form. A request that names neither
+ * form always gets the page, whatever its fetch metadata says. A cache can answer a click with the
+ * copy that a script asked for.
+ */
+export function partialVary(headers: Headers, url: URL): readonly string[] {
+  return headers.has('Fresh-Partial') || url.searchParams.has('fresh-partial')
+    ? ['Fresh-Partial', 'Sec-Fetch-Dest', 'Sec-Fetch-Site', 'Sec-Fetch-Mode']
+    : ['Fresh-Partial'];
+}
 
 function isPartial(headers: Headers, url: URL): boolean {
   const mode = headers.get('Sec-Fetch-Mode');
