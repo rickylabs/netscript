@@ -128,7 +128,6 @@ export function focusApp(): void {
   frame.contentWindow?.focus();
 }
 
-export const appHeight = (): number => frame.offsetHeight;
 /** The lower edge of the app, in the middle. Changes without a control open from there. */
 export function bottomOfApp(): Point {
   const { left, width, bottom } = frame.getBoundingClientRect();

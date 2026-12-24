@@ -328,7 +328,7 @@ function Contrast(): VNode {
     <div class='pairs'>
       <p>
         The builder checks each text, line and mark on its background in light and dark. A color
-        without enough contrast gets the closest shade that has it.
+        without enough contrast gets the closest shade that has it. Press a pair to see its tokens.
       </p>
       {pairs && (
         <>
@@ -336,9 +336,20 @@ function Contrast(): VNode {
           <ul>
             {pairs.slice(0, showsAll ? undefined : FEW_PAIRS).map((pair) => (
               <li key={`${pair.pair} ${pair.area}`} data-low={!pair.passed || undefined}>
-                <i style={{ background: pair.background, color: pair.foreground }}>Ag</i>
-                <span>{capital(engine.now!.pairName(pair))}</span>
-                <b>{engine.now!.ratioText(pair.ratio)}</b>
+                <details>
+                  <summary>
+                    <i style={{ background: pair.background, color: pair.foreground }}>Ag</i>
+                    <span>{capital(engine.now!.pairName(pair))}</span>
+                    <b>
+                      {engine.now!.ratioText(pair.ratio)}{' '}
+                      <small>needs {engine.now!.ratioText(pair.minimum)}</small>
+                    </b>
+                  </summary>
+                  {[pair, ...pair.others].map((one) => {
+                    const tokens = engine.now!.pairTokens(one);
+                    return <code key={tokens}>{tokens}</code>;
+                  })}
+                </details>
               </li>
             ))}
           </ul>

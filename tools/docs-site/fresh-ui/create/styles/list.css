@@ -520,13 +520,20 @@ label:has(:checked) > .word {
   font-weight: 500;
 }
 .pairs li {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 40px;
   font-size: 14px;
   line-height: 19px;
   list-style: none;
+}
+.pairs summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  cursor: pointer;
+  list-style: none;
+}
+.pairs summary::-webkit-details-marker {
+  display: none;
 }
 .pairs i {
   flex: none;
@@ -536,9 +543,24 @@ label:has(:checked) > .word {
   text-align: center;
 }
 .pairs b {
+  flex: none;
   margin-left: auto;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.pairs :is(small, code) {
+  display: block;
+  color: var(--dim);
+  font: 400 13px/17px var(--sans);
+}
+.pairs code {
+  padding-left: 52px;
+  font-family: var(--mono);
+  overflow-wrap: anywhere;
+}
+.pairs [open] code:last-child {
+  padding-bottom: 10px;
 }
 .pairs [data-low] b {
   text-decoration: underline;
@@ -549,7 +571,8 @@ label:has(:checked) > .word {
 @media (hover: hover) {
   .list__groups button:hover,
   :is(.row__foot, .list__foot) button:hover,
-  :is(.values, .fonts) label:hover .word {
+  :is(.values, .fonts) label:hover .word,
+  .pairs summary:hover small {
     color: var(--on);
   }
   .row:not([data-open]) .row__head:hover {

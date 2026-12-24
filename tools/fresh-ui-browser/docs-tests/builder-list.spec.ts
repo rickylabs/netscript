@@ -216,6 +216,13 @@ test('every pair of colors can be read, the closest to its limit first', async (
   const count = Number((await all.textContent())!.match(/\d+/)![0]);
   await all.click();
   await expect(pairs).toHaveCount(count);
+  // Each pair says how much it needs, and opens the names of its tokens.
+  await expect(pairs.first().locator('summary')).toHaveText(/\d+\.\d:1 needs (?:4\.5|3\.0):1$/);
+  const tokens = pairs.first().locator('code').first();
+  await expect(tokens).toBeHidden();
+  await pairs.first().locator('summary').press('Enter');
+  await expect(tokens).toBeVisible();
+  await expect(tokens).toHaveText(/^[\w-]+ on [\w-]+/);
   const scheme = await root(page).getAttribute('data-scheme');
   await expect(row(page, 'contrast')).toContainText(`Closest to the limit in ${scheme}`);
   await expect(row(page, 'contrast').locator('[data-low]')).toHaveCount(0);
