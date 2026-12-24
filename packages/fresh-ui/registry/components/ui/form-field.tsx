@@ -83,9 +83,7 @@ export function FormField({
     >
       <Label data-part='label' data-scope='field' htmlFor={name} required={required}>{label}</Label>
       <div class='ns-field__control' data-part='control' data-scope='field'>{children}</div>
-      {error
-        ? <ErrorRow id={`${name}-error`} text={error} />
-        : helpText
+      {error ? <ErrorRow id={`${name}-error`} text={error} /> : helpText
         ? (
           <p
             id={`${name}-description`}
