@@ -406,33 +406,82 @@ test('sidebar/desktop-is-never-inert-and-resize-resyncs', async ({ page }, info)
 });
 
 test('sidebar/narrowing-a-frame-leaves-the-focus-on-the-page-around-it', async ({ page }, info) => {
-  test.skip(info.project.use.viewport!.width === 390, 'The page has no room for a wide frame.');
-  await page.goto('/?fixture=foundations');
+  test.skip(isMobileProject(info), 'desktop cases run in the 1280 projects');
+  await openFixture(page, info);
   await page.evaluate(() => {
     document.body.innerHTML = `<input aria-label="Search">
-      <iframe src="/?fixture=foundations" style="width: 1200px; height: 600px"></iframe>`;
+      <iframe src="${location.href}" style="width: 1200px; height: 600px"></iframe>`;
   });
   const search = page.getByRole('textbox', { name: 'Search' });
   const frame = page.locator('iframe');
   const app = frame.contentFrame();
   const trigger = app.locator('[data-scope="sidebar-toggle"]');
-  await expect(app.locator('[data-sidebar]')).toHaveAttribute('data-state', 'rest');
-  for (const own of [false, true]) {
-    await frame.evaluate((element) => element.style.width = '1200px');
-    await expect(trigger).toBeHidden();
-    await app.getByRole('link', { name: 'Orders' }).focus();
-    // A panel opens beside the frame, and takes the focus.
-    await frame.evaluate((element, own) => {
-      element.style.width = '600px';
-      if (!own) document.querySelector('input')!.focus();
-    }, own);
-    await expect(app.locator('[data-sidebar]')).toHaveAttribute('inert', '');
-    // With the focus in the app, its button takes the place of the hidden link.
-    await expect(own ? trigger : search).toBeFocused();
-    await page.keyboard.type('x');
-    await expect(search).toHaveValue('x');
-  }
+  const sidebar = app.locator('[data-sidebar]');
+  await expect(sidebar).toHaveAttribute('data-state', 'rest');
+
+  // A panel opens beside the frame and takes the focus. What somebody types arrives there.
+  await app.getByRole('link', { name: 'Orders' }).focus();
+  await frame.evaluate((element) => {
+    element.style.width = '600px';
+    document.querySelector('input')!.focus();
+  });
+  await expect(sidebar).toHaveAttribute('inert', '');
+  await expect(search).toBeFocused();
+  await page.keyboard.type('x');
+  await expect(search).toHaveValue('x');
+
+  // With the focus in the frame, its button takes the place of the hidden link.
+  await frame.evaluate((element) => element.style.width = '1200px');
+  await expect(sidebar).not.toHaveAttribute('inert');
+  await app.getByRole('link', { name: 'Orders' }).focus();
+  await frame.evaluate((element) => element.style.width = '600px');
+  await expect(trigger).toBeFocused();
 });
+
+for (const reducedMotion of ['reduce', 'no-preference'] as const) {
+  test(`sidebar/narrowing-a-window-in-the-background-focuses-the-toggle-${reducedMotion}`, async ({
+    page,
+  }, info) => {
+    test.skip(isMobileProject(info), 'desktop cases run in the 1280 projects');
+    await page.emulateMedia({ reducedMotion });
+    // The headless browser always says that the window has the focus.
+    await page.addInitScript(() => Document.prototype.hasFocus = () => false);
+    await openFixture(page, info);
+    const { sidebar, trigger, orders } = shell(page);
+    await orders.focus();
+    await page.setViewportSize({ width: 390, height: 900 });
+    await expect(sidebar).toHaveAttribute('inert', '');
+    await expect.poll(() => trigger.evaluate((element) => element === document.activeElement))
+      .toBe(true);
+  });
+
+  test(`sidebar/a-frame-without-the-focus-does-not-take-it-${reducedMotion}`, async ({
+    page,
+  }, info) => {
+    test.skip(isMobileProject(info), 'desktop cases run in the 1280 projects');
+    await page.emulateMedia({ reducedMotion });
+    // The link stays the active element of the frame, and the focus is somewhere else.
+    await page.addInitScript(() => {
+      if (self !== top) Document.prototype.hasFocus = () => false;
+    });
+    await openFixture(page, info);
+    await page.evaluate(() => {
+      document.body.innerHTML =
+        `<iframe src="${location.href}" style="width: 1200px; height: 600px"></iframe>`;
+    });
+    const frame = page.locator('iframe');
+    const app = frame.contentFrame();
+    const sidebar = app.locator('[data-sidebar]');
+    await expect(sidebar).toHaveAttribute('data-state', 'rest');
+    await app.getByRole('link', { name: 'Orders' }).focus();
+    await frame.evaluate((element) => element.style.width = '600px');
+    await expect(sidebar).toHaveAttribute('inert', '');
+    expect(
+      await app.locator('[data-scope="sidebar-toggle"]')
+        .evaluate((element) => element === document.activeElement),
+    ).toBe(false);
+  });
+}
 
 test('button/text-icon-and-loading-use-the-same-control-height', async ({ page }, info) => {
   await openFixture(page, info);

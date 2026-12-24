@@ -40,8 +40,9 @@ the former `Chart`, `ChartBlock` and `Donut` nodes with nodes from that catalog.
   that looks too much like your color gets the former first color, or a new one. Run the command
   again to update an app that already has a color of its own.
 - `--shadows` also sets the shadow of `Questionnaire` and `ToolApprovalCard`.
-- An app in a frame leaves the keyboard focus where it is when the frame gets narrower. Before, the
-  menu button of the sidebar took it from a field on the page around the frame.
+- `SidebarToggle` in a frame does not take the focus from the page around the frame. When the frame
+  gets so narrow that its sidebar becomes a drawer, `SidebarToggle` takes the focus only if it was in
+  that sidebar.
 
 - Tactile now has raised buttons and recessed fields. A blue light marks the selected row.
   In Orders, a ring shows the refund rate against the shop’s limit.
