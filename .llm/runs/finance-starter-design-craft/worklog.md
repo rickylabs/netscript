@@ -98,10 +98,11 @@ The fifth review found three faults and five smaller points. All of them are sol
 - `Spans` did not say to a screen reader that a row is late.
 - A theme whose form lacks its data now gives way to the form that the page suggests.
 
-The sixth review found one fault of the second one of these commits and one smaller point:
+The sixth review found all points of the fifth one solved, and one new fault and one smaller point:
 
-- The shared card gave its own color to the charts, and that color is see-through in filigrane,
-  Studio Utility and Studio Atelier. The value under the pointer was not readable there. Such a card
+- Since a late simplification, the shared card gave its own color to the charts. That color is
+  see-through in filigrane, Studio Utility and Studio Atelier, so the value under the pointer was
+  not readable there. Such a card
   now names a solid color. A test reads the cards of all themes. The ground was measured in 20
   themes, in light and in dark. In fluent, the readout was see-through before this change and is
   solid now.
