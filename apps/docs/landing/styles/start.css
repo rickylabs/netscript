@@ -6,7 +6,7 @@
 }
 
 .starter .words {
-  /* The switch for light and dark stands beside the names, and keeps its distance at 900 px. */
+  /* From 900 px on, the switch for light and dark stands beside the names. They keep clear of it. */
   --fs: clamp(34px, min(4.4vw, 7vw - 27px), 66px);
 }
 
