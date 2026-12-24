@@ -703,25 +703,46 @@ test('jobs, commands and the stream of changes answer to their buttons', async (
   await expect(command.locator('.command__writes')).toContainText(
     'nothing to write',
   );
-  await jobs.getByRole('tab', { name: 'Webhook' }).click();
-  await expect(jobs.getByRole('tabpanel')).toBeVisible();
-  const text = jobs.locator('.words__text').filter({ visible: true });
-  await expect(text).toHaveText('Signed calls from other systems.');
-  await expect(text.getByRole('link')).toHaveAttribute(
-    'href',
-    /\/durable-workflows\/triggers\/#/,
-  );
 
   const live = await openChapter(page, 'live');
   await live.getByRole('button', { name: 'Start the stream' }).click();
   await expect(live.locator('.live__controls p')).toHaveText(
     /Everyone has every commit/,
   );
+  // The code of a commit that everybody has steps back, with all of its parts. A phone has no parts.
+  const quiet = await live.locator('.log li[data-done] code').first().evaluate((code) => {
+    const color = getComputedStyle(code).color;
+    return [...code.querySelectorAll('i')].map((part) => getComputedStyle(part).color === color);
+  });
+  expect(quiet.length > 0).toBe(!isPhone(page));
+  expect(quiet).not.toContain(false);
   await live.getByRole('button', { name: 'Stop the stream' }).click();
   await live.getByRole('button', { name: 'Change a row' }).click();
   await expect(live.locator('.live__controls p')).toHaveText(
     /stays in the log/,
   );
+});
+
+test('each kind of work and of sign-in has its text and its link', async ({ page }) => {
+  for (const id of ['jobs', 'sign-in']) {
+    const chapter = await openChapter(page, id);
+    const text = chapter.locator('.words__text').filter({ visible: true });
+    const tabs = chapter.getByRole('tab').filter({ visible: true });
+    const links: (string | null)[] = [];
+    await tabs.first().focus();
+    for (let index = 0; index < await tabs.count(); index++) {
+      if (index > 0) await page.keyboard.press('ArrowRight');
+      await expect(tabs.nth(index)).toHaveAttribute('aria-selected', 'true');
+      await expect(text).toHaveCount(1);
+      await expect(chapter.getByRole('tabpanel')).toBeVisible();
+      links.push(await text.getByRole('link').getAttribute('href'));
+      await page.keyboard.press('Tab');
+      await expect(text.getByRole('link')).toBeFocused();
+      await page.keyboard.press('Shift+Tab');
+    }
+    expect(links.length).toBeGreaterThan(2);
+    expect(new Set(links).size).toBe(links.length);
+  }
 });
 
 test('a tool call waits for an approval, and the finder searches the exports', async ({ page }) => {

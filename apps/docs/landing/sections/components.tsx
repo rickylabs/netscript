@@ -190,9 +190,7 @@ function DesignTokens(): JSX.Element {
     <>
       <PartHead id='design-tokens' title='Design tokens'>
         Every color, font, corner and shadow is a{' '}
-        <Docs to='/web-layer/how-to/theme-your-app/#how-the-theme-reaches-every-page'>
-          design token
-        </Docs>{' '}
+        <Docs to='/reference/fresh-ui/#token-build-tooling'>design token</Docs>{' '}
         in the DTCG format, and Style Dictionary builds them for light and dark. Each theme also
         brings a <Docs to='/design-system/create-your-own-theme/#design-template'>DESIGN.md</Docs>
         {' '}

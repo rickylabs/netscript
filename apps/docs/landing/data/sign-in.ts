@@ -83,8 +83,8 @@ export const SIGN_IN_KINDS: readonly SignInKind[] = [
   {
     value: 'workos',
     label: 'WorkOS',
-    text: 'Single sign-on for the companies you sell to.',
-    link: 'Single sign-on',
+    text: 'AuthKit, with single sign-on for the companies you sell to.',
+    link: 'AuthKit',
     page: '/identity-access/auth/#the-three-backends',
     sample: 'auth-workos.ts',
     note: 'Sign a person out, and all of their sessions end.',

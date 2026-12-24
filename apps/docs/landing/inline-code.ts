@@ -13,6 +13,9 @@ const SQL_WORDS = new Set(
 /** The name after one of these is a table. */
 const BEFORE_TABLE = new Set(['FROM', 'INTO', 'UPDATE']);
 
+/** A name such as `send-invitation`, or a few words, has nothing to colour. */
+const NAME = /^[A-Za-z][\w, -]*$/;
+
 const VALUE_PARTS = /"[^"]*"|'[^']*'|\d+(?:\.\d+)?|[\w$]+|\s+|[^\w\s$]/g;
 const LITERALS = new Set(['true', 'false', 'null', 'undefined']);
 
@@ -60,6 +63,7 @@ function valuePieces(code: string): CodePiece[] {
 /** The pieces of one line of code. A word that is no code keeps the colour of the text. */
 export function readCode(code: string): CodePiece[] {
   if (SQL.test(code)) return joined(sqlPieces(code));
+  if (NAME.test(code) && !LITERALS.has(code)) return [[code]];
   const request = REQUEST.exec(code);
   if (!request) return joined(valuePieces(code));
   const [, method, address, space, status] = request;

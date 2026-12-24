@@ -15,6 +15,7 @@ import {
   PlainCode,
   Words,
 } from '../parts.tsx';
+import { pieceClass } from '../syntax.ts';
 
 export function Agents(): JSX.Element {
   return (
@@ -24,7 +25,7 @@ export function Agents(): JSX.Element {
         is a typed function that calls your API with the session of the user. The agent has the
         permissions of that user and no others.{' '}
         <Docs to='/ai/durable-chat/'>Chat</Docs>, approvals, views and{' '}
-        <Docs to='/ai/mcp/#register-mcp-tools'>MCP</Docs> come with the framework.
+        <Docs to='/ai/mcp/'>MCP</Docs> come with the framework.
       </ChapterHead>
       <Chat />
       <CodeFacts path='ai/assistant.ts' sample='tool.ts' facts={TOOL_FACTS} />
@@ -76,7 +77,7 @@ function Chat(): JSX.Element {
           <div class='call'>
             <p class='call__top'>
               <ToolIcon />
-              <code>invite_member</code>
+              <code class={pieceClass('function')}>invite_member</code>
               <span class='badge' data-tone='waiting'>{badge}</span>
             </p>
             <dl class='mono'>

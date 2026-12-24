@@ -25,11 +25,12 @@ function piecesOf(word: string, isProgram: boolean): CodePiece[] {
 /** The runs of a long word. A code of a theme breaks after a dot, and an address before a `{`. */
 function runsOf(word: string, isProgram: boolean): CommandRun[] {
   if (word.length <= KEPT_WIDTH) return [{ kept: true, pieces: piecesOf(word, isProgram) }];
-  const parts = word.split(/^ns\d_/.test(word) ? /(?<=\.)/ : /(?=\{)/);
-  const [[, syntax]] = piecesOf(word, isProgram);
+  const pieces = piecesOf(word, isProgram);
+  const [value, syntax] = pieces.pop()!;
+  const parts = value.split(/^ns\d_/.test(value) ? /(?<=\.)/ : /(?=\{)/);
   return parts.map((part, index) => ({
     kept: index > 0 || parts.length > 1 && part.length <= KEPT_WIDTH,
-    pieces: [[part, syntax]],
+    pieces: index > 0 ? [[part, syntax]] : [...pieces, [part, syntax]],
     goesOn: index > 0,
   }));
 }
@@ -48,7 +49,7 @@ export function readCommand(command: string): CommandRun[] {
         pieces: [...piecesOf(word, false), [' '], ...piecesOf(value, false)],
       });
       index++;
-    } else runs.push(...runsOf(word, index === 0));
+    } else runs.push(...runsOf(word, index === 0 && !OPTION.test(word)));
   }
   return runs;
 }

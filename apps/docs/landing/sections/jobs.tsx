@@ -8,6 +8,7 @@ import {
   Docs,
   Inline,
   PartHead,
+  Shell,
   Source,
   tabId,
   Tabs,
@@ -27,12 +28,11 @@ export function Jobs(): JSX.Element {
           </div>
           <ChapterHead title='Background jobs'>
             Send the emails, write the report, call the slow API: all of it runs outside the
-            request. A worker holds its job with a{' '}
+            request. A worker holds its job with a lease of 60 seconds and renews it while your code
+            runs. If the worker dies, the lease ends and another one{' '}
             <Docs to='/background-processing/workers/#delivery-and-idempotency'>
-              lease of 60 seconds
-            </Docs>{' '}
-            and renews it while your code runs. If the worker dies, the lease ends and another one
-            runs the job again.
+              runs the job again
+            </Docs>.
           </ChapterHead>
           <div class='fig timeline'>
             <svg role='img' aria-label='Timeline of a queue, two workers and an external API' />
@@ -51,7 +51,10 @@ export function Jobs(): JSX.Element {
       </div>
       <div class='wrap'>
         <CodeFacts path='workers/jobs/send-invitation.ts' sample='job.ts' facts={JOB_FACTS}>
-          <code>netscript plugin install workers</code> adds jobs to a project.
+          <code>
+            <Shell>netscript plugin install workers</Shell>
+          </code>{' '}
+          adds jobs to a project.
         </CodeFacts>
         <Commands />
         <Kinds />
@@ -66,7 +69,7 @@ function Commands(): JSX.Element {
     <>
       <PartHead id='commands' title='Commands'>
         The handler in Contracts can write its row and crash before it calls the job. A{' '}
-        <Docs to='/services-sdk/commands/#run-an-atomic-command'>command</Docs>{' '}
+        <Docs to='/services-sdk/commands/'>command</Docs>{' '}
         writes your row, a receipt, an audit record and an{' '}
         <Docs to='/services-sdk/command-relay/'>outbox message</Docs>{' '}
         in one PostgreSQL transaction. The message leaves after the commit. A second request with

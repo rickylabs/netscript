@@ -82,6 +82,8 @@ const COMMANDS = [
   'deno run -A jsr:@netscript/cli init my-app',
   'netscript ui:add button --diff',
   'netscript plugin ai mcp add office --service=office-mcp',
+  'netscript plugin ai mcp add office --service=office-mcp-of-the-second-region',
+  'netscript plugin install workers',
   'netscript deploy desktop package --renderer gpuix --all-targets',
   newAppCommand('ns2_studio-utility'),
   presetCommand('ns2_studio-cloud.primary-0f7a5a.corners-large.density-compact.shadows-none'),
@@ -92,6 +94,12 @@ const COMMANDS = [
   ...SOURCES.flatMap(({ command }) => command ?? []),
 ];
 
+/** One entry for each character without a space, so a piece can end somewhere else. */
+const coloursOf = (pieces: readonly (readonly [string, (Syntax | '')?, ...unknown[]])[]) =>
+  pieces.flatMap(([piece, syntax = '']) =>
+    [...piece].flatMap((char) => char === ' ' ? [] : syntax)
+  );
+
 Deno.test('a command has the colours of the documentation, and its copy is the command', () => {
   for (const command of COMMANDS) {
     const runs = readCommand(command);
@@ -99,17 +107,13 @@ Deno.test('a command has the colours of the documentation, and its copy is the c
       (goesOn || index === 0 ? '' : ' ') + pieces.map(([piece]) => piece).join('')
     ).join('');
     assertEquals(text, command);
-    // One entry for each character, so a piece can end somewhere else.
-    const colours = (pieces: readonly (readonly [string, (Syntax | '')?, ...unknown[]])[]) =>
-      pieces.flatMap(([piece, syntax = '']) =>
-        [...piece].flatMap((char) => char === ' ' ? [] : syntax)
-      );
     assertEquals(
-      colours(runs.flatMap(({ pieces }) => pieces)),
-      colours(highlight(command, 'bash')[0]),
+      coloursOf(runs.flatMap(({ pieces }) => pieces)),
+      coloursOf(highlight(command, 'bash')[0]),
       command,
     );
   }
+  assertEquals(readCommand('--from').flatMap(({ pieces }) => pieces), [['--from', 'tag']]);
 });
 
 const textOf = (code: string) => readCode(code).map(([text]) => text).join('');
@@ -136,6 +140,14 @@ Deno.test('a statement has the colours of SQL, and no character gets lost', () =
   assertEquals(syntaxOf(update, 'role'), 'property');
   assertEquals(syntaxOf(update, "'admin'"), 'string');
   assertEquals(syntaxOf('POST http://localhost/api/rpc 200', '200'), 'number');
+});
+
+Deno.test('names and words have the colour of the text', () => {
+  for (const text of ['send-invitation', 'approval-requested', 'publish on jobs, redis']) {
+    assertEquals(readCode(text), [[text]]);
+  }
+  assertEquals(readCode('defineJobHandler()')[0], ['defineJobHandler', 'function']);
+  assertEquals(readCode('true'), [['true', 'number']]);
 });
 
 Deno.test('a value has the colours of TypeScript in the documentation', () => {

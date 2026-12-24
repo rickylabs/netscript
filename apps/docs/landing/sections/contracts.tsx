@@ -14,7 +14,10 @@ export function Contracts(): JSX.Element {
           first: route,{' '}
           <Docs to='/reference/service/#contract-declared-authentication-and-authorization'>
             access rule
-          </Docs>, input, <Docs to='/services-sdk/sdk/#safe-error-narrowing'>errors</Docs>{' '}
+          </Docs>, input,{' '}
+          <Docs to='/services-sdk/how-to/handle-sdk-errors/#declare-errors-with-and-without-a-payload'>
+            errors
+          </Docs>{' '}
           and output. Routing, validation and error handling are abstracted away, and you only see
           your implementation code. It's ideal for a business that writes the specs before it ships
           the product.

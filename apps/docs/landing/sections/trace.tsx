@@ -28,8 +28,7 @@ export function Trace(): JSX.Element {
     <section class='band inked' id='trace'>
       <div class='sec wrap'>
         <ChapterHead title='Traces'>
-          <Docs to='/observability/telemetry/#what-is-traced-automatically'>OpenTelemetry</Docs>
-          {' '}
+          <Docs to='/observability/telemetry/#what-you-get-out-of-the-box'>OpenTelemetry</Docs>{' '}
           is wired everywhere: services, database, queues, jobs and subprocesses. This is{' '}
           <Docs to='/observability/telemetry/#one-trace-across-processes'>
             one request across 4 processes

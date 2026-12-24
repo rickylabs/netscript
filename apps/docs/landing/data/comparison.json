@@ -1125,7 +1125,7 @@
       "question": "Is there a sign-in with sessions and outside providers?",
       "level": "first-party",
       "answer": "One plugin with Better Auth, WorkOS or 14 presets for OAuth and OpenID Connect. Each gives the same principal to your services, streams, pages and AI tools.",
-      "page": "/identity-access/auth/#provider-presets-and-custom-providers",
+      "page": "/identity-access/auth/#the-three-backends",
       "rivals": [
         {
           "level": "first-party",
@@ -1388,7 +1388,7 @@
       "question": "Can a tool wait for a person, also over a restart, and run with the rights of the user?",
       "level": "first-party",
       "answer": "A tool can wait for an answer, and a saga keeps the open call over a restart. The call runs with the rights of the user who asked.",
-      "page": "/ai/how-to/build-generative-ui/#step-6-enforce-server-held-grants-capability-ledgers-and-atomic-approval-intents",
+      "page": "/ai/durable-chat/",
       "rivals": [
         {
           "level": "part",

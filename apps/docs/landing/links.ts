@@ -15,8 +15,11 @@ const pages = new Map<string, ReadonlySet<string> | undefined>([
 
 /** The address of a page or a section of the documentation, such as `/reference/sdk/#sub-path-exports`. */
 export function pageUrl(path: string): string {
+  if (!path.startsWith('/') || path.endsWith('#')) {
+    throw new Error(`"${path}" is no address of the documentation.`);
+  }
   const { pathname: page, hash } = new URL(path, 'https://docs');
-  const section = hash.slice(1);
+  const section = decodeURIComponent(hash.slice(1));
   if (!pages.has(page)) throw new Error(`The landing page links to ${page}, which does not exist.`);
   const sections = pages.get(page);
   if (section && sections && !sections.has(section)) {
