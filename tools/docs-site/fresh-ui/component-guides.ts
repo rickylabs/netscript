@@ -44,8 +44,9 @@ with POST. Links to another origin, downloads, files and links with <code>target
 <h2 id="fresh-data">Fresh data</h2>
 <p>The preview loads the page behind the link, and the click opens that page.
 <code>Cache-Control: max-age</code> says how long a loaded page counts as fresh, up to five minutes.
-A page without it counts as fresh while its preview is open and for ten seconds after. It ends
-earlier when the reader opens another page, sends a form, or an island makes a request.</p>
+A page without it counts as fresh while its preview is open and for ten seconds after. With
+<code>no-cache</code> or <code>no-store</code>, the ten seconds fall away. Another page, a form or a
+request of an island ends the time earlier.</p>
 <h2 id="what-a-reader-gets">What a reader gets</h2>
 <div class="ns-api-table-wrap" tabindex="0" role="region" aria-label="What a reader gets"><table class="ns-api-table" data-variant="object"><thead><tr><th scope="col">With</th><th scope="col">On a marked link</th></tr></thead><tbody>
 <tr><td class="ns-api-table__identity">Mouse or trackpad</td><td class="ns-api-table__desc">The preview opens when the pointer rests on the link for 0.1 seconds.</td></tr>

@@ -28,28 +28,42 @@ const PAGES: Readonly<Record<string, string>> = {
     <h2 id="cards">Cards</h2><ul><li><div>SO-1</div><div>Open</div></li></ul>
     <h2 id="escaped">Written by a customer</h2>
     <p>&lt;img src=x onerror="document.title='broken'"&gt; is a text.</p>
+    <h2 id="japanese">Japanese</h2>
+    <p>${'注文は支払いが届くまで開いています'.repeat(12)}。${
+    '支払いが届くと完了です'.repeat(12)
+  }。</p>
+    <h2 id="address">Address</h2><p>https://example.com/${'orders'.repeat(120)}</p>
     <h2 id="empty">order</h2>`,
   refunds: `<h1>Refunds</h1><p>Two people agree above 500 francs.</p>
     <h2 id="limits">Limits</h2><p>A member of the team refunds up to 500 francs alone.</p>`,
   'sign-in': '<h1>Sign in</h1><p>With your e-mail address.</p>',
   nothing: '<p>A page without a heading.</p>',
+  moved: '<h1>Moved</h1><p>The address has a slash now.</p>',
+  styled: `<h1>Styled</h1><p>With a style of its own.</p>
+    <link rel="stylesheet" href="/linked/page.css?key=@key">
+    <link rel="stylesheet" href="http://localhost:1/other.css">`,
+  data: '<h1>Data</h1><p>A file for a program.</p>',
 };
 
 function page(name: string, key: string): string {
-  const main = PAGES[name].replace('@', String(saves.get(key) ?? 0));
-  return `<!doctype html><html lang="en"><head><title>${name} · Handbook</title></head>
+  const main = PAGES[name].replace('@key', key).replace('@', String(saves.get(key) ?? 0));
+  // The style of a theme that is not picked has no address.
+  return `<!doctype html><html lang="en"><head><title>${name} · Handbook</title>
+    <link rel="stylesheet" href=""></head>
     <body><nav aria-label="Breadcrumb"><ol><li><a href="/linked/refunds">Handbook</a></li>
     <li><span aria-current="page">${name}</span></li></ol></nav><main>${main}</main></body></html>`;
 }
 
 /** Answers `/linked/`. The key in the address keeps the tests apart. */
-export function linkedPage(request: Request): Response | undefined {
+export async function linkedPage(request: Request): Promise<Response | undefined> {
   const { pathname, searchParams } = new URL(request.url);
   if (!pathname.startsWith('/linked/')) return undefined;
-  const name = pathname.slice('/linked/'.length);
+  const path = pathname.slice('/linked/'.length);
+  const name = path.replace(/(?:\/|\.html)$/, '');
   const key = searchParams.get('key') ?? '';
   if (name === 'reads') return Response.json(reads.get(key) ?? []);
-  if (name === 'save') {
+  // An island can also save to the address of a page.
+  if (name === 'save' || request.method === 'POST') {
     saves.set(key, (saves.get(key) ?? 0) + 1);
     return new Response(null, { status: 204 });
   }
@@ -64,13 +78,29 @@ export function linkedPage(request: Request): Response | undefined {
       headers: { location: `/linked/sign-in?key=${key}` },
     });
   }
-  const cache = searchParams.get('cache');
-  const headers = {
-    'content-type': 'text/html; charset=utf-8',
-    ...(cache ? { 'cache-control': cache } : {}),
-  };
-  if (!Object.hasOwn(PAGES, name)) {
-    return new Response(page('nothing', key), { status: 404, headers });
+  if (name === 'page.css') {
+    // The server is busy the first time.
+    const isFirst = reads.get(key)!.filter((read) => read.page === name).length === 1;
+    const headers = { 'content-type': 'text/css', 'cache-control': 'no-cache' };
+    return new Response('h1 { color: teal; }', isFirst ? { status: 503 } : { headers });
   }
-  return new Response(page(name, key), { headers });
+  if (path === 'moved') return Response.redirect(request.url.replace('moved', 'moved/'), 302);
+  if (name === 'away') {
+    return new Response(null, {
+      status: 302,
+      headers: { location: searchParams.get('to') ?? '/' },
+    });
+  }
+  const headers = new Headers({
+    'content-type': name === 'data' ? 'application/json' : 'text/html; charset=utf-8',
+  });
+  const [cache, age, wait] = ['cache', 'age', 'wait'].map((field) => searchParams.get(field));
+  if (cache) headers.set('cache-control', cache);
+  if (age) headers.set('age', age);
+  // The page is as it was when the request arrived.
+  const body = Object.hasOwn(PAGES, name) ? page(name, key) : undefined;
+  if (wait) await new Promise((resolve) => setTimeout(resolve, Number(wait)));
+  return body
+    ? new Response(body, { headers })
+    : new Response(page('nothing', key), { status: 404, headers });
 }

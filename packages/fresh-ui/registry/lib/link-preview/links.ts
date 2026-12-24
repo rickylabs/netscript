@@ -7,9 +7,9 @@ const TEXT = 'p, li, dd, dt, td, blockquote, figcaption';
 const NO_TEXT = 'nav, header, footer, menu, form, [role=menu], [role=toolbar]';
 /** Everything outside of an open dialog is out of reach, and the preview would be there. */
 const LAYER = 'dialog, [popover]';
-/** An address that ends a session or takes something away, as a part of the path or as a query. */
+/** An address that ends a session or takes something away. The word starts a part or a value. */
 const ACTION =
-  /(?:^|[/?&=])(?:(?:sign|log)[-_]?(?:out|off)|unsubscribe|delete|remove)(?=$|[/?&=])/i;
+  /(?:^|[/?&=])(?:(?:sign|log)[-_]?(?:out|off)|unsubscribe|delete|remove)(?![a-z0-9])/i;
 /** A file is not a page. */
 const FILE = /\.(?!html?$)[a-z][a-z0-9]*$/i;
 
@@ -33,7 +33,7 @@ export function hasPreviewNear(target: EventTarget | null): boolean {
 }
 
 /** The address without its hash. Two links to one page load it once. */
-export function addressOf({ href }: HTMLAnchorElement): string {
+export function addressOf({ href }: { readonly href: string }): string {
   return href.split('#')[0];
 }
 
@@ -48,9 +48,10 @@ function isMarked(link: HTMLAnchorElement): boolean {
 }
 
 function isSafe(link: HTMLAnchorElement): boolean {
-  const { origin, pathname, search, rel, target } = link;
-  return origin === location.origin && addressOf(link) !== location.href.split('#')[0] &&
-    (!target || target === '_self') && !link.hasAttribute('download') &&
+  const { href, pathname, search, rel } = link;
+  const target = link.target || document.querySelector<HTMLBaseElement>('base[target]')?.target;
+  return href.startsWith(`${location.origin}/`) && addressOf(link) !== addressOf(location) &&
+    (!target || target.toLowerCase() === '_self') && !link.hasAttribute('download') &&
     !/\bnofollow\b/i.test(rel) && !leavesRouter(link) &&
     !ACTION.test(pathname + search) && !FILE.test(pathname);
 }

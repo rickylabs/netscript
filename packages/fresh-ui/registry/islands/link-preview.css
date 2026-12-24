@@ -96,6 +96,7 @@
   left: 0;
   box-sizing: border-box;
   padding: 24px var(--pad) 28px;
+  overflow-wrap: break-word;
   opacity: 0;
   transform: translateY(6px);
   transition:
@@ -199,6 +200,13 @@
 
 .ns-link-preview__name {
   white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ns-link-preview__live circle,
+  .ns-link-preview__in {
+    transition: none;
+  }
 }
 
 @media (max-width: 599px) {

@@ -20,6 +20,21 @@ const HEAD_START_MS = 30;
 /** The clock of the server can be wrong by this much. */
 const CLOCK_MS = 60_000;
 
+/** The addresses that this file has asked for, until the browser reports the request. */
+const own = new Set<string>();
+
+/**
+ * Whether the preview made this request. Each one counts once, because an island can save something
+ * to the address of a page.
+ */
+export const isOwnRequest = (address: string): boolean => own.delete(address);
+
+/** Ask for something that a click needs. A redirect to another origin is an error. */
+export function fetchAhead(address: string, init?: RequestInit): Promise<Response> {
+  own.add(address);
+  return fetch(address, { ...init, mode: 'same-origin' });
+}
+
 /**
  * True when a script can read the page that the browser keeps for a click. Browsers that also
  * render pages ahead can do that. Safari follows the same rules, but its page is gone for the
@@ -32,9 +47,13 @@ const sharesPrefetch = () =>
 export function ask(link: HTMLAnchorElement, held: AbortSignal): Asked {
   const ahead: Ahead = { signal: held };
   link.dispatchEvent(new CustomEvent('intent.prefetch.request', { bubbles: true, detail: ahead }));
-  if (ahead.response) return { response: ahead.response };
+  if (ahead.response) {
+    // A router can add something to the address.
+    void ahead.response.then(({ url }) => own.add(url), () => {});
+    return { response: ahead.response };
+  }
   const address = addressOf(link);
-  if (!sharesPrefetch()) return { response: fetch(address) };
+  if (!sharesPrefetch()) return { response: fetchAhead(address) };
 
   const hrefs = new Set<string>();
   const include = ({ href }: HTMLAnchorElement) => {
@@ -52,15 +71,18 @@ export function ask(link: HTMLAnchorElement, held: AbortSignal): Asked {
   return { response: readCopy(address), include };
 }
 
-/** The browser keeps its answer for the click. The preview reads the copy in the cache. */
+/**
+ * The browser keeps its answer for the click. The preview reads the copy in the cache. With
+ * `no-store` there is none, so the preview asks for its own, and the click still has its answer.
+ */
 async function readCopy(address: string): Promise<Response> {
   // It sees the rule only when the scripts that run now are done.
   await after(0);
   await after(HEAD_START_MS);
-  const response = await fetch(address, { cache: 'force-cache' });
+  const response = await fetchAhead(address, { cache: 'force-cache' });
   const age = Date.now() - Date.parse(response.headers.get('date') ?? '');
   // The browser was slower than usual, and this copy is from an earlier visit.
-  return age > CLOCK_MS + (maxAge(response) ?? 0) ? await fetch(address) : response;
+  return age > CLOCK_MS ? await fetchAhead(address) : response;
 }
 
 /** How long an answer says that it is fresh, in milliseconds. With 0 it may not be kept. */

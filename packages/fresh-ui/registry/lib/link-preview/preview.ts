@@ -78,22 +78,37 @@ export interface Previews {
 
 /** Start to show the previews. The pointer or the focus can be on a link already. */
 export function startPreviews(options: PreviewOptions = {}): Previews {
-  // A nested layout can have its own reader. A word never gets two previews.
-  running?.stop();
-  const listening = new AbortController();
-  const preview = new LinkPreview(options, listening.signal);
-  running = {
-    close: () => preview.close(),
+  const start = { options };
+  starts.push(start);
+  followLatest();
+  return {
+    close: () => running?.start === start && running.preview.close(),
     stop: () => {
-      listening.abort();
-      preview.remove();
+      starts = starts.filter((other) => other !== start);
+      followLatest();
     },
   };
-  return running;
 }
 
-/** The previews of this document. The latest start takes over. */
-let running: Previews | undefined;
+interface Start {
+  readonly options: PreviewOptions;
+}
+
+/** A nested layout can have its own reader. The latest one counts until it stops. */
+let starts: Start[] = [];
+/** A word never gets two previews, so only one start runs. */
+let running: { start: Start; preview: LinkPreview; listening: AbortController } | undefined;
+
+function followLatest(): void {
+  const start = starts.at(-1);
+  if (start === running?.start) return;
+  running?.listening.abort();
+  running?.preview.remove();
+  running = undefined;
+  if (!start) return forgetAll();
+  const listening = new AbortController();
+  running = { start, listening, preview: new LinkPreview(start.options, listening.signal) };
+}
 
 /** Between the edges of the main part, and under a header that stays at the top. */
 function mainArea(text: Element): Area {
@@ -261,7 +276,6 @@ class LinkPreview {
 
   remove(): void {
     this.close();
-    forgetAll();
     this.#root.remove();
   }
 
@@ -356,6 +370,7 @@ class LinkPreview {
     this.#linkTop = rows[0].top + scrollY;
     this.#lines = linesOf(paragraph);
     this.#root.hidden = false;
+    this.#toCorner();
     copyLink(link, this.#box);
     this.#options.dress?.(this.#root, link);
     this.#radius = parseFloat(getComputedStyle(this.#box).borderTopLeftRadius) || 0;
@@ -376,6 +391,14 @@ class LinkPreview {
     if (!late) return this.hide();
     this.#open(this.#fill(late, page.took));
     this.#run();
+  }
+
+  /** All places count from the corner of the page. A body with a margin can start elsewhere. */
+  #toCorner(): void {
+    this.#root.style.translate = '';
+    const { left, top } = this.#root.getBoundingClientRect();
+    const [x, y] = [left + scrollX, top + scrollY].map((part) => -Math.round(part));
+    if (x || y) this.#root.style.translate = `${x}px ${y}px`;
   }
 
   /** Put the section into the box. It has its size, and nobody sees it yet. */
@@ -714,7 +737,8 @@ class LinkPreview {
 /** A click in the preview does what a click on its link does. */
 function copyLink(link: HTMLAnchorElement, box: HTMLAnchorElement): void {
   box.href = link.href;
-  for (const name of ['rel', 'f-client-nav', 'f-partial', 'f-no-scroll']) {
+  box.rel = link.rel;
+  for (const name of ['f-client-nav', 'f-partial', 'f-no-scroll']) {
     const value = link.closest(`[${name}]`)?.getAttribute(name);
     if (value === null || value === undefined) box.removeAttribute(name);
     else box.setAttribute(name, value);

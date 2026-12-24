@@ -49,9 +49,8 @@ export const readSection: ReadSection = (page, link) => {
 function firstBlock(heading: Element, page: Document): Element | undefined {
   const parts = [...page.querySelectorAll(`${HEADING}, p, ul, ol, pre`)];
   const next = parts.slice(parts.indexOf(heading) + 1).find((part) =>
-    part.matches(HEADING) ||
     !part.closest(AROUND) && plain(part) !== '' &&
-      !(part.matches('ul, ol') && part.querySelector(RICH))
+    !(part.matches('ul, ol') && part.querySelector(RICH))
   );
   return next?.matches(HEADING) ? undefined : next;
 }
@@ -116,13 +115,14 @@ export function piecesOf(sentences: Element | undefined): TextPiece[] {
 export function firstSentences(pieces: readonly TextPiece[]): TextPiece[] | undefined {
   const full = pieces.map(({ text }) => text).join('');
   if (!full.trim()) return undefined;
-  const ends = [...full.matchAll(/(?<!\b(?:e\.g|i\.e|vs))[.!?:](?=\s|$)/gi)].map(({ index }) =>
-    index + 1
-  );
+  const ends = [...full.matchAll(/(?<!\b(?:e\.g|i\.e|vs))[.!?:](?=\s|$)|[。！？]/gi)]
+    .map(({ index }) => index + 1);
   const fits = ends.filter((end) => end <= TEXT_LENGTH);
   const end = fits.findLast((at) => full[at - 1] !== ':') ?? fits.at(-1) ?? ends[0] ?? full.length;
   if (end > SENTENCE_LENGTH) {
-    return [...upTo(full.lastIndexOf(' ', SENTENCE_LENGTH), pieces), { text: '…' }];
+    // Not every language has spaces.
+    const space = full.lastIndexOf(' ', SENTENCE_LENGTH);
+    return [...upTo(space > 0 ? space : SENTENCE_LENGTH, pieces), { text: '…' }];
   }
   const kept = upTo(end, pieces);
   // A sentence that announced a list ends here.

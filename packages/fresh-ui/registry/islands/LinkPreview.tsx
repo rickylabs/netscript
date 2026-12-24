@@ -1,4 +1,4 @@
-import { useEffect } from 'preact/hooks';
+import { useEffect, useRef } from 'preact/hooks';
 import { onFirstContact } from '../lib/link-preview/contact.ts';
 import type { Previews } from '../lib/link-preview/preview.ts';
 import type { ReadSection } from '../lib/link-preview/read.ts';
@@ -17,6 +17,9 @@ export interface LinkPreviewProps {
  * enough for all pages of a layout.
  */
 export default function LinkPreview({ read }: LinkPreviewProps): null {
+  // A reader that is written in place is another function each time its island renders.
+  const reader = useRef(read);
+  reader.current = read;
   useEffect(() => {
     let previews: Previews | undefined;
     let isOver = false;
@@ -25,7 +28,13 @@ export default function LinkPreview({ read }: LinkPreviewProps): null {
       stopWaiting = onFirstContact(async () => {
         try {
           const { startPreviews } = await import('../lib/link-preview/preview.ts');
-          if (!isOver) previews = startPreviews({ read });
+          if (!isOver) {
+            previews = startPreviews({
+              get read() {
+                return reader.current;
+              },
+            });
+          }
         } catch {
           // Without the previews the links still work. The next contact tries again.
           if (!isOver) wait();
@@ -38,6 +47,6 @@ export default function LinkPreview({ read }: LinkPreviewProps): null {
       stopWaiting();
       previews?.stop();
     };
-  }, [read]);
+  }, []);
   return null;
 }

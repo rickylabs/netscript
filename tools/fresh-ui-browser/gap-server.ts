@@ -74,7 +74,7 @@ const server = Deno.serve({
     );
   }
   // The browser asks for some of these itself, and then the header with the style is missing.
-  const linked = linkedPage(request);
+  const linked = await linkedPage(request);
   if (linked) return linked;
   const styleId = request.headers.get(SOURCE_STYLE_HEADER) ?? '';
   const style = styles.get(styleId);

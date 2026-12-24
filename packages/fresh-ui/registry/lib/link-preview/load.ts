@@ -1,5 +1,5 @@
 /** Keeps the pages behind the links for as long as they count as fresh. */
-import { after, ask, type Asked, maxAge } from './ask.ts';
+import { after, ask, type Asked, fetchAhead, isOwnRequest, maxAge } from './ask.ts';
 import { addressOf } from './links.ts';
 
 export interface LoadedPage {
@@ -17,6 +17,7 @@ interface Entry {
   /** How long the page stays when no preview shows it. With `max-age` it has its own end. */
   rest?: number;
   leaving?: ReturnType<typeof setTimeout>;
+  end?: ReturnType<typeof setTimeout>;
 }
 
 /** After this time nobody waits for the preview any more. */
@@ -29,8 +30,6 @@ const LONGEST_MS = 300_000;
 const entries = new Map<string, Entry>();
 /** The styles that are here already. The pages of an app share most of them. */
 const sheets = new Set<string>();
-/** What this file has asked for. Every other request of the page can be a write. */
-const requests = new Set<string>();
 
 /** The page of a link, when it is here already. */
 export function pageOf(link: HTMLAnchorElement): LoadedPage | undefined {
@@ -48,18 +47,24 @@ export function load(link: HTMLAnchorElement): Promise<LoadedPage | undefined> {
   const held = new AbortController();
   const drop = () => {
     held.abort();
+    clearTimeout(entry.leaving);
+    clearTimeout(entry.end);
     if (entries.get(address) === entry) entries.delete(address);
   };
   const start = performance.now();
   const asked = ask(link, held.signal);
   const answer = asked.response.then(async (response) => {
-    requests.add(response.url);
-    const page = await pageIn(response, address);
+    const loaded = { page: await pageIn(response, address), took: performance.now() - start };
+    // Something changed while the page was on its way. The preview shows it, and a click asks again.
+    if (held.signal.aborted) return loaded;
     const age = maxAge(response);
-    if (age === undefined) entry.rest = REST_MS;
-    if (age === 0) entry.rest = 0;
-    setTimeout(drop, Math.min(age || LONGEST_MS, LONGEST_MS));
-    return entry.page = { page, took: performance.now() - start };
+    if (!age) {
+      entry.rest = age ?? REST_MS;
+      // The preview that waits for the page ends this. Nobody waits for one that comes too late.
+      entry.leaving = setTimeout(drop, entry.rest);
+    }
+    entry.end = setTimeout(drop, Math.min(age || LONGEST_MS, LONGEST_MS));
+    return entry.page = loaded;
   }).catch(() => {
     drop();
     return undefined;
@@ -78,8 +83,7 @@ export function release(...shown: (HTMLAnchorElement | undefined)[]): void {
     if (inUse.includes(address)) {
       clearTimeout(entry.leaving);
       entry.leaving = undefined;
-    } else if (entry.rest === 0) entry.drop();
-    else entry.leaving ??= setTimeout(entry.drop, entry.rest);
+    } else entry.leaving ??= setTimeout(entry.drop, entry.rest);
   }
 }
 
@@ -94,14 +98,13 @@ export function forgetAll(): void {
  */
 export function forgetAfterRequests(signal: AbortSignal): void {
   const observer = new PerformanceObserver((list) => {
-    const isOther = list.getEntriesByType('resource').some((entry) =>
+    const others = list.getEntriesByType('resource').filter((entry) =>
       /^(?:fetch|xmlhttprequest)$/.test((entry as PerformanceResourceTiming).initiatorType) &&
-      !requests.has(entry.name.split('#')[0])
+      !isOwnRequest(addressOf({ href: entry.name }))
     );
-    if (!isOther) return;
-    for (const { page, rest, drop } of entries.values()) {
-      if (page && rest !== undefined) drop();
-    }
+    if (others.length === 0) return;
+    // The answer to a request that still runs can be from before the save.
+    for (const { page, rest, drop } of entries.values()) if (!page || rest !== undefined) drop();
   });
   observer.observe({ type: 'resource' });
   signal.addEventListener('abort', () => observer.disconnect());
@@ -119,9 +122,10 @@ async function pageIn(response: Response, address: string): Promise<Document> {
 }
 
 function isSamePath(one: string, other: string): boolean {
-  const [a, b] = [one, other].map((address) =>
-    new URL(address).pathname.replace(/(?:\/index\.html|\/|\.html)$/, '')
-  );
+  const [a, b] = [one, other].map((address) => {
+    const { origin, pathname } = new URL(address);
+    return origin + pathname.replace(/(?:\/index\.html|\/|\.html)$/, '');
+  });
   return a === b;
 }
 
@@ -131,11 +135,12 @@ function warmStyles(page: Document, address: string): void {
     for (const { href } of document.styleSheets) if (href) sheets.add(href);
   }
   for (const sheet of page.querySelectorAll('link[rel=stylesheet]')) {
-    const file = new URL(sheet.getAttribute('href') ?? '', address);
+    const href = sheet.getAttribute('href');
+    if (!href) continue;
+    const file = new URL(href, address);
     if (file.origin !== location.origin || sheets.has(file.href)) continue;
     sheets.add(file.href);
-    requests.add(file.href);
     const askAgain = () => sheets.delete(file.href);
-    void fetch(file, { priority: 'low' }).then(({ ok }) => ok || askAgain(), askAgain);
+    void fetchAhead(file.href, { priority: 'low' }).then(({ ok }) => ok || askAgain(), askAgain);
   }
 }
