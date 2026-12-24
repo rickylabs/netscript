@@ -1,9 +1,10 @@
 /** The page of the theme builder: its first choices, the history, light and dark, links and sizes. */
-import { expect, type Page, type Response } from '@playwright/test';
+import { expect, type Locator, type Page, type Response } from '@playwright/test';
 import { gzipSync } from 'node:zlib';
 import {
   app,
   button,
+  choices,
   chooseTheme,
   codeOf,
   expectCode,
@@ -14,6 +15,7 @@ import {
   openCode,
   openGroup,
   openRow,
+  openWall,
   pick,
   root,
   row,
@@ -22,6 +24,7 @@ import {
   wall,
   writeColor,
 } from './builder-controls.ts';
+import { GROUPS } from '../../docs-site/fresh-ui/create/groups.ts';
 import { ROWS } from '../../docs-site/fresh-ui/create/list/rows.ts';
 import { type BuilderPayload, PAYLOAD_BUDGETS } from '../../docs-site/fresh-ui/payload-budgets.ts';
 import { expectAccessible } from './documentation-checks.ts';
@@ -621,25 +624,43 @@ test(
   },
 );
 
-test('controls have names, and targets have the size for a finger', async ({ page }) => {
-  await openBuilder(page);
-  await openRow(page, 'primary');
-  const controls = await page.locator('body').evaluate((body) =>
-    [...body.querySelectorAll<HTMLElement>(
-      'button, summary, header a, label:has(> input[type=radio])',
-    )].filter((node) =>
-      node.checkVisibility({ visibilityProperty: true }) && !node.matches('.skip')
-    )
-      .map((node) => {
-        const { width, height } = node.getBoundingClientRect();
-        const name = node.getAttribute('aria-label') ?? node.title ??
-          node.querySelector('input')?.getAttribute('aria-label') ?? node.textContent!.trim();
-        return { name: name || node.textContent!.trim(), width, height };
-      })
-  );
-  expect(controls.filter(({ name }) => !name)).toEqual([]);
-  const least = isPhone(page) ? 40 : 24;
-  expect(controls.filter(({ width, height }) => Math.min(width, height) < least)).toEqual([]);
+test.describe('with a finger', () => {
+  test.use({ hasTouch: true, isMobile: true });
+
+  test('controls have names, and targets have the size for a finger', async ({ page }) => {
+    await openBuilder(page);
+    /** The controls that have no name, or that a finger misses. The samples are only pictures. */
+    const faults = (part: Locator) =>
+      part.evaluate((element) =>
+        [...element.querySelectorAll<HTMLElement>(
+          'button, summary, header a, label:has(> input[type=radio])',
+        )].filter((node) =>
+          node.checkVisibility({ visibilityProperty: true }) && !node.closest('.skip, [inert]')
+        ).map((node) => {
+          const box = node.getBoundingClientRect();
+          // A small word takes presses around it too.
+          const around = getComputedStyle(node, '::after');
+          const size = (kind: 'width' | 'height') =>
+            Math.max(box[kind], around.position === 'absolute' ? parseFloat(around[kind]) || 0 : 0);
+          const [width, height] = [size('width'), size('height')];
+          const name = node.getAttribute('aria-label') || node.title ||
+            node.querySelector('input')?.getAttribute('aria-label') || node.textContent!.trim();
+          return { name, width, height };
+        }).filter(({ name, width, height }) => !name || Math.min(width, height) < 43.9)
+      );
+    const body = page.locator('body');
+    expect(await faults(body)).toEqual([]);
+    for (const { id } of GROUPS) {
+      await openGroup(page, id);
+      expect(await faults(body), id).toEqual([]);
+    }
+    await openRow(page, 'primary');
+    expect(await faults(body), 'an open row').toEqual([]);
+    await openRow(page, 'buttons');
+    expect(await faults(choices(page)), 'the window in the app').toEqual([]);
+    await openWall(page);
+    expect(await faults(wall(page)), 'the wall').toEqual([]);
+  });
 });
 
 test('no part of the page has a fault that axe can find', async ({ page }) => {
