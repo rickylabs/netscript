@@ -1,18 +1,20 @@
-/** Screen 4: Inbound invoice payments and outbound approved-expense payouts ledger. */
-import { Alert, Badge, Button, Card, EmptyState, PageHeader } from '@app/components/ui/mod.ts';
+/** Payments: money that came in for invoices and money that went out for expenses. */
+import { Alert, Card, PageHeader, ResponsiveTable, StatsGrid } from '@app/components/ui/mod.ts';
 import { hasPermission } from '@app/lib/account.ts';
-import { explain, read, redirect, refuseForeign } from '@app/lib/calls.ts';
+import { explain, fieldErrors, read, redirect, refuseForeign } from '@app/lib/calls.ts';
 import { financeClient } from '@app/lib/finance.ts';
-import { localeOf, shortTimeText } from '@app/lib/format.ts';
+import { dateText, localeOf } from '@app/lib/format.ts';
 import { textOf } from '@app/lib/forms.ts';
 import {
   formatMoney,
-  parseDecimalInputToCents,
   statusLabel,
+  type TypedPayment,
+  typedPayment,
 } from '@app/lib/money-format.ts';
 import { appRoutes } from '@app/router.ts';
 import { definePage } from '@app/utils.ts';
 import {
+  type Account,
   type Expense,
   type Invoice,
   type Payment,
@@ -20,212 +22,356 @@ import {
   PaymentDirectionSchema,
   PaymentMethodSchema,
 } from '../../../../contracts/versions/v1/finance.contract.ts';
+import { PaymentFields, SelectField } from '../(_components)/finance-fields.tsx';
+import {
+  listAddress,
+  ListFind,
+  ListPages,
+  ListTabs,
+  pageOf,
+} from '../(_components)/finance-lists.tsx';
+import {
+  Amount,
+  Nothing,
+  NotLoaded,
+  Outcome,
+  outcomeOf,
+  withOutcome,
+} from '../(_components)/finance-parts.tsx';
 import { PermissionDenied } from '../(_components)/permission-denied.tsx';
+import { SidePanel } from '../(_components)/side-panel.tsx';
+import { TextField } from '../(_components)/text-field.tsx';
 
-interface PaymentsProps {
-  readonly permitted: boolean;
-  readonly canWrite: boolean;
-  readonly state: 'ready' | 'unavailable';
-  readonly payments: readonly Payment[];
-  readonly openInvoices: readonly Invoice[];
-  readonly approvedExpenses: readonly Expense[];
-  readonly direction?: PaymentDirection;
+const DAY = 86_400_000;
+
+/** A form that was refused. Its panel opens again with what was typed. */
+interface Refused {
   readonly error?: string;
+  readonly panel?: PaymentDirection;
+  /** The chosen invoice or expense. */
+  readonly record?: string;
+  readonly payment?: TypedPayment;
+}
+
+interface PaymentsProps extends Refused {
+  readonly account?: Account;
+  readonly payments?: readonly Payment[];
+  readonly invoices?: readonly Invoice[];
+  readonly expenses?: readonly Expense[];
+  readonly direction?: PaymentDirection;
+  readonly search?: string;
+  readonly done?: string;
+  readonly url: URL;
   readonly locale: string;
 }
 
-function PaymentsPage({
-  permitted,
-  canWrite,
-  state,
-  payments,
-  openInvoices,
-  approvedExpenses,
-  direction,
-  error,
-  locale,
-}: PaymentsProps) {
-  if (!permitted) return <PermissionDenied title='Payments' permission='payments.read' />;
+/** Money in, money out and the net cash flow of the last 30 days. */
+function Figures(
+  { payments, currency, locale }: {
+    readonly payments: readonly Payment[];
+    readonly currency: string;
+    readonly locale: string;
+  },
+) {
+  const since = Date.now() - 30 * DAY;
+  const recent = payments.filter((payment) =>
+    payment.currency === currency && Date.parse(payment.paidAt) >= since
+  );
+  const [received, paid] = (['inbound', 'outbound'] as const).map((direction) => {
+    const rows = recent.filter((payment) => payment.direction === direction);
+    return { count: rows.length, cents: rows.reduce((sum, row) => sum + row.amountCents, 0) };
+  });
+  const amount = (cents: number) => (
+    <Amount cents={cents} currency={currency} locale={locale} fit />
+  );
+  const detail = (count: number, name: string) =>
+    `${count} ${count === 1 ? name : `${name}s`} in 30 days`;
+  return (
+    <StatsGrid class='finance-figures' columns={3} joined>
+      <StatsGrid.Card
+        label='Money in'
+        value={amount(received.cents)}
+        detail={detail(received.count, 'payment')}
+      />
+      <StatsGrid.Card
+        label='Money out'
+        value={amount(paid.cents)}
+        detail={detail(paid.count, 'payout')}
+      />
+      <StatsGrid.Card
+        label='Net cash flow'
+        value={amount(received.cents - paid.cents)}
+        detail='Money in minus money out'
+      />
+    </StatsGrid>
+  );
+}
 
+function RecordPayment(
+  { invoices, panel, record, payment, error, locale }: PaymentsProps,
+) {
+  if (!invoices?.length) return null;
+  const refused = panel === 'inbound';
+  const typed = refused ? payment : undefined;
+  return (
+    <SidePanel
+      id='record-payment'
+      label='Record payment'
+      title='Record a payment'
+      text='Money that a customer paid on an issued invoice.'
+      submit='Record payment'
+      open={refused}
+    >
+      <form id='record-payment-form' method='post' class='finance-form' f-client-nav={false}>
+        {refused && (
+          <Alert variant='destructive' title='The payment was not recorded'>{error}</Alert>
+        )}
+        <input type='hidden' name='direction' value='inbound' />
+        <SelectField
+          name='invoiceId'
+          label='Invoice'
+          required
+          choose='Choose an invoice'
+          value={refused ? record : undefined}
+          options={invoices.map((invoice) => ({
+            value: String(invoice.id),
+            label: `${invoice.number}, ${invoice.customerName}, ${
+              formatMoney(invoice.balanceCents, invoice.currency, locale)
+            }`,
+          }))}
+        />
+        <TextField
+          name='amount'
+          label='Amount'
+          inputMode='decimal'
+          placeholder='Full open balance'
+          help='In the currency of the invoice. Leave it empty if the customer paid in full.'
+          value={typed?.amount}
+          error={typed?.mistakes.amount}
+        />
+        <PaymentFields day='Received on' placeholder='Bank statement reference' typed={typed} />
+      </form>
+    </SidePanel>
+  );
+}
+
+function PayExpense(
+  { expenses, panel, record, payment, error, locale }: PaymentsProps,
+) {
+  if (!expenses?.length) return null;
+  const refused = panel === 'outbound';
+  return (
+    <SidePanel
+      id='pay-expense'
+      label='Record payout'
+      title='Record a payout'
+      text='A payout covers the full amount of the expense.'
+      submit='Record payout'
+      variant='outline'
+      open={refused}
+    >
+      <form id='pay-expense-form' method='post' class='finance-form' f-client-nav={false}>
+        {refused && <Alert variant='destructive' title='The payout was not recorded'>{error}
+        </Alert>}
+        <input type='hidden' name='direction' value='outbound' />
+        <SelectField
+          name='expenseId'
+          id='expenseId'
+          label='Approved expense'
+          required
+          choose='Choose an expense'
+          value={refused ? record : undefined}
+          options={expenses.map((expense) => ({
+            value: String(expense.id),
+            label: `${expense.title}, ${
+              formatMoney(expense.amountCents, expense.currency, locale)
+            }`,
+          }))}
+        />
+        <PaymentFields
+          id='payout-'
+          day='Paid on'
+          placeholder='Bank transfer reference'
+          typed={refused ? payment : undefined}
+        />
+      </form>
+    </SidePanel>
+  );
+}
+
+/** The invoice or the expense that a payment belongs to, and who paid or was paid. */
+function Purpose({ payment }: { readonly payment: Payment }) {
+  const record = payment.direction === 'inbound'
+    ? {
+      text: payment.invoiceNumber ?? 'Invoice',
+      href: payment.invoiceId &&
+        appRoutes.invoice.href({ path: { invoice: String(payment.invoiceId) } }),
+    }
+    : {
+      text: payment.expenseTitle ?? 'Expense',
+      href: payment.expenseId &&
+        appRoutes.expense.href({ path: { expense: String(payment.expenseId) } }),
+    };
+  return (
+    <span class='finance-two' data-wrap='true'>
+      {record.href
+        ? <a class='finance-key' href={record.href}>{record.text}</a>
+        : <span class='finance-key'>{record.text}</span>}
+      <small>{payment.partyName}</small>
+      <small class='finance-narrow'>
+        {statusLabel(payment.method)}, <span class='finance-whole'>{payment.reference}</span>
+      </small>
+    </span>
+  );
+}
+
+/** The search of the list. The service only filters payments by direction. */
+function matches(payment: Payment, search: string): boolean {
+  const { reference, invoiceNumber, expenseTitle, partyName } = payment;
+  return [reference, invoiceNumber, expenseTitle, partyName]
+    .some((text) => text?.toLowerCase().includes(search.toLowerCase()));
+}
+
+function PaymentsPage(props: PaymentsProps) {
+  const { account, payments, direction, search, done, url, locale } = props;
+  if (!hasPermission(account, 'payments.read')) {
+    return <PermissionDenied title='Payments' permission='payments.read' account={account} />;
+  }
+  const address = appRoutes.payments.href();
+  const header = (
+    <PageHeader
+      class='finance-heading'
+      title='Payments'
+      actions={hasPermission(account, 'payments.write') && (
+        <>
+          <PayExpense {...props} />
+          <RecordPayment {...props} />
+        </>
+      )}
+    />
+  );
+  if (!payments) {
+    return (
+      <section class='finance-page'>
+        {header}
+        <NotLoaded title='The payments could not be loaded' />
+      </section>
+    );
+  }
+  if (payments.length === 0) {
+    return (
+      <section class='finance-page'>
+        {header}
+        <Card class='finance-section'>
+          <Nothing title='No payments yet'>Recorded payments appear here.</Nothing>
+        </Card>
+      </section>
+    );
+  }
+  const keep = { direction };
+  const found = search ? payments.filter((payment) => matches(payment, search)) : payments;
+  const list = pageOf(
+    direction ? found.filter((payment) => payment.direction === direction) : found,
+    url,
+  );
+  const count = (value: PaymentDirection) =>
+    found.filter((payment) => payment.direction === value).length;
   return (
     <section class='finance-page'>
-      <PageHeader
-        title='Payments'
-        description='Inbound invoice settlements and outbound payouts for approved expenses.'
-      />
-
-      {error && <Alert variant='destructive' title='Payment refused'>{error}</Alert>}
-
-      {canWrite && (openInvoices.length > 0 || approvedExpenses.length > 0) && (
-        <div class='finance-grid finance-grid--two'>
-          {openInvoices.length > 0 && (
-            <Card>
-              <Card.Header>
-                <Card.Title>Record inbound invoice payment</Card.Title>
-              </Card.Header>
-              <Card.Body>
-                <form method='post' class='finance-form' f-client-nav={false}>
-                  <input type='hidden' name='direction' value='inbound' />
-                  <div class='finance-field'>
-                    <label for='in-inv'>Issued invoice</label>
-                    <select id='in-inv' name='invoiceId' required>
-                      {openInvoices.map((inv) => (
-                        <option key={inv.id} value={String(inv.id)}>
-                          {inv.number} — {inv.customerName} (balance{' '}
-                          {formatMoney(inv.balanceCents, inv.currency, locale)})
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div class='finance-form-row'>
-                    <div class='finance-field'>
-                      <label for='in-amount'>Amount</label>
-                      <input
-                        id='in-amount'
-                        name='amount'
-                        type='text'
-                        inputMode='decimal'
-                        required
-                        placeholder='500.00'
-                      />
-                    </div>
-                    <div class='finance-field'>
-                      <label for='in-method'>Method</label>
-                      <select id='in-method' name='method' value='bank_transfer'>
-                        <option value='bank_transfer'>Bank transfer</option>
-                        <option value='wire'>Wire</option>
-                        <option value='card'>Card</option>
-                        <option value='check'>Check</option>
-                      </select>
-                    </div>
-                  </div>
-                  <div class='finance-field'>
-                    <label for='in-ref'>Reference</label>
-                    <input id='in-ref' name='reference' type='text' required placeholder='ACH-2026-01' />
-                  </div>
-                  <Button type='submit'>Record inbound payment</Button>
-                </form>
-              </Card.Body>
-            </Card>
-          )}
-
-          {approvedExpenses.length > 0 && (
-            <Card>
-              <Card.Header>
-                <Card.Title>Record outbound expense payout</Card.Title>
-              </Card.Header>
-              <Card.Body>
-                <form method='post' class='finance-form' f-client-nav={false}>
-                  <input type='hidden' name='direction' value='outbound' />
-                  <div class='finance-field'>
-                    <label for='out-exp'>Approved expense</label>
-                    <select id='out-exp' name='expenseId' required>
-                      {approvedExpenses.map((exp) => (
-                        <option key={exp.id} value={String(exp.id)}>
-                          {exp.title} — {formatMoney(exp.amountCents, exp.currency, locale)}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div class='finance-form-row'>
-                    <div class='finance-field'>
-                      <label for='out-amount'>Amount (must match expense)</label>
-                      <input
-                        id='out-amount'
-                        name='amount'
-                        type='text'
-                        inputMode='decimal'
-                        required
-                        placeholder='485.00'
-                      />
-                    </div>
-                    <div class='finance-field'>
-                      <label for='out-method'>Method</label>
-                      <select id='out-method' name='method' value='wire'>
-                        <option value='wire'>Wire</option>
-                        <option value='bank_transfer'>Bank transfer</option>
-                        <option value='check'>Check</option>
-                      </select>
-                    </div>
-                  </div>
-                  <div class='finance-field'>
-                    <label for='out-ref'>Reference</label>
-                    <input id='out-ref' name='reference' type='text' required placeholder='PAY-EXP-01' />
-                  </div>
-                  <Button type='submit'>Record payout</Button>
-                </form>
-              </Card.Body>
-            </Card>
-          )}
-        </div>
+      {header}
+      <Outcome done={done} />
+      {!search && (
+        <Figures
+          payments={payments}
+          currency={account?.reportingCurrency ?? 'USD'}
+          locale={locale}
+        />
       )}
-
-      <Card>
-        <Card.Header class='finance-card-head'>
-          <Card.Title>Payment ledger</Card.Title>
-          <form method='get' class='finance-inline-actions' f-client-nav={false}>
-            <select name='direction' aria-label='Filter direction' value={direction ?? ''}>
-              <option value=''>All directions</option>
-              <option value='inbound'>Inbound</option>
-              <option value='outbound'>Outbound</option>
-            </select>
-            <Button type='submit' size='sm' variant='outline'>Apply</Button>
-          </form>
-        </Card.Header>
-        <Card.Body>
-          {state !== 'ready'
-            ? <Alert variant='warning' title='Unavailable'>Payments could not be loaded.</Alert>
-            : payments.length === 0
-            ? <EmptyState heading='No payments yet'><p>Recorded payments appear here.</p></EmptyState>
-            : (
-              <div class='finance-table-wrap'>
-                <table class='finance-table'>
-                  <thead>
-                    <tr>
-                      <th>Paid at</th>
-                      <th>Direction</th>
-                      <th>Target</th>
-                      <th>Method</th>
-                      <th>Reference</th>
-                      <th>Amount</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {payments.map((p) => (
-                      <tr key={p.id}>
-                        <td class='finance-num'>{shortTimeText(p.paidAt, locale)}</td>
-                        <td>
-                          <Badge variant={p.direction === 'inbound' ? 'success' : 'info'}>
-                            {statusLabel(p.direction)}
-                          </Badge>
-                        </td>
-                        <td>
-                          {p.invoiceId && p.invoiceNumber
-                            ? (
-                              <a href={appRoutes.invoice.href({ path: { invoice: String(p.invoiceId) } })}>
-                                {p.invoiceNumber}
-                              </a>
-                            )
-                            : p.expenseId && p.expenseTitle
-                            ? (
-                              <a href={appRoutes.expense.href({ path: { expense: String(p.expenseId) } })}>
-                                {p.expenseTitle}
-                              </a>
-                            )
-                            : '—'}
-                        </td>
-                        <td>{statusLabel(p.method)}</td>
-                        <td class='finance-mono'>{p.reference}</td>
-                        <td class='finance-num'>
-                          {formatMoney(p.amountCents, p.currency, locale)}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-        </Card.Body>
+      <Card class='finance-section'>
+        <div class='finance-toolbar'>
+          <ListTabs
+            address={address}
+            name='direction'
+            label='Direction of the payments'
+            value={direction}
+            search={search}
+            tabs={[
+              { label: 'All', count: found.length },
+              { label: 'Money in', value: 'inbound', count: count('inbound') },
+              { label: 'Money out', value: 'outbound', count: count('outbound') },
+            ]}
+          />
+          <ListFind
+            address={address}
+            label='Name, record or reference'
+            search={search}
+            keep={keep}
+          />
+        </div>
+        <ResponsiveTable
+          caption='Payments'
+          captionHidden
+          rows={list.rows}
+          getRowKey={(payment) => payment.id}
+          emptyState={
+            <Nothing title='No matching payments'>
+              {search
+                ? 'Try another name, invoice, expense or reference, or clear the search.'
+                : 'Choose another direction.'}
+            </Nothing>
+          }
+          columns={[
+            {
+              key: 'purpose',
+              compact: 'start',
+              label: 'Invoice or expense',
+              priority: 'primary',
+              cell: (payment) => <Purpose payment={payment} />,
+            },
+            {
+              key: 'date',
+              compact: 'end',
+              label: 'Date',
+              cell: (payment) => (
+                <span class='finance-date'>{dateText(payment.paidAt, locale)}</span>
+              ),
+            },
+            {
+              key: 'method',
+              compact: 'hidden',
+              label: 'Method',
+              cell: (payment) => statusLabel(payment.method),
+            },
+            {
+              key: 'reference',
+              compact: 'hidden',
+              label: 'Reference',
+              cell: (payment) => <span class='finance-code'>{payment.reference}</span>,
+            },
+            {
+              key: 'amount',
+              compact: 'end',
+              label: 'Amount',
+              align: 'end',
+              cell: (payment) => (
+                <Amount
+                  cents={payment.direction === 'inbound'
+                    ? payment.amountCents
+                    : -payment.amountCents}
+                  currency={payment.currency}
+                  locale={locale}
+                  sign
+                  tone={payment.direction === 'inbound' ? 'success' : undefined}
+                />
+              ),
+            },
+          ]}
+        />
+        <ListPages
+          list={list}
+          name='payments'
+          href={(page) => listAddress(address, { direction, search, page })}
+        />
       </Card>
     </section>
   );
@@ -235,47 +381,39 @@ export const paymentsPage = definePage().withRoute(appRoutes.payments)
   .withMeta(() => ({ title: 'Payments | {{projectName}}' }))
   .withLayer('payments', PaymentsPage, {
     loader: async (ctx) => {
-      const account = ctx.state.account;
-      const locale = localeOf(ctx.req);
-      const canWrite = hasPermission(account, 'payments.write');
-      const error = (ctx.data as { error?: string } | undefined)?.error;
-      if (!hasPermission(account, 'payments.read')) {
-        return {
-          permitted: false,
-          canWrite,
-          state: 'ready' as const,
-          payments: [],
-          openInvoices: [],
-          approvedExpenses: [],
-          locale,
-        };
-      }
-      const parsedDir = PaymentDirectionSchema.safeParse(ctx.url.searchParams.get('direction'));
-      const direction = parsedDir.success ? parsedDir.data : undefined;
-      const { client, context } = financeClient(ctx.req);
-      const res = await read('payments', () => client.payments.list({ direction }, { context }));
-      let openInvoices: Invoice[] = [];
-      let approvedExpenses: Expense[] = [];
-      if (canWrite && hasPermission(account, 'invoices.read')) {
-        const inv = await read('invoices', () => client.invoices.list({}, { context }));
-        if (inv.state === 'ready') {
-          openInvoices = inv.data.data.filter((i) => i.status === 'issued' && i.balanceCents > 0);
-        }
-      }
-      if (canWrite && hasPermission(account, 'expenses.read')) {
-        const exp = await read('expenses', () => client.expenses.list({ status: 'approved' }, { context }));
-        if (exp.state === 'ready') approvedExpenses = exp.data.data;
-      }
-      return {
-        permitted: true,
-        canWrite,
-        state: res.state === 'ready' ? 'ready' as const : 'unavailable' as const,
-        payments: res.state === 'ready' ? res.data.data : [],
-        openInvoices,
-        approvedExpenses,
+      const { account } = ctx.state;
+      const direction =
+        PaymentDirectionSchema.safeParse(ctx.url.searchParams.get('direction')).data;
+      const page = {
+        ...(ctx.data as Refused | undefined),
+        account,
         direction,
-        error,
-        locale,
+        search: ctx.url.searchParams.get('search')?.trim() || undefined,
+        done: outcomeOf(ctx.req),
+        url: ctx.url,
+        locale: localeOf(ctx.req),
+      };
+      if (!hasPermission(account, 'payments.read')) return page;
+      const canWrite = hasPermission(account, 'payments.write');
+      const { client, context } = financeClient(ctx.req);
+      const [payments, invoices, expenses] = await Promise.all([
+        read('payments', () => client.payments.list({}, { context })),
+        canWrite && hasPermission(account, 'invoices.read')
+          ? read('invoices', () => client.invoices.list({}, { context }))
+          : undefined,
+        canWrite && hasPermission(account, 'expenses.read')
+          ? read('expenses', () => client.expenses.list({ status: 'approved' }, { context }))
+          : undefined,
+      ]);
+      return {
+        ...page,
+        payments: payments.state === 'ready' ? payments.data.data : undefined,
+        invoices: invoices?.state === 'ready'
+          ? invoices.data.data.filter((invoice) =>
+            invoice.status === 'issued' && invoice.balanceCents > 0
+          )
+          : undefined,
+        expenses: expenses?.state === 'ready' ? expenses.data.data : undefined,
       };
     },
   })
@@ -285,25 +423,50 @@ export const paymentsPage = definePage().withRoute(appRoutes.payments)
     const foreign = refuseForeign(ctx.req);
     if (foreign) return foreign;
     const form = await ctx.req.formData();
-    const direction = PaymentDirectionSchema.parse(textOf(form, 'direction') || 'inbound');
-    const amountCents = parseDecimalInputToCents(textOf(form, 'amount'));
-    if (!amountCents) return { data: { error: 'Enter a valid positive amount.' } };
-    const method = PaymentMethodSchema.parse(textOf(form, 'method') || 'bank_transfer');
-    const reference = textOf(form, 'reference');
+    const panel = textOf(form, 'direction') === 'outbound' ? 'outbound' : 'inbound';
+    const record = textOf(form, panel === 'inbound' ? 'invoiceId' : 'expenseId');
+    const { typed, cents, moment } = typedPayment(form, false);
+    const refuse = (payment: TypedPayment, error?: string) => ({
+      data: { panel, record, payment, error } satisfies Refused,
+    });
+    if (!moment || typed.mistakes.amount) return refuse(typed);
+    const { reference } = typed;
     const { client, context } = financeClient(ctx.req);
     try {
-      await client.payments.record({
-        direction,
-        ...(direction === 'inbound'
-          ? { invoiceId: Number(textOf(form, 'invoiceId')) }
-          : { expenseId: Number(textOf(form, 'expenseId')) }),
-        amountCents,
-        method,
-        reference,
-      }, { context });
-      return redirect(appRoutes.payments.href());
+      const method = PaymentMethodSchema.parse(typed.method || 'bank_transfer');
+      if (panel === 'inbound') {
+        const invoiceId = Number(record);
+        const amountCents = cents ??
+          (await client.invoices.get({ invoiceId }, { context })).balanceCents;
+        await client.payments.record({
+          direction: panel,
+          invoiceId,
+          amountCents,
+          method,
+          reference,
+          ...moment,
+        }, { context });
+      } else {
+        const expenseId = Number(record);
+        const amountCents = cents ??
+          (await client.expenses.get({ expenseId }, { context })).amountCents;
+        await client.payments.record({
+          direction: panel,
+          expenseId,
+          amountCents,
+          method,
+          reference,
+          ...moment,
+        }, { context });
+      }
+      return redirect(
+        withOutcome(appRoutes.payments.href(), panel === 'inbound' ? 'received' : 'paid-out'),
+      );
     } catch (error) {
-      return { data: { error: explain(error) } };
+      const { amountCents: amount } = fieldErrors(error);
+      return amount && panel === 'inbound'
+        ? refuse({ ...typed, mistakes: { amount } })
+        : refuse(typed, explain(error));
     }
   })
   .build();

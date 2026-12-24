@@ -18,12 +18,10 @@ import { chartProps } from '../src/a2ui/props.ts';
 
 const catalogs = composeA2uiCatalogs(FRESH_UI_A2UI_CATALOG, CHARTS_A2UI_CATALOG);
 const registry = createFreshUiA2uiRegistry().extend(CHARTS_CATALOG_COMPONENT_ENTRIES);
-const data = [{ label: 'Basel', value: 42, old: 34, date: '2026-06-01' }, {
-  label: 'Bern',
-  value: 28,
-  old: 19,
-  date: '2026-06-02',
-}];
+const data = [
+  { label: 'Basel', value: 42, old: 34, date: '2026-06-01', until: '2026-06-08' },
+  { label: 'Bern', value: 28, old: 19, date: '2026-06-02', until: '2026-06-20' },
+];
 const named = { data, name: 'label', value: 'value' };
 const matrix = { data, row: 'label', column: 'date', value: 'value' };
 const time = { data, x: 'date', y: 'value', label: 'Orders' };
@@ -44,6 +42,7 @@ const samples: Record<string, Record<string, unknown>> = {
   Radar: { measures: ['A', 'B', 'C'], series: [{ name: 'Basel', values: [1, 2, 3] }] },
   Flow: { links: [{ from: 'Basel', to: 'Bern', value: 42 }] },
   Swarm: { groups: [{ name: 'Basel', values: [14, 28, 42] }] },
+  Spans: { ...named, start: 'date', end: 'until', now: '2026-06-10' },
 };
 function surface(component: string, props: Record<string, unknown>) {
   return renderToString(
@@ -70,7 +69,7 @@ Deno.test('catalog composition deduplicates equal definitions and rejects confli
   assertThrows(() =>
     composeA2uiCatalogs(CHARTS_A2UI_CATALOG, { ...CHARTS_A2UI_CATALOG, title: 'Another' })
   );
-  assertEquals(createChartsA2uiRegistry().list().length, 16);
+  assertEquals(createChartsA2uiRegistry().list().length, 17);
   assertEquals(createChartsA2uiRegistry(createFreshUiA2uiRegistry()).list(), registry.list());
   assertEquals(Object.keys(samples).sort(), Object.keys(CHARTS_A2UI_CATALOG.components!).sort());
 });
@@ -154,6 +153,21 @@ Deno.test('dates and view endpoints start on the local day and preserve offsets'
     }
   }
   assertEquals(decode('OverTime', { ...time, view: ['2026-02-30', '2026-03-01'] }).view, undefined);
+  const spans = decode('Spans', {
+    ...samples.Spans,
+    timeZone: 'Europe/Zurich',
+    now: '2026-06-10',
+    from: 'not-a-date',
+    data: [{ date: '2026-06-01', until: '2026-02-30' }, { date: 7, until: '2026-06-02' }],
+  });
+  assertEquals(spans.data, [
+    { date: new Date('2026-05-31T22:00Z'), until: null },
+    { date: null, until: new Date('2026-06-01T22:00Z') },
+  ]);
+  assertEquals([spans.now, spans.from], [new Date('2026-06-09T22:00Z'), undefined]);
+  // One column can be both ends of a row.
+  const oneDay = decode('Spans', { ...samples.Spans, end: 'date' }).data as { date: Date }[];
+  assertEquals(oneDay[0].date, new Date('2026-06-01T00:00Z'));
   const earlyZurich = decode('Days', {
     ...samples.Days,
     timeZone: 'Europe/Zurich',

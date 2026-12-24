@@ -146,6 +146,16 @@ Deno.test('a field group is a native fieldset that is named by its legend', () =
   assertMatch(render(both), /aria-describedby="[^" ]+ more"/);
 });
 
+Deno.test('a field group says what is wrong with the whole group', () => {
+  const html = render(
+    <FieldGroup legend='Events' description='What to send' error='Select an event.'>A</FieldGroup>,
+  );
+  const [description, error] = /aria-describedby="([^" ]+) ([^" ]+)"/.exec(html)?.slice(1) ?? [];
+  assertStringIncludes(html, `<p id="${description}"`);
+  assertMatch(html, new RegExp(`<p id="${error}"[^>]*>Select an event\\.</p>`));
+  assert(!render(<FieldGroup legend='Events' error=''>A</FieldGroup>).includes('error'));
+});
+
 Deno.test('a notice draws its icon and shows actions and a named close button only when asked', () => {
   for (const variant of ['neutral', 'info', 'success', 'warning', 'destructive'] as const) {
     assertMatch(

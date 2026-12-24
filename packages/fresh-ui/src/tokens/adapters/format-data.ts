@@ -34,7 +34,7 @@ export function tokenRamps(
 
 /** A small copy-source preset file controls the initial root attributes. */
 export function presetConfiguration(context: TokenContextOutput): object {
-  const { id, language, flavor, density, sourceDensity, style } = context.preset;
+  const { id, language, flavor, density, sourceDensity, style, charts } = context.preset;
   return {
     version: 2,
     id,
@@ -43,6 +43,7 @@ export function presetConfiguration(context: TokenContextOutput): object {
     density,
     sourceDensity,
     ...(style ? { style } : {}),
+    ...(charts ? { charts } : {}),
   };
 }
 

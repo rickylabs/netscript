@@ -2,19 +2,27 @@
 import type {
   Account,
   FinancePermission,
+  ImportKind,
 } from '../../../contracts/versions/v1/finance.contract.ts';
 import { appRoutes } from '@app/router.ts';
 import { problem } from './calls.ts';
 import { financeClient } from './finance.ts';
 import { pageOfRequest, sessionToken } from './session.ts';
 
-const ALLOWED_NEXT = /^\/(?:overview|invoices|expenses|payments|imports|audit|team|webhooks)(?:\/.*)?$/;
+const ALLOWED_NEXT =
+  /^\/(?:overview|invoices|expenses|payments|imports|audit|team|webhooks)(?:\/.*)?$/;
 
 export function hasPermission(
   account: Pick<Account, 'role' | 'permissions'> | undefined,
   permission: FinancePermission,
 ): boolean {
   return Boolean(account?.role && account.permissions.includes(permission));
+}
+
+/** An import writes records, so it needs the permission for its kind of record too. */
+export function canImport(account: Account | undefined, kind: ImportKind): boolean {
+  return hasPermission(account, 'imports.run') &&
+    hasPermission(account, kind === 'invoices' ? 'invoices.write' : 'expenses.submit');
 }
 
 export async function loadAccount(request: Request): Promise<Account | undefined> {

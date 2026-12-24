@@ -1,0 +1,46 @@
+/** The roles below each other, for a screen that is too narrow for the table. */
+import { Collapsible } from '@app/components/ui/collapsible.tsx';
+import { Button, Facts } from '@app/components/ui/mod.ts';
+
+interface RoleListProps {
+  readonly roles: readonly {
+    readonly id: number;
+    readonly name: string;
+    readonly members: number;
+    readonly areas: readonly { readonly area: string; readonly words: string }[];
+    /** The panel that changes the role. A built-in role has none. */
+    readonly panel?: string;
+  }[];
+}
+
+export default function RoleList({ roles }: RoleListProps) {
+  return (
+    <div class='finance-roles'>
+      {roles.map((role, index) => (
+        <Collapsible
+          key={role.id}
+          defaultOpen={index === 0}
+          label={
+            <>
+              {role.name}
+              <small>{role.members === 1 ? '1 member' : `${role.members} members`}</small>
+            </>
+          }
+        >
+          <Facts align='start' divided={false}>
+            {role.areas.map(({ area, words }) => (
+              <Facts.Row key={area} label={area}>
+                {words || <span class='finance-quiet'>No access</span>}
+              </Facts.Row>
+            ))}
+          </Facts>
+          {role.panel && (
+            <Button type='button' variant='outline' commandfor={role.panel} command='show-modal'>
+              Edit role
+            </Button>
+          )}
+        </Collapsible>
+      ))}
+    </div>
+  );
+}
