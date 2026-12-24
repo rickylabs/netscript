@@ -8,11 +8,10 @@ next: { label: "4 · Provision job", href: "/tutorials/workspace/04-provision-jo
 
 # Workspace data
 
-In this chapter you give the workspace a **second, isolated PostgreSQL container target**
-(`workspace`) alongside the primary `main` Postgres target. One `netscript db add` registers the
-second target and joins its container to the Aspire graph; after defining your Drizzle tables and
-running one generate-and-migrate pass against `--db workspace`, you query the workspace database
-directly through Drizzle with zero client codegen.
+Register a second isolated PostgreSQL container target named `workspace` alongside the primary `main`
+Postgres target. `netscript db add` registers it and joins its container to the Aspire graph. Define
+Drizzle tables, run one generate-and-migrate pass with `--db workspace`, then query through Drizzle
+with zero client codegen.
 
 {{ comp.learningPath({ steps: [
   { label: "1 · Scaffold", href: "/tutorials/workspace/01-scaffold/" },
@@ -48,7 +47,7 @@ If you only need a new <em>table</em>, add a model to the primary schema instead
 datasource on purpose, to keep workspace records separate from auth.
 {{ /comp }}
 
-## Step 1 — Register the second PostgreSQL target
+## Step 1: Register the second PostgreSQL target
 
 From the workspace root, run `netscript db add <engine>`. The `--name` flag sets the **config key**
 the datasource is registered under. Use `workspace` so it doesn't collide with `main`:
@@ -78,7 +77,7 @@ local Turso are file-backed and add no container resource. Keep <code>postgres</
 this tutorial as written.
 {{ /comp }}
 
-## Step 2 — Restart Aspire so the container joins the graph
+## Step 2: Restart Aspire so the container joins the graph
 
 `db add` regenerated the Aspire config, so restart the AppHost to provision the new container:
 
@@ -95,7 +94,7 @@ Until you restart, the AppHost doesn't know about the datasource: the resource n
 migration in Step 4 has nothing to reach.
 {{ /comp }}
 
-## Step 3 — Define the workspace Drizzle tables
+## Step 3: Define the workspace Drizzle tables
 
 Edit `database/postgres/spaces/app/schema.ts` to add the `workspaces` and `members` tables. A
 `workspaces` row is a team; a `members` row links a signed-in user, by their auth `subject`, to a
@@ -135,7 +134,7 @@ export const appSpace = defineDbSpace('app', {
 The `subject` column links back to auth: it stores the `Principal.subject` the auth backend resolves
 for a signed-in user. A member is "this auth identity, in this workspace".
 
-## Step 4 — Generate and apply migrations for the second datasource
+## Step 4: Generate and apply migrations for the second datasource
 
 Point each command at the `workspace` target with `--db workspace` from the workspace root while
 `aspire start` is running:
@@ -168,7 +167,7 @@ target (<code>main</code>). Pass <code>--db workspace</code> for the second one,
 <code>migrate</code>, <code>status</code>) to run across every registered datasource.
 {{ /comp }}
 
-## Step 5 — Query the workspace handle
+## Step 5: Query the workspace handle
 
 Drizzle spaces require zero client codegen: connect the `workspace` target directly using
 `defineAppDatabase` and `fromAspire('workspace')` (or connect the definition exported from
@@ -209,7 +208,7 @@ editing <code>database/postgres/spaces/app/schema.ts</code>, run
 types.
 {{ /comp }}
 
-## Extend — app-level org scoping
+## Extend: app-level org scoping
 
 The model above is **single-tenant**: every `Member` belongs to a `Workspace`, but nothing models an
 organization that owns many workspaces. NetScript doesn't ship orgs, tenants or RBAC roles. For
@@ -240,7 +239,7 @@ confirms the live schema matches `spaces/app/schema.ts`.
 
 ## What you built
 
-A second, isolated Postgres datasource with `workspaces` and `members` Drizzle tables, its own
+A second, isolated Postgres datasource contains `workspaces` and `members` Drizzle tables, its own
 migration ledger, and its own composed handle, separate from auth and the primary `main` database.
-Org scoping stays app-level. Next, you add members to a team with a background job that runs off
-the request path.
+Org scoping stays app-level. The next step adds members to a team through a background job off the
+request path.

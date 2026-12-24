@@ -7,8 +7,9 @@ order: 1
 
 # Fresh page model
 
-This page explains how a NetScript Fresh app boots: where the islands boundary sits, how
-`@netscript/fresh` splits into subpaths, and what `defineFreshApp()` registers, in which order.
+`defineFreshApp()` builds a Fresh `App<State>`, registers the server cache provider and configures
+middleware, telemetry, query-cache invalidation and file-system routes in a fixed order. The root
+`@netscript/fresh` entry exposes page-loader cache helpers; other capabilities use subpath imports.
 
 The web runtime consumes public service types; it does not define persistence shapes. In a
 database-backed product, those types start at [`spaces/app/dto.ts` (`@database/dto` / `@database/zod`)](/data-persistence/database/#generated-schemas-feed-public-contracts)
@@ -54,7 +55,7 @@ export const app = defineFreshApp<State>({ name: "dashboard" });
 
 ### Compared with bare Fresh
 
-The hand-rolled equivalent is also short:
+The bare Fresh equivalent is:
 
 ```ts
 // main.ts — bare Fresh
@@ -69,10 +70,9 @@ export const app = new App<State>()
   .fsRoutes();
 ```
 
-The file does not say why the calls are in that order. Static files come before your middleware so
-asset requests skip page work; `fsRoutes()` comes last so file-system routes are inserted after
-everything registered above them. Put an app-level middleware in the wrong place in a second app and
-you get a slow asset path or an unreachable explicit route, not an error.
+Static files come before middleware so asset requests skip page work. `fsRoutes()` comes last so
+file-system routes are inserted after prior registrations. In another app, misplaced app-level
+middleware produces a slow asset path or an unreachable explicit route without an error.
 
 The bare file also never registers the SDK's KV cache provider, so `getCachedEntry()` throws at the
 first loader that calls it. `defineFreshApp()` calls `setCacheProvider(cacheQuery)` as its first
@@ -134,7 +134,7 @@ export const admin = defineFreshApp<State>({
 export const dashboard = defineFreshApp<State>({
   name: "dashboard",
   preConfigure: (app) => app.get("/healthz", () => new Response("ok")),
-  configure: (app) => app.get("/version", () => new Response("0.0.4")),
+  configure: (app) => app.get("/version", () => new Response("v1")),
 });
 ```
 

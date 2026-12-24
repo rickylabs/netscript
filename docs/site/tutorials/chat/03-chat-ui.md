@@ -8,9 +8,8 @@ next: { label: "4 · Server-side tool call", href: "/tutorials/chat/04-tool-call
 
 # The chat UI
 
-This chapter gives the chat backend a face. You copy the fresh-ui `ai` component collection into
-your app, seed the first paint from `resolveChatSnapshot`, and hydrate a chat island that drives
-`createNetScriptChatConnection`.
+Copy the fresh-ui `ai` components into the app, seed first paint with `resolveChatSnapshot`, and
+hydrate an island driven by `createNetScriptChatConnection`.
 
 {{ comp.learningPath({ steps: [
   { label: "1 · Scaffold", href: "/tutorials/chat/01-scaffold/" },
@@ -31,7 +30,7 @@ from app-owned copies of the fresh-ui chat components.
 You need the session route and stream proxy from [chapter 2](/tutorials/chat/02-durable-chat-route/),
 with `aspire start` running.
 
-## Step 1 — Copy the AI component collection
+## Step 1: Copy the AI component collection
 
 The chat primitives are **copy-source**: the CLI copies them into your app, and you own them from
 then on. The `ai` collection installs the chat surface in one command: message, prompt-input,
@@ -59,7 +58,7 @@ explains the ownership model.
   ]
 }) }}
 
-## Step 2 — Seed the first paint
+## Step 2: Seed the first paint
 
 Build the page with the `definePage` builder. Resolve the transcript so far with
 `resolveChatSnapshot` as a [request-scoped resource](/web-layer/resources/), then pass it to the
@@ -107,7 +106,7 @@ context. Importing from `@netscript/fresh/builders` directly drops that binding.
 <code>resolveChatSnapshot</code> reduces the session through <code>projectChatSnapshot</code>, the <strong>same</strong> reducer the live path uses, so a tool card rendered at first paint does not jump or vanish when the first live chunk arrives.
 {{ /comp }}
 
-## Step 3 — The chat island
+## Step 3: The chat island
 
 The island holds the snapshot in a signal and opens a durable connection pointed at the proxy
 from chapter 2. On submit, it appends the user message with `connection.send`, fires the model
@@ -187,7 +186,7 @@ This island re-materializes each turn once it <strong>settles</strong>. That kee
 <code>useIslandQuery</code> and <code>useLiveQuery</code> read a <strong>typed service contract</strong>: a cache-first read of data behind an oRPC service, as the <a href="/tutorials/live-dashboard/04-definePage-QueryIsland/">live-dashboard track</a> shows. The chat transcript is a <strong>durable session stream</strong>, not a service query, so it is read through <code>createNetScriptChatConnection</code> and reduced by the one projection. A sidebar listing past conversations from a service would be a good fit for a <code>useIslandQuery</code> island; the transcript stays on the durable connection.
 {{ /comp }}
 
-## Step 4 — Rich blocks with chat-render
+## Step 4: Rich blocks with chat-render
 
 Assistant replies are markdown and can embed fenced data blocks (`chart`, `donut`, `table`,
 `stats`, `line`). `parseBlocks` from the copied `chat-render` parser turns that markdown into typed
@@ -253,8 +252,7 @@ With `aspire start` running, open the app in the browser:
 
 ## What you built
 
-A chat UI built from app-owned components: a `definePage` page that resolves the transcript
+A chat UI built from app-owned components uses a `definePage` page that resolves the transcript
 snapshot as a request-scoped resource, an SSR-seeded island that sends through the durable
-connection and re-renders on settle, and `chat-render` turning assistant markdown into rich
-blocks. Next, you give the model a tool to call and render its result as a tool-call card with
-citation chips.
+connection and re-renders on settle, and `chat-render` turning assistant markdown into rich blocks.
+The next step gives the model a tool and renders its result as a tool-call card with citation chips.

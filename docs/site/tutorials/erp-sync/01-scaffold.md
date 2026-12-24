@@ -8,9 +8,8 @@ next: { label: "2 · Import job", href: "/tutorials/erp-sync/02-import-job/" }
 
 # Scaffold the ERP sync
 
-This chapter creates `my-erp/`, the workspace for the SAP-to-Dynamics sync. You add the
-**workers** and **triggers** plugins and boot the stack under Aspire, so the rest of the track has
-a running system to build on.
+Create `my-erp/`, the workspace for the SAP-to-Dynamics sync. Add the `workers` and `triggers` plugins
+and boot the stack under Aspire, so the rest of the track has a running system to build on.
 
 {{ comp.learningPath({ steps: [
   { label: "1 · Scaffold", href: "/tutorials/erp-sync/01-scaffold/" },
@@ -45,7 +44,7 @@ netscript --help
 
 The public command groups are `agent`, `config`, `contract`, `db`, `deploy`, `generate`, `init`, `marketplace`, `plugin`, `service`, `tokens`, `ui:add`, `ui:init`, `ui:list`, `ui:remove` and `ui:update`. If `netscript` is not found, add Deno's install directory to your `PATH` and open a new terminal.
 
-## Step 1 — Preview the scaffold with a dry run
+## Step 1: Preview the scaffold with a dry run
 
 `--dry-run` plans the scaffold and prints the file and directory totals per phase without writing
 to disk:
@@ -57,7 +56,7 @@ netscript init my-erp --dry-run
 The CLI rejects invalid option combinations here, such as an unknown `--db` engine, before any
 files exist. A clean dry run means your flags are valid.
 
-## Step 2 — Create the workspace
+## Step 2: Create the workspace
 
 Durable execution needs a database, so scaffold with Postgres, the recommended default. You can
 swap `postgres` for `mysql`, `mssql` or `sqlite` and the rest of the track works the same; this
@@ -85,7 +84,7 @@ prints a **next steps** summary for your options.
 If you scaffolded from a checkout of the NetScript repo, you may see a vendored <code>packages/</code> directory. A normal JSR install does not have one: your project pulls <code>@netscript/*</code> from the registry. Ignore <code>packages/</code> in this track.
 {{ /comp }}
 
-## Step 3 — Add the workers plugin
+## Step 3: Add the workers plugin
 
 Add the **workers** plugin with its sample jobs, which give you a working reference to read and
 adapt:
@@ -98,7 +97,7 @@ The plugin lands at **`plugins/workers/`**, the config-referenced install locati
 registered in `netscript.config.ts` (`./plugins/workers/mod.ts`) and `appsettings.json`. It ships
 an API service and a separate background processor that drains the job queue.
 
-## Step 4 — Add the triggers plugin
+## Step 4: Add the triggers plugin
 
 Add the **triggers** plugin. Triggers are how NetScript receives events, including the file-watch
 trigger you build in [chapter 2](/tutorials/erp-sync/02-import-job/):
@@ -123,7 +122,7 @@ under <code>plugins/workers/</code> and <code>plugins/triggers/</code> supply th
 Use the plugin CLIs to add project definitions; their registries follow the configured authoring paths.
 {{ /comp }}
 
-## Step 5 — Bring up orchestration
+## Step 5: Bring up orchestration
 
 Aspire provisions your database and cache and starts every process. You don't start containers by
 hand, and Aspire must be running before any `netscript db` command (chapter 5 runs them; see also
@@ -183,6 +182,6 @@ Three checks cover most first-run problems: (1) is <code>aspire start</code> sti
 
 ## What you built
 
-`my-erp/`, with the **workers** and **triggers** plugins installed and the stack (Postgres, Redis,
-both plugin APIs and their background processors) running under one `aspire start`. Next, you give
-it the SAP export to ingest.
+`my-erp/` has the **workers** and **triggers** plugins installed and the stack (Postgres, Redis,
+both plugin APIs and their background processors) running under one `aspire start`. The next step
+provides the SAP export for ingestion.

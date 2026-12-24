@@ -8,10 +8,10 @@ next: { label: "7 · Deploy", href: "/tutorials/storefront/07-deploy/" }
 
 # The storefront page
 
-In this chapter you build a customer's cart page in Fresh. The page has a **typed route contract**,
-and an island drives its catalog query and checkout mutation through the SDK's contract-derived query
-utilities. **The same oRPC contract that types the server handler also types the page's query and its
-checkout mutation**, so a wrong field in the browser is a compile error, as it is on the server.
+Build a customer's cart page in Fresh with a typed route contract. An island drives its catalog query
+and checkout mutation through the SDK's contract-derived query utilities. The same oRPC contract types
+the server handler, page query and checkout mutation, so a wrong field in the browser is a compile
+error, as it is on the server.
 
 {{ comp.learningPath({ steps: [
   { label: "1 · Scaffold", href: "/tutorials/storefront/01-scaffold/" },
@@ -56,7 +56,7 @@ type-checks end to end, because the client is built from the contract alone. To 
 the cart handlers with the <code>defineService</code> loop from chapter 2.
 {{ /comp }}
 
-## Step 1 — Declare the bound route contract
+## Step 1: Declare the bound route contract
 
 Give the page a typed identity before any UI. A route contract from `@netscript/fresh/route` is the
 single source of truth for a route's pattern, path params and search params. `createRouteReference`
@@ -112,7 +112,7 @@ one definition of the route.
   ]
 }) }}
 
-## Step 2 — One typed module per service
+## Step 2: One typed module per service
 
 A client needs only a contract to be fully typed. Keep each service's client and its cache-aware query
 factory together in `lib/<service>.ts`, the layout `service add <name> --with-client` generates:
@@ -149,7 +149,7 @@ hydrated island. Aspire sets those variables when the app lists <code>products</
 See <a href="/services-sdk/how-to/discover-services/">Discover services</a>.
 {{ /comp }}
 
-## Step 3 — Read and mutate in the island
+## Step 3: Read and mutate in the island
 
 In the island, `useIslandQuery` reads the catalog and `useIslandMutation` begins checkout by creating
 a cart. Both come from `@netscript/fresh/query`; island code imports query hooks from there, never
@@ -246,7 +246,7 @@ and then navigates is a page event: `definePage().withForm()` owns the validatio
 trip and the CSRF token, so the page works without JavaScript.
 [Server-validated forms](/web-layer/form/) covers the split and the pipeline behind it.
 
-## Step 4 — Wire the route to the page
+## Step 4: Wire the route to the page
 
 Build the page with NetScript's fluent `definePage` builder. Binding it to the `cartRoute` contract
 types `ctx.path` and `ctx.search` throughout the pipeline. `.withResource()` registers a value
@@ -337,10 +337,10 @@ cart** button wired to the typed checkout mutation.
 
 ## What you built
 
-A `GET /cart/[customer]` page whose route is a **bound route contract**, built with `definePage`: it
-resolves the first page of products on the server and mounts the checkout island as a layer. One
-module per service wraps a typed `createServiceClient` in `createQueryFactories`, and the island
-reads with `useIslandQuery` and begins checkout with `useIslandMutation`, all keyed off the same
-contracts as the backend. The [live-dashboard track](/tutorials/live-dashboard/03-sdk-cache-first-query/)
-takes these query utilities further, with cache-first reads and streamed updates. Next, you run the
+A `GET /cart/[customer]` page uses a **bound route contract** and `definePage`: it resolves the
+first page of products on the server and mounts the checkout island as a layer. One module per
+service wraps a typed `createServiceClient` in `createQueryFactories`, and the island reads with
+`useIslandQuery` and begins checkout with `useIslandMutation`, all keyed off the same contracts as
+the backend. The [live-dashboard track](/tutorials/live-dashboard/03-sdk-cache-first-query/) takes
+these query utilities further, with cache-first reads and streamed updates. The next step runs the
 whole storefront under one `aspire start`.

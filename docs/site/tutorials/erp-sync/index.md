@@ -9,11 +9,9 @@ order: 3
 
 # ERP Sync
 
-This track builds the sync service for a team midway through an ERP migration. **SAP**, the legacy
-system, is still the system of record. **Microsoft Dynamics**, its replacement, goes live in
-stages, so for months the two run in parallel and Dynamics is only as correct as the sync that
-feeds it. The integration is a **file export**, not an API: SAP drops a file every night, and the
-service has to ingest it.
+Build the SAP-to-Microsoft Dynamics sync for a team midway through a staged ERP migration. SAP, the
+legacy system of record, and its replacement run in parallel for months, so Dynamics is only as
+correct as the sync that feeds it. SAP drops a file every night for the service to ingest.
 
 The service watches for the SAP export drops, turns each one into a durable background job,
 transforms legacy rows into Dynamics' shape, absorbs backfill bursts behind a queue, and re-syncs

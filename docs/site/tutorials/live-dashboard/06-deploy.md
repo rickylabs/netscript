@@ -8,10 +8,10 @@ next: { label: "Build", href: "/how-to/" }
 
 # Run the dashboard under Aspire
 
-In this chapter you run the entire graph as one system under a single `aspire start`: the `orders`
-service, the Fresh dashboard, the durable-streams runtime, Postgres and Redis. You never wrote a
-compose file, a container manifest or a service-discovery config; one command boots the graph in
-dependency order and resolves every cross-reference into injected environment variables.
+Run the entire graph as one system under a single `aspire start`: the `orders` service, Fresh
+dashboard, durable-streams runtime, Postgres and Redis. One command boots the graph in dependency order
+and resolves every cross-reference into injected environment variables, without a compose file,
+container manifest or service-discovery config.
 
 {{ comp.learningPath({ steps: [
   { label: "1 · Scaffold", href: "/tutorials/live-dashboard/01-scaffold/" },
@@ -56,7 +56,7 @@ sagas plugin (chapter 5) and its API and streams runtime appear; remove it and t
 no edit to <code>apphost.mts</code>. See <a href="/explanation/aspire/">Orchestration with Aspire</a>.
 {{ /comp }}
 
-## Step 1 — Restore the AppHost SDK (once)
+## Step 1: Restore the AppHost SDK (once)
 
 The AppHost runs natively on Deno through `aspire/deno.json`. Restore the Aspire 17 TypeScript SDK
 modules once per machine, and again after an SDK bump:
@@ -66,7 +66,7 @@ cd aspire
 aspire restore
 ```
 
-## Step 2 — Start the whole graph
+## Step 2: Start the whole graph
 
 `aspire start` turns `appsettings.json` and the plugin contributions into a resource graph and boots
 all of it: infrastructure first, then the service, the Fresh app and the streams runtime, with
@@ -97,7 +97,7 @@ Read the service, plugin and app endpoints from the Aspire resource list or
 <code>aspire describe</code>. The CLI commands in this track do not pin host ports.
 {{ /comp }}
 
-## Step 3 — Open the live dashboard
+## Step 3: Open the live dashboard
 
 Find the `dashboard` resource in the Aspire resource list, open its endpoint, and append the orders
 route you built:
@@ -125,7 +125,7 @@ The generated local profile allows anonymous dashboard access:
   ]
 }) }}
 
-## Step 4 — Watch a request flow through the graph
+## Step 4: Watch a request flow through the graph
 
 Read the catalog through the typed `ordersClient.list({ limit: 20, offset: 0 })` call from chapter 3,
 inside the app. The **Traces** view shows the service request, and the table receives the returned
@@ -168,9 +168,9 @@ resource. Read the current run's allocated endpoints from Aspire, then retry.</l
 
 ## What you built
 
-The complete `my-dashboard/` graph under one `aspire start`: the service, the Fresh app, durable
-streams, Postgres and Redis, wired automatically and observable in the dashboard at the URL Aspire prints. Across
-the track you carried one contract from the database to a cache-first page and a server-pushed live
+The complete `my-dashboard/` graph runs under one `aspire start`: the service, the Fresh app,
+durable streams, Postgres and Redis, wired automatically and observable in the dashboard at the URL
+Aspire prints. One contract carries from the database to a cache-first page and a server-pushed live
 view.
 
 ## Next steps

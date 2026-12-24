@@ -9,11 +9,7 @@ oldUrl: /how-to/deploy-local-aspire/
 
 # Deploy locally with Aspire
 
-This recipe runs your whole workspace on one machine under Aspire: it confirms the AppHost, brings
-up the resource graph (Postgres, Redis, every service and background processor), initializes the
-database and opens the Aspire dashboard. To ship to a remote target, use
-[Deploy](/orchestration-runtime/how-to/deploy/); for why the AppHost works this way, read
-[Orchestration with Aspire](/explanation/aspire/).
+`aspire start` runs the generated AppHost on one machine, provisions Postgres and Redis, starts every service and background processor, and prints the dashboard and OTLP endpoints. Initialize the database only after the graph is running. For remote targets, use [Deploy](/orchestration-runtime/how-to/deploy/); [Orchestration with Aspire](/explanation/aspire/) explains the AppHost model.
 
 {{ comp callout { type: "important", title: "Scaffold, then orchestrate, then the database" } }}
 <code>netscript init</code> writes the <code>aspire/</code> AppHost, and <code>aspire start</code> provisions Postgres and Redis and starts every process. Only then do <code>netscript db init</code>, <code>generate</code> and <code>seed</code> work, because they migrate the database through the running AppHost. With no Aspire up, a db command fails: there is no Postgres to reach. See {{ comp.xref({ key: "cap:database", text: "Database" }) }}.
@@ -31,14 +27,14 @@ database and opens the Aspire dashboard. To ship to a remote target, use
 - **Allocated endpoints**: the dashboard and OTLP receiver use free ports at startup. Open the URL
   Aspire prints and read service and plugin endpoints from its resource list.
 
-## Step 1 — Confirm the AppHost was scaffolded
+## Step 1: Confirm the AppHost was scaffolded
 
 The AppHost is a native Deno TypeScript program (not C#) at `aspire/apphost.mts`, configured by
 `aspire/aspire.config.json` and `aspire/deno.json`. `netscript init` generates it; you don't write
 it by hand. Check that it exists:
 
 ```bash
-# From the workspace root — these files are the orchestration entry point.
+# From the workspace root: these files are the orchestration entry point.
 ls aspire/apphost.mts aspire/aspire.config.json aspire/deno.json
 ```
 
@@ -67,7 +63,7 @@ netscript service ref remove api users
 netscript service set api --port 3010 --enabled true
 ```
 
-## Step 2 — Restore the AppHost SDK (once)
+## Step 2: Restore the AppHost SDK (once)
 
 Restore the Aspire 17 TypeScript SDK modules into `aspire/.aspire/` once per machine, and again
 after an SDK bump:
@@ -78,7 +74,7 @@ cd aspire
 aspire restore
 ```
 
-## Step 3 — Start the resource graph
+## Step 3: Start the resource graph
 
 `aspire start` turns `appsettings.json` and the plugin contributions into one resource graph and
 boots it: infrastructure first, then services, plugin APIs and background processors, with
@@ -108,7 +104,7 @@ seeded by your project name so workspaces don't collide. The dashboard's resourc
 authority for the port each resource bound; the scaffold output and `appsettings.json` show them
 too.
 
-## Step 4 — Initialize the database (through the running AppHost)
+## Step 4: Initialize the database (through the running AppHost)
 
 With Aspire up, your database is live and `netscript db` commands can reach it. Run them from the
 workspace root in a second terminal, and leave `aspire start` running in the first:
@@ -125,7 +121,7 @@ Outside Aspire, for example in an isolated CI container, point these commands at
 with `ConnectionStrings__main` (or `MAIN_URI` / `DATABASE_URL`); see
 {{ comp.xref({ key: "howto:database-migration", text: "Migrate the database" }) }}.
 
-## Step 5 — Use the dashboard
+## Step 5: Use the dashboard
 
 Open the URL Aspire prints (the generated local profile allows anonymous access):
 
@@ -143,7 +139,7 @@ describes the boundary between framework and scaffold spans.
 ## Troubleshooting
 
 {{ comp callout { type: "warning", title: "Aspire is for local development" } }}
-<code>aspire start</code> produces a complete, observable, correctly wired stack on one machine. The Postgres and Redis it starts are throwaway Docker containers, not your production database or cache. For a remote target, point processes at managed infrastructure and let your platform own their lifecycle; see {{ comp.xref({ key: "howto:deploy", text: "Deploy" }) }}.
+<code>aspire start</code> wires local resources on one machine. Its Postgres and Redis Docker containers are disposable and do not provide your production database or cache. For a remote target, point processes at managed infrastructure and let your platform own their lifecycle; see {{ comp.xref({ key: "howto:deploy", text: "Deploy" }) }}.
 {{ /comp }}
 
 | Symptom | Cause | Fix |
@@ -179,12 +175,7 @@ prints an error.
   they reach containers through ports the daemon publishes, addressed as `localhost`. Aspire
   publishes those ports on the daemon host's loopback (`5432/tcp -> 127.0.0.1:<port>`), so
   `localhost:<port>` on the AppHost machine points at nothing.
-- **No setting fixes it.** Aspire's network identifiers (`LocalhostNetwork`,
-  `DefaultAspireContainerNetwork`, `PublicInternet`) would be the lever, but Aspire doesn't support
-  resolving endpoints by network identifier from a TypeScript AppHost, which is what NetScript
-  generates. The container tunnel handles container-to-host traffic, the opposite direction.
-  Proxyless endpoints and `ASPIRE_PROXYLESS_ENDPOINT_PORT_RANGE` don't change which address the
-  daemon binds.
+- **Network identifiers.** Aspire does not support resolving endpoints by network identifier from a TypeScript AppHost, which is what NetScript generates, so `LocalhostNetwork`, `DefaultAspireContainerNetwork`, and `PublicInternet` do not fix this path. The container tunnel handles container-to-host traffic, the opposite direction. Proxyless endpoints and `ASPIRE_PROXYLESS_ENDPOINT_PORT_RANGE` don't change which address the daemon binds.
 - **Remedy.** Fix this in your environment, not in project code: run the daemon locally, or make
   each published port reachable at the same `localhost:<port>` on the AppHost machine (for example
   a forwarder on the daemon host plus a local relay on the AppHost machine). Don't change project

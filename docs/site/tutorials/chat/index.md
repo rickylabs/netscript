@@ -9,12 +9,9 @@ order: 5
 
 # AI Chat
 
-This track builds a durable AI chat app, the kind of support assistant a product ships next to
-its docs. Most chat UIs keep the conversation in component state, so a refresh, a dropped socket
-or a second tab loses it. Here the transcript (messages, streaming markdown, tool-call cards and
-MCP widgets) lives in a durable session stream, and the UI is a view of it: the same log replays
-on reload, on reconnect and in every tab watching, and replies stream in as the model produces
-them.
+Build a durable AI chat app whose transcript, streaming markdown, tool-call cards and MCP widgets
+replay across reloads, reconnects and tabs. The UI renders the durable session log, and replies stream
+as the model produces them. The example is a support assistant beside product docs.
 
 The track uses three NetScript packages:
 

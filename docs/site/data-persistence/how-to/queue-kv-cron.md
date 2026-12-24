@@ -9,16 +9,18 @@ oldUrl: /how-to/queue-kv-cron/
 
 # Use KV, queues, and cron
 
-This page gives you the minimal working code for three runtime primitives: reading and writing
-**KV**, enqueueing and consuming a **queue** message, and scheduling a **cron** job. Each is a small
-provider-agnostic package (`@netscript/kv`, `@netscript/queue`, `@netscript/cron`) that resolves
-its backend from the environment, so the same code runs on a local adapter on your laptop and on a
-real store or broker under Aspire. To pick or pin a queue backend, see
-[Choose a queue provider](/data-persistence/how-to/choose-a-queue-provider/).
+The examples use `@netscript/kv` for KV reads and writes, `@netscript/queue` for enqueue and consume
+operations, and `@netscript/cron` for cron scheduling. Each package resolves its backend from the
+environment, so the same code runs on a local adapter on a laptop and on a real store or broker under
+Aspire.
+
+[Choose a queue provider](/data-persistence/how-to/choose-a-queue-provider/) explains selection and
+pinning.
 
 These primitives sit below the [background jobs](/background-processing/workers/) plugin. A worker
-job is a managed handler with persistence, retries and an HTTP trigger; a raw queue is a typed pipe
-you control. For the concepts, read [KV, queues & cron](/data-persistence/kv-queues-cron/).
+job adds persistence, retries and an HTTP trigger to a managed handler; a raw queue exposes typed
+enqueue and listen operations. For the concepts, read
+[KV, queues & cron](/data-persistence/kv-queues-cron/).
 
 ## Prerequisites
 
@@ -31,7 +33,7 @@ you control. For the concepts, read [KV, queues & cron](/data-persistence/kv-que
   {
     name: "Start Aspire (for real backends)",
     type: "cd aspire && aspire start",
-    desc: "Aspire is step 2 of local dev — it provisions Postgres, Redis (cache), and any broker BEFORE your service connects. In-memory and Deno KV adapters need nothing extra; Redis, RabbitMQ, and the Postgres queue all expect Aspire up first."
+    desc: "Aspire is step 2 of local dev: it provisions Postgres, Redis (cache) and any broker before your service connects. In-memory and Deno KV adapters need no additional setup; Redis, RabbitMQ and the Postgres queue all expect Aspire up first."
   },
   {
     name: "Deno KV unstable flag",
@@ -40,13 +42,13 @@ you control. For the concepts, read [KV, queues & cron](/data-persistence/kv-que
   }
 ] }) }}
 
-## Recipe 1 — KV: read and write durable state
+## Recipe 1: Read and write KV state {#recipe-1-kv-read-and-write-durable-state}
 
 `@netscript/kv` is a reactive key-value store with one API across **Deno KV**, **Redis** and an
 in-memory backend. It resolves a provider once and hands back a `WatchableKv`: a `KvStore` with
 `get` / `set` / `delete` / `has` / `list` / `atomic`, plus reactive `watch` / `watchPrefix`.
 
-### Step 1 — Get the shared store
+### Step 1: Get the shared store
 
 ```ts
 // some-module.ts
@@ -63,10 +65,10 @@ default and needs `--unstable-kv`. To use Redis, import `@netscript/kv/redis`: t
 self-registers the `'redis'` provider, which reads its connection with
 `getRedisConnectionFromEnv()` from the Redis/Garnet resource Aspire provisions.
 
-### Step 2 — Write, read, and expire
+### Step 2: Write, read, and expire
 
 ```ts
-// Keys are KvKey = readonly Deno.KvKeyPart[] — a portable tuple key.
+// Keys are KvKey = readonly Deno.KvKeyPart[]: a portable tuple key.
 await kv.set(["users", 42, "profile"], { name: "Ada", status: "active" });
 
 const entry = await kv.get<{ name: string; status: string }>(["users", 42, "profile"]);
@@ -78,10 +80,10 @@ await kv.set(["session", "tok_123"], { userId: 42 }, { expireIn: 60_000 });
 await kv.delete(["session", "tok_123"]);
 ```
 
-### Step 3 — List a prefix and watch for changes
+### Step 3: List a prefix and watch for changes
 
 ```ts
-// list() takes a KvListOptions selector — here, every key under ["users"].
+// list() takes a KvListOptions selector: here, every key under ["users"].
 for await (const item of kv.list({ prefix: ["users"] })) {
   console.log(item.key, item.value);
 }
@@ -98,14 +100,14 @@ controller.abort();
 The full surface, including `getRawKv`, `getActiveProvider`, `atomic` compare-and-swap and the
 `WatchableKv` contract, is in [`@netscript/kv`](/reference/kv/).
 
-## Recipe 2 — Queue: enqueue and consume a message
+## Recipe 2: Enqueue and consume a queue message {#recipe-2-queue-enqueue-and-consume-a-message}
 
 `@netscript/queue` puts one `MessageQueue` interface, with optional Zod validation, over four
 backends: Deno KV, Redis, RabbitMQ (AMQP) and PostgreSQL. A queue has two operations: `enqueue`
 (producer) and `listen` (consumer). Auto-discovery probes **RabbitMQ (AMQP)**, then **Redis**, then
 **Deno KV**; PostgreSQL is opt-in only.
 
-### Step 1 — Create a typed queue
+### Step 1: Create a typed queue
 
 Prefer `createTypedQueue`, which validates messages with Zod at enqueue and dequeue. A malformed
 message then fails fast at the producer instead of inside the consumer's handler. `createQueue`
@@ -126,7 +128,7 @@ const EmailJobSchema = z.object({
 export const emailQueue = createTypedQueue("welcome-emails", EmailJobSchema);
 ```
 
-### Step 2 — Enqueue from a producer
+### Step 2: Enqueue from a producer
 
 ```ts
 import { emailQueue } from "./queue.ts";
@@ -144,7 +146,7 @@ await emailQueue.enqueue(
 );
 ```
 
-### Step 3 — Consume with a listener
+### Step 3: Consume with a listener
 
 ```ts
 import { emailQueue } from "./queue.ts";
@@ -168,12 +170,12 @@ To run this queue on the SQL-durable PostgreSQL backend, pin it explicitly as sh
 the full `QueueProvider` enum, the `connection.postgres` shape, the `QueueError` hierarchy and the
 standalone `safeValidate` / `validateOrThrow` helpers, see [`@netscript/queue`](/reference/queue/).
 
-## Recipe 3 — Cron: schedule a recurring job
+## Recipe 3: Schedule a recurring cron job {#recipe-3-cron-schedule-a-recurring-job}
 
 `@netscript/cron` is a runtime-agnostic scheduler over native **`Deno.cron`**, with an **in-memory**
 scheduler for tests, timezone support and job-lifecycle events.
 
-### Step 1 — Get a scheduler
+### Step 1: Get a scheduler
 
 ```ts
 // scheduler.ts
@@ -186,7 +188,7 @@ const scheduler = getScheduler();
 `createScheduler(options?)` builds a fresh scheduler if you'd rather not use the shared instance;
 `stopScheduler()` tears the default one down, for example between tests.
 
-### Step 2 — Schedule with a cron expression or a preset
+### Step 2: Schedule with a cron expression or a preset
 
 ```ts
 import { getScheduler, CronPresets, isValidCronExpression } from "@netscript/cron";
