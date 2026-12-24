@@ -110,7 +110,7 @@ export function quotedNames(
   /** Whether `AS (` or `AS [NOT] MATERIALIZED (` follows. `MATERIALIZED` alone can be a name. */
   function startsQuery(index: number): boolean {
     let next = index + 2;
-    if (at(next) === 'NOT') next++;
+    if (at(next) === 'NOT' && at(next + 1) === 'MATERIALIZED') next++;
     if (at(next) === 'MATERIALIZED') next++;
     return at(index + 1) === 'AS' && at(next) === '(';
   }
@@ -152,7 +152,7 @@ export function quotedNames(
   /** Whether the token follows an operand, where only an alias can stand. */
   function isAlias(index: number): boolean {
     if (at(index - 1) === 'AS') return true;
-    if (level.clause === 'INTO' || level.clause === 'UPDATE') return isTable(index - 1);
+    if (level.clause === 'INTO' || level.clause === 'UPDATE') return false;
     const kind = tokens[index - 1]?.kind;
     return at(index - 1) === ')' || kind === 'value' || kind === 'name' || kind === 'either' ||
       (kind === 'word' && isTable(index - 1));
@@ -231,8 +231,9 @@ export function quotedNames(
       target = columns(index + 1, false);
       if (text === 'UPDATE') level.scope.add(target);
     } else if (
+      text === 'RETURNING' ||
       // `JOIN … ON conflict` reads a column.
-      text === 'RETURNING' || (text === 'CONFLICT' && before === 'ON' && level.clause !== 'ON')
+      (text === 'CONFLICT' && before === 'ON' && /^(?:\(|DO)$/.test(at(index + 1)))
     ) {
       start(new Scope().add(target));
       level.clause = text;
@@ -269,7 +270,7 @@ export function quotedNames(
     const { clause } = level;
     if (
       before === '.' || after === '.' ||
-      (clause === 'COLUMNS' && (before === '(' || before === ',')) ||
+      (clause === 'COLUMNS' && /^[(,]$/.test(before) && /^[),]$/.test(after)) ||
       (clause === '' && levels.length === 1 && before === 'VIEW') ||
       (clause === 'WITH' && /^(?:WITH|RECURSIVE|,)$/.test(before) && startsQuery(index)) ||
       (clause === 'SET' && after === '=' && (before === 'SET' || before === ',')) ||

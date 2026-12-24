@@ -233,6 +233,18 @@ Deno.test('a double-quoted word that SQLite can read as a string becomes a quest
     ['select 1 from t join u on t.a = u.a "Anna"', 'select ? from t join u on t.a = u.a ?'],
     ['select 1 from t join u using (a) "Anna"', 'select ? from t join u using (a) ?'],
     ['select 1 in (with, "Anna" as (1))', 'select ? in (with, ? as (?))'],
+    // Turso needs no `where` before `on conflict`.
+    [
+      'insert into "app__members" ("id") select "id" from "app__teams" on conflict ("id") do nothing',
+      'insert into "app__members" ("id") select "id" from "app__teams" on conflict ("id") do nothing',
+    ],
+    ['with "Anna" as not (select 1) select 1', 'with ? as not (select ?) select ?'],
+    ['insert into "app__members" "Anna" values (1)', 'insert into "app__members" ? values (?)'],
+    ['update "app__members" "Anna" set "name" = 1', 'update "app__members" ? set "name" = ?'],
+    [
+      'insert into "app__members" ("id", "Anna" + 1)',
+      'insert into "app__members" ("id", ? + ?)',
+    ],
     ['insert into "app__members" ("id") "Anna"', 'insert into "app__members" ("id") ?'],
     [
       'insert into "app__members" ("id", 1 + "Anna")',
@@ -300,6 +312,9 @@ Deno.test('the statements that Drizzle writes for SQLite keep their names', () =
       db.insert(members).select(
         db.select({ id: teams.id, name: teams.status, teamId: teams.id }).from(teams),
       ).returning({ id: members.id }),
+      db.insert(members).select(
+        db.select({ id: teams.id, name: teams.status, teamId: teams.id }).from(teams),
+      ).onConflictDoUpdate({ target: members.id, set: { name: sql`excluded.name` } }).returning(),
       db.update(members).set({ name: 'Clara' }).where(eq(members.id, 1)).returning(),
       db.delete(members).where(eq(members.id, 1)).returning({ name: members.name }),
       db.query.teams.findMany({ with: { members: { where: { name: { like: 'A%' } }, limit: 2 } } }),

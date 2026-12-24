@@ -39,11 +39,11 @@ engine.
 | PostgreSQL 18, `standard_conforming_strings` on and off | 761,691 | 185,024 | 18,251 | 0 |
 | MySQL 8.4, four SQL modes | 1,370,763 | 191,901 | 12,526 | 0 |
 | SQL Server 2022, `QUOTED_IDENTIFIER` on and off | 825,660 | 83,725 | 4,844 | 0 |
-| `node:sqlite` | 6,574,485 | 2,002,931 | 86,737 | 0 |
-| Turso | 3,700,822 | 1,101,581 | 76,250 | 0 |
+| `node:sqlite` | 3,018,369 | 918,576 | 39,993 | 0 |
+| Turso | 1,460,042 | 434,350 | 29,920 | 0 |
 
-The last two rows are from the code after the second review. For the other three engines that code gives the
-same text as the reviewed one, or none, in 3,060,000 random statements.
+The last two rows are from the final code. For the other three engines that code gives the
+same text as the code before the second review, or none, in 3,060,000 random statements.
 
 ## Double-quoted words in SQLite and Turso
 
@@ -55,8 +55,8 @@ name.
 
 | Engine | Accepted | With a word read as a string | Words kept | Wrong |
 | --- | --- | --- | --- | --- |
-| `node:sqlite` with `enableDoubleQuotedStringLiterals` | 436,341 | 282,763 | 1,617,690 | 0 |
-| Turso | 19,665 | 12,843 | 63,794 | 0 |
+| `node:sqlite` with `enableDoubleQuotedStringLiterals` | 311,561 | 199,888 | 1,177,730 | 0 |
+| Turso | 36,381 | 23,030 | 127,384 | 0 |
 
 The code before the first review fails this check in 11,945 of 19,220 statements, the code
 before the second review in 582 of 83,315. Turso's engine
@@ -100,3 +100,24 @@ Reviewed head: `2e321fbd3`. Verdict: FAIL, with one blocker and four minor point
 | 5: safe question marks | No change. The review calls them safe, and no statement of Drizzle has them. |
 
 The new cases fail on the reviewed code.
+
+## Third review
+
+Reviewed head: `ed4d99941`. Verdict: PASS WITH MINOR FINDINGS. The grades of the three reviews:
+
+| Criterion | First | Second | Third |
+| --- | --- | --- | --- |
+| No value in a span | 4 | 7 | 9 |
+| Nothing in production | 8 | 9 | 9 |
+| No change for existing users | 9 | 9 | 9 |
+| Tests | 6 | 8 | 8 |
+| Documentation | 6 | 7 | 9 |
+| Size of the public surface | 9 | 9 | 9 |
+
+| Point | Answer |
+| --- | --- |
+| 1: `insert … select … on conflict ("id")` without `where` loses a name in Turso | Fixed, with a test. Drizzle writes a `where` there. |
+| 2: three places on error spans | Fixed, with tests. Each fix shows less than the reviewed code. |
+| 3: `UPDATE` in a statement that no engine accepts | No change. The words that stay are names, see the settled points. |
+| 4: strings and type exports in the check of the engine module | No change. The generated module has a function. |
+| 5: documentation and tests | The README names the five variables. A test sends `as materialized` through real SQLite and Turso. |

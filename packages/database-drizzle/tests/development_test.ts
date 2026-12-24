@@ -136,6 +136,7 @@ for (const engine of ['sqlite', 'turso'] as const) {
         () => read.where(sql`${members.name} = "Anna"`),
         () => read.where(sql`${members.name} = "app__teams"`),
         () => d.run(sql`update app__members set "name" = "status" where "id" = 1`),
+        () => d.run(sql`select "Anna" as materialized from "app__members"`),
       ];
       // Turso takes each word as a string. This SQLite refuses it, and the span has an error.
       for (const attempt of attempts) {
@@ -148,9 +149,10 @@ for (const engine of ['sqlite', 'turso'] as const) {
       'select "id" from "app__members" where "app__members"."name" = ?',
       'select "id" from "app__members" where "app__members"."name" = ?',
       'update app__members set "name" = ? where "id" = ?',
+      'select ? as materialized from "app__members"',
     ]);
     const failed = engine === 'sqlite' ? 2 : 0;
-    assertEquals(spans.slice(1).map(({ events }) => events.length), Array(4).fill(failed));
+    assertEquals(spans.slice(1).map(({ events }) => events.length), Array(5).fill(failed));
   });
 }
 
