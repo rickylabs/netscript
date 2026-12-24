@@ -8,12 +8,10 @@ next: { label: "5 · Deploy", href: "/tutorials/erp-sync/05-deploy/" }
 
 # Add a queue and a cron schedule
 
-This chapter prepares the sync for bursts and recurring work. Your
-[import job](/tutorials/erp-sync/02-import-job/) runs one file at a time, but the day you backfill
-Dynamics with SAP's historical exports, twenty files land in the hand-off folder at once. Until
-cutover, the two systems also stay aligned only if a full re-sync runs every night, whether or not
-a file arrived. You add a **queue provider** and a worker **concurrency** so I/O-bound bursts
-overlap, and a **cron schedule** that fires on a cadence rather than an event.
+Add a queue provider, worker concurrency for overlapping I/O-bound bursts, and a cadence-based cron
+schedule. The [import job](/tutorials/erp-sync/02-import-job/) runs one file at a time; during backfill,
+twenty of SAP's historical exports land in the hand-off folder at once. Until cutover, both systems stay
+aligned only if a full re-sync runs every night, whether or not a file arrived.
 
 {{ comp.learningPath({ steps: [
   { label: "1 · Scaffold", href: "/tutorials/erp-sync/01-scaffold/" },
@@ -43,7 +41,7 @@ ns-workers show-job import-products --json
 `import-products` should appear in the list. If it does not, return to chapter 2 and re-run
 `netscript generate plugins`.
 
-## Step 1 — Choose a queue provider
+## Step 1: Choose a queue provider
 
 A NetScript queue is provider-agnostic: the same job-enqueue path runs on the zero-config Deno KV
 default on your laptop and on a real broker under Aspire, with no change to your job code. The
@@ -65,7 +63,7 @@ locally, then the Aspire cache once it is up: `redis` by default, or `garnet` vi
 Auto-discovery probes <strong>RabbitMQ → Redis → Deno KV only</strong>. It <strong>never</strong> falls through to PostgreSQL, even when a Postgres connection is present. The SQL-durable queue is opt-in: pass <code>provider: QueueProvider.Postgres</code>, or you silently get the Deno KV adapter. The full decision guide is <a href="/data-persistence/how-to/choose-a-queue-provider/">Choose a queue provider</a>.
 {{ /comp }}
 
-## Step 2 — Size worker concurrency in config
+## Step 2: Size worker concurrency in config
 
 `concurrency` declares queue concurrency. Jobs execute in-process in the background worker and
 share its event loop. Raising concurrency lets I/O-bound imports overlap; it does not allocate V8
@@ -110,7 +108,7 @@ background resource with the plugin's declared default, so set it only to overri
 Raising <code>concurrency</code> runs more jobs at once, and every queue backend can redeliver a message on retry. An idempotent import, keyed on the file's content hash or name, can re-run without importing twice. Pair retries with an <code>idempotencyKey</code> on enqueue so a redelivery after a restart does not duplicate rows. <a href="/data-persistence/how-to/choose-a-queue-provider/">Choose a queue provider</a> lists each backend's delivery semantics.
 {{ /comp }}
 
-## Step 3 — Add a cron schedule
+## Step 3: Add a cron schedule
 
 Some migration work runs on time, not on files: the nightly full re-sync that keeps Dynamics
 aligned with SAP until cutover, or an hourly cleanup of stale staging files. That is a
@@ -172,7 +170,7 @@ export default dailyResyncSchedule;
 Scheduling is a triggers concern, not a workers concern. A scheduled trigger is another way to <code>enqueueJob</code>, alongside file-watch and webhooks, so every job enters the workers runtime the same way, however it was started. The <code>--samples</code> triggers include several <code>defineScheduledTrigger</code> examples to copy from.
 {{ /comp }}
 
-## Step 4 — Load the new trigger
+## Step 4: Load the new trigger
 
 The scaffold command already refreshed the registry. Restart `aspire start` (or let it hot-reload)
 so the triggers processor loads `daily-resync-schedule`.
@@ -206,7 +204,7 @@ so the triggers processor loads `daily-resync-schedule`.
 
 ## What you built
 
-A workers config that names a queue provider and a worker concurrency, so a SAP backfill burst
-drains with overlapping I/O, and a `defineScheduledTrigger` cron that enqueues the nightly
-re-sync. The sync now absorbs bursts and runs its recurring work unattended. Next, you run the
-whole pipeline under Aspire.
+A workers config names a queue provider and a worker concurrency, so a SAP backfill burst drains
+with overlapping I/O, and a `defineScheduledTrigger` cron enqueues the nightly re-sync. The sync
+absorbs bursts and runs its recurring work unattended. The next step runs the whole pipeline under
+Aspire.

@@ -8,12 +8,11 @@ next: { label: "6 · Deploy", href: "/tutorials/workspace/06-deploy/" }
 
 # Protect routes with authz
 
-In this chapter you guard the `workspace` service's member list. You declare the members procedure
-once with `baseContract.meta(routeMeta(...)).meta(accessMeta(...))`, so its HTTP method, path, input and output
-schemas and authorization requirements live on the contract value that the service and its clients
-share. `createContractAuthorizer()` turns that declaration into the service builder's
-`.withAuthn()` / `.withAuthz()` middleware, and the route **fails closed**: no credential returns
-`401` before the handler runs, and a valid credential without the right scope returns `403`.
+Declare `baseContract.meta(routeMeta(...)).meta(accessMeta(...))` once for the `workspace` member list
+on the contract shared by service and clients, covering the HTTP method, path, input/output schemas and
+authorization requirements. `createContractAuthorizer()` supplies the service builder's `.withAuthn()` /
+`.withAuthz()` middleware. The route fails closed: no credential returns `401`; valid credentials
+without the right scope return `403` before handler execution.
 
 {{ comp.learningPath({ steps: [
   { label: "1 · Scaffold", href: "/tutorials/workspace/01-scaffold/" },
@@ -64,7 +63,7 @@ provider-agnostic and built into <code>@netscript/service</code>. Both layers us
 decision.
 {{ /comp }}
 
-## Step 1 — Declare access on the procedure contract
+## Step 1: Declare access on the procedure contract
 
 Give the route a typed identity and policy first. Create the procedure in the shared `contracts/`
 tree so the service and every client import the same object. The route uses oRPC's `{workspace}`
@@ -133,7 +132,7 @@ but the current runtime adapter rejects it. <code>createContractAuthorizer()</co
 during construction, before the first request.
 {{ /comp }}
 
-## Step 2 — Build the authenticator and contract authorizer
+## Step 2: Build the authenticator and contract authorizer
 
 Define the credentials, then build the authorizer from the contract. A `read` credential carries
 `workspace:read`; a `write` credential doesn't. The authorizer reads the required scope from
@@ -240,7 +239,7 @@ metadata always wins on disagreement. The fallback is consulted only for a match
 access metadata; if no fallback rule matches, the adapter denies, even when that fallback would allow
 unmatched paths in standalone mode.
 
-## Step 3 — Implement the contract and layer the guard
+## Step 3: Implement the contract and layer the guard
 
 Bind a handler to `WorkspaceV1.members`, then pass the router to the service builder. The handler
 runs only for an authenticated, authorized caller, and its `input` and output are typed from the same
@@ -304,7 +303,7 @@ anonymous, so liveness and readiness probes answer without a credential. That is
 <code>/api/workspace/:workspace/members</code> is now guarded.
 {{ /comp }}
 
-## Step 4 — Call the guarded service with the generated typed client
+## Step 4: Call the guarded service with the generated typed client
 
 Once chapter 2 installs auth, the generated `auth/bff.ts` provides `createBrowserSessionClient()` and
 `browserSessionContext()`. Use them in the app's server-side request handler; the contract still
@@ -369,7 +368,7 @@ This interactive call belongs to the app interface. Workers, sagas and triggers 
 under the [installation service identity](/services-sdk/how-to/call-internal-procedures/), not an
 open app or a user's session.
 
-## Step 5 — Call the guarded route
+## Step 5: Call the guarded route
 
 The guard produces three distinct responses, each asserted in the framework's
 `builder-auth_test.ts`. With the service running under Aspire (`aspire start` from `aspire/`), call
@@ -441,16 +440,16 @@ return typed member data:
 
 ## What you built
 
-A guarded, typed members procedure. `WorkspaceContractV1.members` owns the HTTP path, the typed input
-and output, and the required `workspace:read` scope; the service implements it and enforces its
-policy with `createContractAuthorizer()`. A `401` for an anonymous request, a `403` for the wrong
-scope and a `200` for a scoped one prove it. The URL, its typed data and its authorization gate come
-from one contract, checked by the compiler and by the framework's auth tests. This is route-level
-scope authorization, not org or role RBAC: tenancy stays in your code.
+`WorkspaceContractV1.members` owns the HTTP path, typed input and output, and required
+`workspace:read` scope for a guarded, typed members procedure. The service implements the procedure
+and enforces its policy with `createContractAuthorizer()`. A `401` for an anonymous request, a `403`
+for the wrong scope and a `200` for a scoped one prove it. The URL, typed data and authorization
+gate come from one contract, checked by the compiler and the framework's auth tests. Route-level
+scope authorization leaves org and role RBAC and tenancy in your code.
 
 ## Next steps
 
-- **Run the whole app.** [Chapter 6 · Deploy](/tutorials/workspace/06-deploy/) runs the
+- **Run the whole app.** [Chapter 6: Deploy](/tutorials/workspace/06-deploy/) runs the
   authenticated workspace locally under Aspire.
 - **Reuse the contract on the client.** A typed SDK derived from `WorkspaceContractV1` exposes the
   same `members` procedure and metadata. If you rename that procedure key, its contract-local

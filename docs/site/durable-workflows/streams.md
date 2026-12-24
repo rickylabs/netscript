@@ -7,8 +7,8 @@ order: 3
 
 # Durable streams
 
-This page covers durable streams: typed change logs that producers write and HTTP/SSE consumers
-read to keep the latest value per key. {{ comp.badge({ status: "alpha" }) }}
+Durable streams are typed change logs that producers write and HTTP/SSE consumers read to
+materialize the latest value per key. {{ comp.badge({ status: "alpha" }) }}
 
 {{ comp.diagram({
   src: "/assets/diagrams/streams-pipeline.svg",
@@ -16,48 +16,46 @@ read to keep the latest value per key. {{ comp.badge({ status: "alpha" }) }}
   caption: "Streams pipeline: producer (defineStreamSchema + createDurableStream) → stream log on its assigned port → HTTP/SSE → Fresh consumers (latest value per key)."
 }) }}
 
-Streams use the Durable Streams protocol. You define a typed schema with
+Streams use the Durable Streams protocol. Define a typed schema with
 [`defineStreamSchema`](/reference/streams/), open a producer with `createDurableStream` or the
 service-facing `createServiceStreamProducer`, and `upsert`, `delete` and `flush` entity state on a
-durable-stream server. The server runs as an Aspire resource on its assigned port. Workers, sagas,
-and the auth service publish their live state this way.
+durable-stream server. The server runs as an Aspire resource on its assigned port.
 
-The producer runtime in `@netscript/plugin-streams-core` writes through `@durable-streams/client`
-with idempotent delivery. `@netscript/plugin-streams` carries the service manifest and the
-`defineStreamTopic` definitions. Consumers read the durable-stream server's HTTP/SSE protocol to
-materialize state.
+`@netscript/plugin-streams-core` writes through `@durable-streams/client` with idempotent delivery;
+`@netscript/plugin-streams` carries the service manifest and `defineStreamTopic` definitions.
+Workers, sagas and auth publish live state; consumers read the server's HTTP/SSE protocol to
+materialize it.
 
-## What it is
+## Stream data model {#what-it-is}
 
-A stream is an **entity-oriented change log**. You describe a set of collections, each a named
-entity type with a primary key, and the producer publishes `upsert` and `delete` operations keyed by
-that primary key. Readers materialize the latest value per key and get a live, replayable view of
-your domain state. The schema is the type contract that the producer and every HTTP/SSE consumer
-share.
+A stream is an **entity-oriented change log**. Each collection is a named entity type with a primary
+key. Producers publish `upsert` and `delete` operations keyed by that primary key; readers
+materialize the latest value per key as a live, replayable view of domain state. The schema is the
+type contract shared by the producer and every HTTP/SSE consumer.
 
-A stream is the read-model fan-out. Use a
+Use a stream for read-model fan-out. Use a
 {{ comp.xref({ key: "cap:durable-sagas", text: "durable saga" }) }} for message-driven
-orchestration with compensation, and a {{ comp.xref({ key: "cap:triggers", text: "trigger" }) }}
-when inbound HTTP or a file watch should start work. Workers, sagas, and triggers each run a thin
+orchestration with compensation and a {{ comp.xref({ key: "cap:triggers", text: "trigger" }) }}
+when inbound HTTP or a file watch should start work. Workers, sagas and triggers each run a thin
 `streams/producer.ts` that mirrors execution state through `createDurableStream`, so a Fresh
-dashboard watches saga, worker, and trigger progress live instead of polling a request/response
-API. The [live-dashboard tutorial](/tutorials/live-dashboard/05-live-stream/) builds that page.
+dashboard watches saga, worker and trigger progress live instead of polling a request/response API.
+The [live-dashboard tutorial](/tutorials/live-dashboard/05-live-stream/) builds that page.
 
 For React Native screens, follow [Consume durable streams in Expo](/durable-workflows/expo-streams/).
 It uses the same TanStack DB engine through an injected fetch and includes a native runtime probe.
 
-## Minimal example — produce, then consume
+## Minimal example: produce, then consume
 
-The producer freezes a typed schema, opens a stream, and writes entity state. There is no
-in-process `subscribe()` handle: a Fresh island, or any SSE client, reads the same stream path over
-HTTP/SSE and materializes the latest value per key. Browser and server consumers therefore share
-one path and one wire format.
+The producer freezes a typed schema, opens a stream and writes entity state. No in-process
+`subscribe()` handle exists. A Fresh island or any SSE client reads the same stream path over
+HTTP/SSE and materializes the latest value per key. Browser and server consumers share one path and
+one wire format.
 
 {{ comp.tabbedCode({ tabs: [
   {
     label: "Define a schema (real)",
     lang: "ts",
-    code: "// streams/executions-schema.ts\n// Author against the core package — this is the live surface.\nimport { defineStreamSchema } from '@netscript/plugin-streams-core';\nimport { z } from 'zod';\n\n// Each collection is an entity type with a primary key. The schema is the\n// type contract producers and HTTP/SSE consumers are locked to.\nexport const executionsSchema = defineStreamSchema({\n  execution: {\n    schema: z.object({\n      id: z.string().min(1),\n      status: z.enum(['queued', 'running', 'succeeded', 'failed']),\n      updatedAt: z.string().datetime(),\n    }),\n    type: 'execution',\n    primaryKey: 'id',\n  },\n});"
+    code: "// streams/executions-schema.ts\n// Author against the core package: this is the live surface.\nimport { defineStreamSchema } from '@netscript/plugin-streams-core';\nimport { z } from 'zod';\n\n// Each collection is an entity type with a primary key. The schema is the\n// type contract producers and HTTP/SSE consumers are locked to.\nexport const executionsSchema = defineStreamSchema({\n  execution: {\n    schema: z.object({\n      id: z.string().min(1),\n      status: z.enum(['queued', 'running', 'succeeded', 'failed']),\n      updatedAt: z.string().datetime(),\n    }),\n    type: 'execution',\n    primaryKey: 'id',\n  },\n});"
   },
   {
     label: "Open a producer & write (real)",
@@ -67,10 +65,11 @@ one path and one wire format.
   {
     label: "Consume over HTTP/SSE (Fresh client)",
     lang: "ts",
-    code: "// islands/ExecutionsView.tsx — read the durable log directly\nimport { buildStreamUrl, getStreamsUrl } from '@netscript/plugin-streams-core';\nimport { bindStreamEventSourceV1 } from '@netscript/fresh/streams';\n\n// This example uses a public stream. Authorize each connection and replay\n// for a protected stream. For bearer headers, use the reader header resolver\n// shown below because native EventSource cannot attach arbitrary headers.\nconst url = new URL(buildStreamUrl('/workers/executions', getStreamsUrl()));\nurl.searchParams.set('offset', '-1');\nurl.searchParams.set('live', 'sse');\nconst source = new EventSource(url);\n\nconst latest = new Map<string, unknown>();\nconst binding = bindStreamEventSourceV1({\n  source,\n  onEvent(event) {\n    // The helper registers named data/control listeners and validates both\n    // payload schemas before delivering this exhaustive outcome union.\n    if (event.event === 'error') { latest.set('$error', event.payload); return; }\n    if (event.event !== 'data') return; // control / derived heartbeat\n    for (const change of event.payload) { // data is always an ordered array\n      if (change.headers.operation === 'delete') latest.delete(change.key);\n      else latest.set(change.key, change.value);\n    }\n  },\n});\n\n// An island should call binding.dispose() from its effect cleanup. This plain\n// browser example closes on page teardown.\naddEventListener('pagehide', () => binding.dispose(), { once: true });"
+    code: "// islands/ExecutionsView.tsx: read the durable log directly\nimport { buildStreamUrl, getStreamsUrl } from '@netscript/plugin-streams-core';\nimport { bindStreamEventSourceV1 } from '@netscript/fresh/streams';\n\n// This example uses a public stream. Authorize each connection and replay\n// for a protected stream. For bearer headers, use the reader header resolver\n// shown below because native EventSource cannot attach arbitrary headers.\nconst url = new URL(buildStreamUrl('/workers/executions', getStreamsUrl()));\nurl.searchParams.set('offset', '-1');\nurl.searchParams.set('live', 'sse');\nconst source = new EventSource(url);\n\nconst latest = new Map<string, unknown>();\nconst binding = bindStreamEventSourceV1({\n  source,\n  onEvent(event) {\n    // The helper registers named data/control listeners and validates both\n    // payload schemas before delivering this exhaustive outcome union.\n    if (event.event === 'error') { latest.set('$error', event.payload); return; }\n    if (event.event !== 'data') return; // control / derived heartbeat\n    for (const change of event.payload) { // data is always an ordered array\n      if (change.headers.operation === 'delete') latest.delete(change.key);\n      else latest.set(change.key, change.value);\n    }\n  },\n});\n\n// An island should call binding.dispose() from its effect cleanup. This plain\n// browser example closes on page teardown.\naddEventListener('pagehide', () => binding.dispose(), { once: true });"
   }
 ] }) }}
 
+<!-- copy-ok: version migration heading names the 0.0.8 breaking release per R-COPY-VERSION -->
 ## Breaking migration in 0.0.8
 
 `@netscript/plugin-streams` no longer exports `defineStreamProducer`, `defineStreamConsumer`,
@@ -96,7 +95,7 @@ the producer keys writes by. `defineStreamSchema(collections)` freezes that map 
 `StateSchema` that the producer and every HTTP/SSE consumer share.
 
 {{ comp.apiTable({
-  caption: "CollectionDefinition — one entry per collection in defineStreamSchema",
+  caption: "CollectionDefinition: one entry per collection in defineStreamSchema",
   rows: [
     { name: "schema", type: "unknown (Standard Schema validator)", desc: "Standard-Schema-compatible validator (e.g. a zod object) used by durable-streams to validate the collection payload." },
     { name: "type", type: "string (required)", desc: "State Protocol type discriminator emitted for every event in this collection (e.g. 'execution')." },
@@ -109,15 +108,19 @@ The durable-streams runtime attaches per-collection event helpers (`insert`/`upd
 validates and emits State Protocol `ChangeEvent`s. The supported `Operation` set is
 `insert | update | delete | upsert`.
 
-## Producer options — `createDurableStream`
+## Producer options: `createDurableStream`
 
 `createDurableStream(options)` takes a `DurableStreamProducerOptions` and returns a
-`DurableStreamProducer`. It is a **singleton factory keyed by `streamPath`**: a second call with the
-same path and compatible configuration returns the same live producer, and a stopped or failed
-one can be replaced. For restart safety, allocate a higher persisted `initialEpoch` for each
-recreated producer with the same path and ID. Protocol retries retain the producer identity, epoch
-and sequence so a lost acknowledgement does not require a new append identity. A new application write, including a job
-retry, is a new operation; use stable entity keys to materialize the latest state.
+`DurableStreamProducer`.
+
+- The factory is a singleton keyed by `streamPath`. A second call with the same path and compatible
+  configuration returns the same live producer; a stopped or failed producer can be replaced.
+- For restart safety, allocate a higher persisted `initialEpoch` for each recreated producer with
+  the same path and ID.
+- Protocol retries retain the producer identity, epoch and sequence so a lost acknowledgement does
+  not require a new append identity.
+- Each new application write, including a job retry, is a new operation. Use stable entity keys to
+  materialize the latest state.
 
 {{ comp.apiTable({
   caption: "DurableStreamProducerOptions (createDurableStream argument)",
@@ -139,18 +142,26 @@ releases local resources with `stop`. Use `close` only to finish the stream with
 
 ### Producer recovery and write outcomes
 
-The producer connects and retries retryable failures automatically, within a **finite** budget.
-`DEFAULT_STREAM_PRODUCER_RECONNECT_POLICY_V1` permits eight attempts per connection or delivery
-phase, each with a 5,000 ms request timeout, starting at 100 ms backoff, multiplying by two up to 5,000 ms, with 20% jitter. Configure
-`reconnectPolicy` to change those bounds. Permanent failures or exhausted attempts fail the producer;
-there is no infinite reconnect loop. `waitUntilReady({ signal })` waits for readiness or rejects on
-terminal failure/caller cancellation; `state` and `isReady` expose its current condition.
+The producer connects and retries retryable failures automatically within a **finite** budget.
+`DEFAULT_STREAM_PRODUCER_RECONNECT_POLICY_V1` and the default buffer use these limits:
 
-`upsert` and `delete` synchronously return a **receipt**, not proof of delivery. The default buffer
-accepts at most 256 pending events and 1,048,576 UTF-8 bytes. Check `receipt.accepted` and await
-`receipt.completion`: only `status: 'delivered'` confirms acknowledgement. Other outcomes are
-`rejected`, `cancelled` or `delivery-unknown`; the last means an attempted append cannot be safely
-reported as delivered. It may already exist on the server, so do not treat it as proof of absence.
+| Area | Setting | Default |
+| --- | --- | --- |
+| Retry | Attempts | Eight per connection or delivery phase |
+| Retry | Request timeout | 5,000 ms per attempt |
+| Retry | Backoff | Starts at 100 ms, multiplies by two up to 5,000 ms, with 20% jitter |
+| Buffer | Pending writes | At most 256 events and 1,048,576 UTF-8 bytes |
+
+Configure `reconnectPolicy` to change the retry bounds. Permanent failures or exhausted attempts
+fail the producer; there is no infinite reconnect loop. `waitUntilReady({ signal })` waits for
+readiness or rejects on terminal failure or caller cancellation; `state` and `isReady` expose its
+current condition.
+
+`upsert` and `delete` synchronously return a **receipt**, not proof of delivery. Check
+`receipt.accepted` and await `receipt.completion`: only `status: 'delivered'` confirms
+acknowledgement. Other outcomes are `rejected`, `cancelled` or `delivery-unknown`. The last means an
+attempted append cannot be safely reported as delivered. It may already exist on the server, so do
+not treat it as proof of absence.
 
 `flush()` waits for writes accepted before that call and rejects if one of those pending writes
 settles without delivery. It is not a history of receipts that already settled: inspect each write's
@@ -187,7 +198,7 @@ tombstone and does not shrink the log. Omit retention for the current unbounded 
 [stream retention how-to](/durable-workflows/how-to/bound-stream-retention/) covers both policies,
 scheduled segment deletion with `deleteDurableStream`, and typed failure handling.
 
-## Service-side producers — `createServiceStreamProducer`
+## Service-side producers: `createServiceStreamProducer`
 
 When the writer is a backend **Service**, such as an ingestion worker that emits a `doc.ready`
 event when its work finishes, use `createServiceStreamProducer` instead of wiring
@@ -447,6 +458,7 @@ The harness then offered one small numbered upsert per second for 60 seconds, ro
 across that phase's streams. It counted a delivery when the reader received the committing
 control. The slow-reader layout delayed one client's processing by 250 ms per SSE frame.
 
+<!-- copy-ok: version benchmark runtime environment recorded in worklog per R-COPY-VERSION -->
 All 9 trials completed on Deno 2.9.5 on Linux x86_64 with
 16 available logical CPUs and 92.1 GiB of reported system memory. The trials recorded
 3,180 verified deliveries, 0 delivery gaps, 0 duplicates, 0 out-of-order commits, and 0 reconnects.
@@ -531,18 +543,18 @@ service listens on its assigned port, which `STREAMS_PORT` or `PORT` overrides, 
 resource graph so workers, sagas, and auth can publish through it.
 
 {{ comp.apiTable({
-  title: "Streams plugin — runtime facts",
+  title: "Streams plugin: runtime facts",
   columns: ["Property", "Value"],
   rows: [
     ["Plugin location", "<code>plugins/streams/</code>"],
     ["Producer package", "<code>@netscript/plugin-streams-core</code> (<code>createDurableStream</code>, <code>createServiceStreamProducer</code>, <code>defineStreamSchema</code>)"],
-    ["Manifest import", "<code>@netscript/plugin-streams</code> — <code>streamsPlugin</code> and typed topic definitions"],
+    ["Manifest import", "<code>@netscript/plugin-streams</code>: <code>streamsPlugin</code> and typed topic definitions"],
     ["Transport client", "<code>@durable-streams/client</code>"],
     ["Dev service port", "its assigned port (durable-stream Aspire service; override with <code>STREAMS_PORT</code>/<code>PORT</code>)"],
-    ["provider.kind", "<code>stream</code> · category <code>plugin</code> · pluginType <code>utility</code>"],
+    ["provider.kind", "<code>stream</code>, category <code>plugin</code>, pluginType <code>utility</code>"],
     ["Requires DB / KV", "<code>false</code> / <code>false</code>"],
     ["First-party producers", "workers, sagas, triggers, auth (each <code>streams/producer.ts</code> → <code>createDurableStream</code>)"],
-    ["Consumer surface", "HTTP/SSE from the server (Fresh clients) — <strong>no</strong> in-process <code>subscribe()</code>"]
+    ["Consumer surface", "HTTP/SSE from the server (Fresh clients): <strong>no</strong> in-process <code>subscribe()</code>"]
   ]
 }) }}
 

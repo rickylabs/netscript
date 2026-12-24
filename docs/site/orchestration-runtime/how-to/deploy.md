@@ -9,14 +9,9 @@ oldUrl: /how-to/deploy/
 
 # Deploy a workspace
 
-This recipe takes the workspace you scaffolded with `netscript init` to a container host, a VM or a
-managed platform, and states what the scaffold wires for you and what you still own.
+Deploy a scaffolded workspace to a container host, a VM, or a managed platform. `appsettings.json` declares each Deno process, its entrypoint, permissions, port, and dependencies. `netscript deploy` routes Deno Deploy operations through `netscript deploy deno-deploy <op>` and Aspire-backed targets through `netscript deploy docker|compose|kubernetes|azure-aca|azure-app-service|azure-aks|cloud-run <op>`.
 
-The scaffold describes every process once in `appsettings.json`, gives each one a runnable Deno
-entrypoint with explicit permissions, and generates the Aspire AppHost that orchestrates them
-locally and publishes deployment artifacts for the targets you configure. The CLI routes deploy
-commands to Deno Deploy (`netscript deploy deno-deploy <op>`) and to the Aspire-backed targets
-(`netscript deploy docker|compose|kubernetes|azure-aca|azure-app-service|azure-aks|cloud-run <op>`).
+The scaffold generates local orchestration and deployment artifacts. Target credentials and production infrastructure remain operator-owned.
 
 | | What you get |
 | --- | --- |
@@ -49,7 +44,7 @@ A NetScript deployment has three layers, and you choose how much of each you kee
 | NetScript processes | Each API service, plugin service, background processor and the Fresh app is one Deno process with an entrypoint, a port and an explicit permission set, all declared in `appsettings.json`. | The same processes, started by Aspire or by your own supervisor. |
 | Orchestration | Aspire's AppHost wires the graph together. | Keep Aspire, which can publish a deployment manifest, or drop it and run each process yourself. |
 
-## Step 1 — Know your deployable units (`appsettings.json`)
+## Step 1: Know your deployable units (`appsettings.json`)
 
 `appsettings.json` is the single source of truth for what runs. The CLI writes it during
 `netscript init` and updates it on every `netscript plugin install`. Every Aspire resource, and
@@ -79,12 +74,12 @@ values verbatim.
 The <code>Permissions</code> array on each resource is the exact Deno permission set that process needs. For example, <code>workers-api</code> runs with <code>--unstable-kv --allow-net --allow-env --allow-read --allow-write --allow-run</code>, while <code>sagas-api</code> and <code>triggers-api</code> use <code>--unstable-kv --allow-all</code>. A missing <code>--unstable-kv</code> crashes any DB- or KV-backed process at startup.
 {{ /comp }}
 
-## Step 2 — Build and validate a release artifact
+## Step 2: Build and validate a release artifact
 
 ### Compile one service for a container
 
 Run `netscript compile` from the directory containing `deno.json` or `deno.jsonc`. The command
-needs a Deno 2.9 lockfile covering the entrypoint and its workers. Drizzle spaces compile directly
+needs a lockfile from the pinned Deno toolchain covering the entrypoint and its workers. Drizzle spaces compile directly
 from TypeScript with zero client codegen. A NetScript workspace is optional.
 
 ```sh
@@ -99,32 +94,14 @@ the resulting lock and commit it. If the compiler reports conflicting peer or ex
 resolutions, align the dependency versions. A failed bundle leaves the previous binary in place. Use
 `--no-bundle` to compile the original module graph directly. This usually increases binary size.
 
-- Use repeatable `--allow-*` options for the deployed process. Narrow network, environment and file
-  grants to what it needs. On Linux, reading `/proc/self/limits` supports descriptor-based load
-  shedding. Keep secrets out of source and assets. Supply credentials to the running process.
-- A service built with `@netscript/service` needs `--allow-env` without a list. One of its
-  OpenTelemetry dependencies reads all variable names at startup, and the process exits if that is
-  denied. A Deno service without it can list names, such as `--allow-env=PORT`.
-- Use `--include assets/message.txt` for individual assets. Worker entrypoints must live in the
-  project. The compiler discovers literal worker URLs in local source files, including
-  `new Worker(new URL("./worker.ts", import.meta.url), { type: "module" })`. It skips worker
-  discovery inside JSR, npm and HTTP dependencies. Use a project-local worker entrypoint and
-  declare the worker in local code. This limit also applies with `--no-bundle`.
-- Keep shared exports in a separate module from the worker entrypoint. Supply `--worker` once
-  for every possible dynamically selected target. Check the reported locations and the final
-  worker list. The compiler cannot determine every runtime choice. Cluster listeners require
-  `--unstable-net` and a supported POSIX target.
-- Run `deno check` on the service and workers before compiling. The compiler skips type checking.
-  Use a trusted Deno cache with the locked packages and target runtime available. The compiler
-  skips copying project `.npmrc` files and forwarding `DENO_AUTH_TOKENS`. If two copies
-  of a package version resolve against different peer sets, inspect them with `deno why` and
-  align their peers before building.
-- Pass `--otel` to compile in Deno tracing. The build ignores the ambient `OTEL_DENO` value. Runtime
-  sampling and exporter settings cannot add tracing to a binary built without it.
-- The target defaults to the host. Use `--target x86_64-unknown-linux-gnu` to select it explicitly.
-  `--profile auto` chooses target defaults independently of the build host's memory limit.
-  `linux-container` and `windows-service` require matching targets. Set `--max-old-space-size 512`
-  to cap V8 old space at 512 MiB **per isolate**. Other V8 spaces and native memory are additional.
+| Concern | Requirement |
+| --- | --- |
+| Permissions | Use repeatable `--allow-*` options and narrow network, environment, and file grants. On Linux, reading `/proc/self/limits` supports descriptor-based load shedding. Keep secrets out of source and assets; supply credentials to the running process. A service built with `@netscript/service` needs `--allow-env` without a list because an OpenTelemetry dependency reads all variable names at startup and exits if denied. Other Deno services can list names, such as `--allow-env=PORT`. |
+| Assets and worker discovery | Use `--include assets/message.txt` for individual assets. Worker entrypoints must live in the project. The compiler discovers literal worker URLs in local source files, including `new Worker(new URL("./worker.ts", import.meta.url), { type: "module" })`. It skips worker discovery inside JSR, npm, and HTTP dependencies, including with `--no-bundle`. Use a project-local worker entrypoint and declare the worker in local code. |
+| Worker selection and listeners | Keep shared exports in a separate module from the worker entrypoint. Supply `--worker` once for every possible dynamically selected target, then check the reported locations and final worker list; the compiler cannot determine every runtime choice. Cluster listeners require `--unstable-net` and a supported POSIX target. |
+| Validation and dependencies | Run `deno check` on the service and workers before compiling; the compiler skips type checking. Use a trusted Deno cache with the locked packages and target runtime available. The compiler skips copying project `.npmrc` files and forwarding `DENO_AUTH_TOKENS`. If two copies of a package version resolve against different peer sets, inspect them with `deno why` and align their peers before building. |
+| Tracing | Pass `--otel` to compile in Deno tracing. The build ignores the ambient `OTEL_DENO` value. Runtime sampling and exporter settings cannot add tracing to a binary built without it. |
+| Target and memory | The target defaults to the host; use `--target x86_64-unknown-linux-gnu` to select it explicitly. `--profile auto` chooses target defaults independently of the build host's memory limit. `linux-container` and `windows-service` require matching targets. `--max-old-space-size 512` caps V8 old space at 512 MiB **per isolate**; other V8 spaces and native memory are additional. |
 
 This Dockerfile assumes a Linux HTTP service in `src/` that reads `PORT` and listens on
 `0.0.0.0:8080`. Pass an exact CLI release containing `compile` as the
@@ -199,7 +176,7 @@ at boot.
 1. Validate the workspace:
 
    ```bash
-   # From the workspace root — prove the graph is healthy before you ship it.
+   # From the workspace root: prove the graph is healthy before you ship it.
    deno task check
    deno task lint
    deno task test
@@ -228,7 +205,7 @@ at boot.
 Every <code>netscript db &lt;cmd&gt;</code> talks to a live Postgres, which the scaffold provisions through Aspire. Run <code>cd aspire &amp;&amp; aspire start</code> before any <code>netscript db init</code>, <code>db generate</code> or <code>db seed</code>. With no Postgres reachable, for example in an isolated CI container, the command fails fast. In production, point the same commands at your managed Postgres with <code>ConnectionStrings__main</code> (or <code>MAIN_URI</code> / <code>DATABASE_URL</code>). <a href="/data-persistence/how-to/database-migration/">Database migration</a> has the full sequence.
 {{ /comp }}
 
-## Step 3 — Provision backing services
+## Step 3: Provision backing services
 
 In production, provision Postgres and Redis as durable, managed resources instead of Aspire
 containers, and pass their connection details to NetScript through environment variables.
@@ -260,7 +237,7 @@ NetScript processes.
 <strong>Queue</strong> has four backends: Deno KV, Redis, RabbitMQ and PostgreSQL. Auto-discovery probes RabbitMQ → Redis → Deno KV only; PostgreSQL is explicit-provider only (<code>provider: 'postgres'</code> with <code>connection.postgres.{url, tableName}</code>). <strong>Sagas</strong> persist durable runtime state to <code>kv</code> or <code>database</code>, selected by <code>NETSCRIPT_SAGA_STORE</code> (or appsettings). The selection is mandatory: the runtime throws if it is unset. The database path writes the <code>ns_sagas</code> <code>saga_runtime_*</code> tables. See <a href="/data-persistence/kv-queues-cron/">Queues &amp; cron</a> and <a href="/durable-workflows/sagas/">Durable sagas</a> for the backend matrices.
 {{ /comp }}
 
-## Step 4 — Choose an orchestration path
+## Step 4: Choose an orchestration path
 
 Pick based on whether your target understands Aspire:
 
@@ -330,7 +307,7 @@ prerequisites.
 `docker push <registry>/<imageName>`, then
 `gcloud run deploy <service> --image <registry>/<imageName> --quiet`.
 
-## Step 5 — Wire generated CI and promotion
+## Step 5: Wire generated CI and promotion
 
 New Aspire-backed workspaces include three GitHub Actions starter workflows under
 `.github/workflows/`. Before you treat them as production release jobs, fill in repository
@@ -353,12 +330,9 @@ production.
 Aspire caches deployment state under <code>~/.aspire/deployments/{AppHostSha}/{environment}.json</code>, and it may contain plaintext values entered during deployment prompts. The generated Compose/GHCR workflow doesn't cache <code>~/.aspire/deployments</code> and passes <code>--clear-cache</code> to <code>netscript deploy docker up</code>, which forwards it to <code>aspire deploy --clear-cache</code>. Keep that behavior. Store durable values in GitHub environment secrets or your platform's secret manager, not in the Aspire deployment cache.
 {{ /comp }}
 
-## Step 6 — Run a process by hand (the bare-metal primitive)
+## Step 6: Run a process by hand (the bare-metal primitive)
 
-Under every option above, the unit is the same: one Deno process started from an entrypoint with
-the exact permission set from `appsettings.json`. A container `CMD`, a systemd `ExecStart` or a
-PaaS start command all reduce to this. For the workers API on its assigned port (for example
-`49152`):
+A container `CMD`, a systemd `ExecStart`, or a PaaS start command runs one Deno process from an entrypoint with the exact permission set from `appsettings.json`. For the workers API on its assigned port (for example `49152`):
 
 ```bash
 # Run from the workspace root. Flags and entrypoint come straight from appsettings.json.
@@ -384,7 +358,7 @@ make each process one image whose `CMD` is the matching `deno run` line, or use 
 publishing. Orchestrate the images with Compose or your platform, honoring the `PluginReferences`
 start order: streams → workers → sagas/triggers, plus `auth-api` when present.
 
-## Step 7 — Verify the deployment
+## Step 7: Verify the deployment
 
 With your processes running against real backing services, call the health endpoints to confirm
 the graph is wired. These are the routes the local runtime exposes; substitute your production
@@ -410,8 +384,7 @@ curl -fsS http://localhost:<triggers-port>/health
 ns-workers executions --limit=10 --json
 ```
 
-If every health endpoint responds and the workers CLI reports the expected executions, the processes are
-running with their permissions, reaching Postgres and KV, and discovering their registries.
+Responses from every health endpoint and the expected workers CLI executions confirm the process permissions, Postgres and KV access, and registry discovery.
 
 ## Next steps
 

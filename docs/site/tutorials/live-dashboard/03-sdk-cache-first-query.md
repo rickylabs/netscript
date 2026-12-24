@@ -8,12 +8,10 @@ next: { label: "4 · definePage + island", href: "/tutorials/live-dashboard/04-d
 
 # SDK client and cache-first query
 
-In this chapter you read the chapter 2 `orders.list` read-model from the Fresh app. The SDK gives you
-a typed client built from the same contract, and a query factory that wraps every procedure in a
-KV-backed stale-while-revalidate (SWR) cache: the queue paints from the last-known rows, even while
-the `orders` service redeploys, and refreshes in the background. The SWR behavior belongs to the
-callable procedure action (for example, `await ordersQueries.list(input)`); `getCachedEntry(input)`
-is a separate KV-only metadata read and never schedules a refresh.
+Read chapter 2's `orders.list` read-model from Fresh with a typed SDK client and query factory derived
+from the same contract. It wraps every procedure in a KV-backed stale-while-revalidate cache. The queue
+paints last-known rows while `orders` redeploys; callable procedure actions refresh in the background.
+`getCachedEntry(input)` is a separate KV-only metadata read and never schedules a refresh.
 
 {{ comp.learningPath({ steps: [
   { label: "1 · Scaffold", href: "/tutorials/live-dashboard/01-scaffold/" },
@@ -64,7 +62,7 @@ operation. The typed client in Step 1 calls it with `{ limit: 1, offset: 0 }`.
 The query should return one seeded order. If `items` is empty, re-run `netscript db seed` from the workspace
 root.
 
-## Step 1 — Create the typed service client
+## Step 1: Create the typed service client
 
 `createServiceClient` from `@netscript/sdk/client` builds a client from a contract. It takes the
 `contract` and a `serviceName`, the **discovery key** the client uses to find the service's URL at
@@ -94,7 +92,7 @@ browser mirror <code>VITE_services__orders__http__0</code>. Aspire sets them whe
 <a href="/services-sdk/how-to/discover-services/">Discover services</a>.
 {{ /comp }}
 
-## Step 2 — Add the cache-first query factory
+## Step 2: Add the cache-first query factory
 
 A bare client calls the service every time. A dashboard wants **cache-first** reads: serve the
 last-known answer immediately, then revalidate in the background. `createQueryFactories` wraps each
@@ -133,17 +131,17 @@ evaluate staleness or start revalidation; the callable action or the page/client
 explicitly.
 {{ /comp }}
 
-## Step 3 — Understand the calling shapes
+## Step 3: Understand the calling shapes
 
 You now have two ways to read orders, for two places in the stack:
 
-- **Server, policy-aware cache read** — first run
+- **Server, policy-aware cache read**: first run
   `const data = await ordersQueries.list(input, { preferFreshOnStale: true })`, then read
   `const entry = await ordersQueries.list.getCachedEntry(input)` and return
   `entry ?? { data, cachedAt: Date.now() }`. The metadata read alone never fetches or revalidates.
   The default callable action without the flag is the non-blocking SWR path; this loader chooses
   `preferFreshOnStale: true` so `cachedAt` reflects the refreshed value.
-- **Client, in an island** — `useQuery(ordersQueries.list.queryOptions(input))` inside a Fresh
+- **Client, in an island**: `useQuery(ordersQueries.list.queryOptions(input))` inside a Fresh
   island. Used in chapter 4's `QueryIsland` for client-side reads and refetch.
 
 Both take their types and their cache key from the *same* contract, so a server-rendered row and a
@@ -164,11 +162,13 @@ calls through this client, and a missing `services__orders__http__0` shows up th
 
 - [ ] `apps/dashboard/lib/orders.ts` exports `ordersClient` and `ordersQueries`.
 - [ ] `deno task check` is clean.
-- [ ] `deno check apps/dashboard/lib/orders.ts --unstable-kv` passes on its own — the module
+- [ ] `deno check apps/dashboard/lib/orders.ts --unstable-kv` passes on its own: the module
       compiles against the chapter-2 contract with no other file in play.
 
 ## What you built
 
-A typed `ordersClient` and a cache-first `ordersQueries` query layer, both derived from the chapter 2
-contract, with service discovery resolving the URL. Next, you render the table with NetScript's
-`definePage` builder and a `QueryIsland` that hydrates these query helpers in the browser.
+A typed `ordersClient` and a cache-first `ordersQueries` query layer derive from the chapter 2
+contract, with service discovery resolving the URL. Callable actions such as
+`await ordersQueries.list(input)` refresh in the background; `getCachedEntry(input)` remains a
+separate KV-only metadata read. The next step renders the table with NetScript's `definePage`
+builder and a `QueryIsland` that hydrates these query helpers in the browser.

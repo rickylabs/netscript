@@ -8,15 +8,15 @@ nav_hide: true
 
 # Deliver a result from a worker
 
-A queued job can publish application state directly to a durable stream. This lesson takes a
-small delivery payload, processes it in a worker, and publishes the result for HTTP/SSE consumers.
-The worker owns the queued execution; a page does not have to stay open for it to finish.
+A queued job can publish application state directly to a durable stream. Process a small delivery
+payload in a worker and publish the result for HTTP/SSE consumers. The worker owns the queued execution;
+a page does not have to stay open for it to finish.
 
 For interactive model turns, use the current [AI Chat track](/tutorials/chat/). That track persists
 a transcript from a session route. Persisting its output does not turn the route itself into a
 background job. This lesson covers a separate worker-owned operation, not a resumable model call.
 
-## Step 1 — Install and register the job
+## Step 1: Install and register the job
 
 Start with a workspace from the [quickstart](/quickstart/), with the database initialized and Aspire
 running. Install workers and streams, then scaffold the job so its metadata and registry entry exist:
@@ -32,7 +32,7 @@ ns-workers add job deliver-result
 `workers/jobs/`; keep the generated leading metadata comment and its `deliver-result` id. The implementation of
 the installed plugin belongs under `plugins/workers/`.
 
-## Step 2 — Validate, work, then confirm delivery
+## Step 2: Validate, work, then confirm delivery
 
 Keep the leading metadata comment and replace the handler below it with this module. The factory is called inside the handler,
 so module discovery does not try to connect to streams. Calls reuse one compatible producer per
@@ -99,7 +99,7 @@ processes, give each a stable, distinct producer id. A retried job is a new writ
 key makes replay materialize the latest result instead of a second row. External effects, such as a
 payment, still require the owning service's own idempotency key.
 
-## Step 3 — Enqueue and observe
+## Step 3: Enqueue and observe
 
 Refresh generated registries and let Aspire reload the background process:
 
@@ -116,7 +116,7 @@ reducing by the `delivery` collection's `id` should show one `request-1` row. Fo
 [the streams consumer example](/durable-workflows/streams/#minimal-example-produce-then-consume) for named SSE data/control
 events; use a server-side proxy when browser clients cannot attach the required credentials.
 
-## Step 4 — Own producer shutdown in the process
+## Step 4: Own producer shutdown in the process
 
 The producer is shared across handlers. Do not pass one job's signal as the producer's lifetime
 signal, call `stop()` after every job, or call `close()` after each result: another handler may still

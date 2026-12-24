@@ -7,10 +7,7 @@ order: 2
 
 # Directory queries
 
-Authentication answers "who is this request" through `AuthBackendPort` and `Principal`. Live
-directory queries answer "what does the enterprise directory say about this user, now": look up
-users and groups, read a stable provider-immutable identifier, and evaluate transitive membership
-against a bounded set of candidate group identifiers.
+Live `DirectoryPort` queries look up users and groups, read stable provider-immutable identifiers, and evaluate transitive membership against an explicit, bounded set of candidate group IDs. `AuthBackendPort` and `Principal` handle authentication and request identity separately.
 
 {{ comp.badge({ status: "alpha" }) }}
 
@@ -77,10 +74,7 @@ console.log(result.memberOf, result.evaluatedAt, result.consistency.source);
 
 ## Consistency and revocation budgets
 
-Every `memberOfAny` response carries `evaluatedAt` (an ISO-8601 UTC timestamp) and
-`consistency: { source: 'live' | 'cache', ageMs }`. Direct adapters report
-`{ source: 'live', ageMs: 0 }`. Consumers and future caching layers reason about revocation delay
-using `DirectoryConsistencyBudget` and `computeRevocationBoundMs`:
+Every `memberOfAny` response carries `evaluatedAt` (an ISO-8601 UTC timestamp) and `consistency: { source: 'live' | 'cache', ageMs }`. Direct adapters report `{ source: 'live', ageMs: 0 }`. Consumers and future caching layers use `DirectoryConsistencyBudget` and `computeRevocationBoundMs` to reason about revocation delay:
 
 ```ts
 import { computeRevocationBoundMs } from '@netscript/plugin-directory-core';

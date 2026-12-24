@@ -150,6 +150,23 @@ such as orders, appears on the page of that starter.
 Public text contains no reviewer names, review rounds, finding numbers, decisions, tool names or
 internal links. It names no private project or customer (AP-26).
 
+### R-COPY-PRODUCTION. Keep public surfaces production-ready; track defects and gaps in issues
+
+Public-facing content never degrades the perceived quality of the framework. Bugs, caveats,
+unfinished-roadmap disclaimers, workarounds for defects, provisional issue notices, and room for
+improvement belong in GitHub issues or internal notes, never in public documentation, READMEs,
+website copy, or interface text.
+
+- When reading source reveals a bug, an incomplete capability, or a missing documentation section,
+  file a documented GitHub issue (and record internal tracking in `.llm/runs/` or
+  `.llm/harness/debt/arch-debt.md`) instead of adding a caveat or "known limitation" note to a
+  public page.
+- State deliberate architectural boundaries and operational envelopes (payload caps, retention
+  windows, timeouts, supported runtimes and databases, explicit error codes) as calm engineering
+  facts, never as apologies, defect disclaimers, or "not yet supported" notes.
+- Do not cite open issue numbers (`provisional until #...`, `tracked in #...`) or internal design
+  anchors in public copy.
+
 ## What a feature page must answer
 
 A page that only says what a feature is has failed. Take each answer from the source:
@@ -160,7 +177,7 @@ A page that only says what a feature is has failed. Take each answer from the so
 | Guarantees  | Delivery, ordering, idempotency, atomicity and isolation, and who owns each one                       |
 | Defaults    | Timeouts, retries, concurrency, sizes and ports, with the option that changes each                    |
 | Failure     | What happens when the process stops, the database is down, a token expires or a client reconnects     |
-| Limits      | Payload size, retention, supported databases and runtimes, and what does not work yet                 |
+| Limits      | Payload size, retention, concurrency bounds, and supported databases and runtimes                     |
 | Operation   | Health endpoint, spans and metrics, the command that inspects it, what to alert on                    |
 | Cost        | Extra processes, tables and round trips                                                               |
 | Alternative | When another feature, or none, is the better choice                                                   |
@@ -198,5 +215,8 @@ An exception needs a reason in the file, on the line or the line above:
 - [ ] Nothing could stand unchanged in another framework's documentation.
 - [ ] No version number is typed. Each one comes from JSR, the toolchain file or a receipt.
 - [ ] Terms match the API and stay the same on every page.
-- [ ] The feature page answers the eight topics, or says which answer is missing.
+- [ ] The feature page answers the eight topics; any product or docs gap is filed as a GitHub
+  issue, never written as a public caveat, bug disclaimer, or provisional note.
+- [ ] No bugs, caveats, internal issue references, or "room for improvement" disclaimers appear in
+  public-facing text (`R-COPY-PRODUCTION`).
 - [ ] `deno task docs:copy` passes without a higher number in the baseline.

@@ -8,8 +8,9 @@ order: 102
 
 # Build generative UI with A2UI and MCP Apps
 
-Use NetScript's progressive generative-UI stack to let agents compose structured UI safely inside a
-Fresh app without letting untrusted model output execute arbitrary HTML or read host cookies.
+Agents compose structured UI in a Fresh app through A2UI v1.0, TypeScript macros, DTCG guest tokens
+and two-origin MCP Apps. Closed catalogs, sandbox origins and server-held grants prevent untrusted
+model output from executing arbitrary HTML or reading host cookies.
 
 ## Progressive rendering tiers (Tier 0–3)
 
@@ -19,10 +20,10 @@ Choose the lowest tier that satisfies the interaction:
 | -------------------- | -------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Tier 0**           | Markdown + fenced code/citations                                                                         | Explanations, summaries, links, code snippets                                            | Sanitized streaming markdown (`markdown` registry item)                                                                                                        |
 | **Tier 1 (Default)** | **A2UI v1.0** (`@netscript/ai/a2ui` + `@netscript/fresh-ui/a2ui`)                                        | Cards, forms, tables, charts, status grids, approval dialogs, dashboards                 | Pure declarative JSON against a closed component catalog; zero iframes, single origin, `@preact/signals` leaf updates                                          |
-| **Tier 2**           | **MCP Apps** (`@netscript/ai/mcp-apps` + `@netscript/fresh-ui/mcp-apps` + `@netscript/fresh/ai/sandbox`) | Interactive canvases, third-party `ui://` apps, rich visualizations needing JS execution | Dedicated cookieless two-origin double-iframe proxy, opaque `'null'` guest origin, server-held App Invocation Grants, `McpApp.htmlContent` disabled by default |
+| **Tier 2**           | **MCP Apps** (`@netscript/ai/mcp-apps` + `@netscript/fresh-ui/mcp-apps` + `@netscript/fresh/ai/sandbox`) | Interactive canvases, third-party `ui://` apps, visualizations needing JS execution | Dedicated cookieless two-origin double-iframe proxy, opaque `'null'` guest origin, server-held App Invocation Grants, `McpApp.htmlContent` disabled by default |
 | **Tier 3 (Opt-in)**  | `<HtmlWidgetFrame>` (`@netscript/fresh-ui/mcp-apps`)                                                     | Zero-network static HTML/SVG previews                                                    | Disabled by default (`allowUntrustedHtmlWidgets: false`); `sandbox="allow-scripts"`, `default-src 'none'`, 32 KiB cap                                          |
 
-## Step 1 — Scaffold islands, routes, and sandbox configuration
+## Step 1: Scaffold islands, routes, and sandbox configuration
 
 Install the copy-owned Fresh UI islands and optional Fresh route templates with the CLI:
 
@@ -41,7 +42,7 @@ You can also install both collections in one invocation (`netscript ui:add a2ui 
 Every copied component lives in your app (`islands/ui/`, `components/ui/`, `routes/`) and is tracked
 in `fresh-ui.lock.json` with zero cross-component L2 imports.
 
-## Step 2 — Generate the app A2UI catalog and typed macro builders
+## Step 2: Generate the app A2UI catalog and typed macro builders
 
 Compile your installed Fresh UI contracts (`specId`, `tokenRoles`, closed enum vocabularies) plus
 any app-owned component contracts into a deterministic A2UI v1.0 `catalog.json` and typed TypeScript
@@ -57,7 +58,7 @@ Pass `--app-contracts ai/app-contracts.json` to merge app-owned components (for 
 domain timelines or approval cards), `--all` to compile all 87 shipped Fresh UI contracts even when
 `fresh-ui.lock.json` is present, and `--check` in CI to fail on catalog drift.
 
-## Step 3 — Emit DTCG guest tokens and 76-key MCP Apps styles
+## Step 3: Emit DTCG guest tokens and 76-key MCP Apps styles
 
 Run `netscript tokens build` after editing `tokens/semantic.tokens.json` or applying a Figma preset
 with `netscript ui:apply --preset <url>`:
@@ -69,9 +70,9 @@ netscript tokens build --preset studio-utility
 Alongside the five core `assets/` files (`tokens.css`, `theme-bridge.css`, `tokens.json`,
 `fonts.json`, `theme-preset.json`), the CLI additively emits:
 
-- **`assets/guest-tokens.css`** — standalone `--ns-*` light and dark semantic variables for
+- **`assets/guest-tokens.css`**: standalone `--ns-*` light and dark semantic variables for
   sandboxed iframes and Tier 3 `<HtmlWidgetFrame>` widgets.
-- **`assets/mcp-ui-styles.json`** — deterministic light and dark mappings for all **76** standard
+- **`assets/mcp-ui-styles.json`**: deterministic light and dark mappings for all **76** standard
   `McpUiStyleVariableKey` CSS variables pushed via `ui/notifications/host-context-changed` into
   `<McpAppFrame>`.
 
@@ -79,7 +80,7 @@ For API-only or headless workspaces with no Fresh frontend, pass `--api-only` or
 configure `"netscript": { "apiOnly": true }` in `deno.json`) so `netscript tokens build` omits UI
 token files cleanly.
 
-## Step 4 — Author A2UI Express streams and TypeScript macros with host-only isolation
+## Step 4: Author A2UI Express streams and TypeScript macros with host-only isolation
 
 Use `@netscript/ai/a2ui/express` (`openA2uiStream`) to stream compact Express syntax (`Express.g4`)
 into validated A2UI v1.0 messages, and use `@netscript/ai/a2ui/macros` (`defineA2uiMacro`,
@@ -145,7 +146,7 @@ Three invariants protect sensitive operational data across every turn:
    `dataModel` paths are treated as `'host-only'`, `sendDataModel` is forced to `false`, and raw
    error messages and private data values are stripped before history reaches any LLM provider.
 
-## Step 5 — Deploy the two-origin MCP Apps sandbox proxy
+## Step 5: Deploy the two-origin MCP Apps sandbox proxy
 
 MCP Apps requires the outer sandbox proxy to run on a **dedicated, cookieless origin strictly
 distinct from your host app origin** (for example `https://sandbox.acme.example` in production, or
@@ -171,7 +172,7 @@ Both sides enforce fail-closed isolation:
   inline model-authored `McpApp.htmlContent` disabled by default (`allowModelHtmlApps: false`), and
   guards `ui/open-link` with `OriginCheckedLinkPolicy` plus transient user activation.
 
-## Step 6 — Enforce server-held grants, capability ledgers, and atomic approval intents
+## Step 6: Enforce server-held grants, capability ledgers, and atomic approval intents
 
 Never trust client-supplied `serverId`, tool lists, or resource IDs in `POST` bodies:
 

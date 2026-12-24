@@ -138,26 +138,27 @@ controls and the space in and between parts. `--shadows` sets the shadows of car
 menus. `--borders` sets the width of borders, and `--lines` how strong the borders of cards and the
 lines in tables are. The borders of fields stay visible with every value.
 
-The command keeps the settings of earlier runs and records them in `components.json`. `--reset`
-drops them. If an earlier version without this record set the color, pass all your settings once more.
+The command keeps settings from earlier runs in `components.json`. `--reset` drops them, including
+component forms. If an earlier version without this record set the color, pass all your settings once
+more.
 
 ## Choose component forms
 
-A form changes how one group of components looks. For example, give buttons a raised lower
-edge and progress bars a measuring scale. In the [theme builder](/create/), open **Components**
-and choose **Buttons** and **Progress**. To make the same changes in your app, run
+A component form changes how one group looks. In the [theme builder](/create/), open
+**Components** and choose **Buttons** and **Progress** to give buttons a raised lower edge and
+progress bars a measuring scale. Run the equivalent app command:
 
 ```sh
 netscript ui:theme --buttons lip --meters ruler
 ```
 
-On an unchanged Studio Utility app, `netscript ui:preset read` now prints
-`ns2_studio-utility.buttons-lip.meters-ruler`. You can use the same names and values in theme JSON.
+On an unchanged Studio Utility app, `netscript ui:preset read` prints
+`ns2_studio-utility.buttons-lip.meters-ruler`. The same names and values work in theme JSON.
 
 Each theme also has its own charts. Studio Cloud draws soft bars, for example, and NS One draws thin
-lines. `--chart` changes one choice of the theme, and you can set charts and component forms
-together. For example, run `netscript ui:theme --chart time=bars --buttons lip` to show time series
-as bars and give buttons a raised edge. Changing the chart later keeps your button choice.
+lines. `--chart` changes one choice of the theme. Combine chart and component forms in one command,
+such as `netscript ui:theme --chart time=bars --buttons lip`, to show time series as bars and give
+buttons a raised edge; later chart changes keep the button choice.
 
 | Flag | Forms |
 | --- | --- |
@@ -179,10 +180,9 @@ as bars and give buttons a raised edge. Changing the chart later keeps your butt
 | `--empty` | `text`, `stack`, `dashed`, `disc`, `rows`, `line`, `prompt` |
 | `--focus` | `offset`, `ring`, `edge`, `halo`, `inset`, `line`, `dash` |
 
-The CLI writes just the forms you chose to `assets/styles.css`, before your own styles. It records
-your choices in `components.json` and in the `forms` object in `assets/theme-preset.json`.
-`netscript tokens build` keeps them. `netscript ui:theme --reset` removes all your theme settings,
-including forms. To clear one choice, reset its row in the builder and apply the new theme code.
+The CLI writes only the chosen forms to `assets/styles.css`, before your own styles, and records them
+in `components.json` and the `forms` object in `assets/theme-preset.json`. `netscript tokens build`
+keeps them. To clear one choice, reset its row in the builder and apply the new theme code.
 
 New apps set an attribute such as `data-form-buttons="lip"` on `<html>`. If you maintain an older
 app, expose `preset.forms` in `lib/theme.ts` and set `data-form-<name>` for each entry on `<html>`
@@ -192,7 +192,7 @@ keep the preset's styles.
 
 ## Choose fonts
 
-Four flags of `ui:theme` choose fonts from a catalog:
+These `ui:theme` flags choose fonts from a catalog:
 
 | Flag | Sets the font of |
 | --- | --- |
@@ -234,8 +234,8 @@ netscript ui:theme --font "Acme Sans"
 
 ## Use a theme code
 
-A theme code is one word for a whole look: a preset and the settings that differ from it. The
-[theme builder](/create/) makes a code while you choose. `ui:preset read` prints the code of an app:
+A theme code names a preset and the settings that differ from it. The [theme builder](/create/)
+makes a code while you choose. `ui:preset read` prints the code of an app:
 
 ```sh
 netscript ui:preset read
@@ -281,12 +281,12 @@ netscript ui:apply --preset ns2_studio-cloud.primary-0f7a5a.icons-sharp
 The settings can have any order. An unknown preset, setting, or value fails before any file changes,
 and the message lists what you can use.
 
-A code replaces the brand settings of the app. A preset id keeps them, and the command calculates
-their shades again for the new preset. It can do this for settings with a record in `components.json`.
-If `ui:apply` stops because there is no record, run `netscript ui:theme` with your settings first.
+A code replaces the app's brand settings. A preset id keeps those settings, and the command
+recalculates their shades for the new preset when `components.json` contains a record. If `ui:apply`
+stops because no record exists, run `netscript ui:theme` with your settings first.
 
-A code does not hold a custom `--font` stack. `ui:preset read` names it when the app has one, and
-prints an older `radius` entry in `components.json` as `corners`.
+A code does not hold a custom `--font` stack. `ui:preset read` names it when present and prints an
+older `radius` entry in `components.json` as `corners`.
 
 The icon set is recorded in `components.json`. To draw it, wrap your layout in
 [`IconProvider`](/reference/fresh-ui/#icon-primitive).
@@ -311,8 +311,8 @@ the settings you changed. An empty settings object restores the original theme.
 }
 ```
 
-Run `netscript ui:preset list` to get all the starting documents. Run `netscript ui:preset list --schema`
-to get the JSON Schema for your editor. The following commands start from Studio Cloud, preview the edits and apply them to your app.
+Run `netscript ui:preset list` for all starting documents and `netscript ui:preset list --schema` for
+the JSON Schema. These commands start from Studio Cloud, preview the edits and apply them:
 
 ```sh
 netscript ui:preset build studio-cloud --settings '{"primary":"#0f7a5a","icons":"sharp"}' > theme.json
@@ -321,11 +321,11 @@ netscript ui:preset build theme.json --code
 netscript ui:apply --preset theme.json
 ```
 
-The preview link opens the JSON in your browser. The browser keeps the document in the URL
-fragment and reads local files without uploading them. Anyone with the link can see the choices.
-If the link also has a `?preset=` code, the JSON in `#theme=` takes precedence.
-To edit an existing code, use it in place of `studio-cloud`. Overrides keep the other settings.
-Remove a setting from the file to inherit it from the theme.
+The preview link opens the JSON in your browser. The browser keeps the document in the URL fragment
+and reads local files without uploading them, so anyone with the link can see the choices. JSON in
+`#theme=` takes precedence over a `?preset=` code. To edit an existing code, use it in place of
+`studio-cloud`. Overrides keep the other settings; remove a setting from the file to inherit it from
+the theme.
 
 With MCP, call `list_themes` and pass one of the returned documents as `base` to `build_theme`.
 Set `settings` to the overrides you want. The result includes the edited `document`, its
@@ -334,18 +334,17 @@ Set `settings` to the overrides you want. The result includes the edited `docume
 ## Fine-tune a preset
 
 An override reassigns a semantic role to another token of the same type. Create
-`tokens/semantic.tokens.json` with `{ "semantic": {} }`. If the app has a `tokens.config.json`, which
-`ui:apply` and `init --preset` write, add `"override": "tokens/semantic.tokens.json"` to it, because
-`tokens build` ignores an override the config does not name. `ui:apply` keeps that key when you
-switch presets. An app without a `tokens.config.json` needs nothing more: `tokens build` finds the
-file.
+`tokens/semantic.tokens.json` with `{ "semantic": {} }`. If `tokens.config.json` exists, add
+`"override": "tokens/semantic.tokens.json"`; `tokens build` ignores an override the config does not
+name. `ui:apply` and `init --preset` write the config, and `ui:apply` keeps the key when switching
+presets. Without `tokens.config.json`, `tokens build` finds the file.
 
-`netscript tokens init` is not the way in after `ui:apply`. It refuses to run without `--force`,
-which replaces `tokens/source/` and resets the override file.
+After `ui:apply`, `netscript tokens init` refuses to run without `--force`. The `--force` flag
+replaces `tokens/source/` and resets the override file.
 
-Edit the override file. This example gives Studio Utility a blue primary, with text that reads at
-4.5:1 or better in both schemes, and pill-shaped controls. `radius-control` shapes buttons, progress
-bars, and other controls, and Studio Utility sets it to 0:
+Edit the override file. This example gives Studio Utility a blue primary, text with contrast of at
+least 4.5:1 in both schemes, and pill-shaped controls. Studio Utility sets `radius-control`, which
+shapes buttons, progress bars and other controls, to 0:
 
 ```json
 {
@@ -441,21 +440,21 @@ Keep the page to its own content:
 
 ## Sandboxed guest tokens and MCP Apps styles
 
-Every Style Dictionary token build also derives standalone outputs for sandboxed guest iframes and
-MCP Apps (`io.modelcontextprotocol/ui`) from the same DTCG and Figma token graph:
+Every Style Dictionary token build derives standalone outputs for sandboxed guest iframes and MCP
+Apps (`io.modelcontextprotocol/ui`) from the same DTCG and Figma token graph:
 
 - `guest-tokens.css` (`netscript/guest-css`) emits curated `--ns-*` semantic variables for `:root`
-  (light) and `[data-scheme='dark'], [data-theme='dark']` (dark) with standalone sRGB hex fallbacks
-  and `@supports` `oklch` / `color-mix` progressive enhancement — zero dangling `var(--ns-*)`
-  references so isolated `srcdoc` widgets inherit the active theme without loading host stylesheets.
+  (light) and `[data-scheme='dark'], [data-theme='dark']` (dark), with standalone sRGB hex fallbacks
+  and `@supports` `oklch` / `color-mix` enhancement. It has no dangling `var(--ns-*)` references, so
+  isolated `srcdoc` widgets inherit the active theme without loading host stylesheets.
 - `mcp-ui-styles.json` (`netscript/mcp-ui-styles`) maps semantic roles to all 76 standard
-  `McpUiStyleVariableKey` variables across both `light` and `dark` schemes for every shipped preset.
+  `McpUiStyleVariableKey` variables in `light` and `dark` for every shipped preset.
 
-Request guest artifacts on app builds via `buildTokens({ target: 'app', guestTokens: true })` (or
+Request guest artifacts on app builds with `buildTokens({ target: 'app', guestTokens: true })`, or
 look up pre-built preset maps at runtime with `resolveMcpUiHostStyles(theme, colorScheme)` from
-`@netscript/fresh-ui/tokens`). Because Figma exports and `tokens/semantic.tokens.json` overrides
-feed the same build, updating a brand color or radius re-themes the host app, A2UI surfaces, and
-sandboxed MCP App frames together.
+`@netscript/fresh-ui/tokens`. Figma exports and `tokens/semantic.tokens.json` overrides feed the same
+build, so brand color or radius updates re-theme the host app, A2UI surfaces and sandboxed MCP App
+frames together.
 
 ## Upgrade an older app
 

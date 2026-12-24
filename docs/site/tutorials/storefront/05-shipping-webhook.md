@@ -8,9 +8,8 @@ next: { label: "6 · Storefront UI", href: "/tutorials/storefront/06-storefront-
 
 # A verified shipping webhook
 
-In this chapter you accept events from outside your shop. A carrier reports that a parcel shipped by
-posting a webhook; you add an HMAC-verified webhook endpoint for it that hands each inbound event to a
-background job. Triggers are how NetScript receives events from external systems.
+Add an HMAC-verified webhook endpoint for a carrier that reports a parcel shipped by posting an
+event. Hand each inbound event to a background job. NetScript triggers receive these external events.
 
 {{ comp.learningPath({ steps: [
   { label: "1 · Scaffold", href: "/tutorials/storefront/01-scaffold/" },
@@ -38,7 +37,7 @@ From [chapter 4](/tutorials/storefront/04-checkout-saga/), check that:
 - `aspire start` is up (the dashboard answers at the URL Aspire prints).
   The triggers processor and its job hand-off depend on Deno KV and the workers runtime.
 
-## Step 1 — Check the triggers plugin
+## Step 1: Check the triggers plugin
 
 Chapter 4 installed the official triggers plugin with its sample modules. Confirm it is registered:
 
@@ -63,7 +62,7 @@ points at. You may also see a slimmer top-level <code>triggers/</code> staging c
 your webhooks under <code>plugins/triggers/</code>.
 {{ /comp }}
 
-## Step 2 — Author the shipping-update job and the verified webhook
+## Step 2: Author the shipping-update job and the verified webhook
 
 The webhook hands each inbound event to a background job, so generate that job first.
 
@@ -184,7 +183,7 @@ one job to the workers runtime. Inbound HTTP stays thin and the real work runs o
 background queue.
 {{ /comp }}
 
-## Step 3 — Choose immediate work or one-shot replay
+## Step 3: Choose immediate work or one-shot replay
 
 A handler returns an array of **trigger actions** (effects). The runtime dispatches these two:
 
@@ -197,7 +196,7 @@ Use `enqueueJob(...)` when the work is ready now, and `defer({ until })` when th
 be processed once more at a future instant. Deferred delivery is at-least-once, so keep the handler
 idempotent. For recurring work, use cron scheduling.
 
-## Step 4 — Route shape (raw webhook ingress)
+## Step 4: Route shape (raw webhook ingress)
 
 The triggers service serves a typed v1 oRPC contract for trigger and event introspection and
 management, but the **webhook ingress endpoint** is a **raw route**, not an oRPC procedure. The
@@ -210,7 +209,7 @@ webhook's `path`, so the handler runs and its effects are applied. See
 [the triggers capability](/durable-workflows/triggers/) for verifiers, scheduling and file-watch
 triggers.
 
-## Step 5 — Set the secret and start the triggers service
+## Step 5: Set the secret and start the triggers service
 
 The `hmac-sha256` verifier reads its secret from the environment. Set it before you start the
 service, and use the same value when you sign your test request:
@@ -296,8 +295,8 @@ the dashboard at the URL Aspire prints.</li>
 
 ## What you built
 
-An **HMAC-SHA256 verified** webhook, written with `defineWebhook(handler, { id, path, verifier,
-secretEnv, ... })`, that rejects forged requests and enqueues a `process-shipping-update` job for
-each accepted one. You confirmed the hand-off end to end: an event recorded on the triggers API and a
-worker execution on the workers API. The backend now covers catalog, cart, durable checkout and
-verified ingress. Next, you give it a storefront page.
+An **HMAC-SHA256 verified** webhook, written with
+`defineWebhook(handler, { id, path, verifier, secretEnv, ... })`, rejects forged requests and
+enqueues a `process-shipping-update` job for each accepted one. The hand-off is confirmed end to
+end: an event recorded on the triggers API and a worker execution on the workers API. The backend
+covers catalog, cart, durable checkout and verified ingress. The next step adds the storefront page.

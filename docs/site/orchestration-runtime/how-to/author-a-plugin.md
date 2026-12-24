@@ -9,14 +9,9 @@ oldUrl: /how-to/author-a-plugin/
 
 # Author a plugin
 
-This recipe builds a new custom plugin: where it lives, the manifest it exports through
-`definePlugin(...)`, the contributions the kernel reads, and the generated registry that makes
-them discoverable at runtime. Come here when you need a capability NetScript does not ship. To use
-an official plugin instead, [Add a plugin](/orchestration-runtime/how-to/add-a-plugin/) installs
-it.
+`netscript plugin new <name>` scaffolds a JSR-publishable core engine package and a thin connector. The connector exports the `definePlugin(...)` manifest, declares contributions, and registers them through generated registries. To install an official plugin instead, use [Add a plugin](/orchestration-runtime/how-to/add-a-plugin/).
 
-[The plugin system](/explanation/plugin-system/) explains the model behind the design, and the
-[plugin reference](/reference/plugin/) lists the generated manifest and contribution types.
+[The plugin system](/explanation/plugin-system/) explains the model; the [plugin reference](/reference/plugin/) lists manifest and contribution types.
 
 ## Prerequisites
 
@@ -33,22 +28,20 @@ You need:
   Confirm with `netscript --help`.
 - **A provider kind**: `worker`, `saga`, `trigger`, `stream` or `plugin`. Utility and
   infrastructure plugins use `stream` or the generic `plugin`.
-- **Aspire running** before any `netscript db` command or request to your plugin's endpoints. An
-  API service or background processor runs as a resource in the Aspire graph beside Postgres and
-  Redis: from the project root, run `cd aspire && aspire start` (dashboard at
-  the dashboard at the URL Aspire prints).
+- **Aspire running** before any `netscript db` command or request to your plugin's endpoints. API services and background processors run as resources in the Aspire graph beside Postgres and Redis. Start them from the project root with `cd aspire && aspire start`; the dashboard is at the URL Aspire prints.
 
 Run every command from the workspace root.
 
-## Step 1 — Scaffold the two-tier skeleton
+## Step 1: Scaffold the two-tier skeleton
 
-A NetScript plugin is two packages. A JSR-publishable **core engine package** under
-`packages/plugin-<name>-core/` owns the behavior: domain, ports, application logic and contract. A
-thin **connector** under `plugins/<name>/` wires that behavior into a host; its `mod.ts` exports
-the plugin manifest, and `netscript.config.ts` references it. Change capability in the core package
-and integration in the connector.
+`netscript plugin new` emits two packages:
 
-The greenfield generator emits both packages in one pass:
+| Package | Path | Owns |
+| --- | --- | --- |
+| JSR-publishable core engine | `packages/plugin-<name>-core/` | Domain, ports, application logic, and contract |
+| Thin connector | `plugins/<name>/` | Host integration; `mod.ts` exports the manifest referenced by `netscript.config.ts` |
+
+Change capability in the core package and integration in the connector. Generate both packages in one pass:
 
 ```sh
 netscript plugin new notifier
@@ -114,7 +107,7 @@ keys without changing contract metadata. Missing scopes stay denied, and a publi
 doesn't prove authorized reads. See the
 [plugin authentication reference](/reference/plugin/#plugin-service-authentication-posture).
 
-## Step 2 — Write the manifest descriptor (`scaffold.plugin.json`)
+## Step 2: Write the manifest descriptor (`scaffold.plugin.json`)
 
 `scaffold.plugin.json` is the static descriptor the CLI and kernel read for your plugin's
 archetype and runtime needs. Its most important field is `provider.kind`, which tells the framework
@@ -146,7 +139,7 @@ third-party plugins. Eligibility never depends on `officialSource`.
 | `linking.dependencies` | Producer plugin keys wired into this plugin. |
 | `linking.consumers` | Exact service and app names that receive the API reference. |
 
-## Step 3 — Export the manifest from `mod.ts`
+## Step 3: Export the manifest from `mod.ts`
 
 `mod.ts` is the plugin's public surface. Like the official plugins, it exports the manifest, built
 with the `definePlugin(name, version)` fluent builder from `@netscript/plugin`, plus an `inspect*`
@@ -170,11 +163,9 @@ against the manifest schema and freezes it.
 
 {{ comp.codeBlock({ filename: "plugins/notifier/deno.json", lang: "json", code: "{\n  \"name\": \"@notifier/plugin\",\n  \"version\": \"0.1.0\",\n  \"exports\": {\n    \".\": \"./mod.ts\",\n    \"./contracts\": \"./contracts/v1/mod.ts\"\n  },\n  \"imports\": {\n    \"@netscript/plugin\": \"jsr:@netscript/plugin" + releaseSpecifier + "\",\n    \"@netscript/plugin-workers-core\": \"jsr:@netscript/plugin-workers-core" + releaseSpecifier + "\",\n    \"zod\": \"jsr:@zod/zod@4.4.3\"\n  }\n}" }) }}
 
-The manifest is data, not behavior. It declares what the plugin is (name, version, dependencies)
-and which contribution axes it owns; the capability lives in the contribution modules you write
-next. The [plugin reference](/reference/plugin/) covers the full builder surface.
+The manifest declares the plugin name, version, dependencies, and contribution axes. The contribution modules implement the capability. The [plugin reference](/reference/plugin/) covers the full builder surface.
 
-## Step 4 — Author a contribution
+## Step 4: Author a contribution
 
 A contribution is a typed module the registry scans and exposes to the runtime. Its shape depends
 on `provider.kind`:
@@ -212,10 +203,10 @@ the trigger and stream archetypes:
 ] }) }}
 
 {{ comp callout { type: "note", title: "Trigger ingress and stream producers" } }}
-<strong>Triggers</strong> serve a typed v1 oRPC contract for trigger and event introspection and management, but the webhook ingress endpoint (<code>POST /api/v1/webhooks/:triggerId</code>) stays a raw route: it verifies an HMAC signature over the raw request bytes, which oRPC's schema parsing can't do, so third-party senders POST to a plain URL. Trigger handlers can <code>enqueueJob</code> immediately or <code>defer</code> a durable one-shot replay until a future timestamp. <strong>Streams</strong> are split: <code>createDurableStream</code> in <code>@netscript/plugin-streams-core</code> is the producer runtime (served as an Aspire service and used by the workers, auth and sagas plugins), and <code>@netscript/plugin-streams</code> carries the manifest and typed topic definitions. Consumers read streams over HTTP/SSE. The <a href="/durable-workflows/streams/#breaking-migration-in-008">0.0.8 migration</a> lists the removed root producer and consumer helpers.
+<strong>Triggers</strong> serve a typed v1 oRPC contract for trigger and event introspection and management, but the webhook ingress endpoint (<code>POST /api/v1/webhooks/:triggerId</code>) stays a raw route: it verifies an HMAC signature over the raw request bytes, which oRPC's schema parsing can't do, so third-party senders POST to a plain URL. Trigger handlers can <code>enqueueJob</code> immediately or <code>defer</code> a durable one-shot replay until a future timestamp. <strong>Streams</strong> are split: <code>createDurableStream</code> in <code>@netscript/plugin-streams-core</code> is the producer runtime (served as an Aspire service and used by the workers, auth and sagas plugins), and <code>@netscript/plugin-streams</code> carries the manifest and typed topic definitions. Consumers read streams over HTTP/SSE. The <a href="/durable-workflows/streams/#breaking-migration-in-008">0.0.8 migration</a> lists the removed root producer and consumer helpers. <!-- copy-ok: version historical breaking-change release scope per R-COPY-VERSION -->
 {{ /comp }}
 
-## Step 5 — Register the plugin in `netscript.config.ts`
+## Step 5: Register the plugin in `netscript.config.ts`
 
 The kernel loads only the plugins listed in the config, so the connector's `mod.ts` must appear in
 the `plugins` array. If you scaffolded through the CLI, this already happened; both wiring commands
@@ -232,7 +223,7 @@ hand-author the connector without the CLI, add the path to the `plugins` array y
 
 {{ comp.codeBlock({ filename: "netscript.config.ts", lang: "ts", code: "import { defineConfig } from '@netscript/config';\n\nexport default defineConfig({\n  name: 'my-app',\n  version: '1.0.0',\n  paths: { services: 'services', apps: 'apps', contracts: 'contracts', plugins: 'plugins' },\n  plugins: [\n    './plugins/streams/mod.ts',\n    './plugins/workers/mod.ts',\n    './plugins/sagas/mod.ts',\n    './plugins/triggers/mod.ts',\n    './plugins/notifier/mod.ts', // ← your custom plugin\n  ],\n});" }) }}
 
-## Step 6 — Generate the registry
+## Step 6: Generate the registry
 
 The runtime addresses contributions through a generated registry, not your source tree. For a
 worker-archetype plugin, the generator scans `plugins/<name>/jobs/` and writes a jobs registry
@@ -255,7 +246,7 @@ Each contribution is then discoverable by its `id`: a job at
 Regenerate whenever you add, rename or remove a contribution module, then restart `aspire start`
 (or let it hot-reload) so the service and its background processor load the new registry.
 
-## Step 7 — Verify it is wired up
+## Step 7: Verify it is wired up
 
 1. List the registry and run the health check:
 
@@ -269,9 +260,7 @@ Regenerate whenever you add, rename or remove a contribution module, then restar
    contributes. Call them with a client derived from that contract, or use the plugin's declared
    CLI contribution when it supplies a trigger command.
 
-The adapter scaffold does not promise a notifier-specific jobs HTTP path. Confirm the registered
-contribution with `netscript plugin info notifier` and watch its resource logs at the URL Aspire
-prints.
+The adapter scaffold does not guarantee a notifier-specific jobs HTTP path. Confirm the registered contribution with `netscript plugin info notifier` and watch its resource logs at the URL Aspire prints.
 
 ## Declare health through metadata
 
@@ -280,8 +269,8 @@ probe uses `HealthCheckPath` in appsettings, defaulting to `/health`. Background
 `RequiresKv: true` serve the shared `/health` contract; the generator selects them by capability,
 including renamed resources.
 
-The unused `declareHealthChecks` contribution hook and its spec types were removed in 0.0.8. Remove
-legacy overrides and imports, and keep capability and health endpoint metadata.
+The unused `declareHealthChecks` contribution hook and its spec types were removed in 0.0.8. <!-- copy-ok: version historical breaking-change release scope per R-COPY-VERSION -->
+Remove legacy overrides and imports, and keep capability and health endpoint metadata.
 [Background child health](/orchestration-runtime/child-health/) defines the states and the
 crash-loop threshold.
 

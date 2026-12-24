@@ -7,13 +7,13 @@ templateEngine: [vento, md]
 
 # Background processing
 
-Background Processing covers work that runs outside the request path: background jobs, polyglot
-tasks, queue providers, scheduled work, runtime adapters and per-task permissions. You write one
-typed handler; the worker runtime supplies the queue, retry policy, scheduler, execution history,
-trigger API and traces.
+Background jobs, polyglot tasks and scheduled work run outside the request path. You write one typed
+handler; the worker runtime supplies the queue, retry policy, scheduler, execution history, trigger
+API and traces.
 
-For multi-step work that waits for messages or compensates on failure, use
-[durable workflows](/durable-workflows/) instead.
+Queue providers, runtime adapters and per-task permissions configure that execution. For multi-step
+work that waits for messages or compensates on failure, use
+[durable workflows](/durable-workflows/).
 
 {{ comp.cardsGrid({ columns: 3, cards: [
   { eyebrow: "Concept", title: "Background jobs", body: "Write a typed job handler, enqueue it and observe each run.", href: "/background-processing/workers/" },

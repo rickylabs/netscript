@@ -8,11 +8,10 @@ order: 107
 
 # Configure the procedure pipeline
 
-NetScript services run cross-cutting controls at two layers: the HTTP edge (CORS, access logging,
-pre-auth IP quotas, body limits) and the **oRPC procedure pipeline** that wraps each contract
-procedure leaf. Configuring the procedure pipeline gives you unified request IDs across HTTP and
-RPC logs, post-auth principal- or tenant-keyed rate limits, transport-neutral procedure
-authorization, and non-listening startup and graceful drain through `ServiceBuilder.start()`.
+NetScript services apply CORS, access logging, pre-auth IP quotas and body limits at the HTTP edge.
+The **oRPC procedure pipeline** wraps each contract procedure leaf with request-ID correlation,
+post-auth rate limits, procedure authorization and non-listening startup through
+`ServiceBuilder.start()`.
 
 ## Prerequisites
 
@@ -24,8 +23,8 @@ authorization, and non-listening startup and graceful drain through `ServiceBuil
 ## 1. Correlate HTTP and procedure `requestId`
 
 When you combine `.withLogger()` and `.withRPC()` on `createService()` (or use `defineService()`),
-the service builder propagates the incoming HTTP `X-Request-ID` — or the ID minted by
-`loggerMiddleware` — into `LoggingPlugin` and into your procedure handler's
+the service builder propagates the incoming HTTP `X-Request-ID`, or the ID minted by
+`loggerMiddleware`, into `LoggingPlugin` and your procedure handler's
 `ServiceHandlerContext.requestId`. HTTP access logs and oRPC procedure logs share one request ID
 without extra wiring.
 
@@ -45,9 +44,9 @@ internally for logging and audit records.
 
 ## 2. Add post-auth procedure rate limits
 
-HTTP-edge `.withRateLimit()` runs *before* authentication and keys on client IP addresses. To
-enforce quotas per authenticated principal, tenant, or procedure — or to protect public procedures
-inside the oRPC pipeline — call `.withProcedureRateLimit()`:
+HTTP-edge `.withRateLimit()` runs *before* authentication and keys on client IP addresses. Use
+`.withProcedureRateLimit()` to enforce quotas per authenticated principal, tenant or procedure, or to
+protect public procedures inside the oRPC pipeline:
 
 ```ts
 import { getKv } from '@netscript/kv';
@@ -162,7 +161,7 @@ const app = createService(router, { name: 'orders' })
 ```
 
 Do not implement both `authorizeMatch` (HTTP path fallback) and `authorizeProcedure` on the same
-fallback object — `createContractAuthorizer()` rejects dual fallbacks at construction so HTTP and
+fallback object. `createContractAuthorizer()` rejects dual fallbacks at construction so HTTP and
 procedure execution cannot disagree.
 
 ### Single authentication on HTTP and hardened principal branding
@@ -236,7 +235,7 @@ const order = await orders.get({ id: 'ord_123' });
 await started.stop();
 ```
 
-`start(options?)` enforces four lifecycle guarantees:
+`start(options?)` enforces these lifecycle guarantees:
 
 1. **Clean composition root.** It captures a clean async-context snapshot before running hooks and
    throws `AsyncContextRootCaptureError` if called inside an active request `AsyncLocalStorage`

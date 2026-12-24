@@ -9,9 +9,7 @@ oldUrl: /how-to/graceful-shutdown/
 
 # Graceful shutdown
 
-This recipe drains in-flight requests and jobs, runs teardown hooks and closes database and queue
-connections when your app receives `SIGINT` or `SIGTERM`, so a deploy or {{ comp.kbd({ text: "Ctrl+C" }) }}
-never drops work mid-flight.
+The shutdown APIs drain in-flight requests and jobs, run teardown hooks, and close database and queue connections on `SIGINT` or `SIGTERM`, including {{ comp.kbd({ text: "Ctrl+C" }) }}.
 
 ## Prerequisites
 
@@ -24,14 +22,9 @@ never drops work mid-flight.
 - **A long-running entrypoint**: a service or worker process, started with `deno run` or
   `aspire start`, that needs to stop cleanly.
 
-## Step 1 — Drain a service with `.onShutdown()`
+## Step 1: Drain a service with `.onShutdown()`
 
-For a service, you don't call `Deno.addSignalListener` yourself. `serve()` installs `SIGINT` and
-`SIGTERM` handlers (`SIGINT` and `SIGBREAK` on Windows) and drains in-flight HTTP requests before the
-process exits. Add `.onShutdown(hook)` to close what the framework doesn't own: your database
-client, an external connection, a flush buffer. Each `ShutdownHook` receives a `ShutdownContext`
-(`reason`, optional `signal`) and runs during the drain in LIFO order (last registered, first to
-run).
+`serve()` installs `SIGINT` and `SIGTERM` handlers (`SIGINT` and `SIGBREAK` on Windows) and drains in-flight HTTP requests before the process exits. Add `.onShutdown(hook)` for resources the framework does not own, such as a database client, external connection, or flush buffer. Each `ShutdownHook` receives a `ShutdownContext` (`reason`, optional `signal`) and runs during the drain in LIFO order (last registered, first to run).
 
 ```ts
 // services/users/src/main.ts
@@ -50,7 +43,7 @@ const running = await createService(router, { name: 'users', version: '1.0.0' })
   .serve({
     port: 3001, // note: your scaffold's port will differ
     drainTimeoutMs: 10_000, // wait up to 10s for in-flight work
-    handleSignals: true,    // SIGINT/SIGTERM (SIGBREAK on Windows) — the default
+    handleSignals: true,    // SIGINT/SIGTERM (SIGBREAK on Windows): the default
   });
 
 // In tests or a supervisor, trigger the same drain manually:
@@ -66,31 +59,31 @@ the returned `ShutdownReport` records `timedOut: true` plus a `ShutdownHookOutco
   caption: "Shutdown contract (@netscript/service)",
   rows: [
     { kind: "method", name: ".onShutdown(hook)", type: "ServiceBuilder method", desc: "Registers an async teardown ShutdownHook. Hooks run LIFO during the drain." },
-    { kind: "type", name: "ShutdownHook", type: "(context: ShutdownContext) => Promise<void> | void", desc: "Your teardown callback. Throwing is captured, not fatal — it lands in the report as a failed hook." },
+    { kind: "type", name: "ShutdownHook", type: "(context: ShutdownContext) => Promise<void> | void", desc: "Your teardown callback. Throwing is captured, not fatal: it lands in the report as a failed hook." },
     { kind: "interface", name: "ShutdownContext", type: "{ reason: ShutdownReason; signal?: Deno.Signal }", desc: "signal is set only when reason is 'signal'." },
     { kind: "type", name: "ShutdownReason", type: "'signal' | 'manual' | 'startup-failure'", desc: "An OS signal, a manual stop() call, or a failed startup hook." },
     { kind: "interface", name: "ShutdownReport", type: "{ reason; timedOut: boolean; hooks: readonly ShutdownHookOutcome[] }", desc: "Returned by stop(); timedOut is true when the drain budget elapsed first." }
   ]
 }) }}
 
-## Step 2 — Configure the drain budget via `serve()`
+## Step 2: Configure the drain budget via `serve()`
 
 The drain budget and signal behavior are `ServeOptions` keys. Pass an external `AbortSignal` to stop
 the listener without an OS signal, from a parent controller, a test harness or a higher-level
 orchestrator.
 
 {{ comp.apiTable({
-  caption: "ServeOptions — shutdown-relevant keys",
+  caption: "ServeOptions: shutdown-relevant keys",
   rows: [
     { name: "drainTimeoutMs", type: "number?", desc: "Max time to wait for in-flight requests and shutdown hooks before forcing exit. Defaults to 30_000." },
-    { name: "handleSignals", type: "boolean?", desc: "Install SIGINT/SIGTERM (or SIGBREAK) handlers. Defaults to true — set false only if a parent process owns signals." },
+    { name: "handleSignals", type: "boolean?", desc: "Install SIGINT/SIGTERM (or SIGBREAK) handlers. Defaults to true: set false only if a parent process owns signals." },
     { name: "signal", type: "AbortSignal?", desc: "External signal that stops the listener (and runs the drain) when aborted. Reason is reported as 'manual'." },
     { name: "port", type: "number?", desc: "Preferred listener port; 0 for an ephemeral port." }
   ]
 }) }}
 
 ```ts
-// supervisor.ts — stop a service from a parent AbortController
+// supervisor.ts: stop a service from a parent AbortController
 const controller = new AbortController();
 
 const running = await createService(router, { name: 'users' })
@@ -101,7 +94,7 @@ const running = await createService(router, { name: 'users' })
 controller.abort();
 ```
 
-## Step 3 — Drain a worker runtime
+## Step 3: Drain a worker runtime
 
 The worker runtime carries its own `ShutdownManager` and exposes it as `runtime.shutdown`. It
 pre-registers its worker (priority `20`) and, when present, its scheduler (priority `30`);
@@ -110,7 +103,7 @@ consumer or a connection pool, and call `runtime.shutdown.shutdown(reason)` to s
 one bounded budget.
 
 ```ts
-// workers/src/main.ts — drain workers + a queue consumer on signal
+// workers/src/main.ts: drain workers + a queue consumer on signal
 import { ShutdownManager } from '@netscript/plugin-workers-core/shutdown';
 
 // runtime.shutdown is a RuntimeShutdownManager: { register, shutdown }
@@ -122,7 +115,7 @@ runtime.shutdown.register({
   },
 });
 
-// Workers do NOT auto-install signal handlers — wire them yourself:
+// Workers do NOT auto-install signal handlers: wire them yourself:
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   Deno.addSignalListener(signal, () => {
     void runtime.shutdown.shutdown(signal);
@@ -131,7 +124,7 @@ for (const signal of ['SIGINT', 'SIGTERM'] as const) {
 ```
 
 {{ comp callout { type: "important", title: "Workers need their own signal wiring" } }}
-Unlike a service's <code>serve()</code>, the worker runtime does <strong>not</strong> register OS signal handlers. A worker entrypoint without <code>Deno.addSignalListener</code> is killed ungracefully. Add the listener and route the signal into <code>runtime.shutdown.shutdown()</code>, or into <code>host.shutdown()</code> for a combined app (<a href="#step-5-compose-the-whole-app-under-one-budget">Step 5</a>). Deno doesn't deliver <code>SIGTERM</code> on Windows, so listen for <code>SIGBREAK</code> there; the service listener already does this for its own signals.
+The worker runtime requires explicit OS signal wiring. A worker entrypoint without <code>Deno.addSignalListener</code> is killed ungracefully. Add the listener and route the signal into <code>runtime.shutdown.shutdown()</code>, or into <code>host.shutdown()</code> for a combined app (<a href="#step-5-compose-the-whole-app-under-one-budget">Step 5</a>). Deno doesn't deliver <code>SIGTERM</code> on Windows, so listen for <code>SIGBREAK</code> there; the service listener already does this for its own signals.
 {{ /comp }}
 
 You can also build a standalone `ShutdownManager`. Its `createAbortController()` returns an
@@ -143,38 +136,33 @@ you want stopped (higher `priority` stops first).
   caption: "ShutdownManager (@netscript/plugin-workers-core/shutdown)",
   rows: [
     { kind: "method", name: "register(resource)", type: "(ShutdownResource) => void", desc: "Adds a resource: { id, priority?, stop(reason?) }. Higher priority stops first; default 0." },
-    { kind: "method", name: "shutdown(reason?, options?)", type: "=> Promise<ShutdownReport>", desc: "Stops all registered resources concurrently under timeoutMs (default 30_000); idempotent — returns the same report on repeat calls." },
+    { kind: "method", name: "shutdown(reason?, options?)", type: "=> Promise<ShutdownReport>", desc: "Stops all registered resources concurrently under timeoutMs (default 30_000); idempotent: returns the same report on repeat calls." },
     { kind: "method", name: "createAbortController()", type: "=> AbortController", desc: "An AbortController that aborts when shutdown begins. Pass its .signal to queue.listen({ signal })." },
-    { kind: "method", name: "waitForShutdown()", type: "=> Promise<void>", desc: "Resolves once shutdown has started — await it to gate your own cleanup." },
+    { kind: "method", name: "waitForShutdown()", type: "=> Promise<void>", desc: "Resolves once shutdown has started: await it to gate your own cleanup." },
     { name: "state", type: "'running' | 'shutting-down' | 'stopped'", desc: "Current lifecycle state." }
   ]
 }) }}
 
-## Step 4 — Stop a queue consumer cleanly
+## Step 4: Stop a queue consumer cleanly
 
-A `MessageQueue` consumer is a long-running `listen()` loop. Stop it without dropping a message
-mid-process in one of two ways: pass an `AbortSignal` to `listen()`, or call `queue.stop()`, which
-lets in-flight messages finish. An `AbortSignal` from a `ShutdownManager` ties consumption directly
-to your drain.
+A `MessageQueue` consumer runs a long-running `listen()` loop. Pass an `AbortSignal` to `listen()` or call `queue.stop()`; both let in-flight messages finish. An `AbortSignal` from a `ShutdownManager` ties consumption directly to your drain.
 
 {{ comp.tabbedCode({ tabs: [
   {
     label: "AbortSignal from the manager",
     lang: "ts",
-    code: "// workers/src/consumer.ts — stop consuming when shutdown begins\nimport { ShutdownManager } from '@netscript/plugin-workers-core/shutdown';\n\nconst manager = new ShutdownManager({ timeoutMs: 15_000 });\nconst { signal } = manager.createAbortController();\n\n// listen() returns when the signal aborts; in-flight messages ack/nack first.\nawait queue.listen(\n  async (message, ctx) => {\n    await handle(message);\n    await ctx.ack();\n  },\n  { signal, concurrency: 5 },\n);"
+    code: "// workers/src/consumer.ts: stop consuming when shutdown begins\nimport { ShutdownManager } from '@netscript/plugin-workers-core/shutdown';\n\nconst manager = new ShutdownManager({ timeoutMs: 15_000 });\nconst { signal } = manager.createAbortController();\n\n// listen() returns when the signal aborts; in-flight messages ack/nack first.\nawait queue.listen(\n  async (message, ctx) => {\n    await handle(message);\n    await ctx.ack();\n  },\n  { signal, concurrency: 5 },\n);"
   },
   {
     label: "Explicit stop()",
     lang: "ts",
-    code: "// workers/src/consumer.ts — drain via stop()\n// stop() halts the listen loop and lets in-flight messages complete.\nawait queue.stop();"
+    code: "// workers/src/consumer.ts: drain via stop()\n// stop() halts the listen loop and lets in-flight messages complete.\nawait queue.stop();"
   }
 ] }) }}
 
-## Step 5 — Compose the whole app under one budget
+## Step 5: Compose the whole app under one budget
 
-Use `createRuntimeHost()` when one process owns a service, workers, a queue consumer and a database
-connection. Each callback invokes the resource's existing drain; the host adds no teardown logic of
-its own, only one phase order, one deadline and one report.
+`createRuntimeHost()` composes the existing drains when one process owns a service, workers, a queue consumer, and a database connection. Each callback invokes the resource's existing drain; the host adds one phase order, one deadline, and one report.
 
 ```ts
 import { createRuntimeHost } from '@netscript/service';
@@ -193,11 +181,7 @@ const host = createRuntimeHost({
 const report = await host.shutdown('SIGTERM');
 ```
 
-The fixed phase order is `service → workers → queue → database`, so the app stops accepting work
-before draining processors and closes storage last. Registration order is stable inside a phase. A
-rejected drain is reported as `failed` and later drains still run. If the shared budget expires, the
-active drain is `timed-out`, remaining drains are `skipped`, and `shutdown()` returns without waiting
-indefinitely for the slow resource.
+The fixed phase order is `service`, then `workers`, then `queue`, then `database`. The app stops accepting work before draining processors and closes storage last. Registration order is stable inside a phase. A rejected drain is reported as `failed` and later drains still run. If the shared budget expires, the active drain is `timed-out`, remaining drains are `skipped`, and `shutdown()` returns without waiting indefinitely for the slow resource.
 
 {{ comp.apiTable({
   caption: "App-wide runtime host (@netscript/service)",
