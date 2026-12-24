@@ -257,7 +257,7 @@ export class GuardedPostgresSession extends PostgresSession<typeof EMPTY_RELATIO
         mapped[i] = mapMultiValue(items[i]!.prepared, outcome.rawResults[i]!);
       }
       if (outcome.metricsObj) {
-        (mapped as unknown as { metrics?: Record<string, unknown> }).metrics = outcome.metricsObj;
+        Object.assign(mapped, { metrics: outcome.metricsObj });
       }
       if (guard.hooks && contexts) {
         const durationMs = performance.now() - start;

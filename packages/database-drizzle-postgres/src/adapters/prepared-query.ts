@@ -10,13 +10,13 @@ import {
 import type { CompiledPreparedQueryPort, PostgresQueryResult } from '../ports/pool.ts';
 
 /** Internal Drizzle prepared-query surface used for compilation and multi-query execution. */
-export interface DrizzlePreparedInternals extends PgBasePreparedQuery {
+export type DrizzlePreparedInternals = PgBasePreparedQuery & {
   readonly name?: string;
   readonly shape?: unknown;
-  readonly mode: 'arrays' | 'objects' | 'raw' | 'call';
+  readonly mode?: 'arrays' | 'objects' | 'raw' | 'call';
   readonly mapper?: (rows: unknown[]) => unknown;
   bind?(placeholderValues?: Record<string, unknown>): unknown;
-}
+};
 
 /** Minimal driver query result shape returned by `drizzle-orm/postgres` connections. */
 export interface DriverQueryResultLike {
@@ -42,7 +42,11 @@ export interface PreparedMultiEntry {
 /** Shared empty relations object for non-RQB guarded sessions. */
 export const EMPTY_RELATIONS: Record<string, never> = {};
 
-const COMPILE_ONLY_CLIENT = {
+function makeDriverClient(methods: Record<string, unknown>): PostgresClient {
+  return Object.assign(Object.create(null), methods);
+}
+
+const COMPILE_ONLY_CLIENT: PostgresClient = makeDriverClient({
   query(): never {
     throw new DbError('db.capability.unsupported');
   },
@@ -58,7 +62,7 @@ const COMPILE_ONLY_CLIENT = {
   begin(): never {
     throw new DbError('db.capability.unsupported');
   },
-} as unknown as PostgresClient;
+});
 
 /**
  * Single module-level Drizzle instance whose stateless `PgDialect` (including `jitCompatCheck`,
@@ -112,10 +116,10 @@ export function extractPreparedMultiItems(
     let prepared: DrizzlePreparedInternals;
     let boundValues: Record<string, unknown> | undefined;
     if (is(item, PgBoundQuery)) {
-      prepared = item.prepared as unknown as DrizzlePreparedInternals;
+      prepared = item.prepared;
       boundValues = item.placeholderValues;
     } else if (is(item, PgBasePreparedQuery)) {
-      prepared = item as unknown as DrizzlePreparedInternals;
+      prepared = item;
     } else {
       prepared = (item as { _prepare(): DrizzlePreparedInternals })._prepare();
     }
@@ -124,7 +128,7 @@ export function extractPreparedMultiItems(
       prepared,
       sql: built.sql,
       params: resolveBatchParams(built.params, boundValues),
-      mode: prepared.mode,
+      mode: prepared.mode ?? 'objects',
       name: prepared.name,
       shape: prepared.shape,
     };
@@ -197,19 +201,20 @@ export function buildBatchMetrics(
 export function compilePreparedQuery<TPrepared>(
   build: (drizzleDb: PostgresDatabase) => TPrepared,
 ): CompiledPreparedQueryPort {
-  const compiled = build(COMPILE_ONLY_DB) as unknown as DrizzlePreparedInternals;
-  if (!is(compiled, PgBasePreparedQuery)) {
+  const candidate: unknown = build(COMPILE_ONLY_DB);
+  if (!is(candidate, PgBasePreparedQuery)) {
     throw new TypeError(
       'space.prepare(build) requires the callback to return a Drizzle `.prepare(...)` query.',
     );
   }
+  const compiled: DrizzlePreparedInternals = candidate;
   const built = compiled.getQuery();
   const rawParams = built.params;
   const hasPlaceholders = paramsContainPlaceholder(rawParams);
   return {
     name: compiled.name,
     sql: built.sql,
-    mode: compiled.mode,
+    mode: compiled.mode ?? 'objects',
     shape: compiled.shape,
     fillParams(placeholderValues?: Record<string, unknown>): readonly unknown[] {
       return hasPlaceholders

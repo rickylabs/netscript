@@ -15,6 +15,13 @@ import { compilePreparedQuery, EMPTY_RELATIONS, SHARED_DIALECT } from './prepare
 export { compilePreparedQuery };
 export type { DrizzleDispatchGuard, ParallelDispatchGuard };
 
+function wrapDriverClient(
+  methods: Record<string, unknown>,
+  proto: object | null = null,
+): PostgresClient {
+  return Object.assign(Object.create(proto), methods);
+}
+
 /**
  * Wrap a checked-out physical `PostgresClientPort` in a lifetime-fenced `PostgresDatabase`.
  * Shares the stateless JIT-enabled `PgDialect` and uses a concrete client wrapper + `PostgresSession`
@@ -79,11 +86,11 @@ export function createGuardedDrizzleDatabase(
       throw new DbError('db.tx.context_mismatch', { target: guard.target, space: guard.space });
     }
     return guard.runNested(() =>
-      (fn as (txClient: Connection) => Promise<unknown>)(guardedClient as unknown as Connection)
+      (fn as (txClient: PostgresClient) => Promise<unknown>)(guardedClient)
     );
   }
 
-  const guardedClient = {
+  const guardedClient: PostgresClient = wrapDriverClient({
     query(
       sqlText: string,
       params?: readonly unknown[],
@@ -149,11 +156,15 @@ export function createGuardedDrizzleDatabase(
     begin(arg1: unknown, arg2?: unknown): Promise<unknown> {
       return runNestedTx(arg1, arg2);
     },
-  } as unknown as PostgresClient;
+  });
 
   const session = new GuardedPostgresSession(guardedClient, client, rawConn, guard);
   const db = new PostgresDatabase(SHARED_DIALECT, session, EMPTY_RELATIONS);
-  (db as unknown as { $client: PostgresClient }).$client = guardedClient;
+  Object.defineProperty(db, '$client', {
+    value: guardedClient,
+    configurable: true,
+    writable: true,
+  });
   return db;
 }
 
@@ -186,7 +197,7 @@ export function createParallelDrizzleDatabase(
   };
 
   const trackMeta = guard.hooks !== undefined || guard.telemetry !== undefined;
-  const poolBackedClient = {
+  const poolBackedClient: PostgresClient = wrapDriverClient({
     async query(
       sqlText: string,
       params?: readonly unknown[],
@@ -260,10 +271,14 @@ export function createParallelDrizzleDatabase(
     begin(): never {
       throw new DbError('db.tx.context_mismatch', { target: guard.target, space: guard.space });
     },
-  } as unknown as PostgresClient;
+  });
 
   const session = new GuardedPostgresSession(poolBackedClient, undefined, undefined, fullGuard);
   const db = new PostgresDatabase(SHARED_DIALECT, session, EMPTY_RELATIONS);
-  (db as unknown as { $client: PostgresClient }).$client = poolBackedClient;
+  Object.defineProperty(db, '$client', {
+    value: poolBackedClient,
+    configurable: true,
+    writable: true,
+  });
   return db;
 }
