@@ -19,13 +19,11 @@ interface Ahead {
 const HEAD_START_MS = 20;
 /** The clock of the server can be wrong by this much. */
 const CLOCK_MS = 60_000;
-/** How long a page counts as fresh when it says nothing about it. */
-const FRESH_MS = 30_000;
 
 /** Ask for the page of a link. Until `held` ends its answer waits for the click. */
 export function ask(link: HTMLAnchorElement, held: AbortSignal): Asked {
   const ahead: Ahead = { signal: held };
-  link.dispatchEvent(new CustomEvent('fresh:prefetch', { bubbles: true, detail: ahead }));
+  link.dispatchEvent(new CustomEvent('intent.prefetch.request', { bubbles: true, detail: ahead }));
   if (ahead.response) return { response: ahead.response };
   const address = addressOf(link);
   if (!HTMLScriptElement.supports?.('speculationrules')) return { response: fetch(address) };
@@ -52,15 +50,15 @@ async function readCopy(address: string): Promise<Response> {
   const response = await fetch(address, { cache: 'force-cache' });
   const age = Date.now() - Date.parse(response.headers.get('date') ?? '');
   // The browser was slower than usual, and this copy is from an earlier visit.
-  return age > CLOCK_MS + freshFor(response) ? await fetch(address) : response;
+  return age > CLOCK_MS + (maxAge(response) ?? 0) ? await fetch(address) : response;
 }
 
-/** How long an answer counts as fresh, in milliseconds. With 0 it may not be kept. */
-export function freshFor({ headers }: Response): number {
+/** How long an answer says that it is fresh, in milliseconds. With 0 it may not be kept. */
+export function maxAge({ headers }: Response): number | undefined {
   const rule = headers.get('cache-control') ?? '';
   if (/\bno-(?:store|cache)\b/i.test(rule)) return 0;
   const most = /\bmax-age=(\d+)/i.exec(rule)?.[1];
-  if (most === undefined) return FRESH_MS;
+  if (most === undefined) return undefined;
   return Math.max(0, Number(most) - Number(headers.get('age') ?? 0)) * 1000;
 }
 

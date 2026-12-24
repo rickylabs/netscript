@@ -1,5 +1,5 @@
 /** Keeps the pages behind the links for as long as they count as fresh. */
-import { after, ask, type Asked, freshFor } from './ask.ts';
+import { after, ask, type Asked, maxAge } from './ask.ts';
 import { addressOf } from './links.ts';
 
 export interface LoadedPage {
@@ -14,20 +14,24 @@ interface Entry {
   /** Gives up the answer that waits for the click. */
   readonly drop: () => void;
   page?: LoadedPage;
-  /** The page may be kept when its preview is closed. */
-  isKept?: boolean;
+  /** How long the page stays when no preview shows it. With `max-age` it has its own end. */
+  rest?: number;
+  leaving?: ReturnType<typeof setTimeout>;
 }
 
 /** After this time nobody waits for the preview any more. */
 const LIMIT_MS = 4000;
 const RETRY_MS = 5000;
-/** An open preview needs its page this long, and no page is kept longer than this. */
-const LEAST_MS = 30_000;
+/** A page that says nothing about its age is old this long after its preview is closed. */
+const REST_MS = 10_000;
+/** No page is kept longer than this. */
 const LONGEST_MS = 300_000;
 
 const entries = new Map<string, Entry>();
 /** The styles that are here already. The pages of an app share most of them. */
 const sheets = new Set<string>();
+/** What this file has asked for. Every other request of the page can be a write. */
+const requests = new Set<string>();
 
 /** The page of a link, when it is here already. */
 export function pageOf(link: HTMLAnchorElement): LoadedPage | undefined {
@@ -50,10 +54,12 @@ export function load(link: HTMLAnchorElement): Promise<LoadedPage | undefined> {
   const start = performance.now();
   const asked = ask(link, held.signal);
   const answer = asked.response.then(async (response) => {
+    requests.add(response.url);
     const page = await pageIn(response, address);
-    const time = freshFor(response);
-    entry.isKept = time > 0;
-    setTimeout(drop, Math.min(time || LEAST_MS, LONGEST_MS));
+    const age = maxAge(response);
+    if (age === undefined) entry.rest = REST_MS;
+    if (age === 0) entry.rest = 0;
+    setTimeout(drop, Math.min(age || LONGEST_MS, LONGEST_MS));
     return entry.page = { page, took: performance.now() - start };
   }).catch(() => {
     held.abort();
@@ -66,17 +72,41 @@ export function load(link: HTMLAnchorElement): Promise<LoadedPage | undefined> {
   return entry.answer;
 }
 
-/** Forget the pages that no cache may keep, except those of the links that show a preview. */
-export function forgetUnkept(...shown: (HTMLAnchorElement | undefined)[]): void {
+/** Let the pages go that no preview shows, except those that say how long they are fresh. */
+export function release(...shown: (HTMLAnchorElement | undefined)[]): void {
   const inUse = shown.map((link) => link && addressOf(link));
-  for (const [address, { isKept, page, drop }] of entries) {
-    if (page && !isKept && !inUse.includes(address)) drop();
+  for (const [address, entry] of entries) {
+    if (!entry.page || entry.rest === undefined) continue;
+    if (inUse.includes(address)) {
+      clearTimeout(entry.leaving);
+      entry.leaving = undefined;
+    } else if (entry.rest === 0) entry.drop();
+    else entry.leaving ??= setTimeout(entry.drop, entry.rest);
   }
 }
 
 /** Forget all pages. Something changed on the server, or the reader opened one of them. */
 export function forgetAll(): void {
   for (const { drop } of entries.values()) drop();
+}
+
+/**
+ * An island saves with a request, and a page that is here already does not know about it. A request
+ * does not say whether it saved something, so each one ends the pages without a `max-age`.
+ */
+export function forgetAfterRequests(signal: AbortSignal): void {
+  const observer = new PerformanceObserver((list) => {
+    const isOther = list.getEntriesByType('resource').some((entry) =>
+      /^(?:fetch|xmlhttprequest)$/.test((entry as PerformanceResourceTiming).initiatorType) &&
+      !requests.has(entry.name)
+    );
+    if (!isOther) return;
+    for (const { page, rest, drop } of entries.values()) {
+      if (page && rest !== undefined) drop();
+    }
+  });
+  observer.observe({ type: 'resource' });
+  signal.addEventListener('abort', () => observer.disconnect());
 }
 
 async function pageIn(response: Response, address: string): Promise<Document> {
@@ -106,6 +136,7 @@ function warmStyles(page: Document, address: string): void {
     const file = new URL(sheet.getAttribute('href') ?? '', address);
     if (file.origin !== location.origin || sheets.has(file.href)) continue;
     sheets.add(file.href);
+    requests.add(file.href);
     const askAgain = () => sheets.delete(file.href);
     void fetch(file, { priority: 'low' }).then(({ ok }) => ok || askAgain(), askAgain);
   }

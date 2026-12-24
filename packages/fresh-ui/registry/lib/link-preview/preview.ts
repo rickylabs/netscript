@@ -3,8 +3,8 @@
  * its live point runs down between the words, and the section that comes back opens under the text.
  */
 import { previewedLink, textAround } from './links.ts';
-import { forgetAll, forgetUnkept, load, pageOf } from './load.ts';
-import { readSection, type ReadSection, type Section } from './read.ts';
+import { forgetAfterRequests, forgetAll, load, pageOf, release } from './load.ts';
+import { type ReadSection, readSection, type Section } from './read.ts';
 import { Spring } from './spring.ts';
 import {
   hangingBody,
@@ -239,6 +239,7 @@ class LinkPreview {
     }, { signal });
     addEventListener('pageshow', ({ persisted }) => persisted && leavePage(), { signal });
     document.addEventListener('fresh:submission', forgetAll, { signal });
+    forgetAfterRequests(signal);
 
     const link = previewedLink(document.querySelector('a:hover')) ??
       previewedLink(document.querySelector('a:focus-visible'));
@@ -270,7 +271,7 @@ class LinkPreview {
   /** The request starts with the first contact. The preview waits until the pointer rests. */
   #touch(link: HTMLAnchorElement, at?: PointerEvent): void {
     this.#stay();
-    void load(link).then(() => this.#forgetUnkept());
+    void load(link).then(() => this.#release());
     const isOpen = this.#phase === 'open';
     if (isOpen && link === this.#link) return;
     this.#next = link;
@@ -291,16 +292,16 @@ class LinkPreview {
     this.#timer = this.#next = undefined;
   }
 
-  /** A page that may not be kept is there for the open preview and for the next one. */
-  #forgetUnkept(next = this.#next): void {
-    forgetUnkept(this.#link, next);
+  /** A page that does not say how long it is fresh is for the open preview and the next one. */
+  #release(next = this.#next): void {
+    release(this.#link, next);
   }
 
   #leave(after: number): void {
     // The keyboard goes first: to its link the page scrolls, and that moves it under the pointer.
     if (this.#next?.matches(':focus-visible')) return;
     this.#stay();
-    this.#forgetUnkept();
+    this.#release();
     // With the keyboard on its link or in it the preview is open, wherever the pointer goes.
     const hasFocus = [this.#link, this.#box].some((part) => part?.matches(':focus-visible'));
     if (this.#phase !== 'open' || hasFocus) return;
@@ -513,7 +514,7 @@ class LinkPreview {
     this.#undescribe();
     this.#changes.disconnect();
     this.#link = this.#paragraph = undefined;
-    this.#forgetUnkept(next);
+    this.#release(next);
     this.#root.hidden = true;
     this.#box.replaceChildren();
     this.#live.removeAttribute('data-on');
@@ -688,7 +689,7 @@ class LinkPreview {
 /** A click in the preview does what a click on its link does. */
 function copyLink(link: HTMLAnchorElement, box: HTMLAnchorElement): void {
   box.href = link.href;
-  for (const name of ['target', 'rel', 'f-client-nav', 'f-partial', 'f-no-scroll']) {
+  for (const name of ['rel', 'f-client-nav', 'f-partial', 'f-no-scroll']) {
     const value = link.closest(`[${name}]`)?.getAttribute(name);
     if (value === null || value === undefined) box.removeAttribute(name);
     else box.setAttribute(name, value);

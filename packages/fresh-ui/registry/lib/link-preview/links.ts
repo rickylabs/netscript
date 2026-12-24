@@ -48,8 +48,16 @@ function isMarked(link: HTMLAnchorElement): boolean {
 }
 
 function isSafe(link: HTMLAnchorElement): boolean {
-  const { origin, pathname, search, rel } = link;
+  const { origin, pathname, search, rel, target } = link;
   return origin === location.origin && addressOf(link) !== location.href.split('#')[0] &&
-    !link.hasAttribute('download') && !/\bnofollow\b/i.test(rel) &&
+    (!target || target === '_self') && !link.hasAttribute('download') &&
+    !/\bnofollow\b/i.test(rel) && !leavesRouter(link) &&
     !ACTION.test(pathname + search) && !FILE.test(pathname);
+}
+
+/** A link that asks for a full load among links that do not. A sign-in or a sign-out does that. */
+function leavesRouter(link: HTMLAnchorElement): boolean {
+  const owner = link.closest('[f-client-nav]');
+  return owner?.getAttribute('f-client-nav') === 'false' &&
+    Boolean(owner.parentElement?.closest('[f-client-nav]:not([f-client-nav=false])'));
 }
