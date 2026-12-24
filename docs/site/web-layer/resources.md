@@ -10,7 +10,7 @@ order: 3
 `withResource(key, factory)` registers a named value that `definePage()` resolves before any layer
 runs. Every layer loader, layout, metadata resolver and later resource reads the same value within
 one page-pipeline preparation. A dashboard that needs the signed-in session for its header, orders
-table and totals fetches it once.
+table and totals fetches it once. It assumes you know the [builder chain](/web-layer/builders/).
 
 ## Compared with bare Fresh
 
@@ -40,7 +40,7 @@ export const handlers = define.handlers({
 export default define.page<typeof handlers>(({ data }) => <OrdersView {...data} />);
 ```
 
-The resource store addresses these hand-maintained failure modes:
+The resource store removes three costs:
 
 - **The state bag is a promise, not a proof.** `ctx.state.session` is typed by whatever `State`
   asserts. Nothing checks that the middleware ran on this route, so a route mounted outside its

@@ -357,7 +357,6 @@ The frontend is copy-source: the CLI copies components into your repository unde
 `apps/dashboard`, and you own and edit that code. See
 [customize Fresh UI]({{ "howto:customize-fresh-ui" |> xref }}).
 
-<!-- copy-ok: version historical migration release scope per R-COPY-VERSION -->
 {{ comp.apiTable({
   caption: "UI registry commands",
   rows: [

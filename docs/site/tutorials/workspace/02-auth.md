@@ -79,7 +79,7 @@ active backend. Three backends are valid. The default, **`kv-oauth`**, is the on
 an interactive sign-in.
 
 {{ comp.apiTable({
-caption: "Auth backends — capability matrix (NETSCRIPT_AUTH_BACKEND)",
+caption: "Auth backends: capability matrix (NETSCRIPT_AUTH_BACKEND)",
 rows: [
 { name: "kv-oauth", type: "interactive (default)", desc: "Full OAuth/OIDC redirect flow. Real signin + callback, KV-backed sessions with refresh-on-read, signout. The only backend that implements InteractiveFlowPort. Package @netscript/auth-kv-oauth." },
 { name: "workos", type: "non-interactive", desc: "WorkOS AuthKit sealed cookie under NETSCRIPT_AUTH_COOKIE_NAME (default __Host-ns_session). The CLI WorkOS preset explicitly selects wos-session to match AuthKit. Subject-wide logout uses a durable KV fence and background upstream cleanup. Validates an existing session; signin/callback return AUTH_PROVIDER_ERROR. Package @netscript/auth-workos." },
@@ -171,11 +171,11 @@ code: "// Same factory, but define the OIDC provider yourself when your IdP is\n
 `AuthBackendPort` contract and the registry helpers that resolve one backend from many.
 
 {{ comp.apiTable({
-caption: "@netscript/plugin-auth-core — the seam the backend satisfies",
+caption: "@netscript/plugin-auth-core: the seam the backend satisfies",
 rows: [
-{ name: "AuthBackendPort", type: "type", desc: "The contract every backend implements — the auth-api surface is identical across all three backends because they all satisfy this port." },
+{ name: "AuthBackendPort", type: "type", desc: "The contract every backend implements: the auth-api surface is identical across all three backends because they all satisfy this port." },
 { name: "createAuthBackendRegistry / resolveBackend", type: "function", desc: "Build a registry of named backends and resolve the single active one (DEFAULT_AUTH_BACKEND_NAME is the fallback)." },
-{ name: "AuthSession", type: "type", desc: "The normalized session the store persists — id, subject, state, scopes, claims, issuedAt / expiresAt." },
+{ name: "AuthSession", type: "type", desc: "The normalized session the store persists: id, subject, state, scopes, claims, issuedAt / expiresAt." },
 { name: "createHmacSessionTokenCrypto", type: "function", desc: "HMAC-signs the opaque session token so the cookie value cannot be forged." },
 { name: "authContractV1", type: "contract", desc: "The six-route auth contract: signin, signout, revokeSession, callback, session, me." }
 ]

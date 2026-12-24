@@ -412,7 +412,7 @@ runtime channel, and the `log.*` helpers write to the console. See
 Trigger.dev provides a managed platform for background jobs and agent workflows. Temporal provides
 durable execution that you self-host or rent as Temporal Cloud. NetScript's worker runtime is a
 plugin inside your repository and process tree. The table compares structural facts from each
-project's public documentation (mid-2026).
+project's public documentation (as of mid-2026), not rankings.
 
 | | NetScript workers | Trigger.dev | Temporal |
 |---|---|---|---|
