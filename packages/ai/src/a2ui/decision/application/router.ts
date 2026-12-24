@@ -4,10 +4,9 @@
  * @module
  */
 
-import { checkSafeData } from '../../application/catalog-check.ts';
+import { checkIds, checkSafeData } from '../../application/catalog-check.ts';
 import { BASIC_CATALOG_DEFINITION } from '../../domain/basic-catalog.ts';
 import type { AgentToRendererMessage } from '../../domain/messages.ts';
-import { isPrototypeKey } from '../../domain/schema/guards.ts';
 import type { A2uiCatalogDefinition } from '../../domain/types.ts';
 import { assertClosedCatalogMessages } from '../../inference/application/assert-messages.ts';
 import { A2uiInferenceError } from '../../inference/domain/errors.ts';
@@ -177,8 +176,8 @@ function assertReadable(state: string): void {
 
 /** Rejects a surface ID that no message may carry, before a model is asked. */
 function assertSurfaceId(surfaceId: string | undefined): void {
-  if (surfaceId !== '' && !(surfaceId !== undefined && isPrototypeKey(surfaceId))) return;
-  throw new A2uiInferenceError('validation', '"surfaceId" is empty or a prototype key.', {
+  if (surfaceId !== '' && !checkIds({ surfaceId })) return;
+  throw new A2uiInferenceError('validation', '"surfaceId" is empty, a prototype key or a secret.', {
     code: 'A2UI_DECISION_INVALID_SURFACE_ID',
   });
 }

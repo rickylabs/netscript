@@ -186,6 +186,14 @@ Deno.test('a rejected block is reported and the answer continues', async () => {
   assertEquals(JSON.stringify(sent).includes(SECRET), false);
 });
 
+Deno.test('a block with a secret as the ID of its surface sends nothing of it', async () => {
+  const { loop } = agent([step(BLOCK.replace('"s"', `"${SECRET}"`))]);
+  const chunks = await collect(withA2uiOutput(loop, options()).run(INPUT));
+  assertEquals(statusesOf(chunks), ['streaming', 'A2UI_SECRET']);
+  const sent = chunks.filter(({ type }) => type.startsWith('a2ui') || type === 'text');
+  assertEquals(JSON.stringify(sent).includes(SECRET), false);
+});
+
 Deno.test('a block that the step cuts off is truncated', async () => {
   const { loop } = agent([[
     { type: 'text', delta: 'Look: <a2ui>root = Text("Rea' },

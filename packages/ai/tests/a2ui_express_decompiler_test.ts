@@ -5,6 +5,7 @@ import {
   A2UI_BASIC_CATALOG_ID,
   type A2uiCatalogDefinition,
   type A2uiComponentNode,
+  type A2uiFunctionCall,
   type AgentToRendererMessage,
   BASIC_CATALOG_DEFINITION,
 } from '../src/a2ui/mod.ts';
@@ -247,6 +248,16 @@ Deno.test('what Express cannot say is an error, not a different screen', () => {
       label: 'A',
       value: true,
       '@checks': [{ condition: { '@path': '/isValid' }, message: 'Not valid' }],
+    }]),
+    create([{
+      id: 'root',
+      component: 'CheckBox',
+      label: 'A',
+      value: true,
+      '@checks': [{
+        condition: { '@call': 'required', level: 1 } as A2uiFunctionCall,
+        message: 'a',
+      }],
     }]),
     create([{ id: 'root', component: 'Text', text: { '@call': 'unknown', args: {} } }]),
   ];

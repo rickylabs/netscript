@@ -80,6 +80,19 @@ export function sharedCatalogNames(catalogs: readonly A2uiCatalogDefinition[]): 
   return [...shared].sort();
 }
 
+/** Puts the default catalog first, because a name belongs to it before any other. */
+export function orderCatalogs(
+  catalogs: readonly A2uiCatalogDefinition[],
+  defaultCatalogId: string | undefined = catalogs[0]?.catalogId,
+): readonly A2uiCatalogDefinition[] {
+  const isDefault = ({ catalogId }: A2uiCatalogDefinition): boolean =>
+    catalogId === defaultCatalogId;
+  return [
+    ...catalogs.filter(isDefault),
+    ...catalogs.filter((catalog) => !isDefault(catalog)),
+  ];
+}
+
 /** Describes the components and functions of every catalog, one line each. */
 export function describeCatalogs(catalogs: readonly A2uiCatalogDefinition[]): readonly string[] {
   return catalogs.flatMap(({ catalogId, title, instructions, components, functions }) => {

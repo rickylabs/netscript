@@ -284,17 +284,22 @@ export function checkDataUpdate(
 
 const ID_KEYS = [['surfaceId', 'surface'], ['functionCallId', 'call']] as const;
 
-/** Rejects an ID that a plain object cannot hold as a key. */
-function checkIds(message: AgentToRendererMessage): Violation | undefined {
-  for (const body of Object.values(message)) {
-    if (!isRecord(body)) continue;
-    for (const [key, owner] of ID_KEYS) {
-      const id = body[key];
-      if (typeof id !== 'string' || !isPrototypeKey(id)) continue;
-      return violation('A2UI_FORBIDDEN_KEY', `The ID of the ${owner}`, 'is a prototype key');
-    }
-  }
-  return undefined;
+/**
+ * Rejects an ID that a plain object cannot hold as a key, and one that holds a secret.
+ *
+ * @param payload What a message holds next to its version.
+ * @internal
+ */
+export function checkIds(payload: unknown, allowsSecrets = false): Violation | undefined {
+  if (!isRecord(payload)) return undefined;
+  return first(ID_KEYS, ([key, owner]) => {
+    const id = payload[key];
+    if (typeof id !== 'string') return undefined;
+    const place = `The ID of the ${owner}`;
+    return isPrototypeKey(id)
+      ? violation('A2UI_FORBIDDEN_KEY', place, 'is a prototype key')
+      : checkSafeData(id, place, allowsSecrets);
+  });
 }
 
 /** The data model of a surface, as far as some messages tell. */
@@ -355,7 +360,8 @@ export function findCatalogViolation(
   };
 
   for (const message of messages) {
-    let found: Violation | undefined = checkMessageDepth(message) ?? checkIds(message);
+    let found: Violation | undefined = checkMessageDepth(message) ??
+      first(Object.values(message), (payload) => checkIds(payload));
     if (found) return found;
     if ('createSurface' in message) {
       const { surfaceId, catalogId, components, dataModel, metadata } = message.createSurface;

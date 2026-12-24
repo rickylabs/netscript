@@ -479,6 +479,9 @@ Deno.test('the prompt lists every element, with the examples in Elemental', () =
     ]
   ) assertStringIncludes(prompt, part);
   assertEquals(prompt, format.promptSnippet([[create([text('root', 'Hello')])]]));
+  // A name belongs to the default catalog first, so the prompt lists that one first.
+  const ops = createElementalInferenceFormat(CATALOGS, { defaultCatalogId: OPS }).promptSnippet();
+  assertEquals(ops.indexOf(`(${OPS})`) < ops.indexOf(`(${A2UI_BASIC_CATALOG_ID})`), true);
   assertEquals(
     createElementalInferenceFormat().promptSnippet().includes(
       'A name belongs to the first catalog',

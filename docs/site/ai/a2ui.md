@@ -187,7 +187,8 @@ props before committing state. It rejects sensitive property names (`apiKey`, `s
 `accessToken`, `authorization`, etc.) carrying non-empty values, secret-shaped credential strings
 (`sk-…`, `ghp_…`, `github_pat_…`, `AKIA…`, `Bearer …`, JWTs, PEM keys), and malformed handle
 objects — while allowing strict presence-only redacted handles verified by `isRedactedSecretHandle`
-(`{ kind: "redacted-secret", present: boolean }`).
+(`{ kind: "redacted-secret", present: boolean }`). The surface store runs the same check on surface
+metadata, on renderer calls, and on the IDs of surfaces and calls.
 
 > [!CAUTION]
 > Never serialize raw secrets into A2UI `dataModel` or component props. Pass only a strict

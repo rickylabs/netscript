@@ -7,6 +7,7 @@
 import {
   declaredArguments,
   defaultCheckMessage,
+  matchesType,
   SYSTEM_FUNCTIONS,
 } from '../../application/catalog-values.ts';
 import type { A2uiFunctionCall, A2uiFunctionSchema } from '../../domain/types.ts';
@@ -38,10 +39,12 @@ function readString(
   arg: ExpressCallArgNode,
   label: string,
   { evaluate }: LoweringContext,
+  allowsEmpty: boolean,
 ): string {
   const value = evaluate(arg.value, null);
-  if (typeof value !== 'string' || value.length === 0) {
-    throw new ExpressValidationError(`${label} must be a non-empty string.`, arg.span);
+  if (typeof value !== 'string' || (value.length === 0 && !allowsEmpty)) {
+    const kind = allowsEmpty ? 'string' : 'non-empty string';
+    throw new ExpressValidationError(`${label} must be a ${kind}.`, arg.span);
   }
   return value;
 }
@@ -52,12 +55,13 @@ export function takeNamedString(
   key: string,
   label: string,
   context: LoweringContext,
+  allowsEmpty = false,
 ): { readonly value?: string; readonly rest: readonly ExpressCallArgNode[] } {
   const named = args.filter((arg) => arg.name === key);
   if (named.length === 0) return { rest: args };
   if (named.length > 1) assertNotAssigned({ [key]: true }, key, label, named[1]!.span);
   return {
-    value: readString(named[0]!, `${label} "${key}"`, context),
+    value: readString(named[0]!, `${label} "${key}"`, context, allowsEmpty),
     rest: args.filter((arg) => arg.name !== key),
   };
 }
@@ -173,7 +177,11 @@ function takeCheckCatalog(
   return takeNamedString(args, 'catalogId', `check "?${check.name}"`, context);
 }
 
-/** Finds the text of a check: `message=`, or a string that no argument of the function takes. */
+/**
+ * Finds the text of a check: `message=`, or a string that no argument of the function takes.
+ *
+ * An argument of the function that is called `message` goes first.
+ */
 function takeCheckMessage(
   args: readonly ExpressCallArgNode[],
   order: readonly string[],
@@ -181,17 +189,17 @@ function takeCheckMessage(
   owner: string,
   context: LoweringContext,
 ): { readonly value?: string; readonly rest: readonly ExpressCallArgNode[] } {
-  const named = takeNamedString(args, 'message', owner, context);
-  if (named.value !== undefined) return named;
+  if (!declaredArguments(schema)?.has('message')) {
+    const named = takeNamedString(args, 'message', owner, context, true);
+    if (named.value !== undefined) return named;
+  }
   const positional = args.filter((arg) => arg.name === undefined);
   const last = positional.at(-1);
   if (last?.value.kind !== 'literal' || typeof last.value.value !== 'string') return { rest: args };
+  const text = last.value.value;
   const target = order[positional.length - 1];
-  const type = target === undefined ? undefined : schema.argTypes?.[target];
-  const isArgument = target !== undefined && (type === undefined || type === 'string');
-  return isArgument
-    ? { rest: args }
-    : { value: last.value.value, rest: args.filter((arg) => arg !== last) };
+  const isArgument = target !== undefined && matchesType(text, schema.argTypes?.[target]);
+  return isArgument ? { rest: args } : { value: text, rest: args.filter((arg) => arg !== last) };
 }
 
 /**

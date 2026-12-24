@@ -7,7 +7,7 @@
 
 import type { CallRendererFunctionMessage, ErrorMessage } from '../domain/messages.ts';
 import { isRecord } from '../domain/schema/guards.ts';
-import { safeName } from '../domain/schema/safe-text.ts';
+import { safeId, safeName } from '../domain/schema/safe-text.ts';
 import { assertNoUnredactedSecrets } from '../domain/security.ts';
 import {
   type A2uiCatalogDefinition,
@@ -15,7 +15,7 @@ import {
   type A2uiComponentSchema,
   isA2uiCallerAllowed,
 } from '../domain/types.ts';
-import { checkRendererCall, checkSafeData } from './catalog-check.ts';
+import { checkIds, checkRendererCall, checkSafeData } from './catalog-check.ts';
 import { checkChildList, createCatalogLookup } from './catalog-values.ts';
 import {
   extractDirectChildIds,
@@ -288,7 +288,7 @@ export function validateAndMergeSurfaceComponents(
 }
 
 /**
- * Validate an agent-initiated `callRendererFunction`: catalog, own-property function,
+ * Validate an agent-initiated `callRendererFunction`: IDs, catalog, own-property function,
  * `allowedCallers`, user activation, and every argument and nested call.
  */
 export function validateAgentRendererFunctionCall(
@@ -296,6 +296,14 @@ export function validateAgentRendererFunctionCall(
   call: CallRendererFunctionMessage['callRendererFunction'],
   enforceSecretGuard = true,
 ): ErrorMessage | undefined {
+  const unsafeId = checkIds(call, !enforceSecretGuard);
+  if (unsafeId) {
+    return makeFunctionCallError(
+      'INVALID_FUNCTION_CALL',
+      safeId(call.functionCallId),
+      unsafeId.message,
+    );
+  }
   const fnName = call.callFunction['@call'];
   const catalogId = call.callFunction.catalogId;
   const catalog = catalogs.get(catalogId);

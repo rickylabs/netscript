@@ -261,12 +261,13 @@ Deno.test('a secret or data that is not plain stops the request before the model
 Deno.test('an ID that no surface can have stops the request before the model', async () => {
   const { model, requests } = scripted();
   const router = createA2uiDecisionRouter({ screens: [order], model });
-  for (const surfaceId of ['', '__proto__', 'constructor']) {
+  for (const surfaceId of ['', '__proto__', 'constructor', 'ghp_12345678901234567890']) {
     const error = await assertRejects(
       () => router.route({ state: 'Where is it?', facts: FACTS, surfaceId }),
       A2uiInferenceError,
     );
     assertEquals(error.code, 'A2UI_DECISION_INVALID_SURFACE_ID');
+    assertEquals(error.message.includes('ghp_'), false);
   }
   assertEquals(requests.length, 0);
 });

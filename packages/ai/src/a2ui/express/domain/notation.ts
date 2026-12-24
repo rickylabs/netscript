@@ -11,11 +11,14 @@ const RESERVED_NAMES = new Set(['true', 'false', 'null', '_']);
 const PATH_RE = /^[A-Za-z0-9_/]*$/;
 
 /** Creates the error for something that Express has no notation for. */
-export function unrepresentable(subject: string): ExpressValidationError {
-  return new ExpressValidationError(`${subject} is not representable in Express.`, {
+export function unrepresentable(subject: string, format = 'Express'): ExpressValidationError {
+  return new ExpressValidationError(`${subject} is not representable in ${format}.`, {
     code: 'A2UI_EXPRESS_DECOMPILE_UNREPRESENTABLE',
   });
 }
+
+/** Names messages that no source may stand for, because they go past a limit of the compiler. */
+export const TOO_LARGE = 'A message of this size or depth';
 
 /** Tells whether a text can stand as a variable, an argument name or a bare map key. */
 export function isExpressName(name: string): boolean {

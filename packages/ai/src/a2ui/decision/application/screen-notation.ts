@@ -209,7 +209,9 @@ export function decompileScreens(
   const shown = new Map<string, A2uiScreen>();
   return messages.map((message) => {
     if ('deleteSurface' in message) {
-      return { surfaceId: message.deleteSurface.surfaceId, delete: true };
+      const { surfaceId } = message.deleteSurface;
+      shown.delete(surfaceId);
+      return { surfaceId, delete: true };
     }
     const created = readCreate(message, screens);
     if (created && 'createSurface' in message) {

@@ -7,6 +7,7 @@
  * @module
  */
 
+import { isPrototypeKey } from './guards.ts';
 import type { A2uiValidationIssue } from './primitives.ts';
 
 const PRIVATE_KEY_RE = /-----BEGIN [A-Z ]*PRIVATE KEY-----/;
@@ -53,6 +54,11 @@ export function namesSecret(text: string): boolean {
 /** Returns a name as it is, or `…` when it could be a text or a secret. */
 export function safeName(name: string): string {
   return NAME_RE.test(name) && !namesSecret(name) ? name : '…';
+}
+
+/** Returns an ID for the field of an error, or `unknown` when no message may carry it. */
+export function safeId(id: string): string {
+  return isPrototypeKey(id) || looksLikeSecret(id) ? 'unknown' : id;
 }
 
 /** Returns a JSON pointer with every segment that is no index and no {@link safeName} as `…`. */

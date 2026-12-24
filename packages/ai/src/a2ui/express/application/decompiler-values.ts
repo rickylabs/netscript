@@ -105,7 +105,10 @@ function writeMap(
 }
 
 /** Tells whether a map has no other keys than these. */
-function hasOnly(value: Readonly<Record<string, unknown>>, ...keys: readonly string[]): boolean {
+export function hasOnly(
+  value: Readonly<Record<string, unknown>>,
+  ...keys: readonly string[]
+): boolean {
   return Object.keys(value).every((key) => keys.includes(key));
 }
 
@@ -166,7 +169,10 @@ function readCall(value: unknown): WireCall {
     throw unrepresentable('A check without a function call');
   }
   const { '@call': name, args = {}, catalogId } = value;
-  if (!isRecord(args) || (catalogId !== undefined && typeof catalogId !== 'string')) {
+  if (
+    !hasOnly(value, '@call', 'args', 'catalogId') || !isRecord(args) ||
+    (catalogId !== undefined && typeof catalogId !== 'string')
+  ) {
     throw new ExpressValidationError(`The call of "${name}" is malformed.`);
   }
   return { name, args, ...(catalogId !== undefined ? { catalogId } : {}) };
@@ -224,6 +230,10 @@ function isSameValue(a: unknown, b: unknown): boolean {
     keys.every((key) => Object.hasOwn(b, key) && isSameValue(a[key], b[key]));
 }
 
+function namesCatalog(value: Readonly<Record<string, unknown>>): boolean {
+  return hasOnly(value, 'catalogId') && value.catalogId !== undefined;
+}
+
 /**
  * Writes a check rule as `?name(…)`.
  *
@@ -235,11 +245,20 @@ export function writeCheckRule(
   componentValue: unknown,
   context: WriteContext,
 ): string {
-  const call = readCall(isRecord(rule) ? rule.condition : undefined);
+  const { condition, message, ...rest } = isRecord(rule) ? rule : {};
+  const isMessage = message === undefined || typeof message === 'string';
+  if (!isMessage || Object.keys(rest).length > 0) {
+    throw unrepresentable('A check that is not one condition and its message');
+  }
+  const call = readCall(condition);
   const { name, args } = call;
   const { schema, catalogId, isNamed } = functionOwner(call, context);
   const owner = `check "?${name}"`;
   const { order, known } = argumentNames(schema);
+  // `message=` is the text of the check, unless the function declares an argument of that name.
+  if (args.message !== undefined && !known?.has('message')) {
+    throw unrepresentable(`The argument name "message" of ${owner}`);
+  }
   const takesComponentValue = known?.has('value') === true && componentValue !== undefined;
   const isImplicit = takesComponentValue && isSameValue(args.value, componentValue);
   const positions = isImplicit ? order.filter((position) => position !== 'value') : order;
@@ -249,17 +268,22 @@ export function writeCheckRule(
   const write = (_name: string, arg: unknown): string => writeValue(arg, context);
 
   let written = [...writeArguments(given, positions, owner, write)];
-  // The compiler reads a path in the first place as the value to check.
+  // The compiler reads a path in the first place as the value to check, and a map with nothing but
+  // `catalogId` in any place as the catalog of the check.
   const startsWithPath = written[0]?.startsWith('$') === true;
-  const isPositional = !takesComponentValue ||
-    (isImplicit ? !startsWithPath : startsWithPath && positions[0] === 'value');
+  const hasCatalogMap = Object.values(given).some((arg) => isRecord(arg) && namesCatalog(arg));
+  const isPositional = !hasCatalogMap && (!takesComponentValue ||
+    (isImplicit ? !startsWithPath : startsWithPath && positions[0] === 'value'));
   if (!isPositional) {
-    written = Object.entries(isImplicit ? given : { value: undefined, ...given }).map((
-      [key, value],
-    ) => value === undefined ? `${key}=_` : writeNamed(key, value, owner, write));
+    const isLeftOut = takesComponentValue && args.value === undefined;
+    written = [
+      ...(isLeftOut ? ['value=_'] : []),
+      ...Object.entries(given)
+        .filter(([, value]) => value !== undefined)
+        .map(([key, value]) => writeNamed(key, value, owner, write)),
+    ];
   }
-  const message = isRecord(rule) ? rule.message : undefined;
-  if (typeof message === 'string' && message !== defaultCheckMessage(name)) {
+  if (message !== undefined && message !== defaultCheckMessage(name)) {
     const isLast = isPositional && Object.keys(given).every((key) => positions.includes(key));
     if (!isLast && known?.has('message')) {
       throw unrepresentable(`A message next to the argument "message" of ${owner}`);

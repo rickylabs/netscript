@@ -7,7 +7,10 @@
 import type { AgentToRendererMessage } from '../../domain/messages.ts';
 import { isRecord } from '../../domain/schema/guards.ts';
 import type { A2uiCatalogDefinition, A2uiFunctionSchema } from '../../domain/types.ts';
-import { sharedCatalogNames } from '../../inference/application/catalog-signatures.ts';
+import {
+  orderCatalogs,
+  sharedCatalogNames,
+} from '../../inference/application/catalog-signatures.ts';
 import { TAG_PREFIX } from '../domain/names.ts';
 import {
   attributeOf,
@@ -173,7 +176,8 @@ export function writeElementalPrompt(
     ...writeCatalogRule(catalogs),
     `- An element name is \`${TAG_PREFIX}\` and the name of its component in kebab case.`,
     LEGEND,
-    ...catalogs.flatMap((catalog) => writeCatalog(catalog, index)),
+    ...orderCatalogs(catalogs, options.defaultCatalogId)
+      .flatMap((catalog) => writeCatalog(catalog, index)),
     ...(examples.length > 0 ? ['\n### Examples'] : []),
     ...examples.map((example) =>
       `<a2ui>\n${decompileToElemental(example, catalogs, options)}\n</a2ui>`

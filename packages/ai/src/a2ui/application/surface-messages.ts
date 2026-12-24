@@ -8,10 +8,10 @@
 
 import type { AgentToRendererMessage, ErrorMessage } from '../domain/messages.ts';
 import { assertSafeDataModelValue, writeToDataModel } from '../domain/schema/data-model.ts';
-import { safeName, safePointer } from '../domain/schema/safe-text.ts';
+import { safeId, safeName, safePointer } from '../domain/schema/safe-text.ts';
 import { assertNoUnredactedSecrets } from '../domain/security.ts';
 import type { A2uiCatalogDefinition, A2uiComponentNode } from '../domain/types.ts';
-import { checkDataUpdate, checkSafeData } from './catalog-check.ts';
+import { checkDataUpdate, checkIds, checkSafeData } from './catalog-check.ts';
 import { makeFunctionCallError, makeStructuredError, makeSurfaceError } from './dynamic-eval.ts';
 import {
   validateAgentRendererFunctionCall,
@@ -178,6 +178,24 @@ function updateDataModel(
   }
 }
 
+/** Rejects a message that names a surface or a call with a secret, and does not repeat the ID. */
+function checkMessageIds(message: AgentToRendererMessage): readonly ErrorMessage[] {
+  const [unsafe] = Object.values(message).flatMap((payload) => checkIds(payload) ?? []);
+  if (!unsafe) return [];
+  const correlated = 'callRendererFunction' in message
+    ? message.callRendererFunction
+    : 'agentFunctionResponse' in message
+    ? message.agentFunctionResponse
+    : undefined;
+  return correlated
+    ? [makeFunctionCallError(
+      'VALIDATION_FAILED',
+      safeId(correlated.functionCallId),
+      unsafe.message,
+    )]
+    : invalid('unknown', '/surfaceId', unsafe.message);
+}
+
 /** Applies one message to a draft. A message with errors changes nothing. */
 export function applySurfaceMessage(
   message: AgentToRendererMessage,
@@ -185,6 +203,8 @@ export function applySurfaceMessage(
   draft: SurfaceDraft,
 ): readonly ErrorMessage[] {
   const { catalogs, enforceSecretGuard } = context;
+  const unsafeIds = enforceSecretGuard ? checkMessageIds(message) : [];
+  if (unsafeIds.length > 0) return unsafeIds;
   if ('createSurface' in message) return createSurface(message, context, draft);
   if ('updateComponents' in message) {
     const { surfaceId, components } = message.updateComponents;

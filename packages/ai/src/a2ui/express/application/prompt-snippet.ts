@@ -9,10 +9,12 @@ import type { AgentToRendererMessage } from '../../domain/messages.ts';
 import type { A2uiCatalogDefinition } from '../../domain/types.ts';
 import {
   describeCatalogs,
+  orderCatalogs,
   sharedCatalogNames,
   SIGNATURE_LEGEND,
 } from '../../inference/application/catalog-signatures.ts';
 import { ExpressCatalogError } from '../domain/errors.ts';
+import type { CompileExpressOptions } from './compiler.ts';
 import { decompileToExpress } from './decompiler.ts';
 
 /** Options controlling {@link generateA2uiPromptSnippet}. */
@@ -56,8 +58,8 @@ const DIRECT_JSON_RULES = [
   '- A component is `{"id":"title","component":"Name",…}` with its properties beside these keys. ' +
   'The top one has the ID `root`. Children are named by ID.',
   '- `{"@path":"/user/name"}` reads the data model.',
-  '- `{"componentId":"row","path":"/items"}` as `components` repeats `row` for every item. Inside ' +
-  'it, a path without a leading `/` reads the item.',
+  '- `{"componentId":"row","path":"/items"}` in place of a list of child IDs repeats `row` for ' +
+  'every item. Inside it, a path without a leading `/` reads the item.',
   '- `{"@call":"name","args":{…}}` calls a function.',
   '- An action is `{"event":{"name":"save","context":{…}}}` or `{"functionCall":{"@call":…}}`.',
   '- A component that takes checks has `"@checks":[{"condition":{"@call":…},"message":"…"}]`.',
@@ -92,23 +94,32 @@ export function generateA2uiPromptSnippet(
   catalogs: readonly A2uiCatalogDefinition[] = [BASIC_CATALOG_DEFINITION],
   options: A2uiPromptSnippetOptions = {},
 ): string {
+  return writeA2uiPrompt(catalogs, options.format ?? 'express', options.examples);
+}
+
+/** Writes the snippet of a format for the options that its compiler uses. */
+export function writeA2uiPrompt(
+  catalogs: readonly A2uiCatalogDefinition[],
+  format: 'express' | 'direct-json',
+  examples: readonly (readonly AgentToRendererMessage[])[] = [],
+  options: CompileExpressOptions = {},
+): string {
   if (catalogs.length === 0) {
     throw new ExpressCatalogError(
       'At least one catalog is required for generateA2uiPromptSnippet.',
     );
   }
-  const format = options.format ?? 'express';
   const sections: string[] = [
     ...(format === 'express' ? EXPRESS_RULES : DIRECT_JSON_RULES),
     ...catalogRules(catalogs, format),
     SIGNATURE_LEGEND,
-    ...describeCatalogs(catalogs),
+    ...describeCatalogs(orderCatalogs(catalogs, options.defaultCatalogId)),
   ];
-  if (options.examples && options.examples.length > 0) {
+  if (examples.length > 0) {
     sections.push('\n### Examples');
-    for (const example of options.examples) {
+    for (const example of examples) {
       const rendered = format === 'express'
-        ? decompileToExpress(example, catalogs)
+        ? decompileToExpress(example, catalogs, options)
         : JSON.stringify(example, null, 2);
       sections.push(`<a2ui>\n${rendered}\n</a2ui>`);
     }

@@ -115,7 +115,8 @@ function hasOnlyKeys(value: Readonly<Record<string, unknown>>, allowed: Readonly
   return Object.keys(value).every((key) => allowed.has(key));
 }
 
-function matchesType(value: unknown, type: unknown): boolean {
+/** Tells whether a value has a declared JSON type. An unknown or missing type takes any value. */
+export function matchesType(value: unknown, type: unknown): boolean {
   switch (type) {
     case 'string':
       return typeof value === 'string';

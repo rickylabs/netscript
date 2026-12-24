@@ -257,6 +257,12 @@ Deno.test('messages of a screen can be written as a block again', () => {
   const source = format.decompile!(messages);
   assertEquals(format.compile(source), messages);
   assertEquals(format.compile(format.decompile!(first)), first);
+  // The screen is gone after its deletion, so nothing can change it.
+  const late = [
+    ...messages,
+    ...block({ screen: 'order-status', surfaceId: 'a', slots: { eta: 'x' }, update: true }),
+  ];
+  assertEquals(codeOf(() => format.decompile!(late)), 'UNREPRESENTABLE');
   const foreign = [{ version: '1.0' as const, createSurface: { surfaceId: 'x' } }];
   assertEquals(codeOf(() => format.decompile!(foreign)), 'UNREPRESENTABLE');
   // A block that says the same does not exist, so none is written.

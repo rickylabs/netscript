@@ -261,6 +261,7 @@ format before the surface store. The columns show what `compile` and `openA2uiSt
 | The same in the data model                                                                               | Yes                            | Store                          |
 | A secret in a component or in the data model                                                             | Store                          | Store                          |
 | A secret in surface metadata, in the arguments of a renderer call or in a function response              | No                             | No                             |
+| A secret as the ID of a surface or of a call                                                             | No                             | No                             |
 | A number that is not finite, such as `1e400`                                                             | Yes                            | No                             |
 | A child list that is neither a list of IDs nor `{ componentId, path }`                                   | Only a binding                 | No                             |
 | `__proto__`, `constructor` or `prototype` as the ID of a surface or a component                          | No                             | No                             |
@@ -297,7 +298,8 @@ format before the surface store. The columns show what `compile` and `openA2uiSt
   constructor of `A2uiInferenceError` also replaces a longer name, and the whole message when it
   holds a credential of a known shape. This covers the formats of an application too. The errors of
   the surface store, of the data model and of function calls follow the same rule, also in the
-  `path` that they send back to the agent.
+  `path` that they send back to the agent. When the ID of a surface or of a call is itself a secret,
+  the error carries the ID `unknown`.
 - The path of a data update counts as part of its value. `/user/password/0` therefore marks the
   value as a secret, and so does a credential that is itself a segment. An update may replace a
   redacted secret handle, but not a part of it.
@@ -328,16 +330,18 @@ The compiler changes where it disagrees with the A2UI v1.0 schema or the upstrea
 
 - `@checks` and `@accessibility` replace `checks` and `accessibility`, and an action property holds
   `{ functionCall }`, also in a list item and through a variable. The decompiler reads the old and
-  the new form. The Basic Catalog marks its components as `checkable` and no longer lists `checks`
-  as a property. `basicComponents` of the macros writes the new form and still takes `checks` as the
-  name of its option. `weight` follows the rule for every property: a component that declares
-  properties has to declare it too. A macro passes the value on to its root, so `defineA2uiMacro`
-  adds `weight` as the last property when it knows the parameters of the macro. It leaves
-  `properties` out when it does not, for example with a Zod schema and no `paramOrder`. Such a macro
-  stays open, and its own schema checks the parameters.
+  the new form. A component that declares no properties may have an ordinary property of the old
+  name, so there the value has to look like the old form too. The Basic Catalog marks its components
+  as `checkable` and no longer lists `checks` as a property. `basicComponents` of the macros writes
+  the new form and still takes `checks` as the name of its option. `weight` follows the rule for
+  every property: a component that declares properties has to declare it too. A macro passes the
+  value on to its root, so `defineA2uiMacro` adds `weight` as the last property when it knows the
+  parameters of the macro. It leaves `properties` out when it does not, for example with a Zod
+  schema and no `paramOrder`. Such a macro stays open, and its own schema checks the parameters.
 - `?required("Text")` takes a trailing string as its message, and a map `{ catalogId: "…" }` names
-  the catalog of the check. `Event` takes `userMessage`. `@index(offset)` takes its offset.
-  `_template(path, component)` is accepted next to `Template(component, path)`.
+  the catalog of the check. The message can also be named, as `message="Text"`, unless the function
+  declares an argument called `message`. `Event` takes `userMessage`. `@index(offset)` takes its
+  offset. `_template(path, component)` is accepted next to `Template(component, path)`.
 - `surface(id, update=true)` changes an existing surface, also its `root`. One block may have
   several `surface(…)` scopes.
 - `extensions` becomes `metadata.extensions` on a surface and `@metadata.extensions` on a component.
@@ -361,6 +365,9 @@ The compiler changes where it disagrees with the A2UI v1.0 schema or the upstrea
   property that shows the component.
 - `decompileToExpress` throws for messages that go past one of these limits, because no source could
   give them back. The other decompilers do the same with the limits of their format.
+  `decompileToExpress` also throws for a property or an argument whose name has another meaning in
+  Express, such as an undeclared property `extensions`. Such a source would compile to another
+  surface.
 - These are errors now: an empty block, a value outside an enum, a property or argument given twice,
   a root data value that is not a map, and a standalone call that the agent may not make.
 
@@ -708,6 +715,7 @@ No export is removed or renamed. These behaviors change:
 | `decompileToExpress` writes several surfaces, updates and renderer calls. It threw `A2UI_EXPRESS_DECOMPILE_UNREPRESENTABLE` for them | Code that relies on the error checks the messages itself                |
 | `decompileToExpress` throws `A2UI_EXPRESS_DECOMPILE_UNREPRESENTABLE` for messages that go past the limits of Express                 | Send such messages as JSON                                              |
 | `decompileToExpress` writes positional arguments where the catalog orders them                                                       | None. Both forms compile                                                |
+| `message=` in a check is an argument when the function declares one of that name. It was the text of the check                       | Give the text by position                                               |
 | Direct JSON applies the closed catalog checks                                                                                        | Declare the property or argument in the catalog                         |
 | `A2uiExpressError` is the same class as `A2uiInferenceError`, so a direct instance has that `name`                                   | Test with `isA2uiExpressError` or `instanceof`, as before               |
 | A stream raises the original error for an ID collision and a forbidden binding, not a copy of the class `ExpressValidationError`     | Test `category === 'validation'` or the `code`                          |
@@ -717,6 +725,7 @@ No export is removed or renamed. These behaviors change:
 | An Express block has limits for what it repeats and for the size of its messages (section 4)                                         | Write the data once with `$/path = …`, and bind to it. Shorten the IDs  |
 | An update cannot change a part of a redacted secret handle, and a data path below a sensitive name counts as a secret                | Replace the whole handle                                                |
 | The secret checks find a credential after every mark, for example after a `/` in a URL                                               | Remove the credential                                                   |
+| The surface store rejects a credential as the ID of a surface or of a call                                                           | Use an ID that is no credential                                         |
 | Errors of the surface store and of function calls leave out a name that reads like a text or a secret                                | Test the `code`                                                         |
 | A stream notifies the listeners of its store once for each surface that a block changes, or once for each part around a callback     | None                                                                    |
 | The components of a macro shorten the ID of the macro component when it has more than 128 characters                                 | None. The IDs stay different                                            |

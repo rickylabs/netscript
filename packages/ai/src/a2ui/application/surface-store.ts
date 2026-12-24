@@ -22,9 +22,9 @@ import type {
   ErrorMessage,
   RendererFunctionResponseMessage,
 } from '../domain/messages.ts';
-import { isNonEmptyString, isPrototypeKey, isRecord } from '../domain/schema/guards.ts';
+import { isNonEmptyString, isRecord } from '../domain/schema/guards.ts';
 import type { A2uiValidationIssue } from '../domain/schema/primitives.ts';
-import { safePointer } from '../domain/schema/safe-text.ts';
+import { safeId, safePointer } from '../domain/schema/safe-text.ts';
 import type { OriginCheckedLinkPolicy } from '../domain/security.ts';
 import {
   A2UI_PROTOCOL_VERSION,
@@ -72,7 +72,7 @@ export interface A2uiSurfaceStoreOptions {
   ) => void;
   /** Optional callback receiving incoming `agentFunctionResponse` messages. */
   readonly onAgentFunctionResponse?: (response: A2uiFunctionResponse) => void;
-  /** Enforce {@link assertNoUnredactedSecrets} on incoming `dataModel` and component props (defaults to `true`). */
+  /** Reject a message with a secret in any of its values, names or IDs (defaults to `true`). */
   readonly enforceSecretGuard?: boolean;
   /** Default locale for Basic Catalog formatters (`'en-US'`). */
   readonly locale?: string;
@@ -130,11 +130,7 @@ function extractFallbackSurfaceId(rawMessage: unknown): string {
     ]
   ) {
     const payload = rawMessage[arm];
-    if (
-      isRecord(payload) && isNonEmptyString(payload.surfaceId) && !isPrototypeKey(payload.surfaceId)
-    ) {
-      return payload.surfaceId;
-    }
+    if (isRecord(payload) && isNonEmptyString(payload.surfaceId)) return safeId(payload.surfaceId);
   }
   return 'unknown';
 }
@@ -324,7 +320,7 @@ export function createA2uiSurfaceStore(options: A2uiSurfaceStoreOptions = {}): A
         return {
           version: A2UI_PROTOCOL_VERSION,
           rendererFunctionResponse: {
-            functionCallId: call.functionCallId,
+            functionCallId: enforceSecretGuard ? safeId(call.functionCallId) : call.functionCallId,
             error: { code: callErr.error.code, message: callErr.error.message },
           },
         };

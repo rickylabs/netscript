@@ -17,6 +17,7 @@ import { isA2uiInferenceError } from '../../inference/domain/errors.ts';
 import { ExpressCatalogError, ExpressValidationError } from '../domain/errors.ts';
 import {
   isExpressName,
+  TOO_LARGE,
   unrepresentable,
   writeExpressPath,
   writeExpressString,
@@ -29,6 +30,7 @@ import {
 import { compileExpress, type CompileExpressOptions } from './compiler.ts';
 import { type DecompileBlock, groupMessages, type SurfaceBlock } from '../domain/message-blocks.ts';
 import {
+  hasOnly,
   resolveOwner,
   writeArguments,
   writeCall,
@@ -40,6 +42,13 @@ import {
 
 /** Calls that have a meaning of their own as a statement. */
 const STATEMENT_NAMES: ReadonlySet<string> = new Set(['surface', 'deleteSurface']);
+
+const ENVELOPE_NAMES: ReadonlySet<string> = new Set([
+  'accessibility',
+  'catalogId',
+  'checks',
+  'metadata',
+]);
 
 /** Values of a component that are no properties. */
 interface NodeEnvelope {
@@ -68,30 +77,67 @@ function assignNames(components: readonly A2uiComponentNode[]): ReadonlyMap<stri
   return names;
 }
 
-/** Reads the envelope. Messages from before the `@` prefix used the bare names. */
+/** Names that an argument of a component has for itself, so no undeclared property can use them. */
+const RESERVED_NAMES: ReadonlySet<string> = new Set([
+  'accessibility',
+  'catalogId',
+  'checks',
+  'extensions',
+]);
+
+/**
+ * Tells whether a value under a bare name belongs to the envelope.
+ *
+ * Messages from before the `@` prefix used these names. A component that declares no properties can
+ * have an ordinary property of the same name, so the value has to look like the envelope.
+ */
+function isEarlierEnvelope(name: string, value: unknown, isOpen: boolean): boolean {
+  switch (name) {
+    case 'catalogId':
+      return typeof value === 'string';
+    case 'checks':
+      return Array.isArray(value) && (value.length > 0 || !isOpen);
+    case 'accessibility':
+      return isRecord(value) && (!isOpen ||
+        (Object.keys(value).length > 0 &&
+          hasOnly(value, 'label', 'description', 'live', 'hidden')));
+    case 'metadata':
+      return isRecord(value) && isRecord(value.extensions) && hasOnly(value, 'extensions');
+    default:
+      return false;
+  }
+}
+
+/** Splits the envelope from the properties. */
 function readNodeEnvelope(node: A2uiComponentNode, schema: A2uiComponentSchema): {
   readonly envelope: NodeEnvelope;
   readonly properties: Readonly<Record<string, unknown>>;
 } {
   const declared = schema.properties ?? {};
+  const isOpen = Object.keys(declared).length === 0;
   const envelope: Record<string, unknown> = {};
   const properties: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(node)) {
-    if (key === 'id' || key === 'component' || key === '@catalogId' || value === undefined) {
-      continue;
-    }
+    if (key === 'id' || key === 'component' || value === undefined) continue;
     const name = key.replace(/^@/, '');
-    const isDeclared = Object.hasOwn(declared, key) && declared[key]!.kind !== 'checks';
-    if (!isDeclared && ['checks', 'metadata', 'accessibility'].includes(name)) {
-      if (key !== name || !Object.hasOwn(node, `@${name}`)) envelope[name] = value;
-    } else if (isDeclared || key !== 'catalogId') {
-      if (key !== name || (!isDeclared && Object.keys(declared).length > 0)) {
-        throw new ExpressValidationError(
-          `Property "${key}" is not a valid property of component "${node.component}".`,
-          { code: 'A2UI_EXPRESS_UNKNOWN_PROPERTY' },
-        );
+    if (Object.hasOwn(declared, key) && declared[key]!.kind !== 'checks') {
+      properties[key] = value;
+    } else if (
+      key === name
+        ? !Object.hasOwn(node, `@${name}`) && isEarlierEnvelope(name, value, isOpen)
+        : ENVELOPE_NAMES.has(name)
+    ) {
+      envelope[name] = value;
+    } else if (key === name && isOpen) {
+      if (RESERVED_NAMES.has(name)) {
+        throw unrepresentable(`The property "${name}" of component "${node.component}"`);
       }
       properties[key] = value;
+    } else {
+      throw new ExpressValidationError(
+        `Property "${key}" is not a valid property of component "${node.component}".`,
+        { code: 'A2UI_EXPRESS_UNKNOWN_PROPERTY' },
+      );
     }
   }
   return { envelope, properties };
@@ -120,7 +166,9 @@ function writeEnvelope(
     args.push(`${name}=${text}`);
   };
   if (metadata !== undefined) {
-    const extensions = isRecord(metadata) ? metadata.extensions : undefined;
+    const extensions = isRecord(metadata) && hasOnly(metadata, 'extensions')
+      ? metadata.extensions
+      : undefined;
     if (!isRecord(extensions)) throw unrepresentable(`The metadata of ${owner}`);
     push('extensions', writeData(extensions));
   }
@@ -144,9 +192,9 @@ function writeComponent(node: A2uiComponentNode, context: WriteContext): string 
   const declared = schema.properties ?? {};
   const { envelope, properties } = readNodeEnvelope(node, schema);
   const order = Object.keys(declared).filter((name) => declared[name]!.kind !== 'checks');
-  const checks = Array.isArray(envelope.checks)
-    ? envelope.checks.map((rule) => writeCheckRule(rule, node.value, context))
-    : [];
+  const { checks: rules = [] } = envelope;
+  if (!Array.isArray(rules)) throw unrepresentable(`The checks of ${owner}`);
+  const checks = rules.map((rule) => writeCheckRule(rule, node.value, context));
   const name = context.names.get(id)!;
   const args = [
     ...writeArguments(
@@ -233,8 +281,6 @@ const LIMIT_CODES: ReadonlySet<string> = new Set([
   'A2UI_EXPRESS_DEPTH_EXCEEDED',
   'A2UI_EXPRESS_EXPANSION_EXCEEDED',
 ]);
-
-const TOO_LARGE = 'A message of this size or depth';
 
 /** Rejects a source that no compiler reads. Messages that break another rule keep their source. */
 function assertWithinLimits(compile: () => unknown): void {

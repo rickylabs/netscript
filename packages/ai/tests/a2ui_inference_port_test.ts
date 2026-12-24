@@ -259,6 +259,52 @@ Deno.test('the Express rules in the prompt compile', () => {
   ) assertStringIncludes(prompt, taught);
 });
 
+Deno.test('the Direct JSON rules in the prompt compile', () => {
+  const prompt = express.createDirectJsonInferenceFormat(CATALOGS).promptSnippet();
+  // The rules show each form as code. A form with an ellipsis is only a pattern.
+  const shown = [...prompt.matchAll(/`(\{"[^`…]*\})`/g)].map(([, form]) => JSON.parse(form!));
+  const [template, binding] = ['componentId', '@path'].map((key) =>
+    shown.find((form) => Object.hasOwn(form, key))
+  );
+  const update = shown.find((form) => Object.hasOwn(form, 'updateDataModel'));
+  const removal = shown.find((form) => Object.hasOwn(form, 'deleteSurface'));
+  const components = [
+    { id: 'root', component: 'List', children: template },
+    { id: template.componentId, component: 'Text', text: binding },
+  ];
+  const messages = [
+    {
+      version: '1.0',
+      createSurface: {
+        surfaceId: 'orders',
+        catalogId: BASIC_CATALOG_DEFINITION.catalogId,
+        components,
+      },
+    },
+    update,
+    removal,
+  ];
+  const format = express.createDirectJsonInferenceFormat(CATALOGS);
+  assertEquals<unknown>(format.compile(JSON.stringify(messages)), messages);
+  assertStringIncludes(prompt, 'in place of a list of child IDs repeats `row` for every item');
+});
+
+Deno.test('the prompt follows the options of the compiler', () => {
+  const catalogId = 'https://acme.example/second';
+  const catalogs = [BASIC_CATALOG_DEFINITION, {
+    catalogId,
+    components: { Text: { name: 'Text', properties: { text: { type: 'string' } } } },
+  }];
+  const format = express.createExpressInferenceFormat(catalogs, { defaultCatalogId: catalogId });
+  const example = format.compile('surface("s")\nroot = Text("a")');
+  const prompt = format.promptSnippet([example]);
+  assertStringIncludes(prompt, '<a2ui>\nsurface("s")\nroot = Text("a")\n</a2ui>');
+  // A name belongs to the default catalog first, so the prompt lists that one first.
+  assert(
+    prompt.indexOf(`(${catalogId})`) < prompt.indexOf(`(${BASIC_CATALOG_DEFINITION.catalogId})`),
+  );
+});
+
 Deno.test('the prompt names what several catalogs share', () => {
   const second: A2uiCatalogDefinition = {
     catalogId: 'https://acme.example/second',

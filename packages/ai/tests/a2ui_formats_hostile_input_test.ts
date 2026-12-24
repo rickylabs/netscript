@@ -42,6 +42,22 @@ for (const surfaceId of RESERVED_IDS) {
   });
 }
 
+Deno.test('no format accepts a secret as the ID of a surface or of a call', () => {
+  for (const id of [PRIVATE.secret, PRIVATE.name, '-----BEGIN RSA PRIVATE KEY-----']) {
+    for (
+      const [format, source] of [
+        [ELEMENTAL, `<body id="${id}"><ui-text id="root" text="a"/></body>`],
+        [ELEMENTAL, `<ui-delete-surface surface-id="${id}"/>`],
+        [DECISION, json({ screen: 'member', surfaceId: id, slots: { name: 'a' } })],
+        [DECISION, json({ surfaceId: id, delete: true })],
+      ] as const
+    ) {
+      const error = errorOf(() => format.compile(source));
+      assertEquals([error.code, error.message.includes(id)], ['A2UI_SECRET', false], source);
+    }
+  }
+});
+
 for (const [name, children] of Object.entries(CHILD_LISTS)) {
   Deno.test(`a script for a child list rejects ${name}`, () => {
     const script = `<script type="application/json" slot="children">${json(children)}</script>`;
@@ -75,6 +91,7 @@ const LEAKS: readonly [string, typeof ELEMENTAL, (value: string) => string, ...s
     ELEMENTAL,
     (v) => `<ui-delete-surface surface-id="${v}"/>`,
     'UNKNOWN_SURFACE',
+    'A2UI_SECRET',
   ],
   [
     'Elemental, a catalog',
@@ -171,7 +188,13 @@ const LEAKS: readonly [string, typeof ELEMENTAL, (value: string) => string, ...s
     (v) => json({ screen: 'member', slots: { name: 'a' }, [v]: 1 }),
     'A2UI_DECISION_INVALID_BLOCK',
   ],
-  ['Decision, a surface', DECISION, (v) => json({ surfaceId: v, delete: true }), 'UNKNOWN_SURFACE'],
+  [
+    'Decision, a surface',
+    DECISION,
+    (v) => json({ surfaceId: v, delete: true }),
+    'UNKNOWN_SURFACE',
+    'A2UI_SECRET',
+  ],
 ];
 
 for (const [name, format, write, ...codes] of LEAKS) {
