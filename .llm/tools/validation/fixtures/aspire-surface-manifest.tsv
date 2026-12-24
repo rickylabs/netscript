@@ -291,6 +291,7 @@ docs/site/reference/database-drizzle-mysql/index.md	doc:public-page	S11	prose sw
 docs/site/reference/database-drizzle-postgres/index.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
 docs/site/reference/database-drizzle-sqlite/index.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
 docs/site/reference/database-drizzle-turso/index.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
+docs/site/reference/database-drizzle/index.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
 docs/site/reference/database/index.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
 docs/site/reference/mcp/index.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
 docs/site/reference/plugin-ai/index.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
@@ -301,6 +302,7 @@ docs/site/reference/sagas/index.md	doc:public-page	S11	prose sweep + #1000 termi
 docs/site/reference/sdk/index.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
 docs/site/reference/service/index.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
 docs/site/reference/streams/index.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
+docs/site/reference/telemetry/index.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
 docs/site/reference/triggers/index.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
 docs/site/reference/workers/index.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
 docs/site/services-sdk/command-relay.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
@@ -789,6 +791,7 @@ packages/cli/src/kernel/templates/aspire/helpers/tests/aspire-compat-health-chec
 packages/cli/src/kernel/templates/aspire/helpers/tests/aspire-compat-tool-manifest_test.ts	generator-test	S1/S4	assert against constants (S1); member table + #1371 test (S4)
 packages/cli/src/kernel/templates/aspire/helpers/tests/background-infrastructure-health_test.ts	generator-test	S1/S4	assert against constants (S1); member table + #1371 test (S4)
 packages/cli/src/kernel/templates/aspire/helpers/tests/data-directories_test.ts	generator-test	S1/S4	assert against constants (S1); member table + #1371 test (S4)
+packages/cli/src/kernel/templates/aspire/helpers/tests/development-environment_test.ts	generator-test	S1/S4	assert against constants (S1); member table + #1371 test (S4)
 packages/cli/src/kernel/templates/aspire/helpers/tests/empty-registration_test.ts	generator-test	S1/S4	assert against constants (S1); member table + #1371 test (S4)
 packages/cli/src/kernel/templates/aspire/helpers/tests/fake-postgres-server.ts	generator	S4/S5/S6/S8	generator re-validation (S4); ports (S5); health checks (S6); typed commands + excludeFromMcp (S8)
 packages/cli/src/kernel/templates/aspire/helpers/tests/garnet-persistence_test.ts	generator-test	S1/S4	assert against constants (S1); member table + #1371 test (S4)
@@ -985,6 +988,8 @@ packages/database-drizzle-turso/README.md	package:other	S4	mention only (service
 packages/database-drizzle-turso/src/application/types.ts	package:other	S4	mention only (service discovery/env helpers); grep-verified, no change expected
 packages/database-drizzle-turso/src/domain/capabilities.ts	package:other	S4	mention only (service discovery/env helpers); grep-verified, no change expected
 packages/database-drizzle-turso/tests/turso_unit_test.ts	package:other	S4	mention only (service discovery/env helpers); grep-verified, no change expected
+packages/database-drizzle/README.md	package:other	S4	mention only (service discovery/env helpers); grep-verified, no change expected
+packages/database-drizzle/tests/telemetry_statement_test.ts	package:other	S4	mention only (service discovery/env helpers); grep-verified, no change expected
 packages/database/CHANGELOG.md	archival:changelog	archival	exempt — dated release changelog entries are historical evidence
 packages/database/connection-strings/mssql.ts	package:other	S4	mention only (service discovery/env helpers); grep-verified, no change expected
 packages/database/connection-strings/mysql.ts	package:other	S4	mention only (service discovery/env helpers); grep-verified, no change expected
@@ -1120,10 +1125,12 @@ packages/telemetry/README.md	telemetry-bridge	S3	dashboard /api/telemetry adapte
 packages/telemetry/src/adapters/aspire-query/aspire-telemetry-normalize.ts	telemetry-bridge	S3	dashboard /api/telemetry adapter; verified against 17.0.0 telemetry fixtures
 packages/telemetry/src/adapters/aspire-query/aspire-telemetry-query.ts	telemetry-bridge	S3	dashboard /api/telemetry adapter; verified against 17.0.0 telemetry fixtures
 packages/telemetry/src/adapters/aspire-query/mod.ts	telemetry-bridge	S3	dashboard /api/telemetry adapter; verified against 17.0.0 telemetry fixtures
+packages/telemetry/src/config/development.ts	telemetry-bridge	S3	dashboard /api/telemetry adapter; verified against 17.0.0 telemetry fixtures
 packages/telemetry/src/domain/query.ts	telemetry-bridge	S3	dashboard /api/telemetry adapter; verified against 17.0.0 telemetry fixtures
 packages/telemetry/src/instrumentation/worker.ts	telemetry-bridge	S3	dashboard /api/telemetry adapter; verified against 17.0.0 telemetry fixtures
 packages/telemetry/src/ports/provider-options.ts	telemetry-bridge	S3	dashboard /api/telemetry adapter; verified against 17.0.0 telemetry fixtures
 packages/telemetry/src/ports/telemetry-query-port.ts	telemetry-bridge	S3	dashboard /api/telemetry adapter; verified against 17.0.0 telemetry fixtures
+packages/telemetry/tests/config/development_test.ts	telemetry-bridge	S3	dashboard /api/telemetry adapter; verified against 17.0.0 telemetry fixtures
 packages/telemetry/tests/layering_test.ts	telemetry-bridge	S3	dashboard /api/telemetry adapter; verified against 17.0.0 telemetry fixtures
 packages/telemetry/tests/query/aspire_query_test.ts	telemetry-bridge	S3	dashboard /api/telemetry adapter; verified against 17.0.0 telemetry fixtures
 plugins/ai/README.md	plugin:other	S5	contribution-seam consumers; verify no literal port
