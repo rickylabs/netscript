@@ -1157,6 +1157,12 @@ Deno.test('compound permissions, anti-escalation, webhook secret reveal, and sel
   assertEquals(overview.body.pendingApprovals, null);
   assertEquals(overview.body.recentAudit, null);
 
+  // The money in and out needs all three permissions, because it combines all three lists.
+  for (const missing of ['invoices.read', 'expenses.read', 'payments.read']) {
+    const partial = await call('GET', '/finance/reports/overview?days=30', `without:${missing}`);
+    assertEquals([partial.status, partial.body.moneyFlow], [200, null], missing);
+  }
+
   const fullOverview = await call('GET', '/finance/reports/overview?days=30', 'owner');
   assertEquals(fullOverview.status, 200);
   assertEquals(fullOverview.body.topCustomers.length, 1);

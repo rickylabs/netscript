@@ -365,7 +365,8 @@ export function OpenInvoices(props: { invoices: Invoice[]; today: Date }) {
 The area of the round end is the value of the row. `now` draws a line through all rows, and a row
 that ended before that day is late: it has the color of an error, and a hatched stretch leads from
 its end to the line. `from` starts the scale later than the first day of the rows. `detail` writes a
-few words below the value. The labels of the scale count from today in days or whole weeks.
+few words below the value. The labels of the scale count from today in days or whole weeks. A
+screen reader reads both days, and the text `late` in `messages` after the days of a late row.
 
 ## Compose a chart
 
@@ -425,6 +426,8 @@ of them in common need their own `id`.
 
 Every question takes `suggest`, the form that suits its data, and `form`. A chart uses the first one
 that it finds: its `form`, the form of the theme, its `suggest`, the first form of the question.
+When a chart has no data for the form of the theme, such as `trends` without `history`, `suggest`
+applies.
 
 `ChartProvider` stands in the app shell. A deferred part is rendered without the shell, so its
 charts need a `ChartScope` with the same settings.

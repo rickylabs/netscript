@@ -807,6 +807,59 @@ test('B1/B4/B6/B7: amount caps, conflict-free numbering, draft exclusion from Ov
   );
 });
 
+test('the first moment of six months counts, and a payment with a later date does not', async () => {
+  const { actor } = await getSeededOwner();
+  const reportStore = createDrizzleReportStore(db);
+  const paymentStore = createDrizzlePaymentStore(db);
+  const noopJobs = { enqueueWebhookDeliveries: () => Promise.resolve() };
+  const now = new Date();
+  const later = (days: number) => new Date(now.getTime() + days * 24 * 60 * 60_000);
+  const readOverview = () =>
+    reportStore.overview({
+      days: 180,
+      includeInvoiceBreakdown: true,
+      includeExpenseBreakdown: true,
+      includePendingApprovals: true,
+      includeMoneyFlow: true,
+      includeRecentAudit: false,
+      now,
+    });
+  const paidInvoices = (report: Awaited<ReturnType<typeof readOverview>>) =>
+    report.moneyFlow!.daysToPay.reduce((sum, row) => sum + row.invoices, 0);
+  const paidBefore = paidInvoices(await readOverview());
+
+  const invoicesApp = createInvoices(createDrizzleInvoiceStore(db), noopJobs, () => later(-180));
+  const oldest = await invoicesApp.create(actor, {
+    customerName: 'Half A Year Ago',
+    customerEmail: 'ap@half-year.example',
+    currency: 'USD',
+    dueDate: '2026-08-01',
+    taxCents: 0,
+    lines: [{ description: 'Yearly license', quantity: 1, unitPriceCents: 900_000_000 }],
+  });
+  await invoicesApp.issue(actor, oldest.id);
+  const [largest] = (await readOverview()).topCustomers;
+  assertEquals(largest, {
+    customerName: 'Half A Year Ago',
+    totalCents: 900_000_000,
+    history: [900_000_000, 0, 0, 0, 0, 0],
+  });
+
+  const pay = (paidAt: Date) =>
+    paymentStore.recordInbound({
+      invoiceId: oldest.id,
+      amountCents: 450_000_000,
+      method: 'bank_transfer',
+      reference: 'half-year',
+      paidAt,
+      actor,
+      now,
+    });
+  await pay(now);
+  await pay(later(3));
+  assertEquals(paidInvoices(await readOverview()), paidBefore);
+});
+
 test('B2: concurrent import row races and cross-batch duplicate invoice numbers never corrupt status or abort PG tx', async () => {
   const { actor } = await getSeededOwner();
   const importStore = createDrizzleImportStore(db);

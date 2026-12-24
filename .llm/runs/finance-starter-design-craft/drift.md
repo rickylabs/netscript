@@ -113,7 +113,8 @@ settings.
 
 - Every question of `@netscript/charts` now takes `suggest`, the form that suits its data. The order
   is the one that RFC 0027 already describes: `form`, the theme, `suggest`, the first form. The
-  starter names its forms with `suggest`.
+  starter names its forms with `suggest`. When a chart has no data for the form of the theme,
+  `suggest` applies too.
 - `OverTime` takes `against`, a measure in the other direction. The cash flow of the starter used
   two hand-made areas for it, so no theme could change them.
 - The areas of `OverTime`, the bands of `Flow` and the tails of `Spans` follow `marks`. `Flow` and

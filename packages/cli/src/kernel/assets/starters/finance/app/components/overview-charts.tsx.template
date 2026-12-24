@@ -51,10 +51,10 @@ export function MoneyFlowChart(
     <Card class='finance-chart finance-flow' data-span='8'>
       <ChartScope locale={locale} timeZone='UTC'>
         <div class='finance-chart__wide'>
-          <Flow {...chart} links={links} />
+          <Flow {...chart} id='money-flow' links={links} />
         </div>
         <div class='finance-chart__narrow'>
-          <Flow {...chart} links={moneyLinks(flow, true).links} />
+          <Flow {...chart} id='money-flow-narrow' links={moneyLinks(flow, true).links} />
         </div>
       </ChartScope>
     </Card>
@@ -103,7 +103,7 @@ export function CustomersChart(
           data={topCustomers}
           name='customerName'
           value={(row) => row.totalCents / 100}
-          history={(row) => row.history}
+          history={(row) => row.history.map((cents) => cents / 100)}
           format={{ style: 'currency', currency, maximumFractionDigits: 0 }}
           suggest='trends'
           message='No invoices in this period.'

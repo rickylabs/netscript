@@ -22,7 +22,7 @@ import { DASH } from '../model/axes/number-texts.ts';
 import { unreadableText } from '../model/figure-problems.ts';
 import { within } from '../model/figure-rows.ts';
 import { linePath } from '../model/path.ts';
-import { useCurve, useForm, useMessages } from '../runtime/settings.ts';
+import { useCurve, useFormWithData, useMessages } from '../runtime/settings.ts';
 import { variables } from '../runtime/style.ts';
 import { useProblems } from '../runtime/use-problems.ts';
 import { useTexts } from '../runtime/use-texts.ts';
@@ -103,8 +103,9 @@ const MARKS = [0, 0.25, 0.5, 0.75, 1];
  */
 export function Goal(props: GoalProps): ChartContent {
   const { title, pace } = props;
-  const wish = useForm('goal', FORMS, props.form, props.suggest);
-  const form = wish === 'pace' && !pace ? 'arc' : wish;
+  const lacks = (form: FormOf<'goal'>) => form === 'pace' && !pace;
+  const wish = useFormWithData('goal', FORMS, lacks, props.form, props.suggest);
+  const form = lacks(wish) ? 'arc' : wish;
   const curve = useCurve();
   const texts = useTexts(props);
   const messages = useMessages(GOAL_ENGLISH, props.messages);

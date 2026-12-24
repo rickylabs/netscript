@@ -15,6 +15,7 @@ const { auditLogs, authUsers, expenses, invoices, organizationSettings, payments
 const DAY_MS = 24 * 60 * 60_000;
 /** The customers have a history of six months with 30 days each, whatever the period is. */
 const HISTORY_MONTHS = 6;
+const HISTORY_MS = HISTORY_MONTHS * 30 * DAY_MS;
 
 /** The names with their amounts, the largest amount first. */
 const largestFirst = (amounts: ReadonlyMap<string, number>) =>
@@ -115,8 +116,9 @@ export function createDrizzleReportStore(database: AppDb): ReportStore {
         for (const inv of invCurrency.matching) {
           if (inv.status === 'void' || inv.status === 'draft') continue;
           const ts = toEpochMs(inv.issuedAt ?? inv.createdAt);
-          const monthsAgo = Math.floor((toMs - ts) / (30 * DAY_MS));
-          if (monthsAgo >= 0 && monthsAgo < HISTORY_MONTHS) {
+          if (ts <= toMs && ts >= toMs - HISTORY_MS) {
+            // The first moment of the six months belongs to the oldest month.
+            const monthsAgo = Math.min(HISTORY_MONTHS - 1, Math.floor((toMs - ts) / (30 * DAY_MS)));
             const history = customerHistories.get(inv.customerName) ??
               Array<number>(HISTORY_MONTHS).fill(0);
             history[HISTORY_MONTHS - 1 - monthsAgo] += inv.totalCents;
@@ -236,9 +238,8 @@ export function createDrizzleReportStore(database: AppDb): ReportStore {
         const invoicesByDays = new Map<number, number>();
         for (const inv of invCurrency.matching) {
           const paidAt = lastPaidAt.get(inv.id);
-          if (inv.status !== 'paid' || !paidAt || paidAt < toMs - HISTORY_MONTHS * 30 * DAY_MS) {
-            continue;
-          }
+          if (inv.status !== 'paid' || !paidAt) continue;
+          if (paidAt > toMs || paidAt < toMs - HISTORY_MS) continue;
           const issuedAt = toEpochMs(inv.issuedAt ?? inv.createdAt);
           const days = Math.max(0, Math.floor((paidAt - issuedAt) / DAY_MS));
           invoicesByDays.set(days, (invoicesByDays.get(days) ?? 0) + 1);

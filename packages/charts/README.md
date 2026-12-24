@@ -412,7 +412,8 @@ export function OpenInvoices(props: { invoices: Invoice[]; today: Date }) {
 
 A drop grows from the first day of a row to its last one, and the area of its round end is the
 value. `now` draws a line through all rows. A row that ended before that day is late: it has the
-color of an error, and a hatched stretch leads from its end to the line. The server and the browser
+color of an error, and a hatched stretch leads from its end to the line. A screen reader reads both
+days, and the text `late` in `messages` after the days of a late row. The server and the browser
 need the same `now`, so pass it from the page and do not read the clock in the component.
 
 ## Labels
@@ -513,7 +514,9 @@ export function DeferredCharts(props: { charts: ChartSettings; children: Compone
 `Scatter`, `Radar`, `Flow`, `Swarm` and `Spans` have one form each. `fit` leaves the choice to the
 theme, then to `suggest`, then to `line`.
 
-Some forms need a property. Without it, the chart draws another form:
+Some forms need a property. When the theme names such a form and the chart lacks the property, the
+chart takes the form in `suggest`. Without `suggest`, or when the chart itself names the form, it
+draws another one:
 
 | Component  | Form             | Needs     | Form without it |
 | ---------- | ---------------- | --------- | --------------- |

@@ -37,7 +37,7 @@ import type { CHART_QUESTIONS, FormOf } from '../domain/questions.ts';
 import type { ChartProps, RootProps } from '../domain/root.ts';
 import { type LooseRow, type NumberColumn, readAmount } from '../domain/rows.ts';
 import { laterHalf } from '../model/rows.ts';
-import { useForm, useSharedSettings } from '../runtime/settings.ts';
+import { useFormWithData, useSharedSettings } from '../runtime/settings.ts';
 import '../styles/over-time.sheet.ts';
 
 /**
@@ -236,12 +236,6 @@ export function OverTime<Row extends object>(props: OverTimeProps<Row>): ChartCo
       ),
     level: () => bars({ split: goal?.value, focus: peak }),
   };
-  const wish = useForm(
-    'time',
-    Object.keys(marks) as FormOf<'time'>[],
-    loose.form,
-    loose.suggest,
-  );
   /** What a form cannot do without. None of these forms has a place for `against`. */
   const needs: Partial<Record<FormOf<'time'>, unknown>> = {
     pair: true,
@@ -251,11 +245,15 @@ export function OverTime<Row extends object>(props: OverTimeProps<Row>): ChartCo
     stack: parts?.length,
     weeks: groups,
   };
-  const form = !(wish in needs) || needs[wish] && !against
-    ? wish
-    : ['level', 'stack', 'weeks'].includes(wish)
-    ? 'bars'
-    : 'area';
+  const lacks = (form: FormOf<'time'>) => form in needs && (!needs[form] || Boolean(against));
+  const wish = useFormWithData(
+    'time',
+    Object.keys(marks) as FormOf<'time'>[],
+    lacks,
+    loose.form,
+    loose.suggest,
+  );
+  const form = !lacks(wish) ? wish : ['level', 'stack', 'weeks'].includes(wish) ? 'bars' : 'area';
   const later = useMemo(() => form === 'brush' ? laterHalf(data, x) : undefined, [form, data, x]);
   return (
     <Chart.Root

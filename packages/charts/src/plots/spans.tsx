@@ -253,10 +253,12 @@ export function Spans<Row>(props: SpansProps<Row>): ChartContent {
                   </b>
                   {span && (
                     <span class='ns-plot-words'>
-                      {fill(messages.span, {
-                        from: full.format(span.start),
-                        to: full.format(span.end),
-                      })}
+                      {` ${
+                        fill(messages.span, {
+                          from: full.format(span.start),
+                          to: full.format(span.end),
+                        })
+                      }${late ? `, ${messages.late}` : ''}`}
                     </span>
                   )}
                 </li>

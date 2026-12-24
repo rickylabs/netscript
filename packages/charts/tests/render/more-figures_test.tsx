@@ -469,14 +469,17 @@ Deno.test('a row that ended before today is late, and its text has both days', (
   // Every row has the line of today, and the one due today is not late.
   assertEquals(count(page, 'data-part="now"'), 5);
   assertEquals(count(page, 'data-tone="1"'), 3);
-  assertStringIncludes(textOf(page), '|Globex|5,200|GLOBEX|May 15, 2026 to June 13, 2026|');
+  assertStringIncludes(textOf(page), '|Globex|5,200|GLOBEX| May 15, 2026 to June 13, 2026, late|');
   assertStringIncludes(page, 'data-strong');
   assertStringIncludes(textOf(page), '|Today|');
-  const german = html(<Spans {...SPANS} locale='de-CH' messages={{ span: '{from} bis {to}' }} />);
-  assertStringIncludes(textOf(german), '|15. Mai 2026 bis 13. Juni 2026|');
+  // Only a row that ended before today is read aloud as late, with or without a detail.
+  assertEquals(count(page, ', late<'), 2);
+  const words = { span: '{from} bis {to}', late: 'überfällig' };
+  const german = html(<Spans {...SPANS} locale='de-CH' messages={words} />);
+  assertStringIncludes(textOf(german), '| 15. Mai 2026 bis 13. Juni 2026, überfällig|');
 
   const done = html(<Spans {...SPANS} now={undefined} />);
-  assertNotMatch(done, /data-late|data-part="(now|wait)"|Today/);
+  assertNotMatch(done, /data-late|data-part="(now|wait)"|Today|, late/);
   // The scale starts after today, so neither the line nor a stretch to it has a place.
   const later = html(<Spans {...SPANS} from={new Date(Date.UTC(2026, 6, 1))} />);
   assertEquals(count(later, 'data-late'), 2);

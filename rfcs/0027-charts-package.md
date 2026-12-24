@@ -141,7 +141,8 @@ export const charts = {
 A chart uses the first form that it finds in this order: its `form` property, the settings of the
 theme, the form that fits the data, the first form of its question. `suggest` names the form that
 fits the data, so a chart with `suggest` still changes with the theme. A form can need more than the
-app has. `weeks` needs `groups`, for example, and without them `OverTime` draws `bars`. An unknown
+app has. `weeks` needs `groups`, for example. When the theme names a form that lacks its data, the
+chart takes the one of `suggest`, and without `suggest` a simple form such as `bars`. An unknown
 name falls through to the next step, so a code from a newer theme builder still gives a working
 page.
 
@@ -256,24 +257,24 @@ Every component except `Trend` accepts `title`, `id`, `description`, `figure`, `
 `footer`, `status`, `message`, `locale`, `format` and `messages`. `title` is required. Every
 component with `form` also takes `suggest`.
 
-| Component         | Required                                | Optional                                                                                                                             |
-| ----------------- | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `OverTime`        | `data` `x` `y` `label`                  | `before` `against` `goal` `parts` `count` `groups` `view` `onView` `live` `link` `scale` `curve` `rest` `timeZone` `form` `children` |
-| `Trend`           | `values`                                | `before` `part` `was` `label` `tone` `curve` `form`                                                                                  |
-| `Share`           | `data` `name` `value`                   | `unit` `total` `href` `form`                                                                                                         |
-| `Goal`            | `value` `goal`                          | `max` `pace` `form`                                                                                                                  |
-| `Hours`, `Cohort` | `data` `row` `column` `value`           | `values` `every` `from` `form`                                                                                                       |
-| `Days`            | `data` `day` `value`                    | `focus` `href` `timeZone` `form`                                                                                                     |
-| `Funnel`          | `data` `name` `value`                   | `href` `form`                                                                                                                        |
-| `Ranking`         | `data` `name` `value`                   | `before` `history` `sure` `keys` `labels` `focus` `replay` `href` `form`                                                             |
-| `Spread`          | `data` `label`                          | `form`                                                                                                                               |
-| `Compare`         | `data` `name` `value` `before`          | `labels` `href` `form`                                                                                                               |
-| `Rows`            | `data` `name` `parts`                   | `shown` `max` `ticks` `scale` `focus` `href` `form`                                                                                  |
-| `Scatter`         | `data` `name` `x` `y` `xLabel` `yLabel` | `scale` `sign` `focus` `ratios` `href`                                                                                               |
-| `Radar`           | `measures` `series`                     |                                                                                                                                      |
-| `Flow`            | `links`                                 | `tone`                                                                                                                               |
-| `Swarm`           | `groups`                                | `max`                                                                                                                                |
-| `Spans`           | `data` `name` `start` `end` `value`     | `now` `from` `detail` `tone` `href` `timeZone`                                                                                       |
+| Component         | Required                                | Optional                                                                                                                                    |
+| ----------------- | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `OverTime`        | `data` `x` `y` `label`                  | `before` `against` `goal` `parts` `count` `groups` `view` `onView` `live` `link` `scale` `curve` `rest` `timeZone` `name` `form` `children` |
+| `Trend`           | `values`                                | `before` `part` `was` `label` `tone` `curve` `form`                                                                                         |
+| `Share`           | `data` `name` `value`                   | `unit` `total` `href` `form`                                                                                                                |
+| `Goal`            | `value` `goal`                          | `max` `pace` `form`                                                                                                                         |
+| `Hours`, `Cohort` | `data` `row` `column` `value`           | `values` `every` `from` `form`                                                                                                              |
+| `Days`            | `data` `day` `value`                    | `focus` `href` `timeZone` `form`                                                                                                            |
+| `Funnel`          | `data` `name` `value`                   | `href` `form`                                                                                                                               |
+| `Ranking`         | `data` `name` `value`                   | `before` `history` `sure` `keys` `labels` `focus` `replay` `href` `form`                                                                    |
+| `Spread`          | `data` `label`                          | `form`                                                                                                                                      |
+| `Compare`         | `data` `name` `value` `before`          | `labels` `href` `form`                                                                                                                      |
+| `Rows`            | `data` `name` `parts`                   | `shown` `max` `ticks` `scale` `focus` `href` `form`                                                                                         |
+| `Scatter`         | `data` `name` `x` `y` `xLabel` `yLabel` | `scale` `sign` `focus` `ratios` `href`                                                                                                      |
+| `Radar`           | `measures` `series`                     |                                                                                                                                             |
+| `Flow`            | `links`                                 | `tone`                                                                                                                                      |
+| `Swarm`           | `groups`                                | `max`                                                                                                                                       |
+| `Spans`           | `data` `name` `start` `end` `value`     | `now` `from` `detail` `tone` `href` `timeZone`                                                                                              |
 
 A property that reads a row takes the name of a column. Charts without a value axis also accept a
 function, such as `value={(row) => row.paid - row.refunded}`. Marks on axes accept only a name,

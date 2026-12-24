@@ -33,7 +33,7 @@ import { negativeText, unreadableText } from '../model/figure-problems.ts';
 import { readFigureRows, readValues, sumOf, within } from '../model/figure-rows.ts';
 import { lastOrder, placePath, placesOf } from '../model/places.ts';
 import { useAwake } from '../runtime/environment.ts';
-import { useCurve, useForm, useMessages } from '../runtime/settings.ts';
+import { useCurve, useFormWithData, useMessages } from '../runtime/settings.ts';
 import { variables } from '../runtime/style.ts';
 import { useProblems } from '../runtime/use-problems.ts';
 import { useTexts } from '../runtime/use-texts.ts';
@@ -149,9 +149,9 @@ const RINGS = 5;
  */
 export function Ranking<Row>(props: RankingProps<Row>): ChartContent {
   const { title, data, focus, href, replay } = props;
-  const wish = useForm('ranking', FORMS, props.form, props.suggest);
-  const need = NEEDS[wish];
-  const form = need && !props[need] ? 'bars' : wish;
+  const lacks = (form: FormOf<'ranking'>) => form in NEEDS && !props[NEEDS[form]!];
+  const wish = useFormWithData('ranking', FORMS, lacks, props.form, props.suggest);
+  const form = lacks(wish) ? 'bars' : wish;
   const texts = useTexts(props);
   const messages = useMessages(RANKING_ENGLISH, props.messages);
   const curve = useCurve();
@@ -211,7 +211,7 @@ export function Ranking<Row>(props: RankingProps<Row>): ChartContent {
   const wordsOf = (row: number) => [
     form === 'range' && words(`${earlier} ${texts.full(before!.raw[row])}`),
     sure && form !== 'range' && words(`${props.keys?.[1] ?? ''} ${texts.full(sure.raw[row])}`),
-    need === 'history' &&
+    NEEDS[form] === 'history' &&
     words(`${earlier} – ${later}: ${rawHistories[row].map(texts.full).join(', ')}`),
   ];
 

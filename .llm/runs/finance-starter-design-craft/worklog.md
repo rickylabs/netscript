@@ -77,3 +77,26 @@ What the pictures and tests found on the way:
 - The line "Difference" covered the area "Collected" and is gone.
 - The figure in the middle of an arc covered the ring in the brutal theme.
 - A row without a mark set the scale of the drops in `Spans`.
+
+## Charts that follow the theme
+
+The owner looked at the pictures of the new charts and asked why they look the same in every theme.
+Each theme now has its own chart settings, and `suggest` keeps the choice of the page behind the one
+of the theme. `drift.md` D12 describes the result. The overview was looked at in 15 themes and in
+the look of the starter, each in light and in dark. That showed two faults, which are fixed:
+
+- A hatching with a distance that is no whole number of pixels had lines of uneven width.
+- A hatching broke up the small bars beside a figure.
+
+The fifth review found three faults and five smaller points. All of them are solved:
+
+- The months of a customer were in cents for a screen reader, beside an amount in dollars.
+- The wide and the narrow money flow could have the same id.
+- `ChartSettings` of Fresh UI named types that the package does not export.
+- Tests were missing for a role that may read two of the three sources of the money flow, for the
+  first moment of the six months and for a payment with a later date. The last two were also wrong.
+- `Spans` did not say to a screen reader that a row is late.
+- A theme whose form lacks its data now gives way to the form that the page suggests.
+
+The machine had about 5 GB of free memory, so the suites of Fresh UI ran in parts, one after the
+other.

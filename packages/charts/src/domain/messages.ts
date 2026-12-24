@@ -112,6 +112,8 @@ export interface ChartMessages {
   readonly today: string;
   /** The days of one row of `Spans`, read aloud. Placeholders: `{from}` and `{to}`. */
   readonly span: string;
+  /** Read aloud after the days of a row of `Spans` that ended before the present day. */
+  readonly late: string;
 }
 
 /** The texts that only a spread has. */
@@ -171,6 +173,7 @@ export type AxisMessages = Omit<
   | 'group'
   | 'today'
   | 'span'
+  | 'late'
 >;
 
 /** The English texts of the states. A chart without an axis loads no other text of one with axes. */
@@ -280,9 +283,10 @@ export const SWARM_ENGLISH: Pick<ChartMessages, 'median' | 'group'> = {
 };
 
 /** The English texts of `Spans`. */
-export const SPANS_ENGLISH: Pick<ChartMessages, 'today' | 'span'> = {
+export const SPANS_ENGLISH: Pick<ChartMessages, 'today' | 'span' | 'late'> = {
   today: 'Today',
   span: '{from} to {to}',
+  late: 'late',
 };
 
 /** The English texts of `Hours`. */

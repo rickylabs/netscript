@@ -1,15 +1,94 @@
+/**
+ * The chart settings of a theme or an app, in the shape that `ChartProvider` of `@netscript/charts`
+ * takes.
+ */
+export interface ChartSettings {
+  /** How a mark is filled. */
+  readonly marks?: 'solid' | 'soft' | 'ticks' | 'squares' | 'hatch' | 'outline';
+  /** Where the labels of the value axis stand. */
+  readonly axis?: 'left' | 'right' | 'inside' | 'none';
+  /** The lines behind the marks. */
+  readonly grid?: 'lines' | 'dashed' | 'dots' | 'none';
+  /** How the value under the pointer is shown. */
+  readonly readout?: 'card' | 'dark' | 'flag' | 'note' | 'cross';
+  /** How a line connects its points. */
+  readonly curve?: 'smooth' | 'straight' | 'step';
+  /** Which bars stay strong in the form `bars`. `weeks`, `pills` and `level` keep the highest one. */
+  readonly highlight?: 'none' | 'peak';
+  /** One form for each question, such as `{ share: 'waffle' }`. */
+  readonly forms?: {
+    /** How does it change over time? */
+    readonly time?:
+      | 'area'
+      | 'pair'
+      | 'line'
+      | 'bars'
+      | 'slim'
+      | 'diff'
+      | 'stack'
+      | 'brush'
+      | 'weeks'
+      | 'pills'
+      | 'limit'
+      | 'level';
+    /** Up or down? A small chart beside a number. */
+    readonly trend?: 'fit' | 'line' | 'bars' | 'area' | 'ruler' | 'meter' | 'none';
+    /** What is it made of? */
+    readonly share?:
+      | 'ring'
+      | 'arc'
+      | 'bar'
+      | 'thin'
+      | 'blocks'
+      | 'waffle'
+      | 'columns'
+      | 'bubbles'
+      | 'map';
+    /** How close is the goal? */
+    readonly goal?: 'arc' | 'ring' | 'bar' | 'ruler' | 'waffle' | 'dial' | 'figure' | 'pace';
+    /** When does it happen? */
+    readonly hours?: 'cells' | 'dots' | 'waves' | 'profile' | 'sheet' | 'clock';
+    /** What happened on each day? */
+    readonly days?: 'month' | 'strip';
+    /** Who comes back? */
+    readonly cohort?: 'cells' | 'dots' | 'lines' | 'bars' | 'table' | 'units';
+    /** Where do people leave? */
+    readonly funnel?: 'steps' | 'flow' | 'bars' | 'center' | 'lost' | 'rings';
+    /** Which is first? */
+    readonly ranking?:
+      | 'bars'
+      | 'line'
+      | 'range'
+      | 'bump'
+      | 'trends'
+      | 'table'
+      | 'numbers'
+      | 'units'
+      | 'rings';
+    /** How far apart are the values? */
+    readonly spread?: 'bars' | 'dots' | 'curve' | 'bands' | 'mirror';
+    /** What changed between two moments? */
+    readonly compare?: 'range' | 'pairs' | 'bars' | 'columns' | 'waterfall' | 'slope' | 'change';
+    /** What is each row made of? */
+    readonly rows?: 'stack' | 'share' | 'steps';
+  };
+}
+
+/** Every name of a table with all its values. */
+type Table<Choices> = { readonly [Key in keyof Choices]-?: readonly NonNullable<Choices[Key]>[] };
+
 // The theme code is a wire format. Keep these values independent of the chart package,
 // whose A2UI catalog depends on Fresh UI. The chart package tests both tables for parity.
-const CHART_SETTINGS = {
+const CHART_SETTINGS: Table<Omit<ChartSettings, 'forms'>> = {
   marks: ['solid', 'soft', 'ticks', 'squares', 'hatch', 'outline'],
   axis: ['left', 'right', 'inside', 'none'],
   grid: ['lines', 'dashed', 'dots', 'none'],
   readout: ['card', 'dark', 'flag', 'note', 'cross'],
   curve: ['smooth', 'straight', 'step'],
   highlight: ['none', 'peak'],
-} as const;
+};
 
-const CHART_QUESTIONS = {
+const CHART_QUESTIONS: Table<NonNullable<ChartSettings['forms']>> = {
   time: [
     'area',
     'pair',
@@ -35,24 +114,15 @@ const CHART_QUESTIONS = {
   spread: ['bars', 'dots', 'curve', 'bands', 'mirror'],
   compare: ['range', 'pairs', 'bars', 'columns', 'waterfall', 'slope', 'change'],
   rows: ['stack', 'share', 'steps'],
-} as const;
-
-type Selected<Table extends Record<string, readonly string[]>> = {
-  readonly [Key in keyof Table]?: Table[Key][number];
-};
-
-/**
- * The chart settings of a theme or an app, in the shape that `ChartProvider` of `@netscript/charts`
- * takes.
- */
-export type ChartSettings = Selected<typeof CHART_SETTINGS> & {
-  /** One form for each question, such as `{ share: 'waffle' }`. */
-  readonly forms?: Selected<typeof CHART_QUESTIONS>;
 };
 
 /** Chart choices in a theme code, with one key per question or setting. */
 export type ChartChoices = {
-  readonly [Key in `chart-${keyof typeof CHART_SETTINGS | keyof typeof CHART_QUESTIONS}`]?: string;
+  readonly [
+    Key in `chart-${
+      | Exclude<keyof ChartSettings, 'forms'>
+      | keyof NonNullable<ChartSettings['forms']>}`
+  ]?: string;
 };
 
 /** Allowed values for the chart fields in the theme code. */

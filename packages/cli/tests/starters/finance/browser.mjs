@@ -111,6 +111,12 @@ function brokenWords() {
   return broken;
 }
 
+/** Runs in the page: ids that more than one element has. */
+function doubleIds() {
+  const ids = [...document.querySelectorAll('[id]')].map((element) => element.id);
+  return [...new Set(ids.filter((id, i) => ids.indexOf(id) !== i))];
+}
+
 /** Runs in the page: buttons that are too small for a finger. */
 function smallButtons() {
   const root = document.querySelector('dialog[open]') ?? document.querySelector('main');
@@ -164,6 +170,22 @@ try {
     const path = paths.find((candidate) => link.test(candidate));
     if (path) SCREENS.push({ path, heading: '' });
     else failures.push(`${list}: no link to a record`);
+  }
+  // In six months, the months that a screen reader hears add up to the amount beside the name.
+  await authPage.goto(`${baseUrl}/overview?days=180`, { waitUntil: 'networkidle' });
+  const customers = await authPage.locator('figure[data-chart="ranking"] li').evaluateAll((rows) =>
+    rows.map((row) => {
+      const [total, ...months] = [...row.textContent.matchAll(/\$([\d,]+)/g)]
+        .map(([, digits]) => Number(digits.replaceAll(',', '')));
+      return { total, months };
+    })
+  );
+  if (customers.length === 0) failures.push('/overview: no customers in the ranking');
+  for (const { total, months } of customers) {
+    const sum = months.reduce((all, month) => all + month, 0);
+    if (months.length !== 6 || Math.abs(sum - total) > 6) {
+      failures.push(`/overview: the months ${months.join(', ')} are not the amount ${total}`);
+    }
   }
   // Before the upload, the page judges a file by the rules of the service.
   await authPage.goto(`${baseUrl}/imports`, { waitUntil: 'networkidle' });
@@ -242,6 +264,10 @@ try {
           failures.push(
             `${scheme}/${vp.name} ${screen.path}: horizontal overflow scrollWidth=${metrics.scrollWidth} > innerWidth=${metrics.innerWidth}`,
           );
+        }
+        const twice = await page.evaluate(doubleIds);
+        if (twice.length > 0) {
+          failures.push(`${scheme}/${vp.name} ${screen.path}: ids used twice: ${twice.join(', ')}`);
         }
         const broken = await page.evaluate(brokenWords);
         if (broken.length > 0) {

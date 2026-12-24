@@ -57,6 +57,28 @@ Deno.test('a theme chooses over the form that suits the data, and the chart over
   assertEquals(formOf(html(<Share {...PARTS} suggest='bubbles' />)), 'bubbles');
 });
 
+Deno.test('the form that suits the data steps in when the form of the theme lacks its data', () => {
+  const settings = { forms: { time: 'pair', ranking: 'trends', goal: 'pace' } } as const;
+  const themed = (chart: ChartContent) =>
+    formOf(html(<ChartProvider settings={settings}>{chart}</ChartProvider>));
+  const history = () => [1, 2, 3];
+  const against = { y: 'declined', label: 'Declined' } as const;
+  const goal = { title: 'Goal', value: 4, goal: 5 } as const;
+  assertEquals(themed(<Ranking {...PARTS} history={history} suggest='rings' />), 'trends');
+  assertEquals(themed(<Ranking {...PARTS} suggest='rings' />), 'rings');
+  assertEquals(themed(<OverTime {...SENT} suggest='line' />), 'pair');
+  assertEquals(themed(<OverTime {...SENT} against={against} suggest='line' />), 'line');
+  assertEquals(themed(<Goal {...goal} suggest='dial' />), 'dial');
+  // Without a form that suits the data, or when it lacks data too, the chart has a simple one.
+  assertEquals(themed(<Ranking {...PARTS} />), 'bars');
+  assert(!html(<Ranking {...PARTS} form='trends' />).includes('Before'));
+  assertEquals(themed(<Ranking {...PARTS} suggest='range' />), 'bars');
+  assertEquals(themed(<OverTime {...SENT} against={against} />), 'area');
+  assertEquals(themed(<Goal {...goal} />), 'arc');
+  // The own form of a chart does not give way to the one of the theme or of the data.
+  assertEquals(themed(<Ranking {...PARTS} form='table' suggest='rings' />), 'bars');
+});
+
 Deno.test('each question takes the form that suits the data', () => {
   const rows = { title: 'Teams', data: [{ team: 'Support', members: 42, before: 35 }] } as const;
   const named = { ...rows, name: 'team', value: 'members' } as const;
