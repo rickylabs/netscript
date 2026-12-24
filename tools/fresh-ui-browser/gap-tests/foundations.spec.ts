@@ -439,7 +439,7 @@ test('sidebar/narrowing-a-frame-leaves-the-focus-on-the-page-around-it', async (
 });
 
 for (const reducedMotion of ['reduce', 'no-preference'] as const) {
-  test(`sidebar/narrowing-a-window-in-the-background-keeps-a-focus-${reducedMotion}`, async ({
+  test(`sidebar/narrowing-a-window-in-the-background-focuses-the-toggle-${reducedMotion}`, async ({
     page,
   }, info) => {
     test.skip(isMobileProject(info), 'desktop cases run in the 1280 projects');
@@ -453,6 +453,33 @@ for (const reducedMotion of ['reduce', 'no-preference'] as const) {
     await expect(sidebar).toHaveAttribute('inert', '');
     await expect.poll(() => trigger.evaluate((element) => element === document.activeElement))
       .toBe(true);
+  });
+
+  test(`sidebar/a-frame-without-the-focus-does-not-take-it-${reducedMotion}`, async ({
+    page,
+  }, info) => {
+    test.skip(isMobileProject(info), 'desktop cases run in the 1280 projects');
+    await page.emulateMedia({ reducedMotion });
+    // The link stays the active element of the frame, and the focus is somewhere else.
+    await page.addInitScript(() => {
+      if (self !== top) Document.prototype.hasFocus = () => false;
+    });
+    await openFixture(page, info);
+    await page.evaluate(() => {
+      document.body.innerHTML =
+        `<iframe src="${location.href}" style="width: 1200px; height: 600px"></iframe>`;
+    });
+    const frame = page.locator('iframe');
+    const app = frame.contentFrame();
+    const sidebar = app.locator('[data-sidebar]');
+    await expect(sidebar).toHaveAttribute('data-state', 'rest');
+    await app.getByRole('link', { name: 'Orders' }).focus();
+    await frame.evaluate((element) => element.style.width = '600px');
+    await expect(sidebar).toHaveAttribute('inert', '');
+    expect(
+      await app.locator('[data-scope="sidebar-toggle"]')
+        .evaluate((element) => element === document.activeElement),
+    ).toBe(false);
   });
 }
 

@@ -38,8 +38,8 @@ function matchesQuery(query: string): boolean {
 }
 
 /**
- * This page is in a frame, and the focus is not here. It can be in a field on the page around the
- * frame, and a call of `focus()` would take it from there. A page of its own has no such neighbor.
+ * Whether the focus may be on a page around this one. `focus()` would take it from there, for
+ * example from a search field. A page that is not in a frame has no page around it.
  */
 function mayPageAroundHaveFocus(): boolean {
   return globalThis.self !== globalThis.top && !document.hasFocus();
