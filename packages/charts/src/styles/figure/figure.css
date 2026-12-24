@@ -143,8 +143,9 @@
     > [data-part='frame'] {
       text-decoration-color: transparent;
 
-      /* A key without its name says nothing. */
-      > [data-part='legend'] {
+      /* A key without its name says nothing, and neither does a part. */
+      > [data-part='legend'],
+      [data-part='node'] > p {
         visibility: hidden;
       }
       /* Nobody knows how many rows there will be. */

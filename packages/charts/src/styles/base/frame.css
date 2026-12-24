@@ -127,7 +127,7 @@
     grid-area: foot;
     visibility: hidden;
   }
-  :is([data-part='readout'], [data-part='cursor'], [data-part='pin'], [data-part='marked'], [data-part='note'], [data-part='rule'], [data-part='node'] > p) {
+  :is([data-part='readout'], [data-part='cursor'], [data-part='pin'], [data-part='marked'], [data-part='note'], [data-part='rule']) {
     visibility: hidden;
   }
 }

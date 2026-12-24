@@ -8,9 +8,9 @@
   [data-part='rows'] > li {
     padding-block: 0.375rem;
   }
-  /* A row without a color of its own is late. */
+  /* A row without a color of its own is late. It is a mark, so it can be brighter than a text. */
   [data-late]:not([data-tone]) {
-    --tone: var(--plot-late);
+    --tone: var(--ns-chart-late, var(--ns-destructive, var(--plot-down)));
   }
   [data-late] small {
     color: var(--plot-down);
@@ -161,5 +161,16 @@
 @scope ([data-chart-marks='hatch']) to (:scope [data-chart-marks]) {
   :scope .ns-plot[data-chart='spans'] {
     --mask: repeating-linear-gradient(135deg, #000 0 1.25px, transparent 1.25px 4.243px);
+  }
+}
+@media (forced-colors: active) {
+  .ns-plot[data-chart='spans'] [data-late]:not([data-tone]) {
+    --tone: Highlight;
+  }
+}
+/* The same as the other colors: a light mark of a dark page turns dark on paper. */
+@media print {
+  :where([data-theme='dark'], [data-scheme='dark']) .ns-plot[data-chart='spans'] [data-late]:not([data-tone]) {
+    --tone: oklch(from var(--ns-chart-late, var(--ns-destructive, Canvas)) calc(1.1 - l) c h);
   }
 }

@@ -21,8 +21,6 @@
   --plot-track: var(--ns-chart-track, color-mix(in oklab, currentColor 9%, transparent));
   --plot-up: var(--ns-chart-up, var(--ns-success-text, currentColor));
   --plot-down: var(--ns-chart-down, var(--ns-destructive-text, currentColor));
-  /* A mark, so it can be brighter than a text. */
-  --plot-late: var(--ns-chart-late, var(--ns-destructive, var(--plot-down)));
   --plot-quiet: color-mix(in oklab, var(--plot-ink) 46%, var(--plot-surface));
   --plot-1: var(--ns-chart-1, currentColor);
   --plot-2: var(--ns-chart-2, currentColor);
@@ -157,7 +155,6 @@
     --plot-track: transparent;
     --plot-up: CanvasText;
     --plot-down: CanvasText;
-    --plot-late: Highlight;
     --plot-quiet: GrayText;
     --plot-1: CanvasText;
     --plot-2: Highlight;
@@ -197,7 +194,6 @@
     --plot-track: color-mix(in oklab, CanvasText 9%, Canvas);
     --plot-up: oklch(from var(--ns-chart-up, var(--ns-success-text, Canvas)) calc(1.1 - l) c h);
     --plot-down: oklch(from var(--ns-chart-down, var(--ns-destructive-text, Canvas)) calc(1.1 - l) c h);
-    --plot-late: oklch(from var(--ns-chart-late, var(--ns-destructive, Canvas)) calc(1.1 - l) c h);
     --plot-1: oklch(from var(--ns-chart-1, Canvas) calc(1.1 - l) c h);
     --plot-2: oklch(from var(--ns-chart-2, Canvas) calc(1.1 - l) c h);
     --plot-3: oklch(from var(--ns-chart-3, Canvas) calc(1.1 - l) c h);

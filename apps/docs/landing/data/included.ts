@@ -203,7 +203,7 @@ export const PARTS: readonly Part[] = [
   {
     name: 'Charts',
     page: '/reference/charts/',
-    brings: '16 kinds, rendered on the server as HTML and CSS',
+    brings: '17 kinds, rendered on the server as HTML and CSS',
     start: '<OverTime />',
   },
   {
