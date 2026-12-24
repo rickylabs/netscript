@@ -201,7 +201,12 @@ managed form submission ends all of them.
 `response` stays `undefined` when a click on the link would not read a partial. This is the case
 for another origin, a download, a new window, `f-client-nav={false}` and a section of the same page.
 It is also `undefined` when the answer for this link is here already, and with Save-Data or the
-reduced-data preference. The events above report these requests too.
+reduced-data preference.
+
+An answer with an error status goes to the page, but never to a click. The next request asks again.
+The events above report these requests too. `intent.prefetch.drained` says that an answer was read
+to its end and no click took it. An error status counts as such an answer. A request that gets no
+answer sends neither `claimed` nor `drained`.
 
 Read ahead only what a GET may read. A link that changes something has to be a form with POST.
 
