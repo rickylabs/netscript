@@ -78,16 +78,22 @@ export interface Previews {
 
 /** Start to show the previews. The pointer or the focus can be on a link already. */
 export function startPreviews(options: PreviewOptions = {}): Previews {
+  // A nested layout can have its own reader. A word never gets two previews.
+  running?.stop();
   const listening = new AbortController();
   const preview = new LinkPreview(options, listening.signal);
-  return {
+  running = {
     close: () => preview.close(),
     stop: () => {
       listening.abort();
       preview.remove();
     },
   };
+  return running;
 }
+
+/** The previews of this document. The latest start takes over. */
+let running: Previews | undefined;
 
 /** Between the edges of the main part, and under a header that stays at the top. */
 function mainArea(text: Element): Area {

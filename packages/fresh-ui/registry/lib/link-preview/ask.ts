@@ -20,13 +20,21 @@ const HEAD_START_MS = 20;
 /** The clock of the server can be wrong by this much. */
 const CLOCK_MS = 60_000;
 
+/**
+ * True when a script can read the page that the browser keeps for a click. Browsers that also
+ * render pages ahead can do that. Safari follows the same rules, but its page is gone for the
+ * click as soon as a script asks for the address, so there the rule only costs a request.
+ */
+const sharesPrefetch = () =>
+  !!HTMLScriptElement.supports?.('speculationrules') && 'prerendering' in document;
+
 /** Ask for the page of a link. Until `held` ends its answer waits for the click. */
 export function ask(link: HTMLAnchorElement, held: AbortSignal): Asked {
   const ahead: Ahead = { signal: held };
   link.dispatchEvent(new CustomEvent('intent.prefetch.request', { bubbles: true, detail: ahead }));
   if (ahead.response) return { response: ahead.response };
   const address = addressOf(link);
-  if (!HTMLScriptElement.supports?.('speculationrules')) return { response: fetch(address) };
+  if (!sharesPrefetch()) return { response: fetch(address) };
 
   const hrefs = new Set<string>();
   const include = ({ href }: HTMLAnchorElement) => {
