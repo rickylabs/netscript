@@ -37,7 +37,7 @@
   "imports": {
     "@standard-schema/spec": "jsr:@standard-schema/spec@1.1.0",
     "@std/assert": "jsr:@std/assert@^1",
-    "@tanstack/ai": "npm:@tanstack/ai@1.15.0",
+    "@tanstack/ai": "npm:@tanstack/ai@1.16.0",
     "@tanstack/ai-anthropic": "npm:@tanstack/ai-anthropic@1.4.1",
     "@tanstack/ai-mcp": "npm:@tanstack/ai-mcp@1.5.0",
     "@tanstack/ai-openai": "npm:@tanstack/ai-openai@1.5.0"
