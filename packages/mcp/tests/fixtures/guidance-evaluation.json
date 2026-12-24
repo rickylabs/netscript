@@ -7,7 +7,7 @@
       "expected": [
         "pages/web-layer/how-to/build-a-server-validated-form#define-the-form",
         "pages/web-layer/builders#building-a-page",
-        "pages/web-layer/route#three-authoring-forms-one-generated-binding"
+        "pages/web-layer/route#route-authoring-forms-and-the-generated-binding"
       ]
     },
     {
