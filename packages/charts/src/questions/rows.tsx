@@ -121,7 +121,9 @@ export interface RowsProps<Row> extends ChartProps {
   readonly focus?: (row: Row) => Tone | undefined;
   /** Where the name of a row leads. */
   readonly href?: (row: Row) => string | undefined;
-  /** The form of this chart. The theme chooses it otherwise. */
+  /** The form that suits the data. The theme can choose another one. */
+  readonly suggest?: FormOf<'rows'>;
+  /** The form of this chart, whatever the theme chooses. */
   readonly form?: FormOf<'rows'>;
 }
 
@@ -163,7 +165,7 @@ const SHADES = 4;
  */
 export function Rows<Row>(props: RowsProps<Row>): ChartContent {
   const { title, data, parts, focus, href } = props;
-  const form = useForm('rows', FORMS, props.form);
+  const form = useForm('rows', FORMS, props.form, props.suggest);
   const steps = form === 'steps';
   const log = steps && props.scale === 'log';
   const texts = useTexts(props);

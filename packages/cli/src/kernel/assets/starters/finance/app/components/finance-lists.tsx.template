@@ -1,0 +1,122 @@
+/** The controls of a list: states with their counts, the search and the page links. */
+import { Icon } from '@netscript/fresh-ui/primitives';
+import { InputGroup } from '@app/components/ui/input-group.tsx';
+import { Button, FilterForm, Input, Pagination } from '@app/components/ui/mod.ts';
+
+/** An address with only the parameters that have a value. */
+export function listAddress(
+  address: string,
+  query: Readonly<Record<string, string | number | undefined>>,
+): string {
+  const set = Object.entries(query).filter(([, value]) => value !== undefined && value !== '');
+  const text = new URLSearchParams(set.map(([name, value]) => [name, String(value)])).toString();
+  return text ? `${address}?${text}` : address;
+}
+
+export interface ListTab {
+  readonly label: string;
+  /** The value of the parameter. The first tab has none and shows every record. */
+  readonly value?: string;
+  readonly count?: number;
+}
+
+/** One link for each state. Every link keeps the search. */
+export function ListTabs(
+  { address, name, label, tabs, value, search }: {
+    readonly address: string;
+    readonly name: string;
+    readonly label: string;
+    readonly tabs: readonly ListTab[];
+    readonly value?: string;
+    readonly search?: string;
+  },
+) {
+  return (
+    <nav class='finance-tabs' aria-label={label}>
+      {tabs.map((tab) => (
+        <a
+          key={tab.label}
+          href={listAddress(address, { [name]: tab.value, search })}
+          aria-current={tab.value === value ? 'page' : undefined}
+        >
+          {tab.label}
+          {tab.count !== undefined && <span>{tab.count}</span>}
+        </a>
+      ))}
+    </nav>
+  );
+}
+
+/** The search of a list. It keeps the chosen state. */
+export function ListFind(
+  { address, label, search, keep = {} }: {
+    readonly address: string;
+    readonly label: string;
+    readonly search?: string;
+    readonly keep?: Readonly<Record<string, string | undefined>>;
+  },
+) {
+  return (
+    <FilterForm class='finance-find' action={address} f-client-nav={false}>
+      {Object.entries(keep).map(([name, value]) =>
+        value && <input key={name} type='hidden' name={name} value={value} />
+      )}
+      <InputGroup
+        addon={<Icon name='search' />}
+        control={
+          <Input
+            type='search'
+            name='search'
+            aria-label={label}
+            placeholder={label}
+            value={search}
+          />
+        }
+      />
+      {search && (
+        <Button type='link' variant='ghost' href={listAddress(address, keep)}>Clear</Button>
+      )}
+    </FilterForm>
+  );
+}
+
+/** One page of a list that is already loaded. */
+export function pageOf<Row>(rows: readonly Row[], url: URL, size = 10) {
+  const pages = Math.max(1, Math.ceil(rows.length / size));
+  const asked = Math.trunc(Number(url.searchParams.get('page')));
+  const page = Math.min(pages, Math.max(1, Number.isFinite(asked) ? asked : 1));
+  return {
+    rows: rows.slice((page - 1) * size, page * size),
+    page,
+    pages,
+    size,
+    total: rows.length,
+  };
+}
+
+/** The place in the list and the links to the pages beside it. */
+export function ListPages(
+  { list, name, href }: {
+    readonly list: Omit<ReturnType<typeof pageOf>, 'rows'>;
+    /** What the list holds, such as `invoices`. */
+    readonly name: string;
+    readonly href: (page: number) => string;
+  },
+) {
+  const { page, pages, size, total } = list;
+  if (total === 0) return null;
+  const first = (page - 1) * size + 1;
+  return (
+    <Pagination class='finance-pages' aria-label={`Pages of ${name}`}>
+      <Pagination.Meta>
+        {`${first} to ${Math.min(total, page * size)} of ${total} ${name}`}
+      </Pagination.Meta>
+      {pages > 1 && (
+        <Pagination.Actions>
+          <Pagination.Link type='previous' href={href(page - 1)} disabled={page === 1} />
+          <Pagination.Link type='next' href={href(page + 1)} disabled={page === pages} />
+        </Pagination.Actions>
+      )}
+    </Pagination>
+  );
+}

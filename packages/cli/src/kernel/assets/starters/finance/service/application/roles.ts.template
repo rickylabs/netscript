@@ -29,7 +29,9 @@ export interface RoleWriteResult<T> {
 export interface TeamLockSession {
   findRole(roleId: number): Promise<Role | null>;
   findRoleByNameOrSlug(name: string, slug: string): Promise<Role | null>;
-  countRoleUsage(roleId: number): Promise<{ readonly members: number; readonly invitations: number }>;
+  countRoleUsage(
+    roleId: number,
+  ): Promise<{ readonly members: number; readonly invitations: number }>;
   createRole(input: {
     readonly slug: string;
     readonly name: string;
@@ -119,12 +121,15 @@ export function createRoles(
       assertNoEscalation(actor, permissions);
       const slug = slugifyRoleName(input.name);
       if (slug === OWNER_ROLE_SLUG) {
-        throw new FinanceValidationError('The name "Owner" is reserved.', 'name');
+        throw new FinanceValidationError(
+          '“Owner” is a built-in role. Choose another name.',
+          'name',
+        );
       }
       const result = await store.withTeamLock(async (tx) => {
         const existing = await tx.findRoleByNameOrSlug(input.name, slug);
         if (existing) {
-          throw new FinanceConflictError(`A role named "${input.name}" already exists.`);
+          throw new FinanceConflictError(`A role named “${input.name}” already exists.`);
         }
         return await tx.createRole({
           slug,
@@ -162,7 +167,7 @@ export function createRoles(
         assertNoEscalation(actor, current.permissions);
         const conflict = await tx.findRoleByNameOrSlug(input.name, current.slug);
         if (conflict && conflict.id !== current.id) {
-          throw new FinanceConflictError(`A role named "${input.name}" already exists.`);
+          throw new FinanceConflictError(`A role named “${input.name}” already exists.`);
         }
         return await tx.updateRole({
           roleId: input.roleId,

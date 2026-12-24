@@ -1,131 +1,288 @@
-/** Screen 2a: Invoices list with status filter, search, and derived overdue badges. */
-import {
-  Alert,
-  Badge,
-  Button,
-  Card,
-  EmptyState,
-  PageHeader,
-} from '@app/components/ui/mod.ts';
+/** Invoices: open receivables by due date, and every invoice with its state and balance. */
+import { ChartScope } from '@netscript/charts';
+import { Share } from '@netscript/charts/share';
+import { Button, Card, PageHeader, ResponsiveTable } from '@app/components/ui/mod.ts';
 import { hasPermission } from '@app/lib/account.ts';
 import { read } from '@app/lib/calls.ts';
 import { financeClient } from '@app/lib/finance.ts';
 import { dateText, localeOf } from '@app/lib/format.ts';
-import { formatMoney, statusLabel, statusVariant } from '@app/lib/money-format.ts';
+import { formatMoney } from '@app/lib/money-format.ts';
 import { appRoutes } from '@app/router.ts';
 import { definePage } from '@app/utils.ts';
 import {
+  type Account,
   type Invoice,
   type InvoiceDisplayStatus,
   InvoiceDisplayStatusSchema,
 } from '../../../../../contracts/versions/v1/finance.contract.ts';
+import {
+  listAddress,
+  ListFind,
+  ListPages,
+  ListTabs,
+  pageOf,
+} from '../../(_components)/finance-lists.tsx';
+import { Amount, Nothing, NotLoaded, Person, Status } from '../../(_components)/finance-parts.tsx';
 import { PermissionDenied } from '../../(_components)/permission-denied.tsx';
 
+const DAY = 86_400_000;
+/** Whole days from today to a date. A past date is negative. */
+const daysUntil = (date: string) =>
+  Math.round((Date.parse(date) - Date.parse(new Date().toISOString().slice(0, 10))) / DAY);
+
+const daysText = (days: number) => `${days} ${days === 1 ? 'day' : 'days'}`;
+
+/** The due date in words, for an invoice that still waits for money. */
+function dueText({ displayStatus, dueDate }: Invoice): string | undefined {
+  if (displayStatus !== 'issued' && displayStatus !== 'overdue') return undefined;
+  const days = daysUntil(dueDate);
+  return days < 0
+    ? `${daysText(-days)} overdue`
+    : days === 0
+    ? 'Due today'
+    : `Due in ${daysText(days)}`;
+}
+
+/** Open invoices in the currency of the reports, in three parts by due date. */
+function Receivables(
+  { invoices, currency, locale }: {
+    readonly invoices: readonly Invoice[];
+    readonly currency: string;
+    readonly locale: string;
+  },
+) {
+  const open = invoices.filter((invoice) =>
+    invoice.status === 'issued' && invoice.currency === currency
+  );
+  const parts = [
+    { name: 'Overdue', status: 'overdue', rows: open.filter((invoice) => invoice.isOverdue) },
+    {
+      name: 'Due within 14 days',
+      rows: open.filter((invoice) => !invoice.isOverdue && daysUntil(invoice.dueDate) <= 14),
+    },
+    {
+      name: 'Due later',
+      rows: open.filter((invoice) => !invoice.isOverdue && daysUntil(invoice.dueDate) > 14),
+    },
+  ].map(({ name, status = 'issued', rows }) => ({
+    // The count stays with its noun when the line breaks.
+    name: `${name}, ${rows.length}\u00a0${rows.length === 1 ? 'invoice' : 'invoices'}`,
+    href: rows.length > 0 ? listAddress(appRoutes.invoices.href(), { status }) : undefined,
+    amount: rows.reduce((sum, invoice) => sum + invoice.balanceCents, 0) / 100,
+  }));
+  const total = open.reduce((sum, invoice) => sum + invoice.balanceCents, 0);
+  return (
+    <Card class='finance-chart finance-aging'>
+      <ChartScope locale={locale} timeZone='UTC'>
+        <Share
+          title='Open receivables'
+          description={`${formatMoney(total, currency, locale)} by due date`}
+          data={parts}
+          name='name'
+          value='amount'
+          href={(part) => part.href}
+          format={{ style: 'currency', currency }}
+          // The list below matters more, so this chart stays low in every theme.
+          form='arc'
+          message='Every issued invoice is paid.'
+        />
+      </ChartScope>
+    </Card>
+  );
+}
+
 interface InvoicesProps {
-  readonly permitted: boolean;
-  readonly canWrite: boolean;
-  readonly state: 'ready' | 'unavailable';
-  readonly invoices: readonly Invoice[];
+  readonly account?: Account;
+  /** Every invoice that matches the search. Without it, the service did not answer. */
+  readonly invoices?: readonly Invoice[];
   readonly status?: InvoiceDisplayStatus;
   readonly search?: string;
+  readonly url: URL;
   readonly locale: string;
 }
 
-function InvoicesPage(
-  { permitted, canWrite, state, invoices, status, search, locale }: InvoicesProps,
-) {
-  if (!permitted) return <PermissionDenied title='Invoices' permission='invoices.read' />;
-
+function InvoicesPage({ account, invoices, status, search, url, locale }: InvoicesProps) {
+  if (!hasPermission(account, 'invoices.read')) {
+    return <PermissionDenied title='Invoices' permission='invoices.read' account={account} />;
+  }
+  const address = appRoutes.invoices.href();
+  const state = { status };
+  const canWrite = hasPermission(account, 'invoices.write');
+  const header = (
+    <PageHeader
+      class='finance-heading'
+      title='Invoices'
+      actions={canWrite && (
+        <Button type='link' href={appRoutes.newInvoice.href()}>New invoice</Button>
+      )}
+    />
+  );
+  if (!invoices) {
+    return (
+      <section class='finance-page'>
+        {header}
+        <NotLoaded title='The invoices could not be loaded' />
+      </section>
+    );
+  }
+  if (invoices.length === 0 && !search) {
+    return (
+      <section class='finance-page'>
+        {header}
+        <Card class='finance-section'>
+          <Nothing title='No invoices yet'>A new invoice starts as a draft.</Nothing>
+        </Card>
+      </section>
+    );
+  }
+  const list = pageOf(
+    status ? invoices.filter((invoice) => invoice.displayStatus === status) : invoices,
+    url,
+  );
+  const total = (value: InvoiceDisplayStatus) =>
+    invoices.filter((invoice) => invoice.displayStatus === value).length;
   return (
     <section class='finance-page'>
-      <PageHeader
-        title='Invoices'
-        description='Draft, issued, overdue, and settled customer invoices.'
-        actions={canWrite && (
-          <Button type='link' href={appRoutes.newInvoice.href()}>New invoice</Button>
-        )}
-      />
-
-      <Card>
-        <Card.Body>
-          <form method='get' class='finance-filter-bar' f-client-nav={false}>
-            <div class='finance-field'>
-              <label for='invoice-status'>Status</label>
-              <select id='invoice-status' name='status' value={status ?? ''}>
-                <option value=''>All statuses</option>
-                <option value='draft'>Draft</option>
-                <option value='issued'>Issued</option>
-                <option value='overdue'>Overdue</option>
-                <option value='paid'>Paid</option>
-                <option value='void'>Void</option>
-              </select>
-            </div>
-            <div class='finance-field'>
-              <label for='invoice-search'>Search</label>
-              <input
-                id='invoice-search'
-                name='search'
-                type='search'
-                value={search ?? ''}
-                placeholder='Invoice number or customer'
-              />
-            </div>
-            <Button type='submit' variant='outline'>Filter</Button>
-          </form>
-        </Card.Body>
+      {header}
+      {!search && (
+        <Receivables
+          invoices={invoices}
+          currency={account?.reportingCurrency ?? 'USD'}
+          locale={locale}
+        />
+      )}
+      <Card class='finance-section'>
+        <div class='finance-toolbar'>
+          <ListTabs
+            address={address}
+            name='status'
+            label='Status of the invoices'
+            value={status}
+            search={search}
+            tabs={[
+              { label: 'All', count: invoices.length },
+              { label: 'Draft', value: 'draft', count: total('draft') },
+              { label: 'Issued', value: 'issued', count: total('issued') },
+              { label: 'Overdue', value: 'overdue', count: total('overdue') },
+              { label: 'Paid', value: 'paid', count: total('paid') },
+              { label: 'Void', value: 'void', count: total('void') },
+            ]}
+          />
+          <ListFind
+            address={address}
+            label='Number or customer'
+            search={search}
+            keep={state}
+          />
+        </div>
+        <ResponsiveTable
+          caption='Invoices'
+          captionHidden
+          rows={list.rows}
+          getRowKey={(invoice) => invoice.id}
+          emptyState={
+            <Nothing title='No matching invoices'>
+              {search
+                ? 'Try another number or customer, or clear the search.'
+                : 'Choose another status.'}
+            </Nothing>
+          }
+          columns={[
+            {
+              key: 'number',
+              compact: 'start',
+              label: 'Invoice',
+              priority: 'primary',
+              cell: (invoice) => (
+                <a
+                  class='finance-key'
+                  href={appRoutes.invoice.href({ path: { invoice: String(invoice.id) } })}
+                >
+                  {invoice.number}
+                </a>
+              ),
+            },
+            {
+              key: 'customer',
+              compact: 'start',
+              label: 'Customer',
+              cell: (invoice) => (
+                <Person
+                  name={invoice.customerName}
+                  detail={
+                    <>
+                      <span class='finance-desk'>{invoice.customerEmail}</span>
+                      <span
+                        class='finance-narrow'
+                        data-tone={invoice.isOverdue ? 'destructive' : undefined}
+                      >
+                        {dueText(invoice) ?? `Due ${dateText(invoice.dueDate, locale)}`}
+                      </span>
+                    </>
+                  }
+                />
+              ),
+            },
+            {
+              key: 'status',
+              compact: 'end',
+              label: 'Status',
+              cell: (invoice) => <Status value={invoice.displayStatus} />,
+            },
+            {
+              key: 'due',
+              compact: 'hidden',
+              label: 'Due',
+              cell: (invoice) => (
+                <span class='finance-two'>
+                  <span>{dateText(invoice.dueDate, locale)}</span>
+                  <small data-tone={invoice.isOverdue ? 'destructive' : undefined}>
+                    {dueText(invoice)}
+                  </small>
+                </span>
+              ),
+            },
+            {
+              key: 'total',
+              compact: 'end',
+              label: 'Total',
+              align: 'end',
+              cell: (invoice) => (
+                <>
+                  <Amount cents={invoice.totalCents} currency={invoice.currency} locale={locale} />
+                  {invoice.status === 'issued' && invoice.paidCents > 0 && (
+                    <small class='finance-narrow'>
+                      {formatMoney(invoice.balanceCents, invoice.currency, locale)} open
+                    </small>
+                  )}
+                </>
+              ),
+            },
+            {
+              key: 'balance',
+              compact: 'hidden',
+              label: 'Open balance',
+              align: 'end',
+              cell: (invoice) =>
+                invoice.status === 'draft' ? <span class='finance-quiet'>Not issued</span> : (
+                  <Amount
+                    cents={invoice.status === 'issued' ? invoice.balanceCents : 0}
+                    currency={invoice.currency}
+                    locale={locale}
+                    tone={invoice.status === 'issued' && invoice.balanceCents > 0
+                      ? undefined
+                      : 'muted'}
+                  />
+                ),
+            },
+          ]}
+        />
+        <ListPages
+          list={list}
+          name='invoices'
+          href={(page) => listAddress(address, { status, search, page })}
+        />
       </Card>
-
-      {state !== 'ready'
-        ? <Alert variant='warning' title='Unavailable'>Invoices could not be loaded.</Alert>
-        : invoices.length === 0
-        ? <EmptyState heading='No invoices found'><p>Create an invoice or broaden your filter.</p></EmptyState>
-        : (
-          <Card>
-            <Card.Body>
-              <div class='finance-table-wrap'>
-                <table class='finance-table'>
-                  <thead>
-                    <tr>
-                      <th>Number</th>
-                      <th>Customer</th>
-                      <th>Status</th>
-                      <th>Due date</th>
-                      <th>Total</th>
-                      <th>Balance</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {invoices.map((inv) => (
-                      <tr key={inv.id}>
-                        <td>
-                          <a href={appRoutes.invoice.href({ path: { invoice: String(inv.id) } })}>
-                            <strong>{inv.number}</strong>
-                          </a>
-                        </td>
-                        <td>
-                          <div>{inv.customerName}</div>
-                          <div class='finance-muted'>{inv.customerEmail}</div>
-                        </td>
-                        <td>
-                          <Badge variant={statusVariant(inv.displayStatus)}>
-                            {statusLabel(inv.displayStatus)}
-                          </Badge>
-                        </td>
-                        <td class='finance-num'>{dateText(inv.dueDate, locale)}</td>
-                        <td class='finance-num'>
-                          {formatMoney(inv.totalCents, inv.currency, locale)}
-                        </td>
-                        <td class='finance-num'>
-                          {formatMoney(inv.balanceCents, inv.currency, locale)}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </Card.Body>
-          </Card>
-        )}
     </section>
   );
 }
@@ -134,29 +291,14 @@ export const invoicesPage = definePage().withRoute(appRoutes.invoices)
   .withMeta(() => ({ title: 'Invoices | {{projectName}}' }))
   .withLayer('invoices', InvoicesPage, {
     loader: async (ctx) => {
-      const account = ctx.state.account;
-      const locale = localeOf(ctx.req);
-      const canWrite = hasPermission(account, 'invoices.write');
-      if (!hasPermission(account, 'invoices.read')) {
-        return { permitted: false, canWrite, state: 'ready' as const, invoices: [], locale };
-      }
-      const parsedStatus = InvoiceDisplayStatusSchema.safeParse(ctx.url.searchParams.get('status'));
-      const status = parsedStatus.success ? parsedStatus.data : undefined;
+      const { account } = ctx.state;
+      const status = InvoiceDisplayStatusSchema.safeParse(ctx.url.searchParams.get('status')).data;
       const search = ctx.url.searchParams.get('search')?.trim() || undefined;
+      const page = { account, status, search, url: ctx.url, locale: localeOf(ctx.req) };
+      if (!hasPermission(account, 'invoices.read')) return page;
       const { client, context } = financeClient(ctx.req);
-      const res = await read(
-        'invoices',
-        () => client.invoices.list({ status, search }, { context }),
-      );
-      return {
-        permitted: true,
-        canWrite,
-        state: res.state === 'ready' ? 'ready' as const : 'unavailable' as const,
-        invoices: res.state === 'ready' ? res.data.data : [],
-        status,
-        search,
-        locale,
-      };
+      const list = await read('invoices', () => client.invoices.list({ search }, { context }));
+      return { ...page, invoices: list.state === 'ready' ? list.data.data : undefined };
     },
   })
   .withLayout((slots) => slots.invoices())

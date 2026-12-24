@@ -1,24 +1,39 @@
 /* Where things go. The height of a band is its value. */
 .ns-plot[data-chart='flow'] {
   [data-part='scroll'] {
+    /* The first and the last name of a level can be higher than their place. */
+    margin-block: -0.5rem;
+    padding-block: 0.5rem;
     overflow-x: auto;
     scrollbar-width: thin;
   }
   [data-part='flow'] {
-    --room: min(calc(var(--letters) * 1.1ch + 1.25rem), 34cqi);
+    /* On a phone, a name can have two lines, and its longest word stays whole. */
+    --room: min(
+      var(--letters) * 1ch + 0.875rem,
+      max(36cqi, 6rem, min(var(--word) * 1ch + 0.625rem, 50cqi))
+    );
     position: relative;
     block-size: calc(var(--tall) * 1rem);
-    min-inline-size: calc(var(--levels) * 5.5rem);
+    /* Only a drawing with one level in the middle has `--lean`. It never scrolls on a phone. */
+    min-inline-size: calc(var(--levels) * 5rem - var(--lean, 0) * 15rem);
     margin-inline-end: var(--room);
+  }
+  /* The levels have equal distances. On a phone, a level in the middle leans to the end. */
+  :is([data-part='band'], [data-part='node']) {
+    --to: calc(var(--x) + var(--w));
+    --at: calc(var(--x) + var(--bend, 0) * var(--x) * (1 - var(--x)));
+    --far: calc(var(--to) + var(--bend, 0) * var(--to) * (1 - var(--to)) - var(--at));
   }
   [data-part='band'] {
     position: absolute;
     inset-block: 0;
-    inset-inline-start: calc(var(--x) * 100% + 0.25rem);
-    inline-size: calc(var(--w) * 100% - 0.25rem);
+    inset-inline-start: calc(var(--at) * 100% + 0.25rem);
+    inline-size: calc(var(--far) * 100% - 0.25rem);
     block-size: 100%;
     pointer-events: none;
     scale: var(--flow) 1;
+    --line: color-mix(in oklab, var(--tone) 38%, var(--plot-surface));
 
     > path {
       stroke: none;
@@ -26,12 +41,19 @@
       pointer-events: auto;
       transition: opacity var(--quick);
     }
+    /* A thin band stays visible, and it is not stronger than a wide one. */
+    &[data-thin] > path {
+      stroke: var(--line);
+      stroke-width: 0.75px;
+      fill: var(--line);
+      vector-effect: non-scaling-stroke;
+    }
   }
   [data-part='node'] {
     position: absolute;
-    inset-inline-start: calc(var(--x) * 100%);
+    inset-inline-start: calc(var(--at) * 100%);
     inset-block-start: calc(var(--y) * 100%);
-    inline-size: calc(100% / var(--levels));
+    inline-size: calc(var(--far) * 100%);
     block-size: calc(var(--h) * 100%);
     pointer-events: none;
 
@@ -48,6 +70,7 @@
     > p {
       position: absolute;
       inset-inline: 0.625rem 0;
+      max-inline-size: calc(100% - 0.625rem);
       inset-block-start: 50%;
       display: grid;
       line-height: 1.125rem;
@@ -64,9 +87,127 @@
       white-space: nowrap;
     }
   }
+  /* A long name has a second line, and three lines are as high as the space for a name. */
+  @container ns-plot (inline-size < 22rem) {
+    [data-part='flow'] {
+      --bend: var(--lean, 0);
+    }
+    [data-part='node'] > p {
+      inset-inline-start: 0.5rem;
+      min-inline-size: min(var(--word) * 1ch, 30cqi);
+      line-height: 1rem;
+    }
+    [data-part='node'] bdi {
+      display: -webkit-box;
+      /* A word that fits into a line of its own stays whole. */
+      hyphenate-limit-chars: 15;
+      hyphens: auto;
+      overflow-wrap: anywhere;
+      white-space: normal;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+    }
+  }
+  /* On the smallest phones most names have two lines, so they need air between them. */
+  @container ns-plot (inline-size < 18rem) {
+    [data-part='flow'] {
+      block-size: calc(var(--tall) * 1.125rem);
+    }
+  }
+  /* With enough room, a name stands before its mark when that covers fewer bands. */
+  @container ns-plot (inline-size >= 36rem) {
+    [data-part='flow'] {
+      --front: min(var(--first) * 1ch + 0.875rem, 30cqi);
+      margin-inline-start: var(--front);
+    }
+    [data-part='node'][data-before] > p {
+      inset-inline: auto calc(100% + 0.375rem);
+      inline-size: max-content;
+      text-align: end;
+    }
+    [data-part='node'][data-before='0'] > p {
+      max-inline-size: calc(var(--front) - 0.375rem);
+    }
+  }
   @media (hover: hover) {
     [data-part='flow']:has(path:hover) path:not(:hover) {
       opacity: 0.4;
     }
+  }
+}
+
+/* A band is a wide mark, so the pattern of the theme is lighter in it than in a bar. On a phone the
+   names cover most of a band, so it has no pattern and no outline there. */
+@scope ([data-chart-marks='soft']) to (:scope [data-chart-marks]) {
+  :scope .ns-plot[data-chart='flow'] [data-part='band'] {
+    mask: linear-gradient(90deg, #0006, #000);
+
+    &:not([data-thin]) > path {
+      fill: color-mix(in oklab, var(--tone) 34%, transparent);
+    }
+  }
+}
+@scope ([data-chart-marks='outline']) to (:scope [data-chart-marks]) {
+  @container ns-plot (inline-size >= 30rem) {
+    :scope .ns-plot[data-chart='flow'] [data-part='band']:not([data-thin]) > path {
+      fill: color-mix(in oklab, var(--tone) 8%, transparent);
+      stroke: var(--tone);
+      stroke-width: 1.25px;
+      vector-effect: non-scaling-stroke;
+    }
+  }
+}
+@scope (:is([data-chart-marks='ticks'], [data-chart-marks='squares'], [data-chart-marks='hatch']))
+  to (:scope [data-chart-marks]) {
+  @container ns-plot (inline-size >= 30rem) {
+    :scope .ns-plot[data-chart='flow'] [data-part='band']:not([data-thin]) {
+      mask: var(--mask);
+      mask-composite: intersect;
+
+      > path {
+        fill: color-mix(in oklab, var(--tone) 70%, transparent);
+      }
+    }
+    /* A pattern leaves most of a band empty, so a solid line is lighter beside it. */
+    :scope .ns-plot[data-chart='flow'] [data-part='band'][data-thin] {
+      --line: color-mix(in oklab, var(--tone) 28%, var(--plot-surface));
+    }
+  }
+}
+/* A name is hard to read on a pattern or a line, so it stands on the color of the card. */
+@scope (:is(
+  [data-chart-marks='ticks'],
+  [data-chart-marks='squares'],
+  [data-chart-marks='hatch'],
+  [data-chart-marks='outline']
+))
+  to (:scope [data-chart-marks]) {
+  @container ns-plot (inline-size >= 30rem) {
+    :scope .ns-plot[data-chart='flow'] [data-part='node']:not([data-last]) > p {
+      inline-size: max-content;
+      margin-inline-start: -0.125rem;
+      padding: 0.1875rem 0.25rem 0;
+      border-radius: var(--plot-radius);
+      background: var(--plot-surface);
+      -webkit-text-stroke: 0;
+    }
+  }
+}
+/* A light ground between the lines keeps a narrow band in one piece. */
+@scope ([data-chart-marks='ticks']) to (:scope [data-chart-marks]) {
+  :scope .ns-plot[data-chart='flow'] {
+    --mask: repeating-linear-gradient(90deg, #000 0 1px, #0003 1px 5px);
+  }
+}
+@scope ([data-chart-marks='squares']) to (:scope [data-chart-marks]) {
+  :scope .ns-plot[data-chart='flow'] {
+    --mask:
+      repeating-linear-gradient(0deg, #000 0 4px, transparent 4px 6px),
+      repeating-linear-gradient(90deg, #000 0 4px, transparent 4px 6px);
+  }
+}
+@scope ([data-chart-marks='hatch']) to (:scope [data-chart-marks]) {
+  :scope .ns-plot[data-chart='flow'] {
+    --mask: repeating-linear-gradient(135deg, #000 0 1.25px, #0003 1.25px 4.95px);
   }
 }

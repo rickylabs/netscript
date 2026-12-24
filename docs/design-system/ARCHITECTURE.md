@@ -71,6 +71,9 @@ theme × density) select the semantic aliases, and theme presets compile to the 
 - **Chart roles.** Eight categorical slots (`--ns-chart-1..8`), sequential, heatmap and diverging
   ramps, and chart neutrals (track, grid, axis, threshold and its halo, tooltip). Every theme resolves them in
   Light and Dark from its own palette and surfaces, so charts carry no color literals.
+- **Chart settings.** Each theme says how charts look: marks, axis, grid, readout, curve, the highlighted
+  value and a form for each question. `src/tokens/domain/preset-charts.ts` holds them, and an app reads
+  them from `theme-preset.json`. A `form` in the code of a page stands over them.
 - **Motion roles.** Enter, exit and settle durations and curves extend the speed scale.
   `--ns-motion-easing-settle` is a `linear()` spring carried by a DTCG `cubicBezier` token with a
   NetScript extension. Components declare their own reduced-motion behavior.

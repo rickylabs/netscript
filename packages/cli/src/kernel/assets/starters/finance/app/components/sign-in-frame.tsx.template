@@ -1,0 +1,37 @@
+/** The frame of the pages before the sign-in: the brand, one card and the theme switch. */
+import ThemeToggle from '@app/islands/ui/ThemeToggle.tsx';
+import type { Renderable } from '@app/lib/public-types.ts';
+import { appRoutes } from '@app/router.ts';
+
+export function SignInFrame(
+  { title, text, children, below }: {
+    /** Leave it out when the content brings its own heading. */
+    readonly title?: string;
+    readonly text?: Renderable;
+    readonly children: Renderable;
+    /** Help under the card, such as the accounts of the development server. */
+    readonly below?: Renderable;
+  },
+) {
+  return (
+    <div class='sign-in finance-entry'>
+      <header>
+        <a class='workspace-brand' href={appRoutes.home.href()}>
+          <span class='workspace-mark' aria-hidden='true'>
+            <img src='/mark.svg' alt='' />
+          </span>
+          {{ brandName }}
+        </a>
+        <ThemeToggle />
+      </header>
+      <main>
+        <section class='finance-entry__card'>
+          {title && <h1>{title}</h1>}
+          {text && <p class='finance-entry__text'>{text}</p>}
+          {children}
+        </section>
+        {below}
+      </main>
+    </div>
+  );
+}

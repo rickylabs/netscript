@@ -128,7 +128,7 @@ test('one answer among a hundred shows as a part of a dot', async ({ page }) => 
       // One dot stands for five answers, and the steps have 100, 1, 0 and 4 of them.
       const figure = chart(page, 'Whole, dots');
       await expect(figure.locator('[data-part=footer]')).toHaveText(
-        'Answers: one dot stands for 5',
+        'Answers per mark: 5. The stronger part has 95% of all values: 0 to 1.',
       );
       const shares = await figure.locator('[data-part=units]').evaluateAll((steps) =>
         steps.map((step) => {

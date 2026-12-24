@@ -4,6 +4,7 @@ import type {
   FinancePermission,
 } from '../../../contracts/versions/v1/finance.contract.ts';
 import { appRoutes } from '@app/router.ts';
+import { isCurrentNavigation } from '@app/navigation.ts';
 import type { FrameItem, NavigationGroup } from '../routes/(_components)/workspace-frame.tsx';
 import { hasPermission } from './account.ts';
 
@@ -60,7 +61,8 @@ const GROUPS: readonly { readonly label: string; readonly items: readonly Guarde
         href: appRoutes.audit.href(),
         match: 'exact',
         permission: 'audit.read',
-        icon: 'M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2 M9 3h6v4H9z M9 12h6 M9 16h4',
+        icon:
+          'M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2 M9 3h6v4H9z M9 12h6 M9 16h4',
       },
     ],
   },
@@ -72,14 +74,16 @@ const GROUPS: readonly { readonly label: string; readonly items: readonly Guarde
         href: appRoutes.team.href(),
         match: 'exact',
         permission: 'team.read',
-        icon: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2 M9 7a4 4 0 1 0 0-8 4 4 0 0 0 0 8 M22 21v-2a4 4 0 0 0-3-3.87',
+        icon:
+          'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2 M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8 M22 21v-2a4 4 0 0 0-3-3.87 M16 3.13a4 4 0 0 1 0 7.75',
       },
       {
         label: 'Webhooks',
         href: appRoutes.webhooks.href(),
         match: 'exact',
         permission: 'webhooks.read',
-        icon: 'M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71 M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71',
+        icon:
+          'M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71 M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71',
       },
     ],
   },
@@ -93,3 +97,9 @@ export function financeNavigation(account: Account | undefined): readonly Naviga
     }))
     .filter((group) => group.items.length > 0);
 }
+
+/** The page at the address, when the role of the person does not cover it. The path names it too. */
+export const closedPage = (account: Account, pathname: string): FrameItem | undefined =>
+  GROUPS.flatMap(({ items }) => items).find((item) =>
+    !hasPermission(account, item.permission) && isCurrentNavigation(item, pathname)
+  );

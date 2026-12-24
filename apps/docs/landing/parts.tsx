@@ -465,7 +465,7 @@ export function Onward({ href, id, children }: {
 
 const SCHEMES: readonly string[] = ['light', 'dark'];
 
-/** A picture for each scheme and for a phone. Only the one that the screen shows gets loaded. */
+/** A picture for each scheme and for a phone. The browser loads the one for its scheme and width. */
 export function Picture({ name, text, width, height, schemes = SCHEMES }: {
   /** Start of the file names in `static/landing/`. */
   name: string;

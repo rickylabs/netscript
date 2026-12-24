@@ -17,7 +17,11 @@ import { createPayments, type PaymentStore } from '../application/payments.ts';
 
 const NOW = new Date('2026-04-10T12:00:00Z');
 const SUBMITTER: AuditActor = { id: 'u-clerk', name: 'Tomas Berg', email: 'clerk@acme.example' };
-const APPROVER: AuditActor = { id: 'u-approver', name: 'Sora Sato', email: 'approver@acme.example' };
+const APPROVER: AuditActor = {
+  id: 'u-approver',
+  name: 'Sora Sato',
+  email: 'approver@acme.example',
+};
 
 function createMemoryExpenses() {
   const rows = new Map<number, ExpenseDetail>();
@@ -220,6 +224,7 @@ Deno.test('outbound expense payouts succeed only for approved expenses with matc
         invoiceNumber: null,
         expenseId,
         expenseTitle: exp.title,
+        partyName: exp.merchant,
         amountCents,
         currency: exp.currency,
         method,

@@ -1,7 +1,8 @@
-import { assert, assertEquals, assertMatch, assertStringIncludes } from '@std/assert';
+import { assert, assertEquals, assertStringIncludes } from '@std/assert';
 import { CHART_QUESTIONS } from '../../src/domain/questions.ts';
 import { OverTime } from '../../src/questions/over-time.tsx';
 import { bin, Spread } from '../../src/questions/spread.tsx';
+import { ChartProvider } from '../../src/runtime/chart-provider.tsx';
 import { hours } from '../browser/data.ts';
 import { count, handlersOf, html, SENT } from './fixtures.tsx';
 
@@ -55,6 +56,48 @@ Deno.test('an unknown form and a form without its data fall back', () => {
   assertEquals(form({ form: 'level', goal: undefined }), 'bars');
   assertEquals(form({ form: 'limit', goal: undefined }), 'area');
   assertEquals(form({ form: 'diff', before: undefined }), 'area');
+});
+
+Deno.test('a measure in the other direction is drawn like the first one', async (t) => {
+  const data = SENT.data.map((row) => ({ ...row, declined: -row.declined }));
+  const against = { y: 'declined', label: 'Left', tone: 3 } as const;
+  const other: Partial<Record<typeof CHART_QUESTIONS.time[number], string>> = {
+    pair: 'area',
+    diff: 'area',
+    limit: 'area',
+    stack: 'bars',
+    weeks: 'bars',
+    level: 'bars',
+  };
+  for (const form of CHART_QUESTIONS.time) {
+    await t.step(form, () => {
+      const page = html(<OverTime {...SENT} data={data} against={against} form={form} />);
+      assertStringIncludes(page, `data-form="${other[form] ?? form}"`);
+      const series = page.match(/data-part="series"[^>]*/g) ?? [];
+      const [first, second] = ['1', '3'].map((tone) =>
+        series.filter((part) => part.includes(`data-tone="${tone}"`))
+      );
+      assert(first.length > 0, form);
+      assertEquals(second.length, first.length, form);
+      assertStringIncludes(page, 'Left');
+      assert(!/NaN|undefined|Infinity|\[object/.test(page), form);
+    });
+  }
+});
+
+Deno.test('only the first measure has a strong bar', () => {
+  const settings = { highlight: 'peak', forms: { time: 'bars' } } as const;
+  const chart = (
+    <OverTime
+      {...SENT}
+      before={undefined}
+      against={{ y: 'declined', label: 'Left' }}
+    />
+  );
+  const page = html(<ChartProvider settings={settings}>{chart}</ChartProvider>);
+  const quiet = page.split('data-part="series"').slice(1).map((part) => count(part, 'data-dim'));
+  assertEquals(quiet.length, 2);
+  assert(quiet[0] < quiet[1], quiet.join(' and '));
 });
 
 Deno.test('the server sends no event handler, so a chart works outside an island', () => {
@@ -115,14 +158,64 @@ Deno.test('the table shows 500 rows and says how many there are', () => {
   );
 });
 
-Deno.test('a spread says what the last bar or a dot counts', () => {
+Deno.test('a spread says what a dot counts, what is stronger and what the last bar has', () => {
   const page = (form: typeof CHART_QUESTIONS.spread[number]) =>
     html(<Spread {...ANSWERS} form={form} />);
-  const last = 'The last column counts all values of 48 or more';
+  const last = 'The last column counts all values of 48 or more.';
+  const half = 'The stronger part is the middle half: 4 to 18.';
+  assertStringIncludes(page('curve'), half);
+  assertStringIncludes(page('mirror'), half);
+  // A column is strong as a whole, so the text names the strong columns and what they have.
+  const dim = [...page('bars').matchAll(/<i data-part="bar"[^>]*>/g)]
+    .map(([bar]) => bar.includes('data-dim'));
+  const strong = ANSWERS.data.filter((_, i) => !dim[i]);
+  const part = strong.reduce((sum, { count }) => sum + count, 0) /
+    ANSWERS.data.reduce((sum, { count }) => sum + count, 0);
+  const steps = `The stronger part has ${Math.round(part * 100)}% of all values: ` +
+    `${strong[0].from} to ${strong.at(-1)!.to}.`;
+  assertStringIncludes(page('bars'), steps);
+  // The bands have a text for each part, and all columns below them are equal.
+  assert(!page('bands').includes('stronger'));
+  assert(!/<i data-part="bar"(?![^>]*data-dim)/.test(page('bands')));
   assertStringIncludes(page('bars'), last);
   assertStringIncludes(page('bands'), last);
   assertStringIncludes(page('curve'), 'Values of 48 or more that are not drawn: ');
-  assertMatch(page('dots'), new RegExp(`Invitations: one dot stands for \\d+\\. ${last}`));
+  assertStringIncludes(page('dots'), `Invitations per mark: 5. ${steps} ${last}`);
+  const tail = [{ from: 0, to: 5, count: 1 }, { from: 5, to: Infinity, count: 9 }];
+  assertStringIncludes(
+    html(<Spread {...ANSWERS} data={tail} form='bars' />),
+    'The stronger part has 90% of all values: 5 or more.',
+  );
+  // An empty step beside the strong ones draws nothing, so the text does not name it.
+  for (
+    const [values, max, words] of [
+      [[2, 2, 2, 28], undefined, '75% of all values: 0 to 5.'],
+      [[2, 12, 17, 35], undefined, '50% of all values: 10 to 20.'],
+      [[2, 5, 10, 12, 15, 18, 25, 45], 30, '50% of all values: 10 to 20.'],
+      [[2, 3, 60, 65, 70], 20, '60% of all values: 20 or more.'],
+    ] as const
+  ) {
+    const gaps = html(<Spread {...ANSWERS} data={bin(values, 5, max)} form='bars' />);
+    assertStringIncludes(gaps, words);
+  }
+  // Most values lie after the end of the curve, so it has no strong part.
+  for (const form of ['curve', 'mirror'] as const) {
+    const late = html(<Spread {...ANSWERS} data={bin([2, 60, 65, 70, 75], 5, 20)} form={form} />);
+    assert(!late.includes('stronger part'));
+    assertStringIncludes(late, 'Values of 20 or more that are not drawn: 4.');
+  }
+  // A language can end a sentence with its own sign.
+  const own = { dotUnit: '{label}: {count}。', strongerColumns: '{share}: {range}。' };
+  assertStringIncludes(
+    html(<Spread {...ANSWERS} data={bin([1, 2], 5)} form='dots' messages={own} />),
+    'Invitations: 1。 100%: 0 to 5。<',
+  );
+  // Two equal steps are both in the middle, also when their edges are no exact numbers.
+  for (const step of [0.1, 0.7, 1.1, 3]) {
+    const two = [0, 1].map((i) => ({ from: i * step, to: (i + 1) * step, count: 7 }));
+    const both = html(<Spread {...ANSWERS} data={two} form='dots' />);
+    assertStringIncludes(both, 'The stronger part has 100% of all values: ');
+  }
   assertStringIncludes(html(<Spread {...ANSWERS} data={bin([0.1, 0.3, 0.6], 0.25)} />), '0.25');
 });
 
