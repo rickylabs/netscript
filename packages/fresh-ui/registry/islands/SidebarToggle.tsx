@@ -37,6 +37,14 @@ function matchesQuery(query: string): boolean {
   return typeof globalThis.matchMedia === 'function' && globalThis.matchMedia(query).matches;
 }
 
+/**
+ * Whether the focus may be on a page around this one. `focus()` would take it from there, for
+ * example from a search field. A page that is not in a frame has no page around it.
+ */
+function mayPageAroundHaveFocus(): boolean {
+  return globalThis.self !== globalThis.top && !document.hasFocus();
+}
+
 function focusFirst(container: HTMLElement): void {
   const target = container.querySelector<HTMLElement>(FOCUSABLE_SELECTOR);
   if (target) {
@@ -92,9 +100,8 @@ export default function SidebarToggle({
     const sync = () => {
       const focus = document.activeElement;
       const lost = focus === null || focus === document.body;
-      if (query.matches && (sidebar?.contains(focus) || (stranded && lost))) {
-        triggerRef.current?.focus();
-      }
+      const hidden = sidebar?.contains(focus) || (stranded && lost);
+      if (query.matches && hidden && !mayPageAroundHaveFocus()) triggerRef.current?.focus();
       stranded = false;
       setMobile(query.matches);
       // The desktop layout ignores the drawer state; never carry an open drawer across.
@@ -117,7 +124,9 @@ export default function SidebarToggle({
     sidebar?.setAttribute('data-state', drawerOpen ? 'open' : 'rest');
     backdrop?.setAttribute('data-state', drawerOpen ? 'open' : 'rest');
     // Narrowing into the drawer layout must not strand focus inside the now-hidden sidebar.
-    if (mobile && !open && sidebar?.contains(document.activeElement)) triggerRef.current?.focus();
+    if (mobile && !open && sidebar?.contains(document.activeElement) && !mayPageAroundHaveFocus()) {
+      triggerRef.current?.focus();
+    }
     sidebar?.toggleAttribute('inert', mobile && !open);
 
     if (!drawerOpen) return;
