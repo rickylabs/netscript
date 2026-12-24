@@ -10,8 +10,8 @@
     "check:caveats": "deno run --allow-read ../../.llm/tools/docs/check-caveat-refs.ts .",
     "verify": "deno task build && deno task check:links && deno task check:caveats",
     "serve": "deno task lume -- -s",
-    "diagrams:render": "deno run -A _diagrams/render.ts",
-    "diagrams:check": "deno run -A _diagrams/render.ts --check",
+    "diagrams:render": "deno run --config ../../apps/docs/deno.json --allow-read --allow-env --allow-write=_diagrams,assets/diagrams _diagrams/render.ts",
+    "diagrams:check": "deno run --config ../../apps/docs/deno.json --allow-read --allow-env _diagrams/render.ts --check",
     "build:registry": "deno run --frozen --unstable-kv -A --config ../../deno.json ../../packages/cli/bin/netscript-dev.ts ui:build --registry ../../packages/fresh-ui/registry.json --source-root ../.. --output _site/r",
     "build:fresh-ui": "deno run --frozen --unstable-kv -A --config ../../deno.json ../../tools/docs-site/fresh-ui/generate.ts",
     "check:fresh-ui": "deno run --frozen --allow-read --allow-run --config ../../deno.json ../../tools/docs-site/fresh-ui/check.ts"
@@ -27,6 +27,7 @@
     "highlight.js/powershell": "npm:highlight.js@11.11.1/lib/languages/powershell",
     "highlight.js/markdown": "npm:highlight.js@11.11.1/lib/languages/markdown",
     "highlight.js/ini": "npm:highlight.js@11.11.1/lib/languages/ini",
+    "highlight.js/dockerfile": "npm:highlight.js@11.11.1/lib/languages/dockerfile",
     "highlight.js/yaml": "npm:highlight.js@11.11.1/lib/languages/yaml",
     "highlight.js/css": "npm:highlight.js@11.11.1/lib/languages/css",
     "highlight.js/diff": "npm:highlight.js@11.11.1/lib/languages/diff",

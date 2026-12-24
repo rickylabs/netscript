@@ -1,8 +1,11 @@
-%% Source for assets/diagrams/sdk-data-flow.svg
-%% Rendered to a committed static SVG by the SEPARATE dev task in render.ts.
-%% This file is NOT consumed by `deno task build`; the site ships the SVG only.
 flowchart LR
-  contract["Contract<br/>(contract object)"] --> client["Typed client<br/>(createClient)"]
-  client --> query["Cache-first query<br/>(TanStack Query)"]
-  query --> island["Island<br/>(component)"]
-  contract -. "one contract: caller + server cannot drift" .-> service["oRPC service<br/>(imports same contract)"]
+  accTitle: Data through the SDK
+  contract["Contract<br/>contract object"]:::strong
+  client["Typed client<br/><code>createClient</code>"]
+  query(["Cache-first query<br/>TanStack Query"])
+  island(["Island<br/>component"])
+  service(["oRPC service<br/>imports the same contract"])
+  contract --> client
+  client --> query
+  query --> island
+  contract -. caller and server cannot drift .-> service

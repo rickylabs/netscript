@@ -126,7 +126,6 @@
   display: block;
 }
 .ns-prose table,
-.ns-diagram__viewport,
 .ns-api-table-wrap {
   max-width: 100%;
   overflow: auto;
@@ -148,8 +147,57 @@
   background: var(--ns-container);
   font-weight: 500;
 }
+.ns-prose caption {
+  padding-bottom: 12px;
+  font-weight: 500;
+  text-align: left;
+}
+.ns-api-table-wrap {
+  margin: 28px 0;
+}
+.ns-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 14px;
+  line-height: 20px;
+}
+.ns-badge__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ns-success);
+}
+[data-variant=warning] > .ns-badge__dot {
+  background: var(--ns-warning);
+}
+/* The type stands under the name it belongs to. */
+.ns-api-table__identity code {
+  display: block;
+}
+.ns-api-table__type {
+  font-size: 13px;
+}
+@media (max-width: 640px) {
+  .ns-api-table[data-variant=object] :is(caption, tbody, tr, td) {
+    display: block;
+    border: 0;
+  }
+  .ns-api-table[data-variant=object] thead {
+    position: absolute;
+    width: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .ns-prose .ns-api-table[data-variant=object] tr {
+    border-top: var(--line);
+    padding: 8px 0;
+  }
+  .ns-prose .ns-api-table[data-variant=object] td {
+    padding: 3px 0;
+  }
+}
 .ns-callout,
-.ns-file-tree--root,
 blockquote {
   background: var(--ns-container);
   border: var(--line);
@@ -166,20 +214,6 @@ blockquote {
 }
 .ns-callout__body > :last-child {
   margin-bottom: 0;
-}
-.ns-file-tree {
-  list-style: none;
-  font: 14px/2 'Fragment Mono', monospace;
-  white-space: nowrap;
-  padding-left: 18px;
-}
-.ns-file-tree--root {
-  overflow: auto;
-}
-.ns-file-tree__comment,
-.ns-file-tree__ownership {
-  color: var(--ns-fg-subtle);
-  margin-left: 12px;
 }
 .ns-cards-grid,
 .ns-feature-grid {
@@ -214,6 +248,9 @@ blockquote {
   gap: 10px;
   align-items: center;
 }
+.ns-card__title {
+  min-width: 0;
+}
 .ns-card__arrow {
   margin-left: auto;
   color: var(--ns-muted-fg);
@@ -223,6 +260,7 @@ blockquote {
   line-height: 1.55;
   color: var(--ns-muted-fg);
   margin: 10px 0 0;
+  padding: 0;
 }
 .ns-card__action {
   align-self: flex-start;
@@ -232,9 +270,34 @@ blockquote {
   font-weight: 500;
   color: var(--ns-fg);
 }
+/* Each label of a path starts with its own number. */
+.ns-learning-path {
+  padding: 0;
+  list-style: none;
+}
+.ns-learning-path__index {
+  display: none;
+}
+.ns-learning-path [aria-current] {
+  font-weight: 500;
+  text-decoration: none;
+}
+.ns-hero__ctas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+}
+.ns-chip-copy {
+  padding: 8px;
+  border: 0;
+  background: none;
+  color: var(--ns-muted-fg);
+  vertical-align: middle;
+}
 .ns-nextprev {
   display: flex;
-  gap: 20px;
+  flex-wrap: wrap;
+  gap: 8px 20px;
   justify-content: space-between;
   border-top: var(--line);
   margin-block: 48px;
