@@ -68,6 +68,11 @@ Deno.test('a query without a name has a span only when the telemetry can name it
   await query({ telemetry: value, operationName: 'members.read' });
   assertEquals(seen, []);
   assertEquals(bound, [['members.read', scope]]);
+  // Telemetry that names a query itself does not know the names of the project.
+  const own = telemetry(true);
+  await query({ telemetry: own.value, operationName: 'members.read' });
+  assertEquals(own.seen, [['app/SELECT/members', scope]]);
+  assertEquals(bound.length, 1);
 });
 
 Deno.test('several queries at once each have a span', async () => {

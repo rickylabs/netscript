@@ -9,6 +9,8 @@
  * `SpanKind.CLIENT` SQL span with zero cross-trace contamination and zero raw
  * SQL or parameter sentinel leakage.
  *
+ * A second test proves the spans that a generated project has in production.
+ *
  * Active whenever `DRIZZLE_POSTGRES_URL` or `NETSCRIPT_TEST_POSTGRES_URL` is set
  * (ignored only in offline unit-only shards without PostgreSQL).
  */
@@ -22,13 +24,18 @@ import {
   type Span,
   type SpanContext,
   SpanKind,
-  type SpanStatusCode,
+  SpanStatusCode,
   trace,
 } from '@opentelemetry/api';
-import { assert, assertEquals, assertFalse } from '@std/assert';
-import { type DbQueryRecord, instrument } from '@netscript/database-drizzle/telemetry';
+import { assert, assertEquals, assertFalse, assertRejects } from '@std/assert';
+import {
+  databaseTelemetry,
+  type DbQueryRecord,
+  instrument,
+} from '@netscript/database-drizzle/telemetry';
 import { createDbHooks } from '@netscript/database-drizzle/hooks';
 import { sql } from 'drizzle-orm';
+import { pgSchema, text } from 'drizzle-orm/pg-core';
 import { defineDatabase, defineDbSpace, postgres, unwrapDrizzle } from '../mod.ts';
 import { createTestDatabase } from '../src/testing/mod.ts';
 
@@ -413,6 +420,112 @@ Deno.test({
     } finally {
       await testDb.drop();
       context.disable();
+    }
+  },
+});
+
+const people = pgSchema('attribution').table('people', { name: text('name').primaryKey() });
+const peopleSpace = defineDbSpace('attribution', { schema: { people } });
+
+Deno.test({
+  name: 'in production each query has one span with its error code and without a value',
+  ignore: !enabled,
+  async fn() {
+    const spans: { name: string; attributes: Record<string, unknown>; events: unknown[] }[] = [];
+    trace.disable();
+    trace.setGlobalTracerProvider({
+      getTracer: () => ({
+        startSpan(name: string, options: { attributes: Record<string, unknown> }) {
+          const { attributes } = options;
+          const events: unknown[] = [];
+          spans.push({ name, attributes, events });
+          return {
+            setAttribute: (key: string, value: unknown) => events.push([key, value]),
+            recordException: (exception: unknown) => events.push(exception),
+            setStatus: (status: unknown) => events.push(status),
+            end: () => events.push('end'),
+          };
+        },
+      }),
+    } as never);
+    const before = Deno.env.get('NETSCRIPT_ENV');
+    Deno.env.set('NETSCRIPT_ENV', 'production');
+    const telemetry = databaseTelemetry({ target: 'main', spaces: [peopleSpace] })!;
+    if (before === undefined) Deno.env.delete('NETSCRIPT_ENV');
+    else Deno.env.set('NETSCRIPT_ENV', before);
+
+    const testDb = await createTestDatabase({ adminUrl });
+    try {
+      const db = await defineDatabase({
+        targets: {
+          main: postgres({
+            connection: testDb.url,
+            max: 2,
+            telemetry: {
+              ...telemetry,
+              connection: () => {
+                throw new Error('The driver does not have to time a query a second time.');
+              },
+            },
+          }),
+        },
+        spaces: { main: [peopleSpace] },
+      }).connect();
+      try {
+        const named = { operationName: 'people.add' };
+        const add = () =>
+          db.spaces.attribution.execute(
+            (d) => d.insert(people).values({ name: SENTINEL }),
+            named,
+          );
+        await db.spaces.attribution.execute(async (d) => {
+          await d.execute(sql`create schema attribution`);
+          await d.execute(sql`create table attribution.people (name text primary key)`);
+        });
+        spans.length = 0;
+        await add();
+        // The message and the detail of this error have the value of the key.
+        await assertRejects(add);
+        await db.transaction((tx) => unwrapDrizzle(db, peopleSpace, tx).select().from(people));
+        await assertRejects(() =>
+          db.spaces.attribution.execute((d) =>
+            d.execute(sql`select ${SENTINEL}::int from attribution.people`)
+          )
+        );
+      } finally {
+        await db.close();
+      }
+
+      const failed = (code: string) => [
+        ['error.type', code],
+        { name: code, message: code },
+        { code: SpanStatusCode.ERROR },
+        'end',
+      ];
+      assertEquals(spans.map(({ name, events }) => [name, events]), [
+        ['INSERT people', ['end']],
+        ['INSERT people', failed('db.constraint.unique')],
+        ['SELECT people', ['end']],
+        ['SELECT people', failed('unknown')],
+      ]);
+      assertEquals(spans[1].attributes, {
+        'db.system.name': 'postgresql',
+        'netscript.db.target': 'main',
+        'netscript.db.space': 'attribution',
+        'db.operation.name': 'INSERT',
+        'db.namespace': 'main.attribution',
+        'db.collection.name': 'people',
+        'db.query.summary': 'INSERT people',
+        'netscript.db.rls_active': false,
+        'netscript.db.tx_depth': 0,
+      });
+      const serialized = JSON.stringify(spans);
+      for (const part of [SENTINEL, 'db.query.text', '::int']) {
+        assertFalse(serialized.includes(part), part);
+      }
+    } finally {
+      trace.disable();
+      await testDb.drop();
     }
   },
 });

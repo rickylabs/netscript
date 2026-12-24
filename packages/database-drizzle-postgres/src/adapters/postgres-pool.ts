@@ -72,7 +72,9 @@ export function createNativePostgresPool(config: NativePostgresPoolConfig): Post
   const { target, url, max, idleTimeoutMillis, acquireTimeoutMillis, telemetry } = config;
   const instrumentedByConn = new WeakMap<Connection, InstrumentedConnection>();
   const instrumentedByPid = new Map<number, InstrumentedConnection>();
-  const plugins = telemetry ? [createRouterPlugin(instrumentedByPid)] : undefined;
+  // Telemetry that names each query itself measures around the driver and needs no plugin in it.
+  const bindings = telemetry?.operation ? undefined : telemetry;
+  const plugins = bindings ? [createRouterPlugin(instrumentedByPid)] : undefined;
 
   const pool: Pool = createPool({
     url,
@@ -83,10 +85,10 @@ export function createNativePostgresPool(config: NativePostgresPoolConfig): Post
   });
 
   function ensureInstrumented(conn: Connection): InstrumentedConnection | undefined {
-    if (!telemetry) return undefined;
+    if (!bindings) return undefined;
     let bound = instrumentedByConn.get(conn);
     if (!bound) {
-      bound = telemetry.connection();
+      bound = bindings.connection();
       instrumentedByConn.set(conn, bound);
     }
     const pid = conn.backendKey?.pid;

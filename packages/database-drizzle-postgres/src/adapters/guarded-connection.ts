@@ -48,18 +48,13 @@ function observed<T>(
   exec: () => PromiseLike<T>,
 ): PromiseLike<T> {
   const { operationName, rlsActive, txDepth, telemetry } = guard;
-  if (operationName) {
-    return client.runInstrumented(
-      operationName,
-      { rlsActive, txDepth, statement, dialect: 'postgres' },
-      exec,
-    );
+  const scope = { rlsActive, txDepth, statement, dialect: 'postgres' } as const;
+  if (telemetry?.operation) {
+    // The binding of a connection takes one query at a time, and a caller can send several.
+    const name = telemetry.operation(query.space, query.operation, query.collection);
+    return name ? telemetry.observe(name, scope, exec) : exec();
   }
-  // The binding of a connection takes one query at a time, and a caller can send several.
-  const name = telemetry?.operation?.(query.space, query.operation, query.collection);
-  return telemetry && name
-    ? telemetry.observe(name, { rlsActive, txDepth, statement, dialect: 'postgres' }, exec)
-    : exec();
+  return operationName ? client.runInstrumented(operationName, scope, exec) : exec();
 }
 
 /**

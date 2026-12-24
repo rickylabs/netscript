@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { context, SpanKind, SpanStatusCode } from '@opentelemetry/api';
 import { isDevelopmentRun } from '@netscript/telemetry/config';
 import { createPlugin } from '../adapters/drizzle-telemetry.ts';
@@ -132,6 +133,22 @@ export function instrument(options: DbTelemetryOptions): DbInstrumentation {
   });
 }
 
+type Attributes = ReturnType<typeof attributes>;
+type Span = ReturnType<DbTelemetryOptions['tracer']['startSpan']>;
+
+/** Record the class of a failure. The message of a driver can hold a value. */
+function describeFailure(span: Span | undefined, code = 'unknown') {
+  safely(() => span?.setAttribute('error.type', code));
+  safely(() => span?.recordException({ name: code, message: code }));
+}
+
+function markFailed(span: Span | undefined) {
+  safely(() => span?.setStatus({ code: SpanStatusCode.ERROR }));
+}
+
+/** Target of the query that an `instrument()` of the project records. */
+const recording = new AsyncLocalStorage<string>();
+
 /** Checked configuration of one instrumentation. */
 export interface InstrumentationConfig extends Omit<DbTelemetryOptions, 'operations'> {
   /** Value of `db.system.name`. */
@@ -140,14 +157,17 @@ export interface InstrumentationConfig extends Omit<DbTelemetryOptions, 'operati
   readonly lookup: (name: string) => DbOperation;
   /** Tables that a statement can name, with their columns. */
   readonly relations?: Relations;
+  /** Leave out a query that an `instrument()` with the same target records. */
+  readonly automatic?: boolean;
 }
 
 /** Build the instrumentation from a checked configuration. */
 export function createInstrumentation(config: InstrumentationConfig): DbInstrumentation {
-  const { system, target, database, lookup, relations, tracer, log } = config;
+  const { system, target, database, lookup, relations, automatic, tracer, log } = config;
   const metrics = createMetrics(config.meter, system, target);
   // Decided once. A later change of the environment cannot turn the text on.
   const showsText = config.queryText !== false && isDevelopmentRun();
+  const described = new Map<DbOperation, [Attributes[], Attributes[]]>();
 
   function queryText(scope: DbQueryScope): string | undefined {
     if (!showsText) return undefined;
@@ -156,54 +176,74 @@ export function createInstrumentation(config: InstrumentationConfig): DbInstrume
     return safely(() => cleanStatement(statement, dialect, relations));
   }
 
+  /** Attributes without a text are the same for each query of an operation at one depth. */
+  function describe(binding: DbOperation, scope: DbQueryScope): Attributes {
+    const text = queryText(scope);
+    const { rlsActive, txDepth } = scope;
+    if (text !== undefined || typeof rlsActive !== 'boolean' || !(txDepth < 8)) {
+      return attributes(system, target, database, binding, scope, text);
+    }
+    let rows = described.get(binding);
+    if (!rows) described.set(binding, rows = [[], []]);
+    const row = rows[rlsActive ? 1 : 0];
+    return row[txDepth] ??= attributes(system, target, database, binding, scope);
+  }
+
+  function open(attrs: Attributes, parent: NonNullable<DbQueryScope['parent']>) {
+    metrics.start();
+    return safely(() =>
+      tracer.startSpan(
+        attrs['db.query.summary'],
+        { kind: SpanKind.CLIENT, attributes: attrs },
+        parent,
+      )
+    );
+  }
+
+  function complete(
+    binding: DbOperation,
+    summary: string,
+    durationMs: number,
+    errorType: string | undefined,
+  ) {
+    metrics.finish(binding, durationMs, errorType);
+    if (!log || !Number.isFinite(durationMs) || durationMs < 0) return;
+    const { space } = binding;
+    const record = Object.freeze({ target, space, summary, durationMs, errorType });
+    safely(() => {
+      const result: unknown = log(record);
+      if (result !== undefined) void Promise.resolve(result).catch(() => {});
+    });
+  }
+
   function prepare(binding: DbOperation, scope: DbQueryScope): () => TelemetrySink {
-    const attrs = attributes(system, target, database, binding, scope, queryText(scope));
-    const summary = attrs['db.query.summary'];
+    const attrs = describe(binding, scope);
     const parent = scope.parent ?? context.active();
     return () => {
       let errorType: string | undefined;
       return {
         start() {
-          metrics.start();
-          const span = safely(() =>
-            tracer.startSpan(summary, { kind: SpanKind.CLIENT, attributes: attrs }, parent)
-          );
+          const span = open(attrs, parent);
           return {
-            recordException() {
-              const code = errorType ?? 'unknown';
-              safely(() => span?.setAttribute('error.type', code));
-              safely(() => span?.recordException({ name: code, message: code }));
-            },
-            setStatus() {
-              safely(() => span?.setStatus({ code: SpanStatusCode.ERROR }));
-            },
-            end() {
-              safely(() => span?.end());
-            },
+            recordException: () => describeFailure(span, errorType),
+            setStatus: () => markFailed(span),
+            end: () => safely(() => span?.end()),
           };
         },
         failure(error) {
           errorType = classify(error);
           return { name: errorType, message: errorType };
         },
-        finish(durationMs) {
-          metrics.finish(binding, durationMs, errorType);
-          if (log && Number.isFinite(durationMs) && durationMs >= 0) {
-            const record = Object.freeze({
-              target,
-              space: binding.space,
-              summary,
-              durationMs,
-              errorType,
-            });
-            safely(() => {
-              const result: unknown = log(record);
-              if (result !== undefined) void Promise.resolve(result).catch(() => {});
-            });
-          }
-        },
+        finish: (durationMs) => complete(binding, attrs['db.query.summary'], durationMs, errorType),
       };
     };
+  }
+
+  /** Run the work so that the automatic telemetry of the target leaves it out. */
+  async function claim<T>(work: () => PromiseLike<T>): Promise<T> {
+    if (automatic) return await work();
+    // A lazy query starts when it is awaited, so the wait belongs inside.
+    return await recording.run(target, async () => await work());
   }
 
   function connection(): InstrumentedConnection {
@@ -219,7 +259,7 @@ export function createInstrumentation(config: InstrumentationConfig): DbInstrume
         metrics.enter();
         current = capture;
         try {
-          return await work();
+          return await claim(work);
         } finally {
           current = undefined;
           metrics.leave();
@@ -233,24 +273,23 @@ export function createInstrumentation(config: InstrumentationConfig): DbInstrume
     scope: DbQueryScope,
     work: () => PromiseLike<T>,
   ): Promise<T> {
-    const capture = prepare(lookup(name), scope);
+    if (automatic && recording.getStore() === target) return await work();
+    const binding = lookup(name);
+    const attrs = describe(binding, scope);
     metrics.enter();
-    const sink = capture();
-    const span = sink.start();
+    const span = open(attrs, scope.parent ?? context.active());
     const start = performance.now();
+    let errorType: string | undefined;
     try {
-      const result = await work();
-      sink.finish(performance.now() - start);
-      span.end();
-      return result;
+      return await claim(work);
     } catch (error) {
-      sink.failure(error);
-      span.recordException();
-      span.setStatus();
-      sink.finish(performance.now() - start);
-      span.end();
+      errorType = classify(error);
+      describeFailure(span, errorType);
+      markFailed(span);
       throw error;
     } finally {
+      complete(binding, attrs['db.query.summary'], performance.now() - start, errorType);
+      safely(() => span?.end());
       metrics.leave();
     }
   }

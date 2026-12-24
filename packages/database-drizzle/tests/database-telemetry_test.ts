@@ -1,10 +1,11 @@
-import { assertEquals, assertFalse, assertRejects } from '@std/assert';
+import { assertEquals, assertFalse, assertRejects, assertStrictEquals } from '@std/assert';
 import { trace } from '@opentelemetry/api';
 import { eq, sql } from 'drizzle-orm';
 import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 import * as sqliteAdapter from '@netscript/database-drizzle-sqlite';
 import * as tursoAdapter from '@netscript/database-drizzle-turso';
-import { developmentTelemetry, type ObservedSpace } from '../src/telemetry/mod.ts';
+import { getTracer } from '@netscript/telemetry/tracer';
+import { databaseTelemetry, instrument, type ObservedSpace } from '../src/telemetry/mod.ts';
 
 const members = sqliteTable('app__members', {
   id: integer('id').primaryKey(),
@@ -35,7 +36,7 @@ function started(environment: string | undefined, space: ObservedSpace) {
   try {
     if (environment) Deno.env.set('NETSCRIPT_ENV', environment);
     else Deno.env.delete('NETSCRIPT_ENV');
-    return developmentTelemetry({ target: 'main', spaces: [space] });
+    return databaseTelemetry({ target: 'main', spaces: [space] });
   } finally {
     if (before === undefined) Deno.env.delete('NETSCRIPT_ENV');
     else Deno.env.set('NETSCRIPT_ENV', before);
@@ -44,6 +45,7 @@ function started(environment: string | undefined, space: ObservedSpace) {
 
 interface Seen {
   readonly name: string;
+  readonly attributes: Record<string, unknown>;
   readonly text: unknown;
   readonly depth: unknown;
   readonly events: unknown[];
@@ -55,8 +57,9 @@ trace.setGlobalTracerProvider({
   getTracer: () => ({
     startSpan(name: string, options: { attributes: Record<string, unknown> }) {
       const events: unknown[] = [];
-      const { 'db.query.text': text, 'netscript.db.tx_depth': depth } = options.attributes;
-      spans.push({ name, text, depth, events });
+      const { attributes } = options;
+      const { 'db.query.text': text, 'netscript.db.tx_depth': depth } = attributes;
+      spans.push({ name, attributes, text, depth, events });
       return {
         setAttribute: (key: string, value: unknown) => events.push([key, value]),
         recordException: (exception: unknown) => events.push(exception),
@@ -117,9 +120,18 @@ for (const engine of ['sqlite', 'turso'] as const) {
     }
   });
 
-  Deno.test(`${engine}: a project has no database spans outside development`, async () => {
+  Deno.test(`${engine}: outside development the same queries have a span without a text`, async () => {
+    const inDevelopment = await run(engine, 'development');
     for (const environment of [undefined, 'production', 'staging']) {
-      assertEquals(await run(engine, environment), []);
+      const spans = await run(engine, environment);
+      assertEquals(
+        spans.map(({ name, depth, events }) => ({ name, depth, events })),
+        inDevelopment.map(({ name, depth, events }) => ({ name, depth, events })),
+      );
+      assertFalse(JSON.stringify(spans).includes('db.query.text'));
+      for (const value of ['Anna', 'Basel', 'Bern', 'Clara', 'Dora', 'Emil', '4711']) {
+        assertFalse(JSON.stringify(spans).includes(value), value);
+      }
     }
   });
 }
@@ -190,4 +202,101 @@ Deno.test('PostgreSQL, MySQL and SQL Server: a project sees its statements', asy
       { name: 'unknown', message: 'unknown' },
     ]);
   }
+});
+
+for (const engine of ['sqlite', 'turso'] as const) {
+  Deno.test(`${engine}: a query with a name of its own runs and has the span of its table`, async () => {
+    await using db = await engines[engine]('production');
+    await db.spaces.app.execute((d) => d.run(sql`create table app__members (id, name)`));
+    spans = [];
+    const named = { operationName: 'members.read' };
+    assertEquals(await db.spaces.app.execute((d) => d.select().from(members), named), []);
+    assertEquals(spans.map(({ name }) => name), ['SELECT app__members']);
+  });
+}
+
+const app = { id: 'app', dialect: 'sqlite', namespace: 'app', schema: { members } } as const;
+const read = { rlsActive: false, txDepth: 0, statement: 'select 4711', dialect: 'sqlite' } as const;
+
+Deno.test('a span in production has these attributes, and equal queries share them', async () => {
+  spans = [];
+  const telemetry = started('production', app)!;
+  const name = telemetry.operation!('app', 'SELECT', 'app__members')!;
+  await telemetry.observe(name, read, () => Promise.resolve());
+  await telemetry.observe(name, read, () => Promise.resolve());
+  await telemetry.observe(name, { ...read, txDepth: 1 }, () => Promise.resolve());
+  const attributes = {
+    'db.system.name': 'sqlite',
+    'netscript.db.target': 'main',
+    'netscript.db.space': 'app',
+    'db.operation.name': 'SELECT',
+    'db.namespace': 'main.app',
+    'db.collection.name': 'app__members',
+    'db.query.summary': 'SELECT app__members',
+    'netscript.db.rls_active': false,
+    'netscript.db.tx_depth': 0,
+  };
+  assertEquals(spans[0].attributes, attributes);
+  assertStrictEquals(spans[1].attributes, spans[0].attributes);
+  assertEquals(spans[2].attributes, { ...attributes, 'netscript.db.tx_depth': 1 });
+});
+
+Deno.test('a query that the project records with instrument() is recorded once', async () => {
+  await using db = await engines.sqlite('production');
+  await db.spaces.app.execute((d) => d.run(sql`create table app__members (id, name)`));
+  const durations: unknown[] = [];
+  const histogram = (name: string) => ({
+    record: (_: number, labels: unknown) => {
+      if (name === 'db.client.operation.duration') durations.push(labels);
+    },
+  });
+  const gauge = () => ({ addCallback() {}, removeCallback() {} });
+  const own = (target: string) =>
+    instrument({
+      target,
+      database: 'app',
+      operations: [{
+        name: 'members.read',
+        space: 'app',
+        namespace: 'app',
+        collection: 'members',
+        operation: 'SELECT',
+      }],
+      meter: {
+        getMeter: () => ({
+          createCounter: () => ({ add() {} }),
+          createHistogram: histogram,
+          createObservableGauge: gauge,
+        }),
+        forceFlush() {},
+      },
+      tracer: getTracer('own'),
+    });
+  const query = () => db.spaces.app.execute((d) => d.select().from(members));
+  const names = async (work: () => Promise<unknown>) => {
+    spans = [];
+    await work();
+    return spans.map(({ name }) => name);
+  };
+
+  const main = own('main');
+  assertEquals(await names(() => main.observe('members.read', read, query)), ['SELECT members']);
+  assertEquals(db.snapshotMetrics().queries, 1);
+  assertEquals(durations.length, 1);
+  // The binding of a connection has its span from the driver.
+  assertEquals(await names(() => main.connection().run('members.read', read, query)), []);
+  assertEquals(db.snapshotMetrics().queries, 1);
+  // A lazy query runs when it is awaited.
+  const lazy: PromiseLike<unknown> = {
+    then: (done, failed) => query().then(done, failed),
+  };
+  assertEquals(await names(() => main.observe('members.read', read, () => lazy)), [
+    'SELECT members',
+  ]);
+
+  assertEquals(await names(query), ['SELECT app__members']);
+  assertEquals(await names(() => own('other').observe('members.read', read, query)), [
+    'SELECT members',
+    'SELECT app__members',
+  ]);
 });
