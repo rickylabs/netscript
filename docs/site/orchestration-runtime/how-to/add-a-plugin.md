@@ -9,13 +9,8 @@ oldUrl: /how-to/add-a-plugin/
 
 # Add a plugin
 
-This recipe adds one of NetScript's official plugins (workers, sagas, triggers, streams or auth)
-to an existing workspace, registers it with the runtime, and confirms it is healthy. Each step is
-one command run from the workspace root, and [Step 4](#step-4-verify-the-plugin-is-registered)
-proves the plugin landed before you write application code.
+`netscript plugin install <kind-or-package>` adds workers, sagas, triggers, streams, or auth to an existing workspace, emits workspace-owned glue, and registers the plugin with the runtime. Service-bearing plugins run as separate Aspire resources. Use [Step 4](#step-4-verify-the-plugin-is-registered) to verify registration and health before writing application code.
 
-A plugin scaffolds its own workspace folder, registers itself in your runtime and, where it has
-an API, runs as its own Aspire service beside your application service.
 [Plugin architecture](/explanation/plugin-system/) explains the model.
 
 ## Prerequisites
@@ -39,7 +34,7 @@ You need:
 Commands target the current directory. Pass `--project-root <path>` to target another workspace,
 and run `netscript plugin install --help` for the option list of your installed version.
 
-## Step 1 — Choose the plugin kind
+## Step 1: Choose the plugin kind
 
 Each official plugin has a kind and a conventional installed name. Keep the conventional name:
 generated registries, ports and docs assume it. Every plugin service gets a
@@ -57,7 +52,7 @@ randomized port (>= 49152).
   ]
 } /}}
 
-## Step 2 — Add the plugin
+## Step 2: Add the plugin
 
 `netscript plugin install` takes an official alias (`workers`, `sagas`, `triggers`, `auth`,
 `streams`) or a published package specifier. Add an official plugin by alias:
@@ -93,18 +88,14 @@ netscript plugin doctor
 ```
 <!-- documented-scaffold:end -->
 
-Open the dashboard app at the URL Aspire reports. Seeding publishes a durable handoff and the
-already-running worker executes the sample health-check once; Background work shows its real
-completion, progress and last run. No manual worker restart or job trigger is required. Reseeding
-preserves the same request identity. Edit and save a seeded record to publish real Activity:
-the feed uses the linked stream and shows the actor, change, record and time. An empty feed
-before the first record mutation is expected. `--service` selects a plugin consumer, while
-`--service-refs` selects services the plugin itself depends on.
-Reinstalling with a different `--service` moves the previously managed service link. Omitting the
-flag preserves it; links added directly to `appsettings.json` remain under your control.
+Open the dashboard app at the URL Aspire reports.
+
+- **Seeding.** Seeding publishes a durable handoff, and the already-running worker executes the sample health-check once. Background work shows its completion, progress, and last run without a manual worker restart or job trigger. Reseeding preserves the same request identity.
+- **Activity.** Edit and save a seeded record to publish Activity. The feed uses the linked stream and shows the actor, change, record, and time. An empty feed before the first record mutation is expected.
+- **Service links.** `--service` selects a plugin consumer; `--service-refs` selects services the plugin itself depends on. Reinstalling with a different `--service` moves the previously managed service link. Omitting the flag preserves it; links added directly to `appsettings.json` remain under your control.
 
 {{ comp apiTable {
-  caption: "netscript plugin install — options",
+  caption: "netscript plugin install: options",
   columns: ["Option", "What it does"],
   rows: [
     ["<code>--name &lt;name&gt;</code>", "Optional workspace and config key. The default is the official plugin name, for example <code>workers</code> for <code>worker</code>."],
@@ -180,7 +171,7 @@ helpers forward it as `NETSCRIPT_SAGA_PROJECTION`, and that environment value ta
 over settings.
 
 > [!IMPORTANT]
-> **Changed in 0.0.8**
+> **Migration required**
 >
 > Re-run each plugin install with `--no-db --no-samples --force` and regenerate helpers to
 > correct existing DB-dependent metadata. Preserve your user-owned configuration and samples
@@ -193,7 +184,7 @@ over settings.
 - Select `database` only when you need relational query storage. Migrate the `ns_sagas` Drizzle
   space first, then select `database` on both entries.
 
-## Step 3 — Generate registries and wire the database
+## Step 3: Generate registries and wire the database
 
 1. Regenerate the plugin registries so the runtime can discover the new plugin:
 
@@ -247,7 +238,7 @@ over settings.
 <code>netscript db</code> talks to the database that Aspire provisions: Postgres by default, or the <code>mysql</code>, <code>mssql</code>, <code>sqlite</code>, or <code>turso</code> engine you chose with <code>--db</code> at scaffold time (<code>sqlite</code> and local <code>turso</code> are file-backed and have no Aspire container resource). Run <code>cd aspire &amp;&amp; aspire start</code> first. Skip the database commands when none of your installed plugins requires SQL, including auth with <code>kv-oauth</code> or <code>workos</code>. KV-backed state does not require SQL tables.
 {{ /comp }}
 
-## Step 4 — Verify the plugin is registered
+## Step 4: Verify the plugin is registered
 
 1. List the registered plugins. Each plugin you added appears in the inventory:
 
@@ -278,9 +269,7 @@ over settings.
    # auth-api:         http://localhost:<auth-port> (replace with your assigned auth port)
    ```
 
-Service-bearing plugins appear as resources in the
-the dashboard at the URL Aspire prints. A green resource on the plugin's assigned port
-confirms the plugin is live end to end; the dashboard and the scaffold logs show the port.
+Service-bearing plugins appear as resources in the dashboard at the URL Aspire prints. A green resource on the plugin's assigned port confirms the plugin is live end to end; the dashboard and scaffold logs show the port.
 
 ## Manage plugins later
 
@@ -302,5 +291,4 @@ Run `netscript plugin --help` for the complete command set of your installed ver
 
 ## Next steps
 
-Give the plugin something to call: [Add a service](/services-sdk/how-to/add-a-service/). For
-each plugin's exported API, browse the [package reference](/reference/).
+Continue with [Add a service](/services-sdk/how-to/add-a-service/) to call the plugin. Browse the [package reference](/reference/) for each plugin's exported API.

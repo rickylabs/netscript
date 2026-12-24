@@ -7,11 +7,10 @@ order: 2
 
 # KV, queues & cron
 
-This page explains NetScript's three integration packages: `@netscript/kv` for cache and session
-state, `@netscript/queue` for fire-and-forget work and `@netscript/cron` for time-driven jobs. Each
-exposes one typed contract over several backends and **auto-detects** the best available adapter
-from the Aspire environment. A zero-config local fallback lets the same code run on a laptop and in
-production, without branching on "is this local or Aspire?" in product code.
+`@netscript/kv` stores cache and session state, `@netscript/queue` handles fire-and-forget work and
+`@netscript/cron` runs time-driven jobs. Each exposes one typed contract over several backends and
+auto-detects an adapter from the Aspire environment. A zero-config local fallback runs the same code
+on a laptop and in production without environment branches in product code.
 
 {{ comp.diagram({
   src: "/assets/diagrams/queue-worker-scheduler.svg",
@@ -19,7 +18,7 @@ production, without branching on "is this local or Aspire?" in product code.
   caption: "The trio in one loop: cron tick → enqueue → parallel queue listeners → KV state holds the cursor, dedupe keys, and counters."
 }) }}
 
-## Which primitive to use
+## Primitive selection
 
 {{ comp.apiTable({
   caption: "Picking the right primitive",
@@ -27,7 +26,7 @@ production, without branching on "is this local or Aspire?" in product code.
     { name: "Key-value state", type: "@netscript/kv", desc: "Synchronous-feeling read/write state: caches, sessions, flags, counters, cursors. Use TTL for ephemerality and watches for reactivity." },
     { name: "Fire-and-forget work", type: "@netscript/queue", desc: "Decouple slow work from the request path. Fan out to multiple consumers; let the backend handle retries where nativeRetrial is true. Four backends: Deno KV, Redis, AMQP, PostgreSQL." },
     { name: "Time-driven work", type: "@netscript/cron", desc: "Run handlers on a schedule. Pair with a queue to fan a scheduled tick out into many parallel jobs." },
-    { name: "Stateful orchestration", type: "durable saga", desc: "When work spans steps with correlation and compensation, a queue is not enough — model it as a durable saga instead." }
+    { name: "Stateful orchestration", type: "durable saga", desc: "When work spans steps with correlation and compensation, model it as a durable saga." }
   ]
 }) }}
 
@@ -35,7 +34,7 @@ For inbound HTTP that kicks off work, use a [trigger](/durable-workflows/trigger
 message-driven, long-running orchestration with state, use a
 [durable saga](/durable-workflows/sagas/).
 
-## One API, many backends
+## Backend adapters
 
 Each package keeps one typed contract with several adapters behind it, and provider selection
 resolves from the environment. The matrix lists every backend, the capabilities it supports and how
@@ -47,14 +46,14 @@ local Deno KV with nothing to provision, and moving to Redis or RabbitMQ is an e
 not a code change.
 
 {{ comp.apiTable({
-  caption: "Adapter × capability — supported backends and how they are selected",
+  caption: "Adapter × capability: supported backends and how they are selected",
   rows: [
-    { name: "Deno KV", type: "kv · queue · cron", desc: "Default zero-config fallback. KV stores locally; the queue uses native Deno KV queue ops, routing each message by queue name so named queues on one database never consume each other's messages (listen to all of them from one process: a message whose name has no listener there is re-enqueued a few times, then dead-lettered as 'unroutable'); cron shares the same local-first philosophy via Deno.cron(). No external service required." },
-    { name: "memory", type: "kv · cron", desc: "Process-local. MemoryKvAdapter for KV (must be constructed explicitly) and the in-memory cron adapter (provider: 'memory') — deterministic for tests. The KV default for local development without Redis is Deno KV (local file), not the in-memory adapter." },
-    { name: "Redis / Garnet", type: "kv · queue", desc: "Production cache and queue backend. Selected when CACHE_PROVIDER=redis|garnet, REDIS_URI/GARNET_URI, or Aspire services__redis__*/services__garnet__* are present. Redis is the default cache Aspire provisions; Garnet is the Redis-compatible alternative via --cache-backend garnet." },
+    { name: "Deno KV", type: "kv, queue, cron", desc: "Default zero-config fallback. KV stores locally; the queue uses native Deno KV queue ops, routing each message by queue name so named queues on one database never consume each other's messages (listen to all of them from one process: a message whose name has no listener there is re-enqueued a few times, then dead-lettered as 'unroutable'); cron shares the same local-first philosophy via Deno.cron(). No external service required." },
+    { name: "memory", type: "kv, cron", desc: "Process-local. MemoryKvAdapter for KV (must be constructed explicitly) and the in-memory cron adapter (provider: 'memory'). It is deterministic for tests. The KV default for local development without Redis is Deno KV (local file), not the in-memory adapter." },
+    { name: "Redis / Garnet", type: "kv, queue", desc: "Production cache and queue backend. Selected when CACHE_PROVIDER=redis|garnet, REDIS_URI/GARNET_URI, or Aspire services__redis__*/services__garnet__* are present. Redis is the default cache Aspire provisions; Garnet is the Redis-compatible alternative via --cache-backend garnet." },
     { name: "RabbitMQ (AMQP)", type: "queue", desc: "Durable broker for high-throughput, multi-consumer queues. Chosen first by auto-detection when Aspire reports a rabbitmq service. Imported via @netscript/queue/adapters/amqp for direct access." },
-    { name: "PostgreSQL", type: "queue", desc: "Durable SQL-backed queue (FOR UPDATE SKIP LOCKED row-claim, visibility timeout, ack/nack, DLQ). EXPLICIT-PROVIDER ONLY — set provider: QueueProvider.Postgres; never auto-detected. Configure connection.postgres.{url,tableName}." },
-    { name: "KV-polling", type: "queue", desc: "KvPollingAdapter — used automatically when the Deno KV path is a remote HTTP/HTTPS endpoint (KV Connect), where native queue ops are unavailable. Tunable via connection.denoKv.{pollInterval,visibilityTimeout,maxRetries}." },
+    { name: "PostgreSQL", type: "queue", desc: "Durable SQL-backed queue (FOR UPDATE SKIP LOCKED row-claim, visibility timeout, ack/nack, DLQ). EXPLICIT-PROVIDER ONLY: set provider: QueueProvider.Postgres; never auto-detected. Configure connection.postgres.{url,tableName}." },
+    { name: "KV-polling", type: "queue", desc: "KvPollingAdapter: used automatically when the Deno KV path is a remote HTTP/HTTPS endpoint (KV Connect), where native queue ops are unavailable. Tunable via connection.denoKv.{pollInterval,visibilityTimeout,maxRetries}." },
     { name: "Deno.cron()", type: "cron", desc: "Native runtime scheduler. Used by createScheduler() whenever the runtime exposes Deno.cron(); falls back to the in-memory adapter otherwise." }
   ]
 }) }}
@@ -121,9 +120,9 @@ values are fully typed, and `KvSetOptions.expireIn` (milliseconds) sets a per-ke
 adapter. Pass a `SharedKvConfig` to override provider selection on first access.
 
 {{ comp.apiTable({
-  caption: "SharedKvConfig — first-access overrides for getKv()",
+  caption: "SharedKvConfig: first-access overrides for getKv()",
   rows: [
-    { name: "provider", type: "KvProvider?", desc: "Force a specific provider. The default 'auto' inspects the environment and chooses the best available backend." },
+    { name: "provider", type: "KvProvider?", desc: "Force a specific provider. The default 'auto' inspects the environment and selects a backend." },
     { name: "path", type: "string?", desc: "Deno KV path or URL." },
     { name: "redisUrl", type: "string?", desc: "Explicit Redis connection URL." },
     { name: "redisNamespace", type: "string?", desc: "Prefix used for Redis-backed keys." },
@@ -132,7 +131,7 @@ adapter. Pass a `SharedKvConfig` to override provider selection on first access.
 }) }}
 
 {{ comp.apiTable({
-  caption: "KvSetOptions — per-key write options",
+  caption: "KvSetOptions: per-key write options",
   rows: [
     { name: "expireIn", type: "number?", desc: "Time-to-live in milliseconds; the key is removed after the window elapses. Honoured by every adapter." }
   ]
@@ -144,24 +143,24 @@ The same module also exposes `closeKv()`, `resetKv()` (for tests), `getRawKv()` 
 
 {{ comp.tabbedCode({ tabs: [
   {
-    label: "Simple — auto-detected getKv()",
+    label: "Simple: auto-detected getKv()",
     lang: "ts",
-    code: "// main.ts\nimport { getKv } from '@netscript/kv';\n\nconst kv = await getKv(); // picks Redis/Garnet under Aspire, else local Deno KV\n\nawait kv.set(['users', 'alice'], { name: 'Alice', role: 'admin' });\n\nconst entry = await kv.get<{ name: string; role: string }>(['users', 'alice']);\nconsole.log(entry?.value.name); // \"Alice\"\n\n// Per-key TTL works on every adapter — expire a session after one hour.\nawait kv.set(['sessions', 'tok_abc'], { userId: 'u1' }, { expireIn: 3_600_000 });"
+    code: "// main.ts\nimport { getKv } from '@netscript/kv';\n\nconst kv = await getKv(); // picks Redis/Garnet under Aspire, else local Deno KV\n\nawait kv.set(['users', 'alice'], { name: 'Alice', role: 'admin' });\n\nconst entry = await kv.get<{ name: string; role: string }>(['users', 'alice']);\nconsole.log(entry?.value.name); // \"Alice\"\n\n// Per-key TTL works on every adapter: expire a session after one hour.\nawait kv.set(['sessions', 'tok_abc'], { userId: 'u1' }, { expireIn: 3_600_000 });"
   },
   {
-    label: "Reactive — watch a prefix",
+    label: "Reactive: watch a prefix",
     lang: "ts",
     code: "// watch-jobs.ts\nimport { getKv } from '@netscript/kv';\n\nconst kv = await getKv();\n\n// Stream every change under a prefix, including newly created keys.\nfor await (const event of kv.watchPrefix(['jobs', 'order-processor'])) {\n  console.log(`${event.key.join('/')} -> ${event.type}`, event.value);\n}"
   },
   {
-    label: "Atomic — compare-and-swap",
+    label: "Atomic: compare-and-swap",
     lang: "ts",
-    code: "// counter.ts\nimport { getKv } from '@netscript/kv';\n\nconst kv = await getKv();\n\nconst entry = await kv.get<number>(['counters', 'visits']);\nconst result = await kv.atomic(\n  [{ key: ['counters', 'visits'], versionstamp: entry?.versionstamp ?? null }],\n  [{ type: 'set', key: ['counters', 'visits'], value: (entry?.value ?? 0) + 1 }],\n);\n\nif (!result.ok) {\n  // A concurrent write landed since the read — retry the cycle.\n}"
+    code: "// counter.ts\nimport { getKv } from '@netscript/kv';\n\nconst kv = await getKv();\n\nconst entry = await kv.get<number>(['counters', 'visits']);\nconst result = await kv.atomic(\n  [{ key: ['counters', 'visits'], versionstamp: entry?.versionstamp ?? null }],\n  [{ type: 'set', key: ['counters', 'visits'], value: (entry?.value ?? 0) + 1 }],\n);\n\nif (!result.ok) {\n  // A concurrent write landed since the read: retry the cycle.\n}"
   },
   {
     label: "Tests / explicit backend",
     lang: "ts",
-    code: "// kv.test.ts — deterministic, process-local store for tests.\nimport { MemoryKvAdapter } from '@netscript/kv';\n\nconst kv = new MemoryKvAdapter();\nawait kv.set(['test', 'key'], 'value');\n\n// Or pin Redis explicitly via the subpath import (keeps ioredis out of other graphs).\nimport { RedisKvAdapter } from '@netscript/kv/redis';\n\nconst redisKv = new RedisKvAdapter({ url: 'redis://localhost:6379', namespace: 'myapp' });\nawait redisKv.set(['cache', 'featured'], items, { expireIn: 60_000 });"
+    code: "// kv.test.ts: deterministic, process-local store for tests.\nimport { MemoryKvAdapter } from '@netscript/kv';\n\nconst kv = new MemoryKvAdapter();\nawait kv.set(['test', 'key'], 'value');\n\n// Or pin Redis explicitly via the subpath import (keeps ioredis out of other graphs).\nimport { RedisKvAdapter } from '@netscript/kv/redis';\n\nconst redisKv = new RedisKvAdapter({ url: 'redis://localhost:6379', namespace: 'myapp' });\nawait redisKv.set(['cache', 'featured'], items, { expireIn: 60_000 });"
   }
 ] }) }}
 
@@ -174,12 +173,12 @@ call `listen(handler, options?)`, and `stop()` drains and releases the connectio
 `QueueProvider` enum names the four backends: `DenoKv`, `Redis`, `RabbitMQ` and `Postgres`.
 
 {{ comp.apiTable({
-  caption: "QueueOptions — passed to createQueue / createTypedQueue / createParallelQueue",
+  caption: "QueueOptions: passed to createQueue / createTypedQueue / createParallelQueue",
   rows: [
     { name: "provider", type: "QueueProvider?", desc: "Pin a backend. Omit to auto-discover (RabbitMQ → Redis → Deno KV). Set QueueProvider.Postgres to opt into the explicit-only Postgres adapter." },
     { name: "autoDiscover", type: "boolean? = true", desc: "Enable Aspire-environment discovery. Priority: RabbitMQ > Redis > Deno KV." },
-    { name: "retryAttempts", type: "number? = 3", desc: "Max retries for failed messages — only applies when the backend has no native retry." },
-    { name: "retryDelay", type: "number? = 1000", desc: "Delay between retry attempts in milliseconds — only when the backend has no native retry." },
+    { name: "retryAttempts", type: "number? = 3", desc: "Max retries for failed messages: only applies when the backend has no native retry." },
+    { name: "retryDelay", type: "number? = 1000", desc: "Delay between retry attempts in milliseconds: only when the backend has no native retry." },
     { name: "connection", type: "QueueConnectionOptions?", desc: "Provider-specific connection: connection.{denoKv,redis,rabbitmq,postgres}. KV Connect tuning lives under connection.denoKv (pollInterval, visibilityTimeout, maxRetries)." },
     { name: "deadLetterStore", type: "DeadLetterStorePort?", desc: "Custom terminal-failure store. When omitted, adapters use their provider-specific durable default." },
     { name: "disableAutoTracing", type: "boolean? = false", desc: "Skip the automatic TracedQueue wrapper when you prefer to wire spans by hand." }
@@ -193,29 +192,29 @@ same options plus a `concurrency` count.
 
 {{ comp.tabbedCode({ tabs: [
   {
-    label: "Enqueue — producer",
+    label: "Enqueue: producer",
     lang: "ts",
     code: "// enqueue-email.ts\nimport { createQueue } from '@netscript/queue';\n\n// Auto-detects: RabbitMQ (AMQP) under Aspire, else Redis, else Deno KV.\nconst emails = createQueue<{ to: string; body: string }>('emails');\n\nawait emails.enqueue({\n  to: 'user@example.com',\n  body: 'Welcome to NetScript.',\n});\n\n// Delay availability (e.g. a 5-minute reminder) via EnqueueOptions.\nawait emails.enqueue({ to: 'user@example.com', body: 'Still there?' }, { delay: 5 * 60 * 1000 });"
   },
   {
-    label: "Consume — listener",
+    label: "Consume: listener",
     lang: "ts",
     code: "// consume-email.ts\nimport { createQueue } from '@netscript/queue';\n\nconst emails = createQueue<{ to: string; body: string }>('emails');\n\n// The handler receives the message and a MessageContext (messageId, deliveryCount, ack/nack).\nawait emails.listen(async (message, context) => {\n  await sendEmail(message.to, message.body);\n  // Some backends ack/retry natively (queue.nativeRetrial === true).\n});\n\n// On shutdown, drain in-flight work and release the backend connection.\nawait emails.stop();"
   },
   {
-    label: "Parallel — bounded concurrency",
+    label: "Parallel: bounded concurrency",
     lang: "ts",
     code: "// parallel-jobs.ts\nimport { createParallelQueue } from '@netscript/queue';\n\n// Process up to 4 I/O-bound messages concurrently on a single listener.\nconst jobs = createParallelQueue<{ orderId: string }>('order-jobs', { concurrency: 4 });\n\nawait jobs.listen(async (message) => {\n  await fulfilOrder(message.orderId); // these run in parallel, up to 4 at a time\n});\n\n// concurrency <= 1 behaves exactly like createQueue. For CPU-bound work prefer Web Workers."
   },
   {
-    label: "Typed — runtime validation",
+    label: "Typed: runtime validation",
     lang: "ts",
     code: "// typed-notifications.ts\nimport { z } from 'zod';\nimport { createTypedQueue } from '@netscript/queue';\n\nconst NotificationSchema = z.object({\n  type: z.enum(['email', 'sms']),\n  to: z.string(),\n  body: z.string(),\n});\n\n// Invalid payloads route to a dead-letter queue instead of being discarded.\nconst notifications = createTypedQueue('notifications', NotificationSchema, {\n  onValidationError: 'dlq',\n});"
   },
   {
-    label: "PostgreSQL — durable, explicit",
+    label: "PostgreSQL: durable, explicit",
     lang: "ts",
-    code: "// pg-queue.ts\nimport { createQueue, QueueProvider } from '@netscript/queue';\n\n// PostgreSQL is never auto-detected — opt in explicitly.\nconst jobs = createQueue<{ orderId: string }>('order-jobs', {\n  provider: QueueProvider.Postgres,        // or provider: 'postgres'\n  connection: {\n    postgres: {\n      // url is optional — falls back to the Aspire-provisioned Postgres URI.\n      url: 'postgres://app:secret@localhost:5432/app',\n      tableName: 'message_queue',           // default table name\n    },\n  },\n});\n\nawait jobs.enqueue({ orderId: 'ord_123' });"
+    code: "// pg-queue.ts\nimport { createQueue, QueueProvider } from '@netscript/queue';\n\n// PostgreSQL is never auto-detected: opt in explicitly.\nconst jobs = createQueue<{ orderId: string }>('order-jobs', {\n  provider: QueueProvider.Postgres,        // or provider: 'postgres'\n  connection: {\n    postgres: {\n      // url is optional: falls back to the Aspire-provisioned Postgres URI.\n      url: 'postgres://app:secret@localhost:5432/app',\n      tableName: 'message_queue',           // default table name\n    },\n  },\n});\n\nawait jobs.enqueue({ orderId: 'ord_123' });"
   },
   {
     label: "Pin another provider",
@@ -246,15 +245,15 @@ at most `maxRetries + 1` times. The default is zero retries. Without `backoff`, 
 immediately.
 
 {{ comp.apiTable({
-  caption: "CreateSchedulerOptions — passed to createScheduler / getScheduler",
+  caption: "CreateSchedulerOptions: passed to createScheduler / getScheduler",
   rows: [
-    { name: "provider", type: "CronProvider?", desc: "Pin a provider. Omit to auto-detect by runtime — Deno.cron() when available, else the in-memory adapter." },
+    { name: "provider", type: "CronProvider?", desc: "Pin a provider. Omit to auto-detect by runtime: Deno.cron() when available, else the in-memory adapter." },
     { name: "tickInterval", type: "number? = 60000", desc: "Poll interval in milliseconds for the memory adapter; only used when provider is 'memory'." }
   ]
 }) }}
 
 {{ comp.apiTable({
-  caption: "ScheduleOptions — per-job scheduling options",
+  caption: "ScheduleOptions: per-job scheduling options",
   rows: [
     { name: "timezone", type: "string? = 'UTC'", desc: "IANA timezone the cron expression is evaluated against, e.g. 'America/New_York'." },
     { name: "runOnInit", type: "boolean?", desc: "Run the handler once immediately on registration, in addition to the schedule." },
@@ -277,9 +276,9 @@ the terminal zero-based handler attempt; intermediate failures emit no terminal 
 
 {{ comp.tabbedCode({ tabs: [
   {
-    label: "Simple — preset schedule",
+    label: "Simple: preset schedule",
     lang: "ts",
-    code: "// daily-report.ts\nimport { createScheduler, CronPresets } from '@netscript/cron';\n\nconst scheduler = createScheduler(); // native Deno.cron() when available\n\nconst report = async () => {\n  await generateDailyReport();\n};\n\nawait scheduler.schedule('daily-report', CronPresets.WEEKDAYS_9AM, report, {\n  timezone: 'America/New_York',\n});\n\n// Fire once on demand — useful for verifying wiring.\nawait scheduler.trigger('daily-report');\nawait scheduler.stop();"
+    code: "// daily-report.ts\nimport { createScheduler, CronPresets } from '@netscript/cron';\n\nconst scheduler = createScheduler(); // native Deno.cron() when available\n\nconst report = async () => {\n  await generateDailyReport();\n};\n\nawait scheduler.schedule('daily-report', CronPresets.WEEKDAYS_9AM, report, {\n  timezone: 'America/New_York',\n});\n\n// Fire once on demand: useful for verifying wiring.\nawait scheduler.trigger('daily-report');\nawait scheduler.stop();"
   },
   {
     label: "Raw expression + context",
@@ -298,7 +297,7 @@ the terminal zero-based handler attempt; intermediate failures emit no terminal 
   }
 ] }) }}
 
-## How they compose
+## KV, queue and cron composition
 
 A common pattern uses all three: a **cron** job wakes on a schedule and **enqueues** a batch of work,
 **queue** consumers process each message in parallel, and a **KV** store holds the cursor, dedupe keys
@@ -326,7 +325,7 @@ Use these primitives in code with the
 
 - [Choose a queue provider](/data-persistence/how-to/choose-a-queue-provider/): auto-discovery,
   explicit providers and the PostgreSQL backend.
-- {{ comp.xref({ key: "ref:kv" }) }} · {{ comp.xref({ key: "ref:queue" }) }} ·
-  {{ comp.xref({ key: "ref:cron" }) }}: the full API references.
+- Full API references: {{ comp.xref({ key: "ref:kv" }) }}, {{ comp.xref({ key: "ref:queue" }) }}
+  and {{ comp.xref({ key: "ref:cron" }) }}.
 - [Telemetry & logging](/observability/telemetry/): how queue and scheduler spans reach the Aspire
   dashboard.

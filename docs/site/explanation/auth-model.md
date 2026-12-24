@@ -7,35 +7,28 @@ order: 4
 
 # Auth model
 
-This page explains what NetScript authentication is, why it is a **pure-backend seam** rather than
-a built-in identity provider, and how one typed port lets you swap GitHub OAuth for WorkOS or
-better-auth without changing application code. For the headline API and endpoints, see the
-[auth capability](/identity-access/auth/). To set it up, follow
-[Add authentication](/identity-access/how-to/add-authentication/). For exact exported symbols, see
-[`reference/service/`](/reference/service/) and the auth adapter references it links to.
+`@netscript/plugin-auth-core` defines authentication through `AuthBackendPort`, a typed backend
+boundary with adapters for kv-oauth, WorkOS and better-auth. Identity providers stay outside that
+boundary, and application code depends on the port rather than a provider-specific API.
+
+See the [auth capability](/identity-access/auth/) for endpoints,
+[Add authentication](/identity-access/how-to/add-authentication/) for setup, and
+[`reference/service/`](/reference/service/) plus its auth adapter references for exported symbols.
 
 {{ comp callout { type: "note", title: "Audit telemetry" } }}
-An opt-in, redacted audit surface ships through <code>createAuthTelemetry</code>; it is enabled when
-a <code>subjectHashSalt</code> is configured. This page covers the authentication seam. See
-<a href="{{ "explain:observability" |> xref }}">Observability</a> for the audit surface and its salt
+An opt-in, redacted audit surface ships through <code>createAuthTelemetry</code> and is enabled when
+a <code>subjectHashSalt</code> is configured. See
+<a href="{{ "explain:observability" |> xref }}">Observability</a> for the audit surface and salt
 requirement.
 {{ /comp }}
 
-## The seam, not the provider
+## Provider-independent authentication
 
-Most backend frameworks pick one of two extremes. Some bundle a session store, a password table,
-and a set of OAuth strategies, and your app lives inside those choices. Others provide nothing, and
-you rebuild cookies, token verification, and provider redirects in every project. Both leave you
-paying the _integration tax_ NetScript exists to remove: the first couples your app to one identity
-vendor, and the second makes you the integrator.
-
-NetScript treats authentication the way it treats [contracts](/explanation/contracts/) and
-[plugins](/explanation/plugin-system/): the cross-cutting concern belongs to a **typed boundary the
-framework owns**, and the concrete provider is an adapter that plugs into it. The framework defines
-_the shape of an authenticator_, a port, and ships several **pure backends** that satisfy it. Your
-application depends on the port, never on GitHub, WorkOS, or better-auth directly.
-
-As a result, **you swap the provider by changing one environment variable, not your code.**
+NetScript defines authentication at a typed boundary owned by the framework, as it does for
+[contracts](/explanation/contracts/) and [plugins](/explanation/plugin-system/). Each concrete
+provider is an adapter that implements this boundary. Application code depends on the port rather
+than GitHub, WorkOS or better-auth directly. Selecting another registered backend changes
+`NETSCRIPT_AUTH_BACKEND` or `auth.backend` without requiring application-code changes.
 
 ## `AuthBackendPort` and its sub-ports
 
@@ -44,32 +37,29 @@ The core package [`@netscript/plugin-auth-core`](/identity-access/auth/) defines
 single-responsibility **sub-ports**, so a backend implements exactly the concerns it owns.
 
 {{ comp.apiTable({
-caption: "AuthBackendPort — the seam every backend satisfies (from `@netscript/plugin-auth-core/ports`)",
+caption: "AuthBackendPort (from `@netscript/plugin-auth-core/ports`)",
 rows: [
-{ name: "name", type: "string", desc: "The backend's stable identifier — `kv-oauth`, `workos`, or `better-auth`. Used by the registry to resolve the one active backend." },
+{ name: "name", type: "string", desc: "The backend's stable identifier: `kv-oauth`, `workos` or `better-auth`. The registry uses it to resolve the active backend." },
 { name: "providers", type: "AuthProviderRegistryPort", desc: "The set of identity providers this backend understands (GitHub, Google, Okta, …). Resolves a named provider to its OAuth/OIDC configuration." },
-{ name: "sessions", type: "AuthSessionStorePort", desc: "Create, read, refresh, and revoke sessions. The mutation surface — and the one non-interactive backends decline." },
-{ name: "crypto", type: "AuthSessionCryptoPort", desc: "Signs and verifies the opaque session token. The default is a WebCrypto HMAC-SHA256 token (`createHmacSessionTokenCrypto`) — an opaque string, not a JWT you parse." },
+{ name: "sessions", type: "AuthSessionStorePort", desc: "Creates, reads, refreshes and revokes sessions. Non-interactive backends decline the mutation surface." },
+{ name: "crypto", type: "AuthSessionCryptoPort", desc: "Signs and verifies the opaque session token. The default is a WebCrypto HMAC-SHA256 token (`createHmacSessionTokenCrypto`), an opaque string rather than a parsed JWT." },
 { name: "principalMapper", type: "AuthPrincipalMapperPort", desc: "Maps a backend-specific identity into the framework's neutral `Principal` shape, so the rest of the app never sees vendor types." },
-{ name: "interactive?", type: "InteractiveFlowPort (optional)", desc: "The redirect-based sign-in flow: `signIn`, `handleCallback`, `getSessionId`, `signOut`. OPTIONAL — only a backend that drives its own OAuth redirect implements it." },
+{ name: "interactive?", type: "InteractiveFlowPort (optional)", desc: "The redirect-based sign-in flow: `signIn`, `handleCallback`, `getSessionId`, `signOut`. Optional; only a backend that drives its own OAuth redirect implements it." },
 { name: "authenticate(request)", type: "(AuthnRequest) => AuthnResult", desc: "The non-interactive verify step inherited from `AuthenticatorPort`: given a request (cookie/header), return a `Principal` or a typed failure." }
 ]
 }) }}
 
-Two properties make this a _seam_ rather than a base class. First, every member is a port, so a
-backend is **composition, not inheritance**: it assembles four required sub-ports and one optional
-one instead of inheriting a session store, a crypto scheme, and a flow it might not have. WorkOS
-brings its AuthKit sealed cookie and skips `interactive`; kv-oauth brings a KV-backed session store
-and a real OAuth redirect. Second, the optional `interactive` member is the source of the capability
-matrix below: a backend that owns its redirect flow provides it, and a backend that delegates
-sign-in to a hosted page leaves it out.
+Every member is a port, so a backend assembles four required sub-ports and one optional sub-port
+rather than inheriting a session store, crypto scheme or flow. WorkOS uses its AuthKit sealed cookie
+and omits `interactive`; kv-oauth provides a KV-backed session store and OAuth redirect. The optional
+`interactive` member determines the capability matrix below: backends that own their redirect flow
+provide it, while backends that delegate sign-in to a hosted page omit it.
 
 ## `Principal` and `AuthnResult`
 
-A backend turns _its_ notion of an authenticated user into _NetScript's_. That neutral currency
-lives one layer down, in [`@netscript/service`](/reference/service/) under the `/auth` subpath. It
-is the authentication contract the rest of the framework already uses for API keys, bearer tokens,
-and trusted headers, and auth backends produce the same `Principal` shape.
+[`@netscript/service`](/reference/service/) defines the neutral `Principal` and `AuthnResult` shapes
+under `/auth`. The same authentication contract covers API keys, bearer tokens, trusted headers and
+auth backends, so downstream code receives one `Principal` shape.
 
 {{ comp.tabbedCode({ tabs: [
 {
@@ -84,20 +74,19 @@ code: "// Every OAuth/OIDC backend stamps its principals with scheme: \"custom\"
 }
 ] }) }}
 
-The `principalMapper` sub-port is the _only_ place a backend's vendor identity touches NetScript
-types. Everything downstream (your service handlers, contract middleware, and authorization checks)
-sees a `Principal` with `scheme: "custom"` and never imports a WorkOS or kv-oauth type. Change the
-backend, and the `Principal` your code reads keeps its shape.
+The `principalMapper` sub-port is the only place where a backend's vendor identity touches NetScript
+types. Service handlers, contract middleware and authorization checks receive a `Principal` with
+`scheme: "custom"` and do not import WorkOS or kv-oauth types. Changing the backend preserves the
+`Principal` shape.
 
-## Three backends
+## Auth backends
 
-The framework ships three pure backends. They satisfy the **same** `AuthBackendPort` but fill the
-**optional** `interactive` slot differently, which gives three capability profiles. Only
-**kv-oauth** is a full interactive backend; WorkOS and better-auth are **non-interactive by
-design**.
+The framework ships kv-oauth, WorkOS and better-auth backends. Each implements `AuthBackendPort` and
+fills the optional `interactive` slot differently. Only kv-oauth provides the full interactive flow;
+WorkOS and better-auth are non-interactive.
 
 {{ comp.apiTable({
-caption: "The three backends and where they diverge",
+caption: "Auth backends and their capabilities",
 rows: [
 { name: "@netscript/auth-kv-oauth", type: "interactive", desc: "Drives its own OAuth/OIDC redirect flow. Full `interactive` port (`signIn`/`handleCallback`/`signOut`), KV-backed sessions with real create/refresh/revoke, refresh-on-read, default cookie `__Host-ns_session`. The default backend. Provider presets: github, google, gitlab, discord, slack, spotify, facebook, twitter, plus tenant-based auth0, okta, awsCognito, azureAd, logto, clerk." },
 { name: "@netscript/auth-workos", type: "non-interactive", desc: "Delegates sign-in to WorkOS AuthKit's hosted flow; verifies a sealed cookie under `NETSCRIPT_AUTH_COOKIE_NAME` (direct plugin default `__Host-ns_session`, CLI WorkOS preset `wos-session`). NO `interactive` port. Subject-wide revocation uses a durable KV fence and service-owned WorkOS cleanup worker; session creation, explicit refresh, and revocation by opaque id remain unsupported." },
@@ -105,18 +94,18 @@ rows: [
 ]
 }) }}
 
-The split is deliberate. A hosted provider such as WorkOS owns the sign-in page and session
-issuance; NetScript verifies those credentials.
+A hosted provider such as WorkOS owns the sign-in page and session issuance; NetScript verifies
+those credentials.
 
-{{ comp callout { type: "important", title: "Non-interactive backends verify; they do not sign in" } }}
+{{ comp callout { type: "important", title: "Non-interactive backend verification" } }}
 With WorkOS or better-auth, the runtime verifies existing sessions through the <code>session</code>,
-<code>me</code>, and <code>signout</code> endpoints, but it does not drive sign-in redirects or
-create sessions. Subject-wide signout works: WorkOS uses a durable local fence and background
-upstream revocation, and better-auth delegates revocation to its upstream API. Calling
-<code>/api/v1/auth/signin</code> or <code>/api/v1/auth/callback</code> returns a typed
-<code>AUTH_PROVIDER_ERROR</code> (HTTP 502), and unsupported creation or explicit refresh operations
-throw <code>AuthBackendOperationUnsupportedError</code>. For redirect-based sign-in, use the
-<code>kv-oauth</code> backend, or sign in client-side with your provider's SDK before verification.
+<code>me</code> and <code>signout</code> endpoints. It does not drive sign-in redirects or create
+sessions. Subject-wide signout works through a durable local fence and background upstream
+revocation for WorkOS, and through the upstream API for better-auth. Calls to
+<code>/api/v1/auth/signin</code> or <code>/api/v1/auth/callback</code> return a typed
+<code>AUTH_PROVIDER_ERROR</code> (HTTP 502); unsupported creation or explicit refresh operations
+throw <code>AuthBackendOperationUnsupportedError</code>. For redirect-based sign-in, use
+<code>kv-oauth</code> or sign in client-side with your provider's SDK before verification.
 
 <!-- caveat: arch-debt:seamless-auth-roadmap -->
 
@@ -124,26 +113,24 @@ throw <code>AuthBackendOperationUnsupportedError</code>. For redirect-based sign
 
 ## Typed capability errors
 
-When a backend cannot do something its sub-port exposes, it does not return `undefined`, log a
-warning, or do nothing. It throws a **typed** `AuthBackendOperationUnsupportedError(name, op,
-reason)` that names the backend, the operation, and the reason. The rest of the framework follows
-the same fail-loud rule for backend capability failures: an unsupported capability is a _visible,
-typed boundary_, not a quiet surprise in production.
+A backend that cannot perform an operation exposed by its sub-port throws
+`AuthBackendOperationUnsupportedError(name, op, reason)`. The error names the backend, operation and
+reason instead of returning `undefined`, logging a warning or doing nothing. Other backend capability
+failures in the framework follow the same typed boundary.
 
 {{ comp.codeBlock({ lang: "ts", code: "// A non-interactive backend declining a session mutation. The error names\n// the backend, the operation, and the reason — you find out at the call site,\n// not three hops later from a malformed cookie.\n\nconst revoke = async (sessionId: string): Promise<void> => {\n throw new AuthBackendOperationUnsupportedError(\n \"workos\", // backend name\n \"sessions.revoke\", // the operation\n \"WorkOS AuthKit owns session lifecycle; revoke via the WorkOS dashboard or API.\",\n );\n};\n\n// At the service edge, the interactive endpoints translate the same boundary\n// into a typed HTTP error rather than a stack trace:\n// POST /api/v1/auth/signin -> AUTH_PROVIDER_ERROR (502)\n// POST /api/v1/auth/callback -> AUTH_PROVIDER_ERROR (502)" }) }}
 
-Because the boundary is typed, you can _program against it_. A handler that supports both
-interactive and hosted backends can branch on whether `backend.interactive` is present instead of
-catching errors afterwards. The optional port and the typed error express the same fact: this
-backend does not own sign-in.
+A handler that supports interactive and hosted backends can branch on `backend.interactive` instead
+of catching errors afterward. The optional port and typed error both express that the backend does
+not own sign-in.
 
-## One active backend
+## Active backend selection
 
-The plugin [`@netscript/plugin-auth`](/identity-access/auth/) composes **exactly one** active backend.
-It reads `NETSCRIPT_AUTH_BACKEND` (or `auth.backend` in appsettings) and resolves it through a
-registry. Valid values are `kv-oauth`, `workos`, and `better-auth`, and the **default is
-`kv-oauth`**. The plugin serves the `auth-api` oRPC service on its assigned port, with six endpoints
-under `/api/v1/auth/`: `signin`, `callback`, `signout`, `sessions/revoke`, `session`, and `me`.
+The plugin [`@netscript/plugin-auth`](/identity-access/auth/) composes one active backend. It reads
+`NETSCRIPT_AUTH_BACKEND` (or `auth.backend` in appsettings) and resolves it through a registry. Valid
+values are `kv-oauth`, `workos` and `better-auth`; the default is `kv-oauth`. The plugin serves the
+`auth-api` oRPC service on its assigned port, with six endpoints under `/api/v1/auth/`: `signin`,
+`callback`, `signout`, `sessions/revoke`, `session` and `me`.
 
 ```text
                   NETSCRIPT_AUTH_BACKEND  (default: kv-oauth)
@@ -167,11 +154,11 @@ KV sessions              hosted AuthKit           Drizzle-backed (ns_auth)
                Principal (scheme: "custom")  →  your app
 ```
 
-**Single-active-backend is a deliberate v1 boundary.** Exactly one authenticator answers at a time,
-which keeps the identity model coherent: one `Principal` source, one session authority, and one
-place to reason about who is signed in. Multi-backend identity synchronization, such as
-cross-provider logout, account linking, or conflicting session lifetimes, needs a state
-orchestrator outside NetScript's core validation layer.
+The single-active-backend boundary is deliberate in v1. One authenticator answers at a time, giving
+the application one `Principal` source, one session authority and one sign-in state to reason about.
+Multi-backend identity synchronization, including cross-provider logout, account linking and
+conflicting session lifetimes, requires a state orchestrator outside NetScript's core validation
+layer.
 
 {{ comp.apiTable({
 caption: "Outside the single-active-backend boundary",

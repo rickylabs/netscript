@@ -8,12 +8,10 @@ next: { label: "Build", href: "/how-to/" }
 
 # Run the team workspace under Aspire
 
-In this chapter you run the whole team workspace as one system. A single `aspire start` brings up
-Postgres, the Redis cache, your `workspace` service, the `auth-api` service at its allocated endpoint, the Workers
-API and every background processor, wired together and visible in one dashboard. `netscript init`
-generated the AppHost in chapter 1, and each plugin you installed since (`auth`, then `workers`)
-added its own service and processor to the resource graph, so there is no orchestration wiring to
-maintain by hand.
+Run the team workspace as one system under one `aspire start`: Postgres, Redis cache, `workspace`,
+`auth-api` at its allocated endpoint, Workers API and every background processor, wired together and
+visible in one dashboard. `netscript init` generated the AppHost in chapter 1; `auth`, then `workers`,
+added its service and processor to the resource graph, without hand-written orchestration.
 
 {{ comp.learningPath({ steps: [
   { label: "1 · Scaffold", href: "/tutorials/workspace/01-scaffold/" },
@@ -53,7 +51,7 @@ ls aspire/apphost.mts aspire/aspire.config.json
 deno task check
 ```
 
-## Step 1 — Restore the AppHost SDK (once)
+## Step 1: Restore the AppHost SDK (once)
 
 The AppHost runs natively on Deno through `aspire/deno.json`. Restore the Aspire 17 TypeScript SDK
 modules once per machine, and again after an SDK bump:
@@ -63,7 +61,7 @@ cd aspire
 aspire restore
 ```
 
-## Step 2 — Start the whole graph
+## Step 2: Start the whole graph
 
 `aspire start` turns `appsettings.json` and your plugin contributions into a resource graph and boots
 all of it: infrastructure first, then services, plugin APIs and background processors, with
@@ -98,7 +96,7 @@ view. The auth and worker APIs need no conventional host port. The generated app
 browser callback; use the app origin configured with your identity provider.
 {{ /comp }}
 
-## Step 3 — Use the dashboard
+## Step 3: Use the dashboard
 
 Open the URL Aspire prints (the generated local profile allows anonymous access):
 
@@ -128,7 +126,7 @@ Use `list_api_services` → `list_service_operations` → `get_operation_schema`
 without `workspace:read` returns 403; a member with that scope receives the members list.
 
 - [ ] `aspire restore` and `aspire start` succeed from inside `aspire/`.
-- [ ] The dashboard at the URL Aspire prints lists `main`, `workspace` (db), `redis`, `workspace` (service), `auth-api`, and `workers-api` — all green.
+- [ ] The dashboard at the URL Aspire prints lists `main`, `workspace` (db), `redis`, `workspace` (service), `auth-api`, and `workers-api`: all green.
 - [ ] Aspire reports the auth service ready at its allocated endpoint.
 - [ ] The workspace app handler returns 401 without a session, and an authorized typed members call returns data.
 - [ ] `ns-workers show-job provision-member --json` confirms the registered job, and executions show its result.
@@ -148,10 +146,10 @@ resource. Read the current run's allocated endpoints from Aspire, then retry.</l
 
 ## What you built
 
-The complete authenticated team-workspace backend, running locally as one orchestrated system:
-Postgres, an isolated workspace database, Redis, the guarded `workspace` service, the `auth-api`
-service at its allocated endpoint, and the Workers API with its processor, all in one Aspire resource graph. Across
-the track you added a pluggable auth backend, a session, team data in its own datasource, off-path
+The complete authenticated team-workspace backend runs locally as one orchestrated system: Postgres,
+an isolated workspace database, Redis, the guarded `workspace` service, the `auth-api` service at
+its allocated endpoint, and the Workers API with its processor, all in one Aspire resource graph.
+The track adds a pluggable auth backend, a session, team data in its own datasource, off-path
 provisioning and a route-authz seam that fails closed. The app is single-tenant by design, with org
 scoping as an app-level extension.
 

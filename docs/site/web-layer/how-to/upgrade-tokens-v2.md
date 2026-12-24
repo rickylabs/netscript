@@ -25,5 +25,7 @@ every earlier `--ns-*` property remains. To adopt the new attributes:
 4. Run `netscript ui:update` to merge registry copies. It lists files you edited for a manual merge.
 5. Switch presets with `netscript ui:apply --preset studio-utility`.
 
-Component copies from 0.0.8 also need `netscript ui:migrate variants`. Preview it with `--dry-run`.
+<!-- copy-ok: version identifies the source release for the component-copy migration -->
+Component copies from the 0.0.8 release also need `netscript ui:migrate variants`. Preview it with
+`--dry-run`.
 

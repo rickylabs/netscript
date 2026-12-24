@@ -8,10 +8,9 @@ next: { label: "3 · Polyglot transform", href: "/tutorials/erp-sync/03-polyglot
 
 # A CSV file-watch import job
 
-This chapter builds the ingest core of the pipeline: a **file-watch trigger** that fires when the
-SAP export drops a CSV into the hand-off folder, and a durable **background job** that parses it.
-A file the watcher misses is a day of catalog changes Dynamics never sees, and a file parsed twice
-is a day counted twice; both failures start here.
+Build the ingest core of the pipeline: a file-watch trigger that fires when the SAP export drops a CSV
+into the hand-off folder, and a durable background job that parses it. A file the watcher misses is a
+day of catalog changes Dynamics never sees; a file parsed twice is a day counted twice.
 
 {{ comp.learningPath({ steps: [
   { label: "1 · Scaffold", href: "/tutorials/erp-sync/01-scaffold/" },
@@ -61,7 +60,7 @@ chapter 1; you don't need to start over.
    To skip the install, run the full form instead: each `ns-<plugin> <verb …>` is exactly
    `deno x -A jsr:@netscript/plugin-<plugin>{{ releaseSpecifier }}/cli <verb …>`.
 
-## Step 1 — Create the watched folder
+## Step 1: Create the watched folder
 
 The trigger watches a directory. Create it, and with it the staging path suppliers write to, so
 the watcher has something to attach to:
@@ -74,7 +73,7 @@ This is a local folder in your workspace. In production it would be the mounted 
 nightly export writes into. The trigger does not care where the bytes come from, only that a
 matching file appears.
 
-## Step 2 — Scaffold the import job
+## Step 2: Scaffold the import job
 
 A NetScript job is a function wrapped by `defineJobHandler`, given a stable `id` and exported as
 the module default. The handler receives a `ctx` carrying the payload, does the work and returns a
@@ -128,7 +127,7 @@ predictable string rather than its filename.
 This handler reads, parses and reports, then stops. In a fuller ERP sync the next step (validate, upsert into a service, publish a saga message) would be its own job or a saga, so each unit stays small and independently retryable. The <code>--samples</code> jobs under <code>plugins/workers/jobs/</code> show that fuller chain; for this track one job is enough to prove the pipeline.
 {{ /comp }}
 
-## Step 3 — Scaffold the file-watch trigger
+## Step 3: Scaffold the file-watch trigger
 
 Scaffold the watcher with the triggers CLI. The `add-file-watch` verb is written with a space, as
 `add file-watch`:
@@ -141,7 +140,7 @@ ns-triggers add file-watch product-import-trigger \
 
 The command writes `triggers/product-import-trigger.ts` and refreshes the trigger registry.
 
-## Step 4 — Enqueue the job from the trigger
+## Step 4: Enqueue the job from the trigger
 
 The file-watch command scaffolds a neutral handler. Open
 {{ comp.filePathChip({ path: "triggers/product-import-trigger.ts" }) }} and replace the generated
@@ -196,7 +195,7 @@ The `spec` defines the watcher's whole behavior:
 A supplier copying a large file creates it on disk before it is fully written. Without a stability check, the watcher fires on the first byte and your job reads a truncated CSV. <code>checkIntervalMs: 1000, stableChecks: 2</code> waits for the size to hold steady for two one-second polls before enqueuing. Set it generously for large files on slow shares.
 {{ /comp }}
 
-## Step 5 — Register the job
+## Step 5: Register the job
 
 The trigger addresses the job by `id`, so the workers runtime needs a generated registry that maps
 each `id` to its handler. Generate the plugin registries:
@@ -268,8 +267,8 @@ With Aspire up, drop a matching CSV into the watched folder and watch the pipeli
 
 ## What you built
 
-A file-watch trigger (`defineFileWatch`) that fires on every `products_*.csv` the SAP export drops
-into the hand-off folder, and a durable background job (`defineJobHandler`) that parses it, wired
-together by `enqueueJob` and made addressable with `netscript generate plugins`. The imported rows
-are still in the legacy shape, with column names Dynamics does not use and prices in cents. Next,
-you build and run the transform stage that fixes them.
+A file-watch trigger (`defineFileWatch`) fires on every `products_*.csv` the SAP export drops into
+the hand-off folder, and a durable background job (`defineJobHandler`) parses it, wired together by
+`enqueueJob` and made addressable with `netscript generate plugins`. The imported rows remain in the
+legacy shape, with column names Dynamics does not use and prices in cents. The next step builds and
+runs the transform stage that fixes the legacy rows.

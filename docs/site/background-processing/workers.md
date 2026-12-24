@@ -7,16 +7,14 @@ order: 1
 
 # Background jobs
 
-This page shows how to write a background job, enqueue it, observe it and run it safely in
-production.
-
 A **background job** is a TypeScript handler that runs in the background worker process, separate
-from your request-serving services. You write one `defineJobHandler(...)` module and give it an
-`id`. The worker runtime handles registration, dispatch, retry, execution tracking, scheduling,
-tracing and an HTTP API to enqueue and inspect runs. Use a job for work that happens after a
-request returns, such as charging a payment, sending a welcome email or processing an upload.
+from request-serving services. Define one `defineJobHandler(...)` module with an `id`.
 
-{{ comp.diagram({ src: "/assets/diagrams/queue-worker-scheduler.svg", alt: "An enqueue call (from a trigger, an HTTP POST to the workers API, or the scheduler) places a job on the durable queue; the worker runtime pulls it and runs the handler in-process with cooperative async concurrency — then writes a JobResult to the KV-backed execution store, which streams updates back over SSE.", caption: "Enqueue → durable queue → in-process job runner → result store. The scheduler fires cron-defined jobs onto the same queue; graceful shutdown drains in-flight runs before the runner stops." }) }}
+The worker runtime handles registration, dispatch, retry, execution tracking, scheduling, tracing
+and the HTTP API for enqueueing and inspecting runs. Use jobs for work after a request returns, such
+as charging a payment, sending a welcome email or processing an upload.
+
+{{ comp.diagram({ src: "/assets/diagrams/queue-worker-scheduler.svg", alt: "An enqueue call (from a trigger, an HTTP POST to the workers API, or the scheduler) places a job on the durable queue; the worker runtime pulls it and runs the handler in-process with cooperative async concurrency, then writes a JobResult to the KV-backed execution store, which streams updates back over SSE.", caption: "Enqueue → durable queue → in-process job runner → result store. The scheduler fires cron-defined jobs onto the same queue; graceful shutdown drains in-flight runs before the runner stops." }) }}
 
 ## When to use a job
 
@@ -31,16 +29,16 @@ request returns, such as charging a payment, sending a welcome email or processi
 
 ## Payloads and side effects
 
-Two rules keep a job correct. Both come from a production incident-diagnosis assistant, where a job
-runs a vision model over a pasted alert-email screenshot and extracts structured fields.
+A production incident-diagnosis assistant illustrates two payload and write-boundary rules. Its job runs a
+vision model over a pasted alert-email screenshot and extracts structured fields.
 
-- **Carry references, not blobs.** The payload travels through the queue. The first version
-  enqueued the raw image and hit Deno KV's 64&nbsp;KB enqueue limit. Enqueue a small reference, then
-  fetch the bytes inside the handler through a typed service client.
-- **Respect the owning service's write boundary.** A handler receives a `ctx` and returns a
-  `JobResult`; its context does not supply a database connection. Write business records through
-  the owning service's typed client so that service stays the single writer. A worker can also
-  publish typed stream updates directly: see [worker stream writes](/durable-workflows/streams/#writes-from-a-worker-job).
+- **Carry references.** The payload travels through the queue. The first version enqueued the raw
+  image and hit Deno KV's 64&nbsp;KB enqueue limit. Enqueue a small reference and fetch the bytes
+  inside the handler through a typed service client.
+- **Write through the owning service.** A handler receives a `ctx` and returns a `JobResult`; its
+  context does not supply a database connection. Write business records through the owning service's
+  typed client so that service stays the single writer. A worker can also publish typed stream
+  updates directly: see [worker stream writes](/durable-workflows/streams/#writes-from-a-worker-job).
   In that app, opening the channel database from a second process crashed on its exclusive file lock.
 
 ## Minimal example
@@ -67,7 +65,7 @@ import {
 } from '@netscript/plugin-workers-core';
 import { z } from 'zod';
 
-// Payload contract — parse ctx.payload before doing any work.
+// Payload contract: parse ctx.payload before doing any work.
 const ProcessPaymentPayloadSchema = z.object({
   orderId: z.string().min(1),
   amountCents: z.number().int().positive(),
@@ -76,7 +74,7 @@ const ProcessPaymentPayloadSchema = z.object({
 const handler = defineJobHandler(async (ctx) => {
   const { orderId, amountCents } = ProcessPaymentPayloadSchema.parse(ctx.payload ?? {});
 
-  // Optional progress callback — the runtime wires reportProgress on real runs.
+  // Optional progress callback: the runtime wires reportProgress on real runs.
   ctx.reportProgress?.(10, 'charging customer');
 
   const charge = await chargeCustomer(orderId, amountCents);
@@ -119,7 +117,7 @@ ns-workers executions --limit=10 --json
 A handler has the type `(ctx: JobHandlerContext<TPayload>) => JobResult<TResult> | Promise<…>`.
 
 {{ comp.apiTable({
-  caption: "JobHandlerContext<TPayload> — the ctx passed to defineJobHandler",
+  caption: "JobHandlerContext<TPayload>: the ctx passed to defineJobHandler",
   rows: [
     { name: "id", type: "string", desc: "The execution id for this run. Stable per dispatched run." },
     { name: "job", type: "{ id: string } | undefined", desc: "The job definition reference (its id), when available." },
@@ -132,7 +130,7 @@ A handler has the type `(ctx: JobHandlerContext<TPayload>) => JobResult<TResult>
 }) }}
 
 {{ comp.apiTable({
-  caption: "JobResult<TResult> — return createSuccessResult() or createFailureResult()",
+  caption: "JobResult<TResult>: return createSuccessResult() or createFailureResult()",
   rows: [
     { name: "success", type: "true | false", desc: "Discriminant. createSuccessResult sets true; createFailureResult sets false. Branch on this." },
     { name: "data", type: "TResult | undefined", desc: "The result payload, persisted on the execution record (present on success, optional on failure)." },
@@ -162,7 +160,7 @@ API service, but its job handlers share one isolate and event loop. `WORKER_RUNT
 execution exists for polyglot tasks only.
 
 {{ comp.apiTable({
-  caption: "WORKER_RUNTIMES — implemented and reserved job-runner vocabulary",
+  caption: "WORKER_RUNTIMES: implemented and reserved job-runner vocabulary",
   rows: [
     { name: "in-process", type: "WorkerRuntime", desc: "Implemented: handlers share the background worker process and event loop; asynchronous I/O can overlap, synchronous CPU work cannot run in parallel." },
     { name: "web-worker", type: "WorkerRuntime", desc: "Reserved job-runner vocabulary; no Web Worker isolate pool is implemented." },
@@ -200,7 +198,7 @@ export default handler;
 ```
 
 {{ comp.apiTable({
-  caption: "enqueueJob(job, options) — EnqueueJobOptions (from @netscript/plugin-triggers-core)",
+  caption: "enqueueJob(job, options): EnqueueJobOptions (from @netscript/plugin-triggers-core)",
   rows: [
     { name: "payload", type: "TPayload", desc: "The payload handed to the job's ctx.payload. Parse it with the job's Zod schema." },
     { name: "idempotencyKey", type: "string", desc: "Guards duplicate deliveries within the applied-key window. Delivery remains at-least-once; external effects need downstream idempotency." },
@@ -230,7 +228,7 @@ const workers = createServiceClient<typeof workersContract>({
 // triggerJob is served over /api/rpc/* and returns { jobId, triggered }.
 // Over REST the {id} path segment carries the target job; over RPC (no path
 // segment) it travels in this input object. Either way it resolves to
-// input.id — with no id at all the call fails with a 422 VALIDATION_ERROR.
+// input.id. With no id, the call fails with a 422 VALIDATION_ERROR.
 const { jobId, triggered } = await workers.triggerJob({
   id: 'process-payment',
   payload: { orderId: 'o_42', amountCents: 4999 },
@@ -241,10 +239,10 @@ const task = await workers.triggerTask({ id: 'validate-payload', payload: {} });
 ```
 
 {{ comp.apiTable({
-  caption: "Trigger procedures — served over /api/rpc/* (typed client) and /api/v1/... (OpenAPI/REST)",
+  caption: "Trigger procedures: served over /api/rpc/* (typed client) and /api/v1/... (OpenAPI/REST)",
   rows: [
-    { name: "triggerJob({ id, payload?, priority?, delay?, correlationId? })", type: "{ jobId, triggered }", desc: "POST /jobs/{id}/trigger — enqueue a run of the job named by the {id} path segment; resolves the jobId and a triggered flag." },
-    { name: "triggerTask({ id, payload?, priority?, delay?, correlationId? })", type: "{ taskId, triggered }", desc: "POST /tasks/{id}/trigger — enqueue a run of the polyglot task named by the {id} path segment; resolves the taskId and a triggered flag." }
+    { name: "triggerJob({ id, payload?, priority?, delay?, correlationId? })", type: "{ jobId, triggered }", desc: "POST /jobs/{id}/trigger: enqueue a run of the job named by the {id} path segment; resolves the jobId and a triggered flag." },
+    { name: "triggerTask({ id, payload?, priority?, delay?, correlationId? })", type: "{ taskId, triggered }", desc: "POST /tasks/{id}/trigger: enqueue a run of the polyglot task named by the {id} path segment; resolves the taskId and a triggered flag." }
   ]
 }) }}
 
@@ -320,12 +318,12 @@ Deno.addSignalListener('SIGTERM', async () => {
 ```
 
 {{ comp.apiTable({
-  caption: "ShutdownManager — @netscript/plugin-workers-core/shutdown",
+  caption: "ShutdownManager: @netscript/plugin-workers-core/shutdown",
   rows: [
     { name: "register(resource)", type: "void", desc: "Register a ShutdownResource ({ id, stop(reason?), priority? }) to be stopped on drain." },
     { name: "unregister(id)", type: "void", desc: "Remove a resource from the drain set." },
     { name: "shutdown(reason?, { timeoutMs })", type: "Promise<ShutdownReport>", desc: "Stop registered resources in priority order; returns { state, stopped, failed, timedOut }." },
-    { name: "waitForShutdown()", type: "Promise<void>", desc: "Resolves once shutdown has started — await it in long-running loops." },
+    { name: "waitForShutdown()", type: "Promise<void>", desc: "Resolves once shutdown has started: await it in long-running loops." },
     { name: "createAbortController()", type: "AbortController", desc: "An AbortController that aborts when shutdown begins; pass its signal into in-flight async work." },
     { name: "state", type: "'running' | 'shutting-down' | 'stopped'", desc: "Current lifecycle state of the manager." }
   ]
@@ -337,7 +335,7 @@ With Aspire up and the schema wired, the workers API service registers your jobs
 endpoints to seed, trigger and inspect runs.
 
 {{ comp.apiTable({
-  caption: "Workers API — port allocated per project; the workers reference has the full generated surface",
+  caption: "Workers API: port allocated per project; the workers reference has the full generated surface",
   rows: [
     { name: "GET /health", type: "liveness", desc: "Health probe for the workers API service." },
     { name: "GET /api/v1/workers/jobs", type: "list", desc: "All registered job definitions (id, name, topic) discovered from the jobs directories." },
@@ -409,23 +407,20 @@ runtime channel, and the `log.*` helpers write to the console. See
 [Observability](/explanation/observability/) for the model and
 [Add OpenTelemetry](/observability/how-to/add-opentelemetry/) for the recipe.
 
-## How it compares
+## Worker platform comparison
 
-Trigger.dev is a managed platform for background jobs and agent workflows. Temporal is a
-durable-execution system you self-host or rent as Temporal Cloud. NetScript's worker runtime is a
-plugin inside your own repository and process tree. The rows are structural facts from each
-project's public documentation (as of mid-2026), not rankings.
+Trigger.dev provides a managed platform for background jobs and agent workflows. Temporal provides
+durable execution that you self-host or rent as Temporal Cloud. NetScript's worker runtime is a
+plugin inside your repository and process tree. The table compares structural facts from each
+project's public documentation (mid-2026).
 
 | | NetScript workers | Trigger.dev | Temporal |
 |---|---|---|---|
-| Handler code | Plain async TypeScript (`defineJobHandler`); failed runs are retried, never replayed | TypeScript tasks in your repo, executed by the platform | Workflow code replayed from event history; side effects live in activities |
-| Determinism constraint on orchestration code | None — handlers may call `Date.now()`, `Math.random()`, and do direct I/O | Not required | Required in workflow code: no `Date.now()`, `Math.random()`, or direct I/O |
+| Handler code | Plain async TypeScript (`defineJobHandler`); failed runs are retried, never replayed. Code written for a service moves into a worker unchanged. | TypeScript tasks in your repo, executed by the platform | Workflow code replayed from event history; side effects live in activities |
+| Determinism constraint on orchestration code | None. Handlers may call `Date.now()`, `Math.random()` and do direct I/O | Not required | Required in workflow code: no `Date.now()`, `Math.random()` or direct I/O |
 | Where handlers execute | Your background worker process: in-process jobs; subprocess task executors | Managed cloud; self-hosting via Docker Compose | Self-hosted cluster or Temporal Cloud |
-| Backing stores | Pluggable queue (`deno-kv`, `redis`, `postgres`, `amqp`); Deno KV execution state; Postgres job definitions | Platform-managed | Database, Elasticsearch, server, and workers (self-hosted) |
-| Control plane | None separate — the workers API is one of your services (running on its scaffold-assigned port) | The Trigger.dev platform | The Temporal cluster |
-
-A NetScript job handler is ordinary TypeScript with no replay-safety rules, so code written for a
-service moves into a worker unchanged.
+| Backing stores | Pluggable queue (`deno-kv`, `redis`, `postgres`, `amqp`); Deno KV execution state; Postgres job definitions | Platform-managed | Database, Elasticsearch, server and workers (self-hosted) |
+| Control plane | None separate. The workers API is one of your services on its scaffold-assigned port | The Trigger.dev platform | The Temporal cluster |
 
 ## Production notes
 

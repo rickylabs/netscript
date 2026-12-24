@@ -8,10 +8,9 @@ next: { label: "6 · Deploy", href: "/tutorials/live-dashboard/06-deploy/" }
 
 # Real-time updates with durable streams
 
-In this chapter the **server** pushes data into an open page. In chapter 4 the table learned about
-changes only by asking; here a durable change-stream feeds a `useLiveQuery` hook that re-renders when
-data arrives, with no polling loop, no refresh button and no refetch. The worked example is the
-sagas stream, which the sagas plugin updates after each durable saga transition.
+The server pushes data into an open page through a durable change-stream and `useLiveQuery`, which
+re-renders when data arrives without a polling loop, refresh button or refetch. The worked example is
+the sagas stream, which the sagas plugin updates after each durable saga transition.
 
 {{ comp.learningPath({ steps: [
   { label: "1 · Scaffold", href: "/tutorials/live-dashboard/01-scaffold/" },
@@ -66,7 +65,7 @@ or the <code>NETSCRIPT_TLS_CERT_FILE</code> / <code>NETSCRIPT_TLS_KEY_FILE</code
 variables. See {{ comp.xref({ key: "cap:streams" }) }} for the connection limit.
 {{ /comp }}
 
-## Step 1 — Open a StreamDB handle
+## Step 1: Open a StreamDB handle
 
 `createSagasStreamDB` from `@plugins/sagas/streams` opens a typed StreamDB client against the streams
 runtime: you give it the runtime's `baseUrl` and get typed `collections` to query. Build it inside
@@ -96,7 +95,7 @@ function SagasLiveInner(props: { streamsBaseUrl: string }) {
 `preload()` warms the stream so the first frame has data, and `close()` ends the subscription when
 the island unmounts. Always pair them: a leaked subscription keeps a connection open.
 
-## Step 2 — Drive a table with useLiveQuery
+## Step 2: Drive a table with useLiveQuery
 
 `useLiveQuery` from `@netscript/fresh/query` runs a query against a StreamDB collection and
 **re-renders whenever the underlying data changes**. Query the `sagaInstance` collection:
@@ -128,7 +127,7 @@ like the one chapter 3 built for <code>orders</code>; chapter 4's orders island 
 cache-first half.
 {{ /comp }}
 
-## Step 3 — Seed the island from the server
+## Step 3: Seed the island from the server
 
 Before it can subscribe, the island needs the streams runtime's address from the server. Resolve it
 in a `definePage` page with the same shape as chapter 4, a request-scoped `.withResource` feeding a
@@ -180,7 +179,7 @@ has nothing to subscribe to and the live table stays empty. See
 {{ comp.xref({ key: "cap:streams" }) }}.
 {{ /comp }}
 
-## Step 4 — Wrap the island in QueryIsland
+## Step 4: Wrap the island in QueryIsland
 
 `useLiveQuery` needs the TanStack Query context, so the live monitor sits inside a `QueryIsland`, like
 chapter 4's orders island:
@@ -297,8 +296,8 @@ historical reconciliation is skipped; it doesn't disable live per-transition ups
 
 ## What you built
 
-A server-pushed table: a durable StreamDB handle (`createSagasStreamDB`) driving `useLiveQuery`,
+A server-pushed table uses a durable StreamDB handle (`createSagasStreamDB`) driving `useLiveQuery`,
 wrapped in a `QueryIsland` and mounted by a `definePage` page whose `.withResource` resolves the
-streams address. State that entered the store through a saga publish arrived in an already-open page
-with no polling, refetch or reload, and each later transition updates the same row. Next, you run
-the whole graph locally under Aspire.
+streams address. State that entered the store through a saga publish arrives in an already-open page
+with no polling, refetch or reload, and each later transition updates the same row. The next step
+runs the whole graph locally under Aspire.

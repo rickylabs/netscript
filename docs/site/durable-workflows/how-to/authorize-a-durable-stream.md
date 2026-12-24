@@ -72,7 +72,7 @@ clientTabs:
                 uncommitted = [];
                 binding?.dispose();
                 binding = undefined;
-                // EventSource.CLOSED (401/403/404/410) sets retryable: false — stop permanently.
+                // EventSource.CLOSED (401/403/404/410) sets retryable: false. Stop permanently.
                 if (!event.payload.retryable || ++consecutiveFailures > 5) {
                   stopped = true;
                   onTerminalError(event.payload.code);
@@ -141,28 +141,22 @@ clientTabs:
 
 # Authorize and revoke a durable stream
 
-The Durable Streams service protects upstream streams with a single server-side secret
-(`STREAMS_SECRET`). Browser `EventSource` cannot attach custom `Authorization` headers, and that
-shared secret must never reach a browser. Even more important: when a user signs out, loses project
-access, or has a session revoked on another instance, an already-open SSE connection must stop
-delivering events immediately without advancing the client's committed offset past withheld data.
+The Durable Streams service protects upstream streams with a single server-side secret,
+`STREAMS_SECRET`. Browser `EventSource` cannot attach custom `Authorization` headers; the shared
+secret must never reach a browser. Revocation must immediately close existing SSE connections after
+sign-out, project-access loss or session revocation on another instance, without advancing the
+client's committed offset past withheld data.
 
-NetScript solves this with a revocable authorizing SSE stream proxy across four layers:
+NetScript applies revocable authorization across four layers:
 
-1. **Contract (`@netscript/contracts/streams`)** — declares the route template, parameter/query
-   schemas, access policy, and allowed client credentials (`bearer`, `cookie`, or
-   `bearer-or-cookie`).
-2. **Proxy runtime (`@netscript/plugin-streams-core/proxy`)** — delegates admission, periodic and
-   per-batch re-checks, and push revocation to your application policy while enforcing header
-   hygiene, CSRF checks, bounded SSE buffering, and reader caps.
-3. **Service mount (`@netscript/service`)** — registers the proxy through `defineService({ streamProxies })`
-   or `createService().withStreamProxy()`, binds its contract into `createContractAuthorizer()`, and
-   closes active readers cleanly on shutdown.
-4. **Clients (`@netscript/fresh/streams` and `@netscript/sdk/streams/consumer`)** — consume the
-   proxy URL with control-committed offsets and stop permanently on terminal refusals (`401`,
-   `403`, `404`, `410`).
+| Layer | Responsibility |
+| --- | --- |
+| Contract (`@netscript/contracts/streams`) | Declares the route template, parameter/query schemas, access policy and allowed client credentials (`bearer`, `cookie` or `bearer-or-cookie`). |
+| Proxy runtime (`@netscript/plugin-streams-core/proxy`) | Delegates admission, periodic and per-batch re-checks and push revocation to the application policy. Enforces header hygiene, CSRF checks, bounded SSE buffering and reader caps. |
+| Service mount (`@netscript/service`) | Registers the proxy through `defineService({ streamProxies })` or `createService().withStreamProxy()`, binds its contract into `createContractAuthorizer()` and closes active readers cleanly on shutdown. |
+| Clients (`@netscript/fresh/streams` and `@netscript/sdk/streams/consumer`) | Consume the proxy URL with control-committed offsets and stop permanently on terminal refusals (`401`, `403`, `404`, `410`). |
 
-## Step 1 — Declare a stream endpoint contract
+## Step 1: Declare a stream endpoint contract
 
 Declare stream endpoints beside your oRPC contracts using `defineStreamEndpoint()` from
 `@netscript/contracts/streams`. Keep them as sibling exports outside your oRPC router object so
@@ -203,7 +197,7 @@ runtime-free contract:
   proxy admission, and `control` frame validation (1–512 printable non-whitespace ASCII bytes,
   excluding `?`, `#`, and `&`).
 
-## Step 2 — Mount the revocable proxy
+## Step 2: Mount the revocable proxy
 
 Your application owns session storage, membership checks, and revocation state; the proxy stores
 no sessions and treats your returned `grant` as opaque. Mount it either in a NetScript service with
@@ -235,7 +229,7 @@ When mounted in `defineService({ streamProxies })` or `createService().withStrea
 - **Pre-drain shutdown.** `running.stop()` aborts the service's pre-drain `shutdownSignal` before
   waiting on the HTTP server drain, so open SSE readers close cleanly without stalling shutdown.
 
-### How revocation works mid-stream
+### Mid-stream revocation
 
 The proxy enforces **atomic delivery-unit authorization**:
 
@@ -266,29 +260,35 @@ The proxy enforces **atomic delivery-unit authorization**:
   ]
 }) }}
 
-## Step 3 — Consume from cookie or bearer clients
+## Step 3: Consume from cookie or bearer clients
 
 Build the proxy URL from the shared contract with `buildStreamEndpointUrl()` so path parameters,
 query parameters, and offsets stay validated on both ends.
 
 {{ comp.tabbedCode({ tabs: clientTabs }) }}
 
-Two client details prevent reconnect loops and duplicate commits:
+### Offset authority
 
-- **Single offset authority (`proxyUrl`).** `createNetScriptStreamEventSourceV1({ proxyUrl, offset })`
-  cannot be combined with `streamPath` or `baseUrl`, does not prepend `/v1/stream/netscript`, and
-  throws if `proxyUrl` already carries a conflicting `offset` query parameter. Always dispose and
-  rebuild the binding on transient disconnects so reconnection resumes from `lastCommittedOffset`.
-- **Terminal HTTP status handling.** By default, `createFetchStreamEventSourceV1` retries all
-  non-2xx responses for backward compatibility. When targeting an authorizing proxy, pass
-  `terminalStatuses: [400, 401, 403, 404, 405, 410]` so a terminal refusal sets
-  `source.readyState = 2` (`CLOSED`), delivers `{ event: 'error', payload: { retryable: false } }`
-  through `bindStreamEventSourceV1`, and stops retrying. Native browser `EventSource` also sets
-  `readyState === 2` on terminal refusals without revealing the numeric status; use credentialed
-  `fetch` (`credentials: 'same-origin'`) with `createFetchStreamEventSourceV1` + `onHttpError` when
-  a browser client must distinguish `401` (sign in again) from `403` (forbidden) or `410` (resync).
+`createNetScriptStreamEventSourceV1({ proxyUrl, offset })` uses `proxyUrl` as the single offset
+authority. It cannot be combined with `streamPath` or `baseUrl`, does not prepend
+`/v1/stream/netscript` and throws if `proxyUrl` already carries a conflicting `offset` query
+parameter. Dispose and rebuild the binding on transient disconnects so reconnection resumes from
+`lastCommittedOffset`.
 
-## Step 4 — Enable revocable authorization on chat stream proxies
+### Terminal HTTP statuses
+
+By default, `createFetchStreamEventSourceV1` retries all non-2xx responses for backward
+compatibility. When targeting an authorizing proxy, pass
+`terminalStatuses: [400, 401, 403, 404, 405, 410]`. A terminal refusal then sets
+`source.readyState = 2` (`CLOSED`), delivers `{ event: 'error', payload: { retryable: false } }`
+through `bindStreamEventSourceV1` and stops retrying.
+
+Native browser `EventSource` also sets `readyState === 2` on terminal refusals without revealing the
+numeric status. Use credentialed `fetch` (`credentials: 'same-origin'`) with
+`createFetchStreamEventSourceV1` + `onHttpError` when a browser client must distinguish `401` (sign
+in again) from `403` (forbidden) or `410` (resync).
+
+## Step 4: Enable revocable authorization on chat stream proxies
 
 `createNetScriptChatStreamProxy` (`@netscript/fresh/ai`) preserves its legacy unauthenticated
 behavior when `authorize` and `recheck` are omitted. For production chat routes, opt into
@@ -338,9 +338,9 @@ In opt-in authorized mode:
   delivery-unit enforcement.
 - `POST` and non-SSE `GET` requests pass through admission `authorize` and Cookie Origin /
   Fetch-Metadata checks before contacting upstream.
-- Supplying only one of `authorize` or `recheck` — or supplying authorized-only options
-  (`clientAuth`, `allowedOrigins`, `trustProxy`, `recheckEveryMs`, `revocationSource`,
-  `policyTimeoutMs`, `clock`) without both — throws `TypeError` at construction.
+- Construction throws `TypeError` when only one of `authorize` or `recheck` is supplied, or when
+  authorized-only options (`clientAuth`, `allowedOrigins`, `trustProxy`, `recheckEveryMs`,
+  `revocationSource`, `policyTimeoutMs`, `clock`) are supplied without both.
 
 ## Next steps
 

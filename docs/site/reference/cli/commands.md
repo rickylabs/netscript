@@ -6,16 +6,11 @@ description: Every command, subcommand and flag of the netscript binary.
 
 # CLI command reference
 
-Every verb and flag of the public `netscript` binary, published as `@netscript/cli`. The
-[CLI cheat sheet](/cli-reference/) carries the everyday flows; together the two pages cover every
-public command group and direct subcommand. For the embeddable helpers rather than the command tree,
-see the [`@netscript/cli` package page](/reference/cli/).
+The public `netscript` binary, published as `@netscript/cli`, exposes the command groups and direct subcommands documented here, with their flags. The [CLI cheat sheet](/cli-reference/) covers everyday flows, and the [`@netscript/cli` package page](/reference/cli/) covers embeddable helpers.
 
-The top-level groups are `agent`, `config`, `deploy`, `init`, `contract`, `db`, `generate`,
-`marketplace`, `plugin`, `service`, `tokens`, and the `ui:*` commands. To confirm the exact spelling
-in your installed version, run `netscript --help` or `netscript <group> --help`.
+The top-level groups are `agent`, `config`, `deploy`, `init`, `contract`, `db`, `generate`, `marketplace`, `plugin`, `service`, `tokens`, and `ui:*`. Run `netscript --help` or `netscript <group> --help` for the exact spelling and flags in the installed version.
 
-## `init` — scaffold a workspace
+## `init`: scaffold a workspace
 
 `netscript init [name]` scaffolds a new NetScript workspace. The everyday walk-through is in the
 [quickstart](/quickstart/); every flag is:
@@ -53,7 +48,7 @@ write no agent files, and `--json` retains its single scaffold result. Offline d
 The optional Aspire agent setup keeps its bounded timeout and reports a skip if unavailable. For an
 existing project, use `netscript agent init` to refresh integration idempotently.
 
-## `agent` — install and run agent tooling
+## `agent`: install and run agent tooling
 
 `netscript agent` installs and runs the shared CLI × skills × MCP tooling. See
 [Agent tooling](/ai/agent-tooling/) for the mental model and the
@@ -78,7 +73,7 @@ a fresh receipt (`netscript plugin doctor --resource <name>`, or the MCP `doctor
 introspection, or `execute_command` tools). A drift note cannot be written from an agent's
 recollection of a run it did not just perform. The MCP `record_drift` tool uses the same gate.
 
-## `config` — inspect and mutate configuration
+## `config`: inspect and mutate configuration
 
 `netscript config` reads and writes the resolved project configuration and manages runtime
 overrides.
@@ -86,11 +81,11 @@ overrides.
 | Command                               | Description                                                                                                                                                                                                                                                                                                                                                                                      |
 | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `netscript config inspect`            | Inspect the resolved project configuration. Flags: `--project-root <path>`, `--json` (emit the JSON-stable inspection report).                                                                                                                                                                                                                                                                   |
-| `netscript config list [filter]`      | List the canonical `appsettings` paths the generator reads, with each path's current value. The optional positional `[filter]` narrows the listing. Paths present in `appsettings.json` but **not** read by the generator are marked `(not read by the generator)` — which is what makes this the command for finding a setting that is being ignored. Flags: `--project-root <path>`, `--json`. |
+| `netscript config list [filter]`      | List the canonical `appsettings` paths the generator reads, with each path's current value. The optional positional `[filter]` narrows the listing. Paths present in `appsettings.json` but **not** read by the generator are marked `(not read by the generator)`, which identifies settings the generator ignores. Flags: `--project-root <path>`, `--json`. |
 | `netscript config get <path>`         | Read a resolved configuration value. Flags: `--project-root <path>`, `--json`.                                                                                                                                                                                                                                                                                                                   |
 | `netscript config set <path> <value>` | Set a generated `appsettings` configuration value. Flag: `--project-root <path>`.                                                                                                                                                                                                                                                                                                                |
 | `netscript config override <sub>`     | Manage runtime overrides (see below).                                                                                                                                                                                                                                                                                                                                                            |
-| `netscript config runtime <sub>`      | Compatibility lifecycle aliases for runtime override snapshots — carries the `publish` and `rollback` subcommands only.                                                                                                                                                                                                                                                                          |
+| `netscript config runtime <sub>`      | Compatibility lifecycle aliases for runtime override snapshots, carrying only the `publish` and `rollback` subcommands.                                                                                                                                                                                                                                                                          |
 
 ### `config override` subcommands
 
@@ -109,14 +104,16 @@ overrides.
 `netscript config runtime rollback <topic> <version>` are lifecycle aliases for the matching
 `config override` verbs.
 
-## `marketplace` — discover and publish plugins
+## `marketplace`: discover and publish plugins
+
+`netscript marketplace` searches and publishes plugins.
 
 | Command                                | Description                                    |
 | -------------------------------------- | ---------------------------------------------- |
 | `netscript marketplace search <query>` | Search the NetScript plugin marketplace.       |
 | `netscript marketplace publish`        | Publish a NetScript plugin to the marketplace. |
 
-## `generate` — code generation
+## `generate`: code generation
 
 Beyond `generate plugins` and `generate runtime-schemas` (covered in the
 [CLI cheat sheet](/cli-reference/#generate)), the group also regenerates the Aspire helper layer.
@@ -185,8 +182,8 @@ writes.
 
 Workers, triggers, sagas and AI implement protocol 2. Auth and streams declare an empty
 registry surface in their runtime manifests. An immutable published version returning HTTP 404 for
-its runtime manifest also declares zero outputs, including auth and streams 0.0.7. Missing local or
-source-member manifests and other HTTP failures fail closed. Protocol-1 source-only and legacy
+its runtime manifest also declares zero outputs. This includes the auth and streams manifests that
+return HTTP 404. Missing local or source-member manifests and other HTTP failures fail closed. Protocol-1 source-only and legacy
 generators keep normal generation support; `--check` refuses them because source paths alone
 cannot certify output bytes.
 
@@ -207,7 +204,7 @@ bytes, not installed runtime health or every transitive import.
 > `netscript generate plugins`; don't hand-edit `.netscript/generated/**`. Removing the official
 > workers samples does not disable custom-job discovery.
 
-## `plugin` — extended verbs
+## `plugin`: extended verbs
 
 The common `plugin` verbs (`install`, `new`, `list`, `doctor`, `info`, `remove`) are in the
 [CLI cheat sheet](/cli-reference/#plugins). The full group also carries:
@@ -253,11 +250,7 @@ upstream starter changes as drift without overwriting them. Declared `requiredPr
 validated authoritatively against the plugin's exposed procedures (with body scanning as a
 heuristic guard), and every target path passes containment checks before any file is written.
 
-`plugin ai` is a **pass-through**, not a command group with its own verbs. NetScript strips
-`--project-root`, then runs the installed `@netscript/plugin-ai` package's CLI in a child `deno run`
-process, forwards every remaining argument verbatim, prints its output and propagates its exit code.
-The verbs belong to that plugin's release; see the
-[`@netscript/plugin-ai` reference](/reference/plugin-ai/). Invoking it with no verb is an error.
+`plugin ai` forwards commands to the installed `@netscript/plugin-ai` CLI. NetScript strips `--project-root`, runs the package CLI in a child `deno run` process, forwards every remaining argument verbatim, prints its output, and propagates its exit code. The verbs belong to that plugin's release; see the [`@netscript/plugin-ai` reference](/reference/plugin-ai/). Invoking it with no verb is an error.
 
 ### `plugin auth` subcommands
 
@@ -270,13 +263,11 @@ The verbs belong to that plugin's release; see the
 | `netscript plugin auth session list`           | List auth sessions. Flag: `--stream-url <url>`. Needs a credential in `NETSCRIPT_AUTH_TOKEN`.                                                                                                                                                                                 |
 | `netscript plugin auth session revoke <id>`    | Revoke any auth session by id through the operator `revokeSession` route. Flag: `--auth-url <url>`. Needs `NETSCRIPT_AUTH_TOKEN` holding the `auth:sessions:revoke` scope.                                                                                                    |
 
-The backends selectable here are the same ones read at runtime by `NETSCRIPT_AUTH_BACKEND` — see
-[add authentication](/identity-access/how-to/add-authentication/).
+The selectable backends are the same ones read at runtime by `NETSCRIPT_AUTH_BACKEND`. See [add authentication](/identity-access/how-to/add-authentication/).
 
-## `service` — extended verbs
+## `service`: extended verbs
 
-The common `service add`, `service list`, and `service generate` verbs are in the
-[CLI cheat sheet](/cli-reference/#services-contracts). The full group also carries:
+`netscript service` manages service workspaces and Aspire registration. The common `service add`, `service list`, and `service generate` verbs are in the [CLI cheat sheet](/cli-reference/#services-contracts). The full group also carries:
 
 | Command                                               | Description                                                                                                                                                                                                                                                                       |
 | ----------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -287,10 +278,9 @@ The common `service add`, `service list`, and `service generate` verbs are in th
 | `netscript service ref add <caller> <callee>`         | Add a service reference from `<caller>` to `<callee>`. Flag: `--project-root <path>`.                                                                                                                                                                                             |
 | `netscript service ref remove <caller> <callee>`      | Remove a service reference. Flag: `--project-root <path>`.                                                                                                                                                                                                                        |
 
-## `contract` — extended verbs
+## `contract`: extended verbs
 
-The common `contract add` and `contract list` verbs are in the
-[CLI cheat sheet](/cli-reference/#services-contracts). The full group also carries:
+`netscript contract` manages versioned oRPC contracts. The common `contract add` and `contract list` verbs are in the [CLI cheat sheet](/cli-reference/#services-contracts). The full group also carries:
 
 | Command                                                                                | Description                                                                                                                                                                                                           |
 | -------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -299,7 +289,7 @@ The common `contract add` and `contract list` verbs are in the
 | `netscript contract remove <name>`                                                     | Remove a contract and regenerate version aggregates. Flags: `--version <version>` (remove only the named version), `--path <path>`.                                                                                   |
 | `netscript contract version add <name> --from <version> --to <version>`                | Promote a contract into a new version directory. Required flags: `--from <version>`, `--to <version>`. Optional: `--path <path>`, `--force`.                                                                          |
 
-## `db` — extended verbs
+## `db`: extended verbs
 
 The everyday database workflow (`init`, `generate`, `migrate`, `seed`, `status`, `studio`,
 `introspect`, `reset`) is in the [CLI cheat sheet](/cli-reference/#database). The full group also
@@ -328,10 +318,9 @@ carries the target-management and migration-history verbs:
 > file-backed `sqlite` engine. Schema-only `netscript db check`, `netscript db validate --offline`,
 > and `netscript db dto-emit` bypass Aspire and run directly inside each database workspace.
 
-## `tokens` — Fresh application design tokens
+## `tokens`: Fresh application design tokens
 
-All four commands select a Fresh app with `--app <name>` from a workspace, or an explicit
-`--project-root <path>` pointing to the app. Multiple apps require an explicit selection.
+`netscript tokens` manages Fresh application design tokens. All four commands select a Fresh app with `--app <name>` from a workspace, or an explicit `--project-root <path>` pointing to the app. Multiple apps require an explicit selection.
 
 | Command | Description |
 | --- | --- |
@@ -363,7 +352,7 @@ Run `netscript tokens build --app dashboard` after editing it. The component ali
 serialized outputs inherit the final semantic choice. See the package's `tokens/README.md` for
 the source and output extension contract.
 
-## `ui:*` — Fresh UI registry
+## `ui:*`: Fresh UI registry
 
 Fresh UI copies registry source into the selected application. Use `--app <name>` for a
 workspace app or `--project-root <path>` for an explicit application directory. App settings
@@ -491,12 +480,12 @@ component style; additional source maps use the same shared contract. Theme item
 See [customize Fresh UI](/web-layer/how-to/customize-fresh-ui/) and the
 [Fresh UI reference](/reference/fresh-ui/).
 
-## `ui:migrate` — migrate app-owned Fresh UI copies and Fresh runtime code
+## `ui:migrate`: migrate app-owned Fresh UI copies and Fresh runtime code
 
 `netscript ui:migrate` shows the available migrations:
 
 - `netscript ui:migrate charts` adds `@netscript/charts` to the Deno import map. It moves horizontal bars to `Ranking`, columns and single series to `OverTime`, and rings to `Share`. For multiple series, computed variants or custom props, it lists the file and line and keeps the old call. The copied files and their stylesheets remain in place.
-- `netscript ui:migrate variants` converts 0.0.8 Utility component modifiers and anatomy to the shared data-attribute contract.
+- `netscript ui:migrate variants` converts legacy Utility component modifiers and anatomy to the shared data-attribute contract.
 - `netscript ui:migrate preact11` rewrites `JSX.<DomAttributes>` references to `'preact'` type imports, supplies explicit `useRef` initializers, wraps `<a role='listitem'>` in `<div role='listitem'>`, and raises `preact` / `@preact/signals` / `preact-render-to-string` pins.
 - `netscript ui:migrate fresh3` migrates Fresh 2 apps (`deno.json`, `vite.config.ts`, `createDefine`, `Partial`, `Head`, `IS_BROWSER`, `HttpError`, and route `handler` → `handlers` while preserving `_middleware.ts`) to `@netscript/fresh` Fresh 3 and standalone Nitro `.output/`.
 
@@ -521,7 +510,7 @@ JavaScript. CSS state selectors match component classes in either order, includi
 layout utility aliases remain supported. Use the matching CLI and Fresh UI release together. Dependency copies
 and registry ownership hashes remain untouched.
 
-## `deploy` — cloud and container targets
+## `deploy`: cloud and container targets
 
 The [CLI cheat sheet](/cli-reference/#deploy) covers the Deno Deploy and OS service (Servy) paths. The
 `deploy` group also exposes a family of routed cloud and container targets, the packaging verbs, and
@@ -555,14 +544,7 @@ dispatches to a registry-resolved adapter; the adapter holds all target-specific
 | `netscript deploy azure-aks <verb>`         | `plan` `up` `down`                 | Manage the Azure Kubernetes Service deployment target. |
 | `netscript deploy cloud-run <verb>`         | `plan` `up` `down`                 | Manage the Google Cloud Run deployment target.         |
 
-The verb lists differ because **a target only gets a subcommand for an operation it advertises**.
-The router walks a fixed candidate list — `plan`, `up`, `down`, `status`, `logs`, `rollback`,
-`secrets` — and skips any operation missing from the adapter's `operations`, so a target never
-exposes a verb it cannot perform. The two container targets advertise `status` and `logs`; the five
-cloud targets do not.
-
-Running a target group with no verb prints help, as every command group does; it does not mean the
-target is unimplemented.
+The router exposes only operations each target advertises. It walks the fixed candidate list `plan`, `up`, `down`, `status`, `logs`, `rollback`, `secrets` and skips any operation missing from the adapter's `operations`. The two container targets advertise `status` and `logs`; the five cloud targets do not. Running a target group with no verb prints help, as every command group does.
 
 | Verb     | Description                             |
 | -------- | --------------------------------------- |
@@ -601,10 +583,9 @@ stop the build unless you explicitly request direct compilation with `--no-bundl
 | `netscript deploy desktop release <sub>`   | Prepare or serve a native release. The group prints help for its two subcommands.                                                                                                                                                                                                                                                                                                                                               |
 | `netscript deploy desktop release prepare` | Prepare and sign release metadata. Required flags: `--target <target>`, `--version <version>`, `--sequence <n>`, `--current-runtime <path>`, repeatable `--from <version>=<runtime-path>`, `--private-key-file <path>`. Optional: `--project-root <path>`, `--channel <name>` (default `stable`), `--release-dir <dir>` (default `.deploy/desktop/releases`).                                                                   |
 | `netscript deploy desktop release serve`   | Serve a prepared release directory. Flags: `--project-root <path>`, `--release-dir <dir>` (default `.deploy/desktop/releases`), `--hostname <host>` (default `127.0.0.1`), `--port <port>` (default `8787`), `--base-path <path>` (default `/`).                                                                                                                                                                                |
-| `netscript deploy package-cli`             | Compile the NetScript CLI itself into a self-shippable Windows `.exe`. Flags: `-o, --output-dir <dir>` (default `./.deploy/windows`; a `scripts/` subdirectory is used), `--target <triple>` (default `x86_64-pc-windows-msvc`), `--no-bundle` (compile directly from source — larger output), `-v, --verbose`.                                                                                                                 |
+| `netscript deploy package-cli`             | Compile the NetScript CLI itself into a self-shippable Windows `.exe`. Flags: `-o, --output-dir <dir>` (default `./.deploy/windows`; a `scripts/` subdirectory is used), `--target <triple>` (default `x86_64-pc-windows-msvc`), `--no-bundle` (compile directly from source: larger output), `-v, --verbose`.                                                                                                                 |
 
-`package-cli` bundles before compiling by default and falls back to compiling from source if the
-bundle step fails, so `--no-bundle` is a size/behavior trade-off rather than a repair.
+`package-cli` bundles before compiling by default and falls back to source compilation if bundling fails. `--no-bundle` selects source compilation directly and produces larger output.
 
 ### Artifact copy, logs, and upgrade
 

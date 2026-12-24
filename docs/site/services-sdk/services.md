@@ -7,9 +7,8 @@ order: 1
 
 # Services & contracts
 
-This page explains how a NetScript service implements a versioned contract and which runtime APIs
-serve it: `defineService`, the fluent builder, OpenAPI, health probes, graceful shutdown, TLS and
-service-level auth.
+`defineService` and `createService` implement versioned contracts on a typed HTTP runtime. The APIs
+cover OpenAPI, health probes, graceful shutdown, TLS and service-level authentication.
 
 A **service** is a typed HTTP runtime that implements an [`@orpc/contract`](/explanation/contracts/)
 definition. You define the versioned public contract (routes with Zod input and output),
@@ -83,7 +82,7 @@ Because the client imports the same contract object, a renamed field or a change
 compile error in both the handler and the caller. [Contracts](/explanation/contracts/) traces the
 full chain from contract to island.
 
-## Two ways to construct a service
+## defineService and createService
 
 Workspace services use the one-call `defineService(router, options)`, the default for most
 services. Plugin API services (workers, sagas, auth) use the fluent
@@ -93,12 +92,12 @@ auth middleware, or custom context step by step. Both run the same Hono and oRPC
 
 {{ comp.tabbedCode({ tabs: [
   {
-    label: "Simple — defineService (one-shot)",
+    label: "defineService (one-shot)",
     lang: "ts",
     code: "// services/users/src/main.ts\nimport { defineService } from '@netscript/service';\nimport { router } from './router.ts';\n\n// One call wires CORS, request logging, OpenAPI, RPC, and health endpoints.\nawait defineService(router, {\n  auth: { public: true, reason: 'Public example service; add guards before exposing private data' },\n  name: 'users',\n  version: '1.0.0',\n  port: parseInt(Deno.env.get('PORT') || '3001'), // note: your scaffold's port will differ\n  openapi: { title: 'Users API', description: 'users service' },\n  debug: true,\n});"
   },
   {
-    label: "Advanced — createService().serve() (fluent)",
+    label: "createService().serve() (fluent)",
     lang: "ts",
     code: "// plugins/workers/services/src/main.ts — step-by-step composition\nimport { createService } from '@netscript/service';\nimport { router } from './router.ts';\n\nawait createService(router, { name: 'workers', version: '1.0.0', port: Number(Deno.env.get('PORT')) }) // note: your scaffold's port will differ\n  .withCors()\n  .withLogger()\n  .withOpenAPI({ title: 'Workers API' })\n  .withDocs()\n  .withDatabase(dbClient)\n  .withContext(() => ({ workers: runtime }))\n  .withRPC({ traceContext: true })\n  .withHealth()\n  .withServiceInfo()\n  .onStartup(async () => {/* seed, warm caches */})\n  .serve();"
   }
@@ -163,7 +162,7 @@ Postgres and Redis first), or when you run it directly with `deno task --cwd ser
   caption: "Users service surface",
   rows: [
     { name: "/api/v1/users/*", type: "HTTP/OpenAPI", desc: "REST surface generated from the contract (list, updateStatus, health)." },
-    { name: "/api/rpc/*", type: "oRPC", desc: "Typed RPC endpoint a generated client calls — same contract object, no drift. This is the served default path (not /rpc)." },
+    { name: "/api/rpc/*", type: "oRPC", desc: "Generated clients call this typed RPC endpoint with the same contract object, so caller and server cannot drift. The served default path is /api/rpc/*, not /rpc." },
     { name: "/health", type: "HTTP", desc: "Liveness/readiness check; anonymous by default (excluded from authn)." },
     { name: "Assigned", type: "port", desc: "The service port allocated at scaffold time (read from Deno.env.get('PORT'))." }
   ]
@@ -239,12 +238,12 @@ bounds the drain (default `30_000`); when it elapses the service stops anyway, a
     { name: "ShutdownContext", type: "{ reason: ShutdownReason; signal?: Deno.Signal }", desc: "Passed to each hook. signal is set only when reason is 'signal'." },
     { name: "ShutdownReason", type: "'signal' | 'manual' | 'startup-failure'", desc: "Why the drain started: an OS signal, a manual stop() call, or a failed startup hook." },
     { name: "ShutdownHookOutcome", type: "{ ok: boolean; error?: string }", desc: "Per-hook result; error holds a normalized message when a hook throws or rejects." },
-    { name: "ShutdownReport", type: "{ reason; timedOut: boolean; hooks: readonly ShutdownHookOutcome[] }", desc: "Final result of a completed shutdown — the reason, whether the timeout elapsed, and every hook outcome in execution order." }
+    { name: "ShutdownReport", type: "{ reason; timedOut: boolean; hooks: readonly ShutdownHookOutcome[] }", desc: "Final result of a completed shutdown: the reason, whether the timeout elapsed and every hook outcome in execution order." }
   ]
 }) }}
 
 {{ comp.apiTable({
-  caption: "ServeOptions (serve()) — shutdown-relevant keys",
+  caption: "ServeOptions (serve()): shutdown-relevant keys",
   rows: [
     { name: "port", type: "number?", desc: "Preferred listener port; use 0 for an ephemeral port." },
     { name: "signal", type: "AbortSignal?", desc: "External signal that stops the listener when aborted (drives the drain)." },
@@ -297,8 +296,8 @@ ignored.
 {{ comp.apiTable({
   caption: "ServiceTlsOptions (@netscript/service) + env fallback",
   rows: [
-    { name: "cert", type: "string (required)", desc: "PEM-encoded certificate chain — the contents, not a path." },
-    { name: "key", type: "string (required)", desc: "PEM-encoded private key — the contents, not a path." },
+    { name: "cert", type: "string (required)", desc: "PEM-encoded certificate chain contents, not a path." },
+    { name: "key", type: "string (required)", desc: "PEM-encoded private key contents, not a path." },
     { name: "NETSCRIPT_TLS_CERT_FILE", type: "env (path)", desc: "Fallback when tls is omitted: file path to the PEM certificate chain. Both env vars must be set together." },
     { name: "NETSCRIPT_TLS_KEY_FILE", type: "env (path)", desc: "Fallback when tls is omitted: file path to the PEM private key. Both env vars must be set together." }
   ]
@@ -331,7 +330,7 @@ default `/api` is protected and `/health` is anonymous; `AuthnOptions.protect` a
 
 {{ comp.tabbedCode({ tabs: [
   {
-    label: "Fluent — withAuthn / withAuthz",
+    label: "withAuthn / withAuthz (fluent)",
     lang: "ts",
     code: "// Gate a service with a static credential + scope check\nimport { createService } from '@netscript/service';\nimport {\n  createStaticCredentialAuthenticator,\n  createScopeAuthorizer,\n} from '@netscript/service/auth';\nimport { router } from './router.ts';\n\nconst authenticator = createStaticCredentialAuthenticator({\n  credentials: {\n    [Deno.env.get('SERVICE_API_KEY') ?? '']: {\n      subject: 'service:ci',\n      scopes: ['users:write'],\n    },\n  },\n});\nconst authorizer = createScopeAuthorizer({\n  rules: [{ match: () => true, requireScopes: ['users:write'] }],\n  denyByDefault: true,\n});\n\nawait createService(router, { name: 'users', version: '1.0.0', port: 3001 }) // note: your scaffold's port will differ\n  .withRPC()\n  .withAuthn({ authenticator })\n  .withAuthz({ authorizer })\n  .withHealth() // /health stays anonymous\n  .serve();"
   },
@@ -383,7 +382,7 @@ Beyond `serve()`, `createService()` supports three server composition capabiliti
   [Configure the procedure pipeline](/services-sdk/how-to/configure-the-procedure-pipeline/).
 - **Non-listening `start()`.** Call `await builder.start({ drainTimeoutMs? })` to run `onStartup`
   hooks, track in-flight calls and streams, and expose a graceful `stop()` handle without binding a
-  TCP port — ideal for hosting services with
+  TCP port for hosting services with
   [`@netscript/sdk/in-process`](/services-sdk/how-to/call-services-in-process/).
 - **Authorizing SSE stream proxies.** Mount revocable Durable Streams proxies with
   `.withStreamProxy(mount)` or `defineService({ streamProxies })`. See

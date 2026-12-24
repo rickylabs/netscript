@@ -9,17 +9,17 @@ oldUrl: /how-to/tune-worker-runtime/
 
 # Tune the worker runtime
 
-This recipe tunes queue concurrency, per-topic scaling, job retry and dead-letter behavior, task
-timeouts and permissions, and the abort cleanup budget. Declare each job's retry policy beside its
-handler so discovery and the generated registry carry the same policy into execution.
+Set queue concurrency, per-topic scaling, job retries and dead letters, task timeouts and
+permissions, and abort cleanup budgets. Declare each job's retry policy beside its handler so
+discovery and the generated registry carry the same policy into execution.
 
 Jobs execute in-process in the background worker service. Concurrency overlaps asynchronous I/O; it
-does not create Web Worker isolates or parallelize synchronous CPU work. Other runner modes are
-reserved; only `in-process` is implemented (see
-[worker runtime modes](/background-processing/workers/#worker-runtime-modes-worker_runtimes)). The
-settings live beside job handlers, in `config/official-plugins/mod.ts` (`defineWorkers(...)`), in
-per-task runtime config, or in an environment variable that the worker entrypoint reads. For handler authoring, see
-[Background jobs](/background-processing/workers/).
+does not create Web Worker isolates or parallelize synchronous CPU work. Only `in-process` is
+implemented; other runner modes are reserved (see
+[worker runtime modes](/background-processing/workers/#worker-runtime-modes-worker_runtimes)).
+Settings live beside job handlers, in `config/official-plugins/mod.ts` (`defineWorkers(...)`), in
+per-task runtime config or in environment variables read by the worker entrypoint. See
+[Background jobs](/background-processing/workers/) for handler authoring.
 
 ## Prerequisites
 
@@ -44,14 +44,14 @@ deno install -gArf -n ns-workers jsr:@netscript/plugin-workers{{ releaseSpecifie
 Without the install, run each command as
 `deno x -A jsr:@netscript/plugin-workers{{ releaseSpecifier }}/cli <verb …>`.
 
-## Step 1 — Set the default concurrency
+## Step 1: Set the default concurrency
 
 `concurrency` on the workers config declares queue concurrency (schema default `2`). Handlers share
 the background worker's isolate, so no isolate is allocated per slot. Raise concurrency for
 I/O-bound work, then measure throughput and memory under load.
 
 {{ comp.apiTable({
-  caption: "WorkersConfigData — top-level worker config (@netscript/plugin-workers-core/config)",
+  caption: "WorkersConfigData: top-level worker config (@netscript/plugin-workers-core/config)",
   rows: [
     { name: "concurrency", type: "number", desc: "Default queue concurrency for in-process jobs. Schema default 2; no isolate pool is allocated." },
     { name: "drainTimeoutMs", type: "number", desc: "Whole Worker stop budget, including abort cleanup and settlement. Integer 1–2147483647 ms; default 25000 ms." },
@@ -101,14 +101,14 @@ When scaling consumers across processes, keep one scheduler owner and use worker
 more processes or elect a scheduler leader. The per-topic `scaling.mode` below describes the layout;
 changing a definition does not itself launch or retire processes in an already-running AppHost.
 
-## Step 2 — Scale per topic
+## Step 2: Scale per topic
 
 A `WorkerGroup` binds a queue `topic` to its own `scaling` policy, so a hot `webhooks` topic can run
 at concurrency 10 while a heavy `reports` topic stays at 1. `mode` decides whether the worker and the
 scheduler share one runner (`combined`) or run as separate processes (`distributed`).
 
 {{ comp.apiTable({
-  caption: "ScalingConfigData — per-topic scaling (WorkerGroupData.scaling)",
+  caption: "ScalingConfigData: per-topic scaling (WorkerGroupData.scaling)",
   rows: [
     { name: "concurrency", type: "number", desc: "Max concurrent workers for this topic. Minimum 1, schema default 2." },
     { name: "mode", type: "'combined' | 'distributed'", desc: "Runner deployment: one combined runner vs. distributed runners. Default 'combined'." }
@@ -116,7 +116,7 @@ scheduler share one runner (`combined`) or run as separate processes (`distribut
 }) }}
 
 {{ comp.apiTable({
-  caption: "TopicRetentionConfigData — per-topic execution retention (WorkerGroupData.retention)",
+  caption: "TopicRetentionConfigData: per-topic execution retention (WorkerGroupData.retention)",
   rows: [
     { name: "kvDays", type: "number", desc: "Days execution history stays in KV. Minimum 1, schema default 7." },
     { name: "dbDays", type: "number", desc: "Days execution history stays in the database. Minimum 1, schema default 90." }
@@ -197,11 +197,17 @@ For retry number `n` starting at one, fixed backoff waits `delayMs`, linear back
 `maxDelayMs`. Delays must be finite, nonnegative safe integers. Invalid declarations fail validation
 instead of being silently ignored.
 
-Each field resolves in this order: **handler `retry` → builder `metadata.retry` → definition
-`maxRetries` / `retryDelay` → defaults**. A handler field wins even over an explicitly configured
-group field. Group-versus-flat job configuration keeps its existing whole-group precedence. This
-also means a group entry that omits retry settings cannot hide the handler policy behind schema
-defaults. A definition authored with the builder can use the same policy:
+Retry fields resolve in this order:
+
+1. Handler `retry`.
+2. Builder `metadata.retry`.
+3. Definition `maxRetries` / `retryDelay`.
+4. Defaults.
+
+A handler field wins even over an explicitly configured group field. Group-versus-flat job
+configuration keeps its existing whole-group precedence. A group entry that omits retry settings
+cannot hide the handler policy behind schema defaults. A definition authored with the builder can
+use the same policy:
 
 ```ts
 import { defineJob } from '@netscript/plugin-workers-core';
@@ -243,27 +249,33 @@ await worker.deadLetters.reprocess((record) => jobs.enqueue(record.payload), { l
 ```
 
 The background `/health` response includes `deadLetters: { available, depth }`. Depth is read from
-durable storage for each request, including after replay or writes from another worker. A nonzero
-depth reports failed work without making an otherwise ready worker unavailable. If the store cannot
-be read, `available` is false, `depth` is null, dependency readiness is false, and health returns
-HTTP 503. Records remain until successfully reprocessed; execution-history retention does not
-remove them.
+durable storage for each request, including after replay or writes from another worker.
 
-Timeout is terminal for either job runtime: it records `timeout` and writes a job dead letter after
-that attempt instead of restarting potentially uncooperative work. Explicit user cancellation
-records `cancelled` and acknowledges without a dead letter. Shutdown aborts an active attempt or
-retry wait, releases the claim and requeues without a dead letter. A dead-letter write failure also
-releases the claim and propagates to the queue for redelivery; it cannot acknowledge a missing
-terminal record. Transport redelivery has its own budget and may run the handler again, so external
-side effects must be idempotent.
+| Case | Result |
+| --- | --- |
+| Nonzero depth | Reports failed work without making an otherwise ready worker unavailable. |
+| Store cannot be read | `available` is false, `depth` is null, dependency readiness is false and health returns HTTP 503. |
+| Record lifetime | Records remain until successfully reprocessed; execution-history retention does not remove them. |
 
-## Step 3 — Set task runtime, timeout and retries
+Terminal outcomes differ by cause:
+
+- Timeout is terminal for either job runtime. It records `timeout` and writes a job dead letter
+  after that attempt instead of restarting potentially uncooperative work.
+- Explicit user cancellation records `cancelled` and acknowledges without a dead letter.
+- Shutdown aborts an active attempt or retry wait, releases the claim and requeues without a dead
+  letter.
+- A dead-letter write failure also releases the claim and propagates to the queue for redelivery; it
+  cannot acknowledge a missing terminal record.
+- Transport redelivery has its own budget and may run the handler again, so external side effects
+  must be idempotent.
+
+## Step 3: Set task runtime, timeout and retries
 
 A polyglot task (`defineTask`, or a `TaskConfig` entry in `workers/runtime/`) runs as a spawned
 process. `TaskConfig` holds its runtime, timeout, retry and permission settings.
 
 {{ comp.apiTable({
-  caption: "TaskConfig — runtime, timeout & retry knobs (@netscript/plugin-workers-core/config)",
+  caption: "TaskConfig: runtime, timeout & retry knobs (@netscript/plugin-workers-core/config)",
   rows: [
     { name: "type", type: "'deno' | 'python' | 'dotnet' | 'cmd' | 'powershell' | 'shell' | 'executable'", desc: "Runtime that executes the task. Each maps to a runtime adapter. Default 'deno'." },
     { name: "timeout", type: "number", desc: "Execution timeout in ms. Schema default 300000 (5 min)." },
@@ -301,7 +313,7 @@ Declare the task as a scoped builder, from a named preset, or as declarative run
   {
     label: "Runtime config (JSON)",
     lang: "json",
-    code: "// workers/runtime/tasks/v1.0.0.json — declarative, no rebuild\n{\n  \"version\": \"1.0.0\",\n  \"tasks\": [\n    {\n      \"id\": \"charge-customer\",\n      \"name\": \"Charge Customer\",\n      \"runtime\": \"deno\",\n      \"entrypoint\": \"./charge-customer.ts\",\n      \"timeout\": 30000,\n      \"maxRetries\": 3,\n      \"permissions\": { \"net\": [\"api.stripe.com\"], \"env\": [\"STRIPE_KEY\"] }\n    }\n  ]\n}"
+    code: "// workers/runtime/tasks/v1.0.0.json: declarative, no rebuild\n{\n  \"version\": \"1.0.0\",\n  \"tasks\": [\n    {\n      \"id\": \"charge-customer\",\n      \"name\": \"Charge Customer\",\n      \"runtime\": \"deno\",\n      \"entrypoint\": \"./charge-customer.ts\",\n      \"timeout\": 30000,\n      \"maxRetries\": 3,\n      \"permissions\": { \"net\": [\"api.stripe.com\"], \"env\": [\"STRIPE_KEY\"] }\n    }\n  ]\n}"
   }
 ] }) }}
 
@@ -317,11 +329,11 @@ Declare the task as a scoped builder, from a named preset, or as declarative run
 > [Restrict worker task permissions](/background-processing/how-to/restrict-worker-task-permissions/)
 > lists every field, the flag it emits and the presets.
 
-## Step 4 — Override concurrency per process
+## Step 4: Override concurrency per process
 
-The settings above configure definitions. The background entrypoint
-(`plugins/workers/bin/combined.ts` or `worker.ts`) reads **`WORKERS_CONCURRENCY`** (default `1`) and
-passes it as queue concurrency. The in-process runner ignores the legacy `poolSize` and `workerUrl`
+The settings above configure definitions. For the background entrypoint
+(`plugins/workers/bin/combined.ts` or `worker.ts`), **`WORKERS_CONCURRENCY`** defaults to `1` and is
+passed as queue concurrency. The in-process runner ignores the legacy `poolSize` and `workerUrl`
 options and allocates no isolate pool.
 
 ```bash
@@ -339,18 +351,18 @@ default, config file, environment, override.
 
 ## Listener recovery after store outages
 
-A `Worker` supervises its jobs, tasks and queue-trigger listeners separately. The constructor's
-`listenerMaxRestarts` defaults to **3 restart attempts per unhealthy burst**. A listener that runs
-continuously without throwing for `listenerHealthyResetMs` (default **60,000 ms**) replenishes that
-budget. Time spent waiting in restart backoff does not count as healthy running. The interval must
-be a finite positive number; invalid values throw `RangeError` before the worker starts resources.
+A `Worker` supervises jobs, tasks and queue-trigger listeners separately. `listenerMaxRestarts`
+defaults to **3 restart attempts per unhealthy burst**. A listener that runs continuously without
+throwing for `listenerHealthyResetMs` (default **60,000 ms**) replenishes that budget. Restart
+backoff does not count as healthy running. The interval must be finite and positive; invalid values
+throw `RangeError` before resources start.
 
 Restart delays grow exponentially from `listenerInitialBackoffMs` (default **100 ms**) to
-`listenerMaxBackoffMs` (default **5,000 ms**). A healthy interval also returns the next restart to the
-initial delay. For a custom host that should keep retrying store outages indefinitely, pass
-`listenerMaxRestarts: Number.POSITIVE_INFINITY`; delays still stay capped and `worker.stop()` aborts
-the listener and pending backoff. A finite budget still halts a persistently failing listener when
-failures occur inside the healthy window.
+`listenerMaxBackoffMs` (default **5,000 ms**). A healthy interval resets the next delay to the initial
+value. To retry store outages indefinitely in a custom host, pass
+`listenerMaxRestarts: Number.POSITIVE_INFINITY`; delays remain capped and `worker.stop()` aborts the
+listener and pending backoff. A finite budget halts a persistently failing listener when failures
+occur inside the healthy window.
 
 These are `WorkerOptions` on `new Worker(...)` from `@netscript/plugin-workers/worker`; they are
 not `defineWorkers` config fields or scaffold environment variables. A custom host can pass, for
@@ -450,8 +462,15 @@ export const workers = defineWorkers({
 });
 ```
 
-The default total is **25 seconds: 19 seconds for work, 5 seconds for abort cleanup and 1 second
-for settlement**. Grace defaults to `min(5_000, floor(total / 5))`; settlement reserves
+The default total stop budget is **25 seconds**:
+
+| Portion | Default |
+| --- | ---: |
+| Work | 19 seconds |
+| Abort cleanup | 5 seconds |
+| Settlement | 1 second |
+
+Grace defaults to `min(5_000, floor(total / 5))`; settlement reserves
 `min(1_000, max(1, floor(total / 25)))` milliseconds, leaving the remainder for work. Total must be
 an integer from 1 to 2,147,483,647 ms, and grace an integer from zero to total. A hung handler,
 executor, storage call or queue close makes stop reject `TimeoutError` within the total bound.

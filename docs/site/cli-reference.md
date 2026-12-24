@@ -7,13 +7,9 @@ templateEngine: [vento, md]
 
 # CLI cheat sheet
 
-This page lists the `netscript` commands you use most, grouped by task, in their everyday form.
-Together with the [command reference](/reference/cli/commands/), which has every flag, subcommand,
-and extended verb, it covers every public command group and direct subcommand. The
-[`@netscript/cli` package page]({{ "ref:cli" |> xref }}) documents the embeddable TypeScript API.
+The `netscript` CLI scaffolds workspaces, configures services and plugins, generates registries, and deploys artifacts. This cheat sheet groups everyday commands by task; the [command reference](/reference/cli/commands/) covers every flag, subcommand, and extended verb. The [`@netscript/cli` package page]({{ "ref:cli" |> xref }}) documents the embeddable TypeScript API.
 
-Every command here uses the public `netscript <cmd>` form from the published JSR package. The
-vendored `packages/cli/...` path you may see in a local-source checkout is for contributors only.
+Run the `netscript <cmd>` form from the published JSR package. The vendored `packages/cli/...` path in a local-source checkout is for contributors only.
 
 {{ comp callout { type: "important", title: "Database commands need Aspire running first" } }}
 The <code>netscript db ...</code> commands provision and reach your database <strong>through Aspire</strong>.
@@ -65,10 +61,7 @@ Most sessions follow the same order. Aspire (step 2) must be up before any `db` 
 
 ## Mutation and regeneration map
 
-Check this map before you run a command that writes. “Source of truth” is the declaration the
-command owns. You can delete generated artifacts and rebuild them from it, unless the row says the
-command creates workspace-owned source. Don't assume every mutating command accepts `--dry-run`;
-the “Preview” column says which ones do.
+The map records the declaration each mutating command owns, the artifacts it regenerates, and the runtime consumers. Generated artifacts can be rebuilt from the source of truth unless the row identifies workspace-owned source. The Preview column identifies which mutating commands accept `--dry-run`.
 
 | Command | Source of truth mutated | Generated artifacts | Runtime consumers | Preview |
 | --- | --- | --- | --- | --- |
@@ -92,7 +85,7 @@ the “Preview” column says which ones do.
 | `netscript ui:catalog` | None; reads `@netscript/fresh-ui/contracts`, `fresh-ui.lock.json`, and optional `--app-contracts` | Deterministic A2UI v1.0 `catalog.json` and typed TypeScript macro builder stubs | AI agents, macros, and Fresh A2UI surfaces | `--check` |
 | `netscript ui:remove page <path>` | Unchanged ui:add page (formatting accepted) and its generated router registration | Removed page/loader/island; refreshed route manifest and routes | Fresh app and route consumers | `--dry-run` |
 | `netscript ui:migrate charts` | Copied charts | Imports from `@netscript/charts`, JSX and a list of data choices | Fresh app and workspace manifest | `--dry-run` |
-| `netscript ui:migrate variants` | App-owned 0.0.8 UI component and style copies | Formatted component and CSS edits using data attributes | Fresh app | `--dry-run` |
+| `netscript ui:migrate variants` | App-owned legacy UI component and style copies | Formatted component and CSS edits using data attributes | Fresh app | `--dry-run` |
 | `netscript ui:migrate preact11` | App-owned Preact 10 components, islands, routes, and pins | Preact 11 type imports, explicit `useRef` initializers, listitem link wrappers, and updated pins | Fresh app and workspace manifest | `--dry-run` |
 | `netscript ui:migrate fresh3` | Fresh 2 app config, Vite config, routes, and islands | Fresh 3 / Nitro `.output/` config, `createNetScriptVitePlugin`, runtime imports, and `handlers` exports | Fresh app and workspace manifest | `--dry-run` |
 | `netscript ui:theme` | Settings of colors, grays, fonts, start mode, corners, density, shadows, lines, icons, charts and [component forms](/web-layer/how-to/theme-your-app/#choose-component-forms) (`--primary`, `--primary-dark`, `--gray`, `--tint`, `--ground`, `--sidebar`, `--topbar`, `--scheme`, `--errors`, `--body`, `--heading`, `--label-font`, `--number-font`, `--corners`, `--card-corners`, `--button-corners`, `--field-corners`, `--density`, `--shadows`, `--borders`, `--lines`, `--icons`, `--chart`, `--buttons`, `--fields`, `--checks`, `--switches`, `--choices`, `--tabs`, `--badges`, `--menus`, `--dialogs`, `--messages`, `--paging`, `--meters`, `--steps`, `--dates`, `--avatars`, `--empty`, `--focus`, `--radius`, `--font`) | Color, shape and font rules in `assets/tokens.css`, selected forms in `assets/styles.css`, catalog stylesheet URLs, forms, density and the start mode in `assets/theme-preset.json`, icons and charts in `lib/theme/settings.ts`, and settings in `components.json` | Fresh app and its CSS cascade | `--dry-run` |
@@ -109,17 +102,16 @@ in the last column, because a filesystem-only `--dry-run` can't model those effe
 {{ comp.apiTable({
   caption: "netscript init",
   rows: [
-    { name: "Create a workspace", type: "netscript init my-app", desc: "Scaffold everything — contracts, plugin registry, Fresh app, a default Redis cache, and the Aspire layer. On a terminal it prompts for whatever you omit (name, database, service, cache)." },
+    { name: "Create a workspace", type: "netscript init my-app", desc: "Scaffold everything: contracts, plugin registry, Fresh app, a default Redis cache, and the Aspire layer. On a terminal it prompts for whatever you omit (name, database, service, cache)." },
     { name: "Preview first", type: "netscript init my-app --dry-run", desc: "Print every file and directory the scaffold would create, and write nothing." },
     { name: "Fully specified, no prompts", type: "netscript init my-app --db postgres --service --service-name users --yes", desc: "Postgres database support, an example oRPC <code>users</code> service on its assigned port, defaults for the rest. <code>--yes</code> accepts defaults, <code>--ci</code> is non-interactive; both engage automatically when stdin is not a terminal." },
-    { name: "Pick a database engine", type: "netscript init my-app --db postgres", desc: "<code>postgres</code> (recommended), <code>mysql</code>, <code>mssql</code>, <code>sqlite</code>, <code>turso</code>, or <code>none</code> — the default is no database unless you pass <code>--db</code>." },
+    { name: "Pick a database engine", type: "netscript init my-app --db postgres", desc: "<code>postgres</code> (recommended), <code>mysql</code>, <code>mssql</code>, <code>sqlite</code>, <code>turso</code>, or <code>none</code>: the default is no database unless you pass <code>--db</code>." },
     { name: "Skip Aspire", type: "netscript init my-app --no-aspire", desc: "Scaffold without the Aspire footprint; start the Fresh app directly with <code>deno task --cwd apps/dashboard dev</code>." },
-    { name: "Tune the rest", type: "--cache-backend garnet · --model-name Product · --path ./apps · --editor zed", desc: "Cache backend (<code>redis</code> default, <code>garnet</code>, or app-level <code>deno-kv</code>; <code>--cache=false</code> for none), the Drizzle model name for the scaffolded CRUD surface, the target directory, and editor settings." }
+    { name: "Tune the rest", type: "--cache-backend garnet, --model-name Product, --path ./apps, --editor zed", desc: "Cache backend (<code>redis</code> default, <code>garnet</code>, or app-level <code>deno-kv</code>; <code>--cache=false</code> for none), the Drizzle model name for the scaffolded CRUD surface, the target directory, and editor settings." }
   ]
 }) }}
 
-Every `init` flag — including `--app-name`, `--no-git`, `--force`, `--json`, and
-`--from <starter>` and `--preset <code-or-url>` — is spelled out in the [command reference](/reference/cli/commands/).
+The [command reference](/reference/cli/commands/) spells out every `init` flag, including `--app-name`, `--no-git`, `--force`, `--json`, `--from <starter>`, and `--preset <code-or-url>`.
 
 ## Aspire orchestration CLI
 
@@ -191,7 +183,7 @@ once the scaffold exists.
     { name: "Orchestrate everything", type: "cd aspire && aspire start", desc: "Bring up the database, Redis, services, and plugin processors, with the dashboard at the URL Aspire prints." },
     { name: "Run the dashboard alone", type: "deno task --cwd apps/dashboard dev", desc: "Start the Fresh frontend directly (or let <code>aspire start</code> orchestrate it)." },
     { name: "Run a service alone", type: "deno task --cwd services/users dev", desc: "Start the example <code>users</code> oRPC service on its assigned port." },
-    { name: "Check, lint, test", type: "deno task check · deno task lint · deno task fmt · deno task test", desc: "Type-check, lint, format, and test the whole workspace." }
+    { name: "Check, lint, test", type: "deno task check, deno task lint, deno task fmt, deno task test", desc: "Type-check, lint, format, and test the whole workspace." }
   ]
 }) }}
 
@@ -205,14 +197,13 @@ implements it.
   rows: [
     { name: "Add a service", type: "netscript service add --name orders --port 3002 --with-client", desc: "Add a service workspace member, its v1 contract, the Aspire registration, and apps/<app>/lib/orders.ts with a typed client and query factories." },
     { name: "Add a contract", type: "netscript contract add catalog-items", desc: "Create <code>contracts/versions/v1/catalog-items.contract.ts</code> from the oRPC contract template and regenerate the v1 aggregate exports." },
-    { name: "Add a route + handler", type: "netscript contract add-route · netscript service add-handler", desc: "Append a typed procedure to a contract, then bind it with a compiling service handler stub." },
-    { name: "See what exists", type: "netscript service list · netscript contract list · netscript contract inspect <name>", desc: "List services, list contract modules per version (and whether each has a <code>services/&lt;name&gt;/</code> directory, a filesystem check that does not prove a handler is registered), and inspect a contract's procedures and schemas." },
+    { name: "Add a route + handler", type: "netscript contract add-route, netscript service add-handler", desc: "Append a typed procedure to a contract, then bind it with a compiling service handler stub." },
+    { name: "See what exists", type: "netscript service list, netscript contract list, netscript contract inspect <name>", desc: "List services, list contract modules per version (and whether each has a <code>services/&lt;name&gt;/</code> directory, a filesystem check that does not prove a handler is registered), and inspect a contract's procedures and schemas." },
     { name: "Regenerate Aspire helpers", type: "netscript service generate", desc: "Regenerate the Aspire helper files from your service configuration." }
   ]
 }) }}
 
-The full groups — `service set` / `remove` / `ref add`, `contract remove` /
-`version add`, and every flag — are in the [command reference](/reference/cli/commands/).
+The [command reference](/reference/cli/commands/) covers the full `service` and `contract` groups, including `service set`, `remove`, `ref add`, `contract remove`, `version add`, and every flag.
 
 ## Plugins
 
@@ -224,19 +215,17 @@ in the installed dependency.
 {{ comp.apiTable({
   caption: "Plugin lifecycle",
   rows: [
-    { name: "Install an official plugin", type: "netscript plugin install workers", desc: "Install streams first with <code>netscript plugin install streams</code>. Bare aliases (<code>workers</code>, <code>auth</code>, …), scoped specs (<code>@netscript/plugin-workers</code>), and <code>jsr:</code> specs all work. After auth, pick the runtime backend with <code>NETSCRIPT_AUTH_BACKEND</code> — see <a href=\"/identity-access/how-to/add-authentication/\">add authentication</a>." },
+    { name: "Install an official plugin", type: "netscript plugin install workers", desc: "Install streams first with <code>netscript plugin install streams</code>. Bare aliases (<code>workers</code>, <code>auth</code>, …), scoped specs (<code>@netscript/plugin-workers</code>), and <code>jsr:</code> specs all work. After auth, pick the runtime backend with <code>NETSCRIPT_AUTH_BACKEND</code>: see <a href=\"/identity-access/how-to/add-authentication/\">add authentication</a>." },
     { name: "Wire the registry", type: "netscript generate plugins", desc: "Regenerate the plugin registries from project source. Run this after every <code>plugin install</code>." },
-    { name: "Check health", type: "netscript plugin list · netscript plugin doctor · netscript plugin info workers", desc: "List registered plugins, run the wiring sanity check, and show a single plugin's details." },
+    { name: "Check health", type: "netscript plugin list, netscript plugin doctor, netscript plugin info workers", desc: "List registered plugins, run the wiring sanity check, and show a single plugin's details." },
     { name: "Author your own", type: "netscript plugin new billing", desc: "Scaffold a new two-tier plugin: a JSR-publishable core package plus a thin connector. See <a href=\"/orchestration-runtime/how-to/author-a-plugin/\">author a plugin</a>." },
-    { name: "Discover & maintain", type: "netscript marketplace search <query> · netscript plugin update <name> · netscript plugin remove <name>", desc: "Search the plugin marketplace, re-pin and regenerate an installed plugin, or remove one and update workspace registration." },
+    { name: "Discover & maintain", type: "netscript marketplace search <query>, netscript plugin update <name>, netscript plugin remove <name>", desc: "Search the plugin marketplace, re-pin and regenerate an installed plugin, or remove one and update workspace registration." },
     { name: "Add an app-owned starter", type: "netscript plugin resource add <plugin> <resource> --app <target>", desc: "Copy a plugin-declared frontend starter into a chosen Fresh app with a provenance header. Re-runs and <code>plugin update</code> report local edits as drift without overwriting." },
     { name: "Configure the AI plugin", type: "netscript plugin ai <verb> [...args]", desc: "Configure AI tools, agents, models, providers, and MCP servers. A pass-through: every argument after the verb is forwarded verbatim to the installed <code>@netscript/plugin-ai</code> CLI, so its verbs are documented by that plugin, not here. Only <code>--project-root</code> is consumed by NetScript." }
   ]
 }) }}
 
-The extended verbs — `plugin sync`, `plugin resource add`, `enable` / `disable` / `setup`,
-`item-add`, and the `plugin auth` backend/provider/session subcommands — are in the
-[command reference](/reference/cli/commands/).
+The [command reference](/reference/cli/commands/) covers the extended `plugin sync`, `plugin resource add`, `enable` / `disable` / `setup`, `item-add`, and `plugin auth` backend/provider/session verbs.
 
 ### App-owned browser authentication
 
@@ -270,7 +259,7 @@ In a multi-app workspace, browser apps using `scaffold` still receive the shared
 `auth/service.ts`; an authored service policy remains authoritative independently of the app
 setting. Switching to `authored` preserves existing generated files; remove unwanted files only
 after your own topology replaces their callers. See the
-[0.0.8 cookie migration](/identity-access/how-to/add-authentication/#008-cookie-migration).
+[Cookie migration](/identity-access/how-to/add-authentication/#cookie-migration).
 
 ### Frontend and DevTools contribution diagnostics
 
@@ -281,12 +270,12 @@ files under `.netscript/generated/`.
 
 When a contribution cannot mount normally, doctor prints its state from the contribution taxonomy:
 
-- `unknown zone` — target zone is not declared by the host descriptor.
-- `known-but-unmounted` — zone id belongs to the family's canonical zone vocabulary but is not mounted in this host's `zones` list (informational; not quarantined).
-- `capacity-rejected` — zone capacity or per-plugin limit was exceeded after deterministic ordering.
-- `window-mismatch quarantine` — contribution contract major is outside the host's supported window; quarantined rather than silently dropped.
-- `load-failure quarantine` — plugin contribution failed handshake probing, module load, or type validation.
-- `zone-contract-mismatch quarantine` — contribution targets a known zone at an unsupported zone contract version.
+- `unknown zone`: target zone is not declared by the host descriptor.
+- `known-but-unmounted`: zone id belongs to the family's canonical zone vocabulary but is not mounted in this host's `zones` list (informational; not quarantined).
+- `capacity-rejected`: zone capacity or per-plugin limit was exceeded after deterministic ordering.
+- `window-mismatch quarantine`: contribution contract major is outside the host's supported window; quarantined rather than silently dropped.
+- `load-failure quarantine`: plugin contribution failed handshake probing, module load, or type validation.
+- `zone-contract-mismatch quarantine`: contribution targets a known zone at an unsupported zone contract version.
 
 Doctor never repairs or rewrites `.netscript/generated/` outputs. Run `netscript generate plugins`
 to regenerate stale or orphaned artifacts, or update the plugin package for compatibility errors.
@@ -303,12 +292,12 @@ local `turso` targets need no container. Migrations include compiled plugin spac
 {{ comp.apiTable({
   caption: "Database workflow (Aspire must be running for containerized engines)",
   rows: [
-    { name: "Initialize + plan", type: "netscript db init --name init · netscript db plan", desc: "Initialize the Drizzle migration ledger for <code>main</code> or preview pending migration SQL and locks without mutating." },
-    { name: "Generate migrations & DTOs", type: "netscript db generate · netscript db dto-emit", desc: "Run Drizzle Kit v1 to generate versioned SQL migrations from TypeScript spaces (including plugin spaces such as <code>ns_auth</code>), or regenerate browser-safe <code>@database/dto</code> files." },
-    { name: "Migrate, deploy & seed", type: "netscript db migrate · netscript db deploy · netscript db seed", desc: "Apply pending migrations under a per-engine distributed lock (PostgreSQL advisory lock, MySQL <code>GET_LOCK</code>, SQL Server <code>sp_getapplock</code>) and run idempotent workspace seeds." },
-    { name: "Verify & inspect", type: "netscript db check [--live] · netscript db doctor · netscript db status · netscript db studio", desc: "Check space/migration checksums and live schema drift, diagnose target wiring and driver rules, inspect applied migrations, or open PgWeb for PostgreSQL targets (<code>drizzle-studio</code> is refused fail-closed)." },
-    { name: "Sync, push, pull & recover", type: "netscript db sync · netscript db push · netscript db pull · netscript db introspect · netscript db validate · netscript db resolve · netscript db reset", desc: "Manage Turso embedded replica sync, push local dev diffs, pull/introspect schemas, validate or reconcile migration history, or reset local dev state." },
-    { name: "Multiple targets & adoption", type: "netscript db add <engine> · netscript db list · netscript db remove <target> · netscript db adopt · netscript plugin db emit", desc: "Manage secondary targets (<code>--db &lt;target&gt;</code> or <code>--db all</code>), adopt a legacy workspace to Drizzle spaces, or emit compiled plugin dialect spaces." }
+    { name: "Initialize + plan", type: "netscript db init --name init, netscript db plan", desc: "Initialize the Drizzle migration ledger for <code>main</code> or preview pending migration SQL and locks without mutating." },
+    { name: "Generate migrations & DTOs", type: "netscript db generate, netscript db dto-emit", desc: "Run Drizzle Kit v1 to generate versioned SQL migrations from TypeScript spaces (including plugin spaces such as <code>ns_auth</code>), or regenerate browser-safe <code>@database/dto</code> files." },
+    { name: "Migrate, deploy & seed", type: "netscript db migrate, netscript db deploy, netscript db seed", desc: "Apply pending migrations under a per-engine distributed lock (PostgreSQL advisory lock, MySQL <code>GET_LOCK</code>, SQL Server <code>sp_getapplock</code>) and run idempotent workspace seeds." },
+    { name: "Verify & inspect", type: "netscript db check [--live], netscript db doctor, netscript db status, netscript db studio", desc: "Check space/migration checksums and live schema drift, diagnose target wiring and driver rules, inspect applied migrations, or open PgWeb for PostgreSQL targets (<code>drizzle-studio</code> is refused fail-closed)." },
+    { name: "Sync, push, pull & recover", type: "netscript db sync, netscript db push, netscript db pull, netscript db introspect, netscript db validate, netscript db resolve, netscript db reset", desc: "Manage Turso embedded replica sync, push local dev diffs, pull/introspect schemas, validate or reconcile migration history, or reset local dev state." },
+    { name: "Multiple targets & adoption", type: "netscript db add <engine>, netscript db list, netscript db remove <target>, netscript db adopt, netscript plugin db emit", desc: "Manage secondary targets (<code>--db &lt;target&gt;</code> or <code>--db all</code>), adopt a legacy workspace to Drizzle spaces, or emit compiled plugin dialect spaces." }
   ]
 }) }}
 
@@ -325,7 +314,7 @@ After you add or change plugins or configuration, regenerate the artifacts the p
   caption: "Code generation",
   rows: [
     { name: "Fresh routes", type: "netscript generate routes", desc: "Rebuild .generated/manifest.ts and .generated/routes.ts from route files without a Vite build. Select with --app or an explicit app --project-root." },
-    { name: "Plugin registries", type: "netscript generate plugins", desc: "Regenerate the plugin registries from project source — the post-install step." },
+    { name: "Plugin registries", type: "netscript generate plugins", desc: "Regenerate the plugin registries from project source: the post-install step." },
     { name: "Runtime config schemas", type: "netscript generate runtime-schemas", desc: "Generate JSON Schema files for runtime configuration topics." },
     { name: "Aspire helpers", type: "netscript generate aspire", desc: "Regenerate the Aspire AppHost helpers from <code>appsettings.json</code> without re-scaffolding." }
   ]
@@ -345,38 +334,44 @@ The frontend is copy-source: the CLI copies components into your repository unde
   caption: "UI registry commands",
   rows: [
     { name: "Initialize the design system", type: "netscript ui:init --project-root apps/dashboard", desc: "Copy the fresh-ui components and tokens into the dashboard app." },
-    { name: "Add a component", type: "netscript ui:add <item> --project-root apps/dashboard", desc: "Copy an additional registry item — you own the copied source from that point." },
-    { name: "Add A2UI or MCP Apps", type: "netscript ui:add a2ui --routes · netscript ui:add mcp-apps --routes", desc: "Copy the A2UI surface island, ToolApprovalCard, FlowDiagram, or two-origin McpAppFrameIsland and optionally scaffold /api/a2ui/action, /api/mcp-apps/call, and separate-origin dev sandbox proxy config." },
+    { name: "Add a component", type: "netscript ui:add <item> --project-root apps/dashboard", desc: "Copy an additional registry item: you own the copied source from that point." },
+    { name: "Add A2UI or MCP Apps", type: "netscript ui:add a2ui --routes, netscript ui:add mcp-apps --routes", desc: "Copy the A2UI surface island, ToolApprovalCard, FlowDiagram, or two-origin McpAppFrameIsland and optionally scaffold /api/a2ui/action, /api/mcp-apps/call, and separate-origin dev sandbox proxy config." },
     { name: "Generate A2UI catalog", type: "netscript ui:catalog --out ai/catalogs/app.a2ui-catalog.json --builders ai/catalogs/builders.generated.ts", desc: "Compile installed Fresh UI contracts (specId, tokenRoles) and optional --app-contracts into deterministic A2UI v1.0 catalog JSON and typed macro builder stubs. Use --check in CI." },
     { name: "Remove page", type: "netscript ui:remove page <path>", desc: "Validate unchanged page/loader/island output (formatting accepted), remove its router entry and rebuild derived routes. Preview with --dry-run; select --app or --project-root and --client when needed. Authored files are preserved; customized scaffolds are refused." },
     { name: "Migrate charts", type: "netscript ui:migrate charts --project-root apps/dashboard --dry-run", desc: "Preview chart imports and JSX changes. Review the file and line for each chart that needs a choice of columns." },
-    { name: "Migrate older UI copies", type: "netscript ui:migrate variants --project-root apps/dashboard --dry-run", desc: "Preview the 0.0.8 modifier migration. Omit --dry-run to apply it, then run the app check. Run netscript ui:migrate to see available migrations." },
+    { name: "Migrate older UI copies", type: "netscript ui:migrate variants --project-root apps/dashboard --dry-run", desc: "Preview the legacy modifier migration. Omit --dry-run to apply it, then run the app check. Run netscript ui:migrate to see available migrations." },
     { name: "Migrate to Preact 11", type: "netscript ui:migrate preact11 --project-root apps/dashboard --dry-run", desc: "Preview Preact 11 JSX type, useRef, sidebar-shell listitem, and dependency-pin rewrites across app components, islands, and routes." },
     { name: "Migrate to Fresh 3", type: "netscript ui:migrate fresh3 --project-root apps/dashboard --dry-run", desc: "Preview Fresh 2 to Fresh 3 / Nitro .output/ config, vite.config.ts, runtime import, and route handlers rewrites." },
-    { name: "Brand theme", type: "netscript ui:theme [--primary <color>] [--primary-dark <color>] [--gray <family|hue-N>] [--tint low|medium|high] [--ground white|soft|tinted|paper|deep] [--sidebar page|light|dark|brand] [--topbar page|light|dark|brand] [--scheme device|light|dark] [--errors orange|crimson|magenta] [--body <font>] [--heading <font>] [--label-font <font>] [--number-font <font>] [--corners sharp|small|medium|large|round] [--card-corners <scale>] [--button-corners <scale>] [--field-corners <scale>] [--density dense|compact|comfortable|chunky|airy] [--shadows none|menus|soft|float|deep|offset|block] [--borders thin|medium|thick] [--lines quiet|clear|ink] [--buttons <form>] [--fields <form>] [--checks <form>] [--switches <form>] [--choices <form>] [--tabs <form>] [--badges <form>] [--menus <form>] [--dialogs <form>] [--messages <form>] [--paging <form>] [--meters <form>] [--steps <form>] [--dates <form>] [--avatars <form>] [--empty <form>] [--focus <form>] [--icons <set>] [--chart <name=value>] [--radius sharp|default|soft] [--font <family>] [--reset]", desc: "Write color, shape and font rules to assets/tokens.css. Choose a form for each component group, such as --buttons lip or --meters ruler. The app gets only the chosen forms in assets/styles.css. The CLI stores catalog stylesheet URLs, forms, density and the start mode in assets/theme-preset.json. It records settings in components.json and writes icons and charts to lib/theme/settings.ts. Repeat --chart to set several choices. Use --reset to clear earlier settings. The color is an opaque hex code, color name, rgb(), hsl() or oklch() value. Buttons keep it, and tints, borders, hovers, accent and ring follow from it. A color that is hard to see on the dark page is lightened there, unless --primary-dark sets a separate one. --gray sets the hue of the grays, --tint how strong that hue is, and --ground how light the page and the cards are. Use --sidebar and --topbar to set the colors of SidebarShell navigation and its top bar. --scheme sets the start mode. With JavaScript, saved preferences override it. Use --errors to change error messages, invalid fields and delete buttons. The CLI warns when the brand and error colors look alike. --body, --heading, --label-font and --number-font choose a font of the catalog by its id. --font takes any other font family and cannot be combined with --body. Use --corners to round all corners. --card-corners, --button-corners and --field-corners override individual groups. --density controls height and spacing. --shadows, --borders and --lines set shadows, border width and line contrast. Where a role has too little contrast, the command uses the closest shade that passes and lists it. The static WCAG AA contrast check reads the generated theme blocks; a pass does not guarantee rendered contrast. Preview with --dry-run." },
+    { name: "Brand theme", type: "netscript ui:theme [--primary <color>] [--primary-dark <color>] [--gray <family|hue-N>] [--tint low|medium|high] [--ground white|soft|tinted|paper|deep] [--sidebar page|light|dark|brand] [--topbar page|light|dark|brand] [--scheme device|light|dark] [--errors orange|crimson|magenta] [--body <font>] [--heading <font>] [--label-font <font>] [--number-font <font>] [--corners sharp|small|medium|large|round] [--card-corners <scale>] [--button-corners <scale>] [--field-corners <scale>] [--density dense|compact|comfortable|chunky|airy] [--shadows none|menus|soft|float|deep|offset|block] [--borders thin|medium|thick] [--lines quiet|clear|ink] [--buttons <form>] [--fields <form>] [--checks <form>] [--switches <form>] [--choices <form>] [--tabs <form>] [--badges <form>] [--menus <form>] [--dialogs <form>] [--messages <form>] [--paging <form>] [--meters <form>] [--steps <form>] [--dates <form>] [--avatars <form>] [--empty <form>] [--focus <form>] [--icons <set>] [--chart <name=value>] [--radius sharp|default|soft] [--font <family>] [--reset]", desc: "Write color, shape, and font rules to assets/tokens.css and selected component forms to assets/styles.css. The behavior table below records persistence, color, font, geometry, and contrast rules. Preview with --dry-run." },
     { name: "Check token contrast", type: "netscript tokens check [--file <path>] [--json]", desc: "Advisory best-effort static check for WCAG AA contrast (>= 4.5:1 foregrounds, >= 3:1 focus ring) on the NetScript-generated theme blocks in assets/tokens.css across scheme, OS preference, and @supports combinations; app CSS in that file that redeclares a checked token is reported as cannot verify. Other stylesheets and inline styles are not checked, and a pass does not guarantee rendered contrast." },
-    { name: "List & maintain", type: "netscript ui:list · netscript ui:update [name] [--tokens-only] · netscript ui:remove <name>", desc: "List registry items, update unmodified files (or only the managed token block with --tokens-only), or remove a copied item." }
+    { name: "List & maintain", type: "netscript ui:list, netscript ui:update [name] [--tokens-only], netscript ui:remove <name>", desc: "List registry items, update unmodified files (or only the managed token block with --tokens-only), or remove a copied item." }
   ]
 }) }}
 
+| `ui:theme` area | Behavior |
+| --- | --- |
+| Output and persistence | Choose a form for each component group, such as `--buttons lip` or `--meters ruler`; the app receives only the chosen forms in `assets/styles.css`. The CLI stores catalog stylesheet URLs, forms, density, and start mode in `assets/theme-preset.json`, settings in `components.json`, and icons and charts in `lib/theme/settings.ts`. Repeat `--chart` for several choices. `--reset` clears earlier settings. |
+| Color | The color is an opaque hex code, color name, `rgb()`, `hsl()`, or `oklch()` value. Buttons keep the color, and tints, borders, hovers, accent, and ring follow from it. A color that is hard to see on the dark page is lightened there unless `--primary-dark` sets a separate one. `--gray` sets the hue of the grays, `--tint` how strong that hue is, and `--ground` how light the page and cards are. |
+| Navigation and errors | `--sidebar` and `--topbar` set the colors of SidebarShell navigation and its top bar. `--scheme` sets the start mode; with JavaScript, saved preferences override it. `--errors` changes error messages, invalid fields, and delete buttons. The CLI warns when the brand and error colors look alike. |
+| Fonts | `--body`, `--heading`, `--label-font`, and `--number-font` choose a catalog font by its ID. `--font` takes any other font family and cannot be combined with `--body`. |
+| Geometry and density | `--corners` rounds all corners; `--card-corners`, `--button-corners`, and `--field-corners` override individual groups. `--density` controls height and spacing. `--shadows`, `--borders`, and `--lines` set shadows, border width, and line contrast. |
+| Contrast | Where a role has too little contrast, the command uses and lists the closest shade that passes. The static WCAG AA contrast check reads the generated theme blocks; a pass does not guarantee rendered contrast. |
+
 ## Deploy
 
-Deploy covers several paths: the **Deno Deploy** cloud target, the **OS service** (Servy) path,
-the **container and cloud targets** routed through Aspire, and two packaging verbs for shipping a
-binary. Start with `netscript deploy list`, which prints every registered target and the operations
-it advertises. [Deploy]({{ "howto:deploy" |> xref }}) explains portability.
+`netscript deploy list` prints every registered target and its advertised operations. The command tables below cover Deno Deploy, OS services through Servy, Aspire-backed container and cloud targets, and desktop or CLI packaging. [Deploy]({{ "howto:deploy" |> xref }}) explains portability.
 
 {{ comp.apiTable({
   caption: "Deploy commands",
   rows: [
     { name: "Discover targets", type: "netscript deploy list [--json]", desc: "List every registered deploy target with its label and advertised operations. <code>--json</code> emits machine-readable descriptors." },
     { name: "Deno Deploy: preflight", type: "netscript deploy deno-deploy plan", desc: "Run the unstable-API guard (scans for <code>Deno.openKv</code>, <code>Deno.cron</code>, <code>BroadcastChannel</code>, <code>Temporal</code>) without pushing. The same guard <strong>blocks</strong> <code>up --prod</code> on a violation; a preview push warns but proceeds." },
-    { name: "Deno Deploy: lifecycle", type: "netscript deploy deno-deploy up [--prod] · down · status · logs", desc: "Push, delete, and inspect the deployment. A thin router over the native <code>deno deploy</code> CLI — it must be on your PATH and handles authentication." },
+    { name: "Deno Deploy: lifecycle", type: "netscript deploy deno-deploy up [--prod], down, status, logs", desc: "Push, delete, and inspect the deployment. A thin router over the native <code>deno deploy</code> CLI: it must be on your PATH and handles authentication." },
     { name: "OS service: build", type: "netscript deploy build", desc: "Compile services and generate the deployment artifacts from a deployment manifest via Servy." },
-    { name: "OS service: lifecycle", type: "netscript deploy install · start · stop · status · logs · upgrade · uninstall", desc: "Register, run, inspect, upgrade, and remove OS services from the manifest." },
-    { name: "Containers: Docker & Compose", type: "netscript deploy docker <verb> · netscript deploy compose <verb>", desc: "Aspire-backed container targets. Both expose <code>plan · up · down · status · logs</code> — the bare group prints help, as every command group does, but the verbs run against a real adapter." },
-    { name: "Cloud targets", type: "netscript deploy kubernetes · azure-aca · azure-app-service · azure-aks · cloud-run", desc: "Aspire-backed cloud targets, each exposing <code>plan · up · down</code>. See the <a href=\"/reference/cli/commands/\">command reference</a> for why their verb list is shorter." },
-    { name: "Package a desktop app", type: "netscript deploy desktop package · netscript deploy desktop release", desc: "Package an enabled desktop app into native Deno Desktop formats for the host OS/arch by default (or an explicit target), and prepare, sign, and serve a native release." },
+    { name: "OS service: lifecycle", type: "netscript deploy install, start, stop, status, logs, upgrade, uninstall", desc: "Register, run, inspect, upgrade, and remove OS services from the manifest." },
+    { name: "Containers: Docker & Compose", type: "netscript deploy docker <verb>, netscript deploy compose <verb>", desc: "Aspire-backed container targets. Both expose <code>plan, up, down, status, logs</code>: the bare group prints help, as every command group does, but the verbs run against a real adapter." },
+    { name: "Cloud targets", type: "netscript deploy kubernetes, azure-aca, azure-app-service, azure-aks, cloud-run", desc: "Aspire-backed cloud targets, each exposing <code>plan, up, down</code>. See the <a href=\"/reference/cli/commands/\">command reference</a> for why their verb list is shorter." },
+    { name: "Package a desktop app", type: "netscript deploy desktop package, netscript deploy desktop release", desc: "Package an enabled desktop app into native Deno Desktop formats for the host OS/arch by default (or an explicit target), and prepare, sign, and serve a native release." },
     { name: "Package the CLI", type: "netscript deploy package-cli", desc: "Compile the NetScript CLI into a self-shippable Windows <code>.exe</code>. Flags: <code>-o, --output-dir &lt;dir&gt;</code> (default <code>./.deploy/windows</code>), <code>--target &lt;triple&gt;</code> (default <code>x86_64-pc-windows-msvc</code>), <code>--no-bundle</code>, <code>-v, --verbose</code>." }
   ]
 }) }}

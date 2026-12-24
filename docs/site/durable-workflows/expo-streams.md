@@ -7,9 +7,9 @@ order: 4
 
 # Consume durable streams in Expo
 
-This guide renders server-owned execution state in a React Native screen with the SDK's stream
-consumer entries. The phone reads the durable log; workers, sagas, and triggers keep running on the
-server when it disconnects.
+`createStreamCollectionV1` and `useStreamLiveQueryV1` render server-owned execution state in a React
+Native screen. The phone reads the durable log; workers, sagas and triggers keep running on the server
+when it disconnects.
 
 ## Connect a typed collection
 

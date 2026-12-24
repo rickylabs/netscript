@@ -7,11 +7,7 @@ order: 2
 
 # better-auth plugins
 
-This page shows how to enable [better-auth](https://www.better-auth.com/) plugins on NetScript's
-better-auth backend, what each kind of plugin needs before it runs, and how to protect a route with
-the session it resolves. better-auth ships its features as plugins: organizations, two-factor, API
-keys, bearer and JWT tokens, magic links, passkeys and more. NetScript mounts them through a typed
-passthrough on `createNetscriptBetterAuth` and keeps ownership of the Drizzle database adapter.
+`createNetscriptBetterAuth` mounts [better-auth](https://www.better-auth.com/) plugins through a typed passthrough and keeps ownership of the Drizzle database adapter. Available plugins include organizations, two-factor, API keys, bearer and JWT tokens, magic links, and passkeys. The prerequisite table covers database tables, interactive handlers, and session verification.
 
 ## Enabling a plugin
 
@@ -75,14 +71,10 @@ shows how to mount better-auth's handler next to NetScript's verification.
 
 ## Protect a route with the resolved session
 
-`createBetterAuthBackend` returns an `AuthBackendPort`. A page or API route needs
-`backend.sessions.getSession({ request })`, which validates the request's better-auth session cookie
-through `auth.api.getSession` and returns the normalized `AuthSession` or `undefined`. Map that
-session to a `Principal` with `backend.principalMapper.mapSessionToPrincipal(session)` to get the
-scopes and roles to authorize on. Create one shared backend instance for the app:
+`createBetterAuthBackend` returns an `AuthBackendPort`. Call `backend.sessions.getSession({ request })` to validate the request's better-auth session cookie through `auth.api.getSession`; it returns the normalized `AuthSession` or `undefined`. Map the session with `backend.principalMapper.mapSessionToPrincipal(session)` to obtain scopes and roles. Create one shared backend instance for the app:
 
 ```ts
-// server/auth-backend.ts — one shared backend instance for the app
+// server/auth-backend.ts: one shared backend instance for the app
 import { auth } from './better-auth.ts'; // your createNetscriptBetterAuth(...) instance
 import { createBetterAuthBackend } from '@netscript/auth-better-auth';
 
@@ -95,7 +87,7 @@ export const backend = createBetterAuthBackend({
 This Fresh route requires an **active** session and an `admin` role, and fails closed on both:
 
 ```tsx
-// routes/admin/index.tsx — a page that only an authenticated admin can load
+// routes/admin/index.tsx: a page that only an authenticated admin can load
 import { HttpError } from 'fresh';
 import type { AuthnRequest } from '@netscript/service/auth';
 import { define } from '@/utils/state.ts';
@@ -140,15 +132,12 @@ export const handler = define.handlers(async (ctx) => {
 export default define.page<typeof handler>(({ data }) => (
   <main>
     <h1>Admin dashboard</h1>
-    <p>Signed in as {data.subject} — roles: {data.roles.join(', ')}</p>
+    <p>Signed in as {data.subject}: roles: {data.roles.join(', ')}</p>
   </main>
 ));
 ```
 
-`getSession` returns a typed `AuthSession | undefined` and the state check is explicit, so the route
-cannot fall back to an anonymous render; the [authentication](/identity-access/auth/) page describes
-the same fail-loud rule for the backend port. A machine-to-machine API route has the same shape:
-replace the redirect with `throw new HttpError(401)`.
+`getSession` returns a typed `AuthSession | undefined`; the explicit state check prevents an anonymous render. The [authentication](/identity-access/auth/) page describes the same fail-loud rule for the backend port. For a machine-to-machine API route, replace the redirect with `throw new HttpError(401)`.
 
 ## Revocation and the cookie cache
 
@@ -156,12 +145,7 @@ better-auth can keep a signed copy of the session in a `session_data` cookie
 (`session.cookieCache`) so its own reads skip the database. A revoked session's cache cookie stays
 valid until its `maxAge`, which defaults to 300 seconds in better-auth.
 
-`@netscript/auth-better-auth` never trusts that cache: its authenticator and
-`backend.sessions.getSession` pass `query: { disableCookieCache: true }`, which is better-auth's own
-guidance for sensitive reads. Through NetScript, a revoked session therefore stops authenticating on
-the next request, on every device, including after `signout { everywhere: true }` (which wraps
-better-auth's `api.revokeSessions`). The cost is one session-store read per NetScript
-authentication, the same as running better-auth without the cookie cache.
+`@netscript/auth-better-auth` disables that cache for sensitive reads: its authenticator and `backend.sessions.getSession` pass `query: { disableCookieCache: true }`, following better-auth's own guidance. A revoked session stops authenticating on the next NetScript request on every device, including after `signout { everywhere: true }` wraps better-auth's `api.revokeSessions`. The cost is one session-store read per NetScript authentication, the same as running better-auth without the cookie cache.
 
 > [!CAUTION]
 > Outside NetScript, a revoked session can stay valid until `maxAge`. better-auth's own
@@ -176,9 +160,7 @@ service forwards backend `Set-Cookie` headers only from interactive sign-out flo
 
 ## Next steps
 
-[Session lifecycles](/identity-access/session-lifecycles/) shows how to mount
-better-auth's handler and forward refreshed session headers.
-
+- [Session lifecycles](/identity-access/session-lifecycles/): mount better-auth's handler and forward refreshed session headers.
 - {{ comp.xref({ key: "explain:auth-model" }) }}: how Principals, sessions and backends fit together.
 - {{ comp.xref({ key: "cap:auth" }) }}: the authentication capability overview.
 - [Reference: auth-better-auth](/reference/auth-better-auth/): symbols for every export

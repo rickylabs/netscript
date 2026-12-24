@@ -9,9 +9,7 @@ oldUrl: /how-to/add-authentication/
 
 # Add authentication
 
-This recipe installs the `auth` plugin in an existing workspace, selects a backend and signs in
-through the generated Fresh app. Only the alternative `better-auth` backend needs an auth SQL migration. You finish with a working
-OAuth/OIDC sign-in on the default `kv-oauth` backend.
+`netscript plugin install @netscript/plugin-auth` adds the `auth-api` service and generated Fresh sign-in routes. The default `kv-oauth` backend uses KV and supports OAuth/OIDC sign-in; only `better-auth` requires the `ns_auth` SQL migration.
 
 ## Prerequisites
 
@@ -35,7 +33,7 @@ Run every command from the workspace root.
 > backend-selected database and KV dependencies are resources in the Aspire graph; see
 > [the Aspire explanation](/explanation/aspire/).
 
-## Step 1 — Add the `auth` plugin
+## Step 1: Add the `auth` plugin
 
 Install `auth` the same way as the other official plugins (`workers`, `sagas`, `triggers` and
 `streams`):
@@ -57,13 +55,13 @@ your provider, using the app URL Aspire prints. If that allocated URL changes, u
 registration and redirect configuration together. For a stable external callback, configure a
 stable app origin in your deployment. The auth service itself needs no fixed host port.
 
-## Step 2 — Choose a backend with the auth CLI
+## Step 2: Choose a backend with the auth CLI
 
 `NETSCRIPT_AUTH_BACKEND` (or the `auth.backend` appsettings key) selects the active backend. Three
 backends are valid; the default is `kv-oauth`.
 
 {{ comp.apiTable({
-caption: "Auth backends — capability matrix (NETSCRIPT_AUTH_BACKEND)",
+caption: "Auth backends: capability matrix (NETSCRIPT_AUTH_BACKEND)",
 rows: [
 { name: "kv-oauth", type: "interactive (default)", desc: "Full OAuth/OIDC redirect flow. Real signin + callback, KV-backed sessions with refresh-on-read, signout. The only backend that implements InteractiveFlowPort. Package @netscript/auth-kv-oauth." },
 { name: "workos", type: "non-interactive", desc: "WorkOS AuthKit sealed cookie under NETSCRIPT_AUTH_COOKIE_NAME (default __Host-ns_session). The CLI WorkOS preset explicitly selects wos-session to match AuthKit. Subject-wide logout uses a durable KV fence and background upstream cleanup. Validates an existing session; signin/callback return AUTH_PROVIDER_ERROR (no interactive flow). Package @netscript/auth-workos." },
@@ -80,8 +78,7 @@ rows: [
 <!-- caveat: arch-debt:seamless-auth-roadmap -->
 <!-- caveat: arch-debt:auth-single-active-backend-boundary -->
 
-This recipe uses `kv-oauth`. Persist the choice in the workspace boot seam and confirm what the
-service will use:
+Select `kv-oauth`, persist the choice in the workspace boot seam, and confirm what the service will use:
 
 ```sh
 netscript plugin auth backend set kv-oauth
@@ -94,7 +91,7 @@ selector in appsettings; Step 3 exports the environment before Aspire starts. De
 that own configuration externally can still set the environment variable or the `auth.backend` /
 `Auth.Backend` appsettings key directly.
 
-## Step 3 — Configure the provider and secrets
+## Step 3: Configure the provider and secrets
 
 Each backend reads its own environment block. The auth CLI writes it to the same project `.env` as
 Step 2. For GitHub on `kv-oauth`:
@@ -172,11 +169,11 @@ code: "export NETSCRIPT_AUTH_BACKEND=workos\nexport NETSCRIPT_AUTH_COOKIE_NAME=_
 {
 label: "better-auth (non-interactive)",
 lang: "sh",
-code: "export NETSCRIPT_AUTH_BACKEND=better-auth\n\nexport BETTER_AUTH_SECRET=at-least-32-characters-of-entropy\nexport DB_PROVIDER=postgres\n\n# Persists users/sessions/accounts via the ns_auth Drizzle space (Step 4).\n# signin/callback return AUTH_PROVIDER_ERROR — validate-only.\n# Aspire injects PORT; do not set a fixed listener port."
+code: "export NETSCRIPT_AUTH_BACKEND=better-auth\n\nexport BETTER_AUTH_SECRET=at-least-32-characters-of-entropy\nexport DB_PROVIDER=postgres\n\n# Persists users/sessions/accounts via the ns_auth Drizzle space (Step 4).\n# signin/callback return AUTH_PROVIDER_ERROR: validate-only.\n# Aspire injects PORT; do not set a fixed listener port."
 }
 ] }) }}
 
-## Step 4 — Start Aspire (migrate auth tables only for better-auth)
+## Step 4: Start Aspire (migrate auth tables only for better-auth)
 
 When `better-auth` is selected, the plugin contributes its compiled **`ns_auth`** Drizzle space
 into your project's primary database target during installation. Its tables persist through Drizzle
@@ -193,12 +190,7 @@ rows: [
 ]
 }) }}
 
-Only a `better-auth` install provisions these tables. This recipe uses `kv-oauth`, which stores
-sessions in Deno KV and contributes no Drizzle space or database requirement. WorkOS also
-contributes no SQL schema; it verifies sealed cookies and keeps revocation fences, outbox jobs
-and per-session tombstones in host KV. When switching an installed backend to `better-auth`,
-select it first and reinstall with `netscript plugin install auth --name auth --force` so its
-space and database wiring are added. Existing tables are preserved when switching away.
+Only a `better-auth` install provisions these tables. `kv-oauth` stores sessions in Deno KV and contributes no Drizzle space or database requirement. WorkOS also contributes no SQL schema; it verifies sealed cookies and keeps revocation fences, outbox jobs, and per-session tombstones in host KV. When switching an installed backend to `better-auth`, select it first and reinstall with `netscript plugin install auth --name auth --force` so its space and database wiring are added. Existing tables are preserved when switching away.
 
 With the Step 3 environment exported, start Aspire from the workspace root:
 
@@ -213,7 +205,7 @@ migration with Aspire running:
 
 ```sh
 if [ "${NETSCRIPT_AUTH_BACKEND:-kv-oauth}" = better-auth ]; then
-  netscript db init --name init    # first time only — initialize the migration ledger
+  netscript db init --name init    # first time only: initialize the migration ledger
   netscript db generate            # generate Drizzle SQL migrations for ns_auth
   netscript db migrate             # apply pending migrations
   netscript db seed                # optional seed data
@@ -224,7 +216,7 @@ fi
 [Run a database migration](/data-persistence/how-to/database-migration/) covers the full database
 workflow.
 
-## Step 5 — Check the auth endpoints
+## Step 5: Check the auth endpoints
 
 With Aspire running, `auth-api` answers at the URL Aspire prints under the REST
 prefix `/api/v1/auth/*`, with the oRPC mirror at `/api/rpc/v1/auth/*`, the `/health/live` and
@@ -241,9 +233,7 @@ operations and which ones need a credential.
 
 ### Direct auth service diagnostics
 
-This section checks HTTP cookie issuance and forwarding. For application calls, use the generated
-BFF and its typed session client in Step 6. Set `AUTH_URL` to the auth-api URL Aspire prints and
-`APP_URL` to the Fresh app URL before running these diagnostics.
+These diagnostics check HTTP cookie issuance and forwarding. For application calls, use the generated BFF and its typed session client in Step 6. Set `AUTH_URL` to the auth-api URL Aspire prints and `APP_URL` to the Fresh app URL before running these diagnostics.
 
 Confirm the service is up and the session endpoint responds. On a fresh, unauthenticated request,
 `session` reports no active session, which proves the endpoint is wired before you complete a login:
@@ -252,7 +242,7 @@ Confirm the service is up and the session endpoint responds. On a fresh, unauthe
 # Service is alive
 curl "$AUTH_URL/health/ready"
 
-# No session yet — confirms the endpoint is mounted and reachable
+# No session yet: confirms the endpoint is mounted and reachable
 curl "$AUTH_URL/api/v1/auth/session"
 ```
 
@@ -326,7 +316,7 @@ curl -b cookies.txt -X POST -H 'content-type: application/json' \
   -d '{"everywhere":true}' "$AUTH_URL/api/v1/auth/signout"
 ```
 
-## Step 6 — Sign in through the generated app
+## Step 6: Sign in through the generated app
 
 Installing auth into a generated Fresh workspace emits `auth/bff.ts`, `auth/service.ts` and
 `apps/<app>/routes/auth/[action].ts`. Helper regeneration also wires newly added services to the
@@ -417,24 +407,18 @@ call. Bearer headers require HTTPS outside localhost and loopback development.
 > Keep `authCachePartition` stable and non-secret. Never use a token, session id, email or any
 > other reversible identifier.
 
-### 0.0.8 cookie migration
+### Cookie migration
 
-Projects with their own backend, session routes and browser bridge can opt out of the generated
-browser topology before installing auth or running lifecycle commands: set
-`NetScript.Apps.<app>.Auth.BrowserTopology` to `"authored"` in `appsettings.json`. The default
-remains `"scaffold"`. Authored apps keep their `/auth` routes and browser helper files untouched,
-even when those files do not exist, and generated service-session example routes are skipped.
-`netscript generate aspire` preserves that topology and `netscript plugin doctor` reports its
-authored ownership. Task, Tauri and desktop entries do not trigger browser helpers alongside an
-authored browser app; workspaces without browser apps keep the legacy helper generation. Other
-scaffold browser apps still use shared helpers, and independently scaffold-owned service policies
-still receive their bearer verifier. The setting does not delete previously generated files.
-[App-owned browser authentication](/cli-reference/#app-owned-browser-authentication) has the
-configuration example and the mixed-workspace behavior.
+Projects with their own backend, session routes, and browser bridge can opt out of the generated browser topology before installing auth or running lifecycle commands. Set `NetScript.Apps.<app>.Auth.BrowserTopology` to `"authored"` in `appsettings.json`; the default is `"scaffold"`.
+
+- **Authored apps.** Keep `/auth` routes and browser helper files untouched, even when those files do not exist. Generated service-session example routes are skipped. `netscript generate aspire` preserves the topology, and `netscript plugin doctor` reports authored ownership. The setting does not delete previously generated files.
+- **App types.** Task, Tauri, and desktop entries do not trigger browser helpers alongside an authored browser app. Workspaces without browser apps keep legacy helper generation; other scaffold browser apps still use shared helpers.
+- **Service policies.** Independently scaffold-owned service policies still receive their bearer verifier.
+
+[App-owned browser authentication](/cli-reference/#app-owned-browser-authentication) has the configuration example and mixed-workspace behavior.
 
 > [!WARNING]
-> The callback contract and the cookie policy changed in 0.0.8, and both changes break existing
-> callers.
+> The callback contract and the cookie policy changed, and both changes break existing callers.
 
 - **Callback contract.** The callback input accepts an optional `txn`, and the callback JSON no
   longer includes `sessionId`. Replace reads of `callback.sessionId` with a cookie jar and an

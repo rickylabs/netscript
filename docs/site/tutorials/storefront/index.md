@@ -9,11 +9,10 @@ order: 1
 
 # Storefront
 
-Across seven chapters you build a small e-commerce storefront in one workspace: a products catalog,
-a cart, a durable checkout, a shipping webhook and a storefront page. The track follows the same
-structure as the NetScript playground, recast as a shop. One typed oRPC contract carries through
-every layer: the server handler validates against it, and the page's query and checkout mutation
-are typed from it, so a wrong field is a compile error.
+Seven chapters build a small e-commerce storefront in one `my-shop/` workspace: a products catalog,
+cart, durable checkout, shipping webhook and storefront page. The track recasts the NetScript
+playground as a shop. One typed oRPC contract carries through every layer, validating the server
+handler and typing the page query and checkout mutation; a wrong field is a compile error.
 
 {{ comp.learningPath({ steps: [
   { label: "1 · Scaffold", href: "/tutorials/storefront/01-scaffold/" },

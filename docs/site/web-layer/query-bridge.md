@@ -7,12 +7,10 @@ order: 11
 
 # Query bridge
 
-This page explains how a server loader's cached data reaches an island without a refetch. The
-loader reads from a KV cache on the server to render HTML; the island reads from a TanStack
-`QueryClient` in the browser. One `createQueryFactories` call gives every contract procedure both a
-server-side cache-first read and a client-side TanStack options object, typed from the same contract.
-The sections below show how the two halves connect, where their keys differ on purpose, and what the
-type system checks.
+`createQueryFactories` gives each contract procedure a server-side KV cache read and a client-side
+TanStack options object typed from the same contract. A server loader reads cached data to render
+HTML; an island reads a browser `QueryClient`. The factory coordinates both halves and their
+distinct cache keys.
 
 The island hooks themselves (`QueryIsland`, `useQuery`, mutations, polling) are covered in
 [Data loading and the query cache](/web-layer/query/).
@@ -48,7 +46,7 @@ export default function OrdersIsland({ initialOrders }: { initialOrders: { items
 }
 ```
 
-Three seams stay uncoordinated:
+The handoff leaves these seams uncoordinated:
 
 - **Response type.** The handler asserts `{ items: Order[] }`, the island's prop type asserts it
   again, and nothing checks either against the service.
@@ -91,7 +89,7 @@ The angle-bracket token `<resolved import.meta.url>` stands for the install-spec
 [NetScript SDK] Cache provider not initialized in module <resolved import.meta.url>. Call `setCacheProvider(cacheQuery)` during server bootstrap. `defineFreshApp()` does this for NetScript-managed Fresh apps. If initialization already ran, one possibility is that two `@netscript/sdk` module instances are loaded; check that `@netscript/fresh`, its subpaths, and `@netscript/sdk` resolve to one version. If you see this in the browser, a server-only cache method (query, prefetch, getCachedData, getCachedEntry, invalidate) was called from client-side code — use queryOptions/mutationOptions/clientKey instead.
 ```
 
-## Two key tiers, deliberately not merged
+## Server and client key tiers
 
 The server key and the client key for the same call have different shapes:
 
@@ -108,7 +106,7 @@ The server key is serialized because it addresses a KV entry: the store writes i
 structured because TanStack's `invalidateQueries` matches by prefix, which works only when the
 leading segments are real array elements rather than one JSON string.
 
-The two tiers are intentionally not merged. Do not make one serve the other; bridge them:
+Keep the tiers distinct and use `bridgeInvalidation` and `toClientKeyPrefix` to map between them:
 
 ```ts no-check:partial invalidation fragment uses surrounding query utilities
 import { bridgeInvalidation, toClientKeyPrefix } from '@netscript/sdk/query-client';
@@ -138,10 +136,10 @@ so protect it with your usual authentication and authorization middleware. To se
 path, set `queryCacheInvalidation: { path: '/internal/cache/invalidate' }`; set it to `false` to
 disable the route.
 
-Hydration needs the client key to match on both sides. Entries the server prefetched land in the
-island's `QueryClient` under the server's keys, so the island's `queryOptions(input)` finds them only
-if it produces the same key. Both come from the same factory and the same input, so they match by
-construction. Do not hand-write either key.
+Hydration requires the same client key on both sides. Entries prefetched on the server land in the
+island's `QueryClient` under the server's keys, so `queryOptions(input)` finds them only when it
+produces the same key. The shared factory and input make them match by construction; do not hand-write
+either key.
 
 ## The loader half: a read, not a fetch
 
@@ -208,26 +206,25 @@ function OrdersInner(props: OrdersIslandProps) {
 }
 ```
 
-With `initialData` present, hydration paints the rows the server rendered and does not refetch
-straight away. The island client's default `staleTime` is 30 s (the server's
-`DEFAULT_QUERY_STALE_TIME`), its `gcTime` matches the server's cache time, and
-`refetchOnWindowFocus` is off.
+With `initialData`, hydration paints the server-rendered rows without an immediate refetch. The
+island client's default `staleTime` is 30 s (the server's `DEFAULT_QUERY_STALE_TIME`), its `gcTime`
+matches the server's cache time, and `refetchOnWindowFocus` is off.
 
 `queryOptions()` never sets `initialData`. Its return type, `QueryOptionsWithInitialData`, declares
 optional `initialData` and `initialDataUpdatedAt`. The server loader calls `getCachedEntry()` and
 passes the result as island props; the island sets both fields.
 
 Fresh seeds both fields into the shared QueryClient before the observer reads it. This mount-time
-server snapshot wins even over an older entry that a previous island left under the same key, but
-only once per hook mount: later optimistic writes and refetches take precedence. When `cachedAt` is
-already outside `staleTime`, the rows still paint immediately while `isFetching` and `isRefetching`
-report the background refresh.
+server snapshot replaces an older entry left by a previous island under the same key, but only once
+per hook mount; later optimistic writes and refetches take precedence. When `cachedAt` is outside
+`staleTime`, rows paint immediately while `isFetching` and `isRefetching` report the background
+refresh.
 
 ## Dehydrate or props
 
-The package recommends `initialData` props. Its dehydration utilities are for a route that needs a
-full `QueryClient` dehydration and hydration cycle, such as prefetching several queries into one
-serialized state. The two routes differ like this:
+Use `initialData` props by default. Dehydrate for a full `QueryClient` dehydration and hydration
+cycle when one island needs several prefetched queries in one serialized state. Both paths can
+preserve the server entry's age. The routes differ in these fields:
 
 | | `initialData` props | dehydrate / hydrate |
 | --- | --- | --- |
@@ -274,10 +271,6 @@ instead passes `initialData` and `cachedAt` for its single query. Each path send
 Use the same `id` on the script and the boundary, or keep the default
 `__netscript_query_state__`. A direct `state` prop takes precedence.
 
-> [!TIP]
-> Pass `initialData` props by default. Dehydrate when one island needs several prefetched queries.
-> Both paths can preserve the server entry's age.
-
 ## The bootstrap call that makes server caching work
 
 `getCachedEntry` reads through `getCacheProvider()`, which returns `null` until something registers a
@@ -298,7 +291,7 @@ export function defineFreshApp(options = {}) {
 installs the shared engine before it builds the app, so a page loader in a generated Fresh app can
 call `getCachedEntry()` with no extra wiring.
 
-Two consequences follow:
+Registration has two consequences:
 
 - **The registration is process-global.** `setCacheProvider` writes one module-scoped reference, so
   two Fresh apps in one process share the provider.

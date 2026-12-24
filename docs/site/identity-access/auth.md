@@ -7,60 +7,35 @@ order: 1
 
 # Authentication
 
-The `auth` plugin adds sign-in, sessions and a typed `/api/v1/auth/*` surface to a workspace. This
-page covers its contract, its three backends and how other services trust the sessions it issues.
+`netscript plugin install @netscript/plugin-auth` adds sign-in, sessions, and a typed `/api/v1/auth/*` surface through one active backend. The `auth-api` oRPC service owns the session lifecycle and OAuth/OIDC redirect flow but ships no UI. Services authorize against the same normalized `Principal` for every backend.
 
-`netscript plugin install @netscript/plugin-auth` adds an `auth-api` oRPC service alongside your workers, sagas and triggers. Read its allocated endpoint from Aspire. The plugin is backend-only: it owns the session
-lifecycle, the OAuth/OIDC redirect flow and the REST/RPC surface, and ships no UI. Exactly one
-backend is active, chosen by an environment variable, and the service contract is the same whichever
-backend runs. The installer pins `jsr:@netscript/plugin-auth-core{{ releaseSpecifier }}` and its
-sibling packages to your workspace's NetScript version, so add auth through the CLI instead of
-editing imports by hand.
+Read the allocated endpoint from Aspire. `NETSCRIPT_AUTH_BACKEND` selects the backend. The installer pins `jsr:@netscript/plugin-auth-core{{ releaseSpecifier }}` and sibling packages to the workspace's NetScript version; use the CLI rather than editing imports by hand.
 
 {{ comp.badge({ status: "alpha" }) }}
 
 {{ comp.diagram({
 src: "/assets/diagrams/auth-flow.svg",
 alt: "A browser sign-in request enters the auth-api service, which resolves the single active backend from an env var; the kv-oauth backend redirects to the OAuth/OIDC provider, handles the callback, mints a normalized session in Deno KV, sets the __Host-ns_session cookie, and maps the session to a NetScript Principal that downstream services trust.",
-caption: "Auth flow: browser → auth-api → resolved backend → provider redirect/callback → session store → __Host-ns_session cookie → Principal."
+caption: "Auth flow from browser to auth-api, resolved backend, provider redirect and callback, session store, __Host-ns_session cookie, and Principal."
 }) }}
 
 ## The port and its adapters
 
-Auth is a port with interchangeable adapters. `@netscript/plugin-auth-core` holds contracts only:
-the `AuthBackendPort` and the four sub-ports it composes (provider registry, session store, token
-crypto and principal mapper), the normalized `AuthSession` and `Principal` shapes,
-`AUTH_SESSION_STATES`, the auth oRPC contract, the config schemas and the stream-event schemas. It
-contains no provider SDK code.
+`@netscript/plugin-auth-core` defines `AuthBackendPort` and four sub-ports (provider registry, session store, token crypto, and principal mapper), the normalized `AuthSession` and `Principal` shapes, `AUTH_SESSION_STATES`, the auth oRPC contract, config schemas, and stream-event schemas. It contains no provider SDK code.
 
-Three adapters implement `AuthBackendPort` against a concrete identity provider:
-`@netscript/auth-kv-oauth`, `@netscript/auth-workos` and `@netscript/auth-better-auth`.
-`@netscript/plugin-auth` selects one of them at boot from `NETSCRIPT_AUTH_BACKEND` and serves it as
-the `auth-api` service. Only `kv-oauth` implements the interactive sign-in and callback flow; the
-other two verify sessions that something else created. Every backend produces the same `Principal`,
-so downstream services authorize the same way whichever provider is wired in.
-{{ comp.xref({ key: "explain:auth-model", text: "The authentication model" }) }} explains why auth
-is backend-only, what the single-active boundary buys and how `InteractiveFlowPort` gates the
-redirect flow.
+`@netscript/auth-kv-oauth`, `@netscript/auth-workos`, and `@netscript/auth-better-auth` implement `AuthBackendPort`. `@netscript/plugin-auth` selects one at boot from `NETSCRIPT_AUTH_BACKEND` and serves it as `auth-api`. Only `kv-oauth` implements interactive sign-in and callback; the other two verify sessions created elsewhere. Every backend produces the same `Principal` for downstream authorization.
+
+{{ comp.xref({ key: "explain:auth-model", text: "The authentication model" }) }} explains the backend-only boundary and how `InteractiveFlowPort` gates the redirect flow.
 
 ## Failure modes the contract prevents
 
-A mis-wired sign-in flow still compiles and demos. The contract turns the common wrong turns into
-type errors, configuration errors or typed runtime failures:
+The contract reports misconfiguration as type errors, configuration errors, or typed runtime failures:
 
-- **Silent anonymous fallback.** `backend.authenticate()` returns a typed `AuthnResult`, either
-  `{ ok: true, principal }` or `{ ok: false, reason }`. It cannot return an anonymous principal.
-- **Calling a capability the backend lacks.** Interactive sign-in on a non-interactive backend
-  (WorkOS, better-auth) returns a typed `AUTH_PROVIDER_ERROR`, and direct session mutations throw
-  `AuthBackendOperationUnsupportedError`. Neither is a no-op that looks like success.
-- **Two half-wired providers.** `NETSCRIPT_AUTH_BACKEND` selects exactly one backend, and every
-  backend normalizes to the same `Principal`, so authorization code is identical across providers.
-- **Hand-rolled session cookies.** The session cookie is `__Host-ns_session`. Browsers refuse a
-  `__Host-` cookie with a `Domain`, a non-root `Path` or a plain-HTTP origin, so a misconfiguration
-  fails to set instead of weakening the cookie. Serve production over HTTPS.
-- **Logging raw subjects.** The audit surface (`createAuthTelemetry`) hashes subjects and strips
-  token-bearing claims. It stays a no-op until a salt is configured, because an unsalted hash would
-  be worse than nothing.
+- **Anonymous fallback.** `backend.authenticate()` returns a typed `AuthnResult`, either `{ ok: true, principal }` or `{ ok: false, reason }`. It cannot return an anonymous principal.
+- **Unsupported capability.** Interactive sign-in on a non-interactive backend (WorkOS, better-auth) returns a typed `AUTH_PROVIDER_ERROR`, and direct session mutations throw `AuthBackendOperationUnsupportedError`. Both return typed failures.
+- **Single active backend.** `NETSCRIPT_AUTH_BACKEND` selects exactly one backend, and every backend normalizes to the same `Principal`, so authorization code is identical across providers.
+- **Cookie constraints.** The session cookie is `__Host-ns_session`. Browsers refuse a `__Host-` cookie with a `Domain`, a non-root `Path`, or a plain-HTTP origin, so a misconfiguration fails to set instead of weakening the cookie. Serve production over HTTPS.
+- **Subject redaction.** The audit surface (`createAuthTelemetry`) hashes subjects and strips token-bearing claims. It stays a no-op until a salt is configured; unsalted hashes are not emitted.
 
 ## Provider presets and custom providers
 
@@ -71,12 +46,12 @@ factory.
 
 {{ comp.tabbedCode({ tabs: [
 {
-label: "Simple — provider preset",
+label: "Simple: provider preset",
 lang: "ts",
-code: "// Add the plugin from the workspace root:\n// netscript plugin install @netscript/plugin-auth\n// Default backend is already kv-oauth (NETSCRIPT_AUTH_BACKEND=kv-oauth).\n\nimport { createKvOAuthBackend, getRequiredEnv, providers } from '@netscript/auth-kv-oauth';\n\n// One of 14 presets: github, google, gitlab, discord, slack, spotify,\n// facebook, twitter, auth0, okta, awsCognito, azureAd, logto, clerk.\nexport const backend = await createKvOAuthBackend({\n provider: providers.google({\n clientId: getRequiredEnv('NETSCRIPT_AUTH_CLIENT_ID'),\n clientSecret: getRequiredEnv('NETSCRIPT_AUTH_CLIENT_SECRET'),\n redirectUri: getRequiredEnv('NETSCRIPT_AUTH_REDIRECT_URI'),\n }),\n});\n\n// backend.name === 'kv-oauth' — the only adapter with backend.interactive."
+code: "// Add the plugin from the workspace root:\n// netscript plugin install @netscript/plugin-auth\n// Default backend is already kv-oauth (NETSCRIPT_AUTH_BACKEND=kv-oauth).\n\nimport { createKvOAuthBackend, getRequiredEnv, providers } from '@netscript/auth-kv-oauth';\n\n// One of 14 presets: github, google, gitlab, discord, slack, spotify,\n// facebook, twitter, auth0, okta, awsCognito, azureAd, logto, clerk.\nexport const backend = await createKvOAuthBackend({\n provider: providers.google({\n clientId: getRequiredEnv('NETSCRIPT_AUTH_CLIENT_ID'),\n clientSecret: getRequiredEnv('NETSCRIPT_AUTH_CLIENT_SECRET'),\n redirectUri: getRequiredEnv('NETSCRIPT_AUTH_REDIRECT_URI'),\n }),\n});\n\n// backend.name === 'kv-oauth': the only adapter with backend.interactive."
 },
 {
-label: "Advanced — explicit provider",
+label: "Advanced: explicit provider",
 lang: "ts",
 code: "// Same factory, but define the OIDC provider yourself when your IdP\n// is not one of the built-in presets.\nimport { createKvOAuthBackend, defineOAuthProvider, getRequiredEnv } from '@netscript/auth-kv-oauth';\n\nconst provider = defineOAuthProvider({\n id: 'my-idp',\n clientId: getRequiredEnv('NETSCRIPT_AUTH_CLIENT_ID'),\n clientSecret: getRequiredEnv('NETSCRIPT_AUTH_CLIENT_SECRET'),\n authorizationEndpoint: getRequiredEnv('NETSCRIPT_AUTH_AUTHORIZATION_ENDPOINT'),\n tokenEndpoint: getRequiredEnv('NETSCRIPT_AUTH_TOKEN_ENDPOINT'),\n userInfoEndpoint: getRequiredEnv('NETSCRIPT_AUTH_USERINFO_ENDPOINT'),\n redirectUri: getRequiredEnv('NETSCRIPT_AUTH_REDIRECT_URI'),\n scopes: ['openid', 'profile', 'email'],\n});\n\nexport const backend = await createKvOAuthBackend({ provider });"
 }
@@ -98,7 +73,7 @@ code: "// Use the generated app's same-origin browser route.\nlocation.assign('/
 {
 label: "Server-side backend port",
 lang: "ts",
-code: "// server/auth-guard.ts — use the resolved backend directly in app code\nimport { AuthBackendOperationUnsupportedError } from '@netscript/plugin-auth-core/ports';\nimport { backend } from './backend.ts';\n\n// Resolve the current session from an incoming Request via the session store.\nconst session = await backend.sessions.getSession({ request: incoming });\nif (session?.state === 'active') {\n // Map the normalized session to a NetScript Principal for authorization.\n const { principal } = backend.principalMapper.mapSessionToPrincipal(session);\n console.log(principal.subject, principal.scopes, principal.roles);\n}\n\n// Interactive sign-in is optional capability — guard before you call it.\nif (!backend.interactive) {\n throw new AuthBackendOperationUnsupportedError(\n backend.name,\n 'interactive.signIn',\n 'The active backend authenticates sessions only.',\n );\n}\nconst redirect = await backend.interactive.signIn(incoming);"
+code: "// server/auth-guard.ts: use the resolved backend directly in app code\nimport { AuthBackendOperationUnsupportedError } from '@netscript/plugin-auth-core/ports';\nimport { backend } from './backend.ts';\n\n// Resolve the current session from an incoming Request via the session store.\nconst session = await backend.sessions.getSession({ request: incoming });\nif (session?.state === 'active') {\n // Map the normalized session to a NetScript Principal for authorization.\n const { principal } = backend.principalMapper.mapSessionToPrincipal(session);\n console.log(principal.subject, principal.scopes, principal.roles);\n}\n\n// Interactive sign-in is optional capability: guard before you call it.\nif (!backend.interactive) {\n throw new AuthBackendOperationUnsupportedError(\n backend.name,\n 'interactive.signIn',\n 'The active backend authenticates sessions only.',\n );\n}\nconst redirect = await backend.interactive.signIn(incoming);"
 }
 ] }) }}
 
@@ -110,18 +85,18 @@ services authorize against. The backend's `principalMapper` maps one to the othe
 `@netscript/plugin-auth-core`.
 
 {{ comp.apiTable({
-caption: "Principal (@netscript/plugin-auth-core) — the identity services authorize against",
+caption: "Principal (@netscript/plugin-auth-core): the identity services authorize against",
 rows: [
-{ name: "subject", type: "string", desc: "Stable subject identifier — a user id, service id, or API-key id." },
+{ name: "subject", type: "string", desc: "Stable subject identifier: a user id, service id, or API-key id." },
 { name: "scopes", type: "readonly string[]", desc: "Granted scopes for per-operation RPC/REST permission checks." },
 { name: "roles", type: "readonly string[]", desc: "Granted roles for role-based access checks." },
 { name: "scheme", type: "'api-key' | 'bearer' | 'trusted-header' | 'custom'", desc: "How the principal was established. Auth-plugin backends use 'custom' with the claim bag below." },
-{ name: "claims", type: "Readonly<Record<string, unknown>>", desc: "Opaque verified claims — organization/tenant id, session id, provider permissions, or normalized WorkOS/better-auth metadata." }
+{ name: "claims", type: "Readonly<Record<string, unknown>>", desc: "Opaque verified claims: organization/tenant id, session id, provider permissions, or normalized WorkOS/better-auth metadata." }
 ]
 }) }}
 
 {{ comp.apiTable({
-caption: "AuthSession (@netscript/plugin-auth-core) — the normalized session the store persists",
+caption: "AuthSession (@netscript/plugin-auth-core): the normalized session the store persists",
 rows: [
 { name: "id", type: "string", desc: "Stable session id; the value an opaque session token resolves to." },
 { name: "userId / subject", type: "string", desc: "User id and stable subject the session belongs to." },
@@ -135,10 +110,10 @@ rows: [
 }) }}
 
 {{ comp.apiTable({
-caption: "AuthnResult (@netscript/plugin-auth-core) — what backend.authenticate() returns",
+caption: "AuthnResult (@netscript/plugin-auth-core): what backend.authenticate() returns",
 rows: [
 { name: "{ ok: true, principal }", type: "success", desc: "A resolved Principal; optional responseHeaders and setCookies the service flushes to the client." },
-{ name: "{ ok: false, reason }", type: "rejection", desc: "A typed rejection reason — fail-loud, never a silent anonymous principal." }
+{ name: "{ ok: false, reason }", type: "rejection", desc: "A typed rejection reason: fail-loud, never a silent anonymous principal." }
 ]
 }) }}
 
@@ -155,7 +130,7 @@ ports from the high range (49152+), so yours will differ.
 caption: "auth-api endpoints (REST at /api/v1/auth/_, oRPC at /api/rpc/v1/auth/_)",
 rows: [
 { name: "signin", type: "POST", desc: "Begins the interactive sign-in. Requires backend.interactive; on WorkOS / better-auth it returns AUTH_PROVIDER_ERROR (502) because those backends are non-interactive." },
-{ name: "callback", type: "POST", desc: "Completes the OAuth/OIDC redirect, mints the session, sets the session cookie. Interactive-only — same non-interactive caveat as signin." },
+{ name: "callback", type: "POST", desc: "Completes the OAuth/OIDC redirect, mints the session, sets the session cookie. Interactive-only: same non-interactive caveat as signin." },
 { name: "signout", type: "POST", desc: "Ends the caller's own session and clears the cookie. Requires a credential (session cookie or bearer), else 401. sessionId selects another session of the same subject; everywhere: true revokes every session of the subject." },
 { name: "revokeSession", type: "POST", desc: "Operator revocation of any session, at /sessions/revoke. Requires the auth:sessions:revoke scope (403 without it). kv-oauth returns { revoked: false } for a definite unknown id; better-auth and WorkOS return AUTH_PROVIDER_ERROR (502), since revocation by id is unsupported." },
 { name: "session", type: "GET", desc: "Resolves the current AuthSession from the cookie (active | expired | revoked), refreshing on read when policy allows." },
@@ -219,14 +194,14 @@ await fetch(`${AUTH}/signout`, {
 });
 ```
 
-### Signout changes in 0.0.8
+### Signout changes
 
 > [!WARNING]
-> Signout semantics changed in 0.0.8. An anonymous call now gets `401`, a `sessionId` must belong
-> to the caller, and `everywhere` revokes all of the caller's sessions.
+> Signout semantics changed. An anonymous call now gets `401`, a `sessionId` must belong to the
+> caller, and `everywhere` revokes all of the caller's sessions.
 
-`SignoutInput` keeps its fields. Up to 0.0.7, signout revoked any `sessionId` it was given, without
-a credential, and ignored `everywhere`. To revoke a session you do not own, call `revokeSession`
+`SignoutInput` keeps its fields. Before this change, signout revoked any `sessionId` it was given,
+without a credential, and ignored `everywhere`. To revoke a session you do not own, call `revokeSession`
 with a credential holding `auth:sessions:revoke`. Custom implementations must add:
 
 - `AuthSessionStorePort`: `revokeSubjectSessions({ subject, request })`, doing bounded work and

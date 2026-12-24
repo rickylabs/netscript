@@ -8,9 +8,9 @@ next: { label: "2 · Catalog service", href: "/tutorials/storefront/02-catalog-s
 
 # Scaffold the storefront
 
-In this chapter you create `my-shop/` with the `netscript` CLI, tour what it generated, and bring it
-up under [Aspire](/explanation/aspire/): Postgres, the Redis cache and an example service running
-together behind one dashboard.
+Create `my-shop/` with the `netscript` CLI, inspect the generated workspace, and bring it up under
+[Aspire](/explanation/aspire/): Postgres, the Redis cache and an example service running together
+behind one dashboard.
 
 {{ comp.learningPath({ steps: [
   { label: "1 · Scaffold", href: "/tutorials/storefront/01-scaffold/" },
@@ -52,7 +52,7 @@ netscript --help
 
 The public command groups are `agent`, `config`, `contract`, `db`, `deploy`, `generate`, `init`, `marketplace`, `plugin`, `service`, `tokens`, `ui:add`, `ui:init`, `ui:list`, `ui:remove` and `ui:update`. If `netscript` is not found, add Deno's install directory to your `PATH` and open a new terminal.
 
-## Step 1 — Preview the scaffold with a dry run
+## Step 1: Preview the scaffold with a dry run
 
 `--dry-run` plans the scaffold and prints the result without writing to disk:
 
@@ -65,7 +65,7 @@ orchestration, the shared contracts workspace, a Fresh app, an empty plugin regi
 ask for them, a database workspace and an example service. The dry run reports file and directory
 totals per phase. A clean dry run means you can scaffold for real.
 
-## Step 2 — Create the workspace
+## Step 2: Create the workspace
 
 Scaffold `my-shop/` with an example service named `products` at its allocated endpoint and a Postgres
 database, which holds the catalog you build in the next chapter:
@@ -97,7 +97,7 @@ file-backed, with no Aspire container. Keep `--db postgres` to follow along. Run
   { name: "--dry-run", type: "flag", desc: "Plan the scaffold and print totals without writing any files." }
 ] }) }}
 
-## Step 3 — Tour what you got
+## Step 3: Tour what you got
 
 `my-shop/` has this shape:
 
@@ -121,27 +121,27 @@ file-backed, with no Aspire container. Keep `--db postgres` to follow along. Run
 
 What each piece is for:
 
-- **`contracts/`** — the typed seam between your services and any client: oRPC + Zod contracts,
+- **`contracts/`**: the typed seam between your services and any client: oRPC + Zod contracts,
   versioned under `versions/v1/`. Everything else takes its types from here. You add the cart
   contract in [chapter 3](/tutorials/storefront/03-cart-contracts/). See
   [Contracts & type flow](/explanation/contracts/).
-- **`services/products/`** — a working oRPC service. `src/main.ts` calls `defineService(...)` and
+- **`services/products/`**: a working oRPC service. `src/main.ts` calls `defineService(...)` and
   handlers live under `src/routers/`. You read it as a typed catalog in
   [chapter 2](/tutorials/storefront/02-catalog-service/).
-- **`apps/dashboard/`** — a Fresh app wired to consume contracts, powered by the
+- **`apps/dashboard/`**: a Fresh app wired to consume contracts, powered by the
   [`@netscript/fresh`](/web-layer/fresh-ui/) meta-framework. You add the storefront page in
   [chapter 6](/tutorials/storefront/06-storefront-ui/).
-- **`plugins/`** — where background capabilities (workers, sagas, triggers, streams) register. Empty
+- **`plugins/`**: where background capabilities (workers, sagas, triggers, streams) register. Empty
   until [chapter 4](/tutorials/storefront/04-checkout-saga/).
-- **`database/`** — the Postgres database workspace: the Drizzle spaces (`spaces/app/schema.ts`),
+- **`database/`**: the Postgres database workspace: the Drizzle spaces (`spaces/app/schema.ts`),
   DTO barrel (`spaces/app/dto.ts`), and SQL migrations behind `context.db` in your handlers. You
   initialize it in Step 4.
-- **`tests/`** — the workspace-level test suite. Extend it as you add handlers and contracts.
-- **`aspire/`** — the orchestrator. `aspire start` reads `apphost.mts` and starts every resource your
+- **`tests/`**: the workspace-level test suite. Extend it as you add handlers and contracts.
+- **`aspire/`**: the orchestrator. `aspire start` reads `apphost.mts` and starts every resource your
   app declares: Postgres, the Redis cache and your services.
-- **`appsettings.json`** — the infrastructure manifest Aspire reads: which services, databases and
+- **`appsettings.json`**: the infrastructure manifest Aspire reads: which services, databases and
   persistent resources to provision.
-- **`netscript.config.ts`** — declares paths, plugins, logging and database wiring with
+- **`netscript.config.ts`**: declares paths, plugins, logging and database wiring with
   `defineConfig`. See the [config reference](/reference/config/).
 
 {{ comp callout { type: "note", title: "Where is packages/?" } }}
@@ -150,7 +150,7 @@ If you scaffolded from a checkout of the NetScript repo, you may see a vendored
 <code>@netscript/*</code> from the registry. Ignore <code>packages/</code> in this track.
 {{ /comp }}
 
-## Step 4 — Bring up orchestration
+## Step 4: Bring up orchestration
 
 Aspire provisions your database and cache; you don't start containers by hand, and you start Aspire
 before any `netscript db` command. Run it from the `aspire/` folder so the CLI finds `apphost.mts`:
@@ -237,6 +237,6 @@ the start command usually succeeds. Without a browser, inspect failures with the
 
 ## What you built
 
-A NetScript workspace, `my-shop/`: a shared `contracts/` workspace, a `products` service, a Fresh
-app, and a Postgres database plus Redis cache, all orchestrated by Aspire and visible in one
-dashboard. Next, you read the `products` service as a typed catalog and give it a typed 404.
+`my-shop/` is a NetScript workspace with a shared `contracts/` workspace, a `products` service, a
+Fresh app, and a Postgres database plus Redis cache, all orchestrated by Aspire and visible in one
+dashboard. The next step reads the `products` service as a typed catalog and adds a typed 404.

@@ -9,24 +9,16 @@ oldUrl: /how-to/add-opentelemetry/
 
 # Add OpenTelemetry
 
-This recipe turns on, extends and reads distributed traces in an existing NetScript workspace. You
-trigger traces from the instrumentation that already ships, add your own spans in a job handler,
-propagate `traceparent` across services and job subprocesses, and read the result in the Aspire
-dashboard.
+Generated services, worker dispatch, schedulers, and subprocess tasks emit OpenTelemetry spans to Aspire's OTLP collector. Add custom spans in a job handler, propagate `traceparent` across services and job subprocesses, and read the traces in the Aspire dashboard.
 
-`@netscript/telemetry` wraps `@opentelemetry/api` and is already wired into the services, the worker
-dispatcher, the scheduler and the subprocess task runtime the scaffold generates, and Aspire stands up
-the OTLP collector and the trace UI. For the mental model, read
-[Observability](/explanation/observability/); for the API, see
-[Telemetry & logging](/observability/telemetry/) and the [`telemetry`](/reference/telemetry/) and
-[`logger`](/reference/logger/) references.
+`@netscript/telemetry` wraps `@opentelemetry/api` and wires the generated services, worker dispatcher, scheduler, and subprocess task runtime. See [Observability](/explanation/observability/), [Telemetry & logging](/observability/telemetry/), and the [`telemetry`](/reference/telemetry/) and [`logger`](/reference/logger/) references.
 
 ## Prerequisites
 
-{{ comp.apiTable({ caption: "What this recipe assumes", rows: [
-  { name: "netscript workspace", type: "netscript init", desc: "An existing workspace. If you have none, scaffold one first — see the tutorials." },
+{{ comp.apiTable({ caption: "Prerequisites", rows: [
+  { name: "netscript workspace", type: "netscript init", desc: "An existing workspace. If you have none, scaffold one first: see the tutorials." },
   { name: "Start Aspire", type: "cd aspire && aspire start", desc: "The AppHost provisions Postgres, Redis, the OTLP collector, and the dashboard. Start it BEFORE you expect traces. Dashboard at the URL Aspire prints." },
-  { name: "@netscript/telemetry", type: "OTel facade", desc: "Wraps @opentelemetry/api and ships the worker/scheduler/queue/SSE instrumentation. Already wired into the generated handlers — no install step." },
+  { name: "@netscript/telemetry", type: "OTel facade", desc: "Wraps @opentelemetry/api and ships the worker/scheduler/queue/SSE instrumentation. Already wired into the generated handlers: no install step." },
   { name: "A service or plugin to trace", type: "services/users or plugins/workers", desc: "The users service (on its assigned port) and the workers/sagas/triggers/auth plugins all emit health + trace data once running." }
 ] }) }}
 
@@ -37,12 +29,11 @@ the OTLP collector and the trace UI. For the mental model, read
 
 ## How the telemetry is already wired
 
-Three layers ship instrumented, plus the export path. The table shows where you get spans for free
-and where you add your own.
+Generated instrumentation covers services, worker runtime, job tools, and OTLP export. Add custom spans where the default instrumentation does not cover your code.
 
 {{ comp.apiTable({ caption: "Where instrumentation lives", rows: [
-  { name: "Service layer (real spans)", type: "@netscript/service", desc: "RPC trace context (header extraction into ctx.traceHeaders) is ON by default — traceContext defaults to true when withRPC() is called without arguments. The OTel TracingPlugin that creates real spans is also always active; it is independent of the traceContext option." },
-  { name: "Worker runtime (real spans)", type: "job dispatcher + scheduler", desc: "Job dispatch and execution, scheduler runs, and the task subprocess emit real OTel spans automatically via @netscript/telemetry — traceJobExecution, scheduler spans, task.execute. Traces show up in Aspire with no handler code." },
+  { name: "Service layer", type: "@netscript/service", desc: "RPC trace context (header extraction into ctx.traceHeaders) is ON by default: traceContext defaults to true when withRPC() is called without arguments. The OTel TracingPlugin that creates real spans is also always active; it is independent of the traceContext option." },
+  { name: "Worker runtime", type: "job dispatcher + scheduler", desc: "Job dispatch and execution, scheduler runs, and the task subprocess emit real OTel spans automatically via @netscript/telemetry: traceJobExecution, scheduler spans, task.execute. Traces show up in Aspire with no handler code." },
   { name: "Scaffold job tools", type: "createJobTools(ctx)", desc: "log / progress / trace handed to defineJobHandler bodies. trace.addEvent records on the active job span, withChildSpan exports child work, and progress emits telemetry while forwarding to the runtime channel. log.* remains console-backed." },
   { name: "OTLP export + UI", type: "the OTLP URL Aspire prints → the URL Aspire prints", desc: "The Aspire profile points OTLP at the OTLP URL Aspire prints; the dashboard renders the collected traces and correlated structured logs at the URL Aspire prints." }
 ] }) }}
@@ -52,7 +43,7 @@ handler, the scaffold-facing `createJobTools(ctx)` records events, progress and 
 the active job span; its `log.*` helpers stay console-backed. Import the telemetry helpers directly
 only when you need the lower-level API.
 
-## Step 1 — Bring up Aspire and confirm the collector
+## Step 1: Bring up Aspire and confirm the collector
 
 From the workspace root, start orchestration. The AppHost registers the OTLP collector and the
 dashboard, then boots Postgres, Redis and every service and plugin resource.
@@ -71,11 +62,9 @@ The resource graph lists `postgres`, `redis`, `workers-api`, `workers`, `sagas-a
 port. Every resource exports telemetry to the OTLP endpoint at the OTLP URL Aspire prints, and the
 dashboard reads from there.
 
-## Step 2 — Generate a trace without writing any code
+## Step 2: Generate a trace without writing any code
 
-Service-layer and worker-runtime tracing need no code from you: exercise a running surface and a
-trace appears. The first tab uses `ns-workers`, a name you give the workers plugin's CLI; the scaffold
-doesn't create it. Install it once, globally:
+Exercise a running service or worker to emit a trace. The first tab uses `ns-workers`, the name assigned to the workers plugin CLI during installation; the scaffold does not create it. Install it globally once:
 
 ```bash
 deno install -gArf -n ns-workers jsr:@netscript/plugin-workers{{ releaseSpecifier }}/cli
@@ -88,7 +77,7 @@ To skip the install, run each `ns-workers <verb …>` as
   {
     label: "Trigger a worker job",
     lang: "bash",
-    code: "# Workers API — enqueue the sample health-check job by id (on its assigned port).\n# Dispatch + execution + scheduler spans are emitted automatically.\nns-workers trigger workers-plugin-health-check\n\n# then list recent executions\nns-workers executions --limit=10 --json"
+    code: "# Workers API: enqueue the sample health-check job by id (on its assigned port).\n# Dispatch + execution + scheduler spans are emitted automatically.\nns-workers trigger workers-plugin-health-check\n\n# then list recent executions\nns-workers executions --limit=10 --json"
   },
   {
     label: "Call the users service",
@@ -98,7 +87,7 @@ To skip the install, run each `ns-workers <verb …>` as
   {
     label: "POST an inbound webhook",
     lang: "bash",
-    code: "# Triggers API at the URL Aspire prints (raw webhook ingress plus oRPC management) — resolves the inbound\n# trigger, whose enqueueJob action enqueues the workers health-check job,\n# producing a connected dispatch + execution trace.\ncurl -s -X POST \"$TRIGGERS_URL/api/v1/webhooks/inbound/generic\" \\\n  -H 'content-type: application/json' \\\n  -d '{}'"
+    code: "# Triggers API at the URL Aspire prints (raw webhook ingress plus oRPC management): resolves the inbound\n# trigger, whose enqueueJob action enqueues the workers health-check job,\n# producing a connected dispatch + execution trace.\ncurl -s -X POST \"$TRIGGERS_URL/api/v1/webhooks/inbound/generic\" \\\n  -H 'content-type: application/json' \\\n  -d '{}'"
   }
 ] }) }}
 
@@ -138,7 +127,7 @@ AI agents and external tools that connect through the NetScript MCP telemetry se
 3. The `ASPIRE_DASHBOARD_PORT` environment variable.
 4. A built-in fallback endpoint, which may not match the current run. Set the explicit endpoint to the URL Aspire prints.
 
-## Step 3 — Add your own spans in a job handler
+## Step 3: Add your own spans in a job handler
 
 The scaffold hands you `createJobTools(ctx)` with `log`, `progress` and `trace`. The trace and progress
 helpers emit through the active job telemetry context; the `@netscript/telemetry/instrumentation`
@@ -164,7 +153,7 @@ helpers stay available for lower-level composition.
 > `@netscript/logger` directly, and use spans (`withChildSpan`) when you want queryable attributes and
 > durations on a unit of work.
 
-## Step 4 — Extend service tracing and propagate `traceparent`
+## Step 4: Extend service tracing and propagate `traceparent`
 
 Services keep trace context across the oRPC/HTTP boundary. The plugin API services build their app
 with the fluent builder and opt the RPC layer into trace context explicitly:
@@ -191,13 +180,9 @@ Aspire injects `PORT` at runtime, so the entrypoint reads it from the environmen
 of truth is the `services.<name>.port` field in `netscript.config.ts`, which the scaffold wires as the
 fallback default; set the port there rather than editing this line.
 
-NetScript follows the W3C Trace Context standard. When an inbound request carries a `traceparent`
-header, the service continues that trace instead of starting a new one, and the worker dispatcher
-propagates `traceparent` / `tracestate` into the job subprocess. A webhook at the triggers URL Aspire prints that enqueues a
-job and the worker subprocess that runs it therefore appear as a **single correlated trace**. Forward
-`traceparent` on every service-to-service call.
+NetScript follows the W3C Trace Context standard. A service continues the trace from an inbound `traceparent` header. The worker dispatcher propagates `traceparent` and `tracestate` into the job subprocess. A webhook at the triggers URL Aspire prints that enqueues a job and the worker subprocess that runs it appear in one correlated trace. Forward `traceparent` on every service-to-service call.
 
-## Step 5 — Read the traces
+## Step 5: Read the traces
 
 In the dashboard at the URL Aspire prints:
 
