@@ -291,11 +291,6 @@
   white-space: normal;
 }
 
-.own__command .flag,
-.river__source .flag {
-  white-space: nowrap;
-}
-
 @media (hover: hover) {
   .river__from button:hover {
     color: var(--ink);

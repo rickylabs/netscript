@@ -14,7 +14,7 @@ import {
   shortOrigin,
 } from '../data/included.ts';
 import { pageUrl } from '../links.ts';
-import { ChapterHead, Onward, PickList } from '../parts.tsx';
+import { ChapterHead, Inline, Onward, PickList, Shell } from '../parts.tsx';
 
 const { frameworks, features } = source as Comparison;
 const firstFeature = features.find(({ name }) => name === FIRST_ANSWER.feature)!;
@@ -178,9 +178,17 @@ function PartList(): JSX.Element {
             </th>
             <td>{brings}</td>
             <td>
-              <code>{start}</code>
+              <code>
+                {start.startsWith('netscript') ? <Shell>{start}</Shell> : <Inline>{start}</Inline>}
+              </code>
             </td>
-            <td>{port && <code>{port}</code>}</td>
+            <td>
+              {port && (
+                <code>
+                  <i class='c-type'>{port}</i>
+                </code>
+              )}
+            </td>
           </tr>
         ))}
       </tbody>

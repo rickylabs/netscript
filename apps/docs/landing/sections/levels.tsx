@@ -1,7 +1,7 @@
 /** The four levels of the architecture. One service, written on each of them. */
 import type { JSX } from 'preact';
 import { detailOn, FEATURES, type Level, LEVELS } from '../data/levels.ts';
-import { ChapterHead, Code, Kept } from '../parts.tsx';
+import { ChapterHead, Code, Docs, Kept } from '../parts.tsx';
 
 const sampleOf = ({ level }: Level) => `level-${level}.ts`;
 
@@ -12,7 +12,10 @@ export function Levels(): JSX.Element {
         NetScript is built on 4 levels, from 3 down to 0. This is the <Kept>non-negotiable</Kept>
         {' '}
         approach we took: the software you build should not be limited to what we ship built in. You
-        get the right patterns to extend it freely.
+        get{' '}
+        <Docs to='/services-sdk/services/#two-ways-to-construct-a-service'>the right patterns</Docs>
+        {' '}
+        to extend it freely.
       </ChapterHead>
       <div class='fig levels'>
         <div class='levels__tabs' role='tablist' aria-label='Level' aria-orientation='vertical'>

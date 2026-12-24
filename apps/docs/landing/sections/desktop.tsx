@@ -1,10 +1,10 @@
 /** Desktop: the same app in a window of its own. */
-import { Fragment, type JSX } from 'preact';
+import type { JSX } from 'preact';
 import { processes } from '../client/desktop/processes.ts';
 import { windows } from '../benchmarks.ts';
 import { DESKTOP_LINES } from '../data/desktop.ts';
 import { pageUrl } from '../links.ts';
-import { ChapterHead, Code, CommandTable, Kept, PartHead, Picture } from '../parts.tsx';
+import { ChapterHead, Code, CommandTable, Docs, PartHead, Picture } from '../parts.tsx';
 
 const APP = 'Acme Studio';
 
@@ -44,8 +44,14 @@ export function Desktop(): JSX.Element {
       </div>
       <PartHead title='Or keep the pages you have.'>
         A web view, from the system or with Chromium inside, shows your pages as they are. Fresh UI
-        has the window frame, the tray menu, the dialogs and the notifications for it. Both kinds of
-        window get the same installers and signed updates.
+        has the{' '}
+        <Docs to='/web-layer/how-to/build-a-desktop-frontend/#4-wire-native-chrome-without-hiding-policy'>
+          window frame
+        </Docs>, the tray menu, the dialogs and the notifications for it. Both kinds of window get
+        the same installers and{' '}
+        <Docs to='/reference/cli/commands/#packaging'>
+          signed updates
+        </Docs>.
       </PartHead>
       <Memory />
       <CommandTable
@@ -56,10 +62,7 @@ export function Desktop(): JSX.Element {
             'Adds components that draw on the GPU and in a browser.',
           ],
           [
-            <Fragment key='package'>
-              netscript deploy desktop package <Kept>--renderer gpuix</Kept>{' '}
-              <Kept>--all-targets</Kept>
-            </Fragment>,
+            'netscript deploy desktop package --renderer gpuix --all-targets',
             'Builds the installers for Windows, Linux and Macs with Apple silicon. Without the renderer option, the window is a web view.',
           ],
           [

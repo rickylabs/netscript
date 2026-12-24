@@ -9,7 +9,7 @@ import {
   TARGETS,
 } from '../data/deploy.ts';
 import { drawMachines } from '../client/deploy/machines.ts';
-import { Cells, ChapterHead, Command, Drawn } from '../parts.tsx';
+import { Cells, ChapterHead, Command, Docs, Drawn } from '../parts.tsx';
 
 /** Width of the figure on a wide page and on a phone. */
 const WIDTH = { wide: 746, phone: 351 } as const;
@@ -33,8 +33,12 @@ export function Deploy(): JSX.Element {
   return (
     <section class='sec wrap' id='deploy'>
       <ChapterHead title='Deployment'>
-        You describe every process once. Aspire starts them all on your laptop, and the same project
-        runs on one server, in containers or on a cluster. Your application code doesn't change.
+        You describe every process once.{' '}
+        <Docs to='/explanation/aspire/#the-generated-apphost'>Aspire</Docs>{' '}
+        starts them all on your laptop, and the same project runs{' '}
+        <Docs to='/orchestration-runtime/how-to/deploy/#the-mental-model-three-layers'>
+          on one server, in containers or on a cluster
+        </Docs>. Your application code doesn't change.
       </ChapterHead>
       <div class='fig deploy'>
         <div class='deploy__targets' role='group' aria-label='Target'>

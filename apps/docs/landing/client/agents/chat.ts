@@ -2,6 +2,7 @@
 import { ANSWERS, type ChatState } from '../../data/agents.ts';
 import { press } from '../controls.ts';
 import { calm, player } from '../motion.ts';
+import { writeCode } from '../paint.ts';
 
 const FORBIDDEN = 403;
 
@@ -24,7 +25,7 @@ export function startChat(figure: HTMLElement): void {
     role.textContent = asRole;
     badge.textContent = word;
     badge.dataset.tone = status === FORBIDDEN ? 'wrong' : agent ? 'waiting' : 'done';
-    result.textContent = value;
+    writeCode(result, value);
     ask.hidden = state !== 'admin';
     asksToo.hidden = asRole !== 'admin';
     for (const [index, way] of ways.entries()) {

@@ -2,6 +2,7 @@
 import { VIEWS } from '../../data/agents.ts';
 import { press } from '../controls.ts';
 import { calm, type Pause, player, whenSeen } from '../motion.ts';
+import { writeCode } from '../paint.ts';
 import { ViewFrame } from './view-frame.ts';
 
 /** What the views send. The code shows the first two as well, so a change there goes into it. */
@@ -109,7 +110,7 @@ export function startViews(figure: HTMLElement): void {
 
   function send(): void {
     const code = document.createElement('code');
-    code.textContent = EVENTS[view.value]();
+    writeCode(code, EVENTS[view.value]());
     event.replaceChildren('Your server receives', document.createElement('br'), code);
   }
 

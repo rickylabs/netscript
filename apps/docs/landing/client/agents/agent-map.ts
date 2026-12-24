@@ -2,6 +2,7 @@
 import { AGENT_PARTS, type AgentPart } from '../../data/agents.ts';
 import { press } from '../controls.ts';
 import { calm } from '../motion.ts';
+import { paintPieces, writeCommand } from '../paint.ts';
 import { type Body, bridge, curve, disc, reach } from '../shapes.ts';
 
 /** Half of the width of an arm. */
@@ -192,7 +193,9 @@ export function startAgentMap(figure: HTMLElement): void {
     press(buttons, part.id);
     name.textContent = part.name;
     text.textContent = part.text;
-    code.textContent = part.code;
+    const pieces = buttons.find(({ value }) => value === part.id)!.dataset.code;
+    if (pieces) code.replaceChildren(...paintPieces(JSON.parse(pieces)));
+    else writeCommand(code, part.code);
     if (before === part) return;
     if (calm.matches) putSignal(restOf(part));
     else send(before, part);

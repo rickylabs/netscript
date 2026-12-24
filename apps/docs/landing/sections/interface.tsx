@@ -2,9 +2,9 @@
 import { Fragment, type JSX } from 'preact';
 import { formatThemeCode } from '@netscript/fresh-ui/theme';
 import { site } from '../../site.ts';
-import { FIRST_THEME, THEMES } from '../data/themes.ts';
+import { FIRST_THEME, newAppCommand, THEMES } from '../data/themes.ts';
 import { assetUrl, pageUrl } from '../links.ts';
-import { ChapterHead, Command, Kept, Picture, SchemeSwitch } from '../parts.tsx';
+import { ChapterHead, Command, Docs, Picture, SchemeSwitch } from '../parts.tsx';
 
 /** On a phone the names stand in three even lines. */
 const LAST_IN_LINE: readonly string[] = ['studio-cloud', 'cupertino'];
@@ -21,8 +21,10 @@ export function Interface(): JSX.Element {
         <ChapterHead title='Interface'>
           But what about the burden of building your own design system, with tokens, components,
           widgets and charts? You need an external library like shadcn for that, right? Not with
-          NetScript. Pick one of {themes}{' '}
-          themes, and your pages, forms, charts and AI chat already look like one product.
+          NetScript. Pick one of{' '}
+          <Docs to='/web-layer/how-to/theme-your-app/#pick-a-preset'>{themes} themes</Docs>, and
+          your pages, forms, <Docs to='/reference/charts/'>charts</Docs>{' '}
+          and AI chat already look like one product.
         </ChapterHead>
       </div>
       <div class='themes'>
@@ -60,10 +62,7 @@ export function Interface(): JSX.Element {
           </noscript>
         </div>
         <div class='wrap themes__command'>
-          <Command>
-            deno run -A jsr:@netscript/cli init <Kept>my-app</Kept>{' '}
-            <span class='nb' data-preset=''>--preset {code}</span>
-          </Command>
+          <Command>{newAppCommand(code)}</Command>
           <p class='themes__links'>
             <a class='link' data-builder='' href={`${builder}?preset=${code}`}>
               Open this theme in the builder

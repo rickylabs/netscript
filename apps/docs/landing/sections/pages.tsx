@@ -1,7 +1,7 @@
 /** One page from its route to its layout, and the app that it gives. */
 import type { ComponentChildren, JSX } from 'preact';
 import MembersApp, { type Zone } from '../../islands/MembersApp.tsx';
-import { ChapterHead, Code, Source } from '../parts.tsx';
+import { ChapterHead, Code, Docs, Source } from '../parts.tsx';
 
 const ZONES: readonly Zone[] = ['header', 'panel', 'chart', 'members', 'island'];
 
@@ -10,9 +10,15 @@ export function Pages(): JSX.Element {
     <section class='band band--soft' id='pages'>
       <div class='sec wrap'>
         <ChapterHead title='Pages'>
-          When you create a route, everything is at home. You write your route contract, you add
-          your resources, your layers, your forms and your layout, and you just render it. It reads
-          from top to bottom, without juggling between files.
+          When you create a route, everything is at home. You write your{' '}
+          <Docs to='/web-layer/route/#the-mechanism-contract-reference-generated-tree'>
+            route contract
+          </Docs>, you add your{' '}
+          <Docs to='/web-layer/resources/#shared-substrate-local-props'>resources</Docs>, your{' '}
+          <Docs to='/web-layer/layers/#two-ways-to-configure-a-layer'>layers</Docs>, your{' '}
+          <Docs to='/web-layer/form/#one-call-four-installs'>forms</Docs> and your{' '}
+          <Docs to='/web-layer/layers/#placing-layers-with-withlayout'>layout</Docs>, and you just
+          render it. It reads from top to bottom, without juggling between files.
         </ChapterHead>
         <div class='fig pages'>
           <div class='pages__code'>
