@@ -4,10 +4,10 @@
   padding-top: 14px;
 }
 /* The space between blocks is as weak as one class, so that a component can set its own. */
-:is(.ns-prose, .pg-study) > :where(:not(link, script, style)) + * {
+.ns-prose > :where(:not(link, script, style)) + * {
   margin-top: 20px;
 }
-:is(.ns-prose, .pg-study) > :is(p, ul, ol, dl, blockquote) {
+.ns-prose > :is(p, ul, ol, dl, blockquote) {
   max-width: 576px;
 }
 .ns-prose :is(h1, h2, h3, h4) {
@@ -36,7 +36,7 @@
   letter-spacing: -.02em;
   text-wrap: balance;
 }
-:is(.ns-prose, .pg-study) > h2 {
+.ns-prose > h2 {
   margin-top: 60px;
   border-top: var(--line);
   padding-top: 32px;
@@ -46,18 +46,18 @@
   line-height: 30px;
   letter-spacing: -.016em;
 }
-:is(.ns-prose, .pg-study) > h3 {
+.ns-prose > h3 {
   margin-top: 44px;
 }
 .ns-prose h4 {
   font-size: 17px;
   line-height: 24px;
 }
-:is(.ns-prose, .pg-study) > h4 {
+.ns-prose > h4 {
   margin-top: 32px;
 }
-:is(.ns-prose, .pg-study) > :where(h2, h3, h4) + *,
-:is(.ns-prose, .pg-study) > :is(h2, h3) + :is(h3, h4) {
+.ns-prose > :where(h2, h3, h4) + *,
+.ns-prose > :is(h2, h3) + :is(h3, h4) {
   margin-top: 14px;
 }
 .ns-heading-anchor {

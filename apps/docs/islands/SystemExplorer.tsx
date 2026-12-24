@@ -194,7 +194,7 @@ export default function SystemExplorer({ graph }: { graph: Explorer }): VNode {
           <ul>
             {[
               {
-                title: selected === 'bench' ? 'Benchmark tables' : 'Package reference',
+                title: selected === 'bench' ? 'Benchmarks' : 'Package reference',
                 href: node.reference,
               },
               ...(node.guide ? [node.guide] : []),

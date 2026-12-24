@@ -1,5 +1,8 @@
 import receipts from './benchmark-data.json' with { type: 'json' };
 export { receipts };
+/** The files of the runs behind the order API. */
+export const RUN_RECEIPTS =
+  'https://github.com/rickylabs/laravel-framework-benchmarking-2026/tree/main/results/2026-12-netscript-010-spike';
 export const sections: { title: string; note: string; id: string }[] = [
   {
     'title': 'Head to head',
@@ -33,11 +36,6 @@ export const sections: { title: string; note: string; id: string }[] = [
     'note':
       '1 and 2 vCPU use one and two physical cores. 4 vCPU adds the second hardware thread of both.',
     'id': 'scaling',
-  },
-  {
-    'title': 'Server-side rendering',
-    'note': 'The server renders one page with 50 posts, a filter and server-sent events.',
-    'id': 'server-side-rendering',
   },
   {
     'title': 'Runtimes',

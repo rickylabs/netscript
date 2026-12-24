@@ -23,6 +23,7 @@
 
 import { gitCommit, PROVENANCE, provenance } from './parity/files.ts';
 import { join, resolve } from '@std/path';
+import { APP_ROUTES } from './app-routes.ts';
 import { checkInternalLinks } from '../../.llm/tools/docs/check-internal-links.ts';
 import {
   buildVersionsManifest,
@@ -350,7 +351,7 @@ export async function buildSnapshot(
       await Deno.remove(join(destinationDir, 'versions.json')).catch(() => {});
     }
     if (spec.channel === 'next') {
-      await writePreviewRedirect(join(destinationDir, PREVIEW_DIR), spec.mountPath, baseUrl);
+      await writeRedirectToNext(join(destinationDir, PREVIEW_DIR), spec.mountPath);
     }
     await requireResolvedLinks(spec.channel, destinationDir, spec.mountPath);
     if (spec.channel === 'next') {
@@ -367,8 +368,15 @@ export async function buildSnapshot(
     env: { ...env, DOCS_SITE_BASE_URL: baseUrl },
   });
   const builtSiteDir = join(snapshotDir, 'docs', 'site', '_site');
-  await requireResolvedLinks(spec.channel, builtSiteDir, spec.mountPath);
+  await requireResolvedLinks(spec.channel, builtSiteDir, spec.mountPath, APP_ROUTES);
   await copyDir(builtSiteDir, destinationDir);
+  // The compiler has no page for a route of the app. A published channel sends its readers to the
+  // app of `next`. The baseline of `next` stays as the compiler wrote it.
+  if (spec.channel !== 'next') {
+    for (const route of APP_ROUTES) {
+      await writeRedirectToNext(join(destinationDir, route), `${ROOT_MOUNT}next${route}`);
+    }
+  }
   if (spec.channel !== 'stable') {
     // Only the shared root `/versions.json` should ship; remove per-channel copies.
     await Deno.remove(join(destinationDir, 'versions.json')).catch(() => {});
@@ -376,21 +384,15 @@ export async function buildSnapshot(
   return 'lume';
 }
 
-async function writePreviewRedirect(
-  previewDir: string,
-  mountPath: string,
-  canonicalUrl: string,
-): Promise<void> {
-  await Deno.mkdir(previewDir, { recursive: true });
+async function writeRedirectToNext(dir: string, target: string): Promise<void> {
+  await Deno.mkdir(dir, { recursive: true });
   await Deno.writeTextFile(
-    join(previewDir, 'index.html'),
+    join(dir, 'index.html'),
     `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="robots" content="noindex">` +
-      `<title>NetScript next documentation</title><link rel="canonical" href="${canonicalUrl}">` +
-      `<meta http-equiv="refresh" content="0;url=${mountPath}">` +
-      `<script>location.replace(${
-        JSON.stringify(mountPath)
-      }+location.search+location.hash)</script>` +
-      `<a href="${mountPath}">Continue to NetScript next documentation</a></html>\n`,
+      `<title>NetScript next documentation</title><link rel="canonical" href="${SITE_ORIGIN}${target}">` +
+      `<meta http-equiv="refresh" content="0;url=${target}">` +
+      `<script>location.replace(${JSON.stringify(target)}+location.search+location.hash)</script>` +
+      `<a href="${target}">Continue to NetScript next documentation</a></html>\n`,
   );
 }
 
@@ -398,8 +400,9 @@ async function requireResolvedLinks(
   name: string,
   siteDir: string,
   mountPath: string,
+  appRoutes: readonly string[] = [],
 ): Promise<void> {
-  const { unresolved } = await checkInternalLinks(siteDir, mountPath);
+  const { unresolved } = await checkInternalLinks(siteDir, mountPath, appRoutes);
   if (unresolved.size > 0) {
     const links = [...unresolved].map(([page, hrefs]) => `\n  ${page}: ${[...hrefs].join(', ')}`);
     throw new Error(

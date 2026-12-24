@@ -5,8 +5,8 @@ title: '@netscript/fresh-runtime'
 
 # `@netscript/fresh-runtime`
 
-This experimental package provides the Fresh 3 runtime for NetScript's `next` branch.
-Use a local app generated from the matching Fresh 3 checkout for both examples.
+The web runtime of NetScript handles requests with typed routes and middleware. It renders Preact
+pages on the server and hydrates their islands in the browser.
 
 Start with [`@netscript/fresh`](/reference/fresh/) for a generated app, a form, or a typed route
 reference. Use the runtime directly when you need to register a route, render a document,

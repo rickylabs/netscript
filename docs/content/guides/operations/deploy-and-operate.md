@@ -41,7 +41,7 @@ deploying a new build.
 
 <!-- role: body -->
 
-The .NET Aspire AppHost in `aspire/apphost.mts` starts the workspace and supplies connection
+The Aspire AppHost in `aspire/apphost.mts` starts the workspace and supplies connection
 details. Run a detached instance from the project root for an isolated test.
 
 <!-- role: code -->
