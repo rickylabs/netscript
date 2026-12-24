@@ -353,6 +353,7 @@ test('the full view shows the figure and its package', async ({ page }) => {
   await dialog.getByRole('button', { name: /^Show .+ docs$/ }).click();
   await expect(dialog).toHaveCount(0);
   await expect(page.locator('.hub-token')).toBeVisible();
+  await expect(page.locator('#hub-results')).toBeFocused();
 });
 
 test('a phone goes from a result to its connections and back', async ({ page }) => {

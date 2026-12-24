@@ -134,8 +134,16 @@ export default function Hub({ model }: { model: HubModel }): VNode {
     if (isResting && query.trim()) showField();
     send({ type: 'write', query });
   };
-  const openArea = (area: string) => {
+  const leaveLarge = () => {
+    const dialog = document.querySelector<HTMLDialogElement>('dialog.hub-large');
+    if (dialog) {
+      dialog.close();
+      document.getElementById('hub-results')!.focus({ preventScroll: true });
+    }
     setLarge(false);
+  };
+  const openArea = (area: string) => {
+    leaveLarge();
     showField();
     send({ type: 'open area', area });
   };
@@ -170,7 +178,7 @@ export default function Hub({ model }: { model: HubModel }): VNode {
     area,
     openArea,
     closeArea: () => {
-      setLarge(false);
+      leaveLarge();
       send({ type: 'close area' });
     },
   };
@@ -310,7 +318,7 @@ export default function Hub({ model }: { model: HubModel }): VNode {
               }}
             >
               {choice}
-              {!isResting && <span>{counts[choice]}</span>}
+              {!isResting && !isLoading && <span>{counts[choice]}</span>}
             </button>
           ))}
         </div>
@@ -326,8 +334,10 @@ export default function Hub({ model }: { model: HubModel }): VNode {
         </button>
       )}
       <p class='docs-sr' role='status'>
-        {isResting
+        {isResting || isLoading
           ? ''
+          : answer.hasFailed
+          ? 'The search could not load. Check the connection and type again.'
           : `${counts.All} results. ${matches.length} of ${hub.order.length} packages. ` +
             `${focus} uses ${node.uses.length} and is used by ${hub.usedBy(focus).length}.`}
       </p>
@@ -448,13 +458,18 @@ export default function Hub({ model }: { model: HubModel }): VNode {
           <button
             type='button'
             class='hub-quiet hub-large__close'
+            autoFocus
             onClick={(event) => event.currentTarget.closest('dialog')!.close()}
           >
             <kbd>Esc</kbd>
             Close
             <Icon name='x' size={18} />
           </button>
-          <Figure {...drawing} describedBy='hub-ties' />
+          <Figure {...drawing} describedBy='hub-ties-large' />
+          <p class='docs-sr' id='hub-ties-large'>
+            {focus} uses {node.uses.join(', ') || 'no other package'}. It is used by{' '}
+            {hub.usedBy(focus).join(', ') || 'no other package'}.
+          </p>
         </dialog>
       )}
     </IconProvider>
@@ -481,7 +496,11 @@ async function copyCommand(event: MouseEvent): Promise<void> {
   const button = event.target instanceof Element &&
     event.target.closest<HTMLButtonElement>('[data-hub-copy]');
   if (!button) return;
-  await navigator.clipboard.writeText(button.dataset.hubCopy!);
+  try {
+    await navigator.clipboard.writeText(button.dataset.hubCopy!);
+  } catch {
+    return;
+  }
   const status = button.querySelector('[role=status]')!;
   button.dataset.copied = '';
   status.textContent = 'Copied';

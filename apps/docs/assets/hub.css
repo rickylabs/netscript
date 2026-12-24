@@ -152,7 +152,8 @@ html:not([data-hub-left]) .docs-bar .docs-search {
 }
 .hub-kinds {
   display: flex;
-  gap: 26px;
+  flex-wrap: wrap;
+  gap: 0 26px;
 }
 .hub-kinds button {
   position: relative;
@@ -1494,7 +1495,7 @@ main .hub-figure,
   .hub-areas h3 > a {
     position: relative;
     z-index: 1;
-    margin: -10px 0;
-    padding: 10px 0;
+    margin: -11px 0;
+    padding: 11px 0;
   }
 }
