@@ -81,7 +81,8 @@ export const PARTS: readonly Part[] = [
   {
     id: 'chart-trend',
     title: 'Trend',
-    at: ".ns-plot[data-chart='trend']",
+    // In the form that draws nothing, the row of the chart stands for it.
+    at: ".ns-plot[data-chart='trend'], #chart-trend li:not(:has(.ns-plot))",
     settings: ['chart-trend'],
     screen: 'analytics',
   },

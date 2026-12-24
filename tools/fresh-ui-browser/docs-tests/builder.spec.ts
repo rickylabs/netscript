@@ -450,6 +450,24 @@ test('an app that is there late takes the last look, with its colors', async ({ 
   for (const { brandCss } of looks) expect(brandCss.includes('#0b5fff')).toBe(true);
 });
 
+test('an app whose document just begins does not stop the page', async ({ page }) => {
+  await page.addInitScript(() => {
+    const own = Object.getOwnPropertyDescriptor(HTMLIFrameElement.prototype, 'contentDocument')!;
+    let isFirst = true;
+    Object.defineProperty(HTMLIFrameElement.prototype, 'contentDocument', {
+      ...own,
+      get(this: HTMLIFrameElement) {
+        // The browser gives a document without elements before the first bytes of the app are there.
+        if (isFirst) return isFirst = false, new Document();
+        return own.get!.call(this);
+      },
+    });
+  });
+  await openBuilder(page);
+  await pick(page, 'corners', 'round');
+  await expectCode(page, 'ns2_studio-utility.corners-round');
+});
+
 /* What the page loads, and when. */
 
 test('the first screen loads only what it shows, and each part its own files', async ({ page }) => {
@@ -463,7 +481,12 @@ test('the first screen loads only what it shows, and each part its own files', a
   const names = () => responses.map((response) => new URL(response.url()).pathname);
   /** The scripts since the last call, and more files, are within their budget. */
   const expectWithin = async (step: BuilderPayload, more: RegExp = /$^/) => {
-    await page.waitForLoadState('networkidle');
+    // The page is idle once in its life, so a later step needs its own way to wait.
+    await expect.poll(async () => {
+      const { length } = responses;
+      await page.waitForTimeout(400);
+      return responses.length - length;
+    }).toBe(0);
     const files = responses.splice(0).filter((response) =>
       /\.js$/.test(new URL(response.url()).pathname) || more.test(response.url())
     );
@@ -473,8 +496,9 @@ test('the first screen loads only what it shows, and each part its own files', a
     }));
     for (const kind of ['raw', 'gzip'] as const) {
       const sum = sizes.reduce((total, size) => total + size[kind], 0);
-      expect(sum, `${step} ${kind}`).toBeGreaterThan(0);
-      expect(sum, `${step} ${kind}`).toBeLessThanOrEqual(PAYLOAD_BUDGETS[step][kind]);
+      const what = `${step} ${kind}: ${files.map((file) => file.url()).join(' ')}`;
+      expect(sum, what).toBeGreaterThan(0);
+      expect(sum, what).toBeLessThanOrEqual(PAYLOAD_BUDGETS[step][kind]);
     }
   };
   for (const query of ['?preset=ns2_studio-cloud', '']) {

@@ -19,7 +19,15 @@
   /* The depth of the window, and the width of the list. */
   --depth: 12px;
   --list: 372px;
+  /* Two lines of a command, and three where the page is narrow. */
+  --take-text: 56px;
   --ease: cubic-bezier(.3, 0, .1, 1);
+}
+
+@media (width < 1366px) {
+  :root {
+    --take-text: 77px;
+  }
 }
 
 html:is([data-scheme='dark'], [data-app='dark']) {
@@ -37,6 +45,18 @@ html {
   letter-spacing: -.004em;
   -webkit-text-size-adjust: 100%;
   transition: background .3s, color .3s;
+}
+
+/* Light and dark change in a circle, so nothing in the two pictures of the page fades. */
+::view-transition-group(root),
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+html:active-view-transition,
+html:active-view-transition * {
+  transition: none !important;
 }
 
 html[data-scheme='dark'] {
@@ -187,7 +207,8 @@ html[data-scheme='dark'] .bar .swap > :nth-child(1) {
   position: relative;
   display: grid;
   grid-template: minmax(0, 1fr) auto / var(--off) var(--edge) minmax(0, 1fr) var(--off);
-  height: max(560px, 100svh - 150px);
+  /* The command below stays in sight, up to its theme code. */
+  height: max(560px, 100svh - 94px - var(--take-text));
   transition: grid-template-columns .42s var(--ease);
 }
 

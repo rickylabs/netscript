@@ -322,6 +322,46 @@ test('a refused part of the editor loads on the next try', async ({ page }) => {
 });
 
 test(
+  'every value of every setting can be chosen, and leaves the part there to press',
+  async ({ page }, info) => {
+    test.skip(!info.project.name.startsWith('light-'), 'The parts are the same in dark.');
+    test.setTimeout(240_000);
+    await openBuilder(page);
+    for (const { id, inApp } of Object.values(ROWS).flat()) {
+      if (!inApp) continue;
+      await openRow(page, id);
+      const own = (value: string) =>
+        choices(page).locator(`input[name="tb-${id}"][value="${value}"]`);
+      const values = await choices(page).locator(`input[name="tb-${id}"]`).evaluateAll((all) =>
+        all.map((node) => (node as HTMLInputElement).value)
+      );
+      expect(values.length, id).toBeGreaterThan(1);
+      // The first value comes again at the end, so the next setting starts from the theme.
+      for (const value of [...values, values[0]]) {
+        await own(value).locator('xpath=..').click();
+        await expect(own(value)).toBeChecked();
+        // From the list, the part opens again.
+        await openRow(page, id);
+      }
+    }
+  },
+);
+
+test('a form that draws nothing keeps its window, so another one can follow', async ({ page }) => {
+  await openBuilder(page, '?preset=ns2_studio-cloud');
+  const chart = app(page).locator('.ns-stats-grid__sparkline .ns-plot').first();
+  await openRow(page, 'chart-trend');
+  await choice(page, 'none').click();
+  await expectCode(page, 'ns2_studio-cloud.chart-trend-none');
+  await expect(chart).toHaveCount(0);
+  await expect(choices(page)).toBeInViewport();
+  await choice(page, 'bars').click();
+  await expect(chart).toHaveAttribute('data-form', 'bars');
+  await expect(choices(page)).toBeInViewport();
+  await expectCode(page, 'ns2_studio-cloud.chart-trend-bars');
+});
+
+test(
   'every setting of the app opens in every theme, and no part changes in the frame',
   async ({ page, context }, info) => {
     test.skip(!/^light-(?:1280|1440)$/.test(info.project.name), 'One census of all themes.');

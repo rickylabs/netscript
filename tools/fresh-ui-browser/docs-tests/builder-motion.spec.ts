@@ -91,6 +91,14 @@ test('themes and light and dark can change faster than they open', async ({ page
     // The page changes while the theme still opens, and changes back while it opens itself.
     await pageScheme();
     await waitForCircle(page);
+    // Only the circle moves. Two pictures that also fade are gray in between.
+    expect(
+      await page.evaluate(() =>
+        document.getAnimations().filter(({ effect }) =>
+          (effect as KeyframeEffect).pseudoElement?.startsWith('::view-transition')
+        ).length
+      ),
+    ).toBe(1);
     await pageScheme();
     await waitForCircle(page);
     await press('Undo');

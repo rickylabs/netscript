@@ -78,6 +78,8 @@ export async function startEditor(app: App): Promise<Editor> {
   let opened: Opened | undefined;
   /** The samples of the open setting are there. */
   let isReady = false;
+  /** What the open part stands in, from the inside out. */
+  let around: readonly HTMLElement[] = [];
   let hover: HTMLElement | undefined;
   let spots: readonly HTMLElement[] = [];
   let hint = true;
@@ -85,9 +87,9 @@ export async function startEditor(app: App): Promise<Editor> {
 
   function draw(): void {
     if (!tool) return;
-    if (opened && !opened.element.isConnected) {
-      // The app has drawn the part again.
-      const element = nearest(opened.part);
+    if (opened && !(isSeen(opened.element) && opened.element.matches(opened.part.at))) {
+      // The app has drawn the part again, or its new form draws nothing.
+      const element = nearest(opened.part) ?? around.find(isSeen);
       if (element) opened = { ...opened, element };
       else close();
     }
@@ -138,6 +140,7 @@ export async function startEditor(app: App): Promise<Editor> {
     hover = undefined;
     const id = ++count;
     opened = { part, element, setting, keys, id, place: 0 };
+    around = parentsOf(element);
     isReady = false;
     draw();
     try {
@@ -305,12 +308,24 @@ export async function startEditor(app: App): Promise<Editor> {
 
 /* Elements of a part. */
 
-function visibleOf(part: Part): HTMLElement[] {
-  return [...mount.querySelectorAll<HTMLElement>(part.at)].filter((element) => {
-    const { width, height } = element.getBoundingClientRect();
-    return width > 4 && height > 4 && getComputedStyle(element).visibility !== 'hidden' &&
-      partAt(element)?.part === part;
-  });
+/** A thin bar counts, and a text only for screen readers does not. */
+function isSeen(element: HTMLElement): boolean {
+  const { width, height } = element.getBoundingClientRect();
+  return Math.min(width, height) > 0 && Math.max(width, height) > 4 &&
+    getComputedStyle(element).visibility !== 'hidden';
+}
+
+const visibleOf = (part: Part): HTMLElement[] =>
+  [...mount.querySelectorAll<HTMLElement>(part.at)].filter((element) =>
+    isSeen(element) && partAt(element)?.part === part
+  );
+
+function parentsOf(element: HTMLElement): HTMLElement[] {
+  const parents: HTMLElement[] = [];
+  for (let next = element.parentElement; next && next !== mount; next = next.parentElement) {
+    parents.push(next);
+  }
+  return parents;
 }
 
 /** The element of a part that shows its choices best, close to what a visitor sees now. */

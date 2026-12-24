@@ -63,8 +63,8 @@ export function connectFrame(element: HTMLIFrameElement, events: FrameEvents): v
     if (event.data.event === 'ready') greet();
     else events.editor(event.data);
   });
-  // The app can be faster than this script.
-  if (frame.contentDocument?.documentElement.dataset.previewReady) start();
+  // The app can be faster than this script. A document that just begins has no element yet.
+  if (frame.contentDocument?.documentElement?.dataset.previewReady) start();
   post({ type: EDITOR, do: 'hello' });
 }
 
