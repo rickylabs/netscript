@@ -23,28 +23,29 @@ renderers.
 
 ## Motivation
 
-| Gap in the current code                                                                                                                                                      | Effect                                                                                                     |
-| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| `A2uiInferenceFormatName` is `'express' \| 'direct-json'`, and `openA2uiStream` branches on `format.name === 'express'`                                                      | An app cannot supply a format without a type error, and only Express detects a cut untagged answer         |
-| `compileExpress` writes a function action as `{ "@call": … }`. The schema and `dispatchA2uiAction` in `@netscript/fresh-ui` require `{ functionCall: { "@call": … } }`        | `Button(label, openUrl("…"))` compiles and then does nothing                                               |
-| `compileExpress` writes `checks`. The schema key is `@checks`                                                                                                                | Our renderer reads both. Another v1.0 renderer rejects the component                                       |
-| 53 of the 137 v1.0 compile cases of the upstream conformance suite fail (`a2ui-project/a2ui` at `c2e13e5a`, `conformance/agent/express/compiler.yaml`)                        | Prompts and examples written for upstream Express do not compile here                                      |
-| `openA2uiStream` finds the end of a block with `indexOf('</a2ui>')`                                                                                                          | A string or comment that contains the tag cuts the block                                                   |
-| `createAgentLoop` emits text. No code produces the `a2ui-message` chunk that `@netscript/ai/contracts` declares                                                              | Each app writes the prompt injection, the stream parsing and the fallback itself                           |
-| An autoregressive model writes every screen, also when the app has a fixed set of screens                                                                                    | The app pays tokens and latency for a layout it already has                                                |
+| Gap in the current code                                                                                                                                                | Effect                                                                                                                                                                                   |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `A2uiInferenceFormatName` is `'express' \| 'direct-json'`, and `openA2uiStream` branches on `format.name === 'express'`                                                | An app cannot supply a format without a type error. Only Express checks an untagged answer for completeness, and an untagged Direct JSON answer reports every syntax error as truncation |
+| `compileExpress` writes a function action as `{ "@call": … }`. The schema and `dispatchA2uiAction` in `@netscript/fresh-ui` require `{ functionCall: { "@call": … } }` | `Button(label, openUrl("…"))` compiles and then does nothing                                                                                                                             |
+| `compileExpress` writes `checks` and `accessibility`. The schema keys are `@checks` and `@accessibility`                                                               | Our renderer ignores `accessibility`, and another v1.0 renderer rejects both                                                                                                             |
+| 52 of the 137 v1.0 compile cases of the upstream conformance suite fail (`a2ui-project/a2ui` at `c2e13e5a`, `conformance/agent/express/compiler.yaml`)                 | Prompts and examples written for upstream Express do not compile here                                                                                                                    |
+| `openA2uiStream` finds the end of a block with `indexOf('</a2ui>')`                                                                                                    | A string or comment that contains the tag cuts the block                                                                                                                                 |
+| `createAgentLoop` emits text. No code produces the `a2ui-message` chunk that `@netscript/ai/contracts` declares                                                        | Each app writes the prompt injection, the stream parsing and the fallback itself                                                                                                         |
+| An autoregressive model writes every screen, also when the app has a fixed set of screens                                                                              | The app pays tokens and latency for a layout it already has                                                                                                                              |
 
 ## Guide-level explanation
 
 ### Choose a format
 
-Every built-in factory has the same signature, `(catalogs) => A2uiInferenceFormat`.
+A factory with the signature `(catalogs) => A2uiInferenceFormat` creates a format. The decision
+format needs screens first, so `createDecisionInferenceFormat({ screens })` returns the factory.
 
-| Format           | Entry                         | The model writes                              | Use it for                                    |
-| ---------------- | ----------------------------- | --------------------------------------------- | --------------------------------------------- |
-| `express`        | `@netscript/ai/a2ui/express`  | A compact call notation                       | Free composition. The default                 |
-| `direct-json`    | `@netscript/ai/a2ui/express`  | The wire messages                             | Models with a JSON mode, and debugging        |
-| `decision-model` | `@netscript/ai/a2ui/decision` | The name of a screen and the values it shows  | A fixed set of screens                        |
-| `elemental`      | `@netscript/ai/a2ui/elemental`| HTML-like elements                            | Evaluation of the proposal. Experimental      |
+| Format           | Entry                          | The model writes                             | Use it for                               |
+| ---------------- | ------------------------------ | -------------------------------------------- | ---------------------------------------- |
+| `express`        | `@netscript/ai/a2ui/express`   | A compact call notation                      | Free composition. The default            |
+| `direct-json`    | `@netscript/ai/a2ui/express`   | The wire messages                            | Models with a JSON mode, and debugging   |
+| `decision-model` | `@netscript/ai/a2ui/decision`  | The name of a screen and the values it shows | A fixed set of screens                   |
+| `elemental`      | `@netscript/ai/a2ui/elemental` | HTML-like elements                           | Evaluation of the proposal. Experimental |
 
 An app supplies its own format through the same port:
 
@@ -76,8 +77,8 @@ const loop = withA2uiOutput(createAssistantAgent(), {
 });
 ```
 
-Without `capabilities`, or when the renderer supports none of the catalogs, the wrapper returns the
-loop unchanged. The prompt then has no A2UI rules, and the client receives text only.
+Without `capabilities`, or when the renderer supports none of the catalogs, the wrapper passes the
+input and the chunks through. The prompt then has no A2UI rules, and the client receives text only.
 
 ### Answer from a known screen
 
@@ -106,32 +107,54 @@ const outcome = await router.route({ state: 'Where is order 8492?', facts: { ord
 ```
 
 `outcome` is a surface with its messages, `text` when no screen is needed, or `fallback` with a
-reason. Pass the router to `withA2uiOutput` to run it before the language model. A surface then
-needs no language model call, and a fallback uses the configured format.
+reason. The `route` option of `withA2uiOutput` runs the router before the language model. The app
+decides there what the router reads:
+
+```ts
+const loop = withA2uiOutput(createAssistantAgent(), {
+  catalogs,
+  capabilities,
+  format: createExpressInferenceFormat,
+  route: async (input, { catalogs, signal }) =>
+    router.route({
+      state: lastUserText(input.messages),
+      facts: { order: await loadOrder(input.context, signal) },
+      catalogs,
+      signal,
+    }),
+});
+```
+
+A surface then needs no language model call, and a fallback uses the configured format.
 
 ## Reference-level explanation
 
 ### 1. Placement
 
 All entries are subpaths of `@netscript/ai`. The root `mod.ts` gains no export. The new code has no
-runtime dependency and runs in a browser.
+runtime dependency and runs in a browser. Files stay at `a2ui/<entry>/<layer>/<file>.ts`, the depth
+that fitness function F-16 allows.
 
-| Subpath            | Status       | Archetype             | May import                                               |
-| ------------------ | ------------ | --------------------- | -------------------------------------------------------- |
-| `./a2ui/inference` | New          | 1, small contract     | `a2ui/domain`, `a2ui/application`                         |
-| `./a2ui/express`   | Existing     | 1, small contract     | `a2ui/inference`                                          |
-| `./a2ui/decision`  | New          | 4, public DSL         | `a2ui/inference`                                          |
-| `./a2ui/elemental` | Experimental | 1, small contract     | `a2ui/inference`                                          |
-| `./a2ui/agent`     | New          | 3, runtime behavior   | `a2ui/inference`, `a2ui/decision`, types of `a2ui/macros` and `ports` |
+| Subpath            | Status       | Archetype           | Imports besides `a2ui/domain` and `a2ui/application`                                         |
+| ------------------ | ------------ | ------------------- | -------------------------------------------------------------------------------------------- |
+| `./a2ui/inference` | New          | 1, small contract   | Nothing                                                                                      |
+| `./a2ui/express`   | Existing     | 1, small contract   | `a2ui/inference`                                                                             |
+| `./a2ui/decision`  | New          | 2, integration      | `a2ui/inference`                                                                             |
+| `./a2ui/elemental` | Experimental | 1, small contract   | `a2ui/inference`                                                                             |
+| `./a2ui/agent`     | New          | 3, runtime behavior | `a2ui/inference`, and types of `a2ui/decision`, `a2ui/macros`, `agent`, `ports`, `contracts` |
 
-`a2ui/inference` imports no concrete format, and no stable module imports `a2ui/elemental`. A test on
-the import graph enforces both rules, the absence of npm imports and the absence of `Deno.*`.
+`a2ui/inference` imports no concrete format, and no stable module imports `a2ui/elemental`. A test
+on the import graph enforces both rules, the absence of npm imports and the absence of `Deno.*`.
 
 ### 2. The format port
 
 ```ts
 export type A2uiInferenceFormatName =
-  | 'express' | 'direct-json' | 'decision-model' | 'elemental' | (string & {});
+  | 'express'
+  | 'direct-json'
+  | 'decision-model'
+  | 'elemental'
+  | (string & {});
 
 export interface A2uiInferenceFormat {
   readonly name: A2uiInferenceFormatName;
@@ -151,80 +174,121 @@ export type A2uiInferenceFormatFactory = (
 ) => A2uiInferenceFormat;
 
 export interface A2uiBlockScanner {
-  /** Returns the index of the closing tag in the buffered block, or -1. The buffer only grows. */
-  scan(buffer: string): number;
+  /** Returns the index of the closing tag in the block so far, or -1. The source only grows. */
+  scan(source: string): number;
 }
 ```
 
 The three new members are optional, so an existing object that satisfies the interface still does.
 `defineA2uiInferenceFormat` checks the name (`/^[a-z][a-z0-9]*(?:[-.][a-z0-9]+)*$/`), rejects a
 built-in name and an empty catalog list, and applies the checks of section 3 to the result of
-`compile`. A custom format therefore cannot bypass them.
+`compile`. A format that is a plain object skips this function, so the stream and `withA2uiOutput`
+apply the same checks to every block.
 
-`openA2uiInferenceStream({ format, … })` holds the current stream code without the test on the name.
-`openA2uiStream` in `./a2ui/express` keeps its signature and calls it with Express as the default.
-Blocks stay atomic: a block is validated against a copy of the surface store and applied when its
-closing tag arrives, whatever the size of the chunks.
+**Stream.** `openA2uiInferenceStream({ format, … })` holds the current stream code without the test
+on the name. `openA2uiStream` in `./a2ui/express` keeps its signature and calls it with Express as
+the default.
 
-A block scanner can wait forever when the model forgets a closing quote. When the stream ends inside
-a block, the parser therefore looks for the first plain closing tag. If there is one, the block ends
-there and is reported as a parse error, and the text after it is emitted. Without one, the block is
-truncated, as today.
+- A block is atomic. When its closing tag arrives, it is compiled, checked, tried on a copy of the
+  surface store and then applied. The result does not depend on the size of the chunks.
+- A scanner keeps its position between calls, so the cost is linear. It waits when the end of the
+  source may be the start of a closing tag.
+- A response that ends inside a block is truncated (`A2UI_STREAM_TRUNCATED`), also when the block
+  holds a closing tag inside a string or comment that does not end. Nothing of the block is emitted,
+  neither as messages nor as text.
+- A block has at most `maxBlockLength` characters, by default 262,144. A longer one is an error
+  (`A2UI_BLOCK_TOO_LONG`), and the stream ignores the rest of the response, because it cannot tell
+  where the block ends.
 
-**Errors.** `A2uiInferenceError` carries `category`, `code`, `line`, `column`, `truncated` and
-`partialResults`. `A2uiExpressError` extends it. The classes, names and codes that `./a2ui/express`
-exports do not change, and `openA2uiStream` still raises them. `A2uiStreamErrorPart.error` has the
-base type, which has the same members. `ExpressIdCollisionError` and
-`ExpressForbiddenDatabindingError` become subclasses of `ExpressValidationError`, so a stream can
-pass on the original error instead of a copy.
+**Errors.** `./a2ui/inference` defines `A2uiInferenceError` with `category`, `code`, `line`,
+`column`, `truncated` and `partialResults`. `./a2ui/express` exports the same class under its
+present name `A2uiExpressError`, and `isA2uiInferenceError` as `isA2uiExpressError`. `ParseError`,
+`ExpressValidationError`, `ExpressCatalogError`, `ExpressIdCollisionError` and
+`ExpressForbiddenDatabindingError` keep their names and codes and extend that class directly, which
+keeps the depth that F-4 allows.
+
+| The stream receives                                                      | It raises                                                                                                              |
+| ------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------- |
+| An `A2uiInferenceError` from `compile`                                   | The same object. The stream sets its `partialResults`                                                                  |
+| Any other error from `compile`                                           | A new `A2uiInferenceError` with a fixed message and the original as `cause`                                            |
+| A violation of section 3 or of the store, truncation, or a closed stream | A new error: `ParseError` or `ExpressValidationError` in `openA2uiStream`, the base class in `openA2uiInferenceStream` |
+
+`partialResults` is a getter. Only the stream module can set the field behind it.
 
 ### 3. Checks shared by all formats
 
-`assertClosedCatalogMessages(messages, catalogs)` runs on the output of every built-in and custom
-format, before the surface store. The store keeps its own checks.
+`assertClosedCatalogMessages(messages, catalogs, { surfaceCatalogs })` runs on the output of every
+format before the surface store. The columns show what `compile` and `openA2uiStream` reject today.
+"Store" means that only the stream rejects it, because it applies the block to the store.
 
-| Rejected                                                                                         | Today in Express | Today in Direct JSON |
-| ------------------------------------------------------------------------------------------------ | ---------------- | -------------------- |
-| Unknown component, function or catalog, found with `Object.hasOwn`                               | Yes              | Store, components only |
-| Undeclared property of a component whose schema declares properties                              | Yes              | No                   |
-| Undeclared or missing argument of a function, at any depth, also in `callRendererFunction`       | Yes              | No                   |
-| `callRendererFunction` of a function that the agent may not call or that needs a user gesture    | No               | Store, caller only   |
-| Value outside a declared enum or type                                                            | Store            | Store                |
-| `@path` or `@call` in a property that allows no binding                                          | Yes              | No                   |
-| A bare `@call` in an action property, and a `functionCall` object outside one                    | No               | No                   |
-| `__proto__`, `constructor` or `prototype` as a key or path segment                               | Yes              | Envelope and arguments |
-| A secret, by `assertNoUnredactedSecrets`, in components, data, arguments and event context       | Store            | Store                |
+| Rejected                                                                                                 | Today in Express               | Today in Direct JSON           |
+| -------------------------------------------------------------------------------------------------------- | ------------------------------ | ------------------------------ |
+| Unknown component, and unknown catalog or function of a renderer call                                    | Yes                            | Store                          |
+| Unknown catalog or function in a property, an action, a check or an argument                             | Yes                            | No                             |
+| Undeclared property of a component whose schema declares properties                                      | Yes                            | No                             |
+| Undeclared argument of a function                                                                        | Only if it declares arguments  | No                             |
+| Missing argument of a function                                                                           | Yes, except in a check         | No                             |
+| Renderer call of a function that the agent may not call                                                  | Store, only for the outer call | Store, only for the outer call |
+| Renderer call that needs a user gesture, uses `@index` or names an unknown system function, at any depth | No                             | No                             |
+| Value outside a declared enum or type                                                                    | Store                          | Store                          |
+| `@path` or `@call` in a property that allows no binding                                                  | Yes, except in an action       | No                             |
+| A bare `@path` or `@call` in an action property, and an action in any other property                     | No                             | No                             |
+| A key with one leading `@` that the protocol does not define, or an extra key next to `@path` or `@call` | No                             | No                             |
+| `__proto__`, `constructor` or `prototype` as a key or path segment inside a component property           | Yes                            | No                             |
+| The same in the data model                                                                               | Yes                            | Store                          |
+| A secret in a component or in the data model                                                             | Store                          | Store                          |
+| A secret in surface metadata, in the arguments of a renderer call or in a function response              | No                             | No                             |
+| A number that is not finite, such as `1e400`                                                             | Yes                            | No                             |
 
-An error names the component, the property and a code. It never repeats a value.
+- Names are found with `Object.hasOwn`. A function with an empty argument list accepts no argument.
+  A function that declares no list, which only an app catalog can have, stays open.
+- The rules for `@` keys and actions apply where a renderer evaluates a value: component properties,
+  checks, event contexts and arguments. Inside a data model or `extensions`, a key named
+  `functionCall` or `@path` is data.
+- An update that names no catalog is checked against the catalog of its surface. The stream reads it
+  from the store, and other callers pass `surfaceCatalogs`. When neither knows the surface, the
+  component must satisfy at least one active catalog that declares it. The Fresh UI and Basic
+  catalogs both declare `Button`, `Card`, `Icon`, `Slider` and `Tabs`, so Express writes
+  `@catalogId` on such a component in an update.
+- An error names the component, the property and a code. It never repeats a value. The surface store
+  does so today for an enum violation (`surface-validation.ts`), and this changes.
+- The surface store and `validateAgentRendererFunctionCall` apply the same rules to renderer calls
+  and metadata, so a message that reaches the store without a format is checked too.
 
 ### 4. Express
 
 The compiler changes where it disagrees with the A2UI v1.0 schema or the upstream suite:
 
-- `@checks` replaces `checks`, and an action property holds `{ functionCall }`. The decompiler reads
-  the old and the new form.
-- `?required("Text")` takes a trailing string as its message. `Event` takes `userMessage`.
-  `@index(offset)` takes its offset. `_template(path, component)` is accepted next to
-  `Template(component, path)`.
-- `surface(id, update=true)` changes an existing surface, also its `root`. One block may have several
-  `surface(…)` scopes. `extensions` maps to `metadata.extensions` on a surface and to `@metadata` on
-  a component.
+- `@checks` and `@accessibility` replace `checks` and `accessibility`, and an action property holds
+  `{ functionCall }`, also in a list item and through a variable. The decompiler reads the old and
+  the new form. The Basic Catalog marks its components as `checkable` and no longer lists `checks`
+  as a property. `weight` compiles only where a catalog declares it.
+- `?required("Text")` takes a trailing string as its message, and a map `{ catalogId: "…" }` names
+  the catalog of the check. `Event` takes `userMessage`. `@index(offset)` takes its offset.
+  `_template(path, component)` is accepted next to `Template(component, path)`.
+- `surface(id, update=true)` changes an existing surface, also its `root`. One block may have
+  several `surface(…)` scopes.
+- `extensions` becomes `metadata.extensions` on a surface and `@metadata.extensions` on a component.
+  It holds data only. On an update, or with a function call, a component or an `Event` inside, it is
+  an error.
 - A list of strings becomes `{ label, value }` objects where the property has `kind: 'options'`. A
   numeric last argument skips optional enum properties when exactly one numeric property follows.
-- `--` starts a comment. A numeric path segment creates a list in `dataModel`.
+- `--` starts a comment. Unescaped line breaks at the start and end of a `"…"` string are dropped,
+  and an escaped `\n` stays. A numeric path segment creates a list in `dataModel`. `compileExpress`
+  accepts a source with its `<a2ui>` tags.
 - These are errors now: an empty block, a value outside an enum, a property or argument given twice,
   a root data value that is not a map, and a standalone call that the agent may not make.
 
 The suite runs in our tests from a copy pinned to the upstream commit, with its Apache-2.0 notice.
 Each case that we decline is listed there with its reason:
 
-| Declined                                                    | Reason                                                                                          |
-| ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| Declined                                                          | Reason                                                                                                                  |
+| ----------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
 | Omitting `catalogId` on a surface when there are several catalogs | Ours names the first catalog and marks other components with `@catalogId`. Both are valid v1.0, and apps depend on ours |
-| Rejecting a component from another catalog on a pinned surface    | RFC 0014 mixes catalogs on one surface through `@catalogId`                                     |
-| Joining an identifier or a path that is split over two lines      | It guesses at damaged output                                                                    |
-| Recovering a block without an opening tag                         | Text that mentions the closing tag would become a screen                                        |
-| Emitting parts of a block before it closes                        | RFC 0014 applies a block as a whole                                                             |
+| Rejecting a component from another catalog on a pinned surface    | RFC 0014 mixes catalogs on one surface through `@catalogId`                                                             |
+| Joining an identifier or a path that is split over two lines      | It guesses at damaged output                                                                                            |
+| Recovering a block without an opening tag                         | Text that mentions the closing tag would become a screen                                                                |
+| Emitting parts of a block before it closes                        | RFC 0014 applies a block as a whole                                                                                     |
 
 The default surface ID `default` and the call ID `fc-<n>` stay. Both are options.
 
@@ -234,10 +298,11 @@ A **screen** is an ID, a description, typed slots and a list of components. Comp
 through `@path`, so a slot value reaches the data model and never the component tree.
 
 - Slot types are `text`, `number`, `boolean`, `choice` and `list`. A list has typed fields and a
-  maximum length. `defineA2uiScreen` infers the TypeScript type of the values from the slots.
+  maximum length, and a text has a maximum length of 2,000 characters unless the slot sets another.
+  `defineA2uiScreen` infers the TypeScript type of the values from the slots.
 - `components` may be a function of the slot values, for a screen with optional parts. Its result
   passes the same checks on every call.
-- `createDecisionInferenceFormat({ catalogs, screens })` validates every fixed layout once, when it
+- `createDecisionInferenceFormat({ screens })(catalogs)` validates every fixed layout once, when it
   is created: catalog rules, one `root`, no missing child, and no path to an undeclared slot.
 
 **The block.** A language model may write a block itself. The format then has a short prompt, which
@@ -247,9 +312,11 @@ lists screens and slots instead of a catalog:
 { "screen": "order-status", "surfaceId": "s1", "slots": { "number": "8492", "status": "shipped" } }
 ```
 
-An unknown screen, slot or key is an error. A missing required slot and a value of the wrong type are
-errors. `"update": true` compiles a fixed layout to one `updateDataModel` for each given slot, and
-`"delete": true` to `deleteSurface`.
+| Key               | Rule                                                                                                                                                                                |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `screen`, `slots` | Found with `Object.hasOwn`. An unknown screen, slot or key, a missing required slot and a value of the wrong type are errors                                                        |
+| `"update": true`  | A fixed layout compiles to one `updateDataModel` for each given slot. A layout that is a function needs all required slots and compiles to `updateComponents` and `updateDataModel` |
+| `"delete": true`  | Compiles to `deleteSurface`. It excludes `update` and `slots`                                                                                                                       |
 
 **The decision model.** A decision model answers closed questions with a confidence. It does not
 write text. The port has one method, and NetScript ships no network client for it:
@@ -263,8 +330,12 @@ export interface A2uiDecisionModel {
 }
 export type A2uiDecisionQuestion =
   | { readonly id: string; readonly kind: 'yes-no'; readonly text: string }
-  | { readonly id: string; readonly kind: 'choice'; readonly text: string;
-      readonly options: readonly { readonly id: string; readonly description: string }[] };
+  | {
+    readonly id: string;
+    readonly kind: 'choice';
+    readonly text: string;
+    readonly options: readonly { readonly id: string; readonly description: string }[];
+  };
 export interface A2uiDecisionAnswer {
   readonly id: string;
   readonly value: boolean | string;
@@ -273,110 +344,174 @@ export interface A2uiDecisionAnswer {
 }
 ```
 
-`route` asks at most two batches:
+`route({ state, facts, screen, catalogs, signal })` considers only screens whose components all come
+from `catalogs`. It asks at most two batches:
 
 1. Is a screen needed, and which one? The caller can name the screen and skip this batch.
-2. What fills each slot? A `boolean` or `choice` slot is a question of its own. A `text`, `number` or
-   `list` slot is a choice between the values in `facts` that have the type of the slot, or a fixed
-   pointer into `facts` without a question. The model selects a pointer and the router reads the
-   value, so a model cannot invent an order number.
+2. What fills each slot? A `boolean` or `choice` slot is a question of its own. A `text`, `number`
+   or `list` slot is a choice between the values in `facts` that fit the slot, or a fixed pointer
+   into `facts` without a question. The model selects a pointer and the router reads the value, so a
+   model cannot invent an order number.
 
-| Condition                                                                     | Outcome                                |
-| ----------------------------------------------------------------------------- | -------------------------------------- |
-| The model says that no screen is needed, at or above the threshold            | `text`                                 |
-| No screen fits, or the confidence is below `minConfidence` (default 0.7)      | `fallback`, `low-confidence`           |
-| A required slot has no candidate or a low confidence                          | `fallback`, `missing-slot`             |
-| An optional slot has a low confidence                                         | The slot is left out                   |
-| An answer has an unknown ID or option, or a confidence outside 0 to 1         | `fallback`, `invalid-answer`           |
-| The model throws or exceeds `timeoutMs`                                       | `fallback`, `model-error`              |
-| A slot has more than 64 candidates                                            | `fallback`, `too-many-candidates`      |
-| `facts` or `state` contains a secret                                          | An error, before the model is called   |
-| The caller aborts                                                             | The abort reason is thrown             |
+The question shows the pointer and at most 80 characters of the value, so `facts` holds only what
+the decision model may read. The router reads own keys of plain objects and lists, to a depth of 8
+and at most 10,000 values. A list fits when every item has the declared fields with the declared
+types and the list is not longer than the slot allows. Only the declared fields are copied.
+
+| Condition                                                                                                                                      | Outcome                              |
+| ---------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ |
+| The model says that no screen is needed, at or above the threshold                                                                             | `text`                               |
+| No screen fits, or the confidence is below `minConfidence` (default 0.7)                                                                       | `fallback`, `low-confidence`         |
+| A required slot has no candidate or a low confidence                                                                                           | `fallback`, `missing-slot`           |
+| An optional slot has a low confidence                                                                                                          | The slot is left out                 |
+| A question without an answer or with two, an unknown ID or option, a value of the wrong kind, or a confidence that is not a number from 0 to 1 | `fallback`, `invalid-answer`         |
+| The model throws or exceeds `timeoutMs`                                                                                                        | `fallback`, `model-error`            |
+| A slot has more than 64 candidates                                                                                                             | `fallback`, `too-many-candidates`    |
+| `facts` or `state` holds a secret, or `facts` holds a cycle, a prototype key or exceeds a limit above                                          | An error, before the model is called |
+| The caller aborts                                                                                                                              | The abort reason is thrown           |
 
 ### 6. Elemental (experimental)
 
-The entry follows `specification/proposals/elemental/a2ui_elemental.md` at the pinned commit. Its
-documentation and JSDoc say that a release may change or remove it. It exports `compileElemental`,
-`decompileToElemental`, `createElementalInferenceFormat`, `A2uiElementalError` and the option types.
+The entry follows `specification/proposals/elemental/a2ui_elemental.md` at the pinned commit. The
+module and each export carry the `@experimental` tag, and the documentation says that a release may
+change or remove them. It exports `compileElemental`, `decompileToElemental`,
+`createElementalInferenceFormat`, `A2uiElementalError` and the option types.
 
-Upstream uses a tolerant HTML parser. We use a small strict parser, because its input is model output
-and a tolerant parser accepts what nobody intended:
+Upstream uses a tolerant HTML parser. We use a small strict parser, because its input is model
+output and a tolerant parser accepts what nobody intended.
 
-- Accepted: `<body id [update]>`, one `<link rel="catalog">`, `ui-*` elements, `<template>`,
-  `<script type="application/json">` with `path` or `slot`, comments, quoted attributes, and the five
-  named and the numeric character references.
-- Rejected: every other element, a `<script>` with another type, without a type or with any other
-  attribute such as `src`, an attribute without quotes or given twice, text between elements,
-  `<!doctype>`, CDATA, processing instructions, an unclosed or crossed element, more than 64 levels,
-  more than 2,000 elements and more than 256 KiB.
-- An attribute that maps to no declared property is an error. Upstream drops it.
-- An expression in `{…}` can hold literals, paths, lists, maps, `Event`, `@index` and functions of
-  the catalogs. It has no operators, no member access and no template literals. Named and positional
+| Element                                     | Place and content                                                                                                                                                               |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `<body id="…" [update]>`                    | Top level. Holds components, data scripts and at most one `<link>`                                                                                                              |
+| `<link rel="catalog" href="…">`             | First in `<body>`, with these two attributes only. Names the default catalog of the surface, which must be active                                                               |
+| `<ui-*>`                                    | Inside `<body>`, `<template>` or another component. An `id` that is missing becomes `comp_<n>`, with the next free number                                                       |
+| `<template>`                                | Inside a component with a child list. Holds exactly one component                                                                                                               |
+| `<script type="application/json">`          | In `<body>`: the whole data model, or the value at `path`. In a component or `<ui-call-function>`: the property or argument that `slot` names. Never `path` and `slot` together |
+| `<ui-delete-surface>`, `<ui-call-function>` | Top level only                                                                                                                                                                  |
+
+- An attribute value is quoted. An attribute without a value is `true` and is allowed for `update`
+  and for properties of the type boolean. `name=value` without quotes is an error.
+- Children go to the only child property of a component, or to the one that `slot` names. `onclick`
+  is the action of a component that has exactly one, and `on-<property>` names any action. `checks`
+  compiles to `@checks`, and a check takes the `value` of its component as in Express.
+- With several catalogs, the rule of Express applies: the surface names its default catalog, and
+  `catalog-id` on an element or `catalogId` in a call names another.
+- An expression in `{…}` can hold literals, strings in single or double quotes, paths, lists, maps,
+  `Event`, `@index` and functions of the catalogs. `{$this}` and `{$.}` are the item of a list.
+  There are no operators, no member access and no template literals, and named and positional
   arguments cannot be mixed.
-- Data and slot scripts pass `JSON.parse`, then the key and secret checks of section 3.
+- Rejected: every other element, a `<script>` with another type, without a type or with any other
+  attribute such as `src`, an attribute, an ID or an argument given twice, text between elements,
+  `<!doctype>`, CDATA, processing instructions, and an unclosed or crossed element.
+- Limits: 64 levels of elements, of an expression and of the JSON in a script, 2,000 elements and
+  262,144 characters.
+- Attribute values may use the five named and the numeric character references. A reference to 0, to
+  a surrogate or above `0x10FFFF` is an error. The content of a `<script>` is raw text and passes
+  `JSON.parse`, then the checks of section 3.
 
-| Deviation from the proposal                                          | Reason                                                          |
-| -------------------------------------------------------------------- | --------------------------------------------------------------- |
-| `version` is `"1.0"`                                                 | The schema and the upstream suite have `"1.0"`                   |
-| Calls carry no `returnType` and `as` is rejected                     | `FunctionCall` in v1.0 allows no such key                        |
-| `<template>` compiles to `{ componentId, path }` with one component  | It is the `ChildList` of v1.0. The example in the proposal is not |
-| `want-response` is an ordinary attribute, so usually an error        | `callRendererFunction` has no such field                         |
-| A missing required action is an error                                | Upstream invents an event name                                   |
+| Deviation from the proposal                                                          | Reason                                                                                       |
+| ------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------- |
+| `version` is `"1.0"`                                                                 | The schema and the upstream suite have `"1.0"`                                               |
+| Several catalogs do not require `catalog-id` on every component                      | Our surfaces name a default catalog, in every format                                         |
+| `required`, `pattern` and `error-message` are errors unless a catalog declares them  | They map to no v1.0 key. `checks` covers them. The upstream compiler does not implement them |
+| An attribute that maps to no property, and an enum value in another case, are errors | Upstream drops or corrects them                                                              |
+| Calls carry no `returnType`, and `as` is rejected                                    | `FunctionCall` in v1.0 allows no such key                                                    |
+| `<template>` compiles to `{ componentId, path }`                                     | It is the `ChildList` of v1.0. The example in the proposal is not                            |
+| `want-response` is an ordinary attribute, so usually an error                        | `callRendererFunction` has no such field                                                     |
+| A missing required action is an error                                                | Upstream invents an event name                                                               |
 
-The prompt has the rules and one TypeScript interface for each component, generated from the catalog.
+The prompt has the rules and one TypeScript interface for each component, generated from the
+catalog.
 
 ### 7. Agent loop and chat route
 
-`withA2uiOutput(loop, options)` returns an `AgentLoop`, so a host uses it where it used the loop. The
-loop itself does not change.
+`withA2uiOutput` takes an `AgentLoop` or an `AgentLoopPort` and returns the same type. With an
+`AgentLoop`, `state` and `stop()` also cover the time in which the wrapper itself works.
 
-1. **Negotiation.** `negotiateA2uiCatalogs(capabilities, catalogs)` keeps the catalogs that the
-   renderer supports. With none left, `run` passes the input and the chunks through.
-2. **Router.** When configured, it runs first. `surface` emits the messages and `done`. `text` runs
-   the loop without A2UI. `fallback` continues.
-3. **Prompt.** The snippet of the format is appended to `system`. With `macros`, the catalogs come
-   from `expander.transformCatalogs()`. Macros need all base catalogs of the expander. When one is
-   not supported, the request gets plain text.
-4. **Stream.** Text goes through the format stream. Every compiled block passes
-   `expander.expandMessages` when macros are set, and only the expanded messages leave the wrapper.
-   A new stream starts with each model step, and all steps share one surface store.
+1. **Negotiation.** `negotiateA2uiCatalogs(capabilities, catalogs)` returns the server's catalogs
+   whose ID the renderer lists. It ignores `inlineCatalogs`, so a client cannot add a component or a
+   function. With no catalog left, `run` passes the input and the chunks through.
+2. **Route.** When `route` is set, it runs first, with the negotiated catalogs and an abort signal
+   that `stop()` triggers. `text` runs the loop without A2UI, and `fallback` continues with step 3.
+   `surface` emits the messages, a `message` chunk that names the screen but no slot value, and
+   `done`. Any error, such as a secret in `facts`, ends the run with `error` and `done` and never
+   reaches the language model. An abort ends it with `done` and the state `aborted`.
+3. **Prompt.** The snippet of the format is appended to `system`.
+4. **Stream.** Text goes through the format stream in a mode that compiles and does not apply. The
+   wrapper then checks each block and applies it to one surface store for the whole run. An
+   `a2ui-message` chunk leaves the wrapper after the store has accepted the block. A new stream
+   starts with each model step.
 5. **Failure.** A rejected block emits `a2ui-stream-status` with `error` and its code. A block that
-   the step or `maxTokens` cut off emits `truncated`. The text continues. `message` chunks keep the
-   source that the model wrote, which holds no value that a macro added.
+   the step or `maxTokens` cut off emits `truncated`. The text continues.
 
-`createA2uiFormatSelector({ default, screens })` maps a screen or route name to a factory. The name
-may come from a client, so the lookup uses `Object.hasOwn` and an unknown name gets the default.
+**Macros.** `macros: { expander, context }` adds the macros of RFC 0014. `context` returns the
+authenticated `principal` and optionally `tenant`, `session` and `knownSurfaces` from the
+`AgentLoopInput`. Without a `principal`, the run ends with an error before the model is called.
 
-In `plugins/ai`, the scaffolded chat route accepts two optional fields, `a2ui` (renderer
-capabilities) and `screen`. The project owns `ai/a2ui.ts`, which selects the catalogs, format and
-router for a screen. A request without `a2ui` behaves as today. In `@netscript/fresh/ai`,
-`createAgentA2uiEncoder({ messageId })` turns the two chunk types into the durable
-`netscript.chat.a2ui` chunks that the replay already reads.
+- The model sees `expander.transformCatalogs(catalogs)`. The renderer must support every catalog,
+  because a macro may use any of them. Otherwise the request gets plain text.
+- After compilation, a block passes `expandMessages`, the checks of section 3 against the catalogs
+  of the renderer, and the store. The macro nodes never reach the store or a chunk.
+- The wrapper passes `knownSurfaces` with every block: the entries of the caller, then the state of
+  each surface that a block of this run changed. When the caller supplies its own store as
+  `surfaces`, a surface that is not in it is reported as absent.
+- A macro error becomes a status with the code of the error and a fixed text. The message and the
+  cause of the error stay on the server, because they can hold host-only data.
+- `A2uiMessageChunk` gets two optional fields, `hostOnlyPaths` and `modelVisiblePaths`, from the
+  visibility manifest. They hold paths and no values.
+
+`message` chunks keep the source that the model wrote, because the next model step reads it. The
+source holds no value that a macro added.
+
+**Chat route.** The scaffolded route in `plugins/ai` accepts two optional fields: `a2ui`, the
+capabilities of the renderer, and `screen`, a name with at most 128 characters. A field of another
+shape gets the status 400. A request without `a2ui` behaves as today.
+
+- The project may add `ai/a2ui.ts`, which exports `resolveA2uiOutput({ request, screen })`. It
+  returns the options of `withA2uiOutput`, or `undefined` for plain text. The route loads the module
+  with the same `realPath` check as `ai/agents/assistant.ts`, and without the module there is no
+  A2UI. `screen` is never part of a path.
+- `screen` comes from the client and grants nothing. The function receives the request, so it can
+  read the session before it attaches `facts`, macros or a catalog with privileged functions. The
+  documented example uses `screen` only to select a format, with `Object.hasOwn` and a default.
+- With A2UI active, the route does not send `message` chunks, because `ChatIsland` shows their text
+  when no `text` chunk arrived.
+
+**Durable chat.** `createAgentA2uiEncoder({ messageId })` in `@netscript/fresh/ai` turns the two
+chunk types into `netscript.chat.a2ui` chunks. It imports only types of `@netscript/ai/contracts`.
+
+| `AgentChunk`                             | `ChatA2uiCustomPayload`                                                                                    |
+| ---------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `a2ui-message`                           | `event` is the message. `hostOnlyPaths` and `modelVisiblePaths` are copied                                 |
+| `a2ui-stream-status` with `streaming`    | Nothing                                                                                                    |
+| `a2ui-stream-status` with another status | `event` has `surfaceId`, `isFinal` and `error` with `code` and `message`. `line` and `column` are left out |
+| `truncated` without an error             | The error has the code `A2UI_STREAM_TRUNCATED`                                                             |
 
 ### 8. Tests
 
-| Subject              | Evidence                                                                                                         |
-| -------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| Port                 | A custom format in a stream, optional members, name rules, unchanged exports of `./a2ui/express`                  |
-| Express              | Pinned upstream compile and decompile cases, with the declined ones by name                                       |
-| Streaming            | Every format in chunks of 1 and 7 characters and whole gives the same store. Truncation at every position         |
-| Round trip           | `compile(decompile(m))` equals `m` for the same screens in every format that has a decompiler                     |
-| Security             | One table of hostile inputs, run against each format                                                              |
-| Decision router      | One test for each row of the outcome table                                                                        |
-| Agent and chat route | Fallback without negotiation, macros without leaks, several steps, abort, and the scaffolded route over HTTP      |
-| Size                 | The same Basic Catalog screens in each format, with characters and estimated tokens for the answer and the prompt |
+| Subject              | Evidence                                                                                                               |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| Port                 | A custom format in a stream, a plain object that violates section 3, name rules, unchanged exports of `./a2ui/express` |
+| Express              | Pinned upstream compile, decompile and stream cases, with the declined ones by name                                    |
+| Streaming            | Every format in chunks of 1 and 7 characters and whole gives the same store. Truncation at every position              |
+| Round trip           | `compile(decompile(m))` equals `m` for the same screens in every format that has a decompiler                          |
+| Security             | One table with a hostile message for each row of section 3, run against each format, the stream and the store          |
+| Elemental            | Each rejected element, placement, reference and limit of section 6                                                     |
+| Decision router      | One test for each row of the outcome table                                                                             |
+| Agent and chat route | Fallback without negotiation, macros without leaks, several steps, abort, and the scaffolded route over HTTP           |
+| Size                 | The same Basic Catalog screens in each format, with characters and estimated tokens for the answer and the prompt      |
 
-The token estimate in the test is a deterministic count of words, digits and punctuation. It compares
-formats and is not a billing number.
+The token estimate in the test is a deterministic count of words, digits and punctuation. It
+compares formats and is not a billing number.
 
 ### 9. Delivery
 
-| Slice | Content                                                                          | Packages                          |
-| ----- | -------------------------------------------------------------------------------- | --------------------------------- |
-| 1     | Format port, shared checks, stream, Express corrections, upstream cases          | `packages/ai`                     |
-| 2     | Decision format and router                                                       | `packages/ai`                     |
-| 3     | Elemental, comparison test                                                       | `packages/ai`                     |
-| 4     | `withA2uiOutput`, selector, chat route, durable encoder, documentation           | `packages/ai`, `packages/fresh`, `plugins/ai`, `docs/site` |
+| Slice | Content                                                                 | Packages                                                   |
+| ----- | ----------------------------------------------------------------------- | ---------------------------------------------------------- |
+| 1     | Format port, shared checks, stream, Express corrections, upstream cases | `packages/ai`                                              |
+| 2     | Decision format and router                                              | `packages/ai`                                              |
+| 3     | Elemental, comparison test                                              | `packages/ai`                                              |
+| 4     | `withA2uiOutput`, chat route, durable encoder, documentation            | `packages/ai`, `packages/fresh`, `plugins/ai`, `docs/site` |
 
 Slice 1 is a pull request of its own, because it corrects Express for current users.
 
@@ -393,22 +528,33 @@ Slice 1 is a pull request of its own, because it corrects Express for current us
 - **A dependency on `@a2ui/agent`.** RFC 0014 declined it for its Zod 3 and Lit dependencies. The
   conformance cases give the parity without them.
 - **An `a2ui` option on `createAgentLoop`.** Every user of the loop would then load the A2UI code,
-  and an app with its own `AgentLoopPort` could not use it. A wrapper has neither problem.
+  and an app with its own `AgentLoopPort` could not use it. The wrapper takes both.
 - **One generic class for all formats.** The formats share the checks and the stream. Their parsers
   share nothing.
 - **A decision model that writes slot text.** It needs a generating model, which the format avoids.
   The block notation covers that case.
+- **A base class for each format's errors.** `Error`, a shared base, a base for each format and its
+  subclasses would be four levels, and doctrine rule F-4 allows two. `category` and `code` carry the
+  difference.
+- **Recovering a block at the first plain closing tag** when a string or comment in it does not end.
+  The text after that tag may still be part of the string, so it would reach the reader as prose.
+  Upstream reports such a block as unclosed, and so do we.
 
 ## Breaking changes and migration
 
-No export is removed or renamed. Four behaviors change:
+No export is removed or renamed. These behaviors change:
 
-| Change                                                         | Migration                                                                  |
-| -------------------------------------------------------------- | -------------------------------------------------------------------------- |
-| Express writes `@checks` and `{ functionCall }`                | Code that reads `component.checks` from compiled output reads `@checks`     |
-| Express rejects the inputs in the last item of section 4       | None for valid screens                                                      |
-| Direct JSON applies the closed catalog checks                  | Declare the property in the catalog                                         |
-| A stream reports the specific Express error class              | `instanceof ExpressValidationError` still holds                             |
+| Change                                                                                                                               | Migration                                                               |
+| ------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------- |
+| Express writes `@checks`, `@accessibility` and `{ functionCall }`                                                                    | Code that reads `component.checks` from compiled output reads `@checks` |
+| Express rejects the inputs in the last item of section 4                                                                             | None for valid screens                                                  |
+| `decompileToExpress` writes several surfaces, updates and renderer calls. It threw `A2UI_EXPRESS_DECOMPILE_UNREPRESENTABLE` for them | Code that relies on the error checks the messages itself                |
+| `decompileToExpress` writes positional arguments where the catalog orders them                                                       | None. Both forms compile                                                |
+| Direct JSON applies the closed catalog checks                                                                                        | Declare the property or argument in the catalog                         |
+| `A2uiExpressError` is the same class as `A2uiInferenceError`, so a direct instance has that `name`                                   | Test with `isA2uiExpressError` or `instanceof`, as before               |
+| A stream raises the original error for an ID collision and a forbidden binding, not a copy of the class `ExpressValidationError`     | Test `category === 'validation'` or the `code`                          |
+| A block over 262,144 characters is an error                                                                                          | Raise `maxBlockLength`                                                  |
+| The surface store and `validateAgentRendererFunctionCall` reject more renderer calls (section 3)                                     | Declare the argument, or correct the call                               |
 
 ## Prior art
 
@@ -418,7 +564,8 @@ No export is removed or renamed. Four behaviors change:
 
 ## Unresolved questions
 
-- Whether upstream accepts Elemental, and with which grammar. The entry stays experimental until then.
+- Whether upstream accepts Elemental, and with which grammar. The entry stays experimental until
+  then.
 - Whether a decision model adapter belongs in `@netscript/ai`. This RFC ships the port only.
 
 ## Future possibilities
