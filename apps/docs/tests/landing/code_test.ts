@@ -129,12 +129,19 @@ Deno.test('a statement has the colours of SQL, and no character gets lost', () =
   assert(statements.length > 10);
   for (const statement of statements) assertEquals(textOf(statement), statement);
 
-  const select =
-    'SELECT "Member"."id" FROM "Member" WHERE ("Member"."email" = $1 AND 1=1) LIMIT $2';
-  assertEquals(syntaxOf(select, 'SELECT'), 'keyword');
-  assertEquals(syntaxOf(select, '"Member"'), 'type');
+  const select = 'select "id" from "app"."members" where "app"."members"."email" = $1';
+  assertEquals(syntaxOf(select, 'select'), 'keyword');
   assertEquals(syntaxOf(select, '"id"'), 'property');
-  assertEquals(syntaxOf(select, '$2'), 'number');
+  assertEquals(
+    readCode(select).flatMap(([text, syntax]) => text.trim() === '"members"' ? syntax : []),
+    ['type', 'type'],
+  );
+  assertEquals(syntaxOf(select, '"email"'), 'property');
+  assertEquals(syntaxOf(select, '$1'), 'number');
+  const insert = 'insert into "app"."invitations" ("id") values (default) returning "id"';
+  assertEquals(syntaxOf(insert, '"invitations"'), 'type');
+  assertEquals(syntaxOf(insert, 'default'), 'keyword');
+  assertEquals(readCode('update-member'), [['update-member']]);
   const update = "UPDATE members SET role = 'admin' WHERE id = 'jonas'";
   assertEquals(syntaxOf(update, 'members'), 'type');
   assertEquals(syntaxOf(update, 'role'), 'property');
