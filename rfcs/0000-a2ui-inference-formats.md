@@ -279,8 +279,8 @@ format before the surface store. The columns show what `compile` and `openA2uiSt
   does so today for an enum violation (`surface-validation.ts`), and this changes. The model writes
   the names in a block too, so a name appears only when it reads like one: an identifier of at most
   64 characters that does not look like a credential. Everything else appears as `…`. The
-  constructor of `A2uiInferenceError` also replaces a message that holds a credential of a known
-  shape, which covers the formats of an application.
+  constructor of `A2uiInferenceError` also replaces a longer name, and the whole message when it
+  holds a credential of a known shape. This covers the formats of an application too.
 - A message and a data model nest at most 100 levels. The surface store applies the same limit to
   the data model that an update builds up over several messages.
 - The surface store and `validateAgentRendererFunctionCall` apply the same rules to renderer calls

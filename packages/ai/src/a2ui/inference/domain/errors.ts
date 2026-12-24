@@ -38,12 +38,15 @@ export interface A2uiInferenceErrorDetails {
   readonly cause?: unknown;
 }
 
+/** A run of characters that is too long for a name. */
+const LONG_NAME_RE = /[\p{XID_Continue}-]{65,}/gu;
+
 /** Replaces a text that holds a secret. The code and the position still say what is wrong. */
 function withoutSecret(message: string): string {
   // A tag such as `<ui-text>` would otherwise hide the start of its name from the pattern.
   return looksLikeSecret(message.replace(/<\/?(?:ui-)?/g, ' '))
     ? 'The block is not valid. The details hold a text that looks like a secret.'
-    : message;
+    : message.replace(LONG_NAME_RE, '…');
 }
 
 /** Fills the private field behind {@link A2uiInferenceError.partialResults}. */

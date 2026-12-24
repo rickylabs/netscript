@@ -3,16 +3,12 @@
  * nesting, long prose, and private text in every place where an error could repeat it.
  */
 
-import { assert, assertEquals, assertThrows } from '@std/assert';
+import { assert, assertEquals } from '@std/assert';
 import {
   type A2uiCatalogDefinition,
-  type AgentToRendererMessage,
-  BASIC_CATALOG_DEFINITION,
   createA2uiSurfaceStore,
   parseAgentToRendererMessage,
 } from '../src/a2ui/mod.ts';
-import { createDecisionInferenceFormat, defineA2uiScreen } from '../src/a2ui/decision/mod.ts';
-import { createElementalInferenceFormat } from '../src/a2ui/elemental/mod.ts';
 import {
   createDirectJsonInferenceFormat,
   createExpressInferenceFormat,
@@ -23,50 +19,26 @@ import {
   assertClosedCatalogMessages,
   openA2uiInferenceStream,
 } from '../src/a2ui/inference/mod.ts';
+import {
+  asMessages,
+  assertNamesThePlace,
+  BASIC,
+  CATALOGS,
+  CHILD_LISTS,
+  errorOf,
+  json,
+  nest,
+  PRIVATE,
+  RESERVED_IDS,
+  surface,
+} from './fixtures/a2ui_hostile_input.ts';
 
-const BASIC = BASIC_CATALOG_DEFINITION.catalogId;
-const CATALOGS = [BASIC_CATALOG_DEFINITION];
-const FORMATS: readonly A2uiInferenceFormat[] = [
-  createDirectJsonInferenceFormat(CATALOGS),
-  createExpressInferenceFormat(CATALOGS),
-  createElementalInferenceFormat(CATALOGS),
-  createDecisionInferenceFormat({
-    screens: [
-      defineA2uiScreen({
-        id: 'member',
-        description: 'One member.',
-        catalogs: CATALOGS,
-        slots: {
-          name: { type: 'text', required: true },
-          role: { type: 'choice', options: ['owner', 'guest'] },
-          tags: { type: 'list', fields: { label: { type: 'text' } } },
-        },
-        components: [{ id: 'root', component: 'Text', text: { '@path': '/name' } }],
-      }),
-    ],
-  })(CATALOGS),
-];
-const [DIRECT_JSON, EXPRESS, ELEMENTAL, DECISION] = FORMATS as [
-  A2uiInferenceFormat,
-  A2uiInferenceFormat,
-  A2uiInferenceFormat,
-  A2uiInferenceFormat,
-];
-
-const surface = (...components: readonly Record<string, unknown>[]) => ({
-  version: '1.0',
-  createSurface: { surfaceId: 's', catalogId: BASIC, components },
-});
-const asMessages = (...messages: readonly unknown[]) =>
-  messages as unknown as readonly AgentToRendererMessage[];
-
-function errorOf(run: () => unknown): A2uiInferenceError {
-  return assertThrows(run, A2uiInferenceError);
-}
+const DIRECT_JSON = createDirectJsonInferenceFormat(CATALOGS);
+const EXPRESS = createExpressInferenceFormat(CATALOGS);
 
 // --- Reserved surface IDs ------------------------------------------------------------------------
 
-for (const surfaceId of ['__proto__', 'constructor', 'prototype']) {
+for (const surfaceId of RESERVED_IDS) {
   Deno.test(`no way in accepts the surface ID ${surfaceId}`, () => {
     const messages = [
       { version: '1.0', createSurface: { surfaceId, catalogId: BASIC } },
@@ -83,31 +55,10 @@ for (const surfaceId of ['__proto__', 'constructor', 'prototype']) {
       errorOf(() => DIRECT_JSON.compile(JSON.stringify(message)));
     }
     errorOf(() => EXPRESS.compile(`surface("${surfaceId}")\nroot = Text("a")`));
-    errorOf(() =>
-      ELEMENTAL.compile(`<body id="${surfaceId}"><ui-text id="root" text="a"/></body>`)
-    );
-    errorOf(() =>
-      DECISION.compile(JSON.stringify({ screen: 'member', surfaceId, slots: { name: 'a' } }))
-    );
   });
 }
 
 // --- Child slots ---------------------------------------------------------------------------------
-
-const CALL = { '@call': 'openUrl', args: { url: 'https://acme.example' } };
-const CHILD_LISTS: Readonly<Record<string, unknown>> = {
-  'a template whose component is a call': { path: '/items', componentId: CALL },
-  'a template with a key of its own': { path: '/items', componentId: 'item', extra: 'x' },
-  'a template with a call beside it': { path: '/items', componentId: 'item', extra: CALL },
-  'a template with an unknown "@" key': { path: '/items', componentId: 'item', '@evil': 'x' },
-  'a template without a component': { path: '/items' },
-  'a template without a path': { componentId: 'item' },
-  'a list with a call': ['item', CALL],
-  'a list with a number': ['item', 1],
-  'a call': CALL,
-  'a binding': { '@path': '/items' },
-  'a text': 'item',
-};
 
 for (const [name, children] of Object.entries(CHILD_LISTS)) {
   Deno.test(`a child list rejects ${name}`, () => {
@@ -118,10 +69,6 @@ for (const [name, children] of Object.entries(CHILD_LISTS)) {
     });
     errorOf(() => assertClosedCatalogMessages(asMessages(message), CATALOGS));
     errorOf(() => DIRECT_JSON.compile(JSON.stringify(message)));
-    const script = `<script type="application/json" slot="children">${
-      JSON.stringify(children)
-    }</script>`;
-    errorOf(() => ELEMENTAL.compile(`<ui-column>${script}</ui-column>`));
     assert(!createA2uiSurfaceStore({ catalogs: CATALOGS }).processMessage(message).ok);
   });
 }
@@ -136,12 +83,6 @@ Deno.test('a child list accepts IDs and a template', () => {
 });
 
 // --- Nesting -------------------------------------------------------------------------------------
-
-function nest(depth: number, wrap: (inner: unknown) => unknown): unknown {
-  let value: unknown = 1;
-  for (let level = 0; level < depth; level++) value = wrap(value);
-  return value;
-}
 
 const asMap = (inner: unknown) => ({ a: inner });
 const asList = (inner: unknown) => [inner];
@@ -225,14 +166,6 @@ Deno.test('a message that contains itself is an error of the block', () => {
 
 // --- Errors never repeat private text ------------------------------------------------------------
 
-/** One text that looks like a secret, one that is only private, and one that is a valid name. */
-const PRIVATE = {
-  secret: 'sk-proj-0123456789abcdefghijABCDEFGHIJ',
-  text: 'Ada 4711, private',
-  name: 'AKIA0123456789ABCDEF',
-};
-
-const json = (value: unknown) => JSON.stringify(value);
 /** Blocks with a mistake at or next to the private text. */
 const LEAKS: readonly [string, A2uiInferenceFormat, (value: string) => string][] = [
   ['Express, two texts', EXPRESS, (v) => `root = Text("ok" ${json(v)})`],
@@ -340,42 +273,11 @@ const LEAKS: readonly [string, A2uiInferenceFormat, (value: string) => string][]
     DIRECT_JSON,
     (v) => json({ version: '1.0', deleteSurface: { surfaceId: v } }),
   ],
-  ['Elemental, a function', ELEMENTAL, (v) => `<ui-call-function name="${v}"/>`],
-  ['Elemental, a catalog', ELEMENTAL, (v) => `<ui-text catalog-id="${v}" text="a"/>`],
-  ['Elemental, an ID', ELEMENTAL, (v) => `<ui-text id="${v}" text="a" nope="b"/>`],
-  ['Elemental, an option', ELEMENTAL, (v) => `<ui-text text="a" variant="${v}"/>`],
-  ['Elemental, text in an element', ELEMENTAL, (v) => `<ui-button>${v}</ui-button>`],
-  ['Elemental, an expression', ELEMENTAL, (v) => `<ui-text text="{ '${v}' '${v}' }"/>`],
-  ['Elemental, a function in an expression', ELEMENTAL, (v) => `<ui-text text="{ ${v}() }"/>`],
-  ['Elemental, a tag', ELEMENTAL, (v) => `<ui-${v}/>`],
-  [
-    'Elemental, a key of a script',
-    ELEMENTAL,
-    (v) =>
-      `<ui-row><script type="application/json" slot="children">{${json(v)}: 1}</script></ui-row>`,
-  ],
-  ['Decision, a screen', DECISION, (v) => json({ screen: v, slots: {} })],
-  ['Decision, a slot', DECISION, (v) => json({ screen: 'member', slots: { name: 'a', [v]: 1 } })],
-  ['Decision, a value', DECISION, (v) => json({ screen: 'member', slots: { name: 'a', role: v } })],
-  [
-    'Decision, a field',
-    DECISION,
-    (v) => json({ screen: 'member', slots: { name: 'a', tags: [{ [v]: 'a' }] } }),
-  ],
-  ['Decision, a key', DECISION, (v) => json({ screen: 'member', slots: { name: 'a' }, [v]: 1 })],
 ];
 
 for (const [name, format, write] of LEAKS) {
   Deno.test(`the error names the place and not the text: ${name}`, () => {
-    for (const [kind, value] of Object.entries(PRIVATE)) {
-      const stream = openA2uiInferenceStream({ format, afterRejectedBlock: 'continue' });
-      const parts = [...stream.feed(`<a2ui>${write(value)}</a2ui>`), ...stream.close()];
-      const errors = parts.flatMap((part) => part.type === 'error' ? [part.error] : []);
-      assertEquals(errors.length, 1, `${kind}: the block has to be rejected`);
-      const message = errors[0]!.message.toLowerCase();
-      assert(!message.includes(value.toLowerCase()), `${kind}: ${errors[0]!.message}`);
-      assert(!message.includes(value.slice(3, 9).toLowerCase()), `${kind}: ${errors[0]!.message}`);
-    }
+    assertNamesThePlace(format, write);
   });
 }
 
@@ -385,6 +287,11 @@ Deno.test('an error of an application format gives no secret away', () => {
   });
   assert(!error.message.includes(PRIVATE.secret));
   assertEquals(error.code, 'ACME_BAD_VALUE');
+  const long = 'a'.repeat(65);
+  const named = new A2uiInferenceError('parse', `No element <${long}> or "acme-notice".`, {
+    code: 'ACME_NO_ELEMENT',
+  });
+  assertEquals(named.message, 'No element <…> or "acme-notice".');
 });
 
 // --- Running time --------------------------------------------------------------------------------
