@@ -150,6 +150,8 @@ const requestPage = `
     <a id="window" target="_blank" href="/?x">Window</a>
     <a id="off" f-client-nav={false} href="/?x">Off</a>
     <a id="same" href="#second">Same page</a>
+    <a id="empty">No address</a>
+    <a id="emptyRegion" f-partial="/?read">No address</a>
     <a id="external" href="https://external.invalid/">Other origin</a>
     <a id="foreign" f-partial="https://external.invalid/" href="/?x">Foreign partial</a>
     <form id="form" method="post" action="/?wait=0"><button>Save</button></form>
@@ -163,6 +165,13 @@ const requestHelpers = `
   await page.evaluate(()=>{
     window.log=[];
     window.asked={};
+    window.reads=[0,0];
+    window.unhandled=[];
+    document.addEventListener('fresh:partial-load',event=>{
+      window.reads[0]++;
+      event.detail.finished.then(()=>window.reads[1]++);
+    });
+    window.addEventListener('unhandledrejection',event=>window.unhandled.push(String(event.reason)));
     for(const kind of ['started','claimed','drained'])document.addEventListener('intent.prefetch.'+kind,event=>{
       window.log.push(kind+event.detail.url.slice(location.origin.length));
     });
@@ -183,6 +192,11 @@ const requestHelpers = `
   const click=selector=>page.locator(selector).evaluate(a=>a.click());
   const content=text=>page.waitForFunction(text=>document.querySelector('output').textContent===text,text);
   const log=()=>page.evaluate(()=>window.log.splice(0));
+  // Every request reports its last byte, also when no click takes the answer.
+  const finished=async count=>{
+    await page.waitForFunction(count=>window.reads.every(reads=>reads===count),count);
+    await page.evaluate(()=>window.reads.fill(0));
+  };
 `;
 
 Deno.test('a page reads the answer of a click ahead of it, and one click takes it', async () => {
@@ -195,6 +209,7 @@ Deno.test('a page reads the answer of a click ahead of it, and one click takes i
     assert.equal(await ask('#a'),undefined);
     assert.equal(await ask('#a2'),undefined);
     assert.deepEqual(requests,['GET/?a']);
+    await finished(1);
     // The hash is not part of the request.
     await click('#a2');
     await content('1:?a');
@@ -228,6 +243,15 @@ Deno.test('a page reads the answer of a click ahead of it, and one click takes i
     await click('#direct');
     await content('5:?direct');
     assert.deepEqual(requests.splice(0),['GET/?direct']);
+
+    // Back asks the server. The answer is for a click on the link.
+    assert.equal(await ask('#region'),'6:?read');
+    await page.goBack();
+    await content('7:?read');
+    assert.deepEqual(requests.splice(0),['GET/?read','GET/?read']);
+    await click('#region');
+    await content('6:?read');
+    assert.deepEqual(requests,[]);
   `,
   );
 });
@@ -251,6 +275,7 @@ Deno.test('an answer ends with its signal, with a write, and with a failure', as
     const lost=()=>page.evaluate(()=>window.ask('#direct').then(()=>'answer',()=>'lost'));
     await lose();
     assert.equal(await lost(),'lost');
+    await finished(3);
     assert.equal(await ask('#direct'),'3:?direct');
     await giveUp('#direct');
     await lose();
@@ -290,6 +315,31 @@ Deno.test('an answer ends with its signal, with a write, and with a failure', as
     await page.waitForFunction(()=>document.querySelector('#form').dataset.freshState==='pending');
     await click('#region');
     await content('12:?read');
+
+    // A page may drop its copy. The failure of that copy is no error of the page.
+    await lose();
+    await page.evaluate(()=>void window.ask('#direct'));
+    await page.waitForTimeout(100);
+    assert.deepEqual(await page.evaluate(()=>window.unhandled),[]);
+
+    // Without a place for the copy, the page gets an error, and the request still ends.
+    await page.waitForFunction(()=>document.querySelector('#form').dataset.freshState!=='pending');
+    await page.evaluate(()=>window.reads.fill(0));
+    await log();
+    const error=page.waitForEvent('pageerror');
+    await page.evaluate(()=>{
+      const detail=Object.freeze({signal:new AbortController().signal});
+      document.querySelector('#a').dispatchEvent(new CustomEvent('intent.prefetch.request',{bubbles:true,detail}));
+    });
+    await error;
+    assert.match(errors.splice(0).join(),/not extensible/);
+    await finished(1);
+
+    // The document ends, and the answers with it.
+    await page.evaluate(()=>dispatchEvent(new PageTransitionEvent('pagehide')));
+    await page.waitForFunction(()=>window.log.length===2);
+    assert.deepEqual(await log(),['started/?a','drained/?a']);
+    assert.equal(await ask('#region'),undefined);
   `,
   );
 });
@@ -301,8 +351,15 @@ Deno.test('nothing is read ahead for a link that the browser opens itself', asyn
     ${requestHelpers}
     const all=[];
     page.on('request',request=>all.push(request.url()));
-    for(const selector of ['#download','#window','#off','#same','#external','#foreign','#form','main'])
+    for(const selector of ['#download','#window','#off','#same','#external','#foreign','#empty','#emptyRegion','#form','main'])
       assert.equal(await ask(selector),undefined,selector);
+    await page.evaluate(()=>{
+      const base=document.createElement('base');
+      base.target='_blank';
+      document.head.append(base);
+    });
+    assert.equal(await ask('#a'),undefined);
+    await page.evaluate(()=>document.querySelector('base').remove());
     // The page has to say how long an answer is good for.
     assert.equal(await page.evaluate(()=>{
       const over=new AbortController();

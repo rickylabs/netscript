@@ -210,9 +210,9 @@ answer sends neither `claimed` nor `drained`.
 
 Read ahead only what a GET may read. A link that changes something has to be a form with POST.
 
-A script can also read the whole page with a plain `fetch`. A page without `Fresh-Partial` in its
-request sends `Vary: Fresh-Partial`, so the browser cache can give that answer to a click that
-opens the page. `Cache-Control` decides whether it does.
+A script can also read the whole page with a plain `fetch`. For a request without `Fresh-Partial`,
+the runtime adds `Vary: Fresh-Partial` and no other field. The browser cache can then give that
+answer to a click that opens the page. `Cache-Control` decides whether it does.
 
 See [route changes](/web-layer/route/#observing-route-changes) for history and
 [form submissions](/web-layer/form/#partial-submission-outcomes) for writes.
