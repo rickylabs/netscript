@@ -76,6 +76,8 @@ export const PAGE = {
   facts: 'theme-builder-facts',
   /** Beside the scripts and styles of the preview. */
   settings: 'create/settings.json',
+  /** The tokens that move to their next value. */
+  morph: 'create/morph.json',
   pictures: '/assets/theme-builder/',
   /** The names of the fonts in the front, drawn in these fonts. */
   frontNames: 'create/names/front.css',

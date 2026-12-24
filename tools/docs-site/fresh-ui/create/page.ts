@@ -4,7 +4,7 @@ import type { ReferencePage } from '../render.ts';
 import { CLI, PAGE } from './facts.ts';
 
 /** Where the generator puts the drawn page and the facts of the settings. */
-export const CREATE_OUTPUT: URL = new URL(
+const CREATE_OUTPUT = new URL(
   '../../../../.llm/tmp/fresh-ui-docs/create/',
   import.meta.url,
 );

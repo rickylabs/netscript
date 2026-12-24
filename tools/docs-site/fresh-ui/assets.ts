@@ -18,7 +18,6 @@ import spread from '../../../packages/charts/src/styles/spread.sheet.ts';
 import trend from '../../../packages/charts/src/styles/trend.sheet.ts';
 import type { ComponentCatalog } from './catalog.ts';
 import { PAGE } from './create/facts.ts';
-import { CREATE_OUTPUT } from './create/page.ts';
 import { createStyles } from './create/styles.ts';
 import {
   DEFAULT_ICON_LIBRARY,
@@ -72,7 +71,8 @@ const firstPaint = (defaultCode: string) =>
   try {
     if (parent !== window) {
       scheme ??= parent.document.documentElement.dataset.scheme;
-      code = new URLSearchParams(parent.location.search).get('preset');
+      const { search, hash } = parent.location;
+      code = hash.startsWith('#theme=') ? hash : new URLSearchParams(search).get('preset');
     }
   } catch {}
   scheme ??= matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
@@ -151,10 +151,9 @@ export async function* previewAssets(
   for await (const { path, content, sources } of createStyles()) {
     yield await css(path, content, sources);
   }
-  yield {
-    url: PREVIEW_ROOT + PAGE.settings,
-    content: await Deno.readTextFile(new URL('settings.json', CREATE_OUTPUT)),
-  };
+  for (const file of [PAGE.settings, PAGE.morph]) {
+    yield { url: PREVIEW_ROOT + file, content: await Deno.readTextFile(new URL(file, output)) };
+  }
   for (const preset of catalog.presets) {
     const source = 'packages/fresh-ui/registry/theme/presets/' + preset.id + '.css';
     const content = await Deno.readTextFile(new URL('../../../' + source, import.meta.url));

@@ -1,5 +1,7 @@
 import type { ComponentType } from 'preact';
 import type { ThemeSettings } from '../../../packages/fresh-ui/src/tokens/theme/theme-code.ts';
+import type { Editor } from './create/edit/mode.ts';
+import { twice } from '../../../apps/docs/landing/client/files.ts';
 import {
   DEFAULT_ICON_LIBRARY,
   DEFAULT_PRESET,
@@ -41,6 +43,9 @@ interface PreviewState {
  * The first screen of the builder is HTML from the site build. Themes, colors and light or dark are
  * stylesheets, so they need no render. Preact and the components load when the reader uses the
  * preview, or with a choice that changes the markup.
+ *
+ * In a frame with `data-editor`, a press on a part opens the choices for it, until the builder shows
+ * the app alone.
  */
 export async function start(
   loaders: Readonly<Record<string, PreviewLoader>>,
@@ -92,6 +97,9 @@ export async function start(
     if (embedded) parent.postMessage({ type: 'ns-preview-failed' }, location.origin);
   };
   let overrides: typeof import('./preview-overrides.ts') | undefined;
+  let editor: Editor | undefined;
+  /** The builder shows the next look as a picture, so nothing in it moves. */
+  let isStill = false;
   const load = async ({ component, icons, settings }: PreviewState): Promise<() => void> => {
     const [live, module] = await Promise.all([import('./live.tsx'), loaders[component]?.()]);
     const view = module?.examples[component];
@@ -120,18 +128,16 @@ export async function start(
       ? await overrides.applyOverrides(root, fonts, preset.id, query, current)
       : '';
     const href = new URL(preset.id + '.css', stylesheet.href).href;
+    let next: HTMLLinkElement | undefined;
     if (stylesheet.href !== href || !stylesheet.sheet) {
       // Keep the current preset applied until the next one has loaded, so a switch never flashes.
-      const next = stylesheet.cloneNode() as HTMLLinkElement;
-      await new Promise<void>((resolve, reject) => {
-        next.onload = () => resolve();
-        next.onerror = () => {
-          next.remove();
-          reject(new Error('Cannot load preset stylesheet: ' + preset.id));
-        };
-        next.href = href;
-        stylesheet.after(next);
-      });
+      next = stylesheet.cloneNode() as HTMLLinkElement;
+      next.media = 'not all';
+      await loadLink(next, href, stylesheet);
+    }
+    const settle = root.dataset.previewReady ? editor?.change(isStill) : undefined;
+    if (next) {
+      next.media = 'all';
       stylesheet.remove();
       stylesheet = next;
       // Only the fonts that the theme's app imports; the browser requests the ones in use.
@@ -164,6 +170,7 @@ export async function start(
     if (!failure && root.dataset.previewReady && root.dataset.previewReady !== component) {
       scrollTo({ top: 0, left: 0, behavior: 'instant' });
     }
+    settle?.();
     resize();
     if (failure) throw failure;
     if (form && component === 'components') overrides?.showForm(form);
@@ -194,14 +201,21 @@ export async function start(
       event.origin !== location.origin || event.source !== parent ||
       event.data?.type !== 'ns-builder-state'
     ) return;
+    const { state: look, id, still = false } = event.data;
     informed = true;
-    update({ form: undefined, ...event.data.state }).catch(fail);
+    isStill = still;
+    update({ form: undefined, ...look }).catch(fail).finally(() => {
+      if (id) parent.postMessage({ type: 'ns-preview-drawn', id }, location.origin);
+    });
   });
+  const hasEditor = !!globalThis.frameElement?.hasAttribute('data-editor');
+  /** Load the components of the finished screen. */
+  let use = (): void => {};
   if (finished) {
     // Themes do not wait for the components: these load beside the updates.
     let loading = false;
-    const use = async (): Promise<void> => {
-      if (loading) return;
+    use = async (): Promise<void> => {
+      if (loading || !finished) return;
       loading = true;
       try {
         await load(state);
@@ -216,7 +230,8 @@ export async function start(
       }
     };
     const { signal } = beforeLive;
-    for (const type of ['pointerover', 'touchstart', 'focusin', 'keydown']) {
+    // The editor marks the finished screen, so there the components wait for a press.
+    for (const type of hasEditor ? [] : ['pointerover', 'touchstart', 'focusin', 'keydown']) {
       mount.addEventListener(type, use, { passive: true, signal });
     }
     // A click on a control waits until the control works. Links to a screen work without it.
@@ -231,15 +246,22 @@ export async function start(
       use();
     }, { capture: true, signal });
   }
-  /** Scroll to the part of the screen that the address names. */
+  /** Scroll to the part of the screen that the address names. `scrollIntoView` would also move the page around. */
   const showPart = (): void => {
     const part = new URLSearchParams(location.search).get('part');
-    if (part) document.getElementById(part)?.scrollIntoView();
+    const target = part && document.getElementById(part);
+    if (!target) return;
+    const free = parseFloat(getComputedStyle(root).scrollPaddingTop) || 0;
+    const margin = parseFloat(getComputedStyle(target).scrollMarginTop) || 0;
+    scrollBy({ top: target.getBoundingClientRect().top - free - margin, behavior: 'instant' });
   };
   let opened = 0;
   // Screen links switch in place; inside the builder the builder's screen tabs follow.
-  const open = (screen: string | null, part?: string | null): void => {
+  const open = async (screen: string | null, part?: string | null): Promise<void> => {
     if (!screen || !loaders[screen]) return;
+    if (!part && screen === root.dataset.previewReady) {
+      scrollTo({ top: 0, left: 0, behavior: 'instant' });
+    }
     if (embedded) parent.postMessage({ type: 'ns-preview-screen', screen }, location.origin);
     const url = new URL(location.href);
     url.searchParams.set('component', screen);
@@ -249,26 +271,46 @@ export async function start(
     const id = ++opened;
     update({ component: screen });
     // Another theme can arrive before the screen is there, so this waits for the last update.
-    const shown = async (): Promise<void> => {
-      for (let last; last !== queue;) await (last = queue);
-      if (id === opened) showPart();
-    };
-    shown().catch(fail);
+    for (let last; last !== queue;) await (last = queue);
+    if (id === opened) showPart();
   };
   mount.addEventListener('click', (event) => {
     const link = (event.target as Element).closest<HTMLAnchorElement>('a[href^="?component="]');
     if (!link) return;
     event.preventDefault();
     const query = new URLSearchParams(link.getAttribute('href')!);
-    open(query.get('component'), query.get('part'));
+    open(query.get('component'), query.get('part')).catch(fail);
   });
-  addEventListener('ns-preview-navigate', (event) => open((event as CustomEvent<string>).detail));
+  addEventListener('ns-preview-navigate', (event) => {
+    open((event as CustomEvent<string>).detail).catch(fail);
+  });
   // Example forms demonstrate controls; submitting must not navigate the static preview.
   mount.addEventListener('submit', (event) => event.preventDefault());
   new ResizeObserver(resize).observe(document.body);
   // A theme that does not load leaves the default theme. The builder can still send another one.
   await update({}).then(showPart).catch(fail);
   if (embedded) parent.postMessage({ type: 'ns-preview-ready' }, location.origin);
+  if (hasEditor) {
+    try {
+      const { startEditor } = await twice(() => import('./create/edit/mode.ts'));
+      editor = await startEditor({ open, use, failed: fail });
+    } catch (error) {
+      fail(error);
+    }
+  }
+}
+
+/** Load a stylesheet beside the current one. */
+function loadLink(link: HTMLLinkElement, href: string, current: HTMLLinkElement): Promise<void> {
+  return new Promise((resolve, reject) => {
+    link.onload = () => resolve();
+    link.onerror = () => {
+      link.remove();
+      reject(new Error('Cannot load the stylesheet ' + href));
+    };
+    link.href = href;
+    current.after(link);
+  });
 }
 
 /** An embedded preview opens in the docs page's scheme; a full page follows the system. */

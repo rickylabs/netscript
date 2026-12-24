@@ -39,7 +39,7 @@ const USD = { style: 'currency', currency: 'USD', maximumFractionDigits: 0 } as 
 const SHORT_USD = { ...USD, notation: 'compact' } as const;
 
 /** The chart of each question. The theme chooses its form. */
-const CHARTS: Readonly<Record<ChartQuestion, () => VNode>> = {
+export const CHARTS: Readonly<Record<ChartQuestion, () => VNode>> = {
   time: () => (
     <OverTime
       title='Revenue per day in USD'

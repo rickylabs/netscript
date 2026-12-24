@@ -17,6 +17,7 @@ const SHEETS: Readonly<Record<string, readonly string[]>> = {
   ],
   list: [OWN + 'list.css'],
   wall: [OWN + 'wall.css'],
+  edit: [OWN + 'edit.css'],
 };
 
 export interface SheetSource {
