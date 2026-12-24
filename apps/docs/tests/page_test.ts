@@ -8,8 +8,7 @@ const page = (values: Partial<ManifestPage>) =>
 Deno.test('only pages with columns of their own are wide', () => {
   assertEquals(isWide(undefined), true);
   assertEquals(isWide(page({ logicalUrl: '/create/' })), true);
-  assertEquals(isWide(page({ logicalUrl: '/comparisons/benchmarks/' })), true);
-  assertEquals(isWide(page({ logicalUrl: '/comparisons/enterprise-recovery/' })), false);
+  assertEquals(isWide(page({ logicalUrl: '/comparisons/backend/' })), false);
   assertEquals(isWide(page({})), false);
 });
 

@@ -63,6 +63,30 @@ export function Invitations({ days }: { days: Day[] }) {
 }
 ```
 
+`against` takes a measure that goes the other way, such as the members who left. Its values are zero
+or below, and it is drawn like the first measure:
+
+```tsx
+import { OverTime } from '@netscript/charts/over-time';
+
+interface Week {
+  week: Date;
+  joined: number;
+  left: number;
+}
+
+export const Members = ({ weeks }: { weeks: Week[] }) => (
+  <OverTime
+    title='Members'
+    data={weeks}
+    x='week'
+    y='joined'
+    label='Joined'
+    against={{ y: 'left', label: 'Left', tone: 3 }}
+  />
+);
+```
+
 `Spread` shows how values are distributed. `bin` counts them in steps:
 
 ```tsx
@@ -124,6 +148,30 @@ export function Members(props: { sources: Source[]; teams: Team[]; steps: Step[]
   );
 }
 ```
+
+The colors of `Share` follow the order of the rows. `tone` gives a part its own color, so that a
+category keeps it when another one becomes the largest:
+
+```tsx
+import { Share } from '@netscript/charts/share';
+
+const TONES = { Software: 1, Travel: 2, Office: 3 } as const;
+
+export function Spending({ rows }: { rows: { category: keyof typeof TONES; amount: number }[] }) {
+  return (
+    <Share
+      title='Spending by category'
+      data={rows}
+      name='category'
+      value='amount'
+      tone={(row) => TONES[row.category]}
+    />
+  );
+}
+```
+
+The heading of `Share` shows the total, except in the forms `ring` and `arc`, which have it in the
+middle. `figure` puts another value there, and `figure={false}` leaves the heading without one.
 
 `Goal` shows one value against its goal. `Trend` is a small drawing beside a number, and it has no
 heading and no table:
@@ -328,6 +376,46 @@ The values of `Radar` go from 0 in the middle to 1 at the rim, and `text` of a s
 percentages beside the measures. A link of `Flow` has a `from`, a `to` and a `value`. `Swarm` draws
 a dot for each value and a line at the median of each group.
 
+## Things with a start and an end
+
+`Spans` shows how long each row runs, until when, and how large it is. It suits open invoices,
+loans, orders and contracts:
+
+```tsx
+import { Spans } from '@netscript/charts/spans';
+
+interface Invoice {
+  customer: string;
+  issued: Date;
+  due: Date;
+  balance: number;
+  path: string;
+}
+
+export function OpenInvoices(props: { invoices: Invoice[]; today: Date }) {
+  return (
+    <Spans
+      title='Open invoices'
+      data={props.invoices}
+      name='customer'
+      start='issued'
+      end='due'
+      value='balance'
+      now={props.today}
+      detail={(row) => row.due < props.today ? 'late' : 'on time'}
+      href={(row) => row.path}
+      format={{ style: 'currency', currency: 'EUR' }}
+    />
+  );
+}
+```
+
+A drop grows from the first day of a row to its last one, and the area of its round end is the
+value. `now` draws a line through all rows. A row that ended before that day is late: it has the
+color of an error, and a hatched stretch leads from its end to the line. A screen reader reads both
+days, and the text `late` in `messages` after the days of a late row. The server and the browser
+need the same `now`, so pass it from the page and do not read the clock in the component.
+
 ## Labels
 
 A label never stands on the data. The chart names its highest value above the bar or the line. When
@@ -361,17 +449,30 @@ export function Shell({ children }: { children: ComponentChildren }) {
 
 | Setting     | Values, the first one is the default               | Changes                                                     |
 | ----------- | -------------------------------------------------- | ----------------------------------------------------------- |
-| `marks`     | `solid` `soft` `ticks` `squares` `hatch` `outline` | The fill of bars and areas                                  |
+| `marks`     | `solid` `soft` `ticks` `squares` `hatch` `outline` | The fill of bars, areas and bands                           |
 | `axis`      | `left` `right` `inside` `none`                     | The place of the labels of the value axis                   |
 | `grid`      | `lines` `dashed` `dots` `none`                     | The lines behind the marks                                  |
 | `readout`   | `card` `dark` `flag` `note` `cross`                | The box with the value under the pointer                    |
-| `curve`     | `smooth` `straight` `step`                         | How a line connects its points                              |
+| `curve`     | `smooth` `straight` `step`                         | How a line connects its points, and the edge of a band      |
 | `highlight` | `none` `peak`                                      | `peak` keeps only the highest bar strong in the form `bars` |
 | `forms`     | One form for each question, such as `time`         | The form of the charts without `form`                       |
 
 A chart uses the first value that it finds: its own property, the nearest `ChartScope`, the
 provider, the default of the package. A name that the package does not know counts as missing. The
 forms `weeks`, `pills` and `level` always keep the highest bar strong, with any `highlight`.
+
+`suggest` names the form that suits the data of one chart. It applies when the theme has no form for
+the question, so the chart still changes with the theme. `form` keeps one form in every theme.
+
+```tsx
+import { Share } from '@netscript/charts/share';
+
+export const Plans = (props: { plans: { plan: string; seats: number }[] }) => (
+  <Share title='Seats by plan' data={props.plans} name='plan' value='seats' suggest='bubbles' />
+);
+```
+
+`Flow` and `Spans` have one form. They follow the theme with `marks` and `curve`.
 
 ### Islands and deferred parts
 
@@ -410,10 +511,12 @@ export function DeferredCharts(props: { charts: ChartSettings; children: Compone
 | `Ranking`  | `bars` `line` `range` `bump` `trends` `table` `numbers` `units` `rings`                   |
 | `Funnel`   | `steps` `flow` `bars` `center` `lost` `rings`                                             |
 
-`Scatter`, `Radar`, `Flow` and `Swarm` have one form each. `fit` leaves the choice to the theme,
-then to `suggest`, then to `line`.
+`Scatter`, `Radar`, `Flow`, `Swarm` and `Spans` have one form each. `fit` leaves the choice to the
+theme, then to `suggest`, then to `line`.
 
-Some forms need a property. Without it, the chart draws another form:
+Some forms need a property. When the theme names such a form and the chart lacks the property, the
+chart takes the form in `suggest`. Without `suggest`, or when the chart itself names the form, it
+draws another one:
 
 | Component  | Form             | Needs     | Form without it |
 | ---------- | ---------------- | --------- | --------------- |
@@ -425,6 +528,9 @@ Some forms need a property. Without it, the chart draws another form:
 | `Goal`     | `pace`           | `pace`    | `arc`           |
 | `Ranking`  | `range`, `table` | `before`  | `bars`          |
 | `Ranking`  | `bump`, `trends` | `history` | `bars`          |
+
+With `against`, `pair`, `diff` and `limit` become `area`, and `stack`, `weeks` and `level` become
+`bars`.
 
 ## Charts from marks
 
@@ -473,6 +579,9 @@ Without it, the compiler cannot check the column.
 | `Groups`            | A bracket with a name under the rows of a week, a month or a team        |
 | `Strip`             | A row of small bars under the chart, for a second measure                |
 | `Brush`             | An overview of all rows with two handles for the visible part            |
+
+`Between` takes a `label`. The gap then has a hatched key in the legend, for example
+`label='Not paid yet'`.
 
 `live={60_000}` on `Root` or `OverTime` keeps the last minute in view. The window stops while a
 reader looks at a value or has pressed Pause. Charts that get the same `link` from `useChartLink()`
@@ -545,6 +654,8 @@ In the charts without a time axis:
   table contain it, with a warning in development. `scale='log'` only applies to the form `steps`.
 - `max` of `Rows` and `Swarm` ends the scale. A longer row is cut with a gap in it, and a higher
   value of `Swarm` stands at the edge.
+- A row of `Spans` without two days in order has a text and no drop, with a warning in development.
+  That is also true for a value below zero. A row that starts before `from` begins at the edge.
 - A value of `Radar` below 0 or above 1 stands in the middle or at the rim, with a warning in
   development.
 - A link of `Flow` that leads back to a name before it has no band, and neither has a link without a
@@ -579,11 +690,11 @@ The script of a component in the browser, compressed, without Preact, has these 
 | Import                             | Limit   |
 | ---------------------------------- | ------- |
 | `createChart`                      | 15.5 KB |
-| `OverTime`                         | 17 KB   |
+| `OverTime`                         | 17.5 KB |
 | `Spread`                           | 16.5 KB |
 | `Trend`, `Share`, `Goal`, `Funnel` | 4.5 KB  |
 | `Days`, `Compare`, `Rows`          | 4.5 KB  |
-| `Radar`, `Flow`, `Swarm`           | 4.5 KB  |
+| `Radar`, `Flow`, `Swarm`, `Spans`  | 4.5 KB  |
 | `Cohort`                           | 5.5 KB  |
 | `Hours`                            | 6 KB    |
 | `Ranking`                          | 5.2 KB  |
@@ -600,6 +711,7 @@ change only the charts inside it:
 | `--ns-chart-surface`, `--ns-chart-ink`, `--ns-chart-label` | `--ns-card`, `--ns-card-fg`, `--ns-muted-fg`                 |
 | `--ns-chart-grid`, `--ns-chart-axis`, `--ns-chart-track`   | 12, 40 and 9 percent of the text color                       |
 | `--ns-chart-up`, `--ns-chart-down`                         | `--ns-success-text`, `--ns-destructive-text`                 |
+| `--ns-chart-late`                                          | `--ns-destructive`, the marks of the late rows of `Spans`    |
 | `--ns-chart-text`, `--ns-chart-title`, `--ns-chart-figure` | `--ns-text-caption`, `--ns-text-label`, `--ns-text-kpi-sm`   |
 | `--ns-chart-strong`                                        | `--ns-weight-strong`, the weight of titles and key values    |
 | `--ns-chart-height`                                        | `15rem`                                                      |
@@ -661,15 +773,16 @@ const chart = {
 };
 ```
 
-All sixteen components accept JSON. Use column names for row values. To read rows from the data
+All seventeen components accept JSON. Use column names for row values. To read rows from the data
 model, set `data` to `{ "@path": "/metrics/rows" }`. The renderer ignores callbacks, `href`,
 `format` and JSX slots. To extend a registry yourself, pass `CHARTS_CATALOG_COMPONENT_ENTRIES` to
 `extend`.
 
 Send ISO 8601 text for the `x` column and `view` endpoints of `OverTime` (`OverTime` also accepts
-numbers) and for the `day` column of `Days`. A date such as `2026-06-01` or a timestamp without an
-offset is resolved in `timeZone` (UTC by default). A timestamp with an offset keeps its instant.
-Invalid dates leave gaps. An invalid endpoint clears the range.
+numbers), for the `day` column of `Days`, and for the `start` and `end` columns, `now` and `from` of
+`Spans`. A date such as `2026-06-01` or a timestamp without an offset is resolved in `timeZone` (UTC
+by default). A timestamp with an offset keeps its instant. Invalid dates leave gaps. An invalid
+endpoint clears the range.
 
 ## Public surface
 
@@ -693,6 +806,7 @@ Invalid dates leave gaps. An invalid endpoint clears the range.
 | `./radar`     | `Radar` and its types                                                                           |
 | `./flow`      | `Flow` and its types                                                                            |
 | `./swarm`     | `Swarm` and its types                                                                           |
+| `./spans`     | `Spans` and its properties                                                                      |
 | `./scatter`   | `Scatter` and its properties                                                                    |
 | `./questions` | `CHART_QUESTIONS`, `CHART_SETTINGS` and the state machine of a reader. This entry has no Preact |
 

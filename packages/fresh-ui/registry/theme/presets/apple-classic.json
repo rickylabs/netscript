@@ -4,5 +4,18 @@
   "language": "apple-classic",
   "flavor": null,
   "density": "comfortable",
-  "sourceDensity": "Comfortable"
+  "sourceDensity": "Comfortable",
+  "charts": {
+    "marks": "solid",
+    "axis": "right",
+    "grid": "dashed",
+    "readout": "card",
+    "curve": "smooth",
+    "forms": {
+      "time": "pills",
+      "share": "ring",
+      "ranking": "rings",
+      "spread": "curve"
+    }
+  }
 }

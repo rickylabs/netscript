@@ -1,8 +1,7 @@
 import type { VNode } from 'preact';
-import type { RuleProps } from '../../domain/marks.ts';
 import type { Column } from '../../model/point.ts';
 
-/** A name with its sign: a series, the earlier values of one, or a line at a value. */
+/** A name with its sign: a series, the earlier values of one, a line at a value, or a gap. */
 interface Key extends Pick<Column, 'key' | 'label' | 'tone' | 'series'> {
   readonly kind: string;
 }
@@ -10,19 +9,21 @@ interface Key extends Pick<Column, 'key' | 'label' | 'tone' | 'series'> {
 /**
  * The names of the series. In an island, each one is a checkbox that hides its series.
  *
- * @param rules The lines at a value, such as a goal. Beside the line, their text would lie on the
- * data.
+ * @param others The names of what is no series, by the kind of their sign: the lines at a value, such
+ * as a goal, and the gaps between two lines. Beside them, their text would lie on the data.
  * @param awake Whether the script runs. Before that, a checkbox would do nothing.
  */
 export function legend(
   columns: readonly Column[],
-  rules: readonly RuleProps[],
+  others: Readonly<Record<'rule' | 'between', readonly string[]>>,
   awake: boolean,
   toggle: (key: string) => void,
 ): VNode | null {
   const keys: readonly Key[] = [
     ...columns.filter(({ unkeyed }) => !unkeyed),
-    ...rules.map(({ label }, i) => ({ key: `rule ${i}`, label, tone: 'ink', kind: 'rule' })),
+    ...Object.entries(others).flatMap(([kind, labels]) =>
+      labels.map((label, i) => ({ key: `${kind} ${i}`, label, tone: 'ink', kind }))
+    ),
   ];
   if (keys.length < 2) return null;
   const last = keys.filter(({ series }) => series && !series.off).length < 2;

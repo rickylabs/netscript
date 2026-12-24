@@ -114,6 +114,11 @@ export const forms_7: readonly ComponentContract[] = [
       error: { kind: 'text' },
       helpText: { kind: 'text' },
       placeholder: { kind: 'text' },
+      preview: {
+        kind: 'text',
+        description:
+          'Shortened form of the stored secret, made by the server. Never the whole secret.',
+      },
       unchangedMode: { kind: 'enum', values: ['token', 'omit'], default: 'token' },
       unchangedToken: { kind: 'text' },
       clearToken: { kind: 'text' },
@@ -137,7 +142,14 @@ export const forms_7: readonly ComponentContract[] = [
       { name: 'icon' },
       { name: 'value' },
       { name: 'input', when: 'the field is editable' },
-      { name: 'mask', when: 'a stored secret is preserved and the input is hidden' },
+      {
+        name: 'mask',
+        when: 'a stored secret is preserved and the input is hidden, without a preview',
+      },
+      {
+        name: 'preview',
+        when: 'a stored secret is preserved, the input is hidden and a preview is set',
+      },
       { name: 'placeholder', when: 'the input is hidden and no stored secret is preserved' },
       { name: 'status' },
       { name: 'status-dot' },

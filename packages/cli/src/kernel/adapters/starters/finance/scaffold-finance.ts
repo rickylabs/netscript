@@ -28,8 +28,12 @@ const UI_COMPONENTS = [
   ['button-group', 'ButtonGroup'],
   ['item', 'Item'],
   ['facts', 'Facts'],
-  ['stepper', 'Stepper'],
-  ['price', 'Price'],
+  ['stepper'],
+  ['toggle-group'],
+  ['input-group'],
+  ['input-otp'],
+  ['alert-dialog'],
+  ['collapsible'],
 ] as const;
 
 /** Turn the ordinary scaffold into the finance starter. */
@@ -114,13 +118,27 @@ const AGENT_FILES = [
     'contracts/versions/v1/finance.contract.ts',
     'the v1 service contract, schemas, and 16 finance permissions',
   ],
+  [
+    'contracts/versions/v1/finance-import.ts',
+    'the columns of an import file and the check of each value, for the service and the browser',
+  ],
   ['routes/(signed-in)/_middleware.ts', 'the signed-in guard requiring an assigned team role'],
   ['lib/finance.ts', 'typed finance service client and local webhook sink loader'],
   ['lib/sign-in.ts', 'multi-provider sign-in (password, email code, scanner-safe magic link)'],
   ['lib/navigation.ts', 'permission-filtered sidebar links for all eight screens'],
-  ['islands/OverviewCharts.tsx', 'interactive cashflow, expense, and customer charts'],
-  ['islands/MagicLinkConfirm.tsx', 'fragment-to-POST magic link confirmation island'],
-  ['assets/finance.css', 'theme-only (--ns-*) layout and table styling'],
+  ['routes/(_components)/finance-parts.tsx', 'amounts, people, states and titled sections'],
+  ['routes/(_components)/finance-lists.tsx', 'the tabs, the search and the pages of every list'],
+  ['routes/(_components)/side-panel.tsx', 'forms that open beside a page'],
+  ['routes/(_components)/invoice-print.tsx', 'the invoice on paper, as the customer gets it'],
+  ['routes/(_components)/overview-charts.tsx', 'money in and out, spending and top customers'],
+  ['routes/(_components)/open-invoices.tsx', 'open invoices on a line of time'],
+  ['islands/CashFlowChart.tsx', 'cash flow in two views'],
+  ['islands/auth/SignInMethods.tsx', 'the ways to sign in, in one card'],
+  ['islands/auth/MagicLinkConfirm.tsx', 'fragment-to-POST magic link confirmation island'],
+  [
+    'assets/finance.css',
+    'page layout, with every color, corner, font and text size from the theme',
+  ],
   ['components/ui/mod.ts', 'app-owned Fresh UI components'],
   ['/design/composition', 'the live L0-L4 ownership and layout guide'],
 ] as const;
@@ -129,5 +147,6 @@ const EXTEND = '## Extend the finance app\n\n' +
   'Change `contracts/versions/v1/finance.contract.ts` first, add the permission check in ' +
   '`services/finance/src/routers/v1.ts` and `services/finance/src/tests/access_test.ts`, then ' +
   'update the application use case, Drizzle adapter (always writing `appendAuditInTx` inside ' +
-  'the same `inTx` transaction), and Fresh UI route. Keep `assets/finance.css` strictly on ' +
-  '`--ns-*` design tokens without hardcoded colors or font families.';
+  'the same `inTx` transaction), and Fresh UI route. Build pages from `components/ui` and the ' +
+  'parts in `routes/(_components)`. Keep `assets/finance.css` strictly on `--ns-*` design tokens ' +
+  'without fixed colors or font families.';

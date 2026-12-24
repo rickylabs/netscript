@@ -57,7 +57,7 @@
     opacity: calc(min(var(--at) + 0.0125, 1.0125 - var(--at)) * 80);
   }
   [data-part='rule'] > [data-part='text'] {
-    font-weight: 550;
+    font-weight: min(550, var(--plot-strong));
   }
 
   [data-part='marked'] {

@@ -1,16 +1,34 @@
-import { assert, assertEquals, assertNotMatch, assertStringIncludes } from '@std/assert';
+import {
+  assert,
+  assertEquals,
+  assertMatch,
+  assertNotMatch,
+  assertStringIncludes,
+} from '@std/assert';
+import type { VNode } from 'preact';
 import { CHART_QUESTIONS } from '../../src/domain/questions.ts';
 import type { ChartStatus } from '../../src/domain/root.ts';
 import { Flow } from '../../src/plots/flow.tsx';
 import { Radar } from '../../src/plots/radar.tsx';
+import { Spans } from '../../src/plots/spans.tsx';
 import { Swarm } from '../../src/plots/swarm.tsx';
 import { Cohort } from '../../src/questions/cohort.tsx';
 import { Compare } from '../../src/questions/compare.tsx';
 import { Days } from '../../src/questions/days.tsx';
 import { Hours } from '../../src/questions/hours.tsx';
 import { Rows } from '../../src/questions/rows.tsx';
-import { ChartProvider } from '../../src/runtime/chart-provider.tsx';
-import { plans, returns, routes, signIns, teamsOverTime, ways, week } from '../browser/data.ts';
+import { ChartProvider, ChartScope } from '../../src/runtime/chart-provider.tsx';
+import {
+  bills,
+  BILLS_READ,
+  plans,
+  returns,
+  routes,
+  signIns,
+  teamsOverTime,
+  ways,
+  week,
+} from '../browser/data.ts';
 import { count, html } from './fixtures.tsx';
 
 const HOURS = {
@@ -59,6 +77,15 @@ const SWARM = {
   title: 'Times',
   groups: [{ name: 'Now', values: [1, 2, 4] }],
 } as const;
+const SPANS = {
+  title: 'Open invoices',
+  data: bills,
+  name: 'customer',
+  start: 'issued',
+  end: 'due',
+  value: 'amount',
+  now: BILLS_READ,
+} as const;
 
 const statusOf = (page: string) => /data-status="(\w+)"/.exec(page)?.[1];
 /** The words of a page without its elements. */
@@ -100,6 +127,8 @@ Deno.test('a chart without a value is empty, and a chart of zeros is not', () =>
           series={[{ name: 'Now', values: [value] }]}
         />,
         <Flow key='flow' {...FLOW} links={[{ from: 'a', to: 'b', value }]} />,
+        <Spans key='spans' {...SPANS} value={none} />,
+        <Spans key='days' {...SPANS} end={() => new Date(NaN)} />,
       ]
     ) {
       assertEquals(statusOf(html(chart)), 'empty');
@@ -114,6 +143,7 @@ Deno.test('a chart without a value is empty, and a chart of zeros is not', () =>
   const zero = () => 0;
   assertEquals(statusOf(html(<Hours {...HOURS} value={zero} />)), 'ready');
   assertEquals(statusOf(html(<Days {...DAYS} value={zero} />)), 'ready');
+  assertEquals(statusOf(html(<Spans {...SPANS} value={zero} />)), 'ready');
   assertEquals(
     statusOf(html(<Compare {...COMPARE} value={zero} before={zero} />)),
     'ready',
@@ -148,6 +178,7 @@ Deno.test('the states speak, keep the drawing and have no links', async (t) => {
           <Radar key='radar' {...RADAR} status={status} />,
           <Flow key='flow' {...FLOW} status={status} />,
           <Swarm key='swarm' {...SWARM} status={status} />,
+          <Spans key='spans' {...SPANS} status={status} href={href} />,
         ]
       ) {
         const page = html(chart);
@@ -183,7 +214,7 @@ Deno.test('very large and very small numbers keep every mark inside of the drawi
     assertNotMatch(page, /NaN|undefined/, name);
     for (
       const [, variable, text] of page.matchAll(
-        /--(x|y|q|from|left|right|h|end|part):([^;"]+)/g,
+        /--(x|y|q|from|to|now|size|left|right|h|end|part):([^;"]+)/g,
       )
     ) {
       const number = Number(text);
@@ -230,6 +261,7 @@ Deno.test('very large and very small numbers keep every mark inside of the drawi
         title='Extremes'
         groups={[{ name: 'All', values: data.map((row) => row[column]) }]}
       />,
+      <Spans key='spans' {...base} name='name' start='day' end='day' now={data[3].day} />,
     ];
     for (const chart of charts) {
       const page = html(chart);
@@ -401,6 +433,42 @@ Deno.test('a circle of links ends, and every link has a text', () => {
   }
 });
 
+Deno.test('a very low band has no pattern, and one level in the middle leans on a phone', () => {
+  const links = [
+    { from: 'a', to: 'b', value: 1000 },
+    { from: 'b', to: 'c', value: 999 },
+    { from: 'b', to: 'd', value: 1 },
+  ];
+  const page = html(<Flow {...FLOW} links={links} />);
+  assertEquals(count(page, 'data-thin'), 1);
+  assertStringIncludes(page, '--lean:0.2');
+  assertNotMatch(html(<Flow {...FLOW} links={links.slice(0, 1)} />), /--lean/);
+});
+
+Deno.test('a flow knows the longest word of its last names, which stays whole on a phone', () => {
+  const links = [
+    { from: 'A very long company name', to: 'Collected', value: 3 },
+    { from: 'Collected', to: 'Infrastructure costs', value: 2 },
+    { from: 'Collected', to: 'Other', value: 1 },
+  ];
+  const page = html(<Flow {...FLOW} links={links} />);
+  assertMatch(page, /data-part="flow"[^>]*--word:14;/);
+  assertMatch(page, /data-last="true"[^>]*--word:5;/);
+});
+
+Deno.test('a band and the tail of a row follow the curve of the theme', () => {
+  const pathOf = (chart: VNode, curve?: 'smooth' | 'straight' | 'step') =>
+    / d="([^"]+)"/.exec(html(<ChartScope settings={{ curve }}>{chart}</ChartScope>))?.[1] ?? '';
+  for (const chart of [<Flow key='flow' {...FLOW} />, <Spans key='spans' {...SPANS} />]) {
+    assertMatch(pathOf(chart), /C/);
+    assertEquals(pathOf(chart, 'smooth'), pathOf(chart));
+    for (const curve of ['straight', 'step'] as const) {
+      const path = pathOf(chart, curve);
+      assert(path && !path.includes('C'), `${curve}: ${path}`);
+    }
+  }
+});
+
 Deno.test('a radar with a gap has no area, and its table says so', () => {
   const series = [{ name: 'Now', values: [0.5, null, 0.7] }];
   const page = html(<Radar {...RADAR} series={series} />);
@@ -417,6 +485,56 @@ Deno.test('a swarm has a dot for each value and the true median', () => {
   assertStringIncludes(page, '4 values from 1 to 4, median 2.5');
 });
 
+Deno.test('a row that ended before today is late, and its text has both days', () => {
+  const page = html(<Spans {...SPANS} detail={(row) => row.customer.toUpperCase()} />);
+  assertEquals(count(page, 'data-late'), 2);
+  assertEquals(count(page, 'data-part="wait"'), 2);
+  // Every row has the line of today, and the one due today is not late.
+  assertEquals(count(page, 'data-part="now"'), 5);
+  assertEquals(count(page, 'data-tone="1"'), 3);
+  assertStringIncludes(textOf(page), '|Globex|5,200|GLOBEX| May 15, 2026 to June 13, 2026, late|');
+  assertStringIncludes(page, 'data-strong');
+  assertStringIncludes(textOf(page), '|Today|');
+  // Only a row that ended before today is read aloud as late, with or without a detail.
+  assertEquals(count(page, ', late<'), 2);
+  const words = { span: '{from} bis {to}', late: 'überfällig' };
+  const german = html(<Spans {...SPANS} locale='de-CH' messages={words} />);
+  assertStringIncludes(textOf(german), '| 15. Mai 2026 bis 13. Juni 2026, überfällig|');
+
+  const done = html(<Spans {...SPANS} now={undefined} />);
+  assertNotMatch(done, /data-late|data-part="(now|wait)"|Today|, late/);
+  // The scale starts after today, so neither the line nor a stretch to it has a place.
+  const later = html(<Spans {...SPANS} from={new Date(Date.UTC(2026, 6, 1))} />);
+  assertEquals(count(later, 'data-late'), 2);
+  assertNotMatch(later, /data-part="(now|wait)"|Today|NaN|undefined/);
+});
+
+Deno.test('the area of a drop is its value, and a row without two days in order has none', () => {
+  const [first] = bills;
+  const data = [
+    { ...first, amount: 400 },
+    { ...first, amount: 100 },
+    { ...first, issued: first.due, due: first.issued },
+    { ...first, due: new Date(NaN) },
+    { ...first, amount: null },
+    { ...first, amount: -5 },
+  ];
+  const page = html(<Spans {...SPANS} data={data} />);
+  assertEquals(count(page, 'data-part="body"'), 2);
+  const sizes = [...page.matchAll(/--size:([^;"]+)/g)].map(([, size]) => Number(size));
+  assertEquals(sizes, [1, 0.5, 0, 0, 0, 0]);
+  // The texts stay, so no row is lost.
+  assertEquals(count(page, 'data-part="lane"'), 6);
+  assertStringIncludes(textOf(page), '|-5|');
+});
+
+Deno.test('a row keeps the color that the app gives it', () => {
+  const page = html(<Spans {...SPANS} tone={(row) => row.amount === 5200 ? 3 : undefined} />);
+  assertEquals(count(page, 'data-tone="3"'), 1);
+  assertEquals(count(page, 'data-late'), 2);
+  assertEquals(count(page, 'data-tone'), 4);
+});
+
 Deno.test('a link of the app cannot run a script', () => {
   const href = () => 'javascript:alert(1)';
   for (
@@ -425,6 +543,7 @@ Deno.test('a link of the app cannot run a script', () => {
       <Compare key='compare' {...COMPARE} href={href} />,
       <Compare key='slope' {...COMPARE} href={href} form='slope' />,
       <Rows key='rows' {...ROWS} href={href} />,
+      <Spans key='spans' {...SPANS} href={href} />,
     ]
   ) {
     const page = html(chart);
@@ -575,6 +694,27 @@ Deno.test('all-negative and negative-with-zero data produce no amount marks', ()
       `Days strip negative fill for ${vals}`,
     );
   }
+});
+
+Deno.test('a name of Flow with fewer ways to it than from it stands before its mark', () => {
+  const page = html(
+    <Flow
+      {...FLOW}
+      links={[
+        { from: 'Site', to: 'All', value: 50 },
+        { from: 'Partners', to: 'All', value: 30 },
+        { from: 'Events', to: 'All', value: 20 },
+        { from: 'All', to: 'Kept', value: 60 },
+        { from: 'All', to: 'Lost', value: 40 },
+        { from: 'Lost', to: 'Price', value: 25 },
+        { from: 'Lost', to: 'Moved', value: 15 },
+      ]}
+    />,
+  );
+  const nodes = page.split('data-part="node"').slice(1);
+  const before = nodes.filter((node) => /^[^>]*data-before/.test(node))
+    .map((node) => /<bdi>([^<]+)/.exec(node)?.[1]);
+  assertEquals(before, ['Site', 'Partners', 'Events', 'Lost']);
 });
 
 Deno.test('Hours profile, sheet, Rows and Flow preserve geometry when sums overflow', () => {

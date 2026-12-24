@@ -18,7 +18,20 @@
           "language": "ns-one",
           "flavor": null,
           "density": "comfortable",
-          "sourceDensity": "Comfortable"
+          "sourceDensity": "Comfortable",
+          "charts": {
+            "marks": "outline",
+            "axis": "left",
+            "grid": "dots",
+            "readout": "card",
+            "curve": "smooth",
+            "forms": {
+              "time": "area",
+              "share": "ring",
+              "ranking": "trends",
+              "spread": "mirror"
+            }
+          }
         },
         "netscript": {
           "kind": "theme",
@@ -89,7 +102,20 @@
           "language": "studio",
           "flavor": "utility",
           "density": "compact",
-          "sourceDensity": "Compact"
+          "sourceDensity": "Compact",
+          "charts": {
+            "marks": "ticks",
+            "axis": "right",
+            "grid": "lines",
+            "readout": "cross",
+            "curve": "step",
+            "forms": {
+              "time": "area",
+              "share": "blocks",
+              "ranking": "bars",
+              "spread": "bands"
+            }
+          }
         },
         "netscript": {
           "kind": "theme",
@@ -160,7 +186,20 @@
           "language": "studio",
           "flavor": "cloud",
           "density": "comfortable",
-          "sourceDensity": "Comfortable"
+          "sourceDensity": "Comfortable",
+          "charts": {
+            "marks": "soft",
+            "axis": "left",
+            "grid": "dashed",
+            "readout": "card",
+            "curve": "smooth",
+            "forms": {
+              "time": "bars",
+              "share": "ring",
+              "ranking": "bars",
+              "spread": "bands"
+            }
+          }
         },
         "netscript": {
           "kind": "theme",
@@ -231,7 +270,21 @@
           "language": "studio",
           "flavor": "workshop",
           "density": "comfortable",
-          "sourceDensity": "Chunky"
+          "sourceDensity": "Chunky",
+          "charts": {
+            "marks": "hatch",
+            "axis": "left",
+            "grid": "dots",
+            "readout": "note",
+            "curve": "smooth",
+            "highlight": "peak",
+            "forms": {
+              "time": "bars",
+              "share": "blocks",
+              "ranking": "bars",
+              "spread": "bars"
+            }
+          }
         },
         "netscript": {
           "kind": "theme",
@@ -302,7 +355,20 @@
           "language": "studio",
           "flavor": "playful",
           "density": "comfortable",
-          "sourceDensity": "Chunky"
+          "sourceDensity": "Chunky",
+          "charts": {
+            "marks": "solid",
+            "axis": "inside",
+            "grid": "none",
+            "readout": "flag",
+            "curve": "smooth",
+            "forms": {
+              "time": "pills",
+              "share": "bubbles",
+              "ranking": "units",
+              "spread": "dots"
+            }
+          }
         },
         "netscript": {
           "kind": "theme",
@@ -373,7 +439,20 @@
           "language": "studio",
           "flavor": "ledger",
           "density": "compact",
-          "sourceDensity": "Dense"
+          "sourceDensity": "Dense",
+          "charts": {
+            "marks": "solid",
+            "axis": "right",
+            "grid": "lines",
+            "readout": "cross",
+            "curve": "straight",
+            "forms": {
+              "time": "line",
+              "share": "columns",
+              "ranking": "trends",
+              "spread": "bands"
+            }
+          }
         },
         "netscript": {
           "kind": "theme",
@@ -444,7 +523,20 @@
           "language": "studio",
           "flavor": "atelier",
           "density": "comfortable",
-          "sourceDensity": "Airy"
+          "sourceDensity": "Airy",
+          "charts": {
+            "marks": "outline",
+            "axis": "left",
+            "grid": "none",
+            "readout": "note",
+            "curve": "smooth",
+            "forms": {
+              "time": "slim",
+              "share": "arc",
+              "ranking": "line",
+              "spread": "curve"
+            }
+          }
         },
         "netscript": {
           "kind": "theme",
@@ -515,7 +607,20 @@
           "language": "studio",
           "flavor": "signal",
           "density": "compact",
-          "sourceDensity": "Dense"
+          "sourceDensity": "Dense",
+          "charts": {
+            "marks": "ticks",
+            "axis": "left",
+            "grid": "dashed",
+            "readout": "dark",
+            "curve": "straight",
+            "forms": {
+              "time": "bars",
+              "share": "waffle",
+              "ranking": "line",
+              "spread": "bars"
+            }
+          }
         },
         "netscript": {
           "kind": "theme",
@@ -587,7 +692,20 @@
           "flavor": null,
           "density": "comfortable",
           "sourceDensity": "Comfortable",
-          "style": "style-tonal"
+          "style": "style-tonal",
+          "charts": {
+            "marks": "soft",
+            "axis": "left",
+            "grid": "lines",
+            "readout": "dark",
+            "curve": "smooth",
+            "forms": {
+              "time": "bars",
+              "share": "waffle",
+              "ranking": "trends",
+              "spread": "dots"
+            }
+          }
         },
         "netscript": {
           "kind": "theme",
@@ -659,7 +777,20 @@
           "flavor": null,
           "density": "comfortable",
           "sourceDensity": "Comfortable",
-          "style": "style-bloom"
+          "style": "style-bloom",
+          "charts": {
+            "marks": "solid",
+            "axis": "inside",
+            "grid": "none",
+            "readout": "flag",
+            "curve": "smooth",
+            "forms": {
+              "time": "slim",
+              "share": "bubbles",
+              "ranking": "rings",
+              "spread": "mirror"
+            }
+          }
         },
         "netscript": {
           "kind": "theme",
@@ -731,7 +862,20 @@
           "flavor": null,
           "density": "comfortable",
           "sourceDensity": "Comfortable",
-          "style": "style-cupertino"
+          "style": "style-cupertino",
+          "charts": {
+            "marks": "solid",
+            "axis": "right",
+            "grid": "dashed",
+            "readout": "card",
+            "curve": "smooth",
+            "forms": {
+              "time": "pills",
+              "share": "ring",
+              "ranking": "rings",
+              "spread": "curve"
+            }
+          }
         },
         "netscript": {
           "kind": "theme",
@@ -803,7 +947,20 @@
           "flavor": null,
           "density": "comfortable",
           "sourceDensity": "Comfortable",
-          "style": "style-liquid"
+          "style": "style-liquid",
+          "charts": {
+            "marks": "soft",
+            "axis": "inside",
+            "grid": "none",
+            "readout": "flag",
+            "curve": "smooth",
+            "forms": {
+              "time": "area",
+              "share": "arc",
+              "ranking": "line",
+              "spread": "curve"
+            }
+          }
         },
         "netscript": {
           "kind": "theme",
@@ -875,7 +1032,20 @@
           "flavor": null,
           "density": "comfortable",
           "sourceDensity": "Comfortable",
-          "style": "style-fluent"
+          "style": "style-fluent",
+          "charts": {
+            "marks": "solid",
+            "axis": "left",
+            "grid": "lines",
+            "readout": "card",
+            "curve": "straight",
+            "forms": {
+              "time": "area",
+              "share": "bar",
+              "ranking": "bars",
+              "spread": "bands"
+            }
+          }
         },
         "netscript": {
           "kind": "theme",
@@ -947,7 +1117,20 @@
           "flavor": null,
           "density": "comfortable",
           "sourceDensity": "Comfortable",
-          "style": "style-brutal"
+          "style": "style-brutal",
+          "charts": {
+            "marks": "hatch",
+            "axis": "left",
+            "grid": "lines",
+            "readout": "note",
+            "curve": "straight",
+            "forms": {
+              "time": "area",
+              "share": "map",
+              "ranking": "units",
+              "spread": "bars"
+            }
+          }
         },
         "netscript": {
           "kind": "theme",
@@ -1018,7 +1201,20 @@
           "language": "filigrane",
           "flavor": null,
           "density": "comfortable",
-          "sourceDensity": "Comfortable"
+          "sourceDensity": "Comfortable",
+          "charts": {
+            "marks": "outline",
+            "axis": "inside",
+            "grid": "dashed",
+            "readout": "note",
+            "curve": "smooth",
+            "forms": {
+              "time": "area",
+              "share": "ring",
+              "ranking": "line",
+              "spread": "mirror"
+            }
+          }
         },
         "netscript": {
           "kind": "theme",
@@ -1089,7 +1285,20 @@
           "language": "terminal",
           "flavor": null,
           "density": "compact",
-          "sourceDensity": "Compact"
+          "sourceDensity": "Compact",
+          "charts": {
+            "marks": "ticks",
+            "axis": "left",
+            "grid": "dots",
+            "readout": "cross",
+            "curve": "step",
+            "forms": {
+              "time": "bars",
+              "share": "blocks",
+              "ranking": "bars",
+              "spread": "bars"
+            }
+          }
         },
         "netscript": {
           "kind": "theme",
@@ -1160,7 +1369,20 @@
           "language": "pixel",
           "flavor": null,
           "density": "comfortable",
-          "sourceDensity": "Comfortable"
+          "sourceDensity": "Comfortable",
+          "charts": {
+            "marks": "squares",
+            "axis": "left",
+            "grid": "none",
+            "readout": "dark",
+            "curve": "step",
+            "forms": {
+              "time": "bars",
+              "share": "waffle",
+              "ranking": "units",
+              "spread": "dots"
+            }
+          }
         },
         "netscript": {
           "kind": "theme",
@@ -1232,7 +1454,20 @@
           "flavor": null,
           "density": "comfortable",
           "sourceDensity": "Comfortable",
-          "style": "style-tactile"
+          "style": "style-tactile",
+          "charts": {
+            "marks": "squares",
+            "axis": "left",
+            "grid": "dots",
+            "readout": "dark",
+            "curve": "step",
+            "forms": {
+              "time": "bars",
+              "share": "waffle",
+              "ranking": "units",
+              "spread": "dots"
+            }
+          }
         },
         "netscript": {
           "kind": "theme",
@@ -4921,7 +5156,20 @@
           "language": "ledger",
           "flavor": null,
           "density": "compact",
-          "sourceDensity": "Dense"
+          "sourceDensity": "Dense",
+          "charts": {
+            "marks": "solid",
+            "axis": "right",
+            "grid": "lines",
+            "readout": "cross",
+            "curve": "straight",
+            "forms": {
+              "time": "line",
+              "share": "columns",
+              "ranking": "trends",
+              "spread": "bands"
+            }
+          }
         },
         "netscript": {
           "kind": "theme",
@@ -4992,7 +5240,20 @@
           "language": "signal",
           "flavor": null,
           "density": "compact",
-          "sourceDensity": "Dense"
+          "sourceDensity": "Dense",
+          "charts": {
+            "marks": "ticks",
+            "axis": "left",
+            "grid": "dashed",
+            "readout": "dark",
+            "curve": "straight",
+            "forms": {
+              "time": "bars",
+              "share": "waffle",
+              "ranking": "line",
+              "spread": "bars"
+            }
+          }
         },
         "netscript": {
           "kind": "theme",
@@ -5063,7 +5324,20 @@
           "language": "glass",
           "flavor": null,
           "density": "comfortable",
-          "sourceDensity": "Comfortable"
+          "sourceDensity": "Comfortable",
+          "charts": {
+            "marks": "soft",
+            "axis": "inside",
+            "grid": "none",
+            "readout": "flag",
+            "curve": "smooth",
+            "forms": {
+              "time": "area",
+              "share": "arc",
+              "ranking": "line",
+              "spread": "curve"
+            }
+          }
         },
         "netscript": {
           "kind": "theme",
@@ -5134,7 +5408,20 @@
           "language": "macos-27",
           "flavor": null,
           "density": "comfortable",
-          "sourceDensity": "Comfortable"
+          "sourceDensity": "Comfortable",
+          "charts": {
+            "marks": "solid",
+            "axis": "right",
+            "grid": "dashed",
+            "readout": "card",
+            "curve": "smooth",
+            "forms": {
+              "time": "pills",
+              "share": "ring",
+              "ranking": "rings",
+              "spread": "curve"
+            }
+          }
         },
         "netscript": {
           "kind": "theme",
@@ -5205,7 +5492,20 @@
           "language": "apple-classic",
           "flavor": null,
           "density": "comfortable",
-          "sourceDensity": "Comfortable"
+          "sourceDensity": "Comfortable",
+          "charts": {
+            "marks": "solid",
+            "axis": "right",
+            "grid": "dashed",
+            "readout": "card",
+            "curve": "smooth",
+            "forms": {
+              "time": "pills",
+              "share": "ring",
+              "ranking": "rings",
+              "spread": "curve"
+            }
+          }
         },
         "netscript": {
           "kind": "theme",
@@ -5276,7 +5576,20 @@
           "language": "fluent-2-web",
           "flavor": null,
           "density": "comfortable",
-          "sourceDensity": "Comfortable"
+          "sourceDensity": "Comfortable",
+          "charts": {
+            "marks": "solid",
+            "axis": "left",
+            "grid": "lines",
+            "readout": "card",
+            "curve": "straight",
+            "forms": {
+              "time": "area",
+              "share": "bar",
+              "ranking": "bars",
+              "spread": "bands"
+            }
+          }
         },
         "netscript": {
           "kind": "theme",

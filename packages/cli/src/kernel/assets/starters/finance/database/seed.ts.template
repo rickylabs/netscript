@@ -2,6 +2,7 @@
 import { createNetscriptBetterAuth } from '@netscript/auth-better-auth';
 import { count, eq } from 'drizzle-orm';
 import { SEEDED_ROLE_PERMISSIONS } from '../../../services/finance/src/domain/permissions.ts';
+import { formatCentsPlain, formatCentsText } from '../../../services/finance/src/domain/money.ts';
 import { LOCAL_DEMO_WEBHOOK_URL } from '../../../services/finance/src/domain/webhook-url.ts';
 import {
   appSchema,
@@ -87,15 +88,140 @@ const ROLE_DEFS = [
 ] as const;
 
 const SEED_USERS = [
-  { key: 'owner', name: 'Nora Lind', email: 'owner@example.com', roleSlug: 'owner' },
-  { key: 'controller', name: 'Martin Keller', email: 'controller@acme.example', roleSlug: 'controller' },
-  { key: 'approver', name: 'Sora Sato', email: 'approver@acme.example', roleSlug: 'approver' },
-  { key: 'clerk', name: 'Tomas Berg', email: 'clerk@acme.example', roleSlug: 'bookkeeper' },
-  { key: 'auditor', name: 'Klara Holm', email: 'auditor@acme.example', roleSlug: 'auditor' },
+  { key: 'owner', name: 'Nora Lind', email: 'owner@example.com', roleSlug: 'owner', joinedDaysAgo: 181 },
+  { key: 'controller', name: 'Martin Keller', email: 'controller@acme.example', roleSlug: 'controller', joinedDaysAgo: 179 },
+  { key: 'approver', name: 'Sora Sato', email: 'approver@acme.example', roleSlug: 'approver', joinedDaysAgo: 152 },
+  { key: 'clerk', name: 'Tomas Berg', email: 'clerk@acme.example', roleSlug: 'bookkeeper', joinedDaysAgo: 179 },
+  { key: 'auditor', name: 'Klara Holm', email: 'auditor@acme.example', roleSlug: 'auditor', joinedDaysAgo: 96 },
 ] as const;
+
+const PAYMENT_TERM_DAYS = 30;
+const ADVISORY_HOUR_CENTS = 14_500;
+
+const CUSTOMERS = {
+  harbor: ['Harbor Studio', 'ap@harbor.example'],
+  cedar: ['Cedar Logistics', 'billing@cedar.example'],
+  linden: ['Linden Health', 'finance@linden.example'],
+  beacon: ['Beacon Robotics', 'accounts@beacon.example'],
+  summit: ['Summit Solar', 'ap@summit.example'],
+  marigold: ['Marigold Media', 'pay@marigold.example'],
+  kestrel: ['Kestrel Design', 'billing@kestrel.example'],
+} as const;
+
+/** Customer, amount in cents, age in days, days until payment, and what differs from the rule. */
+type InvoiceSpec = readonly [
+  customer: keyof typeof CUSTOMERS,
+  cents: number,
+  ageDays: number,
+  paidAfterDays: number | null,
+  special?: {
+    readonly status?: 'draft' | 'void' | 'issued';
+    readonly paidCents?: number;
+    readonly taxCents?: number;
+    readonly hours?: number;
+  },
+];
+
+/** Six months of invoices, the oldest first. */
+const INVOICES: readonly InvoiceSpec[] = [
+  ['linden', 615_000, 178, 12],
+  ['harbor', 480_000, 171, 9],
+  ['cedar', 318_500, 163, 21],
+  ['beacon', 274_000, 155, 14],
+  ['summit', 392_000, 149, 18],
+  ['harbor', 480_000, 141, 8],
+  ['linden', 598_000, 133, 15],
+  ['marigold', 126_500, 127, 30],
+  ['cedar', 341_000, 119, 19],
+  ['kestrel', 88_000, 112, 10],
+  ['beacon', 302_500, 106, 16],
+  ['harbor', 480_000, 99, 9],
+  ['summit', 412_000, 92, 24],
+  ['linden', 640_500, 86, 13],
+  ['cedar', 329_000, 79, 20],
+  ['marigold', 148_000, 74, 28],
+  ['beacon', 288_500, 68, 12],
+  ['marigold', 148_000, 66, null, { status: 'void' }],
+  ['harbor', 480_000, 61, 8],
+  ['kestrel', 96_500, 57, 14],
+  ['cedar', 325_000, 52, 19],
+  ['summit', 436_000, 47, 16],
+  ['linden', 615_000, 43, 11],
+  ['summit', 420_000, 41, null],
+  ['marigold', 162_500, 36, null],
+  ['beacon', 290_000, 33, 13],
+  ['harbor', 512_000, 29, 7],
+  ['cedar', 348_500, 25, null],
+  ['linden', 615_000, 21, 9],
+  ['kestrel', 112_000, 18, 6],
+  ['beacon', 318_000, 15, 8],
+  ['harbor', 195_000, 11, 5, { status: 'issued', paidCents: 50_000, taxCents: 7_500, hours: 3 }],
+  ['summit', 268_000, 8, null],
+  ['cedar', 340_000, 5, null],
+  ['linden', 236_500, 3, null],
+  ['kestrel', 124_000, 1, null, { status: 'draft' }],
+  ['marigold', 150_000, 1, null, { status: 'draft' }],
+  ['beacon', 86_000, 1, null, { status: 'draft' }],
+];
+
+type SeedUserKey = typeof SEED_USERS[number]['key'];
+
+/** Title, category, merchant, amount in cents, status, submitter, decider, age in days, and a note. */
+type ExpenseSpec = readonly [
+  title: string,
+  category: string,
+  merchant: string,
+  cents: number,
+  status: 'awaiting_approval' | 'approved' | 'rejected' | 'paid',
+  submitter: SeedUserKey,
+  decider: SeedUserKey | null,
+  ageDays: number,
+  note?: string,
+];
+
+const EXPENSES: readonly ExpenseSpec[] = [
+  ['Office lease', 'Office', 'Limmat Properties', 285_000, 'paid', 'clerk', 'controller', 168],
+  ['Cloud hosting', 'Infrastructure', 'Nordic Compute', 118_000, 'paid', 'clerk', 'controller', 142],
+  ['Office lease', 'Office', 'Limmat Properties', 285_000, 'paid', 'clerk', 'controller', 138],
+  ['Design tool licenses', 'Software', 'Glyphworks', 42_000, 'paid', 'clerk', 'approver', 131],
+  ['Cloud hosting', 'Infrastructure', 'Nordic Compute', 118_000, 'paid', 'clerk', 'controller', 112],
+  ['Office lease', 'Office', 'Limmat Properties', 285_000, 'paid', 'clerk', 'controller', 108],
+  ['Contract design work', 'Contractors', 'Studio Aare', 240_000, 'paid', 'clerk', 'controller', 95],
+  ['Cloud hosting', 'Infrastructure', 'Nordic Compute', 121_500, 'paid', 'clerk', 'controller', 82],
+  ['Office lease', 'Office', 'Limmat Properties', 285_000, 'paid', 'clerk', 'controller', 78],
+  ['Trademark filing', 'Legal', 'Helvetia Counsel', 96_000, 'paid', 'controller', 'owner', 71],
+  ['Contract design work', 'Contractors', 'Studio Aare', 265_000, 'paid', 'clerk', 'controller', 64],
+  ['Team offsite tickets', 'Travel', 'Alpine Rail', 63_400, 'paid', 'clerk', 'approver', 58],
+  ['Cloud hosting', 'Infrastructure', 'Nordic Compute', 122_500, 'paid', 'clerk', 'controller', 52],
+  ['Office lease', 'Office', 'Limmat Properties', 285_000, 'paid', 'clerk', 'controller', 48],
+  ['Job listing', 'Marketing', 'Openings Board', 38_000, 'paid', 'clerk', 'approver', 37],
+  ['Contract design work', 'Contractors', 'Studio Aare', 312_000, 'paid', 'clerk', 'controller', 27],
+  ['Cloud hosting', 'Infrastructure', 'Nordic Compute', 124_000, 'paid', 'clerk', 'controller', 22],
+  ['Office supplies', 'Office', 'Bellevue Paper', 18_650, 'paid', 'clerk', 'approver', 18],
+  ['Office lease', 'Office', 'Limmat Properties', 285_000, 'paid', 'clerk', 'controller', 18],
+  ['Customer newsletter', 'Marketing', 'Inkwell Press', 64_000, 'paid', 'clerk', 'approver', 16],
+  ['Conference booth upgrade', 'Marketing', 'Expo Hall Zurich', 210_000, 'rejected', 'clerk', 'owner', 14, 'A corner booth for the spring fair.'],
+  ['Security training', 'Software', 'Fieldnote Academy', 56_000, 'approved', 'clerk', 'controller', 11],
+  ['Customer workshop travel', 'Travel', 'Alpine Rail', 48_500, 'approved', 'clerk', 'approver', 9],
+  ['Accounting software renewal', 'Software', 'ClearLedger Tools', 89_000, 'awaiting_approval', 'clerk', null, 3],
+  ['Quarterly compliance review', 'Legal', 'Helvetia Counsel', 165_000, 'awaiting_approval', 'owner', null, 2, 'Due before the audit in January.'],
+  ['Client dinner', 'Travel', 'Restaurant Kreis', 27_450, 'awaiting_approval', 'approver', null, 1, 'Four people from Harbor Studio.'],
+];
 
 function utcDayOffset(now: Date, offsetDays: number): string {
   return new Date(now.getTime() + offsetDays * DAY_MS).toISOString().slice(0, 10);
+}
+
+/** A moment between 8 and 17 o'clock on an earlier day. The day and the order change the time. */
+function officeTime(now: Date, daysAgo: number, order: number): Date {
+  const moment = new Date(now.getTime() - daysAgo * DAY_MS);
+  moment.setUTCHours(
+    8 + (order * 5 + daysAgo) % 9,
+    (order * 37 + daysAgo * 11) % 60,
+    (order * 13 + daysAgo * 17) % 60,
+    0,
+  );
+  return moment;
 }
 
 /** Seed Acme finance data idempotently. Never modifies existing audit entries. */
@@ -260,7 +386,12 @@ export async function runSeed(options: SeedRunOptions = {}): Promise<SeedRunResu
       const roleId = roleIds.get(user.roleSlug)!;
       await handle.spaces.app.execute(async (d) => {
         const res = await d.insert(appSchema.teamMembers)
-          .values({ userId: userId!, roleId, joinedAt: now, updatedAt: now })
+          .values({
+            userId: userId!,
+            roleId,
+            joinedAt: officeTime(now, user.joinedDaysAgo, roleId),
+            updatedAt: now,
+          })
           .onConflictDoNothing({ target: appSchema.teamMembers.userId })
           .returning({ userId: appSchema.teamMembers.userId });
         if (res.length > 0) insertedRows++;
@@ -269,8 +400,12 @@ export async function runSeed(options: SeedRunOptions = {}): Promise<SeedRunResu
 
     const ownerId = userIds.get('owner')!;
     const controllerId = userIds.get('controller')!;
-    const approverId = userIds.get('approver')!;
     const clerkId = userIds.get('clerk')!;
+    /** The person of an audit entry, with the name and address of that moment. */
+    const actorOf = (key: SeedUserKey) => {
+      const user = SEED_USERS.find((candidate) => candidate.key === key)!;
+      return { actorUserId: userIds.get(key)!, actorName: user.name, actorEmail: user.email };
+    };
 
     await handle.spaces.app.execute(async (d) => {
       const res = await d.insert(appSchema.teamInvitations)
@@ -323,267 +458,319 @@ export async function runSeed(options: SeedRunOptions = {}): Promise<SeedRunResu
     if (Number(existingInvoiceCount?.total ?? 0) === 0) {
       await handle.withSpaces([appSpace], async ({ app }) => {
         const d = app!;
-        const invoiceSpecs = [
-          { num: 'INV-2026-1001', cust: 'Harbor Studio', email: 'ap@harbor.example', status: 'paid', cents: 480000, paid: 480000, ageDays: 55, dueOffset: -25 },
-          { num: 'INV-2026-1002', cust: 'Cedar Logistics', email: 'billing@cedar.example', status: 'paid', cents: 325000, paid: 325000, ageDays: 42, dueOffset: -12 },
-          { num: 'INV-2026-1003', cust: 'Linden Health', email: 'finance@linden.example', status: 'paid', cents: 615000, paid: 615000, ageDays: 28, dueOffset: -5 },
-          { num: 'INV-2026-1004', cust: 'Beacon Robotics', email: 'accounts@beacon.example', status: 'paid', cents: 290000, paid: 290000, ageDays: 19, dueOffset: 2 },
-          { num: 'INV-2026-1005', cust: 'Summit Solar', email: 'ap@summit.example', status: 'issued', cents: 420000, paid: 0, ageDays: 35, dueOffset: -8 },
-          { num: 'INV-2026-1006', cust: 'Harbor Studio', email: 'ap@harbor.example', status: 'issued', cents: 195000, paid: 50000, ageDays: 11, dueOffset: 19 },
-          { num: 'INV-2026-1007', cust: 'Cedar Logistics', email: 'billing@cedar.example', status: 'issued', cents: 340000, paid: 0, ageDays: 5, dueOffset: 25 },
-          { num: 'INV-2026-1008', cust: 'Marigold Media', email: 'pay@marigold.example', status: 'draft', cents: 150000, paid: 0, ageDays: 2, dueOffset: 30 },
-        ] as const;
+        const importedAt = officeTime(now, 1, 7);
+        const seededInvoices = new Map<number, { id: number; number: string }>();
+        const year = now.getUTCFullYear();
+        const audits: (typeof appSchema.auditLogs.$inferInsert)[] = [{
+          occurredAt: officeTime(now, 181, 0),
+          ...actorOf('owner'),
+          action: 'organization.initialized',
+          entityType: 'organization',
+          entityId: '1',
+          summary: 'Set up Acme with 5 roles.',
+          detailsJson: JSON.stringify({ reportingCurrency: 'USD', roles: 5 }),
+        }];
 
-        for (const spec of invoiceSpecs) {
-          const createdAt = new Date(now.getTime() - spec.ageDays * DAY_MS);
-          const issuedAt = spec.status === 'draft' ? null : createdAt;
-          const [inv] = await d.insert(appSchema.invoices)
+        for (const [index, spec] of INVOICES.entries()) {
+          const [customer, cents, ageDays, paidAfterDays, special] = spec;
+          const [customerName, customerEmail] = CUSTOMERS[customer];
+          const number = `INV-${year}-${1001 + index}`;
+          const status = special?.status ?? (paidAfterDays === null ? 'issued' : 'paid');
+          // The drafts came from one file, see below.
+          const createdAt = status === 'draft' ? importedAt : officeTime(now, ageDays, index);
+          const paidCents = status === 'paid' ? cents : special?.paidCents ?? 0;
+          const taxCents = special?.taxCents ?? 0;
+          const [invoice] = await d.insert(appSchema.invoices)
             .values({
-              number: spec.num,
-              customerName: spec.cust,
-              customerEmail: spec.email,
+              number,
+              customerName,
+              customerEmail,
               currency: 'USD',
-              status: spec.status,
-              subtotalCents: spec.cents,
-              taxCents: 0,
-              totalCents: spec.cents,
-              paidCents: spec.paid,
-              issuedAt,
-              dueDate: utcDayOffset(now, spec.dueOffset),
-              notes: 'Sample recurring services invoice.',
+              status,
+              subtotalCents: cents - taxCents,
+              taxCents,
+              totalCents: cents,
+              paidCents,
+              issuedAt: status === 'draft' ? null : createdAt,
+              dueDate: utcDayOffset(now, PAYMENT_TERM_DAYS - ageDays),
+              notes: 'Payment within 30 days.',
               createdById: clerkId,
               createdAt,
               updatedAt: createdAt,
             })
             .returning();
-          await d.insert(appSchema.invoiceLines).values({
-            invoiceId: inv!.id,
-            position: 0,
-            description: `Monthly advisory retainer (${spec.cust})`,
-            quantity: 1,
-            unitPriceCents: spec.cents,
-            lineTotalCents: spec.cents,
-          });
-          if (spec.paid > 0) {
-            const paidAt = new Date(createdAt.getTime() + 4 * DAY_MS);
-            await d.insert(appSchema.payments).values({
+          seededInvoices.set(index, { id: invoice!.id, number });
+          const hours = special?.hours ?? (cents >= ADVISORY_HOUR_CENTS * 20 ? 8 : 0);
+          const retainerCents = cents - taxCents - hours * ADVISORY_HOUR_CENTS;
+          await d.insert(appSchema.invoiceLines).values([
+            {
+              invoiceId: invoice!.id,
+              position: 0,
+              description: 'Monthly advisory retainer',
+              quantity: 1,
+              unitPriceCents: retainerCents,
+              lineTotalCents: retainerCents,
+            },
+            ...(hours > 0
+              ? [{
+                invoiceId: invoice!.id,
+                position: 1,
+                description: 'Additional advisory hours',
+                quantity: hours,
+                unitPriceCents: ADVISORY_HOUR_CENTS,
+                lineTotalCents: hours * ADVISORY_HOUR_CENTS,
+              }]
+              : []),
+          ]);
+          if (status !== 'draft') {
+            audits.push({
+              occurredAt: createdAt,
+              ...actorOf('clerk'),
+              action: 'invoice.issued',
+              entityType: 'invoice',
+              entityId: String(invoice!.id),
+              summary: `Issued invoice ${number} for ${formatCentsText(cents, 'USD')}.`,
+              detailsJson: JSON.stringify({ number, totalCents: cents }),
+            });
+          }
+          if (status === 'void') {
+            audits.push({
+              occurredAt: officeTime(now, ageDays - 1, index + 1),
+              ...actorOf('controller'),
+              action: 'invoice.voided',
+              entityType: 'invoice',
+              entityId: String(invoice!.id),
+              summary: `Voided invoice ${number}. Reason: Issued twice.`,
+              detailsJson: JSON.stringify({ number, reason: 'Issued twice.' }),
+            });
+          }
+          if (paidCents > 0 && paidAfterDays !== null) {
+            const paidAt = officeTime(now, ageDays - paidAfterDays, index + 2);
+            const isCard = index % 6 === 4;
+            const reference = `${isCard ? 'CARD' : 'ACH'}-${1001 + index}`;
+            const [payment] = await d.insert(appSchema.payments).values({
               direction: 'inbound',
-              invoiceId: inv!.id,
+              invoiceId: invoice!.id,
               expenseId: null,
-              amountCents: spec.paid,
+              amountCents: paidCents,
               currency: 'USD',
-              method: 'bank_transfer',
-              reference: `ACH-${spec.num}`,
+              method: isCard ? 'card' : 'bank_transfer',
+              reference,
               paidAt,
               recordedById: clerkId,
               createdAt: paidAt,
+            }).returning();
+            audits.push({
+              occurredAt: paidAt,
+              ...actorOf('clerk'),
+              action: 'payment.recorded',
+              entityType: 'payment',
+              entityId: String(payment!.id),
+              summary: `Recorded payment ${reference} of ${
+                formatCentsText(paidCents, 'USD')
+              } for ${number}.`,
+              detailsJson: JSON.stringify({ reference, amountCents: paidCents, currency: 'USD' }),
             });
           }
           insertedRows++;
         }
 
-        const expenseSpecs = [
-          {
-            title: 'Cloud infrastructure hosting',
-            category: 'Infrastructure',
-            merchant: 'Nordic Compute',
-            cents: 124000,
-            status: 'paid',
-            submittedBy: clerkId,
-            decidedBy: controllerId,
-            ageDays: 22,
-          },
-          {
-            title: 'Customer workshop travel',
-            category: 'Travel',
-            merchant: 'Alpine Rail',
-            cents: 48500,
-            status: 'approved',
-            submittedBy: clerkId,
-            decidedBy: approverId,
-            ageDays: 9,
-          },
-          {
-            title: 'Annual accounting software renewal',
-            category: 'Software',
-            merchant: 'ClearLedger Tools',
-            cents: 89000,
-            status: 'awaiting_approval',
-            submittedBy: clerkId,
-            decidedBy: null,
-            ageDays: 3,
-          },
-          {
-            title: 'Quarterly legal compliance review',
-            category: 'Legal',
-            merchant: 'Helvetia Counsel',
-            cents: 165000,
-            status: 'awaiting_approval',
-            submittedBy: ownerId,
-            decidedBy: null,
-            ageDays: 2,
-          },
-          {
-            title: 'Unapproved conference booth upgrade',
-            category: 'Marketing',
-            merchant: 'Expo Hall Zurich',
-            cents: 210000,
-            status: 'rejected',
-            submittedBy: clerkId,
-            decidedBy: ownerId,
-            ageDays: 14,
-          },
-        ] as const;
-
-        for (const exp of expenseSpecs) {
-          const createdAt = new Date(now.getTime() - exp.ageDays * DAY_MS);
-          const decidedAt = exp.decidedBy ? new Date(createdAt.getTime() + DAY_MS) : null;
+        for (const [index, spec] of EXPENSES.entries()) {
+          const [title, category, merchant, cents, status, submitter, decider, ageDays, note] =
+            spec;
+          const createdAt = officeTime(now, ageDays, index + 3);
+          const decidedAt = decider ? officeTime(now, ageDays - 1, index + 5) : null;
+          const decisionNote = status === 'rejected'
+            ? 'Outside the quarterly event budget.'
+            : decider
+            ? 'Matches the receipt.'
+            : null;
           const [created] = await d.insert(appSchema.expenses)
             .values({
-              title: exp.title,
-              category: exp.category,
-              merchant: exp.merchant,
-              amountCents: exp.cents,
+              title,
+              category,
+              merchant,
+              amountCents: cents,
               currency: 'USD',
-              status: exp.status,
-              incurredOn: utcDayOffset(now, -exp.ageDays),
-              notes: 'Sample operating expense.',
-              submittedById: exp.submittedBy,
-              decidedById: exp.decidedBy,
+              status,
+              incurredOn: utcDayOffset(now, -ageDays),
+              notes: note ?? null,
+              submittedById: userIds.get(submitter)!,
+              decidedById: decider ? userIds.get(decider)! : null,
               decidedAt,
-              decisionNote: exp.status === 'rejected'
-                ? 'Outside quarterly event budget.'
-                : exp.decidedBy
-                ? 'Verified against receipt.'
-                : null,
+              decisionNote,
               sagaCompletedAt: decidedAt,
               createdAt,
               updatedAt: decidedAt ?? createdAt,
             })
             .returning();
+          const entityId = String(created!.id);
+          const paidAt = officeTime(now, ageDays - 2, index + 4);
           await d.update(appSchema.expenses)
-            .set({ sagaCorrelationId: `expense-${created!.id}` })
+            // Without a time here, the column would take the moment of the seed.
+            .set({
+              sagaCorrelationId: `expense-${created!.id}`,
+              updatedAt: status === 'paid' ? paidAt : decidedAt ?? createdAt,
+            })
             .where(eq(appSchema.expenses.id, created!.id));
           await d.insert(appSchema.expenseApprovals).values({
             expenseId: created!.id,
             step: 'submitted',
             status: 'completed',
-            actorUserId: exp.submittedBy,
+            actorUserId: userIds.get(submitter)!,
             note: 'Submitted for approval.',
             recordedAt: createdAt,
           });
-          if (decidedAt && exp.decidedBy) {
+          audits.push({
+            occurredAt: createdAt,
+            ...actorOf(submitter),
+            action: 'expense.submitted',
+            entityType: 'expense',
+            entityId,
+            summary: `Submitted “${title}” for ${formatCentsText(cents, 'USD')}.`,
+            detailsJson: JSON.stringify({ merchant, category, amountCents: cents }),
+          });
+          if (decidedAt && decider) {
+            const decision = status === 'rejected' ? 'rejected' : 'approved';
             await d.insert(appSchema.expenseApprovals).values({
               expenseId: created!.id,
-              step: exp.status === 'rejected' ? 'rejected' : 'approved',
+              step: decision,
               status: 'completed',
-              actorUserId: exp.decidedBy,
-              note: exp.status === 'rejected'
-                ? 'Outside quarterly event budget.'
-                : 'Verified against receipt.',
+              actorUserId: userIds.get(decider)!,
+              note: decisionNote,
               recordedAt: decidedAt,
             });
+            audits.push({
+              occurredAt: decidedAt,
+              ...actorOf(decider),
+              action: `expense.${decision}`,
+              entityType: 'expense',
+              entityId,
+              summary: `${decision === 'approved' ? 'Approved' : 'Rejected'} “${title}” for ${
+                formatCentsText(cents, 'USD')
+              }.`,
+              detailsJson: JSON.stringify({ amountCents: cents, currency: 'USD' }),
+            });
           }
-          if (exp.status === 'paid') {
-            const paidAt = new Date(createdAt.getTime() + 2 * DAY_MS);
-            await d.insert(appSchema.payments).values({
+          if (status === 'paid') {
+            const reference = `PAY-EXP-${created!.id}`;
+            const [payment] = await d.insert(appSchema.payments).values({
               direction: 'outbound',
               invoiceId: null,
               expenseId: created!.id,
-              amountCents: exp.cents,
+              amountCents: cents,
               currency: 'USD',
               method: 'wire',
-              reference: `PAY-EXP-${created!.id}`,
+              reference,
               paidAt,
               recordedById: controllerId,
               createdAt: paidAt,
+            }).returning();
+            audits.push({
+              occurredAt: paidAt,
+              ...actorOf('controller'),
+              action: 'payment.recorded',
+              entityType: 'payment',
+              entityId: String(payment!.id),
+              summary: `Recorded payout ${reference} of ${
+                formatCentsText(cents, 'USD')
+              } for “${title}”.`,
+              detailsJson: JSON.stringify({ reference, amountCents: cents, currency: 'USD' }),
             });
           }
           insertedRows++;
         }
 
-        const sampleCsv = [
-          'number,customer_name,customer_email,currency,due_date,description,amount',
-          `INV-2026-1091,Kestrel Design,billing@kestrel.example,USD,${utcDayOffset(now, 21)},Quarterly audit retainer,1200.00`,
-          `INV-2026-1092,Invalid Row,,USD,not-a-date,Broken line,-50.00`,
-        ].join('\n');
+        // The drafts at the end of the list came from one CSV file, whose last two lines were refused.
+        const importLines = [
+          ...INVOICES.flatMap(([customer, cents, , , special], index) => {
+            if (special?.status !== 'draft') return [];
+            const invoice = seededInvoices.get(index)!;
+            const [name, email] = CUSTOMERS[customer];
+            return [{
+              invoiceId: invoice.id,
+              line: `${invoice.number},${name},${email},USD,${
+                utcDayOffset(now, PAYMENT_TERM_DAYS - 1)
+              },Monthly advisory retainer,${formatCentsPlain(cents)}`,
+              error: null,
+            }];
+          }),
+          {
+            invoiceId: null,
+            line: `INV-${year}-1101,Orchard Foods,accounts.orchard.example,USD,${
+              utcDayOffset(now, PAYMENT_TERM_DAYS - 1)
+            },Quarterly review,1200.00`,
+            error: 'customer_email must be a valid email address',
+          },
+          {
+            invoiceId: null,
+            line: `INV-${year}-1102,Orchard Foods,,USD,31/01,Broken line,-50.00`,
+            error: 'customer_email must be a valid email address; due_date must be YYYY-MM-DD; ' +
+              'amount must be a number above 0, such as 25.00',
+          },
+        ];
+        const importedCount = importLines.filter(({ error }) => error === null).length;
+        const rejectedCount = importLines.length - importedCount;
         const [batch] = await d.insert(appSchema.importBatches)
           .values({
             kind: 'invoices',
-            fileName: 'march-invoices.csv',
-            rawCsv: sampleCsv,
+            fileName: 'retainer-invoices.csv',
+            rawCsv: [
+              'number,customer_name,customer_email,currency,due_date,description,amount',
+              ...importLines.map(({ line }) => line),
+            ].join('\n'),
             status: 'completed_with_errors',
-            totalRows: 2,
-            processedRows: 2,
-            importedCount: 1,
-            rejectedCount: 1,
+            totalRows: importLines.length,
+            processedRows: importLines.length,
+            importedCount,
+            rejectedCount,
             attemptCount: 1,
             createdById: clerkId,
-            createdAt: new Date(now.getTime() - 4 * DAY_MS),
-            completedAt: new Date(now.getTime() - 4 * DAY_MS + 12_000),
+            createdAt: importedAt,
+            completedAt: new Date(importedAt.getTime() + 12_000),
           })
           .returning();
-        await d.insert(appSchema.importRows).values([
-          {
+        for (const [index, { invoiceId, line, error }] of importLines.entries()) {
+          if (invoiceId !== null) {
+            await d.update(appSchema.invoices)
+              .set({ sourceImportKey: `import:${batch!.id}:row:${index + 1}` })
+              .where(eq(appSchema.invoices.id, invoiceId));
+          }
+          await d.insert(appSchema.importRows).values({
             batchId: batch!.id,
-            rowNumber: 1,
-            status: 'imported',
-            rawLine: sampleCsv.split('\n')[1]!,
-            errorMessage: null,
-            entityId: null,
-            processedAt: new Date(now.getTime() - 4 * DAY_MS + 10_000),
+            rowNumber: index + 1,
+            status: error === null ? 'imported' : 'rejected',
+            rawLine: line,
+            errorMessage: error,
+            entityId: invoiceId,
+            processedAt: new Date(importedAt.getTime() + 10_000),
+          });
+        }
+        audits.push(
+          {
+            occurredAt: importedAt,
+            ...actorOf('clerk'),
+            action: 'import.created',
+            entityType: 'import_batch',
+            entityId: String(batch!.id),
+            summary: `Queued retainer-invoices.csv for import (${importLines.length} rows).`,
+            detailsJson: JSON.stringify({ kind: 'invoices', totalRows: importLines.length }),
           },
           {
-            batchId: batch!.id,
-            rowNumber: 2,
-            status: 'rejected',
-            rawLine: sampleCsv.split('\n')[2]!,
-            errorMessage:
-              'customer_email must be a valid email; due_date must be YYYY-MM-DD; amount must be a positive decimal number',
-            entityId: null,
-            processedAt: new Date(now.getTime() - 4 * DAY_MS + 11_000),
+            occurredAt: new Date(importedAt.getTime() + 12_000),
+            ...actorOf('clerk'),
+            action: 'import.completed',
+            entityType: 'import_batch',
+            entityId: String(batch!.id),
+            summary: `retainer-invoices.csv: ${importedCount} imported, ${rejectedCount} rejected.`,
+            detailsJson: JSON.stringify({ importedCount, rejectedCount }),
           },
-        ]);
+        );
 
-        // Initial append-only audit log entries (strictly insert-only with onConflictDoNothing)
-        await d.insert(appSchema.auditLogs)
-          .values([
-            {
-              occurredAt: new Date(now.getTime() - 30 * DAY_MS),
-              actorUserId: ownerId,
-              actorName: 'Nora Lind',
-              actorEmail: 'owner@example.com',
-              action: 'organization.initialized',
-              entityType: 'organization',
-              entityId: '1',
-              summary: 'Initialized Acme finance back office with 5 default roles.',
-              detailsJson: JSON.stringify({ reportingCurrency: 'USD', roles: 5 }),
-            },
-            {
-              occurredAt: new Date(now.getTime() - 9 * DAY_MS),
-              actorUserId: approverId,
-              actorName: 'Sora Sato',
-              actorEmail: 'approver@acme.example',
-              action: 'expense.approved',
-              entityType: 'expense',
-              entityId: '2',
-              summary: 'Approved expense "Customer workshop travel".',
-              detailsJson: JSON.stringify({ amountCents: 48500, currency: 'USD' }),
-            },
-            {
-              occurredAt: new Date(now.getTime() - 4 * DAY_MS),
-              actorUserId: clerkId,
-              actorName: 'Tomas Berg',
-              actorEmail: 'clerk@acme.example',
-              action: 'import.completed',
-              entityType: 'import_batch',
-              entityId: String(batch!.id),
-              summary: 'Completed sample invoice import (1 imported, 1 rejected).',
-              detailsJson: JSON.stringify({ importedCount: 1, rejectedCount: 1 }),
-            },
-          ])
-          .onConflictDoNothing();
-        insertedRows += 3;
+        // The audit log is append-only: entries go in once, the oldest first.
+        audits.sort((a, b) => a.occurredAt!.getTime() - b.occurredAt!.getTime());
+        await d.insert(appSchema.auditLogs).values(audits).onConflictDoNothing();
+        insertedRows += audits.length;
       });
     }
 

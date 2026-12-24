@@ -14,7 +14,8 @@
   font: var(--ns-text-body)/1.375 var(--ns-font-sans);
   padding-inline: var(--ns-input-pad-start, var(--ns-space-4)) var(--ns-input-pad-end,
     var(--ns-space-4));
-  &::placeholder {
+  &::placeholder,
+  &.ns-select:required:invalid {
     color: var(--ns-tactile-text-muted);
   }
   &:focus {
@@ -33,5 +34,17 @@
   }
   &:disabled::placeholder {
     color: inherit;
+  }
+}
+@media (forced-colors: none) {
+  .ns-select[data-scope]:not([data-form-fields] *, [multiple], [size]):enabled {
+    background-image: var(--ns-select-arrow-start), var(--ns-select-arrow-end),
+      linear-gradient(145deg, var(--ns-tactile-concave-start), var(--ns-tactile-concave-end));
+    background-size: 5.5px 5.5px, 5.5px 5.5px, auto;
+    background-position:
+      right calc(var(--ns-space-4) + 4.5px) center,
+      right var(--ns-space-4) center,
+      0 0;
+    background-repeat: no-repeat, no-repeat, repeat;
   }
 }

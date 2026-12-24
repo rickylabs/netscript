@@ -112,7 +112,7 @@ export async function coordinateVersionBump(
 export async function findVersionResidue(root: string, oldVersion: string): Promise<string[]> {
   const residue = new Set<string>();
   // Measured package versions identify the exact builds used for the published PG18 comparison.
-  const pg18Snapshots = ['docs/site/comparisons/_pg18.json', 'docs/content/_data/pg18.json']
+  const pg18Snapshots = ['docs/presentation/data/pg18.json', 'docs/content/_data/pg18.json']
     .map((path) => join(root, path));
   const rootExclusions = createRootScopedExclusions(root);
   for await (

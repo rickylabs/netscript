@@ -9,17 +9,16 @@ import {
   PaymentMethodSchema,
 } from '../../../../contracts/versions/v1/finance.contract.ts';
 import type { ExpenseStore } from '../application/expenses.ts';
-import { formatCentsPlain } from '../domain/money.ts';
-import {
-  appendAuditInTx,
-  queueWebhookDeliveriesInTx,
-  WORKER_ACTOR,
-} from './drizzle-audit.ts';
+import { formatCentsText } from '../domain/money.ts';
+import { appendAuditInTx, queueWebhookDeliveriesInTx, WORKER_ACTOR } from './drizzle-audit.ts';
 import { type AppSpaceDb, containsText, inTx, toIsoTimestamp } from './drizzle-db.ts';
 
 const { authUsers, expenseApprovals, expenses, payments } = appSchema;
 
-async function userNameMap(d: AppSpaceDb, userIds: readonly (string | null)[]): Promise<Map<string, string>> {
+async function userNameMap(
+  d: AppSpaceDb,
+  userIds: readonly (string | null)[],
+): Promise<Map<string, string>> {
   const unique = [...new Set(userIds.filter((id): id is string => Boolean(id)))];
   if (unique.length === 0) return new Map();
   const rows = await d.select({ id: authUsers.id, name: authUsers.name })
@@ -105,6 +104,7 @@ async function loadExpenseDetail(d: AppSpaceDb, expenseId: number): Promise<Expe
       invoiceNumber: null,
       expenseId: payment.expenseId,
       expenseTitle: row.title,
+      partyName: row.merchant,
       amountCents: payment.amountCents,
       currency: payment.currency,
       method: PaymentMethodSchema.parse(payment.method),
@@ -189,8 +189,9 @@ export function createDrizzleExpenseStore(database: AppDb): ExpenseStore {
           action: 'expense.submitted',
           entityType: 'expense',
           entityId: created!.id,
-          summary:
-            `Submitted expense "${created!.title}" (${formatCentsPlain(created!.amountCents)} ${created!.currency}).`,
+          summary: `Submitted “${created!.title}” for ${
+            formatCentsText(created!.amountCents, created!.currency)
+          }.`,
           details: {
             merchant: created!.merchant,
             category: created!.category,
@@ -220,7 +221,9 @@ export function createDrizzleExpenseStore(database: AppDb): ExpenseStore {
 
     async decide({ expenseId, decision, note, actor, now }) {
       return await inTx(database, async (d) => {
-        const [existing] = await d.select().from(expenses).where(eq(expenses.id, expenseId)).limit(1);
+        const [existing] = await d.select().from(expenses).where(eq(expenses.id, expenseId)).limit(
+          1,
+        );
         if (!existing) return 'not-found' as const;
         if (existing.submittedById === actor.id) return 'self-approval' as const;
         if (existing.status !== 'submitted' && existing.status !== 'awaiting_approval') {
@@ -257,7 +260,9 @@ export function createDrizzleExpenseStore(database: AppDb): ExpenseStore {
           action: eventType,
           entityType: 'expense',
           entityId: expenseId,
-          summary: `${decision === 'approved' ? 'Approved' : 'Rejected'} expense "${existing.title}".`,
+          summary: `${decision === 'approved' ? 'Approved' : 'Rejected'} “${existing.title}” for ${
+            formatCentsText(existing.amountCents, existing.currency)
+          }.`,
           details: { decision, note, submittedById: existing.submittedById },
           occurredAt: now,
         });
@@ -283,7 +288,9 @@ export function createDrizzleExpenseStore(database: AppDb): ExpenseStore {
 
     async advance(expenseId, now) {
       return await inTx(database, async (d) => {
-        const [existing] = await d.select().from(expenses).where(eq(expenses.id, expenseId)).limit(1);
+        const [existing] = await d.select().from(expenses).where(eq(expenses.id, expenseId)).limit(
+          1,
+        );
         if (!existing) return null;
         if (existing.status !== 'submitted') {
           return {
@@ -312,7 +319,7 @@ export function createDrizzleExpenseStore(database: AppDb): ExpenseStore {
           step: 'awaiting_approval',
           status: 'active',
           actorUserId: WORKER_ACTOR.id,
-          note: 'Approval saga registered; awaiting reviewer decision.',
+          note: 'Waiting for a decision.',
           recordedAt: now,
         });
         await appendAuditInTx(d, {
@@ -320,7 +327,7 @@ export function createDrizzleExpenseStore(database: AppDb): ExpenseStore {
           action: 'expense.saga_advanced',
           entityType: 'expense',
           entityId: expenseId,
-          summary: `Expense "${existing.title}" entered approval queue.`,
+          summary: `Sent “${existing.title}” to the approvers.`,
           details: { initiatorUserId: existing.submittedById, status: 'awaiting_approval' },
           occurredAt: now,
         });
@@ -333,14 +340,14 @@ export function createDrizzleExpenseStore(database: AppDb): ExpenseStore {
         const updated = await d.update(expenses)
           .set({ sagaCompletedAt: now, updatedAt: now })
           .where(and(eq(expenses.id, expenseId), isNull(expenses.sagaCompletedAt)))
-          .returning({ id: expenses.id, submittedById: expenses.submittedById });
+          .returning({ title: expenses.title, submittedById: expenses.submittedById });
         if (updated.length === 0) return false;
         await d.insert(expenseApprovals).values({
           expenseId,
           step: 'saga_completed',
           status: 'completed',
           actorUserId: WORKER_ACTOR.id,
-          note: `Approval saga completed with outcome: ${outcome}.`,
+          note: `Result: ${outcome}.`,
           recordedAt: now,
         });
         await appendAuditInTx(d, {
@@ -348,7 +355,7 @@ export function createDrizzleExpenseStore(database: AppDb): ExpenseStore {
           action: 'expense.saga_completed',
           entityType: 'expense',
           entityId: expenseId,
-          summary: `Completed approval saga for expense #${expenseId} (${outcome}).`,
+          summary: `Closed the approval of “${updated[0]!.title}” as ${outcome}.`,
           details: { initiatorUserId: updated[0]!.submittedById, outcome },
           occurredAt: now,
         });

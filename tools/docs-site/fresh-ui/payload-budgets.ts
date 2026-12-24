@@ -54,8 +54,15 @@ export const PAYLOAD_BUDGETS = {
   //   responsive-table, toggle-group), and tabs in every theme (layouts): measured
   //   426,544 -> 441,256 raw and 60,096 -> 63,999 gzip.
   // #3088 moves charts out of the registry. The remaining CSS measures 425,026 raw / 61,767 gzip.
-  // + #3280 previews of links (link-preview): measured 428,514 raw / 62,347 gzip.
-  componentCss: { raw: 429_000, gzip: 62_400 },
+  // + #3075 finance parts: short secret with its first and last characters (secret-field), wrapped
+  //   code (code-block), a closer row for a phone (responsive-table), the arrow and the quiet hint
+  //   of a select (form-control-styles), and a centered dialog on a solid ground (alert-dialog):
+  //   measured 425,026 -> 427,569 raw and 61,767 -> 62,185 gzip.
+  // + #3075 the ground that a chart paints behind its labels, with the page in themes with
+  //   see-through cards (card): measured 427,569 -> 427,915 raw and 62,185 -> 62,242 gzip.
+  // + #3280 previews of links (link-preview): measured 427,915 -> 433,471 raw and
+  //   62,242 -> 63,589 gzip.
+  componentCss: { raw: 434_000, gzip: 63_600 },
   // #2412. The 120 optional forms load on demand. An app copies only the selected sheets.
   formsCss: { raw: 114_000, gzip: 10_000 },
   // The 11 registry:block items (9 own a stylesheet): 24,445 raw / 3,919 gzip when the budget was set.
@@ -69,7 +76,9 @@ export const PAYLOAD_BUDGETS = {
   //   row (pagination): measured 43,009 raw / 7,640 gzip.
   // + #3070 rows, lines and states of the data table from the roles of the theme (data-table):
   //   measured 43,009 -> 50,343 raw and 7,640 -> 8,977 gzip.
-  blocksCss: { raw: 50_500, gzip: 9_000 },
+  // + #3075 the closer row for a phone (responsive-table): measured 50,343 -> 51,934 raw and
+  //   8,977 -> 9,112 gzip.
+  blocksCss: { raw: 52_000, gzip: 9_200 },
   // + #2584 preview loader entries for the 17 added identities (scroll-area, aspect-ratio,
   //   resizable, marker, trace, attachment, message-scroller, questionnaire, file-path-chip,
   //   attribute-chip, file-tree, figure, toc, anchor-nav, ruled-grid, hero, direction; +292 gzip)
@@ -99,7 +108,9 @@ export const PAYLOAD_BUDGETS = {
   // + #3088 OverTime, Ranking and ChartProvider on first interaction, 158,140 raw / 62,702 gzip.
   // + The charts of the analytics screen are in chunks of their own, so the shared chart code is in
   //   more files: 157,417 raw / 62,891 gzip.
-  previewJavaScript: { raw: 159_000, gzip: 63_000 },
+  // + #3075 the charts of the preview take the settings and forms of each theme, and parts keep their
+  //   own colors: measured 158,452 raw / 63,313 gzip in CI.
+  previewJavaScript: { raw: 159_000, gzip: 63_400 },
   // HTML of the first screen: 22,386 raw / 3,417 gzip when the budget was set.
   // + The overview of the shared shop has a full navigation, order figures and a table; its 43 icons
   //   are 25,816 of 62,547 raw bytes: 5,507 gzip. Only the raw ceiling went up, from 40,000.

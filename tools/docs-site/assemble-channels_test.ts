@@ -170,6 +170,12 @@ Deno.test('assembleChannels builds official next with Fresh and redirects /next/
       const previewRedirect = await page('next/preview');
       assertStringIncludes(previewRedirect, 'content="0;url=/netscript/next/"');
       assertStringIncludes(previewRedirect, `href="${site}next/"`);
+      // Only the app has the benchmarks, so the other channels send their readers there.
+      for (const channel of ['.', 'canary']) {
+        const benchmarks = await page(`${channel}/benchmarks`);
+        assertStringIncludes(benchmarks, 'content="0;url=/netscript/next/benchmarks/"');
+        assertStringIncludes(benchmarks, `href="${site}next/benchmarks/"`);
+      }
       const receipt = JSON.parse(
         await Deno.readTextFile(join(outputDir, 'next', 'docs-provenance.json')),
       );
@@ -212,6 +218,8 @@ Deno.test('assembleChannels falls back to Lume when next has no documentation ap
       nextHtml,
       'lume next v2.0.0-alpha.1 https://rickylabs.github.io/netscript/next/ -',
     );
-    await assertRejects(() => Deno.stat(join(outputDir, 'next/preview')), Deno.errors.NotFound);
+    for (const redirect of ['next/preview', 'next/benchmarks']) {
+      await assertRejects(() => Deno.stat(join(outputDir, redirect)), Deno.errors.NotFound);
+    }
   });
 });
