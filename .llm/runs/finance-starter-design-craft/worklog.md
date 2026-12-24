@@ -303,3 +303,13 @@ the form `trends` now belong to the sheet of the small trends, which every ranki
 The page does not use this form, so it no longer waits for its rules. Rules for a list that the page
 lost in #3200 are gone too. A scan of the published page at three widths and with all 117 controls
 found nothing that uses them. The page now has 81 bytes left.
+
+The sixteenth review read `f58098f43` and passed with one remark: a page that only shows `Trend`
+loads 175 bytes more. This is intended. The hosted build measured 12,207 bytes for the benchmark
+page, as calculated.
+
+The branch then took in `next` with #3262 and #3267. Only one generated file had a conflict. #3267
+leaves unused rules out of the styles of the docs, so the benchmark page now has 878 bytes left. The
+hosted run also failed one test of the landing page, "near the lower edge of the window the preview
+stands above its paragraph". It came with #3262 and failed on `feat/landing-drizzle-trace` too. That
+branch has the correction in `f611c75dd`.
