@@ -544,6 +544,10 @@
 .ns-api-table__type {
   color: var(--ns-fg);
 }
+/* A name in a table and a path stand on one line. */
+.ns-prose :is(.ns-api-table__name, .ns-file-path__value) wbr {
+  display: none;
+}
 .ns-prose .ns-api-table[data-variant="symbols"] {
   display: table;
 }

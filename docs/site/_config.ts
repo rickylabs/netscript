@@ -32,6 +32,7 @@ import { aiTooling } from './_plugins/ai-tooling.ts';
 import { inlineText, renderCallout } from './_plugins/callout.ts';
 import { fileTreeFence, renderFileTree } from './_plugins/file-tree.ts';
 import { markdownAlerts } from './_plugins/markdown-alerts.ts';
+import { prepareReading } from './_plugins/reading.ts';
 import { getDocsLane } from './_data.ts';
 import { CALLOUT_TYPES, calloutType } from '../../tools/docs-site/callout-types.ts';
 import { apiKind, apiKindRole } from '../../tools/docs-site/api-kinds.ts';
@@ -423,7 +424,7 @@ if (manifestPath) compiler?.emitManifest(site, manifestPath);
 // absolutised inside the plugin; the emitted `.md`/`.txt` pages skip base_path.
 site.use(aiTooling());
 
-// Permalinks are presentation: add them after Markdown twins have captured clean headings.
+// Permalinks and places to break are presentation: add them after Markdown twins have captured clean headings.
 site.addEventListener('afterRender', () => {
   for (const page of site.pages) {
     const document = page.document;
@@ -436,6 +437,7 @@ site.addEventListener('afterRender', () => {
       anchor.setAttribute('aria-label', `Permalink to ${heading.textContent?.trim()}`);
       heading.appendChild(anchor);
     }
+    prepareReading(document);
   }
 });
 

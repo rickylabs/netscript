@@ -357,6 +357,15 @@ Deno.test('void tags, closed tags and HTML comments do not contain later alerts'
   }
 });
 
+Deno.test('a component that closes right after its code does not contain later alerts', () => {
+  const warnings: string[] = [];
+  const output = site(warnings).render(
+    '<div class="tabs">\n<div>\n\n```ts\nexport {};\n```\n</div>\n</div>\n\n> [!NOTE]\n> Body.\n',
+  );
+  strictEqual(article(output).querySelector('aside')?.getAttribute('data-alert'), 'NOTE');
+  strictEqual(warnings.length, 0);
+});
+
 Deno.test('escaped strong delimiters and extra inline tokens stay in the body', () => {
   for (const gap of ['', '>\n']) {
     for (
