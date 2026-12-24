@@ -237,42 +237,59 @@ Deno.test('an answer ends with its signal, with a write, and with a failure', as
     { 'routes/index.tsx': requestPage },
     `
     ${requestHelpers}
-    // The first answer is an error. The page sees it, and the click asks again.
+    // The page sees an error, and nothing waits for the click. The next request asks again.
     assert.equal(await page.evaluate(async()=>(await window.ask('#fail')).status),503);
+    await page.waitForFunction(()=>window.log.length===2);
+    assert.equal(await ask('#fail'),'2:?fail');
     await click('#fail');
     await content('2:?fail');
     assert.deepEqual(requests.splice(0),['GET/?fail','GET/?fail']);
-    await log();
+    assert.deepEqual(await log(),['started/?fail','drained/?fail','started/?fail','claimed/?fail']);
 
-    assert.equal(await ask('#a'),'3:?a');
+    // Without any answer it is the same, also for the press of a direct intent.
+    const lose=()=>page.route('**/?direct',route=>route.abort(),{times:1});
+    const lost=()=>page.evaluate(()=>window.ask('#direct').then(()=>'answer',()=>'lost'));
+    await lose();
+    assert.equal(await lost(),'lost');
+    assert.equal(await ask('#direct'),'3:?direct');
+    await giveUp('#direct');
+    await lose();
+    assert.equal(await lost(),'lost');
+    await page.dispatchEvent('#direct','pointerdown');
+    await click('#direct');
+    await content('4:?direct');
+    assert.equal(requests.splice(0).length,4);
+    assert.deepEqual(await log(),['started','started','drained','started','started','claimed'].map(kind=>kind+'/?direct'));
+
+    assert.equal(await ask('#a'),'5:?a');
     await giveUp('#a');
     await page.waitForFunction(()=>window.log.length===2);
     assert.deepEqual(await log(),['started/?a','drained/?a']);
     await click('#a');
-    await content('4:?a');
+    await content('6:?a');
 
     // A write changes what a page says, so an answer from before it is old.
-    assert.equal(await ask('#region'),'5:?read');
+    assert.equal(await ask('#region'),'7:?read');
     await click('#form button');
     await content('saved');
     await click('#region');
-    await content('6:?read');
+    await content('8:?read');
 
     // So is an answer that came while the write was running.
     await page.evaluate(()=>{document.querySelector('#form').action='/?wait=600'});
     await click('#form button');
     await page.waitForFunction(()=>document.querySelector('#form').dataset.freshState==='pending');
-    assert.equal(await ask('#a'),'7:?a');
+    assert.equal(await ask('#a'),'9:?a');
     await content('saved');
     await click('#a');
-    await content('8:?a');
+    await content('10:?a');
 
     // The server may have stored a write long before its reply is here.
-    assert.equal(await ask('#region'),'9:?read');
+    assert.equal(await ask('#region'),'11:?read');
     await click('#form button');
     await page.waitForFunction(()=>document.querySelector('#form').dataset.freshState==='pending');
     await click('#region');
-    await content('10:?read');
+    await content('12:?read');
   `,
   );
 });

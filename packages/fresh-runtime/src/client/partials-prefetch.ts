@@ -78,6 +78,8 @@ interface PrefetchRequest {
 interface Requested extends Omit<Intent, 'timer'> {
   /** The hash is no part of a request. A link to another section reads the same answer. */
   key: string;
+  /** Ends with the last byte of the answer, whatever its status is. */
+  read: Promise<unknown>;
 }
 
 const withoutHash = (url: string) => url.split('#')[0];
@@ -95,7 +97,7 @@ export function requested(signal: AbortSignal, generation: () => number): {
   function drop(entry: Requested) {
     if (held.get(entry.key) !== entry) return;
     held.delete(entry.key);
-    void entry.response.then((load) => load && emit('drained', entry));
+    entry.read.then(() => emit('drained', entry), () => undefined);
   }
   function clear() {
     for (const entry of held.values()) drop(entry);
@@ -113,18 +115,24 @@ export function requested(signal: AbortSignal, generation: () => number): {
     request.response = load.then(({ response }) => response.clone());
     // The page may have no use for its copy any more.
     request.response.catch(() => undefined);
+    const read = load.then(({ response, finish }) =>
+      response.clone().arrayBuffer().finally(finish)
+    );
     const entry: Requested = {
       key: withoutHash(url),
       url,
       generation: generation(),
       started: performance.now(),
-      response: load.then(async ({ response, finish }) => {
-        // A click that comes earlier waits here. The network is done when this copy is.
-        await response.clone().arrayBuffer().finally(finish);
-        return response.ok ? { response, finish } : undefined;
-      }).catch(() => undefined),
+      read,
+      // A click that comes before the end of the answer waits for it.
+      response: read.then(() => load).then(
+        (load) => load.response.ok ? load : undefined,
+        () => undefined,
+      ),
     };
     held.set(entry.key, entry);
+    // A failure is no answer for a click, so the next request asks again.
+    void entry.response.then((load) => load ?? drop(entry));
     request.signal.addEventListener('abort', () => drop(entry), { once: true, signal });
     emit('started', entry);
   }, { signal });
