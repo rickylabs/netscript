@@ -300,7 +300,7 @@ export function Take(): VNode {
             <h2 class='sr'>{title}</h2>
             <div class='take__field' data-block={isBlock}>
               <CommandText text={text} code={code} isShown={isShown} />
-              <Copy strong label='Copy' name={copy} text={() => text} />
+              <Copy strong label='Copy' name={copy} text={() => text} isShown={isBlock} />
             </div>
             <div class='take__more'>
               <Details code={code} />

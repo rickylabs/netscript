@@ -4,8 +4,9 @@ import { close, createIndex } from 'pagefind';
 import { join } from '@std/path';
 import type { Reference } from '../reference/types.ts';
 import type { Hit } from '../client/rank.ts';
+import { HUB_INTRO, HUB_TITLE } from '../content/hub-model.ts';
 import { DESCRIPTION } from '../landing/page.ts';
-import { checkStudy } from './search-study.ts';
+import { checkHub, checkStudy } from './search-study.ts';
 
 // Vocabulary readers use for tasks whose title uses different words.
 const topics: Record<string, string> = {
@@ -87,6 +88,7 @@ export function manifestEntries(manifest: DocsSiteManifest, reference: Reference
           kind: 'Heading',
           summary: opening.get(heading.id) ?? page.title,
           name: heading.text,
+          level: heading.level,
           url: url(page.logicalUrl + '#' + heading.id),
         });
       }
@@ -123,6 +125,7 @@ export function manifestEntries(manifest: DocsSiteManifest, reference: Reference
   for (
     const [path, title, summary = title] of [
       ['/', 'NetScript', DESCRIPTION],
+      ['/docs/', HUB_TITLE, HUB_INTRO],
       ['/explore/', 'System Explorer'],
       ['/benchmarks/', 'NetScript benchmarks'],
     ]
@@ -146,6 +149,7 @@ export async function buildSearch(
 ): Promise<void> {
   const index = manifestEntries(manifest, reference);
   checkStudy(index);
+  checkHub(index);
   await Deno.writeTextFile(join(dist, 'search.json'), JSON.stringify(index));
   try {
     const { index: fullText, errors } = await createIndex();

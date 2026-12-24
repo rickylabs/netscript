@@ -121,6 +121,7 @@ test('desktop top bar stays aligned, marks active sections, and switches channel
     const mobileLefts: number[] = [];
     for (
       const path of [
+        'docs/',
         'explore/',
         'benchmarks/',
         'web-layer/builders/',
@@ -168,7 +169,7 @@ test('desktop top bar stays aligned, marks active sections, and switches channel
     height: number;
   }[] = [];
   const desktopLanes = 'header nav[aria-label="Documentation lanes"]';
-  for (const path of ['explore/', 'benchmarks/', 'web-layer/builders/']) {
+  for (const path of ['docs/', 'explore/', 'benchmarks/', 'web-layer/builders/']) {
     await page.goto(path);
     const box = await page.evaluate((sel) => ({
       logoLeft: document.querySelector('.docs-logo')!.getBoundingClientRect().left,
@@ -177,7 +178,9 @@ test('desktop top bar stays aligned, marks active sections, and switches channel
       height: document.querySelector('header')!.getBoundingClientRect().height,
     }), desktopLanes);
     positions.push({ path, ...box });
-    if (path === 'explore/') {
+    if (path === 'docs/') {
+      await expect(page.locator(desktopLanes + ' a[aria-current=page]')).toHaveText('Docs');
+    } else if (path === 'explore/') {
       await expect(page.locator(desktopLanes + ' a[aria-current=page]'))
         .toHaveText('Explore');
       await expect(page.locator('.docs-banner a[data-channel-link=stable]'))
@@ -276,7 +279,8 @@ test('desktop top bar stays aligned, marks active sections, and switches channel
 
   // At every width between a tablet and a wide screen the header is one row without overlap.
   await page.goto('web-layer/builders/');
-  for (const width of [1061, 1101, 1185, 1240, 1320, 1361]) {
+  const logo = (await page.locator('.docs-brand').boundingBox())!.width;
+  for (const width of [1140, 1200, 1201, 1240, 1320, 1399, 1400, 1439]) {
     await page.setViewportSize({ width, height: 900 });
     const tight = await page.evaluate((sel) => {
       const header = document.querySelector('header')!.getBoundingClientRect();
@@ -285,12 +289,14 @@ test('desktop top bar stays aligned, marks active sections, and switches channel
         .getBoundingClientRect();
       return {
         height: header.height,
+        logo: document.querySelector('.docs-brand')!.getBoundingClientRect().width,
         lanesRight: lanes.right,
         toolsLeft: tools.left,
         overflowX: document.documentElement.scrollWidth - innerWidth,
       };
     }, desktopLanes);
     expect(tight.height, `width ${width}`).toBeLessThanOrEqual(65);
+    expect(tight.logo, `width ${width}`).toBe(logo);
     expect(tight.lanesRight, `width ${width}`).toBeLessThanOrEqual(
       tight.toolsLeft,
     );

@@ -94,7 +94,7 @@ export function compileRoute<State, Data>(
             headers.set('Content-Type', 'text/html; charset=utf-8');
           }
           const vary = headers.get('Vary')?.toLowerCase().split(/\s*,\s*/) ?? [];
-          for (const field of partialVary) {
+          for (const field of partialVary(ctx.req.headers, ctx.url)) {
             if (!vary.includes('*') && !vary.includes(field.toLowerCase())) {
               headers.append('Vary', field);
             }

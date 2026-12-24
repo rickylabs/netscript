@@ -365,7 +365,7 @@ html[data-scheme='dark'] .bar .swap > :nth-child(1) {
 
 @keyframes notice {
   from {
-    clip-path: inset(100% 0 0);
+    clip-path: inset(var(--closed, 100% 0 0));
   }
 }
 .notice p {
@@ -557,6 +557,11 @@ html[data-wait] :is(.front__in, .front__words, .take mark) {
     justify-self: stretch;
     max-width: none;
     margin: 0;
+  }
+  /* Choices are open above the front, so a message comes from the upper edge of the app. */
+  :is([data-side], [data-part]) .notice {
+    --closed: 0 0 100%;
+    align-self: start;
   }
   .notice__in {
     padding-left: 16px;

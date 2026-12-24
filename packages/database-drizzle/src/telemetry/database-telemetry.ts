@@ -8,7 +8,6 @@ import {
   isView,
   SQL,
 } from 'drizzle-orm';
-import { isDevelopmentRun } from '@netscript/telemetry/config';
 import { createOtelDenoMeter } from '@netscript/telemetry/otel';
 import { getTracer } from '@netscript/telemetry/tracer';
 import type { SpaceDialect } from '../domain/space.ts';
@@ -27,13 +26,15 @@ export interface ObservedSpace {
   readonly schema: object;
 }
 
-/** Database target that a project observes in development. */
-export interface DevelopmentTelemetryOptions {
+/** Database target whose queries a project records. */
+export interface DatabaseTelemetryOptions {
   /** Target name from `appsettings.json`. */
   readonly target: string;
   /** Spaces of the target. Their tables name the spans. */
   readonly spaces: readonly ObservedSpace[];
-  /** Set to `false` to leave the statement out of the spans. */
+  /** Set to `false` to record nothing for this target. */
+  readonly enabled?: boolean;
+  /** Set to `false` to leave the statement out of the spans in development too. */
   readonly queryText?: boolean;
 }
 
@@ -47,11 +48,15 @@ const SYSTEMS: Readonly<Record<SpaceDialect, string>> = {
 };
 
 /**
- * Record a span for each query while the project runs in development.
+ * Record a span and the duration of each query of a database.
  *
- * Each span has the statement in `db.query.text`. Placeholders stay, each literal becomes `?` and
- * comments are left out. Outside development the function returns `undefined`, and the database runs
- * without telemetry.
+ * A span has the target, the space, the command, the table, the duration and the class of an error.
+ * It never has a value of a row or a request. In development it also has the statement in
+ * `db.query.text`: placeholders stay, each literal becomes `?` and comments are left out.
+ *
+ * With `enabled: false` the function returns `undefined`, and the database runs without telemetry.
+ * A query inside `observe` of an `instrument()` with the same target is not recorded again. The active
+ * OpenTelemetry context carries this mark.
  *
  * Call the function once for each target. Its `shutdown` sends the measurements and keeps the
  * instrumentation, so the target can connect again.
@@ -61,18 +66,18 @@ const SYSTEMS: Readonly<Record<SpaceDialect, string>> = {
  * @example
  * ```ts
  * import type { DbSpaceDescriptor } from '@netscript/database-drizzle';
- * import { developmentTelemetry } from '@netscript/database-drizzle/telemetry';
+ * import { databaseTelemetry } from '@netscript/database-drizzle/telemetry';
  *
  * function telemetry(spaces: readonly DbSpaceDescriptor[]) {
- *   return developmentTelemetry({ target: 'main', spaces });
+ *   return databaseTelemetry({ target: 'main', spaces });
  * }
  * ```
  */
-export function developmentTelemetry(
-  options: DevelopmentTelemetryOptions,
+export function databaseTelemetry(
+  options: DatabaseTelemetryOptions,
 ): DbInstrumentation | undefined {
-  const { target, spaces, queryText } = options;
-  if (!isDevelopmentRun() || !spaces.length) return undefined;
+  const { target, spaces, enabled, queryText } = options;
+  if (enabled === false || !spaces.length) return undefined;
 
   const operations = new Map<string, DbOperation>();
   const relations = new Map<string, Set<string>>();
@@ -110,6 +115,7 @@ export function developmentTelemetry(
         return operation;
       },
       relations,
+      automatic: true,
       meter,
       tracer: getTracer('@netscript/database-drizzle'),
       queryText,

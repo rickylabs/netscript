@@ -116,7 +116,7 @@ for (const stream of [false, true]) {
     assertEquals(response.headers.get('content-type'), 'text/html; charset=utf-8');
     assertEquals(
       response.headers.get('vary'),
-      'Accept, Fresh-Partial, Sec-Fetch-Dest, Sec-Fetch-Site, Sec-Fetch-Mode',
+      'Accept, Fresh-Partial',
     );
     const html = await response.text();
     assertMatch(
@@ -374,10 +374,7 @@ Deno.test('response metadata preserves custom content type and varies each field
   });
   const response = await app.fetch(req());
   assertEquals(response.headers.get('Content-Type'), 'application/xhtml+xml');
-  assertEquals(
-    response.headers.get('Vary'),
-    'Accept, fresh-partial, Sec-Fetch-Dest, Sec-Fetch-Site, Sec-Fetch-Mode',
-  );
+  assertEquals(response.headers.get('Vary'), 'Accept, fresh-partial');
 });
 
 Deno.test('a shared factory closes over the same revived signal across repeated events', async () => {

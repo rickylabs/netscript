@@ -1,4 +1,4 @@
-/** A generated project hands `developmentTelemetry` to each of its databases. */
+/** A generated project hands `databaseTelemetry` to each of its databases. */
 import { assert, assertEquals, assertFalse, assertStringIncludes } from '@std/assert';
 import { DatabaseWorkspaceMutator } from '../src/kernel/adapters/database/workspace-mutator.ts';
 import { MemoryFileSystemAdapter } from '../src/kernel/adapters/scaffold/memory-fs.ts';
@@ -10,14 +10,14 @@ import {
 
 const ENGINES = ['postgres', 'mysql', 'mssql', 'sqlite', 'turso'] as const;
 
-Deno.test('each engine module has the telemetry with its switch and can import it', () => {
+Deno.test('each engine module has the telemetry with its switches and can import it', () => {
   for (const engine of ENGINES) {
     const source = generateDrizzleEngineMod('main', 'app', engine);
     for (
       const part of [
         "} from '@netscript/database-drizzle/telemetry';",
-        'export function developmentTelemetry(options: DevelopmentTelemetryOptions) {',
-        'return recordSpans({ queryText: true, ...options });',
+        'export function databaseTelemetry(options: DatabaseTelemetryOptions) {',
+        'return recordSpans({ enabled: true, queryText: true, ...options });',
       ]
     ) assertStringIncludes(source, part, engine);
     for (const importMode of ['jsr', 'local'] as const) {
@@ -38,10 +38,10 @@ Deno.test('each engine module has the telemetry with its switch and can import i
 Deno.test('the registry hands the telemetry to one target, several targets and several engines', () => {
   for (const engine of ENGINES) {
     const key = engine === 'turso' ? 'targetKey' : '"main"';
-    const line = `telemetry: developmentTelemetry({ target: ${key}, spaces: registeredSpaces }),`;
+    const line = `telemetry: databaseTelemetry({ target: ${key}, spaces: registeredSpaces }),`;
     const one = generateMultiEngineDatabaseRegistry([{ configKey: 'main', engine }], 'main');
     assertEquals(one.split(line).length - 1, 1, engine);
-    assertStringIncludes(one, '  developmentTelemetry,\n');
+    assertStringIncludes(one, '  databaseTelemetry,\n');
   }
   const two = generateMultiEngineDatabaseRegistry([
     { configKey: 'main', engine: 'mysql' },
@@ -50,7 +50,7 @@ Deno.test('the registry hands the telemetry to one target, several targets and s
   for (const key of ['main', 'reports']) {
     assertStringIncludes(
       two,
-      `telemetry: developmentTelemetry({ target: "${key}", spaces: registeredSpaces }),`,
+      `telemetry: databaseTelemetry({ target: "${key}", spaces: registeredSpaces }),`,
     );
   }
   const mixed = generateMultiEngineDatabaseRegistry([
@@ -59,9 +59,9 @@ Deno.test('the registry hands the telemetry to one target, several targets and s
   ], 'main');
   for (
     const part of [
-      'developmentTelemetry as postgresTelemetry,',
+      'databaseTelemetry as postgresTelemetry,',
       'telemetry: postgresTelemetry({ target: "main", spaces: postgresSpaces }),',
-      'developmentTelemetry as tursoTelemetry,',
+      'databaseTelemetry as tursoTelemetry,',
       'telemetry: tursoTelemetry({ target: targetKey, spaces: tursoSpaces }),',
     ]
   ) assertStringIncludes(mixed, part);
@@ -104,12 +104,12 @@ Deno.test('a project keeps working when its engine module has no telemetry to ex
   for (
     const postgres of [
       'export { postgres };\n',
-      '// developmentTelemetry is not here.\nexport { postgres };\n',
-      "import { developmentTelemetry } from './own.ts';\nexport { postgres };\n",
-      '// export function developmentTelemetry() {}\nexport { postgres };\n',
-      '/* export const developmentTelemetry = 1; */\nexport { postgres };\n',
-      'export { postgres /* developmentTelemetry */ };\n',
-      "export { developmentTelemetry as other, postgres } from './own.ts';\n",
+      '// databaseTelemetry is not here.\nexport { postgres };\n',
+      "import { databaseTelemetry } from './own.ts';\nexport { postgres };\n",
+      '// export function databaseTelemetry() {}\nexport { postgres };\n',
+      '/* export const databaseTelemetry = 1; */\nexport { postgres };\n',
+      'export { postgres /* databaseTelemetry */ };\n',
+      "export { databaseTelemetry as other, postgres } from './own.ts';\n",
     ]
   ) {
     const registry = await registryOf(postgres, sqlite);
@@ -119,14 +119,17 @@ Deno.test('a project keeps working when its engine module has no telemetry to ex
 });
 
 Deno.test('a changed engine module keeps its telemetry when the project adds a database', async () => {
-  const off = (source: string) => source.replace('queryText: true', 'queryText: false');
+  const off = (source: string) => source.replace('enabled: true', 'enabled: false');
   const postgres = off(generateDrizzleEngineMod('main', 'app', 'postgres'));
-  assertStringIncludes(postgres, 'return recordSpans({ queryText: false, ...options });');
+  assertStringIncludes(
+    postgres,
+    'return recordSpans({ enabled: false, queryText: true, ...options });',
+  );
   for (
     const sqlite of [
       off(generateDrizzleEngineMod('edge', 'app', 'sqlite')),
-      "export { developmentTelemetry, sqlite } from './own.ts';\n",
-      'export const developmentTelemetry = () => undefined;\n',
+      "export { databaseTelemetry, sqlite } from './own.ts';\n",
+      'export const databaseTelemetry = () => undefined;\n',
     ]
   ) {
     const registry = await registryOf(postgres, sqlite);
