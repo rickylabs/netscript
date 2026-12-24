@@ -1119,17 +1119,22 @@ test('a screen without its styles leaves the last one, and opens later', async (
   await expect(page.locator('#chart-share .ns-plot')).toBeVisible();
 });
 
-test('every screen has a whole link in the top bar of Brutal', async ({ page }, info) => {
-  test.skip(info.project.use.viewport!.width < 700, 'On a phone the links stand in a drawer.');
-  await page.goto('assets/fresh-ui/screens/?component=overview&theme=brutal');
-  await expect(page.locator('html')).toHaveAttribute('data-preview-ready', 'overview');
-  for (const width of [1030, 1100, 1180, 1264, 1265, 1280, 1320, 1360]) {
-    await page.setViewportSize({ width, height: 800 });
-    const hidden = await page.locator('.ns-dashboard__sidebar-body')
-      .evaluate((bar) => bar.scrollWidth - bar.clientWidth);
-    expect(hidden, `at ${width}`).toBe(0);
-  }
-});
+for (const theme of ['bloom', 'brutal']) {
+  test(`every screen has a whole link in the top bar of ${theme}`, async ({ page }, info) => {
+    test.skip(info.project.use.viewport!.width < 700, 'On a phone the links stand in a drawer.');
+    // Bloom names only the open screen, and this one has the longest name.
+    await page.goto(`assets/fresh-ui/screens/?component=components&theme=${theme}`);
+    await expect(page.locator('html')).toHaveAttribute('data-preview-ready', 'components');
+    // Windows takes this much of the page for its scroll bar.
+    await page.addStyleTag({ content: 'html { padding-inline-end: 15px; }' });
+    for (const width of [1025, 1060, 1088, 1089, 1104, 1105, 1180, 1264, 1265, 1344, 1345]) {
+      await page.setViewportSize({ width, height: 800 });
+      const hidden = await page.locator('.ns-dashboard__sidebar-body')
+        .evaluate((bar) => bar.scrollWidth - bar.clientWidth);
+      expect(hidden, `at ${width}`).toBe(0);
+    }
+  });
+}
 
 test('amounts and states keep their place in the theme with the widest text', async ({ page }) => {
   await page.goto('assets/fresh-ui/screens/?component=components&theme=studio-atelier');

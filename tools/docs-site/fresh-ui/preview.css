@@ -229,6 +229,10 @@ html:not([data-component-style='style-bloom']) :is(
   &::backdrop { background: color-mix(in srgb, var(--ns-bg) 35%, transparent); }
   & .shop-row { margin-block: var(--ns-space-3); }
 }
+/* The links of Bloom stand in the top bar, so the search gives them room in a narrow window. */
+@media (1025px <= width <= 69rem) {
+  html[data-component-style='style-bloom'] .shop-search { inline-size: calc(100vw - 52rem); }
+}
 html[data-component-style='style-bloom'] .shop-page {
   grid-template-columns: minmax(0, 1fr);
   & .shop-shipping { grid-template-columns: minmax(0, 1fr); }
@@ -334,13 +338,17 @@ html[data-component-style='style-brutal'] {
   & .shop-person strong { font-weight: var(--ns-weight-heading); }
   & .shop-search { inline-size: min(15rem, 34vw); }
   /* The links stand in the top bar and keep their whole words, so the search gets shorter. The bar
-     has closer links up to 79rem. */
+     has closer links up to 79rem. Below 68rem the search is only its icon. */
   @media (1025px <= width <= 84rem) {
-    & .shop-search { inline-size: clamp(4.5rem, 100vw - 68rem, 15rem); }
+    & .shop-search { inline-size: clamp(8rem, 100vw - 69rem, 15rem); }
     & .shop-search kbd { display: none; }
   }
   @media (1025px <= width <= 79rem) {
-    & .shop-search { inline-size: clamp(4.5rem, 100vw - 60rem, 15rem); }
+    & .shop-search { inline-size: clamp(7rem, 100vw - 61rem, 15rem); }
+  }
+  @media (1025px <= width <= 68rem) {
+    & .shop-search { justify-content: center; inline-size: 2.75rem; padding-inline: 0; }
+    & .shop-search [data-part='label'] { display: none; }
   }
   @media (width <= 40rem) {
     & .shop-tools { padding-inline: var(--ns-space-3); }
