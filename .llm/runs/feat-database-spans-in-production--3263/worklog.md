@@ -24,15 +24,18 @@ check constraint refuses.
 
 ## The tests notice each part
 
-The final tests against the final code with one part taken back:
+46 tests of the final code, with one part taken back at a time:
 
 | Taken back | Failing tests |
 | --- | --- |
-| Spans outside development | 9 |
+| Spans outside development | 12 |
 | The option `enabled` | 1 |
-| The rule for the statement | 5 |
-| The class of an error in place of the message of the driver | 2 |
-| One record for a query under `instrument()` | 1 |
+| The rule for the statement | 6 |
+| The class of an error in place of the message of the driver | 4 |
+| One record for a query under `instrument()` | 2 |
+| The mark holds each target, not only the last one | 1 |
+| The codes of a `DbError` | 3 |
+| The error of the caller inside the span, for MySQL and SQL Server | 1 each |
 | A query with a name of its own, for each of the five adapters | 1 each |
 | The switches in the generated module | 2 |
 

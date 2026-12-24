@@ -11,3 +11,9 @@
   first version used `AsyncLocalStorage`; the package allows Node imports only in its control plane.
 - **Two processes are not comparable.** The first measurements compared two service processes. A control
   without spans in both showed a difference of 3 %. Both variants now run in one process, in turns.
+- **Error codes of four engines.** The class of an error came from the SQLSTATE of PostgreSQL only, so a
+  failed query of SQLite, Turso, MySQL or SQL Server had `unknown`. SQLite and Turso already report a
+  `DbError`, and its code now counts. MySQL and SQL Server map the driver error inside the span. A driver
+  error without an entry has the code that the caller gets, `db.connection.unavailable`, until #3269.
+- **`run()` of a connection claims nothing.** It belongs to a connection of its own, so a query of the
+  generated database inside it is another query.
