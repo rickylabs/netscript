@@ -129,7 +129,7 @@ function MemberPanel(
         size='sm'
       >
         <InlineNotice variant='info' role='note' title='The only owner of this team'>
-          Make another member an owner first. Then you can change this role or remove this member.
+          Assign another owner first. Then you can change this role or remove this member.
         </InlineNotice>
       </SidePanel>
     );
@@ -158,15 +158,15 @@ function MemberPanel(
           label='Role'
           options={roleOptions(roles)}
           value={String(member.roleId)}
-          help='Applies from the next page that this person opens.'
+          help='Takes effect when they open their next page.'
         />
       </form>
       <div class='finance-leave'>
-        <p>This person loses access. Their records stay.</p>
+        <p>Removing {member.name} ends their access. Their records stay.</p>
         <ConfirmAction
           label='Remove member'
           title={`Remove ${member.name}?`}
-          text='This person loses access to every page. You can invite them again later.'
+          text='They lose access to every page. You can invite them again later.'
           confirm='Remove member'
           values={{ action: 'remove-member', userId: member.userId }}
         />

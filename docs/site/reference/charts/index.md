@@ -386,7 +386,7 @@ charts need a `ChartScope` with the same settings.
 | Symbol         | Kind      | Description                                                           |
 | -------------- | --------- | --------------------------------------------------------------------- |
 | `Between`      | const     | Fills the area between two lines                                      |
-| `BetweenProps` | interface | The two columns                                                       |
+| `BetweenProps` | interface | The two columns, and the name of the gap in the legend                |
 | `Groups`       | const     | Names groups of rows under the axis                                   |
 | `GroupsProps`  | interface | The function that names the group of a row, and the measure to add up |
 | `Strip`        | const     | Draws a second measure as small bars under the axis                   |

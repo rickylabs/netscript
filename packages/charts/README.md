@@ -495,6 +495,9 @@ Without it, the compiler cannot check the column.
 | `Strip`             | A row of small bars under the chart, for a second measure                |
 | `Brush`             | An overview of all rows with two handles for the visible part            |
 
+`Between` takes a `label`. The gap then has a hatched key in the legend, for example
+`label='Not paid yet'`.
+
 `live={60_000}` on `Root` or `OverTime` keeps the last minute in view. The window stops while a
 reader looks at a value or has pressed Pause. Charts that get the same `link` from `useChartLink()`
 mark the same position.

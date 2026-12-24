@@ -160,7 +160,7 @@ function PaymentForm({ invoice }: { readonly invoice: InvoiceDetail }) {
         label='Reference'
         required
         maxLength={120}
-        placeholder='Number on the bank statement'
+        placeholder='Bank statement reference'
       />
       <Button type='submit'>Record payment</Button>
     </form>
@@ -171,24 +171,25 @@ function PaymentForm({ invoice }: { readonly invoice: InvoiceDetail }) {
 function VoidInvoice(
   { invoice, locale }: { readonly invoice: InvoiceDetail; readonly locale: string },
 ) {
-  const { currency, paidCents, number } = invoice;
+  const { currency, customerName, paidCents, number, status, totalCents } = invoice;
+  const total = formatMoney(totalCents, currency, locale);
   return (
     <Card class='finance-section finance-last'>
       <div>
-        <h2>Void this invoice</h2>
+        <h2>{paidCents > 0 ? 'This invoice cannot be voided' : 'Void this invoice'}</h2>
         <p>
           {paidCents > 0
-            ? `${
-              formatMoney(paidCents, currency, locale)
-            } is already recorded for this invoice, so it can no longer be voided.`
-            : 'Nobody can issue or pay a void invoice. Its number stays in the list.'}
+            ? `A payment of ${formatMoney(paidCents, currency, locale)} is already recorded.`
+            : 'A void invoice cannot be issued or paid. Its number stays in the list.'}
         </p>
       </div>
       {paidCents === 0 && (
         <ConfirmAction
           label='Void invoice'
           title={`Void ${number}?`}
-          text='This cannot be undone. The customer owes nothing for a void invoice.'
+          text={status === 'draft'
+            ? `This draft for ${total} can no longer be issued. This cannot be undone.`
+            : `${customerName} will no longer owe ${total}. This cannot be undone.`}
           confirm='Void invoice'
           values={{ action: 'void' }}
           question={{ name: 'reason', label: 'Reason (required)', maxLength: 300 }}

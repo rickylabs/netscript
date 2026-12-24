@@ -34,7 +34,7 @@ function NewExpensePage(
         class='finance-heading'
         breadcrumb={<BackLink href={appRoutes.expenses.href()}>All expenses</BackLink>}
         title='Submit expense'
-        description='Someone else has to approve it before it is paid.'
+        description='Another team member must approve it before it is paid.'
       />
       {error && <Alert variant='destructive' title='The expense was not submitted'>{error}</Alert>}
       <form method='post' class='finance-form' f-client-nav={false}>

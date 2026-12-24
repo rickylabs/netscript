@@ -55,7 +55,12 @@ export function SidePanel(
         <div class='ns-sheet__body'>{children}</div>
         <footer class='ns-sheet__footer'>
           {submit && <Button type='submit' form={`${id}-form`}>{submit}</Button>}
-          <Button type='button' variant='ghost' commandfor={id} command='close'>
+          <Button
+            type='button'
+            variant={submit ? 'ghost' : 'outline'}
+            commandfor={id}
+            command='close'
+          >
             {submit ? 'Cancel' : 'Close'}
           </Button>
         </footer>

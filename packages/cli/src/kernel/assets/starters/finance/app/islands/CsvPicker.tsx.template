@@ -11,6 +11,8 @@ export interface CsvKind {
   /** The columns that every file of this kind needs. */
   readonly columns: readonly string[];
   readonly optional: readonly string[];
+  /** The pattern of a column whose values need a certain form. The service checks every value. */
+  readonly forms: Readonly<Record<string, string>>;
   readonly sample: string;
 }
 
@@ -29,6 +31,18 @@ const cellsOf = (line: string): readonly string[] =>
     cell.replace(/^,/, '').trim().replace(/^"|"$/g, '').replaceAll('""', '"')
   );
 
+/** A value of the file. The mark says that the service will not take it. */
+function Value({ text, wrong }: { readonly text?: string; readonly wrong: boolean }) {
+  if (!wrong) return <>{text || 'Empty'}</>;
+  return (
+    <span class='finance-wrong'>
+      <Icon name='circle-alert' />
+      <span class='finance-hidden'>To correct:</span>
+      {text || 'Empty'}
+    </span>
+  );
+}
+
 /** The rows that the page shows before the import. */
 const SHOWN = 3;
 
@@ -43,7 +57,13 @@ export default function CsvPicker({ kinds, maxBytes }: CsvPickerProps) {
   const names = cellsOf(head).map((name) => name.toLowerCase().replace(/\s+/g, '_'));
   const missing = file ? kind.columns.filter((name) => !names.includes(name)) : [];
   const rows = lines.length;
-  const shown = missing.length === 0 ? lines.slice(0, SHOWN).map(cellsOf) : [];
+  const cells = missing.length === 0 ? lines.map(cellsOf) : [];
+  const shown = cells.slice(0, SHOWN);
+  const wrong = (row: readonly string[], name: string) => {
+    const form = kind.forms[name];
+    return !!form && !new RegExp(form).test(row[names.indexOf(name)] ?? '');
+  };
+  const refusedRows = cells.filter((row) => kind.columns.some((name) => wrong(row, name))).length;
 
   async function take(chosen: File) {
     if (chosen.size > maxBytes) {
@@ -108,9 +128,9 @@ export default function CsvPicker({ kinds, maxBytes }: CsvPickerProps) {
       {shown.length > 0
         ? (
           <div class='finance-first'>
-            <h3>{rows > SHOWN ? `First ${SHOWN} of ${rows} rows` : 'Rows of the file'}</h3>
+            <h3>{rows > SHOWN ? `First ${SHOWN} of ${rows} rows` : 'Rows in this file'}</h3>
             <ResponsiveTable
-              caption='Rows of the file'
+              caption='Rows in this file'
               captionHidden
               rows={shown}
               getRowKey={(_, index) => index}
@@ -125,9 +145,30 @@ export default function CsvPicker({ kinds, maxBytes }: CsvPickerProps) {
                   ? 'hidden' as const
                   : 'end' as const,
                 align: name === 'amount' ? 'end' as const : undefined,
-                cell: (cells: readonly string[]) => cells[names.indexOf(name)] || 'Empty',
+                cell: (row: readonly string[]) => (
+                  <>
+                    <Value text={row[names.indexOf(name)]} wrong={wrong(row, name)} />
+                    {index === 1 && kind.columns.slice(2, -2).filter((other) => wrong(row, other))
+                      .map((other) => (
+                        <small key={other} class='finance-narrow'>
+                          <Value text={row[names.indexOf(other)]} wrong />
+                        </small>
+                      ))}
+                  </>
+                ),
               }))}
             />
+            {refusedRows > 0 && (
+              <InlineNotice
+                variant='warning'
+                title={refusedRows === 1
+                  ? '1 row has a value to correct'
+                  : `${refusedRows} rows have values to correct`}
+              >
+                {refusedRows === 1 ? 'This row' : 'These rows'}{' '}
+                will be rejected. All others are imported.
+              </InlineNotice>
+            )}
           </div>
         )
         : (

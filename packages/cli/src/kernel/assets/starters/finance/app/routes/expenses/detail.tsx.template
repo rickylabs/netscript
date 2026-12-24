@@ -114,6 +114,11 @@ function NextStep(
           </InlineNotice>
         </div>
       )}
+      {isOpen(expense) && !canApprove && !own && (
+        <div class='finance-section__body'>
+          <p class='finance-quiet'>Waiting for the decision of an approver.</p>
+        </div>
+      )}
       {isOpen(expense) && canApprove && !own && (
         <div class='finance-section__body'>
           <h2>Your decision</h2>
@@ -159,7 +164,9 @@ function NextStep(
               maxLength={120}
               value={`PAY-EXP-${expense.id}`}
             />
-            <Button type='submit'>Pay {formatMoney(amountCents, currency, locale)}</Button>
+            <Button type='submit'>
+              Record payout of {formatMoney(amountCents, currency, locale)}
+            </Button>
           </form>
         </div>
       )}

@@ -156,7 +156,7 @@ function Endpoint(
               title={name}
               text='The next event uses the new settings.'
               submit='Save endpoint'
-              variant='ghost'
+              variant='outline'
               size='sm'
             >
               <EndpointForm endpoint={endpoint} />
@@ -215,7 +215,7 @@ function Endpoint(
                 readOnly
                 preview={endpoint.secretPreview}
                 statusLabels={{ readonly: 'Hidden' }}
-                helpText='The receiver verifies the signature of each delivery with it.'
+                helpText='The receiver uses it to check each delivery.'
               />
             )}
           {canManage && (
@@ -226,7 +226,7 @@ function Endpoint(
               <ConfirmAction
                 label='Rotate secret'
                 title='Rotate the signing secret?'
-                text='The current secret stops working at once. Enter the new one at the receiver.'
+                text='The current secret stops working immediately. Update the receiver with the new one.'
                 confirm='Rotate secret'
                 values={{ action: 'rotate-secret', webhookId: String(id) }}
               />
@@ -250,7 +250,7 @@ function Deliveries({ deliveries, canManage, url, locale }: WebhooksProps) {
         getRowKey={(delivery) => delivery.id}
         emptyState={
           <Nothing title='No deliveries yet'>
-            Send a test or issue an invoice. Deliveries appear here.
+            Send a test or issue an invoice to see deliveries here.
           </Nothing>
         }
         columns={[
@@ -429,7 +429,7 @@ function WebhooksPage(props: WebhooksProps) {
             id='new-endpoint'
             label='Add endpoint'
             title='Add an endpoint'
-            text='It gets a signing secret of its own, which you can show after saving.'
+            text='Each endpoint has its own signing secret. You can show it after saving.'
             submit='Add endpoint'
           >
             <EndpointForm />

@@ -49,13 +49,16 @@ export function CashFlowChart({ cashflowSeries, to, currency, locale }: CashFlow
   const [view, setView] = useState('total');
   const [ready, setReady] = useState(false);
   useEffect(() => setReady(true), []);
-  const parts = cashflowParts(cashflowSeries, to, (day) => days(locale).format(day));
+  const dayText = (day: Date) => days(locale).format(day);
+  const totals = cashflowTotals(cashflowSeries, to);
+  const last = totals.at(-1);
+  const filled = !!last && (last.invoiced > 0 || last.collected > 0);
   const chart = {
     title: 'Cash flow',
     format: whole(currency),
-    status: parts.some((part) => part.invoiced || part.collected) ? 'ready' : 'empty',
+    status: filled ? 'ready' : 'empty',
     message: 'No invoices or payments in this period.',
-    actions: ready && (
+    actions: ready && filled && (
       <ToggleGroup
         label='View of the cash flow'
         variant='segmented'
@@ -66,7 +69,7 @@ export function CashFlowChart({ cashflowSeries, to, currency, locale }: CashFlow
       />
     ),
   } as const;
-  const size = parts[0] ? Math.round((Number(parts[0].to) - Number(parts[0].from)) / 864e5) + 1 : 1;
+  const gap = last ? Math.abs(last.invoiced - last.collected) : 0;
   return (
     <ChartScope locale={locale} timeZone='UTC'>
       {view === 'total'
@@ -74,34 +77,45 @@ export function CashFlowChart({ cashflowSeries, to, currency, locale }: CashFlow
           <Totals.Root
             key={view}
             {...chart}
-            description='Running totals. The hatched area is the difference.'
-            data={cashflowTotals(cashflowSeries, to)}
+            description='Running totals of the period'
+            data={totals}
             x='day'
+            name={({ day }) => dayText(day)}
             curve='step'
           >
             <Totals.Area y='collected' label='Collected' tone={1} />
             <Totals.Line y='invoiced' label='Invoiced' tone='quiet' />
-            <Between<CashflowTotal> y='collected' than='invoiced' />
+            <Between<CashflowTotal>
+              y='collected'
+              than='invoiced'
+              label={`Difference ${new Intl.NumberFormat(locale, whole(currency)).format(gap)}`}
+            />
           </Totals.Root>
         )
-        : (
-          <Parts.Root
-            key={view}
-            {...chart}
-            description={size === 1 ? 'Each day' : `Each pair of bars covers ${size} days`}
-            data={parts}
-            x='start'
-            name={rangeOf(locale)}
-          >
-            <Parts.Group>
-              <Parts.Bar y='collected' label='Collected' tone={1} values='all' />
-              <Parts.Bar y='invoiced' label='Invoiced' tone='quiet' values='all' />
-            </Parts.Group>
-          </Parts.Root>
-        )}
+        : ([6, 3] as const).map((count) => {
+          const parts = cashflowParts(cashflowSeries, to, dayText, count);
+          return (
+            <div key={count} class={count === 6 ? 'finance-chart__wide' : 'finance-chart__narrow'}>
+              <Parts.Root
+                {...chart}
+                description={`Each pair of bars covers ${parts[0]?.days ?? 1} days`}
+                data={parts}
+                x='start'
+                name={rangeOf(locale)}
+              >
+                <Parts.Group>
+                  <Parts.Bar y='collected' label='Collected' tone={1} values='all' />
+                  <Parts.Bar y='invoiced' label='Invoiced' tone='quiet' values='all' />
+                </Parts.Group>
+              </Parts.Root>
+            </div>
+          );
+        })}
     </ChartScope>
   );
 }
+
+const isIn = ({ from, to }: DueWeek, day: string) => from <= new Date(day) && new Date(day) <= to;
 
 type DueProps = ChartProps & {
   /** The current day, such as "2026-12-23". */
@@ -119,7 +133,7 @@ export function DueChart({ invoices, today, currency, locale }: DueProps) {
   } as const;
   return (
     <ChartScope locale={locale} timeZone='UTC'>
-      <div class='finance-due__bars'>
+      <div class='finance-chart__wide'>
         <Weeks.Root
           {...chart}
           format={whole(currency)}
@@ -134,13 +148,13 @@ export function DueChart({ invoices, today, currency, locale }: DueProps) {
           <Weeks.Rule x={new Date(today)} label='Today' />
         </Weeks.Root>
       </div>
-      <div class='finance-due__rows'>
+      <div class='finance-chart__narrow'>
         <Rows
           {...chart}
           format={whole(currency)}
-          data={weeks.filter((week) => week.due || week.overdue)
-            .map((week) => ({ ...week, name: rangeOf(locale)(week) }))}
-          name='name'
+          data={weeks}
+          name={(week) => isIn(week, today) ? 'This week' : rangeOf(locale)(week)}
+          messages={{ total: 'Open balance' }}
           parts={[{ value: 'due', label: 'Not due yet' }, { value: 'overdue', label: 'Overdue' }]}
           form='stack'
         />

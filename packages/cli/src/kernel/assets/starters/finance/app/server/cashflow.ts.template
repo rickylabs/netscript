@@ -1,7 +1,6 @@
 /** The rows of the charts on the overview. */
 import type { Invoice, OverviewReport } from '../../../contracts/versions/v1/finance.contract.ts';
 
-const MOST_PARTS = 6;
 const DAY = 86_400_000;
 
 /** What came in and what was invoiced during a few days. */
@@ -11,6 +10,7 @@ export interface CashflowPart {
   readonly from: Date;
   /** The last day. */
   readonly to: Date;
+  readonly days: number;
   readonly invoiced: number;
   readonly collected: number;
 }
@@ -26,22 +26,26 @@ type Series = OverviewReport['cashflowSeries'];
 
 const dayOf = (text: string) => new Date(`${text.slice(0, 10)}T00:00:00Z`);
 
-/** Join neighboring parts of the period until at most six remain, so each one has a name. */
+/** The period in three or six equal parts, such as 30 days each. Three have room on a phone. */
 export function cashflowParts(
   series: Series,
   end: string,
   nameOf: (day: Date) => string,
+  count: 3 | 6,
 ): readonly CashflowPart[] {
-  const size = Math.max(1, Math.ceil(series.length / MOST_PARTS));
+  // Fifteen rows have no six equal parts.
+  const size = Math.max(1, Math.ceil(series.length / (series.length % count ? 3 : count)));
   const parts: CashflowPart[] = [];
   for (let start = 0; start < series.length; start += size) {
     const rows = series.slice(start, start + size);
     const next = series[start + size];
     const from = dayOf(series[start].bucket);
+    const to = next ? new Date(dayOf(next.bucket).getTime() - DAY) : dayOf(end);
     parts.push({
       start: nameOf(from),
       from,
-      to: next ? new Date(dayOf(next.bucket).getTime() - DAY) : dayOf(end),
+      to,
+      days: Math.round((to.getTime() - from.getTime()) / DAY) + 1,
       invoiced: rows.reduce((sum, row) => sum + row.invoicedCents, 0) / 100,
       collected: rows.reduce((sum, row) => sum + row.collectedCents, 0) / 100,
     });

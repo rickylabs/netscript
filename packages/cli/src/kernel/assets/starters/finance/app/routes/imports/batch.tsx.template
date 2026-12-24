@@ -80,9 +80,19 @@ function CsvLine({ text }: { readonly text: string }) {
   );
 }
 
-function RejectedRows({ rows }: { readonly rows: readonly ImportRow[] }) {
+function RejectedRows(
+  { rows, canImport }: { readonly rows: readonly ImportRow[]; readonly canImport: boolean },
+) {
   return (
-    <Section title='Rows to fix' text='Correct them in the file, then import it again.'>
+    <Section
+      title='Rows to fix'
+      text='Correct them in the file, then import it again.'
+      actions={canImport && (
+        <Button type='link' variant='outline' size='sm' href={appRoutes.imports.href()}>
+          Import the corrected file
+        </Button>
+      )}
+    >
       <ResponsiveTable
         caption='Rejected rows'
         captionHidden
@@ -105,7 +115,7 @@ function RejectedRows({ rows }: { readonly rows: readonly ImportRow[] }) {
           {
             key: 'line',
             compact: 'start',
-            label: 'Line in the file',
+            label: 'CSV line',
             cell: (row) => <CsvLine text={row.rawLine} />,
           },
         ]}
@@ -153,7 +163,7 @@ function ImportedRows(
           {
             key: 'line',
             compact: 'hidden',
-            label: 'Line in the file',
+            label: 'CSV line',
             cell: (row) => <CsvLine text={row.rawLine} />,
           },
         ]}
@@ -198,6 +208,7 @@ function ImportBatchPage(
   }
   const rejected = batch.rows.filter((row) => row.status === 'rejected');
   const running = batch.status === 'queued' || batch.status === 'running';
+  const failed = batch.status === 'failed';
   return (
     <section class='finance-page'>
       <PageHeader
@@ -219,8 +230,17 @@ function ImportBatchPage(
         )}
       />
       {error && <Alert variant='destructive' title='The import was not started'>{error}</Alert>}
+      {failed && (
+        <Alert variant='destructive' title='The file could not be read'>
+          No row was saved. Check that every quotation mark in the file is closed, then import the
+          file again.
+        </Alert>
+      )}
       {running && (
-        <InlineNotice variant='info' title='Import in progress'>
+        <InlineNotice
+          variant='info'
+          title={batch.status === 'queued' ? 'Waiting to start' : 'Import in progress'}
+        >
           <ReloadSoon />
           <Progress
             value={batch.processedRows}
@@ -239,17 +259,21 @@ function ImportBatchPage(
         <StatsGrid.Card
           label='Imported'
           value={batch.importedCount}
-          detail='Skipped if you import the file again'
+          detail={batch.importedCount > 0 ? 'Skipped if you import the file again' : undefined}
         />
         <StatsGrid.Card
           label='Rejected'
           value={batch.rejectedCount}
           detail={batch.rejectedCount > 0
-            ? 'Nothing from these rows was saved'
+            ? 'None of these rows were saved'
+            : running
+            ? 'None so far'
+            : failed
+            ? undefined
             : 'Every row is valid'}
         />
       </StatsGrid>
-      {rejected.length > 0 && <RejectedRows rows={rejected} />}
+      {rejected.length > 0 && <RejectedRows rows={rejected} canImport={canRetry} />}
       <ImportedRows batch={batch} names={names} url={url} />
     </section>
   );

@@ -35,9 +35,19 @@ interface OverviewProps {
   readonly report?: OverviewReport;
   /** Issued invoices with an open balance, in the currency of the reports. */
   readonly open?: readonly Invoice[];
+  /** The service did not answer the question about open invoices. */
+  readonly openFailed?: boolean;
   /** Approved expenses that nobody has paid yet. */
   readonly payouts?: readonly Expense[];
   readonly locale: string;
+}
+
+/** Join the amounts of neighboring days until at most fifteen bars remain. */
+function fewer(series: readonly number[]): readonly number[] {
+  const size = Math.ceil(series.length / 15);
+  return series.flatMap((_, index) =>
+    index % size ? [] : series.slice(index, index + size).reduce((sum, amount) => sum + amount, 0)
+  );
 }
 
 /** An amount of the period with its change since the period before. */
@@ -61,7 +71,7 @@ function PeriodFigure(
       detail={before > 0
         ? <span class='finance-date'>was {formatMoney(before, currency, locale)}</span>
         : `Nothing in the ${days} days before`}
-      badge={series.some((amount) => amount > 0) && <Trend values={series} suggest='bars' />}
+      badge={series.some((amount) => amount > 0) && <Trend values={fewer(series)} suggest='bars' />}
     />
   );
 }
@@ -155,7 +165,7 @@ function OpenExpenses(
 ) {
   const groups = [
     { title: 'Awaiting approval', status: 'awaiting_approval', expenses: pending },
-    { title: 'Approved, not paid yet', status: 'approved', expenses: payouts },
+    { title: 'Approved, unpaid', status: 'approved', expenses: payouts },
   ].filter(({ expenses }) => expenses.length > 0);
   return (
     <Section
@@ -182,7 +192,9 @@ function OpenExpenses(
   );
 }
 
-function OverviewPage({ account, days, report, open, payouts, locale }: OverviewProps) {
+function OverviewPage(
+  { account, days, report, open, openFailed, payouts, locale }: OverviewProps,
+) {
   if (!hasPermission(account, 'overview.read')) {
     return <PermissionDenied title='Overview' permission='overview.read' account={account} />;
   }
@@ -227,6 +239,13 @@ function OverviewPage({ account, days, report, open, payouts, locale }: Overview
         </Card>
         {report.pendingApprovals && (
           <OpenExpenses pending={report.pendingApprovals} payouts={payouts} locale={locale} />
+        )}
+        {openFailed && (
+          <Section title='Money due by week' data-span='8'>
+            <div class='finance-section__body'>
+              <NotLoaded title='The open invoices could not be loaded' />
+            </div>
+          </Section>
         )}
         {open && (
           <Card class='finance-chart finance-due' data-span='8'>
@@ -334,6 +353,7 @@ export const overviewPage = definePage().withRoute(appRoutes.overview)
         open: issued?.state === 'ready' && overdue?.state === 'ready'
           ? [...overdue.data.data, ...issued.data.data].filter((row) => row.currency === currency)
           : undefined,
+        openFailed: issued?.state === 'unavailable' || overdue?.state === 'unavailable',
         payouts: payouts?.state === 'ready' ? payouts.data.data : undefined,
       };
     },

@@ -101,7 +101,7 @@ function RecordPayment({ invoices, panel, error, locale }: PaymentsProps) {
       id='record-payment'
       label='Record payment'
       title='Record a payment'
-      text='For money that a customer paid on an issued invoice.'
+      text='Money that a customer paid on an issued invoice.'
       submit='Record payment'
       open={panel === 'inbound'}
     >
@@ -143,7 +143,7 @@ function RecordPayment({ invoices, panel, error, locale }: PaymentsProps) {
           label='Reference'
           required
           maxLength={120}
-          placeholder='Number on the bank statement'
+          placeholder='Bank statement reference'
         />
       </form>
     </SidePanel>
@@ -157,7 +157,7 @@ function PayExpense({ expenses, panel, error, locale }: PaymentsProps) {
       id='pay-expense'
       label='Record payout'
       title='Record a payout'
-      text='An approved expense is paid in full.'
+      text='A payout covers the full amount of the expense.'
       submit='Record payout'
       variant='outline'
       open={panel === 'outbound'}
@@ -194,7 +194,7 @@ function PayExpense({ expenses, panel, error, locale }: PaymentsProps) {
           label='Reference'
           required
           maxLength={120}
-          placeholder='Number of the bank transfer'
+          placeholder='Bank transfer reference'
         />
       </form>
     </SidePanel>

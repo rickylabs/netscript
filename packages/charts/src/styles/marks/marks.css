@@ -17,6 +17,12 @@
       opacity: 0.7;
     }
   }
+  /* The key of a gap is a piece of it. */
+  [data-kind='between'] > [data-part='swatch'] {
+    inline-size: 1rem;
+    border-radius: 0;
+    background: repeating-linear-gradient(135deg, var(--plot-quiet) 0 1px, transparent 1px 4px);
+  }
 
   /* Names for parts of the axis. */
   [data-part='groups'] {
