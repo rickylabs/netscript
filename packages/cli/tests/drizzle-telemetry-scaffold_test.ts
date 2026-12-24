@@ -17,7 +17,7 @@ Deno.test('each engine module has the telemetry with its switch and can import i
       const part of [
         "} from '@netscript/database-drizzle/telemetry';",
         'export function developmentTelemetry(options: DevelopmentTelemetryOptions) {',
-        'return recordSpans({ ...options, queryText: true });',
+        'return recordSpans({ queryText: true, ...options });',
       ]
     ) assertStringIncludes(source, part, engine);
     for (const importMode of ['jsr', 'local'] as const) {
@@ -67,7 +67,8 @@ Deno.test('the registry hands the telemetry to one target, several targets and s
   ) assertStringIncludes(mixed, part);
 });
 
-Deno.test('a project keeps working when its engine module has no telemetry to export', async () => {
+/** Regenerate the registry of a project with these engine modules. */
+async function registryOf(postgres: string, sqlite: string): Promise<string> {
   const fs = new MemoryFileSystemAdapter();
   const scaffolder = {
     writeFile: async (path: string, content: string) => {
@@ -90,13 +91,42 @@ Deno.test('a project keeps working when its engine module has no telemetry to ex
       },
     }),
   );
-  await fs.writeFile('/project/database/postgres/mod.ts', 'export { postgres };\n');
-  await fs.writeFile(
-    '/project/database/sqlite/mod.ts',
-    generateDrizzleEngineMod('edge', 'app', 'sqlite'),
-  );
+  await fs.writeFile('/project/database/postgres/mod.ts', postgres);
+  await fs.writeFile('/project/database/sqlite/mod.ts', sqlite);
   await mutator.regenerateDatabaseFacade('/project');
-  const registry = await fs.readFile('/project/database/registry.ts');
-  assertFalse(registry.includes('postgresTelemetry'));
-  assertStringIncludes(registry, 'telemetry: sqliteTelemetry({ target: "edge"');
+  assertEquals(await fs.readFile('/project/database/postgres/mod.ts'), postgres);
+  assertEquals(await fs.readFile('/project/database/sqlite/mod.ts'), sqlite);
+  return await fs.readFile('/project/database/registry.ts');
+}
+
+Deno.test('a project keeps working when its engine module has no telemetry to export', async () => {
+  const sqlite = generateDrizzleEngineMod('edge', 'app', 'sqlite');
+  for (
+    const postgres of [
+      'export { postgres };\n',
+      '// developmentTelemetry is not here.\nexport { postgres };\n',
+      "import { developmentTelemetry } from './own.ts';\nexport { postgres };\n",
+    ]
+  ) {
+    const registry = await registryOf(postgres, sqlite);
+    assertFalse(registry.includes('postgresTelemetry'), postgres);
+    assertStringIncludes(registry, 'telemetry: sqliteTelemetry({ target: "edge"');
+  }
+});
+
+Deno.test('a changed engine module keeps its telemetry when the project adds a database', async () => {
+  const off = (source: string) => source.replace('queryText: true', 'queryText: false');
+  const postgres = off(generateDrizzleEngineMod('main', 'app', 'postgres'));
+  assertStringIncludes(postgres, 'return recordSpans({ queryText: false, ...options });');
+  for (
+    const sqlite of [
+      off(generateDrizzleEngineMod('edge', 'app', 'sqlite')),
+      "export { developmentTelemetry, sqlite } from './own.ts';\n",
+      'export const developmentTelemetry = () => undefined;\n',
+    ]
+  ) {
+    const registry = await registryOf(postgres, sqlite);
+    assertStringIncludes(registry, 'telemetry: postgresTelemetry({ target: "main"');
+    assertStringIncludes(registry, 'telemetry: sqliteTelemetry({ target: "edge"');
+  }
 });

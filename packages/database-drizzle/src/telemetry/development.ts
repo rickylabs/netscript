@@ -53,6 +53,9 @@ const SYSTEMS: Readonly<Record<SpaceDialect, string>> = {
  * comments are left out. Outside development the function returns `undefined`, and the database runs
  * without telemetry.
  *
+ * Call the function once for each target. Its `shutdown` sends the measurements and keeps the
+ * instrumentation, so the target can connect again.
+ *
  * @param options Target and spaces of one database.
  * @returns Instrumentation for the `telemetry` option of a target.
  * @example
@@ -72,9 +75,8 @@ export function developmentTelemetry(
   if (!isDevelopmentRun() || !spaces.length) return undefined;
 
   const operations = new Map<string, DbOperation>();
-  const names = new Set<string>();
+  const relations = new Map<string, Set<string>>();
   function register(space: ObservedSpace, namespace: string, collection: string) {
-    names.add(collection);
     for (const operation of COMMANDS) {
       const name = key(space.id, operation, collection);
       operations.set(name, { name, space: space.id, namespace, collection, operation });
@@ -85,11 +87,14 @@ export function developmentTelemetry(
     register(space, space.namespace, space.id);
     for (const relation of Object.values(space.schema)) {
       if (!isTable(relation) && !isView(relation)) continue;
-      register(space, getTableSchema(relation) ?? space.namespace, getTableName(relation));
+      const name = getTableName(relation);
+      register(space, getTableSchema(relation) ?? space.namespace, name);
+      const columns = new Set<string>();
       for (const column of Object.values(getColumns(relation))) {
-        if (is(column, Column)) names.add(column.name);
-        else if (is(column, SQL.Aliased)) names.add(column.fieldAlias);
+        if (is(column, Column)) columns.add(column.name);
+        else if (is(column, SQL.Aliased)) columns.add(column.fieldAlias);
       }
+      relations.set(name.toLowerCase(), columns);
     }
   }
 
@@ -104,7 +109,7 @@ export function developmentTelemetry(
         if (!operation) throw new TypeError('Unknown database operation.');
         return operation;
       },
-      names,
+      relations,
       meter,
       tracer: getTracer('@netscript/database-drizzle'),
       queryText,

@@ -221,7 +221,9 @@ export class DatabaseWorkspaceMutator {
     const path = join(projectRoot, SCAFFOLD_DIRS.DATABASE, engine, SCAFFOLD_FILES.MOD);
     // A new target writes its module after this step.
     if (!(await this.fs.exists(path))) return true;
-    return (await this.fs.readFile(path)).includes('developmentTelemetry');
+    return /\bexport\s+(?:function\s+|const\s+|\{[^}]*)\bdevelopmentTelemetry\b/.test(
+      await this.fs.readFile(path),
+    );
   }
 
   /** Regenerate `aspire.config.json` with the configured DB engines. */

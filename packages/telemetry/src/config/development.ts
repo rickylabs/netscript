@@ -4,7 +4,13 @@ import { readRuntimeEnv } from './runtime-env.ts';
 const SIGN = 'NETSCRIPT_ENV';
 
 /** Variables that a host uses to name its environment. Each one can veto the sign. */
-const HOSTS = ['DENO_ENV', 'NODE_ENV', 'ASPIRE_ENVIRONMENT', 'DOTNET_ENVIRONMENT'] as const;
+const HOSTS = [
+  'DENO_ENV',
+  'NODE_ENV',
+  'ASPIRE_ENVIRONMENT',
+  'DOTNET_ENVIRONMENT',
+  'ASPNETCORE_ENVIRONMENT',
+] as const;
 
 function read(name: string): string | undefined {
   // Asking for a permission would stop an unattended process at a prompt.
@@ -21,9 +27,9 @@ function read(name: string): string | undefined {
  * Return whether NetScript started this process for development.
  *
  * `NETSCRIPT_ENV` must be `development`. The AppHost of a NetScript project sets it for a local run.
- * `DENO_ENV`, `NODE_ENV`, `ASPIRE_ENVIRONMENT` and `DOTNET_ENVIRONMENT` must be unset, empty or
- * `development` too. A missing sign, another name and a variable that the process may not read all
- * return `false`.
+ * `DENO_ENV`, `NODE_ENV`, `ASPIRE_ENVIRONMENT`, `DOTNET_ENVIRONMENT` and `ASPNETCORE_ENVIRONMENT`
+ * must be unset, empty or `development` too. A missing sign, another name and a variable that the
+ * process may not read all return `false`.
  *
  * @example
  * ```ts

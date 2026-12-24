@@ -12,6 +12,7 @@ import {
   type DbQueryScope,
   registry,
 } from './sanitize.ts';
+import type { Relations } from './names.ts';
 import { cleanStatement } from './statement.ts';
 
 /** Trusted server configuration for one PostgreSQL target. */
@@ -137,13 +138,13 @@ export interface InstrumentationConfig extends Omit<DbTelemetryOptions, 'operati
   readonly system: string;
   /** Return a registered operation or throw. */
   readonly lookup: (name: string) => DbOperation;
-  /** Tables and columns that a statement can name. */
-  readonly names?: ReadonlySet<string>;
+  /** Tables that a statement can name, with their columns. */
+  readonly relations?: Relations;
 }
 
 /** Build the instrumentation from a checked configuration. */
 export function createInstrumentation(config: InstrumentationConfig): DbInstrumentation {
-  const { system, target, database, lookup, names, tracer, log } = config;
+  const { system, target, database, lookup, relations, tracer, log } = config;
   const metrics = createMetrics(config.meter, system, target);
   // Decided once. A later change of the environment cannot turn the text on.
   const showsText = config.queryText !== false && isDevelopmentRun();
@@ -152,7 +153,7 @@ export function createInstrumentation(config: InstrumentationConfig): DbInstrume
     if (!showsText) return undefined;
     const { statement, dialect } = scope;
     if (!statement || !dialect) return undefined;
-    return safely(() => cleanStatement(statement, dialect, names));
+    return safely(() => cleanStatement(statement, dialect, relations));
   }
 
   function prepare(binding: DbOperation, scope: DbQueryScope): () => TelemetrySink {

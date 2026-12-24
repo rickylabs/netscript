@@ -1,17 +1,20 @@
 import { assertEquals, assertFalse, assertRejects } from '@std/assert';
-import type { DbSpaceDescriptor } from '../mod.ts';
 import { trace } from '@opentelemetry/api';
 import { eq, sql } from 'drizzle-orm';
 import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 import * as sqliteAdapter from '@netscript/database-drizzle-sqlite';
 import * as tursoAdapter from '@netscript/database-drizzle-turso';
-import { developmentTelemetry } from '../src/telemetry/mod.ts';
+import { developmentTelemetry, type ObservedSpace } from '../src/telemetry/mod.ts';
 
 const members = sqliteTable('app__members', {
   id: integer('id').primaryKey(),
   name: text('name').notNull(),
 });
-const options = { schema: { members }, migrations: [], dependsOn: [] };
+const teams = sqliteTable('app__teams', {
+  id: integer('id').primaryKey(),
+  status: text('status').notNull(),
+});
+const options = { schema: { members, teams }, migrations: [], dependsOn: [] };
 const engines = {
   sqlite(environment: string | undefined) {
     const app = sqliteAdapter.defineDbSpace('app', options);
@@ -27,7 +30,7 @@ const engines = {
   },
 };
 
-function started(environment: string | undefined, space: DbSpaceDescriptor) {
+function started(environment: string | undefined, space: ObservedSpace) {
   const before = Deno.env.get('NETSCRIPT_ENV');
   try {
     if (environment) Deno.env.set('NETSCRIPT_ENV', environment);
@@ -120,3 +123,69 @@ for (const engine of ['sqlite', 'turso'] as const) {
     }
   });
 }
+
+for (const engine of ['sqlite', 'turso'] as const) {
+  Deno.test(`${engine}: a double-quoted value stays out, also when the engine refuses it`, async () => {
+    spans = [];
+    await using db = await engines[engine]('development');
+    await db.spaces.app.execute(async (d) => {
+      await d.run(sql`create table app__members (id integer primary key, name text not null)`);
+      const read = d.select({ id: members.id }).from(members);
+      const attempts = [
+        () => d.run(sql`insert into app__members ("id", "name") values (1, "status")`),
+        () => read.where(sql`${members.name} = "Anna"`),
+        () => read.where(sql`${members.name} = "app__teams"`),
+        () => d.run(sql`update app__members set "name" = "status" where "id" = 1`),
+      ];
+      // Turso takes each word as a string. This SQLite refuses it, and the span has an error.
+      for (const attempt of attempts) {
+        if (engine === 'turso') await attempt();
+        else await assertRejects(async () => await attempt());
+      }
+    });
+    assertEquals(spans.slice(1).map(({ text }) => text), [
+      'insert into app__members ("id", "name") values (?, ?)',
+      'select "id" from "app__members" where "app__members"."name" = ?',
+      'select "id" from "app__members" where "app__members"."name" = ?',
+      'update app__members set "name" = ? where "id" = ?',
+    ]);
+    const failed = engine === 'sqlite' ? 2 : 0;
+    assertEquals(spans.slice(1).map(({ events }) => events.length), Array(4).fill(failed));
+  });
+}
+
+Deno.test('PostgreSQL, MySQL and SQL Server: a project sees its statements', async () => {
+  const cases = [
+    [
+      'postgres',
+      `select "id" from "app"."members" where "app"."members"."name" = $1 and city = E'Basel'`,
+      'select "id" from "app"."members" where "app"."members"."name" = $1 and city = ?',
+    ],
+    [
+      'mysql',
+      'select `id` from `app__members` where `app__members`.`name` = ? and city = "Basel"',
+      'select `id` from `app__members` where `app__members`.`name` = ? and city = ?',
+    ],
+    [
+      'mssql',
+      "select [id] from [app].[members] where [app].[members].[name] = @par0 and city = N'Basel'",
+      'select [id] from [app].[members] where [app].[members].[name] = @par0 and city = ?',
+    ],
+  ] as const;
+  for (const [dialect, statement, text] of cases) {
+    spans = [];
+    const space = { id: 'app', dialect, namespace: 'app', schema: { members } };
+    const telemetry = started('development', space)!;
+    const name = telemetry.operation!('app', 'SELECT', 'app__members')!;
+    const scope = { rlsActive: false, txDepth: 0, statement, dialect };
+    await telemetry.observe(name, scope, () => Promise.resolve());
+    await assertRejects(() =>
+      telemetry.observe(name, scope, () => Promise.reject(new Error(statement)))
+    );
+    assertEquals(spans.map((span) => span.text), [text, text]);
+    assertEquals(spans[1].events, [
+      ['error.type', 'unknown'],
+      { name: 'unknown', message: 'unknown' },
+    ]);
+  }
+});

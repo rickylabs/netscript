@@ -1,4 +1,5 @@
 import type { SpaceDialect } from '../domain/space.ts';
+import { quotedNames, type Relations, type Token } from './names.ts';
 
 /** Longest text that a span carries, in characters. */
 const LIMIT = 4096;
@@ -17,7 +18,7 @@ interface Grammar {
   readonly value: RegExp;
   /** Placeholders and quoted names, copied as they are. */
   readonly name: RegExp;
-  /** Double-quoted text that the engine reads as a name or, without a match, as a string. */
+  /** Double-quoted text, which can be a name or a string. Its place in the statement decides. */
   readonly either?: RegExp;
   /** Keywords and plain names. */
   readonly word: RegExp;
@@ -25,7 +26,7 @@ interface Grammar {
   readonly mark: RegExp;
   /** Commands that can start a statement. */
   readonly commands: ReadonlySet<string>;
-  /** Commands with bare words as arguments, refused at any place. */
+  /** Commands that can follow a statement without a semicolon. */
   readonly refused?: ReadonlySet<string>;
 }
 
@@ -56,10 +57,10 @@ const SQLITE: Grammar = {
     String.raw`\?\d*(?!\w)`,
     // `$name::part(any text)` is one placeholder.
     String.raw`[:@$][\w$]+(?![\w$(]|::)`,
-    quoted('"'),
     quoted('`'),
     String.raw`\[[^\]\x00-\x1f]+\]`,
   ),
+  either: pattern(doubled('"')),
   word: pattern(String.raw`[A-Za-z_][\w$]*`),
   mark: pattern(String.raw`${NO_COMMENT}[-+*/%=<>!~&|(),.;]`),
   commands: words(`${QUERIES} VALUES REPLACE`),
@@ -101,29 +102,25 @@ const GRAMMARS: Readonly<Record<SpaceDialect, Grammar>> = {
     word: pattern(String.raw`#{0,2}[A-Za-z_][\w@$#]*`),
     mark: pattern(String.raw`${NO_COMMENT}[-+*/%=<>!~&|(),.;:^]`),
     commands: words(`${QUERIES} MERGE`),
-    // A batch needs no semicolon between its statements.
-    refused: words('EXEC EXECUTE'),
+    refused: words(
+      'ALTER BACKUP BEGIN BULK CHECKPOINT CLOSE COMMIT CREATE DBCC DEALLOCATE DECLARE DENY DROP ' +
+        'EXEC EXECUTE GOTO GRANT KILL OPEN PRINT RAISERROR RECONFIGURE RESTORE RETURN REVERT ' +
+        'REVOKE ROLLBACK SAVE SETUSER SHUTDOWN TRUNCATE USE',
+    ),
   },
   sqlite: SQLITE,
-  turso: {
-    ...SQLITE,
-    name: pattern(
-      String.raw`\?\d*(?!\w)`,
-      String.raw`[:@$][\w$]+(?![\w$(]|::)`,
-      quoted('`'),
-      String.raw`\[[^\]\x00-\x1f]+\]`,
-    ),
-    either: pattern(doubled('"')),
-  },
+  turso: SQLITE,
 };
 
 const MODIFIERS = words('OR REPLACE TEMP TEMPORARY RECURSIVE MATERIALIZED');
 const DEFINITIONS = words('VIEW POLICY');
 /** Word before the options of a view, for each command. */
 const OPTIONS: Readonly<Record<string, string>> = { CREATE: 'WITH', ALTER: 'SET' };
-const NONE: ReadonlySet<string> = new Set();
+/** Commands that read or define. A `SET` in them starts another statement. */
+const WITHOUT_SET = words('SELECT VALUES DELETE CREATE CALL');
+const NONE: Relations = new Map();
 const KINDS = ['value', 'name', 'either', 'word', 'mark'] as const;
-type Kind = typeof KINDS[number];
+type Kind = Token['kind'];
 
 /** Return a block comment with the comments inside it, or `undefined` when it does not end. */
 function blockComment(text: string, start: number): string | undefined {
@@ -143,27 +140,29 @@ class Reader {
   #command = '';
   /** `CREATE` or `ALTER` still waits for its object. */
   #defining = false;
-  /** Inside the options of a view, which take bare words as values. */
-  #options = false;
+  /** Open parentheses in the options of a view. */
+  #options = 0;
   /** Words since `SET`. A second one means a setting with a bare word as its value. */
   #setting = 0;
   #previous = '';
 
-  constructor(readonly grammar: Grammar, readonly names: ReadonlySet<string>) {}
+  constructor(readonly grammar: Grammar) {}
 
   /** Return the text to show, or `undefined` for a statement that the grammar does not cover. */
-  read(kind: Kind, token: string, qualifies: boolean): string | undefined {
+  read(kind: Kind, token: string): string | undefined {
     if (kind !== 'word') {
       if (this.#defining || (!this.#command && token !== '(')) return undefined;
       if (kind !== 'mark' && this.#setting === 2) return undefined;
       this.#setting = 0;
     }
+    const word = kind === 'word' ? token.toUpperCase() : token;
     let text: string | undefined = token;
     if (kind === 'value') text = '?';
-    else if (kind === 'word') text = this.#word(token, token.toUpperCase());
     else if (kind === 'mark') this.#mark(token);
-    else if (kind === 'either' && !this.#isName(token, qualifies)) text = '?';
-    this.#previous = kind === 'word' ? token.toUpperCase() : token;
+    // An option takes a word or a quoted name as its value.
+    else if (this.#options && !this.#namesOption()) text = '?';
+    else if (kind === 'word') text = this.#word(token, word);
+    this.#previous = word;
     return text;
   }
 
@@ -173,7 +172,6 @@ class Reader {
   }
 
   #word(token: string, word: string): string | undefined {
-    if (this.grammar.refused?.has(word)) return undefined;
     if (!this.#command) {
       if (!this.grammar.commands.has(word)) return undefined;
       this.#command = word;
@@ -186,23 +184,24 @@ class Reader {
         ? undefined
         : token;
     }
-    if (word === 'SET') this.#setting = 1;
-    else if (this.#setting && ++this.#setting > 2) return undefined;
-    if (this.#options && this.#previous === '=') return '?';
+    if (this.grammar.refused?.has(word)) return undefined;
+    if (word === 'SET') {
+      if (WITHOUT_SET.has(this.#command)) return undefined;
+      this.#setting = 1;
+    } else if (this.#setting && ++this.#setting > 2) return undefined;
     return (word === 'TRUE' || word === 'FALSE') && this.#previous !== '.' ? '?' : token;
   }
 
   #mark(token: string): void {
     if (token === ';') this.#command = '';
-    else if (token === ')') this.#options = false;
-    else if (token === '(' && OPTIONS[this.#command] === this.#previous) this.#options = true;
+    else if (token === ')' && this.#options) this.#options--;
+    else if (token === '(' && (this.#options || OPTIONS[this.#command] === this.#previous)) {
+      this.#options++;
+    }
   }
 
-  #isName(token: string, qualifies: boolean): boolean {
-    // A string can hold any character. A name that Drizzle writes has no line breaks.
-    if (/\p{Cc}/u.test(token)) return false;
-    return qualifies || this.#previous === '.' || this.#previous === 'AS' ||
-      this.names.has(token.slice(1, -1).replaceAll('""', '"'));
+  #namesOption(): boolean {
+    return this.#options === 1 && (this.#previous === '(' || this.#previous === ',');
   }
 }
 
@@ -214,17 +213,17 @@ class Reader {
  *
  * @param statement SQL text as the driver receives it.
  * @param dialect Engine that reads the text.
- * @param names Known tables and columns. Turso reads any other double-quoted word as a string.
+ * @param relations Known tables and columns. SQLite and Turso can read a double-quoted word as a
+ * string, so an unknown one becomes `?`.
  */
 export function cleanStatement(
   statement: string,
   dialect: SpaceDialect,
-  names: ReadonlySet<string> = NONE,
+  relations: Relations = NONE,
 ): string | undefined {
   const grammar = GRAMMARS[dialect];
-  const reader = new Reader(grammar, names);
-  let text = '';
-  let cut = false;
+  const reader = new Reader(grammar);
+  const tokens: Array<Token & { readonly text: string; readonly gap: boolean }> = [];
   let gap = false;
   let at = 0;
 
@@ -246,14 +245,21 @@ export function cleanStatement(
     const kind = KINDS.find((candidate) => token = match(grammar[candidate]));
     if (!kind || !token) return undefined;
     at += token.length;
-    const part = reader.read(kind, token, statement[at] === '.');
-    if (part === undefined) return undefined;
-    const room = LIMIT - CUT.length - text.length;
-    // The rest still has to be known, so the loop goes on after the cut.
-    if (cut || part.length + 1 > room) cut = true;
-    else text += gap && text ? ` ${part}` : part;
+    const text = reader.read(kind, token);
+    if (text === undefined) return undefined;
+    tokens.push({ kind, source: kind === 'word' ? token.toUpperCase() : token, text, gap });
     gap = false;
   }
-  if (!text || !reader.complete) return undefined;
-  return cut ? text + CUT : text;
+  if (!tokens.length || !reader.complete) return undefined;
+
+  const names = grammar.either && quotedNames(tokens, relations);
+  let text = '';
+  let end = 0;
+  for (const [index, token] of tokens.entries()) {
+    if (token.gap && text) text += ' ';
+    text += token.kind === 'either' && !names?.has(index) ? '?' : token.text;
+    if (text.length > LIMIT) return text.slice(0, end) + CUT;
+    if (text.length <= LIMIT - CUT.length) end = text.length;
+  }
+  return text;
 }

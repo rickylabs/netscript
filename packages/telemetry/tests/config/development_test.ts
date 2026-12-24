@@ -8,6 +8,7 @@ const NAMES = [
   'NODE_ENV',
   'ASPIRE_ENVIRONMENT',
   'DOTNET_ENVIRONMENT',
+  'ASPNETCORE_ENVIRONMENT',
 ] as const;
 type Environment = Partial<Record<typeof NAMES[number], string>>;
 
@@ -69,4 +70,16 @@ Deno.test('a variable that the process may not read turns development off withou
     run('--allow-env', '--ignore-env=DENO_ENV'),
   ]);
   assertEquals(results, ['true', 'false', 'false', 'false', 'false']);
+});
+
+Deno.test('a runtime that fails on a variable turns development off', () => {
+  const get = Deno.env.get;
+  try {
+    Deno.env.get = () => {
+      throw new Error('unavailable');
+    };
+    assertEquals(isDevelopmentRun(), false);
+  } finally {
+    Deno.env.get = get;
+  }
 });

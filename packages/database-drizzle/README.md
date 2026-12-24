@@ -77,8 +77,9 @@ const payload = price.encode(row);
 
 Pass `developmentTelemetry()` to a target. In development each query then has a span with the
 statement in `db.query.text`. Placeholders stay, a literal value appears as `?`, and comments are
-removed. Set `queryText: false` to leave the statement out. Outside development the function returns
-`undefined`, and the database runs without spans.
+removed. Set `queryText: false` to leave the statement out. A process runs in development when
+`NETSCRIPT_ENV` is `development` and no other variable, such as `NODE_ENV`, names another
+environment. Otherwise the function returns `undefined`, and the database runs without spans.
 
 ```ts
 import type { DbSpaceDescriptor } from '@netscript/database-drizzle';

@@ -267,13 +267,14 @@ Placeholders stay in the statement. A literal value appears as `?`, and comments
 span contains no value of a row or a request. The span name has the command and the table, for example
 `SELECT members`.
 
-The generated AppHost sets `NETSCRIPT_ENV=development` for a local run, and only a process with this
-setting records the statement. To leave it out in development, set `queryText` to `false` in
-`database/<engine>/mod.ts` and restart the service:
+The generated AppHost sets `NETSCRIPT_ENV=development` for services, plugins and background
+processors in a local run. Only a process with this setting records these spans, and another
+environment name, such as `NODE_ENV=production`, turns them off. To leave the statement out in
+development, set `queryText` to `false` in `database/<engine>/mod.ts` and restart the service:
 
 ```ts
 export function developmentTelemetry(options: DevelopmentTelemetryOptions) {
-  return recordSpans({ ...options, queryText: false });
+  return recordSpans({ queryText: false, ...options });
 }
 ```
 

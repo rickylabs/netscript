@@ -122,19 +122,25 @@ select "id", "name" from "app"."members" where "status" = $1 and "age" > ?
 | Part of the statement | In `db.query.text` |
 | --- | --- |
 | A placeholder: `$1`, `?`, `@p1`, `:name` | Unchanged |
-| A string, number, date, binary value or dollar-quoted text | `?` |
+| The name of a table, a column or another object | Unchanged |
+| A string, number, boolean, binary value or dollar-quoted text | `?` |
+| A double-quoted word in SQLite or Turso | Unchanged when its place shows that it is a name, otherwise `?` |
 | A comment | Removed |
-| Everything after 4,096 characters | Cut at the end of a word and marked with ` …` |
+| Everything after 4,096 characters | Left out. ` …` follows the last complete word or sign. |
 
 A statement that NetScript cannot read to its end has no `db.query.text`. Metrics, log records
 and error attributes never contain a statement.
 
 A process runs in development when `NETSCRIPT_ENV` is `development` and none of
-`DENO_ENV`, `NODE_ENV`, `ASPIRE_ENVIRONMENT` and `DOTNET_ENVIRONMENT` names another
-environment. The generated AppHost sets `NETSCRIPT_ENV` for services, plugins and
+`DENO_ENV`, `NODE_ENV`, `ASPIRE_ENVIRONMENT`, `DOTNET_ENVIRONMENT` and
+`ASPNETCORE_ENVIRONMENT` names another environment. The generated AppHost sets `NETSCRIPT_ENV` for services, plugins and
 background processors in a local run. `isDevelopmentRun` in
 [`@netscript/telemetry/config`](/reference/telemetry/#configuration-netscripttelemetryconfig)
 returns the result.
+
+SQLite and Turso read a double-quoted word as a string when no name fits. The text keeps the
+word as a table, an alias, a name behind its table, or a column of the one table that its query
+reads. `developmentTelemetry` takes the columns from `spaces`.
 
 Set `queryText: false` to leave the statement out in development. `developmentTelemetry` and
 `instrument` both have the option.

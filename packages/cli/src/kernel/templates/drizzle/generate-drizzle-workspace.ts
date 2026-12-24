@@ -925,7 +925,7 @@ export const target = ${JSON.stringify(configKey)} as const;
 
 /** Record a span for each query in development. \`queryText: false\` leaves the statement out. */
 export function developmentTelemetry(options: DevelopmentTelemetryOptions) {
-  return recordSpans({ ...options, queryText: true });
+  return recordSpans({ queryText: true, ...options });
 }
 `;
 }

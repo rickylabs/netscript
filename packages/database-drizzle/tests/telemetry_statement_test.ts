@@ -17,6 +17,7 @@ const ENVIRONMENT = [
   'NODE_ENV',
   'ASPIRE_ENVIRONMENT',
   'DOTNET_ENVIRONMENT',
+  'ASPNETCORE_ENVIRONMENT',
 ];
 const statement = `select "id" from "app"."members" where "name" = $1 and "city" = 'Basel'`;
 const scope = { rlsActive: false, txDepth: 0, statement, dialect: 'postgres' } as const;
