@@ -9,8 +9,8 @@ oldUrl: /how-to/run-a-polyglot-task/
 
 # Run a polyglot task
 
-This recipe turns a Python or shell script into a NetScript task, runs it through the workers CLI
-with its output captured, and sandboxes a Deno task with explicit permissions.
+Define a Python or shell script as a NetScript task, run it through the workers CLI with captured
+output, and sandbox a Deno task with explicit permissions.
 {{ comp.badge({ status: "alpha" }) }}
 
 For the task model, the input and output contract and the full `TaskResult` shape, see
@@ -35,7 +35,7 @@ deno install -gArf -n ns-workers jsr:@netscript/plugin-workers{{ releaseSpecifie
 Without the install, run each command as
 `deno x -A jsr:@netscript/plugin-workers{{ releaseSpecifier }}/cli <verb …>`.
 
-## Step 1 — Define the task
+## Step 1: Define the task
 
 `defineTask(id)` returns a builder whose default `runtime` is `'deno'`; call `.runtime(type)` for
 another language. Pass input as arguments with `.args(...)` and as environment variables with
@@ -55,11 +55,11 @@ another language. Pass input as arguments with `.args(...)` and as environment v
   {
     label: "Pin a Python interpreter",
     lang: "ts",
-    code: "// workers/tasks/score-batch.ts — prefer a pinned venv over $PATH discovery\nimport { defineTask } from '@netscript/plugin-workers-core/builders';\n\nexport const scoreBatch = defineTask('score-batch')\n  .runtime('python')\n  .entrypoint('./scripts/score.py')\n  // Resolution order: pythonConfig.pythonPath -> venvPath -> NETSCRIPT_PYTHON_PATH -> python3/py\n  .metadata({ pythonConfig: { venvPath: './.venv' } })\n  .build();"
+    code: "// workers/tasks/score-batch.ts: prefer a pinned venv over $PATH discovery\nimport { defineTask } from '@netscript/plugin-workers-core/builders';\n\nexport const scoreBatch = defineTask('score-batch')\n  .runtime('python')\n  .entrypoint('./scripts/score.py')\n  // Resolution order: pythonConfig.pythonPath -> venvPath -> NETSCRIPT_PYTHON_PATH -> python3/py\n  .metadata({ pythonConfig: { venvPath: './.venv' } })\n  .build();"
   }
 ] }) }}
 
-## Step 2 — Write the script
+## Step 2: Write the script
 
 The script returns structured data by printing **one JSON object as the last line of `stdout`**.
 Every other line on `stdout` or `stderr` is captured as a log. Print diagnostics to `stderr` and
@@ -83,7 +83,7 @@ emit the JSON result last, with nothing after it.
 > `options.stdin`. [Send private input on stdin](/background-processing/polyglot-tasks/#send-private-input-on-stdin)
 > covers the size limit, the errors and the queue-dispatch rules.
 
-## Step 3 — Run the task with the workers CLI
+## Step 3: Run the task with the workers CLI
 
 `ns-workers run-task` resolves the generated task metadata and delegates to the
 `MultiRuntimeTaskExecutor` that the worker runtime uses. Pass arguments and environment as JSON.
@@ -100,13 +100,13 @@ ns-workers run-task score-batch \
 
 For runtime integrations and custom adapters, call `createDefaultTaskExecutor()` directly.
 
-## Step 4 — Sandbox a Deno task
+## Step 4: Sandbox a Deno task
 
 The `deno` runtime is the only one NetScript sandboxes: `.permissions({...})` becomes `--allow-*`
 flags on the `deno run` command line.
 
 ```ts
-// workers/tasks/parse-feed.ts — a sandboxed deno task (least privilege)
+// workers/tasks/parse-feed.ts: a sandboxed deno task (least privilege)
 import { defineTask } from '@netscript/plugin-workers-core/builders';
 
 export const parseFeed = defineTask('parse-feed')

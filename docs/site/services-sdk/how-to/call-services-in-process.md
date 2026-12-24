@@ -8,12 +8,11 @@ order: 106
 
 # Call services in process
 
-`@netscript/sdk/in-process` lets a server host, embedded runtime, or integration test call a mounted
-`ServiceApp` through the same typed SDK client you use over HTTP, without binding a TCP port or
-granting `--allow-net`. Requests flow through Web Platform `Request` and `Response` objects, so
-Hono middleware, authentication, authorization, body limits, typed request contributions,
-response-cache partitioning, W3C trace propagation, and `AbortSignal` cancellation behave like an
-HTTP call.
+`@netscript/sdk/in-process` dispatches calls from a server host, embedded runtime or integration
+test through the same typed SDK client used over HTTP, directly to a mounted `ServiceApp`, without a
+TCP port or `--allow-net`. Web Platform `Request` and `Response` objects preserve Hono middleware,
+authentication, authorization, body limits, typed request contributions, response-cache partitioning,
+W3C tracing and `AbortSignal` cancellation.
 
 > [!NOTE]
 > `@netscript/sdk/in-process` is a server and host-runtime subpath that isolates `AsyncLocalStorage`
@@ -24,10 +23,10 @@ HTTP call.
 
 ## Choose a binding mode
 
-Mount your service with `createService(router, config).build()` (or `start()` when your service
-registers `onStartup` or `onShutdown` hooks — see
-[Configure the procedure pipeline](/services-sdk/how-to/configure-the-procedure-pipeline/#4-start-without-a-network-listener)),
-then bind clients in one of three ways:
+Mount your service with `createService(router, config).build()`. Use `start()` when it registers
+`onStartup` or `onShutdown` hooks; see
+[Configure the procedure pipeline](/services-sdk/how-to/configure-the-procedure-pipeline/#4-start-without-a-network-listener).
+Then bind clients with a direct app, scoped registry or default process registry:
 
 {{ comp.tabbedCode({ tabs: [
   {
@@ -74,8 +73,8 @@ captureInProcessRootSnapshot();
 If `captureInProcessRootSnapshot()` or an uninitialized `createInProcessTransport()` runs inside an
 active OpenTelemetry span or registered framework `AsyncLocalStorage` store, it fails closed with
 `InProcessServiceError` (`code: 'IN_PROCESS_ROOT_CONTEXT_ACTIVE'`) instead of caching a
-contaminated snapshot. Only explicit `Request` headers — including W3C `traceparent`/`tracestate`
-when `propagateTraceContext` is enabled — cross the hop into the mounted service.
+contaminated snapshot. Only explicit `Request` headers, including W3C `traceparent`/`tracestate`
+when `propagateTraceContext` is enabled, cross the hop into the mounted service.
 
 ## Cancel in-flight calls and streams
 
@@ -101,7 +100,7 @@ Both `createInProcessServiceRegistry()` and the default registry helpers
   with code `IN_PROCESS_SERVICE_NOT_FOUND`.
 - **Lookup isolation only.** Scoped registries and `clearInProcessServices()` isolate service lookup
   only. Server `CacheQuery` stores and TanStack `QueryClient` instances key cached entries by
-  resource, action, input, and contribution partition — not by registry or `ServiceApp` instance.
+  resource, action, input, and contribution partition, not by registry or `ServiceApp` instance.
   When replacing a mounted app in a test or host that shares a cache, invalidate the affected
   resource prefix or create a fresh cache instance.
 

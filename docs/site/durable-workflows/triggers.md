@@ -7,11 +7,10 @@ order: 2
 
 # Event triggers
 
-This page covers the **triggers** plugin, which turns inbound webhooks, files dropped on disk, and
-cron schedules into durable background work. A trigger handler receives an event and returns a list
-of *actions*. The usual action is `enqueueJob(...)`, which hands the payload to the
-[workers](/background-processing/workers/) plugin. The HTTP call returns immediately, and the job
-runs durably behind it.
+The **triggers** plugin turns inbound webhooks, files dropped on disk and cron schedules into durable
+background work. A trigger handler receives an event and returns a list of *actions*, usually
+`enqueueJob(...)` for the [workers](/background-processing/workers/) plugin. The HTTP call returns
+immediately; the job runs durably behind it.
 
 {{ comp.diagram({
   src: "/assets/diagrams/trigger-ingress-flow.svg",
@@ -24,7 +23,7 @@ because your handler took too long, or a half-written CSV fires an import mid-co
 share. `idempotencyKey` collapses sender retries, and `stabilityThreshold` waits out the
 half-written file.
 
-## What it is
+## Trigger definitions {#what-it-is}
 
 A trigger is a declarative event source plus a handler. `@netscript/plugin-triggers-core/builders`
 ships three builders: `defineWebhook` (inbound HTTP), `defineFileWatch` (filesystem events), and
@@ -40,7 +39,7 @@ and processing run on `@netscript/plugin-triggers-core/runtime`. Add the plugin 
 Like <a href="/services-sdk/services/">services</a>, <a href="/background-processing/workers/">workers</a> and <a href="/durable-workflows/sagas/">sagas</a>, the triggers API serves a <strong>typed v1 oRPC contract</strong> to describe triggers, list and fetch triggers and events, fire a trigger, test a webhook, preview a schedule, enable or disable a trigger, and subscribe to an SSE event stream. The <strong>webhook ingress endpoint</strong> (<code>POST /api/v1/webhooks/:triggerId</code>, plus a legacy <code>GET /api/v1/events</code>) is the exception: it is a raw, signature-verifying route, because it verifies an HMAC over the raw request bytes, which oRPC's Zod body parsing does not allow. Any third-party sender can POST to the plain URL without a NetScript client.
 {{ /comp }}
 
-## Minimal example — a verified payment webhook
+## Minimal example: a verified payment webhook
 
 This webhook verifies an HMAC signature, then hands the payment event to one durable job. The
 handler returns immediately; the work runs on the [workers](/background-processing/workers/)
@@ -87,12 +86,12 @@ export default paymentStatusWebhook;
 `defineWebhook(handler, spec)` takes your handler and a static `WebhookSpec` with these fields:
 
 {{ comp.apiTable({
-  caption: "WebhookSpec — the second argument to defineWebhook(handler, spec)",
+  caption: "WebhookSpec: the second argument to defineWebhook(handler, spec)",
   rows: [
     { name: "id", type: "string (required)", desc: "Stable identifier for the webhook definition, e.g. 'payment-status-webhook'. Branded internally as a WebhookId." },
     { name: "path", type: "string (required)", desc: "Ingress sub-path the webhook answers on, e.g. 'payments/status'. Resolved as the :triggerId route segment under /api/v1/webhooks/." },
     { name: "verifier", type: "'hmac-sha256' | 'memory' | string (required)", desc: "Verification strategy selector (WebhookVerifierKind). 'hmac-sha256' performs a real signature check; 'memory' is open (dev only); a custom string selects a verifier you wire via selectVerifier." },
-    { name: "secretEnv", type: "string?", desc: "Name of the env var holding the signing secret. The runtime reads it (resolveSecret) and hands it to the verifier — the secret is never inlined in the definition." },
+    { name: "secretEnv", type: "string?", desc: "Name of the env var holding the signing secret. The runtime reads it (resolveSecret) and hands it to the verifier: the secret is never inlined in the definition." },
     { name: "description", type: "string?", desc: "Human-readable summary surfaced by inspect/registry tooling." },
     { name: "tags", type: "readonly string[]?", desc: "Free-form labels for discovery/filtering, e.g. ['webhook','payments','verified']." },
     { name: "metadata", type: "Readonly<Record<string, unknown>>?", desc: "Arbitrary structured metadata attached to the definition." }
@@ -117,7 +116,7 @@ the event or runs your handler, so a bad signature is rejected at the edge. The 
 (`MemoryWebhookVerifier`) accepts everything and is for local iteration only.
 
 {{ comp.apiTable({
-  caption: "HmacSha256WebhookVerifier — constructor options (from @netscript/plugin-triggers-core/adapters)",
+  caption: "HmacSha256WebhookVerifier: constructor options (from @netscript/plugin-triggers-core/adapters)",
   rows: [
     { name: "secret", type: "string?", desc: "Signing secret. Usually supplied by the runtime from the definition's secretEnv rather than hard-coded here." },
     { name: "signatureHeader", type: "string?", desc: "Header carrying the sender's HMAC signature to compare against (e.g. 'x-signature')." },
@@ -175,7 +174,7 @@ export default productImportWatch;
 ```
 
 {{ comp.apiTable({
-  caption: "FileWatchSpec — the second argument to defineFileWatch(handler, spec)",
+  caption: "FileWatchSpec: the second argument to defineFileWatch(handler, spec)",
   rows: [
     { name: "id", type: "string (required)", desc: "Stable identifier for the file-watch definition." },
     { name: "paths", type: "readonly string[] (required)", desc: "Directories to watch (at least one). Relative paths resolve against the process cwd." },
@@ -238,7 +237,7 @@ for await (const event of watcher.watch()) {
 ```
 
 {{ comp.apiTable({
-  caption: "createWatcher(options) — WatcherOptions (from @netscript/watchers)",
+  caption: "createWatcher(options): WatcherOptions (from @netscript/watchers)",
   rows: [
     { name: "paths", type: "readonly string[] (required)", desc: "Directories to watch (at least one required)." },
     { name: "patterns", type: "readonly string[]?", desc: "Glob patterns for filtering files. Default ['*']." },
@@ -269,7 +268,7 @@ pipeline:
 The `NativeStrategy`, `PollingStrategy`, and `HybridStrategy` classes are internal. Construct
 watchers with `createWatcher` or `new FileWatcher(...)`.
 
-## Scheduled triggers — cron without a daemon
+## Scheduled triggers: cron without a daemon
 
 `defineScheduledTrigger(handler, spec)` fires a handler on a cron schedule. The spec combines
 discovery metadata (`id`, `description`, `tags`, `metadata`) with the cron `ScheduledTriggerSpec`.
@@ -301,7 +300,7 @@ export default nightlyReconcile;
 ```
 
 {{ comp.apiTable({
-  caption: "Scheduled trigger spec — DefineScheduledTriggerSpec + ScheduledTriggerSpec",
+  caption: "Scheduled trigger spec: DefineScheduledTriggerSpec + ScheduledTriggerSpec",
   rows: [
     { name: "id", type: "string (required)", desc: "Stable identifier for the scheduled trigger definition." },
     { name: "cron", type: "CronExpression (required)", desc: "Cron expression governing when the handler fires, e.g. '0 2 * * *'." },
@@ -362,7 +361,7 @@ The runtime processor reads and dispatches each one. Jobs enqueue immediately; d
 persisted and replayed when their due time arrives.
 
 {{ comp.apiTable({
-  caption: "Trigger actions — what the runtime processor actually does",
+  caption: "Trigger actions: what the runtime processor actually does",
   rows: [
     { name: "enqueueJob(job, opts)", type: "live", desc: "Hands the payload to the workers plugin, which continues the event → job → saga chain. opts: { payload?, idempotencyKey?, concurrencyKey?, priority? }." },
     { name: "defer({ until })", type: "live", desc: "Persists the processed event for one-shot replay at or after the ISO timestamp. Pending records survive runtime restarts; successful replay removes the record." }
@@ -375,7 +374,7 @@ after a successful replay. Keep handlers idempotent: a crash after dispatch but 
 deletion replays the event again. Use `defer` for one-shot replay and a `defineScheduledTrigger`
 cron for recurring work.
 
-## Runtime — ingress, processor, retry
+## Runtime: ingress, processor, retry
 
 The trigger runtime (`@netscript/plugin-triggers-core/runtime`) assembles the pieces that the API
 service and background processor use. The scaffold wires them; you configure them only when you
@@ -402,9 +401,9 @@ The triggers API service runs on its assigned port. The webhook router resolves 
 `path: 'payments/status'` answers at `POST /api/v1/webhooks/payments/status`.
 
 {{ comp.apiTable({
-  caption: "Triggers API — runtime surface (Hono, on its assigned port)",
+  caption: "Triggers API: runtime surface (Hono, on its assigned port)",
   rows: [
-    { name: "POST /api/v1/webhooks/:triggerId", type: "Hono route", desc: "Generic dispatch — :triggerId matches the path of any registered defineWebhook definition. Verifies, persists, responds 202 Accepted." },
+    { name: "POST /api/v1/webhooks/:triggerId", type: "Hono route", desc: "Generic dispatch: :triggerId matches the path of any registered defineWebhook definition. Verifies, persists, responds 202 Accepted." },
     { name: "POST /api/v1/webhooks/inbound/generic", type: "Hono route", desc: "The scaffold's generic inbound webhook. Posting JSON here resolves trigger id 'inbound/generic' and runs its actions." },
     { name: "GET /api/v1/events?limit=10", type: "Hono route", desc: "Recent ingress events recorded by the event store." },
     { name: "GET /health", type: "Hono route", desc: "Liveness check for the triggers API service." }
@@ -427,23 +426,23 @@ Without the install, run <code>deno x -A jsr:@netscript/plugin-workers{{ release
 
 {{ comp.tabbedCode({ tabs: [
   {
-    label: "Simple — generic-webhook.ts",
+    label: "Simple: generic-webhook.ts",
     lang: "ts",
     code: "// plugins/triggers/generic-webhook.ts\nimport { defineWebhook, enqueueJob } from '@netscript/plugin-triggers-core/builders';\nimport type { JobDefinition } from '@netscript/plugin-workers-core';\n\n// A reference to the workers job this webhook will enqueue.\nconst healthCheckJob = {\n  id: 'workers-plugin-health-check' as JobDefinition<'workers-plugin-health-check'>['id'],\n  name: 'Workers Health Check',\n  topic: 'default',\n} satisfies JobDefinition<'workers-plugin-health-check'>;\n\n// Inbound POST -> enqueue a workers job. The HTTP call returns immediately;\n// the job runs durably on the workers plugin (assigned port).\nexport const genericInboundWebhook = defineWebhook(\n  () => Promise.resolve([\n    enqueueJob(healthCheckJob, { payload: { verbose: false }, priority: 50 }),\n  ]),\n  {\n    id: 'generic-inbound-webhook',\n    path: 'inbound/generic',\n    verifier: 'memory',\n    description: 'Open webhook that enqueues the workers plugin health-check job.',\n    tags: ['webhook', 'runtime-task', 'health-check'],\n  },\n);\n\nexport default genericInboundWebhook;"
   },
   {
-    label: "Advanced — validate + enqueue",
+    label: "Advanced: validate + enqueue",
     lang: "ts",
     code: "// plugins/triggers/webhook-validate-data.ts (pattern)\nimport { defineWebhook, enqueueJob } from '@netscript/plugin-triggers-core/builders';\nimport type { JobDefinition } from '@netscript/plugin-workers-core';\nimport { z } from 'zod';\n\n// Validate the inbound body before doing any work.\nconst InboundSchema = z.object({\n  userId: z.string().min(1),\n  source: z.string().default('webhook'),\n});\n\nconst createUserSettingsJob = {\n  id: 'create-user-settings' as JobDefinition<'create-user-settings'>['id'],\n  name: 'Create User Settings',\n  topic: 'default',\n} satisfies JobDefinition<'create-user-settings'>;\n\nexport const validatedInboundWebhook = defineWebhook(\n  (event) => {\n    // Parse + validate. On a bad shape, accept-and-drop (return []),\n    // or throw to reject the request.\n    const parsed = InboundSchema.safeParse(event.payload.body ?? {});\n    if (!parsed.success) return Promise.resolve([]);\n\n    // Hand the validated payload to a workers job.\n    return Promise.resolve([\n      enqueueJob(createUserSettingsJob, {\n        payload: { userId: parsed.data.userId },\n        priority: 80,\n      }),\n    ]);\n  },\n  {\n    id: 'validated-inbound-webhook',\n    path: 'validate/data',\n    verifier: 'memory',\n    description: 'Validates the body with zod, then enqueues create-user-settings.',\n    tags: ['webhook', 'validated'],\n  },\n);\n\nexport default validatedInboundWebhook;"
   },
   {
-    label: "Call it — curl",
+    label: "Call it: curl",
     lang: "bash",
     code: "# Triggers API runs on its assigned port. POST to the webhook's resolved path.\n# Replace <triggers-port> with your assigned triggers API port.\ncurl -X POST \"$TRIGGERS_URL/api/v1/webhooks/inbound/generic\" \\\n  -H 'content-type: application/json' \\\n  -d '{\"verbose\": false}'\n\n# Watch the resulting ingress events:\ndeno x -A jsr:@netscript/plugin-triggers" + releaseSpecifier + "/cli events --limit=10 --json\n\n# The enqueued job lands on the workers plugin (on its assigned port):\nns-workers executions --limit=10 --json"
   }
 ] }) }}
 
-## How it wires to the rest of the app
+## Scaffold event flow {#how-it-wires-to-the-rest-of-the-app}
 
 One inbound POST drives the scaffold's whole chain, and every link is scaffold code that compiles.
 The `generic-inbound-webhook` enqueues the workers health-check job. The `create-user-settings`

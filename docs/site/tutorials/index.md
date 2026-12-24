@@ -12,9 +12,9 @@ next:
 
 # Tutorials
 
-Each tutorial builds one application step by step, from an empty directory to a running app. Every
-step ends with a command or an endpoint you can check, and each track introduces capabilities in the
-order you need them. You don't need to know the framework before you start.
+Each tutorial builds one application step by step, from an empty directory to a running app under
+Aspire. Every step ends with a command or an endpoint you can check, and each track introduces
+capabilities in the order you need them. You don't need to know the framework before you start.
 
 ## Five tracks, five applications
 
@@ -49,7 +49,7 @@ locally under Aspire. The tracks are independent: start with the one closest to 
   }
 ] }) }}
 
-## Not sure which to pick?
+## Choose a track {#not-sure-which-to-pick}
 
 {{ comp.apiTable({
   caption: "Choose by what you're building",

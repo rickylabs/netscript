@@ -8,9 +8,9 @@ next: { label: "3 · Cache-first query", href: "/tutorials/live-dashboard/03-sdk
 
 # A typed read-model service
 
-In this chapter you shape the data the dashboard reads: an `orders` oRPC contract with a typed `list`
-procedure, served by `defineService`, and a seeded database behind it. The contract is the single
-source of truth: the same schema types the server handler now and the Fresh client later.
+Define the dashboard's `orders.list` read-model with a typed oRPC `list` procedure, `defineService`
+and a seeded database. The contract is the single source of truth: the same schema types the server
+handler and the later Fresh client.
 
 {{ comp.learningPath({ steps: [
   { label: "1 · Scaffold", href: "/tutorials/live-dashboard/01-scaffold/" },
@@ -40,7 +40,7 @@ curl "$SERVICE_URL/health"
 
 A healthy JSON response means the scaffolded `orders` service is live at its allocated endpoint.
 
-## Step 1 — Read the orders contract
+## Step 1: Read the orders contract
 
 Contracts are the typed seam between your service and every client. They live in `contracts/`,
 versioned under `versions/v1/`, and are built from [`@orpc/contract`](/explanation/contracts/) routes
@@ -103,7 +103,7 @@ contract and the database can't drift. The hand-written <code>OrdersSchemaV1</co
 See <a href="/data-persistence/database/">Database &amp; Drizzle</a>.
 {{ /comp }}
 
-## Step 2 — Read the handler
+## Step 2: Read the handler
 
 A contract describes the shape; a handler supplies the behavior. Open
 `services/orders/src/routers/v1.ts`. The `list` handler binds to the contract's `list` route and
@@ -165,7 +165,7 @@ transaction only when RLS is enabled on that space; use `db.withSpaces([appSpace
 The router aggregates the handlers and namespaces them by version, so the service can host `v1`,
 `v2` and later versions side by side.
 
-## Step 3 — Serve it with defineService
+## Step 3: Serve it with defineService
 
 The service entry point is `services/orders/src/main.ts`. One `defineService` call wires CORS,
 request logging, OpenAPI, the typed RPC surface and health endpoints, and injects the connected
@@ -208,7 +208,7 @@ builder when you need to control middleware order or add custom wiring. This tra
 <code>defineService</code>. See <a href="/services-sdk/services/">Services &amp; contracts</a>.
 {{ /comp }}
 
-## Step 4 — Initialize the database
+## Step 4: Initialize the database
 
 The `list` handler reads from Postgres, so the database needs its schema and some rows. With
 `aspire start` still up, run these from the **workspace root** in a second terminal:
@@ -269,7 +269,8 @@ retry the typed query.
 
 ## What you built
 
-A typed `orders.list` read-model: an oRPC contract (`@orpc/contract` and Zod), a database-backed
-handler bound with `.handler(...)`, and a service running at its allocated endpoint through `defineService`,
-with its `/api/rpc/*` surface and `/api/v1/orders/*` OpenAPI projection. Next, you read this service
-from the Fresh app through a typed SDK client and a cache-first query layer.
+A typed `orders.list` read-model combines an oRPC contract (`@orpc/contract` and Zod), a
+database-backed handler bound with `.handler(...)`, and a service running at its allocated endpoint
+through `defineService`, with its `/api/rpc/*` surface and `/api/v1/orders/*` OpenAPI projection.
+The next step reads this service from the Fresh app through a typed SDK client and a cache-first
+query layer.

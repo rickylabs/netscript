@@ -8,9 +8,8 @@ next: { label: "5 · MCP tools & widgets", href: "/tutorials/chat/05-mcp/" }
 
 # A server-side tool call
 
-This chapter gives the model one server-side tool to call and renders each call in the chat as a
-**tool-call card** with **citation chips**. The tool's result is captured in the durable
-transcript, so the card survives a reload like the messages around it.
+Add one server-side `searchDocs` tool and render each call as a tool-call card with citation chips.
+The durable transcript stores the tool result, so the card survives reloads.
 
 {{ comp.learningPath({ steps: [
   { label: "1 · Scaffold", href: "/tutorials/chat/01-scaffold/" },
@@ -31,7 +30,7 @@ the transcript records the call as a transport `tool` part, and the UI renders i
 
 You need the chat UI from [chapter 3](/tutorials/chat/03-chat-ui/), with `aspire start` running.
 
-## Step 1 — Define the tool
+## Step 1: Define the tool
 
 A tool has a name, a description the model reads to decide when to call it, an input schema and a
 server handler. Build it with `toolDefinition(...).server(handler)` from `@tanstack/ai`.
@@ -66,7 +65,7 @@ export const searchDocs = toolDefinition({
 No retrieval framework or vector store sits behind <code>citations</code>. You decide what <code>lookup</code> does, and the UI renders whatever citations the tool returns. For embeddings-backed retrieval under <code>lookup</code>, the <a href="/ai/engine/">@netscript/ai engine</a> ships embedding provider ports (<code>@netscript/ai/openai-embeddings</code>). Full RAG and agent memory are out of scope for this track.
 {{ /comp }}
 
-## Step 2 — Pass the tool to the model
+## Step 2: Pass the tool to the model
 
 Add a `tools` array to the `chat()` call from chapter 2. The model now decides, per turn, whether
 to call `searchDocs`. When it does, the runtime runs the tool and feeds the result back into the
@@ -95,7 +94,7 @@ return toNetScriptChatResponse({ target, request: ctx.req, authorize, source });
 The tool's handler runs in the route, on the server, inside the same <code>authorize</code>-gated turn. Its result is persisted into the durable session as a transport <code>tool</code> part, so a reload replays the call and its result. Never move tool execution into the island: the browser has neither the credentials nor the trust boundary for it.
 {{ /comp }}
 
-## Step 3 — Render the tool call as a card
+## Step 3: Render the tool call as a card
 
 The call arrives in the transcript as a transport `tool` part (`kind: 'tool'`) carrying
 `toolName`, `toolState`, `input` and `output`. Map it onto the copied `tool-call-card`, and turn
@@ -172,7 +171,7 @@ Models call a tool only when its description makes it clearly relevant. Sharpen 
 
 ## What you built
 
-A server-side tool the model can call inside the same `authorize`-gated turn. Its call and
+A server-side tool the model can call runs inside the same `authorize`-gated turn. Its call and
 citations render as a `tool-call-card` stored in the durable transcript, so the card survives a
-reload. Next, you connect the chat to a remote MCP server and render the `ui://` widgets its
+reload. The next step connects the chat to a remote MCP server and renders the `ui://` widgets its
 tools return.

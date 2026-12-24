@@ -7,13 +7,11 @@ order: 5
 
 # Response shaping
 
-This page covers what a page produces besides its markup: the `<head>` block, the status code, the
-response headers, and the HTTP methods it answers. Builder methods decide these after the layers
-resolve, and `build()` synthesises a `GET` handler from them. It decides at build time whether the
-page needs a handler at all, so the wrong combination of methods fails with one of three errors,
-sometimes naming a method you did not call.
-
-It assumes you know the [builder chain](/web-layer/builders/).
+`build()` synthesises a `GET` handler when a page declares response headers, a status or streaming.
+Builder methods also set `<head>` metadata, headers, status and supported HTTP methods after layers
+resolve.
+Invalid combinations with an explicit `GET` handler fail at build time; a missing `ctx.render()`
+fails per request.
 
 ## Compared with bare Fresh
 
@@ -47,7 +45,7 @@ export const handler = define.handlers({
 
 `ctx.render(vnode, init)` takes a `ResponseInit` plus an optional `stream?: boolean` flag (routes can
 also set `export const config = { stream: true }`), so status, headers, and streaming are one object
-literal. The costs appear as the app grows:
+literal. A bare handler coordinates these concerns in one module:
 
 - **Shaping a response changes the module's shape.** A `define.page()` that needs one header must
   become a `define.handlers({ GET })` that renders explicitly.
@@ -73,8 +71,6 @@ if (config.streaming) {
 const handler = Object.keys(builtHandlers).length > 0 ? builtHandlers : undefined;
 ```
 
-As a table:
-
 | The page declares | `build()` produces |
 | --- | --- |
 | neither headers, status, nor streaming | `handler` is `undefined`; Fresh renders `default` |
@@ -82,7 +78,7 @@ As a table:
 | `withStreaming()` | a `GET` handler that calls `ctx.render(page, { headers, status, stream: !ctx.isPartial })` inside a Fresh `App` (or `createStreamingResponse()` standalone) |
 | any of the above **plus** an explicit `withHandler('GET')` | a throw at `build()` |
 
-The three error messages, verbatim:
+The exact error messages are:
 
 ```text
 definePage() cannot combine withHandler("GET") with withStreaming().
@@ -106,7 +102,7 @@ somewhere else.
 Only `GET` is affected. A `withHandler('POST')` coexists with `withStatus()` and `withHeader()`: the
 built handler map holds both the POST you wrote and the GET the builder synthesised.
 
-## `withMeta`: a resolver, not a placement
+## `withMeta` resolution {#withmeta-a-resolver-not-a-placement}
 
 `withMeta(resolver)` registers a synchronous or asynchronous resolver that runs **after** every layer
 has resolved, so it can read what they produced:
@@ -140,7 +136,7 @@ Layer props are `Partial` on `ctx.layerData` (a region that produced no data has
 them with `?.` and a default, as above. A title computed from a region that failed to load then
 degrades instead of throwing.
 
-## `withHeader`: three overloads, merged in order
+## `withHeader` overloads and merge order {#withheader-three-overloads-merged-in-order}
 
 `resolveHeaderDescriptor` normalises three call shapes into one descriptor list. The list resolves
 in declaration order, and later entries override earlier ones:
@@ -275,22 +271,18 @@ export const ordersPage = definePage()
   .build('/orders');
 ```
 
-Per request, the session resolves, the layer loads and renders, the meta resolver reads the layer's
-props to build the title, both header descriptors resolve against the same context, and the
-synthesised `GET` calls `ctx.render()` with the merged headers and the status.
+Per request, the session resolves, then the layer loads and renders. The meta resolver reads layer
+props for the title, both header descriptors use the same context, and the synthesised `GET` calls
+`ctx.render()` with merged headers and status.
 
 ## What to watch for
 
-- **The error names the method the builder saw, not the one you wrote.** `withForm` contributes a
-  header, so its pages report a `withHeader()` conflict.
+- **Form pages report a `withHeader()` conflict.** `withForm` contributes a header, so the error
+  names the method the builder saw.
 - **`withHeader` and `withStatus` require a render-capable context.** A handler invoked outside
   Fresh's rendering path throws per request; in tests, supply a `render` function.
-- **Streaming is checked first.** A page with streaming, headers and a `GET` handler reports the
-  streaming conflict; fixing it surfaces the header conflict next.
-- **Status is per page, not per request.** Conditional status codes need a custom handler.
-- **Header merging is per name, not per call.** A later map silently replaces a name an earlier call
-  set.
-- **Meta reads layer data, and layer data is partial.** Guard the read.
+- **Streaming conflicts surface first.** A page with streaming, headers and a `GET` handler reports
+  the streaming conflict; fixing it surfaces the header conflict next.
 
 ## Next steps
 

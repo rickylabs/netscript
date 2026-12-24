@@ -9,12 +9,10 @@ oldUrl: /how-to/add-a-service/
 
 # Add a service
 
-This recipe adds a typed oRPC service to an existing NetScript workspace. You define its contract,
-implement the handlers, serve it with `defineService`, and confirm it answers on its own port over
-both its OpenAPI surface and the `/api/rpc/*` endpoint that typed clients call. For the guided
-version that explains why each piece exists, follow the
-[Build a service tutorial](/tutorials/storefront/02-catalog-service/). For the runtime API, see the
-[`@netscript/service` reference](/reference/service/).
+Add a typed oRPC service named `users` to an existing NetScript workspace with a versioned contract,
+handlers and a `defineService` entrypoint. Verify its OpenAPI and `/api/rpc/*` surfaces on the
+assigned port. See the [Build a service tutorial](/tutorials/storefront/02-catalog-service/) for
+design rationale and the [`@netscript/service` reference](/reference/service/) for runtime APIs.
 
 ## Prerequisites
 
@@ -29,9 +27,8 @@ You need:
 - A free port. The scaffold allocates stable high-range ports (>= 49152) to standalone services,
   plugin APIs and apps, and writes them to your `appsettings.json`.
 
-This recipe adds a service named `users` on its assigned port, mirroring the example the scaffold
-ships, so every path and code shape below matches a generated workspace. Substitute your own name
-and port.
+The example mirrors the scaffold's `users` service, so its paths and code shapes match a generated
+workspace. Substitute your service name and port.
 
 ## 1. Scaffold the service
 
@@ -297,15 +294,17 @@ Aspire injects `PORT` at runtime. The typed source of truth is the `services.<na
 `netscript.config.ts`, which the scaffold wires as the fallback default; set the port there rather
 than editing the entrypoint.
 
-`defineService` mounts your router under an OpenAPI surface (`/api/v1/users/*`) and the RPC surface
-(`/api/rpc/v1/...`). The default mount points are `/api` for OpenAPI and `/api/rpc` for RPC; with
-`createService`, the builder's `apiPath` and `rpcPath` options override them.
+`defineService` mounts the router under OpenAPI (`/api/v1/users/*`, with REST routes under `/api/*`)
+and RPC (`/api/rpc/v1/...`). Typed-client procedures use
+`/api/rpc/<version>/<router>/<procedure>`. The RPC mount is under `/api/rpc`, not bare `/rpc`. The
+default mount points are `/api` for OpenAPI and `/api/rpc` for RPC; `createService` overrides them
+with `apiPath` and `rpcPath`. Point clients and smoke tests at these paths.
 
 To remove the service later, `netscript service remove users` deletes the service workspace, its
 appsettings and workspace registrations, the paired contracts, and the regenerated helpers. Pass
 `--keep-contract` to keep the API definition published after the runtime is retired.
 
-{{ comp callout { type: "note", title: "Need CORS, a database, or auth? Use createService" } }} To
+{{ comp callout { type: "note", title: "Compose cross-cutting concerns with createService" } }} To
 layer cross-cutting concerns, use the fluent builder instead of <code>defineService</code>. Each step
 returns the builder, so you compose only what you need before <code>.serve({ port })</code>:
 
@@ -348,19 +347,11 @@ is `/health`; check its allocated endpoint in Aspire when diagnosing startup.
 
 ## Production pitfalls
 
-- **Port collisions.** Every service needs a distinct port. The scaffold allocates unique high-range
-  ports (>= 49152). Read the port from `PORT` and let Aspire resolve it in orchestrated runs instead
-  of hard-coding it.
-- **RPC lives under `/api/rpc/*`.** The typed-client surface is
-  `/api/rpc/<version>/<router>/<procedure>`, not a bare `/rpc`. The REST/OpenAPI surface is
-  `/api/*`. Point clients and smoke tests at the right one.
-- **Contracts before handlers.** Edit the contract first, then the handler. A handler that gets
-  ahead of its contract breaks every client.
-- **Use the import alias.** Import contracts through `@<project>/contracts`, not a relative path, so
-  the service and its clients resolve the same type.
-- **No database yet at this step.** The scaffold handlers return seeded in-memory records. Wire
-  persistence with the [database recipe](/data-persistence/how-to/database-migration/) before you
-  depend on durability.
+- **Port collisions.** Give each service a distinct port. Read `PORT` and let Aspire resolve it in
+  orchestrated runs instead of hard-coding it; the scaffold allocates unique high-range ports
+  (>= 49152).
+- **No database yet.** Scaffold handlers return seeded in-memory records. Wire persistence with the
+  [database recipe](/data-persistence/how-to/database-migration/) before relying on durability.
 
 ## Next steps
 

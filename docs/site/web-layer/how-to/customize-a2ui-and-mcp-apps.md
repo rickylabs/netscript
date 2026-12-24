@@ -9,14 +9,24 @@ order: 106
 
 # Customize A2UI and MCP Apps in Figma
 
-Use a canary approval and a traffic-split widget to test your product's theme. The approval renders in the host application. The widget renders in a separate document and receives its colors, type and shape from the host.
+Use a canary approval and a traffic-split widget to test a product theme. The approval renders in
+the host application. The widget renders in a separate document and receives its colors, type and
+shape from the host.
 
-NetScript 0.0.10 includes the Figma theme export, URL preset installer and host token build. The A2UI renderer and MCP Apps style bundle require a version containing RFC 0014. The Figma masters document the intended presentation. Check which slots the registry item in your installed version exposes before wiring a custom component. [Editable walkthrough in Figma](https://www.figma.com/design/pGRLnkPPRZJZy74evNcQBr/?node-id=841-11) · [Component library](https://www.figma.com/design/pGRLnkPPRZJZy74evNcQBr/?node-id=827-11527)
+Current NetScript releases include the Figma theme export, URL preset installer and host token build. The A2UI
+renderer and MCP Apps style bundle require a build containing RFC 0014. The Figma masters document
+the intended presentation. Check which slots the registry item in your installed version exposes
+before wiring a custom component. See the
+[editable walkthrough](https://www.figma.com/design/pGRLnkPPRZJZy74evNcQBr/?node-id=841-11) and
+[component library](https://www.figma.com/design/pGRLnkPPRZJZy74evNcQBr/?node-id=827-11527).
 
 ## Set up one working frame
 
 1. Duplicate the library into your team's Figma workspace to edit variables and main components. To assemble screens using the published values, enable the library in your design file and place its instances from Assets.
-2. Open **Components · AI → A2UI & MCP Apps · RFC 0014**. Place a **Tool approval card** instance in an auto-layout frame. Set `state=pending` and `risk=high`. Change the operation to one from your product. On a 390 px frame, use **Tool approval card / touch**.
+2. Open **Components · AI → A2UI & MCP Apps · RFC 0014**. <!-- copy-ok: middot quotes the fixed Figma menu path -->
+   Place a **Tool approval card** instance in an auto-layout frame. Set `state=pending` and
+   `risk=high`. Change the operation to one from your product. On a 390 px frame, use
+   **Tool approval card / touch**.
 3. Set the frame's variable modes together using one row below. Select **Scheme → Light**, duplicate the frame, then switch its twin to **Dark**. Compare the status ink, action label, focus indicator and panel edge.
 
 | Preset | Router and language | Studio flavor | Base gray / accent | Density |
@@ -75,7 +85,12 @@ The guest must apply these variables to its own document at initialization and o
 }
 ```
 
-Switch the host to Dark while the guest is open. Compare the computed background and foreground in the guest document against the preset's `dark` entry in the generated bundle. Check that the draft allocation and input focus survive. If the host changes and the widget stays light, inspect the selected preset, the bundle passed at mount and the guest's context-change handler. [Theme your app](/web-layer/how-to/theme-your-app/) · [A2UI and the MCP App host](/ai/a2ui/)
+Switch the host to Dark while the guest is open. Compare the guest's computed background and
+foreground with the preset's `dark` entry in the generated bundle. Check that the draft allocation
+and input focus survive. If the host changes but the widget stays light, inspect the selected preset,
+the bundle passed at mount and the guest's context-change handler. See
+[Theme your app](/web-layer/how-to/theme-your-app/) and
+[A2UI and the MCP App host](/ai/a2ui/).
 
 ## Guest CSS variable reference
 

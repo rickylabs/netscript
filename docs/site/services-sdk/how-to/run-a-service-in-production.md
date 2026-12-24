@@ -65,9 +65,8 @@ the reserve.
 
 ## Compile one service
 
-Run the compiler from the project root. Commit the lockfile
-and declare the permissions the service needs. For a service that listens on a port from
-`PORT` and uses native tracing, run the following command.
+Run the compiler from the project root, commit the lockfile and declare the service's permissions.
+For a listener that reads `PORT` and uses native tracing, run this command.
 
 ```sh
 netscript compile src/main.ts --out dist/app --target x86_64-unknown-linux-gnu --otel --allow-net --allow-env --allow-read=/proc/self/limits
@@ -102,7 +101,7 @@ export const deploy = {
 For compiled listeners sharing a port, add `"net"` to the root `deno.json` file's `unstable`
 array before building. Preserve existing entries. If the array is absent, adding it replaces
 the compiler defaults. Keep `kv`, `temporal`, `tsgo`, `worker-options` and `raw-imports` to retain
-them alongside `net`. Grant network access to the listener. Deno 2.9.8 exits with code 70
+them alongside `net`. Grant network access to the listener. Deno 2.9.8 exits with code 70 <!-- copy-ok: version runtime-specific exit behavior recorded for the pinned toolchain per R-COPY-VERSION -->
 if it tries to enable `reusePort` without unstable net.
 
 Use the Linux V8 profile and supply the container memory ceiling in MiB.
