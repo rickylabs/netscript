@@ -126,7 +126,7 @@ export async function scaffoldShop(
 function rootConfiguration(source: string, options: ValidatedInitOptions): string {
   const config = JSON.parse(starterConfiguration(source, options, {
     // Match the existing @netscript/fresh and @netscript/ai dependency pins.
-    '@tanstack/ai': 'npm:@tanstack/ai@1.15.0',
+    '@tanstack/ai': 'npm:@tanstack/ai@1.16.0',
     '@durable-streams/client': 'npm:@durable-streams/client@0.2.7',
     '@durable-streams/tanstack-ai-transport': 'npm:@durable-streams/tanstack-ai-transport@0.0.10',
     ...signInImports(),
