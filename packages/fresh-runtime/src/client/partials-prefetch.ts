@@ -45,7 +45,7 @@ export function enabled(source: Element): boolean {
 
 /** The partial that a plain click on this link reads, unless the browser opens the link itself. */
 function managedUrl(link: HTMLAnchorElement): string | undefined {
-  const target = link.getAttribute('target') ??
+  const target = link.getAttribute('target') ||
     document.querySelector('base[target]')?.getAttribute('target');
   if (
     !link.hasAttribute('href') || !enabled(link) || link.hasAttribute('download') ||
@@ -138,14 +138,13 @@ export function requested(signal: AbortSignal, generation: () => number): {
       read,
       over: new AbortController(),
       // A click that comes before the end of the answer waits for it.
-      response: read.then(() => load).then(
-        (load) => load.response.ok ? load : undefined,
-        () => undefined,
-      ),
+      response: load.then(({ response }) => response.ok ? read.then(() => load) : undefined)
+        .catch(() => undefined),
     };
     held.set(entry.key, entry);
-    // A failure is no answer for a click, so the next request asks again.
-    void entry.response.then((load) => load ?? drop(entry));
+    // A failure is no answer for a click. The page can ask again as soon as it knows of it.
+    load.then(({ response }) => response.ok || drop(entry), () => drop(entry));
+    read.catch(() => drop(entry));
     request.signal.addEventListener('abort', () => drop(entry), { signal: entry.over.signal });
     emit('started', entry);
     request.response = copy;

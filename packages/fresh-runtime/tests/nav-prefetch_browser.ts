@@ -261,22 +261,23 @@ Deno.test('an answer ends with its signal, with a write, and with a failure', as
     { 'routes/index.tsx': requestPage },
     `
     ${requestHelpers}
-    // The page sees an error, and nothing waits for the click. The next request asks again.
-    assert.equal(await page.evaluate(async()=>(await window.ask('#fail')).status),503);
-    await page.waitForFunction(()=>window.log.length===2);
-    assert.equal(await ask('#fail'),'2:?fail');
+    // The page sees an error, and nothing waits for the click. It can ask again at once.
+    assert.deepEqual(await page.evaluate(async()=>[
+      (await window.ask('#fail')).status,
+      (await window.ask('#fail')).status,
+    ]),[503,200]);
     await click('#fail');
     await content('2:?fail');
     assert.deepEqual(requests.splice(0),['GET/?fail','GET/?fail']);
-    assert.deepEqual(await log(),['started/?fail','drained/?fail','started/?fail','claimed/?fail']);
+    await page.waitForFunction(()=>window.log.length===4);
+    assert.deepEqual((await log()).sort(),['claimed/?fail','drained/?fail','started/?fail','started/?fail']);
 
     // Without any answer it is the same, also for the press of a direct intent.
     const lose=()=>page.route('**/?direct',route=>route.abort(),{times:1});
     const lost=()=>page.evaluate(()=>window.ask('#direct').then(()=>'answer',()=>'lost'));
     await lose();
-    assert.equal(await lost(),'lost');
-    await finished(3);
-    assert.equal(await ask('#direct'),'3:?direct');
+    assert.equal(await page.evaluate(()=>window.ask('#direct').catch(()=>window.ask('#direct')).then(answer=>answer.status)),200);
+    await finished(4);
     await giveUp('#direct');
     await lose();
     assert.equal(await lost(),'lost');
@@ -322,10 +323,44 @@ Deno.test('an answer ends with its signal, with a write, and with a failure', as
     await page.waitForTimeout(100);
     assert.deepEqual(await page.evaluate(()=>window.unhandled),[]);
 
-    // Without a place for the copy, the page gets an error, and the request still ends.
+    // A read is over with its last byte, and an answer without its end is none.
     await page.waitForFunction(()=>document.querySelector('#form').dataset.freshState!=='pending');
     await page.evaluate(()=>window.reads.fill(0));
     await log();
+    for(const end of ['close','error']){
+      await page.evaluate(()=>{
+        const real=window.fetch;
+        window.fetch=()=>{
+          window.fetch=real;
+          return Promise.resolve(new Response(new ReadableStream({start:body=>window.body=body})));
+        };
+        void window.ask('#a').then(answer=>answer.text()).catch(()=>{});
+      });
+      assert.equal(await ask('#a2'),undefined);
+      assert.deepEqual(await page.evaluate(()=>window.reads),[1,0]);
+      await page.evaluate(end=>window.body[end](),end);
+      await finished(1);
+      if(end==='close')await giveUp('#a');
+    }
+    await page.waitForFunction(()=>window.log.length===3);
+    assert.deepEqual(await log(),['started/?a','drained/?a','started/?a']);
+
+    // A click that waited for an error asks the server itself.
+    await page.evaluate(()=>{
+      const real=window.fetch;
+      window.fetch=()=>{
+        window.fetch=real;
+        return new Promise(resolve=>window.reply=resolve);
+      };
+      void window.ask('#a');
+    });
+    await click('#a');
+    await page.evaluate(()=>window.reply(new Response('',{status:503})));
+    await content('13:?a');
+    await page.evaluate(()=>window.reads.fill(0));
+    await log();
+
+    // Without a place for the copy, the page gets an error, and the request still ends.
     const error=page.waitForEvent('pageerror');
     await page.evaluate(()=>{
       const detail=Object.freeze({signal:new AbortController().signal});
@@ -358,6 +393,8 @@ Deno.test('nothing is read ahead for a link that the browser opens itself', asyn
       base.target='_blank';
       document.head.append(base);
     });
+    assert.equal(await ask('#a'),undefined);
+    await page.evaluate(()=>document.querySelector('#a').target='');
     assert.equal(await ask('#a'),undefined);
     await page.evaluate(()=>document.querySelector('base').remove());
     // The page has to say how long an answer is good for.

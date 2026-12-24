@@ -205,8 +205,8 @@ reduced-data preference.
 
 An answer with an error status goes to the page, but never to a click. The next request asks again.
 The events above report these requests too. `intent.prefetch.drained` says that an answer was read
-to its end and no click took it. An error status counts as such an answer. A request that gets no
-answer sends neither `claimed` nor `drained`.
+to its end and no click took it. An error status counts as such an answer. Without any answer the
+event is not sent.
 
 Read ahead only what a GET may read. A link that changes something has to be a form with POST.
 
