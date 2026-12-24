@@ -92,7 +92,7 @@ file-backed, with no Aspire container. Keep `--db postgres` to follow along. Run
 {{ comp.apiTable({ caption: "Common netscript init options", rows: [
   { name: "--service --service-name <name> --service-port <port>", type: "flag group", desc: "Include an example oRPC service at the endpoint Aspire reports." },
   { name: "--db <engine>", type: "flag", desc: "Scaffold a Drizzle ORM v1 database workspace. First-class engines: postgres (default for this track), mysql, mssql, sqlite, turso. Omit or use --db none to skip database tooling." },
-  { name: "--no-aspire", type: "flag", desc: "Skip the Aspire orchestration files — you would then wire infrastructure yourself. Do NOT pass this for the track; we rely on aspire start." },
+  { name: "--no-aspire", type: "flag", desc: "Skip the Aspire orchestration files. You would then wire infrastructure yourself. Do NOT pass this for the track; we rely on aspire start." },
   { name: "--editor <none|zed|vscode>", type: "flag", desc: "Generate editor settings for the chosen editor." },
   { name: "--dry-run", type: "flag", desc: "Plan the scaffold and print totals without writing any files." }
 ] }) }}
@@ -106,8 +106,8 @@ file-backed, with no Aspire container. Keep `--db postgres` to follow along. Run
     { name: "apps/dashboard/", comment: "Fresh frontend (defineFreshApp)" },
     { name: "contracts/", comment: "Shared oRPC contracts, versioned under versions/v1/" },
     { name: "services/products/", comment: "The example oRPC service (src/main.ts, router.ts, routers/)" },
-    { name: "plugins/", comment: "Plugin registry + manifests — empty until chapter 4" },
-    { name: "database/", comment: "Postgres workspace (Drizzle spaces + SQL migrations) — initialize before editing" },
+    { name: "plugins/", comment: "Plugin registry + manifests: empty until chapter 4" },
+    { name: "database/", comment: "Postgres workspace (Drizzle spaces + SQL migrations): initialize before editing" },
     { name: "tests/", comment: "Workspace-level test suite scaffolded alongside the project" },
     { name: "aspire/", children: [
       { name: "apphost.mts", comment: "Entry point for aspire start" },

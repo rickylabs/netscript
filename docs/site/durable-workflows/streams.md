@@ -20,6 +20,7 @@ Streams use the Durable Streams protocol. Define a typed schema with
 [`defineStreamSchema`](/reference/streams/), open a producer with `createDurableStream` or the
 service-facing `createServiceStreamProducer`, and `upsert`, `delete` and `flush` entity state on a
 durable-stream server. The server runs as an Aspire resource on its assigned port.
+
 `@netscript/plugin-streams-core` writes through `@durable-streams/client` with idempotent delivery;
 `@netscript/plugin-streams` carries the service manifest and `defineStreamTopic` definitions.
 Workers, sagas and auth publish live state; consumers read the server's HTTP/SSE protocol to
@@ -457,8 +458,9 @@ The harness then offered one small numbered upsert per second for 60 seconds, ro
 across that phase's streams. It counted a delivery when the reader received the committing
 control. The slow-reader layout delayed one client's processing by 250 ms per SSE frame.
 
-All 9 trials completed on Linux x86_64 with 16 available logical CPUs and 92.1 GiB of reported
-system memory. The trials recorded
+<!-- copy-ok: version benchmark runtime environment recorded in worklog per R-COPY-VERSION -->
+All 9 trials completed on Deno 2.9.5 on Linux x86_64 with
+16 available logical CPUs and 92.1 GiB of reported system memory. The trials recorded
 3,180 verified deliveries, 0 delivery gaps, 0 duplicates, 0 out-of-order commits, and 0 reconnects.
 All 540 offered writes across the 9 trials were acknowledged on the first attempt within 60.1 s
 (maximum 60,009.1 ms for the 60th one-second offer). Latency includes the time from enqueue

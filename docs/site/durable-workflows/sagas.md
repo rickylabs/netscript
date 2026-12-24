@@ -146,7 +146,7 @@ atomic stores alike:
   into the branch.
 - **Compensating status:** `compensating` means the undo is still running; it is not a final status.
   An ordinary `.on()` handler that returns no terminal effect leaves a `compensating` instance as
-  `compensating` and never returns it to `running`. Rows that earlier runtimes left at
+  `compensating` and never returns it to `running`. Rows that runtimes before 0.0.8 left at <!-- copy-ok: version historical breaking-change release scope per R-COPY-VERSION -->
   `compensating` still load. To end one, deliver a message whose `.on()` handler returns
   `sagaFail(...)` or `sagaComplete(...)`.
 - **Replay identity:** Each outcome commit expects the version the compensation ran against and

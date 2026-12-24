@@ -203,7 +203,7 @@ the trigger and stream archetypes:
 ] }) }}
 
 {{ comp callout { type: "note", title: "Trigger ingress and stream producers" } }}
-<strong>Triggers</strong> serve a typed v1 oRPC contract for trigger and event introspection and management, but the webhook ingress endpoint (<code>POST /api/v1/webhooks/:triggerId</code>) stays a raw route: it verifies an HMAC signature over the raw request bytes, which oRPC's schema parsing can't do, so third-party senders POST to a plain URL. Trigger handlers can <code>enqueueJob</code> immediately or <code>defer</code> a durable one-shot replay until a future timestamp. <strong>Streams</strong> are split: <code>createDurableStream</code> in <code>@netscript/plugin-streams-core</code> is the producer runtime (served as an Aspire service and used by the workers, auth and sagas plugins), and <code>@netscript/plugin-streams</code> carries the manifest and typed topic definitions. Consumers read streams over HTTP/SSE. The <a href="/durable-workflows/streams/#breaking-migration-in-008">streams migration</a> lists the removed root producer and consumer helpers.
+<strong>Triggers</strong> serve a typed v1 oRPC contract for trigger and event introspection and management, but the webhook ingress endpoint (<code>POST /api/v1/webhooks/:triggerId</code>) stays a raw route: it verifies an HMAC signature over the raw request bytes, which oRPC's schema parsing can't do, so third-party senders POST to a plain URL. Trigger handlers can <code>enqueueJob</code> immediately or <code>defer</code> a durable one-shot replay until a future timestamp. <strong>Streams</strong> are split: <code>createDurableStream</code> in <code>@netscript/plugin-streams-core</code> is the producer runtime (served as an Aspire service and used by the workers, auth and sagas plugins), and <code>@netscript/plugin-streams</code> carries the manifest and typed topic definitions. Consumers read streams over HTTP/SSE. The <a href="/durable-workflows/streams/#breaking-migration-in-008">0.0.8 migration</a> lists the removed root producer and consumer helpers. <!-- copy-ok: version historical breaking-change release scope per R-COPY-VERSION -->
 {{ /comp }}
 
 ## Step 5: Register the plugin in `netscript.config.ts`
@@ -269,8 +269,8 @@ probe uses `HealthCheckPath` in appsettings, defaulting to `/health`. Background
 `RequiresKv: true` serve the shared `/health` contract; the generator selects them by capability,
 including renamed resources.
 
-The unused `declareHealthChecks` contribution hook and its spec types were removed. Remove legacy
-overrides and imports, and keep capability and health endpoint metadata.
+The unused `declareHealthChecks` contribution hook and its spec types were removed in 0.0.8. <!-- copy-ok: version historical breaking-change release scope per R-COPY-VERSION -->
+Remove legacy overrides and imports, and keep capability and health endpoint metadata.
 [Background child health](/orchestration-runtime/child-health/) defines the states and the
 crash-loop threshold.
 

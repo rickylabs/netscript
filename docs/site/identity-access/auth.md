@@ -194,13 +194,14 @@ await fetch(`${AUTH}/signout`, {
 });
 ```
 
-### Signout changes
+<!-- copy-ok: version historical breaking-change release scope per R-COPY-VERSION -->
+### Signout changes in 0.0.8
 
 > [!WARNING]
-> Signout semantics changed. An anonymous call now gets `401`, a `sessionId` must belong to the
-> caller, and `everywhere` revokes all of the caller's sessions.
+> Signout semantics changed in 0.0.8. An anonymous call now gets `401`, a `sessionId` must belong to the caller, and `everywhere` revokes all of the caller's sessions. <!-- copy-ok: version historical breaking-change release scope per R-COPY-VERSION -->
 
-`SignoutInput` keeps its fields. Before this change, signout revoked any `sessionId` it was given,
+<!-- copy-ok: version historical breaking-change release scope per R-COPY-VERSION -->
+`SignoutInput` keeps its fields. Up to 0.0.7, signout revoked any `sessionId` it was given,
 without a credential, and ignored `everywhere`. To revoke a session you do not own, call `revokeSession`
 with a credential holding `auth:sessions:revoke`. Custom implementations must add:
 

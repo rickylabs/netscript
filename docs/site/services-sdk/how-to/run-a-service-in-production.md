@@ -101,8 +101,8 @@ export const deploy = {
 For compiled listeners sharing a port, add `"net"` to the root `deno.json` file's `unstable`
 array before building. Preserve existing entries. If the array is absent, adding it replaces
 the compiler defaults. Keep `kv`, `temporal`, `tsgo`, `worker-options` and `raw-imports` to retain
-them alongside `net`. Grant network access to the listener. The pinned Deno toolchain exits with
-code 70 if it tries to enable `reusePort` without unstable net.
+them alongside `net`. Grant network access to the listener. Deno 2.9.8 exits with code 70 <!-- copy-ok: version runtime-specific exit behavior recorded for the pinned toolchain per R-COPY-VERSION -->
+if it tries to enable `reusePort` without unstable net.
 
 Use the Linux V8 profile and supply the container memory ceiling in MiB.
 

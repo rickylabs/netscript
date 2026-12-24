@@ -101,7 +101,7 @@ discovery when omitted.
 ] }) }}
 
 > [!WARNING]
-> **RabbitMQ adapter change**
+> **Changed in 0.0.8** <!-- copy-ok: version historical breaking-change release scope per R-COPY-VERSION -->
 >
 > The RabbitMQ adapter now uses amqplib 2, and an explicit `heartbeat=0`
 > in a connection URL disables heartbeats. To keep broker-negotiated heartbeats, remove that query

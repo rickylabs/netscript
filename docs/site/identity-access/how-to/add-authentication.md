@@ -407,7 +407,8 @@ call. Bearer headers require HTTPS outside localhost and loopback development.
 > Keep `authCachePartition` stable and non-secret. Never use a token, session id, email or any
 > other reversible identifier.
 
-### Cookie migration
+<!-- copy-ok: version historical breaking-change release scope per R-COPY-VERSION -->
+### 0.0.8 cookie migration
 
 Projects with their own backend, session routes, and browser bridge can opt out of the generated browser topology before installing auth or running lifecycle commands. Set `NetScript.Apps.<app>.Auth.BrowserTopology` to `"authored"` in `appsettings.json`; the default is `"scaffold"`.
 
@@ -418,7 +419,7 @@ Projects with their own backend, session routes, and browser bridge can opt out 
 [App-owned browser authentication](/cli-reference/#app-owned-browser-authentication) has the configuration example and mixed-workspace behavior.
 
 > [!WARNING]
-> The callback contract and the cookie policy changed, and both changes break existing callers.
+> The callback contract and the cookie policy changed in 0.0.8, and both changes break existing callers. <!-- copy-ok: version historical breaking-change release scope per R-COPY-VERSION -->
 
 - **Callback contract.** The callback input accepts an optional `txn`, and the callback JSON no
   longer includes `sessionId`. Replace reads of `callback.sessionId` with a cookie jar and an

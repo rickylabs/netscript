@@ -171,7 +171,7 @@ helpers forward it as `NETSCRIPT_SAGA_PROJECTION`, and that environment value ta
 over settings.
 
 > [!IMPORTANT]
-> **Migration required**
+> **Changed in 0.0.8** <!-- copy-ok: version historical breaking-change release scope per R-COPY-VERSION -->
 >
 > Re-run each plugin install with `--no-db --no-samples --force` and regenerate helpers to
 > correct existing DB-dependent metadata. Preserve your user-owned configuration and samples
