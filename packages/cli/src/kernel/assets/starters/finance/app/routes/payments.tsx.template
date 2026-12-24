@@ -208,18 +208,16 @@ function PayExpense({ expenses, panel, error, locale }: PaymentsProps) {
   );
 }
 
-/** The invoice or the expense that a payment belongs to. */
+/** The invoice or the expense that a payment belongs to, and who paid or was paid. */
 function Purpose({ payment }: { readonly payment: Payment }) {
   const record = payment.direction === 'inbound'
     ? {
       text: payment.invoiceNumber ?? 'Invoice',
-      kind: 'Invoice',
       href: payment.invoiceId &&
         appRoutes.invoice.href({ path: { invoice: String(payment.invoiceId) } }),
     }
     : {
       text: payment.expenseTitle ?? 'Expense',
-      kind: 'Expense',
       href: payment.expenseId &&
         appRoutes.expense.href({ path: { expense: String(payment.expenseId) } }),
     };
@@ -228,7 +226,7 @@ function Purpose({ payment }: { readonly payment: Payment }) {
       {record.href
         ? <a class='finance-key' href={record.href}>{record.text}</a>
         : <span class='finance-key'>{record.text}</span>}
-      <small class='finance-desk'>{record.kind}</small>
+      <small>{payment.partyName}</small>
       <small class='finance-narrow'>{statusLabel(payment.method)}, {payment.reference}</small>
     </span>
   );
@@ -236,8 +234,8 @@ function Purpose({ payment }: { readonly payment: Payment }) {
 
 /** The search of the list. The service only filters payments by direction. */
 function matches(payment: Payment, search: string): boolean {
-  const { reference, invoiceNumber, expenseTitle } = payment;
-  return [reference, invoiceNumber, expenseTitle]
+  const { reference, invoiceNumber, expenseTitle, partyName } = payment;
+  return [reference, invoiceNumber, expenseTitle, partyName]
     .some((text) => text?.toLowerCase().includes(search.toLowerCase()));
 }
 
@@ -311,7 +309,7 @@ function PaymentsPage(props: PaymentsProps) {
           />
           <ListFind
             address={address}
-            label='Reference, invoice or expense'
+            label='Name, record or reference'
             search={search}
             keep={keep}
           />
@@ -324,7 +322,7 @@ function PaymentsPage(props: PaymentsProps) {
           emptyState={
             <Nothing title='No matching payments'>
               {search
-                ? 'Try another reference, invoice or expense, or clear the search.'
+                ? 'Try another name, invoice, expense or reference, or clear the search.'
                 : 'Choose another direction.'}
             </Nothing>
           }

@@ -33,9 +33,10 @@ import { PermissionDenied } from '../../(_components)/permission-denied.tsx';
 
 const MAX_BYTES = 512 * 1024;
 
-const EMAIL_FORM = '^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$';
-const DATE_FORM = '^\\d{4}-\\d{2}-\\d{2}$';
-const AMOUNT_FORM = '^\\d+(\\.\\d{1,2})?$';
+/** The texts are the ones of the service, which checks every value again. */
+const EMAIL = { form: '^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$', text: 'must be a valid email' };
+const DATE = { form: '^\\d{4}-\\d{2}-\\d{2}$', text: 'must be YYYY-MM-DD' };
+const AMOUNT = { form: '^\\d+(\\.\\d{1,2})?$', text: 'must be a positive decimal number' };
 
 /** The columns that the service reads. Every sample has one good row and one with errors. */
 const CSV_KINDS: Readonly<Record<ImportKind, CsvKind>> = {
@@ -44,7 +45,7 @@ const CSV_KINDS: Readonly<Record<ImportKind, CsvKind>> = {
     label: 'Invoices',
     columns: ['number', 'customer_name', 'customer_email', 'due_date', 'amount'],
     optional: ['currency', 'description'],
-    forms: { customer_email: EMAIL_FORM, due_date: DATE_FORM, amount: AMOUNT_FORM },
+    rules: { customer_email: EMAIL, due_date: DATE, amount: AMOUNT },
     sample: [
       'number,customer_name,customer_email,currency,due_date,description,amount',
       'INV-2026-4101,Linden Health,finance@linden.example,USD,2027-01-15,Quarterly retainer,1450.00',
@@ -56,7 +57,7 @@ const CSV_KINDS: Readonly<Record<ImportKind, CsvKind>> = {
     label: 'Expenses',
     columns: ['title', 'category', 'merchant', 'incurred_on', 'amount'],
     optional: ['currency'],
-    forms: { incurred_on: DATE_FORM, amount: AMOUNT_FORM },
+    rules: { incurred_on: DATE, amount: AMOUNT },
     sample: [
       'title,category,merchant,currency,incurred_on,amount',
       'Train to the client workshop,Travel,Alpine Rail,USD,2026-12-14,86.00',
@@ -113,6 +114,7 @@ function ExportRow(
       </span>
     )
     : 'Preparing the file';
+  const action = job?.status === 'completed' ? 'Export again' : 'Export';
   return (
     <Item
       title={EXPORT_TEXT[kind]}
@@ -124,12 +126,12 @@ function ExportRow(
             <input type='hidden' name='kind' value={kind} />
             <Button
               type='submit'
-              variant={job?.status === 'completed' ? 'ghost' : 'outline'}
+              variant='outline'
               size='sm'
               disabled={job && busy(job)}
-              aria-label={`Export ${EXPORT_TEXT[kind]}`}
+              aria-label={`${action} ${EXPORT_TEXT[kind]}`}
             >
-              Export
+              {action}
             </Button>
           </form>
           {job?.status === 'completed' && (

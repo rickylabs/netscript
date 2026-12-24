@@ -791,6 +791,88 @@ p.finance-quiet,
   color: inherit;
 }
 
+/* The invoice as the customer gets it. Only the print view shows it. */
+.finance-print {
+  --ns-fg: CanvasText;
+  --ns-muted-fg: CanvasText;
+  --ns-border-subtle: color-mix(in srgb, CanvasText 25%, Canvas);
+  --finance-pad: 0px;
+  display: none;
+  gap: var(--ns-space-8);
+  color: CanvasText;
+  font-size: var(--ns-text-sm);
+}
+.finance-print * {
+  background: none;
+  color: inherit;
+}
+.finance-print small {
+  display: block;
+  font-size: inherit;
+}
+.finance-print > header {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: var(--ns-space-8);
+  padding-block-end: var(--ns-space-4);
+  border-block-end: 2px solid CanvasText;
+}
+.finance-print :is(p, h1, dd, header + dl) {
+  margin: 0;
+}
+.finance-print > header :is(p, h1) {
+  font-family: var(--ns-font-heading);
+  font-size: var(--ns-text-xl);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: var(--ns-leading-tight);
+}
+.finance-print h1 {
+  text-align: end;
+}
+.finance-print strong {
+  font-weight: 600;
+}
+.finance-print h1 small {
+  letter-spacing: 0;
+  margin-block-start: var(--ns-space-1);
+  font-family: var(--ns-font-sans);
+  font-size: var(--ns-text-base);
+  font-weight: 400;
+}
+.finance-print > header + dl {
+  display: grid;
+  grid-template-columns: 2fr repeat(3, 1fr);
+  gap: var(--ns-space-6);
+}
+.finance-print > header + dl dt {
+  margin-block-end: var(--ns-space-1);
+  font-size: var(--ns-text-xs);
+}
+.finance-print > header + dl > :last-child {
+  text-align: end;
+}
+.finance-print .ns-responsive-table {
+  border: 0;
+}
+.finance-print .ns-responsive-table,
+.finance-print :is(th, td) {
+  border-radius: 0;
+}
+.finance-print th {
+  border-block-end: 1px solid CanvasText;
+}
+.finance-print tbody tr:last-child td {
+  border-block-end: 1px solid var(--ns-border-subtle);
+}
+.finance-print :is(th, td):first-child {
+  padding-inline-start: 0;
+}
+.finance-print :is(th, td):last-child {
+  padding-inline-end: 0;
+}
+
 /* The amount that the page is about. */
 .finance-balance {
   display: grid;
@@ -1056,16 +1138,20 @@ p.finance-quiet,
 .finance-first code {
   font-family: var(--ns-font-data, var(--ns-font-mono));
 }
+.finance-first small code {
+  margin-inline-end: var(--ns-space-2);
+}
 /* A value that the service will not take, with a sign beside the color. */
 .finance-wrong {
   display: inline-flex;
-  align-items: center;
+  align-items: baseline;
   gap: var(--ns-space-1);
   color: var(--finance-alert);
   font-weight: 500;
 }
 .finance-wrong svg {
   flex: none;
+  align-self: center;
   inline-size: 0.875rem;
   block-size: 0.875rem;
 }
@@ -1469,35 +1555,21 @@ p.finance-quiet,
     min-block-size: 44px;
   }
 }
-/* An invoice prints as its paper: black on white, also in the dark mode. */
+/* An invoice prints without the page around it: black on white, also in the dark mode. */
 @media print {
-  :root:has(.finance-paper),
-  :root:has(.finance-paper) body {
+  :root:has(.finance-print),
+  :root:has(.finance-print) body,
+  .ns-dashboard:has(.finance-print) {
+    display: block;
     background: Canvas;
     color-scheme: light;
   }
-  .ns-dashboard:has(.finance-paper) {
-    --ns-fg: CanvasText;
-    display: block;
-    background: none;
-
-    :is(.ns-dashboard__sidebar, .ns-dashboard__topbar, .finance-back),
-    :is([data-scope='page-header'][data-part='actions'], .ns-alert, .ns-detail-layout__aside),
-    .finance-paper ~ * {
-      display: none;
-    }
-    /* On paper, only a draft and a void invoice need their state. */
-    &:has(.finance-paper:is([data-status='issued'], [data-status='paid'])) .finance-title > .ns-badge {
-      display: none;
-    }
-    .finance-paper {
-      background: none;
-      box-shadow: none;
-    }
-    :is(.finance-heading, .finance-paper) * {
-      background: none;
-      color: CanvasText;
-    }
+  .ns-dashboard:has(.finance-print) :is(.ns-dashboard__sidebar, .ns-dashboard__topbar),
+  .finance-page:has(> .finance-print) > :not(.finance-print) {
+    display: none;
+  }
+  .finance-page > .finance-print {
+    display: grid;
   }
 }
 @media (width <= 68rem) {

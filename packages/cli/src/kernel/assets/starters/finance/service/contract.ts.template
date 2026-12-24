@@ -189,6 +189,8 @@ export const PaymentSchema = z.object({
   invoiceNumber: z.string().nullable(),
   expenseId: id.nullable(),
   expenseTitle: z.string().nullable(),
+  /** The customer of the invoice, or the merchant of the expense. */
+  partyName: z.string(),
   amountCents: cents,
   currency: CurrencySchema,
   method: PaymentMethodSchema,
@@ -475,11 +477,15 @@ export const FinanceContractV1 = {
         lines: z.array(InvoiceLineInputSchema).min(1).max(25),
       }))
       .output(InvoiceDetailSchema),
-    issue: financeBase.meta(routeMeta({ method: 'POST', path: '/finance/invoices/{invoiceId}/issue' }))
+    issue: financeBase.meta(
+      routeMeta({ method: 'POST', path: '/finance/invoices/{invoiceId}/issue' }),
+    )
       .meta(accessMeta(signedIn.access))
       .input(z.object({ invoiceId: id }))
       .output(InvoiceDetailSchema),
-    void: financeBase.meta(routeMeta({ method: 'POST', path: '/finance/invoices/{invoiceId}/void' }))
+    void: financeBase.meta(
+      routeMeta({ method: 'POST', path: '/finance/invoices/{invoiceId}/void' }),
+    )
       .meta(accessMeta(signedIn.access))
       .input(z.object({ invoiceId: id, reason: optionalText(300).optional() }))
       .output(InvoiceDetailSchema),
@@ -634,7 +640,9 @@ export const FinanceContractV1 = {
       .meta(accessMeta(signedIn.access))
       .input(z.object({ invitationId: id }))
       .output(z.object({ revoked: z.literal(true) })),
-    remove: financeBase.meta(routeMeta({ method: 'DELETE', path: '/finance/team/members/{userId}' }))
+    remove: financeBase.meta(
+      routeMeta({ method: 'DELETE', path: '/finance/team/members/{userId}' }),
+    )
       .meta(accessMeta(signedIn.access))
       .input(z.object({ userId: text(191) }))
       .output(z.object({ removed: z.literal(true) })),
@@ -646,7 +654,9 @@ export const FinanceContractV1 = {
     deliveries: financeBase
       .meta(routeMeta({ method: 'GET', path: '/finance/webhooks/deliveries' }))
       .meta(accessMeta(signedIn.access))
-      .input(z.object({ webhookId: id.optional(), limit: z.number().int().min(1).max(100).default(50) }))
+      .input(
+        z.object({ webhookId: id.optional(), limit: z.number().int().min(1).max(100).default(50) }),
+      )
       .output(z.object({ data: z.array(WebhookDeliverySchema) })),
     create: financeBase.meta(routeMeta({ method: 'POST', path: '/finance/webhooks' }))
       .meta(accessMeta(signedIn.access))
@@ -703,7 +713,9 @@ export const FinanceContractV1 = {
       .input(z.object({ expenseId: id }))
       .output(z.object({ expenseId: id, status: ExpenseStatusSchema, transitioned: z.boolean() })),
     completeExpenseSaga: financeBase
-      .meta(routeMeta({ method: 'POST', path: '/finance/internal/expenses/{expenseId}/saga-complete' }))
+      .meta(
+        routeMeta({ method: 'POST', path: '/finance/internal/expenses/{expenseId}/saga-complete' }),
+      )
       .meta(accessMeta(internal.access))
       .input(z.object({ expenseId: id, outcome: z.enum(['approved', 'rejected']) }))
       .output(z.object({ expenseId: id, completed: z.boolean() })),
@@ -715,13 +727,15 @@ export const FinanceContractV1 = {
       .meta(routeMeta({ method: 'POST', path: '/finance/internal/imports/{batchId}/claim' }))
       .meta(accessMeta(internal.access))
       .input(z.object({ batchId: id }))
-      .output(z.object({
-        batchId: id,
-        kind: ImportKindSchema,
-        rawCsv: z.string(),
-        createdById: z.string(),
-        attemptCount: count,
-      }).nullable()),
+      .output(
+        z.object({
+          batchId: id,
+          kind: ImportKindSchema,
+          rawCsv: z.string(),
+          createdById: z.string(),
+          attemptCount: count,
+        }).nullable(),
+      ),
     applyImportRow: financeBase
       .meta(routeMeta({ method: 'POST', path: '/finance/internal/imports/{batchId}/apply-row' }))
       .meta(accessMeta(internal.access))
@@ -764,7 +778,12 @@ export const FinanceContractV1 = {
       .input(z.object({ exportId: id }))
       .output(ExportJobSchema.nullable()),
     claimWebhookDelivery: financeBase
-      .meta(routeMeta({ method: 'POST', path: '/finance/internal/webhooks/deliveries/{deliveryId}/claim' }))
+      .meta(
+        routeMeta({
+          method: 'POST',
+          path: '/finance/internal/webhooks/deliveries/{deliveryId}/claim',
+        }),
+      )
       .meta(accessMeta(internal.access))
       .input(z.object({ deliveryId: id }))
       .output(z.object({
@@ -779,7 +798,12 @@ export const FinanceContractV1 = {
         payloadJson: z.string().optional(),
       })),
     reportWebhookDelivery: financeBase
-      .meta(routeMeta({ method: 'POST', path: '/finance/internal/webhooks/deliveries/{deliveryId}/result' }))
+      .meta(
+        routeMeta({
+          method: 'POST',
+          path: '/finance/internal/webhooks/deliveries/{deliveryId}/result',
+        }),
+      )
       .meta(accessMeta(internal.access))
       .input(z.object({
         deliveryId: id,

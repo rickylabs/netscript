@@ -4,7 +4,8 @@
  * dark mode at 1280x800 and 390x844 (zero pageerror, HTTP 200, visible h1, zero horizontal
  * overflow, @netscript/charts rendered, distinct light vs dark theme backgrounds, no word or
  * record number broken in two, and buttons of at least 44 px under a finger).
- * On /sign-in, each of the three methods shows exactly one form.
+ * On /sign-in, each of the three methods shows exactly one form. A printed invoice shows nothing
+ * of the page around it.
  *
  * Usage: node packages/cli/tests/starters/finance/browser.mjs <baseUrl>
  */
@@ -223,6 +224,32 @@ try {
         if (broken.length > 0) failures.push(`${name}: broken words: ${broken.join(', ')}`);
         const small = vp.width < 600 ? await page.evaluate(smallButtons) : [];
         if (small.length > 0) failures.push(`${name}: small buttons: ${small.join(', ')}`);
+      }
+
+      // On paper, only the invoice is left, in black on white.
+      await page.goto(`${baseUrl}/invoices?status=issued`, { waitUntil: 'networkidle' });
+      await page.locator('main a[href^="/invoices/"]:not([href="/invoices/new"])').first().click();
+      await page.getByRole('button', { name: 'Print', exact: true }).waitFor({ timeout: 5_000 });
+      await page.emulateMedia({ media: 'print', colorScheme: scheme });
+      const paper = await page.evaluate(() => {
+        const invoice = document.querySelector('.finance-print');
+        const seen = [...document.querySelectorAll('h1, h2, nav, button')]
+          .filter((element) => element.checkVisibility() && !invoice?.contains(element))
+          .map((element) => element.textContent.trim().slice(0, 40));
+        const channels = (color) => color.match(/[\d.]+/g)?.slice(0, 3).map(Number) ?? [];
+        return {
+          text: invoice?.checkVisibility() ? invoice.innerText : '',
+          seen,
+          dark: channels(getComputedStyle(invoice ?? document.body).color).every((c) => c === 0),
+          light: channels(getComputedStyle(document.body).backgroundColor).every((c) => c === 255),
+        };
+      });
+      const missing = ['Invoice', 'INV-', 'Billed to', 'Total', 'Amount due']
+        .filter((text) => !paper.text.includes(text));
+      if (missing.length > 0 || paper.seen.length > 0 || !paper.dark || !paper.light) {
+        failures.push(
+          `${scheme}/${vp.name} printed invoice: ${JSON.stringify({ missing, ...paper })}`,
+        );
       }
       await context.close();
     }

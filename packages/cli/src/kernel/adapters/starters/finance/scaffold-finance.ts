@@ -125,6 +125,7 @@ const AGENT_FILES = [
   ['routes/(_components)/finance-parts.tsx', 'amounts, people, states and titled sections'],
   ['routes/(_components)/finance-lists.tsx', 'the tabs, the search and the pages of every list'],
   ['routes/(_components)/side-panel.tsx', 'forms that open beside a page'],
+  ['routes/(_components)/invoice-print.tsx', 'the invoice on paper, as the customer gets it'],
   ['islands/OverviewCharts.tsx', 'cash flow, money due by week and spending by category'],
   ['islands/SignInMethods.tsx', 'the ways to sign in, in one card'],
   ['islands/MagicLinkConfirm.tsx', 'fragment-to-POST magic link confirmation island'],

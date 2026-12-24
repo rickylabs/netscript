@@ -32,6 +32,7 @@ import {
   PaymentMethodSchema,
 } from '../../../../../contracts/versions/v1/finance.contract.ts';
 import { SelectField } from '../../(_components)/finance-fields.tsx';
+import { InvoicePrint } from '../../(_components)/invoice-print.tsx';
 import { Amount, BackLink, Nothing, Section, Status } from '../../(_components)/finance-parts.tsx';
 import { PermissionDenied } from '../../(_components)/permission-denied.tsx';
 import { TextField } from '../../(_components)/text-field.tsx';
@@ -366,6 +367,7 @@ function InvoiceDetailPage({ account, state, invoice, error, locale }: InvoiceDe
           )}
         </DetailLayout.Main>
       </DetailLayout>
+      <InvoicePrint invoice={invoice} from={account?.organizationName ?? ''} locale={locale} />
     </section>
   );
 }

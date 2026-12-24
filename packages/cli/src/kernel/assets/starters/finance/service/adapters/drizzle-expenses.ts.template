@@ -104,6 +104,7 @@ async function loadExpenseDetail(d: AppSpaceDb, expenseId: number): Promise<Expe
       invoiceNumber: null,
       expenseId: payment.expenseId,
       expenseTitle: row.title,
+      partyName: row.merchant,
       amountCents: payment.amountCents,
       currency: payment.currency,
       method: PaymentMethodSchema.parse(payment.method),
@@ -259,7 +260,9 @@ export function createDrizzleExpenseStore(database: AppDb): ExpenseStore {
           action: eventType,
           entityType: 'expense',
           entityId: expenseId,
-          summary: `${decision === 'approved' ? 'Approved' : 'Rejected'} “${existing.title}”.`,
+          summary: `${decision === 'approved' ? 'Approved' : 'Rejected'} “${existing.title}” for ${
+            formatCentsText(existing.amountCents, existing.currency)
+          }.`,
           details: { decision, note, submittedById: existing.submittedById },
           occurredAt: now,
         });

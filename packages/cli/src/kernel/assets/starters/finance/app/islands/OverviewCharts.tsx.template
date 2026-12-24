@@ -98,7 +98,9 @@ export function CashFlowChart({ cashflowSeries, to, currency, locale }: CashFlow
             <div key={count} class={count === 6 ? 'finance-chart__wide' : 'finance-chart__narrow'}>
               <Parts.Root
                 {...chart}
-                description={`Each pair of bars covers ${parts[0]?.days ?? 1} days`}
+                description={`Each pair of bars covers ${
+                  parts[0]?.days ?? 1
+                } days from the date below it`}
                 data={parts}
                 x='start'
                 name={rangeOf(locale)}

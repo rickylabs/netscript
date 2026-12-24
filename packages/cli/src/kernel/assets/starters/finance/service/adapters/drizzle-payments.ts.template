@@ -8,6 +8,7 @@ import {
 } from '../../../../contracts/versions/v1/finance.contract.ts';
 import type { PaymentStore } from '../application/payments.ts';
 import { appendAuditInTx, queueWebhookDeliveriesInTx } from './drizzle-audit.ts';
+import { formatCentsText } from '../domain/money.ts';
 import { inTx, toIsoTimestamp } from './drizzle-db.ts';
 
 const { authUsers, expenses, invoices, payments } = appSchema;
@@ -20,7 +21,9 @@ export function createDrizzlePaymentStore(database: AppDb): PaymentStore {
           payment: payments,
           recordedByName: authUsers.name,
           invoiceNumber: invoices.number,
+          customerName: invoices.customerName,
           expenseTitle: expenses.title,
+          merchant: expenses.merchant,
         })
           .from(payments)
           .innerJoin(authUsers, eq(authUsers.id, payments.recordedById))
@@ -29,13 +32,16 @@ export function createDrizzlePaymentStore(database: AppDb): PaymentStore {
           .where(filter.direction ? eq(payments.direction, filter.direction) : undefined)
           .orderBy(desc(payments.paidAt), desc(payments.id))
       );
-      return rows.map(({ payment, recordedByName, invoiceNumber, expenseTitle }) => ({
+      return rows.map((
+        { payment, recordedByName, invoiceNumber, customerName, expenseTitle, merchant },
+      ) => ({
         id: payment.id,
         direction: PaymentDirectionSchema.parse(payment.direction),
         invoiceId: payment.invoiceId,
         invoiceNumber: invoiceNumber ?? null,
         expenseId: payment.expenseId,
         expenseTitle: expenseTitle ?? null,
+        partyName: customerName ?? merchant ?? '',
         amountCents: payment.amountCents,
         currency: payment.currency,
         method: PaymentMethodSchema.parse(payment.method),
@@ -93,7 +99,9 @@ export function createDrizzlePaymentStore(database: AppDb): PaymentStore {
           action: 'payment.recorded',
           entityType: 'payment',
           entityId: created!.id,
-          summary: `Recorded payment ${reference} for ${inv.number}.`,
+          summary: `Recorded payment ${reference} of ${
+            formatCentsText(amountCents, inv.currency)
+          } for ${inv.number}.`,
           details: {
             direction: 'inbound',
             invoiceId,
@@ -154,6 +162,7 @@ export function createDrizzlePaymentStore(database: AppDb): PaymentStore {
           invoiceNumber: inv.number,
           expenseId: null,
           expenseTitle: null,
+          partyName: inv.customerName,
           amountCents: created!.amountCents,
           currency: created!.currency,
           method,
@@ -200,7 +209,9 @@ export function createDrizzlePaymentStore(database: AppDb): PaymentStore {
           action: 'payment.recorded',
           entityType: 'payment',
           entityId: created!.id,
-          summary: `Recorded payout ${reference} for “${exp.title}”.`,
+          summary: `Recorded payout ${reference} of ${
+            formatCentsText(amountCents, exp.currency)
+          } for “${exp.title}”.`,
           details: {
             direction: 'outbound',
             expenseId,
@@ -234,6 +245,7 @@ export function createDrizzlePaymentStore(database: AppDb): PaymentStore {
           invoiceNumber: null,
           expenseId,
           expenseTitle: exp.title,
+          partyName: exp.merchant,
           amountCents: created!.amountCents,
           currency: created!.currency,
           method,

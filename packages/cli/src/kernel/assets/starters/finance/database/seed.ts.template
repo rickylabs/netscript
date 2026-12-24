@@ -545,7 +545,9 @@ export async function runSeed(options: SeedRunOptions = {}): Promise<SeedRunResu
               action: 'payment.recorded',
               entityType: 'payment',
               entityId: String(payment!.id),
-              summary: `Recorded payment ${reference} for ${number}.`,
+              summary: `Recorded payment ${reference} of ${
+                formatCentsText(paidCents, 'USD')
+              } for ${number}.`,
               detailsJson: JSON.stringify({ reference, amountCents: paidCents, currency: 'USD' }),
             });
           }
@@ -622,7 +624,9 @@ export async function runSeed(options: SeedRunOptions = {}): Promise<SeedRunResu
               action: `expense.${decision}`,
               entityType: 'expense',
               entityId,
-              summary: `${decision === 'approved' ? 'Approved' : 'Rejected'} “${title}”.`,
+              summary: `${decision === 'approved' ? 'Approved' : 'Rejected'} “${title}” for ${
+                formatCentsText(cents, 'USD')
+              }.`,
               detailsJson: JSON.stringify({ amountCents: cents, currency: 'USD' }),
             });
           }
@@ -646,7 +650,9 @@ export async function runSeed(options: SeedRunOptions = {}): Promise<SeedRunResu
               action: 'payment.recorded',
               entityType: 'payment',
               entityId: String(payment!.id),
-              summary: `Recorded payout ${reference} for “${title}”.`,
+              summary: `Recorded payout ${reference} of ${
+                formatCentsText(cents, 'USD')
+              } for “${title}”.`,
               detailsJson: JSON.stringify({ reference, amountCents: cents, currency: 'USD' }),
             });
           }

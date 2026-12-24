@@ -54,6 +54,7 @@
   font-size: var(--ns-text-small);
   color: var(--ns-muted-fg);
   line-height: var(--ns-leading-small);
+  text-wrap: pretty;
 }
 .ns-alert-dialog > [data-part='summary'] {
   margin-block-start: var(--ns-space-4);

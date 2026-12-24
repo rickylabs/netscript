@@ -125,6 +125,7 @@ const appFiles: readonly (readonly [string, TemplateKey])[] = [
   ['routes/(_components)/finance-fields.tsx', TEMPLATE_KEYS.financeFields],
   ['routes/(_components)/finance-lists.tsx', TEMPLATE_KEYS.financeLists],
   ['routes/(_components)/side-panel.tsx', TEMPLATE_KEYS.financeSidePanel],
+  ['routes/(_components)/invoice-print.tsx', TEMPLATE_KEYS.financeInvoicePrint],
   ['routes/(_components)/report-period.tsx', TEMPLATE_KEYS.starterReportPeriod],
   ['routes/_layout.tsx', TEMPLATE_KEYS.financeLayout],
   ['routes/sign-in/index.tsx', TEMPLATE_KEYS.financeSignInPage],

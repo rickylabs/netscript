@@ -75,6 +75,7 @@ export const FINANCE_TEMPLATE_KEYS = {
   financeParts: 'starters/finance/app/components/finance-parts.tsx.template',
   financeFields: 'starters/finance/app/components/finance-fields.tsx.template',
   financeSidePanel: 'starters/finance/app/components/side-panel.tsx.template',
+  financeInvoicePrint: 'starters/finance/app/components/invoice-print.tsx.template',
   financeLists: 'starters/finance/app/components/finance-lists.tsx.template',
   financeLayout: 'starters/finance/app/routes/_layout.tsx.template',
   financeGuard: 'starters/finance/app/routes/_middleware.ts.template',

@@ -103,6 +103,7 @@ async function loadInvoiceDetail(
       invoiceNumber: inv.number,
       expenseId: payment.expenseId,
       expenseTitle: null,
+      partyName: inv.customerName,
       amountCents: payment.amountCents,
       currency: payment.currency,
       method: PaymentMethodSchema.parse(payment.method),

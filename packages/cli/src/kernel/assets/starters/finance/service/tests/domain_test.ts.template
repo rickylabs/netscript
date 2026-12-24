@@ -1,12 +1,7 @@
 /** Pure domain tests: money, derived overdue, CSV parsing & formula neutralization, SSRF webhook URLs, and audit sanitization. */
 import { assert, assertEquals, assertThrows } from '@std/assert';
 import { sanitizeAuditDetails } from '../domain/permissions.ts';
-import {
-  formatCsvCell,
-  parseCsv,
-  serializeCsv,
-  validateImportRow,
-} from '../domain/csv.ts';
+import { formatCsvCell, parseCsv, serializeCsv, validateImportRow } from '../domain/csv.ts';
 import {
   canAdvanceExpense,
   canDecideExpense,
@@ -116,13 +111,16 @@ Deno.test('CSV parser handles RFC-4180 quotes, validates rows, and neutralizes s
   ]);
   assert(!longDesc.valid && longDesc.errorMessage.includes('200'));
 
-  assertThrows(() => parseCsv('a,b\n"unclosed'), Error, 'unclosed');
+  assertThrows(() => parseCsv('a,b\n"unclosed'), Error, 'has no closing quotation mark');
 
   assertEquals(formatCsvCell('=CMD()'), "'=CMD()");
   assertEquals(formatCsvCell('+1+1'), "'+1+1");
   assertEquals(formatCsvCell('-2*3'), "'-2*3");
   assertEquals(formatCsvCell('@SUM(A1)'), "'@SUM(A1)");
-  assertEquals(serializeCsv(['name', 'formula'], [['Acme', '=HYPERLINK("x")']]), 'name,formula\r\nAcme,"\'=HYPERLINK(""x"")"\r\n');
+  assertEquals(
+    serializeCsv(['name', 'formula'], [['Acme', '=HYPERLINK("x")']]),
+    'name,formula\r\nAcme,"\'=HYPERLINK(""x"")"\r\n',
+  );
 });
 
 Deno.test('webhook URL & IP SSRF validator blocks private/loopback/metadata targets and verifies HMAC', async () => {

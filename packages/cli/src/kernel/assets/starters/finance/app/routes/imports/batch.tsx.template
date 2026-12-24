@@ -271,7 +271,7 @@ function ImportBatchPage(
           label='Imported'
           value={batch.importedCount}
           detail={batch.importedCount > 0
-            ? 'Not saved twice if you import the file again'
+            ? 'Importing the file again does not add them twice'
             : undefined}
         />
         <StatsGrid.Card

@@ -79,9 +79,10 @@ address is verified.
 
 ## Print an invoice
 
-The page of an issued, paid or void invoice has a **Print** button. The print styles in
-`apps/{{appName}}/assets/finance.css` leave only the invoice on the page, in black on white. Drafts
-have no print view.
+The page of an issued, paid or void invoice has a **Print** button. The browser then prints the
+invoice alone, in black on white: the name of your organization, the customer, the dates, the lines,
+the totals and the amount that is still due. A void invoice has the title “Void invoice”. To add an
+address or bank details, edit `apps/{{appName}}/routes/(_components)/invoice-print.tsx`.
 
 ## CSV imports and exports
 
