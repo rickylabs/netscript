@@ -45,9 +45,11 @@ export function enabled(source: Element): boolean {
 
 /** The partial that a plain click on this link reads, unless the browser opens the link itself. */
 function managedUrl(link: HTMLAnchorElement): string | undefined {
+  const target = link.getAttribute('target') ??
+    document.querySelector('base[target]')?.getAttribute('target');
   if (
-    !enabled(link) || link.hasAttribute('download') ||
-    link.target && link.target !== '_self' || !local(link.href) ||
+    !link.hasAttribute('href') || !enabled(link) || link.hasAttribute('download') ||
+    target && target.toLowerCase() !== '_self' || !local(link.href) ||
     (link.href.includes('#') || location.hash) &&
       link.href.split('#')[0] === location.href.split('#')[0]
   ) return;
@@ -80,6 +82,8 @@ interface Requested extends Omit<Intent, 'timer'> {
   key: string;
   /** Ends with the last byte of the answer, whatever its status is. */
   read: Promise<unknown>;
+  /** Ends with the wait for a click, so that a long signal of the page keeps no old answers. */
+  over: AbortController;
 }
 
 const withoutHash = (url: string) => url.split('#')[0];
@@ -94,9 +98,13 @@ export function requested(signal: AbortSignal, generation: () => number): {
   clear: () => void;
 } {
   const held = new Map<string, Requested>();
+  function release(entry: Requested) {
+    held.delete(entry.key);
+    entry.over.abort();
+  }
   function drop(entry: Requested) {
     if (held.get(entry.key) !== entry) return;
-    held.delete(entry.key);
+    release(entry);
     entry.read.then(() => emit('drained', entry), () => undefined);
   }
   function clear() {
@@ -112,18 +120,23 @@ export function requested(signal: AbortSignal, generation: () => number): {
     const url = managedUrl(link);
     if (!url || held.has(withoutHash(url))) return;
     const load = fetchPartial(url, { signal });
-    request.response = load.then(({ response }) => response.clone());
+    const copy = load.then(({ response }) => response.clone());
     // The page may have no use for its copy any more.
-    request.response.catch(() => undefined);
-    const read = load.then(({ response, finish }) =>
-      response.clone().arrayBuffer().finally(finish)
-    );
+    copy.catch(() => undefined);
+    const read = load.then(async ({ response, finish }) => {
+      try {
+        await response.clone().body?.pipeTo(new WritableStream());
+      } finally {
+        finish();
+      }
+    });
     const entry: Requested = {
       key: withoutHash(url),
       url,
       generation: generation(),
       started: performance.now(),
       read,
+      over: new AbortController(),
       // A click that comes before the end of the answer waits for it.
       response: read.then(() => load).then(
         (load) => load.response.ok ? load : undefined,
@@ -133,8 +146,9 @@ export function requested(signal: AbortSignal, generation: () => number): {
     held.set(entry.key, entry);
     // A failure is no answer for a click, so the next request asks again.
     void entry.response.then((load) => load ?? drop(entry));
-    request.signal.addEventListener('abort', () => drop(entry), { once: true, signal });
+    request.signal.addEventListener('abort', () => drop(entry), { signal: entry.over.signal });
     emit('started', entry);
+    request.response = copy;
   }, { signal });
   signal.addEventListener('abort', clear, { once: true });
   return {
@@ -143,7 +157,7 @@ export function requested(signal: AbortSignal, generation: () => number): {
     take(url) {
       const entry = held.get(withoutHash(url));
       if (!entry) return;
-      held.delete(entry.key);
+      release(entry);
       emit('claimed', entry, performance.now() - entry.started);
       return entry.response;
     },
