@@ -231,6 +231,7 @@ function History(
           {
             key: 'status',
             compact: 'end',
+            class: 'finance-state',
             label: 'Status',
             cell: (batch) => <Status value={batch.status} />,
           },

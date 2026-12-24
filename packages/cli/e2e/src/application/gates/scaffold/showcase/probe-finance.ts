@@ -57,6 +57,13 @@ async function submitRedirect(
   );
 }
 
+/** The page that a form opens, without the name of what the form changed. */
+function pageAfter(location: string | null, page: RegExp, done: string, label: string): string {
+  const [path, query] = (location ?? '').split('?');
+  assert(page.test(path) && query === `done=${done}`, `${label} failed (${location})`);
+  return path;
+}
+
 async function signInPassword(base: string, email: string, password: string): Promise<Visitor> {
   const visitor = createVisitor(base);
   const loc = await visitor.submit('/sign-in', { intent: 'password', email, password });
@@ -206,7 +213,7 @@ export async function probeFinance(appHost: string, appName: string): Promise<vo
   const owner = await probeMultiProviderSignIn(base);
 
   // 2. Invoice create -> issue -> pay
-  const invLoc = await owner.submit('/invoices/new', {
+  const draftLoc = await owner.submit('/invoices/new', {
     customerName: 'Beacon Robotics',
     customerEmail: 'ap@beacon.example',
     currency: 'USD',
@@ -215,8 +222,32 @@ export async function probeFinance(appHost: string, appName: string): Promise<vo
     unitPrice: '950.00',
     quantity: '1',
   });
-  assert(invLoc !== null && /^\/invoices\/\d+$/.test(invLoc), `Invoice create failed (${invLoc})`);
-  await submitRedirect(owner, base, invLoc, [['action', 'issue']], invLoc, 'Invoice issue');
+  const invLoc = pageAfter(draftLoc, /^\/invoices\/\d+$/, 'drafted', 'Invoice create');
+  assert(
+    textOf(await owner.html(draftLoc!)).includes('The draft is saved'),
+    'The page of a new invoice does not say that the draft is saved',
+  );
+  await submitRedirect(
+    owner,
+    base,
+    invLoc,
+    [['action', 'issue']],
+    `${invLoc}?done=issued`,
+    'Invoice issue',
+  );
+  const tooMuch = await submitEntries(owner, base, invLoc, [
+    ['action', 'pay'],
+    ['amount', '9500.00'],
+    ['method', 'card'],
+    ['reference', 'E2E-TOO-MUCH'],
+  ]);
+  assert(
+    tooMuch.location === null &&
+      textOf(tooMuch.body).includes('The payment was not recorded') &&
+      textOf(tooMuch.body).includes('The amount is more than the open balance') &&
+      tooMuch.body.includes('value="9500.00"') && tooMuch.body.includes('value="E2E-TOO-MUCH"'),
+    'A payment above the open balance was not refused with the typed values kept',
+  );
   await submitRedirect(
     owner,
     base,
@@ -227,7 +258,7 @@ export async function probeFinance(appHost: string, appName: string): Promise<vo
       ['method', 'bank_transfer'],
       ['reference', 'E2E-INV-PAY-1'],
     ],
-    invLoc,
+    `${invLoc}?done=received`,
     'Invoice payment',
   );
   assert(textOf(await owner.html(invLoc)).includes('Paid'), 'Invoice did not transition to Paid');
@@ -238,7 +269,7 @@ export async function probeFinance(appHost: string, appName: string): Promise<vo
 
   // 3. Expense submit + saga advance + self-approval refusal + approver approval + payout
   const clerk = await signInPassword(base, 'clerk@acme.example', 'acme-demo-2026');
-  const expLoc = await clerk.submit('/expenses/new', {
+  const submittedLoc = await clerk.submit('/expenses/new', {
     title: 'E2E Conference Rail Ticket',
     merchant: 'Alpine Rail',
     category: 'Travel',
@@ -246,7 +277,7 @@ export async function probeFinance(appHost: string, appName: string): Promise<vo
     amount: '215.00',
     currency: 'USD',
   });
-  assert(expLoc !== null && /^\/expenses\/\d+$/.test(expLoc), `Expense submit failed (${expLoc})`);
+  const expLoc = pageAfter(submittedLoc, /^\/expenses\/\d+$/, 'submitted', 'Expense submit');
 
   // Wait for background worker + expense-approval saga to advance submitted -> awaiting_approval.
   await eventually(
@@ -256,7 +287,7 @@ export async function probeFinance(appHost: string, appName: string): Promise<vo
   );
 
   // Owner submits own expense and verifies self-approval is blocked in UI AND POST!
-  const ownerExpLoc = await owner.submit('/expenses/new', {
+  const ownExpense = await owner.submit('/expenses/new', {
     title: 'Owner Self Expense Check',
     merchant: 'Zurich Coffee',
     category: 'Meals',
@@ -264,9 +295,11 @@ export async function probeFinance(appHost: string, appName: string): Promise<vo
     amount: '35.00',
     currency: 'USD',
   });
-  assert(
-    ownerExpLoc !== null && /^\/expenses\/\d+$/.test(ownerExpLoc),
-    'Owner expense submit failed',
+  const ownerExpLoc = pageAfter(
+    ownExpense,
+    /^\/expenses\/\d+$/,
+    'submitted',
+    'Owner expense submit',
   );
   const ownerExpText = textOf(await owner.html(ownerExpLoc));
   assert(
@@ -290,7 +323,7 @@ export async function probeFinance(appHost: string, appName: string): Promise<vo
       action: 'decide',
       decision: 'approved',
       note: 'Verified receipt',
-    }) === expLoc,
+    }) === `${expLoc}?done=approved`,
     'Approver failed to approve expense',
   );
   assert(textOf(await owner.html(expLoc)).includes('Approved'), 'Expense did not reach Approved');
@@ -300,7 +333,7 @@ export async function probeFinance(appHost: string, appName: string): Promise<vo
       amountCents: '21500',
       method: 'wire',
       reference: 'E2E-EXP-PAY-1',
-    }) === expLoc,
+    }) === `${expLoc}?done=paid-out`,
     'Approved expense payout failed',
   );
   assert(textOf(await owner.html(expLoc)).includes('Paid'), 'Expense did not reach Paid');
@@ -313,7 +346,10 @@ export async function probeFinance(appHost: string, appName: string): Promise<vo
     ['permissions', 'overview.read'],
     ['permissions', 'invoices.read'],
   ]);
-  assert(roleRes.status === 303 && roleRes.location === '/team', 'Custom role creation failed');
+  assert(
+    roleRes.status === 303 && roleRes.location === '/team?done=role-created',
+    'Custom role creation failed',
+  );
   const teamHtml = await owner.html('/team');
   const customRoleId = /<option value="(\d+)">Invoice Viewer E2E<\/option>/.exec(teamHtml)?.[1];
   const auditorRowMatch = /auditor@acme\.example[\s\S]*?name="userId" value="([^"]+)"/.exec(
@@ -328,7 +364,7 @@ export async function probeFinance(appHost: string, appName: string): Promise<vo
       action: 'assign-role',
       userId: auditorRowMatch[1],
       roleId: customRoleId,
-    }) === '/team',
+    }) === '/team?done=member-saved',
     'Assigning custom role failed',
   );
 
@@ -423,7 +459,8 @@ export async function probeFinance(appHost: string, appName: string): Promise<vo
   )?.[1];
   assert(demoId, 'Local demo webhook send-test form not found on /webhooks');
   assert(
-    await owner.submit('/webhooks', { action: 'send-test', webhookId: demoId }) === '/webhooks',
+    await owner.submit('/webhooks', { action: 'send-test', webhookId: demoId }) ===
+      '/webhooks?done=test-queued',
     'Webhook test send failed',
   );
   // The receiver checks the HMAC itself, so its own list has to report the delivery as verified.

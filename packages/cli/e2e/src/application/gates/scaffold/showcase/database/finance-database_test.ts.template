@@ -766,11 +766,14 @@ test('B1/B4/B6/B7: amount caps, conflict-free numbering, draft exclusion from Ov
   );
   const recentAudit = await auditStore.list({ limit: 25 });
   assert(
-    recentAudit.some((e) => e.action === 'invoice.issued' && e.summary.includes('70000.00 USD')),
+    recentAudit.some((e) =>
+      e.action === 'invoice.issued' &&
+      e.summary === `Issued invoice ${bigDraft.number} for $70,000.00.`
+    ),
     'Issued invoice audit entry must format decimal amount',
   );
   assert(
-    recentAudit.some((e) => e.action === 'expense.submitted' && e.summary.includes('1240.00 USD')),
+    recentAudit.some((e) => e.action === 'expense.submitted' && e.summary.includes(' $1,240.00')),
     'Submitted expense audit entry must format decimal amount',
   );
 });

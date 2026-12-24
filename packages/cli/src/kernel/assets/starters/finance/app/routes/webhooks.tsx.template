@@ -26,13 +26,33 @@ import {
   type Account,
   type WebhookDelivery,
   type WebhookEndpoint,
+  type WebhookEvent,
   WebhookEventSchema,
 } from '../../../../contracts/versions/v1/finance.contract.ts';
 import { ListPages, pageOf } from '../(_components)/finance-lists.tsx';
-import { Nothing, NotLoaded, Section, Status } from '../(_components)/finance-parts.tsx';
+import {
+  Nothing,
+  NotLoaded,
+  Outcome,
+  type OutcomeName,
+  outcomeOf,
+  Section,
+  Status,
+  withOutcome,
+} from '../(_components)/finance-parts.tsx';
 import { PermissionDenied } from '../(_components)/permission-denied.tsx';
 import { SidePanel } from '../(_components)/side-panel.tsx';
 import { TextField } from '../(_components)/text-field.tsx';
+
+/** A form that was refused. Its panel opens again with what was typed. */
+interface Refused {
+  readonly error: string;
+  /** The panel with the form. Without it, the message stands above the page. */
+  readonly panel?: string;
+  readonly name: string;
+  readonly url: string;
+  readonly events: readonly WebhookEvent[];
+}
 
 interface WebhooksProps {
   readonly account?: Account;
@@ -43,7 +63,8 @@ interface WebhooksProps {
   readonly deliveries?: readonly WebhookDelivery[];
   readonly localSink?: readonly LocalWebhookEntry[];
   readonly revealedSecret?: { readonly webhookId: number; readonly secret: string };
-  readonly error?: string;
+  readonly refused?: Refused;
+  readonly done?: string;
   readonly url: URL;
   readonly locale: string;
 }
@@ -67,8 +88,11 @@ function Step(
   );
 }
 
-function EndpointForm({ endpoint }: { readonly endpoint?: WebhookEndpoint }) {
+function EndpointForm(
+  { endpoint, refused }: { readonly endpoint?: WebhookEndpoint; readonly refused?: Refused },
+) {
   const id = endpoint ? `endpoint-${endpoint.id}` : 'new-endpoint';
+  const given = refused ?? endpoint;
   return (
     <form
       id={endpoint ? `edit-endpoint-${endpoint.id}-form` : 'new-endpoint-form'}
@@ -76,6 +100,9 @@ function EndpointForm({ endpoint }: { readonly endpoint?: WebhookEndpoint }) {
       class='finance-form'
       f-client-nav={false}
     >
+      {refused && (
+        <Alert variant='destructive' title='The endpoint was not saved'>{refused.error}</Alert>
+      )}
       <input type='hidden' name='action' value={endpoint ? 'update' : 'create'} />
       {endpoint && (
         <>
@@ -90,7 +117,7 @@ function EndpointForm({ endpoint }: { readonly endpoint?: WebhookEndpoint }) {
         required
         maxLength={120}
         placeholder='Accounting system'
-        value={endpoint?.name}
+        value={given?.name}
       />
       {!endpoint?.isLocalDemo && (
         <TextField
@@ -101,7 +128,7 @@ function EndpointForm({ endpoint }: { readonly endpoint?: WebhookEndpoint }) {
           required
           placeholder='https://hooks.partner.example/finance'
           help='A public HTTPS address. Private network addresses are not allowed.'
-          value={endpoint?.url}
+          value={given?.url}
         />
       )}
       <fieldset class='finance-choices'>
@@ -111,7 +138,7 @@ function EndpointForm({ endpoint }: { readonly endpoint?: WebhookEndpoint }) {
             key={event}
             name='events'
             value={event}
-            defaultChecked={endpoint?.events.includes(event) ?? true}
+            defaultChecked={given?.events.includes(event) ?? true}
           >
             <code class='finance-code'>{event}</code>
           </Checkbox>
@@ -123,8 +150,9 @@ function EndpointForm({ endpoint }: { readonly endpoint?: WebhookEndpoint }) {
 
 /** The address, the events and the secret of one endpoint, with everything that it can do. */
 function Endpoint(
-  { endpoint, secret, canManage }: {
+  { endpoint, refused, secret, canManage }: {
     readonly endpoint: WebhookEndpoint;
+    readonly refused?: Refused;
     readonly secret?: string;
     readonly canManage: boolean;
   },
@@ -158,8 +186,9 @@ function Endpoint(
               submit='Save endpoint'
               variant='outline'
               size='sm'
+              open={Boolean(refused)}
             >
-              <EndpointForm endpoint={endpoint} />
+              <EndpointForm endpoint={endpoint} refused={refused} />
               {!isLocalDemo && (
                 <div class='finance-leave'>
                   <p>Its delivery history is deleted with it.</p>
@@ -238,7 +267,17 @@ function Endpoint(
   );
 }
 
-function Deliveries({ deliveries, canManage, url, locale }: WebhooksProps) {
+/** What the receiver answered about the signature of a delivery. */
+function signatureText({ signatureVerified, status }: WebhookDelivery): string {
+  if (signatureVerified) return 'Verified';
+  return status === 'pending'
+    ? 'Not checked yet'
+    : status === 'failed'
+    ? 'Not checked'
+    : 'Not confirmed';
+}
+
+function Deliveries({ deliveries, endpoints, canManage, url, locale }: WebhooksProps) {
   if (!deliveries) return <NotLoaded title='The deliveries could not be loaded' />;
   const list = pageOf(deliveries, url, 8);
   return (
@@ -262,7 +301,12 @@ function Deliveries({ deliveries, canManage, url, locale }: WebhooksProps) {
             cell: (delivery) => (
               <span class='finance-two'>
                 <span class='finance-key'>{delivery.eventType}</span>
-                <small>{delivery.webhookName}</small>
+                {/* With one endpoint, its name would stand in every row. */}
+                {endpoints?.length !== 1 && <small>{delivery.webhookName}</small>}
+                <small class='finance-narrow'>
+                  {signatureText(delivery)},{' '}
+                  {delivery.attempts === 1 ? '1 attempt' : `${delivery.attempts} attempts`}
+                </small>
               </span>
             ),
           },
@@ -300,14 +344,7 @@ function Deliveries({ deliveries, canManage, url, locale }: WebhooksProps) {
             key: 'signature',
             compact: 'hidden',
             label: 'Signature',
-            cell: (delivery) =>
-              delivery.signatureVerified
-                ? 'Verified'
-                : delivery.status === 'pending'
-                ? 'Not checked yet'
-                : delivery.status === 'failed'
-                ? 'Not checked'
-                : 'Not confirmed',
+            cell: signatureText,
           },
           {
             key: 'time',
@@ -349,6 +386,9 @@ function Deliveries({ deliveries, canManage, url, locale }: WebhooksProps) {
   );
 }
 
+/** The received events that the page shows. */
+const RECEIVED = 6;
+
 /** What the receiver of the development server got. It exists only on this computer. */
 function LocalReceiver(
   { entries, locale }: {
@@ -360,7 +400,9 @@ function LocalReceiver(
   return (
     <Section
       title='Received by the local endpoint'
-      text='The receiver runs with the development server and checks every signature.'
+      text={`${
+        entries.length > RECEIVED ? `The latest ${RECEIVED} of ${entries.length} events. ` : ''
+      }The receiver runs with the development server and checks every signature.`}
     >
       {latest
         ? (
@@ -368,7 +410,7 @@ function LocalReceiver(
             <ResponsiveTable
               caption='Received events'
               captionHidden
-              rows={entries.slice(0, 6)}
+              rows={entries.slice(0, RECEIVED)}
               getRowKey={(entry) => entry.id}
               columns={[
                 {
@@ -420,11 +462,11 @@ function LocalReceiver(
 }
 
 function WebhooksPage(props: WebhooksProps) {
-  const { account, permitted, canManage, endpoints, localSink, revealedSecret, error, locale } =
-    props;
+  const { account, permitted, canManage, endpoints, localSink, revealedSecret, locale } = props;
   if (!permitted) {
     return <PermissionDenied title='Webhooks' permission='webhooks.read' account={account} />;
   }
+  const refusedIn = (panel?: string) => props.refused?.panel === panel ? props.refused : undefined;
   return (
     <section class='finance-page'>
       <PageHeader
@@ -438,12 +480,17 @@ function WebhooksPage(props: WebhooksProps) {
             title='Add an endpoint'
             text='Each endpoint has its own signing secret. You can show it after saving.'
             submit='Add endpoint'
+            open={Boolean(refusedIn('new-endpoint'))}
           >
-            <EndpointForm />
+            <EndpointForm refused={refusedIn('new-endpoint')} />
           </SidePanel>
         )}
       />
-      {error && <Alert variant='destructive' title='The request was refused'>{error}</Alert>}
+      <Outcome
+        done={props.done}
+        refused={refusedIn() && 'The request was refused'}
+        error={refusedIn()?.error}
+      />
       {!endpoints
         ? <NotLoaded title='The endpoints could not be loaded' />
         : endpoints.length === 0
@@ -458,6 +505,7 @@ function WebhooksPage(props: WebhooksProps) {
           <Endpoint
             key={endpoint.id}
             endpoint={endpoint}
+            refused={refusedIn(`edit-endpoint-${endpoint.id}`)}
             canManage={canManage}
             secret={revealedSecret?.webhookId === endpoint.id ? revealedSecret.secret : undefined}
           />
@@ -476,7 +524,7 @@ export const webhooksPage = definePage().withRoute(appRoutes.webhooks)
       const locale = localeOf(ctx.req);
       const canManage = hasPermission(account, 'webhooks.manage');
       const data = (ctx.data as {
-        error?: string;
+        refused?: Refused;
         revealedSecret?: { webhookId: number; secret: string };
       } | undefined) ?? {};
       if (!hasPermission(account, 'webhooks.read')) {
@@ -504,7 +552,8 @@ export const webhooksPage = definePage().withRoute(appRoutes.webhooks)
         deliveries: deliveriesRes.state === 'ready' ? deliveriesRes.data.data : undefined,
         localSink,
         revealedSecret: data.revealedSecret,
-        error: data.error,
+        refused: data.refused,
+        done: outcomeOf(ctx.req),
         url: ctx.url,
         locale,
       };
@@ -517,66 +566,65 @@ export const webhooksPage = definePage().withRoute(appRoutes.webhooks)
     if (foreign) return foreign;
     const form = await ctx.req.formData();
     const action = textOf(form, 'action');
+    const webhookId = Number(textOf(form, 'webhookId'));
+    const [name, url] = [textOf(form, 'name'), textOf(form, 'url')];
+    const events = form.getAll('events')
+      .map((value) => WebhookEventSchema.safeParse(String(value)))
+      .flatMap((result) => result.success ? [result.data] : []);
+    const panel = action === 'create'
+      ? 'new-endpoint'
+      : action === 'update'
+      ? `edit-endpoint-${webhookId}`
+      : undefined;
+    const refuse = (error: string) => ({
+      data: { refused: { error, panel, name, url, events } satisfies Refused },
+    });
     const { client, context } = financeClient(ctx.req);
+    const address = appRoutes.webhooks.href();
+    const done = (what: OutcomeName) => redirect(withOutcome(address, what));
+    if (['create', 'update', 'toggle-active'].includes(action) && events.length === 0) {
+      return refuse('Select at least one event.');
+    }
     try {
       if (action === 'create') {
-        const events = form.getAll('events')
-          .map((v) => WebhookEventSchema.safeParse(String(v)))
-          .filter((r) => r.success)
-          .map((r) => r.data);
-        if (events.length === 0) return { data: { error: 'Select at least one event.' } };
-        await client.webhooks.create({
-          name: textOf(form, 'name'),
-          url: textOf(form, 'url'),
-          events,
-        }, { context });
-      } else if (action === 'update' || action === 'toggle-active') {
-        const events = form.getAll('events')
-          .map((v) => WebhookEventSchema.safeParse(String(v)))
-          .filter((r) => r.success)
-          .map((r) => r.data);
-        if (events.length === 0) return { data: { error: 'Select at least one event.' } };
-        const rawUrl = textOf(form, 'url');
+        await client.webhooks.create({ name, url, events }, { context });
+        return done('endpoint-created');
+      }
+      if (action === 'update' || action === 'toggle-active') {
         await client.webhooks.update({
-          webhookId: Number(textOf(form, 'webhookId')),
-          name: textOf(form, 'name'),
-          ...(rawUrl ? { url: rawUrl } : {}),
+          webhookId,
+          name,
+          ...(url ? { url } : {}),
           events,
           active: textOf(form, 'active') !== 'false',
         }, { context });
-      } else if (action === 'send-test') {
-        await client.webhooks.sendTest(
-          { webhookId: Number(textOf(form, 'webhookId')) },
-          { context },
-        );
-      } else if (action === 'reveal-secret') {
-        const revealedSecret = await client.webhooks.revealSecret(
-          { webhookId: Number(textOf(form, 'webhookId')) },
-          { context },
-        );
-        return { data: { revealedSecret } };
-      } else if (action === 'rotate-secret') {
-        const rotated = await client.webhooks.rotateSecret(
-          { webhookId: Number(textOf(form, 'webhookId')) },
-          { context },
-        );
-        return {
-          data: { revealedSecret: { webhookId: rotated.webhookId, secret: rotated.secret } },
-        };
-      } else if (action === 'delete') {
-        await client.webhooks.remove(
-          { webhookId: Number(textOf(form, 'webhookId')) },
-          { context },
-        );
-      } else if (action === 'retry-delivery') {
-        await client.webhooks.retryDelivery(
-          { deliveryId: Number(textOf(form, 'deliveryId')) },
-          { context },
-        );
+        // The switch itself shows its new state.
+        return action === 'update' ? done('endpoint-saved') : redirect(address);
       }
-      return redirect(appRoutes.webhooks.href());
+      if (action === 'send-test') {
+        await client.webhooks.sendTest({ webhookId }, { context });
+        return done('test-queued');
+      }
+      if (action === 'reveal-secret') {
+        const revealedSecret = await client.webhooks.revealSecret({ webhookId }, { context });
+        return { data: { revealedSecret } };
+      }
+      if (action === 'rotate-secret') {
+        const { secret } = await client.webhooks.rotateSecret({ webhookId }, { context });
+        return { data: { revealedSecret: { webhookId, secret } } };
+      }
+      if (action === 'delete') {
+        await client.webhooks.remove({ webhookId }, { context });
+        return done('endpoint-deleted');
+      }
+      if (action === 'retry-delivery') {
+        const deliveryId = Number(textOf(form, 'deliveryId'));
+        await client.webhooks.retryDelivery({ deliveryId }, { context });
+        return done('delivery-queued');
+      }
+      return redirect(address);
     } catch (error) {
-      return { data: { error: explain(error) } };
+      return refuse(explain(error));
     }
   })
   .build();

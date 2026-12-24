@@ -1,6 +1,8 @@
 /** Fields of the finance forms besides the shared text field. */
 import type { TextareaHTMLAttributes } from 'preact';
 import { FormField, Select, type SelectOption, Textarea } from '@app/components/ui/mod.ts';
+import { PAYMENT_METHODS, type TypedPayment } from '@app/lib/money-format.ts';
+import { TextField } from './text-field.tsx';
 
 export function SelectField(
   { name, label, id = name, options, value, help, required, choose }: {
@@ -52,5 +54,50 @@ export function TextAreaField(
         aria-describedby={help ? `${id}-description` : undefined}
       />
     </FormField>
+  );
+}
+
+/** The day, the method and the reference of a payment. A refused form keeps what was typed. */
+export function PaymentFields(
+  { id = '', day, reference, placeholder, typed }: {
+    /** Tells two forms of one page apart. */
+    readonly id?: string;
+    readonly day: string;
+    readonly reference?: string;
+    readonly placeholder?: string;
+    readonly typed?: TypedPayment;
+  },
+) {
+  // The service stores the day in UTC.
+  const today = new Date().toISOString().slice(0, 10);
+  return (
+    <>
+      <TextField
+        name='paidOn'
+        id={`${id}paidOn`}
+        label={day}
+        type='date'
+        required
+        value={typed?.paidOn || today}
+        max={today}
+        error={typed?.mistakes.paidOn}
+      />
+      <SelectField
+        name='method'
+        id={`${id}method`}
+        label='Method'
+        options={PAYMENT_METHODS}
+        value={typed?.method || undefined}
+      />
+      <TextField
+        name='reference'
+        id={`${id}reference`}
+        label='Reference'
+        required
+        maxLength={120}
+        placeholder={placeholder}
+        value={typed?.reference || reference}
+      />
+    </>
   );
 }

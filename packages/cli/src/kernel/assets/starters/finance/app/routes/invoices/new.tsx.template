@@ -11,7 +11,7 @@ import { appRoutes } from '@app/router.ts';
 import { definePage } from '@app/utils.ts';
 import type { Account } from '../../../../../contracts/versions/v1/finance.contract.ts';
 import { TextAreaField } from '../../(_components)/finance-fields.tsx';
-import { BackLink, Section } from '../../(_components)/finance-parts.tsx';
+import { BackLink, Section, withOutcome } from '../../(_components)/finance-parts.tsx';
 import { PermissionDenied } from '../../(_components)/permission-denied.tsx';
 import { TextField } from '../../(_components)/text-field.tsx';
 
@@ -166,7 +166,9 @@ export const newInvoicePage = definePage().withRoute(appRoutes.newInvoice)
         notes: values.notes || undefined,
         lines: checked,
       }, { context });
-      return redirect(appRoutes.invoice.href({ path: { invoice: String(created.id) } }));
+      return redirect(
+        withOutcome(appRoutes.invoice.href({ path: { invoice: String(created.id) } }), 'drafted'),
+      );
     } catch (error) {
       return refuse(explain(error));
     }

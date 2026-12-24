@@ -86,7 +86,35 @@ export function paidAtOf(day: string, now = new Date()): { paidAt?: string } | n
   return /^\d{4}-\d{2}-\d{2}$/.test(day) && day < today ? { paidAt: `${day}T12:00:00.000Z` } : null;
 }
 
-export const PAID_LATER = 'Choose today or an earlier day.';
+/** A payment as somebody typed it. A refused form shows it again, with a message at each mistake. */
+export interface TypedPayment {
+  readonly amount: string;
+  readonly paidOn: string;
+  readonly method: string;
+  readonly reference: string;
+  readonly mistakes: { readonly amount?: string; readonly paidOn?: string };
+}
+
+/** Reads a payment from a form. An empty amount is a mistake only where the form needs one. */
+export function typedPayment(form: FormData, needsAmount: boolean) {
+  const [amount, paidOn, method, reference] = ['amount', 'paidOn', 'method', 'reference']
+    .map((name) => String(form.get(name) ?? '').trim());
+  const cents = parseDecimalInputToCents(amount);
+  const moment = paidAtOf(paidOn);
+  const typed: TypedPayment = {
+    amount,
+    paidOn,
+    method,
+    reference,
+    mistakes: {
+      amount: cents || (!amount && !needsAmount)
+        ? undefined
+        : 'Enter the amount as a number, for example 145.00.',
+      paidOn: moment ? undefined : 'Choose today or an earlier day.',
+    },
+  };
+  return { typed, cents, moment };
+}
 
 /** The permissions of each area: what a form says, and the word for the table of roles. */
 export const PERMISSION_AREAS: readonly {

@@ -9,7 +9,7 @@ import { appRoutes } from '@app/router.ts';
 import { definePage } from '@app/utils.ts';
 import type { Account } from '../../../../../contracts/versions/v1/finance.contract.ts';
 import { SelectField, TextAreaField } from '../../(_components)/finance-fields.tsx';
-import { BackLink } from '../../(_components)/finance-parts.tsx';
+import { BackLink, withOutcome } from '../../(_components)/finance-parts.tsx';
 import { PermissionDenied } from '../../(_components)/permission-denied.tsx';
 import { TextField } from '../../(_components)/text-field.tsx';
 
@@ -166,7 +166,9 @@ export const newExpensePage = definePage().withRoute(appRoutes.newExpense)
         currency: values.currency,
         notes: values.notes || undefined,
       }, { context });
-      return redirect(appRoutes.expense.href({ path: { expense: String(created.id) } }));
+      return redirect(
+        withOutcome(appRoutes.expense.href({ path: { expense: String(created.id) } }), 'submitted'),
+      );
     } catch (error) {
       return { data: { values, error: explain(error) } };
     }

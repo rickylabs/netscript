@@ -355,7 +355,7 @@ export function createDrizzleExpenseStore(database: AppDb): ExpenseStore {
           action: 'expense.saga_completed',
           entityType: 'expense',
           entityId: expenseId,
-          summary: `Completed the approval of “${updated[0]!.title}” (${outcome}).`,
+          summary: `Closed the approval of “${updated[0]!.title}” as ${outcome}.`,
           details: { initiatorUserId: updated[0]!.submittedById, outcome },
           occurredAt: now,
         });

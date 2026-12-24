@@ -28,10 +28,31 @@ import {
   type TeamMember,
 } from '../../../../contracts/versions/v1/finance.contract.ts';
 import { SelectField } from '../(_components)/finance-fields.tsx';
-import { Email, NotLoaded, Person, Section } from '../(_components)/finance-parts.tsx';
+import {
+  Email,
+  NotLoaded,
+  Outcome,
+  type OutcomeName,
+  outcomeOf,
+  Person,
+  Section,
+  withOutcome,
+} from '../(_components)/finance-parts.tsx';
 import { PermissionDenied } from '../(_components)/permission-denied.tsx';
 import { SidePanel } from '../(_components)/side-panel.tsx';
 import { TextField } from '../(_components)/text-field.tsx';
+
+/** A form that was refused. Its panel opens again with what was typed. */
+interface Refused {
+  readonly error: string;
+  /** The panel with the form. Without it, the message stands above the page. */
+  readonly panel?: string;
+  readonly name: string;
+  readonly description: string;
+  readonly permissions: readonly FinancePermission[];
+  readonly email: string;
+  readonly roleId: string;
+}
 
 interface TeamProps {
   readonly account?: Account;
@@ -41,7 +62,8 @@ interface TeamProps {
   readonly roles: readonly Role[];
   readonly members: readonly TeamMember[];
   readonly invitations: readonly TeamInvitation[];
-  readonly error?: string;
+  readonly refused?: Refused;
+  readonly done?: string;
   readonly locale: string;
 }
 
@@ -50,13 +72,15 @@ const roleOptions = (roles: readonly Role[]) =>
 
 /** The name, the purpose and the permissions of a role. */
 function RoleForm(
-  { role, held, children }: {
+  { role, held, refused, children }: {
     readonly role?: Role;
     readonly held: ReadonlySet<FinancePermission>;
+    readonly refused?: Refused;
     readonly children?: Renderable;
   },
 ) {
   const id = role ? `role-${role.id}` : 'new-role';
+  const given = refused ?? role;
   return (
     <>
       <form
@@ -65,6 +89,9 @@ function RoleForm(
         class='finance-form'
         f-client-nav={false}
       >
+        {refused && (
+          <Alert variant='destructive' title='The role was not saved'>{refused.error}</Alert>
+        )}
         <input type='hidden' name='action' value={role ? 'update-role' : 'create-role'} />
         {role && <input type='hidden' name='roleId' value={String(role.id)} />}
         <TextField
@@ -74,7 +101,7 @@ function RoleForm(
           required
           maxLength={80}
           placeholder='Treasury analyst'
-          value={role?.name}
+          value={given?.name}
         />
         <TextField
           name='description'
@@ -83,7 +110,7 @@ function RoleForm(
           required
           maxLength={240}
           placeholder='Views and exports invoices and payments'
-          value={role?.description}
+          value={given?.description}
         />
         {PERMISSION_AREAS.map(({ area, permissions }) => {
           const offered = permissions.filter(({ key }) => held.has(key));
@@ -95,7 +122,7 @@ function RoleForm(
                   key={key}
                   name='permissions'
                   value={key}
-                  defaultChecked={role?.permissions.includes(key)}
+                  defaultChecked={given?.permissions.includes(key)}
                 >
                   {text}
                 </Checkbox>
@@ -166,7 +193,7 @@ function MemberPanel(
         <ConfirmAction
           label='Remove member'
           title={`Remove ${member.name}?`}
-          text='They lose access to every page. Their records stay, and you can invite them again.'
+          text='They lose access to every page. You can invite them again.'
           confirm='Remove member'
           values={{ action: 'remove-member', userId: member.userId }}
         />
@@ -189,13 +216,26 @@ function Members({ members, roles, canManage, locale }: TeamProps) {
             compact: 'start',
             label: 'Person',
             priority: 'primary',
-            cell: (member) => <Person name={member.name} detail={member.email} size='md' />,
+            cell: (member) => (
+              <Person
+                name={member.name}
+                detail={
+                  <>
+                    <Email>{member.email}</Email>
+                    <span class='finance-strong finance-narrow'>
+                      {member.roleName}
+                    </span>
+                  </>
+                }
+                size='md'
+              />
+            ),
           },
           {
             key: 'role',
-            compact: 'start',
+            compact: 'hidden',
             label: 'Role',
-            cell: (member) => <span class='finance-strong finance-role'>{member.roleName}</span>,
+            cell: (member) => <span class='finance-strong'>{member.roleName}</span>,
           },
           {
             key: 'methods',
@@ -309,7 +349,7 @@ const areasOf = (role: Role) =>
   }));
 
 /** Every role beside the others. A phone shows them below each other. */
-function Roles({ roles, canManage, heldPermissions }: TeamProps) {
+function Roles({ roles, canManage, heldPermissions, refused }: TeamProps) {
   const held = new Set(heldPermissions);
   const editable = canManage ? roles.filter((role) => !role.isSystem) : [];
   return (
@@ -380,8 +420,13 @@ function Roles({ roles, canManage, heldPermissions }: TeamProps) {
           title={role.name}
           text='Changes apply to every member with this role.'
           submit='Save role'
+          open={refused?.panel === `edit-role-${role.id}`}
         >
-          <RoleForm role={role} held={held}>
+          <RoleForm
+            role={role}
+            held={held}
+            refused={refused?.panel === `edit-role-${role.id}` ? refused : undefined}
+          >
             <div class='finance-leave'>
               <p>
                 {role.memberCount === 0
@@ -406,10 +451,11 @@ function Roles({ roles, canManage, heldPermissions }: TeamProps) {
 }
 
 function TeamPage(props: TeamProps) {
-  const { account, permitted, canManage, heldPermissions, roles, members, error } = props;
+  const { account, permitted, canManage, heldPermissions, roles, members, refused, done } = props;
   if (!permitted) {
     return <PermissionDenied title='Team' permission='team.read' account={account} />;
   }
+  const invited = refused?.panel === 'invite' ? refused : undefined;
   return (
     <section class='finance-page'>
       <PageHeader
@@ -424,8 +470,12 @@ function TeamPage(props: TeamProps) {
               text='You can only grant permissions that you have yourself.'
               submit='Create role'
               variant='outline'
+              open={refused?.panel === 'new-role'}
             >
-              <RoleForm held={new Set(heldPermissions)} />
+              <RoleForm
+                held={new Set(heldPermissions)}
+                refused={refused?.panel === 'new-role' ? refused : undefined}
+              />
             </SidePanel>
             <SidePanel
               id='invite'
@@ -433,8 +483,14 @@ function TeamPage(props: TeamProps) {
               title='Invite a member'
               text='No email is sent. The person gets the role when they sign in or create an account with this address.'
               submit='Invite member'
+              open={Boolean(invited)}
             >
               <form id='invite-form' method='post' class='finance-form' f-client-nav={false}>
+                {invited && (
+                  <Alert variant='destructive' title='The invitation was not saved'>
+                    {invited.error}
+                  </Alert>
+                )}
                 <input type='hidden' name='action' value='invite' />
                 <TextField
                   name='email'
@@ -443,20 +499,25 @@ function TeamPage(props: TeamProps) {
                   required
                   autoComplete='off'
                   placeholder='name@company.example'
+                  value={invited?.email}
                 />
                 <SelectField
                   name='roleId'
                   id='invite-role'
                   label='Role'
                   options={roleOptions(roles)}
-                  value={String(roles.at(-1)?.id ?? '')}
+                  value={invited?.roleId || String(roles.at(-1)?.id ?? '')}
                 />
               </form>
             </SidePanel>
           </>
         )}
       />
-      {error && <Alert variant='destructive' title='The change was refused'>{error}</Alert>}
+      <Outcome
+        done={done}
+        refused={refused && !refused.panel ? 'The change was refused' : undefined}
+        error={refused?.error}
+      />
       {members.length === 0 ? <NotLoaded title='The team could not be loaded' /> : (
         <>
           <Members {...props} />
@@ -475,7 +536,7 @@ export const teamPage = definePage().withRoute(appRoutes.team)
       const account = ctx.state.account;
       const locale = localeOf(ctx.req);
       const canManage = hasPermission(account, 'roles.manage');
-      const error = (ctx.data as { error?: string } | undefined)?.error;
+      const refused = (ctx.data as { refused?: Refused } | undefined)?.refused;
       if (!hasPermission(account, 'team.read')) {
         return {
           account,
@@ -507,7 +568,8 @@ export const teamPage = definePage().withRoute(appRoutes.team)
           ? [...teamRes.data.members].sort((a, b) => a.roleId - b.roleId)
           : [],
         invitations: teamRes.state === 'ready' ? teamRes.data.invitations : [],
-        error,
+        refused,
+        done: outcomeOf(ctx.req),
         locale,
       };
     },
@@ -519,58 +581,73 @@ export const teamPage = definePage().withRoute(appRoutes.team)
     if (foreign) return foreign;
     const form = await ctx.req.formData();
     const action = textOf(form, 'action');
+    const [name, description, email, roleId, userId] = [
+      'name',
+      'description',
+      'email',
+      'roleId',
+      'userId',
+    ].map((field) => textOf(form, field));
+    const permissions = form.getAll('permissions')
+      .map((value) => FinancePermissionSchema.safeParse(String(value)))
+      .flatMap((result) => result.success ? [result.data] : []);
+    const panels: Readonly<Record<string, string>> = {
+      'create-role': 'new-role',
+      'update-role': `edit-role-${roleId}`,
+      invite: 'invite',
+    };
+    const refuse = (error: string) => ({
+      data: {
+        refused: {
+          error,
+          panel: panels[action],
+          name,
+          description,
+          permissions,
+          email,
+          roleId,
+        } satisfies Refused,
+      },
+    });
     const { client, context } = financeClient(ctx.req);
+    const done = (what: OutcomeName) => redirect(withOutcome(appRoutes.team.href(), what));
+    if (['create-role', 'update-role'].includes(action) && permissions.length === 0) {
+      return refuse('Select at least one permission.');
+    }
     try {
       if (action === 'create-role') {
-        const permissions = form.getAll('permissions')
-          .map((v) => FinancePermissionSchema.safeParse(String(v)))
-          .filter((r) => r.success)
-          .map((r) => r.data);
-        if (permissions.length === 0) {
-          return { data: { error: 'Select at least one permission.' } };
-        }
-        await client.roles.create({
-          name: textOf(form, 'name'),
-          description: textOf(form, 'description'),
-          permissions,
-        }, { context });
-      } else if (action === 'update-role') {
-        const permissions = form.getAll('permissions')
-          .map((v) => FinancePermissionSchema.safeParse(String(v)))
-          .filter((r) => r.success)
-          .map((r) => r.data);
-        if (permissions.length === 0) {
-          return { data: { error: 'Select at least one permission.' } };
-        }
-        await client.roles.update({
-          roleId: Number(textOf(form, 'roleId')),
-          name: textOf(form, 'name'),
-          description: textOf(form, 'description'),
-          permissions,
-        }, { context });
-      } else if (action === 'delete-role') {
-        await client.roles.remove({ roleId: Number(textOf(form, 'roleId')) }, { context });
-      } else if (action === 'assign-role') {
-        await client.team.assignRole({
-          userId: textOf(form, 'userId'),
-          roleId: Number(textOf(form, 'roleId')),
-        }, { context });
-      } else if (action === 'remove-member') {
-        await client.team.remove({ userId: textOf(form, 'userId') }, { context });
-      } else if (action === 'invite') {
-        await client.team.invite({
-          email: textOf(form, 'email'),
-          roleId: Number(textOf(form, 'roleId')),
-        }, { context });
-      } else if (action === 'revoke-invitation') {
-        await client.team.revokeInvitation(
-          { invitationId: Number(textOf(form, 'invitationId')) },
-          { context },
-        );
+        await client.roles.create({ name, description, permissions }, { context });
+        return done('role-created');
+      }
+      if (action === 'update-role') {
+        const role = { roleId: Number(roleId), name, description, permissions };
+        await client.roles.update(role, { context });
+        return done('role-saved');
+      }
+      if (action === 'delete-role') {
+        await client.roles.remove({ roleId: Number(roleId) }, { context });
+        return done('role-deleted');
+      }
+      if (action === 'assign-role') {
+        await client.team.assignRole({ userId, roleId: Number(roleId) }, { context });
+        return done('member-saved');
+      }
+      if (action === 'remove-member') {
+        await client.team.remove({ userId }, { context });
+        return done('member-removed');
+      }
+      if (action === 'invite') {
+        await client.team.invite({ email, roleId: Number(roleId) }, { context });
+        return done('invited');
+      }
+      if (action === 'revoke-invitation') {
+        const invitationId = Number(textOf(form, 'invitationId'));
+        await client.team.revokeInvitation({ invitationId }, { context });
+        return done('withdrawn');
       }
       return redirect(appRoutes.team.href());
     } catch (error) {
-      return { data: { error: explain(error) } };
+      return refuse(explain(error));
     }
   })
   .build();

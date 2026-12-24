@@ -392,7 +392,7 @@ export function createDrizzleImportStore(database: AppDb): ImportStore {
             action: 'invoice.imported',
             entityType: 'invoice',
             entityId: created.id,
-            summary: `Imported ${created.number} from row ${input.rowNumber} of a file.`,
+            summary: `Imported ${created.number} from row ${input.rowNumber} of ${batch.fileName}.`,
             details: {
               batchId: input.batchId,
               rowNumber: input.rowNumber,
@@ -456,7 +456,7 @@ export function createDrizzleImportStore(database: AppDb): ImportStore {
             step: 'submitted',
             status: 'completed',
             actorUserId: batch.createdById,
-            note: `Imported via batch #${input.batchId} row ${input.rowNumber}; awaiting approval.`,
+            note: `Imported from row ${input.rowNumber} of ${batch.fileName}.`,
             recordedAt: now,
           });
           await markImportedRow(created.id);
@@ -465,7 +465,8 @@ export function createDrizzleImportStore(database: AppDb): ImportStore {
             action: 'expense.imported',
             entityType: 'expense',
             entityId: created.id,
-            summary: `Imported “${created.title}” from row ${input.rowNumber} of a file.`,
+            summary:
+              `Imported “${created.title}” from row ${input.rowNumber} of ${batch.fileName}.`,
             details: {
               batchId: input.batchId,
               rowNumber: input.rowNumber,

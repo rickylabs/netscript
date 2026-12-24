@@ -85,8 +85,8 @@ function RejectedRows(
 ) {
   return (
     <Section
-      title='Rows to fix'
-      text='Correct them in the file, then import it again.'
+      title={rows.length === 1 ? 'Row to fix' : 'Rows to fix'}
+      text={`Correct ${rows.length === 1 ? 'it' : 'them'} in the file, then import the file again.`}
       actions={canImport && (
         <Button type='link' variant='outline' size='sm' href={appRoutes.imports.href()}>
           Import the corrected file
@@ -195,9 +195,11 @@ function ImportBatchPage(
           breadcrumb={back}
           title={missing ? 'Import not found' : 'Import'}
         />
-        <NoRecord name='import' missing={missing}>
-          Open an import from the list.
-        </NoRecord>
+        <NoRecord
+          name='import'
+          missing={missing}
+          list={{ label: 'All imports', href: appRoutes.imports.href() }}
+        />
       </section>
     );
   }
@@ -266,7 +268,9 @@ function ImportBatchPage(
           label='Imported'
           value={batch.importedCount}
           detail={batch.importedCount > 0
-            ? 'Importing the file again does not add them twice'
+            ? `Importing the file again does not add ${
+              batch.importedCount === 1 ? 'it' : 'them'
+            } twice`
             : running
             ? 'None so far'
             : undefined}
@@ -274,7 +278,9 @@ function ImportBatchPage(
         <StatsGrid.Card
           label='Rejected'
           value={batch.rejectedCount}
-          detail={batch.rejectedCount > 0
+          detail={batch.rejectedCount === 1
+            ? 'This row was not saved'
+            : batch.rejectedCount > 1
             ? 'None of these rows were saved'
             : running
             ? 'None so far'

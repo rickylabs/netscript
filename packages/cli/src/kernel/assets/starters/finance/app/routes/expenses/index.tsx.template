@@ -210,6 +210,7 @@ function ExpensesPage({ account, expenses, payouts, status, search, url, locale 
             {
               key: 'status',
               compact: 'end',
+              class: 'finance-state',
               label: 'Status',
               cell: (expense) => <Status value={expense.status} />,
             },

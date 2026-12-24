@@ -1,6 +1,5 @@
 /** One expense with its way through the approval. The person who submitted it cannot approve it. */
 import {
-  Alert,
   Button,
   Card,
   DetailLayout,
@@ -18,10 +17,9 @@ import { dateText, localeOf, shortTimeText } from '@app/lib/format.ts';
 import { textOf } from '@app/lib/forms.ts';
 import {
   formatMoney,
-  PAID_LATER,
-  paidAtOf,
-  PAYMENT_METHODS,
   statusLabel,
+  type TypedPayment,
+  typedPayment,
 } from '@app/lib/money-format.ts';
 import { appRoutes } from '@app/router.ts';
 import { definePage } from '@app/utils.ts';
@@ -30,28 +28,36 @@ import {
   type ExpenseDetail,
   PaymentMethodSchema,
 } from '../../../../../contracts/versions/v1/finance.contract.ts';
-import { SelectField } from '../../(_components)/finance-fields.tsx';
+import { PaymentFields } from '../../(_components)/finance-fields.tsx';
 import {
   Amount,
   BackLink,
   NoRecord,
+  Outcome,
+  type OutcomeName,
+  outcomeOf,
   Person,
   Section,
   Status,
+  withOutcome,
 } from '../../(_components)/finance-parts.tsx';
 import { PermissionDenied } from '../../(_components)/permission-denied.tsx';
 import { TextField } from '../../(_components)/text-field.tsx';
 
-interface ExpenseDetailProps {
+/** A form that was refused. A payout stays in its form as it was typed. */
+interface Refused {
+  readonly refused?: string;
+  readonly error?: string;
+  readonly payment?: TypedPayment;
+}
+
+interface ExpenseDetailProps extends Refused {
   readonly account?: Account;
   readonly state?: 'ready' | 'missing' | 'unavailable';
   readonly expense?: ExpenseDetail;
-  readonly error?: string;
+  readonly done?: string;
   readonly locale: string;
 }
-
-/** Today in UTC, as the value of a date field. */
-const today = () => new Date().toISOString().slice(0, 10);
 
 const isOpen = ({ status }: ExpenseDetail) =>
   status === 'submitted' || status === 'awaiting_approval';
@@ -98,7 +104,9 @@ function stepsOf(expense: ExpenseDetail, locale: string): StepperStep[] {
 
 /** The amount, and below it the one step that the signed-in person can take now. */
 function NextStep(
-  { expense, account, locale }: Required<Pick<ExpenseDetailProps, 'expense'>> & ExpenseDetailProps,
+  { expense, account, payment, locale }:
+    & Required<Pick<ExpenseDetailProps, 'expense'>>
+    & ExpenseDetailProps,
 ) {
   const { currency, amountCents } = expense;
   const canApprove = hasPermission(account, 'expenses.approve');
@@ -171,23 +179,7 @@ function NextStep(
           <form method='post' class='finance-form' f-client-nav={false}>
             <input type='hidden' name='action' value='pay' />
             <input type='hidden' name='amountCents' value={String(amountCents)} />
-            <TextField
-              name='paidOn'
-              id='paidOn'
-              label='Paid on'
-              type='date'
-              required
-              value={today()}
-              max={today()}
-            />
-            <SelectField name='method' label='Method' options={PAYMENT_METHODS} />
-            <TextField
-              name='reference'
-              label='Reference'
-              required
-              maxLength={120}
-              value={`PAY-EXP-${expense.id}`}
-            />
+            <PaymentFields day='Paid on' reference={`PAY-EXP-${expense.id}`} typed={payment} />
             <Button type='submit'>
               Record payout of {formatMoney(amountCents, currency, locale)}
             </Button>
@@ -198,16 +190,24 @@ function NextStep(
   );
 }
 
-/** The steps in the words of the page. The service stores them as codes. */
-const STEPS: Readonly<Record<string, string>> = {
-  submitted: 'Submitted for approval',
-  awaiting_approval: 'Sent to the approvers',
-  decision: 'Decision recorded',
-  saga_completed: 'Approval completed',
-};
+/** What happened to the expense, in the words of the page. The service stores codes. */
+function historyOf({ approvals, status }: ExpenseDetail) {
+  const titles: Readonly<Record<string, string>> = {
+    submitted: 'Submitted for approval',
+    awaiting_approval: 'Sent to the approvers',
+    decision: status === 'rejected' ? 'Rejected' : 'Approved',
+  };
+  // The last step only says that the workflow ended, and the decision is above it already.
+  return approvals.filter(({ step }) => step !== 'saga_completed').map((step) => {
+    const title = titles[step.step] ?? statusLabel(step.step);
+    // A note without words of its own repeats the title.
+    const note = step.note?.replace(/\.$/, '') === title ? undefined : step.note;
+    return { ...step, title, note };
+  });
+}
 
 function ExpenseDetailPage(props: ExpenseDetailProps) {
-  const { account, state, expense, error, locale } = props;
+  const { account, state, expense, refused, error, done, locale } = props;
   if (!hasPermission(account, 'expenses.read')) {
     return <PermissionDenied title='Expense' permission='expenses.read' account={account} />;
   }
@@ -217,9 +217,11 @@ function ExpenseDetailPage(props: ExpenseDetailProps) {
     return (
       <section class='finance-page'>
         <PageHeader class='finance-heading' breadcrumb={back} title='Expense' />
-        <NoRecord name='expense' missing={missing}>
-          Open the list of expenses to find the right one.
-        </NoRecord>
+        <NoRecord
+          name='expense'
+          missing={missing}
+          list={{ label: 'All expenses', href: appRoutes.expenses.href() }}
+        />
       </section>
     );
   }
@@ -236,7 +238,7 @@ function ExpenseDetailPage(props: ExpenseDetailProps) {
         }
         description={`${expense.merchant}, ${dateText(expense.incurredOn, locale)}`}
       />
-      {error && <Alert variant='destructive' title='The change was refused'>{error}</Alert>}
+      <Outcome done={done} refused={refused} error={error} />
       {/* The next step comes first in the document, so a phone shows it above the details. */}
       <DetailLayout class='finance-detail'>
         <DetailLayout.Aside>
@@ -272,23 +274,19 @@ function ExpenseDetailPage(props: ExpenseDetailProps) {
           </Section>
           <Section title='History'>
             <Item.Group class='finance-items' separators>
-              {expense.approvals.map((step) => {
-                const title = STEPS[step.step] ?? statusLabel(step.step);
-                return (
-                  <Item
-                    key={step.id}
-                    size='sm'
-                    title={title}
-                    // The first note of the service only repeats the step.
-                    description={step.note?.replace(/\.$/, '') === title ? undefined : step.note}
-                    time={
-                      <time dateTime={step.recordedAt}>
-                        {shortTimeText(step.recordedAt, locale)}
-                      </time>
-                    }
-                  />
-                );
-              })}
+              {historyOf(expense).map((step) => (
+                <Item
+                  key={step.id}
+                  size='sm'
+                  title={step.title}
+                  description={step.note}
+                  time={
+                    <time dateTime={step.recordedAt}>
+                      {shortTimeText(step.recordedAt, locale)}
+                    </time>
+                  }
+                />
+              ))}
             </Item.Group>
           </Section>
         </DetailLayout.Main>
@@ -302,8 +300,12 @@ export const expenseDetailPage = definePage().withRoute(appRoutes.expense)
   .withLayer('expense', ExpenseDetailPage, {
     loader: async (ctx) => {
       const { account } = ctx.state;
-      const error = (ctx.data as { error?: string } | undefined)?.error;
-      const page = { account, error, locale: localeOf(ctx.req) };
+      const page = {
+        ...(ctx.data as Refused | undefined),
+        account,
+        done: outcomeOf(ctx.req),
+        locale: localeOf(ctx.req),
+      };
       if (!hasPermission(account, 'expenses.read')) return page;
       const expenseId = idOf(ctx.params.expense ?? '');
       if (!expenseId) return { ...page, state: 'missing' as const };
@@ -322,10 +324,32 @@ export const expenseDetailPage = definePage().withRoute(appRoutes.expense)
     const foreign = refuseForeign(ctx.req);
     if (foreign) return foreign;
     const expenseId = idOf(ctx.params.expense ?? '');
-    if (!expenseId) return { data: { error: 'Invalid expense ID.' }, status: 404 };
+    if (!expenseId) return { data: {}, status: 404 };
     const form = await ctx.req.formData();
     const action = textOf(form, 'action');
     const { client, context } = financeClient(ctx.req);
+    const address = appRoutes.expense.href({ path: { expense: String(expenseId) } });
+    const done = (name: OutcomeName) => redirect(withOutcome(address, name));
+    if (action === 'pay') {
+      const { typed, moment } = typedPayment(form, false);
+      const refuse = (error?: string) => ({
+        data: { refused: 'The payout was not recorded', error, payment: typed } satisfies Refused,
+      });
+      if (!moment) return refuse();
+      try {
+        await client.payments.record({
+          direction: 'outbound',
+          expenseId,
+          amountCents: Number(textOf(form, 'amountCents')),
+          method: PaymentMethodSchema.parse(typed.method || 'wire'),
+          reference: typed.reference || `PAY-EXP-${expenseId}`,
+          ...moment,
+        }, { context });
+        return done('paid-out');
+      } catch (error) {
+        return refuse(explain(error));
+      }
+    }
     try {
       if (action === 'decide') {
         const decision = textOf(form, 'decision') === 'rejected' ? 'rejected' : 'approved';
@@ -333,23 +357,13 @@ export const expenseDetailPage = definePage().withRoute(appRoutes.expense)
           { expenseId, decision, note: textOf(form, 'note') || undefined },
           { context },
         );
-      } else if (action === 'pay') {
-        const amountCents = Number(textOf(form, 'amountCents'));
-        const paid = paidAtOf(textOf(form, 'paidOn'));
-        if (!paid) return { data: { error: PAID_LATER } };
-        const method = PaymentMethodSchema.parse(textOf(form, 'method') || 'wire');
-        await client.payments.record({
-          direction: 'outbound',
-          expenseId,
-          amountCents,
-          method,
-          reference: textOf(form, 'reference') || `PAY-EXP-${expenseId}`,
-          ...paid,
-        }, { context });
+        return done(decision);
       }
-      return redirect(appRoutes.expense.href({ path: { expense: String(expenseId) } }));
+      return redirect(address);
     } catch (error) {
-      return { data: { error: explain(error) } };
+      return {
+        data: { refused: 'The change was refused', error: explain(error) } satisfies Refused,
+      };
     }
   })
   .build();

@@ -44,7 +44,7 @@ const RECORDS: Readonly<
     name: 'Import',
     href: (id) => appRoutes.importBatch.href({ path: { batch: id } }),
   },
-  export_job: { name: 'Export' },
+  export_job: { tab: 'Exports', name: 'Export' },
   role: { tab: 'Roles', name: 'Role' },
   team_member: { tab: 'Team', name: 'Member' },
   team_invitation: { name: 'Invitation' },
@@ -175,7 +175,15 @@ function AuditPage(
                   key: 'actor',
                   compact: 'start',
                   label: 'By',
-                  cell: (entry) => <Person name={entry.actorName} detail={entry.actorEmail} />,
+                  cell: (entry) => (
+                    <Person
+                      name={entry.actorName}
+                      // The background jobs act for themselves and have no address.
+                      detail={entry.actorUserId.startsWith('system:')
+                        ? undefined
+                        : entry.actorEmail}
+                    />
+                  ),
                 },
                 {
                   key: 'time',

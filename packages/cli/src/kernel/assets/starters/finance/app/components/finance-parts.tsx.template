@@ -1,7 +1,7 @@
 /** Parts that several finance pages share: people, amounts, states, panels and empty lists. */
 import { Icon } from '@netscript/fresh-ui/primitives';
 import { Avatar } from '@app/components/ui/avatar.tsx';
-import { Alert, Badge, Card, EmptyState } from '@app/components/ui/mod.ts';
+import { Alert, Badge, Button, Card, EmptyState } from '@app/components/ui/mod.ts';
 import { statusLabel, statusVariant } from '@app/lib/money-format.ts';
 import type { Renderable } from '@app/lib/public-types.ts';
 
@@ -132,18 +132,69 @@ export function Section(
 
 /** Takes the place of a record that is not there, or that the service could not load. */
 export function NoRecord(
-  { name, missing, children }: {
+  { name, missing, list }: {
     readonly name: string;
     readonly missing: boolean;
-    readonly children: string;
+    /** The list that has every record of this kind. */
+    readonly list: { readonly label: string; readonly href: string };
   },
 ) {
   if (!missing) return <NotLoaded title={`The ${name} could not be loaded`} />;
   return (
     <Card class='finance-section'>
-      <Nothing title={`This ${name} does not exist`}>{children}</Nothing>
+      <EmptyState class='finance-empty' heading={`This ${name} does not exist`}>
+        <p>The number in the address belongs to no {name}.</p>
+        <Button type='link' variant='outline' href={list.href}>{list.label}</Button>
+      </EmptyState>
     </Card>
   );
+}
+
+/** What the last form changed. The address of the next page carries the short name. */
+const OUTCOMES = {
+  drafted: 'The draft is saved',
+  issued: 'The invoice is issued',
+  voided: 'The invoice is void',
+  received: 'The payment is recorded',
+  submitted: 'The expense is submitted',
+  approved: 'The expense is approved',
+  rejected: 'The expense is rejected',
+  'paid-out': 'The payout is recorded',
+  invited: 'The invitation is saved',
+  withdrawn: 'The invitation is withdrawn',
+  'role-created': 'The role is created',
+  'role-saved': 'The role is saved',
+  'role-deleted': 'The role is deleted',
+  'member-saved': 'The member has another role',
+  'member-removed': 'The member is removed',
+  'endpoint-created': 'The endpoint is created',
+  'endpoint-saved': 'The endpoint is saved',
+  'endpoint-deleted': 'The endpoint is deleted',
+  'test-queued': 'The test event is queued',
+  'delivery-queued': 'The delivery is queued again',
+} as const;
+
+export type OutcomeName = keyof typeof OUTCOMES;
+
+/** The page to open after a form, with the name of what the form changed. */
+export const withOutcome = (address: string, name: OutcomeName) => `${address}?done=${name}`;
+
+/** Reads that name again. The answer to another form says nothing about the last one. */
+export const outcomeOf = (request: Request): string | undefined =>
+  request.method === 'GET' ? new URL(request.url).searchParams.get('done') ?? undefined : undefined;
+
+/** Says above a page what the last form changed, or why the service refused it. */
+export function Outcome(
+  { done, refused, error }: {
+    readonly done?: string;
+    /** The title of a refusal. */
+    readonly refused?: string;
+    readonly error?: string;
+  },
+) {
+  if (refused) return <Alert variant='destructive' title={refused}>{error}</Alert>;
+  if (!done || !Object.hasOwn(OUTCOMES, done)) return null;
+  return <Alert variant='success' title={OUTCOMES[done as OutcomeName]} />;
 }
 
 /** An empty list says what will stand here. */

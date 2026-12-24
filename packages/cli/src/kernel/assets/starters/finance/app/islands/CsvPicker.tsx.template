@@ -157,15 +157,7 @@ export default function CsvPicker({ kinds, maxBytes }: CsvPickerProps) {
                   : 'end' as const,
                 align: name === 'amount' ? 'end' as const : undefined,
                 cell: (row: readonly string[]) => (
-                  <>
-                    <Value name={name} text={row[names.indexOf(name)]} wrong={wrong(row, name)} />
-                    {index === 1 && kind.columns.slice(2, -2).filter((other) => wrong(row, other))
-                      .map((other) => (
-                        <small key={other} class='finance-narrow'>
-                          <Value name={other} text={row[names.indexOf(other)]} wrong />
-                        </small>
-                      ))}
-                  </>
+                  <Value name={name} text={row[names.indexOf(name)]} wrong={wrong(row, name)} />
                 ),
               }))}
             />

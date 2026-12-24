@@ -1,17 +1,15 @@
 /** Payments: money that came in for invoices and money that went out for expenses. */
 import { Alert, Card, PageHeader, ResponsiveTable, StatsGrid } from '@app/components/ui/mod.ts';
 import { hasPermission } from '@app/lib/account.ts';
-import { explain, read, redirect, refuseForeign } from '@app/lib/calls.ts';
+import { explain, fieldErrors, read, redirect, refuseForeign } from '@app/lib/calls.ts';
 import { financeClient } from '@app/lib/finance.ts';
 import { dateText, localeOf } from '@app/lib/format.ts';
 import { textOf } from '@app/lib/forms.ts';
 import {
   formatMoney,
-  PAID_LATER,
-  paidAtOf,
-  parseDecimalInputToCents,
-  PAYMENT_METHODS,
   statusLabel,
+  type TypedPayment,
+  typedPayment,
 } from '@app/lib/money-format.ts';
 import { appRoutes } from '@app/router.ts';
 import { definePage } from '@app/utils.ts';
@@ -24,7 +22,7 @@ import {
   PaymentDirectionSchema,
   PaymentMethodSchema,
 } from '../../../../contracts/versions/v1/finance.contract.ts';
-import { SelectField } from '../(_components)/finance-fields.tsx';
+import { PaymentFields, SelectField } from '../(_components)/finance-fields.tsx';
 import {
   listAddress,
   ListFind,
@@ -32,20 +30,27 @@ import {
   ListTabs,
   pageOf,
 } from '../(_components)/finance-lists.tsx';
-import { Amount, Nothing, NotLoaded } from '../(_components)/finance-parts.tsx';
+import {
+  Amount,
+  Nothing,
+  NotLoaded,
+  Outcome,
+  outcomeOf,
+  withOutcome,
+} from '../(_components)/finance-parts.tsx';
 import { PermissionDenied } from '../(_components)/permission-denied.tsx';
 import { SidePanel } from '../(_components)/side-panel.tsx';
 import { TextField } from '../(_components)/text-field.tsx';
 
 const DAY = 86_400_000;
 
-/** Today in UTC, as the value of a date field. */
-const today = () => new Date().toISOString().slice(0, 10);
-
+/** A form that was refused. Its panel opens again with what was typed. */
 interface Refused {
   readonly error?: string;
-  /** The panel that the service refused. */
   readonly panel?: PaymentDirection;
+  /** The chosen invoice or expense. */
+  readonly record?: string;
+  readonly payment?: TypedPayment;
 }
 
 interface PaymentsProps extends Refused {
@@ -55,6 +60,7 @@ interface PaymentsProps extends Refused {
   readonly expenses?: readonly Expense[];
   readonly direction?: PaymentDirection;
   readonly search?: string;
+  readonly done?: string;
   readonly url: URL;
   readonly locale: string;
 }
@@ -99,8 +105,12 @@ function Figures(
   );
 }
 
-function RecordPayment({ invoices, panel, error, locale }: PaymentsProps) {
+function RecordPayment(
+  { invoices, panel, record, payment, error, locale }: PaymentsProps,
+) {
   if (!invoices?.length) return null;
+  const refused = panel === 'inbound';
+  const typed = refused ? payment : undefined;
   return (
     <SidePanel
       id='record-payment'
@@ -108,10 +118,10 @@ function RecordPayment({ invoices, panel, error, locale }: PaymentsProps) {
       title='Record a payment'
       text='Money that a customer paid on an issued invoice.'
       submit='Record payment'
-      open={panel === 'inbound'}
+      open={refused}
     >
       <form id='record-payment-form' method='post' class='finance-form' f-client-nav={false}>
-        {panel === 'inbound' && error && (
+        {refused && (
           <Alert variant='destructive' title='The payment was not recorded'>{error}</Alert>
         )}
         <input type='hidden' name='direction' value='inbound' />
@@ -120,6 +130,7 @@ function RecordPayment({ invoices, panel, error, locale }: PaymentsProps) {
           label='Invoice'
           required
           choose='Choose an invoice'
+          value={refused ? record : undefined}
           options={invoices.map((invoice) => ({
             value: String(invoice.id),
             label: `${invoice.number}, ${invoice.customerName}, ${
@@ -133,31 +144,20 @@ function RecordPayment({ invoices, panel, error, locale }: PaymentsProps) {
           inputMode='decimal'
           placeholder='Full open balance'
           help='In the currency of the invoice. Leave it empty if the customer paid in full.'
+          value={typed?.amount}
+          error={typed?.mistakes.amount}
         />
-        <TextField
-          name='paidOn'
-          id='paidOn'
-          label='Received on'
-          type='date'
-          required
-          value={today()}
-          max={today()}
-        />
-        <SelectField name='method' label='Method' options={PAYMENT_METHODS} />
-        <TextField
-          name='reference'
-          label='Reference'
-          required
-          maxLength={120}
-          placeholder='Bank statement reference'
-        />
+        <PaymentFields day='Received on' placeholder='Bank statement reference' typed={typed} />
       </form>
     </SidePanel>
   );
 }
 
-function PayExpense({ expenses, panel, error, locale }: PaymentsProps) {
+function PayExpense(
+  { expenses, panel, record, payment, error, locale }: PaymentsProps,
+) {
   if (!expenses?.length) return null;
+  const refused = panel === 'outbound';
   return (
     <SidePanel
       id='pay-expense'
@@ -166,12 +166,11 @@ function PayExpense({ expenses, panel, error, locale }: PaymentsProps) {
       text='A payout covers the full amount of the expense.'
       submit='Record payout'
       variant='outline'
-      open={panel === 'outbound'}
+      open={refused}
     >
       <form id='pay-expense-form' method='post' class='finance-form' f-client-nav={false}>
-        {panel === 'outbound' && error && (
-          <Alert variant='destructive' title='The payout was not recorded'>{error}</Alert>
-        )}
+        {refused && <Alert variant='destructive' title='The payout was not recorded'>{error}
+        </Alert>}
         <input type='hidden' name='direction' value='outbound' />
         <SelectField
           name='expenseId'
@@ -179,6 +178,7 @@ function PayExpense({ expenses, panel, error, locale }: PaymentsProps) {
           label='Approved expense'
           required
           choose='Choose an expense'
+          value={refused ? record : undefined}
           options={expenses.map((expense) => ({
             value: String(expense.id),
             label: `${expense.title}, ${
@@ -186,22 +186,11 @@ function PayExpense({ expenses, panel, error, locale }: PaymentsProps) {
             }`,
           }))}
         />
-        <TextField
-          name='paidOn'
-          id='payoutPaidOn'
-          label='Paid on'
-          type='date'
-          required
-          value={today()}
-          max={today()}
-        />
-        <SelectField name='method' id='payout-method' label='Method' options={PAYMENT_METHODS} />
-        <TextField
-          name='payoutReference'
-          label='Reference'
-          required
-          maxLength={120}
+        <PaymentFields
+          id='payout-'
+          day='Paid on'
           placeholder='Bank transfer reference'
+          typed={refused ? payment : undefined}
         />
       </form>
     </SidePanel>
@@ -240,7 +229,7 @@ function matches(payment: Payment, search: string): boolean {
 }
 
 function PaymentsPage(props: PaymentsProps) {
-  const { account, payments, direction, search, url, locale } = props;
+  const { account, payments, direction, search, done, url, locale } = props;
   if (!hasPermission(account, 'payments.read')) {
     return <PermissionDenied title='Payments' permission='payments.read' account={account} />;
   }
@@ -286,6 +275,7 @@ function PaymentsPage(props: PaymentsProps) {
   return (
     <section class='finance-page'>
       {header}
+      <Outcome done={done} />
       {!search && (
         <Figures
           payments={payments}
@@ -395,6 +385,7 @@ export const paymentsPage = definePage().withRoute(appRoutes.payments)
         account,
         direction,
         search: ctx.url.searchParams.get('search')?.trim() || undefined,
+        done: outcomeOf(ctx.req),
         url: ctx.url,
         locale: localeOf(ctx.req),
       };
@@ -429,19 +420,19 @@ export const paymentsPage = definePage().withRoute(appRoutes.payments)
     if (foreign) return foreign;
     const form = await ctx.req.formData();
     const panel = PaymentDirectionSchema.parse(textOf(form, 'direction') || 'inbound');
-    const refuse = (error: string) => ({ data: { error, panel } satisfies Refused });
-    const amount = textOf(form, 'amount');
-    const asked = parseDecimalInputToCents(amount);
-    if (amount && !asked) return refuse('Enter the amount as a number, for example 145.00.');
-    const paidOn = paidAtOf(textOf(form, 'paidOn'));
-    if (!paidOn) return refuse(PAID_LATER);
-    const method = PaymentMethodSchema.parse(textOf(form, 'method') || 'bank_transfer');
-    const reference = textOf(form, 'reference') || textOf(form, 'payoutReference');
+    const record = textOf(form, panel === 'inbound' ? 'invoiceId' : 'expenseId');
+    const { typed, cents, moment } = typedPayment(form, false);
+    const refuse = (payment: TypedPayment, error?: string) => ({
+      data: { panel, record, payment, error } satisfies Refused,
+    });
+    if (!moment || typed.mistakes.amount) return refuse(typed);
+    const method = PaymentMethodSchema.parse(typed.method || 'bank_transfer');
+    const { reference } = typed;
     const { client, context } = financeClient(ctx.req);
     try {
       if (panel === 'inbound') {
-        const invoiceId = Number(textOf(form, 'invoiceId'));
-        const amountCents = asked ??
+        const invoiceId = Number(record);
+        const amountCents = cents ??
           (await client.invoices.get({ invoiceId }, { context })).balanceCents;
         await client.payments.record({
           direction: panel,
@@ -449,11 +440,11 @@ export const paymentsPage = definePage().withRoute(appRoutes.payments)
           amountCents,
           method,
           reference,
-          ...paidOn,
+          ...moment,
         }, { context });
       } else {
-        const expenseId = Number(textOf(form, 'expenseId'));
-        const amountCents = asked ??
+        const expenseId = Number(record);
+        const amountCents = cents ??
           (await client.expenses.get({ expenseId }, { context })).amountCents;
         await client.payments.record({
           direction: panel,
@@ -461,12 +452,17 @@ export const paymentsPage = definePage().withRoute(appRoutes.payments)
           amountCents,
           method,
           reference,
-          ...paidOn,
+          ...moment,
         }, { context });
       }
-      return redirect(appRoutes.payments.href());
+      return redirect(
+        withOutcome(appRoutes.payments.href(), panel === 'inbound' ? 'received' : 'paid-out'),
+      );
     } catch (error) {
-      return refuse(explain(error));
+      const { amountCents: amount } = fieldErrors(error);
+      return amount && panel === 'inbound'
+        ? refuse({ ...typed, mistakes: { amount } })
+        : refuse(typed, explain(error));
     }
   })
   .build();
