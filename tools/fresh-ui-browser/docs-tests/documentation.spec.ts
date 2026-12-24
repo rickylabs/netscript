@@ -401,6 +401,51 @@ test('search filters the mounted index and loads Pagefind for body text', async 
   await query.press('Enter');
   await expect(page).toHaveURL(preview + 'upgrade/');
 });
+test('breadcrumbs expose direct steps, phone tables sit in two columns, and 320 px benchmarks stay inside article', async ({ page }) => {
+  await page.goto('web-layer/builders/');
+  const steps = await page.locator('[aria-label="Breadcrumb"] > *').evaluateAll((nodes) =>
+    nodes.map((node) => node.textContent?.trim() ?? '')
+  );
+  expect(steps.length).toBeGreaterThanOrEqual(3);
+  expect(steps[0]).toBe('Home');
+  expect(steps.at(-1)).toBeTruthy();
+
+  await page.goto('create/');
+  const wideSteps = await page.locator('[aria-label="Breadcrumb"] > *').evaluateAll((nodes) =>
+    nodes.map((node) => node.textContent?.trim() ?? '')
+  );
+  expect(wideSteps.length).toBeGreaterThanOrEqual(2);
+
+  if (page.viewportSize()!.width === 390) {
+    await page.goto('explanation/contracts/');
+    const tableState = await page.evaluate(() => {
+      const cell = document.querySelector<HTMLElement>('.ns-prose .stack td[data-label]');
+      if (!cell) return null;
+      const cols = getComputedStyle(cell).gridTemplateColumns.trim().split(/\s+/);
+      const value = cell.querySelector<HTMLElement>(':scope > span');
+      const cellBox = cell.getBoundingClientRect();
+      const valBox = value?.getBoundingClientRect();
+      return {
+        columns: cols.length,
+        sideBySide: Boolean(valBox && valBox.left > cellBox.left + 60),
+        overflowX: document.documentElement.scrollWidth - innerWidth,
+      };
+    });
+    expect(tableState).toEqual({ columns: 2, sideBySide: true, overflowX: 0 });
+
+    await page.setViewportSize({ width: 320, height: 900 });
+    await page.goto('benchmarks/');
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+    const benchOverflow = await page.evaluate(() => {
+      const article = document.querySelector('article')!;
+      return {
+        articleOverflow: article.scrollWidth - article.clientWidth,
+        docOverflow: document.documentElement.scrollWidth - innerWidth,
+      };
+    });
+    expect(benchOverflow).toEqual({ articleOverflow: 0, docOverflow: 0 });
+  }
+});
 test.describe('static reader', () => {
   test.use({ javaScriptEnabled: false });
   test('articles, deep navigation and all example variants remain available', async ({ page }) => {

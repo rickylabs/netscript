@@ -34,7 +34,7 @@ export function Contents(
   const list = (nodes: ManifestNode[], className?: string) => (
     <ul class={className}>
       {nodes.map((node) => (
-        <li key={node.label}>
+        <li key={node.href ?? node.label}>
           {node.children.length
             ? (
               <details open={holds(node, path)}>

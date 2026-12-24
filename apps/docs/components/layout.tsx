@@ -29,8 +29,11 @@ export function Layout(
   const wide = isWide(page);
   const rootOnly = !page;
   const hasSections = sectionsOf(page).length > 0;
-  // The page itself has its name in the title below, so the line shows only the way to it.
-  const trail = page?.breadcrumbs.slice(1, -1).filter(({ label }) => label !== lane!.label) ?? [];
+  // The page itself has its name in the title below, so the visible line shows only the way to it,
+  // while keeping direct children (including Home and current page) for screen readers and previews.
+  const [home, ...rest] = page?.breadcrumbs ?? [];
+  const here = rest.pop();
+  const trail = rest.filter(({ label }) => label !== lane!.label);
   if (lane) trail.unshift({ label: lane.label, href: lane.href });
   const sections = page && (
     <aside class='docs-toc' aria-label='Sections and tools of this page'>
@@ -74,11 +77,18 @@ export function Layout(
           <div class='docs-trail'>
             {!wide && (
               <nav class='docs-breadcrumb' aria-label='Breadcrumb'>
-                <ol>
-                  {trail.map(({ href, label }) => (
-                    <li key={label}>{href ? <a href={url(href)}>{label}</a> : label}</li>
-                  ))}
-                </ol>
+                {home && <span class='docs-sr'>{home.label}</span>}
+                {trail.map(({ href, label }) =>
+                  href
+                    ? <a key={label} href={url(href)}>{label}</a>
+                    : <span key={label}>{label}</span>
+                )}
+                {here && <span class='docs-sr' aria-current='page'>{here.label}</span>}
+              </nav>
+            )}
+            {wide && page && (
+              <nav aria-label='Breadcrumb' hidden>
+                {page.breadcrumbs.map(({ label }) => <span key={label}>{label}</span>)}
               </nav>
             )}
             <ReleaseNote site={site} rootOnly={rootOnly} />

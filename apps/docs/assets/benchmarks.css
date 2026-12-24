@@ -241,6 +241,10 @@ table {
 .heat {
   table-layout: fixed;
 }
+.heat :is(th, td) {
+  padding: 6px 0;
+  overflow-wrap: anywhere;
+}
 th,
 td {
   border-bottom: var(--line);
@@ -501,6 +505,11 @@ p + .pair {
   stroke-width: 2;
   stroke-linecap: round;
 }
+.ns-plot-clip {
+  position: absolute;
+  width: 0;
+  height: 0;
+}
 [data-part=legend],
 .key {
   display: flex;
@@ -653,6 +662,9 @@ p + .pair {
   }
 }
 @media (max-width: 767px) {
+  .dashboard summary {
+    right: 0;
+  }
   .intro {
     padding-top: 56px;
   }

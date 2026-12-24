@@ -12,6 +12,10 @@ Deno.test('the packages are read from the imports of their source', () => {
   const uses = readUses();
   assertEquals(uses.size, 54);
   assert(uses.get('plugin-workers')!.includes('plugin-workers-core'));
+  assertEquals(uses.get('plugin-workers')!.includes('plugin-triggers-core'), false);
+  assertEquals(uses.get('plugin-workers')!.includes('plugin-sagas'), false);
+  assertEquals(uses.get('plugin-ai')!.includes('fresh'), false);
+  assertEquals(uses.get('plugin-streams')!.includes('fresh'), false);
   assertEquals(uses.get('contracts')!.includes('contracts'), false);
 });
 

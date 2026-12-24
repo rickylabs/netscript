@@ -58,6 +58,10 @@ export function followSections(): void {
   document.addEventListener('click', (event) => {
     const link = event.target instanceof Element &&
       event.target.closest<HTMLAnchorElement>('.docs-sections a');
-    if (link) addEventListener('scrollend', () => show(link.hash.slice(1)), { once: true });
+    if (link) {
+      addEventListener('scrollend', () => show(decodeURIComponent(link.hash.slice(1))), {
+        once: true,
+      });
+    }
   });
 }

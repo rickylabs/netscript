@@ -222,8 +222,7 @@ kbd {
 .docs-pick,
 .docs-where,
 .docs-trail,
-.docs-breadcrumb ol,
-.docs-breadcrumb li,
+.docs-breadcrumb,
 .docs-sheet-head,
 .docs-menu__foot,
 .docs-foot a,
@@ -626,9 +625,13 @@ details[open] > .docs-menu {
 @media (pointer: coarse) {
   .docs-foot a,
   .docs-page-tools a,
-  .docs-breadcrumb li,
+  .docs-breadcrumb > a,
   .docs-banner a {
     min-height: 44px;
+  }
+  .docs-banner a {
+    display: inline-flex;
+    align-items: center;
   }
 }
 @media (prefers-reduced-motion: no-preference) {

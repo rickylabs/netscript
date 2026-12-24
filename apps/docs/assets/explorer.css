@@ -188,7 +188,9 @@
   }
   .explorer__figure .explorer__tall {
     display: block;
-    width: 350px;
+    width: 100%;
+    max-width: 350px;
+    height: auto;
   }
   .explorer__tall text {
     font-size: 16px;

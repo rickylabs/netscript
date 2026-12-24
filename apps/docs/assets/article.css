@@ -895,24 +895,19 @@ a.ns-card:hover .ns-card__arrow {
   [data-variant=object] td + td {
     margin-top: 8px;
   }
-  .ns-prose .stack tbody {
-    display: grid;
-    grid-template-columns: fit-content(42%) minmax(0, 1fr);
-    column-gap: 14px;
-  }
-  .ns-prose .stack tr {
-    display: grid;
-    grid-column: 1 / -1;
-    grid-template-columns: subgrid;
-  }
-  .ns-prose .stack tbody tr > :first-child {
-    grid-column: 1 / -1;
-  }
   .ns-prose .stack [data-label] {
     display: grid;
-    grid-column: 1 / -1;
-    grid-template-columns: subgrid;
+    grid-template-columns: 94px minmax(0, 1fr);
+    column-gap: 12px;
     margin-top: 6px;
+  }
+  .ns-prose .stack td > span {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .ns-prose .stack td + td > span :is(.w, .w wbr) {
+    display: inline;
+    white-space: normal;
   }
   .stack td::before {
     content: attr(data-label) / '';
@@ -955,5 +950,15 @@ a.ns-card:hover .ns-card__arrow {
     margin-top: -9px;
     font-size: 16px;
     line-height: 24px;
+  }
+}
+@media (min-width: 360px) and (max-width: 379px) {
+  .ns-prose .stack [data-label] {
+    grid-template-columns: 80px minmax(0, 1fr);
+  }
+}
+@media (max-width: 359px) {
+  .ns-prose .stack [data-label] {
+    grid-template-columns: minmax(0, 1fr);
   }
 }

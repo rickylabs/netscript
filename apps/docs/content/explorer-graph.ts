@@ -22,7 +22,74 @@ const REPOSITORY = join(import.meta.dirname!, '../../..');
 /** These folders hold no code that a package brings to an application. */
 const UNSHIPPED = /^(?:tests|fixtures|examples|benchmarks|templates|e2e|node_modules|\..*)$/;
 const IMPORT =
-  /^(?:import|export)\b[^'";]*?from\s*'@netscript\/([\w-]+)|^import\s*'@netscript\/([\w-]+)|\bimport\(\s*'@netscript\/([\w-]+)/gm;
+  /^(?:import|export)\b[^'";]*?from\s*['"]@netscript\/([\w-]+)|^import\s*['"]@netscript\/([\w-]+)|\bimport\(\s*['"]@netscript\/([\w-]+)/gm;
+
+/** Removes comments and template literal bodies so scaffold snippets are never mistaken for imports. */
+function stripTemplatesAndComments(src: string): string {
+  let out = '';
+  let i = 0;
+  const n = src.length;
+  const templateDepths: number[] = [];
+  let braceDepth = 0;
+  while (i < n) {
+    const c = src[i];
+    const next = src[i + 1];
+    if (c === '/' && next === '/') {
+      while (i < n && src[i] !== '\n') i++;
+    } else if (c === '/' && next === '*') {
+      i += 2;
+      while (i < n && !(src[i] === '*' && src[i + 1] === '/')) {
+        if (src[i] === '\n') out += '\n';
+        i++;
+      }
+      i += 2;
+    } else if (c === "'" || c === '"') {
+      const q = c;
+      out += c;
+      i++;
+      while (i < n && src[i] !== q) {
+        if (src[i] === '\\' && i + 1 < n) {
+          out += src[i] + src[i + 1];
+          i += 2;
+        } else {
+          out += src[i];
+          i++;
+        }
+      }
+      if (i < n) {
+        out += src[i];
+        i++;
+      }
+    } else if (
+      c === '`' ||
+      (c === '}' && templateDepths.length > 0 && templateDepths.at(-1) === braceDepth)
+    ) {
+      if (c === '}') templateDepths.pop();
+      else out += '""';
+      i++;
+      while (i < n && src[i] !== '`') {
+        if (src[i] === '\\' && i + 1 < n) {
+          i += 2;
+        } else if (src[i] === '$' && src[i + 1] === '{') {
+          templateDepths.push(braceDepth);
+          out += ' ';
+          i += 2;
+          break;
+        } else {
+          if (src[i] === '\n') out += '\n';
+          i++;
+        }
+      }
+      if (i < n && src[i] === '`') i++;
+    } else {
+      if (c === '{') braceDepth++;
+      else if (c === '}') braceDepth--;
+      out += c;
+      i++;
+    }
+  }
+  return out;
+}
 
 /** The packages that the source below a folder imports. */
 function importsOf(folder: string, found = new Set<string>()): Set<string> {
@@ -30,8 +97,9 @@ function importsOf(folder: string, found = new Set<string>()): Set<string> {
     const path = join(folder, name);
     if (isDirectory) {
       if (!UNSHIPPED.test(name)) importsOf(path, found);
-    } else if (/\.tsx?$/.test(name) && !/_test\.tsx?$/.test(name)) {
-      for (const match of Deno.readTextFileSync(path).matchAll(IMPORT)) {
+    } else if (/\.tsx?$/.test(name) && !/[._]test\.tsx?$/.test(name)) {
+      const clean = stripTemplatesAndComments(Deno.readTextFileSync(path));
+      for (const match of clean.matchAll(IMPORT)) {
         found.add(match[1] ?? match[2] ?? match[3]);
       }
     }

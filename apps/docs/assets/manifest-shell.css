@@ -36,9 +36,10 @@
 }
 
 /* The way to the page. */
-.docs-breadcrumb li + li::before {
+.docs-breadcrumb > :not(.docs-sr) ~ :not(.docs-sr)::before {
   content: '/';
   margin-inline: 8px;
+  color: var(--subtle);
 }
 
 /* The page before and after this one. */
