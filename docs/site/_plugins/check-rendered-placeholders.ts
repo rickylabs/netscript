@@ -44,7 +44,9 @@ export async function assertNoLiteralVentoPlaceholders(siteRoot: string): Promis
     const allowanceCounts = new Map<string, number>();
     const html = await Deno.readTextFile(path);
 
-    for (const match of html.matchAll(/\{\{[^{}]*\}\}/g)) {
+    // `={{` opens an object in a JSX attribute. No template of the site writes a value like that. The
+    // tags of a highlighted word can stand between the two.
+    for (const match of html.matchAll(/(?<!=(?:<[^<>]*>)*)\{\{[^{}]*\}\}/g)) {
       const token = match[0];
       const allowance = allowances.find((entry) => entry.token === token);
       const used = allowanceCounts.get(token) ?? 0;

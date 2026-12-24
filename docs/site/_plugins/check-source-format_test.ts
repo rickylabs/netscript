@@ -74,6 +74,18 @@ Deno.test('rejects literal Vento placeholders in any rendered page', async () =>
   });
 });
 
+Deno.test('reads an object in a JSX attribute as code and not as a placeholder', async () => {
+  await withSite({
+    'design-system/components/table/index.html': "<code>labels={{ select: 'Select' }}</code>" +
+      '<code><span class="hljs-attr">counts</span>=<span class="hljs-string">{{</span> all: 3 }}</code>',
+  }, async (root) => {
+    assertEquals(await assertNoLiteralVentoPlaceholders(root), {
+      filesScanned: 1,
+      allowancesUsed: 0,
+    });
+  });
+});
+
 Deno.test('allows only the bounded CLI string-template documentation tokens', async () => {
   await withSite({
     'reference/cli/index.html':

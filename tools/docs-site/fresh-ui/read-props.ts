@@ -12,15 +12,19 @@ export function typeText(value: unknown): string {
       ? JSON.stringify(value.value.string)
       : String(value.value.number ?? value.value.boolean ?? value.repr);
   }
-  if (value.kind === 'typeRef' && record(value.value)) {
+  if ((value.kind === 'typeRef' || value.kind === 'importType') && record(value.value)) {
     const args = Array.isArray(value.value.typeParams) ? value.value.typeParams : [];
-    return String(value.value.typeName) +
+    return String(value.value.typeName ?? value.value.qualifier) +
       (args.length ? `<${args.map(typeText).join(', ')}>` : '');
   }
   if (Array.isArray(value.value)) {
     return value.value.map(typeText).join(value.kind === 'intersection' ? ' & ' : ' | ');
   }
   if (value.kind === 'array') return `${typeText(value.value)}[]`;
+  if (value.kind === 'typeQuery') return `typeof ${value.value}`;
+  if (value.kind === 'indexedAccess' && record(value.value)) {
+    return `${typeText(value.value.objType)}[${typeText(value.value.indexType)}]`;
+  }
   if (value.kind === 'parenthesized') return `(${typeText(value.value)})`;
   if (value.kind === 'typeOperator' && record(value.value)) {
     return `${value.value.operator} ${typeText(value.value.tsType)}`;
@@ -38,7 +42,18 @@ export function typeText(value: unknown): string {
       params.filter(record).map((p) => `${p.name ?? 'value'}: ${typeText(p.tsType)}`).join(', ')
     }) => ${typeText(value.value.tsType)}`;
   }
-  return typeof value.repr === 'string' ? value.repr : String(value.value ?? 'unknown');
+  if (typeof value.repr === 'string') return value.repr;
+  if (record(value.value)) throw new Error('Cannot write a type of the kind ' + value.kind);
+  return String(value.value ?? 'unknown');
+}
+
+/** The heritage of a props interface as a declaration. The table of props lists its members. */
+export function interfaceText(name: string, def: Record<string, unknown>): string {
+  const params = (Array.isArray(def.typeParams) ? def.typeParams : []).filter(record);
+  const parents = (Array.isArray(def.extends) ? def.extends : []).map(typeText);
+  return `interface ${name}${
+    params.length ? `<${params.map((param) => param.name).join(', ')}>` : ''
+  } extends ${parents.join(', ')} {}`;
 }
 
 /** Read all locally declared prop interfaces, including compound-component subcomponent props. */
