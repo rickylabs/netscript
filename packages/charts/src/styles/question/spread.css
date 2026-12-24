@@ -38,7 +38,7 @@
     }
     > [data-part='wide'] {
       border-radius: var(--plot-radius);
-      background: color-mix(in oklab, var(--tone) 24%, transparent);
+      background: color-mix(in oklab, var(--tone) 14%, transparent);
     }
     > [data-part='half'] {
       border-radius: 0;

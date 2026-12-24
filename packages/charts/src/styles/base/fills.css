@@ -54,7 +54,7 @@
     box-shadow: var(--edge) var(--tone);
 
     &[data-dim] {
-      background: color-mix(in oklab, var(--tone) 14%, var(--plot-surface));
+      background: color-mix(in oklab, var(--tone) 20%, var(--plot-surface));
       box-shadow: var(--edge) var(--ink);
     }
   }

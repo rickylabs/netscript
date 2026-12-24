@@ -1,4 +1,4 @@
-import { assert, assertEquals, assertMatch, assertStringIncludes } from '@std/assert';
+import { assert, assertEquals, assertStringIncludes } from '@std/assert';
 import { CHART_QUESTIONS } from '../../src/domain/questions.ts';
 import { OverTime } from '../../src/questions/over-time.tsx';
 import { bin, Spread } from '../../src/questions/spread.tsx';
@@ -163,15 +163,35 @@ Deno.test('a spread says what a dot counts, what is stronger and what the last b
     html(<Spread {...ANSWERS} form={form} />);
   const last = 'The last column counts all values of 48 or more.';
   const half = 'The stronger part is the middle half: 4 to 18.';
-  for (const form of ['bars', 'dots', 'curve', 'mirror'] as const) {
-    assertStringIncludes(page(form), half);
-  }
-  // The bands have a text for each part.
+  assertStringIncludes(page('curve'), half);
+  assertStringIncludes(page('mirror'), half);
+  // A column is strong as a whole, so the text names the strong columns and what they have.
+  const dim = [...page('bars').matchAll(/<i data-part="bar"[^>]*>/g)]
+    .map(([bar]) => bar.includes('data-dim'));
+  const strong = ANSWERS.data.filter((_, i) => !dim[i]);
+  const part = strong.reduce((sum, { count }) => sum + count, 0) /
+    ANSWERS.data.reduce((sum, { count }) => sum + count, 0);
+  const steps = `The stronger part has ${Math.round(part * 100)}% of all values: ` +
+    `${strong[0].from} to ${strong.at(-1)!.to}.`;
+  assertStringIncludes(page('bars'), steps);
+  // The bands have a text for each part, and all columns below them are equal.
   assert(!page('bands').includes('stronger'));
+  assert(!/<i data-part="bar"(?![^>]*data-dim)/.test(page('bands')));
   assertStringIncludes(page('bars'), last);
   assertStringIncludes(page('bands'), last);
   assertStringIncludes(page('curve'), 'Values of 48 or more that are not drawn: ');
-  assertStringIncludes(page('dots'), `Invitations per mark: 5. ${half} ${last}`);
+  assertStringIncludes(page('dots'), `Invitations per mark: 5. ${steps} ${last}`);
+  const tail = [{ from: 0, to: 5, count: 1 }, { from: 5, to: Infinity, count: 9 }];
+  assertStringIncludes(
+    html(<Spread {...ANSWERS} data={tail} form='bars' />),
+    'The stronger part has 90% of all values: 5 or more.',
+  );
+  // Two equal steps are both in the middle, also when their edges are no exact numbers.
+  for (const step of [0.1, 0.7, 1.1, 3]) {
+    const two = [0, 1].map((i) => ({ from: i * step, to: (i + 1) * step, count: 7 }));
+    const both = html(<Spread {...ANSWERS} data={two} form='dots' />);
+    assertStringIncludes(both, 'The stronger part has 100% of all values: ');
+  }
   assertStringIncludes(html(<Spread {...ANSWERS} data={bin([0.1, 0.3, 0.6], 0.25)} />), '0.25');
 });
 

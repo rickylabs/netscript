@@ -202,7 +202,7 @@
         white-space: normal;
       }
     }
-    @container (block-size < 3.5rem) {
+    @container (block-size < 3.5rem) or (inline-size < 2.5rem) {
       em {
         display: none;
       }
@@ -237,7 +237,7 @@
   }
 }
 @container ns-plot (inline-size >= 34rem) {
-  .ns-plot[data-chart='share']:is([data-form='ring'], [data-form='arc'], [data-form='columns'], [data-form='bubbles'], [data-form='map']) [data-part='frame'] {
+  .ns-plot[data-chart='share']:not([data-form='bar'], [data-form='thin'], [data-form='blocks'], [data-form='waffle']) [data-part='frame'] {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     gap: 2rem;
     align-items: center;

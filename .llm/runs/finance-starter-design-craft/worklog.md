@@ -218,3 +218,30 @@ The new pictures showed one more fault that no reviewer had named: in brutal, th
 "Spending by category" cut its percentage in half. The rules for flat and tall tiles were weaker than
 the rules of the map and never applied. They now stand inside the block of the map, and a browser
 check looks at every tile at four widths. It fails with the old rules.
+
+The hosted run on `a4f6e9c9c` found three faults of the last two commits, and all are corrected:
+
+- Firefox has a dictionary, so it filled the first line of "Other categories" with "Other cate-" at
+  290 px. Only words with 15 or more letters may be hyphenated in the money flow now.
+- One browser check still expected the old sentence below the dots.
+- An import of a test was no longer used.
+
+The check of `packages/fresh-ui` failed in the same run because the registry stopped a download.
+
+Helium and Sonnet graded the charts a fourth time. Helium gives 9.6 for the app and 9.7 for the design
+and found nothing that must be fixed. Sonnet gives 9.1 for both, with one finding that must be fixed:
+
+- A dot or a column is strong as a whole, so the strong ones reached from 10 to 20 days while the
+  sentence said 9 to 18. For dots and columns the sentence now names what is drawn: "The stronger part
+  has 56% of the invoices: 10 to 20 days." A curve is cut at the exact place and keeps its sentence.
+  With the box plot, all columns are equal, because the box has the exact half. Which columns are
+  strong is now decided by numbers of values, so steps such as 0.1 cannot cause rounding errors.
+
+Two smaller remarks led to changes:
+
+- The weak bars of themes with soft marks have more color, and the box of studio-cloud shows its half.
+- In a map, every tile that is too narrow or too flat for its percentage has none.
+
+Helium asked for more space above "Collected" and "Paid out" in themes with a pattern. At five times
+the size there are 7 px above the letters, so nothing changed. The other remarks concern colors of
+single themes and go to the owners of these themes.

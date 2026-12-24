@@ -49,7 +49,7 @@ This file replaces `OverviewCharts.tsx`.
 ## app/components/overview-charts.tsx
 **Removed:** Approved, awaiting, and paid operating expenses. | Expenses by category | No expenses recorded in this period.
 
-**Added:** Days until customers pay | Expenses of this period without the rejected ones | 6 months ago | Invoiced in this period | Invoices paid in the last six months | Money in and out | No expenses in this period. | No invoices in this period. | No paid invoices yet. | No payments in this period. | Now | Paid invoices | Spending by category | more collected than paid out | more paid out than collected | days (median) | The stronger part is the middle half: {from} to {to} days
+**Added:** Days until customers pay | Expenses of this period without the rejected ones | 6 months ago | Invoiced in this period | Invoices paid in the last six months | Money in and out | No expenses in this period. | No invoices in this period. | No paid invoices yet. | No payments in this period. | Now | Paid invoices | Spending by category | more collected than paid out | more paid out than collected | days (median) | The stronger part is the middle half: {from} to {to} days | The stronger part has {share} of the invoices: {range} days
 
 ## app/components/open-invoices.tsx
 

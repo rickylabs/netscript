@@ -99,6 +99,8 @@
     }
     [data-part='node'] bdi {
       display: -webkit-box;
+      /* A word that fits into a line of its own stays whole. */
+      hyphenate-limit-chars: 15;
       hyphens: auto;
       overflow-wrap: anywhere;
       white-space: normal;
@@ -138,7 +140,7 @@
    names cover most of a band, so it has no pattern and no outline there. */
 @scope ([data-chart-marks='soft']) to (:scope [data-chart-marks]) {
   :scope .ns-plot[data-chart='flow'] [data-part='band'] {
-    mask: linear-gradient(90deg, rgb(0 0 0 / 40%), #000);
+    mask: linear-gradient(90deg, #0006, #000);
 
     &:not([data-thin]) > path {
       fill: color-mix(in oklab, var(--tone) 34%, transparent);
