@@ -245,3 +245,13 @@ Two smaller remarks led to changes:
 Helium asked for more space above "Collected" and "Paid out" in themes with a pattern. At five times
 the size there are 7 px above the letters, so nothing changed. The other remarks concern colors of
 single themes and go to the owners of these themes.
+
+The twelfth review read `bce1e81c1` and asked for two changes of `Spread`. Both are done, with tests:
+
+- An empty step beside the strong columns counted as strong, so the sentence could name a range that
+  was too wide. Only steps with values are strong now.
+- A curve whose values lie mostly in the last step without an end has no strong part, but the sentence
+  named one. It is left out there.
+
+It also remarked that the package put a full stop after every sentence, also after a translation with
+its own sign. Each message now has its own full stop.

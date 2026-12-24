@@ -186,6 +186,30 @@ Deno.test('a spread says what a dot counts, what is stronger and what the last b
     html(<Spread {...ANSWERS} data={tail} form='bars' />),
     'The stronger part has 90% of all values: 5 or more.',
   );
+  // An empty step beside the strong ones draws nothing, so the text does not name it.
+  for (
+    const [values, max, words] of [
+      [[2, 2, 2, 28], undefined, '75% of all values: 0 to 5.'],
+      [[2, 12, 17, 35], undefined, '50% of all values: 10 to 20.'],
+      [[2, 5, 10, 12, 15, 18, 25, 45], 30, '50% of all values: 10 to 20.'],
+      [[2, 3, 60, 65, 70], 20, '60% of all values: 20 or more.'],
+    ] as const
+  ) {
+    const gaps = html(<Spread {...ANSWERS} data={bin(values, 5, max)} form='bars' />);
+    assertStringIncludes(gaps, words);
+  }
+  // Most values lie after the end of the curve, so it has no strong part.
+  for (const form of ['curve', 'mirror'] as const) {
+    const late = html(<Spread {...ANSWERS} data={bin([2, 60, 65, 70, 75], 5, 20)} form={form} />);
+    assert(!late.includes('stronger part'));
+    assertStringIncludes(late, 'Values of 20 or more that are not drawn: 4.');
+  }
+  // A language can end a sentence with its own sign.
+  const own = { dotUnit: '{label}: {count}。', strongerColumns: '{share}: {range}。' };
+  assertStringIncludes(
+    html(<Spread {...ANSWERS} data={bin([1, 2], 5)} form='dots' messages={own} />),
+    'Invitations: 1。 100%: 0 to 5。<',
+  );
   // Two equal steps are both in the middle, also when their edges are no exact numbers.
   for (const step of [0.1, 0.7, 1.1, 3]) {
     const two = [0, 1].map((i) => ({ from: i * step, to: (i + 1) * step, count: 7 }));

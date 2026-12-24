@@ -66,15 +66,15 @@ export interface ChartMessages {
   readonly step: string;
   /** The last step of a spread, when it has no end. Placeholder: `{value}`. */
   readonly lastStep: string;
-  /** Below a spread of dots. Placeholders: `{label}` and `{count}`. */
+  /** A sentence below a spread of dots. Placeholders: `{label}` and `{count}`. */
   readonly dotUnit: string;
-  /** Below a curve whose middle half is stronger. Placeholders: `{from}` and `{to}`. */
+  /** A sentence below a curve whose middle half is stronger. Placeholders: `{from}` and `{to}`. */
   readonly stronger: string;
-  /** Below a spread whose columns in the middle are stronger. Placeholders: `{share}`, `{range}`. */
+  /** A sentence below a spread with stronger columns. Placeholders: `{share}` and `{range}`. */
   readonly strongerColumns: string;
-  /** Below a curve that ends before the last step. Placeholders: `{value}` and `{count}`. */
+  /** A sentence below a curve without the last step. Placeholders: `{value}` and `{count}`. */
   readonly notDrawn: string;
-  /** Below a spread whose last column has no end. Placeholder: `{value}`. */
+  /** A sentence below a spread whose last column has no end. Placeholder: `{value}`. */
   readonly lastColumn: string;
   /** Label at the place of a goal. */
   readonly goal: string;
@@ -220,11 +220,11 @@ export const SPREAD_ENGLISH: SpreadMessages = {
   range: 'Range',
   step: '{from} to {to}',
   lastStep: '{value} or more',
-  dotUnit: '{label} per mark: {count}',
-  stronger: 'The stronger part is the middle half: {from} to {to}',
-  strongerColumns: 'The stronger part has {share} of all values: {range}',
-  notDrawn: 'Values of {value} or more that are not drawn: {count}',
-  lastColumn: 'The last column counts all values of {value} or more',
+  dotUnit: '{label} per mark: {count}.',
+  stronger: 'The stronger part is the middle half: {from} to {to}.',
+  strongerColumns: 'The stronger part has {share} of all values: {range}.',
+  notDrawn: 'Values of {value} or more that are not drawn: {count}.',
+  lastColumn: 'The last column counts all values of {value} or more.',
 };
 
 /** The English texts of a goal. */

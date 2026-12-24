@@ -147,7 +147,8 @@ export function Spread(props: SpreadProps): ChartContent {
   const at = PARTS.map((part) => quantile(data, part));
   const [low, quarter, median, threeQuarters, high] = at;
   // Nobody knows how far the values of the last step go.
-  const open = closed.length < data.length ? data[data.length - 1].from : Infinity;
+  const last = data[data.length - 1];
+  const open = closed.length < data.length ? last.from : Infinity;
   const read = (value: number) =>
     value < open ? full(value) : fill(messages.lastStep, { value: full(value) });
   const range = (text: string, from: number, to: number) =>
@@ -159,8 +160,9 @@ export function Spread(props: SpreadProps): ChartContent {
   let before = 0;
   const rows = (round ? closed : data).map((bin): Step => {
     // A column is strong when the middle of its values belongs to the middle half of all values.
-    // This compares numbers of values and no places, so 0.1 and 0.3 are as exact as 1 and 3.
-    const isStrong = Math.abs(2 * before + bin.count - all) <= all / 2;
+    // This compares numbers of values and no places, so 0.1 and 0.3 are as exact as 1 and 3. An
+    // empty step beside the strong ones draws nothing, so the text does not name it.
+    const isStrong = bin.count > 0 && Math.abs(2 * before + bin.count - all) <= all / 2;
     before += bin.count;
     return { ...bin, isStrong, middle: bin.to === Infinity ? bin.from : (bin.from + bin.to) / 2 };
   });
@@ -170,24 +172,22 @@ export function Spread(props: SpreadProps): ChartContent {
       ? fill(messages.lastStep, { value: full(from) })
       : fill(messages.step, { from: full(from), to: full(to) });
   // The sentences below the chart: what a dot counts, what is stronger, and what is not drawn.
-  const sentences = () => {
-    const last = data[data.length - 1];
-    const texts = [
+  const sentences = () =>
+    [
       form === 'dots' && fill(messages.dotUnit, { count: full(dotUnit(data)), label }),
-      // The bands show the middle half above the columns, so all columns are equal there.
-      form !== 'bands' &&
-      (round ? range(messages.stronger, quarter, threeQuarters) : fill(messages.strongerColumns, {
-        share: percent(total(strong) / all),
-        range: name({ from: strong[0].from, to: strong[strong.length - 1].to }),
-      })),
-      last.to === Infinity &&
-      fill(round ? messages.notDrawn : messages.lastColumn, {
+      // The bands show the middle half above the columns, so all columns are equal there. A curve
+      // has no strong part when most values lie in the last step without an end.
+      round
+        ? quarter < open && range(messages.stronger, quarter, threeQuarters)
+        : form !== 'bands' && fill(messages.strongerColumns, {
+          share: percent(total(strong) / all),
+          range: name({ from: strong[0].from, to: strong[strong.length - 1].to }),
+        }),
+      open < Infinity && fill(round ? messages.notDrawn : messages.lastColumn, {
         count: full(last.count),
-        value: full(last.from),
+        value: full(open),
       }),
-    ].filter(Boolean);
-    return texts.length ? `${texts.join('. ')}.` : undefined;
-  };
+    ].filter(Boolean).join(' ') || undefined;
   return (
     <Chart.Root
       {...rest}

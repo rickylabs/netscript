@@ -128,8 +128,8 @@ export function PaceChart(
           label='Paid invoices'
           note={daysToPay.length > 0 ? 'days (median)' : undefined}
           messages={{
-            stronger: 'The stronger part is the middle half: {from} to {to} days',
-            strongerColumns: 'The stronger part has {share} of the invoices: {range} days',
+            stronger: 'The stronger part is the middle half: {from} to {to} days.',
+            strongerColumns: 'The stronger part has {share} of the invoices: {range} days.',
           }}
           suggest='dots'
           status={daysToPay.length > 0 ? 'ready' : 'empty'}
