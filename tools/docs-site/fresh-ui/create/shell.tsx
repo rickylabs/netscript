@@ -26,7 +26,7 @@ const SUN =
   'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8ZM12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4';
 
 export const Header = (): VNode => (
-  <header class='bar' role='banner'>
+  <header class='bar' role='banner' aria-label='NetScript'>
     <a class='sign' href='/' aria-label='NetScript home' data-twin-ignore>
       <svg class='sign__mark' viewBox='0 0 33 32' aria-hidden='true'>
         <path class='sign__side' d={SIDES} />

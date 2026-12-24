@@ -1,4 +1,4 @@
-import { ManifestArticle } from '../components/manifest-article.tsx';
+import { Article, ManifestArticle } from '../components/manifest-article.tsx';
 import { HttpError } from '@netscript/fresh-runtime/errors';
 import type { VNode } from 'preact';
 import { findManifestPage, logicalPage, site } from '../site.ts';
@@ -15,11 +15,8 @@ export default function DocsPage({ url }: { url: URL }): VNode {
   }
   const page = findManifestPage(url);
   if (!page) throw new HttpError(404);
-  return (
-    <ManifestArticle
-      baseUrl={site.baseUrl}
-      page={page}
-      lane={site.navigation.navLanes.find((l) => l.id === page.lane)!.label}
-    />
-  );
+  const lane = site.navigation.navLanes.find((l) => l.id === page.lane)!.label;
+  // The theme builder draws its whole window itself.
+  if (page.logicalUrl === '/create/') return <Article page={page} lane={lane} />;
+  return <ManifestArticle baseUrl={site.baseUrl} page={page} lane={lane} />;
 }

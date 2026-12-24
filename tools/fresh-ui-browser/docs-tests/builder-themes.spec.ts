@@ -1,7 +1,6 @@
 /** Themes from elsewhere and themes to take along: the wall, codes, links, files and commands. */
 import { expect, type Page } from '@playwright/test';
 import {
-  app,
   button,
   chooseTheme,
   codeOf,
@@ -142,9 +141,12 @@ test('JSON from a link, the field and a file opens the same theme, and stays in 
   await page.getByRole('button', { name: 'Download JSON' }).click();
   const file = await downloading;
   expect(file.suggestedFilename()).toBe('studio-cloud.json');
+  await use(page, 'New app').click();
   await openCode(page, JSON.stringify({ version: 2, theme: 'tonal', settings: {} }));
   await expectCode(page, 'ns2_tonal');
+  await use(page, 'JSON').click();
   await page.getByRole('button', { name: 'Open a theme' }).click();
+  await use(page, 'New app').evaluate((node: HTMLElement) => node.click());
   const choosing = page.waitForEvent('filechooser');
   await wall(page).getByRole('button', { name: 'Choose a file' }).click();
   await (await choosing).setFiles(await file.path());
@@ -235,7 +237,8 @@ test('no option of a command breaks over two lines', async ({ page }) => {
   for (const name of ['New app', 'Existing app', 'Coding agent']) {
     await use(page, name).click();
     const broken = await shown(page).locator('.kept').evaluateAll((parts) =>
-      parts.filter((part) => part.getClientRects().length > 1).map((part) => part.textContent)
+      parts.filter((part) => new Set([...part.getClientRects()].map(({ y }) => y)).size > 1)
+        .map((part) => part.textContent)
     );
     expect(broken, name).toEqual([]);
     // The commands break at a space or a dot, so the field has no sideways scroll.
@@ -244,12 +247,20 @@ test('no option of a command breaks over two lines', async ({ page }) => {
 });
 
 test('the app runs without the builder at its own address', async ({ page }) => {
-  await openBuilder(page, '?preset=ns2_studio-cloud.buttons-lip.chart-time-line');
-  await expect(root(page)).toHaveAttribute('data-form-buttons', 'lip');
-  const address = await root(page).evaluate(() => location.href);
-  await page.goto(address);
-  await expect(page.locator('html')).toHaveAttribute('data-preview-ready', 'overview');
-  await expect(page.locator('html')).toHaveAttribute('data-preset', 'studio-cloud');
-  await expect(page.locator('.tb-win, #tb')).toHaveCount(0);
-  await expect(app(page).locator('html')).toHaveCount(0);
+  await page.goto(
+    'assets/fresh-ui/screens/?component=overview&theme=studio-cloud&scheme=dark' +
+      '&primary=%232563eb&primaryDark=%23ff0000&buttons=lip&chart-time=line&icons=sharp',
+  );
+  const html = page.locator('html');
+  await expect(html).toHaveAttribute('data-preview-ready', 'overview');
+  await expect(html).toHaveAttribute('data-preset', 'studio-cloud');
+  await expect(html).toHaveAttribute('data-form-buttons', 'lip');
+  await expect(html).toHaveAttribute('data-icons', 'sharp');
+  await expect(page.locator('[data-chart=axes]').first()).toHaveAttribute('data-form', 'line');
+  // The color for dark mode has two names in links.
+  expect(await html.evaluate((node) => getComputedStyle(node).getPropertyValue('--ns-primary').trim()))
+    .toMatch(/#ff0000|oklch\(0?\.?62/);
+  // Nobody edits it here, so a press works like in an app.
+  await page.getByRole('button', { name: 'Last 5 weeks' }).click();
+  await expect(page.locator('#tb')).toHaveCount(0);
 });

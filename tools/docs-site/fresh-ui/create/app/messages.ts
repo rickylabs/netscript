@@ -25,8 +25,7 @@ export type ToEditor =
   /** Mark the parts that a setting changes. */
   | { readonly do: 'point'; readonly setting?: string }
   /** The list covers the app below this height. */
-  | { readonly do: 'room'; readonly height: number }
-  | { readonly do: 'enter' };
+  | { readonly do: 'room'; readonly height: number };
 
 export type PressedKey = Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey' | 'shiftKey'>;
 

@@ -234,8 +234,6 @@ export async function startEditor(app: App): Promise<Editor> {
         return point(message.setting);
       case 'room':
         return keepAbove(message.height);
-      case 'enter':
-        return mount.querySelector<HTMLElement>('main :is(a[href], button, input)')?.focus();
     }
   });
 

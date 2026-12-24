@@ -3,6 +3,16 @@ import type { VNode } from 'preact';
 import type { ManifestPage } from '../../../tools/docs-site/manifest/contract.ts';
 import { resolveDocsUrl } from '../../../tools/docs-site/url-resolver.ts';
 
+export const Article = ({ page, lane }: { page: ManifestPage; lane: string }): VNode => (
+  <article
+    class='ns-prose'
+    data-pagefind-body={page.indexingPolicy === 'index' ? '' : undefined}
+    data-pagefind-filter={'lane:' + lane}
+    // deno-lint-ignore react-no-danger -- repository content compiled by Lume
+    dangerouslySetInnerHTML={{ __html: page.articleHtml }}
+  />
+);
+
 export function ManifestArticle(
   { baseUrl, page, lane }: { baseUrl: string; page: ManifestPage; lane: string },
 ): VNode {
@@ -44,13 +54,7 @@ export function ManifestArticle(
             </details>
           </div>
         )}
-        <article
-          class='ns-prose'
-          data-pagefind-body={page.indexingPolicy === 'index' ? '' : undefined}
-          data-pagefind-filter={'lane:' + lane}
-          // deno-lint-ignore react-no-danger -- repository content compiled by Lume
-          dangerouslySetInnerHTML={{ __html: page.articleHtml }}
-        />
+        <Article page={page} lane={lane} />
         <aside aria-label='Article links'>
           {headings.length > 0 && (
             <>

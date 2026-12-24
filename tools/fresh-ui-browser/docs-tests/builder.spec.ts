@@ -322,11 +322,16 @@ test('the keyboard reaches every part, and the focus comes back', async ({ page 
   await expect(go).toBeInViewport();
   await page.keyboard.press('Enter');
   await expect(button(page, 'New app')).toBeFocused();
-  const into = page.getByRole('button', { name: 'Go into the app' });
-  await into.focus();
-  await page.keyboard.press('Enter');
-  await expect.poll(() => root(page).evaluate(() => document.activeElement!.closest('main') !== null))
+  // The app is a stop of its own, and a link leads past all of its controls.
+  const past = page.getByRole('link', { name: 'Skip the app' });
+  await past.focus();
+  await expect(past).toBeInViewport();
+  await page.keyboard.press('Tab');
+  await expect.poll(() => root(page).evaluate(() => document.activeElement !== document.body))
     .toBe(true);
+  await past.focus();
+  await page.keyboard.press('Enter');
+  await expect(button(page, 'New app')).toBeFocused();
   if (isPhone(page)) return;
   const all = button(page, 'All settings');
   await all.focus();

@@ -114,10 +114,9 @@ export async function writeStyles(pages: ManifestPage[]): Promise<Record<string,
   for (const { logicalUrl: path, articleHtml: html } of pages) {
     if (path === '/') result[path] = await writeLandingStyles();
     else if (path === '/create/') {
-      const builder = Deno.readTextFileSync(
-        new URL('../../../tools/docs-site/fresh-ui/styles.css', import.meta.url),
-      );
-      result[path] = await sheet('builder', [], common + manifestShell, builder);
+      // The theme builder brings its own styles, and needs only the fonts of the docs.
+      const file = result[path] = 'docs-ui/fonts.css';
+      await Deno.writeTextFile(join(APP_ROOT, 'static', file), minifyCss(resolveFonts(read('fonts'))));
     } else if (path === '/comparisons/benchmarks/') {
       result[path] = await sheet(
         'comparison',

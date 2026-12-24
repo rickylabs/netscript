@@ -42,18 +42,19 @@ export const shuffler: Lazy<typeof import('../builder-shuffle.ts')> = lazy(() =>
   import('../builder-shuffle.ts')
 );
 
+/** The sheet of the page stands in its body, and the ones of the list and the wall come after it. */
 export const list: Lazy<typeof import('./list/list.tsx')> = lazy(async () => {
   const [module] = await Promise.all([
     import('./list/list.tsx'),
     settingFacts.get(),
-    loadStylesheet('create/list.css'),
+    loadStylesheet('create/list.css', document.body),
   ]);
   return module;
 });
 export const wall: Lazy<typeof import('./wall/wall.tsx')> = lazy(async () => {
   const [module] = await Promise.all([
     import('./wall/wall.tsx'),
-    loadStylesheet('create/wall.css'),
+    loadStylesheet('create/wall.css', document.body),
   ]);
   return module;
 });

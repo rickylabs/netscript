@@ -19,8 +19,8 @@ export function Layout(
   const url = (to: string) => resolveDocsUrl(site.baseUrl, to);
   const isStandalone = path === '/' || path === '/explore/' || path === '/benchmarks/';
   const lane = isStandalone ? undefined : site.navigation.navLanes.find((l) => l.id === page?.lane);
-  const wide = !page || path === '/' || path === '/create/' ||
-    path === '/comparisons/benchmarks/' || page.articleHtml.includes('assets/docs/pg18.css');
+  const wide = !page || path === '/' || path === '/comparisons/benchmarks/' ||
+    page.articleHtml.includes('assets/docs/pg18.css');
   const mountPath = new URL(site.baseUrl).pathname;
   const rootOnly = !page;
   const stableChannel = site.channels.find((c) => c.id === 'stable');

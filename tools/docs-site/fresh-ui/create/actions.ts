@@ -197,14 +197,10 @@ export async function chooseUse(use: UseName): Promise<void> {
 
 /* The app alone. */
 
-export function enterApp(): void {
-  focusApp();
-  void tellEditor({ do: 'enter' });
-}
-
 export function setFull(full: boolean): void {
   show({ full, side: false });
-  if (!full) afterDrawing(() => find('[data-full-size]')?.focus());
+  if (full) focusApp();
+  else afterDrawing(() => find('[data-full-size]')?.focus());
 }
 
 /* The wall of themes. It rises out of the front, and sinks back into it. */

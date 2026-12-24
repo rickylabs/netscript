@@ -2,7 +2,7 @@
 import type { VNode } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { DEFAULT_PRESET, DEFAULT_SCREEN, SCREENS_URL } from '../catalog.ts';
-import { enterApp, setFull, toTake } from './actions.ts';
+import { setFull, toTake } from './actions.ts';
 import { Front } from './front.tsx';
 import { Icon } from './icons.tsx';
 import { list, wall } from './load.ts';
@@ -35,6 +35,7 @@ export function Page({ address = APP, onDraw }: PageProps): VNode {
         role='main'
         id='main'
         class='builder'
+        aria-label='Builder'
         data-side={side || undefined}
         data-narrow={narrow || undefined}
         data-full={full || undefined}
@@ -49,10 +50,9 @@ export function Page({ address = APP, onDraw }: PageProps): VNode {
             <div class='side__in' id='settings' inert={!side}>{List && <List />}</div>
           </div>
           <div class='app'>
-            <button type='button' class='skip' onClick={enterApp}>Go into the app</button>
+            <a class='skip' href='#take' onClick={toTake}>Skip the app</a>
             <iframe
               title='The app in this theme. Press a part to change it.'
-              tabIndex={full ? undefined : -1}
               data-component-preview
               data-editor
               src={src}

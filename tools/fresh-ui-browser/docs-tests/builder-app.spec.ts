@@ -11,6 +11,7 @@ import {
   lock,
   openBuilder,
   openCode,
+  openGroup,
   openRow,
   openScreen,
   pick,
@@ -24,10 +25,14 @@ const EDGE = '.tb-edge';
 const SPOT = '.tb-spot';
 const main = (page: Page) => app(page).locator('main .ns-btn[data-variant=primary]').first();
 const grid = (page: Page) => choices(page).locator('.tb-grid');
-const choice = (page: Page, value: string) =>
-  grid(page).locator(`:scope > label:has(> input[value="${value}"])`);
+/** The radio of a choice. A sample can have some of its own. */
+const radio = (page: Page, value: string) =>
+  grid(page).locator(`input[name^="tb-"][value="${value}"]`);
+const choice = (page: Page, value: string) => radio(page, value).locator('xpath=..');
+const radios = (page: Page) => grid(page).locator('input[name^="tb-"]');
 /** The box of an element, once it stands still. */
 async function restingBox(part: Locator) {
+  await expect(part).toBeVisible();
   let last = '';
   await expect.poll(async () => {
     const before = last;
@@ -57,11 +62,11 @@ test('a press on a part opens its choices beside it, and a choice changes all of
   await expect(choices(page)).toHaveAccessibleName(/^Buttons: /);
   await expectInSight(page);
   // The first choice is the one of the theme, and it is in use.
-  await expect(choice(page, '').locator('> input')).toBeChecked();
+  await expect(radio(page, '')).toBeChecked();
   await choice(page, 'lip').click();
   await expectCode(page, 'ns2_studio-utility.buttons-lip');
   await expect(root(page)).toHaveAttribute('data-form-buttons', 'lip');
-  await expect(choice(page, 'lip').locator('> input')).toBeChecked();
+  await expect(radio(page, 'lip')).toBeChecked();
   // The mark goes with its part.
   const [edge, part] = [
     await restingBox(app(page).locator(EDGE)),
@@ -118,9 +123,9 @@ test('every part answers to the pointer, the finger and the keyboard', async ({ 
   // With the keyboard, Enter on a button opens its choices, and Escape goes back to the button.
   await main(page).focus();
   await page.keyboard.press('Enter');
-  await expect(choice(page, '').locator('> input')).toBeFocused();
+  await expect(radio(page, '')).toBeFocused();
   await page.keyboard.press('ArrowRight');
-  await expect(grid(page).locator(':scope > label > input').nth(1)).toBeChecked();
+  await expect(radios(page).nth(1)).toBeChecked();
   await expectCode(page, /^ns2_studio-utility\.buttons-/);
   // Tab stays in the window.
   for (let step = 0; step < 12; step++) {
@@ -234,7 +239,9 @@ test('the samples of the window are real components in the look of the app', asy
 test('the window stays in sight when another theme moves its part', async ({ page }) => {
   test.skip(isPhone(page), 'The list of a phone closes with the wall.');
   await openBuilder(page);
-  await openRow(page, 'button-corners');
+  await main(page).click();
+  await choices(page).getByRole('button', { name: 'Corners' }).click();
+  await expect(choices(page)).toHaveAttribute('data-setting', 'button-corners');
   await expectInSight(page);
   for (const theme of ['Playful', 'Terminal', 'Pixel', 'macOS 27']) {
     await chooseTheme(page, theme);
@@ -243,23 +250,27 @@ test('the window stays in sight when another theme moves its part', async ({ pag
   }
 });
 
-test('on a phone the choices stand in a sheet, and the part above it', async ({ page }) => {
-  test.skip(!isPhone(page), 'A wide screen has room beside the part.');
-  await openBuilder(page);
-  await main(page).tap();
-  await expect(choices(page)).toBeVisible();
-  const [sheet, edge, frame] = [
-    await restingBox(choices(page)),
-    await restingBox(app(page).locator(EDGE)),
-    (await page.locator('iframe[data-editor]').boundingBox())!,
-  ];
-  expect(sheet.width).toBeGreaterThan(frame.width * 0.9);
-  expect(edge.y + edge.height).toBeLessThanOrEqual(sheet.y + 1);
-  await expectInSight(page);
-  await choice(page, 'lip').tap();
-  await expectCode(page, 'ns2_studio-utility.buttons-lip');
-  await choices(page).getByRole('button', { name: 'Close' }).tap();
-  await expect(choices(page)).toHaveCount(0);
+test.describe('with a finger', () => {
+  test.use({ hasTouch: true });
+
+  test('on a phone the choices stand in a sheet, and the part above it', async ({ page }) => {
+    test.skip(!isPhone(page), 'A wide screen has room beside the part.');
+    await openBuilder(page);
+    await main(page).tap();
+    await expect(choices(page)).toBeVisible();
+    const [sheet, edge, frame] = [
+      await restingBox(choices(page)),
+      await restingBox(app(page).locator(EDGE)),
+      (await page.locator('iframe[data-editor]').boundingBox())!,
+    ];
+    expect(sheet.width).toBeGreaterThan(frame.width * 0.9);
+    expect(edge.y + edge.height).toBeLessThanOrEqual(sheet.y + 1);
+    await expectInSight(page);
+    await choice(page, 'lip').tap();
+    await expectCode(page, 'ns2_studio-utility.buttons-lip');
+    await choices(page).getByRole('button', { name: 'Close' }).tap();
+    await expect(choices(page)).toHaveCount(0);
+  });
 });
 
 test('a row marks its parts in the app, and the app marks the row', async ({ page }) => {
@@ -271,7 +282,7 @@ test('a row marks its parts in the app, and the app marks the row', async ({ pag
   await page.locator('.name').hover();
   await expect(app(page).locator(SPOT)).toHaveCount(0);
   await main(page).click();
-  await expect(page.locator('[data-row=buttons]')).toBeVisible();
+  await openGroup(page, 'components');
   await expect(row(page, 'buttons')).toHaveAttribute('data-here');
 });
 
@@ -281,7 +292,7 @@ test('the focus of a form stays visible in forced colors', async ({ page }) => {
   await page.keyboard.press('ArrowRight');
   await expectCode(page, /\.focus-/);
   await page.emulateMedia({ forcedColors: 'active' });
-  const input = grid(page).locator(':scope > label > input:checked');
+  const input = grid(page).locator('input[name^="tb-"]:checked');
   await expect(input).toBeFocused();
   const label = input.locator('xpath=..');
   expect(await label.evaluate((node) => {
