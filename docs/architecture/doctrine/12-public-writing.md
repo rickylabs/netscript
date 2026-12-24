@@ -95,8 +95,8 @@ nothing. A version appears only where the reader needs one, and the build fills 
 | Method of a benchmark                                     | The receipt of the measurement, never the latest version |
 
 - A README has no build step. Its install command names the package without a version.
-- Benchmark charts name a series by its role: `NetScript-stable` and `NetScript-next`, or
-  `ns-stable` and `ns-next` in narrow places. New results then change the data and no label.
+- Benchmark charts and tables label the framework `NetScript` without a release version or
+  channel suffix. New results then change the data and no label.
 - Release notes and upgrade steps name versions, because the version is their subject.
 
 ### R-COPY-PLAIN. Do not sell, apologise or perform

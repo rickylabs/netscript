@@ -128,7 +128,6 @@ test('desktop top bar stays aligned, marks active sections, and switches channel
         'benchmarks/',
         'web-layer/builders/',
         'create/',
-        'comparisons/benchmarks/',
       ]
     ) {
       await page.goto(path);
@@ -163,17 +162,15 @@ test('desktop top bar stays aligned, marks active sections, and switches channel
     expect(layout.rowWidth).toBeGreaterThanOrEqual(300);
     expect(layout.markers).not.toContain('list-item');
 
-    // Wide manifest pages (/create/, /comparisons/benchmarks/) have no breadcrumb. Their sections open from the header.
-    for (const path of ['create/', 'comparisons/benchmarks/']) {
-      await page.goto(path);
-      const wideMobile = await page.evaluate(() => {
-        const crumb = document.querySelector('.docs-breadcrumb');
-        const row = document.querySelector('.docs-inpage');
-        const opener = document.querySelector('[data-open-sections]');
-        return { hasRow: Boolean(crumb || row), canOpen: Boolean(opener) };
-      });
-      expect(wideMobile, path).toEqual({ hasRow: false, canOpen: true });
-    }
+    // The wide manifest page has no breadcrumb. Its sections open from the header.
+    await page.goto('create/');
+    const wideMobile = await page.evaluate(() => {
+      const crumb = document.querySelector('.docs-breadcrumb');
+      const row = document.querySelector('.docs-inpage');
+      const opener = document.querySelector('[data-open-sections]');
+      return { hasRow: Boolean(crumb || row), canOpen: Boolean(opener) };
+    });
+    expect(wideMobile).toEqual({ hasRow: false, canOpen: true });
     return;
   }
 
@@ -292,19 +289,17 @@ test('desktop top bar stays aligned, marks active sections, and switches channel
   );
   expect(laneHoverMatchesFg).toBe(true);
 
-  // Verify wide manifest pages hide breadcrumbs and mobile TOC on desktop.
-  for (const path of ['create/', 'comparisons/benchmarks/']) {
-    await page.goto(path);
-    const wideDesktop = await page.evaluate(() => {
-      const crumb = document.querySelector('.docs-breadcrumb');
-      const toc = document.querySelector('.docs-mobile-toc');
-      return {
-        crumbHidden: !crumb || getComputedStyle(crumb).display === 'none',
-        tocHidden: !toc || getComputedStyle(toc).display === 'none',
-      };
-    });
-    expect(wideDesktop, path).toEqual({ crumbHidden: true, tocHidden: true });
-  }
+  // Verify the wide manifest page hides breadcrumbs and mobile TOC on desktop.
+  await page.goto('create/');
+  const wideDesktop = await page.evaluate(() => {
+    const crumb = document.querySelector('.docs-breadcrumb');
+    const toc = document.querySelector('.docs-mobile-toc');
+    return {
+      crumbHidden: !crumb || getComputedStyle(crumb).display === 'none',
+      tocHidden: !toc || getComputedStyle(toc).display === 'none',
+    };
+  });
+  expect(wideDesktop).toEqual({ crumbHidden: true, tocHidden: true });
 
   // At every width between a tablet and a wide screen the header is one row without overlap.
   await page.goto('web-layer/builders/');

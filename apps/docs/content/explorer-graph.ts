@@ -160,11 +160,17 @@ export function buildExplorer(
     return { page, text, names };
   });
   const describe = (name: string): PackageNode => {
+    if (name === 'bench') {
+      return {
+        id: name,
+        summary:
+          'Runs a coding agent in an isolated sandbox and tests the NetScript service that it builds.',
+        reference: url('/benchmarks/'),
+        uses: uses.get(name)!.filter((other) => uses.has(other)),
+      };
+    }
     const id = name.replace(/^plugin-(sagas|workers|triggers|streams)$/, '$1');
-    const ref = corpus.find((item) =>
-      item.page.logicalUrl ===
-        (id === 'bench' ? '/comparisons/benchmarks/' : '/reference/' + id + '/')
-    );
+    const ref = corpus.find((item) => item.page.logicalUrl === '/reference/' + id + '/');
     if (!ref) throw new Error('Missing Explorer reference for ' + id);
     const introduction = introductions[name];
     const guide = introduction
@@ -184,9 +190,7 @@ export function buildExplorer(
       id: name,
       summary,
       reference: url(ref.page.logicalUrl),
-      guide: name === 'bench'
-        ? { title: 'Interactive benchmarks', href: url('/benchmarks/') }
-        : guide && { title: guide.title, href: url(guide.logicalUrl) },
+      guide: guide && { title: guide.title, href: url(guide.logicalUrl) },
       uses: uses.get(name)!.filter((other) => uses.has(other)),
     };
   };

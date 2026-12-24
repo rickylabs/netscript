@@ -176,7 +176,7 @@ registry. `ui:add` copies source files into your app: components to
 # Add one component (or a named collection) to the dashboard app
 netscript ui:add dropzone
 
-# Add an AI / workspace primitive — e.g. the chat message renderer
+# Add one part of the chat, for example the message renderer
 netscript ui:add message
 
 # Add a whole named collection in one call (theme + all its items)

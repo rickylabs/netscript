@@ -15,6 +15,8 @@ export function crawl(
   mount: string,
   errors: string[],
   sources: Pages = pages,
+  /** Pages that this build does not have, and the other one does. */
+  elsewhere: readonly string[] = [],
 ): { checked: number; switches: string[] } {
   const paths = new Set(files.map((f) => '/' + f));
   const switches = new Set<string>();
@@ -33,6 +35,7 @@ export function crawl(
           const path = route(file);
           const target = pages[path];
           if (!target && !paths.has('/' + file)) {
+            if (elsewhere.includes(path)) break;
             throw new Error(source + ' broken link ' + url.href);
           }
           if (!target?.redirect) {

@@ -175,11 +175,6 @@ export async function writeStyles(pages: ManifestPage[]): Promise<Record<string,
         new URL('../../../tools/docs-site/fresh-ui/styles.css', import.meta.url),
       );
       result[path] = await sheet('builder', [], shell, builder);
-    } else if (path === '/comparisons/benchmarks/') {
-      const comparison = Deno.readTextFileSync(
-        new URL('../../../docs/site/styles/benchmarks.css', import.meta.url),
-      );
-      result[path] = await sheet('comparison', [], reader + comparison + read('comparison'));
     } else if (html.includes('class="ns-design"')) {
       const design = Deno.readTextFileSync(
         new URL('../../../docs/site/_components/design/styles.css', import.meta.url),

@@ -172,6 +172,7 @@ docs/presentation/brand/samples.js	doc:public-page	S11	framework tour, generated
 docs/presentation/brand/scaffold.json	doc:public-page	S11	framework tour, generated examples and slides, enforce Aspire version parity
 docs/presentation/brand/scenarios.js	doc:public-page	S11	framework tour, generated examples and slides, enforce Aspire version parity
 docs/presentation/coverage.md	doc:public-page	S11	framework tour, generated examples and slides, enforce Aspire version parity
+docs/presentation/data/pg18.json	doc:public-page	S11	framework tour, generated examples and slides, enforce Aspire version parity
 docs/presentation/deck.html	doc:public-page	S11	framework tour, generated examples and slides, enforce Aspire version parity
 docs/presentation/netscript-keynote.pdf	doc:public-page	S11	framework tour, generated examples and slides, enforce Aspire version parity
 docs/presentation/README.md	doc:public-page	S11	framework tour, generated examples and slides, enforce Aspire version parity
@@ -258,7 +259,6 @@ docs/site/background-processing/how-to/tune-worker-runtime.md	doc:public-page	S1
 docs/site/background-processing/workers.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
 docs/site/cli-reference.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
 docs/site/comparisons/_data.ts	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
-docs/site/comparisons/_pg18.json	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
 docs/site/comparisons/index.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
 docs/site/data-persistence/database.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
 docs/site/data-persistence/how-to/choose-a-queue-provider.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
@@ -273,7 +273,6 @@ docs/site/durable-workflows/triggers.md	doc:public-page	S11	prose sweep + #1000 
 docs/site/explanation/architecture.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
 docs/site/explanation/aspire.md	doc:aspire-dedicated	S11	version snippets must equal a fresh netscript init; parity phase 2 enforce
 docs/site/explanation/contracts.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
-docs/site/explanation/durability-model.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
 docs/site/explanation/index.vto	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
 docs/site/explanation/observability.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
 docs/site/explanation/plugin-system.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
