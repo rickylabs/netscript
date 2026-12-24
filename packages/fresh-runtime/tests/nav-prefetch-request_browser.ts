@@ -3,14 +3,17 @@ import { browserFixture } from '../scripts/browser-fixture.ts';
 const page = `
   import {Partial} from '@netscript/fresh-runtime/runtime';
   let reads=0;
+  const wait=url=>new Promise(done=>setTimeout(done,Number(url.searchParams.get('wait'))));
   export const handlers={
     async GET({url,isPartial}){
-      const wait=Number(url.searchParams.get('wait'));
-      if(wait)await new Promise(done=>setTimeout(done,wait));
+      await wait(url);
       const status=isPartial&&++reads===1&&url.searchParams.has('fail')?503:200;
       return {data:isPartial?[reads,url.search].join(':'):'initial',status};
     },
-    POST:()=>({data:'saved'}),
+    async POST({url}){
+      await wait(url);
+      return {data:'saved'};
+    },
   };
   export default ({data})=><main f-client-nav>
     <a id="a" href="/?a">A</a>
@@ -132,7 +135,7 @@ Deno.test('an answer ends with its signal, with a write, and with a failure', as
     await content('6:?read');
 
     // So is an answer that came while the write was running.
-    await page.evaluate(()=>{document.querySelector('#form').action='/?wait=1200'});
+    await page.evaluate(()=>{document.querySelector('#form').action='/?wait=600'});
     await click('#form button');
     await page.waitForFunction(()=>document.querySelector('#form').dataset.freshState==='pending');
     assert.equal(await ask('#a'),'7:?a');
