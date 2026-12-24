@@ -485,13 +485,18 @@ catalog.
    does not pass the macros. Any error, such as a secret in `facts`, ends the run with `error` and
    `done` and never reaches the language model. An abort ends it with `done` and the state
    `aborted`.
-3. **Prompt.** The snippet of the format is appended to `system`.
+3. **Prompt.** The snippet of the format is appended to `system`. With an empty snippet the model
+   has no notation to write, so the run continues without A2UI.
 4. **Stream.** Text goes through a format stream of its own that compiles and does not apply. It is
    internal to the package, and `openA2uiStream` keeps its `store`. The wrapper checks each block
    and applies it to one surface store for the whole run. An `a2ui-message` chunk leaves the wrapper
-   after the store has accepted the block. A new stream starts with each model step.
+   after the store has accepted the block. A new stream starts with each model step. An
+   `a2ui-stream-status` with `streaming` marks an open block, once, and `complete` marks an accepted
+   one. `complete` names the surface when the block changed exactly one.
 5. **Failure.** A rejected block emits `a2ui-stream-status` with `error` and its code. A block that
-   the step or `maxTokens` cut off emits `truncated`. The text continues.
+   the step or `maxTokens` cut off emits `truncated`. Neither names a surface, because the block
+   changed none. The text continues. The optional `onRejectedBlock` receives the whole error, with
+   its `cause`, for a log on the server.
 
 **Macros.** `macros: { expander, context }` adds the macros of RFC 0014. `context` returns the
 authenticated `principal` and optionally `tenant`, `session` and `knownSurfaces` from the
@@ -500,8 +505,8 @@ authenticated `principal` and optionally `tenant`, `session` and `knownSurfaces`
 - `A2uiMacroExpander` gets a `baseCatalogs` property, the catalogs that its output may use. The
   expander reads child slots, URL properties and reserved names only from these, so another catalog
   would escape its checks on host-only data. `withA2uiOutput` therefore throws unless `catalogs` has
-  exactly the same catalog IDs. The renderer must support all of them, because a macro may use any.
-  Otherwise the request gets plain text.
+  exactly the same catalog IDs, before a run starts. The renderer must support all of them, because
+  a macro may use any. Otherwise the request gets plain text.
 - The model sees `expander.transformCatalogs(expander.baseCatalogs)`. Its schema marks an action or
   child parameter with that `kind`, so the checks of section 3 accept an action there.
 - After compilation, a block passes these steps: the checks of section 3 against the catalogs that
@@ -551,8 +556,9 @@ A request without `a2ui` behaves as today.
 - With A2UI active, the route does not send `message` chunks, because `ChatIsland` shows their text
   when no `text` chunk arrived.
 
-**Durable chat.** `createAgentA2uiEncoder({ messageId })` in `@netscript/fresh/ai` turns the two
-chunk types into `netscript.chat.a2ui` chunks. It imports only types of `@netscript/ai/contracts`.
+**Durable chat.** `createAgentA2uiEncoder({ messageId })` in `@netscript/fresh/ai` returns a
+function that turns the two chunk types into `netscript.chat.a2ui` chunks. It imports only types of
+`@netscript/ai/contracts`.
 
 | `AgentChunk`                             | `ChatA2uiCustomPayload`                                                                                    |
 | ---------------------------------------- | ---------------------------------------------------------------------------------------------------------- |

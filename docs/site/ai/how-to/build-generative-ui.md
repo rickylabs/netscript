@@ -145,6 +145,10 @@ Three invariants protect sensitive operational data across every turn:
    `dataModel` paths are treated as `'host-only'`, `sendDataModel` is forced to `false`, and raw
    error messages and private data values are stripped before history reaches any LLM provider.
 
+To let an agent loop write these blocks, wrap it with `withA2uiOutput` from
+`@netscript/ai/a2ui/agent`. It adds the format's prompt, reads the blocks and expands the macros.
+[A2UI from an agent](/ai/a2ui/#a2ui-from-an-agent-netscriptaia2uiagent) has the example.
+
 ## Step 5 — Deploy the two-origin MCP Apps sandbox proxy
 
 MCP Apps requires the outer sandbox proxy to run on a **dedicated, cookieless origin strictly

@@ -50,6 +50,7 @@ across several chunks, and a single reconciled row would lose those intermediate
     { name: "resolveChatSnapshot", type: "(options) => Promise<NetScriptChatSnapshot>", desc: "Resolve the seed snapshot for SSR and first paint: materialize the session and reduce it through `projectChatSnapshot`." },
     { name: "projectChatSnapshot", type: "(messages, options?) => {messages, renderParts}", desc: "The single projection reducer, deterministic and side-effect-free. Projects text, tool cards, folded A2UI v1.0 surfaces, MCP App attachments, and optional typed tool-result projectors identically for seed and live." },
     { name: "createChatA2uiChunk / createChatMcpAppChunk", type: "(payload) => CUSTOM chunk", desc: "Encode canonical `netscript.chat.a2ui` and `netscript.chat.mcp_app` durable stream `CUSTOM` chunks folded idempotently by `createChatMessageReplay`." },
+    { name: "createAgentA2uiEncoder", type: "({ messageId }) => (chunk) => CUSTOM chunk | undefined", desc: "Turn the `a2ui-message` and `a2ui-stream-status` chunks of an agent loop into numbered `netscript.chat.a2ui` chunks." },
     { name: "projectHistoryForModel", type: "(messages, options?) => Record[]", desc: "Strip `'host-only'` A2UI `dataModel` values (default for all paths), force `sendDataModel: false`, and redact error strings before passing `snapshot.nativeMessages` to Turn 2+ LLM history conversion." },
     { name: "createNetScriptChatConnection", type: "(options) => NetScriptChatConnection", desc: "Open a live session handle: a `subscribe` that tolerates a stream that does not exist yet, a `send` that persists client messages, and one idempotent teardown (`close`/`stop`/`dispose`)." }
   ]
@@ -339,6 +340,43 @@ const modelMessages = convertMessagesToModelMessages(
   modelSafeHistory as Parameters<typeof convertMessagesToModelMessages>[0],
 );
 ```
+
+### Store the surfaces of an agent
+
+`createAgentA2uiEncoder({ messageId })` turns the A2UI chunks of an [agent loop](/ai/a2ui/#a2ui-from-an-agent-netscriptaia2uiagent)
+into `netscript.chat.a2ui` chunks and numbers them. Use one encoder for each assistant message:
+
+```ts
+import { createAgentA2uiEncoder } from '@netscript/fresh/ai';
+import type { AgentChunk } from '@netscript/ai/contracts';
+
+/** The source for toNetScriptChatResponse: the text and the surfaces of one answer. */
+export async function* chatSource(
+  chunks: AsyncIterable<AgentChunk>,
+  messageId: string,
+): AsyncGenerator<unknown> {
+  const encode = createAgentA2uiEncoder({ messageId });
+  yield { type: 'TEXT_MESSAGE_START', messageId, role: 'assistant' };
+  for await (const chunk of chunks) {
+    if (chunk.type === 'text') {
+      yield { type: 'TEXT_MESSAGE_CONTENT', messageId, delta: chunk.delta };
+    } else if (chunk.type === 'a2ui-message' || chunk.type === 'a2ui-stream-status') {
+      const stored = encode(chunk);
+      if (stored) yield stored;
+    } else if (chunk.type === 'error') {
+      throw new Error('The agent failed.', { cause: chunk.cause });
+    }
+  }
+  yield { type: 'TEXT_MESSAGE_END', messageId };
+}
+```
+
+The encoder copies `hostOnlyPaths` and `modelVisiblePaths`, which `projectHistoryForModel` reads. It
+stores the code and the message of an error and leaves out the line and the column. A block that
+fails adds a part of its own with the error, and a surface that is already complete stays complete.
+
+A surface belongs to the message that created it. An update in a later message has no effect on it,
+so let each answer create its own surfaces.
 
 ## The two-origin MCP Apps sandbox & authorized handlers
 
