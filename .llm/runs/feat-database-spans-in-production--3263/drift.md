@@ -14,8 +14,8 @@
 - **Error codes of the engines.** The class of an error came from the SQLSTATE of PostgreSQL only, so a
   failed query of SQLite, Turso, MySQL or SQL Server had `unknown`, and a refusal of row level security
   had another code than at the caller. PostgreSQL, MySQL and SQL Server now map the driver error inside
-  the span. The mappers answer an error without an entry with `db.connection.unavailable`; the span has
-  `unknown` for it, and `db.connection.unavailable` only for a lost connection. SQLite and Turso report
+  the span. The mappers answer an error without an entry with `db.connection.unavailable`. Each of them now
+  has an internal form that tells such an error from a lost connection, so the span has `unknown` for it. SQLite and Turso report
   a `DbError` before the span sees the error, so there the code follows the caller until #3269.
 - **`run()` of a connection claims nothing.** It belongs to a connection of its own, so a query of the
   generated database inside it is another query.
