@@ -108,7 +108,8 @@
 
   [data-part='rings'] {
     --full: min(12rem, 100cqi);
-    --w: 0.75rem;
+    /* The smallest ring keeps a hole of 1rem. */
+    --w: min(0.75rem, 5rem / var(--count) - 4px);
     --turn: calc(2 * (var(--w) + 4px));
     position: relative;
     inline-size: var(--full);

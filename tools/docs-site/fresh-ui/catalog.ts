@@ -1,3 +1,4 @@
+import type { ChartSettings } from '../../../packages/fresh-ui/src/tokens/theme/chart-settings.ts';
 import type { ComponentContract } from '../../../packages/fresh-ui/contracts.ts';
 import type {
   ThemeSettingName,
@@ -53,6 +54,8 @@ export interface PresetChoice {
   readonly language: string;
   readonly flavor?: string;
   readonly density: string;
+  /** How the theme draws charts. */
+  readonly charts?: ChartSettings;
   /** Display name, for example `Studio Utility` or `macOS 27`. */
   readonly label?: string;
   readonly group?: PresetGroup;
@@ -178,17 +181,18 @@ export function presetGroup(id: string, language: string): PresetGroup {
 export interface PresetCatalog {
   readonly presets: readonly Pick<
     PresetChoice,
-    'id' | 'style' | 'language' | 'flavor' | 'density'
+    'id' | 'style' | 'language' | 'flavor' | 'density' | 'charts'
   >[];
 }
 
 /** The browser gets nothing that only the site build reads. */
 export const presetCatalog = ({ presets }: Pick<ComponentCatalog, 'presets'>): PresetCatalog => ({
-  presets: presets.map(({ id, style, language, flavor, density }) => ({
+  presets: presets.map(({ id, style, language, flavor, density, charts }) => ({
     id,
     style,
     language,
     flavor,
     density,
+    charts,
   })),
 });

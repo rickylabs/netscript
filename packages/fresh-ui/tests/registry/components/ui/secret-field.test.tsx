@@ -381,3 +381,23 @@ Deno.test('SecretField type and runtime contracts fail closed on stored secret v
   assertStringIncludes(html, 'data-testid="safe-data-attr"');
   assertFalse(html.includes('canary_arbitrary_prop'));
 });
+
+Deno.test('SecretField shows the shortened form of a stored secret in place of the dots', () => {
+  const html = render(
+    <SecretField
+      id='webhook-secret'
+      name='webhook_secret'
+      label='Webhook secret'
+      hasValue
+      preview='whsec_****cdef'
+    />,
+  );
+  assertStringIncludes(html, 'data-part="preview"');
+  assertStringIncludes(html, 'whsec_****cdef');
+  assertFalse(html.includes('data-part="mask"'), 'the dots would mask the secret twice');
+
+  const unset = render(
+    <SecretField id='empty' name='empty' label='Webhook secret' preview='whsec_****cdef' />,
+  );
+  assertFalse(unset.includes('whsec_****cdef'), 'a field without a secret has nothing to shorten');
+});

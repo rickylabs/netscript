@@ -78,6 +78,11 @@ Deno.test('the last 14 days show their own total', () => {
 Deno.test('the best sellers stand in the order of the pieces', () => {
   const sold = BEST_SELLERS.map((product) => product.sold);
   assertEquals(sold, sold.toSorted((a, b) => b - a));
+  const last = BEST_SELLERS.map(({ weeks }) => weeks.at(-1)!);
+  assertEquals(last, last.toSorted((a, b) => b - a), 'a chart of the places ends like the totals');
+  for (const { name, sold, weeks } of BEST_SELLERS) {
+    assertEquals([sum(weeks), weeks.length], [sold, WEEKS.length], name);
+  }
 });
 
 Deno.test('the parts of a total are whole and lose nothing', () => {

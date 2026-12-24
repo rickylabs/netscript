@@ -253,6 +253,7 @@ export async function presetChoices(
       language: preset.language,
       flavor: preset.flavor,
       density: preset.density,
+      charts: preset.charts,
       label: PRESET_LABELS[preset.id] ??
         (preset.language === 'studio' ? `Studio ${preset.flavorMode}` : preset.themeMode),
       group: presetGroup(preset.id, preset.language),

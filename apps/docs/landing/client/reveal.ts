@@ -39,6 +39,9 @@ interface Change {
 /** The change that opens now. There is one at a time, on the page and in all of its frames. */
 let current: Change | undefined;
 
+/** A change opens now. What changes meanwhile stands still in its picture. */
+export const isChanging = (): boolean => current !== undefined;
+
 /**
  * This page can open a change as a circle. It does not when it stands in a frame itself: see
  * `holdStill` for the reason, and too much of this page moves for that.

@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef } from 'preact/hooks';
 import { underWords } from '../../../../../apps/docs/landing/client/choice-mark.ts';
 import { calm } from '../../../../../apps/docs/landing/client/motion.ts';
 import { loadStylesheet } from '../../preview-stylesheet.ts';
+import type { ChartSettings } from '../../../../../packages/fresh-ui/src/tokens/theme/chart-settings.ts';
 import type { Tool } from '../app/messages.ts';
 import { useMark } from '../figures.tsx';
 import { Icon, Lock } from '../icons.tsx';
@@ -25,6 +26,11 @@ export interface Actions {
   close(): void;
 }
 
+/** What the samples need to look like the app. */
+interface Shown extends Tool {
+  readonly charts?: ChartSettings;
+}
+
 export { prepareSamples };
 
 let host: HTMLElement | undefined;
@@ -32,7 +38,7 @@ let host: HTMLElement | undefined;
 export function drawWindow(
   layer: HTMLElement,
   opened: Opened | undefined,
-  tool: Tool,
+  tool: Shown,
   actions: Actions,
 ): void {
   if (!host) {
@@ -71,7 +77,7 @@ function viewOf(element: Element): View {
 
 interface ChooserProps {
   readonly opened: Opened;
-  readonly tool: Tool;
+  readonly tool: Shown;
   readonly actions: Actions;
 }
 
@@ -170,7 +176,7 @@ function Chooser({ opened, tool, actions }: ChooserProps): VNode {
               type='button'
               class='tb-icon tb-lock'
               aria-pressed={isLocked}
-              aria-label={`Lock ${part.title}: Shuffle keeps it`}
+              aria-label={`Lock ${part.title}: ${tabOf(setting)}`}
               title='Shuffle keeps a locked setting'
               onClick={() => actions.lock(setting)}
             >
@@ -274,7 +280,12 @@ function Grid({ opened: { part, setting }, tool, actions }: ChooserProps): VNode
           {!fonts && (
             <span class='tb-cell' aria-hidden='true' inert>
               <span style={{ width: roomOf(setting) }}>
-                <Sample name={setting} value={value} settings={tool.settings} />
+                <Sample
+                  name={setting}
+                  value={value}
+                  settings={tool.settings}
+                  charts={tool.charts}
+                />
               </span>
             </span>
           )}

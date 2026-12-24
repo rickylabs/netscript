@@ -1,0 +1,157 @@
+/** The lines of a new invoice with their amounts. Without a script, the form has one line. */
+import { useState } from 'preact/hooks';
+import { Icon } from '@netscript/fresh-ui/primitives';
+import { Button, FormField, IconButton, Input, Select } from '@app/components/ui/mod.ts';
+import { formatMoney, parseDecimalInputToCents } from '@app/lib/money-format.ts';
+
+const MOST_LINES = 25;
+
+export interface InvoiceLineText {
+  readonly description: string;
+  readonly quantity: string;
+  readonly unitPrice: string;
+}
+
+interface InvoiceLinesProps {
+  readonly lines: readonly InvoiceLineText[];
+  readonly tax?: string;
+  readonly currency: string;
+  readonly currencies: readonly string[];
+  readonly locale?: string;
+}
+
+const empty: InvoiceLineText = { description: '', quantity: '1', unitPrice: '' };
+
+/** The amount of a line, or nothing while a number is incomplete. */
+function amountOf({ quantity, unitPrice }: InvoiceLineText): number {
+  const count = Number(quantity);
+  return Number.isInteger(count) && count > 0
+    ? count * (parseDecimalInputToCents(unitPrice) ?? 0)
+    : 0;
+}
+
+export default function InvoiceLines(props: InvoiceLinesProps) {
+  const [currency, setCurrency] = useState(props.currency);
+  const [tax, setTax] = useState(props.tax ?? '');
+  const [rows, setRows] = useState(
+    (props.lines.length > 0 ? props.lines : [empty]).map((line, key) => ({ key, line })),
+  );
+  const change = (key: number, part: Partial<InvoiceLineText>) =>
+    setRows(rows.map((row) => row.key === key ? { key, line: { ...row.line, ...part } } : row));
+  const show = (cents: number) => formatMoney(cents, currency, props.locale);
+  const subtotal = rows.reduce((sum, { line }) => sum + amountOf(line), 0);
+  const taxCents = parseDecimalInputToCents(tax) ?? 0;
+  return (
+    <div class='finance-lines' data-single={rows.length === 1 ? 'true' : undefined}>
+      <header class='finance-section__head'>
+        <h2>Lines</h2>
+        <div class='finance-lines__currency'>
+          <label for='currency'>Currency</label>
+          <Select
+            id='currency'
+            name='currency'
+            options={props.currencies.map((code) => ({ value: code, label: code }))}
+            value={currency}
+            onChange={(event) => setCurrency(event.currentTarget.value)}
+          />
+        </div>
+      </header>
+      <ol>
+        {rows.map(({ key, line }, index) => (
+          <li key={key}>
+            <FormField name={`description-${key}`} label='Description'>
+              <Input
+                id={`description-${key}`}
+                name='description'
+                required
+                maxLength={200}
+                placeholder='Advisory retainer'
+                value={line.description}
+                onInput={(event) => change(key, { description: event.currentTarget.value })}
+              />
+            </FormField>
+            <FormField name={`quantity-${key}`} label='Quantity'>
+              <Input
+                id={`quantity-${key}`}
+                name='quantity'
+                type='number'
+                inputMode='numeric'
+                min={1}
+                step={1}
+                required
+                value={line.quantity}
+                onInput={(event) => change(key, { quantity: event.currentTarget.value })}
+              />
+            </FormField>
+            <FormField name={`unitPrice-${key}`} label={`Unit price in ${currency}`}>
+              <Input
+                id={`unitPrice-${key}`}
+                name='unitPrice'
+                inputMode='decimal'
+                pattern='\d+(\.\d{1,2})?'
+                title='An amount such as 1200.00'
+                required
+                placeholder='0.00'
+                value={line.unitPrice}
+                onInput={(event) => change(key, { unitPrice: event.currentTarget.value })}
+              />
+            </FormField>
+            <FormField name={`amount-${key}`} label='Amount'>
+              <output id={`amount-${key}`} for={`quantity-${key} unitPrice-${key}`}>
+                {show(amountOf(line))}
+              </output>
+            </FormField>
+            {rows.length > 1 && (
+              <IconButton
+                type='button'
+                variant='ghost'
+                label={`Remove line ${index + 1}`}
+                icon={<Icon name='x' />}
+                onClick={() => setRows(rows.filter((row) => row.key !== key))}
+              />
+            )}
+          </li>
+        ))}
+      </ol>
+      <div class='finance-lines__end'>
+        <Button
+          type='button'
+          variant='outline'
+          size='sm'
+          disabled={rows.length >= MOST_LINES}
+          onClick={() =>
+            setRows([...rows, { key: Math.max(...rows.map(({ key }) => key)) + 1, line: empty }])}
+        >
+          Add line
+        </Button>
+        <dl class='finance-total'>
+          <div>
+            <dt>Subtotal</dt>
+            <dd>{show(subtotal)}</dd>
+          </div>
+          <div>
+            <dt>
+              <label for='tax'>Tax in {currency}</label>
+            </dt>
+            <dd>
+              <Input
+                id='tax'
+                name='tax'
+                inputMode='decimal'
+                pattern='\d+(\.\d{1,2})?'
+                title='An amount such as 96.00'
+                placeholder='0.00'
+                value={tax}
+                onInput={(event) => setTax(event.currentTarget.value)}
+              />
+            </dd>
+          </div>
+          <div data-strong='true'>
+            <dt>Total</dt>
+            <dd>{show(subtotal + taxCents)}</dd>
+          </div>
+        </dl>
+      </div>
+    </div>
+  );
+}

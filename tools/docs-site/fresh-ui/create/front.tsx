@@ -6,7 +6,6 @@ import {
   closeList,
   middleOf,
   nextTheme,
-  onPhone,
   openList,
   openWall,
   pick,
@@ -44,18 +43,17 @@ import {
 } from './state.ts';
 import { capital } from './text.ts';
 
-const NAME_SIZE = 48;
 /** Room for the arrow behind the name. */
 const NAME_ARROW = 32;
 
 /** A long name gets smaller, so the arrow beside it keeps its place. */
 function fitName(button: HTMLElement): void {
   button.style.fontSize = '';
-  if (onPhone()) return;
+  const size = parseFloat(getComputedStyle(button).fontSize);
   const room = button.parentElement!.clientWidth - NAME_ARROW;
   const { offsetWidth } = button.firstElementChild as HTMLElement;
   if (offsetWidth > room) {
-    button.style.fontSize = `${Math.floor(NAME_SIZE * room / offsetWidth)}px`;
+    button.style.fontSize = `${Math.floor(size * room / offsetWidth)}px`;
   }
 }
 
@@ -107,8 +105,10 @@ function ThemeName(): VNode {
     const fit = () => button.current && fitName(button.current);
     fit();
     void document.fonts.ready.then(fit);
-    addEventListener('resize', fit);
-    return () => removeEventListener('resize', fit);
+    // A button beside the name takes some of its room.
+    const sizes = new ResizeObserver(fit);
+    sizes.observe(button.current!.parentElement!);
+    return () => sizes.disconnect();
   }, [name]);
   const isStudio = name.startsWith('Studio ');
   return (
@@ -135,7 +135,7 @@ function ThemeName(): VNode {
           <button
             type='button'
             class='mini mini--word'
-            title={`Back to ${label}. Locks stay.`}
+            title={`Back to ${label}, also for locked settings`}
             onClick={reset}
           >
             Reset

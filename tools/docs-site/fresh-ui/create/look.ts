@@ -3,16 +3,17 @@ import { DEFAULT_ICON_LIBRARY } from '../catalog.ts';
 import type { ThemeSettings } from '../../../../packages/fresh-ui/src/tokens/theme/theme-code.ts';
 import { startHistory, switchTheme, withSetting } from '../builder-state.ts';
 import { type Entrance, showInApp } from './app/frame.ts';
-import { codec, engine } from './load.ts';
+import { codec, earlierCodes, engine } from './load.ts';
 import {
   appScheme,
   facts,
+  failure,
   iconsNow,
+  kept,
   type Look,
   look,
   type Settled,
   show,
-  shown,
   state,
   styleOf,
   theme,
@@ -51,7 +52,8 @@ let written: typeof state.history | undefined;
  */
 export async function refresh(entrance?: Entrance): Promise<void> {
   const id = ++turn;
-  show({ notice: undefined });
+  // A message is about the last change, so the next one takes it away.
+  show({ notice: state.notice?.stays ? state.notice : undefined });
   // While the whole page opens there are no frames, and it waits for this look.
   if (entrance !== 'with the page') await nextFrame();
   if (id !== turn) return;
@@ -61,7 +63,7 @@ export async function refresh(entrance?: Entrance): Promise<void> {
     if (id !== turn) return;
     if (!settled) return goBack(history);
     written = history;
-    show({ settled, notice: noticeOf(settled) });
+    show({ settled, notice: noticeOf(settled) ?? state.notice });
     writeAddress();
   }
   const { settled } = state;
@@ -79,30 +81,27 @@ export async function refresh(entrance?: Entrance): Promise<void> {
 function goBack(failed: typeof state.history): void {
   state.history = written ?? startHistory(state.settled.look);
   show({
-    notice: {
-      text: 'This choice did not load, so the last look is back.',
-      action: {
-        label: 'Try again',
-        run() {
-          state.history = failed;
-          void refresh();
-        },
-      },
-    },
+    notice: failure('This choice did not load, so the last look is back.', () => {
+      state.history = failed;
+      void refresh();
+    }),
   });
 }
 
 function noticeOf({ outcome, unknown }: Settled): typeof state.notice {
   if (outcome?.message) return { text: outcome.message };
   if (unknown) {
-    return {
-      text: 'The colors did not load, so the app shows the ones of the theme.',
-      action: { label: 'Try again', run: () => void refresh() },
-    };
+    return failure(
+      'The colors did not load, so the app shows the ones of the theme.',
+      () => void refresh(),
+    );
   }
 }
 
-/** The address opens this look again. A page that came from JSON keeps the form of its link. */
+/**
+ * The address opens this look again. A page that came from JSON keeps this form of its link, also
+ * for the next themes, because its visitor works with JSON.
+ */
 function writeAddress(): void {
   const address = new URL(location.href);
   const { code } = state.settled;
@@ -116,18 +115,25 @@ function writeAddress(): void {
   globalThis.history.replaceState(globalThis.history.state, '', address);
 }
 
+/** Nothing is wrong with the text, but the file that reads it did not load. */
+export class NotLoaded extends Error {}
+const notLoaded = (): never => {
+  throw new NotLoaded('This did not load. Open it once more.');
+};
+
 /**
  * Read a code, a link, JSON or a file. An earlier code and the name of a theme say nothing about
  * the colors, so an own or locked value stays.
  */
 export async function readLook(input: string | File): Promise<{ look: Look; json: boolean }> {
-  const { readChoice } = await codec.get();
+  const { readChoice } = await codec.get().catch(notLoaded);
   const { theme: id, settings, complete, json = false } = await readChoice(
     input,
     facts.themes.map(({ id }) => id),
+    () => earlierCodes.get().catch(notLoaded),
   );
   if (complete) return { look: { theme: id, settings }, json };
-  const next = switchTheme(look(), id, state.locks, shown);
+  const next = switchTheme(look(), id, state.locks, kept);
   const { icons } = settings;
   return {
     look: icons && !state.locks.has('icons') ? withSetting(next, 'icons', icons) : next,

@@ -13,6 +13,7 @@ import {
   openWall,
   pick,
   root,
+  row,
   test,
   wall,
 } from './builder-controls.ts';
@@ -149,6 +150,63 @@ test('the wall rises, sinks and gives the theme to the app', async ({ page }) =>
   await chooseTheme(page, 'Terminal');
   await expect(root(page)).toHaveAttribute('data-preset', 'terminal');
   await expect.poll(() => moving(page)).toBe(0);
+});
+
+test('a wall that closes before its pictures are there does not come back', async ({ page }) => {
+  await page.addInitScript(() => {
+    HTMLImageElement.prototype.decode = () => new Promise(() => {});
+    const shapes: string[] = [];
+    Object.assign(globalThis, { shapes });
+    const animate = Element.prototype.animate;
+    Element.prototype.animate = function (this: Element, ...[frames, options]) {
+      const { clipPath } = frames as { clipPath?: string[] };
+      if (this.matches('.wall') && clipPath) {
+        shapes.push(clipPath.at(-1)!);
+        // The wall waits now. A test that waits for it would be too late on a slow machine.
+        if (shapes.length === 1) {
+          setTimeout(() =>
+            document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+          );
+        }
+      }
+      return animate.call(this, frames, options);
+    };
+  });
+  await openBuilder(page);
+  const shapes = () => page.evaluate(() => (globalThis as unknown as { shapes: string[] }).shapes);
+  await page.locator('.name').click();
+  await expect.poll(async () => (await shapes()).length).toBeGreaterThan(0);
+  await expect(wall(page)).toBeHidden();
+  await expect(page.locator('.name')).toBeFocused();
+  // Longer than the wall waits for its pictures.
+  await page.waitForTimeout(900);
+  expect(new Set(await shapes()).size).toBe(1);
+  await openWall(page);
+  await expect.poll(async () => new Set(await shapes()).size).toBe(2);
+});
+
+test('a choice while another theme opens stands still in its picture', async ({ page }) => {
+  test.skip(isPhone(page), 'A phone has no arrows beside the name.');
+  await openBuilder(page);
+  // The files of the choice are there.
+  await pick(page, 'corners', 'round');
+  await button(page, 'Undo').click();
+  await expect.poll(() => typed(page)).toBe(0);
+  const types = root(page).evaluate((html) => {
+    let count = 0;
+    new MutationObserver((changes) => {
+      for (const { addedNodes } of changes) {
+        for (const node of addedNodes) if (node.textContent?.includes('@property')) count++;
+      }
+    }).observe(html, { childList: true, subtree: true });
+    return new Promise<number>((resolve) => setTimeout(() => resolve(count), 2_000));
+  });
+  await button(page, 'Next theme').click();
+  await waitForCircle(page, FRAME);
+  await row(page, 'corners').locator('input[value=round]')
+    .evaluate((node: HTMLElement) => node.click());
+  await expectCode(page, /\.corners-round$/);
+  expect(await types).toBe(0);
 });
 
 test('undo, redo and shuffle in a row end at the look of the code', async ({ page }) => {

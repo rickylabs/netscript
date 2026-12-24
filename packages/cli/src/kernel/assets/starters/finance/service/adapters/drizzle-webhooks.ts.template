@@ -131,7 +131,7 @@ export function createDrizzleWebhookStore(database: AppDb): WebhookStore {
           action: 'webhook.created',
           entityType: 'webhook',
           entityId: created!.id,
-          summary: `Created webhook endpoint "${name}".`,
+          summary: `Added the endpoint “${name}”.`,
           details: { name, url, events },
           occurredAt: now,
         });
@@ -159,7 +159,7 @@ export function createDrizzleWebhookStore(database: AppDb): WebhookStore {
           action: 'webhook.updated',
           entityType: 'webhook',
           entityId: webhookId,
-          summary: `Updated webhook endpoint "${name}" (${active ? 'active' : 'paused'}).`,
+          summary: `Changed the endpoint “${name}” (${active ? 'active' : 'paused'}).`,
           details: { name, url: updated!.url, active, events },
           occurredAt: now,
         });
@@ -176,7 +176,7 @@ export function createDrizzleWebhookStore(database: AppDb): WebhookStore {
           action: 'webhook.deleted',
           entityType: 'webhook',
           entityId: webhookId,
-          summary: `Deleted webhook endpoint "${deleted.name}".`,
+          summary: `Deleted the endpoint “${deleted.name}”.`,
           details: { name: deleted.name, url: deleted.url },
           occurredAt: now,
         });
@@ -196,7 +196,7 @@ export function createDrizzleWebhookStore(database: AppDb): WebhookStore {
           action: 'webhook.secret_rotated',
           entityType: 'webhook',
           entityId: webhookId,
-          summary: `Rotated signing secret for webhook "${updated.name}".`,
+          summary: `Rotated the signing secret of “${updated.name}”.`,
           details: { name: updated.name },
           occurredAt: now,
         });
@@ -254,7 +254,7 @@ export function createDrizzleWebhookStore(database: AppDb): WebhookStore {
           action: 'webhook.test_sent',
           entityType: 'webhook',
           entityId: webhookId,
-          summary: `Queued test delivery for webhook "${endpoint.name}".`,
+          summary: `Sent a test to “${endpoint.name}”.`,
           details: { deliveryId: created!.id },
           occurredAt: now,
         });
@@ -307,7 +307,7 @@ export function createDrizzleWebhookStore(database: AppDb): WebhookStore {
           action: 'webhook.delivery_retried',
           entityType: 'webhook_delivery',
           entityId: deliveryId,
-          summary: `Re-queued webhook delivery #${deliveryId} (${found.delivery.eventType}).`,
+          summary: `Sent ${found.delivery.eventType} to “${found.webhookName}” again.`,
           details: { webhookId: found.delivery.webhookId },
           occurredAt: now,
         });
@@ -351,7 +351,12 @@ export function createDrizzleWebhookStore(database: AppDb): WebhookStore {
               leaseUntil: null,
               lastError: 'Webhook endpoint is inactive or removed.',
             })
-            .where(and(eq(webhookDeliveries.id, deliveryId), eq(webhookDeliveries.claimToken, claimToken)));
+            .where(
+              and(
+                eq(webhookDeliveries.id, deliveryId),
+                eq(webhookDeliveries.claimToken, claimToken),
+              ),
+            );
           return { claimed: false, deliveryId };
         }
         return {
@@ -368,7 +373,9 @@ export function createDrizzleWebhookStore(database: AppDb): WebhookStore {
       });
     },
 
-    async reportDelivery({ deliveryId, claimToken, delivered, statusCode, error, signatureVerified, now }) {
+    async reportDelivery(
+      { deliveryId, claimToken, delivered, statusCode, error, signatureVerified, now },
+    ) {
       return await inTx(database, async (d) => {
         const [current] = await d.select()
           .from(webhookDeliveries)

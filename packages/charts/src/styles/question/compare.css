@@ -52,7 +52,7 @@
     em {
       grid-area: 1 / 3;
       color: inherit;
-      font-weight: 550;
+      font-weight: min(550, var(--plot-strong));
     }
     [data-part='lane'] {
       grid-area: 1 / 2;

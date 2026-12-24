@@ -6,9 +6,10 @@
  *
  * @module
  */
+import type { ChartSettings } from '../../../../../packages/fresh-ui/src/tokens/theme/chart-settings.ts';
 import { calm } from '../../../../../apps/docs/landing/client/motion.ts';
 import { loadStylesheet } from '../../preview-stylesheet.ts';
-import { EDITOR, type FromEditor, type ToEditor, type Tool } from '../app/messages.ts';
+import { EDITOR, type FromEditor, PLAIN, type ToEditor, type Tool } from '../app/messages.ts';
 import { PAGE } from '../facts.ts';
 import { lazy, settingFacts } from '../load.ts';
 import { Marks } from './marks.ts';
@@ -21,8 +22,12 @@ export interface App {
   open(screen: string): Promise<void>;
   /** Load the components, so that the app works like an app. */
   use(): void;
+  /** How the theme of the app draws charts. */
+  charts(): ChartSettings | undefined;
   /** A file did not load. */
   failed(error: unknown): void;
+  /** From now on the editor takes each press. */
+  start(): void;
 }
 
 export interface Editor {
@@ -54,9 +59,6 @@ const chooser = lazy(async () => {
   return module;
 });
 
-/** The links of the app and its drawer keep working. A link that looks like a button is one. */
-const PLAIN =
-  "a[href^='?component=']:not(.ns-btn), .ns-dashboard__mobile-trigger, .ns-dashboard__sidebar-backdrop";
 const TEXT = 'input:not([type=radio], [type=checkbox]), textarea, select';
 
 const root = document.documentElement;
@@ -100,7 +102,8 @@ export async function startEditor(app: App): Promise<Editor> {
       spots,
       hint: hint && !tool.use && !opened,
     });
-    chooser.now?.drawWindow(layer, isReady ? opened : undefined, tool, {
+    const shown = { ...tool, charts: app.charts() };
+    chooser.now?.drawWindow(layer, isReady ? opened : undefined, shown, {
       pick: (name, value) => tell({ event: 'set', name, value }),
       open: (setting) => void showSetting(setting).catch(app.failed),
       lock: (name) => tell({ event: 'lock', name }),
@@ -164,11 +167,19 @@ export async function startEditor(app: App): Promise<Editor> {
     tell({ event: 'opened', setting });
   }
 
-  function close(): void {
-    if (!opened) return;
+  function hide(): void {
     opened = undefined;
     count++;
     draw();
+  }
+
+  /** The focus goes from the window to its part. */
+  function close(): void {
+    if (!opened) return;
+    const { element } = opened;
+    const hadFocus = layer.contains(document.activeElement);
+    hide();
+    if (hadFocus) focusOn(element);
     tell({ event: 'closed' });
   }
 
@@ -178,9 +189,13 @@ export async function startEditor(app: App): Promise<Editor> {
     if (!part) return;
     let element = nearest(part);
     if (!element) {
-      close();
-      await app.open(part.screen);
-      element = nearest(part);
+      hide();
+      try {
+        await app.open(part.screen);
+        element = nearest(part);
+      } finally {
+        if (!element) tell({ event: 'closed' });
+      }
     }
     if (!element) return;
     bring(element, 'instant');
@@ -209,6 +224,7 @@ export async function startEditor(app: App): Promise<Editor> {
   }
 
   function takeTool(next: Tool): void {
+    const isFirst = !tool;
     tool = next;
     for (const [name, color] of Object.entries(next.colors)) {
       layer.style.setProperty(`--tb-${name}`, color);
@@ -221,6 +237,7 @@ export async function startEditor(app: App): Promise<Editor> {
       app.use();
     }
     draw();
+    if (isFirst) app.start();
   }
 
   addEventListener('message', ({ data, source, origin }) => {
@@ -284,7 +301,7 @@ export async function startEditor(app: App): Promise<Editor> {
       if (!opened) return send();
       const { element } = opened;
       close();
-      return element.focus({ preventScroll: true });
+      return focusOn(element);
     }
     if (altKey || (event.target as Element).matches(TEXT)) return;
     const isUndo = (ctrlKey || metaKey) && key.toLowerCase() === 'z';
@@ -341,6 +358,19 @@ function nearest(part: Part): HTMLElement | undefined {
       (isMain ? 200 : 0);
   };
   return (inPage.length ? inPage : all).sort((a, b) => distance(a) - distance(b))[0];
+}
+
+/** A card or a title takes no focus by itself, so it can have it this once. */
+function focusOn(element: HTMLElement): void {
+  element.focus({ preventScroll: true });
+  if (element.contains(document.activeElement)) return;
+  element.tabIndex = -1;
+  element.dataset.tbFocus = '';
+  element.addEventListener('blur', () => {
+    element.removeAttribute('tabindex');
+    delete element.dataset.tbFocus;
+  }, { once: true });
+  element.focus({ preventScroll: true });
 }
 
 /** Move a part to a place where its window has room. On a phone the window finds the place itself. */

@@ -362,8 +362,8 @@ html[data-app] .drop--any {
   }
 }
 
-/* The theme and the tools in one row, the four groups below. */
-@media (width < 1440px) {
+/* The theme and the tools in one row, the four groups below. Fingers need the room earlier. */
+@media (width < 1440px), (pointer: coarse) and (width < 1760px) {
   .front__in {
     grid-template: 'theme theme tools tools' 54px 'color type corners density' auto / auto auto auto
       auto;
@@ -450,19 +450,26 @@ html[data-app] .drop--any {
   button.choice__label::after {
     inset: -10px -6px -6px;
   }
-  .drops label,
-  .slide label {
-    width: 40px;
-  }
-}
-@media (pointer: coarse) and (width >= 1100px) {
   .tools .icon,
   .drops label,
   .slide label {
+    flex: none;
     width: 44px;
   }
   .drops label:first-child {
     margin-left: -9px;
+  }
+}
+@media (pointer: coarse) and (980px <= width < 1100px) {
+  .front .drops label:nth-child(5):not(:has(:checked)),
+  .front .drops:has(label:is(:nth-child(5), :nth-child(6)) :checked) label:nth-child(4) {
+    display: none;
+  }
+}
+@media (pointer: coarse) and (980px <= width < 1024px) {
+  .front .drops label:nth-child(4):not(:has(:checked)),
+  .front .drops:has(label:is(:nth-child(4), :nth-child(5), :nth-child(6)) :checked) label:nth-child(3) {
+    display: none;
   }
 }
 

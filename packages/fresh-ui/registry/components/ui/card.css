@@ -36,6 +36,8 @@
     border-width: var(--ns-card-border-top) var(--ns-card-border-side) var(--ns-card-border-bottom);
     border-radius: var(--ns-component-card-radius);
     background: var(--ns-card-bg);
+    /* A chart paints the ground of its card behind a label. */
+    --ns-chart-surface: var(--ns-card-bg);
   }
 
   /* A card without a border gets a line while the pointer is on it. */
@@ -61,6 +63,11 @@
     border-top: 0;
     background: none;
   }
+}
+
+/* The cards of these themes are see-through, so a chart stands on the page. */
+:root:where([data-theme='filigrane'], [data-theme='fluent-2-web'], [data-theme='studio']:where(:not([data-flavor]), [data-flavor='utility'], [data-flavor='atelier'])) .ns-card {
+  --ns-chart-surface: var(--ns-bg);
 }
 
 /* Studio divides a card with quiet lines and gives the footer its own ground. */

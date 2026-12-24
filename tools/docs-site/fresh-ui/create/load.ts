@@ -38,6 +38,10 @@ export const settingFacts: Lazy<SettingFacts> = lazy(async () => {
 export const engine: Lazy<typeof import('../brand.ts')> = lazy(() => import('../brand.ts'));
 /** Reads and writes theme codes, links and JSON. */
 export const codec: Lazy<typeof import('../preset.ts')> = lazy(() => import('../preset.ts'));
+/** Reads the codes from before the `ns2_` ones. */
+export const earlierCodes: Lazy<
+  typeof import('../../../../packages/cli/src/kernel/domain/ui/ui-preset.ts')
+> = lazy(() => import('../../../../packages/cli/src/kernel/domain/ui/ui-preset.ts'));
 export const shuffler: Lazy<typeof import('../builder-shuffle.ts')> = lazy(() =>
   import('../builder-shuffle.ts')
 );

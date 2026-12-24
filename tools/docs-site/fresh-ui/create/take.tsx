@@ -143,7 +143,7 @@ const NewApp = (): VNode => (
         ['--yes', 'Takes the default answer to every question.'],
         ['--preset', 'The theme and each setting that you changed.'],
         ...(facts.cli.includes(NO_WAIT)
-          ? [[NO_WAIT, 'Deno also takes a version from today.'] as const]
+          ? [[NO_WAIT, 'Deno also takes a version published today.'] as const]
           : []),
       ]}
     />

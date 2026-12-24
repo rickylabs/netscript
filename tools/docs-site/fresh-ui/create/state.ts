@@ -53,7 +53,16 @@ export interface Settled {
 export interface Notice {
   readonly text: string;
   readonly action?: { readonly label: string; run(): void };
+  /** It is still true after another choice, so only its own buttons close it. */
+  readonly stays?: boolean;
 }
+
+/** A file that a server refuses must not leave a dead control. */
+export const failure = (text: string, run: () => void, stays?: boolean): Notice => ({
+  text,
+  action: { label: 'Try again', run },
+  stays,
+});
 
 export type UseName = 'new' | 'existing' | 'agent' | 'json';
 
@@ -156,12 +165,17 @@ export function shown(name: SettingName): string | undefined {
     // Only the theme function knows which shade of an own color the dark mode takes.
     return settings[name] ?? (settings.primary ? outcome()?.dark : theme().color.dark[0]);
   }
-  if (name === 'tint' && settings.gray) return settings.tint ?? INITIAL_VALUES.tint;
+  // The own gray of a theme gets stronger or weaker from where it is.
+  if (name === 'tint') return settings.tint ?? INITIAL_VALUES.tint;
   if (FONT_SETTINGS.includes(name as FontSettingName)) {
     return fontInUse(name as FontSettingName, settings, (font) => ofTheme(font)!);
   }
   return settings[name] ?? (PART_CORNERS.has(name) ? settings.corners : undefined) ?? ofTheme(name);
 }
+
+/** What a locked setting keeps. The gray of a theme takes its own strength along. */
+export const kept = (name: SettingName): string | undefined =>
+  name === 'tint' && !own('gray') ? ofTheme(name) : shown(name);
 
 /** The pair of fonts in use, or -1. */
 export const pairNow = (): number =>
@@ -184,7 +198,7 @@ export const act = {
   set(name: SettingName, value: string, dragged = false): void {
     move(record(
       state.history,
-      changeSetting(look(), name, value, state.locks, shown),
+      changeSetting(look(), name, value, state.locks, kept),
       dragged ? name : undefined,
     ));
   },
@@ -196,7 +210,7 @@ export const act = {
     move(record(state.history, withFonts(look(), fonts)));
   },
   theme(id: string): void {
-    move(record(state.history, switchTheme(look(), id, state.locks, shown)));
+    move(record(state.history, switchTheme(look(), id, state.locks, kept)));
   },
   replace(next: Look): void {
     move(record(state.history, next));

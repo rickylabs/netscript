@@ -309,7 +309,8 @@ for (const theme of ['cupertino', 'tonal']) {
   test(
     `${theme} overview trends show just the marks in the figure slots`,
     async ({ page }, info) => {
-      await page.goto(`assets/fresh-ui/preview/?component=overview&theme=${theme}`);
+      const address = `assets/fresh-ui/preview/?component=overview&theme=${theme}`;
+      await page.goto(address);
       const root = page.locator('html');
       await expect(root).toHaveAttribute('data-preview-ready', 'overview');
       await expect(root).toHaveAttribute('data-preset', theme);
@@ -319,13 +320,22 @@ for (const theme of ['cupertino', 'tonal']) {
       const ranking = page.locator('[data-chart=ranking]');
       await expect(axes).toHaveAttribute('data-status', 'ready');
       await expect(ranking).toHaveAttribute('data-status', 'ready');
-      const line = await axes.locator('[data-part=line] path').first().evaluate((el) =>
-        getComputedStyle(el).stroke
+      // Each theme draws its own form.
+      await expect(axes).toHaveAttribute('data-form', tonal ? 'bars' : 'pills');
+      await expect(ranking).toHaveAttribute('data-form', tonal ? 'trends' : 'rings');
+      if (tonal) {
+        await page.goto(address + '&chart-ranking=bars');
+        await expect(ranking).toHaveAttribute('data-form', 'bars');
+        await expect(ranking).toHaveAttribute('data-status', 'ready');
+      }
+      // Both charts begin with the same color.
+      const bar = await axes.locator('[data-part=bar]:not([data-dim])').first().evaluate((el) =>
+        getComputedStyle(el).backgroundColor
       );
-      await expect(ranking.locator('[data-part=reach]').first()).toHaveCSS(
-        'background-color',
-        line,
-      );
+      const first = ranking.locator(
+        tonal ? '[data-part=reach]' : '[data-part=rings] [data-shape=arc]:not([data-part=track])',
+      ).first();
+      await expect(first).toHaveCSS('background-color', bar);
       if (info.project.use.viewport!.width === 390) {
         await expect(axes).toHaveCSS('--ns-chart-height', '12rem');
         for (const chart of [axes, ranking]) {

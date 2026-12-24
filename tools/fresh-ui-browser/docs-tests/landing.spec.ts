@@ -887,6 +887,60 @@ test('a starter and the desktop window answer to their buttons', async ({ page }
   await expect(desktop.locator('.window')).toBeVisible();
 });
 
+test('each starter has its command and its whole picture', async ({ page }) => {
+  const start = await openChapter(page, 'start');
+  const tabs = start.getByRole('tab');
+  const starters = await tabs.evaluateAll((all) => all.map((tab) => tab.getAttribute('value')!));
+  expect(starters).toContain('finance');
+  // A tablet shows the picture of a wide screen, a phone its own.
+  for (const width of [390, 768]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const [index, starter] of starters.entries()) {
+      await tabs.nth(index).click();
+      await expect(tabs.nth(index)).toHaveAttribute('aria-selected', 'true');
+      await expect(start.locator('.field code').first()).toContainText(`--from ${starter}`);
+      const picture = start.locator('.starter__view img:visible');
+      await expect(picture).toHaveCount(1);
+      await expect(async () => {
+        const { src, cut } = await picture.evaluate((img: HTMLImageElement) => ({
+          src: img.currentSrc,
+          cut: img.naturalWidth / img.naturalHeight - img.clientWidth / img.clientHeight,
+        }));
+        expect(src).toContain(`/landing/${starter}-`);
+        expect(Math.abs(cut)).toBeLessThan(.02);
+      }).toPass({ timeout: 5000 });
+    }
+  }
+});
+
+test('the starters share one line, and the section keeps its height', async ({ page }) => {
+  const start = await openChapter(page, 'start');
+  await page.evaluate(() => document.fonts.ready);
+  // Both sides of each rule in the styles, and the narrowest place next to the switch.
+  for (const width of [320, 389, 390, 599, 600, 899, 900, 1038, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    const { heights, lines, space } = await start.evaluate((section) => {
+      const box = (element: Element) => element.getBoundingClientRect();
+      const tabs = [...section.querySelectorAll<HTMLElement>('[role=tab]')];
+      const heights = tabs.map((tab) => {
+        tab.click();
+        return Math.round(box(section).height);
+      });
+      const names = tabs.map(box);
+      const paper = box(section.querySelector('.paper-set')!);
+      const beside = paper.top < names[0].bottom;
+      const edge = beside ? paper.left : box(section.querySelector('.starter')!).right;
+      return {
+        heights: new Set(heights).size,
+        lines: new Set(names.map(({ top }) => Math.round(top))).size,
+        space: edge - Math.max(...names.map(({ right }) => right)) - (beside ? 40 : 0),
+      };
+    });
+    expect({ width, heights, lines }).toEqual({ width, heights: 1, lines: 1 });
+    expect([width, space > 0]).toEqual([width, true]);
+  }
+});
+
 test('no chapter changes its height while its script starts', async ({ page }) => {
   await page.addInitScript(() => {
     const heights: Record<string, number[]> = {};

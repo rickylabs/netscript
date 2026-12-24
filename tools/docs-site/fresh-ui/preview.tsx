@@ -2,11 +2,13 @@ import type { ComponentType } from 'preact';
 import type { ThemeSettings } from '../../../packages/fresh-ui/src/tokens/theme/theme-code.ts';
 import type { Editor } from './create/edit/mode.ts';
 import { twice } from '../../../apps/docs/landing/client/files.ts';
+import { PLAIN } from './create/app/messages.ts';
 import {
   DEFAULT_ICON_LIBRARY,
   DEFAULT_PRESET,
   DEFAULT_STYLE,
   type PresetCatalog,
+  type PresetChoice,
   STYLE_SETTINGS,
 } from './catalog.ts';
 
@@ -32,6 +34,8 @@ interface PreviewState {
   brandCss?: string;
   /** Local stylesheets for all fonts in the app's import list. */
   fontIds?: readonly string[];
+  /** The builder shows this look as a picture, so nothing in it moves. */
+  still?: boolean;
 }
 
 /**
@@ -40,9 +44,9 @@ interface PreviewState {
  * The builder updates an open preview with `ns-builder-state` messages, so preset, scheme, icon
  * set and screen changes re-render in place instead of reloading the document.
  *
- * The first screen of the builder is HTML from the site build. Themes, colors and light or dark are
+ * The first screen of the builder is HTML from the site build. Colors and light or dark are
  * stylesheets, so they need no render. Preact and the components load when the reader uses the
- * preview, or with a choice that changes the markup.
+ * preview, or with a choice that changes the markup, such as a theme with charts of its own.
  *
  * In a frame with `data-editor`, a press on a part opens the choices for it, until the builder shows
  * the app alone.
@@ -51,11 +55,20 @@ export async function start(
   loaders: Readonly<Record<string, PreviewLoader>>,
   initial: string,
 ): Promise<void> {
-  const presets: Promise<PresetCatalog> = twice(async () => {
-    const response = await fetch(new URL('../presets.json', import.meta.url));
-    if (!response.ok) throw new Error(`The themes did not load: ${response.status}.`);
-    return await response.json();
-  });
+  let presets: Promise<PresetCatalog> | undefined;
+  /** After a failure the next look asks again. */
+  const loadPresets = (): Promise<PresetCatalog> => {
+    if (!presets) {
+      presets = twice(async () => {
+        const response = await fetch(new URL('../presets.json', import.meta.url));
+        if (!response.ok) throw new Error(`The themes did not load: ${response.status}.`);
+        return await response.json();
+      });
+      presets.catch(() => presets = undefined);
+    }
+    return presets;
+  };
+  loadPresets();
   const query = new URL(location.href).searchParams;
   const root = document.documentElement;
   const mount = document.querySelector<HTMLElement>('#preview')!;
@@ -101,14 +114,19 @@ export async function start(
   };
   let overrides: typeof import('./preview-overrides.ts') | undefined;
   let editor: Editor | undefined;
-  /** The builder shows the next look as a picture, so nothing in it moves. */
-  let isStill = false;
-  const load = async ({ component, icons, settings }: PreviewState): Promise<() => void> => {
+  /** The charts of the theme that the page shows. */
+  let shownCharts: PresetChoice['charts'];
+  const load = async (
+    { component, icons, settings }: PreviewState,
+    charts?: PresetChoice['charts'],
+    finishedCharts?: PresetChoice['charts'],
+  ): Promise<() => void> => {
     const [live, module] = await Promise.all([import('./live.tsx'), loaders[component]?.()]);
     const view = module?.examples[component];
     if (!view) throw new Error('Unknown component preview: ' + component);
+    const start = component === finished ? finishedCharts : undefined;
     await module.ready?.();
-    return () => live.show(mount, view, icons, component === finished, settings);
+    return () => live.show(mount, view, icons, start, charts, settings);
   };
   const paint = async (): Promise<void> => {
     const current = state;
@@ -116,16 +134,17 @@ export async function start(
     if (form || Object.keys(settings).length || (!embedded && query.size)) {
       overrides ??= await twice(() => import('./preview-overrides.ts'));
     }
-    const catalog = await presets;
-    const preset = catalog.presets.find((p) => p.id === theme) ??
-      catalog.presets.find((p) => p.id === DEFAULT_PRESET)!;
+    const catalog = await loadPresets();
+    const usual = catalog.presets.find((p) => p.id === DEFAULT_PRESET)!;
+    const preset = catalog.presets.find((p) => p.id === theme) ?? usual;
     // The markup stays as the site build made it as long as nothing in it has to change.
-    const changed = component !== finished || icons !== DEFAULT_ICON_LIBRARY ||
+    const changed = component !== finished || preset !== usual || icons !== DEFAULT_ICON_LIBRARY ||
       Object.keys(settings).some((key) => key.startsWith('chart-'));
     // A screen or an icon set that does not load leaves the one on the page. The theme still applies.
     let failure: unknown;
     const show = changed || used
-      ? await twice(() => load(current)).catch((error) => void (failure = error))
+      ? await twice(() => load(current, preset.charts, usual.charts))
+        .catch((error) => void (failure = error))
       : undefined;
     const override = overrides
       ? await overrides.applyOverrides(root, fonts, preset.id, query, current)
@@ -139,7 +158,7 @@ export async function start(
       await twice(() => loadLink(link, href, stylesheet));
       next = link;
     }
-    const settle = root.dataset.previewReady ? editor?.change(isStill) : undefined;
+    const settle = root.dataset.previewReady ? editor?.change(!!current.still) : undefined;
     if (next) {
       next.media = 'all';
       stylesheet.remove();
@@ -148,6 +167,7 @@ export async function start(
       fonts.href = new URL(preset.id + '.css', fonts.href).href;
     }
     brand.textContent = override;
+    shownCharts = preset.charts;
     Object.assign(root.dataset, {
       preset: preset.id,
       componentStyle: preset.style ?? DEFAULT_STYLE,
@@ -185,7 +205,7 @@ export async function start(
   let latest = 0;
   let informed = false;
   const update = (next: Partial<PreviewState>): Promise<void> => {
-    state = { ...state, ...next };
+    state = { ...state, still: false, ...next };
     const id = ++latest;
     // A failed paint is reported once and must not block later updates.
     queue = queue.catch(() => undefined).then(async () => {
@@ -205,14 +225,53 @@ export async function start(
       event.origin !== location.origin || event.source !== parent ||
       event.data?.type !== 'ns-builder-state'
     ) return;
-    const { state: look, id, still = false } = event.data;
+    const { state: look, id, still } = event.data;
     informed = true;
-    isStill = still;
-    update({ form: undefined, ...look }).catch(fail).finally(() => {
+    if (isShown) void startEditing();
+    update({ form: undefined, ...look, still }).catch(fail).finally(() => {
       if (id) parent.postMessage({ type: 'ns-preview-drawn', id }, location.origin);
     });
   });
   const hasEditor = !!globalThis.frameElement?.hasAttribute('data-editor');
+  /** The first screen is there, or it has failed. */
+  let isShown = false;
+  let isStarting = false;
+  /** What a visitor has pressed before the editor was there. */
+  let pressed: EventTarget | null = null;
+  /** The editor marks the parts of the app. After a failure the next look or press tries again. */
+  const startEditing = async (): Promise<void> => {
+    if (!hasEditor || editor || isStarting) return;
+    isStarting = true;
+    try {
+      const { startEditor } = await twice(() => import('./create/edit/mode.ts'));
+      editor = await startEditor({
+        open,
+        use,
+        charts: () => shownCharts,
+        failed: fail,
+        start: takePress,
+      });
+    } catch (error) {
+      fail(error);
+    } finally {
+      isStarting = false;
+    }
+  };
+  const beforeEditor = new AbortController();
+  const takePress = (): void => {
+    beforeEditor.abort();
+    pressed?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
+    pressed = null;
+  };
+  if (hasEditor) {
+    addEventListener('click', (event) => {
+      if ((event.target as Element).closest(PLAIN)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      pressed = event.target;
+      if (isShown) void startEditing();
+    }, { capture: true, signal: beforeEditor.signal });
+  }
   /** Load the components of the finished screen. */
   let use = (): void => {};
   if (finished) {
@@ -294,14 +353,8 @@ export async function start(
   // A theme that does not load leaves the default theme. The builder can still send another one.
   await update({}).then(showPart).catch(fail);
   if (embedded) parent.postMessage({ type: 'ns-preview-ready' }, location.origin);
-  if (hasEditor) {
-    try {
-      const { startEditor } = await twice(() => import('./create/edit/mode.ts'));
-      editor = await startEditor({ open, use, failed: fail });
-    } catch (error) {
-      fail(error);
-    }
-  }
+  isShown = true;
+  await startEditing();
 }
 
 /** Load a stylesheet beside the current one. */

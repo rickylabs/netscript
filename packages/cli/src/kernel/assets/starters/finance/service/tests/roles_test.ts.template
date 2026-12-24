@@ -308,7 +308,7 @@ Deno.test('custom roles enforce anti-escalation, Owner-only boundaries, and last
         permissions: ['overview.read'],
       }),
     FinanceValidationError,
-    'reserved',
+    'built-in role',
   );
   await assertRejects(
     () =>

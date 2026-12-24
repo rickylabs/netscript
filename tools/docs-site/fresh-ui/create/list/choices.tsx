@@ -203,6 +203,7 @@ function Gray(): VNode {
           min='0'
           max='359'
           value={hue}
+          aria-valuetext={`${hue}°`}
           style={{ '--hues': `linear-gradient(90deg, ${hues})` }}
           onInput={(event) => pick('gray', `hue-${event.currentTarget.value}`, true)}
           onChange={() => act.drop()}

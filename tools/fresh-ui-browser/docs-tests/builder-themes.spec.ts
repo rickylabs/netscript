@@ -188,6 +188,13 @@ test('a link with wrong JSON opens the field, and a code gives a regular address
   await expectCode(page, 'ns2_bloom');
 });
 
+test('a wrong link in the open page says why', async ({ page }) => {
+  await openBuilder(page);
+  await page.evaluate(() => location.hash = '#theme=not-a-theme');
+  await expect(wall(page).getByRole('alert')).toBeVisible();
+  await expectCode(page, 'ns2_studio-utility');
+});
+
 test('one command, a prompt or a file, and copy takes what is shown', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   await openBuilder(page, '?preset=ns2_studio-cloud.corners-round.icons-sharp');
