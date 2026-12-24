@@ -24,9 +24,9 @@ second maintained component inventory. Tests include changed-input and added-com
 
 ## Theme builder
 
-`/create/` shows the settings beside a live preview of five Acme screens (`screens/`): overview,
-orders, one order, fifteen tasks of a shop, and an open command palette. `shop_test.ts` checks that
-the numbers on them agree. The screens compose copy-mode registry components through
+`/create/` shows the settings beside a live preview of six Acme screens (`screens/`): overview,
+orders, one order, analytics, fifteen tasks of a shop, and an open command palette. `shop_test.ts`
+and `analytics_test.ts` check that the numbers on them agree. The screens compose copy-mode registry components through
 `@app/components/ui/` and the `SidebarToggle` island; `preview.css` adds only layout glue with
 `--ns-*` tokens. On a wide screen the preview is laid out at 1,040 px or more and drawn smaller, so it
 shows the desktop layout. Up to 1,100 px the settings follow the preview. A part of the preview

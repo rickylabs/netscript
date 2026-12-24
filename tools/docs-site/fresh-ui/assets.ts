@@ -1,11 +1,20 @@
 import { FORM_RULES } from '../../../packages/fresh-ui/src/tokens/theme/component-forms.ts';
-import base from '../../../packages/charts/src/styles/base.sheet.ts';
 import axis from '../../../packages/charts/src/styles/axis.sheet.ts';
-import marks from '../../../packages/charts/src/styles/marks.sheet.ts';
-import overTime from '../../../packages/charts/src/styles/over-time.sheet.ts';
+import base from '../../../packages/charts/src/styles/base.sheet.ts';
+import cohort from '../../../packages/charts/src/styles/cohort.sheet.ts';
+import compare from '../../../packages/charts/src/styles/compare.sheet.ts';
+import days from '../../../packages/charts/src/styles/days.sheet.ts';
 import figure from '../../../packages/charts/src/styles/figure.sheet.ts';
-import ranking from '../../../packages/charts/src/styles/ranking.sheet.ts';
+import funnel from '../../../packages/charts/src/styles/funnel.sheet.ts';
 import goal from '../../../packages/charts/src/styles/goal.sheet.ts';
+import hours from '../../../packages/charts/src/styles/hours.sheet.ts';
+import marks from '../../../packages/charts/src/styles/marks.sheet.ts';
+import matrix from '../../../packages/charts/src/styles/matrix.sheet.ts';
+import overTime from '../../../packages/charts/src/styles/over-time.sheet.ts';
+import ranking from '../../../packages/charts/src/styles/ranking.sheet.ts';
+import rows from '../../../packages/charts/src/styles/rows.sheet.ts';
+import share from '../../../packages/charts/src/styles/share.sheet.ts';
+import spread from '../../../packages/charts/src/styles/spread.sheet.ts';
 import trend from '../../../packages/charts/src/styles/trend.sheet.ts';
 import type { ComponentCatalog } from './catalog.ts';
 import {
@@ -16,6 +25,25 @@ import {
   PREVIEW_ROOT,
   SCREENS_URL,
 } from './catalog.ts';
+
+/**
+ * The stylesheets of the charts, which are the CSS modules that the Vite plugin imports in an app.
+ * The first screen needs the first list. The screen with every chart loads the second one.
+ */
+const CHART_STYLES: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+  'charts.css': {
+    base,
+    figure,
+    goal,
+    trend,
+    axis,
+    marks,
+    'over-time': overTime,
+    ranking,
+  },
+  'more-charts.css': { matrix, share, hours, days, funnel, cohort, spread, compare, rows },
+};
+
 interface CssAsset {
   path: string;
   sources: readonly string[];
@@ -85,21 +113,13 @@ export async function* previewAssets(
       content: await Deno.readTextFile(new URL('js/' + file, output)),
     };
   }
-  // Both sites consume the same CSS modules that the Vite plugin imports in an app.
-  yield await css(
-    'charts.css',
-    [base, figure, goal, trend, axis, marks, overTime, ranking].join('\n'),
-    [
-      'packages/charts/src/styles/base.sheet.ts',
-      'packages/charts/src/styles/figure.sheet.ts',
-      'packages/charts/src/styles/goal.sheet.ts',
-      'packages/charts/src/styles/trend.sheet.ts',
-      'packages/charts/src/styles/axis.sheet.ts',
-      'packages/charts/src/styles/marks.sheet.ts',
-      'packages/charts/src/styles/over-time.sheet.ts',
-      'packages/charts/src/styles/ranking.sheet.ts',
-    ],
-  );
+  for (const [file, sheets] of Object.entries(CHART_STYLES)) {
+    yield await css(
+      file,
+      Object.values(sheets).join('\n'),
+      Object.keys(sheets).map((name) => `packages/charts/src/styles/${name}.sheet.ts`),
+    );
+  }
   yield await css(
     'components.css',
     await Deno.readTextFile(new URL('components.css', output)),

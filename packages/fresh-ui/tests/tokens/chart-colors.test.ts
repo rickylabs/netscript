@@ -6,7 +6,8 @@ import {
   oklabDistance,
   resolveCssColorExpression,
 } from '../../src/tokens/theme/color-math.ts';
-import { oklchOf } from '../../src/tokens/theme/contrast-shades.ts';
+import { deriveChartColors } from '../../src/tokens/theme/chart-colors.ts';
+import { leastContrast, oklchOf } from '../../src/tokens/theme/contrast-shades.ts';
 import {
   resolveCssSchemeTokens,
   resolveSegmentedSchemeTokens,
@@ -191,14 +192,81 @@ Deno.test('the ramps of a brand color stay live, with a fallback for older brows
 
 Deno.test('a ramp with colors of its own keeps all of them', async () => {
   const theme = await stylesheet('studio-utility');
-  const existingCss = theme.replace(
-    /--ns-chart-sequential-5: [^;]+;/g,
-    '--ns-chart-sequential-5: #174f96;',
-  );
-  const { css } = generateBrandTheme({ existingCss, primary: '#0f8a5f' });
-  const [before, after] = [existingCss, css].map((text) => readColors(text, 'studio-utility'));
-  assertEquals(hexOf(after.light('chart-1')), hexOf(after.light('ring')));
-  for (const role of [...SEQUENTIAL, ...HEATMAP]) {
-    assertEquals(hexOf(after.light(role)), hexOf(before.light(role)), role);
+  for (const own of ['#174f96', 'color-mix(in oklab, #174f96 70%, var(--ns-bg))']) {
+    const existingCss = theme.replace(
+      /--ns-chart-sequential-5: [^;]+;/g,
+      `--ns-chart-sequential-5: ${own};`,
+    );
+    const { css } = generateBrandTheme({ existingCss, primary: '#0f8a5f' });
+    const [before, after] = [existingCss, css].map((text) => readColors(text, 'studio-utility'));
+    assertEquals(hexOf(after.light('chart-1')), hexOf(after.light('ring')));
+    for (const role of [...SEQUENTIAL, ...HEATMAP]) {
+      assertEquals(hexOf(after.light(role)), hexOf(before.light(role)), `${own} ${role}`);
+    }
   }
+});
+
+/** The second series of a palette in which it has the brand color, and the other seven colors. */
+function secondSeries(
+  brand: string,
+  others: readonly string[],
+  surfaces: readonly string[],
+): {
+  readonly color: Color;
+  readonly others: readonly Color[];
+  readonly grounds: readonly Color[];
+} {
+  const parse = (css: string): Color => {
+    const color = resolveCssColorExpression(css, {}, 'light');
+    assert(color, css);
+    return color;
+  };
+  const palette = new Map([
+    ['ring', brand],
+    ['chart-1', brand],
+    ['chart-2', brand],
+    ...others.map((css, index) => [`chart-${index + 3}`, css] as const),
+  ]);
+  const colorOf = (role: string): Color | undefined => {
+    const css = palette.get(role);
+    return css ? parse(css) : undefined;
+  };
+  const grounds = surfaces.map(parse);
+  const { base } = deriveChartColors({
+    scheme: 'light',
+    declarations: {},
+    before: colorOf,
+    after: colorOf,
+    grounds,
+  });
+  assert(base['--ns-chart-2'], 'the second series keeps the brand color');
+  return {
+    color: parse(base['--ns-chart-2']),
+    others: [brand, ...others].map(parse),
+    grounds,
+  };
+}
+
+Deno.test('a series takes another hue when every shade of its own is taken', () => {
+  const brand = 'oklch(0.55 0.12 250)';
+  const shades = [0.28, 0.37, 0.46, 0.64].map((lightness) => `oklch(${lightness} 0.12 250)`);
+  const { color, others, grounds } = secondSeries(brand, shades, ['#ffffff']);
+  const [, chroma, hue] = oklchOf(color);
+  assert(chroma > 0.04 && Math.abs(hue - 250) > 10, `${hexOf(color)} has the hue ${hue}`);
+  assert(oklabDistance(color, others[0]) >= 0.146, 'the first two series are close');
+  for (const other of others.slice(1)) assert(oklabDistance(color, other) >= 0.096);
+  assert(leastContrast(color, grounds) >= 3);
+});
+
+Deno.test('a full palette still gives the series the shade with the most distance', () => {
+  // On white and on a dark gray, only a small range of lightness has enough contrast.
+  const hues = [190, 210, 230, 270, 290, 310];
+  const taken = hues.map((hue) => `oklch(0.59 0.05 ${hue})`);
+  const { color, others, grounds } = secondSeries('oklch(0.59 0.05 250)', taken, [
+    '#ffffff',
+    '#202020',
+  ]);
+  const least = Math.min(...others.map((other) => oklabDistance(color, other)));
+  assert(least > 0.02 && least < 0.096, `${hexOf(color)} has the distance ${least}`);
+  assert(leastContrast(color, grounds) >= 3);
 });

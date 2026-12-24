@@ -822,6 +822,25 @@ test('a tool call waits for an approval, and the finder searches the exports', a
   }
 });
 
+test('the trace shows the statement of a query, and a button shows every span', async ({ page }) => {
+  const trace = await openChapter(page, 'trace');
+  const query = trace.locator('details:has(> .trace__span)', { hasText: 'INSERT invitations' });
+  await expect(query.locator('.trace__detail')).toBeHidden();
+  await query.locator('summary').click();
+  await expect(query.locator('.trace__detail')).toContainText('insert into "app"."invitations"');
+  await expect(query.locator('.c-keyword').first()).toHaveText(/^insert into/);
+
+  const spans = trace.locator('.trace__process > summary, .trace__span').filter({ visible: true });
+  const main = await spans.count();
+  const button = trace.getByRole('button', { name: /^Show all \d+ spans$/ });
+  const all = Number((await button.textContent())!.match(/\d+/)![0]);
+  expect(main).toBeLessThan(all);
+  await button.click();
+  await expect(spans).toHaveCount(all);
+  await trace.getByRole('button', { name: 'Show the main spans' }).click();
+  expect(await spans.count()).toBeLessThan(all);
+});
+
 test('a target shows its commands', async ({ page }) => {
   const deploy = await openChapter(page, 'deploy');
   const command = deploy.locator('.field code').first();
@@ -1129,8 +1148,12 @@ test('near the lower edge of the window the preview stands above its paragraph',
   const pages = await openPages(page);
   const link = page.getByRole('link', { name: 'forms', exact: true });
   const paragraph = pages.locator('p', { has: link });
-  // The chapter needs room above its first paragraph.
-  await page.locator('#pages').evaluate((chapter) => chapter.style.paddingTop = '400px');
+  // The chapter needs room above its first paragraph. The rule for reduced motion spreads each change
+  // of a style over one frame, and the next step has to find the chapter at its new place.
+  await page.locator('#pages').evaluate((chapter) => {
+    chapter.style.setProperty('transition', 'none', 'important');
+    chapter.style.paddingTop = '400px';
+  });
   await paragraph.evaluate((element) => {
     const { bottom } = element.getBoundingClientRect();
     scrollBy({ top: bottom - innerHeight + 30, behavior: 'instant' });

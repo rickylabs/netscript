@@ -9,7 +9,13 @@ import {
 } from './catalog.ts';
 
 /** A lazily imported preview module: a component example or an Acme screen. */
-export type PreviewLoader = () => Promise<{ examples: Readonly<Record<string, ComponentType>> }>;
+export type PreviewLoader = () => Promise<PreviewModule>;
+
+interface PreviewModule {
+  examples: Readonly<Record<string, ComponentType>>;
+  /** Loads the styles that only this screen needs. */
+  ready?: () => Promise<void>;
+}
 
 /** Builder-owned preview choices; the iframe URL carries the same values for a full page. */
 interface PreviewState {
@@ -90,6 +96,7 @@ export async function start(
     const [live, module] = await Promise.all([import('./live.tsx'), loaders[component]?.()]);
     const view = module?.examples[component];
     if (!view) throw new Error('Unknown component preview: ' + component);
+    await module.ready?.();
     return () => live.show(mount, view, icons, component === finished, settings);
   };
   const paint = async (): Promise<void> => {
