@@ -6,13 +6,21 @@
 
 import { BASIC_CATALOG_DEFINITION } from '../../domain/basic-catalog.ts';
 import type { AgentToRendererMessage, CallRendererFunctionMessage } from '../../domain/messages.ts';
-import { isRecord } from '../../domain/schema/guards.ts';
+import { isMessageTooDeep, isRecord } from '../../domain/schema/guards.ts';
 import type { A2uiCatalogDefinition, A2uiComponentNode } from '../../domain/types.ts';
+import { isA2uiInferenceError } from '../../inference/domain/errors.ts';
 import { invalid, unrepresentable } from '../domain/errors.ts';
 import { CALL_TAG, DELETE_TAG, TAG_PREFIX, toCamel, toKebab } from '../domain/names.ts';
-import { isCallName, writeAttribute, writePath, writeScript } from '../domain/notation.ts';
+import {
+  isCallName,
+  writeAttribute,
+  writeName,
+  writePath,
+  writeScript,
+} from '../domain/notation.ts';
 import {
   assertActiveCatalog,
+  attributeOf,
   type ComponentEntry,
   type ElementalCatalogs,
   findElement,
@@ -20,7 +28,7 @@ import {
   indexCatalogs,
 } from './catalog-index.ts';
 import { RESERVED_ATTRIBUTES } from './compile-components.ts';
-import { ARGUMENTS_SLOT, type CompileElementalOptions } from './compiler.ts';
+import { ARGUMENTS_SLOT, compileElemental, type CompileElementalOptions } from './compiler.ts';
 import {
   resolveOwner,
   writeChecks,
@@ -174,8 +182,8 @@ class ComponentWriter {
     const entry = this.#entries.get(id)!;
     this.#written.add(id);
     const tag = `${TAG_PREFIX}${toKebab(entry.name)}`;
-    const start = `<${tag}${writeAttribute('id', { text: id })}${
-      entry.isNamed ? writeAttribute('catalog-id', { text: entry.catalogId }) : ''
+    const start = `<${tag}${writeName('id', id)}${
+      entry.isNamed ? writeName('catalog-id', entry.catalogId) : ''
     }${slot}`;
     const attributes: string[] = [];
     const content: string[] = [];
@@ -219,7 +227,7 @@ class ComponentWriter {
     if (!childProperties.includes(name)) return false;
     const references = referencesOf(value);
     if (!this.#canNest(references, level)) return false;
-    const slot = name === defaultChild ? '' : writeAttribute('slot', { text: name });
+    const slot = name === defaultChild ? '' : writeName('slot', name);
     if (!isRecord(value)) {
       // Claimed first, so that a child cannot take one of its siblings as its own child.
       references.forEach((id) => this.#written.add(id as string));
@@ -259,17 +267,11 @@ class ComponentWriter {
     }
     const attribute = isOpen ? openAttribute(name) : attributeOf(entry, name);
     if (attribute === undefined || RESERVED_ATTRIBUTES.has(attribute)) {
-      content.push(writeScript(value, writeAttribute('slot', { text: name }), ''));
+      content.push(writeScript(value, writeName('slot', name), ''));
       return;
     }
     attributes.push(writeAttribute(attribute, writeProperty(value, declared, this.#context)));
   }
-}
-
-/** Finds the attribute of a declared property. The short `onclick` goes before `on-…`. */
-function attributeOf({ attributes }: ComponentEntry, property: string): string | undefined {
-  if (attributes.get('onclick') === property) return 'onclick';
-  return [...attributes].find(([, name]) => name === property)?.[0];
 }
 
 /** Finds the attribute of a property that no catalog declares. */
@@ -299,19 +301,17 @@ function writeSurface(block: SurfaceBlock, catalogs: ElementalCatalogs): readonl
   // Without components, the link is what tells a new surface from a change of its data.
   const isLinked = isCreate && (surfaceCatalogId !== defaultCatalogId || components.length === 0);
   const lines = [
-    ...(isLinked
-      ? [`<link rel="catalog"${writeAttribute('href', { text: surfaceCatalogId })} />`]
-      : []),
+    ...(isLinked ? [`<link rel="catalog"${writeName('href', surfaceCatalogId)} />`] : []),
     ...(dataModel === undefined ? [] : [writeScript(dataModel, '', '')]),
     ...new ComponentWriter(context, components).write(),
     ...writes.map(({ path, value }, index) => {
       const isWhole = !isCreate && path === '/' &&
         !writes.slice(0, index).some((w) => w.path === '/');
-      return writeScript(value, isWhole ? '' : writeAttribute('path', { text: path }), '');
+      return writeScript(value, isWhole ? '' : writeName('path', path), '');
     }),
   ];
   return [
-    `<body${writeAttribute('id', { text: surfaceId })}${isCreate ? '' : ' update'}>`,
+    `<body${writeName('id', surfaceId)}${isCreate ? '' : ' update'}>`,
     ...lines.map((line) => `  ${line}`),
     '</body>',
   ];
@@ -337,10 +337,8 @@ function writeRendererCall(
     (id) => findFunction(catalogs, catalogs.defaultCatalogId, name, id),
   );
   const start = `<${CALL_TAG}${
-    functionCallId === defaultCallId ? '' : writeAttribute('id', { text: functionCallId })
-  }${writeAttribute('name', { text: name })}${
-    isNamed ? writeAttribute('catalog-id', { text: catalogId }) : ''
-  }`;
+    functionCallId === defaultCallId ? '' : writeName('id', functionCallId)
+  }${writeName('name', name)}${isNamed ? writeName('catalog-id', catalogId) : ''}`;
   const entries = Object.entries(args).filter(([, value]) => value !== undefined);
   const hasAttributes = entries.every(([key]) =>
     isCallName(key) && toCamel(toKebab(key)) === key && !['id', 'name'].includes(key) &&
@@ -354,9 +352,29 @@ function writeRendererCall(
   }
   return [
     `${start}>`,
-    writeScript(args, writeAttribute('slot', { text: ARGUMENTS_SLOT }), '  '),
+    writeScript(args, writeName('slot', ARGUMENTS_SLOT), '  '),
     `</${CALL_TAG}>`,
   ];
+}
+
+/** Limits of the compiler. Messages can be larger than anything that a document may stand for. */
+const LIMIT_CODES: ReadonlySet<string> = new Set([
+  'A2UI_ELEMENTAL_TOO_DEEP',
+  'A2UI_ELEMENTAL_TOO_MANY',
+  'A2UI_ELEMENTAL_TOO_LONG',
+  'A2UI_ELEMENTAL_EXPANSION_EXCEEDED',
+]);
+
+const TOO_LARGE = 'A message of this size or depth';
+
+/** Rejects a document that no compiler reads. Messages that break another rule keep theirs. */
+function assertWithinLimits(compile: () => unknown): void {
+  try {
+    compile();
+  } catch (error) {
+    if (!isA2uiInferenceError(error) || !LIMIT_CODES.has(error.code)) return;
+    throw unrepresentable(TOO_LARGE);
+  }
 }
 
 /**
@@ -370,7 +388,7 @@ function writeRendererCall(
  * @param catalogs Catalogs that the messages use.
  * @param options The options of the compiler that will read the document.
  * @throws {A2uiElementalError} When a message uses something that Elemental has no notation for, such
- * as `sendDataModel`, or a name that no catalog declares.
+ * as `sendDataModel`, names something that no catalog declares, or goes past a limit of the compiler.
  * @example Write a surface
  * ```ts
  * import { compileElemental, decompileToElemental } from '@netscript/ai/a2ui/elemental';
@@ -384,14 +402,15 @@ export function decompileToElemental(
   catalogs: readonly A2uiCatalogDefinition[] = [BASIC_CATALOG_DEFINITION],
   options: CompileElementalOptions = {},
 ): string {
+  if (messages.some(isMessageTooDeep)) throw unrepresentable(TOO_LARGE);
   const index = indexCatalogs(catalogs, options.defaultCatalogId);
   let calls = 0;
-  return groupMessages(messages).flatMap((block): readonly string[] => {
+  const source = groupMessages(messages).flatMap((block): readonly string[] => {
     switch (block.kind) {
       case 'surface':
         return writeSurface(block, index);
       case 'delete':
-        return [`<${DELETE_TAG}${writeAttribute('surface-id', { text: block.surfaceId })} />`];
+        return [`<${DELETE_TAG}${writeName('surface-id', block.surfaceId)} />`];
       case 'call':
         calls++;
         return writeRendererCall(
@@ -401,4 +420,6 @@ export function decompileToElemental(
         );
     }
   }).join('\n');
+  assertWithinLimits(() => compileElemental(source, catalogs, options));
+  return source;
 }

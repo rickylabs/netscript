@@ -208,6 +208,20 @@ Deno.test('templates, slots, scripts and references', () => {
   });
 });
 
+Deno.test('a check takes the value of its component from an attribute or from a script', () => {
+  const script = '<script type="application/json" slot="value">{ "@path": "/name" }</script>';
+  const field = 'ui-text-field id="root" label="a"';
+  const check = `checks="{[required()]}"`;
+  const expected = components(`<${field} value="{$/name}" ${check} />`);
+  assertEquals(components(`<${field} ${check}>${script}</ui-text-field>`), expected);
+  assertEquals(expected.root!['@checks'], [
+    {
+      condition: { '@call': 'required', args: { value: { '@path': '/name' } } },
+      message: 'Required check failed',
+    },
+  ]);
+});
+
 Deno.test('several catalogs', async (t) => {
   await t.step('a surface has a default catalog, and other elements name theirs', () => {
     const nodes = components(

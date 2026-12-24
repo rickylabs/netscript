@@ -16,6 +16,7 @@ import type {
   ExpressSpan,
   ExpressVariableNode,
 } from '../domain/ast.ts';
+import { DepthMeter } from '../domain/depth-meter.ts';
 import {
   ExpressForbiddenDatabindingError,
   ExpressIdCollisionError,
@@ -77,19 +78,15 @@ interface ValueSymbol {
   value?: unknown;
   /** What a copy of the value costs. */
   size: number;
+  /** How many levels the value needs. */
+  depth: number;
   /** Components inside the value. The first property that uses the value emits them. */
   components: Array<() => void>;
+  /** How many levels these components need. */
+  componentDepth: number;
   /** Whether the value holds a component, also after that one is emitted. */
   holdsComponent: boolean;
 }
-
-/**
- * How deep the values and components of a program may build on each other.
- *
- * One statement nests at most 64 levels, and a surface holds data of at most 100. The rest is left
- * for variables that name other variables.
- */
-const MAX_DEPTH = 256;
 
 /** Symbols, components and data of one surface. */
 export class ExpressScope {
@@ -103,7 +100,7 @@ export class ExpressScope {
   readonly #budget: ExpressBudget;
   /** Whether the surface exists already, so that a name may stand for one of its components. */
   readonly #isUpdate: boolean;
-  #depth = 0;
+  readonly #meter = new DepthMeter();
 
   /** Declares every name of the scope before anything is evaluated. */
   constructor(
@@ -169,23 +166,7 @@ export class ExpressScope {
 
   /** Evaluates an expression. `null` as the slot means that no component may stand there. */
   evaluate(expr: ExpressExpressionNode, slot: InlineSlot | null): unknown {
-    return this.#nest(expr.span, () => this.#evaluate(expr, slot));
-  }
-
-  /** Runs a step that can lead to further steps, up to a limit. */
-  #nest<T>(span: ExpressSpan, step: () => T): T {
-    if (this.#depth >= MAX_DEPTH) {
-      throw new ExpressValidationError(
-        `The variables of the block build on each other more than ${MAX_DEPTH} levels deep.`,
-        { code: 'A2UI_EXPRESS_DEPTH_EXCEEDED', ...span },
-      );
-    }
-    this.#depth++;
-    try {
-      return step();
-    } finally {
-      this.#depth--;
-    }
+    return this.#meter.nest(expr.span, () => this.#evaluate(expr, slot));
   }
 
   #evaluate(expr: ExpressExpressionNode, slot: InlineSlot | null): unknown {
@@ -248,7 +229,9 @@ export class ExpressScope {
       expr: value,
       state: 'new',
       size: 0,
+      depth: 0,
       components: [],
+      componentDepth: 0,
       holdsComponent: false,
     });
   }
@@ -311,21 +294,27 @@ export class ExpressScope {
         ...span,
       });
     }
-    if (symbol.state === 'new') {
-      symbol.state = 'running';
-      symbol.value = this.evaluate(symbol.expr, { inlineId: name, deferred: symbol.components });
-      symbol.size = sizeOfData(symbol.value);
-      symbol.holdsComponent = symbol.components.length > 0;
-      symbol.state = 'done';
+    if (symbol.state === 'done') {
+      this.#meter.reach(symbol.depth, span);
+      return symbol.value;
     }
+    symbol.state = 'running';
+    symbol.depth = this.#meter.measure(() => {
+      symbol.value = this.evaluate(symbol.expr, { inlineId: name, deferred: symbol.components });
+    });
+    symbol.size = sizeOfData(symbol.value);
+    symbol.holdsComponent = symbol.components.length > 0;
+    symbol.state = 'done';
     return symbol.value;
   }
 
   /** Emits the components of a value. A value that names another one leads to the next step. */
   #emitComponentsOf(symbol: ValueSymbol, span: ExpressSpan): void {
-    this.#nest(span, () => {
-      for (const emit of symbol.components.splice(0)) emit();
-    });
+    const components = symbol.components.splice(0);
+    if (components.length === 0) return this.#meter.reach(symbol.componentDepth, span);
+    symbol.componentDepth = this.#meter.measure(() =>
+      this.#meter.nest(span, () => components.forEach((emit) => emit()))
+    );
   }
 
   #misplacedComponent(subject: string, span: ExpressSpan): ExpressValidationError {
@@ -350,7 +339,7 @@ export class ExpressScope {
   }
 
   #compileComponent(call: ExpressCallNode, id: string): void {
-    this.#nest(call.span, () => this.#emitComponent(call, id));
+    this.#meter.nest(call.span, () => this.#emitComponent(call, id));
   }
 
   #emitComponent(call: ExpressCallNode, id: string): void {
@@ -437,7 +426,7 @@ export class ExpressScope {
   }
 
   #assertPlainData(expr: ExpressExpressionNode, owner: string, seen = new Set<string>()): void {
-    this.#nest(expr.span, () => this.#checkPlainData(expr, owner, seen));
+    this.#meter.nest(expr.span, () => this.#checkPlainData(expr, owner, seen));
   }
 
   #checkPlainData(expr: ExpressExpressionNode, owner: string, seen: Set<string>): void {

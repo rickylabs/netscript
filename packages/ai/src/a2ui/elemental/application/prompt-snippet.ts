@@ -8,8 +8,9 @@ import type { AgentToRendererMessage } from '../../domain/messages.ts';
 import { isRecord } from '../../domain/schema/guards.ts';
 import type { A2uiCatalogDefinition, A2uiFunctionSchema } from '../../domain/types.ts';
 import { sharedCatalogNames } from '../../inference/application/catalog-signatures.ts';
-import { TAG_PREFIX, toKebab } from '../domain/names.ts';
+import { TAG_PREFIX } from '../domain/names.ts';
 import {
+  attributeOf,
   type ComponentEntry,
   type ElementalCatalogs,
   indexCatalogs,
@@ -91,26 +92,22 @@ function writeType(schema: PropertySchema, isItem = false): string {
 }
 
 function writeInterface(tag: string, entry: ComponentEntry): string {
-  const { name, schema, properties, attributes } = entry;
+  const { name, schema, properties } = entry;
   const required = new Set(schema.requiredProps ?? []);
   const fields: string[] = [];
   for (const [property, declaration] of Object.entries(properties)) {
     if (declaration.kind === 'checks') continue;
-    const attribute = attributes.get('onclick') === property
-      ? 'onclick'
-      : toAttribute(entry, property);
-    const isChild = entry.childProperties.includes(property);
-    const label = isChild ? property : attribute;
+    const label = entry.childProperties.includes(property)
+      ? property
+      : attributeOf(entry, property);
+    // Only a script can give a property whose name no tag can hold.
+    if (label === undefined) continue;
     const key = /^[\p{XID_Start}_][\p{XID_Continue}]*$/u.test(label) ? label : `'${label}'`;
     fields.push(`${key}${required.has(property) ? '' : '?'}: ${writeType(declaration)}`);
   }
   if (schema.checkable) fields.push('checks?: Check[]');
   const description = schema.description ? `. ${schema.description}` : '';
   return `// <${tag}>${description}\ninterface ${name} { ${fields.join('; ')} }`;
-}
-
-function toAttribute({ attributes }: ComponentEntry, property: string): string {
-  return [...attributes].find(([, name]) => name === property)?.[0] ?? toKebab(property);
 }
 
 function writeFunction(name: string, schema: A2uiFunctionSchema): string {

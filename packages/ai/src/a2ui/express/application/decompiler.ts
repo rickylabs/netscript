@@ -6,13 +6,14 @@
 
 import { BASIC_CATALOG_DEFINITION } from '../../domain/basic-catalog.ts';
 import type { AgentToRendererMessage, CallRendererFunctionMessage } from '../../domain/messages.ts';
-import { isRecord } from '../../domain/schema/guards.ts';
+import { isMessageTooDeep, isRecord } from '../../domain/schema/guards.ts';
 import {
   type A2uiCatalogDefinition,
   type A2uiComponentNode,
   type A2uiComponentSchema,
   isValidUax31Identifier,
 } from '../../domain/types.ts';
+import { isA2uiInferenceError } from '../../inference/domain/errors.ts';
 import { ExpressCatalogError, ExpressValidationError } from '../domain/errors.ts';
 import {
   isExpressName,
@@ -25,7 +26,7 @@ import {
   type ExpressCatalogIndex,
   resolveCatalogComponent,
 } from './compiler-catalog.ts';
-import type { CompileExpressOptions } from './compiler.ts';
+import { compileExpress, type CompileExpressOptions } from './compiler.ts';
 import { type DecompileBlock, groupMessages, type SurfaceBlock } from '../domain/message-blocks.ts';
 import {
   resolveOwner,
@@ -227,12 +228,31 @@ function writeRendererCall(
   );
 }
 
+/** Limits of the compiler. Messages can be larger than anything that a source may stand for. */
+const LIMIT_CODES: ReadonlySet<string> = new Set([
+  'A2UI_EXPRESS_DEPTH_EXCEEDED',
+  'A2UI_EXPRESS_EXPANSION_EXCEEDED',
+]);
+
+const TOO_LARGE = 'A message of this size or depth';
+
+/** Rejects a source that no compiler reads. Messages that break another rule keep their source. */
+function assertWithinLimits(compile: () => unknown): void {
+  try {
+    compile();
+  } catch (error) {
+    if (!isA2uiInferenceError(error) || !LIMIT_CODES.has(error.code)) return;
+    throw unrepresentable(TOO_LARGE);
+  }
+}
+
 /**
  * Decompile A2UI v1.0 {@link AgentToRendererMessage}s into Express source.
  *
  * The source compiles back to messages with the same effect. Messages about one surface that follow
  * each other become one scope. Unknown catalogs, components and functions, and messages that Express
- * has no notation for, throw an {@link ExpressCatalogError} or an {@link ExpressValidationError}.
+ * has no notation for, throw an {@link ExpressCatalogError} or an {@link ExpressValidationError}. So
+ * do messages that go past a limit of the compiler.
  *
  * @param messages Messages to write.
  * @param catalogs Catalogs that the messages use.
@@ -243,6 +263,7 @@ export function decompileToExpress(
   catalogs: readonly A2uiCatalogDefinition[] = [BASIC_CATALOG_DEFINITION],
   options: CompileExpressOptions = {},
 ): string {
+  if (messages.some(isMessageTooDeep)) throw unrepresentable(TOO_LARGE);
   const index = buildExpressCatalogIndex(catalogs, options.defaultCatalogId);
   const blocks = groupMessages(messages);
   const catalogOf = (block: DecompileBlock | undefined): string =>
@@ -250,7 +271,7 @@ export function decompileToExpress(
   // A call before the first surface() line belongs to the scope of that line.
   let activeCatalogId = catalogOf(blocks.find((block) => block.kind === 'surface'));
   let calls = 0;
-  return blocks.flatMap((block): readonly string[] => {
+  const source = blocks.flatMap((block): readonly string[] => {
     switch (block.kind) {
       case 'surface':
         activeCatalogId = catalogOf(block);
@@ -269,4 +290,6 @@ export function decompileToExpress(
         ];
     }
   }).join('\n');
+  assertWithinLimits(() => compileExpress(source, catalogs, options));
+  return source;
 }

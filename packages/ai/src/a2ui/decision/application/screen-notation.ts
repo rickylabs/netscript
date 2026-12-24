@@ -16,6 +16,9 @@ export type ScreenIndex = ReadonlyMap<string, A2uiScreen>;
 
 type GivenSlots = Readonly<Record<string, unknown>>;
 
+/** How many entries a block may have. Each one can stand for a whole screen. */
+const MAX_ENTRIES = 100;
+
 const ENTRY_KEYS = new Set(['screen', 'surfaceId', 'slots', 'update', 'delete']);
 
 function rejected(code: string, message: string): A2uiInferenceError {
@@ -147,6 +150,9 @@ export function compileScreenBlock(
 ): readonly AgentToRendererMessage[] {
   const entries = Array.isArray(block) ? block : [block];
   if (entries.length === 0) throw rejected('INVALID_BLOCK', 'The block is empty.');
+  if (entries.length > MAX_ENTRIES) {
+    throw rejected('TOO_MANY_ENTRIES', `A block has at most ${MAX_ENTRIES} entries.`);
+  }
   return entries.flatMap((entry) => compileEntry(entry, screens));
 }
 
@@ -191,12 +197,15 @@ function readCreate(
 /**
  * Writes messages as entries of a block.
  *
- * @throws {A2uiInferenceError} When no screen produces a message.
+ * @throws {A2uiInferenceError} When no screen produces a message, or when one block cannot hold all.
  */
 export function decompileScreens(
   messages: readonly AgentToRendererMessage[],
   screens: ScreenIndex,
 ): readonly unknown[] {
+  if (messages.length > MAX_ENTRIES) {
+    throw rejected('UNREPRESENTABLE', `A block has at most ${MAX_ENTRIES} entries.`);
+  }
   const shown = new Map<string, A2uiScreen>();
   return messages.map((message) => {
     if ('deleteSurface' in message) {

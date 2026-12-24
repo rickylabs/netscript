@@ -65,6 +65,12 @@ export function writeAttribute(name: string, value: AttributeSource): string {
   return ` ${name}="${escapeAttribute(isText ? value.text : `{${content}}`)}"`;
 }
 
+/** Writes an attribute that holds a name. A document reads it as it stands, also with braces. */
+export function writeName(name: string, text: string): string {
+  if (text === '' || text.includes('\0')) throw unrepresentable(`This value of "${name}"`);
+  return ` ${name}="${escapeAttribute(text)}"`;
+}
+
 /** Writes a script with JSON. No `<` stays in it, so the content cannot close the element. */
 export function writeScript(value: unknown, attribute: string, indent: string): string {
   const json = JSON.stringify(value);

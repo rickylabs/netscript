@@ -287,6 +287,7 @@ export function parseMetadata(
       return undefined;
     }
     validateExtensionKeys(value.extensions, [...basePath, 'extensions'], issues);
+    checkNoForbiddenKeysDeep(value.extensions, [...basePath, 'extensions'], issues);
     return { extensions: value.extensions };
   }
   return {};

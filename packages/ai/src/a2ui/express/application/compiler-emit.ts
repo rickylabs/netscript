@@ -98,7 +98,7 @@ function buildDataModel(
   let dataModel: Readonly<Record<string, unknown>> | undefined;
   for (const { path, value, span } of data) {
     try {
-      dataModel = writeToDataModel(dataModel ?? {}, path, value, owned);
+      dataModel = writeToDataModel(dataModel ?? {}, path, value, { owned });
     } catch (cause) {
       throw new ExpressValidationError(
         cause instanceof Error ? cause.message : 'Invalid data model write.',

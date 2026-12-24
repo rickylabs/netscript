@@ -133,8 +133,16 @@ export class ComponentCompiler {
     };
     this.#components.push(node as A2uiComponentNode);
     const component: OpenComponent = { element, entry, node, growing: new Set() };
-    this.#compileAttributes(component);
+    const checks = this.#compileAttributes(component);
     this.#compileContent(component);
+    if (checks) {
+      node['@checks'] = lowerChecks(
+        this.#read(element, checks),
+        node.value,
+        this.#context,
+        checks.position,
+      );
+    }
     const found = checkComponent(node as A2uiComponentNode, surfaceCatalogId, catalogs.lookup);
     if (found) throw invalid(found.code, found.message, position);
     return id;
@@ -174,7 +182,8 @@ export class ComponentCompiler {
     node[name] = value;
   }
 
-  #compileAttributes(component: OpenComponent): void {
+  /** Compiles all attributes but `checks`. The rules may need a value that a script gives. */
+  #compileAttributes(component: OpenComponent): MarkupAttribute | undefined {
     const { element, entry, node } = component;
     const { attributes, children } = element;
     const listPath = children.some(({ name, attributes }) =>
@@ -186,7 +195,6 @@ export class ComponentCompiler {
       if (RESERVED_ATTRIBUTES.has(name) || (name === 'path' && listPath)) continue;
       const property = this.#propertyOf(entry, name);
       if (property === undefined && name === 'checks') {
-        // The rules may need the value of the component, so they are compiled last.
         checks = attribute;
         node['@checks'] = [];
       } else if (property === undefined && !ENVELOPE_ATTRIBUTES.has(name)) {
@@ -205,14 +213,7 @@ export class ComponentCompiler {
         );
       }
     }
-    if (checks) {
-      node['@checks'] = lowerChecks(
-        this.#read(element, checks),
-        node.value,
-        this.#context,
-        checks.position,
-      );
-    }
+    return checks;
   }
 
   /** Finds the property of an attribute. A component that declares nothing takes every one. */

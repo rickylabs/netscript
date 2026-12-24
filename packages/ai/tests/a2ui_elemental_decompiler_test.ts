@@ -206,6 +206,63 @@ const ROUND_TRIPS: Readonly<Record<string, readonly AgentToRendererMessage[]>> =
   ],
 };
 
+/** Names that would be an expression or a reference if a document did not write them as they are. */
+const NAMES: readonly string[] = [
+  '{s1}',
+  'a{$b}',
+  ' {s} ',
+  "{'s'}",
+  '&amp;',
+  '&nbsp;',
+  '&',
+  '</a2ui>',
+  '<!--',
+  'a\nb',
+  ' ',
+  '💡 "\' `',
+];
+
+for (const name of NAMES) {
+  Deno.test(`round trip: the name ${JSON.stringify(name)} at every place`, () => {
+    const catalog: A2uiCatalogDefinition = {
+      catalogId: name,
+      components: {
+        Text: { name: 'Text', properties: { [name]: { type: 'string' } } },
+        Row: { name: 'Row', properties: { [name]: { kind: 'childList', allowBinding: false } } },
+      },
+      functions: { ping: { name: 'ping', returnType: 'void', allowedCallers: 'both' } },
+    };
+    const catalogs = [BASIC_CATALOG_DEFINITION, catalog];
+    const pointer = `/${name.replaceAll('/', '~1')}`;
+    const messages: readonly AgentToRendererMessage[] = [
+      {
+        version: '1.0',
+        createSurface: {
+          surfaceId: name,
+          catalogId: name,
+          components: [
+            { id: 'root', component: 'Row', [name]: ['a', 'b'] },
+            { id: 'a', component: 'Text', [name]: 'a' },
+            { id: 'b', component: 'Card', '@catalogId': A2UI_BASIC_CATALOG_ID, child: 'c' },
+            { id: 'c', component: 'Text', [name]: 'a' },
+          ],
+        },
+      },
+      { version: '1.0', updateDataModel: { surfaceId: name, path: pointer, value: name } },
+      {
+        version: '1.0',
+        callRendererFunction: {
+          functionCallId: name,
+          callFunction: { '@call': 'ping', args: { [name]: name }, catalogId: name },
+        },
+      },
+      { version: '1.0', deleteSurface: { surfaceId: name } },
+    ];
+    const source = decompileToElemental(messages, catalogs);
+    assertEquals(compileElemental(source, catalogs), messages, source);
+  });
+}
+
 for (const [name, messages] of Object.entries(ROUND_TRIPS)) {
   Deno.test(`round trip: ${name}`, () => {
     const source = decompileToElemental(messages);
@@ -330,6 +387,38 @@ Deno.test('very deep components stay within the limit of the parser', () => {
     'createSurface' in compiled[0]! && new Set(compiled[0].createSurface.components),
     new Set('createSurface' in messages[0]! ? messages[0].createSurface.components : []),
   );
+});
+
+Deno.test('a name with a character that no document can hold is an error', () => {
+  assertThrows(
+    () => decompileToElemental([{ version: '1.0', deleteSurface: { surfaceId: 'a\0' } }]),
+    A2uiElementalError,
+  );
+});
+
+Deno.test('messages past a limit of the compiler are errors', () => {
+  const nest = (levels: number): unknown => {
+    let value: unknown = 1;
+    for (let level = 0; level < levels; level++) value = { a: value };
+    return value;
+  };
+  const texts = (count: number) => Array.from({ length: count }, (_, index) => text(`t${index}`));
+  const root = (count: number) => ({
+    id: 'root',
+    component: 'Column',
+    children: texts(count).map(({ id }) => id),
+  });
+  for (
+    const [fits, isTooLarge] of [
+      [[data('/a', nest(60))], [data('/a', nest(80))]],
+      [[update(text('a', 'a'))], [data('/a', nest(20_000))]],
+      [[create([root(1_000), ...texts(1_000)])], [create([root(2_500), ...texts(2_500)])]],
+    ]
+  ) {
+    assertEquals(compileElemental(decompileToElemental(fits!)), fits);
+    const error = assertThrows(() => decompileToElemental(isTooLarge!), A2uiElementalError);
+    assertEquals(error.code, 'A2UI_ELEMENTAL_UNREPRESENTABLE');
+  }
 });
 
 Deno.test('messages without a notation are errors', () => {

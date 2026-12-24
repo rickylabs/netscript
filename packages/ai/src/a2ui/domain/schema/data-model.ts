@@ -37,9 +37,18 @@ function assertNoPrototypeKeys(value: unknown, seen: WeakSet<object>): void {
   }
 }
 
+/** What a write into a data model needs to know about the data that is there. */
+export interface DataWriteContext {
+  /** Parts of the data model that belong to the caller, so a write changes them in place. */
+  readonly owned: WeakSet<object>;
+  /** Whether the surface may hold data that the given model lacks. */
+  readonly isPartial?: boolean;
+}
+
 /** Creates the container for a missing parent. The segment `0` starts a list, any other key a map. */
-function emptyContainer(nextSegment: string | undefined): unknown {
-  return nextSegment === '0' ? [] : {};
+function emptyContainer(nextSegment: string | undefined, { isPartial }: DataWriteContext): unknown {
+  // The list may be there already, with more entries than anybody here knows. A map takes them all.
+  return nextSegment === '0' && !isPartial ? [] : {};
 }
 
 /** Returns the list itself when an earlier write already copied it, and a copy otherwise. */
@@ -63,8 +72,9 @@ function setOrDeleteRecursive(
   segments: readonly string[],
   depth: number,
   value: unknown,
-  owned: WeakSet<object>,
+  context: DataWriteContext,
 ): unknown {
+  const { owned } = context;
   const segment = segments[depth];
   if (segment === undefined) return value;
   const isLeaf = depth === segments.length - 1;
@@ -106,11 +116,11 @@ function setOrDeleteRecursive(
       );
     }
     copy[idx] = setOrDeleteRecursive(
-      idx < copy.length ? copy[idx] : emptyContainer(segments[depth + 1]),
+      idx < copy.length ? copy[idx] : emptyContainer(segments[depth + 1], context),
       segments,
       depth + 1,
       value,
-      owned,
+      context,
     );
     return copy;
   }
@@ -132,8 +142,8 @@ function setOrDeleteRecursive(
   }
   const existingChild = Object.hasOwn(baseObj, segment)
     ? baseObj[segment]
-    : emptyContainer(segments[depth + 1]);
-  baseObj[segment] = setOrDeleteRecursive(existingChild, segments, depth + 1, value, owned);
+    : emptyContainer(segments[depth + 1], context);
+  baseObj[segment] = setOrDeleteRecursive(existingChild, segments, depth + 1, value, context);
   return baseObj;
 }
 
@@ -162,20 +172,20 @@ export function applyDataModelUpdate(
   path: string | undefined,
   value: unknown,
 ): Readonly<Record<string, unknown>> {
-  return writeToDataModel(dataModel, path, value, new WeakSet());
+  return writeToDataModel(dataModel, path, value, { owned: new WeakSet() });
 }
 
 /**
  * Applies one of many updates to a data model that the caller builds.
  *
- * The parts in `owned` belong to the caller, so a write changes them in place. Every other part is
- * copied once and added to `owned`. A copy with each write would cost quadratic time.
+ * A write changes the parts in `owned` in place. Every other part is copied once and added to
+ * `owned`. A copy with each write would cost quadratic time.
  */
 export function writeToDataModel(
   dataModel: Readonly<Record<string, unknown>>,
   path: string | undefined,
   value: unknown,
-  owned: WeakSet<object>,
+  context: DataWriteContext,
 ): Readonly<Record<string, unknown>> {
   const segments = path === undefined || path === '/' ? [] : parseJsonPointer(path).segments;
   assertSafeDataModelValue(value, segments.length);
@@ -187,6 +197,6 @@ export function writeToDataModel(
     }
     return clonedValue;
   }
-  const updated = setOrDeleteRecursive(dataModel, segments, 0, clonedValue, owned);
+  const updated = setOrDeleteRecursive(dataModel, segments, 0, clonedValue, context);
   return isRecord(updated) ? updated : {};
 }

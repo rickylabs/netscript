@@ -195,8 +195,9 @@ the default.
   surface store as one batch. The result does not depend on the size of the chunks.
 - `A2uiSurfaceStore` gains the optional method `processBatch(messages)`. It checks all messages on a
   draft, and then publishes all changes or none. Every surface changes before the first listener
-  runs, and a listener hears about each changed surface once. A store without this method gets the
-  block on a copy first, and then message by message.
+  runs, and a listener hears about each changed surface once. When a listener itself changes a
+  surface that the store still has to announce, the later change is announced and the earlier one is
+  not. A store without this method gets the block on a copy first, and then message by message.
 - A callback for a renderer call or a function response sees the surfaces as they are at its place
   in the block. It therefore splits the block, and a surface that changes before and after it is
   announced twice. A callback may change the store itself. The messages after it are then checked
@@ -263,6 +264,7 @@ format before the surface store. The columns show what `compile` and `openA2uiSt
 | A number that is not finite, such as `1e400`                                                             | Yes                            | No                             |
 | A child list that is neither a list of IDs nor `{ componentId, path }`                                   | Only a binding                 | No                             |
 | `__proto__`, `constructor` or `prototype` as the ID of a surface or a component                          | No                             | No                             |
+| An update that cannot fit the data that the block wrote before it (`A2UI_INVALID_UPDATE`)                | On a new surface               | Store                          |
 | A message or a data model that nests deeper than 100 levels (`A2UI_TOO_DEEP`)                            | Yes, from 64 levels of source  | No                             |
 
 - Names are found with `Object.hasOwn`. A function with an empty argument list accepts no argument.
@@ -299,12 +301,18 @@ format before the surface store. The columns show what `compile` and `openA2uiSt
 - The path of a data update counts as part of its value. `/user/password/0` therefore marks the
   value as a secret, and so does a credential that is itself a segment. An update may replace a
   redacted secret handle, but not a part of it.
-- The checks of a block know what its earlier messages wrote. A block therefore cannot create a
-  redacted secret handle and then change a part of it, also when no surface store reads it.
+- The checks of a block know what its earlier messages wrote. A block therefore cannot write a
+  redacted secret handle and then change a part of it at the same path, also when no surface store
+  reads it. Where an entry of a list moves to when the surface is older than the block, only the
+  store knows, and it checks the handle there. An update that cannot fit the data before it, such as
+  an index past the end of a list, is an error of the block (`A2UI_INVALID_UPDATE`).
 - A credential counts as one after every character that is no letter, digit or underscore, for
-  example in the path of a URL or between backticks.
+  example in the path of a URL or between backticks. The prefixes `sk-` and `Bearer` have one
+  exception, because `/sk-slovakia-travel-guide` is an ordinary path. After a character that joins
+  the parts of an address, such as `/`, `-`, `.` or `#`, they need a run of 20 letters and digits.
 - The messages of a renderer cannot carry a prototype key either: not as an ID, and not in the
-  context of an action, the value of a response or the details of an error.
+  context or the metadata of an action, the arguments of a call, the value of a response or the
+  details of an error.
 - A message and a data model nest at most 100 levels. The surface store applies the same limit to
   the data model that an update builds up over several messages.
 - The surface store and `validateAgentRendererFunctionCall` apply the same rules to renderer calls
@@ -351,6 +359,8 @@ The compiler changes where it disagrees with the A2UI v1.0 schema or the upstrea
   order of the lines.
 - A value that holds a component cannot be used as data, also when the line stands after the
   property that shows the component.
+- `decompileToExpress` throws for messages that go past one of these limits, because no source could
+  give them back. The other decompilers do the same with the limits of their format.
 - These are errors now: an empty block, a value outside an enum, a property or argument given twice,
   a root data value that is not a map, and a standalone call that the agent may not make.
 
@@ -394,8 +404,10 @@ lists screens and slots instead of a catalog:
 { "screen": "order-status", "surfaceId": "s1", "slots": { "number": "8492", "status": "shipped" } }
 ```
 
-A block holds one such map or a list of them. `surfaceId` is the ID of the screen unless the block
-sets it. When a renderer can show none of the screens, the prompt is empty.
+A block holds one such map or a list of at most 100 of them (`A2UI_DECISION_TOO_MANY_ENTRIES`). Each
+one can stand for a whole screen, so a list without a limit could fill the memory of a server.
+`surfaceId` is the ID of the screen unless the block sets it. When a renderer can show none of the
+screens, the prompt is empty.
 
 | Key               | Rule                                                                                                                                                                                                                       |
 | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -694,6 +706,7 @@ No export is removed or renamed. These behaviors change:
 | An unescaped line break at the start or end of a `"…"` string is dropped, also by `tokenizeExpress`                                  | Write `\n`, or use `"""…"""`                                            |
 | `A2uiInferenceFormatName` accepts every string                                                                                       | Add a default branch to a `switch` or a `Record` over the names         |
 | `decompileToExpress` writes several surfaces, updates and renderer calls. It threw `A2UI_EXPRESS_DECOMPILE_UNREPRESENTABLE` for them | Code that relies on the error checks the messages itself                |
+| `decompileToExpress` throws `A2UI_EXPRESS_DECOMPILE_UNREPRESENTABLE` for messages that go past the limits of Express                 | Send such messages as JSON                                              |
 | `decompileToExpress` writes positional arguments where the catalog orders them                                                       | None. Both forms compile                                                |
 | Direct JSON applies the closed catalog checks                                                                                        | Declare the property or argument in the catalog                         |
 | `A2uiExpressError` is the same class as `A2uiInferenceError`, so a direct instance has that `name`                                   | Test with `isA2uiExpressError` or `instanceof`, as before               |

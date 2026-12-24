@@ -27,8 +27,10 @@ active catalog schemas before committing state:
   partial state is committed and the previous surface snapshot stays intact.
 - **Batches:** `processBatch(messages)` applies several messages as one unit. When one of them is
   invalid, none of them takes effect. All surfaces change before the first listener runs, and a
-  listener hears about each of them once. `onCallRendererFunction` and `onAgentFunctionResponse` see
-  the surfaces as they are at their place, so a later change in the same batch is announced again.
+  listener hears about each of them once. When a listener changes a surface that is still to be
+  announced, only the later change is announced. `onCallRendererFunction` and
+  `onAgentFunctionResponse` see the surfaces as they are at their place, so a later change in the
+  same batch is announced again.
 - **Streaming-ready graph:** Supports delayed `root` arrival and forward child ID references across
   multiple `updateComponents` frames.
 - **RFC 6901 JSON Pointers & explicit `null` deletion:** Resolves escaped segments (`~0` for `~`,
@@ -225,7 +227,8 @@ holds the screens and the numbers.
   nest at most 100 levels (`A2UI_TOO_DEEP`). An Express block may repeat ten times its length through
   variables, IDs and checks, and its messages may be 100 times as long as the block, each with
   10,000 characters more (`A2UI_EXPRESS_EXPANSION_EXCEEDED`). Its variables may build on each other
-  up to 256 levels deep (`A2UI_EXPRESS_DEPTH_EXCEEDED`).
+  up to 256 levels deep (`A2UI_EXPRESS_DEPTH_EXCEEDED`). A decompiler throws for messages that no
+  source within these limits can give back.
 - **Errors:** A rejected block raises an `A2uiInferenceError` with a `code`, a `category` and, where
   the format has them, a line and a column. The message names the component and the rule. It never
   repeats a value, and it leaves out a name that reads like a text or a secret. With
@@ -321,7 +324,7 @@ There are two ways to use the screens:
 
 - **`createDecisionInferenceFormat({ screens })`** is an inference format. A language model writes a
   block such as `{"screen":"invitation-status","slots":{"email":"ada@example.com"}}`. A value that
-  does not fit its slot rejects the block.
+  does not fit its slot rejects the block. A block may also be a list of up to 100 such entries.
 - **`createA2uiDecisionRouter({ screens, model })`** asks a decision model at most two times and
   needs no language model. The first call chooses the screen. The second one picks each value from
   the `facts` that you pass, or answers a yes-or-no question or a choice. The model names a value and

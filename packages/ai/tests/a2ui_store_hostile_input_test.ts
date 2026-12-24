@@ -76,7 +76,15 @@ const CREDENTIALS: readonly string[] = [
   `ghp_${'a1'.repeat(12)}`,
   `eyJ${'a1'.repeat(8)}.eyJ${'b2'.repeat(8)}.${'c3'.repeat(8)}`,
   `Bearer ${'a1'.repeat(12)}`,
+  `sk-ant-${['a1b2c3d4e5f6g7h8', 'i9j0k1l2m3n4o5p6', 'q7r8s9t0u1v2w3x4y5z6'].join('-')}`,
   ['-----BEGIN RSA', 'PRIVATE KEY-----'].join(' '),
+];
+/** Credentials without a long run of letters and digits. A slug in a URL looks the same. */
+const SHORT_CREDENTIALS: readonly string[] = [
+  'sk-0123456789abcdef',
+  'sk-ant-api03-a1b2c3d4-e5f6g7h8',
+  'Bearer 0123456789abcdef',
+  'bearer aaaa.bbbb.cccc.dddd.eeee',
 ];
 
 Deno.test('a credential is a secret after every mark, and an ordinary path is not', () => {
@@ -98,6 +106,12 @@ Deno.test('a credential is a secret after every mark, and an ordinary path is no
     '%',
     '\\',
     '\n',
+    '-',
+    '--',
+    '+',
+    '$',
+    '→',
+    '“',
   ];
   for (const secret of CREDENTIALS) {
     for (const mark of texts) {
@@ -105,10 +119,37 @@ Deno.test('a credential is a secret after every mark, and an ordinary path is no
       assertThrows(() => assertNoUnredactedSecrets({ text }), Error, 'secret', mark);
     }
   }
+  const marks = [
+    ' ',
+    '\n',
+    '`',
+    '"',
+    "'",
+    '=',
+    ':',
+    ',',
+    ';',
+    '|',
+    '<',
+    '>',
+    '*',
+    '!',
+    '(',
+    '[',
+    '{',
+  ];
+  for (const secret of SHORT_CREDENTIALS) {
+    for (const mark of ['', ...marks, '“', '→']) {
+      const text = `${mark}${secret}${mark}`;
+      assertThrows(() => assertNoUnredactedSecrets({ text }), Error, 'secret', mark);
+    }
+  }
   assertNoUnredactedSecrets({
     link: 'https://acme.example/sk-slovakia-travel-guide-2026',
     file: 'desk-0123456789abcdefghijABCDEFGHIJ',
     text: 'A bearer of good news, and a disk-usage-report-of-the-year.',
+    host: 'https://sk-autoservis-bratislava.example/a?lang=sk-SK#sk-autoservis-bratislava',
+    slug: 'poľsk-autoservis-bratislava-2026, eyJust-a-name.eyJust-a-name',
   });
 });
 
@@ -116,6 +157,9 @@ Deno.test('the time to look for a credential grows with the length of a text', (
   const parts = [
     '-eyJ',
     '.eyJ',
+    '-eyJaaaaaaaaaa',
+    '.eyJaaaaaaaaaa',
+    '.eyJaaaaaaaaaa-eyJ',
     '-sk-',
     '/sk-a',
     ' Bearer',
@@ -150,6 +194,9 @@ Deno.test('an update cannot change a handle that the same messages wrote', () =>
       [write('/key', handle), write('/key/extra', 'a')],
       [write('/rows', [{ key: handle }]), write('/rows/0/key/extra', 'a')],
       [write('/', { key: handle }), write('/key/present', false)],
+      [write('/rows/0', 'a'), write('/rows/2/key', handle), write('/rows/2/key/extra', 'a')],
+      [write('/rows/0/key', handle), write('/rows/5', 'a'), write('/rows/0/key/extra', 'a')],
+      [remove, write('/rows/0', 'a'), write('/rows/2', handle), write('/rows/2/extra', 'a')],
     ]
   ) {
     const error = errorOf(() => assertClosedCatalogMessages(asMessages(...messages), CATALOGS));
@@ -162,8 +209,29 @@ Deno.test('an update cannot change a handle that the same messages wrote', () =>
       [create, write('/key', { ...handle, present: false })],
       [create, remove, write('/key/extra', 'a')],
       [write('/rows/7', 'a'), write('/rows/x', 'a')],
+      [write('/rows/0', 'a'), write('/rows/9', 'a'), write('/rows/0', null)],
     ]
   ) assertClosedCatalogMessages(asMessages(...messages), CATALOGS);
+});
+
+Deno.test('an update that cannot fit the data of its block is an error of the format', () => {
+  const create = {
+    version: '1.0',
+    createSurface: { surfaceId: 's', catalogId: BASIC, dataModel: { rows: ['a'] } },
+  };
+  for (
+    const messages of [
+      [create, write('/rows/5', 'a')],
+      [create, write('/rows/x', 'a')],
+      [write('/rows', []), write('/rows/3/key', 'a')],
+      [write('/', 'a')],
+    ]
+  ) {
+    const error = errorOf(() => assertClosedCatalogMessages(asMessages(...messages), CATALOGS));
+    assertEquals(error.code, 'A2UI_INVALID_UPDATE');
+    const store = storeWithSurface();
+    assert(messages.some((message) => !store.processMessage(message).ok));
+  }
 });
 
 // --- Reserved IDs --------------------------------------------------------------------------------
@@ -256,6 +324,84 @@ Deno.test('the data of a renderer message holds no reserved key', () => {
         { error: { code: 'ACME', surfaceId: 's', message: 'a', details: data } },
       ]
     ) assert(!parseRendererToAgentMessage({ version: '1.0', ...message }).ok, json(message));
+  }
+});
+
+/** Returns copies of a value that each have one more key in one of its maps. */
+function withKey(value: unknown, key: string): readonly unknown[] {
+  if (value === null || typeof value !== 'object') return [];
+  if (Array.isArray(value)) {
+    return value.flatMap((item, index) =>
+      withKey(item, key).map((copy) => value.with(index, copy))
+    );
+  }
+  const own = JSON.parse(`{ "${key}": { "a": 1 } }`);
+  return [
+    Object.defineProperty({ ...value }, key, {
+      value: own[key],
+      enumerable: true,
+      configurable: true,
+      writable: true,
+    }),
+    ...Object.entries(value).flatMap(([name, item]) =>
+      withKey(item, key).map((copy) => ({ ...value, [name]: copy }))
+    ),
+  ];
+}
+
+function holdsKey(value: unknown, key: string): boolean {
+  if (value === null || typeof value !== 'object') return false;
+  return (!Array.isArray(value) && Object.hasOwn(value, key)) ||
+    Object.values(value).some((item) => holdsKey(item, key));
+}
+
+Deno.test('no place of a renderer message brings a reserved key to the application', () => {
+  const data = { a: [{ b: 1 }] };
+  const messages: readonly Readonly<Record<string, unknown>>[] = [
+    {
+      action: {
+        name: 'save',
+        surfaceId: 's',
+        sourceComponentId: 'root',
+        timestamp: '2026-01-01T00:00:00Z',
+        context: data,
+        metadata: { extensions: { acme: data } },
+      },
+    },
+    {
+      callAgentFunction: {
+        surfaceId: 's',
+        functionCallId: 'c',
+        callFunction: { '@call': 'load', catalogId: BASIC, args: data },
+      },
+    },
+    { rendererFunctionResponse: { functionCallId: 'c', value: data } },
+    { rendererFunctionResponse: { functionCallId: 'c', error: { code: 'A', message: 'a' } } },
+    { error: { code: 'VALIDATION_FAILED', surfaceId: 's', path: '/', message: 'a' } },
+    { error: { code: 'ACME', surfaceId: 's', message: 'a', details: data } },
+  ];
+  for (const body of messages) {
+    const message = { version: '1.0', ...body };
+    assert(parseRendererToAgentMessage(message).ok, json(message));
+    for (const key of RESERVED_IDS) {
+      const changed = withKey(message, key);
+      assert(changed.length >= 2);
+      for (const copy of changed) {
+        assert(holdsKey(copy, key));
+        const result = parseRendererToAgentMessage(copy);
+        assert(!result.ok || !holdsKey(result.value, key), json(copy));
+      }
+    }
+  }
+});
+
+Deno.test('a wire schema rejects a reserved key in the metadata of an agent message', () => {
+  for (const key of RESERVED_IDS) {
+    const extensions: unknown = JSON.parse(`{ "acme": [{ "${key}": 1 }] }`);
+    const created = surface({ ...TEXT, '@metadata': { extensions } });
+    assert(!parseAgentToRendererMessage(created).ok);
+    const createSurface = { surfaceId: 's', catalogId: BASIC, metadata: { extensions } };
+    assert(!parseAgentToRendererMessage({ version: '1.0', createSurface }).ok);
   }
 });
 

@@ -144,6 +144,60 @@ Deno.test('a listener that changes the surface does not hide the change from the
   assertEquals(seen.at(-1), { a: 1, b: 1 });
 });
 
+Deno.test('a change inside a listener takes the place of the one that is not announced yet', () => {
+  const create = (surfaceId: string) => ({
+    version: '1.0',
+    createSurface: { surfaceId, catalogId: BASIC },
+  });
+  const note = (surfaceId: string, value: number) => ({
+    version: '1.0',
+    updateDataModel: { surfaceId, path: '/n', value },
+  });
+  const remove = (surfaceId: string) => ({ version: '1.0', deleteSurface: { surfaceId } });
+  const cases: readonly (readonly [readonly unknown[], readonly string[]])[] = [
+    // The listener deletes a surface that the batch still has to announce.
+    [[remove('b')], ['1 b gone', '2 b gone', '2 a {}']],
+    // It changes that surface.
+    [[note('b', 1)], ['1 b {"n":1}', '2 b {"n":1}', '2 a {}']],
+    // It changes the surface that the second listener has not heard about.
+    [[note('a', 1)], ['1 a {"n":1}', '2 a {"n":1}', '1 b {}', '2 b {}']],
+    // It deletes the surface and creates it again.
+    [[remove('b'), create('b')], ['1 b gone', '2 b gone', '1 b {}', '2 b {}', '2 a {}']],
+  ];
+  for (const [messages, expected] of cases) {
+    const store = createA2uiSurfaceStore({ catalogs: CATALOGS });
+    const heard: string[] = [];
+    let isFirst = true;
+    for (const listener of [1, 2]) {
+      store.subscribe((surfaceId, state) => {
+        heard.push(`${listener} ${surfaceId} ${state ? JSON.stringify(state.dataModel) : 'gone'}`);
+        if (!isFirst) return;
+        isFirst = false;
+        assert(store.processMessages(messages).ok);
+      });
+    }
+    assert(store.processBatch!([create('a'), create('b')]).ok);
+    assertEquals(heard, ['1 a {}', ...expected]);
+  }
+});
+
+Deno.test('a listener that throws leaves the store usable', () => {
+  const { store, heard } = openStore();
+  const stop = store.subscribe(() => {
+    throw new Error('listener');
+  });
+  let caught: unknown;
+  try {
+    store.processMessage(write('/a', 1));
+  } catch (error) {
+    caught = error;
+  }
+  assert(caught instanceof Error && caught.message === 'listener');
+  stop();
+  assert(store.processMessage(write('/b', 2)).ok);
+  assertEquals(heard, ['s {"a":1}', 's {"a":1,"b":2}']);
+});
+
 Deno.test('a batch with thousands of calls takes no deep stack', () => {
   let count = 0;
   const { store } = openStore({ onCallRendererFunction: () => count++ });

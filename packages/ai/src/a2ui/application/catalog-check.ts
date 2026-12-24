@@ -297,28 +297,41 @@ function checkIds(message: AgentToRendererMessage): Violation | undefined {
   return undefined;
 }
 
-type DataModel = Readonly<Record<string, unknown>>;
+/** The data model of a surface, as far as some messages tell. */
+interface KnownModel {
+  readonly dataModel: Readonly<Record<string, unknown>>;
+  /** Whether the surface may hold more, because the messages did not create it. */
+  readonly isPartial: boolean;
+}
 
-/** The data models of some messages, as far as the messages themselves tell. */
+/** Follows the data models through some messages. */
 class KnownData {
-  readonly #models = new Map<string, DataModel>();
+  readonly #models = new Map<string, KnownModel>();
   readonly #owned = new WeakSet<object>();
 
-  set(surfaceId: string, dataModel: DataModel = {}): void {
-    this.#models.set(surfaceId, dataModel);
+  create(surfaceId: string, dataModel: KnownModel['dataModel'] = {}): void {
+    this.#models.set(surfaceId, { dataModel, isPartial: false });
+  }
+
+  delete(surfaceId: string): void {
+    this.#models.delete(surfaceId);
   }
 
   /** Checks an update against what the messages before it wrote, and remembers it. */
   update(surfaceId: string, path: string | undefined, value: unknown): Violation | undefined {
-    const dataModel = this.#models.get(surfaceId) ?? {};
+    const { dataModel, isPartial } = this.#models.get(surfaceId) ??
+      { dataModel: {}, isPartial: true };
     const found = checkDataUpdate(path, value, { dataModel });
     if (found) return found;
     try {
-      this.set(surfaceId, writeToDataModel(dataModel, path, value, this.#owned));
+      this.#models.set(surfaceId, {
+        dataModel: writeToDataModel(dataModel, path, value, { owned: this.#owned, isPartial }),
+        isPartial: isPartial && path !== undefined && path !== '/',
+      });
+      return undefined;
     } catch {
-      // The rest of the model decides whether the place exists, and only the store knows it.
+      return violation('A2UI_INVALID_UPDATE', 'Data update', 'does not fit the data before it');
     }
-    return undefined;
   }
 }
 
@@ -353,7 +366,7 @@ export function findCatalogViolation(
       found = checkSafeData(dataModel ?? {}, 'Data model') ??
         checkSafeData(metadata ?? {}, 'Surface metadata') ??
         checkComponents(components ?? [], [catalogId], lookup);
-      data.set(surfaceId, dataModel);
+      data.create(surfaceId, dataModel);
     } else if ('updateComponents' in message) {
       const { surfaceId, components } = message.updateComponents;
       found = checkComponents(components, catalogsOf(surfaceId), lookup);
@@ -361,7 +374,7 @@ export function findCatalogViolation(
       const { surfaceId, path, value } = message.updateDataModel;
       found = data.update(surfaceId, path, value);
     } else if ('deleteSurface' in message) {
-      data.set(message.deleteSurface.surfaceId);
+      data.delete(message.deleteSurface.surfaceId);
     } else if ('callRendererFunction' in message) {
       found = checkRendererCall(message.callRendererFunction, lookup);
     } else if ('agentFunctionResponse' in message) {

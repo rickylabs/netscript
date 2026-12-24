@@ -55,7 +55,9 @@ const DEEP: Readonly<Record<string, (count: number) => readonly string[]>> = {
 for (const [name, write] of Object.entries(DEEP)) {
   for (const count of [400, 4_000]) {
     Deno.test(`a chain of ${count} variables with ${name} is an error of the block`, () => {
-      assertEquals(rejectionOf(write(count).toReversed()).code, 'A2UI_EXPRESS_DEPTH_EXCEEDED');
+      for (const lines of [write(count), write(count).toReversed()]) {
+        assertEquals(rejectionOf(lines).code, 'A2UI_EXPRESS_DEPTH_EXCEEDED');
+      }
     });
   }
 
@@ -64,6 +66,52 @@ for (const [name, write] of Object.entries(DEEP)) {
     EXPRESS.compile(write(40).toReversed().join('\n'));
   });
 }
+
+/** Texts that wrap a value in many levels, so that few lines nest deep. */
+const WRAPPED: Readonly<Record<string, (name: string) => string>> = {
+  'lists': (name) => `${'['.repeat(60)}${name}${']'.repeat(60)}`,
+  'maps': (name) => `${'{ "a": '.repeat(60)}${name}${' }'.repeat(60)}`,
+  'calls': (name) => `${'required('.repeat(60)}${name}${')'.repeat(60)}`,
+};
+
+for (const [name, wrap] of Object.entries(WRAPPED)) {
+  Deno.test(`a few lines that nest ${name} in each other are an error of the block`, () => {
+    for (const count of [5, 10, 38, 400]) {
+      const lines = ['v0 = 1', ...chain(count, wrap)];
+      for (const use of [`$/a = v${count}`, `w = v${count}`]) {
+        const program = [...lines, use, 'root = Text("a")'];
+        for (const ordered of [program, program.toReversed()]) {
+          assertEquals(rejectionOf(ordered).code, 'A2UI_EXPRESS_DEPTH_EXCEEDED');
+        }
+      }
+    }
+  });
+}
+
+Deno.test('the depth of a program does not depend on the order of its lines', () => {
+  const codeOf = (lines: readonly string[]): string | undefined => {
+    try {
+      EXPRESS.compile(lines.join('\n'));
+      return undefined;
+    } catch (error) {
+      return (error as A2uiInferenceError).code;
+    }
+  };
+  const program = (count: number) => [
+    'v0 = "a"',
+    ...chain(count, (name) => name),
+    `root = Text(v${count})`,
+  ];
+  let passed = 0;
+  for (let count = 240; count < 270; count++) {
+    const lines = program(count);
+    const codes = [lines, lines.toReversed(), [...lines.slice(100), ...lines.slice(0, 100)]]
+      .map(codeOf);
+    assertEquals(new Set(codes).size, 1, `${count}: ${codes}`);
+    if (codes[0] === undefined) passed++;
+  }
+  assert(passed > 0 && passed < 30, `${passed}`);
+});
 
 Deno.test('a chain of names for a component is an error of the block in any order', () => {
   const write = (count: number) => [

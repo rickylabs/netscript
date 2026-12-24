@@ -215,6 +215,22 @@ for (const [name, [code, entry]] of Object.entries(REJECTED)) {
   });
 }
 
+Deno.test('a block names a limited number of screens', () => {
+  const entries = (count: number) =>
+    Array.from({ length: count }, (_, index) => ({
+      screen: 'banner',
+      surfaceId: `s${index}`,
+      slots: { text: 'a' },
+    }));
+  assertEquals(block(entries(100)).length, 100);
+  assertEquals(codeOf(() => block(entries(101))), 'TOO_MANY_ENTRIES');
+  const messages = [...block(entries(100)), ...block(entries(1))];
+  assertEquals(codeOf(() => format.decompile!(messages)), 'UNREPRESENTABLE');
+  const start = performance.now();
+  assertEquals(codeOf(() => block(entries(5_000))), 'TOO_MANY_ENTRIES');
+  assert(performance.now() - start < 500);
+});
+
 Deno.test('a secret and broken JSON are rejected without repeating them', () => {
   const secret = assertThrows(
     () => block({ screen: 'banner', slots: { text: SECRET } }),

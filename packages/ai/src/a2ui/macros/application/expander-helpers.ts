@@ -72,7 +72,7 @@ export function mergeCreateSurfaceWrites(
     : undefined;
   const owned = new WeakSet<object>();
   for (const write of writes) {
-    merged = writeToDataModel(merged ?? {}, write.pointer, write.value, owned);
+    merged = writeToDataModel(merged ?? {}, write.pointer, write.value, { owned });
   }
   return merged;
 }

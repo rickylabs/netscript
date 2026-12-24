@@ -94,7 +94,7 @@ export interface A2uiSurfaceStore {
    * Validate a sequence of messages and apply all of them, or none when one is invalid.
    *
    * All surfaces change before the first listener runs, and a listener hears about each of them
-   * once. A callback for a call or a response splits the sequence: it sees the surfaces as they are
+   * once. A change that a listener makes takes the place of one that is not announced yet. A callback for a call or a response splits the sequence: it sees the surfaces as they are
    * at its place, and a later change is announced on its own. When a callback changes the store
    * itself, the messages after it are checked again on top of that change.
    */
@@ -204,20 +204,36 @@ export function createA2uiSurfaceStore(options: A2uiSurfaceStoreOptions = {}): A
   /** Counts the changes, so that a batch sees when a callback or a listener made one. */
   let revision = 0;
 
+  /** Surfaces that each running {@link publish} still announces. A listener can start another one. */
+  const announcements = new Set<Set<string>>();
+
+  const announce = (pending: Set<string>): void => {
+    for (const surfaceId of pending) {
+      for (const listener of listeners) {
+        // A listener before this one changed the surface, and everybody has heard about that.
+        if (!pending.has(surfaceId)) break;
+        listener(surfaceId, surfaces.get(surfaceId));
+      }
+    }
+  };
+
   /** Changes all surfaces, tells the listeners, and returns the revision that it made. */
   const publish = (changes: SurfaceChanges): number => {
-    const changed: string[] = [];
+    const pending = new Set<string>();
     for (const [surfaceId, state] of changes) {
       // Nobody has seen a surface that the same messages create and delete.
       if (state === undefined && !surfaces.delete(surfaceId)) continue;
       if (state) surfaces.set(surfaceId, state);
-      changed.push(surfaceId);
+      pending.add(surfaceId);
+      for (const earlier of announcements) earlier.delete(surfaceId);
     }
-    if (changed.length > 0) revision++;
+    if (pending.size > 0) revision++;
     const published = revision;
-    for (const surfaceId of changed) {
-      // A listener may change the surface, so the next one gets the state of this moment.
-      for (const listener of listeners) listener(surfaceId, surfaces.get(surfaceId));
+    announcements.add(pending);
+    try {
+      announce(pending);
+    } finally {
+      announcements.delete(pending);
     }
     return published;
   };

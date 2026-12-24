@@ -169,7 +169,7 @@ function updateDataModel(
   const unsafe = checkDataUpdate(path, value, { dataModel, allowsSecrets: !enforceSecretGuard });
   if (unsafe) return invalid(surfaceId, place, unsafe.message);
   try {
-    const next = writeToDataModel(dataModel, path, value, draft.owned);
+    const next = writeToDataModel(dataModel, path, value, draft);
     draft.set(surfaceId, { ...current, dataModel: next });
     return [];
   } catch (cause) {

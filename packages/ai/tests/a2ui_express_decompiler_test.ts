@@ -260,6 +260,24 @@ Deno.test('what Express cannot say is an error, not a different screen', () => {
   }
 });
 
+Deno.test('messages past a limit of the compiler are errors', () => {
+  const write = (levels: number): AgentToRendererMessage => {
+    let value: unknown = 1;
+    for (let level = 0; level < levels; level++) value = [value];
+    return { version: '1.0', updateDataModel: { surfaceId: 's', path: '/a', value } };
+  };
+  assertEquals(compileExpress(decompileToExpress([write(60)])), [write(60)]);
+  const surfaceId = 'a'.repeat(9_000);
+  const updates = Array.from({ length: 3_000 }, (_, value): AgentToRendererMessage => ({
+    version: '1.0',
+    updateDataModel: { surfaceId, path: '/a', value },
+  }));
+  for (const messages of [[write(80)], [write(20_000)], updates]) {
+    const error = assertThrows(() => decompileToExpress(messages), ExpressValidationError);
+    assertEquals(error.code, 'A2UI_EXPRESS_DECOMPILE_UNREPRESENTABLE');
+  }
+});
+
 Deno.test('the examples of a prompt use the notation of the format', () => {
   const messages = ROUND_TRIPS['a list with a template and nested calls']!;
   const express = createExpressInferenceFormat([BASIC_CATALOG_DEFINITION]);

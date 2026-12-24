@@ -12,7 +12,14 @@ import type {
   A2uiFunctionSchema,
 } from '../../domain/types.ts';
 import { A2uiElementalError, type SourcePosition } from '../domain/errors.ts';
-import { actionAttribute, CALL_TAG, DELETE_TAG, TAG_PREFIX, toKebab } from '../domain/names.ts';
+import {
+  actionAttribute,
+  CALL_TAG,
+  DELETE_TAG,
+  isAttributeName,
+  TAG_PREFIX,
+  toKebab,
+} from '../domain/names.ts';
 
 /** Schema of a property in a catalog. */
 export type PropertySchema = Readonly<Record<string, unknown>>;
@@ -78,12 +85,9 @@ function indexComponent(
     if (kind === 'checks') continue;
     if (kind === 'child' || kind === 'childList') childProperties.push(property);
     if (kind === 'action') actions.push(property);
-    claim(
-      attributes,
-      kind === 'action' ? actionAttribute(property) : toKebab(property),
-      property,
-      owner,
-    );
+    const attribute = kind === 'action' ? actionAttribute(property) : toKebab(property);
+    // A property without an attribute still has its slot.
+    if (isAttributeName(attribute)) claim(attributes, attribute, property, owner);
   }
   if (actions.length === 1 && !attributes.has('onclick')) attributes.set('onclick', actions[0]!);
   const defaultChild = childProperties.length === 1
@@ -98,6 +102,12 @@ function indexComponent(
     childProperties,
     ...(defaultChild === undefined ? {} : { defaultChild }),
   };
+}
+
+/** Finds the attribute of a declared property. The short `onclick` goes before `on-…`. */
+export function attributeOf({ attributes }: ComponentEntry, property: string): string | undefined {
+  if (attributes.get('onclick') === property) return 'onclick';
+  return [...attributes].find(([, name]) => name === property)?.[0];
 }
 
 /** Builds the {@link ElementalCatalogs} of a list of catalogs. */

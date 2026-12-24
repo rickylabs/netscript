@@ -13,12 +13,16 @@ const PRIVATE_KEY_RE = /-----BEGIN [A-Z ]*PRIVATE KEY-----/;
 /** Keys with a prefix that nothing else has. They count wherever a new word can start. */
 const SERVICE_KEY_RE =
   /(?<![A-Za-z0-9_])(?:ghp_[A-Za-z0-9]{20}|gho_[A-Za-z0-9]{20}|github_pat_[A-Za-z0-9_]{20}|AKIA[0-9A-Z]{16}|xox[baprs]-[A-Za-z0-9-]{10})/;
-/** A signed token. A `-` belongs to its parts, so each part is read once. */
+/**
+ * A signed token. The search starts at the first dot and looks back from there. A search that starts
+ * at each `eyJ` would read a long text again and again.
+ */
 const TOKEN_RE =
-  /(?<![A-Za-z0-9_-])eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10}/;
+  /\.(?<=(?<![A-Za-z0-9_])eyJ[A-Za-z0-9_-]{10,}\.)eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10}/;
 const SHORT_PREFIX_RE =
-  /(?:^|[\s=:,"'({\[])(?:sk-[A-Za-z0-9_-]{16}|[Bb][Ee][Aa][Rr][Ee][Rr]\s+[A-Za-z0-9._~+/=-]{16})/;
-// `/sk-slovakia-travel-guide` is an ordinary path, so a short prefix needs a long key there.
+  /(?<![\p{L}\p{N}_/\\.@#?&%~+$-])(?:sk-[A-Za-z0-9_-]{16}|[Bb][Ee][Aa][Rr][Ee][Rr]\s+[A-Za-z0-9._~+/=-]{16})/u;
+// `/sk-slovakia-travel-guide` is an ordinary path, so a short prefix needs a long key after a mark
+// that can stand in a URL.
 const LONG_KEY_RE =
   /(?<![A-Za-z0-9_])(?:sk-[A-Za-z0-9_-]{0,64}|[Bb][Ee][Aa][Rr][Ee][Rr]\s+[A-Za-z0-9._~+/=-]{0,64})[A-Za-z0-9]{20}/;
 const SECRET_RES = [

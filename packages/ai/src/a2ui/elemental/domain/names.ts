@@ -19,6 +19,11 @@ export function isElementName(name: string): boolean {
   return name.startsWith(TAG_PREFIX) || ['body', 'link', 'script', 'template'].includes(name);
 }
 
+/** Tells whether a tag can hold an attribute of this name. */
+export function isAttributeName(name: string): boolean {
+  return /^[\p{XID_Start}_][\p{XID_Continue}-]*$/u.test(name);
+}
+
 /** Writes a name in kebab case: `posterUrl` becomes `poster-url`. */
 export function toKebab(name: string): string {
   return name
