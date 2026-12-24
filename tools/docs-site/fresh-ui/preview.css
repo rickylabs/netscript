@@ -42,7 +42,7 @@ body:has(.shop-app) { padding: 0; text-rendering: geometricPrecision; }
 .shop-widget > .ns-card__footer { margin-block-start: auto; }
 .shop-widget .ns-plot[data-chart='axes'] { --ns-chart-height: 12rem; }
 @container (width > 600px) {
-  .shop-widget .ns-plot[data-chart='axes'] { --ns-chart-height: 18rem; }
+  .shop-widget[data-wide] .ns-plot[data-chart='axes'] { --ns-chart-height: 18rem; }
 }
 .shop-title { display: flex; align-items: center; gap: var(--ns-space-2); min-block-size: 28px; }
 .shop-widget > .ns-card__header > .ns-card__action { grid-row: 1; align-self: center; }
@@ -52,7 +52,11 @@ body:has(.shop-app) { padding: 0; text-rendering: geometricPrecision; }
 .shop-buttons, .shop-badges, .shop-filters { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ns-space-2); }
 .shop-tools > .shop-filters { flex: 1 1 15rem; max-inline-size: 19rem; }
 .shop-filters > .ns-input-frame { flex: 1 1 9rem; min-inline-size: 0; }
-.shop-grid > .shop-widget:has([data-chart='ranking']) { align-self: start; }
+.shop-grid:not(.shop-grid--charts) > .shop-widget:has([data-chart='ranking']) { align-self: start; }
+/* A name, its line and its value share their columns over all rows. */
+.shop-trends { display: grid; flex: 1; grid-template-columns: minmax(0, 1fr) minmax(4rem, 1fr) auto; align-content: space-between; gap: var(--ns-space-4); margin: 0; padding: 0; list-style: none; }
+.shop-trends > li { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; align-items: center; font-size: var(--ns-text-sm); }
+.shop-trends .shop-num { text-align: end; }
 .ns-card > .shop-tools { flex-direction: row; }
 .shop-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ns-space-3); }
 .shop-tools > .ns-toggle-group { max-inline-size: 100%; overflow-x: auto; }
@@ -225,6 +229,10 @@ html:not([data-component-style='style-bloom']) :is(
   &::backdrop { background: color-mix(in srgb, var(--ns-bg) 35%, transparent); }
   & .shop-row { margin-block: var(--ns-space-3); }
 }
+/* The links of Bloom stand in the top bar, so the search gives them room in a narrow window. */
+@media (1025px <= width <= 69rem) {
+  html[data-component-style='style-bloom'] .shop-search { inline-size: calc(100vw - 52rem); }
+}
 html[data-component-style='style-bloom'] .shop-page {
   grid-template-columns: minmax(0, 1fr);
   & .shop-shipping { grid-template-columns: minmax(0, 1fr); }
@@ -329,9 +337,18 @@ html[data-component-style='style-brutal'] {
   & .shop-date { font-size: var(--ns-text-caption); }
   & .shop-person strong { font-weight: var(--ns-weight-heading); }
   & .shop-search { inline-size: min(15rem, 34vw); }
-  @media (1025px <= width <= 79rem) {
-    & .shop-search { inline-size: clamp(7rem, 100vw - 58rem, 15rem); }
+  /* The links stand in the top bar and keep their whole words, so the search gets shorter. The bar
+     has closer links up to 79rem. Below 68rem the search is only its icon. */
+  @media (1025px <= width <= 84rem) {
+    & .shop-search { inline-size: clamp(8rem, 100vw - 69rem, 15rem); }
     & .shop-search kbd { display: none; }
+  }
+  @media (1025px <= width <= 79rem) {
+    & .shop-search { inline-size: clamp(7rem, 100vw - 61rem, 15rem); }
+  }
+  @media (1025px <= width <= 68rem) {
+    & .shop-search { justify-content: center; inline-size: 2.75rem; padding-inline: 0; }
+    & .shop-search [data-part='label'] { display: none; }
   }
   @media (width <= 40rem) {
     & .shop-tools { padding-inline: var(--ns-space-3); }

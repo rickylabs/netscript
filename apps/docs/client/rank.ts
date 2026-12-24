@@ -7,6 +7,8 @@ export interface Hit {
   summary: string;
   scope: string;
   keywords?: string;
+  /** Where a page stands in its area, or what a symbol is. */
+  place?: string;
 }
 
 const VARIABLE_PART =
@@ -131,6 +133,8 @@ export function rank(index: Hit[], query: string): Hit[] {
     } else if (
       words.length && hit.keywords && words.every((w) => hit.keywords!.toLowerCase().includes(w))
     ) score = hit.scope === 'Guides' ? 4.5 : 5;
+    // A page about the word stands before the names that begin with it.
+    else if (hit.kind === 'Title' && wordStart(name, q)) score = 5.5;
     else if (name.startsWith(q)) score = 6;
     else if (name.includes(q)) score = 7;
     else if (
@@ -146,6 +150,12 @@ export function rank(index: Hit[], query: string): Hit[] {
     seen.add(hit.url);
     return [hit];
   });
+}
+
+/** Whether a word of the name begins with the query. */
+function wordStart(name: string, query: string): boolean {
+  const start = name.indexOf(query);
+  return start === 0 || (start > 0 && !/[\p{L}\p{N}]/u.test(name[start - 1]));
 }
 
 // A missing letter in a task word must never outrank a literal name.

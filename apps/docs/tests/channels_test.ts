@@ -85,17 +85,17 @@ Deno.test('enhanceChannels rewrites hrefs, lazily hydrates versions, hides missi
     }
   }
 
-  const label = new FakeEl();
   const summary = new FakeEl();
   const switcher = new FakeEl();
+  const menuSummary = new FakeEl();
+  const menuSwitcher = new FakeEl();
   switcher.dataset = {
     mountPath: '/netscript/next/preview/',
     versionsUrl: '/netscript/versions.json',
     currentChannel: 'canary',
   };
-  Object.assign(switcher, {
-    querySelector: (sel: string) => (sel === '[data-current-version-label]' ? label : summary),
-  });
+  Object.assign(switcher, { querySelector: () => summary });
+  Object.assign(menuSwitcher, { querySelector: () => menuSummary });
 
   const stableLink = new FakeEl({
     'data-channel-link': 'stable',
@@ -127,17 +127,11 @@ Deno.test('enhanceChannels rewrites hrefs, lazily hydrates versions, hides missi
 
   const stableBadge = new FakeEl({ 'data-channel-version': 'stable' });
   const canaryBadge = new FakeEl({ 'data-channel-version': 'canary' });
-  const mobileBtn = new FakeEl();
   const docListeners = new Map<string, Listener[]>();
 
   const fakeDoc = {
-    querySelector: (sel: string) =>
-      sel === '[data-version-switcher]'
-        ? switcher
-        : sel === '.docs-mobile > details > summary'
-        ? mobileBtn
-        : null,
     querySelectorAll: (sel: string) => {
+      if (sel === '.docs-ver') return [switcher, menuSwitcher];
       if (sel.includes('data-channel-mount')) {
         return [stableLink, canaryLink, nextLink, rootOnlyLink, rootOnlyCurrentLink];
       }
@@ -195,8 +189,9 @@ Deno.test('enhanceChannels rewrites hrefs, lazily hydrates versions, hides missi
   assertEquals(stableLink.getAttribute('hidden'), null);
   assertEquals(stableBadge.textContent, 'v0.0.12');
   assertEquals(canaryBadge.textContent, 'v0.0.13-canary.2');
-  assertEquals(label.textContent, 'v0.0.13-canary.2');
-  assertEquals(summary.getAttribute('aria-label'), 'Documentation version v0.0.13-canary.2');
+  for (const control of [summary, menuSummary]) {
+    assertEquals(control.getAttribute('aria-label'), 'Documentation version v0.0.13-canary.2');
+  }
 
   // Escape closes and returns focus to summary.
   let prevented = false;
@@ -215,9 +210,10 @@ Deno.test('enhanceChannels rewrites hrefs, lazily hydrates versions, hides missi
   for (const fn of docListeners.get('click') ?? []) fn({ target: {} });
   assertEquals(switcher.open, false);
 
-  // Mobile menu button click also refreshes hash changes without duplicate fetch.
+  // The control in the menu of a phone also refreshes hash changes without a second fetch.
   fakeLoc.hash = '#partials';
-  mobileBtn.emit('click');
+  menuSwitcher.open = true;
+  menuSwitcher.emit('toggle');
   assertEquals(stableLink.getAttribute('href'), '/netscript/web-layer/builders/?x=1#partials');
   assertEquals(fetchedUrls, ['/netscript/versions.json']);
 });

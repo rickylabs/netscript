@@ -56,6 +56,7 @@ resolve the same package exports when running under Node.
 | Declare tables, views and extensions | `@netscript/database-drizzle` | `defineDbSpace`, `defineView`, `pgExtension` |
 | Validate requests and page through PostgreSQL rows | `@netscript/database-drizzle/dto` | `crudSchemas`, `wireCodec`, `cursorPage` |
 | Check a query before it runs | `@netscript/database-drizzle/hooks` | `createDbHooks` |
+| See each statement in development | `@netscript/database-drizzle/telemetry` | `developmentTelemetry` |
 | Measure a reserved connection | `@netscript/database-drizzle/telemetry` | `instrument` |
 | Review changes for one target | `@netscript/database-drizzle/migrations` | `createMigrationPort` |
 | Generate browser schemas and migration files | `@netscript/database-drizzle/control-plane` | `emitSpace`, `runKit` |
@@ -70,6 +71,23 @@ import { wireCodec } from '@netscript/database-drizzle/dto';
 const price = wireCodec({ amount: { kind: 'decimal', precision: 9, scale: 2 } });
 const row = price.parse({ amount: '12.50' });
 const payload = price.encode(row);
+```
+
+## Statements in development
+
+Pass `developmentTelemetry()` to a target. In development each query then has a span with the
+statement in `db.query.text`. Placeholders stay, a literal value appears as `?`, and comments are
+removed. Set `queryText: false` to leave the statement out. A process runs in development when
+`NETSCRIPT_ENV` is `development` and none of `DENO_ENV`, `NODE_ENV`, `ASPIRE_ENVIRONMENT`,
+`DOTNET_ENVIRONMENT` and `ASPNETCORE_ENVIRONMENT` names another environment. Otherwise the function returns `undefined`, and the database runs without spans.
+
+```ts
+import type { DbSpaceDescriptor } from '@netscript/database-drizzle';
+import { developmentTelemetry } from '@netscript/database-drizzle/telemetry';
+
+function telemetry(spaces: readonly DbSpaceDescriptor[]) {
+  return developmentTelemetry({ target: 'main', spaces });
+}
 ```
 
 ## Permissions

@@ -92,6 +92,29 @@ export async function createNetScriptAppHost(
     }
   }
 
+  // A local run names its environment for the backends. `aspire publish` and `aspire deploy` run in
+  // another mode, so their output never carries the name.
+  if (
+    await builder.executionContext().isRunMode() && await builder.environment().isDevelopment()
+  ) {
+    const environment = process.env.NETSCRIPT_ENV || 'development';
+    const declared = (entry?: { Environment?: object; Env?: object }) =>
+      'NETSCRIPT_ENV' in (entry?.Environment ?? entry?.Env ?? {});
+    for (const [name, service] of services) {
+      if (!declared(config.Services[name])) {
+        await service.withEnvironment('NETSCRIPT_ENV', environment);
+      }
+    }
+    for (const [name, plugin] of plugins) {
+      if (!declared(config.Plugins[name])) {
+        await plugin.withEnvironment('NETSCRIPT_ENV', environment);
+      }
+    }
+    for (const processor of backgroundProcessors.values()) {
+      await processor.withEnvironment('NETSCRIPT_ENV', environment);
+    }
+  }
+
   // 8. Register applications
   await registerApps(builder, config, infrastructure, services, plugins, appHostDir, backgroundProcessors);
 

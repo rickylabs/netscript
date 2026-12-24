@@ -34,8 +34,10 @@ import {
   support,
 } from '../content/benchmark-model.ts';
 import {
+  Choice,
   Duel,
   focus,
+  Line,
   Panel,
   Picker,
   Runtimes,
@@ -117,14 +119,11 @@ export default function Dashboard({ data, sections }: Props): VNode {
       for (const input of inputs) removeEventListener(input, stay);
     };
   }, []);
-  const [state, set] = useState(defaults),
-    [filters, open] = useState(false),
-    [ready, activate] = useState(false);
+  const [state, set] = useState(defaults), [ready, activate] = useState(false);
   const [copied, feedback] = useState('');
   const [feature, chooseFeature] = useState(3);
   const { cpu, group } = state;
-  const m = comparison(data, state), { vs, label, full, context } = m;
-  const rival = label(vs);
+  const m = comparison(data, state), { vs, label, full } = m;
   const url = query({ ...state, vs });
   useEffect(() => {
     const restore = () => {
@@ -182,61 +181,39 @@ export default function Dashboard({ data, sections }: Props): VNode {
   );
   return (
     <div class='dashboard' data-ready={ready || undefined} onClick={rowClick}>
-      <div
-        class='controls'
-        onKeyDown={(e) => {
-          if (e.key === 'Escape') open(false);
-        }}
-      >
-        <div class='compact'>
-          <div>
-            ns-next vs. {rival}
-            <small>{context}</small>
-          </div>
-          <button type='button' aria-expanded={filters} onClick={() => open(!filters)}>
-            Filters
-          </button>
-        </div>
-        <div class='filters' data-open={filters || undefined}>
-          <div class='bar'>
-            <span>Compare NetScript-next with</span>
-            <Picker m={m} select={select} />
-            <Switch
-              label='Workload'
-              options={modes}
-              current={+!full}
-              change={(i) => update({ mode: i ? 'raw' : 'batteries' })}
-            />
-            <Switch
-              label='CPU budget'
-              options={cpus.map((c) => c + ' vCPU')}
-              current={cpus.indexOf(cpu)}
-              change={(i) => update({ cpu: cpus[i] })}
-            />
-            <Switch
-              label='Stack group'
-              options={groups}
-              current={group}
-              change={(group) => update({ group })}
-            />
-          </div>
-          <div class='bar bottom'>
-            <span>Select a stack in any chart to compare it.</span>
-            {copied && copied !== 'Copied'
-              ? (
-                <input
-                  aria-label='Select and copy this link'
-                  value={copied}
-                  readOnly
-                  onFocus={(e) => e.currentTarget.select()}
-                />
-              )
-              : <samp>/benchmarks/{url}</samp>}
-            <button type='button' aria-live='polite' onClick={copy}>
-              {copied === 'Copied' ? 'Copied' : 'Copy comparison link'}
-            </button>
-          </div>
-        </div>
+      <div class='controls'>
+        <span>NetScript-next and</span>
+        <Picker m={m} select={select} />
+        <Switch
+          label='Workload'
+          options={modes}
+          current={+!full}
+          change={(i) => update({ mode: i ? 'raw' : 'batteries' })}
+        />
+        <Switch
+          label='CPU budget'
+          options={cpus.map((c) => c + ' vCPU')}
+          current={cpus.indexOf(cpu)}
+          change={(i) => update({ cpu: cpus[i] })}
+        />
+        <Choice
+          label='Stack group'
+          value={String(group)}
+          options={groups.map((name, i) => [String(i), i ? name : 'All stacks'] as const)}
+          change={(i) => update({ group: Number(i) })}
+        />
+        <button type='button' class='copy' aria-live='polite' onClick={copy}>
+          <Line d='M10.2 13.8A3.9 3.9 0 0 0 15.7 13.8L18.6 10.9A3.9 3.9 0 0 0 13.1 5.4L11.9 6.6M13.8 10.2A3.9 3.9 0 0 0 8.3 10.2L5.4 13.1A3.9 3.9 0 0 0 10.9 18.6L12.1 17.4' />
+          {copied === 'Copied' ? 'Copied' : 'Copy link'}
+        </button>
+        {copied && copied !== 'Copied' && (
+          <input
+            aria-label='Select and copy this link'
+            value={copied}
+            readOnly
+            onFocus={(e) => e.currentTarget.select()}
+          />
+        )}
       </div>
       <Hero m={m} />
       {intro(0)}
@@ -257,22 +234,24 @@ export default function Dashboard({ data, sections }: Props): VNode {
       <Runtimes data={data} />
       {intro(8)}
       <div class='matrix'>
-        <div class='bar'>
-          <strong>
-            Features by framework<small>
-              From the documentation of each project, December 2026
-            </small>
-          </strong>
-          {Object.values(support).map((v, i) => <span key={v}>{['■', '◩', '□', '–'][i]} {v}</span>)}
+        <div class='key'>
+          <div>
+            <strong>Features by framework</strong>
+            <small>From the documentation of each project, December 2026</small>
+          </div>
+          {Object.entries(support).map(([code, name]) => (
+            <span key={code}>
+              <i data-support={code} />
+              {name}
+            </span>
+          ))}
         </div>
-        <label>
-          Feature{' '}
-          <select onChange={(e) => chooseFeature(e.currentTarget.selectedIndex)}>
-            {data.features.map((name, i) => (
-              <option key={name} selected={feature === i}>{name}</option>
-            ))}
-          </select>
-        </label>
+        <Choice
+          label='Feature'
+          value={String(feature)}
+          options={data.features.map((name, i) => [String(i), name] as const)}
+          change={(i) => chooseFeature(Number(i))}
+        />
         <div class='scroll' tabIndex={0} role='region' aria-label='Feature matrix'>
           <table>
             <thead>
@@ -300,13 +279,12 @@ export default function Dashboard({ data, sections }: Props): VNode {
                       codes,
                       (c, i) => (
                         <td data-feature={i === feature || undefined} title={support[c]}>
-                          <span aria-hidden='true'>{{ f: '■', p: '◩', c: '□', u: '–' }[c]}</span>
-                          <span class='sr'>{support[c]}</span>
+                          <i data-support={c} />
+                          <span class='docs-sr'>{support[c]}</span>
                         </td>
                       ),
                     )}
                     <td>
-                      <i style={{ width: count * 7 + '%' }} />
                       {count}
                     </td>
                   </tr>
@@ -323,6 +301,8 @@ interface ChartProps {
   m: Model;
   select: (id: string) => void;
 }
+/** The first places have a name. */
+const placeOf = (rank: number) => ['first', 'second', 'third'][rank - 1] ?? ordinal(rank);
 function Hero({ m }: { m: Model }) {
   const [play, replay] = useState({ id: 0, duration: 1000 });
   const { cells, stacks, cold, context, vs, label } = m,
@@ -342,50 +322,42 @@ function Hero({ m }: { m: Model }) {
         title='One second of traffic'
         note={context + ', 64 connections'}
         kind='hero'
-        tools={
-          <div class='replay'>
-            {[1000, 4000].map((duration) => (
-              <button
-                type='button'
-                onClick={() => replay({ id: play.id + 1, duration })}
-              >
-                {duration === 1000 ? 'Replay' : 'Replay at ¼ speed'}
-              </button>
-            ))}
-          </div>
-        }
         table={[
           ['Stack', 'Requests/s', 'Slowest run'],
           ...stacks.map((s) => [s.name, s.rps, s.runs ? Math.min(...s.runs) : 'no repeat run']),
         ]}
       >
         <div class='overview'>
-          <div>
-            <big>{fmt(ns.rps)}</big>
-            <strong>requests per second, NetScript-next</strong>
-            <p>
-              {ordinal(rank)} of {stacks.length} stacks{rank > 1 && rank <= 3
-                ? ', behind ' + stacks.slice(0, rank - 1).map((s) => s.name).join(' and ')
-                : ''}. NetScript-stable serves {fmt(st.rps)}.
-            </p>
-          </div>
+          <big>{fmt(ns.rps)}</big>
           <div>
             <p>
-              <span aria-hidden='true'>■</span>One square <span class='wideUnit'>{unitSize}</span>
-              <span class='narrowUnit'>{unitSize * 2}</span> requests
+              requests in a second with <span>NetScript-next</span>. That is{' '}
+              {fmt(ns.rps / cells[vs].rps, 2)} times <strong>{label(vs)}</strong> with{' '}
+              {fmt(cells[vs].rps)}, and {placeOf(rank)} of {stacks.length} results.
             </p>
-            <p>
-              <span aria-hidden='true'>▪</span>Faint squares above the slowest run
-            </p>
+            <small>
+              A square is <span class='wideUnit'>{unitSize}</span>
+              <span class='narrowUnit'>{unitSize * 2}</span> requests.
+            </small>
+            <div class='replay'>
+              {[1000, 4000].map((duration) => (
+                <button
+                  key={duration}
+                  type='button'
+                  onClick={() => replay({ id: play.id + 1, duration })}
+                >
+                  {duration === 1000 ? 'Replay' : 'Replay at ¼ speed'}
+                </button>
+              ))}
+            </div>
           </div>
-          <big>1.00 s</big>
         </div>
         <div
           key={play.id}
           class={play.id ? 'playing' : ''}
           style={{
             '--duration': play.duration + 'ms',
-            '--step': 100 * unitSize * 4 / stacks[0].rps + '%',
+            '--columns': stacks[0].rps / unitSize / 4,
           }}
         >
           <Ranking
@@ -395,7 +367,6 @@ function Hero({ m }: { m: Model }) {
             value='rps'
             form='units'
             focus={focus(vs)}
-            sure={(s) => s.runs ? Math.min(...s.runs) : s.rps}
           />
         </div>
       </Panel>
@@ -417,7 +388,11 @@ function Hero({ m }: { m: Model }) {
                   </p>
                   {i === 0
                     ? (
-                      <svg viewBox='0 0 240 100' aria-label='Latency percentiles'>
+                      <svg
+                        viewBox='0 0 240 100'
+                        preserveAspectRatio='none'
+                        aria-label='Latency percentiles'
+                      >
                         {[st, ns].map((s, j) => (
                           <polyline
                             points={s.p.map((n, k) =>
@@ -425,7 +400,9 @@ function Hero({ m }: { m: Model }) {
                               (100 - n * 95 / Math.max(st.p[5], ns.p[5]))
                             ).join(' ')}
                             fill='none'
-                            stroke={j ? 'var(--hot)' : 'currentColor'}
+                            data-tone={2 - j}
+                            vector-effect='non-scaling-stroke'
+                            stroke='var(--tone)'
                             stroke-width='2'
                           />
                         ))}
@@ -771,7 +748,7 @@ function Costs({ m, select }: ChartProps) {
             {memory.map((s, i) =>
               tone(s)
                 ? '[data-chart=compare] li[data-i="' + i + '"]{--tone:var(--' +
-                  (s.id === next ? 'hot' : s.id === stable ? 'ns-fg' : 'blue') + ')}'
+                  (s.id === next ? 'sig' : s.id === stable ? 'muted' : 'ink') + ')}'
                 : ''
             ).join('')}
           </style>

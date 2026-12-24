@@ -192,8 +192,7 @@ function DesignTokens(): JSX.Element {
         Every color, font, corner and shadow is a{' '}
         <Docs to='/reference/fresh-ui/#token-build-tooling'>design token</Docs>{' '}
         in the DTCG format, and Style Dictionary builds them for light and dark. Each theme also
-        brings a <Docs to='/design-system/create-your-own-theme/#design-template'>DESIGN.md</Docs>
-        {' '}
+        brings a <Docs to='/web-layer/how-to/theme-your-app/#pick-a-preset'>DESIGN.md</Docs>{' '}
         with its rules for your coding agent.
       </PartHead>
       <div class='fig river'>

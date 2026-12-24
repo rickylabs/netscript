@@ -104,6 +104,7 @@ async function prepareSources(items: readonly RegistryItem[]): Promise<string> {
   }
   const root = JSON.parse(await Deno.readTextFile(join(ROOT, 'deno.json')));
   const site = JSON.parse(await Deno.readTextFile(join(ROOT, 'docs/site/deno.json')));
+  const charts = JSON.parse(await Deno.readTextFile(join(ROOT, 'packages/charts/deno.json')));
   const imports: Record<string, string> = {
     ...root.imports,
     'lume/': site.imports['lume/'],
@@ -115,15 +116,13 @@ async function prepareSources(items: readonly RegistryItem[]): Promise<string> {
     ),
     '@preact/signals': root.imports['@preact/signals'] ?? 'npm:@preact/signals@2.12.0',
     zod: `npm:zod@${root.catalog.zod}`,
-    '@netscript/charts': toFileUrl(join(ROOT, 'packages/charts/mod.ts')).href,
-    '@netscript/charts/questions': toFileUrl(join(ROOT, 'packages/charts/src/domain/mod.ts')).href,
-    '@netscript/charts/over-time':
-      toFileUrl(join(ROOT, 'packages/charts/src/questions/over-time.tsx')).href,
-    '@netscript/charts/ranking':
-      toFileUrl(join(ROOT, 'packages/charts/src/questions/ranking.tsx')).href,
-    '@netscript/charts/goal': toFileUrl(join(ROOT, 'packages/charts/src/questions/goal.tsx')).href,
-    '@netscript/charts/trend':
-      toFileUrl(join(ROOT, 'packages/charts/src/questions/trend.tsx')).href,
+    // Every chart by the path that an app uses, such as `@netscript/charts/share`.
+    ...Object.fromEntries(
+      Object.entries<string>(charts.exports).map(([name, path]) => [
+        '@netscript/charts' + name.slice(1),
+        toFileUrl(join(ROOT, 'packages/charts', path)).href,
+      ]),
+    ),
     '@netscript/fresh-ui/interactive':
       toFileUrl(join(ROOT, 'packages/fresh-ui/interactive.ts')).href,
     // Deno cannot resolve npm: subpaths through a trailing-slash import-map prefix.

@@ -9,8 +9,10 @@ export function Plugins(): JSX.Element {
       <div class='sec wrap'>
         <ChapterHead title='Plugins'>
           The jobs, the live data, the sign-in and the AI on this page are{' '}
-          <Docs to='/explanation/plugin-system/'>plugins</Docs>. Yours can do everything they do.
-          One package brings an API, workers, tables and pages, and plugs into any NetScript app.
+          <Docs to='/explanation/plugin-system/#a-plugin-is-a-thin-layer-over-a-core-package'>
+            plugins
+          </Docs>. Yours can do everything they do. One package brings an API, workers, tables and
+          pages, and plugs into any NetScript app.
         </ChapterHead>
         <PluginMap />
         <PartHead title='The definition of a plugin'>

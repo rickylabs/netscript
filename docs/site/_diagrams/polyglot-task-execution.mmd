@@ -1,12 +1,14 @@
-%% Source for assets/diagrams/polyglot-task-execution.svg
-%% Render separately with the pinned Mermaid CLI; the site ships the static SVG.
-%% Stdin is runtime-only: direct executor input, not persisted queue metadata.
 flowchart LR
-  worker["Worker runtime<br/>(queued task metadata)"] --> handler["Task executor"]
-  caller["Direct executor call"] -- "optional private stdin" --> handler
-  subgraph subprocess
-    proc["deno / python / dotnet<br/>cmd / powershell / shell / exe<br/>(spawned process)"]
+  accTitle: How a task in another language runs
+  worker(["Worker runtime<br/>queued task metadata"])
+  caller["Direct executor call"]:::outside
+  handler(["Task executor"]):::strong
+  subgraph subprocess["Subprocess"]
+    proc(["Spawned process<br/>deno, python, dotnet<br/>cmd, powershell, shell, exe"])
   end
-  handler -- "spawn &middot; argv + env + optional stdin" --> proc
-  proc -- "last stdout line &rarr; JSON object" --> handler
-  handler -- "result" --> sink["Queue / DB<br/>(persist result)"]
+  sink[("Queue / DB<br/>persisted result")]
+  worker --> handler
+  caller -->|optional private stdin| handler
+  handler -->|argv, env, optional stdin| proc
+  proc -->|last stdout line → JSON object| handler
+  handler -->|result| sink

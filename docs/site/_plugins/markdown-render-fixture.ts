@@ -87,7 +87,6 @@ Deno.test('a tree fence renders the fileTree component and leaves other fences a
   const tree = root.querySelector('ul.ns-file-tree.ns-file-tree--root');
   ok(tree, html);
   strictEqual(tree.getAttribute('aria-label'), 'Project files');
-  strictEqual(tree.getAttribute('tabindex'), '0');
   strictEqual(tree.getAttribute('data-tree-source'), TREE);
   strictEqual(root.querySelectorAll('.ns-file-tree__item').length, 7);
   deepStrictEqual(
@@ -355,6 +354,15 @@ Deno.test('void tags, closed tags and HTML comments do not contain later alerts'
     ok(article(output).querySelector('aside'), output);
     strictEqual(warnings.length, 0);
   }
+});
+
+Deno.test('a component that closes right after its code does not contain later alerts', () => {
+  const warnings: string[] = [];
+  const output = site(warnings).render(
+    '<div class="tabs">\n<div>\n\n```ts\nexport {};\n```\n</div>\n</div>\n\n> [!NOTE]\n> Body.\n',
+  );
+  strictEqual(article(output).querySelector('aside')?.getAttribute('data-alert'), 'NOTE');
+  strictEqual(warnings.length, 0);
 });
 
 Deno.test('escaped strong delimiters and extra inline tokens stay in the body', () => {

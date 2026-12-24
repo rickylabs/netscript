@@ -117,7 +117,7 @@ try {
   await page.getByLabel('Lane', { exact: true }).selectOption({ label: 'Start' });
   await input.fill('workspace changes that affect');
   await page.locator('a.ns-cmdk__item[href="' + base + 'upgrade/"]').waitFor();
-  await page.getByLabel('Lane', { exact: true }).selectOption({ label: 'All' });
+  await page.getByLabel('Lane', { exact: true }).selectOption({ label: 'All pages' });
   await input.fill('definePage');
   await items.first().waitFor();
   await page.getByLabel('Lane', { exact: true }).selectOption({ label: 'Reference' });

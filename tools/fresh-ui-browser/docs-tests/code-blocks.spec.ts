@@ -12,9 +12,10 @@ test('syntax, type signatures and clipboard feedback use the active example', as
   for (const action of ['hover', 'focus', 'tap'] as const) {
     await token[action]();
     await expect(card).toBeVisible();
-    await expect(card).toHaveText(
-      (await token.getAttribute('data-type-card'))!,
-    );
+    // The card has the signature, what the name does and where it comes from.
+    await expect(card.locator('pre').first()).toContainText((await token.textContent())!);
+    await expect(card.locator('pre').last()).toHaveText(/^from '@netscript\//);
+    await expect(token).toHaveAttribute('aria-describedby', (await card.getAttribute('id'))!);
     await page.keyboard.press('Escape');
     await expect(card).toBeHidden();
   }
@@ -49,7 +50,7 @@ test('syntax, type signatures and clipboard feedback use the active example', as
   await page.mouse.click(box.x + box.width / 2, box.y + 6);
   await expect(thirdTab).toHaveAttribute('aria-selected', 'true');
 
-  // Inline highlighted code chips must keep WCAG AA (>= 4.5:1) syntax contrast.
+  // Inline highlighted code must keep WCAG AA (>= 4.5:1) contrast on the ground that is painted behind it.
   for (const path of ['ai/mcp/', 'reference/fresh/']) {
     await page.goto(path);
     const minRatio = await page.evaluate(() => {
@@ -66,14 +67,18 @@ test('syntax, type signatures and clipboard feedback use the active example', as
         const [x, y] = [lum(rgb(a)), lum(rgb(b))];
         return Math.max(x / y, y / x);
       };
+      const ground = (element: Element | null): string => {
+        for (; element; element = element.parentElement) {
+          const color = getComputedStyle(element).backgroundColor;
+          if (color !== 'rgba(0, 0, 0, 0)') return color;
+        }
+        return 'white';
+      };
       let min = Infinity;
       for (
         const span of document.querySelectorAll(':not(pre) > code.hljs span')
       ) {
-        const chip = span.closest('code.hljs')!;
-        const fg = getComputedStyle(span).color;
-        const bg = getComputedStyle(chip).backgroundColor;
-        min = Math.min(min, ratio(fg, bg));
+        min = Math.min(min, ratio(getComputedStyle(span).color, ground(span)));
       }
       return min;
     });

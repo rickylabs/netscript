@@ -5,6 +5,7 @@ import {
 } from '../../../packages/fresh-ui/src/tokens/theme/component-forms.ts';
 import { STYLE_SETTINGS } from './catalog.ts';
 import { example } from './form-examples.ts';
+import { loadStylesheet } from './preview-stylesheet.ts';
 
 export function showForm(name: string): void {
   const target = example(document, name);
@@ -14,22 +15,6 @@ export function showForm(name: string): void {
   }
   if (name === 'focus') target.setAttribute('data-state', 'focus');
   target.scrollIntoView({ block: 'center', behavior: 'instant' });
-}
-
-let loaded: Promise<void> | undefined;
-function loadForms(): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const link = document.createElement('link');
-    link.rel = 'stylesheet';
-    link.href = new URL('../forms.css', import.meta.url).href;
-    link.onload = () => resolve();
-    link.onerror = () => {
-      loaded = undefined;
-      link.remove();
-      reject(new Error('Cannot load the component forms.'));
-    };
-    document.head.append(link);
-  });
 }
 
 /** The form sheet follows the component and preset sheets. Only documented attribute values
@@ -47,7 +32,7 @@ async function applyForms(
     return { name, value: value && values.includes(value) ? value : undefined };
   });
   const active = choices.some((choice) => choice.value);
-  if (active || comparing) await (loaded ??= loadForms());
+  if (active || comparing) await loadStylesheet('forms.css');
   for (const { name, value } of choices) {
     const attr = 'data-form-' + name;
     if (value) root.setAttribute(attr, value);

@@ -33,9 +33,16 @@ export function PartHead({ id, title, children }: HeadProps & { id?: string }): 
   );
 }
 
+interface DocsProps {
+  readonly to: string;
+  /** The preview shows the sentences of the section and not its code. */
+  readonly words?: boolean;
+  readonly children: ComponentChildren;
+}
+
 /** A word of a sentence that leads to its section of the documentation. */
-export function Docs({ to, children }: { to: string; children: ComponentChildren }): JSX.Element {
-  return <a class='docs' href={pageUrl(to)}>{children}</a>;
+export function Docs({ to, words, children }: DocsProps): JSX.Element {
+  return <a class='docs' href={pageUrl(to)} data-words={words ? '' : undefined}>{children}</a>;
 }
 
 /** What the current choice is. One line for each choice, and the script shows one of them. */

@@ -1,11 +1,14 @@
-%% Source for assets/diagrams/fresh-page-model.svg
-%% Rendered to a committed static SVG by the SEPARATE dev task in render.ts.
-%% This file is NOT consumed by `deno task build`; the site ships the SVG only.
 flowchart LR
-  browser["Browser<br/>(island)"] --> route["Fresh route<br/>(definePage)"]
-  route --> handler["Server handler<br/>(loader)"]
-  handler --> client["SDK client<br/>(typed client)"]
-  client --> service["oRPC service"]
-  service --> db["Database<br/>(Drizzle)"]
-  service -. "client | server: contract boundary" .- client
-  browser -. "island hydrates in browser" .-> handler
+  accTitle: A page and its data
+  browser(["Browser<br/>island"])
+  route(["Fresh route<br/><code>definePage</code>"])
+  handler(["Server handler<br/>loader"])
+  client["SDK client<br/>typed client"]
+  service(["oRPC service"])
+  db[("Database<br/>Drizzle")]
+  browser --> route
+  route --> handler
+  handler --> client
+  client -->|contract boundary| service
+  service --> db
+  handler -. HTML, the island hydrates in the browser .-> browser

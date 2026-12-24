@@ -85,6 +85,12 @@ export async function scaffoldMultiEngineDrizzleFixture(
     ...(monorepoDeno.catalog ?? {}),
     ...((rootDenoObj.catalog as Record<string, string> | undefined) ?? {}),
   };
+  // `@netscript/telemetry` has this dependency in its `package.json`, which a file outside of the
+  // workspace does not read.
+  rootDenoObj.imports = {
+    ...((rootDenoObj.imports as Record<string, string> | undefined) ?? {}),
+    '@opentelemetry/api': `npm:@opentelemetry/api@${monorepoDeno.catalog?.['@opentelemetry/api']}`,
+  };
   await fs.writeFile(
     join(projectRoot, 'deno.json'),
     `${JSON.stringify(rootDenoObj, null, 2)}\n`,

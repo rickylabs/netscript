@@ -11,6 +11,7 @@ import { buildSearch } from './search.ts';
 import { dirname, join } from '@std/path';
 import { createBuilder } from 'vite';
 import { chartAssets } from './chart-assets.ts';
+import { benchmarkCharts } from './styles.ts';
 import { assembleSite } from './assemble.ts';
 import { APP_ROOT } from './app.ts';
 import { requestPage, stopProcess } from './built-server.ts';
@@ -54,7 +55,7 @@ for (const path of files) {
 }
 const keys = [...site.pages.map((p) => p.logicalUrl.slice(1, -1)), 'explore', 'benchmarks'];
 if (new Set(keys).size !== keys.length) throw new Error('Duplicate Fresh route');
-const withoutSharedCharts = await chartAssets(DIST_DIR, site.baseUrl);
+const withoutSharedCharts = await chartAssets(DIST_DIR, site.baseUrl, benchmarkCharts());
 await savePages(keys);
 await Deno.mkdir(join(DIST_DIR, 'benchmarks'), { recursive: true });
 await Deno.copyFile(
