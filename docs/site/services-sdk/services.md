@@ -82,7 +82,7 @@ Because the client imports the same contract object, a renamed field or a change
 compile error in both the handler and the caller. [Contracts](/explanation/contracts/) traces the
 full chain from contract to island.
 
-## defineService and createService
+## defineService and createService {#two-ways-to-construct-a-service}
 
 Workspace services use the one-call `defineService(router, options)`, the default for most
 services. Plugin API services (workers, sagas, auth) use the fluent

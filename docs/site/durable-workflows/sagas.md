@@ -21,7 +21,7 @@ state and declares the refund as compensation. Recovery reads the persisted stat
   caption: "A saga is a state machine. Each inbound message runs a handler that mutates typed state and returns an effect ledger (advance, complete, fail, compensate); the runtime checkpoints state between messages to the durable store (kv or database) so an instance survives a crash."
 }) }}
 
-## Saga state model
+## Saga state model {#what-it-is}
 
 A saga pairs a typed state object with one handler per message type. Each handler advances state and
 returns an effect ledger. The runtime persists state between messages so an instance that is
@@ -115,7 +115,7 @@ cascades also need `native.resolveCompensation`, so the runtime can recover the 
 instance, and state. Missing compensators, resolvers, matching branches, and unknown effect kinds
 fail with a named `SAGA_NOT_IMPLEMENTED` error instead of being discarded.
 
-### Compensation persistence
+### Compensation persistence {#what-a-compensation-persists}
 
 A compensation is two persisted transitions, and neither needs a follow-up message. The `.on()`
 transition that returns `sagaCompensate(...)` saves the instance as `compensating`. When the
@@ -480,7 +480,7 @@ history cannot be reconstructed into publish order and is not migrated, scanned 
 new feed. Remove obsolete legacy keys separately through your host's KV maintenance path if
 needed. The 257-key bound covers the new journal, excluding those legacy keys.
 
-## Worker and saga message flow
+## Worker and saga message flow {#the-continuous-app-choreography}
 
 The workers plugin's `create-user-settings` job publishes `UserSettingsCreated` through a saga
 publisher, and the saga's `.on('UserSettingsCreated', ...)` handler consumes it and returns

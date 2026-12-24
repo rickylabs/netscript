@@ -407,7 +407,7 @@ runtime channel, and the `log.*` helpers write to the console. See
 [Observability](/explanation/observability/) for the model and
 [Add OpenTelemetry](/observability/how-to/add-opentelemetry/) for the recipe.
 
-## Worker platform comparison
+## Worker platform comparison {#how-it-compares}
 
 Trigger.dev provides a managed platform for background jobs and agent workflows. Temporal provides
 durable execution that you self-host or rent as Temporal Cloud. NetScript's worker runtime is a

@@ -89,7 +89,7 @@ The angle-bracket token `<resolved import.meta.url>` stands for the install-spec
 [NetScript SDK] Cache provider not initialized in module <resolved import.meta.url>. Call `setCacheProvider(cacheQuery)` during server bootstrap. `defineFreshApp()` does this for NetScript-managed Fresh apps. If initialization already ran, one possibility is that two `@netscript/sdk` module instances are loaded; check that `@netscript/fresh`, its subpaths, and `@netscript/sdk` resolve to one version. If you see this in the browser, a server-only cache method (query, prefetch, getCachedData, getCachedEntry, invalidate) was called from client-side code — use queryOptions/mutationOptions/clientKey instead.
 ```
 
-## Server and client key tiers
+## Server and client key tiers {#two-key-tiers-deliberately-not-merged}
 
 The server key and the client key for the same call have different shapes:
 

@@ -107,7 +107,7 @@ custom method handler registered with `withHandler()` prepares its own request s
 `POST` handler that resolves resources and then renders the page resolves them again. "Resolved
 once" holds for one page render, not across handlers.
 
-## Shared resources and layer props
+## Shared resources and layer props {#shared-substrate-local-props}
 
 Declare the session once; each region takes what it needs from it.
 

@@ -22,7 +22,7 @@ a <code>subjectHashSalt</code> is configured. See
 requirement.
 {{ /comp }}
 
-## Provider-independent authentication
+## Provider-independent authentication {#the-seam-not-the-provider}
 
 NetScript defines authentication at a typed boundary owned by the framework, as it does for
 [contracts](/explanation/contracts/) and [plugins](/explanation/plugin-system/). Each concrete
@@ -79,7 +79,7 @@ types. Service handlers, contract middleware and authorization checks receive a 
 `scheme: "custom"` and do not import WorkOS or kv-oauth types. Changing the backend preserves the
 `Principal` shape.
 
-## Auth backends
+## Auth backends {#three-backends}
 
 The framework ships kv-oauth, WorkOS and better-auth backends. Each implements `AuthBackendPort` and
 fills the optional `interactive` slot differently. Only kv-oauth provides the full interactive flow;
@@ -124,7 +124,7 @@ A handler that supports interactive and hosted backends can branch on `backend.i
 of catching errors afterward. The optional port and typed error both express that the backend does
 not own sign-in.
 
-## Active backend selection
+## Active backend selection {#one-active-backend}
 
 The plugin [`@netscript/plugin-auth`](/identity-access/auth/) composes one active backend. It reads
 `NETSCRIPT_AUTH_BACKEND` (or `auth.backend` in appsettings) and resolves it through a registry. Valid

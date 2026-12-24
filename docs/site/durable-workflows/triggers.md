@@ -23,7 +23,7 @@ because your handler took too long, or a half-written CSV fires an import mid-co
 share. `idempotencyKey` collapses sender retries, and `stabilityThreshold` waits out the
 half-written file.
 
-## Trigger definitions
+## Trigger definitions {#what-it-is}
 
 A trigger is a declarative event source plus a handler. `@netscript/plugin-triggers-core/builders`
 ships three builders: `defineWebhook` (inbound HTTP), `defineFileWatch` (filesystem events), and
@@ -442,7 +442,7 @@ Without the install, run <code>deno x -A jsr:@netscript/plugin-workers{{ release
   }
 ] }) }}
 
-## Scaffold event flow
+## Scaffold event flow {#how-it-wires-to-the-rest-of-the-app}
 
 One inbound POST drives the scaffold's whole chain, and every link is scaffold code that compiles.
 The `generic-inbound-webhook` enqueues the workers health-check job. The `create-user-settings`

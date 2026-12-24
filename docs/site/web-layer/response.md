@@ -102,7 +102,7 @@ somewhere else.
 Only `GET` is affected. A `withHandler('POST')` coexists with `withStatus()` and `withHeader()`: the
 built handler map holds both the POST you wrote and the GET the builder synthesised.
 
-## `withMeta` resolution
+## `withMeta` resolution {#withmeta-a-resolver-not-a-placement}
 
 `withMeta(resolver)` registers a synchronous or asynchronous resolver that runs **after** every layer
 has resolved, so it can read what they produced:
@@ -136,7 +136,7 @@ Layer props are `Partial` on `ctx.layerData` (a region that produced no data has
 them with `?.` and a default, as above. A title computed from a region that failed to load then
 degrades instead of throwing.
 
-## `withHeader` overloads and merge order
+## `withHeader` overloads and merge order {#withheader-three-overloads-merged-in-order}
 
 `resolveHeaderDescriptor` normalises three call shapes into one descriptor list. The list resolves
 in declaration order, and later entries override earlier ones:

@@ -77,7 +77,7 @@ its client needs <code>routerName</code> in addition to <code>serviceName</code>
 Plain workspace services omit it.
 {{ /comp }}
 
-## Action method helpers
+## Action method helpers {#key-types-first}
 
 Each contract action becomes an `ActionMethod`. Loaders and islands call these helpers:
 

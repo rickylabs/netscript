@@ -37,7 +37,7 @@ mechanics.
   }
 ] }) }}
 
-## Queue backends
+## Queue backends {#the-five-backends-at-a-glance}
 
 The `QueueProvider` enum names four selectable providers: Deno KV, Redis, RabbitMQ and PostgreSQL.
 The `MemoryQueueAdapter` from `@netscript/queue/testing` covers tests and examples. Find the row

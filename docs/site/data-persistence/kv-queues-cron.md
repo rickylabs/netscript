@@ -18,7 +18,7 @@ on a laptop and in production without environment branches in product code.
   caption: "The trio in one loop: cron tick → enqueue → parallel queue listeners → KV state holds the cursor, dedupe keys, and counters."
 }) }}
 
-## Primitive selection
+## Primitive selection {#which-primitive-to-use}
 
 {{ comp.apiTable({
   caption: "Picking the right primitive",
@@ -34,7 +34,7 @@ For inbound HTTP that kicks off work, use a [trigger](/durable-workflows/trigger
 message-driven, long-running orchestration with state, use a
 [durable saga](/durable-workflows/sagas/).
 
-## Backend adapters
+## Backend adapters {#one-api-many-backends}
 
 Each package keeps one typed contract with several adapters behind it, and provider selection
 resolves from the environment. The matrix lists every backend, the capabilities it supports and how
@@ -297,7 +297,7 @@ the terminal zero-based handler attempt; intermediate failures emit no terminal 
   }
 ] }) }}
 
-## KV, queue and cron composition
+## KV, queue and cron composition {#how-they-compose}
 
 A common pattern uses all three: a **cron** job wakes on a schedule and **enqueues** a batch of work,
 **queue** consumers process each message in parallel, and a **KV** store holds the cursor, dedupe keys

@@ -50,7 +50,7 @@ netscript generate plugins
 The pinned Deno toolchain applies a 24-hour minimum dependency age to newly published registry versions. A generated JSR-mode workspace keeps that policy for third-party dependencies and exempts only exact <code>jsr:@netscript/*</code> versions from its matching NetScript release train. First-party plugin commands load the workspace policy explicitly, so scaffolding and plugin verbs work immediately after a NetScript release. Third-party plugins and other NetScript versions keep the normal age check; local-source workspaces add no registry policy.
 {{ /comp }}
 
-## Plugin installation
+## Plugin installation {#the-problem-the-scaffold-solves}
 
 `netscript plugin install <kind-or-package>` adds background workers, durable sagas, webhook triggers, durable streams, or authentication. It adds the package dependency, emits workspace-owned glue that imports it (such as `workers/mod.ts`), and registers its contributions without changing the host application. The plugin's service, runtime, contract, and schema internals stay in the installed dependency; the emitted glue is the typed, workspace-owned seam. Run `netscript generate plugins` afterward so the host discovers the new contribution statically.
 

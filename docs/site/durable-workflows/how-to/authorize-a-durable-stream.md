@@ -229,7 +229,7 @@ When mounted in `defineService({ streamProxies })` or `createService().withStrea
 - **Pre-drain shutdown.** `running.stop()` aborts the service's pre-drain `shutdownSignal` before
   waiting on the HTTP server drain, so open SSE readers close cleanly without stalling shutdown.
 
-### Mid-stream revocation
+### Mid-stream revocation {#how-revocation-works-mid-stream}
 
 The proxy enforces **atomic delivery-unit authorization**:
 

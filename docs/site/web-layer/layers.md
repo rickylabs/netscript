@@ -95,7 +95,7 @@ object: <code>.withLayer('banner', Banner, { loader: () => ({}) })</code> render
 fallback rather than the component.
 {{ /comp }}
 
-## Layer loader shorthand and config object
+## Layer loader shorthand and config object {#two-ways-to-configure-a-layer}
 
 The third argument is either the loader itself or a config object holding it. `resolveLayerConfig`
 normalises the shorthand (`typeof layerConfig === 'function' ? { loader: layerConfig } : …`), so

@@ -192,7 +192,7 @@ only bounded symbol records rather than generated files. Start with `find_export
 exact symbol, `list_package_exports` when exploring a package, `get_export` for one declaration,
 or `search_exports` when you only know part of the helper name or its shape.
 
-## Result bounds
+## Result bounds {#token-efficient-use}
 
 Tool inputs cap result counts, and the server truncates oversized results and command output.
 Start with the narrowest filter that answers the question. For documentation, call `search_docs`,

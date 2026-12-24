@@ -42,7 +42,7 @@ enqueue and listen operations. For the concepts, read
   }
 ] }) }}
 
-## Recipe 1: Read and write KV state
+## Recipe 1: Read and write KV state {#recipe-1-kv-read-and-write-durable-state}
 
 `@netscript/kv` is a reactive key-value store with one API across **Deno KV**, **Redis** and an
 in-memory backend. It resolves a provider once and hands back a `WatchableKv`: a `KvStore` with
@@ -100,7 +100,7 @@ controller.abort();
 The full surface, including `getRawKv`, `getActiveProvider`, `atomic` compare-and-swap and the
 `WatchableKv` contract, is in [`@netscript/kv`](/reference/kv/).
 
-## Recipe 2: Enqueue and consume a queue message
+## Recipe 2: Enqueue and consume a queue message {#recipe-2-queue-enqueue-and-consume-a-message}
 
 `@netscript/queue` puts one `MessageQueue` interface, with optional Zod validation, over four
 backends: Deno KV, Redis, RabbitMQ (AMQP) and PostgreSQL. A queue has two operations: `enqueue`
@@ -170,7 +170,7 @@ To run this queue on the SQL-durable PostgreSQL backend, pin it explicitly as sh
 the full `QueueProvider` enum, the `connection.postgres` shape, the `QueueError` hierarchy and the
 standalone `safeValidate` / `validateOrThrow` helpers, see [`@netscript/queue`](/reference/queue/).
 
-## Recipe 3: Schedule a recurring cron job
+## Recipe 3: Schedule a recurring cron job {#recipe-3-cron-schedule-a-recurring-job}
 
 `@netscript/cron` is a runtime-agnostic scheduler over native **`Deno.cron`**, with an **in-memory**
 scheduler for tests, timezone support and job-lifecycle events.

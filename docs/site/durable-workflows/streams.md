@@ -26,7 +26,7 @@ durable-stream server. The server runs as an Aspire resource on its assigned por
 Workers, sagas and auth publish live state; consumers read the server's HTTP/SSE protocol to
 materialize it.
 
-## Stream data model
+## Stream data model {#what-it-is}
 
 A stream is an **entity-oriented change log**. Each collection is a named entity type with a primary
 key. Producers publish `upsert` and `delete` operations keyed by that primary key; readers
