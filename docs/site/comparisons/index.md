@@ -17,7 +17,7 @@ during a run and counts the orders that finish.
 {{ comp.cardsGrid({ columns: 3, cards: [
   { eyebrow: "Web apps", title: "Live dashboard, versioned SaaS, admin form", body: "Three service-backed web cases, with checked NetScript code and the usual alternatives.", href: "/comparisons/frontend/" },
   { eyebrow: "Backend work", title: "Order lifecycle, ERP sync, agent operations", body: "Three cases that cross durable runtimes and operational boundaries.", href: "/comparisons/backend/" },
-  { eyebrow: "Benchmarks", title: "13 workloads on PostgreSQL 18", body: "Compare web pages, caching, tenant isolation, crash recovery and webhooks, then throughput, latency and memory.", href: "/benchmarks/" }
+  { eyebrow: "Benchmarks", title: "13 application workloads", body: "Compare web pages, caching, tenant isolation, crash recovery and webhooks, then throughput, latency and memory.", href: "/benchmarks/" }
 ] }) }}
 
 ## Capability table

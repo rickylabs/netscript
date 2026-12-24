@@ -322,7 +322,7 @@ export function Runtimes({ data }: { data: Receipts }): VNode {
     <Panel
       kind='runtime'
       title='One Fresh app on five runtimes'
-      note='1 vCPU, 16 connections. The better value is at the top of each axis.'
+      note='One page with 50 posts, a filter and server-sent events. 1 vCPU, 16 connections. The better value is at the top on wide screens and on the left on narrow screens.'
       table={table}
     >
       <Choice

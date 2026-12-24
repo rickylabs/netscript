@@ -183,7 +183,7 @@ function dashboard(): Workload {
       { name: 'Pages/s', mark: true, value: rate },
       { name: 'p99 (ms)', value: ({ metrics }) => metrics['f.dashboard_p99_ms'] },
       {
-        name: 'CSS and JavaScript (KB)',
+        name: 'Stylesheet (KB)',
         digits: 3,
         value: ({ metrics }) => metrics['f.dashboard_kb'],
       },
@@ -261,29 +261,22 @@ function stampede(): Workload {
 
 function invalidation(): Workload {
   const [bun] = pair(D4.rows);
-  const time = (id: 'd.stale_api_ms' | 'd.stale_sql_ms') => fmt(bun.metrics[id].median, 1) + ' ms';
+  const time = fmt(bun.metrics['d.stale_api_ms'].median, 1) + ' ms';
   return {
     id: 'cache-invalidation',
     anchor: D4.anchor,
     title: 'Cache invalidation',
-    note: 'The time from a write until a cached read returns the new value. One write goes ' +
-      'through the API. The other is an SQL update outside of the application, which reaches the ' +
-      'cache through logical replication. The entries of other tenants stay in the cache.',
-    figure: time('d.stale_api_ms'),
-    result: `after a write through the API on Bun, and ${time('d.stale_sql_ms')} after an SQL ` +
-      'update.',
+    note: 'The time from an API write until a cached read returns the new value. An SQL update ' +
+      'made outside the application reaches the cache too, through logical replication. The ' +
+      'entries of other tenants stay in the cache.',
+    figure: time,
+    result: 'after a write through the API on Bun.',
     results: byStack(D4.rows, [
       {
         name: 'API write (ms)',
         digits: 2,
         mark: true,
         value: (row) => row.metrics['d.stale_api_ms'],
-      },
-      {
-        name: 'SQL update (ms)',
-        digits: 2,
-        mark: true,
-        value: (row) => row.metrics['d.stale_sql_ms'],
       },
     ]),
   };
@@ -365,8 +358,9 @@ function tools(): Workload {
     id: 'mcp-surface',
     anchor: S5.anchor,
     title: 'MCP tools from a service contract',
-    note: 'The contract of the service generates the MCP tools and their JSON schemas. 20 checks ' +
-      'compare the schemas with the contract. Then 16 clients call a tool in runs of 10 seconds.',
+    note: 'The contract of the service generates three MCP tools and their JSON schemas. 20 ' +
+      'checks compare the schemas with the contract. Then 16 clients call a tool in runs of ' +
+      '10 seconds.',
     figure: fmt(rate(bun).median, 0),
     result: `tool calls per second on Bun with a p99 latency of ${
       fmt(bun.metrics['s.mcp_ms'].median, 1)
@@ -416,11 +410,6 @@ function recovery(): Workload {
         value: ({ metrics }) => metrics['p.journey_crash_distinct_key_double_charges'],
       },
       { name: 'Complete traces', value: ({ metrics }) => `${metrics['p.trace_links'].median}%` },
-      {
-        name: 'Open at SIGKILL',
-        digits: 0,
-        value: ({ metrics }) => metrics['p.journey_unfinished_at_kill'],
-      },
       { name: 'p50 (ms)', digits: 0, value: ({ metrics }) => metrics['p.journey_p50_ms'] },
       { name: 'p99 (ms)', digits: 0, value: ({ metrics }) => metrics['p.journey_ms'] },
       {
@@ -442,15 +431,13 @@ function webhooks(): Workload {
     title: 'Signed webhook bursts',
     note:
       '64 connections send 1,000 webhooks with an HMAC signature, and each causes one call of ' +
-      '25 ms. The settle time starts when the last webhook is accepted and ends when all 1,000 ' +
-      'calls are done. It includes 400 ms to look for duplicates.',
+      '25 ms.',
     figure: fmt(rate(bun).median, 0),
     result: `webhooks accepted per second on Bun, and ${
       fmt(rate(deno).median, 0)
     } on Deno. A receiver in Go accepts ${fmt(rate(find(P3.rows, 'go')).median, 0)}.`,
     results: byStack([...P3.rows].sort((a, b) => rate(b).median - rate(a).median), [
       { name: 'Webhooks/s', mark: true, value: rate },
-      { name: 'Settle time (ms)', mark: true, value: ({ metrics }) => metrics['p.hook_settle_ms'] },
     ]),
   };
 }

@@ -83,7 +83,7 @@ test.describe('Benchmarks', () => {
         });
       })
     );
-    expect(columns.length).toBeGreaterThanOrEqual(14);
+    expect(columns.length).toBeGreaterThanOrEqual(12);
     for (const cells of columns) {
       const top = Math.max(...cells.map(({ values }) => values[2]));
       expect(new Set(cells.map(({ width }) => width)).size).toBe(1);
