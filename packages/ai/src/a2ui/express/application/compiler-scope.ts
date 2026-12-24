@@ -105,7 +105,8 @@ export class ExpressScope {
     this.#context = {
       index,
       catalogId,
-      namesEveryCatalog: this.#isUpdate && !namesCatalog && index.byId.size > 1,
+      // A scope without a root creates a surface when it names a catalog, and changes one otherwise.
+      namesEveryCatalog: index.byId.size > 1 && (isUpdate || (this.#isUpdate && !namesCatalog)),
       evaluate: (expr, slot) => this.evaluate(expr, slot),
     };
   }

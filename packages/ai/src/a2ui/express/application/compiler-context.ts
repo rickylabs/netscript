@@ -32,8 +32,8 @@ export interface LoweringContext {
   /**
    * Whether components and calls always name their catalog.
    *
-   * An update may change a surface whose catalog the source does not say, so nothing can be left
-   * out when several catalogs are active.
+   * An update has no place for the catalog of its surface, so nothing can be left out when several
+   * catalogs are active.
    */
   readonly namesEveryCatalog: boolean;
   readonly evaluate: ExpressEvaluator;

@@ -205,6 +205,17 @@ Deno.test('an update without a known catalog names the catalog of each component
     },
   };
   assertEquals(sameEffect([update]), [update]);
+  const named = compileExpress(
+    `surface("s", catalogId="${OPS}", update=true)\na = Text("x")`,
+    CATALOGS,
+  );
+  assertEquals(named, [{
+    version: '1.0',
+    updateComponents: {
+      surfaceId: 's',
+      components: [{ id: 'a', component: 'Text', '@catalogId': OPS, value: 'x' }],
+    },
+  }]);
   const ambiguous: AgentToRendererMessage = {
     version: '1.0',
     updateComponents: { surfaceId: 's', components: [{ id: 'a', component: 'Text', text: 'x' }] },

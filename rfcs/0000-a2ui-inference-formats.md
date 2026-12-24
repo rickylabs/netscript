@@ -251,13 +251,19 @@ format before the surface store. The columns show what `compile` and `openA2uiSt
   A function call at any depth of such a value still has to be declared, and a function that needs a
   user gesture is an error outside an action.
 - The rules for `@` keys apply where a renderer evaluates a value: component properties, checks,
-  event contexts and arguments. Inside a data model or `extensions`, such a key is data.
+  event contexts and arguments. Inside a data model, `extensions` or a property that the catalog
+  declares with `type: 'object'`, such a key is data.
+- The items of a property with `itemProperties` are closed in the same way as a component.
+- A call that names no catalog belongs to the catalog of its surface. Inside a renderer call, it
+  belongs to the catalog of the outer call.
 - An update that names no catalog is checked against the catalog of its surface. The stream reads it
   from the store, and other callers pass `surfaceCatalogs`. When neither knows the surface, the
   component must satisfy at least one active catalog that declares it. The Fresh UI and Basic
-  catalogs both declare `Button`, `Card`, `Icon`, `Slider` and `Tabs`. With several catalogs,
-  Express therefore writes `@catalogId` on every component and call of an update whose `surface(…)`
-  line names no catalog.
+  catalogs both declare `Button`, `Card`, `Icon`, `Slider` and `Tabs`. An update message has no
+  place for the catalog of the surface. With several catalogs, Express therefore writes `@catalogId`
+  on every component and `catalogId` on every catalog function of an update. `catalogId` on
+  `surface(…, update=true)` chooses the catalog that a name belongs to, and is written out the same
+  way.
 - An error names the component, the property and a code. It never repeats a value. The surface store
   does so today for an enum violation (`surface-validation.ts`), and this changes.
 - The surface store and `validateAgentRendererFunctionCall` apply the same rules to renderer calls
@@ -275,8 +281,11 @@ The compiler changes where it disagrees with the A2UI v1.0 schema or the upstrea
   `{ functionCall }`, also in a list item and through a variable. The decompiler reads the old and
   the new form. The Basic Catalog marks its components as `checkable` and no longer lists `checks`
   as a property. `basicComponents` of the macros writes the new form and still takes `checks` as the
-  name of its option. `weight` compiles only where a catalog declares it. The catalog of the macros
-  declares it, because a macro passes the value on to its root.
+  name of its option. `weight` follows the rule for every property: a component that declares
+  properties has to declare it too. A macro passes the value on to its root, so `defineA2uiMacro`
+  adds `weight` as the last property when it knows the parameters of the macro. It leaves
+  `properties` out when it does not, for example with a Zod schema and no `paramOrder`. Such a macro
+  stays open, and its own schema checks the parameters.
 - `?required("Text")` takes a trailing string as its message, and a map `{ catalogId: "…" }` names
   the catalog of the check. `Event` takes `userMessage`. `@index(offset)` takes its offset.
   `_template(path, component)` is accepted next to `Template(component, path)`.
@@ -469,24 +478,29 @@ catalog.
 authenticated `principal` and optionally `tenant`, `session` and `knownSurfaces` from the
 `AgentLoopInput`. Without a `principal`, the run ends with an error before the model is called.
 
-- `A2uiMacroExpander` gets a `baseCatalogs` property, the catalogs that its output may use.
-  `withA2uiOutput` throws when `catalogs` lacks one of them. The renderer must support all of them,
-  because a macro may use any. Otherwise the request gets plain text.
-- The model sees `expander.transformCatalogs(catalogs)`. Its schema marks an action or child
-  parameter with that `kind`, so the checks of section 3 accept an action there.
-- After compilation, a block passes `expandMessages`, the checks of section 3 against the catalogs
-  of the renderer, and the store. The macro nodes never reach the store or a chunk.
+- `A2uiMacroExpander` gets a `baseCatalogs` property, the catalogs that its output may use. The
+  expander reads child slots, URL properties and reserved names only from these, so another catalog
+  would escape its checks on host-only data. `withA2uiOutput` therefore throws unless `catalogs` has
+  exactly the same catalog IDs. The renderer must support all of them, because a macro may use any.
+  Otherwise the request gets plain text.
+- The model sees `expander.transformCatalogs(expander.baseCatalogs)`. Its schema marks an action or
+  child parameter with that `kind`, so the checks of section 3 accept an action there.
+- After compilation, a block passes `expandMessages`, the checks of section 3 against
+  `expander.baseCatalogs`, and the store. The macro nodes never reach the store or a chunk.
 - `surfaces` is required with macros. It is the store with every surface of the conversation, and a
   new conversation passes an empty one. The expander refuses to change a surface whose history it
   cannot see, and never takes a missing entry as proof that a surface is new. So the wrapper keeps
   the record that `knownSurfaces` needs, and passes it with every block:
 
-  | Surface                                              | Entry in `knownSurfaces`                                                                                                            |
-  | ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-  | Not in `surfaces`, or deleted in this run            | `{ exists: false }`                                                                                                                 |
-  | Created in this run                                  | Its catalog, `sendDataModel`, the merged paths of all visibility manifests, and every version of its components after the expansion |
-  | From an earlier run, with an entry from `context`    | That entry, extended by the changes of this run                                                                                     |
-  | From an earlier run, without an entry from `context` | None. The expander then rejects what it cannot verify                                                                               |
+  | Surface                                              | Entry in `knownSurfaces`                                                                                                                                                                            |
+  | ---------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | Not in `surfaces`, or deleted in this run            | `{ exists: false }`                                                                                                                                                                                 |
+  | Created in this run                                  | Every field: its catalog, `sendDataModel` (`false` unless the message sets it), `visibilityPaths` (`{}` unless a manifest names one) and `components` with every version after the expansion        |
+  | From an earlier run, with an entry from `context`    | That entry. This run extends only the fields that the entry has. A missing `sendDataModel`, `visibilityPaths` or `components` stays missing, so the expander still treats the surface as unverified |
+  | From an earlier run, without an entry from `context` | None. The expander then rejects what it cannot verify                                                                                                                                               |
+
+  Two entries for one path keep the stricter visibility: `host-only`, then `guest-readable`, then
+  `model-visible`. An `exists: false` from `context` is ignored for a surface that `surfaces` has.
 
 - A macro error becomes a status with the `code` of the error, read as a string property, and a
   fixed text. The message and the cause of the error stay on the server, because they can hold
@@ -590,7 +604,7 @@ No export is removed or renamed. These behaviors change:
 | ------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------- |
 | Express writes `@checks`, `@accessibility` and `{ functionCall }`                                                                    | Code that reads `component.checks` from compiled output reads `@checks` |
 | Express rejects the inputs in the last item of section 4                                                                             | None for valid screens                                                  |
-| Express rejects `weight` on a component whose catalog does not declare it                                                            | Declare `weight` in the catalog, as the Basic and Fresh UI catalogs do  |
+| Express rejects `weight` on a component that declares other properties and not this one                                              | Declare `weight` in the catalog, as the Basic and Fresh UI catalogs do  |
 | `BASIC_CATALOG_COMPONENTS` lists no `checks` property                                                                                | Read `checkable`. Send rules as `@checks`                               |
 | An unescaped line break at the start or end of a `"…"` string is dropped, also by `tokenizeExpress`                                  | Write `\n`, or use `"""…"""`                                            |
 | `A2uiInferenceFormatName` accepts every string                                                                                       | Add a default branch to a `switch` or a `Record` over the names         |
