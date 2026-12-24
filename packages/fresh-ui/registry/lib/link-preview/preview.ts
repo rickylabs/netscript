@@ -121,7 +121,9 @@ class LinkPreview {
   #linkLeft = 0;
   #linkTop = 0;
   /** Where the pointer was seen last. */
-  #pointer = { x: NaN, y: NaN };
+  #pointer?: { readonly x: number; readonly y: number };
+  /** A link came under the pointer, and the preview of the keyboard stayed. */
+  #isPassed = false;
   /** What happens next: a preview opens, goes to another link, or closes. */
   #timer?: ReturnType<typeof setTimeout>;
   /** The link that the timer opens. */
@@ -194,9 +196,8 @@ class LinkPreview {
     addEventListener('pointerover', (event) => {
       if (event.pointerType === 'touch' || !(event.target instanceof Element)) return;
       // A page that scrolls to the link of the keyboard moves other links under the pointer.
-      const isStill = event.clientX === this.#pointer.x && event.clientY === this.#pointer.y;
-      this.#pointer = { x: event.clientX, y: event.clientY };
-      if (isStill && this.#hasKeyboard()) return;
+      this.#isPassed = !this.#moved(event) && this.#hasKeyboard();
+      if (this.#isPassed) return;
       const link = previewedLink(event.target);
       if (link) return this.#touch(link, event);
       if (this.#root.contains(event.target)) return this.#stay();
@@ -204,7 +205,11 @@ class LinkPreview {
     }, { signal });
     // A slow pointer keeps the preview as long as it comes nearer.
     addEventListener('pointermove', (event) => {
-      this.#pointer = { x: event.clientX, y: event.clientY };
+      if (this.#moved(event) && this.#isPassed) {
+        this.#isPassed = false;
+        const link = previewedLink(event.target);
+        if (link) return this.#touch(link, event);
+      }
       if (this.#phase !== 'open' || event.movementY * this.#side <= 0) return;
       if (this.#root.contains(event.target as Node) || previewedLink(event.target)) return;
       if (this.#isOnTheWay(event)) this.#leave(CROSS_MS);
@@ -247,8 +252,10 @@ class LinkPreview {
     document.addEventListener('fresh:submission', forgetAll, { signal });
     forgetAfterRequests(signal);
 
-    const link = previewedLink(document.querySelector('a:hover')) ??
-      previewedLink(document.querySelector('a:focus-visible'));
+    const hovered = previewedLink(document.querySelector('a:hover'));
+    const focused = previewedLink(document.querySelector('a:focus-visible'));
+    this.#isPassed = Boolean(hovered && focused);
+    const link = focused ?? hovered;
     if (link) this.#touch(link);
   }
 
@@ -267,6 +274,13 @@ class LinkPreview {
       place.top + scrollY - this.#linkTop,
     );
     if (!place || moved > 1) this.close();
+  }
+
+  /** Whether the pointer is somewhere else than before. The first time nobody knows. */
+  #moved({ clientX: x, clientY: y }: PointerEvent): boolean {
+    const last = this.#pointer;
+    this.#pointer = { x, y };
+    return last !== undefined && (x !== last.x || y !== last.y);
   }
 
   /** The keyboard is on the link of the preview, on the next one, or in the preview. */

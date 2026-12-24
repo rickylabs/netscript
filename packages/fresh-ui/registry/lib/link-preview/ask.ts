@@ -16,7 +16,7 @@ interface Ahead {
 }
 
 /** The browser needs this time to start a request that the page only describes. */
-const HEAD_START_MS = 20;
+const HEAD_START_MS = 30;
 /** The clock of the server can be wrong by this much. */
 const CLOCK_MS = 60_000;
 
@@ -54,6 +54,8 @@ export function ask(link: HTMLAnchorElement, held: AbortSignal): Asked {
 
 /** The browser keeps its answer for the click. The preview reads the copy in the cache. */
 async function readCopy(address: string): Promise<Response> {
+  // It sees the rule only when the scripts that run now are done.
+  await after(0);
   await after(HEAD_START_MS);
   const response = await fetch(address, { cache: 'force-cache' });
   const age = Date.now() - Date.parse(response.headers.get('date') ?? '');

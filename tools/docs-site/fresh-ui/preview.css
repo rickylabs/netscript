@@ -15,6 +15,9 @@ a { color: var(--ns-fg); }
 .demo-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ns-space-3); }
 .demo-example { min-width: 0; }
 [role='status']:empty { display: none; }
+/* The preview of a link opens below its text, and the frame is as high as its content. */
+.demo-example:has([data-link-preview]) { min-block-size: 20rem; }
+@media (max-width: 600px) { .demo-example:has([data-link-preview]) { min-block-size: 28rem; } }
 [data-scope='sidebar'].ns-dashboard { min-height: 300px; }
 @media (max-width: 600px) { body { padding: var(--ns-space-3); } }
 

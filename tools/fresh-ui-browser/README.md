@@ -160,6 +160,10 @@ it. Unmounting mid-exit must release the exit timer and the `animationend` liste
 animation on the wrapper, a same-named animation on a pseudo-element and a bubbling child
 animation must not end the toast before its own exit animation does.
 
+`gap-tests/link-preview.spec.ts` loads `/?fixture=link-preview`. The pages behind its links are in
+`gap-linked-pages.ts`, which counts who asked for each of them, so a test can prove that a click
+makes no request of its own. Each test has its own key in the address and its own count.
+
 `gap-build.ts` also server-renders that page (`gap-ssr.tsx`). `/?fixture=foundations&ssr=1` serves
 the server markup and hydrates only `[data-island]` roots from their serialized props, as Fresh
 does; `&hydrate=off` omits the script. The spec uses it, with the script withheld or held back, to

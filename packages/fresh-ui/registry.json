@@ -5773,6 +5773,85 @@
       ]
     },
     {
+      "name": "link-preview",
+      "type": "registry:component",
+      "description": "Shows the section behind a link when the pointer or the focus rests on it, and gets its page ready for the click.",
+      "author": "NetScript",
+      "files": [
+        {
+          "path": "packages/fresh-ui/registry/islands/LinkPreview.tsx",
+          "type": "registry:component",
+          "target": "@islands/LinkPreview.tsx"
+        },
+        {
+          "path": "packages/fresh-ui/registry/islands/link-preview.css",
+          "type": "registry:file",
+          "target": "@assets/ui/link-preview.css"
+        },
+        {
+          "path": "packages/fresh-ui/registry/lib/link-preview/ask.ts",
+          "type": "registry:lib",
+          "target": "@lib/link-preview/ask.ts"
+        },
+        {
+          "path": "packages/fresh-ui/registry/lib/link-preview/contact.ts",
+          "type": "registry:lib",
+          "target": "@lib/link-preview/contact.ts"
+        },
+        {
+          "path": "packages/fresh-ui/registry/lib/link-preview/links.ts",
+          "type": "registry:lib",
+          "target": "@lib/link-preview/links.ts"
+        },
+        {
+          "path": "packages/fresh-ui/registry/lib/link-preview/load.ts",
+          "type": "registry:lib",
+          "target": "@lib/link-preview/load.ts"
+        },
+        {
+          "path": "packages/fresh-ui/registry/lib/link-preview/preview.ts",
+          "type": "registry:lib",
+          "target": "@lib/link-preview/preview.ts"
+        },
+        {
+          "path": "packages/fresh-ui/registry/lib/link-preview/read.ts",
+          "type": "registry:lib",
+          "target": "@lib/link-preview/read.ts"
+        },
+        {
+          "path": "packages/fresh-ui/registry/lib/link-preview/spring.ts",
+          "type": "registry:lib",
+          "target": "@lib/link-preview/spring.ts"
+        },
+        {
+          "path": "packages/fresh-ui/registry/lib/link-preview/strand.ts",
+          "type": "registry:lib",
+          "target": "@lib/link-preview/strand.ts"
+        }
+      ],
+      "registryDependencies": [
+        "theme-seed"
+      ],
+      "meta": {
+        "netscript": {
+          "kind": "island",
+          "layer": 3,
+          "copyOwnership": "app-owned-after-copy",
+          "tags": [
+            "navigation",
+            "island",
+            "keyboard"
+          ],
+          "css": [
+            {
+              "layer": "components",
+              "content": "@import './ui/link-preview.css';"
+            }
+          ]
+        }
+      }
+    },
+    {
       "name": "menubar",
       "type": "registry:component",
       "description": "Menus of an application in one bar. Arrow keys move between them.",
@@ -8138,6 +8217,7 @@
           "theme-seed",
           "location-marker",
           "navigation-menu",
+          "link-preview",
           "menubar",
           "stepper"
         ]

@@ -7,6 +7,7 @@ import {
   PREVIEW_ROOT,
 } from './catalog.ts';
 import { groupComponents } from './component-groups.ts';
+import { COMPONENT_GUIDES } from './component-guides.ts';
 
 export interface ReferencePage {
   url: string;
@@ -115,6 +116,9 @@ export function componentUsage(page: ComponentPage, catalog: ComponentCatalog): 
 function componentContent(page: ComponentPage, catalog: ComponentCatalog): string {
   const contract = page.contract;
   const usage = componentUsage(page, catalog);
+  const guide = COMPONENT_GUIDES[page.name];
+  const keyboard = contract?.keyboard.map(({ key, action }) => [key, action] as const) ??
+    guide?.keyboard ?? [];
   return previewAssets('reference') +
     `<h1 id="${slug(page.name)}">${e(page.symbol)}</h1><p>${e(page.description)}</p>` +
     `<p>Try it in the <a href="/create/">theme builder</a>, or read the <a href="${
@@ -131,11 +135,12 @@ function componentContent(page: ComponentPage, catalog: ComponentCatalog): strin
     heading('Usage and examples') +
     '<p>The preview runs this code. The imports point to the copies in your app.</p>' +
     fence(usage, 'tsx') +
+    (guide?.sections ?? '') +
     heading('Props') + propTables(page) +
     (page.signatures.length ? fence(page.signatures.join('\n'), 'typescript') : '') +
     heading('Keyboard') +
-    (contract?.keyboard.length
-      ? table(['Key', 'Action'], contract.keyboard.map((key) => [keys(key.key), e(key.action)]))
+    (keyboard.length
+      ? table(['Key', 'Action'], keyboard.map(([key, action]) => [keys(key), e(action)]))
       : `<p>${
         contract
           ? `${e(page.symbol)} shows content and has no keys of its own.`
@@ -150,7 +155,7 @@ function componentContent(page: ComponentPage, catalog: ComponentCatalog): strin
     `<p>${
       contract
         ? pattern(contract.apg)
-        : 'It is made of native HTML, which assistive technology knows.'
+        : guide?.accessibility ?? 'It is made of native HTML, which assistive technology knows.'
     }</p>`;
 }
 

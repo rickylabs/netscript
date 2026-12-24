@@ -462,9 +462,15 @@ export async function generate(): Promise<ComponentCatalog> {
   const examplesDir = join(OUTPUT, 'examples');
   await Deno.mkdir(examplesDir, { recursive: true });
   for (const page of components) {
+    // Only the site knows its base path, and the preview page is three folders below it.
+    const example = page.example.replaceAll('href="/', 'href="../../../');
     const usedImports = components.flatMap((candidate, index) =>
       new RegExp(`<${candidate.symbol}(?:[.\\s/>])`).test(page.example) ? [imports[index]] : []
     );
+    if (example !== page.example) {
+      const module = new URL('./leave-frame.ts', import.meta.url).href;
+      usedImports.push(`import { leaveFrame } from ${JSON.stringify(module)};`, 'leaveFrame();');
+    }
     const needsNotifications = /\bdemo(?:Inbox|Prefs|Push|Source|Item)\b/.test(page.example);
     const notifImports = needsNotifications
       ? `import { useMemo } from 'preact/hooks';
@@ -486,7 +492,7 @@ ${notifImports}import type { ComponentChildren } from 'preact';
 export const examples: Record<string, () => ComponentChildren> = {
   ${JSON.stringify(page.name)}: () => { const [value, setValue] = useState('standard');
     const [open, setOpen] = useState(false); const [notice, report] = useState('');
-${notifSetup}    return <><div class="demo-example">${page.example}</div><p role="status">{notice}</p></>; }
+${notifSetup}    return <><div class="demo-example">${example}</div><p role="status">{notice}</p></>; }
 };`,
     );
   }
