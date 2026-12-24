@@ -231,6 +231,7 @@ try {
       await page.getByRole('button', { name: 'Create role' }).first().click();
       const role = page.locator('dialog:modal');
       await role.getByLabel('Name', { exact: true }).fill('Owner');
+      await role.getByLabel('Description', { exact: true }).fill('A name that is taken');
       await role.getByRole('button', { name: 'Create role' }).click();
       await role.getByRole('alert').getByText('The role was not saved').waitFor({ timeout: 5_000 });
       const typed = await role.getByLabel('Name', { exact: true }).inputValue();
