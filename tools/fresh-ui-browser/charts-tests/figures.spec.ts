@@ -106,6 +106,53 @@ test.describe('without movement', () => {
     });
   }
 
+  test('the parts of a half ring keep the shape of a circle', async ({ page }) => {
+    await openCharts(page, { page: 'share' });
+    for (const width of [290, 390, 1240]) {
+      await page.setViewportSize({ width, height: 900 });
+      const parts = await page.locator('[data-form="arc"] [data-shape="arc"]')
+        .evaluateAll((marks) =>
+          marks.map((mark) => {
+            const whole = mark.closest('[data-part="whole"]')!;
+            return {
+              width: (mark as HTMLElement).offsetWidth,
+              height: (mark as HTMLElement).offsetHeight,
+              room: whole.clientHeight,
+            };
+          })
+        );
+      expect(parts.length).toBeGreaterThan(2);
+      for (const part of parts) {
+        expect(part.width).toBeGreaterThan(100);
+        expect(part.height).toBe(part.width);
+        // Only the upper half of the circle shows, and the box is as high as that half.
+        expect(part.room).toBeLessThan(part.height / 2 + 8);
+      }
+    }
+  });
+
+  test('no title is bolder than the strong text of the theme', async ({ page }) => {
+    const weightsWith = async (property: string, value: string) => {
+      await page.evaluate(
+        ([name, weight]) => document.documentElement.style.setProperty(name, weight),
+        [property, value],
+      );
+      return await page.locator('.ns-plot, .ns-plot *').evaluateAll((parts) =>
+        parts.map((part) => Number(getComputedStyle(part).fontWeight))
+      );
+    };
+    for (const name of ['theme', 'figures']) {
+      await openCharts(page, { page: name });
+      const theme = await weightsWith('--ns-weight-strong', '480');
+      expect(theme, name).toContain(480);
+      expect(theme.filter((weight) => weight >= 600), name).toEqual([]);
+      // The charts can have a weight of their own.
+      const own = await weightsWith('--ns-chart-strong', '520');
+      expect(own, name).toContain(520);
+      expect(own, name).not.toContain(480);
+    }
+  });
+
   test('no percentage covers the bars of the steps', async ({ page }) => {
     await openCharts(page, { page: 'funnel' });
     for (const width of [320, 390, 1240]) {

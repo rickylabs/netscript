@@ -18,7 +18,7 @@
     dl > div:first-child dd {
       max-inline-size: none;
       font-size: var(--plot-title);
-      font-weight: 650;
+      font-weight: var(--plot-strong);
     }
     /* One value needs no name, because the heading has it. Two values need both names. */
     dl > div:only-child {
@@ -52,7 +52,7 @@
       display: none;
     }
     dd {
-      font-weight: 650;
+      font-weight: var(--plot-strong);
     }
   }
 }

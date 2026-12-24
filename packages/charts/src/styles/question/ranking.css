@@ -60,7 +60,7 @@
       min-inline-size: 1.25ch;
       color: var(--plot-label);
       font-size: calc(var(--plot-figure) * 1.2);
-      font-weight: 600;
+      font-weight: var(--plot-strong);
       letter-spacing: -0.04em;
     }
     li:first-child > [data-part='place'] {

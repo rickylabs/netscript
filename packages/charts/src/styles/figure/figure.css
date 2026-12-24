@@ -130,7 +130,7 @@
         var(--size, 14rem) * 0.18,
         (var(--size, 14rem) - 2 * var(--w) - 1rem) / (var(--letters, 1) * 0.6)
       );
-      font-weight: 600;
+      font-weight: var(--plot-strong);
       letter-spacing: -0.02em;
       line-height: 1.2;
     }

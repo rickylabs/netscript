@@ -86,7 +86,7 @@
     }
     strong {
       display: block;
-      font-weight: 600;
+      font-weight: var(--plot-strong);
     }
     dl {
       margin: 0.125rem 0 0;

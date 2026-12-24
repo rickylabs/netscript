@@ -30,7 +30,7 @@ const SCRIPTS = [
   { name: 'Swarm', from: '../src/plots/swarm.tsx', limit: 4.5 },
   { name: 'Spans', from: '../src/plots/spans.tsx', limit: 4.5 },
 ] as const;
-const STYLES_LIMIT = 31;
+const STYLES_LIMIT = 31.5;
 
 const compressed = (text: string): number => gzipSync(text, { level: 9 }).byteLength / 1024;
 

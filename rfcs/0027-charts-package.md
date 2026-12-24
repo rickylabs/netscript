@@ -588,7 +588,7 @@ Compressed with gzip, without Preact, measured in the package as Vite builds it 
 | ---------------------------- | ------- | ----------- |
 | `createChart`                | 15.1 KB | 15.5 KB     |
 | `./over-time`                | 17.0 KB | 17.5 KB     |
-| `./spread`                   | 16.3 KB | 16.5 KB     |
+| `./spread`                   | 16.5 KB | 16.5 KB     |
 | `./trend`                    | 1.7 KB  | 4.5 KB      |
 | `./share`                    | 3.7 KB  | 4.5 KB      |
 | `./goal`                     | 3.6 KB  | 4.5 KB      |
@@ -603,8 +603,8 @@ Compressed with gzip, without Preact, measured in the package as Vite builds it 
 | `./radar`                    | 2.9 KB  | 4.5 KB      |
 | `./flow`                     | 3.5 KB  | 4.5 KB      |
 | `./swarm`                    | 3.5 KB  | 4.5 KB      |
-| `./spans`                    | 3.8 KB  | 4.5 KB      |
-| Every stylesheet             | 30.3 KB | 31 KB       |
+| `./spans`                    | 3.9 KB  | 4.5 KB      |
+| Every stylesheet             | 31.1 KB | 31.5 KB     |
 
 `Hours` and `Cohort` have higher limits than the other components without axis marks. Each of them
 has six forms, and the forms with a drawing load the code for lines and for names along an edge.

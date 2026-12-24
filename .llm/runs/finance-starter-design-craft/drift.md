@@ -134,8 +134,8 @@ Two errors came to light. The ground of a figure filled a complete series of sli
 both kinds of charts stood on one page. The current page in the navigation used the primary color as
 text, which was hard to read in a theme with a light primary color.
 
-The limits rise from 17 KB to 17.5 KB for the script of `OverTime` and from 30 KB to 31 KB for all
-stylesheets.
+The limits rise from 17 KB to 17.5 KB for the script of `OverTime` and from 30 KB to 31.5 KB for
+all stylesheets.
 
 Phone pictures of six themes showed three more. A long number was cut in a narrow card, so its size
 now follows the width of the card and the length of the number. The names on the bands of a narrow

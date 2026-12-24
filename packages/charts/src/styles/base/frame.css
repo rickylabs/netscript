@@ -31,7 +31,7 @@
   }
   [data-part='title'] {
     font-size: var(--plot-title);
-    font-weight: 600;
+    font-weight: var(--plot-strong);
     text-wrap: balance;
   }
   [data-part='description'] {
@@ -50,13 +50,13 @@
     color: var(--plot-ink);
     /* Thirteen digits fit in a chart of any width. */
     font-size: min(var(--plot-figure), 14cqi);
-    font-weight: 600;
+    font-weight: var(--plot-strong);
     letter-spacing: -0.02em;
     line-height: 1.3;
   }
   [data-part='change'] {
     color: var(--plot-ink);
-    font-weight: 600;
+    font-weight: var(--plot-strong);
   }
   [data-part='footer'] {
     margin-block-start: var(--plot-gap);

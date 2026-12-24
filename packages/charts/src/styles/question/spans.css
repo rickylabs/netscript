@@ -76,7 +76,7 @@
 
     > [data-strong] {
       color: var(--plot-ink);
-      font-weight: 600;
+      font-weight: var(--plot-strong);
     }
   }
   /* The area of a name for a finger reaches over the drop below it. */
