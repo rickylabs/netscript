@@ -62,8 +62,10 @@ const ROOMS: Readonly<Record<string, number>> = {
   'chart-highlight': 150,
 };
 const CHART_ROOM = 190;
-export const roomOf = (name: string): number | undefined =>
-  ROOMS[name] ?? (isChart(name) ? CHART_ROOM : undefined);
+export function roomOf(name: string): string | undefined {
+  const room = ROOMS[name] ?? (isChart(name) ? CHART_ROOM : undefined);
+  return room === undefined ? undefined : `${room}px`;
+}
 
 const Line = ({ children }: { children: ComponentChildren }): VNode => (
   <div class='tb-row'>{children}</div>

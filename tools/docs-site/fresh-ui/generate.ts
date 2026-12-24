@@ -83,8 +83,12 @@ async function run(args: string[]): Promise<string> {
     stdout: 'piped',
     stderr: 'piped',
   }).output();
-  if (!result.success) throw new Error(new TextDecoder().decode(result.stderr));
-  return new TextDecoder().decode(result.stdout);
+  const [output, errors] = [result.stdout, result.stderr].map((text) =>
+    new TextDecoder().decode(text)
+  );
+  // The type check prints its errors with its other output.
+  if (!result.success) throw new Error(`${errors}\n${output}`);
+  return output;
 }
 
 function exportName(item: RegistryItem, source: string): string {
