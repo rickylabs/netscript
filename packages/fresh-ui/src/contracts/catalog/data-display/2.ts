@@ -201,13 +201,10 @@ export const data_display_2: readonly ComponentContract[] = [
       'data-compact': {
         'values': [
           'true',
-          'start',
-          'end',
-          'hidden',
         ],
-        'parts': ['root', 'cell'],
+        'parts': ['root'],
         'description':
-          'The root has true when a column sets compact. Each cell then names its place in a narrow table.',
+          'Set when a column has compact. The cells then carry the place of their column: start, end or hidden.',
       },
     },
     'booleans': [],

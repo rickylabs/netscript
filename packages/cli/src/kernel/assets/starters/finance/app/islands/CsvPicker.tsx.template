@@ -96,6 +96,7 @@ export default function CsvPicker({ kinds }: CsvPickerProps) {
   const broken = all.filter((column) => problems.some((found) => found.includes(column)));
   const refusedRows = mistakes.length;
   const good = rows - refusedRows;
+  const ready = usable && good > 0;
   // An optional column is in the table when one of its values has to be corrected.
   const listed = all.filter((column) => !column.optional || broken.includes(column));
 
@@ -237,8 +238,8 @@ export default function CsvPicker({ kinds }: CsvPickerProps) {
         {file
           ? (
             // The keys keep the two buttons apart. Otherwise one click would also send the form.
-            <Button key='import' type='submit' disabled={!usable || good === 0}>
-              {good === 1 ? 'Import 1 row' : usable ? `Import ${good} rows` : 'Import'}
+            <Button key='import' type='submit' disabled={!ready}>
+              {!ready ? 'Import' : good === 1 ? 'Import 1 row' : `Import ${good} rows`}
             </Button>
           )
           : (

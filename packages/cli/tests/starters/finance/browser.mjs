@@ -56,7 +56,7 @@ const PANELS = [
   { path: '/webhooks', button: 'Add endpoint', title: 'Add an endpoint' },
 ];
 
-/** Files for the import: what the page says about each one, and what its button offers. */
+/** Files for the import: what the page says about each one, and what its button offers, if anything. */
 const HEAD = 'number,customer_name,customer_email,due_date,amount';
 const ROW = 'INV-9001,Linden Health,finance@linden.example,2027-01-15,100.00';
 const FILES = [
@@ -77,6 +77,11 @@ const FILES = [
     name: 'too many rows',
     csv: [HEAD, ...Array(501).fill(ROW)].join('\n'),
     says: 'The file has 501 rows.',
+  },
+  {
+    name: 'column missing',
+    csv: `${HEAD.replace(',amount', '')}\n${ROW.replace(',100.00', '')}`,
+    says: 'Add amount to the first line of the file.',
   },
 ];
 
@@ -172,8 +177,11 @@ try {
     await form.getByText(`${name}.csv`).waitFor({ timeout: 5_000 });
     const text = (await form.innerText()).replace(/\s+/g, ' ');
     const button = form.locator('button[type="submit"]');
-    const offered = await button.isEnabled() ? (await button.innerText()).trim() : undefined;
-    if (!text.includes(says) || offered !== offers) {
+    const offered = (await button.innerText()).trim();
+    if (
+      !text.includes(says) || offered !== (offers ?? 'Import') ||
+      await button.isEnabled() !== (offers !== undefined)
+    ) {
       failures.push(`/imports "${name}": expected "${says}", got ${offered}: ${text}`);
     }
     await form.getByRole('button', { name: 'Remove the file' }).click();

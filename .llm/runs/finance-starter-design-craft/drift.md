@@ -31,10 +31,10 @@ an open quotation mark. The entries of payments and decisions name the amount. T
 name and of a private webhook address say what to enter instead, so `roles_test.ts.template` looks
 for "built-in role" in place of "reserved".
 
-The import page checked a file by simpler rules than the service. Both now use one module,
-`contracts/versions/v1/finance-import.ts`, which reads the file and knows the rule of each column.
-The browser loads it without the database schema. The service accepts and refuses the same files as
-before, and its messages are the same.
+The first version of the new import page checked a file by simpler rules than the service. Both now
+use one module, `contracts/versions/v1/finance-import.ts`, which reads the file and knows the rule of
+each column. The browser loads it without the database schema. The service accepts and refuses the
+same files as before, and its messages are the same.
 
 ## D4: one more field in the contract
 

@@ -33,8 +33,14 @@ Evaluator: Gemini 4 Neon, a separate session from another model family.
 | Pass | Commit | Verdict | Blocking | Remarks |
 | --- | --- | --- | --- | --- |
 | 1 | `603bdc841` | CHANGES_REQUIRED | 2 | 5 |
+| 2 | `ddfd4dee0` | PASS | 0 | 1 |
 
 Pass 1 found that the import page and the service disagreed about eight kinds of files, and that two
 new options were missing in the contract of the table and in the reference of the charts. Both points
 and all five remarks are corrected. The browser walk now gives the import page five files with known
 problems and expects the answer of the service for each.
+
+Pass 2 confirmed every correction. Its remark is corrected too: the import button says how many rows
+it imports only when it can be used. The same commit takes the place of a cell out of the attributes
+of the table contract. It is a value of a column, and as an attribute it multiplied the variants of
+the generated component library past their limit.
