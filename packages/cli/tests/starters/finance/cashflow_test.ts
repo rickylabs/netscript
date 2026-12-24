@@ -71,10 +71,21 @@ Deno.test('the amounts of the money flow are whole and add up', async () => {
   });
   assertEquals(links.map(({ to, value }) => [to, value]), [
     ['Collected', 59_700],
-    ['Left over', 50_329],
-    ['Paid out', 9_371],
+    ['Left over', 50_330],
+    ['Paid out', 9_370],
     ['Office', 8_737],
-    ['Travel', 634],
+    ['Travel', 633],
+  ]);
+  // Twenty cents more go out than come in, so the chart does not show a rest.
+  const even = cashflow.moneyLinks({
+    byCustomer: [{ name: 'A', amountCents: 5_060 }, { name: 'B', amountCents: 5_060 }],
+    byCategory: [{ name: 'Office', amountCents: 10_140 }],
+  });
+  assertEquals(even.links.map(({ to, value }) => [to, value]), [
+    ['Collected', 51],
+    ['Collected', 50],
+    ['Paid out', 101],
+    ['Office', 101],
   ]);
 });
 

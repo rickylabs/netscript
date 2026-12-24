@@ -685,6 +685,27 @@ Deno.test('all-negative and negative-with-zero data produce no amount marks', ()
   }
 });
 
+Deno.test('a name of Flow with fewer ways to it than from it stands before its mark', () => {
+  const page = html(
+    <Flow
+      {...FLOW}
+      links={[
+        { from: 'Site', to: 'All', value: 50 },
+        { from: 'Partners', to: 'All', value: 30 },
+        { from: 'Events', to: 'All', value: 20 },
+        { from: 'All', to: 'Kept', value: 60 },
+        { from: 'All', to: 'Lost', value: 40 },
+        { from: 'Lost', to: 'Price', value: 25 },
+        { from: 'Lost', to: 'Moved', value: 15 },
+      ]}
+    />,
+  );
+  const nodes = page.split('data-part="node"').slice(1);
+  const before = nodes.filter((node) => /^[^>]*data-before/.test(node))
+    .map((node) => /<bdi>([^<]+)/.exec(node)?.[1]);
+  assertEquals(before, ['Site', 'Partners', 'Events', 'Lost']);
+});
+
 Deno.test('Hours profile, sheet, Rows and Flow preserve geometry when sums overflow', () => {
   const hData = [
     { day: 'Mon', hour: '00:00', signIns: 1e308 },

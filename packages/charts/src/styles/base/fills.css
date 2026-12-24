@@ -77,6 +77,8 @@
 }
 @scope ([data-chart-marks='hatch']) to (:scope [data-chart-marks], [data-chart='trend']) {
   :scope .ns-plot [data-fill]:not([data-fill='units'])[data-dim] {
+    /* Thin lines need more color than a filled mark. */
+    --ink: color-mix(in oklab, var(--tone) 68%, var(--plot-surface));
     /* The lines are 7 px apart from left to right, so each one falls on the pixels in the same way. */
     background: repeating-linear-gradient(
       135deg,

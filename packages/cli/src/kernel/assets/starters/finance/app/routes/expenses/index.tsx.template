@@ -61,6 +61,7 @@ function Figures(
           cents={rows.reduce((sum, row) => sum + row.amountCents, 0)}
           currency={currency}
           locale={locale}
+          fit
         />
       }
       detail={`${rows.length} ${rows.length === 1 ? name : `${name}s`}`}

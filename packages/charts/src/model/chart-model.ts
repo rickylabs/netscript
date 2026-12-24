@@ -220,14 +220,16 @@ export function chartModel(
     if (time) {
       const ticks = timeTicks(from, band ? to - 1 : to, timeZone, step);
       // A tick in a bar chart names the bar, so it stands under the middle of it. When some ticks
-      // lie inside of bars, all of them stand at their moment, so equal steps look equal.
+      // lie inside of bars, all of them stand at their moment, so equal steps look equal. A tick
+      // between two bars, such as a Sunday between weekdays, moves by half a bar like the others.
       const names = band &&
         !ticks.some(({ moment }) =>
           starts.some((start, row) => start < moment && moment < ends[row])
         );
+      const half = names ? middle(0) - toU(starts[0]) : 0;
       const texts = ticks.map((tick) => {
         const bar = names ? starts.indexOf(tick.moment) : -1;
-        const at = bar < 0 ? toU(tick.moment) : middle(bar);
+        const at = bar < 0 ? toU(tick.moment) + half : middle(bar);
         return { key: String(tick.moment), at, text: times.tick(tick), level: tick.level };
       });
       // The labels of a live chart move, so one of them may stand pulled in at an end.

@@ -150,12 +150,19 @@
   max-inline-size: var(--ns-space-7);
   max-block-size: var(--ns-space-7);
 }
+/* An amount fits its card in every theme, so this size wins over the one of the theme. */
+:root[data-theme] .finance-figures > [data-part='card'] [data-part='value'] {
+  font-size: round(down, min(var(--ns-text-xl), 11cqi), 1px);
+}
 .finance-figures [data-part='value'] {
   font-family: var(--ns-font-number, inherit);
-  font-size: round(down, min(var(--ns-text-xl), 11cqi), 1px);
   font-weight: 600;
   line-height: var(--ns-leading-tight);
   overflow-wrap: normal;
+}
+/* The digits of a theme are up to 0.6 of their height wide. */
+.finance-figures .finance-amount {
+  font-size: min(1em, 100cqi / var(--letters, 1) / 0.6);
 }
 .finance-figures [data-part='detail'] {
   font-size: var(--ns-text-xs);
@@ -223,6 +230,15 @@
   display: flex;
   flex-direction: column;
 }
+/* A chart without data is as high as the card beside it, so its message stands in the middle. */
+.finance-chart:has(.ns-plot[data-status='empty']) {
+  display: flex;
+  flex-direction: column;
+}
+.finance-chart .ns-plot[data-status='empty'] {
+  flex: 1;
+  grid-template-rows: auto auto 1fr;
+}
 @container finance-chart (inline-size >= 30rem) {
   /* The bands fill the height of the list beside them. */
   .finance-flow
@@ -255,7 +271,9 @@
     display: none;
   }
   .finance-chart__narrow {
-    display: block;
+    display: flex;
+    flex: 1;
+    flex-direction: column;
   }
   /* Room for a readout of two lines between the control and the plot. */
   .finance-cash [data-part='legend'] {
@@ -633,8 +651,8 @@ a.finance-key,
 @media (width > 60rem) {
   .finance-aging [data-chart='share'] [data-part='items'] {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    column-gap: var(--ns-space-8);
+    grid-template-columns: repeat(3, fit-content(33%));
+    column-gap: var(--ns-space-10);
   }
   /* The arc stands beside the three amounts. */
   .finance-aging .ns-plot[data-chart='share'] [data-part='frame'] {
@@ -1911,7 +1929,7 @@ p.finance-quiet,
   :root[data-theme] .finance-figures > [data-part='card'][data-variant] [data-part='header'] {
     block-size: auto;
   }
-  .finance-figures [data-part='value'] {
+  :root[data-theme] .finance-figures > [data-part='card'] [data-part='value'] {
     font-size: round(down, min(var(--ns-text-xl) * 0.75, 17cqi), 1px);
   }
   /* An odd figure fills the last row. */

@@ -7,18 +7,24 @@ import type { Renderable } from '@app/lib/public-types.ts';
 
 /** An amount in cents. The fraction is quiet, so the eye finds the whole number first. */
 export function Amount(
-  { cents, currency, locale, sign, tone }: {
+  { cents, currency, locale, sign, tone, fit }: {
     readonly cents: number;
     readonly currency: string;
     readonly locale?: string;
     /** Shows plus or minus, for money that comes in or goes out. */
     readonly sign?: boolean;
     readonly tone?: 'success' | 'destructive' | 'muted';
+    /** Makes a long amount smaller, so that it fits the card of a figure. */
+    readonly fit?: boolean;
   },
 ) {
   const { whole, fraction } = moneyPieces(cents, currency, locale, sign);
   return (
-    <span class='finance-amount' data-tone={tone}>
+    <span
+      class='finance-amount'
+      data-tone={tone}
+      style={fit ? { '--letters': `${whole}${fraction}`.length } : undefined}
+    >
       {whole}
       {fraction && <span class='finance-cents'>{fraction}</span>}
     </span>

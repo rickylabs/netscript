@@ -46,7 +46,7 @@ const fluent: ChartSettings = {
   grid: 'lines',
   readout: 'card',
   curve: 'straight',
-  forms: { time: 'area', share: 'columns', ranking: 'bars', spread: 'bands' },
+  forms: { time: 'area', share: 'bar', ranking: 'bars', spread: 'bands' },
 };
 
 /**
@@ -68,7 +68,7 @@ export const PRESET_CHARTS: Readonly<Record<string, ChartSettings>> = {
     grid: 'lines',
     readout: 'cross',
     curve: 'step',
-    forms: { time: 'area', share: 'blocks', ranking: 'bars', spread: 'bars' },
+    forms: { time: 'area', share: 'blocks', ranking: 'bars', spread: 'bands' },
   },
   'studio-cloud': cloud,
   'studio-workshop': {

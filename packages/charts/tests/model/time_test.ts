@@ -159,6 +159,17 @@ Deno.test('bars of six days have dates at equal distances', () => {
   }
 });
 
+Deno.test('a tick between two bars keeps its distance to the other ones', () => {
+  // Three weeks without their Saturdays and Sundays.
+  const rows = days('2026-09-07T00:00Z', Array.from({ length: 19 }, (_, i) => i))
+    .filter(({ day }) => day.getUTCDay() % 6 !== 0);
+  const places = model(rows, [BAR]).xTicks.map(({ at }) => at);
+  assert(places.length > 4);
+  for (const [i, place] of places.entries()) {
+    if (i > 1) assertAlmostEquals(place - places[i - 1], places[1] - places[0], 1e-9);
+  }
+});
+
 Deno.test('the day is left out beside a moment of the same day', () => {
   const texts = timeTexts('en', 'UTC', HOUR, DAY);
   const noon = Date.parse('2026-05-12T12:00Z');

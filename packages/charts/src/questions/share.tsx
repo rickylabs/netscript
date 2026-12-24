@@ -161,7 +161,13 @@ export function Share<Row>(props: ShareProps<Row>): ChartContent {
   const cells = form === 'waffle' ? cellsOf(shares, CELLS) : undefined;
   const packed = form === 'bubbles' ? circlesOf(shares) : undefined;
   const tiles = form === 'map' ? tilesOf(shares, RATIO) : undefined;
-  const partOf = (i: number) => most && (values[i] ?? -1) >= 0 ? texts.percent(shares[i]) : DASH;
+  const hundredths = cellsOf(shares, 100);
+  const partOf = (i: number) => {
+    if (!most || (values[i] ?? -1) < 0) return DASH;
+    // The percentages add up to 100. A part below 1% keeps its own digits.
+    const small = Math.min(shares[i], 1 - shares[i]) < 0.01;
+    return texts.percent(small ? shares[i] : hundredths[i] / 100);
+  };
   /** The numbers that a part needs in its form. */
   const styleOf = (i: number) => {
     const circle = packed?.circles[i];

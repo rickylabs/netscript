@@ -29,7 +29,7 @@ import { readNumber } from '../domain/rows.ts';
 import { amountsOf } from '../figure/amount.tsx';
 import { ChartFigure } from '../figure/chart-figure.tsx';
 import { longestOf } from '../model/figure-rows.ts';
-import { type FlowBand, flowPlaces } from '../model/links.ts';
+import { type FlowBand, type FlowNode, flowPlaces } from '../model/links.ts';
 import { useCurve, useMessages } from '../runtime/settings.ts';
 import { variables } from '../runtime/style.ts';
 import { useProblems } from '../runtime/use-problems.ts';
@@ -82,8 +82,8 @@ const LONGEST = 9;
 const NARROW_LEVELS = 3;
 /** How far the only level in the middle moves to the end on a phone, where the first names are long. */
 const LEAN = 0.2;
-/** The pattern of a theme would cut a band that is lower than this into dots. In rem. */
-const THIN = 0.25;
+/** A band that is lower than this is a line without the pattern of the theme. In rem. */
+const THIN = 0.3;
 
 /** The outline of a band in a box of 1,000 by 1,000. Without a smooth curve, it has corners. */
 function outline({ y0, y1, height }: FlowBand, smooth: boolean): string {
@@ -139,7 +139,13 @@ export function Flow(props: FlowProps): ChartContent {
       value: readNumber(value) === null ? messages.missing : texts.full(value),
     });
   const last = Math.max(levels - 1, 1);
-  const ends = nodes.filter(({ level }) => level === levels - 1);
+  const longestIn = (level: number) =>
+    longestOf(
+      nodes.flatMap((node) => node.level === level ? [node.name, amounts.text(node.sum)] : []),
+    );
+  /** A name with fewer ways to it than from it stands before its mark, so it covers the fewest bands. */
+  const isBefore = (node: FlowNode) =>
+    bands.filter(({ to }) => to === node).length < bands.filter(({ from }) => from === node).length;
   return (
     <ChartFigure {...props} chart='flow' empty={!bands.length} content={links}>
       {(blank, id) => {
@@ -159,9 +165,8 @@ export function Flow(props: FlowProps): ChartContent {
                   '--levels': last,
                   '--lean': last === 2 ? LEAN : undefined,
                   '--tall': tall,
-                  '--letters': longestOf(
-                    ends.flatMap(({ name, sum }) => [name, amounts.text(sum)]),
-                  ),
+                  '--first': longestIn(0),
+                  '--letters': longestIn(levels - 1),
                 })}
               >
                 {bands.map((band) => (
@@ -182,23 +187,24 @@ export function Flow(props: FlowProps): ChartContent {
                     </path>
                   </svg>
                 ))}
-                {nodes.map(({ name, level, y, height, sum }) => (
+                {nodes.map((node) => (
                   <div
-                    key={name}
+                    key={node.name}
                     data-part='node'
-                    data-last={level === levels - 1 || undefined}
-                    data-tone={toneOf(name)}
+                    data-last={node.level === levels - 1 || undefined}
+                    data-before={isBefore(node) ? node.level : undefined}
+                    data-tone={toneOf(node.name)}
                     style={variables({
-                      '--x': level / last,
+                      '--x': node.level / last,
                       '--w': 1 / last,
-                      '--y': y,
-                      '--h': height,
+                      '--y': node.y,
+                      '--h': node.height,
                     })}
                   >
                     <i />
                     <p>
-                      <bdi>{name}</bdi>
-                      <b>{amounts.text(sum)}</b>
+                      <bdi>{node.name}</bdi>
+                      <b>{amounts.text(node.sum)}</b>
                     </p>
                   </div>
                 ))}

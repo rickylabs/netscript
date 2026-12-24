@@ -145,3 +145,29 @@ of before, and the styles of the benchmark page were 0.1 KB over their limit.
 Sonnet and Helium graded the new charts and all themes on 92 pictures. Sonnet gave the app 8.9 and
 the design 9.0 with seven findings that must be fixed. Helium gave 9.2 and 9.5 with two, which are
 also among the seven of Sonnet. All of them are corrected, and four smaller remarks as well.
+
+The hosted run on `ae8d1b88e` failed in the browser tests of the charts, and `7ff068cd7` fixes both
+reasons: the server and the browser counted a short unit differently, and the names of two moments
+left a chart of 320 px. The run on `7ff068cd7` lost one job, whose download hung for ten minutes.
+
+The ninth review passed on `25753b539` with three remarks, and all of them are solved: an empty chart
+showed "days (median)" beside a dash, a rounded sum could differ from the headline by one dollar, and
+a tick between two bars did not keep its distance.
+
+Sonnet and Helium graded the corrected charts. Sonnet gave the app 9.0 and the design 9.1 with three
+findings that must be fixed, and Helium gave 9.5 and 9.6 with one, which Sonnet had too:
+
+- The last amount of the money flow was cut at 320 px, because its name has two lines.
+- In themes with patterned marks, the smallest bands were the strongest, and the names cut the bands.
+  On a wide chart, a name now stands before its mark when that covers fewer bands. A thin band is a
+  calm line.
+- "Infrastructure" broke inside the word in one theme.
+
+Smaller remarks led to more changes: percentages add up to 100, hatched bars have more contrast, the
+amounts of the receivables stand together, an empty chart has its message in the middle of its card,
+and studio-utility and fluent have a form of their own where they looked like signal and ledger.
+
+One remark was a guess of a reviewer and turned out to be a fault: in tonal, an amount of six digits
+was cut on a phone, because the theme had a stronger rule for its size. The pictures before showed 90
+days only. The size now follows the length of the amount, and a script measured the totals of 180
+days in all themes at nine widths.

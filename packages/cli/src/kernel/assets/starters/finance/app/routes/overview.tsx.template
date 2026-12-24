@@ -72,7 +72,7 @@ function PeriodFigure(
   return (
     <StatsGrid.Card
       label={label}
-      value={<Amount cents={value} currency={currency} locale={locale} />}
+      value={<Amount cents={value} currency={currency} locale={locale} fit />}
       {...(before > 0 ? changeOf(value, before, { locale }) : {})}
       detail={before > 0
         ? <span class='finance-date'>was {formatMoney(before, currency, locale)}</span>
@@ -114,7 +114,9 @@ function Figures({ report, days, open, locale }: OverviewProps & { report: Overv
       />
       <StatsGrid.Card
         label='Open receivables'
-        value={<Amount cents={report.openReceivablesCents} currency={currency} locale={locale} />}
+        value={
+          <Amount cents={report.openReceivablesCents} currency={currency} locale={locale} fit />
+        }
         badge={!!lateCents && (
           <Trend
             values={[lateCents]}
@@ -133,7 +135,9 @@ function Figures({ report, days, open, locale }: OverviewProps & { report: Overv
       />
       <StatsGrid.Card
         label='Awaiting approval'
-        value={<Amount cents={report.pendingApprovalCents} currency={currency} locale={locale} />}
+        value={
+          <Amount cents={report.pendingApprovalCents} currency={currency} locale={locale} fit />
+        }
         badge={submitters.length > 0 && (
           <span class='finance-faces'>
             {submitters.slice(0, 3).map((name) => <Avatar key={name} name={name} size='sm' />)}

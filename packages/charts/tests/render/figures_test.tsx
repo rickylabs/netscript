@@ -162,6 +162,19 @@ Deno.test('a part keeps its own color when the order of the parts changes', () =
   }
 });
 
+Deno.test('the percentages of Share add up to 100', () => {
+  const partsOf = (counts: readonly number[]) => {
+    const data = counts.map((count, i) => ({ name: `Part ${i}`, count }));
+    return [...html(<Share {...SHARE} data={data} />).matchAll(/<em>([^<]+)<\/em>/g)]
+      .map(([, text]) => text);
+  };
+  assertEquals(partsOf([1, 1, 1]), ['34%', '33%', '33%']);
+  assertEquals(partsOf([17.4, 41.3, 41.3]), ['18%', '41%', '41%']);
+  // A very small part keeps its own digits.
+  assertEquals(partsOf([996, 4]), ['99.6%', '0.4%']);
+  assertEquals(partsOf([0, 5]), ['0%', '100%']);
+});
+
 Deno.test('a chart without a value is empty, and a chart of zeros is not', () => {
   const statusOf = (page: string) => /data-status="(\w+)"/.exec(page)?.[1];
   const none: Part[] = sources.map((row) => ({ ...row, count: null }));

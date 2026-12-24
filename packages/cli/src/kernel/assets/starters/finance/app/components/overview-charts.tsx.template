@@ -126,9 +126,10 @@ export function PaceChart(
           description='Invoices paid in the last six months'
           data={paymentSteps(daysToPay)}
           label='Paid invoices'
-          note='days (median)'
+          note={daysToPay.length > 0 ? 'days (median)' : undefined}
           messages={{
-            dotUnit: '{label} for each dot: {count}. The middle half has a stronger color',
+            dotUnit:
+              'Each dot stands for {count} of the paid invoices. The middle half has a stronger color',
           }}
           suggest='dots'
           status={daysToPay.length > 0 ? 'ready' : 'empty'}

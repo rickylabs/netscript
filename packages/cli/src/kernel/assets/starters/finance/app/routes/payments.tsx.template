@@ -81,7 +81,9 @@ function Figures(
     const rows = recent.filter((payment) => payment.direction === direction);
     return { count: rows.length, cents: rows.reduce((sum, row) => sum + row.amountCents, 0) };
   });
-  const amount = (cents: number) => <Amount cents={cents} currency={currency} locale={locale} />;
+  const amount = (cents: number) => (
+    <Amount cents={cents} currency={currency} locale={locale} fit />
+  );
   const detail = (count: number, name: string) =>
     `${count} ${count === 1 ? name : `${name}s`} in 30 days`;
   return (

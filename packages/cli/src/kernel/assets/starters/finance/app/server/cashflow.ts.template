@@ -77,6 +77,21 @@ interface FlowPlace {
 }
 
 /**
+ * The amounts without cents, for a chart. They add up to the rounded sum of the exact amounts, so
+ * the largest rests are rounded up and the other ones down.
+ */
+function wholeAmounts(rows: readonly { readonly amountCents: number }[]): number[] {
+  const whole = rows.map((row) => Math.floor(row.amountCents / 100));
+  const sum = Math.round(rows.reduce((cents, row) => cents + row.amountCents, 0) / 100);
+  const missing = sum - whole.reduce((all, value) => all + value, 0);
+  rows.map((row, index) => ({ index, rest: row.amountCents % 100 }))
+    .sort((a, b) => b.rest - a.rest)
+    .slice(0, missing)
+    .forEach(({ index }) => whole[index]++);
+  return whole;
+}
+
+/**
  * The way of the money: from the customers to the balance and the categories.
  *
  * @param short Leaves out the step between the balance and the categories, for a phone.
@@ -92,16 +107,15 @@ export function moneyLinks(
     taken.add(name);
     return name;
   };
-  // The chart has no cents. Each amount is rounded here, so the sums in the chart add up.
-  const wholeOf = (row: { readonly amountCents: number }) => Math.round(row.amountCents / 100);
-  const customers = byCustomer.map((row) => ({
+  const [customerAmounts, categoryAmounts] = [wholeAmounts(byCustomer), wholeAmounts(byCategory)];
+  const customers = byCustomer.map((row, index) => ({
     name: placeOf(row.name ?? 'Other customers'),
-    value: wholeOf(row),
+    value: customerAmounts[index],
   }));
-  const categories = byCategory.map((row) => ({
+  const categories = byCategory.map((row, index) => ({
     name: placeOf(row.name ?? 'Other categories'),
     category: row.name,
-    value: wholeOf(row),
+    value: categoryAmounts[index],
   }));
   const sumOf = (rows: readonly { readonly value: number }[]) =>
     rows.reduce((sum, row) => sum + row.value, 0);

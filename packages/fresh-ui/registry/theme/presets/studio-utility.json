@@ -15,7 +15,7 @@
       "time": "area",
       "share": "blocks",
       "ranking": "bars",
-      "spread": "bars"
+      "spread": "bands"
     }
   }
 }

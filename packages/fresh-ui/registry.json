@@ -113,7 +113,7 @@
               "time": "area",
               "share": "blocks",
               "ranking": "bars",
-              "spread": "bars"
+              "spread": "bands"
             }
           }
         },
@@ -1041,7 +1041,7 @@
             "curve": "straight",
             "forms": {
               "time": "area",
-              "share": "columns",
+              "share": "bar",
               "ranking": "bars",
               "spread": "bands"
             }
@@ -5585,7 +5585,7 @@
             "curve": "straight",
             "forms": {
               "time": "area",
-              "share": "columns",
+              "share": "bar",
               "ranking": "bars",
               "spread": "bands"
             }
