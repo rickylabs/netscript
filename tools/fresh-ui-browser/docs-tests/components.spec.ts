@@ -13,6 +13,7 @@ import {
   chooseTheme,
   leaveFullSize,
   openBuilder,
+  openCode,
   openFullSize,
   root as appRoot,
 } from './builder-controls.ts';

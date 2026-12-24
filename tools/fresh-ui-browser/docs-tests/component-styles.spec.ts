@@ -309,7 +309,8 @@ for (const theme of ['cupertino', 'tonal']) {
   test(
     `${theme} overview trends show just the marks in the figure slots`,
     async ({ page }, info) => {
-      await page.goto(`assets/fresh-ui/preview/?component=overview&theme=${theme}`);
+      const address = `assets/fresh-ui/preview/?component=overview&theme=${theme}`;
+      await page.goto(address);
       const root = page.locator('html');
       await expect(root).toHaveAttribute('data-preview-ready', 'overview');
       await expect(root).toHaveAttribute('data-preset', theme);
@@ -319,9 +320,15 @@ for (const theme of ['cupertino', 'tonal']) {
       const ranking = page.locator('[data-chart=ranking]');
       await expect(axes).toHaveAttribute('data-status', 'ready');
       await expect(ranking).toHaveAttribute('data-status', 'ready');
-      // Each theme draws its own form, and both charts begin with the same color.
+      // Each theme draws its own form.
       await expect(axes).toHaveAttribute('data-form', tonal ? 'bars' : 'pills');
-      await expect(ranking).toHaveAttribute('data-form', tonal ? 'bars' : 'rings');
+      await expect(ranking).toHaveAttribute('data-form', tonal ? 'trends' : 'rings');
+      if (tonal) {
+        await page.goto(address + '&chart-ranking=bars');
+        await expect(ranking).toHaveAttribute('data-form', 'bars');
+        await expect(ranking).toHaveAttribute('data-status', 'ready');
+      }
+      // Both charts begin with the same color.
       const bar = await axes.locator('[data-part=bar]:not([data-dim])').first().evaluate((el) =>
         getComputedStyle(el).backgroundColor
       );
