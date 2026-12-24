@@ -28,12 +28,12 @@
     color: var(--muted);
   }
 }
-@media (min-width: 1061px) {
+@media (min-width: 1140px) {
   .docs-page--wide .docs-mobile-toc {
     display: none;
   }
 }
-@media (max-width: 1060px) {
+@media (max-width: 1139px) {
   :root {
     scroll-padding-top: 80px;
   }

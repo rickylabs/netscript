@@ -802,7 +802,7 @@ a.ns-card:hover .ns-card__arrow {
     min-width: 272px;
   }
 }
-@media (max-width: 1060px) {
+@media (max-width: 1139px) {
   .ns-prose {
     padding-top: 8px;
   }
