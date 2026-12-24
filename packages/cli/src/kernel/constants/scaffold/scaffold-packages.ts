@@ -20,6 +20,7 @@ export const SCAFFOLD_PACKAGES = {
   NETSCRIPT_DATABASE_DRIZZLE: '@netscript/database-drizzle',
   NETSCRIPT_DATABASE_DRIZZLE_MIGRATIONS: '@netscript/database-drizzle/migrations',
   NETSCRIPT_DATABASE_DRIZZLE_CONTROL_PLANE: '@netscript/database-drizzle/control-plane',
+  NETSCRIPT_DATABASE_DRIZZLE_TELEMETRY: '@netscript/database-drizzle/telemetry',
   NETSCRIPT_DATABASE_DRIZZLE_POSTGRES: '@netscript/database-drizzle-postgres',
   NETSCRIPT_DATABASE_DRIZZLE_POSTGRES_MIGRATIONS: '@netscript/database-drizzle-postgres/migrations',
   NETSCRIPT_DATABASE_DRIZZLE_POSTGRES_EXTENSIONS: '@netscript/database-drizzle-postgres/extensions',

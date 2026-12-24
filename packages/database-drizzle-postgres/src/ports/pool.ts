@@ -1,3 +1,5 @@
+import type { DbQueryScope } from '@netscript/database-drizzle/telemetry';
+
 /** Row result returned by a physical PostgreSQL query. */
 export interface PostgresQueryResult<Row = Record<string, unknown>> {
   readonly rows: readonly Row[];
@@ -31,7 +33,7 @@ export interface PostgresClientPort {
   /** Execute a parameterized query with Drizzle's per-connection instrumentation, when enabled. */
   runInstrumented<T>(
     operationName: string,
-    scope: { readonly rlsActive: boolean; readonly txDepth: number },
+    scope: DbQueryScope,
     work: () => PromiseLike<T>,
   ): Promise<T>;
   /** Physically destroy this connection so the pool never reuses its backend. */

@@ -101,14 +101,50 @@ An observer failure leaves the database outcome unchanged.
 
 | Symbol | Purpose |
 | --- | --- |
+| `developmentTelemetry`, `DevelopmentTelemetryOptions`, `ObservedSpace`, `SpaceDialect` | Record a span for each query in development. The tables in `spaces` name the spans. Outside development it returns `undefined`. |
 | `instrument`, `DbTelemetryOptions`, `DbInstrumentation` | Register a tracer, meter, operations and an optional log callback for a target. |
 | `DbOperation`, `DbQueryScope` | Choose a registered operation and capture the parent context, row security state and transaction depth. |
 | `InstrumentedConnection` | Install one plugin per physical connection. Wrap the awaited query with `run` during an exclusive checkout. |
 | `DbQueryRecord` | Read a completion summary with a bounded error classification. |
 
 Keep raw SQL, parameter values and credentials out of registered operation names.
-Instrumentation omits query text and driver messages. Use `snapshotMetrics`
-for totals and await `shutdown` to drain work and flush the meter once.
+Instrumentation omits driver messages. Use `snapshotMetrics` for totals and await
+`shutdown` to drain work and flush the meter once.
+
+### Statements in development
+
+In development each query span has its statement in the attribute `db.query.text`:
+
+```sql
+select "id", "name" from "app"."members" where "status" = $1 and "age" > ?
+```
+
+| Part of the statement | In `db.query.text` |
+| --- | --- |
+| A placeholder: `$1`, `?`, `@p1`, `:name` | Unchanged |
+| The name of a table, a column or another object | Unchanged |
+| A string, number, boolean, binary value or dollar-quoted text | `?` |
+| A double-quoted word in SQLite or Turso | Unchanged when its place shows that it is a name, otherwise `?` |
+| A comment | Removed |
+| Everything after 4,096 characters | Left out. ` …` follows the last complete word or sign. |
+
+A statement that NetScript cannot read to its end has no `db.query.text`. Metrics, log records
+and error attributes never contain a statement.
+
+A process runs in development when `NETSCRIPT_ENV` is `development` and none of
+`DENO_ENV`, `NODE_ENV`, `ASPIRE_ENVIRONMENT`, `DOTNET_ENVIRONMENT` and
+`ASPNETCORE_ENVIRONMENT` names another environment. The generated AppHost sets `NETSCRIPT_ENV` for services, plugins and
+background processors in a local run. `isDevelopmentRun` in
+[`@netscript/telemetry/config`](/reference/telemetry/#configuration-netscripttelemetryconfig)
+returns the result.
+
+SQLite and Turso read a double-quoted word as a string when no name fits. The text keeps the
+word where only a name can stand, such as a table, an alias or a column behind its table. In an
+expression it keeps the columns of the table when the query reads only one.
+`developmentTelemetry` takes the columns from `spaces`.
+
+Set `queryText: false` to leave the statement out in development. `developmentTelemetry` and
+`instrument` both have the option.
 
 ## Migrations
 

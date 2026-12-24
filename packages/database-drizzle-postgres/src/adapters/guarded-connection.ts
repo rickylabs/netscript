@@ -1,5 +1,6 @@
 import { DbError } from '@netscript/database/contracts';
 import type { DbHooks, DbQueryContext } from '@netscript/database-drizzle/hooks';
+import type { DbInstrumentation } from '@netscript/database-drizzle/telemetry';
 import { type Connection, drizzle, type PostgresDatabase } from 'drizzle-orm/postgres';
 import { mapPostgresError } from '../domain/errors.ts';
 import type { PostgresClientPort } from '../ports/pool.ts';
@@ -12,6 +13,7 @@ export interface DrizzleDispatchGuard {
   readonly txDepth: number;
   readonly signal: AbortSignal;
   readonly hooks?: DbHooks;
+  readonly telemetry?: DbInstrumentation;
   readonly operationName?: string;
   assertActive(): void;
   runNested<T>(work: () => Promise<T>): Promise<T>;
@@ -37,6 +39,29 @@ function hasWhereClause(sqlText: string): boolean {
   return /\bWHERE\b/i.test(sqlText);
 }
 
+/** Run a query in its span. Without telemetry, or without a name for the query, only run it. */
+function observed<T>(
+  client: PostgresClientPort,
+  guard: DrizzleDispatchGuard,
+  query: DbQueryContext,
+  statement: string | undefined,
+  exec: () => PromiseLike<T>,
+): PromiseLike<T> {
+  const { operationName, rlsActive, txDepth, telemetry } = guard;
+  if (operationName) {
+    return client.runInstrumented(
+      operationName,
+      { rlsActive, txDepth, statement, dialect: 'postgres' },
+      exec,
+    );
+  }
+  // The binding of a connection takes one query at a time, and a caller can send several.
+  const name = telemetry?.operation?.(query.space, query.operation, query.collection);
+  return telemetry && name
+    ? telemetry.observe(name, { rlsActive, txDepth, statement, dialect: 'postgres' }, exec)
+    : exec();
+}
+
 /**
  * Wrap a checked-out physical `PostgresClientPort` in a lifetime-fenced `PostgresDatabase`.
  * Every query verifies `guard.assertActive()`, forwards `guard.signal`, dispatches synchronous
@@ -48,9 +73,11 @@ export function createGuardedDrizzleDatabase(
 ): PostgresDatabase {
   const rawConn = client.rawConnection as Connection;
 
+  // A bulk call has no statement of its own. Its `sqlText` only names the command and the table.
   async function dispatch<T>(
     sqlText: string,
     exec: () => PromiseLike<T>,
+    statement?: string,
   ): Promise<T> {
     guard.assertActive();
     const operation = classifySqlOperation(sqlText);
@@ -65,13 +92,7 @@ export function createGuardedDrizzleDatabase(
     guard.hooks?.query('beforeQuery', baseCtx);
     const start = performance.now();
     try {
-      const result = guard.operationName
-        ? await client.runInstrumented(
-          guard.operationName,
-          { rlsActive: guard.rlsActive, txDepth: guard.txDepth },
-          exec,
-        )
-        : await exec();
+      const result = await observed(client, guard, baseCtx, statement, exec);
       guard.hooks?.query('afterQuery', { ...baseCtx, durationMs: performance.now() - start });
       return result;
     } catch (error) {
@@ -101,6 +122,7 @@ export function createGuardedDrizzleDatabase(
                 p?: readonly unknown[],
                 o?: Record<string, unknown>,
               ) => Promise<unknown>)(sqlText, params ?? [], mergedOpts),
+            sqlText,
           );
         };
       }

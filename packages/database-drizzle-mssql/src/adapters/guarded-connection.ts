@@ -114,10 +114,17 @@ export function createGuardedMssqlDatabase(
         guard.onAbort?.();
       });
     try {
-      const result = guard.telemetry && guard.operationName
+      const operationName = guard.operationName ??
+        guard.telemetry?.operation?.(guard.space, baseCtx.operation, baseCtx.collection);
+      const result = guard.telemetry && operationName
         ? await guard.telemetry.observe(
-          guard.operationName,
-          { rlsActive: false, txDepth: guard.txDepth },
+          operationName,
+          {
+            rlsActive: false,
+            txDepth: guard.txDepth,
+            statement: sqlText,
+            dialect: 'mssql',
+          },
           run,
         )
         : await run();
