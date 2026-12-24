@@ -43,6 +43,26 @@ export function postRedirect(request: Request, response: Response): Response {
     (target.protocol !== 'http:' && target.protocol !== 'https:')
   ) return response;
 
+  const reply = withoutRedirect(response, 204);
+  reply.headers.set('Fresh-Redirect', target.href);
+  return reply;
+}
+
+/**
+ * A page that the browser loads ahead of a click never leads to another origin. Pointing at a link
+ * could start a sign-in there. The browser gives this answer up, and the click asks again.
+ */
+export function prefetchRedirect(request: Request, response: Response): Response {
+  const location = response.headers.get('Location');
+  if (!location || response.status < 300 || response.status > 399) return response;
+  if (!request.headers.get('Sec-Purpose')?.startsWith('prefetch')) return response;
+  const target = URL.parse(location, request.url);
+  if (target?.origin === new URL(request.url).origin) return response;
+  return withoutRedirect(response, 503);
+}
+
+/** The answer without its redirect and its body. Cookies and all other headers stay. */
+function withoutRedirect(response: Response, status: number): Response {
   const headers = new Headers(response.headers);
   for (
     const name of [
@@ -55,11 +75,10 @@ export function postRedirect(request: Request, response: Response): Response {
   ) {
     headers.delete(name);
   }
-  headers.set('Fresh-Redirect', target.href);
   headers.set('Cache-Control', 'no-store');
   // Cancelling one branch of a tee may wait for the other reader.
   void response.body?.cancel().catch(() => {});
-  return new Response(null, { status: 204, headers });
+  return new Response(null, { status, headers });
 }
 
 function redirect(destination: string, status = 302): Response {
