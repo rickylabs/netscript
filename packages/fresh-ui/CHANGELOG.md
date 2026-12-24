@@ -35,6 +35,11 @@ const orders = (
 For A2UI surfaces, add the catalog and renderers from `@netscript/charts/a2ui` and replace
 the former `Chart`, `ChartBlock` and `Donut` nodes with nodes from that catalog.
 
+- Charts follow `ui:theme --primary`. The first series and the shades of a heat map take your color,
+  and a series that looks too much like it gets the former first color. Run the command again to
+  update an app that already has a color of its own.
+- `--shadows` also sets the shadow of `Questionnaire` and `ToolApprovalCard`.
+
 - Tactile now has raised buttons and recessed fields. A blue light marks the selected row.
   In Orders, a ring shows the refund rate against the shop’s limit.
 

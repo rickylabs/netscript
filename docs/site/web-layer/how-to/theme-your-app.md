@@ -107,7 +107,7 @@ and open `/design/tokens?preset=<id>`.
 
 ## Set your brand color
 
-`ui:theme` sets one color, and buttons, tints, borders, and the focus ring follow from it:
+`ui:theme` sets one color, and buttons, tints, borders, the focus ring, and charts follow from it:
 
 ```sh
 netscript ui:theme --primary "#0f7a5a"
@@ -118,6 +118,9 @@ the command takes the closest shade that passes the WCAG AA check and lists it. 
 color lighter that is hard to see on a dark page. Pass `--primary-dark <color>` to set that color
 yourself. `--gray` sets the hue of the grays, `--tint` how strong that hue is, and `--ground` how
 light the page and the cards are. All three apply in light and dark mode.
+
+The first series of a chart and the shades of a heat map take your color. If another series looks
+too much like it, that series gets the color that the first one had before.
 
 Use `--sidebar` and `--topbar` to set the colors of `SidebarShell` navigation and its top bar.
 `--errors` changes the color of error messages, invalid fields and delete buttons. The CLI warns

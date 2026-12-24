@@ -16,7 +16,7 @@
     color: var(--plot-label);
   }
   b {
-    font-weight: 600;
+    font-weight: var(--plot-strong);
   }
   small {
     font-size: inherit;
