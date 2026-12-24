@@ -83,8 +83,8 @@ speculation. Unclaimed reads drain without populating a response cache.
 
 A page can ask for the partial of a link with the event `intent.prefetch.request`. It gets a copy
 of the answer. The original stays in memory until its abort signal fires, a managed submission
-starts or ends, or one click takes it. The click takes it in the `navigate` event, before the
-address changes, because a page may give its answers up at that point.
+starts or ends, or one click takes it. An error is never kept. The click takes the answer in the
+`navigate` event, before the address changes, because a page may give its answers up at that point.
 
 A managed form submits its identifier as the idempotency key. The browser drains stale
 responses. A newer page navigation or an overlapping region update supersedes the pending
