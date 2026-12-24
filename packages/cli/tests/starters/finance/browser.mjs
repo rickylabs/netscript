@@ -4,8 +4,8 @@
  * dark mode at 1280x800 and 390x844 (zero pageerror, HTTP 200, visible h1, zero horizontal
  * overflow, @netscript/charts rendered, distinct light vs dark theme backgrounds, no word or
  * record number broken in two, and buttons of at least 44 px under a finger).
- * On /sign-in, each of the three methods shows exactly one form. A printed invoice shows nothing
- * of the page around it.
+ * On /sign-in, each of the three methods shows exactly one form. A refused form in a side panel
+ * keeps what was typed. A printed invoice shows nothing of the page around it.
  *
  * Usage: node packages/cli/tests/starters/finance/browser.mjs <baseUrl>
  */
@@ -225,6 +225,16 @@ try {
         const small = vp.width < 600 ? await page.evaluate(smallButtons) : [];
         if (small.length > 0) failures.push(`${name}: small buttons: ${small.join(', ')}`);
       }
+
+      // A refused form comes back above the page, with its message and the typed values.
+      await page.goto(`${baseUrl}/team`, { waitUntil: 'networkidle' });
+      await page.getByRole('button', { name: 'Create role' }).first().click();
+      const role = page.locator('dialog:modal');
+      await role.getByLabel('Name', { exact: true }).fill('Owner');
+      await role.getByRole('button', { name: 'Create role' }).click();
+      await role.getByRole('alert').getByText('The role was not saved').waitFor({ timeout: 5_000 });
+      const typed = await role.getByLabel('Name', { exact: true }).inputValue();
+      if (typed !== 'Owner') failures.push(`${scheme}/${vp.name} refused role: name "${typed}"`);
 
       // On paper, only the invoice is left, in black on white.
       await page.goto(`${baseUrl}/invoices?status=issued`, { waitUntil: 'networkidle' });

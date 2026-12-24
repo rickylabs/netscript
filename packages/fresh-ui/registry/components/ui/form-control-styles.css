@@ -88,6 +88,7 @@
 :where(.ns-input)[data-invalid='true']:focus,
 :where(.ns-select)[data-invalid='true']:focus,
 :where(.ns-textarea)[data-invalid='true']:focus {
+  border-color: var(--ns-destructive);
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--ns-destructive) 15%, transparent);
 }
 

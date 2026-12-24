@@ -109,6 +109,7 @@ const appFiles: readonly (readonly [string, TemplateKey])[] = [
   ['islands/ConfirmAction.tsx', TEMPLATE_KEYS.financeConfirmActionIsland],
   ['islands/InvoiceLines.tsx', TEMPLATE_KEYS.financeInvoiceLinesIsland],
   ['islands/CsvPicker.tsx', TEMPLATE_KEYS.financeCsvPickerIsland],
+  ['islands/KeepPanelOpen.tsx', TEMPLATE_KEYS.financeKeepPanelOpenIsland],
   ['islands/ReloadSoon.tsx', TEMPLATE_KEYS.financeReloadSoonIsland],
   ['islands/SwitchForm.tsx', TEMPLATE_KEYS.financeSwitchFormIsland],
   ['islands/CopyButton.tsx', TEMPLATE_KEYS.financeCopyButtonIsland],

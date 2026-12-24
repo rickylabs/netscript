@@ -14,6 +14,9 @@ review that did not exist as a design. Every correction of a review is in both p
   can hide its value.
 - `starters/analytics/app/islands/TrafficCharts.tsx.template`: one line that follows a chart option.
 - `components/text-field`, `reports.css`, `sign-in.css`: shared starter files.
+- `registry/styles/tonal/layout-objects.css`: the account block in the rail keeps its layout.
+- `reports.css`: weights of the rows, which the shop starter shares.
+- Reference pages and the guide of the documentation for each new option.
 - The CSS size budgets rise. The reason stands at each constant.
 
 ## D3: texts of the service
@@ -31,3 +34,15 @@ list of payments shows it, so that each row says who paid or was paid. No other 
 
 The seed writes its payments with the type "payment" in the audit log, as the service does. One more
 rejected expense and one draft invoice exist so that each state has a page.
+
+## D6: the addresses after a form
+
+A form that succeeds now returns to its page with `?done=<name>`, and the page says what changed. A
+form that is refused shows its fields again with the typed values. The end-to-end probe checks the
+exact addresses and has one more refused payment.
+
+## D7: changed expectations in the database test
+
+`finance-database_test.ts.template` expects the sentences that the audit log now writes, for example
+`Issued invoice INV-1 for $70,000.00.` instead of `70000.00 USD`. The test still reads the same
+records and the same amounts.

@@ -1,6 +1,7 @@
-/** A form beside the page. The browser opens the dialog itself, so the panel needs no script. */
+/** A form beside the page. The browser opens the dialog itself, so a button needs no script. */
 import { Icon } from '@netscript/fresh-ui/primitives';
 import { Button, IconButton } from '@app/components/ui/mod.ts';
+import KeepPanelOpen from '@app/islands/KeepPanelOpen.tsx';
 import type { Renderable } from '@app/lib/public-types.ts';
 
 interface SidePanelProps {
@@ -37,6 +38,7 @@ export function SidePanel(
         aria-labelledby={`${id}-title`}
         closedby='any'
         open={open}
+        data-returned={open || undefined}
       >
         <header class='ns-sheet__header'>
           <div>
@@ -65,6 +67,7 @@ export function SidePanel(
           </Button>
         </footer>
       </dialog>
+      {open && <KeepPanelOpen panel={id} />}
     </>
   );
 }

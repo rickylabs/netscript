@@ -1,0 +1,13 @@
+/** Makes a panel modal again when the page comes back with a refused form. */
+import { useEffect } from 'preact/hooks';
+
+export default function KeepPanelOpen({ panel }: { readonly panel: string }) {
+  useEffect(() => {
+    const dialog = document.getElementById(panel);
+    if (!(dialog instanceof HTMLDialogElement) || dialog.matches(':modal')) return;
+    dialog.close();
+    dialog.showModal();
+    dialog.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+  }, [panel]);
+  return null;
+}

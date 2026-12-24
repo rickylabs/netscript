@@ -1007,6 +1007,11 @@ p.finance-quiet,
   display: flex;
   flex-direction: column;
 }
+/* A panel that comes back with a refused form is there at once. */
+:root dialog.finance-panel[data-returned][open],
+:root dialog.finance-panel[data-returned][open]::backdrop {
+  animation: none;
+}
 .finance-panel .ns-sheet__body {
   flex: 1 0 auto;
 }
@@ -1234,6 +1239,13 @@ p.finance-quiet,
   --ns-table-zebra: transparent;
   display: grid;
   gap: var(--ns-space-2);
+}
+/* Five columns fit beside the exports, also in a theme with tall rows. */
+.finance-first .ns-responsive-table[data-scope] {
+  --ns-table-cell-padding-x: var(--ns-space-3);
+  --ns-table-inset: 0px;
+  --ns-table-row-gap: 0px;
+  --ns-table-row-height: 3.25rem;
 }
 .finance-first h3 {
   margin: 0;
