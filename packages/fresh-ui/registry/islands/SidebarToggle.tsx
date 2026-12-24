@@ -92,9 +92,9 @@ export default function SidebarToggle({
     const sync = () => {
       const focus = document.activeElement;
       const lost = focus === null || focus === document.body;
-      if (query.matches && (sidebar?.contains(focus) || (stranded && lost))) {
-        triggerRef.current?.focus();
-      }
+      const hidden = sidebar?.contains(focus) || (stranded && lost);
+      // A frame can narrow while somebody types on the page around it, which keeps the focus.
+      if (query.matches && hidden && document.hasFocus()) triggerRef.current?.focus();
       stranded = false;
       setMobile(query.matches);
       // The desktop layout ignores the drawer state; never carry an open drawer across.

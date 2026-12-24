@@ -405,6 +405,35 @@ test('sidebar/desktop-is-never-inert-and-resize-resyncs', async ({ page }, info)
   await expectClosedDrawer(page);
 });
 
+test('sidebar/narrowing-a-frame-leaves-the-focus-on-the-page-around-it', async ({ page }, info) => {
+  test.skip(info.project.use.viewport!.width === 390, 'The page has no room for a wide frame.');
+  await page.goto('/?fixture=foundations');
+  await page.evaluate(() => {
+    document.body.innerHTML = `<input aria-label="Search">
+      <iframe src="/?fixture=foundations" style="width: 1200px; height: 600px"></iframe>`;
+  });
+  const search = page.getByRole('textbox', { name: 'Search' });
+  const frame = page.locator('iframe');
+  const app = frame.contentFrame();
+  const trigger = app.locator('[data-scope="sidebar-toggle"]');
+  await expect(app.locator('[data-sidebar]')).toHaveAttribute('data-state', 'rest');
+  for (const own of [false, true]) {
+    await frame.evaluate((element) => element.style.width = '1200px');
+    await expect(trigger).toBeHidden();
+    await app.getByRole('link', { name: 'Orders' }).focus();
+    // A panel opens beside the frame, and takes the focus.
+    await frame.evaluate((element, own) => {
+      element.style.width = '600px';
+      if (!own) document.querySelector('input')!.focus();
+    }, own);
+    await expect(app.locator('[data-sidebar]')).toHaveAttribute('inert', '');
+    // With the focus in the app, its button takes the place of the hidden link.
+    await expect(own ? trigger : search).toBeFocused();
+    await page.keyboard.type('x');
+    await expect(search).toHaveValue('x');
+  }
+});
+
 test('button/text-icon-and-loading-use-the-same-control-height', async ({ page }, info) => {
   await openFixture(page, info);
   // Signal has compact controls. Utility has its own size rules that can mask a base style error.
