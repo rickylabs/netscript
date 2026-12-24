@@ -431,7 +431,7 @@ export async function probeFinance(appHost: string, appName: string): Promise<vo
     async () => textOf(await owner.html('/webhooks')),
     (txt) =>
       txt.includes('Delivered') &&
-      /Local receiver.*webhook\.test Verified/.test(txt) &&
+      /Received by the local endpoint.*webhook\.test Verified/.test(txt) &&
       !txt.includes('Not verified'),
     'Local webhook delivery did not complete with HMAC verification',
   );
