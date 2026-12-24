@@ -109,6 +109,7 @@ path	class	owner	disposition
 .llm/tools/validation/fixtures/aspire-surface-manifest.tsv	tooling-doc	S7/S13	tooling and gate docs regenerated into agent-tools corpus
 .llm/tools/validation/fresh-ui-quality_test.ts	tooling-doc	S7/S13	tooling and gate docs regenerated into agent-tools corpus
 AGENTS.md	doc:root	S11	prose sweep (AGENTS.md only if skill path changes)
+apps/docs/content/code/shell.ts	doc:site-infra	S11	xref/plugin wiring; wording check only
 apps/docs/content/explorer-graph.ts	doc:site-infra	S11	xref/plugin wiring; wording check only
 apps/docs/content/tokens.ts	doc:site-infra	S11	xref/plugin wiring; wording check only
 apps/docs/landing/data/agents.ts	doc:site-infra	S11	xref/plugin wiring; wording check only
@@ -179,6 +180,12 @@ docs/presentation/tour/operations.html	doc:public-page	S11	framework tour, gener
 docs/site/_data/xref.ts	doc:site-infra	S11	xref/plugin wiring; wording check only
 docs/site/_diagrams/architecture-overview.mmd	doc:diagram-source	S11	diagrams:render if S6/S8 add nodes
 docs/site/_diagrams/aspire-resource-graph.mmd	doc:diagram-source	S11	diagrams:render if S6/S8 add nodes
+docs/site/_diagrams/aspire-two-passes.mmd	doc:diagram-source	S11	diagrams:render if S6/S8 add nodes
+docs/site/_diagrams/figures/architecture-overview.html	doc:diagram-source	S11	diagrams:render if S6/S8 add nodes
+docs/site/_diagrams/figures/aspire-resource-graph.html	doc:diagram-source	S11	diagrams:render if S6/S8 add nodes
+docs/site/_diagrams/figures/aspire-two-passes.html	doc:diagram-source	S11	diagrams:render if S6/S8 add nodes
+docs/site/_diagrams/figures/workspace-topology.html	doc:diagram-source	S11	diagrams:render if S6/S8 add nodes
+docs/site/_diagrams/workspace-topology.mmd	doc:diagram-source	S11	diagrams:render if S6/S8 add nodes
 docs/site/_plan/00-README.md	archival:docs-plan	archival	exempt — documentation planning corpus
 docs/site/_plan/01-positioning-brief.md	archival:docs-plan	archival	exempt — documentation planning corpus
 docs/site/_plan/02-information-architecture.md	archival:docs-plan	archival	exempt — documentation planning corpus
@@ -235,9 +242,14 @@ docs/site/_plugins/markdown-render-fixture.ts	doc:site-infra	S11	xref/plugin wir
 docs/site/ai/agent-tooling.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
 docs/site/ai/how-to/build-a-durable-chat.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
 docs/site/ai/mcp.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
+docs/site/assets/diagrams/architecture-overview.json	doc:generated-asset	derived	diagrams:render output; gate diagrams:check
 docs/site/assets/diagrams/architecture-overview.svg	doc:generated-asset	derived	diagrams:render output; gate diagrams:check
+docs/site/assets/diagrams/aspire-resource-graph.json	doc:generated-asset	derived	diagrams:render output; gate diagrams:check
 docs/site/assets/diagrams/aspire-resource-graph.svg	doc:generated-asset	derived	diagrams:render output; gate diagrams:check
-docs/site/assets/diagrams/directory-architecture.svg	doc:hand-authored-diagram	S11	hand-authored SVG diagram (no .mmd source); verified by docs build SVG element-count parity gate
+docs/site/assets/diagrams/aspire-two-passes.json	doc:generated-asset	derived	diagrams:render output; gate diagrams:check
+docs/site/assets/diagrams/aspire-two-passes.svg	doc:generated-asset	derived	diagrams:render output; gate diagrams:check
+docs/site/assets/diagrams/workspace-topology.json	doc:generated-asset	derived	diagrams:render output; gate diagrams:check
+docs/site/assets/diagrams/workspace-topology.svg	doc:generated-asset	derived	diagrams:render output; gate diagrams:check
 docs/site/background-processing/how-to/tune-worker-runtime.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
 docs/site/background-processing/workers.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
 docs/site/cli-reference.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
