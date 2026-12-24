@@ -19,7 +19,7 @@
         max-inline-size: none;
         margin: 0;
         font-size: var(--plot-title);
-        font-weight: 650;
+        font-weight: var(--plot-strong);
       }
     }
   }
@@ -45,7 +45,7 @@
       display: none;
     }
     dd {
-      font-weight: 650;
+      font-weight: var(--plot-strong);
     }
   }
 }

@@ -103,7 +103,7 @@
       color: var(--plot-label);
     }
     time {
-      font-weight: 600;
+      font-weight: var(--plot-strong);
 
       /* The first day also has the name of the month. */
       > [aria-hidden] {

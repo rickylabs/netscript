@@ -18,6 +18,7 @@ import {
   parseSurfaceGround,
   parseSurfaceTint,
 } from './brand-inputs.ts';
+import { deriveChartColors, FIRST_SERIES } from './chart-colors.ts';
 import {
   collectReferencedCustomProps,
   hexOf,
@@ -35,7 +36,7 @@ import {
   type SegmentedTokensCss,
   segmentTokensCss,
 } from './generated-blocks.ts';
-import { type ColorOfRole, correctRegisteredPairs } from './registered-pairs.ts';
+import { type ColorOfRole, correctRegisteredPairs, registeredGrounds } from './registered-pairs.ts';
 import {
   deriveBorderDeclarations,
   deriveCornerDeclarations,
@@ -330,8 +331,9 @@ function colorReader(
  *
  * Every opaque color is accepted. Buttons keep the exact color. The focus ring, links, text in the
  * brand color, and any other role that would fail its contrast minimum take the closest shade that
- * passes, and the result lists each one in `adjustments`. Tints, hover shades and the roles that a
- * theme colors with its own brand follow the new color. All other tokens and the line endings stay.
+ * passes, and the result lists each one in `adjustments`. Tints, hover shades, the first color and
+ * the ramps of a chart, and the roles that a theme colors with its own brand follow the new color.
+ * All other tokens and the line endings stay.
  *
  * The contrast check is the one behind `tokens check`. The function throws when the stylesheet
  * cannot be verified, or when a role of the application fails and has no passing shade.
@@ -478,6 +480,18 @@ export function generateBrandTheme(input: BrandThemeInput): BrandThemeResult {
       Object.assign(layer.oklch, brand.oklch);
       Object.assign(layer.mix, brand.mix);
       adjustments.push(...brand.adjustments);
+      const branded = current();
+      const after = colorReader(branded, scheme);
+      const charts = deriveChartColors({
+        scheme,
+        declarations: branded,
+        before: themeColor,
+        after,
+        grounds: registeredGrounds(FIRST_SERIES, { scheme, presets, after }),
+      });
+      Object.assign(layer.base, charts.base);
+      Object.assign(layer.oklch, charts.oklch);
+      Object.assign(layer.mix, charts.mix);
       solved[scheme] = { primary: hexOf(brand.primary), foreground: hexOf(brand.foreground) };
     }
     if (errors || color) {

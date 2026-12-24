@@ -29,7 +29,7 @@
   }
   tbody th[data-peak] {
     color: inherit;
-    font-weight: 600;
+    font-weight: var(--plot-strong);
   }
   thead th {
     color: var(--plot-label);
@@ -53,7 +53,7 @@
     white-space: nowrap;
   }
   [data-part='sum'] {
-    font-weight: 600;
+    font-weight: var(--plot-strong);
   }
 }
 .ns-plot [data-part='scroll']:has(> [data-part='matrix']) {

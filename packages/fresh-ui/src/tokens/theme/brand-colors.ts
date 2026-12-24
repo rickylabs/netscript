@@ -9,7 +9,13 @@ import {
   sourceOver,
   toSrgb,
 } from './color-math.ts';
-import { closestShade, leastContrast, oklchOf, readableOn } from './contrast-shades.ts';
+import {
+  closestShade,
+  GRAY_CHROMA,
+  leastContrast,
+  oklchOf,
+  readableOn,
+} from './contrast-shades.ts';
 import type { BrandColorAdjustment, CssTokenScheme } from './theme-contract.ts';
 
 /** Strength of the brand tints over the page, as designed for each scheme. */
@@ -18,8 +24,6 @@ const TINTS = {
   dark: { subtle: 0.14, border: 0.28, container: 0.16, accentSubtle: 0.12, accentBorder: 0.24 },
 } as const;
 
-/** Below this chroma a color reads as gray: it has no hue that another color could share. */
-const GRAY_CHROMA = 0.03;
 /** A chromatic brand color on a dark page becomes lighter only below this contrast. */
 const DARK_BRAND_CONTRAST = 2.2;
 /** Largest hue difference, in degrees, at which a theme role counts as a tint of its brand. */
