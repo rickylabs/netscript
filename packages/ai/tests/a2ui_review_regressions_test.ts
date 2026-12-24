@@ -360,7 +360,7 @@ Deno.test('Review regressions (round 2): wire caller modes, requiredArgs, non-ob
         args: {},
       },
     }).rendererFunctionResponse.error?.code,
-    'EXECUTION_ERROR',
+    'INVALID_FUNCTION_CALL',
   );
 
   // 2. Basic Catalog requiredArgs enforced (formatCurrency requires currency)

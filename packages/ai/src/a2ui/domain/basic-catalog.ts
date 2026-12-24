@@ -20,7 +20,6 @@ const WEIGHT = Object.freeze({ type: 'number', allowBinding: false });
 const CHILD = Object.freeze({ type: 'string', kind: 'child', allowBinding: false });
 const CHILD_LIST = Object.freeze({ kind: 'childList', allowBinding: false });
 const ACTION = Object.freeze({ type: 'object', kind: 'action', allowBinding: false });
-const CHECKS = Object.freeze({ type: 'array', kind: 'checks', allowBinding: false });
 const JUSTIFY = Object.freeze({
   type: 'string',
   enum: ['start', 'center', 'end', 'spaceBetween', 'spaceAround', 'spaceEvenly', 'stretch'],
@@ -134,7 +133,6 @@ export const BASIC_CATALOG_COMPONENTS: Readonly<Record<string, A2uiComponentSche
         child: CHILD,
         action: ACTION,
         variant: enumProp(['default', 'primary', 'borderless']),
-        checks: CHECKS,
         weight: WEIGHT,
       },
     },
@@ -147,7 +145,6 @@ export const BASIC_CATALOG_COMPONENTS: Readonly<Record<string, A2uiComponentSche
         value: DYN_STR,
         placeholder: DYN_STR,
         variant: enumProp(['shortText', 'longText', 'number', 'obscured']),
-        checks: CHECKS,
         weight: WEIGHT,
       },
     },
@@ -155,7 +152,7 @@ export const BASIC_CATALOG_COMPONENTS: Readonly<Record<string, A2uiComponentSche
       name: 'CheckBox',
       requiredProps: ['label', 'value'],
       checkable: true,
-      properties: { label: DYN_STR, value: DYN_BOOL, checks: CHECKS, weight: WEIGHT },
+      properties: { label: DYN_STR, value: DYN_BOOL, weight: WEIGHT },
     },
     ChoicePicker: {
       name: 'ChoicePicker',
@@ -176,7 +173,6 @@ export const BASIC_CATALOG_COMPONENTS: Readonly<Record<string, A2uiComponentSche
         variant: enumProp(['multipleSelection', 'mutuallyExclusive']),
         displayStyle: enumProp(['checkbox', 'chips']),
         filterable: { type: 'boolean', allowBinding: false },
-        checks: CHECKS,
         weight: WEIGHT,
       },
     },
@@ -190,7 +186,6 @@ export const BASIC_CATALOG_COMPONENTS: Readonly<Record<string, A2uiComponentSche
         min: { type: 'number', allowBinding: false },
         label: DYN_STR,
         steps: { type: 'integer', allowBinding: false },
-        checks: CHECKS,
         weight: WEIGHT,
       },
     },
@@ -205,7 +200,6 @@ export const BASIC_CATALOG_COMPONENTS: Readonly<Record<string, A2uiComponentSche
         enableTime: { type: 'boolean', allowBinding: false },
         min: { allowBinding: false },
         max: { allowBinding: false },
-        checks: CHECKS,
         weight: WEIGHT,
       },
     },
@@ -229,18 +223,26 @@ const fn = (
 /** All 14 official A2UI Basic Catalog v1.0 function schemas. */
 export const BASIC_CATALOG_FUNCTIONS: Readonly<Record<string, A2uiFunctionSchema>> = Object.freeze({
   required: fn('required', 'validationResult', ['value']),
-  regex: fn('regex', 'validationResult', ['value', 'pattern']),
-  length: fn('length', 'validationResult', ['value'], ['value', 'min', 'max']),
-  numeric: fn('numeric', 'validationResult', ['value'], ['value', 'min', 'max']),
+  regex: fn('regex', 'validationResult', ['value', 'pattern'], undefined, {
+    argTypes: { pattern: 'string' },
+  }),
+  length: fn('length', 'validationResult', ['value'], ['value', 'min', 'max'], {
+    argTypes: { min: 'number', max: 'number' },
+  }),
+  numeric: fn('numeric', 'validationResult', ['value'], ['value', 'min', 'max'], {
+    argTypes: { min: 'number', max: 'number' },
+  }),
   email: fn('email', 'validationResult', ['value']),
   formatString: fn('formatString', 'string', ['value']),
-  formatNumber: fn('formatNumber', 'string', ['value'], ['value', 'decimals', 'grouping']),
+  formatNumber: fn('formatNumber', 'string', ['value'], ['value', 'decimals', 'grouping'], {
+    argTypes: { decimals: 'number', grouping: 'boolean' },
+  }),
   formatCurrency: fn('formatCurrency', 'string', ['value', 'currency'], [
     'value',
     'currency',
     'decimals',
     'grouping',
-  ]),
+  ], { argTypes: { currency: 'string', decimals: 'number', grouping: 'boolean' } }),
   formatDate: fn('formatDate', 'string', ['value', 'format']),
   pluralize: fn('pluralize', 'string', ['value', 'other'], [
     'value',

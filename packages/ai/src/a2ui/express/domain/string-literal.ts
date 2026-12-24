@@ -34,7 +34,12 @@ export function advanceCursor(cursor: LexerCursor, count = 1): void {
   }
 }
 
-/** Read a standard (`"..."`) or triple-quoted (`"""..."""`) escaped Express string. */
+/**
+ * Read a standard (`"..."`) or triple-quoted (`"""..."""`) escaped Express string.
+ *
+ * Models put the quotes of a long text on lines of their own, so unescaped line breaks at the edges
+ * of a standard string are layout. An escaped `\n` and every triple-quoted line break stay.
+ */
 export function readEscapedExpressString(
   cursor: LexerCursor,
   triple: boolean,
@@ -45,6 +50,10 @@ export function readEscapedExpressString(
   const len = source.length;
   advanceCursor(cursor, triple ? 3 : 1);
   let out = '';
+  /** Length of `out` up to the last character that is no unescaped line break. */
+  let kept = 0;
+  const isLineBreak = (ch: string | undefined): boolean => ch === '\n' || ch === '\r';
+  if (!triple) { while (isLineBreak(source[cursor.pos])) advanceCursor(cursor, 1); }
 
   while (cursor.pos < len) {
     if (triple && source.startsWith('"""', cursor.pos)) {
@@ -54,7 +63,7 @@ export function readEscapedExpressString(
     const ch = source[cursor.pos]!;
     if (!triple && ch === '"') {
       advanceCursor(cursor, 1);
-      return out;
+      return out.slice(0, kept);
     }
     if (ch === '\\') {
       if (cursor.pos + 1 >= len) {
@@ -108,9 +117,11 @@ export function readEscapedExpressString(
           out += '\\' + esc;
           break;
       }
+      kept = out.length;
       continue;
     }
     out += ch;
+    if (!isLineBreak(ch)) kept = out.length;
     advanceCursor(cursor, 1);
   }
 

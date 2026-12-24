@@ -3,7 +3,7 @@
  *
  * Enforces double-quoted strings only (`"..."`, `"""..."""`, `r"..."`, `r"""..."""`),
  * `$` paths, `?check` rules, UAX 31 identifiers, `@system` identifiers, numeric literals
- * (including leading `+`, `1.`, and `.5`), and skips `#`, `//`, `/*...*\/`, `;`, and whitespace.
+ * (including leading `+`, `1.`, and `.5`), and skips `#`, `//`, `--`, `/*...*\/`, `;`, and whitespace.
  *
  * @module
  */
@@ -99,7 +99,9 @@ export function tokenizeExpress(source: string): readonly ExpressToken[] {
       advanceCursor(cursor, 1);
       continue;
     }
-    if (ch === '#' || (ch === '/' && source[cursor.pos + 1] === '/')) {
+    if (
+      ch === '#' || source.startsWith('//', cursor.pos) || source.startsWith('--', cursor.pos)
+    ) {
       while (cursor.pos < len && source[cursor.pos] !== '\n' && source[cursor.pos] !== '\r') {
         advanceCursor(cursor, 1);
       }

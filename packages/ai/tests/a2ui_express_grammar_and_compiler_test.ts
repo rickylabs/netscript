@@ -1,4 +1,4 @@
-import { assertEquals, assertMatch, assertThrows } from '@std/assert';
+import { assertEquals, assertMatch, assertObjectMatch, assertThrows } from '@std/assert';
 import {
   A2UI_BASIC_CATALOG_ID,
   type A2uiCatalogDefinition,
@@ -117,12 +117,11 @@ Deno.test('compileExpress lowers Basic Catalog UI, inline nesting, checks, Event
     assertEquals(byId.get('root')?.component, 'Column');
     assertEquals(byId.get('root_children_0')?.component, 'Text');
     assertEquals(byId.get('root_children_1')?.component, 'TextField');
-    const checks = byId.get('root_children_1')?.checks as Array<Record<string, unknown>>;
+    const checks = byId.get('root_children_1')?.['@checks'] ?? [];
     assertEquals(checks.length, 2);
-    assertEquals(
-      ((checks[0]!.condition as Record<string, unknown>).args as Record<string, unknown>).value,
-      { '@path': '/form/email' },
-    );
+    assertObjectMatch(checks[0]!, {
+      condition: { '@call': 'required', args: { value: { '@path': '/form/email' } } },
+    });
     assertEquals(checks[1]!.message, 'Invalid email');
 
     // Event without context omits `context` key
@@ -197,7 +196,7 @@ Deno.test('compileExpress handles standalone updateComponents, updateDataModel (
     $/empty = ""
     $/items = []
     $/gone = null
-    openUrl("https://acme.example/docs")
+    formatNumber(12.5)
     deleteSurface("s2")
   `);
   assertEquals('updateComponents' in updateMsgs[0]!, true);
@@ -210,11 +209,18 @@ Deno.test('compileExpress handles standalone updateComponents, updateDataModel (
   const fnCallMsg = updateMsgs.find((m) => 'callRendererFunction' in m);
   assertEquals(fnCallMsg !== undefined, true);
   if (fnCallMsg && 'callRendererFunction' in fnCallMsg) {
-    assertEquals(fnCallMsg.callRendererFunction.callFunction['@call'], 'openUrl');
+    assertEquals(fnCallMsg.callRendererFunction.callFunction['@call'], 'formatNumber');
     assertEquals(fnCallMsg.callRendererFunction.callFunction.catalogId, A2UI_BASIC_CATALOG_ID);
   }
   const delMsg = updateMsgs.find((m) => 'deleteSurface' in m);
   assertEquals(delMsg !== undefined, true);
+
+  // A function that only the renderer may call cannot be called by the agent
+  const callerErr = assertThrows(
+    () => compileExpress('openUrl("https://acme.example/docs")'),
+    ExpressValidationError,
+  );
+  assertEquals(callerErr.code, 'A2UI_CALLER_NOT_ALLOWED');
 });
 
 Deno.test('decompileToExpress round-trips falsy values, non-identifier keys, escaped events, and rejects unknown components', () => {
@@ -369,7 +375,7 @@ Deno.test('Express decompiler preserves replace semantics, empty objects, slash 
     { version: '1.0', updateDataModel: { surfaceId: 's1', path: '/gone', value: undefined } },
   ];
   const expr = decompileToExpress(replaceMsgs);
-  assertMatch(expr, /\$\/user = \{ name: "Ada" \}/);
+  assertMatch(expr, /\$\/user = \{name: "Ada"\}/);
   assertMatch(expr, /\$\/form = \{\}/);
   assertMatch(expr, /\$\/gone = null/);
 
@@ -457,7 +463,7 @@ Deno.test('Express decompiler preserves replace semantics, empty objects, slash 
   }];
   const multiExpr = decompileToExpress(multiMsgs, [BASIC_CATALOG_DEFINITION, extraCatalog]);
   assertMatch(multiExpr, /catalogId="urn:example:extra-fns:v1"/);
-  assertMatch(multiExpr, /value=\$\/other/);
+  assertMatch(multiExpr, /\?required\(\$\/other, "Other required"\)/);
   const multiRe = compileExpress(multiExpr, [BASIC_CATALOG_DEFINITION, extraCatalog]);
   if ('createSurface' in multiRe[0]!) {
     const tf = multiRe[0]!.createSurface.components?.[0];
@@ -465,10 +471,8 @@ Deno.test('Express decompiler preserves replace semantics, empty objects, slash 
       (tf?.label as Record<string, unknown>)?.catalogId,
       'urn:example:extra-fns:v1',
     );
-    const chk = (tf?.checks as Array<Record<string, unknown>>)?.[0];
-    assertEquals(
-      ((chk?.condition as Record<string, unknown>)?.args as Record<string, unknown>)?.value,
-      { '@path': '/other' },
-    );
+    assertObjectMatch(tf?.['@checks']?.[0] ?? {}, {
+      condition: { '@call': 'required', args: { value: { '@path': '/other' } } },
+    });
   }
 });

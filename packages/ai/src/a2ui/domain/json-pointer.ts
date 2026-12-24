@@ -179,6 +179,11 @@ export function assertSafeDataModelValue(
   }
 }
 
+/** Creates the container for a missing parent. The segment `0` starts a list, any other key a map. */
+function emptyContainer(nextSegment: string | undefined): unknown {
+  return nextSegment === '0' ? [] : {};
+}
+
 function setOrDeleteRecursive(
   node: unknown,
   segments: readonly string[],
@@ -218,12 +223,17 @@ function setOrDeleteRecursive(
       }
       return copy;
     }
-    if (idx >= copy.length) {
+    if (idx > copy.length || (idx === copy.length && value === null)) {
       throw new Error(
         `Intermediate array index ${idx} out of bounds (length ${copy.length}).`,
       );
     }
-    copy[idx] = setOrDeleteRecursive(copy[idx], segments, depth + 1, value);
+    copy[idx] = setOrDeleteRecursive(
+      copy[idx] ?? emptyContainer(segments[depth + 1]),
+      segments,
+      depth + 1,
+      value,
+    );
     return copy;
   }
 
@@ -242,7 +252,9 @@ function setOrDeleteRecursive(
   if (value === null && !Object.hasOwn(baseObj, segment)) {
     return baseObj;
   }
-  const existingChild = Object.hasOwn(baseObj, segment) ? baseObj[segment] : {};
+  const existingChild = Object.hasOwn(baseObj, segment)
+    ? baseObj[segment]
+    : emptyContainer(segments[depth + 1]);
   baseObj[segment] = setOrDeleteRecursive(existingChild, segments, depth + 1, value);
   return baseObj;
 }

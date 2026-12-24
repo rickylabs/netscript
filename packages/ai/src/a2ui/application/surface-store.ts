@@ -34,9 +34,11 @@ import {
   type A2uiComponentNode,
   type A2uiFunctionResponse,
 } from '../domain/types.ts';
+import { checkSafeData } from './catalog-check.ts';
 import {
   type A2uiCatalogFunctionHandler,
   evaluateSurfaceDynamicValue,
+  makeFunctionCallError,
   makeStructuredError,
   makeSurfaceError,
 } from './dynamic-eval.ts';
@@ -226,6 +228,15 @@ export function createA2uiSurfaceStore(options: A2uiSurfaceStoreOptions = {}): A
           ],
         };
       }
+      const unsafe = checkSafeData(metadata ?? {}, 'Surface metadata', !enforceSecretGuard);
+      if (unsafe) {
+        return {
+          ok: false,
+          errors: [
+            makeStructuredError('VALIDATION_FAILED', surfaceId, '/metadata', unsafe.message),
+          ],
+        };
+      }
       let initialData: Readonly<Record<string, unknown>> = {};
       if (dataModel !== undefined) {
         try {
@@ -352,13 +363,26 @@ export function createA2uiSurfaceStore(options: A2uiSurfaceStoreOptions = {}): A
     }
 
     if ('callRendererFunction' in msg) {
-      const callErr = validateAgentRendererFunctionCall(catalogs, msg.callRendererFunction);
+      const callErr = validateAgentRendererFunctionCall(
+        catalogs,
+        msg.callRendererFunction,
+        enforceSecretGuard,
+      );
       if (callErr) return { ok: false, errors: [callErr] };
       options.onCallRendererFunction?.(msg.callRendererFunction);
       return { ok: true, errors: [] };
     }
 
-    options.onAgentFunctionResponse?.(msg.agentFunctionResponse);
+    const { agentFunctionResponse } = msg;
+    const unsafe = checkSafeData(agentFunctionResponse, 'Function response', !enforceSecretGuard);
+    if (unsafe) {
+      const { functionCallId } = agentFunctionResponse;
+      return {
+        ok: false,
+        errors: [makeFunctionCallError('VALIDATION_FAILED', functionCallId, unsafe.message)],
+      };
+    }
+    options.onAgentFunctionResponse?.(agentFunctionResponse);
     return { ok: true, errors: [] };
   };
 
@@ -407,7 +431,7 @@ export function createA2uiSurfaceStore(options: A2uiSurfaceStoreOptions = {}): A
       );
     },
     executeRendererFunctionCall(call): RendererFunctionResponseMessage {
-      const callErr = validateAgentRendererFunctionCall(catalogs, call);
+      const callErr = validateAgentRendererFunctionCall(catalogs, call, enforceSecretGuard);
       if (callErr) {
         return {
           version: A2UI_PROTOCOL_VERSION,
@@ -423,7 +447,8 @@ export function createA2uiSurfaceStore(options: A2uiSurfaceStoreOptions = {}): A
           evalDeps,
           {
             surfaceId: call.surfaceId ?? '',
-            catalogId: surface?.catalogId,
+            // A call inside another belongs to the catalog of the outer one.
+            catalogId: call.callFunction.catalogId,
             dataModel: surface?.dataModel ?? {},
           },
           call.callFunction,

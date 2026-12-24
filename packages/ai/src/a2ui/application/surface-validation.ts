@@ -14,6 +14,8 @@ import {
   type A2uiComponentSchema,
   isA2uiCallerAllowed,
 } from '../domain/types.ts';
+import { checkRendererCall } from './catalog-check.ts';
+import { createCatalogLookup } from './catalog-values.ts';
 import {
   extractDirectChildIds,
   makeFunctionCallError,
@@ -160,7 +162,7 @@ export function validateAndMergeSurfaceComponents(
               'VALIDATION_FAILED',
               surface.surfaceId,
               `/components/${i}/${propName}`,
-              `Invalid value "${String(propVal)}" for ${node.component}.${propName}.`,
+              `The value of ${node.component}.${propName} is not one of the declared values.`,
             ),
           );
           nodeValid = false;
@@ -253,10 +255,14 @@ export function validateAndMergeSurfaceComponents(
   return { nextComponents: nextMap, errors };
 }
 
-/** Validate an agent-initiated `callRendererFunction` against catalog, own-property fn, and `allowedCallers:'agent'`. */
+/**
+ * Validate an agent-initiated `callRendererFunction`: catalog, own-property function,
+ * `allowedCallers`, user activation, and every argument and nested call.
+ */
 export function validateAgentRendererFunctionCall(
   catalogs: ReadonlyMap<string, A2uiCatalogDefinition>,
   call: CallRendererFunctionMessage['callRendererFunction'],
+  enforceSecretGuard = true,
 ): ErrorMessage | undefined {
   const fnName = call.callFunction['@call'];
   const catalogId = call.callFunction.catalogId;
@@ -268,7 +274,6 @@ export function validateAgentRendererFunctionCall(
       `Unregistered catalog "${catalogId}" in callRendererFunction.`,
     );
   }
-  if (fnName.startsWith('@')) return undefined;
   const fnSchema = catalog.functions && Object.hasOwn(catalog.functions, fnName)
     ? catalog.functions[fnName]
     : undefined;
@@ -288,5 +293,11 @@ export function validateAgentRendererFunctionCall(
       }").`,
     );
   }
-  return undefined;
+  const found = checkRendererCall(
+    call,
+    createCatalogLookup([...catalogs.values()]),
+    !enforceSecretGuard,
+  );
+  return found &&
+    makeFunctionCallError('INVALID_FUNCTION_CALL', call.functionCallId, found.message);
 }

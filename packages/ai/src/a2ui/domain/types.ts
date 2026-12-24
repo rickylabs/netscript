@@ -253,6 +253,11 @@ export interface A2uiFunctionSchema {
   readonly requiredArgs?: readonly string[];
   /** Positional argument order used by Express syntax (`fn(a, b)`). */
   readonly argOrder?: readonly string[];
+  /**
+   * JSON types of arguments, by name (`'string'`, `'number'`, `'integer'`, `'boolean'`, `'array'`,
+   * `'object'`). An argument without an entry takes any value.
+   */
+  readonly argTypes?: Readonly<Record<string, string>>;
   /** Who is permitted to call this function (defaults to `'rendererOnly'` per v1.0 schema). */
   readonly allowedCallers?: A2uiFunctionAllowedCaller;
   /** Whether executing this function requires transient user activation (e.g. `openUrl`). */
