@@ -110,7 +110,7 @@ test('the dashboard fits the viewport and exposes the measured values', async ({
       });
     }
   }
-  await expect(page.locator('figure[data-status=ready]')).toHaveCount(15);
+  await expect(page.locator('figure[data-status=ready]')).toHaveCount(14);
   await expect(page.locator('.matrix tbody tr')).toHaveCount(11);
   await expect(page.locator('.hero big').first()).toHaveText('4,616');
   await expect(page.locator('.axes strong')).toHaveText([
@@ -149,7 +149,7 @@ test('one selection drives charts, browser history, filters and share links', as
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('benchmarks/?vs=rails&mode=batteries&cpu=2&group=all');
   const duel = page.locator('.duel');
-  await expect(duel.locator('strong').first()).toHaveText('NetScript-next vs. Rails');
+  await expect(duel.locator('strong').first()).toHaveText('NetScript vs. Rails');
   await page.locator('.hero li').filter({ hasText: 'Gin + GORM' }).click();
   await expect(page).toHaveURL(/vs=go-gin-gorm/);
   await expect(duel.locator('select')).toHaveValue('go-gin-gorm');
@@ -158,9 +158,6 @@ test('one selection drives charts, browser history, filters and share links', as
   await expect(duel.locator('.pair').first()).toContainText('%');
   await duel.locator('select').selectOption('nestjs');
   await expect(page.locator('[data-chart=radar] [data-part=legend]')).toContainText('NestJS');
-  await page.getByRole('region', { name: 'Cache requests' }).getByRole('button', { name: 'NestJS' })
-    .click();
-  await expect(page.getByText('No cache counts for this stack')).toBeVisible();
   await page.locator('[data-chart=scatter] [data-part=point]').first().click({ force: true });
   await expect(page).toHaveURL(/vs=go-gin-gorm/);
   await page.locator('[data-form=ring] li').nth(1).click();
@@ -168,7 +165,7 @@ test('one selection drives charts, browser history, filters and share links', as
   await page.getByRole('button', { name: '50 req/s' }).click();
   await page.getByRole('button', { name: 'Create', exact: true }).click();
   const percentile = page.getByRole('group', { name: 'Percentile' });
-  const list = page.locator('.heat tbody tr').filter({ hasText: 'NetScript-next' }).locator('td')
+  const list = page.locator('.heat tbody tr').filter({ hasText: 'NetScript' }).locator('td')
     .first();
   await expect(percentile.getByRole('button', { name: 'p99' })).toHaveAttribute(
     'aria-pressed',
@@ -208,7 +205,7 @@ for (const javaScriptEnabled of [false, true]) {
       await page.goto('benchmarks/');
       if (javaScriptEnabled) await expect(page.locator('.dashboard[data-ready]')).toBeVisible();
       const tables = page.locator('.panel > details');
-      await expect(tables).toHaveCount(24);
+      await expect(tables).toHaveCount(21);
       for (const details of await tables.all()) {
         const summary = details.locator('summary');
         await summary.press('Enter');

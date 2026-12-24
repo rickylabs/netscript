@@ -10,13 +10,11 @@ import {
   type Receipts,
   runtimeAxes,
   runtimeUnits,
-  stable,
   type Table,
   units,
 } from '../content/benchmark-model.ts';
 import { Ranking } from '@netscript/charts/ranking';
 import { Radar } from '@netscript/charts/radar';
-import { Goal } from '@netscript/charts/goal';
 export function Switch(
   { options, current, change, label }: {
     options: string[];
@@ -129,9 +127,8 @@ export function Picker({ m, select }: { m: Model; select: Select }): VNode {
     />
   );
 }
-export function focus(vs: string): (s: { id: string }) => 1 | 2 | 3 | undefined {
-  return ({ id }: { id: string }) =>
-    id === next ? 1 as const : id === stable ? 2 as const : id === vs ? 3 as const : undefined;
+export function focus(vs: string): (s: { id: string }) => 1 | 3 | undefined {
+  return ({ id }: { id: string }) => id === next ? 1 as const : id === vs ? 3 as const : undefined;
 }
 export function Duel({ m, select }: { m: Model; select: Select }): VNode {
   const [change, set] = useState(0), { metrics, rank, vs, cells, label, values, ids } = m;
@@ -145,7 +142,7 @@ export function Duel({ m, select }: { m: Model; select: Select }): VNode {
   return (
     <div class='grid seven'>
       <Panel
-        title={'NetScript-next vs. ' + rival}
+        title={'NetScript vs. ' + rival}
         kind='duel'
         note={m.context}
         tools={
@@ -160,7 +157,7 @@ export function Duel({ m, select }: { m: Model; select: Select }): VNode {
           </>
         }
         table={[
-          ['Measure', 'NetScript-next', rival, 'Change'],
+          ['Measure', 'NetScript', rival, 'Change'],
           ...rows.map((
             { i, x, y, delta },
           ) => [measures[i], fmt(x) + units[i], fmt(y) + units[i], fmt(delta, 1) + '%']),
@@ -168,7 +165,7 @@ export function Duel({ m, select }: { m: Model; select: Select }): VNode {
       >
         <p>
           <big>{rows.filter((r) => r.win).length} of {rows.length}</big>{' '}
-          measures in favor of ns-next
+          measures in favor of NetScript
         </p>
         {rows.map(({ i, x, y, delta, win }) => (
           <div key={i} class='pair' data-change={!!change} data-win={win}>
@@ -215,7 +212,7 @@ export function Duel({ m, select }: { m: Model; select: Select }): VNode {
               'Image',
             ][i]
           )}
-          series={[next, vs, stable].map((id) => ({
+          series={m.picks.map((id) => ({
             name: label(id),
             tone: focus(vs)({ id }),
             values: metrics.map(({ i }) => 1 - (rank(id, i) - 1) / ids.length),
@@ -278,7 +275,7 @@ export function Scaling({ m, select, cpu }: { m: Model; select: Select; cpu: num
       <Panel title='Gain from 1 to 4 vCPU' note='The dotted line is linear scaling' table={table}>
         <p>
           <big>{fmt(scaled.find((s) => s.id === next)!.gain, 1)}×</big>{' '}
-          the requests per second of 1 vCPU, NetScript-next
+          the requests per second of 1 vCPU, NetScript
         </p>
         <div class='gains'>
           {sorted.map((s) => {
@@ -302,65 +299,6 @@ export function Scaling({ m, select, cpu }: { m: Model; select: Select; cpu: num
               </button>
             );
           })}
-        </div>
-      </Panel>
-    </div>
-  );
-}
-
-export function Web({ data, select, vs }: { data: Receipts; select: Select; vs: string }): VNode {
-  const rows = data.web.map(([id, ...values]) => ({
-    id: ({ 'Rails': 'rails', 'Next.js': 'nextjs' } as Record<string, string>)[id] ?? String(id),
-    name: id === next ? 'ns-next' : String(id),
-    v: values.map(Number),
-  }));
-  return (
-    <div class='grid four'>
-      {['Pages per second', 'JavaScript sent', 'Time to interactive'].map((title, i) => {
-        const sorted = [...rows].sort((a, b) => (i ? 1 : -1) * (a.v[i] - b.v[i]));
-        return (
-          <Panel
-            title={title}
-            note={['1 vCPU, 16 connections', 'One square is 1 KB', 'Cold load'][i]}
-            table={[
-              ['Stack', title + ['', ' (KB)', ' (ms)'][i]],
-              ...sorted.map((s) => [s.name, s.v[i]]),
-            ]}
-          >
-            <div class={'web web' + i}>
-              {sorted.map((s) => (
-                <button
-                  type='button'
-                  data-tone={focus(vs)(s)}
-                  onClick={() => select(s.id)}
-                  style={{ '--size': s.v[i] / Math.max(...rows.map((r) => r.v[i])) * 100 + '%' }}
-                >
-                  <span>{s.name}</span>
-                  {i === 1
-                    ? (
-                      <span class='squares' aria-hidden='true'>
-                        {Array.from({ length: Math.round(s.v[1]) }, (_, j) => <i key={j} />)}
-                      </span>
-                    )
-                    : <i />}
-                  {fmt(s.v[i], i === 1 ? 2 : 0)}
-                  {['', ' KB', ' ms'][i]}
-                </button>
-              ))}
-            </div>
-          </Panel>
-        );
-      })}
-      <Panel title='Lighthouse performance' note='ns-next'>
-        <Goal
-          title='Lighthouse performance'
-          value={data.lighthouse}
-          goal={100}
-          max={100}
-          form='dial'
-        />
-        <div class='dial-label'>
-          <span aria-hidden='true'>0</span>of 100<span aria-hidden='true'>100</span>
         </div>
       </Panel>
     </div>
