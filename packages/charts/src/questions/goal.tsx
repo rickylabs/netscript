@@ -59,7 +59,9 @@ export interface GoalProps extends ChartProps {
    * until the goal is due, with `null` for the ones that are ahead.
    */
   readonly pace?: readonly (Amount | null)[];
-  /** The form of this chart. The theme chooses it otherwise. */
+  /** The form that suits the data. The theme can choose another one. */
+  readonly suggest?: FormOf<'goal'>;
+  /** The form of this chart, whatever the theme chooses. */
   readonly form?: FormOf<'goal'>;
 }
 
@@ -101,7 +103,7 @@ const MARKS = [0, 0.25, 0.5, 0.75, 1];
  */
 export function Goal(props: GoalProps): ChartContent {
   const { title, pace } = props;
-  const wish = useForm('goal', FORMS, props.form);
+  const wish = useForm('goal', FORMS, props.form, props.suggest);
   const form = wish === 'pace' && !pace ? 'arc' : wish;
   const curve = useCurve();
   const texts = useTexts(props);

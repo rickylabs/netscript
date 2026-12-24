@@ -63,6 +63,30 @@ export function Invitations({ days }: { days: Day[] }) {
 }
 ```
 
+`against` takes a measure that goes the other way, such as the members who left. Its values are zero
+or below, and it is drawn like the first measure:
+
+```tsx
+import { OverTime } from '@netscript/charts/over-time';
+
+interface Week {
+  week: Date;
+  joined: number;
+  left: number;
+}
+
+export const Members = ({ weeks }: { weeks: Week[] }) => (
+  <OverTime
+    title='Members'
+    data={weeks}
+    x='week'
+    y='joined'
+    label='Joined'
+    against={{ y: 'left', label: 'Left', tone: 3 }}
+  />
+);
+```
+
 `Spread` shows how values are distributed. `bin` counts them in steps:
 
 ```tsx
@@ -424,17 +448,30 @@ export function Shell({ children }: { children: ComponentChildren }) {
 
 | Setting     | Values, the first one is the default               | Changes                                                     |
 | ----------- | -------------------------------------------------- | ----------------------------------------------------------- |
-| `marks`     | `solid` `soft` `ticks` `squares` `hatch` `outline` | The fill of bars and areas                                  |
+| `marks`     | `solid` `soft` `ticks` `squares` `hatch` `outline` | The fill of bars, areas and bands                           |
 | `axis`      | `left` `right` `inside` `none`                     | The place of the labels of the value axis                   |
 | `grid`      | `lines` `dashed` `dots` `none`                     | The lines behind the marks                                  |
 | `readout`   | `card` `dark` `flag` `note` `cross`                | The box with the value under the pointer                    |
-| `curve`     | `smooth` `straight` `step`                         | How a line connects its points                              |
+| `curve`     | `smooth` `straight` `step`                         | How a line connects its points, and the edge of a band      |
 | `highlight` | `none` `peak`                                      | `peak` keeps only the highest bar strong in the form `bars` |
 | `forms`     | One form for each question, such as `time`         | The form of the charts without `form`                       |
 
 A chart uses the first value that it finds: its own property, the nearest `ChartScope`, the
 provider, the default of the package. A name that the package does not know counts as missing. The
 forms `weeks`, `pills` and `level` always keep the highest bar strong, with any `highlight`.
+
+`suggest` names the form that suits the data of one chart. It applies when the theme has no form for
+the question, so the chart still changes with the theme. `form` keeps one form in every theme.
+
+```tsx
+import { Share } from '@netscript/charts/share';
+
+export const Plans = (props: { plans: { plan: string; seats: number }[] }) => (
+  <Share title='Seats by plan' data={props.plans} name='plan' value='seats' suggest='bubbles' />
+);
+```
+
+`Flow` and `Spans` have one form. They follow the theme with `marks` and `curve`.
 
 ### Islands and deferred parts
 
@@ -488,6 +525,9 @@ Some forms need a property. Without it, the chart draws another form:
 | `Goal`     | `pace`           | `pace`    | `arc`           |
 | `Ranking`  | `range`, `table` | `before`  | `bars`          |
 | `Ranking`  | `bump`, `trends` | `history` | `bars`          |
+
+With `against`, `pair`, `diff` and `limit` become `area`, and `stack`, `weeks` and `level` become
+`bars`.
 
 ## Charts from marks
 
@@ -647,7 +687,7 @@ The script of a component in the browser, compressed, without Preact, has these 
 | Import                             | Limit   |
 | ---------------------------------- | ------- |
 | `createChart`                      | 15.5 KB |
-| `OverTime`                         | 17 KB   |
+| `OverTime`                         | 17.5 KB |
 | `Spread`                           | 16.5 KB |
 | `Trend`, `Share`, `Goal`, `Funnel` | 4.5 KB  |
 | `Days`, `Compare`, `Rows`          | 4.5 KB  |

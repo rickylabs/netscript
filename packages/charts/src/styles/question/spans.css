@@ -111,3 +111,55 @@
     }
   }
 }
+
+/* The tail of a drop takes the pattern of the theme. Its end stays solid, because it is the value. */
+@scope ([data-chart-marks='soft']) to (:scope [data-chart-marks]) {
+  :scope .ns-plot[data-chart='spans'] [data-part='lane'] > svg {
+    mask: linear-gradient(90deg, transparent, #000);
+
+    > path {
+      fill: color-mix(in oklab, var(--tone) 40%, transparent);
+    }
+  }
+}
+@scope ([data-chart-marks='outline']) to (:scope [data-chart-marks]) {
+  :scope .ns-plot[data-chart='spans'] [data-part='lane'] > svg > path {
+    fill: color-mix(in oklab, var(--tone) 8%, transparent);
+    stroke: var(--tone);
+    stroke-width: 1.25px;
+    vector-effect: non-scaling-stroke;
+  }
+  :scope .ns-plot[data-chart='spans'] [data-part='lane'] > [data-part='body'] {
+    box-sizing: border-box;
+    border: 1.5px solid var(--tone);
+    background: color-mix(in oklab, var(--tone) 16%, var(--plot-surface));
+  }
+}
+@scope (:is([data-chart-marks='ticks'], [data-chart-marks='squares'], [data-chart-marks='hatch']))
+  to (:scope [data-chart-marks]) {
+  :scope .ns-plot[data-chart='spans'] [data-part='lane'] > svg {
+    mask: var(--mask);
+    mask-composite: intersect;
+
+    > path {
+      fill: color-mix(in oklab, var(--tone) 80%, transparent);
+    }
+  }
+}
+@scope ([data-chart-marks='ticks']) to (:scope [data-chart-marks]) {
+  :scope .ns-plot[data-chart='spans'] {
+    --mask: repeating-linear-gradient(90deg, #000 0 1px, transparent 1px 4px);
+  }
+}
+@scope ([data-chart-marks='squares']) to (:scope [data-chart-marks]) {
+  :scope .ns-plot[data-chart='spans'] {
+    --mask:
+      repeating-linear-gradient(0deg, #000 0 4px, transparent 4px 6px),
+      repeating-linear-gradient(90deg, #000 0 4px, transparent 4px 6px);
+  }
+}
+@scope ([data-chart-marks='hatch']) to (:scope [data-chart-marks]) {
+  :scope .ns-plot[data-chart='spans'] {
+    --mask: repeating-linear-gradient(135deg, #000 0 1.25px, transparent 1.25px 4px);
+  }
+}

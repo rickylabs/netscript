@@ -30,7 +30,7 @@ import { amountsOf } from '../figure/amount.tsx';
 import { ChartFigure } from '../figure/chart-figure.tsx';
 import { longestOf } from '../model/figure-rows.ts';
 import { type FlowBand, flowPlaces } from '../model/links.ts';
-import { useMessages } from '../runtime/settings.ts';
+import { useCurve, useMessages } from '../runtime/settings.ts';
 import { variables } from '../runtime/style.ts';
 import { useProblems } from '../runtime/use-problems.ts';
 import { useTexts } from '../runtime/use-texts.ts';
@@ -81,10 +81,12 @@ const LONGEST = 9;
 /** A drawing with more levels than this can be wider than a phone. */
 const NARROW_LEVELS = 3;
 
-/** The outline of a band in a box of 1,000 by 1,000. */
-function outline({ y0, y1, height }: FlowBand): string {
+/** The outline of a band in a box of 1,000 by 1,000. Without a smooth curve, it has corners. */
+function outline({ y0, y1, height }: FlowBand, smooth: boolean): string {
   const [a, b, c, d] = [y0, y1, y1 + height, y0 + height].map((y) => Math.round(y * 1e4) / 10);
-  return `M0 ${a}C500 ${a} 500 ${b} 1000 ${b}V${c}C500 ${c} 500 ${d} 0 ${d}Z`;
+  return smooth
+    ? `M0 ${a}C500 ${a} 500 ${b} 1000 ${b}V${c}C500 ${c} 500 ${d} 0 ${d}Z`
+    : `M0 ${a}H150L850 ${b}H1000V${c}H850L150 ${d}H0Z`;
 }
 
 /**
@@ -112,6 +114,7 @@ export function Flow(props: FlowProps): ChartContent {
   const texts = useTexts(props);
   const amounts = amountsOf(texts, LONGEST);
   const messages = useMessages(FLOW_ENGLISH, props.messages);
+  const smooth = useCurve() === 'smooth';
   const { nodes, bands, levels, tall, empty, back } = flowPlaces(links);
   useProblems(
     title,
@@ -168,7 +171,7 @@ export function Flow(props: FlowProps): ChartContent {
                       '--w': (band.to.level - band.from.level) / last,
                     })}
                   >
-                    <path d={outline(band)}>
+                    <path d={outline(band, smooth)}>
                       <title>{textOf(links[band.link])}</title>
                     </path>
                   </svg>

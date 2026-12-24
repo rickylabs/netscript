@@ -53,7 +53,9 @@ export interface SpreadProps extends ChartProps {
   readonly data: readonly Bin[];
   /** What is counted. */
   readonly label: string;
-  /** The form of this chart. The theme chooses it otherwise. */
+  /** The form that suits the data. The theme can choose another one. */
+  readonly suggest?: FormOf<'spread'>;
+  /** The form of this chart, whatever the theme chooses. */
   readonly form?: FormOf<'spread'>;
 }
 
@@ -140,8 +142,8 @@ function explanation(
  * @returns A figure with the chart.
  */
 export function Spread(props: SpreadProps): ChartContent {
-  const { data, label, format, figure, note, footer, form: own, ...rest } = props;
-  const wish = useForm('spread', FORMS, own);
+  const { data, label, format, figure, note, footer, form: own, suggest, ...rest } = props;
+  const wish = useForm('spread', FORMS, own, suggest);
   const messages = useMessages(SPREAD_ENGLISH, props.messages);
   const shared = useSharedSettings();
   const closed = data.filter(({ to }) => to !== Infinity);

@@ -2,6 +2,7 @@ import { assert, assertEquals, assertMatch, assertStringIncludes } from '@std/as
 import { CHART_QUESTIONS } from '../../src/domain/questions.ts';
 import { OverTime } from '../../src/questions/over-time.tsx';
 import { bin, Spread } from '../../src/questions/spread.tsx';
+import { ChartProvider } from '../../src/runtime/chart-provider.tsx';
 import { hours } from '../browser/data.ts';
 import { count, handlersOf, html, SENT } from './fixtures.tsx';
 
@@ -55,6 +56,48 @@ Deno.test('an unknown form and a form without its data fall back', () => {
   assertEquals(form({ form: 'level', goal: undefined }), 'bars');
   assertEquals(form({ form: 'limit', goal: undefined }), 'area');
   assertEquals(form({ form: 'diff', before: undefined }), 'area');
+});
+
+Deno.test('a measure in the other direction is drawn like the first one', async (t) => {
+  const data = SENT.data.map((row) => ({ ...row, declined: -row.declined }));
+  const against = { y: 'declined', label: 'Left', tone: 3 } as const;
+  const other: Partial<Record<typeof CHART_QUESTIONS.time[number], string>> = {
+    pair: 'area',
+    diff: 'area',
+    limit: 'area',
+    stack: 'bars',
+    weeks: 'bars',
+    level: 'bars',
+  };
+  for (const form of CHART_QUESTIONS.time) {
+    await t.step(form, () => {
+      const page = html(<OverTime {...SENT} data={data} against={against} form={form} />);
+      assertStringIncludes(page, `data-form="${other[form] ?? form}"`);
+      const series = page.match(/data-part="series"[^>]*/g) ?? [];
+      const [first, second] = ['1', '3'].map((tone) =>
+        series.filter((part) => part.includes(`data-tone="${tone}"`))
+      );
+      assert(first.length > 0, form);
+      assertEquals(second.length, first.length, form);
+      assertStringIncludes(page, 'Left');
+      assert(!/NaN|undefined|Infinity|\[object/.test(page), form);
+    });
+  }
+});
+
+Deno.test('only the first measure has a strong bar', () => {
+  const settings = { highlight: 'peak', forms: { time: 'bars' } } as const;
+  const chart = (
+    <OverTime
+      {...SENT}
+      before={undefined}
+      against={{ y: 'declined', label: 'Left' }}
+    />
+  );
+  const page = html(<ChartProvider settings={settings}>{chart}</ChartProvider>);
+  const quiet = page.split('data-part="series"').slice(1).map((part) => count(part, 'data-dim'));
+  assertEquals(quiet.length, 2);
+  assert(quiet[0] < quiet[1], quiet.join(' and '));
 });
 
 Deno.test('the server sends no event handler, so a chart works outside an island', () => {

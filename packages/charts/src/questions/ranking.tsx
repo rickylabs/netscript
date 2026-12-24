@@ -89,7 +89,9 @@ export interface RankingProps<Row> extends ChartProps {
   readonly replay?: string;
   /** Where the name of a row leads. */
   readonly href?: (row: Row) => string | undefined;
-  /** The form of this chart. The theme chooses it otherwise. */
+  /** The form that suits the data. The theme can choose another one. */
+  readonly suggest?: FormOf<'ranking'>;
+  /** The form of this chart, whatever the theme chooses. */
   readonly form?: FormOf<'ranking'>;
 }
 
@@ -147,7 +149,7 @@ const RINGS = 5;
  */
 export function Ranking<Row>(props: RankingProps<Row>): ChartContent {
   const { title, data, focus, href, replay } = props;
-  const wish = useForm('ranking', FORMS, props.form);
+  const wish = useForm('ranking', FORMS, props.form, props.suggest);
   const need = NEEDS[wish];
   const form = need && !props[need] ? 'bars' : wish;
   const texts = useTexts(props);

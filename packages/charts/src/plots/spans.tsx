@@ -40,7 +40,7 @@ import { negativeText, unreadableText } from '../model/figure-problems.ts';
 import { longestOf, rangeOf, readBy, readFigureRows } from '../model/figure-rows.ts';
 import { roomOf } from '../model/label-places.ts';
 import { spanPlaces } from '../model/spans.ts';
-import { useMessages, useSharedSettings } from '../runtime/settings.ts';
+import { useCurve, useMessages, useSharedSettings } from '../runtime/settings.ts';
 import { variables } from '../runtime/style.ts';
 import { useProblems } from '../runtime/use-problems.ts';
 import { useTexts } from '../runtime/use-texts.ts';
@@ -106,8 +106,8 @@ export interface SpansProps<Row> extends ChartProps {
 
 /** The narrowest scale in pixels. It is in a chart that has just enough room for the names beside it. */
 const NARROW = 190;
-/** A letter is narrower than a digit. */
-const LETTER = 0.85;
+/** A letter is narrower than a digit, except in a font with one width. */
+const LETTER = 0.92;
 /** The longest number beside a row. */
 const LONGEST = 11;
 /** From this many days on, a label names the year. */
@@ -155,6 +155,7 @@ export function Spans<Row>(props: SpansProps<Row>): ChartContent {
   const texts = useTexts(props);
   const amounts = amountsOf(texts, LONGEST);
   const messages = useMessages(SPANS_ENGLISH, props.messages);
+  const smooth = useCurve() === 'smooth';
   const { names, keys, raw, values } = readFigureRows(data, props.name, props.value);
   const details = data.map((row) => detail ? String(readBy(row, detail) ?? '') : '');
   const write = (options: Intl.DateTimeFormatOptions) =>
@@ -231,7 +232,11 @@ export function Spans<Row>(props: SpansProps<Row>): ChartContent {
                       <>
                         {late && today && <i data-part='wait' />}
                         <svg viewBox='0 0 100 100' preserveAspectRatio='none'>
-                          <path d='M0 50C50 50 60 0 100 0V100C60 100 50 50 0 50Z' />
+                          <path
+                            d={smooth
+                              ? 'M0 50C50 50 60 0 100 0V100C60 100 50 50 0 50Z'
+                              : 'M0 50L100 0V100Z'}
+                          />
                         </svg>
                         <i data-part='body' />
                       </>

@@ -99,7 +99,7 @@ endpoint clears the range.
 | Symbol          | Kind      | Description                                                                           |
 | --------------- | --------- | ------------------------------------------------------------------------------------- |
 | `OverTime`      | function  | Draws one measure over time in one of twelve forms                                    |
-| `OverTimeProps` | interface | Rows, columns, the earlier period, the goal, the visible part, live data and the form |
+| `OverTimeProps` | interface | Rows, columns, the earlier period, a measure in the other direction, the goal, the visible part, live data and the form |
 | `Measure`       | interface | A column with its name                                                                |
 
 ```tsx
@@ -128,6 +128,9 @@ export function Invitations({ days }: { days: Day[] }) {
 
 `area` is the default form. `diff` needs `before`, `limit` and `level` need `goal`, `stack` needs
 `parts`, and `weeks` needs `groups`. Without the property, the chart draws `area` or `bars`.
+
+`against` is a measure whose values are zero or below, such as the members who left. It is drawn
+like the first measure, and the forms that have no place for it become `area` or `bars`.
 
 With 150 visible rows or more, a form with bars warns in development, because a line is easier to
 read.
@@ -419,6 +422,9 @@ of them in common need their own `id`.
 | `ChartQuestion`      | type      | The key of a question, such as `time`                                                         |
 | `FormOf`             | type      | The forms of one question                                                                     |
 | `ChartMessages`      | interface | The texts of the package, with their placeholders                                             |
+
+Every question takes `suggest`, the form that suits its data, and `form`. A chart uses the first one
+that it finds: its `form`, the form of the theme, its `suggest`, the first form of the question.
 
 `ChartProvider` stands in the app shell. A deferred part is rendered without the shell, so its
 charts need a `ChartScope` with the same settings.

@@ -58,3 +58,23 @@ Deno.test('every color of a chart reads a role of the theme', () => {
 Deno.test('a rule of the theme wins without a special selector', () => {
   assertEquals(rules.match(/!important/g) ?? [], []);
 });
+
+Deno.test('the ground of a figure stays off a series of bars and under the rules of each shape', () => {
+  const [selector] = rules.match(/\.ns-plot \[data-shape\][^{]*(?=\{--ink:var\(--tone\))/) ?? [];
+  assertEquals(selector, ".ns-plot [data-shape]:where(:not([data-part='series']))");
+});
+
+Deno.test('a pattern stays out of the bands of a narrow flow, where names cover them', () => {
+  const flow = sheets.find(({ name }) => name === 'flow')?.css ?? '';
+  const [before] = flow.split('mask-composite');
+  // The band with the mask is the first rule after the condition.
+  assertEquals(
+    /@container ns-plot \(inline-size\s*>=\s*30rem\)\s*\{[^{]*\[data-part='band'\]\{mask:var\(--mask\);$/
+      .test(before),
+    true,
+  );
+});
+
+Deno.test('a long number gets smaller in a narrow chart instead of being cut', () => {
+  assert(rules.includes('font-size:min(var(--plot-figure),14cqi)'));
+});

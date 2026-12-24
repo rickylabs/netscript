@@ -1,4 +1,11 @@
-import { assert, assertEquals, assertNotMatch, assertStringIncludes } from '@std/assert';
+import {
+  assert,
+  assertEquals,
+  assertMatch,
+  assertNotMatch,
+  assertStringIncludes,
+} from '@std/assert';
+import type { VNode } from 'preact';
 import { CHART_QUESTIONS } from '../../src/domain/questions.ts';
 import type { ChartStatus } from '../../src/domain/root.ts';
 import { Flow } from '../../src/plots/flow.tsx';
@@ -10,7 +17,7 @@ import { Compare } from '../../src/questions/compare.tsx';
 import { Days } from '../../src/questions/days.tsx';
 import { Hours } from '../../src/questions/hours.tsx';
 import { Rows } from '../../src/questions/rows.tsx';
-import { ChartProvider } from '../../src/runtime/chart-provider.tsx';
+import { ChartProvider, ChartScope } from '../../src/runtime/chart-provider.tsx';
 import {
   bills,
   BILLS_READ,
@@ -423,6 +430,19 @@ Deno.test('a circle of links ends, and every link has a text', () => {
   assertEquals(count(page, 'data-part="band"'), 1);
   for (const text of ['a to b: 3', 'b to a: 2', 'b to b: 1', 'b to c: 0']) {
     assertStringIncludes(page, `<li>${text}</li>`);
+  }
+});
+
+Deno.test('a band and the tail of a row follow the curve of the theme', () => {
+  const pathOf = (chart: VNode, curve?: 'smooth' | 'straight' | 'step') =>
+    / d="([^"]+)"/.exec(html(<ChartScope settings={{ curve }}>{chart}</ChartScope>))?.[1] ?? '';
+  for (const chart of [<Flow key='flow' {...FLOW} />, <Spans key='spans' {...SPANS} />]) {
+    assertMatch(pathOf(chart), /C/);
+    assertEquals(pathOf(chart, 'smooth'), pathOf(chart));
+    for (const curve of ['straight', 'step'] as const) {
+      const path = pathOf(chart, curve);
+      assert(path && !path.includes('C'), `${curve}: ${path}`);
+    }
   }
 });
 

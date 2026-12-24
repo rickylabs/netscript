@@ -2,7 +2,8 @@
  * Marks that do not grow in one direction: a part of a ring, cells, dots and a tinted area. The
  * theme chooses how a ring is drawn. `--from` and `--q` are parts of the whole.
  */
-.ns-plot [data-shape] {
+/* `:where` keeps the rule as weak as the ones below. A series of bars has a shape too. */
+.ns-plot [data-shape]:where(:not([data-part='series'])) {
   --ink: var(--tone);
   background: var(--ink);
   transition: opacity var(--quick);

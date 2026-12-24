@@ -8,7 +8,7 @@
     --room: min(calc(var(--letters) * 1.1ch + 1.25rem), 34cqi);
     position: relative;
     block-size: calc(var(--tall) * 1rem);
-    min-inline-size: calc(var(--levels) * 5.5rem);
+    min-inline-size: calc(var(--levels) * 5rem);
     margin-inline-end: var(--room);
   }
   [data-part='band'] {
@@ -68,5 +68,64 @@
     [data-part='flow']:has(path:hover) path:not(:hover) {
       opacity: 0.4;
     }
+  }
+}
+
+/* A band is a wide mark, so the pattern of the theme is lighter in it than in a bar. */
+@scope ([data-chart-marks='soft']) to (:scope [data-chart-marks]) {
+  :scope .ns-plot[data-chart='flow'] [data-part='band'] {
+    mask: linear-gradient(90deg, rgb(0 0 0 / 40%), #000);
+
+    > path {
+      fill: color-mix(in oklab, var(--tone) 34%, transparent);
+    }
+  }
+}
+@scope ([data-chart-marks='outline']) to (:scope [data-chart-marks]) {
+  :scope .ns-plot[data-chart='flow'] [data-part='band'] > path {
+    fill: color-mix(in oklab, var(--tone) 8%, transparent);
+    stroke: var(--tone);
+    stroke-width: 1.25px;
+    vector-effect: non-scaling-stroke;
+  }
+}
+@scope (:is([data-chart-marks='ticks'], [data-chart-marks='squares'], [data-chart-marks='hatch']))
+  to (:scope [data-chart-marks]) {
+  /* On a phone the names cover most of a band, so it stays plain there. */
+  @container ns-plot (inline-size >= 30rem) {
+    :scope .ns-plot[data-chart='flow'] [data-part='band'] {
+      mask: var(--mask);
+      mask-composite: intersect;
+
+      > path {
+        fill: color-mix(in oklab, var(--tone) 70%, transparent);
+      }
+    }
+    /* A name is hard to read on a pattern, so it stands on the color of the card. */
+    :scope .ns-plot[data-chart='flow'] [data-part='node']:not([data-last]) > p {
+      inline-size: fit-content;
+      margin-inline-start: -0.125rem;
+      padding-inline: 0.25rem;
+      border-radius: var(--plot-radius);
+      background: var(--plot-surface);
+      -webkit-text-stroke: 0;
+    }
+  }
+}
+@scope ([data-chart-marks='ticks']) to (:scope [data-chart-marks]) {
+  :scope .ns-plot[data-chart='flow'] {
+    --mask: repeating-linear-gradient(90deg, #000 0 1px, transparent 1px 5px);
+  }
+}
+@scope ([data-chart-marks='squares']) to (:scope [data-chart-marks]) {
+  :scope .ns-plot[data-chart='flow'] {
+    --mask:
+      repeating-linear-gradient(0deg, #000 0 4px, transparent 4px 6px),
+      repeating-linear-gradient(90deg, #000 0 4px, transparent 4px 6px);
+  }
+}
+@scope ([data-chart-marks='hatch']) to (:scope [data-chart-marks]) {
+  :scope .ns-plot[data-chart='flow'] {
+    --mask: repeating-linear-gradient(135deg, #000 0 1.25px, transparent 1.25px 5px);
   }
 }

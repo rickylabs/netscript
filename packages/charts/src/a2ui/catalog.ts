@@ -100,7 +100,7 @@ function chart(
     properties: {
       ...inline ? {} : common,
       ...properties,
-      ...choices ? { form: choice(choices) } : {},
+      ...choices ? { suggest: choice(choices), form: choice(choices) } : {},
     },
   };
 }
@@ -113,6 +113,7 @@ const schemas = [
     y: column,
     label: text,
     before: measure,
+    against: object({ y: column, label: text, tone }, ['y', 'label']),
     goal: target,
     parts: list(measure),
     count: measure,
@@ -130,7 +131,6 @@ const schemas = [
   chart('Trend', 'Show a small chart beside a number.', ['values'], {
     values: list(nullable),
     before: list(nullable),
-    suggest: choice(forms.trend),
     part: number,
     was: number,
     label: text,

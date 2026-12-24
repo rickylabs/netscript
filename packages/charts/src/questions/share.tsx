@@ -72,7 +72,9 @@ export interface ShareProps<Row> extends ChartProps {
    * it, the first part has the first colour of the theme.
    */
   readonly tone?: (row: Row) => Tone | undefined;
-  /** The form of this chart. The theme chooses it otherwise. */
+  /** The form that suits the data. The theme can choose another one. */
+  readonly suggest?: FormOf<'share'>;
+  /** The form of this chart, whatever the theme chooses. */
   readonly form?: FormOf<'share'>;
 }
 
@@ -137,7 +139,7 @@ const toneAt = (row: number) => row < TONES ? row + 1 : 'quiet';
  */
 export function Share<Row>(props: ShareProps<Row>): ChartContent {
   const { title, data, unit, href } = props;
-  const form = useForm('share', FORMS, props.form);
+  const form = useForm('share', FORMS, props.form, props.suggest);
   const texts = useTexts(props);
   const { names, keys, raw, values } = readFigureRows(data, props.name, props.value);
   useProblems(

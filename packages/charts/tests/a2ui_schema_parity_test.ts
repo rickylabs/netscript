@@ -54,7 +54,9 @@ type Local<N> =
   | 'sign'
   | 'link'
   | 'onView'
-  | (N extends 'OverTime' ? 'groups' : N extends 'Flow' | 'Share' | 'Spans' ? 'tone' : never);
+  | (N extends 'OverTime' ? 'groups' | 'name'
+    : N extends 'Flow' | 'Share' | 'Spans' ? 'tone'
+    : never);
 type Contract = {
   [N in keyof Props]: {
     [K in Exclude<keyof Props[N], Local<N>>]-?: Record<never, never> extends Pick<Props[N], K>
@@ -77,9 +79,11 @@ const expected = {
   OverTime: {
     ...common,
     before: false,
+    against: false,
     goal: false,
     parts: false,
     count: false,
+    suggest: false,
     form: false,
     x: true,
     y: true,
@@ -92,20 +96,37 @@ const expected = {
     rest: false,
     timeZone: false,
   },
-  Spread: { ...common, data: true, label: true, form: false },
+  Spread: { ...common, data: true, label: true, suggest: false, form: false },
   Trend: {
     values: true,
     before: false,
-    suggest: false,
     part: false,
     was: false,
     label: false,
     tone: false,
     curve: false,
+    suggest: false,
     form: false,
   },
-  Share: { ...common, data: true, name: true, value: true, unit: false, total: false, form: false },
-  Goal: { ...common, value: true, goal: true, max: false, pace: false, form: false },
+  Share: {
+    ...common,
+    data: true,
+    name: true,
+    value: true,
+    unit: false,
+    total: false,
+    suggest: false,
+    form: false,
+  },
+  Goal: {
+    ...common,
+    value: true,
+    goal: true,
+    max: false,
+    pace: false,
+    suggest: false,
+    form: false,
+  },
   Ranking: {
     ...common,
     data: true,
@@ -116,9 +137,10 @@ const expected = {
     keys: false,
     labels: false,
     replay: false,
+    suggest: false,
     form: false,
   },
-  Funnel: { ...common, data: true, name: true, value: true, form: false },
+  Funnel: { ...common, data: true, name: true, value: true, suggest: false, form: false },
   Hours: {
     ...common,
     data: true,
@@ -128,6 +150,7 @@ const expected = {
     values: false,
     every: false,
     from: false,
+    suggest: false,
     form: false,
   },
   Cohort: {
@@ -139,9 +162,18 @@ const expected = {
     values: false,
     every: false,
     from: false,
+    suggest: false,
     form: false,
   },
-  Days: { ...common, data: true, day: true, value: true, timeZone: false, form: false },
+  Days: {
+    ...common,
+    data: true,
+    day: true,
+    value: true,
+    timeZone: false,
+    suggest: false,
+    form: false,
+  },
   Compare: {
     ...common,
     data: true,
@@ -149,6 +181,7 @@ const expected = {
     value: true,
     before: true,
     labels: false,
+    suggest: false,
     form: false,
   },
   Rows: {
@@ -160,6 +193,7 @@ const expected = {
     max: false,
     ticks: false,
     scale: false,
+    suggest: false,
     form: false,
   },
   Scatter: {
@@ -220,6 +254,7 @@ Deno.test('wire keys, nested shapes, enums, freezing and required flags match al
     );
     const key = (name === 'OverTime' ? 'time' : name.toLowerCase()) as ChartQuestion;
     assertEquals(schema.properties!.form?.enum, CHART_QUESTIONS[key]);
+    assertEquals(schema.properties!.suggest?.enum, CHART_QUESTIONS[key]);
   }
   const propKeys = (schema: Record<string, unknown>) =>
     Object.keys(schema.properties as Record<string, unknown>).sort();
@@ -238,6 +273,7 @@ Deno.test('wire keys, nested shapes, enums, freezing and required flags match al
   assertEquals(components.Trend.properties!.curve.enum, [...CHART_SETTINGS.curve]);
   assertEquals(propKeys(components.OverTime.properties!.goal), ['label', 'value']);
   assertEquals(propKeys(components.OverTime.properties!.before), ['label', 'y']);
+  assertEquals(propKeys(components.OverTime.properties!.against), ['label', 'tone', 'y']);
   assertEquals(
     propKeys(components.OverTime.properties!.parts.items as Record<string, unknown>),
     ['label', 'y'],
