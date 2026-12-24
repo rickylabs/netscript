@@ -21,7 +21,7 @@
     }
   }
   [data-focus] {
-    font-weight: 600;
+    font-weight: var(--plot-strong);
   }
   :is([data-way='up'], [data-way='down']) {
     color: var(--plot-up);

@@ -77,7 +77,7 @@
     b {
       color: var(--plot-ink);
       font-size: var(--plot-title);
-      font-weight: 650;
+      font-weight: var(--plot-strong);
     }
   }
   /* A reader looks at another value, which has a box of its own. */

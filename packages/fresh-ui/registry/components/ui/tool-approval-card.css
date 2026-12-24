@@ -7,6 +7,7 @@
   border-radius: var(--ns-radius-card, var(--ns-radius-lg));
   background: var(--ns-surface-raised, var(--ns-card));
   color: var(--ns-fg);
+  box-shadow: var(--ns-shadow-xs);
   font-family: var(--ns-font-sans);
 }
 .ns-tool-approval-card__header {

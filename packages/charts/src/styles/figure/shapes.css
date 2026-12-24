@@ -1,8 +1,9 @@
 /*
  * Marks that do not grow in one direction: a part of a ring, cells, dots and a tinted area. The
- * theme chooses how a ring is drawn. `--from` and `--q` are parts of the whole.
+ * theme chooses how a ring is drawn. `--from` and `--q` are parts of the whole. A row of bars has a
+ * shape too, but there only its bars have a color.
  */
-.ns-plot [data-shape] {
+.ns-plot [data-shape]:where(:not([data-part='series'])) {
   --ink: var(--tone);
   background: var(--ink);
   transition: opacity var(--quick);

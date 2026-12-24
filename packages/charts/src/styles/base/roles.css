@@ -34,6 +34,8 @@
   --plot-text: var(--ns-chart-text, var(--ns-text-caption, 0.75rem));
   --plot-title: var(--ns-chart-title, var(--ns-text-label, 0.875rem));
   --plot-figure: var(--ns-chart-figure, var(--ns-text-kpi-sm, 1.25rem));
+  /* A font with few weights must not get a false bold, so the theme decides. */
+  --plot-strong: var(--ns-chart-strong, var(--ns-weight-strong, 600));
   --plot-gap: var(--ns-chart-gap, var(--ns-space-3, 0.75rem));
   --plot-height: var(--ns-chart-height, 15rem);
   --plot-radius: var(--ns-chart-bar-radius, var(--ns-radius-sm, 4px));
