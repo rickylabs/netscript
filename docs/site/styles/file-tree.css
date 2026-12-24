@@ -1,0 +1,138 @@
+/* A file tree: one thin line bends into each row. The note stands beside the name, and below it on
+   a phone. Lume and Fresh share this file. */
+.ns-file-tree--root {
+  container: tree / inline-size;
+  margin: 28px 0;
+  color: var(--ink);
+  font: 400 14px/24px var(--mono);
+  font-variant-ligatures: none;
+}
+.ns-prose .ns-file-tree {
+  padding: 0;
+  list-style: none;
+}
+.ns-prose .ns-file-tree .ns-file-tree {
+  --depth: 1;
+  margin: 0;
+}
+.ns-prose .ns-file-tree .ns-file-tree .ns-file-tree {
+  --depth: 2;
+}
+.ns-prose .ns-file-tree .ns-file-tree .ns-file-tree .ns-file-tree {
+  --depth: 3;
+}
+.ns-prose .ns-file-tree .ns-file-tree .ns-file-tree .ns-file-tree .ns-file-tree {
+  --depth: 4;
+}
+.ns-prose .ns-file-tree__item {
+  position: relative;
+  margin: 0;
+}
+.ns-file-tree .ns-file-tree > .ns-file-tree__item {
+  padding-left: 26px;
+}
+.ns-file-tree .ns-file-tree > .ns-file-tree__item::before {
+  content: '';
+  position: absolute;
+  top: -2px;
+  left: 8px;
+  width: 13px;
+  height: 20px;
+  border: solid var(--edge);
+  border-width: 0 0 1.5px 1.5px;
+  border-radius: 0 0 0 9px;
+}
+.ns-file-tree .ns-file-tree > .ns-file-tree__item:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  top: -2px;
+  bottom: 0;
+  left: 8px;
+  border-left: 1.5px solid var(--edge);
+}
+.ns-file-tree__row {
+  display: grid;
+  grid-template-columns: calc(42cqw - var(--depth, 0) * 26px) minmax(0, 1fr) auto;
+  column-gap: 20px;
+  align-items: start;
+  padding: 5px 0;
+}
+.ns-file-tree--root > li > .ns-file-tree__row {
+  padding-top: 0;
+}
+.ns-file-tree__entry {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+}
+.ns-file-tree__icon {
+  flex: none;
+  margin: 3px 0 0 -1px;
+  color: var(--subtle);
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.ns-file-tree__name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  letter-spacing: -.01em;
+}
+.ns-file-tree--root > li > .ns-file-tree__row .ns-file-tree__name {
+  font-size: 15px;
+}
+[data-ownership^=generated] > .ns-file-tree__row .ns-file-tree__name {
+  color: var(--muted);
+}
+:is(.ns-file-tree__comment, .ns-file-tree__ownership) {
+  padding-top: 1px;
+  color: var(--muted);
+  font: 400 14px/22px var(--sans);
+}
+.ns-prose .ns-file-tree__comment code {
+  border: 0;
+  padding: 0;
+  background: none;
+  color: var(--ink);
+  font-size: 13px;
+  letter-spacing: -.02em;
+}
+.ns-file-tree__ownership {
+  grid-column: 3;
+  color: var(--subtle);
+  white-space: nowrap;
+}
+[data-ownership^=owned] > .ns-file-tree__row > .ns-file-tree__ownership {
+  color: var(--ink);
+}
+
+@container tree (max-width: 599px) {
+  .ns-file-tree__row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 20px;
+    padding: 6px 0 8px;
+  }
+  .ns-file-tree__entry {
+    gap: 6px;
+    margin-right: auto;
+  }
+  .ns-file-tree__comment {
+    order: 1;
+    flex-basis: 100%;
+    padding: 0;
+  }
+  .ns-file-tree .ns-file-tree > .ns-file-tree__item {
+    padding-left: 15px;
+  }
+  .ns-file-tree .ns-file-tree > .ns-file-tree__item::before {
+    left: 5px;
+    width: 8px;
+    height: 21px;
+    border-radius: 0 0 0 7px;
+  }
+  .ns-file-tree .ns-file-tree > .ns-file-tree__item:not(:last-child)::after {
+    left: 5px;
+  }
+}

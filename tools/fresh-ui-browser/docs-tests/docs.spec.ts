@@ -5,7 +5,6 @@ import { dirname, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
 import { analyzeStylePolicy, type StyleSource } from '../../docs-site/style-policy.ts';
-import { inlineUtilityDiagram } from '../../docs-site/inline-diagram.ts';
 import { AA_TEXT_CONTRAST, contrastRatio } from '../../docs-site/contrast.ts';
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
@@ -497,8 +496,10 @@ test('diagram twins, accessible names, two-instance IDs and fileTree compatibili
   await expect(source).toHaveAttribute('loading', 'lazy');
   const alt = await source.getAttribute('alt');
   expect(alt).toBeTruthy();
-  await expect(page.getByRole('img', { name: alt!, exact: true }))
-    .toBeVisible();
+  const drawing = page.getByRole('img', { name: alt!, exact: true });
+  // A phone gets the same content as a list.
+  const list = page.locator('.ns-diagram__list').first();
+  await expect(drawing.or(list).filter({ visible: true })).toHaveCount(1);
   const twin = await readFile(resolve(SITE, 'index.md'), 'utf8');
   expect(twin).toContain(
     `![${alt}](https://rickylabs.github.io/netscript/assets/diagrams/contract-flow.svg)`,
@@ -510,28 +511,26 @@ test('diagram twins, accessible names, two-instance IDs and fileTree compatibili
   expect(twin).toContain(
     '[Read the quickstart →](https://rickylabs.github.io/netscript/quickstart/)',
   );
-  const svg = await readFile(
-    resolve(REPO, 'docs/site/assets/diagrams/contract-flow.svg'),
-    'utf8',
-  );
-  await page.evaluate(
-    (html) => {
-      const fixture = document.createElement('section');
-      fixture.id = 'diagram-fixture';
-      fixture.innerHTML = html;
-      document.querySelector('main')!.append(fixture);
-    },
-    inlineUtilityDiagram(svg, 'First diagram', 'first-fixture') +
-      inlineUtilityDiagram(svg, 'Second diagram', 'second-fixture'),
-  );
-  const ids = await page.locator('#diagram-fixture [id]').evaluateAll((nodes) =>
-    nodes.map((n) => n.id)
-  );
+  // Every drawing and list of a page has an id of its own, and a drawing points to its list.
+  await visit(page, 'explanation/architecture/');
+  const ids = await page.locator('.ns-diagram [id]').evaluateAll((nodes) => nodes.map((n) => n.id));
+  expect(ids.length).toBeGreaterThan(1);
   expect(new Set(ids).size).toBe(ids.length);
-  await expect(page.getByRole('img', { name: 'First diagram', exact: true }))
-    .toBeVisible();
-  await expect(page.getByRole('img', { name: 'Second diagram', exact: true }))
-    .toBeVisible();
+  for (const figure of await page.locator('.ns-diagram__body').all()) {
+    // One drawing or the list shows at any width, and nothing is cut.
+    const shown = figure.locator(':scope > :is(svg, .ns-diagram__list):visible');
+    await expect(shown).toHaveCount(1);
+    const [width, column] = await shown.evaluate((node) => [
+      node.getBoundingClientRect().width,
+      node.parentElement!.clientWidth,
+    ]);
+    expect(width).toBeLessThanOrEqual(column);
+    for (const drawing of await figure.locator(':scope > svg').all()) {
+      expect(await drawing.getAttribute('aria-describedby')).toBe(
+        await figure.locator('.ns-diagram__list').getAttribute('id'),
+      );
+    }
+  }
   await visit(page, 'orchestration-runtime/runtime-config/');
   const tree = page.locator('.ns-file-tree--root').first();
   for (const name of ['runtime', 'current', 'features']) {
@@ -1347,33 +1346,29 @@ test('API reference: visible kind tags and full-contrast names and signatures', 
   await expect(plugins.locator('.ns-api-kind')).toHaveCount(0);
 });
 
-test('code headers: filename, human language, selected clipboard and no duplicate header', async ({ page }) => {
+test('code headers: filename, selected clipboard and one header for the active tab', async ({ page }) => {
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
   await visit(page, 'design-system/docs-kit/code/');
   const group = page.locator('.ns-tabbed').first();
-  const header = group.locator(':scope > .ns-code-header');
-  await expect(header).toBeVisible();
-  await expect(group.locator('.ns-code-header:visible')).toHaveCount(1);
   const tabs = group.getByRole('tab');
-  for (const [index, label] of ['TypeScript', 'Shell', 'JSON with comments'].entries()) {
+  for (const [index, file] of ['src/greeting.ts', 'scripts/start.sh', 'deno.json'].entries()) {
     await tabs.nth(index).click();
-    await expect(header.locator('.ns-code-language')).toHaveText(label);
-    await expect(header.locator('[data-tab-filename]')).toHaveText(
-      ['src/greeting.ts', 'scripts/start.sh', 'deno.json'][index],
-    );
+    const header = group.locator('.ns-code-header:visible');
+    await expect(header).toHaveCount(1);
+    await expect(header.locator('.ns-code-path')).toHaveText(file);
+    await expect(header.locator('.ns-code-label')).toBeHidden();
     await header.locator('[data-code-copy]').click();
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
       await group.locator('[role="tabpanel"]:visible pre code').textContent(),
     );
   }
-  for (const block of await page.locator('[data-code-block]').all()) {
-    await expect(block.locator('.ns-code-language')).not.toHaveText(/^(ts|sh|jsonc|py|ps1)$/);
-  }
   const filename = page.locator('[data-code-block]').filter({
     has: page.locator('.ns-code-path', { hasText: 'services/users.contract.ts' }),
   });
   await expect(filename.locator('.ns-code-header')).toHaveCount(1);
-  await expect(filename.locator('.ns-code-language')).toHaveText('TypeScript');
+  await expect(filename.locator('[data-code-copy]')).toHaveAccessibleName(
+    'Copy services/users.contract.ts',
+  );
   for (
     const language of [
       'python',
@@ -1406,12 +1401,12 @@ test(
     try {
       const page = await context.newPage();
       await visit(page, 'design-system/docs-kit/code/');
-      await expect(page.locator('.ns-tabbed > .ns-code-header')).not.toBeVisible();
+      await expect(page.locator('.ns-tabbed__header').first()).not.toBeVisible();
       for (const panel of await page.locator('.ns-tabbed__panel').all()) {
         await expect(panel).toBeVisible();
         await expect(panel.locator('.ns-code-header')).toBeVisible();
+        await expect(panel.locator('.ns-code-label')).toBeVisible();
         await expect(panel.locator('.ns-code-path')).not.toBeEmpty();
-        await expect(panel.locator('.ns-code-language')).not.toBeEmpty();
       }
     } finally {
       await context.close();
@@ -1421,7 +1416,7 @@ test(
 
 test('code header metadata stays out of twins and search bodies', async ({ page }) => {
   await visit(page, 'durable-workflows/sagas/');
-  for (const node of await page.locator('.ns-code-header, .ns-code-gutter').all()) {
+  for (const node of await page.locator('.ns-code-header, .ns-tabbed__header').all()) {
     await expect(node).toHaveAttribute('data-pagefind-ignore', '');
   }
   const twin = await readFile(resolve(SITE, 'durable-workflows/sagas/index.md'), 'utf8');
@@ -1633,7 +1628,7 @@ test('package heading code inherits display typography without a chip', async ({
   expect(paint.radius).toBe('0px');
 });
 
-test('filename and tab headers align language beside Copy with the same gap', async ({ page }) => {
+test('the copy button stands at the end of every code header', async ({ page }) => {
   await visit(page, 'design-system/docs-kit/code/');
   const group = page.locator('.ns-tabbed').first();
   for (const tab of await group.getByRole('tab').all()) {
@@ -1643,14 +1638,10 @@ test('filename and tab headers align language beside Copy with the same gap', as
     });
     expect(await headers.count()).toBeGreaterThan(1);
     for (const header of await headers.all()) {
-      const language = await header.locator('.ns-code-language').boundingBox();
-      const copy = await header.locator('.ns-copy-btn').boundingBox();
-      const box = await header.boundingBox();
-      expect(language).not.toBeNull();
-      expect(copy).not.toBeNull();
-      expect(box).not.toBeNull();
-      expect(copy!.x - (language!.x + language!.width)).toBeCloseTo(12, 0);
-      expect(box!.x + box!.width - (copy!.x + copy!.width)).toBeCloseTo(10, 0);
+      const copy = (await header.locator('.ns-copy-btn').boundingBox())!;
+      const box = (await header.boundingBox())!;
+      expect(box.x + box.width - (copy.x + copy.width)).toBeLessThanOrEqual(12);
+      expect(Math.min(copy.width, copy.height)).toBeGreaterThanOrEqual(32);
     }
   }
 });

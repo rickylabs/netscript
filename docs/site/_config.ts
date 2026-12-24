@@ -15,17 +15,14 @@ import langPython from 'highlight.js/python';
 import langPowershell from 'highlight.js/powershell';
 import langMarkdown from 'highlight.js/markdown';
 import langIni from 'highlight.js/ini';
+import langDockerfile from 'highlight.js/dockerfile';
 import langYaml from 'highlight.js/yaml';
 import langCss from 'highlight.js/css';
 import langDiff from 'highlight.js/diff';
 import langSql from 'highlight.js/sql';
 import langXml from 'highlight.js/xml';
 import langJavascript from 'highlight.js/javascript';
-import {
-  assertCodeLanguage,
-  codeFilename,
-  LANGUAGE_LABELS,
-} from '../../tools/docs-site/code-languages.ts';
+import { assertCodeLanguage, LANGUAGE_LABELS } from '../../tools/docs-site/code-languages.ts';
 import { resolveXref } from './_data/xref.ts';
 import { assertDiagramAssetsExist } from './_diagrams/validate.ts';
 import { aiTooling } from './_plugins/ai-tooling.ts';
@@ -35,7 +32,8 @@ import { markdownAlerts } from './_plugins/markdown-alerts.ts';
 import { getDocsLane } from './_data.ts';
 import { CALLOUT_TYPES, calloutType } from '../../tools/docs-site/callout-types.ts';
 import { apiKind, apiKindRole } from '../../tools/docs-site/api-kinds.ts';
-import { inlineUtilityDiagram } from '../../tools/docs-site/inline-diagram.ts';
+import { codeFrame } from '../../tools/docs-site/code-frame.ts';
+import { diagramFigure, diagramName } from '../../tools/docs-site/diagram-figure.ts';
 
 /**
  * NetScript external user documentation site (Diátaxis IA).
@@ -123,23 +121,21 @@ site.filter('calloutType', calloutType);
 site.filter('calloutHtml', renderCallout);
 site.filter('apiKind', apiKind);
 site.filter('apiKindRole', apiKindRole);
-site.filter('languageLabel', (language: string) => LANGUAGE_LABELS[language] ?? language);
-site.filter('codeFilename', codeFilename);
+// `comp.codeBlock` and Markdown fences share this frame.
+site.filter('codeFrame', codeFrame);
 // `comp.fileTree` and fenced `tree` blocks share this renderer, so they cannot drift apart.
 site.filter(
   'fileTreeHtml',
   (nodes: unknown, nested?: boolean) =>
     renderFileTree(Array.isArray(nodes) ? nodes : [], { nested: Boolean(nested) }),
 );
-// Inline presentation inherits the page scheme; the original SVG remains available to twins.
-site.filter('utilityDiagram', (src: string, alt: string) => {
-  if (!/^\/assets\/diagrams\/[a-z0-9-]+\.svg$/.test(src)) {
-    throw new Error(`Unsupported diagram source: ${src}`);
-  }
-  const source = Deno.readTextFileSync(new URL(`.${src}`, import.meta.url));
-  // Page URL/local-index identity is assigned after rendering.
-  return inlineUtilityDiagram(source, alt, 'diagram');
-});
+// The committed figure of a diagram, with the words that it has on this page.
+const figureOf = (src: string): string =>
+  Deno.readTextFileSync(new URL(`_diagrams/figures/${diagramName(src)}.html`, import.meta.url));
+site.filter(
+  'diagramFigure',
+  (src: string, alt: string) => diagramFigure(figureOf(src), diagramName(src), alt),
+);
 
 // Inline text (ic): comp string args are emitted raw and are NOT markdown-
 // processed, so `code` spans authored with backticks render as literal backtick
@@ -186,6 +182,7 @@ const codeLanguages = {
   md: langMarkdown,
   markdown: langMarkdown,
   dotenv: langIni,
+  dockerfile: langDockerfile,
   yaml: langYaml,
   yml: langYaml,
   css: langCss,
@@ -257,35 +254,29 @@ site.addEventListener('afterRender', () => {
     for (const tree of document.querySelectorAll('.ns-file-tree--root')) {
       if (!tree.querySelector('li')) throw new Error(`Empty file tree on ${sourceUrl}`);
     }
-    for (const [index, figure] of [...document.querySelectorAll('.ns-diagram')].entries()) {
+    const shown = new Set<string>();
+    for (const figure of document.querySelectorAll('.ns-diagram')) {
       const image = figure.querySelector('img');
-      const svg = figure.querySelector('svg[role="img"]');
+      const alt = image?.getAttribute('alt');
+      const src = image?.getAttribute('src');
+      const drawings = [...figure.querySelectorAll('.ns-diagram__body > svg')];
       if (
-        !image?.hasAttribute('hidden') || image.getAttribute('loading') !== 'lazy' ||
-        !svg || svg.getAttribute('aria-label') !== image.getAttribute('alt')
+        !alt || !src || !image?.hasAttribute('hidden') ||
+        image.getAttribute('loading') !== 'lazy' ||
+        !drawings.length || drawings.some((svg) => svg.getAttribute('aria-label') !== alt)
       ) {
         throw new Error(`Diagram source or accessible name missing on ${sourceUrl}`);
       }
-      const viewport = figure.querySelector('.ns-diagram__viewport');
-      if (!viewport) throw new Error(`Diagram viewport missing on ${sourceUrl}`);
-      const src = image.getAttribute('src');
-      if (src && /^\/assets\/diagrams\/[a-z0-9-]+\.svg$/.test(src)) {
-        const rawSvg = Deno.readTextFileSync(new URL(`.${src}`, import.meta.url));
-        for (const tag of ['rect', 'text', 'path'] as const) {
-          const expectedCount = (rawSvg.match(new RegExp(`<${tag}\\b`, 'g')) ?? []).length;
-          const actualCount = svg.querySelectorAll(tag).length;
-          if (actualCount !== expectedCount) {
-            throw new Error(
-              `Diagram ${src} on ${sourceUrl} lost <${tag}> elements during Markdown rendering (${actualCount}/${expectedCount}); remove blank lines from the SVG source.`,
-            );
-          }
+      if (shown.has(src)) throw new Error(`${sourceUrl} shows the diagram ${src} twice.`);
+      shown.add(src);
+      const body = figure.querySelector('.ns-diagram__body')!;
+      const source = figureOf(src);
+      for (const tag of ['rect', 'text', 'path', 'p'] as const) {
+        const expected = source.match(new RegExp(`<${tag}[ >]`, 'g'))?.length ?? 0;
+        if (body.querySelectorAll(tag).length !== expected) {
+          throw new Error(`The diagram ${src} on ${sourceUrl} lost <${tag}> elements in Markdown.`);
         }
       }
-      viewport.innerHTML = inlineUtilityDiagram(
-        svg.outerHTML,
-        image.getAttribute('alt')!,
-        `diagram-${identity}-${index}`,
-      );
     }
     // A custom label replaces the visible type, which remains in the accessible name.
     for (const callout of document.querySelectorAll('.ns-callout')) {
@@ -351,52 +342,20 @@ site.addEventListener('afterRender', () => {
     ) {
       code.classList.add('language-typescript');
     }
-    // Frame Markdown fences at build time so labels and filenames also work without JavaScript.
+    // Frame Markdown fences at build time so filenames also work without JavaScript.
     for (const pre of document.querySelectorAll('.ns-prose pre')) {
       const code = pre.querySelector('code');
       if (!code) continue;
       const language = code.className.match(/language-([\w-]+)/)?.[1] ?? 'text';
       assertCodeLanguage(language, Object.keys(codeLanguages));
       if (pre.closest('[data-code-block]')) continue;
+      const { className, header } = codeFrame(code.textContent ?? '', language);
       const frame = document.createElement('div');
-      frame.className = 'ns-code-block';
+      frame.className = className;
       frame.setAttribute('data-code-block', '');
-      const header = document.createElement('div');
-      header.className = 'ns-code-header';
-      header.setAttribute('data-twin-ignore', '');
-      header.setAttribute('data-pagefind-ignore', '');
-      const filename = codeFilename(code.textContent ?? '');
-      if (filename) {
-        const path = document.createElement('span');
-        path.className = 'ns-code-path';
-        path.textContent = filename;
-        path.setAttribute('title', filename);
-        header.appendChild(path);
-      }
-      const label = document.createElement('span');
-      label.className = 'ns-code-language';
-      label.textContent = LANGUAGE_LABELS[language];
-      header.appendChild(label);
-      const button = document.createElement('button');
-      button.className = 'ns-copy-btn js-only';
-      button.setAttribute('type', 'button');
-      button.setAttribute('data-code-copy', '');
-      button.setAttribute('aria-label', `Copy ${filename ?? LANGUAGE_LABELS[language]} code`);
-      button.textContent = 'Copy';
-      header.appendChild(button);
-      const body = document.createElement('div');
-      body.className = 'ns-code-body';
-      const gutter = document.createElement('div');
-      gutter.className = 'ns-code-gutter';
-      gutter.setAttribute('aria-hidden', 'true');
-      gutter.setAttribute('data-pagefind-ignore', '');
-      gutter.textContent = (code.textContent ?? '').replace(/\n$/, '').split('\n')
-        .map((_, index) => index + 1).join('\n');
+      frame.innerHTML = header;
       pre.parentNode!.insertBefore(frame, pre);
-      body.appendChild(gutter);
-      body.appendChild(pre);
-      frame.appendChild(header);
-      frame.appendChild(body);
+      frame.appendChild(pre);
     }
     const headingIds = new Set(
       [...document.querySelectorAll('.ns-prose :is(h1,h2,h3,h4)[id]')].map((h) => h.id),

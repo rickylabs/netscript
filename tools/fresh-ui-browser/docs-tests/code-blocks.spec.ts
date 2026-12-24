@@ -12,9 +12,10 @@ test('syntax, type signatures and clipboard feedback use the active example', as
   for (const action of ['hover', 'focus', 'tap'] as const) {
     await token[action]();
     await expect(card).toBeVisible();
-    await expect(card).toHaveText(
-      (await token.getAttribute('data-type-card'))!,
-    );
+    // The card has the signature, what the name does and where it comes from.
+    await expect(card.locator('pre').first()).toContainText((await token.textContent())!);
+    await expect(card.locator('pre').last()).toHaveText(/^from '@netscript\//);
+    await expect(token).toHaveAttribute('aria-describedby', (await card.getAttribute('id'))!);
     await page.keyboard.press('Escape');
     await expect(card).toBeHidden();
   }

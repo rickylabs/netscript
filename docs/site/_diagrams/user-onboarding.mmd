@@ -1,0 +1,12 @@
+sequenceDiagram
+  accTitle: User onboarding across three plugins
+  actor caller as Caller<br/>inbound HTTP
+  participant triggers as Triggers API<br/>webhook handler
+  participant workers as Workers API<br/>create-user-settings
+  participant sagas as Sagas API<br/>user-onboarding
+  participant store@{ "type": "database" } as Store<br/>kv or database
+  caller->>triggers: <code>POST …/inbound/generic</code>
+  triggers->>workers: <code>enqueueJob(jobRef)</code>
+  workers->>sagas: <code>UserSettingsCreated</code>
+  sagas->>sagas: <code>sagaComplete({…})</code>
+  sagas->>store: terminal state

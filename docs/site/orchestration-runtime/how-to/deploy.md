@@ -108,7 +108,7 @@ This Dockerfile assumes a Linux HTTP service in `src/` that reads `PORT` and lis
 `NETSCRIPT_CLI_VERSION` build argument. Copy any additional workspace members and generated
 clients the entrypoint imports into the build stage. Keep credentials outside the build context.
 
-```text
+```dockerfile
 FROM denoland/deno:2.9.8 AS build
 ARG NETSCRIPT_CLI_VERSION
 RUN deno install --global --root /opt/cli --name netscript --allow-all "jsr:@netscript/cli@${NETSCRIPT_CLI_VERSION}"

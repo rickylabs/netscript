@@ -308,7 +308,7 @@ appsettings and workspace registrations, the paired contracts, and the regenerat
 layer cross-cutting concerns, use the fluent builder instead of <code>defineService</code>. Each step
 returns the builder, so you compose only what you need before <code>.serve({ port })</code>:
 
-<pre><code>const app = createService(router, { name: 'users', version: '1.0.0' })
+<pre><code class="language-ts">const app = createService(router, { name: 'users', version: '1.0.0' })
   .withCors()
   .withDatabase(db)
   .withAuthn({ authenticator })

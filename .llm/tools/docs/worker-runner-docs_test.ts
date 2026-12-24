@@ -6,7 +6,7 @@ async function read(path: string): Promise<string> {
   assert(output.success);
   return new TextDecoder().decode(output.stdout);
 }
-Deno.test('worker pages and diagrams describe implemented jobs and reserved modes', async () => {
+Deno.test('worker pages and diagrams describe implemented jobs, and the pages name the reserved modes', async () => {
   for (
     const path of [
       'docs/site/background-processing/workers.md',
@@ -25,7 +25,8 @@ Deno.test('worker pages and diagrams describe implemented jobs and reserved mode
       path,
     );
     assertMatch(text, /[Ii]n-process/, path);
-    if (!path.includes('04-queue')) assertMatch(text, /[Rr]eserved/, path);
+    // The figures show how the workers run. The pages tell which other modes have a name.
+    if (path.endsWith('.md') && !path.includes('04-queue')) assertMatch(text, /[Rr]eserved/, path);
   }
   assertMatch(
     await read('packages/plugin-workers-core/src/domain/constants.ts'),

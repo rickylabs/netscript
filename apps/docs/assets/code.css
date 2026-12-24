@@ -1,163 +1,395 @@
+/* Code of an article: one tone, no frame. Nine colours, the same nine in every language. */
 code,
 pre,
-.ns-code-gutter,
 .ns-code-header,
-.docs-type,
 .ns-file-path {
-  font-family: 'Fragment Mono',monospace;
+  font-family: var(--mono);
   font-variant-ligatures: none;
   font-size: 14px;
 }
 :not(pre) > code {
-  background: var(--ns-container);
-  border: var(--line);
-  padding: 1px 5px;
+  background: none;
+  font-size: .93em;
+  letter-spacing: -.02em;
+  overflow-wrap: break-word;
 }
-code.hljs {
-  background: var(--ns-card);
+/* A column takes the width of its longest name; no name breaks in the middle. */
+.ns-prose :is(td, th) {
+  overflow-wrap: break-word;
 }
-.ns-code-block,
-.ns-tabbed {
-  margin: 20px 0;
-  background: var(--ns-card);
-  border: var(--line);
-  min-width: 0;
+pre code {
+  background: none;
 }
-.ns-code-body,
+.ns-code-block {
+  position: relative;
+  overflow: clip;
+  margin: 28px 0;
+  border-radius: 12px;
+  background: var(--well);
+  color: var(--ink);
+}
+.ns-code-block pre {
+  margin: 0;
+  padding: 18px 0;
+  font-size: 14px;
+  line-height: 23px;
+  letter-spacing: 0;
+}
+.ns-code-block pre code {
+  font-size: inherit;
+}
+.ns-code-block pre:focus-visible {
+  border-radius: inherit;
+  outline-offset: -3px;
+}
 .ns-code-header {
   display: flex;
-  overflow: auto;
-}
-.ns-code-body {
-  line-height: 1.65;
-}
-.ns-code-body pre,
-.ns-code-gutter {
-  margin: 0;
-  padding: 16px;
-  white-space: pre;
-}
-.ns-code-body pre {
-  flex: 1;
-}
-.ns-code-gutter {
-  color: var(--ns-fg-subtle);
-  border-right: var(--line);
-  text-align: right;
-  user-select: none;
-}
-.ns-code-header {
   align-items: center;
-  gap: 8px 12px;
-  background: var(--ns-container);
-  padding: 6px 12px;
-  border-bottom: var(--line);
+  gap: 12px;
+  min-height: 48px;
+  padding: 0 6px 0 22px;
+  color: var(--muted);
   font-size: 13px;
+  line-height: 20px;
+  letter-spacing: -.01em;
 }
-.ns-code-language {
-  margin-left: auto;
-  color: var(--ns-muted-fg);
-}
-.ns-code-path + .ns-code-language {
-  margin-left: 0;
-}
-.ns-code-language,
-.ns-code-header button {
-  white-space: nowrap;
-  flex-shrink: 0;
+.ns-code-header:has(.ns-code-path) + pre {
+  padding-top: 0;
 }
 .ns-code-path {
-  flex: 1 1 0;
+  flex: 1;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--ns-muted-fg);
+  overflow-wrap: anywhere;
 }
-.ns-code-header button,
-.ns-file-path button {
-  background: var(--ns-bg);
-  border: 1px solid var(--ctrl);
-  padding: 4px 8px;
+/* Without a path the button stands in the corner, and only the first row makes room for it. */
+.ns-code-header:not(:has(.ns-code-path)) {
+  position: absolute;
+  z-index: 1;
+  top: 9px;
+  right: 8px;
+  min-height: 0;
+  border-radius: 50%;
+  padding: 0;
+  background: var(--well);
+  box-shadow: -2px 0 2px var(--well);
 }
-.ns-code-header button:not([role=tab]):hover,
-.ns-file-path button:hover {
-  border-color: var(--ns-fg);
-  background: var(--ns-container);
+.ns-code-header:not(:has(.ns-code-path)) + pre .ln:first-child::before {
+  content: '';
+  float: right;
+  width: 30px;
+  height: 23px;
+}
+.ns-code-header button {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 50%;
+  padding: 0;
+  background: none;
+  color: var(--muted);
+}
+.ns-code-header:not(:has(.ns-code-path)) button {
+  width: 32px;
+  height: 32px;
+}
+.ns-code-header button:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+.ns-code-header button:focus-visible {
+  outline-offset: 0;
+}
+.ns-code-header svg {
+  width: 19px;
+  height: 19px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.ns-code-header [data-state=copied] {
+  color: var(--ok);
+}
+.ns-code-header [data-state=copied] svg {
+  stroke-width: 1.5;
+}
+
+/* A long line goes on below, a little further in than it starts. */
+.ln {
+  display: block;
+  position: relative;
+  min-height: 23px;
+  padding: 0 22px 0 calc(22px + (var(--i, 0) + 4) * 1ch);
+  text-indent: calc((var(--i, 0) + 4) * -1ch);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+/* These words stay together where the column has room for them. */
+.ln :is(.is-whole, .code-tag) {
+  display: inline-block;
+  max-width: 100%;
+  text-indent: 0;
+}
+.ln:is(.is-added, .is-removed, .is-same) {
+  padding-left: calc(44px + (var(--i, 0) + 4) * 1ch);
+}
+.ln > i {
+  position: absolute;
+  left: 22px;
+  font-style: normal;
+  text-indent: 0;
+}
+.is-added {
+  background: var(--ok-soft);
+}
+.is-added > i {
+  color: var(--ok);
+}
+.is-removed {
+  background: var(--err-soft);
+}
+.is-removed > i {
+  color: var(--err);
+}
+
+/* One command is a field. */
+.ns-code-block.is-command {
+  display: flex;
+  flex-direction: row-reverse;
+  align-items: center;
+  min-height: 52px;
+  margin: 20px 0;
+  border-radius: 26px;
+  padding: 0 8px 0 24px;
+}
+.is-command + .is-command {
+  margin-top: -8px;
+}
+.is-command > pre {
+  flex: 1;
+  min-width: 0;
+  padding: 14px 0;
+}
+.is-command .ln {
+  min-height: 0;
+  padding: 0 0 0 4ch;
+}
+.is-command .ns-code-header {
+  position: static;
+  box-shadow: none;
+}
+.is-command .ns-code-header button {
+  width: 36px;
+  height: 36px;
+}
+.is-command .ns-code-header + pre .ln:first-child::before {
+  content: none;
+}
+
+/* The choices are words, and a mark stands under the one that shows. */
+.ns-tabbed {
+  min-width: 0;
+  margin: 28px 0;
+}
+.ns-tabbed .ns-code-block {
+  margin: 0;
 }
 .ns-tabbed__tablist {
   display: flex;
-  flex-wrap: nowrap;
-  gap: 14px;
-  min-width: 0;
+  gap: 24px;
+  margin: -6px -9px 2px;
+  padding: 6px 9px;
   overflow-x: auto;
-  margin: -6px;
-  padding: 6px;
-  scroll-padding-inline: 6px;
+  scroll-padding-inline: 9px;
+  scrollbar-width: none;
 }
 .ns-tabbed [role=tab] {
-  background: var(--ns-container);
+  position: relative;
+  flex: none;
+  height: 44px;
   border: 0;
-  border-bottom: 2px solid transparent;
-  padding: 4px 2px;
-  color: var(--ns-muted-fg);
+  padding: 0;
+  background: none;
+  color: var(--muted);
+  font: 400 15px/22px var(--sans);
 }
 .ns-tabbed [role=tab]:hover {
-  color: var(--ns-fg);
+  color: var(--ink);
 }
 .ns-tabbed [role=tab][aria-selected=true] {
-  color: var(--ns-fg);
-  font-weight: 600;
-  border-bottom-color: var(--ns-fg);
+  color: var(--ink);
+  font-weight: 500;
 }
-@media (max-width: 600px) {
-  .ns-tabbed__header {
-    flex-wrap: wrap;
-  }
-  .ns-tabbed__tablist {
-    flex: 1 1 100%;
-  }
-  .ns-tabbed__header .ns-code-path {
-    flex-basis: 12ch;
-  }
+.ns-tabbed [role=tab][aria-selected=true]::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  bottom: 5px;
+  left: 0;
+  height: 3px;
+  border-radius: 3px;
+  background: var(--ink);
 }
-.enhanced .ns-tabbed__panel .ns-code-header,
+.ns-tabbed [role=tab]:focus-visible {
+  border-radius: 10px;
+  outline-offset: -3px;
+}
+.ns-tabbed [role=tabpanel]:focus-visible {
+  border-radius: 12px;
+}
+.enhanced .ns-code-label,
 html:not(.enhanced) .ns-tabbed__header {
   display: none;
 }
-.ns-tabbed__panel .ns-code-block {
-  margin: 0;
-  border: 0;
+.ns-code-label {
+  color: var(--ink);
+  font: 500 15px/22px var(--sans);
 }
-:is(.code-keyword,.hljs-keyword) {
-  color: var(--ns-code-syntax-keyword);
+html:not(.enhanced) .ns-tabbed__panel + .ns-tabbed__panel {
+  margin-top: 16px;
 }
-:is(.code-function,.code-property,.hljs-title) {
-  color: var(--ns-code-syntax-function);
+
+:is(.code-keyword, .hljs-keyword) {
+  color: var(--kw);
 }
-:is(.code-string,.hljs-string) {
-  color: var(--ns-code-syntax-string);
+:is(.code-function, .hljs-title) {
+  color: var(--fn);
 }
-:is(.code-tag,.code-type,.hljs-type) {
-  color: var(--ns-code-syntax-type);
+:is(.code-property, .hljs-attr) {
+  color: var(--pr);
 }
-:is(.code-number,.hljs-number) {
-  color: var(--ns-code-syntax-number);
+:is(.code-type, .hljs-type, .hljs-built_in) {
+  color: var(--ty);
 }
-:is(.code-comment,.hljs-comment) {
-  color: var(--ns-code-syntax-comment);
+.code-tag {
+  color: var(--tg);
 }
+:is(.code-string, .hljs-string) {
+  color: var(--st);
+}
+:is(.code-number, .hljs-number, .hljs-literal) {
+  color: var(--nu);
+}
+:is(.code-comment, .hljs-comment) {
+  color: var(--co);
+}
+.code-punctuation {
+  color: var(--pu);
+}
+
+/* The type of a name. The card has the colours of the other scheme, as on the landing page. */
 [data-type-card] {
-  text-decoration: underline dotted;
+  border-bottom: 1.5px dotted var(--faint);
   cursor: help;
 }
+[data-type-card]:is(:focus-visible, [aria-describedby]) {
+  border-color: transparent;
+  outline: 0;
+  background: var(--ink);
+  box-shadow: 0 0 0 2px var(--ink);
+  color: var(--ns-bg);
+}
 .docs-type {
+  width: max-content;
+  max-width: min(470px, 100vw - 32px);
+  max-height: 50vh;
   margin: 0;
-  background: var(--ns-card);
-  color: var(--ns-fg);
-  width: min(360px,94vw);
-  border: 1px solid var(--ctrl);
-  padding: 12px;
-  overflow-wrap: anywhere;
-  max-height: 36vh;
+  border: 0;
+  padding: 16px 20px 18px;
+  overflow: auto;
+  background: var(--canvas);
+  color: var(--ink);
+}
+.docs-type pre {
+  margin: 0;
+  font-size: 13px;
+  line-height: 21px;
+}
+.docs-type code {
+  font-size: inherit;
+}
+.docs-type .ln {
+  min-height: 21px;
+  padding: 0 0 0 calc((var(--i, 0) + 2) * 1ch);
+  text-indent: calc((var(--i, 0) + 2) * -1ch);
+}
+.docs-type p {
+  margin: 10px 0;
+  color: var(--muted);
+  font: 400 14px/21px var(--sans);
+}
+.docs-type p code {
+  border: 0;
+  padding: 0;
+  background: none;
+  font-size: 13px;
+}
+
+@media (max-width: 767px) {
+  /* From edge to edge, except in a list or a note. */
+  .ns-prose > .ns-code-block:not(.is-command),
+  .ns-prose > .ns-tabbed .ns-code-block {
+    margin-inline: calc(var(--pad) * -1);
+    border-radius: 0;
+  }
+  .ns-code-header {
+    padding: 0 8px 0 16px;
+  }
+  .ns-code-block pre {
+    font-size: 13.5px;
+    line-height: 22px;
+  }
+  .ln {
+    min-height: 22px;
+    padding: 0 16px 0 calc(16px + (var(--i, 0) + 4) * 1ch);
+  }
+  .ln:is(.is-added, .is-removed, .is-same) {
+    padding-left: calc(34px + (var(--i, 0) + 4) * 1ch);
+  }
+  .ln > i {
+    left: 16px;
+  }
+  .ns-code-block.is-command {
+    align-items: flex-start;
+    border-radius: 24px;
+    padding: 0 4px 0 20px;
+  }
+  .is-command > pre {
+    padding: 13px 0;
+  }
+  .is-command .ns-code-header {
+    margin-top: 2px;
+  }
+  .ns-tabbed__tablist {
+    gap: 22px;
+  }
+  .docs-type pre {
+    font-size: 12.5px;
+    line-height: 20px;
+  }
+}
+@media (max-width: 767px), (pointer: coarse) {
+  .ns-code-header button,
+  .ns-code-header:not(:has(.ns-code-path)) button {
+    width: 44px;
+    height: 44px;
+  }
+  .ns-code-header:not(:has(.ns-code-path)) {
+    top: 4px;
+  }
+  .ns-code-header:not(:has(.ns-code-path)) + pre .ln:first-child::before {
+    width: 50px;
+  }
+}
+@media print {
+  .ns-code-block {
+    break-inside: avoid;
+  }
+  .ns-code-header button {
+    display: none;
+  }
 }

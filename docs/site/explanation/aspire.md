@@ -11,7 +11,7 @@ This page explains why a NetScript app needs an orchestrator, how Aspire generat
 graph from your plugins instead of having you hand-wire it, and what one `aspire start` stands up.
 With that model, you can reason about the running system instead of treating it as a black box.
 
-{{ comp.diagram({ src: "/assets/diagrams/aspire-resource-graph.svg", alt: "The Aspire AppHost resource graph: appsettings.json and plugin contributions feed createNetScriptAppHost, which registers infrastructure (Postgres, Redis), services, plugin APIs, and background processors, with cross-references resolved into injected environment variables, all observed by the dashboard at the URL Aspire prints.", caption: "One `aspire start` derives a coherent resource graph from your plugins, resolves the wiring between resources, and surfaces the whole thing in a dashboard." }) }}
+{{ comp.diagram({ src: "/assets/diagrams/aspire-resource-graph.svg", alt: "The Aspire AppHost starts every resource of the graph: Postgres, a Redis cache, and an orders plugin with an HTTP API service, a worker and a saga-runner. The three processes share the database and cache connections, and the Aspire Dashboard observes every resource.", caption: "One `aspire start` derives a coherent resource graph from your plugins, resolves the wiring between resources, and surfaces the whole thing in a dashboard." }) }}
 
 ## Why an orchestrator
 
@@ -217,30 +217,7 @@ the `RequiresDb` and `RequiresKv` flags. By the time a process's entry point run
 are in `Deno.env`. It never discovers anything at runtime, which is why your handler code has no
 service-registry client.
 
-```text
-                          aspire start  (from aspire/)
-                                 │
-                                 ▼
-              ┌──────────────────────────────────────────┐
-              │  createNetScriptAppHost(appsettings.json) │
-              │  + composeAppHost(plugin contributions)   │
-              └──────────────────────────────────────────┘
-                                 │  pass 1: create every resource
-   ┌─────────────────────────────┼─────────────────────────────────────┐
-   ▼                             ▼                                       ▼
-(1) dashboard OTLP        (2) infrastructure                   (4) services
-    allocated endpoints           ├─ postgres  (Container)           └─ users (service)
-                              └─ redis     (Container, cache)
-                                 │
-                                 ▼  pass 2: resolve references → inject env
-    ┌──────────────────────────────────────────────────────────────────────────────┐
-    │ (5) plugin APIs  workers-api        sagas-api        triggers-api               │
-    │     auth-api         streams (port)                                             │
-    │ (6) background processors: workers/runtime.ts, sagas/runtime.ts;                    │
-    │     triggers/runtime.ts                                 │
-    │ (7) apps:  dashboard (Fresh)        (8) tools                                   │
-    └──────────────────────────────────────────────────────────────────────────────┘
-```
+{{ comp.diagram({ src: "/assets/diagrams/aspire-two-passes.svg", alt: "The two passes of aspire start. createNetScriptAppHost reads appsettings.json and composes the plugin contributions. Pass 1 creates every resource: the dashboard OTLP endpoints, the infrastructure and the services. Pass 2 resolves references and injects env into the plugin APIs, the background processors, the apps and the tools." }) }}
 
 Infrastructure comes up first because everything else depends on it, and references resolve only
 after the resources they point at exist. The full port map for every runtime resource is in
