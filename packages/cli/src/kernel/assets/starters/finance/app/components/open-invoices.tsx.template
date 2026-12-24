@@ -1,0 +1,64 @@
+/** The open invoices on a line of time, for the overview. */
+import { ChartScope } from '@netscript/charts';
+import { Spans } from '@netscript/charts/spans';
+import { Icon } from '@netscript/fresh-ui/primitives';
+import { Card } from '@app/components/ui/mod.ts';
+import { appRoutes } from '@app/router.ts';
+import type { Invoice } from '../../../../contracts/versions/v1/finance.contract.ts';
+
+const DAY = 86_400_000;
+const MOST_ROWS = 7;
+/** An older issue date would leave no room for the days around today. */
+const MOST_DAYS = 60;
+
+const dayOf = (text: string) => new Date(text.slice(0, 10));
+const plural = (count: number, name: string) => `${count} ${name}${count === 1 ? '' : 's'}`;
+
+/** The due date in words, seen from today. */
+function dueText(days: number): string {
+  if (days === 0) return 'due today';
+  return days < 0 ? `${plural(-days, 'day')} late` : `due in ${plural(days, 'day')}`;
+}
+
+/** The invoices that are due first. Each one runs from its issue date to its due date. */
+export function OpenInvoices(
+  { invoices, today, currency, locale }: {
+    readonly invoices: readonly Invoice[];
+    /** The current day, such as "2026-12-23". */
+    readonly today: string;
+    readonly currency: string;
+    readonly locale: string;
+  },
+) {
+  const now = dayOf(today);
+  const rows = invoices.toSorted((a, b) => a.dueDate.localeCompare(b.dueDate));
+  const more = rows.length - MOST_ROWS;
+  return (
+    <Card class='finance-chart finance-due' data-span='6'>
+      <ChartScope locale={locale} timeZone='UTC'>
+        <Spans
+          title='Open invoices'
+          description='From the issue date to the due date'
+          actions={
+            <a class='finance-more' href={appRoutes.invoices.href()}>
+              All invoices
+              <Icon name='chevron-right' />
+            </a>
+          }
+          data={rows.slice(0, MOST_ROWS)}
+          name='customerName'
+          start={(row) => dayOf(row.issuedAt ?? row.createdAt)}
+          end={(row) => dayOf(row.dueDate)}
+          value={(row) => row.balanceCents / 100}
+          now={now}
+          from={new Date(+now - MOST_DAYS * DAY)}
+          detail={(row) => dueText(Math.round((+dayOf(row.dueDate) - +now) / DAY))}
+          href={(row) => appRoutes.invoice.href({ path: { invoice: String(row.id) } })}
+          format={{ style: 'currency', currency }}
+          footer={more > 0 && plural(more, 'more open invoice')}
+          message='Every issued invoice is paid'
+        />
+      </ChartScope>
+    </Card>
+  );
+}

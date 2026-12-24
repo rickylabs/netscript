@@ -177,9 +177,6 @@
   grid-template-columns: repeat(12, minmax(0, 1fr));
   gap: var(--finance-gap);
 }
-.finance-bento [data-span='8'] {
-  --ns-chart-height: 18.5rem;
-}
 .finance-bento > * {
   grid-column: span 4;
   min-width: 0;
@@ -196,25 +193,24 @@
 .finance-bento > [data-span='8'] {
   grid-column: span 8;
 }
+.finance-bento > [data-span='12'] {
+  grid-column: 1 / -1;
+}
 
 /* Charts take the green of the brand. The theme gives every other color. */
 .finance-chart {
   --ns-chart-1: var(--ns-primary-text, var(--ns-primary));
+  --ns-chart-down: var(--finance-alert);
   --ns-chart-height: 12.5rem;
   --ns-chart-title: var(--ns-text-base);
   --ns-text-kpi-sm: var(--ns-text-xl);
   padding: var(--ns-space-4) var(--finance-pad);
 }
-/* Green is money that arrived or will arrive in time. So the categories get other colors. */
-.finance-spending {
-  --ns-chart-1: color-mix(in oklab, var(--ns-chart-5), var(--ns-destructive));
-  --ns-chart-7: color-mix(in oklab, var(--ns-chart-3), var(--ns-success));
+.finance-cash {
+  --ns-chart-height: 16rem;
 }
-.finance-cash [data-part='area'] {
-  background: color-mix(in oklab, var(--tone) 18%, transparent);
-}
-.finance-due[data-span='8'] {
-  --ns-chart-height: 13rem;
+.finance-pace {
+  --ns-chart-height: 7rem;
 }
 /* A narrow card has fewer bars, or a row for each week, so that every name keeps its room. */
 .finance-chart {
@@ -223,6 +219,31 @@
 .finance-chart__narrow {
   display: none;
 }
+.finance-flow {
+  display: flex;
+  flex-direction: column;
+}
+@container finance-chart (inline-size >= 30rem) {
+  /* The bands fill the height of the list beside them. */
+  .finance-flow :is(.finance-chart__wide, .ns-plot, [data-part='frame'], [data-part='scroll']) {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+  }
+  .finance-flow .finance-chart__wide [data-part='flow'] {
+    flex: 1;
+    min-block-size: 21.5rem;
+  }
+  /* The bubbles stand beside their list and not above it. */
+  .finance-spending .ns-plot[data-status='ready'] [data-part='frame'] {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+    gap: var(--ns-space-6);
+    align-items: center;
+  }
+  .finance-spending .ns-plot[data-status='ready'] [data-part='whole'] {
+    inline-size: min(100%, 18rem);
+  }
+}
 @container finance-chart (inline-size < 30rem) {
   .finance-chart__wide {
     display: none;
@@ -230,16 +251,13 @@
   .finance-chart__narrow {
     display: block;
   }
-  .finance-due [data-chart='rows'] [data-part='lane'] {
-    block-size: var(--ns-space-2);
-  }
   /* Room for a readout of two lines between the control and the plot. */
   .finance-cash [data-part='legend'] {
     margin-block-start: var(--ns-space-3);
   }
 }
 /* Late money has the color of an error, wherever a chart shows it. */
-.finance-due [data-tone='2'] {
+.finance-figures [data-tone='2'] {
   --tone: var(--ns-destructive);
 }
 
@@ -606,14 +624,17 @@ a.finance-key,
 }
 
 /* Receivables by due date. */
-.finance-aging [data-chart='share'] [data-part='whole'] {
-  block-size: var(--ns-space-3);
-}
 @media (width > 60rem) {
   .finance-aging [data-chart='share'] [data-part='items'] {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     column-gap: var(--ns-space-8);
+  }
+  /* The arc stands beside the three amounts. */
+  .finance-aging .ns-plot[data-chart='share'] [data-part='frame'] {
+    grid-template-columns: 15rem minmax(0, 1fr);
+    gap: var(--ns-space-10);
+    align-items: center;
   }
   /* The amount stands below its name, not at the far end of the column. */
   .finance-aging [data-chart='share'] [data-part='items'] > [data-i] {
@@ -661,9 +682,6 @@ a.finance-key,
 }
 .finance-section__plain [data-part='row']:has(.finance-person) {
   align-items: center;
-}
-.finance-chart__wide {
-  grid-column: 1 / -1;
 }
 /* The two short choices beside the title of a chart stay on one line. */
 :root[data-theme] .finance-chart .ns-toggle-group[data-variant] {
@@ -1214,6 +1232,22 @@ p.finance-quiet,
 }
 .signed-in form .ns-btn {
   padding-inline: var(--ns-space-2);
+}
+/* Some themes lay the navigation on top of the page. The initials say who is signed in there. */
+.ns-dashboard__sidebar {
+  container: finance-nav / inline-size;
+}
+@container finance-nav (inline-size > 30rem) {
+  .signed-in > div {
+    position: absolute;
+    overflow: hidden;
+    inline-size: 1px;
+    block-size: 1px;
+    clip-path: inset(50%);
+  }
+  .signed-in form {
+    margin-inline-start: 0;
+  }
 }
 
 /* Imports and exports. The four exports share the height of the card beside them. */
@@ -1791,7 +1825,7 @@ p.finance-quiet,
   .finance-overview .finance-bento {
     grid-auto-flow: row dense;
   }
-  .finance-overview .finance-bento > :not([data-span='8']) {
+  .finance-overview .finance-bento > :not([data-span='8'], [data-span='12'], .finance-spending, :last-child) {
     grid-column: span 6;
   }
 }

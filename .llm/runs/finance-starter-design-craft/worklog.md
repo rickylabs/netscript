@@ -35,6 +35,7 @@ Evaluator: Gemini 4 Neon, a separate session from another model family.
 | 1 | `603bdc841` | CHANGES_REQUIRED | 2 | 5 |
 | 2 | `ddfd4dee0` | PASS | 0 | 1 |
 | 3 | `064ab921f` | PASS | 0 | 0 |
+| 4 | `c1ea1aa79` | PASS | 0 | 0 |
 
 Pass 1 found that the import page and the service disagreed about eight kinds of files, and that two
 new options were missing in the contract of the table and in the reference of the charts. Both points
@@ -59,3 +60,20 @@ The full run on `dd5d5fbc7` found two problems of this change.
 One browser test of `packages/fresh-runtime` ran into its time limit of five seconds in the same run:
 "withMeta renderer reaches the first head and late Suspense metadata reconciles once in Chromium".
 This change does not touch that package.
+
+All 44 checks passed on `c1ea1aa79`.
+
+## New charts for the overview
+
+The owner approved the starter with one change: the bars of the overview should become charts that
+fit their data. A first draft with six forms was drawn in the running starter and shown to the owner
+in all 11 themes, light and dark. The owner approved it, and the drawn drops of the open invoices
+moved into `@netscript/charts` as `Spans`. `drift.md` D8 and D9 describe the result.
+
+What the pictures and tests found on the way:
+
+- A period of 90 days has 15 steps, and pairs of them left a last wave of half a length. Every wave
+  now covers the same number of steps, with a test for it.
+- The line "Difference" covered the area "Collected" and is gone.
+- The figure in the middle of an arc covered the ring in the brutal theme.
+- A row without a mark set the scale of the drops in `Spans`.

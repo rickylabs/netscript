@@ -49,6 +49,7 @@ export const EXPENSE_CATEGORIES = [
   'Office',
   'Marketing',
   'Legal',
+  'Contractors',
   'Training',
   'Other',
 ].map((name) => ({ value: name, label: name }));

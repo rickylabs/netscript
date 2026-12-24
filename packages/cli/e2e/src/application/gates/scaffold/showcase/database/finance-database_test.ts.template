@@ -664,9 +664,36 @@ test('B1/B4/B6/B7: amount caps, conflict-free numbering, draft exclusion from Ov
     includeInvoiceBreakdown: true,
     includeExpenseBreakdown: true,
     includePendingApprovals: true,
+    includeMoneyFlow: true,
     includeRecentAudit: true,
     now,
   });
+  // The money flow repeats the totals of the report, by name and by day.
+  const flow = beforeOverview.moneyFlow!;
+  const sumOf = (rows: readonly number[]) => rows.reduce((sum, cents) => sum + cents, 0);
+  const { value: collectedCents } = beforeOverview.collectedCents;
+  assert(collectedCents > 0 && flow.paidOutCents.value > 0, 'The seed has payments both ways');
+  assertEquals(sumOf(flow.byCustomer.map((row) => row.amountCents)), collectedCents);
+  assertEquals(sumOf(flow.byCategory.map((row) => row.amountCents)), flow.paidOutCents.value);
+  assertEquals(sumOf(flow.series.map((row) => row.collectedCents)), collectedCents);
+  assertEquals(sumOf(flow.series.map((row) => row.paidOutCents)), flow.paidOutCents.value);
+  assertEquals(
+    flow.series.map((row) => row.bucket),
+    beforeOverview.cashflowSeries.map((row) => row.bucket),
+  );
+  assert(sumOf(flow.daysToPay.map((row) => row.invoices)) > 0, 'The seed has paid invoices');
+  assert(beforeOverview.topCustomers.every((row) => row.history.length === 6));
+  const withoutFlow = await reportStore.overview({
+    days: 30,
+    includeInvoiceBreakdown: true,
+    includeExpenseBreakdown: true,
+    includePendingApprovals: true,
+    includeMoneyFlow: false,
+    includeRecentAudit: true,
+    now,
+  });
+  assertEquals(withoutFlow.moneyFlow, null);
+
   const bigDraft = await invoicesApp.create(actor, {
     customerName: 'Draft Giant LLC',
     customerEmail: 'ap@draftgiant.example',
@@ -680,6 +707,7 @@ test('B1/B4/B6/B7: amount caps, conflict-free numbering, draft exclusion from Ov
     includeInvoiceBreakdown: true,
     includeExpenseBreakdown: true,
     includePendingApprovals: true,
+    includeMoneyFlow: true,
     includeRecentAudit: true,
     now,
   });
@@ -714,6 +742,7 @@ test('B1/B4/B6/B7: amount caps, conflict-free numbering, draft exclusion from Ov
       includeInvoiceBreakdown: true,
       includeExpenseBreakdown: true,
       includePendingApprovals: true,
+      includeMoneyFlow: true,
       includeRecentAudit: true,
       now,
     }),

@@ -57,3 +57,50 @@ exact addresses and has one more refused payment.
 `finance-database_test.ts.template` expects the sentences that the audit log now writes, for example
 `Issued invoice INV-1 for $70,000.00.` instead of `70000.00 USD`. The test still reads the same
 records and the same amounts.
+
+## D8: the charts of the overview
+
+The owner approved the design and asked for charts that fit their data better than bars. The overview
+now has one form for each question:
+
+| Question | Form |
+| --- | --- |
+| Where did the money come from and where did it go? | `Flow` from the customers to the balance and the categories |
+| When did it move? | two smooth areas, above and below zero, or both running totals with their gap |
+| Which invoices are open, and since when? | `Spans`, one drop for each invoice from the issue date to the due date |
+| What do we spend on? | `Share` as bubbles |
+| Who are the best customers, and do they stay? | `Ranking` with six months for each |
+| How long do customers take to pay? | `Spread`, one dot for each paid invoice |
+
+`OverviewReport` has the new nullable field `moneyFlow`, and each entry of `topCustomers` has
+`history`. The service fills `moneyFlow` only for a person who may read invoices, expenses and
+payments. No earlier field changes. The seed has nine more paid expenses, and the list of categories
+has "Contractors".
+
+## D9: a new chart in `@netscript/charts`
+
+No chart of the library showed how long something runs, until when, and how large it is. The owner
+approved a draft of such a chart and its place in the library, so every app can use it. `Spans` is
+the seventeenth chart, next to `Scatter`, `Radar`, `Flow` and `Swarm`. It has one form, so no theme
+gets a new setting. It has an entry in the A2UI catalog, a section in the reference and in the
+README of the package, and a row in each table of RFC 0027.
+
+The size limit of all stylesheets rises from 29 KB to 30 KB. They have 29.6 KB now.
+
+`finance_starter_test.ts` read one file with charts and looked for a drawing in it. It now reads
+every file of the app: the logo is the only drawing, and each of the three files with charts takes
+them from the library.
+
+## D10: the arc of `Share`
+
+The half circle of `Share form='arc'` was drawn too flat, because its body took the height of the row
+and not the size of the arc. `packages/charts/src/styles/question/share.css` corrects it.
+
+The figure in the middle of a ring or an arc took its size from the theme alone. In a theme with
+large figures it covered the ring. It now stays within the size of the ring.
+
+## D11: the signed-in person in a horizontal navigation
+
+Two themes lay the navigation on top of the page. The name, the address and the button of the
+signed-in person were higher than that bar. The bar now shows the initials and the button. The name
+stays available to a screen reader.

@@ -39,10 +39,21 @@ Every text that a user of the starter reads and that this branch adds or removes
 ## app/islands/MagicLinkConfirm.tsx
 **Removed:** Link could not be verified | Open this page from the sign-in link in your email, or paste the token below if JavaScript is disabled. | Paste token from your sign-in link | Verification token | Your sign-in token is ready. Confirm below to start your session.
 
-## app/islands/OverviewCharts.tsx
-**Removed:** Approved, awaiting, and paid operating expenses. | Billed invoice volume by customer. | Collected payments | Expenses by category | Invoiced amount | No customer invoices in this period. | No expenses recorded in this period. | No invoiced or collected amounts in this period. | Totals across the selected reporting window.
+## app/islands/CashFlowChart.tsx
+This file replaces `OverviewCharts.tsx`.
 
-**Added:** Cash flow | Difference ${new Intl.NumberFormat(locale, whole(currency)).format(gap)} | Each pair of bars covers ${ parts[0]?.days ?? 1 } days from the date below it. | Each square is 0.5%. Rejected expenses are left out. | Every issued invoice is paid. | Money due by week | No expenses in this period. | No invoices or payments in this period. | Not due yet | Open balances by due date. Weeks start on Monday. | Per period | Running total | Running totals of the period | Spending by category | This week | Today | View of the cash flow
+**Removed:** Billed invoice volume by customer. | Collected payments | Invoiced amount | No customer invoices in this period. | No invoiced or collected amounts in this period. | Totals across the selected reporting window.
+
+**Added:** Against invoices | Cash flow | Difference ${new Intl.NumberFormat(locale, format).format(gap)} | In and out | No invoices or payments in this period. | No payments in this period. | Paid out | View of the cash flow
+
+## app/components/overview-charts.tsx
+**Removed:** Approved, awaiting, and paid operating expenses. | Expenses by category | No expenses recorded in this period.
+
+**Added:** Days until customers pay | Expenses of this period without the rejected ones | Invoiced in this period and in six months | Invoices paid in the last six months | Money in and out | No expenses in this period. | No invoices in this period. | No paid invoices yet. | No payments in this period. | Paid invoices | Spending by category | more collected than paid out | more paid out than collected | {label} for each dot: {count}
+
+## app/components/open-invoices.tsx
+
+**Added:** All invoices | Every issued invoice is paid | From the issue date to the due date | Open invoices | ${count} more open invoices | ${days} days late | due in ${days} days | due today
 
 ## app/islands/PrintButton.tsx
 
@@ -123,7 +134,7 @@ Every text that a user of the starter reads and that this branch adds or removes
 ## app/routes/overview.tsx
 **Removed:** ${report.overdueInvoiceCount} overdue invoice(s) | Additional currencies present | Audit activity appears here. | Financial summary for Acme. | New activity | No change | No entries yet | No expenses await approval. | Pending approvals | Pending expense approvals | Prior ${days}d: ${formatMoney(report.collectedCents.before, ccy, locale)} | Prior ${days}d: ${formatMoney(report.invoicedCents.before, ccy, locale)} | Queue clear | Recent audit entries | Reporting currency: ${ccy}. Last ${days} days compared with the prior ${days} days. | Service unavailable | Submitter | The overview report could not be loaded. Reload the page in a moment.
 
-**Added:** ${formatMoney(lateCents, currency, locale)} in ${invoices} | ${rangeText(report, locale)}, in ${currency} | Approved, unpaid | Every change appears here. | Invoiced in this period | Latest activity | New expenses appear here. | No activity yet | No invoices in this period. | No open expenses | No overdue invoices | Nothing in the ${days} days before | Open expenses | Promise | Records in other currencies | The open invoices could not be loaded | The overview could not be loaded
+**Added:** ${formatMoney(lateCents, currency, locale)} in ${invoices} | ${rangeText(report, locale)}, in ${currency} | Approved, unpaid | Every change appears here. | Latest activity | New expenses appear here. | No activity yet | No open expenses | No overdue invoices | Nothing in the ${days} days before | Open expenses | Promise | Records in other currencies | The open invoices could not be loaded | The overview could not be loaded
 
 ## app/routes/payments.tsx
 **Removed:** All directions | Apply | Direction | Enter a valid positive amount. | Filter direction | Inbound | Inbound invoice settlements and outbound payouts for approved expenses. | Issued invoice | Outbound | Paid at | Payment ledger | Payment refused | Payments could not be loaded. | Record inbound invoice payment | Record outbound expense payout | Target
@@ -143,4 +154,7 @@ Every text that a user of the starter reads and that this branch adds or removes
 ## app/server/money-format.ts
 **Removed:** Create roles and assign members | Create, issue, and void invoices | Manage webhooks and secrets | Run and retry imports | View team and roles | View webhooks and deliveries
 
-**Added:** Choose today or an earlier day. | Create | Create, issue and void invoices | Infrastructure | Legal | Manage endpoints and secrets | Manage roles and members | Marketing | Office | Other | Run and re-run imports | Software | Training | View | View endpoints and deliveries | View members and roles
+**Added:** Choose today or an earlier day. | Contractors | Create | Create, issue and void invoices | Infrastructure | Legal | Manage endpoints and secrets | Manage roles and members | Marketing | Office | Other | Run and re-run imports | Software | Training | View | View endpoints and deliveries | View members and roles
+
+## app/server/cashflow.ts
+**Added:** Collected | Earlier balance | Left over | Other categories | Other customers | Paid out

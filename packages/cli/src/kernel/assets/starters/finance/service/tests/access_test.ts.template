@@ -522,6 +522,7 @@ function createFixture(
         includeInvoiceBreakdown,
         includeExpenseBreakdown,
         includePendingApprovals,
+        includeMoneyFlow,
         includeRecentAudit,
       },
     ) =>
@@ -542,8 +543,17 @@ function createFixture(
           ? [{ category: 'Infrastructure', amountCents: 50_000 }]
           : [],
         topCustomers: includeInvoiceBreakdown
-          ? [{ customerName: 'Harbor Studio', totalCents: 100_000 }]
+          ? [{ customerName: 'Harbor Studio', totalCents: 100_000, history: [0, 100_000] }]
           : [],
+        moneyFlow: includeMoneyFlow
+          ? {
+            paidOutCents: { value: 20_000, before: 10_000 },
+            byCustomer: [{ name: 'Harbor Studio', amountCents: 50_000 }],
+            byCategory: [{ name: 'Infrastructure', amountCents: 20_000 }],
+            series: [],
+            daysToPay: [{ days: 9, invoices: 1 }],
+          }
+          : null,
         pendingApprovals: includePendingApprovals ? [sampleExpense] : null,
         recentAudit: includeRecentAudit ? [sampleAudit] : null,
       }),
@@ -1141,6 +1151,7 @@ Deno.test('compound permissions, anti-escalation, webhook secret reveal, and sel
   assertEquals(overview.status, 200);
   assertEquals(overview.body.topCustomers, []);
   assertEquals(overview.body.expensesByCategory, []);
+  assertEquals(overview.body.moneyFlow, null);
   assertEquals(overview.body.pendingApprovalCount, 0);
   assertEquals(overview.body.pendingApprovalCents, 0);
   assertEquals(overview.body.pendingApprovals, null);
@@ -1150,6 +1161,8 @@ Deno.test('compound permissions, anti-escalation, webhook secret reveal, and sel
   assertEquals(fullOverview.status, 200);
   assertEquals(fullOverview.body.topCustomers.length, 1);
   assertEquals(fullOverview.body.expensesByCategory.length, 1);
+  assertEquals(fullOverview.body.moneyFlow.byCustomer.length, 1);
+  assertEquals(fullOverview.body.moneyFlow.byCategory.length, 1);
   assertEquals(fullOverview.body.pendingApprovalCount, 1);
   assertEquals(fullOverview.body.pendingApprovalCents, 50_000);
   assertEquals(fullOverview.body.pendingApprovals.length, 1);

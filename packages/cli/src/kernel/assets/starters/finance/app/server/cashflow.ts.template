@@ -1,18 +1,18 @@
 /** The rows of the charts on the overview. */
-import type { Invoice, OverviewReport } from '../../../contracts/versions/v1/finance.contract.ts';
+import type { FlowLink } from '@netscript/charts/flow';
+import type { Bin } from '@netscript/charts/spread';
+import type { OverviewReport } from '../../../contracts/versions/v1/finance.contract.ts';
 
 const DAY = 86_400_000;
 
-/** What came in and what was invoiced during a few days. */
-export interface CashflowPart {
-  /** The first day as the axis shows it, such as "Nov 23". */
-  readonly start: string;
+/** The money that moved during a few days. */
+export interface CashflowWave {
   readonly from: Date;
   /** The last day. */
   readonly to: Date;
-  readonly days: number;
-  readonly invoiced: number;
   readonly collected: number;
+  /** Below zero, so the chart draws it under the line. */
+  readonly paidOut: number;
 }
 
 /** Everything since the start of the period, at the end of a day. */
@@ -22,39 +22,33 @@ export interface CashflowTotal {
   readonly collected: number;
 }
 
-type Series = OverviewReport['cashflowSeries'];
+export type MoneyFlow = NonNullable<OverviewReport['moneyFlow']>;
 
 const dayOf = (text: string) => new Date(`${text.slice(0, 10)}T00:00:00Z`);
 
-/** The period in three or six equal parts, such as 30 days each. Three have room on a phone. */
-export function cashflowParts(
-  series: Series,
-  end: string,
-  nameOf: (day: Date) => string,
-  count: 3 | 6,
-): readonly CashflowPart[] {
-  // Fifteen rows have no six equal parts.
-  const size = Math.max(1, Math.ceil(series.length / (series.length % count ? 3 : count)));
-  const parts: CashflowPart[] = [];
-  for (let start = 0; start < series.length; start += size) {
+/** Neighboring steps in one row. Every wave covers the same number of steps, also the last one. */
+export function cashflowWaves(series: MoneyFlow['series'], end: string): readonly CashflowWave[] {
+  const { length } = series;
+  const size = [1, 2, 3].find((steps) => length % steps === 0 && length / steps <= 15) ?? 1;
+  const waves: CashflowWave[] = [];
+  for (let start = 0; start < length; start += size) {
     const rows = series.slice(start, start + size);
     const next = series[start + size];
-    const from = dayOf(series[start].bucket);
-    const to = next ? new Date(dayOf(next.bucket).getTime() - DAY) : dayOf(end);
-    parts.push({
-      start: nameOf(from),
-      from,
-      to,
-      days: Math.round((to.getTime() - from.getTime()) / DAY) + 1,
-      invoiced: rows.reduce((sum, row) => sum + row.invoicedCents, 0) / 100,
+    waves.push({
+      from: dayOf(series[start].bucket),
+      to: next ? new Date(dayOf(next.bucket).getTime() - DAY) : dayOf(end),
       collected: rows.reduce((sum, row) => sum + row.collectedCents, 0) / 100,
+      paidOut: rows.reduce((sum, row) => sum - row.paidOutCents, 0) / 100,
     });
   }
-  return parts;
+  return waves;
 }
 
 /** The running totals. The first row is zero, so both steps start on the axis. */
-export function cashflowTotals(series: Series, end: string): readonly CashflowTotal[] {
+export function cashflowTotals(
+  series: OverviewReport['cashflowSeries'],
+  end: string,
+): readonly CashflowTotal[] {
   if (!series[0]) return [];
   const totals: CashflowTotal[] = [{ day: dayOf(series[0].bucket), invoiced: 0, collected: 0 }];
   series.forEach((row, index) => {
@@ -68,43 +62,73 @@ export function cashflowTotals(series: Series, end: string): readonly CashflowTo
   return totals;
 }
 
-/** The open balances that are due in one week. */
-export interface DueWeek {
-  /** The Monday of the week. */
-  readonly from: Date;
-  /** The Sunday of the week. */
-  readonly to: Date;
-  readonly overdue: number | null;
-  readonly due: number | null;
+/** The places in the middle of the money flow. */
+export const FLOW = {
+  collected: 'Collected',
+  left: 'Left over',
+  paidOut: 'Paid out',
+  earlier: 'Earlier balance',
+} as const;
+
+/** A place of the money flow with the category behind it, if there is one. */
+interface FlowPlace {
+  readonly name: string;
+  readonly category?: string | null;
 }
 
-const MOST_WEEKS = 12;
-
-/** Open balances by the week of their due date, without a gap between two weeks. */
-export function dueWeeks(
-  invoices: readonly Pick<Invoice, 'dueDate' | 'balanceCents' | 'isOverdue'>[],
-): readonly DueWeek[] {
-  const mondayOf = (text: string) => {
-    const day = dayOf(text);
-    return day.getTime() - ((day.getUTCDay() + 6) % 7) * DAY;
+/**
+ * The way of the money: from the customers to the balance and the categories.
+ *
+ * @param short Leaves out the step between the balance and the categories, for a phone.
+ */
+export function moneyLinks(
+  { byCustomer, byCategory }: MoneyFlow,
+  short = false,
+): { readonly links: readonly FlowLink[]; readonly places: readonly FlowPlace[] } {
+  const taken = new Set<string>(Object.values(FLOW));
+  /** The same name means the same place, so a category called like a customer gets a space. */
+  const placeOf = (name: string) => {
+    while (taken.has(name)) name += '\u00a0';
+    taken.add(name);
+    return name;
   };
-  const mondays = invoices.map(({ dueDate }) => mondayOf(dueDate));
-  if (mondays.length === 0) return [];
-  const last = Math.max(...mondays);
-  // One very late invoice would leave no room for the others, so the first bar holds the rest.
-  const first = Math.max(Math.min(...mondays), last - (MOST_WEEKS - 1) * 7 * DAY);
-  return Array.from({ length: (last - first) / (7 * DAY) + 1 }, (_, index) => {
-    const monday = first + index * 7 * DAY;
-    const rows = invoices.filter((_, row) => Math.max(first, mondays[row]) === monday);
-    /** Nothing instead of zero, so an empty week has no number. */
-    const sum = (late: boolean) =>
-      rows.reduce((cents, row) => row.isOverdue === late ? cents + row.balanceCents : cents, 0) /
-        100 || null;
-    return {
-      from: new Date(monday),
-      to: new Date(monday + 6 * DAY),
-      overdue: sum(true),
-      due: sum(false),
-    };
+  const customers = byCustomer.map((row) => ({
+    name: placeOf(row.name ?? 'Other customers'),
+    value: row.amountCents / 100,
+  }));
+  const categories = byCategory.map((row) => ({
+    name: placeOf(row.name ?? 'Other categories'),
+    category: row.name,
+    value: row.amountCents / 100,
+  }));
+  const sumOf = (rows: readonly { readonly value: number }[]) =>
+    rows.reduce((sum, row) => sum + row.value, 0);
+  const [collected, paidOut] = [sumOf(customers), sumOf(categories)];
+  const covered = collected >= paidOut;
+  // When more goes out than comes in, the balance of earlier days pays the rest.
+  const middle = covered ? FLOW.collected : FLOW.paidOut;
+  const last = covered && !short ? FLOW.paidOut : middle;
+  const links = [
+    ...customers.map(({ name, value }) => ({ from: name, to: middle, value })),
+    { from: FLOW.earlier, to: middle, value: paidOut - collected },
+    { from: middle, to: FLOW.left, value: collected - paidOut },
+    { from: middle, to: last, value: last === middle ? 0 : paidOut },
+    ...categories.map(({ name, value }) => ({ from: last, to: name, value })),
+  ].filter(({ value }) => value > 0);
+  return { links, places: categories };
+}
+
+/** The paid invoices in steps of five days. The last step holds everything from 60 days on. */
+export function paymentSteps(daysToPay: MoneyFlow['daysToPay']): readonly Bin[] {
+  const [width, most] = [5, 60];
+  const last = Math.min(most, Math.max(30, ...daysToPay.map(({ days }) => days)));
+  return Array.from({ length: Math.floor(last / width) + 1 }, (_, index) => {
+    const from = index * width;
+    const to = from === most ? Infinity : from + width;
+    const count = daysToPay.reduce(
+      (sum, { days, invoices }) => days >= from && days < to ? sum + invoices : sum,
+      0,
+    );
+    return { from, to, count };
   });
 }

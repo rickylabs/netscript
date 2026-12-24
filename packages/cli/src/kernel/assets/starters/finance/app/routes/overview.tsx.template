@@ -1,10 +1,8 @@
 /** Overview: the amounts of the period, the cash flow, the open work and the latest activity. */
 import { Trend } from '@netscript/charts/trend';
-import { Ranking } from '@netscript/charts/ranking';
-import { ChartScope } from '@netscript/charts';
-import { Alert, Badge, Button, Card, Item, PageHeader, StatsGrid } from '@app/components/ui/mod.ts';
+import { Alert, Button, Card, Item, PageHeader, StatsGrid } from '@app/components/ui/mod.ts';
 import { Avatar } from '@app/components/ui/avatar.tsx';
-import { CashFlowChart, DueChart, SpendingChart } from '@app/islands/OverviewCharts.tsx';
+import { CashFlowChart } from '@app/islands/CashFlowChart.tsx';
 import { hasPermission } from '@app/lib/account.ts';
 import { read } from '@app/lib/calls.ts';
 import { changeOf } from '@app/lib/figures.ts';
@@ -21,6 +19,13 @@ import type {
   ReportDays,
 } from '../../../../contracts/versions/v1/finance.contract.ts';
 import { Amount, Nothing, NotLoaded, Section, Sentence } from '../(_components)/finance-parts.tsx';
+import { OpenInvoices } from '../(_components)/open-invoices.tsx';
+import {
+  CustomersChart,
+  MoneyFlowChart,
+  PaceChart,
+  SpendingChart,
+} from '../(_components)/overview-charts.tsx';
 import { PermissionDenied } from '../(_components)/permission-denied.tsx';
 import { ReportPeriod } from '../(_components)/report-period.tsx';
 
@@ -42,7 +47,7 @@ interface OverviewProps {
   readonly locale: string;
 }
 
-/** Join the amounts of neighboring days until at most ten bars remain. */
+/** Join the amounts of neighboring days until at most ten points remain. */
 function fewer(series: readonly number[]): readonly number[] {
   const size = Math.ceil(series.length / 10);
   return series.flatMap((_, index) =>
@@ -52,11 +57,12 @@ function fewer(series: readonly number[]): readonly number[] {
 
 /** An amount of the period with its change since the period before. */
 function PeriodFigure(
-  { label, value, before, series, days, report, locale }: {
+  { label, value, before, series, form, days, report, locale }: {
     readonly label: string;
     readonly value: number;
     readonly before: number;
     readonly series: readonly number[];
+    readonly form: 'area' | 'line';
     readonly days: number;
     readonly report: OverviewReport;
     readonly locale: string;
@@ -71,7 +77,9 @@ function PeriodFigure(
       detail={before > 0
         ? <span class='finance-date'>was {formatMoney(before, currency, locale)}</span>
         : `Nothing in the ${days} days before`}
-      badge={series.some((amount) => amount > 0) && <Trend values={fewer(series)} suggest='bars' />}
+      badge={series.some((amount) => amount > 0) && (
+        <Trend values={fewer(series)} form={form} curve='smooth' />
+      )}
     />
   );
 }
@@ -93,6 +101,7 @@ function Figures({ report, days, open, locale }: OverviewProps & { report: Overv
         value={report.invoicedCents.value}
         before={report.invoicedCents.before}
         series={report.cashflowSeries.map((row) => row.invoicedCents)}
+        form='area'
         {...{ days, report, locale }}
       />
       <PeriodFigure
@@ -100,16 +109,19 @@ function Figures({ report, days, open, locale }: OverviewProps & { report: Overv
         value={report.collectedCents.value}
         before={report.collectedCents.before}
         series={report.cashflowSeries.map((row) => row.collectedCents)}
+        form='line'
         {...{ days, report, locale }}
       />
       <StatsGrid.Card
         label='Open receivables'
         value={<Amount cents={report.openReceivablesCents} currency={currency} locale={locale} />}
         badge={!!lateCents && (
-          <Badge variant='destructive'>
-            {new Intl.NumberFormat(locale, { style: 'percent' })
-              .format(lateCents / report.openReceivablesCents)} overdue
-          </Badge>
+          <Trend
+            values={[lateCents]}
+            part={lateCents / report.openReceivablesCents}
+            form='meter'
+            tone={2}
+          />
         )}
         detail={count === 0
           ? 'No overdue invoices'
@@ -208,6 +220,7 @@ function OverviewPage(
     );
   }
   const currency = report.reportingCurrency;
+  const flow = report.moneyFlow;
   return (
     <section class='finance-page finance-overview'>
       <PageHeader
@@ -230,62 +243,41 @@ function OverviewPage(
       )}
       <Figures {...{ report, days, open, locale }} />
       <div class='finance-bento'>
-        <Card class='finance-chart finance-cash' data-span='8'>
+        {flow && <MoneyFlowChart {...{ flow, currency, locale }} />}
+        {report.pendingApprovals && (
+          <OpenExpenses pending={report.pendingApprovals} payouts={payouts} locale={locale} />
+        )}
+        <Card
+          class='finance-chart finance-cash'
+          data-span={!flow && report.pendingApprovals ? '8' : '12'}
+        >
           <CashFlowChart
             cashflowSeries={report.cashflowSeries}
+            series={flow?.series}
             to={report.to}
             currency={currency}
             locale={locale}
           />
         </Card>
-        {report.pendingApprovals && (
-          <OpenExpenses pending={report.pendingApprovals} payouts={payouts} locale={locale} />
-        )}
         {openFailed && (
-          <Section title='Money due by week' data-span='8'>
+          <Section title='Open invoices' data-span='6'>
             <div class='finance-section__body'>
               <NotLoaded title='The open invoices could not be loaded' />
             </div>
           </Section>
         )}
         {open && (
-          <Card class='finance-chart finance-due' data-span='8'>
-            <DueChart
-              invoices={open.map(({ dueDate, balanceCents, isOverdue }) => ({
-                dueDate,
-                balanceCents,
-                isOverdue,
-              }))}
-              today={report.to.slice(0, 10)}
-              currency={currency}
-              locale={locale}
-            />
-          </Card>
+          <OpenInvoices invoices={open} today={report.to.slice(0, 10)} {...{ currency, locale }} />
         )}
-        <Card class='finance-chart finance-spending'>
-          <SpendingChart
-            expensesByCategory={report.expensesByCategory}
-            currency={currency}
-            locale={locale}
-          />
-        </Card>
-        <Card class='finance-chart' data-span='6'>
-          <ChartScope locale={locale} timeZone='UTC'>
-            <Ranking
-              title='Top customers'
-              description='Invoiced in this period'
-              data={report.topCustomers.slice(0, 5)}
-              name='customerName'
-              value={(row) => row.totalCents / 100}
-              format={{ style: 'currency', currency }}
-              form='line'
-              message='No invoices in this period.'
-            />
-          </ChartScope>
-        </Card>
+        <SpendingChart expensesByCategory={report.expensesByCategory} {...{ currency, locale }} />
+        <CustomersChart
+          topCustomers={report.topCustomers}
+          data-span={flow ? '4' : '8'}
+          {...{ currency, locale }}
+        />
+        {flow && <PaceChart daysToPay={flow.daysToPay} locale={locale} />}
         {report.recentAudit && (
           <Section
-            data-span='6'
             title='Latest activity'
             link={{ href: appRoutes.audit.href(), label: 'Audit log' }}
           >

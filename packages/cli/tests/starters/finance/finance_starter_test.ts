@@ -1,7 +1,7 @@
 /** End-to-end scaffold, 20-table Drizzle schema parity, DB trigger/CHECK, and service unit tests for `--from finance`. */
 import { assert, assertEquals, assertMatch, assertStringIncludes, assertThrows } from '@std/assert';
 import { walk } from '@std/fs';
-import { fromFileUrl, join, relative } from '@std/path';
+import { basename, fromFileUrl, join, relative } from '@std/path';
 import { DatabaseSync } from 'node:sqlite';
 import { runKit } from '@netscript/database-drizzle/control-plane';
 import { inspectDrizzleWorkspace } from '../../../src/kernel/adapters/database/drizzle/db-check-fast-path.ts';
@@ -209,14 +209,25 @@ Deno.test('init --from finance scaffolds SQLite & PostgreSQL with 20-table parit
         `finance.css must use only --ns-* font tokens, found: ${match[0]}`,
       );
     }
-    const overviewCharts = await Deno.readTextFile(
-      join(sqliteRoot, 'apps/portal/islands/OverviewCharts.tsx'),
-    );
-    assertStringIncludes(overviewCharts, '@netscript/charts');
-    assert(
-      !/<svg\b/i.test(overviewCharts),
-      'OverviewCharts must use @netscript/charts, not hand-drawn SVGs',
-    );
+    // The app draws no chart by itself. Its logo is the only drawing in its own files.
+    const drawings: string[] = [];
+    const portal = join(sqliteRoot, 'apps/portal');
+    for await (
+      const { path } of walk(portal, { exts: ['.tsx'], skip: [/node_modules|[\\/]ui[\\/]/] })
+    ) {
+      if (/<(?:svg|canvas)\b/i.test(await Deno.readTextFile(path))) drawings.push(basename(path));
+    }
+    assertEquals(drawings, ['workspace-frame.tsx'], 'a chart must come from @netscript/charts');
+    for (
+      const file of [
+        'islands/CashFlowChart.tsx',
+        'routes/(_components)/overview-charts.tsx',
+        'routes/(_components)/open-invoices.tsx',
+      ]
+    ) {
+      const source = await Deno.readTextFile(join(portal, file));
+      assertStringIncludes(source, "from '@netscript/charts");
+    }
 
     // Verify every file under starter/resources/ is copied by starter/setup.ts.
     const setupSource = await Deno.readTextFile(join(sqliteRoot, 'starter/setup.ts'));

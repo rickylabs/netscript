@@ -352,7 +352,25 @@ export const OverviewReportSchema = z.object({
   topCustomers: z.array(z.object({
     customerName: z.string(),
     totalCents: aggregateCents,
+    /** The invoiced amounts of the last six months of 30 days, the oldest first. */
+    history: z.array(aggregateCents),
   })),
+  /** The payments of the period, for a person who may see payments, invoices and expenses. */
+  moneyFlow: z.object({
+    paidOutCents: compared(aggregateCents),
+    /** The customers who paid the most. The row without a name holds all others. */
+    byCustomer: z.array(z.object({ name: z.string().nullable(), amountCents: aggregateCents })),
+    /** The categories of the paid expenses, in the same way. */
+    byCategory: z.array(z.object({ name: z.string().nullable(), amountCents: aggregateCents })),
+    /** One row for each row of `cashflowSeries`. */
+    series: z.array(z.object({
+      bucket: IsoDateSchema,
+      collectedCents: aggregateCents,
+      paidOutCents: aggregateCents,
+    })),
+    /** The invoices of the last six months by the days until they were paid, the fewest first. */
+    daysToPay: z.array(z.object({ days: count, invoices: count })),
+  }).nullable(),
   pendingApprovals: z.array(ExpenseSchema).nullable(),
   recentAudit: z.array(AuditEntrySchema).nullable(),
 });
