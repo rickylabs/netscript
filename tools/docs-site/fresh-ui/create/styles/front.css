@@ -217,7 +217,7 @@ button.choice__label::after {
 html[data-app='dark'] .drop {
   background: var(--dark);
 }
-html .drop--any {
+html[data-app] .drop--any {
   background: conic-gradient(from 20deg, #e5484d, #f0a020, #6dbb3a, #1ca8a8, #3b6fe8, #a44ad6,
     #e5484d);
 }

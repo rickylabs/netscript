@@ -43,6 +43,15 @@ export function drawWindow(
   render(opened ? <Chooser key={opened.id} {...{ opened, tool, actions }} /> : null, host);
 }
 
+/** The whole window is in sight, and its part at least in a piece. */
+export function isInSight(): boolean {
+  const [win, part] = ['.tb-win', '.tb-edge'].map((name) =>
+    host!.querySelector(name)!.getBoundingClientRect()
+  );
+  if (root.clientWidth < DOCK_BELOW) return part.top < win.top && part.bottom > 0;
+  return win.top >= 0 && win.bottom <= innerHeight && part.top < innerHeight && part.bottom > 0;
+}
+
 const root = document.documentElement;
 /** The frame reaches out of its box by its own width. */
 const FRAME = 5;
@@ -67,11 +76,15 @@ interface ChooserProps {
 }
 
 /** Place the window after each drawing, so it goes with its part. */
-function usePlace({ element, keys }: Opened) {
+function usePlace({ element, keys, place }: Opened) {
   const win = useRef<HTMLDivElement>(null);
   const frame = useRef<HTMLDivElement>(null);
   const arm = useRef<SVGPathElement>(null);
   const side = useRef<Side | undefined>(undefined);
+  useLayoutEffect(() => {
+    side.current = undefined;
+    delete win.current!.dataset.fit;
+  }, [place]);
   useLayoutEffect(() => {
     const box = boxAround(element, FRAME);
     const view = viewOf(element);

@@ -37,6 +37,8 @@ export interface Opened extends Found {
   readonly keys: boolean;
   /** Another number is another window. */
   readonly id: number;
+  /** Another number is another place for the same window. */
+  readonly place: number;
 }
 
 /** Sizes move this long, and the marks go with them. */
@@ -106,6 +108,7 @@ export async function startEditor(app: App): Promise<Editor> {
   }
 
   let until = 0;
+  let isMoved = false;
   /** The marks stay on their parts while sizes move. */
   function follow(): void {
     const isRunning = performance.now() < until;
@@ -113,9 +116,20 @@ export async function startEditor(app: App): Promise<Editor> {
     if (isRunning) return;
     const step = (): void => {
       draw();
-      if (performance.now() < until) requestAnimationFrame(step);
+      if (performance.now() < until) return void requestAnimationFrame(step);
+      if (isMoved && opened && isReady && !chooser.now!.isInSight()) {
+        opened = { ...opened, place: opened.place + 1 };
+        draw();
+      }
+      isMoved = false;
     };
     requestAnimationFrame(step);
+  }
+
+  /** Parts have other places now, and the open window stays in sight. */
+  function settle(): void {
+    isMoved = true;
+    follow();
   }
 
   async function open({ part, element }: Found, setting: string, keys: boolean): Promise<void> {
@@ -123,7 +137,7 @@ export async function startEditor(app: App): Promise<Editor> {
     spots = [];
     hover = undefined;
     const id = ++count;
-    opened = { part, element, setting, keys, id };
+    opened = { part, element, setting, keys, id, place: 0 };
     isReady = false;
     draw();
     try {
@@ -261,7 +275,7 @@ export async function startEditor(app: App): Promise<Editor> {
   addEventListener('scroll', () => {
     if (opened || hover || spots.length || hint) draw();
   }, { passive: true });
-  addEventListener('resize', follow);
+  addEventListener('resize', settle);
   addEventListener('keydown', (event) => {
     const { key, ctrlKey, metaKey, shiftKey, altKey } = event;
     const send = (): void => tell({ event: 'key', key: { key, ctrlKey, metaKey, shiftKey } });
@@ -285,7 +299,7 @@ export async function startEditor(app: App): Promise<Editor> {
       const goOn = isStill ? undefined : morph();
       return () => {
         goOn?.();
-        follow();
+        settle();
       };
     },
   };

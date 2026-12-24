@@ -1,6 +1,6 @@
 /** The builder below the header: the app in its window, the front, the settings, and the commands. */
 import type { VNode } from 'preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { DEFAULT_PRESET, DEFAULT_SCREEN, SCREENS_URL } from '../catalog.ts';
 import { enterApp, setFull, toTake } from './actions.ts';
 import { Front } from './front.tsx';
@@ -24,7 +24,7 @@ export function Page({ address = APP, onDraw }: PageProps): VNode {
   const [, draw] = useState(0);
   // The app stays the same element with the same address, whatever the page around it does.
   const src = useRef(address).current;
-  useEffect(() => onChange(() => draw((count) => count + 1)), []);
+  useLayoutEffect(() => onChange(() => draw((count) => count + 1)), []);
   useEffect(() => onDraw?.());
   const { side, narrow, full } = state;
   const List = list.now?.List;

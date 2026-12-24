@@ -138,11 +138,12 @@ function repeatPress(): void {
 const mount = byId(PAGE.app);
 const frame = mount.querySelector('iframe')!;
 
+// The script takes over the page as the build has drawn it, and changes it afterwards.
+hydrate(<Page address={frame.getAttribute('src') ?? APP} onDraw={afterDraw} />, mount);
 onScheme((dark) => {
-  state.page = dark ? 'dark' : 'light';
+  show({ page: dark ? 'dark' : 'light' });
   if (root.dataset.builderReady) return refresh();
 });
-hydrate(<Page address={frame.getAttribute('src') ?? APP} onDraw={afterDraw} />, mount);
 connectFrame(frame, {
   ready: () => {},
   failed: () => tellFailure('A part of the app did not load.', () => void refresh()),

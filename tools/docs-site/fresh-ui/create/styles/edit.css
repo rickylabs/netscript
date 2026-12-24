@@ -421,7 +421,7 @@ html[data-edit] body {
   margin: -6px 0 4px;
   overflow: visible;
 }
-[data-tabs][data-fit='narrow'] .tb-tabs button {
+#tb [data-tabs][data-fit='narrow'] .tb-tabs button {
   min-width: 40px;
   padding: 0;
   font-size: 14px;
