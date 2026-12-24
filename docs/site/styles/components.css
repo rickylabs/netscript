@@ -145,12 +145,6 @@
 .ns-hero__aside > .ns-code-block {
   margin: 0 0 32px;
 }
-.ns-hero__aside .ns-code-gutter {
-  display: none;
-}
-.ns-hero__aside .ns-code-body {
-  grid-template-columns: minmax(0,1fr);
-}
 .ns-hero__aside .ns-code-header {
   min-height: 34px;
 }
@@ -317,120 +311,89 @@
 .ns-tabbed__tab[aria-selected="true"]::before {
   visibility: visible;
 }
-.ns-tabbed__hint {
-  display: inline-flex;
-  align-items: center;
-  margin-left: auto;
-  color: var(--ns-muted-fg);
-  font: 400 10px/16px var(--ns-font-mono);
-  white-space: nowrap;
-}
 .ns-tabbed[data-ns-runtime-group] .ns-tabbed__tab {
   font: 400 12px/18px var(--ns-font-mono);
 }
 .ns-tabbed:not(.is-enhanced) > .ns-tabbed__header {
   display: none;
 }
-.ns-tabbed__header .ns-tabbed__tablist {
-  flex: 1;
-  min-width: 0;
-  padding: 0;
-  border: 0;
-  background: none;
-}
-.ns-tabbed.is-enhanced .ns-tabbed__panel .ns-code-header {
-  display: none;
-}
-.ns-tabbed__header > .ns-code-path {
-  max-width: 25%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  overflow-wrap: normal;
-}
 .ns-code-label {
   font: 500 12px/18px var(--ns-font-mono);
-}
-.ns-code-language {
-  margin-left: auto;
-  color: var(--ns-muted-fg);
-  font: 400 11px/18px var(--ns-font-mono);
-  white-space: nowrap;
 }
 .ns-tabbed__panel .ns-code-block {
   border: 0;
   margin: 0;
 }
 .ns-code-block {
+  position: relative;
   border: 1px solid var(--ns-border-subtle);
   margin: 24px 0;
   max-width: 100%;
   min-width: 0;
+  background: var(--ns-code-bg);
+}
+.ns-prose .ns-code-block pre {
+  margin: 0;
+  padding: 16px;
+  border: 0;
+  border-radius: 0;
 }
 .ns-code-header {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 12px;
-  min-height: 36px;
-  padding: 5px 10px 5px 14px;
-  border-bottom: 1px solid var(--ns-border-subtle);
-  background: var(--ns-bg);
+  min-height: 44px;
+  padding: 0 4px 0 16px;
+}
+.ns-code-header:has(.ns-code-path) + pre {
+  padding-top: 0;
 }
 .ns-code-path {
-  display: block;
   min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  overflow-wrap: normal;
+  overflow-wrap: anywhere;
+  color: var(--ns-muted-fg);
   font: 400 12px/18px var(--ns-font-mono);
 }
-.ns-copy-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 24px;
-  margin-left: 0;
-  flex-shrink: 0;
-  padding: 2px 6px;
-  background: var(--ns-card);
-  border: 1px solid var(--ns-border);
-  color: var(--ns-muted-fg);
-  font: 400 11px/16px var(--ns-font-mono);
-}
-.ns-copy-btn:hover {
-  color: var(--ns-fg);
-}
-.ns-code-body {
-  display: grid;
-  grid-template-columns: auto minmax(0,1fr);
+/* Without a path the button stands in the corner of the code. */
+.ns-code-header:not(:has(.ns-code-path)) {
+  position: absolute;
+  z-index: 1;
+  top: 4px;
+  right: 4px;
+  min-height: 0;
+  padding: 0;
   background: var(--ns-code-bg);
 }
-.ns-code-gutter {
-  padding: 16px 0 16px 12px;
-  min-width: 34px;
-  text-align: right;
-  white-space: pre;
-  color: var(--ns-muted-fg);
-  user-select: none;
-  font: 400 var(--ns-studio-prose-code-size)/var(--ns-studio-prose-code-line) var(--ns-font-mono);
+.ns-prose .ns-code-block.is-command pre {
+  padding: 14px 52px 14px 16px;
 }
-.ns-prose .ns-code-body pre {
-  margin: 0;
-  padding: 16px 16px 16px 12px;
+.ns-copy-btn {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 36px;
+  height: 36px;
   border: 0;
-  border-radius: 0;
-  font-size: var(--ns-studio-prose-code-size);
-  line-height: var(--ns-studio-prose-code-line);
+  padding: 0;
+  background: none;
+  color: var(--ns-muted-fg);
 }
-.ns-code-body pre::-webkit-scrollbar {
-  height: 3px;
+.ns-copy-btn:hover {
+  background: var(--ns-hover);
+  color: var(--ns-fg);
 }
-.ns-code-body pre::-webkit-scrollbar-thumb {
-  background: var(--ns-studio-code-scroll-thumb);
+.ns-copy-btn svg {
+  stroke-width: 1.75;
 }
-.ns-code-body pre::-webkit-scrollbar-track {
-  background: var(--ns-surface);
+.is-enhanced .ns-code-label {
+  display: none;
+}
+@media (pointer: coarse) {
+  .ns-copy-btn {
+    width: 44px;
+    height: 44px;
+  }
 }
 .ns-callout {
   margin: 24px 0 32px;
@@ -608,52 +571,6 @@
   font-family: var(--ns-font-mono);
   font-size: 12px;
 }
-.ns-prose .ns-file-tree {
-  list-style: none;
-  padding: 0 0 0 20px;
-  margin: 0;
-  font: 400 13px/26px var(--ns-font-mono);
-}
-.ns-prose .ns-file-tree--root {
-  border: 1px solid var(--ns-border-subtle);
-  padding: 16px 20px;
-  margin: 24px 0 32px;
-  max-width: 100%;
-  overflow-x: auto;
-  background: var(--ns-bg);
-}
-.ns-prose .ns-file-tree li {
-  list-style: none;
-  margin: 0;
-}
-.ns-file-tree__row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 26px;
-  white-space: nowrap;
-}
-.ns-file-tree__icon {
-  flex-shrink: 0;
-}
-.ns-file-tree__comment {
-  margin-left: 8px;
-  color: var(--ns-muted-fg);
-  font-size: 12px;
-}
-/* Code spans keep the comment's mono size instead of the prose chip's smaller one. */
-.ns-file-tree__comment code {
-  font-size: inherit;
-}
-.ns-file-tree__ownership {
-  margin-left: auto;
-  padding-left: 20px;
-  font-size: 11px;
-}
-.ns-file-tree [data-ownership="generated"],
-.ns-file-tree [data-ownership="guidance"] > .ns-file-tree__row .ns-file-tree__ownership {
-  color: var(--ns-muted-fg);
-}
 .ns-prose .ns-learning-path {
   display: grid;
   grid-template-columns: repeat(auto-fit,minmax(100px,1fr));
@@ -750,30 +667,6 @@
   background: var(--ns-warning-subtle);
   color: var(--ns-warning-text);
 }
-.ns-diagram {
-  margin: 24px 0 32px;
-}
-.ns-diagram__viewport {
-  padding: 16px;
-  border: 1px solid var(--ns-border-subtle);
-  overflow: auto;
-  background: var(--ns-bg);
-}
-.ns-diagram__viewport > svg {
-  display: block;
-  width: 100%;
-  min-width: 640px;
-  height: auto;
-}
-.ns-diagram__viewport .katex path {
-  fill: var(--ns-fg);
-}
-.ns-diagram__caption {
-  margin-top: 12px;
-  color: var(--ns-muted-fg);
-  font-size: 13px;
-  line-height: 18px;
-}
 .ns-comparison {
   margin: 24px 0 32px;
 }
@@ -859,12 +752,6 @@
   .ns-hero__aside {
     margin-top: 40px;
   }
-  .ns-hero__aside .ns-code-gutter {
-    display: block;
-  }
-  .ns-hero__aside .ns-code-body {
-    grid-template-columns: auto minmax(0,1fr);
-  }
   .ns-feature-grid,
   .ns-cards-grid[data-columns],
   .ns-nextprev {
@@ -890,9 +777,6 @@
   .ns-tabbed__tablist {
     gap: 16px;
     padding: 0 12px;
-  }
-  .ns-tabbed__hint {
-    display: none;
   }
   .ns-code-header {
     padding-left: 10px;

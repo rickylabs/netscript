@@ -1,0 +1,7 @@
+flowchart LR
+  accTitle: One projection for the seed and the live path
+  chunks["<code>chunks</code>"]:::outside
+  project(["<code>projectChatSnapshot</code>"]):::strong
+  result["<code>{ messages, renderParts }</code>"]
+  chunks --> project
+  project --> result

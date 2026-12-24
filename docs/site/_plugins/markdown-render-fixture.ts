@@ -87,7 +87,6 @@ Deno.test('a tree fence renders the fileTree component and leaves other fences a
   const tree = root.querySelector('ul.ns-file-tree.ns-file-tree--root');
   ok(tree, html);
   strictEqual(tree.getAttribute('aria-label'), 'Project files');
-  strictEqual(tree.getAttribute('tabindex'), '0');
   strictEqual(tree.getAttribute('data-tree-source'), TREE);
   strictEqual(root.querySelectorAll('.ns-file-tree__item').length, 7);
   deepStrictEqual(

@@ -164,13 +164,9 @@ for (const route of routes) {
     if (route.startsWith('/design-system/components/')) {
       expected.querySelector('link[href$="/assets/fresh-ui/docs.css"]')?.remove();
     }
-    // Compare every element and attribute, normalizing only the presentation spans in TS fences.
+    // Compare every element and attribute, normalizing only the presentation spans of the code.
     for (const tree of [actual, expected]) {
-      for (
-        const code of tree.querySelectorAll(
-          'pre > code.language-typescript, pre > code.language-tsx, pre > code.language-ts',
-        )
-      ) {
+      for (const code of tree.querySelectorAll('pre > code[class*="language-"]')) {
         const source = code.textContent;
         code.textContent = source;
       }

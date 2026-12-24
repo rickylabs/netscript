@@ -99,6 +99,9 @@ async function enhanceArticle(): Promise<void> {
 }
 
 void enhanceArticle();
+if (document.querySelector('.ns-diagram')) {
+  void import('./client/figures/open.ts').then(({ enhanceFigures }) => enhanceFigures());
+}
 
 // A link closes the sheet it stands in. A sheet gives the focus back to its button, and that would
 // stop the jump to the chosen section, so the section takes the focus instead.

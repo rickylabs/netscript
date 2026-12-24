@@ -40,6 +40,10 @@ const LANDING_SHEETS = [
 
 const read = (name: string) => Deno.readTextFileSync(join(APP_ROOT, 'assets', name + '.css'));
 
+/** A sheet that the Lume build of the documentation uses as well. */
+const readShared = (name: string) =>
+  Deno.readTextFileSync(join(APP_ROOT, '../../docs/site/styles', name + '.css'));
+
 /** Collapse CSS whitespace and comments while leaving quoted string literals verbatim. */
 export function minifyCss(css: string): string {
   const strings: string[] = [];
@@ -150,6 +154,7 @@ export async function writeStyles(pages: ManifestPage[]): Promise<Record<string,
   }
   const frame = resolveFonts(read('fonts') + read('docs'));
   await sheet('search', [], read('search'));
+  await sheet('viewer', [], readShared('diagram') + readShared('figures') + read('viewer'));
   await sheet('menus', [], read('lists') + read('menus'));
   result['/explore/'] = await sheet('explore', [], frame + read('tools') + read('explorer'));
   result['/benchmarks/'] = await sheet(
@@ -179,9 +184,19 @@ export async function writeStyles(pages: ManifestPage[]): Promise<Record<string,
         new URL('../../../docs/site/_components/design/styles.css', import.meta.url),
       );
       result[path] = await sheet('design', [], article + read('design') + code, design);
-    } else if (/<(?:code|pre)[\s>]|ns-code|data-type-card|\b(?:code|hljs)-/.test(html)) {
-      result[path] = await sheet('article-code', [], article + code);
-    } else result[path] = await sheet('article', [], article);
+    } else {
+      const hasCode = /<(?:code|pre)[\s>]|ns-code|data-type-card|\b(?:code|hljs)-/.test(html);
+      const hasFigure = html.includes('class="ns-diagram"');
+      const hasTree = html.includes('ns-file-tree--root');
+      const name = ['article', hasCode && 'code', hasFigure && 'figure', hasTree && 'tree'];
+      result[path] = await sheet(
+        name.filter(Boolean).join('-'),
+        [],
+        article + (hasCode ? code : '') +
+          (hasFigure ? readShared('diagram') + readShared('figures') : '') +
+          (hasTree ? readShared('file-tree') : ''),
+      );
+    }
   }
   return result;
 }

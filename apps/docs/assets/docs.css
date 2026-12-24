@@ -124,6 +124,7 @@ a {
 button,
 input,
 select {
+  max-width: 100%;
   font: inherit;
   color: inherit;
 }
