@@ -1,4 +1,5 @@
 /** The usual look of a preview: the floating card of the theme, below the line with the link. */
+import { partsOf } from './links.ts';
 import {
   type Frame,
   type LoadedSection,
@@ -51,17 +52,21 @@ class Card implements Look {
   #place(content: HTMLElement): void {
     const { link, text } = this.#view;
     const { clientWidth, clientHeight } = document.documentElement;
-    const { offsetWidth: width, offsetHeight } = this.#card;
+    // The page can be larger than its measures say. The card is as much larger.
+    const zoom = this.#card.currentCSSZoom ?? 1;
+    // A motion can change the size of the card, and it does not change these.
+    const { offsetWidth, offsetHeight } = this.#card;
     // The styles give the space between the line and the card as its margin.
     const { marginTop, marginBottom } = getComputedStyle(this.#card);
-    const height = parseFloat(marginTop) + offsetHeight + parseFloat(marginBottom);
+    const height = (parseFloat(marginTop) + offsetHeight + parseFloat(marginBottom)) * zoom;
+    const width = offsetWidth * zoom;
     // A header that stays at the top covers this part of the window.
     const header = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
 
-    const lines = [...link.getClientRects()];
+    const lines = partsOf(link);
     const first = lines[0];
     const last = lines.at(-1)!;
-    const lead = (parseFloat(getComputedStyle(link).lineHeight) - last.height) / 2 || 0;
+    const lead = leadOf(link, last.height, zoom);
     const below = last.bottom + lead;
     const above = first.top - lead - height;
     const lowest = clientHeight - EDGE - height;
@@ -70,13 +75,22 @@ class Card implements Look {
 
     // The text of the card stands under the start of the link, and ends with the text around it.
     const [start, end] = insideOf(text);
-    const pad = textLeft(content) - this.#card.getBoundingClientRect().left;
+    const pad = this.#padOf(content.firstElementChild as HTMLElement) * zoom;
     let left = Math.min((this.side > 0 ? last : first).left - pad, end + pad - width);
     if (left - start < LEAST_REST) left = start - pad;
     left = clamp(left, EDGE, clientWidth - EDGE - width);
 
-    this.#card.style.left = `${Math.round(left + scrollX)}px`;
-    this.#card.style.top = `${Math.round(top + scrollY)}px`;
+    this.#card.style.left = `${Math.round((left + scrollX) / zoom)}px`;
+    this.#card.style.top = `${Math.round((top + scrollY) / zoom)}px`;
+  }
+
+  /** The space between the edge of the card and the title. */
+  #padOf(title: HTMLElement): number {
+    let pad = parseFloat(getComputedStyle(title).paddingLeft);
+    for (let part = title; part !== this.#card; part = part.offsetParent as HTMLElement) {
+      pad += part.offsetLeft + part.offsetParent!.clientLeft;
+    }
+    return pad;
   }
 
   /** The styles of a theme can have a motion for this. */
@@ -112,8 +126,9 @@ function insideOf(block: Element): [start: number, end: number] {
   ];
 }
 
-function textLeft(content: HTMLElement): number {
-  const range = document.createRange();
-  range.selectNodeContents(content.firstElementChild!);
-  return range.getBoundingClientRect().left;
+/** The space between the text of a link and the edge of its line. */
+function leadOf(link: Element, height: number, zoom: number): number {
+  const { display, lineHeight } = getComputedStyle(link);
+  // A link with a shape of its own makes the line as high as itself.
+  return display === 'inline' ? (parseFloat(lineHeight) * zoom - height) / 2 || 0 : 0;
 }

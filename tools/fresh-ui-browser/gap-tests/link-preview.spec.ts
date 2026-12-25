@@ -181,7 +181,7 @@ test('link-preview/never-loads-what-is-not-a-page', async ({ page }, info) => {
   await isClosed(page);
   asked.length = 0;
   const links = page.locator('#never a, a.never');
-  await expect(links).toHaveCount(18);
+  await expect(links).toHaveCount(19);
   for (const link of await links.all()) {
     await pointAt(link, 1);
     await page.waitForTimeout(150);
@@ -766,6 +766,12 @@ test('link-preview/a-copy-from-an-earlier-visit-is-not-shown', async ({ page }, 
   await page.clock.runFor(120_000);
   await look('Saved 1 times.');
   expect((await reads(page)).map(({ by }) => by)).toEqual(['browser', 'script']);
+  // Both requests for that page are from the preview, so the page is still good.
+  await look('Saved 1 times.');
+  expect(await reads(page)).toHaveLength(2);
+  // The next request to this address is not from the preview.
+  await save(page, 'orders');
+  await look('Saved 2 times.');
 
   // With a `max-age` that copy is still good.
   await open(page, info, `&cache=${encodeURIComponent('max-age=3600')}`);
@@ -858,6 +864,49 @@ const PAGES: Record<string, [page: string, hash: string, shown: unknown]> = {
     '',
     { title: 'Orders', code: Array(8).fill('line') },
   ],
+  'a sample with colours': [
+    `<h1>Orders</h1><pre><code><span class="hljs-comment">/* One
+  order */</span>
+<span class="hljs-keyword">class</span> <span class="hljs-title class_">Order</span> {
+  id = <span class="hljs-number">1</span>;
+}</code></pre>`,
+    '',
+    {
+      title: 'Orders',
+      code: [
+        '[comment|/* One]',
+        '[comment|  order */]',
+        '[keyword|class] [function|Order] {',
+        '  id = [number|1];',
+        '}',
+      ],
+    },
+  ],
+  'a sample with a row for each line': [
+    `<h1>Orders</h1><pre><code>${
+      [
+        '',
+        '  <b data-syntax="keyword">await</b> save(',
+        ' <i> </i>  <b data-syntax="string">"a"</b><b data-syntax="punctuation">,</b>',
+        '',
+        '  ) as <b data-syntax="type">Order</b>;',
+        ' ',
+      ].map((code, index) =>
+        `<span data-part="line"><span data-part="line-number">${index}</span>` +
+        `<span data-part="code">${code}</span></span>`
+      ).join('')
+    }</code></pre>`,
+    '',
+    {
+      title: 'Orders',
+      code: [
+        '[keyword|await] save(',
+        '  [string|"a"][punctuation|,]',
+        '',
+        ') as [type|Order];',
+      ],
+    },
+  ],
 };
 
 test('link-preview/reads-every-kind-of-page', async ({ page }, info) => {
@@ -875,7 +924,11 @@ test('link-preview/reads-every-kind-of-page', async ({ page }, info) => {
         place: section.place,
         title: section.title,
         text: section.text?.map((piece) => piece.text).join(''),
-        code: section.code?.map((line) => line.map(([text]) => text).join('')),
+        code: section.code?.map((line) =>
+          line.map(([text, name]) =>
+            name ? `[${name.replace('ns-link-preview__', '')}|${text}]` : text
+          ).join('')
+        ),
       };
     }, [html, hash]);
     expect(found, name).toEqual(wanted);
@@ -1125,7 +1178,7 @@ test('link-preview/its-text-starts-under-the-word', async ({ page }, info) => {
   await writeText(page, 700, 600);
   const ends = await placeOf(page, link);
   isAt(ends.card.right, ends.text.right + pad);
-  await writeText(page, 420, 300);
+  await writeText(page, 360, 300);
   const narrow = await placeOf(page, link);
   isAt(narrow.title, narrow.text.left);
   // The space of the element around the text is not a part of it.
@@ -1172,14 +1225,14 @@ test('link-preview/a-theme-can-move-its-parts', async ({ page }, info) => {
     content: `
       .ns-link-preview { --ns-link-preview-gap: .5rem; --ns-link-preview-pad: 6px; }
       .ns-link-preview__place { order: 1; }
-      .ns-link-preview__in { padding: 14px; }
+      .ns-link-preview__in { position: relative; margin-inline-start: 7px; padding: 14px; }
       .ns-link-preview__title { padding-inline-start: 5px; }`,
   });
   const link = await writeText(page, 700, 140);
   const { card, lines, title: start } = await placeOf(page, link);
   isAt(card.top, lines[0].bottom + 8);
   isAt(start, lines[0].left);
-  expect(start - card.left).toBeGreaterThanOrEqual(25);
+  expect(start - card.left).toBeGreaterThanOrEqual(32);
   // The order of the text is the same in all themes.
   const parts = await preview(page).locator('.ns-link-preview__box').evaluate((box) =>
     [...box.children].map((part) => [part, ...part.children].map((it) => it.className))
@@ -1191,6 +1244,166 @@ test('link-preview/a-theme-can-move-its-parts', async ({ page }, info) => {
   const place = (await shown(page).locator('.ns-link-preview__place').boundingBox())!;
   const text = (await shown(page).locator('.ns-link-preview__text').boundingBox())!;
   expect(place.y).toBeGreaterThan(text.y + text.height);
+});
+
+test('link-preview/finds-its-place-on-every-page', async ({ page }, info) => {
+  await page.setViewportSize({ width: 1000, height: 700 });
+  /** Where the line of the title starts, also when its text is somewhere else in it. */
+  const start = () =>
+    preview(page).locator('.ns-link-preview__title').evaluate((title) =>
+      title.getBoundingClientRect().left
+    );
+  await open(page, info);
+  let link = await writeText(page, 700, 140);
+  await page.locator('#first').evaluate((it) => it.style.lineHeight = '40px');
+
+  // The text of the card can stand in the middle.
+  const style = await page.addStyleTag({ content: '.ns-link-preview { text-align: center; }' });
+  let { card, lines, text: around, title: letters } = await placeOf(page, link);
+  isAt(await start(), lines[0].left);
+  expect(letters).toBeGreaterThan(lines[0].left + 40);
+  await style.evaluate((it) => it.remove());
+
+  // A motion can start with a smaller card.
+  const motion = await page.addStyleTag({
+    content: `
+      @keyframes grow { from { scale: .5; } }
+      .ns-link-preview:popover-open { animation: grow .2s; }`,
+  });
+  await writeText(page, 700, 600);
+  ({ lines, text: around } = await placeOf(page, link));
+  await preview(page).evaluate((it) => Promise.all(it.getAnimations().map((it) => it.finished)));
+  const large = (await preview(page).boundingBox())!;
+  isAt(large.x + large.width, around.right + await start() - large.x);
+  isAt(large.y, lines[0].bottom + 1);
+  await motion.evaluate((it) => it.remove());
+
+  // The first part of a link can be empty, at the end of the line before.
+  await link.evaluate((it) => it.replaceChildren(document.createElement('br'), 'order'));
+  await page.locator('main').evaluate((main) => main.style.paddingTop = '120vh');
+  await link.evaluate((it) => scrollBy(0, it.getBoundingClientRect().bottom - innerHeight + 90));
+  ({ card, lines } = await placeOf(page, link));
+  expect(lines).toHaveLength(1);
+  isAt(card.bottom, lines[0].top - 1);
+  await expect(title(page)).toHaveText('Orders');
+
+  // A link can be a button in the line.
+  await open(page, info);
+  link = await writeText(page, 700, 140);
+  await page.locator('#first').evaluate((it) => it.style.lineHeight = '40px');
+  await link.evaluate((it) =>
+    Object.assign(it.style, { display: 'inline-block', padding: '10px' })
+  );
+  ({ card } = await placeOf(page, link));
+  isAt(card.top, await link.evaluate((it) => it.getBoundingClientRect().bottom) + 1);
+  await link.evaluate((it) => it.removeAttribute('style'));
+
+  // The page can be larger than its measures say.
+  await page.evaluate(() => document.documentElement.style.zoom = '1.25');
+  await placeOf(page, link);
+  const [line, box] = [(await link.boundingBox())!, (await preview(page).boundingBox())!];
+  isAt(await start(), line.x);
+  // The line is 50 pixels high now, and the card starts one larger pixel below it.
+  isAt(box.y, line.y + line.height / 2 + 25 + 1.25);
+
+  // In a page from right to left the letters are at the other end of the title.
+  await open(page, info, '&dir=rtl');
+  await writeText(page, 700, 0);
+  ({ lines, title: letters } = await placeOf(page, page.locator('#states')));
+  isAt(await start(), lines[0].left);
+  expect(letters).toBeGreaterThan(lines[0].left + 40);
+});
+
+test('link-preview/a-long-line-of-code-makes-it-wider', async ({ page }, info) => {
+  const { width, height } = page.viewportSize()!;
+  if (width > 800) await page.setViewportSize({ width: 800, height });
+  await open(page, info);
+  await pointAt(page.locator('#states'));
+  await expect(title(page)).toHaveText('States of an order');
+  const usual = (await preview(page).boundingBox())!.width;
+  await pointAway(page);
+  await isClosed(page);
+  const link = page.locator('#refund');
+  await link.evaluate((it: HTMLAnchorElement) => it.hash = '#sample');
+  await pointAt(link);
+  await expect(title(page)).toHaveText('Sample');
+  const box = (await preview(page).boundingBox())!;
+  expect(box.x).toBeGreaterThanOrEqual(8);
+  expect(box.x + box.width).toBeLessThanOrEqual(Math.min(width, 800) - 8);
+  // 21 and 32 times the size of the letters.
+  if (width > 600) expect([usual, box.width]).toEqual([336, 512]);
+  // The line ends in the card, and each kind of code has its colour.
+  const code = shown(page).locator('.ns-link-preview__code code');
+  expect(await code.evaluate((it) => it.scrollWidth - it.clientWidth)).toBeGreaterThan(100);
+  const end = (await code.boundingBox())!;
+  expect(end.x + end.width).toBeLessThan(box.x + box.width);
+  await expect(code).toHaveCSS('mask-image', /linear-gradient/);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  const { violations } = await new AxeBuilder({ page }).include('.ns-link-preview').analyze();
+  expect(violations).toEqual([]);
+  // The colours of the theme are in it.
+  const colours = await code.evaluate((it) => {
+    for (const [name, value] of [['keyword', 'red'], ['number', 'lime']]) {
+      document.documentElement.style.setProperty(`--ns-code-syntax-${name}`, value);
+    }
+    const wanted = document.createElement('i');
+    wanted.style.color = 'color-mix(in oklab, red, red)';
+    it.append(wanted);
+    return [...it.querySelectorAll('i')].map((part) => getComputedStyle(part).color);
+  });
+  expect(colours[0]).toBe(colours[2]);
+  expect(colours[1]).not.toBe(colours[2]);
+  expect(colours[1]).not.toBe(await code.evaluate((it) => getComputedStyle(it).color));
+});
+
+test('link-preview/has-an-edge-with-high-contrast', async ({ page }, info) => {
+  await open(page, info);
+  // The card of this theme has a shadow and no line, and high contrast has no shadows.
+  await page.evaluate(() => document.documentElement.dataset.flavor = 'cloud');
+  await pointAt(page.locator('#states'));
+  await expect(title(page)).toHaveText('States of an order');
+  await expect(preview(page)).toHaveCSS('border-top-width', '0px');
+  await page.emulateMedia({ forcedColors: 'active' });
+  await expect(preview(page)).toHaveCSS('border-top-width', '1px');
+  // This one lets light through, and then the text of the page would show in it.
+  await page.evaluate(() => {
+    const { dataset, style } = document.documentElement;
+    dataset.theme = 'glass';
+    style.setProperty('--ns-material-fill-strong', 'rgb(0 0 0 / .5)');
+  });
+  await expect(preview(page)).toHaveCSS('background-color', /^rgb\(/);
+  await page.emulateMedia({ forcedColors: 'none' });
+  await expect(preview(page)).toHaveCSS('background-color', 'rgba(0, 0, 0, 0.5)');
+  // A reader can also turn only the light off.
+  await expect(preview(page)).toHaveCSS('backdrop-filter', /blur/);
+  const session = await page.context().newCDPSession(page);
+  await session.send('Emulation.setEmulatedMedia', {
+    features: [{ name: 'prefers-reduced-transparency', value: 'reduce' }],
+  });
+  await expect(preview(page)).toHaveCSS('backdrop-filter', 'none');
+});
+
+test('link-preview/a-look-gets-its-calls-in-order', async ({ page }, info) => {
+  await open(page, info, '&look&wait=150');
+  const wanted: string[] = [];
+  const gets = (...calls: string[]) => {
+    wanted.push(...calls);
+    const read = () => page.evaluate(() => (globalThis as unknown as { calls: string[] }).calls);
+    return expect.poll(read).toEqual(wanted);
+  };
+  await pointAt(page.locator('#order'));
+  await gets('wait order', 'open Orders');
+  // The next link of the same text waits while the preview is open.
+  await pointAt(page.locator('#refund'), 1);
+  await gets('wait refund next', 'open Limits');
+  // Its motion does not work, and it still goes.
+  await pointAway(page);
+  await isClosed(page);
+  await gets('hide', 'close');
+  // This one leads to a file for a program, so nothing opens.
+  await pointAt(page.locator('#data'));
+  await gets('wait data', 'hide', 'close');
+  await isClosed(page);
 });
 
 test('link-preview/stays-inside-a-low-window', async ({ page }, info) => {

@@ -30,6 +30,16 @@ const TEXT_LENGTH = 210;
 /** A sentence that is longer than this is cut. */
 const SENTENCE_LENGTH = 420;
 const CODE_LINES = 8;
+/** The kinds of code that have a colour, and what highlight.js and the code block call them. */
+const CODE_KINDS: readonly (readonly [kind: string, names: RegExp])[] = [
+  ['comment', /comment|quote|meta/],
+  ['string', /string|regexp|addition/],
+  ['number', /number|literal|symbol|bullet/],
+  ['function', /function|title|section|attr|selector-(?:id|class)/],
+  ['type', /type|built_in|class/],
+  ['punctuation', /punctuation|operator/],
+  ['keyword', /keyword|tag|name/],
+];
 
 /** The section behind the hash of a link, or the start of its page. */
 export const readSection: ReadSection = (page, link) => {
@@ -79,12 +89,54 @@ function firstItems(list: Element): TextPiece[] {
 }
 
 /** The first lines of a code sample, without the space that all of them start with. */
-function firstLines({ textContent }: Element): Section['code'] {
-  const lines = textContent!.replace(/^(?:[ \t]*\n)+/, '').trimEnd().split('\n')
-    .slice(0, CODE_LINES);
-  const indent = Math.min(...lines.filter((line) => line.trim()).map((line) => line.search(/\S/)));
-  return lines.map((line) => [[line.slice(indent)]]);
+function firstLines(sample: Element): Section['code'] {
+  // The code block of Fresh UI has an element for each line, and one for its number.
+  const rows = [...sample.querySelectorAll('[data-part=line] > [data-part=code]')];
+  const all = (rows.length > 0 ? rows : [sample]).flatMap((row) => linesOf(row, classOf));
+  const start = all.findIndex(hasText);
+  const lines = all.slice(start, Math.min(start + CODE_LINES, all.findLastIndex(hasText) + 1));
+  const indent = Math.min(...lines.filter(hasText).map((line) => textOf(line).search(/\S/)));
+  return lines.map((line) => {
+    let rest = indent;
+    return line.flatMap(([text, className]) => {
+      const kept = text.slice(rest);
+      rest = Math.max(0, rest - text.length);
+      return kept ? [[kept, className] as const] : [];
+    });
+  });
 }
+
+/** The lines of some code. Each piece has the class that `classOf` gives to an element around it. */
+export function linesOf(
+  code: Element,
+  classOf: (owner: Element) => string | undefined,
+): CodePiece[][] {
+  const lines: CodePiece[][] = [[]];
+  const walker = code.ownerDocument.createTreeWalker(code, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    let owner = node.parentElement;
+    let className: string | undefined;
+    while (owner && owner !== code && !className) {
+      className = classOf(owner);
+      owner = owner.parentElement;
+    }
+    for (const [index, text] of (node.textContent ?? '').split('\n').entries()) {
+      if (index > 0) lines.push([]);
+      if (text) lines.at(-1)!.push(className ? [text, className] : [text]);
+    }
+  }
+  return lines;
+}
+
+function classOf(owner: Element): string | undefined {
+  const name = owner.getAttribute('data-syntax') ?? /\bhljs-\S+/.exec(owner.className)?.[0];
+  const kind = name && CODE_KINDS.find(([, names]) => names.test(name))?.[0];
+  return kind && `ns-link-preview__${kind}`;
+}
+
+export const textOf = (line: readonly CodePiece[]): string => line.map(([text]) => text).join('');
+
+const hasText = (line: readonly CodePiece[]) => textOf(line).trim() !== '';
 
 /** The page above this one: from its breadcrumb, or the last part of its title. */
 function parentOf(page: Document): string | undefined {

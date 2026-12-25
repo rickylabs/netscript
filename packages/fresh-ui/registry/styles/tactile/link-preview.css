@@ -1,0 +1,19 @@
+/* What the preview of a link looks like inside. */
+.ns-link-preview.ns-link-preview {
+  --ns-link-preview-gap: 8px;
+  /* The colours of the code are made for the ground of a code block. */
+  --ns-link-preview-hue: 76%;
+}
+
+.ns-link-preview .ns-link-preview__text {
+  color: color-mix(in oklab, var(--ns-muted-fg) 88%, var(--ns-fg));
+}
+
+.ns-link-preview .ns-link-preview__code {
+  margin-block-start: var(--ns-space-2);
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: var(--ns-tactile-surface-base);
+  box-shadow: inset 2px 2px 5px var(--ns-tactile-inset-shade), inset -3px -3px 7px
+    var(--ns-tactile-inset-highlight);
+}

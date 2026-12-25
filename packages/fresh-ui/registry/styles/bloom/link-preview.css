@@ -1,0 +1,74 @@
+/* What the preview of a link looks like inside. */
+.ns-link-preview.ns-link-preview {
+  --ns-link-preview-gap: 5px;
+}
+
+.ns-link-preview .ns-link-preview__box {
+  padding: 20px 24px 24px;
+}
+
+/* The notch has the ground of the page, and covers the round corner of the card. */
+@supports (clip-path: shape(from 0 0, line to 100% 0, close)) {
+  .ns-link-preview .ns-link-preview__box::before {
+    content: '';
+    position: absolute;
+    inset: -2px -2px auto auto;
+    inline-size: 66px;
+    block-size: 66px;
+    background: var(--ns-bg);
+    clip-path: shape(from 0 2px, arc to 12px 14px of 12px cw, vline to 34px, arc to 32px 54px of 20px ccw, hline to 52px, arc to 64px 66px of 12px cw, hline to 66px, vline to 30px, arc to 36px 0 of 30px ccw, hline to 0, close);
+  }
+}
+
+/* The disc in the notch, and its arrow. */
+.ns-link-preview .ns-link-preview__in::before {
+  content: '';
+  position: absolute;
+  inset: 3px 3px auto auto;
+  inline-size: 40px;
+  block-size: 40px;
+  border-radius: 50%;
+  background: var(--ns-bloom-hero, var(--ns-primary));
+}
+
+.ns-link-preview .ns-link-preview__in::after {
+  content: '';
+  position: absolute;
+  inset: 15px 15px auto auto;
+  inline-size: 16px;
+  block-size: 16px;
+  background: #fff;
+  clip-path: polygon(5.4px 3.6px, 12.4px 3.6px, 12.4px 10.6px, 10.6px 10.6px, 10.6px 6.6px, 4.7px 12.5px, 3.5px 11.3px, 9.4px 5.4px, 5.4px 5.4px);
+}
+
+/* With high contrast only the line of the card is there. */
+@media (forced-colors: active) {
+  .ns-link-preview.ns-link-preview :is(.ns-link-preview__box, .ns-link-preview__in)::before,
+  .ns-link-preview.ns-link-preview .ns-link-preview__in::after {
+    content: none;
+  }
+}
+
+.ns-link-preview .ns-link-preview__place {
+  padding-inline-end: 56px;
+  color: var(--ns-bloom-muted, var(--ns-muted-fg));
+}
+
+.ns-link-preview .ns-link-preview__title {
+  padding-inline-end: 40px;
+  font-weight: 400;
+  font-size: 24px;
+  line-height: 28px;
+  letter-spacing: -0.02em;
+}
+
+.ns-link-preview .ns-link-preview__text {
+  color: var(--ns-bloom-fg, var(--ns-fg));
+}
+
+.ns-link-preview .ns-link-preview__code {
+  margin-block-start: var(--ns-space-2);
+  padding: 10px 14px;
+  border-radius: 18px;
+  background: var(--ns-bloom-surface, var(--ns-card));
+}

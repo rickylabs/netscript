@@ -1,5 +1,6 @@
-import { useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import LinkPreview from '../../packages/fresh-ui/registry/islands/LinkPreview.tsx';
+import type { MakeLook } from '../../packages/fresh-ui/registry/lib/link-preview/preview.ts';
 import {
   type ReadSection,
   readSection,
@@ -24,8 +25,24 @@ const readTitle: ReadSection = (page, link) => ({
   title: `${link.textContent} in ${page.title}`,
 });
 
-/** One test gives many pages to the reader. */
-Object.assign(globalThis, { readSection });
+/** A look that writes its calls down. Its motion at the end does not work. */
+const calls: string[] = [];
+const writeCalls: MakeLook = ({ root }) => {
+  root.style.inset = 'auto 0 0 auto';
+  return {
+    side: 1,
+    wait: ({ link, goesOn }) => void calls.push(`wait ${link.id}${goesOn ? ' next' : ''}`),
+    open: ({ content }) => void calls.push(`open ${content.at(-1)!.firstChild!.textContent}`),
+    hide: () => {
+      calls.push('hide');
+      return Promise.reject(new Error('No motion'));
+    },
+    close: () => void calls.push('close'),
+  };
+};
+
+/** One test gives many pages to the reader, and one reads the calls. */
+Object.assign(globalThis, { readSection, calls });
 
 /** Links in a text, and all the kinds of links that never load ahead. */
 export function LinkPreviews() {
@@ -34,6 +51,12 @@ export function LinkPreviews() {
   const read: ReadSection | undefined = parameters.has('own')
     ? (page, link) => readTitle(page, link)
     : undefined;
+  useEffect(() => {
+    if (!parameters.has('look')) return;
+    const started = import('../../packages/fresh-ui/registry/lib/link-preview/preview.ts')
+      .then(({ startPreviews }) => startPreviews(writeCalls));
+    return () => void started.then((previews) => previews.stop());
+  }, []);
   return (
     <>
       <main data-link-preview style={{ maxWidth: '40rem', margin: '0 auto' }}>
@@ -85,6 +108,9 @@ export function LinkPreviews() {
             A dialog has <a class='never' href={to('orders')}>its own</a> links.
           </p>
         </dialog>
+        <p popover='manual' style={{ position: 'static', display: 'block' }}>
+          A menu has <a class='never' href={to('orders')}>its own</a> links too.
+        </p>
         <p {...inRouter}>
           The router opens <a id='routed' href={to('orders')} rel='next'>the orders</a>.
         </p>
@@ -120,7 +146,8 @@ export function LinkPreviews() {
       <p>
         Outside of the marked part is <a class='never' href={to('orders')}>one more</a>.
       </p>
-      {(hasLate ? twice !== 'first' : !parameters.has('late')) && <LinkPreview read={read} />}
+      {!parameters.has('look') && (hasLate ? twice !== 'first' : !parameters.has('late')) &&
+        <LinkPreview read={read} />}
       {twice && !(hasLate && twice === 'last') && <LinkPreview read={readTitle} />}
     </>
   );

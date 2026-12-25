@@ -2,12 +2,13 @@
 import {
   firstSentences,
   idOf,
+  linesOf,
   piecesOf,
   plain,
   type Section,
+  textOf,
   titleOf,
 } from '@registry/lib/link-preview/read.ts';
-import type { Syntax } from '../../../content/code/highlight.ts';
 import { readCommand } from '../../command.ts';
 import type { CodePiece } from '../../model.ts';
 import { pieceClass } from '../../syntax.ts';
@@ -44,7 +45,7 @@ export function readSection(page: Document, link: HTMLAnchorElement): Section | 
   const hasCode = hash !== '' && !link.hasAttribute('data-words');
   const source = hasCode ? first(parts, 'pre > code') : undefined;
   if (source) {
-    const code = bestLines(codeLinesOf(source), namesIn(link, heading, first(parts, 'p')));
+    const code = bestLines(codeOf(source), namesIn(link, heading, first(parts, 'p')));
     if (code.length >= ALONE_LINES) return { ...head, code: painted(code) };
     const about = first(parts, 'p', plain(link)) ?? first(parts, 'p');
     if (code.length > 0) {
@@ -70,29 +71,12 @@ function has(element: Element, word: string): boolean {
 }
 
 /** The code of the page as lines, with the kind of each piece. */
-function codeLinesOf(code: Element): CodePiece[][] {
-  const lines: CodePiece[][] = [[]];
-  const walker = code.ownerDocument.createTreeWalker(code, NodeFilter.SHOW_TEXT);
-  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-    let owner = node.parentElement;
-    let kind: string | undefined;
-    while (owner && owner !== code && !kind) {
-      kind = /(?:^|\s)code-([a-z]+)/.exec(owner.className)?.[1];
-      owner = owner.parentElement;
-    }
-    for (const [index, text] of (node.textContent ?? '').split('\n').entries()) {
-      if (index > 0) lines.push([]);
-      if (text) lines.at(-1)!.push(kind ? [text, kind as Syntax] : [text]);
-    }
-  }
-  return lines;
-}
+const codeOf = (code: Element) =>
+  linesOf(code, ({ className }) => /(?:^|\s)code-([a-z]+)/.exec(className)?.[1]) as CodePiece[][];
 
 /** The lines with the classes of their colours. */
 const painted = (lines: readonly (readonly CodePiece[])[]): Section['code'] =>
   lines.map((line) => line.map(([text, kind]) => [text, pieceClass(kind)]));
-
-const textOf = (line: readonly CodePiece[]) => line.map(([text]) => text).join('');
 
 /** The names that the link, the heading and the first sentences speak about. */
 function namesIn(link: Element, heading: Element, sentences: Element | undefined): string[] {

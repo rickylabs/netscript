@@ -32,6 +32,11 @@ export function hasPreviewNear(target: EventTarget | null): boolean {
     : Boolean(previewedLink(target));
 }
 
+/** The link in each of its lines. A break at its start leaves an empty part in the line before. */
+export function partsOf(link: Element): DOMRect[] {
+  return [...link.getClientRects()].filter(({ width }) => width > 0);
+}
+
 /** The address without its hash. Two links to one page load it once. */
 export function addressOf({ href }: { readonly href: string }): string {
   return href.split('#')[0];

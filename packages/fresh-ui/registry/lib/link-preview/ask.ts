@@ -20,18 +20,27 @@ const HEAD_START_MS = 30;
 /** The clock of the server can be wrong by this much. */
 const CLOCK_MS = 60_000;
 
-/** The addresses that this file has asked for, until the browser reports the request. */
-const own = new Set<string>();
+/** How often this file has asked for an address, until the browser reports the request. */
+const own = new Map<string, number>();
+
+function count(address: string): void {
+  own.set(address, (own.get(address) ?? 0) + 1);
+}
 
 /**
  * Whether the preview made this request. Each one counts once, because an island can save something
  * to the address of a page.
  */
-export const isOwnRequest = (address: string): boolean => own.delete(address);
+export function isOwnRequest(address: string): boolean {
+  const times = own.get(address) ?? 0;
+  if (times > 1) own.set(address, times - 1);
+  else own.delete(address);
+  return times > 0;
+}
 
 /** Ask for something that a click needs. A redirect to another origin is an error. */
 export function fetchAhead(address: string, init?: RequestInit): Promise<Response> {
-  own.add(address);
+  count(address);
   return fetch(address, { ...init, mode: 'same-origin' });
 }
 
@@ -49,7 +58,7 @@ export function ask(link: HTMLAnchorElement, held: AbortSignal): Asked {
   link.dispatchEvent(new CustomEvent('intent.prefetch.request', { bubbles: true, detail: ahead }));
   if (ahead.response) {
     // A router can add something to the address.
-    void ahead.response.then(({ url }) => own.add(url), () => {});
+    void ahead.response.then(({ url }) => count(url), () => {});
     return { response: ahead.response };
   }
   const address = addressOf(link);

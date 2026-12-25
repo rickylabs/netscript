@@ -35,7 +35,10 @@ const PAGES: Readonly<Record<string, string>> = {
     <h2 id="address">Address</h2><p>https://example.com/${'orders'.repeat(120)}</p>
     <h2 id="empty">order</h2>`,
   refunds: `<h1>Refunds</h1><p>Two people agree above 500 francs.</p>
-    <h2 id="limits">Limits</h2><p>A member of the team refunds up to 500 francs alone.</p>`,
+    <h2 id="limits">Limits</h2><p>A member of the team refunds up to 500 francs alone.</p>
+    <h2 id="sample">Sample</h2><pre><code class="hljs"><span class="hljs-keyword">const</span> ${
+    'order'.repeat(20)
+  } = <span class="hljs-number">1</span>;</code></pre>`,
   'sign-in': '<h1>Sign in</h1><p>With your e-mail address.</p>',
   nothing: '<p>A page without a heading.</p>',
   moved: '<h1>Moved</h1><p>The address has a slash now.</p>',

@@ -3,7 +3,7 @@
  * it stands is the work of its `Look`. `card.ts` has the usual one.
  */
 import { contentOf } from './content.ts';
-import { previewedLink, textAround } from './links.ts';
+import { partsOf, previewedLink, textAround } from './links.ts';
 import { forgetAfterRequests, forgetAll, load, type LoadedPage, pageOf, release } from './load.ts';
 import { type ReadSection, readSection } from './read.ts';
 
@@ -63,7 +63,13 @@ export interface View {
 /** 1 is below the link, and -1 is above it. */
 export type Side = 1 | -1;
 
-/** Shows the preview. It puts the section into the box, and gives the box its place. */
+/**
+ * Shows the preview. It puts the section into the box, and gives the box its place.
+ *
+ * Each link starts with `wait`, also while the preview of the link before is open or on its way
+ * back. When the section is here, `open` follows. The section can also never come: then `hide` or
+ * `close` follows on `wait`.
+ */
 export interface Look {
   /** The preview stays open while the pointer comes nearer to this side. */
   readonly side: Side;
@@ -232,7 +238,7 @@ class LinkPreview {
   /** The preview stands on the page. It closes when its link goes away or somewhere else. */
   #check(): void {
     if (!this.#link) return;
-    const place = this.#link.getClientRects()[0];
+    const place = partsOf(this.#link).at(0);
     const moved = place && Math.hypot(
       place.left + scrollX - this.#linkLeft,
       place.top + scrollY - this.#linkTop,
@@ -304,7 +310,7 @@ class LinkPreview {
     pointer?: PointerEvent,
   ): Promise<void> {
     this.#next = undefined;
-    const place = link.getClientRects()[0];
+    const place = partsOf(link).at(0);
     if (!place) return;
     const known = pageOf(link);
     const section = known && this.#read(known, link);
@@ -357,9 +363,10 @@ class LinkPreview {
     this.#phase = 'closing';
     const motion = this.#look.hide();
     if (!motion) return this.#close();
-    void motion.then(() => {
+    const end = () => {
       if (this.#phase === 'closing') this.#close();
-    });
+    };
+    void motion.then(end, end);
   }
 
   /** Away at once, and the link that waits does not open either. */
