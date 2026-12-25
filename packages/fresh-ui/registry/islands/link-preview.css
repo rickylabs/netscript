@@ -356,13 +356,19 @@
     font: 500 14px / 20px var(--ns-font-mono);
     text-transform: lowercase;
 
+    /* The line of the frame ends here, and a letter further on the word starts. */
     &::before,
     &::after {
-      content: '┤ ';
-      color: var(--ns-border-strong);
+      --ns-line: linear-gradient(var(--ns-border-strong) 0 0) no-repeat;
+      content: '';
+      display: inline-block;
+      inline-size: 2ch;
+      block-size: 20px;
+      vertical-align: top;
+      background: var(--ns-line) 0 10px / 0.5ch 1px, var(--ns-line) 0.5ch 1px / 1px 18px;
     }
     &::after {
-      content: ' ├';
+      scale: -1 1;
     }
   }
   & .ns-link-preview__title {
