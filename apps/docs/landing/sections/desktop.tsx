@@ -19,7 +19,7 @@ export function Desktop(): JSX.Element {
       <div class='fig desktop'>
         <Window />
         <div class='desktop__text'>
-          <h3 class='heading'>This window has no browser inside.</h3>
+          <h3 class='heading'>A window without a browser</h3>
           <p class='compact'>
             Preact draws it straight on the GPU, through GPUIX. The window and its service are one
             process. The app starts your workers next to it, and stops them when it closes.
@@ -42,7 +42,7 @@ export function Desktop(): JSX.Element {
         </p>
         <Code sample='desktop.tsx' beside={(key) => DESKTOP_LINES[key]} />
       </div>
-      <PartHead title='Or keep the pages you have.'>
+      <PartHead title='A window for your pages'>
         A web view, from the system or with Chromium inside, shows your pages as they are. Fresh UI
         has the{' '}
         <Docs to='/web-layer/how-to/build-a-desktop-frontend/#4-wire-native-chrome-without-hiding-policy'>
