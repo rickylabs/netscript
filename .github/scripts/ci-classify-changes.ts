@@ -219,10 +219,14 @@ function isFreshUiGallerySurface(path: string): boolean {
     path === 'packages/cli/src/kernel/assets/publish-assets.generated.ts';
 }
 
-/** Packages whose non-test source renders inside live docs previews, themes, or charts. */
+/** Packages whose non-test source renders inside live docs previews, app runtime, themes, or charts. */
 function isPagesUiPackageSurface(path: string): boolean {
-  return path.startsWith('packages/fresh-ui/') || path.startsWith('packages/fresh-ui-themes/') ||
-    path.startsWith('packages/charts/');
+  return path.startsWith('packages/fresh/') ||
+    path.startsWith('packages/fresh-runtime/') ||
+    path.startsWith('packages/fresh-ui/') ||
+    path.startsWith('packages/fresh-ui-themes/') ||
+    path.startsWith('packages/charts/') ||
+    path === 'packages/cli/src/kernel/domain/ui/ui-preset.ts';
 }
 
 export function classifyPath(

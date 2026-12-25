@@ -65,20 +65,25 @@ permissions:
   contents: read
 
 # Concurrency policy:
-# - Workflow level is keyed per ref (`pages-${{ github.ref }}`). PRs and pushes to
-#   `next` cancel superseded in-progress builds immediately instead of forming a
-#   multi-hour FIFO backlog. `main` release builds never cancel in progress.
-# - The repo-wide `pages-deploy` lock lives on the short `deploy` job only (with
-#   `cancel-in-progress: false` and `queue: max`) so concurrent `main` and `next`
-#   deploys serialize safely without holding the Pages mutex across 20-minute
-#   browser or post-deploy verification jobs.
+# - Workflow level: `main` runs get a unique per-run build group (`pages-main-<run_id>`)
+#   with `cancel-in-progress: false` so pending `main` dispatches/pushes are never evicted.
+#   PRs and `next` pushes share a per-ref group with `cancel-in-progress: true` so obsolete
+#   intermediate builds cancel immediately (push classification diffs from the last green
+#   `pages.yml` run on that branch so cancelled pushes never drop UI or deploy requirements).
+# - Deploy level: the repo-wide `pages-deploy` mutex (`cancel-in-progress: false`,
+#   `queue: max`) wraps `assemble-channels` + `upload-pages-artifact` + `deploy-pages`
+#   inside `jobs.deploy` so concurrent `main` and `next` deploys serialize atomically
+#   without stale channel snapshots or holding the lock across browser/live-next runs.
 concurrency:
-  group: pages-${{ github.ref }}
+  group: pages-${{ github.ref == 'refs/heads/main' && format('main-{0}', github.run_id) || github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   classify:
     name: classify docs-site changes
+    permissions:
+      actions: read
+      contents: read
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
@@ -106,26 +111,40 @@ jobs:
           BASE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
           HEAD_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
           EVENT_NAME: ${{ github.event_name }}
+          GH_TOKEN: ${{ github.token }}
           CHANGED_NAME_STATUS_FILE: ${{ runner.temp }}/changed-name-status.txt
         run: |
           error_file="$(mktemp)"
           trap 'rm -f "$error_file"' EXIT
-          # PRs compare from their merge base; pushes compare the complete before/after trees.
+          # PRs compare from their merge base; pushes compare from the last green `pages.yml`
+          # run on this branch so superseded/cancelled pushes never drop deploy or UI checks.
+          resolved_base="$BASE_SHA"
           separator='..'
-          if [ "$EVENT_NAME" = 'pull_request' ]; then separator='...'; fi
-          if ! git diff --name-status -M "${BASE_SHA}${separator}${HEAD_SHA}" > "$CHANGED_NAME_STATUS_FILE" 2> "$error_file"; then
+          if [ "$EVENT_NAME" = 'pull_request' ]; then
+            separator='...'
+          elif [ "$EVENT_NAME" = 'push' ]; then
+            last_green="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/pages.yml/runs?branch=${GITHUB_REF_NAME}&status=success&per_page=1" --jq '.workflow_runs[0].head_sha // ""' 2>/dev/null || true)"
+            if [ -n "$last_green" ] && git merge-base --is-ancestor "$last_green" "$HEAD_SHA" 2>/dev/null; then
+              resolved_base="$last_green"
+            else
+              echo "diff_unavailable=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          fi
+          if ! git diff --name-status -M "${resolved_base}${separator}${HEAD_SHA}" > "$CHANGED_NAME_STATUS_FILE" 2> "$error_file"; then
             cat "$error_file" >&2
             echo "diff_unavailable=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           {
             echo "diff_unavailable=false"
+            echo "base_sha=${resolved_base}"
           } >> "$GITHUB_OUTPUT"
       - name: Extract root deno.json
         id: rootcfg
         if: (github.event_name == 'pull_request' || github.event_name == 'push') && steps.diff.outputs.diff_unavailable != 'true'
         env:
-          BASE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+          BASE_SHA: ${{ steps.diff.outputs.base_sha }}
           HEAD_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
         run: |
           {
@@ -214,32 +233,16 @@ jobs:
           path: apps/docs/dist/
           if-no-files-found: error
           retention-days: 3
-      - name: Assemble multi-channel Pages artifact
-        if: env.RUN == 'true' && github.event_name != 'pull_request'
-        run: |
-          args=(--fetch --output .llm/tmp/pages-combined)
-          if [ "${{ github.ref }}" = 'refs/heads/next' ]; then
-            args+=(--next-ref "$GITHUB_SHA")
-          fi
-          deno run --allow-read --allow-write --allow-env --allow-run --allow-net=jsr.io \
-            tools/docs-site/assemble-channels.ts "${args[@]}"
-      - name: Configure Pages
-        if: env.RUN == 'true' && github.event_name != 'pull_request'
-        uses: actions/configure-pages@v6
-      - name: Upload artifact
-        if: env.RUN == 'true' && github.event_name != 'pull_request'
-        uses: actions/upload-pages-artifact@v5
-        with:
-          path: .llm/tmp/pages-combined
 
   deploy:
-    if: github.event_name != 'pull_request' && !cancelled() && needs.build.result == 'success' && (needs.utility-browser.result == 'success' || needs.utility-browser.result == 'skipped') && needs.classify.outputs.needs_pages != 'false'
+    if: github.event_name != 'pull_request' && !cancelled() && needs.build.result == 'success' && needs.utility-browser.result == 'success' && needs.classify.outputs.needs_pages != 'false'
     needs: [classify, build, utility-browser]
     concurrency:
       group: pages-deploy
       cancel-in-progress: false
       queue: max
     permissions:
+      contents: read
       pages: write
       id-token: write
     runs-on: ubuntu-latest
@@ -248,6 +251,28 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Setup Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: '2.9.8'
+      - name: Assemble multi-channel Pages artifact
+        run: |
+          args=(--fetch --output .llm/tmp/pages-combined)
+          if [ "${{ github.ref }}" = 'refs/heads/next' ]; then
+            args+=(--next-ref "$GITHUB_SHA")
+          fi
+          deno run --allow-read --allow-write --allow-env --allow-run --allow-net=jsr.io \
+            tools/docs-site/assemble-channels.ts "${args[@]}"
+      - name: Configure Pages
+        uses: actions/configure-pages@v6
+      - name: Upload artifact
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: .llm/tmp/pages-combined
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v5
@@ -340,13 +365,18 @@ jobs:
 
   # Light and dark run side by side when docs UI/layout/theme/browser-test files change
   # (or via ci:docs-browser / ci:full / workflow_dispatch). Pure Markdown and non-UI package
-  # edits skip this suite and rely on the fast static build + link/snippet/copy gates.
+  # edits short-circuit inside the job (keeping job status `success` so `deploy` and
+  # `live-versions` are never transitively skipped) and rely on the static build + link/snippet
+  # + exports-drift gates.
   utility-browser:
     name: Utility docs browser and style policy (${{ matrix.scheme }})
     needs: classify
-    if: ${{ !cancelled() && (needs.classify.result != 'success' || needs.classify.outputs.needs_pages_ui != 'false') }}
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    env:
+      RUN: ${{ needs.classify.result != 'success' || needs.classify.outputs.needs_pages_ui != 'false' }}
+      SKIP_REASON: ${{ needs.classify.outputs.reason }}
     strategy:
       fail-fast: false
       matrix:
@@ -354,24 +384,30 @@ jobs:
     permissions:
       contents: read
     steps:
+      - name: Skipped by policy
+        if: env.RUN != 'true'
+        run: printf '::notice::Utility docs browser suite skipped (no docs UI/layout/theme changes). %s\n' "$SKIP_REASON"
       - name: Checkout
+        if: env.RUN == 'true'
         uses: actions/checkout@v5
       - name: Setup Deno
+        if: env.RUN == 'true'
         uses: denoland/setup-deno@v2
         with:
           deno-version: '2.9.8'
       - name: Setup Node
+        if: env.RUN == 'true'
         uses: actions/setup-node@v5
         with:
           node-version: '24'
           cache: npm
           cache-dependency-path: tools/fresh-ui-browser/package-lock.json
       - name: Verify generated Utility values without repairing them
-        if: matrix.scheme == 'light'
+        if: env.RUN == 'true' && matrix.scheme == 'light'
         run: deno run --allow-read tools/docs-site/generate-tokens.ts --check
       # The site build checks the types of `create/`, with the components of the preview.
       - name: Check docs tooling
-        if: matrix.scheme == 'light'
+        if: env.RUN == 'true' && matrix.scheme == 'light'
         run: |
           deno run --allow-read --allow-run .llm/tools/run-deno-check.ts --root tools/docs-site --ext ts --exclude '^tools/docs-site/fresh-ui/create/'
           deno run --allow-read --allow-run .llm/tools/run-deno-lint.ts --root tools/docs-site --ext ts,tsx --config docs/site/deno.json
@@ -380,28 +416,31 @@ jobs:
           deno run --allow-read --allow-write --allow-run .llm/tools/run-deno-test.ts -- --allow-read --allow-write --allow-env --allow-run=deno .llm/tools/docs/check-internal-links_test.ts .llm/tools/docs/pages-workflow_test.ts
           deno run --allow-read --allow-write --allow-run .llm/tools/run-deno-test.ts -- --allow-read --allow-write --allow-env --allow-run=deno,git,tar,timeout tools/docs-site/assemble-channels_test.ts tools/docs-site/resolve-versions_test.ts
       - name: Verify native Pagefind output under shuffled ingestion
-        if: matrix.scheme == 'light'
+        if: env.RUN == 'true' && matrix.scheme == 'light'
         run: deno task --cwd docs/site test:pagefind
       - name: Reproduce every docs output byte before browser verification
-        if: matrix.scheme == 'light'
+        if: env.RUN == 'true' && matrix.scheme == 'light'
         run: deno run --allow-read --allow-run --allow-env tools/docs-site/check-reproducible.ts
       - name: Build docs site for dark browser verification
-        if: matrix.scheme == 'dark'
+        if: env.RUN == 'true' && matrix.scheme == 'dark'
         working-directory: docs/site
         run: deno task build
       - name: Install locked browser tooling
+        if: env.RUN == 'true'
         working-directory: tools/fresh-ui-browser
         run: npm ci --ignore-scripts
       - name: Check browser test TypeScript
-        if: matrix.scheme == 'light'
+        if: env.RUN == 'true' && matrix.scheme == 'light'
         run: |
           deno run --allow-read --allow-run .llm/tools/run-deno-check.ts --cwd tools/fresh-ui-browser --root docs-tests --file docs.playwright.config.ts --ext ts --deno-arg --config --deno-arg docs.deno.json
           deno run --allow-read --allow-run .llm/tools/run-deno-lint.ts --cwd tools/fresh-ui-browser --root docs-tests --file docs.playwright.config.ts --ext ts --config ../../docs/site/deno.json
           deno run --allow-read --allow-run .llm/tools/run-deno-fmt.ts --cwd tools/fresh-ui-browser --root docs-tests --file docs.playwright.config.ts --ext ts --config ../../docs/site/deno.json
       - name: Install Chromium and system dependencies
+        if: env.RUN == 'true'
         working-directory: tools/fresh-ui-browser
         run: npx playwright install --with-deps chromium
       - name: Screenshots, strict axe, keyboard and policy negative contracts
+        if: env.RUN == 'true'
         run: >-
           deno run --allow-read --allow-write --allow-run --allow-env
           .llm/tools/gates/run-gate.ts --gate fresh-ui-browser --id docs-utility-browser
@@ -410,7 +449,7 @@ jobs:
           --child-report test-results/docs/results.json --
           -- --config docs.playwright.config.ts --project '${{ matrix.scheme }}-*'
       - name: Upload Utility screenshots, axe, traces and command receipt
-        if: always()
+        if: always() && env.RUN == 'true'
         uses: actions/upload-artifact@v5
         with:
           name: docs-utility-browser-${{ matrix.scheme }}-${{ github.run_id }}-${{ github.run_attempt }}

@@ -358,7 +358,8 @@ Deno.test('all workflow concurrency mappings are classified and repo-wide litera
     {
       workflow: 'pages.yml',
       scope: 'workflow',
-      group: 'pages-${{ github.ref }}',
+      group:
+        "pages-${{ github.ref == 'refs/heads/main' && format('main-{0}', github.run_id) || github.ref }}",
       classification: 'ref-templated',
       cancelInProgress: "${{ github.ref != 'refs/heads/main' }}",
     },

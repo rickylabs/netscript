@@ -315,7 +315,15 @@ Deno.test('Pages requires parity reports and verifies next after deployment with
     'deploy must hold the repo-wide pages-deploy concurrency mutex',
   );
   assert(
+    job('deploy').includes('tools/docs-site/assemble-channels.ts'),
+    'deploy must assemble channels inside the pages-deploy mutex to avoid stale channel snapshots',
+  );
+  assert(
     pages.includes("cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}"),
     'next and PR runs should cancel superseded builds while main stays uncancelled',
+  );
+  assert(
+    pages.includes("format('main-{0}', github.run_id)"),
+    'main runs must use per-run workflow build groups so pending main runs are never evicted',
   );
 });

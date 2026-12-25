@@ -614,7 +614,10 @@ Deno.test('all docs browser inputs still select the Pages browser gate', () => {
       'docs/site/assets/utility.css',
       'docs/site/_includes/layouts/base.vto',
       'apps/docs/landing/sections.tsx',
+      'packages/fresh/src/server/app.ts',
+      'packages/fresh-runtime/src/client.ts',
       'packages/fresh-ui/src/components/button.tsx',
+      'packages/cli/src/kernel/domain/ui/ui-preset.ts',
     ]
   ) {
     for (const eventName of ['pull_request', 'push']) {
@@ -674,13 +677,9 @@ Deno.test('Pages browser consumes classification and reproduces every output byt
     true,
   );
   const deploy = workflowJob(pages, 'deploy') ?? '';
-  assertEquals(
-    deploy.includes(
-      "(needs.utility-browser.result == 'success' || needs.utility-browser.result == 'skipped')",
-    ),
-    true,
-  );
+  assertEquals(deploy.includes("needs.utility-browser.result == 'success'"), true);
   assertEquals(deploy.includes("needs.classify.outputs.needs_pages != 'false'"), true);
+  assertEquals(deploy.includes('tools/docs-site/assemble-channels.ts'), true);
 });
 
 Deno.test('Fresh browser selector is limited to Fresh, fresh-ui, its themes and their owners', () => {
