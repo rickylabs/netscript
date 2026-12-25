@@ -27,6 +27,10 @@ export const onPhone = (): boolean => matchMedia(PHONE).matches;
 /** The page moves to a place, or stands there at once. */
 export const travel = (): ScrollBehavior => calm.matches ? 'instant' : 'smooth';
 
+/** The same time as in `page.css`, where the front of a link stays empty until its look is there. */
+const OPEN_LIMIT_MS = 8000;
+const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
 const find = (selector: string): HTMLElement | null => document.querySelector(selector);
 const afterDrawing = (run: () => void): void => void requestAnimationFrame(run);
 
@@ -112,7 +116,8 @@ export async function openLook(input: string | File, isFirst = false): Promise<E
     show({ notice: undefined, unopened: undefined });
     if (isFirst) {
       act.start(next);
-      await refresh();
+      // The page shows itself after this time in any case, so its controls work then too.
+      await Promise.race([refresh(), wait(OPEN_LIMIT_MS)]);
     } else {
       act.replace(next);
       void change(`Opened: ${theme(next.theme).label}`);
@@ -232,7 +237,6 @@ const OPEN = 'inset(0)';
 const PICTURES_LIMIT_MS = 110;
 /** The app shows the theme behind the wall. After this time the wall sinks in any case. */
 const THEME_LIMIT_MS = 1200;
-const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 let wallOpener: HTMLElement | null = null;
 let place = 0;

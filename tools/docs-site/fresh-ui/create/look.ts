@@ -30,12 +30,15 @@ function settingsInApp({ look: { settings }, outcome }: Settled): ThemeSettings 
 const TOGETHER_MS = 300;
 /** After this time a visitor can do something about it. */
 const TOO_LONG_MS = 20_000;
+/** The app of a link stays empty until it has the look, but for three seconds at most. */
+const EMPTY_MS = 2_500;
 const STILL_LOADING: State['notice'] = {
   text: 'The app is still loading this theme.',
   action: { label: 'Reload the page', run: () => location.reload() },
 };
 /** Runs while the front still shows the last look. */
 let waiting: ReturnType<typeof setTimeout> | undefined;
+/** Runs while the app does not have the look of the front. */
 let tooLong: ReturnType<typeof setTimeout> | undefined;
 
 function stopWaiting(): void {
@@ -43,10 +46,21 @@ function stopWaiting(): void {
   waiting = undefined;
 }
 
+function startTime(): typeof tooLong {
+  clearTimeout(tooLong);
+  return tooLong = setTimeout(() => show({ notice: STILL_LOADING }), TOO_LONG_MS);
+}
+
+/** A page that opens with a look goes on without its app after a while, and says so. */
+async function waitAtStart(): Promise<void> {
+  const time = startTime();
+  await new Promise((resolve) => setTimeout(resolve, EMPTY_MS));
+  if (tooLong === time) show({ behind: true });
+}
+
 /** Let the front wait for the app. Of many presses in a row, the first one starts the time. */
 function wait(): void {
-  clearTimeout(tooLong);
-  tooLong = setTimeout(() => show({ notice: STILL_LOADING }), TOO_LONG_MS);
+  startTime();
   if (state.behind) return;
   // Whatever draws the front in the meantime shows that the app is behind.
   state.behind = true;
@@ -60,6 +74,7 @@ function wait(): void {
 function caughtUp(): void {
   stopWaiting();
   clearTimeout(tooLong);
+  tooLong = undefined;
   if (!state.behind) return;
   show({ behind: false, ...(state.notice === STILL_LOADING && { notice: undefined }) });
 }
@@ -77,6 +92,7 @@ let written: typeof state.history | undefined;
  */
 export async function refresh(entrance?: Point, together = false): Promise<void> {
   const id = ++turn;
+  const start = document.documentElement.dataset.builderReady ? [] : [waitAtStart()];
   if (together) wait();
   else stopWaiting();
   // The message about a slow app stays as long as it is true.
@@ -106,7 +122,7 @@ export async function refresh(entrance?: Point, together = false): Promise<void>
     writeAddress();
   }
   const { settled } = state;
-  await showInApp({
+  const inApp = showInApp({
     theme: look().theme,
     scheme: appScheme(),
     icons: iconsNow(),
@@ -114,9 +130,9 @@ export async function refresh(entrance?: Point, together = false): Promise<void>
     brandCss: settled.outcome?.css ?? '',
     fontIds: settled.outcome?.fontIds,
   }, entrance);
-  if (id !== turn) return;
-  void appHasLook().then(() => id === turn && caughtUp());
-  planShuffle();
+  void inApp.then(appHasLook).then(() => id === turn && caughtUp());
+  await Promise.race([inApp, ...start]);
+  if (id === turn) planShuffle();
 }
 
 /** Without its code, the command would belong to another look than the app. */

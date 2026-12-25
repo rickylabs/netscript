@@ -85,7 +85,9 @@ Every choice is a native radio group, so the keyboard needs no widgets of our ow
 - **One moment.** A new theme, Shuffle, Undo, Redo and a look that somebody opens change the front
   and the app together. When the app needs longer than 300 ms, the front goes ahead, and its name
   stays quiet (`aria-busy`) until the app follows. After 20 seconds a message offers to load the page
-  again. A control for one value answers at once.
+  again. A page that opens with a link does the same after 2.5 seconds, because its app stays empty
+  until then. A control for one value answers at once. Light or dark of the page never waits for a
+  theme.
 - **Files that the server refuses.** `lazy` in `create/load.ts` asks a second time, and after a
   failure the next use asks again. A part that does not come at all says so and offers another try.
 

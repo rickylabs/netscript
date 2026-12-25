@@ -99,11 +99,20 @@ test.use({
 const changes = (page: Page) => isPhone(page) ? ['Shuffle'] : ['Shuffle', 'Next theme'];
 const title = (page: Page) => page.locator('.name');
 /** Open the page without its app. */
-async function openEarly(page: Page): Promise<void> {
-  await page.goto('create/', { waitUntil: 'domcontentloaded' });
+async function openEarly(page: Page, query = ''): Promise<void> {
+  await page.goto('create/' + query, { waitUntil: 'domcontentloaded' });
   await expect(page.locator('html')).toHaveAttribute('data-builder-ready', 'true');
 }
 const themeOfApp = (page: Page) => root(page).getAttribute('data-preset');
+
+/** Press light or dark of the page. The result is the new one. */
+async function changeScheme(page: Page): Promise<string> {
+  const html = page.locator('html');
+  const next = await html.getAttribute('data-scheme') === 'dark' ? 'light' : 'dark';
+  await page.locator('[data-scheme-button]').click();
+  await expect(html).toHaveAttribute('data-scheme', next);
+  return next;
+}
 
 test('the first change needs nothing more from the server', async ({ page }) => {
   for (const change of changes(page)) {
@@ -240,20 +249,67 @@ for (const withCircle of [false, true]) {
     await savesData(page);
     await openBuilder(page);
     await site.quiet(page);
-    const html = page.locator('html');
-    const other = await html.getAttribute('data-scheme') === 'dark' ? 'light' : 'dark';
     site.hold(/\/presets\//);
     await button(page, changes(page).at(-1)!).click();
     await expect(title(page)).toHaveAttribute('aria-busy', 'true');
-    await page.locator('[data-scheme-button]').click();
-    await expect(html).toHaveAttribute('data-scheme', other);
+    const next = await changeScheme(page);
     // The app changes in the look that it has, and the name still says that it is behind.
-    await expect(root(page)).toHaveAttribute('data-scheme', other, { timeout: 2_000 });
+    await expect(root(page)).toHaveAttribute('data-scheme', next, { timeout: 2_000 });
     expect(await themeOfApp(page)).toBe('studio-utility');
     await expect(title(page)).toHaveAttribute('aria-busy', 'true');
     site.goOn();
     await expect(root(page)).not.toHaveAttribute('data-preset', 'studio-utility');
-    await expect(root(page)).toHaveAttribute('data-scheme', other);
+    await expect(root(page)).toHaveAttribute('data-scheme', next);
+    await expect(title(page)).toHaveAttribute('aria-busy', 'false');
+  });
+}
+
+test('light or dark of the page does not show the app of a link before its theme', async ({ page }) => {
+  site.hold(/\/presets\/bloom\.css$/);
+  await openEarly(page, '?preset=ns2_bloom');
+  await expect(root(page)).toHaveAttribute('data-preview-ready', 'overview');
+  const next = await changeScheme(page);
+  await expect(root(page)).toHaveAttribute('data-scheme', next);
+  await expect(root(page)).toHaveAttribute('data-preview-wait', 'builder');
+  site.goOn();
+  await expect(root(page)).toHaveAttribute('data-preset', 'bloom');
+  await expect(root(page)).toHaveAttribute('data-scheme', next);
+  await expect(root(page)).not.toHaveAttribute('data-preview-wait');
+});
+
+test('light or dark of the page counts for an app that still opens', async ({ page }) => {
+  // The app has taken light or dark from the page, and has not drawn yet.
+  site.hold(/\/presets\.json$/);
+  await openEarly(page);
+  await expect.poll(() => site.asked.some((path) => path.endsWith('/presets.json'))).toBe(true);
+  const next = await changeScheme(page);
+  site.goOn();
+  await expect(root(page)).toHaveAttribute('data-preview-ready', 'overview');
+  await expect(root(page)).toHaveAttribute('data-scheme', next);
+});
+
+for (const first of ['page', 'app'] as const) {
+  test(`a link whose theme hangs opens the page and says so, with the ${first} there first`, async ({ page }) => {
+    const goOn = site.hold(first === 'app' ? /\/js\/create\.js$/ : /\/js\/preview\.js$/);
+    site.hold(/\/presets\/bloom\.css$/);
+    await page.goto('create/?preset=ns2_bloom', { waitUntil: 'commit' });
+    const isOpen = [page.locator('html'), 'data-builder-ready', 'true'] as const;
+    const hasApp = [root(page), 'data-preview-ready', 'overview'] as const;
+    const [one, two] = first === 'app' ? [hasApp, isOpen] : [isOpen, hasApp];
+    await expect(one[0]).toHaveAttribute(one[1], one[2]);
+    goOn();
+    await expect(two[0]).toHaveAttribute(two[1], two[2]);
+    await expect(title(page)).toHaveText('Bloom');
+    await expect(title(page)).toHaveAttribute('aria-busy', 'true');
+    // Another theme does not wait for this one.
+    await button(page, changes(page).at(-1)!).click();
+    await expect(root(page)).not.toHaveAttribute('data-preset', 'studio-utility');
+    await expect(title(page)).toHaveAttribute('aria-busy', 'false');
+    await button(page, 'Undo').click();
+    await expect(title(page)).toHaveText('Bloom');
+    await expect(title(page)).toHaveAttribute('aria-busy', 'true');
+    site.goOn();
+    await expect(root(page)).toHaveAttribute('data-preset', 'bloom');
     await expect(title(page)).toHaveAttribute('aria-busy', 'false');
   });
 }

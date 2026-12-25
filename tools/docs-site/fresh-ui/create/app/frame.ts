@@ -13,7 +13,8 @@ export type Point = readonly [x: number, y: number];
 /** Everything that the app needs to draw a look. */
 export interface AppLook {
   readonly theme: string;
-  readonly scheme: Scheme;
+  /** Can change with the page while the files of this look still load. */
+  scheme: Scheme;
   readonly icons: string;
   readonly settings: ThemeSettings;
   readonly brandCss: string;
@@ -33,6 +34,8 @@ const CIRCLE_MS = 440;
 let frame: HTMLIFrameElement;
 let isReady = false;
 let latest: AppLook | undefined;
+/** The page has changed to light or dark before the app was there. */
+let schemeAtStart: Scheme | undefined;
 let count = 0;
 const drawing = new Map<number, () => void>();
 let greet = (): void => {};
@@ -56,6 +59,7 @@ export function connectFrame(element: HTMLIFrameElement, events: FrameEvents): v
     isReady = true;
     void reveal.get().catch(() => {});
     if (latest) void showInApp(latest).then(appHasLook).then(open);
+    else if (schemeAtStart) void send({ scheme: schemeAtStart }, true).then(open);
     else open();
   };
   addEventListener('message', (event) => {
@@ -96,8 +100,9 @@ const draw = (look: Partial<AppLook>, still = false): Promise<void> =>
 
 /** Light or dark in one moment with the page. It does not wait for a look that still loads. */
 export async function showScheme(scheme: Scheme): Promise<void> {
-  if (latest) latest = { ...latest, scheme };
+  if (latest) latest.scheme = scheme;
   if (isReady) await draw({ scheme }, true);
+  else schemeAtStart = scheme;
 }
 
 /** Show a look in the app. With a place, it opens there as a circle. */
