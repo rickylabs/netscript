@@ -163,7 +163,8 @@ export const navigationKeyboard: readonly ContractKeyboardFixture[] = [
     component: 'link-preview',
     scenario: 'links-with-previews',
     keys: ['Tab', 'Shift+Tab', 'Enter', 'Escape'],
-    expectation: 'The focus goes from link to link, and Escape closes a preview and leaves it there.',
+    expectation:
+      'The focus goes from link to link, and Escape closes a preview and leaves it there.',
   },
   {
     component: 'stepper',
