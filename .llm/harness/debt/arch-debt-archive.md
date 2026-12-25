@@ -804,7 +804,7 @@ Completed (`closed` and `resolved`) architecture debt entries archived from [`ar
   producing an unchanged F-JSR-2 failure. PR #2218 adds the tag and proves this module gate.
 - **Owner:** Workers plugin public-surface maintainers.
 - **Target:** Before the next stable workers release, no later than 2026-10-15.
-- **Linked plan:** `.llm/runs/fix-worker-job-cancellation--c2/plan.md`.
+- **Linked plan:** [archived run](https://github.com/rickylabs/netscript/blob/4135845140f3744f648f168841edcbacfcd28a1b/.llm/runs/fix-worker-job-cancellation--c2/plan.md).
 - **Created:** 2026-10-08.
 - **Status:** closed by PR #2218: `doctor.ts` carries `@module`, and the plugin JSR audit passes.
 - **Gate:** F-JSR-2 module tag present and plugin JSR audit passes.

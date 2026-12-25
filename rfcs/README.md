@@ -77,7 +77,7 @@ and receives its number only at acceptance.
 | Debt decision ID | RFC-process mapping |
 | --- | --- |
 | `CRON-SUBSYSTEM-DUP` | Decide the canonical scheduling surface through a future RFC before removing or blessing either public path. |
-| `RUN-ARTIFACT-ARCHIVAL-POLICY` | Ratify any cross-repository evidence-retention convention through a future RFC before pruning run provenance (draft: [`0000-run-artifact-archival-policy.md`](0000-run-artifact-archival-policy.md)). |
+| `RUN-ARTIFACT-ARCHIVAL-POLICY` | Codified as the 30-day max unpinned retention + `PINNED.md` policy in `AGENTS.md` Rule 7, Doctrine Ch. 13, `F-24 check:run-artifacts`, and `maint:prune-runs` ([`0000-run-artifact-archival-policy.md`](0000-run-artifact-archival-policy.md)). |
 | `PAGEBUILDER-LEGACY-COMPAT-TREE` | Route the public builder compatibility decision through a future RFC before a breaking removal or permanent dual surface. |
 | `FORMPAGEPROPS-PLAYGROUND-MIGRATION` | Bind the transitional public type's disposition to the PageBuilder RFC decision and migration sequence. |
 | `REDIS-LEGACY-VALUE-FALLBACK` | Route any hard data-compatibility break or durable migration convention through a future RFC before removing the fallback. |

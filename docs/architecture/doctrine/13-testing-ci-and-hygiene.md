@@ -187,22 +187,25 @@ Wired **unconditionally** in `ci.yml:quality` (and invoked per publishable packa
 ## Run-artifact retention and owner-controlled archival
 
 Per `AGENTS.md` Operating Rule 7, `.llm/runs/**` directories remain tracked cross-agent context and
-are never deleted automatically on PR merge. Release-cut archival uses
-`.llm/tools/maint/prune-runs.ts` (`deno task maint:prune-runs`), which is read-only (dry-run) by
-default and classifies every `.llm/runs/*` directory via citation-first tiers:
+are never deleted automatically on PR merge. One universal retention policy applies across every
+branch (`main`, `next`, and feature branches), enforced via `.llm/tools/maint/prune-runs.ts`
+(`deno task maint:prune-runs`), which is read-only (dry-run) by default:
 
-1. **Tier 1 (Long-Term Keep):** directories cited by any accepted or draft RFC under `rfcs/`, or
-   named `rfc-*`, `arch-*`, or `*-rfc*`. Never deleted by `maint:prune-runs`.
-2. **Tier 2 (Program / Release / Default-Keep):** release orchestrations (retaining the latest two
-   stable releases by default), program/plan/epic/wave/design runs, and unmatched custom slices.
-3. **Tier 3 (Routine Slices):** merged `orch-divybot-*`, `fix-*`, `chore-*`, `docs-*`, `ci-*`,
-   `test-*`, `refactor-*`, and `perf-*` runs (plus superseded older release runs) eligible for
-   whole-directory pruning after a stable release cut.
+1. **Pinned (`.llm/runs/<run-id>/PINNED.md`):** directories carrying an explicit `PINNED.md` marker
+   explaining why they are retained (for example RFC design seeds or major architectural references)
+   are kept indefinitely and refused by `maint:prune-runs --apply`.
+2. **RFC-cited:** directories cited by an active accepted or draft RFC under `rfcs/*.md` (excluding
+   `rfcs/README.md` and `rfcs/0000-template.md`) are protected automatically and should also carry
+   `PINNED.md`.
+3. **30-day maximum (unpinned):** every unpinned run directory expires once its latest git commit
+   timestamp exceeds **30 days** (`--max-age-days 30`), flagging it as an automatic prune candidate.
+   Owners may also explicitly include smaller non-essential runs within the 30-day window in
+   `--confirm-list` / `--confirm-file` when pruning a branch.
 
 Running `maint:prune-runs --apply` requires an explicit owner-confirmed directory list
-(`--confirm-list` or `--confirm-file`) and fails closed if any confirmed directory has active
-inbound references anywhere in `deno.json`, `packages/`, `plugins/`, `apps/`, `tools/`, `docs/`,
-`rfcs/`, `.github/`, `.agents/`, `.llm/tools/`, `.llm/harness/`, or retained `.llm/runs/*`.
+(`--confirm-list` or `--confirm-file`) and fails closed on any pinned directory, RFC-cited
+directory, or directory with active working-tree inbound references anywhere in the repository
+(immutable commit permalinks such as GitHub `/blob/<sha>/.llm/runs/...` URLs are allowed).
 
 ## Review checklist
 

@@ -172,7 +172,7 @@ deno task check:test-hygiene --pretty                        # F-22: .llm/runs e
 deno task check:ci-workflows --pretty                        # F-23: YAML 1.2 workflow policy linter (ci-workflow-policy.json)
 deno task check:run-artifacts -- --base origin/next --pretty # F-24: check entire branch diff (default without --base checks HEAD~1..HEAD)
 deno task docs:readme:check                                  # F-25: unified README standard (F-9 permissions, taglines, tables, relative links, #NNN)
-deno task maint:prune-runs --pretty                          # Read-only 3-tier run archival report (never mutates without --apply + --confirm-list)
+deno task maint:prune-runs --pretty                          # Read-only 30-day / PINNED.md archival report (never mutates without --apply + --confirm-list)
 ```
 
 ### `harness.config.json` validation and viewer

@@ -69,9 +69,12 @@ protocol.
 7. `.llm/runs/**` is intentional, tracked cross-agent context. A scoped run directory may include
    supervisor/session identity, worktree paths, receipts, and resumable state and must not be
    stripped, untracked, redacted, or treated as a leak merely for containing that context. Never
-   place secrets or tokens in a run directory. Run-directory cleanup is owner-controlled after a
-   stable release: delete only runs the owner explicitly selects, and preserve any runs the owner
-   chooses to carry into later milestones.
+   place secrets or tokens in a run directory. **Retention policy:** unpinned run directories are
+   kept for a maximum of **30 days** unless explicitly pinned via `.llm/runs/<run-id>/PINNED.md`
+   (or cited by an active RFC under `rfcs/*.md`). Run-directory pruning is owner-controlled via
+   `deno task maint:prune-runs -- --apply --confirm-file <list>`: delete only runs the owner
+   explicitly selects, retarget active inbound references to pinned commit SHAs first, and preserve
+   every pinned run.
 
 ## Resource hygiene
 

@@ -204,7 +204,7 @@
 - **Target:** Before adding another kernel adapter family or scaffold gate/probe family after
   #2571, organize the affected parent into bounded role-named groups. This exception covers only
   these two measured additions, not further cardinality growth.
-- **Linked plan:** `.llm/runs/orch-divybot-6576596639--2571/plan.md`; issue #2571; PR #2595;
+- **Linked plan:** [archived run](https://github.com/rickylabs/netscript/blob/4135845140f3744f648f168841edcbacfcd28a1b/.llm/runs/orch-divybot-6576596639--2571/plan.md); issue #2571; PR #2595;
   `packages/cli/README.md` § "Archetype 6 v2 deviations".
 - **Created:** 2026-11-02.
 - **Status:** open, DEBT_ACCEPTED; recorded to resolve formal IMPL-EVAL finding D1.
@@ -280,7 +280,7 @@
   one. Moving unrelated job/task contracts in this runtime fix would widen its review surface.
 - **Owner:** Workers core maintainers.
 - **Target:** Next workers domain organization review after milestone 0.0.9.
-- **Linked plan:** `.llm/runs/orch-divybot-6536190825--2144/plan.md`, issue #2144.
+- **Linked plan:** [archived run](https://github.com/rickylabs/netscript/blob/4135845140f3744f648f168841edcbacfcd28a1b/.llm/runs/orch-divybot-6536190825--2144/plan.md), issue #2144.
 - **Created:** 2026-10-31
 - **Status:** open, DEBT_ACCEPTED.
 - **Gate:** F-16: JSR package audit reports at most 12 immediate domain children without merging
@@ -1394,24 +1394,30 @@ match the merged exemplars). IMPL-EVAL must not FAIL a slice for retaining eithe
   fall-back duplicate, fixed-offset timezone, omitted `from`, one-shot `persistent: false`, leap
   day, impossible dates, and every-N-minutes intervals.
 
-## repo-wide — RUN-ARTIFACT-ARCHIVAL-POLICY (`.llm/tmp/run/` evidence tonnage)
+## repo-wide — RUN-ARTIFACT-ARCHIVAL-POLICY (`.llm/runs/` evidence retention & tonnage)
 
-- **Reason:** `.llm/tmp/run/` carries large tracked harness-evidence volume. The bulk is durable by
-  doctrine but dominated by completed or closed programs: OpenHands PR-eval traces, completed
-  package-quality wave run directories, and one-off evaluator archives. `.gitignore` ignores runtime
-  `.llm/tmp/openhands/` scratch but intentionally tracks `.llm/tmp/run/openhands/` as durable
-  evidence.
-- **Why it is debt:** this is doctrine-tracked evidence, not junk. Bulk removal needs a retention
-  policy, not a blind sweep. Candidate policies include pruning run dirs for PRs merged or closed
-  past a fixed age while keeping verdict artifacts, or moving historical run evidence to an archive
-  ref.
-- **Decision needed from maintainer:** define and apply a retention policy, move historical run
-  evidence to an archive branch/ref, or keep all run evidence tracked and accept the volume.
+- **Reason:** Harness run evidence (originally tracked under `.llm/tmp/run/`, later moved to
+  `.llm/runs/`) accumulated 253 directories (~155 MiB) across completed release waves, review
+  loops, screenshots, and compiled spike binaries without an enforceable retention policy or
+  ingress guard.
+- **Resolution (2026-12-25):** Maintainer ratified one universal retention policy across every
+  branch (`AGENTS.md` Operating Rule 7, `docs/architecture/doctrine/13-testing-ci-and-hygiene.md`,
+  draft RFC PR #3310):
+  1. Unpinned `.llm/runs/<run-id>/` directories expire after **30 days** unless explicitly pinned
+     with `.llm/runs/<run-id>/PINNED.md` or cited by an active RFC under `rfcs/*.md`.
+  2. `F-24` (`deno task check:run-artifacts`) blocks compiled binaries, oversized files/media,
+     run-directory test modules, and loose `.llm/*.md` notes on new/modified diffs in CI.
+  3. Owner-controlled pruning runs via `deno task maint:prune-runs -- --apply --confirm-file <list>`
+     (dry-run by default; fail-closed on dirty runs, `PINNED.md`, RFC citations, and active inbound
+     references).
+  4. Wave 5 executed the owner-confirmed initial prune (253 → 29 pinned directories, removing 224
+     run directories, 22 loose `.llm/*.md` notes, and 4 compiled Go/Wasm binaries, recovering
+     ~134 MiB).
 - **Owner:** Harness/process.
-- **Target:** Before JSR publish slim-down / task #36 lock-hygiene pass.
-- **Created:** 2026-06-23.
-- **Status:** open, DECISION_PENDING.
-- **Gate:** none until policy is chosen.
+- **Target:** Complete (follow-up: accept & number draft RFC PR #3310).
+- **Created:** 2026-06-23; **Resolved:** 2026-12-25.
+- **Status:** closed, RESOLVED.
+- **Gate:** `F-24` (`deno task check:run-artifacts`) + `deno task maint:prune-runs`.
 
 ## packages/fresh — PAGEBUILDER-LEGACY-COMPAT-TREE (`@netscript/fresh/builders` `PageBuilder`)
 
@@ -1937,7 +1943,7 @@ match the merged exemplars). IMPL-EVAL must not FAIL a slice for retaining eithe
   to 14 immediate children against the F-16 cap of 12.
 - **Owner:** `@netscript/telemetry` public attribute-surface maintainers.
 - **Target:** Before the next telemetry attribute domain is added.
-- **Linked plan:** `.llm/runs/release-0.0.6-features--orchestration/slices/plan-1562.md`; issue
+- **Linked plan:** [archived run](https://github.com/rickylabs/netscript/blob/4135845140f3744f648f168841edcbacfcd28a1b/.llm/runs/release-0.0.6-features--orchestration/slices/plan-1562.md); issue
   #1562; PR #1605.
 - **Created:** 2026-08-12.
 - **Status:** open, DEBT_ACCEPTED for #1562; recorded in implementation slice S1.
@@ -1955,7 +1961,7 @@ match the merged exemplars). IMPL-EVAL must not FAIL a slice for retaining eithe
 - **Owner:** `@netscript/plugin-workers` public-surface maintainers; issue #1655 in milestone 0.0.8.
 - **Target:** Resolve in #1655 without increasing or adding a diagnostic class before that repair.
 - **Linked plan:**
-  `.llm/runs/release-0.0.7-internals--orchestration/slices/quality-scan-allowance-rail/plan.md`;
+  [archived run](https://github.com/rickylabs/netscript/blob/4135845140f3744f648f168841edcbacfcd28a1b/.llm/runs/release-0.0.7-internals--orchestration/slices/quality-scan-allowance-rail/plan.md);
   issues #1378, #1545, and #1655; PR #1653.
 - **Created:** 2026-08-15.
 - **Status:** open, DEBT_ACCEPTED with a ratcheted ceiling of 4 `private-type-ref` diagnostics
@@ -1967,7 +1973,7 @@ match the merged exemplars). IMPL-EVAL must not FAIL a slice for retaining eithe
   another target, or new diagnostic class is `FAIL_DEBT`. Closure requires the full-export audit to
   exit 0 with zero diagnostics while Workers publish dry-run and `quality:gate` remain green.
 - **Evidence:**
-  `.llm/runs/release-0.0.7-internals--orchestration/slices/quality-scan-allowance-rail/receipts/slice-3/workers-doc-lint.json`
+  [archived run](https://github.com/rickylabs/netscript/blob/4135845140f3744f648f168841edcbacfcd28a1b/.llm/runs/release-0.0.7-internals--orchestration/slices/quality-scan-allowance-rail/receipts/slice-3/workers-doc-lint.json)
   records the exact baseline at signed Slice 2 head `f9acdb426d5438935ae75bee7dda987dbfe3d4cb`.
 
 - **0.0.8 reconciliation (#2218):** The current main full-export baseline is 20; the type-only
@@ -2053,8 +2059,8 @@ match the merged exemplars). IMPL-EVAL must not FAIL a slice for retaining eithe
 - **Owner:** Cockpit milestone coordinator, NetScript issue #1383 / PR #2003.
 - **Target:** Re-evaluate at the next oRPC contract dependency change or Deno doc-lint upgrade,
   whichever occurs first; keep the measured baseline comparison in subsequent public-surface work.
-- **Linked plan:** `.llm/runs/plugin-service-auth--1383/binding-repair-plan.md`; independent
-  disposition D2 in `.llm/runs/plugin-service-auth--1383/evaluate.md`.
+- **Linked plan:** [archived run](https://github.com/rickylabs/netscript/blob/4135845140f3744f648f168841edcbacfcd28a1b/.llm/runs/plugin-service-auth--1383/binding-repair-plan.md); independent
+  disposition D2 in [archived run](https://github.com/rickylabs/netscript/blob/4135845140f3744f648f168841edcbacfcd28a1b/.llm/runs/plugin-service-auth--1383/evaluate.md).
 - **Created:** 2026-09-08.
 - **Status:** open, DEBT_ACCEPTED by the milestone coordinator following independent D2 analysis;
   acceptance is limited to these two checker findings and does not certify PR merge readiness.
@@ -2081,7 +2087,7 @@ match the merged exemplars). IMPL-EVAL must not FAIL a slice for retaining eithe
 - **Owner:** NetScript streams maintainers.
 - **Target:** The upstream bounded-I/O/store-injection release tracked by
   https://github.com/durable-streams/durable-streams/issues/420.
-- **Linked plan:** `.llm/runs/orch-divybot-636--bounded-stream-storage/plan.md`; NetScript #2080.
+- **Linked plan:** [archived run](https://github.com/rickylabs/netscript/blob/4135845140f3744f648f168841edcbacfcd28a1b/.llm/runs/orch-divybot-636--bounded-stream-storage/plan.md); NetScript #2080.
 - **Created:** 2026-10-07
 - **Status:** open, DEBT_ACCEPTED.
 - **Gate:** Remove the compatibility bridge when a native supported seam passes complete-frame,
@@ -2106,7 +2112,7 @@ match the merged exemplars). IMPL-EVAL must not FAIL a slice for retaining eithe
   contracts are unchanged. Combined-summary zero counts do not override those failing exits.
 - **Owner:** AI framework maintainers.
 - **Target:** Before stable release readiness is claimed.
-- **Linked plan:** `.llm/runs/fix-ai-peer-compatible-ranges--c2/plan.md`; issue #2036.
+- **Linked plan:** [archived run](https://github.com/rickylabs/netscript/blob/4135845140f3744f648f168841edcbacfcd28a1b/.llm/runs/fix-ai-peer-compatible-ranges--c2/plan.md); issue #2036.
 - **Status:** Open, existing baseline finding recorded for independent source-slice adjudication; no
   blanket green documentation claim.
 - **Gate:** F-7; full-export `deno task doc:lint --root packages/ai` must pass when resolved.
@@ -2119,7 +2125,7 @@ match the merged exemplars). IMPL-EVAL must not FAIL a slice for retaining eithe
   native exits. The previously resolved June row does not describe this newer baseline.
 - **Owner:** Fresh framework maintainers.
 - **Target:** Before stable release readiness is claimed.
-- **Linked plan:** `.llm/runs/fix-ai-peer-compatible-ranges--c2/plan.md`; issue #2036.
+- **Linked plan:** [archived run](https://github.com/rickylabs/netscript/blob/4135845140f3744f648f168841edcbacfcd28a1b/.llm/runs/fix-ai-peer-compatible-ranges--c2/plan.md); issue #2036.
 - **Status:** Open, unchanged baseline recorded for independent F-7 adjudication; this dependency
   amendment introduces no doc diagnostic.
 - **Gate:** All-export `deno task doc:lint --root packages/fresh` must pass at resolution. RSS
@@ -2136,7 +2142,7 @@ match the merged exemplars). IMPL-EVAL must not FAIL a slice for retaining eithe
   sweep alone is not the evidence.
 - **Owner:** SDK/Fresh maintainers.
 - **Target:** 2026-10-15.
-- **Linked plan:** `.llm/runs/fix-db-collection-runtime-family--c2/plan.md`; NetScript #2039.
+- **Linked plan:** [archived run](https://github.com/rickylabs/netscript/blob/4135845140f3744f648f168841edcbacfcd28a1b/.llm/runs/fix-db-collection-runtime-family--c2/plan.md); NetScript #2039.
 - **Created:** 2026-10-08.
 - **Status:** open, DEBT_ACCEPTED by independent IMPL-EVAL PASS at
   51d074443efa241af0d24153a6de608f78ef429b.
@@ -2156,7 +2162,7 @@ match the merged exemplars). IMPL-EVAL must not FAIL a slice for retaining eithe
   byte-identical.
 - **Owner:** Fresh maintainers.
 - **Target:** 2026-10-15.
-- **Linked plan:** `.llm/runs/fix-pure-route-url-utilities--c2/plan.md`; NetScript #2040.
+- **Linked plan:** [archived run](https://github.com/rickylabs/netscript/blob/4135845140f3744f648f168841edcbacfcd28a1b/.llm/runs/fix-pure-route-url-utilities--c2/plan.md); NetScript #2040.
 - **Created:** 2026-10-08.
 - **Status:** open, DEBT_ACCEPTED by independent IMPL-EVAL at
   dd452c4b1330044cfe12ebabef1a8bb345cb71d7.
@@ -2175,7 +2181,7 @@ match the merged exemplars). IMPL-EVAL must not FAIL a slice for retaining eithe
   older narrower baseline and is not treated as approval for growth.
 - **Owner:** Workers package public-surface maintainers.
 - **Target:** Before the next stable workers release, no later than 2026-10-15.
-- **Linked plan:** `.llm/runs/fix-worker-job-cancellation--c2/plan.md`.
+- **Linked plan:** [archived run](https://github.com/rickylabs/netscript/blob/4135845140f3744f648f168841edcbacfcd28a1b/.llm/runs/fix-worker-job-cancellation--c2/plan.md).
 - **Created:** 2026-10-08.
 - **Status:** open; independent evaluator must adjudicate DEBT_ACCEPTED for this unchanged source
   baseline.
@@ -2194,7 +2200,7 @@ match the merged exemplars). IMPL-EVAL must not FAIL a slice for retaining eithe
 - **Owner:** Workers core maintainers.
 - **Target:** Existing source layout consolidation before the next stable workers release, no later
   than 2026-10-15.
-- **Linked plan:** `.llm/runs/fix-worker-job-cancellation--c2/plan.md`; original PLAN-EVAL advisory
+- **Linked plan:** [archived run](https://github.com/rickylabs/netscript/blob/4135845140f3744f648f168841edcbacfcd28a1b/.llm/runs/fix-worker-job-cancellation--c2/plan.md); original PLAN-EVAL advisory
   A3 approves adapter placement.
 - **Created:** 2026-10-08.
 - **Status:** open; evaluator adjudication required.
@@ -2215,7 +2221,7 @@ match the merged exemplars). IMPL-EVAL must not FAIL a slice for retaining eithe
   is byte-identical, including all three entrypoints. The optional native document epoch handler
   parameter is documented; no new diagnostic or slow type is introduced. Owning JSR audit and actual
   publication dry-runs pass.
-- **Evidence:** `.llm/runs/fix-desktop-document-reconnect--c2/worklog.md`; complete raw structured
+- **Evidence:** [archived run](https://github.com/rickylabs/netscript/blob/4135845140f3744f648f168841edcbacfcd28a1b/.llm/runs/fix-desktop-document-reconnect--c2/worklog.md); complete raw structured
   baseline and final reports retained for independent comparison. No suppression or baseline reset.
   Publication/final release qualification remains separate.
 - **Closing gate:** Repair the pre-existing all-export documentation findings and obtain raw
@@ -2248,7 +2254,7 @@ match the merged exemplars). IMPL-EVAL must not FAIL a slice for retaining eithe
   slow-types flag is introduced.
 - **Owner:** Fresh AI public-surface maintainers / PR #2087.
 - **Target:** Before stable Fresh AI publication readiness is claimed.
-- **Linked plan:** `.llm/runs/fix-ai-peer-compatible-ranges--ci-2087/plan.md`.
+- **Linked plan:** [archived run](https://github.com/rickylabs/netscript/blob/4135845140f3744f648f168841edcbacfcd28a1b/.llm/runs/fix-ai-peer-compatible-ranges--ci-2087/plan.md).
 - **Status:** Open; DEBT_ACCEPTED by independent GLM IMPL-EVAL for this CI repair (see linked run's
   evaluate.md). No blanket green documentation or release claim.
 - **Gate:** Focused `deno doc --lint packages/fresh/src/runtime/ai/mod.ts` returns zero diagnostics
@@ -2364,7 +2370,7 @@ match the merged exemplars). IMPL-EVAL must not FAIL a slice for retaining eithe
   - **Owner:** NetScript service migration coordinator + rickylabs.
   - **Remediation deadline:** 2026-11-10 or the stable API line, whichever is earlier; no automatic
     extension. Remediate this additional growth within the existing builder decomposition debt.
-  - **Authority:** `.llm/runs/fix-native-service-policy--u2-u4/plan.md` revision 4 and
+  - **Authority:** [archived run](https://github.com/rickylabs/netscript/blob/4135845140f3744f648f168841edcbacfcd28a1b/.llm/runs/fix-native-service-policy--u2-u4/plan.md) revision 4 and
     `root-policy-addendum.md` targeted owner disposition. Independent PLAN-EVAL must assess this
     bounded delta before implementation; this entry does not authorize source by itself.
   - `src/types.ts` stays inspect-only at its existing 335-line baseline. Runtime, behavior-test,
@@ -2508,14 +2514,14 @@ match the merged exemplars). IMPL-EVAL must not FAIL a slice for retaining eithe
 - **Owner:** NetScript native-host policy migration coordinator with repository maintainer
   `rickylabs`.
 - **Target:** 2026-11-10. No automatic extension; no growth beyond the exact named 23 while open.
-- **Linked plan:** `.llm/runs/fix-native-host-policy--u1/plan.md` and
-  `.llm/runs/fix-native-host-policy--u1/plan-review-addendum.md`.
-- **Linked independent finding:** `.llm/runs/fix-native-host-policy--u1/plan-type-closure-eval.md`
+- **Linked plan:** [archived run](https://github.com/rickylabs/netscript/blob/4135845140f3744f648f168841edcbacfcd28a1b/.llm/runs/fix-native-host-policy--u1/plan.md) and
+  [archived run](https://github.com/rickylabs/netscript/blob/4135845140f3744f648f168841edcbacfcd28a1b/.llm/runs/fix-native-host-policy--u1/plan-review-addendum.md).
+- **Linked independent finding:** [archived run](https://github.com/rickylabs/netscript/blob/4135845140f3744f648f168841edcbacfcd28a1b/.llm/runs/fix-native-host-policy--u1/plan-type-closure-eval.md)
   (`FAIL_PLAN`, SHA256 `9c249a787acf5c3a00c4c2ee3bf8993a90aa74649a4df9cf28125a0c18fe1bf9`).
-- **Owner disposition:** `.llm/runs/fix-native-host-policy--u1/root-f5-debt-disposition.md`.
+- **Owner disposition:** [archived run](https://github.com/rickylabs/netscript/blob/4135845140f3744f648f168841edcbacfcd28a1b/.llm/runs/fix-native-host-policy--u1/root-f5-debt-disposition.md).
 - **Created:** 2026-10-27.
 - **Status:** open, `DEBT_ACCEPTED` by milestone coordinator; amended bounds require independent
-  re-review recorded in `.llm/runs/fix-native-host-policy--2396/native-source-debt-eval.md`.
+  re-review recorded in [archived run](https://github.com/rickylabs/netscript/blob/4135845140f3744f648f168841edcbacfcd28a1b/.llm/runs/fix-native-host-policy--2396/native-source-debt-eval.md).
   This accepts numeric debt only, not documentation, source, runtime or release acceptance.
 - **Amended disposition:** Coordinator [#2474 disposition](https://github.com/rickylabs/netscript/issues/2474#issuecomment-6541660112) authorizes
   exactly one additional native type, `ProcedureErrorCode`, with no further growth.
@@ -2549,13 +2555,13 @@ match the merged exemplars). IMPL-EVAL must not FAIL a slice for retaining eithe
   `AuthzDecision`, `AuthzOptions`, `AuthzRequest`, `Principal`, `ProcedureErrorCode`,
   `ServiceAuthPolicy`, `ServiceGuardedAuthPolicy`, `ServicePublicAuthPolicy`. Twenty native names are direct
   type-only identity re-exports, with no aliases, structural substitutes or wildcard.
-- **Linked plan:** `.llm/runs/fix-native-host-policy--u1/plan.md`, `plan-review-addendum.md`,
+- **Linked plan:** [archived run](https://github.com/rickylabs/netscript/blob/4135845140f3744f648f168841edcbacfcd28a1b/.llm/runs/fix-native-host-policy--u1/plan.md), `plan-review-addendum.md`,
   `s5-streams-factory-proposal.md` and `plan-streams-f5-debt-eval.md` in that run.
 - **Independent finding:** Same original Grok session `ses_e8149b729ffeT3e3Xjhrqyql5U`, verdict
   SHA256 `8f9907d5c4b0864467bb295dbca5c8534995721779f2411b2bafbc974a61f508`.
 - **Amended disposition:** Coordinator [#2474 disposition](https://github.com/rickylabs/netscript/issues/2474#issuecomment-6541660112) authorizes
   exactly one additional native type, `ProcedureErrorCode`, with no further growth. Independent
-  re-review: `.llm/runs/fix-native-host-policy--2396/native-source-debt-eval.md`.
+  re-review: [archived run](https://github.com/rickylabs/netscript/blob/4135845140f3744f648f168841edcbacfcd28a1b/.llm/runs/fix-native-host-policy--2396/native-source-debt-eval.md).
 - **Closing gate:** Separately reviewed compatible native public-signature/doc-lint solution
   meeting cap20 OR explicit doctrine amendment with matching fitness changes; exact public type
   identity/inventory, doc-lint zero and retained lifecycle/security gates before closure.
@@ -2607,9 +2613,9 @@ match the merged exemplars). IMPL-EVAL must not FAIL a slice for retaining eithe
   public-doc solution retaining exact header identity and all controls, OR obtain
   a separately reviewed doctrine amendment. No automatic renewal, baseline reset,
   checker override, type erasure/cast/suppression or unrelated diagnostic reduction.
-- **Evidence:** [Actual corrective verdict](../../runs/fix-browser-stream-headers--u3/corrective-type-closure-plan-eval.md),
+- **Evidence:** [Actual corrective verdict](https://github.com/rickylabs/netscript/blob/4135845140f3744f648f168841edcbacfcd28a1b/.llm/runs/fix-browser-stream-headers--u3/corrective-type-closure-plan-eval.md),
   SHA256 `c12eef080d7b48478c85a6f0b4b42dc68f3b8c28db691d5bb292161a4b3ceaa4`;
-  [root scope/disposition](../../runs/fix-browser-stream-headers--u3/root-corrective-type-closure-plan-acceptance.md),
+  [root scope/disposition](https://github.com/rickylabs/netscript/blob/4135845140f3744f648f168841edcbacfcd28a1b/.llm/runs/fix-browser-stream-headers--u3/root-corrective-type-closure-plan-acceptance.md),
   SHA256 `6b98133faed4871ae4cd6c9816c52449695a030d8ecdb6d50fc92ff70dc79b8c`.
 
 ## packages/fresh-ui — TOKEN-EXPORT-DIRECTORY-CARDINALITY
@@ -2626,7 +2632,7 @@ match the merged exemplars). IMPL-EVAL must not FAIL a slice for retaining eithe
   ownership or dependency-layer exception.
 - **Owner:** Fresh UI design-system maintainers, epic #2412.
 - **Target:** Token schema/export-layout follow-up before the round-trip consumer freezes paths.
-- **Linked plan:** `.llm/runs/orch-divybot-6462582366--s1/plan.md`; S1b extension `.llm/runs/orch-divybot-6538850770--s1b/plan.md`.
+- **Linked plan:** [archived run](https://github.com/rickylabs/netscript/blob/4135845140f3744f648f168841edcbacfcd28a1b/.llm/runs/orch-divybot-6462582366--s1/plan.md); S1b extension [archived run](https://github.com/rickylabs/netscript/blob/4135845140f3744f648f168841edcbacfcd28a1b/.llm/runs/orch-divybot-6538850770--s1b/plan.md).
 - **Created:** 2026-10-28; metrics updated 2026-10-31.
 - **Status:** open, DEBT_ACCEPTED.
 - **Closing gate:** Version the export-path migration, keep all original and computed collections
@@ -2685,8 +2691,8 @@ match the merged exemplars). IMPL-EVAL must not FAIL a slice for retaining eithe
   The same cardinality closing gate applies; no further directory growth is accepted by analogy.
 - **Owner:** NetScript queue maintainers.
 - **Target:** Next queue adapter organization pass after the 0.0.9 recovery fix.
-- **Linked plan:** .llm/runs/orch-divybot-6536806908--2395/plan.md; issue #2395.
-  Concurrency extension: .llm/runs/orch-divybot-6538963429--2351/plan.md; issue #2351.
+- **Linked plan:** [archived run](https://github.com/rickylabs/netscript/blob/4135845140f3744f648f168841edcbacfcd28a1b/.llm/runs/orch-divybot-6536806908--2395/plan.md); issue #2395.
+  Concurrency extension: [archived run](https://github.com/rickylabs/netscript/blob/4135845140f3744f648f168841edcbacfcd28a1b/.llm/runs/orch-divybot-6538963429--2351/plan.md); issue #2351.
 - **Created:** 2026-10-31.
 - **Status:** open.
 - **Gate:** F-16 adapters cardinality at or below 12, with all Redis/Garnet lease, delayed
@@ -2700,7 +2706,7 @@ match the merged exemplars). IMPL-EVAL must not FAIL a slice for retaining eithe
 - **Reason:** Fresh Figma `type/em/style` uses Italic in most modes but aliases body weight in Signal, Brutal and Terminal. WEB names `--ns-weight-em` and `--ns-studio-weight-em` therefore mix CSS font-style and font-weight semantics. DTCG 2025.10 has no fontStyle primitive. S1b preserves the source style through explicit `figmaStyle`/`sourceStyle` metadata and CSS while keeping a schema-valid regular fontWeight carrier for Italic. Code must not invent a replacement Figma value.
 - **Owner:** Fresh UI design-system maintainers / Figma vocabulary owner.
 - **Target:** Before the next stable Fresh UI design-system release; vocabulary follow-up to #2450.
-- **Linked plan:** `.llm/runs/orch-divybot-6538850770--s1b/plan.md`.
+- **Linked plan:** [archived run](https://github.com/rickylabs/netscript/blob/4135845140f3744f648f168841edcbacfcd28a1b/.llm/runs/orch-divybot-6538850770--s1b/plan.md).
 - **Created:** 2026-10-31.
 - **Status:** open.
 - **Gate:** Split emphasis font-style and font-weight names with an explicit migration, preserve Figma round-trip, and pass DTCG schema/name/CSS tests across every preset.
@@ -2719,7 +2725,7 @@ match the merged exemplars). IMPL-EVAL must not FAIL a slice for retaining eithe
   responsibilities would widen the auth persistence fix beyond its consumer acceptance proof.
 - **Owner:** CLI plugin-install maintainers.
 - **Target:** Before adding another plugin persistence selection axis.
-- **Linked plan:** `.llm/runs/orch-divybot-6542487846--2149/plan.md`.
+- **Linked plan:** [archived run](https://github.com/rickylabs/netscript/blob/4135845140f3744f648f168841edcbacfcd28a1b/.llm/runs/orch-divybot-6542487846--2149/plan.md).
 - **Created:** 2026-10-31.
 - **Status:** open, DEBT_ACCEPTED.
 - **Gate:** Split install orchestration below 500 lines and feature folders to at most 12 immediate
@@ -2731,7 +2737,7 @@ match the merged exemplars). IMPL-EVAL must not FAIL a slice for retaining eithe
 - **Owner:** Fresh UI package maintainers, epic #2412; follow-up #2531.
 - **Target:** Before the next stable Fresh UI design-system publication; theme milestone Frontend Contribution.
 - **Status:** Open, DEBT_ACCEPTED as an unchanged baseline by the independent phase2a IMPL-EVAL at4c4f41e; see evaluate-phase2a.md. No new diagnostic allowance or source suppression is introduced.
-- **Linked evidence:** `.llm/runs/orch-divybot-6538112485--s3-phase2/phase2a-publication-audit.json`, `page-header-evidence-signoff.md` and `fidelity-review.md`; PR #2488.
+- **Linked evidence:** [archived run](https://github.com/rickylabs/netscript/blob/4135845140f3744f648f168841edcbacfcd28a1b/.llm/runs/orch-divybot-6538112485--s3-phase2/phase2a-publication-audit.json), `page-header-evidence-signoff.md` and `fidelity-review.md`; PR #2488.
 - **Cost:** Raw documentation/metadata gates remain failed and generated API docs retain incomplete/private type references; data-only JSON cannot embed a JSDoc comment. This is not a runtime or static-publish failure.
 - **Closing gate:** Zero missing-JSDoc/private-type-reference diagnostics across every TypeScript export without suppression/API removal; preserve valid lossless documented contracts.json and explicitly test JSON-data classification/upstream limitations; pass native member publish dry-run and all consumer/contract tests. Do not close this debt merely because a component PR is green.
 
@@ -2748,7 +2754,7 @@ match the merged exemplars). IMPL-EVAL must not FAIL a slice for retaining eithe
   manifest version. Runtime read errors are unavailable states, never empty success.
 - **Owner:** CLI scaffold maintainers.
 - **Target:** Before supporting independent workers plugin major-version upgrades in scaffold apps.
-- **Linked plan:** `.llm/runs/orch-divybot-6557001595--2570/plan.md`, issue #2570.
+- **Linked plan:** [archived run](https://github.com/rickylabs/netscript/blob/4135845140f3744f648f168841edcbacfcd28a1b/.llm/runs/orch-divybot-6557001595--2570/plan.md), issue #2570.
 - **Created:** 2026-11-01
 - **Status:** open, DEBT_ACCEPTED.
 - **Gate:** Generate an optional typed app adapter from installed-plugin metadata; prove no-workers
@@ -2765,7 +2771,7 @@ match the merged exemplars). IMPL-EVAL must not FAIL a slice for retaining eithe
   pipeline decomposition would broaden this lifecycle bugfix beyond the restored contract.
 - **Owner:** CLI tooling maintainers.
 - **Target:** Next plugin-install orchestration decomposition in the Runtime Automation theme.
-- **Linked plan:** `.llm/runs/orch-divybot-6560114709--plugin-app-delivery/plan.md` (#2578).
+- **Linked plan:** [archived run](https://github.com/rickylabs/netscript/blob/4135845140f3744f648f168841edcbacfcd28a1b/.llm/runs/orch-divybot-6560114709--plugin-app-delivery/plan.md) (#2578).
 - **Created:** 2026-11-01
 - **Status:** open
 - **Gate:** F-1 / F-16: install orchestration under 500 lines and at most 12 immediate children,
