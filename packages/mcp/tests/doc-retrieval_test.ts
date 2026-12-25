@@ -243,3 +243,18 @@ Deno.test('section extracts explicitly retain the whole-document navigation outl
   assert(result.outline?.some((entry) => entry.slug === 'other-section'));
   assert(!result.content.includes('Other text.'));
 });
+
+Deno.test('explicit heading anchors {#id} preserve stable section slugs and clean titles', async () => {
+  const source = '# Route\n\n## Route authoring forms {#three-authoring-forms}\n\n' +
+    'Details here.\n\n'.repeat(1000) + '## Other\n\nOther text.';
+  const result = await retrieve(server(source), { section: 'three-authoring-forms' });
+  assertEquals(result.mode, 'extract');
+  assertEquals(result.section, 'Route authoring forms');
+  assert(
+    result.outline?.some((entry) =>
+      entry.heading === 'Route authoring forms' && entry.slug === 'three-authoring-forms'
+    ),
+  );
+  assert(result.content.includes('Details here.'));
+  assert(!result.content.includes('Other text.'));
+});

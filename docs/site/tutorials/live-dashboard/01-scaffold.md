@@ -88,13 +88,13 @@ The parts of `my-dashboard/` this track uses:
 
 {{ comp.fileTree({ items: [
   { name: "apps/", children: [
-    { name: "dashboard/", comment: "The Fresh frontend — defineFreshApp, your dashboard UI lives here" }
+    { name: "dashboard/", comment: "The Fresh frontend (defineFreshApp), where your dashboard UI lives" }
   ] },
   { name: "contracts/", comment: "Shared oRPC + Zod contracts, versioned under versions/v1/" },
   { name: "services/", children: [
     { name: "orders/", comment: "The example oRPC service (src/main.ts, router.ts, routers/)" }
   ] },
-  { name: "plugins/", comment: "Plugin registry + manifests — empty until you add one" },
+  { name: "plugins/", comment: "Plugin registry and manifests (empty until you add one)" },
   { name: "aspire/", children: [
     { name: "apphost.mts", comment: "Entry point for aspire start (native Deno TypeScript, not C#)" }
   ] },

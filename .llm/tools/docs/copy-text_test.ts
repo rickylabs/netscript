@@ -124,3 +124,20 @@ Deno.test('the opening of a page is its first paragraph, and the lead of its her
     [first],
   );
 });
+
+Deno.test('positional table rows, column headers, file-tree comments and line comments are read cleanly', () => {
+  const table = '{{ comp.apiTable({\n' +
+    '  // A comment before a property does not hide it.\n' +
+    '  columns: ["Option — name", "Effect"],\n' +
+    '  rows: [["<code>--db</code>", "Choose the engine — Postgres or SQLite."]],\n' +
+    '}) }}\n' +
+    '{{ comp.fileTree({ items: [{ name: "runtime/", comment: "Overrides — loaded at boot" }] }) }}\n';
+  assertEquals(
+    checkCopy(table).map(({ rule, line }) => ({ rule, line })),
+    [
+      { rule: 'dash', line: 3 },
+      { rule: 'dash', line: 4 },
+      { rule: 'dash', line: 6 },
+    ],
+  );
+});

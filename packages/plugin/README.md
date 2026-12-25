@@ -489,6 +489,7 @@ are installed after it and follow the configured guards.
 
 The workers, sagas, triggers and streams APIs resolve their policy with `resolvePluginApiAuth()`.
 When the project enables the auth plugin, they require an active session or an internal credential
-for that API, and the health routes stay public. Without the auth plugin they accept anonymous
-requests. The auth service guards sign-out and session revocation and leaves its sign-in routes
-public.
+for that API unless `ApiPublicReason` in `appsettings.json` explicitly opens a plugin API, while
+health routes stay public and trigger webhooks verify their HMAC signatures instead of using the
+session guard. Without the auth plugin they accept anonymous requests. The auth service guards
+sign-out and session revocation and leaves its sign-in routes public.

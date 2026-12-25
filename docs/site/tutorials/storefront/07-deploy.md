@@ -107,7 +107,7 @@ it brings up for the storefront:
 {{ comp.apiTable({ caption: "What `aspire start` brings up for my-shop/", rows: [
   { name: "aspire (dashboard)", type: "the URL Aspire prints", desc: "Live resource list, console logs, structured logs and traces. The generated local profile allows anonymous dashboard access." },
   { name: "OTLP collector", type: "the OTLP URL Aspire prints", desc: "OpenTelemetry endpoint the dashboard runs; framework spans and structured logs land here automatically." },
-  { name: "postgres", type: "Container", desc: "Provisioned via Docker. The database your products handlers and saga store target. It is reachable only while Aspire is up." },
+  { name: "postgres", type: "Container", desc: "Provisioned via Docker for the products handlers and saga store; reachable while Aspire is up." },
   { name: "redis", type: "Container (cache)", desc: "Redis cache. It is the default `--cache-backend` and Redis-compatible. Backs KV/queue workloads for the runtime plugins." },
   { name: "products (service)", type: "allocated endpoint", desc: "Your catalog service. OpenAPI at /api/products/* and RPC at /api/rpc/*." },
   { name: "sagas API", type: "allocated port", desc: "Lists sagas and instances. You watched CheckoutSaga here in chapter 4." },
@@ -128,7 +128,7 @@ Open the URL Aspire prints (the generated local profile allows anonymous access)
 
 {{ comp.apiTable({ caption: "Aspire dashboard surfaces", rows: [
   { name: "Resources", type: "tab", desc: "Every container and executable above with status, endpoints, and resolved environment. The authority for which port each resource bound." },
-  { name: "Console logs", type: "tab", desc: "stdout/stderr per resource, including a failing background processor." },
+  { name: "Console logs", type: "tab", desc: "stdout and stderr per resource, useful when a background processor fails to start." },
   { name: "Structured logs + Traces", type: "tab", desc: "Spans and structured logs your handlers emit, correlated by traceparent across services. Collected via the OTLP endpoint at the OTLP URL Aspire prints." }
 ] }) }}
 

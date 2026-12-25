@@ -248,12 +248,12 @@ Seven runtime types ship, the members of the `TASK_TYPES` constant in
 `@netscript/plugin-workers-core`:
 
 {{ comp.apiTable({ caption: "Task runtimes (TASK_TYPES) and their adapters", columns: ["Runtime", "Spawns", "Sandboxed?", "Reach for it when"], rows: [
-  ["<code>deno</code>", "<code>deno run</code> with compiled <code>--allow-*</code> flags", "<strong>Yes</strong> — per-task permissions enforced", "TypeScript/JS that should run with least privilege. The default, and the runtime this chapter runs."],
-  ["<code>python</code>", "<code>python3 -u &lt;script&gt;</code> (or a pinned venv/py)", "No — inherits worker OS access", "Data science, pandas/ML transforms, anything with a mature Python library."],
+  ["<code>deno</code>", "<code>deno run</code> with compiled <code>--allow-*</code> flags", "<strong>Yes</strong> (per-task permissions enforced)", "TypeScript/JS that should run with least privilege. The default, and the runtime this chapter runs."],
+  ["<code>python</code>", "<code>python3 -u &lt;script&gt;</code> (or a pinned venv/py)", "No (inherits worker OS access)", "Data science, pandas/ML transforms, anything with a mature Python library."],
   ["<code>shell</code>", "<code>bash &lt;script&gt;</code>", "No", "POSIX pipelines, <code>jq</code> aggregation, glue between CLIs."],
   ["<code>powershell</code>", "<code>pwsh</code> / <code>powershell &lt;script&gt;</code>", "No", "Windows-centric automation and reporting; cross-platform via <code>pwsh</code>."],
-  ["<code>dotnet</code>", "<code>dotnet run &lt;file.cs&gt;</code> (single-file C#)", "No", "Existing .NET logic — statistics, formatting, a library you already own."],
-  ["<code>cmd</code>", "Windows <code>cmd.exe</code> batch", "No — Windows-only", "Legacy Windows batch steps. Platform-specific."],
+  ["<code>dotnet</code>", "<code>dotnet run &lt;file.cs&gt;</code> (single-file C#)", "No", "Existing .NET logic: statistics, formatting, or a library you already own."],
+  ["<code>cmd</code>", "Windows <code>cmd.exe</code> batch", "No (Windows-only)", "Legacy Windows batch steps. Platform-specific."],
   ["<code>executable</code>", "Any prebuilt binary directly", "No", "A compiled tool (Go, Rust, a vendor binary) you invoke by path."]
 ] }) }}
 

@@ -49,7 +49,7 @@ Three terms carry this chapter:
   caption: "The definePage triad",
   rows: [
     { name: "Layer", type: "withLayer(name, Component, config)", desc: "A named region of the page. Each layer has its own server loader, its own fallback skeleton, and its own staleness window. The page is a composition of layers." },
-    { name: "Partial", type: "partial + partialName on a layer", desc: "The Fresh partial route a layer re-renders through. It lets one layer refresh on the server without a full page navigation, along the cache-first refresh path." },
+    { name: "Partial", type: "partial + partialName on a layer", desc: "The Fresh partial route a layer re-renders through, refreshing one layer on the server without a full page navigation." },
     { name: "Island", type: "a layer whose Component is a Fresh island", desc: "An interactive layer that hydrates in the browser. Here it is the QueryIsland: client-side reads, refetch, and optimistic mutations." }
   ]
 }) }}

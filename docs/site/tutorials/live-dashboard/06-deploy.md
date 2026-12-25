@@ -84,7 +84,7 @@ brings up for this track:
   caption: "What aspire start brings up for my-dashboard",
   rows: [
     { name: "aspire (dashboard)", type: "the URL Aspire prints", desc: "The Aspire dashboard: live resource list, console logs, structured logs and traces. The generated local profile allows anonymous access." },
-    { name: "postgres", type: "Container", desc: "Provisioned via Docker. The database your orders service reads. It is reachable only once Aspire is up." },
+    { name: "postgres", type: "Container", desc: "Provisioned via Docker for the orders service; reachable while Aspire is up." },
     { name: "redis", type: "Container (cache)", desc: "Redis cache. It is the default `--cache-backend` and Redis-compatible. Backs the KV-backed query layer from chapter 3." },
     { name: "orders", type: "allocated endpoint", desc: "Your oRPC service (defineService). RPC at /api/rpc/*, OpenAPI at /api/v1/orders/*." },
     { name: "dashboard (Fresh app)", type: "allocated port", desc: "Your Fresh frontend: the live dashboard you built in chapters 4–5. Read its port from the dashboard resource list." },
@@ -120,7 +120,7 @@ The generated local profile allows anonymous dashboard access:
   caption: "Aspire dashboard surfaces",
   rows: [
     { name: "Resources", type: "tab", desc: "Every container and process with status, endpoints, and resolved environment. The authority for which port each resource bound." },
-    { name: "Console logs", type: "tab", desc: "stdout/stderr per resource, including a failing service or streams runtime." },
+    { name: "Console logs", type: "tab", desc: "stdout and stderr per resource, useful when a service or streams runtime fails to start." },
     { name: "Structured logs + Traces", type: "tab", desc: "Spans your handlers and pages emit (including the withTelemetry span from chapter 4), correlated across resources via the OTLP collector at the OTLP URL Aspire prints." }
   ]
 }) }}

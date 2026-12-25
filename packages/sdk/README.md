@@ -628,5 +628,7 @@ is terminal; create a fresh binding before resubscribing. The how-to compares th
 adapter with Fresh's multi-type StreamDB, including their different schema and recovery contracts.
 
 The [Expo reference](../../resources/examples/expo-streams/README.md) includes checked fetch types,
-a complete React Native screen, and an executable Hermes probe. See the
-[streams how-to](https://netscript.dev/durable-workflows/expo-streams/) for replay and lifecycle.
+a complete React Native screen, and an executable Hermes probe. Automated tests run on Deno and do
+not exercise Hermes or Expo networking; run the reference app on a device to check native behavior.
+See the [streams how-to](https://netscript.dev/durable-workflows/expo-streams/) for replay and
+lifecycle.

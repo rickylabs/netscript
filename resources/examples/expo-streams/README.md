@@ -46,9 +46,9 @@ chunks, `URL.searchParams.set` with an opaque offset, and `ReadableStream.getRea
 screen shows the results in `runtime-proof`; a failed check shows the error instead.
 
 Record this output on a native device or emulator together with a stream disconnect/reconnect and
-updated execution rows. An Android Metro export, a Deno test, and a clean dependency graph are not
-Hermes execution. Native Hermes and native Expo network integration remain unverified by this PR;
-this executable proof is provided for the follow-up acceptance run.
+updated execution rows. Automated tests run on Deno and do not exercise Hermes or Expo networking;
+an Android Metro export, a Deno test, and a clean dependency graph do not substitute for running the
+reference app on a device.
 
 The hook regression tests run with this reference's exact React 19.2.3 and compiler configuration;
 the SDK suite launches them in that isolated context. The explicit `stream-react.fixture.ts`

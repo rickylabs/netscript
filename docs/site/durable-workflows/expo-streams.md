@@ -111,7 +111,8 @@ The reference app includes an executable Hermes probe for `AbortSignal.throwIfAb
 `AbortSignal.reason`, streaming `TextDecoder`, `URL.searchParams` including `set`, and
 `ReadableStream.getReader`. Run the native app, inspect the probe output, and force a stream
 disconnect while you watch execution updates. The binding does not use `EventSource`, so the runtime
-does not need to provide it.
+does not need to provide it. Automated tests run on Deno and do not exercise Hermes or Expo
+networking; run the reference app on a device to check native behavior.
 
 ## Next steps
 

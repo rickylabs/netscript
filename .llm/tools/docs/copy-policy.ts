@@ -122,8 +122,8 @@ export const COPY_RULES: readonly CopyRule[] = [
       '(?<!\\b(?:the|of|more|much|no|some|any|little|real|with|our|your|their|its) )leverage',
       'leverag(?:es|ed|ing)',
       'delv(?:e|es|ed|ing)',
-      // Not "elevate privileges", and not "elevated latency": both are engineering terms.
-      'elevat(?:e|es|ing)(?! (?:(?:the|its|their|your) )?(?:privileges?|permissions?|access|rights|roles?))',
+      // Not "elevate privileges", "elevate warnings", or "elevated latency": engineering terms.
+      'elevat(?:e|es|ing)(?! (?:(?:the|its|their|your) )?(?:privileges?|permissions?|access|rights|roles?|warnings?))',
       'foster(?:s|ed|ing)?',
       'reimagin(?:e|es|ed|ing)',
       'synerg(?:y|ies|istic)',
@@ -276,7 +276,7 @@ export const COPY_RULES: readonly CopyRule[] = [
     ref: 'R-COPY-PLAIN',
     reads: 'paragraphs',
     pattern:
-      /(?<=^|[.:?!]["”’)]?\s+)(?:That(?:(?:'|’)s| is) (?:it|all)|Nothing else|Full stop|Done(?=\.\s*$))\./gu,
+      /(?<=^|[.?!]["”’)]?\s+)(?:That(?:(?:'|’)s| is) (?:it|all)|Nothing else|Full stop|Done(?=\.\s*$))\./gu,
     fix: 'Delete it. The sentence before it already ended.',
   },
   {
@@ -297,14 +297,19 @@ export const COPY_RULES: readonly CopyRule[] = [
   {
     id: 'not-yet',
     ref: 'R-COPY-PRODUCTION',
-    // Only a statement about the product. "When the file is not yet present" is a condition.
-    pattern: words(
-      "(?:(?:has|have|is|are) not|(?:has|have|is|are)n(?:'|’)t) yet (?:been )?(?:verified|supported|available|implemented|shipped)",
-      'coming soon',
-      'work in progress',
-      'is unverified',
-      'known (?:issue|limitation|bug)s?',
-      'provisional until',
+    // Only a statement about the product. "If the snapshot is not yet available" is a condition.
+    pattern: new RegExp(
+      '(?<!\\b(?:if|when|while|unless|until) (?:[^.,;!?]{1,40} )?)(?<![\\w-])(?:' +
+        [
+          "(?:(?:has|have|is|are) not|(?:has|have|is|are)n(?:'|’)t) yet (?:been )?(?:verified|supported|available|implemented|shipped)",
+          'coming soon',
+          'work in progress',
+          'is unverified',
+          'known (?:issue|limitation|bug)s?',
+          'provisional until',
+        ].map(phrase).join('|') +
+        ')\\b',
+      'giu',
     ),
     fix: 'File an issue, and leave the sentence out of the public text.',
   },
@@ -314,7 +319,7 @@ export const COPY_RULES: readonly CopyRule[] = [
     // An issue, a pull request, or an RFC of this repository, which has the numbers 0001 to 0099.
     // Not a published standard: "RFC 8291", "UAX #31".
     pattern:
-      /(?<![\w/&]|\b(?:UAX|UTS|UTR|PKCS)[ -]?)#\d{1,5}(?![\da-fA-F\w])|\bRFC[-\s]?00\d\d\b/gu,
+      /(?<![\w/&]|\b(?:UAX|UTS|UTR|PKCS)[ -]?)#\d{1,5}(?![\da-fA-F\w])|\b[Rr][Ff][Cc][-\s]?00\d\d\b/gu,
     fix: 'Describe the behavior, or link to a page of the documentation.',
   },
   {

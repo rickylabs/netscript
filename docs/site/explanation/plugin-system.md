@@ -98,7 +98,7 @@ plugin. The most used axes:
   columns: ["Builder method", "Contributes", "Used for"],
   rows: [
     ["<code>.withService(…)</code>", "An HTTP service: name, entrypoint, port.", "The plugin's oRPC API resource."],
-    ["<code>.withBackgroundProcessor(…)</code>", "A long-running processor: name, entrypoint, concurrency.", "Workers, runners, processors — runs apart from the API."],
+    ["<code>.withBackgroundProcessor(…)</code>", "A long-running processor: name, entrypoint, concurrency.", "Workers, runners, processors running apart from the API."],
     ["<code>.withDatabaseSpaces(…)</code>", "A compiled Drizzle database space.", "Owned tables and migrations composed into the workspace database."],
     ["<code>.withStreamTopics(…)</code>", "Typed stream topic definitions.", "Durable change-data channels."],
     ["<code>.withRuntimeConfigTopics(…)</code>", "A named, schema-validated config topic.", "Per-plugin runtime configuration."],

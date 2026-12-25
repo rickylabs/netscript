@@ -93,6 +93,7 @@ const CASES: Record<string, { hits: string[]; misses: string[] }> = {
       'Elevate the privileges of the process.',
       'Elevate permissions with `sudo`.',
       'Elevated latency starts an alert.',
+      'Strict mode can elevate warnings to errors.',
     ],
   },
   minimiser: {
@@ -234,6 +235,7 @@ const CASES: Record<string, { hits: string[]; misses: string[] }> = {
     ],
     misses: [
       'The command prints "Done" and exits.',
+      'Status: Done.',
       'Nothing else reads the file.',
       'That is all the output of the command.',
     ],
@@ -278,13 +280,20 @@ const CASES: Record<string, { hits: string[]; misses: string[] }> = {
     ],
     misses: [
       'Create the directory when the file is not yet present.',
+      'If the snapshot is not yet available, the loader waits.',
+      'When the sender email is unverified, reject sign-in.',
       'The job has not yet started.',
       'Links are unverified.',
       'The request fails if the token is not verified.',
     ],
   },
   'issue-or-rfc': {
-    hits: ['See #2191 for the design.', 'The runtime of RFC 0017.', 'RFC-0022 adds sign-in.'],
+    hits: [
+      'See #2191 for the design.',
+      'The runtime of RFC 0017.',
+      'RFC-0022 adds sign-in.',
+      'See rfc 0017 for the wire format.',
+    ],
     misses: [
       'Push messages follow RFC 8292.',
       'Names follow UAX #31.',

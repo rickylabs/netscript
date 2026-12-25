@@ -11,12 +11,15 @@ export const VISIBLE_FIELDS: ReadonlySet<string> = new Set([
   'alt',
   'body',
   'caption',
+  'columns',
+  'comment',
   'desc',
   'description',
   'eyebrow',
   'label',
   'lead',
   'linkLabel',
+  'rows',
   'subhead',
   'summary',
   'tagline',
@@ -64,8 +67,8 @@ interface Reading {
 }
 
 /** An opening fence, also inside a quotation or a list item. Backticks may not follow backticks. */
-const FENCE = /^(?:[ \t>]|[-*+][ \t]|\d{1,9}[.)][ \t])*(`{3,}(?=[^`]*$)|~{3,})/;
-const FENCE_END = /^[ \t>]*(`{3,}|~{3,})[ \t]*$/;
+const FENCE = /^(?:[ \t>]|[-*+][ \t]|\d{1,9}[.)][ \t])*(\x60{3,}(?=[^\x60]*$)|~{3,})/;
+const FENCE_END = /^[ \t>]*(\x60{3,}|~{3,})[ \t]*$/;
 
 /** Blank the fenced code blocks. A fence without an end runs to the end of the file. */
 function maskFences(text: string): string {
@@ -93,14 +96,15 @@ function stringEnd(text: string, from: number, holes: [number, number][] = []): 
       if (text[i] === '\n') return -1;
     } else if (text[i] === '$' && text[i + 1] === '{') {
       const start = i;
-      for (let depth = 0; i < text.length; i++) {
+      for (let depth = 0; i < text.length && i - from < TEMPLATE_LIMIT; i++) {
         if (text[i] === '{') depth++;
         else if (text[i] === '}' && --depth === 0) break;
-        else if (/["'`]/.test(text[i])) {
+        else if (/["'\x60]/.test(text[i])) {
           i = stringEnd(text, i) - 1;
           if (i < 0) return -1;
         }
       }
+      if (i - from >= TEMPLATE_LIMIT) return -1;
       holes.push([start, i + 1]);
     }
   }
@@ -159,6 +163,9 @@ function readTemplate(
     } else if (c === '/' && text[i + 1] === '*') {
       i = text.indexOf('*/', i + 2) + 1;
       if (!i) return;
+    } else if (c === '/' && text[i + 1] === '/') {
+      const nl = text.indexOf('\n', i + 2);
+      i = nl < 0 ? limit : nl;
     }
   }
   return undefined;
@@ -172,7 +179,7 @@ function readTemplate(
  * the file again for every span that has no end.
  */
 function maskSpans(text: string, fields: Field[] = [], offset = 0): string {
-  const opener = /<(script|style|pre|code|svg)\b|<!--|\{\{|`+/gi, unclosed = new Set<string>();
+  const opener = /<(script|style|pre|code|svg)\b|<!--|\{\{|\x60+/gi, unclosed = new Set<string>();
   let out = '', at = 0, paragraphEnd = -1;
   for (let m = opener.exec(text); m; m = opener.exec(text)) {
     const from = m.index + m[0].length;
@@ -184,7 +191,7 @@ function maskSpans(text: string, fields: Field[] = [], offset = 0): string {
         gap.lastIndex = from;
         paragraphEnd = gap.exec(text)?.index ?? text.length;
       }
-      const run = /`+/g;
+      const run = /\x60+/g;
       run.lastIndex = from;
       for (let c = run.exec(text); c && c.index < paragraphEnd; c = run.exec(text)) {
         if (c[0].length === m[0].length) {
@@ -232,7 +239,7 @@ function maskTemplate(
         text.slice(b - field.from);
     }
     // `\"` and `\n` are two characters in the file. A reader sees a quotation mark or a break.
-    text = text.replace(/\\([^\n])/g, (_, c: string) => /["'`\\]/.test(c) ? ` ${c}` : '  ');
+    text = text.replace(/\\([^\n])/g, (_, c: string) => /["'\x60\\]/.test(c) ? ` ${c}` : '  ');
     // `comp.xref({ text })` prints a link in the middle of a sentence. The others stand alone.
     const edge = field.key === 'text' ? ' ' : EDGE;
     out += blank(source.slice(last, from - 1)) + edge + maskSpans(text) + edge;

@@ -104,7 +104,7 @@ Open the URL Aspire prints (the generated local profile allows anonymous access)
   caption: "Aspire dashboard surfaces",
   rows: [
     { name: "Resources", type: "tab", desc: "Every container and executable above with status, endpoints, and the resolved environment. The authority for which port each resource bound." },
-    { name: "Console logs", type: "tab", desc: "stdout/stderr per resource, including a failing auth-api or workers processor." },
+    { name: "Console logs", type: "tab", desc: "stdout and stderr per resource, useful when auth-api or the workers processor fails to start." },
     { name: "Structured logs + Traces", type: "tab", desc: "Spans and structured logs correlated by traceparent across services, collected via the OTLP endpoint at the OTLP URL Aspire prints." }
   ]
 }) }}

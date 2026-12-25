@@ -76,7 +76,7 @@ prints a **next steps** summary for your options.
   rows: [
     ["--db postgres", "Scaffold a Postgres database workspace. Durable execution and queue persistence anchor on it."],
     ["--dry-run", "Plan the scaffold and print totals without writing any files."],
-    ["--no-aspire", "Skip the Aspire orchestration files. Do NOT pass this — the rest of the track runs under Aspire."]
+    ["--no-aspire", "Skip the Aspire orchestration files. Do NOT pass this, because the rest of the track runs under Aspire."]
   ]
 }) }}
 

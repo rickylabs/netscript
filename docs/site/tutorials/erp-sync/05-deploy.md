@@ -58,7 +58,7 @@ edit to `apphost.mts`. With workers and triggers installed, `aspire start` stand
   rows: [
     { name: "aspire (dashboard)", type: "the URL Aspire prints", desc: "Live resource list, console logs, structured logs and traces. The generated local profile allows anonymous dashboard access." },
     { name: "OTLP collector", type: "the OTLP URL Aspire prints", desc: "OpenTelemetry endpoint the dashboard runs; framework spans and structured logs land here automatically." },
-    { name: "main", type: "Container (Postgres)", desc: "Throwaway Docker Postgres under the primary target name main. The database netscript db commands target. It is reachable only while Aspire is up." },
+    { name: "main", type: "Container (Postgres)", desc: "Throwaway Docker Postgres under the primary target name main, which netscript db commands target while Aspire is up." },
     { name: "redis", type: "Container (cache)", desc: "Redis cache, the default `--cache-backend`; Redis-compatible. Backs the KV/queue workloads; auto-discovery resolves the queue to it once it is up." },
     { name: "workers API + processor", type: "allocated port + executable", desc: "The API enqueues; a separate background processor drains the queue and runs your import job." },
     { name: "triggers API + processor", type: "allocated port + executable", desc: "The API plus the processor that runs your file-watch and cron triggers." }

@@ -75,15 +75,13 @@ organizations and apps from different pipelines.
 
 ## The workflow: plan → preview → production
 
-All five operations share the same resolution flags; `up` adds two more.
+All three operations share the same resolution flags; `up` adds two more.
 
 | Operation | Effect |
 | --- | --- |
 | `plan` | Runs the unstable-API guard only and never touches the platform. Reports whether the project is ready for Deploy or lists violations. |
 | `up` | Runs the guard, then `deno deploy [--prod] …`. |
-| `status` | Reads deployment state through `deno deploy show`. |
 | `logs` | Shows deployment logs (`deno deploy logs`). |
-| `down` | Removes the deployment through `deno deploy delete`. |
 
 | Flag | Applies to | Effect |
 | --- | --- | --- |
@@ -123,14 +121,18 @@ A first deployment:
    netscript deploy deno-deploy up --prod --org my-org --app my-app
    ```
 
-4. Observe the deployment, or tear it down:
+4. Inspect logs, check deployment state, or remove an app:
 
    ```bash
-   # Read state and logs, or delete the deployment.
-   netscript deploy deno-deploy status --org my-org --app my-app
-   netscript deploy deno-deploy logs   --org my-org --app my-app
-   netscript deploy deno-deploy down   --org my-org --app my-app
+   # Stream logs through NetScript:
+   netscript deploy deno-deploy logs --org my-org --app my-app
+
+   # Check app and deployment state directly with the Deno Deploy CLI:
+   deno deploy apps get --org my-org my-app
+   deno deploy deployments list --org my-org --app my-app
    ```
+
+   To remove an app or deployment, delete it from the Deno Deploy console.
 
 If `netscript.config.ts` carries `org`, `app` and `entrypoint`, each command shortens to
 `netscript deploy deno-deploy <op>`; any flag you add wins for that run.
@@ -167,7 +169,7 @@ processors on infrastructure that permits `--unstable-kv`, as covered in
 | `up --prod` throws about unstable APIs | The guard found `Deno.openKv`, `Deno.cron`, `BroadcastChannel` or `Temporal`. | Deploy a KV-free entrypoint, or move the unstable usage off the entrypoint path. |
 | The wrong org or app is targeted | Flags override config, and a config default may be stale. | Check `deploy.targets['deno-deploy']`, or pass `--org` and `--app` explicitly. |
 | Environment variables aren't applied | The value is passed as `--env-file <path>` to `deno deploy`. | Confirm the path exists and is a `.env`-style file. |
-| `down` or `status` behaves unexpectedly | NetScript runs `deno deploy show` for `status` and `deno deploy delete` for `down`. Your version of the `deno deploy` CLI may not have these subcommands. | Compare them with `deno deploy --help`. Read the state with `deno deploy apps get` and `deno deploy deployments list`. NetScript builds the arguments in one adapter, so a config change does not alter them. |
+| Need deployment status or removal | NetScript wraps `plan`, `up`, and `logs` over `deno deploy`. | Read deployment state with `deno deploy apps get` and `deno deploy deployments list`, and remove apps from the Deno Deploy console. |
 
 ## Next steps
 

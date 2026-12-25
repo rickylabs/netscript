@@ -180,7 +180,7 @@ pointer that names the active version of each topic file.
   name: "runtime",
   comment: "NETSCRIPT_RUNTIME_CONFIG_DIR (else NETSCRIPT_TASKS_DIR's parent, else ./runtime)",
   children: [
-    { name: "current", comment: "version pointer — JSON { version, jobs, sagas, … } or plain 'x.y.z'" },
+    { name: "current", comment: "version pointer: JSON { version, jobs, sagas, … } or plain 'x.y.z'" },
     { name: "features", children: [ { name: "v1.0.0.json", comment: "FeatureFlag[]" } ] },
     { name: "jobs", children: [ { name: "v1.0.0.json", comment: "JobOverride[]" } ] },
     { name: "sagas", children: [ { name: "v1.0.0.json", comment: "SagaOverride[]" } ] },

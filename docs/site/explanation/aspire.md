@@ -8,8 +8,9 @@ order: 7
 # Orchestration with Aspire
 
 A NetScript app runs as several processes and containers that must start in order and find each
-other. Aspire generates the resource graph from your plugins instead of having you hand-wire it, and
-one `aspire start` starts the whole graph. With that model, you can reason about the running system instead of treating it as a black box.
+other. Aspire generates the resource graph from your plugins instead of having you hand-wire it, so
+a single `aspire start` boots the whole graph. With that model, you can reason about the running
+system instead of treating it as a black box.
 
 {{ comp.diagram({ src: "/assets/diagrams/aspire-resource-graph.svg", alt: "The Aspire AppHost starts every resource of the graph: Postgres, a Redis cache, and an orders plugin with an HTTP API service, a worker and a saga-runner. The three processes share the database and cache connections, and the Aspire Dashboard observes every resource.", caption: "One `aspire start` derives a coherent resource graph from your plugins, resolves the wiring between resources, and surfaces the whole thing in a dashboard." }) }}
 

@@ -52,7 +52,7 @@ do not pin one:
   ["<code>deno-kv</code>", "Auto-discovery <strong>fallback</strong>, or pin <code>QueueProvider.DenoKv</code>", "Local dev and single-instance apps with no broker. Durable to the Deno KV store; needs <code>--unstable-kv</code>."],
   ["<code>redis</code>", "Auto-discovered when a Redis/Garnet connection is present; or pin <code>QueueProvider.Redis</code>", "High-throughput production with a Redis/Garnet resource already provisioned by Aspire."],
   ["<code>rabbitmq</code>", "Auto-discovered <strong>first</strong> when an AMQP broker is present; or pin <code>QueueProvider.RabbitMQ</code>", "Broker-grade routing and reliability; the top of the auto-discovery probe."],
-  ["<code>postgres</code>", "<strong>Explicit only</strong> — pass <code>QueueProvider.Postgres</code>; never auto-discovered", "You already run Postgres and want the queue in the same transactional store. Row-claim via FOR UPDATE SKIP LOCKED."]
+  ["<code>postgres</code>", "<strong>Explicit only</strong>: pass <code>QueueProvider.Postgres</code>; never auto-discovered", "You already run Postgres and want the queue in the same transactional store. Row-claim via FOR UPDATE SKIP LOCKED."]
 ] }) }}
 
 For the ERP sync, let the environment decide. Write provider-neutral config and you get Deno KV
