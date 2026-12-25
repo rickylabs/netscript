@@ -457,6 +457,10 @@
   & .ns-menu-items__label {
     padding-block: 7px 5px;
   }
+  /* Its red is too dark for the ground of a marked row. */
+  &[data-scheme='dark'] .ns-menu-items__item[data-intent='destructive']:is(:focus-visible, :enabled:hover) {
+    --ns-menu-ink: color-mix(in oklab, var(--ns-destructive-text) 83%, var(--ns-fg));
+  }
 }
 
 :root:where([data-theme='studio'][data-flavor='atelier'], [data-theme='studio'][data-flavor='signal'], [data-theme='pixel'], [data-theme='filigrane']) .ns-menu-items__label {

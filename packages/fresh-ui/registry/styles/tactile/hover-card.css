@@ -1,6 +1,10 @@
 /* What a hover card looks like inside. */
 .ns-hover-card__content [data-part='description'] {
-  color: color-mix(in oklab, var(--ns-muted-fg) 85%, var(--ns-fg));
+  color: var(--ns-floating-quiet);
+}
+
+.ns-hover-card__content [data-part='meta'] {
+  color: light-dark(var(--ns-floating-quiet), var(--ns-muted-fg));
 }
 
 .ns-hover-card__avatar.ns-avatar {

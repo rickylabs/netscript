@@ -1,5 +1,7 @@
 import { expect, test } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+import { AA_TEXT_CONTRAST, contrastRatio } from '../../docs-site/contrast.ts';
 import { TOKEN_PRESETS } from '../../../packages/fresh-ui/src/tokens/domain/token-presets.ts';
 
 /** Radius of a card and of a menu, width of the line, and the distance to the button. */
@@ -43,6 +45,39 @@ async function expectOnScreen(page: Page, surface: Locator): Promise<void> {
   expect(at.y).toBeGreaterThanOrEqual(0);
   expect(at.x + at.width).toBeLessThanOrEqual(width);
   expect(at.y + at.height).toBeLessThanOrEqual(height);
+}
+
+/** The contrast of the last words of a part with the worst point of what is painted behind them. */
+async function contrastOf(page: Page, part: Locator): Promise<number> {
+  const { ink, clip } = await part.evaluate((node: HTMLElement) => {
+    const canvas = document.createElement('canvas').getContext('2d')!,
+      words = document.createRange();
+    canvas.fillStyle = getComputedStyle(node).color;
+    canvas.fillRect(0, 0, 1, 1);
+    words.selectNodeContents(node.lastChild!);
+    const { x, y, width, height } = words.getBoundingClientRect();
+    node.style.setProperty('-webkit-text-fill-color', 'transparent');
+    return {
+      ink: `rgb(${canvas.getImageData(0, 0, 1, 1).data.slice(0, 3).join(', ')})`,
+      clip: { x, y, width, height },
+    };
+  });
+  const picture = (await page.screenshot({ clip })).toString('base64');
+  const grounds = await page.evaluate(async (picture) => {
+    const image = new Image();
+    image.src = `data:image/png;base64,${picture}`;
+    await image.decode();
+    const canvas = new OffscreenCanvas(image.width, image.height).getContext('2d')!;
+    canvas.drawImage(image, 0, 0);
+    const { data } = canvas.getImageData(0, 0, image.width, image.height),
+      seen = new Set<string>();
+    for (let at = 0; at < data.length; at += 4) {
+      seen.add(`rgb(${data.slice(at, at + 3).join(', ')})`);
+    }
+    return [...seen];
+  }, picture);
+  await part.evaluate((node: HTMLElement) => node.removeAttribute('style'));
+  return Math.min(...grounds.map((ground) => contrastRatio(ink, ground)));
 }
 
 for (const [theme, [cardRadius, menuRadius, line, distance]] of Object.entries(surfaces)) {
@@ -238,6 +273,39 @@ test('floating/every-theme-marks-the-row-with-the-focus', async ({ page }) => {
     );
     expect(faint, theme).toBeLessThan(0.5);
   }
+});
+
+test('floating/small-words-are-readable-on-the-ground-of-the-theme', async ({ page }) => {
+  const readable = async (name: string, part: Locator) =>
+    expect(await contrastOf(page, part), name).toBeGreaterThanOrEqual(AA_TEXT_CONTRAST);
+  const last = button(page, 'Cancel order');
+
+  // The menu forms of the theme builder change the ground of the marked row.
+  await page.emulateMedia({ colorScheme: 'dark' });
+  for (const form of ['', 'band', 'inset', 'sheet']) {
+    await visit(page, 'ns-one');
+    if (form) {
+      const file = `../../../packages/fresh-ui/registry/forms/menus/${form}.css`;
+      await page.addStyleTag({ content: readFileSync(new URL(file, import.meta.url), 'utf8') });
+      await page.locator('html').evaluate((root, form) => {
+        root.dataset.formMenus = form;
+      }, form);
+    }
+    await button(page, 'Order').click();
+    await last.hover();
+    await readable(`marked row ${form}`, last.getByText('Cancel order'));
+  }
+
+  // The ground of Tactile gets darker towards the end of a surface.
+  await page.emulateMedia({ colorScheme: 'light' });
+  await visit(page, 'tactile');
+  await page.getByRole('button', { name: 'Maya Rossi' }).hover();
+  await readable('details', card(page).locator('[data-part="meta"]'));
+  await page.mouse.move(0, 0);
+  await button(page, 'Order').click();
+  await readable('shortcut', last.locator('kbd'));
+  await last.hover();
+  await readable('shortcut of the marked row', last.locator('kbd'));
 });
 
 test('floating/high-contrast-shows-the-line-and-the-chosen-row', async ({ page }) => {

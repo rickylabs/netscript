@@ -65,9 +65,10 @@ export const PAYLOAD_BUDGETS = {
   //   62,242 -> 65,055 gzip.
   // + #3324 hover card, menu and popover in the look of each theme: one surface for all of them
   //   (floating), and the rows, titles and pictures inside in the 17 themes without a style of
-  //   their own (menu-items, hover-card): measured 442,105 -> 461,231 raw and
-  //   65,055 -> 68,691 gzip.
-  componentCss: { raw: 462_000, gzip: 68_800 },
+  //   their own (menu-items, hover-card), the distance of a menu to its bar (menubar), and a red
+  //   that is readable on the marked row of NS One: measured 442,105 -> 461,876 raw and
+  //   65,055 -> 68,840 gzip.
+  componentCss: { raw: 462_000, gzip: 68_900 },
   // #2412. The 120 optional forms load on demand. An app copies only the selected sheets.
   // + #3324 the marked row of a menu keeps readable colors in every form: 114,257 raw.
   formsCss: { raw: 115_000, gzip: 10_000 },

@@ -6,6 +6,8 @@
   --ns-menu-text: 15px;
   --ns-menu-lit: linear-gradient(145deg, var(--ns-tactile-concave-start), var(--ns-tactile-concave-end));
   --ns-menu-lit-fg: var(--ns-primary-text);
+  --ns-menu-key: light-dark(var(--ns-floating-quiet), var(--ns-muted-fg));
+  --ns-menu-lit-key: var(--ns-menu-key);
   --ns-menu-lit-danger-fg: var(--ns-tactile-text-danger);
 
   & > hr {

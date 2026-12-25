@@ -144,7 +144,7 @@ Deno.test('shipped component CSS stays within raw and gzip budgets', async (t) =
     // hover card, the menu and the popover. Cupertino measures 14,209 raw / 3,564 gzip.
     // Tonal includes the avatar header, floating toolbar and wave at 23,612 raw / 5,334 gzip.
     'style-cupertino': { raw: 15_000, gzip: 3_600 },
-    'style-tactile': { raw: 37_000, gzip: 6_000 },
+    'style-tactile': { raw: 37_000, gzip: 6_100 },
     'style-tonal': { raw: 24_000, gzip: 5_400 },
     'style-fluent': { raw: 24_000, gzip: 5_100 },
     'style-brutal': { raw: 30_000, gzip: 5_600 },
