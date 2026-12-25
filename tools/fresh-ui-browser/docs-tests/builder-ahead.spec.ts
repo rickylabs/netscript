@@ -191,6 +191,7 @@ test('a name whose app is not there yet says so', async ({ page }) => {
   expect(await themeOfApp(page)).toBe('studio-utility');
   site.goOn();
   await expectTogether(page);
+  await expect(notice).toBeEmpty();
 });
 
 test('a file that hangs does not stop the next change', async ({ page }) => {

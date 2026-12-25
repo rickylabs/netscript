@@ -30,6 +30,10 @@ function settingsInApp({ look: { settings }, outcome }: Settled): ThemeSettings 
 const TOGETHER_MS = 300;
 /** After this time a visitor can do something about it. */
 const TOO_LONG_MS = 20_000;
+const STILL_LOADING: State['notice'] = {
+  text: 'The app is still loading this theme.',
+  action: { label: 'Reload the page', run: () => location.reload() },
+};
 /** Runs while the front still shows the last look. */
 let waiting: ReturnType<typeof setTimeout> | undefined;
 let tooLong: ReturnType<typeof setTimeout> | undefined;
@@ -42,10 +46,7 @@ function stopWaiting(): void {
 /** Let the front wait for the app. Of many presses in a row, the first one starts the time. */
 function wait(): void {
   clearTimeout(tooLong);
-  tooLong = setTimeout(() => {
-    const action = { label: 'Reload the page', run: () => location.reload() };
-    show({ notice: { text: 'The app is still loading this theme.', action } });
-  }, TOO_LONG_MS);
+  tooLong = setTimeout(() => show({ notice: STILL_LOADING }), TOO_LONG_MS);
   if (state.behind) return;
   // Whatever draws the front in the meantime shows that the app is behind.
   state.behind = true;
@@ -59,7 +60,8 @@ function wait(): void {
 function caughtUp(): void {
   stopWaiting();
   clearTimeout(tooLong);
-  if (state.behind) show({ behind: false });
+  if (!state.behind) return;
+  show({ behind: false, ...(state.notice === STILL_LOADING && { notice: undefined }) });
 }
 
 const put = (next: Partial<State>): void => waiting ? void Object.assign(state, next) : show(next);
