@@ -39,6 +39,10 @@ gates. Its own archetype-specific gates are `F-DEPLOY-*` (see below).
 | F-18 Sub-barrel lint              | required | required | required | required | required | required | required |
 | F-19 Scoped source gate runners   | required | required | required | required | required | required | required |
 | F-21 Public copy check            | required | required | required | required | required | required | required |
+| F-22 Test hygiene gate            | required | required | required | required | required | required | required |
+| F-23 CI workflow hygiene gate     | optional | optional | optional | optional | optional | optional | optional |
+| F-24 Run-artifact hygiene gate    | required | required | required | required | required | required | required |
+| F-25 Unified README standard gate (baseline only; extended checks & CI wiring `PENDING_SCRIPT`) | optional | optional | optional | optional | optional | optional | optional |
 
 ## Archetype-specific Gates
 
@@ -80,7 +84,7 @@ the release-gate class is `n/a`.
 
 Fitness scripts now exist: `deno task arch:check` runs `.llm/tools/fitness/check-doctrine.ts` over
 the owned package/plugin roots, and `.llm/tools/fitness/` holds the remaining gate scripts —
-`check-doctrine.ts` for anti-pattern coverage (AP-1..AP-30) and `audit-jsr-package.ts` for per-package
+`check-doctrine.ts` for anti-pattern coverage (AP-1..AP-27) and `audit-jsr-package.ts` for per-package
 JSR readiness. Where a script does not cover a required gate, evaluators report it as:
 
 - `PASS` with manual evidence,

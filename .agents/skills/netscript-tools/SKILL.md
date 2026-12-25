@@ -162,6 +162,18 @@ for unanswered current PR review threads before pushing or merging.
 Use `deno task maint:check-claude` to validate `CLAUDE.md`, `.claude/settings.json`, `.gitignore`,
 the single `.claude/skills/repo-skills/SKILL.md` bridge, and hook lock hygiene.
 
+### CI, test, and run-artifact hygiene gates (`F-22`..`F-24`)
+
+Run the executable hygiene gates defined in Doctrine Chapter 13 before pushing workflow, test, or
+`.llm/runs/**` edits:
+
+```bash
+deno task check:test-hygiene --pretty                        # F-22: .llm/runs exclusion, AP-34 code refs, @sunset, shard drift
+deno task check:ci-workflows --pretty                        # F-23: YAML 1.2 workflow policy linter (ci-workflow-policy.json)
+deno task check:run-artifacts -- --base origin/next --pretty # F-24: check entire branch diff (default without --base checks HEAD~1..HEAD)
+deno task maint:prune-runs --pretty                          # Read-only 3-tier run archival report (never mutates without --apply + --confirm-list)
+```
+
 ### `harness.config.json` validation and viewer
 
 Validate `harness.config.json` with `deno task harness:config:validate`, which runs Harness's

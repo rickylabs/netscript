@@ -6,8 +6,8 @@ catalog in [`09-anti-patterns-and-fitness-functions.md`](./09-anti-patterns-and-
 The authoritative ranges are:
 
 - Axioms: `A1` through `A14`
-- Anti-patterns: `AP-1` through `AP-27`
-- Universal fitness gates: `F-1` through `F-19`, and `F-21`. RFC 0018 reserves `F-20`
+- Anti-patterns: `AP-1` through `AP-35` (`AP-1`..`AP-27` in Ch. 09; `AP-28`..`AP-35` in Ch. 13)
+- Universal fitness gates: `F-1` through `F-19`, and `F-21` through `F-25`. RFC 0018 reserves `F-20`
 
 ## Checker ref migration
 

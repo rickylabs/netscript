@@ -89,7 +89,18 @@
         "quality": [
           {
             "label": "F-23 CI workflow hygiene gate",
-            "runIncludes": ["--gate ci-workflows"]
+            "runIncludes": ["--gate ci-workflows"],
+            "requireIfRegexes": ["^$"]
+          },
+          {
+            "label": "F-24 unconditional run-artifact hygiene gate",
+            "runIncludes": ["--gate run-artifacts"],
+            "requireIfRegexes": ["^$"]
+          },
+          {
+            "label": "F-22 unconditional test hygiene gate",
+            "runIncludes": ["--gate test-hygiene"],
+            "requireIfRegexes": ["^$"]
           },
           {
             "label": "Harness routing config validation",
