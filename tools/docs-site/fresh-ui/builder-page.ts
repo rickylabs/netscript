@@ -25,7 +25,6 @@ import {
 import {
   AREA_CHOICES,
   BORDER_CHOICES,
-  BRAND_CHOICES,
   CORNER_CHOICES,
   DENSITY_CHOICES,
   ERROR_CHOICES,
@@ -37,6 +36,7 @@ import {
   type SurfaceChoice,
   TINT_CHOICES,
 } from './color-choices.ts';
+import { BRAND_CHOICES } from './brand-choices.ts';
 import { FONT_PAIRS, FONT_SETTINGS, type FontSettingName } from './font-choices.ts';
 import { previewAssets, type ReferencePage } from './render.ts';
 import {

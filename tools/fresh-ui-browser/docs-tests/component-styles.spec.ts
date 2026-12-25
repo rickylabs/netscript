@@ -1,5 +1,12 @@
 import { expect, test } from '@playwright/test';
-import { pick } from './builder-controls.ts';
+import {
+  app,
+  leaveFullSize,
+  openBuilder,
+  openCode,
+  openFullSize,
+  openScreen,
+} from './builder-controls.ts';
 
 test('Terminal leaves room between each figure icon and the next label', async ({ page }, info) => {
   test.skip(info.project.use.viewport!.width === 390, 'The phone grid has its own gap.');
@@ -29,19 +36,20 @@ test('Studio Cloud keeps the endpoint on each Trend', async ({ page }) => {
 test('changing the preset replaces its component sheets and keeps the selected order', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  await page.goto('create/');
-  await expect(page.locator('html')).toHaveAttribute('data-builder-ready', 'true');
-  await pick(page, 'screen', 'orders');
-  const frame = page.frameLocator('[data-component-preview]');
+  await openBuilder(page);
+  await openScreen(page, 'Orders');
+  const frame = app(page);
   const root = frame.locator('html');
   await expect(root).toHaveAttribute('data-preview-ready', 'orders');
   const layers = frame.locator('link[href*="/fresh-ui/presets/"]');
   await expect(layers).toHaveCount(1);
   const order = frame.getByRole('checkbox', { name: 'Select SO-10482' });
+  await openFullSize(page);
   await order.press('Space');
   await expect(order).toBeChecked();
   const note = frame.getByRole('textbox', { name: 'Internal note' });
   await note.fill('Leave with the concierge.');
+  await leaveFullSize(page);
   for (
     const theme of [
       'cupertino',
@@ -54,7 +62,7 @@ test('changing the preset replaces its component sheets and keeps the selected o
       'studio-utility',
     ]
   ) {
-    await pick(page, 'theme', theme);
+    await openCode(page, `ns2_${theme}`);
     await expect(root).toHaveAttribute('data-preset', theme);
     const shared = theme === 'studio-utility';
     const style = shared ? 'style-utility' : `style-${theme}`;
@@ -74,7 +82,7 @@ test('changing the preset replaces its component sheets and keeps the selected o
       visible: theme === 'fluent' || theme === 'liquid' || theme === 'brutal' ||
         theme === 'tactile',
     });
-    await expect(page.locator('[data-written-config]')).toContainText(`"style": "${style}"`);
+    await expect(page.locator('#take')).toContainText(`"style": "${style}"`);
     await expect(layers).toHaveCount(1);
     await expect(layers).toHaveAttribute('href', new RegExp('/' + theme + '[.]css$'));
     await expect(order).toBeChecked();
@@ -82,6 +90,7 @@ test('changing the preset replaces its component sheets and keeps the selected o
     await expect(frame.locator('tbody tr[data-state="selected"]')).toHaveCount(1);
     expect(await root.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
   }
+  await openFullSize(page);
   await frame.getByRole('button', { name: 'Clear selection (1)' }).press('Enter');
   await expect(order).not.toBeChecked();
   await expect(frame.locator('tbody tr[data-state="selected"]')).toHaveCount(0);
@@ -300,7 +309,8 @@ for (const theme of ['cupertino', 'tonal']) {
   test(
     `${theme} overview trends show just the marks in the figure slots`,
     async ({ page }, info) => {
-      await page.goto(`assets/fresh-ui/preview/?component=overview&theme=${theme}`);
+      const address = `assets/fresh-ui/preview/?component=overview&theme=${theme}`;
+      await page.goto(address);
       const root = page.locator('html');
       await expect(root).toHaveAttribute('data-preview-ready', 'overview');
       await expect(root).toHaveAttribute('data-preset', theme);
@@ -310,9 +320,15 @@ for (const theme of ['cupertino', 'tonal']) {
       const ranking = page.locator('[data-chart=ranking]');
       await expect(axes).toHaveAttribute('data-status', 'ready');
       await expect(ranking).toHaveAttribute('data-status', 'ready');
-      // Each theme draws its own form, and both charts begin with the same color.
+      // Each theme draws its own form.
       await expect(axes).toHaveAttribute('data-form', tonal ? 'bars' : 'pills');
-      await expect(ranking).toHaveAttribute('data-form', tonal ? 'bars' : 'rings');
+      await expect(ranking).toHaveAttribute('data-form', tonal ? 'trends' : 'rings');
+      if (tonal) {
+        await page.goto(address + '&chart-ranking=bars');
+        await expect(ranking).toHaveAttribute('data-form', 'bars');
+        await expect(ranking).toHaveAttribute('data-status', 'ready');
+      }
+      // Both charts begin with the same color.
       const bar = await axes.locator('[data-part=bar]:not([data-dim])').first().evaluate((el) =>
         getComputedStyle(el).backgroundColor
       );

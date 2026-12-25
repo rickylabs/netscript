@@ -4,7 +4,7 @@ import { renderToString } from 'preact-render-to-string';
 import type { ManifestPage } from '../../../tools/docs-site/manifest/contract.ts';
 import { resolveDocsUrl } from '../../../tools/docs-site/url-resolver.ts';
 import { DOCS_ICONS } from './icons.ts';
-import { beforeSections, isWide, sectionsOf } from './page.ts';
+import { beforeSections, sectionsOf } from './page.ts';
 
 /** Opens the list of sections on a phone. It stands between the introduction and the first section. */
 const SECTIONS_ROW = renderToString(
@@ -16,24 +16,31 @@ const SECTIONS_ROW = renderToString(
   </IconProvider>,
 );
 
-/** An article as Lume compiled it, and the way to the page before and after it. */
+/** An article as Lume compiled it. */
+export const Article = (
+  { page, lane, html = page.articleHtml }: { page: ManifestPage; lane: string; html?: string },
+): VNode => (
+  <article
+    class='ns-prose'
+    data-pagefind-body={page.indexingPolicy === 'index' ? '' : undefined}
+    data-pagefind-filter={'lane:' + lane}
+    // deno-lint-ignore react-no-danger -- repository content compiled by Lume
+    dangerouslySetInnerHTML={{ __html: html }}
+  />
+);
+
+/** An article, and the way to the page before and after it. */
 export function ManifestArticle(
   { baseUrl, page, lane }: { baseUrl: string; page: ManifestPage; lane: string },
 ): VNode {
   const url = (to: string) => resolveDocsUrl(baseUrl, to, { currentLogicalPage: page.logicalUrl });
   const { prev, next } = page;
-  const html = isWide(page) || !sectionsOf(page).length
-    ? page.articleHtml
-    : beforeSections(page.articleHtml, SECTIONS_ROW);
+  const html = sectionsOf(page).length
+    ? beforeSections(page.articleHtml, SECTIONS_ROW)
+    : page.articleHtml;
   return (
     <>
-      <article
-        class='ns-prose'
-        data-pagefind-body={page.indexingPolicy === 'index' ? '' : undefined}
-        data-pagefind-filter={'lane:' + lane}
-        // deno-lint-ignore react-no-danger -- repository content compiled by Lume
-        dangerouslySetInnerHTML={{ __html: html }}
-      />
+      <Article page={page} lane={lane} html={html} />
       {(prev || next) && (
         <nav aria-label='Pagination' class='docs-pager'>
           {prev && (

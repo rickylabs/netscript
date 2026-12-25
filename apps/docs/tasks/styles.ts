@@ -93,8 +93,8 @@ function readersOf(css: string): Set<string> {
 
 /**
  * The colours and sizes of the landing page, as far as `css` uses them. In the documentation
- * `--line` is a whole border, as the code blocks and the theme builder expect, so the colour of a
- * thin line is `--hair` here.
+ * `--line` is a whole border, as the code blocks expect, so the colour of a thin line is `--hair`
+ * here.
  */
 export function buildPalette(css: string): string {
   const tokens = minifyCss(Deno.readTextFileSync(join(APP_ROOT, 'landing/styles/tokens.css')))
@@ -164,17 +164,18 @@ export async function writeStyles(pages: ManifestPage[]): Promise<Record<string,
     frame + read('tools') + baseChart + ranking + read('benchmarks'),
     read('benchmark-charts'),
   );
-  const shell = frame + read('sections');
-  const reader = shell + read('manifest-shell');
-  const article = reader + read('lists') + read('article');
+  const article = frame +
+    ['sections', 'manifest-shell', 'lists', 'article'].map(read).join('');
   const code = read('code');
   for (const { logicalUrl: path, articleHtml: html } of pages) {
     if (path === '/') result[path] = await writeLandingStyles();
     else if (path === '/create/') {
-      const builder = Deno.readTextFileSync(
-        new URL('../../../tools/docs-site/fresh-ui/styles.css', import.meta.url),
+      // The theme builder brings its own styles, and needs only the fonts of the docs.
+      const file = result[path] = 'docs-ui/fonts.css';
+      await Deno.writeTextFile(
+        join(APP_ROOT, 'static', file),
+        minifyCss(resolveFonts(read('fonts'))),
       );
-      result[path] = await sheet('builder', [], shell, builder);
     } else if (html.includes('class="ns-design"')) {
       const design = Deno.readTextFileSync(
         new URL('../../../docs/site/_components/design/styles.css', import.meta.url),

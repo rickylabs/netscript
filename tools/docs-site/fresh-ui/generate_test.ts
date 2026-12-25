@@ -8,7 +8,7 @@ import {
   renderSvgNode,
   tokenResolver,
 } from './generate.ts';
-import { assertBuilderCoverage, assertCatalogFresh } from './check.ts';
+import { assertCatalogFresh } from './check.ts';
 import { implementationProps, interfaceText, typeText } from './read-props.ts';
 import { exampleModule, typesModule } from './usage.ts';
 import {
@@ -239,7 +239,6 @@ Deno.test('every registered theme and flavor is a selectable, renderable builder
     icons: iconSamples(),
   };
   const html = builderPage(catalog, { release: '0.0.0' }).content;
-  assertBuilderCoverage(catalog, html);
   for (const preset of presets) {
     // Each card carries its own code, and both schemes resolve to real colors.
     const card = html.match(
@@ -267,11 +266,6 @@ Deno.test('every registered theme and flavor is a selectable, renderable builder
       assert(/^\d+(\.\d+)?(px)?$/.test(size), `${preset.id} ${size}`);
     }
   }
-  assertThrows(
-    () => assertBuilderCoverage(catalog, html.replace('value="terminal"', 'value="removed"')),
-    Error,
-    'missing presets: terminal',
-  );
 });
 
 Deno.test('the commands create, change and describe an app at the release of the channel', () => {

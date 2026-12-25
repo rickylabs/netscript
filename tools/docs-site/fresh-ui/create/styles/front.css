@@ -1,0 +1,560 @@
+/* The front of the window: the first choices of a theme. */
+
+.front {
+  position: relative;
+  z-index: 2;
+  grid-area: 4 / 1 / 5 / 5;
+  background: var(--front);
+  color: var(--on);
+  clip-path: polygon(
+    12px 0,
+    100% 0,
+    100% calc(100% - 12px),
+    calc(100% - 12px) 100%,
+    0 100%,
+    0 12px
+  );
+  transition: background .3s, color .3s;
+  /* The edge of the window opens into the front. */
+  animation: front-open .8s .2s backwards var(--ease);
+}
+
+@keyframes front-open {
+  from {
+    clip-path: polygon(12px 0, 100% 0, 100% 0, calc(100% - 12px) 12px, 0 12px, 0 12px);
+  }
+}
+
+.front :focus-visible,
+.side :focus-visible {
+  outline-color: var(--on);
+}
+.front .choice-mark,
+.side .choice-mark {
+  fill: var(--on);
+}
+
+.front__in {
+  display: grid;
+  grid-template-columns: minmax(222px, 1.3fr) auto auto auto auto auto;
+  align-items: start;
+  column-gap: 24px;
+  height: 128px;
+  padding: 12px 20px 0 28px;
+}
+
+.front__in,
+.front__words {
+  animation: front-in .5s .6s backwards;
+}
+@keyframes front-in {
+  from {
+    opacity: 0;
+  }
+}
+.front__words,
+.all.all--use {
+  display: none;
+}
+.choice {
+  min-width: 0;
+}
+.choice--corners,
+.choice--density {
+  min-width: 184px;
+}
+.choice--tools {
+  min-width: max-content;
+}
+
+.choice__label {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 30px;
+  color: var(--dim);
+  font-size: 15px;
+  line-height: 22px;
+  white-space: nowrap;
+}
+
+/* A longer name of a value moves nothing. */
+button.choice__label {
+  width: 0;
+  min-width: 100%;
+}
+button.choice__label::after {
+  content: '';
+  position: absolute;
+  inset: -10px -6px -4px;
+}
+.choice__label b {
+  overflow: hidden;
+  color: var(--on);
+  font-weight: 500;
+  text-overflow: ellipsis;
+}
+.choice__label .lock {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  margin-right: -2px;
+  color: var(--on);
+}
+.choice--theme .choice__label > span {
+  margin-right: 4px;
+}
+
+.choice__label[data-tight] > span {
+  position: absolute;
+  width: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.mini {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  color: var(--dim);
+}
+.mini::after {
+  content: '';
+  position: absolute;
+  inset: -8px -1px -6px;
+}
+.mini--word {
+  width: auto;
+  margin-left: 4px;
+  padding: 0 4px;
+  color: var(--on);
+  font-weight: 500;
+  font-size: 15px;
+}
+
+.name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  height: 64px;
+  margin-left: -2px;
+  font-weight: 500;
+  font-size: 48px;
+  line-height: 60px;
+  letter-spacing: -.042em;
+  white-space: nowrap;
+}
+
+.name > [data-new] {
+  animation: name .36s var(--curve);
+}
+@keyframes name {
+  from {
+    opacity: 0;
+    transform: translateY(.24em);
+  }
+}
+/* The label above the name says "Studio" already. */
+.name__group {
+  display: none;
+  white-space: pre;
+}
+.name svg {
+  flex: none;
+  margin-top: 10px;
+  color: var(--dim);
+  transition: transform .2s;
+}
+
+.drops,
+.letters {
+  position: relative;
+  display: flex;
+  margin-top: 8px;
+}
+
+.drops label {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 52px;
+  cursor: pointer;
+}
+
+.drops label:first-child {
+  margin-left: -6px;
+}
+
+:is(.drops, .letters, .slide) input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+/* A theme can have one main color in light and another one in dark. */
+.drop {
+  width: 26px;
+  height: 26px;
+  margin-top: -8px;
+  border-radius: 50%;
+  background: var(--light);
+  box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--on) 34%, transparent);
+  pointer-events: none;
+  transition: transform .2s var(--curve), background .3s;
+}
+
+html[data-app='dark'] .drop {
+  background: var(--dark);
+}
+html[data-app] .drop--any {
+  background: conic-gradient(from 20deg, #e5484d, #f0a020, #6dbb3a, #1ca8a8, #3b6fe8, #a44ad6,
+    #e5484d);
+}
+.drops label:has(:checked) .drop {
+  transform: scale(1.16);
+}
+.letters {
+  margin-left: -8px;
+}
+/* The letters keep their place while their font loads. */
+.letters label {
+  position: relative;
+  width: 55px;
+  height: 52px;
+  text-align: center;
+  cursor: pointer;
+}
+
+.letters span {
+  display: block;
+  color: var(--dim);
+  font-size: 33px;
+  line-height: 44px;
+  letter-spacing: -.02em;
+  white-space: nowrap;
+  transition: color .2s;
+}
+
+.letters label:has(:checked) span {
+  color: var(--on);
+}
+
+:is(.drops, .letters, .slide) label:has(:focus-visible) {
+  outline: 3px solid var(--on);
+  outline-offset: 1px;
+  border-radius: 6px;
+}
+
+.slide {
+  position: relative;
+  display: flex;
+  margin: 8px 0 0 -6px;
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.slide label {
+  position: relative;
+  display: grid;
+  place-items: start center;
+  width: 38px;
+  height: 52px;
+  padding-top: 2px;
+  color: var(--dim);
+  cursor: pointer;
+  transition: color .2s;
+}
+
+.slide label:has(:checked) {
+  color: var(--on);
+}
+
+.figure {
+  overflow: visible;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+
+.tools {
+  display: flex;
+  justify-content: flex-end;
+  margin: -4px 0 6px auto;
+}
+.tools .icon--phone {
+  margin-left: 6px;
+}
+
+.all {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 100%;
+  height: 46px;
+  border-radius: var(--pill);
+  padding: 0 24px;
+  background: var(--on);
+  color: var(--front);
+  font-weight: 500;
+  white-space: nowrap;
+  transition: box-shadow .2s;
+}
+
+/* How many settings of a group have another value than the theme. */
+.count {
+  margin-left: 1px;
+  color: var(--on);
+  font: 500 12px/1 var(--sans);
+  vertical-align: 7px;
+}
+
+@media (hover: hover) {
+  .mini:hover,
+  button.choice__label:hover,
+  .letters label:hover span,
+  .slide label:hover {
+    color: var(--on);
+  }
+  .name:hover svg {
+    color: var(--on);
+    transform: translateY(3px);
+  }
+  .drops label:hover .drop {
+    transform: scale(1.16);
+  }
+  .all:hover {
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--on) 30%, transparent);
+  }
+}
+
+/* A narrower window shows fewer choices. The current one is always there. */
+@media (width < 1680px) {
+  .front .letters label:nth-child(5):not(:has(:checked)),
+  .front .letters:has(label:nth-child(5) :checked) label:nth-child(4),
+  .front .drops label:nth-child(6):not(:has(:checked)),
+  .front .drops:has(label:nth-child(6) :checked) label:nth-child(5) {
+    display: none;
+  }
+}
+
+@media (width < 1580px) {
+  .front__in {
+    grid-template-columns: minmax(196px, 1fr) auto minmax(214px, auto) auto auto auto;
+    column-gap: 20px;
+  }
+  .tools .icon {
+    width: 37px;
+  }
+}
+
+/* The theme and the tools in one row, the four groups below. Fingers need the room earlier. */
+@media (width < 1440px), (pointer: coarse) and (width < 1760px) {
+  .front__in {
+    grid-template: 'theme theme tools tools' 54px 'color type corners density' auto / auto auto auto
+      auto;
+    justify-content: space-between;
+    gap: 0 16px;
+    height: 154px;
+    padding: 6px 20px 0 28px;
+  }
+  .choice--theme {
+    display: flex;
+    flex-direction: row-reverse;
+    grid-area: theme;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 12px;
+  }
+  .choice--theme .choice__label {
+    height: 54px;
+  }
+  .choice--theme .choice__label > span {
+    display: none;
+  }
+  .choice--color {
+    grid-area: color;
+  }
+  .choice--type {
+    grid-area: type;
+  }
+  .choice--corners {
+    grid-area: corners;
+  }
+  .choice--density {
+    grid-area: density;
+  }
+  .choice--tools {
+    display: flex;
+    grid-area: tools;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 14px;
+  }
+  .mini {
+    width: 34px;
+  }
+  .name {
+    height: 54px;
+    font-size: 40px;
+    line-height: 50px;
+  }
+  .name__group {
+    display: inline;
+  }
+  .name svg {
+    margin-top: 8px;
+  }
+  .tools {
+    margin: 0;
+  }
+  .tools .icon {
+    width: 42px;
+  }
+  .all {
+    min-width: 0;
+    height: 44px;
+  }
+}
+
+@media (width < 1100px) {
+  .front__in {
+    grid-template-columns: auto minmax(186px, auto) auto auto;
+  }
+  .front .letters label:nth-child(4):not(:has(:checked)),
+  .front .letters:has(label:is(:nth-child(4), :nth-child(5)) :checked) label:nth-child(3) {
+    display: none;
+  }
+}
+
+/* Fingers get 44 px. */
+@media (pointer: coarse) and (width >= 980px) {
+  .mini {
+    width: 44px;
+    margin-inline: -4px;
+  }
+  button.choice__label::after {
+    inset: -10px -6px -6px;
+  }
+  .tools .icon,
+  .drops label,
+  .slide label {
+    flex: none;
+    width: 44px;
+  }
+  .drops label:first-child {
+    margin-left: -9px;
+  }
+}
+@media (pointer: coarse) and (980px <= width < 1100px) {
+  .front .drops label:nth-child(5):not(:has(:checked)),
+  .front .drops:has(label:is(:nth-child(5), :nth-child(6)) :checked) label:nth-child(4) {
+    display: none;
+  }
+}
+@media (pointer: coarse) and (980px <= width < 1024px) {
+  .front .drops label:nth-child(4):not(:has(:checked)),
+  .front .drops:has(label:is(:nth-child(4), :nth-child(5), :nth-child(6)) :checked) label:nth-child(3) {
+    display: none;
+  }
+}
+
+@media (width < 980px) {
+  .front {
+    z-index: 3;
+    grid-area: 4 / 1;
+    padding-bottom: env(safe-area-inset-bottom);
+    clip-path: none;
+  }
+  /* The front is there at once, and so are its choices. */
+  .front,
+  .front__in,
+  .front__words {
+    animation: none;
+  }
+  .front__in {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    height: 66px;
+    padding: 8px 14px 0 16px;
+  }
+  .choice:is(.choice--color, .choice--type, .choice--corners, .choice--density),
+  .choice--theme .choice__label,
+  .tools .icon:is(.icon--full, .icon--phone, .icon--half),
+  .tools:not([data-redo]) .icon--redo,
+  .all:not(.all--use) {
+    display: none;
+  }
+  .name {
+    height: 48px;
+    font-size: clamp(23px, 7vw, 30px);
+    line-height: 44px;
+  }
+  .name svg {
+    width: 20px;
+    margin-top: 6px;
+  }
+  .choice--theme {
+    flex: 1;
+  }
+  .choice--tools {
+    gap: 0;
+  }
+  .tools .icon {
+    width: 44px;
+  }
+  .all.all--use {
+    display: flex;
+    margin-left: 4px;
+    padding: 0 19px;
+  }
+  .front__words {
+    position: relative;
+    display: flex;
+    justify-content: space-between;
+    gap: 2px;
+    padding: 0 12px 8px;
+  }
+  .front__words button {
+    min-width: 44px;
+    height: 48px;
+    padding: 0 4px;
+    color: var(--dim);
+    font-weight: 500;
+    font-size: clamp(14px, 4vw, 17px);
+    letter-spacing: -.016em;
+    transition: color .2s;
+  }
+  .front__words [aria-pressed='true'] {
+    color: var(--on);
+  }
+}
+
+@media (width < 380px) {
+  .tools[data-redo] .icon--shuffle {
+    display: none;
+  }
+  .front__words {
+    padding: 0 8px 8px;
+  }
+  .front__words button {
+    padding: 0 2px;
+    font-size: 13.5px;
+  }
+}
