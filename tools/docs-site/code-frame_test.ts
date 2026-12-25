@@ -8,6 +8,16 @@ Deno.test('one shell command is a field, and everything else is a block', () => 
   assertEquals(codeFrame('deno task dev', 'sh', 'tools/dev').className, 'ns-code-block');
 });
 
+Deno.test('a block can wrap its long lines, and the copy button stays the last one', () => {
+  for (const source of ['const a = 1;', '// a/b.ts\nexport {};']) {
+    const { header } = codeFrame(source, 'ts');
+    assert(header.includes('data-code-wrap aria-pressed="false" aria-label="Wrap long lines"'));
+    assert(header.indexOf('data-code-wrap') < header.indexOf('data-code-copy'));
+  }
+  assert(!codeFrame('netscript --help', 'sh').header.includes('data-code-wrap'));
+  assert(codeFrame('cd app\nnetscript --help', 'sh').header.includes('data-code-wrap'));
+});
+
 Deno.test('the header names the file and what the button copies', () => {
   const file = codeFrame('// a/b.ts\nexport {};', 'ts').header;
   assert(file.includes('<span class="ns-code-path">a/b.ts</span>'));

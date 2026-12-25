@@ -6,11 +6,13 @@ static `/create/` builder. No page list needs updating when a registry component
 
 `generate.ts` prepares registry template sources in `.llm/tmp/fresh-ui-docs/`, merges their declared
 consumer import mappings, runs native `deno doc --json --private`, and bundles actual components
-with Preact. `examples.ts` supplies rich examples; other items derive their minimal example from the
-documented props. The same expression is compiled into the live preview and shown as usage. Required
-props that cannot be derived fail the build with an actionable error; add a rich example for those
-components. `catalog.ts` is the generated-data contract. S3 contracts supply behavior, keyboard and
-token roles; implementation props are kept separate from planned design values.
+with Preact. `examples.ts` supplies rich examples; other items derive their minimal example from
+the documented props. `usage.ts` puts each example into a module with the state, data and imports that
+it uses, and formats all modules with one run of `deno fmt`. The live preview compiles the module that
+the page shows.
+Required props that cannot be derived fail the build with an actionable error; add a rich example
+for those components. `catalog.ts` is the generated-data contract. S3 contracts supply behavior,
+keyboard and token roles; implementation props are kept separate from planned design values.
 
 The build calls the freshness checker after rendering. To verify an existing build independently:
 

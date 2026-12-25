@@ -13,7 +13,6 @@ h1 { font-family: var(--ns-font-heading); font-size: var(--ns-text-title); font-
 h2 { font-size: var(--ns-text-heading); }
 a { color: var(--ns-fg); }
 .demo-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ns-space-3); }
-.demo-example { min-width: 0; }
 [role='status']:empty { display: none; }
 [data-scope='sidebar'].ns-dashboard { min-height: 300px; }
 @media (max-width: 600px) { body { padding: var(--ns-space-3); } }

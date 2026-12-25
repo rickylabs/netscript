@@ -2,7 +2,14 @@
 export function prepareExamples(): void {
   for (const block of document.querySelectorAll<HTMLElement>('.ns-code-block,.ns-file-path')) {
     block.classList.add('ns-code');
-    const button = block.querySelector<HTMLButtonElement>('button');
+    const wrap = block.querySelector<HTMLButtonElement>('[data-code-wrap]');
+    wrap?.addEventListener('click', () => {
+      const wrapped = !block.dataset.wrapped;
+      if (wrapped) block.dataset.wrapped = 'true';
+      else delete block.dataset.wrapped;
+      wrap.setAttribute('aria-pressed', String(wrapped));
+    });
+    const button = block.querySelector<HTMLButtonElement>('[data-code-copy],[data-copy-path]');
     if (!button) continue;
     button.classList.add('ns-code__copy');
     button.dataset.clipboard = block.querySelector('pre code,.ns-file-path__value')?.textContent ??
