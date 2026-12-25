@@ -28,7 +28,10 @@ Deno.test('ordered article comparison preserves structure, code, callout kind an
   strictEqual(
     compare(
       html.replace('Read this', 'Read   this').replace('<span>  example</span>', '  example')
-        .replace('</pre>', '</pre><button data-code-copy>Copy</button>'),
+        .replace(
+          '</pre>',
+          '</pre><button data-code-wrap>Wrap</button><button data-code-copy>Copy</button>',
+        ),
     ),
     undefined,
   );

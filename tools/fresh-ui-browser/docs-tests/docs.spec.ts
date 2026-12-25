@@ -1460,6 +1460,34 @@ test('the copy button stands at the end of every code header', async ({ page }) 
   }
 });
 
+test('a code block scrolls until its button wraps the long lines', async ({ page }) => {
+  await visit(page, 'quickstart/');
+  const block = page.locator(
+    '#how-the-database-contract-is-derived ~ .ns-code-block:not(.is-command)',
+  ).first();
+  const wrap = block.getByRole('button', { name: 'Wrap long lines' });
+  const code = block.locator('pre code');
+  const overflow = () =>
+    page.evaluate(() =>
+      document.documentElement.scrollWidth - document.documentElement.clientWidth
+    );
+  await expect(wrap).toHaveAttribute('aria-pressed', 'false');
+  await expect(code).toHaveCSS('white-space', 'pre');
+  await expect(block.locator('pre')).toHaveCSS('overflow-x', 'auto');
+  expect(await overflow()).toBe(0);
+  await wrap.click();
+  await expect(wrap).toHaveAttribute('aria-pressed', 'true');
+  await expect(block).toHaveAttribute('data-wrapped', 'true');
+  await expect(code).toHaveCSS('white-space', 'pre-wrap');
+  expect(await block.locator('pre').evaluate((pre) => pre.scrollWidth - pre.clientWidth)).toBe(0);
+  expect(await overflow()).toBe(0);
+  await wrap.click();
+  await expect(wrap).toHaveAttribute('aria-pressed', 'false');
+  await expect(block).not.toHaveAttribute('data-wrapped');
+  await expect(code).toHaveCSS('white-space', 'pre');
+  await expect(page.locator('.ns-code-block.is-command [data-code-wrap]')).toHaveCount(0);
+});
+
 test('file paths: single-line ellipsis, full titles and one list gap', async ({ page }) => {
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
   await visit(page, './');

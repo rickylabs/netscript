@@ -102,6 +102,17 @@ for (const button of document.querySelectorAll('[data-code-copy]')) {
     },
   );
 }
+for (const button of document.querySelectorAll('[data-code-wrap]')) {
+  const block = button.closest('[data-code-block]');
+  if (!block) continue;
+  const { dataset } = block;
+  button.addEventListener('click', () => {
+    const wrapped = !dataset.wrapped;
+    if (wrapped) dataset.wrapped = 'true';
+    else delete dataset.wrapped;
+    button.setAttribute('aria-pressed', String(wrapped));
+  });
+}
 for (const button of document.querySelectorAll('[data-copy-path]')) {
   button.addEventListener(
     'click',
