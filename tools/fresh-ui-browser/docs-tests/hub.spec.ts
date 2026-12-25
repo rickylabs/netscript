@@ -25,7 +25,9 @@ const counter = (page: Page) =>
 const resting = (page: Page) => page.getByRole('heading', { name: 'Starting paths', level: 2 });
 const kind = (page: Page, name: string) =>
   page.getByRole('group', { name: 'Find in' }).getByRole('button', { name });
-const addressOf = (page: Page) => new URL(page.url()).search;
+/** The page writes its address a moment after it shows the change. */
+const hasAddress = (page: Page, address: string) =>
+  expect.poll(() => new URL(page.url()).search).toBe(address);
 
 /** Open the hub and wait until its script runs. The figure is then one stop of the Tab key. */
 async function openHub(page: Page, address = '') {
@@ -94,7 +96,7 @@ test('a search shows its results and its packages', async ({ page }) => {
   await expect(counter(page)).toHaveCount(1);
   await expect(counter(page)).toHaveText(`${found.length} of ${PACKAGES} packages match`);
   await expect(page.locator('.hub-row b mark').first()).toHaveText(/^saga$/i);
-  expect(addressOf(page)).toBe('?q=saga');
+  await hasAddress(page, '?q=saga');
 
   // The arrow keys move the selection and the figure, and the field keeps the focus.
   await field.press('ArrowDown');
@@ -108,7 +110,7 @@ test('a search shows its results and its packages', async ({ page }) => {
   await field.press('Escape');
   await expect(resting(page)).toBeVisible();
   await expect(field).toHaveValue('');
-  expect(addressOf(page)).toBe('');
+  await hasAddress(page, '');
   await search(page, 'drizzle');
   await expect(selected(page)).toHaveAttribute('data-package', 'database-drizzle');
   await field.press('Enter');
@@ -129,10 +131,10 @@ test('the figure chooses a package and leaves the search alone', async ({ page }
   await expect(fieldOf(page)).toHaveValue('saga');
   await expect(selected(page)).toHaveAttribute('data-package', 'plugin-sagas-core');
   expect((await countsOf(page))[0]).toBe(before);
-  expect(addressOf(page)).toBe('?q=saga&package=service');
+  await hasAddress(page, '?q=saga&package=service');
   await reset.click();
   await expect(chosen(page)).toHaveText('plugin-sagas-core');
-  expect(addressOf(page)).toBe('?q=saga');
+  await hasAddress(page, '?q=saga');
 
   // With the keyboard the figure is one stop, and the arrow keys go from name to name.
   await chosen(page).focus();
@@ -181,7 +183,7 @@ test('an area shows its pages and its packages', async ({ page }) => {
   await expect(token).toHaveText('Durable workflows');
   await expect(fieldOf(page)).toHaveValue('');
   await expect(page.getByRole('heading', { name: 'Pages', level: 2 })).toBeVisible();
-  expect(addressOf(page)).toBe('?area=durable-workflows&package=plugin-sagas-core');
+  await hasAddress(page, '?area=durable-workflows&package=plugin-sagas-core');
   await expect(chosen(page)).toHaveText('plugin-sagas-core');
   await expect(selected(page)).toHaveCount(0);
   expect((await countsOf(page))[0]).toBeGreaterThan(10);
@@ -205,12 +207,12 @@ test('the address restores the view', async ({ page }) => {
   await expect(fieldOf(page)).toHaveValue('saga');
   await expect(selected(page)).toHaveAttribute('data-package', 'plugin-sagas-core');
   await expect(chosen(page)).toHaveText('service');
-  expect(addressOf(page)).toBe('?q=saga&package=service');
+  await hasAddress(page, '?q=saga&package=service');
 
   await openHub(page, '?area=ai');
   await expect(page.locator('.hub-token')).toHaveText('AI');
   await expect(chosen(page)).toHaveText(/^(?:ai|plugin-ai)/);
-  expect(addressOf(page)).toBe('?area=ai');
+  await hasAddress(page, '?area=ai');
 
   await openHub(page, '?package=queue');
   await expect(chosen(page)).toHaveText('queue');
