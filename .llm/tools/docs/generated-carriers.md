@@ -84,11 +84,3 @@ The audit covers every tracked `*.generated.ts` under packages and plugins:
 The single-asset schema and Scalar carriers can conflict when both branches edit that same asset,
 which is an ordinary same-source conflict. Adding/removing documents or entrypoints may still change
 indexes and ordering; the safety net detects any merged output that differs from regeneration.
-
-## Frozen parity baseline
-
-The test-only legacy inputs and per-page/full-corpus/export digests in
-`fixtures/legacy-carrier-parity/` guard decoding independently of current source changes. They
-remain fixed after this migration merges, are outside published packages, and require neither a
-remote Git ref nor a rendered site. Tests regenerate row transports from those frozen inputs and
-pass them through the production decoders; they never skip a missing baseline.

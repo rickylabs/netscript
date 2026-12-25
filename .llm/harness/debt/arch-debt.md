@@ -234,8 +234,10 @@
   `.llm/runs/epic-aspire-17-upgrade--2278/evaluate.md` (Round 4 `FAIL_DEBT`); epic #2278;
   PR #2693.
 - **Created:** 2026-11-28.
-- **Status:** open, DEBT_ACCEPTED (recorded to clear Round-4 IMPL-EVAL `FAIL_DEBT` pending owner
-  acceptance on PR #2693).
+- **Status:** closed (resolved in Wave 1 PR 1A by removing retired
+  `generate-apphost-package-json.ts` and `generate-apphost-package-json_test.ts`, bringing
+  `packages/cli/src/kernel/templates/aspire` from 13 to 11 immediate children with zero F-16
+  warning in `deno task arch:check`).
 - **Gate:** `packages/cli/src/kernel/templates/aspire` holds at most 12 immediate children
   (`git ls-tree` and `deno task arch:check` report zero F-16 warning on
   `src/kernel/templates/aspire`), with `deno task quality:cli`, focused Aspire template tests, and
