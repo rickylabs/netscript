@@ -88,7 +88,9 @@ starts or ends, or one click takes it. An error is never kept. The click takes t
 
 A browser can also load a whole page ahead, for example through a speculation rule, and marks the
 request with `Sec-Purpose: prefetch`. Such a page never leads to another origin: the server answers
-its redirect with 503 and `no-store`. The browser gives the answer up, and the click asks again.
+its redirect with 503 and `no-store`, and without its cookies. The browser gives the answer up, and
+the click asks again. A redirect to another origin also varies on `Sec-Purpose`, so a shared cache
+does not give the redirect of a click to a page that is loaded ahead.
 
 A managed form submits its identifier as the idempotency key. The browser drains stale
 responses. A newer page navigation or an overlapping region update supersedes the pending

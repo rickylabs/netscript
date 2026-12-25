@@ -169,31 +169,45 @@ Deno.test('middleware short-circuits, intercepts errors and cannot dispatch twic
 });
 
 Deno.test('a page that the browser loads ahead never leads to another origin', async () => {
-  const load = (location: string, headers: HeadersInit, status = 302) =>
+  const PAGE = 'https://example.org/orders';
+  const load = (location: string, headers: HeadersInit, status = 302, page = PAGE) =>
     new App().get(
       '/orders',
       () =>
         new Response('moved', {
           status,
-          headers: { Location: location, 'Set-Cookie': 'session=123' },
+          headers: { Location: location, 'Set-Cookie': 'session=123', Refresh: `0; ${location}` },
         }),
-    ).fetch(new Request('https://example.org/orders', { headers }));
+    ).fetch(new Request(page, { headers }));
   const ahead = { 'Sec-Purpose': 'prefetch;prerender' };
   for (const status of [301, 302, 303, 307, 308]) {
     const reply = await load('https://accounts.test/sign-in', ahead, status);
     assertEquals([reply.status, reply.body], [503, null]);
-    assertEquals(reply.headers.get('Location'), null);
-    assertEquals(reply.headers.get('Cache-Control'), 'no-store');
-    assertEquals(reply.headers.getSetCookie(), ['session=123']);
+    // The browser keeps cookies also from an answer that it gives up.
+    assertEquals([...reply.headers], [['cache-control', 'no-store']]);
+  }
+  for (const purpose of ['prefetch', 'other, prefetch', 'other;a=1 , prefetch;prerender']) {
+    const reply = await load('https://accounts.test/', { 'Sec-Purpose': purpose });
+    assertEquals(reply.status, 503, purpose);
+  }
+  for (const purpose of ['other', 'prefetch-other', 'other;prefetch', '']) {
+    const reply = await load('https://accounts.test/', { 'Sec-Purpose': purpose });
+    assertEquals(reply.status, 302, purpose);
   }
   for (const other of ['//accounts.test/', 'https://example.org:9443/', 'http://example.org/']) {
     assertEquals((await load(other, ahead)).status, 503);
   }
-  // The click follows the redirect, and so does a prefetch that stays here.
-  assertEquals((await load('https://accounts.test/sign-in', {})).status, 302);
-  assertEquals((await load('https://accounts.test/', { 'Sec-Purpose': 'other' })).status, 302);
+  // The click follows the redirect with everything that belongs to it. A cache keeps both apart.
+  const click = await load('https://accounts.test/sign-in', {});
+  assertEquals([click.status, await click.text()], [302, 'moved']);
+  assertEquals(click.headers.getSetCookie(), ['session=123']);
+  assertEquals(click.headers.get('Vary'), 'Sec-Purpose');
+  // A prefetch that stays here goes on, also behind a proxy that ends TLS.
   for (const own of ['/sign-in', 'https://example.org/sign-in']) {
-    assertEquals((await load(own, ahead)).headers.get('Location'), own);
+    for (const page of [PAGE, 'http://example.org/orders']) {
+      const reply = await load(own, ahead, 302, page);
+      assertEquals([reply.headers.get('Location'), reply.headers.get('Vary')], [own, null]);
+    }
   }
   assertEquals((await load('https://accounts.test/', ahead, 201)).status, 201);
 });

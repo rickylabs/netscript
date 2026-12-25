@@ -48,21 +48,38 @@ export function postRedirect(request: Request, response: Response): Response {
   return reply;
 }
 
+/** `Sec-Purpose` is a list. The first word of an item says what the request is for. */
+const AHEAD = /(?:^|,)\s*prefetch\s*(?:[;,]|$)/;
+
 /**
  * A page that the browser loads ahead of a click never leads to another origin. Pointing at a link
- * could start a sign-in there. The browser gives this answer up, and the click asks again.
+ * could start a sign-in there. The browser gives this answer up, and the click asks again, so the
+ * answer leaves no cookie of the unfinished sign-in behind.
  */
 export function prefetchRedirect(request: Request, response: Response): Response {
   const location = response.headers.get('Location');
   if (!location || response.status < 300 || response.status > 399) return response;
-  if (!request.headers.get('Sec-Purpose')?.startsWith('prefetch')) return response;
-  const target = URL.parse(location, request.url);
-  if (target?.origin === new URL(request.url).origin) return response;
-  return withoutRedirect(response, 503);
+  const url = new URL(request.url);
+  const target = URL.parse(location, url);
+  // A proxy can end TLS, and the request that arrives here says http.
+  const isOwn = target?.host === url.host && ['https:', url.protocol].includes(target.protocol);
+  if (isOwn) return response;
+  if (AHEAD.test(request.headers.get('Sec-Purpose') ?? '')) {
+    return withoutRedirect(response, 503, ['Refresh', 'Set-Cookie']);
+  }
+  // A cache between the browser and the app may not give this redirect to a page loaded ahead.
+  const headers = new Headers(response.headers);
+  headers.append('Vary', 'Sec-Purpose');
+  const { status, statusText } = response;
+  return new Response(response.body, { status, statusText, headers });
 }
 
-/** The answer without its redirect and its body. Cookies and all other headers stay. */
-function withoutRedirect(response: Response, status: number): Response {
+/** The answer without its redirect and its body. All other headers stay, except the named ones. */
+function withoutRedirect(
+  response: Response,
+  status: number,
+  without: readonly string[] = [],
+): Response {
   const headers = new Headers(response.headers);
   for (
     const name of [
@@ -71,6 +88,7 @@ function withoutRedirect(response: Response, status: number): Response {
       'Content-Type',
       'Content-Encoding',
       'Transfer-Encoding',
+      ...without,
     ]
   ) {
     headers.delete(name);
