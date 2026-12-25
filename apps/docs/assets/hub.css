@@ -20,6 +20,12 @@ main button {
 main a {
   text-decoration: none;
 }
+main :is(h2, h3) {
+  text-wrap: balance;
+}
+main :is(p, li) {
+  text-wrap: pretty;
+}
 main svg {
   pointer-events: none;
 }
@@ -55,7 +61,6 @@ mark {
   font-size: 20px;
   line-height: 31px;
   letter-spacing: -.008em;
-  text-wrap: pretty;
 }
 
 /* The search field. The header shows its own only after this one has left the window. */
@@ -542,7 +547,6 @@ main button[aria-disabled=true] {
   color: var(--muted);
   font-size: 16px;
   line-height: 24px;
-  text-wrap: pretty;
 }
 .hub-button {
   grid-area: 1 / 2;
