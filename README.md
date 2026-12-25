@@ -27,8 +27,9 @@ inside the web app or on its own server. The code that calls it stays the same.
 
 ## Quickstart
 
-You need [Deno](https://docs.deno.com/runtime/getting_started/installation/), the [Aspire
-CLI](https://aspire.dev) and Docker. Aspire runs PostgreSQL and Redis in containers.
+You need [Deno](https://docs.deno.com/runtime/getting_started/installation/), the
+[Aspire CLI](https://aspire.dev) and Docker. Aspire runs PostgreSQL and Garnet, a cache that is
+compatible with Redis, in containers.
 
 <!-- readme-quickstart:start -->
 
@@ -68,10 +69,13 @@ curl --fail-with-body --show-error --max-time 15 http://localhost:<port>/health
 
 <!-- readme-quickstart:end -->
 
-The [quickstart guide](https://rickylabs.github.io/netscript/quickstart/) continues with the
-generated pages and a first feature.
+To see the web app, open the address of `my-app-web` in the dashboard. The
+[quickstart guide](https://rickylabs.github.io/netscript/quickstart/) continues with the generated
+pages and a first feature.
 
 ## Example: invite a member
+
+The samples on this page leave out their imports.
 
 The contract declares the route, the access rule, the input, the errors and the output.
 
@@ -182,22 +186,43 @@ export default defineJobHandler(Invitation, async ({ payload, signal }) => {
 
 ## Plugins
 
-Jobs, sagas, triggers, streams, sign-in, notifications and AI are plugins, and your own plugins use
-the same interface. A plugin can also bring settings, commands and health checks.
+Jobs, sagas, triggers, streams, sign-in, notifications and AI are plugins, and yours can do
+everything they do. One package brings an API, workers, tables and pages into any NetScript app.
 
-```bash
-netscript plugin install workers
-netscript plugin new billing
+```ts
+// plugins/billing/mod.ts
+export const billingPlugin = definePlugin('@acme/plugin-billing', '1.0.0')
+  .withFrontend({ export: './frontend', framework: 'fresh' })
+  .withSdkClients([billingClient])
+  .withService({ name: 'billing-api', entrypoint: './services/main.ts' })
+  .withBackgroundProcessor({ name: 'invoice-sender', entrypoint: './bin/send.ts' })
+  .withStreamTopics([{ name: 'billing.invoices', subject: 'billing.invoices.*' }])
+  .withDatabaseSpaces([billingSpace])
+  .withRuntimeConfigTopics([{ name: 'billing' }])
+  .withDoctor('./doctor.ts')
+  .withDependencies({ workers: workersPlugin })
+  .build();
 ```
 
-When two plugins declare a service with the same name, NetScript stops before the first process
-starts and names both. The
+NetScript writes the wiring from this definition, in every app that installs the plugin. Publish it
+on JSR for everybody, or keep it inside your company. One team builds billing, and every app gets it
+with one command.
+
+```bash
+netscript plugin new billing
+netscript plugin install @acme/plugin-billing
+```
+
+The first command creates two packages: your logic, and a thin one that connects it to NetScript.
+The second adds the plugin to an app, with its processes, its tables, its settings and its first
+files. It asks you before it runs code from somebody else. The
 [plugin guide](https://rickylabs.github.io/netscript/orchestration-runtime/how-to/author-a-plugin/)
 builds a plugin step by step.
 
 ## Performance
 
-This API reads and writes PostgreSQL through an ORM, on 4 vCPUs and with 64 connections:
+This API reads and writes PostgreSQL through an ORM, on 4 vCPUs and with 64 connections. The table
+has the eight fastest of the twelve stacks:
 
 | Stack            | Requests per second | p99 in ms |
 | ---------------- | ------------------: | --------: |
@@ -207,6 +232,7 @@ This API reads and writes PostgreSQL through an ORM, on 4 vCPUs and with 64 conn
 | ASP.NET Core     |              11,393 |      14.0 |
 | Express + Prisma |               7,107 |      30.5 |
 | NestJS           |               5,220 |      42.3 |
+| Rails            |               2,943 |      35.1 |
 | Next.js          |               2,716 |      77.2 |
 
 NetScript is compiled with Bun in this test. Each stack has 2 GiB of memory on an AMD Ryzen 7 255.
@@ -219,8 +245,8 @@ Of the requests, 75% read a list or a single record, and 25% write.
   PostgreSQL on 2 vCPUs. NetScript sends no script for it, and Next.js sends 174 KB with gzip.
 - **Cold start**: 130 ms to the first response of the API on 1 vCPU, the median of 15 starts.
 
-The [benchmarks](https://rickylabs.github.io/netscript/benchmarks/) show all 12 stacks, the method
-and the source code.
+The [benchmarks](https://rickylabs.github.io/netscript/benchmarks/) show the other stacks, the
+method and the source code.
 
 ## Starters and themes
 
