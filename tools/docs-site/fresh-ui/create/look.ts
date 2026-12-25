@@ -27,7 +27,7 @@ function settingsInApp({ look: { settings }, outcome }: Settled): ThemeSettings 
 }
 
 /** The front waits this long for the app. Then it goes ahead, and shows that the app is behind. */
-const TOGETHER_MS = 200;
+const TOGETHER_MS = 300;
 /** Runs while the front still shows the last look. */
 let waiting: ReturnType<typeof setTimeout> | undefined;
 
