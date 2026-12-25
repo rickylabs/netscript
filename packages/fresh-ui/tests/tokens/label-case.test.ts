@@ -27,6 +27,7 @@ const MONOSPACE = [
   'kbd.css: .ns-keycap',
   'key-value-editor.css: .ns-kv-editor & :is([data-part=key-input],[data-part=input])',
   'layouts.css: .ns-kbd',
+  'link-preview.css: .ns-link-preview .ns-link-preview__code',
   'link-preview.css: .ns-link-preview code',
   'markdown.css: .ns-markdown :is(h1, h2, h3, h4) a.ns-heading-anchor',
   'markdown.css: .ns-markdown code',

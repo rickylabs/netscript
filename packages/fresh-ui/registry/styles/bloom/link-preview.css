@@ -16,7 +16,9 @@
     inline-size: 66px;
     block-size: 66px;
     background: var(--ns-bg);
-    clip-path: shape(from 0 2px, arc to 12px 14px of 12px cw, vline to 34px, arc to 32px 54px of 20px ccw, hline to 52px, arc to 64px 66px of 12px cw, hline to 66px, vline to 30px, arc to 36px 0 of 30px ccw, hline to 0, close);
+    clip-path: shape(from 0 2px, arc to 12px 14px of 12px cw, vline to 34px, arc to 32px 54px of
+      20px ccw, hline to 52px, arc to 64px 66px of 12px cw, hline to 66px, vline to 30px, arc to
+      36px 0 of 30px ccw, hline to 0, close);
   }
 }
 
@@ -38,7 +40,8 @@
   inline-size: 16px;
   block-size: 16px;
   background: #fff;
-  clip-path: polygon(5.4px 3.6px, 12.4px 3.6px, 12.4px 10.6px, 10.6px 10.6px, 10.6px 6.6px, 4.7px 12.5px, 3.5px 11.3px, 9.4px 5.4px, 5.4px 5.4px);
+  clip-path: polygon(5.4px 3.6px, 12.4px 3.6px, 12.4px 10.6px, 10.6px 10.6px, 10.6px 6.6px, 4.7px
+    12.5px, 3.5px 11.3px, 9.4px 5.4px, 5.4px 5.4px);
 }
 
 /* With high contrast only the line of the card is there. */

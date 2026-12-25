@@ -239,11 +239,10 @@ class LinkPreview {
   #check(): void {
     if (!this.#link) return;
     const place = partsOf(this.#link).at(0);
-    const moved = place && Math.hypot(
-      place.left + scrollX - this.#linkLeft,
-      place.top + scrollY - this.#linkTop,
-    );
-    if (!place || moved > 1) this.close();
+    const moved = place
+      ? Math.hypot(place.left + scrollX - this.#linkLeft, place.top + scrollY - this.#linkTop)
+      : Infinity;
+    if (moved > 1) this.close();
   }
 
   /** Whether the pointer is somewhere else than before. The first time nobody knows. */

@@ -134,7 +134,8 @@ function classOf(owner: Element): string | undefined {
   return kind && `ns-link-preview__${kind}`;
 }
 
-export const textOf = (line: readonly CodePiece[]): string => line.map(([text]) => text).join('');
+export const textOf = (line: readonly (readonly [text: string, ...unknown[]])[]): string =>
+  line.map(([text]) => text).join('');
 
 const hasText = (line: readonly CodePiece[]) => textOf(line).trim() !== '';
 

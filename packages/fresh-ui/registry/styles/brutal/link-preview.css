@@ -11,9 +11,9 @@
   border-block-end: 2px solid var(--ns-ink);
   background: var(--ns-block-yellow);
   color: var(--ns-block-fg);
-  font: 700 11px / 16px var(--ns-font-mono);
+  font: 700 11px / 16px var(--ns-font-eyebrow);
   letter-spacing: 0.6px;
-  text-transform: uppercase;
+  text-transform: var(--ns-label-case, uppercase);
 }
 
 .ns-link-preview .ns-link-preview__in {
