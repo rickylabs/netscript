@@ -14,9 +14,9 @@ import type {
  * confined here via an injected {@link ProcessPort} (F-CLI-16 / A11), so the
  * domain target stays pure and the argv is unit-testable with a fake port.
  *
- * Note: the `delete`/`show` subcommand surface of `deno deploy` is still
- * stabilizing; the argv builders below isolate that so a platform change is a
- * one-file edit (see run drift).
+ * The native `@deno/deploy` CLI exposes deployment (`deno deploy`), app status
+ * (`deno deploy apps get`), and log streaming/capture (`deno deploy logs [--once]`).
+ * It has no `delete` subcommand, so removal is intentionally omitted.
  */
 export class DenoDeployCliAdapter implements DenoDeployCliPort {
   readonly #process: ProcessPort;
@@ -35,12 +35,21 @@ export class DenoDeployCliAdapter implements DenoDeployCliPort {
     );
   }
 
-  logs(invocation: DenoDeployInvocation): Promise<DenoDeployCliResult> {
-    return this.#run(buildLogsArgs(invocation), invocation.projectRoot);
-  }
-
-  remove(invocation: DenoDeployInvocation): Promise<DenoDeployCliResult> {
-    return this.#run(buildDeleteArgs(invocation), invocation.projectRoot);
+  async logs(invocation: DenoDeployInvocation): Promise<DenoDeployCliResult> {
+    const args = buildLogsArgs(invocation);
+    if (invocation.once) {
+      return await this.#run(args, invocation.projectRoot);
+    }
+    const result = await this.#process.exec('deno', args, {
+      cwd: invocation.projectRoot,
+      stdio: 'inherit',
+    });
+    return {
+      code: result.code,
+      stdout: result.stdout,
+      stderr: result.stderr,
+      streamed: true,
+    };
   }
 
   status(invocation: DenoDeployInvocation): Promise<DenoDeployCliResult> {
@@ -78,17 +87,14 @@ export function buildDeployArgs(invocation: DenoDeployInvocation): string[] {
   return args;
 }
 
-/** Build argv for `deno deploy logs [--org] [--app]`. */
+/** Build argv for `deno deploy logs [--org] [--app] [--once]`. */
 export function buildLogsArgs(invocation: DenoDeployInvocation): string[] {
-  return ['deploy', 'logs', ...targetFlags(invocation)];
+  const args = ['deploy', 'logs', ...targetFlags(invocation)];
+  if (invocation.once) args.push('--once');
+  return args;
 }
 
-/** Build argv for `deno deploy delete [--org] [--app]`. */
-export function buildDeleteArgs(invocation: DenoDeployInvocation): string[] {
-  return ['deploy', 'delete', ...targetFlags(invocation)];
-}
-
-/** Build argv for `deno deploy show [--org] [--app]`. */
+/** Build argv for `deno deploy apps get [--org] [--app]`. */
 export function buildStatusArgs(invocation: DenoDeployInvocation): string[] {
-  return ['deploy', 'show', ...targetFlags(invocation)];
+  return ['deploy', 'apps', 'get', ...targetFlags(invocation)];
 }

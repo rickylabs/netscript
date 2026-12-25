@@ -3,7 +3,6 @@ import { assertEquals } from 'jsr:@std/assert@^1';
 import { scanUnstableApis } from '../../domain/deploy/unstable-api-guard.ts';
 import type { ProcessPort, ProcessResult } from '../../ports/process-port.ts';
 import {
-  buildDeleteArgs,
   buildDeployArgs,
   buildLogsArgs,
   buildStatusArgs,
@@ -16,6 +15,7 @@ interface RecordedCall {
   readonly command: string;
   readonly args: readonly string[];
   readonly cwd?: string;
+  readonly stdio?: 'piped' | 'inherit';
 }
 
 class FakeProcess implements ProcessPort {
@@ -24,9 +24,9 @@ class FakeProcess implements ProcessPort {
   exec(
     command: string,
     args: readonly string[],
-    options?: { readonly cwd?: string },
+    options?: { readonly cwd?: string; readonly stdio?: 'piped' | 'inherit' },
   ): Promise<ProcessResult> {
-    this.calls.push({ command, args: [...args], cwd: options?.cwd });
+    this.calls.push({ command, args: [...args], cwd: options?.cwd, stdio: options?.stdio });
     return Promise.resolve(this.result);
   }
 }
@@ -63,11 +63,19 @@ Deno.test('buildDeployArgs: production push maps --prod/--org/--app/--env-file/e
   );
 });
 
-Deno.test('buildLogsArgs/buildDeleteArgs/buildStatusArgs: map subcommand + target flags', () => {
+Deno.test('buildLogsArgs/buildStatusArgs: map supported subcommands and target flags', () => {
   const inv = { projectRoot: '/p', org: 'acme', app: 'orders' };
   assertEquals(buildLogsArgs(inv), ['deploy', 'logs', '--org', 'acme', '--app', 'orders']);
-  assertEquals(buildDeleteArgs(inv), ['deploy', 'delete', '--org', 'acme', '--app', 'orders']);
-  assertEquals(buildStatusArgs(inv), ['deploy', 'show', '--org', 'acme', '--app', 'orders']);
+  assertEquals(buildLogsArgs({ ...inv, once: true }), [
+    'deploy',
+    'logs',
+    '--org',
+    'acme',
+    '--app',
+    'orders',
+    '--once',
+  ]);
+  assertEquals(buildStatusArgs(inv), ['deploy', 'apps', 'get', '--org', 'acme', '--app', 'orders']);
 });
 
 Deno.test('DenoDeployCliAdapter: shells `deno` with deploy argv from the project root', async () => {
@@ -80,16 +88,48 @@ Deno.test('DenoDeployCliAdapter: shells `deno` with deploy argv from the project
   assertEquals(process.calls[0]?.command, 'deno');
   assertEquals(process.calls[0]?.args, ['deploy', '--prod', '--app', 'orders']);
   assertEquals(process.calls[0]?.cwd, '/proj');
+  assertEquals(process.calls[0]?.stdio, undefined);
   assertEquals(result, { code: 0, stdout: 'ok', stderr: '' });
 });
 
-Deno.test('DenoDeployCliAdapter: propagates a non-zero exit code', async () => {
+Deno.test('DenoDeployCliAdapter: logs streams live by default and captures bounded output with --once', async () => {
+  const liveProcess = new FakeProcess({ code: 0, stdout: '', stderr: '' });
+  const liveAdapter = new DenoDeployCliAdapter(liveProcess);
+  const liveResult = await liveAdapter.logs({ projectRoot: '/proj', org: 'acme', app: 'orders' });
+
+  assertEquals(liveProcess.calls[0], {
+    command: 'deno',
+    args: ['deploy', 'logs', '--org', 'acme', '--app', 'orders'],
+    cwd: '/proj',
+    stdio: 'inherit',
+  });
+  assertEquals(liveResult, { code: 0, stdout: '', stderr: '', streamed: true });
+
+  const onceProcess = new FakeProcess({ code: 0, stdout: 'line-1\n', stderr: '' });
+  const onceAdapter = new DenoDeployCliAdapter(onceProcess);
+  const onceResult = await onceAdapter.logs({
+    projectRoot: '/proj',
+    org: 'acme',
+    app: 'orders',
+    once: true,
+  });
+
+  assertEquals(onceProcess.calls[0], {
+    command: 'deno',
+    args: ['deploy', 'logs', '--org', 'acme', '--app', 'orders', '--once'],
+    cwd: '/proj',
+    stdio: undefined,
+  });
+  assertEquals(onceResult, { code: 0, stdout: 'line-1\n', stderr: '' });
+});
+
+Deno.test('DenoDeployCliAdapter: status invokes `deno deploy apps get` and propagates non-zero exit', async () => {
   const process = new FakeProcess({ code: 1, stdout: '', stderr: 'auth required' });
   const adapter = new DenoDeployCliAdapter(process);
 
-  const result = await adapter.remove({ projectRoot: '/proj', app: 'orders' });
+  const result = await adapter.status({ projectRoot: '/proj', app: 'orders' });
 
-  assertEquals(process.calls[0]?.args, ['deploy', 'delete', '--app', 'orders']);
+  assertEquals(process.calls[0]?.args, ['deploy', 'apps', 'get', '--app', 'orders']);
   assertEquals(result.code, 1);
   assertEquals(result.stderr, 'auth required');
 });
