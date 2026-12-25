@@ -1,4 +1,5 @@
-/* Code of an article: one tone, no frame. Nine colours, the same nine in every language. */
+/* Code of an article: one tone, no frame. Nine colours, the same nine in every language. A long line
+   scrolls inside its block, and a button in the header wraps it. */
 code,
 pre,
 .ns-code-header,
@@ -21,11 +22,18 @@ pre code {
 .ns-code-block pre {
   margin: 0;
   padding: 18px 0;
+  overflow-x: auto;
   font-size: 14px;
   line-height: 23px;
   letter-spacing: 0;
+  scrollbar-color: var(--edge) transparent;
+  scrollbar-width: thin;
 }
+/* Every line is as wide as the longest one, so the ground of a change goes on while it scrolls. */
 .ns-code-block pre code {
+  display: block;
+  width: max-content;
+  min-width: 100%;
   font-size: inherit;
 }
 .ns-code-block pre:focus-visible {
@@ -35,7 +43,7 @@ pre code {
 .ns-code-header {
   display: flex;
   align-items: center;
-  gap: 12px;
+  justify-content: flex-end;
   min-height: 48px;
   padding: 0 6px 0 22px;
   color: var(--muted);
@@ -46,28 +54,18 @@ pre code {
 .ns-code-header:has(.ns-code-path) + pre {
   padding-top: 0;
 }
-.ns-code-path {
+.ns-code-header > span {
   flex: 1;
   min-width: 0;
+  margin-right: 12px;
   overflow-wrap: anywhere;
 }
-/* Without a path the button stands in the corner, and only the first row makes room for it. */
+/* Without a path the buttons have a low row of their own, so no line of code lies below them. It
+   reaches into the space above the code, and without script it is not there. */
 .ns-code-header:not(:has(.ns-code-path)) {
-  position: absolute;
+  position: relative;
   z-index: 1;
-  top: 9px;
-  right: 8px;
   min-height: 0;
-  border-radius: 50%;
-  padding: 0;
-  background: var(--well);
-  box-shadow: -2px 0 2px var(--well);
-}
-.ns-code-header:not(:has(.ns-code-path)) + pre .ln:first-child::before {
-  content: '';
-  float: right;
-  width: 30px;
-  height: 23px;
 }
 .ns-code-header button {
   display: grid;
@@ -84,13 +82,14 @@ pre code {
 .ns-code-header:not(:has(.ns-code-path)) button {
   width: 32px;
   height: 32px;
+  margin: 6px 0 -12px;
 }
-.ns-code-header button:hover {
+.ns-code-header button:is(:hover, [aria-pressed=true]) {
   background: var(--hover);
   color: var(--ink);
 }
 .ns-code-header button:focus-visible {
-  outline-offset: 0;
+  outline-offset: -2px;
 }
 .ns-code-header svg {
   width: 19px;
@@ -108,13 +107,20 @@ pre code {
   stroke-width: 1.5;
 }
 
-/* A long line goes on below, a little further in than it starts. */
 .ln {
+  --x: 22px;
   display: block;
   position: relative;
   min-height: 23px;
-  padding: 0 22px 0 calc(22px + (var(--i, 0) + 4) * 1ch);
-  text-indent: calc((var(--i, 0) + 4) * -1ch);
+  padding: 0 22px 0 var(--x);
+}
+/* A wrapped line goes on below, a little further in than it starts. */
+.ns-code-block[data-wrapped] code {
+  width: auto;
+}
+:is([data-wrapped], .docs-type) .ln {
+  padding-left: calc(var(--x) + (var(--i, 0) + var(--hang, 4)) * 1ch);
+  text-indent: calc((var(--i, 0) + var(--hang, 4)) * -1ch);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -125,7 +131,7 @@ pre code {
   text-indent: 0;
 }
 .ln:is(.is-added, .is-removed, .is-same) {
-  padding-left: calc(44px + (var(--i, 0) + 4) * 1ch);
+  --x: 44px;
 }
 .ln > i {
   position: absolute;
@@ -163,21 +169,26 @@ pre code {
   flex: 1;
   min-width: 0;
   padding: 14px 0;
+  scrollbar-width: none;
+}
+.ns-code-block.is-command > pre code {
+  width: auto;
 }
 .is-command .ln {
-  min-height: 0;
   padding: 0 0 0 4ch;
+  text-indent: -4ch;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 .is-command .ns-code-header {
-  position: static;
-  box-shadow: none;
+  padding: 0;
 }
 .is-command .ns-code-header button {
   width: 36px;
   height: 36px;
 }
-.is-command .ns-code-header + pre .ln:first-child::before {
-  content: none;
+.ns-code-block.is-command .ns-code-header button {
+  margin: 0;
 }
 
 /* The choices are words, and a mark stands under the one that shows. */
@@ -236,6 +247,7 @@ html:not(.enhanced) .ns-tabbed__header {
   display: none;
 }
 .ns-code-label {
+  margin-block: 12px -6px;
   color: var(--ink);
   font: 500 15px/22px var(--sans);
 }
@@ -303,9 +315,10 @@ html:not(.enhanced) .ns-tabbed__panel + .ns-tabbed__panel {
   font-size: inherit;
 }
 .docs-type .ln {
+  --x: 0px;
+  --hang: 2;
   min-height: 21px;
-  padding: 0 0 0 calc((var(--i, 0) + 2) * 1ch);
-  text-indent: calc((var(--i, 0) + 2) * -1ch);
+  padding-right: 0;
 }
 .docs-type p {
   margin: 10px 0;
@@ -334,11 +347,12 @@ html:not(.enhanced) .ns-tabbed__panel + .ns-tabbed__panel {
     line-height: 22px;
   }
   .ln {
+    --x: 16px;
     min-height: 22px;
-    padding: 0 16px 0 calc(16px + (var(--i, 0) + 4) * 1ch);
+    padding-right: 16px;
   }
   .ln:is(.is-added, .is-removed, .is-same) {
-    padding-left: calc(34px + (var(--i, 0) + 4) * 1ch);
+    --x: 34px;
   }
   .ln > i {
     left: 16px;
@@ -348,10 +362,10 @@ html:not(.enhanced) .ns-tabbed__panel + .ns-tabbed__panel {
     border-radius: 24px;
     padding: 0 4px 0 20px;
   }
-  .is-command > pre {
+  .ns-code-block.is-command > pre {
     padding: 13px 0;
   }
-  .is-command .ns-code-header {
+  .ns-code-block.is-command .ns-code-header {
     margin-top: 2px;
   }
   .ns-tabbed__tablist {
@@ -368,14 +382,18 @@ html:not(.enhanced) .ns-tabbed__panel + .ns-tabbed__panel {
     width: 44px;
     height: 44px;
   }
-  .ns-code-header:not(:has(.ns-code-path)) {
-    top: 4px;
-  }
-  .ns-code-header:not(:has(.ns-code-path)) + pre .ln:first-child::before {
-    width: 50px;
+  .ns-code-header:not(:has(.ns-code-path)) button {
+    margin: 0 0 -16px;
   }
 }
 @media print {
+  .ns-code-block pre code {
+    width: auto;
+  }
+  .ln {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
   .ns-code-block {
     break-inside: avoid;
   }

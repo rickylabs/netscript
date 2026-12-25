@@ -20,7 +20,8 @@ import {
   type PresetSwatch,
   SCREENS,
 } from './catalog.ts';
-import { implementationProps, record, typeText } from './read-props.ts';
+import { implementationProps, interfaceText, record, typeText } from './read-props.ts';
+import { exampleModule, formatCode, typesModule } from './usage.ts';
 
 export const ROOT: string = fromFileUrl(new URL('../../../', import.meta.url));
 export const OUTPUT: string = join(ROOT, '.llm/tmp/fresh-ui-docs');
@@ -360,27 +361,26 @@ export async function generate(): Promise<ComponentCatalog> {
       ...entries.map((e) => e.prepared),
     ]),
   );
-  const components: ComponentPage[] = [];
+  const drafts: Omit<ComponentPage, 'usage' | 'types'>[] = [];
+  const signatures: string[][] = [];
   const imports: string[] = [];
   for (const entry of entries) {
     const { item, path, source, symbol, prepared } = entry;
     const node = docs.nodes[toFileUrl(prepared).href];
     const props = implementationProps(node);
-    const signatures: string[] = [];
+    const types: string[] = [];
     for (const raw of node.symbols) {
       if (!record(raw) || !Array.isArray(raw.declarations)) continue;
       if (typeof raw.name !== 'string') continue;
       for (const declaration of raw.declarations.filter(record)) {
         if (!record(declaration.def)) continue;
         if (/Props$/.test(raw.name) && Array.isArray(declaration.def.extends)) {
-          signatures.push(
-            `${raw.name} extends ${declaration.def.extends.map(typeText).join(', ')}`,
-          );
+          types.push(interfaceText(raw.name, declaration.def));
         } else if (
           declaration.declarationKind === 'export' && declaration.kind === 'typeAlias' &&
           !/Props$/.test(raw.name)
         ) {
-          signatures.push(`type ${raw.name} = ${typeText(declaration.def.tsType)}`);
+          types.push(`type ${raw.name} = ${typeText(declaration.def.tsType)};`);
         }
       }
     }
@@ -399,23 +399,42 @@ export async function generate(): Promise<ComponentCatalog> {
       '@app/islands/ui/',
     );
     const isDefault = source.includes(`export default function ${symbol}`);
-    components.push({
+    signatures.push(types);
+    drafts.push({
       name: item.name,
       symbol,
       source: path,
       description: item.description ??
         source.match(/@description\s+([^*]+)/)?.[1].replace(/\s+/g, ' ').trim() ?? symbol,
       importStatement: `import ${isDefault ? symbol : `{ ${symbol} }`} from '${importPath}';`,
-      example: componentExample(item.name, symbol, props).replaceAll('{{', '{ {').replaceAll(
-        '}}',
-        '} }',
-      ),
+      example: componentExample(item.name, symbol, props),
       props,
-      signatures,
       contract: componentContracts.components.find((contract) => contract.name === item.name),
       cssTokens: [...new Set([...css.matchAll(/var\((--ns-[\w-]+)/g)].map((m) => m[1]))].sort(),
     });
   }
+  const usedIn = (example: string) =>
+    drafts.map(({ symbol }) => new RegExp(`<${symbol}(?:[.\\s/>])`).test(example));
+  const formatted = await formatCode(Object.fromEntries(
+    drafts.flatMap(({ name, example }, index) => {
+      const used = usedIn(example);
+      return [
+        [
+          name + '.tsx',
+          exampleModule(
+            example,
+            drafts.flatMap((draft, i) => used[i] ? [draft.importStatement ?? ''] : []),
+          ),
+        ],
+        [name + '.types.ts', typesModule(signatures[index])],
+      ];
+    }),
+  ));
+  const components: ComponentPage[] = drafts.map((draft) => ({
+    ...draft,
+    usage: formatted[draft.name + '.tsx'],
+    types: formatted[draft.name + '.types.ts'],
+  }));
   // Only the chosen style contributes these files. The CLI appends each to its component.
   const styleCssSources: Record<string, string[]> = {};
   for (const item of items) {
@@ -462,39 +481,20 @@ export async function generate(): Promise<ComponentCatalog> {
   await Deno.writeTextFile(join(OUTPUT, 'presets.json'), JSON.stringify(presetCatalog(catalog)));
   const examplesDir = join(OUTPUT, 'examples');
   await Deno.mkdir(examplesDir, { recursive: true });
-  for (const page of components) {
+  for (const { name, example } of components) {
+    const used = usedIn(example);
+    const needed = imports.filter((_, i) => used[i]);
     // Only the site knows its base path, and the preview page is three folders below it.
-    const example = page.example.replaceAll('href="/', 'href="../../../');
-    const usedImports = components.flatMap((candidate, index) =>
-      new RegExp(`<${candidate.symbol}(?:[.\\s/>])`).test(page.example) ? [imports[index]] : []
-    );
-    if (example !== page.example) {
+    const shown = example.replaceAll('href="/', 'href="../../../');
+    if (shown !== example) {
       const module = new URL('./leave-frame.ts', import.meta.url).href;
-      usedImports.push(`import { leaveFrame } from ${JSON.stringify(module)};`, 'leaveFrame();');
+      needed.push(`import { leaveFrame } from ${JSON.stringify(module)};`, 'leaveFrame();');
     }
-    const needsNotifications = /\bdemo(?:Inbox|Prefs|Push|Source|Item)\b/.test(page.example);
-    const notifImports = needsNotifications
-      ? `import { useMemo } from 'preact/hooks';
-import { createInMemoryInboxDataSource, type InboxNotificationItem, useNotificationInbox, useNotificationPreferences, usePushSubscription } from '@netscript/fresh-ui/interactive';\n`
-      : '';
-    const notifSetup = needsNotifications
-      ? `    const demoItem = useMemo((): InboxNotificationItem => ({ id: 'notif-1', kind: 'review.requested', category: 'reviews', severity: 'warning', title: 'Review requested on PR #2896', body: 'Notifications RFC 0020 is ready for sign-off.', createdAt: '2026-12-14T08:00:00Z', readAt: null, seenAt: null, archivedAt: null, snoozedUntil: null, actions: [{ id: 'approve', label: 'Approve', style: 'primary', state: 'idle' }] }), []);
-    const demoSource = useMemo(() => createInMemoryInboxDataSource({ items: [demoItem], preferences: { schemaVersion: 1, version: 1, globalMuted: false, channels: { in_app: true, push: true }, categories: { reviews: { in_app: true, push: true }, billing: { in_app: true, push: false } }, updatedAt: '2026-12-14T08:00:00Z' } }), [demoItem]);
-    const demoInbox = useNotificationInbox({ dataSource: demoSource, initialPage: { items: [demoItem] } });
-    const demoPrefs = useNotificationPreferences({ dataSource: demoSource, mode: 'standalone' });
-    const demoPush = usePushSubscription({ controller: { state: 'subscribed', devices: [{ bindingId: 'b-1', deviceId: 'dev-1', deviceLabel: 'Chrome on Linux', platform: 'web', isCurrentDevice: true, status: 'active', lastActiveAt: '2026-12-14T08:00:00Z' }], subscribe: () => Promise.resolve('subscribed' as const), revokeBinding: () => Promise.resolve(), disconnectThisBrowser: () => Promise.resolve(), sendTest: () => Promise.resolve({ ok: true, message: 'Test sent' }), refreshDevices: () => Promise.resolve([]) } });
-`
-      : '';
     await Deno.writeTextFile(
-      join(examplesDir, page.name + '.tsx'),
-      `${usedImports.join('\n')}
-import { useState } from 'preact/hooks';
-${notifImports}import type { ComponentChildren } from 'preact';
-export const examples: Record<string, () => ComponentChildren> = {
-  ${JSON.stringify(page.name)}: () => { const [value, setValue] = useState('standard');
-    const [open, setOpen] = useState(false); const [notice, report] = useState('');
-${notifSetup}    return <><div class="demo-example">${example}</div><p role="status">{notice}</p></>; }
-};`,
+      join(examplesDir, name + '.tsx'),
+      // The preview always loads the hooks. An example without them would split them from Preact.
+      "import 'preact/hooks';\n" + exampleModule(shown, needed) +
+        `export const examples = { ${JSON.stringify(name)}: Example };\n`,
     );
   }
   // Component references load their own example; the builder loads only Acme screens, so

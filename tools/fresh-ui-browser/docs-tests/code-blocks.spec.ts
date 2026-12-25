@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { preview, setPreviewSize, TABS_ARTICLE } from './documentation-checks.ts';
+import { contrast, preview, setPreviewSize, TABS_ARTICLE } from './documentation-checks.ts';
 test.use({ baseURL: preview, hasTouch: true });
 test.beforeEach(setPreviewSize);
 test('syntax, type signatures and clipboard feedback use the active example', async ({ page, context }) => {
@@ -84,4 +84,127 @@ test('syntax, type signatures and clipboard feedback use the active example', as
     });
     expect(minRatio, path).toBeGreaterThanOrEqual(4.5);
   }
+});
+
+const BLOCKS = '.ns-code-block:not(.is-command)';
+
+test('a code block scrolls until its button wraps the long lines', async ({ page }) => {
+  await page.goto('quickstart/');
+  const block = page.locator('#how-the-database-contract-is-derived ~ ' + BLOCKS).first();
+  const pre = block.locator('pre');
+  const wrap = block.getByRole('button', { name: 'Wrap long lines' });
+  const line = block.locator('.ln').first();
+  const state = () =>
+    pre.evaluate((pre) => {
+      const lines = [...pre.querySelectorAll('.ln')];
+      return {
+        white: [...new Set(lines.map((line) => getComputedStyle(line).whiteSpace))],
+        overflow: getComputedStyle(pre).overflowX,
+        scrolls: pre.scrollWidth > pre.clientWidth,
+      };
+    });
+  const pageOverflow = () =>
+    page.evaluate(() =>
+      document.documentElement.scrollWidth - document.documentElement.clientWidth
+    );
+  const { height } = page.viewportSize()!;
+
+  for (const width of [320, 390, 1440]) {
+    await page.setViewportSize({ width, height });
+    await expect(wrap).toHaveAttribute('aria-pressed', 'false');
+    expect(await state()).toEqual({ white: ['pre'], overflow: 'auto', scrolls: true });
+    expect(await pageOverflow(), `scrolled at ${width}`).toBe(0);
+    // The buttons stand above the first line, also in a block without a name.
+    const top = (await line.boundingBox())!.y;
+    for (const button of await block.locator('.ns-code-header button').all()) {
+      const icon = (await button.locator('svg:visible').boundingBox())!;
+      expect(icon.y + icon.height).toBeLessThanOrEqual(top);
+    }
+
+    await wrap.click();
+    await expect(wrap).toHaveAttribute('aria-pressed', 'true');
+    await expect(block).toHaveAttribute('data-wrapped', 'true');
+    expect(await state()).toEqual({ white: ['pre-wrap'], overflow: 'auto', scrolls: false });
+    // A line that goes on stands four characters to the right of its start.
+    expect(await line.evaluate((line) => parseFloat(getComputedStyle(line).textIndent)))
+      .toBeLessThan(0);
+    expect(await pageOverflow(), `wrapped at ${width}`).toBe(0);
+
+    await wrap.click();
+    await expect(wrap).toHaveAttribute('aria-pressed', 'false');
+    await expect(block).not.toHaveAttribute('data-wrapped');
+    expect((await state()).white).toEqual(['pre']);
+  }
+  await wrap.focus();
+  await page.keyboard.press('Enter');
+  await expect(wrap).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('every block has a wrap button beside its copy button, and commands wrap without one', async ({ page }) => {
+  await page.goto('quickstart/');
+  const blocks = page.locator('article ' + BLOCKS);
+  const count = await blocks.count();
+  expect(count).toBeGreaterThan(3);
+  const both = '.ns-code-header > [data-code-wrap] + [data-code-copy]';
+  await expect(blocks.filter({ has: page.locator(both) })).toHaveCount(count);
+  const commands = page.locator('article .ns-code-block.is-command');
+  expect(await commands.count()).toBeGreaterThan(0);
+  await expect(commands.locator('[data-code-wrap]')).toHaveCount(0);
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    const cutoffs = await commands.locator('pre').evaluateAll((pres) =>
+      pres.filter((pre) => pre.scrollWidth > pre.clientWidth + 1).length
+    );
+    expect(cutoffs, `cut off commands at ${width}`).toBe(0);
+  }
+});
+
+test('the usage of a component is formatted and declares only what it reads', async ({ page }) => {
+  await page.goto('design-system/components/search/');
+  const usage = page.locator('#usage-and-examples ~ ' + BLOCKS).first();
+  const code = (await usage.locator('pre code').textContent())!;
+  expect(code).toContain('export function Example() {');
+  expect(code.split('\n').length).toBeGreaterThan(10);
+  expect(code).toMatch(/^\s+<Search$/m);
+  expect(code).not.toContain('<><div><Search');
+  expect(code).not.toContain(`useState('standard')`);
+  expect(code).not.toContain('useState(false)');
+});
+
+test('code in a sentence has a ground of its own, and paragraphs avoid a last word alone', async ({ page }) => {
+  await page.goto('quickstart/');
+  const paragraph = page.locator('.ns-prose p:has(> code)').first();
+  await expect(paragraph).toHaveCSS('text-wrap', 'pretty');
+  await expect(page.locator('.ns-prose h2').first()).toHaveCSS('text-wrap', 'balance');
+  const paint = (selector: string) =>
+    page.locator(selector).first().evaluate((code) => {
+      const style = getComputedStyle(code);
+      return {
+        ink: style.color,
+        ground: style.backgroundColor,
+        side: parseFloat(style.paddingLeft) + parseFloat(style.paddingRight),
+      };
+    });
+  const chips = [await paint('.ns-prose p > code')];
+  await page.goto('tutorials/');
+  chips.push(await paint('.ns-card__body code'));
+  for (const chip of chips) {
+    expect(chip.ground).not.toBe('rgba(0, 0, 0, 0)');
+    expect(chip.side).toBeGreaterThan(0);
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('quickstart/');
+  const overruns = await page.locator('.ns-prose p > code').evaluateAll((codes) =>
+    codes.filter((code) => {
+      const parent = code.parentElement?.getBoundingClientRect();
+      return parent ? code.getBoundingClientRect().right > parent.right + 1 : false;
+    }).length
+  );
+  expect(overruns).toBe(0);
+  for (const ratio of await contrast(page, chips.map(({ ink, ground }) => [ink, ground]))) {
+    expect(ratio).toBeGreaterThanOrEqual(4.5);
+  }
+  // A link has its line, so its code needs no ground.
+  await page.goto('web-layer/builders/');
+  expect((await paint('.ns-prose p a code')).ground).toBe('rgba(0, 0, 0, 0)');
 });

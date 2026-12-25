@@ -101,21 +101,8 @@ function pattern(apg: string): string {
     : `For assistive technology it is this: ${e(apg)}.`;
 }
 
-/** The complete example shown beside the live component. */
-export function componentUsage(page: ComponentPage, catalog: ComponentCatalog): string {
-  const context =
-    `const [value, setValue] = useState('standard');\nconst [open, setOpen] = useState(false);\nconst [notice, report] = useState('');\n`;
-  const imports = catalog.components.filter((candidate) =>
-    new RegExp(`<${candidate.symbol}(?:[.\\s/>])`).test(page.example)
-  ).map((p) => p.importStatement).filter(Boolean).join('\n');
-  return `import { useState } from 'preact/hooks';\n${imports}\n\nexport function Example() {\n${
-    context.split('\n').filter(Boolean).map((line) => `  ${line}`).join('\n')
-  }\n  return (<><div>${page.example}</div><p role="status">{notice}</p></>);\n}`;
-}
-
-function componentContent(page: ComponentPage, catalog: ComponentCatalog): string {
+function componentContent(page: ComponentPage): string {
   const contract = page.contract;
-  const usage = componentUsage(page, catalog);
   const guide = COMPONENT_GUIDES[page.name];
   const keyboard = contract?.keyboard.map(({ key, action }) => [key, action] as const) ??
     guide?.keyboard ?? [];
@@ -134,10 +121,10 @@ function componentContent(page: ComponentPage, catalog: ComponentCatalog): strin
     heading('Install') + fence(`netscript ui:add ${page.name}`, 'bash') +
     heading('Usage and examples') +
     '<p>The preview runs this code. The imports point to the copies in your app.</p>' +
-    fence(usage, 'tsx') +
+    fence(page.usage, 'tsx') +
     (guide?.sections ?? '') +
     heading('Props') + propTables(page) +
-    (page.signatures.length ? fence(page.signatures.join('\n'), 'typescript') : '') +
+    (page.types ? fence(page.types, 'typescript') : '') +
     heading('Keyboard') +
     (keyboard.length
       ? table(['Key', 'Action'], keyboard.map(([key, action]) => [keys(key), e(action)]))
@@ -187,7 +174,7 @@ export function referencePages(catalog: ComponentCatalog): ReferencePage[] {
       layout: 'layouts/base.vto',
       order: 0,
       edit_source: '/design-system/components.page.ts',
-      content: componentContent(page, catalog),
+      content: componentContent(page),
     });
   }
   return pages;

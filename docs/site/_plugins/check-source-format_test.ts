@@ -74,6 +74,45 @@ Deno.test('rejects literal Vento placeholders in any rendered page', async () =>
   });
 });
 
+Deno.test('reads an object in a JSX attribute as code and not as a placeholder', async () => {
+  await withSite({
+    'design-system/components/table/index.html': "<code>labels={{ select: 'Select' }}</code>" +
+      '<code><span class="hljs-attr">counts</span>=<span class="hljs-string">{{</span> all: 3 }}</code>',
+  }, async (root) => {
+    assertEquals(await assertNoLiteralVentoPlaceholders(root), {
+      filesScanned: 1,
+      allowancesUsed: 0,
+    });
+  });
+});
+
+Deno.test('rejects ={{ placeholders outside code or without a JSX object body', async () => {
+  for (
+    const [path, html, expected] of [
+      ['bad-attr/index.html', '<a href={{ bad }}>link</a>', 'bad-attr/index.html: {{ bad }}'],
+      [
+        'bad-prose/index.html',
+        '<p>foo={{ unexpanded }}</p>',
+        'bad-prose/index.html: {{ unexpanded }}',
+      ],
+      [
+        'bad-env/index.html',
+        '<code>KEY={{ version }}</code>',
+        'bad-env/index.html: {{ version }}',
+      ],
+      [
+        'bad-adjacent/index.html',
+        'foo=<code>{{ a: 1 }}</code>',
+        'bad-adjacent/index.html: {{ a: 1 }}',
+      ],
+    ] as const
+  ) {
+    await withSite({ [path]: html }, async (root) => {
+      await assertRejects(() => assertNoLiteralVentoPlaceholders(root), expected);
+    });
+  }
+});
+
 Deno.test('allows only the bounded CLI string-template documentation tokens', async () => {
   await withSite({
     'reference/cli/index.html':
