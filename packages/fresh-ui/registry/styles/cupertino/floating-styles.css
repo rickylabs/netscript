@@ -1,5 +1,5 @@
 /* The surface of everything that floats. */
-:where([data-scope='popover'], [data-scope='menubar'], [data-scope='hover-card'], [data-scope='link-preview'], [data-scope='context-menu']):where([data-part='content']) {
+:where([data-scope='popover'], [data-scope='menubar'], [data-scope='menu-items'], [data-scope='hover-card'], [data-scope='link-preview'], [data-scope='context-menu']):where([data-part='content']) {
   border: 1px solid var(--ns-material-stroke);
   background: var(--ns-material-fill-strong);
   backdrop-filter: blur(18px) saturate(140%);

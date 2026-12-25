@@ -29,7 +29,7 @@
 }
 
 /* One surface per theme for everything that floats: ground, line, radius, shadow and distance. */
-:where([data-scope='popover'], [data-scope='menubar'], [data-scope='hover-card'], [data-scope='link-preview'], [data-scope='context-menu']):where([data-part='content']) {
+:where([data-scope='popover'], [data-scope='menubar'], [data-scope='menu-items'], [data-scope='hover-card'], [data-scope='link-preview'], [data-scope='context-menu']):where([data-part='content']) {
   --ns-floating-gap: 8px;
   --ns-floating-pad: min(var(--ns-card-padding), 1.25rem);
   --ns-floating-title: var(--ns-weight-strong) var(--ns-text-strong) / 1.4 var(--ns-font-sans);
@@ -343,8 +343,14 @@
     border-radius: var(--ns-radius-control);
   }
 
-  & :where([data-scope='popover'][data-part='item']):is(:enabled:hover, [data-highlighted]) {
+  & :where([data-scope='popover'][data-part='item'])[data-highlighted] {
     background: var(--ns-selected);
+  }
+
+  @media (hover: hover) {
+    & :where([data-scope='popover'][data-part='item']):enabled:hover {
+      background: var(--ns-selected);
+    }
   }
 
   & :where([data-scope='popover'][data-part='item']):focus-visible {

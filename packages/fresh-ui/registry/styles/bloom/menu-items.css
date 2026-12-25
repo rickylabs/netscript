@@ -6,6 +6,8 @@
   --ns-menu-text: 15px;
   --ns-menu-lit: var(--ns-bloom-lavender, var(--ns-selected));
   --ns-menu-lit-fg: var(--ns-bloom-fg, var(--ns-fg));
+  --ns-menu-deep: 0.22;
+  --ns-menu-lift: 0.075;
   background: var(--ns-bloom-surface, var(--ns-card));
 
   & > hr {

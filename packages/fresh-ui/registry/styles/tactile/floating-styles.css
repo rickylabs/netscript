@@ -1,5 +1,5 @@
 /* The surface of everything that floats: a raised key. */
-:where([data-scope='popover'], [data-scope='menubar'], [data-scope='hover-card'], [data-scope='link-preview'], [data-scope='context-menu']):where([data-part='content']) {
+:where([data-scope='popover'], [data-scope='menubar'], [data-scope='menu-items'], [data-scope='hover-card'], [data-scope='link-preview'], [data-scope='context-menu']):where([data-part='content']) {
   --ns-floating-gap: 14px;
   --ns-floating-quiet: color-mix(in oklab, var(--ns-muted-fg) 85%, var(--ns-fg));
   border: 1px solid var(--ns-tactile-edge-border);

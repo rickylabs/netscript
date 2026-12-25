@@ -1,5 +1,5 @@
 /* The surface of everything that floats. */
-:where([data-scope='popover'], [data-scope='menubar'], [data-scope='hover-card'], [data-scope='link-preview'], [data-scope='context-menu']):where([data-part='content']) {
+:where([data-scope='popover'], [data-scope='menubar'], [data-scope='menu-items'], [data-scope='hover-card'], [data-scope='link-preview'], [data-scope='context-menu']):where([data-part='content']) {
   --ns-floating-title: 400 24px / 28px var(--ns-font-heading);
   --ns-floating-tracking: -0.02em;
   --ns-floating-ring: 5px;
