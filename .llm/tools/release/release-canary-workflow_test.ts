@@ -14,7 +14,7 @@ interface ConcurrencyBlock {
   scope: string;
   group: string;
   classification: string;
-  cancelInProgress: boolean;
+  cancelInProgress: boolean | string;
   queue?: string;
 }
 
@@ -72,10 +72,8 @@ function parseWorkflowYaml(source: string, label: string): ParsedYamlDocument {
 }
 
 function classifyConcurrencyGroup(group: string): string {
-  if (group === "pages-${{ github.event_name == 'pull_request' && github.ref || 'deploy' }}") {
-    return 'ref-templated / repo-wide literal';
-  }
   if (
+    group === 'pages-deploy' ||
     group === 'generated-carriers-main' ||
     group === 'e2e-scaffold-runtime-global-v2' ||
     group === 'e2e-scaffold-runtime-sqlite-global-v2'
@@ -114,8 +112,9 @@ function readConcurrencyBlocks(
       const queue = document.scalars.get(`${path}.queue`);
       assert(typeof group === 'string', `${workflow}:${path} must declare a scalar group`);
       assert(
-        typeof cancelInProgress === 'boolean',
-        `${workflow}:${path} must declare boolean cancel-in-progress`,
+        typeof cancelInProgress === 'boolean' ||
+          (typeof cancelInProgress === 'string' && cancelInProgress.startsWith('${{')),
+        `${workflow}:${path} must declare boolean or expression cancel-in-progress`,
       );
       assert(
         queue === undefined || typeof queue === 'string',
@@ -350,11 +349,19 @@ Deno.test('all workflow concurrency mappings are classified and repo-wide litera
     },
     {
       workflow: 'pages.yml',
-      scope: 'workflow',
-      group: "pages-${{ github.event_name == 'pull_request' && github.ref || 'deploy' }}",
-      classification: 'ref-templated / repo-wide literal',
+      scope: 'jobs.deploy',
+      group: 'pages-deploy',
+      classification: 'repo-wide literal',
       cancelInProgress: false,
       queue: 'max',
+    },
+    {
+      workflow: 'pages.yml',
+      scope: 'workflow',
+      group:
+        "pages-${{ github.ref == 'refs/heads/main' && format('main-{0}', github.run_id) || github.ref }}",
+      classification: 'ref-templated',
+      cancelInProgress: "${{ github.event_name == 'pull_request' }}",
     },
     {
       workflow: 'pr-metadata-gates.yml',

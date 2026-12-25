@@ -214,6 +214,7 @@ Deno.test('SAFETY: an unrecognised path forces EVERY output true', () => {
       docs: true,
       surface: true,
       pages: true,
+      pagesUi: true,
       freshUi: true,
       freshBrowser: true,
     }, `expected full escalation for: ${p}`);
@@ -560,12 +561,15 @@ Deno.test('the documentation app and its pages start the docs build and nothing 
   ) {
     assertEquals(
       Object.entries(classifyPath(path)).filter(([, on]) => on).map(([name]) => name),
-      ['pages'],
+      ['pages', 'pagesUi'],
       path,
     );
   }
   const page = classifyPath('docs/content/guides/change-the-theme.md');
-  assertEquals([page.pages, page.docs, page.scaffold, page.deno], [true, true, false, false]);
+  assertEquals(
+    [page.pages, page.pagesUi, page.docs, page.scaffold, page.deno],
+    [true, false, true, false, false],
+  );
   assertEquals(classifyPath('apps/other/main.ts').scaffold, true);
 });
 
@@ -607,17 +611,48 @@ Deno.test('all docs browser inputs still select the Pages browser gate', () => {
       'tools/fresh-ui-browser/package.json',
       'tools/fresh-ui-browser/package-lock.json',
       'tools/docs-site/style-policy.ts',
-      'docs/site/index.md',
+      'docs/site/assets/utility.css',
+      'docs/site/_includes/layouts/base.vto',
+      'apps/docs/landing/sections.tsx',
+      'packages/fresh/src/server/app.ts',
+      'packages/fresh-runtime/src/client.ts',
+      'packages/fresh-ui/src/components/button.tsx',
+      'packages/cli/src/kernel/domain/ui/ui-preset.ts',
     ]
   ) {
     for (const eventName of ['pull_request', 'push']) {
-      assertEquals(
-        decide({ eventName, classifyPush: true, files: [path], labels: [] }).needsPages,
-        true,
-        `${eventName}: ${path}`,
-      );
+      const decision = decide({ eventName, classifyPush: true, files: [path], labels: [] });
+      assertEquals(decision.needsPages, true, `${eventName}: ${path} needsPages`);
+      assertEquals(decision.needsPagesUi, true, `${eventName}: ${path} needsPagesUi`);
     }
   }
+});
+
+Deno.test('pure Markdown and non-UI package edits rebuild Pages without heavy UI browser suites', () => {
+  for (
+    const path of [
+      'docs/site/index.md',
+      'docs/site/orchestration-runtime/how-to/deploy-deno-deploy.md',
+      'docs/content/overview.md',
+      'packages/cli/src/kernel/adapters/deno-deploy/deno-deploy-cli.ts',
+      'packages/cli/README.md',
+      'plugins/sagas/README.md',
+    ]
+  ) {
+    for (const eventName of ['pull_request', 'push']) {
+      const decision = decide({ eventName, classifyPush: true, files: [path], labels: [] });
+      assertEquals(decision.needsPages, true, `${eventName}: ${path} needsPages`);
+      assertEquals(decision.needsPagesUi, false, `${eventName}: ${path} needsPagesUi`);
+    }
+  }
+
+  const optedIn = decide({
+    eventName: 'pull_request',
+    files: ['docs/site/index.md'],
+    labels: ['ci:docs-browser'],
+  });
+  assertEquals(optedIn.needsPages, true);
+  assertEquals(optedIn.needsPagesUi, true);
 });
 
 Deno.test('Pages browser consumes classification and reproduces every output byte before tests', async () => {
@@ -626,7 +661,7 @@ Deno.test('Pages browser consumes classification and reproduces every output byt
   assertEquals(browser.includes('needs: classify'), true);
   assertEquals(
     browser.includes(
-      "needs.classify.result != 'success' || needs.classify.outputs.needs_pages != 'false'",
+      "needs.classify.result != 'success' || needs.classify.outputs.needs_pages_ui != 'false'",
     ),
     true,
   );
@@ -637,9 +672,14 @@ Deno.test('Pages browser consumes classification and reproduces every output byt
   assertEquals(classifier.includes('CLASSIFY_PUSH_DIFF:'), true);
   assertEquals(classifier.includes('github.event.before'), true);
   assertEquals(classifier.includes("github.event_name == 'push'"), true);
+  assertEquals(
+    classifier.includes('needs_pages_ui: ${{ steps.decide.outputs.needs_pages_ui }}'),
+    true,
+  );
   const deploy = workflowJob(pages, 'deploy') ?? '';
   assertEquals(deploy.includes("needs.utility-browser.result == 'success'"), true);
   assertEquals(deploy.includes("needs.classify.outputs.needs_pages != 'false'"), true);
+  assertEquals(deploy.includes('tools/docs-site/assemble-channels.ts'), true);
 });
 
 Deno.test('Fresh browser selector is limited to Fresh, fresh-ui, its themes and their owners', () => {
