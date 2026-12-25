@@ -123,7 +123,7 @@ function Kinds(): JSX.Element {
   return (
     <>
       <PartHead title='Sagas, schedules, webhooks and tasks'>
-        You write one definition. We ship the processes that store it, run it and retry it.
+        Each is one definition. NetScript ships the processes that store and run it.
       </PartHead>
       <div class='kinds'>
         <Tabs label='Kind of background work' panel={panel} choices={WORK_KINDS} />
