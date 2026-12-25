@@ -94,7 +94,7 @@ Deno.test('consumer layout documents the vocabulary, collapse table and migratio
       'tests/',
       '## Collapse decision table',
       '## Migrate an existing service',
-      '#2113',
+      'netscript service add-handler',
     ]
   ) {
     assert(page.includes(term), `Missing service layout guidance: ${term}`);

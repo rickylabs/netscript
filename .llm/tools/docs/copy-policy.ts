@@ -299,7 +299,7 @@ export const COPY_RULES: readonly CopyRule[] = [
     ref: 'R-COPY-PRODUCTION',
     // Only a statement about the product. "If the snapshot is not yet available" is a condition.
     pattern: new RegExp(
-      '(?<!\\b(?:if|when|while|unless|until) (?:[^.,;!?]{1,40} )?)(?<![\\w-])(?:' +
+      `(?<!\\b(?:if|when|while|unless|until)${GAP}(?:[^.,;!?]{1,40}${GAP})?)(?<![\\w-])(?:` +
         [
           "(?:(?:has|have|is|are) not|(?:has|have|is|are)n(?:'|’)t) yet (?:been )?(?:verified|supported|available|implemented|shipped)",
           'coming soon',

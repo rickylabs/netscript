@@ -1065,6 +1065,7 @@ packages/mcp/src/ports/service-endpoint-directory-port.ts	mcp:client	S3/S11/S13	
 packages/mcp/src/publish-assets.generated.ts	mcp:client	S3/S11/S13	Aspire CLI/dashboard client; fixtures decide adapter changes (S3); endpoint precedence docs (S11); 18888 decision (S13); publish-assets regenerated
 packages/mcp/tests/aspire-ps-dashboard-reader_test.ts	mcp:fixtures	S3	17.0.0 describe/telemetry/ps fixtures and generic banner tolerance tests
 packages/mcp/tests/db-command-policy_test.ts	mcp:fixtures	S3	17.0.0 describe/telemetry/ps fixtures and generic banner tolerance tests
+packages/mcp/tests/doc-retrieval_test.ts	mcp:fixtures	S3	17.0.0 describe/telemetry/ps fixtures and generic banner tolerance tests
 packages/mcp/tests/doctor-families_test.ts	mcp:fixtures	S3	17.0.0 describe/telemetry/ps fixtures and generic banner tolerance tests
 packages/mcp/tests/drift-evidence_test.ts	mcp:fixtures	S3	17.0.0 describe/telemetry/ps fixtures and generic banner tolerance tests
 packages/mcp/tests/fixtures/README.md	compat-fixture	S3	Aspire 17.0.0 fixture and generic leading-banner parser test; parity phase 2 asserts 17.0.0 coverage and zero stale literals

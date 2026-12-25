@@ -396,7 +396,7 @@ The frontend is copy-source: the CLI copies components into your repository unde
   rows: [
     { name: "Discover targets", type: "netscript deploy list [--json]", desc: "List every registered deploy target with its label and advertised operations. <code>--json</code> emits machine-readable descriptors." },
     { name: "Deno Deploy: preflight", type: "netscript deploy deno-deploy plan", desc: "Run the unstable-API guard (scans for <code>Deno.openKv</code>, <code>Deno.cron</code>, <code>BroadcastChannel</code>, <code>Temporal</code>) without pushing. The same guard <strong>blocks</strong> <code>up --prod</code> on a violation; a preview push warns but proceeds." },
-    { name: "Deno Deploy: lifecycle", type: "netscript deploy deno-deploy <up|down|status|logs>", desc: "Push, delete, and inspect the deployment. A thin router over the native <code>deno deploy</code> CLI: it must be on your PATH and handles authentication." },
+    { name: "Deno Deploy: push and logs", type: "netscript deploy deno-deploy <up|logs>", desc: "Push a preview or production deployment and stream logs. A thin router over the native <code>deno deploy</code> CLI: it must be on your PATH and handles authentication." },
     { name: "OS service: build", type: "netscript deploy build", desc: "Compile services and generate the deployment artifacts from a deployment manifest via Servy." },
     { name: "Install OS services", type: "netscript deploy install", desc: "Register OS services from the manifest." },
     { name: "Start OS services", type: "netscript deploy start [service]", desc: "Start all registered Windows services or one named service." },

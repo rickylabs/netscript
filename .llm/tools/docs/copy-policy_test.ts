@@ -282,6 +282,7 @@ const CASES: Record<string, { hits: string[]; misses: string[] }> = {
       'Create the directory when the file is not yet present.',
       'If the snapshot is not yet available, the loader waits.',
       'When the sender email is unverified, reject sign-in.',
+      'When the sender email\nis unverified, reject sign-in.',
       'The job has not yet started.',
       'Links are unverified.',
       'The request fails if the token is not verified.',

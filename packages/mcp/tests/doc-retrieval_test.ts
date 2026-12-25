@@ -246,15 +246,32 @@ Deno.test('section extracts explicitly retain the whole-document navigation outl
 
 Deno.test('explicit heading anchors {#id} preserve stable section slugs and clean titles', async () => {
   const source = '# Route\n\n## Route authoring forms {#three-authoring-forms}\n\n' +
-    'Details here.\n\n'.repeat(1000) + '## Other\n\nOther text.';
-  const result = await retrieve(server(source), { section: 'three-authoring-forms' });
-  assertEquals(result.mode, 'extract');
-  assertEquals(result.section, 'Route authoring forms');
+    'Details here.\n\n'.repeat(1000) +
+    '## Threshold {#child_crash_loop_threshold}\n\nCrash loop text.\n\n' +
+    '## Escape hatch {#the---no-aspire-escape-hatch}\n\nNo-Aspire text.\n\n' +
+    '## Other\n\nOther text.';
+  const s = server(source);
+  const bySlug = await retrieve(s, { section: 'three-authoring-forms' });
+  assertEquals(bySlug.mode, 'extract');
+  assertEquals(bySlug.section, 'Route authoring forms');
   assert(
-    result.outline?.some((entry) =>
+    bySlug.outline?.some((entry) =>
       entry.heading === 'Route authoring forms' && entry.slug === 'three-authoring-forms'
     ),
   );
-  assert(result.content.includes('Details here.'));
-  assert(!result.content.includes('Other text.'));
+  assert(bySlug.content.includes('Details here.'));
+  assert(!bySlug.content.includes('Other text.'));
+
+  const byTitle = await retrieve(s, { section: 'Route authoring forms' });
+  assertEquals(byTitle.mode, 'extract');
+  assertEquals(byTitle.section, 'Route authoring forms');
+  assert(byTitle.content.includes('Details here.'));
+
+  const underscore = await retrieve(s, { section: 'child_crash_loop_threshold' });
+  assertEquals(underscore.section, 'Threshold');
+  assert(underscore.content.includes('Crash loop text.'));
+
+  const tripleDash = await retrieve(s, { section: 'the---no-aspire-escape-hatch' });
+  assertEquals(tripleDash.section, 'Escape hatch');
+  assert(tripleDash.content.includes('No-Aspire text.'));
 });
