@@ -338,7 +338,8 @@ Deno.test('combined render records every strict canonical page/view predecessor'
 });
 
 Deno.test('full render type-checks as a consumer without starting a server', async () => {
-  const fixtureParent = join(repo, 'packages', 'cli');
+  const fixtureParent = join(repo, '.llm', 'tmp');
+  await Deno.mkdir(fixtureParent, { recursive: true });
   const fixtureRoot = await Deno.makeTempDir({ dir: fixtureParent, prefix: '.resource-slice-' });
   try {
     const candidates = await render(['form', 'partial', 'stream']);

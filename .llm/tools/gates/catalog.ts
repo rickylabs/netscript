@@ -76,6 +76,7 @@ export const GATE_CATALOG = {
     '--allow-read',
     '--allow-write',
     '--allow-run',
+    '--allow-env=CI_SHARD_WORKERS',
     '.github/scripts/run-ci-test-shard.ts',
   ],
   'quality-scan': ['deno', 'task', 'quality:scan'],

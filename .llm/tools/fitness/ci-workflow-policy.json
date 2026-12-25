@@ -581,6 +581,44 @@
         ]
       }
     },
+    "refresh-test-shards.yml": {
+      "class": "scheduled-or-dispatch",
+      "concurrency": {
+        "workflow": {
+          "group": "refresh-test-shards-main",
+          "classification": "repo-wide literal",
+          "cancelInProgress": false,
+          "queue": "max"
+        }
+      },
+      "forbidEvents": ["pull_request", "pull_request_target"],
+      "requireScheduleCron": true,
+      "forbidContinueOnErrorJobs": ["measure-bucket", "merge-shards"],
+      "requiredJobNeeds": {
+        "merge-shards": ["measure-bucket"]
+      },
+      "requiredJobSteps": {
+        "measure-bucket": [
+          {
+            "label": "Measure balanced bucket via tested refresh script",
+            "runIncludes": [".github/scripts/refresh-test-shards.ts measure"]
+          }
+        ],
+        "merge-shards": [
+          {
+            "label": "Rebuild ci-test-shards.json strictly from fresh timings",
+            "runIncludes": [".github/scripts/refresh-test-shards.ts merge"]
+          },
+          {
+            "label": "Upload refreshed ci-test-shards.json fail-closed",
+            "usesPrefix": "actions/upload-artifact@",
+            "withEquals": {
+              "if-no-files-found": "error"
+            }
+          }
+        ]
+      }
+    },
     "release-canary.yml": {
       "class": "release",
       "concurrency": {
