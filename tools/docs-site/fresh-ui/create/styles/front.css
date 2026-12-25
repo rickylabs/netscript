@@ -3,7 +3,7 @@
 .front {
   position: relative;
   z-index: 2;
-  grid-area: 2 / 1 / 3 / 5;
+  grid-area: 4 / 1 / 5 / 5;
   background: var(--front);
   color: var(--on);
   clip-path: polygon(
@@ -317,7 +317,7 @@ html[data-app] .drop--any {
 
 /* How many settings of a group have another value than the theme. */
 .count {
-  margin-left: 3px;
+  margin-left: 1px;
   color: var(--on);
   font: 500 12px/1 var(--sans);
   vertical-align: 7px;
@@ -476,7 +476,7 @@ html[data-app] .drop--any {
 @media (width < 980px) {
   .front {
     z-index: 3;
-    grid-area: 2 / 1;
+    grid-area: 4 / 1;
     padding-bottom: env(safe-area-inset-bottom);
     clip-path: none;
   }
@@ -549,5 +549,12 @@ html[data-app] .drop--any {
 @media (width < 380px) {
   .tools[data-redo] .icon--shuffle {
     display: none;
+  }
+  .front__words {
+    padding: 0 8px 8px;
+  }
+  .front__words button {
+    padding: 0 2px;
+    font-size: 13.5px;
   }
 }

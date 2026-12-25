@@ -63,7 +63,7 @@
   display: flex;
   flex: none;
   justify-content: space-between;
-  padding: 0 22px 8px 28px;
+  padding: 0 12px 8px 28px;
 }
 
 .list__groups button {
@@ -566,6 +566,13 @@ label:has(:checked) > .word {
   text-decoration: underline;
   text-decoration-thickness: 2px;
   text-underline-offset: 4px;
+}
+
+/* All five words keep their distance with a number beside each. */
+@media (980px <= width < 1320px) {
+  .list__groups button {
+    font-size: 15px;
+  }
 }
 
 @media (hover: hover) {

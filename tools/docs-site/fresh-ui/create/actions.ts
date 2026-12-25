@@ -130,6 +130,11 @@ let opener: Element | null = null;
 /** Load a part of the page when a visitor comes near its control, so it is there with the press. */
 export const prepare = (part: Lazy<unknown>) => (): void => void part.get().catch(() => {});
 
+/** The app and the list stand at the top of the page. */
+function toApp(): void {
+  if (scrollY > 0) scrollTo({ top: 0, behavior: travel() });
+}
+
 export async function openList(
   { group = state.group, row, focus }: {
     group?: GroupName;
@@ -140,8 +145,7 @@ export async function openList(
 ): Promise<void> {
   if (!state.side) {
     opener = document.activeElement;
-    // The list stands beside the app, at the top of the page.
-    if (scrollY > 0) scrollTo({ top: 0, behavior: travel() });
+    toApp();
   }
   show({ side: true, group, row, find: '' });
   if (!list.now) {
@@ -182,6 +186,7 @@ export function editInApp(setting: string): void {
   before = document.activeElement as HTMLElement;
   const keys = !!before?.matches(':focus-visible');
   if (onPhone()) show({ side: false });
+  toApp();
   focusApp();
   void tellEditor({ do: 'edit', setting, keys });
 }

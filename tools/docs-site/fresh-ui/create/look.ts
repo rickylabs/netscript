@@ -60,9 +60,17 @@ export async function refresh(entrance?: Entrance): Promise<void> {
   if (state.settled.look !== history.look || state.settled.unknown) {
     const settled = await settle(history.look).catch(() => undefined);
     if (id !== turn) return;
-    if (!settled) return goBack(history);
-    written = history;
-    show({ settled, notice: noticeOf(settled) ?? state.notice });
+    if (settled) {
+      written = history;
+      show({ settled, notice: noticeOf(settled) ?? state.notice });
+      writeAddress();
+    } else {
+      goBack(history);
+      // The last look does not open a second time. An app that has waited for the new one takes it.
+      if (entrance !== 'with the page') entrance = undefined;
+    }
+  } else if (state.json || location.hash.startsWith('#theme=')) {
+    // The same look can come in another form.
     writeAddress();
   }
   const { settled } = state;

@@ -206,7 +206,8 @@ html[data-scheme='dark'] .bar .swap > :nth-child(1) {
   --off: 0px;
   position: relative;
   display: grid;
-  grid-template: minmax(0, 1fr) auto / var(--off) var(--edge) minmax(0, 1fr) var(--off);
+  /* A message has a row of its own above or below the app, so it covers nothing. */
+  grid-template: auto minmax(0, 1fr) auto auto / var(--off) var(--edge) minmax(0, 1fr) var(--off);
   /* The command below stays in sight, up to its theme code. */
   height: max(560px, 100svh - 94px - var(--take-text));
   transition: grid-template-columns .42s var(--ease);
@@ -221,7 +222,7 @@ html[data-scheme='dark'] .bar .swap > :nth-child(1) {
 }
 .app {
   position: relative;
-  grid-area: 1 / 3;
+  grid-area: 2 / 3;
   min-width: 0;
   margin: 0 0 2px 2px;
   background: var(--plate);
@@ -277,7 +278,7 @@ html[data-scheme='dark'] .bar .swap > :nth-child(1) {
 /* The left side of the window. It gets as wide as the list of settings. */
 .side {
   position: relative;
-  grid-area: 1 / 2;
+  grid-area: 2 / 2 / 4 / 3;
   min-width: 0;
   margin-bottom: -10px;
   overflow: hidden;
@@ -343,14 +344,10 @@ html[data-scheme='dark'] .bar .swap > :nth-child(1) {
   stroke: currentColor;
 }
 
-/* What did not work stands on the upper edge of the front. */
+/* What did not work: the front gets higher, and the app gives it the room. */
 .notice {
-  z-index: 4;
-  grid-area: 1 / 3;
-  align-self: end;
-  justify-self: end;
-  max-width: calc(100% - 2px);
-  margin-bottom: 2px;
+  grid-area: 3 / 3;
+  min-width: 0;
   color: var(--on);
 }
 
@@ -369,11 +366,15 @@ html[data-scheme='dark'] .bar .swap > :nth-child(1) {
   }
 }
 .notice p {
+  min-width: 0;
+  margin-right: auto;
   padding: 10px 8px 10px 0;
   line-height: 24px;
 }
 .notice b {
   display: block;
+  max-height: 72px;
+  overflow: auto;
   overflow-wrap: anywhere;
   font-weight: 500;
   user-select: all;
@@ -521,7 +522,7 @@ html[data-wait] :is(.front__in, .front__words, .take mark) {
     height: max(480px, 100svh - 56px);
   }
   .app {
-    grid-area: 1 / 1;
+    grid-area: 2 / 1;
     margin: 0;
   }
   .app::after {
@@ -529,9 +530,10 @@ html[data-wait] :is(.front__in, .front__words, .take mark) {
   }
   .side {
     z-index: 2;
-    grid-area: 1 / 1;
+    grid-area: 2 / 1;
     align-self: end;
     height: min(348px, 43svh);
+    max-height: 100%;
     margin: 0;
     background: var(--front);
     clip-path: none;
@@ -553,21 +555,15 @@ html[data-wait] :is(.front__in, .front__words, .take mark) {
     transition: none;
   }
   .notice {
-    grid-area: 1 / 1;
-    justify-self: stretch;
-    max-width: none;
-    margin: 0;
+    grid-area: 3 / 1;
   }
-  /* Choices are open above the front, so a message comes from the upper edge of the app. */
-  :is([data-side], [data-part]) .notice {
+  /* The settings are open above the front, so a message stands above the app. */
+  [data-side] .notice {
     --closed: 0 0 100%;
-    align-self: start;
+    grid-row: 1;
   }
   .notice__in {
     padding-left: 16px;
-  }
-  .notice p {
-    margin-right: auto;
   }
   .foot {
     flex-direction: column;

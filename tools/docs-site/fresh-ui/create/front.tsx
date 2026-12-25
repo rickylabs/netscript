@@ -95,6 +95,9 @@ function Label({ title, group, row, kept, children }: LabelProps): VNode {
   );
 }
 
+/** Each Studio theme starts with this group, with its space. */
+const STUDIO = 'Studio ';
+
 function ThemeName(): VNode {
   const { label, name, group } = theme();
   const button = useRef<HTMLButtonElement>(null);
@@ -110,7 +113,7 @@ function ThemeName(): VNode {
     sizes.observe(button.current!.parentElement!);
     return () => sizes.disconnect();
   }, [name]);
-  const isStudio = name.startsWith('Studio ');
+  const isStudio = name.startsWith(STUDIO);
   return (
     <div class='choice choice--theme'>
       <p class='choice__label'>
@@ -153,8 +156,8 @@ function ThemeName(): VNode {
         onClick={() => void openWall()}
       >
         <span key={name} data-new={first.current === undefined || undefined}>
-          {isStudio && <span class='name__group'>Studio</span>}
-          {isStudio ? name.slice('Studio '.length) : name}
+          {isStudio && <span class='name__group'>{STUDIO}</span>}
+          {isStudio ? name.slice(STUDIO.length) : name}
         </span>
         <Icon name='down' size={24} />
       </button>

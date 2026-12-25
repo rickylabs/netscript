@@ -108,12 +108,12 @@ export const PAYLOAD_BUDGETS = {
   // + #3075 the app takes the charts of each theme, also in the samples of the choices:
   //   82,113 raw / 37,115 gzip.
   // + The link that did not load stays behind a later message, and a message has the text that
-  //   the browser does not copy, and comes into sight: 82,348 raw / 37,212 gzip.
+  //   the browser does not copy, and comes into sight: 82,459 raw / 37,240 gzip.
   // + The parts of the first builder are gone: 82,131 raw / 37,127 gzip.
   builderJavaScript: { raw: 83_000, gzip: 37_200 },
   // What only this page has: its stylesheet with the colors and controls of the landing page, the
   // letters of the font names in the front, the marks on the app, and the names of the tokens that
-  // move to their next value: 62,517 raw / 21,869 gzip. It loads no stylesheet of the docs.
+  // move to their next value: 62,469 raw / 21,865 gzip. Of the docs it loads only the font sheet.
   builderStyles: { raw: 63_000, gzip: 21_900 },
   // Loads at the first use of the preview: Preact, the icon sets and the default screen.
   // + #3070 the four weekly trends use @netscript/charts/trend on first interaction with Overview.

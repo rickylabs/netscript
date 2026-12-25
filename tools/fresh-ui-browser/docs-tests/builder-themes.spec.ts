@@ -260,6 +260,38 @@ test('a browser without a clipboard says so, and the message can go away', async
   await expect(notice).toBeEmpty();
 });
 
+const LONG = 'ns2_studio-cloud.primary-0b5fff.primary-dark-60a5fa.gray-slate.tint-high.' +
+  'ground-tinted.sidebar-dark.topbar-dark.corners-round.card-corners-large.' +
+  'button-corners-sharp.density-comfortable.shadows-soft.borders-thin.lines-clear.' +
+  'icons-sharp.buttons-lip.chart-share-waffle';
+
+test('a press opens a text that is longer than its field', async ({ page }) => {
+  await openBuilder(page, '?preset=' + LONG);
+  for (const name of ['New app', 'Existing app', 'Coding agent', 'JSON']) {
+    await use(page, name).click();
+    const code = shown(page);
+    await code.click();
+    await expect.poll(() =>
+      code.evaluate((node) => [
+        node.scrollHeight - node.clientHeight > 1,
+        getComputedStyle(node).maskImage,
+      ]), name).toEqual([false, 'none']);
+  }
+});
+
+test('the same look in another form changes the form of the address', async ({ page }) => {
+  await openBuilder(page, '?preset=ns2_pixel.corners-sharp');
+  await use(page, 'JSON').click();
+  const json = await shown(page).innerText();
+  await page.evaluate(() => scrollTo(0, 0));
+  await openCode(page, json);
+  await expect(wall(page)).toBeHidden();
+  await expect(page).toHaveURL(/#theme=/);
+  expect(new URL(page.url()).search).toBe('');
+  await openCode(page, 'ns2_pixel.corners-sharp');
+  await expect(page).toHaveURL(/\?preset=ns2_pixel\.corners-sharp$/);
+});
+
 test('no option of a command breaks over two lines', async ({ page }) => {
   await openBuilder(page, '?preset=ns2_studio-cloud.corners-round.density-comfortable.icons-sharp');
   for (const name of ['New app', 'Existing app', 'Coding agent']) {

@@ -168,6 +168,36 @@ Deno.test('middleware short-circuits, intercepts errors and cannot dispatch twic
   assertEquals((await app.fetch(request('/denied'))).status, 403);
 });
 
+Deno.test('a page that the browser loads ahead never leads to another origin', async () => {
+  const load = (location: string, headers: HeadersInit, status = 302) =>
+    new App().get(
+      '/orders',
+      () =>
+        new Response('moved', {
+          status,
+          headers: { Location: location, 'Set-Cookie': 'session=123' },
+        }),
+    ).fetch(new Request('https://example.org/orders', { headers }));
+  const ahead = { 'Sec-Purpose': 'prefetch;prerender' };
+  for (const status of [301, 302, 303, 307, 308]) {
+    const reply = await load('https://accounts.test/sign-in', ahead, status);
+    assertEquals([reply.status, reply.body], [503, null]);
+    assertEquals(reply.headers.get('Location'), null);
+    assertEquals(reply.headers.get('Cache-Control'), 'no-store');
+    assertEquals(reply.headers.getSetCookie(), ['session=123']);
+  }
+  for (const other of ['//accounts.test/', 'https://example.org:9443/', 'http://example.org/']) {
+    assertEquals((await load(other, ahead)).status, 503);
+  }
+  // The click follows the redirect, and so does a prefetch that stays here.
+  assertEquals((await load('https://accounts.test/sign-in', {})).status, 302);
+  assertEquals((await load('https://accounts.test/', { 'Sec-Purpose': 'other' })).status, 302);
+  for (const own of ['/sign-in', 'https://example.org/sign-in']) {
+    assertEquals((await load(own, ahead)).headers.get('Location'), own);
+  }
+  assertEquals((await load('https://accounts.test/', ahead, 201)).status, 201);
+});
+
 Deno.test('request preserves the host receiver, abort signal and safe redirect location', async () => {
   const work = Promise.resolve();
   let tracked = false;

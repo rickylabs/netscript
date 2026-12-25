@@ -1,6 +1,7 @@
 /** The header and the footer of the landing page. */
 import type { JSX } from 'preact';
 import { FACE, NAME, SIDES } from '../components/logo.tsx';
+import { HUB_PATH } from '../content/hub-model.ts';
 import { CHAPTERS } from './chapters.ts';
 import { LineIcon, MoonIcon, SunIcon, SwapIcon } from './icons.tsx';
 import { FIRST_GUIDE, pageUrl, REPOSITORY } from './links.ts';
@@ -25,7 +26,7 @@ export function Header(): JSX.Element {
         </button>
         <div class='bar__menu' id='bar-menu'>
           <nav class='bar__nav' aria-label='Main'>
-            <a href={guide}>Docs</a>
+            <a href={pageUrl(HUB_PATH)}>Docs</a>
             <a href={pageUrl('/reference/')}>Reference</a>
             <a href={pageUrl('/benchmarks/')}>Benchmarks</a>
             <a href={REPOSITORY}>GitHub</a>
@@ -96,7 +97,9 @@ export function Footer(): JSX.Element {
       </svg>
       {FOOTER.map(([title, links]) => (
         <nav key={title} aria-label={title}>
-          <b>{title}</b>
+          <b>
+            {title === 'Documentation' ? <a href={pageUrl(HUB_PATH)}>{title}</a> : title}
+          </b>
           {links.map(([name, to]) => (
             <a key={name} href={to.startsWith('/') ? pageUrl(to) : to}>{name}</a>
           ))}

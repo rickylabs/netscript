@@ -440,9 +440,13 @@ test('a choice while the look of a link still loads is one step', async ({ page 
   const asked = page.waitForRequest(/\/js\/preset-[^/]+\.js$/);
   await page.goto('create/?preset=ns2_bloom.density-airy', { waitUntil: 'domcontentloaded' });
   await asked;
-  await page.locator('label:has(> input[name=front-corners][value=sharp])').click();
+  const small = page.locator('input[name=front-corners][value=small]');
+  await small.locator('xpath=..').click();
+  // The browser does not choose it on its own, or the press would count twice.
+  await expect(small).toHaveAttribute('data-pressed');
+  await expect(small).not.toBeChecked();
   release();
-  await expectCode(page, 'ns2_bloom.corners-sharp.density-airy');
+  await expectCode(page, 'ns2_bloom.corners-small.density-airy');
   await button(page, 'Undo').click();
   await expectCode(page, 'ns2_bloom.density-airy');
   await expect(button(page, 'Undo')).toHaveAttribute('aria-disabled', 'true');
@@ -681,24 +685,80 @@ test('a press before a link with a mistake opens changes nothing behind the wall
   await expect(root(page)).not.toHaveAttribute('data-preview-wait');
 });
 
-test('a message covers no choice', async ({ page }) => {
-  await refuse(page, /\/js\/preset-[^/]+\.js$/, 99);
-  await openBuilder(page, '?preset=ns2_bloom.corners-round');
-  await expect(page.locator('.notice')).toHaveText(/^The look of this link did not load\./);
-  const boxOf = async (part: Locator) => (await part.boundingBox())!;
-  const isFree = async (part: Locator) => {
-    const one = await boxOf(page.locator('.notice__in'));
-    const other = await boxOf(part);
-    return one.x + one.width <= other.x || other.x + other.width <= one.x ||
-      one.y + one.height <= other.y || other.y + other.height <= one.y;
+test('a choice before a link that does not load shows the app at once', async ({ page }) => {
+  test.skip(isPhone(page), 'The front of a phone has no choices of its own.');
+  let release = () => {};
+  const held = new Promise<void>((resolve) => release = resolve);
+  const reader = /\/js\/preset-[^/]+\.js$/;
+  await page.route(reader, async (route) => {
+    await held;
+    await route.fulfill({ status: 503 });
+  });
+  const asked = page.waitForRequest(reader);
+  await page.goto('create/?preset=ns2_bloom.density-airy', { waitUntil: 'domcontentloaded' });
+  await asked;
+  await page.locator('label:has(> input[name=front-corners][value=round])').click();
+  release();
+  await expect(page.locator('.notice')).toHaveText(/^This choice did not load/);
+  await expect(root(page)).not.toHaveAttribute('data-preview-wait');
+  await expectCode(page, 'ns2_studio-utility');
+});
+
+test('a message covers nothing, and nothing covers it', async ({ page }, info) => {
+  test.skip(!/^light-(?:390|1280|1440)$/.test(info.project.name), 'Its place has no colors.');
+  // The longest message has a command with many settings.
+  const settings = 'primary-0b5fff.primary-dark-60a5fa.gray-slate.tint-high.ground-tinted.' +
+    'sidebar-dark.topbar-dark.corners-round.card-corners-large.button-corners-sharp.' +
+    'density-comfortable.shadows-soft.borders-thin.lines-clear.buttons-lip.chart-share-waffle';
+  await page.addInitScript(() =>
+    Object.defineProperty(navigator, 'clipboard', { value: undefined })
+  );
+  const boxes = () =>
+    page.evaluate(() =>
+      ['.notice__in', '[data-side] .side', '.app iframe', '.front', '.take'].flatMap((part) => {
+        const element = document.querySelector(part);
+        if (!element) return [];
+        const { left, top, right, bottom } = element.getBoundingClientRect();
+        return [{ part, left, top, right, bottom }];
+      })
+    );
+  const isFree = async (place: string) => {
+    await expect.poll(async () => {
+      const [message, ...parts] = await boxes();
+      return parts.filter((part) =>
+        Math.min(message.right, part.right) - Math.max(message.left, part.left) > 1 &&
+        Math.min(message.bottom, part.bottom) - Math.max(message.top, part.top) > 1
+      ).map(({ part }) => part);
+    }, place).toEqual([]);
   };
-  await openGroup(page, 'color');
-  await expect.poll(() => isFree(page.locator('.side'))).toBe(true);
-  await button(page, 'Lock theme').click();
-  if (!isPhone(page)) return;
-  await openRow(page, 'buttons');
-  await expect.poll(() => isFree(choices(page))).toBe(true);
-  await expect(page.locator('.notice')).toBeInViewport({ ratio: 1 });
+  const sizes = isPhone(page)
+    ? [[320, 700], [390, 900], [844, 390], [979, 700]]
+    : [[980, 700], [1024, 800], [1440, 700]];
+  for (const [width, height] of sizes) {
+    const at = `${width}x${height}`;
+    await page.setViewportSize({ width, height });
+    await openBuilder(page, `?preset=ns2_studio-cloud.${settings}`);
+    await button(page, 'Copy the command').click();
+    const text = page.locator('.notice b');
+    await expect(text, at).toBeInViewport({ ratio: .9 });
+    await isFree(at);
+    // One press takes the whole command, also the part that is out of sight.
+    await text.click();
+    expect(await page.evaluate(() => getSelection()!.toString()), at).toContain(
+      'chart-share-waffle',
+    );
+    const group = button(page, /^Components(?:, |$)/);
+    if (width >= 980) await button(page, 'All settings').click();
+    await group.click();
+    await isFree(`${at} with the settings`);
+    await button(page, 'Lock theme').click();
+    await page.locator('[data-row=buttons]').click();
+    await expect(choices(page), at).toHaveAttribute('data-setting', 'buttons');
+    await isFree(`${at} with a part`);
+    await choices(page).locator('label').nth(1).click();
+    await expect(choices(page).locator('input').nth(1), at).toBeChecked();
+    expect(await page.evaluate(() => scrollY), at).toBe(0);
+  }
 });
 
 test('a file that does not come at all says so, and can be asked again', async ({ page }) => {
@@ -745,6 +805,31 @@ test('without the check of the colors, the code keeps the color and the page say
 });
 
 /* Sizes, names and contrast. */
+
+test('names and numbers in the front and the list do not touch', async ({ page }, info) => {
+  test.skip(!/^light-(?:1280|1440)$/.test(info.project.name), 'One census over all widths.');
+  const code = 'ns2_studio-signal.primary-0b5fff.gray-slate.heading-lora.corners-round.' +
+    'density-airy.buttons-lip.tabs-pills.chart-share-waffle.chart-time-line';
+  for (const width of [320, 412, 980, 1024, 1319, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await openBuilder(page, '?preset=' + code);
+    // The label above the name says "Studio" on a wide screen.
+    expect(await page.locator('.name').innerText(), `${width}`)
+      .toBe(width < 1320 ? 'Studio Signal' : 'Signal');
+    if (width >= 980) await button(page, 'All settings').click();
+    const words = page.getByRole('group', { name: width < 980 ? 'Settings' : 'Groups' });
+    await expect(words.locator('.count')).toHaveCount(5);
+    const gaps = await words.getByRole('button').evaluateAll((buttons) => {
+      const boxes = buttons.map((one) => {
+        const range = document.createRange();
+        range.selectNodeContents(one);
+        return range.getBoundingClientRect();
+      });
+      return boxes.slice(1).map((box, index) => box.left - boxes[index].right);
+    });
+    expect(Math.min(...gaps), `${width}: ${gaps}`).toBeGreaterThanOrEqual(5);
+  }
+});
 
 test(
   'nothing is wider than the page, from a small phone to a wide screen',
