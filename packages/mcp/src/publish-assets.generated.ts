@@ -111,6 +111,7 @@ export const MCP_EMBEDDED_DOCS_PROVENANCE:
       'pages/design-system/components/kbd/index.md',
       'pages/design-system/components/key-value-editor/index.md',
       'pages/design-system/components/label/index.md',
+      'pages/design-system/components/link-preview/index.md',
       'pages/design-system/components/location-marker/index.md',
       'pages/design-system/components/markdown/index.md',
       'pages/design-system/components/marker/index.md',
@@ -380,7 +381,7 @@ export const MCP_EMBEDDED_DOCS_PROVENANCE:
       'pages/web-layer/vite/index.md',
       'pages/why/index.md',
     ],
-    sourceBytes: 3920775,
-    documentCount: 359,
-    sha256: '8697ce01024cdddfc7e23f517d96d7f8029da51c7b782ccd250b748cc9c226b1',
+    sourceBytes: 3926359,
+    documentCount: 360,
+    sha256: 'e9b10229f8ce82ade7a574b4fda2f2134c690d79a0910de5c1104c432bd50c45',
   };
