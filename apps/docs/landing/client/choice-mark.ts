@@ -224,8 +224,9 @@ export function choiceMark(
     const own = choice.getBoundingClientRect();
     height = fixed || own.height;
     const next = spot({
-      x: own.left - box.left - host.clientLeft,
-      y: own.top - box.top - host.clientTop,
+      // The mark scrolls with the choices.
+      x: own.left - box.left - host.clientLeft + host.scrollLeft,
+      y: own.top - box.top - host.clientTop + host.scrollTop,
       width: own.width,
       height: own.height,
     }, choice);

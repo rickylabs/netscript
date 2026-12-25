@@ -193,13 +193,21 @@ async function savePages(keys: readonly string[]): Promise<void> {
       const body = await requestPage(origin + address, PAGE_LIMIT_MS);
       const file = join(DIST_DIR, path);
       await Deno.mkdir(dirname(file), { recursive: true });
-      await Deno.writeTextFile(file, withoutSharedCharts(body));
+      const html = path === join('create', 'index.html') ? withoutDocsScript(body) : body;
+      await Deno.writeTextFile(file, withoutSharedCharts(html));
     };
     for (const key of keys) await save(url('/' + (key ? key + '/' : '')), join(key, 'index.html'));
   } finally {
     stopped.catch(() => {});
     await stopProcess(server, STOP_LIMIT_MS);
   }
+}
+
+/** The theme builder has its own script for the scheme and the keyboard, so it takes none of the docs. */
+function withoutDocsScript(html: string): string {
+  const page = html.replace(/<script type="module" src="[^"]*entry\.client[^"]*"><\/script>/, '');
+  if (page === html) throw new Error('The theme builder has no script of the docs to leave out');
+  return page;
 }
 
 function freePort(): number {

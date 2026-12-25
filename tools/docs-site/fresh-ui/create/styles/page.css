@@ -1,0 +1,614 @@
+/* The theme builder: the app in its window, the front below it, and the commands. The colors, the
+   buttons and the depth of a window are the ones of the landing page. */
+
+*,
+::before,
+::after {
+  box-sizing: border-box;
+}
+
+/* The front and the side of the window. In dark they have the tones of the windows on the landing page. */
+:root {
+  --front: #17181b;
+  --on: #fff;
+  --dim: #a7adb6;
+  --side: #17181b;
+  --rule: #34373d;
+  --press: #2a2d32;
+  --edge-of-page: clamp(16px, 1.95vw, 28px);
+  /* The depth of the window, and the width of the list. */
+  --depth: 12px;
+  --list: 372px;
+  /* Two lines of a command, and three where the page is narrow. */
+  --take-text: 56px;
+  --ease: cubic-bezier(.3, 0, .1, 1);
+}
+
+@media (width < 1366px) {
+  :root {
+    --take-text: 77px;
+  }
+}
+
+html:is([data-scheme='dark'], [data-app='dark']) {
+  --front: #464c54;
+  --dim: #c9cdd3;
+  --side: #6b727b;
+  --rule: #5c636c;
+  --press: #3a4047;
+}
+
+html {
+  background: var(--canvas);
+  color: var(--ink);
+  font: 400 16px/24px var(--sans);
+  letter-spacing: -.004em;
+  -webkit-text-size-adjust: 100%;
+  transition: background .3s, color .3s;
+}
+
+/* Light and dark change in a circle, so nothing in the two pictures of the page fades. */
+::view-transition-group(root),
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+html:active-view-transition,
+html:active-view-transition * {
+  transition: none !important;
+}
+
+html[data-scheme='dark'] {
+  color-scheme: dark;
+}
+* {
+  -webkit-tap-highlight-color: transparent;
+}
+body {
+  min-width: 320px;
+  margin: 0;
+  -webkit-font-smoothing: antialiased;
+}
+h1,
+h2,
+h3,
+p,
+dl,
+dd,
+ul {
+  margin: 0;
+  padding: 0;
+}
+button,
+input {
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+}
+button {
+  appearance: none;
+  border: 0;
+  padding: 0;
+  background: none;
+  text-align: inherit;
+  cursor: pointer;
+}
+a {
+  color: inherit;
+  text-decoration: none;
+}
+code {
+  font-family: var(--mono);
+  font-size: .92em;
+  letter-spacing: -.01em;
+}
+:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 3px;
+}
+[hidden] {
+  display: none !important;
+}
+
+.sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* The app has the light or the dark look on its own, and the texts beside it follow. */
+html[data-app='light'] [data-in='dark'],
+html[data-app='dark'] [data-in='light'],
+html:not([data-app]) [data-in='dark'] {
+  display: none;
+}
+
+.bar {
+  position: relative;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  height: 64px;
+  padding: 0 var(--edge-of-page);
+}
+
+.bar h1 {
+  padding-top: 1px;
+  font-weight: 500;
+  font-size: 17px;
+  line-height: 24px;
+  letter-spacing: -.014em;
+  white-space: nowrap;
+}
+
+.sign {
+  display: flex;
+  align-items: center;
+  min-width: 44px;
+  height: 44px;
+}
+.sign svg {
+  width: auto;
+  height: 32px;
+  overflow: visible;
+  fill: currentColor;
+}
+.sign .sign__mark {
+  width: 48px;
+  padding-right: 9px;
+}
+.sign .sign__name {
+  height: 40px;
+}
+.sign__side {
+  fill: var(--solid);
+  stroke: var(--solid-line);
+  stroke-width: .82;
+}
+.bar nav {
+  display: flex;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.bar nav a {
+  display: flex;
+  align-items: center;
+  height: 44px;
+  padding: 0 14px;
+  color: var(--muted);
+  font-size: 15px;
+  transition: color .18s;
+}
+
+/* The button of the header shows the look that a press brings. */
+html:not([data-scheme='dark']) .bar .swap > :nth-child(1),
+html[data-scheme='dark'] .bar .swap > :nth-child(2) {
+  opacity: 1;
+  transform: none;
+}
+html[data-scheme='dark'] .bar .swap > :nth-child(1) {
+  opacity: 0;
+  transform: rotate(60deg) scale(.4);
+}
+
+.builder {
+  padding: 2px var(--edge-of-page) 0;
+}
+
+.stage {
+  --edge: var(--depth);
+  --off: 0px;
+  position: relative;
+  display: grid;
+  /* A message has a row of its own above or below the app, so it covers nothing. */
+  grid-template: auto minmax(0, 1fr) auto auto / var(--off) var(--edge) minmax(0, 1fr) var(--off);
+  /* The command below stays in sight, up to its theme code. */
+  height: max(560px, 100svh - 94px - var(--take-text));
+  transition: grid-template-columns .42s var(--ease);
+}
+
+[data-side] .stage {
+  --edge: var(--list);
+}
+/* The app on a phone: the window gets narrow and stands on the front, with its side. */
+[data-narrow] .stage {
+  --off: max(0px, (100% - 392px - var(--edge)) / 2);
+}
+.app {
+  position: relative;
+  grid-area: 2 / 3;
+  min-width: 0;
+  margin: 0 0 2px 2px;
+  background: var(--plate);
+}
+.app iframe {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+
+.app::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 13%, transparent);
+  pointer-events: none;
+}
+
+.skips {
+  position: absolute;
+  z-index: 60;
+  top: 10px;
+  left: 50%;
+  translate: -50%;
+}
+.skips a,
+.skip {
+  height: 44px;
+  border-radius: var(--pill);
+  padding: 10px 22px;
+  font-weight: 500;
+}
+.skips a {
+  display: block;
+  background: var(--ink);
+  color: var(--canvas);
+}
+.skip {
+  position: absolute;
+  z-index: 1;
+  top: 12px;
+  left: 12px;
+  background: var(--front);
+  color: var(--on);
+}
+.skips:not(:focus-within),
+.skip:not(:focus) {
+  clip-path: inset(50%);
+  pointer-events: none;
+}
+
+/* The left side of the window. It gets as wide as the list of settings. */
+.side {
+  position: relative;
+  grid-area: 2 / 2 / 4 / 3;
+  min-width: 0;
+  margin-bottom: -10px;
+  overflow: hidden;
+  background: linear-gradient(90deg, var(--side) var(--depth), transparent var(--depth))
+    var(--front);
+  color: var(--on);
+  clip-path: polygon(12px 0, 100% 0, 100% calc(100% - 12px), 12px calc(100% - 12px), 0 100%, 0
+    12px);
+  transition: background .3s;
+}
+
+.side__in {
+  position: absolute;
+  inset: 0 0 12px auto;
+  width: var(--list);
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity .16s, visibility 0s .16s;
+}
+
+[data-side] .side__in {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity .24s .16s;
+}
+
+.icon {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  color: var(--on);
+}
+
+/* A view that is on has the line of every other choice. */
+.icon::after {
+  content: '';
+  position: absolute;
+  bottom: 5px;
+  left: 50%;
+  width: 18px;
+  height: 3px;
+  border-radius: 1.5px;
+  background: currentColor;
+  translate: -50%;
+  scale: 0 1;
+  transition: scale .2s var(--curve);
+}
+
+.icon[aria-pressed='true']::after {
+  scale: 1;
+}
+.icon[aria-disabled='true'] {
+  opacity: .42;
+  cursor: default;
+}
+.icon svg {
+  transition: transform .2s var(--curve);
+}
+.lock .full {
+  stroke: currentColor;
+}
+
+/* What did not work: the front gets higher, and the app gives it the room. */
+.notice {
+  grid-area: 3 / 3;
+  min-width: 0;
+  color: var(--on);
+}
+
+.notice__in {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 8px 6px 24px;
+  background: var(--front);
+  animation: notice .24s var(--curve);
+}
+
+@keyframes notice {
+  from {
+    clip-path: inset(var(--closed, 100% 0 0));
+  }
+}
+.notice p {
+  min-width: 0;
+  margin-right: auto;
+  padding: 10px 8px 10px 0;
+  line-height: 24px;
+}
+.notice b {
+  display: block;
+  max-height: 72px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  font-weight: 500;
+  user-select: all;
+  -webkit-user-select: all;
+}
+.notice button:not(.icon) {
+  min-height: 44px;
+  padding: 0 14px;
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  white-space: nowrap;
+}
+
+.foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 12px 40px;
+  padding: 22px calc(var(--edge-of-page) + var(--depth)) 40px;
+  color: var(--muted);
+  font-size: 15px;
+}
+
+.foot nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 28px;
+}
+.foot :is(p, a) {
+  padding: 10px 0;
+}
+.foot kbd {
+  margin: 0 5px 0 16px;
+  color: var(--ink);
+  font: 500 15px/22px var(--sans);
+}
+.foot kbd:first-child {
+  margin-left: 0;
+}
+.no-script {
+  padding: 24px var(--edge-of-page);
+}
+
+/* The app alone. The front gets as low as one line, and covers nothing. */
+[data-full] .stage {
+  position: fixed;
+  z-index: 50;
+  inset: 0;
+  display: block;
+  height: auto;
+}
+[data-full] :is(.front, .side, .notice) {
+  display: none;
+}
+[data-full] .app {
+  position: absolute;
+  inset: 0 0 48px;
+  margin: 0;
+}
+.back {
+  position: absolute;
+  inset: auto 0 0;
+  display: flex;
+  height: 48px;
+  background: var(--front);
+  color: var(--on);
+}
+.back button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 48px;
+  padding: 0 24px 0 16px;
+  font-weight: 500;
+}
+.back :focus-visible,
+.notice :focus-visible {
+  outline-color: var(--on);
+  outline-offset: -5px;
+}
+
+/* A look from a link is on its way, so the page does not show another one first. */
+html[data-wait] :is(.front__in, .front__words, .take mark) {
+  animation: wait 8s step-end !important;
+}
+@keyframes wait {
+  from {
+    visibility: hidden;
+  }
+}
+
+@media (hover: hover) {
+  .bar nav a:hover,
+  .foot a:hover {
+    color: var(--ink);
+  }
+  .icon:not([aria-disabled='true']):hover svg {
+    transform: scale(1.14);
+  }
+}
+
+@media (width < 1320px) {
+  :root {
+    --list: 356px;
+  }
+}
+
+/* On a phone the app keeps the whole width. The list grows out of the front, over the lower part of the app. */
+@media (width < 980px) {
+  :root {
+    --depth: 0px;
+  }
+  .bar {
+    gap: 10px;
+    height: 56px;
+    padding: 0 8px 0 16px;
+  }
+  .bar nav {
+    display: none;
+  }
+  .bar .icon-btn {
+    margin-left: auto;
+  }
+  .bar h1 {
+    font-size: 16px;
+  }
+  .sign svg {
+    height: 28px;
+  }
+  .sign .sign__mark {
+    width: 42px;
+    padding-right: 8px;
+  }
+  .sign .sign__name {
+    height: 35px;
+  }
+  .builder {
+    padding: 0;
+  }
+  .stage,
+  [data-side] .stage,
+  [data-narrow] .stage {
+    grid-template-columns: minmax(0, 1fr);
+    height: max(480px, 100svh - 56px);
+  }
+  .app {
+    grid-area: 2 / 1;
+    margin: 0;
+  }
+  .app::after {
+    box-shadow: inset 0 1px color-mix(in srgb, var(--ink) 13%, transparent);
+  }
+  .side {
+    z-index: 2;
+    grid-area: 2 / 1;
+    align-self: end;
+    height: min(348px, 43svh);
+    max-height: 100%;
+    margin: 0;
+    background: var(--front);
+    clip-path: none;
+    transform: translateY(100%);
+    visibility: hidden;
+    transition: transform .34s var(--ease), visibility 0s .34s, background .3s;
+  }
+  [data-side] .side {
+    transform: none;
+    visibility: visible;
+    transition: transform .34s var(--ease), background .3s;
+  }
+  .side__in,
+  [data-side] .side__in {
+    inset: 0;
+    width: auto;
+    opacity: 1;
+    visibility: inherit;
+    transition: none;
+  }
+  .notice {
+    grid-area: 3 / 1;
+  }
+  /* The settings are open above the front, so a message stands above the app. */
+  [data-side] .notice {
+    --closed: 0 0 100%;
+    grid-row: 1;
+  }
+  .notice__in {
+    padding-left: 16px;
+  }
+  .foot {
+    flex-direction: column;
+    padding: 16px 16px 36px;
+  }
+  .foot p {
+    display: none;
+  }
+}
+
+/* A short phone keeps the app in sight above the list. */
+@media (width < 980px) and (height <= 700px) {
+  .side {
+    height: 40svh;
+  }
+}
+
+@media (width < 360px) {
+  .sign .sign__name {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-delay: 0s !important;
+    animation-duration: .01ms !important;
+    transition: none !important;
+  }
+  html[data-wait] :is(.front__in, .front__words, .take mark) {
+    animation-duration: 8s !important;
+  }
+}
+
+@media (forced-colors: active) {
+  .front,
+  .side {
+    border: 1px solid;
+  }
+  .choice-mark {
+    fill: Highlight;
+  }
+  .drop {
+    forced-color-adjust: none;
+  }
+}

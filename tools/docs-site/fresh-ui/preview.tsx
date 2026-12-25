@@ -1,5 +1,8 @@
 import type { ComponentType } from 'preact';
 import type { ThemeSettings } from '../../../packages/fresh-ui/src/tokens/theme/theme-code.ts';
+import type { Editor } from './create/edit/mode.ts';
+import { twice } from '../../../apps/docs/landing/client/files.ts';
+import { PLAIN } from './create/app/messages.ts';
 import {
   DEFAULT_ICON_LIBRARY,
   DEFAULT_PRESET,
@@ -31,6 +34,8 @@ interface PreviewState {
   brandCss?: string;
   /** Local stylesheets for all fonts in the app's import list. */
   fontIds?: readonly string[];
+  /** The builder shows this look as a picture, so nothing in it moves. */
+  still?: boolean;
 }
 
 /**
@@ -39,16 +44,31 @@ interface PreviewState {
  * The builder updates an open preview with `ns-builder-state` messages, so preset, scheme, icon
  * set and screen changes re-render in place instead of reloading the document.
  *
- * The first screen of the builder is HTML from the site build. Themes, colors and light or dark are
+ * The first screen of the builder is HTML from the site build. Colors and light or dark are
  * stylesheets, so they need no render. Preact and the components load when the reader uses the
- * preview, or with a choice that changes the markup.
+ * preview, or with a choice that changes the markup, such as a theme with charts of its own.
+ *
+ * In a frame with `data-editor`, a press on a part opens the choices for it, until the builder shows
+ * the app alone.
  */
 export async function start(
   loaders: Readonly<Record<string, PreviewLoader>>,
   initial: string,
 ): Promise<void> {
-  const presets: Promise<PresetCatalog> = fetch(new URL('../presets.json', import.meta.url))
-    .then((response) => response.json());
+  let presets: Promise<PresetCatalog> | undefined;
+  /** After a failure the next look asks again. */
+  const loadPresets = (): Promise<PresetCatalog> => {
+    if (!presets) {
+      presets = twice(async () => {
+        const response = await fetch(new URL('../presets.json', import.meta.url));
+        if (!response.ok) throw new Error(`The themes did not load: ${response.status}.`);
+        return await response.json();
+      });
+      presets.catch(() => presets = undefined);
+    }
+    return presets;
+  };
+  loadPresets();
   const query = new URL(location.href).searchParams;
   const root = document.documentElement;
   const mount = document.querySelector<HTMLElement>('#preview')!;
@@ -93,6 +113,9 @@ export async function start(
     if (embedded) parent.postMessage({ type: 'ns-preview-failed' }, location.origin);
   };
   let overrides: typeof import('./preview-overrides.ts') | undefined;
+  let editor: Editor | undefined;
+  /** The charts of the theme that the page shows. */
+  let shownCharts: PresetChoice['charts'];
   const load = async (
     { component, icons, settings }: PreviewState,
     charts?: PresetChoice['charts'],
@@ -109,9 +132,9 @@ export async function start(
     const current = state;
     const { theme, scheme, icons, component, settings, form } = current;
     if (form || Object.keys(settings).length || (!embedded && query.size)) {
-      overrides ??= await import('./preview-overrides.ts');
+      overrides ??= await twice(() => import('./preview-overrides.ts'));
     }
-    const catalog = await presets;
+    const catalog = await loadPresets();
     const usual = catalog.presets.find((p) => p.id === DEFAULT_PRESET)!;
     const preset = catalog.presets.find((p) => p.id === theme) ?? usual;
     // The markup stays as the site build made it as long as nothing in it has to change.
@@ -120,30 +143,31 @@ export async function start(
     // A screen or an icon set that does not load leaves the one on the page. The theme still applies.
     let failure: unknown;
     const show = changed || used
-      ? await load(current, preset.charts, usual.charts).catch((error) => void (failure = error))
+      ? await twice(() => load(current, preset.charts, usual.charts))
+        .catch((error) => void (failure = error))
       : undefined;
     const override = overrides
       ? await overrides.applyOverrides(root, fonts, preset.id, query, current)
       : '';
     const href = new URL(preset.id + '.css', stylesheet.href).href;
+    let next: HTMLLinkElement | undefined;
     if (stylesheet.href !== href || !stylesheet.sheet) {
       // Keep the current preset applied until the next one has loaded, so a switch never flashes.
-      const next = stylesheet.cloneNode() as HTMLLinkElement;
-      await new Promise<void>((resolve, reject) => {
-        next.onload = () => resolve();
-        next.onerror = () => {
-          next.remove();
-          reject(new Error('Cannot load preset stylesheet: ' + preset.id));
-        };
-        next.href = href;
-        stylesheet.after(next);
-      });
+      const link = stylesheet.cloneNode() as HTMLLinkElement;
+      link.media = 'not all';
+      await twice(() => loadLink(link, href, stylesheet));
+      next = link;
+    }
+    const settle = root.dataset.previewReady ? editor?.change(!!current.still) : undefined;
+    if (next) {
+      next.media = 'all';
       stylesheet.remove();
       stylesheet = next;
       // Only the fonts that the theme's app imports; the browser requests the ones in use.
       fonts.href = new URL(preset.id + '.css', fonts.href).href;
     }
     brand.textContent = override;
+    if (!failure) shownCharts = preset.charts;
     Object.assign(root.dataset, {
       preset: preset.id,
       componentStyle: preset.style ?? DEFAULT_STYLE,
@@ -170,6 +194,7 @@ export async function start(
     if (!failure && root.dataset.previewReady && root.dataset.previewReady !== component) {
       scrollTo({ top: 0, left: 0, behavior: 'instant' });
     }
+    settle?.();
     resize();
     if (failure) throw failure;
     if (form && component === 'components') overrides?.showForm(form);
@@ -180,7 +205,7 @@ export async function start(
   let latest = 0;
   let informed = false;
   const update = (next: Partial<PreviewState>): Promise<void> => {
-    state = { ...state, ...next };
+    state = { ...state, still: false, ...next };
     const id = ++latest;
     // A failed paint is reported once and must not block later updates.
     queue = queue.catch(() => undefined).then(async () => {
@@ -200,17 +225,63 @@ export async function start(
       event.origin !== location.origin || event.source !== parent ||
       event.data?.type !== 'ns-builder-state'
     ) return;
+    const { state: look, id, still } = event.data;
     informed = true;
-    update({ form: undefined, ...event.data.state }).catch(fail);
+    if (isShown) void startEditing();
+    update({ form: undefined, ...look, still }).catch(fail).finally(() => {
+      if (id) parent.postMessage({ type: 'ns-preview-drawn', id }, location.origin);
+    });
   });
+  const hasEditor = !!globalThis.frameElement?.hasAttribute('data-editor');
+  /** The first screen is there, or it has failed. */
+  let isShown = false;
+  let isStarting = false;
+  /** What a visitor has pressed before the editor was there. */
+  let pressed: EventTarget | null = null;
+  /** The editor marks the parts of the app. After a failure the next look or press tries again. */
+  const startEditing = async (): Promise<void> => {
+    if (!hasEditor || editor || isStarting) return;
+    isStarting = true;
+    try {
+      const { startEditor } = await twice(() => import('./create/edit/mode.ts'));
+      editor = await startEditor({
+        open,
+        use,
+        charts: () => shownCharts,
+        failed: fail,
+        start: takePress,
+      });
+    } catch (error) {
+      fail(error);
+    } finally {
+      isStarting = false;
+    }
+  };
+  const beforeEditor = new AbortController();
+  const takePress = (): void => {
+    beforeEditor.abort();
+    pressed?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
+    pressed = null;
+  };
+  if (hasEditor) {
+    addEventListener('click', (event) => {
+      if ((event.target as Element).closest(PLAIN)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      pressed = event.target;
+      if (isShown) void startEditing();
+    }, { capture: true, signal: beforeEditor.signal });
+  }
+  /** Load the components of the finished screen. */
+  let use = (): void => {};
   if (finished) {
     // Themes do not wait for the components: these load beside the updates.
     let loading = false;
-    const use = async (): Promise<void> => {
-      if (loading) return;
+    use = async (): Promise<void> => {
+      if (loading || !finished) return;
       loading = true;
       try {
-        await load(state);
+        await twice(() => load(state));
         if (!finished) return;
         used = true;
         await update({});
@@ -222,7 +293,8 @@ export async function start(
       }
     };
     const { signal } = beforeLive;
-    for (const type of ['pointerover', 'touchstart', 'focusin', 'keydown']) {
+    // The editor marks the finished screen, so there the components wait for a press.
+    for (const type of hasEditor ? [] : ['pointerover', 'touchstart', 'focusin', 'keydown']) {
       mount.addEventListener(type, use, { passive: true, signal });
     }
     // A click on a control waits until the control works. Links to a screen work without it.
@@ -237,15 +309,22 @@ export async function start(
       use();
     }, { capture: true, signal });
   }
-  /** Scroll to the part of the screen that the address names. */
+  /** Scroll to the part of the screen that the address names. `scrollIntoView` would also move the page around. */
   const showPart = (): void => {
     const part = new URLSearchParams(location.search).get('part');
-    if (part) document.getElementById(part)?.scrollIntoView();
+    const target = part && document.getElementById(part);
+    if (!target) return;
+    const free = parseFloat(getComputedStyle(root).scrollPaddingTop) || 0;
+    const margin = parseFloat(getComputedStyle(target).scrollMarginTop) || 0;
+    scrollBy({ top: target.getBoundingClientRect().top - free - margin, behavior: 'instant' });
   };
   let opened = 0;
   // Screen links switch in place; inside the builder the builder's screen tabs follow.
-  const open = (screen: string | null, part?: string | null): void => {
+  const open = async (screen: string | null, part?: string | null): Promise<void> => {
     if (!screen || !loaders[screen]) return;
+    if (!part && screen === root.dataset.previewReady) {
+      scrollTo({ top: 0, left: 0, behavior: 'instant' });
+    }
     if (embedded) parent.postMessage({ type: 'ns-preview-screen', screen }, location.origin);
     const url = new URL(location.href);
     url.searchParams.set('component', screen);
@@ -255,26 +334,40 @@ export async function start(
     const id = ++opened;
     update({ component: screen });
     // Another theme can arrive before the screen is there, so this waits for the last update.
-    const shown = async (): Promise<void> => {
-      for (let last; last !== queue;) await (last = queue);
-      if (id === opened) showPart();
-    };
-    shown().catch(fail);
+    for (let last; last !== queue;) await (last = queue);
+    if (id === opened) showPart();
   };
   mount.addEventListener('click', (event) => {
     const link = (event.target as Element).closest<HTMLAnchorElement>('a[href^="?component="]');
     if (!link) return;
     event.preventDefault();
     const query = new URLSearchParams(link.getAttribute('href')!);
-    open(query.get('component'), query.get('part'));
+    open(query.get('component'), query.get('part')).catch(fail);
   });
-  addEventListener('ns-preview-navigate', (event) => open((event as CustomEvent<string>).detail));
+  addEventListener('ns-preview-navigate', (event) => {
+    open((event as CustomEvent<string>).detail).catch(fail);
+  });
   // Example forms demonstrate controls; submitting must not navigate the static preview.
   mount.addEventListener('submit', (event) => event.preventDefault());
   new ResizeObserver(resize).observe(document.body);
   // A theme that does not load leaves the default theme. The builder can still send another one.
   await update({}).then(showPart).catch(fail);
   if (embedded) parent.postMessage({ type: 'ns-preview-ready' }, location.origin);
+  isShown = true;
+  await startEditing();
+}
+
+/** Load a stylesheet beside the current one. */
+function loadLink(link: HTMLLinkElement, href: string, current: HTMLLinkElement): Promise<void> {
+  return new Promise((resolve, reject) => {
+    link.onload = () => resolve();
+    link.onerror = () => {
+      link.remove();
+      reject(new Error('Cannot load the stylesheet ' + href));
+    };
+    link.href = href;
+    current.after(link);
+  });
 }
 
 /** An embedded preview opens in the docs page's scheme; a full page follows the system. */

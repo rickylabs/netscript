@@ -3,11 +3,6 @@ import type { ManifestPage } from '../../../tools/docs-site/manifest/contract.ts
 const VOID = new Set(['br', 'hr', 'img', 'input', 'link', 'meta', 'source', 'wbr']);
 const TAG = /<(\/?)([a-z][\w-]*)(?:"[^"]*"|'[^']*'|[^'">])*>/gi;
 
-/** Explore, Benchmarks and the theme builder bring their own columns. */
-export function isWide(page: ManifestPage | undefined): boolean {
-  return !page || page.logicalUrl === '/create/';
-}
-
 /** The sections that a list of the page can link to. */
 export function sectionsOf(page: ManifestPage | undefined): ManifestPage['headings'] {
   return page?.headings.filter(({ id, level }) => id && level > 1) ?? [];

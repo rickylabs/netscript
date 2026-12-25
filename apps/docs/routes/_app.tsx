@@ -47,6 +47,7 @@ export default function App({ Component, url }: { Component: ComponentType; url:
   const page = findManifestPage(url);
   const path = logicalPage(url);
   const isLanding = path === '/';
+  const isBuilder = path === '/create/';
   const [ownName, ownDescription] = OWN_PAGES[path] ?? [];
   const name = page?.title ?? ownName ?? 'NetScript';
   const title = isLanding ? TITLE : `${name} | NetScript`;
@@ -95,7 +96,7 @@ export default function App({ Component, url }: { Component: ComponentType; url:
         <link rel='stylesheet' href={asset(site.styles[path])} />
       </head>
       <body>
-        {isLanding ? <Component /> : (
+        {isLanding || isBuilder ? <Component /> : (
           <Layout site={site} page={page} path={path}>
             <Component />
           </Layout>
