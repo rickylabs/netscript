@@ -1,6 +1,7 @@
 /** The app in the theme builder: a press on a part opens the choices that change it. */
 import { expect, type Locator, type Page } from '@playwright/test';
 import { PRESET_CHARTS } from '../../../packages/fresh-ui/src/tokens/domain/preset-charts.ts';
+import { GROUPS } from '../../docs-site/fresh-ui/create/groups.ts';
 import { ROWS } from '../../docs-site/fresh-ui/create/list/rows.ts';
 import {
   app,
@@ -490,31 +491,34 @@ test('each sample has ids of its own, also beside the same chart in the app', as
   }
 });
 
-test(
-  'every value of every setting can be chosen, and leaves the part there to press',
-  async ({ page }, info) => {
-    test.skip(!/^light-(?:1280|1440)$/.test(info.project.name), 'One census of all values.');
-    test.setTimeout(240_000);
-    await openBuilder(page);
-    for (const { id, inApp } of Object.values(ROWS).flat()) {
-      if (!inApp) continue;
-      await openRow(page, id);
-      const own = (value: string) =>
-        choices(page).locator(`input[name="tb-${id}"][value="${value}"]`);
-      const values = await choices(page).locator(`input[name="tb-${id}"]`).evaluateAll((all) =>
-        all.map((node) => (node as HTMLInputElement).value)
-      );
-      expect(values.length, id).toBeGreaterThan(1);
-      // The first value comes again at the end, so the next setting starts from the theme.
-      for (const value of [...values, values[0]]) {
-        await own(value).locator('xpath=..').click();
-        await expect(own(value)).toBeChecked();
-        // From the list, the part opens again.
+for (const { id: group, title } of GROUPS) {
+  const names = ROWS[group].filter(({ inApp }) => inApp).map(({ id }) => id);
+  if (!names.length) continue;
+  test(
+    `${title}: every value can be chosen, and leaves the part there to press`,
+    async ({ page }, info) => {
+      test.skip(!/^light-(?:1280|1440)$/.test(info.project.name), 'One census of all values.');
+      test.setTimeout(240_000);
+      await openBuilder(page);
+      for (const id of names) {
         await openRow(page, id);
+        const own = (value: string) =>
+          choices(page).locator(`input[name="tb-${id}"][value="${value}"]`);
+        const values = await choices(page).locator(`input[name="tb-${id}"]`).evaluateAll((all) =>
+          all.map((node) => (node as HTMLInputElement).value)
+        );
+        expect(values.length, id).toBeGreaterThan(1);
+        // The first value comes again at the end, so the next setting starts from the theme.
+        for (const value of [...values, values[0]]) {
+          await own(value).locator('xpath=..').click();
+          await expect(own(value)).toBeChecked();
+          // From the list, the part opens again.
+          await openRow(page, id);
+        }
       }
-    }
-  },
-);
+    },
+  );
+}
 
 test('a form that draws nothing keeps its window, so another one can follow', async ({ page }) => {
   await openBuilder(page, '?preset=ns2_studio-cloud');
