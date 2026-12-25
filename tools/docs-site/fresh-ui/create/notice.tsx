@@ -1,4 +1,4 @@
-/** What did not work, and how to go on. It rises out of the upper edge of the front. */
+/** What did not work, and how to go on. */
 import type { VNode } from 'preact';
 import { useLayoutEffect } from 'preact/hooks';
 import { Icon } from './icons.tsx';
@@ -16,7 +16,7 @@ export function NoticeStrip(): VNode {
       {notice && (
         <div class='notice__in' key={notice.text}>
           <p>
-            {notice.text} {notice.copy && <b>{notice.copy}</b>}
+            {notice.text} {notice.copy && <b tabIndex={0}>{notice.copy}</b>}
           </p>
           {notice.action && (
             <button

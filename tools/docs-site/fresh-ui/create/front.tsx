@@ -153,7 +153,7 @@ function ThemeName(): VNode {
         onClick={() => void openWall()}
       >
         <span key={name} data-new={first.current === undefined || undefined}>
-          {isStudio && <span class='name__group'>Studio</span>}
+          {isStudio && <span class='name__group'>{'Studio '}</span>}
           {isStudio ? name.slice('Studio '.length) : name}
         </span>
         <Icon name='down' size={24} />

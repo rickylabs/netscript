@@ -84,7 +84,6 @@
   color: inherit;
   line-height: 23px;
   white-space: pre-wrap;
-  mask-image: none;
 }
 
 .take mark {
@@ -247,9 +246,8 @@
     max-height: none;
     padding: 6px 8px 8px 0;
     line-height: 23px;
-    mask-image: none;
   }
-  .take__field[data-block] code {
+  .take__field[data-block] code:not(:focus) {
     max-height: 420px;
   }
   .take__field .btn {

@@ -26,7 +26,7 @@ export function Page({ address = APP, onDraw }: PageProps): VNode {
   const src = useRef(address).current;
   useLayoutEffect(() => onChange(() => draw((count) => count + 1)), []);
   useEffect(() => onDraw?.());
-  const { side, narrow, full, inApp } = state;
+  const { side, narrow, full } = state;
   const List = list.now?.List;
   const Wall = wall.now?.Wall;
   return (
@@ -39,7 +39,6 @@ export function Page({ address = APP, onDraw }: PageProps): VNode {
         data-side={side || undefined}
         data-narrow={narrow || undefined}
         data-full={full || undefined}
-        data-part={inApp}
         inert={!!state.wall}
       >
         <p class='skips' data-twin-ignore>

@@ -122,7 +122,7 @@ export async function tellEditor(message: ToEditor): Promise<void> {
 
 /** Move the focus into the app. */
 export function focusApp(): void {
-  frame.focus();
+  frame.focus({ preventScroll: true });
   frame.contentWindow?.focus();
 }
 
