@@ -94,7 +94,7 @@ test('a search shows its results and its packages', async ({ page }) => {
   await expect(counter(page)).toHaveCount(1);
   await expect(counter(page)).toHaveText(`${found.length} of ${PACKAGES} packages match`);
   await expect(page.locator('.hub-row b mark').first()).toHaveText(/^saga$/i);
-  expect(addressOf(page)).toBe('?q=saga');
+  await expect.poll(() => addressOf(page)).toBe('?q=saga');
 
   // The arrow keys move the selection and the figure, and the field keeps the focus.
   await field.press('ArrowDown');
@@ -108,7 +108,7 @@ test('a search shows its results and its packages', async ({ page }) => {
   await field.press('Escape');
   await expect(resting(page)).toBeVisible();
   await expect(field).toHaveValue('');
-  expect(addressOf(page)).toBe('');
+  await expect.poll(() => addressOf(page)).toBe('');
   await search(page, 'drizzle');
   await expect(selected(page)).toHaveAttribute('data-package', 'database-drizzle');
   await field.press('Enter');
@@ -129,10 +129,10 @@ test('the figure chooses a package and leaves the search alone', async ({ page }
   await expect(fieldOf(page)).toHaveValue('saga');
   await expect(selected(page)).toHaveAttribute('data-package', 'plugin-sagas-core');
   expect((await countsOf(page))[0]).toBe(before);
-  expect(addressOf(page)).toBe('?q=saga&package=service');
+  await expect.poll(() => addressOf(page)).toBe('?q=saga&package=service');
   await reset.click();
   await expect(chosen(page)).toHaveText('plugin-sagas-core');
-  expect(addressOf(page)).toBe('?q=saga');
+  await expect.poll(() => addressOf(page)).toBe('?q=saga');
 
   // With the keyboard the figure is one stop, and the arrow keys go from name to name.
   await chosen(page).focus();
@@ -181,7 +181,9 @@ test('an area shows its pages and its packages', async ({ page }) => {
   await expect(token).toHaveText('Durable workflows');
   await expect(fieldOf(page)).toHaveValue('');
   await expect(page.getByRole('heading', { name: 'Pages', level: 2 })).toBeVisible();
-  expect(addressOf(page)).toBe('?area=durable-workflows&package=plugin-sagas-core');
+  await expect.poll(() => addressOf(page)).toBe(
+    '?area=durable-workflows&package=plugin-sagas-core',
+  );
   await expect(chosen(page)).toHaveText('plugin-sagas-core');
   await expect(selected(page)).toHaveCount(0);
   expect((await countsOf(page))[0]).toBeGreaterThan(10);
@@ -205,12 +207,12 @@ test('the address restores the view', async ({ page }) => {
   await expect(fieldOf(page)).toHaveValue('saga');
   await expect(selected(page)).toHaveAttribute('data-package', 'plugin-sagas-core');
   await expect(chosen(page)).toHaveText('service');
-  expect(addressOf(page)).toBe('?q=saga&package=service');
+  await expect.poll(() => addressOf(page)).toBe('?q=saga&package=service');
 
   await openHub(page, '?area=ai');
   await expect(page.locator('.hub-token')).toHaveText('AI');
   await expect(chosen(page)).toHaveText(/^(?:ai|plugin-ai)/);
-  expect(addressOf(page)).toBe('?area=ai');
+  await expect.poll(() => addressOf(page)).toBe('?area=ai');
 
   await openHub(page, '?package=queue');
   await expect(chosen(page)).toHaveText('queue');
