@@ -34,6 +34,8 @@ export interface ProcessPort {
       readonly maxOutputBytes?: number;
       /** Text written completely to the child's standard input before it is closed. */
       readonly stdin?: string;
+      /** Output stream mode: `'piped'` (default) captures stdout/stderr; `'inherit'` streams live. */
+      readonly stdio?: 'piped' | 'inherit';
     },
   ): Promise<ProcessResult>;
 }
