@@ -7,7 +7,7 @@
 **The plugin authoring contract for NetScript: a fluent `definePlugin` builder producing type-safe
 manifests that host tooling turns into runtime files, services, and Aspire resources.**
 
-Every NetScript plugin — workers, sagas, triggers, streams, auth, AI, and yours — is at its core a
+Every NetScript plugin (workers, sagas, triggers, streams, auth, AI, and yours) is at its core a
 manifest: plain, validated data declaring what the plugin contributes to an app. This package is
 where that contract lives. `definePlugin` gives authors a chainable, type-narrowing builder;
 `inspectPlugin` and `verifyPlugin` give hosts and tests a way to interrogate any manifest without
@@ -15,24 +15,24 @@ executing it. If you are building a plugin or a tool that consumes plugins, this
 build against.
 
 Because manifests are data, the whole ecosystem stays inspectable: the CLI scaffolds from them,
-Aspire wiring is generated from them, and marketplace tooling reads them — all without running
+Aspire wiring is generated from them, and marketplace tooling reads them, all without running
 plugin code.
 
 ## Why authors use it
 
-- **A builder that catches mistakes at compile time** — `definePlugin(name, version)` returns a
+- **A builder that catches mistakes at compile time**: `definePlugin(name, version)` returns a
   chainable, type-narrowing `PluginBuilder`; `.build()` yields a schema-validated `PluginManifest`
   with typed `PluginError` classes for invalid or duplicate definitions.
-- **A rich contribution vocabulary** — declare services, background processors, stream topics,
+- **A rich contribution vocabulary**: declare services, background processors, stream topics,
   database schemas, migrations, runtime-config topics, and telemetry as typed contribution axes.
-- **Typed cross-plugin dependencies** — `.withDependencies({...})` registers sibling plugins by
+- **Typed cross-plugin dependencies**: `.withDependencies({...})` registers sibling plugins by
   alias and threads a `DependencyContext` into contribution callbacks.
-- **Inspection without execution** — `inspectPlugin` returns a JSON-stable report for a manifest,
+- **Inspection without execution**: `inspectPlugin` returns a JSON-stable report for a manifest,
   registry, or path target; `verifyPlugin` checks a manifest against declared expectations.
-- **One service identity contract** — `Principal` and `ServiceHandlerContext` are owned by
+- **One service identity contract**: `Principal` and `ServiceHandlerContext` are owned by
   `@netscript/service`; the plugin root and `./service` entrypoint re-export those same types rather
   than defining plugin-local copies.
-- **Focused subpaths for every consumer** — host tooling, CLI command groups, discovery, abstract
+- **Focused subpaths for every consumer**: host tooling, CLI command groups, discovery, abstract
   bases, protocol, templates, and test fixtures each get their own entrypoint, so nobody imports
   more than they need.
 
@@ -60,7 +60,7 @@ the pre-release line.
 ```typescript
 import { definePlugin, inspectPlugin } from '@netscript/plugin';
 
-const plugin = definePlugin('@example/billing', '0.0.1-alpha.0')
+const plugin = definePlugin('@example/billing', '1.0.0')
   .withDescription('Billing service and invoice processor.')
   .withService({
     name: 'billing-api',
@@ -362,7 +362,7 @@ snapshotted per extractor instance. Malformed identifiers, blank axes, conflicti
 a callee, and a recognizable contribution factory call without a matching declaration throw a
 `TypeError` instead of silently omitting contributions.
 
-This changes the migration boundary for projects scaffolded before `0.0.7`: re-run plugin sync or
+This changes the migration boundary for older scaffolded projects: re-run plugin sync or
 update so each installed plugin's control-plane module receives its declaration before using
 no-argument discovery. Updates validate the staged, regenerated modules, so older workers and
 triggers installations can acquire their missing declarations during the update itself. Passing
@@ -404,25 +404,36 @@ covers discovery failures; applying files retains normal filesystem error behavi
 SDK compatibility: `ContributionBuilderPattern.axis` is now `string | null`; tooling reading this
 property must narrow `axis !== null` before using it as a string.
 
+## Permissions
+
+- **Root `.`, `./abstracts`, `./config`, `./protocol`, `./contract-base`, `./testing`:** plain
+  manifests, builders, and contracts requiring no Deno permissions.
+- **`./loader`, `./scaffold`, `./cli`, `./adapter`:** require `--allow-read` and `--allow-write`
+  for project files and generated artifacts.
+- **`./service`, `./health`, `./sdk`:** require `--allow-env` and `--allow-net` for service
+  listeners, health probes, and internal-credential headers.
+
 ## Docs
 
-- **Plugin reference — builder, contributions, and inspection**:
+- **Plugin reference** (builder, contributions, and inspection):
   [rickylabs.github.io/netscript/reference/plugin/](https://rickylabs.github.io/netscript/reference/plugin/)
-- **Orchestration & Runtime — how manifests become running apps**:
+- **Orchestration & Runtime** (how manifests become running apps):
   [rickylabs.github.io/netscript/orchestration-runtime/](https://rickylabs.github.io/netscript/orchestration-runtime/)
-- **How-to — author a plugin**:
+- **How-to** (author a plugin):
   [rickylabs.github.io/netscript/how-to/author-a-plugin/](https://rickylabs.github.io/netscript/how-to/author-a-plugin/)
 - **API docs on JSR**: [jsr.io/@netscript/plugin/doc](https://jsr.io/@netscript/plugin/doc)
 
 ## Compatibility
 
-Manifests and the builder are plain TypeScript — importable in any TypeScript environment, including
-Node.js and Bun via JSR's npm compatibility. The loader and CLI plumbing target Deno 2.9+, matching
+Manifests and the builder are plain TypeScript, importable in any TypeScript environment, including
+Node.js and Bun via JSR's npm compatibility. The loader and CLI plumbing target
+[the pinned workspace Deno version](https://github.com/rickylabs/netscript/blob/next/.github/toolchain.env),
+matching
 the NetScript hosts that consume them.
 
 ## License
 
-Apache-2.0 — see [LICENSE](https://github.com/rickylabs/netscript/blob/main/LICENSE). Published to
+Apache-2.0. See [LICENSE](https://github.com/rickylabs/netscript/blob/main/LICENSE). Published to
 JSR with cryptographically verified provenance.
 
 ## Explicit service authentication

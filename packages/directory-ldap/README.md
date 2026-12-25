@@ -17,20 +17,20 @@ resolution. It does not support generic OpenLDAP string UUIDs or POSIX account s
 
 ## Why teams use it
 
-- **Strict TLS by default** — Uses `ldaps://` or explicit StartTLS with `rejectUnauthorized: true`
+- **Strict TLS by default**: Uses `ldaps://` or explicit StartTLS with `rejectUnauthorized: true`
   and custom CA bundles from `tls.caFile` or `tls.ca`. Plaintext `ldap://` is refused unless
   `tls.allowInsecurePlaintextDev: true` is explicitly opted in.
-- **`*_FILE` secret discipline** — Service-account bind passwords are read before each bind from
+- **`*_FILE` secret discipline**: Service-account bind passwords are read before each bind from
   `bindPasswordFile`. Inline passwords, URL credentials, and secret/DN echoes in errors or health
   probes are rejected or redacted.
-- **Zero LDAP filter string concatenation** — Every query constructs `ldapts` filter AST objects
+- **Zero LDAP filter string concatenation**: Every query constructs `ldapts` filter AST objects
   (`AndFilter`, `OrFilter`, `NotFilter`, `EqualityFilter`, `SubstringFilter`, `ExtensibleFilter`),
   preventing filter injection on hostile search input (`*`, `(`, `)`, `\`, `\0`).
-- **Active Directory fidelity** — Decodes mixed-endian binary `objectGUID`, evaluates
+- **Active Directory fidelity**: Decodes mixed-endian binary `objectGUID`, evaluates
   `userAccountControl` (`ACCOUNTDISABLE`) and Windows FILETIME `accountExpires` fail-closed, runs
   bounded `LDAP_MATCHING_RULE_IN_CHAIN` (`1.2.840.113556.1.4.1941`) queries against explicit
   candidate groups, and handles AD `primaryGroupID` via `objectSid` RID derivation.
-- **Ordered multi-host failover & redacted health** — Tries configured directory controllers in
+- **Ordered multi-host failover & redacted health**: Tries configured directory controllers in
   order, fails fast on unauthorized credentials to avoid account lockouts, and reports
   `'healthy'` / `'degraded'` / `'unhealthy'` across all configured hosts in `health()`.
 
@@ -120,11 +120,17 @@ console.log(membership.memberOf, status.status, status.reachableHosts, status.to
 The always-current symbol list is
 [`deno doc jsr:@netscript/directory-ldap@<version>`](https://jsr.io/@netscript/directory-ldap/doc).
 
+## Permissions
+
+Requires `--allow-net` for outbound `ldaps://` or StartTLS LDAP directory connections and
+`--allow-read` for `bindPasswordFile` secret files. Optional Samba AD integration tests also read
+`NETSCRIPT_LDAP_INTEGRATION_URL` (`--allow-env`).
+
 ## Docs
 
 - **LDAP adapter reference**:
   [rickylabs.github.io/netscript/reference/directory-ldap/](https://rickylabs.github.io/netscript/reference/directory-ldap/)
-- **Identity & Access — live directory queries**:
+- **Identity & Access** (live directory queries):
   [rickylabs.github.io/netscript/identity-access/directory/](https://rickylabs.github.io/netscript/identity-access/directory/)
 - **Core port reference**:
   [rickylabs.github.io/netscript/reference/plugin-directory-core/](https://rickylabs.github.io/netscript/reference/plugin-directory-core/)
@@ -133,10 +139,12 @@ The always-current symbol list is
 
 ## Compatibility
 
-Targets Deno 2.9+ with `ldapts` (`9.3.1` pinned via the workspace catalog). Optional Samba AD
+Targets
+[the pinned workspace Deno version](https://github.com/rickylabs/netscript/blob/next/.github/toolchain.env)
+with `ldapts` (`9.3.1` pinned via the workspace catalog). Optional Samba AD
 container integration tests are skipped unless `NETSCRIPT_LDAP_INTEGRATION_URL` is configured.
 
 ## License
 
-Apache-2.0 — see [LICENSE](https://github.com/rickylabs/netscript/blob/main/LICENSE). Published to
+Apache-2.0. See [LICENSE](https://github.com/rickylabs/netscript/blob/main/LICENSE). Published to
 JSR with cryptographically verified provenance.

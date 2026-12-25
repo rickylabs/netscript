@@ -16,13 +16,13 @@ map and need no changes.
 
 ## Why teams use it
 
-- **Exact copy bytes** — every value is the byte-identical source file a theme item copies, so a
+- **Exact copy bytes**: every value is the byte-identical source file a theme item copies, so a
   copied preset matches the registry release it came from.
-- **One key space** — keys are paths relative to the `@netscript/fresh-ui` package root, the same
+- **One key space**: keys are paths relative to the `@netscript/fresh-ui` package root, the same
   keys `FRESH_UI_REGISTRY_CONTENT` uses, so either lookup finds the same file.
-- **Read themes without components** — design tooling and agents can read preset CSS, token
+- **Read themes without components**: design tooling and agents can read preset CSS, token
   sources or theme specifications without loading the component registry.
-- **No runtime dependencies** — the package is one generated data module and one entrypoint.
+- **No runtime dependencies**: the package is one generated data module and one entrypoint.
 
 ## Architecture
 
@@ -109,11 +109,16 @@ fresh-ui-relative source path to exact file content. It holds:
 Core theme files (`styles.css`, `theme-bridge.css`, `tokens.css`, `fonts.json`,
 `theme-preset.json`) stay in `@netscript/fresh-ui`.
 
+## Permissions
+
+Requires no Deno permissions. The package exports embedded data decoded in memory with the standard
+`DecompressionStream` API.
+
 ## Docs
 
 - **Reference**:
   [rickylabs.github.io/netscript/reference/fresh-ui-themes/](https://rickylabs.github.io/netscript/reference/fresh-ui-themes/)
-- **Fresh UI reference — the registry that merges this content**:
+- **Fresh UI reference** (the registry that merges this content):
   [rickylabs.github.io/netscript/reference/fresh-ui/](https://rickylabs.github.io/netscript/reference/fresh-ui/)
 - **Design system architecture**:
   [docs/design-system/ARCHITECTURE.md](https://github.com/rickylabs/netscript/blob/main/docs/design-system/ARCHITECTURE.md)
@@ -127,5 +132,5 @@ Pure data with no imports. Runs on Deno 2+ and in any modern browser; decoding u
 
 ## License
 
-Apache-2.0 — see [LICENSE](https://github.com/rickylabs/netscript/blob/main/LICENSE). Published to
+Apache-2.0. See [LICENSE](https://github.com/rickylabs/netscript/blob/main/LICENSE). Published to
 JSR with cryptographically verified provenance.

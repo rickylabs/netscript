@@ -10,25 +10,25 @@ and maps them to NetScript principals through the standard auth backend port.**
 When WorkOS AuthKit handles your sign-in, the remaining question is what your API does with the
 credential on every request. This package answers it twice: `createWorkosAuthenticator` verifies
 AuthKit sealed-session cookies (with optional automatic refresh), and
-`createWorkosAccessTokenAuthenticator` verifies bearer access tokens against the WorkOS JWKS — both
+`createWorkosAccessTokenAuthenticator` verifies bearer access tokens against the WorkOS JWKS, both
 producing the same NetScript `Principal`, so route handlers authorize identically whether the caller
 is a browser session or an API client. `createWorkosBackend` bundles the cookie path into the full
 `AuthBackendPort` that NetScript services consume.
 
 ## Why teams use it
 
-- **Standard backend port** — `createWorkosBackend(options)` returns a pure `AuthBackendPort` named
+- **Standard backend port**: `createWorkosBackend(options)` returns a pure `AuthBackendPort` named
   `workos` with a provider registry, request-derived session lookup, backend-owned session-token
   crypto, and principal mapping.
-- **Sealed-session authenticator** — `createWorkosAuthenticator(options)` verifies AuthKit
+- **Sealed-session authenticator**: `createWorkosAuthenticator(options)` verifies AuthKit
   sealed-session cookies and plugs directly into `@netscript/service` authentication.
-- **Bearer JWT authenticator** — `createWorkosAccessTokenAuthenticator(options)` verifies user
+- **Bearer JWT authenticator**: `createWorkosAccessTokenAuthenticator(options)` verifies user
   access tokens against the WorkOS JWKS (or delegates to `workos.userManagement.verifyAccessToken`),
   enforces `client_id` and the full user-token claim set (rejecting M2M, third-party Connect, agent,
   and widget tokens), and throws `WorkosProviderUnavailableError` on JWKS outages.
-- **Faithful principal mapping** — the WorkOS user id or JWT `sub` becomes `subject`, WorkOS
+- **Faithful principal mapping**: the WorkOS user id or JWT `sub` becomes `subject`, WorkOS
   permissions become `scopes`, and `organizationId`, `sessionId`, and `exp` surface as claims.
-- **Honest capability boundaries** — WorkOS owns session creation and cookie refresh flows, so
+- **Honest capability boundaries**: WorkOS owns session creation and cookie refresh flows, so
   `createSession` and `refreshSession` raise `AuthBackendOperationUnsupportedError`. Single-session
   `revokeSession` and subject-wide `revokeSubjectSessions` are supported when a durable
   `WorkosRevocationStore` and a WorkOS SDK client are supplied.
@@ -114,8 +114,9 @@ deployed auth APIs.
 ### Upgrading pre-0.0.8 revocation stores
 
 Pending revocation keys use compact ISO timestamp strings and retention repair uses per-job
-outstanding markers. When upgrading a deployment originally created before `0.0.8`, stop admitting
-new global logouts and let the existing worker drain pending revocations and retention repair. Then
+outstanding markers. When upgrading a deployment originally created before compact revocation keys
+were introduced, stop admitting new global logouts and let the existing worker drain pending
+revocations and retention repair. Then
 stop all older auth replicas and upgrade them together before resuming logouts. Keep subject fences
 and session tombstones; do not delete revocation state or run old and new workers together. Existing
 completed fences and retained tombstones remain compatible. `WorkosRevocationJob.tombstoneAfter` is
@@ -148,11 +149,16 @@ The always-current symbol list is
 [`deno doc jsr:@netscript/auth-workos@<version>`](https://jsr.io/@netscript/auth-workos/doc) (pin
 `<version>` on the pre-release line, as above).
 
+## Permissions
+
+Requires `--allow-net` for WorkOS API and JWKS requests and `--allow-env` for reading WorkOS
+credentials and cookie sealing configuration from the environment.
+
 ## Docs
 
-- **Reference — options, authenticators, and exports**:
+- **Reference** (options, authenticators, and exports):
   [rickylabs.github.io/netscript/reference/auth-workos/](https://rickylabs.github.io/netscript/reference/auth-workos/)
-- **Identity & Access — how NetScript authentication fits together**:
+- **Identity & Access** (how NetScript authentication fits together):
   [rickylabs.github.io/netscript/identity-access/](https://rickylabs.github.io/netscript/identity-access/)
 - **How-to: add authentication**:
   [rickylabs.github.io/netscript/how-to/add-authentication/](https://rickylabs.github.io/netscript/how-to/add-authentication/)
@@ -169,5 +175,5 @@ as `unknown` for existing consumers.
 
 ## License
 
-Apache-2.0 — see [LICENSE](https://github.com/rickylabs/netscript/blob/main/LICENSE). Published to
+Apache-2.0. See [LICENSE](https://github.com/rickylabs/netscript/blob/main/LICENSE). Published to
 JSR with cryptographically verified provenance.

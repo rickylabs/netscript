@@ -7,12 +7,12 @@
 **The reusable trigger core for NetScript: a handler-first DSL for webhook, scheduled, and
 file-watch triggers, with ack-then-process ingress and durable processing.**
 
-The hard part of triggers is not receiving them — it is surviving them: duplicate webhooks, senders
+The hard part of triggers is not receiving them; it is surviving them: duplicate webhooks, senders
 that retry on slow responses, crashes between the acknowledgement and the work. This package encodes
 the discipline. `defineWebhook`, `defineScheduledTrigger`, and `defineFileWatch` take the handler
 first and a frozen spec second; ingress verifies and persists an event before responding `202`; and
 the processor applies idempotency, retry policy, bounded concurrency, dead-lettering, and
-circuit-breaking around every dispatch — all through explicit ports you can swap.
+circuit-breaking around every dispatch, all through explicit ports you can swap.
 
 This is the core the deployable
 [`@netscript/plugin-triggers`](https://jsr.io/@netscript/plugin-triggers) plugin binds to a
@@ -20,17 +20,17 @@ NetScript host; use it directly for custom hosts, libraries, and tests.
 
 ## Why teams use it
 
-- **Handler-first authoring** — the handler is the first argument and the immutable spec the second;
+- **Handler-first authoring**: the handler is the first argument and the immutable spec the second;
   definitions are frozen and type-safe, and handlers emit actions such as `enqueueJob` to hand work
   to the worker pool.
-- **Ack-then-process ingress** — `createTriggerIngress` verifies the signature and persists the
+- **Ack-then-process ingress**: `createTriggerIngress` verifies the signature and persists the
   event through its `TriggerEventStorePort` before returning `202`, so a slow handler never blocks
   the sender and a crash after the acknowledgement replays from the stored event.
-- **A durable processor runtime** — `createTriggerProcessor` applies idempotency, retry, bounded
+- **A durable processor runtime**: `createTriggerProcessor` applies idempotency, retry, bounded
   concurrency, DLQ, and circuit-breaking around handler dispatch.
-- **Cron you can preview** — `computeNextFireTimes` renders upcoming fire times for a scheduled spec
+- **Cron you can preview**: `computeNextFireTimes` renders upcoming fire times for a scheduled spec
   without a running scheduler.
-- **Every boundary is a port** — ingress, processor, scheduler, event store, idempotency, DLQ,
+- **Every boundary is a port**: ingress, processor, scheduler, event store, idempotency, DLQ,
   clock, file-watcher, and webhook-verifier seams (`TriggerIngressPort`, `TriggerProcessorPort`, and
   siblings) are injected, so adapters stay swappable and tests stay deterministic.
 
@@ -155,11 +155,19 @@ The always-current symbol list is
 [`deno doc jsr:@netscript/plugin-triggers-core@<version>`](https://jsr.io/@netscript/plugin-triggers-core/doc)
 (pin `<version>` on the pre-release line, as above).
 
+## Permissions
+
+- **Definitions, builders, ports, contracts, in-memory stores, and `./testing`:** run in memory and
+  require no Deno permissions.
+- **Runtime and KV stores (`./runtime`, `./stores`, `./adapters`, `./discovery`):** require
+  `--unstable-kv` for Deno KV event/state stores, `--allow-env` for Aspire discovery and webhook
+  delivery configuration, and `--allow-net` when delivering outbound HTTP webhooks or using remote KV.
+
 ## Docs
 
-- **Triggers reference — the triggers family surface**:
+- **Triggers reference** (the triggers family surface):
   [rickylabs.github.io/netscript/reference/triggers/](https://rickylabs.github.io/netscript/reference/triggers/)
-- **Durable Workflows — durability, retries, and DLQ behavior**:
+- **Durable Workflows** (durability, retries, and DLQ behavior):
   [rickylabs.github.io/netscript/durable-workflows/](https://rickylabs.github.io/netscript/durable-workflows/)
 - **API docs on JSR**:
   [jsr.io/@netscript/plugin-triggers-core/doc](https://jsr.io/@netscript/plugin-triggers-core/doc)
@@ -167,12 +175,14 @@ The always-current symbol list is
 ## Compatibility
 
 Definitions and ports are plain TypeScript, importable anywhere. The KV-backed adapters (event
-store, enabled-state store) target Deno 2.9+ (Deno KV); the in-memory fixtures run with zero
+store, enabled-state store) target
+[the pinned workspace Deno version](https://github.com/rickylabs/netscript/blob/next/.github/toolchain.env)
+(Deno KV); the in-memory fixtures run with zero
 permissions.
 
 ## License
 
-Apache-2.0 — see [LICENSE](https://github.com/rickylabs/netscript/blob/main/LICENSE). Published to
+Apache-2.0. See [LICENSE](https://github.com/rickylabs/netscript/blob/main/LICENSE). Published to
 JSR with cryptographically verified provenance.
 
 ## KV retention

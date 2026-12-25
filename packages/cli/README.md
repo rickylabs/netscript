@@ -4,13 +4,13 @@
 [![CI](https://github.com/rickylabs/netscript/actions/workflows/ci.yml/badge.svg)](https://github.com/rickylabs/netscript/actions/workflows/ci.yml)
 [![Docs](https://img.shields.io/badge/docs-rickylabs.github.io-blue)](https://rickylabs.github.io/netscript/)
 
-**The NetScript command surface: scaffold a workspace, then grow it — contracts, services,
-databases, plugins, Fresh UI, deployment — with verbs that regenerate the derived wiring for you.**
+**The NetScript command surface: scaffold a workspace, then grow it (contracts, services,
+databases, plugins, Fresh UI, deployment) with verbs that regenerate the derived wiring for you.**
 
 Most scaffolds hand you a starting point and walk away; from then on, every added service or plugin
 means hand-editing orchestration files. The `netscript` binary works the other way around. `init`
-lays down a complete, running backend workspace — contracts, an example oRPC service, a
-Drizzle-backed database, the Fresh app, and the Aspire orchestration host — and every later verb that
+lays down a complete, running backend workspace (contracts, an example oRPC service, a
+Drizzle-backed database, the Fresh app, and the Aspire orchestration host), and every later verb that
 changes the workspace's shape regenerates what is derived from it: the AppHost helpers, the plugin
 registries, the contract version aggregates. You never hand-maintain the wiring.
 
@@ -19,22 +19,22 @@ NetScript owns the verbs and you own the process boundary.
 
 ## Why teams use it
 
-- **Scaffold-and-grow, not scaffold-and-diverge** — `init` writes the workspace, and every later
+- **Scaffold-and-grow, not scaffold-and-diverge**: `init` writes the workspace, and every later
   verb keeps the derived wiring in sync; the generated project is meant to be re-generated, not
   forked.
-- **See the blast radius first** — `netscript init my-app --dry-run` prints every file it would
+- **See the blast radius first**: `netscript init my-app --dry-run` prints every file it would
   write (183 files for a full postgres + service workspace) without touching the disk.
-- **Embeddable command tree** — `createPublicCli(host)` returns the full public surface against a
+- **Embeddable command tree**: `createPublicCli(host)` returns the full public surface against a
   host port, so your binary owns argv, exit codes, and permissions while NetScript owns the verbs.
-- **Plugin verbs by dispatch** — `dispatchPluginVerb` routes the framework-owned verbs (`install`,
+- **Plugin verbs by dispatch**: `dispatchPluginVerb` routes the framework-owned verbs (`install`,
   `sync`, `doctor`, …) into a plugin's own published CLI, so a plugin implements its verbs once and
   inherits the command surface.
-- **Deterministic testing surface** — `./testing` supplies in-memory filesystem, process, prompt,
+- **Deterministic testing surface**: `./testing` supplies in-memory filesystem, process, prompt,
   and logger ports plus fixture builders, so CLI and scaffold flows are tested without disk or
   subprocesses.
-- **Agent tooling in one command** — `netscript agent init` installs the MCP server configuration
+- **Agent tooling in one command**: `netscript agent init` installs the MCP server configuration
   and the matching skills into Claude Code and VS Code.
-- **Native desktop packaging** — `deploy desktop package` builds Deno Desktop installers per OS, and
+- **Native desktop packaging**: `deploy desktop package` builds Deno Desktop installers per OS, and
   `deploy desktop release prepare`/`serve` sign and host native update manifests and patches.
 
 ## Architecture
@@ -96,11 +96,12 @@ $ netscript init my-app --db postgres --service --yes --dry-run
 A starter is a complete application. `netscript init --list-starters` prints the available starters,
 and `--from` selects one. Without `--from`, the output of `init` does not change.
 
-| Starter     | Contents                                                                           |
-| ----------- | ---------------------------------------------------------------------------------- |
-| `shop`      | An online shop with a storefront, a checkout, a back office and an order assistant |
-| `assistant` | An AI assistant with chats, notes, planned tasks and changes that you approve      |
-| `analytics` | Web analytics without cookies, for several workspaces with members and websites    |
+| Starter     | Contents                                                                                                            |
+| ----------- | ------------------------------------------------------------------------------------------------------------------- |
+| `shop`      | An online shop with a storefront, a checkout, a back office and an order assistant                                  |
+| `assistant` | An AI assistant with chats, notes, planned tasks and changes that you approve                                       |
+| `analytics` | Web analytics without cookies, for several workspaces with members and websites                                     |
+| `finance`   | A finance back office with invoices, expense approvals, payments, custom roles, webhooks and an append-only audit log |
 
 ```sh
 netscript init my-shop --from shop --yes
@@ -109,9 +110,9 @@ deno task setup
 deno task aspire:start
 ```
 
-Each starter sets a theme. Forma (shop) uses Studio Utility, Cove (assistant) uses Studio Cloud
-and Relay (analytics) uses Studio Ledger. To choose another theme, pass its name or a code from the
-theme builder. For example, run `netscript init my-shop --from shop --preset cupertino --yes`.
+Each starter sets a theme. Forma (shop) uses Studio Utility, Cove (assistant) and Alder (finance)
+use Studio Cloud, and Relay (analytics) uses Studio Ledger. To choose another theme, pass its name
+or a code from the theme builder. For example, run `netscript init my-shop --from shop --preset cupertino --yes`.
 
 Each starter has the same two tasks: `deno task setup` prepares the application, and
 `deno task netscript <command>` runs the CLI that belongs to the project. The earlier name
@@ -128,7 +129,7 @@ The generated `starter/README.md` describes the application and its extension po
 The Assistant uses durable private conversations and read-only order MCP tools. Without a model
 credential it renders provider setup. Private chat currently requires a POSIX host for
 credential-file permissions. SQLite uses the local Garnet fallback when Docker is absent;
-PostgreSQL requires Docker. Deno 2.9.8 and the pinned Aspire/.NET toolchain are required.
+PostgreSQL requires Docker. The pinned workspace Deno and Aspire/.NET toolchain are required.
 
 ## Managed Garnet durability
 
@@ -148,18 +149,18 @@ for configuration.
 | Group         | What it owns                                                                                                                       |
 | ------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
 | `init`        | Scaffold a new workspace (`--db`, `--service`, `--no-aspire`, `--dry-run`).                                                        |
-| `contract`    | `add`, `add-route`, `version`, `inspect`, `list`, `remove` — the typed oRPC contract surface.                                      |
-| `service`     | `add`, `add-handler`, `ref`, `set`, `list`, `remove`, `generate` — service workspaces and their orchestration registration.        |
-| `db`          | `add`, `init`, `migrate`, `plan`, `check`, `push`, `pull`, `dto-emit`, `doctor`, `seed`, `status`, `studio`, `reset`, `deploy`, `adopt` — Drizzle database lifecycle. |
-| `plugin`      | `new`, `scaffold`, `install`, `remove`, `sync`, `update`, `doctor`, `list`, `info`, `ai`, `auth` — first- and third-party plugins. |
-| `ui:*` | `ui:init`, `ui:add` (including `a2ui` / `mcp-apps` with `--routes`), `ui:apply`, `ui:catalog`, discovery, registry/preset management, `ui:build`, `ui:migrate variants` and `ui:migrate charts` — app-owned Fresh UI copies, A2UI v1.0 catalogs, and tokens. |
-| `tokens`      | `init`, `build`, `clean` — app-owned DTCG sources and generated Fresh UI assets, selected with `--app` or `--project-root`. |
-| `generate`    | `aspire`, `plugins`, `runtime-schemas` — regenerate derived artifacts on demand.                                                   |
-| `config`      | `inspect`, `get`, `set`, `override`, `runtime` — resolved configuration and runtime overrides.                                     |
-| `agent`       | `init`, `mcp` — install and run the agent tooling.                                                                                 |
+| `contract`    | `add`, `add-route`, `version`, `inspect`, `list`, `remove`: the typed oRPC contract surface.                                      |
+| `service`     | `add`, `add-handler`, `ref`, `set`, `list`, `remove`, `generate`: service workspaces and their orchestration registration.        |
+| `db`          | `add`, `init`, `migrate`, `plan`, `check`, `push`, `pull`, `dto-emit`, `doctor`, `seed`, `status`, `studio`, `reset`, `deploy`, `adopt`: Drizzle database lifecycle. |
+| `plugin`      | `new`, `scaffold`, `install`, `remove`, `sync`, `update`, `doctor`, `list`, `info`, `ai`, `auth`: first- and third-party plugins. |
+| `ui:*` | `ui:init`, `ui:add` (including `a2ui` / `mcp-apps` with `--routes`), `ui:apply`, `ui:catalog`, discovery, registry/preset management, `ui:build`, `ui:migrate variants` and `ui:migrate charts`: app-owned Fresh UI copies, A2UI v1.0 catalogs, and tokens. |
+| `tokens`      | `init`, `build`, `clean`: app-owned DTCG sources and generated Fresh UI assets, selected with `--app` or `--project-root`. |
+| `generate`    | `aspire`, `plugins`, `runtime-schemas`: regenerate derived artifacts on demand.                                                   |
+| `config`      | `inspect`, `get`, `set`, `override`, `runtime`: resolved configuration and runtime overrides.                                     |
+| `agent`       | `init`, `mcp`: install and run the agent tooling.                                                                                 |
 | `compile`     | Build one service entrypoint into a standalone executable with explicit runtime permissions.                                      |
 | `deploy`      | Bare-metal, Deno Deploy, Kubernetes, Azure, Cloud Run, and native desktop targets (see below).                                     |
-| `marketplace` | `search`, `publish` — plugin discovery and distribution.                                                                           |
+| `marketplace` | `search`, `publish`: plugin discovery and distribution.                                                                           |
 
 `netscript <group> --help` prints the live tree for any group; it is generated from the same command
 definitions this package exports, so it never drifts from the binary you installed.
@@ -244,7 +245,7 @@ omitted, a single existing `.zed` or `.vscode` directory selects the target. Uns
 fail with the supported list and may use `--editor none` plus a manual MCP configuration. Agent
 hosts remain selectable with `--host claude|vscode|all`. The installed server entry runs
 `netscript agent mcp` ([`@netscript/mcp`](https://jsr.io/@netscript/mcp)); its data boundary covers
-telemetry, project metadata, generated registries, and public docs — never project source,
+telemetry, project metadata, generated registries, and public docs, never project source,
 environment values, credentials, or secrets. The generated Deno invocation disables consumer lock
 discovery for both the server and its diagnostic child processes, so starting or using MCP leaves
 the application's `deno.lock` byte-identical.
@@ -287,7 +288,7 @@ cannot honour.
 | `desktop`                                                   | `package` builds native Deno Desktop installers; `release prepare`/`serve` sign and host native updates (see below).      |
 
 Cloud authentication and RBAC stay operator-owned: NetScript mints no credentials and hand-authors
-no Helm, Bicep, or Kubernetes manifests. Compiled binaries are unsigned — signing is a deliberate
+no Helm, Bicep, or Kubernetes manifests. Compiled binaries are unsigned; signing is a deliberate
 manual hook between `deploy build` and `deploy install`.
 
 ### Packaged installation service identity
@@ -322,7 +323,7 @@ require separate platform qualification; the focused tests exercise the policy t
 port and execute a relocated native binary on the test host.
 
 Compose service authentication and SDK callers as described in the
-[internal procedure recipe](../../docs/site/services-sdk/how-to/call-internal-procedures.md). For
+[internal procedure recipe](https://rickylabs.github.io/netscript/services-sdk/how-to/call-internal-procedures/). For
 rotation, stop all backends, replace only the secret file with fresh cryptographically random text
 (32–4096 bytes), preserve its restrictions, and restart every backend and its SDK clients. Workers
 use this installation identity independently of any browser, phone app, or user session.
@@ -354,17 +355,17 @@ Every invocation uses an explicit target and output path. Omitted formats produc
 the selected OS: `.app`/`.dmg` on macOS, `.AppImage`/`.deb`/`.rpm` on Linux, and `.msi` on Windows.
 Runtime compression defaults to `xz`; select `--compression none|lzma|zstd` explicitly when needed
 (`zstd` requires the external `zstd` executable). The `.dmg` format requires a macOS host, and an
-unfiltered `--all-targets` includes `.dmg` — run that complete matrix on macOS, or use repeatable
+unfiltered `--all-targets` includes `.dmg`; run that complete matrix on macOS, or use repeatable
 `--format` filters elsewhere while still cross-compiling the remaining targets.
 
 Native installers are unsigned at this stage. Platform signing is separate from the Ed25519
 update-manifest signature and stays an external CI step between packaging and release preparation:
 
-- **Windows** — Authenticode-sign the `.msi` with `signtool` (SHA-256 timestamp authority), then
+- **Windows**: Authenticode-sign the `.msi` with `signtool` (SHA-256 timestamp authority), then
   verify on a clean Windows runner.
-- **macOS** — codesign the `.app` and nested code with a Developer ID identity, sign or create the
+- **macOS**: codesign the `.app` and nested code with a Developer ID identity, sign or create the
   `.dmg`, notarize with Apple's notary service, and staple/validate the ticket.
-- **Linux** — apply your repository/distribution signing policy to `.deb` and `.rpm`; AppImage
+- **Linux**: apply your repository/distribution signing policy to `.deb` and `.rpm`; AppImage
   signing is likewise an external release-policy step.
 
 The CLI intentionally accepts no certificate credentials and never invokes those platform tools.
@@ -383,7 +384,7 @@ netscript deploy desktop release prepare \
 Preparation needs read access to the runtime libraries and the PKCS#8 Ed25519 private key, write
 access to `.deploy/desktop/releases`, and run access to an external bsdiff 4.x-compatible
 executable; the key never leaves the authoring process. Each channel/target route keeps private,
-strictly monotonic sequence state — a failed final manifest replacement burns that sequence, so
+strictly monotonic sequence state; a failed final manifest replacement burns that sequence, so
 retry with a higher number. Immutable patches are written first, the private high-water second, and
 `latest.json` last.
 
@@ -398,7 +399,7 @@ netscript deploy desktop release serve \
 For `baseUrl: "https://releases.example.com/application"`, the native manifest resolves to
 `/application/<channel>/<os>-<arch>/latest.json`. Terminate public HTTPS at a trusted reverse proxy;
 the built-in listener is transport-neutral and intended for a protected origin. It serves only
-GET/HEAD allowlisted manifests, patches, and installers — private high-water files, dot paths,
+GET/HEAD allowlisted manifests, patches, and installers; private high-water files, dot paths,
 traversal, encoded separators, and symlink escapes are never served.
 
 Windows native apply remains unsupported upstream, so applications handle the SDK seam's
@@ -423,9 +424,15 @@ startAutoUpdate({
 declare function showInstallerPrompt(url: string): void;
 ```
 
-### Deploy permissions
+<a id="deploy-permissions"></a>
 
-A host binary embedding the deploy surface must grant:
+## Permissions
+
+The globally installed `netscript` binary runs with `--allow-all` because scaffolding, database,
+plugin, and deployment verbs read and write the workspace, spawn external tools (`aspire`, `docker`,
+`gcloud`, `bsdiff`, `zstd`, `servy`), and probe local services.
+
+A host binary embedding `@netscript/cli` (including the deploy surface) must grant:
 
 | Permission      | Why                                                                                                     |
 | --------------- | ------------------------------------------------------------------------------------------------------- |
@@ -435,6 +442,8 @@ A host binary embedding the deploy surface must grant:
 | `--allow-net`   | Listen for release HTTP requests and health-probe activated services.                                   |
 | `--allow-sys`   | Resolve the host OS/triple to select the Servy vs. systemd adapter and compile target.                  |
 | `--allow-env`   | Read the deploy owner principal for the Windows secret-file ACL; provider CLIs read their auth tokens.  |
+
+`./scaffolding` and `./testing` use injected ports and require no ambient Deno permissions.
 
 ## Library surface
 
@@ -449,13 +458,13 @@ The always-current symbol list is
 
 ## Docs
 
-- **CLI & scaffold — the full command walkthrough**:
+- **CLI & scaffold** (the full command walkthrough):
   [rickylabs.github.io/netscript/orchestration-runtime/cli-scaffold/](https://rickylabs.github.io/netscript/orchestration-runtime/cli-scaffold/)
 - **Reference**:
   [rickylabs.github.io/netscript/reference/cli/](https://rickylabs.github.io/netscript/reference/cli/)
-- **How-to — author a plugin**:
+- **How-to** (author a plugin):
   [rickylabs.github.io/netscript/how-to/author-a-plugin/](https://rickylabs.github.io/netscript/how-to/author-a-plugin/)
-- **How-to — deploy**:
+- **How-to** (deploy):
   [rickylabs.github.io/netscript/how-to/deploy/](https://rickylabs.github.io/netscript/how-to/deploy/)
 - **Agent tooling**:
   [rickylabs.github.io/netscript/capabilities/agent-tooling/](https://rickylabs.github.io/netscript/capabilities/agent-tooling/)
@@ -470,7 +479,7 @@ orchestration host.
 
 ## License
 
-Apache-2.0 — see [LICENSE](https://github.com/rickylabs/netscript/blob/main/LICENSE). Published to
+Apache-2.0. See [LICENSE](https://github.com/rickylabs/netscript/blob/main/LICENSE). Published to
 JSR with cryptographically verified provenance.
 
 ### Browser-auth reconciliation reports

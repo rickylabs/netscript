@@ -15,24 +15,24 @@ whose `upsert`/`delete` appends are idempotent and auto-claimed; and the diagnos
 a schema or resolve the stream endpoint without opening a socket.
 
 This is the layer the [`@netscript/plugin-streams`](https://jsr.io/@netscript/plugin-streams)
-plugin's service and the other NetScript plugins build on when they project entities — executions,
-sagas, sessions — into durable topics.
+plugin's service and the other NetScript plugins build on when they project entities (executions,
+sagas, sessions) into durable topics.
 
 ## Why teams use it
 
-- **Type-safe stream schemas** — `defineStreamSchema` builds a state schema from
+- **Type-safe stream schemas**: `defineStreamSchema` builds a state schema from
   standard-schema-validated collections, keyed by collection name with a configured `primaryKey`.
-- **Idempotent, singleton producers** — `createDurableStream` returns one `DurableStreamProducer`
+- **Idempotent, singleton producers**: `createDurableStream` returns one `DurableStreamProducer`
   per stream path, appending `upsert`/`delete` change events with idempotent, auto-claimed delivery
   and graceful `flush`/`close`.
-- **One versioned SSE authority** — `./sse` validates the named `data`/`control` wire frames and
+- **One versioned SSE authority**: `./sse` validates the named `data`/`control` wire frames and
   exposes typed heartbeat/error outcomes plus replay state for durable consumers.
-- **Endpoint resolution** — Import `getStreamsUrl`, `getStreamsAuth` and `buildStreamUrl` from
+- **Endpoint resolution**: Import `getStreamsUrl`, `getStreamsAuth` and `buildStreamUrl` from
   `@netscript/plugin-streams-core/config` in browser code. This entry point keeps the server
   producer out of the bundle. In the browser, `getStreamsAuth()` returns an empty header object.
-- **Diagnostics without a socket** — `inspectStreamTopic` produces a JSON-stable inspection report
+- **Diagnostics without a socket**: `inspectStreamTopic` produces a JSON-stable inspection report
   for a schema and optional producer metadata.
-- **Test without a server** — `./testing` ships `MemoryStreamProducer` and
+- **Test without a server**: `./testing` ships `MemoryStreamProducer` and
   `createStreamTopicFixture` for socket-free tests; `./telemetry` exposes span names and
   instrumentation registration.
 
@@ -157,11 +157,19 @@ The always-current symbol list is
 [`deno doc jsr:@netscript/plugin-streams-core@<version>`](https://jsr.io/@netscript/plugin-streams-core/doc)
 (pin `<version>` on the pre-release line, as above).
 
+## Permissions
+
+- **Schema definitions, `./sse` wire validators, and `./testing`:** run in memory and require no
+  Deno permissions.
+- **Producers, `./admin`, `./proxy`, `./tcp-sse`, `./discovery`:** require `--allow-net` to reach
+  or serve the Durable Streams endpoint and `--allow-env` when resolving stream URLs and auth tokens
+  from environment variables.
+
 ## Docs
 
-- **Streams reference — the streams family surface**:
+- **Streams reference** (the streams family surface):
   [rickylabs.github.io/netscript/reference/streams/](https://rickylabs.github.io/netscript/reference/streams/)
-- **Streams capability — durable topics end to end**:
+- **Streams capability** (durable topics end to end):
   [rickylabs.github.io/netscript/capabilities/streams/](https://rickylabs.github.io/netscript/capabilities/streams/)
 - **API docs on JSR**:
   [jsr.io/@netscript/plugin-streams-core/doc](https://jsr.io/@netscript/plugin-streams-core/doc)
@@ -174,7 +182,7 @@ zero permissions.
 
 ## License
 
-Apache-2.0 — see [LICENSE](https://github.com/rickylabs/netscript/blob/main/LICENSE). Published to
+Apache-2.0. See [LICENSE](https://github.com/rickylabs/netscript/blob/main/LICENSE). Published to
 JSR with cryptographically verified provenance.
 
 ## Checked command relay sink

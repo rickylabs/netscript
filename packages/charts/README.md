@@ -816,7 +816,9 @@ endpoint clears the range.
 | `./scatter`   | `Scatter` and its properties                                                                    |
 | `./questions` | `CHART_QUESTIONS`, `CHART_SETTINGS` and the state machine of a reader. This entry has no Preact |
 
-## Required permissions
+<a id="required-permissions"></a>
+
+## Permissions
 
 None. The package reads no file, no environment variable and no address.
 
