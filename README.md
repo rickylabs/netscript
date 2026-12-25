@@ -81,25 +81,25 @@ pages and a first feature.
 ## Architecture
 
 The software you build is not limited to what NetScript ships. A service has four levels, and each
-one leaves more of the decisions to you. Move one part to another level, and the rest of the service
-stays as it is.
+one leaves more of the decisions to you. Move down a level when you need more control: your
+contracts and handlers stay as they are.
 
 <p>
   <picture>
     <source media="(prefers-color-scheme: dark) and (min-width: 601px)" srcset=".github/readme/levels-dark.svg">
     <source media="(prefers-color-scheme: dark)" srcset=".github/readme/levels-phone-dark.svg">
     <source media="(max-width: 600px)" srcset=".github/readme/levels-phone-light.svg">
-    <img src=".github/readme/levels-light.svg" alt="The same service on four levels. Level 3, function: defineService() has all parts in one piece. Level 2, builder: createService() is a chain of the parts. Level 1, factories: the parts stand alone, and your own app connects them. Level 0, ports: your own sign-in takes the place of ours, and all other parts stay." width="922">
+    <img src=".github/readme/levels-light.svg" alt="The same service on four levels. Level 3, function: defineService() has all parts in one piece. Level 2, builder: createService() is a chain of the parts. Level 1, factories: your own app connects the parts, with your own sign-in and roles. Level 0, ports: your own sign-in takes the place of the one from NetScript, and all other parts stay." width="922">
   </picture>
 </p>
 
-The samples on this page leave out their imports.
+The samples leave out their imports and the values that your app already has.
 
 ### Level 3: function
 
 One function with defaults gives the service typed calls, REST routes, an OpenAPI document, an API
-reference, health checks, CORS, logs and traces. Authentication is required, and a public service
-has to say so.
+reference, health checks, CORS for the origins you name, logs and traces. Authentication is
+required, and a public service has to say so. The roles come from the [contract](#contracts).
 
 ```ts
 await defineService(router, {
@@ -135,14 +135,15 @@ await createService(router, { name: 'members' })
 
 ### Level 1: factories
 
-Every part is also a function of its own. Here a plain Hono app takes three of them, next to your
-own middleware for the session.
+The handlers behind these parts are also functions of their own. Here a plain Hono app takes four of
+them, next to your own middleware for the session.
 
 ```ts
 const rpc = createRPCHandler(router, { serviceName });
 const app = new Hono();
 
 app.get('/api/openapi.json', createOpenAPISpec(router, info));
+app.get('/api/docs', createScalarDocs({ specUrl }));
 app.get('/health', createHealthHandler());
 app.use('/api/rpc/*', requireSession);
 app.all('/api/rpc/*', async (c) => {
@@ -159,7 +160,7 @@ Deno.serve(app.fetch);
 ### Level 0: ports
 
 A port is the interface behind a part. Implement it, and pass it to one of the levels above:
-`defineService()` and `createService()` take this class as their `authenticator`.
+`defineService()` and `createService()` take an instance of this class as their `authenticator`.
 
 ```ts
 class ApiKeyAuthenticator implements AuthenticatorPort {
@@ -219,9 +220,9 @@ export const members = createServiceClient({
 });
 ```
 
-With `transport`, a call is a function call that never leaves the process. Without it, the client
-sends an HTTP request to the service. The access rule, the input check and the typed errors are the
-same in both, and so is the code of your pages.
+With `createInProcessTransport()`, a call is a function call that never leaves the process. Without
+it, the client sends an HTTP request to the service. The access rule, the input check and the typed
+errors are the same in both, and so is the code of your pages.
 
 Longer work leaves the request.
 [Workers](https://rickylabs.github.io/netscript/background-processing/workers/) take jobs from a
