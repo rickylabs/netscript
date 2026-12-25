@@ -120,10 +120,10 @@ const RULES: readonly Rule[] = [
       'Aspire 17.0.0 fixture and generic leading-banner parser test; parity phase 2 asserts 17.0.0 coverage and zero stale literals',
   },
   {
-    // The parity checker, compat-fixture test, docs-accuracy test, and aspire-bump test suites
+    // The parity checker, docs-accuracy test, and aspire-bump test suites
     // intentionally hold synthetic stale literals to assert rejection; phase 2 requires 17.0.0 coverage.
     test: re(
-      /^\.llm\/tools\/(validation\/(check-aspire-version-parity_test|check-compat-fixtures_test)|deps\/aspire-bump_test|docs\/check-accuracy-and-discoverability_test)\.ts$/,
+      /^\.llm\/tools\/(validation\/check-aspire-version-parity_test|deps\/aspire-bump_test|docs\/check-accuracy-and-discoverability_test)\.ts$/,
     ),
     cls: 'validation-test-fixture',
     owner: 'S1',

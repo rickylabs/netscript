@@ -432,6 +432,7 @@ export async function compileJsdocExamples(
               isolatedDeclarations: false,
               jsx: 'precompile',
               jsxImportSource: 'preact',
+              lib: ['dom', 'deno.ns', 'deno.unstable'],
             },
             imports: workspace.imports,
             scopes: workspace.scopes,

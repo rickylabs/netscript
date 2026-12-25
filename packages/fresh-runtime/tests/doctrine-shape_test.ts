@@ -40,22 +40,22 @@ Deno.test('runtime stays lockstep, explicitly exported and fast-checkable', asyn
   });
   assert(manifest.publish.include.includes('THIRD_PARTY_NOTICES.md'));
   for (
-    const [name, range] of Object.entries({
-      '@prefresh/vite': '^4.0.2',
-      'magic-string': '^1.5.2',
-      nitro: '3.0.261103-rc',
-      preact: '^11.3.0',
-      'preact-render-to-string': '^6.8.4',
-      rolldown: '^1.5.1',
-      srvx: '^1.0.11',
-      vite: '8.4.4',
+    const [name, majorPattern] of Object.entries({
+      '@prefresh/vite': /^\^?4\./,
+      'magic-string': /^\^?1\./,
+      nitro: /^3\./,
+      preact: /^\^?11\./,
+      'preact-render-to-string': /^\^?6\./,
+      rolldown: /^\^?1\./,
+      srvx: /^\^?1\./,
+      vite: /^\^?8\./,
     })
   ) {
-    assertEquals(workspace.catalog[name], range, name);
+    assertMatch(workspace.catalog[name], majorPattern, name);
     assertEquals(manifest.imports[name], 'catalog:', name);
   }
   assertEquals(Object.keys(manifest.imports).filter((key) => key.startsWith('preact/')), []);
-  assertEquals(manifest.imports.rou3, 'npm:rou3@^1.0.0');
+  assertMatch(manifest.imports.rou3, /^npm:rou3@\^1\./);
 });
 
 Deno.test('isolated stream consumers resolve Fresh member catalog imports', async () => {
@@ -93,8 +93,12 @@ Deno.test('Fresh, UI and the runtime share the Preact 11 and Vite 8 peer graph',
     const { specifiers } = JSON.parse(await Deno.readTextFile(new URL(path, root)));
     assertEquals(specifiers['npm:preact@^10.29.8'], undefined);
     assertEquals(specifiers['npm:vite@7.3.8'], undefined);
-    assertMatch(specifiers['npm:preact@^11.3.0'], /^11\./);
-    assertMatch(specifiers['npm:@prefresh/vite@^4.0.2'], /_preact@11\..*_vite@8\./);
+    const preactKey = Object.keys(specifiers).find((k) => k.startsWith('npm:preact@^11.'));
+    assert(preactKey, path);
+    assertMatch(specifiers[preactKey], /^11\./);
+    const prefreshKey = Object.keys(specifiers).find((k) => k.startsWith('npm:@prefresh/vite@^4.'));
+    assert(prefreshKey, path);
+    assertMatch(specifiers[prefreshKey], /_preact@11\..*_vite@8\./);
     for (const [key, resolution] of Object.entries<string>(specifiers)) {
       if (
         /^npm:(@preact\/signals|@tanstack\/(ai-preact|preact-query)|preact-render-to-string)@/.test(

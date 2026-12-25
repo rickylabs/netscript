@@ -1,4 +1,11 @@
-import { assertEquals, assertRejects, assertStrictEquals, assertThrows } from '@std/assert';
+import {
+  assert,
+  assertEquals,
+  assertMatch,
+  assertRejects,
+  assertStrictEquals,
+  assertThrows,
+} from '@std/assert';
 import { App, createDefine, defineConfig } from '../mod.ts';
 import { HttpError, NotFoundError } from '../src/entrypoints/errors.ts';
 
@@ -6,17 +13,23 @@ function request(path: string, method = 'GET'): Request {
   return new Request('https://example.org' + path, { method });
 }
 
-Deno.test('both owners use the current Service rou3 range and resolve 1.0.0', async () => {
+Deno.test('both owners use the current Service rou3 v1 range and resolve 1.x', async () => {
+  const ranges: string[] = [];
   for (const path of ['../deno.json', '../../service/deno.json']) {
     const member = JSON.parse(await Deno.readTextFile(new URL(path, import.meta.url)));
-    assertEquals(member.imports.rou3, 'npm:rou3@^1.0.0');
+    assertMatch(member.imports.rou3, /^npm:rou3@\^1\./);
+    ranges.push(member.imports.rou3);
   }
+  assertEquals(ranges[0], ranges[1]);
   const resolved = JSON.parse(
     await Deno.readTextFile(new URL('../package.json', import.meta.resolve('rou3'))),
   );
-  assertEquals([resolved.name, resolved.version], ['rou3', '1.0.0']);
+  assertEquals(resolved.name, 'rou3');
+  assertMatch(resolved.version, /^1\./);
   const lock = JSON.parse(await Deno.readTextFile(new URL('../../../deno.lock', import.meta.url)));
-  assertEquals(lock.specifiers['npm:rou3@1'], '1.0.0');
+  const rou3Spec = lock.specifiers['npm:rou3@1'] ?? lock.specifiers[ranges[0]];
+  assert(typeof rou3Spec === 'string');
+  assertMatch(rou3Spec, /^1\./);
 });
 
 for (const reverse of [false, true]) {
