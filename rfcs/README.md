@@ -70,15 +70,14 @@ that practice in this tree. Files under `.llm/runs/*/design/canonical/` are dura
 provenance, and draft-design artifacts; despite the historical `canonical` folder name, they do not
 become accepted RFCs unless their decision is reviewed, numbered, and merged here.
 
-The following architecture-debt decisions are mapped to this process but are **not filed by this
-documentation change**. Until an RFC draft exists, the debt entry remains the decision's source of
-truth; if the maintainer chooses a public or cross-cutting change, the proposal starts as
-`rfcs/0000-<slug>.md` and receives its number only at acceptance.
+The following architecture-debt decisions are mapped to this process. Until an RFC is accepted, the
+debt entry remains the decision's source of truth; each proposal starts as `rfcs/0000-<slug>.md`
+and receives its number only at acceptance.
 
 | Debt decision ID | RFC-process mapping |
 | --- | --- |
 | `CRON-SUBSYSTEM-DUP` | Decide the canonical scheduling surface through a future RFC before removing or blessing either public path. |
-| `RUN-ARTIFACT-ARCHIVAL-POLICY` | Ratify any cross-repository evidence-retention convention through a future RFC before pruning run provenance. |
+| `RUN-ARTIFACT-ARCHIVAL-POLICY` | Ratify any cross-repository evidence-retention convention through a future RFC before pruning run provenance (draft: [`0000-run-artifact-archival-policy.md`](0000-run-artifact-archival-policy.md)). |
 | `PAGEBUILDER-LEGACY-COMPAT-TREE` | Route the public builder compatibility decision through a future RFC before a breaking removal or permanent dual surface. |
 | `FORMPAGEPROPS-PLAYGROUND-MIGRATION` | Bind the transitional public type's disposition to the PageBuilder RFC decision and migration sequence. |
 | `REDIS-LEGACY-VALUE-FALLBACK` | Route any hard data-compatibility break or durable migration convention through a future RFC before removing the fallback. |
