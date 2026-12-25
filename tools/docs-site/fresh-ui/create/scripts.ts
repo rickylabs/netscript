@@ -1,3 +1,18 @@
+import { DEFAULT_SCREEN } from '../catalog.ts';
+
+/** The bundler adds a hash to the name of a module that loads later. */
+export function scriptOf(files: readonly string[], module: string): string {
+  const names = files.filter((file) => new RegExp(`^${module}-[A-Z0-9]+\\.js$`).test(file));
+  if (names.length !== 1) throw new Error(`Expected one module ${module}, found ${names.length}`);
+  return names[0];
+}
+
+/** What the first change needs in the page and in the app, after the scripts of the first screen. */
+export const AHEAD: Readonly<Record<'page' | 'app', readonly string[]>> = {
+  page: ['builder-shuffle', 'preset', 'brand'],
+  app: ['live', DEFAULT_SCREEN, 'preview-overrides'],
+};
+
 /** The scripts of a bundle, all in one folder, with every file that they import. */
 export async function withImports(
   scripts: readonly string[],

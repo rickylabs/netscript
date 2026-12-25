@@ -19,6 +19,7 @@ import {
   tellFailure,
   toggleLock,
 } from './actions.ts';
+import { loadWhenQuiet } from './ahead.ts';
 import { connectFrame, tellEditor } from './app/frame.ts';
 import type { FromEditor, Tool } from './app/messages.ts';
 import { PAGE, type PageFacts } from './facts.ts';
@@ -150,4 +151,5 @@ void openAddress().then(() => {
   root.dataset.builderReady = 'true';
   addEventListener('keydown', onKeyDown);
   repeatPress();
+  void loadWhenQuiet();
 });

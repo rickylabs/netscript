@@ -1,9 +1,11 @@
 /** From a change to the app: the theme function, the code, the address and the message to the app. */
-import { DEFAULT_ICON_LIBRARY } from '../catalog.ts';
 import type { ThemeSettings } from '../../../../packages/fresh-ui/src/tokens/theme/theme-code.ts';
 import { startHistory, switchTheme, withSetting } from '../builder-state.ts';
-import { type Entrance, showInApp } from './app/frame.ts';
-import { codec, earlierCodes, engine } from './load.ts';
+import { loadForApp, planShuffle } from './ahead.ts';
+import { appOpened, type Entrance, showInApp } from './app/frame.ts';
+import { loadTheme } from './files.ts';
+import { codec, earlierCodes } from './load.ts';
+import { settle } from './settle.ts';
 import {
   appScheme,
   facts,
@@ -14,27 +16,9 @@ import {
   look,
   type Settled,
   show,
+  type State,
   state,
-  styleOf,
-  theme,
 } from './state.ts';
-
-const isEmpty = (values: object): boolean => !Object.keys(values).length;
-
-/** Ask the theme function and the codec. Without the first, the code still keeps the settings. */
-async function settle(next: Look): Promise<Settled> {
-  const { icons = DEFAULT_ICON_LIBRARY, ...own } = next.settings;
-  const style = styleOf(next);
-  if (isEmpty(next.settings)) return { look: next, code: theme(next.theme).code };
-  const [outcome, { writeChoice }] = await Promise.all([
-    isEmpty(style)
-      ? undefined
-      : engine.get().then(({ brandTheme }) => brandTheme(next.theme, style)).catch(() => null),
-    codec.get(),
-  ]);
-  const { code } = writeChoice(next.theme, { ...own, ...outcome?.settings, icons });
-  return { look: next, code, ...(outcome ? { outcome } : { unknown: outcome === null }) };
-}
 
 /** The settings as the app shows them: checked colors, forms and charts. */
 function settingsInApp({ look: { settings }, outcome }: Settled): ThemeSettings {
@@ -42,17 +26,48 @@ function settingsInApp({ look: { settings }, outcome }: Settled): ThemeSettings 
   return { ...own, ...outcome?.settings };
 }
 
+/** The front waits this long for the app. Then it goes ahead, and shows that the app is behind. */
+const TOGETHER_MS = 200;
+/** Runs while the front still shows the last look. */
+let waiting: ReturnType<typeof setTimeout> | undefined;
+
+function stopWaiting(): void {
+  clearTimeout(waiting);
+  waiting = undefined;
+}
+
+/** Let the front wait for the app. Of many presses in a row, the first one starts the time. */
+function wait(): void {
+  if (state.behind) return;
+  // Whatever draws the front in the meantime shows that the app is behind.
+  state.behind = true;
+  waiting = setTimeout(() => {
+    stopWaiting();
+    show();
+  }, TOGETHER_MS);
+}
+
+const put = (next: Partial<State>): void => waiting ? void Object.assign(state, next) : show(next);
+
 let turn = 0;
 /** The history of the last look that got its code here. */
 let written: typeof state.history | undefined;
 
 /**
- * Show the current state. The controls answer first, the app and the code follow in the next frame,
- * and of many changes in a row only the last one counts.
+ * Show the current state. A control that changes one value answers first, and the app and the code
+ * follow in the next frame. With a whole new look, the front and the app change together. Of many
+ * changes in a row only the last one counts.
  */
-export async function refresh(entrance?: Entrance): Promise<void> {
+export async function refresh(entrance?: Entrance, together = false): Promise<void> {
   const id = ++turn;
-  show({ notice: undefined });
+  if (together) wait();
+  else stopWaiting();
+  put({ notice: undefined });
+  if (state.settled.look.theme !== look().theme) {
+    void loadTheme(look().theme);
+    // Another theme can draw parts and charts of its own.
+    loadForApp();
+  }
   // While the whole page opens there are no frames, and it waits for this look.
   if (entrance !== 'with the page') await nextFrame();
   if (id !== turn) return;
@@ -62,7 +77,7 @@ export async function refresh(entrance?: Entrance): Promise<void> {
     if (id !== turn) return;
     if (settled) {
       written = history;
-      show({ settled, notice: noticeOf(settled) ?? state.notice });
+      put({ settled, notice: noticeOf(settled) ?? state.notice });
       writeAddress();
     } else {
       goBack(history);
@@ -82,12 +97,17 @@ export async function refresh(entrance?: Entrance): Promise<void> {
     brandCss: settled.outcome?.css ?? '',
     fontIds: settled.outcome?.fontIds,
   }, entrance);
+  if (state.behind) await appOpened();
+  if (id !== turn) return;
+  stopWaiting();
+  if (state.behind) show({ behind: false });
+  planShuffle();
 }
 
 /** Without its code, the command would belong to another look than the app. */
 function goBack(failed: typeof state.history): void {
   state.history = written ?? startHistory(state.settled.look);
-  show({
+  put({
     notice: failure('This choice did not load, so the last look is back.', () => {
       state.history = failed;
       void refresh();

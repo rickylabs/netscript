@@ -150,6 +150,13 @@ button.choice__label::after {
   white-space: nowrap;
 }
 
+/* The app does not show this theme yet. */
+.name > span {
+  transition: color .2s;
+}
+.name[aria-busy='true'] > span {
+  color: var(--dim);
+}
 .name > [data-new] {
   animation: name .36s var(--curve);
 }

@@ -24,6 +24,13 @@ export async function openBuilder(page: Page, query = ''): Promise<void> {
   await expect(page.locator('html')).toHaveAttribute('data-builder-ready', 'true');
 }
 
+/** The browser asks for less data, so nothing loads before it is needed. */
+export async function savesData(page: Page): Promise<void> {
+  await page.addInitScript(() =>
+    Object.defineProperty(navigator, 'connection', { value: { saveData: true } })
+  );
+}
+
 /** The theme code in the command that is shown. */
 export const codeOf = (page: Page): Promise<string> =>
   page.locator('.take__use:not([hidden]) > .take__field mark').evaluateAll((marks) =>

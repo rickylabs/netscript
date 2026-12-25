@@ -77,12 +77,20 @@ Every choice is a native radio group, so the keyboard needs no widgets of our ow
 - **Contrast.** The last row of "Color" measures the registered pairs of colors: text, focus ring
   and fills. It says how many of them have enough contrast, and lists the pairs with their minimum.
   `brand_test.ts` runs the same check for every theme.
+- **Files ahead of their use.** When the page is quiet, or when a visitor comes near the front,
+  `create/ahead.ts` loads the scripts of the first change into the page and into the app, in one
+  trip. The build writes their names on the script of the page. The next Shuffle is chosen and
+  calculated before the press, and the theme of an arrow loads when the pointer or the focus gets
+  there. A visitor who saves data gets each file with the change that needs it.
+- **One moment.** A new theme, Shuffle and Undo change the front and the app together. When the app
+  needs longer than 200 ms, the front goes ahead, and its name stays quiet (`aria-busy`) until the
+  app follows. A control for one value answers at once.
 - **Files that the server refuses.** `lazy` in `create/load.ts` asks a second time, and after a
   failure the next use asks again. A part that does not come at all says so and offers another try.
 
 One theme code holds the theme, the colors, the fonts, the shape, the forms, the charts and the
 icons, so every command on the page has one argument. `src/tokens/theme/theme-code.ts` of Fresh UI
-defines its format for the builder and the CLI. `preset.ts` loads with the first own setting, and
+defines its format for the builder and the CLI. `preset.ts` loads before the first own setting, and
 the CLI's codec of the earlier `ns1_` codes only for such a code.
 
 The app loads the fonts of the chosen theme from `docs/site/assets/fonts/themes/`, with the weights
@@ -93,7 +101,7 @@ examples, with their host boundary documented.
 
 A color or a shape of one's own runs `generateBrandTheme`, the function behind `netscript ui:theme`,
 so the app shows the block that the command writes. `brand.ts` holds it together with Color.js,
-about 130 KB of JavaScript (57 KB compressed), and loads with the first own setting. The function
+about 130 KB of JavaScript (57 KB compressed), and loads before the first own setting. The function
 reads the stylesheet that an app starts with, so the build also publishes each preset as
 `presets/<id>.source.txt`, before the site compiles it. The page sends the accepted block to the
 app, so the two cannot differ. It accepts every opaque color that is written as a value, so no
@@ -130,18 +138,19 @@ node tools/fresh-ui-browser/capture-themes.mjs http://127.0.0.1:4179/netscript/ 
 `payload-budgets.ts` keeps the component CSS ceiling and the builder ceilings together. The site
 build's `check:fresh-ui` measures each step of the page with its static import closure, including
 shared chunks: what the page loads by itself, what the first use of the app adds (the icon sets and
-the default screen), and then the window with the choices, the list of settings and the wall of
-themes. Each has its own ceiling. The check also compares the preview page with the screen that the
-build rendered, and limits the size of this HTML and of the compact preset metadata. Gzip is
-measured per response. The test "the first screen loads only what it shows" measures the same steps
-in the browser. The full documentation catalog, the preset codec and component examples must remain
-absent from the first requests. Budget negative controls fail raw and gzip independently.
+the default screen), what loads when the page is quiet, and then the window with the choices, the
+list of settings and the wall of themes. Each has its own ceiling. The check also compares the
+preview page with the screen that the build rendered, and limits the size of this HTML and of the
+compact preset metadata. Gzip is measured per response. The test "the first screen loads only what
+it shows" measures the same steps in the browser. The full documentation catalog, the preset codec
+and component examples must remain absent from the first requests. Budget negative controls fail raw
+and gzip independently.
 
 `presets.json` contains only what the app in the frame needs to show a theme: its id, component
 style, language, flavor, density and charts. `catalog.json` remains available for the reference
 census, without a runtime dependency. Native Deno code splitting generates one lazy module per Acme
-screen and per component example. All chunks and CSS are static deployment assets. Adding a component
-needs its registry entry and an example, not a maintained preview inventory.
+screen and per component example. All chunks and CSS are static deployment assets. Adding a
+component needs its registry entry and an example, not a maintained preview inventory.
 
 ## Add a setting
 
@@ -149,8 +158,8 @@ needs its registry entry and an example, not a maintained preview inventory.
    commands that write it.
 2. Add its row to `create/list/rows.ts`, with its choices in `create/list/choices.tsx`. If it
    changes one part of the app, set `inApp` and add it to `create/edit/parts.ts` instead. Add it to
-   shuffle in `builder-shuffle.ts`. `create/create_test.ts` fails for a setting without a row, and for
-   a part without its values.
+   shuffle in `builder-shuffle.ts`. `create/create_test.ts` fails for a setting without a row, and
+   for a part without its values.
 3. Let the app draw it, so that the page shows what the commands write.
 
 The preset names its component style. The preview loads the same stylesheets that `ui:apply` adds to

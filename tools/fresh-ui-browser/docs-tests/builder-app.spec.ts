@@ -21,6 +21,7 @@ import {
   pick,
   root,
   row,
+  savesData,
   test,
   valueOf,
 } from './builder-controls.ts';
@@ -420,6 +421,7 @@ for (
 }
 
 test('charts that did not load are not in the window either', async ({ page, errors }) => {
+  await savesData(page);
   await openBuilder(page);
   await page.route(/\/js\/live-[^/]+\.js$/, (route) => route.fulfill({ status: 503 }));
   await chooseTheme(page, 'Cloud');

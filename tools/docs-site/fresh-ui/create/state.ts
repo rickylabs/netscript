@@ -87,6 +87,8 @@ export interface State {
   narrow: boolean;
   /** The place where a visitor wants to use the theme. */
   use: UseName;
+  /** The front shows a look that the app does not have yet. */
+  behind: boolean;
   /** For a screen reader. */
   said: string;
   /** About the last change. The next one takes it away. */
@@ -117,6 +119,7 @@ export function setup(next: PageFacts): void {
     full: false,
     narrow: false,
     use: 'new',
+    behind: false,
     said: '',
     json: false,
   };

@@ -1,7 +1,9 @@
 /** The app in its frame: the page sends it a look, and hears when the app has drawn it. */
+import { calm } from '../../../../../apps/docs/landing/client/motion.ts';
 import type { ThemeSettings } from '../../../../../packages/fresh-ui/src/tokens/theme/theme-code.ts';
 import { fromPreview } from '../../preview-message.ts';
 import type { Scheme } from '../facts.ts';
+import { loadTheme } from '../files.ts';
 import { reveal } from '../load.ts';
 import { EDITOR, type FromEditor, type ToEditor } from './messages.ts';
 
@@ -37,20 +39,33 @@ let count = 0;
 const drawing = new Map<number, () => void>();
 let greet = (): void => {};
 /** Commands for the editor wait until its file is there. */
-const editor = new Promise<void>((resolve) => greet = resolve);
+export const editorReady: Promise<void> = new Promise((resolve) => greet = resolve);
+let answer = (): void => {};
+/** The app is there, with the look that was the last one until then. */
+const opened = new Promise<void>((resolve) => answer = resolve);
+
+/** The document of the app, also while it still opens. Before that, the frame has an empty one. */
+export const appPage = (): Document | null =>
+  frame.contentDocument?.querySelector('#preview') ? frame.contentDocument : null;
+
+const limit = () => new Promise<void>((resolve) => setTimeout(resolve, DRAWN_LIMIT_MS));
+
+/** Wait for an app that still loads. */
+export const appOpened = (): Promise<void> => Promise.race([opened, limit()]);
 
 const post = (message: object): void => frame.contentWindow?.postMessage(message, location.origin);
 
 export function connectFrame(element: HTMLIFrameElement, events: FrameEvents): void {
   frame = element;
-  const start = (): void => {
+  const start = async (): Promise<void> => {
     if (isReady) return;
     isReady = true;
     void reveal.get().catch(() => {});
-    if (latest) void draw(latest);
+    if (latest) await draw(latest);
+    answer();
   };
   addEventListener('message', (event) => {
-    if (fromPreview(event, frame, 'ns-preview-ready')) start();
+    if (fromPreview(event, frame, 'ns-preview-ready')) void start();
     if (fromPreview(event, frame, 'ns-preview-drawn')) drawnUpTo(event.data.id);
     if (fromPreview(event, frame, 'ns-preview-failed')) {
       drawnUpTo(count);
@@ -61,7 +76,7 @@ export function connectFrame(element: HTMLIFrameElement, events: FrameEvents): v
     else events.editor(event.data);
   });
   // The app can be faster than this script. A document that just begins has no element yet.
-  if (frame.contentDocument?.documentElement?.dataset.previewReady) start();
+  if (frame.contentDocument?.documentElement?.dataset.previewReady) void start();
   post({ type: EDITOR, do: 'hello' });
 }
 
@@ -78,7 +93,7 @@ async function draw(look: AppLook, still = false): Promise<void> {
   const id = ++count;
   const done = new Promise<void>((resolve) => drawing.set(id, resolve));
   post({ type: 'ns-builder-state', state: look, id, still });
-  await Promise.race([done, new Promise((resolve) => setTimeout(resolve, DRAWN_LIMIT_MS))]);
+  await Promise.race([done, limit()]);
 }
 
 /** Show a look in the app. */
@@ -90,10 +105,11 @@ export async function showInApp(look: AppLook, entrance?: Entrance): Promise<voi
   }
   const [{ openAsCircle, fontsLoaded, isOnScreen }] = await Promise.all([
     reveal.get().catch(() => ({ openAsCircle: undefined })),
-    fetchFiles(look),
+    // With its files in the cache, a look does not wait for the network while the app stands still.
+    loadTheme(look.theme, look.fontIds),
   ]) as [Partial<typeof import('../../../../../apps/docs/landing/client/reveal.ts')>, void];
   if (look !== latest) return;
-  if (!openAsCircle || !isOnScreen!(frame)) return await draw(look);
+  if (!openAsCircle || calm.matches || !isOnScreen!(frame)) return await draw(look);
   const page = frame.contentDocument!;
   const { left, top, height } = frame.getBoundingClientRect();
   const at = [entrance[0] - left, Math.min(entrance[1] - top, height)] as const;
@@ -103,20 +119,9 @@ export async function showInApp(look: AppLook, entrance?: Entrance): Promise<voi
   }, { at, page, duration: CIRCLE_MS });
 }
 
-/** With its files in the cache, a look does not wait for the network while the app stands still. */
-async function fetchFiles({ theme, fontIds = [] }: AppLook): Promise<void> {
-  const page = frame.contentDocument!;
-  const files = ['tokens', 'fonts'].map((kind) => {
-    const { href } = page.querySelector<HTMLLinkElement>(`#preview-${kind}`)!;
-    return new URL(`${theme}.css`, href);
-  });
-  const fonts = fontIds.map((id) => new URL(`../catalog/${id}.css`, files[1]));
-  await Promise.allSettled([...files, ...fonts].map((file) => fetch(file)));
-}
-
 /** Tell the editor in the app. */
 export async function tellEditor(message: ToEditor): Promise<void> {
-  await editor;
+  await editorReady;
   post({ type: EDITOR, ...message });
 }
 

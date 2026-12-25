@@ -116,7 +116,9 @@ export const PAYLOAD_BUDGETS = {
   //   with one font once, and the open window takes a new place after a change of its tab or of the
   //   height of the app: 82,580 raw / 37,300 gzip.
   // + The parts of the first builder are gone: 82,363 raw / 37,215 gzip.
-  builderJavaScript: { raw: 83_000, gzip: 37_300 },
+  // + The next look is there before the press, and the front and the app show it together:
+  //   84,888 raw / 38,252 gzip.
+  builderJavaScript: { raw: 85_000, gzip: 38_300 },
   // What only this page has: its stylesheet with the colors and controls of the landing page, the
   // letters of the font names in the front, the marks on the app, and the names of the tokens that
   // move to their next value: 62,499 raw / 21,870 gzip. Of the docs it loads only the font sheet.
@@ -135,6 +137,10 @@ export const PAYLOAD_BUDGETS = {
   // + #3075 the charts of the preview take the settings and forms of each theme, and parts keep their
   //   own colors: 144,306 raw / 57,419 gzip. The overview has the weeks of each category.
   previewJavaScript: { raw: 145_000, gzip: 57_500 },
+  // Loads when the page is quiet, so that the first change does not wait: the theme function, the
+  // codec, Shuffle, the forms and `previewJavaScript`. The files of a theme or two come on top.
+  // Nothing of it loads ahead for a visitor who saves data: 426,891 raw / 143,255 gzip.
+  builderAhead: { raw: 427_000, gzip: 143_300 },
   // HTML of the first screen: 22,386 raw / 3,417 gzip when the budget was set.
   // + The overview of the shared shop has a full navigation, order figures and a table; its 43 icons
   //   are 25,816 of 62,547 raw bytes: 5,507 gzip. Only the raw ceiling went up, from 40,000.
