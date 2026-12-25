@@ -14,16 +14,21 @@ inside the web app or on its own server. The code that calls it stays the same.
 [![CI](https://github.com/rickylabs/netscript/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/rickylabs/netscript/actions/workflows/ci.yml)
 [![License](https://img.shields.io/github/license/rickylabs/netscript)](LICENSE)
 
-[Docs](https://rickylabs.github.io/netscript/docs/)&emsp;[Quickstart](https://rickylabs.github.io/netscript/quickstart/)&emsp;[Benchmarks](https://rickylabs.github.io/netscript/benchmarks/)&emsp;[Themes](https://rickylabs.github.io/netscript/create/)
+**[Website](https://rickylabs.github.io/netscript/)**&emsp;[Docs](https://rickylabs.github.io/netscript/docs/)&emsp;[Quickstart](https://rickylabs.github.io/netscript/quickstart/)&emsp;[Benchmarks](https://rickylabs.github.io/netscript/benchmarks/)&emsp;[Themes](https://rickylabs.github.io/netscript/create/)
 
 <p>
+  <a href="https://rickylabs.github.io/netscript/">
   <picture>
     <source media="(prefers-color-scheme: dark) and (min-width: 601px)" srcset=".github/readme/system-dark.svg">
     <source media="(prefers-color-scheme: dark)" srcset=".github/readme/system-phone-dark.svg">
     <source media="(max-width: 600px)" srcset=".github/readme/system-phone-light.svg">
     <img src=".github/readme/system-light.svg" alt="The parts of a NetScript app. Browsers reach the web app. The web app and its AI agents call the services. Services, webhooks and the scheduler put jobs into Redis, and a worker runs them and sends email. Sagas and services store their data in PostgreSQL. Streams bring changes back to the web app." width="922">
   </picture>
+  </a>
 </p>
+
+This system runs on the [website](https://rickylabs.github.io/netscript/). Press any part there to
+send a signal through it.
 
 ## Quickstart
 
@@ -73,11 +78,110 @@ To see the web app, open the address of `my-app-web` in the dashboard. The
 [quickstart guide](https://rickylabs.github.io/netscript/quickstart/) continues with the generated
 pages and a first feature.
 
-## Example: invite a member
+## Architecture
+
+The software you build is not limited to what NetScript ships. A service has four levels, and each
+one leaves more of the decisions to you. Move one part to another level, and the rest of the service
+stays as it is.
+
+<p>
+  <picture>
+    <source media="(prefers-color-scheme: dark) and (min-width: 601px)" srcset=".github/readme/levels-dark.svg">
+    <source media="(prefers-color-scheme: dark)" srcset=".github/readme/levels-phone-dark.svg">
+    <source media="(max-width: 600px)" srcset=".github/readme/levels-phone-light.svg">
+    <img src=".github/readme/levels-light.svg" alt="The same service on four levels. Level 3, function: defineService() has all parts in one piece. Level 2, builder: createService() is a chain of the parts. Level 1, factories: the parts stand alone, and your own app connects them. Level 0, ports: your own sign-in takes the place of ours, and all other parts stay." width="922">
+  </picture>
+</p>
 
 The samples on this page leave out their imports.
 
-The contract declares the route, the access rule, the input, the errors and the output.
+### Level 3: function
+
+One function with defaults gives the service typed calls, REST routes, an OpenAPI document, an API
+reference, health checks, CORS, logs and traces. Authentication is required, and a public service
+has to say so.
+
+```ts
+await defineService(router, {
+  name: 'members',
+  auth: {
+    authn: { authenticator },
+    authz: { authorizer: createContractAuthorizer(contract) },
+  },
+  db,
+});
+```
+
+### Level 2: builder
+
+`createService()` adds the same parts one by one. You choose which ones the service has, and
+configure each of them.
+
+```ts
+await createService(router, { name: 'members' })
+  .withRPC()
+  .withOpenAPI({ title: 'Members' })
+  .withDocs()
+  .withHealth()
+  .withCors({ origin: 'https://acme.example' })
+  .withLogger()
+  .withAuthn({ authenticator })
+  .withAuthz({
+    authorizer: createContractAuthorizer(contract),
+  })
+  .withDatabase(db)
+  .serve();
+```
+
+### Level 1: factories
+
+Every part is also a function of its own. Here a plain Hono app takes three of them, next to your
+own middleware for the session.
+
+```ts
+const rpc = createRPCHandler(router, { serviceName });
+const app = new Hono();
+
+app.get('/api/openapi.json', createOpenAPISpec(router, info));
+app.get('/health', createHealthHandler());
+app.use('/api/rpc/*', requireSession);
+app.all('/api/rpc/*', async (c) => {
+  const call = await rpc.handle(c.req.raw, {
+    prefix: '/api/rpc',
+    context: { db },
+  });
+  return call.matched ? call.response : c.notFound();
+});
+
+Deno.serve(app.fetch);
+```
+
+### Level 0: ports
+
+A port is the interface behind a part. Implement it, and pass it to one of the levels above:
+`defineService()` and `createService()` take this class as their `authenticator`.
+
+```ts
+class ApiKeyAuthenticator implements AuthenticatorPort {
+  async authenticate(request: AuthnRequest): Promise<AuthnResult> {
+    const key = await apiKeys.find(request.header('x-api-key'));
+    if (!key) return { ok: false, reason: 'unknown-key' };
+    return { ok: true, principal: key.principal };
+  }
+}
+```
+
+Queues, sign-in, email, text messages, push notifications and AI models stand behind ports too, and
+NetScript ships the adapters. Move from Deno KV to Redis or from Better Auth to WorkOS, and the code
+that sends a message or checks a session stays the same.
+
+The [website](https://rickylabs.github.io/netscript/#levels) shows on every level which line adds
+which part.
+
+### Contracts
+
+The contract comes before the code. It declares the route, the access rule, the input, the errors
+and the output.
 
 ```ts
 // contracts/members.ts
@@ -97,67 +201,79 @@ invite: baseContract
   .output(Invitation),
 ```
 
-The service checks the session, the role and the input before it calls the handler. The handler
-stores the invitation and starts a job. To do both in one transaction, use a
-[command](https://rickylabs.github.io/netscript/services-sdk/commands/).
+The service checks the session, the role and the input before it calls your handler. The REST route,
+the OpenAPI document and the client come from the same contract. Rename a field, and the compiler
+shows every line that still uses the old name.
+
+### Processes
+
+A service runs inside the web app or on its own server. One line of the client decides it:
 
 ```ts
-// services/members/routers/invite.ts
-invite: v1.members.invite.handler(async ({ input, errors }) => {
-  const { email } = input;
-  const [member] = await app.execute((db) =>
-    db.select().from(members)
-      .where(eq(members.email, email))
-  );
-  if (member) {
-    const { name } = member;
-    throw errors.ALREADY_MEMBER({ data: { name } });
-  }
-  const [invitation] = await app.execute((db) =>
-    db.insert(invitations).values({ email }).returning()
-  );
-  await jobs.triggerJob({
-    id: 'send-invitation',
-    payload: invitation,
-  });
-  return invitation;
-}),
+// apps/web/lib/clients.ts
+export const members = createServiceClient({
+  contract,
+  serviceName: 'members',
+  contributions: [userSession],
+  transport: createInProcessTransport({ app }),
+});
 ```
 
-The page calls the service through a typed client. When the service runs inside the web app, this is
-a function call. When it runs on its own server, the client sends an HTTP request.
+With `transport`, a call is a function call that never leaves the process. Without it, the client
+sends an HTTP request to the service. The access rule, the input check and the typed errors are the
+same in both, and so is the code of your pages.
+
+Longer work leaves the request.
+[Workers](https://rickylabs.github.io/netscript/background-processing/workers/) take jobs from a
+queue and run them in their own process,
+[sagas](https://rickylabs.github.io/netscript/durable-workflows/sagas/) keep the state of a workflow
+over days, and [streams](https://rickylabs.github.io/netscript/durable-workflows/streams/) bring the
+changes back to the browser. OpenTelemetry follows a request through all of these processes in
+[one trace](https://rickylabs.github.io/netscript/observability/telemetry/), without tracing code in
+your app.
+
+### Pages
+
+A page is one file that you read from top to bottom: its route, its data, its forms and its layout.
+Each layer has its own cache time, and a slow layer arrives later in the same response.
 
 ```tsx
-// apps/web/routes/members/invite.tsx
+// apps/web/routes/[workspace]/members.tsx
 export const { handler, default: page } = definePage()
+  .withRouteContract({
+    pathSchema: z.object({ workspace: z.string() }),
+    searchSchema: z.object({
+      page: z.coerce.number().int().min(1).catch(1),
+    }),
+  })
+  .withStreaming()
+  .withLayer('teams', SidePanel, ({ path }) =>
+    api.teams.list(path, { staleTime: HOUR, cacheTime: DAY }))
+  .withLayer('members', MemberTable, {
+    loader: ({ path, search }) =>
+      api.members.list({ ...path, ...search }),
+    delivery: 'stream',
+    fallback: <TableSkeleton />,
+  })
   .withForm('invite', InviteForm, {
     schema: z.object({ email: z.email() }),
     mutate: (values, { req }) =>
       members.invite(values, { context: sessionOf(req) }),
   })
+  .withLayout((slots) => (
+    <main>
+      <aside>{slots.teams()}</aside>
+      <section>{slots.members()}</section>
+      <section>{slots.invite()}</section>
+    </main>
+  ))
   .build();
+
+export { page as default };
 ```
 
-A worker sends the email through Resend. When the job fails, it runs three more times by default,
-and then its message goes to the dead letter queue. With the idempotency key, Resend sends the email
-once in 24 hours, even when the job runs again.
-
-```ts
-// workers/jobs/send-invitation.ts
-export default defineJobHandler(Invitation, async ({ payload, signal }) => {
-  const result = await email.send({
-    idempotencyKey: `invitation-${payload.id}`,
-    from: { email: 'team@acme.example' },
-    to: [{ email: payload.email }],
-    subject: 'Join your team on Acme',
-    text: `https://acme.example/i/${payload.id}`,
-  }, { signal });
-  if (result.status !== 'provider_accepted') {
-    throw new Error(result.status);
-  }
-  return createSuccessResult();
-});
-```
+Path, search, data and form values keep their types from the first line to the last. The
+[website](https://rickylabs.github.io/netscript/#pages) shows such a page next to its code.
 
 ## What is included
 
@@ -253,7 +369,9 @@ write.
 - **Cold start**: the API sends its first response after 130 ms on 1 vCPU, the median of 15 starts.
 
 The [benchmarks](https://rickylabs.github.io/netscript/benchmarks/) show the results of all stacks,
-the method and the source code.
+the method and the source code. The charts on the
+[website](https://rickylabs.github.io/netscript/#benchmarks) compare NetScript with any stack you
+pick.
 
 ## Starters and themes
 
