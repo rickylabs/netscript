@@ -117,8 +117,8 @@ export const PAYLOAD_BUDGETS = {
   //   height of the app: 82,580 raw / 37,300 gzip.
   // + The parts of the first builder are gone: 82,363 raw / 37,215 gzip.
   // + The next look is there before the press, and the front and the app show it together:
-  //   84,888 raw / 38,252 gzip.
-  builderJavaScript: { raw: 85_000, gzip: 38_300 },
+  //   85,259 raw / 38,401 gzip.
+  builderJavaScript: { raw: 86_000, gzip: 38_500 },
   // What only this page has: its stylesheet with the colors and controls of the landing page, the
   // letters of the font names in the front, the marks on the app, and the names of the tokens that
   // move to their next value: 62,499 raw / 21,870 gzip. Of the docs it loads only the font sheet.

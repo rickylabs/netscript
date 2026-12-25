@@ -4,7 +4,9 @@ import type { AddressInfo } from 'node:net';
 import { expect, type Page } from '@playwright/test';
 import {
   button,
+  expectCode,
   isPhone,
+  lock,
   openBuilder,
   openWall,
   root,
@@ -14,11 +16,12 @@ import {
 } from './builder-controls.ts';
 import { withMotion } from './with-motion.ts';
 
-/** The docs site with the cache of a real server. It can stop to answer, and go on. */
+/** The docs site with the cache of a real server. It can hold its answers back, and go on. */
 class Site {
   /** Every address that the browser has asked for. */
   readonly asked: string[] = [];
   #waiting = 0;
+  #held = /$^/;
   #goOn: () => void = () => {};
   #open: Promise<void> = Promise.resolve();
   readonly #server;
@@ -27,14 +30,17 @@ class Site {
     this.#server = createServer(async (request, response) => {
       this.asked.push(request.url!);
       this.#waiting++;
-      await this.#open;
-      const answer = await fetch(new URL(request.url!, origin));
-      response.writeHead(answer.status, {
-        'content-type': answer.headers.get('content-type') ?? 'application/octet-stream',
-        'cache-control': 'max-age=600',
-      });
-      response.end(new Uint8Array(await answer.arrayBuffer()));
-      this.#waiting--;
+      try {
+        if (this.#held.test(request.url!)) await this.#open;
+        const answer = await fetch(new URL(request.url!, origin));
+        response.writeHead(answer.status, {
+          'content-type': answer.headers.get('content-type') ?? 'application/octet-stream',
+          'cache-control': 'max-age=600',
+        });
+        response.end(new Uint8Array(await answer.arrayBuffer()));
+      } finally {
+        this.#waiting--;
+      }
     });
   }
 
@@ -43,8 +49,17 @@ class Site {
     return `http://127.0.0.1:${(this.#server.address() as AddressInfo).port}`;
   }
 
-  /** Wait until the browser has what it wanted. */
+  /** Wait until the page has asked for everything that it wants by itself, and has it. */
   async quiet(page: Page): Promise<void> {
+    await expect(root(page)).toHaveAttribute('data-edit');
+    await page.waitForLoadState('load');
+    // The page loads ahead when it is idle, and plans a Shuffle a moment later. This waits behind it.
+    await page.evaluate(async () => {
+      const idle = () => new Promise((resolve) => requestIdleCallback(resolve));
+      await idle();
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      await idle();
+    });
     await expect.poll(async () => {
       const { length } = this.asked;
       await page.waitForTimeout(800);
@@ -52,7 +67,9 @@ class Site {
     }).toBe(0);
   }
 
-  stop(): void {
+  /** Hold back these files, or all of them. */
+  hold(files = /^/): void {
+    this.#held = files;
     this.#open = new Promise((resolve) => this.#goOn = resolve);
   }
 
@@ -80,6 +97,11 @@ test.use({
 /** What brings another theme. A phone has no arrows. */
 const changes = (page: Page) => isPhone(page) ? ['Shuffle'] : ['Shuffle', 'Next theme'];
 const title = (page: Page) => page.locator('.name');
+/** Open the page without its app. */
+async function openEarly(page: Page): Promise<void> {
+  await page.goto('create/', { waitUntil: 'domcontentloaded' });
+  await expect(page.locator('html')).toHaveAttribute('data-builder-ready', 'true');
+}
 const themeOfApp = (page: Page) => root(page).getAttribute('data-preset');
 
 test('the first change needs nothing more from the server', async ({ page }) => {
@@ -88,7 +110,7 @@ test('the first change needs nothing more from the server', async ({ page }) => 
     await site.quiet(page);
     const before = (await title(page).textContent())!;
     expect(await themeOfApp(page)).toBe('studio-utility');
-    site.stop();
+    site.hold();
     await button(page, change).click();
     await expect(root(page)).not.toHaveAttribute('data-preset', 'studio-utility');
     await expect(title(page)).not.toHaveText(before);
@@ -108,12 +130,16 @@ const watch = (page: Page, withCircle = false) =>
     const name = document.querySelector<HTMLElement>('.name')!;
     const [title, theme] = [name.textContent, app.documentElement.dataset.preset];
     let isOpen = !withCircle;
+    const html = app.documentElement;
+    const animate = html.animate.bind(html);
+    html.animate = (frames, options) => {
+      const { pseudoElement } = options as KeyframeAnimationOptions;
+      if (pseudoElement === '::view-transition-new(root)') isOpen = true;
+      return animate(frames, options);
+    };
     const seen: string[] = [];
     Object.assign(globalThis, { seen });
     const look = () => {
-      isOpen ||= app.getAnimations().some(({ effect }) =>
-        (effect as KeyframeEffect).pseudoElement === '::view-transition-new(root)'
-      );
       const state = [
         name.textContent === title ? 'old name' : 'new name',
         isOpen && app.documentElement.dataset.preset !== theme ? 'new app' : 'old app',
@@ -149,18 +175,54 @@ test('a name whose app is not there yet says so', async ({ page }) => {
   await savesData(page);
   await openBuilder(page);
   await site.quiet(page);
+  await page.clock.install();
   await watch(page);
-  // The scripts of Shuffle come with the press, so its name is there a little later.
-  site.stop();
+  site.hold(/\/presets\//);
   await button(page, changes(page).at(-1)!).click();
-  if (isPhone(page)) site.goOn();
-  else {
-    await expect(title(page)).toHaveAttribute('aria-busy', 'true');
-    await expect(title(page)).toHaveText(/Cloud/);
-    expect(await themeOfApp(page)).toBe('studio-utility');
-    site.goOn();
-  }
+  await expect(title(page)).toHaveAttribute('aria-busy', 'true');
+  expect(await themeOfApp(page)).toBe('studio-utility');
+  // The sign stays as long as this is true, and after a while a message says how to go on.
+  const notice = page.locator('.notice');
+  await page.clock.runFor(10_000);
+  await expect(title(page)).toHaveAttribute('aria-busy', 'true');
+  await expect(notice).toBeEmpty();
+  await page.clock.runFor(11_000);
+  await expect(notice).toHaveText(/^The app is still loading this theme\. Reload the page/);
+  expect(await themeOfApp(page)).toBe('studio-utility');
+  site.goOn();
   await expectTogether(page);
+});
+
+test('a file that hangs does not stop the next change', async ({ page }) => {
+  test.skip(isPhone(page), 'A phone has no arrows beside the name.');
+  await openBuilder(page, '?preset=ns2_studio-cloud');
+  await site.quiet(page);
+  const ofNext = await title(page).textContent();
+  // The pointer comes to the arrow only with the press, so the file of this theme is not there yet.
+  site.hold(/\/presets\/(?!studio-utility)/);
+  await button(page, 'Next theme').click();
+  await button(page, 'Next theme').click();
+  await expect(title(page)).toHaveAttribute('aria-busy', 'true');
+  await button(page, 'Undo').click();
+  await button(page, 'Undo').click();
+  await expect(title(page)).toHaveText(ofNext!);
+  await expect(title(page)).toHaveAttribute('aria-busy', 'false');
+  expect(await themeOfApp(page)).toBe('studio-cloud');
+});
+
+test('an app that does not open is behind until it does', async ({ page }) => {
+  await savesData(page);
+  site.hold(/\/js\/preview\.js$/);
+  await openEarly(page);
+  await page.clock.install();
+  await button(page, changes(page).at(-1)!).click();
+  await expect(title(page)).toHaveAttribute('aria-busy', 'true');
+  await page.clock.runFor(10_000);
+  await expect(title(page)).toHaveAttribute('aria-busy', 'true');
+  site.goOn();
+  await expect(root(page)).toHaveAttribute('data-preview-ready', 'overview');
+  await expect(title(page)).toHaveAttribute('aria-busy', 'false');
+  expect(await themeOfApp(page)).not.toBe('studio-utility');
 });
 
 test('a wall that closes before the app has the theme leaves a sign', async ({ page }) => {
@@ -169,7 +231,7 @@ test('a wall that closes before the app has the theme leaves a sign', async ({ p
   await openWall(page);
   await site.quiet(page);
   await watch(page);
-  site.stop();
+  site.hold();
   await wall(page).getByRole('button', { name: 'Cloud', exact: true }).click();
   // The wall does not wait any longer.
   await expect(wall(page)).toBeHidden();
@@ -177,4 +239,52 @@ test('a wall that closes before the app has the theme leaves a sign', async ({ p
   expect(await themeOfApp(page)).toBe('studio-utility');
   site.goOn();
   await expectTogether(page);
+});
+
+test('a contact before the app is there still loads its scripts ahead', async ({ page }) => {
+  site.hold(/\/screens\//);
+  await openEarly(page);
+  await title(page).hover();
+  const isAsked = (file: RegExp) => () => site.asked.some((path) => file.test(path));
+  await expect.poll(isAsked(/\/js\/builder-shuffle-/)).toBe(true);
+  site.goOn();
+  await site.quiet(page);
+  for (const file of [/\/js\/live-/, /\/js\/overview-/, /\/js\/preview-overrides-/]) {
+    expect(isAsked(file)(), String(file)).toBe(true);
+  }
+});
+
+test('a contact while a link opens loads nothing for another theme', async ({ page }) => {
+  site.hold(/\/js\/preset-/);
+  await page.goto('create/?preset=ns2_bloom', { waitUntil: 'domcontentloaded' });
+  await title(page).dispatchEvent('pointerenter');
+  await page.locator('.front').dispatchEvent('pointerenter');
+  await expect.poll(() => site.asked.some((path) => /\/js\/builder-shuffle-/.test(path))).toBe(
+    true,
+  );
+  await page.waitForTimeout(900);
+  const themes = () => site.asked.filter((path) => /\/presets\//.test(path));
+  expect(themes().filter((path) => !path.includes('studio-utility'))).toEqual([]);
+  site.goOn();
+  await site.quiet(page);
+  expect(themes().some((path) => path.includes('bloom.css'))).toBe(true);
+});
+
+test('a Shuffle that was planned without colors is not used with them', async ({ page }) => {
+  // The dark shade of an own color is known only with the theme function.
+  const refused = /\/js\/brand-[^/]+\.js$/;
+  await page.route(refused, (route) => route.fulfill({ status: 503 }));
+  await openBuilder(page, '?preset=ns2_studio-cloud.primary-b91c1c');
+  const notice = page.locator('.notice');
+  await expect(notice).toHaveText(/^The colors did not load/);
+  await lock(page, 'primary-dark');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('d');
+  // The next Shuffle is planned now.
+  await page.waitForTimeout(2_000);
+  await page.unroute(refused);
+  await notice.getByRole('button', { name: 'Try again' }).click();
+  await expect(notice).toBeEmpty();
+  await button(page, 'Shuffle').click();
+  await expectCode(page, /^ns2_(?!studio-cloud).*\.primary-dark-/);
 });

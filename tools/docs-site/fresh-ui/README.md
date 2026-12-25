@@ -82,9 +82,10 @@ Every choice is a native radio group, so the keyboard needs no widgets of our ow
   trip. The build writes their names on the script of the page. The next Shuffle is chosen and
   calculated before the press, and the theme of an arrow loads when the pointer or the focus gets
   there. A visitor who saves data gets each file with the change that needs it.
-- **One moment.** A new theme, Shuffle and Undo change the front and the app together. When the app
-  needs longer than 300 ms, the front goes ahead, and its name stays quiet (`aria-busy`) until the
-  app follows. A control for one value answers at once.
+- **One moment.** A new theme, Shuffle, Undo, Redo and a look that somebody opens change the front
+  and the app together. When the app needs longer than 300 ms, the front goes ahead, and its name
+  stays quiet (`aria-busy`) until the app follows. After 20 seconds a message offers to load the page
+  again. A control for one value answers at once.
 - **Files that the server refuses.** `lazy` in `create/load.ts` asks a second time, and after a
   failure the next use asks again. A part that does not come at all says so and offers another try.
 

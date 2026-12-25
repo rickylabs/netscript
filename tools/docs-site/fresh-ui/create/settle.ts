@@ -1,4 +1,5 @@
 /** What the theme function and the codec say about a look: its colors, its stylesheet and its code. */
+import { twice } from '../../../../apps/docs/landing/client/files.ts';
 import { DEFAULT_ICON_LIBRARY } from '../catalog.ts';
 import { loadSource, loadTheme } from './files.ts';
 import { codec, engine } from './load.ts';
@@ -27,7 +28,7 @@ async function ask(look: Look): Promise<Settled> {
   const style = styleOf(look);
   if (isEmpty(look.settings)) return { look, code: theme(look.theme).code };
   const [outcome, { writeChoice }] = await Promise.all([
-    isEmpty(style) ? undefined : Promise.all([engine.get(), loadSource(look.theme)])
+    isEmpty(style) ? undefined : Promise.all([engine.get(), twice(() => loadSource(look.theme))])
       .then(([{ applyBrand }, source]) => applyBrand(source, look.theme, style))
       .catch(() => null),
     codec.get(),

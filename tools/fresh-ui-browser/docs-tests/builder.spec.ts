@@ -602,8 +602,8 @@ async function refuse(page: Page, files: RegExp, times: number): Promise<string[
   return refused;
 }
 
-/** Every part that loads after the first screen: scripts, stylesheets and the facts of the settings. */
-const LATER = /\/fresh-ui\/(?:.+\/)?(?!chunk-)[^/]+\.(?:js|css|json)$/;
+/** Every part that loads after the first screen: scripts, stylesheets, facts and the source of a theme. */
+const LATER = /\/fresh-ui\/(?:.+\/)?(?!chunk-)[^/]+\.(?:js|css|json|txt)$/;
 /** What loads by itself as soon as the page is quiet, with the files of the next themes. */
 const AHEAD = new RegExp(
   '/js/(?:builder-shuffle|preset|brand|live|overview|preview-overrides)-[^/]+\\.js$|' +

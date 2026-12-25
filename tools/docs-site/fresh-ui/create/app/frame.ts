@@ -40,32 +40,28 @@ const drawing = new Map<number, () => void>();
 let greet = (): void => {};
 /** Commands for the editor wait until its file is there. */
 export const editorReady: Promise<void> = new Promise((resolve) => greet = resolve);
-let answer = (): void => {};
-/** The app is there, with the look that was the last one until then. */
-const opened = new Promise<void>((resolve) => answer = resolve);
+let open = (): void => {};
+/** Settles when the app has the last look, or has said that a part of it did not load. */
+let answer = new Promise<void>((resolve) => open = resolve);
+export const appHasLook = (): Promise<void> => answer;
 
 /** The document of the app, also while it still opens. Before that, the frame has an empty one. */
 export const appPage = (): Document | null =>
   frame.contentDocument?.querySelector('#preview') ? frame.contentDocument : null;
 
-const limit = () => new Promise<void>((resolve) => setTimeout(resolve, DRAWN_LIMIT_MS));
-
-/** Wait for an app that still loads. */
-export const appOpened = (): Promise<void> => Promise.race([opened, limit()]);
-
 const post = (message: object): void => frame.contentWindow?.postMessage(message, location.origin);
 
 export function connectFrame(element: HTMLIFrameElement, events: FrameEvents): void {
   frame = element;
-  const start = async (): Promise<void> => {
+  const start = (): void => {
     if (isReady) return;
     isReady = true;
     void reveal.get().catch(() => {});
-    if (latest) await draw(latest);
-    answer();
+    if (latest) void send(latest).then(open);
+    else open();
   };
   addEventListener('message', (event) => {
-    if (fromPreview(event, frame, 'ns-preview-ready')) void start();
+    if (fromPreview(event, frame, 'ns-preview-ready')) start();
     if (fromPreview(event, frame, 'ns-preview-drawn')) drawnUpTo(event.data.id);
     if (fromPreview(event, frame, 'ns-preview-failed')) {
       drawnUpTo(count);
@@ -76,7 +72,7 @@ export function connectFrame(element: HTMLIFrameElement, events: FrameEvents): v
     else events.editor(event.data);
   });
   // The app can be faster than this script. A document that just begins has no element yet.
-  if (frame.contentDocument?.documentElement?.dataset.previewReady) void start();
+  if (frame.contentDocument?.documentElement?.dataset.previewReady) start();
   post({ type: EDITOR, do: 'hello' });
 }
 
@@ -88,25 +84,34 @@ function drawnUpTo(last: number): void {
   }
 }
 
-/** Send a look, and wait until the app has it. Sizes and colors move to their next value. */
-async function draw(look: AppLook, still = false): Promise<void> {
+/** Send a look. Sizes and colors move to their next value, unless it stands still. */
+function send(look: AppLook, still = false): Promise<void> {
   const id = ++count;
-  const done = new Promise<void>((resolve) => drawing.set(id, resolve));
   post({ type: 'ns-builder-state', state: look, id, still });
-  await Promise.race([done, limit()]);
+  return answer = new Promise((resolve) => drawing.set(id, resolve));
 }
+
+/** Send a look, and wait for the app, but not for ever. */
+const draw = (look: AppLook, still = false): Promise<void> =>
+  Promise.race([
+    send(look, still),
+    new Promise<void>((resolve) => setTimeout(resolve, DRAWN_LIMIT_MS)),
+  ]);
 
 /** Show a look in the app. */
 export async function showInApp(look: AppLook, entrance?: Entrance): Promise<void> {
   latest = look;
   if (!isReady) return;
-  if (!entrance || entrance === 'with the page') {
-    return await draw(look, entrance !== undefined || reveal.now?.isChanging());
+  if (entrance === 'with the page') return await draw(look, true);
+  // The app takes one look after the other. So a file that hangs stops this one, and not the next.
+  const files = loadTheme(look.theme, look.fontIds);
+  if (!entrance) {
+    await files;
+    return look === latest ? await draw(look, reveal.now?.isChanging()) : undefined;
   }
   const [{ openAsCircle, fontsLoaded, isOnScreen }] = await Promise.all([
     reveal.get().catch(() => ({ openAsCircle: undefined })),
-    // With its files in the cache, a look does not wait for the network while the app stands still.
-    loadTheme(look.theme, look.fontIds),
+    files,
   ]) as [Partial<typeof import('../../../../../apps/docs/landing/client/reveal.ts')>, void];
   if (look !== latest) return;
   if (!openAsCircle || calm.matches || !isOnScreen!(frame)) return await draw(look);

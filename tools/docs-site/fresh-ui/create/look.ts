@@ -2,7 +2,7 @@
 import type { ThemeSettings } from '../../../../packages/fresh-ui/src/tokens/theme/theme-code.ts';
 import { startHistory, switchTheme, withSetting } from '../builder-state.ts';
 import { loadForApp, planShuffle } from './ahead.ts';
-import { appOpened, type Entrance, showInApp } from './app/frame.ts';
+import { appHasLook, type Entrance, showInApp } from './app/frame.ts';
 import { loadTheme } from './files.ts';
 import { codec, earlierCodes } from './load.ts';
 import { settle } from './settle.ts';
@@ -28,8 +28,11 @@ function settingsInApp({ look: { settings }, outcome }: Settled): ThemeSettings 
 
 /** The front waits this long for the app. Then it goes ahead, and shows that the app is behind. */
 const TOGETHER_MS = 300;
+/** After this time a visitor can do something about it. */
+const TOO_LONG_MS = 20_000;
 /** Runs while the front still shows the last look. */
 let waiting: ReturnType<typeof setTimeout> | undefined;
+let tooLong: ReturnType<typeof setTimeout> | undefined;
 
 function stopWaiting(): void {
   clearTimeout(waiting);
@@ -38,6 +41,11 @@ function stopWaiting(): void {
 
 /** Let the front wait for the app. Of many presses in a row, the first one starts the time. */
 function wait(): void {
+  clearTimeout(tooLong);
+  tooLong = setTimeout(() => {
+    const action = { label: 'Reload the page', run: () => location.reload() };
+    show({ notice: { text: 'The app is still loading this theme.', action } });
+  }, TOO_LONG_MS);
   if (state.behind) return;
   // Whatever draws the front in the meantime shows that the app is behind.
   state.behind = true;
@@ -45,6 +53,13 @@ function wait(): void {
     stopWaiting();
     show();
   }, TOGETHER_MS);
+}
+
+/** The app has the look of the front. */
+function caughtUp(): void {
+  stopWaiting();
+  clearTimeout(tooLong);
+  if (state.behind) show({ behind: false });
 }
 
 const put = (next: Partial<State>): void => waiting ? void Object.assign(state, next) : show(next);
@@ -97,10 +112,8 @@ export async function refresh(entrance?: Entrance, together = false): Promise<vo
     brandCss: settled.outcome?.css ?? '',
     fontIds: settled.outcome?.fontIds,
   }, entrance);
-  if (state.behind) await appOpened();
   if (id !== turn) return;
-  stopWaiting();
-  if (state.behind) show({ behind: false });
+  void appHasLook().then(() => id === turn && caughtUp());
   planShuffle();
 }
 
