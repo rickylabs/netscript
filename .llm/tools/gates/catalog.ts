@@ -96,6 +96,7 @@ export const GATE_CATALOG = {
     '--allow-read',
     '--allow-write',
     '--allow-run',
+    '--allow-env=LOG_TOKENS,LOG_STREAM,LOG_LEVEL',
     '.llm/tools/validation/fresh-ui-quality_test.ts',
   ],
   'public-doc-lint': ['deno', 'doc', '--lint'],
