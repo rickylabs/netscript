@@ -5,6 +5,7 @@
   }
   :scope :is(.ns-menu-items__item, [role='option'][data-part='item']):is(:focus-visible, :hover, [aria-selected='true'], [aria-checked='true']):not(:disabled, [aria-disabled='true']) {
     background: var(--ns-muted);
+    color: var(--ns-menu-ink, var(--ns-fg));
     border-inline-start-color: var(--ns-primary-text);
   }
 }

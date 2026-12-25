@@ -56,6 +56,8 @@ export function buildRegistryCss(options: RegistryCssOptions): string {
     used.add(name);
     // These namespaces are supplied by the interactive entry point. They have no copied TSX.
     if (name === 'code-block') add('tabs');
+    // A submenu is a popover inside a menu.
+    if (name === 'menu-items') add('popover');
     if (name === 'tabs') return add('layout-objects');
     if (name === 'tooltip' || name === 'popover') return add('floating-styles');
     if (name === 'dialog') add('floating-styles');

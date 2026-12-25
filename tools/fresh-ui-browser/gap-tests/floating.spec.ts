@@ -1,0 +1,266 @@
+import { expect, test } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
+import { TOKEN_PRESETS } from '../../../packages/fresh-ui/src/tokens/domain/token-presets.ts';
+
+/** Radius of a card and of a menu, width of the line, and the distance to the button. */
+const surfaces = {
+  'ns-one': ['8px', '8px', '1px', 8],
+  'studio-utility': ['0px', '0px', '1px', 8],
+  'studio-cloud': ['20px', '16px', '0px', 8],
+  'studio-playful': ['28px', '28px', '0px', 8],
+  'cupertino': ['22px', '18px', '1px', 8],
+  'tonal': ['28px', '20px', '0px', 8],
+  'brutal': ['12px', '12px', '2px', 11],
+  'terminal': ['8px', '8px', '1px', 18],
+  'tactile': ['24px', '24px', '1px', 14],
+} as const;
+
+const look = (surface: Locator) =>
+  surface.evaluate((node) => {
+    const { backdropFilter, background, borderTop, borderRadius, boxShadow } = getComputedStyle(
+      node,
+    );
+    return { backdropFilter, background, borderTop, borderRadius, boxShadow };
+  });
+const box = async (part: Locator) => (await part.boundingBox())!;
+const menu = (page: Page, name: string) => page.getByRole('menu', { name, exact: true });
+const button = (page: Page, name: string) => page.getByRole('menuitem', { name, exact: true });
+const card = (page: Page) => page.getByRole('region', { name: 'Maya Rossi' });
+const popover = (page: Page) => page.locator('[data-scope="popover"]:popover-open');
+
+async function visit(page: Page, theme: string, more = ''): Promise<void> {
+  const scheme = await page.evaluate(() =>
+    matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+  );
+  await page.goto(`/?fixture=floating&preset=${theme}&scheme=${scheme}${more}`);
+  await expect(page.getByRole('heading', { name: 'Floating surfaces' })).toBeVisible();
+}
+
+/** A surface with its whole box inside the page. */
+async function expectOnScreen(page: Page, surface: Locator): Promise<void> {
+  const { width, height } = page.viewportSize()!, at = await box(surface);
+  expect(at.x).toBeGreaterThanOrEqual(0);
+  expect(at.y).toBeGreaterThanOrEqual(0);
+  expect(at.x + at.width).toBeLessThanOrEqual(width);
+  expect(at.y + at.height).toBeLessThanOrEqual(height);
+}
+
+for (const [theme, [cardRadius, menuRadius, line, distance]] of Object.entries(surfaces)) {
+  test(`floating/${theme}-has-one-surface-for-every-part`, async ({ page }) => {
+    await visit(page, theme);
+    await page.getByRole('button', { name: 'Share' }).click();
+    const surface = await look(popover(page));
+    expect(surface.borderRadius).toBe(cardRadius);
+    expect(surface.borderTop).toMatch(new RegExp(`^${line} `));
+    await page.keyboard.press('Escape');
+    await expect(popover(page)).toHaveCount(0);
+
+    await page.getByRole('button', { name: 'Maya Rossi' }).hover();
+    await expect(card(page)).toBeVisible();
+    expect(await look(card(page))).toEqual(surface);
+
+    const order = button(page, 'Order');
+    await order.click();
+    const opened = await look(menu(page, 'Order')), at = await box(order);
+    // The rows of Tonal are tiles on the ground of the page.
+    const { background } = theme === 'tonal' ? opened : surface;
+    expect(opened).toEqual({ ...surface, background, borderRadius: menuRadius });
+    const top = (await box(menu(page, 'Order'))).y;
+    expect(Math.round(top - at.y - at.height)).toBe(distance);
+    await page.keyboard.press('Escape');
+
+    await page.getByRole('button', { name: 'SO-10479' }).click({ button: 'right' });
+    expect(await look(menu(page, 'Order SO-10479'))).toEqual(opened);
+  });
+}
+
+test('floating/the-card-of-bloom-has-a-notch-for-the-picture', async ({ page }) => {
+  await visit(page, 'bloom');
+  await page.getByRole('button', { name: 'Maya Rossi' }).hover();
+  const picture = await box(card(page).locator('[data-part="avatar"]')), at = await box(card(page));
+  expect(at.x + at.width - picture.x - picture.width).toBeCloseTo(2, 0);
+  // The picture is large and has the first color of the theme.
+  expect(picture.width).toBeGreaterThan(40);
+  await expect(card(page).locator('.ns-avatar')).toHaveAttribute('data-color', '1');
+  expect(await card(page).evaluate((node) => getComputedStyle(node, '::after').clipPath)).toMatch(
+    /^shape\(/,
+  );
+});
+
+test('floating/the-text-around-the-button-does-not-change-the-look', async ({ page }) => {
+  const text = (surface: Locator) =>
+    surface.evaluate((node) => {
+      const parts = [node, ...node.querySelectorAll('*')].filter((part) =>
+        [...part.childNodes].some((child) => child.nodeType === Node.TEXT_NODE)
+      );
+      return [node, ...parts].map((part) => {
+        const { width, height } = part.getBoundingClientRect(), style = getComputedStyle(part);
+        const { fontStyle, fontWeight, letterSpacing, textAlign, textTransform } = style;
+        return { width, height, fontStyle, fontWeight, letterSpacing, textAlign, textTransform };
+      });
+    });
+  for (const theme of ['studio-cloud', 'filigrane', 'cupertino']) {
+    const seen: unknown[] = [];
+    for (const around of ['', 'italic 700 1rem / 3 serif']) {
+      await visit(page, theme);
+      await page.locator('main').evaluate((main, font) => {
+        if (!font) return;
+        main.style.cssText = `font: ${font}; letter-spacing: 0.1em; text-align: end;
+          text-transform: uppercase; white-space: nowrap`;
+      }, around);
+      await page.getByRole('button', { name: 'Maya Rossi' }).hover();
+      const shown = [await text(card(page))];
+      await page.mouse.move(0, 0);
+      await expect(card(page)).toHaveCount(0);
+      await page.getByRole('button', { name: 'Share' }).click();
+      // What an app puts between the title and the button keeps the line height of the page.
+      shown.push((await text(popover(page))).slice(1));
+      await page.keyboard.press('Escape');
+      await button(page, 'Order').click();
+      shown.push(await text(menu(page, 'Order')));
+      seen.push(shown);
+    }
+    expect(seen[1], theme).toEqual(seen[0]);
+  }
+  // The small icons have the thin line of small icons.
+  await expect(menu(page, 'Order').locator('svg').first()).toHaveCSS('stroke-width', '1.4px');
+});
+
+test('floating/menus-stay-with-their-button-and-on-the-page', async ({ page }) => {
+  for (const direction of ['ltr', 'rtl']) {
+    await visit(page, 'studio-cloud', `&dir=${direction}`);
+    const order = button(page, 'Order');
+    await order.click();
+    const at = await box(order), opened = await box(menu(page, 'Order'));
+    if (direction === 'ltr') expect(opened.x).toBeCloseTo(at.x, 0);
+    else expect(opened.x + opened.width).toBeCloseTo(at.x + at.width, 0);
+    await expectOnScreen(page, menu(page, 'Order'));
+
+    const row = button(page, 'Send to');
+    await row.press(direction === 'ltr' ? 'ArrowRight' : 'ArrowLeft');
+    await expect(button(page, 'Warehouse')).toBeFocused();
+    expect((await box(menu(page, 'Send to'))).y).toBeCloseTo((await box(row)).y, 0);
+    await expectOnScreen(page, menu(page, 'Send to'));
+    await expect(row).toHaveCSS(
+      'background-color',
+      await button(page, 'Warehouse').evaluate((node) => getComputedStyle(node).backgroundColor),
+    );
+  }
+
+  // The width comes from the names and not from the space beside the pointer.
+  await visit(page, 'studio-atelier');
+  const area = page.getByRole('group', { name: 'Order SO-10479' }), { width } = await box(area);
+  await area.click({ button: 'right', position: { x: width - 8, y: 8 } });
+  await expectOnScreen(page, menu(page, 'Order SO-10479'));
+  const name = (text: string) => box(menu(page, 'Order SO-10479').getByText(text));
+  expect((await name('Print packing slip')).height).toBe((await name('Edit order')).height);
+});
+
+test('floating/a-menu-keeps-the-row-of-a-fast-reader', async ({ page }) => {
+  await visit(page, 'studio-utility');
+  await button(page, 'Order').press('ArrowDown');
+  await expect(button(page, 'Edit order')).toBeFocused();
+  await page.keyboard.press('End');
+  // The browser can say that the menu is open after the first keys.
+  await menu(page, 'Order').dispatchEvent('toggle');
+  await expect(button(page, 'Cancel order')).toBeFocused();
+});
+
+for (const theme of ['studio-utility', 'tonal', 'terminal']) {
+  test(`floating/a-long-menu-in-${theme}-scrolls-inside`, async ({ page }) => {
+    await visit(page, theme);
+    await button(page, 'Customers').click();
+    const customers = menu(page, 'Customers');
+    await expectOnScreen(page, customers);
+    await page.keyboard.press('End');
+    const last = button(page, 'Customer 60');
+    await expect(last).toBeFocused();
+    await expect(last).toBeInViewport({ ratio: 1 });
+    expect(await customers.evaluate((node) => node.scrollTop)).toBeGreaterThan(0);
+    if (theme !== 'terminal') return;
+    // The title stays in the frame, also when the rows below it move.
+    const title = await box(customers.getByText('All customers')), at = await box(customers);
+    expect(title.y + title.height / 2).toBeCloseTo(at.y, 0);
+  });
+}
+
+test('floating/every-theme-marks-the-row-with-the-focus', async ({ page }) => {
+  const state = (row: Locator) =>
+    row.evaluate((node) => {
+      const { background, outlineStyle, opacity } = getComputedStyle(node);
+      const line = getComputedStyle(node.children[1]).textDecorationLine;
+      return { mark: background + line, outlineStyle, opacity };
+    });
+  for (const { id: theme } of TOKEN_PRESETS) {
+    await visit(page, theme);
+    await button(page, 'Order').press('ArrowDown');
+    const row = button(page, 'Edit order');
+    await expect(row).toBeFocused();
+    const resting = await state(button(page, 'Send to')), focused = await state(row);
+    expect(focused.mark, theme).not.toBe(resting.mark);
+    expect(focused.outlineStyle, theme).toBe('solid');
+
+    // A row that does nothing goes back, and the pointer does not light it.
+    const off = button(page, 'Print packing slip');
+    await expect(off).toBeDisabled();
+    await off.hover({ force: true });
+    const disabled = await state(off);
+    expect(disabled.mark, theme).toBe(resting.mark);
+    const faint = await off.evaluate((node) =>
+      Number(getComputedStyle(node).opacity) * Number(getComputedStyle(node.children[1]).opacity)
+    );
+    expect(faint, theme).toBeLessThan(0.5);
+  }
+});
+
+test('floating/high-contrast-shows-the-line-and-the-chosen-row', async ({ page }) => {
+  await page.emulateMedia({ forcedColors: 'active' });
+  for (const theme of ['studio-playful', 'tonal', 'bloom', 'brutal', 'pixel']) {
+    await visit(page, theme);
+    const system = await page.evaluate(() => {
+      const probe = document.body.appendChild(document.createElement('p'));
+      probe.style.cssText = 'forced-color-adjust: none; color: Highlight; background: CanvasText';
+      const { color, backgroundColor } = getComputedStyle(probe);
+      return { chosen: color, line: backgroundColor };
+    });
+    const line = new RegExp(`^1px solid ${system.line.replace(/[()]/g, '\\$&')}$`);
+    await page.getByRole('button', { name: 'Maya Rossi' }).hover();
+    await expect(card(page), theme).toHaveCSS('border-top', line);
+    expect(await card(page).evaluate((node) => getComputedStyle(node, '::before').content)).toBe(
+      'none',
+    );
+    await page.mouse.move(0, 0);
+    await expect(card(page)).toHaveCount(0);
+    await page.getByRole('button', { name: 'Share' }).click();
+    await expect(popover(page), theme).toHaveCSS('border-top', line);
+    await page.keyboard.press('Escape');
+    await button(page, 'Order').press('ArrowDown');
+    await expect(menu(page, 'Order'), theme).toHaveCSS('border-top', line);
+    await expect(button(page, 'Edit order'), theme).toHaveCSS('background-color', system.chosen);
+    await expect(button(page, 'Send to'), theme).not.toHaveCSS('background-color', system.chosen);
+    // The dot of the chosen row is a line, because a ground would go away.
+    await expect(menu(page, 'Order').locator('.ns-menu-items__dot'), theme).toHaveCSS(
+      'border-top',
+      /^3px solid/,
+    );
+  }
+});
+
+test('floating/motion-follows-the-theme-and-the-reader', async ({ page }) => {
+  for (
+    const [motion, theme, name, timing] of [
+      ['reduce', 'studio-cloud', 'none', /./],
+      ['no-preference', 'studio-cloud', 'ns-floating-in', /^(?!steps)/],
+      ['no-preference', 'pixel', 'ns-floating-in', /^steps\(2\)$/],
+      ['no-preference', 'terminal', 'none', /./],
+    ] as const
+  ) {
+    await page.emulateMedia({ reducedMotion: motion });
+    await visit(page, theme);
+    await button(page, 'Order').click();
+    await expect(menu(page, 'Order')).toHaveCSS('animation-name', name);
+    await expect(menu(page, 'Order')).toHaveCSS('animation-timing-function', timing);
+    await page.keyboard.press('Escape');
+    await expect(menu(page, 'Order')).toHaveCount(0);
+  }
+});

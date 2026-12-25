@@ -1,4 +1,16 @@
-/* The surface of a floating card. */
-[data-scope='link-preview'][data-part='content'] {
+/* The surface of everything that floats. */
+:where([data-scope='popover'], [data-scope='menubar'], [data-scope='hover-card'], [data-scope='link-preview'], [data-scope='context-menu']):where([data-part='content']) {
+  --ns-floating-gap: 11px;
+  --ns-floating-title: 400 17px / 24px var(--ns-font-heading);
   border: 2px solid var(--ns-ink);
+}
+
+/* The title is the head of the card. */
+[data-scope='popover'][data-part='title'] {
+  margin: calc(-1 * var(--ns-floating-pad)) calc(-1 * var(--ns-floating-pad)) 14px;
+  padding: 9px var(--ns-floating-pad);
+  border-block-end: 2px solid var(--ns-ink);
+  border-radius: calc(var(--ns-radius-card) - 2px) calc(var(--ns-radius-card) - 2px) 0 0;
+  background: var(--ns-block-yellow);
+  color: var(--ns-block-fg);
 }

@@ -140,16 +140,16 @@ Deno.test('shipped component CSS stays within raw and gzip budgets', async (t) =
   // The installer adds only the chosen style. Keep the original limit on everything shared,
   // and account for all the additional bytes of each style, even when styles share a sheet.
   const limits: Record<string, CssBudget> = {
-    // Each style pays for the shared card, the floating card and the switch. Cupertino measures
-    // 12,676 raw / 3,163 gzip.
-    // Tonal includes the avatar header, floating toolbar and wave at 20,950 raw / 4,652 gzip.
-    'style-cupertino': { raw: 13_000, gzip: 3_200 },
-    'style-tactile': { raw: 36_000, gzip: 5_800 },
-    'style-tonal': { raw: 22_000, gzip: 4_900 },
-    'style-fluent': { raw: 22_500, gzip: 4_800 },
-    'style-brutal': { raw: 29_000, gzip: 5_200 },
-    'style-bloom': { raw: 26_500, gzip: 5_600 },
-    'style-liquid': { raw: 23_000, gzip: 5_000 },
+    // Each style pays for the shared card, the switch, and the surface and the insides of the
+    // hover card, the menu and the popover. Cupertino measures 14,209 raw / 3,564 gzip.
+    // Tonal includes the avatar header, floating toolbar and wave at 23,612 raw / 5,334 gzip.
+    'style-cupertino': { raw: 15_000, gzip: 3_600 },
+    'style-tactile': { raw: 37_000, gzip: 6_000 },
+    'style-tonal': { raw: 24_000, gzip: 5_400 },
+    'style-fluent': { raw: 24_000, gzip: 5_100 },
+    'style-brutal': { raw: 30_000, gzip: 5_600 },
+    'style-bloom': { raw: 30_000, gzip: 6_100 },
+    'style-liquid': { raw: 24_000, gzip: 5_000 },
   };
   const forms = shipped.filter((path) => path.startsWith('registry/forms/'));
   const expected = FORM_RULES.flatMap(({ name, values }) =>

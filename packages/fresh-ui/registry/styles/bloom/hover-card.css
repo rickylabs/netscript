@@ -1,0 +1,66 @@
+/* The person sits in a notch of the card. */
+.ns-hover-card__content {
+  isolation: isolate;
+  padding: 18px 22px 20px;
+  background: none;
+  box-shadow: none;
+
+  &[data-state='open'] {
+    display: block;
+  }
+  &::before {
+    content: '';
+    position: absolute;
+    z-index: -2;
+    inset: -5px;
+    border-radius: 33px;
+    background: var(--ns-bg);
+  }
+  &::after {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    border-radius: 28px;
+    background: var(--ns-bloom-lavender, var(--ns-selected));
+    clip-path: shape(from 28px 0, hline to calc(100% - 72px), arc to calc(100% - 60px) 12px of 12px
+      cw, vline to 38px, arc to calc(100% - 38px) 60px of 22px ccw, hline to calc(100% - 12px), arc
+      to 100% 72px of 12px cw, vline to calc(100% - 28px), arc to calc(100% - 28px) 100% of 28px cw,
+      hline to 28px, arc to 0 calc(100% - 28px) of 28px cw, vline to 28px, arc to 28px 0 of 28px cw,
+      close);
+  }
+
+  /* High contrast has the line of the card, and nothing in front of it. */
+  @media (forced-colors: active) {
+    &::before,
+    &::after {
+      content: none;
+    }
+  }
+}
+
+.ns-hover-card__content [data-part='avatar'][data-scope='hover-card'] {
+  position: absolute;
+  inset: 2px 2px auto auto;
+}
+
+.ns-hover-card__avatar.ns-avatar {
+  inline-size: 50px;
+  block-size: 50px;
+  border-radius: 50%;
+}
+
+.ns-hover-card__content [data-part='title'] {
+  padding-right: 64px;
+}
+
+.ns-hover-card__content [data-part='description'] {
+  margin-block-start: 6px;
+  padding-right: 40px;
+  color: var(--ns-bloom-fg, var(--ns-fg));
+}
+
+.ns-hover-card__content [data-part='meta'] {
+  margin-block-start: 8px;
+  color: var(--ns-bloom-muted, var(--ns-muted-fg));
+}

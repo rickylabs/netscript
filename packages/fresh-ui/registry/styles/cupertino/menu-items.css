@@ -1,0 +1,37 @@
+/* What the rows of a menu look like. */
+.ns-menu-items__content {
+  --ns-menu-pad: 0;
+  --ns-menu-row: 40px;
+  --ns-menu-radius: 0;
+  --ns-menu-text: 15px;
+  --ns-menu-lit: var(--ns-primary);
+  --ns-menu-lit-fg: var(--ns-primary-fg);
+  --ns-menu-lit-key: currentColor;
+  --ns-menu-lit-danger: var(--ns-destructive);
+  --ns-menu-lit-danger-fg: var(--ns-destructive-fg);
+  border-radius: min(18px, var(--ns-radius-card));
+
+  /* A group ends with a band. */
+  & > hr {
+    block-size: 7px;
+    margin: 0;
+    border: 0;
+    background: var(--ns-material-track);
+  }
+}
+
+.ns-menu-items__label {
+  padding: 10px 14px 8px;
+}
+
+.ns-menu-items__item {
+  padding-inline: 12px 16px;
+  box-shadow: 0 -1px var(--ns-border-subtle);
+
+  &:is(:first-child, hr + *, hr + * > *, :focus-visible, :enabled:hover, [data-state='open']) {
+    box-shadow: none;
+  }
+  & kbd {
+    font-family: var(--ns-font-sans);
+  }
+}

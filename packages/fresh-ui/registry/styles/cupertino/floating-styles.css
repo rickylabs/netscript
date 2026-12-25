@@ -1,5 +1,5 @@
-/* The surface of a floating card. */
-[data-scope='link-preview'][data-part='content'] {
+/* The surface of everything that floats. */
+:where([data-scope='popover'], [data-scope='menubar'], [data-scope='hover-card'], [data-scope='link-preview'], [data-scope='context-menu']):where([data-part='content']) {
   border: 1px solid var(--ns-material-stroke);
   background: var(--ns-material-fill-strong);
   backdrop-filter: blur(18px) saturate(140%);
@@ -8,5 +8,20 @@
   @media (prefers-reduced-transparency: reduce) {
     background: var(--ns-card);
     backdrop-filter: none;
+  }
+}
+
+/* A plane with an inset group. */
+:is([data-scope='popover'][data-part='content']:not([role='menu']), [data-scope='hover-card'][data-part='content']) {
+  isolation: isolate;
+  padding: 20px;
+
+  &::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: 7px;
+    border-radius: calc(var(--ns-radius-card) - 7px);
+    background: var(--ns-card);
   }
 }

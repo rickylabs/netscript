@@ -1,0 +1,11 @@
+/* What a hover card looks like inside. */
+.ns-hover-card__content [data-part='description'] {
+  color: color-mix(in oklab, var(--ns-muted-fg) 85%, var(--ns-fg));
+}
+
+.ns-hover-card__avatar.ns-avatar {
+  border-radius: 50%;
+  background: var(--ns-tactile-surface-base);
+  box-shadow: inset 2px 2px 5px var(--ns-tactile-inset-shade), inset -3px -3px 7px
+    var(--ns-tactile-inset-highlight);
+}

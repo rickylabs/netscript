@@ -2,6 +2,7 @@
 import { SOURCE_STYLE_HEADER } from '../../packages/fresh-ui/tests/contracts/styles.ts';
 import { registeredBrowserStyles } from './gap-style-adapters.ts';
 import { linkedPage } from './gap-linked-pages.ts';
+import type { PresetPage } from './gap-preset-build.ts';
 const base = new URL('../../', import.meta.url);
 // Every registered source style resolves to its own CSS and fixture bundle; the request header
 // selects one, and a missing or unknown style is refused instead of falling back to Utility.
@@ -59,6 +60,9 @@ const desktopLifecycle = await Deno.readTextFile(
 const cardCss = await Deno.readTextFile(
   new URL('packages/fresh-ui/registry/components/ui/card.css', base),
 );
+const presetPages: Readonly<Record<string, PresetPage>> = JSON.parse(
+  await Deno.readTextFile(new URL('./test-results/preset-pages.json', import.meta.url)),
+);
 const server = Deno.serve({
   hostname: '127.0.0.1',
   port: Number(Deno.args[0] ?? '4187'),
@@ -86,7 +90,11 @@ const server = Deno.serve({
       { status: 400, headers: { 'content-type': 'text/plain' } },
     );
   }
-  const { css, bundle } = style;
+  const { bundle } = style;
+  // A page can ask for another theme. It then gets the CSS that an app with this theme installs.
+  const preset = presetPages[url.searchParams.get('preset') ?? ''];
+  const { attributes, css } = preset ??
+    { attributes: 'data-theme="studio" data-flavor="utility"', css: style.css };
   if (url.pathname === '/fixture.js') {
     return new Response(bundle, { headers: { 'content-type': 'text/javascript' } });
   }
@@ -126,7 +134,7 @@ const server = Deno.serve({
     ? ''
     : '<script type="module" src="/fixture.js"></script>';
   return new Response(
-    `<!doctype html><html lang="en" data-theme="studio" data-flavor="utility" data-scheme="${scheme}" dir="${direction}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Fresh UI gap fixtures</title><style>${css}\nbody{background:var(--ns-bg);color:var(--ns-fg);font-family:var(--ns-font-body);padding:${
+    `<!doctype html><html lang="en" ${attributes} data-scheme="${scheme}" dir="${direction}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Fresh UI gap fixtures</title><style>${css}\nbody{background:var(--ns-bg);color:var(--ns-fg);font-family:var(--ns-font-body);padding:${
       staticShell || staticInset || compositionShell ? '0' : '1rem'
     }}main>section{margin-block:2rem}main>section>*{margin-inline-end:1rem}</style></head><body>${
       ssr

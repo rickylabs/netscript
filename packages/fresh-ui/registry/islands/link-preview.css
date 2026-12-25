@@ -9,18 +9,12 @@
   position: absolute;
   inset: 0 auto auto 0;
   position-area: none;
-  box-sizing: border-box;
+  position-try-fallbacks: none;
   inline-size: var(--ns-link-preview-width);
   max-inline-size: calc(100% - 1rem);
   margin: var(--ns-link-preview-gap) 0;
   padding: 0;
   overflow: visible;
-  border: var(--ns-border-width) solid var(--ns-border);
-  border-radius: var(--ns-radius-card);
-  /* Some themes have a surface that lets light through, and the text behind it would too. */
-  background: linear-gradient(var(--ns-surface-raised), var(--ns-surface-raised)), var(--ns-bg);
-  color: var(--ns-fg);
-  box-shadow: var(--ns-shadow-md);
 }
 
 /* A long line of code makes the card wider. */
@@ -148,20 +142,6 @@
   --ns-link-preview-ink: color-mix(in oklab, var(--ns-code-syntax-type) 88%, var(--ns-fg));
 }
 
-/* It comes in with the motion of the theme. */
-@media (prefers-reduced-motion: no-preference) {
-  .ns-link-preview {
-    animation: ns-link-preview-in var(--ns-motion-duration-normal) var(--ns-motion-easing-normal);
-  }
-}
-
-@keyframes ns-link-preview-in {
-  from {
-    opacity: 0;
-    translate: 0 4px;
-  }
-}
-
 /* A narrow window gives it all its width. */
 @media (width <= 30rem) {
   .ns-link-preview,
@@ -176,7 +156,7 @@
   }
 }
 
-/* What each theme changes inside. Its ground, line, radius and shadow are in floating.css. */
+/* What each theme changes inside. Its ground, line, radius, shadow and frame are in floating.css. */
 :root:where([data-theme='studio-utility'], [data-theme='studio'][data-flavor='utility'], [data-theme='studio']:not([data-flavor])) .ns-link-preview__place {
   font: 400 11px / 16px var(--ns-font-mono);
   letter-spacing: 0.6px;
@@ -335,7 +315,6 @@
 :root:where([data-theme='terminal']) {
   & .ns-link-preview {
     margin-block-start: 12px;
-    animation: none;
 
     &::before {
       content: '';
@@ -352,29 +331,10 @@
     position: absolute;
     inset: -11px auto auto 12px;
     max-inline-size: calc(100% - 24px);
-    padding: 0 6px;
+    margin: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    background: var(--ns-bg);
-    color: var(--ns-primary-text);
-    font: 500 14px / 20px var(--ns-font-mono);
-    text-transform: lowercase;
-
-    /* The line of the frame ends here, and a letter further on the word starts. */
-    &::before,
-    &::after {
-      --ns-line: linear-gradient(var(--ns-border-strong) 0 0) no-repeat;
-      content: '';
-      display: inline-block;
-      inline-size: 2ch;
-      block-size: 20px;
-      vertical-align: top;
-      background: var(--ns-line) 0 10px / 0.5ch 1px, var(--ns-line) 0.5ch 1px / 1px 18px;
-    }
-    &::after {
-      scale: -1 1;
-    }
   }
   & .ns-link-preview__title {
     font: 600 14px / 24px var(--ns-font-mono);
@@ -392,7 +352,6 @@
 :root:where([data-theme='pixel']) {
   & .ns-link-preview {
     --ns-link-preview-gap: 3px;
-    animation-timing-function: steps(2);
   }
   & .ns-link-preview__box {
     padding: 14px 18px 22px;

@@ -47,6 +47,11 @@ the former `Chart`, `ChartBlock` and `Donut` nodes with nodes from that catalog.
 - `link-preview` shows the page behind a link while the pointer or the focus is on it. Run
   `netscript ui:add link-preview`, put one `<LinkPreview />` in the layout and mark a text with
   `data-link-preview`. The click then opens the page that the preview has loaded.
+- `HoverCard`, the menus and `Popover` have the look of each theme. They share one surface with the
+  link preview, so a theme sets its background, border, corners and shadow in one place. Every theme
+  draws its own rows, highlighted row, separators and shortcuts. A long menu scrolls inside the page.
+- The menus of `Menubar` open under their button and submenus open beside their row. An arrow key
+  pressed right after the opening keeps its row.
 
 - Tactile now has raised buttons and recessed fields. A blue light marks the selected row.
   In Orders, a ring shows the refund rate against the shop’s limit.

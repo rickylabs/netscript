@@ -1,0 +1,27 @@
+/* What the rows of a menu look like. */
+.ns-menu-items__content {
+  --ns-menu-pad: 6px;
+  --ns-menu-row: 30px;
+  --ns-menu-inset: 11px;
+  --ns-menu-radius: min(10px, var(--ns-radius-control));
+  --ns-menu-text: 13px;
+  --ns-menu-lit: var(--ns-primary);
+  --ns-menu-lit-fg: var(--ns-primary-fg);
+  --ns-menu-lit-key: currentColor;
+  --ns-menu-lit-danger: var(--ns-destructive);
+  --ns-menu-lit-danger-fg: var(--ns-destructive-fg);
+  border-radius: min(16px, var(--ns-liquid-radius-sheet, var(--ns-radius-card)));
+
+  & > hr {
+    margin: 6px var(--ns-menu-inset);
+  }
+}
+
+.ns-menu-items__label {
+  padding-block: 6px 4px;
+  font: 600 11px / 16px var(--ns-font-sans);
+}
+
+.ns-menu-items__item kbd {
+  font-family: var(--ns-font-sans);
+}
