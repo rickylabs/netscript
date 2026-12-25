@@ -505,7 +505,7 @@ layering or public-contract exception.
 
 CLI and CLI E2E maintainers own the bounded exception
 [`cli-showcase-cardinality-2571`](../../.llm/harness/debt/arch-debt.md#packagescli--showcase-adapter-and-scaffold-gate-cardinality-cli-showcase-cardinality-2571).
-Before adding another adapter or scaffold-gate family after #2571, organize the
+Before adding another adapter or scaffold-gate family, organize the
 affected parent into bounded role-named groups. Closure requires both parents at
 or below 12 children, preserved default-init bytes and public/maintainer
 boundaries, and green structured, quality and runtime gates. Existing scaffold

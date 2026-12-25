@@ -182,16 +182,15 @@ for denial versus unavailability, transport policy and backend limits.
 For `kv-oauth` behind a TLS-terminating proxy, set `NETSCRIPT_AUTH_TRUST_PROXY_HEADERS=true`.
 Default is false. The proxy must replace client-supplied `X-Forwarded-Proto` / `Forwarded` headers
 and block direct service access. This configures one HTTPS policy for OAuth flow checks and Secure
-cookies; outbound provider endpoints still require HTTPS. Trusted hop/CIDR verification is tracked
-in [#2191](https://github.com/rickylabs/netscript/issues/2191).
+cookies; outbound provider endpoints still require HTTPS. Hops and CIDRs are
+not verified.
 
 For direct TLS at the auth service, set `NETSCRIPT_AUTH_COOKIE_SECURE=true`. Sign-in and callback
 can inspect their HTTPS request URL, but session refresh receives a URL-less `AuthnRequest`; the
 explicit setting ensures refreshed cookies remain Secure. Unset preserves protocol derivation;
 `false` explicitly disables Secure (and is refused for `__Host-` cookies unless local development is
-enabled). This cookie override does not bypass the inbound HTTPS flow gate. Automatic host TLS
-metadata and trusted-hop verification remain tracked in
-[#2191](https://github.com/rickylabs/netscript/issues/2191).
+enabled). This cookie override does not bypass the inbound HTTPS flow gate. NetScript does not
+read TLS metadata from the host.
 
 For explicit local HTTP development, set `NETSCRIPT_AUTH_ALLOW_INSECURE_HTTP_REQUESTS=true`. It
 opens the inbound flow and development cookie gates. The separate

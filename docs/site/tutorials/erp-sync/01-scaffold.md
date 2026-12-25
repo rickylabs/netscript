@@ -12,11 +12,11 @@ Create `my-erp/`, the workspace for the SAP-to-Dynamics sync. Add the `workers` 
 and boot the stack under Aspire, so the rest of the track has a running system to build on.
 
 {{ comp.learningPath({ steps: [
-  { label: "1 · Scaffold", href: "/tutorials/erp-sync/01-scaffold/" },
-  { label: "2 · Import job", href: "/tutorials/erp-sync/02-import-job/" },
-  { label: "3 · Polyglot transform", href: "/tutorials/erp-sync/03-polyglot-transform/" },
-  { label: "4 · Queue & cron", href: "/tutorials/erp-sync/04-queue-and-cron/" },
-  { label: "5 · Deploy", href: "/tutorials/erp-sync/05-deploy/" }
+  { label: "Scaffold", href: "/tutorials/erp-sync/01-scaffold/" },
+  { label: "Import job", href: "/tutorials/erp-sync/02-import-job/" },
+  { label: "Polyglot transform", href: "/tutorials/erp-sync/03-polyglot-transform/" },
+  { label: "Queue & cron", href: "/tutorials/erp-sync/04-queue-and-cron/" },
+  { label: "Deploy", href: "/tutorials/erp-sync/05-deploy/" }
 ] }) }}
 
 ## What you will build
@@ -76,11 +76,11 @@ prints a **next steps** summary for your options.
   rows: [
     ["--db postgres", "Scaffold a Postgres database workspace. Durable execution and queue persistence anchor on it."],
     ["--dry-run", "Plan the scaffold and print totals without writing any files."],
-    ["--no-aspire", "Skip the Aspire orchestration files. Do NOT pass this — the rest of the track runs under Aspire."]
+    ["--no-aspire", "Skip the Aspire orchestration files. Do NOT pass this, because the rest of the track runs under Aspire."]
   ]
 }) }}
 
-{{ comp callout { type: "note", title: "Where is packages/?" } }}
+{{ comp callout { type: "note", title: "The packages/ directory" } }}
 If you scaffolded from a checkout of the NetScript repo, you may see a vendored <code>packages/</code> directory. A normal JSR install does not have one: your project pulls <code>@netscript/*</code> from the registry. Ignore <code>packages/</code> in this track.
 {{ /comp }}
 
@@ -176,7 +176,7 @@ Leave `aspire start` running in this terminal. It is your control plane for the 
 - [ ] `curl <workers-endpoint>/health` and `curl <triggers-endpoint>/health` both return healthy.
 - [ ] `deno task check` is clean.
 
-{{ comp callout { type: "tip", title: "If something is not green" } }}
+{{ comp callout { type: "tip", title: "If a check is not green" } }}
 Three checks cover most first-run problems: (1) is <code>aspire start</code> still up, with <code>postgres</code> and <code>redis</code> healthy in the <a href="/explanation/aspire/">dashboard</a>? (2) is Docker running (<code>docker info</code>)? (3) did you <code>cd aspire</code> before <code>aspire start</code>, so it found <code>apphost.mts</code>? A failed <code>curl</code> usually means a service is still starting; wait a few seconds and retry.
 {{ /comp }}
 

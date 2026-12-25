@@ -6,10 +6,11 @@ title: '@netscript/plugin-streams-core'
 # `@netscript/plugin-streams-core`
 
 Schema, producer, config, telemetry, testing and diagnostics primitives for NetScript streams. Use
-it to publish typed change events safely: `defineStreamSchema` declares the collections a stream
-carries, with standard-schema validation and a configured primary key; `createDurableStream` returns
-a path-singleton producer whose `upsert`/`delete` appends are idempotent and auto-claimed; and the
-diagnostics helpers inspect a schema or resolve the stream endpoint without opening a socket. The
+it to publish typed change events. `defineStreamSchema` declares the collections a stream carries,
+with standard-schema validation and a configured primary key. `createDurableStream` returns a
+path-singleton producer whose `upsert`/`delete` appends are idempotent and auto-claimed.
+
+The diagnostics helpers inspect a schema or resolve the stream endpoint without opening a socket. The
 deployable [`@netscript/plugin-streams`](/reference/streams/) service builds on this layer, and the
 other NetScript plugins use it to project entities such as executions, saga instances and sessions
 into durable topics.

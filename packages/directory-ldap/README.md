@@ -13,8 +13,7 @@ filter using `ldapts` filter AST classes (never string concatenation), enforces 
 reads bind credentials exclusively from a `*_FILE` path before each bind, bounds paged searches strictly
 on the wire via `searchPaginated`, decodes binary AD `objectGUID` and `objectSid` attributes, and
 evaluates bounded transitive group membership including Active Directory `primaryGroupID`
-resolution. Generic OpenLDAP string-UUID and POSIX account-state support is tracked separately on
-RFC #2664.
+resolution. It does not support generic OpenLDAP string UUIDs or POSIX account state.
 
 ## Why teams use it
 

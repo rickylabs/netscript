@@ -12,12 +12,12 @@ Add one server-side `searchDocs` tool and render each call as a tool-call card w
 The durable transcript stores the tool result, so the card survives reloads.
 
 {{ comp.learningPath({ steps: [
-  { label: "1 · Scaffold", href: "/tutorials/chat/01-scaffold/" },
-  { label: "2 · Durable chat route", href: "/tutorials/chat/02-durable-chat-route/" },
-  { label: "3 · Chat UI", href: "/tutorials/chat/03-chat-ui/" },
-  { label: "4 · Server-side tool call", href: "/tutorials/chat/04-tool-call/" },
-  { label: "5 · MCP tools & widgets", href: "/tutorials/chat/05-mcp/" },
-  { label: "6 · Live streaming", href: "/tutorials/chat/06-live-streaming/" }
+  { label: "Scaffold", href: "/tutorials/chat/01-scaffold/" },
+  { label: "Durable chat route", href: "/tutorials/chat/02-durable-chat-route/" },
+  { label: "Chat UI", href: "/tutorials/chat/03-chat-ui/" },
+  { label: "Server-side tool call", href: "/tutorials/chat/04-tool-call/" },
+  { label: "MCP tools & widgets", href: "/tutorials/chat/05-mcp/" },
+  { label: "Live streaming", href: "/tutorials/chat/06-live-streaming/" }
 ] }) }}
 
 ## What you will build
@@ -90,7 +90,7 @@ const source = chat({
 return toNetScriptChatResponse({ target, request: ctx.req, authorize, source });
 ```
 
-{{ comp callout { type: "caution", title: "The tool runs server-side — behind authorize" } }}
+{{ comp callout { type: "caution", title: "The tool runs server-side, behind authorize" } }}
 The tool's handler runs in the route, on the server, inside the same <code>authorize</code>-gated turn. Its result is persisted into the durable session as a transport <code>tool</code> part, so a reload replays the call and its result. Never move tool execution into the island: the browser has neither the credentials nor the trust boundary for it.
 {{ /comp }}
 

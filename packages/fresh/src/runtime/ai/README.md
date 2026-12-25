@@ -31,8 +31,8 @@ const chat = createNetScriptChatConnection({
 
 ## StreamDB _shapes_ vs Durable _Sessions_
 
-`@netscript/fresh/streams` and `@netscript/fresh/ai` look adjacent but model two different things —
-conflating them is the doctrinal root of #219:
+`@netscript/fresh/streams` and `@netscript/fresh/ai` look adjacent but model two different things.
+Do not use one for the other:
 
 | Axis           | StreamDB _shapes_ (`./streams`)      | Durable _Sessions_ (`./ai`)                         |
 | -------------- | ------------------------------------ | --------------------------------------------------- |
@@ -59,19 +59,21 @@ messages --> [ projectChatSnapshot ] --> { messages, renderParts }
 
 If seed and live diverge, **tool cards drift**: a card materialized at seed time renders differently
 — or vanishes — once the first live chunk arrives, because the two projections disagree about
-intermediate tool state. Therefore `resolveChatSnapshot` (seed) and the FB2 live island reducer must
+intermediate tool state. Therefore `resolveChatSnapshot` (seed) and the live island reducer must
 be the literally same `projectChatSnapshot` applied to the same session log.
 
 ## Public surface
 
-### FA1 — connection, response, snapshot (implemented)
+<a id="fa1--connection-response-snapshot-implemented"></a>
+
+### Connection, response and snapshot
 
 | Export                                                                                           | Kind     | Role                                                                                                        |
 | ------------------------------------------------------------------------------------------------ | -------- | ----------------------------------------------------------------------------------------------------------- |
-| `createNetScriptChatConnection`                                                                  | function | Live handle to one session: `subscribe` / `send`, SR2-tolerant, F-13 `close`/`stop`/`dispose`.              |
+| `createNetScriptChatConnection`                                                                  | function | Live handle to one session: `subscribe` / `send`, retries an early first subscribe, `close`/`stop`/`dispose`.              |
 | `toNetScriptChatResponse`                                                                        | function | Turn a server chat stream into a durable session `Response`; `authorize`-gated (→ `403`).                   |
 | `resolveChatSnapshot`                                                                            | function | Seed snapshot for SSR / first paint; routes through `projectChatSnapshot`.                                  |
-| `projectChatSnapshot`                                                                            | function | The single projection reducer (`messages → { messages, renderParts }`). FB2 imports this.                   |
+| `projectChatSnapshot`                                                                            | function | The single projection reducer (`messages → { messages, renderParts }`). The island imports it.                 |
 | `NetScriptChatSessionTarget`                                                                     | type     | Addresses one session: `{ sessionId, baseUrl?, headers? }`.                                                 |
 | `NetScriptChatSendMessage`                                                                       | type     | Complete native UI parts or Model content, forwarded unchanged by `send`.                                   |
 | `NetScriptChatMessage`                                                                           | type     | Projected message: `{ id, role, content }`.                                                                 |
@@ -86,24 +88,24 @@ be the literally same `projectChatSnapshot` applied to the same session log.
 | `NetScriptChatProducer`                                                                          | type     | Writer identity `{ id, epoch }` for fenced appends.                                                         |
 | `NetScriptChatProducerError`                                                                     | class    | Typed fenced-append failure.                                                                                |
 
-**SR2 tolerance.** `createNetScriptChatConnection(...).subscribe()` complements the service-side SR2
-fix (204/bridge): a first-subscribe that races a not-yet-created session stream (transient empty
+**Early first subscribe.** `createNetScriptChatConnection(...).subscribe()` complements the
+service-side 204 bridge: a first-subscribe that races a not-yet-created session stream (transient empty
 completion or transient error — 404/204/premature-close/network) is re-polled with exponential
 backoff (`subscribeRetry`, default 5×250ms→5s cap) rather than surfacing as a terminal error. Once
 real chunks flow it streams normally; a hard `401`/`403` propagates immediately.
 
-**Lifecycle (F-13).** A single idempotent teardown is surfaced as `close()` / `stop()` / `dispose()`
+**Lifecycle.** A single idempotent teardown is surfaced as `close()` / `stop()` / `dispose()`
 (parity with `NetScriptStreamDB`). Each aborts an internal signal linked into every
 `subscribe`/`send`, so no subscription leaks; `send` after dispose rejects.
 
-**`authorize` — REQUIRED in production.** Per the ratified chat-authz decision the hook is
+**`authorize` — REQUIRED in production.** The hook is
 intentionally optional at the type level (the framework cannot prove a caller is production), but
 the factory bakes in **no** default allow-all. `toNetScriptChatResponse` enforces it: with
 `authorize` present it denies the turn (`403 Forbidden`) unless the hook returns `true`, and throws
 if `authorize` is supplied without a `request`. Ship a real `authorize` before exposing a chat route
 publicly — without one the session stream is unauthenticated.
 
-**`producer` — writer fencing (#2067).** A background chat executor (a worker or saga holding a
+**`producer` — writer fencing.** A background chat executor (a worker or saga holding a
 lease) passes `producer: { id, epoch }`. The text echoes, complete native `newMessages` batch, and
 every assistant chunk are then appended through one `@durable-streams/client` `IdempotentProducer`
 sequence `(id, epoch,
@@ -120,14 +122,15 @@ chunks. Fenced turns send one request per chunk (at most five in flight). Fenced
 same native message batch as the default path, including non-text parts and metadata. Without
 `producer` the default (unfenced) NetScript path is used unchanged.
 
-### FA2 — durable chat stream proxy (sibling slice #251, same subpath)
+<a id="fa2--durable-chat-stream-proxy-sibling-slice-251-same-subpath"></a>
+
+### Durable chat stream proxy
 
 `createNetScriptChatStreamProxy` (a.k.a. the chat stream proxy handler) builds a Fresh route handler
 that proxies the durable chat session stream (SSE / HTTP stream passthrough with NetScript auth
-applied). It **fences #239**: gzip / content-encoding transport and the plugins/streams HTTP proxy
-are owned there, not in this subpath. It resolves the same `/ai/chat/{sessionId}` addressing
-convention as FA1, so the island connection and the route proxy read one stream. Code lands via
-#251; the surface is documented here for completeness.
+applied). Content-encoding transport and the HTTP proxy belong to the streams plugin, not to this
+subpath. The proxy resolves the same `/ai/chat/{sessionId}` addressing convention as
+`createNetScriptChatConnection`, so the island connection and the route proxy read one stream.
 
 The proxy always sends `Accept-Encoding: identity` to durable-streams before sanitizing response
 headers. That prevents Deno's auto-decoder from failing before the proxy can strip a mislabeled
@@ -217,7 +220,7 @@ try {
     // fold chunk through the SAME projectChatSnapshot the seed used
   }
 } finally {
-  chat.dispose(); // F-13: idempotent teardown, no leak
+  chat.dispose(); // Idempotent teardown, no leak
 }
 ```
 
@@ -235,7 +238,7 @@ export async function handler(req: Request): Promise<Response> {
 ```
 
 ```ts
-// 4. Route proxy — expose the durable stream to the island (FA2 / #251).
+// 4. Route proxy — expose the durable stream to the island.
 import { createNetScriptChatStreamProxy } from '@netscript/fresh/ai';
 
 export const streamHandler = createNetScriptChatStreamProxy({
@@ -296,9 +299,7 @@ history. Without an offset it replays the stored log, including native append ba
 live updates. Concurrent logical subscribers share one SSE and receive the same chunks after
 attaching. Cancelling one leaves other readers active; cancelling the last reader closes the
 physical subscription. Connection disposal cancels all readers and sends. A retired subscription
-resumes from the transport cursor on its next open, retaining connection replay state. Publication,
-a published-consumer check and downstream EIS adapter removal with a live one-SSE-per-pane
-confirmation remain separate release/adoption steps for #2068.
+resumes from the transport cursor on its next open, retaining connection replay state.
 
 Only pass server-trusted `newMessages` after validating roles and parts and giving that same prompt
 to the model. The plugin-AI scaffold builds its own user message from `message.text`; it ignores

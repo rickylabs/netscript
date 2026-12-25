@@ -3,12 +3,10 @@
     "praise": 1,
     "dash": 34,
     "emoji": 10,
-    "version": 3,
-    "middot": 6
+    "version": 3
   },
   "docs/presentation/README.md": {
-    "version": 9,
-    "dash": 1
+    "version": 9
   },
   "docs/presentation/coverage.md": {
     "version": 2
@@ -16,15 +14,11 @@
   "docs/presentation/deck.html": {
     "version": 9
   },
-  "docs/presentation/interaction-design.md": {
-    "heading-question": 1
-  },
   "docs/presentation/tour/auth.html": {
     "heading-question": 1
   },
   "docs/presentation/tour/benchmarks.html": {
-    "version": 185,
-    "heading-question": 2
+    "version": 185
   },
   "docs/presentation/tour/index.html": {
     "version": 4,
@@ -41,7 +35,8 @@
   },
   "docs/site/index.vto": {
     "dash": 1,
-    "middot": 1
+    "middot": 5,
+    "opener-length": 1
   },
   "docs/site/orchestration-runtime/child-health.md": {
     "version": 1
@@ -104,8 +99,7 @@
     "version": 1
   },
   "packages/ai/README.md": {
-    "dash": 26,
-    "minimiser": 1
+    "dash": 26
   },
   "packages/aspire/README.md": {
     "dash": 24
@@ -210,7 +204,7 @@
     "dash": 13
   },
   "packages/sdk/README.md": {
-    "dash": 24
+    "dash": 23
   },
   "packages/service/README.md": {
     "dash": 14,
@@ -220,8 +214,7 @@
     "dash": 1
   },
   "packages/telemetry/README.md": {
-    "dash": 18,
-    "version": 1
+    "dash": 18
   },
   "packages/watchers/README.md": {
     "dash": 14

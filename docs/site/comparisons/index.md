@@ -10,7 +10,9 @@ order: 1
 
 Choose by the application you need to operate. NetScript is most useful when services, background
 work and the browser need shared contracts and resource wiring. The two scenario guides examine those
-boundaries directly. The [benchmarks](/benchmarks/) measure 13 application workloads and the same
+boundaries directly.
+
+The [benchmarks](/benchmarks/) measure 13 application workloads and the same
 order API on 12 stacks. The [recovery test](/benchmarks/#durable-recovery) stops worker processes
 during a run and counts the orders that finish.
 

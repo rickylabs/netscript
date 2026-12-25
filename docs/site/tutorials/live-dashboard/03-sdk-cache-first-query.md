@@ -14,19 +14,19 @@ paints last-known rows while `orders` redeploys; callable procedure actions refr
 `getCachedEntry(input)` is a separate KV-only metadata read and never schedules a refresh.
 
 {{ comp.learningPath({ steps: [
-  { label: "1 · Scaffold", href: "/tutorials/live-dashboard/01-scaffold/" },
-  { label: "2 · Contract to service", href: "/tutorials/live-dashboard/02-contract-to-service/" },
-  { label: "3 · Cache-first query", href: "/tutorials/live-dashboard/03-sdk-cache-first-query/" },
-  { label: "4 · definePage + island", href: "/tutorials/live-dashboard/04-definePage-QueryIsland/" },
-  { label: "5 · Live stream", href: "/tutorials/live-dashboard/05-live-stream/" },
-  { label: "6 · Deploy", href: "/tutorials/live-dashboard/06-deploy/" }
+  { label: "Scaffold", href: "/tutorials/live-dashboard/01-scaffold/" },
+  { label: "Contract to service", href: "/tutorials/live-dashboard/02-contract-to-service/" },
+  { label: "Cache-first query", href: "/tutorials/live-dashboard/03-sdk-cache-first-query/" },
+  { label: "definePage + island", href: "/tutorials/live-dashboard/04-definePage-QueryIsland/" },
+  { label: "Live stream", href: "/tutorials/live-dashboard/05-live-stream/" },
+  { label: "Deploy", href: "/tutorials/live-dashboard/06-deploy/" }
 ] }) }}
 
 ## Choose how an open screen gets fresh data
 
 | Screen needs | Mechanism | What wakes the open screen | Authorization |
 | --- | --- | --- | --- |
-| Show changes as they happen, even while the user is idle | Subscribe with a [Fresh Streams reader](/durable-workflows/streams/#caller-provided-reader-headers) and render the live collection with `useLiveQuery`. | The next committed stream update changes the live collection and rerenders the island. Dispose the reader when the island unmounts. | Authorize the stream and replay on each connection. Use a per-request reader credential resolver so reconnects use current credentials. The shipped Streams service checks authorization when a request starts and does not re-check an open SSE response: disposing a browser reader cleans up the client rather than enforcing revocation (server-side revocation is tracked in [#2146](https://github.com/rickylabs/netscript/issues/2146)). |
+| Show changes as they happen, even while the user is idle | Subscribe with a [Fresh Streams reader](/durable-workflows/streams/#caller-provided-reader-headers) and render the live collection with `useLiveQuery`. | The next committed stream update changes the live collection and rerenders the island. Dispose the reader when the island unmounts. | Authorize the stream and replay on each connection. Use a per-request reader credential resolver so reconnects use current credentials. The shipped Streams service checks authorization when a request starts and does not re-check an open SSE response, and disposing a browser reader only cleans up the client. To close open readers when access is revoked, mount the [revocable stream proxy](/durable-workflows/how-to/authorize-a-durable-stream/). |
 | Refresh on a schedule when a short delay is acceptable | Use `useIslandQuery` with the [SDK query options and interval](/web-layer/query/#polling-an-island-with-refetchinterval), such as 15 seconds for a visible dashboard. Leave background polling disabled. | The interval triggers a typed read and the result updates the mounted query. A failed or suspended poll can delay the update. | Check current access on every poll. Resolve the credential at request time and clear private query state when the session or account changes. |
 | Refresh on the next read or when the user returns | Call the SDK query action, such as `ordersQueries.list(input)`, from an authorized server read. It can return a stale cached value while refreshing KV in the background. | A new read, navigation, or a focus refetch (using a query client built with `refetchOnWindowFocus: true`, or a visibility handler calling `refetch()`) triggers the screen's read path. Fresh's default disables focus refetch. A KV refresh alone leaves the open screen as it was. | Authorize before reading cached data and again at the service on revalidation. Partition private cached data by non-secret access scope, or use a direct-only client when it cannot be shared safely. |
 
@@ -115,7 +115,7 @@ small object of typed helpers. The next chapters use four of them:
 {{ comp.apiTable({
   caption: "Per-procedure query helpers (e.g. ordersQueries.list)",
   rows: [
-    { name: ".queryOptions(input)", type: "(input) => options", desc: "A TanStack Query options object (queryKey + queryFn) for the client island — chapter 4 passes it straight to useQuery." },
+    { name: ".queryOptions(input)", type: "(input) => options", desc: "A TanStack Query options object (queryKey + queryFn) for the client island. Chapter 4 passes it straight to useQuery." },
     { name: ".clientKey(input?)", type: "(input?) => key", desc: "The stable query key the client uses to read, write, and invalidate this procedure's cache." },
     { name: ".getCachedEntry(input)", type: "(input) => Promise<entry | null>", desc: "Server-side KV metadata read: resolves to { data, cachedAt } from KV, or null on a cold cache. It does not evaluate staleness or fetch." },
     { name: ".key(input)", type: "(input) => key", desc: "The server-side KV cache key for the entry." }

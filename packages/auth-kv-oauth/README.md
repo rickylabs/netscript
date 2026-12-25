@@ -124,8 +124,7 @@ cookies, and refreshed session cookies. Enable it only when the proxy replaces c
 protocol headers and direct access to the service is blocked.
 
 `X-Forwarded-Proto` takes precedence over `Forwarded`; the first value/hop is used. Quoted
-`Forwarded: proto="https"` is supported. Hop/CIDR verification is deferred to
-[#2191](https://github.com/rickylabs/netscript/issues/2191).
+`Forwarded: proto="https"` is supported. Hops and CIDRs are not verified.
 
 - `allowInsecureHttpRequests` permits inbound plain HTTP for development; it defaults to false.
 - `cookie.allowInsecureDev` separately permits the development cookie gate. Both are needed for a

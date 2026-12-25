@@ -71,7 +71,7 @@ function Kinds(): VNode {
   return (
     <section class='hub-part'>
       <header>
-        <h2>Four kinds of page</h2>
+        <h2>Kinds of page</h2>
         <p>
           The documentation follows <a href={DIATAXIS}>Diátaxis</a>.
         </p>

@@ -375,18 +375,20 @@ deno run --allow-read --allow-run .llm/tools/run-deno-fmt.ts --root <pkg> --ext 
 
 RFC 0018 reserves F-20 for the Deno global boundary check.
 
-`deno task docs:copy` reads the root README, the package and plugin READMEs, `docs/site` and
-`docs/presentation`. It reports advertising words, announcements, contrast used for effect,
-exclamation marks, emoji, dashes and middots used as punctuation, headings that ask a question or
-announce a count, and multipliers without measurements.
+`deno task docs:copy` reads the root README, the package and plugin READMEs, `docs/content`,
+`docs/site`, `docs/presentation` and the strings of `apps/docs/content/*.ts`. It reports advertising
+words, announcements, contrast used for effect, exclamation marks, emoji, dashes and middots used as
+punctuation, headings that ask a question or announce a count, long opening paragraphs, notices about
+unfinished work, issue numbers, and multipliers without measurements.
 
 `.llm/tools/docs/copy-baseline.json` holds the number of findings that an existing file may keep, per
 rule. A file with more findings than its number fails, and a file that is not listed allows none.
 `deno task docs:copy --write-baseline` lowers the numbers and never raises them. An exception is
 written in the file with a reason: `<!-- copy-ok: rule reason -->`.
 
-The check does not read JSDoc, CLI output, error messages or text inside Vento `{{ }}` expressions,
-and it cannot decide whether a claim is true. A reviewer covers both. Maps to AP-27 and [`12-public-writing.md`](./12-public-writing.md).
+Of a Vento component, the check reads the fields that a reader sees, such as `title` and `body`. It
+does not read JSDoc, CLI output or error messages, and it cannot decide whether a claim is true. A
+reviewer covers both. Maps to AP-27 and [`12-public-writing.md`](./12-public-writing.md).
 
 ## How fitness functions ship
 

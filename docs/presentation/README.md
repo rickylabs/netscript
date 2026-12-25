@@ -112,8 +112,8 @@ the separate startup experiment reports 30 cold and 30 warm starts.
 Select **req/s** or **p99** to see how a stack scales. Move across
 the plot or select a CPU label. Each series uses its own measured points.
 A missing observation breaks the line. The orange square marks NetScript 0.0.11.
-The violet diamond and dashed line mark **NetScript Next**.
-Upcoming in 0.1.0 (RFC 0019 + oRPC v2 + Hono spike — preview, not shipped yet).
+The violet diamond and dashed line mark **NetScript Next**, a preview of 0.1.0 with the Drizzle
+data layer, oRPC v2 and the Hono spike.
 The screening on 16 December covers 13 builds in two workloads at three CPU
 budgets. It does not measure 0.0.12. The **ORM** view includes Express with
 Prisma and Gin with GORM. **Plain SQL** shows

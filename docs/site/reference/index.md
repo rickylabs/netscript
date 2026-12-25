@@ -9,7 +9,9 @@ description: The public API of every NetScript package and plugin, one page per 
 
 API reference for every public NetScript package and plugin: sub-path exports, symbols with their
 kinds, and short examples. Each page is written against the package's `deno doc` output; when they
-disagree, `deno doc <module>` is authoritative. For a guided introduction start with the
+disagree, `deno doc <module>` is authoritative.
+
+For a guided introduction start with the
 [tutorials](/tutorials/); for guides and recipes see [Build](/how-to/); for the ideas behind the
 API read [Concepts](/explanation/). The [glossary](/glossary/) defines the terms these pages use.
 

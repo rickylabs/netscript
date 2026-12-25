@@ -390,10 +390,12 @@ function parseSections(content: string): DocsSection[] {
     while (stack.length && headings[stack.at(-1)!]!.level >= level) {
       headings[stack.pop()!]!.end = start;
     }
-    const heading = match[2]!.trim();
+    const rawHeading = match[2]!.trim();
+    const explicit = /^(.*?)\s*\{#([A-Za-z0-9_-]+)\}\s*$/.exec(rawHeading);
+    const heading = explicit ? explicit[1]!.trim() : rawHeading;
     headings.push({
       heading,
-      slug: slugifyDocsHeading(heading),
+      slug: explicit ? explicit[2]! : slugifyDocsHeading(heading),
       level,
       start: offset,
       end: content.length,

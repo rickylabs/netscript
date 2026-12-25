@@ -93,7 +93,9 @@ command groups (`init`, `db`, `generate`, `plugin`, `service`, `deploy`, `agent`
 
 ---
 
-## 🗺️ One contract, four moves
+<a id="️-one-contract-four-moves"></a>
+
+## 🗺️ How the contract connects the layers
 
 One contract flows outward: up into typed clients and the UI, down into the service runtime, the
 plugins, and the Aspire-provisioned platform.
@@ -333,9 +335,9 @@ know the path, reference pages give exact symbols and signatures (generated from
 `deno doc`, so they always describe the published surface), and explanation pages carry the design
 reasoning.
 
-**Start here:** [Why NetScript](https://rickylabs.github.io/netscript/why/) ·
-[Quickstart](https://rickylabs.github.io/netscript/quickstart/) ·
-[Architecture overview](https://rickylabs.github.io/netscript/concepts/) ·
+**Start here:** [Why NetScript](https://rickylabs.github.io/netscript/why/),
+[Quickstart](https://rickylabs.github.io/netscript/quickstart/),
+[Architecture overview](https://rickylabs.github.io/netscript/concepts/),
 [Glossary](https://rickylabs.github.io/netscript/glossary/)
 
 **Five tutorial tracks** — each builds one complete application from a fresh `netscript init` and
@@ -349,9 +351,9 @@ ends by running it locally under Aspire:
 
 **Then:** [How-to guides](https://rickylabs.github.io/netscript/how-to/) (28 task-focused recipes,
 from [adding a plugin](https://rickylabs.github.io/netscript/how-to/add-a-plugin/) to
-[building a desktop frontend](https://rickylabs.github.io/netscript/how-to/build-a-desktop-frontend/))
-· [Reference](https://rickylabs.github.io/netscript/reference/) ·
-[Explanation](https://rickylabs.github.io/netscript/explanation/) ·
+[building a desktop frontend](https://rickylabs.github.io/netscript/how-to/build-a-desktop-frontend/)),
+[Reference](https://rickylabs.github.io/netscript/reference/),
+[Explanation](https://rickylabs.github.io/netscript/explanation/),
 [CLI reference](https://rickylabs.github.io/netscript/cli-reference/)
 
 ---

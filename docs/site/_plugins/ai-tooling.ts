@@ -275,7 +275,14 @@ function blockMd(node: ChildNode, origin: URL): string {
     case 'h5':
     case 'h6': {
       const text = singleLineMd(inlineChildren(el, origin));
-      return text ? `${'#'.repeat(Number(tag[1]))} ${text}` : '';
+      if (!text) return '';
+      const id = el.getAttribute('id')?.trim();
+      const defaultSlug = text.toLowerCase().trim()
+        .replace(/[^\p{Letter}\p{Number}\s-]/gu, '')
+        .replace(/[\s_-]+/g, '-')
+        .replace(/^-|-$/g, '');
+      const suffix = id && /^[A-Za-z0-9_-]+$/.test(id) && id !== defaultSlug ? ` {#${id}}` : '';
+      return `${'#'.repeat(Number(tag[1]))} ${text}${suffix}`;
     }
     case 'p':
       return paragraphMd(inlineChildren(el, origin));

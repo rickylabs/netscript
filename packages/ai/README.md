@@ -258,7 +258,7 @@ Some state belongs to one run but must stay invisible to the model — the ids o
 ingested, the tenant or auth subject, a correlation id. `AgentLoopInput.context` is the supported
 channel for it. Anything else you might reach for is a path _to_ the provider:
 `GenerationOptions.providerOptions` merges into the adapter's validated `modelOptions`, and message
-text is, of course, exactly what the model reads.
+text is exactly what the model reads.
 
 ```typescript
 import { createAgentLoop } from '@netscript/ai/agent';
@@ -434,8 +434,8 @@ JSR with cryptographically verified provenance.
 
 ### Qualified TanStack dependency family
 
-The provider bridge and Fresh AI client are qualified together on AI core `0.65.0`, Anthropic
-adapter `0.19.5`, OpenAI adapter `0.27.0`, MCP adapter `0.8.0`, and Preact adapter `0.19.5`. Adapter
+The provider bridge and Fresh AI client are qualified together on the exact TanStack AI core and
+Anthropic, OpenAI, MCP and Preact adapter versions in each package's `deno.json`. Adapter
 patch releases can change their AI core peer requirements, so these imports use exact versions.
 Update the family together.
 
@@ -445,9 +445,7 @@ the workspace lock or configuration and checks the resolved peers. CI includes t
 `ci:quality`. To qualify a released artifact, append `--published-version <exact-version>`; this
 resolves the public Anthropic and OpenAI provider exports without consumer dependency overrides.
 
-This framework repair makes EIS-Chat's application-level TanStack AI compatibility pins removable
-once the coordinated framework release passes published-consumer qualification. A source PR or
-dry-run alone does not establish that release.
+Applications do not need their own TanStack AI compatibility pins for this family.
 
 The cold guard inventories every resolved npm release, including `openai-base` and external peer
 holders; it checks metadata without an adapter-name assumption. Fresh UI maintains a separate frozen

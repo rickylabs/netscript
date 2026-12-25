@@ -14,13 +14,13 @@ the server handler, page query and checkout mutation, so a wrong field in the br
 error, as it is on the server.
 
 {{ comp.learningPath({ steps: [
-  { label: "1 · Scaffold", href: "/tutorials/storefront/01-scaffold/" },
-  { label: "2 · Catalog service", href: "/tutorials/storefront/02-catalog-service/" },
-  { label: "3 · Cart contracts", href: "/tutorials/storefront/03-cart-contracts/" },
-  { label: "4 · Checkout saga", href: "/tutorials/storefront/04-checkout-saga/" },
-  { label: "5 · Shipping webhook", href: "/tutorials/storefront/05-shipping-webhook/" },
-  { label: "6 · Storefront UI", href: "/tutorials/storefront/06-storefront-ui/" },
-  { label: "7 · Deploy", href: "/tutorials/storefront/07-deploy/" }
+  { label: "Scaffold", href: "/tutorials/storefront/01-scaffold/" },
+  { label: "Catalog service", href: "/tutorials/storefront/02-catalog-service/" },
+  { label: "Cart contracts", href: "/tutorials/storefront/03-cart-contracts/" },
+  { label: "Checkout saga", href: "/tutorials/storefront/04-checkout-saga/" },
+  { label: "Shipping webhook", href: "/tutorials/storefront/05-shipping-webhook/" },
+  { label: "Storefront UI", href: "/tutorials/storefront/06-storefront-ui/" },
+  { label: "Deploy", href: "/tutorials/storefront/07-deploy/" }
 ] }) }}
 
 ## What you will build
@@ -103,9 +103,9 @@ export const cartRoute = bindRoutePattern(
 one definition of the route.
 
 {{ comp.apiTable({
-  caption: "@netscript/fresh/route — the bound route contract surface",
+  caption: "@netscript/fresh/route: the bound route contract surface",
   rows: [
-    { name: "createRouteReference(pattern)", type: "RouteReference", desc: "Infers typed path params directly from a Fresh route pattern — `/cart/[customer]` yields `{ customer: string }`." },
+    { name: "createRouteReference(pattern)", type: "RouteReference", desc: "Infers typed path params directly from a Fresh route pattern: `/cart/[customer]` yields `{ customer: string }`." },
     { name: "defineRouteContract({ pathSchema?, searchSchema? })", type: "DefineRouteContract", desc: "Declares typed path and search schemas; bind it to one or more concrete patterns." },
     { name: "bindRoutePattern(contract, pattern)", type: "BoundRouteContract", desc: "Binds the contract to a pattern, returning one object with .parsePath / .parseSearch / .href." },
     { name: "paginationSearchSchema(opts) / fallback(schema, default)", type: "search schema", desc: "Typed limit/offset with computed defaults; fallback() catches junk query strings instead of 500-ing the page." }
