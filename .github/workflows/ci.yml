@@ -201,8 +201,9 @@ jobs:
       RUN: ${{ needs.classify.result != 'success' || needs.classify.outputs.needs_deno != 'false' }}
       RUN_FRESH_BROWSER: ${{ needs.classify.result != 'success' || needs.classify.outputs.needs_fresh_browser != 'false' }}
       SKIP_REASON: ${{ needs.classify.outputs.reason }}
-      NETSCRIPT_TEST_GARNET_URL: ${{ matrix.index > 0 && 'redis://127.0.0.1:6379' || '' }}
-      NETSCRIPT_TEST_REDIS_URL: ${{ matrix.index > 0 && 'redis://127.0.0.1:6379' || '' }}
+      # Garnet/Redis integration tests are pinned exclusively to shard 1 (GARNET_SHARD_INDEX = 1).
+      NETSCRIPT_TEST_GARNET_URL: ${{ matrix.index == 1 && 'redis://127.0.0.1:6379' || '' }}
+      NETSCRIPT_TEST_REDIS_URL: ${{ matrix.index == 1 && 'redis://127.0.0.1:6379' || '' }}
       GARNET_CONTAINER: netscript-ci-garnet-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.index }}
     steps:
       - name: Skipped by policy
@@ -265,14 +266,14 @@ jobs:
         run: deno run --allow-read --allow-run .github/scripts/prime-ci-npm-metadata.ts
 
       - name: Cache required CI Garnet image
-        if: env.RUN == 'true' && matrix.index > 0
+        if: env.RUN == 'true' && matrix.index == 1
         uses: actions/cache@v4
         with:
           path: ${{ runner.temp }}/ci-images
           key: ${{ runner.os }}-ci-image-${{ env.CI_GARNET_IMAGE }}-v1
 
       - name: Load or pull required CI Garnet image
-        if: env.RUN == 'true' && matrix.index > 0
+        if: env.RUN == 'true' && matrix.index == 1
         run: |
           started=$SECONDS
           image_cache="${RUNNER_TEMP}/ci-images/garnet.tar"
@@ -292,7 +293,7 @@ jobs:
           printf "CI Garnet $mode: %s seconds\n" "$elapsed" | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Start required Garnet integration service
-        if: env.RUN == 'true' && matrix.index > 0
+        if: env.RUN == 'true' && matrix.index == 1
         run: |
           docker run --detach --rm --name "$GARNET_CONTAINER" --publish 6379:6379 netscript-ci-garnet:locked --bind 0.0.0.0 --port 6379 --auth ACL --lua --lua-transaction-mode
           for attempt in $(seq 1 15); do
@@ -319,6 +320,7 @@ jobs:
           # Playwright Core needs an executable in these jobs. The separate
           # managed-form job installs its own browser in a different runner.
           CHROMIUM: /usr/bin/google-chrome
+          CI_SHARD_WORKERS: '2'
         run: >-
           deno run --allow-read --allow-write --allow-run --allow-env
           .llm/tools/gates/run-gate.ts --gate test-shard --id check-test-test-${{ matrix.index }}
@@ -353,7 +355,7 @@ jobs:
           --output .llm/tmp/gate-receipts/check-test/fresh-runtime-browser.json
 
       - name: Stop required Garnet integration service
-        if: always() && env.RUN == 'true' && matrix.index > 0
+        if: always() && env.RUN == 'true' && matrix.index == 1
         run: |
           if docker inspect "$GARNET_CONTAINER" >/dev/null 2>&1; then
             docker stop "$GARNET_CONTAINER"

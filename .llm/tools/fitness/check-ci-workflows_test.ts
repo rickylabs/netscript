@@ -32,7 +32,7 @@ Deno.test('F-23: live repository workflows satisfy ci-workflow-policy.json', asy
   const report = await checkCiWorkflows(ROOT);
   assertEquals(report.findings, [], JSON.stringify(report.findings, null, 2));
   assertEquals(report.ok, true);
-  assertEquals(report.workflowsChecked, 21);
+  assertEquals(report.workflowsChecked, 22);
 });
 
 Deno.test('F-23: pages.yml utility-browser schemes match docs.playwright.config.ts projects', async () => {

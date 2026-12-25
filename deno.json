@@ -13,7 +13,8 @@
   "test": {
     "exclude": [
       ".llm/runs/rfc-0019-w0/graph_test.ts",
-      "docs/site/_plan/samples/diagrams/"
+      "docs/site/_plan/samples/diagrams/",
+      "packages/cli/src/kernel/adapters/aspire/docker-topology-fixtures_test.ts"
     ]
   },
   "unstable": [

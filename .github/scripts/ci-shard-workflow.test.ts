@@ -1,5 +1,15 @@
 import { assert, assertEquals, assertStringIncludes } from '@std/assert';
-import { discoverTests, type ShardManifest, validateManifest } from './ci-test-shards.ts';
+import { join, relative } from '@std/path';
+import {
+  analyzeGarnetReferences,
+  detectGarnetTests,
+  discoverTests,
+  GARNET_ENV_RE,
+  GARNET_SHARD_INDEX,
+  type ShardManifest,
+  validateManifest,
+} from './ci-test-shards.ts';
+import { HELPER_REGISTERED_MODULES } from './refresh-test-shards.ts';
 import { gateArgv } from '../../.llm/tools/gates/catalog.ts';
 
 const ROOT = new URL('../../', import.meta.url);
@@ -38,18 +48,89 @@ Deno.test('regression: required quality freezes the production graph before work
   assertStringIncludes(block, '--gate ci-workflows');
 });
 
-Deno.test('runtime assignment covers the complete current root suite exactly once', async () => {
+Deno.test('runtime assignment covers the complete current root suite exactly once and pins all Garnet tests to shard 1', async () => {
   const manifest: ShardManifest = JSON.parse(
     await Deno.readTextFile(new URL('.github/scripts/ci-test-shards.json', ROOT)),
   );
-  const discovered = await discoverTests(new URL(ROOT).pathname);
-  const assignment = validateManifest(manifest, discovered);
+  const rootPath = new URL(ROOT).pathname;
+  const discovered = await discoverTests(rootPath);
+  const garnetPaths = await detectGarnetTests(rootPath, discovered);
+  assert(garnetPaths.size >= 50, `expected Garnet/Redis tests detected, got ${garnetPaths.size}`);
+  const assignment = validateManifest(manifest, discovered, garnetPaths);
   assertEquals(assignment.files.map((file) => file.path), discovered);
   assertEquals(new Set(assignment.files.map((file) => file.path)).size, discovered.length);
+  for (const file of assignment.files) {
+    if (garnetPaths.has(file.path)) {
+      assertEquals(
+        file.shard,
+        GARNET_SHARD_INDEX,
+        `Garnet/Redis test ${file.path} must be pinned to shard ${GARNET_SHARD_INDEX}`,
+      );
+    }
+  }
   const matrix = job(await workflow(), 'check-test-shard');
   const indices = [...matrix.matchAll(/^\s+index: (-?\d+)$/gm)].map((match) => Number(match[1]));
   assertEquals(indices, [0, -1, ...Array.from({ length: manifest.shardCount }, (_, i) => i + 1)]);
   assertStringIncludes(matrix, '--gate fresh-runtime-browser');
+  assertStringIncludes(
+    matrix,
+    "NETSCRIPT_TEST_GARNET_URL: ${{ matrix.index == 1 && 'redis://127.0.0.1:6379' || '' }}",
+  );
+  assertStringIncludes(
+    matrix,
+    "NETSCRIPT_TEST_REDIS_URL: ${{ matrix.index == 1 && 'redis://127.0.0.1:6379' || '' }}",
+  );
+  assertStringIncludes(matrix, "if: env.RUN == 'true' && matrix.index == 1");
+  assertEquals(
+    discovered.includes('packages/cli/src/kernel/adapters/aspire/docker-topology-fixtures_test.ts'),
+    false,
+    'non-test fixture module must remain excluded from test discovery',
+  );
+  for (const helper of HELPER_REGISTERED_MODULES) {
+    assert(
+      discovered.includes(helper),
+      `HELPER_REGISTERED_MODULES entry does not exist in discoverTests(): ${helper}`,
+    );
+  }
+});
+
+Deno.test('repo-wide invariant: every source/test file referencing Garnet/Redis env vars is pinned to shard 1', async () => {
+  const rootPath = new URL(ROOT).pathname;
+  const discovered = await discoverTests(rootPath);
+  const discoveredSet = new Set(discovered);
+  const { garnetTests, coveredDirectFiles } = await analyzeGarnetReferences(rootPath, discovered);
+
+  const SKIP = new Set(['node_modules', '.generated', '.git', '.deno', '_fresh', '.output']);
+  const offenders: string[] = [];
+
+  async function scan(dir: string): Promise<void> {
+    for await (const entry of Deno.readDir(dir)) {
+      if (SKIP.has(entry.name)) continue;
+      const full = join(dir, entry.name);
+      if (entry.isDirectory) {
+        await scan(full);
+      } else if (entry.isFile && /\.[cm]?[jt]sx?$/.test(entry.name)) {
+        const text = await Deno.readTextFile(full);
+        if (!GARNET_ENV_RE.test(text)) continue;
+        const rel = relative(rootPath, full).replaceAll('\\', '/');
+        if (discoveredSet.has(rel)) {
+          if (!garnetTests.has(rel)) offenders.push(`test not pinned to shard 1: ${rel}`);
+        } else if (!coveredDirectFiles.has(rel)) {
+          offenders.push(`helper/fixture not traced to any shard-1 test: ${rel}`);
+        }
+      }
+    }
+  }
+
+  for (const top of ['packages', 'plugins', 'apps', 'tools']) {
+    await scan(join(rootPath, top));
+  }
+
+  assertEquals(
+    offenders,
+    [],
+    `Undetected Garnet/Redis files would skip silently on shards 2-6:\n${offenders.join('\n')}`,
+  );
 });
 
 Deno.test('required check-test executes an always-run fail-closed matrix + apps-docs aggregator', async () => {

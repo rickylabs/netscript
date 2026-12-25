@@ -241,7 +241,8 @@ function stepRunMatchesBlocking(
 function classifyConcurrencyGroup(group: string): ConcurrencyClassification | 'unclassified' {
   if (
     group === 'pages-deploy' ||
-    group === 'generated-carriers-main'
+    group === 'generated-carriers-main' ||
+    group === 'refresh-test-shards-main'
   ) {
     return 'repo-wide literal';
   }
