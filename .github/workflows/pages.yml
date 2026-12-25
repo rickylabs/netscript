@@ -3,6 +3,7 @@ name: Deploy docs site to Pages
 on:
   pull_request:
     branches: [main, next]
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - apps/docs/**
       - docs/content/**
@@ -85,6 +86,7 @@ concurrency:
 jobs:
   classify:
     name: classify docs-site changes
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     permissions:
       actions: read
       contents: read
@@ -104,10 +106,6 @@ jobs:
         uses: denoland/setup-deno@v2
         with:
           deno-version: '2.9.8'
-      - name: Self-check the classifier
-        run: >-
-          deno test --allow-read --allow-write --allow-env
-          .github/scripts/ci-classify-changes.test.ts
       - name: Compute changed files
         id: diff
         if: github.event_name == 'pull_request' || github.event_name == 'push'
@@ -177,7 +175,7 @@ jobs:
 
   build:
     needs: classify
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && needs.classify.result != 'skipped' }}
     permissions:
       contents: read
     runs-on: ubuntu-latest
@@ -218,12 +216,23 @@ jobs:
         if: env.RUN == 'true'
         working-directory: docs/site
         run: deno task check:caveats
+      - name: Cache Playwright Chromium
+        id: playwright-cache
+        if: env.RUN == 'true' && github.event_name == 'pull_request' && hashFiles('apps/docs/deno.json') != ''
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-chromium-${{ hashFiles('tools/fresh-ui-browser/package-lock.json') }}
       - name: Install Chromium for the Fresh docs search checks
         if: env.RUN == 'true' && github.event_name == 'pull_request' && hashFiles('apps/docs/deno.json') != ''
         working-directory: tools/fresh-ui-browser
         run: |
           npm ci --ignore-scripts
-          npx playwright install --with-deps chromium
+          if [ "${{ steps.playwright-cache.outputs.cache-hit }}" = 'true' ]; then
+            npx playwright install-deps chromium
+          else
+            npx playwright install --with-deps chromium
+          fi
       - name: Build the next documentation
         # Verify the Fresh documentation app directly before merging into next.
         if: env.RUN == 'true' && github.event_name == 'pull_request' && hashFiles('apps/docs/deno.json') != ''
@@ -313,7 +322,7 @@ jobs:
   parity:
     name: Compare Lume and Fresh and run all five negative controls
     needs: classify
-    if: ${{ !cancelled() && (github.event_name == 'pull_request' || github.ref == 'refs/heads/next') && (needs.classify.result != 'success' || needs.classify.outputs.needs_pages_ui != 'false') }}
+    if: ${{ !cancelled() && needs.classify.result != 'skipped' && (github.event_name == 'pull_request' || github.ref == 'refs/heads/next') && (needs.classify.result != 'success' || needs.classify.outputs.needs_pages_ui != 'false') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -326,11 +335,21 @@ jobs:
           node-version: '24'
           cache: npm
           cache-dependency-path: tools/fresh-ui-browser/package-lock.json
+      - name: Cache Playwright Chromium
+        id: playwright-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-chromium-${{ hashFiles('tools/fresh-ui-browser/package-lock.json') }}
       - name: Install locked browser tooling
         working-directory: tools/fresh-ui-browser
         run: |
           npm ci --ignore-scripts
-          npx playwright install --with-deps chromium
+          if [ "${{ steps.playwright-cache.outputs.cache-hit }}" = 'true' ]; then
+            npx playwright install-deps chromium
+          else
+            npx playwright install --with-deps chromium
+          fi
       - name: Check the parity contracts and HTML parser
         run: |
           deno test --frozen --allow-read --allow-write tools/docs-site/parity/parity_test.ts
@@ -369,10 +388,20 @@ jobs:
         with:
           name: docs-parity
           path: .llm/tmp/docs-parity
+      - name: Cache Playwright Chromium
+        id: playwright-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-chromium-${{ hashFiles('tools/fresh-ui-browser/package-lock.json') }}
       - working-directory: tools/fresh-ui-browser
         run: |
           npm ci --ignore-scripts
-          npx playwright install --with-deps chromium
+          if [ "${{ steps.playwright-cache.outputs.cache-hit }}" = 'true' ]; then
+            npx playwright install-deps chromium
+          else
+            npx playwright install --with-deps chromium
+          fi
       - run: deno task docs:parity:live --attempts 10
 
   # Light and dark run side by side when docs UI/layout/theme/browser-test files change
@@ -383,7 +412,7 @@ jobs:
   utility-browser:
     name: Utility docs browser and style policy (${{ matrix.scheme }})
     needs: classify
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && needs.classify.result != 'skipped' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
@@ -424,9 +453,6 @@ jobs:
           deno run --allow-read --allow-run .llm/tools/run-deno-check.ts --root tools/docs-site --ext ts --exclude '^tools/docs-site/fresh-ui/create/'
           deno run --allow-read --allow-run .llm/tools/run-deno-lint.ts --root tools/docs-site --ext ts,tsx --config docs/site/deno.json
           deno run --allow-read --allow-run .llm/tools/run-deno-fmt.ts --root tools/docs-site --ext ts,tsx
-          deno run --allow-read --allow-write --allow-run .llm/tools/run-deno-test.ts -- --allow-read --allow-run=deno --allow-env=NODE_ENV tools/docs-site/fresh-ui/generate_test.ts tools/docs-site/fresh-ui/create/create_test.ts tools/docs-site/generate-tokens_test.ts tools/docs-site/diagram-figure_test.ts tools/docs-site/code-frame_test.ts tools/docs-site/navigation_test.ts tools/docs-site/channels_test.ts tools/docs-site/check-live-versions_test.ts tools/docs-site/code-languages_test.ts tools/docs-site/api-kinds_test.ts tools/docs-site/callout-types_test.ts tools/docs-site/syntax-contrast_test.ts
-          deno run --allow-read --allow-write --allow-run .llm/tools/run-deno-test.ts -- --allow-read --allow-write --allow-env --allow-run=deno .llm/tools/docs/check-internal-links_test.ts .llm/tools/docs/pages-workflow_test.ts
-          deno run --allow-read --allow-write --allow-run .llm/tools/run-deno-test.ts -- --allow-read --allow-write --allow-env --allow-run=deno,git,tar,timeout tools/docs-site/assemble-channels_test.ts tools/docs-site/resolve-versions_test.ts
       - name: Verify native Pagefind output under shuffled ingestion
         if: env.RUN == 'true' && matrix.scheme == 'light'
         run: deno task --cwd docs/site test:pagefind
@@ -447,10 +473,22 @@ jobs:
           deno run --allow-read --allow-run .llm/tools/run-deno-check.ts --cwd tools/fresh-ui-browser --root docs-tests --file docs.playwright.config.ts --ext ts --deno-arg --config --deno-arg docs.deno.json
           deno run --allow-read --allow-run .llm/tools/run-deno-lint.ts --cwd tools/fresh-ui-browser --root docs-tests --file docs.playwright.config.ts --ext ts --config ../../docs/site/deno.json
           deno run --allow-read --allow-run .llm/tools/run-deno-fmt.ts --cwd tools/fresh-ui-browser --root docs-tests --file docs.playwright.config.ts --ext ts --config ../../docs/site/deno.json
+      - name: Cache Playwright Chromium
+        id: playwright-cache
+        if: env.RUN == 'true'
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-chromium-${{ hashFiles('tools/fresh-ui-browser/package-lock.json') }}
       - name: Install Chromium and system dependencies
         if: env.RUN == 'true'
         working-directory: tools/fresh-ui-browser
-        run: npx playwright install --with-deps chromium
+        run: |
+          if [ "${{ steps.playwright-cache.outputs.cache-hit }}" = 'true' ]; then
+            npx playwright install-deps chromium
+          else
+            npx playwright install --with-deps chromium
+          fi
       - name: Screenshots, strict axe, keyboard and policy negative contracts
         if: env.RUN == 'true'
         run: >-

@@ -293,3 +293,78 @@ Deno.test('verifyWorkspaceJsrProvenance retries bounded transient 404/503 respon
   assertEquals(report.passed, true);
   assertEquals(metaCalls, 2);
 });
+
+Deno.test('verifyWorkspaceJsrProvenance bounds concurrency and preserves deterministic member order', async () => {
+  const packageNames = [
+    '@netscript/pkg-0',
+    '@netscript/pkg-1',
+    '@netscript/pkg-2',
+    '@netscript/pkg-3',
+    '@netscript/pkg-4',
+    '@netscript/pkg-5',
+    '@netscript/pkg-6',
+    '@netscript/pkg-7',
+  ];
+  const fetchers = new Map<string, typeof fetch>();
+  const logIdToPkg = new Map<string, string>();
+  for (const [idx, name] of packageNames.entries()) {
+    const logId = String(4288441000 + idx);
+    logIdToPkg.set(logId, name);
+    fetchers.set(name, await createMockRegistryFetcher({ packageName: name, rekorLogId: logId }));
+  }
+
+  let activeMembers = 0;
+  let maxActiveMembers = 0;
+
+  const concurrentFetcher: typeof fetch = async (input, init) => {
+    const url = String(input);
+    const rekorMatch = /logIndex=(\d+)/.exec(url);
+    const pkg = rekorMatch ? logIdToPkg.get(rekorMatch[1]) : packageNames.find((name) => {
+      const bare = name.slice('@netscript/'.length);
+      return url.includes(`${name}/`) || url.includes(`/packages/${bare}/`);
+    });
+    if (!pkg) return new Response('not found', { status: 404 });
+
+    const isStart = url.endsWith('_meta.json');
+    const isEnd = Boolean(rekorMatch);
+    if (isStart) {
+      activeMembers++;
+      maxActiveMembers = Math.max(maxActiveMembers, activeMembers);
+      // Reverse delay so later packages finish faster than earlier ones, testing order preservation.
+      const idx = packageNames.indexOf(pkg);
+      await new Promise((resolve) => setTimeout(resolve, (packageNames.length - idx) * 2));
+    }
+    try {
+      return await fetchers.get(pkg)!(input, init);
+    } finally {
+      if (isEnd) {
+        activeMembers--;
+      }
+    }
+  };
+
+  const report = await verifyWorkspaceJsrProvenance({
+    packageNames,
+    version: '0.1.0-alpha.1',
+    expectedCommitSha: VALID_SHA,
+    expectedRunId: '50100000001',
+    expectedRepository: 'rickylabs/netscript',
+    expectedTag: 'preview-0.1.0-alpha.1',
+    expectedWorkflowPath: '.github/workflows/release-preview-publish.yml',
+    fetcher: concurrentFetcher,
+    concurrency: 3,
+  });
+
+  assertEquals(report.passed, true);
+  assertEquals(report.verifiedCount, packageNames.length);
+  assertEquals(
+    report.members.map((m) => m.packageName),
+    packageNames,
+  );
+  assertEquals(
+    maxActiveMembers <= 3,
+    true,
+    `expected max concurrency <= 3, saw ${maxActiveMembers}`,
+  );
+  assertEquals(maxActiveMembers >= 2, true, `expected parallel workers, saw ${maxActiveMembers}`);
+});

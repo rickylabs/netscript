@@ -113,9 +113,12 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
       - name: Wait for JSR propagation
-        run: |
-          echo "sleeping 120s so just-published @netscript/cli@${{ steps.version.outputs.version }} and deps become resolvable on JSR before install."
-          sleep 120
+        env:
+          PUBLISHED_VERSION: ${{ steps.version.outputs.version }}
+        run: >-
+          deno run --frozen --allow-read --allow-net=jsr.io
+          .llm/tools/release/wait-jsr-propagation.ts
+          --version "$PUBLISHED_VERSION"
 
       - name: Install workspace dependencies
         id: install_workspace_dependencies

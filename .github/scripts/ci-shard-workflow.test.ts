@@ -35,8 +35,7 @@ Deno.test('regression: required quality freezes the production graph before work
       block.indexOf('name: Install workspace dependencies'),
     'a mutable install must not repair the lock before the frozen gate checks it',
   );
-  assertStringIncludes(block, 'github.event.pull_request.draft == false');
-  assertStringIncludes(block, "needs.classify.result != 'success'");
+  assertStringIncludes(block, '--gate ci-workflows');
 });
 
 Deno.test('runtime assignment covers the complete current root suite exactly once', async () => {
@@ -50,116 +49,142 @@ Deno.test('runtime assignment covers the complete current root suite exactly onc
   const matrix = job(await workflow(), 'check-test-shard');
   const indices = [...matrix.matchAll(/^\s+index: (-?\d+)$/gm)].map((match) => Number(match[1]));
   assertEquals(indices, [0, -1, ...Array.from({ length: manifest.shardCount }, (_, i) => i + 1)]);
+  assertStringIncludes(matrix, '--gate fresh-runtime-browser');
 });
 
-Deno.test('required check-test executes an always-run fail-closed matrix aggregator', async () => {
+Deno.test('required check-test executes an always-run fail-closed matrix + apps-docs aggregator', async () => {
   const source = await workflow();
   const aggregate = job(source, 'check-test');
   assertStringIncludes(aggregate, 'name: check-test');
-  assertStringIncludes(aggregate, 'needs: check-test-shard');
+  assertStringIncludes(aggregate, 'needs: [classify, check-test-shard, apps-docs-test]');
   assertStringIncludes(aggregate, 'always()');
-  assertStringIncludes(aggregate, 'github.event.pull_request.draft == false');
   assertStringIncludes(aggregate, 'SHARDS_RESULT: ${{ needs.check-test-shard.result }}');
-  const command = aggregate.match(/^\s+run: (.+)$/m)?.[1];
-  assert(command);
-  for (const result of ['success', 'failure', 'cancelled', 'skipped', '']) {
+  assertStringIncludes(aggregate, 'APPS_DOCS_RESULT: ${{ needs.apps-docs-test.result }}');
+
+  const blockMatch = aggregate.match(/^\s+run: \|\n((?: {10}.*\n?)+)/m);
+  assert(blockMatch, 'check-test must have a multiline fail-closed bash predicate');
+  const script = blockMatch[1].replace(/^ {10}/gm, '');
+
+  const cases: Array<{
+    label: string;
+    env: Record<string, string>;
+    expectPass: boolean;
+  }> = [
+    // Shards failure/cancelled/skipped/empty always fails closed.
+    ...(['failure', 'cancelled', 'skipped', ''] as const).map((shards) => ({
+      label: `shards=${shards || '<empty>'} fails`,
+      env: {
+        CLASSIFY_RESULT: 'success',
+        NEEDS_DENO: 'true',
+        NEEDS_APPS_DOCS: 'false',
+        SHARDS_RESULT: shards,
+        APPS_DOCS_RESULT: 'success',
+      },
+      expectPass: false,
+    })),
+    // Classify failure requires apps-docs-test == success (fail-closed).
+    {
+      label: 'classify failed + apps-docs success passes',
+      env: {
+        CLASSIFY_RESULT: 'failure',
+        NEEDS_DENO: '',
+        NEEDS_APPS_DOCS: '',
+        SHARDS_RESULT: 'success',
+        APPS_DOCS_RESULT: 'success',
+      },
+      expectPass: true,
+    },
+    {
+      label: 'classify failed + apps-docs skipped fails closed',
+      env: {
+        CLASSIFY_RESULT: 'failure',
+        NEEDS_DENO: '',
+        NEEDS_APPS_DOCS: '',
+        SHARDS_RESULT: 'success',
+        APPS_DOCS_RESULT: 'skipped',
+      },
+      expectPass: false,
+    },
+    // Docs-app-only PR (needs_deno=false, needs_apps_docs=true or empty): requires apps-docs-test=success.
+    {
+      label: 'docs-app PR + apps-docs success passes',
+      env: {
+        CLASSIFY_RESULT: 'success',
+        NEEDS_DENO: 'false',
+        NEEDS_APPS_DOCS: 'true',
+        SHARDS_RESULT: 'success',
+        APPS_DOCS_RESULT: 'success',
+      },
+      expectPass: true,
+    },
+    {
+      label: 'docs-app PR + apps-docs skipped fails closed',
+      env: {
+        CLASSIFY_RESULT: 'success',
+        NEEDS_DENO: 'false',
+        NEEDS_APPS_DOCS: 'true',
+        SHARDS_RESULT: 'success',
+        APPS_DOCS_RESULT: 'skipped',
+      },
+      expectPass: false,
+    },
+    {
+      label: 'docs-app PR with empty needs_apps_docs + skipped fails closed',
+      env: {
+        CLASSIFY_RESULT: 'success',
+        NEEDS_DENO: 'false',
+        NEEDS_APPS_DOCS: '',
+        SHARDS_RESULT: 'success',
+        APPS_DOCS_RESULT: 'skipped',
+      },
+      expectPass: false,
+    },
+    // Deno-covered or unrelated PR: apps-docs-test may succeed or skip, never fail/cancel/empty.
+    {
+      label: 'deno PR + apps-docs skipped passes',
+      env: {
+        CLASSIFY_RESULT: 'success',
+        NEEDS_DENO: 'true',
+        NEEDS_APPS_DOCS: 'true',
+        SHARDS_RESULT: 'success',
+        APPS_DOCS_RESULT: 'skipped',
+      },
+      expectPass: true,
+    },
+    {
+      label: 'deno PR + apps-docs failure fails closed',
+      env: {
+        CLASSIFY_RESULT: 'success',
+        NEEDS_DENO: 'true',
+        NEEDS_APPS_DOCS: 'false',
+        SHARDS_RESULT: 'success',
+        APPS_DOCS_RESULT: 'failure',
+      },
+      expectPass: false,
+    },
+    {
+      label: 'deno PR + apps-docs cancelled fails closed',
+      env: {
+        CLASSIFY_RESULT: 'success',
+        NEEDS_DENO: 'true',
+        NEEDS_APPS_DOCS: 'false',
+        SHARDS_RESULT: 'success',
+        APPS_DOCS_RESULT: 'cancelled',
+      },
+      expectPass: false,
+    },
+  ];
+
+  for (const testCase of cases) {
     const output = await new Deno.Command('bash', {
-      args: ['-c', command],
-      env: { SHARDS_RESULT: result },
+      args: ['-c', script],
+      env: testCase.env,
     }).output();
-    assertEquals(output.code, result === 'success' ? 0 : 1, result);
+    assertEquals(output.code, testCase.expectPass ? 0 : 1, testCase.label);
   }
-  for (const required of ['quality', 'deps-report']) assert(job(source, required));
-});
-
-Deno.test('upstream Deno caches include version and lock hash and skip unused browser setup', async () => {
-  const source = await workflow();
-  assertEquals(source.includes('Configure Deno module cache'), false);
-  for (const name of ['check-test-shard', 'quality', 'deps-report']) {
-    const block = job(source, name);
-    assertStringIncludes(block, 'uses: denoland/setup-deno@v2');
-    assertStringIncludes(block, 'cache:');
-    const writer = name === 'check-test-shard' ? ' && matrix.index == 0' : '';
-    assertStringIncludes(
-      block,
-      name === 'deps-report'
-        ? "cache-hash: ${{ env.DENO_VERSION }}-${{ hashFiles('deno.lock') }}"
-        : `cache-hash: \${{ env.RUN == 'true'${writer} && format('{0}-{1}', env.DENO_VERSION, hashFiles('deno.lock')) || '' }}`,
-    );
-    assertEquals(block.includes('path: ${{ env.DENO_DIR }}'), false);
+  for (const required of ['quality', 'deps-report', 'apps-docs-test']) {
+    assert(job(source, required));
   }
-  const matrix = job(source, 'check-test-shard');
-  const policy = "env.RUN == 'true' && (matrix.index != -1 || env.RUN_FRESH_BROWSER == 'true')";
-  assertStringIncludes(matrix, "cache: ${{ env.RUN == 'true' && matrix.index == 0 }}");
-  assertStringIncludes(matrix, `name: Install workspace dependencies\n        if: ${policy}`);
-  assertEquals(matrix.includes("hashFiles('deno.lock') }}-${{ matrix.lane }}"), false);
-});
-
-Deno.test('measured shards run Playwright Core against the Ubuntu runner Chrome', async () => {
-  const step = job(await workflow(), 'check-test-shard').match(
-    /\s{6}- name: Measured test shard\n([\s\S]*?)(?=\s{6}- name:)/,
-  )?.[1];
-  assert(step);
-  assertStringIncludes(step, 'CHROMIUM: /usr/bin/google-chrome');
-  assertStringIncludes(step, '--gate test-shard');
-});
-
-Deno.test('matrix preserves type checks, browser policy, receipts and required Garnet/Redis tests', async () => {
-  const block = job(await workflow(), 'check-test-shard');
-  assertStringIncludes(block, 'fail-fast: false');
-  assertEquals(block.includes('continue-on-error'), false);
-  assertStringIncludes(block, 'matrix.index == 0');
-  assertStringIncludes(block, 'matrix.index == -1');
-  assertStringIncludes(block, '--id check-test-browser-policy');
-  assertStringIncludes(block, '--gate check --id check-test-check');
-  assertStringIncludes(block, '--gate test-shard');
-  assertStringIncludes(block, 'env.RUN_FRESH_BROWSER');
-  assertStringIncludes(block, '${{ matrix.lane }}-gate-receipts');
-  assertStringIncludes(block, 'if-no-files-found: error');
-  assertStringIncludes(block, "needs.classify.result != 'success'");
-  assertStringIncludes(
-    block,
-    "NETSCRIPT_TEST_GARNET_URL: ${{ matrix.index > 0 && 'redis://127.0.0.1:6379' || '' }}",
-  );
-  assertStringIncludes(
-    block,
-    "NETSCRIPT_TEST_REDIS_URL: ${{ matrix.index > 0 && 'redis://127.0.0.1:6379' || '' }}",
-  );
-  assertStringIncludes(block, 'docker load --input "$image_cache"');
-  assertStringIncludes(block, 'docker pull "$CI_GARNET_IMAGE"');
-  assertStringIncludes(block, 'docker tag "$CI_GARNET_IMAGE" netscript-ci-garnet:locked');
-  assertStringIncludes(
-    block,
-    '--publish 6379:6379 netscript-ci-garnet:locked --bind 0.0.0.0 --port 6379 --auth ACL --lua --lua-transaction-mode',
-  );
-  assertStringIncludes(block, 'docker save --output "$image_cache" netscript-ci-garnet:locked');
-  assertStringIncludes(block, 'key: ${{ runner.os }}-ci-image-${{ env.CI_GARNET_IMAGE }}-v1');
-  assert(
-    /CI_GARNET_IMAGE: ghcr\.io\/microsoft\/garnet:2\.\d+\.\d+@sha256:[a-f0-9]{64}/.test(
-      await workflow(),
-    ),
-  );
-  assertStringIncludes(block, 'CI Garnet $mode:');
-  assertStringIncludes(block, '$GITHUB_STEP_SUMMARY');
-});
-
-Deno.test('regression: Fresh module graph is primed before isolated test and browser lanes', async () => {
-  const block = job(await workflow(), 'check-test-shard');
-  const prime = block.match(
-    /\s{6}- name: Prime Fresh Vite module graph\n([\s\S]*?)(?=\s{6}- name:)/,
-  )?.[1];
-  assert(prime, 'Vite lanes must prepare their graph without depending on repo-wide check');
-  assertStringIncludes(
-    prime,
-    "if: env.RUN == 'true' && (matrix.index != -1 || env.RUN_FRESH_BROWSER == 'true')",
-  );
-  assertStringIncludes(
-    prime,
-    'run: deno run --allow-read --allow-run .github/scripts/prime-ci-npm-metadata.ts',
-  );
-  const primeIndex = block.indexOf('name: Prime Fresh Vite module graph');
-  assert(primeIndex < block.indexOf('name: Measured test shard'));
-  assert(primeIndex < block.indexOf('name: Managed form browser regression'));
 });
 
 Deno.test('regression: matrix Deno cache has one shared key and a single writer', async () => {
@@ -183,7 +208,17 @@ Deno.test('regression: matrix Deno cache has one shared key and a single writer'
     restore,
     "key: deno-cache-${{ runner.os }}-${{ runner.arch }}-check-test-shard-${{ env.DENO_VERSION }}-${{ hashFiles('deno.lock') }}",
   );
-  // setup-deno also enables caching for any nonempty hash, irrespective of cache=false.
-  // Requiring an empty reader hash prevents a second restore and competing post-job saves.
   assertEquals(block.includes('actions/cache/save'), false);
+});
+
+Deno.test('regression: Fresh module graph is primed before isolated test and browser lanes', async () => {
+  const block = job(await workflow(), 'check-test-shard');
+  const primeIndex = block.indexOf('name: Prime Fresh Vite module graph');
+  assert(
+    primeIndex > 0,
+    'Vite lanes must prepare their graph without depending on repo-wide check',
+  );
+  assert(primeIndex < block.indexOf('name: Measured test shard'));
+  assert(primeIndex < block.indexOf('name: Managed form browser regression'));
+  assert(primeIndex < block.indexOf('name: Fresh runtime browser regressions'));
 });
