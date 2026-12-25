@@ -1,0 +1,653 @@
+{
+  "schemaVersion": 1,
+  "workflows": {
+    "charts-quality.yml": {
+      "class": "pr-quality",
+      "concurrency": {
+        "workflow": {
+          "group": "charts-quality-${{ github.ref }}",
+          "classification": "ref-templated",
+          "cancelInProgress": true
+        }
+      },
+      "prPolicy": {
+        "requireReadyForReview": true,
+        "expectedBranches": "all",
+        "draftGuardJobs": ["charts-browser"]
+      },
+      "pushBranches": ["main"],
+      "forbidContinueOnErrorJobs": ["charts-browser"],
+      "requiredJobMatrix": {
+        "charts-browser": {
+          "browser": ["chromium", "firefox", "webkit"]
+        }
+      }
+    },
+    "ci.yml": {
+      "class": "pr-required",
+      "concurrency": {
+        "workflow": {
+          "group": "ci-${{ github.workflow }}-${{ github.ref }}",
+          "classification": "ref-templated",
+          "cancelInProgress": true
+        }
+      },
+      "prPolicy": {
+        "requireReadyForReview": true,
+        "expectedBranches": ["main", "next", "feat/**", "epic/**", "canary/**"],
+        "draftGuardJobs": [
+          "close-gate",
+          "classify",
+          "check-test-shard",
+          "apps-docs-test",
+          "check-test",
+          "quality",
+          "deps-report",
+          "lane-visibility"
+        ]
+      },
+      "pushBranches": ["main"],
+      "failClosedClassifyOutputs": [
+        { "job": "check-test-shard", "envVar": "RUN", "output": "needs_deno" },
+        {
+          "job": "check-test-shard",
+          "envVar": "RUN_FRESH_BROWSER",
+          "output": "needs_fresh_browser"
+        },
+        { "job": "apps-docs-test", "envVar": "RUN", "output": "needs_apps_docs" },
+        { "job": "quality", "envVar": "RUN", "output": "needs_deno" },
+        { "job": "quality", "envVar": "RUN", "output": "needs_docs" },
+        { "job": "quality", "envVar": "RUN_DENO", "output": "needs_deno" },
+        { "job": "quality", "envVar": "RUN_DOCS", "output": "needs_docs" }
+      ],
+      "forbidContinueOnErrorJobs": [
+        "check-test-shard",
+        "apps-docs-test",
+        "check-test",
+        "quality"
+      ],
+      "requiredJobNeeds": {
+        "check-test": ["classify", "check-test-shard", "apps-docs-test"]
+      },
+      "requiredJobIfTokens": {
+        "check-test": ["always()"]
+      },
+      "requiredJobSteps": {
+        "apps-docs-test": [
+          {
+            "label": "Run apps/docs and full tools/docs-site unit suites",
+            "runIncludes": [
+              "deno task --cwd apps/docs test",
+              "tools/docs-site/",
+              ".llm/tools/docs/check-internal-links_test.ts"
+            ],
+            "requireIfRegexes": [
+              "^env\\.RUN\\s*==\\s*'true'\\s*&&\\s*\\(\\s*needs\\.classify\\.result\\s*!=\\s*'success'\\s*\\|\\|\\s*env\\.NEEDS_DENO\\s*==\\s*'false'\\s*\\)$"
+            ]
+          }
+        ],
+        "quality": [
+          {
+            "label": "F-23 CI workflow hygiene gate",
+            "runIncludes": ["--gate ci-workflows"]
+          },
+          {
+            "label": "Harness routing config validation",
+            "runIncludes": [
+              ".llm/tmp/harness-src/packages/routing/src/adapters/cli/config.ts",
+              "validate --root ."
+            ]
+          }
+        ],
+        "check-test-shard": [
+          {
+            "label": "Fresh runtime browser regressions",
+            "runIncludes": ["--gate fresh-runtime-browser"]
+          }
+        ]
+      }
+    },
+    "code-quality.yml": {
+      "class": "pr-quality",
+      "concurrency": {
+        "workflow": {
+          "group": "code-quality-${{ github.ref }}",
+          "classification": "ref-templated",
+          "cancelInProgress": "${{ github.event_name == 'pull_request' }}"
+        }
+      },
+      "prPolicy": {
+        "requireReadyForReview": true,
+        "expectedBranches": "all",
+        "draftGuardJobs": ["code-quality"],
+        "nonPrOnlyJobs": ["code-quality-repo"]
+      },
+      "pushBranches": ["main"],
+      "forbidContinueOnErrorJobs": ["code-quality", "code-quality-repo"]
+    },
+    "command-postgres.yml": {
+      "class": "pr-e2e",
+      "concurrency": {
+        "workflow": {
+          "group": "command-postgres-${{ github.workflow }}-${{ github.ref }}",
+          "classification": "ref-templated",
+          "cancelInProgress": true
+        }
+      },
+      "prPolicy": {
+        "requireReadyForReview": true,
+        "expectedBranches": "all",
+        "draftGuardJobs": [
+          "command-postgres",
+          "drizzle-postgres-18",
+          "drizzle-engine-matrix"
+        ]
+      },
+      "forbidContinueOnErrorJobs": [
+        "command-postgres",
+        "drizzle-postgres-18",
+        "drizzle-engine-matrix"
+      ]
+    },
+    "deploy-container.yml": {
+      "class": "pr-e2e",
+      "concurrency": {
+        "workflow": {
+          "group": "deploy-container-${{ github.ref }}",
+          "classification": "ref-templated",
+          "cancelInProgress": true
+        }
+      },
+      "prPolicy": {
+        "requireReadyForReview": true,
+        "expectedBranches": "all",
+        "draftGuardJobs": ["deploy-container"]
+      },
+      "forbidContinueOnErrorJobs": ["deploy-container"]
+    },
+    "docs-checks.yml": {
+      "class": "internal-audit",
+      "concurrency": {},
+      "forbidEvents": ["pull_request", "pull_request_target", "push"],
+      "requiredJobIfTokens": {
+        "held-out-questions": [
+          "github.event_name == 'workflow_dispatch'",
+          "github.ref == 'refs/heads/main'"
+        ]
+      },
+      "securityAudit": {
+        "requireShaPinnedActions": true,
+        "requireMainRefOnly": true,
+        "requirePersistCredentialsFalse": true,
+        "requireEnvironmentForSecrets": "docs-checks",
+        "requireWorkflowRunTarget": "pages.yml",
+        "allowedWorkflowPermissions": { "contents": "read" },
+        "forbidJobWriteScopes": ["contents", "id-token"],
+        "forbidWorkingDirectory": true,
+        "forbiddenTokens": ["ANTHROPIC", "OPENAI", "CODEX", "--yes"]
+      }
+    },
+    "docs-live-versions.yml": {
+      "class": "scheduled-or-dispatch",
+      "concurrency": {},
+      "forbidEvents": ["pull_request", "pull_request_target"],
+      "requireScheduleCron": true,
+      "requiredJobSteps": {
+        "compare": [
+          {
+            "label": "Daily live version comparison",
+            "runIncludes": ["tools/docs-site/check-live-versions.ts"]
+          }
+        ]
+      }
+    },
+    "e2e-cli-prod-local.yml": {
+      "class": "scheduled-or-dispatch",
+      "concurrency": {
+        "workflow": {
+          "group": "e2e-cli-prod-local-${{ github.workflow }}-${{ github.ref }}",
+          "classification": "ref-templated",
+          "cancelInProgress": false
+        }
+      },
+      "forbidEvents": ["workflow_run", "pull_request", "pull_request_target"]
+    },
+    "e2e-cli-prod.yml": {
+      "class": "release",
+      "concurrency": {
+        "workflow": {
+          "group": "e2e-cli-prod-${{ github.workflow }}-${{ github.ref }}",
+          "classification": "ref-templated",
+          "cancelInProgress": false
+        }
+      },
+      "forbidEvents": ["pull_request", "pull_request_target"],
+      "requiredJobSteps": {
+        "scaffold-runtime-jsr": [
+          {
+            "label": "Active JSR meta.json propagation wait across workspace members",
+            "runIncludes": [
+              ".llm/tools/release/wait-jsr-propagation.ts",
+              "--version \"$PUBLISHED_VERSION\""
+            ]
+          }
+        ]
+      }
+    },
+    "e2e-cli.yml": {
+      "class": "pr-e2e",
+      "concurrency": {
+        "workflow": {
+          "group": "e2e-cli-${{ github.workflow }}-${{ github.ref }}",
+          "classification": "ref-templated",
+          "cancelInProgress": true
+        },
+        "jobs": {
+          "scaffold-runtime": {
+            "group": "e2e-scaffold-runtime-v3-${{ github.event.pull_request.number || github.ref }}",
+            "classification": "entity-keyed",
+            "cancelInProgress": false,
+            "queue": "max"
+          },
+          "scaffold-runtime-drizzle": {
+            "group": "e2e-scaffold-runtime-drizzle-v3-${{ github.event.pull_request.number || github.ref }}",
+            "classification": "entity-keyed",
+            "cancelInProgress": false,
+            "queue": "max"
+          },
+          "scaffold-runtime-sqlite": {
+            "group": "e2e-scaffold-runtime-sqlite-v3-${{ github.event.pull_request.number || github.ref }}",
+            "classification": "entity-keyed",
+            "cancelInProgress": false,
+            "queue": "max"
+          }
+        }
+      },
+      "prPolicy": {
+        "requireReadyForReview": true,
+        "expectedBranches": "all",
+        "draftGuardJobs": ["classify", "lane-visibility"],
+        "delegatedToClassifyJobs": [
+          "scaffold-static",
+          "scaffold-runtime",
+          "scaffold-runtime-drizzle",
+          "scaffold-runtime-sqlite",
+          "desktop-native-linux"
+        ]
+      },
+      "requiredParsedJobTokens": {
+        "classify": ["run_static", "run_runtime", "run_runtime_sqlite", "needs_desktop", "ci:full"],
+        "scaffold-static": ["run_static", "ci:full", "e2e-cli-gate"],
+        "scaffold-runtime": ["run_runtime", "ci:full", "e2e-cli-gate"],
+        "desktop-native-linux": ["desktop-native-gate", "ci:full"]
+      }
+    },
+    "figma-component-library.yml": {
+      "class": "pr-quality",
+      "concurrency": {
+        "workflow": {
+          "group": "figma-component-library-${{ github.ref }}",
+          "classification": "ref-templated",
+          "cancelInProgress": true
+        }
+      },
+      "prPolicy": {
+        "requireReadyForReview": true,
+        "expectedBranches": "all",
+        "draftGuardJobs": ["figma-component-library"]
+      },
+      "pushBranches": ["main"],
+      "forbidContinueOnErrorJobs": ["figma-component-library"]
+    },
+    "fresh-ui-quality.yml": {
+      "class": "pr-quality",
+      "concurrency": {
+        "workflow": {
+          "group": "fresh-ui-quality-${{ github.ref }}",
+          "classification": "ref-templated",
+          "cancelInProgress": true
+        }
+      },
+      "prPolicy": {
+        "requireReadyForReview": true,
+        "expectedBranches": ["main", "next"],
+        "requirePathsFilter": true,
+        "requirePushPathsParity": true,
+        "draftGuardJobs": ["classify"],
+        "delegatedToClassifyJobs": ["fresh-ui-quality", "fresh-ui-browser"]
+      },
+      "pushBranches": ["main"],
+      "failClosedClassifyOutputs": [
+        { "job": "fresh-ui-quality", "envVar": "RUN", "output": "needs_fresh_ui" },
+        { "job": "fresh-ui-browser", "envVar": "RUN", "output": "needs_fresh_ui" }
+      ],
+      "forbidContinueOnErrorJobs": ["fresh-ui-quality", "fresh-ui-browser"],
+      "requiredStepOrdering": {
+        "fresh-ui-quality": [
+          "--gate fresh-ui-tokens ",
+          "--gate fresh-ui-token-build "
+        ],
+        "fresh-ui-browser": [
+          "npm ci --ignore-scripts",
+          "--gate fresh-ui-browser-contract ",
+          "--gate fresh-ui-browser "
+        ]
+      },
+      "requiredJobSteps": {
+        "fresh-ui-browser": [
+          {
+            "label": "Exact axe baseline contract",
+            "runIncludes": [
+              "--gate fresh-ui-browser-contract ",
+              "--cwd tools/fresh-ui-browser",
+              ".llm/tmp/gate-receipts/fresh-ui-browser/contract.receipt.json"
+            ],
+            "requireIfTokens": ["env.RUN == 'true'"]
+          },
+          {
+            "label": "Fail-closed documentation theme browser gate",
+            "runIncludes": [
+              "--gate fresh-ui-browser --id fresh-ui-docs-theme",
+              "--config theme.playwright.config.ts"
+            ],
+            "requireIfRegexes": [
+              "^env\\.RUN\\s*==\\s*'true'\\s*&&\\s*\\(\\s*needs\\.classify\\.result\\s*!=\\s*'success'\\s*\\|\\|\\s*needs\\.classify\\.outputs\\.needs_fresh_ui_theme\\s*!=\\s*'false'\\s*\\|\\|\\s*github\\.event_name\\s*==\\s*'push'\\s*\\)$"
+            ]
+          },
+          {
+            "label": "Upload Fresh UI browser receipts",
+            "usesPrefix": "actions/upload-artifact@",
+            "withEquals": {
+              "if-no-files-found": "error"
+            }
+          }
+        ]
+      }
+    },
+    "generated-carriers.yml": {
+      "class": "scheduled-or-dispatch",
+      "concurrency": {
+        "workflow": {
+          "group": "generated-carriers-main",
+          "classification": "repo-wide literal",
+          "cancelInProgress": false,
+          "queue": "max"
+        }
+      },
+      "forbidEvents": ["pull_request", "pull_request_target"]
+    },
+    "jsr-settings.yml": {
+      "class": "scheduled-or-dispatch",
+      "concurrency": {},
+      "forbidEvents": ["pull_request", "pull_request_target"]
+    },
+    "pages.yml": {
+      "class": "pages",
+      "concurrency": {
+        "workflow": {
+          "group": "pages-${{ github.ref == 'refs/heads/main' && format('main-{0}', github.run_id) || github.ref }}",
+          "classification": "ref-templated",
+          "cancelInProgress": "${{ github.event_name == 'pull_request' }}"
+        },
+        "jobs": {
+          "deploy": {
+            "group": "pages-deploy",
+            "classification": "repo-wide literal",
+            "cancelInProgress": false,
+            "queue": "max"
+          }
+        }
+      },
+      "prPolicy": {
+        "requireReadyForReview": true,
+        "expectedBranches": ["main", "next"],
+        "requirePathsFilter": true,
+        "requirePushPathsParity": true,
+        "draftGuardJobs": ["classify"],
+        "delegatedToClassifyJobs": ["build", "parity", "utility-browser"],
+        "nonPrOnlyJobs": ["deploy", "live-versions", "live-next"]
+      },
+      "pushBranches": ["main", "next"],
+      "forbidEvents": ["release"],
+      "failClosedClassifyOutputs": [
+        { "job": "build", "envVar": "RUN", "output": "needs_pages" },
+        { "job": "utility-browser", "envVar": "RUN", "output": "needs_pages_ui" }
+      ],
+      "forbidContinueOnErrorJobs": ["build", "parity", "utility-browser", "deploy"],
+      "forbidJobIf": ["live-versions"],
+      "requiredJobNeeds": {
+        "deploy": ["classify", "build", "utility-browser"],
+        "live-versions": ["deploy"],
+        "live-next": ["deploy", "parity"]
+      },
+      "requiredJobIfTokens": {
+        "deploy": [
+          "github.event_name != 'pull_request'",
+          "needs.build.result == 'success'",
+          "needs.utility-browser.result == 'success'",
+          "needs.classify.outputs.needs_pages != 'false'"
+        ],
+        "parity": [
+          "needs.classify.result != 'success'",
+          "needs.classify.outputs.needs_pages_ui != 'false'"
+        ]
+      },
+      "requiredJobMatrix": {
+        "utility-browser": {
+          "scheme": ["light", "dark"]
+        }
+      },
+      "requiredJobTimeouts": {
+        "deploy": { "exact": 10 },
+        "utility-browser": { "min": 30 }
+      },
+      "requiredStepOrdering": {
+        "build": [
+          "deno task docs:snippets",
+          "deno task build"
+        ]
+      },
+      "requiredJobSteps": {
+        "classify": [
+          {
+            "label": "Push diff resolves push-only last green run with first-parent history",
+            "runIncludes": [
+              "&event=push&status=success&per_page=1",
+              "git log --first-parent --diff-merges=first-parent --name-status -M"
+            ],
+            "allowShellFallback": true
+          }
+        ],
+        "build": [
+          {
+            "label": "Fresh next docs app verify",
+            "workingDirectory": "apps/docs",
+            "runIncludes": ["deno task verify"],
+            "requireIfTokens": [
+              "github.event_name == 'pull_request'",
+              "hashFiles('apps/docs/deno.json') != ''"
+            ]
+          },
+          {
+            "label": "Upload docs-built-pages artifact for docs-checks.yml",
+            "usesPrefix": "actions/upload-artifact@",
+            "withEquals": {
+              "name": "docs-built-pages",
+              "if-no-files-found": "error"
+            }
+          }
+        ],
+        "deploy": [
+          {
+            "label": "Assemble multi-channel artifact inside pages-deploy mutex",
+            "runIncludes": ["tools/docs-site/assemble-channels.ts"]
+          },
+          {
+            "label": "Upload attempt-versioned Pages artifact",
+            "usesPrefix": "actions/upload-pages-artifact@",
+            "withEquals": {
+              "name": "github-pages-${{ github.run_attempt }}",
+              "path": ".llm/tmp/pages-combined"
+            }
+          },
+          {
+            "label": "Deploy attempt-versioned Pages artifact",
+            "usesPrefix": "actions/deploy-pages@",
+            "withEquals": {
+              "artifact_name": "github-pages-${{ github.run_attempt }}"
+            }
+          }
+        ],
+        "live-versions": [
+          {
+            "label": "Post-deploy live versions check",
+            "runIncludes": ["tools/docs-site/check-live-versions.ts"]
+          }
+        ],
+        "parity": [
+          {
+            "label": "Run docs parity",
+            "runIncludes": ["deno task docs:parity"]
+          },
+          {
+            "label": "Require both JSON and Markdown parity reports",
+            "runIncludes": [
+              "test -s .llm/tmp/docs-parity/parity-report.json",
+              "test -s .llm/tmp/docs-parity/parity-report.md"
+            ]
+          },
+          {
+            "label": "Upload parity artifact fail-closed",
+            "usesPrefix": "actions/upload-artifact@",
+            "withEquals": {
+              "name": "docs-parity",
+              "if-no-files-found": "error"
+            }
+          }
+        ],
+        "utility-browser": [
+          {
+            "label": "Reproducible docs build byte check",
+            "runIncludes": ["tools/docs-site/check-reproducible.ts"]
+          },
+          {
+            "label": "Shuffled Pagefind ingestion check",
+            "runIncludes": ["deno task --cwd docs/site test:pagefind"]
+          }
+        ]
+      }
+    },
+    "pr-metadata-gates.yml": {
+      "class": "pr-required",
+      "concurrency": {
+        "workflow": {
+          "group": "pr-metadata-gates-${{ github.event.pull_request.number }}",
+          "classification": "entity-keyed",
+          "cancelInProgress": true
+        }
+      },
+      "prPolicy": {
+        "requireReadyForReview": true,
+        "expectedBranches": ["main", "next", "feat/**", "epic/**", "canary/**"],
+        "draftGuardJobs": ["breaking-migration"]
+      },
+      "forbidEvents": ["push"]
+    },
+    "publish.yml": {
+      "class": "release",
+      "concurrency": {},
+      "forbidEvents": ["pull_request", "pull_request_target"],
+      "forbidJobIf": ["start-docs-build"],
+      "requiredJobNeeds": {
+        "start-docs-build": ["publish"]
+      },
+      "requiredJobSteps": {
+        "start-docs-build": [
+          {
+            "label": "Dispatch Pages rebuild on main after publish",
+            "runIncludes": ["actions/workflows/pages.yml/dispatches", "-f ref=main"]
+          }
+        ]
+      }
+    },
+    "release-canary.yml": {
+      "class": "release",
+      "concurrency": {
+        "workflow": {
+          "group": "release-canary-${{ inputs.republish-version || inputs.target-version }}",
+          "classification": "entity-keyed",
+          "cancelInProgress": false,
+          "queue": "max"
+        }
+      },
+      "forbidEvents": ["pull_request", "pull_request_target"],
+      "forbidJobIf": ["start-docs-build"],
+      "requiredJobNeeds": {
+        "start-docs-build": ["publish-canary"]
+      },
+      "requiredJobSteps": {
+        "start-docs-build": [
+          {
+            "label": "Dispatch Pages rebuild on main after canary publish",
+            "runIncludes": ["actions/workflows/pages.yml/dispatches", "-f ref=main"]
+          }
+        ]
+      }
+    },
+    "release-preview-controller.yml": {
+      "class": "release",
+      "concurrency": {
+        "workflow": {
+          "group": "release-preview-controller-${{ inputs.target-version }}-${{ inputs.stage }}",
+          "classification": "entity-keyed",
+          "cancelInProgress": false,
+          "queue": "max"
+        }
+      },
+      "forbidEvents": ["pull_request", "pull_request_target"]
+    },
+    "release-preview-publish.yml": {
+      "class": "release",
+      "concurrency": {
+        "workflow": {
+          "group": "release-preview-publish-${{ github.ref }}",
+          "classification": "ref-templated",
+          "cancelInProgress": false,
+          "queue": "max"
+        }
+      },
+      "forbidEvents": ["pull_request", "pull_request_target"],
+      "forbidJobIf": ["start-docs-build"],
+      "requiredJobNeeds": {
+        "start-docs-build": ["publish-preview"]
+      },
+      "requiredJobSteps": {
+        "start-docs-build": [
+          {
+            "label": "Dispatch Pages rebuild on main after preview publish",
+            "runIncludes": ["actions/workflows/pages.yml/dispatches", "-f ref=main"]
+          }
+        ]
+      }
+    },
+    "surface-diff.yml": {
+      "class": "pr-quality",
+      "concurrency": {
+        "workflow": {
+          "group": "surface-diff-${{ github.ref }}",
+          "classification": "ref-templated",
+          "cancelInProgress": "${{ github.event_name == 'pull_request' }}"
+        }
+      },
+      "prPolicy": {
+        "requireReadyForReview": true,
+        "expectedBranches": "all",
+        "draftGuardJobs": ["classify"],
+        "delegatedToClassifyJobs": ["surface-diff"]
+      },
+      "failClosedClassifyOutputs": [
+        { "job": "surface-diff", "envVar": "RUN", "output": "needs_surface" }
+      ]
+    }
+  }
+}

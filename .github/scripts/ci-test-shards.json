@@ -154,12 +154,6 @@
       "shard": 2
     },
     {
-      "path": ".llm/tools/docs/pages-workflow_test.ts",
-      "durationMs": 3,
-      "tests": 1,
-      "shard": 5
-    },
-    {
       "path": ".llm/tools/docs/readme-fence-policy_test.ts",
       "durationMs": 4,
       "tests": 6,

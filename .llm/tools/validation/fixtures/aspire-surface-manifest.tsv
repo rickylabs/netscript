@@ -108,7 +108,6 @@ path	class	owner	disposition
 .llm/tools/validation/check-compat-fixtures_test.ts	validation-test-fixture	S1	validation test data asserting stale-version rejection alongside current 17.0.0 assertions; phase 2 asserts 17.0.0 coverage
 .llm/tools/validation/check-scaffold-versions.ts	tooling-doc	S7/S13	tooling and gate docs regenerated into agent-tools corpus
 .llm/tools/validation/fixtures/aspire-surface-manifest.tsv	tooling-doc	S7/S13	tooling and gate docs regenerated into agent-tools corpus
-.llm/tools/validation/fresh-ui-quality_test.ts	tooling-doc	S7/S13	tooling and gate docs regenerated into agent-tools corpus
 AGENTS.md	doc:root	S11	prose sweep (AGENTS.md only if skill path changes)
 apps/docs/content/code/shell.ts	doc:site-infra	S11	xref/plugin wiring; wording check only
 apps/docs/content/explorer-graph.ts	doc:site-infra	S11	xref/plugin wiring; wording check only
