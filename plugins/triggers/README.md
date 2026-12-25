@@ -148,7 +148,6 @@ As a library, the manifest and identity constants are inspectable data:
 
 ```typescript
 import {
-  TRIGGERS_API_DEFAULT_PORT,
   TRIGGERS_API_SERVICE_NAME,
   TRIGGERS_PLUGIN_ID,
   triggersPlugin,
@@ -156,7 +155,6 @@ import {
 
 console.log(TRIGGERS_PLUGIN_ID); // "triggers"
 console.log(TRIGGERS_API_SERVICE_NAME); // "triggers-api"
-console.log(TRIGGERS_API_DEFAULT_PORT); // compatibility-only numeric value
 console.log(triggersPlugin.name); // "@netscript/plugin-triggers"
 ```
 

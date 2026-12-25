@@ -32,8 +32,7 @@ them to a NetScript host.
   `generate-registry`, and `publish` cover authoring and inspection; `inspect` degrades gracefully
   to a local source scan when the Saga API is not running.
 - **Stable identity constants** — `SAGAS_PLUGIN_ID` and `SAGAS_API_SERVICE_NAME` identify the
-  contribution. `SAGAS_API_DEFAULT_PORT` remains a deprecated compatibility-only export and is not a
-  runtime fallback.
+  contribution.
 - **Durable streams + Aspire** — `./streams` publishes saga entities to durable stream topics;
   `./aspire` contributes the saga resources to the AppHost.
 
@@ -224,7 +223,6 @@ As a library, the manifest and identity constants are inspectable data:
 
 ```typescript
 import {
-  SAGAS_API_DEFAULT_PORT,
   SAGAS_API_SERVICE_NAME,
   SAGAS_PLUGIN_ID,
   sagasPlugin,
@@ -232,7 +230,6 @@ import {
 
 console.log(SAGAS_PLUGIN_ID); // "sagas"
 console.log(SAGAS_API_SERVICE_NAME); // "sagas-api"
-console.log(SAGAS_API_DEFAULT_PORT); // deprecated compatibility value; do not use for discovery
 console.log(sagasPlugin.name); // "@netscript/plugin-sagas"
 ```
 
