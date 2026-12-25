@@ -53,8 +53,11 @@ Hard invariants enforced across every harnessed run:
 - **Separate evaluator session:** the generator never certifies its own plan or implementation;
   first review is always an opposite-family session selected per `harness.config.json`.
 - **Tracked run evidence (`.llm/runs/**`):** run directories are intentionally committed cross-agent
-  context and must not be stripped, untracked, or deleted without explicit owner selection after a
-  stable release (`AGENTS.md` Operating Rule 7). Never place secrets or tokens in `.llm/runs/**`.
+  context and must not be stripped, untracked, or deleted automatically on PR merge (`AGENTS.md`
+  Operating Rule 7). Unpinned runs are retained for a maximum of **30 days** unless explicitly
+  pinned via `.llm/runs/<run-id>/PINNED.md` (or cited by an active RFC under `rfcs/*.md`); pruning
+  is owner-controlled via `deno task maint:prune-runs -- --apply --confirm-file <list>`. Never
+  place secrets or tokens in `.llm/runs/**`.
 
 ## NetScript Key Concepts
 

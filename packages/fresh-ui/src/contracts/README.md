@@ -19,7 +19,7 @@ provider; fixtures exercise conditional anatomy as well as defaults. Negative co
 removing a required part or attribute fails the same checker.
 
 The owner-approved source is `design/component-contract-spec`,
-`.llm/runs/docs-fresh-ui-design-system--design-handoff/components/component-spec.md` (§0, §2,
+[archived run](https://github.com/rickylabs/netscript/blob/4135845140f3744f648f168841edcbacfcd28a1b/.llm/runs/design-system-s4--language-review/figma-library/component-spec.md) (§0, §2,
 §4.5–4.6). The catalog retains 101 Figma identities. RFC 0027 retired D9 to D11. Shipped registry
 additions outside that handoff use `specId: registry:<item>` for source provenance. The A2UI and MCP
 Apps island entries describe their copy-owned host shells. The mounted catalog tree and iframe
@@ -49,7 +49,7 @@ attribute values, and has real-render negative controls for missing parts/attrib
 values. Native and pseudo anatomy does not require extra layout nodes.
 
 The completed handoff is PR #2486 (`docs/figma-library-handoff`), under
-`.llm/runs/design-system-s4--language-review/figma-library/`. Its category
+[archived run](https://github.com/rickylabs/netscript/tree/4135845140f3744f648f168841edcbacfcd28a1b/.llm/runs/design-system-s4--language-review/figma-library/). Its category
 ledgers take precedence over the earlier research spec. In particular FileTree
 is a read-only list, not an ARIA tree; native scrollbar internals and Direction
 context require no additional visual wrappers. No token values are copied.
