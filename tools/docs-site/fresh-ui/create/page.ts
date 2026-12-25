@@ -7,6 +7,10 @@ import { withImports } from './scripts.ts';
 /** Where the generator puts the drawn page and the scripts. */
 const OUTPUT = new URL('../../../../.llm/tmp/fresh-ui-docs/', import.meta.url);
 
+/** The commands start the CLI of this release. */
+export const withRelease = (html: string, release: string): string =>
+  html.replaceAll('/cli@VERSION', `/cli@${release}`);
+
 export async function createPage({ release }: { release: string }): Promise<ReferencePage> {
   const kind = release.includes('-') ? 'preview' : 'stable';
   const page = await Deno.readTextFile(new URL(`create/${pageFile(kind)}`, OUTPUT));
@@ -23,7 +27,7 @@ export async function createPage({ release }: { release: string }): Promise<Refe
     order: 2,
     edit_source: '/design-system/components.page.ts',
     content: `<link rel="stylesheet" href="${PREVIEW_ROOT}create/page.css">` +
-      page.replaceAll('/cli@VERSION', `/cli@${release}`) +
+      withRelease(page, release) +
       `<link rel="stylesheet" href="${PREVIEW_ROOT}${PAGE.frontNames}">` +
       // With their names on the page, all of them come in one trip.
       [...scripts].map((name) => `<link rel="modulepreload" href="${PREVIEW_ROOT}js/${name}">`)

@@ -1,6 +1,6 @@
 import { fromPreview } from './preview-message.ts';
 
-export const docsScheme = (): 'light' | 'dark' =>
+const docsScheme = (): 'light' | 'dark' =>
   document.documentElement.dataset.scheme === 'dark' ? 'dark' : 'light';
 
 /** Component reference previews follow the docs scheme and grow to their content. */

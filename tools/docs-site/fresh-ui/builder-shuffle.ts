@@ -138,7 +138,7 @@ export function shuffledLook(
     shadows: THEME_SHADOW_PRESETS,
     borders: THEME_BORDER_PRESETS,
     lines: THEME_LINE_PRESETS,
-    icons: ICON_LIBRARIES.map(({ id }) => id),
+    icons: ICON_LIBRARIES,
   };
   for (let round = 0; round < 40; round++) {
     const next = shuffle(current, locks, choices, shown);

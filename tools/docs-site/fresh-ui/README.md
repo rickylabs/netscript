@@ -98,7 +98,7 @@ reads the stylesheet that an app starts with, so the build also publishes each p
 `presets/<id>.source.txt`, before the site compiles it. The page sends the accepted block to the
 app, so the two cannot differ. It accepts every opaque color that is written as a value, so no
 `var()`, `calc()` or `color-mix()`. Where the color has too little contrast, the function takes the
-closest shade that passes, and the row names it. If the function does not load, the theme applies
+closest shade that passes, and the list says so. If the function does not load, the theme applies
 without these settings, and the code keeps them.
 
 The commands run the CLI with `deno run`: the newest version on the stable site, and the exact
@@ -137,11 +137,11 @@ measured per response. The test "the first screen loads only what it shows" meas
 in the browser. The full documentation catalog, the preset codec and component examples must remain
 absent from the first requests. Budget negative controls fail raw and gzip independently.
 
-`presets.json` contains only preset identity, precomputed codes and displayed token values.
-`catalog.json` remains available for the reference census, without a runtime dependency. Native Deno
-code splitting generates one lazy module per Acme screen and per component example. All chunks and
-CSS are static deployment assets. Adding a component needs its registry entry and an example, not a
-maintained preview inventory.
+`presets.json` contains only what the app in the frame needs to show a theme: its id, component
+style, language, flavor, density and charts. `catalog.json` remains available for the reference
+census, without a runtime dependency. Native Deno code splitting generates one lazy module per Acme
+screen and per component example. All chunks and CSS are static deployment assets. Adding a component
+needs its registry entry and an example, not a maintained preview inventory.
 
 ## Add a setting
 

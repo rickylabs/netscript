@@ -1,25 +1,10 @@
 import { assert, assertEquals, assertRejects, assertThrows } from '@std/assert';
 import { ICON_SETS } from '@netscript/fresh-ui/primitives';
-import {
-  documentedItems,
-  iconSamples,
-  presetChoices,
-  registryItems,
-  renderSvgNode,
-  tokenResolver,
-} from './generate.ts';
+import { documentedItems, presetChoices, registryItems, tokenResolver } from './generate.ts';
 import { assertCatalogFresh } from './check.ts';
 import { implementationProps, interfaceText, typeText } from './read-props.ts';
 import { exampleModule, typesModule } from './usage.ts';
-import {
-  formatThemeCode,
-  THEME_SETTINGS,
-} from '../../../packages/fresh-ui/src/tokens/theme/theme-code.ts';
-import {
-  FONT_CATALOG,
-  TEXT_FONT_IDS,
-} from '../../../packages/fresh-ui/src/tokens/theme/font-catalog.ts';
-import { FONT_PAIRS, FONT_SETTINGS } from './font-choices.ts';
+import { formatThemeCode } from '../../../packages/fresh-ui/src/tokens/theme/theme-code.ts';
 import {
   listThemeDocuments,
   themePreviewFragment,
@@ -27,7 +12,6 @@ import {
 } from '../../../packages/fresh-ui/theme.ts';
 import { readChoice, writeChoice } from './preset.ts';
 import { COMPONENT_GROUPS, groupComponents } from './component-groups.ts';
-import { builderPage, SETTING_GROUPS } from './builder-page.ts';
 import { referencePages } from './render.ts';
 import {
   decodeUiPreset,
@@ -63,9 +47,7 @@ const catalog: ComponentCatalog = {
     code: 'ns2_studio-utility',
     language: 'studio',
     flavor: 'utility',
-    accent: 'Ink',
     density: 'Compact',
-    values: {},
   }],
 };
 
@@ -76,12 +58,8 @@ Deno.test('new registry items generate pages without a maintained page list', ()
   }, { name: 'theme', type: 'registry:theme' }]);
   assertEquals(items.map((i) => i.name), ['new-block', 'new-control']);
   const pages = referencePages(catalog);
-  const builder = builderPage(catalog).content;
-  assert(builder.includes('/js/builder.js'));
-  assert(!builder.includes('/js/reference.js'));
   for (const page of pages.filter((page) => page.content.includes('data-component-preview'))) {
     assert(page.content.includes('/js/reference.js'), page.url);
-    assert(!page.content.includes('/js/builder.js'), page.url);
   }
   assert(
     pages.some((p) =>
@@ -92,7 +70,7 @@ Deno.test('new registry items generate pages without a maintained page list', ()
 });
 
 Deno.test('generated pages link editing to their real generator source', async () => {
-  for (const page of [builderPage(catalog), ...referencePages(catalog)]) {
+  for (const page of referencePages(catalog)) {
     assertEquals(page.edit_source, '/design-system/components.page.ts');
     const source = new URL('../../../docs/site' + page.edit_source, import.meta.url);
     assert((await Deno.stat(source)).isFile);
@@ -115,7 +93,7 @@ Deno.test('freshness rejects a changed source digest and a newly added registry 
 
 Deno.test('builder reads theme codes, links, earlier codes and theme ids, and rejects unshipped choices', async () => {
   const themes = ['studio-utility', 'studio-cloud'];
-  for (const { id } of ICON_LIBRARIES) {
+  for (const id of ICON_LIBRARIES) {
     const theme = 'studio-cloud';
     // The default icon set is implied, so a plain theme has one code.
     const settings = id === 'lucide' ? {} : { icons: id };
@@ -230,131 +208,20 @@ Deno.test('every registered theme and flavor is a selectable, renderable builder
   for (const flavor of flavors) {
     assert(presets.some((preset) => preset.flavor === flavor), `flavor ${flavor} is selectable`);
   }
-  const catalog: ComponentCatalog = {
-    inputHash: 'current',
-    componentCssSources: [],
-    styleCssSources: {},
-    components: [],
-    presets,
-    icons: iconSamples(),
-  };
-  const html = builderPage(catalog, { release: '0.0.0' }).content;
   for (const preset of presets) {
-    // Each card carries its own code, and both schemes resolve to real colors.
-    const card = html.match(
-      new RegExp(`<input type="radio" name="theme" value="${preset.id}"[^>]*>`),
-    )?.[0];
-    assert(card, `${preset.id} card`);
-    assert(card.includes(`data-code="${preset.code}"`), `${preset.id} code`);
+    // Both schemes resolve to real colors.
     assertEquals(decodeUiPreset(preset.code), { version: 2, theme: preset.id, settings: {} });
     for (const scheme of ['light', 'dark'] as const) {
-      const swatch = preset.swatch![scheme];
-      for (
-        const color of [
-          ...[swatch.bg, swatch.fg, swatch.border, swatch.primary, ...swatch.chart],
-          ...[swatch.active, swatch.line, ...swatch.cards],
-        ]
-      ) {
+      const { bg, muted, primary, error } = preset.swatch![scheme];
+      for (const color of [bg, muted, primary, error]) {
         assert(color && !color.includes('var('), `${preset.id} ${scheme} ${color}`);
       }
     }
-    assert(preset.radius && !preset.radius.includes('var('), `${preset.id} control radius`);
-    // The thumbnail draws the cards in the form of the theme.
-    const { radius, gap, border, start } = preset.shape!;
-    assertEquals(border.length, 4, preset.id);
-    for (const size of [radius, gap, start, ...border]) {
-      assert(/^\d+(\.\d+)?(px)?$/.test(size), `${preset.id} ${size}`);
-    }
   }
 });
 
-Deno.test('the commands create, change and describe an app at the release of the channel', () => {
-  const html = builderPage(catalog, { release: '0.0.0' }).content;
-  const commands = new Map(
-    [...html.matchAll(/data-preset-command="([^"]+)">(.*?)<\/code>/gs)].map(([, kind, text]) => [
-      kind,
-      text.replace(/<[^>]+>/g, '').replaceAll('&quot;', '"'),
-    ]),
-  );
-  const cli = 'deno run -A --minimum-dependency-age=0 jsr:@netscript/cli@0.0.0 ';
-  const create = `${cli}init my-app --from shop --yes --preset ns2_studio-utility`;
-  const apply = `${cli}ui:apply --preset ns2_studio-utility`;
-  assertEquals([...commands.keys()], ['new', 'existing', 'task', 'agent']);
-  assert(html.includes('lib/theme/settings.ts'));
-  assert(!html.includes('data-icon-step'));
-  assertEquals(commands.get('new'), create);
-  assertEquals(commands.get('existing'), apply);
-  assertEquals(JSON.parse(commands.get('task')!), { tasks: { theme: apply } });
-  // Nobody who opens this page is expected to have the CLI installed, and no agent either.
-  assert(commands.get('agent')!.includes(`\n${create}\n`));
-});
-
-Deno.test('every setting of a theme code has a row that can go back and stay', () => {
-  const html = builderPage(catalog).content;
-  for (const { name, values } of THEME_SETTINGS) {
-    // A group with one setting shows its choices at once, without a row that opens.
-    const alone = Object.values(SETTING_GROUPS).some((group) => group.join() === name);
-    for (const part of ['setting', 'back', 'lock', ...(alone ? [] : ['pick', 'current'])]) {
-      assertEquals(html.split(`data-${part}="${name}"`).length, 2, `${name} ${part}`);
-    }
-    for (const value of values ?? []) assert(html.includes(`name="${name}" value="${value}"`));
-  }
-  assertEquals(
-    Object.values(SETTING_GROUPS).flat().sort(),
-    THEME_SETTINGS.map(({ name }) => name).sort(),
-  );
-});
-
-Deno.test('the font rows and pairs offer only fonts accepted by the theme code', async () => {
-  const presets = await presetChoices();
-  const html = builderPage({ ...catalog, presets }).content;
-  const ids = FONT_CATALOG.map(({ id }) => id);
-  for (const name of FONT_SETTINGS) {
-    const offered = [...html.matchAll(new RegExp(`name="${name}" value="([^"]+)"`, 'g'))];
-    const allowed = name === 'body' ? TEXT_FONT_IDS : ids;
-    assertEquals(offered.map(([, id]) => id).sort(), allowed, name);
-    for (const { id, fonts } of presets) assert(allowed.includes(fonts![name]), `${id} ${name}`);
-  }
-  for (const pair of FONT_PAIRS) {
-    assert(pair.body && TEXT_FONT_IDS.includes(pair.body) && pair.heading, JSON.stringify(pair));
-    for (const id of Object.values(pair)) assert(ids.includes(id), id);
-  }
-  assertEquals(new Set(FONT_PAIRS.map((pair) => JSON.stringify(pair))).size, FONT_PAIRS.length);
-});
-
-Deno.test('builder icon sets mirror the Icon seam and render distinct static samples', () => {
-  assertEquals(ICON_LIBRARIES.map((set) => set.id).sort(), Object.keys(ICON_SETS).sort());
-  const samples = iconSamples();
-  for (const { id } of ICON_LIBRARIES) {
-    assertEquals(samples[id].length, 4);
-    for (const svg of samples[id]) {
-      assert(svg.startsWith('<svg') && svg.includes('<path'), id);
-      assert(svg.includes('aria-hidden="true"'), id);
-      assert(svg.includes(`stroke-linecap="${ICON_SETS[id].strokeLinecap}"`), id);
-      assert(svg.includes(`stroke-linejoin="${ICON_SETS[id].strokeLinejoin}"`), id);
-      assert(svg.includes('vector-effect="non-scaling-stroke"'), id);
-    }
-  }
-  assert(samples.sharp.join('') !== samples.lucide.join(''));
-  assert(samples.minimal.join('') !== samples.lucide.join(''));
-  assertEquals(
-    renderSvgNode({
-      type: 'svg',
-      props: {
-        width: 18,
-        role: undefined,
-        disabled: false,
-        title: 'A & "B"',
-        children: [null, { type: 'path', props: { d: 'M0 0', key: 'k' } }],
-      },
-    }),
-    '<svg width="18" title="A &amp; &quot;B&quot;"><path d="M0 0"></path></svg>',
-  );
-  assertThrows(
-    () => renderSvgNode({ type: () => null, props: {} }),
-    Error,
-    'Expected intrinsic SVG element',
-  );
+Deno.test('the icon sets of the builder are the ones of the Icon seam', () => {
+  assertEquals([...ICON_LIBRARIES].sort(), Object.keys(ICON_SETS).sort());
 });
 
 Deno.test('token resolution follows aliases and rejects unresolved swatch values', () => {
@@ -469,60 +336,12 @@ Deno.test('the types beside the props stand before the interfaces that use them'
   assert(text.endsWith('\ninterface A extends B {}'), text);
 });
 
-Deno.test('browser metadata excludes docs, build-only values and undisplayed tokens', () => {
-  const runtime = presetCatalog({
-    ...catalog,
-    presets: [{
-      ...catalog.presets[0],
-      label: 'Studio Utility',
-      group: 'studio',
-      surfaces: { gray: 'neutral', tint: 'medium', ground: 'white' },
-      radius: '4px',
-      shapeSettings: {
-        corners: 'sharp',
-        'card-corners': 'sharp',
-        'button-corners': 'sharp',
-        'field-corners': 'sharp',
-        density: 'compact',
-        shadows: 'none',
-        borders: 'thin',
-        lines: 'clear',
-      },
-      fonts: {
-        body: 'host-grotesk',
-        heading: 'host-grotesk',
-        'label-font': 'host-grotesk',
-        'number-font': 'fragment-mono',
-      },
-      shape: { radius: '0px', gap: '0px', border: ['1px', '0', '0', '0'], start: '0' },
-      values: {
-        'font-sans': 'system-ui',
-        'radius-control': '4px',
-        'menu-style': 'solid',
-        'unused-token': 'large',
-      },
-    }],
-  });
-  assertEquals(Object.keys(runtime), ['presets']);
-  for (
-    const key of [
-      'label',
-      'group',
-      'surfaces',
-      'radius',
-      'shapeSettings',
-      'fonts',
-      'swatch',
-      'shape',
-    ]
-  ) {
-    assert(!(key in runtime.presets[0]), key);
+Deno.test('the browser gets only what the app in the frame needs to show a theme', async () => {
+  const { presets } = presetCatalog({ presets: await presetChoices() });
+  assertEquals(presets.length, TOKEN_PRESETS.length);
+  for (const preset of presets) {
+    assertEquals(Object.keys(preset), ['id', 'style', 'language', 'flavor', 'density', 'charts']);
   }
-  assertEquals(runtime.presets[0].values, {
-    'radius-control': '4px',
-    'font-sans': 'system-ui',
-    'menu-style': 'solid',
-  });
 });
 
 Deno.test('raw and gzip builder ceilings fail independently', async () => {
