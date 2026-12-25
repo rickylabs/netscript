@@ -280,7 +280,7 @@ html[data-component-style='style-bloom'] .shop-page {
 .shop-stage { display: grid; place-items: center; align-content: center; gap: var(--ns-space-4); padding: var(--ns-space-4); border-radius: var(--ns-radius-card); background: var(--ns-overlay); }
 .shop-app .shop-stage > .ns-btn[data-size][data-variant] { order: 1; background: var(--ns-card); color: var(--ns-card-fg); }
 .shop-stage > .ns-alert-dialog:not([open]) { position: static; display: block; inline-size: 100%; margin: 0; }
-.shop-still-menu > .ns-menu-items__content:not(:popover-open) { position: static; display: block; inline-size: 100%; margin-block: var(--ns-space-3) 0; }
+.shop-still-menu > .ns-menu-items__content:not(:popover-open) { position: static; display: block; inline-size: 100%; margin: var(--ns-space-3) 0 0; }
 .shop-command-stage { position: relative; min-height: 560px; }
 .shop-command-backdrop { opacity: 0.35; filter: saturate(0.6); pointer-events: none; user-select: none; }
 .shop-command-layer { position: absolute; inset: 0; display: grid; justify-items: center; align-content: start; padding-top: var(--ns-space-10); background: color-mix(in oklch, var(--ns-bg) 45%, transparent); }

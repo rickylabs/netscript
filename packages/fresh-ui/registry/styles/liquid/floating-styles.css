@@ -1,5 +1,5 @@
-/* The surface of a floating card. */
-[data-scope='link-preview'][data-part='content'] {
+/* The surface of everything that floats. */
+:where([data-scope='popover'], [data-scope='menubar'], [data-scope='hover-card'], [data-scope='link-preview'], [data-scope='context-menu']):where([data-part='content']) {
   border: 1px solid var(--ns-liquid-effect-specular-tint, var(--ns-border));
   border-radius: var(--ns-liquid-radius-sheet, var(--ns-radius-card));
   background: var(--ns-liquid-material-glass-sheet, var(--ns-card));

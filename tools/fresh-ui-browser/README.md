@@ -164,6 +164,12 @@ animation must not end the toast before its own exit animation does.
 `gap-linked-pages.ts`, which counts who asked for each of them, so a test can prove that a click
 makes no request of its own. Each test has its own key in the address and its own count.
 
+`gap-tests/floating.spec.ts` loads `/?fixture=floating&preset=<theme>`, which mounts a hover card, a
+menubar, a context menu and a popover in the CSS of one theme. `gap-preset-build.ts` writes that CSS
+for all themes before the server starts. The spec compares the surface of the four parts, checks
+where each menu opens and how a long one scrolls, and reads focus, disabled rows, forced colors and
+motion.
+
 `gap-build.ts` also server-renders that page (`gap-ssr.tsx`). `/?fixture=foundations&ssr=1` serves
 the server markup and hydrates only `[data-island]` roots from their serialized props, as Fresh
 does; `&hydrate=off` omits the script. The spec uses it, with the script withheld or held back, to

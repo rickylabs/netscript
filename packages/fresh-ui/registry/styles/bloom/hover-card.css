@@ -1,0 +1,73 @@
+/* The person sits in a notch of the card. */
+.ns-hover-card__content {
+  --ns-corner: min(28px, var(--ns-radius-card));
+  isolation: isolate;
+  /* The notch and a corner below it. */
+  min-block-size: 100px;
+  padding: 18px 22px 20px;
+  background: none;
+  box-shadow: none;
+
+  &[data-state='open'] {
+    display: block;
+  }
+  &::before {
+    content: '';
+    position: absolute;
+    z-index: -2;
+    inset: 0;
+    border-radius: inherit;
+    background: var(--ns-bg);
+    box-shadow: 0 0 0 var(--ns-floating-ring) var(--ns-bg);
+  }
+  &::after {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    border-radius: inherit;
+    background: var(--ns-bloom-lavender, var(--ns-selected));
+    clip-path: shape(from var(--ns-corner) 0, hline to calc(100% - 72px), arc to calc(100% - 60px)
+      12px of 12px cw, vline to 38px, arc to calc(100% - 38px) 60px of 22px ccw, hline to
+      calc(100% - 12px), arc to 100% 72px of 12px cw, vline to calc(100% - var(--ns-corner)), arc to
+      calc(100% - var(--ns-corner)) 100% of var(--ns-corner) cw, hline to var(--ns-corner), arc to 0
+      calc(100% - var(--ns-corner)) of var(--ns-corner) cw, vline to var(--ns-corner), arc to
+      var(--ns-corner) 0 of var(--ns-corner) cw, close);
+  }
+
+  /* High contrast has the line of the card, and nothing in front of it. */
+  @media (forced-colors: active) {
+    background: Canvas;
+
+    &::before,
+    &::after {
+      content: none;
+    }
+  }
+}
+
+.ns-hover-card__content [data-part='avatar'][data-scope='hover-card'] {
+  position: absolute;
+  inset: 2px 2px auto auto;
+}
+
+.ns-hover-card__avatar.ns-avatar {
+  inline-size: 50px;
+  block-size: 50px;
+  border-radius: 50%;
+}
+
+.ns-hover-card__content [data-part='title'] {
+  padding-right: 64px;
+}
+
+.ns-hover-card__content [data-part='description'] {
+  margin-block-start: 6px;
+  padding-right: 40px;
+  color: var(--ns-bloom-fg, var(--ns-fg));
+}
+
+.ns-hover-card__content [data-part='meta'] {
+  margin-block-start: 8px;
+  color: var(--ns-bloom-muted, var(--ns-muted-fg));
+}

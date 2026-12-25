@@ -1,7 +1,18 @@
-/* The surface of a floating card: a raised key. */
-[data-scope='link-preview'][data-part='content'] {
+/* The surface of everything that floats: a raised key. */
+:where([data-scope='popover'], [data-scope='menubar'], [data-scope='hover-card'], [data-scope='link-preview'], [data-scope='context-menu']):where([data-part='content']) {
+  --ns-floating-gap: 14px;
+  --ns-floating-quiet: color-mix(in oklab, var(--ns-muted-fg) 85%, var(--ns-fg));
   border: 1px solid var(--ns-tactile-edge-border);
   background: linear-gradient(145deg, var(--ns-tactile-convex-start), var(--ns-tactile-convex-end));
   box-shadow: 6px 6px 12px var(--ns-tactile-shadow-shade), -6px -6px 12px
     var(--ns-tactile-shadow-highlight), 0 0 0 8px var(--ns-bg);
+}
+
+/* What a popover looks like inside. */
+[data-scope='popover'][data-part='content']:not([role='menu']) {
+  inline-size: min(var(--ns-floating-width, 20rem), 100vw - 2rem);
+}
+
+[data-scope='popover'][data-part='description'] {
+  color: var(--ns-floating-quiet);
 }

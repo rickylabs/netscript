@@ -1,31 +1,58 @@
+/* The rows of a menu. Its ground, line, radius and shadow are in floating.css. */
 .ns-menu-items__content {
-  min-inline-size: calc(var(--ns-space-16) * 3);
+  --ns-menu-pad: var(--ns-space-1);
+  --ns-menu-row: var(--ns-control-height-sm);
+  --ns-menu-inset: var(--ns-space-2);
+  --ns-menu-radius: var(--ns-radius-control);
+  --ns-menu-text: var(--ns-text-small);
+  /* The row under the pointer, with the focus or with its menu open. */
+  --ns-menu-lit: color-mix(in oklab, var(--ns-fg) 9%, transparent);
+  --ns-menu-lit-danger: var(--ns-menu-lit);
+  inline-size: max-content;
+  min-inline-size: 13rem;
   max-inline-size: calc(100vw - var(--ns-space-4));
-  padding: var(--ns-space-1);
-  border: var(--ns-border-width) solid var(--ns-border);
-  border-radius: var(--ns-radius-card);
-  background: var(--ns-card);
-  color: var(--ns-fg);
-  box-shadow: var(--ns-shadow-md);
+  max-block-size: calc(100dvh - 2 * var(--ns-floating-gap));
+  padding: var(--ns-menu-pad);
+  overflow: auto;
+  overscroll-behavior: contain;
+  line-height: normal;
 }
 .ns-menu-items__item {
   display: flex;
   align-items: center;
-  gap: var(--ns-control-gap);
+  gap: var(--ns-space-2);
   inline-size: 100%;
-  min-block-size: var(--ns-control-height-sm);
-  padding-inline: var(--ns-space-2);
+  min-block-size: var(--ns-menu-row);
+  padding-inline: var(--ns-menu-inset);
   border: 0;
-  border-radius: var(--ns-radius-control);
+  border-radius: var(--ns-menu-radius);
   background: transparent;
-  color: var(--ns-fg);
+  color: var(--ns-menu-ink, var(--ns-fg));
   font: inherit;
-  font-size: var(--ns-text-small);
+  font-size: var(--ns-menu-text);
   text-align: start;
   cursor: pointer;
 }
-.ns-menu-items__item:is(:focus-visible,:enabled:hover) {
-  background: var(--ns-hover);
+.ns-menu-items__item[data-intent='destructive'] {
+  --ns-menu-ink: var(--ns-destructive-text);
+}
+.ns-menu-items__item kbd {
+  margin-inline-start: auto;
+  padding-inline: var(--ns-space-1);
+  background: none;
+  color: var(--ns-menu-key, var(--ns-muted-fg));
+  font-family: var(--ns-font-mono);
+  font-size: var(--ns-text-caption);
+}
+.ns-menu-items__item:is(:focus-visible, :enabled:hover, [data-state='open']) {
+  --ns-menu-key: var(--ns-menu-lit-key);
+  background: var(--ns-menu-lit);
+  color: var(--ns-menu-lit-fg, var(--ns-menu-ink, var(--ns-fg)));
+
+  &[data-intent='destructive'] {
+    background: var(--ns-menu-lit-danger);
+    color: var(--ns-menu-lit-danger-fg, var(--ns-menu-lit-fg, var(--ns-menu-ink)));
+  }
 }
 .ns-menu-items__item:focus-visible {
   outline: var(--ns-focus-ring-width, 2px) solid var(--ns-ring);
@@ -35,38 +62,31 @@
   opacity: 0.38;
   cursor: not-allowed;
 }
-.ns-menu-items__item[data-intent='destructive'] {
-  color: var(--ns-destructive-text);
-}
 .ns-menu-items__mark {
   display: inline-grid;
   place-items: center;
   inline-size: var(--ns-space-4);
   flex: none;
 }
-.ns-menu-items__dot {
-  inline-size: 6px;
-  block-size: 6px;
-  border-radius: 50%;
-  background: currentColor;
+.ns-menu-items__item svg {
+  stroke-width: 1.4px;
+  inline-size: 14px;
+  block-size: 14px;
 }
-.ns-menu-items__item kbd {
-  margin-inline-start: auto;
-  padding-inline: var(--ns-space-1);
-  background: var(--ns-muted);
-  color: var(--ns-muted-fg);
-  font-family: var(--ns-font-mono);
-  font-size: var(--ns-text-caption);
+.ns-menu-items__dot {
+  border: 3px solid;
+  border-radius: 50%;
 }
 .ns-menu-items__label {
-  padding: var(--ns-space-2);
+  padding: var(--ns-space-2) var(--ns-menu-inset) var(--ns-space-1);
   color: var(--ns-muted-fg);
   font-size: var(--ns-text-caption);
-  letter-spacing: var(--ns-tracking-wide);
+  letter-spacing: 0;
   text-transform: var(--ns-label-case, uppercase);
 }
 .ns-menu-items__content > hr {
-  margin-block: var(--ns-space-1);
+  block-size: 0;
+  margin: var(--ns-space-1) 0;
   border: 0;
   border-block-start: var(--ns-border-width) solid var(--ns-border);
 }
@@ -79,4 +99,383 @@
 }
 [dir='rtl'] .ns-menu-items__next {
   transform: rotate(180deg);
+}
+
+/* High contrast keeps no ground, so the row takes the colors of a selection. */
+@media (forced-colors: active) {
+  :root .ns-menu-items__content .ns-menu-items__item {
+    border-color: Canvas;
+
+    &:is(:focus-visible, :enabled:hover, [data-state='open']) {
+      --ns-menu-key: currentColor;
+      forced-color-adjust: none;
+      background: Highlight;
+      color: HighlightText;
+    }
+  }
+}
+
+/* What each theme changes inside. */
+:root:where([data-theme='studio-utility'], [data-theme='studio'][data-flavor='utility'], [data-theme='studio']:not([data-flavor])) {
+  & .ns-menu-items__content {
+    --ns-menu-pad: var(--ns-space-1) 0;
+    --ns-menu-row: 32px;
+    --ns-menu-inset: 14px;
+    --ns-menu-radius: 0;
+    --ns-menu-text: var(--ns-text-body);
+    --ns-menu-lit: linear-gradient(var(--ns-studio-signal-marker) 0 0) 0 0 / 2px 100% no-repeat, var(--ns-selected);
+  }
+  & .ns-menu-items__label {
+    padding-block: 5px 7px;
+    font: 400 11px / 16px var(--ns-font-mono);
+    letter-spacing: 0.6px;
+  }
+  & .ns-menu-items__item kbd {
+    padding: 0 5px;
+    border: 1px solid var(--ns-border);
+    border-radius: 2px;
+    background: var(--ns-card);
+    color: var(--ns-muted-fg);
+    font: 400 11px / 18px var(--ns-font-mono);
+  }
+}
+
+:root:where([data-theme='studio'][data-flavor='cloud']) {
+  & .ns-menu-items__content {
+    --ns-menu-pad: 6px;
+    --ns-menu-row: 36px;
+    --ns-menu-inset: 10px;
+    --ns-menu-lit: var(--ns-selected);
+    --ns-menu-lit-fg: color-mix(in oklab, var(--ns-primary-text) 84%, var(--ns-fg));
+    border-radius: min(16px, var(--ns-radius-card));
+  }
+}
+
+/* The label is the head of the tables. */
+:root:where([data-theme='studio'][data-flavor='workshop']) {
+  & .ns-menu-items__content {
+    --ns-menu-pad: 6px;
+    --ns-menu-lit: var(--ns-selected);
+  }
+  & .ns-menu-items__label {
+    margin: 0 -6px 6px;
+    padding: 7px 14px;
+    border-block-end: 1.5px solid var(--ns-border);
+    background: var(--ns-studio-table-head);
+    color: var(--ns-fg);
+    font: 400 12px / 18px var(--ns-font-mono);
+
+    &:first-child {
+      margin-block-start: -6px;
+      border-radius: calc(var(--ns-radius-card) - 2px) calc(var(--ns-radius-card) - 2px) 0 0;
+    }
+  }
+  & .ns-menu-items__item {
+    border: 1.5px solid transparent;
+    font-weight: 600;
+
+    &:is(:focus-visible, :enabled:hover, [data-state='open']) {
+      border-color: var(--ns-border);
+    }
+  }
+  & .ns-menu-items__content > hr {
+    margin: 6px -6px;
+  }
+}
+
+:root:where([data-theme='studio'][data-flavor='ledger']) {
+  & .ns-menu-items__content {
+    --ns-menu-pad: 3px 0;
+    --ns-menu-row: 28px;
+    --ns-menu-inset: 12px;
+    --ns-menu-radius: 0;
+    --ns-menu-lit: var(--ns-selected);
+    min-inline-size: 11.5rem;
+  }
+  & .ns-menu-items__label {
+    margin-block-end: 3px;
+    padding-block: 5px;
+    border-block-end: 1px solid var(--ns-border);
+    background: var(--ns-studio-table-head);
+    font: 600 12px / 16px var(--ns-font-sans);
+
+    &:first-child {
+      margin-block-start: -3px;
+    }
+  }
+  & .ns-menu-items__content > hr {
+    margin-block: 3px;
+  }
+}
+
+/* Tiles without lines. */
+:root:where([data-theme='studio'][data-flavor='playful']) {
+  & .ns-menu-items__content {
+    --ns-menu-pad: 10px;
+    --ns-menu-row: 40px;
+    --ns-menu-inset: 12px;
+    --ns-menu-lit: var(--ns-selected);
+    --ns-menu-lit-fg: var(--ns-primary-text);
+    --ns-menu-lit-key: currentColor;
+    --ns-menu-lit-danger: var(--ns-destructive-subtle);
+    --ns-menu-lit-danger-fg: var(--ns-destructive-text);
+  }
+  & .ns-menu-items__label {
+    padding-block: 6px;
+    font-weight: 700;
+  }
+  & .ns-menu-items__item {
+    font-weight: 700;
+  }
+  & .ns-menu-items__content > hr {
+    border: 0;
+  }
+}
+
+/* A line under the word, and no ground. */
+:root:where([data-theme='studio'][data-flavor='atelier']) {
+  & .ns-menu-items__content {
+    --ns-menu-pad: 10px 0 12px;
+    --ns-menu-row: 40px;
+    --ns-menu-inset: 22px;
+    --ns-menu-text: 15px;
+    --ns-menu-lit: none;
+  }
+  & .ns-menu-items__label {
+    padding-block: 8px;
+  }
+  & .ns-menu-items__mark {
+    inline-size: 14px;
+  }
+  & .ns-menu-items__item:is(:focus-visible, :enabled:hover, [data-state='open']) > .ns-menu-items__mark + span {
+    text-decoration: underline 1px;
+    text-underline-offset: 6px;
+  }
+  & .ns-menu-items__content > hr {
+    margin: 8px var(--ns-menu-inset);
+    border-color: var(--ns-border-subtle);
+  }
+}
+
+:root:where([data-theme='studio'][data-flavor='signal']) {
+  & .ns-menu-items__content {
+    --ns-menu-row: 28px;
+    --ns-menu-radius: 0;
+    --ns-menu-lit: linear-gradient(var(--ns-studio-deco-tick) 0 0) 0 0 / 2px 100% no-repeat, var(--ns-selected);
+    --ns-menu-lit-fg: var(--ns-fg);
+  }
+  & .ns-menu-items__label {
+    font: 500 11px / 16px var(--ns-font-mono);
+    text-transform: uppercase;
+
+    &::before {
+      content: '[';
+    }
+    &::after {
+      content: ']';
+    }
+  }
+  & .ns-menu-items__item {
+    font-family: var(--ns-font-mono);
+  }
+}
+
+:root:where([data-theme='glass']) {
+  & .ns-menu-items__content {
+    --ns-menu-pad: 7px;
+    --ns-menu-row: 38px;
+    --ns-menu-inset: 12px;
+    --ns-menu-radius: min(15px, var(--ns-radius-control));
+    --ns-menu-text: 14px;
+  }
+}
+
+:root:where([data-theme='apple-classic'], [data-theme='macos-27']) {
+  & .ns-menu-items__content {
+    --ns-menu-pad: 5px;
+    --ns-menu-row: 28px;
+    --ns-menu-inset: 9px;
+    --ns-menu-radius: min(5px, var(--ns-radius-control));
+    border-radius: min(10px, var(--ns-radius-card));
+  }
+  & .ns-menu-items__label {
+    padding-block: 5px 3px;
+    font: 600 11px / 16px var(--ns-font-sans);
+  }
+  & .ns-menu-items__content > hr {
+    margin: 5px var(--ns-menu-inset);
+  }
+}
+
+:root:where([data-theme='macos-27']) {
+  & .ns-menu-items__content {
+    --ns-menu-row: 26px;
+    --ns-menu-inset: 11px;
+    --ns-menu-radius: min(8px, var(--ns-radius-control));
+    --ns-menu-text: 13px;
+    border-radius: min(13px, var(--ns-radius-card));
+  }
+  & .ns-menu-items__label {
+    padding-block: 6px 4px;
+  }
+}
+
+/* The row takes the color of the main button. */
+:root:where([data-theme='apple-classic'], [data-theme='macos-27'], [data-theme='terminal']) .ns-menu-items__content {
+  --ns-menu-lit: var(--ns-primary);
+  --ns-menu-lit-fg: var(--ns-primary-fg);
+  --ns-menu-lit-key: currentColor;
+}
+
+:root:where([data-theme='apple-classic'], [data-theme='macos-27']) .ns-menu-items__content {
+  --ns-menu-lit-danger: var(--ns-destructive);
+  --ns-menu-lit-danger-fg: var(--ns-destructive-fg);
+}
+
+:root:where([data-theme='fluent-2-web']) {
+  & .ns-menu-items__content {
+    --ns-menu-row: 32px;
+    --ns-menu-inset: 10px;
+    --ns-menu-text: 14px;
+  }
+  & .ns-menu-items__label {
+    padding-block: 8px 6px;
+    font: 600 12px / 16px var(--ns-font-sans);
+  }
+  & .ns-menu-items__content > hr {
+    border-color: var(--ns-border-subtle);
+  }
+}
+
+:root:where([data-theme='glass'], [data-theme='apple-classic'], [data-theme='macos-27'], [data-theme='fluent-2-web']) .ns-menu-items__item kbd {
+  font-family: var(--ns-font-sans);
+}
+
+:root:where([data-theme='terminal']) {
+  & .ns-menu-items__content {
+    --ns-menu-pad: 6px 0;
+    --ns-menu-row: 26px;
+    --ns-menu-inset: 14px;
+    --ns-menu-radius: 0;
+    --ns-menu-text: 14px;
+  }
+  & .ns-menu-items__item {
+    line-height: 24px;
+  }
+  & .ns-menu-items__item kbd {
+    font-size: 14px;
+  }
+  & .ns-menu-items__label {
+    color: var(--ns-primary-text);
+    font: var(--ns-floating-title);
+    text-transform: lowercase;
+  }
+  & .ns-menu-items__content > hr {
+    margin-block: 6px;
+    border-color: var(--ns-border-strong);
+  }
+}
+
+/* A list that scrolls cuts off what is outside of it. So its first label has a place of its own. */
+@supports (anchor-scope: --ns-menu) {
+  :root:where([data-theme='terminal']) .ns-menu-items__content:has(> .ns-menu-items__label:first-child) {
+    --ns-menu-pad: 14px 0 6px;
+    anchor-name: --ns-menu;
+    anchor-scope: --ns-menu;
+
+    & > .ns-menu-items__label:first-child {
+      position: fixed;
+      position-anchor: --ns-menu;
+      inset: calc(anchor(top) - 10px) auto auto calc(anchor(left) + 13px);
+      max-inline-size: calc(anchor-size(width) - 26px);
+      margin: 0;
+      padding: 0 6px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+  }
+}
+
+:root:where([data-theme='pixel']) {
+  & .ns-menu-items__content {
+    --ns-menu-pad: 6px 6px 12px;
+    --ns-menu-row: 32px;
+    --ns-menu-inset: 10px;
+    --ns-menu-text: 14px;
+    /* Five steps of the main color, light to dark, as a stripe. */
+    --ns-menu-lit: linear-gradient(color-mix(in oklab, var(--ns-primary) 49%, white) 20%, color-mix(in oklab, var(--ns-primary) 74%, white) 0 40%, color-mix(in oklab, var(--ns-primary) 94%, white) 0 60%, color-mix(in oklab, var(--ns-primary) 95%, black) 0 80%, color-mix(in oklab, var(--ns-primary) 86%, black) 0) 0 0 / 4px 100% no-repeat, var(--ns-selected);
+  }
+  & .ns-menu-items__label {
+    padding-block: 6px;
+    font: 700 12px / 16px var(--ns-font-mono);
+  }
+  & .ns-menu-items__content > hr {
+    border-width: 2px;
+  }
+}
+
+/* A line beside the row, and no ground. */
+:root:where([data-theme='filigrane']) {
+  & .ns-menu-items__content {
+    --ns-menu-pad: 6px 0;
+    --ns-menu-row: 38px;
+    --ns-menu-inset: 18px;
+    --ns-menu-text: 15px;
+    --ns-menu-lit: linear-gradient(var(--ns-fg) 0 0) 0 0 / 3px 100% no-repeat;
+  }
+  & .ns-menu-items__label {
+    padding-block: 8px;
+  }
+}
+
+:root:where([data-theme='ledger'], [data-theme='signal'], [data-theme='ns-one']) {
+  & .ns-menu-items__content {
+    --ns-menu-row: 28px;
+    --ns-menu-radius: min(4px, var(--ns-radius-control));
+  }
+  & .ns-menu-items__label {
+    padding-block: 6px 4px;
+    text-transform: none;
+  }
+}
+
+:root:where([data-theme='signal']) {
+  & .ns-menu-items__content {
+    --ns-menu-row: 30px;
+  }
+  & .ns-menu-items__label {
+    font-family: var(--ns-font-mono);
+  }
+}
+
+:root:where([data-theme='ns-one']) {
+  & .ns-menu-items__content {
+    --ns-menu-row: 34px;
+    --ns-menu-inset: 10px;
+  }
+  & .ns-menu-items__label {
+    padding-block: 7px 5px;
+  }
+  /* Its red is too dark for the ground of a marked row. */
+  &[data-scheme='dark'] .ns-menu-items__item[data-intent='destructive']:is(:focus-visible, :enabled:hover) {
+    --ns-menu-ink: color-mix(in oklab, var(--ns-destructive-text) 83%, var(--ns-fg));
+  }
+}
+
+:root:where([data-theme='studio'][data-flavor='atelier'], [data-theme='studio'][data-flavor='signal'], [data-theme='pixel'], [data-theme='filigrane']) .ns-menu-items__label {
+  color: var(--ns-primary-text);
+}
+
+:root:where([data-theme='studio'][data-flavor='atelier'], [data-theme='filigrane']) .ns-menu-items__label {
+  font-size: 13px;
+}
+
+:root:where([data-theme='studio'][data-flavor='cloud'], [data-theme='glass'], [data-theme='macos-27'], [data-theme='pixel'], [data-theme='filigrane']) .ns-menu-items__content > hr {
+  margin: 6px var(--ns-menu-inset);
+}
+
+/* The line goes from edge to edge. */
+:root:where([data-theme='studio'][data-flavor='signal'], [data-theme='fluent-2-web'], [data-theme='ledger'], [data-theme='signal'], [data-theme='ns-one']) .ns-menu-items__content > hr {
+  margin: 4px -4px;
 }

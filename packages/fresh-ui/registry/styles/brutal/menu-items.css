@@ -1,25 +1,34 @@
+/* What the rows of a menu look like. */
 .ns-menu-items__content {
-  background: var(--ns-surface-raised);
-  border: 2px solid var(--ns-ink);
-  box-shadow: var(--ns-shadow-xs);
+  --ns-menu-pad: 6px;
+  --ns-menu-row: 36px;
+  --ns-menu-radius: var(--ns-nav-radius);
+  --ns-menu-lit: var(--ns-block-yellow);
+  --ns-menu-lit-fg: var(--ns-block-fg);
+  --ns-menu-lit-key: currentColor;
+  --ns-menu-lit-danger: var(--ns-block-pink);
+
   & > hr {
-    border-block-start: 1.5px dashed var(--ns-ink);
+    margin: 6px -6px;
+    border-block-start: 2px solid var(--ns-ink);
   }
-  & .ns-menu-items__item {
-    padding-inline: var(--ns-space-3);
-    border-radius: var(--ns-nav-radius);
-    border: 2px solid transparent;
-    &:is(:focus-visible, :enabled:hover) {
-      background: var(--ns-block-yellow);
-      color: var(--ns-block-fg);
-      border-color: var(--ns-ink);
-      &[data-intent='destructive'] {
-        background: var(--ns-block-pink);
-      }
-    }
-    &:disabled {
-      color: var(--ns-muted-fg);
-      opacity: 1;
-    }
+}
+
+.ns-menu-items__label {
+  padding: 6px 10px 4px;
+  color: var(--ns-fg);
+  font: 700 11px / 16px var(--ns-font-eyebrow);
+  letter-spacing: 0.6px;
+
+  :root:where([data-theme='brutal']) & {
+    font-family: var(--ns-font-mono);
+  }
+}
+
+.ns-menu-items__item {
+  border: 2px solid transparent;
+
+  &:is(:focus-visible, :enabled:hover, [data-state='open']) {
+    border-color: var(--ns-ink);
   }
 }

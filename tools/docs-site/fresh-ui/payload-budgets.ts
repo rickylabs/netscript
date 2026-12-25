@@ -63,9 +63,15 @@ export const PAYLOAD_BUDGETS = {
   // + #3280 previews of links (link-preview), and the ground, line and shadow of a floating card
   //   in the themes without a style of their own (floating): measured 427,915 -> 442,105 raw and
   //   62,242 -> 65,055 gzip.
-  componentCss: { raw: 443_000, gzip: 65_100 },
+  // + #3324 hover card, menu and popover in the look of each theme: one surface for all of them
+  //   (floating), and the rows, titles and pictures inside in the 17 themes without a style of
+  //   their own (menu-items, hover-card), the distance of a menu to its bar (menubar), and a red
+  //   that is readable on the marked row of NS One: measured 442,105 -> 461,927 raw and
+  //   65,055 -> 68,848 gzip.
+  componentCss: { raw: 462_000, gzip: 68_900 },
   // #2412. The 120 optional forms load on demand. An app copies only the selected sheets.
-  formsCss: { raw: 114_000, gzip: 10_000 },
+  // + #3324 the marked row of a menu keeps readable colors in every form: 114,257 raw.
+  formsCss: { raw: 115_000, gzip: 10_000 },
   // The 11 registry:block items (9 own a stylesheet): 24,445 raw / 3,919 gzip when the budget was set.
   // + #2584 StatsGrid KPI tokens and DataTable/DataGrid audit (stats-grid, data-table): measured
   //   24,445 -> 35,757 raw (+11,312), 3,919 -> 5,949 gzip (+2,030); raised to the next 1,000 raw
@@ -140,7 +146,9 @@ export const PAYLOAD_BUDGETS = {
   // Loads when the page is quiet, so that the first change does not wait: the theme function, the
   // codec, Shuffle, the forms and `previewJavaScript`. The files of a theme or two come on top.
   // Nothing of it loads ahead for a visitor who saves data: 426,891 raw / 143,255 gzip.
-  builderAhead: { raw: 427_000, gzip: 143_300 },
+  // + #3324 the menu forms in `forms.css`: 427,128 raw / 143,281 gzip. Only the raw
+  //   ceiling went up.
+  builderAhead: { raw: 428_000, gzip: 143_300 },
   // HTML of the first screen: 22,386 raw / 3,417 gzip when the budget was set.
   // + The overview of the shared shop has a full navigation, order figures and a table; its 43 icons
   //   are 25,816 of 62,547 raw bytes: 5,507 gzip. Only the raw ceiling went up, from 40,000.
@@ -155,7 +163,8 @@ export const PAYLOAD_BUDGETS = {
   // The window in the app with real components for its choices: 106,379 raw / 40,086 gzip.
   // + The window goes along when the app gets narrow, wide or low: 106,689 raw / 40,241 gzip.
   // + It chooses its side again when the app has another width: 106,729 raw / 40,262 gzip.
-  builderEditor: { raw: 107_000, gzip: 40_300 },
+  // + #3325 a menu opens at its button, not in the corner of the page: 106,877 raw / 40,329 gzip.
+  builderEditor: { raw: 107_000, gzip: 40_400 },
   // The list of settings with its pictures and the search. The stylesheets count as the site build
   // minifies them: 46,363 raw / 15,158 gzip.
   builderList: { raw: 47_000, gzip: 15_200 },

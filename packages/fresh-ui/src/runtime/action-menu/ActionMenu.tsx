@@ -138,9 +138,11 @@ export function ActionMenuContent(
         onKeyDown: composeEventHandlers(onKeyDown, (event) =>
           navigateActionMenu(event as KeyboardEvent, event.currentTarget as HTMLElement)),
         onToggle: composeEventHandlers(props.onToggle, (event) => {
+          // The event comes late. Someone who already moved to another row stays there.
           if (
             event.currentTarget instanceof HTMLElement &&
-            event.currentTarget.matches(':popover-open')
+            event.currentTarget.matches(':popover-open') &&
+            !event.currentTarget.contains(document.activeElement)
           ) {
             const items = enabledItems(event.currentTarget);
             (initialFocus === 'last' ? items.at(-1) : items[0])?.focus();

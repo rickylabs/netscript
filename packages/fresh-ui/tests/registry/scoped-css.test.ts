@@ -102,12 +102,16 @@ Deno.test('every shipped style resolves with its own registry overlays', () => {
 });
 
 Deno.test('each floating part brings its own surface and leaves out the others', () => {
-  const parts = ['popover', 'link-preview'];
+  const parts = ['popover', 'link-preview', 'hover-card', 'menubar', 'context-menu'];
   for (const theme of ['studio-utility', 'studio-cloud', 'glass', 'terminal', 'bloom', 'tactile']) {
     for (const part of parts) {
       const css = buildRegistryCss({ theme, components: [part] });
+      // A menu can open another one, and that is a popover.
+      const own = part === 'menubar' || part === 'context-menu' ? [part, 'popover'] : [part];
+      assertEquals(css.includes('.ns-menu-items'), own.length > 1, `${theme} ${part} rows`);
       for (const other of parts) {
-        assertEquals(css.includes(`[data-scope='${other}']`), other === part, `${theme} ${part}`);
+        const name = `${theme} ${part} ${other}`;
+        assertEquals(css.includes(`[data-scope='${other}']`), own.includes(other), name);
       }
     }
   }

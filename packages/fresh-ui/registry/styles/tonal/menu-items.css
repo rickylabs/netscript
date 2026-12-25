@@ -1,0 +1,60 @@
+/* Each row is a tile, and the row with the focus is a pill. */
+.ns-menu-items__content {
+  --ns-menu-pad: 0;
+  --ns-menu-row: 44px;
+  --ns-menu-inset: 14px;
+  --ns-menu-text: 14px;
+  --ns-menu-lit: var(--ns-primary-container);
+  --ns-menu-lit-fg: var(--ns-primary-on-container);
+  border-radius: min(20px, var(--ns-radius-card));
+  background: var(--ns-bg);
+
+  /* A group is round where it starts and where it ends. A submenu hands this on to its row. */
+  & > * {
+    --ns-menu-top: min(6px, var(--ns-radius-control));
+    --ns-menu-end: min(6px, var(--ns-radius-control));
+    --ns-menu-gap: 2px;
+  }
+  & > :is(:first-child, hr + *) {
+    --ns-menu-top: min(20px, var(--ns-radius-card));
+  }
+  & > :is(:last-child, :has(+ hr)) {
+    --ns-menu-end: min(20px, var(--ns-radius-card));
+  }
+  & > :last-child {
+    --ns-menu-gap: 0;
+  }
+  & > hr {
+    block-size: 4px;
+    margin: 0;
+    border: 0;
+  }
+}
+
+.ns-menu-items__content :is(.ns-menu-items__label, .ns-menu-items__item) {
+  margin-block-end: var(--ns-menu-gap);
+  border-radius: var(--ns-menu-top) var(--ns-menu-top) var(--ns-menu-end) var(--ns-menu-end);
+}
+
+.ns-menu-items__label {
+  padding: 11px 16px 9px;
+  background: var(--ns-container-high);
+  font-size: 12px;
+}
+
+.ns-menu-items__item {
+  background: var(--ns-container-high);
+  font-weight: 500;
+
+  &:is(:focus-visible, :enabled:hover, [data-state='open']) {
+    border-radius: min(22px, var(--ns-radius-control));
+  }
+  /* The tile stays, and its text goes back. */
+  &:disabled {
+    opacity: 1;
+
+    & > * {
+      opacity: 0.38;
+    }
+  }
+}

@@ -1,4 +1,9 @@
 /* NetScript: the parts of a menu item. The layer and the item are in the styles of the floating layers. */
+.ns-menu-items__content {
+  --ns-menu-lit: var(--ns-hover);
+  min-inline-size: calc(var(--ns-space-16) * 3);
+}
+
 .ns-menu-items__mark {
   inline-size: var(--ns-size-icon-md);
 }
@@ -14,6 +19,7 @@
 
 .ns-menu-items__label {
   padding: var(--ns-space-2) var(--ns-space-3);
+  letter-spacing: var(--ns-tracking-wide);
   line-height: var(--ns-leading-caption);
 }
 

@@ -16,6 +16,7 @@ const SHARED: Readonly<Record<string, readonly string[]>> = {
     'hover-card',
     'context-menu',
     'link-preview',
+    'menu-items',
   ],
   card: ['card', 'responsive-table', 'data-table'],
   alert: ['alert'],

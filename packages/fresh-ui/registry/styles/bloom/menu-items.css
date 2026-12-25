@@ -1,0 +1,21 @@
+/* What the rows of a menu look like. */
+.ns-menu-items__content {
+  --ns-menu-pad: 8px;
+  --ns-menu-row: 40px;
+  --ns-menu-inset: 12px;
+  --ns-menu-text: 15px;
+  --ns-menu-lit: var(--ns-bloom-lavender, var(--ns-selected));
+  --ns-menu-lit-fg: var(--ns-bloom-fg, var(--ns-fg));
+  background: var(--ns-bloom-surface, var(--ns-card));
+
+  & > hr {
+    margin: 6px var(--ns-menu-inset);
+    border-color: var(--ns-bloom-line, var(--ns-border));
+  }
+}
+
+.ns-menu-items__label {
+  padding-block: 8px 6px;
+  color: var(--ns-bloom-muted, var(--ns-muted-fg));
+  font-size: 13px;
+}

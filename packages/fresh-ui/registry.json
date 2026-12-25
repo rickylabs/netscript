@@ -4185,11 +4185,19 @@
           "type": "registry:style"
         },
         {
+          "path": "packages/fresh-ui/registry/styles/cupertino/hover-card.css",
+          "type": "registry:style"
+        },
+        {
           "path": "packages/fresh-ui/registry/styles/cupertino/layout-objects.css",
           "type": "registry:style"
         },
         {
           "path": "packages/fresh-ui/registry/styles/cupertino/link-preview.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/cupertino/menu-items.css",
           "type": "registry:style"
         },
         {
@@ -4222,8 +4230,10 @@
           "card": "packages/fresh-ui/registry/styles/grouped/card.css",
           "floating-styles": "packages/fresh-ui/registry/styles/cupertino/floating-styles.css",
           "form-field": "packages/fresh-ui/registry/styles/cupertino/form-field.css",
+          "hover-card": "packages/fresh-ui/registry/styles/cupertino/hover-card.css",
           "layout-objects": "packages/fresh-ui/registry/styles/cupertino/layout-objects.css",
           "link-preview": "packages/fresh-ui/registry/styles/cupertino/link-preview.css",
+          "menu-items": "packages/fresh-ui/registry/styles/cupertino/menu-items.css",
           "responsive-table": "packages/fresh-ui/registry/styles/cupertino/responsive-table.css",
           "search": "packages/fresh-ui/registry/styles/cupertino/search.css",
           "stats-grid": "packages/fresh-ui/registry/styles/cupertino/stats-grid.css",
@@ -4267,11 +4277,19 @@
           "type": "registry:style"
         },
         {
+          "path": "packages/fresh-ui/registry/styles/tonal/hover-card.css",
+          "type": "registry:style"
+        },
+        {
           "path": "packages/fresh-ui/registry/styles/tonal/layout-objects.css",
           "type": "registry:style"
         },
         {
           "path": "packages/fresh-ui/registry/styles/tonal/link-preview.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/tonal/menu-items.css",
           "type": "registry:style"
         },
         {
@@ -4309,8 +4327,10 @@
           "card": "packages/fresh-ui/registry/styles/grouped/card.css",
           "floating-styles": "packages/fresh-ui/registry/styles/tonal/floating-styles.css",
           "form-field": "packages/fresh-ui/registry/styles/tonal/form-field.css",
+          "hover-card": "packages/fresh-ui/registry/styles/tonal/hover-card.css",
           "layout-objects": "packages/fresh-ui/registry/styles/tonal/layout-objects.css",
           "link-preview": "packages/fresh-ui/registry/styles/tonal/link-preview.css",
+          "menu-items": "packages/fresh-ui/registry/styles/tonal/menu-items.css",
           "progress": "packages/fresh-ui/registry/styles/tonal/progress.css",
           "responsive-table": "packages/fresh-ui/registry/styles/tonal/responsive-table.css",
           "search": "packages/fresh-ui/registry/styles/tonal/search.css",
@@ -4367,6 +4387,10 @@
           "type": "registry:style"
         },
         {
+          "path": "packages/fresh-ui/registry/styles/fluent/hover-card.css",
+          "type": "registry:style"
+        },
+        {
           "path": "packages/fresh-ui/registry/styles/fluent/item.css",
           "type": "registry:style"
         },
@@ -4376,6 +4400,10 @@
         },
         {
           "path": "packages/fresh-ui/registry/styles/fluent/link-preview.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/fluent/menu-items.css",
           "type": "registry:style"
         },
         {
@@ -4416,9 +4444,11 @@
           "floating-styles": "packages/fresh-ui/registry/styles/fluent/floating-styles.css",
           "form-control-styles": "packages/fresh-ui/registry/styles/fluent/form-control-styles.css",
           "form-field": "packages/fresh-ui/registry/styles/fluent/form-field.css",
+          "hover-card": "packages/fresh-ui/registry/styles/fluent/hover-card.css",
           "item": "packages/fresh-ui/registry/styles/fluent/item.css",
           "layout-objects": "packages/fresh-ui/registry/styles/fluent/layout-objects.css",
           "link-preview": "packages/fresh-ui/registry/styles/fluent/link-preview.css",
+          "menu-items": "packages/fresh-ui/registry/styles/fluent/menu-items.css",
           "page-header": "packages/fresh-ui/registry/styles/fluent/page-header.css",
           "responsive-table": "packages/fresh-ui/registry/styles/fluent/responsive-table.css",
           "search": "packages/fresh-ui/registry/styles/fluent/search.css",
@@ -4479,11 +4509,19 @@
           "type": "registry:style"
         },
         {
+          "path": "packages/fresh-ui/registry/styles/liquid/hover-card.css",
+          "type": "registry:style"
+        },
+        {
           "path": "packages/fresh-ui/registry/styles/liquid/layout-objects.css",
           "type": "registry:style"
         },
         {
           "path": "packages/fresh-ui/registry/styles/liquid/link-preview.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/liquid/menu-items.css",
           "type": "registry:style"
         },
         {
@@ -4525,8 +4563,10 @@
           "floating-styles": "packages/fresh-ui/registry/styles/liquid/floating-styles.css",
           "form-control-styles": "packages/fresh-ui/registry/styles/liquid/form-control-styles.css",
           "form-field": "packages/fresh-ui/registry/styles/liquid/form-field.css",
+          "hover-card": "packages/fresh-ui/registry/styles/liquid/hover-card.css",
           "layout-objects": "packages/fresh-ui/registry/styles/liquid/layout-objects.css",
           "link-preview": "packages/fresh-ui/registry/styles/liquid/link-preview.css",
+          "menu-items": "packages/fresh-ui/registry/styles/liquid/menu-items.css",
           "page-header": "packages/fresh-ui/registry/styles/liquid/page-header.css",
           "responsive-table": "packages/fresh-ui/registry/styles/liquid/responsive-table.css",
           "search": "packages/fresh-ui/registry/styles/liquid/search.css",
@@ -4583,11 +4623,19 @@
           "type": "registry:style"
         },
         {
+          "path": "packages/fresh-ui/registry/styles/bloom/hover-card.css",
+          "type": "registry:style"
+        },
+        {
           "path": "packages/fresh-ui/registry/styles/bloom/layout-objects.css",
           "type": "registry:style"
         },
         {
           "path": "packages/fresh-ui/registry/styles/bloom/link-preview.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/bloom/menu-items.css",
           "type": "registry:style"
         },
         {
@@ -4624,8 +4672,10 @@
           "floating-styles": "packages/fresh-ui/registry/styles/bloom/floating-styles.css",
           "form-control-styles": "packages/fresh-ui/registry/styles/bloom/form-control-styles.css",
           "form-field": "packages/fresh-ui/registry/styles/bloom/form-field.css",
+          "hover-card": "packages/fresh-ui/registry/styles/bloom/hover-card.css",
           "layout-objects": "packages/fresh-ui/registry/styles/bloom/layout-objects.css",
           "link-preview": "packages/fresh-ui/registry/styles/bloom/link-preview.css",
+          "menu-items": "packages/fresh-ui/registry/styles/bloom/menu-items.css",
           "page-header": "packages/fresh-ui/registry/styles/bloom/page-header.css",
           "responsive-table": "packages/fresh-ui/registry/styles/bloom/responsive-table.css",
           "stats-grid": "packages/fresh-ui/registry/styles/bloom/stats-grid.css",
@@ -4690,6 +4740,10 @@
         },
         {
           "path": "packages/fresh-ui/registry/styles/brutal/form-field.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/brutal/hover-card.css",
           "type": "registry:style"
         },
         {
@@ -4769,6 +4823,7 @@
           "floating-styles": "packages/fresh-ui/registry/styles/brutal/floating-styles.css",
           "form-control-styles": "packages/fresh-ui/registry/styles/brutal/form-control-styles.css",
           "form-field": "packages/fresh-ui/registry/styles/brutal/form-field.css",
+          "hover-card": "packages/fresh-ui/registry/styles/brutal/hover-card.css",
           "inline-notice": "packages/fresh-ui/registry/styles/brutal/inline-notice.css",
           "item": "packages/fresh-ui/registry/styles/brutal/item.css",
           "layout-objects": "packages/fresh-ui/registry/styles/brutal/layout-objects.css",
@@ -4843,6 +4898,10 @@
         },
         {
           "path": "packages/fresh-ui/registry/styles/tactile/form-field.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/tactile/hover-card.css",
           "type": "registry:style"
         },
         {
@@ -4926,6 +4985,7 @@
           "floating-styles": "packages/fresh-ui/registry/styles/tactile/floating-styles.css",
           "form-control-styles": "packages/fresh-ui/registry/styles/tactile/form-control-styles.css",
           "form-field": "packages/fresh-ui/registry/styles/tactile/form-field.css",
+          "hover-card": "packages/fresh-ui/registry/styles/tactile/hover-card.css",
           "inline-notice": "packages/fresh-ui/registry/styles/tactile/inline-notice.css",
           "item": "packages/fresh-ui/registry/styles/tactile/item.css",
           "layout-objects": "packages/fresh-ui/registry/styles/tactile/layout-objects.css",

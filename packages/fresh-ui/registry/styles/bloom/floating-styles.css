@@ -1,7 +1,20 @@
-/* The surface of a floating card. */
-[data-scope='link-preview'][data-part='content'] {
+/* The surface of everything that floats. */
+:where([data-scope='popover'], [data-scope='menubar'], [data-scope='hover-card'], [data-scope='link-preview'], [data-scope='context-menu']):where([data-part='content']) {
+  --ns-floating-title: 400 24px / 28px var(--ns-font-heading);
+  --ns-floating-tracking: -0.02em;
+  --ns-floating-ring: 5px;
   border: 0;
-  border-radius: 28px;
+  border-radius: min(28px, var(--ns-radius-card));
   background: var(--ns-bloom-lavender, var(--ns-selected));
-  box-shadow: 0 0 0 5px var(--ns-bg);
+  box-shadow: 0 0 0 var(--ns-floating-ring) var(--ns-bg);
+}
+
+/* What a popover looks like inside. */
+[data-scope='popover'][data-part='content']:not([role='menu']) {
+  padding: 18px 20px 20px;
+}
+
+[data-scope='popover'][data-part='description'] {
+  margin-block-start: 6px;
+  color: var(--ns-bloom-fg, var(--ns-fg));
 }
