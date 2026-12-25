@@ -100,6 +100,8 @@ const draw = (look: Partial<AppLook>, still = false): Promise<void> =>
 
 /** Light or dark in one moment with the page. It does not wait for a look that still loads. */
 export async function showScheme(scheme: Scheme): Promise<void> {
+  // The page says it once before it has the frame. The app opens in light or dark of the page.
+  if (!frame) return;
   if (latest) latest.scheme = scheme;
   if (isReady) await draw({ scheme }, true);
   else schemeAtStart = scheme;

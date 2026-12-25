@@ -16,6 +16,7 @@ import {
   openCode,
   openFullSize,
   root as appRoot,
+  savesData,
 } from './builder-controls.ts';
 import { FRONT_FONTS } from '../../docs-site/fresh-ui/create/facts.ts';
 
@@ -308,6 +309,8 @@ test('the first screen is finished HTML, and its first use keeps its elements', 
   const frame = app(page);
   const root = appRoot(page);
   const screen = frame.locator('#preview');
+  // What loads ahead of its use says nothing about what a change needs.
+  await savesData(page);
   await openBuilder(page);
   await expect(root).toHaveAttribute('data-preview-ready', 'overview');
   // The four trends ship in the first screen and need no controls on hydration.

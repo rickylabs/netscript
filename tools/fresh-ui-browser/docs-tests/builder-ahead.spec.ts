@@ -288,6 +288,25 @@ test('light or dark of the page counts for an app that still opens', async ({ pa
   await expect(root(page)).toHaveAttribute('data-scheme', next);
 });
 
+test('the system changes to light or dark while the theme of a link loads', async ({ page }) => {
+  const goOn = site.hold(/\/js\/create\.js$/);
+  site.hold(/\/presets\/bloom\.css$/);
+  await page.goto('create/?preset=ns2_bloom', { waitUntil: 'commit' });
+  await expect(root(page)).toHaveAttribute('data-preview-ready', 'overview');
+  goOn();
+  await expect.poll(() => site.asked.some((path) => path.endsWith('/bloom.css'))).toBe(true);
+  // Now the look waits for its stylesheet, and the page waits for the look.
+  await page.waitForTimeout(400);
+  const html = page.locator('html');
+  await expect(html).not.toHaveAttribute('data-builder-ready');
+  const next = await html.getAttribute('data-scheme') === 'dark' ? 'light' : 'dark';
+  await page.emulateMedia({ colorScheme: next });
+  await expect(html).toHaveAttribute('data-scheme', next);
+  site.goOn();
+  await expect(root(page)).toHaveAttribute('data-preset', 'bloom');
+  await expect(root(page)).toHaveAttribute('data-scheme', next);
+});
+
 for (const first of ['page', 'app'] as const) {
   test(`a link whose theme hangs opens the page and says so, with the ${first} there first`, async ({ page }) => {
     const goOn = site.hold(first === 'app' ? /\/js\/create\.js$/ : /\/js\/preview\.js$/);
@@ -301,10 +320,11 @@ for (const first of ['page', 'app'] as const) {
     await expect(two[0]).toHaveAttribute(two[1], two[2]);
     await expect(title(page)).toHaveText('Bloom');
     await expect(title(page)).toHaveAttribute('aria-busy', 'true');
-    // Another theme does not wait for this one.
+    // Another theme does not wait for this one. A Shuffle can choose Utility, which the app has now.
     await button(page, changes(page).at(-1)!).click();
-    await expect(root(page)).not.toHaveAttribute('data-preset', 'studio-utility');
+    await expect(title(page)).not.toHaveText('Bloom');
     await expect(title(page)).toHaveAttribute('aria-busy', 'false');
+    expect(await themeOfApp(page)).not.toBe('bloom');
     await button(page, 'Undo').click();
     await expect(title(page)).toHaveText('Bloom');
     await expect(title(page)).toHaveAttribute('aria-busy', 'true');

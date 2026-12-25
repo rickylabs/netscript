@@ -117,7 +117,7 @@ export const PAYLOAD_BUDGETS = {
   //   height of the app: 82,580 raw / 37,300 gzip.
   // + The parts of the first builder are gone: 82,363 raw / 37,215 gzip.
   // + The next look is there before the press, and the front and the app show it together:
-  //   85,600 raw / 38,531 gzip.
+  //   85,572 raw / 38,521 gzip.
   builderJavaScript: { raw: 86_000, gzip: 38_600 },
   // What only this page has: its stylesheet with the colors and controls of the landing page, the
   // letters of the font names in the front, the marks on the app, and the names of the tokens that
