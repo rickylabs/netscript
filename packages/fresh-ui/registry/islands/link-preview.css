@@ -1,0 +1,414 @@
+/* The preview of a link. It is a floating card of the theme, and card.ts gives its place. */
+.ns-link-preview {
+  /* The next line starts at the bottom of the line with the link. The card starts this far below. */
+  --ns-link-preview-gap: 1px;
+  --ns-link-preview-pad: min(var(--ns-card-padding), 1.25rem);
+  --ns-link-preview-width: 21rem;
+  /* How much of its colour the code keeps. The rest is the colour of the text. */
+  --ns-link-preview-hue: 100%;
+  position: absolute;
+  inset: 0 auto auto 0;
+  position-area: none;
+  box-sizing: border-box;
+  inline-size: var(--ns-link-preview-width);
+  max-inline-size: calc(100% - 1rem);
+  margin: var(--ns-link-preview-gap) 0;
+  padding: 0;
+  overflow: visible;
+  border: var(--ns-border-width) solid var(--ns-border);
+  border-radius: var(--ns-radius-card);
+  /* Some themes have a surface that lets light through, and the text behind it would too. */
+  background: linear-gradient(var(--ns-surface-raised), var(--ns-surface-raised)), var(--ns-bg);
+  color: var(--ns-fg);
+  box-shadow: var(--ns-shadow-md);
+}
+
+/* A long line of code makes the card wider. */
+.ns-link-preview:has(.ns-link-preview__code) {
+  inline-size: max-content;
+  min-inline-size: min(var(--ns-link-preview-width), 100% - 1rem);
+  max-inline-size: min(32rem, 100% - 1rem);
+}
+
+/* The whole card is the link. */
+.ns-link-preview__box {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--ns-space-1);
+  padding: var(--ns-link-preview-pad);
+  border-radius: inherit;
+  color: inherit;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.ns-link-preview__box:focus-visible {
+  outline: 2px solid var(--ns-ring);
+  outline-offset: 2px;
+}
+
+/* The place stands on its own, so a theme can put it into the head, the foot or the frame. */
+.ns-link-preview__place {
+  margin: 0;
+  color: var(--ns-muted-fg);
+  font: 400 var(--ns-text-caption) / 1.4 var(--ns-font-sans);
+}
+
+.ns-link-preview__in {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--ns-space-1);
+}
+
+.ns-link-preview__in > * {
+  margin: 0;
+}
+
+.ns-link-preview__title {
+  font: var(--ns-weight-heading) var(--ns-text-heading) / var(--ns-leading-heading)
+    var(--ns-font-heading);
+  letter-spacing: var(--ns-tracking-heading);
+  text-wrap: balance;
+}
+
+.ns-link-preview__text {
+  color: var(--ns-muted-fg);
+  font: 400 var(--ns-text-body) / var(--ns-leading-body) var(--ns-font-sans);
+  text-wrap: pretty;
+}
+
+.ns-link-preview code {
+  padding: 0;
+  background: none;
+  color: inherit;
+  font-family: var(--ns-font-mono);
+  font-size: inherit;
+}
+
+/* A name stays on one line, as long as the line has room for it. */
+.ns-link-preview__name {
+  display: inline-block;
+  max-inline-size: 100%;
+}
+
+.ns-link-preview .ns-link-preview__code {
+  margin-block-start: var(--ns-space-1);
+  font: 400 12.5px / 20px var(--ns-font-mono);
+  font-variant-ligatures: none;
+  tab-size: 2;
+  white-space: pre;
+  direction: ltr;
+}
+
+/* A line that is longer than its place fades out in the space beside it. */
+.ns-link-preview__code code {
+  display: block;
+  margin-inline-end: -12px;
+  padding-inline-end: 12px;
+  overflow: hidden;
+  mask-image: linear-gradient(90deg, #000 calc(100% - 12px), transparent);
+}
+
+/* The kinds of code. A class of the app can give a piece another colour. */
+:where(.ns-link-preview__code i) {
+  color: color-mix(
+    in oklab,
+    var(--ns-link-preview-ink, currentColor) var(--ns-link-preview-hue),
+    var(--ns-fg)
+  );
+  font-style: normal;
+}
+
+.ns-link-preview__comment {
+  --ns-link-preview-ink: var(--ns-code-syntax-comment);
+}
+
+.ns-link-preview__function {
+  --ns-link-preview-ink: var(--ns-code-syntax-function);
+}
+
+.ns-link-preview__keyword {
+  --ns-link-preview-ink: var(--ns-code-syntax-keyword);
+}
+
+.ns-link-preview__number {
+  --ns-link-preview-ink: color-mix(in oklab, var(--ns-code-syntax-number) 88%, var(--ns-fg));
+}
+
+.ns-link-preview__punctuation {
+  --ns-link-preview-ink: var(--ns-code-syntax-punctuation);
+}
+
+.ns-link-preview__string {
+  --ns-link-preview-ink: var(--ns-code-syntax-string);
+}
+
+.ns-link-preview__type {
+  --ns-link-preview-ink: color-mix(in oklab, var(--ns-code-syntax-type) 88%, var(--ns-fg));
+}
+
+/* It comes in with the motion of the theme. */
+@media (prefers-reduced-motion: no-preference) {
+  .ns-link-preview {
+    animation: ns-link-preview-in var(--ns-motion-duration-normal) var(--ns-motion-easing-normal);
+  }
+}
+
+@keyframes ns-link-preview-in {
+  from {
+    opacity: 0;
+    translate: 0 4px;
+  }
+}
+
+/* A narrow window gives it all its width. */
+@media (width <= 30rem) {
+  .ns-link-preview,
+  .ns-link-preview:has(.ns-link-preview__code) {
+    inline-size: calc(100% - 1rem);
+  }
+}
+
+@media print {
+  .ns-link-preview {
+    display: none;
+  }
+}
+
+/* What each theme changes inside. Its ground, line, radius and shadow are in floating.css. */
+:root:where([data-theme='studio-utility'], [data-theme='studio'][data-flavor='utility'], [data-theme='studio']:not([data-flavor])) .ns-link-preview__place {
+  font: 400 11px / 16px var(--ns-font-mono);
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+}
+
+/* The place is the tinted foot of the cards. */
+:root:where([data-theme='studio'][data-flavor='cloud']) {
+  & .ns-link-preview__box {
+    gap: 0;
+    padding: 0;
+    overflow: hidden;
+  }
+  & .ns-link-preview__in {
+    padding: var(--ns-link-preview-pad) var(--ns-link-preview-pad) var(--ns-space-4);
+  }
+  & .ns-link-preview__place {
+    order: 1;
+    padding: var(--ns-space-2) var(--ns-link-preview-pad) 10px;
+    background: var(--ns-studio-card-footer);
+  }
+}
+
+/* The place is the head of the tables. */
+:root:where([data-theme='studio'][data-flavor='workshop'], [data-theme='studio'][data-flavor='ledger']) {
+  & .ns-link-preview__box {
+    gap: 0;
+    padding: 0;
+    overflow: hidden;
+  }
+  & .ns-link-preview__place {
+    border-block-end: var(--ns-border-width) solid var(--ns-border);
+    background: var(--ns-studio-table-head);
+  }
+}
+
+:root:where([data-theme='studio'][data-flavor='workshop']) {
+  & .ns-link-preview__box {
+    border-radius: 4px;
+  }
+  & .ns-link-preview__place {
+    padding: 6px var(--ns-space-4);
+    color: var(--ns-fg);
+    font-family: var(--ns-font-mono);
+  }
+  & .ns-link-preview__in {
+    padding: var(--ns-space-3) var(--ns-space-4) var(--ns-space-4);
+  }
+  & .ns-link-preview__title {
+    font-weight: 800;
+  }
+}
+
+:root:where([data-theme='studio'][data-flavor='ledger']) {
+  & .ns-link-preview {
+    --ns-link-preview-width: 19rem;
+  }
+  & .ns-link-preview__place {
+    padding: 5px var(--ns-space-3);
+    font-weight: 600;
+  }
+  & .ns-link-preview__in {
+    gap: 2px;
+    padding: 10px var(--ns-space-3) var(--ns-space-3);
+  }
+  & .ns-link-preview__code {
+    margin-block-start: 6px;
+  }
+}
+
+/* The place is a pill. */
+:root:where([data-theme='studio'][data-flavor='playful']) {
+  & .ns-link-preview {
+    --ns-link-preview-gap: 5px;
+  }
+  & .ns-link-preview__box {
+    padding: 20px 22px 22px;
+  }
+  & .ns-link-preview__place {
+    justify-self: start;
+    margin-block-end: var(--ns-space-1);
+    padding: 3px 11px;
+    border-radius: var(--ns-radius-full);
+    background: var(--ns-selected);
+    color: var(--ns-primary-text);
+    font-weight: 700;
+  }
+}
+
+:root:where([data-theme='studio'][data-flavor='atelier']) {
+  & .ns-link-preview {
+    --ns-link-preview-hue: 88%;
+  }
+  & .ns-link-preview__box {
+    padding: 20px 24px 26px;
+  }
+  & .ns-link-preview__place {
+    color: var(--ns-primary-text);
+  }
+  & .ns-link-preview__title {
+    margin-block-end: 2px;
+    font-weight: 300;
+    font-size: 26px;
+    line-height: 30px;
+    letter-spacing: -0.01em;
+  }
+}
+
+:root:where([data-theme='studio'][data-flavor='signal']) .ns-link-preview__place {
+  color: var(--ns-primary-text);
+  font: 500 11px / 16px var(--ns-font-mono);
+  text-transform: uppercase;
+
+  &::before {
+    content: '[';
+  }
+  &::after {
+    content: ']';
+  }
+}
+
+:root:where([data-theme='signal']) .ns-link-preview__place {
+  font-family: var(--ns-font-mono);
+}
+
+:root:where([data-theme='macos-27']) .ns-link-preview {
+  --ns-link-preview-hue: 88%;
+}
+
+:root:where([data-theme='fluent-2-web']) {
+  & .ns-link-preview {
+    --ns-link-preview-pad: 16px;
+  }
+  & .ns-link-preview__title {
+    font: 600 16px / 22px var(--ns-font-sans);
+    letter-spacing: 0;
+  }
+}
+
+:root:where([data-theme='filigrane']) {
+  & .ns-link-preview__box {
+    padding: 18px 22px 22px;
+  }
+  & .ns-link-preview__place {
+    color: var(--ns-primary-text);
+  }
+  & .ns-link-preview__title {
+    font-weight: 300;
+    font-size: 24px;
+    line-height: 30px;
+    letter-spacing: -0.01em;
+  }
+}
+
+/* A pane with the place in its frame. The part above the frame covers the text behind it. */
+:root:where([data-theme='terminal']) {
+  & .ns-link-preview {
+    margin-block-start: 12px;
+    animation: none;
+
+    &::before {
+      content: '';
+      position: absolute;
+      inset: -12px -1px auto;
+      block-size: 11px;
+      background: var(--ns-bg);
+    }
+  }
+  & .ns-link-preview__box {
+    padding: 18px 16px 16px;
+  }
+  & .ns-link-preview__place {
+    position: absolute;
+    inset: -11px auto auto 12px;
+    max-inline-size: calc(100% - 24px);
+    padding: 0 6px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    background: var(--ns-bg);
+    color: var(--ns-primary-text);
+    font: 500 14px / 20px var(--ns-font-mono);
+    text-transform: lowercase;
+
+    /* The line of the frame ends here, and a letter further on the word starts. */
+    &::before,
+    &::after {
+      --ns-line: linear-gradient(var(--ns-border-strong) 0 0) no-repeat;
+      content: '';
+      display: inline-block;
+      inline-size: 2ch;
+      block-size: 20px;
+      vertical-align: top;
+      background: var(--ns-line) 0 10px / 0.5ch 1px, var(--ns-line) 0.5ch 1px / 1px 18px;
+    }
+    &::after {
+      scale: -1 1;
+    }
+  }
+  & .ns-link-preview__title {
+    font: 600 14px / 24px var(--ns-font-mono);
+    letter-spacing: 0;
+  }
+  & .ns-link-preview__text {
+    font: 400 14px / 24px var(--ns-font-mono);
+  }
+  & .ns-link-preview__code {
+    margin-block-start: 0;
+    font: 400 13px / 22px var(--ns-font-mono);
+  }
+}
+
+:root:where([data-theme='pixel']) {
+  & .ns-link-preview {
+    --ns-link-preview-gap: 3px;
+    animation-timing-function: steps(2);
+  }
+  & .ns-link-preview__box {
+    padding: 14px 18px 22px;
+  }
+  & .ns-link-preview__place {
+    color: var(--ns-primary-text);
+    font: 700 12px / 16px var(--ns-font-mono);
+    text-transform: uppercase;
+  }
+  & .ns-link-preview__title {
+    font: 500 24px / 30px var(--ns-font-heading);
+    letter-spacing: 0;
+  }
+}
+
+:root:where([data-theme='ns-one']) .ns-link-preview__text {
+  font-size: var(--ns-text-small);
+  line-height: 1.5;
+}

@@ -44,6 +44,10 @@ the former `Chart`, `ChartBlock` and `Donut` nodes with nodes from that catalog.
   gets so narrow that its sidebar becomes a drawer, `SidebarToggle` takes the focus only if it was in
   that sidebar.
 
+- `link-preview` shows the page behind a link while the pointer or the focus is on it. Run
+  `netscript ui:add link-preview`, put one `<LinkPreview />` in the layout and mark a text with
+  `data-link-preview`. The click then opens the page that the preview has loaded.
+
 - Tactile now has raised buttons and recessed fields. A blue light marks the selected row.
   In Orders, a ring shows the refund rate against the shop’s limit.
 

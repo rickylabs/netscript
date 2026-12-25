@@ -26,6 +26,8 @@ const RICH_EXAMPLES: Readonly<Record<string, string>> = {
     '<C steps={[{id:"details",title:"Order details",status:"current"},{id:"confirm",title:"Confirm order",status:"upcoming"}]} />',
   'menubar':
     '<C label="Order actions" menus={[{id:"file",label:"File",items:[{id:"save",label:"Save order",onSelect:()=>report("Saved")}]}]} />',
+  'link-preview':
+    '<><C /><p data-link-preview>A <a href="/web-layer/route/">route contract</a> keeps the parameters and the search values of a page in one place. <a href="/web-layer/form/#csrf">The token of a form</a> stops forged requests, and <a href="/web-layer/partials/">a partial</a> loads one region again without the rest of the page.</p></>',
   'hover-card':
     '<C triggerLabel="Maya Rossi" title="Maya Rossi" description="Customer since 2024" />',
   'context-menu':

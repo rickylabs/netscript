@@ -1000,9 +1000,10 @@ test('no chapter changes its height while its script starts', async ({ page }) =
   expect(changed).toEqual([]);
 });
 
-const linkPreview = (page: Page) => page.locator('.lp__box');
+const linkPreview = (page: Page) => page.locator('.ns-link-preview__box');
 /** The section that the preview shows. For a moment the one before it fades out. */
-const shownSection = (page: Page) => page.locator('.lp__in[data-in]:not([data-out])');
+const shownSection = (page: Page) =>
+  page.locator('.ns-link-preview__section[data-in]:not([data-out])');
 
 /** Bring the paragraph of a link near the top of the window, and point at the link. */
 async function pointAt(link: Locator): Promise<void> {
@@ -1051,10 +1052,10 @@ test('pointing at a link shows its section, and a press opens the page', async (
   await pointAt(link);
   const section = shownSection(page);
   const heading = await headingOf(link);
-  await expect(section.locator('.lp__title')).toHaveText(heading);
-  await expect(section.locator('.lp__place')).toContainText(/\S.*Ready in \d+ ms/);
-  await expect(section.locator('.lp__code')).toContainText('.withForm(');
-  await expect(section.locator('.lp__code .c-property').first()).toBeVisible();
+  await expect(section.locator('.ns-link-preview__title')).toHaveText(heading);
+  await expect(section.locator('.ns-link-preview__place')).toContainText(/\S.*Ready in \d+ ms/);
+  await expect(section.locator('.ns-link-preview__code')).toContainText('.withForm(');
+  await expect(section.locator('.ns-link-preview__code .c-property').first()).toBeVisible();
 
   // A slow pointer can go over the paragraph and the gap under it into the preview.
   const box = (await linkPreview(page).boundingBox())!;
@@ -1089,7 +1090,7 @@ test('every link to the documentation has a preview', async ({ page }) => {
       const wasHidden = paragraph.hidden;
       paragraph.hidden = false;
       paragraph.scrollIntoView({ block: 'center', behavior: 'instant' });
-      const shown = () => document.querySelector('.lp__in[data-in]');
+      const shown = () => document.querySelector('.ns-link-preview__section[data-in]');
       // The browser also tells where the real pointer is after the page has moved.
       for (let turn = 0; turn < 20 && !shown(); turn++) {
         link.dispatchEvent(
@@ -1097,11 +1098,12 @@ test('every link to the documentation has a preview', async ({ page }) => {
         );
         await new Promise((resolve) => setTimeout(resolve, 160));
       }
-      const box = document.querySelector('.lp__box')!.getBoundingClientRect();
+      const box = document.querySelector('.ns-link-preview__box')!.getBoundingClientRect();
       found.push({
         address: link.href,
-        title: shown()?.querySelector('.lp__title')?.textContent?.trim(),
-        body: shown()?.querySelector('.lp__code, .lp__text')?.textContent?.trim(),
+        title: shown()?.querySelector('.ns-link-preview__title')?.textContent?.trim(),
+        body: shown()?.querySelector('.ns-link-preview__code, .ns-link-preview__text')
+          ?.textContent?.trim(),
         fits: box.left >= 0 && box.right <= document.documentElement.clientWidth &&
           document.documentElement.scrollWidth <= innerWidth,
       });
@@ -1120,7 +1122,7 @@ test('the preview answers to the keyboard, and Escape closes it', async ({ page 
   await page.keyboard.press('Tab');
   await link.focus();
   const heading = await headingOf(link);
-  await expect(shownSection(page).locator('.lp__title')).toHaveText(heading);
+  await expect(shownSection(page).locator('.ns-link-preview__title')).toHaveText(heading);
   await expect(link).toHaveAccessibleDescription(new RegExp(`\\S.*${heading}`));
   // The pointer lies somewhere else, and that does not close it.
   await page.mouse.move(4, 300);
@@ -1137,7 +1139,7 @@ test('the preview answers to the keyboard, and Escape closes it', async ({ page 
   const home = page.locator('header a').first();
   await home.focus();
   await expect(home).toBeFocused();
-  await expect(page.locator('.lp')).toHaveAttribute('hidden');
+  await expect(page.locator('.ns-link-preview')).toHaveAttribute('hidden');
   // The focus only passes by, so nothing opens.
   const states = await link.evaluate(async (element) => {
     const back = document.activeElement as HTMLElement;
@@ -1146,7 +1148,7 @@ test('the preview answers to the keyboard, and Escape closes it', async ({ page 
     const seen = new Set<boolean>();
     for (const end = performance.now() + 300; performance.now() < end;) {
       await new Promise(requestAnimationFrame);
-      seen.add(document.querySelector('.lp')!.hasAttribute('hidden'));
+      seen.add(document.querySelector('.ns-link-preview')!.hasAttribute('hidden'));
     }
     return [...seen];
   });
@@ -1156,7 +1158,7 @@ test('the preview answers to the keyboard, and Escape closes it', async ({ page 
   await link.focus();
   await expect(shownSection(page)).toBeVisible();
   await page.keyboard.press('Escape');
-  await expect(page.locator('.lp')).toHaveAttribute('hidden');
+  await expect(page.locator('.ns-link-preview')).toHaveAttribute('hidden');
   await expect(link).toBeFocused();
   await expect(link).toHaveAccessibleDescription('');
 });
@@ -1183,7 +1185,7 @@ test('the preview scrolls with its paragraph, and closes when the page changes',
     await expect(shownSection(page)).toBeVisible();
     expect(await distance()).toBeCloseTo(before, 0);
     await change();
-    await expect(page.locator('.lp')).toHaveAttribute('hidden');
+    await expect(page.locator('.ns-link-preview')).toHaveAttribute('hidden');
   }
 });
 
@@ -1222,9 +1224,11 @@ test('the preview has the colors that the reader picked for the system', async (
     const { color, backgroundColor, outlineColor } = getComputedStyle(probe);
     probe.remove();
     const [body, line, strand, live] = [
-      ...document.querySelectorAll('.lp__ink path, .lp__live circle'),
+      ...document.querySelectorAll('.ns-link-preview__ink path, .ns-link-preview__live circle'),
     ].map((shape) => getComputedStyle(shape));
-    const texts = document.querySelectorAll('.lp__in, .lp__in *');
+    const texts = document.querySelectorAll(
+      '.ns-link-preview__section, .ns-link-preview__section *',
+    );
     return {
       found: [
         body.fill,
@@ -1238,6 +1242,14 @@ test('the preview has the colors that the reader picked for the system', async (
     };
   });
   expect(found).toEqual(wanted);
+  // The keyboard goes into the preview, and the ring has to be seen on it.
+  await page.keyboard.press('Shift');
+  await linkPreview(page).focus();
+  const ring = await linkPreview(page).evaluate((box) => {
+    const { outlineStyle, outlineWidth, outlineColor } = getComputedStyle(box);
+    return [outlineStyle, outlineWidth, outlineColor];
+  });
+  expect(ring).toEqual(['solid', '2px', wanted[4]]);
 });
 
 test('a link opens in a new tab, and the preview stays', async ({ page, context }) => {
@@ -1313,12 +1325,13 @@ test('a page that does not answer leaves its link as it is', async ({ page }) =>
   const link = jobs.getByRole('link', { name: 'Cron', exact: true });
   await pointAt(link);
   await page.waitForTimeout(600);
-  await expect(page.locator('.lp')).toHaveAttribute('hidden');
+  await expect(page.locator('.ns-link-preview')).toHaveAttribute('hidden');
   // The next contact asks again.
   isDown = false;
   await page.mouse.move(2, 2);
   await pointAt(link);
-  await expect(shownSection(page).locator('.lp__title')).toContainText('Scheduled triggers');
+  const title = shownSection(page).locator('.ns-link-preview__title');
+  await expect(title).toContainText('Scheduled triggers');
   const others = errors.filter((error) => !/ERR_FAILED/.test(error));
   errors.splice(0, errors.length, ...others);
 });
@@ -1334,7 +1347,7 @@ test('the strand waits for the page, and goes on to the next link', async ({ pag
   const pages = await openPages(page);
   await pointAt(pages.getByRole('link', { name: 'resources', exact: true }));
   // A small drop hangs under the paragraph.
-  const body = page.locator('.lp__ink path').first();
+  const body = page.locator('.ns-link-preview__ink path').first();
   const height = () => body.evaluate((shape) => (shape as SVGPathElement).getBBox().height);
   await expect.poll(height).toBeGreaterThan(10);
   await page.waitForTimeout(300);
@@ -1342,7 +1355,7 @@ test('the strand waits for the page, and goes on to the next link', async ({ pag
   await expect(shownSection(page)).toHaveCount(0);
 
   answer();
-  const title = shownSection(page).locator('.lp__title');
+  const title = shownSection(page).locator('.ns-link-preview__title');
   await expect(title).toHaveText(
     await headingOf(pages.getByRole('link', { name: 'resources', exact: true })),
   );
@@ -1351,9 +1364,9 @@ test('the strand waits for the page, and goes on to the next link', async ({ pag
   const next = pages.getByRole('link', { name: 'layout', exact: true });
   await pointAt(next);
   await expect(title).toHaveText(await headingOf(next));
-  await expect(page.locator('.lp__in')).toHaveCount(1);
+  await expect(page.locator('.ns-link-preview__section')).toHaveCount(1);
   await page.mouse.move(2, 2);
-  await expect(page.locator('.lp')).toHaveAttribute('hidden');
+  await expect(page.locator('.ns-link-preview')).toHaveAttribute('hidden');
 });
 
 test('a link opens its section while the preview before it still closes', async ({ page }) => {
@@ -1366,7 +1379,9 @@ test('a link opens its section while the preview before it still closes', async 
   // Almost nothing is left of the line under the word. The end is closer than the rest of a touch.
   await next.evaluate((link) =>
     new Promise<void>((resolve) => {
-      const line = document.querySelector<SVGPathElement>('.lp__ink path:nth-child(2)')!;
+      const line = document.querySelector<SVGPathElement>(
+        '.ns-link-preview__ink path:nth-child(2)',
+      )!;
       const look = () => {
         if (line.getBBox().width > 24) requestAnimationFrame(look);
         else {
@@ -1379,7 +1394,32 @@ test('a link opens its section while the preview before it still closes', async 
       look();
     })
   );
-  await expect(shownSection(page).locator('.lp__title')).toHaveText(await headingOf(next));
+  const title = shownSection(page).locator('.ns-link-preview__title');
+  await expect(title).toHaveText(await headingOf(next));
+});
+
+test('of a link in two rows the row with the pointer gets the line', async ({ page }) => {
+  const link = (await openPages(page)).locator('p a').filter({ hasText: /^forms$/ });
+  const forms = (await link.elementHandle())!;
+  await forms.evaluate((it) => it.replaceChildren('fo', document.createElement('br'), 'rms'));
+  for (const row of [0, 1]) {
+    const [x, y, bottom] = await forms.evaluate((it, row) => {
+      it.scrollIntoView({ block: 'center', behavior: 'instant' });
+      const rows = [...it.getClientRects()].filter(({ width }) => width > 0);
+      const { left, top, width, height, bottom } = rows[row];
+      return [left + width / 2, top + height / 2, bottom];
+    }, row);
+    await page.mouse.move(x, y);
+    await expect(shownSection(page)).toBeVisible();
+    // The strand starts at the line and goes down from it.
+    const start = () =>
+      page.locator('.ns-link-preview__ink path').nth(1).evaluate((line) =>
+        line.getBoundingClientRect().top
+      );
+    await expect.poll(async () => Math.abs(await start() - bottom + 3)).toBeLessThan(2);
+    await page.mouse.move(2, 2);
+    await expect(shownSection(page)).toHaveCount(0);
+  }
 });
 
 test('a style that the server refused is asked for again', async ({ page }) => {
@@ -1396,7 +1436,7 @@ test('a style that the server refused is asked for again', async ({ page }) => {
     await page.waitForLoadState('networkidle');
   }
   // Both pages have the same styles.
-  expect(asked.length).toBeGreaterThan(new Set(asked).size);
+  await expect.poll(() => asked.length).toBeGreaterThan(new Set(asked).size);
   const others = errors.filter((error) => !/503/.test(error));
   errors.splice(0, errors.length, ...others);
 });
@@ -1410,16 +1450,16 @@ test('a page that comes too late does not take the place of the next one', async
   });
   const pages = await openPages(page);
   await pointAt(pages.getByRole('link', { name: 'resources', exact: true }));
-  await expect(page.locator('.lp__live circle')).toBeVisible();
+  await expect(page.locator('.ns-link-preview__live circle')).toBeVisible();
   const next = pages.getByRole('link', { name: 'forms', exact: true });
   await pointAt(next);
   const heading = await headingOf(next);
-  await expect(shownSection(page).locator('.lp__title')).toHaveText(heading);
+  await expect(shownSection(page).locator('.ns-link-preview__title')).toHaveText(heading);
   const late = page.waitForResponse('**/web-layer/resources/');
   answer();
   await (await late).finished();
   await page.waitForTimeout(200);
-  await expect(page.locator('.lp__title')).toHaveText([heading]);
+  await expect(page.locator('.ns-link-preview__title')).toHaveText([heading]);
 });
 
 test('without motion the preview opens and closes at once', async ({ page }) => {
@@ -1428,13 +1468,15 @@ test('without motion the preview opens and closes at once', async ({ page }) => 
   await pointAt(link);
   await expect(shownSection(page)).toBeVisible();
   const shapes = () =>
-    page.locator('.lp path').evaluateAll((all) => all.map((path) => path.getAttribute('d')));
+    page.locator('.ns-link-preview path').evaluateAll((all) =>
+      all.map((path) => path.getAttribute('d'))
+    );
   const before = await shapes();
   await page.waitForTimeout(200);
   expect(await shapes()).toEqual(before);
   const isClosed = await page.evaluate(() => {
     dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
-    return document.querySelector<HTMLElement>('.lp')!.hidden;
+    return document.querySelector<HTMLElement>('.ns-link-preview')!.hidden;
   });
   expect(isClosed).toBe(true);
 });
@@ -1460,6 +1502,6 @@ test.describe('without a preview', () => {
     await pointAt(pages.getByRole('link', { name: 'forms', exact: true }));
     await page.waitForTimeout(600);
     expect(requests()).toBe(0);
-    await expect(page.locator('.lp')).toHaveCount(0);
+    await expect(page.locator('.ns-link-preview')).toHaveCount(0);
   });
 });

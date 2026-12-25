@@ -1,6 +1,7 @@
 /** Local-only browser fixture server; Playwright owns its process lifecycle. */
 import { SOURCE_STYLE_HEADER } from '../../packages/fresh-ui/tests/contracts/styles.ts';
 import { registeredBrowserStyles } from './gap-style-adapters.ts';
+import { linkedPage } from './gap-linked-pages.ts';
 const base = new URL('../../', import.meta.url);
 // Every registered source style resolves to its own CSS and fixture bundle; the request header
 // selects one, and a missing or unknown style is refused instead of falling back to Utility.
@@ -72,6 +73,9 @@ const server = Deno.serve({
       { headers: { 'content-type': 'text/html' } },
     );
   }
+  // The browser asks for some of these itself, and then the header with the style is missing.
+  const linked = await linkedPage(request);
+  if (linked) return linked;
   const styleId = request.headers.get(SOURCE_STYLE_HEADER) ?? '';
   const style = styles.get(styleId);
   if (!style) {

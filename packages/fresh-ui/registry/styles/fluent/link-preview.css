@@ -1,0 +1,13 @@
+/* What the preview of a link looks like inside. */
+.ns-link-preview.ns-link-preview {
+  --ns-link-preview-pad: 12px;
+}
+
+.ns-link-preview .ns-link-preview__title {
+  font: 600 14px / 20px var(--ns-font-sans);
+  letter-spacing: 0;
+}
+
+.ns-link-preview :is(.ns-link-preview__place, .ns-link-preview__text) {
+  color: var(--ns-fluent-text-secondary, var(--ns-muted-fg));
+}

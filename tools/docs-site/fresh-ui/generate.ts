@@ -429,10 +429,17 @@ export async function generate(): Promise<ComponentCatalog> {
   await Deno.mkdir(examplesDir, { recursive: true });
   for (const { name, example } of components) {
     const used = usedIn(example);
+    const needed = imports.filter((_, i) => used[i]);
+    // Only the site knows its base path, and the preview page is three folders below it.
+    const shown = example.replaceAll('href="/', 'href="../../../');
+    if (shown !== example) {
+      const module = new URL('./leave-frame.ts', import.meta.url).href;
+      needed.push(`import { leaveFrame } from ${JSON.stringify(module)};`, 'leaveFrame();');
+    }
     await Deno.writeTextFile(
       join(examplesDir, name + '.tsx'),
       // The preview always loads the hooks. An example without them would split them from Preact.
-      "import 'preact/hooks';\n" + exampleModule(example, imports.filter((_, i) => used[i])) +
+      "import 'preact/hooks';\n" + exampleModule(shown, needed) +
         `export const examples = { ${JSON.stringify(name)}: Example };\n`,
     );
   }

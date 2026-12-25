@@ -7,6 +7,7 @@ import {
   PREVIEW_ROOT,
 } from './catalog.ts';
 import { groupComponents } from './component-groups.ts';
+import { COMPONENT_GUIDES } from './component-guides.ts';
 
 export interface ReferencePage {
   url: string;
@@ -103,6 +104,7 @@ function pattern(apg: string): string {
 
 function componentContent(page: ComponentPage): string {
   const contract = page.contract;
+  const guide = COMPONENT_GUIDES[page.name];
   return PREVIEW_ASSETS +
     `<h1 id="${slug(page.name)}">${e(page.symbol)}</h1><p>${e(page.description)}</p>` +
     `<p>Try it in the <a href="/create/">theme builder</a>, or read the <a href="${
@@ -119,6 +121,7 @@ function componentContent(page: ComponentPage): string {
     heading('Usage and examples') +
     '<p>The preview runs this code. The imports point to the copies in your app.</p>' +
     fence(page.usage, 'tsx') +
+    (guide?.sections ?? '') +
     heading('Props') + propTables(page) +
     (page.types ? fence(page.types, 'typescript') : '') +
     heading('Keyboard') +
@@ -136,9 +139,10 @@ function componentContent(page: ComponentPage): string {
       : `<p>The parts of ${e(page.symbol)} bring their own CSS variables.</p>`) +
     heading('Accessibility', 'contract-and-compatibility') +
     `<p>${
-      contract
-        ? pattern(contract.apg)
-        : 'It is made of native HTML, which assistive technology knows.'
+      guide?.accessibility ??
+        (contract
+          ? pattern(contract.apg)
+          : 'It is made of native HTML, which assistive technology knows.')
     }</p>`;
 }
 

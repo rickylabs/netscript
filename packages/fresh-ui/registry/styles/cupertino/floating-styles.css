@@ -1,0 +1,12 @@
+/* The surface of a floating card. */
+[data-scope='link-preview'][data-part='content'] {
+  border: 1px solid var(--ns-material-stroke);
+  background: var(--ns-material-fill-strong);
+  backdrop-filter: blur(18px) saturate(140%);
+  box-shadow: 0 0 0 0.5px var(--ns-shadow-color), 0 10px 28px var(--ns-shadow-color);
+
+  @media (prefers-reduced-transparency: reduce) {
+    background: var(--ns-card);
+    backdrop-filter: none;
+  }
+}

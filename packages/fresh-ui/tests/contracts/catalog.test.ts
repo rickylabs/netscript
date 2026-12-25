@@ -38,6 +38,7 @@ Deno.test('catalog preserves the remaining Figma identities and uses registry pr
     'facts',
     'flow-diagram',
     'key-value-editor',
+    'link-preview',
     'mcp-app-frame',
     'notification-actions',
     'notification-bell',

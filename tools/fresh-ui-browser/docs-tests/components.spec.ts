@@ -832,3 +832,21 @@ test('tinted labels and pressed actions stay readable on NS One', async ({ page 
     await page.mouse.up();
   }
 });
+
+test('the page of a link preview opens in the window and not in its frame', async ({ page }) => {
+  await page.goto('design-system/components/link-preview/');
+  const frame = page.frameLocator('iframe.ns-component-preview');
+  const link = frame.getByRole('link', { name: 'route contract', exact: true });
+  await link.scrollIntoViewIfNeeded();
+  await link.hover();
+  const preview = frame.locator('.ns-link-preview:popover-open');
+  await expect(preview).toContainText('Routing and route contracts');
+  // The frame is high enough for the whole preview.
+  const isInside = await preview.evaluate((it) =>
+    it.getBoundingClientRect().bottom <= document.documentElement.clientHeight
+  );
+  expect(isInside).toBe(true);
+  await link.click();
+  await expect(page).toHaveURL(/\/web-layer\/route\/$/);
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('Routing');
+});

@@ -60,7 +60,10 @@ export const PAYLOAD_BUDGETS = {
   //   measured 425,026 -> 427,569 raw and 61,767 -> 62,185 gzip.
   // + #3075 the ground that a chart paints behind its labels, with the page in themes with
   //   see-through cards (card): measured 427,569 -> 427,915 raw and 62,185 -> 62,242 gzip.
-  componentCss: { raw: 428_000, gzip: 62_300 },
+  // + #3280 previews of links (link-preview), and the ground, line and shadow of a floating card
+  //   in the themes without a style of their own (floating): measured 427,915 -> 442,105 raw and
+  //   62,242 -> 65,055 gzip.
+  componentCss: { raw: 443_000, gzip: 65_100 },
   // #2412. The 120 optional forms load on demand. An app copies only the selected sheets.
   formsCss: { raw: 114_000, gzip: 10_000 },
   // The 11 registry:block items (9 own a stylesheet): 24,445 raw / 3,919 gzip when the budget was set.
@@ -117,7 +120,9 @@ export const PAYLOAD_BUDGETS = {
   // What only this page has: its stylesheet with the colors and controls of the landing page, the
   // letters of the font names in the front, the marks on the app, and the names of the tokens that
   // move to their next value: 62,499 raw / 21,870 gzip. Of the docs it loads only the font sheet.
-  builderStyles: { raw: 63_000, gzip: 21_900 },
+  // + #3280 the colors of code in the link preview also move from theme to theme: 62,702 raw /
+  //   21,911 gzip.
+  builderStyles: { raw: 63_000, gzip: 22_000 },
   // Loads at the first use of the preview: Preact, the icon sets and the default screen.
   // + #3070 the four weekly trends use @netscript/charts/trend on first interaction with Overview.
   //   Measured 106,097 raw / 39,826 gzip. The builder loads no chart code on first paint.

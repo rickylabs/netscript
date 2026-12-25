@@ -1,5 +1,9 @@
-/* The preview of a link to the documentation. The page gets this file with its script. */
-.lp {
+/*
+ * The previews of this page. A preview has the ink of the text as its ground, and grows out of its
+ * word. The script sets --fill, and --ground is the ground around the preview: an edge in this
+ * colour sets it off from a shape behind it.
+ */
+.ns-link-preview {
   position: absolute;
   inset: 0 0 auto;
   z-index: 30;
@@ -8,8 +12,12 @@
   forced-color-adjust: none;
 }
 
-.lp__ink,
-.lp__live {
+.ns-link-preview[hidden] {
+  display: none;
+}
+
+.ns-link-preview__ink,
+.ns-link-preview__live {
   position: absolute;
   top: 0;
   left: 0;
@@ -17,19 +25,19 @@
   height: 1px;
   overflow: visible;
   color: var(--fill);
+  fill: currentColor;
   transform-origin: 0 0;
   pointer-events: none;
 }
 
-/* The body has an edge in the colour of the ground, so it stands out from a shape of its colour. */
-.lp__ink path:first-child {
+.ns-link-preview__ink path:first-child {
   stroke: var(--ground);
   stroke-width: 6;
   paint-order: stroke;
 }
 
 /* The strand is a line between the word and the body. */
-.lp__ink path:last-child {
+.ns-link-preview__ink path:last-child {
   fill: none;
   stroke: currentColor;
   stroke-width: 2;
@@ -37,84 +45,93 @@
   stroke-linecap: round;
 }
 
-.lp__live circle {
+.ns-link-preview__live circle {
   fill: var(--sig);
   opacity: 0;
   transition: opacity .16s var(--curve);
 }
 
-.lp__live circle[data-on] {
+.ns-link-preview__live circle[data-on] {
   opacity: 1;
 }
 
-.lp__box {
+.ns-link-preview__box {
   position: absolute;
   top: 0;
   left: 0;
   overflow: hidden;
+  border-radius: 20px;
   color: var(--ink);
+  text-decoration: none;
   user-select: none;
 }
 
 /* The body cuts off what is outside, so the ring is inside. */
-.lp__box:focus-visible {
-  border-radius: 20px;
+.ns-link-preview__box:focus-visible {
+  outline: 2px solid var(--ink);
   outline-offset: -7px;
 }
 
-.lp__in {
+.ns-link-preview__section {
   position: absolute;
   top: 0;
   left: 0;
+  box-sizing: border-box;
   padding: 24px var(--pad) 28px;
   opacity: 0;
   transform: translateY(6px);
-  transition: opacity .14s var(--curve), transform .32s var(--curve);
+  transition:
+    opacity .14s var(--curve),
+    transform .32s var(--curve);
 }
 
-.lp__in[data-in] {
+.ns-link-preview__section[data-in] {
   opacity: 1;
   transform: none;
   transition-delay: .09s;
 }
 
-.lp__in[data-out] {
+.ns-link-preview__section[data-out] {
   opacity: 0;
   transform: none;
   transition-delay: 0s;
 }
 
 /* The body is there already when the preview goes on to the next link. */
-.lp__in[data-out] ~ .lp__in[data-in] {
+.ns-link-preview__section[data-out] ~ .ns-link-preview__section[data-in] {
   transition-delay: .03s;
 }
 
-.lp__place {
+.ns-link-preview__place {
   display: flex;
   justify-content: space-between;
   gap: 16px;
+  margin: 0;
   color: var(--muted);
   font-size: 15px;
   line-height: 22px;
 }
 
-.lp__state {
+.ns-link-preview__state {
   display: inline-flex;
   flex: none;
   align-items: center;
   gap: 8px;
+  margin-left: auto;
   font-size: 14px;
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
 /* The live point comes to rest here. */
-.lp__state i {
+.ns-link-preview__state i {
   width: 9px;
   height: 9px;
 }
 
-.lp__title {
-  margin-top: 2px;
+.ns-link-preview__title {
+  margin: 2px 0 0;
+  color: inherit;
   font-weight: 500;
   font-size: 23px;
   line-height: 30px;
@@ -123,10 +140,10 @@
 }
 
 /* A line that is longer than its place fades out. */
-.lp__code {
+.ns-link-preview__code {
   overflow: hidden;
   margin: 18px calc(-1 * min(26px, var(--pad))) 0 0;
-  padding-right: min(26px, var(--pad));
+  padding: 0 min(26px, var(--pad)) 0 0;
   font-size: 13px;
   line-height: 21px;
   letter-spacing: -.005em;
@@ -134,28 +151,51 @@
   mask-image: linear-gradient(90deg, #000 calc(100% - 26px), transparent);
 }
 
-.lp__code code {
+.ns-link-preview__code code {
   display: inline-block;
 }
 
-.lp__text {
-  margin-top: 14px;
+.ns-link-preview__code i {
+  font-style: normal;
+}
+
+.ns-link-preview__text {
+  margin: 14px 0 0;
+  color: inherit;
   font-size: 17px;
   line-height: 27px;
   text-wrap: pretty;
 }
 
-.lp__text code {
+.ns-link-preview code {
+  padding: 0;
+  background: none;
+  color: inherit;
+  font-family: var(--mono);
+}
+
+.ns-link-preview__text code {
   font-size: .88em;
   letter-spacing: -.02em;
 }
 
+.ns-link-preview__name {
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ns-link-preview__live circle,
+  .ns-link-preview__section {
+    transition: none;
+  }
+}
+
 @media (max-width: 599px) {
-  .lp__in {
+  .ns-link-preview__section {
     padding-block: 18px 22px;
   }
 
-  .lp__code {
+  .ns-link-preview__code {
     font-size: 12px;
     line-height: 19px;
     letter-spacing: -.03em;
@@ -164,29 +204,32 @@
 
 /* With the colours of the system the body has the ground of the page and a line around it. */
 @media (forced-colors: active) {
-  .lp__ink {
+  .ns-link-preview__ink {
     color: CanvasText;
   }
 
-  .lp__ink path:first-child {
+  .ns-link-preview__ink path:first-child {
     fill: Canvas;
     stroke: CanvasText;
     stroke-width: 4;
   }
 
-  .lp__live circle {
+  .ns-link-preview__live circle {
     fill: Highlight;
   }
 
-  .lp__box,
-  .lp__box * {
+  .ns-link-preview__box,
+  .ns-link-preview__box * {
     color: CanvasText;
+  }
+
+  .ns-link-preview__box:focus-visible {
     outline-color: Highlight;
   }
 }
 
 @media print {
-  .lp {
+  .ns-link-preview {
     display: none;
   }
 }

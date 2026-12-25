@@ -1,0 +1,4 @@
+/* The surface of a floating card. */
+[data-scope='link-preview'][data-part='content'] {
+  border: 2px solid var(--ns-ink);
+}
