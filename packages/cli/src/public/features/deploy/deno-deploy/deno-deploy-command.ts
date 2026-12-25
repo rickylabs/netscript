@@ -1,9 +1,9 @@
-import type { CliffyCommand } from "../../../../kernel/presentation/command-types.ts";
+import type { CliffyCommand } from '../../../../kernel/presentation/command-types.ts';
 /**
  * @module commands/deploy/deno-deploy
  *
  * `netscript deploy deno-deploy <op>` — dispatch the Deno Deploy cloud target's
- * operations (`plan`/`up`/`down`/`status`/`logs`).
+ * operations (`plan`/`up`/`status`/`logs`).
  *
  * This surface is deliberately thin (R-DEPLOY-2): it maps CLI flags
  * (`--org`/`--app`/`--prod`/`--entrypoint`/`--env-file`/`--dry-run`) onto the
@@ -45,6 +45,7 @@ interface DenoDeployFlags {
   readonly prod?: boolean;
   readonly entrypoint?: string;
   readonly envFile?: string;
+  readonly once?: boolean;
   readonly projectRoot?: string;
 }
 
@@ -73,9 +74,12 @@ async function dispatch(
     entrypoint: flags.entrypoint,
     envFile: flags.envFile,
   });
+  const targetDefaults: DenoDeployTargetDefaults = flags.once
+    ? { ...resolved, once: true }
+    : resolved;
 
-  const target: DeployTargetPort = dependencies.createTarget?.(resolved) ??
-    createDenoDeployTarget(resolved);
+  const target: DeployTargetPort = dependencies.createTarget?.(targetDefaults) ??
+    createDenoDeployTarget(targetDefaults);
   const handler = target[operation];
   if (!handler) {
     outputError(red(`✗ Deno Deploy does not support \`${operation}\`.`));
@@ -84,7 +88,7 @@ async function dispatch(
 
   try {
     const result = await handler({ projectRoot });
-    outputText(result.message);
+    if (result.message.length > 0) outputText(result.message);
   } catch (error: unknown) {
     outputError(red(`✗ ${error instanceof Error ? error.message : String(error)}`));
     failDeployCommand('Deploy command failed.');
@@ -113,6 +117,7 @@ export function createDenoDeployCommand(
     prod: options.prod as boolean | undefined,
     entrypoint: options.entrypoint as string | undefined,
     envFile: options.envFile as string | undefined,
+    once: options.once as boolean | undefined,
     projectRoot: options.projectRoot as string | undefined,
   });
 
@@ -130,16 +135,15 @@ export function createDenoDeployCommand(
       .option('--dry-run', 'Preflight only (equivalent to `plan`); do not push'),
   ).action((options) => dispatch(options.dryRun ? 'plan' : 'up', dependencies, toFlags(options)));
 
-  const down = withDenoDeployFlags(
-    new Command().name('down').description('Delete the deployment'),
-  ).action((options) => dispatch('down', dependencies, toFlags(options)));
-
   const status = withDenoDeployFlags(
-    new Command().name('status').description('Show deployment status'),
+    new Command().name('status').description('Show application status (`deno deploy apps get`)'),
   ).action((options) => dispatch('status', dependencies, toFlags(options)));
 
   const logs = withDenoDeployFlags(
-    new Command().name('logs').description('Show deployment logs'),
+    new Command()
+      .name('logs')
+      .description('Stream live deployment logs (or capture once with --once)')
+      .option('--once', 'Capture currently available logs and exit instead of tailing live'),
   ).action((options) => dispatch('logs', dependencies, toFlags(options)));
 
   return new Command()
@@ -150,7 +154,6 @@ export function createDenoDeployCommand(
     })
     .command('plan', plan)
     .command('up', up)
-    .command('down', down)
     .command('status', status)
     .command('logs', logs);
 }
