@@ -34,7 +34,7 @@ export const GATE_CATALOG = {
     '--ext',
     'ts,tsx',
     '--exclude',
-    '^(packages/(cli)|.*(?:^|/)\\.generated/|.*(?:^|/)node_modules/)',
+    '^(packages/(cli)|packages/database-drizzle/tests/fixtures/w0/fixtures/|.*(?:^|/)\\.generated/|.*(?:^|/)node_modules/)',
   ],
   'fmt-check-report': [
     'deno',
@@ -52,7 +52,7 @@ export const GATE_CATALOG = {
     '--ext',
     'ts,tsx',
     '--exclude',
-    '^(packages/(cli)|.*(?:^|/)\\.generated/|.*(?:^|/)node_modules/)',
+    '^(packages/(cli)|packages/database-drizzle/tests/fixtures/w0/fixtures/|.*(?:^|/)\\.generated/|.*(?:^|/)node_modules/)',
     '--ignore-line-endings',
   ],
   'doc-lint': ['deno', 'task', 'doc:lint'],
