@@ -20,7 +20,7 @@ import {
   toggleLock,
 } from './actions.ts';
 import { loadWhenQuiet } from './ahead.ts';
-import { connectFrame, tellEditor } from './app/frame.ts';
+import { connectFrame, showScheme, tellEditor } from './app/frame.ts';
 import type { FromEditor, Tool } from './app/messages.ts';
 import { PAGE, type PageFacts } from './facts.ts';
 import { reveal } from './load.ts';
@@ -138,7 +138,10 @@ const frame = mount.querySelector('iframe')!;
 hydrate(<Page address={frame.getAttribute('src') ?? APP} onDraw={afterDraw} />, mount);
 onScheme((dark) => {
   show({ page: dark ? 'dark' : 'light' });
-  if (root.dataset.builderReady) return refresh('with the page');
+  if (!root.dataset.builderReady) return;
+  // The app changes in the look that it has. One that still loads follows.
+  void refresh();
+  return showScheme(appScheme());
 });
 connectFrame(frame, {
   failed: () => tellFailure('A part of the app did not load.', () => void refresh()),

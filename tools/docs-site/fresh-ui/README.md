@@ -102,7 +102,7 @@ examples, with their host boundary documented.
 
 A color or a shape of one's own runs `generateBrandTheme`, the function behind `netscript ui:theme`,
 so the app shows the block that the command writes. `brand.ts` holds it together with Color.js,
-about 130 KB of JavaScript (57 KB compressed), and loads before the first own setting. The function
+about 160 KB of JavaScript (68 KB compressed), and loads before the first own setting. The function
 reads the stylesheet that an app starts with, so the build also publishes each preset as
 `presets/<id>.source.txt`, before the site compiles it. The page sends the accepted block to the
 app, so the two cannot differ. It accepts every opaque color that is written as a value, so no

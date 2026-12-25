@@ -2,7 +2,7 @@
 import type { ThemeSettings } from '../../../../packages/fresh-ui/src/tokens/theme/theme-code.ts';
 import { startHistory, switchTheme, withSetting } from '../builder-state.ts';
 import { loadForApp, planShuffle } from './ahead.ts';
-import { appHasLook, type Entrance, showInApp } from './app/frame.ts';
+import { appHasLook, type Point, showInApp } from './app/frame.ts';
 import { loadTheme } from './files.ts';
 import { codec, earlierCodes } from './load.ts';
 import { settle } from './settle.ts';
@@ -75,18 +75,18 @@ let written: typeof state.history | undefined;
  * follow in the next frame. With a whole new look, the front and the app change together. Of many
  * changes in a row only the last one counts.
  */
-export async function refresh(entrance?: Entrance, together = false): Promise<void> {
+export async function refresh(entrance?: Point, together = false): Promise<void> {
   const id = ++turn;
   if (together) wait();
   else stopWaiting();
-  put({ notice: undefined });
+  // The message about a slow app stays as long as it is true.
+  if (together || state.notice !== STILL_LOADING) put({ notice: undefined });
   if (state.settled.look.theme !== look().theme) {
     void loadTheme(look().theme);
     // Another theme can draw parts and charts of its own.
     loadForApp();
   }
-  // While the whole page opens there are no frames, and it waits for this look.
-  if (entrance !== 'with the page') await nextFrame();
+  await nextFrame();
   if (id !== turn) return;
   const { history } = state;
   if (state.settled.look !== history.look || state.settled.unknown) {
@@ -99,7 +99,7 @@ export async function refresh(entrance?: Entrance, together = false): Promise<vo
     } else {
       goBack(history);
       // The last look does not open a second time. An app that has waited for the new one takes it.
-      if (entrance !== 'with the page') entrance = undefined;
+      entrance = undefined;
     }
   } else if (state.json || location.hash.startsWith('#theme=')) {
     // The same look can come in another form.

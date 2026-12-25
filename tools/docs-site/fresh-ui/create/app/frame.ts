@@ -9,8 +9,6 @@ import { EDITOR, type FromEditor, type ToEditor } from './messages.ts';
 
 /** A place in the window of the page. */
 export type Point = readonly [x: number, y: number];
-/** How a look comes into the app: as a circle from a place, or together with the whole page. */
-export type Entrance = Point | 'with the page';
 
 /** Everything that the app needs to draw a look. */
 export interface AppLook {
@@ -41,7 +39,7 @@ let greet = (): void => {};
 /** Commands for the editor wait until its file is there. */
 export const editorReady: Promise<void> = new Promise((resolve) => greet = resolve);
 let open = (): void => {};
-/** Settles when the app has the last look, or has said that a part of it did not load. */
+/** Settles when the app has drawn the last look, as far as its files are there. */
 let answer = new Promise<void>((resolve) => open = resolve);
 export const appHasLook = (): Promise<void> => answer;
 
@@ -57,16 +55,14 @@ export function connectFrame(element: HTMLIFrameElement, events: FrameEvents): v
     if (isReady) return;
     isReady = true;
     void reveal.get().catch(() => {});
-    if (latest) void send(latest).then(open);
+    if (latest) void showInApp(latest).then(appHasLook).then(open);
     else open();
   };
   addEventListener('message', (event) => {
     if (fromPreview(event, frame, 'ns-preview-ready')) start();
     if (fromPreview(event, frame, 'ns-preview-drawn')) drawnUpTo(event.data.id);
-    if (fromPreview(event, frame, 'ns-preview-failed')) {
-      drawnUpTo(count);
-      events.failed();
-    }
+    // This says nothing about a look. The app answers each one also when a part of it is missing.
+    if (fromPreview(event, frame, 'ns-preview-failed')) events.failed();
     if (!fromPreview(event, frame, EDITOR)) return;
     if (event.data.event === 'ready') greet();
     else events.editor(event.data);
@@ -85,24 +81,29 @@ function drawnUpTo(last: number): void {
 }
 
 /** Send a look. Sizes and colors move to their next value, unless it stands still. */
-function send(look: AppLook, still = false): Promise<void> {
+function send(look: Partial<AppLook>, still = false): Promise<void> {
   const id = ++count;
   post({ type: 'ns-builder-state', state: look, id, still });
   return answer = new Promise((resolve) => drawing.set(id, resolve));
 }
 
 /** Send a look, and wait for the app, but not for ever. */
-const draw = (look: AppLook, still = false): Promise<void> =>
+const draw = (look: Partial<AppLook>, still = false): Promise<void> =>
   Promise.race([
     send(look, still),
     new Promise<void>((resolve) => setTimeout(resolve, DRAWN_LIMIT_MS)),
   ]);
 
-/** Show a look in the app. */
-export async function showInApp(look: AppLook, entrance?: Entrance): Promise<void> {
+/** Light or dark in one moment with the page. It does not wait for a look that still loads. */
+export async function showScheme(scheme: Scheme): Promise<void> {
+  if (latest) latest = { ...latest, scheme };
+  if (isReady) await draw({ scheme }, true);
+}
+
+/** Show a look in the app. With a place, it opens there as a circle. */
+export async function showInApp(look: AppLook, entrance?: Point): Promise<void> {
   latest = look;
   if (!isReady) return;
-  if (entrance === 'with the page') return await draw(look, true);
   // The app takes one look after the other. So a file that hangs stops this one, and not the next.
   const files = loadTheme(look.theme, look.fontIds);
   if (!entrance) {

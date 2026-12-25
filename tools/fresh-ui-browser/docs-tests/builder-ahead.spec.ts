@@ -21,9 +21,7 @@ class Site {
   /** Every address that the browser has asked for. */
   readonly asked: string[] = [];
   #waiting = 0;
-  #held = /$^/;
-  #goOn: () => void = () => {};
-  #open: Promise<void> = Promise.resolve();
+  readonly #held: { files: RegExp; open: Promise<void>; goOn: () => void }[] = [];
   readonly #server;
 
   constructor(origin: string) {
@@ -31,7 +29,7 @@ class Site {
       this.asked.push(request.url!);
       this.#waiting++;
       try {
-        if (this.#held.test(request.url!)) await this.#open;
+        for (const { files, open } of this.#held) if (files.test(request.url!)) await open;
         const answer = await fetch(new URL(request.url!, origin));
         response.writeHead(answer.status, {
           'content-type': answer.headers.get('content-type') ?? 'application/octet-stream',
@@ -67,14 +65,17 @@ class Site {
     }).toBe(0);
   }
 
-  /** Hold back these files, or all of them. */
-  hold(files = /^/): void {
-    this.#held = files;
-    this.#open = new Promise((resolve) => this.#goOn = resolve);
+  /** Hold back these files, or all of them. The result lets them go on. */
+  hold(files = /^/): () => void {
+    let goOn = () => {};
+    const open = new Promise<void>((resolve) => goOn = resolve);
+    this.#held.push({ files, open, goOn });
+    return goOn;
   }
 
+  /** Nothing is held back any more. */
   goOn(): void {
-    this.#goOn();
+    for (const { goOn } of this.#held.splice(0)) goOn();
   }
 
   close(): void {
@@ -187,8 +188,14 @@ test('a name whose app is not there yet says so', async ({ page }) => {
   await expect(title(page)).toHaveAttribute('aria-busy', 'true');
   await expect(notice).toBeEmpty();
   await page.clock.runFor(11_000);
-  await expect(notice).toHaveText(/^The app is still loading this theme\. Reload the page/);
+  const stillLoading = /^The app is still loading this theme\. Reload the page/;
+  await expect(notice).toHaveText(stillLoading);
   expect(await themeOfApp(page)).toBe('studio-utility');
+  // A change of one value does not make the app faster.
+  await page.keyboard.press('d');
+  await page.clock.runFor(1_000);
+  await expect(notice).toHaveText(stillLoading);
+  await expect(title(page)).toHaveAttribute('aria-busy', 'true');
   site.goOn();
   await expectTogether(page);
   await expect(notice).toBeEmpty();
@@ -196,19 +203,86 @@ test('a name whose app is not there yet says so', async ({ page }) => {
 
 test('a file that hangs does not stop the next change', async ({ page }) => {
   test.skip(isPhone(page), 'A phone has no arrows beside the name.');
+  // With files ahead, chance decides which theme is there already.
+  await savesData(page);
   await openBuilder(page, '?preset=ns2_studio-cloud');
   await site.quiet(page);
-  const ofNext = await title(page).textContent();
-  // The pointer comes to the arrow only with the press, so the file of this theme is not there yet.
-  site.hold(/\/presets\/(?!studio-utility)/);
-  await button(page, 'Next theme').click();
+  const before = (await title(page).textContent())!;
+  site.hold(/\/presets\//);
   await button(page, 'Next theme').click();
   await expect(title(page)).toHaveAttribute('aria-busy', 'true');
+  await expect(title(page)).not.toHaveText(before);
   await button(page, 'Undo').click();
-  await button(page, 'Undo').click();
-  await expect(title(page)).toHaveText(ofNext!);
+  await expect(title(page)).toHaveText(before);
   await expect(title(page)).toHaveAttribute('aria-busy', 'false');
   expect(await themeOfApp(page)).toBe('studio-cloud');
+});
+
+test('an app that opens late does not start with a theme that hangs', async ({ page }) => {
+  await savesData(page);
+  const openApp = site.hold(/\/js\/preview\.js$/);
+  await openEarly(page);
+  const before = (await title(page).textContent())!;
+  site.hold(/\/presets\/(?!studio-utility)[^/]+\.css$/);
+  await button(page, changes(page).at(-1)!).click();
+  await expect(title(page)).toHaveAttribute('aria-busy', 'true');
+  openApp();
+  await expect(root(page)).toHaveAttribute('data-preview-ready', 'overview');
+  await button(page, 'Undo').click();
+  await expect(title(page)).toHaveText(before);
+  await expect(title(page)).toHaveAttribute('aria-busy', 'false');
+  expect(await themeOfApp(page)).toBe('studio-utility');
+});
+
+for (const withCircle of [false, true]) {
+  test(`light or dark of the page does not wait for a theme that hangs${withCircle ? ', with motion' : ''}`, async ({ page }) => {
+    if (withCircle) await withMotion(page);
+    await savesData(page);
+    await openBuilder(page);
+    await site.quiet(page);
+    const html = page.locator('html');
+    const other = await html.getAttribute('data-scheme') === 'dark' ? 'light' : 'dark';
+    site.hold(/\/presets\//);
+    await button(page, changes(page).at(-1)!).click();
+    await expect(title(page)).toHaveAttribute('aria-busy', 'true');
+    await page.locator('[data-scheme-button]').click();
+    await expect(html).toHaveAttribute('data-scheme', other);
+    // The app changes in the look that it has, and the name still says that it is behind.
+    await expect(root(page)).toHaveAttribute('data-scheme', other, { timeout: 2_000 });
+    expect(await themeOfApp(page)).toBe('studio-utility');
+    await expect(title(page)).toHaveAttribute('aria-busy', 'true');
+    site.goOn();
+    await expect(root(page)).not.toHaveAttribute('data-preset', 'studio-utility');
+    await expect(root(page)).toHaveAttribute('data-scheme', other);
+    await expect(title(page)).toHaveAttribute('aria-busy', 'false');
+  });
+}
+
+test('a part of the app that is missing does not take the sign away', async ({ page, errors }) => {
+  await savesData(page);
+  // The editor in the app does not come. With each look, the app asks for it again.
+  let refused = 0;
+  await page.route(/\/js\/mode-[^/]+\.js$/, (route) => {
+    refused++;
+    return route.fulfill({ status: 503 });
+  });
+  await openEarly(page);
+  const notice = page.locator('.notice');
+  await expect(notice).toHaveText(/^A part of the app did not load/);
+  const atStart = refused;
+  // The app has the files of the theme, and not yet the scripts for its parts.
+  site.hold(/\/js\/(live|overview)-/);
+  await button(page, changes(page).at(-1)!).click();
+  await expect.poll(() => refused).toBe(atStart + 2);
+  await expect(notice).toHaveText(/^A part of the app did not load/);
+  await page.waitForTimeout(300);
+  await expect(title(page)).toHaveAttribute('aria-busy', 'true');
+  expect(await themeOfApp(page)).toBe('studio-utility');
+  site.goOn();
+  await expect(title(page)).toHaveAttribute('aria-busy', 'false');
+  expect(await themeOfApp(page)).not.toBe('studio-utility');
+  // The app reports the file that did not come, and nothing else.
+  expect(errors.splice(0).filter((text) => !/\/js\/mode-/.test(text))).toEqual([]);
 });
 
 test('an app that does not open is behind until it does', async ({ page }) => {
@@ -283,9 +357,12 @@ test('a Shuffle that was planned without colors is not used with them', async ({
   await page.keyboard.press('d');
   // The next Shuffle is planned now.
   await page.waitForTimeout(2_000);
+  const color = () =>
+    root(page).evaluate((html) => getComputedStyle(html).getPropertyValue('--ns-primary'));
+  const ofTheme = await color();
   await page.unroute(refused);
   await notice.getByRole('button', { name: 'Try again' }).click();
-  await expect(notice).toBeEmpty();
+  await expect.poll(color).not.toBe(ofTheme);
   await button(page, 'Shuffle').click();
   await expectCode(page, /^ns2_(?!studio-cloud).*\.primary-dark-/);
 });
