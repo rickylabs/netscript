@@ -12,6 +12,7 @@ import { COMPONENT_GUIDES } from './component-guides.ts';
 export interface ReferencePage {
   url: string;
   title: string;
+  description?: string;
   layout: string;
   content: string;
   order: number;

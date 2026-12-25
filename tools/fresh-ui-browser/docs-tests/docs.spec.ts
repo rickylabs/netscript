@@ -474,20 +474,6 @@ test('search shows the unavailable state when its script cannot load and stays u
   expect(errors).toEqual([]);
 });
 
-test('the builder loads the search script only on first use', async ({ page }) => {
-  const requests = searchScriptRequests(page);
-  const response = await page.goto('create/');
-  expect(response?.status()).toBe(200);
-  await expect(page.locator('html[data-builder-ready="true"]')).toBeAttached();
-  await page.waitForLoadState('networkidle');
-  expect(requests).toEqual([]);
-  await page.keyboard.press('Control+k');
-  await expect(page.locator('#search-dialog')).toBeVisible();
-  await page.locator('#search-query').fill('fresh ui tokens');
-  await expect(page.locator('#search-dialog')).toHaveAttribute('data-state', 'ready');
-  expect(requests).toHaveLength(1);
-});
-
 test('diagram twins, accessible names, two-instance IDs and fileTree compatibility', async ({ page }) => {
   await visit(page, './');
   await page.locator('.docs-contract-details > summary').click();

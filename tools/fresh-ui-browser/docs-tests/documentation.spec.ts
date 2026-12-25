@@ -6,6 +6,7 @@ import {
   setPreviewSize,
   TABS_ARTICLE,
 } from './documentation-checks.ts';
+import { app, openBuilder } from './builder-controls.ts';
 
 test.use({ baseURL: preview });
 test.beforeEach(setPreviewSize);
@@ -27,7 +28,6 @@ test('compiled articles, catalog frames, builder and agent files stay in the pre
       'design-system/components/button/',
       'tutorials/chat/03-chat-ui/',
       'upgrade/',
-      'create/',
     ]
   ) {
     await page.goto(path);
@@ -50,20 +50,18 @@ test('compiled articles, catalog frames, builder and agent files stay in the pre
       await iframe.scrollIntoViewIfNeeded();
       await expect(iframe.contentFrame().locator('body')).not.toBeEmpty();
     }
-    if (path === 'create/') {
-      for (
-        const link of [
-          'design-system/token-contract/',
-          'web-layer/how-to/theme-your-app/',
-        ]
-      ) {
-        await expect(
-          page.locator('article a[href="' + mount + link + '"]').first(),
-        ).toBeAttached();
-      }
-      await expect(page.locator('article iframe').first()).toBeVisible();
-    }
   }
+  // The theme builder draws its whole page itself.
+  await openBuilder(page);
+  await expect(page.getByRole('heading', { level: 1, name: 'Theme builder' })).toBeVisible();
+  await expect(app(page).getByRole('heading', { level: 1 })).toBeVisible();
+  for (const link of ['design-system/token-contract/', 'web-layer/how-to/theme-your-app/']) {
+    const { origin } = new URL(preview);
+    const links = page.locator(`article a[href="${mount + link}"]`);
+    await expect(links).not.toHaveCount(0);
+    expect((await page.request.get(origin + mount + link)).ok(), link).toBe(true);
+  }
+  expect((await page.request.get('create/index.md')).ok()).toBe(true);
   expect(errors).toEqual([]);
 });
 test('the current branch expands and closing the bottom sheet returns focus', async ({ page }) => {
@@ -127,7 +125,6 @@ test('desktop top bar stays aligned, marks active sections, and switches channel
         'explore/',
         'benchmarks/',
         'web-layer/builders/',
-        'create/',
       ]
     ) {
       await page.goto(path);
@@ -162,15 +159,6 @@ test('desktop top bar stays aligned, marks active sections, and switches channel
     expect(layout.rowWidth).toBeGreaterThanOrEqual(300);
     expect(layout.markers).not.toContain('list-item');
 
-    // The wide manifest page has no breadcrumb. Its sections open from the header.
-    await page.goto('create/');
-    const wideMobile = await page.evaluate(() => {
-      const crumb = document.querySelector('.docs-breadcrumb');
-      const row = document.querySelector('.docs-inpage');
-      const opener = document.querySelector('[data-open-sections]');
-      return { hasRow: Boolean(crumb || row), canOpen: Boolean(opener) };
-    });
-    expect(wideMobile).toEqual({ hasRow: false, canOpen: true });
     return;
   }
 
@@ -289,18 +277,6 @@ test('desktop top bar stays aligned, marks active sections, and switches channel
   );
   expect(laneHoverMatchesFg).toBe(true);
 
-  // Verify the wide manifest page hides breadcrumbs and mobile TOC on desktop.
-  await page.goto('create/');
-  const wideDesktop = await page.evaluate(() => {
-    const crumb = document.querySelector('.docs-breadcrumb');
-    const toc = document.querySelector('.docs-mobile-toc');
-    return {
-      crumbHidden: !crumb || getComputedStyle(crumb).display === 'none',
-      tocHidden: !toc || getComputedStyle(toc).display === 'none',
-    };
-  });
-  expect(wideDesktop).toEqual({ crumbHidden: true, tocHidden: true });
-
   // At every width between a tablet and a wide screen the header is one row without overlap.
   await page.goto('web-layer/builders/');
   const logo = (await page.locator('.docs-brand').boundingBox())!.width;
@@ -411,11 +387,11 @@ test('breadcrumbs expose direct steps, phone tables sit in two columns, and 320 
   expect(steps[0]).toBe('Home');
   expect(steps.at(-1)).toBeTruthy();
 
-  await page.goto('create/');
-  const wideSteps = await page.locator('[aria-label="Breadcrumb"] > *').evaluateAll((nodes) =>
+  await page.goto('upgrade/');
+  const topSteps = await page.locator('[aria-label="Breadcrumb"] > *').evaluateAll((nodes) =>
     nodes.map((node) => node.textContent?.trim() ?? '')
   );
-  expect(wideSteps.length).toBeGreaterThanOrEqual(2);
+  expect(topSteps.length).toBeGreaterThanOrEqual(2);
 
   if (page.viewportSize()!.width === 390) {
     const touch = await browser.newContext({

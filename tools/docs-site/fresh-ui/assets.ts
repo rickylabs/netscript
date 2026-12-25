@@ -17,6 +17,8 @@ import share from '../../../packages/charts/src/styles/share.sheet.ts';
 import spread from '../../../packages/charts/src/styles/spread.sheet.ts';
 import trend from '../../../packages/charts/src/styles/trend.sheet.ts';
 import type { ComponentCatalog } from './catalog.ts';
+import { PAGE } from './create/facts.ts';
+import { createStyles } from './create/styles.ts';
 import {
   DEFAULT_ICON_LIBRARY,
   DEFAULT_PRESET,
@@ -69,7 +71,8 @@ const firstPaint = (defaultCode: string) =>
   try {
     if (parent !== window) {
       scheme ??= parent.document.documentElement.dataset.scheme;
-      code = new URLSearchParams(parent.location.search).get('preset');
+      const { search, hash } = parent.location;
+      code = hash.startsWith('#theme=') ? hash : new URLSearchParams(search).get('preset');
     }
   } catch {}
   scheme ??= matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
@@ -144,6 +147,12 @@ export async function* previewAssets(
       ),
       ['tools/docs-site/fresh-ui/' + source],
     );
+  }
+  for await (const { path, content, sources } of createStyles()) {
+    yield await css(path, content, sources);
+  }
+  for (const file of [PAGE.settings, PAGE.morph]) {
+    yield { url: PREVIEW_ROOT + file, content: await Deno.readTextFile(new URL(file, output)) };
   }
   for (const preset of catalog.presets) {
     const source = 'packages/fresh-ui/registry/theme/presets/' + preset.id + '.css';

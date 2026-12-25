@@ -102,16 +102,37 @@ export const PAYLOAD_BUDGETS = {
   // + Rows for a font pair and four fonts. The names in their own fonts are a stylesheet that loads
   //   when the group opens: browser-measured 38,473 raw / 15,202 gzip.
   // + The corrections of its review: browser-measured 38,676 raw / 15,316 gzip.
-  builderJavaScript: { raw: 38_900, gzip: 15_400 },
+  // + The page is one app: Preact, which was a part of `previewJavaScript`, draws the front, the
+  //   command and the notices. The docs shell, 9,360 raw / 2,810 gzip, is no longer on the page.
+  //   After the first screen, the marks on the app and the circle of the next look load too:
+  //   80,233 raw / 36,311 gzip.
+  // + The corrections of its review: files that failed load again, a press waits for the editor of
+  //   the app, and the focus comes back from there: 81,994 raw / 37,043 gzip.
+  // + #3075 the app takes the charts of each theme, also in the samples of the choices:
+  //   82,113 raw / 37,115 gzip.
+  // + The link that did not load stays behind a later message, and a message has the text that
+  //   the browser does not copy, and comes into sight: 82,491 raw / 37,266 gzip.
+  // + A text in the front fades only while a part of it is out of sight, and the sizes of the font
+  //   names come from the names on the page: 82,580 raw / 37,300 gzip.
+  builderJavaScript: { raw: 83_000, gzip: 37_400 },
+  // What only this page has: its stylesheet with the colors and controls of the landing page, the
+  // letters of the font names in the front, the marks on the app, and the names of the tokens that
+  // move to their next value: 62,499 raw / 21,870 gzip. Of the docs it loads only the font sheet.
+  // + #3280 the colors of code in the link preview also move from theme to theme: 62,702 raw /
+  //   21,911 gzip.
+  builderStyles: { raw: 63_000, gzip: 22_000 },
   // Loads at the first use of the preview: Preact, the icon sets and the default screen.
   // + #3070 the four weekly trends use @netscript/charts/trend on first interaction with Overview.
   //   Measured 106,097 raw / 39,826 gzip. The builder loads no chart code on first paint.
   // + #3088 OverTime, Ranking and ChartProvider on first interaction, 158,140 raw / 62,702 gzip.
   // + The charts of the analytics screen are in chunks of their own, so the shared chart code is in
   //   more files: 157,417 raw / 62,891 gzip.
+  // + Preact is in `builderJavaScript`: 142,639 raw / 56,767 gzip.
+  // + ChartScope stands in the file of ChartProvider. The samples of the chart forms use it, and
+  //   write no second script element of their settings: 143,054 raw / 56,890 gzip.
   // + #3075 the charts of the preview take the settings and forms of each theme, and parts keep their
-  //   own colors: measured 158,452 raw / 63,313 gzip in CI.
-  previewJavaScript: { raw: 159_000, gzip: 63_400 },
+  //   own colors: 144,306 raw / 57,419 gzip. The overview has the weeks of each category.
+  previewJavaScript: { raw: 145_000, gzip: 57_500 },
   // HTML of the first screen: 22,386 raw / 3,417 gzip when the budget was set.
   // + The overview of the shared shop has a full navigation, order figures and a table; its 43 icons
   //   are 25,816 of 62,547 raw bytes: 5,507 gzip. Only the raw ceiling went up, from 40,000.
@@ -121,7 +142,24 @@ export const PAYLOAD_BUDGETS = {
   // + The entry of the analytics screen in the navigation, 63,975 raw / 6,918 gzip.
   finishedScreen: { raw: 64_000, gzip: 7_000 },
   builderPresets: { raw: 16_000, gzip: 4_000 },
+  // Each of these loads when somebody opens it: scripts, styles and data together.
+  // The window in the app with real components for its choices: 106,379 raw / 40,086 gzip.
+  // + The window goes along when the app gets narrow, wide or low: 106,689 raw / 40,241 gzip.
+  // + It also goes along when its own content gets higher: 106,729 raw / 40,262 gzip.
+  builderEditor: { raw: 107_000, gzip: 40_300 },
+  // The list of settings with its pictures and the search. The stylesheets count as the site build
+  // minifies them: 46,363 raw / 15,158 gzip.
+  builderList: { raw: 47_000, gzip: 15_200 },
+  // The wall of themes. Its pictures load as they come into sight: 5,268 raw / 2,384 gzip.
+  // + An empty field says what to enter: 5,308 raw / 2,399 gzip.
+  builderWall: { raw: 6_000, gzip: 2_500 },
 } as const;
+
+/** The steps in which the theme builder and the app of its preview load. */
+export type BuilderPayload = Exclude<
+  keyof typeof PAYLOAD_BUDGETS,
+  'componentCss' | 'formsCss' | 'blocksCss'
+>;
 
 /** Registry item type whose stylesheets count toward the `blocksCss` budget. */
 export const BLOCK_CSS_ITEM_TYPE = 'registry:block';
