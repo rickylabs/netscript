@@ -195,15 +195,15 @@ test('floating/menus-stay-with-their-button-and-on-the-page', async ({ page }) =
     const row = button(page, 'Send to');
     await row.press(direction === 'ltr' ? 'ArrowRight' : 'ArrowLeft');
     await expect(button(page, 'Warehouse')).toBeFocused();
-    const beside = await box(menu(page, 'Send to')), from = await box(row);
-    expect(beside.y).toBeCloseTo(from.y, 0);
+    const submenu = await box(menu(page, 'Send to')), from = await box(menu(page, 'Order'));
     // A narrow page has no space beside the row.
     if (page.viewportSize()!.width > 700) {
       const space = direction === 'ltr'
-        ? beside.x - from.x - from.width
-        : from.x - beside.x - beside.width;
+        ? submenu.x - from.x - from.width
+        : from.x - submenu.x - submenu.width;
       expect(space).toBeCloseTo(8, 0);
-    }
+      expect((await box(button(page, 'Warehouse'))).y).toBeCloseTo((await box(row)).y, 0);
+    } else expect(submenu.x).toBe(from.x);
     await expectOnScreen(page, menu(page, 'Send to'));
     await expect(row).toHaveCSS(
       'background-color',

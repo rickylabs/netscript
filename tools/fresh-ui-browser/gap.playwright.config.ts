@@ -50,6 +50,7 @@ export default defineConfig({
           '**/resizable.spec.ts',
           '**/shop.spec.ts',
           '**/link-preview.spec.ts',
+          '**/nested-menus.spec.ts',
         ],
         grep: /@touch/,
         use: {
