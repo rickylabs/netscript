@@ -21,6 +21,7 @@ import {
   pick,
   root,
   row,
+  savesData,
   test,
   valueOf,
   wall,
@@ -518,6 +519,8 @@ test('an app whose document just begins does not stop the page', async ({ page }
 /* What the page loads, and when. */
 
 test('the first screen loads only what it shows, and each part its own files', async ({ page }) => {
+  // Without this, the scripts of the first change load as soon as the page is quiet.
+  await savesData(page);
   const responses: Response[] = [];
   const known = new Set<string>();
   // The page and the app share files. The second one comes from the cache.
@@ -556,11 +559,12 @@ test('the first screen loads only what it shows, and each part its own files', a
     await page.waitForLoadState('networkidle');
     const later = names().filter((path) =>
       /\/(?:list|wall|forms|more-charts)\.css$|\/(?:catalog|settings)\.json$/.test(path) ||
-      /\/(?:brand|preset|list|wall|window|live|overview|builder-shuffle)-[^/]+\.js$/.test(path) ||
+      /\/(?:brand|preset|list|wall|window|live|overview|preview-overrides|builder-shuffle)-[^/]+\.js$/
+        .test(path) ||
       /\/assets\/theme-builder\//.test(path)
     );
     // A shared code needs the module that reads it, and another theme draws charts of its own.
-    const needed = query ? /\/(?:preset|live|overview)-[^/]+\.js$/ : /$^/;
+    const needed = query ? /\/(?:preset|live|overview|preview-overrides)-[^/]+\.js$/ : /$^/;
     expect(later.filter((path) => !needed.test(path))).toEqual([]);
   }
   await expectWithin('builderJavaScript');
@@ -598,25 +602,49 @@ async function refuse(page: Page, files: RegExp, times: number): Promise<string[
   return refused;
 }
 
-test('a file that the server refuses once does not leave a dead control', async ({ page }) => {
-  // Every part that loads later: scripts, stylesheets and the facts of the settings.
-  await openBuilder(page);
-  const refused = await refuse(page, /\/fresh-ui\/(?:.+\/)?(?!chunk-)[^/]+\.(?:js|css|json)$/, 1);
-  await pick(page, 'corners', 'round');
-  await expectCode(page, 'ns2_studio-utility.corners-round');
-  await chooseTheme(page, 'Cloud');
-  await expect(root(page)).toHaveAttribute('data-preset', 'studio-cloud');
-  await pick(page, 'chart-share', 'waffle');
-  await expectCode(page, 'ns2_studio-cloud.corners-round.chart-share-waffle');
-  await button(page, 'Shuffle').click();
-  await expect(said(page)).toHaveText(/^New combination on /);
-  for (const file of ['list', 'wall', 'preset', 'brand', 'window', 'builder-shuffle']) {
-    expect(refused.some((url) => url.includes(`/js/${file}`)), file).toBe(true);
-  }
-  await expect(page.locator('.notice')).toBeEmpty();
-});
+/** Every part that loads after the first screen: scripts, stylesheets, facts and the source of a theme. */
+const LATER = /\/fresh-ui\/(?:.+\/)?(?!chunk-)[^/]+\.(?:js|css|json|txt)$/;
+/** What loads by itself as soon as the page is quiet, with the files of the next themes. */
+const AHEAD = new RegExp(
+  '/js/(?:builder-shuffle|preset|brand|live|overview|preview-overrides)-[^/]+\\.js$|' +
+    '/fresh-ui/(?:forms\\.css|presets/(?!studio-utility)[^/]+)$',
+);
+for (const isAhead of [false, true]) {
+  const what = isAhead ? 'a file ahead of its use' : 'a file';
+  test(`${what} that the server refuses once does not leave a dead control`, async ({ page }) => {
+    let refused: string[];
+    if (isAhead) {
+      refused = await refuse(page, AHEAD, 1);
+      await openBuilder(page);
+      await expect.poll(() => refused.some((url) => /\/presets\//.test(url))).toBe(true);
+    } else {
+      await savesData(page);
+      await openBuilder(page);
+      refused = await refuse(page, LATER, 1);
+    }
+    await pick(page, 'corners', 'round');
+    await expectCode(page, 'ns2_studio-utility.corners-round');
+    await chooseTheme(page, 'Cloud');
+    await expect(root(page)).toHaveAttribute('data-preset', 'studio-cloud');
+    await pick(page, 'chart-share', 'waffle');
+    await expectCode(page, 'ns2_studio-cloud.corners-round.chart-share-waffle');
+    await button(page, 'Shuffle').click();
+    await expect(said(page)).toHaveText(/^New combination on /);
+    const files = [
+      'preset',
+      'brand',
+      'builder-shuffle',
+      ...isAhead ? [] : ['list', 'wall', 'window'],
+    ];
+    for (const file of files) {
+      expect(refused.some((url) => url.includes(`/js/${file}`)), file).toBe(true);
+    }
+    await expect(page.locator('.notice')).toBeEmpty();
+  });
+}
 
 test('a link whose reader does not come is not a wrong link', async ({ page }) => {
+  await savesData(page);
   let release = () => {};
   const held = new Promise<void>((resolve) => release = resolve);
   const reader = /\/js\/preset-[^/]+\.js$/;
@@ -764,6 +792,7 @@ test('a message covers nothing, and nothing covers it', async ({ page }, info) =
 });
 
 test('a file that does not come at all says so, and can be asked again', async ({ page }) => {
+  await savesData(page);
   await openBuilder(page);
   await refuse(page, /\/create\/wall\.css$/, 99);
   const notice = page.locator('.notice');

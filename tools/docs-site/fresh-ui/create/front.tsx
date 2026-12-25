@@ -18,6 +18,7 @@ import {
   takeFonts,
   toTake,
 } from './actions.ts';
+import { loadAhead, loadNeighbor } from './ahead.ts';
 import { InBothSchemes, MainColors } from './colors.tsx';
 import { Slide, useMark } from './figures.tsx';
 import { FRONT_PAIRS } from './facts.ts';
@@ -122,7 +123,9 @@ function ThemeName(): VNode {
           type='button'
           class='mini'
           aria-label='Previous theme'
-          onClick={({ currentTarget }) => nextTheme(-1, middleOf(currentTarget))}
+          onPointerEnter={() => loadNeighbor(-1)}
+          onFocus={() => loadNeighbor(-1)}
+          onClick={({ currentTarget }) => void nextTheme(-1, middleOf(currentTarget))}
         >
           <Icon name='left' size={18} />
         </button>
@@ -130,7 +133,9 @@ function ThemeName(): VNode {
           type='button'
           class='mini'
           aria-label='Next theme'
-          onClick={({ currentTarget }) => nextTheme(1, middleOf(currentTarget))}
+          onPointerEnter={() => loadNeighbor(1)}
+          onFocus={() => loadNeighbor(1)}
+          onClick={({ currentTarget }) => void nextTheme(1, middleOf(currentTarget))}
         >
           <Icon name='right' size={18} />
         </button>
@@ -150,6 +155,7 @@ function ThemeName(): VNode {
         class='name'
         ref={button}
         aria-label={`${label}. Show all themes`}
+        aria-busy={state.behind}
         aria-haspopup='dialog'
         onPointerEnter={prepare(wall)}
         onFocus={prepare(wall)}
@@ -427,7 +433,7 @@ function Words(): VNode {
 
 export function Front(): VNode {
   return (
-    <div class='front'>
+    <div class='front' onPointerEnter={loadAhead} onFocusIn={loadAhead}>
       <div class='front__in'>
         <ThemeName />
         <ColorChoice />

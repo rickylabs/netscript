@@ -226,7 +226,8 @@ export async function start(
       event.data?.type !== 'ns-builder-state'
     ) return;
     const { state: look, id, still } = event.data;
-    informed = true;
+    // Light or dark of the page alone is not the look that a link waits for.
+    informed ||= 'theme' in look;
     if (isShown) void startEditing();
     update({ form: undefined, ...look, still }).catch(fail).finally(() => {
       if (id) parent.postMessage({ type: 'ns-preview-drawn', id }, location.origin);

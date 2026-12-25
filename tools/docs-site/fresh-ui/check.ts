@@ -13,7 +13,7 @@ import {
   payloadBytes,
 } from './payload-budgets.ts';
 import { PAGE, type PageFacts } from './create/facts.ts';
-import { withImports } from './create/scripts.ts';
+import { AHEAD, scriptOf, withImports } from './create/scripts.ts';
 import { join } from '@std/path';
 
 /** Independent freshness verdict for an existing built site, without regenerating its inputs. */
@@ -147,11 +147,7 @@ export async function checkBuilderPayload(): Promise<Record<BuilderPayload, Payl
   const read = (name: string) => Deno.readFile(join(root, name));
   const closure = (entries: readonly string[]): Promise<Set<string>> =>
     withImports(entries, (name) => Deno.readTextFile(join(root, 'js', name)));
-  const chunk = (module: string): string => {
-    const names = files.filter((file) => new RegExp(`^${module}-[A-Z0-9]+\\.js$`).test(file));
-    if (names.length !== 1) throw new Error(`Expected one module ${module}, found ${names.length}`);
-    return names[0];
-  };
+  const chunk = (module: string): string => scriptOf(files, module);
   const add = async (
     before: ReadonlySet<string>,
     entries: readonly string[],
@@ -181,6 +177,11 @@ export async function checkBuilderPayload(): Promise<Record<BuilderPayload, Payl
     builderPresets: await payloadBytes([await read('presets.json')]),
     finishedScreen: await payloadBytes([new TextEncoder().encode(finished)]),
     previewJavaScript: await add(await closure(page), app),
+    builderAhead: await add(
+      await closure(page),
+      [...AHEAD.page, ...AHEAD.app].map(chunk),
+      'forms.css',
+    ),
     builderEditor: await add(await closure([...page, ...app]), [chunk('window')]),
     builderList: await add(
       await closure(page),

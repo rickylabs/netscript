@@ -1,18 +1,17 @@
 /** What a visitor can do on the page. Each action changes the state and draws it again. */
 import { calm } from '../../../../apps/docs/landing/client/motion.ts';
+import { loadNeighbor, neighbor, nextShuffle } from './ahead.ts';
 import { bottomOfApp, focusApp, type Point, tellEditor } from './app/frame.ts';
 import type { PressedKey } from './app/messages.ts';
 import type { Scheme } from './facts.ts';
 import type { GroupName } from './groups.ts';
-import { codec, type Lazy, list, shuffler, wall } from './load.ts';
+import { codec, type Lazy, list, wall } from './load.ts';
 import { readLook, refresh } from './look.ts';
 import {
   act,
   appScheme,
-  facts,
   failure,
   type FontSettings,
-  kept,
   look,
   type PartName,
   type SettingName,
@@ -27,6 +26,10 @@ const PHONE = '(max-width: 979px)';
 export const onPhone = (): boolean => matchMedia(PHONE).matches;
 /** The page moves to a place, or stands there at once. */
 export const travel = (): ScrollBehavior => calm.matches ? 'instant' : 'smooth';
+
+/** The same time as in `page.css`, where the front of a link stays empty until its look is there. */
+const OPEN_LIMIT_MS = 8000;
+const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 const find = (selector: string): HTMLElement | null => document.querySelector(selector);
 const afterDrawing = (run: () => void): void => void requestAnimationFrame(run);
@@ -43,6 +46,12 @@ function tell(said: string, from?: Point): void {
   void refresh(from);
 }
 
+/** The same for a whole new look. The front shows it together with the app. */
+function change(said: string, from?: Point): Promise<void> {
+  state.said = said;
+  return refresh(from, true);
+}
+
 /* The look. */
 
 /** Take a value. The values of one drag are one step for Undo. */
@@ -56,28 +65,23 @@ export function takeFonts(fonts: FontSettings): void {
   tell('');
 }
 
-export function takeTheme(id: string, from?: Point): void {
+export async function nextTheme(by: 1 | -1, from: Point): Promise<void> {
+  const id = neighbor(by);
   act.theme(id);
-  tell(`Theme: ${theme(id).label}`, from);
-}
-
-export function nextTheme(by: 1 | -1, from: Point): void {
-  const { themes } = facts;
-  const now = themes.findIndex(({ id }) => id === look().theme);
-  takeTheme(themes[(now + by + themes.length) % themes.length].id, from);
+  await change(`Theme: ${theme(id).label}`, from);
+  // Another press on the same arrow is the most likely next step.
+  loadNeighbor(by);
 }
 
 export async function shuffle(from?: Point): Promise<void> {
   const before = state.history;
-  const module = await shuffler.get().catch(() => undefined);
-  if (!module) return tellFailure('Shuffle did not load.', () => void shuffle(from));
+  const next = await nextShuffle().catch(() => undefined);
+  if (!next) return tellFailure('Shuffle did not load.', () => void shuffle(from));
   // A change in the meantime counts more.
   if (state.history !== before) return;
-  const ids = facts.themes.map(({ id }) => id);
-  const next = module.shuffledLook(look(), state.locks, kept, ids);
   if (next === look()) return tell('Everything is locked, so nothing changed.');
   act.replace(next);
-  tell(`New combination on ${theme().label}`, from ?? bottomOfApp());
+  await change(`New combination on ${theme().label}`, from ?? bottomOfApp());
 }
 
 export function step(by: 'undo' | 'redo'): void {
@@ -85,7 +89,7 @@ export function step(by: 'undo' | 'redo'): void {
   const { past, future } = state.history;
   const left = (by === 'undo' ? past : future).length;
   // Another number each time, so a screen reader says it each time.
-  tell(`${by === 'undo' ? 'Undone' : 'Redone'}, ${left} more`);
+  void change(`${by === 'undo' ? 'Undone' : 'Redone'}, ${left} more`);
 }
 
 export function reset(): void {
@@ -112,10 +116,11 @@ export async function openLook(input: string | File, isFirst = false): Promise<E
     show({ notice: undefined, unopened: undefined });
     if (isFirst) {
       act.start(next);
-      await refresh();
+      // The page shows itself after this time in any case, so its controls work then too.
+      await Promise.race([refresh(), wait(OPEN_LIMIT_MS)]);
     } else {
       act.replace(next);
-      tell(`Opened: ${theme(next.theme).label}`);
+      void change(`Opened: ${theme(next.theme).label}`);
     }
   } catch (error) {
     return error as Error;
@@ -232,7 +237,6 @@ const OPEN = 'inset(0)';
 const PICTURES_LIMIT_MS = 110;
 /** The app shows the theme behind the wall. After this time the wall sinks in any case. */
 const THEME_LIMIT_MS = 1200;
-const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 let wallOpener: HTMLElement | null = null;
 let place = 0;
@@ -297,9 +301,11 @@ export async function chooseTheme(id: string): Promise<void> {
   if (isSinking) return;
   place = 0;
   act.theme(id);
-  state.said = `Theme: ${theme(id).label}`;
+  const isInApp = change(`Theme: ${theme(id).label}`);
+  // The mark in the wall does not wait.
+  show();
   await Promise.all([
-    Promise.race([refresh(), wait(THEME_LIMIT_MS)]),
+    Promise.race([isInApp, wait(THEME_LIMIT_MS)]),
     // The mark reaches the name of the theme first.
     wait(calm.matches ? 0 : 180),
   ]);
