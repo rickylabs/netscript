@@ -9,6 +9,7 @@ import {
   chooseTheme,
   codeOf,
   expectCode,
+  expectInSight,
   isPhone,
   lock,
   openBuilder,
@@ -42,21 +43,6 @@ async function restingBox(part: Locator) {
     return last === before;
   }, { intervals: [80] }).toBe(true);
   return (await part.boundingBox())!;
-}
-/** The window is in the app, and its part is in sight beside it. */
-async function expectInSight(page: Page): Promise<void> {
-  const frame = (await page.locator('iframe[data-editor]').boundingBox())!;
-  const box = await restingBox(choices(page));
-  const screen = page.viewportSize()!;
-  expect(box.x).toBeGreaterThanOrEqual(frame.x - 1);
-  expect(box.x + box.width).toBeLessThanOrEqual(frame.x + frame.width + 1);
-  expect(box.y).toBeGreaterThanOrEqual(frame.y - 1);
-  expect(box.y + box.height).toBeLessThanOrEqual(
-    Math.min(frame.y + frame.height, screen.height) + 1,
-  );
-  const edge = await restingBox(app(page).locator(EDGE));
-  expect(edge.y).toBeLessThan(frame.y + frame.height);
-  expect(edge.y + edge.height).toBeGreaterThan(frame.y);
 }
 
 test('a press on a part opens its choices beside it, and a choice changes all of its kind', async ({ page }) => {
@@ -257,6 +243,37 @@ test('the window stays in sight when another theme moves its part', async ({ pag
     await expect(choices(page)).toBeVisible();
     await expectInSight(page);
   }
+});
+
+test('an open window goes along when the app gets narrow, wide or low', async ({ page }) => {
+  test.skip(isPhone(page), 'A phone keeps its width.');
+  await page.setViewportSize({ width: 1440, height: 700 });
+  await openBuilder(page);
+  await main(page).click();
+  await expectInSight(page, 'beside its part');
+  const frame = page.locator('iframe[data-editor]');
+  /** How much of the width of the app the window takes. */
+  const share = async () =>
+    (await choices(page).boundingBox())!.width / (await frame.boundingBox())!.width;
+  await button(page, 'App on a phone').click();
+  await expect.poll(share, 'a sheet on a phone').toBe(1);
+  await expectInSight(page, 'on a phone');
+  await button(page, 'App on a phone').click();
+  await expect.poll(share, 'wide again').toBeLessThan(.6);
+  await expectInSight(page, 'wide again');
+  for (const [width, height] of [[500, 900], [844, 390], [1440, 500], [1440, 900]]) {
+    await page.setViewportSize({ width, height });
+    // On its side a phone has less height than the app and the header.
+    await frame.scrollIntoViewIfNeeded();
+    await expectInSight(page, `${width}x${height}`);
+  }
+  // The bar at the top does not scroll, so in a low app its window comes closer.
+  await page.keyboard.press('Escape');
+  await page.setViewportSize({ width: 844, height: 320 });
+  await frame.scrollIntoViewIfNeeded();
+  await app(page).locator('.ns-dashboard__topbar').click({ position: { x: 200, y: 20 } });
+  await expect(choices(page)).toHaveAttribute('data-setting', 'topbar');
+  await expectInSight(page, 'the top bar');
 });
 
 test.describe('with a finger', () => {

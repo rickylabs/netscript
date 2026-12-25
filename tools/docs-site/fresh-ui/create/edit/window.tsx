@@ -11,7 +11,7 @@ import { Icon, Lock } from '../icons.tsx';
 import type { PartName } from '../state.ts';
 import { boxAround, putAround } from './marks.ts';
 import type { Opened } from './mode.ts';
-import { DOCK_BELOW, fitsBeside, isTall, placeAt, scrollFor, type Side, sideFor } from './place.ts';
+import { fitsBeside, isTall, placeAt, scrollFor, type Side, sideFor } from './place.ts';
 import type { Target, View } from './place.ts';
 import { prepareSamples, roomOf, Sample } from './samples.tsx';
 import { familyOf, isFont, tabOf, valueNow, valuesOf, wordOf } from './values.ts';
@@ -54,24 +54,29 @@ export function isInSight(): boolean {
   const [win, part] = ['.tb-win', '.tb-edge'].map((name) =>
     host!.querySelector(name)!.getBoundingClientRect()
   );
-  if (root.clientWidth < DOCK_BELOW) return part.top < win.top && part.bottom > 0;
-  return win.top >= 0 && win.bottom <= innerHeight && part.top < innerHeight && part.bottom > 0;
+  if (part.bottom <= 0) return false;
+  if (isNarrow.matches) return part.top < win.top;
+  return win.left >= 0 && win.right <= root.clientWidth && win.top >= 0 &&
+    win.bottom <= innerHeight && part.top < innerHeight;
 }
 
 const root = document.documentElement;
+/** The stylesheet of the editor has the same limit. */
+const isNarrow = matchMedia('(width < 600px)');
 /** The frame reaches out of its box by its own width. */
 const FRAME = 5;
 /** The bar at the top stays in its place while the app scrolls below it. */
 const BAR = '.ns-dashboard__topbar';
 
 function viewOf(element: Element): View {
-  const bar = element.closest(`${BAR}, .ns-dashboard__sidebar`)
-    ? undefined
-    : document.querySelector(BAR)?.getBoundingClientRect();
+  const holder = element.closest(`${BAR}, .ns-dashboard__sidebar`);
+  const bar = holder ? undefined : document.querySelector(BAR)?.getBoundingClientRect();
   return {
     width: root.clientWidth,
     height: innerHeight,
     head: bar ? Math.max(8, bar.bottom + 6) : 8,
+    isNarrow: isNarrow.matches,
+    isFixed: !!holder && /fixed|sticky/.test(getComputedStyle(holder).position),
   };
 }
 
@@ -103,9 +108,14 @@ function usePlace({ element, keys, place }: Opened) {
     };
     const { dataset, style } = win.current!;
     const size = () => ({ width: win.current!.offsetWidth, height: win.current!.offsetHeight });
+    // The app got narrow or wide, and the window takes the place for it.
+    if ((side.current === 'dock') !== view.isNarrow) {
+      side.current = undefined;
+      delete dataset.fit;
+    }
     const isFirst = !side.current;
     // Beside a tall part the window gets narrow. Without the room for that, its choices stand in one row.
-    if (isFirst && view.width >= DOCK_BELOW && isTall(part, size(), view)) {
+    if (isFirst && !view.isNarrow && isTall(part, size(), view)) {
       if (!fitsBeside(part, size(), view)) dataset.fit = 'narrow';
       if (!fitsBeside(part, size(), view) || part.height > view.height * .95) dataset.fit = 'row';
     }

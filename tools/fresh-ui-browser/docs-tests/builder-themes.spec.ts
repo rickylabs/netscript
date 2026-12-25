@@ -279,6 +279,20 @@ test('a press opens a text that is longer than its field', async ({ page }) => {
   }
 });
 
+test('a long text fades only while a part of it is out of sight', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openBuilder(page, '?preset=' + LONG);
+  for (const name of ['Coding agent', 'JSON']) {
+    await use(page, name).click();
+    const fade = () => shown(page).evaluate((node) => getComputedStyle(node).maskImage);
+    await expect.poll(fade, `${name} on a phone`).toContain('gradient');
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await expect.poll(fade, `${name} on a wide screen`).toBe('none');
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect.poll(fade, `${name} on a phone again`).toContain('gradient');
+  }
+});
+
 test('the same look in another form changes the form of the address', async ({ page }) => {
   await openBuilder(page, '?preset=ns2_pixel.corners-sharp');
   await use(page, 'JSON').click();

@@ -158,6 +158,8 @@ html[data-edit] body {
 .tb-in {
   display: flex;
   flex-direction: column;
+  /* In a low app the choices scroll. */
+  max-height: calc(100vh - 18px);
   overflow: hidden;
   padding: 0 4px 4px 12px;
   background: linear-gradient(90deg, var(--tb-side) 12px, transparent 12px) var(--tb-ink);

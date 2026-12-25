@@ -57,6 +57,25 @@ export const isInApp = (name: string): boolean =>
 /** The window of the choices in the app. */
 export const choices = (page: Page): Locator => app(page).locator('.tb-win');
 
+/** The window stands still inside of the app, and its part is in sight. */
+export async function expectInSight(page: Page, message?: string): Promise<void> {
+  const parts = [page.locator('iframe[data-editor]'), choices(page), app(page).locator('.tb-edge')];
+  let last = '';
+  await expect.poll(async () => {
+    const boxes = await Promise.all(parts.map((part) => part.boundingBox({ timeout: 2_000 })));
+    const before = last;
+    last = JSON.stringify(boxes);
+    if (last !== before) return 'moves';
+    const [frame, win, part] = boxes.map((box) => box!);
+    const bottom = Math.min(frame.y + frame.height, page.viewportSize()!.height);
+    return win.x >= frame.x - 1 && win.x + win.width <= frame.x + frame.width + 1 &&
+        win.y >= frame.y - 1 && win.y + win.height <= bottom + 1 &&
+        part.y < bottom && part.y + part.height > frame.y
+      ? 'in sight'
+      : last;
+  }, { message, intervals: [80] }).toBe('in sight');
+}
+
 /** Show the choices of a setting: below its row, or at the part of the app that it changes. */
 export async function openRow(page: Page, name: string): Promise<void> {
   await openGroup(page, groupOf(name));

@@ -58,12 +58,12 @@ function fitName(button: HTMLElement): void {
 }
 
 /** Both fonts when they fit, or the one of the titles. The longest name stands without its label. */
-function fitFonts(name: HTMLElement, heading: string, body: string): void {
+function fitFonts(name: HTMLElement, names: readonly string[]): void {
   const label = name.parentElement!;
   const fits = () => name.scrollWidth <= name.clientWidth;
-  name.textContent = heading === body ? heading : `${heading}, ${body}`;
+  name.textContent = names.join(', ');
   label.toggleAttribute('data-tight', false);
-  if (!fits()) name.textContent = heading;
+  if (!fits()) name.textContent = names[0];
   if (!fits()) label.toggleAttribute('data-tight', true);
 }
 
@@ -193,10 +193,15 @@ function Letters({ font }: { font: string }): VNode {
   return <span style={{ fontFamily: `'Sample ${facts.fonts[font]}', var(--sans)` }}>Ag</span>;
 }
 
+/** A font that a pair has twice is named once. */
+const namesOf = (heading: string, body: string): readonly string[] => [
+  ...new Set([facts.fonts[heading], facts.fonts[body]]),
+];
+
 function TypeChoice(): VNode {
   const { fonts, id } = theme();
   const [heading, body] = [shown('heading')!, shown('body')!];
-  const names = [facts.fonts[heading], facts.fonts[body]] as const;
+  const names = namesOf(heading, body);
   const now = pairNow();
   const hasOwn = hasOwnFonts();
   // Fonts from the list take the last place, so the current choice is always there.
@@ -204,15 +209,15 @@ function TypeChoice(): VNode {
   const value = useRef<HTMLElement>(null);
   const host = useMark(widthOfLetters, `${id} ${now} ${hasOwn} ${heading}`);
   useEffect(() => {
-    const fit = () => value.current && fitFonts(value.current, ...names);
+    const fit = () => value.current && fitFonts(value.current, names);
     fit();
     addEventListener('resize', fit);
     return () => removeEventListener('resize', fit);
-  }, [...names]);
+  }, [names.join()]);
   return (
     <div class='choice choice--type'>
       <Label title='Type' group='type' row='pair' kept='heading'>
-        <b ref={value} key={names.join()}>{[...new Set(names)].join(', ')}</b>
+        <b ref={value} key={names.join()}>{names.join(', ')}</b>
       </Label>
       <div class='letters' ref={host} role='radiogroup' aria-label='Pair of fonts'>
         <label title={`${facts.fonts[fonts.heading]}, the font of the theme`}>
@@ -233,7 +238,7 @@ function TypeChoice(): VNode {
                 type='radio'
                 name='front-pair'
                 checked={now === index}
-                aria-label={`${facts.fonts[pair.heading!]} with ${facts.fonts[pair.body!]}`}
+                aria-label={namesOf(pair.heading!, pair.body!).join(' with ')}
                 onChange={() => takeFonts(pair)}
               />
               <Letters font={pair.heading!} />
