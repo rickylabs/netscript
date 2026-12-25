@@ -1,0 +1,209 @@
+# Testing, CI Efficiency, and Repository Hygiene
+
+Axioms governed: A14 (tests, static gates, JSR gates, and fitness functions preserve the doctrine).
+
+Framework source code under `packages/` and `plugins/` is governed by Chapters 01 through 12.
+Without matching boundaries on tests, GitHub Actions workflows, run artifacts, and READMEs,
+verification surfaces grow redundant workflows, brittle YAML substring greps, unmeasured shards,
+and tens of megabytes of committed screenshots and binaries. This chapter sets the structural
+rules for those surfaces (`AP-28` through `AP-35`) and pairs them with executable fitness gates:
+three gates wired unconditionally into required `ci.yml:quality` today (`F-22`, `F-23`, `F-24`),
+plus the README conformance gate (`F-25`, currently enforced at baseline H1/Install/Quick/Docs
+scope by `publish-readiness.ts` and scheduled for full extension and CI wiring once baseline
+README remediation lands).
+
+Every new fitness gate ships as an executable script in the same pull request as the rule it
+enforces. Paper-only script names are prohibited.
+
+## Anti-pattern catalog (`AP-28`..`AP-35`)
+
+### AP-28. Workflow-YAML string-grep test
+
+A test that asserts GitHub Actions workflow invariants by regex or substring matching against raw
+`.github/workflows/*.yml` text instead of parsing YAML or testing an executable contract. String
+greps break on formatting, YAML comments, key order, and legitimate refactors while missing real
+bypasses such as unquoted YAML booleans (`if: false`) or shell fallbacks (`|| exit 0`).
+
+Remediation: express workflow structure, concurrency, draft guards, fail-closed classify outputs,
+step ordering, and security confinement in `.llm/tools/fitness/ci-workflow-policy.json` enforced by
+`F-23` (`.llm/tools/fitness/check-ci-workflows.ts`). Keep executable contract tests where runtime
+behavior is tested directly (for example, evaluating `ci.yml`'s `check-test` bash aggregator across
+its truth table or verifying parsed OIDC confinement).
+
+### AP-29. Cross-workflow test duplication
+
+Running the same test suite in both required `ci.yml` (`check-test` / `quality`) and an advisory
+workflow (`pages.yml`, `fresh-ui-quality.yml`, `figma-component-library.yml`, or `classify`
+self-checks). Required coverage stays in required `ci.yml` matching GitHub branch rulesets
+(`quality`, `check-test`, `deps-report`); advisory workflows run only their specialized lanes
+(Playwright browsers, private lock smoke, Pages build/deploy).
+
+### AP-30. Unbounded one-off or migration test
+
+A test guarding a one-time migration, rename, or temporary deprecation shim that stays in the suite
+indefinitely without a removal trigger.
+
+Remediation: annotate transitional tests in a comment with `@sunset <semver>` (for example,
+`// @sunset 0.0.13 — remove after legacy shim retires`) or `@sunset #<issue>`. `F-22` blocks once
+the root `deno.json` version reaches or passes `<semver>`.
+
+### AP-31. Stale shard manifest and unsafe in-process parallelism
+
+Allowing `.github/scripts/ci-test-shards.json` to drift beyond 15% unmeasured modules, or enabling
+in-process `deno test --parallel` across modules that mutate process-global state (`Deno.env.set`,
+`Deno.chdir`, or shared Garnet/Redis ports).
+
+Remediation: keep `ci-test-shards.json` current via `.github/scripts/update-ci-test-shards.ts`,
+isolate Garnet/Redis tests cleanly, and scale shard throughput with isolated OS child processes
+rather than shared in-process globals.
+
+### AP-32. Ungated or uncached workflow
+
+A workflow that omits class-appropriate `concurrency:`, omits draft-PR skips or forgets
+`ready_for_review` in `pull_request.types`, fails open when `classify` errors or outputs empty
+strings (`== 'true'` instead of `!= 'false'`), holds a repository-wide deploy mutex across build
+and browser jobs, or re-downloads Playwright browsers on every run.
+
+Remediation: register every `.github/workflows/*.yml` file in
+`.llm/tools/fitness/ci-workflow-policy.json` so `F-23` enforces concurrency, `queue: max` on
+serialized non-cancelling groups, draft-PR gating, `main`/`next` base parity, and fail-closed
+guards automatically.
+
+### AP-33. Classifier gate-baseline bypass
+
+A gate-owned JSON baseline or settings file (such as `cli-quality-baseline.json`,
+`ci-test-shards.json`, `copy-baseline.json`, `axe-baseline.json`, or `jsr-package-settings.json`)
+that `ci-classify-changes.ts` classifies as `NONE` or routes away from the required gate that owns
+it.
+
+Remediation: every gate-owned baseline must route to its owning required lane (`deno: true`,
+`docs: true`, or `freshUi: true`) and have a pinned regression test in
+`.github/scripts/ci-classify-changes.test.ts`.
+
+### AP-34. Code or test dependency on `.llm/runs/**`
+
+Importing or reading files under `.llm/runs/**` from executable `.ts`, `.tsx`, `.js`, or `.mjs`
+source or test files under `packages/`, `plugins/`, `apps/`, or `tools/`. Historical harness run
+directories are cross-agent audit records, never runtime or test fixture dependencies.
+
+Remediation: copy required fixtures into package-owned `tests/fixtures/` with a `PROVENANCE.txt`
+or comment noting origin (documentation prose and comments may cite `.llm/runs/**` paths). Keep
+`.llm/runs/` excluded from bulk `deno task test` and CI shard discovery while preserving explicit
+single-file CLI execution where an accepted RFC requires it.
+
+### AP-35. Stale or process-leaking README
+
+A publishable package or plugin README that omits required structure (`## Install`, compiling
+`## Quick example` or `## Quick start`, `## Permissions`, public `## Docs`), links raw internal
+`docs/site/` paths, leaks internal GitHub issue numbers (`#NNN`), ships broken Markdown tables or
+relative links, or accumulates grandfathered `docs:copy` baseline debt.
+
+Remediation: remediate public READMEs under Doctrine Chapter 12 (`netscript-writing`) and enforce
+structural compliance via `F-25` (`deno task docs:readme:check`) alongside `F-21` (`deno task
+docs:copy`) and `deno task docs:readme-fences`.
+
+## Executable fitness functions (`F-22`..`F-25`)
+
+Fitness gate numbering continues consecutively from `F-1`..`F-19` (`F-20` reserved by RFC 0018,
+`F-21` public copy check). Blocking enforcement runs in required `ci.yml:quality` because
+`code-quality.yml` excludes Markdown, `.github/**`, `.llm/runs/**`, and `tools/**`.
+
+### F-22. Test hygiene gate
+
+Script: `.llm/tools/fitness/check-test-hygiene.ts` (`deno task check:test-hygiene`, catalog gate
+`test-hygiene`).
+
+Wired **unconditionally** in `ci.yml:quality` so diffs under `tools/fresh-ui-browser/**` or other
+classified-false paths never bypass it.
+
+- **Blocking checks:**
+  1. `discoverTests()` returns zero `.llm/runs/**` modules.
+  2. Executable code (`.ts`, `.tsx`, `.js`, `.mjs`) under `packages/`, `plugins/`, `apps/`, and
+     `tools/` contains zero non-comment references to `.llm/runs` (parsed via `@babel/parser` AST
+     comment spans so regex literals and JSX apostrophes never desync; catches both literal paths
+     and multi-argument `join`/`resolve` calls, `AP-34`).
+  3. Zero discovered test files carry an expired `@sunset <semver>` comment whose version is less
+     than or equal to root `deno.json`'s `version`, or a malformed `@sunset` tag (`AP-30`).
+- **Warning on PR / blocking under `--strict-drift`:** `ci-test-shards.json` unmeasured drift above
+  15% (`AP-31`). PR runs emit a non-blocking warning so unrelated PRs are not punished for
+  cumulative drift; maintainers can run `deno task check:test-hygiene -- --strict-drift` during
+  release or shard-refresh audits.
+- **Warning ratchet (`F-10`):** reports discovered test modules exceeding 500 LOC.
+
+### F-23. CI workflow hygiene gate
+
+Script: `.llm/tools/fitness/check-ci-workflows.ts` (`deno task check:ci-workflows`, catalog gate
+`ci-workflows`).
+
+Wired **unconditionally** in `ci.yml:quality` so workflow-only diffs never bypass it. Parses every
+`.github/workflows/*.yml` file with a locked YAML 1.2 parser against
+`.llm/tools/fitness/ci-workflow-policy.json`, failing closed on unlisted workflows, invalid
+concurrency or missing `queue: max`, missing `ready_for_review` / draft guards, `main`/`next`
+parity drift, fail-open classify guards, shell/YAML condition bypasses (`if: false`, `|| exit 0`,
+`set +e`), missing required steps or ordering, and `docs-checks.yml` security confinement violations
+(`AP-28`, `AP-32`).
+
+### F-24. Run-artifact hygiene gate
+
+Script: `.llm/tools/fitness/check-run-artifacts.ts` (`deno task check:run-artifacts`, catalog gate
+`run-artifacts`).
+
+Wired **unconditionally** in `ci.yml:quality` because `.llm/runs/**`-only diffs classify as `NONE`
+in `ci-classify-changes.ts`. Resolves the base commit fail-closed on shallow checkouts and inspects
+added and modified files under `.llm/runs/**` and `.llm/*.md`:
+
+- Rejects compiled binaries (`\x7fELF`, Mach-O, WebAssembly `\0asm`, PE `MZ` executables, and
+  binary extensions `.exe`, `.dll`, `.so`, `.dylib`, `.wasm`, `.o`, `.a`, `.bin`).
+- Rejects executable test files under `.llm/runs/**` matching `(?:^test|[._]test)\.[cm]?[jt]sx?$`.
+- Enforces size caps on newly added files under `.llm/runs/**`: `100 KiB` for media
+  (`.png`, `.webp`, `.jpg`, `.jpeg`, `.gif`, `.mp4`, `.mov`, `.webm`), `200 KiB` for logs/archives
+  (`.jsonl`, `.json.gz`, `.jsonl.txt`, `.ndjson`, `.gz`, `.zip`, `.tar`), and `500 KiB` for all
+  other files. Pre-existing oversized files fail on modification only if they become a binary,
+  become a test module, or increase in byte size.
+- Rejects newly added loose `.llm/*.md` files directly under `.llm/` other than `.llm/README.md`.
+
+### F-25. Unified README standard gate (`PENDING_SCRIPT` for extended checks & CI wiring)
+
+Script: `.llm/tools/validation/check-readme-standard.ts` (`deno task docs:readme:check`).
+
+- **Current implemented scope:** validates H1 `# @netscript/<name>`, `## Install` containing
+  `deno add jsr:@netscript/`, `## Quick example` or `## Quick start` with a fenced code block, and
+  `## Docs` or `## Documentation` with at least one Markdown link (invoked directly by
+  `.llm/tools/release/publish-readiness.ts`). Not yet wired into `ci.yml:quality`.
+- **Planned Wave 4 extension (`PENDING_SCRIPT`):** exempt `publish: false` packages (such as
+  `packages/bench`), add tagline byte limits, `## Permissions` (or `## Required permissions`), zero
+  raw `docs/site/` links, zero `#NNN` leaks, malformed-table and relative-link checks, expand
+  `COPY_GLOBS` to internal app/tool/example READMEs, and wire into `ci.yml:quality`
+  (`env.RUN == 'true'`) immediately after baseline README remediation completes so
+  `publish-readiness.ts` never breaks mid-transition.
+
+## Run-artifact retention and owner-controlled archival
+
+Per `AGENTS.md` Operating Rule 7, `.llm/runs/**` directories remain tracked cross-agent context and
+are never deleted automatically on PR merge. Release-cut archival uses
+`.llm/tools/maint/prune-runs.ts` (`deno task maint:prune-runs`), which is read-only (dry-run) by
+default and classifies every `.llm/runs/*` directory via citation-first tiers:
+
+1. **Tier 1 (Long-Term Keep):** directories cited by any accepted or draft RFC under `rfcs/`, or
+   named `rfc-*`, `arch-*`, or `*-rfc*`. Never deleted by `maint:prune-runs`.
+2. **Tier 2 (Program / Release / Default-Keep):** release orchestrations (retaining the latest two
+   stable releases by default), program/plan/epic/wave/design runs, and unmatched custom slices.
+3. **Tier 3 (Routine Slices):** merged `orch-divybot-*`, `fix-*`, `chore-*`, `docs-*`, `ci-*`,
+   `test-*`, `refactor-*`, and `perf-*` runs (plus superseded older release runs) eligible for
+   whole-directory pruning after a stable release cut.
+
+Running `maint:prune-runs --apply` requires an explicit owner-confirmed directory list
+(`--confirm-list` or `--confirm-file`) and fails closed if any confirmed directory has active
+inbound references anywhere in `deno.json`, `packages/`, `plugins/`, `apps/`, `tools/`, `docs/`,
+`rfcs/`, `.github/`, `.agents/`, `.llm/tools/`, `.llm/harness/`, or retained `.llm/runs/*`.
+
+## Review checklist
+
+- [ ] New tests live in required `ci.yml` once; no advisory workflow duplicates them (`AP-29`).
+- [ ] Transitional migration/shim tests carry `@sunset <semver|#issue>` (`AP-30`).
+- [ ] Workflow edits pass `deno task check:ci-workflows` and register policy in
+      `ci-workflow-policy.json` (`AP-28`, `AP-32`, `F-23`).
+- [ ] Gate-owned JSON baselines route to their owning gate in `ci-classify-changes.ts` (`AP-33`).
+- [ ] Executable code/tests have zero `.llm/runs/` dependencies (`AP-34`, `F-22`).
+- [ ] `.llm/runs/**` additions pass `deno task check:run-artifacts` (`F-24`); no `.llm/runs/**`
+      directories are deleted without explicit owner confirmation.

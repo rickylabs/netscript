@@ -207,8 +207,8 @@ function executableShellLines(run: string): string[] {
 
 function hasIfBypass(rawIf: unknown): boolean {
   if (rawIf === undefined) return false;
-  if (typeof rawIf === 'boolean') return true;
   if (typeof rawIf !== 'string') return true;
+  if (rawIf.trim().length === 0) return true;
   return hasConditionBypass(rawIf);
 }
 

@@ -472,6 +472,22 @@ jobs:
           .llm/tools/gates/run-gate.ts --gate ci-workflows --id quality-ci-workflows
           --output .llm/tmp/gate-receipts/quality/ci-workflows.json
 
+      - name: Run-artifact hygiene (F-24)
+        # Unconditional on every PR/push so .llm/runs/**-only diffs (classified NONE) never bypass it.
+        env:
+          GITHUB_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: >-
+          deno run --allow-read --allow-write --allow-run --allow-env
+          .llm/tools/gates/run-gate.ts --gate run-artifacts --id quality-run-artifacts
+          --output .llm/tmp/gate-receipts/quality/run-artifacts.json
+
+      - name: Test hygiene (F-22)
+        # Unconditional on every PR/push so tools/fresh-ui-browser/** and other classified-false diffs never bypass it.
+        run: >-
+          deno run --allow-read --allow-write --allow-run --allow-env
+          .llm/tools/gates/run-gate.ts --gate test-hygiene --id quality-test-hygiene
+          --output .llm/tmp/gate-receipts/quality/test-hygiene.json
+
       - name: Read toolchain pins
         id: toolchain
         run: |

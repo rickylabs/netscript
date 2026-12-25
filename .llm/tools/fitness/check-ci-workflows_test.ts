@@ -559,3 +559,25 @@ Deno.test('F-23 negative control: Pass 3 bypasses (unquoted YAML if: false, form
     assert(findings.some((f) => f.workflow === 'ci.yml' && f.rule === 'F-23:required-step'));
   }
 });
+
+Deno.test('F-23 negative control: adding an if condition (including empty or whitespace-only) to unconditional F-22, F-23, or F-24 quality gates fails closed', async () => {
+  for (
+    const marker of [
+      '      - name: CI workflow hygiene (F-23)\n',
+      '      - name: Run-artifact hygiene (F-24)\n',
+      '      - name: Test hygiene (F-22)\n',
+    ]
+  ) {
+    for (const badIf of ["env.RUN == 'true'", '""', '"   "', 'false', 'null']) {
+      const { workflows, policy } = await loadLiveInputs();
+      const ci = workflows.get('ci.yml')!;
+      assert(ci.includes(marker), `missing step marker ${marker.trim()}`);
+      workflows.set('ci.yml', ci.replace(marker, `${marker}        if: ${badIf}\n`));
+      const findings = auditWorkflowCollection(workflows, policy);
+      assert(
+        findings.some((f) => f.workflow === 'ci.yml' && f.rule === 'F-23:required-step'),
+        `expected F-23:required-step failure when conditioning ${marker.trim()} with if: ${badIf}`,
+      );
+    }
+  }
+});

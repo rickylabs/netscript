@@ -61,6 +61,10 @@ Fill this template during evaluation. Allowed result values: `PASS`, `FAIL`, `N/
 | F-18 | Sub-barrel lint              |        |          |            |
 | F-19 | Scoped source gate runners   |        |          |            |
 | F-21 | Public copy check            |        |          |            |
+| F-22 | Test hygiene gate            |        |          |            |
+| F-23 | CI workflow hygiene gate     |        |          |            |
+| F-24 | Run-artifact hygiene gate    |        |          |            |
+| F-25 | Unified README standard gate |        |          |            |
 
 ## Runtime Gates
 
@@ -108,6 +112,14 @@ outside scope. Use `DEBT_ACCEPTED` only with a matching `debt/arch-debt.md` entr
 | AP-25 |        |          |       |
 | AP-26 |        |          |       |
 | AP-27 |        |          |       |
+| AP-28 |        |          |       |
+| AP-29 |        |          |       |
+| AP-30 |        |          |       |
+| AP-31 |        |          |       |
+| AP-32 |        |          |       |
+| AP-33 |        |          |       |
+| AP-34 |        |          |       |
+| AP-35 |        |          |       |
 
 ## Arch-Debt Delta
 

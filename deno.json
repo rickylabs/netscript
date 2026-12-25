@@ -23,7 +23,7 @@
     "worker-options"
   ],
   "tasks": {
-    "ci": "deno ci && deno task ci:quality && deno task coverage:functions && deno task publish:dry-run && deno task audit:critical",
+    "ci": "deno ci && deno task ci:quality && deno task check:ci-workflows && deno task check:test-hygiene && deno task check:run-artifacts && deno task publish:dry-run && deno task audit:critical",
     "ci:quality": {
       "dependencies": [
         "check",
@@ -66,7 +66,7 @@
     "quality:scan:docs-content": "deno run --allow-read --allow-net=api.github.com --allow-env=GITHUB_TOKEN,GH_TOKEN .llm/tools/quality/scan-code-quality.ts --root docs/content --max-allow 7",
     "quality:scan:repo": "deno run --allow-read .llm/tools/quality/check-root-coverage.ts && deno run --allow-read --allow-net=api.github.com --allow-env=GITHUB_TOKEN,GH_TOKEN .llm/tools/quality/scan-code-quality.ts --root packages --root plugins --root apps --root .llm/tools/fitness --root .llm/tools/quality --root docs/site --max-allow 7",
     "quality:gate": "deno task quality:scan && deno task arch:check",
-    "coverage:functions": "rm -rf .llm/tmp/coverage/functions && deno test --allow-all --coverage=.llm/tmp/coverage/functions --coverage-raw-data-only packages/contracts/tests/errors_test.ts packages/service/tests/_fixtures/readme-examples_test.ts && deno run --allow-read --allow-write .llm/tools/reporting/report-function-coverage.ts --coverage .llm/tmp/coverage/functions --out .llm/tmp/coverage/function-report.json --package packages/contracts --package packages/plugin-triggers-core --package packages/service --package packages/plugin",
+    "coverage:functions": "rm -rf .llm/tmp/coverage/functions && deno test --allow-all --unstable-kv --coverage=.llm/tmp/coverage/functions --coverage-raw-data-only packages/contracts packages/plugin-triggers-core packages/service packages/plugin && deno run --allow-read --allow-write .llm/tools/reporting/report-function-coverage.ts --coverage .llm/tmp/coverage/functions --out .llm/tmp/coverage/function-report.json --package packages/contracts --package packages/plugin-triggers-core --package packages/service --package packages/plugin",
     "audit:critical": "deno audit --level critical",
     "deps:latest": "deno run --allow-read --allow-net .llm/tools/deps/latest.ts --pretty --behind-only",
     "deps:outdated": "deno run --allow-read --allow-net --allow-run .llm/tools/deps/standalone-deps.ts outdated --latest --pretty",
@@ -124,6 +124,8 @@
     "check:scaffold-versions": "deno run .llm/tools/validation/check-scaffold-versions.ts --pretty",
     "check:aspire-version-parity": "deno run --allow-read --allow-run=git .llm/tools/validation/check-aspire-version-parity.ts",
     "check:ci-workflows": "deno run --frozen --no-prompt --allow-read --allow-env=LOG_TOKENS,LOG_STREAM,LOG_LEVEL .llm/tools/fitness/check-ci-workflows.ts",
+    "check:test-hygiene": "deno run --frozen --no-prompt --allow-read .llm/tools/fitness/check-test-hygiene.ts",
+    "check:run-artifacts": "deno run --frozen --no-prompt --allow-read --allow-run=git --allow-env=GITHUB_BASE_SHA,GITHUB_EVENT_NAME,GITHUB_SHA .llm/tools/fitness/check-run-artifacts.ts",
     "check:netscript-jsr-specifiers": "deno run --allow-read .llm/tools/validation/check-netscript-jsr-specifiers.ts --pretty",
     "check:aspire-host-ports": "deno run --allow-read .llm/tools/validation/check-aspire-host-ports.ts --pretty",
     "figma:check": "deno run --allow-read --allow-run .llm/tools/run-deno-check.ts --root tools/figma-plugin --ext ts --deno-arg --frozen",
@@ -136,6 +138,7 @@
     "check:review-threads": "deno run --no-lock --allow-read --allow-run --allow-env --allow-net=api.github.com .llm/tools/validation/check-review-threads.ts",
     "maint:leak-check": "deno run --no-lock --allow-read --allow-write --allow-run .llm/tools/maint/teardown/leak-check.ts",
     "maint:teardown": "deno run --no-lock --allow-read --allow-write --allow-run .llm/tools/maint/teardown/teardown.ts",
+    "maint:prune-runs": "deno run --frozen --no-prompt --allow-read --allow-run=git --allow-write=.llm/runs .llm/tools/maint/prune-runs.ts",
     "maint:check-claude": "deno run --no-lock --allow-read --allow-run .llm/tools/maint/claude/validate-claude-surface.ts --pretty",
     "maint:claude-hook-log": "deno run --no-lock --no-prompt --allow-env=CLAUDE_PROJECT_DIR,NETSCRIPT_RUN_ID,CLAUDE_SESSION_ID --allow-write=.llm/tmp/claude/hooks .llm/tools/maint/claude/claude-hook-log.ts",
     "maint:dogfood-skills": "deno run --no-lock --allow-read --allow-write --allow-run .llm/tools/maint/dogfood-skills.ts",

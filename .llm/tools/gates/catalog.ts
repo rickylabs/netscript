@@ -186,6 +186,8 @@ export const GATE_CATALOG = {
   'scaffold-versions': ['deno', 'task', 'check:scaffold-versions'],
   'aspire-version-parity': ['deno', 'task', 'check:aspire-version-parity'],
   'ci-workflows': ['deno', 'task', 'check:ci-workflows'],
+  'test-hygiene': ['deno', 'task', 'check:test-hygiene'],
+  'run-artifacts': ['deno', 'task', 'check:run-artifacts'],
   'publish-dry-run': ['deno', 'task', 'publish:dry-run'],
   'audit-critical': ['deno', 'task', 'audit:critical'],
   'deps-check': ['deno', 'task', 'deps:check'],
