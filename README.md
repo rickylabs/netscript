@@ -14,7 +14,7 @@ inside the web app or on its own server. The code that calls it stays the same.
 [![CI](https://github.com/rickylabs/netscript/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/rickylabs/netscript/actions/workflows/ci.yml)
 [![License](https://img.shields.io/github/license/rickylabs/netscript)](LICENSE)
 
-**[Website](https://rickylabs.github.io/netscript/)**&emsp;[Docs](https://rickylabs.github.io/netscript/docs/)&emsp;[Quickstart](https://rickylabs.github.io/netscript/quickstart/)&emsp;[Benchmarks](https://rickylabs.github.io/netscript/benchmarks/)&emsp;[Themes](https://rickylabs.github.io/netscript/create/)
+**[Website](https://rickylabs.github.io/netscript/)**&emsp;[Docs](https://rickylabs.github.io/netscript/docs/)&emsp;[Benchmarks](https://rickylabs.github.io/netscript/benchmarks/)&emsp;[Themes](https://rickylabs.github.io/netscript/create/)
 
 <p>
   <a href="https://rickylabs.github.io/netscript/">
