@@ -578,7 +578,7 @@ test('without scripts the page shows the app, the command and how to go on', asy
   await page.goto('create/');
   await expect(page.locator('.no-script')).toBeVisible();
   await expect(page.locator('.no-script code')).toHaveText(
-    /^deno run -A (?:--minimum-dependency-age=0 )?jsr:@netscript\/cli(?:@\S+)? init my-app --preset ns2_studio-utility$/,
+    /^deno run -A (?:--minimum-dependency-age=0 )?jsr:@netscript\/cli(?:@\d\S+)? init my-app --preset ns2_studio-utility$/,
   );
   await expect(app(page).getByRole('heading', { level: 1, name: 'Overview' })).toBeVisible();
   await context.close();

@@ -138,10 +138,10 @@ in the browser. The full documentation catalog, the preset codec and component e
 absent from the first requests. Budget negative controls fail raw and gzip independently.
 
 `presets.json` contains only what the app in the frame needs to show a theme: its id, component
-style, language, flavor and density. `catalog.json` remains available for the reference census,
-without a runtime dependency. Native Deno code splitting generates one lazy module per Acme screen
-and per component example. All chunks and CSS are static deployment assets. Adding a component needs
-its registry entry and an example, not a maintained preview inventory.
+style, language, flavor, density and charts. `catalog.json` remains available for the reference
+census, without a runtime dependency. Native Deno code splitting generates one lazy module per Acme
+screen and per component example. All chunks and CSS are static deployment assets. Adding a component
+needs its registry entry and an example, not a maintained preview inventory.
 
 ## Add a setting
 
