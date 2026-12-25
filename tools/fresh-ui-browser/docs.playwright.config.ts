@@ -9,7 +9,7 @@ const output = process.env.DOCS_BROWSER_OUTPUT_DIR || 'test-results/docs';
 export default defineConfig({
   testDir: './docs-tests',
   outputDir: output,
-  workers: 1,
+  workers: process.env.CI ? 2 : 1,
   retries: 0,
   fullyParallel: false,
   timeout: 90_000,
