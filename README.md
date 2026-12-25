@@ -28,8 +28,8 @@ inside the web app or on its own server. The code that calls it stays the same.
 ## Quickstart
 
 You need [Deno](https://docs.deno.com/runtime/getting_started/installation/), the
-[Aspire CLI](https://aspire.dev) and Docker. Aspire runs PostgreSQL and Garnet, a cache that is
-compatible with Redis, in containers.
+[Aspire CLI](https://aspire.dev) and Docker. Aspire runs PostgreSQL and Garnet, a Redis-compatible
+cache, in containers.
 
 <!-- readme-quickstart:start -->
 
@@ -41,8 +41,8 @@ deno install --global --allow-all --name netscript --minimum-dependency-age=0 js
 netscript init my-app --db postgres --service --yes
 ```
 
-Replace `<version>` with the version on [jsr.io/@netscript/cli](https://jsr.io/@netscript/cli). With
-`--minimum-dependency-age=0`, Deno also installs a version from the last 24 hours.
+Replace `<version>` with the version on [jsr.io/@netscript/cli](https://jsr.io/@netscript/cli). The
+option `--minimum-dependency-age=0` lets Deno install a version from the last 24 hours.
 
 ```bash
 # Start the databases, service and app
@@ -98,7 +98,8 @@ invite: baseContract
 ```
 
 The service checks the session, the role and the input before it calls the handler. The handler
-stores the invitation and starts a job.
+stores the invitation and starts a job. To do both in one transaction, use a
+[command](https://rickylabs.github.io/netscript/services-sdk/commands/).
 
 ```ts
 // services/members/routers/invite.ts
@@ -123,8 +124,8 @@ invite: v1.members.invite.handler(async ({ input, errors }) => {
 }),
 ```
 
-The page calls the service through a typed client. This is a function call when the service runs
-inside the web app, and an HTTP request when it runs on its own server.
+The page calls the service through a typed client. When the service runs inside the web app, this is
+a function call. When it runs on its own server, the client sends an HTTP request.
 
 ```tsx
 // apps/web/routes/members/invite.tsx
@@ -137,9 +138,9 @@ export const { handler, default: page } = definePage()
   .build();
 ```
 
-A worker sends the email. When the job fails, it runs three more times by default, and then its
-message goes to the dead letter queue. With the idempotency key, Resend sends the email once in 24
-hours, even when the job runs again.
+A worker sends the email through Resend. When the job fails, it runs three more times by default,
+and then its message goes to the dead letter queue. With the idempotency key, Resend sends the email
+once in 24 hours, even when the job runs again.
 
 ```ts
 // workers/jobs/send-invitation.ts
@@ -160,29 +161,29 @@ export default defineJobHandler(Invitation, async ({ payload, signal }) => {
 
 ## What is included
 
-| Area                                                                                   | What it does                                                                                 |
-| -------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| [Pages](https://rickylabs.github.io/netscript/web-layer/)                              | Server rendering, typed routes, forms, partials and islands                                  |
-| [Components](https://rickylabs.github.io/netscript/design-system/components/)          | 103 components, copied into your project as source code                                      |
-| [Charts](https://rickylabs.github.io/netscript/reference/charts/)                      | 17 kinds, rendered on the server as HTML and CSS                                             |
-| [Services](https://rickylabs.github.io/netscript/services-sdk/services/)               | Typed calls and REST from one contract, OpenAPI, health checks, CORS and TLS                 |
-| [SDK](https://rickylabs.github.io/netscript/services-sdk/sdk/)                         | Typed clients, a query cache, service discovery and live collections                         |
-| [Database](https://rickylabs.github.io/netscript/data-persistence/database/)           | Drizzle with migrations and seeds for PostgreSQL, MySQL, SQL Server, SQLite and Turso        |
-| [Queues](https://rickylabs.github.io/netscript/data-persistence/kv-queues-cron/)       | Redis, RabbitMQ, PostgreSQL or Deno KV, and a key-value store on Redis or Deno KV            |
-| [Commands](https://rickylabs.github.io/netscript/services-sdk/commands/)               | A write, its receipt, an audit record and an outbox message in one transaction               |
-| [Jobs](https://rickylabs.github.io/netscript/background-processing/workers/)           | Leases, retries, progress and a dead letter queue                                            |
-| [Tasks](https://rickylabs.github.io/netscript/background-processing/polyglot-tasks/)   | Python, .NET, shell, PowerShell and other programs, in the same trace                        |
-| [Sagas](https://rickylabs.github.io/netscript/durable-workflows/sagas/)                | Workflows with stored state, timers and compensation                                         |
-| [Streams](https://rickylabs.github.io/netscript/durable-workflows/streams/)            | Live data with replay after a lost connection, and changes from PostgreSQL                   |
-| [Triggers](https://rickylabs.github.io/netscript/durable-workflows/triggers/)          | Schedules with a time zone, signed webhooks and file changes                                 |
-| [Notifications](https://rickylabs.github.io/netscript/reference/plugin-notifications/) | Inbox, Web Push, Firebase, email and SMS, with topics and preferences                        |
-| [Sign-in](https://rickylabs.github.io/netscript/identity-access/auth/)                 | Better Auth, WorkOS and 14 presets for OAuth and OpenID Connect                              |
-| [Directory](https://rickylabs.github.io/netscript/identity-access/directory/)          | Users and groups from Active Directory and Samba                                             |
-| [AI](https://rickylabs.github.io/netscript/ai/)                                        | Agents, tools with approvals, stored chats, generated views, MCP clients and servers        |
-| [Plugins](https://rickylabs.github.io/netscript/explanation/plugin-system/)            | A package format for services, tables, jobs, streams and pages                               |
-| [Telemetry](https://rickylabs.github.io/netscript/observability/telemetry/)            | OpenTelemetry traces, metrics and logs across services, jobs and tasks                       |
-| [Desktop](https://rickylabs.github.io/netscript/reference/cli/commands/#packaging)     | The web app as an installed app on macOS, Windows and Linux                                  |
-| [Deployment](https://rickylabs.github.io/netscript/orchestration-runtime/)             | Ten targets, from one server to a Kubernetes cluster                                         |
+| Area                                                                                   | What it does                                                                          |
+| -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| [Pages](https://rickylabs.github.io/netscript/web-layer/)                              | Server rendering, typed routes, forms, partials and islands                           |
+| [Components](https://rickylabs.github.io/netscript/design-system/components/)          | 103 components, copied into your project as source code                               |
+| [Charts](https://rickylabs.github.io/netscript/reference/charts/)                      | 17 kinds, rendered on the server as HTML and CSS                                      |
+| [Services](https://rickylabs.github.io/netscript/services-sdk/services/)               | Typed calls and REST from one contract, OpenAPI, health checks, CORS and TLS          |
+| [SDK](https://rickylabs.github.io/netscript/services-sdk/sdk/)                         | Typed clients, a query cache, service discovery and live collections                  |
+| [Database](https://rickylabs.github.io/netscript/data-persistence/database/)           | Drizzle with migrations and seeds for PostgreSQL, MySQL, SQL Server, SQLite and Turso |
+| [Queues](https://rickylabs.github.io/netscript/data-persistence/kv-queues-cron/)       | Redis, RabbitMQ, PostgreSQL or Deno KV, and a key-value store on Redis or Deno KV     |
+| [Commands](https://rickylabs.github.io/netscript/services-sdk/commands/)               | A write, its receipt, an audit record and an outbox message in one transaction        |
+| [Jobs](https://rickylabs.github.io/netscript/background-processing/workers/)           | Leases, retries, progress and a dead letter queue                                     |
+| [Tasks](https://rickylabs.github.io/netscript/background-processing/polyglot-tasks/)   | Python, .NET, shell, PowerShell and other programs, in the same trace                 |
+| [Sagas](https://rickylabs.github.io/netscript/durable-workflows/sagas/)                | Workflows with stored state, timers and compensation                                  |
+| [Streams](https://rickylabs.github.io/netscript/durable-workflows/streams/)            | Live data with replay after a lost connection, and changes from PostgreSQL            |
+| [Triggers](https://rickylabs.github.io/netscript/durable-workflows/triggers/)          | Schedules with a time zone, signed webhooks and file changes                          |
+| [Notifications](https://rickylabs.github.io/netscript/reference/plugin-notifications/) | Inbox, Web Push, Firebase, email and SMS, with topics and preferences                 |
+| [Authentication](https://rickylabs.github.io/netscript/identity-access/auth/)          | Better Auth, WorkOS and 14 presets for OAuth and OpenID Connect                       |
+| [Directory](https://rickylabs.github.io/netscript/identity-access/directory/)          | Users and groups from Active Directory and Samba                                      |
+| [AI](https://rickylabs.github.io/netscript/ai/)                                        | Agents, tools with approvals, stored chats, generated views and an MCP client         |
+| [Plugins](https://rickylabs.github.io/netscript/explanation/plugin-system/)            | A package format for services, tables, jobs, streams and pages                        |
+| [Telemetry](https://rickylabs.github.io/netscript/observability/telemetry/)            | OpenTelemetry traces, metrics and logs across services, jobs and tasks                |
+| [Desktop](https://rickylabs.github.io/netscript/reference/cli/commands/#packaging)     | The web app as an installed app on macOS, Windows and Linux                           |
+| [Deployment](https://rickylabs.github.io/netscript/orchestration-runtime/)             | Ten targets, from one server to a Kubernetes cluster                                  |
 
 ## Plugins
 
@@ -209,13 +210,17 @@ on JSR for everybody, or keep it inside your company. One team builds billing, a
 with one command.
 
 ```bash
+# Create a plugin in your project
 netscript plugin new billing
+
+# Add a published plugin to an app
 netscript plugin install @acme/plugin-billing
 ```
 
-The first command creates two packages: your logic, and a thin one that connects it to NetScript.
-The second adds the plugin to an app, with its processes, its tables, its settings and its first
-files. It asks you before it runs code from somebody else. The
+`plugin new` creates two packages: one for your logic, and a thin one that connects it to NetScript.
+`plugin install` adds the processes, the tables, the settings and the first files of a plugin to
+your app. It takes the plugin from JSR, or from a folder with `--local-path`, and asks you before it
+runs code from somebody else. The
 [plugin guide](https://rickylabs.github.io/netscript/orchestration-runtime/how-to/author-a-plugin/)
 builds a plugin step by step.
 
@@ -235,18 +240,20 @@ has the eight fastest of the twelve stacks:
 | Rails            |               2,943 |      35.1 |
 | Next.js          |               2,716 |      77.2 |
 
-NetScript is compiled with Bun in this test. Each stack has 2 GiB of memory on an AMD Ryzen 7 255.
-Of the requests, 75% read a list or a single record, and 25% write.
+In the API tests, NetScript is compiled with Bun, each stack has 2 GiB of memory on an AMD Ryzen 7
+255, and each figure is the fastest run. 75% of the requests read a list or a single record, and 25%
+write.
 
 - **Full application**: with authentication, rate limiting, Redis, an outbox and OpenTelemetry,
-  NetScript answers 5,934 requests per second on 4 vCPUs. NestJS, the next TypeScript stack, answers
-  2,676.
-- **Pages**: 3,045 pages per second on Deno and 391 with Next.js. Each page shows 50 rows from
-  PostgreSQL on 2 vCPUs. NetScript sends no script for it, and Next.js sends 174 KB with gzip.
-- **Cold start**: 130 ms to the first response of the API on 1 vCPU, the median of 15 starts.
+  NetScript is the fastest TypeScript stack. On 4 vCPUs it answers 5,934 requests per second with a
+  p99 of 38 ms. NestJS follows with 2,676 and 78 ms.
+- **Pages**: 3,511 pages per second with Bun and 3,045 with Deno, and 391 with Next.js. Each page
+  shows 50 rows from PostgreSQL, on 2 vCPUs and with 32 connections. NetScript loads no script files
+  for it, and Next.js loads 174 KB with gzip.
+- **Cold start**: the API sends its first response after 130 ms on 1 vCPU, the median of 15 starts.
 
-The [benchmarks](https://rickylabs.github.io/netscript/benchmarks/) show the other stacks, the
-method and the source code.
+The [benchmarks](https://rickylabs.github.io/netscript/benchmarks/) show the results of all stacks,
+the method and the source code.
 
 ## Starters and themes
 
@@ -282,10 +289,10 @@ running app and gives you the command for your project.
 netscript agent init
 ```
 
-This connects Claude Code, VS Code, Zed or OpenCode to your project. The agent gets:
+The command connects Claude Code, VS Code, Zed or OpenCode to your project. The agent gets:
 
-- **MCP server**: 35 tools for the docs, the exported functions, the database, traces, failed jobs and
-  the running services.
+- **MCP server**: 35 tools for the docs, the exported functions, the database, traces, failed jobs
+  and the running services.
 - **Skills**: instructions for building, operating and reviewing a NetScript app.
 - **Command rules**: the agent can add components and check the database. A migration needs your
   approval. A deployment and a database reset are refused.
@@ -298,7 +305,8 @@ each of them.
 `netscript deploy` runs the app on a Linux or Windows server, with Docker, Docker Compose or
 Kubernetes, on Deno Deploy, on Google Cloud Run, or on Azure with App Service, Container Apps or
 Kubernetes Service. On a server, each process is one binary that systemd or Windows runs as a
-service.
+service. The web app and the services inside it run on Deno, Node.js or Bun, without a change in
+your code.
 
 ```bash
 netscript deploy compose plan
@@ -310,18 +318,24 @@ covers permissions, databases and CI.
 
 ## Desktop
 
-The installed app shows your pages in its own window and calls your code with the types of the same
+The installed app shows your pages in its own window and calls your services through the same
 contract. Menus, the tray, dialogs and notifications come from the operating system.
 
 ```bash
 netscript ui:add desktop
+```
+
+This command copies the tray menu, the dialogs, the window controls and the update prompt into your
+web app. The
+[desktop guide](https://rickylabs.github.io/netscript/web-layer/how-to/build-a-desktop-frontend/)
+shows how to open your pages in a native window. Then one command builds the DMG, MSI, AppImage, DEB
+or RPM packages:
+
+```bash
 netscript deploy desktop package
 ```
 
-The second command builds DMG, MSI, AppImage, DEB or RPM packages. Updates are signed with Ed25519,
-and the app verifies them with your public key. The
-[desktop guide](https://rickylabs.github.io/netscript/web-layer/how-to/build-a-desktop-frontend/)
-starts with an existing web app.
+Updates are signed with Ed25519, and the app verifies them with your public key.
 
 ## Package map
 
@@ -332,88 +346,140 @@ NetScript has 46 packages and 7 plugins. Their names start with `@netscript/`.
 
 **Web apps**
 
-- [fresh](packages/fresh/README.md): typed routes, page builders, forms and partials ([JSR](https://jsr.io/@netscript/fresh))
-- [fresh-runtime](packages/fresh-runtime/README.md): the web server, the build and the hydration of islands ([JSR](https://jsr.io/@netscript/fresh-runtime))
-- [fresh-ui](packages/fresh-ui/README.md): the registry of components and the interactive primitives ([JSR](https://jsr.io/@netscript/fresh-ui))
-- [fresh-ui-themes](packages/fresh-ui-themes/README.md): the themes and their design rules ([JSR](https://jsr.io/@netscript/fresh-ui-themes))
-- [charts](packages/charts/README.md): charts as HTML and CSS ([JSR](https://jsr.io/@netscript/charts))
+- [fresh](packages/fresh/README.md): typed routes, page builders, forms and partials
+  ([JSR](https://jsr.io/@netscript/fresh))
+- [fresh-runtime](packages/fresh-runtime/README.md): the web server, the build and the hydration of
+  islands ([JSR](https://jsr.io/@netscript/fresh-runtime))
+- [fresh-ui](packages/fresh-ui/README.md): the registry of components and the interactive primitives
+  ([JSR](https://jsr.io/@netscript/fresh-ui))
+- [fresh-ui-themes](packages/fresh-ui-themes/README.md): the themes and their design rules
+  ([JSR](https://jsr.io/@netscript/fresh-ui-themes))
+- [charts](packages/charts/README.md): charts as HTML and CSS
+  ([JSR](https://jsr.io/@netscript/charts))
 
 **Services and clients**
 
-- [contracts](packages/contracts/README.md): the base contract, access rules and error codes ([JSR](https://jsr.io/@netscript/contracts))
-- [service](packages/service/README.md): the service runtime, with OpenAPI, health checks and shutdown ([JSR](https://jsr.io/@netscript/service))
-- [sdk](packages/sdk/README.md): typed clients, the query cache and service discovery ([JSR](https://jsr.io/@netscript/sdk))
-- [config](packages/config/README.md): the project configuration ([JSR](https://jsr.io/@netscript/config))
-- [runtime-config](packages/runtime-config/README.md): settings that change while the app runs ([JSR](https://jsr.io/@netscript/runtime-config))
+- [contracts](packages/contracts/README.md): the base contract, access rules and error codes
+  ([JSR](https://jsr.io/@netscript/contracts))
+- [service](packages/service/README.md): the service runtime, with OpenAPI, health checks and
+  shutdown ([JSR](https://jsr.io/@netscript/service))
+- [sdk](packages/sdk/README.md): typed clients, the query cache and service discovery
+  ([JSR](https://jsr.io/@netscript/sdk))
+- [config](packages/config/README.md): the project configuration
+  ([JSR](https://jsr.io/@netscript/config))
+- [runtime-config](packages/runtime-config/README.md): settings that change while the app runs
+  ([JSR](https://jsr.io/@netscript/runtime-config))
 - [logger](packages/logger/README.md): structured logs ([JSR](https://jsr.io/@netscript/logger))
-- [telemetry](packages/telemetry/README.md): traces across services, queues and subprocesses ([JSR](https://jsr.io/@netscript/telemetry))
+- [telemetry](packages/telemetry/README.md): traces across services, queues and subprocesses
+  ([JSR](https://jsr.io/@netscript/telemetry))
 
 **Data**
 
-- [database](packages/database/README.md): transactions, connection pools and command records ([JSR](https://jsr.io/@netscript/database))
-- [database-drizzle](packages/database-drizzle/README.md): schemas, migrations and typed views for Drizzle ([JSR](https://jsr.io/@netscript/database-drizzle))
-- [database-drizzle-postgres](packages/database-drizzle-postgres/README.md): PostgreSQL with row level security ([JSR](https://jsr.io/@netscript/database-drizzle-postgres))
-- [database-drizzle-mysql](packages/database-drizzle-mysql/README.md): MySQL ([JSR](https://jsr.io/@netscript/database-drizzle-mysql))
-- [database-drizzle-mssql](packages/database-drizzle-mssql/README.md): SQL Server ([JSR](https://jsr.io/@netscript/database-drizzle-mssql))
-- [database-drizzle-sqlite](packages/database-drizzle-sqlite/README.md): SQLite ([JSR](https://jsr.io/@netscript/database-drizzle-sqlite))
-- [database-drizzle-turso](packages/database-drizzle-turso/README.md): Turso, local or in the cloud ([JSR](https://jsr.io/@netscript/database-drizzle-turso))
-- [kv](packages/kv/README.md): key-value data on Redis or Deno KV ([JSR](https://jsr.io/@netscript/kv))
-- [queue](packages/queue/README.md): queues on Redis, RabbitMQ, PostgreSQL or Deno KV ([JSR](https://jsr.io/@netscript/queue))
-- [cron](packages/cron/README.md): schedules, with a test clock ([JSR](https://jsr.io/@netscript/cron))
-- [watchers](packages/watchers/README.md): file changes as events ([JSR](https://jsr.io/@netscript/watchers))
+- [database](packages/database/README.md): transactions, connection pools and command records
+  ([JSR](https://jsr.io/@netscript/database))
+- [database-drizzle](packages/database-drizzle/README.md): schemas, migrations and typed views for
+  Drizzle ([JSR](https://jsr.io/@netscript/database-drizzle))
+- [database-drizzle-postgres](packages/database-drizzle-postgres/README.md): PostgreSQL with row
+  level security ([JSR](https://jsr.io/@netscript/database-drizzle-postgres))
+- [database-drizzle-mysql](packages/database-drizzle-mysql/README.md): MySQL
+  ([JSR](https://jsr.io/@netscript/database-drizzle-mysql))
+- [database-drizzle-mssql](packages/database-drizzle-mssql/README.md): SQL Server
+  ([JSR](https://jsr.io/@netscript/database-drizzle-mssql))
+- [database-drizzle-sqlite](packages/database-drizzle-sqlite/README.md): SQLite
+  ([JSR](https://jsr.io/@netscript/database-drizzle-sqlite))
+- [database-drizzle-turso](packages/database-drizzle-turso/README.md): Turso, local or in the cloud
+  ([JSR](https://jsr.io/@netscript/database-drizzle-turso))
+- [kv](packages/kv/README.md): key-value data on Redis or Deno KV
+  ([JSR](https://jsr.io/@netscript/kv))
+- [queue](packages/queue/README.md): queues on Redis, RabbitMQ, PostgreSQL or Deno KV
+  ([JSR](https://jsr.io/@netscript/queue))
+- [cron](packages/cron/README.md): schedules, with a test clock
+  ([JSR](https://jsr.io/@netscript/cron))
+- [watchers](packages/watchers/README.md): file changes as events
+  ([JSR](https://jsr.io/@netscript/watchers))
 
 **Sign-in and directory**
 
-- [auth-better-auth](packages/auth-better-auth/README.md): Better Auth ([JSR](https://jsr.io/@netscript/auth-better-auth))
-- [auth-workos](packages/auth-workos/README.md): WorkOS AuthKit ([JSR](https://jsr.io/@netscript/auth-workos))
-- [auth-kv-oauth](packages/auth-kv-oauth/README.md): OAuth and OpenID Connect ([JSR](https://jsr.io/@netscript/auth-kv-oauth))
-- [directory-ldap](packages/directory-ldap/README.md): Active Directory and Samba ([JSR](https://jsr.io/@netscript/directory-ldap))
+- [auth-better-auth](packages/auth-better-auth/README.md): Better Auth
+  ([JSR](https://jsr.io/@netscript/auth-better-auth))
+- [auth-workos](packages/auth-workos/README.md): WorkOS AuthKit
+  ([JSR](https://jsr.io/@netscript/auth-workos))
+- [auth-kv-oauth](packages/auth-kv-oauth/README.md): OAuth and OpenID Connect
+  ([JSR](https://jsr.io/@netscript/auth-kv-oauth))
+- [directory-ldap](packages/directory-ldap/README.md): Active Directory and Samba
+  ([JSR](https://jsr.io/@netscript/directory-ldap))
 
 **Messages**
 
 - [email](packages/email/README.md): SMTP, Resend and Bird ([JSR](https://jsr.io/@netscript/email))
 - [sms](packages/sms/README.md): Bird and Twilio ([JSR](https://jsr.io/@netscript/sms))
-- [push-webpush](packages/push-webpush/README.md): Web Push ([JSR](https://jsr.io/@netscript/push-webpush))
-- [push-fcm](packages/push-fcm/README.md): Firebase Cloud Messaging ([JSR](https://jsr.io/@netscript/push-fcm))
+- [push-webpush](packages/push-webpush/README.md): Web Push
+  ([JSR](https://jsr.io/@netscript/push-webpush))
+- [push-fcm](packages/push-fcm/README.md): Firebase Cloud Messaging
+  ([JSR](https://jsr.io/@netscript/push-fcm))
 
 **AI and tools**
 
-- [ai](packages/ai/README.md): models, agents, tools and the MCP client ([JSR](https://jsr.io/@netscript/ai))
-- [mcp](packages/mcp/README.md): the MCP server for coding agents ([JSR](https://jsr.io/@netscript/mcp))
+- [ai](packages/ai/README.md): models, agents, tools and the MCP client
+  ([JSR](https://jsr.io/@netscript/ai))
+- [mcp](packages/mcp/README.md): the MCP server for coding agents
+  ([JSR](https://jsr.io/@netscript/mcp))
 - [cli](packages/cli/README.md): the `netscript` command ([JSR](https://jsr.io/@netscript/cli))
-- [aspire](packages/aspire/README.md): the resource graph for Aspire ([JSR](https://jsr.io/@netscript/aspire))
+- [aspire](packages/aspire/README.md): the resource graph for Aspire
+  ([JSR](https://jsr.io/@netscript/aspire))
 
 **Plugins**
 
-- [plugin-workers](plugins/workers/README.md): jobs, tasks and schedules ([JSR](https://jsr.io/@netscript/plugin-workers))
-- [plugin-sagas](plugins/sagas/README.md): workflows with compensation ([JSR](https://jsr.io/@netscript/plugin-sagas))
-- [plugin-triggers](plugins/triggers/README.md): webhooks, schedules and file changes ([JSR](https://jsr.io/@netscript/plugin-triggers))
-- [plugin-streams](plugins/streams/README.md): streams with replay ([JSR](https://jsr.io/@netscript/plugin-streams))
-- [plugin-auth](plugins/auth/README.md): the sign-in service and its sessions ([JSR](https://jsr.io/@netscript/plugin-auth))
-- [plugin-notifications](plugins/notifications/README.md): the inbox and the delivery channels ([JSR](https://jsr.io/@netscript/plugin-notifications))
-- [plugin-ai](plugins/ai/README.md): the chat page, its route and its agents ([JSR](https://jsr.io/@netscript/plugin-ai))
+- [plugin-workers](plugins/workers/README.md): jobs, tasks and schedules
+  ([JSR](https://jsr.io/@netscript/plugin-workers))
+- [plugin-sagas](plugins/sagas/README.md): workflows with compensation
+  ([JSR](https://jsr.io/@netscript/plugin-sagas))
+- [plugin-triggers](plugins/triggers/README.md): webhooks, schedules and file changes
+  ([JSR](https://jsr.io/@netscript/plugin-triggers))
+- [plugin-streams](plugins/streams/README.md): streams with replay
+  ([JSR](https://jsr.io/@netscript/plugin-streams))
+- [plugin-auth](plugins/auth/README.md): the sign-in service and its sessions
+  ([JSR](https://jsr.io/@netscript/plugin-auth))
+- [plugin-notifications](plugins/notifications/README.md): the inbox and the delivery channels
+  ([JSR](https://jsr.io/@netscript/plugin-notifications))
+- [plugin-ai](plugins/ai/README.md): the chat page, its route and its agents
+  ([JSR](https://jsr.io/@netscript/plugin-ai))
 
 **Contracts for your own plugins and adapters**
 
-- [plugin](packages/plugin/README.md): the definition of a plugin ([JSR](https://jsr.io/@netscript/plugin))
-- [plugin-frontend-core](packages/plugin-frontend-core/README.md): pages and panels of a plugin ([JSR](https://jsr.io/@netscript/plugin-frontend-core))
-- [devtools-core](packages/devtools-core/README.md): panels in the developer tools ([JSR](https://jsr.io/@netscript/devtools-core))
-- [plugin-workers-core](packages/plugin-workers-core/README.md): jobs, tasks and workflows ([JSR](https://jsr.io/@netscript/plugin-workers-core))
-- [plugin-sagas-core](packages/plugin-sagas-core/README.md): sagas and their stores ([JSR](https://jsr.io/@netscript/plugin-sagas-core))
-- [plugin-triggers-core](packages/plugin-triggers-core/README.md): triggers and webhook verifiers ([JSR](https://jsr.io/@netscript/plugin-triggers-core))
-- [plugin-streams-core](packages/plugin-streams-core/README.md): stream schemas and producers ([JSR](https://jsr.io/@netscript/plugin-streams-core))
-- [plugin-auth-core](packages/plugin-auth-core/README.md): sign-in backends and sessions ([JSR](https://jsr.io/@netscript/plugin-auth-core))
-- [plugin-directory-core](packages/plugin-directory-core/README.md): directory adapters ([JSR](https://jsr.io/@netscript/plugin-directory-core))
-- [plugin-notifications-core](packages/plugin-notifications-core/README.md): notification channels ([JSR](https://jsr.io/@netscript/plugin-notifications-core))
-- [plugin-ai-core](packages/plugin-ai-core/README.md): the contract of the AI routes ([JSR](https://jsr.io/@netscript/plugin-ai-core))
+- [plugin](packages/plugin/README.md): the definition of a plugin
+  ([JSR](https://jsr.io/@netscript/plugin))
+- [plugin-frontend-core](packages/plugin-frontend-core/README.md): pages and panels of a plugin
+  ([JSR](https://jsr.io/@netscript/plugin-frontend-core))
+- [devtools-core](packages/devtools-core/README.md): panels in the developer tools
+  ([JSR](https://jsr.io/@netscript/devtools-core))
+- [plugin-workers-core](packages/plugin-workers-core/README.md): jobs, tasks and workflows
+  ([JSR](https://jsr.io/@netscript/plugin-workers-core))
+- [plugin-sagas-core](packages/plugin-sagas-core/README.md): sagas and their stores
+  ([JSR](https://jsr.io/@netscript/plugin-sagas-core))
+- [plugin-triggers-core](packages/plugin-triggers-core/README.md): triggers and webhook verifiers
+  ([JSR](https://jsr.io/@netscript/plugin-triggers-core))
+- [plugin-streams-core](packages/plugin-streams-core/README.md): stream schemas and producers
+  ([JSR](https://jsr.io/@netscript/plugin-streams-core))
+- [plugin-auth-core](packages/plugin-auth-core/README.md): sign-in backends and sessions
+  ([JSR](https://jsr.io/@netscript/plugin-auth-core))
+- [plugin-directory-core](packages/plugin-directory-core/README.md): directory adapters
+  ([JSR](https://jsr.io/@netscript/plugin-directory-core))
+- [plugin-notifications-core](packages/plugin-notifications-core/README.md): notification channels
+  ([JSR](https://jsr.io/@netscript/plugin-notifications-core))
+- [plugin-ai-core](packages/plugin-ai-core/README.md): the contract of the AI routes
+  ([JSR](https://jsr.io/@netscript/plugin-ai-core))
+
 </details>
 
 ## Documentation
 
 - [Tutorials](https://rickylabs.github.io/netscript/tutorials/): build an app from the first file
 - [How-to guides](https://rickylabs.github.io/netscript/how-to/): solve one task
-- [Reference](https://rickylabs.github.io/netscript/reference/): look up an export, an option or a command
-- [Architecture](https://rickylabs.github.io/netscript/explanation/architecture/): see how the parts work together
+- [Reference](https://rickylabs.github.io/netscript/reference/): look up an export, an option or a
+  command
+- [Architecture](https://rickylabs.github.io/netscript/explanation/architecture/): see how the parts
+  work together
 
 ## Contributing
 
