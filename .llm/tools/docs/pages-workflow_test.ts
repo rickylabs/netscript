@@ -310,4 +310,12 @@ Deno.test('Pages requires parity reports and verifies next after deployment with
   assert(!job('build').includes('--require-preview'));
   assert(job('live-next').includes('needs: [deploy, parity]'));
   assert(job('live-next').includes('run: deno task docs:parity:live'));
+  assert(
+    job('deploy').includes('group: pages-deploy'),
+    'deploy must hold the repo-wide pages-deploy concurrency mutex',
+  );
+  assert(
+    pages.includes("cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}"),
+    'next and PR runs should cancel superseded builds while main stays uncancelled',
+  );
 });

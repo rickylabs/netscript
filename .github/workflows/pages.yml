@@ -64,23 +64,17 @@ on:
 permissions:
   contents: read
 
-# Queue policy: every non-PR event, including ordinary pushes to main, resolves
-# to the repo-wide `pages-deploy` group because one site is a global resource.
-# `cancel-in-progress: false` protects the RUNNING deployment but, by itself,
-# leaves only one PENDING slot; a third arrival evicts that pending job, whose
-# `cancelled` conclusion and zero executed steps distinguish queue eviction from
-# mid-execution cancellation. Retain every arrival for serial execution.
-# This guarantee applies only to arrivals carrying this workflow revision:
-# dispatches from stale branches use that ref's older queue policy and can still
-# displace a pending `pages-deploy` entry until those branch copies converge.
-#
-# The deploy job's `github-pages` environment applies deployment protections;
-# GitHub environments and concurrency groups are independent, so it does not
-# replace this workflow-level mutex over classify, build, and deploy.
+# Concurrency policy:
+# - Workflow level is keyed per ref (`pages-${{ github.ref }}`). PRs and pushes to
+#   `next` cancel superseded in-progress builds immediately instead of forming a
+#   multi-hour FIFO backlog. `main` release builds never cancel in progress.
+# - The repo-wide `pages-deploy` lock lives on the short `deploy` job only (with
+#   `cancel-in-progress: false` and `queue: max`) so concurrent `main` and `next`
+#   deploys serialize safely without holding the Pages mutex across 20-minute
+#   browser or post-deploy verification jobs.
 concurrency:
-  group: pages-${{ github.event_name == 'pull_request' && github.ref || 'deploy' }}
-  cancel-in-progress: false
-  queue: max
+  group: pages-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   classify:
@@ -90,6 +84,7 @@ jobs:
     outputs:
       diff_unavailable: ${{ steps.diff.outputs.diff_unavailable }}
       needs_pages: ${{ steps.decide.outputs.needs_pages }}
+      needs_pages_ui: ${{ steps.decide.outputs.needs_pages_ui }}
       reason: ${{ steps.decide.outputs.reason }}
     steps:
       - name: Checkout
@@ -238,8 +233,12 @@ jobs:
           path: .llm/tmp/pages-combined
 
   deploy:
-    if: github.event_name != 'pull_request' && !cancelled() && needs.build.result == 'success' && needs.utility-browser.result == 'success' && needs.classify.outputs.needs_pages != 'false'
+    if: github.event_name != 'pull_request' && !cancelled() && needs.build.result == 'success' && (needs.utility-browser.result == 'success' || needs.utility-browser.result == 'skipped') && needs.classify.outputs.needs_pages != 'false'
     needs: [classify, build, utility-browser]
+    concurrency:
+      group: pages-deploy
+      cancel-in-progress: false
+      queue: max
     permissions:
       pages: write
       id-token: write
@@ -272,12 +271,12 @@ jobs:
           deno run --allow-net=jsr.io,rickylabs.github.io
           tools/docs-site/check-live-versions.ts --attempts 10
 
-  # Keep this independent of deployment. The PR and post-deployment live check must both
-  # report any parity or deployment regression against the tested commit.
+  # Keep this independent of deployment. Runs when docs UI/layout/rendering code changes
+  # (or on ci:docs-browser / ci:full / manual dispatch), skipping pure prose or unrelated package edits.
   parity:
     name: Compare Lume and Fresh and run all five negative controls
     needs: classify
-    if: ${{ !cancelled() && (github.event_name == 'pull_request' || github.ref == 'refs/heads/next') && (needs.classify.result != 'success' || needs.classify.outputs.needs_pages != 'false') }}
+    if: ${{ !cancelled() && (github.event_name == 'pull_request' || github.ref == 'refs/heads/next') && (needs.classify.result != 'success' || needs.classify.outputs.needs_pages_ui != 'false') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -339,11 +338,13 @@ jobs:
           npx playwright install --with-deps chromium
       - run: deno task docs:parity:live --attempts 10
 
-  # Light and dark run side by side. One after the other they came too close to the time limit.
+  # Light and dark run side by side when docs UI/layout/theme/browser-test files change
+  # (or via ci:docs-browser / ci:full / workflow_dispatch). Pure Markdown and non-UI package
+  # edits skip this suite and rely on the fast static build + link/snippet/copy gates.
   utility-browser:
     name: Utility docs browser and style policy (${{ matrix.scheme }})
     needs: classify
-    if: ${{ !cancelled() && (needs.classify.result != 'success' || needs.classify.outputs.needs_pages != 'false') }}
+    if: ${{ !cancelled() && (needs.classify.result != 'success' || needs.classify.outputs.needs_pages_ui != 'false') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
@@ -366,9 +367,11 @@ jobs:
           cache: npm
           cache-dependency-path: tools/fresh-ui-browser/package-lock.json
       - name: Verify generated Utility values without repairing them
+        if: matrix.scheme == 'light'
         run: deno run --allow-read tools/docs-site/generate-tokens.ts --check
       # The site build checks the types of `create/`, with the components of the preview.
       - name: Check docs tooling
+        if: matrix.scheme == 'light'
         run: |
           deno run --allow-read --allow-run .llm/tools/run-deno-check.ts --root tools/docs-site --ext ts --exclude '^tools/docs-site/fresh-ui/create/'
           deno run --allow-read --allow-run .llm/tools/run-deno-lint.ts --root tools/docs-site --ext ts,tsx --config docs/site/deno.json
@@ -377,13 +380,20 @@ jobs:
           deno run --allow-read --allow-write --allow-run .llm/tools/run-deno-test.ts -- --allow-read --allow-write --allow-env --allow-run=deno .llm/tools/docs/check-internal-links_test.ts .llm/tools/docs/pages-workflow_test.ts
           deno run --allow-read --allow-write --allow-run .llm/tools/run-deno-test.ts -- --allow-read --allow-write --allow-env --allow-run=deno,git,tar,timeout tools/docs-site/assemble-channels_test.ts tools/docs-site/resolve-versions_test.ts
       - name: Verify native Pagefind output under shuffled ingestion
+        if: matrix.scheme == 'light'
         run: deno task --cwd docs/site test:pagefind
       - name: Reproduce every docs output byte before browser verification
+        if: matrix.scheme == 'light'
         run: deno run --allow-read --allow-run --allow-env tools/docs-site/check-reproducible.ts
+      - name: Build docs site for dark browser verification
+        if: matrix.scheme == 'dark'
+        working-directory: docs/site
+        run: deno task build
       - name: Install locked browser tooling
         working-directory: tools/fresh-ui-browser
         run: npm ci --ignore-scripts
       - name: Check browser test TypeScript
+        if: matrix.scheme == 'light'
         run: |
           deno run --allow-read --allow-run .llm/tools/run-deno-check.ts --cwd tools/fresh-ui-browser --root docs-tests --file docs.playwright.config.ts --ext ts --deno-arg --config --deno-arg docs.deno.json
           deno run --allow-read --allow-run .llm/tools/run-deno-lint.ts --cwd tools/fresh-ui-browser --root docs-tests --file docs.playwright.config.ts --ext ts --config ../../docs/site/deno.json

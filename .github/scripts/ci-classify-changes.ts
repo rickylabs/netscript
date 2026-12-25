@@ -24,6 +24,10 @@
  *   - `needs_pages`   -> generated docs inputs (site sources, package/plugin
  *                        implementation/public metadata excluding tests,
  *                        docs tooling, root toolchain)
+ *   - `needs_pages_ui` -> docs UI, layouts, CSS, templates, landing page,
+ *                         theme builder, live Fresh UI/theme/chart previews,
+ *                         or browser tests (gates heavy Playwright/parity jobs;
+ *                         ordinary Markdown & CLI/package edits skip them)
  *   - `needs_fresh_ui` -> Fresh UI sources and its dedicated quality tooling
  *   - `needs_fresh_browser` -> Playwright coverage under `packages/fresh/**`
  *                              (managed forms, and the fresh-ui overlay
@@ -37,14 +41,16 @@
  * other root config change — and any unparseable or unavailable content —
  * escalates everything.
  *
- * Label precedence (highest first) — the set is frozen at exactly three:
+ * Label precedence (highest first) — the set is frozen at four:
  *   1. `ci:full`          -> force EVERY output true.
- *   2. `ci:skip-scaffold` -> skip `scaffold-static` and its derived
+ *   2. `ci:docs-browser`  -> force `needs_pages` and `needs_pages_ui` true
+ *                            so full docs browser/parity suites run on demand.
+ *   3. `ci:skip-scaffold` -> skip `scaffold-static` and its derived
  *                            `scaffold-runtime-sqlite` tier.
  *      `ci:skip-e2e`      -> skip both runtime tiers.
  *      (Skip labels keep their scaffold-tier-only semantics; they never
  *      widen to the required trio or desktop.)
- *   3. otherwise          -> paths decide.
+ *   4. otherwise          -> paths decide.
  *
  * SAFETY PROPERTY (unit-tested): an unrecognised path forces EVERY output
  * true. The classifier NEVER skips because it failed to classify. Non-PR
@@ -103,6 +109,7 @@ export interface Capabilities {
   docs: boolean;
   surface: boolean;
   pages: boolean;
+  pagesUi: boolean;
   freshUi: boolean;
   freshBrowser: boolean;
 }
@@ -115,6 +122,7 @@ const NONE: Capabilities = {
   docs: false,
   surface: false,
   pages: false,
+  pagesUi: false,
   freshUi: false,
   freshBrowser: false,
 };
@@ -127,6 +135,7 @@ const ALL: Capabilities = {
   docs: true,
   surface: true,
   pages: true,
+  pagesUi: true,
   freshUi: true,
   freshBrowser: true,
 };
@@ -210,6 +219,12 @@ function isFreshUiGallerySurface(path: string): boolean {
     path === 'packages/cli/src/kernel/assets/publish-assets.generated.ts';
 }
 
+/** Packages whose non-test source renders inside live docs previews, themes, or charts. */
+function isPagesUiPackageSurface(path: string): boolean {
+  return path.startsWith('packages/fresh-ui/') || path.startsWith('packages/fresh-ui-themes/') ||
+    path.startsWith('packages/charts/');
+}
+
 export function classifyPath(
   rawPath: string,
   rootDenoConfig: DenoConfigChange = 'toolchain',
@@ -219,8 +234,10 @@ export function classifyPath(
   const docsSiteSource = path.startsWith('docs/site/') || path.startsWith('docs/design-system/');
   if (path.startsWith('apps/docs/') || path.startsWith('docs/content/')) {
     // The documentation app and its pages. No package and no scaffold reads them, and the Pages
-    // build checks, tests and builds the app.
-    return { ...NONE, docs: hasExtension(path, DOCS_EXTENSIONS), pages: true };
+    // build checks, tests and builds the app. Pure Markdown prose skips heavy browser/visual UI
+    // suites; app code, styles, and templates run them.
+    const markdown = hasExtension(path, DOCS_EXTENSIONS);
+    return { ...NONE, docs: markdown, pages: true, pagesUi: !markdown };
   }
   if (path === 'deno.json' || path === 'deno.jsonc') {
     return rootDenoConfig === 'tasks-only' ? { ...NONE, deno: true } : {
@@ -230,6 +247,7 @@ export function classifyPath(
       desktop: true,
       deno: true,
       pages: true,
+      pagesUi: true,
       freshUi: true,
       freshBrowser: true,
     };
@@ -247,6 +265,8 @@ export function classifyPath(
       pages: docsSiteSource ||
         ((path === 'deno.lock' || /^(packages|plugins)\/[^/]+\/deno\.jsonc?$/.test(path)) &&
           !isPackageTestOnly(path)),
+      pagesUi: docsSiteSource || path === 'deno.lock' ||
+        (isPagesUiPackageSurface(path) && !isPackageTestOnly(path)),
       freshUi: path.startsWith('packages/fresh-ui/') || path === 'deno.lock' ||
         /^(?:packages\/[^/]+|packages\/cli\/e2e|plugins\/[^/]+)\/deno\.jsonc?$/.test(path),
       freshBrowser: path === 'deno.lock' || isFreshBrowserSurface(path),
@@ -270,6 +290,7 @@ export function classifyPath(
       ...NONE,
       deno: true,
       pages: path === '.github/workflows/pages.yml',
+      pagesUi: path === '.github/workflows/pages.yml',
       freshUi: path === '.github/workflows/fresh-ui-quality.yml',
     };
   }
@@ -289,15 +310,18 @@ export function classifyPath(
       deno: hasExtension(path, CODE_EXTENSIONS),
       docs: documentation,
       pages: !documentation,
+      pagesUi: !documentation,
     };
   }
   if (path.startsWith('tools/fresh-ui-browser/')) {
+    const docsBrowser = path.startsWith('tools/fresh-ui-browser/docs-tests/') ||
+      /\/docs\.(?:playwright\.config\.ts|deno\.json)$/.test(path) ||
+      /\/package(?:-lock)?\.json$/.test(path);
     return {
       ...NONE,
       freshUi: true,
-      pages: path.startsWith('tools/fresh-ui-browser/docs-tests/') ||
-        /\/docs\.(?:playwright\.config\.ts|deno\.json)$/.test(path) ||
-        /\/package(?:-lock)?\.json$/.test(path),
+      pages: docsBrowser,
+      pagesUi: docsBrowser,
     };
   }
   if (path.startsWith('.llm/tools/css/')) {
@@ -334,6 +358,7 @@ export function classifyPath(
       surface: path.startsWith('packages/'),
       pages: (path.startsWith('packages/') || path.startsWith('plugins/')) &&
         !isPackageTestOnly(path),
+      pagesUi: isPagesUiPackageSurface(path) && !isPackageTestOnly(path),
       freshUi: isFreshUiGallerySurface(path),
       freshBrowser: isFreshBrowserSurface(path),
     };
@@ -345,6 +370,7 @@ export function classifyPath(
       // Root `deno test`/task gates execute code under `.llm/tools` etc.
       deno: hasExtension(path, CODE_EXTENSIONS),
       pages: docsSiteSource || path.startsWith('.llm/tools/docs/'),
+      pagesUi: docsSiteSource,
       freshUi: [
         '.llm/tools/run-deno-check.ts',
         '.llm/tools/run-deno-lint.ts',
@@ -403,6 +429,7 @@ export interface Decision {
   needsDocs: boolean;
   needsSurface: boolean;
   needsPages: boolean;
+  needsPagesUi: boolean;
   needsFreshUi: boolean;
   needsFreshBrowser: boolean;
   reason: string;
@@ -420,6 +447,7 @@ function fullDecision(docsOnly: boolean, reason: string, sqliteReason: string): 
     needsDocs: true,
     needsSurface: true,
     needsPages: true,
+    needsPagesUi: true,
     needsFreshUi: true,
     needsFreshBrowser: true,
     reason: `${reason}. ${sqliteReason}`,
@@ -433,6 +461,7 @@ function fullDecision(docsOnly: boolean, reason: string, sqliteReason: string): 
 export function decide(input: DecisionInput): Decision {
   const labels = new Set(input.labels);
   const forceFull = labels.has('ci:full');
+  const forceDocsBrowser = labels.has('ci:docs-browser');
   const skipScaffold = labels.has('ci:skip-scaffold');
   const skipE2e = labels.has('ci:skip-e2e');
 
@@ -489,6 +518,7 @@ export function decide(input: DecisionInput): Decision {
     caps.docs ||= contribution.docs;
     caps.surface ||= contribution.surface;
     caps.pages ||= contribution.pages;
+    caps.pagesUi ||= contribution.pagesUi;
     caps.freshUi ||= contribution.freshUi;
     caps.freshBrowser ||= contribution.freshBrowser;
   }
@@ -559,7 +589,8 @@ export function decide(input: DecisionInput): Decision {
     needsDesktop: caps.desktop,
     needsDocs: caps.docs,
     needsSurface: caps.surface,
-    needsPages: caps.pages,
+    needsPages: caps.pages || forceDocsBrowser,
+    needsPagesUi: caps.pagesUi || forceDocsBrowser,
     needsFreshUi: caps.freshUi,
     needsFreshBrowser: caps.freshBrowser,
     reason: `${impactingNote}. ${staticReason}; ${sqliteReason}; ${runtimeReason}. ${vectorNote}`,
@@ -693,6 +724,7 @@ async function main(): Promise<void> {
     `needs_docs=${decision.needsDocs}`,
     `needs_surface=${decision.needsSurface}`,
     `needs_pages=${decision.needsPages}`,
+    `needs_pages_ui=${decision.needsPagesUi}`,
     `needs_fresh_ui=${decision.needsFreshUi}`,
     `needs_fresh_browser=${decision.needsFreshBrowser}`,
     `reason=${reason}`,
@@ -713,6 +745,7 @@ async function main(): Promise<void> {
   console.log(`  needs_docs:    ${decision.needsDocs}`);
   console.log(`  needs_surface: ${decision.needsSurface}`);
   console.log(`  needs_pages:   ${decision.needsPages}`);
+  console.log(`  needs_pages_ui: ${decision.needsPagesUi}`);
   console.log(`  needs_fresh_ui: ${decision.needsFreshUi}`);
   console.log(`  needs_fresh_browser: ${decision.needsFreshBrowser}`);
   console.log(`  reason:        ${reason}`);
