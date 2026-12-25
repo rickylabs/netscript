@@ -104,8 +104,6 @@ function pattern(apg: string): string {
 function componentContent(page: ComponentPage): string {
   const contract = page.contract;
   const guide = COMPONENT_GUIDES[page.name];
-  const keyboard = contract?.keyboard.map(({ key, action }) => [key, action] as const) ??
-    guide?.keyboard ?? [];
   return previewAssets('reference') +
     `<h1 id="${slug(page.name)}">${e(page.symbol)}</h1><p>${e(page.description)}</p>` +
     `<p>Try it in the <a href="/create/">theme builder</a>, or read the <a href="${
@@ -126,8 +124,8 @@ function componentContent(page: ComponentPage): string {
     heading('Props') + propTables(page) +
     (page.types ? fence(page.types, 'typescript') : '') +
     heading('Keyboard') +
-    (keyboard.length
-      ? table(['Key', 'Action'], keyboard.map(([key, action]) => [keys(key), e(action)]))
+    (contract?.keyboard.length
+      ? table(['Key', 'Action'], contract.keyboard.map((key) => [keys(key.key), e(key.action)]))
       : `<p>${
         contract
           ? `${e(page.symbol)} shows content and has no keys of its own.`
@@ -140,9 +138,10 @@ function componentContent(page: ComponentPage): string {
       : `<p>The parts of ${e(page.symbol)} bring their own CSS variables.</p>`) +
     heading('Accessibility', 'contract-and-compatibility') +
     `<p>${
-      contract
-        ? pattern(contract.apg)
-        : guide?.accessibility ?? 'It is made of native HTML, which assistive technology knows.'
+      guide?.accessibility ??
+        (contract
+          ? pattern(contract.apg)
+          : 'It is made of native HTML, which assistive technology knows.')
     }</p>`;
 }
 

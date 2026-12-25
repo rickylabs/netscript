@@ -1,8 +1,7 @@
-/** What the page of a component explains beside its props, for components without a contract. */
+/** What the page of a component explains beside its props and its contract. */
 export interface ComponentGuide {
   /** Sections below the example, with their headings, as HTML. */
   readonly sections: string;
-  readonly keyboard: readonly (readonly [key: string, action: string])[];
   readonly accessibility: string;
 }
 
@@ -59,11 +58,6 @@ request of an island ends the time earlier.</p>
 else, pass <code>read</code> from an island of your app. It gets the loaded page and the link.
 Without a result, the link has no preview.</p>
 ${code(OWN_READER)}`,
-    keyboard: [
-      ['Tab', 'Moves to the next link and opens its preview'],
-      ['Enter', 'Opens the page'],
-      ['Escape', 'Closes the preview. The focus stays on the link'],
-    ],
     accessibility:
       'The preview describes its link, so a screen reader reads it after the text of the link. The Tab key goes from link to link and never into a preview. The pointer can move into it.',
   },
