@@ -395,11 +395,12 @@ structural contracts in this section are also public exports.
 `ACTION_MENU_ITEM_ROLES` / `ActionMenuItemRole`: `menuitem`, `menuitemcheckbox`, and
 `menuitemradio`. Checkable items receive caller-owned `aria-checked`; `closeOnSelect={false}` keeps
 the menu open for repeated adjustments. `ActionMenuContentProps.initialFocus` selects first or last
-entry, supporting application-menu ArrowDown/ArrowUp. Escape and explicit close restore trigger
-focus; outside dismissal preserves the destination focus. `ActionMenuOpenChangeReason` reports why
-the open state changed. `Combobox` exposes its controlled filtering seam through
-`UseComboboxOptions` and `UseComboboxReturn`; its compound namespace includes input, content, item,
-and empty-state parts.
+entry, supporting application-menu ArrowDown/ArrowUp, and `none` leaves the focus where it is. With
+`inFlow` the menu opens at its place in the page and not in a layer above it. Escape and explicit
+close restore trigger focus; outside dismissal preserves the destination focus.
+`ActionMenuOpenChangeReason` reports why the open state changed. `Combobox` exposes its controlled
+filtering seam through `UseComboboxOptions` and `UseComboboxReturn`; its compound namespace includes
+input, content, item, and empty-state parts.
 
 ### Interactive public contract inventory
 

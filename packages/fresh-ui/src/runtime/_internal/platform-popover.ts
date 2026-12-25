@@ -64,7 +64,8 @@ export function useSyncedPopover(
 ): void {
   useLayoutEffect(() => {
     const element = ref.current as PlatformPopoverElement | null;
-    if (!element?.showPopover || !element.hidePopover) {
+    // Without the attribute the element stays in the flow of the page, and only its state changes.
+    if (!element?.showPopover || !element.hidePopover || !element.hasAttribute('popover')) {
       return;
     }
 

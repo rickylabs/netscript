@@ -171,9 +171,11 @@ export const overlays_3: readonly ComponentContract[] = [
         'values': [
           'first',
           'last',
+          'none',
         ],
         'default': 'first',
-        'description': 'ActionMenu.Content entry edge for ArrowDown/ArrowUp.',
+        'description':
+          'ActionMenu.Content row that gets the focus when the menu opens. None leaves the focus where it is.',
       },
       'open': {
         'kind': 'enum',
@@ -240,6 +242,12 @@ export const overlays_3: readonly ComponentContract[] = [
         'kind': 'boolean',
         'default': true,
         'description': 'ActionMenu.Item may stay open for repeated choice adjustments.',
+      },
+      'inFlow': {
+        'kind': 'boolean',
+        'default': false,
+        'description':
+          'ActionMenu.Content opens at its place in the page and not in a layer above it.',
       },
     },
     'parts': [
