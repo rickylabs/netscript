@@ -49,12 +49,15 @@ export function drawWindow(
   render(opened ? <Chooser key={opened.id} {...{ opened, tool, actions }} /> : null, host);
 }
 
+/** The width of the app at the last choice of a side. In another width another side can be better. */
+let placedAt = 0;
+
 /** The whole window is in sight, and its part at least in a piece. */
-export function isInSight(): boolean {
+export function isInPlace(): boolean {
   const [win, part] = ['.tb-win', '.tb-edge'].map((name) =>
     host!.querySelector(name)!.getBoundingClientRect()
   );
-  if (part.bottom <= 0) return false;
+  if (placedAt !== innerWidth || part.bottom <= 0) return false;
   if (isNarrow.matches) return part.top < win.top;
   return win.left >= 0 && win.right <= root.clientWidth && win.top >= 0 &&
     win.bottom <= innerHeight && part.top < innerHeight;
@@ -132,6 +135,7 @@ function usePlace({ element, keys, place }: Opened) {
     arm.current!.setAttribute('d', outline);
     arm.current!.setAttribute('transform', `translate(${scrollX} ${scrollY})`);
     if (!isFirst) return;
+    placedAt = innerWidth;
     const by = scrollFor(side.current, part, size(), view, y);
     if (by) scrollBy({ top: by, behavior: keys || calm.matches ? 'instant' : 'smooth' });
   });

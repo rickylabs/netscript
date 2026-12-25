@@ -3,8 +3,10 @@ import { expect, type Page } from '@playwright/test';
 import {
   app,
   button,
+  choices,
   chooseTheme,
   expectCode,
+  expectInSight,
   isPhone,
   openBuilder,
   openCode,
@@ -253,4 +255,19 @@ test('undo, redo and shuffle in a row end at the look of the code', async ({ pag
   for (let round = 0; round < 4; round++) await button(page, 'Undo').click();
   await expect(root(page)).toHaveAttribute('data-preset', 'studio-utility');
   await expect.poll(() => typed(page)).toBe(0);
+});
+
+test('the window of the sidebar stands beside it again when the phone view has grown back', async ({ page }) => {
+  test.skip(isPhone(page), 'A phone has no sidebar beside the app.');
+  await page.setViewportSize({ width: 1440, height: 700 });
+  await openBuilder(page);
+  await app(page).locator('.ns-dashboard__sidebar-header').click();
+  await expect(choices(page)).toHaveAttribute('data-setting', 'sidebar');
+  await expect(choices(page)).toHaveAttribute('data-side', 'right');
+  await button(page, 'App on a phone').click();
+  await expect(choices(page)).toHaveAttribute('data-side', 'dock');
+  await expectInSight(page, 'on a phone');
+  await button(page, 'App on a phone').click();
+  await expect(choices(page)).toHaveAttribute('data-side', 'right');
+  await expect(app(page).locator('.tb-arm path')).toHaveAttribute('d', /^M/);
 });

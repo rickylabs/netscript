@@ -112,6 +112,12 @@ export async function startEditor(app: App): Promise<Editor> {
     });
   }
 
+  /** The open window takes the best place for it, and the app scrolls there. */
+  function placeAgain(): void {
+    opened = { ...opened!, place: opened!.place + 1 };
+    draw();
+  }
+
   let until = 0;
   let isMoved = false;
   /** The marks stay on their parts while sizes move. */
@@ -122,10 +128,7 @@ export async function startEditor(app: App): Promise<Editor> {
     const step = (): void => {
       draw();
       if (performance.now() < until) return void requestAnimationFrame(step);
-      if (isMoved && opened && isReady && !chooser.now!.isInSight()) {
-        opened = { ...opened, place: opened.place + 1 };
-        draw();
-      }
+      if (isMoved && opened && isReady && !chooser.now!.isInPlace()) placeAgain();
       isMoved = false;
     };
     requestAnimationFrame(step);
@@ -161,9 +164,12 @@ export async function startEditor(app: App): Promise<Editor> {
     const module = await chooser.get();
     await module.prepareSamples(setting);
     if (id !== count || !opened) return;
+    const isOtherTab = isReady;
     opened = { ...opened, setting };
     isReady = true;
     draw();
+    // Another tab can have more choices.
+    if (isOtherTab && !module.isInPlace()) placeAgain();
     tell({ event: 'opened', setting });
   }
 
@@ -294,6 +300,8 @@ export async function startEditor(app: App): Promise<Editor> {
     if (opened || hover || spots.length || hint) draw();
   }, { passive: true });
   addEventListener('resize', settle);
+  // A font or a chart that comes later can change the height of the app.
+  new ResizeObserver(settle).observe(mount);
   addEventListener('keydown', (event) => {
     const { key, ctrlKey, metaKey, shiftKey, altKey } = event;
     const send = (): void => tell({ event: 'key', key: { key, ctrlKey, metaKey, shiftKey } });

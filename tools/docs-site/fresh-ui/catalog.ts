@@ -15,8 +15,11 @@ export interface ComponentPage {
   readonly importStatement?: string;
   readonly description: string;
   readonly example: string;
+  /** The module that the page shows, formatted: the same component that the preview runs. */
+  readonly usage: string;
   readonly props: readonly PropDoc[];
-  readonly signatures: readonly string[];
+  /** The types that stand beside the props, formatted, or nothing. */
+  readonly types: string;
   readonly contract?: ComponentContract;
   readonly cssTokens: readonly string[];
 }

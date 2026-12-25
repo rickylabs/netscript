@@ -109,6 +109,8 @@ export const PAYLOAD_BUDGETS = {
   //   82,113 raw / 37,115 gzip.
   // + The link that did not load stays behind a later message, and a message has the text that
   //   the browser does not copy, and comes into sight: 82,491 raw / 37,266 gzip.
+  // + A text in the front fades only while a part of it is out of sight, and the sizes of the font
+  //   names come from the names on the page: 82,580 raw / 37,300 gzip.
   // + The parts of the first builder are gone: 82,274 raw / 37,183 gzip.
   builderJavaScript: { raw: 83_000, gzip: 37_200 },
   // What only this page has: its stylesheet with the colors and controls of the landing page, the
@@ -139,13 +141,15 @@ export const PAYLOAD_BUDGETS = {
   builderPresets: { raw: 6_000, gzip: 900 },
   // Each of these loads when somebody opens it: scripts, styles and data together.
   // The window in the app with real components for its choices: 106,379 raw / 40,086 gzip.
-  // + The window goes along when the app gets narrow, wide or low: 106,672 raw / 40,236 gzip.
+  // + The window goes along when the app gets narrow, wide or low: 106,689 raw / 40,241 gzip.
+  // + It also goes along when its own content gets higher: 106,729 raw / 40,262 gzip.
   builderEditor: { raw: 107_000, gzip: 40_300 },
   // The list of settings with its pictures and the search. The stylesheets count as the site build
   // minifies them: 46,363 raw / 15,160 gzip.
   builderList: { raw: 47_000, gzip: 15_200 },
-  // The wall of themes. Its pictures load as they come into sight: 5,268 raw / 2,383 gzip.
-  builderWall: { raw: 6_000, gzip: 2_400 },
+  // The wall of themes. Its pictures load as they come into sight: 5,268 raw / 2,384 gzip.
+  // + An empty field says what to enter: 5,308 raw / 2,399 gzip.
+  builderWall: { raw: 6_000, gzip: 2_500 },
 } as const;
 
 /** The steps in which the theme builder and the app of its preview load. */

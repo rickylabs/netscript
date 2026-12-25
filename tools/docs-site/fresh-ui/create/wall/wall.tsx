@@ -51,6 +51,7 @@ function OpenTheme({ text: first, problem: known }: WallProps): VNode {
     setProblem(await openFromWall(input) ?? '');
   const openText = (): void => {
     if (text.trim()) void open(text.trim());
+    else setProblem('Enter a theme code, a link or JSON.');
   };
   return (
     <div class='open'>

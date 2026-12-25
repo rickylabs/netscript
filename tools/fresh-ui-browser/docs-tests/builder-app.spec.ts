@@ -277,6 +277,38 @@ test('an open window goes along when the app gets narrow, wide or low', async ({
   await expectInSight(page, 'the top bar');
 });
 
+test('a tab with more choices, and an app that gets higher later, leave the window whole', async ({ page }) => {
+  test.skip(isPhone(page), 'A sheet stands at the lower edge.');
+  await page.setViewportSize({ width: 1440, height: 700 });
+  await openBuilder(page);
+  const show = async (tab: string, setting: string) => {
+    await choices(page).getByRole('button', { name: tab, exact: true }).click();
+    await expect(choices(page)).toHaveAttribute('data-setting', setting);
+    await expectInSight(page, tab);
+  };
+  await app(page).locator('.ns-stats-grid .ns-card, .ns-card').first().click({
+    position: { x: 8, y: 8 },
+  });
+  await expect(choices(page)).toHaveAttribute('data-setting', 'card-corners');
+  await expectInSight(page, 'the cards');
+  await show('Shadow', 'shadows');
+  await show('Corners', 'card-corners');
+  // On its side a phone has less room beside the button than the widest tab needs.
+  await page.keyboard.press('Escape');
+  await page.setViewportSize({ width: 844, height: 390 });
+  await page.locator('iframe[data-editor]').scrollIntoViewIfNeeded();
+  await main(page).click();
+  await expectInSight(page, 'the buttons');
+  await show('Corners', 'button-corners');
+  await show('Form', 'buttons');
+  await page.setViewportSize({ width: 1440, height: 700 });
+  await expectInSight(page, 'wide again');
+  await app(page).locator('.ns-page-header').evaluate((header) =>
+    header.style.setProperty('padding-top', '320px')
+  );
+  await expectInSight(page, 'with a higher app');
+});
+
 test.describe('with a finger', () => {
   test.use({ hasTouch: true });
 

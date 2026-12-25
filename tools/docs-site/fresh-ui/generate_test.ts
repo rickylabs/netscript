@@ -2,7 +2,8 @@ import { assert, assertEquals, assertRejects, assertThrows } from '@std/assert';
 import { ICON_SETS } from '@netscript/fresh-ui/primitives';
 import { documentedItems, presetChoices, registryItems, tokenResolver } from './generate.ts';
 import { assertCatalogFresh } from './check.ts';
-import { implementationProps, typeText } from './read-props.ts';
+import { implementationProps, interfaceText, typeText } from './read-props.ts';
+import { exampleModule, typesModule } from './usage.ts';
 import { formatThemeCode } from '../../../packages/fresh-ui/src/tokens/theme/theme-code.ts';
 import {
   listThemeDocuments,
@@ -31,8 +32,9 @@ const page: ComponentPage = {
   source: 'packages/fresh-ui/registry/components/ui/new-control.tsx',
   description: 'A newly registered control',
   example: '<NewControl />',
+  usage: 'export function Example() {\n  return <NewControl />;\n}',
   props: [],
-  signatures: [],
+  types: '',
   cssTokens: [],
 };
 const catalog: ComponentCatalog = {
@@ -270,6 +272,68 @@ Deno.test('native deno doc provides actual optional props and closed union types
     typeText({ kind: 'array', value: { kind: 'parenthesized', value: list } }),
     '(string[])[]',
   );
+  const module = { kind: 'importType', value: { specifier: './icon.ts', qualifier: 'IconName' } };
+  assertEquals(typeText(module), 'IconName');
+  assertEquals(typeText({ kind: 'typeQuery', value: 'sizes' }), 'typeof sizes');
+  const parent = { kind: 'typeRef', value: { typeName: 'ButtonProps' } };
+  const key = { kind: 'literal', value: { kind: 'string', string: 'size' } };
+  assertEquals(
+    typeText({ kind: 'indexedAccess', value: { objType: parent, indexType: key } }),
+    'ButtonProps["size"]',
+  );
+  assertThrows(() => typeText({ kind: 'mystery', value: {} }), Error, 'the kind mystery');
+  assertEquals(
+    interfaceText('LinkProps', { typeParams: [{ name: 'T' }], extends: [parent] }),
+    'interface LinkProps<T> extends ButtonProps {}',
+  );
+  const item = { kind: 'typeRef', value: { typeName: 'InboxItem' } };
+  assertEquals(
+    interfaceText('NotificationInboxProps', {
+      typeParams: [{ name: 'T', constraint: item, default: item }],
+      extends: [parent],
+    }),
+    'interface NotificationInboxProps<T extends InboxItem = InboxItem> extends ButtonProps {}',
+  );
+});
+
+Deno.test('an example declares only the state, data and imports that it uses', () => {
+  const button = `import { Button } from '@app/components/ui/button.tsx';`;
+  const plain = exampleModule('<Button>Save</Button>', [button]);
+  assertEquals(
+    plain,
+    `${button}\n\nexport function Example() {\nreturn <Button>Save</Button>;\n}\n`,
+  );
+
+  const field = exampleModule('<Input value={value} onInput={setValue} />', []);
+  assert(field.includes(`import { useState } from 'preact/hooks';`));
+  assert(field.includes('const [value, setValue]'));
+  for (const absent of ['open', 'notice', 'status']) assert(!field.includes(absent), absent);
+
+  // What a click reports has a place on the page, unless the example shows it itself.
+  const reported = exampleModule(`<Button onClick={() => report('Saved')} />`, []);
+  assert(reported.includes('<p role="status">{notice}</p>'));
+  const shown = exampleModule(`<Toast text={notice} onClose={() => report('')} />`, []);
+  assert(shown.includes('const [notice, report]') && !shown.includes('role="status"'));
+
+  // A piece of data brings the data that it is made of, in an order that runs.
+  const inbox = exampleModule('<NotificationCenter inbox={demoInbox} />', []);
+  const order = ['demoItem', 'demoSource', 'demoInbox'].map((name) =>
+    inbox.indexOf(`const ${name} =`)
+  );
+  assert(order[0] > 0 && order[0] < order[1] && order[1] < order[2], order.join());
+  assert(!inbox.includes('demoPush') && !inbox.includes('useState'));
+});
+
+Deno.test('only a list of several objects starts on a line of its own', () => {
+  assert(exampleModule('<Tabs items={[{ id: 1 }, { id: 2 }]} />', []).includes('[\n{ id: 1 }'));
+  assert(exampleModule('<Tabs items={[{ id: 1, name: [2, 3] }]} />', []).includes('[{ id: 1'));
+});
+
+Deno.test('the types beside the props stand before the interfaces that use them', () => {
+  assertEquals(typesModule([]).trim(), '');
+  const text = typesModule(['interface A extends B {}', `type Size = 'small'`]);
+  assert(text.startsWith(`type Size = 'small'\n\n// Each interface`), text);
+  assert(text.endsWith('\ninterface A extends B {}'), text);
 });
 
 Deno.test('the browser gets only what the app in the frame needs to show a theme', async () => {
