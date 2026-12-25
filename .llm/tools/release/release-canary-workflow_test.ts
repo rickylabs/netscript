@@ -533,13 +533,15 @@ await verifyGreenCanaryPair(repo, 'fixture-token', Deno.cwd(), {
   }
 });
 
-Deno.test('production E2E waits for JSR propagation for explicit canary dispatches', async () => {
+Deno.test('production E2E actively polls JSR meta.json propagation across all workspace members', async () => {
   const source = await Deno.readTextFile(new URL('.github/workflows/e2e-cli-prod.yml', root));
   const waitStep = source.slice(
     source.indexOf('- name: Wait for JSR propagation'),
-    source.indexOf('- name: Install published CLI from JSR'),
+    source.indexOf('- name: Install workspace dependencies'),
   );
-  assertStringIncludes(waitStep, 'sleep 120');
+  assertStringIncludes(waitStep, '.llm/tools/release/wait-jsr-propagation.ts');
+  assertStringIncludes(waitStep, '--version "$PUBLISHED_VERSION"');
+  assertEquals(waitStep.includes('sleep 120'), false);
   assertEquals(waitStep.includes('if:'), false);
 });
 
