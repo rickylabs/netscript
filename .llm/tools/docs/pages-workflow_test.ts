@@ -319,11 +319,23 @@ Deno.test('Pages requires parity reports and verifies next after deployment with
     'deploy must assemble channels inside the pages-deploy mutex to avoid stale channel snapshots',
   );
   assert(
-    pages.includes("cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}"),
-    'next and PR runs should cancel superseded builds while main stays uncancelled',
+    job('deploy').includes('artifact_name: github-pages-${{ github.run_attempt }}'),
+    'deploy must version artifact names per attempt so failed deploys can be re-run cleanly',
+  );
+  assert(
+    pages.includes("cancel-in-progress: ${{ github.event_name == 'pull_request' }}"),
+    'PR runs cancel superseded builds while running next/main deployments finish without starvation (#3300)',
   );
   assert(
     pages.includes("format('main-{0}', github.run_id)"),
     'main runs must use per-run workflow build groups so pending main runs are never evicted',
+  );
+  assert(
+    pages.includes('&event=push&status=success&per_page=1'),
+    'push diff resolution must filter to push runs so PR branches cannot spoof last_green',
+  );
+  assert(
+    pages.includes('git log --first-parent --diff-merges=first-parent --name-status -M'),
+    'push diff must inspect per-commit history so reverts since last_green still deploy',
   );
 });

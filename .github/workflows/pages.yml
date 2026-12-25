@@ -65,18 +65,22 @@ permissions:
   contents: read
 
 # Concurrency policy:
-# - Workflow level: `main` runs get a unique per-run build group (`pages-main-<run_id>`)
-#   with `cancel-in-progress: false` so pending `main` dispatches/pushes are never evicted.
-#   PRs and `next` pushes share a per-ref group with `cancel-in-progress: true` so obsolete
-#   intermediate builds cancel immediately (push classification diffs from the last green
-#   `pages.yml` run on that branch so cancelled pushes never drop UI or deploy requirements).
+# - Workflow level:
+#   - `pull_request`: keyed per PR ref (`pages-refs/pull/<n>/merge`) with
+#     `cancel-in-progress: true` so newer PR pushes cancel obsolete checks immediately.
+#   - `next` pushes: keyed to `pages-refs/heads/next` with `cancel-in-progress: false`
+#     and GitHub's single pending slot (no `queue: max`): the running `next` deployment
+#     always finishes (preventing starvation during merge waves), while at most one newest
+#     pending run waits and replaces any older waiting run before it executes a step (#3300).
+#   - `main` pushes and dispatches: unique per-run build group (`pages-main-<run_id>`)
+#     with `cancel-in-progress: false` so pending `main` runs are never evicted.
 # - Deploy level: the repo-wide `pages-deploy` mutex (`cancel-in-progress: false`,
 #   `queue: max`) wraps `assemble-channels` + `upload-pages-artifact` + `deploy-pages`
 #   inside `jobs.deploy` so concurrent `main` and `next` deploys serialize atomically
 #   without stale channel snapshots or holding the lock across browser/live-next runs.
 concurrency:
   group: pages-${{ github.ref == 'refs/heads/main' && format('main-{0}', github.run_id) || github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   classify:
@@ -116,25 +120,29 @@ jobs:
         run: |
           error_file="$(mktemp)"
           trap 'rm -f "$error_file"' EXIT
-          # PRs compare from their merge base; pushes compare from the last green `pages.yml`
-          # run on this branch so superseded/cancelled pushes never drop deploy or UI checks.
+          # PRs compare from their merge base; pushes collect per-commit changes since the
+          # last green push run of `pages.yml` on this branch so replaced pending runs and
+          # reverts never drop deploy or UI checks.
           resolved_base="$BASE_SHA"
-          separator='..'
           if [ "$EVENT_NAME" = 'pull_request' ]; then
-            separator='...'
+            if ! git diff --name-status -M "${resolved_base}...${HEAD_SHA}" > "$CHANGED_NAME_STATUS_FILE" 2> "$error_file"; then
+              cat "$error_file" >&2
+              echo "diff_unavailable=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
           elif [ "$EVENT_NAME" = 'push' ]; then
-            last_green="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/pages.yml/runs?branch=${GITHUB_REF_NAME}&status=success&per_page=1" --jq '.workflow_runs[0].head_sha // ""' 2>/dev/null || true)"
+            last_green="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/pages.yml/runs?branch=${GITHUB_REF_NAME}&event=push&status=success&per_page=1" --jq '.workflow_runs[0].head_sha // ""' 2>/dev/null || true)"
             if [ -n "$last_green" ] && git merge-base --is-ancestor "$last_green" "$HEAD_SHA" 2>/dev/null; then
               resolved_base="$last_green"
             else
               echo "diff_unavailable=true" >> "$GITHUB_OUTPUT"
               exit 0
             fi
-          fi
-          if ! git diff --name-status -M "${resolved_base}${separator}${HEAD_SHA}" > "$CHANGED_NAME_STATUS_FILE" 2> "$error_file"; then
-            cat "$error_file" >&2
-            echo "diff_unavailable=true" >> "$GITHUB_OUTPUT"
-            exit 0
+            if ! git log --first-parent --diff-merges=first-parent --name-status -M --format= "${resolved_base}..${HEAD_SHA}" > "$CHANGED_NAME_STATUS_FILE" 2> "$error_file"; then
+              cat "$error_file" >&2
+              echo "diff_unavailable=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
           fi
           {
             echo "diff_unavailable=false"
@@ -272,10 +280,13 @@ jobs:
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v5
         with:
+          name: github-pages-${{ github.run_attempt }}
           path: .llm/tmp/pages-combined
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v5
+        with:
+          artifact_name: github-pages-${{ github.run_attempt }}
 
   live-versions:
     name: Compare the live pages with JSR
@@ -296,8 +307,9 @@ jobs:
           deno run --allow-net=jsr.io,rickylabs.github.io
           tools/docs-site/check-live-versions.ts --attempts 10
 
-  # Keep this independent of deployment. Runs when docs UI/layout/rendering code changes
-  # (or on ci:docs-browser / ci:full / manual dispatch), skipping pure prose or unrelated package edits.
+  # Keep this independent of deployment. On PRs and `next` pushes, runs when docs
+  # UI/layout/rendering code changes (or via ci:docs-browser / ci:full), skipping pure
+  # prose or unrelated package edits.
   parity:
     name: Compare Lume and Fresh and run all five negative controls
     needs: classify
