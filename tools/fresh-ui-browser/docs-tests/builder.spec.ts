@@ -921,6 +921,13 @@ test.describe('with a finger', () => {
     expect(await faults(choices(page)), 'the window in the app').toEqual([]);
     await openWall(page);
     expect(await faults(wall(page)), 'the wall').toEqual([]);
+    if (isPhone(page)) return;
+    // A phone on its side has little room beside the part, so the window is narrow.
+    await page.setViewportSize({ width: 844, height: 390 });
+    await openBuilder(page);
+    await app(page).getByText('Last 5 weeks').first().tap();
+    await expect(choices(page)).toHaveAttribute('data-fit', 'narrow');
+    expect(await faults(choices(page)), 'a narrow window').toEqual([]);
   });
 });
 

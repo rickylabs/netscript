@@ -109,8 +109,9 @@ export const PAYLOAD_BUDGETS = {
   //   82,113 raw / 37,115 gzip.
   // + The link that did not load stays behind a later message, and a message has the text that
   //   the browser does not copy, and comes into sight: 82,491 raw / 37,266 gzip.
-  // + A text in the front fades only while a part of it is out of sight, and the sizes of the font
-  //   names come from the names on the page: 82,580 raw / 37,300 gzip.
+  // + The command fades only while a part of it is out of sight, the front says the name of a pair
+  //   with one font once, and the open window takes a new place after a change of its tab or of the
+  //   height of the app: 82,580 raw / 37,300 gzip.
   // + The parts of the first builder are gone: 82,363 raw / 37,215 gzip.
   builderJavaScript: { raw: 83_000, gzip: 37_300 },
   // What only this page has: its stylesheet with the colors and controls of the landing page, the
@@ -142,7 +143,7 @@ export const PAYLOAD_BUDGETS = {
   // Each of these loads when somebody opens it: scripts, styles and data together.
   // The window in the app with real components for its choices: 106,379 raw / 40,086 gzip.
   // + The window goes along when the app gets narrow, wide or low: 106,689 raw / 40,241 gzip.
-  // + It also goes along when its own content gets higher: 106,729 raw / 40,262 gzip.
+  // + It chooses its side again when the app has another width: 106,729 raw / 40,262 gzip.
   builderEditor: { raw: 107_000, gzip: 40_300 },
   // The list of settings with its pictures and the search. The stylesheets count as the site build
   // minifies them: 46,363 raw / 15,158 gzip.
