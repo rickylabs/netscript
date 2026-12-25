@@ -425,6 +425,14 @@ Deno.test('native deno doc provides actual optional props and closed union types
     interfaceText('LinkProps', { typeParams: [{ name: 'T' }], extends: [parent] }),
     'interface LinkProps<T> extends ButtonProps {}',
   );
+  const item = { kind: 'typeRef', value: { typeName: 'InboxItem' } };
+  assertEquals(
+    interfaceText('NotificationInboxProps', {
+      typeParams: [{ name: 'T', constraint: item, default: item }],
+      extends: [parent],
+    }),
+    'interface NotificationInboxProps<T extends InboxItem = InboxItem> extends ButtonProps {}',
+  );
 });
 
 Deno.test('an example declares only the state, data and imports that it uses', () => {

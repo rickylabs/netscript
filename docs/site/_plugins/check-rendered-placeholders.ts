@@ -44,10 +44,24 @@ export async function assertNoLiteralVentoPlaceholders(siteRoot: string): Promis
     const allowanceCounts = new Map<string, number>();
     const html = await Deno.readTextFile(path);
 
-    // `={{` opens an object in a JSX attribute. No template of the site writes a value like that. The
-    // tags of a highlighted word can stand between the two.
-    for (const match of html.matchAll(/(?<!=(?:<[^<>]*>)*)\{\{[^{}]*\}\}/g)) {
+    // Inside `<code>…</code>`, `={{ ...: ... }}` or `={{}}` is a JSX attribute object literal (with
+    // optional syntax-highlight tags between `=` and `{{`). Outside `<code>` or without an object
+    // literal body, every `{{...}}` is an unexpanded Vento placeholder and must fail.
+    const codeSpans = [...html.matchAll(/<code\b[^>]*>([\s\S]*?)<\/code>/gi)].map((span) => {
+      const start = span.index! + span[0].indexOf('>') + 1;
+      return [start, start + span[1]!.length] as const;
+    });
+    const isJsxObjectInCode = (index: number, token: string): boolean => {
+      const span = codeSpans.find(([start, end]) => index >= start && index + token.length <= end);
+      if (!span) return false;
+      if (!/=(?:<[^<>]*>)*$/.test(html.slice(span[0], index))) return false;
+      const body = token.slice(2, -2).replace(/<[^<>]*>/g, '').trim();
+      return body === '' || body.includes(':');
+    };
+
+    for (const match of html.matchAll(/\{\{[^{}]*\}\}/g)) {
       const token = match[0];
+      if (isJsxObjectInCode(match.index!, token)) continue;
       const allowance = allowances.find((entry) => entry.token === token);
       const used = allowanceCounts.get(token) ?? 0;
       if (allowance && used < allowance.maxOccurrences) {

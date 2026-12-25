@@ -140,7 +140,7 @@ test('a code block scrolls until its button wraps the long lines', async ({ page
   await expect(wrap).toHaveAttribute('aria-pressed', 'true');
 });
 
-test('every block has a wrap button beside its copy button, and a command has none', async ({ page }) => {
+test('every block has a wrap button beside its copy button, and commands wrap without one', async ({ page }) => {
   await page.goto('quickstart/');
   const blocks = page.locator('article ' + BLOCKS);
   const count = await blocks.count();
@@ -150,7 +150,13 @@ test('every block has a wrap button beside its copy button, and a command has no
   const commands = page.locator('article .ns-code-block.is-command');
   expect(await commands.count()).toBeGreaterThan(0);
   await expect(commands.locator('[data-code-wrap]')).toHaveCount(0);
-  await expect(commands.first().locator('.ln').first()).toHaveCSS('white-space', 'pre');
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    const cutoffs = await commands.locator('pre').evaluateAll((pres) =>
+      pres.filter((pre) => pre.scrollWidth > pre.clientWidth + 1).length
+    );
+    expect(cutoffs, `cut off commands at ${width}`).toBe(0);
+  }
 });
 
 test('the usage of a component is formatted and declares only what it reads', async ({ page }) => {
@@ -177,8 +183,6 @@ test('code in a sentence has a ground of its own, and paragraphs avoid a last wo
         ink: style.color,
         ground: style.backgroundColor,
         side: parseFloat(style.paddingLeft) + parseFloat(style.paddingRight),
-        breaks: style.getPropertyValue('box-decoration-break') ||
-          style.getPropertyValue('-webkit-box-decoration-break'),
       };
     });
   const chips = [await paint('.ns-prose p > code')];
@@ -187,8 +191,16 @@ test('code in a sentence has a ground of its own, and paragraphs avoid a last wo
   for (const chip of chips) {
     expect(chip.ground).not.toBe('rgba(0, 0, 0, 0)');
     expect(chip.side).toBeGreaterThan(0);
-    expect(chip.breaks).toBe('clone');
   }
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('quickstart/');
+  const overruns = await page.locator('.ns-prose p > code').evaluateAll((codes) =>
+    codes.filter((code) => {
+      const parent = code.parentElement?.getBoundingClientRect();
+      return parent ? code.getBoundingClientRect().right > parent.right + 1 : false;
+    }).length
+  );
+  expect(overruns).toBe(0);
   for (const ratio of await contrast(page, chips.map(({ ink, ground }) => [ink, ground]))) {
     expect(ratio).toBeGreaterThanOrEqual(4.5);
   }

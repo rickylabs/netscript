@@ -49,11 +49,15 @@ export function typeText(value: unknown): string {
 
 /** The heritage of a props interface as a declaration. The table of props lists its members. */
 export function interfaceText(name: string, def: Record<string, unknown>): string {
-  const params = (Array.isArray(def.typeParams) ? def.typeParams : []).filter(record);
+  const params = (Array.isArray(def.typeParams) ? def.typeParams : []).filter(record).map((param) =>
+    `${param.name}${record(param.constraint) ? ` extends ${typeText(param.constraint)}` : ''}${
+      record(param.default) ? ` = ${typeText(param.default)}` : ''
+    }`
+  );
   const parents = (Array.isArray(def.extends) ? def.extends : []).map(typeText);
-  return `interface ${name}${
-    params.length ? `<${params.map((param) => param.name).join(', ')}>` : ''
-  } extends ${parents.join(', ')} {}`;
+  return `interface ${name}${params.length ? `<${params.join(', ')}>` : ''} extends ${
+    parents.join(', ')
+  } {}`;
 }
 
 /** Read all locally declared prop interfaces, including compound-component subcomponent props. */

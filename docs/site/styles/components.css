@@ -350,6 +350,7 @@
 }
 .ns-code-header > span {
   flex: 1;
+  min-width: 0;
   margin-right: 12px;
 }
 .ns-code-path {
@@ -383,8 +384,8 @@
   margin-right: 52px;
   padding: 14px 0 14px 16px;
 }
-/* A long line scrolls inside its block. A button in the header wraps it. */
-.ns-prose [data-wrapped] pre code {
+/* A long line scrolls inside its block. A button in the header wraps it; commands always wrap. */
+.ns-prose :is([data-wrapped], .is-command) pre code {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -413,6 +414,9 @@
   .ns-code-header button {
     width: 44px;
     height: 44px;
+  }
+  .ns-code-header:not(:has(.ns-code-path)) button {
+    margin: 0 0 -16px;
   }
 }
 .ns-callout {
