@@ -53,8 +53,8 @@ const AHEAD = /(?:^|,)\s*prefetch\s*(?:[;,]|$)/;
 
 /**
  * A page that the browser loads ahead of a click never leads to another origin. Pointing at a link
- * could start a sign-in there. The browser gives this answer up, and the click asks again, so the
- * answer leaves no cookie of the unfinished sign-in behind.
+ * could start a sign-in there. The browser gives this answer up, and the click asks again. The
+ * browser still acts on headers such as `Set-Cookie`, so the answer has none of the app.
  */
 export function prefetchRedirect(request: Request, response: Response): Response {
   const location = response.headers.get('Location');
@@ -65,7 +65,9 @@ export function prefetchRedirect(request: Request, response: Response): Response
   const isOwn = target?.host === url.host && ['https:', url.protocol].includes(target.protocol);
   if (isOwn) return response;
   if (AHEAD.test(request.headers.get('Sec-Purpose') ?? '')) {
-    return withoutRedirect(response, 503, ['Refresh', 'Set-Cookie']);
+    // Cancelling one branch of a tee may wait for the other reader.
+    void response.body?.cancel().catch(() => {});
+    return new Response(null, { status: 503, headers: { 'Cache-Control': 'no-store' } });
   }
   // A cache between the browser and the app may not give this redirect to a page loaded ahead.
   const headers = new Headers(response.headers);
@@ -74,12 +76,8 @@ export function prefetchRedirect(request: Request, response: Response): Response
   return new Response(response.body, { status, statusText, headers });
 }
 
-/** The answer without its redirect and its body. All other headers stay, except the named ones. */
-function withoutRedirect(
-  response: Response,
-  status: number,
-  without: readonly string[] = [],
-): Response {
+/** The answer without its redirect and its body. Cookies and all other headers stay. */
+function withoutRedirect(response: Response, status: number): Response {
   const headers = new Headers(response.headers);
   for (
     const name of [
@@ -88,7 +86,6 @@ function withoutRedirect(
       'Content-Type',
       'Content-Encoding',
       'Transfer-Encoding',
-      ...without,
     ]
   ) {
     headers.delete(name);

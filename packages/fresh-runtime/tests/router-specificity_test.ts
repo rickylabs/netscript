@@ -176,14 +176,19 @@ Deno.test('a page that the browser loads ahead never leads to another origin', a
       () =>
         new Response('moved', {
           status,
-          headers: { Location: location, 'Set-Cookie': 'session=123', Refresh: `0; ${location}` },
+          headers: {
+            Location: location,
+            'Set-Cookie': 'session=123',
+            'Set-Login': 'logged-in',
+            Refresh: `0; ${location}`,
+          },
         }),
     ).fetch(new Request(page, { headers }));
   const ahead = { 'Sec-Purpose': 'prefetch;prerender' };
   for (const status of [301, 302, 303, 307, 308]) {
     const reply = await load('https://accounts.test/sign-in', ahead, status);
     assertEquals([reply.status, reply.body], [503, null]);
-    // The browser keeps cookies also from an answer that it gives up.
+    // The browser keeps cookies also from an answer that it gives up, so nothing of the app is in it.
     assertEquals([...reply.headers], [['cache-control', 'no-store']]);
   }
   for (const purpose of ['prefetch', 'other, prefetch', 'other;a=1 , prefetch;prerender']) {
