@@ -144,6 +144,42 @@ Deno.test('discovery follows naming and config selectors without picking scratch
   }
 });
 
+Deno.test('discovery skips .llm/runs bulk tests while explicit CLI paths still execute', async () => {
+  const root = await Deno.makeTempDir();
+  try {
+    await Deno.mkdir(`${root}/.llm/runs/slice-1`, { recursive: true });
+    await Deno.writeTextFile(`${root}/deno.json`, '{}');
+    await Deno.writeTextFile(`${root}/keep_test.ts`, 'Deno.test("keep", () => {});');
+    await Deno.writeTextFile(
+      `${root}/.llm/runs/slice-1/probe_test.ts`,
+      'Deno.test("explicit probe", () => {});',
+    );
+    assertEquals(await discoverTests(root), ['keep_test.ts']);
+
+    const bulk = await new Deno.Command(Deno.execPath(), {
+      cwd: root,
+      args: ['test', '--no-check', '--ignore=.llm/runs/', '--reporter=junit'],
+      stdout: 'piped',
+      stderr: 'piped',
+    }).output();
+    assertEquals(bulk.code, 0, new TextDecoder().decode(bulk.stderr));
+    assertEquals(
+      parseTimings(new TextDecoder().decode(bulk.stdout)).map((file) => file.path),
+      ['keep_test.ts'],
+    );
+
+    const explicit = await new Deno.Command(Deno.execPath(), {
+      cwd: root,
+      args: ['test', '--no-check', '.llm/runs/slice-1/probe_test.ts'],
+      stdout: 'piped',
+      stderr: 'piped',
+    }).output();
+    assertEquals(explicit.code, 0, new TextDecoder().decode(explicit.stderr));
+  } finally {
+    await Deno.remove(root, { recursive: true });
+  }
+});
+
 Deno.test('shard runner refuses an invalid index before starting tests', async () => {
   await assertRejects(
     () => runShard(0, '.llm/tmp/x-2194/invalid.json'),

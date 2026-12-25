@@ -36,6 +36,7 @@ interface Selection {
 }
 
 const SKIP_DIRS = new Set(['.git', 'node_modules', 'vendor', '.deno']);
+const SKIP_PATHS = new Set(['.llm/runs']);
 const TEST_NAME = /(?:^test|[._]test)\.[cm]?[jt]sx?$/;
 
 function patterns(value: unknown): RegExp[] {
@@ -79,7 +80,7 @@ export async function discoverTests(root: string = Deno.cwd()): Promise<string[]
     for (const entry of entries) {
       const absolute = join(directory, entry.name);
       const path = relative(root, absolute).replaceAll('\\', '/');
-      if (!selected(path, selections, entry.isDirectory)) continue;
+      if (SKIP_PATHS.has(path) || !selected(path, selections, entry.isDirectory)) continue;
       if (entry.isDirectory && !SKIP_DIRS.has(entry.name)) await visit(absolute, selections);
       else if (entry.isFile && TEST_NAME.test(entry.name)) files.push(path);
     }
