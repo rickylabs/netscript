@@ -103,6 +103,11 @@
             "requireIfRegexes": ["^$"]
           },
           {
+            "label": "F-25 unconditional README standard gate",
+            "runIncludes": ["--gate readme-standard"],
+            "requireIfRegexes": ["^$"]
+          },
+          {
             "label": "Harness routing config validation",
             "runIncludes": [
               ".llm/tmp/harness-src/packages/routing/src/adapters/cli/config.ts",

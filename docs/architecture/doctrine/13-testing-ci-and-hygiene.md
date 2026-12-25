@@ -6,11 +6,8 @@ Framework source code under `packages/` and `plugins/` is governed by Chapters 0
 Without matching boundaries on tests, GitHub Actions workflows, run artifacts, and READMEs,
 verification surfaces grow redundant workflows, brittle YAML substring greps, unmeasured shards,
 and tens of megabytes of committed screenshots and binaries. This chapter sets the structural
-rules for those surfaces (`AP-28` through `AP-35`) and pairs them with executable fitness gates:
-three gates wired unconditionally into required `ci.yml:quality` today (`F-22`, `F-23`, `F-24`),
-plus the README conformance gate (`F-25`, currently enforced at baseline H1/Install/Quick/Docs
-scope by `publish-readiness.ts` and scheduled for full extension and CI wiring once baseline
-README remediation lands).
+rules for those surfaces (`AP-28` through `AP-35`) and pairs them with four executable fitness
+gates wired unconditionally into required `ci.yml:quality` (`F-22`, `F-23`, `F-24`, and `F-25`).
 
 Every new fitness gate ships as an executable script in the same pull request as the rule it
 enforces. Paper-only script names are prohibited.
@@ -162,20 +159,30 @@ added and modified files under `.llm/runs/**` and `.llm/*.md`:
   become a test module, or increase in byte size.
 - Rejects newly added loose `.llm/*.md` files directly under `.llm/` other than `.llm/README.md`.
 
-### F-25. Unified README standard gate (`PENDING_SCRIPT` for extended checks & CI wiring)
+### F-25. Unified README standard gate
 
-Script: `.llm/tools/validation/check-readme-standard.ts` (`deno task docs:readme:check`).
+Script: `.llm/tools/validation/check-readme-standard.ts` (`deno task docs:readme:check`, catalog
+gate `readme-standard`).
 
-- **Current implemented scope:** validates H1 `# @netscript/<name>`, `## Install` containing
-  `deno add jsr:@netscript/`, `## Quick example` or `## Quick start` with a fenced code block, and
-  `## Docs` or `## Documentation` with at least one Markdown link (invoked directly by
-  `.llm/tools/release/publish-readiness.ts`). Not yet wired into `ci.yml:quality`.
-- **Planned Wave 4 extension (`PENDING_SCRIPT`):** exempt `publish: false` packages (such as
-  `packages/bench`), add tagline byte limits, `## Permissions` (or `## Required permissions`), zero
-  raw `docs/site/` links, zero `#NNN` leaks, malformed-table and relative-link checks, expand
-  `COPY_GLOBS` to internal app/tool/example READMEs, and wire into `ci.yml:quality`
-  (`env.RUN == 'true'`) immediately after baseline README remediation completes so
-  `publish-readiness.ts` never breaks mid-transition.
+Wired **unconditionally** in `ci.yml:quality` (and invoked per publishable package by
+`.llm/tools/release/publish-readiness.ts`) so README edits under `packages/`, `plugins/`, `apps/`,
+`tools/`, or `resources/examples/` never bypass it (`AP-35`, `F-9`):
+
+- **Publishable units (`packages/*` and `plugins/*` unless sibling `deno.json` sets
+  `"publish": false`):** enforces H1 `# @netscript/<name>` matching sibling `deno.json` `name`,
+  non-empty JSR tagline `<= 250` UTF-8 bytes, opener `<= 60` words, `## Install` containing
+  `deno add jsr:@netscript/<name>` with no numeric version pin, `## Quick example` or
+  `## Quick start` with a closed fenced code block, `## Permissions` or `## Required permissions`
+  with non-empty body (`F-9`), `## Docs` or `## Documentation` with at least one Markdown link,
+  and zero raw `docs/site/` links or prose references.
+- **Universal checks (publishable and internal workspace READMEs, including `publish: false`
+  packages, `apps/*/README.md`, `tools/**/README.md`, and `resources/examples/*/README.md`):**
+  rejects bare `#NNN` issue/PR leaks in prose, malformed GFM pipe tables (unclosed rows, invalid
+  separators, column mismatches), and broken relative file links.
+- **Advisory warning (non-blocking):** reports READMEs exceeding 2,500 words.
+- **Paired docs gates:** `deno task docs:copy` (`F-21`, expanded to cover `apps/*/README.md`,
+  `tools/**/README.md`, and `resources/examples/*/README.md`) and `deno task docs:readme-fences`
+  (ratcheted to `0` failing READMEs and `0` type errors).
 
 ## Run-artifact retention and owner-controlled archival
 
@@ -207,3 +214,5 @@ inbound references anywhere in `deno.json`, `packages/`, `plugins/`, `apps/`, `t
 - [ ] Executable code/tests have zero `.llm/runs/` dependencies (`AP-34`, `F-22`).
 - [ ] `.llm/runs/**` additions pass `deno task check:run-artifacts` (`F-24`); no `.llm/runs/**`
       directories are deleted without explicit owner confirmation.
+- [ ] Workspace READMEs pass `deno task docs:readme:check` (`F-25`), `deno task docs:copy`
+      (`F-21`), and `deno task docs:readme-fences` (`AP-35`, `F-9`).

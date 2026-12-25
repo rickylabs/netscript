@@ -42,7 +42,7 @@ gates. Its own archetype-specific gates are `F-DEPLOY-*` (see below).
 | F-22 Test hygiene gate            | required | required | required | required | required | required | required |
 | F-23 CI workflow hygiene gate     | optional | optional | optional | optional | optional | optional | optional |
 | F-24 Run-artifact hygiene gate    | required | required | required | required | required | required | required |
-| F-25 Unified README standard gate (baseline only; extended checks & CI wiring `PENDING_SCRIPT`) | optional | optional | optional | optional | optional | optional | optional |
+| F-25 Unified README standard gate | required | required | required | required | required | required | required |
 
 ## Archetype-specific Gates
 
