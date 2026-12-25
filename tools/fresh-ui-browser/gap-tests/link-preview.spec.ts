@@ -880,7 +880,7 @@ const PAGES: Record<string, [page: string, hash: string, shown: unknown]> = {
       code: [
         '[comment|/* One]',
         '[comment|  order */]',
-        '[keyword|class] [function|Order] {',
+        '[keyword|class] [type|Order] {',
         '  id = [number|1];',
         '}',
       ],
@@ -1309,6 +1309,15 @@ test('link-preview/finds-its-place-on-every-page', async ({ page }, info) => {
   isAt(await start(), line.x);
   // The line is 50 pixels high now, and the card starts one larger pixel below it.
   isAt(box.y, line.y + line.height / 2 + 25 + 1.25);
+  // The header that covers the start of the window is larger too.
+  await page.evaluate(() => {
+    document.documentElement.style.scrollPaddingTop = '80px';
+    document.querySelector('main')!.style.paddingBottom = '200vh';
+    document.querySelector('#order')!.scrollIntoView({ behavior: 'instant' });
+    scrollBy({ top: 90, behavior: 'instant' });
+  });
+  ({ card } = await placeOf(page, link));
+  isAt(card.top, (80 + 1) * 1.25 + 8);
 
   // In a page from right to left the letters are at the other end of the title.
   await open(page, info, '&dir=rtl');
@@ -1316,6 +1325,40 @@ test('link-preview/finds-its-place-on-every-page', async ({ page }, info) => {
   ({ lines, title: letters } = await placeOf(page, page.locator('#states')));
   isAt(await start(), lines[0].left);
   expect(letters).toBeGreaterThan(lines[0].left + 40);
+});
+
+test('link-preview/keeps-its-words-clear-of-its-marks', async ({ page }, info) => {
+  await open(page, info, '&dir=rtl');
+  // This theme has a disc in the corner on the right.
+  const bloom = await page.addStyleTag({
+    path: '../../packages/fresh-ui/registry/styles/bloom/link-preview.css',
+  });
+  await pointAt(page.locator('#states'));
+  await expect(title(page)).toHaveText('States of an order');
+  for (const [part, room] of [['place', '56px'], ['title', '40px']]) {
+    const words = shown(page).locator(`.ns-link-preview__${part}`);
+    await expect(words).toHaveCSS('padding-right', room);
+    await expect(words).toHaveCSS('padding-left', '0px');
+  }
+  await pointAway(page);
+  await isClosed(page);
+  await bloom.evaluate((it) => it.remove());
+
+  // Code runs from left to right on every page.
+  await page.locator('#refund').evaluate((it: HTMLAnchorElement) => it.hash = '#sample');
+  await pointAt(page.locator('#refund'));
+  await expect(shown(page).locator('.ns-link-preview__code')).toHaveCSS('direction', 'ltr');
+
+  // This one has the place in the line of its frame, and a long one ends with it.
+  await page.evaluate(() => document.documentElement.dataset.theme = 'terminal');
+  const place = shown(page).locator('.ns-link-preview__place');
+  const short = (await place.boundingBox())!;
+  await place.evaluate((it) => it.textContent = 'The long name of a page '.repeat(6));
+  const long = (await place.boundingBox())!;
+  const card = (await preview(page).boundingBox())!;
+  expect(long.height).toBe(short.height);
+  expect(long.width).toBeGreaterThan(short.width);
+  expect(long.x + long.width).toBeLessThan(card.x + card.width);
 });
 
 test('link-preview/a-long-line-of-code-makes-it-wider', async ({ page }, info) => {

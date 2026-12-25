@@ -35,8 +35,8 @@ const CODE_KINDS: readonly (readonly [kind: string, names: RegExp])[] = [
   ['comment', /comment|quote|meta/],
   ['string', /string|regexp|addition/],
   ['number', /number|literal|symbol|bullet/],
+  ['type', /type|built_in|class_/],
   ['function', /function|title|section|attr|selector-(?:id|class)/],
-  ['type', /type|built_in|class/],
   ['punctuation', /punctuation|operator/],
   ['keyword', /keyword|tag|name/],
 ];
@@ -129,7 +129,8 @@ export function linesOf(
 }
 
 function classOf(owner: Element): string | undefined {
-  const name = owner.getAttribute('data-syntax') ?? /\bhljs-\S+/.exec(owner.className)?.[0];
+  const name = owner.getAttribute('data-syntax') ??
+    /(?:^|\s)hljs-\S+(?: class_)?/.exec(owner.className)?.[0];
   const kind = name && CODE_KINDS.find(([, names]) => names.test(name))?.[0];
   return kind && `ns-link-preview__${kind}`;
 }

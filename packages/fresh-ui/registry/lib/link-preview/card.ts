@@ -51,7 +51,8 @@ class Card implements Look {
   /** It starts where the next line starts, or ends above the link when there is more room. */
   #place(content: HTMLElement): void {
     const { link, text } = this.#view;
-    const { clientWidth, clientHeight } = document.documentElement;
+    const page = document.documentElement;
+    const { clientWidth, clientHeight } = page;
     // The page can be larger than its measures say. The card is as much larger.
     const zoom = this.#card.currentCSSZoom ?? 1;
     // A motion can change the size of the card, and it does not change these.
@@ -61,7 +62,8 @@ class Card implements Look {
     const height = (parseFloat(marginTop) + offsetHeight + parseFloat(marginBottom)) * zoom;
     const width = offsetWidth * zoom;
     // A header that stays at the top covers this part of the window.
-    const header = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
+    const covered = parseFloat(getComputedStyle(page).scrollPaddingTop) || 0;
+    const header = covered * (page.currentCSSZoom ?? 1);
 
     const lines = partsOf(link);
     const first = lines[0];

@@ -53,12 +53,12 @@
 }
 
 .ns-link-preview .ns-link-preview__place {
-  padding-inline-end: 56px;
+  padding-right: 56px;
   color: var(--ns-bloom-muted, var(--ns-muted-fg));
 }
 
 .ns-link-preview .ns-link-preview__title {
-  padding-inline-end: 40px;
+  padding-right: 40px;
   font-weight: 400;
   font-size: 24px;
   line-height: 28px;
