@@ -109,7 +109,7 @@ one owned schema. Resolve rename decisions during generation.
 ## Docs
 
 This integration follows Archetype 2. See the
-[Drizzle API reference](https://github.com/rickylabs/netscript/blob/next/docs/site/reference/database-drizzle/index.md)
+[Drizzle API reference](https://rickylabs.github.io/netscript/next/reference/database-drizzle/)
 for planning and recovery, and the
 [database ports](https://github.com/rickylabs/netscript/blob/next/packages/database/README.md)
 for adapter contracts. See also the

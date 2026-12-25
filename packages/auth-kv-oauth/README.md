@@ -5,43 +5,43 @@
 [![Docs](https://img.shields.io/badge/docs-rickylabs.github.io-blue)](https://rickylabs.github.io/netscript/)
 
 **A KV-backed OAuth2/OIDC relying-party backend for NetScript: PKCE flows, AES-256-GCM-encrypted
-token storage, and first-class presets for fourteen identity providers — no auth database
+token storage, and first-class presets for fourteen identity providers with no auth database
 required.**
 
 Adding "Sign in with Google" should not require standing up an identity database. This package runs
 the whole relying-party side over `@netscript/kv`: `createKvOAuthBackend` returns a complete
 NetScript auth backend whose sessions and OAuth transactions live in KV with typed key tuples, TTLs,
-and atomic compare-and-swap — plus the interactive `signIn` / `handleCallback` / `signOut`
+and atomic compare-and-swap, plus the interactive `signIn` / `handleCallback` / `signOut`
 primitives your HTTP layer mounts. Every flow is authorization-code with PKCE S256 and exact state
 validation via [`@panva/oauth4webapi`](https://jsr.io/@panva/oauth4webapi); OIDC providers add nonce
-and ID-token validation on top. Token sets are sealed with AES-256-GCM before they touch KV —
+and ID-token validation on top. Token sets are sealed with AES-256-GCM before they touch KV, so
 plaintext tokens are never written.
 
 ## Why teams use it
 
-- **Complete backend port** — `createKvOAuthBackend()` returns the full `AuthBackendPort` — `name`,
-  `providers`, `sessions`, `crypto`, `principalMapper`, and `authenticate` — plus the interactive
+- **Complete backend port**: `createKvOAuthBackend()` returns the full `AuthBackendPort` (`name`,
+  `providers`, `sessions`, `crypto`, `principalMapper`, and `authenticate`), plus the interactive
   `signIn`, `handleCallback`, `signOut`, and `getSessionId` flow primitives.
-- **Fourteen provider presets** — the `providers` collection ships GitHub, Google, GitLab, Discord,
+- **Fourteen provider presets**: the `providers` collection ships GitHub, Google, GitLab, Discord,
   Slack, Spotify, Facebook, Twitter, Auth0, Okta, AWS Cognito, Azure AD, Logto, and Clerk;
   `defineOAuthProvider()` builds any generic OAuth or OIDC provider.
-- **KV-backed sessions** — `createKvOAuthStore()` persists transactions and sessions in
+- **KV-backed sessions**: `createKvOAuthStore()` persists transactions and sessions in
   `@netscript/kv` `WatchableKv` using typed key tuples, TTLs, and atomic CAS for refresh-on-read
   rotation.
-- **Revocation that agrees with the store** — `revokeSession()` re-reads and retries a
+- **Revocation that agrees with the store**: `revokeSession()` re-reads and retries a
   compare-and-set that a concurrent refresh won, so a returned revoked session is either persisted
   or reflects a session deleted during revocation. A concurrent revocation is reported as-is. An
   exhausted retry bound throws `KvOAuthError` with code `revoke_conflict` instead of acknowledging
   an unpersisted revocation.
-- **Encrypted token storage** — `createKvOAuthCrypto()` seals token sets with AES-256-GCM and
+- **Encrypted token storage**: `createKvOAuthCrypto()` seals token sets with AES-256-GCM and
   prefixes sealed values with a key id, enabling key rotation; token plaintext is never written to
   KV.
-- **Stable subjects for non-OIDC providers** — each provider declares a `subject` source: an
+- **Stable subjects for non-OIDC providers**: each provider declares a `subject` source: an
   ID-token claim (OIDC `sub`, unchanged) or a userinfo field namespaced by provider (`github:<id>`).
   GitHub uses its immutable numeric `id`. A configured source that yields nothing refuses sign-in
   with `subject_missing`. Custom `normalizePrincipal` mappers compose on `defaultPrincipal()` and
   receive the flow's injected `fetch`.
-- **PKCE and OIDC by default** — every flow uses authorization-code with PKCE S256 and exact state
+- **PKCE and OIDC by default**: every flow uses authorization-code with PKCE S256 and exact state
   validation; OIDC providers add nonce and ID-token validation.
 
 `presetProviderKind(id)` returns the shipped preset's `oauth` or `oidc` protocol kind, or
@@ -153,22 +153,31 @@ for historical upgrade details.
 | ----------------------- | ---------------------------------------------------------------------------------------- |
 | `.`                     | `createKvOAuthBackend`, the `providers` presets, `defineOAuthProvider`, `getRequiredEnv` |
 | `./providers`           | Provider preset factories and provider config types                                      |
-| `./store`               | `createKvOAuthStore` — sessions and transactions over `WatchableKv`                      |
-| `./crypto`              | `createKvOAuthCrypto` — AES-256-GCM token sealing with key ids                           |
-| `./flow`                | `createKvOAuthFlow` — the interactive signIn/callback/signOut primitives                 |
+| `./store`               | `createKvOAuthStore`: sessions and transactions over `WatchableKv`                      |
+| `./crypto`              | `createKvOAuthCrypto`: AES-256-GCM token sealing with key ids                           |
+| `./flow`                | `createKvOAuthFlow`: the interactive signIn/callback/signOut primitives                 |
 | `./cookies`             | Cookie header helpers (`buildCookieHeader`, `parseCookieHeader`, …)                      |
 | `./backend`, `./errors` | Backend composition and the `KvOAuthError` taxonomy                                      |
-| `./subject`             | `resolvePrincipalSubject` — stable subject from the ID token or provider userinfo        |
+| `./subject`             | `resolvePrincipalSubject`: stable subject from the ID token or provider userinfo        |
 
 The always-current symbol list is
 [`deno doc jsr:@netscript/auth-kv-oauth@<version>`](https://jsr.io/@netscript/auth-kv-oauth/doc)
 (pin `<version>` on the pre-release line, as above).
 
+## Permissions
+
+- **Root `.` and `./flow`:** require `--allow-net` for OAuth/OIDC provider discovery, token, and
+  userinfo endpoints, `--allow-env` when loading secrets from environment variables, and the backing
+  `@netscript/kv` store permissions (`--unstable-kv` for Deno KV or `--allow-net` for Redis).
+- **`./providers`, `./cookies`, `./crypto`, `./errors`, `./subject`:** run in memory using Web
+  Crypto and require no Deno permissions (except when `./crypto` reads a sealing key from the
+  environment).
+
 ## Docs
 
-- **Reference — backend options, presets, and exports**:
+- **Reference** (backend options, presets, and exports):
   [rickylabs.github.io/netscript/reference/auth-kv-oauth/](https://rickylabs.github.io/netscript/reference/auth-kv-oauth/)
-- **Identity & Access — how NetScript authentication fits together**:
+- **Identity & Access** (how NetScript authentication fits together):
   [rickylabs.github.io/netscript/identity-access/](https://rickylabs.github.io/netscript/identity-access/)
 - **How-to: add authentication**:
   [rickylabs.github.io/netscript/how-to/add-authentication/](https://rickylabs.github.io/netscript/how-to/add-authentication/)
@@ -179,9 +188,9 @@ The always-current symbol list is
 
 Designed for Deno. Needs `--allow-net` (provider endpoints), `--allow-env` (credentials), and the KV
 backend's requirements from `@netscript/kv` (`--unstable-kv` for Deno KV). Sealing uses the Web
-Crypto API — no native dependencies.
+Crypto API with no native dependencies.
 
 ## License
 
-Apache-2.0 — see [LICENSE](https://github.com/rickylabs/netscript/blob/main/LICENSE). Published to
+Apache-2.0. See [LICENSE](https://github.com/rickylabs/netscript/blob/main/LICENSE). Published to
 JSR with cryptographically verified provenance.

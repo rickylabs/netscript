@@ -1,11 +1,13 @@
 # Fresh UI browser evidence
 
 This harness runs the real scaffold gallery through Chromium at 390 and 1280 CSS pixels in light
-and dark mode, with Studio Utility as the scaffold default and explicit NS One token/component previews (20 cases). Each route must return HTTP 200, show its heading, stamp language/scheme/density/flavor, hydrate the scheme island, and let
-keyboard users reach and activate its theme toggle using Tab, Enter and Space. It captures a
-full-page PNG and attaches the complete axe report. Serious/critical findings must match the exact
-reviewed S0 baseline; this is not a claim that today’s gallery is axe-clean. CI uploads screenshots, traces on failure,
-HTML/JSON reports, and a durable command receipt.
+and dark mode, covering Studio Utility defaults and NS One token and component previews (20 cases).
+
+Each route must return HTTP 200, show its heading, stamp language/scheme/density/flavor, hydrate
+the scheme island, and let keyboard users reach and activate its theme toggle using Tab, Enter, and
+Space. It captures a full-page PNG and attaches the complete axe report. Serious and critical
+findings must match the reviewed S0 baseline. CI uploads screenshots, traces on failure, HTML/JSON
+reports, and a durable command receipt.
 
 The existing `packages/fresh` browser lane continues to test runtime behavior through
 `@playwright/cli`. This separate Playwright Test runner owns the design matrix and axe integration.
@@ -284,10 +286,10 @@ cases deterministically, and the gallery spec repeats reorder, growth and collis
 axe output in Chromium.
 
 The existing serious `color-contrast` findings affect token specimens, badges, destructive
-controls, form errors and navigation labels. They belong to the **tokens v2** slice of #2412. The
-existing critical `aria-required-children` and serious `listitem` findings occur in the components
-gallery’s **DesktopTrayMenu**; they belong to the epic’s component accessibility slice. The exact
-case/target inventory is the baseline, not a rule-wide exemption.
+controls, form errors and navigation labels (recorded in `axe-baseline.json` pending the tokens v2
+color-contrast remediation). The existing critical `aria-required-children` and serious `listitem`
+findings occur in the components gallery's **DesktopTrayMenu**. The exact case/target inventory is
+the baseline, not a rule-wide exemption.
 
 When a later slice fixes these findings, generate a candidate from a complete normal run (which
 may fail solely because the old allowance is now stale):

@@ -1076,6 +1076,7 @@ packages/mcp/tests/telemetry-snapshot-lifecycle_test.ts	mcp:fixtures	S3	17.0.0 d
 packages/plugin-auth-core/README.md	package:other	S4	mention only (service discovery/env helpers); grep-verified, no change expected
 packages/plugin-auth-core/src/adapters/auth-service-authenticator.ts	package:other	S4	mention only (service discovery/env helpers); grep-verified, no change expected
 packages/plugin-notifications-core/src/devtools/mod.ts	package:other	S4	mention only (service discovery/env helpers); grep-verified, no change expected
+packages/plugin-sagas-core/README.md	package:other	S4	mention only (service discovery/env helpers); grep-verified, no change expected
 packages/plugin-sagas-core/src/integration/publisher/publish-saga-or-throw.ts	package:other	S4	mention only (service discovery/env helpers); grep-verified, no change expected
 packages/plugin-sagas-core/src/integration/publisher/saga-publisher-port.ts	package:other	S4	mention only (service discovery/env helpers); grep-verified, no change expected
 packages/plugin-sagas-core/tests/integration/publisher/publish-saga-or-throw_test.ts	package:other	S4	mention only (service discovery/env helpers); grep-verified, no change expected
@@ -1085,6 +1086,7 @@ packages/plugin-streams-core/src/application/stream-url-resolver.ts	package:othe
 packages/plugin-streams-core/src/domain/constants.ts	package:other	S4	mention only (service discovery/env helpers); grep-verified, no change expected
 packages/plugin-streams-core/tests/application/create-service-stream-producer_test.ts	package:other	S4	mention only (service discovery/env helpers); grep-verified, no change expected
 packages/plugin-streams-core/tests/application/stream-url-resolver_test.ts	package:other	S4	mention only (service discovery/env helpers); grep-verified, no change expected
+packages/plugin-triggers-core/README.md	package:other	S4	mention only (service discovery/env helpers); grep-verified, no change expected
 packages/plugin/mod.ts	package:other	S4	mention only (service discovery/env helpers); grep-verified, no change expected
 packages/plugin/README.md	package:other	S4	mention only (service discovery/env helpers); grep-verified, no change expected
 packages/plugin/src/abstracts/mod.ts	package:other	S4	mention only (service discovery/env helpers); grep-verified, no change expected

@@ -1,4 +1,4 @@
-# NetScript 0.0.12 Technical Presentation
+# NetScript Technical Presentation
 
 ## Interactive tour
 
@@ -111,12 +111,12 @@ the separate startup experiment reports 30 cold and 30 warm starts.
 
 Select **req/s** or **p99** to see how a stack scales. Move across
 the plot or select a CPU label. Each series uses its own measured points.
-A missing observation breaks the line. The orange square marks NetScript 0.0.11.
-The violet diamond and dashed line mark **NetScript Next**, a preview of 0.1.0 with the Drizzle
-data layer, oRPC v2 and the Hono spike.
+A missing observation breaks the line. The orange square marks the prior stable NetScript release.
+The violet diamond and dashed line mark **NetScript Next**, the Drizzle data-layer, oRPC v2, and
+Hono preview.
 The screening on 16 December covers 13 builds in two workloads at three CPU
-budgets. It does not measure 0.0.12. The **ORM** view includes Express with
-Prisma and Gin with GORM. **Plain SQL** shows
+budgets and uses the exact builds recorded in the run receipts. The **ORM** view includes Express
+with Prisma and Gin with GORM. **Plain SQL** shows
 the driver implementations separately.
 
 Select **Full application** and **Code** to compare the source for the 11
@@ -223,7 +223,7 @@ CPU budget and evidence in [the importer](../../tools/docs-site/pg18-report.ts).
 
 ## Keynote
 
-This directory holds the canonical 22-slide presentation for NetScript `0.0.12`:
+This directory holds the canonical 22-slide NetScript technical presentation:
 
 - `netscript-keynote.pdf`: Rendered 1920x1080 22-page PDF.
 - `deck.html`: Self-contained HTML/SVG source using relative paths to `../site/assets/fonts/` and `./assets/`.
@@ -231,7 +231,7 @@ This directory holds the canonical 22-slide presentation for NetScript `0.0.12`:
 
 ## Slide order
 
-1. Cover: NetScript 0.0.12
+1. Cover: NetScript Technical Overview
 2. The Gap in TypeScript
 3. Northwind Showcase
 4. Shared Schemas from Service to Page
@@ -242,17 +242,17 @@ This directory holds the canonical 22-slide presentation for NetScript `0.0.12`:
 9. Typed Jobs, Polyglot Tasks, and Workflows
 10. Durable Sagas
 11. Real-Time SSE Streams with Replay and Authorization
-12. Webhooks, Schedules, File Watches, and Notifications (0.0.12)
+12. Webhooks, Schedules, File Watches, and Notifications
 13. Plugins Contributing Backend and UI
 14. In-Process AI Models, Tools, and Bounded Agent Loops
 15. A2UI v1.0 Generative Interfaces and Sandboxed MCP Apps
-16. Workspace Tooling for Coding Agents (26-Tool MCP)
+16. Workspace Tooling for Coding Agents (MCP)
 17. Local Stack Topology and End-to-End Traces
 18. Built-in Operational Guarantees
 19. Three-Layer Architecture (Builders, Factories, Narrow Ports)
 20. Web Standards, Swappable Ports, and Existing Infrastructure
 21. Response Time, Throughput and Deployment Footprint
-22. CLI, Deployment, and Release Roadmap (`0.0.12` -> `0.1.0` -> `0.2.0`)
+22. CLI, Deployment, and Release Roadmap
 
 ## Sources of truth
 

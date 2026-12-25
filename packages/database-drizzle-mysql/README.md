@@ -96,9 +96,9 @@ statements, and promotes the row to `'applied'` upon completion. If a statement 
 ## Docs
 
 This integration follows Archetype 2. See the
-[MySQL Drizzle reference](https://github.com/rickylabs/netscript/blob/next/docs/site/reference/database-drizzle-mysql/index.md),
+[MySQL Drizzle reference](https://rickylabs.github.io/netscript/next/reference/database-drizzle-mysql/),
 the
-[Drizzle core reference](https://github.com/rickylabs/netscript/blob/next/docs/site/reference/database-drizzle/index.md),
+[Drizzle core reference](https://rickylabs.github.io/netscript/next/reference/database-drizzle/),
 the [database ports](https://github.com/rickylabs/netscript/blob/next/packages/database/README.md),
 and the
 [adapter architecture](https://github.com/rickylabs/netscript/blob/next/packages/database-drizzle-mysql/docs/architecture.md).

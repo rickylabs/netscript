@@ -10,8 +10,8 @@ and helpers.**
 
 Component libraries force a choice: import a black box you cannot restyle, or copy code that drifts
 the moment it lands. This package splits the difference. Components, pages, and theme CSS live in a
-registry that the NetScript CLI copies **into your app** — from that point the code is yours to own
-and evolve — while the genuinely shared parts (class merging, toast plumbing, icons, accessible
+registry that the NetScript CLI copies **into your app** (from that point the code is yours to own
+and evolve), while the genuinely shared parts (class merging, toast plumbing, icons, accessible
 interaction state machines) stay in the package and update with it.
 
 Everything copied and everything imported speaks one visual language: a theme-driven `--ns-*`
@@ -20,16 +20,16 @@ tokens; the components never know.
 
 ## Why teams use it
 
-- **Copy-source registry** — `netscript ui:init` installs the foundation, `netscript ui:add <item>`
+- **Copy-source registry**: `netscript ui:init` installs the foundation, `netscript ui:add <item>`
   copies themed components, pages, and collections into your app; once copied, the code is yours.
-- **Semantic token vocabulary** — registry CSS targets `--ns-*` custom properties, so themes and
+- **Semantic token vocabulary**: registry CSS targets `--ns-*` custom properties, so themes and
   components stay decoupled and a token swap restyles the whole surface.
-- **Accessible interactive primitives** — `Accordion`, `Combobox`, `Dialog`, `Drawer`, `Popover`,
+- **Accessible interactive primitives**: `Accordion`, `Combobox`, `Dialog`, `Drawer`, `Popover`,
   `Sheet`, `Tabs`, and `Tooltip` compound namespaces emit `data-part`, `data-state`, and ARIA
   attributes for styleable, accessible behavior.
-- **Runtime helpers** — `cn` for class merging and the redirect-flash `withToast` / `getToast` /
+- **Runtime helpers**: `cn` for class merging and the redirect-flash `withToast` / `getToast` /
   `stripToastFromUrl` cycle for carrying notifications across server redirects.
-- **Generative-UI, A2UI & MCP Apps** — `./a2ui` compiles `contracts.json` into the unified Fresh-UI
+- **Generative-UI, A2UI & MCP Apps**: `./a2ui` compiles `contracts.json` into the unified Fresh-UI
   A2UI v1.0 catalog (`FRESH_UI_A2UI_CATALOG`), ships colocated `freshUiComponents` macro builders,
   and renders surfaces reactively via `<A2uiSurface>` (`@preact/signals`, `createFreshUiA2uiRegistry`,
   `mountA2uiInMcpApp`); `./mcp-apps` hosts hardened two-origin MCP Apps (`<McpAppFrame>` over
@@ -38,10 +38,10 @@ tokens; the components never know.
   resolve `guest-tokens.css` and 76-key `mcp-ui-styles.json` (`resolveMcpUiHostStyles`);
   `./ai/render-ui` remains a `@deprecated` compatibility adapter for legacy 8-block `render_ui`
   payloads.
-- **AI surface collection** — `netscript ui:add ai` installs the chat seams: message thread,
+- **AI surface collection**: `netscript ui:add ai` installs the chat seams: message thread,
   composer, model picker, tool-call disclosure, and the widget island that renders MCP `ui://`
   resources.
-- **Native desktop chrome** — `createDesktopChrome` on `./desktop` activates application menus,
+- **Native desktop chrome**: `createDesktopChrome` on `./desktop` activates application menus,
   tray, dialogs, notifications, and window actions around an existing Deno Desktop window, and
   returns an inert browser-safe lifecycle everywhere else.
 
@@ -170,8 +170,8 @@ foreground roles there, such as an outline Button or ActionMenu.
 | `.`              | `cn`, `withToast` / `getToast` / `stripToastFromUrl`, `DataGrid`, `Icon`                         |
 | `./interactive`  | `ActionMenu`, `Accordion`, `Combobox`, `Dialog`, `Drawer`, `Popover`, `Sheet`, `Tabs`, `Tooltip` |
 | `./primitives`   | `Icon`, `IconProvider`, `defineIconSet`, `ICON_SETS`, `Show`, `SrOnly`, `VisuallyHidden`         |
-| `./ai/render-ui` | `RenderUiSurface`, `renderUiPayload` — the safe generative-UI renderer                           |
-| `./desktop`      | `createDesktopChrome` — menus, tray, dialogs, notifications, window actions                      |
+| `./ai/render-ui` | `RenderUiSurface`, `renderUiPayload`: the safe generative-UI renderer                           |
+| `./desktop`      | `createDesktopChrome`: menus, tray, dialogs, notifications, window actions                      |
 | `./registry`     | The registry manifest and content map the CLI copies from (merged with `@netscript/fresh-ui-themes`) |
 | `./a2ui`         | Fresh-UI A2UI v1.0 catalog compiler (`compileFreshUiA2uiCatalog`), `composeA2uiCatalogs`, and typed `freshUiComponents` macro builders |
 | `./tokens`       | DTCG sources, preset metadata, Style Dictionary builder (including `guest-tokens.css` & 76-key `resolveMcpUiHostStyles`) |
@@ -297,28 +297,38 @@ subpath describes props, anatomy, data attributes, slots, APG patterns, keyboard
 roles shared by styles. It performs no IO. See [the contributor guide](src/contracts/README.md)
 for native, pseudo-element and planned-part representations.
 
+## Permissions
+
+- **Runtime helpers, components, themes, and registry subpaths (`.`, `./interactive`, `./primitives`, `./theme`, `./registry`, `./registry-v2`, `./a2ui`, `./ai/render-ui`, `./mcp-apps`, `./desktop`, `./contracts`, `./token-config`):**
+  operate in memory and require no Deno permissions.
+- **`./css` and `./tokens`:** require `--allow-env` under Deno (dependencies inspect `NODE_ENV` or
+  `TF_BUILD` at module import). The CLI (`netscript ui:*`) owns filesystem reads and writes when
+  copying registry items into an app.
+
 ## Docs
 
-- **Web layer — the design system in context**:
+- **Web layer** (the design system in context):
   [rickylabs.github.io/netscript/web-layer/](https://rickylabs.github.io/netscript/web-layer/)
 - **Reference**:
   [rickylabs.github.io/netscript/reference/fresh-ui/](https://rickylabs.github.io/netscript/reference/fresh-ui/)
-- **Architecture — the five-layer contract**:
+- **Architecture** (the five-layer contract):
   [docs/design-system/ARCHITECTURE.md](https://github.com/rickylabs/netscript/blob/main/docs/design-system/ARCHITECTURE.md)
-- **How-to — customize Fresh UI**:
+- **How-to** (customize Fresh UI):
   [rickylabs.github.io/netscript/how-to/customize-fresh-ui/](https://rickylabs.github.io/netscript/how-to/customize-fresh-ui/)
 - **API docs on JSR**: [jsr.io/@netscript/fresh-ui/doc](https://jsr.io/@netscript/fresh-ui/doc)
 
 ## Compatibility
 
-Runs on Deno 2.9+ with Fresh 3 (`@netscript/fresh-runtime`) and Preact 11; the runtime helpers are
+Runs on
+[the pinned workspace Deno version](https://github.com/rickylabs/netscript/blob/next/.github/toolchain.env)
+with Fresh 3 (`@netscript/fresh-runtime`) and Preact 11; the runtime helpers are
 pure functions and render in any modern browser. Registry copy commands (`netscript ui:*`) and
 migration codemods (`netscript ui:migrate charts`, `netscript ui:migrate preact11`, `netscript ui:migrate fresh3`) require the
 NetScript CLI.
 
 ## License
 
-Apache-2.0 — see [LICENSE](https://github.com/rickylabs/netscript/blob/main/LICENSE). Published to
+Apache-2.0. See [LICENSE](https://github.com/rickylabs/netscript/blob/main/LICENSE). Published to
 JSR with cryptographically verified provenance.
 
 Use `@netscript/fresh-ui/theme` to edit a theme without loading a compiler or an app.

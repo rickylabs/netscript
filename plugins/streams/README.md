@@ -5,10 +5,10 @@
 [![Docs](https://img.shields.io/badge/docs-rickylabs.github.io-blue)](https://rickylabs.github.io/netscript/)
 
 **The Durable Streams protocol plugin for NetScript: one install wires an ephemeral streaming
-service, stream CLI commands, and Aspire orchestration — with file storage as an explicit opt-in.**
+service, stream CLI commands, and Aspire orchestration, with file storage as an explicit opt-in.**
 
-Every real app grows event flows — workers publish executions, auth publishes sessions, your own
-code publishes domain changes — and someone has to run the pipe they all flow through.
+Every real app grows event flows (workers publish executions, auth publishes sessions, application
+code publishes domain changes), and one service has to run the pipe they all flow through.
 `@netscript/plugin-streams` ships that pipe as one declarative manifest:
 `netscript plugin install stream` scaffolds the Durable Streams service into your workspace and adds
 it to your Aspire AppHost. Memory storage supports replay only during the current service process.
@@ -17,8 +17,8 @@ It loses every stream on restart; the protocol name does not promise persistent 
 The plugin is deliberately self-contained: it needs neither Postgres nor Deno KV, so it installs
 without provisioning any database.
 
-> **Durability is opt-in.** The scaffolded service reads `STREAMS_DATA_DIR`. When it is **unset —
-> which is the default the scaffold installs — the service stores events in memory only**, so they
+> **Durability is opt-in.** The scaffolded service reads `STREAMS_DATA_DIR`. When it is **unset
+> (the default the scaffold installs), the service stores events in memory only**, so they
 > do not survive a restart. Set `STREAMS_DATA_DIR=<path>` to switch to file-backed storage. The
 > service logs a warning at startup whenever it comes up ephemeral. File mode requires an existing,
 > writable directory and a successful startup write/read probe; a bad opt-in fails startup.
@@ -26,7 +26,7 @@ without provisioning any database.
 > Note also that the framework prepends `/v1/stream/netscript` to the configured `streamPath`:
 > `streamPath: '/workers/executions'` resolves to `<base>/v1/stream/netscript/workers/executions`.
 > Calling the configured path verbatim returns 404. The producer and schema primitives live in
-> [`@netscript/plugin-streams-core`](https://jsr.io/@netscript/plugin-streams-core) — this package
+> [`@netscript/plugin-streams-core`](https://jsr.io/@netscript/plugin-streams-core); this package
 > wires the streams service into a NetScript host.
 
 ## Host-owned startup
@@ -136,23 +136,21 @@ headers, payloads, or trailers stop at the last complete native offset, includin
 The service composes the native LMDB store with a local bounded I/O adapter. It preserves the append
 log format, producer state, fork stitching and JSON response formatting. The adapter checks the
 upstream storage hooks at construction and scopes them to its subclass and owned store.
-Upstream tracking:
-[durable-streams/durable-streams#420](https://github.com/durable-streams/durable-streams/issues/420).
 Contributors can start at `services/src/bounded-file-store.ts`; framing and the large-log RSS
 regression sit beside it.
 
 ## Why teams use it
 
-- **One manifest, whole capability** — `streamsPlugin` declares the Durable Streams service,
+- **One manifest, whole capability**: `streamsPlugin` declares the Durable Streams service,
   contract versions, and Aspire resources as typed contribution axes the host turns into a running
   process.
-- **Explicit storage choice** — memory is ephemeral; the opt-in file backend is proven to replay
+- **Explicit storage choice**: memory is ephemeral; the opt-in file backend is proven to replay
   real producer writes after an orderly service process restart.
-- **Typed topic definitions** — `defineStreamTopic` describes manifest topics;
+- **Typed topic definitions**: `defineStreamTopic` describes manifest topics;
   `@netscript/plugin-streams-core` defines typed collections and publishes their entity state.
-- **An operations CLI** — `list-topics`, `inspect`, `stats`, `subscribe`, `add-schema`,
+- **An operations CLI**: `list-topics`, `inspect`, `stats`, `subscribe`, `add-schema`,
   `add-producer`, and `clear` cover inspecting and operating the stream surface.
-- **Zero extra infrastructure** — no migrations, no KV, no external broker; the service is a
+- **Zero extra infrastructure**: no migrations, no KV, no external broker; the service is a
   standalone utility process Aspire starts with the rest of your app.
 
 ## Architecture
@@ -174,7 +172,7 @@ From the root of a NetScript project:
 netscript plugin install stream --name streams
 ```
 
-The plugin owns its setup — the CLI ships no embedded templates. The scaffolder wires the Durable
+The plugin owns its setup; the CLI ships no embedded templates. The scaffolder wires the Durable
 Streams service and Aspire resources into your workspace, then pins the matching `@netscript/*`
 versions. No database is provisioned: streams is a self-contained utility.
 
@@ -195,7 +193,7 @@ the pre-release line.
 
 ## Quick example
 
-Install the plugin, then list the topics it serves — the install scaffolds a default notifications
+Install the plugin, then list the topics it serves. The install scaffolds a default notifications
 stream, so discovery finds it immediately:
 
 ```bash
@@ -276,21 +274,35 @@ The always-current symbol list is
 [`deno doc jsr:@netscript/plugin-streams@<version>`](https://jsr.io/@netscript/plugin-streams/doc)
 (pin `<version>` on the pre-release line, as above).
 
+## Permissions
+
+- **Root `.` and `./aspire`:** plain manifest, topic, and Aspire contribution definitions requiring
+  no Deno permissions.
+- **`./service` and `./services`:** declare `--allow-net`, `--allow-env`, `--allow-read`,
+  `--allow-write`, `--allow-sys`, and `--allow-ffi` in `streamsPlugin` (`src/public/mod.ts`) to
+  run the HTTP/SSE listener, read runtime and storage environment variables (including `PORT`,
+  `STREAMS_PORT`, `STREAMS_DATA_DIR`, `NETSCRIPT_CORS_ORIGINS`, and LMDB `PREBUILDS_ONLY`), query
+  OS CPU count, and load or persist storage backends.
+- **`./cli`, `./adapter-cli`, `./scaffold`, `./e2e`:** require `--allow-read`, `--allow-write`,
+  `--allow-env`, and `--allow-net` to inspect topics, emit stubs, and query a running streams
+  service.
+
 ## Docs
 
-- **Streams reference — commands, service, and topics**:
+- **Streams reference** (commands, service, and topics):
   [rickylabs.github.io/netscript/reference/streams/](https://rickylabs.github.io/netscript/reference/streams/)
-- **Streams capability — protocol, producers, and storage modes**:
+- **Streams capability** (protocol, producers, and storage modes):
   [rickylabs.github.io/netscript/capabilities/streams/](https://rickylabs.github.io/netscript/capabilities/streams/)
 - **API docs on JSR**:
   [jsr.io/@netscript/plugin-streams/doc](https://jsr.io/@netscript/plugin-streams/doc)
 
 ## Compatibility
 
-The Durable Streams service and CLI require Deno 2.9+. The manifest and topic definitions are plain
-data and can be imported anywhere TypeScript runs.
+The Durable Streams service and CLI require
+[the pinned workspace Deno version](https://github.com/rickylabs/netscript/blob/next/.github/toolchain.env).
+The manifest and topic definitions are plain data and can be imported anywhere TypeScript runs.
 
 ## License
 
-Apache-2.0 — see [LICENSE](https://github.com/rickylabs/netscript/blob/main/LICENSE). Published to
+Apache-2.0. See [LICENSE](https://github.com/rickylabs/netscript/blob/main/LICENSE). Published to
 JSR with cryptographically verified provenance.

@@ -67,25 +67,30 @@ export const notifications = defineNotificationContract({
 | `./postgres`         | PostgreSQL store & rate-budget adapter (`createPostgresNotificationStores`, `createPostgresNotificationRateBudget`) |
 | `./sdk`              | Browser-safe client + `createPluginInboxDataSource` (SSE, `pollFallbackIntervalMs`, Broadcast)                |
 | `./sdk/browser-push` | Browser `PushManager` / Declarative Push controller (`createBrowserPushController` for `usePushSubscription`) |
-| `./devtools`         | Read-only `DevToolsUiNode` builders (`RFC 0005`)                                                              |
+| `./devtools`         | Read-only `DevToolsUiNode` builders                                                                           |
 | `./testing`          | Deterministic clock, in-memory stores, fake provider, conformance suite, RFC 8291 vector                      |
 
 ## Notes
 
-- **Process provider credentials (`#2903`):** Only processes that actually deliver pushes (the
+- **Process provider credentials:** Only processes that actually deliver pushes (the
   background processor and the API service when validating registrations/test sends) require push
   provider credentials such as VAPID keys. Dispatching worker processes sharing KV or PostgreSQL can
   pass `enabledProviders: ['webpush', 'fcm']` to `createNotificationGateway()` so intents are
   enqueued without holding delivery secrets; any binding whose provider is in neither `providers`
   nor `enabledProviders` is reported in `receipt.skippedPushBindings`.
-- **Browser push enrollment (`#2905`):** Pass `createBrowserPushController(...)` from
+- **Browser push enrollment:** Pass `createBrowserPushController(...)` from
   `@netscript/plugin-notifications-core/sdk/browser-push` as the `push` option to
   `createPluginInboxDataSource()` to supply the complete `SdkPushSubscriptionController` expected by
   `@netscript/fresh-ui`'s `usePushSubscription()`.
-- **PostgreSQL & transaction joining (`#2902`):** Use `createPostgresNotificationStores(client)`
+- **PostgreSQL & transaction joining:** Use `createPostgresNotificationStores(client)`
   with `adaptPgFastClient` or `adaptPgPoolClient`, and call
   `stores.withTransactionClient(tx)` inside a host SQL transaction to commit domain writes and
   notifications atomically.
+
+## Permissions
+
+- **Root `.`, `./contract`, `./domain/*`, `./ports/*`, `./contracts/v1`, `./channels`, `./sdk`, `./sdk/browser-push`, `./devtools`, `./testing`:** run in memory with no Deno permissions (browser SDK uses standard `fetch` / `EventSource` / `PushManager`).
+- **`./server`, `./kv`, `./postgres`:** inherit the permissions of the caller's backing store (`--unstable-kv` for Deno KV, or `--allow-net` for Redis / PostgreSQL hosts).
 
 ## Docs
 
@@ -94,4 +99,4 @@ export const notifications = defineNotificationContract({
 
 ## License
 
-Apache-2.0 — see [LICENSE](https://github.com/rickylabs/netscript/blob/main/LICENSE).
+Apache-2.0. See [LICENSE](https://github.com/rickylabs/netscript/blob/main/LICENSE).
