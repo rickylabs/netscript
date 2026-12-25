@@ -86,6 +86,10 @@ of the answer. The original stays in memory until its abort signal fires, a mana
 starts or ends, or one click takes it. An error is never kept. The click takes the answer in the
 `navigate` event, before the address changes, because a page may give its answers up at that point.
 
+A browser can also load a whole page ahead, for example through a speculation rule, and marks the
+request with `Sec-Purpose: prefetch`. Such a page never leads to another origin: the server answers
+its redirect with 503 and `no-store`. The browser gives the answer up, and the click asks again.
+
 A managed form submits its identifier as the idempotency key. The browser drains stale
 responses. A newer page navigation or an overlapping region update supersedes the pending
 result. Reading a separate region leaves the submission active. A validation response can

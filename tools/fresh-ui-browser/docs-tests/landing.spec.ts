@@ -116,6 +116,38 @@ test('the header leads to a chapter and names it', async ({ page }) => {
   await expect(page.locator('.bar .where')).toHaveText(/Deployment/);
 });
 
+test('the header and the footer lead to the documentation', async ({ page }) => {
+  const hub = page.getByRole('heading', { level: 1, name: 'NetScript Documentation' });
+  await page.goto('');
+  const docs = page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Docs' });
+  if (isPhone(page)) await page.getByRole('button', { name: 'Menu' }).click();
+  await docs.click();
+  await expect(hub).toBeVisible();
+
+  await page.goto('');
+  const footer = page.locator('.foot');
+  const title = footer.getByRole('link', { name: 'Documentation' });
+  // The three titles stand on one line, and the first link of the group takes no press of the title.
+  const lines = await footer.locator('b').evaluateAll((titles) =>
+    titles.map((title) => {
+      const text = document.createRange();
+      text.selectNodeContents(title.firstElementChild ?? title);
+      const group = title.parentElement!.getBoundingClientRect();
+      return Math.round(text.getBoundingClientRect().top - group.top);
+    })
+  );
+  expect(new Set(lines).size).toBe(1);
+  await title.scrollIntoViewIfNeeded();
+  const pressed = await title.evaluate((link) => {
+    const { left, top, height } = link.getBoundingClientRect();
+    const rows = Array.from({ length: Math.round(height) }, (_, row) => top + row + .5);
+    return rows.filter((y) => document.elementFromPoint(left + 8, y) === link).length;
+  });
+  expect(pressed).toBeGreaterThanOrEqual(44);
+  await title.click();
+  await expect(hub).toBeVisible();
+});
+
 test('search opens from the keyboard and finds a guide', async ({ page }) => {
   await page.goto('');
   await page.keyboard.press('Control+k');
