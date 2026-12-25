@@ -104,6 +104,7 @@ test('codes, theme ids and links open a theme, and a wrong one says why', async 
   // A field of spaces has nothing to open.
   await field(page).fill('   ');
   await field(page).press('Enter');
+  await expect(problem(page)).toHaveText('Enter a theme code, a link or JSON.');
   await expect(wall(page)).toBeVisible();
   await expectCode(page, before);
 });

@@ -1,6 +1,7 @@
 /** The app in the theme builder: a press on a part opens the choices that change it. */
 import { expect, type Locator, type Page } from '@playwright/test';
 import { PRESET_CHARTS } from '../../../packages/fresh-ui/src/tokens/domain/preset-charts.ts';
+import { GROUPS } from '../../docs-site/fresh-ui/create/groups.ts';
 import { ROWS } from '../../docs-site/fresh-ui/create/list/rows.ts';
 import {
   app,
@@ -276,6 +277,38 @@ test('an open window goes along when the app gets narrow, wide or low', async ({
   await expectInSight(page, 'the top bar');
 });
 
+test('a tab with more choices, and an app that gets higher later, leave the window whole', async ({ page }) => {
+  test.skip(isPhone(page), 'A sheet stands at the lower edge.');
+  await page.setViewportSize({ width: 1440, height: 700 });
+  await openBuilder(page);
+  const show = async (tab: string, setting: string) => {
+    await choices(page).getByRole('button', { name: tab, exact: true }).click();
+    await expect(choices(page)).toHaveAttribute('data-setting', setting);
+    await expectInSight(page, tab);
+  };
+  await app(page).locator('.ns-stats-grid .ns-card, .ns-card').first().click({
+    position: { x: 8, y: 8 },
+  });
+  await expect(choices(page)).toHaveAttribute('data-setting', 'card-corners');
+  await expectInSight(page, 'the cards');
+  await show('Shadow', 'shadows');
+  await show('Corners', 'card-corners');
+  // On its side a phone has less room beside the button than the widest tab needs.
+  await page.keyboard.press('Escape');
+  await page.setViewportSize({ width: 844, height: 390 });
+  await page.locator('iframe[data-editor]').scrollIntoViewIfNeeded();
+  await main(page).click();
+  await expectInSight(page, 'the buttons');
+  await show('Corners', 'button-corners');
+  await show('Form', 'buttons');
+  await page.setViewportSize({ width: 1440, height: 700 });
+  await expectInSight(page, 'wide again');
+  await app(page).locator('.ns-page-header').evaluate((header) =>
+    header.style.setProperty('padding-top', '320px')
+  );
+  await expectInSight(page, 'with a higher app');
+});
+
 test.describe('with a finger', () => {
   test.use({ hasTouch: true });
 
@@ -490,31 +523,34 @@ test('each sample has ids of its own, also beside the same chart in the app', as
   }
 });
 
-test(
-  'every value of every setting can be chosen, and leaves the part there to press',
-  async ({ page }, info) => {
-    test.skip(!/^light-(?:1280|1440)$/.test(info.project.name), 'One census of all values.');
-    test.setTimeout(240_000);
-    await openBuilder(page);
-    for (const { id, inApp } of Object.values(ROWS).flat()) {
-      if (!inApp) continue;
-      await openRow(page, id);
-      const own = (value: string) =>
-        choices(page).locator(`input[name="tb-${id}"][value="${value}"]`);
-      const values = await choices(page).locator(`input[name="tb-${id}"]`).evaluateAll((all) =>
-        all.map((node) => (node as HTMLInputElement).value)
-      );
-      expect(values.length, id).toBeGreaterThan(1);
-      // The first value comes again at the end, so the next setting starts from the theme.
-      for (const value of [...values, values[0]]) {
-        await own(value).locator('xpath=..').click();
-        await expect(own(value)).toBeChecked();
-        // From the list, the part opens again.
+for (const { id: group, title } of GROUPS) {
+  const names = ROWS[group].filter(({ inApp }) => inApp).map(({ id }) => id);
+  if (!names.length) continue;
+  test(
+    `${title}: every value can be chosen, and leaves the part there to press`,
+    async ({ page }, info) => {
+      test.skip(!/^light-(?:1280|1440)$/.test(info.project.name), 'One census of all values.');
+      test.setTimeout(240_000);
+      await openBuilder(page);
+      for (const id of names) {
         await openRow(page, id);
+        const own = (value: string) =>
+          choices(page).locator(`input[name="tb-${id}"][value="${value}"]`);
+        const values = await choices(page).locator(`input[name="tb-${id}"]`).evaluateAll((all) =>
+          all.map((node) => (node as HTMLInputElement).value)
+        );
+        expect(values.length, id).toBeGreaterThan(1);
+        // The first value comes again at the end, so the next setting starts from the theme.
+        for (const value of [...values, values[0]]) {
+          await own(value).locator('xpath=..').click();
+          await expect(own(value)).toBeChecked();
+          // From the list, the part opens again.
+          await openRow(page, id);
+        }
       }
-    }
-  },
-);
+    },
+  );
+}
 
 test('a form that draws nothing keeps its window, so another one can follow', async ({ page }) => {
   await openBuilder(page, '?preset=ns2_studio-cloud');
