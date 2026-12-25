@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Breaking:** Removed the overdue `0.0.8` deprecated plugin compatibility shims:
+  `AUTH_API_DEFAULT_PORT`, `SAGAS_API_DEFAULT_PORT`, `TRIGGERS_API_DEFAULT_PORT`, internal
+  `DEFAULT_STREAMS_PORT`, and the singular `WORKER_CONCURRENCY` fallback. Use Aspire service
+  discovery (`AUTH_API_SERVICE_NAME`, `SAGAS_API_SERVICE_NAME`, `TRIGGERS_API_SERVICE_NAME`)
+  instead of hardcoded port constants, and rename any pre-`0.0.8` `"ConcurrencyEnvVar":
+  "WORKER_CONCURRENCY"` entry in `appsettings.json` to `"WORKERS_CONCURRENCY"`.
 - `netscript ui:migrate charts --dry-run` shows which copied charts can move to
   `@netscript/charts`. Omit `--dry-run` to update the imports and JSX. Each note names a
   call that still needs your choice of data columns or presentation.

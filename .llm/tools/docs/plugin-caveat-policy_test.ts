@@ -4,11 +4,16 @@ import { checkGoldenPathDocs } from './check-accuracy-and-discoverability.ts';
 import { checkResolvedPluginCaveats } from './plugin-caveat-policy.ts';
 import historicalCaveats from './fixtures/resolved-plugin-caveats.json' with { type: 'json' };
 
-Deno.test('plugin caveat policy allows canonical config, deprecation and the shipped migration', async () => {
+Deno.test('plugin caveat policy allows canonical config and the shipped migration while rejecting retired WORKER_CONCURRENCY', async () => {
   checkResolvedPluginCaveats('The worker reads WORKERS_CONCURRENCY.', 'workers.md');
-  checkResolvedPluginCaveats(
-    'WORKER_CONCURRENCY is a deprecated alias during 0.0.8.',
-    'workers.md',
+  assertThrows(
+    () =>
+      checkResolvedPluginCaveats(
+        'WORKER_CONCURRENCY is a deprecated alias during 0.0.8.',
+        'workers.md',
+      ),
+    Error,
+    '#1369',
   );
   const page = await Deno.readTextFile('docs/site/durable-workflows/streams.md');
   checkResolvedPluginCaveats(page, 'docs/site/durable-workflows/streams.md');

@@ -4816,12 +4816,6 @@
       "shard": 6
     },
     {
-      "path": "plugins/auth/tests/public/deprecated-default-port_test.ts",
-      "durationMs": 39,
-      "tests": 1,
-      "shard": 3
-    },
-    {
       "path": "plugins/auth/tests/public/manifest_test.ts",
       "durationMs": 1,
       "tests": 2,
@@ -4964,12 +4958,6 @@
       "durationMs": 1,
       "tests": 1,
       "shard": 2
-    },
-    {
-      "path": "plugins/sagas/tests/public/deprecated-default-port_test.ts",
-      "durationMs": 17,
-      "tests": 1,
-      "shard": 3
     },
     {
       "path": "plugins/sagas/tests/public/manifest_test.ts",
@@ -5239,12 +5227,6 @@
       "path": "plugins/triggers/tests/e2e/webhooks-security_test.ts",
       "durationMs": 0,
       "tests": 5,
-      "shard": 6
-    },
-    {
-      "path": "plugins/triggers/tests/public/deprecated-default-port_test.ts",
-      "durationMs": 31,
-      "tests": 1,
       "shard": 6
     },
     {

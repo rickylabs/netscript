@@ -123,8 +123,8 @@ The `auth-api` service is built with the `@netscript/service` oRPC builder
 (`createService(...).withRPC()`). It mounts a REST surface at `/api/v1/auth/*`, the same operations
 over oRPC at `/api/rpc/v1/auth/*`, and the `/health/live` and `/health/ready` probes, with OpenAPI
 and docs through `.withOpenAPI()` and `.withDocs()`. The plugin (`AUTH_PLUGIN_ID` `auth`) contributes
-it under `AUTH_API_SERVICE_NAME`. `AUTH_API_DEFAULT_PORT` is 8094; scaffolded workspaces allocate
-ports from the high range (49152+), so yours will differ.
+it under `AUTH_API_SERVICE_NAME`. Scaffolded workspaces allocate ports from the high range (49152+),
+and Aspire supplies the service port at runtime.
 
 {{ comp.apiTable({
 caption: "auth-api endpoints (REST at /api/v1/auth/_, oRPC at /api/rpc/v1/auth/_)",

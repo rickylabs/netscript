@@ -92,6 +92,7 @@ path	class	owner	disposition
 .llm/tools/README.md	tooling-doc	S7/S13	tooling and gate docs regenerated into agent-tools corpus
 .llm/tools/release/baselines/public-surfaces.json	tooling-doc	S7/S13	tooling and gate docs regenerated into agent-tools corpus
 .llm/tools/release/release-canary-workflow_test.ts	tooling-doc	S7/S13	tooling and gate docs regenerated into agent-tools corpus
+.llm/tools/release/surface-major-declarations.json	tooling-doc	S7/S13	tooling and gate docs regenerated into agent-tools corpus
 .llm/tools/release/tests/fixtures/canary.3-notes.json	tooling-doc	S7/S13	tooling and gate docs regenerated into agent-tools corpus
 .llm/tools/run-deno-fmt.ts	tooling-doc	S7/S13	tooling and gate docs regenerated into agent-tools corpus
 .llm/tools/run-deno-lint.ts	tooling-doc	S7/S13	tooling and gate docs regenerated into agent-tools corpus
@@ -1147,7 +1148,6 @@ plugins/auth/README.md	plugin:other	S5	contribution-seam consumers; verify no li
 plugins/auth/services/src/backend-registry.ts	plugin:other	S5	contribution-seam consumers; verify no literal port
 plugins/auth/src/adapter/resources/barrel/barrel.stub.ts	plugin:other	S5	contribution-seam consumers; verify no literal port
 plugins/auth/src/adapter/resources/resources.test.ts	plugin:other	S5	contribution-seam consumers; verify no literal port
-plugins/auth/src/constants.ts	plugin:other	S5	contribution-seam consumers; verify no literal port
 plugins/auth/tests/streams/factory-discovery_test.ts	plugin:other	S5	contribution-seam consumers; verify no literal port
 plugins/notifications/README.md	plugin:other	S5	contribution-seam consumers; verify no literal port
 plugins/sagas/deno.json	plugin:sagas	S5	SagaPublisherResult redesign (jsr-audit recorded in research §15)
@@ -1163,7 +1163,6 @@ plugins/sagas/src/runtime/saga-endpoint-resolver.ts	plugin:sagas	S5	SagaPublishe
 plugins/sagas/src/runtime/saga-publisher.ts	plugin:sagas	S5	SagaPublisherResult redesign (jsr-audit recorded in research §15)
 plugins/sagas/tests/aspire/sagas-contribution_test.ts	plugin:sagas	S5	SagaPublisherResult redesign (jsr-audit recorded in research §15)
 plugins/sagas/tests/e2e/sagas-gates_test.ts	plugin:sagas	S5	SagaPublisherResult redesign (jsr-audit recorded in research §15)
-plugins/sagas/tests/public/deprecated-default-port_test.ts	plugin:sagas	S5	SagaPublisherResult redesign (jsr-audit recorded in research §15)
 plugins/sagas/tests/public/manifest_test.ts	plugin:sagas	S5	SagaPublisherResult redesign (jsr-audit recorded in research §15)
 plugins/sagas/tests/runtime/generated-saga-health_test.ts	plugin:sagas	S5	SagaPublisherResult redesign (jsr-audit recorded in research §15)
 plugins/sagas/tests/runtime/saga-publisher_test.ts	plugin:sagas	S5	SagaPublisherResult redesign (jsr-audit recorded in research §15)
@@ -1187,12 +1186,10 @@ plugins/triggers/src/adapter/resources/resources.test.ts	plugin:other	S5	contrib
 plugins/triggers/src/aspire/mod.ts	plugin-contribution	S5/S6	literal ports removed (S5); health registration hook (S6)
 plugins/triggers/src/aspire/triggers-contribution.ts	plugin-contribution	S5/S6	literal ports removed (S5); health registration hook (S6)
 plugins/triggers/src/cli/http-triggers-service.ts	plugin:other	S5	contribution-seam consumers; verify no literal port
-plugins/triggers/src/constants.ts	plugin:other	S5	contribution-seam consumers; verify no literal port
 plugins/triggers/src/public/mod.ts	plugin:other	S5	contribution-seam consumers; verify no literal port
 plugins/triggers/src/runtime/trigger-processor.ts	plugin:other	S5	contribution-seam consumers; verify no literal port
 plugins/triggers/tests/aspire/aspire_test.ts	plugin:other	S5	contribution-seam consumers; verify no literal port
 plugins/triggers/tests/e2e/webhooks_helpers.ts	plugin:other	S5	contribution-seam consumers; verify no literal port
-plugins/triggers/tests/public/deprecated-default-port_test.ts	plugin:other	S5	contribution-seam consumers; verify no literal port
 plugins/triggers/tests/public/manifest_test.ts	plugin:other	S5	contribution-seam consumers; verify no literal port
 plugins/triggers/tests/streams/factory-discovery_test.ts	plugin:other	S5	contribution-seam consumers; verify no literal port
 plugins/triggers/verify-plugin.ts	plugin:other	S5	contribution-seam consumers; verify no literal port
@@ -1238,6 +1235,7 @@ resources/design/dashboard/screens/02-flow-trace.html	archival:design-corpus	arc
 resources/design/dashboard/screens/03-service-catalog.html	archival:design-corpus	archival	exempt — design evidence; parity gate reports info only
 resources/design/dashboard/screens/04-run-inspector.html	archival:design-corpus	archival	exempt — design evidence; parity gate reports info only
 resources/examples/expo-streams/deno.lock	lockfile	N/A	dependency lock; any version literal belongs to an unrelated package; excluded from literal sweeps in both parity phases (lock hygiene per AGENTS.md)
+rfcs/0000-ci-test-hygiene-governance.md	archival:rfc	archival	exempt — RFC body; dated addenda only
 rfcs/0000-polyglot-task-protocol.md	archival:rfc	archival	exempt — RFC body; dated addenda only
 rfcs/0000-scriptc-task-runtime-adapter.md	archival:rfc	archival	exempt — RFC body; dated addenda only
 rfcs/0002-runtime-versioned-automation.md	archival:rfc	archival	exempt — RFC body; dated addenda only
