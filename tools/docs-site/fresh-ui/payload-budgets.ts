@@ -109,7 +109,7 @@ export const PAYLOAD_BUDGETS = {
   //   82,113 raw / 37,115 gzip.
   // + The link that did not load stays behind a later message, and a message has the text that
   //   the browser does not copy, and comes into sight: 82,459 raw / 37,240 gzip.
-  // + The parts of the first builder are gone: 82,131 raw / 37,127 gzip.
+  // + The parts of the first builder are gone: 82,251 raw / 37,159 gzip.
   builderJavaScript: { raw: 83_000, gzip: 37_200 },
   // What only this page has: its stylesheet with the colors and controls of the landing page, the
   // letters of the font names in the front, the marks on the app, and the names of the tokens that
