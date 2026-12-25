@@ -14,12 +14,12 @@ backend to a durable change-stream in the browser. By the last chapter, an open 
 server-pushed updates with no manual refresh, no polling loop and no hand-written WebSocket.
 
 {{ comp.learningPath({ steps: [
-  { label: "1 · Scaffold", href: "/tutorials/live-dashboard/01-scaffold/" },
-  { label: "2 · Contract to service", href: "/tutorials/live-dashboard/02-contract-to-service/" },
-  { label: "3 · Cache-first query", href: "/tutorials/live-dashboard/03-sdk-cache-first-query/" },
-  { label: "4 · definePage + island", href: "/tutorials/live-dashboard/04-definePage-QueryIsland/" },
-  { label: "5 · Live stream", href: "/tutorials/live-dashboard/05-live-stream/" },
-  { label: "6 · Deploy", href: "/tutorials/live-dashboard/06-deploy/" }
+  { label: "Scaffold", href: "/tutorials/live-dashboard/01-scaffold/" },
+  { label: "Contract to service", href: "/tutorials/live-dashboard/02-contract-to-service/" },
+  { label: "Cache-first query", href: "/tutorials/live-dashboard/03-sdk-cache-first-query/" },
+  { label: "definePage + island", href: "/tutorials/live-dashboard/04-definePage-QueryIsland/" },
+  { label: "Live stream", href: "/tutorials/live-dashboard/05-live-stream/" },
+  { label: "Deploy", href: "/tutorials/live-dashboard/06-deploy/" }
 ] }) }}
 
 ## What you will build
@@ -62,32 +62,32 @@ hop. Each chapter adds one link:
 
 {{ comp.featureGrid({ items: [
   {
-    title: "1 · Scaffold the workspace",
+    title: "1. Scaffold the workspace",
     body: "Create <code>my-dashboard/</code> with <code>netscript init</code>, tour the Fresh app, and boot it under Aspire, with the Aspire dashboard on the URL Aspire prints.",
     href: "/tutorials/live-dashboard/01-scaffold/"
   },
   {
-    title: "2 · A typed read-model service",
+    title: "2. A typed read-model service",
     body: "Read an <code>orders</code> oRPC contract built with <code>.route().input().output()</code> and serve it with <code>defineService</code>. This is the data your dashboard reads.",
     href: "/tutorials/live-dashboard/02-contract-to-service/"
   },
   {
-    title: "3 · SDK client + cache-first query",
+    title: "3. SDK client + cache-first query",
     body: "Build a typed <code>createServiceClient</code> and a <code>createQueryFactories</code> query layer with KV-backed stale-while-revalidate. Service discovery resolves the URL.",
     href: "/tutorials/live-dashboard/03-sdk-cache-first-query/"
   },
   {
-    title: "4 · definePage + QueryIsland",
+    title: "4. definePage + QueryIsland",
     body: "Render the table with the <code>definePage</code> builder's layers, partials and islands, and hydrate a TanStack Query island for client-side reads and optimistic mutations.",
     href: "/tutorials/live-dashboard/04-definePage-QueryIsland/"
   },
   {
-    title: "5 · Go live with StreamDB",
+    title: "5. Go live with StreamDB",
     body: "Replace polling with a durable change-stream: <code>createSagasStreamDB</code> feeds <code>useLiveQuery</code>, and rows arrive over the open subscription after each durable saga transition.",
     href: "/tutorials/live-dashboard/05-live-stream/"
   },
   {
-    title: "6 · Run it all under Aspire",
+    title: "6. Run it all under Aspire",
     body: "Bring up the service, the Fresh app, the streams runtime, Postgres and Redis with one <code>aspire start</code>, and see what local orchestration is and is not.",
     href: "/tutorials/live-dashboard/06-deploy/"
   }

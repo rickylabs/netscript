@@ -68,10 +68,9 @@ port as a type-only interface, so adapter imports do not reverse the dependency.
 | Auth        | Compose simple auth options in `src/main.ts`.                                                        | Auth wiring becomes reusable or needs independent tests.                                           | Domain policy.                                      |
 | Tests       | Colocate a module test as `*_test.ts`.                                                               | A suite crosses several modules; place it in `tests/` and include that directory in the test task. | An empty test target.                               |
 
-The generator currently emits the single-entity shape. Expanded multi-entity generation and
-`service add-handler` use-case generation are tracked in
-[#2113](https://github.com/rickylabs/netscript/issues/2113). Place a new operation's logic in the
-application module and bind it from the router manually.
+The generator emits the single-entity shape. `netscript service add-handler <service> <procedure>`
+binds a contract procedure to a handler stub in the router. Write the operation's logic in the
+application module and call it from that handler.
 
 ## Migrate an existing service
 

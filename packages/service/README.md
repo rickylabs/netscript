@@ -235,11 +235,11 @@ remain supported; a credentialed callback returning `'*'` grants no ACAO header.
 receive their exact ACAO; other origins receive none, so the browser refuses access to the response.
 CORS is a browser response policy, not authentication or CSRF protection.
 
-The owner-approved browser auth topology is a BFF: the Fresh app owns sign-in/callback and its
+The browser auth topology is a backend for frontend (BFF): the Fresh app owns sign-in/callback and its
 first-party session cookie, and its server forwards a bearer through the SDK contribution to
-services. Browser-to-service credentialed CORS is not part of this topology. Generated BFF routes
-and a real browser session round trip are follow-up scope of
-[#1386](https://github.com/rickylabs/netscript/issues/1386).
+services. Browser-to-service credentialed CORS is not part of this topology. Installing the auth
+plugin into a Fresh workspace generates the BFF routes. See
+[Add authentication](https://rickylabs.github.io/netscript/identity-access/how-to/add-authentication/).
 
 ## Supervised cluster listeners
 
@@ -1029,7 +1029,7 @@ for a shared KV example.
 
 Use `.withProcedureRateLimit()` to enforce post-auth principal/tenant quotas or public
 IPv6-`/64`-bucketed procedure quotas inside the oRPC procedure pipeline. The stage validates
-`limit`, `windowMs`, `ipv6Prefix`, and RFC 0008 `store.validate?.({ limit, windowMs })`
+`limit`, `windowMs`, `ipv6Prefix`, and the optional `store.validate?.({ limit, windowMs })`
 synchronously at registration, rejects sharing the same `RateLimitStore` instance with HTTP-edge
 `.withRateLimit()` (preventing `2×` HTTP double-counting), and emits HTTP `429` plus a
 `Retry-After` header (derived from `decision.retryAt ?? decision.resetAt` via oRPC's

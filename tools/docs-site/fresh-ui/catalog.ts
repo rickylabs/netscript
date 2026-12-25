@@ -36,42 +36,19 @@ export interface PropDoc {
 /** Builder groups follow the preset table in the theme guide. */
 export type PresetGroup = 'studio' | 'language' | 'platform';
 
-/** Resolved display colors for one scheme; every value comes from the shipped token manifest. */
+/** Colors of a theme in one scheme, resolved from the shipped token manifest. */
 export interface PresetSwatch {
   readonly bg: string;
-  readonly surface: string;
-  /** The place of the current page in the navigation. */
-  readonly active: string;
-  /** The first three figure cards, and their border. */
-  readonly cards: readonly string[];
-  readonly line: string;
-  readonly fg: string;
   readonly muted: string;
-  readonly border: string;
   readonly primary: string;
-  readonly primaryFg: string;
-  readonly accent: string;
   /** Errors and delete buttons. */
   readonly error: string;
   /** Area background and error palette options in this scheme, for the builder. */
   readonly areaBrand?: string;
   readonly errors?: readonly string[];
-  readonly chart: readonly string[];
 }
 
-/** Form of the figure cards, as `StatsGrid` draws them. */
-export interface PresetShape {
-  readonly radius: string;
-  readonly gap: string;
-  /** Border widths of a card: top, right, bottom, left. */
-  readonly border: readonly string[];
-  /** Left border of the first card. */
-  readonly start: string;
-  /** Shadow without blur, for a theme that has one. */
-  readonly offset?: string;
-}
-
-/** Client-safe preset choices; effective values come from the shipped token manifest. */
+/** What the site build knows about a theme. */
 export interface PresetChoice {
   readonly id: string;
   readonly code: string;
@@ -79,12 +56,9 @@ export interface PresetChoice {
   readonly style?: string;
   readonly language: string;
   readonly flavor?: string;
-  readonly accent: string;
   readonly density: string;
-  readonly sourceDensity?: string;
   /** How the theme draws charts. */
   readonly charts?: ChartSettings;
-  readonly values: Readonly<Record<string, string>>;
   /** Display name, for example `Studio Utility` or `macOS 27`. */
   readonly label?: string;
   readonly group?: PresetGroup;
@@ -92,16 +66,12 @@ export interface PresetChoice {
   readonly checkedPairs?: number;
   /** Build-only: the settings that come closest to the gray and the page of the theme. */
   readonly surfaces?: Required<Pick<ThemeSettings, 'gray' | 'tint' | 'ground'>>;
-  /** Resolved control radius for comparing the preview with the full catalog. */
-  readonly radius?: string;
   /** Build-only: the settings that come closest to the shape of the theme. */
   readonly shapeSettings?: Required<ShapeSettings>;
   /** Build-only: the font that the theme has for each font setting, by its id in the catalog. */
   readonly fonts?: Required<FontSettings>;
-  /** Build-only resolved colors for builder thumbnails; never sent to the browser catalog. */
+  /** Build-only resolved colors for the names and the pictures of the builder. */
   readonly swatch?: { readonly light: PresetSwatch; readonly dark: PresetSwatch };
-  /** Build-only form of the cards in the builder thumbnails. */
-  readonly shape?: PresetShape;
 }
 
 /** Rebuilt on every site build; the freshness gate verifies its complete input digest. */
@@ -112,8 +82,6 @@ export interface ComponentCatalog {
   readonly styleCssSources: Readonly<Record<string, readonly string[]>>;
   readonly components: readonly ComponentPage[];
   readonly presets: readonly PresetChoice[];
-  /** Build-time icon picker samples keyed by icon set id. */
-  readonly icons?: Readonly<Record<string, readonly string[]>>;
   readonly surfaces?: SurfaceSamples;
   readonly shapes?: ShapeSamples;
 }
@@ -160,12 +128,7 @@ export const DEFAULT_PRESET = 'studio-utility';
  * Icon sets the preview can render. Ids mirror `ICON_SETS` in `@netscript/fresh-ui/primitives`;
  * a test fails when the two drift apart.
  */
-export const ICON_LIBRARIES = [
-  { id: 'lucide', label: 'Lucide', detail: 'Round caps and joins' },
-  { id: 'sharp', label: 'Sharp', detail: 'Square caps, mitred joins' },
-  { id: 'geometric', label: 'Geometric', detail: 'Straight segments and arcs' },
-  { id: 'minimal', label: 'Minimal', detail: 'Fewer strokes, no containers' },
-] as const;
+export const ICON_LIBRARIES = ['lucide', 'sharp', 'geometric', 'minimal'] as const;
 export const DEFAULT_ICON_LIBRARY = 'lucide';
 
 /** Settings that change the stylesheet of a theme. The address of a preview has the same names. */
@@ -184,12 +147,12 @@ export const STYLE_SETTINGS: readonly Exclude<ThemeSettingName, 'icons' | 'schem
 
 /** Acme screens rendered by the builder preview, each loaded on demand. */
 export const SCREENS = [
-  { id: 'overview', label: 'Overview' },
-  { id: 'orders', label: 'Orders' },
-  { id: 'order', label: 'Order details' },
-  { id: 'analytics', label: 'Analytics' },
-  { id: 'components', label: 'Components' },
-  { id: 'command', label: 'Search' },
+  'overview',
+  'orders',
+  'order',
+  'analytics',
+  'components',
+  'command',
 ] as const;
 export const DEFAULT_SCREEN = 'overview';
 /** HTML of the default screen, which the site build renders for the builder. */
@@ -217,33 +180,22 @@ export function presetGroup(id: string, language: string): PresetGroup {
   return PLATFORM_PRESETS.has(id) ? 'platform' : 'language';
 }
 
-/** Browser metadata excludes component documentation and unused token values. */
+/** What the app in the frame needs to show a theme, beside its stylesheet. */
 export interface PresetCatalog {
-  readonly presets: readonly PresetChoice[];
+  readonly presets: readonly Pick<
+    PresetChoice,
+    'id' | 'style' | 'language' | 'flavor' | 'density' | 'charts'
+  >[];
 }
 
-/** Strip build-only documentation and keep only the effective values shown by the builder. */
-export function presetCatalog(catalog: ComponentCatalog): PresetCatalog {
-  return {
-    presets: catalog.presets.map((
-      {
-        checkedPairs: _checkedPairs,
-        swatch: _swatch,
-        shape: _shape,
-        radius: _radius,
-        shapeSettings: _shapeSettings,
-        fonts: _fonts,
-        label: _label,
-        group: _group,
-        surfaces: _surfaces,
-        ...preset
-      },
-    ) => ({
-      ...preset,
-      values: Object.fromEntries(
-        ['radius-control', 'radius-md', 'font-sans', 'font-mono', 'menu-style']
-          .filter((key) => key in preset.values).map((key) => [key, preset.values[key]]),
-      ),
-    })),
-  };
-}
+/** The browser gets nothing that only the site build reads. */
+export const presetCatalog = ({ presets }: Pick<ComponentCatalog, 'presets'>): PresetCatalog => ({
+  presets: presets.map(({ id, style, language, flavor, density, charts }) => ({
+    id,
+    style,
+    language,
+    flavor,
+    density,
+    charts,
+  })),
+});

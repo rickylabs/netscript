@@ -1,6 +1,4 @@
 import { dirname, fromFileUrl, join, relative, toFileUrl } from '@std/path';
-import { Icon, ICON_SETS } from '@netscript/fresh-ui/primitives';
-import { escapeHtml } from '../../../docs/site/_plugins/escape-html.ts';
 import { componentContracts } from '../../../packages/fresh-ui/contracts.ts';
 import { getStyleSheets, type RegistryItem } from '../../../packages/fresh-ui/registry-v2.ts';
 import { TOKEN_PRESETS } from '../../../packages/fresh-ui/src/tokens/domain/token-presets.ts';
@@ -12,11 +10,9 @@ import {
   type ComponentPage,
   DEFAULT_SCREEN,
   FINISHED_SCREEN,
-  ICON_LIBRARIES,
   presetCatalog,
   type PresetChoice,
   presetGroup,
-  type PresetShape,
   type PresetSwatch,
   SCREENS,
 } from './catalog.ts';
@@ -202,44 +198,20 @@ export function tokenResolver(
   return (name) => {
     const value = resolve(name).trim();
     if (!value || value.includes('var(')) {
-      throw new Error(`Cannot resolve token --ns-${name} for a builder swatch`);
+      throw new Error(`Cannot resolve token --ns-${name} for the theme builder`);
     }
     return value;
   };
 }
 
-/** Thumbnail and facet colors, resolved from the shipped manifest for one scheme. */
-export function presetSwatch(values: Readonly<Record<string, string>>): PresetSwatch {
+/** The colors of a theme that the builder names and draws with, for one scheme. */
+function presetSwatch(values: Readonly<Record<string, string>>): PresetSwatch {
   const token = tokenResolver(values);
   return {
     bg: token('bg'),
-    surface: token('surface'),
-    active: token('nav-active'),
-    cards: [1, 2, 3].map((card) => token(`kpi-bg-${card}`)),
-    line: token('kpi-border'),
-    fg: token('fg'),
     muted: token('muted-fg'),
-    border: token('border'),
     primary: token('primary'),
-    primaryFg: token('primary-fg'),
-    accent: token('accent'),
     error: token('destructive'),
-    chart: [1, 2, 3, 4, 5].map((step) => token(`chart-${step}`)),
-  };
-}
-
-/** Form of the figure cards for a thumbnail, from the roles that `StatsGrid` reads. */
-export function presetShape(values: Readonly<Record<string, string>>): PresetShape {
-  const token = tokenResolver(values);
-  const blur = token('shadow-blur');
-  return {
-    radius: token('radius-card'),
-    gap: token('kpi-gap'),
-    border: ['top', 'right', 'bottom', 'left'].map((side) => token(`kpi-border-${side}`)),
-    start: token('kpi-first-left'),
-    ...(parseFloat(blur) === 0 && parseFloat(token('shadow-x')) > 0
-      ? { offset: token('shadow-color') }
-      : {}),
   };
 }
 
@@ -256,41 +228,11 @@ function fontId(stack: string): string {
   return font.id;
 }
 
-/** Glyphs that differ visibly between the built-in icon sets. */
-const ICON_SAMPLES = ['bell', 'settings', 'file-text', 'download'] as const;
-
-/** Serialize a hook-free `Icon` primitive VNode without inline npm renderer imports. */
-export function renderSvgNode(node: unknown): string {
-  if (node == null || typeof node === 'boolean') return '';
-  if (typeof node === 'string' || typeof node === 'number') return escapeHtml(String(node));
-  if (Array.isArray(node)) return node.map(renderSvgNode).join('');
-  if (!record(node) || typeof node.type !== 'string') {
-    throw new Error('Expected intrinsic SVG element from Icon primitive');
-  }
-  const props = record(node.props) ? node.props : {};
-  const attrs = Object.entries(props)
-    .filter(([key, value]) =>
-      key !== 'children' && key !== 'key' && value != null && value !== false
-    )
-    .map(([key, value]) => `${key}="${escapeHtml(String(value))}"`)
-    .join(' ');
-  const children = renderSvgNode(props.children);
-  return `<${node.type}${attrs ? ' ' + attrs : ''}>${children}</${node.type}>`;
-}
-
-/** Static icon picker samples, rendered through the same `Icon` primitive as the preview. */
-export function iconSamples(): Record<string, string[]> {
-  return Object.fromEntries(ICON_LIBRARIES.map(({ id }) => [
-    id,
-    ICON_SAMPLES.map((name) => renderSvgNode(Icon({ name, size: 18, iconSet: ICON_SETS[id] }))),
-  ]));
-}
-
 /** The earlier default shares the Studio theme mode, so it carries an explicit name. */
 const PRESET_LABELS: Readonly<Record<string, string>> = { 'ns-one': 'NS One' };
 
 /**
- * Builder choices for every shipped token preset, with resolved thumbnail colors.
+ * Builder choices for every shipped token preset, with resolved colors.
  *
  * @param closest Finds the settings that come closest to a theme. The generator passes it in, because
  * it needs Color.js and the rights that Color.js asks for.
@@ -311,16 +253,12 @@ export async function presetChoices(
       code: formatThemeCode({ theme: preset.id, settings: {} }),
       language: preset.language,
       flavor: preset.flavor,
-      accent: preset.accentMode,
       density: preset.density,
-      sourceDensity: preset.sourceDensity,
       charts: preset.charts,
-      values: schemes.light,
       label: PRESET_LABELS[preset.id] ??
         (preset.language === 'studio' ? `Studio ${preset.flavorMode}` : preset.themeMode),
       group: presetGroup(preset.id, preset.language),
       surfaces: closest?.closestSurfaces({ light: token, dark }),
-      radius: token('radius-control'),
       shapeSettings: closest?.closestShape(token),
       fonts: {
         body: fontId(token('font-sans')),
@@ -332,7 +270,6 @@ export async function presetChoices(
         light: { ...presetSwatch(schemes.light), ...closest?.paletteSamples(token, 'light') },
         dark: { ...presetSwatch(schemes.dark), ...closest?.paletteSamples(dark, 'dark') },
       },
-      shape: presetShape(schemes.light),
     };
   });
 }
@@ -483,7 +420,6 @@ export async function generate(): Promise<ComponentCatalog> {
     styleCssSources,
     components,
     presets,
-    icons: iconSamples(),
     surfaces: surfaceSamples(),
     shapes: shapeSamples(),
   };
@@ -522,7 +458,7 @@ export async function generate(): Promise<ComponentCatalog> {
   };
 const screens = {
 ${
-    SCREENS.map(({ id }) =>
+    SCREENS.map((id) =>
       `${JSON.stringify(id)}: () => import(${
         JSON.stringify(new URL(`./screens/${id}.tsx`, import.meta.url).href)
       })`

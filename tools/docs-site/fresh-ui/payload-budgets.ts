@@ -112,9 +112,11 @@ export const PAYLOAD_BUDGETS = {
   //   82,113 raw / 37,115 gzip.
   // + The link that did not load stays behind a later message, and a message has the text that
   //   the browser does not copy, and comes into sight: 82,491 raw / 37,266 gzip.
-  // + A text in the front fades only while a part of it is out of sight, and the sizes of the font
-  //   names come from the names on the page: 82,580 raw / 37,300 gzip.
-  builderJavaScript: { raw: 83_000, gzip: 37_400 },
+  // + The command fades only while a part of it is out of sight, the front says the name of a pair
+  //   with one font once, and the open window takes a new place after a change of its tab or of the
+  //   height of the app: 82,580 raw / 37,300 gzip.
+  // + The parts of the first builder are gone: 82,363 raw / 37,215 gzip.
+  builderJavaScript: { raw: 83_000, gzip: 37_300 },
   // What only this page has: its stylesheet with the colors and controls of the landing page, the
   // letters of the font names in the front, the marks on the app, and the names of the tokens that
   // move to their next value: 62,499 raw / 21,870 gzip. Of the docs it loads only the font sheet.
@@ -141,11 +143,12 @@ export const PAYLOAD_BUDGETS = {
   // + #3088 Weekly revenue and category ranking, including the accessible table, 63,030 raw / 6,892 gzip.
   // + The entry of the analytics screen in the navigation, 63,975 raw / 6,918 gzip.
   finishedScreen: { raw: 64_000, gzip: 7_000 },
-  builderPresets: { raw: 16_000, gzip: 4_000 },
+  // What the app in the frame needs to show a theme, with its charts: 5,811 raw / 805 gzip.
+  builderPresets: { raw: 6_000, gzip: 900 },
   // Each of these loads when somebody opens it: scripts, styles and data together.
   // The window in the app with real components for its choices: 106,379 raw / 40,086 gzip.
   // + The window goes along when the app gets narrow, wide or low: 106,689 raw / 40,241 gzip.
-  // + It also goes along when its own content gets higher: 106,729 raw / 40,262 gzip.
+  // + It chooses its side again when the app has another width: 106,729 raw / 40,262 gzip.
   builderEditor: { raw: 107_000, gzip: 40_300 },
   // The list of settings with its pictures and the search. The stylesheets count as the site build
   // minifies them: 46,363 raw / 15,158 gzip.

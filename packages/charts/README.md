@@ -248,7 +248,9 @@ The strongest color has the highest value. `from` sets the value with the lighte
 zero without this property. `Cohort` writes the number into each cell, and `values={false}` leaves
 it out. `Hours` has its numbers in the table below, and `values` writes them into the cells.
 
-## Two moments and parts of a row
+<a id="two-moments-and-parts-of-a-row"></a>
+
+## Compare rows over time or by part
 
 `Compare` shows each row at two moments. `Rows` divides the bar of each row into parts:
 
@@ -300,7 +302,9 @@ export function Overview(props: { teams: Team[]; routes: Route[] }) {
 In the forms `stack` and `share`, the parts of a row add up. In the form `steps`, each value is the
 end of its part, so the values of a row go from the lowest to the highest.
 
-## Two measures of many things
+<a id="two-measures-of-many-things"></a>
+
+## Plot one measure against another
 
 `Scatter` draws one point for each row. `scale='log'` gives each power of ten the same room, and a
 line in `ratios` joins the places where `y` is `x` times a value:
@@ -376,7 +380,9 @@ The values of `Radar` go from 0 in the middle to 1 at the rim, and `text` of a s
 percentages beside the measures. A link of `Flow` has a `from`, a `to` and a `value`. `Swarm` draws
 a dot for each value and a line at the median of each group.
 
-## Things with a start and an end
+<a id="things-with-a-start-and-an-end"></a>
+
+## Show durations on a time axis
 
 `Spans` shows how long each row runs, until when, and how large it is. It suits open invoices,
 loans, orders and contracts:
@@ -819,7 +825,7 @@ None. The package reads no file, no environment variable and no address.
 - **Reference**:
   [rickylabs.github.io/netscript/reference/charts/](https://rickylabs.github.io/netscript/reference/charts/)
 - **Design of the package**:
-  [RFC 0027](https://github.com/rickylabs/netscript/blob/main/rfcs/0027-charts-package.md)
+  [charts package design](https://github.com/rickylabs/netscript/blob/main/rfcs/0027-charts-package.md)
 - **API docs on JSR**: [jsr.io/@netscript/charts/doc](https://jsr.io/@netscript/charts/doc)
 
 ## Compatibility

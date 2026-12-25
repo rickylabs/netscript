@@ -14,12 +14,12 @@ an empty folder to a running, session-protected app under Aspire with NetScript'
 backend, normalized session and typed `.withAuthn()` / `.withAuthz()` route seam.
 
 {{ comp.learningPath({ steps: [
-  { label: "1 · Scaffold", href: "/tutorials/workspace/01-scaffold/" },
-  { label: "2 · Auth", href: "/tutorials/workspace/02-auth/" },
-  { label: "3 · Workspace data", href: "/tutorials/workspace/03-workspace-data/" },
-  { label: "4 · Provision job", href: "/tutorials/workspace/04-provision-job/" },
-  { label: "5 · Route authz", href: "/tutorials/workspace/05-route-authz/" },
-  { label: "6 · Deploy", href: "/tutorials/workspace/06-deploy/" }
+  { label: "Scaffold", href: "/tutorials/workspace/01-scaffold/" },
+  { label: "Auth", href: "/tutorials/workspace/02-auth/" },
+  { label: "Workspace data", href: "/tutorials/workspace/03-workspace-data/" },
+  { label: "Provision job", href: "/tutorials/workspace/04-provision-job/" },
+  { label: "Route authz", href: "/tutorials/workspace/05-route-authz/" },
+  { label: "Deploy", href: "/tutorials/workspace/06-deploy/" }
 ] }) }}
 
 ## What you will build
@@ -64,36 +64,36 @@ the contract → service flow, and bringing up Aspire. This track assumes you ca
 then adds authentication. If `netscript init` and `aspire start` are new to you, walk the
 [Quickstart](/quickstart/) first.
 
-## The six chapters
+## Chapters {#the-six-chapters}
 
 {{ comp.featureGrid({ items: [
   {
-    title: "1 · Scaffold",
+    title: "1. Scaffold",
     body: "Create <code>my-workspace/</code> with an example service and Postgres, then boot it under Aspire.",
     href: "/tutorials/workspace/01-scaffold/"
   },
   {
-    title: "2 · Auth",
+    title: "2. Auth",
     body: "Add the <code>auth</code> plugin, choose the interactive <code>kv-oauth</code> backend with KV session storage and no auth SQL tables, and check the session endpoints on the <code>auth-api</code> service at its allocated endpoint.",
     href: "/tutorials/workspace/02-auth/"
   },
   {
-    title: "3 · Workspace data",
+    title: "3. Workspace data",
     body: "Give the workspace its own isolated database with <code>netscript db add</code> and a per-datasource schema. App-level <code>orgId</code> scoping appears as an extension.",
     href: "/tutorials/workspace/03-workspace-data/"
   },
   {
-    title: "4 · Provision job",
+    title: "4. Provision job",
     body: "Move member provisioning off the request path: write a <code>defineJobHandler</code> job that creates a membership, and trigger it over the Workers API.",
     href: "/tutorials/workspace/04-provision-job/"
   },
   {
-    title: "5 · Route authz",
+    title: "5. Route authz",
     body: "Protect service routes with <code>.withAuthn()</code> / <code>.withAuthz()</code>: an authenticated request succeeds and an unauthenticated one gets a 401.",
     href: "/tutorials/workspace/05-route-authz/"
   },
   {
-    title: "6 · Deploy",
+    title: "6. Deploy",
     body: "Run the whole workspace locally under Aspire, including the auth service, and read it from one dashboard.",
     href: "/tutorials/workspace/06-deploy/"
   }

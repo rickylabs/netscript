@@ -1,7 +1,7 @@
 ---
 layout: layouts/base.vto
 title: Deploy to Deno Deploy
-description: Push a stateless entrypoint to Deno Deploy, promote it, and read its status and logs.
+description: Push a stateless entrypoint to Deno Deploy and promote it to production.
 templateEngine: [vento, md]
 order: 106
 oldUrl: /how-to/deploy-deno-deploy/
@@ -10,8 +10,8 @@ oldUrl: /how-to/deploy-deno-deploy/
 # Deploy to Deno Deploy
 
 This recipe pushes a NetScript workspace to [Deno Deploy](https://deno.com/deploy) with
-`netscript deploy deno-deploy <op>`: preflight it for the hosted platform, push a preview, promote
-to production, and read status and logs.
+`netscript deploy deno-deploy <op>`: preflight it for the hosted platform, push a preview, and
+promote it to production.
 
 The command is a thin router over the native `deno deploy` CLI. NetScript resolves your
 `deploy.targets['deno-deploy']` config, layers any flags on top, runs an unstable-API guard and
@@ -33,8 +33,8 @@ You need:
 - **An organization and app name**: the Deno Deploy organization slug and the application to deploy
   into, as config or flags.
 
-The command has five operations: `plan`, `up`, `status`, `logs` and `down`. It has no rollback,
-secrets or health-gating operation, and there is no `@netscript/deploy` package.
+This page uses `plan` and `up`. There is no rollback, secrets or health-gating operation, and no
+`@netscript/deploy` package.
 
 ## Configure the target (`deploy.targets['deno-deploy']`)
 
@@ -75,15 +75,12 @@ organizations and apps from different pipelines.
 
 ## The workflow: plan → preview → production
 
-All five operations share the same resolution flags; `up` adds two more.
+The two operations covered here share the same resolution flags; `up` adds two more.
 
 | Operation | Effect |
 | --- | --- |
 | `plan` | Runs the unstable-API guard only and never touches the platform. Reports whether the project is ready for Deploy or lists violations. |
 | `up` | Runs the guard, then `deno deploy [--prod] …`. |
-| `status` | Reads deployment state through `deno deploy show`. |
-| `logs` | Shows deployment logs (`deno deploy logs`). |
-| `down` | Removes the deployment through `deno deploy delete`. |
 
 | Flag | Applies to | Effect |
 | --- | --- | --- |
@@ -123,14 +120,16 @@ A first deployment:
    netscript deploy deno-deploy up --prod --org my-org --app my-app
    ```
 
-4. Observe the deployment, or tear it down:
+4. Inspect logs, check deployment state, or remove an app directly with Deno Deploy:
 
    ```bash
-   # Read state and logs, or delete the deployment.
-   netscript deploy deno-deploy status --org my-org --app my-app
-   netscript deploy deno-deploy logs   --org my-org --app my-app
-   netscript deploy deno-deploy down   --org my-org --app my-app
+   # Stream logs and check app and deployment state directly with the Deno Deploy CLI:
+   deno deploy logs --org my-org --app my-app
+   deno deploy apps get --org my-org --app my-app
+   deno deploy deployments list --org my-org --app my-app
    ```
+
+   To remove an app or deployment, delete it from the Deno Deploy console.
 
 If `netscript.config.ts` carries `org`, `app` and `entrypoint`, each command shortens to
 `netscript deploy deno-deploy <op>`; any flag you add wins for that run.
@@ -167,7 +166,7 @@ processors on infrastructure that permits `--unstable-kv`, as covered in
 | `up --prod` throws about unstable APIs | The guard found `Deno.openKv`, `Deno.cron`, `BroadcastChannel` or `Temporal`. | Deploy a KV-free entrypoint, or move the unstable usage off the entrypoint path. |
 | The wrong org or app is targeted | Flags override config, and a config default may be stale. | Check `deploy.targets['deno-deploy']`, or pass `--org` and `--app` explicitly. |
 | Environment variables aren't applied | The value is passed as `--env-file <path>` to `deno deploy`. | Confirm the path exists and is a `.env`-style file. |
-| `down` or `status` behaves unexpectedly | The `deno deploy show` and `delete` subcommands they map to aren't yet verified against a live Deno Deploy account. | NetScript keeps the argv in one adapter, so an upstream change is a framework fix, not a config error. |
+| Need logs, status, or removal | `plan` runs the local unstable-API guard; `up` shells out to `deno deploy`. | Read logs with `deno deploy logs --org <org> --app <app>`, inspect state with `deno deploy apps get --org <org> --app <app>` and `deno deploy deployments list --org <org> --app <app>`, and remove apps from the Deno Deploy console. |
 
 ## Next steps
 

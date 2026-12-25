@@ -40,27 +40,27 @@ non-Deno runtimes are not sandboxed and need their interpreter installed.
 
 {{ comp.featureGrid({ items: [
   {
-    title: "1 · Scaffold the workspace",
+    title: "1. Scaffold the workspace",
     body: "Create <code>my-erp/</code> with <code>netscript init</code>, add the <strong>workers</strong> and <strong>triggers</strong> plugins, and boot under Aspire.",
     href: "/tutorials/erp-sync/01-scaffold/"
   },
   {
-    title: "2 · Import job",
+    title: "2. Import job",
     body: "Watch <code>.data/incoming/products</code> with <code>defineFileWatch</code> and turn every <code>products_*.csv</code> into a durable <code>defineJobHandler</code> job that parses the rows.",
     href: "/tutorials/erp-sync/02-import-job/"
   },
   {
-    title: "3 · Polyglot transform",
+    title: "3. Polyglot transform",
     body: "Build and run the SAP→Dynamics transform as a sandboxed <code>deno</code> task with explicit <code>.permissions()</code>, then see the Python variant.",
     href: "/tutorials/erp-sync/03-polyglot-transform/"
   },
   {
-    title: "4 · Queue & cron",
+    title: "4. Queue & cron",
     body: "Pick a <code>QueueProvider</code>, size worker concurrency in config, and add a <code>defineScheduledTrigger</code> cron for the nightly re-sync.",
     href: "/tutorials/erp-sync/04-queue-and-cron/"
   },
   {
-    title: "5 · Deploy locally",
+    title: "5. Deploy locally",
     body: "Run workers, triggers, queue and cron processors on one machine under <code>aspire start</code>, read them from the dashboard, and see where local stops and production starts.",
     href: "/tutorials/erp-sync/05-deploy/"
   }

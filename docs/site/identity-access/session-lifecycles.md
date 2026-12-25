@@ -7,9 +7,9 @@ order: 3
 
 # Session lifecycles
 
-This page shows the HTTP lifecycle each official auth adapter needs: mounting handlers, redirecting
-to the provider, exchanging the callback, checking return URLs and forwarding refreshed session
-cookies. Use it to wire sign-in redirects, callbacks and token validation into your own services and
+Each official auth adapter needs an HTTP lifecycle: you mount its handlers, redirect to the
+provider, exchange the callback, check return URLs and forward refreshed session cookies. The
+sections below wire sign-in redirects, callbacks and token validation into your own services and
 framework entry points.
 
 ## Sealed-cookie vs. bearer-token paths

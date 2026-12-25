@@ -13,11 +13,11 @@ into the hand-off folder, and a durable background job that parses it. A file th
 day of catalog changes Dynamics never sees; a file parsed twice is a day counted twice.
 
 {{ comp.learningPath({ steps: [
-  { label: "1 · Scaffold", href: "/tutorials/erp-sync/01-scaffold/" },
-  { label: "2 · Import job", href: "/tutorials/erp-sync/02-import-job/" },
-  { label: "3 · Polyglot transform", href: "/tutorials/erp-sync/03-polyglot-transform/" },
-  { label: "4 · Queue & cron", href: "/tutorials/erp-sync/04-queue-and-cron/" },
-  { label: "5 · Deploy", href: "/tutorials/erp-sync/05-deploy/" }
+  { label: "Scaffold", href: "/tutorials/erp-sync/01-scaffold/" },
+  { label: "Import job", href: "/tutorials/erp-sync/02-import-job/" },
+  { label: "Polyglot transform", href: "/tutorials/erp-sync/03-polyglot-transform/" },
+  { label: "Queue & cron", href: "/tutorials/erp-sync/04-queue-and-cron/" },
+  { label: "Deploy", href: "/tutorials/erp-sync/05-deploy/" }
 ] }) }}
 
 ## What you will build
@@ -181,7 +181,7 @@ export default defineFileWatch(
 The `spec` defines the watcher's whole behavior:
 
 {{ comp.apiTable({
-  caption: "FileWatchSpec — the static fields you set on defineFileWatch",
+  caption: "FileWatchSpec: the static fields you set on defineFileWatch",
   rows: [
     { name: "id", type: "string", desc: "Stable identifier for this trigger, used in logs and the events feed." },
     { name: "paths", type: "string[]", desc: "Directories to watch. Here, the .data/incoming/products folder you created in Step 1." },

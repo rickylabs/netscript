@@ -13,13 +13,13 @@ Create `my-shop/` with the `netscript` CLI, inspect the generated workspace, and
 behind one dashboard.
 
 {{ comp.learningPath({ steps: [
-  { label: "1 · Scaffold", href: "/tutorials/storefront/01-scaffold/" },
-  { label: "2 · Catalog service", href: "/tutorials/storefront/02-catalog-service/" },
-  { label: "3 · Cart contracts", href: "/tutorials/storefront/03-cart-contracts/" },
-  { label: "4 · Checkout saga", href: "/tutorials/storefront/04-checkout-saga/" },
-  { label: "5 · Shipping webhook", href: "/tutorials/storefront/05-shipping-webhook/" },
-  { label: "6 · Storefront UI", href: "/tutorials/storefront/06-storefront-ui/" },
-  { label: "7 · Deploy", href: "/tutorials/storefront/07-deploy/" }
+  { label: "Scaffold", href: "/tutorials/storefront/01-scaffold/" },
+  { label: "Catalog service", href: "/tutorials/storefront/02-catalog-service/" },
+  { label: "Cart contracts", href: "/tutorials/storefront/03-cart-contracts/" },
+  { label: "Checkout saga", href: "/tutorials/storefront/04-checkout-saga/" },
+  { label: "Shipping webhook", href: "/tutorials/storefront/05-shipping-webhook/" },
+  { label: "Storefront UI", href: "/tutorials/storefront/06-storefront-ui/" },
+  { label: "Deploy", href: "/tutorials/storefront/07-deploy/" }
 ] }) }}
 
 ## What you will build
@@ -144,7 +144,7 @@ What each piece is for:
 - **`netscript.config.ts`**: declares paths, plugins, logging and database wiring with
   `defineConfig`. See the [config reference](/reference/config/).
 
-{{ comp callout { type: "note", title: "Where is packages/?" } }}
+{{ comp callout { type: "note", title: "The packages/ directory" } }}
 If you scaffolded from a checkout of the NetScript repo, you may see a vendored
 <code>packages/</code> directory. A normal JSR install doesn't have one: your project pulls
 <code>@netscript/*</code> from the registry. Ignore <code>packages/</code> in this track.
@@ -225,7 +225,7 @@ box below is ticked: on an unverified base, every later failure looks like a bug
       design reference (it returns an HTTP 302 redirect to `/design/composition`, so scripted checks require `curl -L`).
 - [ ] `deno task check` passes with no errors.
 
-{{ comp callout { type: "tip", title: "If something is not green" } }}
+{{ comp callout { type: "tip", title: "If a check is not green" } }}
 Check three things: (1) is <code>aspire start</code> still up, with <code>postgres</code> and
 <code>redis</code> healthy in the <a href="/explanation/aspire/">dashboard</a>? (2) is Docker running
 (<code>docker info</code>)? (3) did you <code>cd aspire</code> before <code>aspire start</code>, so it

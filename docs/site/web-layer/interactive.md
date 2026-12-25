@@ -7,7 +7,7 @@ order: 13
 
 # Interactive islands
 
-This page covers the two ways interactivity enters a NetScript page: reading an in-flight promise
+Interactivity enters a NetScript page in two ways: reading an in-flight promise
 during render with `@netscript/fresh/interactive`, and hydrating a contract-typed query in a
 `QueryIsland`. Most data-driven islands use the second.
 

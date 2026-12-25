@@ -7,10 +7,11 @@ order: 6
 
 # Routing and route contracts
 
-This page covers the routing surface of `@netscript/fresh/route`. A **route contract** owns a
-route's path and search schemas, independent of any URL. Binding it to a pattern produces a
-**route reference**: one object that parses a request *and* builds hrefs from the same schemas. With
-the Vite plugin, a generated `routes` tree derived from the filesystem lets a moved route file
+In `@netscript/fresh/route`, a **route contract** owns a route's path and search schemas,
+independent of any URL. Binding it to a pattern produces a **route reference**: one object that
+parses a request *and* builds hrefs from the same schemas.
+
+With the Vite plugin, a generated `routes` tree derived from the filesystem lets a moved route file
 invalidate the call sites that use that tree.
 
 A route contract is distinct from a service's versioned API contract. In a database-backed product,
@@ -279,7 +280,7 @@ interruption cannot leave a registration pointing at a deleted page. Update navi
 yourself, then type-check and verify the old URL. `ui:remove <name>` continues to remove copied
 registry items.
 
-## Three authoring forms, one generated binding
+## Route authoring forms and the generated binding {#three-authoring-forms-one-generated-binding}
 
 A page module and its route contract can be colocated, split into a sidecar, or absent. The
 generator recognizes all three and supplies missing bindings:

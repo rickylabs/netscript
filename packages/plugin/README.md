@@ -487,7 +487,10 @@ unchanged: a custom nonempty `allowAnonymous` list replaces the native default. 
 built-in health routes remain public because they are registered before auth middleware; raw routes
 are installed after it and follow the configured guards.
 
-The existing first-party public declarations record unfinished adoption, not proof that those
-services are guarded. Their credential propagation, session seeding, per-service access policy and
-auth discovery work remain under #1383; auth signout authorization remains under #1384. This source
-change does not imply availability in an existing published package.
+The workers, sagas, triggers and streams APIs resolve their policy with `resolvePluginApiAuth()`.
+When the project enables the auth plugin, they require an active session or an internal credential
+for that API unless `ApiPublicReason` in `appsettings.json` explicitly opens a plugin API, while
+health routes stay public. Webhook ingress runs before the session guard, so each trigger's
+`verifier` is its only check. Use `hmac-sha256` with a secret for any webhook you expose; `memory`
+accepts every request. Without the auth plugin those APIs accept anonymous requests. The auth
+service guards sign-out and session revocation and leaves its sign-in routes public.

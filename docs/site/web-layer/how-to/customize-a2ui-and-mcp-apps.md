@@ -13,9 +13,8 @@ Use a canary approval and a traffic-split widget to test a product theme. The ap
 the host application. The widget renders in a separate document and receives its colors, type and
 shape from the host.
 
-Current NetScript releases include the Figma theme export, URL preset installer and host token build. The A2UI
-renderer and MCP Apps style bundle require a build containing RFC 0014. The Figma masters document
-the intended presentation. Check which slots the registry item in your installed version exposes
+NetScript includes the Figma theme export, URL preset installer, host token build, A2UI renderer and
+MCP Apps style bundle. The Figma masters document the intended presentation. Check which slots the registry item in your installed version exposes
 before wiring a custom component. See the
 [editable walkthrough](https://www.figma.com/design/pGRLnkPPRZJZy74evNcQBr/?node-id=841-11) and
 [component library](https://www.figma.com/design/pGRLnkPPRZJZy74evNcQBr/?node-id=827-11527).
@@ -23,7 +22,7 @@ before wiring a custom component. See the
 ## Set up one working frame
 
 1. Duplicate the library into your team's Figma workspace to edit variables and main components. To assemble screens using the published values, enable the library in your design file and place its instances from Assets.
-2. Open **Components · AI → A2UI & MCP Apps · RFC 0014**. <!-- copy-ok: middot quotes the fixed Figma menu path -->
+2. On the Figma page **Components · AI**, open the section **A2UI & MCP Apps · RFC 0014**. <!-- copy-ok: middot quotes the fixed Figma page and section names --> <!-- copy-ok: issue-or-rfc quotes the fixed Figma section name -->
    Place a **Tool approval card** instance in an auto-layout frame. Set `state=pending` and
    `risk=high`. Change the operation to one from your product. On a 390 px frame, use
    **Tool approval card / touch**.
@@ -66,7 +65,7 @@ netscript ui:apply --app dashboard --preset "$THEME_URL"
 netscript tokens build --app dashboard
 ```
 
-On a build containing RFC 0014, the app's assets include `guest-tokens.css` and `mcp-ui-styles.json`. Give `McpAppFrame` your registered `theme` and `colorScheme`. When using imported or overridden tokens, pass the generated JSON object as `customStylesBundle`. The host selects the preset before sending the scheme as `hostContext.theme` and the concrete CSS values as `hostContext.styles.variables`.
+The app's assets include `guest-tokens.css` and `mcp-ui-styles.json`. Give `McpAppFrame` your registered `theme` and `colorScheme`. When using imported or overridden tokens, pass the generated JSON object as `customStylesBundle`. The host selects the preset before sending the scheme as `hostContext.theme` and the concrete CSS values as `hostContext.styles.variables`.
 
 The guest must apply these variables to its own document at initialization and on `ui/notifications/host-context-changed`. Its iframe has its own styles. For example, a guest can style its allocation panel with the following CSS.
 

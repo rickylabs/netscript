@@ -7,16 +7,16 @@ order: 6
 
 # Observability model
 
-This page explains how NetScript keeps one logical operation readable as one trace when it crosses
-HTTP, a queue, a saga, and a worker subprocess: the trace context travels with the work, and the
-framework carries it across every boundary it owns. For the headline API, see the
+NetScript keeps one logical operation readable as one trace when it crosses HTTP, a queue, a saga,
+and a worker subprocess. The trace context travels with the work, and the framework carries it
+across every boundary it owns. For the headline API, see the
 {{ comp.xref({ key: "cap:telemetry" }) }} guide; for the exported symbols, see
 {{ comp.xref({ key: "ref:telemetry" }) }}.
 
 {{ comp.diagram({
   src: "/assets/diagrams/otel-traceparent.svg",
-  alt: "A traceparent header entering at an HTTP request, propagating through the service RPC boundary, into a job dispatched onto the queue, and injected into a worker subprocess — every span nesting under one trace id.",
-  caption: "One traceparent, four processes, one trace. The framework carries the W3C trace context across each boundary so spans born in separate processes still nest under the same root."
+  alt: "A traceparent header entering at an HTTP request, propagating through the service RPC boundary, into a job dispatched onto the queue, and injected into a worker subprocess. Every span nests under one trace id.",
+  caption: "One traceparent links four processes into a single trace. The framework carries the W3C trace context across each boundary so spans born in separate processes still nest under the same root."
 }) }}
 
 ## Observability at the boundary
@@ -33,7 +33,7 @@ OpenTelemetry context propagation in one call. A worker job runs *inside a span*
 opens. The common signal (this operation happened, here is its trace id, here is whether it was
 healthy) comes with no code; a custom child span around an expensive step is one typed call.
 
-{{ comp callout { type: "note", title: "Three signals, one context" } }}
+{{ comp callout { type: "note", title: "Traces, logs and metrics share a trace context" } }}
 OpenTelemetry has three correlated signal types: <strong>traces</strong> (the causal tree of spans
 for one logical operation), <strong>logs</strong> (timestamped structured records), and
 <strong>metrics</strong> (aggregated counters and gauges). NetScript's design goal is that all

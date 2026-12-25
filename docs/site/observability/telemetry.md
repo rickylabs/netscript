@@ -7,8 +7,8 @@ order: 1
 
 # Telemetry & logging
 
-This page covers what NetScript traces and logs for you, the `@netscript/telemetry` surface for adding
-your own spans, and the two places to read the results: the Aspire dashboard and a typed query port.
+NetScript traces and logs its services and plugin runtimes for you. Add your own spans with
+`@netscript/telemetry`, and read the results in the Aspire dashboard or through a typed query port.
 
 Every service and plugin runtime is wired for **OpenTelemetry**. Services serve their RPC handlers
 with trace-context propagation (first-party oRPC and Hono instrumentation), the worker runtime wraps
@@ -122,14 +122,14 @@ scheduler, so every job run produces spans with attributes, durations, status an
 without scaffold changes.
 
 {{ comp.apiTable({
-  caption: "Automatic worker traces (emitted by the runtime — see /reference/telemetry/)",
+  caption: "Automatic worker traces (emitted by the runtime, see /reference/telemetry/)",
   rows: [
     { name: "traceJobExecution", type: "span", desc: "Wraps each job's execution with attributes, duration, status, and job.started / job.completed / job.failed / job.exception events. Emitted by the dispatcher." },
-    { name: "recordJobProgress", type: "event", desc: "job.progress events carrying current / total / unit — the runtime records real progress as the job advances." },
+    { name: "recordJobProgress", type: "event", desc: "job.progress events carrying current / total / unit. The runtime records them as the job advances." },
     { name: "addJobStepEvent", type: "event", desc: "job.step.* events for each step the runtime walks through." },
-    { name: "scheduler spans", type: "span", desc: "createSchedulerStartSpan / createScheduleJobSpan / startSchedulerTickSpan / recordCronJobRun — cron and schedule dispatch are traced end to end." },
+    { name: "scheduler spans", type: "span", desc: "createSchedulerStartSpan / createScheduleJobSpan / startSchedulerTickSpan / recordCronJobRun trace cron and schedule dispatch from end to end." },
     { name: "subprocess traceparent", type: "context", desc: "The dispatcher injects W3C traceparent / tracestate into the subprocess env so out-of-process job runs continue the same trace (initJobTracing / runTracedJob / createJobSubprocessEnv)." },
-    { name: "task.execute", type: "span", desc: "The multi-runtime task executor wraps each task run in a task.execute span — polyglot and TS tasks alike show up in the trace tree." }
+    { name: "task.execute", type: "span", desc: "The multi-runtime task executor wraps each task run in a task.execute span, so polyglot and TS tasks both appear in the trace tree." }
   ]
 }) }}
 
@@ -166,7 +166,7 @@ shows the same handler written with the scaffold's `createJobTools(ctx)`.
 `TelemetryConfig`; you don't construct it.
 
 {{ comp.apiTable({
-  caption: "TelemetryConfig (@netscript/telemetry/config — resolved from OTEL_* env vars)",
+  caption: "TelemetryConfig (@netscript/telemetry/config, resolved from OTEL_* env vars)",
   rows: [
     { name: "enabled", type: "boolean", desc: "Whether OpenTelemetry instrumentation is active (driven by OTEL_DENO / endpoint presence). Mirror it with isTelemetryEnabled()." },
     { name: "endpoint", type: "string | undefined", desc: "OTLP exporter endpoint URL (e.g. the OTLP URL Aspire prints). Read directly via getOtlpEndpoint()." },
@@ -187,7 +187,7 @@ shows the same handler written with the scaffold's `createJobTools(ctx)`.
     { name: "isTelemetryEnabled()", type: "→ boolean", desc: "Whether instrumentation is enabled for this process." },
     { name: "getOtlpEndpoint()", type: "→ string | undefined", desc: "The configured OTLP endpoint, when present." },
     { name: "getServiceName()", type: "→ string", desc: "The configured service name, or the default." },
-    { name: "describeTelemetryConfig()", type: "→ TelemetryConfigDescription", desc: "A redacted, log-safe summary of the resolved config — safe to print in diagnostics." },
+    { name: "describeTelemetryConfig()", type: "→ TelemetryConfigDescription", desc: "A redacted, log-safe summary of the resolved config, safe to print in diagnostics." },
     { name: "OTEL_ENV_VARS", type: "const record", desc: "The OTEL_* variable NAMES NetScript reads: OTEL_DENO, OTEL_EXPORTER_OTLP_ENDPOINT/_PROTOCOL, OTEL_SERVICE_NAME, OTEL_RESOURCE_ATTRIBUTES, OTEL_TRACES_SAMPLER, OTEL_LOG_LEVEL, the BSP/BLRP schedule delays, and OTEL_METRIC_EXPORT_INTERVAL." }
   ]
 }) }}
@@ -219,7 +219,7 @@ job, scheduler, queue and SSE spans that carry the right attributes. The `/conte
     { name: "withChildSpan(name, fn, attributes?)", type: "→ Promise<T>", desc: "Open a child span under the active span and run fn inside it. The go-to for custom spans in a handler." },
     { name: "recordJobProgress(current, total, unit)", type: "→ void", desc: "Emit a job.progress event. The 3rd arg is a UNIT label (e.g. 'steps'), NOT a description. addJobStepEvent(stepName, attrs?) records job.step.* events." },
     { name: "startJobDispatchSpan / traceJobDispatch", type: "span / → Promise<void>", desc: "Open the dispatch span and return PropagationHeaders to carry traceparent to the executor. createJobSubprocessEnv injects traceparent/tracestate into a subprocess env." },
-    { name: "scheduler & cron spans", type: "span / event", desc: "createSchedulerStartSpan, createScheduleJobSpan, startSchedulerTickSpan, traceSchedulerTick, recordCronJobRun — cron/schedule dispatch traced end to end." },
+    { name: "scheduler & cron spans", type: "span / event", desc: "createSchedulerStartSpan, createScheduleJobSpan, startSchedulerTickSpan, traceSchedulerTick, recordCronJobRun trace cron/schedule dispatch from end to end." },
     { name: "traceQueue(queue, options) / TracedQueue", type: "→ TracedQueue<T>", desc: "Wrap a MessageQueue so enqueue/consume carry trace context. SSE helpers (startSSEConnection, createSSEEventSpan, traceSSEEvent) trace Server-Sent-Event streams." }
   ]
 }) }}
@@ -228,10 +228,10 @@ job, scheduler, queue and SSE spans that carry the right attributes. The `/conte
   caption: "Traceparent / context propagation (@netscript/telemetry/context)",
   rows: [
     { name: "formatTraceparent(spanContext)", type: "→ string", desc: "Serialize a span context to a W3C traceparent header value. parseTraceparent(value) parses one back to a ParsedTraceparent | null." },
-    { name: "injectContext(headers, ctx?) / extractContext(headers)", type: "→ headers / → Context", desc: "Inject the active trace context into outbound PropagationHeaders, or extract a remote one from inbound headers — the core of cross-service propagation." },
+    { name: "injectContext(headers, ctx?) / extractContext(headers)", type: "→ headers / → Context", desc: "Inject the active trace context into outbound PropagationHeaders, or extract a remote one from inbound headers. Cross-service propagation uses both." },
     { name: "withContext(ctx, fn) / withContextAsync(ctx, fn)", type: "→ T / → Promise<T>", desc: "Run a callback with a given OTel context active so spans created inside attach to the right parent." },
     { name: "createMessageHeaders / resolveParentContextFromHeaders", type: "→ headers / → Context", desc: "Build propagation headers for a queue message, and resolve the parent context back out on the consumer side." },
-    { name: "getTraceId(ctx?) / getSpanId(ctx?)", type: "→ string?", desc: "Read the current trace/span ids — handy for correlating structured log lines with a trace." }
+    { name: "getTraceId(ctx?) / getSpanId(ctx?)", type: "→ string?", desc: "Read the current trace/span ids, for example to correlate structured log lines with a trace." }
   ]
 }) }}
 
@@ -251,7 +251,7 @@ below are the underlying surface if you mount oRPC or Hono yourself.
   caption: "oRPC + Hono tracing surface (@netscript/telemetry/orpc, @netscript/telemetry/hono)",
   rows: [
     { name: "createTracingPlugin(options?)", type: "→ TracingPlugin", desc: "oRPC plugin that opens a SERVER span per call and continues an inbound traceparent, following upstream rpc.* semconv. Options are TracingPluginOptions." },
-    { name: "registerORPCInstrumentation(config?)", type: "→ void", desc: "Registers the upstream @orpc/opentelemetry ORPCInstrumentation the tracing plugin is backed by — wrap-don't-reinvent, applied to oRPC." },
+    { name: "registerORPCInstrumentation(config?)", type: "→ void", desc: "Registers the upstream @orpc/opentelemetry ORPCInstrumentation the tracing plugin is backed by." },
     { name: "createErrorHandlingPlugin(options?)", type: "→ ErrorHandlingPlugin", desc: "Classifies errors as client | server | transient and records them on the span; takes an optional ErrorClassifier and ErrorLogger." },
     { name: "createTraceContext()", type: "→ TraceContext", desc: "Build the per-call trace context the plugin threads through. addEvent / setAttributes / getTraceId / getSpanId operate on the active span." },
     { name: "createHonoTracingMiddleware(options)", type: "→ HonoTracingMiddleware", desc: "Records the service name and route on the HTTP span and continues the incoming W3C trace. app.use('*', createHonoTracingMiddleware({ serviceName: 'users' }))." }
@@ -270,12 +270,12 @@ addresses you interact with.
 {{ comp.apiTable({
   caption: "Observability surfaces (link to /reference/telemetry/ and /reference/logger/ for the full APIs)",
   rows: [
-    { name: "the URL Aspire prints", type: "dashboard", desc: "Aspire dashboard — traces, structured logs, metrics, and resource state for the whole app graph. The generated local profile allows anonymous dashboard access." },
+    { name: "the URL Aspire prints", type: "dashboard", desc: "Aspire dashboard: traces, structured logs, metrics, and resource state for the whole app graph. The generated local profile allows anonymous dashboard access." },
     { name: "the OTLP URL Aspire prints", type: "OTLP/HTTP", desc: "OTLP ingest endpoint the AppHost configures (aspire.config.json profile). Runtimes export spans and logs here; the dashboard reads them back. This is the seam you point at a hosted backend." },
-    { name: "GET /health", type: "Workers API", desc: "Workers API health probe — reported as resource health in the dashboard (on its assigned port)." },
+    { name: "GET /health", type: "Workers API", desc: "Workers API health probe, reported as resource health in the dashboard (on its assigned port)." },
     { name: "GET /health/live", type: "Sagas API", desc: "Sagas API liveness route (on its assigned port)." },
     { name: "GET /health", type: "liveness", desc: "Triggers API health probe (Hono service)." },
-    { name: "auth-api", type: "service", desc: "Auth API (auth-api) — its request spans propagate trace context like any other service." }
+    { name: "auth-api", type: "service", desc: "Auth API (auth-api). Its request spans propagate trace context like any other service." }
   ]
 }) }}
 
@@ -287,9 +287,9 @@ With `aspire start` up, the dashboard gives you four views over the same telemet
   caption: "Aspire dashboard views (the URL Aspire prints)",
   rows: [
     { name: "Resources", type: "graph", desc: "Live state of every app-graph resource: postgres, redis, workers-api, workers, sagas-api, sagas, triggers-api, triggers, auth-api. Health probes drive the status colour." },
-    { name: "Console logs", type: "stream", desc: "Per-resource stdout/stderr — the framework logger's text/JSON output lands here in real time." },
+    { name: "Console logs", type: "stream", desc: "Per-resource stdout/stderr. The framework logger's text/JSON output lands here in real time." },
     { name: "Structured logs", type: "OTLP", desc: "Structured log records exported over OTLP, filterable by resource, level, and attributes." },
-    { name: "Traces", type: "OTLP", desc: "Distributed traces collected from the OTLP endpoint (the OTLP URL Aspire prints) — job dispatch/execution/scheduler/task spans and cross-service request spans as trace context propagates." }
+    { name: "Traces", type: "OTLP", desc: "Distributed traces collected from the OTLP endpoint (the OTLP URL Aspire prints): job dispatch/execution/scheduler/task spans and cross-service request spans as trace context propagates." }
   ]
 }) }}
 
@@ -307,9 +307,9 @@ the trace by id and check that the span you expected is present with the status 
   caption: "Telemetry query read side (@netscript/telemetry/query)",
   rows: [
     { name: "createAspireTelemetryQuery(options) / createTelemetryQuery(options)", type: "→ AspireTelemetryQuery / TelemetryQueryPort", desc: "Build the Aspire-backed reader over the dashboard's /api/telemetry/* surface. The first returns the concrete adapter; the second returns it typed as the port contract." },
-    { name: "queryTraces(filter?) / getTrace(traceId)", type: "→ Promise<TelemetryTrace[]> / Promise<TelemetryTrace?>", desc: "List traces matching a TraceQueryFilter, or fetch a single trace by id — the assertion primitive for 'did my flow produce the span I expected'." },
+    { name: "queryTraces(filter?) / getTrace(traceId)", type: "→ Promise<TelemetryTrace[]> / Promise<TelemetryTrace?>", desc: "List traces matching a TraceQueryFilter, or fetch a single trace by id. A test uses it to assert that a flow produced the expected span." },
     { name: "querySpans / queryLogs / queryMetrics / queryResources", type: "→ Promise<readonly …[]>", desc: "Read spans, structured logs, metrics, and resource records back as package-owned models (TelemetrySpan / TelemetryLog / TelemetryMetric / TelemetryResource)." },
-    { name: "validateTraceQueryFilter / validateMetricQueryFilter / validateResourceQueryFilter", type: "(filter) → filter", desc: "Standard Schema validators for the query filters — a malformed query fails in-process rather than returning silently-wrong rows." }
+    { name: "validateTraceQueryFilter / validateMetricQueryFilter / validateResourceQueryFilter", type: "(filter) → filter", desc: "Standard Schema validators for the query filters. A malformed query fails in-process rather than returning silently-wrong rows." }
   ]
 }) }}
 

@@ -13,12 +13,12 @@ jump. Switch to a live subscription on the same durable connection, so the reply
 and a tool card moves through `pending → streaming → complete` as chunks arrive.
 
 {{ comp.learningPath({ steps: [
-  { label: "1 · Scaffold", href: "/tutorials/chat/01-scaffold/" },
-  { label: "2 · Durable chat route", href: "/tutorials/chat/02-durable-chat-route/" },
-  { label: "3 · Chat UI", href: "/tutorials/chat/03-chat-ui/" },
-  { label: "4 · Server-side tool call", href: "/tutorials/chat/04-tool-call/" },
-  { label: "5 · MCP tools & widgets", href: "/tutorials/chat/05-mcp/" },
-  { label: "6 · Live streaming", href: "/tutorials/chat/06-live-streaming/" }
+  { label: "Scaffold", href: "/tutorials/chat/01-scaffold/" },
+  { label: "Durable chat route", href: "/tutorials/chat/02-durable-chat-route/" },
+  { label: "Chat UI", href: "/tutorials/chat/03-chat-ui/" },
+  { label: "Server-side tool call", href: "/tutorials/chat/04-tool-call/" },
+  { label: "MCP tools & widgets", href: "/tutorials/chat/05-mcp/" },
+  { label: "Live streaming", href: "/tutorials/chat/06-live-streaming/" }
 ] }) }}
 
 ## What you will build
@@ -40,11 +40,11 @@ chunk as the server appends it. Chapter 3 opened the connection to `send` messag
 reads from it.
 
 {{ comp.apiTable({
-  caption: "@netscript/fresh/ai — the live-read seam",
+  caption: "@netscript/fresh/ai: the live-read seam",
   rows: [
     { name: "connection.subscribe(signal)", type: "AsyncIterable<chunk>", desc: "Yields each durable chunk as it lands." },
-    { name: "initialOffset", type: "connection option", desc: "The seed snapshot's offset — hand it in so the live read continues from where SSR stopped, one continuous log." },
-    { name: "connection.dispose()", type: "() => void", desc: "One idempotent teardown (close / stop / dispose) — call it on unmount so no subscription leaks." }
+    { name: "initialOffset", type: "connection option", desc: "The seed snapshot's offset. Pass it so the live read continues from where SSR stopped, as one continuous log." },
+    { name: "connection.dispose()", type: "() => void", desc: "One idempotent teardown (close / stop / dispose). Call it on unmount so no subscription leaks." }
   ]
 }) }}
 

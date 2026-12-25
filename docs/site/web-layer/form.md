@@ -7,10 +7,10 @@ order: 12
 
 # Server-validated forms
 
-This page explains what `definePage().withForm(id, Component, config)` installs on a page, what your
-form component receives, and where the guarantees stop. You supply a Zod schema, a `mutate`
-function and a component; the builder adds the handler, the validation pipeline, the CSRF cookie and
-the state your component renders from. The page assumes you know the builder chain from
+`definePage().withForm(id, Component, config)` installs a server-validated form on a page. You supply
+a Zod schema, a `mutate` function and a component; the builder adds the handler, the validation
+pipeline, the CSRF cookie and the state your component renders from. For the builder chain that
+`withForm` belongs to, see
 [Pages and the define-page builder](/web-layer/builders/).
 
 ## What bare Fresh makes you write
@@ -79,7 +79,7 @@ The builder removes four costs from that code:
   for adding and removing rows that survives a failed validation round trip without dropping the
   wrong row.
 
-## One call, four installs
+## What `withForm` installs {#one-call-four-installs}
 
 One `withForm(id, Component, formConfig)` call appends four things to the page config:
 

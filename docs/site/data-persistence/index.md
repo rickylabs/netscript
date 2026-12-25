@@ -10,8 +10,9 @@ templateEngine: [vento, md]
 NetScript separates durable SQL records from ephemeral execution state. Application and plugin tables
 live in [Drizzle ORM v1 spaces](/data-persistence/database/) behind seven narrow database ports,
 while caches, sessions, queues, and schedules live in
-[KV, queues & cron](/data-persistence/kv-queues-cron/). Application workspaces require no client
-codegen: edit a TypeScript Drizzle schema, run `netscript db generate` to emit SQL migrations, and
+[KV, queues & cron](/data-persistence/kv-queues-cron/).
+
+Application workspaces require no client codegen: edit a TypeScript Drizzle schema, run `netscript db generate` to emit SQL migrations, and
 derive public contract schemas from `@database/dto`.
 
 {{ comp.cardsGrid({ columns: 3, cards: [

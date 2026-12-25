@@ -7,7 +7,7 @@ import { THEME_SETTINGS } from '../../../../packages/fresh-ui/src/tokens/theme/t
 import { type ComponentCatalog, ICON_LIBRARIES } from '../catalog.ts';
 import { assertBuilderCoverage } from '../check.ts';
 import { FONT_PAIRS, FONT_SETTINGS } from '../font-choices.ts';
-import { iconSamples, presetChoices } from '../generate.ts';
+import { presetChoices } from '../generate.ts';
 import { partOf, PARTS } from './edit/parts.ts';
 import { isFont, valuesOf } from './edit/values.ts';
 import { CLI, FRONT_FONTS, PAGE, type PageFacts } from './facts.ts';
@@ -15,6 +15,7 @@ import { colorName, pageFacts } from './facts-build.ts';
 import { groupOf, GROUPS } from './groups.ts';
 import { findRows, ROWS } from './list/rows.ts';
 import { morphNames } from './morph-build.ts';
+import { withRelease } from './page.ts';
 
 const catalog: ComponentCatalog = {
   inputHash: 'current',
@@ -22,7 +23,6 @@ const catalog: ComponentCatalog = {
   styleCssSources: {},
   components: [],
   presets: await presetChoices(),
-  icons: iconSamples(),
 };
 const facts = pageFacts(catalog, CLI.stable);
 const rows = Object.values(ROWS).flat();
@@ -89,11 +89,19 @@ Deno.test('fonts of the front, the pairs and the window are fonts that a theme c
     assert(pair.body && TEXT_FONT_IDS.includes(pair.body) && pair.heading, JSON.stringify(pair));
     for (const id of Object.values(pair)) assert(ids.includes(id), id);
   }
+  assertEquals(new Set(FONT_PAIRS.map((pair) => JSON.stringify(pair))).size, FONT_PAIRS.length);
   for (const id of FRONT_FONTS) assert(ids.includes(id), id);
   for (const name of FONT_SETTINGS.filter(isFont)) {
     for (const id of valuesOf(name).filter(Boolean)) assert(ids.includes(id), `${name} ${id}`);
   }
-  assertEquals(valuesOf('icons'), ICON_LIBRARIES.map(({ id }) => id));
+  assertEquals(valuesOf('icons'), [...ICON_LIBRARIES]);
+});
+
+Deno.test('a command of a preview release starts the CLI of this release', () => {
+  const html = withRelease(`${CLI.preview} init, ${CLI.preview} ui:apply`, '1.2.0-rc.1');
+  const started = html.match(/@netscript\/cli\S*/g);
+  assertEquals(started, ['@netscript/cli@1.2.0-rc.1', '@netscript/cli@1.2.0-rc.1']);
+  assertEquals(withRelease(CLI.stable, '1.2.0'), CLI.stable);
 });
 
 Deno.test('a search finds rows by title, by other words and by their values', () => {

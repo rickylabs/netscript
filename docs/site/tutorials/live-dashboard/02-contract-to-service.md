@@ -13,12 +13,12 @@ and a seeded database. The contract is the single source of truth: the same sche
 handler and the later Fresh client.
 
 {{ comp.learningPath({ steps: [
-  { label: "1 · Scaffold", href: "/tutorials/live-dashboard/01-scaffold/" },
-  { label: "2 · Contract to service", href: "/tutorials/live-dashboard/02-contract-to-service/" },
-  { label: "3 · Cache-first query", href: "/tutorials/live-dashboard/03-sdk-cache-first-query/" },
-  { label: "4 · definePage + island", href: "/tutorials/live-dashboard/04-definePage-QueryIsland/" },
-  { label: "5 · Live stream", href: "/tutorials/live-dashboard/05-live-stream/" },
-  { label: "6 · Deploy", href: "/tutorials/live-dashboard/06-deploy/" }
+  { label: "Scaffold", href: "/tutorials/live-dashboard/01-scaffold/" },
+  { label: "Contract to service", href: "/tutorials/live-dashboard/02-contract-to-service/" },
+  { label: "Cache-first query", href: "/tutorials/live-dashboard/03-sdk-cache-first-query/" },
+  { label: "definePage + island", href: "/tutorials/live-dashboard/04-definePage-QueryIsland/" },
+  { label: "Live stream", href: "/tutorials/live-dashboard/05-live-stream/" },
+  { label: "Deploy", href: "/tutorials/live-dashboard/06-deploy/" }
 ] }) }}
 
 ## What you will build
@@ -196,12 +196,12 @@ service exposes these paths under that base URL:
   caption: "orders service endpoints (use its allocated base URL)",
   rows: [
     { name: "/api/rpc/*", type: "POST", desc: "The typed oRPC surface. Your typed client calls procedures (v1.orders.list) under this prefix with end-to-end type safety. This is what the dashboard talks to." },
-    { name: "/api/v1/orders/list", type: "GET", desc: "The OpenAPI/REST projection of the same procedure — inspectable through MCP." },
-    { name: "/health", type: "GET", desc: "Liveness probe — the plain JSON check you hit above." }
+    { name: "/api/v1/orders/list", type: "GET", desc: "The OpenAPI/REST projection of the same procedure, inspectable through MCP." },
+    { name: "/health", type: "GET", desc: "Liveness probe: the plain JSON check you hit above." }
   ]
 }) }}
 
-{{ comp callout { type: "note", title: "Two ways to start a service" } }}
+{{ comp callout { type: "note", title: "defineService and createService" } }}
 The scaffold uses <code>defineService(router, { … })</code>: one call with defaults. NetScript also
 offers a fluent <code>createService(router, { … }).withCors().withLogger().withRPC().serve()</code>
 builder when you need to control middleware order or add custom wiring. This track uses
@@ -261,7 +261,7 @@ deno task check
 - [ ] The shape matches the contract's `output` (items / total / limit / offset / hasMore).
 - [ ] `deno task check` is clean.
 
-{{ comp callout { type: "tip", title: "Empty items array?" } }}
+{{ comp callout { type: "tip", title: "Empty items array" } }}
 If <code>items</code> comes back empty, the seed step didn't run or the database is fresh. Re-run
 <code>netscript db seed</code> from the workspace root, with <code>aspire start</code> still up, then
 retry the typed query.

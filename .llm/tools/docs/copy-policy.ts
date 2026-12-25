@@ -5,8 +5,33 @@
  * discussion. Everything that needs judgement (is the claim true, does the heading name its subject,
  * is the term the right one) stays with the author and the reviewer.
  *
- * This module is pure. `check-copy.ts` reads the files, applies the baseline and reports.
+ * This module is pure. `copy-text.ts` finds the text that a reader sees, `copy-source.ts` does so
+ * for TypeScript, and `check-copy.ts` reads the files, applies the baseline and reports.
  */
+import {
+  copiedText,
+  headings,
+  leads,
+  openers,
+  paragraphs,
+  type Passage,
+  plain,
+  read,
+  readableText,
+} from './copy-text.ts';
+
+export { copiedText, readableText };
+
+/**
+ * The part of a file that a rule reads. Without one, a rule reads every visible word.
+ *
+ * - `headings`: headings, and the title of the page and of a component.
+ * - `subheadings`: headings below the first level.
+ * - `titles`: headings, and the taglines, captions, labels and leads beside them.
+ * - `paragraphs`: each paragraph, list item, table cell and component text on its own.
+ * - `openers`: the first paragraph of the page, and the lead of its hero.
+ */
+export type CopyScope = 'headings' | 'subheadings' | 'titles' | 'paragraphs' | 'openers';
 
 /** One rule. `id` is what a baseline and an exception refer to. */
 export interface CopyRule {
@@ -16,8 +41,8 @@ export interface CopyRule {
   readonly pattern: RegExp;
   /** What to do about a finding. */
   readonly fix: string;
-  /** Headings are the only text that this rule reads. */
-  readonly headings?: boolean;
+  /** The only part of the text that this rule reads. */
+  readonly reads?: CopyScope;
   /** The rule also reads code, because readers copy it. */
   readonly code?: boolean;
 }
@@ -36,6 +61,9 @@ const GAP = '(?:[ \\t]|\\n[ \\t]{0,8})';
 const phrase = (source: string) => source.replaceAll(' ', GAP);
 const words = (...list: string[]) =>
   new RegExp(`(?<![\\w-])(?:${list.map(phrase).join('|')})\\b`, 'giu');
+
+/** The number words that a teaser starts with. "One trace across processes" is a fact. */
+const COUNT = 'two|three|four|five|six|seven|eight|nine|ten|eleven|twelve';
 
 export const COPY_RULES: readonly CopyRule[] = [
   {
@@ -73,6 +101,11 @@ export const COPY_RULES: readonly CopyRule[] = [
       'revolutionary',
       'game[-\\s]chang(?:er|ers|ing)',
       'delightful',
+      'groundbreaking',
+      'transformative',
+      'holistic(?:ally)?',
+      'pivotal',
+      'paramount',
     ),
     fix: 'State the fact behind the praise, with a number or a named behaviour.',
   },
@@ -89,6 +122,13 @@ export const COPY_RULES: readonly CopyRule[] = [
       '(?<!\\b(?:the|of|more|much|no|some|any|little|real|with|our|your|their|its) )leverage',
       'leverag(?:es|ed|ing)',
       'delv(?:e|es|ed|ing)',
+      // Not "elevate privileges", "elevate warnings", or "elevated latency": engineering terms.
+      'elevat(?:e|es|ing)(?! (?:(?:the|its|their|your) )?(?:privileges?|permissions?|access|rights|roles?|warnings?))',
+      'foster(?:s|ed|ing)?',
+      'reimagin(?:e|es|ed|ing)',
+      'synerg(?:y|ies|istic)',
+      'tapestry',
+      'testament',
       'harness(?:es|ing)? the (?:power|full)',
       'take (?:it|your \\w+) to the next level',
     ),
@@ -117,6 +157,14 @@ export const COPY_RULES: readonly CopyRule[] = [
       // Not the condition "depends on whether you're offline".
       "whether you(?:'|’)re (?:a|an|new|just|building)",
       'when it comes to',
+      "here(?:'|’)s the (?:kicker|thing)",
+      'think of it as',
+      'imagine a world where',
+      'the truth is simple',
+      // With the comma, so that "a job that runs at the end of the day" stays.
+      '(?:at the end of the day|in summary|in conclusion)(?=[,:])',
+      'happy coding',
+      'great question',
     ),
     fix: 'Start with the fact.',
   },
@@ -151,17 +199,135 @@ export const COPY_RULES: readonly CopyRule[] = [
   {
     id: 'heading-question',
     ref: 'R-COPY-HEADING',
-    headings: true,
+    reads: 'headings',
     pattern: /[?!]\s*$/gmu,
     fix: 'Name the subject of the section.',
   },
   {
     id: 'heading-count',
     ref: 'R-COPY-HEADING',
-    headings: true,
-    pattern:
-      /^(?:one|two|three|four|five|six|seven|eight|nine|ten|\d+) (?:things|ways|reasons|decisions|questions|doors|truths|ideas|promises|minutes|steps)\b/gimu,
+    reads: 'headings',
+    // Any plural noun after a count from two to twelve, and the teasers after one or a digit.
+    // Not a set that the API names: "The six diagnosis states".
+    pattern: new RegExp(
+      `^(?:(?!the\\s+\\w+\\s+(?:[\\w-]+\\s+)?states\\b)(?:the\\s+)?(?:${COUNT})\\s+(?:[\\w-]+\\s+){0,2}[\\w-]+s\\b|` +
+        '(?:one|\\d+)\\s+(?:things|ways|reasons|decisions|questions|doors|truths|ideas|promises|minutes|steps)\\b)',
+      'giu',
+    ),
     fix: 'Name the subject. A count is not a subject.',
+  },
+  {
+    id: 'heading-pair',
+    ref: 'R-COPY-HEADING',
+    reads: 'titles',
+    pattern: new RegExp(
+      `\\b(?:zero|one|${COUNT}|\\d+)\\s+[\\w-]+\\s*[,;.:]\\s*(?:and\\s+)?(?:zero|one|${COUNT}|\\d+)\\s+[\\w-]+`,
+      'giu',
+    ),
+    fix: 'Name the subject. Two counts side by side are a slogan.',
+  },
+  {
+    id: 'heading-orphan',
+    ref: 'R-COPY-HEADING',
+    reads: 'headings',
+    // Upper case is a term: "OR conditions", "IT administrators".
+    pattern:
+      /^(?:[Oo]r|[Aa]nd|[Bb]ut|[Aa]lso|[Ss]o|[Tt]hen|[Ii]t|[Tt]hey|[Tt]his|[Tt]hat|[Tt]hese|[Tt]hose)\b(?!-)/gu,
+    fix: 'Name the subject. The heading also stands alone, in the table of contents.',
+  },
+  {
+    id: 'heading-period',
+    ref: 'R-COPY-HEADING',
+    reads: 'subheadings',
+    pattern: /[a-z](?<!\b(?:etc|vs|e\.g|i\.e))\.$/gu,
+    fix: 'Remove the period. Below the page title, a heading is a name and not a sentence.',
+  },
+  {
+    id: 'heading-riddle',
+    ref: 'R-COPY-HEADING',
+    reads: 'headings',
+    pattern: /^(?:without|no more|beyond)\b/giu,
+    fix: 'Name what the section is about, not what is missing.',
+  },
+  {
+    id: 'pitch-pair',
+    ref: 'R-COPY-PLAIN',
+    reads: 'paragraphs',
+    pattern:
+      /\bYou (?:write|bring|own|define|declare|describe|keep)\b[^.]{3,80}\.\s+(?:We|NetScript|The framework|It)\s+(?:ships?|does|handles?|brings?|runs?|generates?|wires?)\b/gu,
+    fix: 'Say in one sentence what NetScript does with the input.',
+  },
+  {
+    id: 'verb-triplet',
+    ref: 'R-COPY-PLAIN',
+    reads: 'paragraphs',
+    pattern: /\b\w+s? (it|them), \w+ \1,? and \w+ \1\b/giu,
+    fix: 'Name the steps in a list, or keep the one that matters here.',
+  },
+  {
+    id: 'staccato',
+    ref: 'R-COPY-PLAIN',
+    reads: 'paragraphs',
+    pattern: /\b(Not?) [^.!?]{1,60}[.!]\s+\1 [^.!?]{1,60}[.!]\s+(?:Just|Only)\b/gu,
+    fix: 'State what is true, without the half that is not.',
+  },
+  {
+    id: 'punch-closer',
+    ref: 'R-COPY-PLAIN',
+    reads: 'paragraphs',
+    pattern:
+      /(?<=^|[.?!]["”’)]?\s+)(?:That(?:(?:'|’)s| is) (?:it|all)|Nothing else|Full stop|Done(?=\.\s*$))\./gu,
+    fix: 'Delete it. The sentence before it already ended.',
+  },
+  {
+    id: 'page-meta-opener',
+    ref: 'R-COPY-PLAIN',
+    reads: 'paragraphs',
+    pattern:
+      /^This\s+(?:page|section|guide|document)\s+(?:explains|covers|shows|describes|introduces|walks\s+through)\b/gu,
+    fix: 'Start with the subject: "A saga keeps its state in PostgreSQL."',
+  },
+  {
+    id: 'opener-length',
+    ref: 'R-COPY-LENGTH',
+    reads: 'openers',
+    pattern: /^(?:\S+\s+){60}\S+/gu,
+    fix: 'Keep the definition in at most 60 words. Move the rest into the next paragraph.',
+  },
+  {
+    id: 'not-yet',
+    ref: 'R-COPY-PRODUCTION',
+    // Only a statement about the product. "If the snapshot is not yet available" is a condition.
+    pattern: new RegExp(
+      `(?<!\\b(?:if|when|while|unless|until)${GAP}(?:[^.,;!?]{1,40}${GAP})?)(?<![\\w-])(?:` +
+        [
+          "(?:(?:has|have|is|are) not|(?:has|have|is|are)n(?:'|’)t) yet (?:been )?(?:verified|supported|available|implemented|shipped)",
+          'coming soon',
+          'work in progress',
+          'is unverified',
+          'known (?:issue|limitation|bug)s?',
+          'provisional until',
+        ].map(phrase).join('|') +
+        ')\\b',
+      'giu',
+    ),
+    fix: 'File an issue, and leave the sentence out of the public text.',
+  },
+  {
+    id: 'issue-or-rfc',
+    ref: 'R-COPY-PRIVATE',
+    // An issue, a pull request, or an RFC of this repository, which has the numbers 0001 to 0099.
+    // Not a published standard: "RFC 8291", "UAX #31".
+    pattern:
+      /(?<![\w/&]|\b(?:UAX|UTS|UTR|PKCS)[ -]?)#\d{1,5}(?![\da-fA-F\w])|\b[Rr][Ff][Cc][-\s]?00\d\d\b/gu,
+    fix: 'Describe the behavior, or link to a page of the documentation.',
+  },
+  {
+    id: 'heading-vague-object',
+    ref: 'R-COPY-HEADING',
+    reads: 'headings',
+    pattern: /\b(?:something|anything|stuff|things)\b/giu,
+    fix: 'Name the concrete subject instead of a vague placeholder.',
   },
   {
     id: 'multiplier',
@@ -183,7 +349,9 @@ export const COPY_RULES: readonly CopyRule[] = [
       [
         '(?<![\\w.-])v?0\\.[01]\\.\\d+(?:-[a-z]+\\.\\d+)?(?![\\w-]|\\.\\d)',
         '(?<=@netscript\\/[\\w-]{1,40}@)[~^]?\\d[\\w.-]*',
-        '(?<=\\b(?:NetScript|Deno|Aspire(?: CLI| SDK)?|\\.NET(?: SDK)?) )v?\\d+\\.\\d+(?:\\.\\d+)?\\b',
+        // Not a measurement: "NetScript 10.4 ms" and "NetScript 10.4/s".
+        '(?<=\\b(?:NetScript|Deno|Aspire(?: CLI| SDK)?|\\.NET(?: SDK)?) )v?\\d+\\.\\d+(?:\\.\\d+)?\\b' +
+        '(?!\\s?(?:[%×]|\\/s\\b|(?:[mµn]?s|x|k|[KMG]i?B|rps|req\\/s|requests?|(?:milli)?seconds?|minutes?|hours?|times|points?)\\b))',
       ].map(phrase).join('|'),
       'gu',
     ),
@@ -191,15 +359,17 @@ export const COPY_RULES: readonly CopyRule[] = [
   },
 ];
 
-/** Additional copy rules enforced only under `docs/content/`. */
+/**
+ * The rules that are stricter or that only apply under `docs/content/`. One with the id of a common
+ * rule replaces it.
+ */
 export const DOCS_CONTENT_RULES: readonly CopyRule[] = [
   {
     id: 'issue-or-rfc',
     ref: 'R-COPY-PRIVATE',
-    // GitHub issue/PR references (#3067) and RFC numbers (RFC 0026, RFC-13) do not belong in
-    // user-facing documentation under docs/content/. Inline code, fences, and URLs are already
-    // masked by readableText.
-    pattern: /(?<![\w/])#\d{1,5}(?![\da-fA-F\w])|\bRFC[-\s]?\d{1,5}\b/giu,
+    // Here a published standard needs a reason too: a guide explains the behavior, and the
+    // reference cites the standard. Inline code, fences and URLs are already masked.
+    pattern: /(?<![\w/&])#\d{1,5}(?![\da-fA-F\w])|\bRFC[-\s]?\d{1,5}\b/giu,
     fix:
       'Describe the behavior or link to a public docs page instead of citing an issue or RFC number.',
   },
@@ -210,157 +380,16 @@ export const DOCS_CONTENT_RULES: readonly CopyRule[] = [
     fix:
       'Use the standard engineering and API term: timeout, acknowledged, concurrent identical reads.',
   },
-  {
-    id: 'heading-vague-object',
-    ref: 'R-COPY-HEADING',
-    headings: true,
-    pattern: /\b(?:something|anything|stuff|things)\b/giu,
-    fix: 'Name the concrete subject instead of a vague placeholder.',
-  },
 ];
 
 /** Select the copy rules that apply to a repository-relative file path. */
 export function rulesForPath(filePath: string): readonly CopyRule[] {
   const normalized = filePath.replaceAll('\\', '/').replace(/^\.\//, '');
-  return normalized.startsWith('docs/content/') || normalized.includes('/docs/content/')
-    ? [...COPY_RULES, ...DOCS_CONTENT_RULES]
-    : COPY_RULES;
-}
-
-/** Everything that is not a line break becomes a space, so that positions stay correct. */
-const blank = (text: string) => text.replace(/[^\n]/g, ' ');
-const mask = (text: string, pattern: RegExp) => text.replace(pattern, blank);
-
-/** An opening fence, also inside a quotation or a list item. Backticks may not follow backticks. */
-const FENCE = /^(?:[ \t>]|[-*+][ \t]|\d{1,9}[.)][ \t])*(`{3,}(?=[^`]*$)|~{3,})/;
-const FENCE_END = /^[ \t>]*(`{3,}|~{3,})[ \t]*$/;
-
-/** Blank the fenced code blocks. A fence without an end runs to the end of the file. */
-function maskFences(text: string): string {
-  let fence = '';
-  return text.split('\n').map((line) => {
-    if (!fence) {
-      fence = FENCE.exec(line)?.[1] ?? '';
-      return fence ? blank(line) : line;
-    }
-    if (FENCE_END.exec(line)?.[1].startsWith(fence)) fence = '';
-    return blank(line);
-  }).join('\n');
-}
-
-/**
- * Blank inline code, comments, template expressions and the elements that hold code.
- *
- * One pass from left to right: the span that opens first wins, so `<pre>` in inline code does not
- * open an element. A regular expression per kind would get that wrong, and would read to the end of
- * the file again for every span that has no end.
- */
-function maskSpans(text: string): string {
-  const opener = /<(script|style|pre|code|svg)\b|<!--|\{\{|`+/gi, unclosed = new Set<string>();
-  let out = '', at = 0, paragraphEnd = -1;
-  for (let m = opener.exec(text); m; m = opener.exec(text)) {
-    const from = m.index + m[0].length;
-    let end = -1;
-    if (m[0][0] === '`') {
-      // Inline code ends at a run of the same length, in the same paragraph.
-      if (paragraphEnd < from) {
-        const gap = /\n[ \t]*\n/g;
-        gap.lastIndex = from;
-        paragraphEnd = gap.exec(text)?.index ?? text.length;
-      }
-      const run = /`+/g;
-      run.lastIndex = from;
-      for (let c = run.exec(text); c && c.index < paragraphEnd; c = run.exec(text)) {
-        if (c[0].length === m[0].length) {
-          end = run.lastIndex;
-          break;
-        }
-      }
-    } else {
-      const close = m[1] ? `</${m[1]}>` : m[0] === '{{' ? '}}' : '-->';
-      const found = unclosed.has(close) ? -1 : text.indexOf(close, from);
-      if (found < 0) unclosed.add(close);
-      else end = found + close.length;
-    }
-    if (end < 0) continue;
-    out += text.slice(at, m.index) + blank(text.slice(m.index, end));
-    at = opener.lastIndex = end;
+  if (!/(?:^|\/)docs\/content\//.test(normalized) || normalized.includes('apps/docs/content/')) {
+    return COPY_RULES;
   }
-  return out + text.slice(at);
-}
-
-/** Blank a tag, except the attributes that a reader sees or hears. */
-const maskTag = (tag: string) => {
-  let out = '', at = 0;
-  for (const m of tag.matchAll(/\s(?:alt|title|placeholder|aria-label)=(["'])([^"']*)\1/gi)) {
-    const to = m.index + m[0].length - 1, from = to - m[2].length;
-    out += blank(tag.slice(at, from)) + m[2];
-    at = to;
-  }
-  return out + blank(tag.slice(at));
-};
-
-/**
- * Blank the front matter, except the values that a reader sees: title, description, tagline,
- * summary, task, and when. Typed data fields such as `since` stay masked.
- */
-const maskFrontMatter = (text: string) =>
-  text.replace(
-    /^---\n[\s\S]*?\n---(?=\n|$)/,
-    (block) => {
-      let keepIndented = false;
-      return block.split('\n').map((line) => {
-        if (/^(?:title|description|tagline|summary|task|when):/.test(line)) {
-          keepIndented = true;
-          return line.replace(/^\w+:/, blank);
-        }
-        if (keepIndented && /^[ \t]+\S/.test(line)) {
-          return line;
-        }
-        keepIndented = false;
-        return blank(line);
-      }).join('\n');
-    },
-  );
-
-/**
- * The words that a reader sees, at their original positions. Code, markup, addresses and template
- * expressions are blank. Of the front matter, only the title and the description stay.
- */
-export function readableText(source: string): string {
-  let text = source.replace(/\r\n/g, '\n');
-  text = maskFrontMatter(text);
-  text = maskSpans(maskFences(text));
-  text = mask(text, /^[ \t]*\[[^\]\n]+\]:[^\n]*$/gm);
-  text = mask(text, /(?<=\])\([^()\n]*(?:\([^()\n]*\)[^()\n]*)?\)/g);
-  text = text.replace(/<\/?[a-z][^<>]*>/gi, maskTag);
-  text = mask(text, /\bhttps?:\/\/[^\s)>\]]+/g);
-  return text;
-}
-
-/**
- * The source with comments and template expressions blank. Code stays, because a reader copies it.
- * Of the front matter, only the title and the description stay.
- */
-export function copiedText(source: string): string {
-  const text = maskFrontMatter(source.replace(/\r\n/g, '\n'));
-  return mask(mask(text, /<!--[\s\S]*?-->/g), /\{\{[\s\S]*?\}\}/g);
-}
-
-/** Markdown headings, and the text of `<h1>` to `<h6>`, with their original positions. */
-function headings(source: string, readable: string): { at: number; text: string }[] {
-  const found: { at: number; text: string }[] = [];
-  const add = (from: number, to: number) => {
-    const raw = readable.slice(from, to), text = raw.trim();
-    if (text) found.push({ at: from + raw.length - raw.trimStart().length, text });
-  };
-  for (const m of readable.matchAll(/^#{1,6}[ \t]([^\n]*)$/gm)) {
-    add(m.index + m[0].length - m[1].length, m.index + m[0].length);
-  }
-  for (const m of source.matchAll(/<h([1-6])\b[^<>]*>([\s\S]{0,2000}?)<\/h\1>/gi)) {
-    add(m.index, m.index + m[0].length);
-  }
-  return found;
+  const replaced = new Set(DOCS_CONTENT_RULES.map(({ id }) => id));
+  return [...COPY_RULES.filter(({ id }) => !replaced.has(id)), ...DOCS_CONTENT_RULES];
 }
 
 /** `<!-- copy-ok: rule reason -->` on a line, or on the line above it. */
@@ -382,16 +411,34 @@ export function checkCopy(
   rules: readonly CopyRule[] = COPY_RULES,
 ): CopyFinding[] {
   const text = source.replace(/\r\n/g, '\n');
-  const readable = readableText(text), titles = headings(text, readable);
+  const reading = read(text), readable = plain(reading.marked);
+  const titles = headings(text, reading), copied = copiedText(text, reading);
+  const scopes: Record<CopyScope, readonly Passage[]> = {
+    headings: titles,
+    subheadings: titles.filter(({ level = 0 }) => level > 1),
+    titles: [...titles, ...leads(reading)],
+    paragraphs: paragraphs(reading),
+    openers: openers(reading),
+  };
   const allowed = exceptions(text), found: CopyFinding[] = [];
   const starts = [0];
   for (let i = 0; i < text.length; i++) if (text[i] === '\n') starts.push(i + 1);
   for (const rule of rules) {
-    const matches = rule.headings
-      ? titles.flatMap(({ at, text }) =>
-        [...text.matchAll(rule.pattern)].map((m) => ({ at: at + m.index, value: text }))
+    // A heading is quoted in full. Of other passages, the words that the rule found are enough.
+    const whole = rule.reads && /headings$|^titles$/.test(rule.reads);
+    const matches = rule.reads
+      ? scopes[rule.reads].flatMap((passage) =>
+        [...passage.text.matchAll(rule.pattern)].map((m) => {
+          const at = passage.at + m.index;
+          return {
+            at,
+            value: whole
+              ? text.slice(passage.at, passage.at + passage.text.length)
+              : text.slice(at, at + m[0].length),
+          };
+        })
       )
-      : [...(rule.code ? copiedText(text) : readable).matchAll(rule.pattern)].map((m) => ({
+      : [...(rule.code ? copied : readable).matchAll(rule.pattern)].map((m) => ({
         at: m.index,
         value: m[0],
       }));

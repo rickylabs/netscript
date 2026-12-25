@@ -7,7 +7,9 @@ title: '@netscript/plugin-triggers-core'
 
 Trigger DSL, runtime ports, adapters, telemetry, config and testing primitives for NetScript
 triggers. Triggers must survive duplicate webhooks, senders that retry on a slow response, and
-crashes between the acknowledgement and the work. `defineWebhook`, `defineScheduledTrigger` and
+crashes between the acknowledgement and the work.
+
+`defineWebhook`, `defineScheduledTrigger` and
 `defineFileWatch` take the handler first and a frozen spec second; ingress verifies and persists an
 event before responding `202`; and the processor applies idempotency, retry policy, bounded
 concurrency, dead-lettering and circuit-breaking around every dispatch, all through explicit ports.
