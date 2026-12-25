@@ -108,11 +108,11 @@ export const PAYLOAD_BUDGETS = {
   // + #3075 the app takes the charts of each theme, also in the samples of the choices:
   //   82,113 raw / 37,115 gzip.
   // + The link that did not load stays behind a later message, and a message has the text that
-  //   the browser does not copy, and comes into sight: 82,459 raw / 37,240 gzip.
+  //   the browser does not copy, and comes into sight: 82,491 raw / 37,266 gzip.
   builderJavaScript: { raw: 83_000, gzip: 37_300 },
   // What only this page has: its stylesheet with the colors and controls of the landing page, the
   // letters of the font names in the front, the marks on the app, and the names of the tokens that
-  // move to their next value: 62,469 raw / 21,865 gzip. Of the docs it loads only the font sheet.
+  // move to their next value: 62,499 raw / 21,870 gzip. Of the docs it loads only the font sheet.
   builderStyles: { raw: 63_000, gzip: 21_900 },
   // Loads at the first use of the preview: Preact, the icon sets and the default screen.
   // + #3070 the four weekly trends use @netscript/charts/trend on first interaction with Overview.
@@ -137,11 +137,12 @@ export const PAYLOAD_BUDGETS = {
   builderPresets: { raw: 16_000, gzip: 4_000 },
   // Each of these loads when somebody opens it: scripts, styles and data together.
   // The window in the app with real components for its choices: 106,379 raw / 40,086 gzip.
-  builderEditor: { raw: 107_000, gzip: 40_200 },
+  // + The window goes along when the app gets narrow, wide or low: 106,689 raw / 40,241 gzip.
+  builderEditor: { raw: 107_000, gzip: 40_300 },
   // The list of settings with its pictures and the search. The stylesheets count as the site build
-  // minifies them: 46,323 raw / 15,162 gzip.
+  // minifies them: 46,363 raw / 15,158 gzip.
   builderList: { raw: 47_000, gzip: 15_200 },
-  // The wall of themes. Its pictures load as they come into sight: 5,268 raw / 2,383 gzip.
+  // The wall of themes. Its pictures load as they come into sight: 5,268 raw / 2,384 gzip.
   builderWall: { raw: 6_000, gzip: 2_400 },
 } as const;
 

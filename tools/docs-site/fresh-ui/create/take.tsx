@@ -74,17 +74,16 @@ function CodeOfTheme({ code, option }: { code: string; option: string }): VNode 
   );
 }
 
-function CommandText({ text, code, isShown }: {
-  text: string;
-  code: string;
-  isShown: boolean;
-}): VNode {
+function CommandText({ text, code }: { text: string; code: string }): VNode {
   const host = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
-    if (!isShown) return;
-    const { scrollHeight, clientHeight } = host.current!;
-    host.current!.toggleAttribute('data-more', scrollHeight > clientHeight + 4);
-  }, [text, isShown]);
+    const field = host.current!;
+    const sizes = new ResizeObserver(() =>
+      field.toggleAttribute('data-more', field.scrollHeight > field.clientHeight + 4)
+    );
+    sizes.observe(field);
+    return () => sizes.disconnect();
+  }, [text]);
   const [start, after] = text.split(code);
   const [before, option = ''] = start.split(/(--preset )$/);
   return (
@@ -299,7 +298,7 @@ export function Take(): VNode {
           <div key={id} class='take__use' hidden={!isShown}>
             <h2 class='sr'>{title}</h2>
             <div class='take__field' data-block={isBlock}>
-              <CommandText text={text} code={code} isShown={isShown} />
+              <CommandText text={text} code={code} />
               <Copy strong label='Copy' name={copy} text={() => text} isShown={isBlock} />
             </div>
             <div class='take__more'>

@@ -276,14 +276,12 @@ function Pairs(): VNode {
     <div class='fonts fonts--pairs' ref={host} role='radiogroup' aria-label='Pair of fonts'>
       {pairs.map(({ heading, body }, index) => {
         const isTheme = index === 0;
-        const [title, text] = [facts.fonts[heading!], facts.fonts[body!]];
         return (
           <label key={index}>
             <input
               type='radio'
               name='list-pair'
               checked={isTheme ? !hasOwn : now === index - 1}
-              aria-label={`${title} with ${text}`}
               onChange={() => takeFonts(isTheme ? {} : FONT_PAIRS[index - 1])}
             />
             <Name id={heading!} />
@@ -292,7 +290,7 @@ function Pairs(): VNode {
                 ? 'Fonts of the theme'
                 : heading === body
                 ? 'For titles and text'
-                : `with ${text}`}
+                : `with ${facts.fonts[body!]}`}
             </small>
           </label>
         );

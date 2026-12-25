@@ -5,6 +5,10 @@ export interface View {
   readonly width: number;
   readonly height: number;
   readonly head: number;
+  /** The window stands at the lower edge, as wide as the app. */
+  readonly isNarrow: boolean;
+  /** The part keeps its place while the app scrolls. */
+  readonly isFixed: boolean;
 }
 
 /** A part with some room around it, in the window of the browser. */
@@ -23,12 +27,12 @@ export interface Size {
 
 export type Side = 'dock' | 'below' | 'above' | 'left' | 'right' | 'inside';
 
-/** Below this width the window stands at the lower edge, as wide as the app. */
-export const DOCK_BELOW = 600;
 /** Between a part and its window. */
 const GAP = 24;
 const FREE = GAP + 6;
 const EDGE = 14;
+/** So much of a part that is taller than the app says which one it is. */
+const PIECE = 60;
 
 export const clamp = (value: number, low: number, high: number): number =>
   Math.max(low, Math.min(high, value));
@@ -42,7 +46,7 @@ export const fitsBeside = (part: Target, win: Size, view: View): boolean =>
   Math.max(view.width - part.left - part.width, part.left) >= win.width + FREE;
 
 export function sideFor(part: Target, win: Size, view: View): Side {
-  if (view.width < DOCK_BELOW) return 'dock';
+  if (view.isNarrow) return 'dock';
   const hasRight = view.width - part.left - part.width >= win.width + FREE;
   const hasLeft = part.left >= win.width + FREE;
   if (isTall(part, win, view)) {
@@ -67,11 +71,9 @@ export function placeAt(side: Side, part: Target, win: Size, view: View): Placed
   const { left, top, width, height } = part;
   const flat = (length: number): number => length - part.radius * 1.6;
   if (side === 'left' || side === 'right') {
-    const y = clamp(
-      top + height / 2 - win.height / 2,
-      view.head,
-      Math.max(view.head, view.height - win.height - 10),
-    );
+    // A tall window in a low app stands over the bar at the top.
+    const lowest = view.height - win.height - 10;
+    const y = clamp(top + height / 2 - win.height / 2, Math.min(view.head, lowest), lowest);
     const at = clamp(top + Math.min(height / 2, 120), y + 34, y + win.height - 34);
     if (side === 'right') {
       const x = left + width + GAP;
@@ -90,8 +92,10 @@ export function placeAt(side: Side, part: Target, win: Size, view: View): Placed
   );
   const down = (y: number): string => arm(false, at, top + height - 1, y + 1, flat(width));
   if (side === 'below') {
-    const y = top + height + GAP;
-    return { x, y, arm: down(y) };
+    const free = top + height + GAP;
+    // Scrolling does not help a fixed part, so its window comes closer, or stands over it.
+    const y = view.isFixed ? Math.min(free, view.height - win.height - 10) : free;
+    return { x, y, arm: y - top - height > 6 ? down(y) : '' };
   }
   if (side === 'above') {
     const y = top - GAP - win.height;
@@ -110,10 +114,14 @@ export function scrollFor(side: Side, part: Target, win: Size, view: View, y: nu
   const above = top - view.head;
   const over = y + win.height - view.height + 12;
   const isCut = top < view.head || top + height > end;
+  if (view.isFixed) return 0;
   switch (side) {
     case 'left':
     case 'right':
-      if (!isCut || height > roomIn(view)) return 0;
+      if (!isCut) return 0;
+      if (height > roomIn(view)) {
+        return top + height < view.head + PIECE || top > end - PIECE ? above : 0;
+      }
       return above < 0 ? above : Math.min(above, top + height - view.height + 16);
     case 'below':
       if (y + win.height <= end && top >= view.head) return 0;

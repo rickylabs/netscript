@@ -9,6 +9,7 @@ import {
   codeOf,
   contrastOf,
   expectCode,
+  expectInSight,
   isPhone,
   list,
   lock,
@@ -755,6 +756,7 @@ test('a message covers nothing, and nothing covers it', async ({ page }, info) =
     await page.locator('[data-row=buttons]').click();
     await expect(choices(page), at).toHaveAttribute('data-setting', 'buttons');
     await isFree(`${at} with a part`);
+    await expectInSight(page, `${at}, the window of the part`);
     await choices(page).locator('label').nth(1).click();
     await expect(choices(page).locator('input').nth(1), at).toBeChecked();
     expect(await page.evaluate(() => scrollY), at).toBe(0);
@@ -810,12 +812,12 @@ test('names and numbers in the front and the list do not touch', async ({ page }
   test.skip(!/^light-(?:1280|1440)$/.test(info.project.name), 'One census over all widths.');
   const code = 'ns2_studio-signal.primary-0b5fff.gray-slate.heading-lora.corners-round.' +
     'density-airy.buttons-lip.tabs-pills.chart-share-waffle.chart-time-line';
-  for (const width of [320, 412, 980, 1024, 1319, 1440]) {
+  for (const width of [320, 412, 980, 1024, 1319, 1320, 1439, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     await openBuilder(page, '?preset=' + code);
     // The label above the name says "Studio" on a wide screen.
     expect(await page.locator('.name').innerText(), `${width}`)
-      .toBe(width < 1320 ? 'Studio Signal' : 'Signal');
+      .toBe(width < 1440 ? 'Studio Signal' : 'Signal');
     if (width >= 980) await button(page, 'All settings').click();
     const words = page.getByRole('group', { name: width < 980 ? 'Settings' : 'Groups' });
     await expect(words.locator('.count')).toHaveCount(5);

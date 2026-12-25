@@ -415,6 +415,11 @@ test('a pair of fonts, one other font, and back to the theme', async ({ page }) 
   await openBuilder(page, '?preset=ns2_studio-cloud');
   expect(names, 'the samples of the names load with the choices').toEqual([]);
   await openRow(page, 'pair');
+  // A pair with one font says its name once.
+  const inter = row(page, 'pair').getByRole('radio', { name: 'Inter For titles and text' });
+  await expect(inter).toHaveCount(1);
+  const twice = page.getByRole('radio', { name: /^(.+) with \1$/ });
+  await expect(twice).toHaveCount(0);
   const pair = row(page, 'pair').getByRole('radio', { name: 'Newsreader with Hanken Grotesk' });
   await pair.locator('xpath=..').click();
   await expect.poll(() => names.length).toBeGreaterThan(0);
