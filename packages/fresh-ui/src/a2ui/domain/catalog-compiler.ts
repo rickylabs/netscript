@@ -69,6 +69,7 @@ const HOST_COMPONENTS = new Set([
   'facts',
   'flow-diagram',
   'key-value-editor',
+  'link-preview',
   'mcp-app-frame',
   'notification-actions',
   'notification-bell',
