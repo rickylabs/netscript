@@ -398,17 +398,21 @@ for (const [gone, next] of [['first', 'refund in refunds · Handbook'], ['last',
   test(
     `link-preview/two-elements-show-one-preview-and-the-${gone}-goes`,
     async ({ page }, info) => {
+      const asked: string[] = [];
+      page.on('request', (request) => asked.push(request.url()));
       await open(page, info, `&twice=${gone}`);
       await pointAt(page.locator('#refund'));
       await expect(title(page)).toHaveText('refund in refunds · Handbook');
       await settle(page);
       await expect(preview(page)).toHaveCount(1);
+      asked.length = 0;
       await addLink(page);
       await expect(preview(page)).toHaveCount(1);
       await pointAway(page);
       await pointAt(page.locator('#refund'));
       await expect(title(page)).toHaveText(next);
-      // The page of the one that went is still good.
+      // The page of the one that went is still good, and nobody asks the browser for it.
+      expect(asked).toEqual([]);
       expect(await reads(page)).toHaveLength(1);
     },
   );
