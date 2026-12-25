@@ -7,9 +7,9 @@ const surfaces = {
   'ns-one': ['8px', '8px', '1px', 8],
   'studio-utility': ['0px', '0px', '1px', 8],
   'studio-cloud': ['20px', '16px', '0px', 8],
-  'studio-playful': ['28px', '28px', '0px', 8],
+  'studio-playful': ['28px', '28px', '0px', 13],
   'cupertino': ['22px', '18px', '1px', 8],
-  'tonal': ['28px', '20px', '0px', 8],
+  'tonal': ['28px', '20px', '0px', 13],
   'brutal': ['12px', '12px', '2px', 11],
   'terminal': ['8px', '8px', '1px', 18],
   'tactile': ['24px', '24px', '1px', 14],
@@ -156,6 +156,30 @@ test('floating/menus-stay-with-their-button-and-on-the-page', async ({ page }) =
   expect((await name('Print packing slip')).height).toBe((await name('Edit order')).height);
 });
 
+test('floating/the-ring-of-a-menu-leaves-the-line-of-the-bar', async ({ page }) => {
+  const rings: string[] = [];
+  for (const { id } of TOKEN_PRESETS) {
+    await visit(page, id);
+    for (const edge of ['top', 'bottom']) {
+      const bar = page.getByRole('menubar');
+      await bar.evaluate((node, edge) => {
+        node.style.cssText = `position: fixed; left: 16px; ${edge}: 16px`;
+      }, edge);
+      await button(page, 'Order').click();
+      const opened = menu(page, 'Order'), at = await box(bar), { y, height } = await box(opened);
+      // A shadow without an offset and a blur is a ring.
+      const ring = await opened.evaluate((node) =>
+        Number(/ 0px 0px 0px (\d+)px/.exec(getComputedStyle(node).boxShadow)?.[1] ?? 0)
+      );
+      const space = edge === 'top' ? y - at.y - at.height : at.y - y - height;
+      expect(space, `${id}, bar at the ${edge}`).toBeGreaterThan(ring);
+      if (ring > 1) rings.push(id);
+      await page.keyboard.press('Escape');
+    }
+  }
+  expect(new Set(rings)).toEqual(new Set(['studio-playful', 'tonal', 'bloom', 'tactile']));
+});
+
 test('floating/a-menu-keeps-the-row-of-a-fast-reader', async ({ page }) => {
   await visit(page, 'studio-utility');
   await button(page, 'Order').press('ArrowDown');
@@ -172,6 +196,9 @@ for (const theme of ['studio-utility', 'tonal', 'terminal']) {
     await button(page, 'Customers').click();
     const customers = menu(page, 'Customers');
     await expectOnScreen(page, customers);
+    // As much space above it as below.
+    const { y, height } = await box(customers);
+    expect(page.viewportSize()!.height - y - height).toBeCloseTo(y, 0);
     await page.keyboard.press('End');
     const last = button(page, 'Customer 60');
     await expect(last).toBeFocused();

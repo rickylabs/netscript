@@ -1,9 +1,10 @@
 /* The surface of everything that floats. */
 :where([data-scope='popover'], [data-scope='menubar'], [data-scope='hover-card'], [data-scope='link-preview'], [data-scope='context-menu']):where([data-part='content']) {
   --ns-floating-title: 500 18px / 24px var(--ns-font-sans);
+  --ns-floating-ring: 5px;
   border: 0;
   background: var(--ns-container-high);
-  box-shadow: 0 0 0 5px var(--ns-bg);
+  box-shadow: 0 0 0 var(--ns-floating-ring) var(--ns-bg);
 }
 
 /* What a popover looks like inside. */

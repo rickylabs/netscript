@@ -82,8 +82,9 @@
 
   :root:where([data-theme='studio'][data-flavor='playful']) & {
     --ns-floating-title: 600 19px / 24px var(--ns-font-heading);
+    --ns-floating-ring: 5px;
     border: 0;
-    box-shadow: 0 0 0 5px var(--ns-bg);
+    box-shadow: 0 0 0 var(--ns-floating-ring) var(--ns-bg);
   }
 
   :root:where([data-theme='studio'][data-flavor='atelier']) & {
