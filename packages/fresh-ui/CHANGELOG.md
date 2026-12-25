@@ -48,10 +48,15 @@ the former `Chart`, `ChartBlock` and `Donut` nodes with nodes from that catalog.
   `netscript ui:add link-preview`, put one `<LinkPreview />` in the layout and mark a text with
   `data-link-preview`. The click then opens the page that the preview has loaded.
 - `HoverCard`, the menus and `Popover` have the look of each theme. They share one surface with the
-  link preview, so a theme sets its background, border, corners and shadow in one place. Every theme
-  draws its own rows, highlighted row, separators and shortcuts. A long menu scrolls inside the page.
-- The menus of `Menubar` open under their button and submenus open beside their row. An arrow key
-  pressed right after the opening keeps its row.
+  link preview, so a theme sets its background, border, corners and shadow in one place. The rows of
+  a menu follow the theme too, and the highlighted row stays readable with every choice of
+  `--menus`.
+- `HoverCard` shows a large picture, or the initials of the title if you pass no `avatar`.
+- `Popover` and `Tooltip` with a placement such as `bottom-start` or `right-end` line up with that
+  edge of their trigger.
+- The menus of `Menubar` open under their button and submenus open beside their row. The row of an
+  open submenu stays highlighted, and an arrow key pressed right after the opening keeps its row. A
+  long menu scrolls inside the page.
 
 - Tactile now has raised buttons and recessed fields. A blue light marks the selected row.
   In Orders, a ring shows the refund rate against the shop’s limit.

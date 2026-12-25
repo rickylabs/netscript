@@ -1,6 +1,9 @@
 /* The person sits in a notch of the card. */
 .ns-hover-card__content {
+  --ns-corner: min(28px, var(--ns-radius-card));
   isolation: isolate;
+  /* The notch and a corner below it. */
+  min-block-size: 100px;
   padding: 18px 22px 20px;
   background: none;
   box-shadow: none;
@@ -12,26 +15,30 @@
     content: '';
     position: absolute;
     z-index: -2;
-    inset: -5px;
-    border-radius: 33px;
+    inset: 0;
+    border-radius: inherit;
     background: var(--ns-bg);
+    box-shadow: 0 0 0 var(--ns-floating-ring) var(--ns-bg);
   }
   &::after {
     content: '';
     position: absolute;
     z-index: -1;
     inset: 0;
-    border-radius: 28px;
+    border-radius: inherit;
     background: var(--ns-bloom-lavender, var(--ns-selected));
-    clip-path: shape(from 28px 0, hline to calc(100% - 72px), arc to calc(100% - 60px) 12px of 12px
-      cw, vline to 38px, arc to calc(100% - 38px) 60px of 22px ccw, hline to calc(100% - 12px), arc
-      to 100% 72px of 12px cw, vline to calc(100% - 28px), arc to calc(100% - 28px) 100% of 28px cw,
-      hline to 28px, arc to 0 calc(100% - 28px) of 28px cw, vline to 28px, arc to 28px 0 of 28px cw,
-      close);
+    clip-path: shape(from var(--ns-corner) 0, hline to calc(100% - 72px), arc to calc(100% - 60px)
+      12px of 12px cw, vline to 38px, arc to calc(100% - 38px) 60px of 22px ccw, hline to
+      calc(100% - 12px), arc to 100% 72px of 12px cw, vline to calc(100% - var(--ns-corner)), arc to
+      calc(100% - var(--ns-corner)) 100% of var(--ns-corner) cw, hline to var(--ns-corner), arc to 0
+      calc(100% - var(--ns-corner)) of var(--ns-corner) cw, vline to var(--ns-corner), arc to
+      var(--ns-corner) 0 of var(--ns-corner) cw, close);
   }
 
   /* High contrast has the line of the card, and nothing in front of it. */
   @media (forced-colors: active) {
+    background: Canvas;
+
     &::before,
     &::after {
       content: none;

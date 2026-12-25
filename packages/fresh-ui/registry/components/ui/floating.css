@@ -193,7 +193,8 @@
 :root:where([data-theme='terminal']) :is(.ns-link-preview__place, .ns-menu-items__label:where(:first-child), :where([data-scope='popover'], [data-scope='hover-card'])[data-part='title']) {
   inline-size: fit-content;
   max-inline-size: 100%;
-  margin: -29px 0 9px -4px;
+  margin-block: -29px 9px;
+  margin-inline: -4px 0;
   padding: 0 6px;
   background: var(--ns-bg);
   color: var(--ns-primary-text);

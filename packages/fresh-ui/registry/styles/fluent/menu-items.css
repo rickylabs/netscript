@@ -5,8 +5,8 @@
   --ns-menu-inset: 10px;
   --ns-menu-text: 14px;
   --ns-menu-lit: var(--ns-fluent-subtle-secondary, var(--ns-hover));
-  --ns-menu-key: var(--ns-fluent-text-secondary);
-  --ns-menu-lit-key: var(--ns-fluent-text-secondary);
+  --ns-menu-key: var(--ns-fluent-text-secondary, var(--ns-muted-fg));
+  --ns-menu-lit-key: var(--ns-menu-key);
 
   & > hr {
     margin: 4px -4px;
