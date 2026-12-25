@@ -30,11 +30,17 @@ and `docs/presentation` with `.llm/tools/docs/copy-baseline.json`. It is not par
 runs it as the gate `docs-copy`. Use it as evidence for AP-27, together with a manual review of the
 claims.
 
-F-25, the unified README standard check, lives at `.llm/tools/validation/check-readme-standard.ts`,
-run as `deno task docs:readme:check` (currently checking H1 `# @netscript/`, `## Install`,
-`## Quick example`/`## Quick start`, and `## Docs`; extended permissions/table/link checks and
-`ci.yml:quality` wiring remain `PENDING_SCRIPT` pending baseline README remediation). Use it as
-evidence for `AP-35` alongside `docs:copy` and `docs:readme-fences`.
+F-25, the unified README standard gate, lives at `.llm/tools/validation/check-readme-standard.ts`,
+run as `deno task docs:readme:check` and wired unconditionally into `ci.yml:quality` (`--gate
+readme-standard`) and `.llm/tools/release/publish-readiness.ts`. For publishable units (`packages/*`
+and `plugins/*` unless sibling `deno.json` sets `"publish": false`), it enforces H1
+`# @netscript/<name>`, JSR tagline `<= 250` bytes, opener `<= 60` words, `## Install` with
+`deno add jsr:@netscript/<name>` and no numeric version pin, `## Quick example`/`## Quick start`
+with a closed code fence, `## Permissions`/`## Required permissions` (`F-9`), `## Docs` with a link
+and zero raw `docs/site/` paths; across both publishable and internal workspace READMEs
+(`packages/bench`, `apps/*`, `tools/**`, `resources/examples/*`), it enforces zero `#NNN` prose
+leaks, valid GFM pipe tables, and resolvable relative links, with an advisory >2,500-word warning.
+Use it as evidence for `AP-35` and `F-9` alongside `docs:copy` (`F-21`) and `docs:readme-fences`.
 
 ## `deno task arch:check`
 

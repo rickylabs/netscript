@@ -105,6 +105,9 @@ Deno.test('an exception is a comment on the line, or above it, with a reason', (
 
 Deno.test('the words of the docs app are checked with the documentation', async () => {
   assertEquals(COPY_GLOBS.includes('apps/docs/content/*.ts'), true);
+  assertEquals(COPY_GLOBS.includes('apps/*/README.md'), true);
+  assertEquals(COPY_GLOBS.includes('tools/**/README.md'), true);
+  assertEquals(COPY_GLOBS.includes('resources/examples/*/README.md'), true);
   const root = new URL('../../../apps/docs/content/', import.meta.url);
   for (const name of ['hub.ts', 'hub-packages.ts', 'benchmark-workloads.ts']) {
     assertEquals(checkSource(await Deno.readTextFile(new URL(name, root))), [], name);

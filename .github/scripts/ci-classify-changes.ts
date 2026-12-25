@@ -280,9 +280,17 @@ export function classifyPath(
     // The documentation app and its shared content inputs. Required `ci.yml:apps-docs-test`
     // runs `apps/docs/tests/**` whenever `appsDocs` is set and `deno` shards are skipped.
     // Pure Markdown prose skips heavy browser/visual UI suites; app code, styles, and
-    // templates run them.
+    // templates run them. `apps/docs/content/*.ts` is checked by `docs:copy` (`COPY_GLOBS`),
+    // so edits there also set `docs: true`.
     const markdown = hasExtension(path, DOCS_EXTENSIONS);
-    return { ...NONE, appsDocs: true, docs: markdown, pages: true, pagesUi: !markdown };
+    const docsCopyContent = path.startsWith('apps/docs/content/');
+    return {
+      ...NONE,
+      appsDocs: true,
+      docs: markdown || docsCopyContent,
+      pages: true,
+      pagesUi: !markdown,
+    };
   }
   if (path === 'deno.json' || path === 'deno.jsonc') {
     return rootDenoConfig === 'tasks-only' ? { ...NONE, deno: true } : {
@@ -394,6 +402,7 @@ export function classifyPath(
         );
     return {
       ...NONE,
+      docs: hasExtension(path, DOCS_EXTENSIONS),
       freshUi: !docsBrowserOnly && !chartsBrowserOnly,
       freshUiTheme: themeBrowser,
       pages: docsBrowser,
@@ -404,7 +413,11 @@ export function classifyPath(
     return { ...NONE, freshUi: true, deno: hasExtension(path, CODE_EXTENSIONS) };
   }
   if (path.startsWith('tools/design-sync/')) {
-    return { ...NONE, deno: hasExtension(path, CODE_EXTENSIONS) };
+    return {
+      ...NONE,
+      deno: hasExtension(path, CODE_EXTENSIONS),
+      docs: hasExtension(path, DOCS_EXTENSIONS),
+    };
   }
   if (path.startsWith('.github/scripts/')) {
     if (path.startsWith('.github/scripts/ci-classify-changes.')) return { ...ALL };

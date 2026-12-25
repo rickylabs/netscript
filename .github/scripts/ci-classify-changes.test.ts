@@ -1186,6 +1186,27 @@ Deno.test('design gallery and browser harness inputs schedule Fresh UI evidence'
   assertEquals(classifyPath('packages/sdk/src/unrelated.ts').freshUi, false);
 });
 
+Deno.test('internal workspace READMEs covered by COPY_GLOBS schedule docs quality checks', () => {
+  for (
+    const path of [
+      'apps/docs/README.md',
+      'apps/docs/content/hub.ts',
+      'tools/docs-site/README.md',
+      'tools/fresh-ui-browser/README.md',
+      'tools/design-sync/README.md',
+      'tools/figma-plugin/README.md',
+      'resources/examples/expo-streams/README.md',
+    ]
+  ) {
+    assertEquals(classifyPath(path).docs, true, path);
+    assertEquals(
+      decide({ eventName: 'pull_request', files: [path], labels: [] }).needsDocs,
+      true,
+      path,
+    );
+  }
+});
+
 Deno.test('harness.config.json and toolchain.env always schedule quality and run Harness validator', async () => {
   for (const path of ['harness.config.json', '.github/toolchain.env']) {
     const decision = decide({ eventName: 'pull_request', files: [path], labels: [] });

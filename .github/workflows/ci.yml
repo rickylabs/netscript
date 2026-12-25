@@ -490,6 +490,13 @@ jobs:
           .llm/tools/gates/run-gate.ts --gate test-hygiene --id quality-test-hygiene
           --output .llm/tmp/gate-receipts/quality/test-hygiene.json
 
+      - name: README standard (F-25)
+        # Unconditional on every PR/push so README edits under tools/**, apps/**, or packages/bench/** never bypass it.
+        run: >-
+          deno run --allow-read --allow-write --allow-run --allow-env
+          .llm/tools/gates/run-gate.ts --gate readme-standard --id quality-readme-standard
+          --output .llm/tmp/gate-receipts/quality/readme-standard.json
+
       - name: Read toolchain pins
         id: toolchain
         run: |

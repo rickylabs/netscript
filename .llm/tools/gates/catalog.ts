@@ -189,6 +189,7 @@ export const GATE_CATALOG = {
   'ci-workflows': ['deno', 'task', 'check:ci-workflows'],
   'test-hygiene': ['deno', 'task', 'check:test-hygiene'],
   'run-artifacts': ['deno', 'task', 'check:run-artifacts'],
+  'readme-standard': ['deno', 'task', 'docs:readme:check'],
   'publish-dry-run': ['deno', 'task', 'publish:dry-run'],
   'audit-critical': ['deno', 'task', 'audit:critical'],
   'deps-check': ['deno', 'task', 'deps:check'],
