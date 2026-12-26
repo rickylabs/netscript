@@ -72,7 +72,7 @@ export const PAYLOAD_BUDGETS = {
   //   and the motion of each theme, and the place of a submenu beside its menu (menu-items):
   //   measured 461,927 -> 472,510 raw and 68,848 -> 71,256 gzip.
   // + #3333 a long press on the iPhone marks no text and shows no callout (context-menu): measured
-  //   472,630 -> 472,733 raw and 71,293 -> 71,326 gzip.
+  //   472,630 -> 472,773 raw and 71,293 -> 71,373 gzip.
   componentCss: { raw: 473_000, gzip: 71_400 },
   // #2412. The 120 optional forms load on demand. An app copies only the selected sheets.
   // + #3324 the marked row of a menu keeps readable colors in every form: 114,257 raw.

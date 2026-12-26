@@ -168,6 +168,7 @@ function AreaInArea() {
           items={[{ id: 'outer', label: 'Outer row' }]}
         >
           <a href='#order'>Open the order</a>
+          <button type='button' onClick={() => setCalls((calls) => [...calls, 'paid'])}>Pay</button>
           <ContextMenu
             label='Inner context'
             onOpenChange={note('inner')}

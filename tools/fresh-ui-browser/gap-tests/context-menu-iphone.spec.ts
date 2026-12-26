@@ -22,7 +22,7 @@ async function visit(page: Page, { iphone }: { iphone: boolean }): Promise<CDPSe
     if (!iphone) return;
     const supports = CSS.supports.bind(CSS) as (...query: string[]) => boolean;
     CSS.supports = (...query: string[]) =>
-      query[0] === '-webkit-touch-callout' || supports(...query);
+      query.join(': ') === '-webkit-touch-callout: none' || supports(...query);
   }, iphone);
   await page.goto('/?scheme=light');
   await expect(page.getByRole('heading', { name: 'Overlay components' })).toBeVisible();
@@ -101,6 +101,45 @@ test.describe('a context menu on an iPhone', () => {
     await expect(order).toBeHidden();
   });
 
+  test('context-menu-iphone/the-app-hears-the-event-of-every-browser', async ({ page }) => {
+    const { down, move, up } = finger(await visit(page, { iphone: true }));
+    const at = await pointIn(page.getByRole('link', { name: 'Open the order' }));
+    await page.evaluate(() => {
+      let start = 0;
+      addEventListener('pointerdown', ({ timeStamp }) => start = timeStamp, true);
+      addEventListener('contextmenu', (event) => {
+        const { clientX, clientY, pointerType, pointerId, bubbles, cancelable, composed } =
+          event as PointerEvent;
+        const part = (event.target as Element).nodeName, late = event.timeStamp - start > 480;
+        document.title = JSON.stringify([
+          part,
+          clientX,
+          clientY,
+          pointerType,
+          `${pointerId}` ===
+            document.documentElement.dataset.pointer,
+          bubbles,
+          cancelable,
+          composed,
+          late,
+        ]);
+      }, true);
+    });
+    await down(at);
+    await move({ x: at.x + 6, y: at.y + 8 });
+    await expect(menu(page, 'Outer context')).toBeVisible();
+    await up();
+    expect(JSON.parse(await page.title()))
+      .toEqual(['A', at.x + 6, at.y + 8, 'touch', true, true, true, true, true]);
+    // Chromium does not know this property, so its rule is only in the text of the style.
+    const style = await page.locator('style').evaluateAll((all) =>
+      all.map((node) => node.textContent).join('')
+    );
+    expect(style).toMatch(
+      /pointer: coarse\)\s*\{\s*\.ns-context-menu\s*\{[^}]*-webkit-user-select: none;[^}]*-webkit-touch-callout: none;/,
+    );
+  });
+
   test('context-menu-iphone/a-tap-a-scroll-and-a-drag-open-nothing', async ({ page }) => {
     const { down, move, up, cancel } = finger(await visit(page, { iphone: true }));
     const at = await pointIn(area(page, 'Order context'), 60, 40),
@@ -116,7 +155,7 @@ test.describe('a context menu on an iPhone', () => {
     await up();
     await nothing();
     await down(at);
-    await move(beside(12));
+    await move(beside(11));
     await nothing();
     await move(at);
     await nothing();
@@ -145,7 +184,9 @@ test.describe('a context menu on an iPhone', () => {
       await down(await pointIn(link));
       // Safari tells only the touched part that the finger has left, so the area hears this one.
       await link.evaluate((node, end) => {
-        node.dispatchEvent(new PointerEvent(end, { bubbles: true }));
+        const pointerId = Number(document.documentElement.dataset.pointer);
+        node.addEventListener(end, (event) => event.stopPropagation());
+        node.dispatchEvent(new PointerEvent(end, { bubbles: true, pointerId }));
       }, end);
       await page.waitForTimeout(600);
       expect(await heard(page)).toEqual([]);
@@ -155,30 +196,66 @@ test.describe('a context menu on an iPhone', () => {
 
   test('context-menu-iphone/a-finger-never-rests-completely', async ({ page }) => {
     const { down, move, up } = finger(await visit(page, { iphone: true }));
+    const link = page.getByRole('link', { name: 'Open the order' });
+    for (const [part, name] of [[area(page, 'Order context'), 'Order'], [link, 'Outer']] as const) {
+      await part.evaluate((node) => node.scrollIntoView({ block: 'center' }));
+      const at = await pointIn(part), last = { x: at.x - 6, y: at.y - 5 };
+      const opened = menu(page, `${name} context`);
+      await down(at);
+      // A mouse beside the finger changes nothing.
+      await page.mouse.move(at.x + 3, at.y + 40);
+      await move({ x: at.x + 5, y: at.y + 5 });
+      await move(last);
+      // Safari sends the release to what holds the finger, also when the menu has opened under it.
+      expect(await holds(part)).toBe(false);
+      await expect(opened).toHaveCSS('left', `${last.x - 12}px`);
+      await expect(opened).toHaveCSS('top', `${last.y - 12}px`);
+      await up();
+      expect(await isOpen(opened)).toBe(true);
+      expect(await heard(page)).toEqual(['contextmenu']);
+      await page.keyboard.press('Escape');
+      await expect(opened).toBeHidden();
+    }
+  });
+
+  test('context-menu-iphone/a-field-and-a-slider-keep-the-finger', async ({ page }) => {
+    const { down, move, up } = finger(await visit(page, { iphone: true }));
     const region = area(page, 'Order context'), order = menu(page, 'Order context');
-    const at = await pointIn(region, 60, 40), last = { x: at.x - 6, y: at.y - 5 };
-    await down(at);
-    await move({ x: at.x + 5, y: at.y + 5 });
-    await move(last);
-    // Safari sends the release to what holds the finger, also when the menu has opened under it.
-    expect(await holds(region)).toBe(false);
-    await expect(order).toHaveCSS('left', `${last.x - 12}px`);
-    await expect(order).toHaveCSS('top', `${last.y - 12}px`);
-    await up();
-    expect(await isOpen(order)).toBe(true);
-    expect(await heard(page)).toEqual(['contextmenu']);
+    await region.evaluate((node) => {
+      node.insertAdjacentHTML(
+        'beforeend',
+        `<input aria-label="Note" value="Leave it"><textarea aria-label="Text"></textarea>
+        <p contenteditable aria-label="Editor">Some <b>words</b></p>
+        <div aria-label="Handle" style="touch-action: none; padding: 20px"><span aria-label="Grip">Drag</span></div>`,
+      );
+      node.querySelector('[aria-label=Handle]')!
+        .addEventListener('pointermove', (event) => event.stopPropagation());
+    });
+    for (const name of ['Note', 'Text', 'Editor', 'Handle', 'Grip']) {
+      const part = region.getByLabel(name, { exact: true }),
+        at = await pointIn(part, 6, 6);
+      await down(at);
+      // The hidden inner part of a field has the finger.
+      if (name === 'Handle' || name === 'Grip') expect(await holds(part), name).toBe(true);
+      await page.waitForTimeout(600);
+      expect(await heard(page), name).toEqual([]);
+      await move({ x: at.x + 40, y: at.y + 40 });
+      await up();
+      await expect(order).toBeHidden();
+    }
   });
 
   test('context-menu-iphone/a-part-that-takes-the-finger-keeps-it', async ({ page }) => {
     const { down, move, up } = finger(await visit(page, { iphone: true }));
     const link = page.getByRole('link', { name: 'Open the order' }), at = await pointIn(link);
-    // A slider takes the pointer when it goes down.
+    // A row that a finger can push aside takes the pointer when it goes down, and tells nobody.
     await link.evaluate((node) => {
-      node.style.touchAction = 'none';
+      node.style.touchAction = 'pan-y';
       node.addEventListener('pointerdown', ({ pointerId }) => node.setPointerCapture(pointerId));
+      node.addEventListener('pointermove', (event) => event.stopPropagation());
     });
     await down(at);
-    await move({ x: at.x, y: at.y + 60 });
+    await move({ x: at.x + 60, y: at.y });
     expect(await holds(link)).toBe(true);
     await page.waitForTimeout(600);
     expect(await heard(page)).toEqual([]);
@@ -198,6 +275,10 @@ test.describe('a context menu on an iPhone', () => {
     await link.tap();
     await expect(page).toHaveURL(/#order$/);
     expect(await heard(page)).toEqual(['click']);
+    await page.getByRole('button', { name: 'Pay' }).tap();
+    await expect(page.getByLabel('Area calls')).toHaveText(
+      'asked, outer opens, outer closes, paid',
+    );
   });
 
   test('context-menu-iphone/one-press-opens-one-menu', async ({ page }) => {
@@ -236,11 +317,13 @@ test.describe('a context menu on an iPhone', () => {
     await page.waitForTimeout(50);
     expect(await heard(page)).toEqual(['contextmenu']);
     await expect(page.getByLabel('Area calls')).toHaveText('');
-    // Nothing answers in an area without a menu, so the press ends as a tap.
-    await down(await pointIn(area(page, 'Disabled context')));
+    // An area without a menu leaves the finger alone.
+    const disabled = area(page, 'Disabled context');
+    await down(await pointIn(disabled));
+    expect(await holds(disabled)).toBe(true);
     await page.waitForTimeout(600);
     await up();
-    await expect.poll(() => heard(page)).toEqual(['contextmenu', 'click']);
+    await expect.poll(() => heard(page)).toEqual(['click']);
     await expect(menu(page, 'Disabled context')).toBeHidden();
   });
 
@@ -277,4 +360,22 @@ test('context-menu-iphone/a-mouse-opens-with-its-right-button', async ({ page })
   await page.mouse.click(x, y, { button: 'right' });
   await expect(menu(page, 'Order context')).toHaveCSS('left', `${x}px`);
   await expect(menu(page, 'Order context')).toHaveCSS('top', `${y}px`);
+});
+
+test('context-menu-iphone/a-pencil-is-a-finger', async ({ page }) => {
+  const session = await visit(page, { iphone: true });
+  const { x, y } = await pointIn(area(page, 'Order context'), 60, 40);
+  const pencil = (type: 'mousePressed' | 'mouseReleased') =>
+    session.send('Input.dispatchMouseEvent', {
+      type,
+      x,
+      y,
+      button: 'left',
+      clickCount: 1,
+      pointerType: 'pen',
+    });
+  await pencil('mousePressed');
+  await expect(menu(page, 'Order context')).toHaveCSS('left', `${x - 12}px`);
+  await pencil('mouseReleased');
+  expect(await isOpen(menu(page, 'Order context'))).toBe(true);
 });
