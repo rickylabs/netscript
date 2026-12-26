@@ -40,6 +40,10 @@ const isOpen = (menu: Locator) =>
 const holds = (menu: Locator) =>
   menu.evaluate((node) => node.hasPointerCapture(Number(document.documentElement.dataset.pointer)));
 
+/** The place belongs to the menu, also at its round corner. */
+const isUnder = (menu: Locator, { x, y }: Point) =>
+  menu.evaluate((node, [x, y]) => node.contains(document.elementFromPoint(x, y)), [x, y]);
+
 async function pointIn(part: Locator, left = 20, top = 10): Promise<Point> {
   await part.scrollIntoViewIfNeeded();
   const { x, y } = (await part.boundingBox())!;
@@ -74,9 +78,13 @@ test.describe('a context menu on an iPhone', () => {
       const at = await pointIn(region, left, top);
       await down(at);
       await expect(first).toBeFocused();
-      await expect(order).toHaveCSS('left', `${at.x}px`);
-      await expect(order).toHaveCSS('top', `${at.y}px`);
+      // Safari gives the release to what is under the finger, so that is the menu.
+      await expect(order).toHaveCSS('left', `${at.x - 12}px`);
+      await expect(order).toHaveCSS('top', `${at.y - 12}px`);
+      expect(await isUnder(order, at)).toBe(true);
       expect(await holds(order)).toBe(true);
+      // Safari would mark the first word of the menu.
+      await expect(order).toHaveCSS('user-select', 'none');
       await up();
       expect(await isOpen(order)).toBe(true);
       expect(await heard(page)).toEqual(['contextmenu']);
@@ -192,15 +200,26 @@ test.describe('a context menu on an iPhone', () => {
 
   test('context-menu-iphone/other-browsers-send-the-event-themselves', async ({ page }) => {
     const { down, up } = finger(await visit(page, { iphone: false }));
-    await down(await pointIn(area(page, 'Order context'), 60, 40));
+    const region = area(page, 'Order context'), order = menu(page, 'Order context');
+    const at = await pointIn(region, 60, 40);
+    await down(at);
     await page.waitForTimeout(700);
     await up();
     expect(await heard(page)).not.toContain('contextmenu');
-    await expect(menu(page, 'Order context')).toBeHidden();
+    await expect(order).toBeHidden();
+    // Android gives the release to the menu that holds the finger, so its corner is at the finger.
+    await region.evaluate((node, { x: clientX, y: clientY }) => {
+      const pointerType = 'touch', bubbles = true, cancelable = true;
+      node.dispatchEvent(
+        new PointerEvent('contextmenu', { bubbles, cancelable, clientX, clientY, pointerType }),
+      );
+    }, at);
+    await expect(order).toHaveCSS('left', `${at.x}px`);
+    await expect(order).toHaveCSS('top', `${at.y}px`);
   });
 });
 
-test('context-menu-iphone/a-mouse-that-rests-opens-nothing', async ({ page }) => {
+test('context-menu-iphone/a-mouse-opens-with-its-right-button', async ({ page }) => {
   await visit(page, { iphone: true });
   const { x, y } = await pointIn(area(page, 'Order context'), 60, 40);
   await page.mouse.move(x, y);
@@ -208,4 +227,8 @@ test('context-menu-iphone/a-mouse-that-rests-opens-nothing', async ({ page }) =>
   await page.waitForTimeout(700);
   await page.mouse.up();
   expect(await heard(page)).not.toContain('contextmenu');
+  // The right button opens the menu with its corner at the pointer, as on every computer.
+  await page.mouse.click(x, y, { button: 'right' });
+  await expect(menu(page, 'Order context')).toHaveCSS('left', `${x}px`);
+  await expect(menu(page, 'Order context')).toHaveCSS('top', `${y}px`);
 });

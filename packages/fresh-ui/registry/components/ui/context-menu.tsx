@@ -129,7 +129,11 @@ export function ContextMenu(
         if (event instanceof PointerEvent && !(event.pointerType === 'mouse' && drags)) {
           pressed.current = event.pointerId;
         }
-        invoke(event.clientX, event.clientY);
+        // Safari gives the release of a finger that has not moved to what is under it, not to the menu
+        // that holds it. So the menu opens around the finger, also with a round corner.
+        const around = event instanceof PointerEvent && event.pointerType !== 'mouse' &&
+          hasCallout();
+        invoke(event.clientX - (around ? 12 : 0), event.clientY - (around ? 12 : 0));
       }}
       onFocusOut={(event) => {
         props.onFocusOut?.(event);

@@ -8,9 +8,10 @@
   font-size: var(--ns-text-small);
   cursor: context-menu;
 }
-/* A long press marks no text, and Safari opens no preview of a link. */
+/* A long press marks no text, also in the menu that opens under the finger, and Safari shows no
+   preview of a link. */
 @media (pointer: coarse) {
-  .ns-context-menu__trigger {
+  .ns-context-menu {
     -webkit-user-select: none;
     user-select: none;
     -webkit-touch-callout: none;
