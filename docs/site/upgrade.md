@@ -232,19 +232,26 @@ No export of [`@netscript/ai/a2ui`](/ai/a2ui/) is removed or renamed. The compil
 checks change, so review code that reads them:
 
 - **Compiled Express:** components now use the keys of A2UI v1.0. Read `component["@checks"]` and
-  `component["@accessibility"]` where you read `checks` and `accessibility`. A component runs a
-  function through `{ functionCall: { "@call": "openUrl", args } }`.
+  `component["@accessibility"]` where you read `checks` and `accessibility`. The builders in
+  `basicComponents` write `@checks` too. A function call in an action, such as the one of a
+  `Button`, is now `{ functionCall: { "@call": "openUrl", args } }`. A call that computes a value
+  keeps its form.
 - **Catalogs:** `BASIC_CATALOG_COMPONENTS` lists no `checks` property. Read `checkable`, and send
   rules as `@checks`. Direct JSON now rejects a property or an argument that the catalog does not
-  declare, so declare it there.
+  declare, and Express does the same for `weight`. Declare them in your catalog.
 - **Format names:** `A2uiInferenceFormatName` accepts every string. Add a default branch to a
-  `switch` or a `Record` over the names.
-- **Limits and IDs:** a block has at most 262,144 characters, which `maxBlockLength` changes. The data
-  of a surface nests at most 100 levels. A prototype key such as `constructor` is no valid ID, and
-  neither is a credential as the ID of a surface or a call.
-- **Decompiler:** `decompileToExpress` writes several surfaces, updates and renderer calls. If your
-  code relied on the error `A2UI_EXPRESS_DECOMPILE_UNREPRESENTABLE` for them, check the messages
-  before the call.
+  `switch`, and a fallback where you look up a name in a `Record`.
+- **Stream errors:** `openA2uiStream` reports an ID collision as `ExpressIdCollisionError` and a
+  forbidden binding as `ExpressForbiddenDatabindingError`. Neither is an `ExpressValidationError`,
+  so test `error.category === "validation"` or `error.code` instead of the class.
+- **Limits and IDs:** a stream rejects a block over 262,144 characters. Set `maxBlockLength` on
+  `openA2uiStream` to change that limit. The data of a surface nests at most 100 levels.
+  `__proto__`, `constructor` and `prototype` are not valid IDs, and a credential is not a valid ID
+  of a surface or a call.
+- **Decompiler:** `decompileToExpress` now writes several surfaces, updates of `root` and repeated
+  updates in one block, where it threw `A2UI_EXPRESS_DECOMPILE_UNREPRESENTABLE`. It now throws that
+  error for a renderer call that names a surface and for an `agentFunctionResponse`. Before, it left
+  out the surface and the response without an error. Send such messages as JSON.
 
 Compile one of your saved blocks and compare the messages with the ones you stored. The
 [design document](https://github.com/rickylabs/netscript/blob/next/rfcs/0029-a2ui-inference-formats.md#breaking-changes-and-migration)
