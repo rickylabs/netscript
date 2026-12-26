@@ -109,8 +109,10 @@ export function Overlays() {
       <ContextMenu label='Disabled context' disabled items={[{ id: 'none', label: 'Never opens' }]}>
         Disabled context area
       </ContextMenu>
+      <ContextMenu label='Empty context' items={[]}>Empty context area</ContextMenu>
       <output aria-label='Context action'>{menuAction}</output>
       <LateContext />
+      <AreaInArea />
     </section>
   );
 }
@@ -148,6 +150,37 @@ function LateContext() {
       <button type='button' id='late-open' onClick={() => setOpen(true)}>Open</button>
       <button type='button' id='late-prompt' onClick={() => setPrompt(!prompt)}>At once</button>
       <output aria-label='Late calls'>{calls.join(' ')}</output>
+    </>
+  );
+}
+
+/** One area with a link and with another area inside. Both can leave the page during a press. */
+function AreaInArea() {
+  const [here, setHere] = useState(true), [calls, setCalls] = useState<string[]>([]);
+  const note = (name: string) => (open: boolean) =>
+    setCalls((calls) => [...calls, `${name} ${open ? 'opens' : 'closes'}`]);
+  return (
+    <>
+      {here && (
+        <ContextMenu
+          label='Outer context'
+          onOpenChange={note('outer')}
+          onContextMenu={() => setCalls((calls) => [...calls, 'asked'])}
+          items={[{ id: 'outer', label: 'Outer row' }]}
+        >
+          <a href='#order'>Open the order</a>
+          <button type='button' onClick={() => setCalls((calls) => [...calls, 'paid'])}>Pay</button>
+          <ContextMenu
+            label='Inner context'
+            onOpenChange={note('inner')}
+            items={[{ id: 'inner', label: 'Inner row' }]}
+          >
+            Inner area
+          </ContextMenu>
+        </ContextMenu>
+      )}
+      <button type='button' id='area-leaves' onClick={() => setHere(false)}>Remove</button>
+      <output aria-label='Area calls'>{calls.join(', ')}</output>
     </>
   );
 }

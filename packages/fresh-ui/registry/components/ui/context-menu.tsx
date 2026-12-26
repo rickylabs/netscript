@@ -5,7 +5,7 @@
  * @description Menu at the pointer after a right click, also opened by keyboard.
  */
 import type { ComponentChildren, HTMLAttributes, VNode } from 'preact';
-import { useId, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { ActionMenu } from '@netscript/fresh-ui/interactive';
 import { cn } from '../../lib/cn.ts';
 import { type MenuEntry, MenuItems } from './menu-items.tsx';
@@ -20,6 +20,15 @@ export interface ContextMenuProps extends Omit<HTMLAttributes<HTMLDivElement>, '
   disabled?: boolean;
   class?: string;
 }
+
+/** Safari on iOS answers a long press with a callout of its own, and sends no `contextmenu` event. */
+const hasCallout = () => CSS.supports('-webkit-touch-callout', 'none');
+/** A field has a long press of its own, to paste for example, and a slider or a handle keeps the
+ * finger. Such a part switches off the gestures of the browser. */
+const keepsFinger = (part: Element | null, area: Element | null): boolean =>
+  part !== null && part !== area &&
+  (part.matches('input, textarea') || (part as HTMLElement).isContentEditable ||
+    getComputedStyle(part).touchAction === 'none' || keepsFinger(part.parentElement, area));
 
 /** Shift+F10/ContextMenu are native invocation keys; ordinary editing keys keep their behavior. */
 export function ContextMenu(
@@ -42,6 +51,15 @@ export function ContextMenu(
   const pressed = useRef(-1);
   /** How often an open menu has started again. */
   const rounds = useRef(0), round = rounds.current;
+  /** The finger that waits for the menu on iOS: where it went down, where it is, and whether its
+   * press has opened one. */
+  const finger = useRef({ id: -1, x: 0, y: 0, at: { clientX: 0, clientY: 0 }, done: false });
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const letGo = () => clearTimeout(timer.current);
+  const lift = ({ pointerId }: PointerEvent) => {
+    if (pointerId === finger.current.id) letGo();
+  };
+  useEffect(() => letGo, []);
   const unavailable = disabled || items.length === 0, isOpen = !unavailable && (open ?? local);
   const change = (next: boolean) => {
     if (next === isOpen) return;
@@ -54,8 +72,8 @@ export function ContextMenu(
     change(false);
     focusArea();
   };
-  const menu = () =>
-    root.current?.querySelector<HTMLElement>('[data-scope="context-menu"][data-part="content"]');
+  // By its id, because an area inside this one has a menu too.
+  const menu = () => root.current?.querySelector<HTMLElement>(`#${CSS.escape(id)}`);
   const invoke = (x: number, y: number) => {
     if (unavailable) return;
     setPoint({ x, y });
@@ -106,6 +124,8 @@ export function ContextMenu(
       data-part='root'
       data-open={String(isOpen)}
       onContextMenu={(event) => {
+        // One press asks once, also where one area is inside another.
+        letGo();
         props.onContextMenu?.(event);
         if (
           event.defaultPrevented || !(event.target instanceof Node) ||
@@ -119,7 +139,11 @@ export function ContextMenu(
         if (event instanceof PointerEvent && !(event.pointerType === 'mouse' && drags)) {
           pressed.current = event.pointerId;
         }
-        invoke(event.clientX, event.clientY);
+        // Safari sends the release of a finger that rests to what is under it, not to the menu that
+        // holds it. So the menu opens around the finger, also with a round corner.
+        const around = event instanceof PointerEvent && event.pointerType !== 'mouse' &&
+          hasCallout();
+        invoke(event.clientX - (around ? 12 : 0), event.clientY - (around ? 12 : 0));
       }}
       onFocusOut={(event) => {
         props.onFocusOut?.(event);
@@ -141,6 +165,46 @@ export function ContextMenu(
         tabIndex={unavailable ? -1 : 0}
         data-scope='context-menu'
         data-part='trigger'
+        onPointerDownCapture={(
+          { target, isPrimary, pointerId, pointerType, clientX, clientY },
+        ) => {
+          letGo();
+          if (pointerType === 'mouse' || !isPrimary) return;
+          const x = clientX, y = clientY, part = target as Element;
+          finger.current = { id: pointerId, x, y, at: { clientX, clientY }, done: false };
+          if (unavailable || !hasCallout() || keepsFinger(part, trigger.current)) return;
+          // A finger belongs to what it touched first, until something takes it over. Safari would
+          // still send its release here, and close the menu that has opened under it.
+          if (part.hasPointerCapture(pointerId)) part.releasePointerCapture(pointerId);
+          timer.current = setTimeout(() => {
+            // The same event as in every other browser, so the app hears it and can refuse it.
+            finger.current.done = !part.dispatchEvent(
+              new PointerEvent('contextmenu', {
+                ...finger.current.at,
+                bubbles: true,
+                cancelable: true,
+                composed: true,
+                pointerId,
+                pointerType,
+              }),
+            );
+          }, 500);
+        }}
+        onPointerMoveCapture={({ pointerId, clientX, clientY }) => {
+          const { id, x, y } = finger.current;
+          if (pointerId !== id) return;
+          if (Math.hypot(clientX - x, clientY - y) > 10) letGo();
+          else finger.current.at = { clientX, clientY };
+        }}
+        onPointerLeave={lift}
+        onPointerUpCapture={lift}
+        onPointerCancelCapture={lift}
+        onTouchEndCapture={(event) => {
+          if (!finger.current.done) return;
+          // The press has done its work, so no click follows it.
+          event.preventDefault();
+          finger.current.done = event.touches.length > 0;
+        }}
         onKeyDown={(event) => {
           if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
             if (unavailable) return;
