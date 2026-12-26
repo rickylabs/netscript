@@ -74,13 +74,37 @@ export async function createTestDatabase(
     try {
       const client = await adminPool.acquire();
       try {
-        await client.query(
-          `SELECT pg_catalog.pg_terminate_backend(pid)
-             FROM pg_catalog.pg_stat_activity
-            WHERE datname = $1 AND pid <> pg_catalog.pg_backend_pid()`,
-          [databaseName],
-        );
-        await client.query(`DROP DATABASE IF EXISTS ${dbIdent}`);
+        let lastError: unknown;
+        for (let attempt = 0; attempt < 10; attempt++) {
+          await client.query(
+            `SELECT pg_catalog.pg_terminate_backend(pid)
+               FROM (
+                 SELECT pid FROM pg_catalog.pg_stat_activity
+                  WHERE datname = $1 AND pid <> pg_catalog.pg_backend_pid()
+                 UNION
+                 SELECT active_pid AS pid FROM pg_catalog.pg_replication_slots
+                  WHERE database = $1 AND active_pid IS NOT NULL AND active_pid <> pg_catalog.pg_backend_pid()
+               ) AS targets`,
+            [databaseName],
+          );
+          await client.query(
+            `SELECT pg_catalog.pg_drop_replication_slot(slot_name)
+               FROM pg_catalog.pg_replication_slots
+              WHERE database = $1 AND NOT active`,
+            [databaseName],
+          ).catch(() => {});
+          try {
+            await client.query(`DROP DATABASE IF EXISTS ${dbIdent} WITH (FORCE)`);
+            lastError = undefined;
+            break;
+          } catch (error) {
+            lastError = error;
+            if (attempt < 9) {
+              await new Promise((resolve) => setTimeout(resolve, 150));
+            }
+          }
+        }
+        if (lastError !== undefined) throw lastError;
       } finally {
         adminPool.release(client);
       }
