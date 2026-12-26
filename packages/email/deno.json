@@ -1,6 +1,6 @@
 {
   "name": "@netscript/email",
-  "version": "0.0.12",
+  "version": "0.1.0-beta.1",
   "description": "Standalone provider-neutral email transport for NetScript: pure-Deno TLS SMTP, Resend, Bird, webhooks, recovery planning, and conformance testing.",
   "license": "Apache-2.0",
   "exports": {

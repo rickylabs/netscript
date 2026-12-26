@@ -1,6 +1,6 @@
 {
   "name": "@netscript/database-drizzle-turso",
-  "version": "0.0.12",
+  "version": "0.1.0-beta.1",
   "description": "Turso Drizzle adapter for Local, Sync and zero-FFI External modes with space prefixing, migrations and test kit.",
   "license": "Apache-2.0",
   "exports": {
@@ -9,8 +9,8 @@
     "./testing": "./src/testing/mod.ts"
   },
   "imports": {
-    "@netscript/database": "jsr:@netscript/database@0.0.12",
-    "@netscript/database-drizzle": "jsr:@netscript/database-drizzle@0.0.12",
+    "@netscript/database": "jsr:@netscript/database@0.1.0-beta.1",
+    "@netscript/database-drizzle": "jsr:@netscript/database-drizzle@0.1.0-beta.1",
     "@tursodatabase/database": "catalog:",
     "@tursodatabase/serverless": "catalog:",
     "@tursodatabase/sync": "catalog:",

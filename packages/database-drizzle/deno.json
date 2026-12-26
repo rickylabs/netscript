@@ -1,6 +1,6 @@
 {
   "name": "@netscript/database-drizzle",
-  "version": "0.0.12",
+  "version": "0.1.0-beta.1",
   "description": "Compose Drizzle database spaces, typed views and extensions, validated DTOs, query telemetry and reviewed migrations for NetScript.",
   "license": "Apache-2.0",
   "exclude": [
@@ -15,8 +15,8 @@
     "./control-plane": "./src/control-plane/mod.ts"
   },
   "imports": {
-    "@netscript/database": "jsr:@netscript/database@0.0.12",
-    "@netscript/telemetry": "jsr:@netscript/telemetry@0.0.12",
+    "@netscript/database": "jsr:@netscript/database@0.1.0-beta.1",
+    "@netscript/telemetry": "jsr:@netscript/telemetry@0.1.0-beta.1",
     "@babel/parser": "catalog:",
     "@opentelemetry/api": "catalog:",
     "drizzle-kit": "catalog:",
