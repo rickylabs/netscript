@@ -57,6 +57,11 @@ the former `Chart`, `ChartBlock` and `Donut` nodes with nodes from that catalog.
 - The menus of `Menubar` open under their button and submenus open beside their row. The row of an
   open submenu stays highlighted, and an arrow key pressed right after the opening keeps its row. A
   long menu scrolls inside the page.
+- A submenu opens below its row when the window has no room beside the menu, as on a phone. The rest
+  of the menu goes darker, and a second tap on the row closes the submenu. With room beside the menu
+  it opens there, level with its row, and a mouse opens it by resting on the row.
+- `ActionMenu.Content` takes `inFlow`, which opens the menu at its place in the page, and
+  `initialFocus='none'`, which leaves the focus where it is.
 
 - Tactile now has raised buttons and recessed fields. A blue light marks the selected row.
   In Orders, a ring shows the refund rate against the shop’s limit.

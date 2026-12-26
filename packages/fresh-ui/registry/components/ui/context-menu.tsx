@@ -53,18 +53,30 @@ export function ContextMenu(
     setPoint({ x, y });
     change(true);
   };
+  // The menu stays at the pointer and in the window, also while a submenu grows in it.
   useLayoutEffect(() => {
-    if (!isOpen) return;
     const content = root.current?.querySelector<HTMLElement>(
       '[data-scope="context-menu"][data-part="content"]',
     );
-    const bounds = content?.getBoundingClientRect(),
-      area = trigger.current?.getBoundingClientRect();
-    if (!bounds || !area) return;
-    const x = Math.max(0, Math.min(point?.x ?? area.left, innerWidth - bounds.width));
-    const y = Math.max(0, Math.min(point?.y ?? area.bottom, innerHeight - bounds.height));
-    if (x !== point?.x || y !== point?.y) setPoint({ x, y });
-  }, [isOpen, point?.x, point?.y]);
+    if (!isOpen || !content) return;
+    const stay = () => {
+      const area = trigger.current?.getBoundingClientRect();
+      const x = Math.min(point?.x ?? area?.left ?? 0, innerWidth - content.offsetWidth);
+      const y = Math.min(point?.y ?? area?.bottom ?? 0, innerHeight - content.offsetHeight);
+      content.style.setProperty(
+        '--ns-floating-fallback-inset',
+        `${Math.max(0, y)}px auto auto ${Math.max(0, x)}px`,
+      );
+    };
+    stay();
+    const sizes = new ResizeObserver(stay);
+    sizes.observe(content, { box: 'border-box' });
+    addEventListener('resize', stay);
+    return () => {
+      sizes.disconnect();
+      removeEventListener('resize', stay);
+    };
+  }, [isOpen, point]);
   return (
     <div
       {...props}
@@ -132,9 +144,6 @@ export function ContextMenu(
           aria-label={label}
           aria-labelledby=''
           aria-describedby=''
-          style={{
-            '--ns-floating-fallback-inset': `${point?.y ?? 0}px auto auto ${point?.x ?? 0}px`,
-          }}
           onKeyDown={(event) => {
             if (
               !(event.target instanceof Element) ||

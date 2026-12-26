@@ -111,18 +111,19 @@ export function activateActionMenuItem(
 
 /** Renders the positioned menu surface and owns collection keyboard navigation. */
 export function ActionMenuContent(
-  { children, onKeyDown, initialFocus = 'first', ...props }: ActionMenuContentProps,
+  { children, onKeyDown, initialFocus = 'first', inFlow = false, ...props }: ActionMenuContentProps,
 ): VNode {
   const menu = useActionMenuContext('ActionMenu.Content');
   const contentRef = useRef<HTMLDivElement | null>(null);
   const contentProps = props as HTMLAttributes<HTMLDivElement>;
   useLayoutEffect(() => {
-    if (menu.open && contentRef.current) {
+    if (menu.open && contentRef.current && initialFocus !== 'none') {
       const items = enabledItems(contentRef.current);
       const target = initialFocus === 'last' ? items.at(-1) : items[0];
       // If promotion runs after this child effect, native autofocus enters the same item.
       for (const item of items) item.autofocus = item === target;
-      target?.focus();
+      // A menu in the flow can still be growing. Whoever opens it scrolls to its place.
+      target?.focus({ preventScroll: inFlow });
       return () => {
         for (const item of items) item.autofocus = false;
       };
@@ -135,12 +136,18 @@ export function ActionMenuContent(
         ...contentProps,
         'aria-label': contentProps['aria-label'] ?? 'Actions',
         onClick: composeEventHandlers(props.onClick, (event) => event.stopPropagation()),
-        onKeyDown: composeEventHandlers(onKeyDown, (event) =>
-          navigateActionMenu(event as KeyboardEvent, event.currentTarget as HTMLElement)),
+        onKeyDown: composeEventHandlers(onKeyDown, (event) => {
+          const own = event.currentTarget as HTMLElement;
+          // A key in a menu inside this one belongs to that menu.
+          if (event.target instanceof Element && event.target.closest('[role="menu"]') !== own) {
+            return;
+          }
+          navigateActionMenu(event as KeyboardEvent, own);
+        }),
         onToggle: composeEventHandlers(props.onToggle, (event) => {
           // The event comes late. Someone who already moved to another row stays there.
           if (
-            event.currentTarget instanceof HTMLElement &&
+            initialFocus !== 'none' && event.currentTarget instanceof HTMLElement &&
             event.currentTarget.matches(':popover-open') &&
             !event.currentTarget.contains(document.activeElement)
           ) {
@@ -151,6 +158,7 @@ export function ActionMenuContent(
         ref: composeRefs(contentRef),
         role: 'menu',
       })}
+      {...(inFlow && { popover: undefined, onToggle: undefined })}
     >
       {children as ComponentChildren}
     </div>

@@ -6,20 +6,22 @@
   --ns-menu-text: 14px;
   --ns-menu-lit: var(--ns-primary-container);
   --ns-menu-lit-fg: var(--ns-primary-on-container);
+  --ns-menu-lit-radius: min(22px, var(--ns-radius-control));
+  --ns-menu-shade: var(--ns-container-high);
   border-radius: min(20px, var(--ns-radius-card));
   background: var(--ns-bg);
 
   /* A group is round where it starts and where it ends. A submenu hands this on to its row. */
   & > * {
     --ns-menu-top: min(6px, var(--ns-radius-control));
-    --ns-menu-end: min(6px, var(--ns-radius-control));
+    --ns-menu-low: min(6px, var(--ns-radius-control));
     --ns-menu-gap: 2px;
   }
-  & > :is(:first-child, hr + *) {
+  & > :is(:first-child, hr + *, [data-open] + *) {
     --ns-menu-top: min(20px, var(--ns-radius-card));
   }
   & > :is(:last-child, :has(+ hr)) {
-    --ns-menu-end: min(20px, var(--ns-radius-card));
+    --ns-menu-low: min(20px, var(--ns-radius-card));
   }
   & > :last-child {
     --ns-menu-gap: 0;
@@ -31,24 +33,26 @@
   }
 }
 
-.ns-menu-items__content :is(.ns-menu-items__label, .ns-menu-items__item) {
+:where(.ns-menu-items__content) :is(.ns-menu-items__label, .ns-menu-items__item) {
   margin-block-end: var(--ns-menu-gap);
-  border-radius: var(--ns-menu-top) var(--ns-menu-top) var(--ns-menu-end) var(--ns-menu-end);
+  border-radius: var(--ns-menu-top) var(--ns-menu-top) var(--ns-menu-low) var(--ns-menu-low);
+  /* The tiles of the first level go darker, and not the ground below them. */
+  background: var(--ns-menu-tile, none), var(--ns-container-high);
+}
+
+.ns-menu-items__part {
+  --ns-menu-cut: min(20px, var(--ns-radius-card));
+  --ns-menu-dim: none;
 }
 
 .ns-menu-items__label {
   padding: 11px 16px 9px;
-  background: var(--ns-container-high);
   font-size: 12px;
 }
 
 .ns-menu-items__item {
-  background: var(--ns-container-high);
   font-weight: 500;
 
-  &:is(:focus-visible, :enabled:hover, [data-state='open']) {
-    border-radius: min(22px, var(--ns-radius-control));
-  }
   /* The tile stays, and its text goes back. */
   &:disabled {
     opacity: 1;

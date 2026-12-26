@@ -7,6 +7,11 @@
   --ns-menu-lit-fg: var(--ns-block-fg);
   --ns-menu-lit-key: currentColor;
   --ns-menu-lit-danger: var(--ns-block-pink);
+  --ns-menu-lit-line: var(--ns-ink);
+  --ns-menu-beside: 11px;
+  --ns-menu-split: 10px;
+  --ns-menu-shade: #fffefa;
+  --ns-menu-lift: 0.055;
 
   & > hr {
     margin: 6px -6px;
@@ -26,9 +31,5 @@
 }
 
 .ns-menu-items__item {
-  border: 2px solid transparent;
-
-  &:is(:focus-visible, :enabled:hover, [data-state='open']) {
-    border-color: var(--ns-ink);
-  }
+  border-width: 2px;
 }

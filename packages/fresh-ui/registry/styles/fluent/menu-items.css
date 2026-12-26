@@ -7,6 +7,8 @@
   --ns-menu-lit: var(--ns-fluent-subtle-secondary, var(--ns-hover));
   --ns-menu-key: var(--ns-fluent-text-secondary, var(--ns-muted-fg));
   --ns-menu-lit-key: var(--ns-menu-key);
+  --ns-menu-chosen: var(--ns-menu-near);
+  --ns-menu-thin: 22%;
 
   & > hr {
     margin: 4px -4px;

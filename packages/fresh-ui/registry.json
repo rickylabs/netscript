@@ -6190,6 +6190,11 @@
           "path": "packages/fresh-ui/registry/components/ui/menu-items.css",
           "type": "registry:file",
           "target": "@assets/ui/menu-items.css"
+        },
+        {
+          "path": "packages/fresh-ui/registry/lib/nested-menu.ts",
+          "type": "registry:lib",
+          "target": "@lib/nested-menu.ts"
         }
       ],
       "registryDependencies": [

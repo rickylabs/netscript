@@ -6,6 +6,8 @@ const STATE: readonly (readonly [used: RegExp, code: string])[] = [
   [/=\{value\b|\bsetValue\(|\{setValue\}/, `const [value, setValue] = useState('standard');`],
   [/=\{open\b|\bsetOpen\(|\{setOpen\}/, 'const [open, setOpen] = useState(false);'],
   [/=\{notice\b|\breport\(/, `const [notice, report] = useState('');`],
+  [/\bsetMine\b/, 'const [mine, setMine] = useState(true);'],
+  [/\bsetStatus\b/, `const [status, setStatus] = useState('Paid');`],
 ];
 
 /** The data of the notification examples. An entry can read the ones before it. */

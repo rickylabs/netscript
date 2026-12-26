@@ -3,11 +3,18 @@
     border: var(--ns-border-width) solid var(--ns-border);
     box-shadow: none;
     margin-block: var(--ns-space-1);
-    background: var(--ns-card);
+    background: var(--ns-menu-tile, none), var(--ns-menu-ground, var(--ns-card));
   }
-  :scope :is(.ns-menu-items__item, [role='option'][data-part='item']):is(:focus-visible, :hover, [aria-selected='true'], [aria-checked='true']):not(:disabled, [aria-disabled='true']) {
+  :scope :is(.ns-menu-items__item, [role='option'][data-part='item']):is(:focus-visible, [data-state='open'], [aria-selected='true'], [aria-checked='true']):not(:disabled, [aria-disabled='true']) {
     border-color: currentColor;
-    background: var(--ns-card);
+    background: var(--ns-menu-tile, none), var(--ns-menu-ground, var(--ns-card));
     color: var(--ns-menu-ink, var(--ns-fg));
+  }
+  @media (hover: hover) {
+    :scope :is(.ns-menu-items__item, [role='option'][data-part='item']):hover:not(:disabled, [aria-disabled='true']) {
+      border-color: currentColor;
+      background: var(--ns-menu-tile, none), var(--ns-menu-ground, var(--ns-card));
+      color: var(--ns-menu-ink, var(--ns-fg));
+    }
   }
 }

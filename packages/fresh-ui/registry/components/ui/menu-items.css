@@ -1,5 +1,6 @@
 /* The rows of a menu. Its ground, line, radius and shadow are in floating.css. */
 .ns-menu-items__content {
+  anchor-scope: --ns-submenu, --ns-menu-rest;
   --ns-menu-pad: var(--ns-space-1);
   --ns-menu-row: var(--ns-control-height-sm);
   --ns-menu-inset: var(--ns-space-2);
@@ -8,12 +9,22 @@
   /* The row under the pointer, with the focus or with its menu open. */
   --ns-menu-lit: color-mix(in oklab, var(--ns-fg) 9%, transparent);
   --ns-menu-lit-danger: var(--ns-menu-lit);
+  --ns-menu-lit-danger-fg: var(--ns-menu-lit-fg);
+  /* The space beside a submenu, the space above and below it, and how it moves. */
+  --ns-menu-beside: 8px;
+  --ns-menu-split: max(4px, var(--ns-floating-ring, 0px) + 1px);
+  --ns-menu-time: 0.26s;
+  --ns-menu-curve: cubic-bezier(0.2, 0.8, 0.2, 1);
+  /* While a submenu is open below its row: the shade over the first level, its text, and the ground of the second level. */
+  --ns-menu-dim: light-dark(color-mix(in srgb, color-mix(in oklab, var(--ns-menu-shade, var(--ns-bg)), var(--ns-fg) 8.5%), transparent var(--ns-menu-thin, 0%)), rgb(0 0 0 / var(--ns-menu-deep, 0.42)));
+  --ns-menu-far: color-mix(in oklab, var(--ns-fg) 80%, var(--ns-surface-raised));
+  --ns-menu-near: linear-gradient(light-dark(transparent, rgb(255 255 255 / var(--ns-menu-lift, 0))) 0 0), linear-gradient(var(--ns-surface-raised) 0 0), var(--ns-bg);
   inline-size: max-content;
   min-inline-size: 13rem;
   max-inline-size: calc(100vw - var(--ns-space-4));
   max-block-size: calc(100dvh - 2 * var(--ns-floating-gap));
   padding: var(--ns-menu-pad);
-  overflow: auto;
+  overflow: hidden auto;
   overscroll-behavior: contain;
   line-height: normal;
 }
@@ -24,7 +35,7 @@
   inline-size: 100%;
   min-block-size: var(--ns-menu-row);
   padding-inline: var(--ns-menu-inset);
-  border: 0;
+  border: 0 solid transparent;
   border-radius: var(--ns-menu-radius);
   background: transparent;
   color: var(--ns-menu-ink, var(--ns-fg));
@@ -32,9 +43,12 @@
   font-size: var(--ns-menu-text);
   text-align: start;
   cursor: pointer;
-}
-.ns-menu-items__item[data-intent='destructive'] {
-  --ns-menu-ink: var(--ns-destructive-text);
+
+  &[data-intent='destructive'] {
+    --ns-menu-ink: var(--ns-destructive-text);
+    --ns-menu-lit: var(--ns-menu-lit-danger);
+    --ns-menu-lit-fg: var(--ns-menu-lit-danger-fg, var(--ns-menu-ink));
+  }
 }
 .ns-menu-items__item kbd {
   margin-inline-start: auto;
@@ -44,14 +58,29 @@
   font-family: var(--ns-font-mono);
   font-size: var(--ns-text-caption);
 }
-.ns-menu-items__item:is(:focus-visible, :enabled:hover, [data-state='open']) {
-  --ns-menu-key: var(--ns-menu-lit-key);
-  background: var(--ns-menu-lit);
-  color: var(--ns-menu-lit-fg, var(--ns-menu-ink, var(--ns-fg)));
-
-  &[data-intent='destructive'] {
-    background: var(--ns-menu-lit-danger);
-    color: var(--ns-menu-lit-danger-fg, var(--ns-menu-lit-fg, var(--ns-menu-ink)));
+/* A finger leaves no row lit behind it, so only a pointer that can hover marks the row below it. */
+.ns-menu-items__item {
+  &:is(:focus-visible, [data-state='open'], [data-shown] > *) {
+    --ns-menu-key: var(--ns-menu-lit-key);
+    --ns-menu-word: var(--ns-menu-lit-word);
+    border-color: var(--ns-menu-lit-line, transparent);
+    border-radius: var(--ns-menu-lit-radius, var(--ns-menu-radius));
+    background: var(--ns-menu-lit);
+    color: var(--ns-menu-lit-fg, var(--ns-menu-ink, var(--ns-fg)));
+    box-shadow: var(--ns-menu-lit-shadow, none);
+    forced-color-adjust: none;
+  }
+  @media (hover: hover) {
+    &:enabled:hover {
+      --ns-menu-key: var(--ns-menu-lit-key);
+      --ns-menu-word: var(--ns-menu-lit-word);
+      border-color: var(--ns-menu-lit-line, transparent);
+      border-radius: var(--ns-menu-lit-radius, var(--ns-menu-radius));
+      background: var(--ns-menu-lit);
+      color: var(--ns-menu-lit-fg, var(--ns-menu-ink, var(--ns-fg)));
+      box-shadow: var(--ns-menu-lit-shadow, none);
+      forced-color-adjust: none;
+    }
   }
 }
 .ns-menu-items__item:focus-visible {
@@ -67,6 +96,10 @@
   place-items: center;
   inline-size: var(--ns-space-4);
   flex: none;
+
+  & + span {
+    text-decoration: var(--ns-menu-word, none);
+  }
 }
 .ns-menu-items__item svg {
   stroke-width: 1.4px;
@@ -101,21 +134,17 @@
   transform: rotate(180deg);
 }
 
-/* High contrast keeps no ground, so the row takes the colors of a selection. */
-@media (forced-colors: active) {
-  :root .ns-menu-items__content .ns-menu-items__item {
-    border-color: Canvas;
-
-    &:is(:focus-visible, :enabled:hover, [data-state='open']) {
-      --ns-menu-key: currentColor;
-      forced-color-adjust: none;
-      background: Highlight;
-      color: HighlightText;
-    }
-  }
+/* What each theme changes inside. */
+/* The mark of these rows is a grey ground or a line. The row of an open submenu wears its ground instead. */
+:root:where([data-theme='ns-one'], [data-theme='ledger'], [data-theme='signal'], [data-theme='glass'], [data-theme='fluent-2-web'], [data-theme='studio'][data-flavor='atelier']) .ns-menu-items__content {
+  --ns-menu-chosen: var(--ns-menu-near);
 }
 
-/* What each theme changes inside. */
+/* Glass gets darker and lets its page through. */
+:root:where([data-theme='glass'], [data-theme='macos-27'], [data-theme='apple-classic']) .ns-menu-items__content {
+  --ns-menu-thin: 22%;
+}
+
 :root:where([data-theme='studio-utility'], [data-theme='studio'][data-flavor='utility'], [data-theme='studio']:not([data-flavor])) {
   & .ns-menu-items__content {
     --ns-menu-pad: var(--ns-space-1) 0;
@@ -124,6 +153,7 @@
     --ns-menu-radius: 0;
     --ns-menu-text: var(--ns-text-body);
     --ns-menu-lit: linear-gradient(var(--ns-studio-signal-marker) 0 0) 0 0 / 2px 100% no-repeat, var(--ns-selected);
+    --ns-menu-chosen: linear-gradient(var(--ns-studio-signal-marker) 0 0) 0 0 / 2px 100% no-repeat, var(--ns-menu-near);
   }
   & .ns-menu-items__label {
     padding-block: 5px 7px;
@@ -147,6 +177,7 @@
     --ns-menu-inset: 10px;
     --ns-menu-lit: var(--ns-selected);
     --ns-menu-lit-fg: color-mix(in oklab, var(--ns-primary-text) 84%, var(--ns-fg));
+    --ns-menu-deep: 0.22;
     border-radius: min(16px, var(--ns-radius-card));
   }
 }
@@ -156,6 +187,8 @@
   & .ns-menu-items__content {
     --ns-menu-pad: 6px;
     --ns-menu-lit: var(--ns-selected);
+    --ns-menu-lit-line: var(--ns-border);
+    --ns-menu-split: 8px;
   }
   & .ns-menu-items__label {
     margin: 0 -6px 6px;
@@ -171,12 +204,8 @@
     }
   }
   & .ns-menu-items__item {
-    border: 1.5px solid transparent;
+    border-width: 1.5px;
     font-weight: 600;
-
-    &:is(:focus-visible, :enabled:hover, [data-state='open']) {
-      border-color: var(--ns-border);
-    }
   }
   & .ns-menu-items__content > hr {
     margin: 6px -6px;
@@ -219,6 +248,7 @@
     --ns-menu-lit-key: currentColor;
     --ns-menu-lit-danger: var(--ns-destructive-subtle);
     --ns-menu-lit-danger-fg: var(--ns-destructive-text);
+    --ns-menu-deep: 0.22;
   }
   & .ns-menu-items__label {
     padding-block: 6px;
@@ -240,6 +270,8 @@
     --ns-menu-inset: 22px;
     --ns-menu-text: 15px;
     --ns-menu-lit: none;
+    --ns-menu-lit-word: underline 1px;
+    --ns-menu-lift: 0.055;
   }
   & .ns-menu-items__label {
     padding-block: 8px;
@@ -247,8 +279,7 @@
   & .ns-menu-items__mark {
     inline-size: 14px;
   }
-  & .ns-menu-items__item:is(:focus-visible, :enabled:hover, [data-state='open']) > .ns-menu-items__mark + span {
-    text-decoration: underline 1px;
+  & .ns-menu-items__item {
     text-underline-offset: 6px;
   }
   & .ns-menu-items__content > hr {
@@ -358,6 +389,9 @@
     --ns-menu-inset: 14px;
     --ns-menu-radius: 0;
     --ns-menu-text: 14px;
+    --ns-menu-lift: 0.1;
+    --ns-menu-split: 6px;
+    --ns-menu-time: 0s;
   }
   & .ns-menu-items__item {
     line-height: 24px;
@@ -381,7 +415,7 @@
   :root:where([data-theme='terminal']) .ns-menu-items__content:has(> .ns-menu-items__label:first-child) {
     --ns-menu-pad: 14px 0 6px;
     anchor-name: --ns-menu;
-    anchor-scope: --ns-menu;
+    anchor-scope: --ns-menu, --ns-submenu, --ns-menu-rest;
 
     & > .ns-menu-items__label:first-child {
       position: fixed;
@@ -403,6 +437,8 @@
     --ns-menu-row: 32px;
     --ns-menu-inset: 10px;
     --ns-menu-text: 14px;
+    --ns-menu-split: 9px;
+    --ns-menu-curve: steps(4);
     /* Five steps of the main color, light to dark, as a stripe. */
     --ns-menu-lit: linear-gradient(color-mix(in oklab, var(--ns-primary) 49%, white) 20%, color-mix(in oklab, var(--ns-primary) 74%, white) 0 40%, color-mix(in oklab, var(--ns-primary) 94%, white) 0 60%, color-mix(in oklab, var(--ns-primary) 95%, black) 0 80%, color-mix(in oklab, var(--ns-primary) 86%, black) 0) 0 0 / 4px 100% no-repeat, var(--ns-selected);
   }
@@ -423,6 +459,8 @@
     --ns-menu-inset: 18px;
     --ns-menu-text: 15px;
     --ns-menu-lit: linear-gradient(var(--ns-fg) 0 0) 0 0 / 3px 100% no-repeat;
+    --ns-menu-chosen: var(--ns-menu-lit), var(--ns-menu-near);
+    --ns-menu-lift: 0.055;
   }
   & .ns-menu-items__label {
     padding-block: 8px;
@@ -433,6 +471,7 @@
   & .ns-menu-items__content {
     --ns-menu-row: 28px;
     --ns-menu-radius: min(4px, var(--ns-radius-control));
+    --ns-menu-lift: 0.045;
   }
   & .ns-menu-items__label {
     padding-block: 6px 4px;
@@ -478,4 +517,271 @@
 /* The line goes from edge to edge. */
 :root:where([data-theme='studio'][data-flavor='signal'], [data-theme='fluent-2-web'], [data-theme='ledger'], [data-theme='signal'], [data-theme='ns-one']) .ns-menu-items__content > hr {
   margin: 4px -4px;
+}
+
+/* Nobody scrolls to a slot. The property turns both spaces into lengths that the script can read. */
+.ns-menu-items__slot {
+  display: contents;
+  scroll-margin: var(--ns-menu-split) var(--ns-menu-beside);
+}
+/* A submenu beside its menu keeps the same distance to its edge, and its first row is level with the row that opens it. */
+.ns-menu-items__submenu > .ns-menu-items__slot > .ns-menu-items__content {
+  --ns-menu-away: calc(var(--ns-menu-beside) + var(--ns-menu-side, 0px));
+  min-inline-size: 11rem;
+  margin: calc(-1 * var(--ns-menu-head, 0px)) 0 0 var(--ns-menu-away);
+  transform-origin: 0 calc(var(--ns-menu-head, 0px) + var(--ns-menu-row) / 2);
+
+  &[data-placement='left-start'] {
+    --ns-menu-way: 8px;
+    margin: calc(-1 * var(--ns-menu-head, 0px)) var(--ns-menu-away) 0 0;
+    transform-origin: 100% calc(var(--ns-menu-head, 0px) + var(--ns-menu-row) / 2);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    animation: ns-menu-grow calc(var(--ns-menu-time) * 0.77) var(--ns-menu-curve);
+  }
+}
+@keyframes ns-menu-grow {
+  from {
+    opacity: 0;
+    transform: translateX(var(--ns-menu-way, -8px)) scale(0.96);
+  }
+}
+
+/*
+ * Without room beside the menu, a submenu opens below its row. The menu is then in three parts with a
+ * gap between them: the rows up to the chosen one, the submenu, and the rest. The first level goes darker.
+ */
+.ns-menu-items__submenu[data-place='below'] > .ns-menu-items__item > .ns-menu-items__next {
+  transform: rotate(90deg);
+}
+.ns-menu-items__submenu[data-place='below'] > [data-state='open'] > .ns-menu-items__next {
+  transform: rotate(-90deg);
+}
+.ns-menu-items__part {
+  display: none;
+}
+.ns-menu-items__submenu[data-shown] {
+  & > .ns-menu-items__item {
+    --ns-menu-ground: var(--ns-menu-near);
+    background: var(--ns-menu-chosen, var(--ns-menu-lit));
+  }
+  & > .ns-menu-items__slot {
+    position: relative;
+    display: grid;
+    /* The browser gives the first row only a part of the height while it grows. The second row takes the rest. */
+    grid-template-rows: 0fr auto;
+    contain: inline-size;
+    margin: calc(-1 * var(--ns-menu-apart)) calc(-1 * var(--ns-menu-side)) calc(-2 *
+      var(--ns-menu-line));
+    anchor-name: --ns-submenu;
+
+    /* The page does not show in the gap. */
+    &::before {
+      content: '';
+      position: absolute;
+      z-index: -2;
+      inset: calc(-1 * (var(--ns-menu-foot) + var(--ns-menu-split))) min(1px, var(--ns-menu-line))
+        calc(-1 * (var(--ns-menu-head) + var(--ns-menu-split)));
+      background: var(--ns-bg);
+    }
+  }
+  & > .ns-menu-items__slot > .ns-menu-items__content {
+    position: relative;
+    grid-row: 1 / -1;
+    inset: auto;
+    isolation: isolate;
+    display: block;
+    inline-size: auto;
+    min-inline-size: 0;
+    max-inline-size: none;
+    min-block-size: 0;
+    max-block-size: none;
+    margin: 0;
+    padding-block: 0;
+    overflow: clip;
+    opacity: 0;
+    animation: none;
+
+    &::before {
+      content: '';
+      position: absolute;
+      z-index: -1;
+      inset: 0;
+      border-radius: inherit;
+      background: light-dark(transparent, rgb(255 255 255 / var(--ns-menu-lift, 0)));
+    }
+  }
+  & > .ns-menu-items__part {
+    position: absolute;
+    z-index: -1;
+    inset: calc(-1 * var(--ns-menu-line));
+    anchor-scope: none;
+    inline-size: auto;
+    min-inline-size: 0;
+    max-inline-size: none;
+    max-block-size: none;
+    margin: 0;
+    padding: 0;
+    animation: none;
+    pointer-events: none;
+
+    &::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      background: var(--ns-menu-dim);
+      opacity: 0;
+    }
+  }
+  & > [data-side='above'] {
+    inset-block-end: anchor(--ns-submenu start);
+    border-end-start-radius: 0;
+    border-end-end-radius: 0;
+  }
+  & > [data-side='below'] {
+    inset-block-start: anchor(--ns-submenu end);
+    border-start-start-radius: 0;
+    border-start-end-radius: 0;
+  }
+  &[data-dark] > .ns-menu-items__part::after {
+    opacity: 1;
+  }
+}
+.ns-menu-items__submenu[data-open] {
+  & > .ns-menu-items__slot {
+    grid-template-rows: 1fr auto;
+    margin-block: calc(var(--ns-menu-foot) + var(--ns-menu-split)) calc(var(--ns-menu-head) +
+      var(--ns-menu-split));
+  }
+  & > .ns-menu-items__slot > .ns-menu-items__content {
+    padding: var(--ns-menu-pad);
+    opacity: 1;
+
+    &:has(> [data-shown]) {
+      overflow: visible;
+    }
+    &:has(> [data-dark])::before {
+      opacity: 0;
+    }
+  }
+  & > [data-side='above'] {
+    margin-block-end: var(--ns-menu-split);
+    border-end-start-radius: var(--ns-menu-cut);
+    border-end-end-radius: var(--ns-menu-cut);
+  }
+  & > [data-side='below'] {
+    margin-block-start: var(--ns-menu-split);
+    border-start-start-radius: var(--ns-menu-cut);
+    border-start-end-radius: var(--ns-menu-cut);
+  }
+  /* A row from edge to edge ends its part. */
+  &[data-flush] > .ns-menu-items__item {
+    border-end-start-radius: calc(var(--ns-menu-cut) - var(--ns-menu-line));
+    border-end-end-radius: calc(var(--ns-menu-cut) - var(--ns-menu-line));
+  }
+  /* The gap takes the place of the line. */
+  & + hr {
+    block-size: 0;
+    margin-block: 0;
+    border-width: 0;
+    opacity: 0;
+  }
+  &:last-child > .ns-menu-items__slot {
+    margin-block-end: calc(-1 * var(--ns-menu-end));
+  }
+}
+.ns-menu-items__submenu:last-child > .ns-menu-items__slot::before {
+  inset-block-end: 50%;
+}
+
+/* The three parts wear the surface of the theme, and the menu behind them does not. */
+@supports (anchor-scope: --ns-menu) {
+  .ns-menu-items__submenu > .ns-menu-items__part {
+    display: block;
+  }
+  .ns-menu-items__submenu:last-child > [data-side='below'] {
+    display: none;
+  }
+  /* A menu that scrolls keeps its frame, and its third part goes on until the last row. */
+  .ns-menu-items__content[data-framed] {
+    &::after {
+      content: '';
+      display: block;
+      anchor-name: --ns-menu-rest;
+    }
+    & > [data-shown] > [data-side='below'] {
+      inset-block-end: calc(anchor(--ns-menu-rest end) - var(--ns-menu-end));
+    }
+  }
+  .ns-menu-items__content:has(> [data-shown]):not([data-framed]) {
+    border-color: transparent;
+    background: none;
+    box-shadow: none;
+    backdrop-filter: none;
+    overflow: visible;
+  }
+}
+
+.ns-menu-items__content:has(> [data-dark]) > :not([data-shown]) {
+  --ns-menu-ink: var(--ns-menu-far);
+  --ns-menu-key: var(--ns-menu-far);
+  --ns-menu-tile: linear-gradient(var(--ns-menu-dim) 0 0);
+  --ns-menu-mark: var(--ns-menu-far);
+
+  &.ns-menu-items__label {
+    color: var(--ns-menu-far);
+  }
+  &[data-intent='destructive'] {
+    --ns-menu-ink: color-mix(in oklab, var(--ns-destructive-text) 88%, var(--ns-fg));
+  }
+  & kbd {
+    background: none;
+    color: var(--ns-menu-key);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ns-menu-items__next {
+    transition: transform calc(var(--ns-menu-time) * 0.85) var(--ns-menu-curve);
+  }
+  .ns-menu-items__submenu[data-shown] {
+    & > :is(.ns-menu-items__slot, .ns-menu-items__part, .ns-menu-items__item),
+    & > .ns-menu-items__slot > .ns-menu-items__content,
+    & > .ns-menu-items__slot > .ns-menu-items__content::before,
+    & > .ns-menu-items__part::after,
+    & + hr {
+      transition: calc(var(--ns-menu-time) * var(--ns-menu-pace, 1)) var(--ns-menu-curve);
+      transition-property: grid-template-rows, margin-block, padding-block, border-width,
+        border-radius, block-size, opacity;
+    }
+    &:not([data-open]),
+    &:not([data-open]) + hr {
+      --ns-menu-pace: 0.7;
+    }
+    &[data-dark]:not([data-open]),
+    &[data-dark]:not([data-open]) + hr {
+      --ns-menu-pace: 0.46;
+    }
+  }
+}
+
+/* High contrast keeps no ground, so the row takes the colors of a selection. */
+@media (forced-colors: active) {
+  :root .ns-menu-items__content {
+    --ns-menu-lit: Highlight;
+    --ns-menu-lit-fg: HighlightText;
+    --ns-menu-lit-danger-fg: HighlightText;
+    --ns-menu-lit-key: currentColor;
+    --ns-menu-lit-line: Highlight;
+    --ns-menu-lit-shadow: none;
+    --ns-menu-chosen: Highlight;
+
+    &:has(> [data-shown]):not([data-framed]) {
+      border-color: Canvas;
+    }
+    & .ns-menu-items__item {
+      border-color: Canvas;
+    }
+  }
 }

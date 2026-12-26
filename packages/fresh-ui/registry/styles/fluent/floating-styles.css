@@ -1,5 +1,5 @@
 /* The surface of everything that floats. */
-:where([data-scope='popover'], [data-scope='menubar'], [data-scope='hover-card'], [data-scope='link-preview'], [data-scope='context-menu']):where([data-part='content']) {
+:where([data-scope='popover'], [data-scope='menubar'], [data-scope='menu-items'], [data-scope='hover-card'], [data-scope='link-preview'], [data-scope='context-menu']):where([data-part='content']) {
   --ns-floating-title: 600 14px / 20px var(--ns-font-sans);
   border: 1px solid var(--ns-fluent-stroke-surface, var(--ns-border));
   background: color-mix(in srgb, var(--ns-surface-raised) 86%, transparent);

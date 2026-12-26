@@ -10,6 +10,7 @@
   --ns-menu-lit-key: currentColor;
   --ns-menu-lit-danger: var(--ns-destructive);
   --ns-menu-lit-danger-fg: var(--ns-destructive-fg);
+  --ns-menu-thin: 22%;
   border-radius: min(16px, var(--ns-liquid-radius-sheet, var(--ns-radius-card)));
 
   & > hr {

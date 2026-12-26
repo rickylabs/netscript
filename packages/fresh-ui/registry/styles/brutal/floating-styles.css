@@ -1,5 +1,5 @@
 /* The surface of everything that floats. */
-:where([data-scope='popover'], [data-scope='menubar'], [data-scope='hover-card'], [data-scope='link-preview'], [data-scope='context-menu']):where([data-part='content']) {
+:where([data-scope='popover'], [data-scope='menubar'], [data-scope='menu-items'], [data-scope='hover-card'], [data-scope='link-preview'], [data-scope='context-menu']):where([data-part='content']) {
   --ns-floating-gap: 11px;
   --ns-floating-title: 400 17px / 24px var(--ns-font-heading);
   border: 2px solid var(--ns-ink);

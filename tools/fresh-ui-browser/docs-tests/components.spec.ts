@@ -853,3 +853,32 @@ test('the page of a link preview opens in the window and not in its frame', asyn
   await expect(page).toHaveURL(/\/web-layer\/route\/$/);
   await expect(page.getByRole('heading', { level: 1 })).toContainText('Routing');
 });
+
+test('a submenu of the examples opens where the page has room for it', async ({ page }, info) => {
+  test.skip(info.project.name !== 'light-1280', 'It shows both widths itself.');
+  for (const [width, isBeside] of [[390, false], [1440, true]] as const) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const component of ['menubar', 'context-menu']) {
+      await page.goto(`design-system/components/${component}/`);
+      const frame = page.frameLocator('iframe.ns-component-preview');
+      await expect(frame.locator('html')).toHaveAttribute('data-preview-ready', component);
+      const row = (name: string) =>
+        frame.getByRole('menuitem', { name, exact: true }).filter({ visible: true });
+      const menu = (name: string) => frame.getByRole('menu', { name, exact: true });
+      if (component === 'menubar') await row('Order 1042').click();
+      else await frame.getByRole('group').click({ button: 'right', position: { x: 8, y: 8 } });
+      await row('Send to').click();
+      const first = await menu('Order 1042').boundingBox();
+      await expect.poll(async () => (await menu('Send to').boundingBox())!.x > first!.x)
+        .toBe(isBeside);
+      // The frame is high enough for both menus.
+      const isInside = await row('Cancel order').evaluate((last) =>
+        last.getBoundingClientRect().bottom <= document.documentElement.clientHeight
+      );
+      expect(isInside, `${component} ${width}`).toBe(true);
+      await row('Accounting').click();
+      await expect(frame.getByRole('status')).toHaveText('Order sent: Accounting');
+      await expect(menu('Order 1042')).toBeHidden();
+    }
+  }
+});
