@@ -111,6 +111,8 @@ export function createA2uiMacroExpander(options: A2uiMacroExpanderOptions): A2ui
   const surfaceStore = createScopedSurfaceStore(options.maxTrackedSurfaces ?? 1024);
 
   return {
+    baseCatalogs,
+
     transformCatalogs(
       inputCatalogs: readonly A2uiCatalogDefinition[] = baseCatalogs,
     ): readonly A2uiCatalogDefinition[] {

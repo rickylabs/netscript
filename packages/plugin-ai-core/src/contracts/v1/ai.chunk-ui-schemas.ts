@@ -68,11 +68,15 @@ export const a2uiMessageChunkZodSchema: z.ZodObject<{
   message: typeof a2uiAgentMessageZodSchema;
   surfaceId: z.ZodOptional<z.ZodString>;
   isFinal: z.ZodBoolean;
+  hostOnlyPaths: z.ZodOptional<z.ZodReadonly<z.ZodArray<z.ZodString>>>;
+  modelVisiblePaths: z.ZodOptional<z.ZodReadonly<z.ZodArray<z.ZodString>>>;
 }> = z.object({
   type: z.literal('a2ui-message'),
   message: a2uiAgentMessageZodSchema,
   surfaceId: z.string().optional(),
   isFinal: z.boolean(),
+  hostOnlyPaths: z.array(z.string()).readonly().optional(),
+  modelVisiblePaths: z.array(z.string()).readonly().optional(),
 });
 
 const a2uiStreamErrorZodSchema: z.ZodObject<{

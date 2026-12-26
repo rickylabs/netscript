@@ -527,6 +527,7 @@ responses, and chat stream proxies.
 | `projectChatSnapshot`            | function | `projectChatSnapshot(messages, options?): { messages, renderParts }`       | Single deterministic projection reducer shared by seed and live paths (text, tool, `a2ui-surface`, `mcp-app`). |
 | `createNetScriptChatStreamProxy` | function | `createNetScriptChatStreamProxy(options): NetScriptChatStreamProxyHandler` | Build a Fresh route handler proxying durable chat streams with optional revocable authorization.               |
 | `createChatA2uiChunk`            | function | `createChatA2uiChunk(payload)`                                             | Encode a canonical `netscript.chat.a2ui` durable stream `CUSTOM` chunk.                                        |
+| `createAgentA2uiEncoder`         | function | `createAgentA2uiEncoder({ messageId }): AgentA2uiEncoder`                  | Turn the A2UI chunks of an agent loop into `netscript.chat.a2ui` chunks for one assistant message.             |
 | `createChatMcpAppChunk`          | function | `createChatMcpAppChunk(payload)`                                           | Encode a canonical `netscript.chat.mcp_app` durable stream `CUSTOM` chunk.                                     |
 | `projectHistoryForModel`         | function | `projectHistoryForModel(messages, options?)`                               | Strip `'host-only'` A2UI `dataModel` values and raw error messages before Turn 2+ LLM history conversion.      |
 | `NETSCRIPT_CHAT_A2UI_CHUNK`      | constant | `'netscript.chat.a2ui'`                                                    | Canonical durable stream `CUSTOM` chunk name for A2UI v1.0 surface events.                                     |
@@ -536,8 +537,9 @@ responses, and chat stream proxies.
 ### Key types
 
 `RenderPart`, `ProjectChatSnapshotOptions`, `TypedResultA2uiProjector`, `ChatA2uiCustomPayload`,
-`ChatA2uiStreamStatus`, `ChatMcpAppCustomPayload`, `DurableA2uiSurfacePart`,
-`DurableA2uiSurfaceState`, `DurableMcpAppPart`, `ProjectHistoryForModelOptions`,
+`ChatA2uiStreamStatus`, `AgentA2uiEncoder`, `AgentA2uiEncoderOptions`, `ChatMcpAppCustomPayload`,
+`DurableA2uiSurfacePart`, `DurableA2uiSurfaceState`, `DurableMcpAppPart`,
+`ProjectHistoryForModelOptions`,
 `NetScriptChatSnapshot`, `NetScriptChatConnection`, `NetScriptChatProducer`.
 
 ## `@netscript/fresh/ai/sandbox`

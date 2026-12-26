@@ -1,0 +1,82 @@
+[
+ {
+  "name": "test_compile_elemental_body_creates_a_surface",
+  "input": "<body id=\"s1\">\n  <ui-card id=\"root\">\n    <ui-text id=\"body\" text=\"Hello\" />\n  </ui-card>\n</body>\n",
+  "expect": [
+   {
+    "version": "1.0",
+    "createSurface": {
+     "surfaceId": "s1",
+     "catalogId": "conformance/simplified",
+     "components": [
+      {
+       "id": "root",
+       "component": "Card",
+       "child": "body"
+      },
+      {
+       "id": "body",
+       "component": "Text",
+       "text": "Hello"
+      }
+     ]
+    }
+   }
+  ],
+  "catalogs": [
+   "simplified"
+  ]
+ },
+ {
+  "name": "test_compile_elemental_update_body_updates_the_data_model",
+  "input": "<body id=\"s1\" update>\n  <script type=\"application/json\" path=\"/title\">\n    \"Hello\"\n  </script>\n</body>\n",
+  "expect": [
+   {
+    "version": "1.0",
+    "updateDataModel": {
+     "surfaceId": "s1",
+     "path": "/title",
+     "value": "Hello"
+    }
+   }
+  ],
+  "catalogs": [
+   "simplified"
+  ]
+ },
+ {
+  "name": "test_compile_elemental_delete_surface_element",
+  "input": "<ui-delete-surface surface-id=\"s1\" />",
+  "expect": [
+   {
+    "version": "1.0",
+    "deleteSurface": {
+     "surfaceId": "s1"
+    }
+   }
+  ],
+  "catalogs": [
+   "simplified"
+  ]
+ },
+ {
+  "name": "test_compile_elemental_unknown_component_is_a_validation_error",
+  "input": "<body id=\"s1\"><ui-mystery id=\"root\" /></body>",
+  "expect_error": {
+   "category": "ValidationError"
+  },
+  "catalogs": [
+   "simplified"
+  ]
+ },
+ {
+  "name": "test_compile_elemental_non_ui_element_is_a_validation_error",
+  "input": "<body id=\"s1\"><div id=\"root\">Hello</div></body>",
+  "expect_error": {
+   "category": "ValidationError"
+  },
+  "catalogs": [
+   "simplified"
+  ]
+ }
+]

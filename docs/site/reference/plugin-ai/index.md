@@ -267,7 +267,7 @@ framework source.
 | `ai/agents/assistant.ts` | `agentResource` | Starter bounded agent loop over `@netscript/ai/agent`. |
 | `ai/routes/chat.tsx` | `chatRouteScaffolder` | Thin Fresh chat page route mounting `ChatIsland`. |
 | `ai/islands/ChatIsland.tsx` | `chatRouteScaffolder` | Hydrated chat island posting `{ message }` to `/api/ai/chat-stream` and rendering streamed SSE chunks (works without `@netscript/plugin-streams`). |
-| `ai/routes/api/ai/chat-stream.ts` | `chatRouteScaffolder` | In-process POST API route: validates `{ message, model? }`, runs the workspace agent loop directly (no HTTP forwarding and no streams service required), streams `AgentChunk` SSE frames. |
+| `ai/routes/api/ai/chat-stream.ts` | `chatRouteScaffolder` | In-process POST API route: validates `{ message, model?, a2ui?, screen? }`, runs the workspace agent loop directly (no HTTP forwarding and no streams service required), streams `AgentChunk` SSE frames. |
 | `ai/components/ui/chat-markdown.tsx` | `chatRouteScaffolder` | Self-contained app-owned Markdown renderer used by `ChatIsland`. |
 
 The opt-in thread store adds one more file:
@@ -342,6 +342,13 @@ keeps no session history. A request over 64 KiB returns HTTP 413 before JSON par
 Choose a `provider:model-id` from `AI_MODELS` in `ai/models.ts`. The starter uses one provider.
 If you omit the model, request an unknown model or choose another provider, it uses
 `DEFAULT_CHAT_MODEL`. Cancelling the response stream stops the agent loop.
+
+The route also accepts `a2ui`, the A2UI capabilities of the client's renderer, and `screen`, a name
+of 1 to 128 characters. Invalid values return HTTP 400. Both fields have an effect only when the
+workspace has an `ai/a2ui.ts` that exports `resolveA2uiOutput({ request, screen })`. The route then
+wraps the agent with `withA2uiOutput` and streams `a2ui-message` and `a2ui-stream-status` frames.
+Without `ai/a2ui.ts` or without `a2ui` in the request, the client gets text.
+[A2UI in the scaffolded chat route](/ai/a2ui/#a2ui-in-the-scaffolded-chat-route) has the file.
 
 ### Protect the chat route
 

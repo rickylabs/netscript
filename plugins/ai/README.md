@@ -38,6 +38,9 @@ dependencies directly, so upgrading the engine never means regenerating your cod
 - **Streaming with cancellation**: cancelling the response stream stops the
   agent loop and the chat connection exposes `stop()`, so clients can cancel a generation
   mid-stream.
+- **A2UI screens on request**: add `ai/a2ui.ts` with an exported `resolveA2uiOutput`, and the chat
+  stream route answers with [A2UI surfaces](https://rickylabs.github.io/netscript/ai/a2ui/) for each
+  client that sends its renderer capabilities. Other clients get text.
 - **Typed model registry**: `ai/models.ts` centralizes provider ids and `provider:model-id` refs;
   change models by editing data, not routes.
 - **MCP client-side, where it belongs**: the scaffolded tool registry (`ai/mcp/registry.ts`)

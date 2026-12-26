@@ -50,6 +50,7 @@
     "@durable-streams/tanstack-ai-transport": "npm:@durable-streams/tanstack-ai-transport@0.0.10",
     "@netscript/ai": "jsr:@netscript/ai@0.0.12",
     "@netscript/ai/a2ui": "jsr:@netscript/ai@0.0.12/a2ui",
+    "@netscript/ai/contracts": "jsr:@netscript/ai@0.0.12/contracts",
     "@netscript/ai/mcp-apps": "jsr:@netscript/ai@0.0.12/mcp-apps",
     "@netscript/telemetry": "jsr:@netscript/telemetry@0.0.12",
     "@netscript/plugin-streams-core": "jsr:@netscript/plugin-streams-core@0.0.12",

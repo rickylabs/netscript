@@ -73,6 +73,12 @@ export const EXPRESS_COMPILE_CASES = read('express-compile.json') as readonly Co
 export const EXPRESS_DECOMPILE_CASES = read('express-decompile.json') as readonly DecompileCase[];
 /** Streaming cases of Express. */
 export const EXPRESS_STREAM_CASES = read('express-stream.json') as readonly StreamCase[];
+/** `compile` cases of Elemental. */
+export const ELEMENTAL_COMPILE_CASES = read('elemental-compile.json') as readonly CompileCase[];
+/** `decompile` cases of Elemental. */
+export const ELEMENTAL_DECOMPILE_CASES = read(
+  'elemental-decompile.json',
+) as readonly DecompileCase[];
 
 const ENVELOPE_KEYS = new Set(['id', 'component', '@catalogId', '@metadata', '@accessibility']);
 const DYNAMIC_TYPES: Readonly<Record<string, string>> = {

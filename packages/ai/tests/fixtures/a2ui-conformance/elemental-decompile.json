@@ -1,0 +1,74 @@
+[
+ {
+  "name": "test_decompile_elemental_surface_round_trips",
+  "messages": [
+   {
+    "version": "1.0",
+    "createSurface": {
+     "surfaceId": "s1",
+     "catalogId": "conformance/simplified",
+     "components": [
+      {
+       "id": "root",
+       "component": "Card",
+       "child": "body"
+      },
+      {
+       "id": "body",
+       "component": "Text",
+       "text": "Hello"
+      }
+     ]
+    }
+   }
+  ],
+  "expect_contains": [
+   "<body id=\"s1\">",
+   "<ui-card id=\"root\">",
+   "<ui-text id=\"body\" text=\"Hello\" />"
+  ],
+  "expect_round_trip": true,
+  "catalogs": [
+   "simplified"
+  ]
+ },
+ {
+  "name": "test_decompile_elemental_data_model_update_round_trips",
+  "messages": [
+   {
+    "version": "1.0",
+    "updateDataModel": {
+     "surfaceId": "s1",
+     "path": "/title",
+     "value": "Hello"
+    }
+   }
+  ],
+  "expect_contains": [
+   "<body id=\"s1\" update>",
+   "path=\"/title\""
+  ],
+  "expect_round_trip": true,
+  "catalogs": [
+   "simplified"
+  ]
+ },
+ {
+  "name": "test_decompile_elemental_delete_surface_round_trips",
+  "messages": [
+   {
+    "version": "1.0",
+    "deleteSurface": {
+     "surfaceId": "s1"
+    }
+   }
+  ],
+  "expect_contains": [
+   "<ui-delete-surface surface-id=\"s1\" />"
+  ],
+  "expect_round_trip": true,
+  "catalogs": [
+   "simplified"
+  ]
+ }
+]

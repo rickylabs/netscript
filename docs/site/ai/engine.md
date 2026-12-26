@@ -30,6 +30,9 @@ adds no schema DSL of its own. Install it with `deno add jsr:@netscript/ai{{ rel
     ["<code>./a2ui</code>", "A2UI v1.0 protocol core, atomic surface store, Basic Catalog functions, and link/secret security guards."],
     ["<code>./a2ui/inference</code>", "The contract of an A2UI inference format, the response stream, and the catalog checks."],
     ["<code>./a2ui/express</code>", "Zero-dependency A2UI Express parser, compiler, decompiler, and streaming parser with explicit truncation detection."],
+    ["<code>./a2ui/decision</code>", "Known screens with typed slots, for a decision model or a language model to choose."],
+    ["<code>./a2ui/elemental</code>", "Experimental inference format with elements in the style of HTML."],
+    ["<code>./a2ui/agent</code>", "<code>withA2uiOutput</code>, which lets an agent loop answer with A2UI surfaces."],
     ["<code>./a2ui/macros</code>", "Design-system-agnostic TypeScript A2UI macro engine with Standard Schema validation, authorization, and host-only data isolation."],
     ["<code>./mcp</code>", "MCP transport adapters (stdio + Streamable-HTTP)."],
     ["<code>./anthropic</code>", "Anthropic provider (side-effect self-register)."],
@@ -74,9 +77,10 @@ text spans, reasoning deltas, tool calls, tool results, A2UI surface messages an
 boundaries, usage and errors as discriminated chunks, and always ends with a `done` chunk. Durable
 chat persists these chunks and the chat UI renders them, so the layers compose without adapters.
 
-For new generative UI, use [A2UI declarative UI](/ai/a2ui/) (`@netscript/ai/a2ui`,
-`./a2ui/express`, and `./a2ui/macros`). The legacy `RENDER_UI_TOOL_NAME = "render_ui"` /
-`renderUiTool` contract remains available during the compatibility bridge period.
+For new generative UI, wrap the loop with
+[`withA2uiOutput`](/ai/a2ui/#a2ui-from-an-agent-netscriptaia2uiagent) from
+`@netscript/ai/a2ui/agent`. The legacy `RENDER_UI_TOOL_NAME = "render_ui"` / `renderUiTool` contract
+remains available during the compatibility bridge period.
 
 ## Ports
 

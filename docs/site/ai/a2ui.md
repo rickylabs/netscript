@@ -1,7 +1,7 @@
 ---
 layout: layouts/base.vto
 title: A2UI declarative UI
-description: Declarative A2UI v1.0 surfaces, inference formats, Express streaming, server-side TypeScript macros, and security controls in @netscript/ai/a2ui.
+description: Declarative A2UI v1.0 surfaces, inference formats, decision models, agents with A2UI output, server-side TypeScript macros, and security controls in @netscript/ai/a2ui.
 templateEngine: [vento, md]
 order: 2
 ---
@@ -205,7 +205,20 @@ prototype keys. An application can use a different format for each screen or rou
 | -------------- | ----------------------------------------------------------------------- | --------------------------------------------------- |
 | Express        | `createExpressInferenceFormat` in `@netscript/ai/a2ui/express`          | Nested component calls. The default                 |
 | Direct JSON    | `createDirectJsonInferenceFormat` in `@netscript/ai/a2ui/express`       | A2UI messages as JSON                               |
+| Decision model | `createDecisionInferenceFormat` in `@netscript/ai/a2ui/decision`        | The name of a screen that you have built, and values |
+| Elemental      | `createElementalInferenceFormat` in `@netscript/ai/a2ui/elemental`      | Elements in the style of HTML. Experimental         |
 | Your own       | `defineA2uiInferenceFormat` in `@netscript/ai/a2ui/inference`           | Whatever your `compile` function reads              |
+
+The table below has the length of the answer for three screens of the Basic Catalog, in characters.
+Each format writes the same surface. The test
+[`a2ui_format_comparison_test.ts`](https://github.com/rickylabs/netscript/blob/main/packages/ai/tests/a2ui_format_comparison_test.ts)
+holds the screens and the numbers.
+
+| Screen       | Direct JSON | Elemental | Express | Decision model |
+| ------------ | ----------- | --------- | ------- | -------------- |
+| Order status | 1,044       | 787       | 467     | 168            |
+| Address form | 1,072       | 652       | 393     | 68             |
+| Confirmation | 746         | 512       | 300     | 79             |
 
 - **Blocks:** A model writes a block between `<a2ui>` and `</a2ui>`. `openA2uiInferenceStream` reads
   a response in any format, in chunks of any size. It compiles a block when the closing tag arrives,
@@ -301,6 +314,104 @@ const parts = [
 ];
 console.log(parts.length, stream.store.getSurface("live")?.components.size);
 ```
+
+## Known screens and decision models (`@netscript/ai/a2ui/decision`)
+
+`defineA2uiScreen` declares a screen with typed slots. The layout is part of your code, so a model
+can only choose a screen and its values. A slot has the type `text`, `number`, `boolean`, `choice`
+or `list`. The function throws when the layout reads a value that no slot provides.
+
+There are two ways to use the screens:
+
+- **`createDecisionInferenceFormat({ screens })`** is an inference format. A language model writes a
+  block such as `{"screen":"invitation-status","slots":{"email":"ada@example.com"}}`. A value that
+  does not fit its slot rejects the block. A block may also be a list of up to 100 such entries.
+- **`createA2uiDecisionRouter({ screens, model })`** asks a decision model at most two times and
+  needs no language model. The first call chooses the screen. The second one picks each value from
+  the `facts` that you pass, or answers a yes-or-no question or a choice. The model names a value and
+  never writes one, so it cannot invent a number or a name.
+
+```ts
+import {
+  type A2uiDecisionModel,
+  createA2uiDecisionRouter,
+  defineA2uiScreen,
+} from "@netscript/ai/a2ui/decision";
+
+const invitationStatus = defineA2uiScreen({
+  id: "invitation-status",
+  description: "The state of one invitation: address and state.",
+  slots: {
+    email: { type: "text", description: "Address of the guest", required: true, from: "/invitation/email" },
+    state: { type: "choice", options: ["pending", "accepted", "expired"], required: true, from: "/invitation/state" },
+  },
+  components: [
+    { id: "root", component: "Column", children: ["email", "state"] },
+    { id: "email", component: "Text", text: { "@path": "/email" } },
+    { id: "state", component: "Text", text: { "@path": "/state" }, variant: "caption" },
+  ],
+});
+
+// Connect your model here. This one always takes the first option.
+const model: A2uiDecisionModel = {
+  decide: ({ questions }) =>
+    Promise.resolve(questions.map((question) => ({
+      id: question.id,
+      value: question.kind === "yes-no" ? true : question.options[0]!.id,
+      confidence: 0.9,
+    }))),
+};
+
+const router = createA2uiDecisionRouter({ screens: [invitationStatus], model });
+const outcome = await router.route({
+  state: "Did Ada accept?",
+  facts: { invitation: { email: "ada@example.com", state: "accepted" } },
+});
+if (outcome.kind === "surface") console.log(outcome.screen, outcome.messages.length);
+```
+
+`route` returns one of three outcomes:
+
+| Outcome    | Meaning                                | What you do                                       |
+| ---------- | -------------------------------------- | ------------------------------------------------- |
+| `surface`  | A screen answers the request           | Send `messages` to the renderer                   |
+| `text`     | The request needs no screen            | Let a language model answer in text               |
+| `fallback` | The router cannot decide. See `reason` | Let a language model answer in a format of A2UI   |
+
+- An answer counts from a confidence of 0.7. Set `minConfidence` to change this.
+- One model call may take 5 seconds. Set `timeoutMs` to change this. A call that fails or takes
+  longer gives a `fallback` with the reason `model-error`.
+- The model reads `state` and up to 80 characters of each fact that fits a slot. A secret in `state`
+  or `facts` throws before the model is called.
+- `from` binds a slot to one place in the facts, and then no question is asked for it.
+
+## Elemental, experimental (`@netscript/ai/a2ui/elemental`)
+
+Elemental writes a surface as elements in the style of HTML. It follows a proposal of the A2UI
+project that is not part of A2UI v1.0, so a release of NetScript may change or remove this entry. No
+other entry of `@netscript/ai` depends on it.
+
+```ts
+import { compileElemental, decompileToElemental } from "@netscript/ai/a2ui/elemental";
+
+const messages = compileElemental(`
+<body id="invitation">
+  <ui-column id="root">
+    <ui-text text="{$/email}"></ui-text>
+    <ui-button onclick="{Event('invitation.resend', {email: $/email})}">
+      <ui-text text="Send again"></ui-text>
+    </ui-button>
+  </ui-column>
+  <script type="application/json">{"email": "ada@example.com"}</script>
+</body>`);
+console.log(messages.length, decompileToElemental(messages).startsWith("<body"));
+```
+
+The parser is strict, because its input is model output. It throws an `A2uiElementalError` for an
+HTML element such as `<div>`, a `<script>` that is not `application/json` or has a `src`, an unknown
+attribute, and an element that is not closed. It executes nothing. A block has at most 2,000
+elements and 64 levels, and its messages have the same limits for their size as those of Express
+(`A2UI_ELEMENTAL_EXPANSION_EXCEEDED`).
 
 ## Server-side TypeScript macros (`@netscript/ai/a2ui/macros`)
 
@@ -435,13 +546,132 @@ if (first && "createSurface" in first) {
 }
 ```
 
+## A2UI from an agent (`@netscript/ai/a2ui/agent`)
+
+`withA2uiOutput` wraps an agent loop for one request. It adds the prompt of the format to the system
+prompt, takes the blocks out of the text, and emits an `a2ui-message` chunk for each accepted
+message:
+
+```ts
+import { BASIC_CATALOG_DEFINITION, readRendererCapabilities } from "@netscript/ai/a2ui";
+import { withA2uiOutput } from "@netscript/ai/a2ui/agent";
+import { createExpressInferenceFormat } from "@netscript/ai/a2ui/express";
+import type { AgentLoop } from "@netscript/ai/agent";
+
+export async function answer(agent: AgentLoop, metadata: Record<string, unknown>): Promise<void> {
+  const loop = withA2uiOutput(agent, {
+    catalogs: [BASIC_CATALOG_DEFINITION],
+    format: createExpressInferenceFormat,
+    capabilities: readRendererCapabilities(metadata),
+  });
+  const messages = [{ role: "user" as const, content: "Show the open invitations." }];
+  for await (const chunk of loop.run({ model: "anthropic:claude-sonnet-5-5", messages })) {
+    if (chunk.type === "text") console.log(chunk.delta);
+    if (chunk.type === "a2ui-message") console.log(chunk.surfaceId, chunk.message);
+    if (chunk.type === "a2ui-stream-status" && chunk.error) console.warn(chunk.error.code);
+  }
+}
+```
+
+| Case                                                   | Result                                                                                             |
+| ------------------------------------------------------ | -------------------------------------------------------------------------------------------------- |
+| No `capabilities`, or no catalog in common             | The run passes through unchanged. The model gets no A2UI prompt and answers in text                |
+| The renderer sends inline catalogs                     | They are ignored. The catalog definitions of the server count                                      |
+| A block breaks a rule                                  | A status `error` with a code. Nothing of the block is applied, and the text continues              |
+| The step or `maxTokens` ends inside a block            | A status `truncated` with the code `A2UI_STREAM_TRUNCATED`                                         |
+| `stop()` or the signal of the run                      | The run ends with `done` and the state `aborted`, also while a route or a macro is working         |
+
+- **Surfaces:** The steps of one run share a surface store. Pass `surfaces` with the store of the
+  conversation when the model may change a surface of an earlier turn. Without it, every run starts
+  empty.
+- **Stop:** After a stop, no further block is read. A block or a screen that the surfaces already
+  hold still arrives in full, so the client shows the same state as the server.
+- **Log:** `onRejectedBlock` receives the error of every rejected block. Its `cause` can hold
+  private data, so keep it on the server.
+- **Route:** `route` runs before the language model and returns the outcome of a decision router. A
+  `surface` ends the run without a call to the language model. An error in the route also ends the
+  run, so a secret in the facts never reaches the language model.
+
+Macros need `surfaces` and the authenticated caller. The catalogs must be the base catalogs of the
+expander, and the renderer must support all of them:
+
+```ts
+import { BASIC_CATALOG_DEFINITION, createA2uiSurfaceStore } from "@netscript/ai/a2ui";
+import type { A2uiRendererCapabilities } from "@netscript/ai/a2ui";
+import { withA2uiOutput } from "@netscript/ai/a2ui/agent";
+import { createExpressInferenceFormat } from "@netscript/ai/a2ui/express";
+import type { A2uiMacroExpander, A2uiMacroPrincipal } from "@netscript/ai/a2ui/macros";
+import type { AgentLoop } from "@netscript/ai/agent";
+
+export function agentWithMacros(
+  agent: AgentLoop,
+  expander: A2uiMacroExpander,
+  principal: A2uiMacroPrincipal,
+  capabilities: A2uiRendererCapabilities | undefined,
+): AgentLoop {
+  return withA2uiOutput(agent, {
+    catalogs: [BASIC_CATALOG_DEFINITION],
+    format: createExpressInferenceFormat,
+    capabilities,
+    surfaces: createA2uiSurfaceStore(),
+    macros: { expander, context: () => ({ principal }) },
+  });
+}
+```
+
+A block with a macro is checked two times: before the expansion against the catalogs that the model
+sees, and after it against the base catalogs. The chunks carry `hostOnlyPaths` and
+`modelVisiblePaths`, so a later turn can leave the private values out. A macro that fails sends only
+its code to the client.
+
+### A2UI in the scaffolded chat route
+
+The chat route of the AI plugin accepts two optional fields beside `message`: `a2ui` with the
+capabilities of the renderer, and `screen` with a name of 1 to 128 characters. A request without
+`a2ui` gets text. Add `ai/a2ui.ts` to turn A2UI on:
+
+```ts
+// ai/a2ui.ts
+import { BASIC_CATALOG_DEFINITION } from "@netscript/ai/a2ui";
+import type { A2uiOutputOptions } from "@netscript/ai/a2ui/agent";
+import {
+  createDirectJsonInferenceFormat,
+  createExpressInferenceFormat,
+} from "@netscript/ai/a2ui/express";
+import type { A2uiInferenceFormatFactory } from "@netscript/ai/a2ui/inference";
+
+const formats: Record<string, A2uiInferenceFormatFactory> = {
+  members: createExpressInferenceFormat,
+  reports: createDirectJsonInferenceFormat,
+};
+
+export function resolveA2uiOutput(
+  { screen = "members" }: { readonly request: Request; readonly screen?: string },
+): Omit<A2uiOutputOptions, "capabilities"> {
+  return {
+    catalogs: [BASIC_CATALOG_DEFINITION],
+    format: Object.hasOwn(formats, screen) ? formats[screen]! : createExpressInferenceFormat,
+  };
+}
+```
+
+> [!CAUTION]
+> The client chooses `screen`, so it proves nothing. Read the session from `request` before you
+> attach facts, macros or a catalog with privileged functions.
+
+The route sends the chunks as server-sent events and leaves out the `message` chunks, because their
+text holds the source of the blocks. Render the `a2ui-message` chunks with
+[`<A2uiSurface>`](#preact-preactsignals-renderer-a2uisurface). For a chat that survives a reload,
+store them with [`createAgentA2uiEncoder`](/ai/durable-chat/#store-the-surfaces-of-an-agent).
+
 ## Streaming over `AgentChunk`
 
 `@netscript/ai/contracts` extends the canonical `AgentChunk` union (mirrored in
 `@netscript/plugin-ai-core`) with three additive UI stream frames:
 
 - **`a2ui-message`**: carries a validated A2UI `"1.0"` `AgentToRendererMessage`, optional
-  `surfaceId`, and `isFinal: boolean`.
+  `surfaceId`, and `isFinal: boolean`. After a macro expansion it also carries `hostOnlyPaths` and
+  `modelVisiblePaths`: JSON Pointers, never values.
 - **`a2ui-stream-status`**: signals incremental or terminal stream block state
   (`"streaming" | "complete" | "truncated" | "error"`) with explicit `isFinal: boolean` and
   structural error diagnostics.

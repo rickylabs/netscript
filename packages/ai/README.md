@@ -42,7 +42,10 @@ inspect.
   `@netscript/ai/a2ui/express` adds the `Express.g4` streaming parser/compiler/decompiler with
   explicit `isFinal` truncation detection; `@netscript/ai/a2ui/macros` adds the
   design-system-agnostic TypeScript macro engine with transactional `'host-only'` data isolation;
-  `@netscript/ai/a2ui/inference` holds the contract for a notation of your own;
+  `@netscript/ai/a2ui/inference` holds the contract for further notations,
+  `@netscript/ai/a2ui/decision` lets a model choose a screen that you have built,
+  `@netscript/ai/a2ui/elemental` is an experimental notation in the style of HTML, and
+  `@netscript/ai/a2ui/agent` lets an agent loop answer with surfaces;
   `@netscript/ai/a2ui/mcp` adds the A2UI MCP Catalog (`McpApp`, `callMcpTool`, pure-TS JMESPath
   `transformData`, linear-time `regexCapture`) and `application/a2ui+json` A2UI-over-MCP resources.
 - **MCP Apps protocol & sandbox security**: `@netscript/ai/mcp-apps` provides
@@ -397,6 +400,9 @@ connection is closed rather than inserted into `readyClients`.
 | `./a2ui`              | A2UI v1.0 wire validators, atomic surface store, Basic Catalog functions, and link/secret guards       |
 | `./a2ui/express`      | Zero-dependency `Express.g4` parser, compiler, decompiler, and `openA2uiStream` with `isFinal`         |
 | `./a2ui/inference`    | Contract of an A2UI inference format, response stream, and closed-catalog checks                       |
+| `./a2ui/decision`     | Known screens with typed slots, their inference format, and a router for decision models               |
+| `./a2ui/elemental`    | Experimental inference format with elements in the style of HTML                                       |
+| `./a2ui/agent`        | `withA2uiOutput`, which lets an agent loop answer with A2UI surfaces                                   |
 | `./a2ui/macros`       | Design-system-agnostic server-side TypeScript macro engine with transactional `'host-only'` isolation  |
 | `./a2ui/mcp`          | A2UI MCP Catalog v1.0 (`McpApp`, `callMcpTool`, JMESPath `transformData`, `regexCapture`) & resources  |
 | `./mcp-apps`          | MCP Apps (`io.modelcontextprotocol/ui`) metadata, visibility, Proxy/Guest CSP, and bridge guards       |

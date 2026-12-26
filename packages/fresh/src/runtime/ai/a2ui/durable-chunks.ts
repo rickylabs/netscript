@@ -275,18 +275,18 @@ export function foldA2uiCustomChunk(
     seenSeqs.add(dedupKey);
     const parts = ensureTargetMessageParts(messages, messageId);
     let partIndex = rawEvent.surfaceId ? findSurfacePartIndex(parts, rawEvent.surfaceId) : -1;
-    if (partIndex < 0 && !rawEvent.surfaceId) {
-      for (let i = parts.length - 1; i >= 0; i -= 1) {
-        if (isDurableA2uiSurfacePart(parts[i])) {
-          partIndex = i;
-          break;
-        }
-      }
-    }
     const cleanError = isPlainRecord(rawEvent.error) &&
         typeof rawEvent.error.code === 'string' && typeof rawEvent.error.message === 'string'
       ? { code: rawEvent.error.code, message: rawEvent.error.message }
       : undefined;
+    if (!rawEvent.surfaceId) {
+      // The status belongs to a block, and the block has changed no surface that is complete.
+      const isCompletion = rawEvent.isFinal && !cleanError;
+      partIndex = parts.findLastIndex((part) =>
+        isDurableA2uiSurfacePart(part) && !part.isFinal && !(isCompletion && part.error)
+      );
+      if (partIndex < 0 && isCompletion) return false;
+    }
 
     if (partIndex >= 0) {
       const existing = parts[partIndex];

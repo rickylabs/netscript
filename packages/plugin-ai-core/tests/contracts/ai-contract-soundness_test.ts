@@ -117,6 +117,8 @@ const _validA2uiMessageChunk = {
     version: '1.0',
     createSurface: { surfaceId: 'surface-1', catalogId: A2UI_BASIC_CATALOG_ID },
   },
+  hostOnlyPaths: ['/iban'],
+  modelVisiblePaths: ['/city'],
 } satisfies A2uiMessageChunk;
 const _a2uiMessageIsChatChunk: ChatChunk = _validA2uiMessageChunk;
 
@@ -160,7 +162,8 @@ Deno.test('chat chunk schema validates reasoning, A2UI, and MCP App frames (lock
   assert(!ChatChunkSchema.safeParse({ type: 'reasoning' }).success);
   assertEquals(_reasoningIsChatChunk.type, 'reasoning');
 
-  assertEquals(ChatChunkSchema.parse(_validA2uiMessageChunk).type, 'a2ui-message');
+  // The schema drops what it does not know, and a lost path list would open a private value.
+  assertEquals(ChatChunkSchema.parse(_validA2uiMessageChunk), _validA2uiMessageChunk);
   assertEquals(_a2uiMessageIsChatChunk.type, 'a2ui-message');
   assert(
     !ChatChunkSchema.safeParse({

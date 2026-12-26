@@ -10,6 +10,7 @@ License, Version 2.0.
 | `express-compile.json`                             | `agent/express/compiler.yaml`             |
 | `express-decompile.json`                           | `agent/express/decompiler.yaml`           |
 | `express-stream.json`                              | `agent/express/response_streaming.yaml`   |
+| `elemental-compile.json`, `elemental-decompile.json` | `agent/elemental/compiler.yaml`           |
 | `catalogs.json`                                    | `test_data/catalogs/*_catalog_v1_0.json`  |
 
 Changes from the source: YAML became JSON, cases for earlier protocol versions and the descriptions
