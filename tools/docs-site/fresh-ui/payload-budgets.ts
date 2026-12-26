@@ -70,7 +70,7 @@ export const PAYLOAD_BUDGETS = {
   //   65,055 -> 68,848 gzip.
   // + #3328 a submenu below its row: the three parts of the menu, the darker first level, the space
   //   and the motion of each theme, and the place of a submenu beside its menu (menu-items):
-  //   measured 461,927 -> 472,472 raw and 68,848 -> 71,243 gzip.
+  //   measured 461,927 -> 472,510 raw and 68,848 -> 71,256 gzip.
   componentCss: { raw: 473_000, gzip: 71_300 },
   // #2412. The 120 optional forms load on demand. An app copies only the selected sheets.
   // + #3324 the marked row of a menu keeps readable colors in every form: 114,257 raw.
@@ -154,8 +154,8 @@ export const PAYLOAD_BUDGETS = {
   // Nothing of it loads ahead for a visitor who saves data: 426,891 raw / 143,255 gzip.
   // + #3324 the menu forms in `forms.css`: 427,128 raw / 143,281 gzip. Only the raw
   //   ceiling went up.
-  // + #3328 the menu forms in `forms.css`: 429,386 raw / 143,382 gzip.
-  builderAhead: { raw: 430_000, gzip: 143_400 },
+  // + #3328 the menu forms in `forms.css`: 429,401 raw / 143,415 gzip.
+  builderAhead: { raw: 430_000, gzip: 143_500 },
   // HTML of the first screen: 22,386 raw / 3,417 gzip when the budget was set.
   // + The overview of the shared shop has a full navigation, order figures and a table; its 43 icons
   //   are 25,816 of 62,547 raw bytes: 5,507 gzip. Only the raw ceiling went up, from 40,000.
@@ -171,8 +171,8 @@ export const PAYLOAD_BUDGETS = {
   // + The window goes along when the app gets narrow, wide or low: 106,689 raw / 40,241 gzip.
   // + It chooses its side again when the app has another width: 106,729 raw / 40,262 gzip.
   // + #3325 a menu opens at its button, not in the corner of the page: 106,877 raw / 40,329 gzip.
-  // + #3328 the menus bring their code for a submenu below its row: 112,271 raw / 42,554 gzip.
-  builderEditor: { raw: 113_000, gzip: 42_600 },
+  // + #3328 the menus bring their code for a submenu below its row: 112,463 raw / 42,627 gzip.
+  builderEditor: { raw: 113_000, gzip: 42_700 },
   // The list of settings with its pictures and the search. The stylesheets count as the site build
   // minifies them: 46,363 raw / 15,158 gzip.
   builderList: { raw: 47_000, gzip: 15_200 },
