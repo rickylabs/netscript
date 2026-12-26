@@ -135,7 +135,7 @@ non-login execution role (`@netscript/database-drizzle-postgres/rls`):
 | --- | --- | --- |
 | `migration_owner` | Login principal | Runs DDL migrations, creates schemas, tables, policies, and views. |
 | `tenant_runtime` | Login principal | Executes application queries; never owns tables and cannot bypass `FORCE ROW LEVEL SECURITY`. |
-| `replication_reader` | Login principal | Reads PostgreSQL logical replication slots for `DbCdcPort` (`REPLICATION` attribute only). |
+| `replication_reader` | Login principal | Reads PostgreSQL logical replication slots for `DbCdcPort` (`REPLICATION`, `BYPASSRLS`, and `SELECT` on published tables only). |
 | `netscript_app_tenant` | `NOLOGIN` role (`TENANT_ROLE_NAME`) | Assumed via `SET LOCAL ROLE netscript_app_tenant` inside every tenant-scoped transaction alongside `set_config('netscript.tenant_id', tenantId, true)`. |
 
 Mark tenant-owned tables with `tenantColumn` and `tenantIsolation`, and verify live principal

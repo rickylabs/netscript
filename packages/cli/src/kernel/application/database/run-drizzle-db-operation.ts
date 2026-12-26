@@ -90,6 +90,7 @@ export interface DrizzleDbOperationPorts {
     readonly expectedTarget?: string;
     readonly workspaceDir: string;
     readonly connectionUrl: string;
+    readonly beforeApply?: () => Promise<void>;
   }) => Promise<
     {
       readonly schemas: readonly string[];
@@ -104,6 +105,7 @@ export interface DrizzleDbOperationPorts {
     readonly authToken?: string;
     readonly workspaceDir: string;
     readonly connectionUrl: string;
+    readonly beforeApply?: () => Promise<void>;
   }) => Promise<
     {
       readonly schemas: readonly string[];
@@ -163,6 +165,7 @@ export interface DrizzleDbOperationPorts {
     readonly schemas: readonly string[];
     readonly runtimePassword?: string;
     readonly cdcPassword?: string;
+    readonly phase?: 'roles' | 'grants' | 'all';
   }) => Promise<void>;
   readonly seed: (input: {
     readonly target: string;
@@ -318,6 +321,22 @@ export async function runDrizzleDbOperation(
     case 'reset': {
       if (verb === 'reset') refuseDevOnlyInCiOrProd(request);
       const connectionUrl = requireUrl(request);
+      const shouldProvisionRoles =
+        (engine === 'postgres' || engine === 'mysql' || engine === 'mssql') &&
+        (request.roleScoped || request.runtimePassword !== undefined);
+      const beforeApply = engine === 'postgres' && shouldProvisionRoles
+        ? async () => {
+          await ports.provisionRoles({
+            target,
+            engine,
+            ownerUrl: connectionUrl,
+            schemas: [],
+            runtimePassword: request.runtimePassword,
+            cdcPassword: request.cdcPassword,
+            phase: 'roles',
+          });
+        }
+        : undefined;
       const outcome = verb === 'reset'
         ? await ports.reset({
           target,
@@ -327,6 +346,7 @@ export async function runDrizzleDbOperation(
           authToken: request.authToken,
           workspaceDir,
           connectionUrl,
+          ...(beforeApply ? { beforeApply } : {}),
         })
         : await ports.migrate({
           target,
@@ -338,11 +358,9 @@ export async function runDrizzleDbOperation(
           expectedTarget: request.expectedTarget,
           workspaceDir,
           connectionUrl,
+          ...(beforeApply ? { beforeApply } : {}),
         });
-      if (
-        (engine === 'postgres' || engine === 'mysql' || engine === 'mssql') &&
-        (request.roleScoped || request.runtimePassword !== undefined)
-      ) {
+      if (shouldProvisionRoles) {
         await ports.provisionRoles({
           target,
           engine,
@@ -350,6 +368,7 @@ export async function runDrizzleDbOperation(
           schemas: outcome.schemas,
           runtimePassword: request.runtimePassword,
           cdcPassword: request.cdcPassword,
+          ...(engine === 'postgres' ? { phase: 'grants' as const } : {}),
         });
       }
       const governed = request.env.NETSCRIPT_DB_GOVERNED_POLICY === '1' ||

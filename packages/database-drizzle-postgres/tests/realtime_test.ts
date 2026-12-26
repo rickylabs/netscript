@@ -11,7 +11,7 @@ import { assert, assertEquals, assertFalse, assertRejects, assertThrows } from '
 import { DbError } from '@netscript/database/contracts';
 import type { CdcCommit } from '@netscript/database/ports/operations';
 import { defineView } from '@netscript/database-drizzle';
-import { integer, pgTable, primaryKey, text } from 'drizzle-orm/pg-core';
+import { integer, pgSchema, pgTable, primaryKey, text } from 'drizzle-orm/pg-core';
 import { createNativePostgresPool } from '../src/adapters/postgres-pool.ts';
 import {
   type CdcProjectedChange,
@@ -1123,6 +1123,365 @@ Deno.test({
       await triggerProcessor.stop();
       rawKv.close();
       await Deno.remove(dir, { recursive: true });
+    }
+  },
+});
+
+Deno.test({
+  name:
+    'live PG 18 (#3342): CDC snapshot backfill and embedded realtime fail closed on active RLS, drop incomplete slots, recover on BYPASSRLS restore, and reject USING (true) readers',
+  ignore: !adminUrl,
+  async fn() {
+    await using db = await createTestDatabase({ adminUrl: adminUrl! });
+    const suffix = crypto.randomUUID().replaceAll('-', '').slice(0, 8);
+    const readerRole = `ns_cdc_rls_${suffix}`;
+    const tenantRole = `ns_cdc_ten_${suffix}`;
+    const readerPass = `pass_${suffix}`;
+    const parsed = new URL(db.url);
+    const dbName = decodeURIComponent(parsed.pathname.replace(/^\//, '')) || 'postgres';
+    parsed.username = readerRole;
+    parsed.password = readerPass;
+    const readerUrl = parsed.toString();
+
+    await execSql(db.url, [
+      `CREATE ROLE "${tenantRole}" NOLOGIN`,
+      `CREATE ROLE "${readerRole}" LOGIN REPLICATION PASSWORD '${readerPass}'`,
+      `GRANT CONNECT ON DATABASE "${dbName}" TO "${readerRole}"`,
+      `CREATE SCHEMA notes`,
+      `CREATE TABLE notes.items (
+        tenant_id TEXT NOT NULL,
+        id INTEGER NOT NULL,
+        title TEXT NOT NULL,
+        PRIMARY KEY (tenant_id, id)
+      )`,
+      `ALTER TABLE notes.items ENABLE ROW LEVEL SECURITY`,
+      `ALTER TABLE notes.items FORCE ROW LEVEL SECURITY`,
+      `CREATE POLICY tenant_isolation ON notes.items TO "${tenantRole}"
+        USING (tenant_id = nullif(current_setting('netscript.tenant_id', true), ''))`,
+      `INSERT INTO notes.items (tenant_id, id, title)
+        SELECT 'tenant-a', n, 'note ' || n FROM generate_series(1, 5) n`,
+      `CREATE TABLE notes.single_items (
+        id INTEGER PRIMARY KEY,
+        title TEXT NOT NULL
+      )`,
+      `ALTER TABLE notes.single_items REPLICA IDENTITY FULL`,
+      `ALTER TABLE notes.single_items ENABLE ROW LEVEL SECURITY`,
+      `ALTER TABLE notes.single_items FORCE ROW LEVEL SECURITY`,
+      `CREATE POLICY single_tenant_isolation ON notes.single_items TO "${tenantRole}"
+        USING (title = current_setting('netscript.tenant_id', true))`,
+      `INSERT INTO notes.single_items (id, title) VALUES (1, 'alpha')`,
+      `GRANT USAGE ON SCHEMA notes TO "${readerRole}", "${tenantRole}"`,
+      `GRANT SELECT ON notes.items, notes.single_items TO "${readerRole}", "${tenantRole}"`,
+      `CREATE PUBLICATION ns_pub_notes_rls_snap FOR TABLE notes.items`,
+      `CREATE PUBLICATION ns_pub_notes_rls_wal FOR TABLE notes.items`,
+    ]);
+
+    const pool = createNativePostgresPool({ target: 'main', url: db.url, max: 1 });
+    const countSlots = async (slotName: string): Promise<number> =>
+      await pool.outsideTransaction(async (client) => {
+        const res = await client.query<{ cnt: number }>(
+          `SELECT count(*)::int AS cnt FROM pg_catalog.pg_replication_slots WHERE slot_name = $1`,
+          [slotName],
+        );
+        return res.rows[0]?.cnt ?? 0;
+      });
+
+    try {
+      const snapProj = defineCdcStreamProjection({
+        space: 'notes',
+        name: 'rls_snap',
+        initialSnapshot: true,
+        tables: [{ table: 'items', pkColumns: ['tenant_id', 'id'], tenantColumn: 'tenant_id' }],
+        fields: ['tenant_id', 'id', 'title'],
+        routingKey: (row) => `tenant:${String(row.tenant_id ?? '')}:notes`,
+      });
+      const walOnlyProj = defineCdcStreamProjection({
+        space: 'notes',
+        name: 'rls_wal',
+        initialSnapshot: false,
+        tables: [{ table: 'items', pkColumns: ['tenant_id', 'id'], tenantColumn: 'tenant_id' }],
+        fields: ['tenant_id', 'id', 'title'],
+        routingKey: (row) => `tenant:${String(row.tenant_id ?? '')}:notes`,
+      });
+
+      // 1. Reader without BYPASSRLS is refused at preflight and start(), leaving zero slot.
+      const preflightErr = await assertRejects(
+        () =>
+          verifyCdcPrerequisites({ target: 'main', connection: readerUrl, projection: snapProj }),
+        DbError,
+      );
+      assertEquals(preflightErr.code, 'db.rls.snapshot_filtered');
+      assertEquals(preflightErr.entity, 'notes.items');
+
+      const refusedStartErr = await assertRejects(
+        () =>
+          createPostgresCdcPort({
+            target: 'main',
+            connection: readerUrl,
+            projections: [snapProj],
+          }).start(
+            { target: 'main', subscriptionId: snapProj.slotName, spaceIds: ['notes'] },
+            { deliver: () => Promise.resolve() },
+          ),
+        DbError,
+      );
+      assertEquals(refusedStartErr.code, 'db.rls.snapshot_filtered');
+      assertEquals(await countSlots(snapProj.slotName), 0);
+
+      // 2. A USING (true) SELECT policy on a NOBYPASSRLS reader is STILL refused (Option A).
+      await execSql(db.url, [
+        `CREATE POLICY reader_all ON notes.items FOR SELECT TO "${readerRole}" USING (true)`,
+      ]);
+      const policyErr = await assertRejects(
+        () =>
+          verifyCdcPrerequisites({ target: 'main', connection: readerUrl, projection: snapProj }),
+        DbError,
+      );
+      assertEquals(policyErr.code, 'db.rls.snapshot_filtered');
+      assertEquals(await countSlots(snapProj.slotName), 0);
+      await execSql(db.url, [`DROP POLICY reader_all ON notes.items`]);
+
+      // 3. initialSnapshot: false on the same NOBYPASSRLS reader passes preflight (WAL-only).
+      const walPreflight = await verifyCdcPrerequisites({
+        target: 'main',
+        connection: readerUrl,
+        projection: walOnlyProj,
+      });
+      assertEquals(walPreflight.verifiedTables.length, 1);
+
+      // 4. Mid-backfill BYPASSRLS revoke: deliver revokes BYPASSRLS and throws once;
+      //    retry fails promptly with db.rls.snapshot_filtered AND drops the incomplete slot!
+      await execSql(db.url, [`ALTER ROLE "${readerRole}" BYPASSRLS`]);
+      let deliverAttempts = 0;
+      const observedFatals: Error[] = [];
+      const startedAt = performance.now();
+      const midBackfillErr = await assertRejects(
+        () =>
+          createPostgresCdcPort({
+            target: 'main',
+            connection: readerUrl,
+            projections: [snapProj],
+            retryDelayMs: (attempt) => (attempt < 5 ? 25 : null),
+            onFatalError: (err) => observedFatals.push(err),
+          }).start(
+            { target: 'main', subscriptionId: snapProj.slotName, spaceIds: ['notes'] },
+            {
+              async deliver() {
+                deliverAttempts += 1;
+                await execSql(db.url, [`ALTER ROLE "${readerRole}" NOBYPASSRLS`]);
+                throw new Error('simulated transient sink failure during backfill');
+              },
+            },
+          ),
+        DbError,
+      );
+      const elapsedMs = performance.now() - startedAt;
+      assertEquals(deliverAttempts, 1);
+      assertEquals(midBackfillErr.code, 'db.rls.snapshot_filtered');
+      assertEquals(midBackfillErr.entity, 'notes.items');
+      assertEquals(observedFatals.length, 1);
+      assert(observedFatals[0] instanceof DbError);
+      assertEquals(observedFatals[0].code, 'db.rls.snapshot_filtered');
+      assert(
+        elapsedMs < 10_000,
+        `expected fast fail without 2.5m retry budget, took ${elapsedMs}ms`,
+      );
+      assertEquals(
+        await countSlots(snapProj.slotName),
+        0,
+        'incomplete backfill must drop its durable replication slot before start() rejects',
+      );
+
+      // 5. Restore BYPASSRLS and restart: slot was dropped, so fresh snapshot delivers all 5 rows!
+      await execSql(db.url, [`ALTER ROLE "${readerRole}" BYPASSRLS`]);
+      const recoveredCommits: CdcCommit[] = [];
+      const recovered = await createPostgresCdcPort({
+        target: 'main',
+        connection: readerUrl,
+        projections: [snapProj],
+      }).start(
+        { target: 'main', subscriptionId: snapProj.slotName, spaceIds: ['notes'] },
+        {
+          deliver(commit) {
+            recoveredCommits.push(commit);
+            return Promise.resolve();
+          },
+        },
+      );
+      try {
+        await waitFor(() => recoveredCommits.length, (n) => n >= 1);
+        const snapRows = recoveredCommits[0]!.changes.map((c) => c.payload as CdcProjectedChange);
+        assertEquals(snapRows.length, 5);
+        assertEquals(snapRows.every((r) => r.isSnapshot), true);
+      } finally {
+        await recovered.stop();
+      }
+
+      // 5b. Resuming an existing slot with initialSnapshot: true and no 'after' emits snapshot-skipped-on-resume warning!
+      const resumeWarnings: { readonly kind: string; readonly detail: string }[] = [];
+      const resumedRunner = await createPostgresCdcPort({
+        target: 'main',
+        connection: readerUrl,
+        projections: [snapProj],
+        onWarning: (w) => resumeWarnings.push(w),
+      }).start(
+        { target: 'main', subscriptionId: snapProj.slotName, spaceIds: ['notes'] },
+        { deliver: () => Promise.resolve() },
+      );
+      try {
+        assert(
+          resumeWarnings.some((w) => w.kind === 'snapshot-skipped-on-resume'),
+          `expected snapshot-skipped-on-resume warning, got ${JSON.stringify(resumeWarnings)}`,
+        );
+      } finally {
+        await resumedRunner.stop();
+        await execSql(db.url, [
+          `SELECT pg_drop_replication_slot(slot_name) FROM pg_replication_slots WHERE slot_name = '${snapProj.slotName}'`,
+        ]).catch(() => {});
+      }
+
+      // 5c. Missing SELECT on published table fails fast at preflight with db.policy.denied (M3).
+      await execSql(db.url, [`REVOKE SELECT ON notes.items FROM "${readerRole}"`]);
+      const noSelectErr = await assertRejects(
+        () =>
+          verifyCdcPrerequisites({ target: 'main', connection: readerUrl, projection: snapProj }),
+        DbError,
+      );
+      assertEquals(noSelectErr.code, 'db.policy.denied');
+      assertEquals(noSelectErr.entity, 'notes.items');
+      await execSql(db.url, [`GRANT SELECT ON notes.items TO "${readerRole}"`]);
+
+      // 5d. Throwing onFatalError observer does NOT replace the DbError thrown by start() (m2),
+      //     and clean spec.signal abort does NOT invoke onFatalError (m1).
+      const abortController = new AbortController();
+      let fatalCalledOnAbort = false;
+      const abortedErr = await assertRejects(
+        () =>
+          createPostgresCdcPort({
+            target: 'main',
+            connection: readerUrl,
+            projections: [snapProj],
+            onFatalError: () => {
+              fatalCalledOnAbort = true;
+            },
+          }).start(
+            {
+              target: 'main',
+              subscriptionId: snapProj.slotName,
+              spaceIds: ['notes'],
+              signal: abortController.signal,
+            },
+            {
+              deliver() {
+                abortController.abort();
+                return Promise.reject(new Error('aborted during backfill'));
+              },
+            },
+          ),
+        DbError,
+      );
+      assertEquals(fatalCalledOnAbort, false, 'clean caller abort must not fire onFatalError');
+      assert(abortedErr instanceof DbError);
+      assertEquals(await countSlots(snapProj.slotName), 0);
+
+      let throwingFatalHit = false;
+      const preservedErr = await assertRejects(
+        () =>
+          createPostgresCdcPort({
+            target: 'main',
+            connection: readerUrl,
+            projections: [snapProj],
+            retryDelayMs: () => null,
+            onFatalError: () => {
+              throwingFatalHit = true;
+              throw new Error('observer crashed');
+            },
+          }).start(
+            { target: 'main', subscriptionId: snapProj.slotName, spaceIds: ['notes'] },
+            {
+              async deliver() {
+                await execSql(db.url, [`ALTER ROLE "${readerRole}" NOBYPASSRLS`]);
+                throw new Error('trigger backfill failure');
+              },
+            },
+          ),
+        DbError,
+      );
+      assertEquals(throwingFatalHit, true);
+      assertEquals(preservedErr.code, 'db.connection.unavailable');
+      assertEquals(await countSlots(snapProj.slotName), 0);
+
+      // 5e. If slot cleanup cannot connect (e.g. REPLICATION revoked mid-backfill), emit
+      //     incomplete-backfill-slot-retained warning naming the slot (M1).
+      await execSql(db.url, [`ALTER ROLE "${readerRole}" BYPASSRLS`]);
+      const dropFailWarnings: { readonly kind: string; readonly detail: string }[] = [];
+      await assertRejects(
+        () =>
+          createPostgresCdcPort({
+            target: 'main',
+            connection: readerUrl,
+            projections: [snapProj],
+            retryDelayMs: () => null,
+            onWarning: (w) => dropFailWarnings.push(w),
+            onFatalError: () => {},
+          }).start(
+            { target: 'main', subscriptionId: snapProj.slotName, spaceIds: ['notes'] },
+            {
+              async deliver() {
+                await execSql(db.url, [`ALTER ROLE "${readerRole}" NOREPLICATION`]);
+                throw new Error('backfill failed after replication revoked');
+              },
+            },
+          ),
+        DbError,
+      );
+      assert(
+        dropFailWarnings.some((w) =>
+          w.kind === 'incomplete-backfill-slot-retained' && w.detail.includes(snapProj.slotName)
+        ),
+        `expected incomplete-backfill-slot-retained warning, got ${
+          JSON.stringify(dropFailWarnings)
+        }`,
+      );
+      await execSql(db.url, [
+        `ALTER ROLE "${readerRole}" REPLICATION`,
+        `SELECT pg_drop_replication_slot(slot_name) FROM pg_replication_slots WHERE slot_name = '${snapProj.slotName}'`,
+      ]);
+
+      // 6. createEmbeddedRealtime refuses active-RLS reader fail-closed before starting runtime.
+      await execSql(db.url, [`ALTER ROLE "${readerRole}" NOBYPASSRLS`]);
+      const notesSchema = pgSchema('notes');
+      const singleItems = notesSchema.table('single_items', {
+        id: integer('id').primaryKey(),
+        title: text('title').notNull(),
+      });
+      const embeddedDefs = defineRealtimeQueries('notes', {
+        all: { table: singleItems, columns: ['id', 'title'] },
+      });
+      const embeddedRt = createEmbeddedRealtime({
+        target: 'main',
+        connection: readerUrl,
+        definitions: embeddedDefs,
+        publicationName: `ns_pub_emb_${suffix}`,
+        slotName: `ns_slot_emb_${suffix}`,
+      });
+      try {
+        const embErr = await assertRejects(() => embeddedRt.start(), DbError);
+        assertEquals(embErr.code, 'db.rls.snapshot_filtered');
+        assertEquals(embErr.entity, 'notes.single_items');
+      } finally {
+        await embeddedRt.stop();
+      }
+    } finally {
+      await pool.end();
+      await execSql(db.url, [
+        `DROP OWNED BY "${readerRole}"`,
+        `DROP ROLE IF EXISTS "${readerRole}"`,
+        `DROP POLICY IF EXISTS tenant_isolation ON notes.items`,
+        `DROP POLICY IF EXISTS single_tenant_isolation ON notes.single_items`,
+        `DROP OWNED BY "${tenantRole}"`,
+        `DROP ROLE IF EXISTS "${tenantRole}"`,
+      ]).catch(() => {});
     }
   },
 });

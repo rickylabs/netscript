@@ -367,8 +367,16 @@ export async function verifyCdcPrerequisites(
           throw new DbError('db.policy.denied', { target, space: projection.space, entity });
         }
 
-        const relRows = await client.query<{ oid: number; relreplident: 'd' | 'n' | 'f' | 'i' }>(
-          `SELECT c.oid::int4 AS oid, c.relreplident::text AS relreplident
+        const relRows = await client.query<{
+          oid: number;
+          relreplident: 'd' | 'n' | 'f' | 'i';
+          rls_active: boolean;
+          can_select: boolean;
+        }>(
+          `SELECT c.oid::int4 AS oid,
+                  c.relreplident::text AS relreplident,
+                  pg_catalog.row_security_active(c.oid) AS rls_active,
+                  pg_catalog.has_table_privilege(c.oid, 'SELECT') AS can_select
            FROM pg_catalog.pg_class c
            JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
            WHERE n.nspname = $1 AND c.relname = $2 AND c.relkind IN ('r', 'p')`,
@@ -395,6 +403,23 @@ export async function verifyCdcPrerequisites(
           !keyColumns.includes(entry.tenantColumn)
         ) {
           throw new DbError('db.rls.denied', { target, space: projection.space, entity });
+        }
+
+        if (projection.initialSnapshot) {
+          if (!rel.can_select) {
+            throw new DbError('db.policy.denied', {
+              target,
+              space: projection.space,
+              entity,
+            });
+          }
+          if (rel.rls_active) {
+            throw new DbError('db.rls.snapshot_filtered', {
+              target,
+              space: projection.space,
+              entity,
+            });
+          }
         }
 
         verifiedTables.push(Object.freeze({

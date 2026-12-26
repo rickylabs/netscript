@@ -10,7 +10,7 @@ export const TENANT_SETTING_KEY = 'netscript.tenant_id';
 export interface PrincipalProvisioningOptions {
   /** Login role name for tenant application traffic (`NOSUPERUSER NOBYPASSRLS`). */
   readonly tenantRuntimeRole: string;
-  /** Optional login role name for PostgreSQL logical replication (`REPLICATION`). */
+  /** Optional login role name for PostgreSQL logical replication (`REPLICATION`, `BYPASSRLS`). */
   readonly replicationReaderRole?: string;
   /** Optional cluster tenant NOLOGIN role name. Defaults to `netscript_app_tenant`. */
   readonly tenantRole?: string;
@@ -33,16 +33,85 @@ export interface PrincipalProvisioningOptions {
 
 const ALLOWED_PRIVILEGES = new Set(['SELECT', 'INSERT', 'UPDATE', 'DELETE']);
 
-function roleBlocks(role: string, createClause: string, password?: string): readonly string[] {
-  const quoted = quoteIdent(role, 'role');
-  const literal = quoteLiteral(pgIdentifier(role, 'role'));
+function nonPrivilegedRoleBlocks(
+  role: string,
+  login: boolean,
+  password?: string,
+): readonly string[] {
+  const safeRole = pgIdentifier(role, 'role');
+  const quoted = quoteIdent(safeRole, 'role');
+  const literal = quoteLiteral(safeRole);
+  const loginKeyword = login ? 'LOGIN' : 'NOLOGIN';
+  const loginMismatch = login ? 'NOT r.rolcanlogin' : 'r.rolcanlogin';
   const statements = [
     [
-      `DO $ns_role$ BEGIN`,
-      `  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = ${literal}) THEN`,
-      `    CREATE ROLE ${quoted} ${createClause};`,
-      `  ELSE`,
-      `    ALTER ROLE ${quoted} ${createClause};`,
+      `DO $ns_role$`,
+      `DECLARE`,
+      `  r pg_catalog.pg_roles%ROWTYPE;`,
+      `BEGIN`,
+      `  IF NOT EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = ${literal}) THEN`,
+      `    CREATE ROLE ${quoted} ${loginKeyword} NOCREATEDB NOCREATEROLE NOINHERIT;`,
+      `  END IF;`,
+      `  SELECT * INTO STRICT r FROM pg_catalog.pg_roles WHERE rolname = ${literal};`,
+      `  IF ${loginMismatch} THEN ALTER ROLE ${quoted} ${loginKeyword}; END IF;`,
+      `  IF r.rolcreatedb THEN ALTER ROLE ${quoted} NOCREATEDB; END IF;`,
+      `  IF r.rolcreaterole THEN ALTER ROLE ${quoted} NOCREATEROLE; END IF;`,
+      `  IF r.rolinherit THEN ALTER ROLE ${quoted} NOINHERIT; END IF;`,
+      `  IF r.rolsuper THEN ALTER ROLE ${quoted} NOSUPERUSER; END IF;`,
+      `  IF r.rolbypassrls THEN ALTER ROLE ${quoted} NOBYPASSRLS; END IF;`,
+      `  IF r.rolreplication THEN ALTER ROLE ${quoted} NOREPLICATION; END IF;`,
+      `END $ns_role$;`,
+    ].join('\n'),
+  ];
+  if (password !== undefined) {
+    statements.push(`ALTER ROLE ${quoted} WITH PASSWORD ${quoteLiteral(password)};`);
+  }
+  return statements;
+}
+
+function replicationReaderRoleBlocks(role: string, password?: string): readonly string[] {
+  const safeRole = pgIdentifier(role, 'role');
+  const quoted = quoteIdent(safeRole, 'role');
+  const literal = quoteLiteral(safeRole);
+  const statements = [
+    [
+      `DO $ns_role$`,
+      `DECLARE`,
+      `  r pg_catalog.pg_roles%ROWTYPE;`,
+      `  has_rds_repl boolean;`,
+      `BEGIN`,
+      `  IF NOT EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = ${literal}) THEN`,
+      `    CREATE ROLE ${quoted} LOGIN NOCREATEDB NOCREATEROLE NOINHERIT;`,
+      `  END IF;`,
+      `  SELECT * INTO STRICT r FROM pg_catalog.pg_roles WHERE rolname = ${literal};`,
+      `  IF NOT r.rolcanlogin THEN ALTER ROLE ${quoted} LOGIN; END IF;`,
+      `  IF r.rolcreatedb THEN ALTER ROLE ${quoted} NOCREATEDB; END IF;`,
+      `  IF r.rolcreaterole THEN ALTER ROLE ${quoted} NOCREATEROLE; END IF;`,
+      `  IF r.rolinherit THEN ALTER ROLE ${quoted} NOINHERIT; END IF;`,
+      `  IF r.rolsuper THEN ALTER ROLE ${quoted} NOSUPERUSER; END IF;`,
+      `  has_rds_repl := EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = 'rds_replication')`,
+      `    AND pg_catalog.pg_has_role(r.oid, 'rds_replication', 'USAGE');`,
+      `  IF NOT r.rolreplication AND NOT has_rds_repl THEN`,
+      `    BEGIN`,
+      `      ALTER ROLE ${quoted} REPLICATION;`,
+      `    EXCEPTION WHEN insufficient_privilege THEN`,
+      `      IF EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = 'rds_replication') THEN`,
+      `        BEGIN`,
+      `          EXECUTE format('GRANT rds_replication TO %I WITH INHERIT TRUE', ${literal});`,
+      `        EXCEPTION WHEN insufficient_privilege THEN`,
+      `          RAISE WARNING 'netscript: could not grant REPLICATION or rds_replication to %; logical CDC requires REPLICATION (or rds_replication on AWS RDS).', ${literal};`,
+      `        END;`,
+      `      ELSE`,
+      `        RAISE WARNING 'netscript: could not grant REPLICATION to %; grant REPLICATION manually before starting CDC.', ${literal};`,
+      `      END IF;`,
+      `    END;`,
+      `  END IF;`,
+      `  IF NOT r.rolbypassrls THEN`,
+      `    BEGIN`,
+      `      ALTER ROLE ${quoted} BYPASSRLS;`,
+      `    EXCEPTION WHEN insufficient_privilege THEN`,
+      `      RAISE WARNING 'netscript: could not grant BYPASSRLS to %; CDC initialSnapshot: true on RLS-enabled tables will fail closed with db.rls.snapshot_filtered until BYPASSRLS is granted.', ${literal};`,
+      `    END;`,
       `  END IF;`,
       `END $ns_role$;`,
     ].join('\n'),
@@ -79,26 +148,29 @@ export function buildPrincipalProvisioningSql(
     ? undefined
     : pgIdentifier(options.replicationReaderRole, 'replicationReaderRole');
 
+  if (tenantRole === runtimeRole) {
+    throw new TypeError(
+      `tenantRole and tenantRuntimeRole must be distinct roles (both resolved to '${tenantRole}').`,
+    );
+  }
+  if (
+    replicationRole !== undefined &&
+    (replicationRole === tenantRole || replicationRole === runtimeRole)
+  ) {
+    throw new TypeError(
+      `replicationReaderRole must be distinct from tenantRole and tenantRuntimeRole (got '${replicationRole}').`,
+    );
+  }
+
   const statements: string[] = [
-    ...roleBlocks(
-      tenantRole,
-      'NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS',
-    ),
-    ...roleBlocks(
-      runtimeRole,
-      'LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS',
-      options.passwords?.tenantRuntime,
-    ),
+    ...nonPrivilegedRoleBlocks(tenantRole, false),
+    ...nonPrivilegedRoleBlocks(runtimeRole, true, options.passwords?.tenantRuntime),
     `GRANT ${quoteIdent(tenantRole, 'role')} TO ${quoteIdent(runtimeRole, 'role')} WITH SET TRUE;`,
   ];
 
   if (replicationRole) {
     statements.push(
-      ...roleBlocks(
-        replicationRole,
-        'LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT REPLICATION NOBYPASSRLS',
-        options.passwords?.replicationReader,
-      ),
+      ...replicationReaderRoleBlocks(replicationRole, options.passwords?.replicationReader),
     );
   }
 

@@ -567,7 +567,7 @@ Deno.test('verbose exception recording retains the original ORPCError and its ca
   assertStrictEquals(error.cause, cause);
 });
 
-Deno.test('ErrorHandlingPlugin maps all 15 closed DbError codes with sanitized client bodies and stripped cause', async () => {
+Deno.test('ErrorHandlingPlugin maps all 16 closed DbError codes with sanitized client bodies and stripped cause', async () => {
   const cases: readonly (readonly [string, string, number, boolean, 'warn' | 'error'])[] = [
     ['db.query.not_found', 'NOT_FOUND', 404, false, 'warn'],
     ['db.constraint.unique', 'CONFLICT', 409, false, 'warn'],
@@ -580,6 +580,7 @@ Deno.test('ErrorHandlingPlugin maps all 15 closed DbError codes with sanitized c
     ['db.connection.unavailable', 'SERVICE_UNAVAILABLE', 503, true, 'error'],
     ['db.connection.timeout', 'GATEWAY_TIMEOUT', 504, true, 'error'],
     ['db.rls.denied', 'FORBIDDEN', 403, false, 'warn'],
+    ['db.rls.snapshot_filtered', 'FORBIDDEN', 403, false, 'warn'],
     ['db.capability.unsupported', 'INTERNAL_SERVER_ERROR', 500, false, 'error'],
     ['db.policy.denied', 'FORBIDDEN', 403, false, 'warn'],
     ['db.migration.stale_plan', 'INTERNAL_SERVER_ERROR', 500, false, 'error'],

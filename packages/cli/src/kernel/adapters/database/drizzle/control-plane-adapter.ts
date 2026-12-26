@@ -586,6 +586,7 @@ export async function runDrizzleMigrate(options: {
   readonly expectedDigest?: string;
   readonly expectedTarget?: string;
   readonly connectionUrl: string;
+  readonly beforeApply?: () => Promise<void>;
 }) {
   const engine = inferEngine(options.workspaceDir, options.engine);
   const physicalTarget = computePhysicalTargetFingerprint(
@@ -611,6 +612,10 @@ export async function runDrizzleMigrate(options: {
       : {}),
   });
   const plan = await port.plan(options.target);
+  if (options.expectedDigest !== undefined && plan.digest !== options.expectedDigest) {
+    throw new DbError('db.migration.digest_mismatch', { target: options.target });
+  }
+  await options.beforeApply?.();
   const receipt = await port.apply(
     plan,
     options.expectedDigest !== undefined ? { expectedDigest: options.expectedDigest } : {},
@@ -627,6 +632,7 @@ export async function runDrizzleReset(options: {
   readonly syncUrl?: string;
   readonly authToken?: string;
   readonly connectionUrl: string;
+  readonly beforeApply?: () => Promise<void>;
 }) {
   const engine = inferEngine(options.workspaceDir, options.engine);
   const url = await normalizeConnectionForEngine(engine, options.connectionUrl);

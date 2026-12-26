@@ -19,14 +19,21 @@ handlers.
 
 - **`verifyCdcPrerequisites`:** Checks `wal_level = logical`, `max_replication_slots >= 1`,
   `max_wal_senders >= 1`, publication existence and table membership, `REPLICA IDENTITY` coverage of
-  the tenant column on tenant-scoped tables, and a live logical replication `IDENTIFY_SYSTEM`
-  handshake on the supplied connection before starting replication.
+  the tenant column on tenant-scoped tables, `pg_catalog.has_table_privilege(c.oid, 'SELECT')` and
+  `pg_catalog.row_security_active(c.oid)` on each subscribed table when `initialSnapshot` is `true`
+  (rejecting missing `SELECT` with `DbError('db.policy.denied')` and active RLS with
+  `DbError('db.rls.snapshot_filtered')`), and a live logical replication `IDENTIFY_SYSTEM` handshake
+  on the supplied connection before starting replication.
 - **`defineCdcStreamProjection`:** Declares which tables, primary-key columns (including composite
   multi-tenant keys such as `['tenant_id', 'id']`), projected fields, and routing keys cross the
   CDC boundary.
-- **`createPostgresCdcPort`:** Consumes the PostgreSQL logical replication slot, attaches
-  deterministic `(event.pk, lsn)` idempotency keys via `makeRealtimeIdempotencyKey`, and advances
-  `confirmed_flush_lsn` strictly after every downstream sink acknowledges durable delivery.
+- **`createPostgresCdcPort`:** Consumes the PostgreSQL logical replication slot, executes
+  `SET LOCAL row_security = off` during exported-snapshot backfills so RLS-filtered reads fail
+  closed with `DbError('db.rls.snapshot_filtered')`, attempts to drop incomplete backfill slots
+  before failing or stopping (emitting an `onWarning` if cleanup cannot reach PostgreSQL or if a
+  restart without `after` resumes an existing slot), attaches deterministic `(event.pk, lsn)`
+  idempotency keys via `makeRealtimeIdempotencyKey`, and advances `confirmed_flush_lsn` strictly
+  after every downstream sink acknowledges durable delivery.
 - **`createCdcFanoutDeliverer`:** Composes multiple `CdcDurableSink` targets (cache invalidation,
   materialized view refresh, Durable Streams publishing, worker enqueue, or trigger dispatch) into
   one all-or-nothing delivery boundary.
@@ -99,7 +106,10 @@ For single-process reactive reads over single-column primary-key tables,
 `createEmbeddedRealtime` backed by `drizzle-pulse/embedded`.
 
 - **No HTTP polling surface:** `createEmbeddedRealtime` runs strictly in embedded mode
-  (`pull: false`) and bridges database changes inside the server process.
+  (`pull: false`) and bridges database changes inside the server process. During `start()`, it checks
+  `pg_catalog.has_table_privilege(c.oid, 'SELECT')` and `pg_catalog.row_security_active(c.oid)` on
+  every configured table, rejecting missing `SELECT` with `DbError('db.policy.denied')` and
+  RLS-active roles with `DbError('db.rls.snapshot_filtered')`.
 - **Composite primary keys refused:** `defineRealtimeQueries` enforces single-column primary-key
   tables and throws `DbError('db.capability.unsupported')` on composite primary keys. Multi-tenant
   tables with composite keys (`['tenant_id', 'id']`) must use `defineCdcStreamProjection` and
@@ -188,8 +198,16 @@ re-check interval.
   `pendingStore` is omitted, `applyCommit` rejects directly so upstream CDC delivery retries without
   advancing WAL acknowledgement.
 - **Limits:** `DbCdcPort` and `createEmbeddedRealtime` require PostgreSQL configured with
-  `wal_level = logical` and a dedicated `replication_reader` principal. Calling CDC helpers on
-  MySQL, SQL Server, SQLite, or Turso fails closed with `DbError('db.capability.unsupported')`.
+  `wal_level = logical` and a dedicated `replication_reader` principal holding `REPLICATION` (or
+  `rds_replication` membership on AWS RDS) plus `SELECT` on published tables. Run
+  `netscript db migrate` after creating or altering a PostgreSQL publication so
+  `replication_reader` receives `SELECT` on newly published tables. Projections with
+  `initialSnapshot: true` on RLS-enabled tables also require `BYPASSRLS` on `replication_reader`
+  (set `initialSnapshot: false` for WAL-only streaming without an initial snapshot). After a hard
+  process crash (`SIGKILL`) or failed cleanup during an initial backfill, drop the incomplete slot
+  once with `SELECT pg_drop_replication_slot('ns_<space>_<name>')` before restarting so the
+  snapshot runs again. Calling CDC helpers on MySQL, SQL Server, SQLite, or Turso fails closed with
+  `DbError('db.capability.unsupported')`.
 - **Operation:** Run `verifyCdcPrerequisites` at startup, inspect replication slot lag in PostgreSQL
   (`pg_replication_slots`), and monitor sink latency and error counts through OpenTelemetry spans
   and `analyze_db_bottlenecks`.

@@ -306,6 +306,7 @@ Deno.test('capture one registered snapshot and classify errors without reading r
       '57014',
       '57P01',
       'db.rls.denied',
+      'db.rls.snapshot_filtered',
       'db.' + marker,
       'db.tx.unknown_commit_outcome',
     ]
@@ -333,6 +334,7 @@ Deno.test('capture one registered snapshot and classify errors without reading r
     'db.connection.timeout',
     'db.connection.unavailable',
     'db.rls.denied',
+    'db.rls.snapshot_filtered',
     'unknown',
     'db.tx.unknown_commit_outcome',
   ]);

@@ -35,7 +35,9 @@ export interface RlsVerificationReport {
 
 /**
  * Inspect live PostgreSQL `pg_catalog` state to prove three-principal fail-closed isolation:
- * 1. `tenantRuntimeRole` is `NOT rolsuper`, `NOT rolbypassrls`, and holds `SET` membership in `tenantRole`.
+ * 1. `tenantRuntimeRole` is `NOT rolsuper`, `NOT rolbypassrls`, cannot assume or administer any
+ *    `rolsuper` or `rolbypassrls` role via `SET ROLE` or `ADMIN OPTION`, and holds `SET` membership
+ *    in a `NOSUPERUSER NOBYPASSRLS` `tenantRole`.
  * 2. Every RLS table enforces `relrowsecurity = true`, `relforcerowsecurity = true`, and an active policy for `tenantRole`.
  * 3. Every regular view explicitly sets `security_invoker=true` in `pg_class.reloptions` (rejecting `NULL`, absent, or `false`).
  * 4. Every cross-tenant materialized view denies `SELECT` to both `tenantRuntimeRole` and `tenantRole`.
@@ -70,26 +72,43 @@ export async function verifyRlsPrincipals(
   const tenantRole = pgIdentifier(options.tenantRole ?? TENANT_ROLE_NAME, 'tenantRole');
   const violations: string[] = [];
 
-  // 1. Verify runtime principal is NOSUPERUSER NOBYPASSRLS and has SET membership in tenantRole.
+  // 1. Verify runtime principal is NOSUPERUSER NOBYPASSRLS, cannot SET ROLE to a privileged role,
+  //    and has SET membership in a non-privileged tenantRole.
   const roleRes = await querier.query<{
     readonly runtime_exists: boolean;
     readonly rolsuper: boolean | null;
     readonly rolbypassrls: boolean | null;
     readonly tenant_role_oid: number | null;
+    readonly tenant_rolsuper: boolean | null;
+    readonly tenant_rolbypassrls: boolean | null;
     readonly has_set_membership: boolean;
+    readonly can_set_privileged_role: boolean;
   }>(
     `SELECT
        (rt.oid IS NOT NULL) AS runtime_exists,
        rt.rolsuper,
        rt.rolbypassrls,
        tr.oid::int AS tenant_role_oid,
+       tr.rolsuper AS tenant_rolsuper,
+       tr.rolbypassrls AS tenant_rolbypassrls,
        EXISTS(
          SELECT 1
            FROM pg_catalog.pg_auth_members m
           WHERE m.roleid = tr.oid
             AND m.member = rt.oid
             AND m.set_option = true
-       ) AS has_set_membership
+       ) AS has_set_membership,
+       EXISTS(
+         SELECT 1
+           FROM pg_catalog.pg_roles priv
+          WHERE rt.oid IS NOT NULL
+            AND priv.oid <> rt.oid
+            AND (priv.rolsuper OR priv.rolbypassrls)
+            AND (
+              pg_catalog.pg_has_role(rt.oid, priv.oid, 'SET')
+              OR pg_catalog.pg_has_role(rt.oid, priv.oid, 'MEMBER WITH ADMIN OPTION')
+            )
+       ) AS can_set_privileged_role
      FROM (SELECT 1) AS one
      LEFT JOIN pg_catalog.pg_roles rt ON rt.rolname = $1
      LEFT JOIN pg_catalog.pg_roles tr ON tr.rolname = $2`,
@@ -102,9 +121,16 @@ export async function verifyRlsPrincipals(
   } else {
     if (roleRow.rolsuper) violations.push(`principal:${runtimeRole}:superuser`);
     if (roleRow.rolbypassrls) violations.push(`principal:${runtimeRole}:bypassrls`);
+    if (roleRow.can_set_privileged_role) {
+      violations.push(`principal:${runtimeRole}:can_set_privileged_role`);
+    }
     if (!roleRow.tenant_role_oid) violations.push(`principal:${tenantRole}:missing`);
-    else if (!roleRow.has_set_membership) {
-      violations.push(`principal:${runtimeRole}:missing_set_membership:${tenantRole}`);
+    else {
+      if (roleRow.tenant_rolsuper) violations.push(`principal:${tenantRole}:superuser`);
+      if (roleRow.tenant_rolbypassrls) violations.push(`principal:${tenantRole}:bypassrls`);
+      if (!roleRow.has_set_membership) {
+        violations.push(`principal:${runtimeRole}:missing_set_membership:${tenantRole}`);
+      }
     }
   }
 

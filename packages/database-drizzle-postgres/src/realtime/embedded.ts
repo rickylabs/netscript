@@ -168,9 +168,18 @@ export function createEmbeddedRealtime<
   const builtBuilders: Record<string, ReturnType<typeof pulse> | unknown> = {};
   const columnsByQuery = new Map<string, readonly string[] | undefined>();
   const hasArgsByQuery = new Map<string, boolean>();
+  const checkedTables: { readonly schema: string; readonly table: string }[] = [];
+  const seenTables = new Set<string>();
 
   for (const [name, def] of Object.entries(queries)) {
     assertSinglePkTable(def.table as PgTable, space);
+    const tableCfg = getTableConfig(def.table as PgTable);
+    const tableSchema = tableCfg.schema ?? 'public';
+    const tableKey = `${tableSchema}.${tableCfg.name}`;
+    if (!seenTables.has(tableKey)) {
+      seenTables.add(tableKey);
+      checkedTables.push({ schema: tableSchema, table: tableCfg.name });
+    }
     columnsByQuery.set(name, def.columns);
     hasArgsByQuery.set(name, def.args !== undefined);
 
@@ -243,6 +252,28 @@ export function createEmbeddedRealtime<
   return {
     async start(): Promise<void> {
       try {
+        for (const entry of checkedTables) {
+          const res = await pool.execute(
+            `SELECT pg_catalog.row_security_active(c.oid) AS rls_active,
+                    pg_catalog.has_table_privilege(c.oid, 'SELECT') AS can_select
+             FROM pg_catalog.pg_class c
+             JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+             WHERE n.nspname = $1 AND c.relname = $2 AND c.relkind IN ('r', 'p')`,
+            [entry.schema, entry.table],
+            { mode: 'object' },
+          );
+          const rows = res.rows as readonly {
+            readonly rls_active?: boolean;
+            readonly can_select?: boolean;
+          }[];
+          const entity = `${entry.schema}.${entry.table}`;
+          if (rows[0] && rows[0].can_select === false) {
+            throw new DbError('db.policy.denied', { target, space, entity });
+          }
+          if (rows[0]?.rls_active) {
+            throw new DbError('db.rls.snapshot_filtered', { target, space, entity });
+          }
+        }
         await runtime.start();
       } catch (error) {
         throw mapPostgresError(error, { target, space });

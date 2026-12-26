@@ -7,9 +7,10 @@
  * `finally` so sibling test files remain untouched.
  */
 
-import { assert, assertEquals, assertMatch } from '@std/assert';
+import { assert, assertEquals, assertMatch, assertRejects } from '@std/assert';
 import { join, resolve } from '@std/path';
 import { sql } from 'drizzle-orm';
+import { DbError } from '@netscript/database/contracts';
 import { defineDatabase, defineDbSpace, postgres } from '@netscript/database-drizzle-postgres';
 import { generateDrizzleAppSpaceBundle } from '../src/kernel/templates/drizzle/generate-drizzle-workspace.ts';
 import { generateDrizzleConfig } from '../src/kernel/templates/drizzle/generate-drizzle-config.ts';
@@ -19,7 +20,14 @@ import {
   performAdoptWorkspaceCutover,
   preflightAdoptDatabase,
 } from '../src/kernel/adapters/database/drizzle/adopt-reconciler.ts';
-import { runWorkspaceSeed } from '../src/kernel/adapters/database/drizzle/role-and-seed-adapter.ts';
+import { migrationDigest } from '@netscript/database-drizzle/migrations';
+import {
+  diagnoseDrizzleTarget,
+  provisionScopedRoles,
+  runWorkspaceSeed,
+} from '../src/kernel/adapters/database/drizzle/role-and-seed-adapter.ts';
+import { runDrizzleMigrate } from '../src/kernel/adapters/database/drizzle/control-plane-adapter.ts';
+import { runDrizzleDbOperation } from '../src/kernel/application/database/run-drizzle-db-operation.ts';
 
 const BASE_PG_URL = Deno.env.get('DRIZZLE_POSTGRES_URL');
 const REPO_ROOT = resolve(new URL('../../..', import.meta.url).pathname);
@@ -1430,6 +1438,409 @@ try {
         assert(registryAfter.includes('./ns_workers/space.generated.ts'));
       } finally {
         await Deno.remove(parent, { recursive: true });
+      }
+    });
+  },
+});
+
+Deno.test({
+  name:
+    'W6 live PG 18 (#3342): roles provision before tenantIsolation DDL, CDC grants narrow to publication tables, non-superuser owner re-provisions cleanly with warnings, and db doctor checks cdcRoleBypassRls + rds_replication',
+  ignore: !BASE_PG_URL,
+  async fn() {
+    await withScratchDatabase(BASE_PG_URL!, 'w6_3342', async (dbUrl, dbName) => {
+      const suffix = crypto.randomUUID().replaceAll('-', '').slice(0, 8);
+      const managedOwner = `ns_mowner_${suffix}`;
+      const managedPass = `mpass_${suffix}`;
+      const rtRole = `ns_rt_${suffix}`;
+      const cdcRole = `ns_cdc_${suffix}`;
+      const rtPass = `rpass_${suffix}`;
+      const cdcPass = `cpass_${suffix}`;
+      const tmpRoot = await Deno.makeTempDir({ prefix: 'ns-w6-3342-' });
+
+      const adminSpace = defineDbSpace('ns_admin', {
+        schema: {},
+        migrations: [],
+        rls: { enabled: false },
+      });
+      const admin = await defineDatabase({
+        targets: { admin: postgres({ connection: dbUrl, max: 1 }) },
+        spaces: { admin: [adminSpace] },
+      }).connect();
+
+      try {
+        // 1. Fresh-DB tenantIsolation migration (CREATE POLICY ... TO netscript_app_tenant)
+        //    succeeds when roles are provisioned BEFORE port.apply(plan) via runDrizzleDbOperation!
+        const rlsSql = [
+          `CREATE SCHEMA IF NOT EXISTS "billing";`,
+          `CREATE TABLE "billing"."invoices" (
+            "tenant_id" uuid NOT NULL,
+            "id" text NOT NULL,
+            PRIMARY KEY ("tenant_id", "id")
+          );`,
+          `ALTER TABLE "billing"."invoices" ENABLE ROW LEVEL SECURITY;`,
+          `ALTER TABLE "billing"."invoices" FORCE ROW LEVEL SECURITY;`,
+          `CREATE POLICY "ns_tenant_isolation" ON "billing"."invoices" AS PERMISSIVE FOR ALL TO "netscript_app_tenant"
+            USING ("tenant_id" = pg_catalog.current_setting('netscript.tenant_id', true)::uuid)
+            WITH CHECK ("tenant_id" = pg_catalog.current_setting('netscript.tenant_id', true)::uuid);`,
+          `CREATE TABLE "billing"."private_audit" ("id" text PRIMARY KEY);`,
+        ].join('\n');
+        const rlsDigest = await migrationDigest(rlsSql);
+        const wsDir = join(tmpRoot, 'database', 'postgres');
+        const billingDir = join(wsDir, 'spaces', 'billing');
+        await Deno.mkdir(billingDir, { recursive: true });
+        await Deno.writeTextFile(
+          join(billingDir, 'migrations.generated.ts'),
+          `import type { SpaceMigration } from '@netscript/database-drizzle';
+export const migrations: readonly SpaceMigration[] = ${
+            JSON.stringify([{ id: '0001_billing_rls', sql: rlsSql, digest: rlsDigest }], null, 2)
+          };
+`,
+        );
+        await Deno.writeTextFile(
+          join(billingDir, 'space.ts'),
+          `import { defineDbSpace } from '@netscript/database-drizzle';
+import { migrations } from './migrations.generated.ts';
+export const billingSpace = defineDbSpace('billing', {
+  schema: {},
+  migrations,
+  rls: { enabled: true },
+});
+`,
+        );
+        await Deno.writeTextFile(
+          join(wsDir, 'spaces', 'registry.generated.ts'),
+          `import { billingSpace } from './billing/space.ts';
+export const registeredSpaces = [billingSpace] as const;
+`,
+        );
+
+        // Verify roles provision BEFORE migrations on a fresh DB (order proof: beforeApply precedes migrate apply):
+        const orderTrace: string[] = [];
+        const opRes = await runDrizzleDbOperation(
+          {
+            verb: 'migrate',
+            projectRoot: tmpRoot,
+            target: 'main',
+            engine: 'postgres',
+            workspaceDir: wsDir,
+            roleScoped: true,
+            runtimePassword: rtPass,
+            cdcPassword: cdcPass,
+            connectionUrl: dbUrl,
+            env: {},
+          },
+          {
+            plan: () => Promise.resolve({}),
+            generate: () => Promise.resolve({ status: 'no_changes' }),
+            migrate: async (input) => {
+              const res = await runDrizzleMigrate({
+                ...input,
+                beforeApply: async () => {
+                  await input.beforeApply?.();
+                  orderTrace.push('beforeApply');
+                },
+              });
+              orderTrace.push('applied');
+              return res;
+            },
+            reset: () => Promise.resolve({ schemas: [] }),
+            push: () => Promise.resolve({ status: 'no_changes' }),
+            check: () => Promise.resolve({ ok: true, exitCode: 0 }),
+            pull: () => Promise.resolve({ status: 'no_changes' }),
+            dtoEmit: () => Promise.resolve({}),
+            provisionRoles: async (input) => {
+              orderTrace.push(`provision:${input.phase ?? 'all'}`);
+              await provisionScopedRoles({
+                ...input,
+                runtimeRole: rtRole,
+                cdcRole,
+              });
+            },
+            seed: () => Promise.resolve({}),
+            doctor: diagnoseDrizzleTarget,
+            startPgWeb: () => Promise.resolve({ exitCode: 0, message: '' }),
+          },
+        );
+        assertEquals(opRes.ok, true);
+        assertEquals(orderTrace, ['provision:roles', 'beforeApply', 'applied', 'provision:grants']);
+
+        // 2. Publication-only SELECT grant narrowing & revocation of legacy blanket SELECT grants!
+        await admin.spaces.ns_admin!.execute(async (d) => {
+          await d.execute(
+            sql.raw(`CREATE PUBLICATION "ns_pub_billing_${suffix}" FOR TABLE "billing"."invoices"`),
+          );
+          // Simulate a beta.1 blanket grant that should be revoked by provisionScopedRoles:
+          await d.execute(
+            sql.raw(`GRANT SELECT ON ALL TABLES IN SCHEMA "billing" TO "${cdcRole}"`),
+          );
+        });
+
+        await provisionScopedRoles({
+          target: 'main',
+          ownerUrl: dbUrl,
+          schemas: ['billing'],
+          runtimeRole: rtRole,
+          runtimePassword: rtPass,
+          cdcRole,
+          cdcPassword: cdcPass,
+        });
+
+        await admin.spaces.ns_admin!.execute(async (d) => {
+          const privs = await d.execute(
+            sql.raw(`
+              SELECT
+                pg_catalog.has_table_privilege('${cdcRole}', 'billing.invoices', 'SELECT') AS pub_sel,
+                pg_catalog.has_table_privilege('${cdcRole}', 'billing.private_audit', 'SELECT') AS priv_sel
+            `),
+          );
+          const row = privs.rows[0] as { pub_sel: boolean; priv_sel: boolean };
+          assertEquals(row.pub_sel, true, 'published table must grant SELECT to cdcRole');
+          assertEquals(row.priv_sel, false, 'unpublished table must NOT grant SELECT to cdcRole');
+        });
+
+        // 3. db doctor reports cdcRoleBypassRls accurately and warns when BYPASSRLS or published SELECT is absent
+        const docOk = await diagnoseDrizzleTarget({
+          target: 'main',
+          ownerUrl: dbUrl,
+          roleScopedExpected: true,
+          cdcRoleExpected: true,
+          runtimeRole: rtRole,
+          cdcRole,
+        });
+        if (docOk.walLevel === 'logical') {
+          assertEquals(docOk.ok, true);
+        } else {
+          assert(
+            docOk.issues.length === 1 && docOk.issues[0]!.includes('wal_level'),
+            `expected only wal_level issue on non-logical server, got ${JSON.stringify(docOk)}`,
+          );
+        }
+        assertEquals(docOk.cdcRolePresent, true);
+        assertEquals(docOk.cdcRoleReplication, true);
+        assertEquals(docOk.cdcRoleBypassRls, true);
+        assertEquals(docOk.warnings, undefined);
+
+        // 3a. Published table added after migrate without SELECT triggers db doctor warning (M3)
+        await admin.spaces.ns_admin!.execute(async (d) => {
+          await d.execute(
+            sql.raw(
+              `ALTER PUBLICATION "ns_pub_billing_${suffix}" ADD TABLE "billing"."private_audit"`,
+            ),
+          );
+        });
+        const docMissingSel = await diagnoseDrizzleTarget({
+          target: 'main',
+          ownerUrl: dbUrl,
+          roleScopedExpected: true,
+          cdcRoleExpected: true,
+          runtimeRole: rtRole,
+          cdcRole,
+        });
+        assert(
+          (docMissingSel.warnings ?? []).some((w) => w.includes('billing.private_audit')),
+          `expected missing SELECT warning for billing.private_audit, got ${
+            JSON.stringify(docMissingSel)
+          }`,
+        );
+        await admin.spaces.ns_admin!.execute(async (d) => {
+          await d.execute(
+            sql.raw(
+              `ALTER PUBLICATION "ns_pub_billing_${suffix}" DROP TABLE "billing"."private_audit"`,
+            ),
+          );
+        });
+
+        await admin.spaces.ns_admin!.execute(async (d) => {
+          await d.execute(sql.raw(`ALTER ROLE "${cdcRole}" NOBYPASSRLS`));
+        });
+        const docNoBypass = await diagnoseDrizzleTarget({
+          target: 'main',
+          ownerUrl: dbUrl,
+          roleScopedExpected: true,
+          cdcRoleExpected: true,
+          runtimeRole: rtRole,
+          cdcRole,
+        });
+        assertEquals(docNoBypass.cdcRoleBypassRls, false);
+        assert(
+          (docNoBypass.warnings ?? []).some((w) => w.includes('BYPASSRLS')),
+          `expected BYPASSRLS warning in doctor output, got ${JSON.stringify(docNoBypass)}`,
+        );
+
+        // 3b. db doctor recognizes AWS RDS rds_replication membership when rolreplication is false
+        let createdRdsRepl = false;
+        try {
+          await admin.spaces.ns_admin!.execute(async (d) => {
+            const existsRes = await d.execute(
+              sql`SELECT 1 AS ok FROM pg_catalog.pg_roles WHERE rolname = 'rds_replication'`,
+            );
+            if (existsRes.rows.length === 0) {
+              await d.execute(sql.raw(`CREATE ROLE "rds_replication" NOLOGIN`));
+              createdRdsRepl = true;
+            }
+            await d.execute(sql.raw(`ALTER ROLE "${cdcRole}" NOREPLICATION`));
+            await d.execute(
+              sql.raw(`GRANT "rds_replication" TO "${cdcRole}" WITH INHERIT TRUE`),
+            );
+          });
+          const docRds = await diagnoseDrizzleTarget({
+            target: 'main',
+            ownerUrl: dbUrl,
+            roleScopedExpected: true,
+            cdcRoleExpected: true,
+            runtimeRole: rtRole,
+            cdcRole,
+          });
+          assertEquals(
+            docRds.cdcRoleReplication,
+            true,
+            'db doctor must recognize rds_replication USAGE membership alongside rolreplication',
+          );
+        } finally {
+          await admin.spaces.ns_admin!.execute(async (d) => {
+            await d.execute(sql.raw(`REVOKE "rds_replication" FROM "${cdcRole}"`)).catch(() => {});
+            await d.execute(sql.raw(`ALTER ROLE "${cdcRole}" REPLICATION`)).catch(() => {});
+            if (createdRdsRepl) {
+              await d.execute(sql.raw(`DROP ROLE IF EXISTS "rds_replication"`)).catch(() => {});
+            }
+          }).catch(() => {});
+        }
+
+        // 4. Managed PG simulation: non-superuser owner (CREATEROLE, NOSUPERUSER, NOBYPASSRLS, NOREPLICATION)
+        //    runs provisionScopedRoles TWICE cleanly, preserves tenant_runtime grants, and logs startup warnings!
+        const mRt = `ns_mrt_${suffix}`;
+        const mCdc = `ns_mcdc_${suffix}`;
+        await admin.spaces.ns_admin!.execute(async (d) => {
+          await d.execute(
+            sql.raw(
+              `CREATE ROLE "${managedOwner}" LOGIN CREATEROLE NOSUPERUSER NOBYPASSRLS NOREPLICATION PASSWORD '${managedPass}'`,
+            ),
+          );
+          await d.execute(sql.raw(`ALTER DATABASE "${dbName}" OWNER TO "${managedOwner}"`));
+          await d.execute(
+            sql.raw(`GRANT CREATE, CONNECT ON DATABASE "${dbName}" TO "${managedOwner}"`),
+          );
+          // Give managedOwner ADMIN OPTION on netscript_app_tenant (mirrors RDS where owner created it)
+          await d.execute(
+            sql.raw(`GRANT "netscript_app_tenant" TO "${managedOwner}" WITH ADMIN TRUE`),
+          );
+        });
+        const ownerParsed = new URL(dbUrl);
+        ownerParsed.username = managedOwner;
+        ownerParsed.password = managedPass;
+        const managedOwnerUrl = ownerParsed.toString();
+
+        const capturedWarnings: string[] = [];
+        const origWarn = console.warn;
+        console.warn = (...args: unknown[]) => {
+          capturedWarnings.push(args.map(String).join(' '));
+        };
+        try {
+          // Run 1: create roles + schema + grants as non-superuser owner
+          await provisionScopedRoles({
+            target: 'main',
+            ownerUrl: managedOwnerUrl,
+            schemas: ['managed_app'],
+            runtimeRole: mRt,
+            runtimePassword: rtPass,
+            cdcRole: mCdc,
+            cdcPassword: cdcPass,
+          });
+          // Create a table owned by managedOwner, then run 2nd provisioning (idempotent re-run!)
+          const ownerSpace = defineDbSpace('managed_app', {
+            schema: {},
+            migrations: [],
+            rls: { enabled: false },
+          });
+          const ownerDb = await defineDatabase({
+            targets: { main: postgres({ connection: managedOwnerUrl, max: 1 }) },
+            spaces: { main: [ownerSpace] },
+          }).connect();
+          try {
+            await ownerDb.spaces.managed_app!.execute(async (d) => {
+              await d.execute(sql.raw(`CREATE TABLE "managed_app"."items" ("id" int PRIMARY KEY)`));
+            });
+          } finally {
+            await ownerDb.close();
+          }
+
+          await provisionScopedRoles({
+            target: 'main',
+            ownerUrl: managedOwnerUrl,
+            schemas: ['managed_app'],
+            runtimeRole: mRt,
+            runtimePassword: rtPass,
+            cdcRole: mCdc,
+            cdcPassword: cdcPass,
+          });
+        } finally {
+          console.warn = origWarn;
+        }
+
+        assert(
+          capturedWarnings.some((w) => w.includes('lacks REPLICATION')),
+          `expected REPLICATION startup warning, got ${JSON.stringify(capturedWarnings)}`,
+        );
+        assert(
+          capturedWarnings.some((w) => w.includes('lacks BYPASSRLS')),
+          `expected BYPASSRLS startup warning, got ${JSON.stringify(capturedWarnings)}`,
+        );
+
+        await admin.spaces.ns_admin!.execute(async (d) => {
+          const checkRt = await d.execute(
+            sql.raw(`
+              SELECT
+                pg_catalog.has_table_privilege('${mRt}', 'managed_app.items', 'SELECT') AS can_select,
+                pg_catalog.has_table_privilege('${mRt}', 'managed_app.items', 'INSERT') AS can_insert
+            `),
+          );
+          const rtRow = checkRt.rows[0] as { can_select: boolean; can_insert: boolean };
+          assertEquals(
+            rtRow.can_select,
+            true,
+            'tenant_runtime must keep SELECT grant on managed PG',
+          );
+          assertEquals(
+            rtRow.can_insert,
+            true,
+            'tenant_runtime must keep INSERT grant on managed PG',
+          );
+
+          // Security boundary: if tenant_runtime somehow gained BYPASSRLS, non-superuser provisioning MUST fail hard!
+          await d.execute(sql.raw(`ALTER ROLE "${mRt}" BYPASSRLS`));
+        });
+
+        const elevatedErr = await assertRejects(
+          () =>
+            provisionScopedRoles({
+              target: 'main',
+              ownerUrl: managedOwnerUrl,
+              schemas: ['managed_app'],
+              runtimeRole: mRt,
+              runtimePassword: rtPass,
+            }),
+          DbError,
+        );
+        assertEquals(
+          elevatedErr.code,
+          'db.policy.denied',
+          'non-superuser provisioning must fail closed with db.policy.denied if tenant_runtime has BYPASSRLS that cannot be stripped',
+        );
+      } finally {
+        await admin.spaces.ns_admin!.execute(async (d) => {
+          await d.execute(sql.raw(`ALTER DATABASE "${dbName}" OWNER TO CURRENT_USER`)).catch(
+            () => {},
+          );
+          for (
+            const r of [rtRole, cdcRole, `ns_mrt_${suffix}`, `ns_mcdc_${suffix}`, managedOwner]
+          ) {
+            await d.execute(sql.raw(`DROP OWNED BY "${r}"`)).catch(() => {});
+            await d.execute(sql.raw(`DROP ROLE IF EXISTS "${r}"`)).catch(() => {});
+          }
+        }).catch(() => {});
+        await admin.close();
+        await Deno.remove(tmpRoot, { recursive: true }).catch(() => {});
       }
     });
   },
