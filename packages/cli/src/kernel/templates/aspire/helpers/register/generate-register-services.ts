@@ -16,6 +16,7 @@ import { withDatabasePermissions } from './database-permissions.ts';
 import { renderHttpEndpointCall } from './render-http-endpoint.ts';
 import { isExternalDenoEntrypoint } from './registration-preamble.ts';
 import { renderDeclaredEnvironmentLines } from './resolve-resource-environment.ts';
+import { hasDenoWatchMode } from './watch-flags.ts';
 
 /**
  * Generates the `register-services.mts` file content for a scaffolded Aspire
@@ -51,6 +52,8 @@ export function generateRegisterServices(options: RegisterServicesOptions): stri
     const defaultPermissions = entryPermissions
       ? denoDefaults.Permissions
       : withDatabasePermissions(denoDefaults.Permissions, databaseEngine, dbPermOptions);
+    const effectivePermissions = entryPermissions ?? defaultPermissions;
+    const isWatched = hasDenoWatchMode(watchMode, effectivePermissions);
 
     const lines: string[] = [];
     lines.push(`  // --- ${name} ---`);
@@ -132,6 +135,10 @@ export function generateRegisterServices(options: RegisterServicesOptions): stri
       `      await resource.withEnvironment('NETSCRIPT_INSTALLATION_SECRET_FILE', installationSecretFile);`,
     );
     lines.push(`    }`);
+    if (isWatched) {
+      lines.push(`    // Lets the service end the Deno watcher when Aspire stops it.`);
+      lines.push(`    await resource.withEnvironment('NETSCRIPT_WATCH_MODE', 'true');`);
+    }
 
     // OTEL telemetry — Aspire 17 AddDenoApp registers an optional HTTP OTLP exporter
     // and preserves service.instance.id alongside service.version.
