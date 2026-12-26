@@ -591,6 +591,8 @@ Deno.test('W7 (#3340): generated SQLite and Turso migrate.ts + seed.ts survive r
       for (let round = 0; round < rounds; round++) {
         const dbPath = join(dir, `race-${engine}-${round}.db`);
         const env: Record<string, string> = {
+          CI: 'false',
+          NETSCRIPT_ENV: 'development',
           DATABASE_URL: dbPath,
           ConnectionStrings__main: dbPath,
           NETSCRIPT_DB_TARGET: 'main',

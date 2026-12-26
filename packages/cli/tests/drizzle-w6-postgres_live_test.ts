@@ -2079,6 +2079,8 @@ Deno.test({
 
         const migrateScript = join(tmpRoot, 'database', 'postgres', 'scripts', 'migrate.ts');
         const childEnv: Record<string, string> = {
+          CI: 'false',
+          NETSCRIPT_ENV: 'development',
           DATABASE_URL: dbUrl,
           ConnectionStrings__main: dbUrl,
           NETSCRIPT_DB_TARGET: 'main',
