@@ -73,6 +73,7 @@ export function createSqliteMigrationPort(
   return {
     plan: port.plan,
     apply: port.apply,
+    applyLatest: port.applyLatest,
     verifyNoDrift: port.verifyNoDrift,
     [Symbol.asyncDispose]: () => store[Symbol.asyncDispose](),
   };

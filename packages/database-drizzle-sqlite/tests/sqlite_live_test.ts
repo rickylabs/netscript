@@ -328,3 +328,58 @@ Deno.test('sqlite proxy codecs hydrate timestamp_ms, timestamp, boolean, json, b
     assertEquals(selectedNull?.amount, null);
   });
 });
+
+Deno.test('live SQLite (#3340): concurrent multi-process applyLatest serializes via cross-process file lock without errors', async () => {
+  const tmpDir = await Deno.makeTempDir({ prefix: 'ns-sqlite-3340-' });
+  const root = fileURLToPath(new URL('../../../', import.meta.url));
+  const pkgDir = fileURLToPath(new URL('../', import.meta.url));
+  const workerPath = `${tmpDir}/worker.ts`;
+  try {
+    await Deno.writeTextFile(
+      workerPath,
+      [
+        `import { defineDbSpace } from '${pkgDir}mod.ts';`,
+        `import { createSqliteMigrationPort } from '${pkgDir}src/migrations/mod.ts';`,
+        `import { migrationDigest } from '@netscript/database-drizzle/migrations';`,
+        `const dbPath = Deno.args[0]!;`,
+        `const ddl = 'CREATE TABLE orders__items (id INTEGER PRIMARY KEY AUTOINCREMENT, sku TEXT NOT NULL UNIQUE);';`,
+        `const space = defineDbSpace('orders', { schema: {}, migrations: [{ id: '0001_init', sql: ddl, digest: await migrationDigest(ddl) }] });`,
+        `await using port = createSqliteMigrationPort({ target: 'main', connection: dbPath, spaces: [space] });`,
+        `const receipt = await port.applyLatest('main');`,
+        `console.log(JSON.stringify(receipt.applied));`,
+      ].join('\n'),
+    );
+
+    const rounds = 8;
+    for (let round = 0; round < rounds; round++) {
+      const dbPath = `${tmpDir}/race-${round}.sqlite`;
+      const procs = [0, 1].map(() =>
+        new Deno.Command(Deno.execPath(), {
+          args: ['run', '-A', '--config', `${root}deno.json`, '--no-lock', workerPath, dbPath],
+          cwd: root,
+          stdout: 'piped',
+          stderr: 'piped',
+        }).output()
+      );
+      const outputs = await Promise.all(procs);
+      const appliedCounts: number[] = [];
+      for (const out of outputs) {
+        const stderr = new TextDecoder().decode(out.stderr).trim();
+        const stdout = new TextDecoder().decode(out.stdout).trim();
+        assert(
+          out.success,
+          `round ${round} child failed (code ${out.code}): ${stderr || stdout}`,
+        );
+        const applied = JSON.parse(stdout.split(/\r?\n/).at(-1) ?? '[]') as string[];
+        appliedCounts.push(applied.length);
+      }
+      assertEquals(
+        appliedCounts.sort((a, b) => a - b),
+        [0, 1],
+        `round ${round} expected [0, 1] applied counts, got ${JSON.stringify(appliedCounts)}`,
+      );
+    }
+  } finally {
+    await Deno.remove(tmpDir, { recursive: true }).catch(() => {});
+  }
+});

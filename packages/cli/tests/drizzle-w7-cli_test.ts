@@ -1,5 +1,5 @@
 import { assert, assertEquals, assertRejects, assertStringIncludes } from '@std/assert';
-import { join } from '@std/path';
+import { dirname, fromFileUrl, join, toFileUrl } from '@std/path';
 import { DbError } from '@netscript/database/contracts';
 import { NetScriptConfigSchema } from '@netscript/aspire/config';
 import { DenoFileSystem } from '../src/kernel/adapters/runtime/file-system/deno-file-system.ts';
@@ -438,18 +438,26 @@ Deno.test('Generated non-PG scripts wire role provisioning, Turso Sync/External 
       );
       const registrySrc = await Deno.readTextFile(join(dir, 'database', 'registry.ts'));
 
+      assertStringIncludes(migrateSrc, 'port.applyLatest(target)');
+
       if (engine === 'mysql') {
         assertStringIncludes(migrateSrc, 'NETSCRIPT_DB_ROLE_SCOPED');
         assertStringIncludes(migrateSrc, 'mysqlStringLiteral');
         assertStringIncludes(migrateSrc, 'quoteMysqlGrantDatabase');
+        assertStringIncludes(migrateSrc, "GET_LOCK('netscript:provision_roles'");
+        assertStringIncludes(seedSrc, 'GET_LOCK(');
         assert(!migrateSrc.includes('FLUSH PRIVILEGES'));
         assertStringIncludes(migrateSrc, "ESCAPE '\\\\\\\\'");
       } else if (engine === 'mssql') {
         assertStringIncludes(migrateSrc, 'NETSCRIPT_DB_ROLE_SCOPED');
+        assertStringIncludes(migrateSrc, 'sp_getapplock');
+        assertStringIncludes(migrateSrc, 'ERROR_NUMBER() <> 15025');
+        assertStringIncludes(seedSrc, 'sp_getapplock');
         assertStringIncludes(migrateSrc, 'sys.foreign_keys');
       } else if (engine === 'sqlite') {
         assertStringIncludes(migrateSrc, 'Deno.mkdir(parentDir, { recursive: true })');
         assertStringIncludes(migrateSrc, '--reset');
+        assertStringIncludes(seedSrc, 'd.transaction(');
       } else if (engine === 'turso') {
         assertStringIncludes(registrySrc, 'NETSCRIPT_DB_TURSO_MODE');
         assertStringIncludes(registrySrc, 'NETSCRIPT_DB_SYNC_URL');
@@ -457,6 +465,7 @@ Deno.test('Generated non-PG scripts wire role provisioning, Turso Sync/External 
         assertStringIncludes(migrateSrc, '--sync');
         assertStringIncludes(migrateSrc, 'NETSCRIPT_DB_SYNC_URL');
         assertStringIncludes(seedSrc, 'NETSCRIPT_DB_TURSO_MODE');
+        assertStringIncludes(seedSrc, 'd.transaction(');
       }
     });
   }
@@ -515,4 +524,168 @@ Deno.test('Generated non-PG scripts wire role provisioning, Turso Sync/External 
       );
     }
   });
+});
+
+Deno.test('W7 (#3340): generated SQLite and Turso migrate.ts + seed.ts survive real multi-process concurrency with zero errors and zero duplicate seed rows', async () => {
+  const repoRoot = join(dirname(fromFileUrl(import.meta.url)), '..', '..', '..');
+  const rootDenoJson = JSON.parse(await Deno.readTextFile(join(repoRoot, 'deno.json'))) as {
+    readonly catalog?: Readonly<Record<string, string>>;
+  };
+  const catalog = rootDenoJson.catalog ?? {};
+  const workspacePackages = [
+    'database',
+    'database-drizzle',
+    'database-drizzle-sqlite',
+    'database-drizzle-turso',
+  ] as const;
+  const localImports: Record<string, string> = {};
+  for (const [dep, ver] of Object.entries(catalog)) {
+    localImports[dep] = ver.includes(':') ? ver : `npm:${dep}@${ver}`;
+  }
+  const cliDenoJson = JSON.parse(
+    await Deno.readTextFile(join(repoRoot, 'packages', 'cli', 'deno.json')),
+  ) as { readonly imports?: Readonly<Record<string, string>> };
+  for (const [key, val] of Object.entries(cliDenoJson.imports ?? {})) {
+    if (key.startsWith('@std/')) localImports[key] = val;
+  }
+  for (const pkg of workspacePackages) {
+    const pkgDir = join(repoRoot, 'packages', pkg);
+    const meta = JSON.parse(await Deno.readTextFile(join(pkgDir, 'deno.json'))) as {
+      readonly name: string;
+      readonly exports: Readonly<Record<string, string>>;
+      readonly imports?: Readonly<Record<string, string>>;
+    };
+    for (const [k, v] of Object.entries(meta.imports ?? {})) {
+      if (k.startsWith('@std/') && !(k in localImports)) localImports[k] = v;
+    }
+    for (const [sub, rel] of Object.entries(meta.exports)) {
+      const specifier = sub === '.' ? meta.name : `${meta.name}${sub.slice(1)}`;
+      localImports[specifier] = toFileUrl(join(pkgDir, rel)).href;
+    }
+  }
+
+  for (const engine of ['sqlite', 'turso'] as const) {
+    await withTempProject(async (dir) => {
+      const fs = new DenoFileSystem();
+      const tpl = new StringTemplateAdapter(fs);
+      const dbScaffolder = new DatabaseScaffolder(new Scaffolder(tpl, fs), fs, tpl);
+      await dbScaffolder.scaffold({
+        projectName: `race-${engine}`,
+        targetPath: dir,
+        engine,
+        driver: 'drizzle',
+        configKey: 'main',
+        modelName: 'Order',
+        importMode: 'jsr',
+        overwrite: true,
+      });
+
+      const testConfig = join(dir, 'test-deno.json');
+      await Deno.writeTextFile(
+        testConfig,
+        JSON.stringify({ catalog, imports: localImports }, null, 2),
+      );
+
+      const migrateScript = join(dir, 'database', engine, 'scripts', 'migrate.ts');
+      const rounds = 6;
+      for (let round = 0; round < rounds; round++) {
+        const dbPath = join(dir, `race-${engine}-${round}.db`);
+        const env: Record<string, string> = {
+          CI: 'false',
+          NETSCRIPT_ENV: 'development',
+          DATABASE_URL: dbPath,
+          ConnectionStrings__main: dbPath,
+          NETSCRIPT_DB_TARGET: 'main',
+          NETSCRIPT_DB_AUTO_SEED: 'on-empty',
+          NO_COLOR: '1',
+        };
+        const runs = [0, 1].map(() =>
+          new Deno.Command(Deno.execPath(), {
+            args: [
+              'run',
+              '-A',
+              '--config',
+              testConfig,
+              '--no-lock',
+              migrateScript,
+              '--target',
+              'main',
+            ],
+            cwd: repoRoot,
+            env,
+            stdout: 'piped',
+            stderr: 'piped',
+          }).output()
+        );
+        const outputs = await Promise.all(runs);
+        const appliedCounts: number[] = [];
+        let seededCount = 0;
+        let expectedRows = 0;
+        for (const out of outputs) {
+          const stderr = new TextDecoder().decode(out.stderr).trim();
+          const stdout = new TextDecoder().decode(out.stdout).trim();
+          assert(
+            out.success,
+            `${engine} round ${round} generated migrate.ts failed (code ${out.code}): ${
+              stderr || stdout
+            }`,
+          );
+          const payload = JSON.parse(stdout) as {
+            readonly applied: readonly string[];
+            readonly seed?: { readonly seeded: boolean; readonly insertedRows: number };
+          };
+          appliedCounts.push(payload.applied.length);
+          if (payload.seed?.seeded) {
+            seededCount++;
+            expectedRows = payload.seed.insertedRows;
+          }
+        }
+        assertEquals(
+          appliedCounts.sort((a, b) => a - b),
+          [0, 1],
+          `${engine} round ${round} expected [0, 1] applied migrations, got ${
+            JSON.stringify(appliedCounts)
+          }`,
+        );
+        assertEquals(
+          seededCount,
+          1,
+          `${engine} round ${round} expected exactly 1 process to seed on-empty, got ${seededCount}`,
+        );
+        assert(expectedRows > 0, `${engine} round ${round} expected insertedRows > 0`);
+
+        // Verify exact row count in database — zero duplicated seed rows!
+        if (engine === 'sqlite') {
+          const { DatabaseSync } = await import('node:sqlite');
+          const db = new DatabaseSync(dbPath, { readOnly: true });
+          try {
+            const row = db.prepare('SELECT COUNT(*) AS cnt FROM "app__orders"').get() as {
+              readonly cnt: number;
+            };
+            assertEquals(Number(row.cnt), expectedRows);
+          } finally {
+            db.close();
+          }
+        } else {
+          const { defineDatabase, defineDbSpace, turso } = await import(
+            '@netscript/database-drizzle-turso'
+          );
+          const { sql } = await import('drizzle-orm');
+          const checkSpace = defineDbSpace('app', { schema: {}, migrations: [] });
+          const handle = await defineDatabase({
+            targets: { main: turso({ mode: 'Local', connection: dbPath }) },
+            spaces: { main: [checkSpace] },
+          }).connect();
+          try {
+            const rows = await handle.spaces.app.execute((d) =>
+              d.all<{ readonly cnt: number }>(sql`SELECT COUNT(*) AS cnt FROM "app__orders"`)
+            );
+            assertEquals(Number(rows[0]?.cnt ?? -1), expectedRows);
+          } finally {
+            await handle.close();
+          }
+        }
+      }
+    });
+  }
 });

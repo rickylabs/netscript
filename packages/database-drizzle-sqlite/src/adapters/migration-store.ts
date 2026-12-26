@@ -12,6 +12,7 @@ import { mapSqliteError } from '../domain/errors.ts';
 import { quoteIdent, sha256Hex, sqliteNamespace, targetIdentifier } from '../domain/identifiers.ts';
 import type { SqliteConnectionPort } from '../ports/connection.ts';
 import { openNodeSqliteConnection } from './node-sqlite.ts';
+import { withCrossProcessFileLock } from './file-lock.ts';
 
 /** Options for constructing a SQLite `MigrationStore`. */
 export interface SqliteMigrationStoreOptions {
@@ -159,41 +160,47 @@ export function createSqliteMigrationStore(
 ): MigrationStore & AsyncDisposable {
   const target = targetIdentifier(options.target);
   const location = resolveSqliteLocation(options.connection, target);
-  let fileMissingReadOnly = false;
-  if (options.readOnly && location !== ':memory:') {
-    try {
-      Deno.statSync(location);
-    } catch (error) {
-      if (error instanceof Deno.errors.NotFound) {
-        fileMissingReadOnly = true;
-      } else {
-        throw mapSqliteError(error, { target });
-      }
-    }
-  }
+  let conn: SqliteConnectionPort | undefined;
 
-  const conn = fileMissingReadOnly ? undefined : openNodeSqliteConnection({
-    target,
-    location,
-    busyTimeoutMs: options.busyTimeoutMs,
-    readOnly: options.readOnly,
-  });
+  function getConnection(): SqliteConnectionPort {
+    if (!conn) {
+      conn = openNodeSqliteConnection({
+        target,
+        location,
+        busyTimeoutMs: options.busyTimeoutMs,
+        readOnly: options.readOnly,
+      });
+    }
+    return conn;
+  }
 
   return {
     target,
     async inspect(namespace: string): Promise<MigrationState> {
-      if (!conn) {
-        const safeNs = sqliteNamespace(namespace);
-        const emptyCatalog: readonly Record<string, unknown>[] = [];
-        return Object.freeze({
-          catalogDigest: await sha256Hex(JSON.stringify([safeNs, emptyCatalog])),
-          matchesSchema: options.matchesCatalog
-            ? options.matchesCatalog(safeNs, emptyCatalog)
-            : true,
-          journal: Object.freeze([]),
-        });
+      if (options.readOnly && location !== ':memory:' && !conn) {
+        try {
+          Deno.statSync(location);
+        } catch (error) {
+          if (error instanceof Deno.errors.NotFound) {
+            const safeNs = sqliteNamespace(namespace);
+            const emptyCatalog: readonly Record<string, unknown>[] = [];
+            return Object.freeze({
+              catalogDigest: await sha256Hex(JSON.stringify([safeNs, emptyCatalog])),
+              matchesSchema: options.matchesCatalog
+                ? options.matchesCatalog(safeNs, emptyCatalog)
+                : true,
+              journal: Object.freeze([]),
+            });
+          }
+          throw mapSqliteError(error, { target });
+        }
       }
-      return await inspectWithConnection(conn, target, namespace, options.matchesCatalog);
+      return await inspectWithConnection(
+        getConnection(),
+        target,
+        namespace,
+        options.matchesCatalog,
+      );
     },
     extension(_req: ExtensionRequirement): Promise<ExtensionState | undefined> {
       return Promise.resolve(undefined);
@@ -202,82 +209,96 @@ export function createSqliteMigrationStore(
       work: (session: MigrationSession) => Promise<T>,
       signal?: AbortSignal,
     ): Promise<T> {
-      if (options.readOnly || !conn) {
+      if (options.readOnly) {
         throw new DbError('db.policy.denied', { target });
       }
       checkAborted(signal);
       try {
-        return await conn.withExclusive((exclusive) => {
-          const session: MigrationSession = {
-            inspect(namespace: string): Promise<MigrationState> {
-              return inspectWithConnection(exclusive, target, namespace, options.matchesCatalog);
-            },
-            extension(_req: ExtensionRequirement): Promise<ExtensionState | undefined> {
-              return Promise.resolve(undefined);
-            },
-            install(): Promise<void> {
-              return Promise.reject(new DbError('db.capability.unsupported', { target }));
-            },
-            async commit(step: MigrationStep, stepSignal?: AbortSignal): Promise<void> {
-              checkAborted(stepSignal);
-              const journalTable = journalTableName(step.namespace);
-              const quoted = quoteIdent(journalTable, 'journal table');
-              let commitPhase = false;
-              try {
-                await exclusive.exec('BEGIN IMMEDIATE', stepSignal);
-                exclusive.inTransaction = true;
-                await exclusive.exec(
-                  `CREATE TABLE IF NOT EXISTS ${quoted} (
+        return await withCrossProcessFileLock(
+          location,
+          () =>
+            getConnection().withExclusive((exclusive) => {
+              const session: MigrationSession = {
+                inspect(namespace: string): Promise<MigrationState> {
+                  return inspectWithConnection(
+                    exclusive,
+                    target,
+                    namespace,
+                    options.matchesCatalog,
+                  );
+                },
+                extension(_req: ExtensionRequirement): Promise<ExtensionState | undefined> {
+                  return Promise.resolve(undefined);
+                },
+                install(): Promise<void> {
+                  return Promise.reject(new DbError('db.capability.unsupported', { target }));
+                },
+                async commit(step: MigrationStep, stepSignal?: AbortSignal): Promise<void> {
+                  checkAborted(stepSignal);
+                  const journalTable = journalTableName(step.namespace);
+                  const quoted = quoteIdent(journalTable, 'journal table');
+                  let commitPhase = false;
+                  try {
+                    await exclusive.exec('BEGIN IMMEDIATE', stepSignal);
+                    exclusive.inTransaction = true;
+                    await exclusive.exec(
+                      `CREATE TABLE IF NOT EXISTS ${quoted} (
                     seq INTEGER PRIMARY KEY AUTOINCREMENT,
                     id TEXT NOT NULL UNIQUE,
                     digest TEXT NOT NULL,
                     applied_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
                   )`,
-                  stepSignal,
-                );
-                for (const stmt of step.statements) {
-                  checkAborted(stepSignal);
-                  await exclusive.exec(stmt, stepSignal);
-                }
-                await exclusive.run(
-                  `INSERT INTO ${quoted} (id, digest) VALUES (?, ?)`,
-                  [step.id, step.digest],
-                  stepSignal,
-                );
-                commitPhase = true;
-                await exclusive.exec('COMMIT', stepSignal);
-                exclusive.inTransaction = false;
-              } catch (error) {
-                if (commitPhase) {
-                  exclusive.inTransaction = false;
-                  const mapped = mapSqliteError(error, { target, commitPhase: true });
-                  throw mapped.code === 'db.tx.unknown_commit_outcome'
-                    ? mapped
-                    : new DbError('db.tx.unknown_commit_outcome', { target });
-                }
-                if (exclusive.inTransaction) {
-                  try {
-                    await exclusive.exec('ROLLBACK');
-                  } finally {
+                      stepSignal,
+                    );
+                    for (const stmt of step.statements) {
+                      checkAborted(stepSignal);
+                      await exclusive.exec(stmt, stepSignal);
+                    }
+                    await exclusive.run(
+                      `INSERT INTO ${quoted} (id, digest) VALUES (?, ?)`,
+                      [step.id, step.digest],
+                      stepSignal,
+                    );
+                    commitPhase = true;
+                    await exclusive.exec('COMMIT', stepSignal);
                     exclusive.inTransaction = false;
+                  } catch (error) {
+                    if (commitPhase) {
+                      exclusive.inTransaction = false;
+                      const mapped = mapSqliteError(error, { target, commitPhase: true });
+                      throw mapped.code === 'db.tx.unknown_commit_outcome'
+                        ? mapped
+                        : new DbError('db.tx.unknown_commit_outcome', { target });
+                    }
+                    if (exclusive.inTransaction) {
+                      try {
+                        await exclusive.exec('ROLLBACK');
+                      } finally {
+                        exclusive.inTransaction = false;
+                      }
+                    }
+                    if (stepSignal?.aborted) {
+                      throw new DOMException('Migration cancelled.', 'AbortError');
+                    }
+                    throw mapSqliteError(error, { target });
                   }
-                }
-                if (stepSignal?.aborted) {
-                  throw new DOMException('Migration cancelled.', 'AbortError');
-                }
-                throw mapSqliteError(error, { target });
-              }
-            },
-          };
-          return work(session);
-        }, signal);
+                },
+              };
+              return work(session);
+            }, signal),
+          signal,
+        );
       } catch (error) {
         if (error instanceof DOMException && error.name === 'AbortError') throw error;
         throw mapSqliteError(error, { target });
       }
     },
     async [Symbol.asyncDispose](): Promise<void> {
-      if (conn) await conn.close();
+      if (conn) {
+        const active = conn;
+        conn = undefined;
+        await active.close();
+      }
     },
   };
 }

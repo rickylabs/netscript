@@ -113,64 +113,95 @@ function resolveTursoConfig(connection: string) {
     const insertRows = useTypedInsert ? typedInsertBlock : `      for (const sample of samples) {
         await d.execute(sql\`INSERT INTO \${sql.raw('\\\`' + TABLE_NAME + '\\\`')} (\\\`name\\\`, \\\`status\\\`, \\\`created_at\\\`) VALUES (\${sample.name}, \${sample.status}, \${new Date(sample.createdAt)})\`);
       }`;
-    bodySql = `      await d.execute(sql.raw(\`
-        CREATE TABLE IF NOT EXISTS \\\`${seedTable}\\\` (
-          \\\`id\\\` varchar(128) PRIMARY KEY NOT NULL,
-          \\\`applied_at\\\` datetime(3) DEFAULT CURRENT_TIMESTAMP(3) NOT NULL
-        )
-      \`));
-      const recRes: unknown = await d.execute(sql\`SELECT 1 AS ok FROM \\\`${seedTable}\\\` WHERE \\\`id\\\` = \${SEED_ID} LIMIT 1\`);
-      const recRows = Array.isArray(recRes) && Array.isArray(recRes[0]) ? recRes[0] : [];
-      if (recRows.length > 0) return { seeded: false, skippedReason: 'already_seeded', insertedRows: 0 } as const;
-      if (mode === 'on-empty') {
-        const exRes: unknown = await d.execute(sql.raw(\`SELECT 1 AS ok FROM \\\`\${TABLE_NAME}\\\` LIMIT 1\`));
-        const exRows = Array.isArray(exRes) && Array.isArray(exRes[0]) ? exRes[0] : [];
-        if (exRows.length > 0) return { seeded: false, skippedReason: 'not_empty', insertedRows: 0 } as const;
+    bodySql = `      const lockRes: unknown = await d.execute(
+        sql.raw("SELECT GET_LOCK(CONCAT('netscript:seed:', LEFT(SHA2(DATABASE(), 256), 32)), 30) AS acquired"),
+      );
+      const lockRows = Array.isArray(lockRes) && Array.isArray(lockRes[0])
+        ? lockRes[0] as readonly { readonly acquired?: number | null }[]
+        : [];
+      if (Number(lockRows[0]?.acquired ?? 0) !== 1) {
+        throw new DbError('db.connection.timeout', { target });
       }
+      try {
+        await d.execute(sql.raw(\`
+          CREATE TABLE IF NOT EXISTS \\\`${seedTable}\\\` (
+            \\\`id\\\` varchar(128) PRIMARY KEY NOT NULL,
+            \\\`applied_at\\\` datetime(3) DEFAULT CURRENT_TIMESTAMP(3) NOT NULL
+          )
+        \`));
+        const recRes: unknown = await d.execute(sql\`SELECT 1 AS ok FROM \\\`${seedTable}\\\` WHERE \\\`id\\\` = \${SEED_ID} LIMIT 1\`);
+        const recRows = Array.isArray(recRes) && Array.isArray(recRes[0]) ? recRes[0] : [];
+        if (recRows.length > 0) return { seeded: false, skippedReason: 'already_seeded', insertedRows: 0 } as const;
+        if (mode === 'on-empty') {
+          const exRes: unknown = await d.execute(sql.raw(\`SELECT 1 AS ok FROM \\\`\${TABLE_NAME}\\\` LIMIT 1\`));
+          const exRows = Array.isArray(exRes) && Array.isArray(exRes[0]) ? exRes[0] : [];
+          if (exRows.length > 0) return { seeded: false, skippedReason: 'not_empty', insertedRows: 0 } as const;
+        }
 ${insertRows}
-      await d.execute(sql\`INSERT IGNORE INTO \\\`${seedTable}\\\` (\\\`id\\\`) VALUES (\${SEED_ID})\`);`;
+        await d.execute(sql\`INSERT IGNORE INTO \\\`${seedTable}\\\` (\\\`id\\\`) VALUES (\${SEED_ID})\`);
+        return { seeded: true, insertedRows: samples.length } as const;
+      } finally {
+        await d.execute(sql.raw("SELECT RELEASE_LOCK(CONCAT('netscript:seed:', LEFT(SHA2(DATABASE(), 256), 32)))")).catch(() => {});
+      }`;
   } else if (engine === 'mssql') {
     const insertRows = useTypedInsert ? typedInsertBlock : `      for (const sample of samples) {
         await d.execute(sql\`INSERT INTO \${sql.raw('[' + SCHEMA_NAME + '].[' + TABLE_NAME + ']')} ([name], [status], [created_at]) VALUES (\${sample.name}, \${sample.status}, \${new Date(sample.createdAt)})\`);
       }`;
-    bodySql = `      await d.execute(sql.raw(\`
-        IF OBJECT_ID('${seedTable}', 'U') IS NULL
-        CREATE TABLE ${seedTable} (
-          [id] nvarchar(128) PRIMARY KEY NOT NULL,
-          [applied_at] datetime2(3) DEFAULT SYSUTCDATETIME() NOT NULL
-        )
-      \`));
-      const recRes = await d.execute(sql\`SELECT TOP 1 1 AS ok FROM ${seedTable} WHERE [id] = \${SEED_ID}\`) as { recordset?: unknown[] };
-      if ((recRes.recordset?.length ?? 0) > 0) return { seeded: false, skippedReason: 'already_seeded', insertedRows: 0 } as const;
-      if (mode === 'on-empty') {
-        const exRes = await d.execute(sql.raw(\`SELECT TOP 1 1 AS ok FROM [\${SCHEMA_NAME}].[\${TABLE_NAME}]\`)) as { recordset?: unknown[] };
-        if ((exRes.recordset?.length ?? 0) > 0) return { seeded: false, skippedReason: 'not_empty', insertedRows: 0 } as const;
-      }
+    bodySql = `      return await d.transaction(async (d) => {
+        const lockRes = await d.execute(sql.raw(
+          \`DECLARE @rc INT; EXEC @rc = sp_getapplock @Resource = N'netscript:seed', @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = 30000; SELECT @rc AS rc;\`,
+        )) as { readonly recordset?: readonly { readonly rc?: number }[] };
+        const rc = Number(lockRes.recordset?.[0]?.rc ?? -999);
+        if (rc < 0) {
+          throw new DbError(rc === -1 ? 'db.connection.timeout' : 'db.connection.unavailable', { target });
+        }
+        await d.execute(sql.raw(\`
+          IF OBJECT_ID('${seedTable}', 'U') IS NULL
+          CREATE TABLE ${seedTable} (
+            [id] nvarchar(128) PRIMARY KEY NOT NULL,
+            [applied_at] datetime2(3) DEFAULT SYSUTCDATETIME() NOT NULL
+          )
+        \`));
+        const recRes = await d.execute(sql\`SELECT TOP 1 1 AS ok FROM ${seedTable} WHERE [id] = \${SEED_ID}\`) as { recordset?: unknown[] };
+        if ((recRes.recordset?.length ?? 0) > 0) return { seeded: false, skippedReason: 'already_seeded', insertedRows: 0 } as const;
+        if (mode === 'on-empty') {
+          const exRes = await d.execute(sql.raw(\`SELECT TOP 1 1 AS ok FROM [\${SCHEMA_NAME}].[\${TABLE_NAME}]\`)) as { recordset?: unknown[] };
+          if ((exRes.recordset?.length ?? 0) > 0) return { seeded: false, skippedReason: 'not_empty', insertedRows: 0 } as const;
+        }
 ${insertRows}
-      await d.execute(sql\`IF NOT EXISTS (SELECT 1 FROM ${seedTable} WHERE [id] = \${SEED_ID}) INSERT INTO ${seedTable} ([id]) VALUES (\${SEED_ID})\`);`;
+        await d.execute(sql\`IF NOT EXISTS (SELECT 1 FROM ${seedTable} WHERE [id] = \${SEED_ID}) INSERT INTO ${seedTable} ([id]) VALUES (\${SEED_ID})\`);
+        return { seeded: true, insertedRows: samples.length } as const;
+      });`;
   } else {
     const insertRows = useTypedInsert ? typedInsertBlock : `      for (const sample of samples) {
         await d.run(sql\`INSERT INTO \${sql.raw('"' + TABLE_NAME + '"')} ("name", "status", "created_at") VALUES (\${sample.name}, \${sample.status}, \${sample.createdAt})\`);
       }`;
-    bodySql = `      await d.run(sql.raw(\`
-        CREATE TABLE IF NOT EXISTS "${seedTable}" (
-          "id" text PRIMARY KEY NOT NULL,
-          "applied_at" text DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')) NOT NULL
-        )
-      \`));
-      const recRows = await d.all(sql\`SELECT 1 AS ok FROM "${seedTable}" WHERE "id" = \${SEED_ID} LIMIT 1\`);
-      if (recRows.length > 0) return { seeded: false, skippedReason: 'already_seeded', insertedRows: 0 } as const;
-      if (mode === 'on-empty') {
-        const exRows = await d.all(sql.raw(\`SELECT 1 AS ok FROM "\${TABLE_NAME}" LIMIT 1\`));
-        if (exRows.length > 0) return { seeded: false, skippedReason: 'not_empty', insertedRows: 0 } as const;
-      }
+    bodySql = `      return await d.transaction(async (d) => {
+        await d.run(sql.raw(\`
+          CREATE TABLE IF NOT EXISTS "${seedTable}" (
+            "id" text PRIMARY KEY NOT NULL,
+            "applied_at" text DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')) NOT NULL
+          )
+        \`));
+        const recRows = await d.all(sql\`SELECT 1 AS ok FROM "${seedTable}" WHERE "id" = \${SEED_ID} LIMIT 1\`);
+        if (recRows.length > 0) return { seeded: false, skippedReason: 'already_seeded', insertedRows: 0 } as const;
+        if (mode === 'on-empty') {
+          const exRows = await d.all(sql.raw(\`SELECT 1 AS ok FROM "\${TABLE_NAME}" LIMIT 1\`));
+          if (exRows.length > 0) return { seeded: false, skippedReason: 'not_empty', insertedRows: 0 } as const;
+        }
 ${insertRows}
-      await d.run(sql\`INSERT OR IGNORE INTO "${seedTable}" ("id") VALUES (\${SEED_ID})\`);`;
+        await d.run(sql\`INSERT OR IGNORE INTO "${seedTable}" ("id") VALUES (\${SEED_ID})\`);
+        return { seeded: true, insertedRows: samples.length } as const;
+      });`;
   }
+
+  const dbErrorImport = engine === 'mysql' || engine === 'mssql'
+    ? `import { DbError } from '@netscript/database/contracts';\n`
+    : '';
 
   return `import { fromFileUrl } from '@std/path';
 import { sql } from 'drizzle-orm';
-import { defineDatabase, fromAspire, ${engine} } from '${adapter.pkg}';
+${dbErrorImport}import { defineDatabase, fromAspire, ${engine} } from '${adapter.pkg}';
 ${schemaImport}import { appSpace } from '../spaces/${spaceDir}/space.ts';
 
 const TARGET = Deno.env.get('NETSCRIPT_DB_TARGET') ?? ${JSON.stringify(options.configKey)};
@@ -253,7 +284,6 @@ export async function runSeed(options: SeedRunOptions = {}): Promise<SeedRunResu
     const samples = createSampleRecords().toReversed();
     const result = await handle.spaces[SCHEMA_NAME].execute(async (d) => {
 ${bodySql}
-      return { seeded: true, insertedRows: samples.length } as const;
     });
     if (result.seeded || result.skippedReason === 'already_seeded') {
       await publishSampleSeedHandoff();
@@ -350,16 +380,29 @@ async function provisionScopedRoles(target: string, ownerUrl: string): Promise<v
   }).connect();
   try {
     await handle.spaces.ns_role_admin.execute(async (d) => {
-      const userLit = mysqlStringLiteral(runtimeUser);
-      const passLit = mysqlStringLiteral(runtimePassword);
-      await d.execute(sql.raw(\`CREATE USER IF NOT EXISTS \${userLit}@'%' IDENTIFIED BY \${passLit}\`));
-      await d.execute(sql.raw(\`ALTER USER \${userLit}@'%' IDENTIFIED BY \${passLit}\`));
-      await d.execute(sql.raw(\`REVOKE ALL PRIVILEGES, GRANT OPTION FROM \${userLit}@'%'\`));
-      await d.execute(
-        sql.raw(
-          \`GRANT SELECT, INSERT, UPDATE, DELETE ON \${quoteMysqlGrantDatabase(dbName)}.* TO \${userLit}@'%'\`,
-        ),
+      const lockRes: unknown = await d.execute(
+        sql.raw("SELECT GET_LOCK('netscript:provision_roles', 30) AS acquired"),
       );
+      const lockRows = Array.isArray(lockRes) && Array.isArray(lockRes[0])
+        ? lockRes[0] as readonly { readonly acquired?: number | null }[]
+        : [];
+      if (Number(lockRows[0]?.acquired ?? 0) !== 1) {
+        throw new DbError('db.connection.timeout', { target });
+      }
+      try {
+        const userLit = mysqlStringLiteral(runtimeUser);
+        const passLit = mysqlStringLiteral(runtimePassword);
+        await d.execute(sql.raw(\`CREATE USER IF NOT EXISTS \${userLit}@'%' IDENTIFIED BY \${passLit}\`));
+        await d.execute(sql.raw(\`ALTER USER \${userLit}@'%' IDENTIFIED BY \${passLit}\`));
+        await d.execute(sql.raw(\`REVOKE ALL PRIVILEGES, GRANT OPTION FROM \${userLit}@'%'\`));
+        await d.execute(
+          sql.raw(
+            \`GRANT SELECT, INSERT, UPDATE, DELETE ON \${quoteMysqlGrantDatabase(dbName)}.* TO \${userLit}@'%'\`,
+          ),
+        );
+      } finally {
+        await d.execute(sql.raw("SELECT RELEASE_LOCK('netscript:provision_roles')")).catch(() => {});
+      }
     });
   } finally {
     await handle.close();
@@ -396,25 +439,49 @@ async function provisionScopedRoles(
   }).connect();
   try {
     await handle.spaces.ns_role_admin.execute(async (d) => {
-      const userQ = quoteMssqlIdent(runtimeUser);
-      const userLit = sqlStringLiteral(runtimeUser);
-      const passLit = sqlStringLiteral(runtimePassword);
-      await d.execute(
-        sql.raw(
-          \`IF NOT EXISTS (SELECT 1 FROM sys.server_principals WHERE name = N\${userLit}) CREATE LOGIN \${userQ} WITH PASSWORD = N\${passLit}, CHECK_POLICY = OFF ELSE ALTER LOGIN \${userQ} WITH PASSWORD = N\${passLit}\`,
-        ),
-      );
-      await d.execute(
-        sql.raw(
-          \`IF NOT EXISTS (SELECT 1 FROM sys.database_principals WHERE name = N\${userLit}) CREATE USER \${userQ} FOR LOGIN \${userQ}\`,
-        ),
-      );
-      for (const schemaName of schemas) {
+      const lockRes = await d.execute(sql.raw(
+        \`DECLARE @rc INT; EXEC @rc = sp_getapplock @Resource = N'netscript:provision_roles', @LockMode = 'Exclusive', @LockOwner = 'Session', @LockTimeout = 30000; SELECT @rc AS rc;\`,
+      )) as { readonly recordset?: readonly { readonly rc?: number }[] };
+      const rc = Number(lockRes.recordset?.[0]?.rc ?? -999);
+      if (rc < 0) {
+        throw new DbError(rc === -1 ? 'db.connection.timeout' : 'db.connection.unavailable', { target });
+      }
+      try {
+        const userQ = quoteMssqlIdent(runtimeUser);
+        const userLit = sqlStringLiteral(runtimeUser);
+        const passLit = sqlStringLiteral(runtimePassword);
         await d.execute(
           sql.raw(
-            \`GRANT SELECT, INSERT, UPDATE, DELETE ON SCHEMA::\${quoteMssqlIdent(schemaName)} TO \${userQ}\`,
+            \`IF NOT EXISTS (SELECT 1 FROM sys.server_principals WHERE name = N\${userLit})
+             BEGIN
+               BEGIN TRY
+                 CREATE LOGIN \${userQ} WITH PASSWORD = N\${passLit}, CHECK_POLICY = OFF;
+               END TRY
+               BEGIN CATCH
+                 IF ERROR_NUMBER() <> 15025 THROW;
+                 ALTER LOGIN \${userQ} WITH PASSWORD = N\${passLit};
+               END CATCH
+             END
+             ELSE
+               ALTER LOGIN \${userQ} WITH PASSWORD = N\${passLit};\`,
           ),
         );
+        await d.execute(
+          sql.raw(
+            \`IF NOT EXISTS (SELECT 1 FROM sys.database_principals WHERE name = N\${userLit}) CREATE USER \${userQ} FOR LOGIN \${userQ}\`,
+          ),
+        );
+        for (const schemaName of schemas) {
+          await d.execute(
+            sql.raw(
+              \`GRANT SELECT, INSERT, UPDATE, DELETE ON SCHEMA::\${quoteMssqlIdent(schemaName)} TO \${userQ}\`,
+            ),
+          );
+        }
+      } finally {
+        await d.execute(
+          sql.raw(\`EXEC sp_releaseapplock @Resource = N'netscript:provision_roles', @LockOwner = 'Session';\`),
+        ).catch(() => {});
       }
     });
   } finally {
@@ -867,8 +934,7 @@ ${resetBlock}
     return;
   }
 
-  const plan = await port.plan(target);
-  const receipt = await port.apply(plan);
+  const receipt = await port.applyLatest(target);
 ${roleCall}
   let seedResult: unknown = undefined;
   if (Deno.env.get('NETSCRIPT_DB_AUTO_SEED') === 'on-empty') {

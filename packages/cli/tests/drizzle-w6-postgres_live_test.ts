@@ -8,7 +8,7 @@
  */
 
 import { assert, assertEquals, assertMatch, assertRejects } from '@std/assert';
-import { join, resolve } from '@std/path';
+import { join, resolve, toFileUrl } from '@std/path';
 import { sql } from 'drizzle-orm';
 import { DbError } from '@netscript/database/contracts';
 import { defineDatabase, defineDbSpace, postgres } from '@netscript/database-drizzle-postgres';
@@ -26,8 +26,16 @@ import {
   provisionScopedRoles,
   runWorkspaceSeed,
 } from '../src/kernel/adapters/database/drizzle/role-and-seed-adapter.ts';
-import { runDrizzleMigrate } from '../src/kernel/adapters/database/drizzle/control-plane-adapter.ts';
+import {
+  runDrizzleMigrate,
+  runDrizzlePlan,
+} from '../src/kernel/adapters/database/drizzle/control-plane-adapter.ts';
 import { runDrizzleDbOperation } from '../src/kernel/application/database/run-drizzle-db-operation.ts';
+import { DenoFileSystem } from '../src/kernel/adapters/runtime/file-system/deno-file-system.ts';
+import { Scaffolder } from '../src/kernel/adapters/scaffold/scaffolder.ts';
+import { StringTemplateAdapter } from '../src/kernel/adapters/scaffold/template-adapter.ts';
+import { DatabaseScaffolder } from '../src/kernel/adapters/database/scaffolder.ts';
+import { DEFAULT_TEMPLATE_REGISTRY } from '../src/kernel/application/registries/template-registry.ts';
 
 const BASE_PG_URL = Deno.env.get('DRIZZLE_POSTGRES_URL');
 const REPO_ROOT = resolve(new URL('../../..', import.meta.url).pathname);
@@ -1840,6 +1848,331 @@ export const registeredSpaces = [billingSpace] as const;
           }
         }).catch(() => {});
         await admin.close();
+        await Deno.remove(tmpRoot, { recursive: true }).catch(() => {});
+      }
+    });
+  },
+});
+
+Deno.test({
+  name:
+    'W6 live PG 18 (#3340): overlapping concurrent runDrizzleMigrate, role provisioning, and seeding serialize cleanly without stale_plan or duplicates',
+  ignore: !BASE_PG_URL,
+  async fn() {
+    await withScratchDatabase(BASE_PG_URL!, 'w6_3340', async (dbUrl) => {
+      const tmpRoot = await Deno.makeTempDir({ prefix: 'ns-w6-3340-' });
+      const suffix = crypto.randomUUID().replaceAll('-', '').slice(0, 8);
+      const rtRole = `ns_c_rt_${suffix}`;
+      const rtPass = `cpass_${suffix}`;
+      try {
+        const wsDir = join(tmpRoot, 'database', 'postgres');
+        const appDir = join(wsDir, 'spaces', 'app');
+        await Deno.mkdir(appDir, { recursive: true });
+        // Include pg_sleep(0.2) inside the migration DDL so concurrent callers genuinely overlap
+        // on the PostgreSQL migration advisory lock rather than running sequentially by luck.
+        const initSql =
+          `CREATE SCHEMA IF NOT EXISTS "app";\nSELECT pg_catalog.pg_sleep(0.2);\nCREATE TABLE "app"."records" ("id" serial PRIMARY KEY, "name" text NOT NULL, "status" text NOT NULL, "created_at" timestamptz(3) NOT NULL DEFAULT now());\n`;
+        const initDigest = await migrationDigest(initSql);
+        await Deno.writeTextFile(
+          join(appDir, 'migrations.generated.ts'),
+          `import type { SpaceMigration } from '@netscript/database-drizzle';
+export const migrations: readonly SpaceMigration[] = ${
+            JSON.stringify([{ id: '0001_init', sql: initSql, digest: initDigest }], null, 2)
+          };
+`,
+        );
+        await Deno.writeTextFile(
+          join(appDir, 'space.ts'),
+          `import { defineDbSpace } from '@netscript/database-drizzle';
+import { migrations } from './migrations.generated.ts';
+export const appSpace = defineDbSpace('app', { schema: {}, migrations });
+`,
+        );
+
+        // Snapshot pre-migration plan digest to prove strict expectedDigest still fails closed.
+        const prePlan = await runDrizzlePlan({
+          target: 'main',
+          engine: 'postgres',
+          workspaceDir: wsDir,
+          connectionUrl: dbUrl,
+        });
+
+        // 1. Launch 3 concurrent migrations + role provisioning against the same fresh PG 18 DB!
+        const startedAt = performance.now();
+        let inFlightCallers = 0;
+        let maxConcurrentCallers = 0;
+        const outcomes = await Promise.all(
+          [0, 1, 2].map(async () => {
+            inFlightCallers++;
+            maxConcurrentCallers = Math.max(maxConcurrentCallers, inFlightCallers);
+            try {
+              return await runDrizzleMigrate({
+                target: 'main',
+                engine: 'postgres',
+                workspaceDir: wsDir,
+                connectionUrl: dbUrl,
+                beforeApply: () =>
+                  provisionScopedRoles({
+                    target: 'main',
+                    ownerUrl: dbUrl,
+                    schemas: [],
+                    runtimeRole: rtRole,
+                    runtimePassword: rtPass,
+                    phase: 'roles',
+                  }),
+              });
+            } finally {
+              inFlightCallers--;
+            }
+          }),
+        );
+        const elapsedMs = performance.now() - startedAt;
+        assert(
+          elapsedMs >= 180,
+          `expected pg_sleep(0.2) migration to run (elapsed=${elapsedMs.toFixed(0)}ms)`,
+        );
+        assertEquals(maxConcurrentCallers, 3);
+        const appliedCounts = outcomes.map((o) => o.receipt.applied.length).sort((a, b) => a - b);
+        assertEquals(
+          appliedCounts,
+          [0, 0, 1],
+          `expected exactly 1 caller to apply 0001_init and 2 overlapping callers to serialize cleanly to 0 applied, got ${
+            JSON.stringify(appliedCounts)
+          }`,
+        );
+
+        // 2. Pre-approved expectedDigest from before concurrent commit MUST still fail closed!
+        const staleErr = await assertRejects(
+          () =>
+            runDrizzleMigrate({
+              target: 'main',
+              engine: 'postgres',
+              workspaceDir: wsDir,
+              connectionUrl: dbUrl,
+              expectedDigest: prePlan.digest,
+            }),
+          DbError,
+        );
+        assertEquals(staleErr.code, 'db.migration.digest_mismatch');
+
+        // 3. Concurrent PG seeding serializes via pg_advisory_xact_lock with zero duplicate rows.
+        const seedOutcomes = await Promise.all(
+          [0, 1, 2].map(() =>
+            runWorkspaceSeed({
+              target: 'main',
+              engine: 'postgres',
+              ownerUrl: dbUrl,
+              tableName: 'records',
+              mode: 'on-empty',
+              env: {},
+            })
+          ),
+        );
+        const seededWinners = seedOutcomes.filter((s) => s.seeded);
+        assertEquals(seededWinners.length, 1);
+        const expectedRows = seededWinners[0]!.insertedRows;
+        assert(expectedRows > 0);
+        const checkSpace = defineDbSpace('ns_seed_chk', {
+          schema: {},
+          migrations: [],
+          rls: { enabled: false },
+        });
+        const checker = await defineDatabase({
+          targets: { chk: postgres({ connection: dbUrl, max: 1 }) },
+          spaces: { chk: [checkSpace] },
+        }).connect();
+        try {
+          const countRes = await checker.spaces.ns_seed_chk!.execute((d) =>
+            d.execute(sql`SELECT COUNT(*)::int AS cnt FROM "app"."records"`)
+          );
+          assertEquals(
+            Number((countRes.rows[0] as { readonly cnt?: number } | undefined)?.cnt ?? -1),
+            expectedRows,
+          );
+        } finally {
+          await checker.close();
+        }
+      } finally {
+        const adminSpace = defineDbSpace('ns_clean', {
+          schema: {},
+          migrations: [],
+          rls: { enabled: false },
+        });
+        const admin = await defineDatabase({
+          targets: { admin: postgres({ connection: dbUrl, max: 1 }) },
+          spaces: { admin: [adminSpace] },
+        }).connect();
+        try {
+          await admin.spaces.ns_clean!.execute(async (d) => {
+            await d.execute(sql.raw(`DROP OWNED BY "${rtRole}"`)).catch(() => {});
+            await d.execute(sql.raw(`DROP ROLE IF EXISTS "${rtRole}"`)).catch(() => {});
+          }).catch(() => {});
+        } finally {
+          await admin.close();
+        }
+        await Deno.remove(tmpRoot, { recursive: true }).catch(() => {});
+      }
+    });
+  },
+});
+
+Deno.test({
+  name:
+    'W6 live PG 18 (#3340): concurrent multi-process generated PostgreSQL migrate.ts + seed.ts serialize roles, migrations, and seeding cleanly',
+  ignore: !BASE_PG_URL,
+  async fn() {
+    await DEFAULT_TEMPLATE_REGISTRY.hydrate();
+    await withScratchDatabase(BASE_PG_URL!, 'w6_3340_gen', async (dbUrl) => {
+      const tmpRoot = await Deno.makeTempDir({ prefix: 'ns-w6-3340-gen-' });
+      const suffix = crypto.randomUUID().replaceAll('-', '').slice(0, 8);
+      const rtRole = `ns_g_rt_${suffix}`;
+      const rtPass = `gpass_${suffix}`;
+      try {
+        const fs = new DenoFileSystem();
+        const tpl = new StringTemplateAdapter(fs);
+        const dbScaffolder = new DatabaseScaffolder(new Scaffolder(tpl, fs), fs, tpl);
+        await dbScaffolder.scaffold({
+          projectName: 'pg-race',
+          targetPath: tmpRoot,
+          engine: 'postgres',
+          driver: 'drizzle',
+          configKey: 'main',
+          modelName: 'Order',
+          importMode: 'jsr',
+          overwrite: true,
+        });
+
+        const rootDenoJson = JSON.parse(
+          await Deno.readTextFile(join(REPO_ROOT, 'deno.json')),
+        ) as { readonly catalog?: Readonly<Record<string, string>> };
+        const catalog = rootDenoJson.catalog ?? {};
+        const localImports: Record<string, string> = {};
+        for (const [dep, ver] of Object.entries(catalog)) {
+          localImports[dep] = ver.includes(':') ? ver : `npm:${dep}@${ver}`;
+        }
+        const cliDenoJson = JSON.parse(
+          await Deno.readTextFile(join(REPO_ROOT, 'packages', 'cli', 'deno.json')),
+        ) as { readonly imports?: Readonly<Record<string, string>> };
+        for (const [key, val] of Object.entries(cliDenoJson.imports ?? {})) {
+          if (key.startsWith('@std/')) localImports[key] = val;
+        }
+        for (const pkg of ['database', 'database-drizzle', 'database-drizzle-postgres'] as const) {
+          const pkgDir = join(REPO_ROOT, 'packages', pkg);
+          const meta = JSON.parse(await Deno.readTextFile(join(pkgDir, 'deno.json'))) as {
+            readonly name: string;
+            readonly exports: Readonly<Record<string, string>>;
+            readonly imports?: Readonly<Record<string, string>>;
+          };
+          for (const [k, v] of Object.entries(meta.imports ?? {})) {
+            if (k.startsWith('@std/') && !(k in localImports)) localImports[k] = v;
+          }
+          for (const [sub, rel] of Object.entries(meta.exports)) {
+            const specifier = sub === '.' ? meta.name : `${meta.name}${sub.slice(1)}`;
+            localImports[specifier] = toFileUrl(join(pkgDir, rel)).href;
+          }
+        }
+        const testConfig = join(tmpRoot, 'test-deno.json');
+        await Deno.writeTextFile(
+          testConfig,
+          JSON.stringify({ catalog, imports: localImports }, null, 2),
+        );
+
+        const migrateScript = join(tmpRoot, 'database', 'postgres', 'scripts', 'migrate.ts');
+        const childEnv: Record<string, string> = {
+          CI: 'false',
+          NETSCRIPT_ENV: 'development',
+          DATABASE_URL: dbUrl,
+          ConnectionStrings__main: dbUrl,
+          NETSCRIPT_DB_TARGET: 'main',
+          NETSCRIPT_DB_ROLE_SCOPED: 'true',
+          NETSCRIPT_DB_RUNTIME_ROLE: rtRole,
+          NETSCRIPT_DB_RUNTIME_PASSWORD: rtPass,
+          NETSCRIPT_DB_AUTO_SEED: 'on-empty',
+          NO_COLOR: '1',
+        };
+        const outputs = await Promise.all(
+          [0, 1].map(() =>
+            new Deno.Command(Deno.execPath(), {
+              args: [
+                'run',
+                '-A',
+                '--config',
+                testConfig,
+                '--no-lock',
+                migrateScript,
+                '--target',
+                'main',
+              ],
+              cwd: REPO_ROOT,
+              env: childEnv,
+              stdout: 'piped',
+              stderr: 'piped',
+            }).output()
+          ),
+        );
+
+        const appliedCounts: number[] = [];
+        let seededCount = 0;
+        let expectedRows = 0;
+        for (const out of outputs) {
+          const stderr = new TextDecoder().decode(out.stderr).trim();
+          const stdout = new TextDecoder().decode(out.stdout).trim();
+          assert(
+            out.success,
+            `generated PG migrate.ts child failed (code ${out.code}): ${stderr || stdout}`,
+          );
+          const payload = JSON.parse(stdout) as {
+            readonly applied: readonly string[];
+            readonly seed?: { readonly seeded: boolean; readonly insertedRows: number };
+          };
+          appliedCounts.push(payload.applied.length);
+          if (payload.seed?.seeded) {
+            seededCount++;
+            expectedRows = payload.seed.insertedRows;
+          }
+        }
+        assertEquals(appliedCounts.sort((a, b) => a - b), [0, 1]);
+        assertEquals(seededCount, 1);
+        assert(expectedRows > 0);
+
+        const chkSpace = defineDbSpace('ns_gen_chk', {
+          schema: {},
+          migrations: [],
+          rls: { enabled: false },
+        });
+        const chk = await defineDatabase({
+          targets: { chk: postgres({ connection: dbUrl, max: 1 }) },
+          spaces: { chk: [chkSpace] },
+        }).connect();
+        try {
+          const countRes = await chk.spaces.ns_gen_chk!.execute((d) =>
+            d.execute(sql`SELECT COUNT(*)::int AS cnt FROM "app"."orders"`)
+          );
+          assertEquals(
+            Number((countRes.rows[0] as { readonly cnt?: number } | undefined)?.cnt ?? -1),
+            expectedRows,
+          );
+        } finally {
+          await chk.close();
+        }
+      } finally {
+        const adminSpace = defineDbSpace('ns_clean_gen', {
+          schema: {},
+          migrations: [],
+          rls: { enabled: false },
+        });
+        const admin = await defineDatabase({
+          targets: { admin: postgres({ connection: dbUrl, max: 1 }) },
+          spaces: { admin: [adminSpace] },
+        }).connect();
+        try {
+          await admin.spaces.ns_clean_gen!.execute(async (d) => {
+            await d.execute(sql.raw(`DROP OWNED BY "${rtRole}"`)).catch(() => {});
+            await d.execute(sql.raw(`DROP ROLE IF EXISTS "${rtRole}"`)).catch(() => {});
+          }).catch(() => {});
+        } finally {
+          await admin.close();
+        }
         await Deno.remove(tmpRoot, { recursive: true }).catch(() => {});
       }
     });

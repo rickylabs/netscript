@@ -83,6 +83,7 @@ Deno.test('emitted Drizzle seed populates an empty table, preserves edits on rer
                         for (const item of batch) rows.set(rows.size + 1, { ...item });
                       },
                     }),
+                    transaction: <T>(fn: (tx: unknown) => Promise<T>): Promise<T> => fn(d),
                   };
                   return run(d);
                 }),

@@ -8,7 +8,10 @@
  * ```
  * @module
  */
-export { createMigrationPort } from '../application/create-migration-port.ts';
+export {
+  createMigrationPort,
+  type DrizzleMigrationPort,
+} from '../application/create-migration-port.ts';
 export { migrationDigest } from '../domain/digest.ts';
 export { splitPostgresSql, splitSqlForDialect } from '../domain/split.ts';
 export type { DbOperations, MigrationPort } from '@netscript/database/ports';

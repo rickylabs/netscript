@@ -33,6 +33,9 @@ import {
   createMigrationPortForEngine,
   normalizeConnectionForEngine,
 } from './dialect-port-loader.ts';
+import { applyLatestMigrationPlan } from './migration-apply.ts';
+
+export { applyLatestMigrationPlan };
 
 export {
   buildMatchesCatalogCallback,
@@ -611,16 +614,16 @@ export async function runDrizzleMigrate(options: {
       }
       : {}),
   });
-  const plan = await port.plan(options.target);
-  if (options.expectedDigest !== undefined && plan.digest !== options.expectedDigest) {
-    throw new DbError('db.migration.digest_mismatch', { target: options.target });
-  }
-  await options.beforeApply?.();
-  const receipt = await port.apply(
-    plan,
-    options.expectedDigest !== undefined ? { expectedDigest: options.expectedDigest } : {},
-  );
-  return { plan, receipt, physicalTarget, schemas: loaded.map((l) => l.space.id) };
+  const { plan, receipt } = await applyLatestMigrationPlan(port, options.target, {
+    expectedDigest: options.expectedDigest,
+    beforeApply: options.beforeApply,
+  });
+  return {
+    ...(plan !== undefined ? { plan } : {}),
+    receipt,
+    physicalTarget,
+    schemas: loaded.map((l) => l.space.id),
+  };
 }
 
 /** Reset registered spaces cleanly via owner transaction (dev-only). */
