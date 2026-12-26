@@ -563,6 +563,7 @@ test.describe('a context menu that opens before the release', () => {
             clientX,
             clientY,
             pointerId: Number(document.body.dataset.pointer),
+            pointerType: 'mouse',
           }),
         );
         addEventListener('contextmenu', stop, true);

@@ -141,6 +141,7 @@ function LateContext() {
       <button type='button' id='late-answer' onClick={() => setOpen(calls.at(-1) ?? false)}>
         Answer
       </button>
+      <button type='button' id='late-open' onClick={() => setOpen(true)}>Open</button>
       <output aria-label='Late calls'>{calls.join(' ')}</output>
     </>
   );

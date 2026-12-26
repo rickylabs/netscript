@@ -182,8 +182,6 @@ export function usePopover({
         'data-state': dataState,
         id: props.id ?? contentId,
         onToggle: composeEventHandlers(props.onToggle, () => {
-          // The event comes late, also after the popover has left the page.
-          if (!contentRef.current) return;
           const nextOpen = isPopoverOpen(contentRef.current);
           if (nextOpen !== open) {
             setOpen(nextOpen, 'programmatic');

@@ -36,11 +36,12 @@ export function ContextMenu(
   }: ContextMenuProps,
 ): VNode {
   const [local, setLocal] = useState(defaultOpen),
-    [point, setPoint] = useState<{ x: number; y: number } | null>(null),
-    [round, setRound] = useState(0);
+    [point, setPoint] = useState<{ x: number; y: number } | null>(null);
   const root = useRef<HTMLDivElement>(null), trigger = useRef<HTMLDivElement>(null), id = useId();
-  /** The pointer of the press that asked for the menu. */
+  /** The pointer of the press that asked for the menu, until the menu opens or the press ends. */
   const pressed = useRef(-1);
+  /** How often an open menu has started again. */
+  const rounds = useRef(0), round = rounds.current;
   const unavailable = disabled || items.length === 0, isOpen = !unavailable && (open ?? local);
   const change = (next: boolean) => {
     if (next === isOpen) return;
@@ -55,13 +56,14 @@ export function ContextMenu(
   };
   const menu = () =>
     root.current?.querySelector<HTMLElement>('[data-scope="context-menu"][data-part="content"]');
-  const invoke = (x: number, y: number) => {
+  const invoke = (x: number, y: number, pointer = -1) => {
     if (unavailable) return;
+    pressed.current = pointer;
     setPoint({ x, y });
     if (isOpen) {
       // An open menu starts again at the new place. The focus leaves its row before the row goes.
       focusArea();
-      setRound(round + 1);
+      rounds.current++;
     }
     change(true);
   };
@@ -82,6 +84,7 @@ export function ContextMenu(
     // On most systems the menu opens while the pointer is still down. The browser closes a menu when
     // a pointer goes up beside it, so the menu takes the release of the press that opened it.
     const pointer = pressed.current;
+    pressed.current = -1;
     try {
       content.setPointerCapture(pointer);
     } catch {
@@ -112,15 +115,14 @@ export function ContextMenu(
         ) return;
         if (unavailable) return;
         event.preventDefault();
-        if (event instanceof PointerEvent) {
-          pressed.current = event.pointerId;
-          // An app can open the menu later, or not at all. The next press is another one.
-          addEventListener('pointerdown', () => pressed.current = -1, {
-            capture: true,
-            once: true,
-          });
+        // On Windows, a mouse is up again before the event.
+        const down = event instanceof PointerEvent &&
+          (event.pointerType !== 'mouse' || event.buttons > 0);
+        // An app can open the menu later, or not at all.
+        if (down) {
+          addEventListener('pointerup', () => pressed.current = -1, { capture: true, once: true });
         }
-        invoke(event.clientX, event.clientY);
+        invoke(event.clientX, event.clientY, down ? event.pointerId : -1);
       }}
       onFocusOut={(event) => {
         props.onFocusOut?.(event);
@@ -160,7 +162,10 @@ export function ContextMenu(
         key={round}
         id={id}
         open={isOpen}
-        onOpenChange={change}
+        onOpenChange={(next) => {
+          // A menu that has started again still reports, late, that the old one is closed.
+          if (round === rounds.current) change(next);
+        }}
         placement='none'
         closeOnEscape={false}
         closeOnInteractOutside={false}

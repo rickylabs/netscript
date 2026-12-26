@@ -217,8 +217,9 @@ test.describe('a context menu that waits for its app', () => {
     menu: page.getByRole('menu', { name: 'Late context', exact: true }),
     first: page.getByRole('menuitem', { name: 'First', exact: true }),
     calls: page.getByLabel('Late calls'),
-    // The app answers without a press on the page.
+    // The app answers, or opens the menu by itself, without a press on the page.
     answer: () => page.locator('#late-answer').evaluate((button: HTMLElement) => button.click()),
+    show: () => page.locator('#late-open').evaluate((button: HTMLElement) => button.click()),
     /** The menu takes what the last pressed pointer does. */
     holds: () =>
       page.locator('[aria-label="Late context"][role="menu"]').evaluate((node) =>
@@ -287,26 +288,88 @@ test.describe('a context menu that waits for its app', () => {
     await expect(menu).toBeHidden();
   });
 
-  test('context-menu/an-app-that-refuses', async ({ page }) => {
-    const { region, menu, first, calls, answer, holds } = parts(page);
-    await region.hover({ position: { x: 10, y: 10 } });
+  test('context-menu/an-app-that-opens-it-again-in-the-same-press', async ({ page }) => {
+    const { region, menu, first, calls, answer, show, holds } = parts(page);
+    const move = (x: number) => region.hover({ position: { x, y: 20 } });
+    await move(60);
     await page.mouse.down({ button: 'right' });
-    await expect(calls).toHaveText('true');
-    // No menu opens, so the pointer still belongs to the page.
-    await page.locator('#late-answer').hover();
-    expect(await holds()).toBe(false);
-    await page.mouse.up({ button: 'right' });
-    await expect(page.locator('body')).toHaveAttribute('data-up', 'late-answer');
+    await answer();
+    await expect(first).toBeFocused();
+    await page.keyboard.press('Escape');
+    await answer();
     await expect(menu).toBeHidden();
-    // The app opens the menu in the next press, and that press keeps its click.
-    await page.locator('#late-answer').evaluate((button: HTMLElement) =>
-      button.addEventListener('pointerdown', () => button.click(), { once: true })
-    );
-    await page.mouse.down();
+    // The press has opened its menu. The next one belongs to the app.
+    await move(61);
+    await show();
     await expect(first).toBeFocused();
     expect(await holds()).toBe(false);
-    await page.mouse.up();
+    await page.keyboard.press('Escape');
+    await answer();
+    await page.mouse.up({ button: 'right' });
+    // The app refuses the press, and then the keyboard asks.
+    await move(60);
+    await page.mouse.down({ button: 'right' });
+    await expect(calls).toHaveText('true false false true');
+    await region.focus();
+    await page.keyboard.press('Shift+F10');
+    await expect(calls).toHaveText('true false false true true');
+    await move(61);
+    await answer();
+    await expect(first).toBeFocused();
+    expect(await holds()).toBe(false);
+    await page.mouse.up({ button: 'right' });
   });
+
+  for (const system of ['linux', 'windows']) {
+    test(`context-menu/an-app-that-refuses-on-${system}`, async ({ page }) => {
+      const { region, menu, first, calls, holds } = parts(page);
+      // The app hears the next press before anything else on the page does, and opens the menu then.
+      await page.evaluate(() =>
+        addEventListener('pointerdown', ({ target }) => {
+          if (target instanceof HTMLElement && target.id === 'late-open') target.click();
+        }, true)
+      );
+      if (system === 'windows') {
+        // Windows sends the event after the release.
+        await region.evaluate((node) => {
+          const stop = (event: Event) => event.stopPropagation();
+          node.addEventListener('contextmenu', stop, { capture: true, once: true });
+          addEventListener('mouseup', ({ clientX, clientY }) =>
+            node.dispatchEvent(
+              new PointerEvent('contextmenu', {
+                bubbles: true,
+                cancelable: true,
+                clientX,
+                clientY,
+                pointerId: Number(document.body.dataset.pointer),
+                pointerType: 'mouse',
+              }),
+            ), { once: true });
+        });
+      }
+      await region.hover({ position: { x: 10, y: 10 } });
+      await page.mouse.down({ button: 'right' });
+      if (system === 'linux') {
+        // No menu opens, so the pointer still belongs to the page.
+        await expect(calls).toHaveText('true');
+        await page.locator('#late-open').hover();
+        expect(await holds()).toBe(false);
+      }
+      await page.mouse.up({ button: 'right' });
+      if (system === 'linux') {
+        await expect(page.locator('body')).toHaveAttribute('data-up', 'late-open');
+      }
+      await expect(calls).toHaveText('true');
+      await expect(menu).toBeHidden();
+      // The next press keeps its click.
+      await page.locator('#late-open').hover();
+      await page.mouse.down();
+      await expect(first).toBeFocused();
+      expect(await holds()).toBe(false);
+      await page.mouse.up();
+      await expect(page.locator('body')).toHaveAttribute('data-up', 'late-open');
+    });
+  }
 });
 
 test('context-menu/destructive-text-role-and-activation', async ({ page }) => {
