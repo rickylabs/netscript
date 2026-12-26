@@ -466,8 +466,8 @@ test.describe('a context menu that opens before the release', () => {
     );
 
   // The corner of Bloom is round, and the menu of Studio Utility moves in from below the pointer.
-  // Chromium 156 and later keeps a menu when the right button goes up, other browsers do not. The
-  // test with a finger fails in Chromium too when the menu does not take the release.
+  // Chromium keeps such a menu since version 156. Firefox, Safari and older versions close it, unless
+  // the menu holds the pointer.
   for (const theme of ['bloom', 'studio-utility']) {
     test(`floating/${theme}-keeps-a-context-menu-after-a-right-click`, async ({ page }) => {
       await page.emulateMedia({ reducedMotion: 'no-preference' });
@@ -478,6 +478,7 @@ test.describe('a context menu that opens before the release', () => {
         await page.mouse.move(left, top);
         await page.mouse.down({ button: 'right' });
         await expect(order).toBeVisible();
+        expect(await order.evaluate((node) => node.hasPointerCapture(1))).toBe(true);
         await page.mouse.up({ button: 'right' });
         expect(await isOpen(order)).toBe(true);
         await expect(order).toHaveCSS('left', `${left}px`);
@@ -503,8 +504,15 @@ test.describe('a context menu that opens before the release', () => {
       const finger = (type: 'touchStart' | 'touchEnd', at?: { x: number; y: number }) =>
         session.send('Input.dispatchTouchEvent', { type, touchPoints: at ? [at] : [] });
       const at = { x: x + 8, y: y + 4 };
+      // Chromium without a window has no long press. On Android, the event comes while the finger is
+      // down, and no click follows.
+      await page.evaluate(() =>
+        addEventListener('touchend', (event) => event.preventDefault(), {
+          once: true,
+          passive: false,
+        })
+      );
       await finger('touchStart', at);
-      // Chromium without a window has no long press. Android sends this event while the finger is down.
       await page.evaluate(({ x, y }) =>
         document.elementFromPoint(x, y)!.dispatchEvent(
           new MouseEvent('contextmenu', {
@@ -517,6 +525,9 @@ test.describe('a context menu that opens before the release', () => {
       await expect(order).toBeVisible();
       await finger('touchEnd');
       expect(await isOpen(order)).toBe(true);
+      await expect(order.getByRole('menuitem').first()).toBeFocused();
+      // Android would mark the word under the finger.
+      await expect(page.getByRole('group', { name, exact: true })).toHaveCSS('user-select', 'none');
       // A tap beside the menu closes it.
       await page.touchscreen.tap(x + 4, y + 2);
       await expect(order).toBeHidden();
