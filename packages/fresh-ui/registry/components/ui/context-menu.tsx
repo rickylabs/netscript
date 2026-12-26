@@ -38,7 +38,7 @@ export function ContextMenu(
   const [local, setLocal] = useState(defaultOpen),
     [point, setPoint] = useState<{ x: number; y: number } | null>(null);
   const root = useRef<HTMLDivElement>(null), trigger = useRef<HTMLDivElement>(null), id = useId();
-  /** The pointer of the press that asked for the menu, until the menu opens or the press ends. */
+  /** The pointer that asks for the menu. The next render uses it up. */
   const pressed = useRef(-1);
   /** How often an open menu has started again. */
   const rounds = useRef(0), round = rounds.current;
@@ -56,9 +56,8 @@ export function ContextMenu(
   };
   const menu = () =>
     root.current?.querySelector<HTMLElement>('[data-scope="context-menu"][data-part="content"]');
-  const invoke = (x: number, y: number, pointer = -1) => {
+  const invoke = (x: number, y: number) => {
     if (unavailable) return;
-    pressed.current = pointer;
     setPoint({ x, y });
     if (isOpen) {
       // An open menu starts again at the new place. The focus leaves its row before the row goes.
@@ -69,7 +68,8 @@ export function ContextMenu(
   };
   // The menu stays at the pointer and in the window, also while a submenu grows in it.
   useLayoutEffect(() => {
-    const content = menu();
+    const content = menu(), pointer = pressed.current;
+    pressed.current = -1;
     if (!isOpen || !content) return;
     const stay = () => {
       const area = trigger.current?.getBoundingClientRect();
@@ -83,12 +83,10 @@ export function ContextMenu(
     stay();
     // On most systems the menu opens while the pointer is still down. The browser closes a menu when
     // a pointer goes up beside it, so the menu takes the release of the press that opened it.
-    const pointer = pressed.current;
-    pressed.current = -1;
     try {
       content.setPointerCapture(pointer);
     } catch {
-      // The keyboard opened it, or the finger is up already.
+      // No pointer opened it, or the finger is up already.
     }
     const sizes = new ResizeObserver(stay);
     sizes.observe(content, { box: 'border-box' });
@@ -115,14 +113,13 @@ export function ContextMenu(
         ) return;
         if (unavailable) return;
         event.preventDefault();
-        // On Windows, a mouse is up again before the event.
-        const down = event instanceof PointerEvent &&
-          (event.pointerType !== 'mouse' || event.buttons > 0);
-        // An app can open the menu later, or not at all.
-        if (down) {
-          addEventListener('pointerup', () => pressed.current = -1, { capture: true, once: true });
+        // A mouse with only its left button down drags something. On a Mac, Control makes it a right
+        // click.
+        const drags = event.buttons === 1 && !event.ctrlKey;
+        if (event instanceof PointerEvent && !(event.pointerType === 'mouse' && drags)) {
+          pressed.current = event.pointerId;
         }
-        invoke(event.clientX, event.clientY, down ? event.pointerId : -1);
+        invoke(event.clientX, event.clientY);
       }}
       onFocusOut={(event) => {
         props.onFocusOut?.(event);

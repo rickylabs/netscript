@@ -115,15 +115,19 @@ export function Overlays() {
   );
 }
 
-/** The app decides about the menu when the button is clicked, or never. */
+/** The app decides about the menu at once, when a button is clicked, or never. */
 function LateContext() {
   const [open, setOpen] = useState(false), [calls, setCalls] = useState<boolean[]>([]);
+  const [prompt, setPrompt] = useState(false);
   return (
     <>
       <ContextMenu
         label='Late context'
         open={open}
-        onOpenChange={(next) => setCalls((calls) => [...calls, next])}
+        onOpenChange={(next) => {
+          setCalls((calls) => [...calls, next]);
+          if (prompt) setOpen(next);
+        }}
         items={[
           {
             id: 'off',
@@ -142,6 +146,7 @@ function LateContext() {
         Answer
       </button>
       <button type='button' id='late-open' onClick={() => setOpen(true)}>Open</button>
+      <button type='button' id='late-prompt' onClick={() => setPrompt(!prompt)}>At once</button>
       <output aria-label='Late calls'>{calls.join(' ')}</output>
     </>
   );

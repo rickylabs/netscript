@@ -623,6 +623,33 @@ test.describe('a context menu that opens before the release', () => {
     await page.mouse.up({ button: 'right' });
   });
 
+  for (const [name, ctrlKey] of [['a-drag', false], ['a-click-with-control', true]] as const) {
+    test(`floating/a-context-menu-and-${name}`, async ({ page }) => {
+      const { x, y, order } = await open(page, 'bloom');
+      // On Windows, the right button is up before the event, and the left one can still drag. On a
+      // Mac, Control and the left button open the menu.
+      await page.mouse.move(x + 8, y + 4);
+      await page.mouse.down();
+      await region(page).evaluate((node, { ctrlKey, clientX, clientY }) =>
+        node.dispatchEvent(
+          new PointerEvent('contextmenu', {
+            bubbles: true,
+            cancelable: true,
+            clientX,
+            clientY,
+            ctrlKey,
+            button: 2,
+            buttons: 1,
+            pointerId: Number(document.body.dataset.pointer),
+            pointerType: 'mouse',
+          }),
+        ), { ctrlKey, clientX: x + 8, clientY: y + 4 });
+      await expect(order).toBeVisible();
+      expect(await holds(page)).toBe(ctrlKey);
+      await page.mouse.up();
+    });
+  }
+
   test.describe('on a phone', () => {
     test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
 
@@ -650,6 +677,8 @@ test.describe('a context menu that opens before the release', () => {
               clientY: y,
               pointerId: Number(document.body.dataset.pointer),
               pointerType: 'touch',
+              // A finger that is down can count as the left button.
+              buttons: 1,
             }),
           );
         }, { x, y });
