@@ -1,30 +1,15 @@
 {
-  "README.md": {
-    "praise": 1,
-    "dash": 34,
-    "emoji": 10,
-    "version": 3,
-    "middot": 6
-  },
-  "docs/presentation/README.md": {
-    "version": 9,
-    "dash": 1
-  },
   "docs/presentation/coverage.md": {
     "version": 2
   },
   "docs/presentation/deck.html": {
     "version": 9
   },
-  "docs/presentation/interaction-design.md": {
-    "heading-question": 1
-  },
   "docs/presentation/tour/auth.html": {
     "heading-question": 1
   },
   "docs/presentation/tour/benchmarks.html": {
-    "version": 185,
-    "heading-question": 2
+    "version": 185
   },
   "docs/presentation/tour/index.html": {
     "version": 4,
@@ -41,13 +26,14 @@
   },
   "docs/site/index.vto": {
     "dash": 1,
-    "middot": 1
+    "middot": 5,
+    "opener-length": 1
   },
   "docs/site/orchestration-runtime/child-health.md": {
     "version": 1
   },
   "docs/site/orchestration-runtime/how-to/upgrade-aspire-17.md": {
-    "version": 5
+    "version": 2
   },
   "docs/site/reference/ai/index.md": {
     "dash": 6
@@ -101,156 +87,6 @@
     "version": 1
   },
   "docs/site/reference/triggers/index.md": {
-    "version": 1
-  },
-  "packages/ai/README.md": {
-    "dash": 26,
-    "minimiser": 1
-  },
-  "packages/aspire/README.md": {
-    "dash": 24
-  },
-  "packages/auth-better-auth/README.md": {
-    "dash": 13
-  },
-  "packages/auth-kv-oauth/README.md": {
-    "dash": 20
-  },
-  "packages/auth-workos/README.md": {
-    "dash": 9,
-    "version": 1
-  },
-  "packages/bench/README.md": {
-    "dash": 10
-  },
-  "packages/cli/README.md": {
-    "dash": 33,
-    "version": 1
-  },
-  "packages/config/README.md": {
-    "dash": 13
-  },
-  "packages/contracts/README.md": {
-    "dash": 10
-  },
-  "packages/cron/README.md": {
-    "dash": 9
-  },
-  "packages/directory-ldap/README.md": {
-    "dash": 7,
-    "version": 1
-  },
-  "packages/email/README.md": {
-    "dash": 3
-  },
-  "packages/fresh-ui-themes/README.md": {
-    "dash": 6
-  },
-  "packages/fresh-ui/README.md": {
-    "dash": 15,
-    "version": 1
-  },
-  "packages/fresh/README.md": {
-    "dash": 20,
-    "version": 1
-  },
-  "packages/kv/README.md": {
-    "dash": 14
-  },
-  "packages/logger/README.md": {
-    "dash": 11
-  },
-  "packages/mcp/README.md": {
-    "dash": 22,
-    "version": 2
-  },
-  "packages/plugin-ai-core/README.md": {
-    "dash": 11
-  },
-  "packages/plugin-auth-core/README.md": {
-    "dash": 12,
-    "version": 1
-  },
-  "packages/plugin-directory-core/README.md": {
-    "dash": 9,
-    "version": 1
-  },
-  "packages/plugin-notifications-core/README.md": {
-    "dash": 1
-  },
-  "packages/plugin-sagas-core/README.md": {
-    "dash": 14,
-    "version": 1
-  },
-  "packages/plugin-streams-core/README.md": {
-    "dash": 11
-  },
-  "packages/plugin-triggers-core/README.md": {
-    "dash": 10,
-    "version": 1
-  },
-  "packages/plugin-workers-core/README.md": {
-    "dash": 10,
-    "version": 1
-  },
-  "packages/plugin/README.md": {
-    "dash": 14,
-    "version": 3
-  },
-  "packages/push-fcm/README.md": {
-    "dash": 1
-  },
-  "packages/push-webpush/README.md": {
-    "dash": 1
-  },
-  "packages/queue/README.md": {
-    "dash": 13
-  },
-  "packages/runtime-config/README.md": {
-    "dash": 13
-  },
-  "packages/sdk/README.md": {
-    "dash": 24
-  },
-  "packages/service/README.md": {
-    "dash": 14,
-    "version": 1
-  },
-  "packages/sms/README.md": {
-    "dash": 1
-  },
-  "packages/telemetry/README.md": {
-    "dash": 18,
-    "version": 1
-  },
-  "packages/watchers/README.md": {
-    "dash": 14
-  },
-  "plugins/ai/README.md": {
-    "dash": 13,
-    "version": 1
-  },
-  "plugins/auth/README.md": {
-    "dash": 15,
-    "version": 1
-  },
-  "plugins/notifications/README.md": {
-    "dash": 5
-  },
-  "plugins/sagas/README.md": {
-    "dash": 15,
-    "version": 1
-  },
-  "plugins/streams/README.md": {
-    "dash": 16,
-    "version": 1
-  },
-  "plugins/triggers/README.md": {
-    "dash": 12,
-    "version": 1
-  },
-  "plugins/workers/README.md": {
-    "dash": 16,
     "version": 1
   }
 }

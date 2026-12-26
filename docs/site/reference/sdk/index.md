@@ -468,10 +468,9 @@ replay progress advances; reconnect uses the control's opaque `offset` plus SSE 
 available. See the
 [SDK README](https://github.com/rickylabs/netscript/blob/main/packages/sdk/README.md) for a complete
 transport example. The React Native collection binding, live-query hook, and Expo reference are
-described in the [Expo streams how-to](/durable-workflows/expo-streams/).
-
-> [!NOTE]
-> Native Hermes runtime support is unverified.
+described in the [Expo streams how-to](/durable-workflows/expo-streams/). Automated tests run on Deno
+and do not exercise Hermes or Expo networking; run the reference app on a device to check native
+behavior.
 
 Use `@netscript/sdk/streams/consumer` for the fetch source and binding in shared/browser/React
 Native code. Its import graph excludes telemetry, OTel, and modules using `Deno.*`. The wider
@@ -540,8 +539,8 @@ collection, and leave the hook at `status: 'error'` with `isLoading: false`. A c
 cannot restart; create a fresh binding before subscribing again. The focused entry imports React,
 without the Fresh runtime. This is a single-type State Protocol adapter, distinct from Fresh's
 multi-type schema-based StreamDB and its finite recovery policy. See the
-[Expo how-to](/durable-workflows/expo-streams/) for lifecycle, fetch compatibility, and native proof
-requirements.
+[Expo how-to](/durable-workflows/expo-streams/) for lifecycle, fetch compatibility, and running the
+Hermes probe on a device.
 
 ## Telemetry (`@netscript/sdk/telemetry`)
 

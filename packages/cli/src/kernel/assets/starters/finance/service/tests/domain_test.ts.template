@@ -1,12 +1,12 @@
 /** Pure domain tests: money, derived overdue, CSV parsing & formula neutralization, SSRF webhook URLs, and audit sanitization. */
 import { assert, assertEquals, assertThrows } from '@std/assert';
-import { sanitizeAuditDetails } from '../domain/permissions.ts';
+import { EmailSchema } from '../../../../contracts/versions/v1/finance.contract.ts';
 import {
-  formatCsvCell,
-  parseCsv,
-  serializeCsv,
-  validateImportRow,
-} from '../domain/csv.ts';
+  IMPORT_COLUMNS,
+  importProblems,
+} from '../../../../contracts/versions/v1/finance-import.ts';
+import { sanitizeAuditDetails } from '../domain/permissions.ts';
+import { formatCsvCell, parseCsv, serializeCsv, validateImportRow } from '../domain/csv.ts';
 import {
   canAdvanceExpense,
   canDecideExpense,
@@ -116,13 +116,65 @@ Deno.test('CSV parser handles RFC-4180 quotes, validates rows, and neutralizes s
   ]);
   assert(!longDesc.valid && longDesc.errorMessage.includes('200'));
 
-  assertThrows(() => parseCsv('a,b\n"unclosed'), Error, 'unclosed');
+  assertThrows(() => parseCsv('a,b\n"unclosed'), Error, 'has no closing quotation mark');
+
+  // Lines without a value are no rows, and an empty first value keeps its column.
+  const gaps = parseCsv('number,customer_name\n,Linden Health\n,,\n');
+  assertEquals(gaps.rows.map((row) => row.fields), [['', 'Linden Health']]);
 
   assertEquals(formatCsvCell('=CMD()'), "'=CMD()");
   assertEquals(formatCsvCell('+1+1'), "'+1+1");
   assertEquals(formatCsvCell('-2*3'), "'-2*3");
   assertEquals(formatCsvCell('@SUM(A1)'), "'@SUM(A1)");
-  assertEquals(serializeCsv(['name', 'formula'], [['Acme', '=HYPERLINK("x")']]), 'name,formula\r\nAcme,"\'=HYPERLINK(""x"")"\r\n');
+  assertEquals(
+    serializeCsv(['name', 'formula'], [['Acme', '=HYPERLINK("x")']]),
+    'name,formula\r\nAcme,"\'=HYPERLINK(""x"")"\r\n',
+  );
+});
+
+Deno.test('the page and the service refuse the same values of an import', () => {
+  const headers = IMPORT_COLUMNS.invoices.map((column) => column.name);
+  const good = [
+    'INV-1',
+    'Linden Health',
+    'Finance@Linden.example',
+    'eur',
+    '2027-01-15',
+    '',
+    '100.00',
+  ];
+  const cases: readonly (readonly [string, string])[] = [
+    ['number', ''],
+    ['number', 'x'.repeat(41)],
+    ['customer_name', ''],
+    ['customer_name', 'x'.repeat(161)],
+    ['customer_email', 'not-an-email'],
+    ['customer_email', `${'x'.repeat(250)}@linden.example`],
+    ['currency', 'EURO'],
+    ['due_date', '2027-02-31'],
+    ['description', 'x'.repeat(201)],
+    ['amount', '0'],
+    ['amount', '10000000.01'],
+  ];
+  const ok = validateImportRow('invoices', headers, good);
+  assert(ok.valid && 'invoice' in ok);
+  assertEquals(ok.invoice.customerEmail, 'finance@linden.example');
+  assertEquals(ok.invoice.currency, 'EUR');
+  for (const [name, value] of cases) {
+    const fields = good.map((field, index) => headers[index] === name ? value : field);
+    const problems = importProblems('invoices', headers, fields);
+    assertEquals(problems.map((column) => column.name), [name]);
+    const refused = validateImportRow('invoices', headers, fields);
+    assert(!refused.valid);
+    assertEquals(refused.errorMessage, `${name} ${problems[0]!.text}`);
+  }
+  // An address that the file check takes must never fail in the contract.
+  for (
+    const email of ['a@b.example', "o'neil+tax@sub.linden.example", 'a..b@c.example', '@c.example']
+  ) {
+    const [, , column] = IMPORT_COLUMNS.invoices;
+    assertEquals(column!.accepts(email), EmailSchema.safeParse(email).success, email);
+  }
 });
 
 Deno.test('webhook URL & IP SSRF validator blocks private/loopback/metadata targets and verifies HMAC', async () => {

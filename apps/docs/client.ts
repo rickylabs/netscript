@@ -104,11 +104,12 @@ if (document.querySelector('.ns-diagram')) {
 }
 
 // A link closes the sheet it stands in. A sheet gives the focus back to its button, and that would
-// stop the jump to the chosen section, so the section takes the focus instead.
+// stop the jump to the chosen section, so the section takes the focus instead. A link whose press
+// has its own answer, like a name in the system view, leaves the dialog open.
 document.addEventListener('click', (event) => {
   const link = event.target instanceof Element && event.target.closest('a');
   const dialog = link && link.closest('dialog');
-  if (!dialog) return;
+  if (!dialog || event.defaultPrevented) return;
   const section = link.pathname === location.pathname &&
     document.getElementById(decodeURIComponent(link.hash.slice(1)));
   if (section) {

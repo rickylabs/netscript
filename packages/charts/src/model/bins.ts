@@ -60,9 +60,13 @@ export function bin(values: readonly number[], step: number, max: number = Infin
   }));
 }
 
+/** How many values all steps have. */
+export const total = (bins: readonly Bin[]): number =>
+  bins.reduce((sum, { count }) => sum + count, 0);
+
 /** The value below which a part of the counted values lies, read inside its step. */
 export function quantile(bins: readonly Bin[], part: number): number {
-  let left = part * bins.reduce((sum, { count }) => sum + count, 0);
+  let left = part * total(bins);
   for (const { from, to, count } of bins) {
     if (count && left <= count) {
       // A step without an end has no width, so its start is the only known value.

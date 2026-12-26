@@ -48,7 +48,6 @@ The plugin manifest and stable identifiers. Inspect the manifest with `inspectPl
 | `SAGAS_PLUGIN_ID` | const | `"sagas"` | Stable plugin identifier used by manifests, scaffolding, and runtime ownership checks. |
 | `SAGAS_PLUGIN_VERSION` | const | `"1.0.0"` | Plugin manifest version advertised to the NetScript host. |
 | `SAGAS_API_SERVICE_NAME` | const | `"sagas-api"` | Service contribution name for the sagas API process. |
-| `SAGAS_API_DEFAULT_PORT` | const | `8092` | Deprecated compatibility metadata; endpoint resolution does not use this value as an HTTP fallback. |
 
 ## PostgreSQL database space
 

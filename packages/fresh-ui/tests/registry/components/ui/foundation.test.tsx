@@ -1,4 +1,5 @@
-import { assert, assertExists, assertStrictEquals } from '@std/assert';
+import { assert, assertExists, assertStrictEquals, assertStringIncludes } from '@std/assert';
+import { render } from 'npm:preact-render-to-string@^6.8.4';
 import { freshUiRegistryManifest } from '../../../../registry.manifest.ts';
 import { Button } from '../../../../registry/components/ui/button.tsx';
 import {
@@ -281,6 +282,40 @@ Deno.test('ResponsiveTable renders semantic table chrome with labeled cells', ()
     classList(className).includes('ns-responsive-table'),
     'Expected ResponsiveTable to include the root class',
   );
+});
+
+Deno.test('ResponsiveTable marks a compact list only when a column asks for it', () => {
+  const rows = [{ name: 'Client dinner', amount: '$274.50', by: 'Sora Sato' }];
+  type Row = (typeof rows)[number];
+  const cell = (key: keyof Row) => (row: Row) => row[key];
+  const plain = render(
+    <ResponsiveTable<Row>
+      columns={[{ key: 'name', label: 'Expense', cell: cell('name') }]}
+      rows={rows}
+      getRowKey={(row) => row.name}
+    />,
+  );
+  const compact = render(
+    <ResponsiveTable<Row>
+      columns={[
+        { key: 'name', label: 'Expense', cell: cell('name'), compact: 'start' },
+        { key: 'amount', label: 'Amount', cell: cell('amount'), compact: 'end' },
+        { key: 'by', label: 'Submitted by', cell: cell('by'), compact: 'hidden' },
+      ]}
+      rows={rows}
+      getRowKey={(row) => row.name}
+    />,
+  );
+
+  assert(
+    !plain.includes('data-compact'),
+    'a table without compact columns keeps its labeled cells',
+  );
+  assertStringIncludes(compact, 'data-compact="true"');
+  for (const place of ['start', 'end', 'hidden']) {
+    assertStringIncludes(compact, `data-compact="${place}"`);
+  }
+  assertStringIncludes(compact, 'data-label="Amount"');
 });
 
 Deno.test('manifest exposes the expanded foundation and layout collections', () => {

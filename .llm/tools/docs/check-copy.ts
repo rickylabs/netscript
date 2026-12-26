@@ -2,8 +2,8 @@
  * check-copy.ts - F-21, the public copy check.
  *
  * Enforces the rules of `docs/architecture/doctrine/12-public-writing.md` that a script can decide,
- * on the Markdown, Vento and HTML files that users read. Existing findings are recorded per file
- * and rule in `copy-baseline.json`. A file fails when it has more than its baseline allows; a file
+ * on the Markdown, Vento and HTML files that users read, and on the words that the docs app keeps in
+ * TypeScript. Existing findings are recorded per file and rule in `copy-baseline.json`. A file fails when it has more than its baseline allows; a file
  * that is not listed allows none. The baseline only goes down.
  *
  * Usage:
@@ -26,6 +26,7 @@ import {
   rulesForPath,
   tighten,
 } from './copy-policy.ts';
+import { checkSource } from './copy-source.ts';
 
 const ROOT = resolve(fromFileUrl(new URL('../../..', import.meta.url)));
 const BASELINE = fromFileUrl(new URL('./copy-baseline.json', import.meta.url));
@@ -35,11 +36,19 @@ export const COPY_GLOBS = [
   'README.md',
   'packages/*/README.md',
   'plugins/*/README.md',
+  'apps/*/README.md',
+  'tools/**/README.md',
+  'resources/examples/*/README.md',
+  'apps/docs/content/*.ts',
   'docs/content/**/*.md',
   'docs/presentation/**/*.{md,html}',
   'docs/site/**/*.{md,vto,html}',
 ] as const;
 const SKIP = ['node_modules', '_site', '_plan', '.generated'].map((name) => `**/${name}`);
+
+/** The findings of one file. TypeScript is read by its syntax, everything else as Markdown. */
+const check = (file: string, source: string): CopyFinding[] =>
+  (/\.tsx?$/.test(file) ? checkSource : checkCopy)(source, rulesForPath(file));
 
 async function discover(): Promise<string[]> {
   const files = new Set<string>();
@@ -71,7 +80,7 @@ async function main(args: string[]): Promise<number> {
     : await discover();
   const all: Record<string, CopyFinding[]> = {};
   for (const file of files) {
-    const found = checkCopy(await Deno.readTextFile(resolve(ROOT, file)), rulesForPath(file));
+    const found = check(file, await Deno.readTextFile(resolve(ROOT, file)));
     if (found.length) all[file] = found;
   }
   const line = (file: string, f: CopyFinding) =>

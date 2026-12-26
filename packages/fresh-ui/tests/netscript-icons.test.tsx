@@ -3,8 +3,9 @@ import { render } from 'npm:preact-render-to-string@^6.8.4';
 import { Icon, ICON_PATHS, type IconName, IconProvider } from '../primitives.tsx';
 import { NETSCRIPT_ICONS, NETSCRIPT_MARKS } from '../registry/lib/netscript-icons.ts';
 
-// The design files are the source of the shapes.
-const DESIGN = new URL('../../../docs/site/_plan/samples/design-system/', import.meta.url);
+// Package-local reference snapshot of the approved NetScript icon and mark designs
+// (see ./fixtures/design-system/PROVENANCE.txt).
+const DESIGN = new URL('./fixtures/design-system/', import.meta.url);
 
 function design<T>(file: string): Record<string, T> {
   return JSON.parse(Deno.readTextFileSync(new URL(file, DESIGN)));

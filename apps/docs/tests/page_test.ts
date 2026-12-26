@@ -1,17 +1,9 @@
 import { assertEquals } from '@std/assert';
-import { beforeSections, isWide, sectionsOf } from '../components/page.ts';
+import { beforeSections, sectionsOf } from '../components/page.ts';
 import type { ManifestPage } from '../../../tools/docs-site/manifest/contract.ts';
 
 const page = (values: Partial<ManifestPage>) =>
   ({ logicalUrl: '/quickstart/', articleHtml: '', headings: [], ...values }) as ManifestPage;
-
-Deno.test('only pages with columns of their own are wide', () => {
-  assertEquals(isWide(undefined), true);
-  assertEquals(isWide(page({ logicalUrl: '/create/' })), true);
-  assertEquals(isWide(page({ logicalUrl: '/comparisons/benchmarks/' })), true);
-  assertEquals(isWide(page({ logicalUrl: '/comparisons/enterprise-recovery/' })), false);
-  assertEquals(isWide(page({})), false);
-});
 
 Deno.test('a list links to the headings below the title that have an address', () => {
   const headings = [

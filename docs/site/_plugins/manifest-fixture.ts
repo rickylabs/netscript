@@ -160,7 +160,7 @@ for (const route of routes) {
     );
     // Fresh adds the button that opens the list of sections on a phone.
     actual.querySelector('.docs-inpage')?.remove();
-    // Fresh places component examples in their own frame. Builder styles belong to /create/.
+    // Fresh draws the frame of an example with the styles of the article.
     if (route.startsWith('/design-system/components/')) {
       expected.querySelector('link[href$="/assets/fresh-ui/docs.css"]')?.remove();
     }

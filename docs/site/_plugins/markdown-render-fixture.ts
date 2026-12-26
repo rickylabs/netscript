@@ -748,3 +748,10 @@ Deno.test('a hard line break survives the twin and renders again', async () => {
   strictEqual(trailingView.querySelector('p')?.textContent, 'Trailing');
   strictEqual(trailingView.querySelector('td')?.textContent, 'one two');
 });
+
+Deno.test('the Markdown twin preserves explicit heading anchors that differ from the heading slug', () => {
+  strictEqual(
+    twin('<h2 id="architecture">Architecture</h2><h2 id="old-slug">New heading</h2>'),
+    '## Architecture\n\n## New heading {#old-slug}\n',
+  );
+});

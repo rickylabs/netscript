@@ -1,4 +1,5 @@
 import { join } from 'node:path';
+import { APP_ROUTES } from '../app-routes.ts';
 import { articleDiff, type Pages } from './articles.ts';
 import { filesUnder, LANDING, NEXT, PROVENANCE, route } from './files.ts';
 import { crawl, logical, normalizeAgent } from './links.ts';
@@ -8,6 +9,8 @@ const additions = new Set([
   'explore/index.html',
   'benchmarks/index.html',
   'benchmarks/edition-1.json',
+  'docs/index.html',
+  'docs/index.md',
   'preview/index.html',
   'docs-favicon.svg',
   PROVENANCE,
@@ -57,10 +60,15 @@ export async function readPages(root: string): Promise<Pages> {
   }
 }
 
-async function inspect(root: string, mount: string, errors: string[]) {
+async function inspect(
+  root: string,
+  mount: string,
+  errors: string[],
+  elsewhere: readonly string[] = [],
+) {
   const files = await filesUnder(root);
   const pages = await readPages(root);
-  const links = crawl(pages, files, mount, errors);
+  const links = crawl(pages, files, mount, errors, pages, elsewhere);
   const search = await pagefindIndex(root, files);
   for (const path of search.keys()) {
     if (!pages[path]) errors.push(mount + ' Pagefind destination ' + path + ' absent');
@@ -135,7 +143,7 @@ export async function compare(
   freshMount: string = NEXT,
 ): Promise<Comparison> {
   const differences: string[] = [];
-  const a = await inspect(baseline, baselineMount, differences);
+  const a = await inspect(baseline, baselineMount, differences, APP_ROUTES);
   const b = await inspect(fresh, freshMount, differences);
   differences.push(...inventory(a.report.files, b.report.files));
   for (const path of a.report.search) {

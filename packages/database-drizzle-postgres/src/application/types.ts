@@ -1,6 +1,10 @@
 import type { DbHooks } from '@netscript/database-drizzle/hooks';
 import type { DbInstrumentation } from '@netscript/database-drizzle/telemetry';
-import type { PostgresClientPort, PostgresPoolPort } from '../ports/pool.ts';
+import type {
+  CompiledPreparedQueryPort,
+  PostgresClientPort,
+  PostgresPoolPort,
+} from '../ports/pool.ts';
 
 /** Options supplied to `postgres(options)` for one PostgreSQL 18 target. */
 export interface PostgresTargetOptions {
@@ -54,6 +58,29 @@ export interface PostgresSpaceHandle<S extends object = object, TDriverDb = unkn
   pipeline<T>(work: (drizzleDb: TDriverDb) => Promise<T>): Promise<T>;
   /** Fan queries out across connections without a transaction. Refused inside active transactions and on RLS spaces. */
   parallel<T>(work: (drizzleDb: TDriverDb) => Promise<T>): Promise<T>;
+  /**
+   * Compile a Drizzle prepared query once for this space so repeated executions
+   * skip query-builder AST construction and reuse PostgreSQL named prepared statements.
+   * Respects active transactions, three-principal RLS, hooks, telemetry, and error sanitization.
+   */
+  prepare<
+    TPrepared extends {
+      execute(placeholderValues?: Record<string, unknown>): Promise<unknown>;
+    },
+  >(
+    build: (drizzleDb: TDriverDb) => TPrepared,
+  ): {
+    readonly name: string | undefined;
+    execute(
+      placeholderValues?: Record<string, unknown>,
+      options?: { readonly signal?: AbortSignal; readonly operationName?: string },
+    ): Promise<Awaited<ReturnType<TPrepared['execute']>>>;
+    bind(
+      placeholderValues?: Record<string, unknown>,
+    ): TPrepared extends { bind(placeholderValues?: Record<string, unknown>): infer TBound }
+      ? TBound
+      : unknown;
+  };
 }
 
 /** Connected multi-target, multi-space PostgreSQL 18 database handle. */
@@ -179,12 +206,33 @@ export interface PostgresRuntimeAdapters<TDriverDb = unknown> {
       readonly space: string;
       readonly rlsActive: boolean;
       readonly txDepth: number;
-      readonly signal: AbortSignal;
+      readonly inTransaction?: boolean;
+      readonly signal?: AbortSignal;
       readonly hooks?: DbHooks;
       readonly telemetry?: DbInstrumentation;
       readonly operationName?: string;
+      readonly allowPipeline?: boolean;
+      readonly allowParallel?: boolean;
+      readonly pool?: PostgresPoolPort;
+      readonly onInFlightDelta?: (delta: number) => void;
       assertActive(): void;
       runNested<T>(work: () => Promise<T>): Promise<T>;
     },
   ): TDriverDb;
+  createParallelDb?(
+    pool: PostgresPoolPort,
+    guard: {
+      readonly target: string;
+      readonly space: string;
+      readonly signal?: AbortSignal;
+      readonly hooks?: DbHooks;
+      readonly telemetry?: DbInstrumentation;
+      readonly operationName?: string;
+      readonly onInFlightDelta?: (delta: number) => void;
+      assertActive(): void;
+    },
+  ): TDriverDb;
+  compilePreparedQuery?<TPrepared>(
+    build: (drizzleDb: TDriverDb) => TPrepared,
+  ): CompiledPreparedQueryPort;
 }

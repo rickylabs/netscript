@@ -38,7 +38,7 @@ the Nitro preset ships.
 | S1c | `dist/client/{islands,events,serializable,signals}.js` | Split marker boot, bounded Preact mounting, DOM property and event bindings, signal subscriptions and factory metadata across browser-safe modules. Retain the server's signal brand and the Preact notice. Initial render remains subject to S2 hydration tests. |
 | S2 | `dist/server/render.js` | Read Preact's VNode parent (`__`) for binding ownership. Match the pinned streaming renderer's `__v` and `$s` markers when discarding abandoned siblings. Test retries, healthy sibling hydration, failure reporting and unique regions in `streaming-concurrency_test.ts` and `render-single-pass_test.ts`. |
 | S2 | `dist/server/render.js`, `dist/client/head-dedupe.js` | Render metadata under its original providers in a single Preact pass. Deliver deferred metadata in templates, reconcile it at boot and relay request aborts to the stream producer. Exercise both shells, overlapping Suspense and srvx disconnects. |
-| S2 | `dist/client/{markers,islands,partials}.js` | Hydrate each initial root, reconcile retained keyed roots with updated props, isolate region requests by returned names, fence stale submissions and support direct-only intent prefetch. The Chromium controls cover the original input reset and a shared-parent cancellation failure. |
+| S2 | `dist/client/{markers,islands,partials}.js` | Hydrate each initial root, reconcile retained keyed roots with updated props, isolate region requests by returned names, fence stale submissions and support direct-only intent prefetch and reads that a page asks for ahead of a click. The Chromium controls cover the original input reset and a shared-parent cancellation failure. |
 
 ## Compare the port
 

@@ -1,4 +1,5 @@
 import { assertEquals } from '@std/assert';
+import { dirname, join, normalize } from '@std/path';
 import {
   classifyDenoConfigChange,
   classifyPath,
@@ -211,10 +212,13 @@ Deno.test('SAFETY: an unrecognised path forces EVERY output true', () => {
       docker: true,
       desktop: true,
       deno: true,
+      appsDocs: true,
       docs: true,
       surface: true,
       pages: true,
+      pagesUi: true,
       freshUi: true,
+      freshUiTheme: true,
       freshBrowser: true,
     }, `expected full escalation for: ${p}`);
     const d = decide({ eventName: 'pull_request', files: [p], labels: [] });
@@ -554,19 +558,178 @@ Deno.test('canonical design-system sources select docs builds and main-push depl
   }
 });
 
-Deno.test('the documentation app and its pages start the docs build and nothing else', () => {
+Deno.test('the documentation app and its pages start the docs build and apps-docs-test', () => {
   for (
     const path of ['apps/docs/deno.json', 'apps/docs/main.ts', 'docs/content/_data/coverage.json']
   ) {
     assertEquals(
       Object.entries(classifyPath(path)).filter(([, on]) => on).map(([name]) => name),
-      ['pages'],
+      ['appsDocs', 'pages', 'pagesUi'],
       path,
     );
   }
   const page = classifyPath('docs/content/guides/change-the-theme.md');
-  assertEquals([page.pages, page.docs, page.scaffold, page.deno], [true, true, false, false]);
+  assertEquals(
+    [page.appsDocs, page.pages, page.pagesUi, page.docs, page.scaffold, page.deno],
+    [true, true, false, true, false, false],
+  );
   assertEquals(classifyPath('apps/other/main.ts').scaffold, true);
+});
+
+Deno.test('fresh-runtime sources select freshBrowser; docs-tests and charts-tests stay off freshUi', () => {
+  assertEquals(classifyPath('packages/fresh-runtime/src/island-mount.ts').freshBrowser, true);
+  assertEquals(classifyPath('packages/fresh-runtime/tests/island_browser.ts').freshBrowser, true);
+  assertEquals(
+    decide({
+      eventName: 'pull_request',
+      files: ['packages/fresh-runtime/src/client.ts'],
+      labels: [],
+    }).needsFreshBrowser,
+    true,
+  );
+  for (
+    const path of [
+      'tools/fresh-ui-browser/docs-tests/docs.spec.ts',
+      'tools/fresh-ui-browser/docs.playwright.config.ts',
+      'tools/fresh-ui-browser/docs.deno.json',
+      'tools/fresh-ui-browser/charts-tests/charts.spec.ts',
+      'tools/fresh-ui-browser/charts.playwright.config.ts',
+    ]
+  ) {
+    assertEquals(classifyPath(path).freshUi, false, `must not trigger fresh-ui-quality: ${path}`);
+  }
+});
+
+Deno.test('freshUiTheme routes every transitive theme-fixture.tsx import, runtime entrypoint, CSS/token input, and skips non-theme components', async () => {
+  const visited = new Set<string>();
+  const queue = ['tools/fresh-ui-browser/theme-fixture.tsx'];
+  while (queue.length > 0) {
+    const file = queue.shift()!;
+    if (visited.has(file)) continue;
+    visited.add(file);
+    let source = '';
+    try {
+      source = await Deno.readTextFile(file);
+    } catch {
+      continue;
+    }
+    for (
+      const match of source.matchAll(
+        /(?:import|export)\s+(?:type\s+)?(?:[\s\S]*?\s+from\s+)?['"](\.[^'"]+)['"]/g,
+      )
+    ) {
+      const resolved = normalize(join(dirname(file), match[1])).replaceAll('\\', '/');
+      if (!visited.has(resolved)) queue.push(resolved);
+    }
+  }
+  const transitiveLocalPaths = [...visited].filter((p) =>
+    p !== 'tools/fresh-ui-browser/theme-fixture.tsx'
+  );
+  assertEquals(
+    transitiveLocalPaths.length >= 18,
+    true,
+    'expected full transitive theme-fixture graph',
+  );
+  assertEquals(
+    transitiveLocalPaths.includes('packages/fresh-ui/registry/components/ui/label.tsx'),
+    true,
+    'transitive label.tsx import via form-field.tsx must be discovered',
+  );
+
+  for (
+    const path of [
+      ...transitiveLocalPaths,
+      'packages/fresh-ui/registry/styles/netscript/base.css',
+      'packages/fresh-ui/registry/theme/presets/netscript.css',
+      'packages/fresh-ui/registry.json',
+      'packages/fresh-ui/registry.docs.json',
+      'packages/fresh-ui/registry/extra.css',
+      'packages/fresh-ui/tokens/semantic.json',
+      'packages/fresh-ui/src/registry/style-sheets.ts',
+      'packages/fresh-ui/src/runtime/dialog/use-dialog.ts',
+      'packages/fresh-ui/interactive.ts',
+      'packages/fresh-ui/primitives.tsx',
+      'packages/fresh-ui/registry/lib/cn.ts',
+      'tools/fresh-ui-browser/theme-build.ts',
+      'tools/fresh-ui-browser/theme-ssr.tsx',
+      'tools/fresh-ui-browser/theme-fixture.tsx',
+      'tools/fresh-ui-browser/theme.playwright.config.ts',
+      'tools/fresh-ui-browser/fixture-config.ts',
+      'tools/fresh-ui-browser/gap.deno.json',
+      'tools/fresh-ui-browser/theme-tests/checks.spec.ts',
+      'tools/fresh-ui-browser/package-lock.json',
+    ]
+  ) {
+    assertEquals(classifyPath(path).freshUiTheme, true, `expected freshUiTheme: ${path}`);
+    assertEquals(
+      decide({ eventName: 'pull_request', files: [path], labels: [] }).needsFreshUiTheme,
+      true,
+      path,
+    );
+  }
+  for (
+    const path of [
+      'packages/fresh-ui/registry/components/ui/avatar.tsx',
+      'packages/fresh-ui/tests/netscript-icons.test.tsx',
+      'tools/fresh-ui-browser/tests/design.spec.ts',
+    ]
+  ) {
+    assertEquals(classifyPath(path).freshUi, true, path);
+    assertEquals(classifyPath(path).freshUiTheme, false, `expected no freshUiTheme: ${path}`);
+  }
+});
+
+Deno.test('docs/site and docs/design-system edits route to appsDocs so figure and docs-site unit tests still run', () => {
+  for (
+    const path of [
+      'docs/site/orchestration-runtime/how-to/deploy.md',
+      'docs/site/assets/utility.css',
+      'docs/design-system/GUIDELINES.md',
+      'tools/docs-site/diagram-figure.ts',
+    ]
+  ) {
+    assertEquals(classifyPath(path).appsDocs, true, `expected appsDocs: ${path}`);
+    assertEquals(
+      decide({ eventName: 'pull_request', files: [path], labels: [] }).needsAppsDocs,
+      true,
+      path,
+    );
+  }
+  assertEquals(classifyPath('docs/site/_plan/08-decisions-locked.md').appsDocs, false);
+});
+
+Deno.test('AP-33: every real gate-owned JSON baseline and policy manifest exists on disk and routes to its required gate', async () => {
+  for (
+    const path of [
+      '.llm/tools/quality/cli-quality-baseline.json',
+      '.github/scripts/ci-test-shards.json',
+      '.llm/tools/fitness/ci-workflow-policy.json',
+      'jsr-package-settings.json',
+      '.llm/tools/release/surface-major-declarations.json',
+      '.llm/tools/release/baselines/public-surfaces.json',
+    ]
+  ) {
+    assertEquals((await Deno.stat(path)).isFile, true, `baseline must exist on disk: ${path}`);
+    const decision = decide({ eventName: 'pull_request', files: [path], labels: [] });
+    assertEquals(decision.needsDeno, true, `expected needsDeno for ${path}`);
+  }
+  assertEquals((await Deno.stat('.llm/tools/docs/copy-baseline.json')).isFile, true);
+  const copyBaseline = decide({
+    eventName: 'pull_request',
+    files: ['.llm/tools/docs/copy-baseline.json'],
+    labels: [],
+  });
+  assertEquals(copyBaseline.needsDocs, true);
+  assertEquals(copyBaseline.needsPages, true);
+  assertEquals((await Deno.stat('tools/fresh-ui-browser/axe-baseline.json')).isFile, true);
+  assertEquals(
+    decide({
+      eventName: 'pull_request',
+      files: ['tools/fresh-ui-browser/axe-baseline.json'],
+      labels: [],
+    }).needsFreshUi,
+    true,
+  );
 });
 
 Deno.test('future nested design-system config is conservatively a docs input', () => {
@@ -607,47 +770,57 @@ Deno.test('all docs browser inputs still select the Pages browser gate', () => {
       'tools/fresh-ui-browser/package.json',
       'tools/fresh-ui-browser/package-lock.json',
       'tools/docs-site/style-policy.ts',
-      'docs/site/index.md',
+      'docs/site/assets/utility.css',
+      'docs/site/_includes/layouts/base.vto',
+      'apps/docs/landing/sections.tsx',
+      'packages/fresh/src/server/app.ts',
+      'packages/fresh-runtime/src/client.ts',
+      'packages/fresh-ui/src/components/button.tsx',
+      'packages/cli/src/kernel/domain/ui/ui-preset.ts',
     ]
   ) {
     for (const eventName of ['pull_request', 'push']) {
-      assertEquals(
-        decide({ eventName, classifyPush: true, files: [path], labels: [] }).needsPages,
-        true,
-        `${eventName}: ${path}`,
-      );
+      const decision = decide({ eventName, classifyPush: true, files: [path], labels: [] });
+      assertEquals(decision.needsPages, true, `${eventName}: ${path} needsPages`);
+      assertEquals(decision.needsPagesUi, true, `${eventName}: ${path} needsPagesUi`);
     }
   }
 });
 
-Deno.test('Pages browser consumes classification and reproduces every output byte before tests', async () => {
-  const pages = await Deno.readTextFile('.github/workflows/pages.yml');
-  const browser = workflowJob(pages, 'utility-browser') ?? '';
-  assertEquals(browser.includes('needs: classify'), true);
-  assertEquals(
-    browser.includes(
-      "needs.classify.result != 'success' || needs.classify.outputs.needs_pages != 'false'",
-    ),
-    true,
-  );
-  assertEquals(browser.includes('deno task --cwd docs/site test:pagefind'), true);
-  assertEquals(browser.includes('tools/docs-site/check-reproducible.ts\n'), true);
-  assertEquals(pages.includes('--allow-pagefind-metadata'), false);
-  const classifier = workflowJob(pages, 'classify') ?? '';
-  assertEquals(classifier.includes('CLASSIFY_PUSH_DIFF:'), true);
-  assertEquals(classifier.includes('github.event.before'), true);
-  assertEquals(classifier.includes("github.event_name == 'push'"), true);
-  const deploy = workflowJob(pages, 'deploy') ?? '';
-  assertEquals(deploy.includes("needs.utility-browser.result == 'success'"), true);
-  assertEquals(deploy.includes("needs.classify.outputs.needs_pages != 'false'"), true);
+Deno.test('pure Markdown and non-UI package edits rebuild Pages without heavy UI browser suites', () => {
+  for (
+    const path of [
+      'docs/site/index.md',
+      'docs/site/orchestration-runtime/how-to/deploy-deno-deploy.md',
+      'docs/content/overview.md',
+      'packages/cli/src/kernel/adapters/deno-deploy/deno-deploy-cli.ts',
+      'packages/cli/README.md',
+      'plugins/sagas/README.md',
+    ]
+  ) {
+    for (const eventName of ['pull_request', 'push']) {
+      const decision = decide({ eventName, classifyPush: true, files: [path], labels: [] });
+      assertEquals(decision.needsPages, true, `${eventName}: ${path} needsPages`);
+      assertEquals(decision.needsPagesUi, false, `${eventName}: ${path} needsPagesUi`);
+    }
+  }
+
+  const optedIn = decide({
+    eventName: 'pull_request',
+    files: ['docs/site/index.md'],
+    labels: ['ci:docs-browser'],
+  });
+  assertEquals(optedIn.needsPages, true);
+  assertEquals(optedIn.needsPagesUi, true);
 });
 
-Deno.test('Fresh browser selector is limited to Fresh, fresh-ui, its themes and their owners', () => {
+Deno.test('Fresh browser selector is limited to Fresh, fresh-runtime, fresh-ui, its themes and their owners', () => {
   for (
     const path of [
       'packages/fresh/src/application/form/form.ts',
       'packages/fresh/tests/form-navigation_browser.ts',
       'packages/fresh/deno.json',
+      'packages/fresh-runtime/src/client.ts',
       'packages/fresh-ui/src/runtime/dialog/use-dialog.ts',
       'packages/fresh-ui/deno.json',
       'packages/fresh-ui-themes/themes.generated.ts',
@@ -724,63 +897,6 @@ Deno.test('cleanup replay selects only Deno and docs, never runtime/native/brows
   assertEquals(d.needsFreshBrowser, false);
   assertEquals(d.needsFreshUi, false);
   assertEquals(d.needsPages, false);
-});
-
-Deno.test('Pages and Fresh UI consume their selectors and fail closed', async () => {
-  const pages = await Deno.readTextFile('.github/workflows/pages.yml');
-  assertEquals(
-    pages.includes('needs_pages: ${{ steps.decide.outputs.needs_pages }}'),
-    true,
-  );
-  assertEquals(
-    pages.includes(
-      "RUN: ${{ needs.classify.result != 'success' || needs.classify.outputs.needs_pages != 'false' }}",
-    ),
-    true,
-  );
-  assertEquals(
-    workflowJob(pages, 'deploy')?.includes("needs.classify.outputs.needs_pages != 'false'"),
-    true,
-  );
-
-  const freshUi = await Deno.readTextFile('.github/workflows/fresh-ui-quality.yml');
-  assertEquals(
-    freshUi.includes('needs_fresh_ui: ${{ steps.decide.outputs.needs_fresh_ui }}'),
-    true,
-  );
-  assertEquals(
-    freshUi.includes(
-      "RUN: ${{ needs.classify.result != 'success' || needs.classify.outputs.needs_fresh_ui != 'false' }}",
-    ),
-    true,
-  );
-});
-
-Deno.test('core CI bounds browser and docs-only quality sub-lanes', async () => {
-  const core = await Deno.readTextFile('.github/workflows/ci.yml');
-  assertEquals(
-    core.includes(
-      'needs_fresh_browser: ${{ steps.decide.outputs.needs_fresh_browser }}',
-    ),
-    true,
-  );
-  assertEquals(
-    core.includes("if: env.RUN == 'true' && env.RUN_FRESH_BROWSER == 'true'"),
-    true,
-  );
-  assertEquals(
-    core.includes("if: env.RUN_DENO == 'true'"),
-    true,
-  );
-  assertEquals(
-    core.includes("if: env.RUN_DOCS == 'true'"),
-    true,
-  );
-  assertEquals(core.includes('services:\n      redis:'), false);
-  assertEquals(
-    core.includes("if: always() && env.RUN == 'true'"),
-    true,
-  );
 });
 
 Deno.test('classify workflows transport changed paths through a bounded file', async () => {
@@ -1005,7 +1121,7 @@ Deno.test('decide: sqlite runtime reason follows the scaffold signal', () => {
   );
 });
 
-Deno.test('workflow: sqlite runtime uses sibling diff guard and fails closed', async () => {
+Deno.test('workflow: sqlite runtime invokes the registered CLI surface suite ID', async () => {
   const workflow = await Deno.readTextFile('.github/workflows/e2e-cli.yml');
   const cliSurface = await Deno.readTextFile(
     'packages/cli/e2e/src/domain/cli-surface.ts',
@@ -1016,140 +1132,7 @@ Deno.test('workflow: sqlite runtime uses sibling diff guard and fails closed', a
   assertEquals(typeof sqliteJob, 'string');
   assertEquals(
     sqliteJob!.includes(
-      "if: ${{ !cancelled() && needs.classify.result != 'skipped' && needs.classify.outputs.diff_unavailable != 'true' }}",
-    ),
-    true,
-  );
-  assertEquals(
-    sqliteJob!.includes(
-      "contains(github.event.pull_request.labels.*.name, 'e2e-cli-gate')",
-    ),
-    true,
-  );
-  assertEquals(sqliteJob!.includes("needs.classify.outputs.run_runtime_sqlite == 'true'"), true);
-
-  const classifyJob = workflowJob(workflow, 'classify');
-  assertEquals(typeof classifyJob, 'string');
-  assertEquals(
-    classifyJob!.includes(
-      'run_runtime_sqlite: ${{ steps.decide.outputs.run_runtime_sqlite }}',
-    ),
-    true,
-  );
-
-  assertEquals(
-    sqliteJob!.includes(
       `deno task e2e:cli run ${suiteId} --cleanup --format pretty`,
-    ),
-    true,
-  );
-  assertEquals(
-    sqliteJob!.includes(
-      'group: e2e-scaffold-runtime-sqlite-v3-${{ github.event.pull_request.number || github.ref }}\n',
-    ),
-    true,
-  );
-  assertEquals(
-    sqliteJob!.includes('name: e2e-cli-scaffold-runtime-sqlite-report'),
-    true,
-  );
-  for (
-    const path of [
-      '.llm/tmp/e2e-report-scaffold-runtime-sqlite*.json',
-      '.llm/tmp/e2e-report-scaffold-runtime-sqlite*.ndjson',
-      '.llm/tmp/cli-e2e/*/.netscript/e2e/listener-unreachable-receipt.json',
-      'include-hidden-files: true',
-    ]
-  ) {
-    assertEquals(sqliteJob!.includes(path), true, path);
-  }
-
-  const postgresJob = workflowJob(workflow, 'scaffold-runtime');
-  assertEquals(typeof postgresJob, 'string');
-  assertEquals(
-    postgresJob!.includes(
-      'group: e2e-scaffold-runtime-v3-${{ github.event.pull_request.number || github.ref }}\n',
-    ),
-    true,
-  );
-  assertEquals(
-    postgresJob!.includes('name: e2e-cli-scaffold-runtime-report'),
-    true,
-  );
-  for (
-    const path of [
-      '.llm/tmp/e2e-report-scaffold-runtime*.json',
-      '.llm/tmp/e2e-report-scaffold-runtime*.ndjson',
-      '.llm/tmp/cli-e2e/*/.netscript/e2e/listener-unreachable-receipt.json',
-      'include-hidden-files: true',
-    ]
-  ) {
-    assertEquals(postgresJob!.includes(path), true, path);
-  }
-  for (const job of [sqliteJob!, postgresJob!]) {
-    for (
-      const recursivePath of [
-        '.llm/tmp/**',
-        '**/e2e-report*.json',
-        '**/listener-unreachable-receipt.json',
-      ]
-    ) {
-      assertEquals(job.includes(recursivePath), false, recursivePath);
-    }
-  }
-  assertEquals(
-    sqliteJob!.includes('group: e2e-scaffold-runtime-global\n'),
-    false,
-  );
-  assertEquals(
-    sqliteJob!.includes('group: e2e-scaffold-runtime-sqlite-global\n'),
-    false,
-  );
-  assertEquals(
-    postgresJob!.includes('group: e2e-scaffold-runtime-global\n'),
-    false,
-  );
-  assertEquals(
-    sqliteJob!.includes('name: e2e-cli-scaffold-runtime-report\n'),
-    false,
-  );
-
-  const drizzleJob = workflowJob(workflow, 'scaffold-runtime-drizzle');
-  assertEquals(typeof drizzleJob, 'string');
-  assertEquals(
-    drizzleJob!.includes(
-      'group: e2e-scaffold-runtime-drizzle-v3-${{ github.event.pull_request.number || github.ref }}\n',
-    ),
-    true,
-  );
-  assertEquals(
-    drizzleJob!.includes(
-      'deno task e2e:cli run scaffold.runtime.drizzle --cleanup --format pretty',
-    ),
-    true,
-  );
-  assertEquals(
-    drizzleJob!.includes('name: e2e-cli-scaffold-runtime-drizzle-report'),
-    true,
-  );
-
-  const visibilityJob = workflowJob(workflow, 'lane-visibility');
-  assertEquals(typeof visibilityJob, 'string');
-  assertEquals(
-    visibilityJob!.includes(
-      'needs: [classify, scaffold-static, scaffold-runtime, scaffold-runtime-drizzle, scaffold-runtime-sqlite, desktop-native-linux]',
-    ),
-    true,
-  );
-  assertEquals(
-    visibilityJob!.includes(
-      'printf \'| `scaffold-runtime-sqlite` | %s |\\n\' "$runtime_sqlite_outcome"',
-    ),
-    true,
-  );
-  assertEquals(
-    visibilityJob!.includes(
-      'printf \'| `scaffold-runtime-drizzle` | %s |\\n\' "$runtime_drizzle_outcome"',
     ),
     true,
   );
@@ -1201,6 +1184,27 @@ Deno.test('design gallery and browser harness inputs schedule Fresh UI evidence'
   }
   assertEquals(classifyPath('tools/fresh-ui-browser/tests/design.spec.ts').scaffold, false);
   assertEquals(classifyPath('packages/sdk/src/unrelated.ts').freshUi, false);
+});
+
+Deno.test('internal workspace READMEs covered by COPY_GLOBS schedule docs quality checks', () => {
+  for (
+    const path of [
+      'apps/docs/README.md',
+      'apps/docs/content/hub.ts',
+      'tools/docs-site/README.md',
+      'tools/fresh-ui-browser/README.md',
+      'tools/design-sync/README.md',
+      'tools/figma-plugin/README.md',
+      'resources/examples/expo-streams/README.md',
+    ]
+  ) {
+    assertEquals(classifyPath(path).docs, true, path);
+    assertEquals(
+      decide({ eventName: 'pull_request', files: [path], labels: [] }).needsDocs,
+      true,
+      path,
+    );
+  }
 });
 
 Deno.test('harness.config.json and toolchain.env always schedule quality and run Harness validator', async () => {

@@ -88,12 +88,12 @@ serves the Scalar HTML, and `createScalarJs` serves the bundled runtime so the U
 
 {{ comp.tabbedCode({ tabs: [
   {
-    label: "Builder — createService().withDocs()",
+    label: "Builder: createService().withDocs()",
     lang: "ts",
     code: "// services/users/src/main.ts — step-by-step, with a custom spec URL\nimport { createService } from '@netscript/service';\nimport { router } from './router.ts';\n\nawait createService(router, { name: 'users', version: '1.0.0', port: 3001 }) // note: your scaffold's port will differ\n  .withCors()\n  .withLogger()\n  .withOpenAPI({ title: 'Users API', description: 'User management service' })\n  .withDocs() // optional: .withDocs({ specUrl: '/api/openapi.json' })\n  .withRPC()\n  .withHealth()\n  .serve();"
   },
   {
-    label: "Primitives — mount on any Hono app",
+    label: "Primitives: mount on any Hono app",
     lang: "ts",
     code: "// host/openapi-routes.ts — wire the primitives onto an existing Hono app\nimport {\n  createOpenAPISpec,\n  createScalarDocs,\n  createScalarJs,\n} from '@netscript/service';\nimport { router } from './router.ts';\n\n// 1. Serve the OpenAPI JSON document.\napp.get('/api/openapi.json', createOpenAPISpec(router, {\n  title: 'Users API',\n  version: '1.0.0',\n  description: 'User management service',\n  servers: [{ url: '/api', description: 'local' }],\n}));\n\n// 2. Serve the Scalar UI that loads that spec.\napp.get('/api/docs', createScalarDocs({\n  specUrl: '/api/openapi.json',\n  title: 'Users API',\n  theme: 'kepler',\n}));\n\n// 3. Serve the bundled Scalar runtime (offline, no CDN).\napp.get('/api/docs/scalar.js', createScalarJs());"
   }

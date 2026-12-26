@@ -5,5 +5,18 @@
   "flavor": null,
   "density": "comfortable",
   "sourceDensity": "Comfortable",
-  "style": "style-netscript"
+  "style": "style-netscript",
+  "charts": {
+    "marks": "ticks",
+    "axis": "right",
+    "grid": "lines",
+    "readout": "cross",
+    "curve": "step",
+    "forms": {
+      "time": "area",
+      "share": "blocks",
+      "ranking": "bars",
+      "spread": "bands"
+    }
+  }
 }

@@ -5,34 +5,34 @@
 [![Docs](https://img.shields.io/badge/docs-rickylabs.github.io-blue)](https://rickylabs.github.io/netscript/)
 
 **A composable file-watching runtime for NetScript that turns filesystem changes into a normalized
-event stream — auto-selecting native OS notifications or polling and filtering every event through a
+event stream, auto-selecting native OS notifications or polling and filtering every event through a
 glob, stability, and dedup pipeline.**
 
 Raw filesystem watching lies to you: native events fire mid-write, network shares drop notifications
 entirely, and editors emit bursts of duplicates for one save. `@netscript/watchers` absorbs all of
-that. `createWatcher` picks the right strategy per path — native events locally, polling on network
-mounts — and yields a `WatchEvent` only after it clears a configurable filter pipeline: glob
+that. `createWatcher` picks the right strategy per path (native events locally, polling on network
+mounts) and yields a `WatchEvent` only after it clears a configurable filter pipeline: glob
 patterns to select files, a stability window so half-written uploads never surface, and content-hash
 dedup so one logical change is one event. The result is the event stream a processing pipeline
 actually wants to consume.
 
 ## Why teams use it
 
-- **Explicit native mode** — `strategy: 'native'` emits an error diagnostic and rejects on failure
+- **Explicit native mode**: `strategy: 'native'` emits an error diagnostic and rejects on failure
   without starting polling. Explicit strategy selection overrides automatic heuristics.
-- **Auto-selected strategy** — `FileWatcher` chooses native OS notifications for local paths and
+- **Auto-selected strategy**: `FileWatcher` chooses native OS notifications for local paths and
   polling for network shares; set `forcePolling: true` for SMB/NFS mounts where native events are
   unreliable.
-- **Composable filter pipeline** — events flow through `GlobFilter` (filename patterns),
+- **Composable filter pipeline**: events flow through `GlobFilter` (filename patterns),
   `DebounceFilter` (collapses rapid burst events per path), `StabilityFilter` (waits for writes to finish), and `DedupFilter` (skips repeated content hashes)
   in configured order.
-- **Deterministic shutdown** — `watch()` is an async generator, `stop()` is idempotent, and a
+- **Deterministic shutdown**: `watch()` is an async generator, `stop()` is idempotent, and a
   supplied `AbortSignal` chains into the watcher's internal controller, so a host runtime can bind
   watcher lifetime to a larger supervisor.
-- **Resilient filesystem access** — `safeReadFile`, `safeStat`, and `computeContentHash` swallow
+- **Resilient filesystem access**: `safeReadFile`, `safeStat`, and `computeContentHash` swallow
   only missing/inaccessible errors, and `AccessFailureTracker` surfaces persistent per-path
   failures.
-- **Typed event contract** — `WatchEvent`, `WatcherOptions`, `EventKind`, and `WatchStrategy` model
+- **Typed event contract**: `WatchEvent`, `WatcherOptions`, `EventKind`, and `WatchStrategy` model
   the surface, so consumers like NetScript's file-watch trigger ingress build on a stable contract.
 
 ## Architecture
@@ -80,7 +80,7 @@ try {
 }
 ```
 
-The loop yields each `*.csv` created or modified under `./incoming` — scanning existing files on startup within 24h, debouncing rapid bursts per path, and waiting until the file has stayed unchanged for three consecutive checks before downstream processing consumes it.
+The loop yields each `*.csv` created or modified under `./incoming`, scanning existing files on startup within 24h, debouncing rapid bursts per path, and waiting until the file has stayed unchanged for three consecutive checks before downstream processing consumes it.
 
 ## Native mode and recovery
 
@@ -125,13 +125,18 @@ The always-current symbol list is
 [`deno doc jsr:@netscript/watchers@<version>`](https://jsr.io/@netscript/watchers/doc) (pin
 `<version>` on the pre-release line, as above).
 
+## Permissions
+
+Requires `--allow-read` on the watched directory paths for `Deno.watchFs`, `safeStat`,
+`safeReadFile`, and content hashing. Pure glob filters require no Deno permissions.
+
 ## Docs
 
-- **Reference — watcher options, filters, and exports**:
+- **Reference** (watcher options, filters, and exports):
   [rickylabs.github.io/netscript/reference/watchers/](https://rickylabs.github.io/netscript/reference/watchers/)
-- **Background Processing — where watchers fit the background stack**:
+- **Background Processing** (where watchers fit the background stack):
   [rickylabs.github.io/netscript/background-processing/](https://rickylabs.github.io/netscript/background-processing/)
-- **Triggers — the file-watch ingress built on this package**:
+- **Triggers** (the file-watch ingress built on this package):
   [rickylabs.github.io/netscript/reference/triggers/](https://rickylabs.github.io/netscript/reference/triggers/)
 - **API docs on JSR**: [jsr.io/@netscript/watchers/doc](https://jsr.io/@netscript/watchers/doc)
 
@@ -142,5 +147,5 @@ used where the platform provides them; use `forcePolling` for network filesystem
 
 ## License
 
-Apache-2.0 — see [LICENSE](https://github.com/rickylabs/netscript/blob/main/LICENSE). Published to
+Apache-2.0. See [LICENSE](https://github.com/rickylabs/netscript/blob/main/LICENSE). Published to
 JSR with cryptographically verified provenance.

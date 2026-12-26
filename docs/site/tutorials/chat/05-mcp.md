@@ -14,12 +14,12 @@ stack. Examples include docs-search, ops and vendor endpoints. Call one tool ins
 insert raw HTML into the island tree.
 
 {{ comp.learningPath({ steps: [
-  { label: "1 · Scaffold", href: "/tutorials/chat/01-scaffold/" },
-  { label: "2 · Durable chat route", href: "/tutorials/chat/02-durable-chat-route/" },
-  { label: "3 · Chat UI", href: "/tutorials/chat/03-chat-ui/" },
-  { label: "4 · Server-side tool call", href: "/tutorials/chat/04-tool-call/" },
-  { label: "5 · MCP tools & widgets", href: "/tutorials/chat/05-mcp/" },
-  { label: "6 · Live streaming", href: "/tutorials/chat/06-live-streaming/" }
+  { label: "Scaffold", href: "/tutorials/chat/01-scaffold/" },
+  { label: "Durable chat route", href: "/tutorials/chat/02-durable-chat-route/" },
+  { label: "Chat UI", href: "/tutorials/chat/03-chat-ui/" },
+  { label: "Server-side tool call", href: "/tutorials/chat/04-tool-call/" },
+  { label: "MCP tools & widgets", href: "/tutorials/chat/05-mcp/" },
+  { label: "Live streaming", href: "/tutorials/chat/06-live-streaming/" }
 ] }) }}
 
 ## What you will build
@@ -118,7 +118,7 @@ Add `searchRemote` to the same `tools` array as `searchDocs` from chapter 4. Not
 route changes: the tool runs server-side inside the `authorize`-gated turn, and the arguments,
 result and `ui://` references are persisted as a transport `tool` part in the durable session.
 
-{{ comp callout { type: "note", title: "Two ways in — this track takes the bridge" } }}
+{{ comp callout { type: "note", title: "Engine registry and TanStack bridge" } }}
 The engine-native path is <code>registerMcpTools(registry, pool)</code>, which surfaces remote tools in the engine's tool registry for its <a href="/ai/engine/">agent loop</a> to dispatch; <code>.stop()</code> reverses the registration. This track bridges through a <code>@tanstack/ai</code> tool instead, because the durable session plane persists and replays TanStack chunk streams (see chapter 2). Both paths use the same pool and servers; choose the one that matches your model-call layer.
 {{ /comp }}
 

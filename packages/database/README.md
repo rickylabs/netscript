@@ -4,23 +4,15 @@ Narrow database ports, browser-safe error contracts, Aspire connection-string no
 
 Concrete SQL composition and Drizzle dialect adapters live in `@netscript/database-drizzle` and the per-dialect packages (`@netscript/database-drizzle-postgres`, `@netscript/database-drizzle-mysql`, `@netscript/database-drizzle-mssql`, `@netscript/database-drizzle-turso`, `@netscript/database-drizzle-sqlite`).
 
-## Subpaths
+## Install
 
-| Subpath | Purpose |
-| --- | --- |
-| `.` | Narrow ports (`DbHealthPort`, `DbConnectionPort`, `TransactionPort`), `DbError` / `requireRow`, `allocateConnections`, `withTransaction`, and URI helpers |
-| `./contracts` | Browser-safe `DbError`, `DbErrorCode`, `DbRpcCode`, and `requireRow` |
-| `./ports` | Database kernel ports (`DbHealthPort`, `DbCapabilities`, `TransactionPort`, `MigrationPort`, `SeedPort`, `DbOperations`, `TransactionOptions`) |
-| `./ports/operations` | Narrow `DbOperations` contract for service-layer data access |
-| `./runtime` | Request-scoped database execution context helpers |
-| `./connection-strings/postgres` | Dependency-free PostgreSQL URI and Npgsql ADO.NET connection-string normalization (`normalizePostgresConnectionString`) |
-| `./connection-strings/mysql` | Dependency-free Aspire MySQL ADO.NET connection-string parser (`normalizeMysqlConnectionString`) |
-| `./connection-strings/mssql` | Dependency-free Aspire SQL Server ADO.NET connection-string parser (`normalizeMssqlConnectionString`) |
-| `./pg-fast` | Opt-in direct PostgreSQL client (`createPgFastClient`) over `postgres@4.3.0` with PgBouncer transaction-mode guards |
-| `./commands` | Transaction-bound command store, outbox relay, retention, and recovery contracts |
-| `./commands/postgres` | PostgreSQL command store, outbox relay store, LISTEN/NOTIFY wakeup, `allocateConnections`, and first-party `createPostgresCommandClient` |
+```sh
+deno add jsr:@netscript/database
+```
 
-## Connection Budgeting
+<a id="connection-budgeting"></a>
+
+## Quick example
 
 Use `allocateConnections` to split a deployment-wide PostgreSQL connection budget across web isolates, relay workers, and dedicated `LISTEN` slots:
 
@@ -36,6 +28,22 @@ const limits = allocateConnections({
 });
 const webMax = limits.limitFor('web', 0); // 8
 ```
+
+## Subpaths
+
+| Subpath | Purpose |
+| --- | --- |
+| `.` | Narrow ports (`DbHealthPort`, `DbConnectionPort`, `TransactionPort`), `DbError` / `requireRow`, `allocateConnections`, `withTransaction`, and URI helpers |
+| `./contracts` | Browser-safe `DbError`, `DbErrorCode`, `DbRpcCode`, and `requireRow` |
+| `./ports` | Database kernel ports (`DbHealthPort`, `DbCapabilities`, `TransactionPort`, `MigrationPort`, `SeedPort`, `DbOperations`, `TransactionOptions`) |
+| `./ports/operations` | Narrow `DbOperations` contract for service-layer data access |
+| `./runtime` | Request-scoped database execution context helpers |
+| `./connection-strings/postgres` | Dependency-free PostgreSQL URI and Npgsql ADO.NET connection-string normalization (`normalizePostgresConnectionString`) |
+| `./connection-strings/mysql` | Dependency-free Aspire MySQL ADO.NET connection-string parser (`normalizeMysqlConnectionString`) |
+| `./connection-strings/mssql` | Dependency-free Aspire SQL Server ADO.NET connection-string parser (`normalizeMssqlConnectionString`) |
+| `./pg-fast` | Opt-in direct PostgreSQL client (`createPgFastClient`) over `postgres@4.3.0` with PgBouncer transaction-mode guards |
+| `./commands` | Transaction-bound command store, outbox relay, retention, and recovery contracts |
+| `./commands/postgres` | PostgreSQL command store, outbox relay store, LISTEN/NOTIFY wakeup, `allocateConnections`, and first-party `createPostgresCommandClient` |
 
 ## PostgreSQL Command & Outbox Stores
 
@@ -98,3 +106,13 @@ const sql = createPgFastClient({
 });
 await sql.end({ timeoutSeconds: 0 });
 ```
+
+## Permissions
+
+- **Root `.`, `./contracts`, `./ports`, `./ports/operations`, `./runtime`, `./connection-strings/*`, `./commands`:** run in memory and require no Deno permissions.
+- **`./pg-fast` and `./commands/postgres`:** require `--allow-net=<host>:<port>` for the PostgreSQL host and `--allow-env` (the underlying `postgres` driver reads `PG*` defaults such as `PGPORT` during client initialization even when given an explicit connection string).
+
+## Docs
+
+- [Data persistence overview](https://rickylabs.github.io/netscript/data-persistence/)
+- [API docs on JSR](https://jsr.io/@netscript/database/doc)

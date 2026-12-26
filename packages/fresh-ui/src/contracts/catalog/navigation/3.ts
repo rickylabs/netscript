@@ -111,6 +111,7 @@ export const navigation_3: readonly ComponentContract[] = [
     'notes': [
       'Roving native application menu triggers delegate popovers and collection keys to public ActionMenu; source must hydrate in an island.',
       'Menu records contain app callbacks and controlled choice state. Nested menu items use private copied menu-items support, not a second public component identity.',
+      'A submenu opens beside its menu. Without room on either side it opens below its row, and the first level goes darker.',
       'Trigger/content preserve runtime open/closed; disabled/hover/focus are native properties and CSS. value/null controls the open menu.',
     ],
   },

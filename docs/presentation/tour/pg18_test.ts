@@ -282,7 +282,7 @@ Deno.test('Preview identity and repeated start samples are checked independently
 });
 
 Deno.test('The capability review preserves version boundaries, sources and unknowns separately from timings', async () => {
-  const file = new URL('../../site/comparisons/_pg18.json', import.meta.url);
+  const file = new URL('../data/pg18.json', import.meta.url);
   const { comparison } = JSON.parse(await Deno.readTextFile(file));
   assert(comparison.frameworks.length >= 2);
   const [ns] = comparison.frameworks;
@@ -521,7 +521,7 @@ Deno.test('Publication rejects an unverified or moving input', async () => {
 
 Deno.test('The frozen PG18 report retains the paired observations and only public metrics', async () => {
   const json = await Deno.readTextFile(
-    new URL('../../site/comparisons/_pg18.json', import.meta.url),
+    new URL('../data/pg18.json', import.meta.url),
   );
   assert(!/memoryBytes|ramMiB|\/home\/|"receipt[s]?"|sha256|[a-f\d]{64}/i.test(json));
   type Measured = ReturnType<typeof measurements>[number] & { runs: TrialPair };

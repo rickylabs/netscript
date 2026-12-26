@@ -38,16 +38,20 @@ export function createGetDocFlow(corpus: DocsCorpusPort): ToolFlow {
     if (!document) {
       return failure('doc_not_found', `No public document found for slug: ${input.slug}`);
     }
-    const sectionSlug = typeof input.section === 'string' ? slugifyDocsHeading(input.section) : '';
-    const section = sectionSlug
-      ? document.sectionContents.find((entry) => entry.slug === sectionSlug)
+    const rawSection = typeof input.section === 'string' ? input.section.trim() : '';
+    const sectionSlug = rawSection ? slugifyDocsHeading(rawSection) : '';
+    const section = rawSection
+      ? document.sectionContents.find((entry) => entry.slug === rawSection) ??
+        document.sectionContents.find((entry) => entry.slug === sectionSlug) ??
+        document.sectionContents.find((entry) => slugifyDocsHeading(entry.heading) === sectionSlug)
       : undefined;
-    if (sectionSlug && !section) {
+    if (rawSection && !section) {
       return failure(
         'section_not_found',
         `No section named ${input.section} exists in ${document.slug}`,
       );
     }
+    const cacheKey = section?.slug ?? '';
     const source = section?.content ?? document.content;
     const base = {
       ...(corpus.citation ? { citation: corpus.citation } : {}),
@@ -62,10 +66,10 @@ export function createGetDocFlow(corpus: DocsCorpusPort): ToolFlow {
       prepared = new Map();
       cache.set(document, prepared);
     }
-    let pending = prepared.get(sectionSlug);
+    let pending = prepared.get(cacheKey);
     if (!pending) {
-      pending = prepareDoc(document.slug, sectionSlug, source);
-      prepared.set(sectionSlug, pending);
+      pending = prepareDoc(document.slug, cacheKey, source);
+      prepared.set(cacheKey, pending);
     }
     const data = await pending;
     let value: DocRetrievalResult;

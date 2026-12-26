@@ -1,380 +1,612 @@
-# NetScript
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".github/readme/logo-dark.svg">
+    <img src=".github/readme/logo-light.svg" alt="NetScript" width="232">
+  </picture>
+</h1>
 
-**The enterprise-grade meta-framework for Deno: contract-first, end-to-end typed, cloud-agnostic —
-one unified API from typed services and durable workflows to orchestration, observability, and
-deploy.**
+**A TypeScript framework for full-stack web apps and distributed systems.**
+
+Pages, APIs, background jobs and AI agents in one project on Deno, Fresh and Preact. Run a service
+inside the web app or on its own server. The code that calls it stays the same.
 
 [![JSR](https://jsr.io/badges/@netscript)](https://jsr.io/@netscript)
-[![CI](https://github.com/rickylabs/netscript/actions/workflows/ci.yml/badge.svg)](https://github.com/rickylabs/netscript/actions/workflows/ci.yml)
-[![Docs](https://img.shields.io/badge/docs-rickylabs.github.io-blue)](https://rickylabs.github.io/netscript/)
+[![CI](https://github.com/rickylabs/netscript/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/rickylabs/netscript/actions/workflows/ci.yml)
+[![License](https://img.shields.io/github/license/rickylabs/netscript)](LICENSE)
 
-What Laravel is to PHP, NetScript aims to be for the TypeScript backend: one coherent framework
-where today you assemble a stack.
+**[Website](https://rickylabs.github.io/netscript/)**&emsp;[Docs](https://rickylabs.github.io/netscript/docs/)&emsp;[Benchmarks](https://rickylabs.github.io/netscript/benchmarks/)&emsp;[Themes](https://rickylabs.github.io/netscript/create/)
 
-Define your API once as an oRPC contract. The typed Hono service and the typed SDK clients both
-derive from it — server and callers cannot drift apart. Background jobs, sagas, triggers, event
-streams, auth, and AI install as first-party plugins behind the same unified API. Aspire brings
-the whole graph up locally with one command. And it ships: from a single compiled binary to a
-multi-cloud distributed infrastructure, with observability on by default — one toolchain shared by
-you and the coding agent you work with.
+<p>
+  <a href="https://rickylabs.github.io/netscript/">
+  <picture>
+    <source media="(prefers-color-scheme: dark) and (min-width: 601px)" srcset=".github/readme/system-dark.svg">
+    <source media="(prefers-color-scheme: dark)" srcset=".github/readme/system-phone-dark.svg">
+    <source media="(max-width: 600px)" srcset=".github/readme/system-phone-light.svg">
+    <img src=".github/readme/system-light.svg" alt="The parts of a NetScript app. Browsers reach the web app. The web app and its AI agents call the services. Services, webhooks and the scheduler put jobs into Redis, and a worker runs them and sends email. Sagas and services store their data in PostgreSQL. Streams bring changes back to the web app." width="922">
+  </picture>
+  </a>
+</p>
 
-NetScript is a framework and workspace generator, not a hosted service — you run it on Deno and own
-all the generated code.
+This system runs on the [website](https://rickylabs.github.io/netscript/). Press any part there to
+send a signal through it.
 
-> **Pre-1.0.** NetScript is moving quickly and its APIs can change — pin your versions.
+## Quickstart
 
----
-
-## 🚀 Quickstart
-
-You need [Deno 2.9+](https://docs.deno.com/runtime/getting_started/installation/) and the
-[Aspire CLI](https://aspire.dev) (or skip orchestration with
-`--no-aspire`). This walkthrough uses Docker for its containerized Postgres and cache resources;
-have a Docker-compatible container runtime available for this configuration. Docker is not a
-universal requirement for NetScript or Aspire: configurations using non-container resources can
-run without it. Existing Docker image caches are supported and do not need to be cleared.
+You need [Deno](https://docs.deno.com/runtime/getting_started/installation/), the
+[Aspire CLI](https://aspire.dev) and Docker. Aspire runs PostgreSQL and Garnet, a Redis-compatible
+cache, in containers.
 
 <!-- readme-quickstart:start -->
 
 ```bash
-# 1. Install the NetScript CLI on your PATH
+# Install the netscript command
 deno install --global --allow-all --name netscript --minimum-dependency-age=0 jsr:@netscript/cli@<version>
 
-# 2. Scaffold a workspace: contracts + a typed example service + Postgres + Aspire orchestration
+# Create a web app with a service
 netscript init my-app --db postgres --service --yes
 ```
 
-Deno 2.9 refuses packages published in the last 24 hours by default; `--minimum-dependency-age=0` lets a same-day release install.
-
-Replace `<version>` with the current release — the
-[latest tag](https://github.com/rickylabs/netscript/releases/latest), or the version shown on
-[jsr.io/@netscript/cli](https://jsr.io/@netscript/cli). Bare `jsr:@netscript/*` specifiers do not
-resolve on the pre-release line, so the pin is required rather than cosmetic.
-
-The scaffold reports its own file and directory totals — they vary with the database, service,
-editor, and agent-tooling options you chose, so the printed output is the authority — and ends with
-your numbered next steps. Follow them:
+Replace `<version>` with the version on [jsr.io/@netscript/cli](https://jsr.io/@netscript/cli). The
+option `--minimum-dependency-age=0` lets Deno install a version from the last 24 hours.
 
 ```bash
-# 3. Boot the whole stack: Postgres, cache, and every service come up together
+# Start the databases, service and app
 cd my-app/aspire
-aspire restore   # one-time: downloads the AppHost SDK modules
-aspire start     # starts everything and prints the dashboard URL
+aspire restore
+aspire start
 aspire wait main --status healthy --timeout 60
 ```
 
-Open the dashboard, then initialize the database:
+`aspire start` prints the address of the dashboard, which shows the port, the logs and the traces of
+every process.
 
 ```bash
-# 4. Initialize the database (from the workspace root)
+# Create tables and example data
 cd ..
 netscript db init --name init
 netscript db generate
 netscript db seed
-```
 
-The payoff: the Aspire dashboard shows every resource, trace, and log in one place, and your typed
-service answers on its health probe (replace `<port>` with the port assigned to your service in the
-scaffold console output or Aspire dashboard):
-
-```bash
+# Check the service on its port
 aspire wait users --status healthy --timeout 60 --apphost aspire/apphost.mts
 curl --fail-with-body --show-error --max-time 15 http://localhost:<port>/health
-# {"status":"healthy","timestamp":"…","checks":[{"name":"database","healthy":true,"latency":2}],…}
 ```
 
 <!-- readme-quickstart:end -->
 
-Want to check the blast radius before anything touches disk? `netscript init my-app --dry-run`
-reports the file and directory counts it would create and writes nothing. Run `netscript --help` or
-read the **[CLI reference](https://rickylabs.github.io/netscript/cli-reference/)** for all 11
-command groups (`init`, `db`, `generate`, `plugin`, `service`, `deploy`, `agent`, `contract`,
-`config`, `marketplace`, `ui:*`).
+To see the web app, open the address of `my-app-web` in the dashboard. The
+[quickstart guide](https://rickylabs.github.io/netscript/quickstart/) continues with the generated
+pages and a first feature.
 
----
+## Architecture
 
-## 🗺️ One contract, four moves
+The software you build is not limited to what NetScript ships. A service has four levels, and each
+one leaves more of the decisions to you. Move down a level when you need more control: your
+contracts and handlers stay as they are.
 
-One contract flows outward: up into typed clients and the UI, down into the service runtime, the
-plugins, and the Aspire-provisioned platform.
+<p>
+  <picture>
+    <source media="(prefers-color-scheme: dark) and (min-width: 601px)" srcset=".github/readme/levels-dark.svg">
+    <source media="(prefers-color-scheme: dark)" srcset=".github/readme/levels-phone-dark.svg">
+    <source media="(max-width: 600px)" srcset=".github/readme/levels-phone-light.svg">
+    <img src=".github/readme/levels-light.svg" alt="The same service on four levels. Level 3, function: defineService() has all parts in one piece. Level 2, builder: createService() is a chain of the parts. Level 1, factories: your own app connects the parts, with your own sign-in and roles. Level 0, ports: your own sign-in takes the place of the one from NetScript, and all other parts stay." width="922">
+  </picture>
+</p>
 
-```mermaid
-flowchart TD
-  AGENT["Developer + coding agent<br/>netscript CLI · skills · MCP server"]
-  UI["Fresh UI + @netscript/sdk<br/>islands · typed oRPC clients · cached queries"]
-  CONTRACT["@netscript/contracts<br/>one oRPC contract — the single source of truth"]
-  SVC["@netscript/service<br/>Hono + oRPC · health probes · OpenAPI · tracing · graceful shutdown"]
-  PLUGINS["First-party plugins<br/>auth · workers · sagas · triggers · streams · ai"]
-  PLATFORM["@netscript/aspire + data layer<br/>Postgres · cache · service discovery · dashboard · OTLP telemetry"]
+The samples leave out their imports and the values that your app already has.
 
-  AGENT -->|"scaffolds · regenerates · observes"| CONTRACT
-  UI -->|"typed RPC"| SVC
-  CONTRACT --> SVC
-  CONTRACT --> UI
-  SVC --> PLUGINS
-  PLUGINS --> PLATFORM
-  SVC --> PLATFORM
+### Level 3: function
+
+One function with defaults gives the service typed calls, REST routes, an OpenAPI document, an API
+reference, health checks, CORS for the origins you name, logs and traces. Authentication is
+required, and a public service has to say so. The roles come from the [contract](#contracts).
+
+```ts
+await defineService(router, {
+  name: 'members',
+  auth: {
+    authn: { authenticator },
+    authz: { authorizer: createContractAuthorizer(contract) },
+  },
+  db,
+});
 ```
 
-The mental model: **contract → service → plugins → platform.** You author the contract;
-`defineService` turns it into a running Hono + oRPC app; plugins add durable capabilities behind the
-same contract style; `@netscript/aspire` provisions and connects the infrastructure — keeping the
-Aspire SDK behind an adapter so no .NET type ever appears in a public signature. Where a service
-lives is resolved at call time from orchestrator-injected environment variables, so the same client
-code runs against local processes, containers, and deployed endpoints with no registry or config
-file. Telemetry stitches scheduler → queue → worker → RPC → SSE spans into one distributed trace
-using Deno's built-in OTLP exporter — zero OpenTelemetry SDK dependency by default.
+### Level 2: builder
 
----
+`createService()` adds the same parts one by one. You choose which ones the service has, and
+configure each of them.
 
-## 🔋 Batteries no frontend framework ships
+```ts
+await createService(router, { name: 'members' })
+  .withRPC()
+  .withOpenAPI({ title: 'Members' })
+  .withDocs()
+  .withHealth()
+  .withCors({ origin: 'https://acme.example' })
+  .withLogger()
+  .withAuthn({ authenticator })
+  .withAuthz({
+    authorizer: createContractAuthorizer(contract),
+  })
+  .withDatabase(db)
+  .serve();
+```
 
-Durable jobs, compensating sagas, trigger ingress, replayable streams, pluggable auth, an in-process
-AI surface — first-party plugins, in the box. Not the integration project that Next.js, Nuxt,
-SvelteKit, or Angular leave you to assemble around the frontend.
+### Level 1: factories
 
-NetScript does not try to be everything. It aims to be the right tool for the right job — and it
-gets there through the plugin system. A plugin is, at its core, a manifest: plain, validated data
-declaring what it contributes, inspected by hosts without executing plugin code. One manifest can
-contribute across **every layer** — CLI verbs, scaffolded code, runtime services, storage, stream
-topics, telemetry, Aspire resources — and the host materializes whatever it declares. One command,
-and every scaffolded plugin file and regenerated Aspire helper is itemized in its output:
+The handlers behind these parts are also functions of their own. Here a plain Hono app takes four of
+them, next to your own middleware for the session.
+
+```ts
+const rpc = createRPCHandler(router, { serviceName });
+const app = new Hono();
+
+app.get('/api/openapi.json', createOpenAPISpec(router, info));
+app.get('/api/docs', createScalarDocs({ specUrl }));
+app.get('/health', createHealthHandler());
+app.use('/api/rpc/*', requireSession);
+app.all('/api/rpc/*', async (c) => {
+  const call = await rpc.handle(c.req.raw, {
+    prefix: '/api/rpc',
+    context: { db },
+  });
+  return call.matched ? call.response : c.notFound();
+});
+
+Deno.serve(app.fetch);
+```
+
+### Level 0: ports
+
+A port is the interface behind a part. Implement it, and pass it to one of the levels above:
+`defineService()` and `createService()` take an instance of this class as their `authenticator`.
+
+```ts
+class ApiKeyAuthenticator implements AuthenticatorPort {
+  async authenticate(request: AuthnRequest): Promise<AuthnResult> {
+    const key = await apiKeys.find(request.header('x-api-key'));
+    if (!key) return { ok: false, reason: 'unknown-key' };
+    return { ok: true, principal: key.principal };
+  }
+}
+```
+
+Queues, sign-in, email, text messages, push notifications and AI models stand behind ports too, and
+NetScript ships the adapters. Move from Deno KV to Redis or from Better Auth to WorkOS, and the code
+that sends a message or checks a session stays the same.
+
+The [website](https://rickylabs.github.io/netscript/#levels) shows on every level which line adds
+which part.
+
+### Contracts
+
+The contract comes before the code. It declares the route, the access rule, the input, the errors
+and the output.
+
+```ts
+// contracts/members.ts
+invite: baseContract
+  .meta(routeMeta({
+    method: 'POST',
+    path: '/members/invitations',
+  }))
+  .meta(accessMeta({
+    authentication: 'required',
+    authorization: { roles: ['admin'] },
+  }))
+  .input(z.object({ email: z.email() }))
+  .errors({
+    ALREADY_MEMBER: { status: 409, data: Name },
+  })
+  .output(Invitation),
+```
+
+The service checks the session, the role and the input before it calls your handler. The REST route,
+the OpenAPI document and the client come from the same contract. Rename a field, and the compiler
+shows every line that still uses the old name.
+
+### Processes
+
+A service runs inside the web app or on its own server. One line of the client decides it:
+
+```ts
+// apps/web/lib/clients.ts
+export const members = createServiceClient({
+  contract,
+  serviceName: 'members',
+  contributions: [userSession],
+  transport: createInProcessTransport({ app }),
+});
+```
+
+With `createInProcessTransport()`, a call is a function call that never leaves the process. Without
+it, the client sends an HTTP request to the service. The access rule, the input check and the typed
+errors are the same in both, and so is the code of your pages.
+
+Longer work leaves the request.
+[Workers](https://rickylabs.github.io/netscript/background-processing/workers/) take jobs from a
+queue and run them in their own process,
+[sagas](https://rickylabs.github.io/netscript/durable-workflows/sagas/) keep the state of a workflow
+over days, and [streams](https://rickylabs.github.io/netscript/durable-workflows/streams/) bring the
+changes back to the browser. OpenTelemetry follows a request through all of these processes in
+[one trace](https://rickylabs.github.io/netscript/observability/telemetry/), without tracing code in
+your app.
+
+### Pages
+
+A page is one file that you read from top to bottom: its route, its data, its forms and its layout.
+Each layer has its own cache time, and a slow layer arrives later in the same response.
+
+```tsx
+// apps/web/routes/[workspace]/members.tsx
+export const { handler, default: page } = definePage()
+  .withRouteContract({
+    pathSchema: z.object({ workspace: z.string() }),
+    searchSchema: z.object({
+      page: z.coerce.number().int().min(1).catch(1),
+    }),
+  })
+  .withStreaming()
+  .withLayer('teams', SidePanel, ({ path }) =>
+    api.teams.list(path, { staleTime: HOUR, cacheTime: DAY }))
+  .withLayer('members', MemberTable, {
+    loader: ({ path, search }) =>
+      api.members.list({ ...path, ...search }),
+    delivery: 'stream',
+    fallback: <TableSkeleton />,
+  })
+  .withForm('invite', InviteForm, {
+    schema: z.object({ email: z.email() }),
+    mutate: (values, { req }) =>
+      members.invite(values, { context: sessionOf(req) }),
+  })
+  .withLayout((slots) => (
+    <main>
+      <aside>{slots.teams()}</aside>
+      <section>{slots.members()}</section>
+      <section>{slots.invite()}</section>
+    </main>
+  ))
+  .build();
+
+export { page as default };
+```
+
+Path, search, data and form values keep their types from the first line to the last. The
+[website](https://rickylabs.github.io/netscript/#pages) shows such a page next to its code.
+
+## What is included
+
+| Area                                                                                   | What it does                                                                          |
+| -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| [Pages](https://rickylabs.github.io/netscript/web-layer/)                              | Server rendering, typed routes, forms, partials and islands                           |
+| [Components](https://rickylabs.github.io/netscript/design-system/components/)          | 103 components, copied into your project as source code                               |
+| [Charts](https://rickylabs.github.io/netscript/reference/charts/)                      | 17 kinds, rendered on the server as HTML and CSS                                      |
+| [Services](https://rickylabs.github.io/netscript/services-sdk/services/)               | Typed calls and REST from one contract, OpenAPI, health checks, CORS and TLS          |
+| [SDK](https://rickylabs.github.io/netscript/services-sdk/sdk/)                         | Typed clients, a query cache, service discovery and live collections                  |
+| [Database](https://rickylabs.github.io/netscript/data-persistence/database/)           | Drizzle with migrations and seeds for PostgreSQL, MySQL, SQL Server, SQLite and Turso |
+| [Queues](https://rickylabs.github.io/netscript/data-persistence/kv-queues-cron/)       | Redis, RabbitMQ, PostgreSQL or Deno KV, and a key-value store on Redis or Deno KV     |
+| [Commands](https://rickylabs.github.io/netscript/services-sdk/commands/)               | A write, its receipt, an audit record and an outbox message in one transaction        |
+| [Jobs](https://rickylabs.github.io/netscript/background-processing/workers/)           | Leases, retries, progress and a dead letter queue                                     |
+| [Tasks](https://rickylabs.github.io/netscript/background-processing/polyglot-tasks/)   | Python, .NET, shell, PowerShell and other programs, in the same trace                 |
+| [Sagas](https://rickylabs.github.io/netscript/durable-workflows/sagas/)                | Workflows with stored state, timers and compensation                                  |
+| [Streams](https://rickylabs.github.io/netscript/durable-workflows/streams/)            | Live data with replay after a lost connection, and changes from PostgreSQL            |
+| [Triggers](https://rickylabs.github.io/netscript/durable-workflows/triggers/)          | Schedules with a time zone, signed webhooks and file changes                          |
+| [Notifications](https://rickylabs.github.io/netscript/reference/plugin-notifications/) | Inbox, Web Push, Firebase, email and SMS, with topics and preferences                 |
+| [Authentication](https://rickylabs.github.io/netscript/identity-access/auth/)          | Better Auth, WorkOS and 14 presets for OAuth and OpenID Connect                       |
+| [Directory](https://rickylabs.github.io/netscript/identity-access/directory/)          | Users and groups from Active Directory and Samba                                      |
+| [AI](https://rickylabs.github.io/netscript/ai/)                                        | Agents, tools with approvals, stored chats, generated views and an MCP client         |
+| [Plugins](https://rickylabs.github.io/netscript/explanation/plugin-system/)            | A package format for services, tables, jobs, streams and pages                        |
+| [Telemetry](https://rickylabs.github.io/netscript/observability/telemetry/)            | OpenTelemetry traces, metrics and logs across services, jobs and tasks                |
+| [Desktop](https://rickylabs.github.io/netscript/reference/cli/commands/#packaging)     | The web app as an installed app on macOS, Windows and Linux                           |
+| [Deployment](https://rickylabs.github.io/netscript/orchestration-runtime/)             | Ten targets, from one server to a Kubernetes cluster                                  |
+
+## Plugins
+
+Jobs, sagas, triggers, streams, sign-in, notifications and AI are plugins, and yours can do
+everything they do. One package brings an API, workers, tables and pages into any NetScript app.
+
+```ts
+// plugins/billing/mod.ts
+export const billingPlugin = definePlugin('@acme/plugin-billing', '1.0.0')
+  .withFrontend({ export: './frontend', framework: 'fresh' })
+  .withSdkClients([billingClient])
+  .withService({ name: 'billing-api', entrypoint: './services/main.ts' })
+  .withBackgroundProcessor({ name: 'invoice-sender', entrypoint: './bin/send.ts' })
+  .withStreamTopics([{ name: 'billing.invoices', subject: 'billing.invoices.*' }])
+  .withDatabaseSpaces([billingSpace])
+  .withRuntimeConfigTopics([{ name: 'billing' }])
+  .withDoctor('./doctor.ts')
+  .withDependencies({ workers: workersPlugin })
+  .build();
+```
+
+NetScript writes the wiring from this definition, in every app that installs the plugin. Publish it
+on JSR for everybody, or keep it inside your company. One team builds billing, and every app gets it
+with one command.
 
 ```bash
-netscript plugin install worker --name workers
-# Installed worker plugin "workers" on port 49152. (Note: your scaffold's port will differ)
+# Create a plugin in your project
+netscript plugin new billing
+
+# Add a published plugin to an app
+netscript plugin install @acme/plugin-billing
 ```
 
-The same mechanism that ships the six first-party plugins below is how a team extends the framework
-for its own needs — no host edits, no forks.
+`plugin new` creates two packages: one for your logic, and a thin one that connects it to NetScript.
+`plugin install` adds the processes, the tables, the settings and the first files of a plugin to
+your app. It takes the plugin from JSR, or from a folder with `--local-path`, and asks you before it
+runs code from somebody else. The
+[plugin guide](https://rickylabs.github.io/netscript/orchestration-runtime/how-to/author-a-plugin/)
+builds a plugin step by step.
 
-| Plugin                                     | What it gives you                                                                                                                           |
-| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| [**workers**](plugins/workers/README.md)   | Durable jobs and workflows; tasks in 4 runtimes (Deno, PowerShell, Python, shell) with at-least-once delivery keyed on `idempotencyKey`     |
-| [**sagas**](plugins/sagas/README.md)       | Durable multi-step workflows with compensation — saga state persists, so a crash mid-flow resumes instead of stranding half-applied effects |
-| [**triggers**](plugins/triggers/README.md) | Webhook, scheduled, and file-watch ingress with ack-then-process semantics, idempotency, retry, and dead-lettering                          |
-| [**streams**](plugins/streams/README.md)   | Durable, replayable typed topics with no database required — the common pipe the other plugins publish to                                   |
-| [**auth**](plugins/auth/README.md)         | One auth API with swappable backends (`kv-oauth`, `workos`, `better-auth`), auth schema, and durable session streams                        |
-| [**ai**](plugins/ai/README.md)             | An app-owned, in-process chat/tool/agent surface — the agent loop runs inside your server process, no AI gateway, no extra network hop      |
+## Performance
 
----
+This API reads and writes PostgreSQL through an ORM, on 4 vCPUs and with 64 connections. The table
+has the eight fastest of the twelve stacks:
 
-## 📦 Packages
+| Stack            | Requests per second | p99 in ms |
+| ---------------- | ------------------: | --------: |
+| **NetScript**    |          **15,218** |  **10.4** |
+| Gin + GORM       |              13,189 |      15.5 |
+| Spring Boot      |              11,976 |      16.6 |
+| ASP.NET Core     |              11,393 |      14.0 |
+| Express + Prisma |               7,107 |      30.5 |
+| NestJS           |               5,220 |      42.3 |
+| Rails            |               2,943 |      35.1 |
+| Next.js          |               2,716 |      77.2 |
 
-The monorepo publishes **29 packages and 6 first-party plugins** to JSR as small, single-purpose
-`@netscript/*` packages — adopt only the layers you need. Add any of them with
-`deno add jsr:@netscript/<name>@<version>`.
+In the API tests, NetScript is compiled with Bun, each stack has 2 GiB of memory on an AMD Ryzen 7
+255, and each figure is the fastest run. 75% of the requests read a list or a single record, and 25%
+write.
 
-<details>
-<summary><strong>Published package map</strong> (name → README → JSR)</summary>
+- **Full application**: with authentication, rate limiting, Redis, an outbox and OpenTelemetry,
+  NetScript is the fastest TypeScript stack. On 4 vCPUs it answers 5,934 requests per second with a
+  p99 of 38 ms. NestJS follows with 2,676 and 78 ms.
+- **Pages**: 3,511 pages per second with Bun and 3,045 with Deno, and 391 with Next.js. Each page
+  shows 50 rows from PostgreSQL, on 2 vCPUs and with 32 connections. NetScript loads no script files
+  for it, and Next.js loads 174 KB with gzip.
+- **Cold start**: the API sends its first response after 130 ms on 1 vCPU, the median of 15 starts.
 
-### Foundation core
+The [benchmarks](https://rickylabs.github.io/netscript/benchmarks/) show the results of all stacks,
+the method and the source code. The charts on the
+[website](https://rickylabs.github.io/netscript/#benchmarks) compare NetScript with any stack you
+pick.
 
-| Package                                                          | JSR                                                                                                 | Capability                                                                      |
-| ---------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
-| [`@netscript/contracts`](packages/contracts/README.md)           | [![JSR](https://jsr.io/badges/@netscript/contracts)](https://jsr.io/@netscript/contracts)           | Contract primitives, shared error map, CRUD generators, query/transform helpers |
-| [`@netscript/config`](packages/config/README.md)                 | [![JSR](https://jsr.io/badges/@netscript/config)](https://jsr.io/@netscript/config)                 | Typed project config schemas, loaders, env helpers, scaffold constants          |
-| [`@netscript/logger`](packages/logger/README.md)                 | [![JSR](https://jsr.io/badges/@netscript/logger)](https://jsr.io/@netscript/logger)                 | Structured logging for services, packages, workers, and Hono + oRPC             |
-| [`@netscript/sdk`](packages/sdk/README.md)                       | [![JSR](https://jsr.io/badges/@netscript/sdk)](https://jsr.io/@netscript/sdk)                       | Service discovery, typed oRPC clients, cache-backed query factories             |
-| [`@netscript/runtime-config`](packages/runtime-config/README.md) | [![JSR](https://jsr.io/badges/@netscript/runtime-config)](https://jsr.io/@netscript/runtime-config) | Hot-reloadable runtime override types, loaders, watchers, diagnostics           |
-| [`@netscript/telemetry`](packages/telemetry/README.md)           | [![JSR](https://jsr.io/badges/@netscript/telemetry)](https://jsr.io/@netscript/telemetry)           | One distributed trace across scheduler, queue, worker, RPC, and SSE             |
+## Starters and themes
 
-### Data, messaging & scheduling
+<p>
+  <picture>
+    <source media="(prefers-color-scheme: dark) and (min-width: 601px)" srcset=".github/readme/starters-dark.webp">
+    <source media="(prefers-color-scheme: dark)" srcset=".github/readme/starters-phone-dark.webp">
+    <source media="(max-width: 600px)" srcset=".github/readme/starters-phone-light.webp">
+    <img src=".github/readme/starters-light.webp" alt="Screens of the four starters: a furniture shop, a chat that asks for approval before it plans a task, an analytics dashboard with daily visitors, and a finance overview with money in and out" width="880">
+  </picture>
+</p>
 
-| Package                                                                      | JSR                                                                                                             | Capability                                                                 |
-| ---------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
-| [`@netscript/kv`](packages/kv/README.md)                                               | [![JSR](https://jsr.io/badges/@netscript/kv)](https://jsr.io/@netscript/kv)                                               | Reactive key-value abstraction over Redis, Deno KV, and in-memory          |
-| [`@netscript/database`](packages/database/README.md)                                   | [![JSR](https://jsr.io/badges/@netscript/database)](https://jsr.io/@netscript/database)                                   | Narrow database ports, browser-safe errors, connection strings, `pg-fast`, command stores |
-| [`@netscript/database-drizzle`](packages/database-drizzle/README.md)                   | [![JSR](https://jsr.io/badges/@netscript/database-drizzle)](https://jsr.io/@netscript/database-drizzle)                   | Drizzle ORM v1 space composition, migration runner, and DTO helpers        |
-| [`@netscript/database-drizzle-postgres`](packages/database-drizzle-postgres/README.md) | [![JSR](https://jsr.io/badges/@netscript/database-drizzle-postgres)](https://jsr.io/@netscript/database-drizzle-postgres) | PostgreSQL 18 pure-TS Drizzle adapter, RLS, extensions, and test kit       |
-| [`@netscript/database-drizzle-mysql`](packages/database-drizzle-mysql/README.md)       | [![JSR](https://jsr.io/badges/@netscript/database-drizzle-mysql)](https://jsr.io/@netscript/database-drizzle-mysql)       | MySQL 8 Drizzle adapter, space prefixing, migrations, and test kit         |
-| [`@netscript/database-drizzle-mssql`](packages/database-drizzle-mssql/README.md)       | [![JSR](https://jsr.io/badges/@netscript/database-drizzle-mssql)](https://jsr.io/@netscript/database-drizzle-mssql)       | SQL Server 2022+ Drizzle adapter, schema isolation, migrations, test kit   |
-| [`@netscript/database-drizzle-sqlite`](packages/database-drizzle-sqlite/README.md)     | [![JSR](https://jsr.io/badges/@netscript/database-drizzle-sqlite)](https://jsr.io/@netscript/database-drizzle-sqlite)     | Zero-FFI `node:sqlite` Drizzle adapter, migrations, and test kit           |
-| [`@netscript/database-drizzle-turso`](packages/database-drizzle-turso/README.md)       | [![JSR](https://jsr.io/badges/@netscript/database-drizzle-turso)](https://jsr.io/@netscript/database-drizzle-turso)       | Turso Local, Sync, and External Drizzle adapter, migrations, and test kit  |
-| [`@netscript/queue`](packages/queue/README.md)                                         | [![JSR](https://jsr.io/badges/@netscript/queue)](https://jsr.io/@netscript/queue)                                         | Provider-agnostic message queue with Deno KV, Redis, and RabbitMQ adapters |
-| [`@netscript/cron`](packages/cron/README.md)                                 | [![JSR](https://jsr.io/badges/@netscript/cron)](https://jsr.io/@netscript/cron)                                 | Runtime-agnostic cron scheduling abstraction for Deno                      |
-| [`@netscript/watchers`](packages/watchers/README.md)                         | [![JSR](https://jsr.io/badges/@netscript/watchers)](https://jsr.io/@netscript/watchers)                         | Composable file-watching runtime — strategies, filters, stability, stop    |
+Create a project from a finished app:
 
-### AI & agent tooling
+```bash
+netscript init my-app --from shop
+```
 
-| Package                                    | JSR                                                                           | Capability                                                                            |
-| ------------------------------------------ | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| [`@netscript/ai`](packages/ai/README.md)   | [![JSR](https://jsr.io/badges/@netscript/ai)](https://jsr.io/@netscript/ai)   | Zero-dependency AI engine core: model/tool registries, bounded agent loop, MCP client |
-| [`@netscript/mcp`](packages/mcp/README.md) | [![JSR](https://jsr.io/badges/@netscript/mcp)](https://jsr.io/@netscript/mcp) | MCP server: 13 token-bounded tools for monitoring, debugging, and operating an app    |
+| Starter     | What the app has                              |
+| ----------- | --------------------------------------------- |
+| `shop`      | A store with checkout, orders and an admin    |
+| `assistant` | A chat with tools, notes, tasks and approvals |
+| `analytics` | Page views, events and funnels                |
+| `finance`   | Invoices, approvals, roles and an audit log   |
 
-### Plugin system
+Every app works with all 24 themes. The
+[theme builder](https://rickylabs.github.io/netscript/create/) changes colors, fonts and shapes in a
+running app and gives you the command for your project.
 
-| Package                                                                      | JSR                                                                                                             | Capability                                                                             |
-| ---------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| [`@netscript/plugin`](packages/plugin/README.md)                             | [![JSR](https://jsr.io/badges/@netscript/plugin)](https://jsr.io/@netscript/plugin)                             | Plugin manifest builder, validation, discovery, and host-context contracts             |
-| [`@netscript/plugin-ai-core`](packages/plugin-ai-core/README.md)             | [![JSR](https://jsr.io/badges/@netscript/plugin-ai-core)](https://jsr.io/@netscript/plugin-ai-core)             | Contract-only core for the AI plugin: typed routes for chat, models, tools, embeddings |
-| [`@netscript/plugin-auth-core`](packages/plugin-auth-core/README.md)         | [![JSR](https://jsr.io/badges/@netscript/plugin-auth-core)](https://jsr.io/@netscript/plugin-auth-core)         | Auth plugin contracts, backend ports, stream/config schemas, testing primitives        |
-| [`@netscript/plugin-directory-core`](packages/plugin-directory-core/README.md) | [![JSR](https://jsr.io/badges/@netscript/plugin-directory-core)](https://jsr.io/@netscript/plugin-directory-core) | Provider-neutral `DirectoryPort`, immutable refs, typed errors, conformance suite      |
-| [`@netscript/devtools-core`](packages/devtools-core/README.md)               | [![JSR](https://jsr.io/badges/@netscript/devtools-core)](https://jsr.io/@netscript/devtools-core)               | Contribution spine: family envelopes, identity, deterministic zone ordering, diagnosis |
-| [`@netscript/plugin-frontend-core`](packages/plugin-frontend-core/README.md) | [![JSR](https://jsr.io/badges/@netscript/plugin-frontend-core)](https://jsr.io/@netscript/plugin-frontend-core) | Plugin frontend contracts: typed zones, `x-ns-ui` descriptors, presence-only secrets   |
-| [`@netscript/plugin-workers-core`](packages/plugin-workers-core/README.md)   | [![JSR](https://jsr.io/badges/@netscript/plugin-workers-core)](https://jsr.io/@netscript/plugin-workers-core)   | Job / task / workflow / runtime / config / testing primitives for workers              |
-| [`@netscript/plugin-sagas-core`](packages/plugin-sagas-core/README.md)       | [![JSR](https://jsr.io/badges/@netscript/plugin-sagas-core)](https://jsr.io/@netscript/plugin-sagas-core)       | Saga DSL, runtime ports, adapters, telemetry, config, testing primitives               |
-| [`@netscript/plugin-triggers-core`](packages/plugin-triggers-core/README.md) | [![JSR](https://jsr.io/badges/@netscript/plugin-triggers-core)](https://jsr.io/@netscript/plugin-triggers-core) | Trigger DSL, runtime ports, adapters, telemetry, config, testing primitives            |
-| [`@netscript/plugin-streams-core`](packages/plugin-streams-core/README.md)   | [![JSR](https://jsr.io/badges/@netscript/plugin-streams-core)](https://jsr.io/@netscript/plugin-streams-core)   | Schema / producer / config / telemetry / testing primitives for streams                |
-
-### Runtime plugins
-
-| Package                                                    | JSR                                                                                                   | Capability                                                                         |
-| ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| [`@netscript/plugin-auth`](plugins/auth/README.md)         | [![JSR](https://jsr.io/badges/@netscript/plugin-auth)](https://jsr.io/@netscript/plugin-auth)         | Unified auth API, single-active backend selection, auth DB schema, session streams |
-| [`@netscript/plugin-workers`](plugins/workers/README.md)   | [![JSR](https://jsr.io/badges/@netscript/plugin-workers)](https://jsr.io/@netscript/plugin-workers)   | Background job scheduling, multi-runtime task execution, workers API               |
-| [`@netscript/plugin-sagas`](plugins/sagas/README.md)       | [![JSR](https://jsr.io/badges/@netscript/plugin-sagas)](https://jsr.io/@netscript/plugin-sagas)       | Durable saga orchestration with compensation, workflow APIs                        |
-| [`@netscript/plugin-triggers`](plugins/triggers/README.md) | [![JSR](https://jsr.io/badges/@netscript/plugin-triggers)](https://jsr.io/@netscript/plugin-triggers) | Trigger ingress, scheduling, file watching, trigger runtime APIs                   |
-| [`@netscript/plugin-streams`](plugins/streams/README.md)   | [![JSR](https://jsr.io/badges/@netscript/plugin-streams)](https://jsr.io/@netscript/plugin-streams)   | Durable streams service with CLI, Aspire wiring, and scaffolding                   |
-| [`@netscript/plugin-ai`](plugins/ai/README.md)             | [![JSR](https://jsr.io/badges/@netscript/plugin-ai)](https://jsr.io/@netscript/plugin-ai)             | In-process chat/tool/agent surface scaffolded into your app                        |
-
-### Auth backends
-
-| Package                                                              | JSR                                                                                                     | Capability                                                 |
-| -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
-| [`@netscript/auth-kv-oauth`](packages/auth-kv-oauth/README.md)       | [![JSR](https://jsr.io/badges/@netscript/auth-kv-oauth)](https://jsr.io/@netscript/auth-kv-oauth)       | KV-backed OAuth2 / OIDC `AuthBackendPort` backend          |
-| [`@netscript/auth-workos`](packages/auth-workos/README.md)           | [![JSR](https://jsr.io/badges/@netscript/auth-workos)](https://jsr.io/@netscript/auth-workos)           | WorkOS AuthKit authenticators                              |
-| [`@netscript/auth-better-auth`](packages/auth-better-auth/README.md) | [![JSR](https://jsr.io/badges/@netscript/auth-better-auth)](https://jsr.io/@netscript/auth-better-auth) | [better-auth](https://better-auth.com) integration helpers |
-
-### Directory adapters
-
-| Package                                                            | JSR                                                                                                 | Capability                                                                                |
-| ------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| [`@netscript/directory-ldap`](packages/directory-ldap/README.md)   | [![JSR](https://jsr.io/badges/@netscript/directory-ldap)](https://jsr.io/@netscript/directory-ldap) | Active Directory and Samba AD `DirectoryPort` over strict LDAPS/StartTLS (`ldapts` ASTs) |
-
-### Application surface
-
-| Package                                              | JSR                                                                                     | Capability                                                                         |
-| ---------------------------------------------------- | --------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| [`@netscript/aspire`](packages/aspire/README.md)     | [![JSR](https://jsr.io/badges/@netscript/aspire)](https://jsr.io/@netscript/aspire)     | `appsettings.json` → validated Aspire resource graphs, SDK-neutral by contract     |
-| [`@netscript/service`](packages/service/README.md)   | [![JSR](https://jsr.io/badges/@netscript/service)](https://jsr.io/@netscript/service)   | `defineService`: Hono + oRPC runtime, health probes, OpenAPI, graceful shutdown    |
-| [`@netscript/fresh-runtime`](packages/fresh-runtime/README.md) | [![JSR](https://jsr.io/badges/@netscript/fresh-runtime)](https://jsr.io/@netscript/fresh-runtime) | NetScript-owned Fresh 3 web runtime (Vite 8, Nitro v3, Preact 11, single-pass & streaming SSR) |
-| [`@netscript/fresh`](packages/fresh/README.md)       | [![JSR](https://jsr.io/badges/@netscript/fresh)](https://jsr.io/@netscript/fresh)       | Fresh 3 web layer: typed route contracts, `definePage()` builders, forms, defer, query/stream islands |
-| [`@netscript/fresh-ui`](packages/fresh-ui/README.md) | [![JSR](https://jsr.io/badges/@netscript/fresh-ui)](https://jsr.io/@netscript/fresh-ui) | Design-system components for Fresh 3 & Preact 11 — SSR, copy-source registry, A2UI & MCP Apps |
-| [`@netscript/cli`](packages/cli/README.md)           | [![JSR](https://jsr.io/badges/@netscript/cli)](https://jsr.io/@netscript/cli)           | The `netscript` binary: scaffold, generate, plugin, db, deploy, and agent commands |
-
-</details>
-
----
-
-## 🚢 Ship anywhere
-
-The same app model spans the whole spectrum: a single compiled binary on one machine today, a
-multi-cloud distributed infrastructure tomorrow — and, coming next, a native desktop app on a
-consumer machine. Cloud-agnostic by design: every target is an adapter behind one router, and more
-lanes follow the same contract as the framework grows.
-
-`netscript deploy <target> <op>` is one thin router over target adapters sharing a canonical
-lifecycle (`plan`, `up`, `down`, with `status`/`logs` on the targets that honour them —
-`netscript deploy list` inventories the installed targets; check `netscript deploy <target> --help`
-for the exact operations each one ships). Cloud auth stays operator-owned: NetScript mints no
-credentials and hand-authors no Helm/Bicep/Kubernetes manifests.
-
-| Target                                         | Lane                                                                                                               |
-| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| **Docker / Compose**                           | Container image and multi-resource Compose lanes with `status`/`logs`                                              |
-| **OS services**                                | `deno compile` → single binary managed as a Linux or Windows service                                               |
-| **Deno Deploy**                                | `deno deploy` with a preflight guard that refuses a `--prod` push using unsupported APIs                           |
-| **Kubernetes / Azure (ACA, App Service, AKS)** | Validates the generated AppHost declares the matching hosting integration, then delegates to Aspire publish/deploy |
-| **Cloud Run**                                  | Docker-image lane: build → push → `gcloud run deploy`                                                              |
-
-### Coming next: native desktop lane
-
-A **native desktop** deploy target is landing: `deploy desktop package` builds native installers per
-OS (`.app`/`.dmg`, `.AppImage`/`.deb`/`.rpm`, `.msi`), an Ed25519-signed update-manifest release
-server prepares and serves updates, and an SDK auto-update seam surfaces update-ready events in the
-app.
-
----
-
-## 🤖 Built for devs working with agents
-
-Not a framework for agents instead of developers — a framework for developers who work with one. The
-properties that make NetScript easy for you to adopt, review, and debug — one unified API, typed end
-to end, reference docs generated from source — are exactly what make it legible to a coding agent.
-So the agent tooling ships first-party, with you in control. One command wires it in:
+## Coding agents
 
 ```bash
 netscript agent init
 ```
 
-It auto-detects your agent host, writes the MCP config (`.mcp.json` for Claude Code,
-`.vscode/mcp.json` for VS Code) pointing at `netscript agent mcp`, and installs the NetScript skill
-bundle — all pinned to the installed CLI version, so the tool catalog the agent sees always matches
-the release it runs.
+The command connects Claude Code, VS Code, Zed or OpenCode to your project. The agent gets:
 
-- **MCP is the eyes.** [`@netscript/mcp`](packages/mcp/README.md) exposes **13 token-bounded tools**
-  — app status, run inspection, recent errors, service/database performance analysis, doctor, docs
-  search, and command execution — over stdio. Every result is capped server-side (50 items, 2,000
-  characters per string) so telemetry never floods the context window, and tools classify traces
-  into worker/saga/trigger/stream/service domains and correlate whole executions by id.
-- **Skills are the playbook.** `agent init` installs five content-hashed skills (`netscript`,
-  `netscript-operate`, `netscript-build`, `aspire`, `deno`) plus a symptom-indexed `help.md`, all
-  shipped with the same release as the CLI.
-- **The CLI is the hands.** The MCP `execute_command` tool shells the real CLI through a
-  default-deny policy gate: 17 allowed command prefixes, 6 explicit denies (`deploy`, `init`,
-  `marketplace`, `db reset`, `plugin remove`, `ui:remove`), deny beats allow, anything unmatched is
-  denied.
+- **MCP server**: 35 tools for the docs, the exported functions, the database, traces, failed jobs
+  and the running services.
+- **Skills**: instructions for building, operating and reviewing a NetScript app.
+- **Command rules**: the agent can add components and check the database. A migration needs your
+  approval. A deployment and a database reset are refused.
 
-You review the agent's work the way you review a colleague's: type-checked changes, one correlated
-trace per execution, and a command gate where high-risk operations like `deploy`, `init`, and
-`db reset` sit behind an explicit deny list — deny beats allow, unmatched commands are denied. The
-server runs on Deno 2.9+ with a minimal stdio JSON-RPC transport — no npm MCP SDK in the dependency
-graph — and complements Aspire's own MCP server rather than replacing it: Aspire speaks resources
-and containers; this server speaks your app.
+The [agent guide](https://rickylabs.github.io/netscript/ai/agent-tooling/) describes the setup for
+each of them.
 
----
+## Deployment
 
-## 📖 Documentation
+`netscript deploy` runs the app on a Linux or Windows server, with Docker, Docker Compose or
+Kubernetes, on Deno Deploy, on Google Cloud Run, or on Azure with App Service, Container Apps or
+Kubernetes Service. On a server, each process is one binary that systemd or Windows runs as a
+service. The web app and the services inside it run on Deno, Node.js or Bun, without a change in
+your code.
 
-Full guides live at **[rickylabs.github.io/netscript](https://rickylabs.github.io/netscript/)**,
-organized in four lanes: tutorials teach a path end to end, how-to guides are the recipe when you
-know the path, reference pages give exact symbols and signatures (generated from source with
-`deno doc`, so they always describe the published surface), and explanation pages carry the design
-reasoning.
+```bash
+netscript deploy compose plan
+netscript deploy compose up
+```
 
-**Start here:** [Why NetScript](https://rickylabs.github.io/netscript/why/) ·
-[Quickstart](https://rickylabs.github.io/netscript/quickstart/) ·
-[Architecture overview](https://rickylabs.github.io/netscript/concepts/) ·
-[Glossary](https://rickylabs.github.io/netscript/glossary/)
+The [deployment guide](https://rickylabs.github.io/netscript/orchestration-runtime/how-to/deploy/)
+covers permissions, databases and CI.
 
-**Five tutorial tracks** — each builds one complete application from a fresh `netscript init` and
-ends by running it locally under Aspire:
+## Desktop
 
-- [Live dashboard](https://rickylabs.github.io/netscript/tutorials/live-dashboard/)
-- [AI chat](https://rickylabs.github.io/netscript/tutorials/chat/)
-- [Workspace](https://rickylabs.github.io/netscript/tutorials/workspace/)
-- [Storefront](https://rickylabs.github.io/netscript/tutorials/storefront/)
-- [ERP sync](https://rickylabs.github.io/netscript/tutorials/erp-sync/)
+The installed app shows your pages in its own window and calls your services through the same
+contract. Menus, the tray, dialogs and notifications come from the operating system.
 
-**Then:** [How-to guides](https://rickylabs.github.io/netscript/how-to/) (28 task-focused recipes,
-from [adding a plugin](https://rickylabs.github.io/netscript/how-to/add-a-plugin/) to
-[building a desktop frontend](https://rickylabs.github.io/netscript/how-to/build-a-desktop-frontend/))
-· [Reference](https://rickylabs.github.io/netscript/reference/) ·
-[Explanation](https://rickylabs.github.io/netscript/explanation/) ·
-[CLI reference](https://rickylabs.github.io/netscript/cli-reference/)
+```bash
+netscript ui:add desktop
+```
 
----
+This command copies the tray menu, the dialogs, the window controls and the update prompt into your
+web app. The
+[desktop guide](https://rickylabs.github.io/netscript/web-layer/how-to/build-a-desktop-frontend/)
+shows how to open your pages in a native window. Then one command builds the DMG, MSI, AppImage, DEB
+or RPM packages:
 
-## 🧭 Status
+```bash
+netscript deploy desktop package
+```
 
-NetScript is pre-1.0 and moving quickly. The published package surface is the contract: what you
-import from `jsr:@netscript/*` is what's documented and type-checked. Follow what's landing next via
-the [milestones](https://github.com/rickylabs/netscript/milestones),
-[issues](https://github.com/rickylabs/netscript/issues), and
-[discussions](https://github.com/rickylabs/netscript/discussions).
+Updates are signed with Ed25519, and the app verifies them with your public key.
 
----
+## Package map
 
-## 🤝 Contributing
+NetScript has 46 packages and 7 plugins. Their names start with `@netscript/`.
 
-NetScript is built in the open. Start with [CONTRIBUTING.md](CONTRIBUTING.md), the
-[Code of Conduct](CODE_OF_CONDUCT.md), and the [security policy](SECURITY.md). Bug reports and
-feature proposals belong on the [issue tracker](https://github.com/rickylabs/netscript/issues).
+<details>
+<summary>All packages and plugins</summary>
 
----
+**Web apps**
 
-## 📝 License
+- [fresh](packages/fresh/README.md): typed routes, page builders, forms and partials
+  ([JSR](https://jsr.io/@netscript/fresh))
+- [fresh-runtime](packages/fresh-runtime/README.md): the web server, the build and the hydration of
+  islands ([JSR](https://jsr.io/@netscript/fresh-runtime))
+- [fresh-ui](packages/fresh-ui/README.md): the registry of components and the interactive primitives
+  ([JSR](https://jsr.io/@netscript/fresh-ui))
+- [fresh-ui-themes](packages/fresh-ui-themes/README.md): the themes and their design rules
+  ([JSR](https://jsr.io/@netscript/fresh-ui-themes))
+- [charts](packages/charts/README.md): charts as HTML and CSS
+  ([JSR](https://jsr.io/@netscript/charts))
 
-Apache-2.0 — see [LICENSE](LICENSE). Every published `@netscript/*` package ships to JSR with
-provenance.
+**Services and clients**
+
+- [contracts](packages/contracts/README.md): the base contract, access rules and error codes
+  ([JSR](https://jsr.io/@netscript/contracts))
+- [service](packages/service/README.md): the service runtime, with OpenAPI, health checks and
+  shutdown ([JSR](https://jsr.io/@netscript/service))
+- [sdk](packages/sdk/README.md): typed clients, the query cache and service discovery
+  ([JSR](https://jsr.io/@netscript/sdk))
+- [config](packages/config/README.md): the project configuration
+  ([JSR](https://jsr.io/@netscript/config))
+- [runtime-config](packages/runtime-config/README.md): settings that change while the app runs
+  ([JSR](https://jsr.io/@netscript/runtime-config))
+- [logger](packages/logger/README.md): structured logs ([JSR](https://jsr.io/@netscript/logger))
+- [telemetry](packages/telemetry/README.md): traces across services, queues and subprocesses
+  ([JSR](https://jsr.io/@netscript/telemetry))
+
+**Data**
+
+- [database](packages/database/README.md): transactions, connection pools and command records
+  ([JSR](https://jsr.io/@netscript/database))
+- [database-drizzle](packages/database-drizzle/README.md): schemas, migrations and typed views for
+  Drizzle ([JSR](https://jsr.io/@netscript/database-drizzle))
+- [database-drizzle-postgres](packages/database-drizzle-postgres/README.md): PostgreSQL with row
+  level security ([JSR](https://jsr.io/@netscript/database-drizzle-postgres))
+- [database-drizzle-mysql](packages/database-drizzle-mysql/README.md): MySQL
+  ([JSR](https://jsr.io/@netscript/database-drizzle-mysql))
+- [database-drizzle-mssql](packages/database-drizzle-mssql/README.md): SQL Server
+  ([JSR](https://jsr.io/@netscript/database-drizzle-mssql))
+- [database-drizzle-sqlite](packages/database-drizzle-sqlite/README.md): SQLite
+  ([JSR](https://jsr.io/@netscript/database-drizzle-sqlite))
+- [database-drizzle-turso](packages/database-drizzle-turso/README.md): Turso, local or in the cloud
+  ([JSR](https://jsr.io/@netscript/database-drizzle-turso))
+- [kv](packages/kv/README.md): key-value data on Redis or Deno KV
+  ([JSR](https://jsr.io/@netscript/kv))
+- [queue](packages/queue/README.md): queues on Redis, RabbitMQ, PostgreSQL or Deno KV
+  ([JSR](https://jsr.io/@netscript/queue))
+- [cron](packages/cron/README.md): schedules, with a test clock
+  ([JSR](https://jsr.io/@netscript/cron))
+- [watchers](packages/watchers/README.md): file changes as events
+  ([JSR](https://jsr.io/@netscript/watchers))
+
+**Sign-in and directory**
+
+- [auth-better-auth](packages/auth-better-auth/README.md): Better Auth
+  ([JSR](https://jsr.io/@netscript/auth-better-auth))
+- [auth-workos](packages/auth-workos/README.md): WorkOS AuthKit
+  ([JSR](https://jsr.io/@netscript/auth-workos))
+- [auth-kv-oauth](packages/auth-kv-oauth/README.md): OAuth and OpenID Connect
+  ([JSR](https://jsr.io/@netscript/auth-kv-oauth))
+- [directory-ldap](packages/directory-ldap/README.md): Active Directory and Samba
+  ([JSR](https://jsr.io/@netscript/directory-ldap))
+
+**Messages**
+
+- [email](packages/email/README.md): SMTP, Resend and Bird ([JSR](https://jsr.io/@netscript/email))
+- [sms](packages/sms/README.md): Bird and Twilio ([JSR](https://jsr.io/@netscript/sms))
+- [push-webpush](packages/push-webpush/README.md): Web Push
+  ([JSR](https://jsr.io/@netscript/push-webpush))
+- [push-fcm](packages/push-fcm/README.md): Firebase Cloud Messaging
+  ([JSR](https://jsr.io/@netscript/push-fcm))
+
+**AI and tools**
+
+- [ai](packages/ai/README.md): models, agents, tools and the MCP client
+  ([JSR](https://jsr.io/@netscript/ai))
+- [mcp](packages/mcp/README.md): the MCP server for coding agents
+  ([JSR](https://jsr.io/@netscript/mcp))
+- [cli](packages/cli/README.md): the `netscript` command ([JSR](https://jsr.io/@netscript/cli))
+- [aspire](packages/aspire/README.md): the resource graph for Aspire
+  ([JSR](https://jsr.io/@netscript/aspire))
+
+**Plugins**
+
+- [plugin-workers](plugins/workers/README.md): jobs, tasks and schedules
+  ([JSR](https://jsr.io/@netscript/plugin-workers))
+- [plugin-sagas](plugins/sagas/README.md): workflows with compensation
+  ([JSR](https://jsr.io/@netscript/plugin-sagas))
+- [plugin-triggers](plugins/triggers/README.md): webhooks, schedules and file changes
+  ([JSR](https://jsr.io/@netscript/plugin-triggers))
+- [plugin-streams](plugins/streams/README.md): streams with replay
+  ([JSR](https://jsr.io/@netscript/plugin-streams))
+- [plugin-auth](plugins/auth/README.md): the sign-in service and its sessions
+  ([JSR](https://jsr.io/@netscript/plugin-auth))
+- [plugin-notifications](plugins/notifications/README.md): the inbox and the delivery channels
+  ([JSR](https://jsr.io/@netscript/plugin-notifications))
+- [plugin-ai](plugins/ai/README.md): the chat page, its route and its agents
+  ([JSR](https://jsr.io/@netscript/plugin-ai))
+
+**Contracts for your own plugins and adapters**
+
+- [plugin](packages/plugin/README.md): the definition of a plugin
+  ([JSR](https://jsr.io/@netscript/plugin))
+- [plugin-frontend-core](packages/plugin-frontend-core/README.md): pages and panels of a plugin
+  ([JSR](https://jsr.io/@netscript/plugin-frontend-core))
+- [devtools-core](packages/devtools-core/README.md): panels in the developer tools
+  ([JSR](https://jsr.io/@netscript/devtools-core))
+- [plugin-workers-core](packages/plugin-workers-core/README.md): jobs, tasks and workflows
+  ([JSR](https://jsr.io/@netscript/plugin-workers-core))
+- [plugin-sagas-core](packages/plugin-sagas-core/README.md): sagas and their stores
+  ([JSR](https://jsr.io/@netscript/plugin-sagas-core))
+- [plugin-triggers-core](packages/plugin-triggers-core/README.md): triggers and webhook verifiers
+  ([JSR](https://jsr.io/@netscript/plugin-triggers-core))
+- [plugin-streams-core](packages/plugin-streams-core/README.md): stream schemas and producers
+  ([JSR](https://jsr.io/@netscript/plugin-streams-core))
+- [plugin-auth-core](packages/plugin-auth-core/README.md): sign-in backends and sessions
+  ([JSR](https://jsr.io/@netscript/plugin-auth-core))
+- [plugin-directory-core](packages/plugin-directory-core/README.md): directory adapters
+  ([JSR](https://jsr.io/@netscript/plugin-directory-core))
+- [plugin-notifications-core](packages/plugin-notifications-core/README.md): notification channels
+  ([JSR](https://jsr.io/@netscript/plugin-notifications-core))
+- [plugin-ai-core](packages/plugin-ai-core/README.md): the contract of the AI routes
+  ([JSR](https://jsr.io/@netscript/plugin-ai-core))
+
+</details>
+
+## Documentation
+
+- [Tutorials](https://rickylabs.github.io/netscript/tutorials/): build an app from the first file
+- [How-to guides](https://rickylabs.github.io/netscript/how-to/): solve one task
+- [Reference](https://rickylabs.github.io/netscript/reference/): look up an export, an option or a
+  command
+- [Architecture](https://rickylabs.github.io/netscript/explanation/architecture/): see how the parts
+  work together
+
+## Contributing
+
+[CONTRIBUTING.md](CONTRIBUTING.md) describes issues, pull requests and local checks, and larger
+changes start with an [RFC](rfcs/README.md). Ask questions in the
+[discussions](https://github.com/rickylabs/netscript/discussions/categories/q-a), and report a
+vulnerability in private, as the [security policy](SECURITY.md) describes.
+
+## License
+
+[Apache License 2.0](LICENSE)

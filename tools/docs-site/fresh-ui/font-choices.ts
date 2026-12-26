@@ -33,10 +33,6 @@ export const FONT_PAIRS: readonly FontSettings[] = [
   },
 ];
 
-/** True when both have the same font, or none, in every setting. */
-export const sameFonts = (a: FontSettings, b: FontSettings): boolean =>
-  FONT_SETTINGS.every((name) => a[name] === b[name]);
-
 /**
  * The font that shows in one place: its own one, else the chosen text font where the theme has one
  * font for both, else the font of the theme.

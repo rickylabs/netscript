@@ -1,0 +1,20 @@
+/* What a hover card looks like inside. */
+.ns-hover-card__content [data-part='title'] {
+  font-size: 18px;
+}
+
+/* The last line is a block of colour. */
+.ns-hover-card__content [data-part='meta'] {
+  grid-column: 1 / -1;
+  margin: 14px calc(-1 * var(--ns-floating-pad)) calc(-1 * var(--ns-floating-pad));
+  padding: 8px var(--ns-floating-pad);
+  border-block-start: 2px solid var(--ns-ink);
+  border-radius: 0 0 calc(var(--ns-radius-card) - 2px) calc(var(--ns-radius-card) - 2px);
+  background: var(--ns-block-blue);
+  color: var(--ns-block-fg);
+  font: 700 11px / 16px var(--ns-font-eyebrow);
+
+  :root:where([data-theme='brutal']) & {
+    font-family: var(--ns-font-mono);
+  }
+}

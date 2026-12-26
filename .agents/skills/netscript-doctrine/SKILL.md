@@ -34,11 +34,11 @@ before changing or evaluating package/plugin code.
 
 | Concept               | Meaning                                                                                            |
 | --------------------- | -------------------------------------------------------------------------------------------------- |
-| **Doctrine**          | The 12-file architecture specification under `docs/architecture/doctrine/`. Append-only.           |
-| **Archetype**         | One of six package shapes (1 Small Contract … 6 CLI/Tooling). Determines minimum viable structure. |
+| **Doctrine**          | The 13-file architecture specification under `docs/architecture/doctrine/`. Append-only.           |
+| **Archetype**         | One of seven package shapes (1 Small Contract … 7 Deployment Target Adapter).                      |
 | **Axiom**             | A1–A14: foundational assumptions every package must respect.                                       |
-| **Anti-Pattern (AP)** | AP-1..AP-27: common mistakes the evaluator checks for.                                             |
-| **Fitness Gate (F)**  | F-1..F-19 and F-21: automated checks per archetype.                                                |
+| **Anti-Pattern (AP)** | AP-1..AP-35: common mistakes the evaluator checks for (AP-28..AP-35 cover tests, CI, and hygiene). |
+| **Fitness Gate (F)**  | F-1..F-19 and F-21..F-25: automated checks per archetype and CI hygiene gates.                     |
 | **Layering**          | `domain` → `ports` → `application` → `adapters` → `presentation`.                                  |
 | **Debt**              | Recorded violations in `.llm/harness/debt/arch-debt.md` with owner, target, and closing gate.      |
 
@@ -136,6 +136,7 @@ migration plan and debt entry explicitly cover them.
 | `docs/architecture/doctrine/10-codebase-verdict-and-handoff.md`        | Current verdicts and remediation priorities |
 | `docs/architecture/doctrine/11-plugin-thinness-and-base-seams.md`      | Plugin ownership, base contract and service |
 | `docs/architecture/doctrine/12-public-writing.md`                      | Any text a user reads                       |
+| `docs/architecture/doctrine/13-testing-ci-and-hygiene.md`              | Tests, CI workflows, `.llm/runs/`, READMEs  |
 | `.llm/harness/archetypes/README.md`                                    | Run-time archetype decision tree            |
 | `.llm/harness/gates/archetype-gate-matrix.md`                          | Required gates per archetype                |
 | `.llm/harness/evaluator/anti-pattern-catalog.md`                       | Evaluator wording for AP findings           |

@@ -3,8 +3,16 @@
     border-radius: 0;
     border-inline-start: 3px solid transparent;
   }
-  :scope :is(.ns-menu-items__item, [role='option'][data-part='item']):is(:focus-visible, :hover, [aria-selected='true'], [aria-checked='true']):not(:disabled, [aria-disabled='true']) {
-    background: var(--ns-muted);
+  :scope :is(.ns-menu-items__item, [role='option'][data-part='item']):is(:focus-visible, [data-state='open'], [aria-selected='true'], [aria-checked='true']):not(:disabled, [aria-disabled='true']) {
+    background: var(--ns-menu-tile, none), var(--ns-menu-ground, var(--ns-muted));
+    color: var(--ns-menu-ink, var(--ns-fg));
     border-inline-start-color: var(--ns-primary-text);
+  }
+  @media (hover: hover) {
+    :scope :is(.ns-menu-items__item, [role='option'][data-part='item']):hover:not(:disabled, [aria-disabled='true']) {
+      background: var(--ns-menu-tile, none), var(--ns-menu-ground, var(--ns-muted));
+      color: var(--ns-menu-ink, var(--ns-fg));
+      border-inline-start-color: var(--ns-primary-text);
+    }
   }
 }

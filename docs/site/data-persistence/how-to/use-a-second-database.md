@@ -203,11 +203,10 @@ Each dialect helper accepts a connection URI, an Aspire ADO.NET connection strin
   }
 ] }) }}
 
-### Unsupported by NetScript, supported by Drizzle (custom external driver example)
+### Connect a database through its Drizzle driver {#unsupported-by-netscript-supported-by-drizzle-custom-external-driver-example}
 
-When you need a backing database that Drizzle supports (such as Cloudflare D1 or a custom HTTP SQL
-proxy) that NetScript does not ship a dedicated `@netscript/database-drizzle-*` package for, wire
-the upstream Drizzle driver directly in application code.
+For a database outside of the five `@netscript/database-drizzle-*` packages, such as Cloudflare D1
+or an HTTP proxy for SQL, use the Drizzle driver directly in application code.
 
 #### 1. Distinguishing an upstream Drizzle driver from NetScript's narrow database ports
 
@@ -220,8 +219,7 @@ Two integration levels exist:
   `@netscript/database/ports`) implemented by NetScript's dialect packages so services, plugins, and
   `netscript db` commands share uniform lifecycle, health checks, and migrations.
 
-When using an unsupported external driver directly, your application owns the Drizzle client
-without implementing a reusable framework dialect package.
+With a driver of its own, your application owns the Drizzle client and needs no dialect package.
 
 #### 2. Code example (custom external HTTP driver)
 

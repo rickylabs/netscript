@@ -37,11 +37,7 @@ import { createExpenses, type ExpenseStore } from '../application/expenses.ts';
 import { createImports, type ImportStore } from '../application/imports.ts';
 import { createInvoices, type InvoiceStore } from '../application/invoices.ts';
 import { createPayments, type PaymentStore } from '../application/payments.ts';
-import {
-  type AuditReadStore,
-  createReports,
-  type ReportStore,
-} from '../application/reports.ts';
+import { type AuditReadStore, createReports, type ReportStore } from '../application/reports.ts';
 import { createRoles, type RoleStore } from '../application/roles.ts';
 import { createWebhooks, type WebhookStore } from '../application/webhooks.ts';
 import { createFinanceService } from '../service.ts';
@@ -254,6 +250,7 @@ function createFixture(
     invoiceNumber: 'INV-2026-1001',
     expenseId: null,
     expenseTitle: null,
+    partyName: 'Linden Health',
     amountCents: 100_000,
     currency: 'USD',
     method: 'bank_transfer',
@@ -426,7 +423,8 @@ function createFixture(
     get: () => Promise.resolve(sampleInvoiceDetail),
     create: () => Promise.resolve(sampleInvoiceDetail),
     issue: () => Promise.resolve({ invoice: sampleInvoiceDetail, deliveryIds: [] }),
-    voidInvoice: () => Promise.resolve({ ...sampleInvoiceDetail, status: 'void', displayStatus: 'void' }),
+    voidInvoice: () =>
+      Promise.resolve({ ...sampleInvoiceDetail, status: 'void', displayStatus: 'void' }),
   };
 
   const expenseStore: ExpenseStore = {
@@ -524,6 +522,7 @@ function createFixture(
         includeInvoiceBreakdown,
         includeExpenseBreakdown,
         includePendingApprovals,
+        includeMoneyFlow,
         includeRecentAudit,
       },
     ) =>
@@ -544,8 +543,17 @@ function createFixture(
           ? [{ category: 'Infrastructure', amountCents: 50_000 }]
           : [],
         topCustomers: includeInvoiceBreakdown
-          ? [{ customerName: 'Harbor Studio', totalCents: 100_000 }]
+          ? [{ customerName: 'Harbor Studio', totalCents: 100_000, history: [0, 100_000] }]
           : [],
+        moneyFlow: includeMoneyFlow
+          ? {
+            paidOutCents: { value: 20_000, before: 10_000 },
+            byCustomer: [{ name: 'Harbor Studio', amountCents: 50_000 }],
+            byCategory: [{ name: 'Infrastructure', amountCents: 20_000 }],
+            series: [],
+            daysToPay: [{ days: 9, invoices: 1 }],
+          }
+          : null,
         pendingApprovals: includePendingApprovals ? [sampleExpense] : null,
         recentAudit: includeRecentAudit ? [sampleAudit] : null,
       }),
@@ -558,7 +566,8 @@ function createFixture(
   const app = createFinanceService({
     signIn: {
       requestCode: () => Promise.resolve({ expiresInMinutes: 10 }),
-      signInCode: () => Promise.reject(new FinanceSignInError('invalid-credentials', 'Wrong code.')),
+      signInCode: () =>
+        Promise.reject(new FinanceSignInError('invalid-credentials', 'Wrong code.')),
       requestMagicLink: () => Promise.resolve({ expiresInMinutes: 10 }),
       verifyMagicLink: () =>
         Promise.reject(new FinanceSignInError('invalid-credentials', 'Expired link.')),
@@ -1049,21 +1058,49 @@ Deno.test('every FinanceContractV1 procedure enforces its exact authorization bo
     );
 
     if (row.kind === 'signedInOnly') {
-      assertEquals((await call(row.method, row.path, 'noRole', row.body)).status, 200, `${procedure} noRole`);
-      assertEquals((await call(row.method, row.path, 'owner', row.body)).status, 200, `${procedure} owner`);
-      assertEquals((await call(row.method, row.path, internalToken, row.body)).status, 403, `${procedure} internal`);
+      assertEquals(
+        (await call(row.method, row.path, 'noRole', row.body)).status,
+        200,
+        `${procedure} noRole`,
+      );
+      assertEquals(
+        (await call(row.method, row.path, 'owner', row.body)).status,
+        200,
+        `${procedure} owner`,
+      );
+      assertEquals(
+        (await call(row.method, row.path, internalToken, row.body)).status,
+        403,
+        `${procedure} internal`,
+      );
       continue;
     }
 
     if (row.kind === 'internal') {
-      assertEquals((await call(row.method, row.path, 'noRole', row.body)).status, 403, `${procedure} noRole`);
-      assertEquals((await call(row.method, row.path, 'owner', row.body)).status, 403, `${procedure} owner`);
-      assertEquals((await call(row.method, row.path, internalToken, row.body)).status, 200, `${procedure} internal`);
+      assertEquals(
+        (await call(row.method, row.path, 'noRole', row.body)).status,
+        403,
+        `${procedure} noRole`,
+      );
+      assertEquals(
+        (await call(row.method, row.path, 'owner', row.body)).status,
+        403,
+        `${procedure} owner`,
+      );
+      assertEquals(
+        (await call(row.method, row.path, internalToken, row.body)).status,
+        200,
+        `${procedure} internal`,
+      );
       continue;
     }
 
     // Permissioned procedure: refused without role, refused with every OTHER permission, refused for internal, allowed with permission.
-    assertEquals((await call(row.method, row.path, 'noRole', row.body)).status, 403, `${procedure} noRole`);
+    assertEquals(
+      (await call(row.method, row.path, 'noRole', row.body)).status,
+      403,
+      `${procedure} noRole`,
+    );
     assertEquals(
       (await call(row.method, row.path, `without:${row.permission}`, row.body)).status,
       403,
@@ -1114,15 +1151,24 @@ Deno.test('compound permissions, anti-escalation, webhook secret reveal, and sel
   assertEquals(overview.status, 200);
   assertEquals(overview.body.topCustomers, []);
   assertEquals(overview.body.expensesByCategory, []);
+  assertEquals(overview.body.moneyFlow, null);
   assertEquals(overview.body.pendingApprovalCount, 0);
   assertEquals(overview.body.pendingApprovalCents, 0);
   assertEquals(overview.body.pendingApprovals, null);
   assertEquals(overview.body.recentAudit, null);
 
+  // The money in and out needs all three permissions, because it combines all three lists.
+  for (const missing of ['invoices.read', 'expenses.read', 'payments.read']) {
+    const partial = await call('GET', '/finance/reports/overview?days=30', `without:${missing}`);
+    assertEquals([partial.status, partial.body.moneyFlow], [200, null], missing);
+  }
+
   const fullOverview = await call('GET', '/finance/reports/overview?days=30', 'owner');
   assertEquals(fullOverview.status, 200);
   assertEquals(fullOverview.body.topCustomers.length, 1);
   assertEquals(fullOverview.body.expensesByCategory.length, 1);
+  assertEquals(fullOverview.body.moneyFlow.byCustomer.length, 1);
+  assertEquals(fullOverview.body.moneyFlow.byCategory.length, 1);
   assertEquals(fullOverview.body.pendingApprovalCount, 1);
   assertEquals(fullOverview.body.pendingApprovalCents, 50_000);
   assertEquals(fullOverview.body.pendingApprovals.length, 1);
@@ -1138,7 +1184,8 @@ Deno.test('compound permissions, anti-escalation, webhook secret reveal, and sel
     403,
   );
   assertEquals(
-    (await call('PUT', '/finance/team/members/u-member/role', 'limitedAdmin', { roleId: 1 })).status,
+    (await call('PUT', '/finance/team/members/u-member/role', 'limitedAdmin', { roleId: 1 }))
+      .status,
     403,
   );
   assertEquals(

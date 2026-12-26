@@ -1,0 +1,21 @@
+/** Brand colors to choose from in the theme builder. A color picker and a field take every other color. */
+export const BRAND_CHOICES = [
+  { label: 'Blue', color: '#2563eb' },
+  { label: 'Indigo', color: '#4f46e5' },
+  { label: 'Violet', color: '#7c3aed' },
+  { label: 'Fuchsia', color: '#c026d3' },
+  { label: 'Pink', color: '#db2777' },
+  { label: 'Rose', color: '#e11d48' },
+  { label: 'Red', color: '#dc2626' },
+  { label: 'Orange', color: '#ea580c' },
+  { label: 'Amber', color: '#d97706' },
+  { label: 'Yellow', color: '#ca8a04' },
+  { label: 'Lime', color: '#65a30d' },
+  { label: 'Green', color: '#16a34a' },
+  { label: 'Emerald', color: '#059669' },
+  { label: 'Teal', color: '#0d9488' },
+  { label: 'Cyan', color: '#0891b2' },
+  { label: 'Sky', color: '#0284c7' },
+  { label: 'Slate', color: '#475569' },
+  { label: 'Black', color: '#18181b' },
+] as const;

@@ -13,8 +13,13 @@ h1 { font-family: var(--ns-font-heading); font-size: var(--ns-text-title); font-
 h2 { font-size: var(--ns-text-heading); }
 a { color: var(--ns-fg); }
 .demo-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ns-space-3); }
-.demo-example { min-width: 0; }
 [role='status']:empty { display: none; }
+/* A menu and the preview of a link open below their line, and the frame is as high as its content. */
+#preview:has([data-link-preview]) { min-block-size: 16rem; }
+#preview:has(.ns-menubar, .ns-context-menu) { min-block-size: 19rem; }
+@media (max-width: 30rem) {
+  #preview:has(.ns-menubar, .ns-context-menu) { min-block-size: 27rem; }
+}
 [data-scope='sidebar'].ns-dashboard { min-height: 300px; }
 @media (max-width: 600px) { body { padding: var(--ns-space-3); } }
 
@@ -279,7 +284,7 @@ html[data-component-style='style-bloom'] .shop-page {
 .shop-stage { display: grid; place-items: center; align-content: center; gap: var(--ns-space-4); padding: var(--ns-space-4); border-radius: var(--ns-radius-card); background: var(--ns-overlay); }
 .shop-app .shop-stage > .ns-btn[data-size][data-variant] { order: 1; background: var(--ns-card); color: var(--ns-card-fg); }
 .shop-stage > .ns-alert-dialog:not([open]) { position: static; display: block; inline-size: 100%; margin: 0; }
-.shop-still-menu > .ns-menu-items__content:not(:popover-open) { position: static; display: block; inline-size: 100%; margin-block: var(--ns-space-3) 0; }
+.shop-still-menu > .ns-menu-items__content:not(:popover-open) { position: static; display: block; inline-size: 100%; margin: var(--ns-space-3) 0 0; }
 .shop-command-stage { position: relative; min-height: 560px; }
 .shop-command-backdrop { opacity: 0.35; filter: saturate(0.6); pointer-events: none; user-select: none; }
 .shop-command-layer { position: absolute; inset: 0; display: grid; justify-items: center; align-content: start; padding-top: var(--ns-space-10); background: color-mix(in oklch, var(--ns-bg) 45%, transparent); }

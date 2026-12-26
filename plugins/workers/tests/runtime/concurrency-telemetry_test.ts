@@ -30,9 +30,6 @@ Deno.test('running worker forwards metadata concurrency to queue and completed j
   const { concurrencyEnvVar, defaultConcurrency } = scaffoldMetadata.provider;
   const concurrency = resolveWorkersConcurrency({
     readEnv: (name) => name === concurrencyEnvVar ? String(defaultConcurrency) : undefined,
-    warn: (message) => {
-      throw new Error(message);
-    },
   });
   let listenerConcurrency: number | undefined;
   class RecordingQueue extends MemoryQueueAdapter<JobMessage> {

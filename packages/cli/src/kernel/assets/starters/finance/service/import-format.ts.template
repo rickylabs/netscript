@@ -1,0 +1,192 @@
+/**
+ * The CSV files of an import: how a file is read and what each value has to be. The page shows the
+ * problems before the upload, and the service refuses the same rows. This file loads nothing, so
+ * that the browser gets only these rules.
+ */
+import type { ImportKind } from './finance.contract.ts';
+
+export const MAX_MONEY_CENTS = 1_000_000_000;
+export const MAX_IMPORT_BYTES = 512 * 1024;
+export const MAX_IMPORT_ROWS = 500;
+
+/** The form of an email address. The contract uses it for every address. */
+export const EMAIL_PATTERN =
+  /^(?:[A-Za-z0-9_'+\-]+\.)*[A-Za-z0-9_'+\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\-]*\.)+[A-Za-z]{2,}$/;
+export const MAX_EMAIL_LENGTH = 254;
+
+export interface ParsedCsvRow {
+  /** 1-based data row number (line 2 of the CSV file is row 1). */
+  readonly rowNumber: number;
+  readonly rawLine: string;
+  readonly fields: readonly string[];
+}
+
+export interface ParsedCsv {
+  readonly headers: readonly string[];
+  readonly rows: readonly ParsedCsvRow[];
+}
+
+/** Parse RFC-4180 CSV into normalized lowercase headers and 1-based data rows. */
+export function parseCsv(input: string): ParsedCsv {
+  const normalized = input.replace(/^\uFEFF/, '').replaceAll('\r\n', '\n').replaceAll('\r', '\n');
+  const records: { fields: string[]; raw: string }[] = [];
+  let field = '';
+  let fields: string[] = [];
+  let raw = '';
+  let inQuotes = false;
+
+  for (let i = 0; i < normalized.length; i++) {
+    const ch = normalized[i]!;
+    if (inQuotes) {
+      raw += ch;
+      if (ch === '"') {
+        if (normalized[i + 1] === '"') {
+          field += '"';
+          raw += '"';
+          i++;
+        } else {
+          inQuotes = false;
+        }
+      } else {
+        field += ch;
+      }
+      continue;
+    }
+    if (ch === '"' && field.length === 0) {
+      inQuotes = true;
+      raw += ch;
+    } else if (ch === ',') {
+      fields.push(field.trim());
+      field = '';
+      raw += ch;
+    } else if (ch === '\n') {
+      fields.push(field.trim());
+      if (fields.some((cell) => cell.length > 0)) {
+        records.push({ fields, raw });
+      }
+      fields = [];
+      field = '';
+      raw = '';
+    } else {
+      field += ch;
+      raw += ch;
+    }
+  }
+  if (inQuotes) {
+    throw new Error('A quoted value in the file has no closing quotation mark.');
+  }
+  if (field.length > 0 || fields.length > 0) {
+    fields.push(field.trim());
+    if (fields.some((cell) => cell.length > 0)) {
+      records.push({ fields, raw });
+    }
+  }
+  if (records.length === 0) {
+    return { headers: [], rows: [] };
+  }
+  const headers = records[0]!.fields.map((h) => h.toLowerCase().replace(/\s+/g, '_'));
+  const rows = records.slice(1).map((record, index) => ({
+    rowNumber: index + 1,
+    rawLine: record.raw,
+    fields: record.fields,
+  }));
+  return { headers, rows };
+}
+
+/** Parse a decimal amount string (e.g. "1250.50") into positive integer cents. */
+export function parseAmountToCents(raw: string): number | null {
+  const trimmed = raw.trim();
+  if (!/^\d+(?:\.\d{1,2})?$/.test(trimmed)) return null;
+  const [whole, fraction = ''] = trimmed.split('.');
+  const cents = Number(whole) * 100 + Number(fraction.padEnd(2, '0'));
+  if (!Number.isSafeInteger(cents) || cents <= 0 || cents > MAX_MONEY_CENTS) return null;
+  return cents;
+}
+
+function isRealIsoDate(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const parsed = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().startsWith(value);
+}
+
+/** One column of a file. An optional one may be missing or empty. */
+export interface ImportColumn {
+  readonly name: string;
+  readonly optional?: boolean;
+  /** What the value has to be, as the end of a sentence that starts with the name. */
+  readonly text: string;
+  readonly accepts: (value: string) => boolean;
+}
+
+const required = (name: string, max: number): ImportColumn => ({
+  name,
+  text: `is required (max ${max} characters)`,
+  accepts: (value) => value.length > 0 && value.length <= max && !value.includes('\0'),
+});
+const date = (name: string): ImportColumn => ({
+  name,
+  text: 'must be YYYY-MM-DD',
+  accepts: isRealIsoDate,
+});
+const currency: ImportColumn = {
+  name: 'currency',
+  optional: true,
+  text: 'must be a 3-letter ISO code',
+  accepts: (value) => value === '' || /^[A-Z]{3}$/i.test(value),
+};
+const amount: ImportColumn = {
+  name: 'amount',
+  text: 'must be a number above 0, such as 25.00',
+  accepts: (value) => parseAmountToCents(value) !== null,
+};
+
+/** The columns that an import reads. Others are ignored. */
+export const IMPORT_COLUMNS: Readonly<Record<ImportKind, readonly ImportColumn[]>> = {
+  invoices: [
+    required('number', 40),
+    required('customer_name', 160),
+    {
+      name: 'customer_email',
+      text: 'must be a valid email address',
+      accepts: (value) => value.length <= MAX_EMAIL_LENGTH && EMAIL_PATTERN.test(value),
+    },
+    currency,
+    date('due_date'),
+    {
+      name: 'description',
+      optional: true,
+      text: 'must be at most 200 characters',
+      accepts: (value) => value.length <= 200 && !value.includes('\0'),
+    },
+    amount,
+  ],
+  expenses: [
+    required('title', 160),
+    required('category', 60),
+    required('merchant', 160),
+    currency,
+    date('incurred_on'),
+    amount,
+  ],
+};
+
+/** The value of a column in a row. A column that the file does not have is empty. */
+export function importValue(
+  headers: readonly string[],
+  fields: readonly string[],
+  name: string,
+): string {
+  // The last column counts when a file has the same name twice.
+  return (fields[headers.lastIndexOf(name)] ?? '').trim();
+}
+
+/** The columns of a row with a value that the service refuses. */
+export function importProblems(
+  kind: ImportKind,
+  headers: readonly string[],
+  fields: readonly string[],
+): readonly ImportColumn[] {
+  return IMPORT_COLUMNS[kind].filter((column) =>
+    !column.accepts(importValue(headers, fields, column.name))
+  );
+}

@@ -15,10 +15,10 @@ commands:
 The shop starter is a finished app with a storefront, an admin area and background jobs. Create it, fulfil one order, then follow that order through six processes in the Aspire trace.
 
 <!-- role: meta -->
-Install Deno {{version.deno}}, the Aspire CLI and the .NET SDK. The starter uses SQLite. PostgreSQL requires Docker.
+Install Deno {{version.deno}}, the Aspire CLI {{version.aspire}} and Docker. The starter uses SQLite.
 
 <!-- role: margin-note -->
-Aspire starts Garnet, the local queue and cache, in a container. Without Docker it runs the .NET tool instead.
+Aspire starts Garnet, the local queue and cache, in a container.
 
 <!-- role: step -->
 ## Create the project
@@ -101,7 +101,7 @@ Aspire assigns a port to each process and the port changes between runs. Read th
 <!-- role: recovery -->
 **Message:** `aspire: command not found`
 **Cause:** The Aspire CLI is missing from your `PATH`.
-**Fix:** Run `dotnet tool install -g Aspire.Cli --version {{version.aspire}}`, open a new terminal and start the app again.
+**Fix:** Run `curl -sSL https://aspire.dev/install.sh | bash -s -- --version {{version.aspire}}`, open a new terminal and start the app again. On Windows, follow the [install steps of Aspire](https://aspire.dev/get-started/install-cli/).
 
 <!-- role: step -->
 ## Fulfil an order

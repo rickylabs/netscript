@@ -14,11 +14,11 @@ is wrong by a factor of 100. The builder defines a standalone script spawned as 
 result captured. `deno` is the only task runtime NetScript sandboxes.
 
 {{ comp.learningPath({ steps: [
-  { label: "1 · Scaffold", href: "/tutorials/erp-sync/01-scaffold/" },
-  { label: "2 · Import job", href: "/tutorials/erp-sync/02-import-job/" },
-  { label: "3 · Polyglot transform", href: "/tutorials/erp-sync/03-polyglot-transform/" },
-  { label: "4 · Queue & cron", href: "/tutorials/erp-sync/04-queue-and-cron/" },
-  { label: "5 · Deploy", href: "/tutorials/erp-sync/05-deploy/" }
+  { label: "Scaffold", href: "/tutorials/erp-sync/01-scaffold/" },
+  { label: "Import job", href: "/tutorials/erp-sync/02-import-job/" },
+  { label: "Polyglot transform", href: "/tutorials/erp-sync/03-polyglot-transform/" },
+  { label: "Queue & cron", href: "/tutorials/erp-sync/04-queue-and-cron/" },
+  { label: "Deploy", href: "/tutorials/erp-sync/05-deploy/" }
 ] }) }}
 
 ## What you will build
@@ -94,7 +94,7 @@ console.log(JSON.stringify({ input, output, read: lines.length - 1, written: out
 The script imports nothing from NetScript. It is an ordinary program with a narrow I/O contract,
 which lets the same execution model run a TypeScript script or a Python one.
 
-{{ comp callout { type: "warning", title: "The result is the LAST stdout line — and only if it is a JSON object" } }}
+{{ comp callout { type: "warning", title: "The result is the LAST stdout line, and only if it is a JSON object" } }}
 A trailing log line, a pretty-print, a JSON <em>array</em> or a stray newline after the payload makes the parsed result <code>null</code>, even when the task otherwise succeeds. Emit the JSON object last and send everything else to <code>stderr</code>, as the script above does.
 {{ /comp }}
 
@@ -248,12 +248,12 @@ Seven runtime types ship, the members of the `TASK_TYPES` constant in
 `@netscript/plugin-workers-core`:
 
 {{ comp.apiTable({ caption: "Task runtimes (TASK_TYPES) and their adapters", columns: ["Runtime", "Spawns", "Sandboxed?", "Reach for it when"], rows: [
-  ["<code>deno</code>", "<code>deno run</code> with compiled <code>--allow-*</code> flags", "<strong>Yes</strong> — per-task permissions enforced", "TypeScript/JS that should run with least privilege. The default, and the runtime this chapter runs."],
-  ["<code>python</code>", "<code>python3 -u &lt;script&gt;</code> (or a pinned venv/py)", "No — inherits worker OS access", "Data science, pandas/ML transforms, anything with a mature Python library."],
+  ["<code>deno</code>", "<code>deno run</code> with compiled <code>--allow-*</code> flags", "<strong>Yes</strong> (per-task permissions enforced)", "TypeScript/JS that should run with least privilege. The default, and the runtime this chapter runs."],
+  ["<code>python</code>", "<code>python3 -u &lt;script&gt;</code> (or a pinned venv/py)", "No (inherits worker OS access)", "Data science, pandas/ML transforms, anything with a mature Python library."],
   ["<code>shell</code>", "<code>bash &lt;script&gt;</code>", "No", "POSIX pipelines, <code>jq</code> aggregation, glue between CLIs."],
   ["<code>powershell</code>", "<code>pwsh</code> / <code>powershell &lt;script&gt;</code>", "No", "Windows-centric automation and reporting; cross-platform via <code>pwsh</code>."],
-  ["<code>dotnet</code>", "<code>dotnet run &lt;file.cs&gt;</code> (single-file C#)", "No", "Existing .NET logic — statistics, formatting, a library you already own."],
-  ["<code>cmd</code>", "Windows <code>cmd.exe</code> batch", "No — Windows-only", "Legacy Windows batch steps. Platform-specific."],
+  ["<code>dotnet</code>", "<code>dotnet run &lt;file.cs&gt;</code> (single-file C#)", "No", "Existing .NET logic: statistics, formatting, or a library you already own."],
+  ["<code>cmd</code>", "Windows <code>cmd.exe</code> batch", "No (Windows-only)", "Legacy Windows batch steps. Platform-specific."],
   ["<code>executable</code>", "Any prebuilt binary directly", "No", "A compiled tool (Go, Rust, a vendor binary) you invoke by path."]
 ] }) }}
 

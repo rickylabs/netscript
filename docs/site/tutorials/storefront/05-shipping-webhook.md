@@ -12,13 +12,13 @@ Add an HMAC-verified webhook endpoint for a carrier that reports a parcel shippe
 event. Hand each inbound event to a background job. NetScript triggers receive these external events.
 
 {{ comp.learningPath({ steps: [
-  { label: "1 · Scaffold", href: "/tutorials/storefront/01-scaffold/" },
-  { label: "2 · Catalog service", href: "/tutorials/storefront/02-catalog-service/" },
-  { label: "3 · Cart contracts", href: "/tutorials/storefront/03-cart-contracts/" },
-  { label: "4 · Checkout saga", href: "/tutorials/storefront/04-checkout-saga/" },
-  { label: "5 · Shipping webhook", href: "/tutorials/storefront/05-shipping-webhook/" },
-  { label: "6 · Storefront UI", href: "/tutorials/storefront/06-storefront-ui/" },
-  { label: "7 · Deploy", href: "/tutorials/storefront/07-deploy/" }
+  { label: "Scaffold", href: "/tutorials/storefront/01-scaffold/" },
+  { label: "Catalog service", href: "/tutorials/storefront/02-catalog-service/" },
+  { label: "Cart contracts", href: "/tutorials/storefront/03-cart-contracts/" },
+  { label: "Checkout saga", href: "/tutorials/storefront/04-checkout-saga/" },
+  { label: "Shipping webhook", href: "/tutorials/storefront/05-shipping-webhook/" },
+  { label: "Storefront UI", href: "/tutorials/storefront/06-storefront-ui/" },
+  { label: "Deploy", href: "/tutorials/storefront/07-deploy/" }
 ] }) }}
 
 ## What you will build
@@ -170,10 +170,10 @@ Three things to notice:
 
 {{ comp.apiTable({ caption: "defineWebhook spec fields", rows: [
   { name: "id", type: "string", desc: "Stable identifier for the webhook in the registry." },
-  { name: "path", type: "string", desc: "URL segment the router mounts it under — here shipping/status, reached at /api/v1/webhooks/shipping/status." },
+  { name: "path", type: "string", desc: "URL segment the router mounts it under: here shipping/status, reached at /api/v1/webhooks/shipping/status." },
   { name: "verifier", type: "'hmac-sha256' | 'memory' | string", desc: "Signature verifier. hmac-sha256 checks the request HMAC against secretEnv; memory is the open local-dev verifier." },
   { name: "secretEnv", type: "string (optional)", desc: "Name of the env var holding the shared secret used by the hmac-sha256 verifier." },
-  { name: "tags / metadata", type: "optional", desc: "Discovery metadata — not behavior. Useful for grouping and dashboards." }
+  { name: "tags / metadata", type: "optional", desc: "Discovery metadata for grouping and dashboards. It does not change behavior." }
 ] }) }}
 
 {{ comp callout { type: "tip", title: "An effect array, not a response body" } }}

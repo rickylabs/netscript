@@ -5,11 +5,11 @@
 [![Docs](https://img.shields.io/badge/docs-rickylabs.github.io-blue)](https://rickylabs.github.io/netscript/)
 
 **OpenTelemetry tracing for NetScript: connect scheduler, queue, worker, RPC, and SSE spans into one
-distributed trace through explicit ports and adapters — with W3C propagation, fan-in span links, and
+distributed trace through explicit ports and adapters, with W3C propagation, fan-in span links, and
 a telemetry query read model.**
 
 A background job in NetScript may cross a scheduler tick, a queue message, a worker, and a spawned
-subprocess before it answers an RPC call — and the trace should survive the whole journey. This
+subprocess before it answers an RPC call, and the trace should survive the whole journey. This
 package makes that a first-party concern: domain tracers name spans by subsystem, context
 propagation carries the trace across message headers and `Deno.Command` boundaries, fan-in span
 links group many producer traces into one consumer span, and first-party oRPC and Hono
@@ -18,24 +18,24 @@ for diagnostics and agent tooling.
 
 ## Why teams use it
 
-- **Domain tracers** — `getJobTracer`, `getQueueTracer`, `getWorkerTracer`, `getSchedulerTracer`,
+- **Domain tracers**: `getJobTracer`, `getQueueTracer`, `getWorkerTracer`, `getSchedulerTracer`,
   `getSagaTracer`, `getSSETracer`, and `getKVTracer` return cached, canonically named tracers so
   spans group by NetScript subsystem.
-- **Span helpers, no raw SDK** — `withSpan`, `withSpanSync`, `createSpan`, and `addSpanEvent` wrap
+- **Span helpers, no raw SDK**: `withSpan`, `withSpanSync`, `createSpan`, and `addSpanEvent` wrap
   OpenTelemetry-compatible `Span` and `Context` types so callers never touch the SDK directly.
-- **W3C propagation everywhere** — `injectContext` / `extractContext` carry trace context through
+- **W3C propagation everywhere**: `injectContext` / `extractContext` carry trace context through
   message headers; `createJobTraceEnv` / `extractJobTraceContext` and `initJobTracing` thread it
   across `Deno.Command` job subprocesses.
-- **Fan-in span links** — `createFanInLinks` turns upstream `traceparent` / `tracestate` headers
+- **Fan-in span links**: `createFanInLinks` turns upstream `traceparent` / `tracestate` headers
   into span links, so many producer traces link into one consumer span instead of being re-parented.
-- **First-party integrations** — `./orpc` ships a `TracingPlugin` backed by the upstream
+- **First-party integrations**: `./orpc` ships a `TracingPlugin` backed by the upstream
   `@orpc/opentelemetry` instrumentation. `./hono` records the service name and matched route on HTTP
   spans. `./instrumentation` covers queue, worker, scheduler, and job
   execution plus worker metrics.
-- **Query read model** — `./query` publishes the `TelemetryQueryPort` contract, Standard Schema
+- **Query read model**: `./query` publishes the `TelemetryQueryPort` contract, Standard Schema
   query-filter validators, and the Aspire-backed reader (`createAspireTelemetryQuery`), so tools can
   read traces, logs, and metrics back out.
-- **Testable by construction** — `./testing` ships `InMemorySpanRecorder`, a `Tracer` that records
+- **Testable by construction**: `./testing` ships `InMemorySpanRecorder`, a `Tracer` that records
   spans in memory for unit assertions.
 
 ## oRPC trace propagation
@@ -109,7 +109,7 @@ flowchart LR
 ```
 
 The package separates **ports** (what NetScript code programs against) from **adapters** (what
-actually emits telemetry). `createTelemetryProvider` selects a provider adapter — Deno's built-in
+actually emits telemetry). `createTelemetryProvider` selects a provider adapter: Deno's built-in
 OTLP exporter by default, so tracing works with zero SDK dependencies, or an SDK-backed binding that
 also unlocks attribute-preserving span links. Application code only ever sees the port types.
 
@@ -171,16 +171,16 @@ await withSpan(
 
 The NetScript telemetry convention splits attribute ownership in two:
 
-- **Upstream semconv keys** are used wherever OpenTelemetry defines them — `rpc.*` for RPC spans,
+- **Upstream semconv keys** are used wherever OpenTelemetry defines them: `rpc.*` for RPC spans,
   `gen_ai.*` for AI/agent spans, `server.*` / `messaging.*` for HTTP and messaging.
-- **NetScript-owned attributes** live under the single proprietary root `netscript.*` — queue-only
+- **NetScript-owned attributes** live under the single proprietary root `netscript.*`: queue-only
   concepts such as delivery count, priority, delay, and DLQ live under `netscript.messaging.*`, and
   correlated spans share `netscript.correlation.id`.
 
 Attribute builders under `./attributes` (`createJobAttributes`, `createMessagingAttributes`,
 `createSagaAttributes`, `createGenAiAttributes`, …) apply the split, and `SpanNames` fixes the
-canonical span-name vocabulary. The full convention — span naming, SpanKind, status, propagation,
-and the required `OTEL_SEMCONV_STABILITY_OPT_IN` value — is on the
+canonical span-name vocabulary. The full convention (span naming, SpanKind, status, propagation,
+and the required `OTEL_SEMCONV_STABILITY_OPT_IN` value) is on the
 [convention page](https://rickylabs.github.io/netscript/reference/telemetry/convention/).
 
 ### Cache topology contract
@@ -232,13 +232,21 @@ The always-current symbol list is
 [`deno doc jsr:@netscript/telemetry@<version>`](https://jsr.io/@netscript/telemetry/doc) (pin
 `<version>` on the pre-release line, as above).
 
+## Permissions
+
+- **`./config`, `./otel`, and `./orpc`:** require `--allow-env` (module initialization and `OTEL_*`
+  configuration), plus `--allow-net` for OTLP export when using the SDK exporter.
+- **`./query`:** requires `--allow-net` to query the Aspire dashboard telemetry read API.
+- **Root `.`, `./tracer`, `./context`, `./attributes`, `./instrumentation`, `./registry`, `./hono`, `./ai`, `./commands`, `./mcp`, and `./testing`:**
+  run in memory and require no Deno permissions beyond the active exporter.
+
 ## Docs
 
-- **Reference — tracers, propagation, instrumentation, and query**:
+- **Reference** (tracers, propagation, instrumentation, and query):
   [rickylabs.github.io/netscript/reference/telemetry/](https://rickylabs.github.io/netscript/reference/telemetry/)
-- **Telemetry convention — attribute ownership and span naming rules**:
+- **Telemetry convention** (attribute ownership and span naming rules):
   [rickylabs.github.io/netscript/reference/telemetry/convention/](https://rickylabs.github.io/netscript/reference/telemetry/convention/)
-- **Observability — how traces surface in the Aspire dashboard**:
+- **Observability** (how traces surface in the Aspire dashboard):
   [rickylabs.github.io/netscript/observability/](https://rickylabs.github.io/netscript/observability/)
 - **API docs on JSR**: [jsr.io/@netscript/telemetry/doc](https://jsr.io/@netscript/telemetry/doc)
 
@@ -256,7 +264,7 @@ configuration needs `--allow-env`.
 
 ## License
 
-Apache-2.0 — see [LICENSE](https://github.com/rickylabs/netscript/blob/main/LICENSE). Published to
+Apache-2.0. See [LICENSE](https://github.com/rickylabs/netscript/blob/main/LICENSE). Published to
 JSR with cryptographically verified provenance.
 
 ### Privacy-first command tracing
@@ -285,14 +293,13 @@ that span active for the existing W3C propagation helpers. The consumer owns its
 span or a deferred/batch root span linked to the publication. These wrappers perform no relay or
 queue work.
 
-Command spans expose only the eight RFC command attributes plus optional stable `error.type`.
+Command spans expose only the eight command attributes plus optional stable `error.type`.
 There are no exception events, error messages/stacks, metric instruments, or arbitrary attribute
 spreads. Raw actors, scope, keys/digests, hashes, row identities, payloads/responses, version tokens,
 correlation IDs, and topic/destination strings are excluded. Configured static definition versions
 are distinct from private optimistic version tokens.
 
-This deliberate RFC 0003 ownership decision is stricter than neighboring messaging and saga
-conventions. Existing `netscript.correlation.id` and `netscript.idempotency.key` remain owned by
+This policy is stricter than the neighboring messaging and saga conventions. Existing `netscript.correlation.id` and `netscript.idempotency.key` remain owned by
 those domains. Their presence does not authorize command emission; command traces join through
 span context. Command policy also overrides the general correlation-floor and exception-recording
 checklist for this domain. No additional permissions are needed by the adapter; the selected

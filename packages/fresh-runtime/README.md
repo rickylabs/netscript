@@ -83,9 +83,19 @@ export const guard = define.middleware((ctx) => {
 | [Runtime](./src/entrypoints/runtime.ts) | Import browser-safe components for pages and islands. |
 | [Signals](./src/entrypoints/signals.ts), [events](./src/entrypoints/events.ts) and [serializable](./src/entrypoints/serializable.ts) | Bind reactive values and reconstruct exported factories. |
 
-## Lifecycle and permissions
+<a id="lifecycle-and-permissions"></a>
 
-Importing the package starts no server, schedules no work and requires no Deno permissions.
+## Permissions
+
+- **Root `.` and `./internal/server`:** start no server and schedule no work on import, but read
+  `NETSCRIPT_FRESH_SSR_PASSES` at module load and therefore require `--allow-env` under Deno.
+- **`./types`, `./errors`, `./runtime`, `./signals`, `./events`, `./serializable`, `./internal/client`:**
+  run in memory and require no Deno permissions.
+- **`./vite` and `./nitro`:** require `--allow-env`, `--allow-read`, and `--allow-write` during
+  builds.
+
+## Lifecycle
+
 Applications can share definitions across requests. Keep
 mutable state on the request context and use `ctx.req.signal` for cancellable work. A middleware
 can return a response immediately or await `ctx.next()`.

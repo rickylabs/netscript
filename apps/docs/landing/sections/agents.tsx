@@ -29,8 +29,8 @@ export function Agents(): JSX.Element {
       </ChapterHead>
       <Chat />
       <CodeFacts path='ai/assistant.ts' sample='tool.ts' facts={TOOL_FACTS} />
-      <PartHead title='The model can answer with a view.'>
-        It writes a few lines of <Docs to='/ai/a2ui/'>A2UI</Docs>{' '}
+      <PartHead title='Views made of your components'>
+        The model writes a few lines of <Docs to='/ai/a2ui/'>A2UI</Docs>{' '}
         and can only use the components you allow. They are your components, in your theme. An MCP
         server can bring{' '}
         <Docs to='/ai/mcp/#mcp-apps-protocol-and-security-netscriptaimcp-apps'>

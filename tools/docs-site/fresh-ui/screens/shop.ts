@@ -132,12 +132,36 @@ export const FIGURES: readonly ShopFigure[] = [
   },
 ];
 
-/** Revenue of each category, in dollars. */
+/** Revenue of each category, in dollars, with the five weeks before and week by week. */
 export const CATEGORIES = [
-  { label: 'Kitchen', value: 127714, tone: 'primary' },
-  { label: 'Tableware', value: 76928, tone: 'primary' },
-  { label: 'Textiles', value: 51286, tone: 'primary' },
-  { label: 'Home', value: 28992, tone: 'primary' },
+  {
+    label: 'Kitchen',
+    value: 127714,
+    before: 118306,
+    weeks: [22990, 24308, 24410, 31830, 24176],
+    tone: 'primary',
+  },
+  {
+    label: 'Tableware',
+    value: 76928,
+    before: 74420,
+    weeks: [16878, 11186, 12290, 20281, 16293],
+    tone: 'primary',
+  },
+  {
+    label: 'Textiles',
+    value: 51286,
+    before: 44962,
+    weeks: [6593, 12909, 12896, 11186, 7702],
+    tone: 'primary',
+  },
+  {
+    label: 'Home',
+    value: 28992,
+    before: 25639,
+    weeks: [4793, 5400, 5870, 7779, 5150],
+    tone: 'primary',
+  },
 ] as const;
 
 /** Something a person has to look at, with the place where it can be solved. */

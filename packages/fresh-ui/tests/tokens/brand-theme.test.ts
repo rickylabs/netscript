@@ -248,7 +248,7 @@ Deno.test('a new brand color replaces the old one in every role that components 
   // The tinted grays of Playful, Ledger, Cloud and Tactile. They belong to the gray of the theme.
   const tintedGray = new RegExp(
     '^(bg|surface|card|muted|hover|border|input-border|component-(card-bg|input-border)|material' +
-      '|table|studio-table|tooltip|chart-(threshold|tooltip)|shadow|control|terminal-key-border)',
+      '|table|studio-(table|card-footer)|tooltip|chart-(threshold|tooltip)|shadow|control|terminal-key-border)',
   );
   const left: string[] = [];
   for (const { id } of TOKEN_PRESETS) {

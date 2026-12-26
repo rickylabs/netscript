@@ -132,9 +132,8 @@ unreachable, while DDL (`netscript db migrate`) fails closed with
   `mapSqliteError`, or `mapTursoError` to normalize driver codes into closed `DbError` values
   (`db.connection.unavailable`, `db.connection.timeout`, `db.constraint.unique`,
   `db.tx.serialization_failure`, `db.capability.unsupported`).
-- **Refused experimental drivers:** `@tursodatabase/database-wasm` fails closed at Turso adapter
-  initialization due to verified upstream runtime incompatibilities. `pglite` is not shipped as a
-  supported NetScript adapter target and fails closed in `@netscript/auth-better-auth` with
+- **Refused drivers:** `@tursodatabase/database-wasm` fails closed at Turso adapter
+  initialization. `pglite` is not an adapter target and fails closed in `@netscript/auth-better-auth` with
   `DbError('db.capability.unsupported')`. Do not wire either into production targets.
 - **Operation:** Monitor every engine identically through `DbHealthPort.checkHealth`,
   `DbTelemetryPort.snapshotMetrics`, `netscript db check --db <target> --live`,

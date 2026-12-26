@@ -5,9 +5,9 @@ import * as sqlite from 'drizzle-orm/sqlite-core';
 import type { MeterPort } from '@netscript/telemetry';
 import { defineDbSpace } from '../mod.ts';
 import {
+  databaseTelemetry,
   type DbInstrumentation,
   type DbTelemetryOptions,
-  developmentTelemetry,
   instrument,
 } from '../src/telemetry/mod.ts';
 
@@ -214,30 +214,26 @@ const app = defineDbSpace('app', {
   dependsOn: [],
 });
 
-Deno.test('a project gets telemetry only in development', () => {
+Deno.test('a project has telemetry in each environment, and one option turns it off', () => {
   const environments: Record<string, string>[] = [
     {},
     { NETSCRIPT_ENV: 'production' },
-    { DENO_ENV: 'development' },
+    { NODE_ENV: 'production' },
+    { NETSCRIPT_ENV: 'development' },
   ];
+  const start = (environment: Record<string, string>, options: { enabled?: boolean }) =>
+    within(environment, () => databaseTelemetry({ target: 'main', spaces: [app], ...options }));
   for (const environment of environments) {
-    assertEquals(
-      within(environment, () => developmentTelemetry({ target: 'main', spaces: [app] })),
-      undefined,
-    );
+    assert(start(environment, {}));
+    assert(start(environment, { enabled: true }));
+    assertEquals(start(environment, { enabled: false }), undefined);
   }
-  assertEquals(
-    inDevelopment(() => developmentTelemetry({ target: 'main', spaces: [] })),
-    undefined,
-  );
-  assert(inDevelopment(() => developmentTelemetry({ target: 'main', spaces: [app] })));
+  assertEquals(databaseTelemetry({ target: 'main', spaces: [] }), undefined);
 });
 
 Deno.test('a project does not have to name its queries', async () => {
   // Names of an existing database do not follow the rules for a new one.
-  const telemetry = inDevelopment(() =>
-    developmentTelemetry({ target: 'My-Shop', spaces: [app] })
-  )!;
+  const telemetry = databaseTelemetry({ target: 'My-Shop', spaces: [app] })!;
   assertEquals(telemetry.operation!('app', 'SELECT', 'members'), 'app/SELECT/members');
   assertEquals(telemetry.operation!('app', 'SELECT', 'elsewhere'), 'app/SELECT/app');
   assertEquals(telemetry.operation!('other', 'SELECT', 'members'), undefined);
@@ -257,6 +253,6 @@ Deno.test('views and their columns count as names', () => {
     query.select({ id: table.id, total: sql<number>`count(*)`.as('total') }).from(table)
   );
   const space = { ...app, dialect: 'turso' as const, schema: { table, view } };
-  const telemetry = inDevelopment(() => developmentTelemetry({ target: 'main', spaces: [space] }))!;
+  const telemetry = databaseTelemetry({ target: 'main', spaces: [space] })!;
   assertEquals(telemetry.operation!('app', 'SELECT', 'app__view'), 'app/SELECT/app__view');
 });

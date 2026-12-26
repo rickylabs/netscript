@@ -1,6 +1,7 @@
 name: Command PostgreSQL conformance
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - 'packages/aspire/**'
       - 'packages/database/**'
@@ -50,17 +51,35 @@ concurrency:
   cancel-in-progress: true
 jobs:
   command-postgres:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U postgres"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
     steps:
       - uses: actions/checkout@v6
       - uses: denoland/setup-deno@v2
         with:
           deno-version: '2.9.8'
-      - name: Install native PostgreSQL
-        run: sudo apt-get update -qq && sudo apt-get install -y postgresql
+      - name: Ensure PostgreSQL client is available
+        run: command -v psql >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y postgresql-client)
       - name: Real PostgreSQL command & saga conformance (zero-Prisma)
+        env:
+          COMMAND_POSTGRES_URL: postgresql://postgres:postgres@127.0.0.1:5432/postgres
         run: bash .llm/tools/command-postgres-conformance.sh
   drizzle-postgres-18:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -93,6 +112,7 @@ jobs:
             packages/cli/tests/drizzle-w6-postgres_live_test.ts \
             packages/cli/tests/starters/drizzle-starters-postgres_live_test.ts
   drizzle-engine-matrix:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     services:
       postgres:

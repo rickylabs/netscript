@@ -183,7 +183,8 @@ export const forms_3: readonly ComponentContract[] = [
       },
       'error': {
         'kind': 'text',
-        'description': 'Supported Utility public prop; native attributes pass through separately.',
+        'description':
+          'What is wrong with the value. FieldGroup: what is wrong with the whole group.',
       },
       'helpText': {
         'kind': 'text',

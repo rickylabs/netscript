@@ -1,6 +1,4 @@
 import { dirname, fromFileUrl, join, relative, toFileUrl } from '@std/path';
-import { Icon, ICON_SETS } from '@netscript/fresh-ui/primitives';
-import { escapeHtml } from '../../../docs/site/_plugins/escape-html.ts';
 import { componentContracts } from '../../../packages/fresh-ui/contracts.ts';
 import { getStyleSheets, type RegistryItem } from '../../../packages/fresh-ui/registry-v2.ts';
 import { TOKEN_PRESETS } from '../../../packages/fresh-ui/src/tokens/domain/token-presets.ts';
@@ -12,15 +10,14 @@ import {
   type ComponentPage,
   DEFAULT_SCREEN,
   FINISHED_SCREEN,
-  ICON_LIBRARIES,
   presetCatalog,
   type PresetChoice,
   presetGroup,
-  type PresetShape,
   type PresetSwatch,
   SCREENS,
 } from './catalog.ts';
-import { implementationProps, record, typeText } from './read-props.ts';
+import { implementationProps, interfaceText, record, typeText } from './read-props.ts';
+import { exampleModule, formatCode, typesModule } from './usage.ts';
 
 export const ROOT: string = fromFileUrl(new URL('../../../', import.meta.url));
 export const OUTPUT: string = join(ROOT, '.llm/tmp/fresh-ui-docs');
@@ -42,6 +39,9 @@ export async function inputHash(): Promise<string> {
     'docs/site/deno.json',
     'docs/site/design-system/components.page.ts',
     'docs/site/_plugins/escape-html.ts',
+    'docs/site/assets/fonts/catalog/names.css',
+    'apps/docs/client/theme.ts',
+    'apps/docs/components/logo.tsx',
     'packages/fresh-ui/registry.json',
     'packages/fresh-ui/src/tokens/domain/token-presets.ts',
     'packages/fresh-ui/src/registry/style-sheets.ts',
@@ -55,6 +55,9 @@ export async function inputHash(): Promise<string> {
       'packages/fresh-ui/src/contracts',
       'packages/fresh-ui/src/tokens/theme',
       'tools/docs-site/fresh-ui',
+      // The theme builder has the look and the motion of the landing page.
+      'apps/docs/landing/client',
+      'apps/docs/landing/styles',
     ]
   ) {
     for await (const file of sourceFiles(join(ROOT, root))) {
@@ -77,8 +80,12 @@ async function run(args: string[]): Promise<string> {
     stdout: 'piped',
     stderr: 'piped',
   }).output();
-  if (!result.success) throw new Error(new TextDecoder().decode(result.stderr));
-  return new TextDecoder().decode(result.stdout);
+  const [output, errors] = [result.stdout, result.stderr].map((text) =>
+    new TextDecoder().decode(text)
+  );
+  // The type check prints its errors with its other output.
+  if (!result.success) throw new Error(`${errors}\n${output}`);
+  return output;
 }
 
 function exportName(item: RegistryItem, source: string): string {
@@ -191,44 +198,20 @@ export function tokenResolver(
   return (name) => {
     const value = resolve(name).trim();
     if (!value || value.includes('var(')) {
-      throw new Error(`Cannot resolve token --ns-${name} for a builder swatch`);
+      throw new Error(`Cannot resolve token --ns-${name} for the theme builder`);
     }
     return value;
   };
 }
 
-/** Thumbnail and facet colors, resolved from the shipped manifest for one scheme. */
-export function presetSwatch(values: Readonly<Record<string, string>>): PresetSwatch {
+/** The colors of a theme that the builder names and draws with, for one scheme. */
+function presetSwatch(values: Readonly<Record<string, string>>): PresetSwatch {
   const token = tokenResolver(values);
   return {
     bg: token('bg'),
-    surface: token('surface'),
-    active: token('nav-active'),
-    cards: [1, 2, 3].map((card) => token(`kpi-bg-${card}`)),
-    line: token('kpi-border'),
-    fg: token('fg'),
     muted: token('muted-fg'),
-    border: token('border'),
     primary: token('primary'),
-    primaryFg: token('primary-fg'),
-    accent: token('accent'),
     error: token('destructive'),
-    chart: [1, 2, 3, 4, 5].map((step) => token(`chart-${step}`)),
-  };
-}
-
-/** Form of the figure cards for a thumbnail, from the roles that `StatsGrid` reads. */
-export function presetShape(values: Readonly<Record<string, string>>): PresetShape {
-  const token = tokenResolver(values);
-  const blur = token('shadow-blur');
-  return {
-    radius: token('radius-card'),
-    gap: token('kpi-gap'),
-    border: ['top', 'right', 'bottom', 'left'].map((side) => token(`kpi-border-${side}`)),
-    start: token('kpi-first-left'),
-    ...(parseFloat(blur) === 0 && parseFloat(token('shadow-x')) > 0
-      ? { offset: token('shadow-color') }
-      : {}),
   };
 }
 
@@ -245,41 +228,11 @@ function fontId(stack: string): string {
   return font.id;
 }
 
-/** Glyphs that differ visibly between the built-in icon sets. */
-const ICON_SAMPLES = ['bell', 'settings', 'file-text', 'download'] as const;
-
-/** Serialize a hook-free `Icon` primitive VNode without inline npm renderer imports. */
-export function renderSvgNode(node: unknown): string {
-  if (node == null || typeof node === 'boolean') return '';
-  if (typeof node === 'string' || typeof node === 'number') return escapeHtml(String(node));
-  if (Array.isArray(node)) return node.map(renderSvgNode).join('');
-  if (!record(node) || typeof node.type !== 'string') {
-    throw new Error('Expected intrinsic SVG element from Icon primitive');
-  }
-  const props = record(node.props) ? node.props : {};
-  const attrs = Object.entries(props)
-    .filter(([key, value]) =>
-      key !== 'children' && key !== 'key' && value != null && value !== false
-    )
-    .map(([key, value]) => `${key}="${escapeHtml(String(value))}"`)
-    .join(' ');
-  const children = renderSvgNode(props.children);
-  return `<${node.type}${attrs ? ' ' + attrs : ''}>${children}</${node.type}>`;
-}
-
-/** Static icon picker samples, rendered through the same `Icon` primitive as the preview. */
-export function iconSamples(): Record<string, string[]> {
-  return Object.fromEntries(ICON_LIBRARIES.map(({ id }) => [
-    id,
-    ICON_SAMPLES.map((name) => renderSvgNode(Icon({ name, size: 18, iconSet: ICON_SETS[id] }))),
-  ]));
-}
-
 /** The earlier default shares the Studio theme mode, so it carries an explicit name. */
 const PRESET_LABELS: Readonly<Record<string, string>> = { 'ns-one': 'NS One' };
 
 /**
- * Builder choices for every shipped token preset, with resolved thumbnail colors.
+ * Builder choices for every shipped token preset, with resolved colors.
  *
  * @param closest Finds the settings that come closest to a theme. The generator passes it in, because
  * it needs Color.js and the rights that Color.js asks for.
@@ -300,15 +253,12 @@ export async function presetChoices(
       code: formatThemeCode({ theme: preset.id, settings: {} }),
       language: preset.language,
       flavor: preset.flavor,
-      accent: preset.accentMode,
       density: preset.density,
-      sourceDensity: preset.sourceDensity,
-      values: schemes.light,
+      charts: preset.charts,
       label: PRESET_LABELS[preset.id] ??
         (preset.language === 'studio' ? `Studio ${preset.flavorMode}` : preset.themeMode),
       group: presetGroup(preset.id, preset.language),
       surfaces: closest?.closestSurfaces({ light: token, dark }),
-      radius: token('radius-control'),
       shapeSettings: closest?.closestShape(token),
       fonts: {
         body: fontId(token('font-sans')),
@@ -320,7 +270,6 @@ export async function presetChoices(
         light: { ...presetSwatch(schemes.light), ...closest?.paletteSamples(token, 'light') },
         dark: { ...presetSwatch(schemes.dark), ...closest?.paletteSamples(dark, 'dark') },
       },
-      shape: presetShape(schemes.light),
     };
   });
 }
@@ -359,27 +308,26 @@ export async function generate(): Promise<ComponentCatalog> {
       ...entries.map((e) => e.prepared),
     ]),
   );
-  const components: ComponentPage[] = [];
+  const drafts: Omit<ComponentPage, 'usage' | 'types'>[] = [];
+  const signatures: string[][] = [];
   const imports: string[] = [];
   for (const entry of entries) {
     const { item, path, source, symbol, prepared } = entry;
     const node = docs.nodes[toFileUrl(prepared).href];
     const props = implementationProps(node);
-    const signatures: string[] = [];
+    const types: string[] = [];
     for (const raw of node.symbols) {
       if (!record(raw) || !Array.isArray(raw.declarations)) continue;
       if (typeof raw.name !== 'string') continue;
       for (const declaration of raw.declarations.filter(record)) {
         if (!record(declaration.def)) continue;
         if (/Props$/.test(raw.name) && Array.isArray(declaration.def.extends)) {
-          signatures.push(
-            `${raw.name} extends ${declaration.def.extends.map(typeText).join(', ')}`,
-          );
+          types.push(interfaceText(raw.name, declaration.def));
         } else if (
           declaration.declarationKind === 'export' && declaration.kind === 'typeAlias' &&
           !/Props$/.test(raw.name)
         ) {
-          signatures.push(`type ${raw.name} = ${typeText(declaration.def.tsType)}`);
+          types.push(`type ${raw.name} = ${typeText(declaration.def.tsType)};`);
         }
       }
     }
@@ -398,23 +346,42 @@ export async function generate(): Promise<ComponentCatalog> {
       '@app/islands/ui/',
     );
     const isDefault = source.includes(`export default function ${symbol}`);
-    components.push({
+    signatures.push(types);
+    drafts.push({
       name: item.name,
       symbol,
       source: path,
       description: item.description ??
         source.match(/@description\s+([^*]+)/)?.[1].replace(/\s+/g, ' ').trim() ?? symbol,
       importStatement: `import ${isDefault ? symbol : `{ ${symbol} }`} from '${importPath}';`,
-      example: componentExample(item.name, symbol, props).replaceAll('{{', '{ {').replaceAll(
-        '}}',
-        '} }',
-      ),
+      example: componentExample(item.name, symbol, props),
       props,
-      signatures,
       contract: componentContracts.components.find((contract) => contract.name === item.name),
       cssTokens: [...new Set([...css.matchAll(/var\((--ns-[\w-]+)/g)].map((m) => m[1]))].sort(),
     });
   }
+  const usedIn = (example: string) =>
+    drafts.map(({ symbol }) => new RegExp(`<${symbol}(?:[.\\s/>])`).test(example));
+  const formatted = await formatCode(Object.fromEntries(
+    drafts.flatMap(({ name, example }, index) => {
+      const used = usedIn(example);
+      return [
+        [
+          name + '.tsx',
+          exampleModule(
+            example,
+            drafts.flatMap((draft, i) => used[i] ? [draft.importStatement ?? ''] : []),
+          ),
+        ],
+        [name + '.types.ts', typesModule(signatures[index])],
+      ];
+    }),
+  ));
+  const components: ComponentPage[] = drafts.map((draft) => ({
+    ...draft,
+    usage: formatted[draft.name + '.tsx'],
+    types: formatted[draft.name + '.types.ts'],
+  }));
   // Only the chosen style contributes these files. The CLI appends each to its component.
   const styleCssSources: Record<string, string[]> = {};
   for (const item of items) {
@@ -453,7 +420,6 @@ export async function generate(): Promise<ComponentCatalog> {
     styleCssSources,
     components,
     presets,
-    icons: iconSamples(),
     surfaces: surfaceSamples(),
     shapes: shapeSamples(),
   };
@@ -461,33 +427,20 @@ export async function generate(): Promise<ComponentCatalog> {
   await Deno.writeTextFile(join(OUTPUT, 'presets.json'), JSON.stringify(presetCatalog(catalog)));
   const examplesDir = join(OUTPUT, 'examples');
   await Deno.mkdir(examplesDir, { recursive: true });
-  for (const page of components) {
-    const usedImports = components.flatMap((candidate, index) =>
-      new RegExp(`<${candidate.symbol}(?:[.\\s/>])`).test(page.example) ? [imports[index]] : []
-    );
-    const needsNotifications = /\bdemo(?:Inbox|Prefs|Push|Source|Item)\b/.test(page.example);
-    const notifImports = needsNotifications
-      ? `import { useMemo } from 'preact/hooks';
-import { createInMemoryInboxDataSource, type InboxNotificationItem, useNotificationInbox, useNotificationPreferences, usePushSubscription } from '@netscript/fresh-ui/interactive';\n`
-      : '';
-    const notifSetup = needsNotifications
-      ? `    const demoItem = useMemo((): InboxNotificationItem => ({ id: 'notif-1', kind: 'review.requested', category: 'reviews', severity: 'warning', title: 'Review requested on PR #2896', body: 'Notifications RFC 0020 is ready for sign-off.', createdAt: '2026-12-14T08:00:00Z', readAt: null, seenAt: null, archivedAt: null, snoozedUntil: null, actions: [{ id: 'approve', label: 'Approve', style: 'primary', state: 'idle' }] }), []);
-    const demoSource = useMemo(() => createInMemoryInboxDataSource({ items: [demoItem], preferences: { schemaVersion: 1, version: 1, globalMuted: false, channels: { in_app: true, push: true }, categories: { reviews: { in_app: true, push: true }, billing: { in_app: true, push: false } }, updatedAt: '2026-12-14T08:00:00Z' } }), [demoItem]);
-    const demoInbox = useNotificationInbox({ dataSource: demoSource, initialPage: { items: [demoItem] } });
-    const demoPrefs = useNotificationPreferences({ dataSource: demoSource, mode: 'standalone' });
-    const demoPush = usePushSubscription({ controller: { state: 'subscribed', devices: [{ bindingId: 'b-1', deviceId: 'dev-1', deviceLabel: 'Chrome on Linux', platform: 'web', isCurrentDevice: true, status: 'active', lastActiveAt: '2026-12-14T08:00:00Z' }], subscribe: () => Promise.resolve('subscribed' as const), revokeBinding: () => Promise.resolve(), disconnectThisBrowser: () => Promise.resolve(), sendTest: () => Promise.resolve({ ok: true, message: 'Test sent' }), refreshDevices: () => Promise.resolve([]) } });
-`
-      : '';
+  for (const { name, example } of components) {
+    const used = usedIn(example);
+    const needed = imports.filter((_, i) => used[i]);
+    // Only the site knows its base path, and the preview page is three folders below it.
+    const shown = example.replaceAll('href="/', 'href="../../../');
+    if (shown !== example) {
+      const module = new URL('./leave-frame.ts', import.meta.url).href;
+      needed.push(`import { leaveFrame } from ${JSON.stringify(module)};`, 'leaveFrame();');
+    }
     await Deno.writeTextFile(
-      join(examplesDir, page.name + '.tsx'),
-      `${usedImports.join('\n')}
-import { useState } from 'preact/hooks';
-${notifImports}import type { ComponentChildren } from 'preact';
-export const examples: Record<string, () => ComponentChildren> = {
-  ${JSON.stringify(page.name)}: () => { const [value, setValue] = useState('standard');
-    const [open, setOpen] = useState(false); const [notice, report] = useState('');
-${notifSetup}    return <><div class="demo-example">${page.example}</div><p role="status">{notice}</p></>; }
-};`,
+      join(examplesDir, name + '.tsx'),
+      // The preview always loads the hooks. An example without them would split them from Preact.
+      "import 'preact/hooks';\n" + exampleModule(shown, needed) +
+        `export const examples = { ${JSON.stringify(name)}: Example };\n`,
     );
   }
   // Component references load their own example; the builder loads only Acme screens, so
@@ -505,7 +458,7 @@ ${notifSetup}    return <><div class="demo-example">${page.example}</div><p role
   };
 const screens = {
 ${
-    SCREENS.map(({ id }) =>
+    SCREENS.map((id) =>
       `${JSON.stringify(id)}: () => import(${
         JSON.stringify(new URL(`./screens/${id}.tsx`, import.meta.url).href)
       })`
@@ -531,6 +484,19 @@ await start(Object.hasOwn(screens, name) ? screens : (await import('./components
   ]);
   await run([
     'run',
+    '--config',
+    config,
+    '--import-map',
+    config,
+    '--allow-env',
+    '--allow-read',
+    `--allow-write=${OUTPUT}`,
+    fromFileUrl(new URL('./create/render.tsx', import.meta.url)),
+    join(OUTPUT, 'catalog.json'),
+    join(OUTPUT, 'create'),
+  ]);
+  await run([
+    'run',
     '--allow-read',
     '--allow-write',
     '--allow-run',
@@ -541,17 +507,23 @@ await start(Object.hasOwn(screens, name) ? screens : (await import('./components
     fromFileUrl(new URL('./preview.tsx', import.meta.url)),
     '--file',
     fromFileUrl(new URL('./finished-screen.tsx', import.meta.url)),
+    '--file',
+    fromFileUrl(new URL('./create/render.tsx', import.meta.url)),
+    '--file',
+    fromFileUrl(new URL('./create/client.tsx', import.meta.url)),
     '--deno-arg',
     `--config=${config}`,
     '--deno-arg',
     `--import-map=${config}`,
   ]);
-  const pages = ['builder.ts', 'reference.ts'];
-  for (const page of pages) {
+  const pages = [];
+  for (const [name, source] of [['create', 'create/client.tsx'], ['reference', 'reference.ts']]) {
+    const page = join(OUTPUT, `${name}.ts`);
     await Deno.writeTextFile(
-      join(OUTPUT, page),
-      `import ${JSON.stringify(new URL(page, import.meta.url).href)};`,
+      page,
+      `import ${JSON.stringify(new URL(source, import.meta.url).href)};`,
     );
+    pages.push(page);
   }
   // A fresh output directory prevents retired chunk files from entering the published inventory.
   const bundleDir = await Deno.makeTempDir({ prefix: 'fresh-ui-docs-' });
@@ -569,7 +541,7 @@ await start(Object.hasOwn(screens, name) ? screens : (await import('./components
       '--outdir',
       bundleDir,
       join(OUTPUT, 'preview.tsx'),
-      ...pages.map((page) => join(OUTPUT, page)),
+      ...pages,
     ]);
     const files: string[] = [];
     await Deno.mkdir(join(OUTPUT, 'js'), { recursive: true });

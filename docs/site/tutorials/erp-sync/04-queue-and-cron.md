@@ -14,11 +14,11 @@ twenty of SAP's historical exports land in the hand-off folder at once. Until cu
 aligned only if a full re-sync runs every night, whether or not a file arrived.
 
 {{ comp.learningPath({ steps: [
-  { label: "1 · Scaffold", href: "/tutorials/erp-sync/01-scaffold/" },
-  { label: "2 · Import job", href: "/tutorials/erp-sync/02-import-job/" },
-  { label: "3 · Polyglot transform", href: "/tutorials/erp-sync/03-polyglot-transform/" },
-  { label: "4 · Queue & cron", href: "/tutorials/erp-sync/04-queue-and-cron/" },
-  { label: "5 · Deploy", href: "/tutorials/erp-sync/05-deploy/" }
+  { label: "Scaffold", href: "/tutorials/erp-sync/01-scaffold/" },
+  { label: "Import job", href: "/tutorials/erp-sync/02-import-job/" },
+  { label: "Polyglot transform", href: "/tutorials/erp-sync/03-polyglot-transform/" },
+  { label: "Queue & cron", href: "/tutorials/erp-sync/04-queue-and-cron/" },
+  { label: "Deploy", href: "/tutorials/erp-sync/05-deploy/" }
 ] }) }}
 
 ## What you will build
@@ -52,7 +52,7 @@ do not pin one:
   ["<code>deno-kv</code>", "Auto-discovery <strong>fallback</strong>, or pin <code>QueueProvider.DenoKv</code>", "Local dev and single-instance apps with no broker. Durable to the Deno KV store; needs <code>--unstable-kv</code>."],
   ["<code>redis</code>", "Auto-discovered when a Redis/Garnet connection is present; or pin <code>QueueProvider.Redis</code>", "High-throughput production with a Redis/Garnet resource already provisioned by Aspire."],
   ["<code>rabbitmq</code>", "Auto-discovered <strong>first</strong> when an AMQP broker is present; or pin <code>QueueProvider.RabbitMQ</code>", "Broker-grade routing and reliability; the top of the auto-discovery probe."],
-  ["<code>postgres</code>", "<strong>Explicit only</strong> — pass <code>QueueProvider.Postgres</code>; never auto-discovered", "You already run Postgres and want the queue in the same transactional store. Row-claim via FOR UPDATE SKIP LOCKED."]
+  ["<code>postgres</code>", "<strong>Explicit only</strong>: pass <code>QueueProvider.Postgres</code>; never auto-discovered", "You already run Postgres and want the queue in the same transactional store. Row-claim via FOR UPDATE SKIP LOCKED."]
 ] }) }}
 
 For the ERP sync, let the environment decide. Write provider-neutral config and you get Deno KV
@@ -85,7 +85,7 @@ export const workers = defineWorkers({
 ```
 
 {{ comp.apiTable({
-  caption: "WorkersConfigData — the fields you set here (@netscript/plugin-workers-core/config)",
+  caption: "WorkersConfigData: the fields you set here (@netscript/plugin-workers-core/config)",
   rows: [
     { name: "concurrency", type: "number", desc: "Default queue concurrency for in-process jobs. Schema default 2; no isolate pool is allocated." },
     { name: "queueProvider", type: "'auto' | 'deno-kv' | 'redis' | 'postgres' | 'amqp'", desc: "Queue backend. 'auto' resolves one for you. Default 'auto'." },
@@ -157,7 +157,7 @@ export default dailyResyncSchedule;
 ```
 
 {{ comp.apiTable({
-  caption: "ScheduledTrigger spec — the fields that define the cadence",
+  caption: "ScheduledTrigger spec: the fields that define the cadence",
   rows: [
     { name: "id", type: "string", desc: "Stable identifier for the schedule, used in logs and the events feed." },
     { name: "cron", type: "string", desc: "Standard 5-field cron expression. '0 6 * * *' = daily at 06:00; '*/5 * * * *' = every five minutes." },

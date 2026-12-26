@@ -25,6 +25,7 @@ export interface ReportStore {
     readonly includeInvoiceBreakdown: boolean;
     readonly includeExpenseBreakdown: boolean;
     readonly includePendingApprovals: boolean;
+    readonly includeMoneyFlow: boolean;
     readonly includeRecentAudit: boolean;
     readonly now: Date;
   }): Promise<OverviewReport>;
@@ -37,12 +38,16 @@ export function createReports(
 ) {
   return {
     overview(actor: FinanceActor, days: ReportDays): Promise<OverviewReport> {
+      const canReadInvoices = hasPermission(actor.permissions, 'invoices.read');
       const canReadExpenses = hasPermission(actor.permissions, 'expenses.read');
       return reports.overview({
         days,
-        includeInvoiceBreakdown: hasPermission(actor.permissions, 'invoices.read'),
+        includeInvoiceBreakdown: canReadInvoices,
         includeExpenseBreakdown: canReadExpenses,
         includePendingApprovals: canReadExpenses,
+        // The flow names the customers and the categories behind the payments.
+        includeMoneyFlow: canReadInvoices && canReadExpenses &&
+          hasPermission(actor.permissions, 'payments.read'),
         includeRecentAudit: hasPermission(actor.permissions, 'audit.read'),
         now: now(),
       });

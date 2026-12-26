@@ -28,7 +28,7 @@ export const registryMeta = {
   'name': 'fresh-ui-foundation',
   'version': '0.1.0',
   'packageName': '@netscript/fresh-ui',
-  'total': 158,
+  'total': 159,
 } as const;
 
 export const registryCatalog: readonly RegistryCatalogItem[] = [
@@ -676,6 +676,13 @@ export const registryCatalog: readonly RegistryCatalogItem[] = [
     'description': 'Entries of an application menu: actions, choices and submenus.',
   },
   {
+    'name': 'link-preview',
+    'kind': 'island',
+    'layer': 3,
+    'description':
+      'Shows the section behind a link when the pointer or the focus rests on it, and gets its page ready for the click.',
+  },
+  {
     'name': 'menubar',
     'kind': 'component',
     'layer': 2,
@@ -1236,6 +1243,7 @@ export const registryCollections: readonly RegistryCatalogCollection[] = [
       'theme-seed',
       'location-marker',
       'navigation-menu',
+      'link-preview',
       'menubar',
       'stepper',
     ],

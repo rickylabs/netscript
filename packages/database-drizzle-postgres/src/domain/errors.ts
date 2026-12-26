@@ -104,15 +104,30 @@ export function mapPostgresError(
     readonly rlsContext?: boolean;
   } = {},
 ): InstanceType<(typeof import('@netscript/database/contracts'))['DbError']> {
-  const chain = unwrapChain(error);
-  for (const entry of chain) {
-    if (entry instanceof DbError) return entry;
-  }
-  const names = {
+  return knownPostgresError(error, context) ??
+    new DbError('db.connection.unavailable', registeredNames(context));
+}
+
+type ErrorContext = NonNullable<Parameters<typeof mapPostgresError>[1]>;
+
+function registeredNames(context: ErrorContext) {
+  return {
     ...(context.target ? { target: context.target } : {}),
     ...(context.space ? { space: context.space } : {}),
     ...(context.entity ? { entity: context.entity } : {}),
   };
+}
+
+/** The `DbError` for a failure with an entry below, or `undefined` for any other failure. */
+export function knownPostgresError(
+  error: unknown,
+  context: ErrorContext = {},
+): DbError | undefined {
+  const chain = unwrapChain(error);
+  for (const entry of chain) {
+    if (entry instanceof DbError) return entry;
+  }
+  const names = registeredNames(context);
 
   let sawConnectionLost = false;
   let sawAbortOrTimeout = false;
@@ -148,5 +163,5 @@ export function mapPostgresError(
   }
   if (sawAbortOrTimeout) return new DbError('db.connection.timeout', names);
   if (sawConnectionLost) return new DbError('db.connection.unavailable', names);
-  return new DbError('db.connection.unavailable', names);
+  return undefined;
 }

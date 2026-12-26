@@ -36,9 +36,7 @@ small {
 .intro {
   padding-top: 88px;
 }
-.intro p,
-.edition1 section > p,
-#method > p {
+.intro p {
   text-wrap: pretty;
   max-width: 640px;
   margin-top: 10px;
@@ -46,8 +44,8 @@ small {
   font-size: 17px;
   line-height: 28px;
 }
-.intro a,
-section > p a {
+.docs-lead a,
+.method a {
   color: var(--ink);
   text-underline-offset: 4px;
 }
@@ -286,9 +284,6 @@ th:first-child {
 .hero.panel .top {
   padding: 0;
 }
-.hero [data-tone="2"] {
-  --tone: var(--faint);
-}
 .hero .top strong {
   font-size: 28px;
   line-height: 36px;
@@ -363,6 +358,11 @@ th:first-child {
     var(--x) var(--y), var(--x) 100%, 0 100%);
 }
 @media (min-width: 1240px) {
+  .workload {
+    display: grid;
+    grid-template-columns: 300px minmax(0, 1fr);
+    gap: 64px;
+  }
   .hero:not(:has([open])) {
     display: grid;
     grid-template: auto auto 1fr / 300px minmax(0, 1fr);
@@ -566,6 +566,97 @@ p + .pair {
   background: var(--tone);
 }
 
+/* The workloads: the number and its conditions, then the results of every stack. */
+[aria-label=Workloads] a {
+  display: block;
+  padding: 7px 0;
+  color: var(--muted);
+}
+[aria-label=Workloads] a:hover {
+  color: var(--ink);
+}
+.workload,
+.method > div {
+  margin-top: 56px;
+  border-top: var(--line);
+  padding-top: 18px;
+}
+#workloads h3,
+.method h3 {
+  font-size: 20px;
+  line-height: 28px;
+  letter-spacing: -.01em;
+}
+.workload p {
+  margin: 10px 0 14px;
+}
+.workload big {
+  display: block;
+  margin-bottom: 4px;
+}
+.workload tr {
+  background: var(--canvas);
+}
+.workload tbody :is(th, td) {
+  vertical-align: top;
+}
+.workload td {
+  white-space: nowrap;
+}
+.workload [scope=row] {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  min-width: 108px;
+  background: inherit;
+}
+.workload small {
+  font-weight: 400;
+}
+.workload [scope=rowgroup] {
+  padding-top: 28px;
+  color: var(--muted);
+}
+.mark {
+  display: block;
+  height: 5px;
+  margin-top: 5px;
+  background:
+    linear-gradient(var(--tone) 0 0) var(--at) 0 / 3px 100% no-repeat,
+    linear-gradient(
+    to right,
+    #0000 var(--from),
+    color-mix(in srgb, var(--tone) 40%, #0000) 0 var(--to),
+    #0000 0
+  ),
+    var(--well);
+}
+.workload ol {
+  columns: 2 320px;
+  overflow-wrap: anywhere;
+  gap: 48px;
+  margin: 0;
+  padding-left: 24px;
+}
+.workload li {
+  margin-bottom: 10px;
+  padding-left: 8px;
+  break-inside: avoid;
+}
+.workload li::marker {
+  color: var(--subtle);
+}
+.method {
+  grid-template-columns: 1fr 1fr;
+}
+.method > div {
+  margin: 0;
+}
+.method p {
+  margin-top: 10px;
+  color: var(--muted);
+}
+
 /* The features: built in, a package, own code. */
 .matrix {
   margin-top: 36px;
@@ -629,6 +720,9 @@ p + .pair {
   .grid:not(.four) {
     grid-template-columns: 100%;
   }
+  .workload > :last-child {
+    margin-top: 24px;
+  }
   .four {
     grid-template-columns: 1fr 1fr;
   }
@@ -682,6 +776,10 @@ p + .pair {
   .overview {
     grid-template-columns: 100%;
     gap: 12px;
+  }
+  [aria-label=Workloads] {
+    grid-template-columns: 1fr 1fr;
+    gap: 28px 20px;
   }
   .wideUnit {
     display: none;

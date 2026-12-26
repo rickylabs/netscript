@@ -508,7 +508,7 @@ Deno.test('revision: public URL paths and internal filenames survive private-con
 Deno.test('revision: metadata events are isolated from the original CI triggers and concurrency', async () => {
   const ci = await Deno.readTextFile(new URL('../../../.github/workflows/ci.yml', import.meta.url));
   const trigger = ci.slice(ci.indexOf('on:'), ci.indexOf('permissions:'));
-  assertStringIncludes(trigger, "branches: [main, 'feat/package-quality']");
+  assertStringIncludes(trigger, 'branches: [main]');
   assertStringIncludes(trigger, "tags: ['v*']");
   assertStringIncludes(trigger, "branches: [main, next, 'feat/**', 'epic/**', 'canary/**']");
   assertStringIncludes(trigger, 'types: [opened, synchronize, reopened, ready_for_review]');

@@ -9,44 +9,44 @@ debugging, governed Drizzle database workflows, telemetry, CLI diagnostics, docs
 first-party export discovery over stdio.**
 
 Point Claude Code or VS Code at a running NetScript app and the agent can ask _"is the app
-healthy?"_, _"why did the last import job fail?"_, and _"what is slowing down `checkout`?"_ — and
+healthy?"_, _"why did the last import job fail?"_, and _"what is slowing down `checkout`?"_ and
 get compact, structured answers instead of raw logs. It can correlate one execution's spans, logs,
 and outcome by id; rank the queries hammering your database; and trigger allowlisted CLI commands
-through a default-deny policy. One command — `netscript agent init` — wires all of it into your
+through a default-deny policy. One command, `netscript agent init`, wires all of it into your
 agent host.
 
 Generic observability tooling hands an agent raw spans and log lines and lets it burn its context
 window re-deriving structure the framework already knows. `@netscript/mcp` answers in NetScript's
-own vocabulary — jobs, sagas, triggers, streams, services — and bounds every result server-side, so
+own vocabulary (jobs, sagas, triggers, streams, services) and bounds every result server-side, so
 the agent gets percentiles, error rates, and ranked operations rather than the spans they were
 computed from. It reads the same OpenTelemetry data the Aspire dashboard shows you, and complements
 Aspire's own MCP server: Aspire speaks resources and containers; this server speaks your app.
 
 ## Why agents like it
 
-- **35 token-bounded tools** — every successful result is capped server-side (50 array items, 2,000
+- **35 token-bounded tools**: every successful result is capped server-side (50 array items, 2,000
   characters per string) before it reaches the model, with 12 KiB cursor-paged exemptions for
   `get_doc`, `db_plan`, `db_export_ddl`, and `db_pull`; the analytics tools never return raw spans.
-- **Framework-semantic trace intelligence** — tools classify telemetry into `worker`, `saga`,
+- **Framework-semantic trace intelligence**: tools classify telemetry into `worker`, `saga`,
   `trigger`, `stream`, and `service` domains and correlate whole executions by id, because they
   understand the `netscript.*` attribute conventions the framework emits.
-- **Three-tier default-deny command policy** — `execute_command` and all governed database tools
+- **Three-tier default-deny command policy**: `execute_command` and all governed database tools
   share one `allow` / `confirm` / `deny` policy: read-only inspection is allowed, mutating DB verbs
   require a single-use HMAC-SHA256 `SignedCommandApproval` bound to
   `(principal, physicalTarget,
   environment, command, argsDigest, artifactHash)`, and destructive
   commands (`deploy`, `init`, `marketplace`, `db reset`, `db push`, `db studio`, `plugin remove`,
   `ui:remove`) are denied.
-- **One-command install** — `netscript agent init` detects your agent host, writes the MCP
+- **One-command install**: `netscript agent init` detects your agent host, writes the MCP
   configuration, and installs the matching NetScript skills.
-- **Matched agent surface** — `netscript agent init` writes host configuration pinned to your
+- **Matched agent surface**: `netscript agent init` writes host configuration pinned to your
   installed CLI version and installs the skills that ship with that same release, so the tool
   catalog the agent sees comes from the release it runs.
-- **Intent-aware guidance** — `find_guidance` accepts the task in the caller's words and returns a
+- **Intent-aware guidance**: `find_guidance` accepts the task in the caller's words and returns a
   bounded, ordered set of section citations and cited code excerpts.
-- **Credential-free operation access** — service-operation list and schema results include a bounded
+- **Credential-free operation access**: service-operation list and schema results include a bounded
   access summary derived from OpenAPI, never a principal, token, cookie, or credential.
-- **Zero npm MCP SDK** — a minimal newline-delimited JSON-RPC transport keeps the dependency graph
+- **Zero npm MCP SDK**: a minimal newline-delimited JSON-RPC transport keeps the dependency graph
   lean and the lockfile stable.
 
 ## Architecture
@@ -63,10 +63,10 @@ flowchart LR
     C --> R
 ```
 
-The server is one third of the NetScript agent surface — the CLI is the hands, the skills are the
-playbook, MCP is the eyes. It deliberately wraps the CLI rather than reimplementing it:
+The server is one third of the NetScript agent surface: the CLI is the hands, the skills are the
+playbook, and MCP is the eyes. It deliberately wraps the CLI rather than reimplementing it:
 `list_commands` reflects the live command tree, and `execute_command` shells the CLI through the
-policy gate. MCP exists for what a shell cannot cheaply give an agent — bounded aggregation,
+policy gate. MCP exists for what a shell cannot cheaply give an agent: bounded aggregation,
 cross-domain diagnostics, and documentation lookup.
 
 ### CLI executor identity
@@ -105,7 +105,7 @@ Skills have one authoritative home in `.agents/skills/`. Claude Code receives on
 bridge `.claude/skills/repo-skills/SKILL.md` and a root `CLAUDE.md` import of `@AGENTS.md`; existing
 Claude instructions are preserved and the import is added once. Aspire workflow skills use the
 standard `.agents/skills/` location too. Existing legacy mirrors and custom Claude skills are
-preserved; legacy mirror cleanup and divergent-file reporting remain follow-up work.
+preserved untouched.
 
 To embed the server in your own host process, add it as a library:
 
@@ -136,7 +136,7 @@ $ netscript agent init --with-docs
 Installed NetScript agent integration for claude, vscode.
 ```
 
-The generated `.mcp.json` runs the server for this project — equivalent to:
+The generated `.mcp.json` runs the server for this project, equivalent to:
 
 ```json
 {
@@ -164,8 +164,8 @@ The generated `.mcp.json` runs the server for this project — equivalent to:
 > **You:** Is the app healthy? Anything in the docs about telemetry?
 >
 > **Agent:** calls `get_app_status` →
-> `{"status": "…", "counts": {…}, "domains": [{"domain": "worker", …}, …]}` — a health verdict with
-> per-domain summaries, not a span dump. Calls `search_docs {"query": "telemetry"}` →
+> `{"status": "…", "counts": {…}, "domains": [{"domain": "worker", …}, …]}` (a health verdict with
+> per-domain summaries, not a span dump). Calls `search_docs {"query": "telemetry"}` →
 > `{"count": 1, "matches": [{"slug": "pages/observability/telemetry", "title": "Telemetry", "snippet": "…", "score": 35}]}`,
 > then `get_doc` with the winning slug to read just the section it needs.
 
@@ -352,7 +352,7 @@ assert against the published schemas. The always-current symbol list is
 pre-release line, as above).
 
 The four export tools use a distinct generated corpus, not the Markdown docs corpus. Its payload is
-derived from Deno 2.9 `deno doc --json` for every publishable first-party export map and pinned by
+derived from `deno doc --json` for every publishable first-party export map and pinned by
 framework version, SHA-256, compressed/uncompressed byte sizes, and exact package/subpath/symbol
 counts. `EmbeddedExportSurfaceCorpus` verifies those values lazily and performs no project or docs
 filesystem reads.
@@ -465,28 +465,39 @@ agent filesystem fallback is a separate optional receipt.
 
 The full flag reference, policy table, and composition options are on the docs site.
 
+## Permissions
+
+- **`./openapi-projection` and `./docs`:** run in memory and require no Deno permissions.
+- **Root `.` (default service-endpoint directory and telemetry/DB adapters) and `./cli`:** require
+  `--allow-env` (telemetry and docs environment variables), `--allow-net` (OTLP dashboard and
+  service OpenAPI probes), `--allow-read` (workspace config, `.netscript/docs`, receipts, and
+  carrier files), `--allow-write` (diagnostic receipts, `drift.jsonl`, and confined DB pull
+  staging), and `--allow-run` (`aspire ps`, `aspire describe`, and allowlisted `netscript` CLI
+  subcommands). Custom hosts can inject ports to avoid ambient permissions.
+
 ## Docs
 
-- **MCP reference — the 35-tool field overview, policy, and exports**:
+- **MCP reference** (the 35-tool field overview, policy, and exports):
   [rickylabs.github.io/netscript/reference/mcp/](https://rickylabs.github.io/netscript/reference/mcp/)
-- **Agent tooling — install, flags, troubleshooting, CLI × skills × MCP**:
+- **Agent tooling** (install, flags, troubleshooting, CLI × skills × MCP):
   [rickylabs.github.io/netscript/capabilities/agent-tooling/](https://rickylabs.github.io/netscript/capabilities/agent-tooling/)
 - **API docs on JSR**: [jsr.io/@netscript/mcp/doc](https://jsr.io/@netscript/mcp/doc)
 
 ## Compatibility
 
-The **server** requires Deno 2.9+ (both entrypoints use `Deno.*` APIs); Node.js and Bun are not
-supported as server runtimes. The **client** side is unconstrained: any MCP-capable host — Claude
-Code, VS Code, and others — only has to spawn the process and speak JSON-RPC over stdio. The
-executable needs `--allow-env`, `--allow-net`, `--allow-read`, and `--allow-run`; the `netscript`
-binary grants these at its edge. The server returns telemetry summaries, public documentation,
-generated export metadata, and bounded, sanitized database schema DDL or staged pull diffs wrapped
-as untrusted data; it never returns arbitrary application source, environment-variable values,
-credentials, or secrets.
+The **server** requires
+[the pinned workspace Deno version](https://github.com/rickylabs/netscript/blob/next/.github/toolchain.env)
+(both entrypoints use `Deno.*` APIs); Node.js and Bun are not
+supported as server runtimes. The **client** side is unconstrained: any MCP-capable host (Claude
+Code, VS Code, and others) only has to spawn the process and speak JSON-RPC over stdio. The
+`netscript` binary grants the server's runtime permissions at its edge. The server returns
+telemetry summaries, public documentation, generated export metadata, and bounded, sanitized
+database schema DDL or staged pull diffs wrapped as untrusted data; it never returns arbitrary
+application source, environment-variable values, credentials, or secrets.
 
 ## License
 
-Apache-2.0 — see [LICENSE](https://github.com/rickylabs/netscript/blob/main/LICENSE). Published to
+Apache-2.0. See [LICENSE](https://github.com/rickylabs/netscript/blob/main/LICENSE). Published to
 JSR with cryptographically verified provenance.
 
 ## Build a theme

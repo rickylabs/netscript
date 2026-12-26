@@ -576,7 +576,7 @@ Deno.test('release keeps measured PG18 versions and still checks adjacent files'
   const { coordinateVersionBump, findVersionResidue } = await import('./bump-version.ts');
   const root = await Deno.makeTempDir({ prefix: 'ns-measured-versions-' });
   try {
-    const folder = `${root}/docs/site/comparisons`;
+    const folder = `${root}/docs/presentation/data`;
     await Deno.mkdir(folder, { recursive: true });
     await Deno.writeTextFile(
       `${root}/deno.json`,
@@ -585,7 +585,7 @@ Deno.test('release keeps measured PG18 versions and still checks adjacent files'
     const measured = JSON.stringify({
       cells: [{ version: '1.2.3', name: '@netscript/service@1.2.3' }],
     });
-    const snapshot = `${folder}/_pg18.json`;
+    const snapshot = `${folder}/pg18.json`;
     await Deno.writeTextFile(snapshot, measured);
     const nextSnapshot = `${root}/docs/content/_data/pg18.json`;
     await Deno.mkdir(`${root}/docs/content/_data`, { recursive: true });

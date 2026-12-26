@@ -14,7 +14,7 @@ interface ConcurrencyBlock {
   scope: string;
   group: string;
   classification: string;
-  cancelInProgress: boolean;
+  cancelInProgress: boolean | string;
   queue?: string;
 }
 
@@ -72,10 +72,8 @@ function parseWorkflowYaml(source: string, label: string): ParsedYamlDocument {
 }
 
 function classifyConcurrencyGroup(group: string): string {
-  if (group === "pages-${{ github.event_name == 'pull_request' && github.ref || 'deploy' }}") {
-    return 'ref-templated / repo-wide literal';
-  }
   if (
+    group === 'pages-deploy' ||
     group === 'generated-carriers-main' ||
     group === 'e2e-scaffold-runtime-global-v2' ||
     group === 'e2e-scaffold-runtime-sqlite-global-v2'
@@ -114,8 +112,9 @@ function readConcurrencyBlocks(
       const queue = document.scalars.get(`${path}.queue`);
       assert(typeof group === 'string', `${workflow}:${path} must declare a scalar group`);
       assert(
-        typeof cancelInProgress === 'boolean',
-        `${workflow}:${path} must declare boolean cancel-in-progress`,
+        typeof cancelInProgress === 'boolean' ||
+          (typeof cancelInProgress === 'string' && cancelInProgress.startsWith('${{')),
+        `${workflow}:${path} must declare boolean or expression cancel-in-progress`,
       );
       assert(
         queue === undefined || typeof queue === 'string',
@@ -232,173 +231,8 @@ Deno.test('canary workflow reuses the publisher and records only an awaited gree
   assertEquals(source.includes('gh release'), false);
 });
 
-Deno.test('all workflow concurrency mappings are classified and repo-wide literals are bounded', async () => {
-  const workflowDirectory = new URL('.github/workflows/', root);
-  const workflowNames: string[] = [];
-  for await (const entry of Deno.readDir(workflowDirectory)) {
-    if (entry.isFile && entry.name.endsWith('.yml')) workflowNames.push(entry.name);
-  }
-  workflowNames.sort();
-  assertEquals(workflowNames, [
-    'charts-quality.yml',
-    'ci.yml',
-    'code-quality.yml',
-    'command-postgres.yml',
-    'deploy-container.yml',
-    'docs-checks.yml',
-    'docs-live-versions.yml',
-    'e2e-cli-prod-local.yml',
-    'e2e-cli-prod.yml',
-    'e2e-cli.yml',
-    'figma-component-library.yml',
-    'fresh-ui-quality.yml',
-    'generated-carriers.yml',
-    'jsr-settings.yml',
-    'pages.yml',
-    'pr-metadata-gates.yml',
-    'publish.yml',
-    'release-canary.yml',
-    'release-preview-controller.yml',
-    'release-preview-publish.yml',
-    'surface-diff.yml',
-  ]);
-
-  const blocks: ConcurrencyBlock[] = [];
-  for (const workflow of workflowNames) {
-    const source = await Deno.readTextFile(new URL(workflow, workflowDirectory));
-    blocks.push(...readConcurrencyBlocks(workflow, parseWorkflowYaml(source, workflow)));
-  }
-  blocks.sort((left, right) =>
-    `${left.workflow}:${left.scope}`.localeCompare(`${right.workflow}:${right.scope}`)
-  );
-
-  assertEquals(blocks, [
-    {
-      workflow: 'ci.yml',
-      scope: 'workflow',
-      group: 'ci-${{ github.workflow }}-${{ github.ref }}',
-      classification: 'ref-templated',
-      cancelInProgress: true,
-    },
-    {
-      workflow: 'command-postgres.yml',
-      scope: 'workflow',
-      group: 'command-postgres-${{ github.workflow }}-${{ github.ref }}',
-      classification: 'ref-templated',
-      cancelInProgress: true,
-    },
-    {
-      workflow: 'deploy-container.yml',
-      scope: 'workflow',
-      group: 'deploy-container-${{ github.ref }}',
-      classification: 'ref-templated',
-      cancelInProgress: true,
-    },
-    {
-      workflow: 'e2e-cli-prod-local.yml',
-      scope: 'workflow',
-      group: 'e2e-cli-prod-local-${{ github.workflow }}-${{ github.ref }}',
-      classification: 'ref-templated',
-      cancelInProgress: false,
-    },
-    {
-      workflow: 'e2e-cli-prod.yml',
-      scope: 'workflow',
-      group: 'e2e-cli-prod-${{ github.workflow }}-${{ github.ref }}',
-      classification: 'ref-templated',
-      cancelInProgress: false,
-    },
-    {
-      workflow: 'e2e-cli.yml',
-      scope: 'jobs.scaffold-runtime',
-      group: 'e2e-scaffold-runtime-v3-${{ github.event.pull_request.number || github.ref }}',
-      classification: 'entity-keyed',
-      cancelInProgress: false,
-      queue: 'max',
-    },
-    {
-      workflow: 'e2e-cli.yml',
-      scope: 'jobs.scaffold-runtime-drizzle',
-      group:
-        'e2e-scaffold-runtime-drizzle-v3-${{ github.event.pull_request.number || github.ref }}',
-      classification: 'entity-keyed',
-      cancelInProgress: false,
-      queue: 'max',
-    },
-    {
-      workflow: 'e2e-cli.yml',
-      scope: 'jobs.scaffold-runtime-sqlite',
-      group: 'e2e-scaffold-runtime-sqlite-v3-${{ github.event.pull_request.number || github.ref }}',
-      classification: 'entity-keyed',
-      cancelInProgress: false,
-      queue: 'max',
-    },
-    {
-      workflow: 'e2e-cli.yml',
-      scope: 'workflow',
-      group: 'e2e-cli-${{ github.workflow }}-${{ github.ref }}',
-      classification: 'ref-templated',
-      cancelInProgress: true,
-    },
-    {
-      workflow: 'generated-carriers.yml',
-      scope: 'workflow',
-      group: 'generated-carriers-main',
-      classification: 'repo-wide literal',
-      cancelInProgress: false,
-      queue: 'max',
-    },
-    {
-      workflow: 'pages.yml',
-      scope: 'workflow',
-      group: "pages-${{ github.event_name == 'pull_request' && github.ref || 'deploy' }}",
-      classification: 'ref-templated / repo-wide literal',
-      cancelInProgress: false,
-      queue: 'max',
-    },
-    {
-      workflow: 'pr-metadata-gates.yml',
-      scope: 'workflow',
-      group: 'pr-metadata-gates-${{ github.event.pull_request.number }}',
-      classification: 'entity-keyed',
-      cancelInProgress: true,
-    },
-    {
-      workflow: 'release-canary.yml',
-      scope: 'workflow',
-      group: 'release-canary-${{ inputs.republish-version || inputs.target-version }}',
-      classification: 'entity-keyed',
-      cancelInProgress: false,
-      queue: 'max',
-    },
-    {
-      workflow: 'release-preview-controller.yml',
-      scope: 'workflow',
-      group: 'release-preview-controller-${{ inputs.target-version }}-${{ inputs.stage }}',
-      classification: 'entity-keyed',
-      cancelInProgress: false,
-      queue: 'max',
-    },
-    {
-      workflow: 'release-preview-publish.yml',
-      scope: 'workflow',
-      group: 'release-preview-publish-${{ github.ref }}',
-      classification: 'ref-templated',
-      cancelInProgress: false,
-      queue: 'max',
-    },
-  ]);
-
-  for (const block of blocks) {
-    if (block.classification.includes('repo-wide literal')) {
-      assertEquals(
-        block.queue,
-        'max',
-        `${block.workflow}:${block.scope} leaves a repo-wide literal group unbounded`,
-      );
-    }
-  }
-});
+// Cross-workflow concurrency allowlist and repo-wide literal queue:max bounds are enforced
+// centrally by F-23 (`.llm/tools/fitness/check-ci-workflows.ts` + `ci-workflow-policy.json`).
 
 Deno.test('stable publisher uses composed readiness before provisioning and real publish', async () => {
   const source = await Deno.readTextFile(new URL('.github/workflows/publish.yml', root));
@@ -544,13 +378,15 @@ await verifyGreenCanaryPair(repo, 'fixture-token', Deno.cwd(), {
   }
 });
 
-Deno.test('production E2E waits for JSR propagation for explicit canary dispatches', async () => {
+Deno.test('production E2E actively polls JSR meta.json propagation across all workspace members', async () => {
   const source = await Deno.readTextFile(new URL('.github/workflows/e2e-cli-prod.yml', root));
   const waitStep = source.slice(
     source.indexOf('- name: Wait for JSR propagation'),
-    source.indexOf('- name: Install published CLI from JSR'),
+    source.indexOf('- name: Install workspace dependencies'),
   );
-  assertStringIncludes(waitStep, 'sleep 120');
+  assertStringIncludes(waitStep, '.llm/tools/release/wait-jsr-propagation.ts');
+  assertStringIncludes(waitStep, '--version "$PUBLISHED_VERSION"');
+  assertEquals(waitStep.includes('sleep 120'), false);
   assertEquals(waitStep.includes('if:'), false);
 });
 

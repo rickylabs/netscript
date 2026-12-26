@@ -48,15 +48,27 @@ export function mapMssqlError(
     readonly commitPhase?: boolean;
   } = {},
 ): InstanceType<(typeof import('@netscript/database/contracts'))['DbError']> {
-  const chain = unwrapChain(error);
-  for (const entry of chain) {
-    if (entry instanceof DbError) return entry;
-  }
-  const names = {
+  return knownMssqlError(error, context) ??
+    new DbError('db.connection.unavailable', registeredNames(context));
+}
+
+type ErrorContext = NonNullable<Parameters<typeof mapMssqlError>[1]>;
+
+function registeredNames(context: ErrorContext) {
+  return {
     ...(context.target ? { target: context.target } : {}),
     ...(context.space ? { space: context.space } : {}),
     ...(context.entity ? { entity: context.entity } : {}),
   };
+}
+
+/** The `DbError` for a failure with an entry below, or `undefined` for any other failure. */
+export function knownMssqlError(error: unknown, context: ErrorContext = {}): DbError | undefined {
+  const chain = unwrapChain(error);
+  for (const entry of chain) {
+    if (entry instanceof DbError) return entry;
+  }
+  const names = registeredNames(context);
 
   let sawTimeout = false;
   let sawConnectionLost = false;
@@ -110,5 +122,6 @@ export function mapMssqlError(
   }
   if (sawDenied) return new DbError('db.policy.denied', names);
   if (sawTimeout) return new DbError('db.connection.timeout', names);
-  return new DbError('db.connection.unavailable', names);
+  if (sawConnectionLost) return new DbError('db.connection.unavailable', names);
+  return undefined;
 }

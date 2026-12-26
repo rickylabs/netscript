@@ -5,11 +5,7 @@ import {
   ExpenseStatusSchema,
   type OverviewReport,
 } from '../../../../contracts/versions/v1/finance.contract.ts';
-import {
-  filterReportingCurrency,
-  isInvoiceOverdue,
-  utcDateString,
-} from '../domain/money.ts';
+import { filterReportingCurrency, isInvoiceOverdue, utcDateString } from '../domain/money.ts';
 import type { ReportStore } from '../application/reports.ts';
 import { toAuditEntry } from './drizzle-audit.ts';
 import { inSnapshotTx, toIsoTimestamp } from './drizzle-db.ts';
@@ -17,6 +13,30 @@ import { inSnapshotTx, toIsoTimestamp } from './drizzle-db.ts';
 const { auditLogs, authUsers, expenses, invoices, organizationSettings, payments } = appSchema;
 
 const DAY_MS = 24 * 60 * 60_000;
+/** The customers have a history of six months with 30 days each, whatever the period is. */
+const HISTORY_MONTHS = 6;
+const HISTORY_MS = HISTORY_MONTHS * 30 * DAY_MS;
+
+/** The names with their amounts, the largest amount first. */
+const largestFirst = (amounts: ReadonlyMap<string, number>) =>
+  [...amounts.entries()].sort((a, b) => b[1] - a[1]);
+
+function addTo<Name>(amounts: Map<Name, number>, name: Name, cents: number): void {
+  amounts.set(name, (amounts.get(name) ?? 0) + cents);
+}
+
+/** The six largest amounts by name. The last row has no name and holds everything else. */
+function largestParts(amounts: ReadonlyMap<string | null, number>) {
+  const named = new Map<string, number>();
+  let rest = amounts.get(null) ?? 0;
+  for (const [name, cents] of amounts) if (name !== null) named.set(name, cents);
+  const sorted = largestFirst(named);
+  for (const [, cents] of sorted.slice(6)) rest += cents;
+  return [
+    ...sorted.slice(0, 6).map(([name, amountCents]) => ({ name, amountCents })),
+    ...(rest > 0 ? [{ name: null, amountCents: rest }] : []),
+  ];
+}
 
 function toEpochMs(value: Date | number | string): number {
   if (value instanceof Date) return value.getTime();
@@ -32,6 +52,7 @@ export function createDrizzleReportStore(database: AppDb): ReportStore {
         includeInvoiceBreakdown,
         includeExpenseBreakdown,
         includePendingApprovals,
+        includeMoneyFlow,
         includeRecentAudit,
         now,
       },
@@ -73,7 +94,9 @@ export function createDrizzleReportStore(database: AppDb): ReportStore {
         let openReceivablesCents = 0;
         let overdueInvoiceCount = 0;
         const customerTotals = new Map<string, number>();
+        const customerHistories = new Map<string, number[]>();
         const bucketMap = new Map<string, { invoicedCents: number; collectedCents: number }>();
+        const paidOutMap = new Map<string, number>();
 
         const bucketCount = days <= 30 ? days : Math.min(30, Math.ceil(days / 6));
         const stepMs = periodMs / bucketCount;
@@ -82,6 +105,7 @@ export function createDrizzleReportStore(database: AppDb): ReportStore {
           const start = Math.floor(fromMs + i * stepMs);
           bucketStarts.push(start);
           bucketMap.set(utcDateString(new Date(start)), { invoicedCents: 0, collectedCents: 0 });
+          paidOutMap.set(utcDateString(new Date(start)), 0);
         }
         const bucketKeyFor = (ts: number): string | undefined => {
           if (ts < fromMs || ts > toMs) return undefined;
@@ -92,14 +116,17 @@ export function createDrizzleReportStore(database: AppDb): ReportStore {
         for (const inv of invCurrency.matching) {
           if (inv.status === 'void' || inv.status === 'draft') continue;
           const ts = toEpochMs(inv.issuedAt ?? inv.createdAt);
+          if (ts <= toMs && ts >= toMs - HISTORY_MS) {
+            // The first moment of the six months belongs to the oldest month.
+            const monthsAgo = Math.min(HISTORY_MONTHS - 1, Math.floor((toMs - ts) / (30 * DAY_MS)));
+            const history = customerHistories.get(inv.customerName) ??
+              Array<number>(HISTORY_MONTHS).fill(0);
+            history[HISTORY_MONTHS - 1 - monthsAgo] += inv.totalCents;
+            customerHistories.set(inv.customerName, history);
+          }
           if (ts >= fromMs && ts <= toMs) {
             invoicedCurrent += inv.totalCents;
-            if (includeInvoiceBreakdown) {
-              customerTotals.set(
-                inv.customerName,
-                (customerTotals.get(inv.customerName) ?? 0) + inv.totalCents,
-              );
-            }
+            if (includeInvoiceBreakdown) addTo(customerTotals, inv.customerName, inv.totalCents);
             const key = bucketKeyFor(ts);
             if (key) bucketMap.get(key)!.invoicedCents += inv.totalCents;
           } else if (ts >= beforeFromMs && ts < fromMs) {
@@ -113,16 +140,33 @@ export function createDrizzleReportStore(database: AppDb): ReportStore {
 
         let collectedCurrent = 0;
         let collectedBefore = 0;
+        let paidOutCurrent = 0;
+        let paidOutBefore = 0;
+        const collectedByCustomer = new Map<string | null, number>();
+        const paidOutByCategory = new Map<string | null, number>();
+        const lastPaidAt = new Map<number, number>();
+        const customerOf = new Map(allInvoices.map((inv) => [inv.id, inv.customerName]));
+        const categoryOf = new Map(allExpenses.map((exp) => [exp.id, exp.category]));
         for (const pay of payCurrency.matching) {
-          if (pay.direction !== 'inbound') continue;
           const ts = toEpochMs(pay.paidAt);
-          if (ts >= fromMs && ts <= toMs) {
-            collectedCurrent += pay.amountCents;
-            const key = bucketKeyFor(ts);
-            if (key) bucketMap.get(key)!.collectedCents += pay.amountCents;
-          } else if (ts >= beforeFromMs && ts < fromMs) {
-            collectedBefore += pay.amountCents;
-          }
+          const isBefore = ts >= beforeFromMs && ts < fromMs;
+          const key = bucketKeyFor(ts);
+          if (pay.direction === 'inbound') {
+            if (pay.invoiceId !== null) {
+              lastPaidAt.set(pay.invoiceId, Math.max(ts, lastPaidAt.get(pay.invoiceId) ?? 0));
+            }
+            if (key) {
+              collectedCurrent += pay.amountCents;
+              bucketMap.get(key)!.collectedCents += pay.amountCents;
+              const customer = pay.invoiceId === null ? null : customerOf.get(pay.invoiceId);
+              addTo(collectedByCustomer, customer ?? null, pay.amountCents);
+            } else if (isBefore) collectedBefore += pay.amountCents;
+          } else if (key) {
+            paidOutCurrent += pay.amountCents;
+            addTo(paidOutMap, key, pay.amountCents);
+            const category = pay.expenseId === null ? null : categoryOf.get(pay.expenseId);
+            addTo(paidOutByCategory, category ?? null, pay.amountCents);
+          } else if (isBefore) paidOutBefore += pay.amountCents;
         }
 
         const categoryMap = new Map<string, number>();
@@ -141,7 +185,7 @@ export function createDrizzleReportStore(database: AppDb): ReportStore {
           }
           const ts = toEpochMs(exp.createdAt);
           if (includeExpenseBreakdown && ts >= fromMs && ts <= toMs && exp.status !== 'rejected') {
-            categoryMap.set(exp.category, (categoryMap.get(exp.category) ?? 0) + exp.amountCents);
+            addTo(categoryMap, exp.category, exp.amountCents);
           }
         }
 
@@ -187,15 +231,42 @@ export function createDrizzleReportStore(database: AppDb): ReportStore {
           .sort(([a], [b]) => a.localeCompare(b))
           .map(([bucket, vals]) => ({ bucket, ...vals }));
 
-        const expensesByCategory = [...categoryMap.entries()]
-          .sort((a, b) => b[1] - a[1])
+        const expensesByCategory = largestFirst(categoryMap)
           .slice(0, 8)
           .map(([category, amountCents]) => ({ category, amountCents }));
 
-        const topCustomers = [...customerTotals.entries()]
-          .sort((a, b) => b[1] - a[1])
+        const invoicesByDays = new Map<number, number>();
+        for (const inv of invCurrency.matching) {
+          const paidAt = lastPaidAt.get(inv.id);
+          if (inv.status !== 'paid' || !paidAt) continue;
+          if (paidAt > toMs || paidAt < toMs - HISTORY_MS) continue;
+          const issuedAt = toEpochMs(inv.issuedAt ?? inv.createdAt);
+          const days = Math.max(0, Math.floor((paidAt - issuedAt) / DAY_MS));
+          invoicesByDays.set(days, (invoicesByDays.get(days) ?? 0) + 1);
+        }
+        const topCustomers = largestFirst(customerTotals)
           .slice(0, 6)
-          .map(([customerName, totalCents]) => ({ customerName, totalCents }));
+          .map(([customerName, totalCents]) => ({
+            customerName,
+            totalCents,
+            history: customerHistories.get(customerName) ?? [],
+          }));
+
+        const moneyFlow: OverviewReport['moneyFlow'] = includeMoneyFlow
+          ? {
+            paidOutCents: { value: paidOutCurrent, before: paidOutBefore },
+            byCustomer: largestParts(collectedByCustomer),
+            byCategory: largestParts(paidOutByCategory),
+            series: cashflowSeries.map(({ bucket, collectedCents }) => ({
+              bucket,
+              collectedCents,
+              paidOutCents: paidOutMap.get(bucket) ?? 0,
+            })),
+            daysToPay: [...invoicesByDays.entries()]
+              .sort(([a], [b]) => a - b)
+              .map(([days, invoices]) => ({ days, invoices })),
+          }
+          : null;
 
         return {
           days,
@@ -212,6 +283,7 @@ export function createDrizzleReportStore(database: AppDb): ReportStore {
           cashflowSeries,
           expensesByCategory,
           topCustomers,
+          moneyFlow,
           pendingApprovals,
           recentAudit: recentAuditRows ? recentAuditRows.map(toAuditEntry) : null,
         };

@@ -1,4 +1,5 @@
 import { DOMParser } from 'lume/deps/dom.ts';
+import { isAppRoute } from '../../../tools/docs-site/app-routes.ts';
 import { assertInMount, resolveDocsUrl } from '../../../tools/docs-site/url-resolver.ts';
 import type { DocsSiteManifest, ManifestNode } from '../../../tools/docs-site/manifest/contract.ts';
 
@@ -44,7 +45,9 @@ export function validateManifest(manifest: DocsSiteManifest, agentIndexes: strin
   const keys = new Set<string>();
   const files = new Set(assets.map((a) => a.logicalUrl));
   for (const { logicalUrl } of [...pages, ...assets]) {
-    if (keys.has(logicalUrl)) throw new Error('Duplicate destination ' + logicalUrl);
+    if (keys.has(logicalUrl) || isAppRoute(logicalUrl)) {
+      throw new Error('Duplicate destination ' + logicalUrl);
+    }
     if (
       !logicalUrl.startsWith('/') || logicalUrl.startsWith('//') ||
       new URL(logicalUrl, baseUrl).pathname !== logicalUrl
@@ -53,6 +56,7 @@ export function validateManifest(manifest: DocsSiteManifest, agentIndexes: strin
   }
   const pageKeys = new Map(pages.map((p) => [p.logicalUrl, p]));
   const requireTarget = (source: string, href: string) => {
+    if (isAppRoute(href)) return;
     const [path, fragment] = href.split('#');
     const target = pageKeys.get(path.split('?')[0]);
     if (!target) throw new Error(`Dangling target ${href} from ${source}`);
@@ -93,7 +97,8 @@ export function validateManifest(manifest: DocsSiteManifest, agentIndexes: strin
       const url = new URL(raw);
       if (url.origin !== base.origin) continue;
       assertInMount(url, base);
-      if (!keys.has('/' + url.pathname.slice(base.pathname.length))) {
+      const path = '/' + url.pathname.slice(base.pathname.length);
+      if (!keys.has(path) && !isAppRoute(path)) {
         throw new Error('Missing Markdown destination ' + raw);
       }
     }
@@ -121,7 +126,9 @@ export function validateManifest(manifest: DocsSiteManifest, agentIndexes: strin
       if (!files.has(target)) throw new Error(`Missing asset ${target} from ${logicalUrl}`);
     }
     for (const target of localReferences(articleHtml, baseUrl, logicalUrl)) {
-      if (!keys.has(target)) throw new Error(`Missing output ${target} from ${logicalUrl}`);
+      if (!keys.has(target) && !isAppRoute(target)) {
+        throw new Error(`Missing output ${target} from ${logicalUrl}`);
+      }
     }
   }
 }

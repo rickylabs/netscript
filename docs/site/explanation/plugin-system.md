@@ -7,9 +7,10 @@ order: 3
 
 # Plugin system
 
-This page explains how a NetScript plugin works: the **core package** behind it, the typed
-**manifest** of contributions it declares, the generated **registries** that wire it into a host,
-and why its HTTP API and background work run as separate processes.
+A NetScript plugin has a **core package** that holds its logic, a typed **manifest** of the
+contributions it declares, and generated **registries** that wire it into a host. Its HTTP API and
+its background work run as separate processes, so a crash or a load spike in one does not take the
+others down.
 
 To add a plugin to a workspace, follow the
 {{ comp.xref({ key: "howto:add-a-plugin", text: "add-a-plugin how-to" }) }}; to write one, see
@@ -97,7 +98,7 @@ plugin. The most used axes:
   columns: ["Builder method", "Contributes", "Used for"],
   rows: [
     ["<code>.withService(…)</code>", "An HTTP service: name, entrypoint, port.", "The plugin's oRPC API resource."],
-    ["<code>.withBackgroundProcessor(…)</code>", "A long-running processor: name, entrypoint, concurrency.", "Workers, runners, processors — runs apart from the API."],
+    ["<code>.withBackgroundProcessor(…)</code>", "A long-running processor: name, entrypoint, concurrency.", "Workers, runners, processors running apart from the API."],
     ["<code>.withDatabaseSpaces(…)</code>", "A compiled Drizzle database space.", "Owned tables and migrations composed into the workspace database."],
     ["<code>.withStreamTopics(…)</code>", "Typed stream topic definitions.", "Durable change-data channels."],
     ["<code>.withRuntimeConfigTopics(…)</code>", "A named, schema-validated config topic.", "Per-plugin runtime configuration."],

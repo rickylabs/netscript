@@ -19,11 +19,11 @@ adds no schema DSL of its own. Install it with `deno add jsr:@netscript/ai{{ rel
 ## Subpaths
 
 {{ comp.apiTable({
-  caption: "@netscript/ai — subpath exports",
+  caption: "@netscript/ai: subpath exports",
   columns: ["Subpath", "Purpose"],
   rows: [
     ["<code>.</code>", "Runtime wiring + the model / embedding / vision registries."],
-    ["<code>./contracts</code>", "Domain vocabulary — pure types and the error hierarchy."],
+    ["<code>./contracts</code>", "Domain vocabulary: pure types and the error hierarchy."],
     ["<code>./ports</code>", "Capability seams (hexagonal) plus default port / registry factories."],
     ["<code>./tools</code>", "Tool definition / validation / registry, plus the built-in <code>render_ui</code> contract."],
     ["<code>./agent</code>", "The agent loop."],

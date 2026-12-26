@@ -17,18 +17,18 @@ afterthoughts bolted onto one adapter.
 
 ## Why teams use it
 
-- **One contract, four backends** — every adapter implements the same `MessageQueue<T>` interface,
+- **One contract, four backends**: every adapter implements the same `MessageQueue<T>` interface,
   so `enqueue` and `listen` never change when the broker does.
-- **Backend auto-discovery** — `createQueue` resolves RabbitMQ, then Redis, then Deno KV from Aspire
+- **Backend auto-discovery**: `createQueue` resolves RabbitMQ, then Redis, then Deno KV from Aspire
   service URLs and environment variables; pin one explicitly with `QueueProvider` plus
   `QueueConnectionOptions`.
-- **Typed queues** — `createTypedQueue` adds schema validation on enqueue and dequeue, routing
+- **Typed queues**: `createTypedQueue` adds schema validation on enqueue and dequeue, routing
   invalid messages to discard, throw, or the dead-letter store.
-- **Durable dead letters** — terminal failures are recorded through the `DeadLetterStorePort`
+- **Durable dead letters**: terminal failures are recorded through the `DeadLetterStorePort`
   contract, with KV, PostgreSQL, and Redis stores published under dedicated sub-path exports.
-- **Lazy adapter graph** — the root export carries only factories, ports, errors, and validation
+- **Lazy adapter graph**: the root export carries only factories, ports, errors, and validation
   helpers; Redis and RabbitMQ drivers load on first use, so common imports stay light.
-- **Structured failure taxonomy** — `QueueError` subclasses (`QueueConnectionError`,
+- **Structured failure taxonomy**: `QueueError` subclasses (`QueueConnectionError`,
   `QueueValidationError`, `QueueHandlerError`, …) and `QueueErrorCode` make failures matchable
   instead of string-parsed.
 
@@ -194,11 +194,22 @@ The always-current symbol list is
 [`deno doc jsr:@netscript/queue@<version>`](https://jsr.io/@netscript/queue/doc) (pin `<version>` on
 the pre-release line, as above).
 
+## Permissions
+
+- **Root `.`, `./ports`, `./errors`, `./validation`, `./testing`:** run in memory and require no
+  Deno permissions (`createQueue` reads Aspire connection variables with `--allow-env` during
+  auto-discovery).
+- **`./adapters/deno-kv`, `./adapters/kv-polling`, `./adapters/kv-dead-letter-store`:** require
+  `--unstable-kv` (plus `--allow-read` / `--allow-write` for file-backed KV paths).
+- **`./adapters/redis`, `./adapters/amqp`, `./adapters/postgres`, `./adapters/*-dead-letter-store`:**
+  require `--allow-net` to reach the configured broker or database host and `--allow-env` when
+  resolving connection strings from the environment.
+
 ## Docs
 
-- **Reference — factories, adapters, and exports**:
+- **Reference** (factories, adapters, and exports):
   [rickylabs.github.io/netscript/reference/queue/](https://rickylabs.github.io/netscript/reference/queue/)
-- **Background Processing — how queues fit the background stack**:
+- **Background Processing** (how queues fit the background stack):
   [rickylabs.github.io/netscript/background-processing/](https://rickylabs.github.io/netscript/background-processing/)
 - **How-to: choose a queue provider**:
   [rickylabs.github.io/netscript/how-to/choose-a-queue-provider/](https://rickylabs.github.io/netscript/how-to/choose-a-queue-provider/)
@@ -242,13 +253,13 @@ effects. First-party workers retain their existing per-delivery renewal and canc
 
 `DenoKvAdapter.listen(handler, { concurrency })` honors `ListenOptions.concurrency` (default `1`,
 positive safe integer through `2,147,483,647`; invalid values fail with `QueueConfigurationError`
-before opening KV connections). The bound covers **whole deliveries** — handler execution plus
-`ack`/`nack` settlement — including cancellation and drain. Excess deliveries on a file-backed
+before opening KV connections). The bound covers **whole deliveries** (handler execution plus
+`ack`/`nack` settlement), including cancellation and drain. Excess deliveries on a file-backed
 database queue behind the registration's active slots while keeping their native KV delivery
 unacknowledged. Aborting `options.signal` on a live `DenoKvAdapter` (the path used by
 `Worker.pause()`) drains admitted deliveries quietly and parks queued work for that queue once in
-durable KV storage (`__netscript_kv_queue_parked`) at hop `0` while sibling routes remain live —
-eliminating periodic SQLite re-enqueue churn for the duration of the pause — and wakes parked
+durable KV storage (`__netscript_kv_queue_parked`) at hop `0` while sibling routes remain live
+(eliminating periodic SQLite re-enqueue churn for the duration of the pause), and wakes parked
 envelopes atomically (`check + delete + enqueue`) on resume (`listen()`), `stop()`, `close()`, or
 startup after a crash. Permanent retirement (`stop()`, `Worker.stop()`, or closing an unpaused
 dispatcher listener) clears pause state so fresh work targeting the stopped queue while a sibling
@@ -286,16 +297,17 @@ file-backed persistence contention according to commit certainty:
     `executionState` transitions read-only, while keeping post-success telemetry and diagnostic
     reporting best-effort behind the `executionSucceeded` latch so no post-success fault overwrites
     a completed row, dead-letters, releases the claim, or triggers a counted `nack`.
-- **External-effect boundary & interim unconfirmed post-effect behavior:** Recoverable
+- **External-effect boundary and unconfirmed post-effect writes:** Recoverable
   known-uncommitted local settlement contention and verified ambiguous local commits execute the
-  provider call once with zero false dead letters while the worker stays alive. **Explicit interim
-  behavior:** if a post-effect worker settlement write (`idempotency.markApplied` or
-  `executionState.complete`) remains unconfirmed after bounded retries or an unverified unknown
-  commit outcome, the worker logs the failure and acknowledges the queue delivery without replaying
-  the external provider, leaving the execution row in `running`. Durable post-effect settlement
-  recovery (Case (a) completion repair and Case (b) quarantine with an in-process settlement-only
-  latch) is tracked in [#2667](https://github.com/rickylabs/netscript/issues/2667). Local worker
-  idempotency **cannot guarantee exactly-once external effects in general**: if the process dies
+  provider call once with zero false dead letters while the worker stays alive. If a post-effect
+  settlement write stays unconfirmed after bounded retries, the worker does not run the provider
+  call again. When `idempotency.markApplied` is durable and `executionState.complete` fails, the
+  worker hands the delivery back without charging an attempt, and redelivery completes the linked
+  row. When `markApplied` is unconfirmed, the worker writes a durable quarantine record and marks
+  the row `quarantined`. When the quarantine record also fails, the worker keeps the queue receipt
+  and a background pass retries the settlement. See
+  [settlement after a successful handler](https://rickylabs.github.io/netscript/reference/plugin-workers-core/#settlement-after-a-successful-handler).
+  Local worker idempotency **cannot guarantee exactly-once external effects in general**: if the process dies
   after an external provider succeeds and before local completion becomes durable, redelivery can
   invoke the external provider again. End-to-end single-effect execution across crashes requires a
   stable provider-side idempotency key or an atomic transactional boundary with the downstream
@@ -347,5 +359,5 @@ broker is advertised.
 
 ## License
 
-Apache-2.0 — see [LICENSE](https://github.com/rickylabs/netscript/blob/main/LICENSE). Published to
+Apache-2.0. See [LICENSE](https://github.com/rickylabs/netscript/blob/main/LICENSE). Published to
 JSR with cryptographically verified provenance.

@@ -4,5 +4,18 @@
   "language": "terminal",
   "flavor": null,
   "density": "compact",
-  "sourceDensity": "Compact"
+  "sourceDensity": "Compact",
+  "charts": {
+    "marks": "ticks",
+    "axis": "left",
+    "grid": "dots",
+    "readout": "cross",
+    "curve": "step",
+    "forms": {
+      "time": "bars",
+      "share": "blocks",
+      "ranking": "bars",
+      "spread": "bars"
+    }
+  }
 }

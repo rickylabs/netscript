@@ -1,20 +1,42 @@
-/** Clear permission notice when a signed-in user opens a screen outside their role. */
-import { Alert, Button, PageHeader } from '@app/components/ui/mod.ts';
+/** The page of somebody whose role does not cover it. */
+import { Button, Card, EmptyState, PageHeader } from '@app/components/ui/mod.ts';
+import { hasPermission } from '@app/lib/account.ts';
+import { permissionText } from '@app/lib/money-format.ts';
+import { financeNavigation } from '@app/lib/navigation.ts';
 import { appRoutes } from '@app/router.ts';
+import type { Account } from '../../../../contracts/versions/v1/finance.contract.ts';
+
+/** The way back. Somebody who may not write a record can still have a list to read. */
+function wayBack(permission: string, account?: Account) {
+  if (permission === 'invoices.write' && hasPermission(account, 'invoices.read')) {
+    return { label: 'All invoices', href: appRoutes.invoices.href() };
+  }
+  if (permission === 'expenses.submit' && hasPermission(account, 'expenses.read')) {
+    return { label: 'All expenses', href: appRoutes.expenses.href() };
+  }
+  const first = financeNavigation(account)[0]?.items[0];
+  return first && { label: `Go to ${first.label}`, href: first.href };
+}
 
 export function PermissionDenied(
-  { title, permission }: { readonly title: string; readonly permission: string },
+  { title, permission, account }: {
+    readonly title: string;
+    readonly permission: string;
+    readonly account?: Account;
+  },
 ) {
+  const back = wayBack(permission, account);
   return (
     <section class='finance-page'>
-      <PageHeader title={title} description='Your current role does not grant access to this page.' />
-      <Alert variant='warning' title='Permission required'>
-        This page requires the <code>{permission}</code> permission. Ask an Owner to update your
-        role on Team.
-      </Alert>
-      <div class='finance-inline-actions'>
-        <Button type='link' variant='outline' href={appRoutes.home.href()}>Back to start</Button>
-      </div>
+      <PageHeader class='finance-heading' title={title} />
+      <Card class='finance-section'>
+        <EmptyState class='finance-empty' heading='Permission required'>
+          <p>
+            Your role does not include “{permissionText(permission)}”. Ask an owner to add it.
+          </p>
+          {back && <Button type='link' variant='outline' href={back.href}>{back.label}</Button>}
+        </EmptyState>
+      </Card>
     </section>
   );
 }

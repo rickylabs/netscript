@@ -14,13 +14,13 @@ handlers, then exercise them through a typed SDK client. Missing records already
 
 {{ comp.learningPath({
   steps: [
-    { label: "1 · Scaffold", href: "/tutorials/storefront/01-scaffold/" },
-    { label: "2 · Catalog service", href: "/tutorials/storefront/02-catalog-service/" },
-    { label: "3 · Cart contracts", href: "/tutorials/storefront/03-cart-contracts/" },
-    { label: "4 · Checkout saga", href: "/tutorials/storefront/04-checkout-saga/" },
-    { label: "5 · Shipping webhook", href: "/tutorials/storefront/05-shipping-webhook/" },
-    { label: "6 · Storefront UI", href: "/tutorials/storefront/06-storefront-ui/" },
-    { label: "7 · Deploy", href: "/tutorials/storefront/07-deploy/" },
+    { label: "Scaffold", href: "/tutorials/storefront/01-scaffold/" },
+    { label: "Catalog service", href: "/tutorials/storefront/02-catalog-service/" },
+    { label: "Cart contracts", href: "/tutorials/storefront/03-cart-contracts/" },
+    { label: "Checkout saga", href: "/tutorials/storefront/04-checkout-saga/" },
+    { label: "Shipping webhook", href: "/tutorials/storefront/05-shipping-webhook/" },
+    { label: "Storefront UI", href: "/tutorials/storefront/06-storefront-ui/" },
+    { label: "Deploy", href: "/tutorials/storefront/07-deploy/" },
   ],
 }) }}
 

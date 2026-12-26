@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { openCode } from './builder-controls.ts';
+import { button, expectCode, openBuilder, openCode } from './builder-controls.ts';
 import { preview, setPreviewSize } from './documentation-checks.ts';
 
 test.use({ baseURL: preview });
@@ -27,6 +27,20 @@ test('keyboard navigation, xref, theme, redirect and 200% zoom stay in the previ
   await expect(page).toHaveURL(preview + 'quickstart/');
   await page.goto('capabilities/sdk/');
   await expect(page).toHaveURL(preview + 'services-sdk/sdk/');
+  for (
+    const [from, to] of [
+      ['comparisons/benchmarks/', 'benchmarks/'],
+      ['comparisons/enterprise-recovery/', 'benchmarks/#durable-recovery'],
+    ]
+  ) {
+    await page.goto(from);
+    // The dashboard adds its selection to the address.
+    const address = () => page.url().replace(/\?[^#]*/, '');
+    await expect.poll(address).toBe(preview + to);
+    const { hash } = new URL(page.url());
+    if (hash) await expect(page.locator(hash)).toBeInViewport();
+  }
+  await page.goto('services-sdk/sdk/');
   // A browser at 200% has half the width and height for its layout.
   const { width, height } = page.viewportSize()!;
   await page.setViewportSize({ width: width / 2, height: height / 2 });
@@ -36,17 +50,16 @@ test('keyboard navigation, xref, theme, redirect and 200% zoom stay in the previ
 
 test('Create imports and exports a theme code and a mounted share link', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
-  await page.goto('create/');
-  await expect(page.locator('html')).toHaveAttribute('data-builder-ready', 'true');
+  await openBuilder(page);
   const code = 'ns2_studio-ledger.icons-minimal';
   await openCode(page, code);
-  await expect(page.locator('[data-preset-code]')).toHaveValue(code);
+  await expectCode(page, code);
   const clipboard = () => page.evaluate(() => navigator.clipboard.readText());
-  await page.getByRole('button', { name: 'Copy code', exact: true }).click();
+  await button(page, 'Copy theme code').click();
   await expect.poll(clipboard).toBe(code);
-  await page.getByRole('button', { name: 'Copy link', exact: true }).click();
+  await button(page, 'Copy the link to this theme').click();
   await expect.poll(clipboard).toBe(page.url());
   expect(new URL(page.url()).origin + new URL(page.url()).pathname).toBe(preview + 'create/');
   await page.goto(await clipboard());
-  await expect(page.locator('[data-preset-code]')).toHaveValue(code);
+  await expectCode(page, code);
 });

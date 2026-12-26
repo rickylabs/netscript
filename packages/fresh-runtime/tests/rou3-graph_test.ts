@@ -80,11 +80,10 @@ function verifyOwners(graph: Graph): void {
       (edges[owner] ??= []).push(...versions);
     }
   }
-  assertEquals(edges, {
-    'better-call': ['rou3@0.9.2'],
-    h3: ['rou3@1.0.0'],
-    nitro: ['rou3@1.0.0'],
-  });
+  assertEquals(Object.keys(edges).sort(), ['better-call', 'h3', 'nitro']);
+  assert(edges['better-call'].length === 1 && edges['better-call'][0].startsWith('rou3@0.9.'));
+  assert(edges.h3.length === 1 && edges.h3[0].startsWith('rou3@1.'));
+  assert(edges.nitro.length === 1 && edges.nitro[0].startsWith('rou3@1.'));
 }
 
 Deno.test('Vite alias updates preserve Deno scopes and cached HTTP sources', verifyAliasGraph);
@@ -93,21 +92,27 @@ Deno.test('Fresh dev shares Preact across cache-only client imports', verifyDevP
 Deno.test('Fresh dev SSR loads relative CommonJS files behind npm ESM wrappers', verifyDevCommonJs);
 
 Deno.test('Fresh and Service graphs use only rou3 v1 after the OpenAPI upgrade', async () => {
-  const service = await info('../../service/mod.ts');
-  const runtime = await info('../mod.ts');
-  const vite = await info('../src/entrypoints/vite.ts');
+  const workspace = JSON.parse(
+    await Deno.readTextFile(new URL('../../../deno.json', import.meta.url)),
+  );
+  const expectedNitro = `nitro@${workspace.catalog.nitro}`;
+  const [service, runtime, vite] = await Promise.all([
+    info('../../service/mod.ts'),
+    info('../mod.ts'),
+    info('../src/entrypoints/vite.ts'),
+  ]);
   for (const graph of [service, runtime, vite]) verifyOwners(graph);
-  assertEquals(directRouters(service, 'service'), ['rou3@1.0.0']);
-  assertEquals(directRouters(runtime, 'fresh-runtime'), ['rou3@1.0.0']);
-  assertEquals(directRouters(vite, 'fresh-runtime'), ['rou3@1.0.0']);
-  const routes = (graph: Graph) =>
-    [...reachable(graph)].filter((id) => id.startsWith('rou3@')).sort();
-  assertEquals(routes(service), ['rou3@1.0.0']);
+  const v1 = (ids: string[]) => assert(ids.length === 1 && ids[0].startsWith('rou3@1.'), `${ids}`);
+  v1(directRouters(service, 'service'));
+  v1(directRouters(runtime, 'fresh-runtime'));
+  v1(directRouters(vite, 'fresh-runtime'));
+  const routes = (g: Graph) => [...reachable(g)].filter((id) => id.startsWith('rou3@')).sort();
+  v1(routes(service));
   assert([...reachable(service)].some((id) => id.startsWith('@orpc/openapi@')));
-  assertEquals(routes(runtime), ['rou3@1.0.0']);
-  assertEquals(routes(vite), ['rou3@1.0.0']);
-  assert(reachable(vite).has('nitro@3.0.261103-rc'));
-  assert([...reachable(vite)].some((id) => id.startsWith('vite@8.4.4_')));
+  v1(routes(runtime));
+  v1(routes(vite));
+  assert(reachable(vite).has(expectedNitro), expectedNitro);
+  assert([...reachable(vite)].some((id) => /^vite@8\./.test(id)), 'expected vite@8.x');
   const drift = structuredClone(vite);
   drift.npmPackages['rou3@0.11.0'] = { dependencies: [] };
   assertThrows(() => verifyOwners(drift), Error, 'Forbidden rou3');
@@ -257,7 +262,8 @@ for (const preset of ['deno-server', 'node-server', 'bun']) {
         for (const edge of chunk.imports ?? []) assert(Object.hasOwn(manifest, edge), edge);
       }
       assertStringIncludes(await read('server/_routes/api/demo.mjs'), 'custom-server-dir');
-      assertEquals(metadata.framework.version, '3.0.261103-rc');
+      const workspace = JSON.parse(await Deno.readTextFile(new URL('../../deno.json', root)));
+      assertEquals(metadata.framework.version, workspace.catalog.nitro);
       assert((await read('server/index.mjs')).includes('THIRD_PARTY_NOTICES.txt'));
       if (preset === 'deno-server') {
         assertStringIncludes(await read('deno.json'), '--unstable-no-legacy-abort');

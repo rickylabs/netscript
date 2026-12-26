@@ -13,16 +13,20 @@ const hit = (values: Partial<Hit>): Hit => ({
 });
 
 Deno.test('the best results stand first when they belong to several groups', () => {
-  const symbol = hit({ kind: 'Symbol', name: 'definePage', scope: 'Reference' });
-  const guide = hit({ name: 'Pages' });
-  const command = hit({ kind: 'Command', name: 'netscript init' });
-  const more = hit({ name: 'Partials' });
-  assertEquals(groupResults([symbol, guide, command, more]), [
+  const symbol = hit({ kind: 'Symbol', name: 'definePage', url: '/next/reference/fresh/#a' });
+  const guide = hit({ name: 'Pages', url: '/next/web-layer/builders/' });
+  const command = hit({ kind: 'Command', name: 'netscript init', url: '/next/reference/cli/' });
+  const more = hit({ name: 'Partials', url: '/next/web-layer/partials/' });
+  const recipe = hit({ name: 'Add a page', url: '/next/web-layer/how-to/add-a-page/' });
+  assertEquals(groupResults([symbol, guide, command, more, recipe], '/next/'), [
     { label: 'Best matches', hits: [symbol, guide, command] },
-    { label: 'Guides', hits: [more] },
+    { label: 'Explanation', hits: [more] },
+    { label: 'How-to guides', hits: [recipe] },
   ]);
-  assertEquals(groupResults([guide, more]), [{ label: 'Guides', hits: [guide, more] }]);
-  assertEquals(groupResults([]), []);
+  assertEquals(groupResults([guide, more], '/next/'), [
+    { label: 'Explanation', hits: [guide, more] },
+  ]);
+  assertEquals(groupResults([], '/next/'), []);
 });
 
 Deno.test('a result names the place where it was found', () => {

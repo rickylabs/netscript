@@ -47,7 +47,6 @@ Inspect the manifest with `inspectPlugin` from [`@netscript/plugin`](/reference/
 | `AUTH_PLUGIN_ID` | const | `"auth"` | Stable plugin id. |
 | `AUTH_PLUGIN_VERSION` | const | `"{{ releaseVersion }}"` | Auth plugin package version constant. |
 | `AUTH_API_SERVICE_NAME` | const | `"auth-api"` | Service name contributed by the auth plugin. |
-| `AUTH_API_DEFAULT_PORT` | const | `8094` | Default auth-api service port. |
 
 ## Remote session verification
 

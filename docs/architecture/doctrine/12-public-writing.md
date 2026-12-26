@@ -67,6 +67,27 @@ A reader who sees only the headings knows what the page covers.
 | Delivery guarantees                | What happens when things go wrong?   | A question                   |
 | Choose a queue provider            | Four decisions before you write code | A count used as a teaser     |
 | Requests per second                | How busy it can get                  | A technical term paraphrased |
+| Auth backends                      | The three backends                   | A count of what follows      |
+| How the contract connects layers   | One contract, four moves             | Two counts as a slogan       |
+| Offline sign-in                    | This also works offline              | Needs the text around it     |
+| Generated clients                  | Without the glue code                | Names what is missing        |
+| Commands and packages              | Things to look up                    | A placeholder for a subject  |
+
+`docs:copy` reads headings in Markdown and HTML, and the titles, captions and labels of components.
+It reports:
+
+- A question or an exclamation mark at the end.
+- A count from two to twelve and a plural at the start. A set that the API names is a subject, such
+  as "The six diagnosis states". "One trace across processes" states a fact and is allowed.
+- Two counts side by side.
+- A first word that points back: `or`, `and`, `but`, `also`, `so`, `then`, `it`, `this`, `these`. The
+  heading also stands alone in the table of contents.
+- `Without`, `no more` or `beyond` as the first word.
+- `something`, `anything`, `things` or `stuff`.
+- A period at the end of a heading below the first level. The title of a page can be a sentence.
+
+A renamed heading keeps its address: `## Auth backends {#the-three-backends}`. A README has no such
+syntax, so put `<a id="the-three-backends"></a>` above the heading.
 
 ### R-COPY-TERM. Use the engineering term, the same one every time
 
@@ -95,8 +116,8 @@ nothing. A version appears only where the reader needs one, and the build fills 
 | Method of a benchmark                                     | The receipt of the measurement, never the latest version |
 
 - A README has no build step. Its install command names the package without a version.
-- Benchmark charts name a series by its role: `NetScript-stable` and `NetScript-next`, or
-  `ns-stable` and `ns-next` in narrow places. New results then change the data and no label.
+- Benchmark charts and tables label the framework `NetScript` without a release version or
+  channel suffix. New results then change the data and no label.
 - Release notes and upgrade steps name versions, because the version is their subject.
 
 ### R-COPY-PLAIN. Do not sell, apologise or perform
@@ -104,13 +125,23 @@ nothing. A version appears only where the reader needs one, and the build fills 
 The facts carry the page. Remove these wherever they appear:
 
 - Praise for the product: `seamless`, `effortless`, `powerful`, `robust`, `cutting-edge`,
-  `enterprise-grade`, `world-class`.
-- Verbs from advertising: `unlock`, `unleash`, `empower`, `elevate`, `supercharge`, `leverage`.
+  `enterprise-grade`, `world-class`, `groundbreaking`, `transformative`, `holistic`, `pivotal`,
+  `paramount`.
+- Words from advertising: `unlock`, `unleash`, `empower`, `elevate`, `supercharge`, `leverage`,
+  `foster`, `reimagine`, `synergy`, `tapestry`, `testament`. "Elevate the privileges" and "elevated
+  latency" are engineering terms.
 - Words that judge the reader: `simply`, `easily`, `obviously`, `of course`.
-- An introduction that announces the page: `In this guide, we will`, `Let's dive in`.
-- Contrast used for effect: `not just a queue`, `It is not X. It is Y.` State the true half.
-- Rhetorical questions, exclamation marks, emoji, and a closing line that repeats the point.
-- Three parallel clauses written for rhythm.
+- An introduction that announces the page: `In this guide, we will`, `Let's dive in`, `This page
+  explains`. Start with the subject: "A saga keeps its state in PostgreSQL."
+- A stock transition: `when it comes to`, `here's the kicker`, `think of it as`, `at the end of the
+  day,`, `in summary,`.
+- Contrast used for effect: `not just a queue`, `It is not X. It is Y.`, `No agents. No daemons.
+  Just one process.` State the true half.
+- A division of labor as a pitch: `You write the job. We run it.` Say in one sentence what the
+  component does with the input.
+- Rhetorical questions, exclamation marks, emoji, and a closing line that repeats the point, such as
+  `That's it.`, `Nothing else.` or `Done.`
+- Three parallel clauses written for rhythm: `store it, run it and retry it`.
 - Software described as a person: a contract that promises, a service that knows.
 - A dash, a middot or a bullet character used as punctuation. Use a period, a comma, a colon or a
   table.
@@ -140,7 +171,9 @@ such as orders, appears on the page of that starter.
 ### R-COPY-LENGTH. Say it once
 
 - One idea in a sentence, and one sentence for an idea. Present tense.
-- An opening paragraph has at most 60 words, a caption 25, a margin note 35.
+- An opening paragraph has at most 60 words, a caption 25, a margin note 35. `docs:copy` counts the
+  first paragraph of a page and the lead of its hero. Move the rest into the next paragraph, with
+  every default and limit.
 - Compare with a table. List steps in the order in which the reader does them.
 - A label is the shortest text that is still correct: "Dead letters", not "Failed messages go here".
 - An illustration can be understood without the paragraph beside it.
@@ -149,6 +182,10 @@ such as orders, appears on the page of that starter.
 
 Public text contains no reviewer names, review rounds, finding numbers, decisions, tool names or
 internal links. It names no private project or customer (AP-26).
+
+`docs:copy` reports issue and pull request numbers, and RFCs of this repository (`RFC 0017`). A
+published standard such as RFC 8291 is a source, and a page can cite it. Under `docs/content/` a
+standard also needs a `copy-ok` reason.
 
 ### R-COPY-PRODUCTION. Keep public surfaces production-ready; track defects and gaps in issues
 
@@ -166,6 +203,11 @@ website copy, or interface text.
   facts, never as apologies, defect disclaimers, or "not yet supported" notes.
 - Do not cite open issue numbers (`provisional until #...`, `tracked in #...`) or internal design
   anchors in public copy.
+- `docs:copy` reports `not yet supported`, `not yet verified`, `is unverified`, `coming soon`,
+  `work in progress`, `known limitation` and `provisional until`. It does not report a condition of the
+  program, such as "when the file is not yet present".
+- Removing a caveat does not remove a fact. When the product has a boundary, state it: "Hops and
+  CIDRs are not verified."
 
 ## What a feature page must answer
 
@@ -197,9 +239,13 @@ An error message says what failed, with which value, and what to do next.
    write, check, compare with the source.
 2. `deno task docs:copy` fails when a file has more findings than
    `.llm/tools/docs/copy-baseline.json` allows. A file that is not in the baseline allows none. The
-   numbers in the baseline only go down.
+   numbers in the baseline only go down. It reads the READMEs, `docs/content`, `docs/site`,
+   `docs/presentation`, the visible text of Vento components, and the strings of
+   `apps/docs/content/*.ts`.
 3. `deno task docs:snippets`, `docs:links` and `docs:accuracy` check code, links and API claims.
-4. A reviewer who did not write the text reads it as the architect described above. A sentence the
+4. The author makes a second pass with `.agents/skills/slop-sense/`, for the patterns that need
+   judgement. Its score is a measurement and not a gate.
+5. A reviewer who did not write the text reads it as the architect described above. A sentence the
    reviewer cannot trace to a source is a defect, like a failing test.
 
 An exception needs a reason in the file, on the line or the line above:
@@ -207,6 +253,8 @@ An exception needs a reason in the file, on the line or the line above:
 ```md
 <!-- copy-ok: minimiser quotes the upstream documentation -->
 ```
+
+In TypeScript the same exception is a comment: `// copy-ok: minimiser quotes the upstream menu`.
 
 ## Checklist
 

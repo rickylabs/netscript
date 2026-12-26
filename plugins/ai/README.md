@@ -5,8 +5,8 @@
 [![Docs](https://img.shields.io/badge/docs-rickylabs.github.io-blue)](https://rickylabs.github.io/netscript/)
 
 **The generated chat route is unauthenticated.** Protect it with the
-[session guard](../../docs/site/reference/plugin-ai/index.md#protect-the-chat-route) before
-deployment.
+[session guard](https://rickylabs.github.io/netscript/next/reference/plugin-ai/#protect-the-chat-route)
+before deployment.
 
 The starter sends a single turn, keeps no session history and limits each request to 64 KiB.
 It uses the default model if a requested model is missing from `AI_MODELS` or belongs to
@@ -15,12 +15,12 @@ another provider. Run
 your files under `ai/`.
 
 **The AI plugin for NetScript: one install scaffolds an app-owned, in-process chat, tool, and agent
-surface — typed userland files that call the AI engine directly, with no gateway in between.**
+surface of typed userland files that call the AI engine directly, with no gateway in between.**
 
 Most AI integrations bolt a proxy service onto your app and hide the interesting code behind it.
 `@netscript/plugin-ai` takes the opposite stance: `netscript plugin install ai` emits a small set of
-typed files under `ai/` — a composition root, a model registry, a streaming chat route, a chat
-island, and starter tool and agent stubs — and every one of them is yours to edit. The generated
+typed files under `ai/` (a composition root, a model registry, a streaming chat route, a chat
+island, and starter tool and agent stubs), and every one of them is yours to edit. The generated
 route calls the AI engine inside your app's own server process; no AI gateway or extra network hop
 is scaffolded.
 
@@ -31,19 +31,19 @@ dependencies directly, so upgrading the engine never means regenerating your cod
 
 ## Why teams use it
 
-- **App-owned output** — every scaffolded file is a typed wrapper importing the installed
+- **App-owned output**: every scaffolded file is a typed wrapper importing the installed
   dependency, never a copy of framework source; edit them like any other file in your repo.
-- **Fully in-process by default** — the generated chat stream route runs the agent loop inside your
+- **Fully in-process by default**: the generated chat stream route runs the agent loop inside your
   server, keeping latency, secrets, and observability in one place.
-- **Streaming with cancellation** — cancelling the response stream stops the
+- **Streaming with cancellation**: cancelling the response stream stops the
   agent loop and the chat connection exposes `stop()`, so clients can cancel a generation
   mid-stream.
-- **Typed model registry** — `ai/models.ts` centralizes provider ids and `provider:model-id` refs;
+- **Typed model registry**: `ai/models.ts` centralizes provider ids and `provider:model-id` refs;
   change models by editing data, not routes.
-- **MCP client-side, where it belongs** — the scaffolded tool registry (`ai/mcp/registry.ts`)
+- **MCP client-side, where it belongs**: the scaffolded tool registry (`ai/mcp/registry.ts`)
   bridges MCP client transports from `@netscript/ai/mcp` into your tools; the plugin scaffolds no
   MCP server.
-- **Opt-in persistence** — thread persistence is a flag away, backed by a Deno KV thread store.
+- **Opt-in persistence**: thread persistence is a flag away, backed by a Deno KV thread store.
 
 ## MCP servers through service discovery
 
@@ -213,22 +213,33 @@ The always-current symbol list is
 [`deno doc jsr:@netscript/plugin-ai@<version>`](https://jsr.io/@netscript/plugin-ai/doc) (pin
 `<version>` on the pre-release line, as above).
 
+## Permissions
+
+- **Root `.`, `./contracts`, `./plugin`, `./public`, `./adapter`:** plain manifest, contract, and
+  artifact-descriptor definitions requiring no Deno permissions.
+- **`./scaffold` and `./adapter-cli`:** require `--allow-read` and `--allow-write` on the target
+  project directory to emit `ai/` modules and regenerate registries.
+- **Scaffolded app routes:** inherit `--allow-env` and `--allow-net` for configured model providers
+  and MCP servers, plus `--unstable-kv` when thread persistence is enabled.
+
 ## Docs
 
-- **AI plugin reference — scaffold surface and resources**:
+- **AI plugin reference** (scaffold surface and resources):
   [rickylabs.github.io/netscript/reference/plugin-ai/](https://rickylabs.github.io/netscript/reference/plugin-ai/)
-- **AI engine reference — providers, tools, agents, MCP client**:
+- **AI engine reference** (providers, tools, agents, MCP client):
   [rickylabs.github.io/netscript/reference/ai/](https://rickylabs.github.io/netscript/reference/ai/)
 - **API docs on JSR**: [jsr.io/@netscript/plugin-ai/doc](https://jsr.io/@netscript/plugin-ai/doc)
 
 ## Compatibility
 
-The scaffolded surface runs wherever your NetScript app runs (Deno 2.9+); thread persistence uses
+The scaffolded surface runs wherever your NetScript app runs
+([the pinned workspace Deno version](https://github.com/rickylabs/netscript/blob/next/.github/toolchain.env));
+thread persistence uses
 Deno KV. The manifest and contracts are plain data and types, importable in any TypeScript
-environment. Provider API keys are read by your app's own configuration — the plugin stores no
+environment. Provider API keys are read by your app's own configuration; the plugin stores no
 credentials.
 
 ## License
 
-Apache-2.0 — see [LICENSE](https://github.com/rickylabs/netscript/blob/main/LICENSE). Published to
+Apache-2.0. See [LICENSE](https://github.com/rickylabs/netscript/blob/main/LICENSE). Published to
 JSR with cryptographically verified provenance.

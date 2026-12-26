@@ -20,8 +20,8 @@ check the service.
 
 <!-- role: meta -->
 
-Install Deno {{version.deno}}. To run the service with Aspire, install the .NET SDK and the Aspire
-CLI {{version.aspire}}.
+Install Deno {{version.deno}}. To run the service with Aspire, install the Aspire CLI
+{{version.aspire}} and Docker.
 
 <!-- role: step -->
 
@@ -136,8 +136,9 @@ deno task aspire:start
 <!-- role: recovery -->
 
 **Message:** `aspire: command not found` **Cause:** The shell cannot find the Aspire CLI on `PATH`.
-**Fix:** Run `dotnet tool install -g Aspire.Cli --version {{version.aspire}}`. Open a new terminal
-in `my-app` and repeat the commands above.
+**Fix:** Run `curl -sSL https://aspire.dev/install.sh | bash -s -- --version {{version.aspire}}`. On Windows,
+follow the [install steps of Aspire](https://aspire.dev/get-started/install-cli/). Open a new
+terminal in `my-app` and repeat the commands above.
 
 <!-- role: body -->
 

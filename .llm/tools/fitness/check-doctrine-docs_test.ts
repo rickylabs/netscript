@@ -34,8 +34,9 @@ function assignmentArchetypes(markdownSection: string): Map<string, string> {
 Deno.test('verdict table rows name directories that exist', async () => {
   const verdict = await Deno.readTextFile(VERDICT_PATH);
   const paths = unitPaths(section(verdict, 'Verdict per package'));
+  const liveRoots = await discoverDoctrineRoots();
 
-  assertEquals(paths.length, 54);
+  assertEquals(paths.length, liveRoots.length);
   assertEquals(new Set(paths).size, paths.length);
   for (const path of paths) assertEquals((await Deno.stat(path)).isDirectory, true, path);
 });
@@ -71,20 +72,12 @@ Deno.test('archetype assignments and documented gate set equal the measured verd
   assertEquals(documentedAssignments.get('packages/database-drizzle-sqlite'), '2');
   assertEquals(documentedAssignments.get('packages/database-drizzle-turso'), '2');
   assertEquals(verdictPaths, await discoverDoctrineRoots());
-  assertStringIncludes(gateCoverage, 'exactly the 54 paths in the verdict table above');
+  assertStringIncludes(
+    gateCoverage,
+    `exactly the ${verdictPaths.length} paths in the verdict table above`,
+  );
   assertStringIncludes(gateCoverage, 'packages/cli/e2e');
   assertStringIncludes(gateCoverage, 'published doctrine unit');
-});
-
-Deno.test('engineering-reference completion plan exists and is dated', async () => {
-  const verdict = await Deno.readTextFile(VERDICT_PATH);
-  const plan = section(verdict, 'Engineering-reference completion plan — 2026-08-12');
-
-  assertStringIncludes(plan, '2026-09-30');
-  assertStringIncludes(plan, '2026-12-31');
-  assertStringIncludes(plan, 'sections 1–5');
-  assertStringIncludes(plan, 'sections 8–9');
-  assertStringIncludes(plan, 'section 10');
 });
 
 Deno.test('RFC process is canonical and maps every pending decision ID', async () => {

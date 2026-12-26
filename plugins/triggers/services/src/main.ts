@@ -62,7 +62,7 @@ import {
   type ManualDispatcher,
   type WebhookTestDelivery,
 } from '@netscript/plugin-triggers-core/runtime';
-import { TRIGGERS_API_DEFAULT_PORT, TRIGGERS_API_SERVICE_NAME } from '../../src/constants.ts';
+import { TRIGGERS_API_SERVICE_NAME } from '../../src/constants.ts';
 import { PLUGIN_PACKAGE_VERSION } from '../../src/package-metadata.generated.ts';
 import type { KvStore } from '@netscript/kv';
 import { loadProjectTriggerDefinitions } from '../../src/runtime/project-trigger-registry.ts';
@@ -436,7 +436,7 @@ function isWebhookDefinition(
   return definition.kind === 'webhook';
 }
 
-export { TRIGGERS_API_DEFAULT_PORT, TRIGGERS_API_SERVICE_NAME };
+export { TRIGGERS_API_SERVICE_NAME };
 
 function resolveServicePort(explicitPort: number | undefined): number {
   if (explicitPort !== undefined) return explicitPort;

@@ -4,7 +4,7 @@
 [![CI](https://github.com/rickylabs/netscript/actions/workflows/ci.yml/badge.svg)](https://github.com/rickylabs/netscript/actions/workflows/ci.yml)
 [![Docs](https://img.shields.io/badge/docs-rickylabs.github.io-blue)](https://rickylabs.github.io/netscript/)
 
-**Standalone, provider-neutral transactional SMS transport for NetScript (RFC 0021): GSM-7/UCS-2
+**Standalone, provider-neutral transactional SMS transport for NetScript: GSM-7/UCS-2
 segment guards, WebOTP formatting, Bird Platform API v1, Twilio REST, signed delivery/STOP webhooks,
 and layered conformance testing.**
 
@@ -64,10 +64,24 @@ console.log(outcome.status);
 | `@netscript/sms/webhooks` | Signed delivery-status and inbound STOP opt-out verifiers (`verifyBirdSmsWebhook` Standard Webhooks HMAC-SHA-256, `verifyTwilioWebhook` `X-Twilio-Signature` HMAC-SHA-1).                                            |
 | `@netscript/sms/testing`  | `createCapturingSmsTransport` (redacting `sensitivity: 'auth_secret'` by default), `createFixedTransportClock`, and `verifySmsTransportCoreConformance`.                                                             |
 
+## Delivery outcomes and limits
+
+`SmsTransportPort.send()` returns a five-state `SmsTransportOutcome` (`provider_accepted`, `transient_error`, `failed`, `invalid_config`, or `ambiguous`) and never reports `delivered` (final delivery arrives through `getMessageStatus` or signed webhooks):
+
+- `preHandoff: true` on `failed`, `invalid_config`, and pre-handoff `transient_error` (`wallet_exhausted`, `rate_limited`, `provider_unavailable`) proves the provider did not accept delivery responsibility.
+- `preHandoff: false` appears only on `ambiguous` (`connection_reset_after_write`, `response_timeout`, `http_408`, `http_5xx`, `unparseable_success_response`, `conflict_unverified`), paired with an explicit `retryPolicy` (`same_idempotency_key_only`, `reconcile_status_first`, or `manual_or_webhook_only`).
+- `maxSegments` and `allowUcs2` enforce GSM-7 / UCS-2 packing limits pre-handoff (`segment_limit_exceeded`, `encoding_rejected`).
+
+## Permissions
+
+- **Root `.`, `./text`, `./webhooks`, `./testing`:** run in memory and require no Deno permissions.
+- **`./routing`:** `createEnvSecretResolver()` requires `--allow-env` for `env` secrets and `--allow-read` for `file` secrets; `createStaticSecretResolver()` and recovery planners require no permissions.
+- **`./bird` and `./twilio`:** require `--allow-net` to the configured Bird regional (`eu1`/`us1`) or Twilio API host.
+
 ## Docs
 
 - **API docs on JSR:** [jsr.io/@netscript/sms/doc](https://jsr.io/@netscript/sms/doc)
 
 ## License
 
-Apache-2.0 — see [LICENSE](https://github.com/rickylabs/netscript/blob/main/LICENSE).
+Apache-2.0. See [LICENSE](https://github.com/rickylabs/netscript/blob/main/LICENSE).

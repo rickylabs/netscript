@@ -19,8 +19,8 @@ const SYNTAX: readonly Syntax[] = [
   'tag',
   'type',
 ];
-/** The block itself, a line that a diff adds or removes, and the card of a type. */
-const GROUNDS = ['--well', '--ok-soft', '--err-soft', '--canvas'];
+/** The block itself, a line that a diff adds or removes, the card of a type, and code in a sentence. */
+const GROUNDS = ['--well', '--ok-soft', '--err-soft', '--canvas', '--hover'];
 
 /** The variable that gives a kind of code its colour. */
 function colourOf(kind: string): string {
@@ -49,8 +49,8 @@ for (const [scheme, values] of Object.entries(SCHEMES)) {
       for (const kind of SYNTAX) check(colourOf(kind), ground);
       check('--ink', ground);
     }
-    // The path, the button, a tab and the text of a card.
-    for (const ground of ['--well', '--canvas']) check('--muted', ground);
+    // The path, the button, a tab, the text of a card, and code in the text of a card.
+    for (const ground of ['--well', '--canvas', '--hover']) check('--muted', ground);
     // The signs of a diff.
     check('--ok', '--ok-soft');
     check('--err', '--err-soft');

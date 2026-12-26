@@ -1,5 +1,6 @@
 import type { ComponentType, VNode } from 'preact';
 import { Layout } from '../components/layout.tsx';
+import { HUB_INTRO, HUB_PATH, HUB_TITLE } from '../content/hub-model.ts';
 import { DESCRIPTION, HEADLINE, TITLE } from '../landing/page.ts';
 import { findManifestPage, logicalPage, site } from '../site.ts';
 import { resolveDocsUrl } from '../../../tools/docs-site/url-resolver.ts';
@@ -31,6 +32,13 @@ const forms = Object.fromEntries(
 const SCHEME_SCRIPT =
   `(function(){var s;try{s=localStorage.getItem('ns-theme')}catch(e){}if(s!=='light'&&s!=='dark'){s=matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light'}document.documentElement.setAttribute('data-scheme',s)})()`;
 
+/** The pages of this app that the manifest does not know. */
+const OWN_PAGES: Readonly<Record<string, readonly [name: string, description?: string]>> = {
+  '/benchmarks/': ['Benchmarks'],
+  '/explore/': ['System Explorer'],
+  [HUB_PATH]: [HUB_TITLE, HUB_INTRO],
+};
+
 /** The browser loads this file before it reads the styles, so the text changes its font early. */
 const TEXT_FONT = 'fonts/host-grotesk-latin.woff2';
 
@@ -39,9 +47,11 @@ export default function App({ Component, url }: { Component: ComponentType; url:
   const page = findManifestPage(url);
   const path = logicalPage(url);
   const isLanding = path === '/';
-  const name = page?.title ?? (path === '/explore/' ? 'System Explorer' : 'Benchmarks');
+  const isBuilder = path === '/create/';
+  const [ownName, ownDescription] = OWN_PAGES[path] ?? [];
+  const name = page?.title ?? ownName ?? 'NetScript';
   const title = isLanding ? TITLE : `${name} | NetScript`;
-  const description = isLanding ? DESCRIPTION : page?.description ?? name;
+  const description = isLanding ? DESCRIPTION : page?.description ?? ownDescription ?? name;
   const asset = (name: string) => resolveDocsUrl(site.baseUrl, '/' + name);
   // A site that shows a preview of the link needs the whole address.
   const address = (path: string) => new URL(resolveDocsUrl(site.baseUrl, path), site.baseUrl).href;
@@ -86,7 +96,7 @@ export default function App({ Component, url }: { Component: ComponentType; url:
         <link rel='stylesheet' href={asset(site.styles[path])} />
       </head>
       <body>
-        {isLanding ? <Component /> : (
+        {isLanding || isBuilder ? <Component /> : (
           <Layout site={site} page={page} path={path}>
             <Component />
           </Layout>

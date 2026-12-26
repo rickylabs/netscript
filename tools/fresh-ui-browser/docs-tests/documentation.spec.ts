@@ -6,6 +6,7 @@ import {
   setPreviewSize,
   TABS_ARTICLE,
 } from './documentation-checks.ts';
+import { app, openBuilder } from './builder-controls.ts';
 
 test.use({ baseURL: preview });
 test.beforeEach(setPreviewSize);
@@ -27,7 +28,6 @@ test('compiled articles, catalog frames, builder and agent files stay in the pre
       'design-system/components/button/',
       'tutorials/chat/03-chat-ui/',
       'upgrade/',
-      'create/',
     ]
   ) {
     await page.goto(path);
@@ -50,20 +50,18 @@ test('compiled articles, catalog frames, builder and agent files stay in the pre
       await iframe.scrollIntoViewIfNeeded();
       await expect(iframe.contentFrame().locator('body')).not.toBeEmpty();
     }
-    if (path === 'create/') {
-      for (
-        const link of [
-          'design-system/token-contract/',
-          'web-layer/how-to/theme-your-app/',
-        ]
-      ) {
-        await expect(
-          page.locator('article a[href="' + mount + link + '"]').first(),
-        ).toBeAttached();
-      }
-      await expect(page.locator('article iframe').first()).toBeVisible();
-    }
   }
+  // The theme builder draws its whole page itself.
+  await openBuilder(page);
+  await expect(page.getByRole('heading', { level: 1, name: 'Theme builder' })).toBeVisible();
+  await expect(app(page).getByRole('heading', { level: 1 })).toBeVisible();
+  for (const link of ['design-system/token-contract/', 'web-layer/how-to/theme-your-app/']) {
+    const { origin } = new URL(preview);
+    const links = page.locator(`article a[href="${mount + link}"]`);
+    await expect(links).not.toHaveCount(0);
+    expect((await page.request.get(origin + mount + link)).ok(), link).toBe(true);
+  }
+  expect((await page.request.get('create/index.md')).ok()).toBe(true);
   expect(errors).toEqual([]);
 });
 test('the current branch expands and closing the bottom sheet returns focus', async ({ page }) => {
@@ -123,11 +121,10 @@ test('desktop top bar stays aligned, marks active sections, and switches channel
     const mobileLefts: number[] = [];
     for (
       const path of [
+        'docs/',
         'explore/',
         'benchmarks/',
         'web-layer/builders/',
-        'create/',
-        'comparisons/benchmarks/',
       ]
     ) {
       await page.goto(path);
@@ -162,17 +159,6 @@ test('desktop top bar stays aligned, marks active sections, and switches channel
     expect(layout.rowWidth).toBeGreaterThanOrEqual(300);
     expect(layout.markers).not.toContain('list-item');
 
-    // Wide manifest pages (/create/, /comparisons/benchmarks/) have no breadcrumb. Their sections open from the header.
-    for (const path of ['create/', 'comparisons/benchmarks/']) {
-      await page.goto(path);
-      const wideMobile = await page.evaluate(() => {
-        const crumb = document.querySelector('.docs-breadcrumb');
-        const row = document.querySelector('.docs-inpage');
-        const opener = document.querySelector('[data-open-sections]');
-        return { hasRow: Boolean(crumb || row), canOpen: Boolean(opener) };
-      });
-      expect(wideMobile, path).toEqual({ hasRow: false, canOpen: true });
-    }
     return;
   }
 
@@ -183,7 +169,7 @@ test('desktop top bar stays aligned, marks active sections, and switches channel
     height: number;
   }[] = [];
   const desktopLanes = 'header nav[aria-label="Documentation lanes"]';
-  for (const path of ['explore/', 'benchmarks/', 'web-layer/builders/']) {
+  for (const path of ['docs/', 'explore/', 'benchmarks/', 'web-layer/builders/']) {
     await page.goto(path);
     const box = await page.evaluate((sel) => ({
       logoLeft: document.querySelector('.docs-logo')!.getBoundingClientRect().left,
@@ -192,7 +178,9 @@ test('desktop top bar stays aligned, marks active sections, and switches channel
       height: document.querySelector('header')!.getBoundingClientRect().height,
     }), desktopLanes);
     positions.push({ path, ...box });
-    if (path === 'explore/') {
+    if (path === 'docs/') {
+      await expect(page.locator(desktopLanes + ' a[aria-current=page]')).toHaveText('Docs');
+    } else if (path === 'explore/') {
       await expect(page.locator(desktopLanes + ' a[aria-current=page]'))
         .toHaveText('Explore');
       await expect(page.locator('.docs-banner a[data-channel-link=stable]'))
@@ -289,23 +277,10 @@ test('desktop top bar stays aligned, marks active sections, and switches channel
   );
   expect(laneHoverMatchesFg).toBe(true);
 
-  // Verify wide manifest pages hide breadcrumbs and mobile TOC on desktop.
-  for (const path of ['create/', 'comparisons/benchmarks/']) {
-    await page.goto(path);
-    const wideDesktop = await page.evaluate(() => {
-      const crumb = document.querySelector('.docs-breadcrumb');
-      const toc = document.querySelector('.docs-mobile-toc');
-      return {
-        crumbHidden: !crumb || getComputedStyle(crumb).display === 'none',
-        tocHidden: !toc || getComputedStyle(toc).display === 'none',
-      };
-    });
-    expect(wideDesktop, path).toEqual({ crumbHidden: true, tocHidden: true });
-  }
-
   // At every width between a tablet and a wide screen the header is one row without overlap.
   await page.goto('web-layer/builders/');
-  for (const width of [1061, 1101, 1185, 1240, 1320, 1361]) {
+  const logo = (await page.locator('.docs-brand').boundingBox())!.width;
+  for (const width of [1140, 1200, 1201, 1240, 1320, 1399, 1400, 1439]) {
     await page.setViewportSize({ width, height: 900 });
     const tight = await page.evaluate((sel) => {
       const header = document.querySelector('header')!.getBoundingClientRect();
@@ -314,12 +289,14 @@ test('desktop top bar stays aligned, marks active sections, and switches channel
         .getBoundingClientRect();
       return {
         height: header.height,
+        logo: document.querySelector('.docs-brand')!.getBoundingClientRect().width,
         lanesRight: lanes.right,
         toolsLeft: tools.left,
         overflowX: document.documentElement.scrollWidth - innerWidth,
       };
     }, desktopLanes);
     expect(tight.height, `width ${width}`).toBeLessThanOrEqual(65);
+    expect(tight.logo, `width ${width}`).toBe(logo);
     expect(tight.lanesRight, `width ${width}`).toBeLessThanOrEqual(
       tight.toolsLeft,
     );
@@ -410,11 +387,11 @@ test('breadcrumbs expose direct steps, phone tables sit in two columns, and 320 
   expect(steps[0]).toBe('Home');
   expect(steps.at(-1)).toBeTruthy();
 
-  await page.goto('create/');
-  const wideSteps = await page.locator('[aria-label="Breadcrumb"] > *').evaluateAll((nodes) =>
+  await page.goto('upgrade/');
+  const topSteps = await page.locator('[aria-label="Breadcrumb"] > *').evaluateAll((nodes) =>
     nodes.map((node) => node.textContent?.trim() ?? '')
   );
-  expect(wideSteps.length).toBeGreaterThanOrEqual(2);
+  expect(topSteps.length).toBeGreaterThanOrEqual(2);
 
   if (page.viewportSize()!.width === 390) {
     const touch = await browser.newContext({
@@ -475,7 +452,7 @@ test.describe('static reader', () => {
     await page.goto('web-layer/builders/');
     await expect(page.locator('article pre').first()).toBeVisible();
     await expect(page.locator('.docs-search')).toBeHidden();
-    await expect(page.locator('[data-code-copy]:visible')).toHaveCount(0);
+    await expect(page.locator('[data-code-copy]:visible, [data-code-wrap]:visible')).toHaveCount(0);
     if (page.viewportSize()!.width === 390) {
       await page.locator('.docs-mobile > details > summary').click();
       await expect(page.locator('.docs-menu [aria-current=page]'))
