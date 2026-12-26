@@ -38,6 +38,8 @@ export function ContextMenu(
   const [local, setLocal] = useState(defaultOpen),
     [point, setPoint] = useState<{ x: number; y: number } | null>(null);
   const root = useRef<HTMLDivElement>(null), trigger = useRef<HTMLDivElement>(null), id = useId();
+  /** The last pointer that was pressed on the area. */
+  const pressed = useRef(0);
   const unavailable = disabled || items.length === 0, isOpen = !unavailable && (open ?? local);
   const change = (next: boolean) => {
     if (next === isOpen) return;
@@ -69,6 +71,13 @@ export function ContextMenu(
       );
     };
     stay();
+    // A right click or a long press can open the menu before the release. The menu takes the
+    // release, because the browser closes a menu when a pointer is released beside it.
+    try {
+      content.setPointerCapture(pressed.current);
+    } catch {
+      // The finger is up already, or the keyboard opened the menu.
+    }
     const sizes = new ResizeObserver(stay);
     sizes.observe(content, { box: 'border-box' });
     addEventListener('resize', stay);
@@ -115,6 +124,11 @@ export function ContextMenu(
         tabIndex={unavailable ? -1 : 0}
         data-scope='context-menu'
         data-part='trigger'
+        onPointerDown={(event) => {
+          pressed.current = event.pointerId;
+          // Like a press anywhere else beside the menu. A second right click opens it again.
+          change(false);
+        }}
         onKeyDown={(event) => {
           if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
             if (unavailable) return;
