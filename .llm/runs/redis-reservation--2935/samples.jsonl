@@ -1,6 +1,0 @@
-{"limit":1000000,"allowed":256,"quota":0,"calls":256,"publish":0,"elapsedMs":26.178098000000034,"p99Ms":22.291843,"cpuUs":15469}
-{"limit":100,"allowed":100,"quota":156,"calls":256,"publish":0,"elapsedMs":8.369824000000051,"p99Ms":7.1122430000000065,"cpuUs":13650}
-{"limit":1000000,"allowed":256,"quota":0,"calls":256,"publish":0,"elapsedMs":11.515349000000015,"p99Ms":9.272008,"cpuUs":18253}
-{"limit":100,"allowed":100,"quota":156,"calls":256,"publish":0,"elapsedMs":6.919070000000033,"p99Ms":5.110343999999998,"cpuUs":13416}
-{"limit":1000000,"allowed":256,"quota":0,"calls":256,"publish":0,"elapsedMs":9.417410999999959,"p99Ms":5.683430000000001,"cpuUs":14640}
-{"limit":100,"allowed":100,"quota":156,"calls":256,"publish":0,"elapsedMs":5.446264999999983,"p99Ms":2.8660409999999956,"cpuUs":9889}

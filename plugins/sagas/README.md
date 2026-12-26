@@ -7,7 +7,7 @@
 **The saga-orchestration plugin for NetScript: one install wires durable multi-step workflows with
 compensation, a Saga API service, saga CLI commands, and Aspire orchestration into your app.**
 
-Long-running business flows — checkout, onboarding, provisioning — fail in the middle, and the code
+Long-running business flows (checkout, onboarding, provisioning) fail in the middle, and the code
 that unwinds a half-finished flow is the code nobody gets right ad hoc. `@netscript/plugin-sagas`
 ships saga orchestration as one declarative manifest: `netscript plugin install saga` scaffolds a
 sagas workspace, registers the Saga API service, provisions durable state storage, and adds the saga
@@ -15,26 +15,25 @@ runtime to your Aspire AppHost so in-flight workflows survive restarts and resum
 
 The manifest is plain data. Hosts read it to generate files and wiring; nothing executes until your
 app boots. The saga DSL, engine, and runtime ports live in
-[`@netscript/plugin-sagas-core`](https://jsr.io/@netscript/plugin-sagas-core) — this package binds
+[`@netscript/plugin-sagas-core`](https://jsr.io/@netscript/plugin-sagas-core); this package binds
 them to a NetScript host.
 
 ## Why teams use it
 
-- **One manifest, whole capability** — `sagasPlugin` declares the Saga API service, the saga
+- **One manifest, whole capability**: `sagasPlugin` declares the Saga API service, the saga
   runtime, stream topics, database schema, runtime-config topics, contract versions, and Aspire
   resources as typed contribution axes the host turns into running processes.
-- **Compensation built in** — workflows declare forward steps and compensations; saga state is
+- **Compensation built in**: workflows declare forward steps and compensations; saga state is
   persisted so a crash mid-flow resumes instead of stranding half-applied effects.
-- **Saga API included** — the Aspire-discovered `sagas-api` service backs saga and instance
+- **Saga API included**: the Aspire-discovered `sagas-api` service backs saga and instance
   introspection over a versioned contract. Publish durably enqueues for the background runner and
   returns a non-2xx response on enqueue failure or deadline expiry.
-- **An operations CLI** — `list`, `inspect`, `add-saga`, `update-saga`, `remove-saga`,
+- **An operations CLI**: `list`, `inspect`, `add-saga`, `update-saga`, `remove-saga`,
   `generate-registry`, and `publish` cover authoring and inspection; `inspect` degrades gracefully
   to a local source scan when the Saga API is not running.
-- **Stable identity constants** — `SAGAS_PLUGIN_ID` and `SAGAS_API_SERVICE_NAME` identify the
-  contribution. `SAGAS_API_DEFAULT_PORT` remains a deprecated compatibility-only export and is not a
-  runtime fallback.
-- **Durable streams + Aspire** — `./streams` publishes saga entities to durable stream topics;
+- **Stable identity constants**: `SAGAS_PLUGIN_ID` and `SAGAS_API_SERVICE_NAME` identify the
+  contribution.
+- **Durable streams + Aspire**: `./streams` publishes saga entities to durable stream topics;
   `./aspire` contributes the saga resources to the AppHost.
 
 ## Installing before the first definition
@@ -176,7 +175,7 @@ From the root of a NetScript project:
 netscript plugin install saga --name sagas
 ```
 
-The plugin owns its setup — the CLI ships no embedded templates. The scaffolder wires the Saga API
+The plugin owns its setup; the CLI ships no embedded templates. The scaffolder wires the Saga API
 service, the saga runtime, stream topics, the `ns_sagas` Drizzle database space, and Aspire
 resources into your workspace, then pins the matching `@netscript/*` versions. Sagas require Deno
 KV and optionally a relational database for durable state (`--saga-store-backend kv|database`); the
@@ -199,7 +198,7 @@ the pre-release line.
 
 ## Quick example
 
-Install the plugin, then inspect the saga surface — with no Saga API running, `inspect` reports the
+Install the plugin, then inspect the saga surface. With no Saga API running, `inspect` reports the
 runtime as unreachable and still scans local saga sources:
 
 ```bash
@@ -224,7 +223,6 @@ As a library, the manifest and identity constants are inspectable data:
 
 ```typescript
 import {
-  SAGAS_API_DEFAULT_PORT,
   SAGAS_API_SERVICE_NAME,
   SAGAS_PLUGIN_ID,
   sagasPlugin,
@@ -232,7 +230,6 @@ import {
 
 console.log(SAGAS_PLUGIN_ID); // "sagas"
 console.log(SAGAS_API_SERVICE_NAME); // "sagas-api"
-console.log(SAGAS_API_DEFAULT_PORT); // deprecated compatibility value; do not use for discovery
 console.log(sagasPlugin.name); // "@netscript/plugin-sagas"
 ```
 
@@ -255,25 +252,39 @@ The always-current symbol list is
 [`deno doc jsr:@netscript/plugin-sagas@<version>`](https://jsr.io/@netscript/plugin-sagas/doc) (pin
 `<version>` on the pre-release line, as above).
 
+## Permissions
+
+- **Root `.`, `./contracts`, `./plugin`, `./public`, `./aspire`, `./streams`, `./database/*`:**
+  plain manifest, contract, schema, and Aspire contribution modules requiring no Deno permissions.
+- **`./runtime`, `./service`, `./services`, `./streams/server`:** require `--allow-env` for Aspire
+  discovery and saga configuration, `--allow-net` for the Saga API listener, database/Redis
+  backends, and streams, `--allow-read` for generated saga registries, and `--unstable-kv` when
+  using Deno KV stores.
+- **`./cli`, `./adapter-cli`, `./scaffold`, `./doctor`, `./e2e`:** require `--allow-read`,
+  `--allow-write`, `--allow-env`, and `--allow-net` for scaffolding, registry generation, probes,
+  and API inspection.
+
 ## Docs
 
-- **Sagas reference — commands, service, and contract**:
+- **Sagas reference** (commands, service, and contract):
   [rickylabs.github.io/netscript/reference/sagas/](https://rickylabs.github.io/netscript/reference/sagas/)
-- **Background Processing — sagas alongside jobs and triggers**:
+- **Background Processing** (sagas alongside jobs and triggers):
   [rickylabs.github.io/netscript/background-processing/](https://rickylabs.github.io/netscript/background-processing/)
-- **Checkout saga tutorial — build a multi-step saga end to end**:
+- **Checkout saga tutorial** (build a multi-step saga end to end):
   [rickylabs.github.io/netscript/tutorials/storefront/04-checkout-saga/](https://rickylabs.github.io/netscript/tutorials/storefront/04-checkout-saga/)
 - **API docs on JSR**:
   [jsr.io/@netscript/plugin-sagas/doc](https://jsr.io/@netscript/plugin-sagas/doc)
 
 ## Compatibility
 
-The saga runtime, CLI, and Saga API service require Deno 2.9+ (they use `Deno.*` and Deno KV APIs).
+The saga runtime, CLI, and Saga API service require
+[the pinned workspace Deno version](https://github.com/rickylabs/netscript/blob/next/.github/toolchain.env)
+(they use `Deno.*` and Deno KV APIs).
 The manifest itself is plain data and can be imported anywhere TypeScript runs.
 
 ## License
 
-Apache-2.0 — see [LICENSE](https://github.com/rickylabs/netscript/blob/main/LICENSE). Published to
+Apache-2.0. See [LICENSE](https://github.com/rickylabs/netscript/blob/main/LICENSE). Published to
 JSR with cryptographically verified provenance.
 
 ## SQL command outbox and retention

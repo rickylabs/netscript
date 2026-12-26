@@ -1,4 +1,6 @@
-import { agentDocsFullCorpus } from '../../../packages/mcp/docs.ts';
+import { agentDocsFullCorpus, decodeAgentDocsPages } from '../../../packages/mcp/docs.ts';
+import { EMBEDDED_AGENT_DOCS_PAGES } from '../../../packages/mcp/src/infrastructure/docs/agent-docs-prose.generated.ts';
+import { loadReleaseDocsSource } from '../../../packages/mcp/src/infrastructure/release-embedded-docs-corpus.ts';
 import { assertEquals, assertRejects } from '@std/assert';
 import { join } from '@std/path';
 import {
@@ -185,4 +187,45 @@ Deno.test('CLI refuses --bundle-dir with --check so production assets cannot be 
   } finally {
     await Deno.remove(root, { recursive: true });
   }
+});
+
+Deno.test('agentDocsFullCorpus concatenates groups in stable CORPUS_ORDER', () => {
+  // Supply one page per corpus group in reverse order so any reordering of CORPUS_ORDER fails.
+  const corpus = agentDocsFullCorpus(
+    {
+      'pages/explanation/architecture.md': '# Explanation Page\n',
+      'pages/reference/sdk.md': '# Reference Page\n',
+      'pages/services-sdk/commands.md': '# Capabilities Page\n',
+      'pages/how-to/deploy.md': '# How-To Page\n',
+      'pages/tutorials/quickstart.md': '# Tutorials Page\n',
+      'pages/index.md': '# Start Page\n',
+    },
+    '0.0.12',
+  );
+  const headings = [
+    '# Start Page',
+    '# Tutorials Page',
+    '# How-To Page',
+    '# Capabilities Page',
+    '# Reference Page',
+    '# Explanation Page',
+  ];
+  const positions = headings.map((heading) => corpus.indexOf(heading));
+  for (let i = 0; i < positions.length; i++) {
+    assertEquals(positions[i] > 0, true, `missing heading ${headings[i]}`);
+    if (i > 0) {
+      assertEquals(
+        positions[i - 1] < positions[i],
+        true,
+        `${headings[i - 1]} must precede ${headings[i]}`,
+      );
+    }
+  }
+});
+
+Deno.test('committed offline MCP prose matches the corresponding production page rows', async () => {
+  const { documents } = await loadReleaseDocsSource();
+  const pages = await decodeAgentDocsPages(EMBEDDED_AGENT_DOCS_PAGES);
+  assertEquals(documents.length > 0, true);
+  for (const document of documents) assertEquals(document.source, pages[document.path]);
 });

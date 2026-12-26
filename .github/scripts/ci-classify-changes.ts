@@ -59,8 +59,7 @@
  * This module is pure (`decide`) plus a thin CLI. The CLI reads small inputs
  * from env, reads the potentially large rename-aware diff from a file, and
  * appends job outputs to `$GITHUB_OUTPUT`. It is exercised by
- * `ci-classify-changes.test.ts` and run as a self-check step in each
- * consuming workflow's classify job.
+ * `ci-classify-changes.test.ts` in the required `ci.yml` test shards.
  */
 
 /** Workflows that DEFINE the scaffold tiers; editing them escalates them. */
@@ -106,11 +105,13 @@ export interface Capabilities {
   docker: boolean;
   desktop: boolean;
   deno: boolean;
+  appsDocs: boolean;
   docs: boolean;
   surface: boolean;
   pages: boolean;
   pagesUi: boolean;
   freshUi: boolean;
+  freshUiTheme: boolean;
   freshBrowser: boolean;
 }
 
@@ -119,11 +120,13 @@ const NONE: Capabilities = {
   docker: false,
   desktop: false,
   deno: false,
+  appsDocs: false,
   docs: false,
   surface: false,
   pages: false,
   pagesUi: false,
   freshUi: false,
+  freshUiTheme: false,
   freshBrowser: false,
 };
 
@@ -132,11 +135,13 @@ const ALL: Capabilities = {
   docker: true,
   desktop: true,
   deno: true,
+  appsDocs: true,
   docs: true,
   surface: true,
   pages: true,
   pagesUi: true,
   freshUi: true,
+  freshUiTheme: true,
   freshBrowser: true,
 };
 
@@ -203,12 +208,13 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
  * unrecognised (which forces EVERYTHING).
  */
 /**
- * Paths whose behaviour the `packages/fresh` Playwright lane exercises in a real browser.
- * `packages/fresh-ui-themes` ships the theme bytes that fresh-ui's registry merges.
+ * Paths whose behaviour the `packages/fresh` and `packages/fresh-runtime` Playwright lanes
+ * exercise in a real browser. `packages/fresh-ui-themes` ships the theme bytes that fresh-ui's
+ * registry merges.
  */
 function isFreshBrowserSurface(path: string): boolean {
-  return path.startsWith('packages/fresh/') || path.startsWith('packages/fresh-ui/') ||
-    path.startsWith('packages/fresh-ui-themes/');
+  return path.startsWith('packages/fresh/') || path.startsWith('packages/fresh-runtime/') ||
+    path.startsWith('packages/fresh-ui/') || path.startsWith('packages/fresh-ui-themes/');
 }
 
 /** Inputs that can change the scaffold design gallery or its browser evidence. */
@@ -217,6 +223,40 @@ function isFreshUiGallerySurface(path: string): boolean {
     path.startsWith('packages/cli/src/kernel/assets/app/') ||
     path === 'packages/cli/src/kernel/assets/embedded.generated.ts' ||
     path === 'packages/cli/src/kernel/assets/publish-assets.generated.ts';
+}
+
+/** Exact registry UI components rendered by `tools/fresh-ui-browser/theme-fixture.tsx`. */
+const FRESH_UI_THEME_FIXTURE_COMPONENTS = new Set([
+  'packages/fresh-ui/registry/components/ui/alert-dialog.tsx',
+  'packages/fresh-ui/registry/components/ui/badge.tsx',
+  'packages/fresh-ui/registry/components/ui/button-group.tsx',
+  'packages/fresh-ui/registry/components/ui/button.tsx',
+  'packages/fresh-ui/registry/components/ui/card.tsx',
+  'packages/fresh-ui/registry/components/ui/checkbox.tsx',
+  'packages/fresh-ui/registry/components/ui/form-field.tsx',
+  'packages/fresh-ui/registry/components/ui/icon-button.tsx',
+  'packages/fresh-ui/registry/components/ui/input.tsx',
+  'packages/fresh-ui/registry/components/ui/label.tsx',
+  'packages/fresh-ui/registry/components/ui/menu-items.tsx',
+  'packages/fresh-ui/registry/components/ui/radio-group.tsx',
+  'packages/fresh-ui/registry/components/ui/select.tsx',
+  'packages/fresh-ui/registry/components/ui/switch.tsx',
+  'packages/fresh-ui/registry/components/ui/textarea.tsx',
+]);
+
+/** CSS, registry, token, and component/runtime inputs rendered by `theme-build.ts` + `theme-fixture.tsx`. */
+function isFreshUiThemeSurface(path: string): boolean {
+  return path.startsWith('packages/fresh-ui/registry/styles/netscript/') ||
+    path === 'packages/fresh-ui/registry/theme/presets/netscript.css' ||
+    path === 'packages/fresh-ui/registry.json' ||
+    path === 'packages/fresh-ui/registry.docs.json' ||
+    (path.startsWith('packages/fresh-ui/registry/') && path.endsWith('.css')) ||
+    path.startsWith('packages/fresh-ui/tokens/') ||
+    path.startsWith('packages/fresh-ui/registry/lib/') ||
+    FRESH_UI_THEME_FIXTURE_COMPONENTS.has(path) ||
+    path === 'packages/fresh-ui/interactive.ts' ||
+    path === 'packages/fresh-ui/primitives.tsx' ||
+    path.startsWith('packages/fresh-ui/src/');
 }
 
 /** Packages whose non-test source renders inside live docs previews, app runtime, themes, or charts. */
@@ -237,11 +277,20 @@ export function classifyPath(
   // The site renders canonical design sources outside its own source directory.
   const docsSiteSource = path.startsWith('docs/site/') || path.startsWith('docs/design-system/');
   if (path.startsWith('apps/docs/') || path.startsWith('docs/content/')) {
-    // The documentation app and its pages. No package and no scaffold reads them, and the Pages
-    // build checks, tests and builds the app. Pure Markdown prose skips heavy browser/visual UI
-    // suites; app code, styles, and templates run them.
+    // The documentation app and its shared content inputs. Required `ci.yml:apps-docs-test`
+    // runs `apps/docs/tests/**` whenever `appsDocs` is set and `deno` shards are skipped.
+    // Pure Markdown prose skips heavy browser/visual UI suites; app code, styles, and
+    // templates run them. `apps/docs/content/*.ts` is checked by `docs:copy` (`COPY_GLOBS`),
+    // so edits there also set `docs: true`.
     const markdown = hasExtension(path, DOCS_EXTENSIONS);
-    return { ...NONE, docs: markdown, pages: true, pagesUi: !markdown };
+    const docsCopyContent = path.startsWith('apps/docs/content/');
+    return {
+      ...NONE,
+      appsDocs: true,
+      docs: markdown || docsCopyContent,
+      pages: true,
+      pagesUi: !markdown,
+    };
   }
   if (path === 'deno.json' || path === 'deno.jsonc') {
     return rootDenoConfig === 'tasks-only' ? { ...NONE, deno: true } : {
@@ -250,9 +299,11 @@ export function classifyPath(
       docker: true,
       desktop: true,
       deno: true,
+      appsDocs: true,
       pages: true,
       pagesUi: true,
       freshUi: true,
+      freshUiTheme: true,
       freshBrowser: true,
     };
   }
@@ -265,6 +316,7 @@ export function classifyPath(
       docker: true,
       desktop: true,
       deno: true,
+      appsDocs: path === 'deno.lock',
       surface: path.startsWith('packages/'),
       pages: docsSiteSource ||
         ((path === 'deno.lock' || /^(packages|plugins)\/[^/]+\/deno\.jsonc?$/.test(path)) &&
@@ -273,6 +325,8 @@ export function classifyPath(
         (isPagesUiPackageSurface(path) && !isPackageTestOnly(path)),
       freshUi: path.startsWith('packages/fresh-ui/') || path === 'deno.lock' ||
         /^(?:packages\/[^/]+|packages\/cli\/e2e|plugins\/[^/]+)\/deno\.jsonc?$/.test(path),
+      freshUiTheme: path === 'deno.lock' || path === 'packages/fresh-ui/deno.json' ||
+        path === 'packages/fresh-ui/deno.lock',
       freshBrowser: path === 'deno.lock' || isFreshBrowserSurface(path),
     };
   }
@@ -283,25 +337,40 @@ export function classifyPath(
       docker: true,
       desktop: true,
       deno: true,
+      appsDocs: path === '.github/workflows/ci.yml',
       freshBrowser: path === '.github/workflows/ci.yml',
     };
   }
   if (path.startsWith('.github/workflows/')) {
     // Non-tier workflows cannot affect scaffold behaviour by construction
-    // (#1122), but workflow content is exercised by repo tests
-    // (e.g. `.llm/tools/release/release-canary-workflow_test.ts`).
+    // (#1122), but workflow content is exercised by F-23 and release-confinement tests.
     return {
       ...NONE,
       deno: true,
       pages: path === '.github/workflows/pages.yml',
       pagesUi: path === '.github/workflows/pages.yml',
       freshUi: path === '.github/workflows/fresh-ui-quality.yml',
+      freshUiTheme: path === '.github/workflows/fresh-ui-quality.yml',
     };
   }
   if (path.startsWith('.llm/runs/') || path.startsWith('resources/design/')) {
     // Historical receipts and design-reference records are evidence, not
     // executable inputs. Their contents must not fan out into runtime lanes.
     return { ...NONE };
+  }
+  // AP-33: Gate-owned JSON baselines and policy manifests must route directly to their owning gate.
+  if (
+    path === '.llm/tools/quality/cli-quality-baseline.json' ||
+    path === '.github/scripts/ci-test-shards.json' ||
+    path === '.llm/tools/fitness/ci-workflow-policy.json' ||
+    path === 'jsr-package-settings.json' ||
+    path === '.llm/tools/release/surface-major-declarations.json' ||
+    path === '.llm/tools/release/baselines/public-surfaces.json'
+  ) {
+    return { ...NONE, deno: true };
+  }
+  if (path === '.llm/tools/docs/copy-baseline.json') {
+    return { ...NONE, docs: true, pages: true };
   }
   if (path.startsWith('docs/site/_plan/') && hasExtension(path, DOCS_EXTENSIONS)) {
     // Lume excludes this historical planning directory; it is not rendered content.
@@ -312,18 +381,30 @@ export function classifyPath(
     return {
       ...NONE,
       deno: hasExtension(path, CODE_EXTENSIONS),
+      appsDocs: !documentation,
       docs: documentation,
       pages: !documentation,
       pagesUi: !documentation,
     };
   }
   if (path.startsWith('tools/fresh-ui-browser/')) {
-    const docsBrowser = path.startsWith('tools/fresh-ui-browser/docs-tests/') ||
-      /\/docs\.(?:playwright\.config\.ts|deno\.json)$/.test(path) ||
-      /\/package(?:-lock)?\.json$/.test(path);
+    const sharedBrowserManifest = /\/package(?:-lock)?\.json$/.test(path);
+    const docsBrowserOnly = path.startsWith('tools/fresh-ui-browser/docs-tests/') ||
+      /\/docs\.(?:playwright\.config\.ts|deno\.json)$/.test(path);
+    const chartsBrowserOnly = path.startsWith('tools/fresh-ui-browser/charts-tests/') ||
+      path.endsWith('/charts.playwright.config.ts');
+    const docsBrowser = sharedBrowserManifest || docsBrowserOnly;
+    const themeBrowser = sharedBrowserManifest ||
+      path.startsWith('tools/fresh-ui-browser/theme-tests/') ||
+      /^tools\/fresh-ui-browser\/(?:theme-build\.ts|theme-ssr\.tsx|theme-fixture\.tsx|theme\.playwright\.config\.ts|fixture-config\.ts|gap\.deno\.json)$/
+        .test(
+          path,
+        );
     return {
       ...NONE,
-      freshUi: true,
+      docs: hasExtension(path, DOCS_EXTENSIONS),
+      freshUi: !docsBrowserOnly && !chartsBrowserOnly,
+      freshUiTheme: themeBrowser,
       pages: docsBrowser,
       pagesUi: docsBrowser,
     };
@@ -332,7 +413,11 @@ export function classifyPath(
     return { ...NONE, freshUi: true, deno: hasExtension(path, CODE_EXTENSIONS) };
   }
   if (path.startsWith('tools/design-sync/')) {
-    return { ...NONE, deno: hasExtension(path, CODE_EXTENSIONS) };
+    return {
+      ...NONE,
+      deno: hasExtension(path, CODE_EXTENSIONS),
+      docs: hasExtension(path, DOCS_EXTENSIONS),
+    };
   }
   if (path.startsWith('.github/scripts/')) {
     if (path.startsWith('.github/scripts/ci-classify-changes.')) return { ...ALL };
@@ -345,6 +430,7 @@ export function classifyPath(
   if (hasExtension(path, DOCS_EXTENSIONS)) {
     return {
       ...NONE,
+      appsDocs: docsSiteSource,
       docs: !AGENT_CONTEXT_PREFIXES.some((prefix) => path.startsWith(prefix)),
       surface: path.startsWith('packages/'),
       pages: docsSiteSource ||
@@ -364,12 +450,14 @@ export function classifyPath(
         !isPackageTestOnly(path),
       pagesUi: isPagesUiPackageSurface(path) && !isPackageTestOnly(path),
       freshUi: isFreshUiGallerySurface(path),
+      freshUiTheme: isFreshUiThemeSurface(path),
       freshBrowser: isFreshBrowserSurface(path),
     };
   }
   if (DOCS_PREFIXES.some((prefix) => path.startsWith(prefix))) {
     return {
       ...NONE,
+      appsDocs: docsSiteSource,
       docs: path.startsWith('docs/'),
       // Root `deno test`/task gates execute code under `.llm/tools` etc.
       deno: hasExtension(path, CODE_EXTENSIONS),
@@ -428,6 +516,7 @@ export interface Decision {
   runRuntime: boolean;
   docsOnly: boolean;
   needsDeno: boolean;
+  needsAppsDocs: boolean;
   needsDocker: boolean;
   needsDesktop: boolean;
   needsDocs: boolean;
@@ -435,6 +524,7 @@ export interface Decision {
   needsPages: boolean;
   needsPagesUi: boolean;
   needsFreshUi: boolean;
+  needsFreshUiTheme: boolean;
   needsFreshBrowser: boolean;
   reason: string;
 }
@@ -446,6 +536,7 @@ function fullDecision(docsOnly: boolean, reason: string, sqliteReason: string): 
     runRuntime: true,
     docsOnly,
     needsDeno: true,
+    needsAppsDocs: true,
     needsDocker: true,
     needsDesktop: true,
     needsDocs: true,
@@ -453,6 +544,7 @@ function fullDecision(docsOnly: boolean, reason: string, sqliteReason: string): 
     needsPages: true,
     needsPagesUi: true,
     needsFreshUi: true,
+    needsFreshUiTheme: true,
     needsFreshBrowser: true,
     reason: `${reason}. ${sqliteReason}`,
   };
@@ -519,11 +611,13 @@ export function decide(input: DecisionInput): Decision {
     caps.docker ||= contribution.docker;
     caps.desktop ||= contribution.desktop;
     caps.deno ||= contribution.deno;
+    caps.appsDocs ||= contribution.appsDocs;
     caps.docs ||= contribution.docs;
     caps.surface ||= contribution.surface;
     caps.pages ||= contribution.pages;
     caps.pagesUi ||= contribution.pagesUi;
     caps.freshUi ||= contribution.freshUi;
+    caps.freshUiTheme ||= contribution.freshUiTheme;
     caps.freshBrowser ||= contribution.freshBrowser;
   }
 
@@ -589,6 +683,7 @@ export function decide(input: DecisionInput): Decision {
     runRuntime,
     docsOnly,
     needsDeno: caps.deno,
+    needsAppsDocs: caps.appsDocs,
     needsDocker: caps.docker,
     needsDesktop: caps.desktop,
     needsDocs: caps.docs,
@@ -596,6 +691,7 @@ export function decide(input: DecisionInput): Decision {
     needsPages: caps.pages || forceDocsBrowser,
     needsPagesUi: caps.pagesUi || forceDocsBrowser,
     needsFreshUi: caps.freshUi,
+    needsFreshUiTheme: caps.freshUiTheme,
     needsFreshBrowser: caps.freshBrowser,
     reason: `${impactingNote}. ${staticReason}; ${sqliteReason}; ${runtimeReason}. ${vectorNote}`,
   };
@@ -723,6 +819,7 @@ async function main(): Promise<void> {
     `run_runtime=${decision.runRuntime}`,
     `docs_only=${decision.docsOnly}`,
     `needs_deno=${decision.needsDeno}`,
+    `needs_apps_docs=${decision.needsAppsDocs}`,
     `needs_docker=${decision.needsDocker}`,
     `needs_desktop=${decision.needsDesktop}`,
     `needs_docs=${decision.needsDocs}`,
@@ -730,6 +827,7 @@ async function main(): Promise<void> {
     `needs_pages=${decision.needsPages}`,
     `needs_pages_ui=${decision.needsPagesUi}`,
     `needs_fresh_ui=${decision.needsFreshUi}`,
+    `needs_fresh_ui_theme=${decision.needsFreshUiTheme}`,
     `needs_fresh_browser=${decision.needsFreshBrowser}`,
     `reason=${reason}`,
   ];
@@ -744,6 +842,7 @@ async function main(): Promise<void> {
   console.log(`  run_runtime:   ${decision.runRuntime}`);
   console.log(`  docs_only:     ${decision.docsOnly}`);
   console.log(`  needs_deno:    ${decision.needsDeno}`);
+  console.log(`  needs_apps_docs: ${decision.needsAppsDocs}`);
   console.log(`  needs_docker:  ${decision.needsDocker}`);
   console.log(`  needs_desktop: ${decision.needsDesktop}`);
   console.log(`  needs_docs:    ${decision.needsDocs}`);
@@ -751,6 +850,7 @@ async function main(): Promise<void> {
   console.log(`  needs_pages:   ${decision.needsPages}`);
   console.log(`  needs_pages_ui: ${decision.needsPagesUi}`);
   console.log(`  needs_fresh_ui: ${decision.needsFreshUi}`);
+  console.log(`  needs_fresh_ui_theme: ${decision.needsFreshUiTheme}`);
   console.log(`  needs_fresh_browser: ${decision.needsFreshBrowser}`);
   console.log(`  reason:        ${reason}`);
 

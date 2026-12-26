@@ -35,7 +35,10 @@ const signatureExamples = [
   ['packages/plugin/src/adapter/item/substitute.ts', 'TokenValues'],
 ] as const;
 
-Deno.test('published JSDoc TypeScript examples compile against shipped entrypoints', async () => {
+Deno.test('published JSDoc corpus retains #1766 signature pins and catches #2239 WorkOS regression', async () => {
+  // Full-corpus compilation runs in `deno task docs:jsdoc-examples` (`ci.yml:quality`).
+  // Here we verify the full analysis census, all 17 #1766 signature pins, and the
+  // single-block #2239 WorkOS positive + negative control without triple-compiling the repo.
   const analysis = await analyzeJsdocExamples(repositoryRoot);
   for (const [sourcePath, symbol] of signatureExamples) {
     const blocks = analysis.blocks.filter((block) =>
@@ -49,42 +52,47 @@ Deno.test('published JSDoc TypeScript examples compile against shipped entrypoin
     );
     assertEquals(blocks[0].exemptionReason, undefined, `#1766 example exempted: ${sourcePath}`);
   }
-  const result = await compileJsdocExamples(analysis, repositoryRoot);
-  assertEquals(result.failureCensus.typeError, 0, result.diagnostics);
-  const census = {
-    ...analysis.census,
-    failures: result.enforcedFailureCount,
-  };
   const ratchetFailures = jsdocExampleRatchetFailures(analysis.census);
   assertEquals(
-    { code: result.code, ratchetFailures },
-    { code: 0, ratchetFailures: [] },
-    `${formatJsdocExampleCensus(census, 'FAIL')}\n${
-      JSON.stringify(result.failureCensus)
-    }\n${result.diagnostics}`,
+    ratchetFailures,
+    [],
+    `${formatJsdocExampleCensus({ ...analysis.census, failures: 0 }, 'FAIL')}\n${
+      JSON.stringify(ratchetFailures)
+    }`,
   );
 
-  // Recreate the pre-#2239 user index-signature constraint against the real
-  // SDK in the same published program. No API stubs or compiler suppressions.
+  // Recreate the pre-#2239 user index-signature constraint alongside the live
+  // WorkOS block in one isolated compilation: the live block must pass with
+  // zero errors while the mutated copy fails with TS2322.
   const workos = analysis.blocks.find((block) =>
     block.owner.sourcePath === 'packages/auth-workos/mod.ts'
   );
   assert(workos);
   const oldSignature = {
     ...workos,
+    fenceOrdinal: workos.fenceOrdinal + 100,
     body: `${workos.body}
 import type { WorkosSessionClient } from '@netscript/auth-workos';
 const oldClient: WorkosSessionClient<{ readonly id: string; readonly [key: string]: unknown }> = workos;`,
   };
-  const negative = await compileJsdocExamples({
+  const result = await compileJsdocExamples({
     ...analysis,
-    blocks: analysis.blocks.map((block) => block === workos ? oldSignature : block),
+    census: {
+      ...analysis.census,
+      candidates: 2,
+      checked: 2,
+      unfenced: 0,
+      malformed: 0,
+    },
+    blocks: [workos, oldSignature],
   }, repositoryRoot);
-  assertEquals(negative.code, 1, negative.diagnostics);
-  assertEquals(negative.enforcedFailureCount, 1, negative.diagnostics);
-  assertEquals(negative.failureCensus.typeError, 1);
-  assertEquals(negative.failureCensus.unboundName, 0);
-  assertEquals(negative.typeErrorExamples[0].owner.sourcePath, workos.owner.sourcePath);
-  assertEquals(negative.typeErrorExamples[0].tsCodes, [2322]);
-  assert(result.rootLockUnchanged && negative.rootLockUnchanged);
+  assertEquals(result.code, 1, result.diagnostics);
+  assertEquals(result.enforcedFailureCount, 1, result.diagnostics);
+  assertEquals(result.failureCensus.typeError, 1, result.diagnostics);
+  assertEquals(result.failureCensus.unboundName, 0);
+  assertEquals(result.typeErrorExamples.length, 1);
+  assertEquals(result.typeErrorExamples[0].owner.sourcePath, workos.owner.sourcePath);
+  assertEquals(result.typeErrorExamples[0].fenceOrdinal, oldSignature.fenceOrdinal);
+  assertEquals(result.typeErrorExamples[0].tsCodes, [2322]);
+  assert(result.rootLockUnchanged);
 });

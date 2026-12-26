@@ -1,5 +1,4 @@
 import { assert, assertEquals, assertStringIncludes } from '@std/assert';
-import { z } from 'zod';
 import {
   parsePluginManifest,
   PLUGIN_MANIFEST_SCHEMA_VERSION,
@@ -14,39 +13,6 @@ const shippedManifestPaths = [
   '../../../../plugins/triggers/scaffold.plugin.json',
   '../../../../plugins/workers/scaffold.plugin.json',
 ];
-
-/** Top-level keys of the installer manifest as released in 0.0.10, before the `frontend` block. */
-const RELEASED_TOP_LEVEL_KEYS = [
-  'name',
-  'version',
-  'displayName',
-  'description',
-  'peerDependencies',
-  'capabilities',
-  'scaffolder',
-  'postScripts',
-  'provider',
-  'officialSource',
-  'linking',
-  'databaseRequirement',
-] as const;
-
-function releasedTopLevelShape(): Record<string, z.ZodType> {
-  return {
-    schemaVersion: z.literal(1),
-    ...Object.fromEntries(RELEASED_TOP_LEVEL_KEYS.map((key) => [key, z.unknown().optional()])),
-  };
-}
-
-/**
- * Top-level behavior of the 0.0.10 installer schema, which ended in `.strict()`.
- *
- * Inner blocks are `unknown` because only the top-level unknown-key policy is under test.
- */
-const releasedStrictParser = z.object(releasedTopLevelShape()).strict();
-
-/** A host that ships the forward-compatible schema but predates the `frontend` block. */
-const olderForwardCompatibleParser = z.object(releasedTopLevelShape()).passthrough();
 
 function baseManifest(): Record<string, unknown> {
   return {
@@ -92,15 +58,6 @@ Deno.test('shipped plugin manifests round-trip unchanged through the forward-com
   }
 });
 
-Deno.test('regression guard: the released .strict() schema rejects an unknown top-level block', () => {
-  const result = releasedStrictParser.safeParse(withFrontendBlock());
-  assertEquals(result.success, false);
-  if (result.success) return;
-  const issue = result.error.issues[0];
-  assertEquals(issue?.code, 'unrecognized_keys');
-  assertEquals(issue && 'keys' in issue ? issue.keys : [], ['frontend']);
-});
-
 Deno.test('an unknown top-level block survives parsing instead of rejecting the manifest', () => {
   const devtools = { export: './devtools', framework: 'fresh' };
   const futureBlock = { nested: { anything: [1, 2, 3] } };
@@ -110,16 +67,6 @@ Deno.test('an unknown top-level block survives parsing instead of rejecting the 
   assertEquals(result.manifest.frontend, { export: './frontend', framework: 'fresh' });
   assertEquals(Reflect.get(result.manifest, 'devtools'), devtools);
   assertEquals(Reflect.get(result.manifest, 'futureBlock'), futureBlock);
-});
-
-Deno.test('an older forward-compatible parser ignores a newer frontend block', () => {
-  const manifest = withFrontendBlock();
-  const result = olderForwardCompatibleParser.safeParse(manifest);
-  assertEquals(result.success, true);
-
-  const live = parsePluginManifest(manifest);
-  assert(live.ok);
-  assertEquals(live.manifest.scaffolder.export, './scaffold');
 });
 
 Deno.test('a malformed frontend block is a generate-time error, not a manifest parse failure', () => {

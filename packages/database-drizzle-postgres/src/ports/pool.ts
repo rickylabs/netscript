@@ -10,8 +10,21 @@ export interface PostgresQueryResult<Row = Record<string, unknown>> {
 /** Query dispatch options accepted by a physical PostgreSQL client. */
 export interface PostgresQueryOptions {
   readonly mode?: 'object' | 'array';
+  readonly name?: string;
+  readonly shape?: unknown;
   readonly signal?: AbortSignal;
   readonly timeout?: number;
+}
+
+/** Compiled space-scoped prepared query contract passed between `adapters/` and `application/`. */
+export interface CompiledPreparedQueryPort {
+  readonly name: string | undefined;
+  readonly sql: string;
+  readonly mode: 'arrays' | 'objects' | 'raw' | 'call';
+  readonly shape: unknown;
+  fillParams(placeholderValues?: Record<string, unknown>): readonly unknown[];
+  mapResult(result: PostgresQueryResult<unknown>): unknown;
+  bind(placeholderValues?: Record<string, unknown>): unknown;
 }
 
 /** Narrow physical PostgreSQL connection port. */
@@ -52,6 +65,15 @@ export interface PostgresPoolPort {
   release(client: PostgresClientPort): void;
   /** Execute work on an independent connection outside any active transaction. */
   outsideTransaction<T>(work: (client: PostgresClientPort) => Promise<T>): Promise<T>;
+  /**
+   * Optional shared-connection pipelined query for non-transactional, non-RLS reads/writes
+   * when per-connection telemetry or cancellation checkout is not required.
+   */
+  queryPipelined?<Row = Record<string, unknown>>(
+    sql: string,
+    params?: readonly unknown[],
+    options?: PostgresQueryOptions,
+  ): Promise<PostgresQueryResult<Row>>;
   /** Close all connections in the pool cleanly. */
   end(): Promise<void>;
 }

@@ -214,6 +214,14 @@ The remedy is to state what a named component does, with its condition and its n
 out a claim that the source does not support. The rules are in
 [`12-public-writing.md`](./12-public-writing.md). F-21 checks the part that a script can decide.
 
+### AP-28 through AP-35 (Testing, CI Efficiency, and Repository Hygiene)
+
+Anti-patterns `AP-28` through `AP-35` (workflow-YAML string-grep tests, cross-workflow test
+duplication, unbounded migration tests, stale shard manifests / unsafe in-process parallelism,
+ungated/uncached workflows, classifier gate-baseline bypasses, `.llm/runs/**` code dependencies,
+and stale/process-leaking READMEs) are defined in
+[`13-testing-ci-and-hygiene.md`](./13-testing-ci-and-hygiene.md).
+
 ## Fitness functions — the executable gates
 
 Each anti-pattern above maps to a check. The doctrine declares the check; the next engineering doc
@@ -390,39 +398,41 @@ Of a Vento component, the check reads the fields that a reader sees, such as `ti
 does not read JSDoc, CLI output or error messages, and it cannot decide whether a claim is true. A
 reviewer covers both. Maps to AP-27 and [`12-public-writing.md`](./12-public-writing.md).
 
+### F-22 through F-25 (Testing, CI, Run-Artifact, and README Gates)
+
+Executable gates `F-22` (test hygiene), `F-23` (CI workflow hygiene), `F-24` (run-artifact
+hygiene), and `F-25` (unified README standard) are specified in
+[`13-testing-ci-and-hygiene.md`](./13-testing-ci-and-hygiene.md) and indexed in
+`.llm/harness/gates/fitness-gates.md`.
+
 ## How fitness functions ship
 
-The doctrine prescribes the _checks_; implementation lives in `.llm/tools/`:
+The doctrine prescribes the _checks_; real executable scripts live under `.llm/tools/` and are
+indexed in `.llm/harness/gates/fitness-gates.md`:
 
-- `check-file-sizes.ts`
-- `check-helper-reinvention.ts`
-- `check-layering.ts`
-- `check-inheritance.ts`
-- `check-doc-coverage.ts`
-- `check-workspace-lib.ts`
-- `check-naming.ts`
-- `check-saga-invariants.ts`
-- `check-console-usage.ts`
-- `check-upstream-reexport.ts`
-- `check-folder-cardinality.ts`
-- `check-abstract-coloc.ts`
-- `check-sub-barrels.ts`
-- `check-copy.ts` (in `.llm/tools/docs/`, runs as `deno task docs:copy`)
+- `.llm/tools/fitness/check-doctrine.ts` (`deno task arch:check` / `arch:check:repo`) — mechanical
+  doctrine checks across package and plugin roots (`F-1`, `F-3`, `F-4`, `F-8`, `F-11`, `F-12`,
+  `F-14`, `F-15`, `F-16`, `F-18` coverage).
+- `.llm/tools/fitness/audit-jsr-package.ts` — single-package JSR and doctrine readiness audit.
+- `.llm/tools/docs/check-copy.ts` (`deno task docs:copy`) — `F-21` public copy check.
+- `.llm/tools/fitness/check-test-hygiene.ts` (`deno task check:test-hygiene`) — `F-22` test
+  hygiene gate (`AP-30`, `AP-31`, `AP-34`, `F-10` ratchet).
+- `.llm/tools/fitness/check-ci-workflows.ts` (`deno task check:ci-workflows`) — `F-23` YAML 1.2
+  CI workflow policy linter (`AP-28`, `AP-32`).
+- `.llm/tools/fitness/check-run-artifacts.ts` (`deno task check:run-artifacts`) — `F-24`
+  unconditional `.llm/runs/**` binary/size/test gate.
+- `.llm/tools/validation/check-readme-standard.ts` (`deno task docs:readme:check`) — `F-25`
+  README standard gate (`AP-35`).
 
-Each script:
-
-- runs as `deno task arch:check:<name>`,
-- emits structured JSON output compatible with the `.llm/tools/run-deno-*.ts` wrapper family,
-- exits non-zero on violation,
-- supports a `--allow <package>` opt-out (with mandatory justification recorded in
-  `.llm/arch-debt.md`).
-
-A composite task `deno task arch:check` runs all of them.
+Where a fitness function has no dedicated script yet, evaluators report `PENDING_SCRIPT` with
+manual evidence per `.llm/harness/gates/fitness-gates.md`. New fitness functions ship as executable
+scripts in the same pull request as the rule they enforce.
 
 ## Architectural debt as a registry
 
 When a violation is acknowledged but cannot be fixed in the same PR, it is recorded in
-`.llm/arch-debt.md`:
+`.llm/harness/debt/arch-debt.md` (with completed entries archived in
+`.llm/harness/debt/arch-debt-archive.md`):
 
 ```md
 ## packages/cli/src/commands/init/pipeline.ts — AP-1 (1,869 LOC)

@@ -284,8 +284,10 @@ type GeneratedDefinition = Readonly<{
 }>;
 
 async function importGeneratedDefinition(source: string): Promise<GeneratedDefinition> {
+  const directory = fromFileUrl(new URL('../../../../../.llm/tmp', import.meta.url));
+  await Deno.mkdir(directory, { recursive: true });
   const path = await Deno.makeTempFile({
-    dir: new URL('.', import.meta.url).pathname,
+    dir: directory,
     prefix: 'generated-trigger-',
     suffix: '.ts',
   });
@@ -307,10 +309,10 @@ function restoreEnvironment(name: string, value: string | undefined): void {
 }
 
 async function makeGeneratedRuntimeTempFile(prefix: string): Promise<string> {
-  const directory = new URL('../../../.tmp/', import.meta.url);
+  const directory = fromFileUrl(new URL('../../../../../.llm/tmp', import.meta.url));
   await Deno.mkdir(directory, { recursive: true });
   return await Deno.makeTempFile({
-    dir: directory.pathname,
+    dir: directory,
     prefix,
     suffix: '.ts',
   });

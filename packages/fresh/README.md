@@ -5,11 +5,11 @@
 [![Docs](https://img.shields.io/badge/docs-rickylabs.github.io-blue)](https://rickylabs.github.io/netscript/)
 
 **The Fresh 3 web layer for NetScript: typed route contracts, fluent page builders, managed forms,
-query and durable-stream islands, and deferred streaming SSR — exposed as focused subpath imports.**
+query and durable-stream islands, and deferred streaming SSR, exposed as focused subpath imports.**
 
 Built on `@netscript/fresh-runtime`, Vite 8, Nitro v3, and Preact 11, Fresh gives you file-based
-routes and islands; this package gives those routes a type system. You declare what a page needs —
-its path and search params, its metadata, its form handlers, its data layers — and `definePage()`
+routes and islands; this package gives those routes a type system. You declare what a page needs
+(its path and search params, its metadata, its form handlers, its data layers), and `definePage()`
 composes all of it into a Fresh route where every piece is checked against the route's contract.
 Links, redirects, and navigation helpers are derived from the same contract, so a renamed param or a
 changed path breaks the build, not production.
@@ -22,24 +22,24 @@ never imports the streaming runtime.
 
 ## Why teams use it
 
-- **Typed route contracts** — `defineRouteContract`, `paginationSearchSchema`, and
+- **Typed route contracts**: `defineRouteContract`, `paginationSearchSchema`, and
   `bindRoutePattern` give path and search params one typed source consumed by pages, links, and
   navigation helpers alike.
-- **Fluent page builders** — `definePage()` and `definePartial()` compose route, metadata, handlers,
+- **Fluent page builders**: `definePage()` and `definePartial()` compose route, metadata, handlers,
   data layers, and forms into a Fresh route through a chainable, fully inferred builder.
-- **Codegen-owned route bindings** — with the NetScript Vite plugin enabled, the binding between a
+- **Codegen-owned route bindings**: with the NetScript Vite plugin enabled, the binding between a
   page module and its route pattern is generated from the file's path under `routes/`; you author
   only the contract body.
-- **Managed forms** — the `Form` component plus `createStandardSchemaAdapter`, CSRF helpers, and
+- **Managed forms**: the `Form` component plus `createStandardSchemaAdapter`, CSRF helpers, and
   intent encoding deliver progressively enhanced, server-validated forms over any Standard Schema.
-- **Query and stream islands** — `QueryIsland` with TanStack Query hooks and
+- **Query and stream islands**: `QueryIsland` with TanStack Query hooks and
   `createNetScriptStreamDB` with live-query hooks wire cache-first and durable-stream data into
   client islands.
-- **Streaming and defer** — `defineFreshApp` bootstraps the app, `renderToStream` powers Suspense
+- **Streaming and defer**: `defineFreshApp` bootstraps the app, `renderToStream` powers Suspense
   SSR, and `DeferPage`/`Deferred` defer page regions under a resolvable freshness policy.
-- **Desktop RPC** — `bindDesktopRpcWindow` on `./desktop` binds an existing oRPC router to one Deno
+- **Desktop RPC**: `bindDesktopRpcWindow` on `./desktop` binds an existing oRPC router to one Deno
   Desktop window while remaining inert in browser and Aspire processes.
-- **Ordered partial navigation** — `installPartialNavigationCoordinator` drains superseded Fresh
+- **Ordered partial navigation**: `installPartialNavigationCoordinator` drains superseded Fresh
   responses without applying them, while `KeyedPartial` remounts name-changing partial regions.
 
 ## Architecture
@@ -67,8 +67,8 @@ correct pinned entry.
 
 ## Quick example
 
-With the NetScript Vite plugin enabled, route bindings are generated from the page module's path —
-you write only the contract body:
+With the NetScript Vite plugin enabled, route bindings are generated from the page module's path,
+so you write only the contract body:
 
 ```typescript
 import { z } from 'zod';
@@ -83,7 +83,7 @@ export const ordersDetailPage = definePage()
   .build();
 ```
 
-Outside the codegen flow — or to see what the generator emits under the hood — bind the contract to
+Outside the codegen flow (or to see what the generator emits under the hood), bind the contract to
 a pattern yourself:
 
 ```typescript
@@ -213,20 +213,20 @@ uses the unmodified region name as the native Preact key and does not rewrite se
 | Subpath          | What it gives you                                                                                            |
 | ---------------- | ------------------------------------------------------------------------------------------------------------ |
 | `.`              | Cross-cutting page-loader cache helpers (`hasAllCacheEntries`, `minCachedAt`)                                |
-| `./builders`     | `definePage`, `definePartial`, `defineStatsPartial` — the fluent page builders (`DefinePage*` canonical types) |
+| `./builders`     | `definePage`, `definePartial`, `defineStatsPartial`: the fluent page builders (`DefinePage*` canonical types) |
 | `./route`        | `defineRouteContract`, `bindRoutePattern`, `paginationSearchSchema`, route references                        |
 | `./form`         | The `Form` component, Standard Schema adapter, CSRF and intent helpers (`RuntimeFormState`)                  |
 | `./defer`        | `DeferPage`, `Deferred`, defer policies and decision helpers                                                 |
 | `./defer/island` | Client deferred-refresh coordinator and policy contracts                                                     |
 | `./query`        | `QueryIsland`, hydration, query hooks, server-cache invalidation helper                                      |
 | `./server`       | `defineFreshApp`, `createDefine`, `createNitroServiceHandler`, streaming SSR (`renderToStream`), `RouteConfig` |
-| `./desktop`      | `bindDesktopRpcWindow` — oRPC over one Deno Desktop window, inert elsewhere                                  |
+| `./desktop`      | `bindDesktopRpcWindow`: oRPC over one Deno Desktop window, inert elsewhere                                  |
 | `./streams`      | `createNetScriptStreamDB`, `useLiveQuery`, `useLiveSuspenseQuery`                                            |
 | `./ai`           | Browser-safe durable chat connections, One-Projection Law A2UI/MCP-App folding, and `projectHistoryForModel` |
 | `./ai/sandbox`   | Two-origin MCP Apps sandbox proxy, server-held invocation grants, and A2UI action/approval handlers          |
 | `./interactive`  | `usePromise` and promise helpers for interactive islands                                                     |
 | `./navigation`   | Ordered partial navigation lifecycle, route events, and keyed Fresh boundaries                               |
-| `./vite`         | `createNetScriptVitePlugin` — Vite 8 codegen for routes, bindings, and plugin route aliases                  |
+| `./vite`         | `createNetScriptVitePlugin`: Vite 8 codegen for routes, bindings, and plugin route aliases                  |
 | `./error`        | `ErrorDisplay`, `errorHandler`, `ErrorPrimitives`, typed error classification and extraction                 |
 | `./testing`      | Mock route contexts and defer policies for page tests                                                        |
 
@@ -279,25 +279,38 @@ An older server snapshot can therefore refetch immediately on hydration, while a
 inside `staleTime` remains fresh. Omitting `initialDataUpdatedAt` makes TanStack Query treat the
 snapshot as newly loaded in the browser and discards its real cache age.
 
+## Permissions
+
+- **Browser / pure subpaths (`./route`, `./form`, `./interactive`, `./navigation`, `./desktop`, `./defer/island`, `./testing`):**
+  run in memory and require no Deno permissions.
+- **Server, error, query, and streaming subpaths (`.`, `./server`, `./builders`, `./error`, `./query`, `./query/ssr`, `./streams`, `./defer`, `./ai`, `./ai/sandbox`):**
+  require `--allow-env` (module initialization reads `NETSCRIPT_FRESH_SSR_PASSES` or `NODE_ENV`),
+  `--allow-net` for upstream service or AI stream calls, and `--unstable-kv` when using KV-backed
+  chat or session stores.
+- **`./vite`:** requires `--allow-read`, `--allow-write`, `--allow-env`, and `--allow-run` during
+  build-time route and plugin codegen.
+
 ## Docs
 
-- **Web layer — pages, forms, islands, streaming**:
+- **Web layer** (pages, forms, islands, streaming):
   [rickylabs.github.io/netscript/web-layer/](https://rickylabs.github.io/netscript/web-layer/)
 - **Reference**:
   [rickylabs.github.io/netscript/reference/fresh/](https://rickylabs.github.io/netscript/reference/fresh/)
-- **How-to — build a server-validated form**:
+- **How-to** (build a server-validated form):
   [rickylabs.github.io/netscript/how-to/build-a-server-validated-form/](https://rickylabs.github.io/netscript/how-to/build-a-server-validated-form/)
 - **API docs on JSR**: [jsr.io/@netscript/fresh/doc](https://jsr.io/@netscript/fresh/doc)
 
 ## Compatibility
 
-Runs on Deno 2.9+ with Fresh 3 (`@netscript/fresh-runtime`), Vite 8, Nitro v3, and Preact 11;
+Runs on
+[the pinned workspace Deno version](https://github.com/rickylabs/netscript/blob/next/.github/toolchain.env)
+with Fresh 3 (`@netscript/fresh-runtime`), Vite 8, Nitro v3, and Preact 11;
 island hooks hydrate in any modern browser. Type-checking entrypoints should include
 `--unstable-kv`, since the streaming server helpers expose KV-aware types.
 
 ## License
 
-Apache-2.0 — see [LICENSE](https://github.com/rickylabs/netscript/blob/main/LICENSE). Published to
+Apache-2.0. See [LICENSE](https://github.com/rickylabs/netscript/blob/main/LICENSE). Published to
 JSR with cryptographically verified provenance.
 
 ## Supported Collection runtime

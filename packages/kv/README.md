@@ -8,16 +8,16 @@
 in-memory backends, with a shared per-process lifecycle that auto-detects the active provider from
 the environment.**
 
-Key-value storage shows up everywhere in a backend — sessions, caches, coordination state, queue
-plumbing — and every consumer wants the same three things: typed reads and writes, atomic updates,
+Key-value storage shows up everywhere in a backend (sessions, caches, coordination state, queue
+plumbing), and every consumer wants the same three things: typed reads and writes, atomic updates,
 and a way to react when a key changes. `@netscript/kv` provides exactly that surface once. `getKv()`
-resolves a single shared adapter per process — Redis when the environment advertises one, Deno KV
-otherwise — and every backend speaks the same `WatchableKv` contract, so code written against the
+resolves a single shared adapter per process (Redis when the environment advertises one, Deno KV
+otherwise), and every backend speaks the same `WatchableKv` contract, so code written against the
 in-memory adapter in tests runs unchanged against Redis in production.
 
 The watch capability is the differentiator: `watch` and `watchPrefix` turn the store into an event
-source, streaming typed change events as keys are written — the primitive NetScript's own reactive
-features build on.
+source, streaming typed change events as keys are written, which is the primitive NetScript's own
+reactive features build on.
 
 ## Redis atomic confirmation and recovery
 
@@ -39,16 +39,16 @@ delivery must use its delivery receipts and reconciliation separately from watch
 
 ## Why teams use it
 
-- **One contract, interchangeable backends** — `KvStore` and `WatchableKv` give every adapter the
+- **One contract, interchangeable backends**: `KvStore` and `WatchableKv` give every adapter the
   same `get` / `set` / `delete` / `list` / `atomic` surface, so swapping providers never touches
   call sites.
-- **Shared lifecycle** — `getKv`, `getActiveProvider`, `resetKv`, and `closeKv` resolve one adapter
+- **Shared lifecycle**: `getKv`, `getActiveProvider`, `resetKv`, and `closeKv` resolve one adapter
   per process and let tests reset it deterministically.
-- **Reactive reads** — `WatchableKv.watch` and `watchPrefix` stream typed `WatchEvent`s when
+- **Reactive reads**: `WatchableKv.watch` and `watchPrefix` stream typed `WatchEvent`s when
   observed keys change, on backends that support it.
-- **Opt-in Redis** — `RedisKvAdapter` lives behind `@netscript/kv/redis` and self-registers the
+- **Opt-in Redis**: `RedisKvAdapter` lives behind `@netscript/kv/redis` and self-registers the
   `'redis'` provider on import; the root entrypoint keeps the Redis driver out of your module graph.
-- **kvdex bridge** — `@netscript/kv/kvdex` exposes `createNetscriptDb` to run a typed
+- **kvdex bridge**: `@netscript/kv/kvdex` exposes `createNetscriptDb` to run a typed
   [kvdex](https://jsr.io/@olli/kvdex) document database over whichever provider is active.
 
 ## Architecture
@@ -300,7 +300,7 @@ caller still owns the KV adapter.
 | ----------- | ------------------------------------------------------------------------------------------------ |
 | `.`         | Shared lifecycle (`getKv`, `resetKv`, `closeKv`), contract types, Deno KV and in-memory adapters |
 | `./redis`   | `RedisKvAdapter`; importing it registers the `'redis'` provider                                  |
-| `./kvdex`   | `createNetscriptDb` — typed kvdex database over the active provider                              |
+| `./kvdex`   | `createNetscriptDb`: typed kvdex database over the active provider                              |
 | `./singleflight` | `createSingleflight`, `createReadCache`, owned keys, eviction and store contracts |
 | `./testing` | Test helpers for KV-backed code                                                                  |
 
@@ -308,11 +308,21 @@ The always-current symbol list is
 [`deno doc jsr:@netscript/kv@<version>`](https://jsr.io/@netscript/kv/doc) (pin `<version>` on the
 pre-release line, as above).
 
+## Permissions
+
+- **Deno KV backend (`.`):** requires `--unstable-kv` (or `"unstable": ["kv"]` in `deno.json`), plus
+  scoped `--allow-read` and `--allow-write` when using a file-backed KV path and `--allow-env` for
+  provider auto-detection.
+- **`./redis`:** requires `--allow-net` for the Redis/Garnet host and `--allow-env` when reading
+  connection strings from the environment.
+- **In-memory adapter (`MemoryKvAdapter`), `./quota`, `./singleflight`, `./testing`:** run in memory
+  and require no Deno permissions.
+
 ## Docs
 
-- **Reference — lifecycle, adapters, and exports**:
+- **Reference** (lifecycle, adapters, and exports):
   [rickylabs.github.io/netscript/reference/kv/](https://rickylabs.github.io/netscript/reference/kv/)
-- **Data & Persistence — where KV fits in the data layer**:
+- **Data & Persistence** (where KV fits in the data layer):
   [rickylabs.github.io/netscript/data-persistence/](https://rickylabs.github.io/netscript/data-persistence/)
 - **How-to: queue, KV, and cron together**:
   [rickylabs.github.io/netscript/how-to/queue-kv-cron/](https://rickylabs.github.io/netscript/how-to/queue-kv-cron/)
@@ -326,7 +336,7 @@ in-memory adapter needs nothing.
 
 ## License
 
-Apache-2.0 — see [LICENSE](https://github.com/rickylabs/netscript/blob/main/LICENSE). Published to
+Apache-2.0. See [LICENSE](https://github.com/rickylabs/netscript/blob/main/LICENSE). Published to
 JSR with cryptographically verified provenance.
 
 ## Store-clock fixed-window reservations

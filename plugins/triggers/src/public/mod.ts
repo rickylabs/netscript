@@ -108,7 +108,6 @@ const triggersManifest: PluginManifest = definePlugin(
 /** Plugin manifest for NetScript triggers. */
 export const triggersPlugin: PluginManifest = triggersManifest;
 
-export { TRIGGERS_API_DEFAULT_PORT } from '../constants.ts';
 export {
   TRIGGERS_API_SERVICE_NAME,
   TRIGGERS_PLUGIN_ID,

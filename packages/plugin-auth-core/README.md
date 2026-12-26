@@ -7,7 +7,7 @@
 **The reusable auth core for NetScript: domain and session-stream schemas, Zod config, the
 `AuthBackendPort` adapter seam, and the versioned auth API contract.**
 
-Swapping identity providers should be a configuration change, not a rewrite — which means the
+Swapping identity providers should be a configuration change, not a rewrite, which means the
 contract between "your app's auth API" and "whatever backend answers it" has to live somewhere
 neutral. This package is that place. `AuthBackendPort` composes provider registry, session store,
 token crypto, and principal mapping into one seam every backend adapter implements;
@@ -21,21 +21,21 @@ NetScript host.
 
 ## Why teams use it
 
-- **One port, many backends** — `AuthBackendPort` composes provider registry, session store, token
+- **One port, many backends**: `AuthBackendPort` composes provider registry, session store, token
   crypto, and principal-mapping sub-ports, so kv-oauth, WorkOS, and better-auth adapters all
   implement one stable contract.
-- **Single-active-backend registry** — `createAuthBackendRegistry` and `resolveBackend` select one
+- **Single-active-backend registry**: `createAuthBackendRegistry` and `resolveBackend` select one
   backend per composition root, with typed `AuthBackendNotFoundError` and
   `AuthBackendOperationUnsupportedError` boundaries for what a backend cannot do.
-- **Secure defaults out of the box** — `AuthConfigSchema`, `AuthSessionPolicySchema`, and
+- **Secure defaults out of the box**: `AuthConfigSchema`, `AuthSessionPolicySchema`, and
   `AuthProviderConfigSchema` normalize settings into a defaulted `AuthConfig` (secure `__Host-`
   cookies, TTL, refresh window).
-- **A versioned API contract** — `authContract` / `authContractV1` define the signin, callback,
+- **A versioned API contract**: `authContract` / `authContractV1` define the signin, callback,
   session, me, signout, and revokeSession routes with explicit authentication metadata, so services and clients
   share one typed source of truth.
-- **Typed client credentials** — `createBearerSdkClientContribution` resolves credentials from
+- **Typed client credentials**: `createBearerSdkClientContribution` resolves credentials from
   explicit per-call context and contributes only the declared `authorization` header.
-- **Observable and streamable** — `authStreamSchema` projects `auth.*` session events into durable
+- **Observable and streamable**: `authStreamSchema` projects `auth.*` session events into durable
   streams, and `createAuthTelemetry` plus `redactAuthPrincipal` emit redacted spans, keeping
   principals out of your telemetry backend.
 
@@ -116,7 +116,7 @@ const session = await backend.sessions.getSession({ token: 'opaque-session-token
 | `./ports`        | `AuthBackendPort` and its provider / session / crypto / principal sub-ports |
 | `./domain`       | Account, session, and user schemas plus the state vocabularies              |
 | `./config`       | `AuthConfigSchema` and the session/provider policy schemas                  |
-| `./contracts/v1` | `authContract` / `authContractV1` — the versioned auth API routes           |
+| `./contracts/v1` | `authContract` / `authContractV1`: the versioned auth API routes           |
 | `./sdk`          | Typed bearer credential contribution for NetScript service clients         |
 | `./streams`      | `authStreamSchema` and the `auth.*` session-event types                     |
 | `./telemetry`    | `createAuthTelemetry`, span names, and `redactAuthPrincipal`                |
@@ -189,21 +189,30 @@ HTTPS and loopback HTTP are accepted by default; other cleartext transport requi
 `allowInsecureTransport`. This API does not add authorization rules; the auth service enforces
 signout ownership itself.
 
+## Permissions
+
+- **Root `.`, `./domain`, `./ports`, `./contracts/v1`, `./config`, `./presets`, `./streams`, `./sdk`, `./telemetry`, `./testing`:**
+  run in memory and require no Deno permissions (env-based config readers need `--allow-env` only
+  when reading process environment variables).
+- **`./authenticator`:** requires `--allow-net` to call the remote `auth-api` service and
+  `--allow-env` when resolving its endpoint via Aspire service discovery.
+
 ## Docs
 
-- **Auth core reference — ports, schemas, and contract**:
+- **Auth core reference** (ports, schemas, and contract):
   [rickylabs.github.io/netscript/reference/plugin-auth-core/](https://rickylabs.github.io/netscript/reference/plugin-auth-core/)
-- **Identity & Access — the full authentication story**:
+- **Identity & Access** (the full authentication story):
   [rickylabs.github.io/netscript/identity-access/](https://rickylabs.github.io/netscript/identity-access/)
 - **API docs on JSR**:
   [jsr.io/@netscript/plugin-auth-core/doc](https://jsr.io/@netscript/plugin-auth-core/doc)
 
 ## Compatibility
 
-Schemas, ports, and the contract are plain TypeScript — importable in any TypeScript environment.
-Concrete backend adapters and the service host that wires them target Deno 2.9+.
+Schemas, ports, and the contract are plain TypeScript, importable in any TypeScript environment.
+Concrete backend adapters and the service host that wires them target
+[the pinned workspace Deno version](https://github.com/rickylabs/netscript/blob/next/.github/toolchain.env).
 
 ## License
 
-Apache-2.0 — see [LICENSE](https://github.com/rickylabs/netscript/blob/main/LICENSE). Published to
+Apache-2.0. See [LICENSE](https://github.com/rickylabs/netscript/blob/main/LICENSE). Published to
 JSR with cryptographically verified provenance.

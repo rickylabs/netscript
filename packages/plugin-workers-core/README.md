@@ -10,8 +10,8 @@ workflows, plus the runtime that composes and drains them.**
 Background-job definitions fail in two places: at definition time, when a job is missing a handler
 nobody notices until production, and at runtime, when the executor and its storage are welded
 together and untestable. This package attacks both. `defineJob`, `defineTask`, and `defineWorkflow`
-are typestate-gated builders — `build()` only exists once an entrypoint or handler is set, so an
-incomplete definition is a compile error. The runtime composes from injected registry, worker, and
+are typestate-gated builders (`build()` only exists once an entrypoint or handler is set, so an
+incomplete definition is a compile error). The runtime composes from injected registry, worker, and
 storage ports with memory-backed defaults, so the same definitions run in production and in
 permission-free tests.
 
@@ -21,18 +21,18 @@ host; use it directly for custom hosts, libraries, and tests.
 
 ## Why teams use it
 
-- **Invalid definitions fail at compile time** — the typestate builders expose `build()` only after
+- **Invalid definitions fail at compile time**: the typestate builders expose `build()` only after
   a handler or entrypoint is set; retry, timeout, topic, and permissions chain on fluently.
-- **One runtime, two entry styles** — `startWorkers()` is the one-line preset;
+- **One runtime, two entry styles**: `startWorkers()` is the one-line preset;
   `createWorkersRuntime()` composes an explicit runtime when you need to control startup and
   shutdown.
-- **Idempotency as a first-class port** — at-least-once delivery claims are keyed on caller keys,
+- **Idempotency as a first-class port**: at-least-once delivery claims are keyed on caller keys,
   message ids, or payload hashes through `WorkerIdempotencyPort`.
-- **Permission presets, not permission sprawl** — the `permissions` presets (`minimal`, `readOnly`,
+- **Permission presets, not permission sprawl**: the `permissions` presets (`minimal`, `readOnly`,
   `network`, `subprocess`, …) give task definitions an auditable permission vocabulary.
-- **Cron without cron strings** — the `cron` helpers (`daily()`, `every5Minutes()`, `custom(...)`,
+- **Cron without cron strings**: the `cron` helpers (`daily()`, `every5Minutes()`, `custom(...)`,
   `validate(...)`) generate and check schedules.
-- **Test without infrastructure** — `./testing` ships memory adapters and fixtures so jobs, tasks,
+- **Test without infrastructure**: `./testing` ships memory adapters and fixtures so jobs, tasks,
   and workflows run with no filesystem, network, or subprocess permissions.
 
 ## Architecture
@@ -170,11 +170,19 @@ The always-current symbol list is
 [`deno doc jsr:@netscript/plugin-workers-core@<version>`](https://jsr.io/@netscript/plugin-workers-core/doc)
 (pin `<version>` on the pre-release line, as above).
 
+## Permissions
+
+- **Builders, contracts, schemas, memory stores, and `./testing`:** run in memory and require no
+  Deno permissions.
+- **`./executor`, `./runtime`, `./stores`, `./streams`, `./discovery`:** require `--allow-env` for
+  configuration and discovery, `--allow-net` for queue/stream/Redis backends, `--unstable-kv` for
+  Deno KV stores, and `--allow-run` / `--allow-read` when executing subprocess task runtimes.
+
 ## Docs
 
-- **Workers reference — the workers family surface**:
+- **Workers reference** (the workers family surface):
   [rickylabs.github.io/netscript/reference/workers/](https://rickylabs.github.io/netscript/reference/workers/)
-- **Background Processing — jobs, tasks, and workflows end to end**:
+- **Background Processing** (jobs, tasks, and workflows end to end):
   [rickylabs.github.io/netscript/background-processing/](https://rickylabs.github.io/netscript/background-processing/)
 - **Background jobs capability**:
   [rickylabs.github.io/netscript/capabilities/background-jobs/](https://rickylabs.github.io/netscript/capabilities/background-jobs/)
@@ -184,11 +192,13 @@ The always-current symbol list is
 ## Compatibility
 
 Definitions, builders, and schemas are plain TypeScript, importable anywhere. The KV-backed adapters
-and the runtime target Deno 2.9+ (Deno KV); the memory-backed defaults run with zero permissions.
+and the runtime target
+[the pinned workspace Deno version](https://github.com/rickylabs/netscript/blob/next/.github/toolchain.env)
+(Deno KV); the memory-backed defaults run with zero permissions.
 
 ## License
 
-Apache-2.0 — see [LICENSE](https://github.com/rickylabs/netscript/blob/main/LICENSE). Published to
+Apache-2.0. See [LICENSE](https://github.com/rickylabs/netscript/blob/main/LICENSE). Published to
 JSR with cryptographically verified provenance.
 
 ## Checked command relay sink

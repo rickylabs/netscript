@@ -123,10 +123,5 @@ const sagasManifest: PluginManifest = definePlugin(
 /** Plugin manifest for NetScript sagas. */
 export const sagasPlugin: PluginManifest = sagasManifest;
 
-export {
-  SAGAS_API_DEFAULT_PORT,
-  SAGAS_API_SERVICE_NAME,
-  SAGAS_PLUGIN_ID,
-  SAGAS_PLUGIN_VERSION,
-} from '../constants.ts';
+export { SAGAS_API_SERVICE_NAME, SAGAS_PLUGIN_ID, SAGAS_PLUGIN_VERSION } from '../constants.ts';
 export type { SagasApiServiceName, SagasPluginId, SagasPluginVersion } from '../constants.ts';

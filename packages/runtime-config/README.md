@@ -9,24 +9,24 @@ and task overrides from a versioned config directory and reload them through a f
 restarting the process.**
 
 Project configuration (`@netscript/config`) is fixed at startup; runtime configuration is the layer
-operators change while the process runs — disable a misbehaving job, flip a feature flag, retune a
-trigger — without a deploy. `loadRuntimeConfig()` reads a versioned snapshot from the runtime config
+operators change while the process runs (disable a misbehaving job, flip a feature flag, retune a
+trigger) without a deploy. `loadRuntimeConfig()` reads a versioned snapshot from the runtime config
 directory, every accessor resolves overrides against that typed snapshot, and `watchRuntimeConfig()`
 reloads it when deployment tooling writes a new version. Missing files resolve to empty defaults, so
 a service boots cleanly before any override exists.
 
 ## Why teams use it
 
-- **Versioned snapshot loading** — `loadRuntimeConfig()` reads a `current` pointer file and resolves
+- **Versioned snapshot loading**: `loadRuntimeConfig()` reads a `current` pointer file and resolves
   the active job, saga, trigger, feature-flag, and task override files for that version.
-- **Empty-default startup** — a missing runtime directory, pointer, or topic file yields empty
+- **Empty-default startup**: a missing runtime directory, pointer, or topic file yields empty
   defaults, so a service can boot before deployment tooling writes any overrides.
-- **Debounced hot reload** — `watchRuntimeConfig()` watches the config directory with `Deno.watchFs`
+- **Debounced hot reload**: `watchRuntimeConfig()` watches the config directory with `Deno.watchFs`
   and invokes a consumer callback after debounced reloads, cancellable through an `AbortSignal`.
-- **Typed override accessors** — `getJobOverride`, `getSagaOverride`, `getTriggerOverride`,
+- **Typed override accessors**: `getJobOverride`, `getSagaOverride`, `getTriggerOverride`,
   `getRuntimeTask`, and `isFeatureEnabled` resolve overrides by ID against a typed `RuntimeConfig`
   snapshot.
-- **Caller-owned diagnostics** — `summarizeRuntimeConfig()` returns a structured
+- **Caller-owned diagnostics**: `summarizeRuntimeConfig()` returns a structured
   `RuntimeConfigSummary` of active overrides without emitting any presentation output.
 
 ## Architecture
@@ -42,7 +42,7 @@ flowchart LR
 ```
 
 The write side is owned by deployment tooling: it drops a new versioned override set and flips the
-`current` pointer. The read side — this package — only ever loads, watches, and resolves; the
+`current` pointer. The read side (this package) only loads, watches, and resolves; the
 consumer callback owns what happens on reload.
 
 ## Install
@@ -97,11 +97,18 @@ The always-current symbol list is
 [`deno doc jsr:@netscript/runtime-config@<version>`](https://jsr.io/@netscript/runtime-config/doc)
 (pin `<version>` on the pre-release line, as above).
 
+## Permissions
+
+Requires `--allow-read` on the runtime config directory for `loadRuntimeConfig()` and
+`watchRuntimeConfig()` (which uses `Deno.watchFs`), plus `--allow-env` when resolving the runtime
+config path from environment variables. Pure override accessors and `summarizeRuntimeConfig()` run
+in memory with no permissions.
+
 ## Docs
 
-- **Reference — loader, watcher, and accessor APIs**:
+- **Reference** (loader, watcher, and accessor APIs):
   [rickylabs.github.io/netscript/reference/runtime-config/](https://rickylabs.github.io/netscript/reference/runtime-config/)
-- **Orchestration & Runtime — runtime config in the bigger picture**:
+- **Orchestration & Runtime** (runtime config in the bigger picture):
   [rickylabs.github.io/netscript/orchestration-runtime/](https://rickylabs.github.io/netscript/orchestration-runtime/)
 - **How-to: roll out runtime overrides**:
   [rickylabs.github.io/netscript/how-to/roll-out-runtime-overrides/](https://rickylabs.github.io/netscript/how-to/roll-out-runtime-overrides/)
@@ -110,11 +117,11 @@ The always-current symbol list is
 
 ## Compatibility
 
-Requires Deno 2+ — the loader needs `--allow-read` on the runtime config directory, and
+Requires Deno 2+; the loader needs `--allow-read` on the runtime config directory, and
 `watchRuntimeConfig` additionally uses `Deno.watchFs`. Node.js and Bun are not supported as runtimes
 for the watcher; the types are runtime-neutral.
 
 ## License
 
-Apache-2.0 — see [LICENSE](https://github.com/rickylabs/netscript/blob/main/LICENSE). Published to
+Apache-2.0. See [LICENSE](https://github.com/rickylabs/netscript/blob/main/LICENSE). Published to
 JSR with cryptographically verified provenance.

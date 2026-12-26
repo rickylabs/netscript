@@ -21,25 +21,26 @@
  * produced by the scaffold's route generator (`app-router-support.ts`), so the support cannot drift
  * from what `netscript init` emits. That cleared its `TS2307` and the `TS18046` downstream of it.
  *
- * The 5 that remain are all `TS2307` on modules that correctly have no repository path: imports of
- * consumer-owned or installer-emitted files (`blocks/contracts/orders.ts`, `blocks/router.ts`,
- * `.generated/client.server.ts`, `auth/sdk-client.ts`) and the illustrative `@example/contracts`
- * alias. None is honestly repairable in place: the README would have to name something other than
- * what a reader actually writes.
+ * Ratcheted to zero failing READMEs and zero type errors after Wave 4A README remediation (PR
+ * #3317): `readmes` 36→54, `tsLike` 73→193, `checked` 73→180 (with 13 explicitly documented
+ * `no-check:<reason>` illustrative consumer-scaffold fences), `failingReadmes` 4→0, `typeErrors`
+ * 5→0.
  */
 export const README_FENCE_RATCHET = {
   /** Discovered `packages/*` and `plugins/*` READMEs. */
-  minimumReadmes: 36,
+  minimumReadmes: 54,
   /** `ts`, `tsx` and `typescript` fences across them. */
-  minimumTsLikeFences: 73,
+  minimumTsLikeFences: 193,
   /** Fences actually submitted to the compiler. */
-  minimumChecked: 73,
+  minimumChecked: 180,
+  /** Fences explicitly marked `no-check:<reason>` (shrink-only ceiling). */
+  maximumExempt: 13,
   /** Fences tagged TypeScript whose body does not parse; `deno check` aborts the program on these. */
   maximumSyntaxInvalid: 0,
   /** READMEs carrying at least one type error. */
-  maximumFailingReadmes: 4,
+  maximumFailingReadmes: 0,
   /** Total type errors across the corpus. */
-  maximumTypeErrors: 5,
+  maximumTypeErrors: 0,
 } as const;
 
 /** One README fence that could not be parsed as TypeScript. */
@@ -53,8 +54,8 @@ export interface ReadmeSyntaxFailure {
  *
  * `fences` counts every fenced block for context and deliberately carries **no floor**: this gate
  * polices TypeScript fences, so deleting a `bash` or `mermaid` block is out of its scope and does
- * not fail it. `exempt` likewise has no ceiling of its own — exempting a block decrements `checked`,
- * which the `minimumChecked` floor already catches.
+ * not fail it. `exempt` carries a shrink-only `maximumExempt` ceiling alongside the
+ * `minimumChecked` floor so new failing fences cannot be silenced with `no-check:` annotations.
  */
 export interface ReadmeFenceCensus {
   readonly readmes: number;
@@ -103,6 +104,7 @@ export function readmeFenceRatchetFailures(census: ReadmeFenceCensus): string[] 
   floor(census.readmes, README_FENCE_RATCHET.minimumReadmes, 'readmes');
   floor(census.tsLike, README_FENCE_RATCHET.minimumTsLikeFences, 'ts-like fences');
   floor(census.checked, README_FENCE_RATCHET.minimumChecked, 'checked');
+  ceiling(census.exempt, README_FENCE_RATCHET.maximumExempt, 'exempt fences');
   ceiling(census.syntaxInvalid, README_FENCE_RATCHET.maximumSyntaxInvalid, 'syntax-invalid fences');
   ceiling(census.failingReadmes, README_FENCE_RATCHET.maximumFailingReadmes, 'failing readmes');
   ceiling(census.typeErrors, README_FENCE_RATCHET.maximumTypeErrors, 'type errors');

@@ -55,7 +55,6 @@ dead-letter stores (`createDrizzlePostgresTriggerEventStore`,
 | `TRIGGERS_PLUGIN_ID` | const | `const TRIGGERS_PLUGIN_ID = "triggers"` | Stable plugin identifier for NetScript triggers. |
 | `TRIGGERS_PLUGIN_VERSION` | const | `const TRIGGERS_PLUGIN_VERSION = "0.1.0"` | Initial plugin package version. |
 | `TRIGGERS_API_SERVICE_NAME` | const | `const TRIGGERS_API_SERVICE_NAME = "triggers-api"` | Default HTTP service name for trigger ingress and management APIs. |
-| `TRIGGERS_API_DEFAULT_PORT` | const | `const TRIGGERS_API_DEFAULT_PORT = 8093` | Default HTTP port for trigger ingress and management APIs. |
 
 ## Manifest types
 

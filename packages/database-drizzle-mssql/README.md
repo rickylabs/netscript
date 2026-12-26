@@ -99,9 +99,9 @@ support. Use standard Drizzle query-builder `select()` / `join()` / `insert()` /
 ## Docs
 
 This integration follows Archetype 2. See the
-[SQL Server Drizzle reference](https://github.com/rickylabs/netscript/blob/next/docs/site/reference/database-drizzle-mssql/index.md),
+[SQL Server Drizzle reference](https://rickylabs.github.io/netscript/next/reference/database-drizzle-mssql/),
 the
-[Drizzle core reference](https://github.com/rickylabs/netscript/blob/next/docs/site/reference/database-drizzle/index.md),
+[Drizzle core reference](https://rickylabs.github.io/netscript/next/reference/database-drizzle/),
 the [database ports](https://github.com/rickylabs/netscript/blob/next/packages/database/README.md),
 and the
 [adapter architecture](https://github.com/rickylabs/netscript/blob/next/packages/database-drizzle-mssql/docs/architecture.md).

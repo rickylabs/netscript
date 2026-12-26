@@ -9,9 +9,9 @@ import {
 
 const baseline: ReadmeFenceCensus = {
   readmes: README_FENCE_RATCHET.minimumReadmes,
-  fences: 168,
+  fences: 323,
   tsLike: README_FENCE_RATCHET.minimumTsLikeFences,
-  exempt: 0,
+  exempt: 13,
   checked: README_FENCE_RATCHET.minimumChecked,
   syntaxInvalid: README_FENCE_RATCHET.maximumSyntaxInvalid,
   typeErrors: README_FENCE_RATCHET.maximumTypeErrors,
@@ -61,15 +61,19 @@ Deno.test('the measured baseline passes and every ceiling sits at its exact cens
 Deno.test('one more type error, or one more failing README, fails the ratchet', () => {
   assertEquals(
     readmeFenceRatchetFailures({ ...baseline, typeErrors: baseline.typeErrors + 1 }),
-    ['type errors 6 > 5'],
+    ['type errors 1 > 0'],
   );
   assertEquals(
     readmeFenceRatchetFailures({ ...baseline, failingReadmes: baseline.failingReadmes + 1 }),
-    ['failing readmes 5 > 4'],
+    ['failing readmes 1 > 0'],
   );
   assertEquals(
     readmeFenceRatchetFailures({ ...baseline, syntaxInvalid: baseline.syntaxInvalid + 1 }),
     ['syntax-invalid fences 1 > 0'],
+  );
+  assertEquals(
+    readmeFenceRatchetFailures({ ...baseline, exempt: baseline.exempt + 1 }),
+    ['exempt fences 14 > 13'],
   );
 });
 
@@ -78,15 +82,15 @@ Deno.test('the corpus cannot shrink to manufacture a pass', () => {
   // floor — otherwise the cheapest way to go green would be to stop checking things.
   assertEquals(
     readmeFenceRatchetFailures({ ...baseline, readmes: baseline.readmes - 1 }),
-    ['readmes 35 < 36'],
+    ['readmes 53 < 54'],
   );
   assertEquals(
     readmeFenceRatchetFailures({ ...baseline, tsLike: baseline.tsLike - 1 }),
-    ['ts-like fences 72 < 73'],
+    ['ts-like fences 192 < 193'],
   );
   assertEquals(
     readmeFenceRatchetFailures({ ...baseline, checked: baseline.checked - 1 }),
-    ['checked 72 < 73'],
+    ['checked 179 < 180'],
   );
 });
 
@@ -98,15 +102,15 @@ Deno.test('every violation is reported, not just the first', () => {
       typeErrors: 99,
       failingReadmes: 30,
     }),
-    ['readmes 1 < 36', 'failing readmes 30 > 4', 'type errors 99 > 5'],
+    ['readmes 1 < 54', 'failing readmes 30 > 0', 'type errors 99 > 0'],
   );
 });
 
 Deno.test('the census line is printed on pass and fail alike', () => {
   assertEquals(
     formatReadmeFenceCensus(baseline, 'PASS'),
-    'readme fences: PASS readmes=36 fences=168 ts_like=73 exempt=0 checked=73 ' +
-      'syntax_invalid=0 type_errors=5 failing_readmes=4 unattributed_failure=false',
+    'readme fences: PASS readmes=54 fences=323 ts_like=193 exempt=13 checked=180 ' +
+      'syntax_invalid=0 type_errors=0 failing_readmes=0 unattributed_failure=false',
   );
   assertEquals(formatReadmeFenceCensus(baseline, 'FAIL').startsWith('readme fences: FAIL'), true);
 });

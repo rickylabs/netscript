@@ -12,28 +12,28 @@ Webhooks are easy until one arrives twice, one arrives during a deploy, or a slo
 sender time out and retry. `@netscript/plugin-triggers` ships trigger processing as one declarative
 manifest: `netscript plugin install trigger` scaffolds a triggers workspace, registers the Triggers
 API service, provisions the event store, and adds the processor runtime to your Aspire AppHost.
-Ingress acknowledges and persists first, then processes — so a crash after the `202` is recoverable
+Ingress acknowledges and persists first, then processes, so a crash after the `202` is recoverable
 and duplicates are absorbed by idempotency.
 
 The manifest is plain data. Hosts read it to generate files and wiring; nothing executes until your
 app boots. The handler-first trigger DSL and runtime ports live in
-[`@netscript/plugin-triggers-core`](https://jsr.io/@netscript/plugin-triggers-core) — this package
+[`@netscript/plugin-triggers-core`](https://jsr.io/@netscript/plugin-triggers-core); this package
 binds them to a NetScript host.
 
 ## Why teams use it
 
-- **One manifest, whole capability** — `triggersPlugin` declares the Triggers API service, the
+- **One manifest, whole capability**: `triggersPlugin` declares the Triggers API service, the
   trigger processor, stream topics, database schema, runtime-config topics, contract versions, and
   Aspire resources as typed contribution axes the host turns into running processes.
-- **Three trigger kinds, one runtime** — webhook, scheduled, and file-watch triggers drain through
+- **Three trigger kinds, one runtime**: webhook, scheduled, and file-watch triggers drain through
   the same processor with at-least-once delivery, idempotency, and dead-lettering.
-- **Ack-then-process ingress** — inbound webhooks are verified and persisted before the `202`
+- **Ack-then-process ingress**: inbound webhooks are verified and persisted before the `202`
   acknowledgement, so slow handlers never block the sender and crashes replay from the stored event.
-- **Concurrent by default** — the processor fans out with a default concurrency of 10
+- **Concurrent by default**: the processor fans out with a default concurrency of 10
   (`TRIGGER_CONCURRENCY`) for bursty workloads.
-- **Triggers API included** — the `triggers-api` service uses an Aspire-allocated endpoint and backs
+- **Triggers API included**: the `triggers-api` service uses an Aspire-allocated endpoint and backs
   trigger and event introspection over a versioned contract.
-- **An operations CLI** — `list`, `add-webhook`, `add-scheduled`, `add-file-watch`, `fire`,
+- **An operations CLI**: `list`, `add-webhook`, `add-scheduled`, `add-file-watch`, `fire`,
   `preview`, `test`, `events`, and `enable`/`disable` cover authoring and operating triggers.
 
 ## Installing before the first definition
@@ -107,7 +107,7 @@ From the root of a NetScript project:
 netscript plugin install trigger --name triggers
 ```
 
-The plugin owns its setup — the CLI ships no embedded templates. The scaffolder wires the Triggers
+The plugin owns its setup; the CLI ships no embedded templates. The scaffolder wires the Triggers
 API service, the processor runtime, stream topics, database schema, and Aspire resources into your
 workspace, then pins the matching `@netscript/*` versions. Triggers require Deno KV and optionally
 Postgres; the install records both so `netscript db` and Aspire provision them for you.
@@ -148,7 +148,6 @@ As a library, the manifest and identity constants are inspectable data:
 
 ```typescript
 import {
-  TRIGGERS_API_DEFAULT_PORT,
   TRIGGERS_API_SERVICE_NAME,
   TRIGGERS_PLUGIN_ID,
   triggersPlugin,
@@ -156,7 +155,6 @@ import {
 
 console.log(TRIGGERS_PLUGIN_ID); // "triggers"
 console.log(TRIGGERS_API_SERVICE_NAME); // "triggers-api"
-console.log(TRIGGERS_API_DEFAULT_PORT); // compatibility-only numeric value
 console.log(triggersPlugin.name); // "@netscript/plugin-triggers"
 ```
 
@@ -190,23 +188,36 @@ Custom background glue can use `TriggerHealthMonitor` from the runtime subpath a
 snapshot to `runChildHealthProcess`. Aggregate child readiness remains independent of individual
 watch availability, including the starter watch before its directory exists.
 
+## Permissions
+
+- **Root `.`, `./plugin`, `./public`, `./aspire`, `./streams`, `./database/*`:**
+  plain manifest, schema, and Aspire contribution modules requiring no Deno permissions.
+- **`./runtime`, `./service`, `./services`, `./streams/server`:** require `--allow-env`,
+  `--allow-net` for HTTP/webhook ingress, API listeners, and database/Redis backends, `--allow-read`
+  for generated trigger registries and file-watch triggers, `--allow-write` for staged file-import
+  jobs, and `--unstable-kv` when using Deno KV stores.
+- **`./cli`, `./adapter-cli`, `./scaffold`:** require `--allow-read`, `--allow-write`,
+  `--allow-env`, and `--allow-net`.
+
 ## Docs
 
-- **Triggers reference — commands, service, and contract**:
+- **Triggers reference** (commands, service, and contract):
   [rickylabs.github.io/netscript/reference/triggers/](https://rickylabs.github.io/netscript/reference/triggers/)
-- **Background Processing — triggers alongside jobs and sagas**:
+- **Background Processing** (triggers alongside jobs and sagas):
   [rickylabs.github.io/netscript/background-processing/](https://rickylabs.github.io/netscript/background-processing/)
 - **API docs on JSR**:
   [jsr.io/@netscript/plugin-triggers/doc](https://jsr.io/@netscript/plugin-triggers/doc)
 
 ## Compatibility
 
-The processor runtime, CLI, and Triggers API service require Deno 2.9+ (they use `Deno.*` and Deno
+The processor runtime, CLI, and Triggers API service require
+[the pinned workspace Deno version](https://github.com/rickylabs/netscript/blob/next/.github/toolchain.env)
+(they use `Deno.*` and Deno
 KV APIs). The manifest itself is plain data and can be imported anywhere TypeScript runs.
 
 ## License
 
-Apache-2.0 — see [LICENSE](https://github.com/rickylabs/netscript/blob/main/LICENSE). Published to
+Apache-2.0. See [LICENSE](https://github.com/rickylabs/netscript/blob/main/LICENSE). Published to
 JSR with cryptographically verified provenance.
 
 ## KV retention

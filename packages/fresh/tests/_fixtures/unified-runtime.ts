@@ -33,9 +33,12 @@ async function build(root: string, outputDir: string) {
 export async function withUnifiedRuntime(exercise: (dir: string) => Promise<void>): Promise<void> {
   const dir = await Deno.makeTempDir();
   // A nested deno.json owns the fixture commands, but Deno info treats it as
-  // an independent workspace. Stage these exact application inputs under the
-  // Fresh member to use the same frozen dependency graph as the compiler.
-  const root = await Deno.makeTempDir({ dir: join(fixture, '..'), prefix: '.orders-' });
+  // an independent workspace. Stage these exact application inputs under
+  // `packages/fresh/_fresh` so they keep the Fresh member's frozen dependency
+  // graph while staying inside a directory skipped by local package copying.
+  const scratchParent = join(fixture, '../../..', '_fresh');
+  await Deno.mkdir(scratchParent, { recursive: true });
+  const root = await Deno.makeTempDir({ dir: scratchParent, prefix: '.orders-' });
   try {
     await Deno.mkdir(join(root, 'routes'));
     await Deno.mkdir(join(root, 'server/api'), { recursive: true });
