@@ -1,7 +1,7 @@
 ---
 layout: layouts/base.vto
 title: Upgrade
-description: Update Fresh apps, oRPC contracts, SDK error handling, charts and themes on the next channel.
+description: Update Fresh apps, oRPC contracts, SDK error handling, A2UI formats, charts and themes on the next channel.
 ---
 
 # Upgrade

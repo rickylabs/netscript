@@ -138,13 +138,18 @@ Three invariants protect sensitive operational data across every turn:
 
 1. **`ctx.setData` defaults to `'host-only'`** and stages writes transactionally, rolling back if
    macro expansion throws.
-2. **Truncated streams fail visibly:** if the model hits `maxTokens` inside an `<a2ui>` fence,
-   `openA2uiStream` emits `{ type: 'a2ui-stream-status', isFinal: false, error }` instead of
-   silently healing broken markup.
+2. **Truncated streams fail visibly:** if the model hits `maxTokens` inside an `<a2ui>` block,
+   `openA2uiStream` throws a `ParseError` with `truncated: true`. It never repairs broken markup
+   without an error.
 3. **Turn 2+ history projection:** pass `snapshot.nativeMessages` through
    `projectHistoryForModel(messages)` before `convertMessagesToModelMessages`. By default all
    `dataModel` paths are treated as `'host-only'`, `sendDataModel` is forced to `false`, and raw
    error messages and private data values are stripped before history reaches any LLM provider.
+
+Express is one of several formats.
+[Inference formats](/ai/a2ui/#inference-formats-netscriptaia2uiinference) shows how to choose one,
+such as Direct JSON or a format of your own. When your app already has the screens, a model can
+[pick one and fill its slots](/ai/a2ui/#known-screens-and-decision-models-netscriptaia2uidecision).
 
 To let an agent loop write these blocks, wrap it with `withA2uiOutput` from
 `@netscript/ai/a2ui/agent`. It adds the format's prompt, reads the blocks and expands the macros.
