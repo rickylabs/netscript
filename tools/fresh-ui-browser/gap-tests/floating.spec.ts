@@ -455,9 +455,28 @@ test('floating/motion-follows-the-theme-and-the-reader', async ({ page }) => {
 
 test.describe('a context menu that opens before the release', () => {
   const name = 'Order SO-10479';
-  const area = async (page: Page) => {
-    const { x, y } = await box(page.getByRole('group', { name, exact: true }));
-    return { x: Math.ceil(x), y: Math.ceil(y) };
+  const region = (page: Page) => page.getByRole('group', { name, exact: true });
+
+  /** Shows the page, and returns the corner of the area. */
+  async function open(page: Page, theme: string) {
+    await visit(page, theme);
+    await page.evaluate(() => {
+      addEventListener('pointerdown', (event) => {
+        document.body.dataset.pointer = `${event.pointerId}`;
+      }, true);
+    });
+    const { x, y } = await box(region(page));
+    return { x: Math.ceil(x), y: Math.ceil(y), order: menu(page, name) };
+  }
+  /** The menu takes what the last pressed pointer does. */
+  const holds = (page: Page) =>
+    page.locator('.ns-context-menu__content').evaluate((node) =>
+      node.hasPointerCapture(Number(document.body.dataset.pointer))
+    );
+  /** The component knows that its menu is closed. The browser says so a moment after it. */
+  const expectClosed = async (page: Page) => {
+    await expect(menu(page, name)).toBeHidden();
+    await expect(page.locator('.ns-context-menu')).toHaveAttribute('data-open', 'false');
   };
   /** The browser closes a menu in the release itself. The menu is still visible while it fades. */
   const isOpen = (order: Locator) =>
@@ -466,44 +485,68 @@ test.describe('a context menu that opens before the release', () => {
     );
 
   // The corner of Bloom is round, and the menu of Studio Utility moves in from below the pointer.
-  // Chromium keeps such a menu since version 156. Firefox, Safari and older versions close it, unless
+  // Chromium keeps such a menu since version 156. Firefox, WebKit and older versions close it, unless
   // the menu holds the pointer.
   for (const theme of ['bloom', 'studio-utility']) {
     test(`floating/${theme}-keeps-a-context-menu-after-a-right-click`, async ({ page }) => {
       await page.emulateMedia({ reducedMotion: 'no-preference' });
-      await visit(page, theme);
-      const { x, y } = await area(page), order = menu(page, name);
+      const { x, y, order } = await open(page, theme);
       // The second click is in the same area, beside the open menu.
       for (const [left, top] of [[x + 40, y + 12], [x + 8, y + 4]]) {
         await page.mouse.move(left, top);
         await page.mouse.down({ button: 'right' });
         await expect(order).toBeVisible();
-        expect(await order.evaluate((node) => node.hasPointerCapture(1))).toBe(true);
+        expect(await holds(page)).toBe(true);
         await page.mouse.up({ button: 'right' });
         expect(await isOpen(order)).toBe(true);
         await expect(order).toHaveCSS('left', `${left}px`);
         await expect(order).toHaveCSS('top', `${top}px`);
         await expect(order.getByRole('menuitem').first()).toBeFocused();
+        // The menu starts again, so the submenu of the first round is closed in the second.
+        await expect(menu(page, 'Send to')).toBeHidden();
+        await order.getByRole('menuitem', { name: 'Send to' }).click();
+        await expect(menu(page, 'Send to')).toBeVisible();
       }
       // The next click beside the menu closes it, and a click on a row still works.
       await page.mouse.click(x + 4, y + 2);
-      await expect(order).toBeHidden();
+      await expectClosed(page);
       await page.mouse.click(x + 8, y + 4, { button: 'right' });
       await order.getByRole('menuitem', { name: 'Edit order' }).click();
-      await expect(order).toBeHidden();
+      await expectClosed(page);
     });
   }
+
+  test('floating/a-context-menu-holds-only-the-pointer-that-opened-it', async ({ page }) => {
+    const { x, y, order } = await open(page, 'bloom');
+    await page.mouse.move(x + 8, y + 4);
+    // The keyboard opens it while the left button is down.
+    await page.mouse.down();
+    await page.keyboard.press('Shift+F10');
+    await expect(order).toBeVisible();
+    expect(await holds(page)).toBe(false);
+    await page.mouse.up();
+    await page.keyboard.press('Escape');
+    await expectClosed(page);
+    // It closes while the right button is still down.
+    await page.mouse.down({ button: 'right' });
+    await expect(order).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expectClosed(page);
+    expect(await holds(page)).toBe(false);
+    await page.mouse.up({ button: 'right' });
+  });
 
   test.describe('on a phone', () => {
     test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
 
     test('floating/a-context-menu-stays-after-a-long-press', async ({ page }) => {
-      await visit(page, 'bloom');
-      const { x, y } = await area(page), order = menu(page, name);
+      const { x, y, order } = await open(page, 'bloom'), at = { x: x + 8, y: y + 4 };
       const session = await page.context().newCDPSession(page);
-      const finger = (type: 'touchStart' | 'touchEnd', at?: { x: number; y: number }) =>
-        session.send('Input.dispatchTouchEvent', { type, touchPoints: at ? [at] : [] });
-      const at = { x: x + 8, y: y + 4 };
+      const finger = (type: 'touchStart' | 'touchEnd') =>
+        session.send('Input.dispatchTouchEvent', {
+          type,
+          touchPoints: type === 'touchStart' ? [at] : [],
+        });
       // Chromium without a window has no long press. On Android, the event comes while the finger is
       // down, and no click follows.
       await page.evaluate(() =>
@@ -512,31 +555,32 @@ test.describe('a context menu that opens before the release', () => {
           passive: false,
         })
       );
-      await finger('touchStart', at);
+      await finger('touchStart');
       await page.evaluate(({ x, y }) =>
         document.elementFromPoint(x, y)!.dispatchEvent(
-          new MouseEvent('contextmenu', {
+          new PointerEvent('contextmenu', {
             bubbles: true,
             cancelable: true,
             clientX: x,
             clientY: y,
+            pointerId: Number(document.body.dataset.pointer),
           }),
         ), at);
       await expect(order).toBeVisible();
+      expect(await holds(page)).toBe(true);
       await finger('touchEnd');
       expect(await isOpen(order)).toBe(true);
       await expect(order.getByRole('menuitem').first()).toBeFocused();
       // Android would mark the word under the finger.
-      await expect(page.getByRole('group', { name, exact: true })).toHaveCSS('user-select', 'none');
+      await expect(region(page)).toHaveCSS('user-select', 'none');
       // A tap beside the menu closes it.
       await page.touchscreen.tap(x + 4, y + 2);
-      await expect(order).toBeHidden();
-      // The keyboard opens it without a finger.
-      const errors: Error[] = [];
-      page.on('pageerror', (error) => errors.push(error));
-      await page.getByRole('group', { name, exact: true }).press('Shift+F10');
-      await expect(order).toBeVisible();
-      expect(errors).toEqual([]);
+      await expectClosed(page);
     });
+  });
+
+  test('floating/a-context-menu-area-leaves-its-text-to-a-mouse', async ({ page }) => {
+    await open(page, 'bloom');
+    await expect(region(page)).toHaveCSS('user-select', 'auto');
   });
 });

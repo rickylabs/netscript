@@ -7,6 +7,7 @@ import { ContextMenu } from '../../packages/fresh-ui/registry/components/ui/cont
 export function Overlays() {
   const [actions, setActions] = useState(0), [cancels, setCancels] = useState(0);
   const [menuAction, setMenuAction] = useState(''), [bookmarks, setBookmarks] = useState(true);
+  const [late, setLate] = useState<boolean[]>([]);
   const [fixedOpen, setFixedOpen] = useState(false), [request, setRequest] = useState('');
   return (
     <section id='overlays'>
@@ -110,6 +111,18 @@ export function Overlays() {
         Disabled context area
       </ContextMenu>
       <output aria-label='Context action'>{menuAction}</output>
+      <ContextMenu
+        label='Late context'
+        open={late.at(-1) ?? false}
+        onOpenChange={(open) => setTimeout(() => setLate((calls) => [...calls, open]), 5)}
+        items={[
+          { id: 'one', label: 'First' },
+          { id: 'more', kind: 'submenu', label: 'More', items: [{ id: 'in', label: 'Inside' }] },
+        ]}
+      >
+        The app opens this menu
+      </ContextMenu>
+      <output aria-label='Late calls'>{late.join(' ')}</output>
     </section>
   );
 }

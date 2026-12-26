@@ -209,6 +209,33 @@ test('context-menu/native-context-region', async ({ page }, info) => {
   await expect(menu).not.toBeVisible();
 });
 
+test('context-menu/an-app-that-answers-late', async ({ page }) => {
+  const region = page.getByRole('group', { name: 'Late context', exact: true }),
+    menu = page.getByRole('menu', { name: 'Late context', exact: true }),
+    calls = page.getByLabel('Late calls');
+  await page.evaluate(() => {
+    addEventListener('pointerdown', (event) => {
+      document.body.dataset.pointer = `${event.pointerId}`;
+    }, true);
+  });
+  // The second click is beside the open menu. The app hears nothing, because the menu stays open.
+  for (const position of [{ x: 60, y: 20 }, { x: 10, y: 10 }]) {
+    await region.hover({ position });
+    await page.mouse.down({ button: 'right' });
+    await expect(menu).toBeVisible();
+    // The menu waits for the app, and still takes the release.
+    expect(
+      await menu.evaluate((node) => node.hasPointerCapture(Number(document.body.dataset.pointer))),
+    ).toBe(true);
+    await page.mouse.up({ button: 'right' });
+    await expect(menu.getByRole('menuitem', { name: 'First', exact: true })).toBeFocused();
+    await expect(calls).toHaveText('true');
+  }
+  await region.click({ position: { x: 4, y: 4 } });
+  await expect(menu).not.toBeVisible();
+  await expect(calls).toHaveText('true false');
+});
+
 test('context-menu/destructive-text-role-and-activation', async ({ page }) => {
   const region = page.getByRole('group', { name: 'Order context', exact: true });
   await region.focus();

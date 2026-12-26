@@ -36,10 +36,10 @@ export function ContextMenu(
   }: ContextMenuProps,
 ): VNode {
   const [local, setLocal] = useState(defaultOpen),
-    [point, setPoint] = useState<{ x: number; y: number } | null>(null);
+    [point, setPoint] = useState<{ x: number; y: number } | null>(null),
+    [round, setRound] = useState(0);
   const root = useRef<HTMLDivElement>(null), trigger = useRef<HTMLDivElement>(null), id = useId();
-  /** The last pointer that was pressed on the area. */
-  const pressed = useRef(0);
+  const held = useRef(0);
   const unavailable = disabled || items.length === 0, isOpen = !unavailable && (open ?? local);
   const change = (next: boolean) => {
     if (next === isOpen) return;
@@ -50,16 +50,38 @@ export function ContextMenu(
     change(false);
     trigger.current?.focus();
   };
+  const menu = () =>
+    root.current?.querySelector<HTMLElement>('[data-scope="context-menu"][data-part="content"]');
   const invoke = (x: number, y: number) => {
     if (unavailable) return;
     setPoint({ x, y });
+    // An open menu goes to the new place and starts again, with its submenus closed.
+    if (isOpen) setRound(round + 1);
     change(true);
   };
+  /**
+   * On most systems the menu opens while the pointer is still down. The browser closes a menu when a
+   * pointer goes up beside it, so the menu takes the release of the pointer that opened it.
+   */
+  const hold = (pointer: number) => {
+    try {
+      menu()?.setPointerCapture(pointer);
+      held.current = pointer;
+    } catch {
+      // The pointer is up already, as on Windows.
+    }
+  };
+  // A menu that closes gives the pointer back.
+  useLayoutEffect(() => {
+    const content = menu();
+    if (!isOpen || !content) return;
+    return () => {
+      if (content.hasPointerCapture(held.current)) content.releasePointerCapture(held.current);
+    };
+  }, [isOpen]);
   // The menu stays at the pointer and in the window, also while a submenu grows in it.
   useLayoutEffect(() => {
-    const content = root.current?.querySelector<HTMLElement>(
-      '[data-scope="context-menu"][data-part="content"]',
-    );
+    const content = menu();
     if (!isOpen || !content) return;
     const stay = () => {
       const area = trigger.current?.getBoundingClientRect();
@@ -71,12 +93,9 @@ export function ContextMenu(
       );
     };
     stay();
-    // A right click or a long press can open the menu before the release. The menu takes the
-    // release, because the browser closes a menu when a pointer is released beside it.
-    try {
-      content.setPointerCapture(pressed.current);
-    } catch {
-      // The finger is up already, or the keyboard opened the menu.
+    // A press beside an open menu has moved the focus to the area.
+    if (!content.contains(document.activeElement)) {
+      content.querySelector<HTMLElement>('[role^="menuitem"]:not(:disabled)')?.focus();
     }
     const sizes = new ResizeObserver(stay);
     sizes.observe(content, { box: 'border-box' });
@@ -103,6 +122,7 @@ export function ContextMenu(
         if (unavailable) return;
         event.preventDefault();
         invoke(event.clientX, event.clientY);
+        if (event instanceof PointerEvent) hold(event.pointerId);
       }}
       onFocusOut={(event) => {
         props.onFocusOut?.(event);
@@ -124,11 +144,6 @@ export function ContextMenu(
         tabIndex={unavailable ? -1 : 0}
         data-scope='context-menu'
         data-part='trigger'
-        onPointerDown={(event) => {
-          pressed.current = event.pointerId;
-          // Like a press anywhere else beside the menu. A second right click opens it again.
-          change(false);
-        }}
         onKeyDown={(event) => {
           if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
             if (unavailable) return;
@@ -170,7 +185,7 @@ export function ContextMenu(
             } else if (event.key === 'Tab') close();
           }}
         >
-          <MenuItems items={items} onClose={close} />
+          <MenuItems key={round} items={items} onClose={close} />
         </ActionMenu.Content>
       </ActionMenu.Root>
     </div>
