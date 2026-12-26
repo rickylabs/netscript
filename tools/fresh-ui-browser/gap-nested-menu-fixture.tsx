@@ -1,4 +1,4 @@
-import { useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import { ContextMenu } from '../../packages/fresh-ui/registry/components/ui/context-menu.tsx';
 import type { MenuEntry } from '../../packages/fresh-ui/registry/components/ui/menu-items.tsx';
 import { Menubar } from '../../packages/fresh-ui/registry/components/ui/menubar.tsx';
@@ -10,6 +10,13 @@ const towns = ['Basel', 'Bern', 'Zurich'];
 export function NestedMenus() {
   const [mine, setMine] = useState(true), [state, setState] = useState('Paid');
   const [last, setLast] = useState('nothing');
+  // A test takes rows away while a menu is open.
+  const [without, setWithout] = useState<readonly string[]>([]);
+  useEffect(() => {
+    const take = (event: Event) => setWithout((event as CustomEvent<string[]>).detail);
+    addEventListener('without', take);
+    return () => removeEventListener('without', take);
+  }, []);
   const action = (label: string): MenuEntry => ({
     id: label,
     label,
@@ -42,10 +49,13 @@ export function NestedMenus() {
     { id: 'line', kind: 'separator' },
     { ...action('Cancel order'), shortcut: 'X', intent: 'destructive' } as MenuEntry,
   ];
-  const orders = Array.from({ length: 40 }, (_, index): MenuEntry =>
-    index === 19
-      ? { id: 'more', kind: 'submenu', label: 'More orders', items: states.map(action) }
-      : action(`Order ${1001 + index}`));
+  const orders = Array.from(
+    { length: 40 },
+    (_, index): MenuEntry =>
+      index === 19
+        ? { id: 'more', kind: 'submenu', label: 'More orders', items: states.map(action) }
+        : action(`Order ${1001 + index}`),
+  );
   const send: readonly MenuEntry[] = [
     action('Print'),
     {
@@ -66,7 +76,11 @@ export function NestedMenus() {
       <Menubar
         label='Orders'
         menus={[
-          { id: 'order', label: 'Order 1042', items: order },
+          {
+            id: 'order',
+            label: 'Order 1042',
+            items: order.filter(({ id }) => !without.includes(id)),
+          },
           { id: 'orders', label: 'All', items: orders },
           { id: 'send', label: 'Send', items: send },
         ]}

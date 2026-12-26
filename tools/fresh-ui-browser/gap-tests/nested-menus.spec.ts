@@ -97,6 +97,10 @@ test.describe('on a phone', () => {
       expect((await box(row(page, 'Status'))).y).toBeGreaterThan(next.y + 60);
       expect(await coveredRows(page)).toEqual([]);
       await expectInWindow(page);
+      const gap = menu(page, 'Send to').locator('..');
+      expect(
+        await gap.evaluate((node) => getComputedStyle(node, '::before').backgroundColor),
+      ).not.toBe('rgba(0, 0, 0, 0)');
       await expect(menu(page, 'Send to')).toBeVisible();
       await expect(row(page, 'Send to')).toHaveAttribute('aria-expanded', 'true');
 
@@ -133,6 +137,10 @@ test.describe('on a phone', () => {
     await expect(page.getByRole('menuitemradio', { name: 'Packed' })).toBeVisible();
     await expect(menu(page, 'Send to')).toBeHidden();
     await expect(page.locator('[data-dark][data-open]')).toHaveCount(1);
+    // The gap takes the place of the line after this row.
+    const line = page.locator('[data-open] + hr');
+    await expect(line).toHaveCSS('opacity', '0');
+    await expect(line).toHaveCSS('height', '0px');
     const color = await row(page, 'Status').evaluate((node) => getComputedStyle(node).color);
     expect(color).not.toBe(
       await row(page, 'Send to').evaluate((node) => getComputedStyle(node).color),
@@ -196,11 +204,25 @@ test.describe('on a phone', () => {
       expect(rest.y - third.y - third.height, theme).toBeCloseTo(space, 0);
       expect(third.x).toBe(second.x);
       expect(third.width).toBe(first.width);
+      // The second level does not cut the shadow of the third.
+      await expect(menu(page, 'Send to')).toHaveCSS('overflow', 'visible');
       // The first level closes both.
       await row(page, 'Send to').tap();
       await expect(menu(page, 'Warehouse')).toBeHidden();
       await expect(menu(page, 'Send to')).toBeHidden();
     }
+  });
+
+  test('nested-menus/a-third-level-scrolls-in-a-low-window @touch', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 330 });
+    await visit(page);
+    await row(page, 'Send').tap();
+    await row(page, 'Send to').tap();
+    await row(page, 'Warehouse').tap();
+    await expect(row(page, 'Zurich')).toBeInViewport({ ratio: 1 });
+    await expect(row(page, 'Warehouse')).toBeInViewport({ ratio: 1 });
+    await expectInWindow(page);
+    expect(await coveredRows(page)).toEqual([]);
   });
 });
 
@@ -288,6 +310,44 @@ test.describe('without room beside the menu', () => {
     }
   });
 
+  test('nested-menus/a-submenu-longer-than-the-window-keeps-its-row-in-view', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 150 });
+    await visit(page);
+    await moveBar(page, 0);
+    await row(page, 'All').click();
+    await row(page, 'More orders').click();
+    await expect(row(page, 'More orders')).toBeInViewport({ ratio: 1 });
+    await expect(row(page, 'Paid')).toBeInViewport({ ratio: 1 });
+  });
+
+  test('nested-menus/an-app-takes-the-open-row-away', async ({ page }) => {
+    const without = (...ids: string[]) =>
+      page.evaluate((detail) => dispatchEvent(new CustomEvent('without', { detail })), ids);
+    await page.setViewportSize({ width: 390, height: 600 });
+    await visit(page);
+    await moveBar(page, 170);
+    await row(page, 'Order 1042').click();
+    await without('state');
+    const one = await box(layer(page));
+    await without('send', 'state');
+    const none = await box(layer(page));
+    // The menu has the same size and place as one that never had an open submenu.
+    for (const [gone, size] of [[['state'], one], [['send', 'state'], none]] as const) {
+      await without();
+      await row(page, 'Status').click();
+      await expect(menu(page, 'Status')).toBeVisible();
+      await row(page, 'Edit order').focus();
+      await without(...gone);
+      await expect(page.locator('[data-shown]')).toHaveCount(0);
+      expect(await box(layer(page))).toEqual(size);
+      expect(await layer(page).getAttribute('style')).not.toContain('max-block-size');
+      // The row comes back closed.
+      await without();
+      await expect(row(page, 'Status')).toHaveAttribute('aria-expanded', 'false');
+      await expect(menu(page, 'Status')).toBeHidden();
+    }
+  });
+
   test('nested-menus/a-context-menu-grows-in-the-window', async ({ page }) => {
     await visit(page);
     const { height } = page.viewportSize()!, area = page.getByRole('group', { name: /SO-/ });
@@ -313,10 +373,19 @@ test.describe('without room beside the menu', () => {
         const closed = await look(row(page, 'Send to'));
         await row(page, 'Send to').click();
         await page.mouse.move(0, 0);
+        // A checked row does not look like the chosen one.
+        const mine = page.getByRole('menuitemcheckbox', { name: 'Assign to me' });
+        expect(await look(mine), `${theme} ${form}`).not.toEqual(await look(row(page, 'Send to')));
         expect(await look(row(page, 'Send to')), `${theme} ${form}`).not.toEqual(closed);
         expect(await painted(row(page, 'Send to')), `${theme} ${form}`)
           .not.toBe(await painted(row(page, 'Edit order')));
         expect(await coveredRows(page)).toEqual([]);
+        // One arrow in the row, from the menu or from the form.
+        const drawn = await row(page, 'Send to').evaluate((node) => {
+          const { content, display } = getComputedStyle(node, '::after');
+          return content !== 'none' && display !== 'none';
+        });
+        expect(drawn, `${theme} ${form}`).toBe(false);
         const [above, submenu] = await Promise.all([part(page, 'above'), menu(page, 'Send to')]
           .map(box));
         const [space] = spaces[theme as 'ns-one' | 'tonal'];
@@ -476,6 +545,26 @@ test.describe('with room beside the menu', () => {
     await expect(menu(page, 'Status')).toBeHidden();
   });
 
+  test('nested-menus/a-row-that-moves-to-a-resting-mouse-asks-nothing', async ({ page }) => {
+    await visit(page);
+    await moveBar(page, 100);
+    await row(page, 'Send').click();
+    await row(page, 'Send to').click();
+    await expect(row(page, 'Carrier')).toBeFocused();
+    // The next row is now under the mouse.
+    const { height } = await box(row(page, 'Send to'));
+    await moveBar(page, 100 - height);
+    await expect.poll(() => row(page, 'Archive').evaluate((node) => node.matches(':hover')))
+      .toBe(true);
+    await page.waitForTimeout(300);
+    await expect(menu(page, 'Send to')).toBeVisible();
+    await expect(row(page, 'Carrier')).toBeFocused();
+    // One step of the mouse, and it counts.
+    const { x, y } = await box(row(page, 'Archive'));
+    await page.mouse.move(x + 30, y + 10);
+    await expect(menu(page, 'Send to')).toBeHidden();
+  });
+
   test('nested-menus/a-submenu-moves-when-the-window-changes', async ({ page }) => {
     await visit(page);
     await row(page, 'Order 1042').click();
@@ -489,6 +578,60 @@ test.describe('with room beside the menu', () => {
     await page.setViewportSize({ width: 1280, height: 780 });
     await expect(part(page, 'above')).toHaveCount(0);
     expect(await box(menu(page, 'Send to'))).toEqual(beside);
+  });
+
+  test('nested-menus/three-levels-move-when-the-window-changes', async ({ page }) => {
+    const wide = 1280, middle = 660, narrow = 390;
+    // From the first menu, which the browser can leave at the other edge of its button.
+    const places = async () => {
+      const [first, ...inner] = await Promise.all(
+        ['Send', 'Send to', 'Warehouse'].map((name) => box(menu(page, name))),
+      );
+      return [first, ...inner].map((at) => ({ ...at, x: at.x - first.x, y: at.y - first.y }));
+    };
+    for (const widths of [[wide, middle, narrow, wide], [narrow, wide, narrow]]) {
+      await page.setViewportSize({ width: widths[0], height: 780 });
+      await visit(page);
+      await row(page, 'Send').click();
+      await row(page, 'Send to').press('ArrowRight');
+      await row(page, 'Warehouse').press('ArrowRight');
+      await expect(row(page, 'Basel')).toBeFocused();
+      const before = await places();
+      for (const width of widths.slice(1)) {
+        await page.setViewportSize({ width, height: 780 });
+        // The second level stands beside the first one, and only the third has no room there.
+        const second = page.locator('.ns-menu-items__submenu', { has: row(page, 'Send to') });
+        await expect(second).toHaveAttribute('data-place', width === narrow ? 'below' : 'beside');
+        await expect(row(page, width === middle ? 'Basel' : 'Carrier')).toBeFocused();
+        await expect(part(page, 'above')).toHaveCount(width === wide ? 0 : 1);
+      }
+      // Only a menu with an open submenu in it holds its place.
+      expect(await menu(page, 'Send to').getAttribute('style')).not.toContain('max-block-size');
+      // The third level opens again where it was.
+      await expect(menu(page, 'Warehouse')).toBeHidden();
+      await row(page, 'Warehouse').press('ArrowRight');
+      await expect(row(page, 'Basel')).toBeFocused();
+      expect(await places()).toEqual(before);
+    }
+  });
+
+  test('nested-menus/a-submenu-beside-its-menu-keeps-off-the-edge', async ({ page }) => {
+    await visit(page);
+    await row(page, 'Order 1042').click();
+    await row(page, 'Send to').press('ArrowRight');
+    const seen = new Set<string>();
+    for (let width = 460; width > 380; width -= 4) {
+      await page.setViewportSize({ width, height: 780 });
+      await expect(row(page, 'Warehouse')).toBeFocused();
+      const outer = await box(menu(page, 'Order 1042')), inner = await box(menu(page, 'Send to'));
+      if (inner.x === outer.x) {
+        seen.add('below');
+        continue;
+      }
+      seen.add('beside');
+      expect(inner.x + inner.width, `${width}`).toBeLessThanOrEqual(width - 8);
+    }
+    expect([...seen]).toEqual(['beside', 'below']);
   });
 });
 

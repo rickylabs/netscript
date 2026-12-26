@@ -4,7 +4,7 @@
   }
   :scope :is(.ns-menu-items__item, [role='option'][data-part='item']):is(:focus-visible, [data-state='open'], [aria-selected='true'], [aria-checked='true']):not(:disabled, [aria-disabled='true']) {
     --ns-menu-key: currentColor;
-    background: var(--ns-fg);
+    background: var(--ns-menu-mark, var(--ns-fg));
     color: var(--ns-bg);
   }
   :scope :is(.ns-menu-items__item, [role='option'][data-part='item']):is(:focus-visible, [data-state='open'], [aria-selected='true'], [aria-checked='true']):not(:disabled, [aria-disabled='true']):focus-visible {

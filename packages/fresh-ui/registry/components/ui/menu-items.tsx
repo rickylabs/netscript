@@ -7,6 +7,7 @@ import {
   followSubmenu,
   holdMenu,
   layoutSubmenus,
+  letGo,
   releaseMenu,
   type SubmenuLayout,
 } from '../../lib/nested-menu.ts';
@@ -33,7 +34,7 @@ export type MenuEntry =
 export function MenuItems(
   { items, onClose }: { items: readonly MenuEntry[]; onClose: () => void },
 ): VNode {
-  const submenus = useSubmenus(items.some(({ kind }) => kind === 'submenu'));
+  const submenus = useSubmenus(items.filter(({ kind }) => kind === 'submenu').map(({ id }) => id));
   return (
     <>
       {items.map((item) =>
@@ -108,7 +109,7 @@ interface Submenus extends SubmenuLayout, Stage {
 }
 
 /** One submenu of a menu is open at a time. */
-function useSubmenus(some: boolean): Submenus {
+function useSubmenus(ids: readonly string[]): Submenus {
   const host = useRef<Element | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const visible = useRef(false), used = useRef(false);
@@ -122,6 +123,8 @@ function useSubmenus(some: boolean): Submenus {
   const [stage, setStage] = useState(EMPTY);
   const now = useRef({ layout, open, entered });
   now.current = { layout, open, entered };
+  // An app can take a row away while its submenu is open.
+  const some = ids.length > 0, gone = open !== null && !ids.includes(open);
   const menuOf = () => host.current?.closest<HTMLElement>('[role="menu"]');
 
   const measure = (menu: HTMLElement) => {
@@ -132,10 +135,11 @@ function useSubmenus(some: boolean): Submenus {
   };
   const ask = (id: string | null, enter = true) => {
     clearTimeout(timer.current);
+    const menu = menuOf();
     // A key can come before the first look at the open menu.
-    if (id !== null && !visible.current) measure(menuOf()!);
+    if (menu && id !== null && !visible.current) measure(menu);
     // The focus goes back to the row before its submenu goes away.
-    for (const row of menuOf()?.querySelectorAll(':scope > .ns-menu-items__submenu') ?? []) {
+    for (const row of menu?.querySelectorAll(':scope > .ns-menu-items__submenu') ?? []) {
       if (row.contains(document.activeElement)) row.querySelector('button')?.focus();
     }
     setEntered(enter);
@@ -143,10 +147,14 @@ function useSubmenus(some: boolean): Submenus {
   };
   const rest = (id: string | null, event: Event) => {
     if (!(event instanceof PointerEvent) || event.pointerType !== 'mouse') return;
-    clearTimeout(timer.current);
-    if (layout.place === 'below' || id === open) return;
-    // Other rows can lie on the way to the open submenu.
-    timer.current = setTimeout(() => ask(id, false), open === null ? 90 : 220);
+    // A row also comes to a mouse that rests, when the menu moves. Only a mouse that moves counts.
+    event.currentTarget?.addEventListener('pointermove', () => {
+      clearTimeout(timer.current);
+      const { layout, open } = now.current;
+      if (layout.place === 'below' || id === open) return;
+      // Other rows can lie on the way to the open submenu.
+      timer.current = setTimeout(() => ask(id, false), open === null ? 90 : 220);
+    }, { once: true });
   };
 
   useLayoutEffect(() => {
@@ -176,10 +184,12 @@ function useSubmenus(some: boolean): Submenus {
     sizes.observe(menu);
     addEventListener('resize', resize);
     return () => {
-      clearTimeout(timer.current);
+      reset();
       visible.current = false;
       sizes.disconnect();
       removeEventListener('resize', resize);
+      // The menu can stay without a row that has a submenu, or become a part of the outer menu.
+      letGo(menu);
     };
   }, [some]);
 
@@ -191,6 +201,10 @@ function useSubmenus(some: boolean): Submenus {
   useLayoutEffect(() => {
     const menu = menuOf(), dark = open !== null;
     if (!menu) return;
+    if (gone) {
+      setOpen(null);
+      return setStage(EMPTY);
+    }
     if (stage.shown === null && used.current) {
       used.current = false;
       releaseMenu(menu);
@@ -218,7 +232,7 @@ function useSubmenus(some: boolean): Submenus {
     return () => {
       current = false;
     };
-  }, [layout, open, stage]);
+  }, [layout, open, stage, gone]);
 
   return { ...layout, ...stage, host, open, entered, ask, rest };
 }
@@ -320,6 +334,8 @@ function Submenu(
             }}
           >
             <MenuItems
+              // The submenus in it start again when this one moves to another place.
+              key={place}
               items={item.items}
               onClose={() => {
                 ask(null);

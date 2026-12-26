@@ -727,6 +727,7 @@
   --ns-menu-ink: var(--ns-menu-far);
   --ns-menu-key: var(--ns-menu-far);
   --ns-menu-tile: linear-gradient(var(--ns-menu-dim) 0 0);
+  --ns-menu-mark: var(--ns-menu-far);
 
   &.ns-menu-items__label {
     color: var(--ns-menu-far);

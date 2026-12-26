@@ -74,9 +74,10 @@ export const PAYLOAD_BUDGETS = {
   componentCss: { raw: 473_000, gzip: 71_300 },
   // #2412. The 120 optional forms load on demand. An app copies only the selected sheets.
   // + #3324 the marked row of a menu keeps readable colors in every form: 114,257 raw.
-  // + #3328 the menu forms mark the row of an open submenu, and no row after a tap: measured
-  //   114,257 -> 116,931 raw and 10,073 gzip.
-  formsCss: { raw: 117_000, gzip: 10_100 },
+  // + #3328 the menu forms mark the row of an open submenu, and no row after a tap. A checked row
+  //   is weaker than the chosen one, and a row has one arrow: measured 114,257 -> 116,981 raw and
+  //   10,131 gzip.
+  formsCss: { raw: 117_000, gzip: 10_200 },
   // The 11 registry:block items (9 own a stylesheet): 24,445 raw / 3,919 gzip when the budget was set.
   // + #2584 StatsGrid KPI tokens and DataTable/DataGrid audit (stats-grid, data-table): measured
   //   24,445 -> 35,757 raw (+11,312), 3,919 -> 5,949 gzip (+2,030); raised to the next 1,000 raw

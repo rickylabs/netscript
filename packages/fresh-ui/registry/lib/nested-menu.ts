@@ -78,7 +78,9 @@ function placeOf(
 /** Style of a held layer before it was held. */
 const held = new WeakMap<HTMLElement, string>();
 
-function letGo(layer: HTMLElement): void {
+/** Gives a layer its own place and size back. */
+export function letGo(layer: HTMLElement): void {
+  layer.removeAttribute('data-framed');
   const area = held.get(layer);
   if (area === undefined) return;
   held.delete(layer);
@@ -130,7 +132,6 @@ export function releaseMenu(menu: HTMLElement): void {
   const layer = layerOf(menu);
   if (layer.querySelector('[data-shown]')) return holdMenu(menu);
   letGo(layer);
-  layer.removeAttribute('data-framed');
 }
 
 /** Scrolls along while a submenu grows, so that it is in view. Its row stays in view too. */
@@ -142,7 +143,7 @@ export function followSubmenu(menu: HTMLElement): () => void {
   const sizes = new ResizeObserver(() => {
     const frame = layer.getBoundingClientRect();
     const below = slot.getBoundingClientRect().bottom - frame.bottom;
-    const above = row.getBoundingClientRect().top - frame.top;
+    const above = row.getBoundingClientRect().top - frame.top - layer.clientTop;
     if (below > 0) layer.scrollTop += Math.min(below, Math.max(0, above));
   });
   sizes.observe(slot);
