@@ -285,10 +285,33 @@ test.describe('without room beside the menu', () => {
       // A menu that is longer than its room keeps the space below its last row.
       const last = await box(row(page, 'Cancel order')), rest = await box(part(page, 'below'));
       expect(rest.y + rest.height).toBeGreaterThanOrEqual(last.y + last.height + 4);
+      await expect(layer(page)).toHaveAttribute('data-framed');
       await row(page, 'Send to').click();
       await expect(menu(page, 'Send to')).toBeHidden();
       expect(await box(layer(page))).toEqual(closed);
+      await expect(layer(page)).not.toHaveAttribute('data-framed');
     }
+  });
+
+  test('nested-menus/an-open-menu-keeps-its-room-in-a-lower-window', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 780 });
+    await visit(page);
+    await moveBar(page, 300);
+    const button = await box(row(page, 'Order 1042'));
+    await row(page, 'Order 1042').click();
+    const closed = await box(layer(page));
+    await row(page, 'Send to').click();
+    const open = await box(layer(page));
+    // The bar of a phone browser comes back: the menu stays on its side and scrolls.
+    await page.setViewportSize({ width: 390, height: 724 });
+    await expect(layer(page)).toHaveAttribute('data-framed');
+    expect((await box(layer(page))).y).toBe(open.y);
+    // Almost no room is left below the button, so the menu goes to the other side.
+    await page.setViewportSize({ width: 390, height: 420 });
+    await expect.poll(async () => (await box(layer(page))).y).toBeLessThan(button.y);
+    expect((await box(layer(page))).height).toBeGreaterThan(closed.height);
+    await expectInWindow(page);
+    expect(await coveredRows(page)).toEqual([]);
   });
 
   test('nested-menus/a-menu-that-scrolls-keeps-its-frame', async ({ page }) => {
@@ -563,6 +586,16 @@ test.describe('with room beside the menu', () => {
     const { x, y } = await box(row(page, 'Archive'));
     await page.mouse.move(x + 30, y + 10);
     await expect(menu(page, 'Send to')).toBeHidden();
+
+    // The row comes back while its submenu is open. After a key has closed it, one step opens it.
+    await row(page, 'Send to').press('ArrowRight');
+    await moveBar(page, 100);
+    await expect.poll(() => row(page, 'Send to').evaluate((node) => node.matches(':hover')))
+      .toBe(true);
+    await page.keyboard.press('ArrowLeft');
+    await expect(menu(page, 'Send to')).toBeHidden();
+    await page.mouse.move(x + 32, y + 10);
+    await expect(menu(page, 'Send to')).toBeVisible();
   });
 
   test('nested-menus/a-submenu-moves-when-the-window-changes', async ({ page }) => {
@@ -604,9 +637,15 @@ test.describe('with room beside the menu', () => {
         await expect(second).toHaveAttribute('data-place', width === narrow ? 'below' : 'beside');
         await expect(row(page, width === middle ? 'Basel' : 'Carrier')).toBeFocused();
         await expect(part(page, 'above')).toHaveCount(width === wide ? 0 : 1);
+        // Only a menu with an open submenu in it holds its place.
+        const held = [];
+        for (const name of ['Send', 'Send to']) {
+          const style = await menu(page, name).getAttribute('style');
+          if (style?.includes('max-block-size')) held.push(name);
+        }
+        expect(held, `${width}`)
+          .toEqual(width === wide ? [] : width === middle ? ['Send to'] : ['Send']);
       }
-      // Only a menu with an open submenu in it holds its place.
-      expect(await menu(page, 'Send to').getAttribute('style')).not.toContain('max-block-size');
       // The third level opens again where it was.
       await expect(menu(page, 'Warehouse')).toBeHidden();
       await row(page, 'Warehouse').press('ArrowRight');

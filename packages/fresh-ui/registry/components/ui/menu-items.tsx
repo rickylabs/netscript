@@ -146,15 +146,18 @@ function useSubmenus(ids: readonly string[]): Submenus {
     setOpen(id);
   };
   const rest = (id: string | null, event: Event) => {
-    if (!(event instanceof PointerEvent) || event.pointerType !== 'mouse') return;
+    const row = event.currentTarget;
+    if (!(event instanceof PointerEvent && row instanceof HTMLElement)) return;
+    if (event.pointerType !== 'mouse') return;
     // A row also comes to a mouse that rests, when the menu moves. Only a mouse that moves counts.
-    event.currentTarget?.addEventListener('pointermove', () => {
+    row.onpointermove = () => {
+      row.onpointermove = null;
       clearTimeout(timer.current);
       const { layout, open } = now.current;
       if (layout.place === 'below' || id === open) return;
       // Other rows can lie on the way to the open submenu.
       timer.current = setTimeout(() => ask(id, false), open === null ? 90 : 220);
-    }, { once: true });
+    };
   };
 
   useLayoutEffect(() => {

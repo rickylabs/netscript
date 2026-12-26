@@ -171,7 +171,7 @@ export const PAYLOAD_BUDGETS = {
   // + The window goes along when the app gets narrow, wide or low: 106,689 raw / 40,241 gzip.
   // + It chooses its side again when the app has another width: 106,729 raw / 40,262 gzip.
   // + #3325 a menu opens at its button, not in the corner of the page: 106,877 raw / 40,329 gzip.
-  // + #3328 the menus bring their code for a submenu below its row: 112,463 raw / 42,627 gzip.
+  // + #3328 the menus bring their code for a submenu below its row: 112,528 raw / 42,638 gzip.
   builderEditor: { raw: 113_000, gzip: 42_700 },
   // The list of settings with its pictures and the search. The stylesheets count as the site build
   // minifies them: 46,363 raw / 15,158 gzip.

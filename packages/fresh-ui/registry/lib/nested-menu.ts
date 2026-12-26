@@ -75,18 +75,18 @@ function placeOf(
   return fits[first] ? first : fits[second] ? second : 'below';
 }
 
-/** Style of a held layer before it was held. */
-const held = new WeakMap<HTMLElement, string>();
+/** Style and height of a held layer before it was held. */
+const held = new WeakMap<HTMLElement, { readonly area: string; readonly height: number }>();
 
 /** Gives a layer its own place and size back. */
 export function letGo(layer: HTMLElement): void {
   layer.removeAttribute('data-framed');
-  const area = held.get(layer);
-  if (area === undefined) return;
+  const before = held.get(layer);
+  if (!before) return;
   held.delete(layer);
   layer.style.removeProperty('max-block-size');
   layer.style.removeProperty('position-try-fallbacks');
-  layer.style.setProperty('position-area', area);
+  layer.style.setProperty('position-area', before.area);
 }
 
 /**
@@ -98,15 +98,16 @@ export function holdMenu(menu: HTMLElement): void {
   const before = px(style.marginBlockStart), after = px(style.marginBlockEnd);
   const area = style.getPropertyValue('position-area');
   if (area && area !== 'none' && !held.has(layer)) {
-    const { height } = layer.getBoundingClientRect();
-    held.set(layer, layer.style.getPropertyValue('position-area'));
+    const height = Math.floor(layer.getBoundingClientRect().height);
+    held.set(layer, { area: layer.style.getPropertyValue('position-area'), height });
     // The browser would also turn the kept side over, as it did with the side of the closed menu.
     layer.style.setProperty('position-try-fallbacks', 'none');
     layer.style.setProperty('position-area', area);
     layer.style.setProperty('max-block-size', `calc(100% - ${before + after}px)`);
-    // A menu without room on either side covers its button. It already has the whole window.
-    if (layer.offsetHeight < Math.floor(height)) letGo(layer);
   }
+  // A menu without room on either side covers its button, and it already has the whole window. When
+  // the window gets lower, a held side can also become too small. The browser then takes the other.
+  if (layer.offsetHeight < (held.get(layer)?.height ?? 0)) letGo(layer);
   const { top, bottom } = layer.getBoundingClientRect();
   const limit = !held.has(layer)
     ? px(style.maxBlockSize) || innerHeight
@@ -130,7 +131,8 @@ export function holdMenu(menu: HTMLElement): void {
 /** Gives a menu back its own size after the last submenu in it has closed. */
 export function releaseMenu(menu: HTMLElement): void {
   const layer = layerOf(menu);
-  if (layer.querySelector('[data-shown]')) return holdMenu(menu);
+  // A submenu that is open in a menu beside this one is in another layer.
+  if (layer.querySelector(':scope > [data-shown]')) return holdMenu(menu);
   letGo(layer);
 }
 
