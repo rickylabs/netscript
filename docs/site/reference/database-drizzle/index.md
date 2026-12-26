@@ -180,11 +180,13 @@ Set `queryText: false` to leave the statement out in development. `databaseTelem
 
 Call `plan` with a target and review the returned changes. Pass that plan to
 `apply` with the reviewed `expectedDigest`. The port checks the plan again under
-the target lock. The storage adapter must commit each step with its journal entry.
+the target lock. For interactive or automatic runs without an approved digest,
+call `applyLatest` to plan and apply pending steps under one target lock. The
+storage adapter must commit each step with its journal entry.
 
 | Symbol | Purpose |
 | --- | --- |
-| `createMigrationPort`, `MigrationRegistration` | Bind approved extensions, spaces and a store to one PostgreSQL target. |
+| `createMigrationPort`, `DrizzleMigrationPort`, `MigrationRegistration` | Bind approved extensions, spaces and a store to one target. `DrizzleMigrationPort` extends `MigrationPort` with `applyLatest` for single-lock planning and application. |
 | `MigrationPort`, `DbOperations` | Use the kernel interface and its plan, receipt and drift types. |
 | `MigrationSpace` | Select a space with its dependencies and migration history. |
 | `MigrationReader`, `MigrationState` | Read the catalog fingerprint and ordered journal without writing. |
