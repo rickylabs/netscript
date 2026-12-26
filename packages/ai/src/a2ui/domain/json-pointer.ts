@@ -1,9 +1,8 @@
 /**
- * RFC 6901 JSON Pointer resolution, nested template scope chains, and immutable data model updates.
+ * RFC 6901 JSON Pointer resolution and nested template scope chains.
  *
- * Enforces prototype-pollution segment rejection (`__proto__`, `constructor`, `prototype`),
- * strict RFC 6901 `~1`/`~0` escape ordering, bounded array indexing (preventing sparse-array DoS),
- * and A2UI v1.0 explicit-`null` deletion semantics.
+ * Enforces prototype-pollution segment rejection (`__proto__`, `constructor`, `prototype`) and
+ * strict RFC 6901 `~1`/`~0` escape ordering.
  *
  * Note: per A2UI v1.0 `updateDataModel` conventions, both `""` and `"/"` address the root data
  * model object.
@@ -11,7 +10,7 @@
  * @module
  */
 
-const FORBIDDEN_POINTER_SEGMENTS = new Set(['__proto__', 'constructor', 'prototype']);
+import { isPrototypeKey } from './schema/guards.ts';
 
 /** Template scope frame pushed when expanding a data-driven {@link A2uiTemplateChildList}. */
 export interface A2uiDataScope {
@@ -79,10 +78,10 @@ export function parseJsonPointer(
   const segments: string[] = [];
   for (const raw of rawSegments) {
     if (/~(?![01])/.test(raw)) {
-      throw new Error(`Invalid RFC 6901 escape sequence in pointer segment "${raw}".`);
+      throw new Error('Invalid RFC 6901 escape sequence in a JSON Pointer segment.');
     }
     const decoded = decodeJsonPointerSegment(raw);
-    if (FORBIDDEN_POINTER_SEGMENTS.has(decoded)) {
+    if (isPrototypeKey(decoded)) {
       throw new Error(`Forbidden prototype-pollution segment "${decoded}" in JSON Pointer.`);
     }
     segments.push(decoded);
@@ -153,135 +152,4 @@ export function resolveJsonPointer(
     }
   }
   return readAtSegments(dataModel, parsed.segments);
-}
-
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value);
-}
-
-/** Verify no nested object inside `value` carries prototype-pollution keys (`__proto__`, `constructor`, `prototype`). */
-export function assertSafeDataModelValue(
-  value: unknown,
-  seen: WeakSet<object> = new WeakSet(),
-): void {
-  if (value === null || typeof value !== 'object') return;
-  if (seen.has(value)) return;
-  seen.add(value);
-  if (Array.isArray(value)) {
-    for (const item of value) assertSafeDataModelValue(item, seen);
-    return;
-  }
-  for (const key of Object.getOwnPropertyNames(value)) {
-    if (FORBIDDEN_POINTER_SEGMENTS.has(key)) {
-      throw new Error(`Forbidden prototype-pollution key "${key}" in data model value.`);
-    }
-    assertSafeDataModelValue((value as Record<string, unknown>)[key], seen);
-  }
-}
-
-function setOrDeleteRecursive(
-  node: unknown,
-  segments: readonly string[],
-  depth: number,
-  value: unknown,
-): unknown {
-  const segment = segments[depth];
-  if (segment === undefined) return value;
-  const isLeaf = depth === segments.length - 1;
-
-  if (Array.isArray(node)) {
-    // Allow RFC 6901 "-" append token on leaf array writes (not deletes).
-    if (isLeaf && segment === '-') {
-      if (value === null) {
-        throw new Error('Cannot delete using RFC 6901 "-" array append token.');
-      }
-      return [...node, value];
-    }
-    const idx = Number(segment);
-    if (!Number.isInteger(idx) || idx < 0 || String(idx) !== segment) {
-      throw new Error(`Invalid array index "${segment}" in JSON Pointer update.`);
-    }
-    const copy = [...node];
-    if (isLeaf) {
-      if (value === null) {
-        if (idx >= copy.length) {
-          throw new Error(`Array index ${idx} out of bounds for delete (length ${copy.length}).`);
-        }
-        copy.splice(idx, 1);
-      } else {
-        if (idx > copy.length) {
-          throw new Error(
-            `Sparse array index ${idx} exceeds array length ${copy.length}; append using index ${copy.length} or "-".`,
-          );
-        }
-        copy[idx] = value;
-      }
-      return copy;
-    }
-    if (idx >= copy.length) {
-      throw new Error(
-        `Intermediate array index ${idx} out of bounds (length ${copy.length}).`,
-      );
-    }
-    copy[idx] = setOrDeleteRecursive(copy[idx], segments, depth + 1, value);
-    return copy;
-  }
-
-  if (!isPlainObject(node)) {
-    if (value === null) return node;
-  }
-  const baseObj: Record<string, unknown> = isPlainObject(node) ? { ...node } : {};
-  if (isLeaf) {
-    if (value === null) {
-      delete baseObj[segment];
-    } else {
-      baseObj[segment] = value;
-    }
-    return baseObj;
-  }
-  if (value === null && !Object.hasOwn(baseObj, segment)) {
-    return baseObj;
-  }
-  const existingChild = Object.hasOwn(baseObj, segment) ? baseObj[segment] : {};
-  baseObj[segment] = setOrDeleteRecursive(existingChild, segments, depth + 1, value);
-  return baseObj;
-}
-
-/**
- * Apply an A2UI v1.0 `updateDataModel` operation immutably with deep-cloned input values and
- * bounded array indexing (rejecting sparse-array DoS indices `idx > length`).
- *
- * Per A2UI v1.0, setting `value` explicitly to `null` deletes the target key or array entry
- * (or resets the root data model to `{}` when `path` is omitted or `"/"`).
- *
- * @param dataModel Current root surface data model.
- * @param path Optional RFC 6901 pointer (omitted or `"/"` updates the root object).
- * @param value Value to assign, or `null` to delete at `path`.
- * @returns New root data model object with the update applied.
- * @throws {Error} On forbidden prototype keys, sparse/invalid array indices, or non-object root replacement.
- * @example
- * ```ts
- * import { applyDataModelUpdate } from '@netscript/ai/a2ui';
- *
- * const next = applyDataModelUpdate({ user: { name: 'Ada', draft: 'tmp' } }, '/user/draft', null);
- * // { user: { name: 'Ada' } }
- * ```
- */
-export function applyDataModelUpdate(
-  dataModel: Readonly<Record<string, unknown>>,
-  path: string | undefined,
-  value: unknown,
-): Readonly<Record<string, unknown>> {
-  assertSafeDataModelValue(value);
-  const clonedValue = value === undefined ? undefined : structuredClone(value);
-  if (path === undefined || path === '' || path === '/') {
-    if (clonedValue === null) return {};
-    if (!isPlainObject(clonedValue)) {
-      throw new Error('Root data model update value must be a plain object or null.');
-    }
-    return clonedValue;
-  }
-  const parsed = parseJsonPointer(path);
-  const updated = setOrDeleteRecursive(dataModel, parsed.segments, 0, clonedValue);
-  return isPlainObject(updated) ? updated : {};
 }

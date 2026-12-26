@@ -1,0 +1,1112 @@
+{
+ "agent_functions": {
+  "protocolVersion": "1.0",
+  "title": "Conformance Agent Functions Catalog (v1.0)",
+  "description": "A catalog for the cases that compile a callRendererFunction. The agent may call notify and record, and only the agent may call peek. The functions of the other fixtures declare no allowedCallers, so only the renderer may call them.",
+  "catalogId": "conformance/agent_functions",
+  "components": {},
+  "functions": {
+   "notify": {
+    "type": "object",
+    "description": "Shows the user a short message.",
+    "returnType": "void",
+    "allowedCallers": "rendererOrAgent",
+    "properties": {
+     "@call": {
+      "const": "notify"
+     },
+     "args": {
+      "type": "object",
+      "properties": {
+       "message": {
+        "$ref": "common_types.json#/$defs/DynamicString"
+       }
+      },
+      "required": [
+       "message"
+      ],
+      "unevaluatedProperties": false
+     }
+    },
+    "required": [
+     "@call",
+     "args"
+    ]
+   },
+   "record": {
+    "type": "object",
+    "description": "Records a value as given, of any shape.",
+    "returnType": "void",
+    "allowedCallers": "rendererOrAgent",
+    "properties": {
+     "@call": {
+      "const": "record"
+     },
+     "args": {
+      "type": "object",
+      "properties": {
+       "value": {
+        "description": "The value to record."
+       }
+      },
+      "required": [
+       "value"
+      ],
+      "unevaluatedProperties": false
+     }
+    },
+    "required": [
+     "@call",
+     "args"
+    ]
+   },
+   "peek": {
+    "type": "object",
+    "description": "Reads a value that only the agent may ask for.",
+    "returnType": "string",
+    "allowedCallers": "agentOnly",
+    "properties": {
+     "@call": {
+      "const": "peek"
+     },
+     "args": {
+      "type": "object",
+      "properties": {
+       "key": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "key"
+      ],
+      "unevaluatedProperties": false
+     }
+    },
+    "required": [
+     "@call",
+     "args"
+    ]
+   }
+  }
+ },
+ "custom": {
+  "protocolVersion": "1.0",
+  "title": "Conformance Custom Catalog (v1.0)",
+  "description": "A second catalog used by the multi catalog and capability negotiation cases. Its component and function names do not overlap with the basic catalog, so a case can tell the two apart by name alone.",
+  "catalogId": "conformance/custom",
+  "components": {
+   "Chart": {
+    "type": "object",
+    "description": "Plots a series of numbers.",
+    "properties": {
+     "component": {
+      "const": "Chart"
+     },
+     "values": {
+      "type": "array",
+      "items": {
+       "type": "number"
+      }
+     },
+     "caption": {
+      "$ref": "common_types.json#/$defs/DynamicString"
+     }
+    },
+    "required": [
+     "component",
+     "values"
+    ]
+   },
+   "Gauge": {
+    "type": "object",
+    "description": "Shows a single value on a scale.",
+    "properties": {
+     "component": {
+      "const": "Gauge"
+     },
+     "value": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "component",
+     "value"
+    ]
+   }
+  },
+  "functions": {
+   "percent": {
+    "type": "object",
+    "description": "Renders a ratio as a percentage string.",
+    "returnType": "string",
+    "properties": {
+     "@call": {
+      "const": "percent"
+     },
+     "args": {
+      "type": "object",
+      "properties": {
+       "value": {
+        "type": "number"
+       }
+      },
+      "required": [
+       "value"
+      ],
+      "unevaluatedProperties": false
+     }
+    },
+    "required": [
+     "@call",
+     "args"
+    ]
+   }
+  }
+ },
+ "forms": {
+  "protocolVersion": "1.0",
+  "title": "Conformance Forms Catalog (v1.0)",
+  "description": "An input catalog for the cases the simplified catalog cannot express: a component with enough optional properties to skip one in the middle, and a component that takes validation checks. Common types come from the protocol's common_types.json.",
+  "catalogId": "conformance/forms",
+  "components": {
+   "TextField": {
+    "type": "object",
+    "description": "A single line text input. It composes the protocol's Checkable mixin, so its validation checks travel in `@checks`.",
+    "allOf": [
+     {
+      "$ref": "common_types.json#/$defs/Checkable"
+     },
+     {
+      "type": "object",
+      "properties": {
+       "component": {
+        "const": "TextField"
+       },
+       "label": {
+        "$ref": "common_types.json#/$defs/DynamicString"
+       },
+       "value": {
+        "$ref": "common_types.json#/$defs/DataBinding"
+       },
+       "placeholder": {
+        "$ref": "common_types.json#/$defs/DynamicString"
+       }
+      },
+      "required": [
+       "component",
+       "label"
+      ]
+     }
+    ]
+   }
+  },
+  "functions": {
+   "required": {
+    "type": "object",
+    "description": "Checks that the value is not null, undefined or empty.",
+    "returnType": "validationResult",
+    "properties": {
+     "@call": {
+      "const": "required"
+     },
+     "args": {
+      "type": "object",
+      "properties": {
+       "value": {}
+      },
+      "required": [
+       "value"
+      ],
+      "unevaluatedProperties": false
+     }
+    },
+    "required": [
+     "@call",
+     "args"
+    ]
+   },
+   "regex": {
+    "type": "object",
+    "description": "Checks the value against a regular expression.",
+    "returnType": "validationResult",
+    "properties": {
+     "@call": {
+      "const": "regex"
+     },
+     "args": {
+      "type": "object",
+      "properties": {
+       "value": {},
+       "pattern": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "value",
+       "pattern"
+      ],
+      "unevaluatedProperties": false
+     }
+    },
+    "required": [
+     "@call",
+     "args"
+    ]
+   }
+  }
+ },
+ "list_item_action": {
+  "protocolVersion": "1.0",
+  "title": "Conformance List Item Action Catalog (v1.0)",
+  "description": "A catalog whose component carries actions inside list items, for testing that an Express function call in a nested action slot compiles to a functionCall action.",
+  "catalogId": "conformance/list_item_action",
+  "components": {
+   "Text": {
+    "type": "object",
+    "description": "Displays a run of text.",
+    "properties": {
+     "component": {
+      "const": "Text"
+     },
+     "text": {
+      "$ref": "common_types.json#/$defs/DynamicString"
+     }
+    },
+    "required": [
+     "component",
+     "text"
+    ]
+   },
+   "Links": {
+    "type": "object",
+    "description": "A list of labelled links, each firing an action when chosen.",
+    "properties": {
+     "component": {
+      "const": "Links"
+     },
+     "items": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "label": {
+         "type": "string"
+        },
+        "action": {
+         "$ref": "common_types.json#/$defs/Action"
+        }
+       },
+       "required": [
+        "label",
+        "action"
+       ]
+      }
+     },
+     "primary": {
+      "$ref": "common_types.json#/$defs/Action"
+     }
+    },
+    "required": [
+     "component",
+     "items"
+    ]
+   },
+   "Tabs": {
+    "type": "object",
+    "description": "A tabbed view whose tabItems carry a title and a Child componentId.",
+    "properties": {
+     "component": {
+      "const": "Tabs"
+     },
+     "tabItems": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "title": {
+         "$ref": "common_types.json#/$defs/DynamicString"
+        },
+        "child": {
+         "$ref": "common_types.json#/$defs/Child"
+        }
+       },
+       "required": [
+        "title",
+        "child"
+       ]
+      }
+     }
+    },
+    "required": [
+     "component",
+     "tabItems"
+    ]
+   },
+   "Menu": {
+    "type": "object",
+    "description": "A menu of entries, each firing an action when chosen.",
+    "properties": {
+     "component": {
+      "const": "Menu"
+     },
+     "entries": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "allOf": [
+        {
+         "properties": {
+          "label": {
+           "type": "string"
+          },
+          "action": {
+           "$ref": "common_types.json#/$defs/Action"
+          }
+         },
+         "required": [
+          "label",
+          "action"
+         ]
+        }
+       ],
+       "additionalProperties": {
+        "description": "Any other field of an entry is passed to the renderer as written."
+       }
+      }
+     }
+    },
+    "required": [
+     "component",
+     "entries"
+    ]
+   }
+  },
+  "functions": {
+   "openUrl": {
+    "type": "object",
+    "description": "Opens a URL.",
+    "returnType": "void",
+    "properties": {
+     "@call": {
+      "const": "openUrl"
+     },
+     "args": {
+      "type": "object",
+      "properties": {
+       "url": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "url"
+      ],
+      "unevaluatedProperties": false
+     }
+    },
+    "required": [
+     "@call",
+     "args"
+    ]
+   }
+  }
+ },
+ "literal_map": {
+  "protocolVersion": "1.0",
+  "title": "Conformance Literal Map Catalog (v1.0)",
+  "description": "A catalog for testing that Express map literals keep their keys, including keys that share a name with an Express construct such as variable, path, call or check.",
+  "catalogId": "conformance/literal_map",
+  "components": {
+   "Probe": {
+    "type": "object",
+    "description": "Carries an arbitrary object payload.",
+    "properties": {
+     "component": {
+      "const": "Probe"
+     },
+     "payload": {
+      "type": "object"
+     }
+    },
+    "required": [
+     "component",
+     "payload"
+    ]
+   }
+  },
+  "functions": {
+   "series": {
+    "type": "object",
+    "description": "Repeats an item a number of times, naming the loop variable.",
+    "returnType": "array",
+    "properties": {
+     "@call": {
+      "const": "series"
+     },
+     "args": {
+      "type": "object",
+      "properties": {
+       "count": {
+        "type": "integer"
+       },
+       "variable": {
+        "type": "string"
+       },
+       "item": {
+        "type": "object"
+       }
+      },
+      "required": [
+       "count",
+       "item"
+      ],
+      "unevaluatedProperties": false
+     }
+    },
+    "required": [
+     "@call",
+     "args"
+    ]
+   }
+  }
+ },
+ "simplified": {
+  "protocolVersion": "1.0",
+  "title": "Conformance Simplified Catalog (v1.0)",
+  "description": "A four component catalog for the agent SDK conformance suites. Like a published catalog it takes its common types from the protocol's common_types.json and defines only anyComponent and anyFunction itself.",
+  "catalogId": "conformance/simplified",
+  "components": {
+   "Text": {
+    "type": "object",
+    "description": "Displays a run of text.",
+    "properties": {
+     "component": {
+      "const": "Text"
+     },
+     "text": {
+      "$ref": "common_types.json#/$defs/DynamicString"
+     },
+     "variant": {
+      "type": "string",
+      "enum": [
+       "body",
+       "caption"
+      ],
+      "default": "body"
+     }
+    },
+    "required": [
+     "component",
+     "text"
+    ]
+   },
+   "Button": {
+    "type": "object",
+    "description": "A control that emits an action when pressed.",
+    "properties": {
+     "component": {
+      "const": "Button"
+     },
+     "child": {
+      "$ref": "common_types.json#/$defs/Child"
+     },
+     "action": {
+      "$ref": "common_types.json#/$defs/Action"
+     }
+    },
+    "required": [
+     "component",
+     "child",
+     "action"
+    ]
+   },
+   "Card": {
+    "type": "object",
+    "description": "A container holding a single child.",
+    "properties": {
+     "component": {
+      "const": "Card"
+     },
+     "child": {
+      "$ref": "common_types.json#/$defs/Child"
+     }
+    },
+    "required": [
+     "component",
+     "child"
+    ]
+   },
+   "Column": {
+    "type": "object",
+    "description": "A layout that stacks its children vertically.",
+    "properties": {
+     "component": {
+      "const": "Column"
+     },
+     "children": {
+      "$ref": "common_types.json#/$defs/ChildList"
+     }
+    },
+    "required": [
+     "component",
+     "children"
+    ]
+   }
+  },
+  "functions": {
+   "required": {
+    "type": "object",
+    "description": "Checks that the value is not null, undefined or empty.",
+    "returnType": "validationResult",
+    "properties": {
+     "@call": {
+      "const": "required"
+     },
+     "args": {
+      "type": "object",
+      "properties": {
+       "value": {}
+      },
+      "required": [
+       "value"
+      ],
+      "unevaluatedProperties": false
+     }
+    },
+    "required": [
+     "@call",
+     "args"
+    ]
+   },
+   "formatString": {
+    "type": "object",
+    "description": "Interpolates data model values into a template string.",
+    "returnType": "string",
+    "properties": {
+     "@call": {
+      "const": "formatString"
+     },
+     "args": {
+      "type": "object",
+      "properties": {
+       "value": {
+        "$ref": "common_types.json#/$defs/DynamicString"
+       }
+      },
+      "required": [
+       "value"
+      ],
+      "unevaluatedProperties": false
+     }
+    },
+    "required": [
+     "@call",
+     "args"
+    ]
+   },
+   "openUrl": {
+    "type": "object",
+    "description": "Opens a URL in the renderer's browser or handler.",
+    "returnType": "void",
+    "requiresUserActivation": true,
+    "properties": {
+     "@call": {
+      "const": "openUrl"
+     },
+     "args": {
+      "type": "object",
+      "properties": {
+       "url": {
+        "$ref": "common_types.json#/$defs/DynamicString"
+       }
+      },
+      "required": [
+       "url"
+      ],
+      "unevaluatedProperties": false
+     }
+    },
+    "required": [
+     "@call",
+     "args"
+    ]
+   }
+  }
+ },
+ "union_express": {
+  "protocolVersion": "1.0",
+  "title": "Conformance Union Express Catalog (v1.0)",
+  "description": "Exercises oneOf, anyOf, allOf, and local $defs schemas in Express prompt generation and option-object coercion.",
+  "catalogId": "conformance/union_express",
+  "components": {
+   "LineChart": {
+    "type": "object",
+    "description": "Renders a line chart.",
+    "properties": {
+     "component": {
+      "const": "LineChart"
+     },
+     "series": {
+      "description": "Array of data series.",
+      "oneOf": [
+       {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "properties": {
+          "name": {
+           "type": "string",
+           "description": "Name of the series"
+          },
+          "color": {
+           "type": "string",
+           "description": "Hex color code"
+          },
+          "data": {
+           "type": "array",
+           "description": "Points along the line",
+           "items": {
+            "type": "object",
+            "properties": {
+             "date": {
+              "type": "string"
+             },
+             "value": {
+              "type": "number"
+             }
+            },
+            "required": [
+             "value"
+            ]
+           }
+          }
+         },
+         "required": [
+          "name",
+          "data"
+         ]
+        }
+       },
+       {
+        "$ref": "common_types.json#/$defs/DataBinding"
+       }
+      ]
+     },
+     "points": {
+      "anyOf": [
+       {
+        "$ref": "common_types.json#/$defs/DataBinding"
+       },
+       {
+        "type": "array",
+        "items": {
+         "$ref": "#/$defs/PointItem"
+        }
+       }
+      ]
+     },
+     "config": {
+      "description": "Chart configuration object.",
+      "oneOf": [
+       {
+        "type": "object",
+        "properties": {
+         "showLegend": {
+          "type": "boolean",
+          "description": "Whether to show the legend"
+         },
+         "yAxisLabel": {
+          "type": "string"
+         }
+        }
+       },
+       {
+        "$ref": "common_types.json#/$defs/DataBinding"
+       }
+      ]
+     }
+    },
+    "required": [
+     "component",
+     "series"
+    ]
+   },
+   "CompositeWidget": {
+    "type": "object",
+    "description": "Widget exercising allOf composition, local enum $defs, and local property refs.",
+    "properties": {
+     "component": {
+      "const": "CompositeWidget"
+     },
+     "title": {
+      "description": "Display title.",
+      "$ref": "common_types.json#/$defs/DynamicString"
+     },
+     "iconName": {
+      "description": "Icon identifier.",
+      "oneOf": [
+       {
+        "$ref": "#/$defs/StandardIconEnum"
+       },
+       {
+        "type": "object",
+        "properties": {
+         "svgPath": {
+          "type": "string"
+         }
+        }
+       }
+      ]
+     },
+     "settings": {
+      "description": "Merged settings object.",
+      "allOf": [
+       {
+        "$ref": "#/$defs/BaseSettings"
+       },
+       {
+        "type": "object",
+        "properties": {
+         "theme": {
+          "type": "string",
+          "description": "Color theme"
+         }
+        }
+       }
+      ]
+     },
+     "rows": {
+      "type": "array",
+      "items": {
+       "allOf": [
+        {
+         "$ref": "#/$defs/BaseRow"
+        },
+        {
+         "properties": {
+          "badge": {
+           "type": "string",
+           "description": "Optional row badge"
+          }
+         }
+        }
+       ]
+      }
+     }
+    },
+    "required": [
+     "component",
+     "title"
+    ]
+   },
+   "ToggleGroup": {
+    "type": "object",
+    "description": "Selects an option from a union options list.",
+    "properties": {
+     "component": {
+      "const": "ToggleGroup"
+     },
+     "options": {
+      "oneOf": [
+       {
+        "type": "array",
+        "items": {
+         "$ref": "#/$defs/SelectOption"
+        }
+       },
+       {
+        "$ref": "common_types.json#/$defs/DataBinding"
+       }
+      ]
+     }
+    },
+    "required": [
+     "component",
+     "options"
+    ]
+   }
+  },
+  "functions": {},
+  "$defs": {
+   "PointItem": {
+    "type": "object",
+    "properties": {
+     "x": {
+      "type": "number",
+      "description": "X coordinate"
+     },
+     "y": {
+      "type": "number",
+      "description": "Y coordinate"
+     }
+    },
+    "required": [
+     "x",
+     "y"
+    ]
+   },
+   "StandardIconEnum": {
+    "type": "string",
+    "enum": [
+     "home",
+     "search",
+     "settings"
+    ]
+   },
+   "BaseSettings": {
+    "type": "object",
+    "properties": {
+     "compact": {
+      "type": "boolean",
+      "description": "Use compact spacing"
+     }
+    }
+   },
+   "BaseRow": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string",
+      "description": "Row identifier"
+     }
+    }
+   },
+   "SelectOption": {
+    "type": "object",
+    "properties": {
+     "label": {
+      "$ref": "common_types.json#/$defs/DynamicString"
+     },
+     "value": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "label",
+     "value"
+    ]
+   }
+  }
+ },
+ "weighted": {
+  "protocolVersion": "1.0",
+  "title": "Conformance Weighted Catalog (v1.0)",
+  "description": "A catalog for testing positional numeric argument placement when optional enum properties precede a numeric property such as weight.",
+  "catalogId": "conformance/weighted",
+  "components": {
+   "Text": {
+    "type": "object",
+    "description": "Displays a run of text.",
+    "properties": {
+     "component": {
+      "const": "Text"
+     },
+     "text": {
+      "$ref": "common_types.json#/$defs/DynamicString"
+     },
+     "variant": {
+      "type": "string",
+      "enum": [
+       "body",
+       "caption"
+      ],
+      "default": "body"
+     },
+     "weight": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "component",
+     "text"
+    ]
+   },
+   "Column": {
+    "type": "object",
+    "description": "A layout that stacks its children vertically.",
+    "properties": {
+     "component": {
+      "const": "Column"
+     },
+     "children": {
+      "$ref": "common_types.json#/$defs/ChildList"
+     },
+     "justify": {
+      "type": "string",
+      "enum": [
+       "start",
+       "center",
+       "end"
+      ],
+      "default": "start"
+     },
+     "align": {
+      "type": "string",
+      "enum": [
+       "start",
+       "center",
+       "end"
+      ],
+      "default": "start"
+     },
+     "weight": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "component",
+     "children"
+    ]
+   },
+   "Image": {
+    "type": "object",
+    "description": "Displays an image.",
+    "properties": {
+     "component": {
+      "const": "Image"
+     },
+     "url": {
+      "$ref": "common_types.json#/$defs/DynamicString"
+     },
+     "description": {
+      "$ref": "common_types.json#/$defs/DynamicString"
+     },
+     "weight": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "component",
+     "url"
+    ]
+   },
+   "TextField": {
+    "type": "object",
+    "description": "A single-line text input.",
+    "properties": {
+     "component": {
+      "const": "TextField"
+     },
+     "label": {
+      "$ref": "common_types.json#/$defs/DynamicString"
+     },
+     "value": {
+      "$ref": "common_types.json#/$defs/DataBinding"
+     },
+     "placeholder": {
+      "$ref": "common_types.json#/$defs/DynamicString"
+     },
+     "weight": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "component",
+     "label"
+    ]
+   },
+   "Slider": {
+    "type": "object",
+    "description": "A slider input whose value is a DynamicNumber ref.",
+    "properties": {
+     "component": {
+      "const": "Slider"
+     },
+     "orientation": {
+      "type": "string",
+      "enum": [
+       "horizontal",
+       "vertical"
+      ],
+      "default": "horizontal"
+     },
+     "value": {
+      "$ref": "common_types.json#/$defs/DynamicNumber"
+     }
+    },
+    "required": [
+     "component"
+    ]
+   },
+   "DualMetric": {
+    "type": "object",
+    "description": "A component with two later numeric properties.",
+    "properties": {
+     "component": {
+      "const": "DualMetric"
+     },
+     "variant": {
+      "type": "string",
+      "enum": [
+       "a",
+       "b"
+      ],
+      "default": "a"
+     },
+     "min": {
+      "type": "number"
+     },
+     "max": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "component"
+    ]
+   },
+   "Status": {
+    "type": "object",
+    "description": "A status component with a required enum property.",
+    "properties": {
+     "component": {
+      "const": "Status"
+     },
+     "state": {
+      "type": "string",
+      "enum": [
+       "active",
+       "inactive"
+      ]
+     },
+     "priority": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "component",
+     "state"
+    ]
+   },
+   "Meter": {
+    "type": "object",
+    "description": "A meter component with title, optional unit enum, numeric level, and optional description.",
+    "properties": {
+     "component": {
+      "const": "Meter"
+     },
+     "label": {
+      "$ref": "common_types.json#/$defs/DynamicString"
+     },
+     "unit": {
+      "type": "string",
+      "enum": [
+       "percent",
+       "ratio"
+      ],
+      "default": "percent"
+     },
+     "level": {
+      "type": "number"
+     },
+     "description": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "component",
+     "label"
+    ]
+   }
+  },
+  "functions": {}
+ }
+}

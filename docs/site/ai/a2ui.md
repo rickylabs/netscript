@@ -1,7 +1,7 @@
 ---
 layout: layouts/base.vto
 title: A2UI declarative UI
-description: Declarative A2UI v1.0 surfaces, Express streaming, server-side TypeScript macros, Basic Catalog functions, and fail-closed security controls in @netscript/ai/a2ui.
+description: Declarative A2UI v1.0 surfaces, inference formats, Express streaming, server-side TypeScript macros, and security controls in @netscript/ai/a2ui.
 templateEngine: [vento, md]
 order: 2
 ---
@@ -25,6 +25,12 @@ active catalog schemas before committing state:
 
 - **Atomic per message:** If any component, prop enum, topology edge, or secret check fails, zero
   partial state is committed and the previous surface snapshot stays intact.
+- **Batches:** `processBatch(messages)` applies several messages as one unit. When one of them is
+  invalid, none of them takes effect. All surfaces change before the first listener runs, and a
+  listener hears about each of them once. When a listener changes a surface that is still to be
+  announced, only the later change is announced. `onCallRendererFunction` and
+  `onAgentFunctionResponse` see the surfaces as they are at their place, so a later change in the
+  same batch is announced again.
 - **Streaming-ready graph:** Supports delayed `root` arrival and forward child ID references across
   multiple `updateComponents` frames.
 - **RFC 6901 JSON Pointers & explicit `null` deletion:** Resolves escaped segments (`~0` for `~`,
@@ -181,12 +187,75 @@ props before committing state. It rejects sensitive property names (`apiKey`, `s
 `accessToken`, `authorization`, etc.) carrying non-empty values, secret-shaped credential strings
 (`sk-…`, `ghp_…`, `github_pat_…`, `AKIA…`, `Bearer …`, JWTs, PEM keys) and malformed handle objects.
 It allows strict presence-only redacted handles verified by `isRedactedSecretHandle`
-(`{ kind: "redacted-secret", present: boolean }`).
+(`{ kind: "redacted-secret", present: boolean }`). The surface store runs the same check on surface
+metadata, on renderer calls, and on the IDs of surfaces and calls.
 
 > [!CAUTION]
 > Never serialize raw secrets into A2UI `dataModel` or component props. Pass only a strict
 > `{ kind: "redacted-secret", present: true | false }` handle when a UI needs to indicate whether a
 > credential is configured.
+
+## Inference formats (`@netscript/ai/a2ui/inference`)
+
+An inference format is the notation in which a model writes a surface. Every format compiles to the
+same A2UI `"1.0"` messages, and every block passes the same checks for catalogs, secrets and
+prototype keys. An application can use a different format for each screen or route.
+
+| Format         | Factory and entry                                                       | The model writes                                    |
+| -------------- | ----------------------------------------------------------------------- | --------------------------------------------------- |
+| Express        | `createExpressInferenceFormat` in `@netscript/ai/a2ui/express`          | Nested component calls. The default                 |
+| Direct JSON    | `createDirectJsonInferenceFormat` in `@netscript/ai/a2ui/express`       | A2UI messages as JSON                               |
+| Your own       | `defineA2uiInferenceFormat` in `@netscript/ai/a2ui/inference`           | Whatever your `compile` function reads              |
+
+- **Blocks:** A model writes a block between `<a2ui>` and `</a2ui>`. `openA2uiInferenceStream` reads
+  a response in any format, in chunks of any size. It compiles a block when the closing tag arrives,
+  checks it, and then applies all of it or nothing.
+- **Limits:** A block has at most 262,144 characters. A longer one is rejected with
+  `A2UI_BLOCK_TOO_LONG`, and the stream ignores the rest of the response. A message and a data model
+  nest at most 100 levels (`A2UI_TOO_DEEP`). An Express block may repeat ten times its length through
+  variables, IDs and checks, and its messages may be 100 times as long as the block, each with
+  10,000 characters more (`A2UI_EXPRESS_EXPANSION_EXCEEDED`). Its variables may build on each other
+  up to 256 levels deep (`A2UI_EXPRESS_DEPTH_EXCEEDED`). A decompiler throws for messages that no
+  source within these limits can give back.
+- **Errors:** A rejected block raises an `A2uiInferenceError` with a `code`, a `category` and, where
+  the format has them, a line and a column. The message names the component and the rule. It never
+  repeats a value, and it leaves out a name that reads like a text or a secret. With
+  `afterRejectedBlock: "continue"`, the error is a part of the stream.
+
+`defineA2uiInferenceFormat` adds a format of your own. Its name must not be one of the four built-in
+names. The checks run on what `compile` returns, so a format cannot reach a component or function
+that the catalogs do not declare:
+
+```ts
+import { A2UI_BASIC_CATALOG_ID, BASIC_CATALOG_DEFINITION } from "@netscript/ai/a2ui";
+import {
+  type A2uiInferenceFormatFactory,
+  defineA2uiInferenceFormat,
+  openA2uiInferenceStream,
+} from "@netscript/ai/a2ui/inference";
+
+const createNoticeFormat: A2uiInferenceFormatFactory = (catalogs) =>
+  defineA2uiInferenceFormat({
+    name: "acme-notice",
+    catalogs,
+    promptSnippet: () => "Write one line of text between <a2ui> and </a2ui>.",
+    compile: (source) => [{
+      version: "1.0",
+      createSurface: {
+        surfaceId: "notice",
+        catalogId: A2UI_BASIC_CATALOG_ID,
+        components: [{ id: "root", component: "Text", text: source.trim() }],
+      },
+    }],
+  });
+
+const stream = openA2uiInferenceStream({
+  format: createNoticeFormat([BASIC_CATALOG_DEFINITION]),
+});
+stream.feed("One moment. <a2ui>The invitation is sent.</a2ui>");
+stream.close();
+console.log(stream.store.getSurface("notice")?.isRootReady); // true
+```
 
 ## Streaming A2UI Express (`@netscript/ai/a2ui/express`)
 
@@ -200,9 +269,8 @@ to `Express.g4`:
   checkable components (`?required`, `?length(min=3)`), ordinary named calls (`Card(...)`,
   `IncidentCard(...)`), `@index()` inside `Template(...)`, `Event("name", { ... })`, `_` skipped
   positional arguments, and `#` / `//` / `/* ... */` comments.
-- **Unified inference format (`A2uiInferenceFormat`):** Choose `createExpressInferenceFormat`
-  (default) or `createDirectJsonInferenceFormat`, and generate matching system-prompt instructions
-  with `generateA2uiPromptSnippet(catalogs, { format, examples })`.
+- **Prompt:** `generateA2uiPromptSnippet(catalogs, { format, examples })` writes the instructions
+  for Express or Direct JSON from the catalogs.
 - **Explicit truncation safety (`openA2uiStream`):** Streams prose and `<a2ui>...</a2ui>` blocks
   incrementally across arbitrary chunk boundaries (stripping stray markdown fences around tags),
   materializes validated messages into an `A2uiSurfaceStore`, and signals mid-block truncation
@@ -524,6 +592,5 @@ provides fail-closed browser hosts backed by `@modelcontextprotocol/ext-apps@2.0
 ## Next steps
 
 - Read the [`@netscript/ai` API reference](/reference/ai/#a2ui-v10-protocol-core-netscriptaia2ui) for
-  exported symbols across `@netscript/ai/a2ui`, `@netscript/ai/a2ui/express`, and
-  `@netscript/ai/a2ui/macros`, and the [`@netscript/fresh-ui` A2UI & MCP Apps reference](/reference/fresh-ui/#fresh-ui-a2ui-catalog-and-builders-netscriptfresh-uia2ui).
+  exported symbols of every `@netscript/ai/a2ui` entry, and the [`@netscript/fresh-ui` A2UI & MCP Apps reference](/reference/fresh-ui/#fresh-ui-a2ui-catalog-and-builders-netscriptfresh-uia2ui).
 - Combine A2UI with [MCP client](/ai/mcp/), [Chat UI](/ai/chat-ui/), and [Durable chat](/ai/durable-chat/) in the AI stack.

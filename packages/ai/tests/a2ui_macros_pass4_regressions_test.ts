@@ -6,7 +6,7 @@ import {
   type AgentToRendererMessage,
   createA2uiSurfaceStore,
 } from '../src/a2ui/mod.ts';
-import { A2uiExpressError, decompileToExpress } from '../src/a2ui/express/mod.ts';
+import { compileExpress, decompileToExpress } from '../src/a2ui/express/mod.ts';
 import { buildExpanderSurfaceKey } from '../src/a2ui/macros/application/expander-state.ts';
 import {
   A2UI_MACRO_SIDECAR_CATALOG_ID,
@@ -351,19 +351,15 @@ Deno.test('P3-B5: RFC 6901 "-" array-append host-only writes block indexed reads
 });
 
 Deno.test('NB-a..NB-e: decompiler root update, foreign catalogId @call, @accessibility/checks, Modal scopes, null vs empty partition', async () => {
-  // NB-a
-  const decompErr = assertThrows(
-    () =>
-      decompileToExpress([
-        {
-          version: A2UI_PROTOCOL_VERSION,
-          updateDataModel: { surfaceId: 'a', path: '/x', value: 1 },
-        },
-        mkUpdate('a', [{ id: 'root', component: 'Text', text: 'y' }]),
-      ]),
-    A2uiExpressError,
-  );
-  assertEquals(decompErr.code, 'A2UI_EXPRESS_DECOMPILE_UNREPRESENTABLE');
+  // NB-a: an update of `root` after a data write keeps its order
+  const rootUpdate = [
+    {
+      version: A2UI_PROTOCOL_VERSION,
+      updateDataModel: { surfaceId: 'a', path: '/x', value: 1 },
+    },
+    mkUpdate('a', [{ id: 'root', component: 'Text', text: 'y' }]),
+  ];
+  assertEquals(compileExpress(decompileToExpress(rootUpdate)), rootUpdate);
 
   // NB-b
   const exp = createA2uiMacroExpander({ macros: [BalanceMacro], onError: 'passthrough' });

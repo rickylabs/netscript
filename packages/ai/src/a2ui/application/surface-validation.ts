@@ -6,7 +6,8 @@
  */
 
 import type { CallRendererFunctionMessage, ErrorMessage } from '../domain/messages.ts';
-import { isRecord } from '../domain/schema-primitives.ts';
+import { isRecord } from '../domain/schema/guards.ts';
+import { safeId, safeName } from '../domain/schema/safe-text.ts';
 import { assertNoUnredactedSecrets } from '../domain/security.ts';
 import {
   type A2uiCatalogDefinition,
@@ -14,6 +15,8 @@ import {
   type A2uiComponentSchema,
   isA2uiCallerAllowed,
 } from '../domain/types.ts';
+import { checkIds, checkRendererCall, checkSafeData } from './catalog-check.ts';
+import { checkChildList, createCatalogLookup } from './catalog-values.ts';
 import {
   extractDirectChildIds,
   makeFunctionCallError,
@@ -49,6 +52,11 @@ function matchesDeclaredType(value: unknown, expectedType: unknown): boolean {
   }
 }
 
+/** Names a component in an error. */
+function placeOf({ component, id }: A2uiComponentNode): string {
+  return `Component "${safeName(component)}" (${safeName(id)})`;
+}
+
 /** Resolve a component's schema safely using `Object.hasOwn` against registered catalogs. */
 export function resolveCatalogComponentSchema(
   catalogs: ReadonlyMap<string, A2uiCatalogDefinition>,
@@ -57,19 +65,19 @@ export function resolveCatalogComponentSchema(
 ):
   | { readonly catalogId: string; readonly schema: A2uiComponentSchema }
   | { readonly error: string; readonly code: string } {
+  const place = placeOf(node);
   const resolvedCatalogId = node['@catalogId'] ?? surfaceCatalogId;
   if (!resolvedCatalogId) {
     return {
       code: 'UNKNOWN_CATALOG',
-      error:
-        `Component "${node.id}" (${node.component}) has no "@catalogId" and surface has no default "catalogId".`,
+      error: `${place} has no "@catalogId" and surface has no default "catalogId".`,
     };
   }
   const catalog = catalogs.get(resolvedCatalogId);
   if (!catalog) {
     return {
       code: 'UNKNOWN_CATALOG',
-      error: `Unregistered catalog "${resolvedCatalogId}" referenced by component "${node.id}".`,
+      error: `${place} references an unregistered catalog.`,
     };
   }
   const schema = catalog.components && Object.hasOwn(catalog.components, node.component)
@@ -78,7 +86,7 @@ export function resolveCatalogComponentSchema(
   if (!schema) {
     return {
       code: 'VALIDATION_FAILED',
-      error: `Component "${node.component}" is not defined in catalog "${resolvedCatalogId}".`,
+      error: `${place} is not defined in catalog "${resolvedCatalogId}".`,
     };
   }
   return { catalogId: resolvedCatalogId, schema };
@@ -105,6 +113,18 @@ export function validateAndMergeSurfaceComponents(
   for (let i = 0; i < incoming.length; i++) {
     const node = incoming[i];
     if (!node) continue;
+    const unsafe = checkSafeData(node, placeOf(node), true);
+    if (unsafe) {
+      errors.push(
+        makeStructuredError(
+          'VALIDATION_FAILED',
+          surface.surfaceId,
+          `/components/${i}`,
+          unsafe.message,
+        ),
+      );
+      continue;
+    }
     if (enforceSecretGuard) {
       try {
         assertNoUnredactedSecrets(node);
@@ -142,7 +162,7 @@ export function validateAndMergeSurfaceComponents(
             'VALIDATION_FAILED',
             surface.surfaceId,
             `/components/${i}/${reqProp}`,
-            `Component "${node.component}" (${node.id}) is missing required property "${reqProp}".`,
+            `${placeOf(node)} is missing required property "${reqProp}".`,
           ),
         );
         nodeValid = false;
@@ -152,6 +172,20 @@ export function validateAndMergeSurfaceComponents(
       for (const [propName, propSchema] of Object.entries(resolved.schema.properties)) {
         if (!Object.hasOwn(node, propName) || node[propName] === undefined) continue;
         const propVal = node[propName];
+        if (propSchema.kind === 'childList') {
+          const found = checkChildList(propVal, `The property ${node.component}.${propName}`);
+          if (!found) continue;
+          errors.push(
+            makeStructuredError(
+              'VALIDATION_FAILED',
+              surface.surfaceId,
+              `/components/${i}/${propName}`,
+              found.message,
+            ),
+          );
+          nodeValid = false;
+          continue;
+        }
         if (isDynamicExpression(propVal)) continue;
         const enumValues = propSchema.enum;
         if (Array.isArray(enumValues) && !enumValues.includes(propVal)) {
@@ -160,7 +194,7 @@ export function validateAndMergeSurfaceComponents(
               'VALIDATION_FAILED',
               surface.surfaceId,
               `/components/${i}/${propName}`,
-              `Invalid value "${String(propVal)}" for ${node.component}.${propName}.`,
+              `The value of ${node.component}.${propName} is not one of the declared values.`,
             ),
           );
           nodeValid = false;
@@ -253,11 +287,23 @@ export function validateAndMergeSurfaceComponents(
   return { nextComponents: nextMap, errors };
 }
 
-/** Validate an agent-initiated `callRendererFunction` against catalog, own-property fn, and `allowedCallers:'agent'`. */
+/**
+ * Validate an agent-initiated `callRendererFunction`: IDs, catalog, own-property function,
+ * `allowedCallers`, user activation, and every argument and nested call.
+ */
 export function validateAgentRendererFunctionCall(
   catalogs: ReadonlyMap<string, A2uiCatalogDefinition>,
   call: CallRendererFunctionMessage['callRendererFunction'],
+  enforceSecretGuard = true,
 ): ErrorMessage | undefined {
+  const unsafeId = checkIds(call, !enforceSecretGuard);
+  if (unsafeId) {
+    return makeFunctionCallError(
+      'INVALID_FUNCTION_CALL',
+      safeId(call.functionCallId, !enforceSecretGuard),
+      unsafeId.message,
+    );
+  }
   const fnName = call.callFunction['@call'];
   const catalogId = call.callFunction.catalogId;
   const catalog = catalogs.get(catalogId);
@@ -265,10 +311,9 @@ export function validateAgentRendererFunctionCall(
     return makeFunctionCallError(
       'UNKNOWN_CATALOG',
       call.functionCallId,
-      `Unregistered catalog "${catalogId}" in callRendererFunction.`,
+      'Unregistered catalog in callRendererFunction.',
     );
   }
-  if (fnName.startsWith('@')) return undefined;
   const fnSchema = catalog.functions && Object.hasOwn(catalog.functions, fnName)
     ? catalog.functions[fnName]
     : undefined;
@@ -276,7 +321,7 @@ export function validateAgentRendererFunctionCall(
     return makeFunctionCallError(
       'UNKNOWN_FUNCTION',
       call.functionCallId,
-      `Function "${fnName}" is not defined in catalog "${catalogId}".`,
+      `Function "${safeName(fnName)}" is not defined in catalog "${catalogId}".`,
     );
   }
   if (!isA2uiCallerAllowed(fnSchema.allowedCallers, 'agent')) {
@@ -288,5 +333,11 @@ export function validateAgentRendererFunctionCall(
       }").`,
     );
   }
-  return undefined;
+  const found = checkRendererCall(
+    call,
+    createCatalogLookup([...catalogs.values()]),
+    !enforceSecretGuard,
+  );
+  return found &&
+    makeFunctionCallError('INVALID_FUNCTION_CALL', call.functionCallId, found.message);
 }

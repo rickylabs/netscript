@@ -10,7 +10,7 @@
  */
 
 import type { A2uiFunctionEvalContext } from '../../domain/basic-functions.ts';
-import { applyDataModelUpdate, assertSafeDataModelValue } from '../../domain/json-pointer.ts';
+import { applyDataModelUpdate, assertSafeDataModelValue } from '../../domain/schema/data-model.ts';
 import { isA2uiCallerAllowed } from '../../domain/types.ts';
 import {
   MCP_APP_RESOURCE_MIME_TYPE,

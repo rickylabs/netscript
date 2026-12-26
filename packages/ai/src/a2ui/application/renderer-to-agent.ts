@@ -15,6 +15,7 @@ import type {
   ErrorMessage,
 } from '../domain/messages.ts';
 import { parseRendererToAgentMessage } from '../domain/renderer-message-schema.ts';
+import { safeName } from '../domain/schema/safe-text.ts';
 import {
   A2UI_PROTOCOL_VERSION,
   type A2uiFunctionAllowedCaller,
@@ -397,7 +398,10 @@ export function createRendererToAgentProcessor(
             handled: true,
             replies: [
               makeAgentFnResponse(functionCallId, {
-                error: { code: 'UNKNOWN_FUNCTION', message: `Unknown agent function "${fnName}".` },
+                error: {
+                  code: 'UNKNOWN_FUNCTION',
+                  message: `Unknown agent function "${safeName(fnName)}".`,
+                },
               }),
             ],
           };

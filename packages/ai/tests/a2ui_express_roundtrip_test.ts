@@ -29,11 +29,11 @@ Deno.test('Express preserves relative vs absolute $path bindings across Template
   const compiled = compileExpress(src);
   assertEquals(compiled.length, 1);
   const decompiled = decompileToExpress(compiled);
-  assertMatch(decompiled, /text=\$name/);
-  assertMatch(decompiled, /text=\$\/name/);
-  assertMatch(decompiled, /Template\(row, \$\/items\)/);
-  assertMatch(decompiled, /Template\(subRow, \$sub\)/);
-  assertMatch(decompiled, /text=\$\)/);
+  assertMatch(decompiled, /Text\(\$name\)/);
+  assertMatch(decompiled, /Text\(\$\/name\)/);
+  assertMatch(decompiled, /_template\(\$\/items, row\)/);
+  assertMatch(decompiled, /_template\(\$sub, subRow\)/);
+  assertMatch(decompiled, /Text\(\$\)/);
 
   const recompiled = compileExpress(decompiled);
   assertEquals(recompiled.length, 1);
@@ -92,7 +92,7 @@ Deno.test('Express preserves relative vs absolute $path bindings across Template
   }
 });
 
-Deno.test('Express preserves exact data-write ordering across null deletes and rejects unrepresentable decompile batches', () => {
+Deno.test('Express preserves exact data-write ordering across null deletes and decompiles several scopes', () => {
   // NB-3: $/a = 1; $/a = null; $/a = 2 ends with a === 2 (not deleted!)
   const msgs = compileExpress(`
     surface("ord-1")
@@ -113,66 +113,35 @@ Deno.test('Express preserves exact data-write ordering across null deletes and r
   assertEquals(store.processMessage(msgs[0]!).ok, true);
   assertEquals(store.getSurface('ord-1')?.dataModel, { a: 2 });
 
-  // NB-4a: Multi-surface batch is rejected instead of emitting two surface() directives
-  const multiSurface: readonly AgentToRendererMessage[] = [
-    {
-      version: '1.0',
-      createSurface: {
-        surfaceId: 's1',
-        catalogId: A2UI_BASIC_CATALOG_ID,
-        components: [{ id: 'root', component: 'Text', text: 'One' }],
-      },
+  const text = (id: string, value: string) => [{ id, component: 'Text', text: value }] as const;
+  const create = (surfaceId: string, value: string): AgentToRendererMessage => ({
+    version: '1.0',
+    createSurface: {
+      surfaceId,
+      catalogId: A2UI_BASIC_CATALOG_ID,
+      components: text('root', value),
     },
-    {
-      version: '1.0',
-      createSurface: {
-        surfaceId: 's2',
-        catalogId: A2UI_BASIC_CATALOG_ID,
-        components: [{ id: 'root', component: 'Text', text: 'Two' }],
-      },
-    },
-  ];
-  const multiErr = assertThrows(
-    () => decompileToExpress(multiSurface),
-    ExpressValidationError,
-  );
-  assertEquals(multiErr.code, 'A2UI_EXPRESS_DECOMPILE_UNREPRESENTABLE');
+  });
 
-  // NB-4b: Duplicate component ID across createSurface + updateComponents is rejected
-  const dupRoot: readonly AgentToRendererMessage[] = [
-    {
-      version: '1.0',
-      createSurface: {
-        surfaceId: 's1',
-        catalogId: A2UI_BASIC_CATALOG_ID,
-        components: [{ id: 'root', component: 'Text', text: 'v1' }],
-      },
-    },
-    {
-      version: '1.0',
-      updateComponents: {
-        surfaceId: 's1',
-        components: [{ id: 'root', component: 'Text', text: 'v2' }],
-      },
-    },
-  ];
-  const dupErr = assertThrows(() => decompileToExpress(dupRoot), ExpressValidationError);
-  assertEquals(dupErr.code, 'A2UI_EXPRESS_DECOMPILE_UNREPRESENTABLE');
+  // NB-4a: Several surfaces become several surface() scopes
+  const multiSurface = [create('s1', 'One'), create('s2', 'Two')];
+  assertEquals(compileExpress(decompileToExpress(multiSurface)), multiSurface);
 
-  // NB-4c: Operation on surface after deleteSurface in same batch is rejected
+  // NB-4b: A component that changes again, also `root`, opens an update scope
+  const rootUpdate: readonly AgentToRendererMessage[] = [
+    create('s1', 'v1'),
+    { version: '1.0', updateComponents: { surfaceId: 's1', components: text('root', 'v2') } },
+  ];
+  const rootUpdateSource = decompileToExpress(rootUpdate);
+  assertMatch(rootUpdateSource, /surface\("s1", update=true\)/);
+  assertEquals(compileExpress(rootUpdateSource), rootUpdate);
+
+  // NB-4c: A surface can be created again after its deletion
   const postDelete: readonly AgentToRendererMessage[] = [
     { version: '1.0', deleteSurface: { surfaceId: 's1' } },
-    {
-      version: '1.0',
-      createSurface: {
-        surfaceId: 's1',
-        catalogId: A2UI_BASIC_CATALOG_ID,
-        components: [{ id: 'root', component: 'Text', text: 'recreated' }],
-      },
-    },
+    create('s1', 'recreated'),
   ];
-  const delErr = assertThrows(() => decompileToExpress(postDelete), ExpressValidationError);
-  assertEquals(delErr.code, 'A2UI_EXPRESS_DECOMPILE_UNREPRESENTABLE');
+  assertEquals(compileExpress(decompileToExpress(postDelete)), postDelete);
 
   // Rootless createSurface with default catalogId round-trips back to createSurface
   const rootlessCreate: readonly AgentToRendererMessage[] = [{
