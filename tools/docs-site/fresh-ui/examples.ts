@@ -34,7 +34,7 @@ const RICH_EXAMPLES: Readonly<Record<string, string>> = {
   'hover-card':
     '<C triggerLabel="Maya Rossi" title="Maya Rossi" description="Customer since 2024" />',
   'context-menu':
-    `<C label="Order 1042" items={${ORDER_MENU}}>Right click for the menu of order 1042</C>`,
+    `<C label="Order 1042" items={${ORDER_MENU}}>Right click or press and hold for the menu of order 1042</C>`,
   'item': '<C title="Order SO–10480">Ready for fulfillment</C>',
   'kbd': '<C>Ctrl+K</C>',
   'collapsible': '<C label="Order details">Ready for fulfillment</C>',
