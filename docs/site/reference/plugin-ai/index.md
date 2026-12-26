@@ -7,7 +7,9 @@ title: "@netscript/plugin-ai"
 
 The NetScript AI plugin: a manifest, connector and scaffolder that wire an app-owned, in-process AI
 chat, tool and agent surface onto `@netscript/ai` and `@netscript/fresh/ai`. Use it to add AI chat
-to a NetScript app; the plugin ships no runtime AI logic of its own. The engine (providers, tools,
+to a NetScript app; the plugin ships no runtime AI logic of its own.
+
+The engine (providers, tools,
 agent loop, embeddings) is [`@netscript/ai`](/reference/ai/), the durable-chat runtime is
 `@netscript/fresh/ai`, and the versioned `/v1/ai` contract is
 [`@netscript/plugin-ai-core`](/reference/plugin-ai-core/). The scaffolders emit typed userland glue

@@ -39,7 +39,7 @@ const USD = { style: 'currency', currency: 'USD', maximumFractionDigits: 0 } as 
 const SHORT_USD = { ...USD, notation: 'compact' } as const;
 
 /** The chart of each question. The theme chooses its form. */
-const CHARTS: Readonly<Record<ChartQuestion, () => VNode>> = {
+export const CHARTS: Readonly<Record<ChartQuestion, () => VNode>> = {
   time: () => (
     <OverTime
       title='Revenue per day in USD'
@@ -86,7 +86,16 @@ const CHARTS: Readonly<Record<ChartQuestion, () => VNode>> = {
     <Days title='Orders by day' data={ORDERS_PER_DAY} day='day' value='orders' timeZone='UTC' />
   ),
   funnel: () => <Funnel title='From visit to order' data={CHECKOUT} name='step' value='people' />,
-  ranking: () => <Ranking title='Pieces sold' data={BEST_SELLERS} name='name' value='sold' />,
+  ranking: () => (
+    <Ranking
+      title='Pieces sold'
+      data={BEST_SELLERS}
+      name='name'
+      value='sold'
+      before='before'
+      history={(row) => row.weeks}
+    />
+  ),
   cohort: () => (
     <Cohort
       title='Customers who order again'

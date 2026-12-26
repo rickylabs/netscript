@@ -1,0 +1,29 @@
+/** Copies a text, and says so for a moment. */
+import { useEffect, useState } from 'preact/hooks';
+import { Button } from '@app/components/ui/mod.ts';
+
+export default function CopyButton(
+  { label, text }: { readonly label: string; readonly text: string },
+) {
+  const [state, setState] = useState<'rest' | 'copied' | 'failed'>('rest');
+  useEffect(() => {
+    if (state === 'rest') return;
+    const timer = setTimeout(() => setState('rest'), 2000);
+    return () => clearTimeout(timer);
+  }, [state]);
+  return (
+    <Button
+      type='button'
+      variant='outline'
+      onClick={() =>
+        navigator.clipboard.writeText(text).then(
+          () => setState('copied'),
+          () => setState('failed'),
+        )}
+    >
+      <span aria-live='polite'>
+        {state === 'copied' ? 'Copied' : state === 'failed' ? 'Copy it by hand' : label}
+      </span>
+    </Button>
+  );
+}

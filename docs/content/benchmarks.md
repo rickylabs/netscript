@@ -13,7 +13,7 @@ when: You need to choose a stack or a CPU budget
 <!-- role: lede -->
 
 Each stack runs the same order API on PostgreSQL. The full application adds authentication,
-validation, rate limiting, Redis, an outbox and OpenTelemetry. NetScript-next is a prototype.
+validation, rate limiting, Redis, an outbox and OpenTelemetry.
 
 [traffic]
 
@@ -77,16 +77,6 @@ to the outbox.
 1 and 2 vCPU use one and two physical cores. 4 vCPU adds the second hardware thread of both.
 
 [scaling]
-
-<!-- role: section -->
-
-## Server-side rendering
-
-<!-- role: body -->
-
-The server renders one page with 50 posts, a filter and server-sent events.
-
-[web]
 
 <!-- role: section -->
 

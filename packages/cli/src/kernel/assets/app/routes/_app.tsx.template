@@ -1,8 +1,8 @@
 import { ChartProvider } from '@netscript/charts';
 import { ICON_SETS, IconProvider } from '@netscript/fresh-ui/primitives';
-import { charts, icons } from '@app/lib/theme/settings.ts';
+import { icons } from '@app/lib/theme/settings.ts';
 import { define } from '@app/utils.ts';
-import { appTheme } from '@app/lib/theme.ts';
+import { appTheme, themeCharts } from '@app/lib/theme.ts';
 
 const THEME_INIT_SCRIPT =
   `(function(){var r=document.documentElement,t,d=r.getAttribute('data-default-scheme');try{t=localStorage.getItem('ns-theme')}catch(e){}if(t!=='light'&&t!=='dark'){t=t!=='system'&&(d==='light'||d==='dark')?d:matchMedia('(prefers-color-scheme:light)').matches?'light':'dark'}r.setAttribute('data-scheme',t)})()`;
@@ -44,7 +44,7 @@ export default define.page(function AppShell({ Component, state }) {
         <a href='#main-content' class='ns-skip-link'>Skip to main content</a>
         <div id='main-content' tabIndex={-1}>
           <IconProvider iconSet={ICON_SETS[icons]}>
-            <ChartProvider settings={charts}>
+            <ChartProvider settings={themeCharts(preset)}>
               <Component />
             </ChartProvider>
           </IconProvider>

@@ -19,6 +19,7 @@
  */
 import { ChartFigure, RowName } from '../figure/chart-figure.tsx';
 import type { ChartContent } from '../domain/content.ts';
+import type { Tone } from '../domain/marks.ts';
 import type { CHART_QUESTIONS, FormOf } from '../domain/questions.ts';
 import type { ChartProps } from '../domain/root.ts';
 import type { RowAmount, RowName as NameOfRow } from '../domain/rows.ts';
@@ -66,7 +67,14 @@ export interface ShareProps<Row> extends ChartProps {
   readonly total?: string;
   /** Where the name of a part leads. */
   readonly href?: (row: Row) => string | undefined;
-  /** The form of this chart. The theme chooses it otherwise. */
+  /**
+   * The colour of a part, so that it stays the same when the order of the parts changes. Without
+   * it, the first part has the first colour of the theme.
+   */
+  readonly tone?: (row: Row) => Tone | undefined;
+  /** The form that suits the data. The theme can choose another one. */
+  readonly suggest?: FormOf<'share'>;
+  /** The form of this chart, whatever the theme chooses. */
   readonly form?: FormOf<'share'>;
 }
 
@@ -98,7 +106,8 @@ const TONES = 8;
 /** The longest total that stands in the middle of a ring. */
 const LONGEST = 9;
 
-const toneOf = (row: number) => row < TONES ? row + 1 : 'quiet';
+/** The colour by place, for a part without its own. */
+const toneAt = (row: number) => row < TONES ? row + 1 : 'quiet';
 
 /**
  * Show the parts of a whole. Below the drawing, a list has every value and its part of the sum.
@@ -130,7 +139,7 @@ const toneOf = (row: number) => row < TONES ? row + 1 : 'quiet';
  */
 export function Share<Row>(props: ShareProps<Row>): ChartContent {
   const { title, data, unit, href } = props;
-  const form = useForm('share', FORMS, props.form);
+  const form = useForm('share', FORMS, props.form, props.suggest);
   const texts = useTexts(props);
   const { names, keys, raw, values } = readFigureRows(data, props.name, props.value);
   useProblems(
@@ -139,17 +148,29 @@ export function Share<Row>(props: ShareProps<Row>): ChartContent {
     [data],
   );
   const shares = sharesOf(values);
+  const toneOf = (i: number) => props.tone?.(data[i]) ?? toneAt(i);
   const most = Math.max(...shares, 0);
   const sum = sumOf(values);
   const shape = SHAPES[form];
   const round = form === 'ring' || form === 'arc';
   const full = props.total ?? texts.full(sum);
   const middle = props.total === undefined && full.length > LONGEST ? texts.short(sum) : full;
+  // The language data of a server writes 1B and the one of a browser 1bn. Both count as three.
+  const digits = middle.replace(/(\d) ?\p{L}{1,2}\b/u, '$1bn').length || 1;
 
   const cells = form === 'waffle' ? cellsOf(shares, CELLS) : undefined;
   const packed = form === 'bubbles' ? circlesOf(shares) : undefined;
   const tiles = form === 'map' ? tilesOf(shares, RATIO) : undefined;
-  const partOf = (i: number) => most && (values[i] ?? -1) >= 0 ? texts.percent(shares[i]) : DASH;
+  // A part below 1%, and one that leaves less than 1%, keeps its own digits. The percentages of the
+  // other parts are whole numbers that add up to what these parts are together.
+  const isExact = (share: number) => Math.min(share, 1 - share) < 0.01;
+  const rounded = shares.map((share) => isExact(share) ? 0 : 100 * share);
+  const together = Math.round(sumOf(rounded)) || 1;
+  const percents = cellsOf(rounded.map((percent) => percent / together), together);
+  const partOf = (i: number) => {
+    if (!most || (values[i] ?? -1) < 0) return DASH;
+    return texts.percent(isExact(shares[i]) ? shares[i] : percents[i] / 100);
+  };
   /** The numbers that a part needs in its form. */
   const styleOf = (i: number) => {
     const circle = packed?.circles[i];
@@ -218,7 +239,7 @@ export function Share<Row>(props: ShareProps<Row>): ChartContent {
               )
             )}
             {round && (
-              <p data-part='centre' style={variables({ '--digits': middle.length || 1 })}>
+              <p data-part='centre' style={variables({ '--digits': digits })}>
                 <strong>{blank ? DASH : middle}</strong>
                 {unit && <bdi>{unit}</bdi>}
               </p>

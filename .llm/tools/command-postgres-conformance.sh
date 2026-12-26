@@ -1,29 +1,41 @@
 #!/usr/bin/env bash
-# Provision only a temporary native PostgreSQL instance owned by this gate.
+# Run PostgreSQL command & saga conformance against a pre-supplied COMMAND_POSTGRES_URL
+# (e.g. a CI service container) or provision a temporary local PostgreSQL instance.
 set -euo pipefail
 repo_root=$(pwd)
-provider_bin=${COMMAND_POSTGRES_BIN:-$(pg_config --bindir)}
 provider_run=$(mktemp -d)
-export COMMAND_POSTGRES_SOCKET="$provider_run/socket"
-export PGUSER
-PGUSER=$(id -un)
-mkdir -p "$COMMAND_POSTGRES_SOCKET"
-cleanup() {
-  "$provider_bin/pg_ctl" -D "$provider_run/data" -m immediate stop > "$provider_run/stop.log" 2>&1 || true
-  rm -rf "$provider_run"
-}
-trap cleanup EXIT
-"$provider_bin/initdb" -D "$provider_run/data" --no-locale --auth=trust > "$provider_run/init.log" 2>&1
-PGPORT=$(deno eval 'const l = Deno.listen({ hostname: "127.0.0.1", port: 0 }); console.log(l.addr.port); l.close();')
-export PGPORT
-# Listen on both isolated Unix socket and ephemeral loopback TCP for Drizzle + postgres.js clients.
-"$provider_bin/pg_ctl" -D "$provider_run/data" -l "$provider_run/server.log" \
-  -o "-k $COMMAND_POSTGRES_SOCKET -h 127.0.0.1 -p $PGPORT" start > "$provider_run/start.log" 2>&1
-export COMMAND_POSTGRES_URL="postgresql://${PGUSER}@127.0.0.1:${PGPORT}/postgres"
-export DRIZZLE_POSTGRES_URL="$COMMAND_POSTGRES_URL"
-
 fixture="$repo_root/packages/database/tests/fixtures/command-store"
-psql_cmd=("$provider_bin/psql" -X -h "$COMMAND_POSTGRES_SOCKET" -p "$PGPORT" -d postgres -v ON_ERROR_STOP=1)
+
+if [ -n "${COMMAND_POSTGRES_URL:-}" ]; then
+  cleanup() {
+    rm -rf "$provider_run"
+  }
+  trap cleanup EXIT
+  export COMMAND_POSTGRES_URL
+  export DRIZZLE_POSTGRES_URL="${DRIZZLE_POSTGRES_URL:-$COMMAND_POSTGRES_URL}"
+  psql_cmd=(psql -X "$COMMAND_POSTGRES_URL" -v ON_ERROR_STOP=1)
+else
+  provider_bin=${COMMAND_POSTGRES_BIN:-$(pg_config --bindir)}
+  export COMMAND_POSTGRES_SOCKET="$provider_run/socket"
+  export PGUSER
+  PGUSER=$(id -un)
+  mkdir -p "$COMMAND_POSTGRES_SOCKET"
+  cleanup() {
+    "$provider_bin/pg_ctl" -D "$provider_run/data" -m immediate stop > "$provider_run/stop.log" 2>&1 || true
+    rm -rf "$provider_run"
+  }
+  trap cleanup EXIT
+  "$provider_bin/initdb" -D "$provider_run/data" --no-locale --auth=trust > "$provider_run/init.log" 2>&1
+  PGPORT=$(deno eval 'const l = Deno.listen({ hostname: "127.0.0.1", port: 0 }); console.log(l.addr.port); l.close();')
+  export PGPORT
+  # Listen on both isolated Unix socket and ephemeral loopback TCP for Drizzle + postgres.js clients.
+  "$provider_bin/pg_ctl" -D "$provider_run/data" -l "$provider_run/server.log" \
+    -o "-k $COMMAND_POSTGRES_SOCKET -h 127.0.0.1 -p $PGPORT" start > "$provider_run/start.log" 2>&1
+  export COMMAND_POSTGRES_URL="postgresql://${PGUSER}@127.0.0.1:${PGPORT}/postgres"
+  export DRIZZLE_POSTGRES_URL="$COMMAND_POSTGRES_URL"
+  psql_cmd=("$provider_bin/psql" -X -h "$COMMAND_POSTGRES_SOCKET" -p "$PGPORT" -d postgres -v ON_ERROR_STOP=1)
+fi
+
 "${psql_cmd[@]}" -f "$fixture/migration.sql" > "$provider_run/migrate.log"
 
 run_command_suite() {

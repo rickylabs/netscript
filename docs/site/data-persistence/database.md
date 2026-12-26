@@ -256,32 +256,42 @@ for multi-target and external datasources.
 
 ## Query telemetry and tracing
 
-A project shows its queries in the Aspire dashboard as soon as you run it. Open **Traces**, select a
-request and select a database span. `db.query.text` has the statement:
+A project records a span for each database query, in development and in production. The span is part
+of the trace of its request. It has the target, the space, the command, the table, the duration and
+the code of an error, and its name has the command and the table, for example `SELECT members`. It
+contains no value of a row or a request.
+
+In development the span also has the statement. Run the project, open **Traces** in the Aspire
+dashboard, select a request and select a database span. `db.query.text` has the statement:
 
 ```sql
 select "id", "name" from "app"."members" where "status" = $1 limit $2
 ```
 
-Placeholders stay in the statement. A literal value appears as `?`, and comments are removed, so the
-span contains no value of a row or a request. The span name has the command and the table, for example
-`SELECT members`.
+Placeholders stay in the statement. A literal value appears as `?`, and comments are removed. The
+generated AppHost sets `NETSCRIPT_ENV=development` for services, plugins and background processors in
+a local run. Only a process with this setting adds the statement, and another environment name, such
+as `NODE_ENV=production`, leaves it out.
 
-The generated AppHost sets `NETSCRIPT_ENV=development` for services, plugins and background
-processors in a local run. Only a process with this setting records these spans, and another
-environment name, such as `NODE_ENV=production`, turns them off. To leave the statement out in
-development, set `queryText` to `false` in `database/<engine>/mod.ts` and restart the service:
+In production a process sends its spans and metrics to the collector in
+`OTEL_EXPORTER_OTLP_ENDPOINT` when `OTEL_DENO` is `true`. `OTEL_TRACES_SAMPLER` selects the share of
+the traces that it sends. [Observability](/observability/telemetry/) has the settings.
+
+`database/<engine>/mod.ts` has two switches for the databases of an engine. `enabled: false` turns
+their spans and metrics off in each environment. `queryText: false` leaves the statement out in
+development:
 
 ```ts
-export function developmentTelemetry(options: DevelopmentTelemetryOptions) {
-  return recordSpans({ queryText: false, ...options });
+export function databaseTelemetry(options: DatabaseTelemetryOptions) {
+  return recordSpans({ enabled: false, queryText: true, ...options });
 }
 ```
 
 `instrument` from `@netscript/database-drizzle/telemetry` records spans and metrics for the operations
-that you register, in each environment. These spans record target, space, operation name, duration and
-`DbError` code. [Statements in development](/reference/database-drizzle/#statements-in-development)
-lists the rules for the statement.
+that you register. A query inside its `observe` has one span when both use the same target.
+[Spans and metrics of a query](/reference/database-drizzle/#spans-and-metrics-of-a-query) lists the
+attributes, and [Statements in development](/reference/database-drizzle/#statements-in-development)
+has the rules for the statement.
 
 Bind request identity at the service boundary with
 `ServiceBuilder.withDbExecutionContext(resolver)` or `withDbExecutionContext` from

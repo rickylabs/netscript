@@ -17,17 +17,19 @@ export class DenoProcess implements ProcessPort {
       readonly timeoutMs?: number;
       readonly maxOutputBytes?: number;
       readonly stdin?: string;
+      readonly stdio?: 'piped' | 'inherit';
     },
   ): Promise<ProcessResult> {
     const hasStdin = options?.stdin !== undefined;
+    const inheritStdio = options?.stdio === 'inherit';
     const child = new Deno.Command(command, {
       args: [...args],
       cwd: options?.cwd,
       env: options?.env,
       clearEnv: options?.clearEnv,
       stdin: hasStdin ? 'piped' : 'null',
-      stdout: 'piped',
-      stderr: 'piped',
+      stdout: inheritStdio ? 'inherit' : 'piped',
+      stderr: inheritStdio ? 'inherit' : 'piped',
     }).spawn();
     let completed = false;
     let timedOut = false;
@@ -50,6 +52,18 @@ export class DenoProcess implements ProcessPort {
         }
         writer.releaseLock();
       }
+    }
+
+    if (inheritStdio) {
+      const status = await child.status;
+      completed = true;
+      if (timeout !== undefined) clearTimeout(timeout);
+      return {
+        code: status.code,
+        stdout: '',
+        stderr: '',
+        timedOut,
+      };
     }
 
     let capacityExceeded = false;

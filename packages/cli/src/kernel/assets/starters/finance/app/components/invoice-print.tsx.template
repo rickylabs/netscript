@@ -1,0 +1,114 @@
+/** The invoice on paper, as the customer gets it. Only the print view shows it. */
+import { ResponsiveTable } from '@app/components/ui/mod.ts';
+import { dateText } from '@app/lib/format.ts';
+import { formatMoney } from '@app/lib/money-format.ts';
+import type { InvoiceDetail } from '../../../../contracts/versions/v1/finance.contract.ts';
+
+/** An invoice that nobody has to pay says so in its title. */
+const TITLES: Readonly<Record<string, string>> = { draft: 'Draft invoice', void: 'Void invoice' };
+
+export function InvoicePrint(
+  { invoice, from, locale }: {
+    readonly invoice: InvoiceDetail;
+    /** The company that sends the invoice. */
+    readonly from: string;
+    readonly locale: string;
+  },
+) {
+  const money = (cents: number) => formatMoney(cents, invoice.currency, locale);
+  // Nobody pays a void invoice, so it names no due date and no terms.
+  const isVoid = invoice.status === 'void';
+  const due = isVoid ? 0 : invoice.totalCents - invoice.paidCents;
+  return (
+    <article class='finance-print'>
+      <header>
+        <p>{from}</p>
+        <h1>
+          {TITLES[invoice.status] ?? 'Invoice'}
+          <small>{invoice.number}</small>
+        </h1>
+      </header>
+      <dl>
+        <div>
+          <dt>Billed to</dt>
+          <dd>
+            {invoice.customerName}
+            <small>{invoice.customerEmail}</small>
+          </dd>
+        </div>
+        <div>
+          <dt>Issued</dt>
+          <dd>{invoice.issuedAt ? dateText(invoice.issuedAt, locale) : 'Not issued yet'}</dd>
+        </div>
+        {!isVoid && (
+          <div>
+            <dt>Due</dt>
+            <dd>{dateText(invoice.dueDate, locale)}</dd>
+          </div>
+        )}
+        <div>
+          <dt>Amount due</dt>
+          <dd>
+            <strong>{money(due)}</strong>
+          </dd>
+        </div>
+      </dl>
+      <ResponsiveTable
+        caption='Lines of the invoice'
+        captionHidden
+        rows={invoice.lines}
+        getRowKey={(line) => line.id}
+        columns={[
+          {
+            key: 'line',
+            label: 'Description',
+            priority: 'primary',
+            cell: (line) => line.description,
+          },
+          { key: 'quantity', label: 'Quantity', align: 'end', cell: (line) => line.quantity },
+          {
+            key: 'unit',
+            label: 'Unit price',
+            align: 'end',
+            cell: (line) => money(line.unitPriceCents),
+          },
+          {
+            key: 'amount',
+            label: 'Amount',
+            align: 'end',
+            cell: (line) => money(line.lineTotalCents),
+          },
+        ]}
+      />
+      <dl class='finance-total'>
+        <div>
+          <dt>Subtotal</dt>
+          <dd>{money(invoice.subtotalCents)}</dd>
+        </div>
+        <div>
+          <dt>Tax</dt>
+          <dd>{money(invoice.taxCents)}</dd>
+        </div>
+        <div data-strong='true'>
+          <dt>Total</dt>
+          <dd>{money(invoice.totalCents)}</dd>
+        </div>
+        {invoice.paidCents > 0 && (
+          <div>
+            <dt>Paid</dt>
+            <dd>{money(invoice.paidCents)}</dd>
+          </div>
+        )}
+        {due !== invoice.totalCents && (
+          <div>
+            <dt>Amount due</dt>
+            <dd>
+              <strong>{money(due)}</strong>
+            </dd>
+          </div>
+        )}
+      </dl>
+      {invoice.notes && !isVoid && <p>{invoice.notes}</p>}
+    </article>
+  );
+}

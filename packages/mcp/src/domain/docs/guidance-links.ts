@@ -1,4 +1,5 @@
 import type { GuidanceLinkRelation } from './guidance-contract.ts';
+import { slugifyDocsHeading } from './docs-corpus-port.ts';
 import type { GuidanceLinkEdge, IndexedGuidanceSection } from './guidance-parser.ts';
 
 /** One internal link resolved to its target section once, at index time. */
@@ -33,6 +34,9 @@ function resolveEdge(
   firstBySlug: ReadonlyMap<string, IndexedGuidanceSection>,
   byId: ReadonlyMap<string, IndexedGuidanceSection>,
 ): IndexedGuidanceSection | undefined {
-  if (edge.targetSection) return byId.get(`${edge.targetSlug}#${edge.targetSection}`);
+  if (edge.targetSection) {
+    return byId.get(`${edge.targetSlug}#${edge.targetSection}`) ??
+      byId.get(`${edge.targetSlug}#${slugifyDocsHeading(edge.targetSection)}`);
+  }
   return firstBySlug.get(edge.targetSlug);
 }

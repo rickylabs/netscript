@@ -7,11 +7,11 @@ order: 10
 
 # Data loading and the query cache
 
-This page shows how islands load cached, refetchable and live data with the
-TanStack Query hooks in `@netscript/fresh/query`, and how a page loader checks
-its cache with the root cache-entry helpers.
+Islands load cached, refetchable and live data with the TanStack Query hooks
+in `@netscript/fresh/query`. A page loader checks its cache with the root
+cache-entry helpers.
 
-## The two surfaces
+## Import paths {#the-two-surfaces}
 
 | Import | What it provides |
 | --- | --- |

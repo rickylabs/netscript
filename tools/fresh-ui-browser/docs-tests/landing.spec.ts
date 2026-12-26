@@ -2,6 +2,7 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { expect, type Locator, type Page, test } from '@playwright/test';
 import { expectAccessible, preview, setPreviewSize } from './documentation-checks.ts';
+import { waitForCircle, withMotion } from './with-motion.ts';
 
 test.use({ baseURL: preview });
 
@@ -115,6 +116,38 @@ test('the header leads to a chapter and names it', async ({ page }) => {
   await expect(page.locator('.bar .where')).toHaveText(/Deployment/);
 });
 
+test('the header and the footer lead to the documentation', async ({ page }) => {
+  const hub = page.getByRole('heading', { level: 1, name: 'NetScript Documentation' });
+  await page.goto('');
+  const docs = page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Docs' });
+  if (isPhone(page)) await page.getByRole('button', { name: 'Menu' }).click();
+  await docs.click();
+  await expect(hub).toBeVisible();
+
+  await page.goto('');
+  const footer = page.locator('.foot');
+  const title = footer.getByRole('link', { name: 'Documentation' });
+  // The three titles stand on one line, and the first link of the group takes no press of the title.
+  const lines = await footer.locator('b').evaluateAll((titles) =>
+    titles.map((title) => {
+      const text = document.createRange();
+      text.selectNodeContents(title.firstElementChild ?? title);
+      const group = title.parentElement!.getBoundingClientRect();
+      return Math.round(text.getBoundingClientRect().top - group.top);
+    })
+  );
+  expect(new Set(lines).size).toBe(1);
+  await title.scrollIntoViewIfNeeded();
+  const pressed = await title.evaluate((link) => {
+    const { left, top, height } = link.getBoundingClientRect();
+    const rows = Array.from({ length: Math.round(height) }, (_, row) => top + row + .5);
+    return rows.filter((y) => document.elementFromPoint(left + 8, y) === link).length;
+  });
+  expect(pressed).toBeGreaterThanOrEqual(44);
+  await title.click();
+  await expect(hub).toBeVisible();
+});
+
 test('search opens from the keyboard and finds a guide', async ({ page }) => {
   await page.goto('');
   await page.keyboard.press('Control+k');
@@ -218,50 +251,6 @@ test('a theme that does not load leaves the one before', async ({ page }) => {
   const others = errors.filter((error) => !/brutal|ERR_FAILED/.test(error));
   errors.splice(0, errors.length, ...others);
 });
-
-/**
- * The other tests ask for less motion. Two faults of Chromium 158 and 159 crash the tab, so a page
- * that comes near them is an error: a view transition that ends while the clip path of its picture
- * still moves, and one that starts in a frame while something in that frame moves.
- */
-async function withMotion(page: Page): Promise<void> {
-  await page.emulateMedia({ reducedMotion: 'no-preference' });
-  await page.addInitScript(() => {
-    const start = Document.prototype.startViewTransition;
-    Document.prototype.startViewTransition = function (this: Document, update) {
-      const pages = [
-        top!.document,
-        ...[...top!.document.querySelectorAll('iframe')]
-          .flatMap(({ contentDocument }) => contentDocument ?? []),
-      ];
-      const moving = (page: Document, isPicture: boolean) =>
-        page.getAnimations().some(({ effect, playState }) =>
-          playState === 'running' && isPicture ===
-            Boolean((effect as KeyframeEffect).pseudoElement?.startsWith('::view-transition'))
-        );
-      if (pages.some((page) => moving(page, true))) {
-        console.error('A view transition starts while the picture of another one moves.');
-      }
-      if (this !== top!.document && moving(this, false)) {
-        console.error('A frame starts a view transition while something in it moves.');
-      }
-      return start.call(this, update);
-    };
-  });
-}
-
-/** Wait until the circle of a change grows: on the page, or in the frame that `selector` finds. */
-async function waitForCircle(page: Page, selector = ''): Promise<void> {
-  await page.waitForFunction((selector) => {
-    const changed = selector
-      ? document.querySelector<HTMLIFrameElement>(selector)!.contentDocument!
-      : document;
-    return changed.getAnimations().some(({ effect, playState }) =>
-      playState === 'running' &&
-      (effect as KeyframeEffect).pseudoElement === '::view-transition-new(root)'
-    );
-  }, selector);
-}
 
 test('with motion, each view opens in full', async ({ page }) => {
   await withMotion(page);
@@ -930,6 +919,60 @@ test('a starter and the desktop window answer to their buttons', async ({ page }
   await expect(desktop.locator('.window')).toBeVisible();
 });
 
+test('each starter has its command and its whole picture', async ({ page }) => {
+  const start = await openChapter(page, 'start');
+  const tabs = start.getByRole('tab');
+  const starters = await tabs.evaluateAll((all) => all.map((tab) => tab.getAttribute('value')!));
+  expect(starters).toContain('finance');
+  // A tablet shows the picture of a wide screen, a phone its own.
+  for (const width of [390, 768]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const [index, starter] of starters.entries()) {
+      await tabs.nth(index).click();
+      await expect(tabs.nth(index)).toHaveAttribute('aria-selected', 'true');
+      await expect(start.locator('.field code').first()).toContainText(`--from ${starter}`);
+      const picture = start.locator('.starter__view img:visible');
+      await expect(picture).toHaveCount(1);
+      await expect(async () => {
+        const { src, cut } = await picture.evaluate((img: HTMLImageElement) => ({
+          src: img.currentSrc,
+          cut: img.naturalWidth / img.naturalHeight - img.clientWidth / img.clientHeight,
+        }));
+        expect(src).toContain(`/landing/${starter}-`);
+        expect(Math.abs(cut)).toBeLessThan(.02);
+      }).toPass({ timeout: 5000 });
+    }
+  }
+});
+
+test('the starters share one line, and the section keeps its height', async ({ page }) => {
+  const start = await openChapter(page, 'start');
+  await page.evaluate(() => document.fonts.ready);
+  // Both sides of each rule in the styles, and the narrowest place next to the switch.
+  for (const width of [320, 389, 390, 599, 600, 899, 900, 1038, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    const { heights, lines, space } = await start.evaluate((section) => {
+      const box = (element: Element) => element.getBoundingClientRect();
+      const tabs = [...section.querySelectorAll<HTMLElement>('[role=tab]')];
+      const heights = tabs.map((tab) => {
+        tab.click();
+        return Math.round(box(section).height);
+      });
+      const names = tabs.map(box);
+      const paper = box(section.querySelector('.paper-set')!);
+      const beside = paper.top < names[0].bottom;
+      const edge = beside ? paper.left : box(section.querySelector('.starter')!).right;
+      return {
+        heights: new Set(heights).size,
+        lines: new Set(names.map(({ top }) => Math.round(top))).size,
+        space: edge - Math.max(...names.map(({ right }) => right)) - (beside ? 40 : 0),
+      };
+    });
+    expect({ width, heights, lines }).toEqual({ width, heights: 1, lines: 1 });
+    expect([width, space > 0]).toEqual([width, true]);
+  }
+});
+
 test('no chapter changes its height while its script starts', async ({ page }) => {
   await page.addInitScript(() => {
     const heights: Record<string, number[]> = {};
@@ -957,9 +1000,10 @@ test('no chapter changes its height while its script starts', async ({ page }) =
   expect(changed).toEqual([]);
 });
 
-const linkPreview = (page: Page) => page.locator('.lp__box');
+const linkPreview = (page: Page) => page.locator('.ns-link-preview__box');
 /** The section that the preview shows. For a moment the one before it fades out. */
-const shownSection = (page: Page) => page.locator('.lp__in[data-in]:not([data-out])');
+const shownSection = (page: Page) =>
+  page.locator('.ns-link-preview__section[data-in]:not([data-out])');
 
 /** Bring the paragraph of a link near the top of the window, and point at the link. */
 async function pointAt(link: Locator): Promise<void> {
@@ -1008,10 +1052,10 @@ test('pointing at a link shows its section, and a press opens the page', async (
   await pointAt(link);
   const section = shownSection(page);
   const heading = await headingOf(link);
-  await expect(section.locator('.lp__title')).toHaveText(heading);
-  await expect(section.locator('.lp__place')).toContainText(/\S.*Ready in \d+ ms/);
-  await expect(section.locator('.lp__code')).toContainText('.withForm(');
-  await expect(section.locator('.lp__code .c-property').first()).toBeVisible();
+  await expect(section.locator('.ns-link-preview__title')).toHaveText(heading);
+  await expect(section.locator('.ns-link-preview__place')).toContainText(/\S.*Ready in \d+ ms/);
+  await expect(section.locator('.ns-link-preview__code')).toContainText('.withForm(');
+  await expect(section.locator('.ns-link-preview__code .c-property').first()).toBeVisible();
 
   // A slow pointer can go over the paragraph and the gap under it into the preview.
   const box = (await linkPreview(page).boundingBox())!;
@@ -1046,7 +1090,7 @@ test('every link to the documentation has a preview', async ({ page }) => {
       const wasHidden = paragraph.hidden;
       paragraph.hidden = false;
       paragraph.scrollIntoView({ block: 'center', behavior: 'instant' });
-      const shown = () => document.querySelector('.lp__in[data-in]');
+      const shown = () => document.querySelector('.ns-link-preview__section[data-in]');
       // The browser also tells where the real pointer is after the page has moved.
       for (let turn = 0; turn < 20 && !shown(); turn++) {
         link.dispatchEvent(
@@ -1054,11 +1098,12 @@ test('every link to the documentation has a preview', async ({ page }) => {
         );
         await new Promise((resolve) => setTimeout(resolve, 160));
       }
-      const box = document.querySelector('.lp__box')!.getBoundingClientRect();
+      const box = document.querySelector('.ns-link-preview__box')!.getBoundingClientRect();
       found.push({
         address: link.href,
-        title: shown()?.querySelector('.lp__title')?.textContent?.trim(),
-        body: shown()?.querySelector('.lp__code, .lp__text')?.textContent?.trim(),
+        title: shown()?.querySelector('.ns-link-preview__title')?.textContent?.trim(),
+        body: shown()?.querySelector('.ns-link-preview__code, .ns-link-preview__text')
+          ?.textContent?.trim(),
         fits: box.left >= 0 && box.right <= document.documentElement.clientWidth &&
           document.documentElement.scrollWidth <= innerWidth,
       });
@@ -1077,7 +1122,7 @@ test('the preview answers to the keyboard, and Escape closes it', async ({ page 
   await page.keyboard.press('Tab');
   await link.focus();
   const heading = await headingOf(link);
-  await expect(shownSection(page).locator('.lp__title')).toHaveText(heading);
+  await expect(shownSection(page).locator('.ns-link-preview__title')).toHaveText(heading);
   await expect(link).toHaveAccessibleDescription(new RegExp(`\\S.*${heading}`));
   // The pointer lies somewhere else, and that does not close it.
   await page.mouse.move(4, 300);
@@ -1094,7 +1139,7 @@ test('the preview answers to the keyboard, and Escape closes it', async ({ page 
   const home = page.locator('header a').first();
   await home.focus();
   await expect(home).toBeFocused();
-  await expect(page.locator('.lp')).toHaveAttribute('hidden');
+  await expect(page.locator('.ns-link-preview')).toHaveAttribute('hidden');
   // The focus only passes by, so nothing opens.
   const states = await link.evaluate(async (element) => {
     const back = document.activeElement as HTMLElement;
@@ -1103,7 +1148,7 @@ test('the preview answers to the keyboard, and Escape closes it', async ({ page 
     const seen = new Set<boolean>();
     for (const end = performance.now() + 300; performance.now() < end;) {
       await new Promise(requestAnimationFrame);
-      seen.add(document.querySelector('.lp')!.hasAttribute('hidden'));
+      seen.add(document.querySelector('.ns-link-preview')!.hasAttribute('hidden'));
     }
     return [...seen];
   });
@@ -1113,7 +1158,7 @@ test('the preview answers to the keyboard, and Escape closes it', async ({ page 
   await link.focus();
   await expect(shownSection(page)).toBeVisible();
   await page.keyboard.press('Escape');
-  await expect(page.locator('.lp')).toHaveAttribute('hidden');
+  await expect(page.locator('.ns-link-preview')).toHaveAttribute('hidden');
   await expect(link).toBeFocused();
   await expect(link).toHaveAccessibleDescription('');
 });
@@ -1140,7 +1185,7 @@ test('the preview scrolls with its paragraph, and closes when the page changes',
     await expect(shownSection(page)).toBeVisible();
     expect(await distance()).toBeCloseTo(before, 0);
     await change();
-    await expect(page.locator('.lp')).toHaveAttribute('hidden');
+    await expect(page.locator('.ns-link-preview')).toHaveAttribute('hidden');
   }
 });
 
@@ -1179,9 +1224,11 @@ test('the preview has the colors that the reader picked for the system', async (
     const { color, backgroundColor, outlineColor } = getComputedStyle(probe);
     probe.remove();
     const [body, line, strand, live] = [
-      ...document.querySelectorAll('.lp__ink path, .lp__live circle'),
+      ...document.querySelectorAll('.ns-link-preview__ink path, .ns-link-preview__live circle'),
     ].map((shape) => getComputedStyle(shape));
-    const texts = document.querySelectorAll('.lp__in, .lp__in *');
+    const texts = document.querySelectorAll(
+      '.ns-link-preview__section, .ns-link-preview__section *',
+    );
     return {
       found: [
         body.fill,
@@ -1195,6 +1242,14 @@ test('the preview has the colors that the reader picked for the system', async (
     };
   });
   expect(found).toEqual(wanted);
+  // The keyboard goes into the preview, and the ring has to be seen on it.
+  await page.keyboard.press('Shift');
+  await linkPreview(page).focus();
+  const ring = await linkPreview(page).evaluate((box) => {
+    const { outlineStyle, outlineWidth, outlineColor } = getComputedStyle(box);
+    return [outlineStyle, outlineWidth, outlineColor];
+  });
+  expect(ring).toEqual(['solid', '2px', wanted[4]]);
 });
 
 test('a link opens in a new tab, and the preview stays', async ({ page, context }) => {
@@ -1270,12 +1325,13 @@ test('a page that does not answer leaves its link as it is', async ({ page }) =>
   const link = jobs.getByRole('link', { name: 'Cron', exact: true });
   await pointAt(link);
   await page.waitForTimeout(600);
-  await expect(page.locator('.lp')).toHaveAttribute('hidden');
+  await expect(page.locator('.ns-link-preview')).toHaveAttribute('hidden');
   // The next contact asks again.
   isDown = false;
   await page.mouse.move(2, 2);
   await pointAt(link);
-  await expect(shownSection(page).locator('.lp__title')).toContainText('Scheduled triggers');
+  const title = shownSection(page).locator('.ns-link-preview__title');
+  await expect(title).toContainText('Scheduled triggers');
   const others = errors.filter((error) => !/ERR_FAILED/.test(error));
   errors.splice(0, errors.length, ...others);
 });
@@ -1291,7 +1347,7 @@ test('the strand waits for the page, and goes on to the next link', async ({ pag
   const pages = await openPages(page);
   await pointAt(pages.getByRole('link', { name: 'resources', exact: true }));
   // A small drop hangs under the paragraph.
-  const body = page.locator('.lp__ink path').first();
+  const body = page.locator('.ns-link-preview__ink path').first();
   const height = () => body.evaluate((shape) => (shape as SVGPathElement).getBBox().height);
   await expect.poll(height).toBeGreaterThan(10);
   await page.waitForTimeout(300);
@@ -1299,7 +1355,7 @@ test('the strand waits for the page, and goes on to the next link', async ({ pag
   await expect(shownSection(page)).toHaveCount(0);
 
   answer();
-  const title = shownSection(page).locator('.lp__title');
+  const title = shownSection(page).locator('.ns-link-preview__title');
   await expect(title).toHaveText(
     await headingOf(pages.getByRole('link', { name: 'resources', exact: true })),
   );
@@ -1308,9 +1364,9 @@ test('the strand waits for the page, and goes on to the next link', async ({ pag
   const next = pages.getByRole('link', { name: 'layout', exact: true });
   await pointAt(next);
   await expect(title).toHaveText(await headingOf(next));
-  await expect(page.locator('.lp__in')).toHaveCount(1);
+  await expect(page.locator('.ns-link-preview__section')).toHaveCount(1);
   await page.mouse.move(2, 2);
-  await expect(page.locator('.lp')).toHaveAttribute('hidden');
+  await expect(page.locator('.ns-link-preview')).toHaveAttribute('hidden');
 });
 
 test('a link opens its section while the preview before it still closes', async ({ page }) => {
@@ -1323,7 +1379,9 @@ test('a link opens its section while the preview before it still closes', async 
   // Almost nothing is left of the line under the word. The end is closer than the rest of a touch.
   await next.evaluate((link) =>
     new Promise<void>((resolve) => {
-      const line = document.querySelector<SVGPathElement>('.lp__ink path:nth-child(2)')!;
+      const line = document.querySelector<SVGPathElement>(
+        '.ns-link-preview__ink path:nth-child(2)',
+      )!;
       const look = () => {
         if (line.getBBox().width > 24) requestAnimationFrame(look);
         else {
@@ -1336,7 +1394,32 @@ test('a link opens its section while the preview before it still closes', async 
       look();
     })
   );
-  await expect(shownSection(page).locator('.lp__title')).toHaveText(await headingOf(next));
+  const title = shownSection(page).locator('.ns-link-preview__title');
+  await expect(title).toHaveText(await headingOf(next));
+});
+
+test('of a link in two rows the row with the pointer gets the line', async ({ page }) => {
+  const link = (await openPages(page)).locator('p a').filter({ hasText: /^forms$/ });
+  const forms = (await link.elementHandle())!;
+  await forms.evaluate((it) => it.replaceChildren('fo', document.createElement('br'), 'rms'));
+  for (const row of [0, 1]) {
+    const [x, y, bottom] = await forms.evaluate((it, row) => {
+      it.scrollIntoView({ block: 'center', behavior: 'instant' });
+      const rows = [...it.getClientRects()].filter(({ width }) => width > 0);
+      const { left, top, width, height, bottom } = rows[row];
+      return [left + width / 2, top + height / 2, bottom];
+    }, row);
+    await page.mouse.move(x, y);
+    await expect(shownSection(page)).toBeVisible();
+    // The strand starts at the line and goes down from it.
+    const start = () =>
+      page.locator('.ns-link-preview__ink path').nth(1).evaluate((line) =>
+        line.getBoundingClientRect().top
+      );
+    await expect.poll(async () => Math.abs(await start() - bottom + 3)).toBeLessThan(2);
+    await page.mouse.move(2, 2);
+    await expect(shownSection(page)).toHaveCount(0);
+  }
 });
 
 test('a style that the server refused is asked for again', async ({ page }) => {
@@ -1353,7 +1436,7 @@ test('a style that the server refused is asked for again', async ({ page }) => {
     await page.waitForLoadState('networkidle');
   }
   // Both pages have the same styles.
-  expect(asked.length).toBeGreaterThan(new Set(asked).size);
+  await expect.poll(() => asked.length).toBeGreaterThan(new Set(asked).size);
   const others = errors.filter((error) => !/503/.test(error));
   errors.splice(0, errors.length, ...others);
 });
@@ -1367,16 +1450,16 @@ test('a page that comes too late does not take the place of the next one', async
   });
   const pages = await openPages(page);
   await pointAt(pages.getByRole('link', { name: 'resources', exact: true }));
-  await expect(page.locator('.lp__live circle')).toBeVisible();
+  await expect(page.locator('.ns-link-preview__live circle')).toBeVisible();
   const next = pages.getByRole('link', { name: 'forms', exact: true });
   await pointAt(next);
   const heading = await headingOf(next);
-  await expect(shownSection(page).locator('.lp__title')).toHaveText(heading);
+  await expect(shownSection(page).locator('.ns-link-preview__title')).toHaveText(heading);
   const late = page.waitForResponse('**/web-layer/resources/');
   answer();
   await (await late).finished();
   await page.waitForTimeout(200);
-  await expect(page.locator('.lp__title')).toHaveText([heading]);
+  await expect(page.locator('.ns-link-preview__title')).toHaveText([heading]);
 });
 
 test('without motion the preview opens and closes at once', async ({ page }) => {
@@ -1385,13 +1468,15 @@ test('without motion the preview opens and closes at once', async ({ page }) => 
   await pointAt(link);
   await expect(shownSection(page)).toBeVisible();
   const shapes = () =>
-    page.locator('.lp path').evaluateAll((all) => all.map((path) => path.getAttribute('d')));
+    page.locator('.ns-link-preview path').evaluateAll((all) =>
+      all.map((path) => path.getAttribute('d'))
+    );
   const before = await shapes();
   await page.waitForTimeout(200);
   expect(await shapes()).toEqual(before);
   const isClosed = await page.evaluate(() => {
     dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
-    return document.querySelector<HTMLElement>('.lp')!.hidden;
+    return document.querySelector<HTMLElement>('.ns-link-preview')!.hidden;
   });
   expect(isClosed).toBe(true);
 });
@@ -1417,6 +1502,6 @@ test.describe('without a preview', () => {
     await pointAt(pages.getByRole('link', { name: 'forms', exact: true }));
     await page.waitForTimeout(600);
     expect(requests()).toBe(0);
-    await expect(page.locator('.lp')).toHaveCount(0);
+    await expect(page.locator('.ns-link-preview')).toHaveCount(0);
   });
 });

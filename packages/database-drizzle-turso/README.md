@@ -67,7 +67,9 @@ await db.sync?.pull();
 await db.sync?.push();
 ```
 
-## Modes and permissions
+<a id="modes-and-permissions"></a>
+
+## Permissions
 
 - **`Mode: 'External'` (zero `--allow-ffi`):** loads only `@tursodatabase/serverless` over
   HTTP/HTTPS Hrana v2 and runs cleanly under `--deny-ffi` with `--allow-net=<host>:<port>`.
@@ -86,9 +88,9 @@ await db.sync?.push();
 ## Docs
 
 This integration follows Archetype 2. See the
-[Turso Drizzle reference](https://github.com/rickylabs/netscript/blob/next/docs/site/reference/database-drizzle-turso/index.md),
+[Turso Drizzle reference](https://rickylabs.github.io/netscript/next/reference/database-drizzle-turso/),
 the
-[Drizzle core reference](https://github.com/rickylabs/netscript/blob/next/docs/site/reference/database-drizzle/index.md),
+[Drizzle core reference](https://rickylabs.github.io/netscript/next/reference/database-drizzle/),
 the [database ports](https://github.com/rickylabs/netscript/blob/next/packages/database/README.md),
 and the
 [adapter architecture](https://github.com/rickylabs/netscript/blob/next/packages/database-drizzle-turso/docs/architecture.md).

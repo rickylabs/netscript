@@ -14,12 +14,12 @@ visible in one dashboard. `netscript init` generated the AppHost in chapter 1; `
 added its service and processor to the resource graph, without hand-written orchestration.
 
 {{ comp.learningPath({ steps: [
-  { label: "1 · Scaffold", href: "/tutorials/workspace/01-scaffold/" },
-  { label: "2 · Auth", href: "/tutorials/workspace/02-auth/" },
-  { label: "3 · Workspace data", href: "/tutorials/workspace/03-workspace-data/" },
-  { label: "4 · Provision job", href: "/tutorials/workspace/04-provision-job/" },
-  { label: "5 · Route authz", href: "/tutorials/workspace/05-route-authz/" },
-  { label: "6 · Deploy", href: "/tutorials/workspace/06-deploy/" }
+  { label: "Scaffold", href: "/tutorials/workspace/01-scaffold/" },
+  { label: "Auth", href: "/tutorials/workspace/02-auth/" },
+  { label: "Workspace data", href: "/tutorials/workspace/03-workspace-data/" },
+  { label: "Provision job", href: "/tutorials/workspace/04-provision-job/" },
+  { label: "Route authz", href: "/tutorials/workspace/05-route-authz/" },
+  { label: "Deploy", href: "/tutorials/workspace/06-deploy/" }
 ] }) }}
 
 ## What you will build
@@ -78,15 +78,15 @@ it brings up:
 {{ comp.apiTable({
   caption: "The local resource graph aspire start brings up",
   rows: [
-    { name: "aspire (dashboard)", type: "the URL Aspire prints", desc: "The Aspire dashboard — live resource list, console logs, structured logs, and traces. The generated local profile allows anonymous dashboard access." },
+    { name: "aspire (dashboard)", type: "the URL Aspire prints", desc: "The Aspire dashboard: live resource list, console logs, structured logs, and traces. The generated local profile allows anonymous dashboard access." },
     { name: "OTLP collector", type: "the OTLP URL Aspire prints", desc: "OpenTelemetry endpoint; framework spans (job dispatch/execution, scheduler runs) land here automatically." },
     { name: "main", type: "Container (Postgres)", desc: "The primary datasource from chapter 1. Chapter 2 uses kv-oauth sessions in KV and adds no auth SQL tables." },
     { name: "workspace (second db)", type: "Container", desc: "The isolated workspace datasource from chapter 3, provisioned alongside the primary." },
-    { name: "redis", type: "Container (cache)", desc: "Redis cache — the default `--cache-backend`; Redis-compatible. Backs KV/queue workloads and the kv-oauth session store." },
-    { name: "workspace (service)", type: "allocated endpoint", desc: "Your guarded oRPC service from chapter 5 — /api/workspace/{workspace}/members requires a scoped principal, /health stays public." },
-    { name: "auth-api", type: "allocated endpoint", desc: "The auth plugin's service from chapter 2 — /api/v1/auth/* (signin, callback, signout, sessions/revoke, session, me)." },
-    { name: "workers-api", type: "allocated port", desc: "The Workers API from chapter 4 — triggers and inspects the provision-member job." },
-    { name: "background processors", type: "executables (no port)", desc: "The workers processor that drains the job queue — a separate process, not a thread in the API." }
+    { name: "redis", type: "Container (cache)", desc: "Redis cache. It is the default `--cache-backend` and Redis-compatible. Backs KV/queue workloads and the kv-oauth session store." },
+    { name: "workspace (service)", type: "allocated endpoint", desc: "Your guarded oRPC service from chapter 5: /api/workspace/{workspace}/members requires a scoped principal, /health stays public." },
+    { name: "auth-api", type: "allocated endpoint", desc: "The auth plugin's service from chapter 2: /api/v1/auth/* (signin, callback, signout, sessions/revoke, session, me)." },
+    { name: "workers-api", type: "allocated port", desc: "The Workers API from chapter 4. It triggers and inspects the provision-member job." },
+    { name: "background processors", type: "executables (no port)", desc: "The workers processor that drains the job queue. It is a separate process, not a thread in the API." }
   ]
 }) }}
 
@@ -104,8 +104,8 @@ Open the URL Aspire prints (the generated local profile allows anonymous access)
   caption: "Aspire dashboard surfaces",
   rows: [
     { name: "Resources", type: "tab", desc: "Every container and executable above with status, endpoints, and the resolved environment. The authority for which port each resource bound." },
-    { name: "Console logs", type: "tab", desc: "stdout/stderr per resource — a failing auth-api or workers processor is one click away." },
-    { name: "Structured logs + Traces", type: "tab", desc: "Spans and structured logs correlated by traceparent across services — collected via the OTLP endpoint at the OTLP URL Aspire prints." }
+    { name: "Console logs", type: "tab", desc: "stdout and stderr per resource, useful when auth-api or the workers processor fails to start." },
+    { name: "Structured logs + Traces", type: "tab", desc: "Spans and structured logs correlated by traceparent across services, collected via the OTLP endpoint at the OTLP URL Aspire prints." }
   ]
 }) }}
 

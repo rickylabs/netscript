@@ -1,16 +1,18 @@
 /** Addresses on the landing page. A link to a page or a section that does not exist stops the build. */
+import { HUB_PATH } from '../content/hub-model.ts';
 import { site } from '../site.ts';
+import { APP_ROUTES } from '../../../tools/docs-site/app-routes.ts';
 import { resolveDocsUrl } from '../../../tools/docs-site/url-resolver.ts';
 
 export const REPOSITORY = 'https://github.com/rickylabs/netscript';
 export const FIRST_GUIDE = '/quickstart/';
 
-/** The sections of each page. The benchmarks are not in the manifest, so only `check:links` reads theirs. */
+/** The sections of each page. The pages of the app are not in the manifest, so only `check:links` reads theirs. */
 const pages = new Map<string, ReadonlySet<string> | undefined>([
   ...site.pages.map(({ logicalUrl, headings }) =>
     [logicalUrl, new Set(headings.map(({ id }) => id))] as const
   ),
-  ['/benchmarks/', undefined],
+  ...[HUB_PATH, ...APP_ROUTES].map((path) => [path, undefined] as const),
 ]);
 
 /** The address of a page or a section of the documentation, such as `/reference/sdk/#sub-path-exports`. */

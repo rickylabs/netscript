@@ -7,9 +7,8 @@ order: 2
 
 # Contracts & type flow
 
-This page explains how one versioned contract types the service handler, the client, the OpenAPI
-document, and the UI island, so the public boundary between a server and its callers is defined
-once. For exact signatures, see [`reference/contracts/`](/reference/contracts/) and
+One versioned contract types the service handler, the client, the OpenAPI document, and the UI
+island, so the public boundary between a server and its callers is defined once. For exact signatures, see [`reference/contracts/`](/reference/contracts/) and
 [`reference/service/`](/reference/service/); for the headline API, see the
 [services capability](/services-sdk/services/).
 
@@ -169,7 +168,7 @@ channel under `/api/rpc/v1/...` that the derived client speaks. Only the wire fo
 RPC mount point is `/api/rpc/*`, not `/rpc`, and the derived client targets that base, so you
 rarely type the path yourself.
 
-{{ comp callout { type: "tip", title: "Two service-construction APIs in one project" } }}
+{{ comp callout { type: "tip", title: "defineService and createService in one project" } }}
 Local services in <code>services/</code> use the one-shot <code>defineService(router, options)</code>
 form above. The <strong>plugin</strong> API services (workers, sagas, triggers, auth) use a fluent
 builder instead: <code>createService(router, options).withCors().withLogger().withOpenAPI(...).withDocs().withRPC(...).withHealth().serve()</code>.

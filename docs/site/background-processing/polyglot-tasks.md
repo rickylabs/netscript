@@ -7,13 +7,12 @@ order: 2
 
 # Polyglot tasks
 
-This page explains how a polyglot task runs a non-TypeScript script on the worker runtime, how input
-and output cross the process boundary, and what to check before you ship one.
-{{ comp.badge({ status: "alpha" }) }}
-
 A **polyglot task** runs a Python script, a .NET program, a shell or PowerShell script, or any
 executable as a subprocess managed by the worker runtime. You declare it with `defineTask`; the
-script itself does not change. NetScript passes input as arguments, environment variables or a
+script itself does not change.
+{{ comp.badge({ status: "alpha" }) }}
+
+NetScript passes input as arguments, environment variables or a
 bounded stdin payload, captures `stdout` and `stderr`, parses a final JSON line into a structured
 result and normalizes the exit code into a `TaskResult`.
 
@@ -85,7 +84,7 @@ Every task, whatever its runtime, resolves to one `TaskResult`. Read this shape 
 per-runtime branches.
 
 {{ comp.apiTable({
-  caption: "TaskResult — returned by executor.execute()",
+  caption: "TaskResult: returned by executor.execute()",
   rows: [
     { name: "taskId", type: "string", desc: "The TaskDefinition.id this result belongs to." },
     { name: "status", type: "string", desc: "Lifecycle status: 'completed' | 'failed' | 'timeout' | 'cancelled' (running/pending used in-flight)." },
@@ -109,7 +108,7 @@ per-runtime branches.
 `TaskType` has seven built-in runtimes:
 
 {{ comp.apiTable({
-  caption: "TaskType — built-in runtime adapters",
+  caption: "TaskType: built-in runtime adapters",
   rows: [
     { name: "deno", type: "default", desc: "Spawns `deno run` with permission flags built from .permissions(...). The only runtime that is sandboxed by per-task Deno permissions." },
     { name: "python", type: "subprocess", desc: "Spawns `python3 -u <entrypoint>` (or `py` on Windows); honors metadata.pythonConfig.venvPath / pythonPath and NETSCRIPT_PYTHON_PATH." },

@@ -84,9 +84,9 @@ await db.transaction(async (tx) => {
 ## Docs
 
 This integration follows Archetype 2. See the
-[SQLite Drizzle reference](https://github.com/rickylabs/netscript/blob/next/docs/site/reference/database-drizzle-sqlite/index.md),
+[SQLite Drizzle reference](https://rickylabs.github.io/netscript/next/reference/database-drizzle-sqlite/),
 the
-[Drizzle core reference](https://github.com/rickylabs/netscript/blob/next/docs/site/reference/database-drizzle/index.md),
+[Drizzle core reference](https://rickylabs.github.io/netscript/next/reference/database-drizzle/),
 the [database ports](https://github.com/rickylabs/netscript/blob/next/packages/database/README.md),
 and the
 [adapter architecture](https://github.com/rickylabs/netscript/blob/next/packages/database-drizzle-sqlite/docs/architecture.md).

@@ -18,7 +18,20 @@
           "language": "ns-one",
           "flavor": null,
           "density": "comfortable",
-          "sourceDensity": "Comfortable"
+          "sourceDensity": "Comfortable",
+          "charts": {
+            "marks": "outline",
+            "axis": "left",
+            "grid": "dots",
+            "readout": "card",
+            "curve": "smooth",
+            "forms": {
+              "time": "area",
+              "share": "ring",
+              "ranking": "trends",
+              "spread": "mirror"
+            }
+          }
         },
         "netscript": {
           "kind": "theme",
@@ -89,7 +102,20 @@
           "language": "studio",
           "flavor": "utility",
           "density": "compact",
-          "sourceDensity": "Compact"
+          "sourceDensity": "Compact",
+          "charts": {
+            "marks": "ticks",
+            "axis": "right",
+            "grid": "lines",
+            "readout": "cross",
+            "curve": "step",
+            "forms": {
+              "time": "area",
+              "share": "blocks",
+              "ranking": "bars",
+              "spread": "bands"
+            }
+          }
         },
         "netscript": {
           "kind": "theme",
@@ -160,7 +186,20 @@
           "language": "studio",
           "flavor": "cloud",
           "density": "comfortable",
-          "sourceDensity": "Comfortable"
+          "sourceDensity": "Comfortable",
+          "charts": {
+            "marks": "soft",
+            "axis": "left",
+            "grid": "dashed",
+            "readout": "card",
+            "curve": "smooth",
+            "forms": {
+              "time": "bars",
+              "share": "ring",
+              "ranking": "bars",
+              "spread": "bands"
+            }
+          }
         },
         "netscript": {
           "kind": "theme",
@@ -231,7 +270,21 @@
           "language": "studio",
           "flavor": "workshop",
           "density": "comfortable",
-          "sourceDensity": "Chunky"
+          "sourceDensity": "Chunky",
+          "charts": {
+            "marks": "hatch",
+            "axis": "left",
+            "grid": "dots",
+            "readout": "note",
+            "curve": "smooth",
+            "highlight": "peak",
+            "forms": {
+              "time": "bars",
+              "share": "blocks",
+              "ranking": "bars",
+              "spread": "bars"
+            }
+          }
         },
         "netscript": {
           "kind": "theme",
@@ -302,7 +355,20 @@
           "language": "studio",
           "flavor": "playful",
           "density": "comfortable",
-          "sourceDensity": "Chunky"
+          "sourceDensity": "Chunky",
+          "charts": {
+            "marks": "solid",
+            "axis": "inside",
+            "grid": "none",
+            "readout": "flag",
+            "curve": "smooth",
+            "forms": {
+              "time": "pills",
+              "share": "bubbles",
+              "ranking": "units",
+              "spread": "dots"
+            }
+          }
         },
         "netscript": {
           "kind": "theme",
@@ -373,7 +439,20 @@
           "language": "studio",
           "flavor": "ledger",
           "density": "compact",
-          "sourceDensity": "Dense"
+          "sourceDensity": "Dense",
+          "charts": {
+            "marks": "solid",
+            "axis": "right",
+            "grid": "lines",
+            "readout": "cross",
+            "curve": "straight",
+            "forms": {
+              "time": "line",
+              "share": "columns",
+              "ranking": "trends",
+              "spread": "bands"
+            }
+          }
         },
         "netscript": {
           "kind": "theme",
@@ -444,7 +523,20 @@
           "language": "studio",
           "flavor": "atelier",
           "density": "comfortable",
-          "sourceDensity": "Airy"
+          "sourceDensity": "Airy",
+          "charts": {
+            "marks": "outline",
+            "axis": "left",
+            "grid": "none",
+            "readout": "note",
+            "curve": "smooth",
+            "forms": {
+              "time": "slim",
+              "share": "arc",
+              "ranking": "line",
+              "spread": "curve"
+            }
+          }
         },
         "netscript": {
           "kind": "theme",
@@ -515,7 +607,20 @@
           "language": "studio",
           "flavor": "signal",
           "density": "compact",
-          "sourceDensity": "Dense"
+          "sourceDensity": "Dense",
+          "charts": {
+            "marks": "ticks",
+            "axis": "left",
+            "grid": "dashed",
+            "readout": "dark",
+            "curve": "straight",
+            "forms": {
+              "time": "bars",
+              "share": "waffle",
+              "ranking": "line",
+              "spread": "bars"
+            }
+          }
         },
         "netscript": {
           "kind": "theme",
@@ -587,7 +692,20 @@
           "flavor": null,
           "density": "comfortable",
           "sourceDensity": "Comfortable",
-          "style": "style-tonal"
+          "style": "style-tonal",
+          "charts": {
+            "marks": "soft",
+            "axis": "left",
+            "grid": "lines",
+            "readout": "dark",
+            "curve": "smooth",
+            "forms": {
+              "time": "bars",
+              "share": "waffle",
+              "ranking": "trends",
+              "spread": "dots"
+            }
+          }
         },
         "netscript": {
           "kind": "theme",
@@ -659,7 +777,20 @@
           "flavor": null,
           "density": "comfortable",
           "sourceDensity": "Comfortable",
-          "style": "style-bloom"
+          "style": "style-bloom",
+          "charts": {
+            "marks": "solid",
+            "axis": "inside",
+            "grid": "none",
+            "readout": "flag",
+            "curve": "smooth",
+            "forms": {
+              "time": "slim",
+              "share": "bubbles",
+              "ranking": "rings",
+              "spread": "mirror"
+            }
+          }
         },
         "netscript": {
           "kind": "theme",
@@ -731,7 +862,20 @@
           "flavor": null,
           "density": "comfortable",
           "sourceDensity": "Comfortable",
-          "style": "style-cupertino"
+          "style": "style-cupertino",
+          "charts": {
+            "marks": "solid",
+            "axis": "right",
+            "grid": "dashed",
+            "readout": "card",
+            "curve": "smooth",
+            "forms": {
+              "time": "pills",
+              "share": "ring",
+              "ranking": "rings",
+              "spread": "curve"
+            }
+          }
         },
         "netscript": {
           "kind": "theme",
@@ -803,7 +947,20 @@
           "flavor": null,
           "density": "comfortable",
           "sourceDensity": "Comfortable",
-          "style": "style-liquid"
+          "style": "style-liquid",
+          "charts": {
+            "marks": "soft",
+            "axis": "inside",
+            "grid": "none",
+            "readout": "flag",
+            "curve": "smooth",
+            "forms": {
+              "time": "area",
+              "share": "arc",
+              "ranking": "line",
+              "spread": "curve"
+            }
+          }
         },
         "netscript": {
           "kind": "theme",
@@ -875,7 +1032,20 @@
           "flavor": null,
           "density": "comfortable",
           "sourceDensity": "Comfortable",
-          "style": "style-fluent"
+          "style": "style-fluent",
+          "charts": {
+            "marks": "solid",
+            "axis": "left",
+            "grid": "lines",
+            "readout": "card",
+            "curve": "straight",
+            "forms": {
+              "time": "area",
+              "share": "bar",
+              "ranking": "bars",
+              "spread": "bands"
+            }
+          }
         },
         "netscript": {
           "kind": "theme",
@@ -947,7 +1117,20 @@
           "flavor": null,
           "density": "comfortable",
           "sourceDensity": "Comfortable",
-          "style": "style-brutal"
+          "style": "style-brutal",
+          "charts": {
+            "marks": "hatch",
+            "axis": "left",
+            "grid": "lines",
+            "readout": "note",
+            "curve": "straight",
+            "forms": {
+              "time": "area",
+              "share": "map",
+              "ranking": "units",
+              "spread": "bars"
+            }
+          }
         },
         "netscript": {
           "kind": "theme",
@@ -1018,7 +1201,20 @@
           "language": "filigrane",
           "flavor": null,
           "density": "comfortable",
-          "sourceDensity": "Comfortable"
+          "sourceDensity": "Comfortable",
+          "charts": {
+            "marks": "outline",
+            "axis": "inside",
+            "grid": "dashed",
+            "readout": "note",
+            "curve": "smooth",
+            "forms": {
+              "time": "area",
+              "share": "ring",
+              "ranking": "line",
+              "spread": "mirror"
+            }
+          }
         },
         "netscript": {
           "kind": "theme",
@@ -1089,7 +1285,20 @@
           "language": "terminal",
           "flavor": null,
           "density": "compact",
-          "sourceDensity": "Compact"
+          "sourceDensity": "Compact",
+          "charts": {
+            "marks": "ticks",
+            "axis": "left",
+            "grid": "dots",
+            "readout": "cross",
+            "curve": "step",
+            "forms": {
+              "time": "bars",
+              "share": "blocks",
+              "ranking": "bars",
+              "spread": "bars"
+            }
+          }
         },
         "netscript": {
           "kind": "theme",
@@ -1160,7 +1369,20 @@
           "language": "pixel",
           "flavor": null,
           "density": "comfortable",
-          "sourceDensity": "Comfortable"
+          "sourceDensity": "Comfortable",
+          "charts": {
+            "marks": "squares",
+            "axis": "left",
+            "grid": "none",
+            "readout": "dark",
+            "curve": "step",
+            "forms": {
+              "time": "bars",
+              "share": "waffle",
+              "ranking": "units",
+              "spread": "dots"
+            }
+          }
         },
         "netscript": {
           "kind": "theme",
@@ -1232,7 +1454,20 @@
           "flavor": null,
           "density": "comfortable",
           "sourceDensity": "Comfortable",
-          "style": "style-tactile"
+          "style": "style-tactile",
+          "charts": {
+            "marks": "squares",
+            "axis": "left",
+            "grid": "dots",
+            "readout": "dark",
+            "curve": "step",
+            "forms": {
+              "time": "bars",
+              "share": "waffle",
+              "ranking": "units",
+              "spread": "dots"
+            }
+          }
         },
         "netscript": {
           "kind": "theme",
@@ -3942,11 +4177,27 @@
           "type": "registry:style"
         },
         {
+          "path": "packages/fresh-ui/registry/styles/cupertino/floating-styles.css",
+          "type": "registry:style"
+        },
+        {
           "path": "packages/fresh-ui/registry/styles/cupertino/form-field.css",
           "type": "registry:style"
         },
         {
+          "path": "packages/fresh-ui/registry/styles/cupertino/hover-card.css",
+          "type": "registry:style"
+        },
+        {
           "path": "packages/fresh-ui/registry/styles/cupertino/layout-objects.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/cupertino/link-preview.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/cupertino/menu-items.css",
           "type": "registry:style"
         },
         {
@@ -3977,8 +4228,12 @@
           "avatar": "packages/fresh-ui/registry/styles/cupertino/avatar.css",
           "badge": "packages/fresh-ui/registry/styles/cupertino/badge.css",
           "card": "packages/fresh-ui/registry/styles/grouped/card.css",
+          "floating-styles": "packages/fresh-ui/registry/styles/cupertino/floating-styles.css",
           "form-field": "packages/fresh-ui/registry/styles/cupertino/form-field.css",
+          "hover-card": "packages/fresh-ui/registry/styles/cupertino/hover-card.css",
           "layout-objects": "packages/fresh-ui/registry/styles/cupertino/layout-objects.css",
+          "link-preview": "packages/fresh-ui/registry/styles/cupertino/link-preview.css",
+          "menu-items": "packages/fresh-ui/registry/styles/cupertino/menu-items.css",
           "responsive-table": "packages/fresh-ui/registry/styles/cupertino/responsive-table.css",
           "search": "packages/fresh-ui/registry/styles/cupertino/search.css",
           "stats-grid": "packages/fresh-ui/registry/styles/cupertino/stats-grid.css",
@@ -4014,11 +4269,27 @@
           "type": "registry:style"
         },
         {
+          "path": "packages/fresh-ui/registry/styles/tonal/floating-styles.css",
+          "type": "registry:style"
+        },
+        {
           "path": "packages/fresh-ui/registry/styles/tonal/form-field.css",
           "type": "registry:style"
         },
         {
+          "path": "packages/fresh-ui/registry/styles/tonal/hover-card.css",
+          "type": "registry:style"
+        },
+        {
           "path": "packages/fresh-ui/registry/styles/tonal/layout-objects.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/tonal/link-preview.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/tonal/menu-items.css",
           "type": "registry:style"
         },
         {
@@ -4054,8 +4325,12 @@
           "avatar": "packages/fresh-ui/registry/styles/tonal/avatar.css",
           "badge": "packages/fresh-ui/registry/styles/tonal/badge.css",
           "card": "packages/fresh-ui/registry/styles/grouped/card.css",
+          "floating-styles": "packages/fresh-ui/registry/styles/tonal/floating-styles.css",
           "form-field": "packages/fresh-ui/registry/styles/tonal/form-field.css",
+          "hover-card": "packages/fresh-ui/registry/styles/tonal/hover-card.css",
           "layout-objects": "packages/fresh-ui/registry/styles/tonal/layout-objects.css",
+          "link-preview": "packages/fresh-ui/registry/styles/tonal/link-preview.css",
+          "menu-items": "packages/fresh-ui/registry/styles/tonal/menu-items.css",
           "progress": "packages/fresh-ui/registry/styles/tonal/progress.css",
           "responsive-table": "packages/fresh-ui/registry/styles/tonal/responsive-table.css",
           "search": "packages/fresh-ui/registry/styles/tonal/search.css",
@@ -4100,6 +4375,10 @@
           "type": "registry:style"
         },
         {
+          "path": "packages/fresh-ui/registry/styles/fluent/floating-styles.css",
+          "type": "registry:style"
+        },
+        {
           "path": "packages/fresh-ui/registry/styles/fluent/form-control-styles.css",
           "type": "registry:style"
         },
@@ -4108,11 +4387,23 @@
           "type": "registry:style"
         },
         {
+          "path": "packages/fresh-ui/registry/styles/fluent/hover-card.css",
+          "type": "registry:style"
+        },
+        {
           "path": "packages/fresh-ui/registry/styles/fluent/item.css",
           "type": "registry:style"
         },
         {
           "path": "packages/fresh-ui/registry/styles/fluent/layout-objects.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/fluent/link-preview.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/fluent/menu-items.css",
           "type": "registry:style"
         },
         {
@@ -4150,10 +4441,14 @@
           "card": "packages/fresh-ui/registry/styles/fluent/card.css",
           "checkbox": "packages/fresh-ui/registry/styles/fluent/checkbox.css",
           "choice-styles": "packages/fresh-ui/registry/styles/fluent/choice-styles.css",
+          "floating-styles": "packages/fresh-ui/registry/styles/fluent/floating-styles.css",
           "form-control-styles": "packages/fresh-ui/registry/styles/fluent/form-control-styles.css",
           "form-field": "packages/fresh-ui/registry/styles/fluent/form-field.css",
+          "hover-card": "packages/fresh-ui/registry/styles/fluent/hover-card.css",
           "item": "packages/fresh-ui/registry/styles/fluent/item.css",
           "layout-objects": "packages/fresh-ui/registry/styles/fluent/layout-objects.css",
+          "link-preview": "packages/fresh-ui/registry/styles/fluent/link-preview.css",
+          "menu-items": "packages/fresh-ui/registry/styles/fluent/menu-items.css",
           "page-header": "packages/fresh-ui/registry/styles/fluent/page-header.css",
           "responsive-table": "packages/fresh-ui/registry/styles/fluent/responsive-table.css",
           "search": "packages/fresh-ui/registry/styles/fluent/search.css",
@@ -4202,6 +4497,10 @@
           "type": "registry:style"
         },
         {
+          "path": "packages/fresh-ui/registry/styles/liquid/floating-styles.css",
+          "type": "registry:style"
+        },
+        {
           "path": "packages/fresh-ui/registry/styles/liquid/form-control-styles.css",
           "type": "registry:style"
         },
@@ -4210,7 +4509,19 @@
           "type": "registry:style"
         },
         {
+          "path": "packages/fresh-ui/registry/styles/liquid/hover-card.css",
+          "type": "registry:style"
+        },
+        {
           "path": "packages/fresh-ui/registry/styles/liquid/layout-objects.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/liquid/link-preview.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/liquid/menu-items.css",
           "type": "registry:style"
         },
         {
@@ -4249,9 +4560,13 @@
           "card": "packages/fresh-ui/registry/styles/liquid/card.css",
           "checkbox": "packages/fresh-ui/registry/styles/liquid/checkbox.css",
           "choice-styles": "packages/fresh-ui/registry/styles/liquid/choice-styles.css",
+          "floating-styles": "packages/fresh-ui/registry/styles/liquid/floating-styles.css",
           "form-control-styles": "packages/fresh-ui/registry/styles/liquid/form-control-styles.css",
           "form-field": "packages/fresh-ui/registry/styles/liquid/form-field.css",
+          "hover-card": "packages/fresh-ui/registry/styles/liquid/hover-card.css",
           "layout-objects": "packages/fresh-ui/registry/styles/liquid/layout-objects.css",
+          "link-preview": "packages/fresh-ui/registry/styles/liquid/link-preview.css",
+          "menu-items": "packages/fresh-ui/registry/styles/liquid/menu-items.css",
           "page-header": "packages/fresh-ui/registry/styles/liquid/page-header.css",
           "responsive-table": "packages/fresh-ui/registry/styles/liquid/responsive-table.css",
           "search": "packages/fresh-ui/registry/styles/liquid/search.css",
@@ -4296,6 +4611,10 @@
           "type": "registry:style"
         },
         {
+          "path": "packages/fresh-ui/registry/styles/bloom/floating-styles.css",
+          "type": "registry:style"
+        },
+        {
           "path": "packages/fresh-ui/registry/styles/bloom/form-control-styles.css",
           "type": "registry:style"
         },
@@ -4304,7 +4623,19 @@
           "type": "registry:style"
         },
         {
+          "path": "packages/fresh-ui/registry/styles/bloom/hover-card.css",
+          "type": "registry:style"
+        },
+        {
           "path": "packages/fresh-ui/registry/styles/bloom/layout-objects.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/bloom/link-preview.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/bloom/menu-items.css",
           "type": "registry:style"
         },
         {
@@ -4338,9 +4669,13 @@
           "button": "packages/fresh-ui/registry/styles/bloom/button.css",
           "card": "packages/fresh-ui/registry/styles/bloom/card.css",
           "choice-styles": "packages/fresh-ui/registry/styles/bloom/choice-styles.css",
+          "floating-styles": "packages/fresh-ui/registry/styles/bloom/floating-styles.css",
           "form-control-styles": "packages/fresh-ui/registry/styles/bloom/form-control-styles.css",
           "form-field": "packages/fresh-ui/registry/styles/bloom/form-field.css",
+          "hover-card": "packages/fresh-ui/registry/styles/bloom/hover-card.css",
           "layout-objects": "packages/fresh-ui/registry/styles/bloom/layout-objects.css",
+          "link-preview": "packages/fresh-ui/registry/styles/bloom/link-preview.css",
+          "menu-items": "packages/fresh-ui/registry/styles/bloom/menu-items.css",
           "page-header": "packages/fresh-ui/registry/styles/bloom/page-header.css",
           "responsive-table": "packages/fresh-ui/registry/styles/bloom/responsive-table.css",
           "stats-grid": "packages/fresh-ui/registry/styles/bloom/stats-grid.css",
@@ -4396,11 +4731,19 @@
           "type": "registry:style"
         },
         {
+          "path": "packages/fresh-ui/registry/styles/brutal/floating-styles.css",
+          "type": "registry:style"
+        },
+        {
           "path": "packages/fresh-ui/registry/styles/brutal/form-control-styles.css",
           "type": "registry:style"
         },
         {
           "path": "packages/fresh-ui/registry/styles/brutal/form-field.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/brutal/hover-card.css",
           "type": "registry:style"
         },
         {
@@ -4413,6 +4756,10 @@
         },
         {
           "path": "packages/fresh-ui/registry/styles/brutal/layout-objects.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/brutal/link-preview.css",
           "type": "registry:style"
         },
         {
@@ -4473,11 +4820,14 @@
           "checkbox": "packages/fresh-ui/registry/styles/brutal/checkbox.css",
           "choice-styles": "packages/fresh-ui/registry/styles/brutal/choice-styles.css",
           "empty-state": "packages/fresh-ui/registry/styles/brutal/empty-state.css",
+          "floating-styles": "packages/fresh-ui/registry/styles/brutal/floating-styles.css",
           "form-control-styles": "packages/fresh-ui/registry/styles/brutal/form-control-styles.css",
           "form-field": "packages/fresh-ui/registry/styles/brutal/form-field.css",
+          "hover-card": "packages/fresh-ui/registry/styles/brutal/hover-card.css",
           "inline-notice": "packages/fresh-ui/registry/styles/brutal/inline-notice.css",
           "item": "packages/fresh-ui/registry/styles/brutal/item.css",
           "layout-objects": "packages/fresh-ui/registry/styles/brutal/layout-objects.css",
+          "link-preview": "packages/fresh-ui/registry/styles/brutal/link-preview.css",
           "menu-items": "packages/fresh-ui/registry/styles/brutal/menu-items.css",
           "page-header": "packages/fresh-ui/registry/styles/brutal/page-header.css",
           "pagination": "packages/fresh-ui/registry/styles/brutal/pagination.css",
@@ -4539,11 +4889,19 @@
           "type": "registry:style"
         },
         {
+          "path": "packages/fresh-ui/registry/styles/tactile/floating-styles.css",
+          "type": "registry:style"
+        },
+        {
           "path": "packages/fresh-ui/registry/styles/tactile/form-control-styles.css",
           "type": "registry:style"
         },
         {
           "path": "packages/fresh-ui/registry/styles/tactile/form-field.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/tactile/hover-card.css",
           "type": "registry:style"
         },
         {
@@ -4556,6 +4914,10 @@
         },
         {
           "path": "packages/fresh-ui/registry/styles/tactile/layout-objects.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/tactile/link-preview.css",
           "type": "registry:style"
         },
         {
@@ -4620,11 +4982,14 @@
           "checkbox": "packages/fresh-ui/registry/styles/tactile/checkbox.css",
           "choice-styles": "packages/fresh-ui/registry/styles/tactile/choice-styles.css",
           "empty-state": "packages/fresh-ui/registry/styles/tactile/empty-state.css",
+          "floating-styles": "packages/fresh-ui/registry/styles/tactile/floating-styles.css",
           "form-control-styles": "packages/fresh-ui/registry/styles/tactile/form-control-styles.css",
           "form-field": "packages/fresh-ui/registry/styles/tactile/form-field.css",
+          "hover-card": "packages/fresh-ui/registry/styles/tactile/hover-card.css",
           "inline-notice": "packages/fresh-ui/registry/styles/tactile/inline-notice.css",
           "item": "packages/fresh-ui/registry/styles/tactile/item.css",
           "layout-objects": "packages/fresh-ui/registry/styles/tactile/layout-objects.css",
+          "link-preview": "packages/fresh-ui/registry/styles/tactile/link-preview.css",
           "menu-items": "packages/fresh-ui/registry/styles/tactile/menu-items.css",
           "page-header": "packages/fresh-ui/registry/styles/tactile/page-header.css",
           "pagination": "packages/fresh-ui/registry/styles/tactile/pagination.css",
@@ -4723,6 +5088,7 @@
           "date-picker": "date-picker",
           "location-marker": "location-marker",
           "navigation-menu": "navigation-menu",
+          "link-preview": "link-preview",
           "stepper": "stepper",
           "menu-items": "menu-items",
           "menubar": "menubar",
@@ -4921,7 +5287,20 @@
           "language": "ledger",
           "flavor": null,
           "density": "compact",
-          "sourceDensity": "Dense"
+          "sourceDensity": "Dense",
+          "charts": {
+            "marks": "solid",
+            "axis": "right",
+            "grid": "lines",
+            "readout": "cross",
+            "curve": "straight",
+            "forms": {
+              "time": "line",
+              "share": "columns",
+              "ranking": "trends",
+              "spread": "bands"
+            }
+          }
         },
         "netscript": {
           "kind": "theme",
@@ -4992,7 +5371,20 @@
           "language": "signal",
           "flavor": null,
           "density": "compact",
-          "sourceDensity": "Dense"
+          "sourceDensity": "Dense",
+          "charts": {
+            "marks": "ticks",
+            "axis": "left",
+            "grid": "dashed",
+            "readout": "dark",
+            "curve": "straight",
+            "forms": {
+              "time": "bars",
+              "share": "waffle",
+              "ranking": "line",
+              "spread": "bars"
+            }
+          }
         },
         "netscript": {
           "kind": "theme",
@@ -5063,7 +5455,20 @@
           "language": "glass",
           "flavor": null,
           "density": "comfortable",
-          "sourceDensity": "Comfortable"
+          "sourceDensity": "Comfortable",
+          "charts": {
+            "marks": "soft",
+            "axis": "inside",
+            "grid": "none",
+            "readout": "flag",
+            "curve": "smooth",
+            "forms": {
+              "time": "area",
+              "share": "arc",
+              "ranking": "line",
+              "spread": "curve"
+            }
+          }
         },
         "netscript": {
           "kind": "theme",
@@ -5134,7 +5539,20 @@
           "language": "macos-27",
           "flavor": null,
           "density": "comfortable",
-          "sourceDensity": "Comfortable"
+          "sourceDensity": "Comfortable",
+          "charts": {
+            "marks": "solid",
+            "axis": "right",
+            "grid": "dashed",
+            "readout": "card",
+            "curve": "smooth",
+            "forms": {
+              "time": "pills",
+              "share": "ring",
+              "ranking": "rings",
+              "spread": "curve"
+            }
+          }
         },
         "netscript": {
           "kind": "theme",
@@ -5205,7 +5623,20 @@
           "language": "apple-classic",
           "flavor": null,
           "density": "comfortable",
-          "sourceDensity": "Comfortable"
+          "sourceDensity": "Comfortable",
+          "charts": {
+            "marks": "solid",
+            "axis": "right",
+            "grid": "dashed",
+            "readout": "card",
+            "curve": "smooth",
+            "forms": {
+              "time": "pills",
+              "share": "ring",
+              "ranking": "rings",
+              "spread": "curve"
+            }
+          }
         },
         "netscript": {
           "kind": "theme",
@@ -5276,7 +5707,20 @@
           "language": "fluent-2-web",
           "flavor": null,
           "density": "comfortable",
-          "sourceDensity": "Comfortable"
+          "sourceDensity": "Comfortable",
+          "charts": {
+            "marks": "solid",
+            "axis": "left",
+            "grid": "lines",
+            "readout": "card",
+            "curve": "straight",
+            "forms": {
+              "time": "area",
+              "share": "bar",
+              "ranking": "bars",
+              "spread": "bands"
+            }
+          }
         },
         "netscript": {
           "kind": "theme",
@@ -5746,6 +6190,11 @@
           "path": "packages/fresh-ui/registry/components/ui/menu-items.css",
           "type": "registry:file",
           "target": "@assets/ui/menu-items.css"
+        },
+        {
+          "path": "packages/fresh-ui/registry/lib/nested-menu.ts",
+          "type": "registry:lib",
+          "target": "@lib/nested-menu.ts"
         }
       ],
       "registryDependencies": [
@@ -5771,6 +6220,86 @@
       "dependencies": [
         "jsr:@netscript/fresh-ui@0.0.12"
       ]
+    },
+    {
+      "name": "link-preview",
+      "type": "registry:component",
+      "description": "Shows the section behind a link when the pointer or the focus rests on it, and gets its page ready for the click.",
+      "author": "NetScript",
+      "files": [
+        {
+          "path": "packages/fresh-ui/registry/islands/LinkPreview.tsx",
+          "type": "registry:component",
+          "target": "@islands/LinkPreview.tsx"
+        },
+        {
+          "path": "packages/fresh-ui/registry/islands/link-preview.css",
+          "type": "registry:file",
+          "target": "@assets/ui/link-preview.css"
+        },
+        {
+          "path": "packages/fresh-ui/registry/lib/link-preview/ask.ts",
+          "type": "registry:lib",
+          "target": "@lib/link-preview/ask.ts"
+        },
+        {
+          "path": "packages/fresh-ui/registry/lib/link-preview/card.ts",
+          "type": "registry:lib",
+          "target": "@lib/link-preview/card.ts"
+        },
+        {
+          "path": "packages/fresh-ui/registry/lib/link-preview/contact.ts",
+          "type": "registry:lib",
+          "target": "@lib/link-preview/contact.ts"
+        },
+        {
+          "path": "packages/fresh-ui/registry/lib/link-preview/content.ts",
+          "type": "registry:lib",
+          "target": "@lib/link-preview/content.ts"
+        },
+        {
+          "path": "packages/fresh-ui/registry/lib/link-preview/links.ts",
+          "type": "registry:lib",
+          "target": "@lib/link-preview/links.ts"
+        },
+        {
+          "path": "packages/fresh-ui/registry/lib/link-preview/load.ts",
+          "type": "registry:lib",
+          "target": "@lib/link-preview/load.ts"
+        },
+        {
+          "path": "packages/fresh-ui/registry/lib/link-preview/preview.ts",
+          "type": "registry:lib",
+          "target": "@lib/link-preview/preview.ts"
+        },
+        {
+          "path": "packages/fresh-ui/registry/lib/link-preview/read.ts",
+          "type": "registry:lib",
+          "target": "@lib/link-preview/read.ts"
+        }
+      ],
+      "registryDependencies": [
+        "theme-seed",
+        "floating-styles"
+      ],
+      "meta": {
+        "netscript": {
+          "kind": "island",
+          "layer": 3,
+          "copyOwnership": "app-owned-after-copy",
+          "tags": [
+            "navigation",
+            "island",
+            "keyboard"
+          ],
+          "css": [
+            {
+              "layer": "components",
+              "content": "@import './ui/link-preview.css';"
+            }
+          ]
+        }
+      }
     },
     {
       "name": "menubar",
@@ -8138,6 +8667,7 @@
           "theme-seed",
           "location-marker",
           "navigation-menu",
+          "link-preview",
           "menubar",
           "stepper"
         ]

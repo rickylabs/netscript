@@ -1,0 +1,96 @@
+/** The cash flow of the overview, drawn with `@netscript/charts`. */
+import { ChartScope, createChart } from '@netscript/charts';
+import { Between } from '@netscript/charts/marks';
+import { OverTime } from '@netscript/charts/over-time';
+import { useEffect, useState } from 'preact/hooks';
+import { ToggleGroup } from '@app/components/ui/toggle-group.tsx';
+import {
+  type CashflowTotal,
+  cashflowTotals,
+  type CashflowWave,
+  cashflowWaves,
+  type MoneyFlow,
+} from '@app/lib/cashflow.ts';
+import type { OverviewReport } from '../../../contracts/versions/v1/finance.contract.ts';
+
+interface CashFlowProps extends Pick<OverviewReport, 'cashflowSeries' | 'to'> {
+  /** The payments in both directions, for a person who may see them. */
+  readonly series?: MoneyFlow['series'];
+  readonly currency: string;
+  readonly locale?: string;
+}
+
+const views = [
+  { value: 'waves', label: 'In and out' },
+  { value: 'totals', label: 'Against invoices' },
+];
+const Totals = createChart<CashflowTotal>();
+
+/** What came in and went out, or the running totals of the invoices and the money for them. */
+export function CashFlowChart({ cashflowSeries, series, to, currency, locale }: CashFlowProps) {
+  const [view, setView] = useState(series ? 'waves' : 'totals');
+  const [ready, setReady] = useState(false);
+  useEffect(() => setReady(true), []);
+  /** Whole amounts. The figures above the charts have the cents. */
+  const format = { style: 'currency', currency, maximumFractionDigits: 0 } as const;
+  const days = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', timeZone: 'UTC' });
+  const waves = cashflowWaves(series ?? [], to);
+  const totals = cashflowTotals(cashflowSeries, to);
+  const last = totals.at(-1);
+  const gap = last ? Math.abs(last.invoiced - last.collected) : 0;
+  const filled = view === 'waves'
+    ? waves.some(({ collected, paidOut }) => collected > 0 || paidOut < 0)
+    : !!last && (last.invoiced > 0 || last.collected > 0);
+  const chart = {
+    title: 'Cash flow',
+    format,
+    status: filled ? 'ready' : 'empty',
+    actions: ready && series && (
+      <ToggleGroup
+        label='View of the cash flow'
+        variant='segmented'
+        size='sm'
+        items={views}
+        value={[view]}
+        onValueChange={([next]) => next && setView(next)}
+      />
+    ),
+  } as const;
+  return (
+    <ChartScope locale={locale} timeZone='UTC'>
+      {view === 'waves'
+        ? (
+          <OverTime<CashflowWave>
+            key={view}
+            {...chart}
+            message='No payments in this period.'
+            data={waves}
+            x='from'
+            y='collected'
+            label='Collected'
+            against={{ y: 'paidOut', label: 'Paid out', tone: 3 }}
+            name={({ from, to }) => days.formatRange(from, to)}
+          />
+        )
+        : (
+          <Totals.Root
+            key={view}
+            {...chart}
+            message='No invoices or payments in this period.'
+            data={totals}
+            x='day'
+            name={({ day }) => days.format(day)}
+            curve='step'
+          >
+            <Totals.Area y='collected' label='Collected' tone={1} />
+            <Totals.Line y='invoiced' label='Invoiced' tone='quiet' />
+            <Between<CashflowTotal>
+              y='collected'
+              than='invoiced'
+              label={`Difference ${new Intl.NumberFormat(locale, format).format(gap)}`}
+            />
+          </Totals.Root>
+        )}
+    </ChartScope>
+  );
+}

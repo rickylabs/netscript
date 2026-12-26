@@ -53,10 +53,18 @@ for (const path of files) {
   await Deno.mkdir(dirname(dest), { recursive: true });
   await Deno.copyFile(join(root, path), dest);
 }
-const keys = [...site.pages.map((p) => p.logicalUrl.slice(1, -1)), 'explore', 'benchmarks'];
+const keys = [
+  ...site.pages.map((p) => p.logicalUrl.slice(1, -1)),
+  'docs',
+  'explore',
+  'benchmarks',
+];
 if (new Set(keys).size !== keys.length) throw new Error('Duplicate Fresh route');
 const withoutSharedCharts = await chartAssets(DIST_DIR, site.baseUrl, benchmarkCharts());
 await savePages(keys);
+// The words of the hub come from the site that `assembleSite()` has just written.
+const { hubMarkdown } = await import('../content/hub.ts');
+await Deno.writeTextFile(join(DIST_DIR, 'docs/index.md'), hubMarkdown());
 await Deno.mkdir(join(DIST_DIR, 'benchmarks'), { recursive: true });
 await Deno.copyFile(
   join(APP_ROOT, 'content/benchmark-edition1.json'),
@@ -185,13 +193,21 @@ async function savePages(keys: readonly string[]): Promise<void> {
       const body = await requestPage(origin + address, PAGE_LIMIT_MS);
       const file = join(DIST_DIR, path);
       await Deno.mkdir(dirname(file), { recursive: true });
-      await Deno.writeTextFile(file, withoutSharedCharts(body));
+      const html = path === join('create', 'index.html') ? withoutDocsScript(body) : body;
+      await Deno.writeTextFile(file, withoutSharedCharts(html));
     };
     for (const key of keys) await save(url('/' + (key ? key + '/' : '')), join(key, 'index.html'));
   } finally {
     stopped.catch(() => {});
     await stopProcess(server, STOP_LIMIT_MS);
   }
+}
+
+/** The theme builder has its own script for the scheme and the keyboard, so it takes none of the docs. */
+function withoutDocsScript(html: string): string {
+  const page = html.replace(/<script type="module" src="[^"]*entry\.client[^"]*"><\/script>/, '');
+  if (page === html) throw new Error('The theme builder has no script of the docs to leave out');
+  return page;
 }
 
 function freePort(): number {

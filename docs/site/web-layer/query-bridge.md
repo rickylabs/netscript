@@ -59,7 +59,7 @@ The handoff leaves these seams uncoordinated:
 The handler's `fetch` and the island's `fetch` are also two independent round trips to the same
 service, with no shared freshness policy.
 
-## One factory, two halves
+## `createQueryFactory` on server and client {#one-factory-two-halves}
 
 `createQueryFactory(resource, contract, client, defaultOptions?)`, usually reached through
 `createQueryFactories({ … })`, attaches helpers to every procedure on the contract. The helpers split

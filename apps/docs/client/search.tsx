@@ -2,40 +2,21 @@ import { render, type VNode } from 'preact';
 import { useEffect, useLayoutEffect, useState } from 'preact/hooks';
 import { Icon, IconProvider } from '@netscript/fresh-ui/primitives';
 import { CommandPalette } from '@registry/components/ui/command-palette.tsx';
-import { assertInMount, resolveDocsUrl } from '../../../tools/docs-site/url-resolver.ts';
 import { DOCS_ICONS } from '../components/icons.ts';
-import { findsWord, type Hit, rank } from './rank.ts';
+import type { Hit } from './rank.ts';
 import { groupResults, placeOf, sectionsOf } from './results.ts';
-interface Pagefind {
-  init(): Promise<void>;
-  search(
-    q: string,
-    options: { filters?: { lane: string } },
-  ): Promise<
-    { results: { data(): Promise<{ url: string; excerpt: string; meta: { title: string } }> }[] }
-  >;
-}
-const base = new URL(
-  document.querySelector<HTMLElement>('[data-base]')!.dataset.base!,
-  location.origin,
-);
-const asset = (path: string) => resolveDocsUrl(base, path);
+import { asset, loadEngine, loadIndex, useSearch } from './use-search.ts';
+
 const css = document.createElement('link');
 css.rel = 'stylesheet';
 css.href = asset('/docs-ui/search.css');
 document.head.append(css);
 const host = document.createElement('div');
 document.body.append(host);
-const index = fetch(asset('/search.json')).then((r) => r.json() as Promise<Hit[]>);
-const engine: Promise<Pagefind> = import(/* @vite-ignore */ asset('/pagefind/pagefind.js')).then(
-  async (m) => {
-    await m.init();
-    return m;
-  },
-);
-const decode = (html: string) =>
-  new DOMParser().parseFromString(html, 'text/html').body.textContent ?? '';
+// The dialog opens on a press, so both sources load as soon as its code is here.
+for (const load of [loadIndex, loadEngine]) load().catch(() => {});
 const ALL = 'All pages';
+const MOST = 20;
 /** Wash the words of the search in the names. The names stay plain text for a screen reader. */
 function markWords(query: string): void {
   if (!('highlights' in CSS)) return;
@@ -80,12 +61,18 @@ function Peek({ hit, sections }: { hit: Hit; sections: readonly Hit[] }): VNode 
 function Search(): VNode {
   const [query, setQuery] = useState('');
   const [lane, setLane] = useState(ALL);
-  const [all, setAll] = useState<Hit[]>([]);
   const [active, setActive] = useState<string>();
-  const [lanes, setLanes] = useState<string[]>([]);
-  const [results, setResults] = useState<Hit[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(false);
+  const answer = useSearch({
+    query,
+    part: lane,
+    most: MOST,
+    ...(lane !== ALL && { lane, within: (hits) => hits.filter((hit) => hit.scope === lane) }),
+  });
+  // Results of an older question do not stand under a new one.
+  const isCurrent = answer.query === query && answer.part === lane;
+  const results = isCurrent ? answer.hits : [];
+  const loading = !isCurrent || answer.isLoading;
+  const lanes = [ALL, ...new Set(answer.index.map((hit) => hit.scope))];
   // A typed query has no active option until the reader uses an arrow key.
   useEffect(() => {
     const enter = (e: KeyboardEvent) => {
@@ -113,60 +100,7 @@ function Search(): VNode {
     return () => observer.disconnect();
   }, []);
   useLayoutEffect(() => markWords(query), [query, results, active, loading]);
-  useEffect(() => {
-    let cancelled = false;
-    setError(false);
-    const run = async () => {
-      const hits = await index;
-      if (cancelled) return;
-      setAll(hits);
-      setLanes([ALL, ...new Set(hits.map((h) => h.scope))]);
-      const entries = lane === ALL ? hits : hits.filter((h) => h.scope === lane);
-      const exact = (query.trim() ? rank(entries, query) : entries.filter((h) =>
-        h.kind === 'Title'
-      )).slice(0, 20);
-      setResults(exact);
-      setLoading(!exact.length && !!query);
-      if (!query.trim() || exact.length >= 20) {
-        return;
-      }
-      const found = await (await engine).search(query, lane === ALL ? {} : { filters: { lane } });
-      if (cancelled) {
-        return;
-      }
-      const body = await Promise.all(
-        found.results.slice(0, 12).map((r) =>
-          r.data()
-        ),
-      );
-      if (cancelled) return;
-      const merged = [...exact];
-      for (const item of body) {
-        if (!findsWord(item.excerpt, query)) continue;
-        assertInMount(item.url, base);
-        const url = asset(item.url);
-        const page = entries.find((h) => h.kind === 'Title' && h.url === url);
-        if (!page || merged.some((h) => h.url === url)) continue;
-        merged.push({
-          ...page,
-          kind: 'Text',
-          summary: decode(item.excerpt).replace(/^(?=\p{Ll})/u, '… '),
-        });
-      }
-      setResults(merged);
-      setLoading(false);
-    };
-    run().catch(() => {
-      if (!cancelled) {
-        setError(true);
-        setLoading(false);
-      }
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [lane, query]);
-  const groups = groupResults(results);
+  const groups = groupResults(results, asset('/'));
   const current = results.find((hit) => hit.url === active) ?? groups[0]?.hits[0];
   return (
     <IconProvider iconSet={DOCS_ICONS}>
@@ -179,22 +113,14 @@ function Search(): VNode {
         searchLabel='Search documentation'
         dialogLabel='Search documentation'
         placeholder='Search documentation'
-        emptyLabel={error ? 'Search unavailable' : 'No matching pages'}
-        onQueryChange={(q) => {
-          setResults([]);
-          setLoading(true);
-          setQuery(q);
-        }}
+        emptyLabel={isCurrent && answer.hasFailed ? 'Search unavailable' : 'No matching pages'}
+        onQueryChange={setQuery}
         filters={
           <label>
             <select
               aria-label='Lane'
               value={lane}
-              onChange={(event) => {
-                setResults([]);
-                setLoading(true);
-                setLane(event.currentTarget.value);
-              }}
+              onChange={(event) => setLane(event.currentTarget.value)}
             >
               {lanes.map((name) => <option key={name}>{name}</option>)}
             </select>
@@ -209,7 +135,11 @@ function Search(): VNode {
             href: hit.url,
             label: hit.name,
             hash: placeOf(hit),
-            kind: hit.kind === 'Symbol' ? hit.place : undefined,
+            kind: hit.kind === 'Symbol'
+              ? hit.place
+              : hit.kind === 'Command'
+              ? 'command'
+              : undefined,
             // The palette filters by its text. The query stands first there, and the styles hide it.
             excerpt: `${query.trim()} ${hit.summary.slice(0, 130)}`,
           })),
@@ -217,7 +147,7 @@ function Search(): VNode {
         footer={
           <>
             {current && !loading && (
-              <Peek hit={current} sections={sectionsOf(all, current, query, 4)} />
+              <Peek hit={current} sections={sectionsOf(answer.index, current, query, 4)} />
             )}
             <span class='docs-keys'>
               <span>

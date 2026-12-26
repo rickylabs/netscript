@@ -1434,3 +1434,184 @@ Deno.test({
     }
   },
 });
+
+Deno.test({
+  name:
+    'PG 18 live: space.prepare(), single-RTT d.batch() (non-RLS & RLS), space.pipeline(), and space.parallel() on max: 1 pool',
+  ignore: !enabled,
+  async fn() {
+    await using testDb = await createTestDatabase({ adminUrl, prefix: 'w5_fastpath' });
+    await adminExec(testDb.url, [
+      `CREATE SCHEMA plain`,
+      `CREATE TABLE plain.widgets (id int PRIMARY KEY, label text NOT NULL)`,
+      `INSERT INTO plain.widgets VALUES (1, 'one'), (2, 'two'), (3, 'three')`,
+      `CREATE SCHEMA tenant_data`,
+      `CREATE TABLE tenant_data.notes (
+        tenant_id uuid NOT NULL DEFAULT pg_catalog.current_setting('${TENANT_SETTING_KEY}', true)::uuid,
+        id int NOT NULL,
+        body text NOT NULL,
+        PRIMARY KEY (tenant_id, id)
+      )`,
+    ]);
+    await using principals = await provisionTestPrincipals({
+      adminUrl: testDb.url,
+      prefix: 'w5fp',
+      schemas: ['plain', 'tenant_data'],
+      rlsTables: [{ schema: 'tenant_data', table: 'notes' }],
+      tableGrants: [
+        { schema: 'plain', table: 'widgets', privileges: ['SELECT', 'INSERT', 'UPDATE', 'DELETE'] },
+        {
+          schema: 'tenant_data',
+          table: 'notes',
+          privileges: ['SELECT', 'INSERT', 'UPDATE', 'DELETE'],
+        },
+      ],
+    });
+    await adminExec(testDb.url, [
+      `CREATE POLICY ns_tenant_isolation ON tenant_data.notes AS PERMISSIVE FOR ALL TO "${TENANT_ROLE_NAME}"
+       USING (tenant_id = pg_catalog.current_setting('${TENANT_SETTING_KEY}', true)::uuid)
+       WITH CHECK (tenant_id = pg_catalog.current_setting('${TENANT_SETTING_KEY}', true)::uuid)`,
+      `INSERT INTO tenant_data.notes (tenant_id, id, body) VALUES
+        ('${TENANT_A}'::uuid, 1, 'alpha-1'),
+        ('${TENANT_A}'::uuid, 2, 'alpha-2'),
+        ('${TENANT_B}'::uuid, 1, 'beta-1')`,
+    ]);
+
+    const plainSchema = pgSchema('plain');
+    const widgets = plainSchema.table('widgets', {
+      id: integer('id').primaryKey(),
+      label: text('label').notNull(),
+    });
+    const tenantSchema = pgSchema('tenant_data');
+    const notes = tenantSchema.table(
+      'notes',
+      {
+        ...tenantColumn(),
+        id: integer('id').notNull(),
+        body: text('body').notNull(),
+      },
+      (t) => [primaryKey({ columns: [t.tenantId, t.id] }), tenantIsolation(t)],
+    );
+
+    const plainSpace = defineDbSpace('plain', { schema: { widgets } });
+    const rlsSpace = defineDbSpace('tenant_data', { schema: { notes }, rls: { enabled: true } });
+
+    const db = await defineDatabase({
+      targets: { main: postgres({ connection: principals.tenantRuntimeUrl, max: 1 }) },
+      spaces: { main: [plainSpace, rlsSpace] },
+    }).connect();
+
+    try {
+      // 1. space.prepare() standalone fast-path (named PG prepared statement, repeated runs)
+      const widgetById = db.spaces.plain.prepare((d) =>
+        d
+          .select({ id: widgets.id, label: widgets.label })
+          .from(widgets)
+          .where(eq(widgets.id, sql.placeholder('id')))
+          .prepare('live_widget_by_id')
+      );
+      const widgetCount = db.spaces.plain.prepare((d) =>
+        d.select({ total: sql<number>`count(*)::int` }).from(widgets).prepare('live_widget_count')
+      );
+      assertEquals(await widgetById.execute({ id: 2 }), [{ id: 2, label: 'two' }]);
+      assertEquals(await widgetById.execute({ id: 3 }), [{ id: 3, label: 'three' }]);
+
+      // 2. Single-RTT d.batch() inside space.execute() with bound space.prepare() queries
+      const batch = await db.spaces.plain.execute((d) =>
+        d.batch([widgetCount.bind(), widgetById.bind({ id: 1 })], {
+          isolation: 'repeatable read',
+          readOnly: true,
+          metrics: 'us',
+        })
+      );
+      assertEquals(batch[0], [{ total: 3 }]);
+      assertEquals(batch[1], [{ id: 1, label: 'one' }]);
+      assertEquals(batch.metrics.roundTrips, 1);
+
+      // 3. space.prepare() + d.batch() on RLS space enforces strict tenant A vs B isolation
+      const noteById = db.spaces.tenant_data.prepare((d) =>
+        d
+          .select({ id: notes.id, body: notes.body })
+          .from(notes)
+          .where(eq(notes.id, sql.placeholder('id')))
+          .prepare('live_note_by_id')
+      );
+      const missingTenantErr = await assertRejects(() => noteById.execute({ id: 1 }), DbError);
+      assertEquals(missingTenantErr.code, 'db.rls.denied');
+
+      const aSingle = await withDbExecutionContext(
+        { tenantId: TENANT_A },
+        () => noteById.execute({ id: 1 }),
+      );
+      const bSingle = await withDbExecutionContext(
+        { tenantId: TENANT_B },
+        () => noteById.execute({ id: 1 }),
+      );
+      assertEquals(aSingle, [{ id: 1, body: 'alpha-1' }]);
+      assertEquals(bSingle, [{ id: 1, body: 'beta-1' }]);
+
+      const aBatch = await withDbExecutionContext(
+        { tenantId: TENANT_A },
+        () =>
+          db.spaces.tenant_data.execute((d) =>
+            d.batch([noteById.bind({ id: 1 }), noteById.bind({ id: 2 })])
+          ),
+      );
+      assertEquals(aBatch, [[{ id: 1, body: 'alpha-1' }], [{ id: 2, body: 'alpha-2' }]]);
+
+      const bBatch = await withDbExecutionContext(
+        { tenantId: TENANT_B },
+        () =>
+          db.spaces.tenant_data.execute((d) =>
+            d.batch([noteById.bind({ id: 1 }), noteById.bind({ id: 2 })])
+          ),
+      );
+      assertEquals(bBatch, [[{ id: 1, body: 'beta-1' }], []]);
+
+      // Conflicting tx-start option inside RLS batch refused
+      const conflictErr = await assertRejects(
+        () =>
+          withDbExecutionContext(
+            { tenantId: TENANT_A },
+            () =>
+              db.spaces.tenant_data.execute((d) =>
+                d.batch([noteById.bind({ id: 1 })], { isolation: 'serializable' })
+              ),
+          ),
+        DbError,
+      );
+      assertEquals(conflictErr.code, 'db.tx.context_mismatch');
+
+      // 4. space.pipeline() settles mixed fulfilled/rejected queries with sanitized DbError
+      const pipe = await db.spaces.plain.pipeline((d) =>
+        d.pipeline([
+          widgetById.bind({ id: 1 }),
+          d.insert(widgets).values({ id: 1, label: 'duplicate-pk' }),
+          widgetById.bind({ id: 2 }),
+        ])
+      );
+      assertEquals(pipe.map((r) => r.status), ['fulfilled', 'rejected', 'fulfilled']);
+      assertEquals(pipe[0].status === 'fulfilled' ? pipe[0].value : null, [{
+        id: 1,
+        label: 'one',
+      }]);
+      assert(pipe[1].status === 'rejected' && pipe[1].reason instanceof DbError);
+      assertEquals(pipe[1].reason.code, 'db.constraint.unique');
+      assertEquals(pipe[2].status === 'fulfilled' ? pipe[2].value : null, [{
+        id: 2,
+        label: 'two',
+      }]);
+
+      // 5. space.parallel() succeeds on max: 1 pool with zero deadlock
+      const par = await db.spaces.plain.parallel((d) =>
+        d.parallel([widgetById.bind({ id: 1 }), widgetById.bind({ id: 2 }), widgetCount.bind()])
+      );
+      assertEquals(par.map((r) => r.status), ['fulfilled', 'fulfilled', 'fulfilled']);
+      assertEquals(par[0].status === 'fulfilled' ? par[0].value : null, [{ id: 1, label: 'one' }]);
+      assertEquals(par[1].status === 'fulfilled' ? par[1].value : null, [{ id: 2, label: 'two' }]);
+      assertEquals(par[2].status === 'fulfilled' ? par[2].value : null, [{ total: 3 }]);
+    } finally {
+      await db.close();
+    }
+  },
+});

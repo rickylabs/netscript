@@ -255,13 +255,29 @@ interface MarkdownBlock {
 
 function extractBlocks(markdown: string): MarkdownBlock[] {
   const blocks: MarkdownBlock[] = [];
-  const fencePattern = /```([a-zA-Z0-9]*)\n([\s\S]*?)```/g;
+  const lines = markdown.replaceAll('\r\n', '\n').split('\n');
+  let openLang: string | null = null;
+  let body: string[] = [];
 
-  for (const match of markdown.matchAll(fencePattern)) {
-    blocks.push({
-      language: match[1].toLowerCase(),
-      code: match[2],
-    });
+  for (const line of lines) {
+    if (openLang === null) {
+      const open = /^```([a-zA-Z0-9]*)(?:[ \t].*)?$/.exec(line);
+      if (open) {
+        openLang = open[1].toLowerCase();
+        body = [];
+      }
+      continue;
+    }
+    if (/^```[ \t]*$/.test(line)) {
+      blocks.push({
+        language: openLang,
+        code: body.join('\n') + (body.length > 0 ? '\n' : ''),
+      });
+      openLang = null;
+      body = [];
+    } else {
+      body.push(line);
+    }
   }
 
   return blocks;

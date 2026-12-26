@@ -4,5 +4,18 @@
   "language": "studio",
   "flavor": "signal",
   "density": "compact",
-  "sourceDensity": "Dense"
+  "sourceDensity": "Dense",
+  "charts": {
+    "marks": "ticks",
+    "axis": "left",
+    "grid": "dashed",
+    "readout": "dark",
+    "curve": "straight",
+    "forms": {
+      "time": "bars",
+      "share": "waffle",
+      "ranking": "line",
+      "spread": "bars"
+    }
+  }
 }

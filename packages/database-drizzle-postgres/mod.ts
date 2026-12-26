@@ -15,7 +15,11 @@
  */
 import { defineDbSpace as coreDefineDbSpace } from '@netscript/database-drizzle';
 import { createPostgresAuditSink } from './src/adapters/audit-sink.ts';
-import { createGuardedDrizzleDatabase } from './src/adapters/guarded-connection.ts';
+import {
+  compilePreparedQuery,
+  createGuardedDrizzleDatabase,
+  createParallelDrizzleDatabase,
+} from './src/adapters/guarded-connection.ts';
 import { createNativePostgresPool } from './src/adapters/postgres-pool.ts';
 import {
   buildPostgresDatabaseDefinition,
@@ -44,6 +48,8 @@ const RUNTIME_ADAPTERS: PostgresRuntimeAdapters<
 > = Object.freeze({
   createPool: createNativePostgresPool,
   createGuardedDb: createGuardedDrizzleDatabase,
+  createParallelDb: createParallelDrizzleDatabase,
+  compilePreparedQuery,
 });
 
 /**

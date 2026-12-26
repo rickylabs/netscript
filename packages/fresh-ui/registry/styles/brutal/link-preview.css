@@ -1,0 +1,32 @@
+/* What the preview of a link looks like inside. */
+.ns-link-preview .ns-link-preview__box {
+  gap: 0;
+  padding: 0;
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.ns-link-preview .ns-link-preview__place {
+  padding: 7px var(--ns-space-4);
+  border-block-end: 2px solid var(--ns-ink);
+  background: var(--ns-block-yellow);
+  color: var(--ns-block-fg);
+  font: 700 11px / 16px var(--ns-font-eyebrow);
+  letter-spacing: 0.6px;
+  text-transform: var(--ns-label-case, uppercase);
+}
+
+.ns-link-preview .ns-link-preview__in {
+  gap: 2px;
+  padding: var(--ns-space-3) var(--ns-space-4) var(--ns-space-4);
+}
+
+.ns-link-preview .ns-link-preview__title {
+  font-weight: 400;
+  font-size: 20px;
+  line-height: 26px;
+}
+
+.ns-link-preview .ns-link-preview__code {
+  margin-block-start: 6px;
+}

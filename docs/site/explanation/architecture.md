@@ -14,7 +14,7 @@ locally by **Aspire**.
 
 {{ comp.diagram({ src: "/assets/diagrams/architecture-overview.svg", alt: "The layers of a NetScript app. An app layer with Fresh UI and the SDK stands on a plugin layer with services, workers, sagas, triggers, streams and auth. Both stand on a framework base of packages, runtime and database adapters. Aspire runs all of them.", caption: "The layers an app author works with. Each layer builds on the one below, and Aspire runs them all." }) }}
 
-This page explains why NetScript is split the way it is. For hands-on work, use the
+The sections below give the reasons for this split. For hands-on work, use the
 [tutorials]({{ "tut:index" |> xref }}) and the guides and recipes in [Build]({{ "howto:index" |> xref }}); the
 [glossary](/glossary/) defines each term.
 
@@ -36,18 +36,22 @@ Two consequences explain most of the design decisions you will meet:
 [Contracts &amp; type flow]({{ "explain:contracts" |> xref }}) covers the rationale for this
 contract-first stance.
 
-## Four layers, one direction of dependency
+## Layers and dependency direction {#four-layers-one-direction-of-dependency}
 
-Each layer depends only on the layers beneath it, and no layer edits another boundary's code. From
-the bottom up:
+The **app layer** holds your pages and the SDK that calls your services. The **plugin layer** holds
+the services and the capabilities that you enable. The **framework base** holds the packages, the
+runtime and the database adapters. Each layer depends only on the layers beneath it, and no layer
+edits another boundary's code. Aspire starts the processes of all three.
+
+The sections below go from the contracts, which every layer imports, up to the running processes.
 
 ### Typed contracts
 
-The contract layer holds schemas and types that describe what a service accepts and returns, with
-almost no runtime and no dependencies of its own. A contract is a plain object built from
-`@orpc/contract` and zod schemas. The service that *implements* it and the client that *calls* it
+A contract holds the schemas and types that describe what a service accepts and returns, with almost
+no runtime and no dependencies of its own. It is a plain object built from `@orpc/contract` and zod
+schemas. The service that *implements* it and the client that *calls* it
 import the same object, so the two cannot drift. Because contracts depend on nothing, every layer
-above can depend on them.
+can depend on them.
 
 A shape change is therefore a type error at compile time, not a 500 in production. The contract
 machinery (`@orpc/contract`, zod, and `implement()`) is the subject of

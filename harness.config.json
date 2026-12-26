@@ -3,7 +3,7 @@
   "version": 1,
   "project": {
     "name": "netscript",
-    "description": "The enterprise-grade meta-framework for Deno: contract-first, end-to-end typed, cloud-agnostic."
+    "description": "The contract-first, end-to-end typed, cloud-agnostic meta-framework for Deno."
   },
   "commands": {
     "check":         "deno task check",

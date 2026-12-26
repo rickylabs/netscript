@@ -6,8 +6,13 @@ import { variables } from '../runtime/style.ts';
 export function Along({ labels }: { readonly labels: readonly PlacedLabel[] }): VNode {
   return (
     <div data-part='along' aria-hidden='true'>
-      {labels.map(({ text, at, minor }) => (
-        <span key={at} data-minor={minor || undefined} style={variables({ '--x': at })}>
+      {labels.map(({ text, at, minor, strong }) => (
+        <span
+          key={at}
+          data-minor={minor || undefined}
+          data-strong={strong || undefined}
+          style={variables({ '--x': at })}
+        >
           <bdi>{text}</bdi>
         </span>
       ))}

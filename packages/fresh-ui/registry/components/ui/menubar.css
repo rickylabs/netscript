@@ -18,6 +18,12 @@
   font-weight: var(--ns-weight-strong);
   cursor: pointer;
 }
+/* The ring of a menu stays clear of the frame of the bar. */
+.ns-menubar > * > .ns-menu-items__content {
+  --ns-menubar-gap: max(var(--ns-floating-gap), var(--ns-space-1) + var(--ns-border-width) + var(--ns-floating-ring, 0px) + 3px);
+  max-block-size: calc(100dvh - 2 * var(--ns-menubar-gap));
+  margin-block: var(--ns-menubar-gap);
+}
 .ns-menubar [data-part='trigger']:is(:enabled:hover,[data-state='open']) {
   background: var(--ns-hover);
 }

@@ -2,12 +2,16 @@
 import type { HandlerContext } from '../domain/types.ts';
 import { HttpError } from '../entrypoints/errors.ts';
 
-export const partialVary: readonly string[] = [
-  'Fresh-Partial',
-  'Sec-Fetch-Dest',
-  'Sec-Fetch-Site',
-  'Sec-Fetch-Mode',
-];
+/**
+ * The request headers that choose between a page and its partial form. A request that names neither
+ * form always gets the page, whatever its fetch metadata says. A cache can answer a click with the
+ * copy that a script asked for.
+ */
+export function partialVary(headers: Headers, url: URL): readonly string[] {
+  return headers.has('Fresh-Partial') || url.searchParams.has('fresh-partial')
+    ? ['Fresh-Partial', 'Sec-Fetch-Dest', 'Sec-Fetch-Site', 'Sec-Fetch-Mode']
+    : ['Fresh-Partial'];
+}
 
 function isPartial(headers: Headers, url: URL): boolean {
   const mode = headers.get('Sec-Fetch-Mode');
@@ -39,6 +43,41 @@ export function postRedirect(request: Request, response: Response): Response {
     (target.protocol !== 'http:' && target.protocol !== 'https:')
   ) return response;
 
+  const reply = withoutRedirect(response, 204);
+  reply.headers.set('Fresh-Redirect', target.href);
+  return reply;
+}
+
+/** `Sec-Purpose` is a list. The first word of an item says what the request is for. */
+const AHEAD = /(?:^|,)\s*prefetch\s*(?:[;,]|$)/;
+
+/**
+ * A page that the browser loads ahead of a click never leads to another origin. Pointing at a link
+ * could start a sign-in there. The browser gives this answer up, and the click asks again. The
+ * browser still acts on headers such as `Set-Cookie`, so the answer has none of the app.
+ */
+export function prefetchRedirect(request: Request, response: Response): Response {
+  const location = response.headers.get('Location');
+  if (!location || response.status < 300 || response.status > 399) return response;
+  const url = new URL(request.url);
+  const target = URL.parse(location, url);
+  // A proxy can end TLS, and the request that arrives here says http.
+  const isOwn = target?.host === url.host && ['https:', url.protocol].includes(target.protocol);
+  if (isOwn) return response;
+  if (AHEAD.test(request.headers.get('Sec-Purpose') ?? '')) {
+    // Cancelling one branch of a tee may wait for the other reader.
+    void response.body?.cancel().catch(() => {});
+    return new Response(null, { status: 503, headers: { 'Cache-Control': 'no-store' } });
+  }
+  // A cache between the browser and the app may not give this redirect to a page loaded ahead.
+  const headers = new Headers(response.headers);
+  headers.append('Vary', 'Sec-Purpose');
+  const { status, statusText } = response;
+  return new Response(response.body, { status, statusText, headers });
+}
+
+/** The answer without its redirect and its body. Cookies and all other headers stay. */
+function withoutRedirect(response: Response, status: number): Response {
   const headers = new Headers(response.headers);
   for (
     const name of [
@@ -51,11 +90,10 @@ export function postRedirect(request: Request, response: Response): Response {
   ) {
     headers.delete(name);
   }
-  headers.set('Fresh-Redirect', target.href);
   headers.set('Cache-Control', 'no-store');
   // Cancelling one branch of a tee may wait for the other reader.
   void response.body?.cancel().catch(() => {});
-  return new Response(null, { status: 204, headers });
+  return new Response(null, { status, headers });
 }
 
 function redirect(destination: string, status = 302): Response {

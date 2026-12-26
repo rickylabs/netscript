@@ -38,33 +38,65 @@ export function ContextMenu(
   const [local, setLocal] = useState(defaultOpen),
     [point, setPoint] = useState<{ x: number; y: number } | null>(null);
   const root = useRef<HTMLDivElement>(null), trigger = useRef<HTMLDivElement>(null), id = useId();
+  /** The pointer that asks for the menu. The next render uses it up. */
+  const pressed = useRef(-1);
+  /** How often an open menu has started again. */
+  const rounds = useRef(0), round = rounds.current;
   const unavailable = disabled || items.length === 0, isOpen = !unavailable && (open ?? local);
   const change = (next: boolean) => {
     if (next === isOpen) return;
     if (open === undefined) setLocal(next);
     onOpenChange?.(next);
   };
+  // Part of the area can be outside the window, and the page stays where it is.
+  const focusArea = () => trigger.current?.focus({ preventScroll: true });
   const close = () => {
     change(false);
-    trigger.current?.focus();
+    focusArea();
   };
+  const menu = () =>
+    root.current?.querySelector<HTMLElement>('[data-scope="context-menu"][data-part="content"]');
   const invoke = (x: number, y: number) => {
     if (unavailable) return;
     setPoint({ x, y });
+    if (isOpen) {
+      // An open menu starts again at the new place. The focus leaves its row before the row goes.
+      focusArea();
+      rounds.current++;
+    }
     change(true);
   };
+  // The menu stays at the pointer and in the window, also while a submenu grows in it.
   useLayoutEffect(() => {
-    if (!isOpen) return;
-    const content = root.current?.querySelector<HTMLElement>(
-      '[data-scope="context-menu"][data-part="content"]',
-    );
-    const bounds = content?.getBoundingClientRect(),
-      area = trigger.current?.getBoundingClientRect();
-    if (!bounds || !area) return;
-    const x = Math.max(0, Math.min(point?.x ?? area.left, innerWidth - bounds.width));
-    const y = Math.max(0, Math.min(point?.y ?? area.bottom, innerHeight - bounds.height));
-    if (x !== point?.x || y !== point?.y) setPoint({ x, y });
-  }, [isOpen, point?.x, point?.y]);
+    const content = menu(), pointer = pressed.current;
+    pressed.current = -1;
+    if (!isOpen || !content) return;
+    const stay = () => {
+      const area = trigger.current?.getBoundingClientRect();
+      const x = Math.min(point?.x ?? area?.left ?? 0, innerWidth - content.offsetWidth);
+      const y = Math.min(point?.y ?? area?.bottom ?? 0, innerHeight - content.offsetHeight);
+      content.style.setProperty(
+        '--ns-floating-fallback-inset',
+        `${Math.max(0, y)}px auto auto ${Math.max(0, x)}px`,
+      );
+    };
+    stay();
+    // On most systems the menu opens while the pointer is still down. The browser closes a menu when
+    // a pointer goes up beside it, so the menu takes the release of the press that opened it.
+    try {
+      content.setPointerCapture(pointer);
+    } catch {
+      // No pointer opened it, or the finger is up already.
+    }
+    const sizes = new ResizeObserver(stay);
+    sizes.observe(content, { box: 'border-box' });
+    addEventListener('resize', stay);
+    return () => {
+      if (content.hasPointerCapture(pointer)) content.releasePointerCapture(pointer);
+      sizes.disconnect();
+      removeEventListener('resize', stay);
+    };
+  }, [isOpen, point]);
   return (
     <div
       {...props}
@@ -81,6 +113,12 @@ export function ContextMenu(
         ) return;
         if (unavailable) return;
         event.preventDefault();
+        // On Windows, the right button is up again, and another one can still drag. On a Mac, Control
+        // makes the left button a right click.
+        const drags = (event.buttons & 2) === 0 && !event.ctrlKey;
+        if (event instanceof PointerEvent && !(event.pointerType === 'mouse' && drags)) {
+          pressed.current = event.pointerId;
+        }
         invoke(event.clientX, event.clientY);
       }}
       onFocusOut={(event) => {
@@ -118,9 +156,13 @@ export function ContextMenu(
         {children}
       </div>
       <ActionMenu.Root
+        key={round}
         id={id}
         open={isOpen}
-        onOpenChange={change}
+        onOpenChange={(next) => {
+          // A menu that has started again still reports, late, that the old one is closed.
+          if (round === rounds.current) change(next);
+        }}
         placement='none'
         closeOnEscape={false}
         closeOnInteractOutside={false}
@@ -132,9 +174,6 @@ export function ContextMenu(
           aria-label={label}
           aria-labelledby=''
           aria-describedby=''
-          style={{
-            '--ns-floating-fallback-inset': `${point?.y ?? 0}px auto auto ${point?.x ?? 0}px`,
-          }}
           onKeyDown={(event) => {
             if (
               !(event.target instanceof Element) ||

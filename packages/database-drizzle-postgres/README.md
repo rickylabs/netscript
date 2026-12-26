@@ -95,7 +95,7 @@ export const orders = ordersSchema.table(
 ## Docs
 
 This integration follows Archetype 2. See the
-[PostgreSQL Drizzle reference](https://github.com/rickylabs/netscript/blob/next/docs/site/reference/database-drizzle-postgres/index.md),
-the [Drizzle core reference](https://github.com/rickylabs/netscript/blob/next/docs/site/reference/database-drizzle/index.md),
+[PostgreSQL Drizzle reference](https://rickylabs.github.io/netscript/next/reference/database-drizzle-postgres/),
+the [Drizzle core reference](https://rickylabs.github.io/netscript/next/reference/database-drizzle/),
 the [database ports](https://github.com/rickylabs/netscript/blob/next/packages/database/README.md),
 and the [adapter architecture](https://github.com/rickylabs/netscript/blob/next/packages/database-drizzle-postgres/docs/architecture.md).

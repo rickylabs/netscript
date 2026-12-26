@@ -15,12 +15,12 @@ authorization requirements. `createContractAuthorizer()` supplies the service bu
 without the right scope return `403` before handler execution.
 
 {{ comp.learningPath({ steps: [
-  { label: "1 · Scaffold", href: "/tutorials/workspace/01-scaffold/" },
-  { label: "2 · Auth", href: "/tutorials/workspace/02-auth/" },
-  { label: "3 · Workspace data", href: "/tutorials/workspace/03-workspace-data/" },
-  { label: "4 · Provision job", href: "/tutorials/workspace/04-provision-job/" },
-  { label: "5 · Route authz", href: "/tutorials/workspace/05-route-authz/" },
-  { label: "6 · Deploy", href: "/tutorials/workspace/06-deploy/" }
+  { label: "Scaffold", href: "/tutorials/workspace/01-scaffold/" },
+  { label: "Auth", href: "/tutorials/workspace/02-auth/" },
+  { label: "Workspace data", href: "/tutorials/workspace/03-workspace-data/" },
+  { label: "Provision job", href: "/tutorials/workspace/04-provision-job/" },
+  { label: "Route authz", href: "/tutorials/workspace/05-route-authz/" },
+  { label: "Deploy", href: "/tutorials/workspace/06-deploy/" }
 ] }) }}
 
 ## What you will build
@@ -54,7 +54,7 @@ Confirm the workspace still builds before you change it:
 deno task check
 ```
 
-{{ comp callout { type: "note", title: "Two layers, one Principal" } }}
+{{ comp callout { type: "note", title: "Sign-in and service routes share the Principal type" } }}
 The <a href="/tutorials/workspace/02-auth/">auth plugin</a> from chapter 2 signs <em>users</em> in and
 resolves their sessions. The seam in this chapter gates a <strong>service's own routes</strong>; it is
 provider-agnostic and built into <code>@netscript/service</code>. Both layers use the same
@@ -116,7 +116,7 @@ The `.meta(accessMeta(...))` block is the guard's source of truth. It uses the
 keep in sync with the route.
 
 {{ comp.apiTable({
-  caption: "@netscript/contracts — procedure access metadata",
+  caption: "@netscript/contracts: procedure access metadata",
   rows: [
     { name: ".meta(accessMeta(access))", type: "NetScriptProcedureMeta", desc: "Stores access policy on the procedure that owns the route and schemas." },
     { name: "authentication", type: "'none' | 'optional' | 'required'", desc: "Declares whether the operation is public, optional-auth, or authenticated." },
@@ -165,13 +165,13 @@ export const authorizer = createContractAuthorizer(WorkspaceContractV1);
 ```
 
 {{ comp.apiTable({
-  caption: "@netscript/service/auth — the route-authz surface",
+  caption: "@netscript/service/auth: the route-authz surface",
   rows: [
-    { name: "createStaticCredentialAuthenticator(opts)", type: "AuthenticatorPort", desc: "Maps bearer tokens to principals — each credential carries a subject, scopes, and roles. Good for tests and machine-to-machine callers." },
+    { name: "createStaticCredentialAuthenticator(opts)", type: "AuthenticatorPort", desc: "Maps bearer tokens to principals. Each credential carries a subject, scopes, and roles. Good for tests and machine-to-machine callers." },
     { name: "createContractAuthorizer(contract, { fallback?, rawRoutes?, retiredPaths? })", type: "ContractPolicyAuthorizerPort", desc: "Traverses procedure-local access metadata and binds it to the builder's real REST/RPC paths and aliases. rawRoutes declares exact, authentication-required raw routes. Unknown guarded requests return typed 404 after authentication; retiredPaths declares exact paths returning 410." },
     { name: "createScopeAuthorizer(opts)", type: "MatchAwareAuthorizerPort", desc: "Supported legacy path-rule authorizer; standalone, or a fallback only when a matched procedure has no metadata." },
     { name: ".withAuthn({ authenticator, protect?, allowAnonymous? })", type: "builder stage", desc: "protect defaults to ['/api']; allowAnonymous defaults to ['/health']." },
-    { name: ".withAuthz({ authorizer, denyByDefault? })", type: "builder stage", desc: "denyByDefault defaults to true — fail closed when no decision is reachable." }
+    { name: ".withAuthz({ authorizer, denyByDefault? })", type: "builder stage", desc: "denyByDefault defaults to true: the request fails closed when no decision is reachable." }
   ]
 }) }}
 

@@ -110,6 +110,44 @@ export function Overlays() {
         Disabled context area
       </ContextMenu>
       <output aria-label='Context action'>{menuAction}</output>
+      <LateContext />
     </section>
+  );
+}
+
+/** The app decides about the menu at once, when a button is clicked, or never. */
+function LateContext() {
+  const [open, setOpen] = useState(false), [calls, setCalls] = useState<boolean[]>([]);
+  const [prompt, setPrompt] = useState(false);
+  return (
+    <>
+      <ContextMenu
+        label='Late context'
+        open={open}
+        onOpenChange={(next) => {
+          setCalls((calls) => [...calls, next]);
+          if (prompt) setOpen(next);
+        }}
+        items={[
+          {
+            id: 'off',
+            kind: 'submenu',
+            label: 'Off',
+            disabled: true,
+            items: [{ id: 'hidden', label: 'Hidden' }],
+          },
+          { id: 'one', label: 'First' },
+          { id: 'more', kind: 'submenu', label: 'More', items: [{ id: 'in', label: 'Inside' }] },
+        ]}
+      >
+        The app opens this menu
+      </ContextMenu>
+      <button type='button' id='late-answer' onClick={() => setOpen(calls.at(-1) ?? false)}>
+        Answer
+      </button>
+      <button type='button' id='late-open' onClick={() => setOpen(true)}>Open</button>
+      <button type='button' id='late-prompt' onClick={() => setPrompt(!prompt)}>At once</button>
+      <output aria-label='Late calls'>{calls.join(' ')}</output>
+    </>
   );
 }

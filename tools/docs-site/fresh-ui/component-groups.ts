@@ -34,6 +34,7 @@ export const COMPONENT_GROUPS: Readonly<Record<string, readonly string[]>> = {
     'pagination',
     'stepper',
     'navigation-menu',
+    'link-preview',
     'menubar',
     'anchor-nav',
     'toc',

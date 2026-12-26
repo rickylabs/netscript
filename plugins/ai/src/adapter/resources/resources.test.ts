@@ -346,7 +346,7 @@ Deno.test('ai MCP tool is conditional and consumes SkillLoaderPort', () => {
 
 Deno.test('ai MCP tool emitted source type-checks against the public AI surface', async () => {
   const pluginRoot = fromFileUrl(new URL('../../../', import.meta.url));
-  const workspace = await Deno.makeTempDir({ dir: pluginRoot, prefix: '.mcp-stub-check-' });
+  const workspace = await Deno.makeTempDir({ prefix: 'netscript-mcp-stub-check-' });
   try {
     const [artifact] = mcpToolScaffolder.emit({ enabled: true });
     const sourcePath = join(workspace, 'skill-loader.ts');
@@ -354,7 +354,7 @@ Deno.test('ai MCP tool emitted source type-checks against the public AI surface'
 
     const result = await checkGeneratedFiles({
       cwd: pluginRoot,
-      args: ['check', '--unstable-kv', sourcePath],
+      args: ['check', '--unstable-kv', '--config', join(pluginRoot, 'deno.json'), sourcePath],
     });
 
     assert(

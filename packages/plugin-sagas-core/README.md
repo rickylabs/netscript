@@ -9,8 +9,8 @@ ports, a native engine, durable transports, and deterministic testing primitives
 
 Sagas are the honest answer to distributed transactions: a sequence of steps, each with a
 compensation, driven by messages that may arrive twice or out of order. This package gives you the
-whole discipline as code. `defineSaga` builds a frozen, typed definition — state, handlers,
-compensations, signals, queries — and `createSagaRuntime` drives it through explicit ports for
+whole discipline as code. `defineSaga` builds a frozen, typed definition (state, handlers,
+compensations, signals, queries), and `createSagaRuntime` drives it through explicit ports for
 storage, transport, clock, and idempotency. Nothing is global: applications inject their own
 durability, and tests inject deterministic in-memory doubles.
 
@@ -19,20 +19,20 @@ plugin binds to a NetScript host; use it directly for custom hosts, libraries, a
 
 ## Why teams use it
 
-- **A fluent, typed saga DSL** — `defineSaga(id).state().on().build()` produces a frozen
+- **A fluent, typed saga DSL**: `defineSaga(id).state().on().build()` produces a frozen
   `SagaDefinition`; handlers return cascaded effects via `send`, `schedule`, `sagaComplete`,
   `sagaFail`, and `sagaCompensate`.
-- **At-least-once, exactly-applied** — idempotency keys reserve a message target before delivery and
+- **At-least-once, exactly-applied**: idempotency keys reserve a message target before delivery and
   record applied `(instanceId, key)` pairs, so duplicates return `alreadyApplied` instead of
   re-running effects.
-- **Compensation as a first-class handler** — `.compensate()` registers the unwind path next to the
+- **Compensation as a first-class handler**: `.compensate()` registers the unwind path next to the
   forward path, and `sagaCompensate` triggers it from any handler.
-- **Signals and queries** — `defineSignal` and `defineQuery` give running instances a typed
+- **Signals and queries**: `defineSignal` and `defineQuery` give running instances a typed
   interaction surface beyond their event stream.
-- **Durable transports and stores included** — `./transports` ships Redis Streams and Garnet LIST
+- **Durable transports and stores included**: `./transports` ships Redis Streams and Garnet LIST
   delivery adapters; `./stores` exposes the store port behind a stable subpath so persistent
   backends stay out of the root barrel.
-- **Deterministic testing** — `./testing` ships in-memory stores, a controllable clock, and a
+- **Deterministic testing**: `./testing` ships in-memory stores, a controllable clock, and a
   runtime helper, so saga logic is unit-testable with no infrastructure.
 
 ## Architecture
@@ -171,7 +171,7 @@ to the engine separately. A rule-less downstream saga therefore retains its exis
 `<sagaId>:<type>` domain identity while its spans remain joined to the upstream operation.
 
 `saga.cascade.complete` is emitted whenever a handler returns a complete effect, including a
-storeless runtime. Its `netscript.saga.status` is the resolved persisted status—not a success flag.
+storeless runtime. Its `netscript.saga.status` is the resolved persisted status, not a success flag.
 For mixed terminal effects it can be `failed` or `compensating`; the span also records whether the
 complete effect supplied a result.
 
@@ -189,7 +189,7 @@ exists, the compensation handler still sees the handled message's existing
 | Entry                     | What it gives you                                                                                          |
 | ------------------------- | ---------------------------------------------------------------------------------------------------------- |
 | `.`                       | The saga DSL: `defineSaga`, `defineSignal`, `defineQuery`, and the cascaded-effect helpers                 |
-| `./runtime`               | `createSagaRuntime` — engine, scheduler, and compensator                                                   |
+| `./runtime`               | `createSagaRuntime`: engine, scheduler, and compensator                                                   |
 | `./ports`                 | `SagaStorePort`, `SagaBusPort`, `SagaClockPort`, `SagaIdempotencyPort`, and siblings                       |
 | `./transports`            | Redis Streams and Garnet LIST delivery adapters                                                            |
 | `./stores`                | The durable store port behind a stable subpath                                                             |
@@ -204,13 +204,21 @@ The always-current symbol list is
 [`deno doc jsr:@netscript/plugin-sagas-core@<version>`](https://jsr.io/@netscript/plugin-sagas-core/doc)
 (pin `<version>` on the pre-release line, as above).
 
+## Permissions
+
+- **DSL, domain, ports, contracts, in-memory stores, and `./testing`:** run in memory and require no
+  Deno permissions.
+- **Durable stores and transports (`./stores`, `./stores/backends`, `./transports`, `./discovery`):**
+  require `--allow-net` for Redis/Garnet or database hosts, `--allow-env` for Aspire discovery and
+  connection variables, and `--unstable-kv` when using Deno KV stores.
+
 ## Docs
 
-- **Sagas reference — the sagas family surface**:
+- **Sagas reference** (the sagas family surface):
   [rickylabs.github.io/netscript/reference/sagas/](https://rickylabs.github.io/netscript/reference/sagas/)
-- **Durable Workflows — durability, retries, and DLQ behavior**:
+- **Durable Workflows** (durability, retries, and DLQ behavior):
   [rickylabs.github.io/netscript/durable-workflows/](https://rickylabs.github.io/netscript/durable-workflows/)
-- **Checkout saga tutorial — build a multi-step saga end to end**:
+- **Checkout saga tutorial** (build a multi-step saga end to end):
   [rickylabs.github.io/netscript/tutorials/storefront/04-checkout-saga/](https://rickylabs.github.io/netscript/tutorials/storefront/04-checkout-saga/)
 - **API docs on JSR**:
   [jsr.io/@netscript/plugin-sagas-core/doc](https://jsr.io/@netscript/plugin-sagas-core/doc)
@@ -218,12 +226,14 @@ The always-current symbol list is
 ## Compatibility
 
 The DSL and definitions are plain TypeScript, importable anywhere. The durable transports require
-their backing infrastructure (Redis or Garnet) and a Deno 2.9+ runtime; the in-memory defaults and
+their backing infrastructure (Redis or Garnet) and
+[the pinned workspace Deno version](https://github.com/rickylabs/netscript/blob/next/.github/toolchain.env);
+the in-memory defaults and
 testing surface run with zero permissions.
 
 ## License
 
-Apache-2.0 — see [LICENSE](https://github.com/rickylabs/netscript/blob/main/LICENSE). Published to
+Apache-2.0. See [LICENSE](https://github.com/rickylabs/netscript/blob/main/LICENSE). Published to
 JSR with cryptographically verified provenance.
 
 ## Checked command relay sink
@@ -371,9 +381,10 @@ await scheduler.stop();
 Custom scheduler stores retain their existing API; binding canonical retention requires their
 optional `cancel` and `cleanupRetention` capabilities. All core schedulers, including unbound ones,
 use content-hashed replay identities; unbound schedulers do not enforce originating-instance
-retention. This core store does not archive to a database. New and legacy unscoped schedules,
-native-provider delayed entries, and terminal-family migration evidence remain acceptance scope for
-issue #2109.
+retention. This core store does not archive to a database. Retention does not cover unscoped
+schedules or delayed entries held by a native queue provider. To assign deadlines to terminal
+records written before retention was enabled, follow
+[Backfill legacy KV runtime retention](https://github.com/rickylabs/netscript/blob/main/docs/operations/kv-runtime-retention-backfill.md).
 
 ## Discovery metadata
 
@@ -403,9 +414,9 @@ Drizzle `ns_sagas` transition store in `@netscript/plugin-sagas` for atomic work
 stores must migrate to the atomic commit contract before registration. Projection and recording
 decorators preserve their delegate's exact guarantees.
 
-Scheduled and cascaded effects still dispatch after the transition commit. Recovery across a crash
-in that later window requires the separate `SagaOutboxPort` dispatcher follow-up tracked by #2159.
-This state/replay change does not claim recoverable delivery of those effects.
+Scheduled and cascaded effects dispatch after the transition commit. A crash between the commit and
+the dispatch can lose them, because redelivery of a committed message does not run its cascades
+again. `SagaOutboxPort` is the reserved port for committing those effects with the state.
 
 ## Ordered observation feed
 

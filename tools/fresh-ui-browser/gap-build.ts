@@ -3,6 +3,23 @@ import { writeFixtureConfig } from './fixture-config.ts';
 
 /** Build real registry/runtime sources with the workspace's current dependency catalog. */
 const generatedConfig = await writeFixtureConfig();
+// Write the CSS of every theme, as the package builds it for an app.
+const presets = await new Deno.Command(Deno.execPath(), {
+  args: [
+    'run',
+    '--no-lock',
+    '--config',
+    fileURLToPath(new URL('../../deno.json', import.meta.url)),
+    '--allow-read',
+    '--allow-env',
+    '--allow-write=test-results',
+    'gap-preset-build.ts',
+  ],
+}).output();
+if (!presets.success) {
+  await Deno.stderr.write(presets.stderr);
+  Deno.exit(presets.code);
+}
 // Render the copy-only Markdown template through a real temporary consumer first.
 const prose = await new Deno.Command(Deno.execPath(), {
   args: [

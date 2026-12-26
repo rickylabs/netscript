@@ -12,12 +12,12 @@ Build the chat backend with an `authorize`-gated session route, a model call thr
 and one stream proxy for browser reads. The route runs and persists each model turn.
 
 {{ comp.learningPath({ steps: [
-  { label: "1 · Scaffold", href: "/tutorials/chat/01-scaffold/" },
-  { label: "2 · Durable chat route", href: "/tutorials/chat/02-durable-chat-route/" },
-  { label: "3 · Chat UI", href: "/tutorials/chat/03-chat-ui/" },
-  { label: "4 · Server-side tool call", href: "/tutorials/chat/04-tool-call/" },
-  { label: "5 · MCP tools & widgets", href: "/tutorials/chat/05-mcp/" },
-  { label: "6 · Live streaming", href: "/tutorials/chat/06-live-streaming/" }
+  { label: "Scaffold", href: "/tutorials/chat/01-scaffold/" },
+  { label: "Durable chat route", href: "/tutorials/chat/02-durable-chat-route/" },
+  { label: "Chat UI", href: "/tutorials/chat/03-chat-ui/" },
+  { label: "Server-side tool call", href: "/tutorials/chat/04-tool-call/" },
+  { label: "MCP tools & widgets", href: "/tutorials/chat/05-mcp/" },
+  { label: "Live streaming", href: "/tutorials/chat/06-live-streaming/" }
 ] }) }}
 
 ## What you will build
@@ -30,16 +30,16 @@ replays it from the durable session.
 You need the `chat-app/` workspace from [chapter 1](/tutorials/chat/01-scaffold/), with
 `aspire start` running and `ANTHROPIC_API_KEY` set.
 
-## The four seams
+## Durable-chat functions {#the-four-seams}
 
 `@netscript/fresh/ai` has one function per job. This chapter uses three of them; chapter 3 uses
 the fourth, `createNetScriptChatConnection`, in the island.
 
 {{ comp.apiTable({
-  caption: "@netscript/fresh/ai — the durable-chat seams used here",
+  caption: "@netscript/fresh/ai: the durable-chat seams used here",
   rows: [
     { name: "toNetScriptChatResponse", type: "session route", desc: "Turn a server chat stream into a durable session Response; authorize-gated (→ 403 on deny)." },
-    { name: "resolveChatSnapshot", type: "history seed", desc: "Materialize the transcript so far, reduced through projectChatSnapshot — the model's context." },
+    { name: "resolveChatSnapshot", type: "history seed", desc: "Materialize the transcript so far, reduced through projectChatSnapshot. It is the model's context." },
     { name: "createNetScriptChatStreamProxy", type: "the one proxy", desc: "The single durable chat-stream proxy the browser reads through; attaches streams auth server-side." }
   ]
 }) }}

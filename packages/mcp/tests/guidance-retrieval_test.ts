@@ -248,3 +248,40 @@ Deno.test('flow bounds shared-index responses and unsupported intent has honest 
   assertEquals(unsupported.recommendations, []);
   assertStringIncludes(unsupported.fallback ?? '', 'search_docs');
 });
+
+Deno.test('internal links resolve both explicit underscore anchors and slugified headings', async () => {
+  const corpus = new EmbeddedDocsCorpus({
+    documents: [
+      {
+        slug: 'guides/source',
+        source: `# Source
+
+## Prerequisites
+
+See [Explicit anchor](target.md#custom_id) and [Slugified heading](target.md#foo_bar).
+`,
+      },
+      {
+        slug: 'guides/target',
+        source: `# Target
+
+## Renamed heading {#custom_id}
+
+Explicit anchor content.
+
+## foo_bar
+
+Slugified heading content.
+`,
+      },
+    ],
+  });
+
+  const result = await corpus.findGuidance('source prerequisites');
+  assert(
+    result.related.some((entry) => entry.slug === 'guides/target' && entry.section === 'custom_id'),
+  );
+  assert(
+    result.related.some((entry) => entry.slug === 'guides/target' && entry.section === 'foobar'),
+  );
+});

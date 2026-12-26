@@ -10,8 +10,8 @@ and helpers.**
 
 Component libraries force a choice: import a black box you cannot restyle, or copy code that drifts
 the moment it lands. This package splits the difference. Components, pages, and theme CSS live in a
-registry that the NetScript CLI copies **into your app** — from that point the code is yours to own
-and evolve — while the genuinely shared parts (class merging, toast plumbing, icons, accessible
+registry that the NetScript CLI copies **into your app** (from that point the code is yours to own
+and evolve), while the genuinely shared parts (class merging, toast plumbing, icons, accessible
 interaction state machines) stay in the package and update with it.
 
 Everything copied and everything imported speaks one visual language: a theme-driven `--ns-*`
@@ -20,16 +20,16 @@ tokens; the components never know.
 
 ## Why teams use it
 
-- **Copy-source registry** — `netscript ui:init` installs the foundation, `netscript ui:add <item>`
+- **Copy-source registry**: `netscript ui:init` installs the foundation, `netscript ui:add <item>`
   copies themed components, pages, and collections into your app; once copied, the code is yours.
-- **Semantic token vocabulary** — registry CSS targets `--ns-*` custom properties, so themes and
+- **Semantic token vocabulary**: registry CSS targets `--ns-*` custom properties, so themes and
   components stay decoupled and a token swap restyles the whole surface.
-- **Accessible interactive primitives** — `Accordion`, `Combobox`, `Dialog`, `Drawer`, `Popover`,
+- **Accessible interactive primitives**: `Accordion`, `Combobox`, `Dialog`, `Drawer`, `Popover`,
   `Sheet`, `Tabs`, and `Tooltip` compound namespaces emit `data-part`, `data-state`, and ARIA
   attributes for styleable, accessible behavior.
-- **Runtime helpers** — `cn` for class merging and the redirect-flash `withToast` / `getToast` /
+- **Runtime helpers**: `cn` for class merging and the redirect-flash `withToast` / `getToast` /
   `stripToastFromUrl` cycle for carrying notifications across server redirects.
-- **Generative-UI, A2UI & MCP Apps** — `./a2ui` compiles `contracts.json` into the unified Fresh-UI
+- **Generative-UI, A2UI & MCP Apps**: `./a2ui` compiles `contracts.json` into the unified Fresh-UI
   A2UI v1.0 catalog (`FRESH_UI_A2UI_CATALOG`), ships colocated `freshUiComponents` macro builders,
   and renders surfaces reactively via `<A2uiSurface>` (`@preact/signals`, `createFreshUiA2uiRegistry`,
   `mountA2uiInMcpApp`); `./mcp-apps` hosts hardened two-origin MCP Apps (`<McpAppFrame>` over
@@ -38,10 +38,10 @@ tokens; the components never know.
   resolve `guest-tokens.css` and 76-key `mcp-ui-styles.json` (`resolveMcpUiHostStyles`);
   `./ai/render-ui` remains a `@deprecated` compatibility adapter for legacy 8-block `render_ui`
   payloads.
-- **AI surface collection** — `netscript ui:add ai` installs the chat seams: message thread,
+- **AI surface collection**: `netscript ui:add ai` installs the chat seams: message thread,
   composer, model picker, tool-call disclosure, and the widget island that renders MCP `ui://`
   resources.
-- **Native desktop chrome** — `createDesktopChrome` on `./desktop` activates application menus,
+- **Native desktop chrome**: `createDesktopChrome` on `./desktop` activates application menus,
   tray, dialogs, notifications, and window actions around an existing Deno Desktop window, and
   returns an inert browser-safe lifecycle everywhere else.
 
@@ -170,8 +170,8 @@ foreground roles there, such as an outline Button or ActionMenu.
 | `.`              | `cn`, `withToast` / `getToast` / `stripToastFromUrl`, `DataGrid`, `Icon`                         |
 | `./interactive`  | `ActionMenu`, `Accordion`, `Combobox`, `Dialog`, `Drawer`, `Popover`, `Sheet`, `Tabs`, `Tooltip` |
 | `./primitives`   | `Icon`, `IconProvider`, `defineIconSet`, `ICON_SETS`, `Show`, `SrOnly`, `VisuallyHidden`         |
-| `./ai/render-ui` | `RenderUiSurface`, `renderUiPayload` — the safe generative-UI renderer                           |
-| `./desktop`      | `createDesktopChrome` — menus, tray, dialogs, notifications, window actions                      |
+| `./ai/render-ui` | `RenderUiSurface`, `renderUiPayload`: the safe generative-UI renderer                           |
+| `./desktop`      | `createDesktopChrome`: menus, tray, dialogs, notifications, window actions                      |
 | `./registry`     | The registry manifest and content map the CLI copies from (merged with `@netscript/fresh-ui-themes`) |
 | `./a2ui`         | Fresh-UI A2UI v1.0 catalog compiler (`compileFreshUiA2uiCatalog`), `composeA2uiCatalogs`, and typed `freshUiComponents` macro builders |
 | `./tokens`       | DTCG sources, preset metadata, Style Dictionary builder (including `guest-tokens.css` & 76-key `resolveMcpUiHostStyles`) |
@@ -297,28 +297,38 @@ subpath describes props, anatomy, data attributes, slots, APG patterns, keyboard
 roles shared by styles. It performs no IO. See [the contributor guide](src/contracts/README.md)
 for native, pseudo-element and planned-part representations.
 
+## Permissions
+
+- **Runtime helpers, components, themes, and registry subpaths (`.`, `./interactive`, `./primitives`, `./theme`, `./registry`, `./registry-v2`, `./a2ui`, `./ai/render-ui`, `./mcp-apps`, `./desktop`, `./contracts`, `./token-config`):**
+  operate in memory and require no Deno permissions.
+- **`./css` and `./tokens`:** require `--allow-env` under Deno (dependencies inspect `NODE_ENV` or
+  `TF_BUILD` at module import). The CLI (`netscript ui:*`) owns filesystem reads and writes when
+  copying registry items into an app.
+
 ## Docs
 
-- **Web layer — the design system in context**:
+- **Web layer** (the design system in context):
   [rickylabs.github.io/netscript/web-layer/](https://rickylabs.github.io/netscript/web-layer/)
 - **Reference**:
   [rickylabs.github.io/netscript/reference/fresh-ui/](https://rickylabs.github.io/netscript/reference/fresh-ui/)
-- **Architecture — the five-layer contract**:
+- **Architecture** (the five-layer contract):
   [docs/design-system/ARCHITECTURE.md](https://github.com/rickylabs/netscript/blob/main/docs/design-system/ARCHITECTURE.md)
-- **How-to — customize Fresh UI**:
+- **How-to** (customize Fresh UI):
   [rickylabs.github.io/netscript/how-to/customize-fresh-ui/](https://rickylabs.github.io/netscript/how-to/customize-fresh-ui/)
 - **API docs on JSR**: [jsr.io/@netscript/fresh-ui/doc](https://jsr.io/@netscript/fresh-ui/doc)
 
 ## Compatibility
 
-Runs on Deno 2.9+ with Fresh 3 (`@netscript/fresh-runtime`) and Preact 11; the runtime helpers are
+Runs on
+[the pinned workspace Deno version](https://github.com/rickylabs/netscript/blob/next/.github/toolchain.env)
+with Fresh 3 (`@netscript/fresh-runtime`) and Preact 11; the runtime helpers are
 pure functions and render in any modern browser. Registry copy commands (`netscript ui:*`) and
 migration codemods (`netscript ui:migrate charts`, `netscript ui:migrate preact11`, `netscript ui:migrate fresh3`) require the
 NetScript CLI.
 
 ## License
 
-Apache-2.0 — see [LICENSE](https://github.com/rickylabs/netscript/blob/main/LICENSE). Published to
+Apache-2.0. See [LICENSE](https://github.com/rickylabs/netscript/blob/main/LICENSE). Published to
 JSR with cryptographically verified provenance.
 
 Use `@netscript/fresh-ui/theme` to edit a theme without loading a compiler or an app.
@@ -363,7 +373,7 @@ Hydrate interactive controls inside a Fresh island.
 
 `SecretField` is a write-only credential input (`data-state="unset | set | rotating | invalid | readonly"`)
 that never displays a stored value and provides no reveal control. Pass only `hasValue` from the
-server; untouched stored secrets submit `SECRET_FIELD_UNCHANGED_TOKEN` (`__ns_secret_unchanged__`)
+server, and as `preview` a shortened form such as `whsec_****cdef` that the server made; untouched stored secrets submit `SECRET_FIELD_UNCHANGED_TOKEN` (`__ns_secret_unchanged__`)
 or omit the field (`unchangedMode="omit"`), explicit clear submits `SECRET_FIELD_CLEAR_TOKEN`
 (`__ns_secret_clear__`), and replacement drafts scrub after form serialization (`formdata`) or
 `reset`. Resolve submitted values on the server with `resolveSecretFieldSubmission` from
@@ -394,15 +404,19 @@ submits the ISO date, or range endpoints joined by `/`.
 The `navigation` collection adds NavigationMenu, Menubar, LocationMarker and Stepper.
 NavigationMenu uses native exclusive details disclosures and ordinary site links.
 Menubar accepts menu records with actions, controlled checkbox/radio choices,
-labels, separators and nested submenu records. It delegates native popovers to
-ActionMenu; arrow keys, Home/End, typeahead, Escape and Tab follow the application
-menu pattern. Hydrate it in an island; application callbacks and choice state
-belong to the app. `value`/`onValueChange` may control the open menu ID (`null` closes).
+labels, separators and nested submenu records. A submenu opens beside its menu.
+Without room on either side, as on a phone, it opens below its row and the first
+level goes darker. Menubar delegates native popovers to ActionMenu; arrow keys,
+Home/End, typeahead, Escape and Tab follow the application menu pattern. Hydrate
+it in an island; application callbacks and choice state belong to the app.
+`value`/`onValueChange` may control the open menu ID (`null` closes).
 
 ActionMenu.Item supports `role='menuitemcheckbox' | 'menuitemradio'`, native
 `aria-checked`, and `closeOnSelect={false}` for repeated choice adjustments.
-ActionMenu.Content supports `initialFocus='first' | 'last'`. Outside dismissal
-keeps the destination focus; explicit Escape/close actions return to the trigger.
+ActionMenu.Content supports `initialFocus='first' | 'last' | 'none'`; `none` leaves
+the focus where it is. With `inFlow` the menu opens at its place in the page and
+not in a layer above it. Outside dismissal keeps the destination focus; explicit
+Escape/close actions return to the trigger.
 Stepper is an ordered list with per-step status and optional native links, and
 LocationMarker is decorative. Neither adds a composite keyboard manager.
 
@@ -435,7 +449,7 @@ When native carousel scrolling moves away from a focused slide link, focus moves
 
 `ui:add code-block` copies single-file, tabbed and diff code surfaces. Hydrate the component in an island for file selection and clipboard feedback. `tabs` contains uniquely keyed `{ value, label, code?, filename?, lang?, lines? }` files; `value`/`defaultValue` and `onValueChange` control selection. Horizontal arrows follow the document direction; Home/End select the first/last file. Code itself retains left-to-right native horizontal scrolling. `header={false}` hides optional metadata/copy chrome while retaining essential file tabs.
 
-`lineNumbers`, `footer`, `footerContent`, `scrollbar`, `size` and `tone` customize the surface. Diff `lines` carry raw `text`, optional `number` and `variant` (`default`, `added`, `removed`, `highlighted`); visible plus/minus signs supplement color. Raw text is escaped. Recognized lang names/aliases use deterministic highlight.js common output, preserving multiline syntax across display rows; each file uses its own language, and unknown names remain plain. Explicit row content overrides automatic highlighting. Diff rows share one displayed source, so removed and added lines can share lexical state; use explicit row content when old and new syntax need independent interpretation. Trusted syntax content can use `CodeBlock.Token` with existing keyword/function/type/string/number/comment/punctuation roles. Clipboard writes use the exact `code` when supplied, otherwise resulting row text excluding removals. `onCopied(source)` and `onCopyError(error)` report actual outcomes; native `onCopy` remains a DOM clipboard event. A pending copy cannot mark a newly selected file copied. The optional `state` prop is a controlled visual snapshot. Published phase-one variant/header aliases remain supported.
+`lineNumbers`, `footer`, `footerContent`, `scrollbar`, `size` and `tone` customize the surface. `wrap` breaks long lines inside the block, for a value that somebody has to see in full. Diff `lines` carry raw `text`, optional `number` and `variant` (`default`, `added`, `removed`, `highlighted`); visible plus/minus signs supplement color. Raw text is escaped. Recognized lang names/aliases use deterministic highlight.js common output, preserving multiline syntax across display rows; each file uses its own language, and unknown names remain plain. Explicit row content overrides automatic highlighting. Diff rows share one displayed source, so removed and added lines can share lexical state; use explicit row content when old and new syntax need independent interpretation. Trusted syntax content can use `CodeBlock.Token` with existing keyword/function/type/string/number/comment/punctuation roles. Clipboard writes use the exact `code` when supplied, otherwise resulting row text excluding removals. `onCopied(source)` and `onCopyError(error)` report actual outcomes; native `onCopy` remains a DOM clipboard event. A pending copy cannot mark a newly selected file copied. The optional `state` prop is a controlled visual snapshot. Published phase-one variant/header aliases remain supported.
 
 Syntax colors use existing code roles directly on `code/bg`. Tinted diff/highlight rows use a contextual 80% syntax / 20% text-foreground mix to retain each syntax hue with readable small-text contrast. All seven syntax roles are measured against all four row surfaces in the real Utility browser matrix; diff signs remain explicit. No shared token values change.
 
@@ -494,6 +508,18 @@ enable the corresponding content with value `1`, using native CSS style queries.
 browsers without style-query support hide these decorations with no layout space. Utility disables
 all three. No series, fetching or chart engine is synthesized. Grid, borders, surfaces and typography
 consume the existing KPI/theme roles; no token values change.
+
+### Errors of a group of fields
+
+`FieldGroup` accepts `error` for a problem of the whole group, such as no choice where one is
+needed. The message stands below the fields, and screen readers announce it with the group. An error
+of one field stays in `error` of its `FormField`.
+
+### ResponsiveTable on narrow screens
+
+A narrow `ResponsiveTable` lists each value of a row with its label. Set `compact` on the columns to
+show each row as a short list with two sides: `start` and `end` place a value, and `hidden` keeps it
+for the wide table. The labels stay for screen readers, so the values must explain themselves.
 
 ### DataTable composition and native DataGrid
 

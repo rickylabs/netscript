@@ -74,10 +74,21 @@ address is verified.
    `triggers/unfinished-approvals-schedule.ts` reconciles any expense whose saga did not finish.
 5. Outbound payouts in **Payments** succeed only for expenses in `approved` status and transition
    them to `paid`.
+6. The person who submitted a rejected expense reads the reason on its page and can open a new
+   expense with the same values. It goes through the approval from the start.
+
+## Print an invoice
+
+The page of an issued, paid or void invoice has a **Print** button. The browser then prints the
+invoice alone, in black on white: the name of your organization, the customer, the dates, the lines,
+the totals and the amount that is still due. A void invoice has the title “Void invoice”. To add an
+address or bank details, edit `apps/{{appName}}/routes/(_components)/invoice-print.tsx`.
 
 ## CSV imports and exports
 
-Upload or paste a CSV file on **Imports** (up to 512 KB and 500 rows per batch). Running an import
+Upload a CSV file on **Imports** (up to 512 KB and 500 rows per batch). Before the upload, the page
+checks the column names and the form of the values, shows the first rows and counts the rows that the
+import will reject. The service checks every value again. Running an import
 requires `imports.run` plus the target write permission (`invoices.write` or `expenses.submit`).
 The worker `workers/jobs/import-records.ts` validates each row, stores valid rows once under a
 unique `source_import_key` and records invalid lines with their exact validation errors. Retrying a
@@ -124,7 +135,8 @@ delivers signed events to the loopback-only `/local-webhook-sink` endpoint on th
 | API procedures, schemas and 16 permissions | `contracts/versions/v1/finance.contract.ts` |
 | Permission rules and audit sanitization | `services/finance/src/domain/permissions.ts` |
 | Money arithmetic and derived overdue rules | `services/finance/src/domain/money.ts` |
-| CSV parser, row validation and formula escaping | `services/finance/src/domain/csv.ts` |
+| Columns of an import file and the check of each value | `contracts/versions/v1/finance-import.ts` |
+| Imported rows and formula escaping | `services/finance/src/domain/csv.ts` |
 | Webhook URL SSRF rules and HMAC signing | `services/finance/src/domain/webhook-url.ts` |
 | Business use cases | `services/finance/src/application/` |
 | Drizzle queries and transactions | `services/finance/src/adapters/drizzle-*.ts` |

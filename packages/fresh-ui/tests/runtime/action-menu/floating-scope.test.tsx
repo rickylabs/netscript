@@ -29,3 +29,19 @@ Deno.test('ActionMenu preserves the floating stylesheet scope for every rendered
   assertEquals(content['popover'], 'auto');
   assert(css.includes(`[data-scope='${content['data-scope']}'][data-part='content']`));
 });
+
+Deno.test('a menu in the flow of the page has no layer of its own', () => {
+  const content = (inFlow: boolean) =>
+    renderedElements(render(
+      <ActionMenu.Root defaultOpen>
+        <ActionMenu.Trigger>Actions</ActionMenu.Trigger>
+        <ActionMenu.Content inFlow={inFlow}>
+          <ActionMenu.Item>Edit</ActionMenu.Item>
+        </ActionMenu.Content>
+      </ActionMenu.Root>,
+    )).find((element) => element['data-part'] === 'content')!;
+  const { popover, ...layer } = content(false);
+  assertEquals(popover, 'auto');
+  assertEquals(content(true), layer);
+  assertEquals([layer.role, layer['data-state']], ['menu', 'open']);
+});

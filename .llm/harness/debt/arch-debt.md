@@ -1,5 +1,7 @@
 # Architecture Debt Registry
 
+> Completed (`closed` / `resolved`) historical debt entries are archived in [`arch-debt-archive.md`](./arch-debt-archive.md).
+
 ## packages/contracts — RFC 0016 `@netscript/contracts/mcp` cross-subpath type reference (`contracts-mcp-cross-subpath-type-ref-2712`)
 
 - **ID:** `contracts-mcp-cross-subpath-type-ref-2712`.
@@ -202,7 +204,7 @@
 - **Target:** Before adding another kernel adapter family or scaffold gate/probe family after
   #2571, organize the affected parent into bounded role-named groups. This exception covers only
   these two measured additions, not further cardinality growth.
-- **Linked plan:** `.llm/runs/orch-divybot-6576596639--2571/plan.md`; issue #2571; PR #2595;
+- **Linked plan:** [archived run](https://github.com/rickylabs/netscript/blob/4135845140f3744f648f168841edcbacfcd28a1b/.llm/runs/orch-divybot-6576596639--2571/plan.md); issue #2571; PR #2595;
   `packages/cli/README.md` § "Archetype 6 v2 deviations".
 - **Created:** 2026-11-02.
 - **Status:** open, DEBT_ACCEPTED; recorded to resolve formal IMPL-EVAL finding D1.
@@ -234,8 +236,10 @@
   `.llm/runs/epic-aspire-17-upgrade--2278/evaluate.md` (Round 4 `FAIL_DEBT`); epic #2278;
   PR #2693.
 - **Created:** 2026-11-28.
-- **Status:** open, DEBT_ACCEPTED (recorded to clear Round-4 IMPL-EVAL `FAIL_DEBT` pending owner
-  acceptance on PR #2693).
+- **Status:** closed (resolved in Wave 1 PR 1A by removing retired
+  `generate-apphost-package-json.ts` and `generate-apphost-package-json_test.ts`, bringing
+  `packages/cli/src/kernel/templates/aspire` from 13 to 11 immediate children with zero F-16
+  warning in `deno task arch:check`).
 - **Gate:** `packages/cli/src/kernel/templates/aspire` holds at most 12 immediate children
   (`git ls-tree` and `deno task arch:check` report zero F-16 warning on
   `src/kernel/templates/aspire`), with `deno task quality:cli`, focused Aspire template tests, and
@@ -276,7 +280,7 @@
   one. Moving unrelated job/task contracts in this runtime fix would widen its review surface.
 - **Owner:** Workers core maintainers.
 - **Target:** Next workers domain organization review after milestone 0.0.9.
-- **Linked plan:** `.llm/runs/orch-divybot-6536190825--2144/plan.md`, issue #2144.
+- **Linked plan:** [archived run](https://github.com/rickylabs/netscript/blob/4135845140f3744f648f168841edcbacfcd28a1b/.llm/runs/orch-divybot-6536190825--2144/plan.md), issue #2144.
 - **Created:** 2026-10-31
 - **Status:** open, DEBT_ACCEPTED.
 - **Gate:** F-16: JSR package audit reports at most 12 immediate domain children without merging
@@ -330,61 +334,6 @@ finding into a debt entry.
 - **Gate:** Replace source sniffing with a template-owned capability or manifest field; verify
   renamed/reformatted builders and comments/strings cannot silently skip or invent a route.
 
-## packages/cli — PLUGIN-USERLAND-SOURCE-COPY
-
-- **Reason:** Maintainer/local `plugin add` copied full first-party plugin source into generated
-  userland by default, and the public/prod path needed a regression lock proving it never copies
-  source.
-- **Owner:** CLI plugin copy flag gate.
-- **Target:** PR #133.
-- **Linked plan:** `.llm/tmp/run/fix-cli-plugin-copy-flag-gate--copy-gate/plan.md`
-- **Created:** 2026-06-26
-- **Status:** closed 2026-06-26 — local maintainer copy is now explicitly flag-gated with
-  `--no-copy-source` as the opt-out while preserving runtime e2e's default first-party behavior;
-  public `netscript plugin add` remains hardcoded to JSR stub generation and has a no-copy
-  regression test.
-- **Gate:** plugin-add unit tests, `packages/cli` publish dry-run, `scaffold.plugins`, and
-  `scaffold.runtime`.
-
-## packages/runtime-config — doctrine verdict Refactor
-
-- **Reason:** Split single-file `mod.ts`; add subpaths if exports grow.
-- **Owner:** Architecture doctrine follow-up.
-- **Target:** 2026-Q3 doctrine remediation.
-- **Linked plan:** `.llm/tmp/run/doc-harness-doctrine-refactor--harness-v2-plan/plan.md`
-- **Created:** 2026-04-29
-- **Status:** closed 2026-05-01 — Phase 11 completed the Archetype 6 v2 layout: public/maintainer
-  feature slices, kernel adapters, template assets, binary edges, and executable CLI fitness gates
-  now cover the former monoliths.
-- **Gate:** F-1, F-5, F-6, F-7
-- **Wave 1 closure evidence:** `feat-package-quality-wave1-contracts--contracts` slice 10 split
-  `packages/runtime-config/mod.ts` into `src/domain/types.ts`, `src/application/loader.ts`,
-  `src/application/watcher.ts`, and `src/diagnostics/summary.ts`; `deno check`, `deno doc --lint`,
-  `deno publish --dry-run --allow-dirty`, `deno test --allow-all`, `deno lint`, and
-  `deno fmt --check` pass for the package.
-
-## packages/config — AP-1 / doctrine verdict Refactor (schema.ts 945 LOC)
-
-- **Reason:** `schema.ts` is above the doctrine file-size threshold and should split by concept.
-- **Owner:** Architecture doctrine follow-up.
-- **Target:** 2026-Q3 doctrine remediation.
-- **Linked plan:** `.llm/tmp/run/doc-harness-doctrine-refactor--harness-v2-plan/plan.md`
-- **Created:** 2026-04-29
-- **Status:** closed 2026-05-01 — public local-source and monorepo behavior moved behind the
-  maintainer command graph; `deno task arch:check` enforces public/maintainer isolation.
-- **Gate:** F-1, F-5, F-10
-
-## packages/config — AP-16 root helpers.ts
-
-- **Reason:** Root `helpers.ts` held saga authoring input types behind a generic helper name.
-- **Owner:** Wave 1 contracts and schemas.
-- **Target:** S1 alpha package-quality wave.
-- **Linked plan:** `.llm/tmp/run/feat-package-quality-wave1-contracts--contracts/plan.md`
-- **Created:** 2026-06-06
-- **Status:** closed 2026-06-06 — slice 11 renamed `helpers.ts` to `src/domain/saga-inputs.ts` and
-  kept the public `defineSagas`/input type exports stable through `src/public/mod.ts`.
-- **Gate:** F-11, AP-16, `deno check mod.ts`
-
 ## packages/config/src/domain/mod.ts — justified domain barrel
 
 - **Reason:** `src/domain/mod.ts` is a sub-barrel, but it intentionally curates the domain schema
@@ -396,17 +345,6 @@ finding into a debt entry.
 - **Status:** open, DEBT_ACCEPTED — slice 17 added `arch:barrel-ok` justification in the file.
 - **Gate:** F-18, `Select-String -Path src/domain/mod.ts -Pattern 'arch:barrel-ok'`
 
-## packages/contracts — AP-16 helpers directory
-
-- **Reason:** Root `helpers/` held query and transform helpers behind a generic folder name.
-- **Owner:** Wave 1 contracts and schemas.
-- **Target:** S1 alpha package-quality wave.
-- **Linked plan:** `.llm/tmp/run/feat-package-quality-wave1-contracts--contracts/plan.md`
-- **Created:** 2026-06-06
-- **Status:** closed 2026-06-06 — slices 19 and 20 moved `paginated-query.ts` and `transform.ts`
-  into `src/application/` as role-named modules and removed the `helpers/` directory.
-- **Gate:** F-11, AP-16, `deno check mod.ts`
-
 ## packages/contracts/crud — accepted root subpath layout
 
 - **Reason:** `crud/` remains at the package root to preserve the established `./crud` subpath
@@ -417,19 +355,6 @@ finding into a debt entry.
 - **Created:** 2026-06-06
 - **Status:** open, DEBT_ACCEPTED — locked decision L8 keeps `contracts/crud/` at package root.
 - **Gate:** F-5/F-6 remain green for `@netscript/contracts`; consumer validation in slices 25-27.
-
-## packages/contracts — T4 slow-type publish carve-out
-
-- **Reason:** Heavy Zod-derived contract helpers still require `deno publish --allow-slow-types`
-  under Deno 2.8 publish analysis. This is accepted score-impacting debt for the toolchain upgrade,
-  not a workspace default.
-- **Owner:** Toolchain upgrade T4 follow-up.
-- **Target:** Narrow public contract helper return types before beta.
-- **Linked plan:** `.llm/tmp/run/chore-deno-2.8-aspire-13.4-upgrade--research/plan.md` (LD-5).
-- **Created:** 2026-06-15
-- **Status:** closed 2026-07-12 — Deno 2.9 publish analysis passes without the carve-out; the
-  package task now enforces the normal no-slow-types bar.
-- **Gate:** F-6; close when `packages/contracts` dry-run passes without `--allow-slow-types`.
 
 ## root toolchain — T5 deferred esbuild audit advisory
 
@@ -444,50 +369,6 @@ finding into a debt entry.
 - **Status:** open, DEBT_ACCEPTED.
 - **Gate:** `deno task audit:critical`; close when full `deno audit` passes without suppressing the
   deferred high-severity advisory.
-
-## packages/cli — CommunityToolkit Deno/SQLite TypeScript AppHost re-enable deferred
-
-- **Reason:** Originally deferred while the scaffold used `_aspire-compat.mts` plus generated
-  `builder.addExecutable(...)` registrations for Deno resources. Superseded in epic #2278 by
-  first-party `Aspire.Hosting.JavaScript@17.0.0` (`builder.addDenoApp(...)`, `.withDenoTask(...)`,
-  `.withDenoConfig(...)`, `.withDenoPermission(...)`) and direct `@netscript/aspire/*` helper
-  imports (also retiring D-7 `_aspire-compat.mts` duplication). SQLite remains modeled through a
-  non-secret file-path parameter (`builder.addParameter(...)` at `generate-register-infrastructure.ts:105`),
-  while External databases use `builder.addConnectionString(...)`.
-- **Owner:** Epic #2278 (`epic/aspire-17-upgrade`, PR #2693).
-- **Target:** Close on PR #2693 merge once both hosted `e2e-cli` runtime tiers pass at exact HEAD.
-- **Linked plan:** `.llm/runs/epic-aspire-17-upgrade--2278/plan.md` (S2c/S3a/S3b/S6).
-- **Created:** 2026-06-27
-- **Status:** closed 2026-11-28 (epic #2278 / PR #2693) — proven at `21077ac3b` in hosted `e2e-cli` `run/46074769676` (`scaffold-runtime` Postgres `124/124` artifact `15234862287`, `scaffold-runtime-sqlite` `116/116` + showcase `8/8` artifact `15235276207`, `0` skipped; Round-4 independent `IMPL-EVAL` verified zero product defects).
-- **Gate:** Close after hosted `e2e-cli` (`scaffold-runtime` + `scaffold-runtime-sqlite`, `RUN=true`)
-  passes at PR #2693 HEAD with `addDenoApp` live and D-7 retired.
-
-## packages/cli — ISSUE-167-PLUGIN-REMOVE-UNINSTALL
-
-- **ID:** `ISSUE-167-PLUGIN-REMOVE-UNINSTALL`
-- **Title:** `plugin remove` / uninstall is not implemented.
-- **Context:** Issue #167 makes plugin install add-only: the CLI resolves, validates, confirms, runs
-  the plugin-owned `./scaffold`, verifies integrity, and applies deterministic artifacts. No reverse
-  operation removes generated files, config entries, DB schema additions, Aspire contributions, or
-  post-install side effects.
-- **Why deferred:** The approved #167 scope is the marketplace install foundation. D5 intentionally
-  required deterministic, self-contained scaffold outputs so uninstall can be designed later without
-  blocking official plugin installation or the true-userland no-copy gate.
-- **Trigger to revisit:** User-gated `plugin remove` / uninstall program; require an uninstall
-  manifest or reverse-plan contract plus add/remove/re-add e2e coverage for at least one official
-  plugin before advertising removal.
-- **Reason:** Add-only install is intentionally accepted for #167; removal semantics need separate
-  design for ownership, conflict handling, generated DB artifacts, and user-edited files.
-- **Owner:** Future CLI plugin lifecycle program.
-- **Target:** Before marketplace uninstall is documented or exposed as supported.
-- **Linked plan:** `.llm/tmp/run/issue-167-marketplace-plugin-install/plan.md` (Non-Scope, D5, S12).
-- **Created:** 2026-06-28
-- **Status:** closed by #1236 / PR #1237 (2026-08-04).
-- **Gate:** New uninstall contract and `e2e:cli` add/remove/re-add suite pass without orphaned
-  generated artifacts or user-authored file deletion.
-- **Closure evidence:** Installed package metadata now drives a preflight removal plan; host cleanup
-  is rollback-safe, and the public install/remove/doctor lifecycle test restores owned config and
-  generated wiring. The full `scaffold.runtime` retry passed 71/71 with cleanup.
 
 ## marketplace — ISSUE-167-MARKETPLACE-PORTAL-SIGNATURES
 
@@ -603,66 +484,6 @@ finding into a debt entry.
 - **Gate:** Close when `--cache-backend deno-kv` produces a generated workspace whose AppHost can
   provide the intended KV runtime/env contract and a focused runtime smoke proves it.
 
-## packages/cron — AP-17 / doctrine verdict Refactor
-
-- **Reason:** `interfaces/` should become `ports/`; adapter classes should be named by technology.
-- **Owner:** Architecture doctrine follow-up.
-- **Target:** 2026-Q3 doctrine remediation.
-- **Linked plan:** `.llm/tmp/run/doc-harness-doctrine-refactor--harness-v2-plan/plan.md`
-- **Created:** 2026-04-29
-- **Status:** closed 2026-06-07 — corrected during Wave 2c after the previous 2026-05-01 closure
-  note was found to reference unrelated CLI permission documentation while
-  `packages/cron/interfaces/` still existed. Real evidence: `packages/cron/interfaces/` was renamed
-  to `packages/cron/ports/`, the public `./types` export was replaced with `./ports`, and
-  `tasks.check` now checks `ports/mod.ts`.
-- **Gate:** F-3, F-11
-
-## packages/database — AP-17 / doctrine verdict Refactor
-
-- **Reason:** The package has `ports/`. W1 must verify layering and explicit composition
-  when the narrow ports land. The legacy adapter remains until its consumers migrate.
-- **Owner:** RFC 0019 database maintainers (#2791, #2799).
-- **Target:** W1 checks, W9 closure.
-- **Linked plan:** RFC 0019 § Required Architecture Doctrine Amendments, #2790.
-- **Created:** 2026-04-29
-- **Status:** closed 2026-12-23 — W9c (#2799 / PR #3238) deleted the legacy Prisma adapter,
-  extensions, scripts, tracing, and testing modules; `packages/database` now contains only narrow
-  ports, browser-safe contracts, transaction runtime scopes, connection-string parsers, `pg-fast`,
-  and PostgreSQL command stores with F-3 and F-11 passing (`FAIL=0 WARN=0`).
-- **Gate:** W9 must show passing F-3 and F-11 on the database family, no legacy adapter,
-  no `interfaces/` folder, and an explicit composition root.
-
-## packages/database — AP-3 (DatabaseAdapter)
-
-- **Reason:** `DatabaseAdapter<TClient>` in `ports/database-client.ts` groups unrelated
-  responsibilities. W1 introduces the seven narrow ports before consumers move.
-- **Owner:** RFC 0019 database maintainers (#2791, #2799).
-- **Target:** W9 removal.
-- **Linked plan:** RFC 0019 § W1 and W9, #2790.
-- **Created:** 2026-12-16
-- **Status:** closed 2026-12-23 — W9c (#2799 / PR #3238) removed `DatabaseAdapter<TClient>`,
-  its exports, factories, mocks, and final callers; `git grep -n -w DatabaseAdapter -- packages plugins`
-  returns 0 matches, and all consumers type-check against the narrow database ports.
-- **Gate:** Remove the interface, exports, factories and final callers. Require zero live
-  references from `git grep -n -w DatabaseAdapter -- packages plugins`, passing public
-  surface and layering checks (F-5, F-3), and consumer type checks against the narrow ports.
-
-## packages/queue — AP-16 / doctrine verdict Refactor
-
-- **Reason:** `utils/` needed role-named placement under the doctrine vocabulary; the carried-in
-  `internal/` concern is not debt because F-11 and doctrine folder vocabulary explicitly allow
-  `internal/`.
-- **Owner:** Architecture doctrine follow-up.
-- **Target:** 2026-Q3 doctrine remediation.
-- **Linked plan:** `.llm/tmp/run/doc-harness-doctrine-refactor--harness-v2-plan/plan.md`
-- **Created:** 2026-04-29
-- **Status:** closed 2026-06-07 — Wave 2c slice 1 renamed `packages/queue/utils/` to
-  `packages/queue/validation/` and `packages/queue/interfaces/` to `packages/queue/ports/`.
-  `packages/queue/internal/` is retained as F-11-allowed. The older doctrine handoff wording that
-  said to lift `internal/` conflicts with the F-11 allow-list; the gate is the source of truth for
-  this closure.
-- **Gate:** F-3, F-11
-
 ## packages/kv — AP-1 / doctrine verdict Refactor (bridge_test.ts 1,039 LOC)
 
 - **Reason:** `bridge_test.ts` is a god test file; adapters need audit.
@@ -672,78 +493,6 @@ finding into a debt entry.
 - **Created:** 2026-04-29
 - **Status:** open
 - **Gate:** F-10, F-3
-
-## packages/telemetry — doctrine verdict Refactor
-
-- **Reason:** Confirm port/adapter split and expose OTEL adapter as a subpath export.
-- **Owner:** Architecture doctrine follow-up.
-- **Target:** 2026-Q3 doctrine remediation.
-- **Linked plan:** `.llm/tmp/run/doc-harness-doctrine-refactor--harness-v2-plan/plan.md`
-- **Created:** 2026-04-29
-- **Status:** closed (2026-07-06, #403 T2 — branch `feat/403-telemetry-t2`)
-- **Gate:** F-3, F-5, F-6
-- **Resolution:**
-  - **F-3 (layering):** Forbidden `core/` removed — types moved to `src/domain/`, span/tracer
-    lifecycle to `src/application/`, registry lifecycle to `src/application/registry/`. Provider
-    ports live in `src/ports/`; OTEL provider adapters in `src/adapters/otel/`. Adapters import
-    `ports` + the external `@opentelemetry/api` client only; `application` never imports `adapters`.
-    Dead `src/instrumentation/sse.ts` (zero consumers) deleted; orphan `src/public/mod.ts` confirmed
-    absent.
-  - **F-5 (public surface):** OTEL adapter exposed as the dedicated `@netscript/telemetry/otel`
-    subpath; added `@netscript/telemetry/query` (read-model) and `@netscript/telemetry/testing`
-    (in-memory recorder); `@netscript/telemetry/registry` given a real facade; root `mod.ts` barrel
-    completed with the primary tracing surface. `deno doc --lint` clean across the full
-    11-entrypoint export set.
-  - **F-6 (JSR publishability):** `deno publish --dry-run` green; `workspace-mutator` JSR
-    rewrite-map covers every telemetry subpath (root, `/orpc`, `/otel`, `/query`, `/registry`,
-    `/testing`). Env config validated with Standard Schema. All consumers in `packages/` +
-    `plugins/` still compile; T1 TC-1..14 convention contract preserved.
-
-## packages/triggers — doctrine verdict Restructure
-
-- **Reason:** Flat files should lift into `application/`, `state/`, and `runtime/`.
-- **Owner:** Architecture doctrine follow-up.
-- **Target:** 2026-Q3 doctrine remediation.
-- **Linked plan:** `.llm/tmp/run/doc-harness-doctrine-refactor--harness-v2-plan/plan.md`
-- **Created:** 2026-04-29
-- **Status:** RESOLVED 2026-07-03 (superseded) — the top-level `packages/triggers` package named in
-  this heading no longer exists; it was superseded by `packages/plugin-triggers-core` (plus the
-  `plugins/triggers` connector) during the plugin re-architecture. The successor package carries a
-  doctrine-compliant role-named layout (`domain/`, `ports/`, `runtime/`, `adapters/`, `stores/`,
-  `builders/`, `config/`, `contracts/`, `telemetry/`, `testing/`, `public/`) with no flat root-level
-  source files, so the Restructure concern (lift flat files into role folders) is fully addressed by
-  the successor rather than relocated. Heading retained as the historical record.
-- **Gate:** F-3, F-11, F-13
-
-## packages/plugin-triggers-core — T4 slow-type publish carve-out
-
-- **Reason:** Trigger DSL and runtime inference types still require
-  `deno publish --allow-slow-types` under Deno 2.8 publish analysis. This is accepted
-  score-impacting debt for the toolchain upgrade, not a workspace default.
-- **Owner:** Toolchain upgrade T4 follow-up.
-- **Target:** Split trigger inference types and publish explicit public definition interfaces before
-  beta.
-- **Linked plan:** `.llm/tmp/run/chore-deno-2.8-aspire-13.4-upgrade--research/plan.md` (LD-5).
-- **Created:** 2026-06-15
-- **Status:** closed 2026-07-12 — Deno 2.9 publish analysis passes without the carve-out; the
-  package task now enforces the normal no-slow-types bar.
-- **Gate:** F-6; close when `packages/plugin-triggers-core` dry-run passes without
-  `--allow-slow-types`.
-
-## plugins/triggers — deferred trigger action scheduler missing (`triggers-defer-unsupported`)
-
-- **Reason:** `DeferAction` models `kind: 'defer'` with an `until` timestamp, but the runtime has no
-  one-shot scheduler/replay port that can re-dispatch the processed trigger action later. S2 now
-  rejects the action through `TriggersError.unsupportedOperation` and DLQ instead of silently
-  dropping it.
-- **Owner:** Capability caveats follow-up.
-- **Target:** Before advertising deferred trigger action dispatch as supported.
-- **Linked plan:** `.llm/tmp/run/cap-s2-defer/brief.md`
-- **Created:** 2026-06-19
-- **Status:** closed 2026-08-04 by #1283. The core now publishes a one-shot defer/replay port and
-  KV-backed scheduler; the plugin composes durable replay through the live definition registry.
-- **Gate:** Replace the S2 DLQ rejection test with a deferred-dispatch test after a package-owned
-  scheduler/replay port is designed.
 
 ## plugins/triggers — connector SOUND convergence deferred (`triggers-connector-sound-deferred`)
 
@@ -808,21 +557,6 @@ finding into a debt entry.
   equivalent exists; scoped check/lint/test green and `deno publish --dry-run` Success without
   `--allow-slow-types`.
 
-## plugins/sagas — deferred Prisma SagaIdempotencyPort parity
-
-- **Reason:** `PrismaSagaStore` previously provided durable saga state persistence while idempotency
-  and applied-key storage remained backed by KV (`KvSagaIdempotencyStore` / `KvSagaAppliedKeyStore`).
-- **Owner:** Prime-time saga durability follow-up.
-- **Target:** Before advertising fully Prisma-only saga runtime persistence.
-- **Linked plan:**
-  `.llm/tmp/run/feat-framework-prime-time--supervisor/slices/sagas-prisma-store/plan.md`
-- **Created:** 2026-06-20
-- **Status:** closed 2026-12-23 — superseded and deleted in W9c (#2799 / PR #3238): `PrismaSagaStore`
-  was removed in favor of the Drizzle `ns_sagas` atomic transition, applied-key, and outbox stores
-  across all five SQL dialects (`postgres`, `mysql`, `mssql`, `sqlite`, `turso`).
-- **Gate:** F-13; add Prisma idempotency/applied-key adapter tests and a Prisma-backed duplicate
-  message runtime test.
-
 ## auth layer — AS7 documentation architecture metadata warnings
 
 - **Reason:** AS7's auth-scoped doctrine gate is hard-fail clean, but reports documentation
@@ -843,104 +577,6 @@ finding into a debt entry.
 - **Status:** open, DEBT_ACCEPTED.
 - **Gate:** `deno task arch:check`; close when the auth-scoped doctrine warnings are zero or
   explicitly demoted in the checker with documented rationale.
-
-## repo doctrine task — full historical scan remains red
-
-- **Reason:** Before AS7 wiring, `deno run --allow-read .llm/tools/fitness/check-doctrine.ts` from
-  the repository root exited nonzero on unrelated historical CLI/plugin doctrine debt. AS7 preserved
-  that full scan as `deno task arch:check:repo` and made `deno task arch:check` run the auth-owned
-  surfaces so the final auth slice has a green mechanical gate without refactoring out-of-scope
-  packages.
-- **Owner:** Architecture doctrine follow-up.
-- **Target:** 2026-Q3 doctrine remediation.
-- **Linked plan:** `.llm/tmp/run/doc-harness-doctrine-refactor--harness-v2-plan/plan.md`.
-- **Created:** 2026-06-21
-- **Status:** RESOLVED 2026-08-12 by #1585 — `arch:check:repo` now iterates the same
-  `discoverDoctrineRoots()` selector as the curated task instead of evaluating the repository root
-  as a package. Its only remaining mechanical A14 failure was the checker's own negative-control
-  fixture string; the narrow leading quote/backtick data-line guard removes that self-reference
-  while a real unresolved global remains a failing control. The task exits 0 across all 36 roots.
-- **Gate:** `deno task arch:check:repo` exits 0 with no root-as-package A1 finding and no
-  self-referential A14 finding; `deno task arch:check` remains green.
-
-## release provenance — OIDC publish workflow deferred
-
-- **Reason:** JSR's provenance/SLSA score factor is publish-time only. AS7 originally found only
-  dry-runs and deferred OIDC publication.
-- **Owner:** Release process automation follow-up.
-- **Target:** Before first public auth package release.
-- **Linked plan:** `jsr-scorecard.md` in branch `feat/prime-time/auth-as7-fitness`.
-- **Created:** 2026-06-21
-- **Status:** RESOLVED 2026-07-17 by #811 — stable and canary workflows use the checked-in
-  `run-publish.ts` real-publish path with `id-token: write`; canary-first readiness and exact
-  production-E2E evidence now gate stable publication. The first live canary remains runtime
-  acceptance evidence and does not reopen this obsolete wiring debt.
-- **Gate:** add a GitHub Actions publish workflow with `permissions: id-token: write` and JSR
-  provenance enabled; satisfied structurally by `publish.yml` and `release-canary.yml` plus their
-  workflow contract tests.
-
-## packages/workers — AP-1 / doctrine verdict Restructure (task-executor.ts 1,287 LOC)
-
-- **Reason:** `task-executor.ts` needs supervisor/executor/dispatcher split.
-- **Owner:** Architecture doctrine follow-up.
-- **Target:** 2026-Q3 doctrine remediation.
-- **Linked plan:** `.llm/tmp/run/doc-harness-doctrine-refactor--harness-v2-plan/plan.md`
-- **Created:** 2026-04-29
-- **Status:** RESOLVED 2026-07-06 (superseded) — the top-level `packages/workers` package named in
-  this heading no longer exists; it was superseded by `packages/plugin-workers-core` (plus the
-  `plugins/workers` connector) during the plugin re-architecture. The 1,287 LOC monolith is gone:
-  the successor `packages/plugin-workers-core/src/abstracts/task-executor.ts` is a 26 LOC abstract,
-  so the supervisor/executor/dispatcher split concern is fully addressed by the successor rather
-  than relocated. Heading retained as the historical record.
-- **Gate:** F-1, F-3, F-13
-
-## packages/sagas — AP-1 / doctrine verdict Refactor (list-transport.ts 847 LOC)
-
-- **Reason:** `list-transport.ts` should split; compensation should be a builder method.
-- **Owner:** Architecture doctrine follow-up.
-- **Target:** 2026-Q3 doctrine remediation.
-- **Linked plan:** `.llm/tmp/run/doc-harness-doctrine-refactor--harness-v2-plan/plan.md`
-- **Created:** 2026-04-29
-- **Status:** closed 2026-06-09 — Wave 4c slice C13 split the saga transport monoliths in
-  `@netscript/plugin-sagas-core`: `src/transports/list-transport.ts` now owns the transport class
-  and stable public re-exports while list command/key/recovery mechanics live in
-  `src/transports/list-transport-commands.ts`; `src/transports/redis-transport.ts` was split the
-  same way into `src/transports/redis-transport-commands.ts`. All four files are below the F-1 cap
-  and the transport entrypoint still passes raw `deno check --unstable-kv`. Supersession note
-  (2026-07-03): the top-level `packages/sagas` directory named in this heading no longer exists —
-  the code and this resolved debt live entirely in `packages/plugin-sagas-core`; the heading is
-  retained as the historical record.
-- **Gate:** F-1, F-13
-
-## packages/fresh — AP-1 / doctrine verdict Restructure (builders/mod.ts 1,110 LOC)
-
-- **Reason:** `builders/mod.ts` should split per builder concern with subpath exports.
-- **Owner:** Architecture doctrine follow-up.
-- **Target:** 2026-Q3 doctrine remediation.
-- **Linked plan:** `.llm/tmp/run/doc-harness-doctrine-refactor--harness-v2-plan/plan.md`
-- **Created:** 2026-04-29
-- **Status:** RESOLVED 2026-06-14 — Wave 5 consolidation Phase D split `builders/mod.ts` (1,110 LOC)
-  into `src/application/builders/` per-concern modules; max file now 497 LOC (< 500). Independent
-  IMPL-EVAL (run 27507518739, MiniMax M3, VERDICT APPROVED) confirmed F-1/F-5/F-11 PASS.
-- **Gate:** F-1, F-5, F-11
-
-## packages/fresh — F-7 full package doc-lint residue after 5d1
-
-- **Reason:** 5d1 support-spine FAIL_FIX cannot make broad `deno task doc-lint` pass without
-  implementing later 5d-owned public surfaces. The remaining diagnostics are concentrated in
-  builders/defer/form/streams/query, including direct upstream TanStack/durable-streams public type
-  exposure and missing JSDoc on later-slice symbols.
-- **Owner:** Wave 5d `@netscript/fresh` chain; final closeout owner is 5d6 query/server/package
-  surface.
-- **Target:** Close before merging 5d into Wave 5 apps; 5d6 must prove `deno task doc-lint` passes
-  from `packages/fresh`.
-- **Linked plan:** `.llm/tmp/run/feat-package-quality-wave5-apps--5d-fresh/plan.md`;
-  `.llm/tmp/run/feat-package-quality-wave5-apps--5d1-support/escalations/failfix-doc-lint.md`.
-- **Created:** 2026-06-13
-- **Status:** RESOLVED 2026-06-14 — `deno task doc-lint` now passes from `packages/fresh` (0
-  findings, 12 entrypoints). Independent IMPL-EVAL (run 27507518739, MiniMax M3, VERDICT APPROVED)
-  confirmed F-7/F-5 PASS at HEAD.
-- **Gate:** F-7, F-5, `deno task doc-lint` from `packages/fresh`.
 
 ## packages/service — doctrine verdict Refactor
 
@@ -967,47 +603,6 @@ finding into a debt entry.
   specifier, optional peer, or CDN-only flag) replaces the vendored file without breaking offline
   docs.
 
-## packages/service — T4 slow-type publish carve-out
-
-- **Reason:** Hono/oRPC service builder schemas still require `deno publish --allow-slow-types`
-  under Deno 2.8 publish analysis. This is accepted score-impacting debt for the toolchain upgrade,
-  not a workspace default.
-- **Owner:** Toolchain upgrade T4 follow-up.
-- **Target:** Make Zod schemas source-of-truth behind explicit exported service interfaces before
-  beta.
-- **Linked plan:** `.llm/tmp/run/chore-deno-2.8-aspire-13.4-upgrade--research/plan.md` (LD-5).
-- **Created:** 2026-06-15
-- **Status:** closed 2026-07-12 — Deno 2.9 publish analysis passes without the carve-out; the
-  package task now enforces the normal no-slow-types bar.
-- **Gate:** F-6; close when `packages/service` dry-run passes without `--allow-slow-types`.
-
-## packages/plugin — AP-1 / doctrine verdict Restructure (types.ts 1,005 LOC)
-
-- **Reason:** `types.ts` should split per concept and introduce `domain/` plus `ports/`.
-- **Owner:** Architecture doctrine follow-up.
-- **Target:** 2026-Q3 doctrine remediation.
-- **Linked plan:** `.llm/tmp/run/doc-harness-doctrine-refactor--harness-v2-plan/plan.md`
-- **Created:** 2026-04-29
-- **Status:** closed 2026-06-08 — Wave 3 `@netscript/plugin` host track verified the old monolithic
-  `types.ts` no longer exists. The package now exposes role-named `src/domain/`, `src/ports/`,
-  `src/config/`, `src/cli/`, `src/sdk/`, `src/testing/`, and diagnostics surfaces through curated
-  entrypoints. Remaining builder size debt is tracked separately below.
-- **Gate:** F-1, F-3, F-5, F-11
-
-## packages/plugin — T4 slow-type publish carve-out
-
-- **Reason:** Plugin manifest/builder generic helpers still require
-  `deno publish --allow-slow-types` under Deno 2.8 publish analysis. This is accepted
-  score-impacting debt for the toolchain upgrade, not a workspace default.
-- **Owner:** Toolchain upgrade T4 follow-up.
-- **Target:** Reduce generic helper leakage behind explicit public plugin definition interfaces
-  before beta.
-- **Linked plan:** `.llm/tmp/run/chore-deno-2.8-aspire-13.4-upgrade--research/plan.md` (LD-5).
-- **Created:** 2026-06-15
-- **Status:** closed 2026-07-12 — Deno 2.9 publish analysis passes without the carve-out; the
-  package task now enforces the normal no-slow-types bar.
-- **Gate:** F-6; close when `packages/plugin` dry-run passes without `--allow-slow-types`.
-
 ## packages/plugin/src/config/builders/plugin-builder.ts — F-1 size (360 LOC)
 
 - **Reason:** `plugin-builder.ts` remains above the doctrine 300 LOC planning cap (343 LOC at base
@@ -1033,22 +628,6 @@ finding into a debt entry.
 - **Created:** 2026-05-20
 - **Status:** open
 - **Gate:** PLG-WALKER-AST, F-5, F-11
-
-## packages/plugin-streams-core — AP-13 console.warn runtime reporting
-
-- **Reason:** `DurableStreamProducer` previously used `console.warn` for connection, pending-event,
-  serialization, and primary-key visibility in published runtime code. The warning debt was accepted
-  for alpha operator visibility until structured producer telemetry was available.
-- **Owner:** `@netscript/plugin-streams-core` maintainers.
-- **Target:** Completed by the #1326 reconnect supervisor telemetry integration.
-- **Linked plan:** `.llm/tmp/run/feat-package-quality-wave4-runtimes--4a-streams-watchers/plan.md`
-  (D6, slice 4).
-- **Created:** 2026-06-08
-- **Status:** closed 2026-08-09 by #1402; no broader AP-13 waiver or closure is implied.
-- **Gate:** F-14, AP-13. `DurableStreamProducer` now emits receipt outcomes, retry/recovery/state
-  metrics, and one publish span across reconnect. Manual F-14 evidence finds no executable
-  `console.*` below `packages/plugin-streams-core/src`; the sole match is a documentation example in
-  `src/diagnostics/inspect-stream-topic.ts`.
 
 ## plugins/streams — durable topic publish/subscribe transport deferred (`streams-manifest-helpers-unsupported`)
 
@@ -1090,25 +669,6 @@ finding into a debt entry.
   `console.warn` is absent from `packages/watchers/src/file-watcher.ts` and
   `packages/watchers/src/strategies/hybrid.ts`.
 
-## packages/cli — AP-1 / doctrine verdict Restructure
-
-- **Reason:** `pipeline.ts` and `official-plugin-copier.ts` are monoliths; package should move
-  toward Archetype 6 layout.
-- **Owner:** Architecture doctrine follow-up.
-- **Target:** 2026-Q3 doctrine remediation.
-- **Linked plan:** `.llm/tmp/run/doc-harness-doctrine-refactor--harness-v2-plan/plan.md`
-- **Created:** 2026-04-29
-- **Status:** closed 2026-06-17 — Wave 6 completed the bounded A6 promotion for `@netscript/cli`:
-  command registry/deploy target seams, scaffold/init pipeline split, JSON init output, preset
-  extension seam, schema mirror, and final F-CLI gate sweep. The local `scaffold.runtime` fixture
-  stayed `passed=41 failed=0`, CLI doc lint and CLI publish dry-run passed, and focused F-CLI gates
-  pass. The only remaining related sub-item is the deliberately deferred
-  `scaffold.published.runtime` proof, tracked to post-S3 step F rather than AP-1.
-- **Gate:** F-1, F-3, F-10, AP-18 manual review
-- **Slice 8 update:** `commands/init/pipeline.ts` was decomposed into
-  `src/public/application/init/**`; this entry remains open for `official-plugin-copier.ts` and
-  remaining CLI debt.
-
 ## packages/cli — cli/maintainer-mode-mixing
 
 - **Reason:** Public CLI code currently exposes local-source and monorepo concepts that must move
@@ -1130,52 +690,6 @@ finding into a debt entry.
 - **Created:** 2026-04-30
 - **Status:** open
 - **Gate:** F-CLI-8, F-CLI-10
-
-## packages/cli — cli/doctrine-drift-phase-10
-
-- **Reason:** Phase 10 removed the audited master-era roots, but post-PR review found the package
-  still failed the stricter readability and consistency bar now codified in Archetype 6 v2: command
-  surfaces remain too flat, composition still owns command body shape, templates and adapters need
-  normalized placement, and output/exit edges need hard enforcement.
-- **Owner:** refactor-cli-doctrine-rewrite.
-- **Target:** Close by slice 63.
-- **Linked plan:** `.llm/tmp/run/refactor-cli-doctrine-rewrite/plan.md`
-- **Created:** 2026-05-01
-- **Status:** closed 2026-05-01 — Phase 11 slices 49-63 completed the kernel rename, binary
-  extraction, vertical slicing, declarative composition, exit discipline, template consolidation,
-  and executable F-CLI-1..31 gate wiring for the CLI package.
-- **Gate:** F-CLI-1..31 plus universal F-16, F-17, F-18
-
-## packages/cli — cli/archetype-6-v2-pending-scripts
-
-- **Reason:** Slice 48 registers Archetype 6 v2 gates F-CLI-14 through F-CLI-31 before all
-  enforcement scripts exist. Temporary manual evidence is allowed only while Phase 11 implements the
-  scripts.
-- **Owner:** refactor-cli-doctrine-rewrite.
-- **Target:** Close by slice 62.
-- **Linked plan:** `.llm/tmp/run/refactor-cli-doctrine-rewrite/plan.md`
-- **Created:** 2026-05-01
-- **Status:** closed 2026-05-01 — slice 62 added and wired the F-CLI-14..31 fitness scripts;
-  `deno
-  task arch:check` runs without `pending-script marker` output.
-- **Gate:** F-CLI-14..31
-
-## packages/shared — AP-2 / doctrine verdict Rewrite (datetime.ts 1,112 LOC)
-
-- **Reason:** `utils/datetime.ts` should be replaced by `@std/datetime` or platform primitives;
-  `shared` should shrink to cross-package identifiers.
-- **Owner:** Architecture doctrine follow-up.
-- **Target:** 2026-Q3 doctrine remediation.
-- **Linked plan:** `.llm/tmp/run/doc-harness-doctrine-refactor--harness-v2-plan/plan.md`
-- **Created:** 2026-04-29
-- **Status:** RESOLVED 2026-07-06 (superseded) — the `packages/shared` package named in this heading
-  no longer exists; the whole package was removed during the re-architecture. `utils/datetime.ts`
-  was already deleted in Wave 0, and with the package itself gone the "shrink `shared` to
-  cross-package identifiers" concern and the residual `@shared/utils` compatibility tracking are
-  both moot. Heading retained as the historical record. (Prior note, retained: partially closed
-  2026-06-05 — datetime helper deleted; published surface free of generic datetime helpers.)
-- **Gate:** F-1 and F-2 closed for datetime; residual F-11 concern moot now that `packages/shared`
-  is deleted
 
 ## plugins/triggers — doctrine verdict Refactor
 
@@ -1269,23 +783,6 @@ finding into a debt entry.
   schemas to `@netscript/plugin-workers-core/config/`. The accepted D4 path is no-shim TRUE_CLOSE:
   workers core does not import or re-export through `@netscript/config`. Legacy config ownership
   remains only until D28-D29 migrate consumers and delete the old worker config copies.
-
-## packages/aspire/deno.json — `./helpers` alpha compatibility subpath (`aspire-helpers-subpath-shim`)
-
-- **Reason:** The forbidden `helpers/` folder was removed, but
-  `./helpers -> ./src/application/mod.ts` remains as an alpha compatibility subpath while generated
-  AppHost/helper consumers migrate to `@netscript/aspire/application`.
-- **Owner:** Future Aspire/AppHost generator migration group.
-- **Target:** Remove the `./helpers` export after generated projects and package consumers import
-  `@netscript/aspire/application`.
-- **Linked plan:** `.llm/tmp/run/feat-plat-impl-foundation--plan-and-impl/plan.md` and
-  `.llm/tmp/run/feat-plat-impl-foundation--plan-and-impl/drift.md`.
-- **Created:** 2026-05-08
-- **Status:** closed 2026-06-07 — Wave 2a slice 8 (`37665e2`) removed the `./helpers` export from
-  `packages/aspire/deno.json`; grep for `@netscript/aspire/helpers` across `packages/` and
-  `plugins/` returns zero consumers. F-5 (public surface matches export map), F-7 (doc-lint clean on
-  all 8 entrypoints), F-11 (no `helpers/` folder) verified by IMPL-EVAL.
-- **Gate:** F-5, F-7, F-11, F-18
 
 ## runtime — Aspire OTEL CLI Dashboard API discovery fails (`aspire-otel-cli-discovery`)
 
@@ -1669,34 +1166,6 @@ match the merged exemplars). IMPL-EVAL must not FAIL a slice for retaining eithe
   `session_token` and `session_data` cookies (test against a real instance with the cookie cache
   on), and the better-auth docs still state the upstream `maxAge` window.
 
-## packages/auth-workos — subject-wide revocation unsupported (`auth-workos-subject-revocation`)
-
-- **Reason:** `AuthSessionStorePort.revokeSubjectSessions` (#1384) backs `signout { everywhere:
-  true }` and must do bounded work per call. kv-oauth meets it with a per-subject revocation
-  instant, and better-auth wraps its upstream `api.revokeSessions`. `@workos-inc/node` has no
-  user-wide revocation call, only paginated `listSessions` plus per-session `revokeSession`.
-  WorkOS access tokens are also verified locally until they expire, so `@netscript/auth-workos`
-  still throws `AuthBackendOperationUnsupportedError`. Global logout on a WorkOS deployment
-  therefore returns `AUTH_PROVIDER_ERROR` (502).
-- **Owner:** Auth layer follow-up (#2190).
-- **Created:** 2026-10-10.
-- **Status:** closed, 2026-10-11 (PR #2316).
-- **Resolution:** Atomic KV subject fence/outbox and a service-owned bounded page worker. Cookie,
-  session lookup, and configured bearer authenticators share the fence. Session
-  tombstones retain refreshed-token protection through upstream success plus maximum token lifetime
-  and clock skew. Provider and storage failures retry indefinitely with capped backoff. Tests in
-  `packages/auth-workos/tests/subject-revocation_test.ts`,
-  `packages/auth-workos/tests/workos-access-token_test.ts`,
-  `plugins/auth/tests/services/workos-global-logout-http_test.ts`, and
-  `plugins/auth/tests/services/workos-revocation-worker_test.ts` prove immediate sibling refusal,
-  subject isolation, bounded paging/retry, recovery after prolonged outages, shipped registry/main
-  composition, signal-triggered shutdown drain, tombstone TTL, clock skew, and REST/both RPC signout 200.
-  Shipped lifecycle proofs are in `plugins/auth/tests/services/workos-composition_test.ts`.
-- **Target:** 0.0.8 milestone (#2190, triage).
-- **Gate:** Close when the WorkOS backend implements `revokeSubjectSessions`. Every session of the
-  subject must fail authentication immediately, with no per-session work in the request, and
-  `signout { everywhere: true }` must return 200 on a WorkOS deployment under test.
-
 ## plugins/auth — single active backend v1 boundary (`auth-single-active-backend-boundary`)
 
 - **Reason:** `@netscript/plugin-auth` composes exactly one backend selected by
@@ -1751,34 +1220,6 @@ match the merged exemplars). IMPL-EVAL must not FAIL a slice for retaining eithe
 - **Gate:** Close when `netscript deploy` (or scaffold generation) also emits the container /
   orchestrator artifacts, or the deployment docs are rewritten to remove generated-artifact
   expectations for those targets.
-
-## packages/cli — bare-metal deploy targets ship without rollback/secrets bodies (`cli-deploy-target-rollback-secrets-deferred`)
-
-- **Reason:** The canonical `DeployTargetPort` contract declares seven operations; the bare-metal
-  service targets (`WindowsServiceDeployTarget`, `LinuxServiceDeployTarget`) implement six (`plan` /
-  `emit` / `up` / `down` / `status` / `logs`) and leave `rollback?` / `secrets?`
-  declared-unsupported (omitted from the shared `ServiceDeployTarget` base per LD-4). The
-  kernel-domain `DeployTargetRegistry` descriptors are also not yet wired to inject the public
-  `OsServicePort` + compile pipeline (a kernel→public import would violate hexagonal layering — see
-  worklog drift D-S8); the live deploy path runs `deploy-group.ts` → `install-service-deploy` /
-  `buildWindowsDeployment` directly, so the descriptors are scaffolding consumed only by tests
-  today.
-- **Owner:** Deployment-hardening follow-up (#341).
-- **Created:** 2026-07-03 (#339/#340).
-- **Update (2026-07-04, #341 / PR #374):** the operation bodies + delegation seam landed. Deploy-S5
-  promoted `ServiceDeployTarget` to a genuine 7-op adapter — `WindowsServiceDeployTarget` and
-  `LinuxServiceDeployTarget` now advertise `rollback`/`secrets` and delegate to the shipped
-  deploy-core primitives (`secrets-convention`/`rollback-convention`/`health-gate`/
-  `activation-convention`), with `up` health-gated, when the core ports are injected. The one
-  residual — composing the registry descriptors onto the public `OsServicePort` + compile pipeline
-  so `deploy <target> up|rollback|secrets` executes end-to-end off the descriptor path — is a
-  kernel→public layering boundary and is now tracked distinctly by `DEPLOY-BAREMETAL-PUBLIC-WIRING`.
-- **Status:** RESOLVED 2026-07-04 (superseded) — the `rollback`/`secrets` (+ health/OTEL) bodies and
-  the injected execution-delegation seam landed in #341/#374; superseded by
-  `DEPLOY-SECRETS-ROLLBACK-CORE` (bodies + seam) and `DEPLOY-BAREMETAL-PUBLIC-WIRING` (residual
-  public-path wiring).
-- **Gate:** Closed — bodies + delegation seam landed in #341/#374; residual public-path wiring
-  tracked by `DEPLOY-BAREMETAL-PUBLIC-WIRING`.
 
 ## packages/cli — Linux systemd deploy lane is unit-tested but not integration-exercised (`cli-deploy-linux-integration-untested`)
 
@@ -1953,24 +1394,30 @@ match the merged exemplars). IMPL-EVAL must not FAIL a slice for retaining eithe
   fall-back duplicate, fixed-offset timezone, omitted `from`, one-shot `persistent: false`, leap
   day, impossible dates, and every-N-minutes intervals.
 
-## repo-wide — RUN-ARTIFACT-ARCHIVAL-POLICY (`.llm/tmp/run/` evidence tonnage)
+## repo-wide — RUN-ARTIFACT-ARCHIVAL-POLICY (`.llm/runs/` evidence retention & tonnage)
 
-- **Reason:** `.llm/tmp/run/` carries large tracked harness-evidence volume. The bulk is durable by
-  doctrine but dominated by completed or closed programs: OpenHands PR-eval traces, completed
-  package-quality wave run directories, and one-off evaluator archives. `.gitignore` ignores runtime
-  `.llm/tmp/openhands/` scratch but intentionally tracks `.llm/tmp/run/openhands/` as durable
-  evidence.
-- **Why it is debt:** this is doctrine-tracked evidence, not junk. Bulk removal needs a retention
-  policy, not a blind sweep. Candidate policies include pruning run dirs for PRs merged or closed
-  past a fixed age while keeping verdict artifacts, or moving historical run evidence to an archive
-  ref.
-- **Decision needed from maintainer:** define and apply a retention policy, move historical run
-  evidence to an archive branch/ref, or keep all run evidence tracked and accept the volume.
+- **Reason:** Harness run evidence (originally tracked under `.llm/tmp/run/`, later moved to
+  `.llm/runs/`) accumulated 253 directories (~155 MiB) across completed release waves, review
+  loops, screenshots, and compiled spike binaries without an enforceable retention policy or
+  ingress guard.
+- **Resolution (2026-12-25):** Maintainer ratified one universal retention policy across every
+  branch (`AGENTS.md` Operating Rule 7, `docs/architecture/doctrine/13-testing-ci-and-hygiene.md`,
+  draft RFC PR #3310):
+  1. Unpinned `.llm/runs/<run-id>/` directories expire after **30 days** unless explicitly pinned
+     with `.llm/runs/<run-id>/PINNED.md` or cited by an active RFC under `rfcs/*.md`.
+  2. `F-24` (`deno task check:run-artifacts`) blocks compiled binaries, oversized files/media,
+     run-directory test modules, and loose `.llm/*.md` notes on new/modified diffs in CI.
+  3. Owner-controlled pruning runs via `deno task maint:prune-runs -- --apply --confirm-file <list>`
+     (dry-run by default; fail-closed on dirty runs, `PINNED.md`, RFC citations, and active inbound
+     references).
+  4. Wave 5 executed the owner-confirmed initial prune (253 → 29 pinned directories, removing 224
+     run directories, 22 loose `.llm/*.md` notes, and 4 compiled Go/Wasm binaries, recovering
+     ~134 MiB).
 - **Owner:** Harness/process.
-- **Target:** Before JSR publish slim-down / task #36 lock-hygiene pass.
-- **Created:** 2026-06-23.
-- **Status:** open, DECISION_PENDING.
-- **Gate:** none until policy is chosen.
+- **Target:** Complete (follow-up: accept & number draft RFC PR #3310).
+- **Created:** 2026-06-23; **Resolved:** 2026-12-25.
+- **Status:** closed, RESOLVED.
+- **Gate:** `F-24` (`deno task check:run-artifacts`) + `deno task maint:prune-runs`.
 
 ## packages/fresh — PAGEBUILDER-LEGACY-COMPAT-TREE (`@netscript/fresh/builders` `PageBuilder`)
 
@@ -2062,68 +1509,6 @@ match the merged exemplars). IMPL-EVAL must not FAIL a slice for retaining eithe
 - **Status:** open, DEBT_ACCEPTED.
 - **Gate:** Close when the db-init scaffold runtime E2E is deterministic across local WSL and GitHub
   Actions, with raw exit-code evidence recorded on the follow-up task/PR.
-
-## packages/cli — scaffolded `aspire/package.json` ships no companion lock (`scaffold-aspire-npm-island-no-lock`)
-
-- **Reason:** Previously, the CLI scaffold emitted an unpinned `aspire/package.json` npm island
-  requiring a manual `npm install`. Resolved in epic #2278 by replacing `aspire/package.json` +
-  `tsconfig.apphost.json` with a native Deno workspace member `aspire/deno.json` (plus `"./aspire"`
-  and `"sloppy-imports"` in root `deno.json`) and fail-closed legacy workspace preflight.
-- **Owner:** Epic #2278 (`epic/aspire-17-upgrade`, PR #2693).
-- **Target:** Close on PR #2693 merge once both hosted `e2e-cli` runtime tiers pass at exact HEAD.
-- **Linked plan:** `.llm/runs/epic-aspire-17-upgrade--2278/plan.md` (S2a/S2b/S6).
-- **Created:** 2026-06-25.
-- **Status:** closed 2026-11-28 (epic #2278 / PR #2693) — proven at `21077ac3b` in hosted `e2e-cli` `run/46074769676` (`scaffold-runtime` Postgres `124/124` artifact `15234862287`, `scaffold-runtime-sqlite` `116/116` + showcase `8/8` artifact `15235276207`, `0` skipped; Round-4 independent `IMPL-EVAL` verified zero product defects).
-- **Gate:** Close after hosted `e2e-cli` (`scaffold-runtime` + `scaffold-runtime-sqlite`, `RUN=true`)
-  passes with zero `aspire/package.json` npm island emitted.
-
-## plugins/triggers connector — TRIGGERS-CONNECTOR-DEFERRED-ROUTES + missing triggers-core backing (#172)
-
-- **Reason:** The triggers connector (`plugins/triggers/services/src/`) was converged onto the
-  canonical thin-connector shape (`createPluginService(router, {...}).serve()`) and now serves the
-  full 11-route `@netscript/plugin-triggers-core` v1 contract. Five routes are **backed** by real
-  runtime state (`describe`, `listTriggers`, `getTrigger`, `listEvents`, `getEvent`) and the raw
-  HMAC webhook ingress is preserved as a `rawRoutes` entry. The remaining **six** routes
-  (`fireTrigger`, `testWebhook`, `previewSchedule`, `enableTrigger`, `disableTrigger`,
-  `subscribeEvents`) are **honestly deferred**: each throws with a "pending triggers-core runtime
-  backing" message that oRPC maps to a server error (`subscribeEvents` is an async generator that
-  throws immediately and never yields, so its SSE output schema is never violated). No backing was
-  fabricated and no triggers-core capability was invented in this slice.
-- **Why it is debt:** the deferred routes have no sound runtime seam in
-  `@netscript/plugin-triggers-core` yet, and two backed routes synthesize/omit fields because the
-  domain lacks them. The net-new triggers-core surface required to fully back the contract:
-  1. **Manual / test-fire helper** — a runtime entrypoint to dispatch a trigger on demand (backs
-     `fireTrigger`) and a webhook test-delivery helper (backs `testWebhook`).
-  2. **Persistent enabled-state store** — there is no enabled/disabled store, so `listTriggers`/
-     `getTrigger` currently **synthesize `enabled: true`** for every definition; `enableTrigger`/
-     `disableTrigger` cannot persist state. Needs an enabled-state port plus
-     `TriggerDefinitionBase.enabled` (and a domain `name` field — the connector currently **omits
-     `name`** because the domain carries none, though the contract response allows it).
-  3. **Cron preview engine** — a next-fire-times computation over a scheduled trigger's cron spec
-     (backs `previewSchedule`).
-  4. **Event-subscription / SSE seam** — a live event-stream port (backs `subscribeEvents`).
-  - Note: the connector is **cast-free** — the raw webhook handler resolves the external path
-    parameter against the loaded definitions and passes the definition's already-branded `.id` to
-    `ingress.accept` (the same brand-free string-equality pattern as `listEvents`/`getEvent`), so no
-    `TriggerId` brand cast is retained. A public `toTriggerId` / `toTriggerEventId` constructor in
-    `@netscript/plugin-triggers-core/domain` would still be a convenience for net-new write paths,
-    but it is **not** connector-soundness debt.
-  - Separately: the triggers v1 contract erases its typed `errors` map through the sanctioned
-    `as unknown as Parameters<typeof oc.errors>[0]` cast, so handlers cannot call
-    `errors.INTERNAL(...)`; deferral throws a plain `Error` (oRPC -> 5xx) and `notFound` is used via
-    the centralized `@netscript/contracts` helper (which casts `errors` internally). A typed
-    `internalError({ errors, message })` helper in `@netscript/contracts` (mirroring `notFound`)
-    would let deferrals/500s carry the typed `INTERNAL` shape.
-- **Owner:** Triggers plugin + `@netscript/plugin-triggers-core` runtime (framework architecture).
-- **Target:** A PLAN-EVAL-gated triggers-core runtime follow-up that adds the seams above; each
-  unblocks its routes one at a time. Any `TriggerDefinitionBase` field addition (`enabled`, `name`)
-  and any new domain brand constructor is a `@netscript/plugin-triggers-core` source change and must
-  run as a WSL Codex daemon-attached slice, not the connector slice.
-- **Linked plan:** `feat/scaffold-surface-167` triggers thin-connector convergence slice (#172).
-- **Created:** 2026-06-30.
-- **Status:** closed 2026-06-30 by #181 Slices 1-6. The connector now backs the six deferred routes
-  through triggers-core seams: enabled/name fields + enabled-state store, manual dispatcher, webhook
-  test delivery, cron preview engine, and in-process event subscription.
 
 ## packages/cli deploy — DEPLOY-S7-APPHOST-COMPOSE-GEN (#343)
 
@@ -2281,114 +1666,6 @@ match the merged exemplars). IMPL-EVAL must not FAIL a slice for retaining eithe
   `deno task arch:check` (no connector→core leak); new workspace deps land via normal resolution, no
   `deno.lock` hand-edit.
 
-## packages/plugin-auth-core — AUTH-FITNESS-GATE-OVERFLAG
-
-- **ID:** `AUTH-FITNESS-GATE-OVERFLAG`
-- **Reason:** `AS7/F-AUTH-CAST` over-flagged two sanctioned auth type-soundness sites: the
-  centralized oRPC error-map contract cast in `src/contracts/v1/auth.contract.ts`, and test-only
-  `@ts-expect-error` / `as unknown` guards in `tests/contracts/auth-contract-soundness_test.ts`. The
-  production auth code was already type-sound; the fitness gate was stricter than the AS7 intent and
-  stricter than the equivalent sagas/workers contract soundness test treatment.
-- **Fix:** Narrowed `.llm/tools/fitness/check-doctrine.ts` so the auth scanner recognizes the exact
-  centralized `Parameters<typeof oc.errors>[0]` contract cast, keeps the router `any` exemplar as
-  the only router exception, and exempts test paths (`tests/`, `_test.ts`, `.test.ts`) from the auth
-  cast / `@ts-*` scan without relaxing production source checks.
-- **Owner:** Architecture fitness gate maintainers.
-- **Target:** #172 follow-up S-e.
-- **Linked plan:** `.llm/tmp/run/feat-scaffold-surface-167--adapter-relocation/plan.md`
-- **Created:** 2026-06-30.
-- **Status:** closed 2026-06-30 — gate-correctness fix landed; auth production source and auth
-  soundness tests were not edited.
-- **Gate:** `deno task arch:check` green over all 13 configured roots (`FAIL=0` for every root).
-
-## packages/cli — PLUGIN-LIST-MANIFEST-REGISTRATION-BLOCKER
-
-- **ID:** `PLUGIN-LIST-MANIFEST-REGISTRATION-BLOCKER`
-- **Reason:** After the centralized scaffold-CLI bridge restored execution of all five official
-  plugin scaffolders, `scaffold.runtime` advanced past every `scaffold.plugin.*` install gate and
-  failed at `scaffold.plugin-list`. The generated project contains the plugin sample files under
-  `workers/`, `sagas/`, `triggers/`, `streams/`, and `auth/`, but `netscript plugin list` reads
-  `plugins/<name>/scaffold.plugin.json`; the install path does not materialize that manifest under
-  the generated `plugins/` registry tree.
-- **Why deferred:** This is a distinct host install/list registration defect, not the S-f scaffold
-  subprocess bridge regression. Expanding S-f into the plugin registry/list contract would fold in a
-  separate #173 sub-phase.
-- **Owner:** CLI plugin install/list registration seam.
-- **Target:** Follow-up #173 plugin registry/list slice.
-- **Linked evidence:** `.llm/tmp/run/feat-scaffold-surface-167--adapter-relocation/worklog.md` S-f.
-- **Created:** 2026-06-30.
-- **Status:** closed by S-g (`fix(cli): reconcile plugin install list contract`).
-- **Gate:** Close when `deno task e2e:cli run scaffold.runtime --cleanup --format pretty` reaches
-  `failed=0` past `scaffold.plugin-list` without weakening plugin scaffold execution.
-- **Closing evidence:** S-g fresh-project reproduction changed from `plugin list` exit 1 on missing
-  `plugins/workers/scaffold.plugin.json` to exit 0 with `workers` listed from `./workers/mod.ts`.
-  The full `scaffold.runtime` suite now passes `scaffold.plugin-list` and advances to the distinct
-  `runtime.wait.workers-api` boundary recorded below.
-
-## plugin packages — PLUGIN-RUNTIME-DEPENDENCY-ENTRYPOINT-EXPORTS
-
-- **ID:** `PLUGIN-RUNTIME-DEPENDENCY-ENTRYPOINT-EXPORTS`
-- **Reason:** The #157 thin-dependency model forbids copying official plugin internals into
-  generated projects. After S-g reconciled config registration and `plugin list`, the full runtime
-  E2E fails at `runtime.wait.workers-api` because appsettings runtime resources still point at
-  copied-package workdirs such as `plugins/workers`, which are intentionally absent. Moving runtime
-  resources to package-spec execution requires an explicit public plugin executable-entrypoint
-  contract for both service and background processes. Service packages already expose `./services`;
-  background executables such as `@netscript/plugin-workers/bin/combined.ts` are not exported today.
-- **Why deferred:** Adding exported runtime executable subpaths is a new public package-surface
-  contract, not an install/register/list reconciliation. S-g's escape hatch required stopping rather
-  than folding that contract into this slice.
-- **Owner:** CLI plugin runtime / official plugin package maintainers.
-- **Linked evidence:** `.llm/tmp/run/feat-scaffold-surface-167--adapter-relocation/worklog.md` S-g.
-- **Status:** closed by PR #172 runtime-launch finalization (`8aaddbc1`, `4a991d16`).
-- **Gate:** Close when official plugin packages expose supported executable entrypoints for the
-  thin-dependency runtime and `deno task e2e:cli run scaffold.runtime --cleanup --format pretty`
-  reaches `failed=0` without copying plugin internals into generated user projects.
-- **Closing evidence:** `deno task e2e:cli run scaffold.runtime --cleanup --format pretty` exited 0
-  on 2026-06-30 with `Summary: passed=48 failed=0`. The run used package-launched service/background
-  plugin resources, passed every service/background wait gate, accepted the generic trigger webhook,
-  listed trigger events, and validated the cross-service OTEL trace.
-
-## packages/cli — DB-GENERATE-ASPIRE-COUPLING
-
-- **ID:** `DB-GENERATE-ASPIRE-COUPLING`
-- **Reason:** `netscript db generate` is pure, DB-less codegen (Prisma client + `@database/zod`
-  schemas + the `schema/.generated/zod/crud.ts` barrel) but is **Aspire-coupled**: the shared
-  `DbOperationRunner.executeDetached`
-  (`packages/cli/src/kernel/adapters/database/operations/operation-runner.ts`) always runs
-  `aspire start --apphost apphost.mts` and polls `aspire describe` before executing any db
-  operation. So `db generate` cannot run where the aspire CLI / .NET is absent (deno-only CI,
-  containerless dev), failing fast (~243ms, `aspire` command-not-found) even though no database,
-  docker, or AppHost is required for codegen.
-- **Evidence:** PR #208 `scaffold-static (deno-only)` CI failed at the `database.generate` e2e gate
-  in 243ms while passing on aspire-equipped boxes and in `scaffold-runtime`. The scaffolded project
-  already ships a standalone Aspire-less path — the db-workspace `deno task db:generate`
-  (`prisma generate --generator client` + `scripts/generate-zod.ts` + `scripts/fix-zod-imports.ts`
-  - `patch-prisma-client.ts`), which C14 wired into the static suites via the new `database.codegen`
-    gate. That harness workaround unblocks CI but does not remove the coupling from the CLI command.
-- **Why deferred:** Decoupling `db generate` from Aspire is a cross-package refactor of the CLI
-  database kernel (`DbOperationRunner` / operation classification): pure-codegen operations must run
-  their prisma/zod pipeline directly (as the scaffolded `db:generate` task already does) without
-  booting the AppHost, while connect-requiring operations (`init`/`migrate`/`seed`) keep the Aspire
-  path. That is a distinct DX slice from the #153 scaffold-surface work and out of scope for PR
-  #208.
-- **Owner:** CLI database kernel maintainers.
-- **Target:** Follow-up DX slice (aspire-less `db generate`).
-- **Linked evidence:** `.llm/tmp/run/feat-scaffold-crud-surface--impl/drift.md` (2026-07-01
-  scaffold-static root-cause), PR #208 C14 (`fee58a6b`).
-- **Created:** 2026-07-01.
-- **Status:** closed 2026-12-23 — superseded by Drizzle zero-codegen architecture in RFC 0019
-  W6–W9c (#2796, #2799 / PR #3238): Drizzle workspaces require no Prisma client generation step,
-  and `netscript db dto-emit` / `netscript db check` run purely offline without Aspire.
-- **Progress (2026-10-10, #1996 / PR #2170):** projects without `aspire/apphost.mts` (`init
-  --no-aspire`) now run every `db` operation through the database workspace task
-  (`DbWorkspaceTaskRunner`, selected by `selectDbOperationExecutor` in
-  `packages/cli/src/kernel/adapters/database/operations/`). Projects that have an AppHost still route
-  `db generate` through it, so this entry stays open for the Aspire-project codegen path.
-- **Gate:** Close when `netscript db generate` completes DB-less codegen in a deno-only environment
-  (no aspire CLI / .NET / docker) and the static suites can invoke the CLI command directly instead
-  of the standalone `deno task db:generate` workaround.
-
 ## deployment — Archetype-7 core-centralization + F-DEPLOY seed (`deploy-archetype-7-core-seed`)
 
 - **ID:** `DEPLOY-ARCHETYPE-7-CORE-SEED`
@@ -2522,28 +1799,6 @@ match the merged exemplars). IMPL-EVAL must not FAIL a slice for retaining eithe
   `plugins/*` layout and sibling package names, and the archetype-5 profile no longer defers to the
   observed layout.
 
-## packages/cli — published plugin doctor module resolution (`cli-plugin-doctor-published-module`)
-
-- **Reason:** Issue #1022 adds manifest-declared `.ts` doctor adapter modules resolved relative to
-  copied plugin roots. Local and copied-source paths are tested, but a compiled CLI consuming a
-  remotely published JSR plugin may not have a filesystem-backed `.ts` path at that root.
-- **Owner:** CLI/plugin runtime integration.
-- **Target:** Before claiming published-binary parity for plugin-contributed doctor checks.
-- **Linked plan:** `.llm/runs/fix-1022-plugin-doctor-truth--codex/plan.md`; PR #1045.
-- **Created:** 2026-08-01
-- **Status:** closed 2026-08-12 by #1454 / PR #1574. The CLI now retains a package-backed source
-  discriminator, transports the published manifest through a versioned bounded-child envelope,
-  resolves the existing public `./doctor` export, and executes the contributed workers registry
-  checks without a copied plugin root.
-- **Gate:** Close when a compiled/public CLI installs a JSR plugin, resolves its doctor adapter,
-  executes a contributed check, and reports import failures as structured doctor errors.
-- **Closure evidence:** `behavior.package-backed-plugin-doctor` was demonstrated red before the
-  product fix, red again after deliberately dropping bounded-probe permission metadata, and green in
-  both the focused `scaffold.plugins` run and the serialized `scaffold.runtime` run. The latter
-  executed 88 printed named gates with 0 failures and 0 skips, including the published workers
-  doctor adapter. Its summary counts an unprinted 89th passed step because `suite-runner.ts` adds
-  the Docker prune step without emitting a reporter event; see the W2-H `evidence.md`.
-
 ## documentation lane authored framework source (`docs-lane-framework-source-1020`)
 
 - **Reason:** PR #1079 (documentation-sequencing slice, `docs/1068-task-routing`) landed framework
@@ -2621,47 +1876,6 @@ match the merged exemplars). IMPL-EVAL must not FAIL a slice for retaining eithe
 - **Gate:** Close when the default cache backend either gains a Docker-less fallback arm (as
   `Garnet`/`Auto` has) or is changed with a recorded owner decision and a release canary.
 
-## packages/mcp — guidance contracts deepen over-cap tool-contract table (`mcp-tool-contracts-a8-1102`)
-
-- **Reason:** PR #1404 adds the public `find_guidance` schemas to `src/domain/tool-contracts.ts`,
-  deepening the evaluator-counted file from 301 to 367 lines against the 300-line A8/AP-1/F-1 cap.
-  The same doctrine warning already exists on `origin/main`, so the package-root verdict adds no new
-  finding, but growth inside an over-cap file is still debt.
-- **Owner:** MCP contract-surface follow-up.
-- **Target:** Before the next MCP public-tool expansion.
-- **Linked plan:** `.llm/runs/release-0.0.5--orchestration/slices/w3-b1-1102/plan.md`; issue #1102;
-  PR #1404.
-- **Created:** 2026-08-09
-- **Status:** closed 2026-12-22 by #2798 / PR #3228 (RFC 0019 W8). Docs/guidance tool schemas
-  (`src/domain/docs/docs-tool-contracts.ts`), telemetry/doctor tool schemas
-  (`src/domain/telemetry/telemetry-tool-contracts.ts`), and governed database tool schemas
-  (`src/domain/db/db-tool-contracts.ts`) were extracted out of `src/domain/tool-contracts.ts`,
-  reducing `tool-contracts.ts` from 493 lines to 240 lines (eliminating its F-1 over-cap warning).
-  All new database domain and infrastructure modules are grouped into single cohesive subfolders
-  (`src/domain/db/`, `src/infrastructure/db/`), adding only +1 subfolder each while keeping
-  `src/domain/docs/` (12), `src/domain/telemetry/` (6), `src/domain/db/` (5), `src/ports/` (6),
-  and `src/application/` (10) at or under the F-16 cardinality cap. Existing pre-W8 root-folder
-  cardinality on `src/domain` and `src/infrastructure` remains tracked under `MCP-A6-V2-SHAPE`.
-- **Gate:** Split docs/guidance input and output schemas into one role-named domain module consumed
-  by the central contract registry; package tests, scoped gates, public schema parity, doctrine,
-  doc-lint, and publish dry-run must remain green.
-
-### 2026-10-31 maintenance extension — #2269
-
-- **Reason:** Release citations add 10 lines to the already-deferred central contract table
-  (459 → 469). The shared full corpus adds one real documentation asset group under
-  `src/infrastructure` (17 → 18 immediate children), beyond the existing F-16 cap of 12.
-  It replaces the CLI's stored corpus and MCP's curated copy; it does not introduce another corpus.
-- **Cost:** Ten more schema lines remain in the central registry and one additional adapter-layer
-  group must be considered during the existing MCP shape cleanup. No runtime resource or eager
-  full-corpus decoding cost is accepted.
-- **Owner:** MCP / internals maintainers; coordination in #2474, implementation #2269.
-- **Target:** Before the next MCP documentation-tool or corpus-surface expansion.
-- **Status:** DEBT_ACCEPTED for this scoped maintenance extension, subject to coordinator review.
-- **Gate:** Extract the documentation schemas into their domain module and group existing docs
-  adapters with the documentation assets so F-16 does not grow; preserve schema parity, every-page
-  retrieval, independent citations, and green check/test/lint/fmt/doc-lint and carrier freshness.
-
 ## packages/cli/e2e — scaffold runtime registry and gate directory remain over cap (`scaffold-runtime-a8-f16-1333`)
 
 - **Reason:** PR #1427 deepens `e2e/src/application/gates/scaffold/runtime-gates.ts` from 865 to 906
@@ -2729,7 +1943,7 @@ match the merged exemplars). IMPL-EVAL must not FAIL a slice for retaining eithe
   to 14 immediate children against the F-16 cap of 12.
 - **Owner:** `@netscript/telemetry` public attribute-surface maintainers.
 - **Target:** Before the next telemetry attribute domain is added.
-- **Linked plan:** `.llm/runs/release-0.0.6-features--orchestration/slices/plan-1562.md`; issue
+- **Linked plan:** [archived run](https://github.com/rickylabs/netscript/blob/4135845140f3744f648f168841edcbacfcd28a1b/.llm/runs/release-0.0.6-features--orchestration/slices/plan-1562.md); issue
   #1562; PR #1605.
 - **Created:** 2026-08-12.
 - **Status:** open, DEBT_ACCEPTED for #1562; recorded in implementation slice S1.
@@ -2747,7 +1961,7 @@ match the merged exemplars). IMPL-EVAL must not FAIL a slice for retaining eithe
 - **Owner:** `@netscript/plugin-workers` public-surface maintainers; issue #1655 in milestone 0.0.8.
 - **Target:** Resolve in #1655 without increasing or adding a diagnostic class before that repair.
 - **Linked plan:**
-  `.llm/runs/release-0.0.7-internals--orchestration/slices/quality-scan-allowance-rail/plan.md`;
+  [archived run](https://github.com/rickylabs/netscript/blob/4135845140f3744f648f168841edcbacfcd28a1b/.llm/runs/release-0.0.7-internals--orchestration/slices/quality-scan-allowance-rail/plan.md);
   issues #1378, #1545, and #1655; PR #1653.
 - **Created:** 2026-08-15.
 - **Status:** open, DEBT_ACCEPTED with a ratcheted ceiling of 4 `private-type-ref` diagnostics
@@ -2759,7 +1973,7 @@ match the merged exemplars). IMPL-EVAL must not FAIL a slice for retaining eithe
   another target, or new diagnostic class is `FAIL_DEBT`. Closure requires the full-export audit to
   exit 0 with zero diagnostics while Workers publish dry-run and `quality:gate` remain green.
 - **Evidence:**
-  `.llm/runs/release-0.0.7-internals--orchestration/slices/quality-scan-allowance-rail/receipts/slice-3/workers-doc-lint.json`
+  [archived run](https://github.com/rickylabs/netscript/blob/4135845140f3744f648f168841edcbacfcd28a1b/.llm/runs/release-0.0.7-internals--orchestration/slices/quality-scan-allowance-rail/receipts/slice-3/workers-doc-lint.json)
   records the exact baseline at signed Slice 2 head `f9acdb426d5438935ae75bee7dda987dbfe3d4cb`.
 
 - **0.0.8 reconciliation (#2218):** The current main full-export baseline is 20; the type-only
@@ -2845,8 +2059,8 @@ match the merged exemplars). IMPL-EVAL must not FAIL a slice for retaining eithe
 - **Owner:** Cockpit milestone coordinator, NetScript issue #1383 / PR #2003.
 - **Target:** Re-evaluate at the next oRPC contract dependency change or Deno doc-lint upgrade,
   whichever occurs first; keep the measured baseline comparison in subsequent public-surface work.
-- **Linked plan:** `.llm/runs/plugin-service-auth--1383/binding-repair-plan.md`; independent
-  disposition D2 in `.llm/runs/plugin-service-auth--1383/evaluate.md`.
+- **Linked plan:** [archived run](https://github.com/rickylabs/netscript/blob/4135845140f3744f648f168841edcbacfcd28a1b/.llm/runs/plugin-service-auth--1383/binding-repair-plan.md); independent
+  disposition D2 in [archived run](https://github.com/rickylabs/netscript/blob/4135845140f3744f648f168841edcbacfcd28a1b/.llm/runs/plugin-service-auth--1383/evaluate.md).
 - **Created:** 2026-09-08.
 - **Status:** open, DEBT_ACCEPTED by the milestone coordinator following independent D2 analysis;
   acceptance is limited to these two checker findings and does not certify PR merge readiness.
@@ -2873,7 +2087,7 @@ match the merged exemplars). IMPL-EVAL must not FAIL a slice for retaining eithe
 - **Owner:** NetScript streams maintainers.
 - **Target:** The upstream bounded-I/O/store-injection release tracked by
   https://github.com/durable-streams/durable-streams/issues/420.
-- **Linked plan:** `.llm/runs/orch-divybot-636--bounded-stream-storage/plan.md`; NetScript #2080.
+- **Linked plan:** [archived run](https://github.com/rickylabs/netscript/blob/4135845140f3744f648f168841edcbacfcd28a1b/.llm/runs/orch-divybot-636--bounded-stream-storage/plan.md); NetScript #2080.
 - **Created:** 2026-10-07
 - **Status:** open, DEBT_ACCEPTED.
 - **Gate:** Remove the compatibility bridge when a native supported seam passes complete-frame,
@@ -2898,7 +2112,7 @@ match the merged exemplars). IMPL-EVAL must not FAIL a slice for retaining eithe
   contracts are unchanged. Combined-summary zero counts do not override those failing exits.
 - **Owner:** AI framework maintainers.
 - **Target:** Before stable release readiness is claimed.
-- **Linked plan:** `.llm/runs/fix-ai-peer-compatible-ranges--c2/plan.md`; issue #2036.
+- **Linked plan:** [archived run](https://github.com/rickylabs/netscript/blob/4135845140f3744f648f168841edcbacfcd28a1b/.llm/runs/fix-ai-peer-compatible-ranges--c2/plan.md); issue #2036.
 - **Status:** Open, existing baseline finding recorded for independent source-slice adjudication; no
   blanket green documentation claim.
 - **Gate:** F-7; full-export `deno task doc:lint --root packages/ai` must pass when resolved.
@@ -2911,7 +2125,7 @@ match the merged exemplars). IMPL-EVAL must not FAIL a slice for retaining eithe
   native exits. The previously resolved June row does not describe this newer baseline.
 - **Owner:** Fresh framework maintainers.
 - **Target:** Before stable release readiness is claimed.
-- **Linked plan:** `.llm/runs/fix-ai-peer-compatible-ranges--c2/plan.md`; issue #2036.
+- **Linked plan:** [archived run](https://github.com/rickylabs/netscript/blob/4135845140f3744f648f168841edcbacfcd28a1b/.llm/runs/fix-ai-peer-compatible-ranges--c2/plan.md); issue #2036.
 - **Status:** Open, unchanged baseline recorded for independent F-7 adjudication; this dependency
   amendment introduces no doc diagnostic.
 - **Gate:** All-export `deno task doc:lint --root packages/fresh` must pass at resolution. RSS
@@ -2928,7 +2142,7 @@ match the merged exemplars). IMPL-EVAL must not FAIL a slice for retaining eithe
   sweep alone is not the evidence.
 - **Owner:** SDK/Fresh maintainers.
 - **Target:** 2026-10-15.
-- **Linked plan:** `.llm/runs/fix-db-collection-runtime-family--c2/plan.md`; NetScript #2039.
+- **Linked plan:** [archived run](https://github.com/rickylabs/netscript/blob/4135845140f3744f648f168841edcbacfcd28a1b/.llm/runs/fix-db-collection-runtime-family--c2/plan.md); NetScript #2039.
 - **Created:** 2026-10-08.
 - **Status:** open, DEBT_ACCEPTED by independent IMPL-EVAL PASS at
   51d074443efa241af0d24153a6de608f78ef429b.
@@ -2948,7 +2162,7 @@ match the merged exemplars). IMPL-EVAL must not FAIL a slice for retaining eithe
   byte-identical.
 - **Owner:** Fresh maintainers.
 - **Target:** 2026-10-15.
-- **Linked plan:** `.llm/runs/fix-pure-route-url-utilities--c2/plan.md`; NetScript #2040.
+- **Linked plan:** [archived run](https://github.com/rickylabs/netscript/blob/4135845140f3744f648f168841edcbacfcd28a1b/.llm/runs/fix-pure-route-url-utilities--c2/plan.md); NetScript #2040.
 - **Created:** 2026-10-08.
 - **Status:** open, DEBT_ACCEPTED by independent IMPL-EVAL at
   dd452c4b1330044cfe12ebabef1a8bb345cb71d7.
@@ -2967,7 +2181,7 @@ match the merged exemplars). IMPL-EVAL must not FAIL a slice for retaining eithe
   older narrower baseline and is not treated as approval for growth.
 - **Owner:** Workers package public-surface maintainers.
 - **Target:** Before the next stable workers release, no later than 2026-10-15.
-- **Linked plan:** `.llm/runs/fix-worker-job-cancellation--c2/plan.md`.
+- **Linked plan:** [archived run](https://github.com/rickylabs/netscript/blob/4135845140f3744f648f168841edcbacfcd28a1b/.llm/runs/fix-worker-job-cancellation--c2/plan.md).
 - **Created:** 2026-10-08.
 - **Status:** open; independent evaluator must adjudicate DEBT_ACCEPTED for this unchanged source
   baseline.
@@ -2976,24 +2190,6 @@ match the merged exemplars). IMPL-EVAL must not FAIL a slice for retaining eithe
 - **0.0.8 reconciliation (#2218):** Runtime and streams vocabulary is exported without type erasure.
   The workers contract repair is still pending under #1655, so this zero-diagnostic closing gate
   remains open; the earlier cancellation baseline does not authorize any growth.
-
-## workers doctor export — unchanged module tag (`workers-doctor-module-baseline-2066`)
-
-- **Reason:** The historical cancellation baseline lacked `@module` JSDoc on public `doctor.ts`,
-  producing an unchanged F-JSR-2 failure. PR #2218 adds the tag and proves this module gate.
-- **Owner:** Workers plugin public-surface maintainers.
-- **Target:** Before the next stable workers release, no later than 2026-10-15.
-- **Linked plan:** `.llm/runs/fix-worker-job-cancellation--c2/plan.md`.
-- **Created:** 2026-10-08.
-- **Status:** closed by PR #2218: `doctor.ts` carries `@module`, and the plugin JSR audit passes.
-- **Gate:** F-JSR-2 module tag present and plugin JSR audit passes.
-
-- **Evidence (#2218):**
-  `deno run --allow-all .llm/tools/fitness/audit-jsr-package.ts --root
-  plugins/workers` exits 0
-  with zero FAIL findings. The module-documentation audit reports no F-JSR-2 finding. Existing
-  source-layout and slow-type warnings remain separate from this satisfied module-tag gate. Full
-  output is kept in the run record.
 
 ## workers-core source layout — required adapter directory (`workers-core-layout-2066`)
 
@@ -3004,7 +2200,7 @@ match the merged exemplars). IMPL-EVAL must not FAIL a slice for retaining eithe
 - **Owner:** Workers core maintainers.
 - **Target:** Existing source layout consolidation before the next stable workers release, no later
   than 2026-10-15.
-- **Linked plan:** `.llm/runs/fix-worker-job-cancellation--c2/plan.md`; original PLAN-EVAL advisory
+- **Linked plan:** [archived run](https://github.com/rickylabs/netscript/blob/4135845140f3744f648f168841edcbacfcd28a1b/.llm/runs/fix-worker-job-cancellation--c2/plan.md); original PLAN-EVAL advisory
   A3 approves adapter placement.
 - **Created:** 2026-10-08.
 - **Status:** open; evaluator adjudication required.
@@ -3025,7 +2221,7 @@ match the merged exemplars). IMPL-EVAL must not FAIL a slice for retaining eithe
   is byte-identical, including all three entrypoints. The optional native document epoch handler
   parameter is documented; no new diagnostic or slow type is introduced. Owning JSR audit and actual
   publication dry-runs pass.
-- **Evidence:** `.llm/runs/fix-desktop-document-reconnect--c2/worklog.md`; complete raw structured
+- **Evidence:** [archived run](https://github.com/rickylabs/netscript/blob/4135845140f3744f648f168841edcbacfcd28a1b/.llm/runs/fix-desktop-document-reconnect--c2/worklog.md); complete raw structured
   baseline and final reports retained for independent comparison. No suppression or baseline reset.
   Publication/final release qualification remains separate.
 - **Closing gate:** Repair the pre-existing all-export documentation findings and obtain raw
@@ -3058,7 +2254,7 @@ match the merged exemplars). IMPL-EVAL must not FAIL a slice for retaining eithe
   slow-types flag is introduced.
 - **Owner:** Fresh AI public-surface maintainers / PR #2087.
 - **Target:** Before stable Fresh AI publication readiness is claimed.
-- **Linked plan:** `.llm/runs/fix-ai-peer-compatible-ranges--ci-2087/plan.md`.
+- **Linked plan:** [archived run](https://github.com/rickylabs/netscript/blob/4135845140f3744f648f168841edcbacfcd28a1b/.llm/runs/fix-ai-peer-compatible-ranges--ci-2087/plan.md).
 - **Status:** Open; DEBT_ACCEPTED by independent GLM IMPL-EVAL for this CI repair (see linked run's
   evaluate.md). No blanket green documentation or release claim.
 - **Gate:** Focused `deno doc --lint packages/fresh/src/runtime/ai/mod.ts` returns zero diagnostics
@@ -3174,7 +2370,7 @@ match the merged exemplars). IMPL-EVAL must not FAIL a slice for retaining eithe
   - **Owner:** NetScript service migration coordinator + rickylabs.
   - **Remediation deadline:** 2026-11-10 or the stable API line, whichever is earlier; no automatic
     extension. Remediate this additional growth within the existing builder decomposition debt.
-  - **Authority:** `.llm/runs/fix-native-service-policy--u2-u4/plan.md` revision 4 and
+  - **Authority:** [archived run](https://github.com/rickylabs/netscript/blob/4135845140f3744f648f168841edcbacfcd28a1b/.llm/runs/fix-native-service-policy--u2-u4/plan.md) revision 4 and
     `root-policy-addendum.md` targeted owner disposition. Independent PLAN-EVAL must assess this
     bounded delta before implementation; this entry does not authorize source by itself.
   - `src/types.ts` stays inspect-only at its existing 335-line baseline. Runtime, behavior-test,
@@ -3318,14 +2514,14 @@ match the merged exemplars). IMPL-EVAL must not FAIL a slice for retaining eithe
 - **Owner:** NetScript native-host policy migration coordinator with repository maintainer
   `rickylabs`.
 - **Target:** 2026-11-10. No automatic extension; no growth beyond the exact named 23 while open.
-- **Linked plan:** `.llm/runs/fix-native-host-policy--u1/plan.md` and
-  `.llm/runs/fix-native-host-policy--u1/plan-review-addendum.md`.
-- **Linked independent finding:** `.llm/runs/fix-native-host-policy--u1/plan-type-closure-eval.md`
+- **Linked plan:** [archived run](https://github.com/rickylabs/netscript/blob/4135845140f3744f648f168841edcbacfcd28a1b/.llm/runs/fix-native-host-policy--u1/plan.md) and
+  [archived run](https://github.com/rickylabs/netscript/blob/4135845140f3744f648f168841edcbacfcd28a1b/.llm/runs/fix-native-host-policy--u1/plan-review-addendum.md).
+- **Linked independent finding:** [archived run](https://github.com/rickylabs/netscript/blob/4135845140f3744f648f168841edcbacfcd28a1b/.llm/runs/fix-native-host-policy--u1/plan-type-closure-eval.md)
   (`FAIL_PLAN`, SHA256 `9c249a787acf5c3a00c4c2ee3bf8993a90aa74649a4df9cf28125a0c18fe1bf9`).
-- **Owner disposition:** `.llm/runs/fix-native-host-policy--u1/root-f5-debt-disposition.md`.
+- **Owner disposition:** [archived run](https://github.com/rickylabs/netscript/blob/4135845140f3744f648f168841edcbacfcd28a1b/.llm/runs/fix-native-host-policy--u1/root-f5-debt-disposition.md).
 - **Created:** 2026-10-27.
 - **Status:** open, `DEBT_ACCEPTED` by milestone coordinator; amended bounds require independent
-  re-review recorded in `.llm/runs/fix-native-host-policy--2396/native-source-debt-eval.md`.
+  re-review recorded in [archived run](https://github.com/rickylabs/netscript/blob/4135845140f3744f648f168841edcbacfcd28a1b/.llm/runs/fix-native-host-policy--2396/native-source-debt-eval.md).
   This accepts numeric debt only, not documentation, source, runtime or release acceptance.
 - **Amended disposition:** Coordinator [#2474 disposition](https://github.com/rickylabs/netscript/issues/2474#issuecomment-6541660112) authorizes
   exactly one additional native type, `ProcedureErrorCode`, with no further growth.
@@ -3359,13 +2555,13 @@ match the merged exemplars). IMPL-EVAL must not FAIL a slice for retaining eithe
   `AuthzDecision`, `AuthzOptions`, `AuthzRequest`, `Principal`, `ProcedureErrorCode`,
   `ServiceAuthPolicy`, `ServiceGuardedAuthPolicy`, `ServicePublicAuthPolicy`. Twenty native names are direct
   type-only identity re-exports, with no aliases, structural substitutes or wildcard.
-- **Linked plan:** `.llm/runs/fix-native-host-policy--u1/plan.md`, `plan-review-addendum.md`,
+- **Linked plan:** [archived run](https://github.com/rickylabs/netscript/blob/4135845140f3744f648f168841edcbacfcd28a1b/.llm/runs/fix-native-host-policy--u1/plan.md), `plan-review-addendum.md`,
   `s5-streams-factory-proposal.md` and `plan-streams-f5-debt-eval.md` in that run.
 - **Independent finding:** Same original Grok session `ses_e8149b729ffeT3e3Xjhrqyql5U`, verdict
   SHA256 `8f9907d5c4b0864467bb295dbca5c8534995721779f2411b2bafbc974a61f508`.
 - **Amended disposition:** Coordinator [#2474 disposition](https://github.com/rickylabs/netscript/issues/2474#issuecomment-6541660112) authorizes
   exactly one additional native type, `ProcedureErrorCode`, with no further growth. Independent
-  re-review: `.llm/runs/fix-native-host-policy--2396/native-source-debt-eval.md`.
+  re-review: [archived run](https://github.com/rickylabs/netscript/blob/4135845140f3744f648f168841edcbacfcd28a1b/.llm/runs/fix-native-host-policy--2396/native-source-debt-eval.md).
 - **Closing gate:** Separately reviewed compatible native public-signature/doc-lint solution
   meeting cap20 OR explicit doctrine amendment with matching fitness changes; exact public type
   identity/inventory, doc-lint zero and retained lifecycle/security gates before closure.
@@ -3417,9 +2613,9 @@ match the merged exemplars). IMPL-EVAL must not FAIL a slice for retaining eithe
   public-doc solution retaining exact header identity and all controls, OR obtain
   a separately reviewed doctrine amendment. No automatic renewal, baseline reset,
   checker override, type erasure/cast/suppression or unrelated diagnostic reduction.
-- **Evidence:** [Actual corrective verdict](../../runs/fix-browser-stream-headers--u3/corrective-type-closure-plan-eval.md),
+- **Evidence:** [Actual corrective verdict](https://github.com/rickylabs/netscript/blob/4135845140f3744f648f168841edcbacfcd28a1b/.llm/runs/fix-browser-stream-headers--u3/corrective-type-closure-plan-eval.md),
   SHA256 `c12eef080d7b48478c85a6f0b4b42dc68f3b8c28db691d5bb292161a4b3ceaa4`;
-  [root scope/disposition](../../runs/fix-browser-stream-headers--u3/root-corrective-type-closure-plan-acceptance.md),
+  [root scope/disposition](https://github.com/rickylabs/netscript/blob/4135845140f3744f648f168841edcbacfcd28a1b/.llm/runs/fix-browser-stream-headers--u3/root-corrective-type-closure-plan-acceptance.md),
   SHA256 `6b98133faed4871ae4cd6c9816c52449695a030d8ecdb6d50fc92ff70dc79b8c`.
 
 ## packages/fresh-ui — TOKEN-EXPORT-DIRECTORY-CARDINALITY
@@ -3436,7 +2632,7 @@ match the merged exemplars). IMPL-EVAL must not FAIL a slice for retaining eithe
   ownership or dependency-layer exception.
 - **Owner:** Fresh UI design-system maintainers, epic #2412.
 - **Target:** Token schema/export-layout follow-up before the round-trip consumer freezes paths.
-- **Linked plan:** `.llm/runs/orch-divybot-6462582366--s1/plan.md`; S1b extension `.llm/runs/orch-divybot-6538850770--s1b/plan.md`.
+- **Linked plan:** [archived run](https://github.com/rickylabs/netscript/blob/4135845140f3744f648f168841edcbacfcd28a1b/.llm/runs/orch-divybot-6462582366--s1/plan.md); S1b extension [archived run](https://github.com/rickylabs/netscript/blob/4135845140f3744f648f168841edcbacfcd28a1b/.llm/runs/orch-divybot-6538850770--s1b/plan.md).
 - **Created:** 2026-10-28; metrics updated 2026-10-31.
 - **Status:** open, DEBT_ACCEPTED.
 - **Closing gate:** Version the export-path migration, keep all original and computed collections
@@ -3495,8 +2691,8 @@ match the merged exemplars). IMPL-EVAL must not FAIL a slice for retaining eithe
   The same cardinality closing gate applies; no further directory growth is accepted by analogy.
 - **Owner:** NetScript queue maintainers.
 - **Target:** Next queue adapter organization pass after the 0.0.9 recovery fix.
-- **Linked plan:** .llm/runs/orch-divybot-6536806908--2395/plan.md; issue #2395.
-  Concurrency extension: .llm/runs/orch-divybot-6538963429--2351/plan.md; issue #2351.
+- **Linked plan:** [archived run](https://github.com/rickylabs/netscript/blob/4135845140f3744f648f168841edcbacfcd28a1b/.llm/runs/orch-divybot-6536806908--2395/plan.md); issue #2395.
+  Concurrency extension: [archived run](https://github.com/rickylabs/netscript/blob/4135845140f3744f648f168841edcbacfcd28a1b/.llm/runs/orch-divybot-6538963429--2351/plan.md); issue #2351.
 - **Created:** 2026-10-31.
 - **Status:** open.
 - **Gate:** F-16 adapters cardinality at or below 12, with all Redis/Garnet lease, delayed
@@ -3510,7 +2706,7 @@ match the merged exemplars). IMPL-EVAL must not FAIL a slice for retaining eithe
 - **Reason:** Fresh Figma `type/em/style` uses Italic in most modes but aliases body weight in Signal, Brutal and Terminal. WEB names `--ns-weight-em` and `--ns-studio-weight-em` therefore mix CSS font-style and font-weight semantics. DTCG 2025.10 has no fontStyle primitive. S1b preserves the source style through explicit `figmaStyle`/`sourceStyle` metadata and CSS while keeping a schema-valid regular fontWeight carrier for Italic. Code must not invent a replacement Figma value.
 - **Owner:** Fresh UI design-system maintainers / Figma vocabulary owner.
 - **Target:** Before the next stable Fresh UI design-system release; vocabulary follow-up to #2450.
-- **Linked plan:** `.llm/runs/orch-divybot-6538850770--s1b/plan.md`.
+- **Linked plan:** [archived run](https://github.com/rickylabs/netscript/blob/4135845140f3744f648f168841edcbacfcd28a1b/.llm/runs/orch-divybot-6538850770--s1b/plan.md).
 - **Created:** 2026-10-31.
 - **Status:** open.
 - **Gate:** Split emphasis font-style and font-weight names with an explicit migration, preserve Figma round-trip, and pass DTCG schema/name/CSS tests across every preset.
@@ -3529,7 +2725,7 @@ match the merged exemplars). IMPL-EVAL must not FAIL a slice for retaining eithe
   responsibilities would widen the auth persistence fix beyond its consumer acceptance proof.
 - **Owner:** CLI plugin-install maintainers.
 - **Target:** Before adding another plugin persistence selection axis.
-- **Linked plan:** `.llm/runs/orch-divybot-6542487846--2149/plan.md`.
+- **Linked plan:** [archived run](https://github.com/rickylabs/netscript/blob/4135845140f3744f648f168841edcbacfcd28a1b/.llm/runs/orch-divybot-6542487846--2149/plan.md).
 - **Created:** 2026-10-31.
 - **Status:** open, DEBT_ACCEPTED.
 - **Gate:** Split install orchestration below 500 lines and feature folders to at most 12 immediate
@@ -3541,7 +2737,7 @@ match the merged exemplars). IMPL-EVAL must not FAIL a slice for retaining eithe
 - **Owner:** Fresh UI package maintainers, epic #2412; follow-up #2531.
 - **Target:** Before the next stable Fresh UI design-system publication; theme milestone Frontend Contribution.
 - **Status:** Open, DEBT_ACCEPTED as an unchanged baseline by the independent phase2a IMPL-EVAL at4c4f41e; see evaluate-phase2a.md. No new diagnostic allowance or source suppression is introduced.
-- **Linked evidence:** `.llm/runs/orch-divybot-6538112485--s3-phase2/phase2a-publication-audit.json`, `page-header-evidence-signoff.md` and `fidelity-review.md`; PR #2488.
+- **Linked evidence:** [archived run](https://github.com/rickylabs/netscript/blob/4135845140f3744f648f168841edcbacfcd28a1b/.llm/runs/orch-divybot-6538112485--s3-phase2/phase2a-publication-audit.json), `page-header-evidence-signoff.md` and `fidelity-review.md`; PR #2488.
 - **Cost:** Raw documentation/metadata gates remain failed and generated API docs retain incomplete/private type references; data-only JSON cannot embed a JSDoc comment. This is not a runtime or static-publish failure.
 - **Closing gate:** Zero missing-JSDoc/private-type-reference diagnostics across every TypeScript export without suppression/API removal; preserve valid lossless documented contracts.json and explicitly test JSON-data classification/upstream limitations; pass native member publish dry-run and all consumer/contract tests. Do not close this debt merely because a component PR is green.
 
@@ -3558,7 +2754,7 @@ match the merged exemplars). IMPL-EVAL must not FAIL a slice for retaining eithe
   manifest version. Runtime read errors are unavailable states, never empty success.
 - **Owner:** CLI scaffold maintainers.
 - **Target:** Before supporting independent workers plugin major-version upgrades in scaffold apps.
-- **Linked plan:** `.llm/runs/orch-divybot-6557001595--2570/plan.md`, issue #2570.
+- **Linked plan:** [archived run](https://github.com/rickylabs/netscript/blob/4135845140f3744f648f168841edcbacfcd28a1b/.llm/runs/orch-divybot-6557001595--2570/plan.md), issue #2570.
 - **Created:** 2026-11-01
 - **Status:** open, DEBT_ACCEPTED.
 - **Gate:** Generate an optional typed app adapter from installed-plugin metadata; prove no-workers
@@ -3575,7 +2771,7 @@ match the merged exemplars). IMPL-EVAL must not FAIL a slice for retaining eithe
   pipeline decomposition would broaden this lifecycle bugfix beyond the restored contract.
 - **Owner:** CLI tooling maintainers.
 - **Target:** Next plugin-install orchestration decomposition in the Runtime Automation theme.
-- **Linked plan:** `.llm/runs/orch-divybot-6560114709--plugin-app-delivery/plan.md` (#2578).
+- **Linked plan:** [archived run](https://github.com/rickylabs/netscript/blob/4135845140f3744f648f168841edcbacfcd28a1b/.llm/runs/orch-divybot-6560114709--plugin-app-delivery/plan.md) (#2578).
 - **Created:** 2026-11-01
 - **Status:** open
 - **Gate:** F-1 / F-16: install orchestration under 500 lines and at most 12 immediate children,

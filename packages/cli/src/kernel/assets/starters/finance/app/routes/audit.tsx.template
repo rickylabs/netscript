@@ -1,108 +1,215 @@
-/** Screen 6: Read-only, append-only audit log with filtering and zero edit/delete controls. */
-import { Alert, Badge, Button, Card, EmptyState, PageHeader } from '@app/components/ui/mod.ts';
+/** The audit log: who changed what, the latest entry first. The page has no way to change it. */
+import {
+  Badge,
+  Button,
+  Card,
+  InlineNotice,
+  PageHeader,
+  ResponsiveTable,
+} from '@app/components/ui/mod.ts';
 import { hasPermission } from '@app/lib/account.ts';
 import { read } from '@app/lib/calls.ts';
 import { financeClient } from '@app/lib/finance.ts';
-import { localeOf, shortTimeText } from '@app/lib/format.ts';
+import { clockText, dateText, localeOf } from '@app/lib/format.ts';
 import { appRoutes } from '@app/router.ts';
 import { definePage } from '@app/utils.ts';
-import type { AuditEntry } from '../../../../contracts/versions/v1/finance.contract.ts';
+import type { Account, AuditEntry } from '../../../../contracts/versions/v1/finance.contract.ts';
+import {
+  listAddress,
+  ListFind,
+  ListPages,
+  ListTabs,
+  pageOf,
+} from '../(_components)/finance-lists.tsx';
+import { Nothing, NotLoaded, Person, Sentence } from '../(_components)/finance-parts.tsx';
 import { PermissionDenied } from '../(_components)/permission-denied.tsx';
 
+/** The kinds of records in the log, with the page of one record where it exists. */
+const RECORDS: Readonly<
+  Record<string, { readonly tab?: string; readonly name: string; href?(id: string): string }>
+> = {
+  invoice: {
+    tab: 'Invoices',
+    name: 'Invoice',
+    href: (id) => appRoutes.invoice.href({ path: { invoice: id } }),
+  },
+  expense: {
+    tab: 'Expenses',
+    name: 'Expense',
+    href: (id) => appRoutes.expense.href({ path: { expense: id } }),
+  },
+  payment: { tab: 'Payments', name: 'Payment' },
+  import_batch: {
+    tab: 'Imports',
+    name: 'Import',
+    href: (id) => appRoutes.importBatch.href({ path: { batch: id } }),
+  },
+  export_job: { tab: 'Exports', name: 'Export' },
+  role: { tab: 'Roles', name: 'Role' },
+  team_member: { tab: 'Team', name: 'Member' },
+  team_invitation: { name: 'Invitation' },
+  webhook: { tab: 'Webhooks', name: 'Webhook' },
+  webhook_delivery: { name: 'Delivery' },
+};
+
 interface AuditProps {
+  readonly account?: Account;
   readonly permitted: boolean;
+  readonly canExport?: boolean;
   readonly state: 'ready' | 'unavailable';
   readonly entries: readonly AuditEntry[];
   readonly entityType?: string;
   readonly search?: string;
+  readonly url: URL;
   readonly locale: string;
 }
 
-function AuditPage({ permitted, state, entries, entityType, search, locale }: AuditProps) {
-  if (!permitted) return <PermissionDenied title='Audit log' permission='audit.read' />;
+/** The kind of record that changed, with a link to the record. The sentence beside it has its name. */
+function RecordChip({ entry }: { readonly entry: AuditEntry }) {
+  const kind = RECORDS[entry.entityType];
+  const chip = (
+    <Badge variant='secondary' class='finance-chip' title={`ID ${entry.entityId}`}>
+      {kind?.name ?? entry.entityType}
+    </Badge>
+  );
+  return kind?.href && /^\d+$/.test(entry.entityId)
+    ? <a class='finance-chip-link' href={kind.href(entry.entityId)}>{chip}</a>
+    : chip;
+}
 
+function AuditPage(
+  { account, permitted, canExport, state, entries, entityType, search, url, locale }: AuditProps,
+) {
+  if (!permitted) {
+    return <PermissionDenied title='Audit log' permission='audit.read' account={account} />;
+  }
+  const address = appRoutes.audit.href();
+  const list = pageOf(entries, url, 12);
+  const keep = { entityType };
   return (
-    <section class='finance-page'>
+    <section class='finance-page finance-audit'>
       <PageHeader
+        class='finance-heading'
         title='Audit log'
-        description='Append-only ledger of financial, role, import, and webhook changes.'
+        actions={canExport && (
+          <form method='post' action={appRoutes.imports.href()} f-client-nav={false}>
+            <input type='hidden' name='action' value='export' />
+            <input type='hidden' name='kind' value='audit_logs' />
+            <Button type='submit' variant='outline'>Export to CSV</Button>
+          </form>
+        )}
       />
-
-      <Alert variant='neutral' title='Append-only record'>
-        Audit entries are recorded in the same transaction as each change and cannot be edited or
-        deleted.
-      </Alert>
-
-      <Card>
-        <Card.Body>
-          <form method='get' class='finance-filter-bar' f-client-nav={false}>
-            <div class='finance-field'>
-              <label for='audit-entity'>Entity</label>
-              <select id='audit-entity' name='entityType' value={entityType ?? ''}>
-                <option value=''>All entities</option>
-                <option value='invoice'>Invoice</option>
-                <option value='expense'>Expense</option>
-                <option value='payment'>Payment</option>
-                <option value='import_batch'>Import batch</option>
-                <option value='role'>Role</option>
-                <option value='team_member'>Team member</option>
-                <option value='webhook'>Webhook</option>
-              </select>
-            </div>
-            <div class='finance-field'>
-              <label for='audit-search'>Search</label>
-              <input
-                id='audit-search'
-                name='search'
-                type='search'
-                value={search ?? ''}
-                placeholder='Summary, email, or entity ID'
+      <InlineNotice
+        variant='neutral'
+        class='finance-lock'
+        title='Entries cannot be edited or deleted'
+      >
+        Each one is saved together with the change it records.
+      </InlineNotice>
+      {state !== 'ready'
+        ? <NotLoaded title='The audit log could not be loaded' />
+        : (
+          <Card class='finance-section'>
+            <div class='finance-toolbar'>
+              <ListTabs
+                address={address}
+                name='entityType'
+                label='Kind of record'
+                value={entityType}
+                search={search}
+                tabs={[
+                  { label: 'All' },
+                  ...Object.entries(RECORDS).flatMap(([value, { tab }]) =>
+                    tab ? [{ label: tab, value }] : []
+                  ),
+                ]}
+              />
+              <ListFind
+                address={address}
+                label='Text, email or record'
+                search={search}
+                keep={keep}
               />
             </div>
-            <Button type='submit' variant='outline'>Filter</Button>
-          </form>
-        </Card.Body>
-      </Card>
-
-      {state !== 'ready'
-        ? <Alert variant='warning' title='Unavailable'>Audit log could not be loaded.</Alert>
-        : entries.length === 0
-        ? <EmptyState heading='No matching audit entries'><p>Broaden your filters to inspect earlier activity.</p></EmptyState>
-        : (
-          <Card>
-            <Card.Body>
-              <div class='finance-table-wrap'>
-                <table class='finance-table'>
-                  <thead>
-                    <tr>
-                      <th>Time (UTC)</th>
-                      <th>Actor</th>
-                      <th>Action</th>
-                      <th>Entity</th>
-                      <th>Summary</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {entries.map((entry) => (
-                      <tr key={entry.id}>
-                        <td class='finance-num'>{shortTimeText(entry.occurredAt, locale)}</td>
-                        <td>
-                          <div>{entry.actorName}</div>
-                          <div class='finance-muted'>{entry.actorEmail}</div>
-                        </td>
-                        <td>
-                          <Badge variant='secondary'>{entry.action}</Badge>
-                        </td>
-                        <td class='finance-mono'>
-                          {entry.entityType}#{entry.entityId}
-                        </td>
-                        <td>{entry.summary}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </Card.Body>
+            <ResponsiveTable
+              caption='Audit log'
+              captionHidden
+              rows={list.rows}
+              getRowKey={(entry) => entry.id}
+              emptyState={
+                <Nothing title='No matching entries'>
+                  {search
+                    ? 'Try another text, email or record, or clear the search.'
+                    : 'Choose another kind of record.'}
+                </Nothing>
+              }
+              columns={[
+                {
+                  key: 'change',
+                  compact: 'start',
+                  label: 'Change',
+                  priority: 'primary',
+                  cell: (entry) => (
+                    <span class='finance-two' data-wrap='true'>
+                      <span class='finance-strong'>
+                        <Sentence>{entry.summary}</Sentence>
+                      </span>
+                      <span class='finance-tags'>
+                        <small class='finance-code'>{entry.action}</small>
+                        <span class='finance-narrow'>
+                          <RecordChip entry={entry} />
+                        </span>
+                      </span>
+                    </span>
+                  ),
+                },
+                {
+                  key: 'record',
+                  compact: 'hidden',
+                  class: 'finance-wide',
+                  headerClass: 'finance-wide',
+                  label: 'Type',
+                  cell: (entry) => <RecordChip entry={entry} />,
+                },
+                {
+                  key: 'actor',
+                  compact: 'start',
+                  label: 'By',
+                  cell: (entry) => (
+                    <Person
+                      name={entry.actorName}
+                      // The background jobs act for themselves and have no address.
+                      detail={entry.actorUserId.startsWith('system:')
+                        ? undefined
+                        : entry.actorEmail}
+                    />
+                  ),
+                },
+                {
+                  key: 'time',
+                  compact: 'end',
+                  label: 'Time',
+                  cell: (entry) => (
+                    <time class='finance-two' dateTime={entry.occurredAt}>
+                      <span class='finance-date'>{dateText(entry.occurredAt, locale)}</span>
+                      <small>{clockText(entry.occurredAt, locale)}</small>
+                    </time>
+                  ),
+                },
+                {
+                  key: 'number',
+                  compact: 'hidden',
+                  label: 'Entry',
+                  align: 'end',
+                  cell: (entry) => <span class='finance-code'>#{entry.id}</span>,
+                },
+              ]}
+            />
+            <ListPages
+              list={list}
+              name='entries'
+              href={(page) => listAddress(address, { entityType, search, page })}
+            />
           </Card>
         )}
     </section>
@@ -116,21 +223,31 @@ export const auditPage = definePage().withRoute(appRoutes.audit)
       const account = ctx.state.account;
       const locale = localeOf(ctx.req);
       if (!hasPermission(account, 'audit.read')) {
-        return { permitted: false, state: 'ready' as const, entries: [], locale };
+        return {
+          account,
+          permitted: false,
+          state: 'ready' as const,
+          entries: [],
+          url: ctx.url,
+          locale,
+        };
       }
       const entityType = ctx.url.searchParams.get('entityType')?.trim() || undefined;
       const search = ctx.url.searchParams.get('search')?.trim() || undefined;
       const { client, context } = financeClient(ctx.req);
       const res = await read(
         'audit',
-        () => client.audit.list({ entityType, search, limit: 100 }, { context }),
+        () => client.audit.list({ entityType, search, limit: 200 }, { context }),
       );
       return {
+        account,
         permitted: true,
+        canExport: hasPermission(account, 'exports.run'),
         state: res.state === 'ready' ? 'ready' as const : 'unavailable' as const,
         entries: res.state === 'ready' ? res.data.data : [],
         entityType,
         search,
+        url: ctx.url,
         locale,
       };
     },

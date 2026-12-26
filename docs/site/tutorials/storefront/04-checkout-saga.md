@@ -14,13 +14,13 @@ and reserving inventory, keeping the money without shipping; the saga records ea
 restart resumes from the last checkpoint.
 
 {{ comp.learningPath({ steps: [
-  { label: "1 · Scaffold", href: "/tutorials/storefront/01-scaffold/" },
-  { label: "2 · Catalog service", href: "/tutorials/storefront/02-catalog-service/" },
-  { label: "3 · Cart contracts", href: "/tutorials/storefront/03-cart-contracts/" },
-  { label: "4 · Checkout saga", href: "/tutorials/storefront/04-checkout-saga/" },
-  { label: "5 · Shipping webhook", href: "/tutorials/storefront/05-shipping-webhook/" },
-  { label: "6 · Storefront UI", href: "/tutorials/storefront/06-storefront-ui/" },
-  { label: "7 · Deploy", href: "/tutorials/storefront/07-deploy/" }
+  { label: "Scaffold", href: "/tutorials/storefront/01-scaffold/" },
+  { label: "Catalog service", href: "/tutorials/storefront/02-catalog-service/" },
+  { label: "Cart contracts", href: "/tutorials/storefront/03-cart-contracts/" },
+  { label: "Checkout saga", href: "/tutorials/storefront/04-checkout-saga/" },
+  { label: "Shipping webhook", href: "/tutorials/storefront/05-shipping-webhook/" },
+  { label: "Storefront UI", href: "/tutorials/storefront/06-storefront-ui/" },
+  { label: "Deploy", href: "/tutorials/storefront/07-deploy/" }
 ] }) }}
 
 ## What you will build
@@ -76,9 +76,9 @@ the saga's type and configuration, and `.build()` produces the definition the ru
   { name: "defineSaga(id)", type: "start the chain", desc: "Begins a saga definition with a stable id used in the registry and instance keys." },
   { name: ".durability(tier)", type: "persistence tier", desc: "Selects the durability tier (defaults to T1). The persisted tier checkpoints instance state so an in-flight workflow survives a restart." },
   { name: ".state(initial)", type: "per-instance state", desc: "Declares the state shape and its initial value. Every correlated instance gets its own copy. Must come before any handler." },
-  { name: ".correlate(fn)", type: "instance routing", desc: "Extracts the correlation key from an incoming message so it reaches the right instance — e.g. correlate by orderId." },
+  { name: ".correlate(fn)", type: "instance routing", desc: "Extracts the correlation key from an incoming message so it reaches the right instance, for example by orderId." },
   { name: ".on(type, handler)", type: "message handler", desc: "Subscribes to a message type. The handler reads state + message and returns an array of effects." },
-  { name: ".compensate(type, handler)", type: "compensation handler", desc: "Registers a handler for a FAILED event type — the undo path. Same shape as .on(), reserved for compensation." },
+  { name: ".compensate(type, handler)", type: "compensation handler", desc: "Registers a handler for a FAILED event type, to undo earlier steps. Same shape as .on(), reserved for compensation." },
   { name: ".build()", type: "finalize", desc: "Produces the frozen SagaDefinition the runner executes. Requires at least one handler." }
 ] }) }}
 
@@ -328,7 +328,7 @@ identical on both sides.
   { name: "defineJobHandler(fn)", type: "define a job", desc: "Wraps an async handler that receives a typed ctx (payload, logging, tracing) and returns a result." },
   { name: "createSuccessResult(data)", type: "success", desc: "The handler's return for a completed job; carries result data." },
   { name: "createFailureResult(reason)", type: "failure", desc: "The handler's return for a failed job; the message string is recorded on the execution." },
-  { name: "createSagaPublisher<M>()", type: "from @netscript/plugin-sagas/runtime", desc: "Publishes typed messages onto the saga bus so a running saga can react — how the job reports back." }
+  { name: "createSagaPublisher<M>()", type: "from @netscript/plugin-sagas/runtime", desc: "Publishes typed messages onto the saga bus so a running saga can react. The job reports back this way." }
 ] }) }}
 
 ## Step 6: Type-check the workflow

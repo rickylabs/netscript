@@ -1,8 +1,12 @@
-# What can the reader change?
+<a id="what-can-the-reader-change"></a>
+
+# Values that the reader can change
 
 The examples follow one order. Change a condition, predict the next step, then inspect the result and the code responsible for it. A reader should be able to do the first two steps with the explanatory paragraph covered.
 
-## Two failures worth trying
+<a id="two-failures-worth-trying"></a>
+
+## Failures to try: a rejected receipt and a lost stream
 
 **The receipt.** A picture of a closed envelope could mean the server accepted the message, the worker queued it, or the customer opened it. Keep the order confirmation in place throughout. Put the receipt on the worker side and send an envelope across the gap. Show rejection at the mail server. The moving marker below the failed attempt measures the wait until the next send.
 

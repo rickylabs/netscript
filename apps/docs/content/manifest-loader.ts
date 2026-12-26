@@ -35,7 +35,7 @@ export async function loadManifest(
       assertInMount(resolveDocsUrl(baseUrl, target), baseUrl);
     }
 
-    // The catalog shares a stylesheet with the builder. The article layout owns the iframe here.
+    // The styles of the article draw the frame of the example here.
     if (page.logicalUrl.startsWith('/design-system/components/')) {
       page.articleHtml = page.articleHtml.replace(
         '<link rel="stylesheet" href="' + resolveDocsUrl(baseUrl, '/assets/fresh-ui/docs.css') +

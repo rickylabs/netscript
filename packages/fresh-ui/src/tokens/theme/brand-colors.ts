@@ -56,6 +56,7 @@ const TINTED_ROLES = [
   'topbar-rule',
   'hero-bg',
   'link-underline',
+  'studio-deco-tick',
   'studio-hero-bg',
   'studio-nav-active',
   'studio-nav-track',

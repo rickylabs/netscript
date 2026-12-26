@@ -48,7 +48,8 @@
   }
   [data-part='value'] {
     color: var(--plot-ink);
-    font-size: var(--plot-figure);
+    /* Thirteen digits fit in a chart of any width. */
+    font-size: min(var(--plot-figure), 14cqi);
     font-weight: var(--plot-strong);
     letter-spacing: -0.02em;
     line-height: 1.3;

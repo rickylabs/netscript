@@ -14,12 +14,12 @@ Drizzle tables, run one generate-and-migrate pass with `--db workspace`, then qu
 with zero client codegen.
 
 {{ comp.learningPath({ steps: [
-  { label: "1 · Scaffold", href: "/tutorials/workspace/01-scaffold/" },
-  { label: "2 · Auth", href: "/tutorials/workspace/02-auth/" },
-  { label: "3 · Workspace data", href: "/tutorials/workspace/03-workspace-data/" },
-  { label: "4 · Provision job", href: "/tutorials/workspace/04-provision-job/" },
-  { label: "5 · Route authz", href: "/tutorials/workspace/05-route-authz/" },
-  { label: "6 · Deploy", href: "/tutorials/workspace/06-deploy/" }
+  { label: "Scaffold", href: "/tutorials/workspace/01-scaffold/" },
+  { label: "Auth", href: "/tutorials/workspace/02-auth/" },
+  { label: "Workspace data", href: "/tutorials/workspace/03-workspace-data/" },
+  { label: "Provision job", href: "/tutorials/workspace/04-provision-job/" },
+  { label: "Route authz", href: "/tutorials/workspace/05-route-authz/" },
+  { label: "Deploy", href: "/tutorials/workspace/06-deploy/" }
 ] }) }}
 
 ## What you will build
@@ -141,17 +141,17 @@ Point each command at the `workspace` target with `--db workspace` from the work
 
 {{ comp.tabbedCode({ tabs: [
   {
-    label: "1 · generate",
+    label: "1. generate",
     lang: "sh",
     code: "# Generate the Drizzle Kit v1 SQL migration under database/postgres/spaces/app/migrations/.\nnetscript db generate --db workspace"
   },
   {
-    label: "2 · migrate",
+    label: "2. migrate",
     lang: "sh",
     code: "# Apply pending migrations to the workspace container under PostgreSQL's advisory lock.\nnetscript db migrate --db workspace"
   },
   {
-    label: "3 · status",
+    label: "3. status",
     lang: "sh",
     code: "# Confirm the workspace datasource is migrated and in sync.\nnetscript db status --db workspace\nnetscript db check --db workspace --live"
   }

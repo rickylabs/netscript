@@ -54,9 +54,30 @@ export const PAYLOAD_BUDGETS = {
   //   responsive-table, toggle-group), and tabs in every theme (layouts): measured
   //   426,544 -> 441,256 raw and 60,096 -> 63,999 gzip.
   // #3088 moves charts out of the registry. The remaining CSS measures 425,026 raw / 61,767 gzip.
-  componentCss: { raw: 426_000, gzip: 61_800 },
+  // + #3075 finance parts: short secret with its first and last characters (secret-field), wrapped
+  //   code (code-block), a closer row for a phone (responsive-table), the arrow and the quiet hint
+  //   of a select (form-control-styles), and a centered dialog on a solid ground (alert-dialog):
+  //   measured 425,026 -> 427,569 raw and 61,767 -> 62,185 gzip.
+  // + #3075 the ground that a chart paints behind its labels, with the page in themes with
+  //   see-through cards (card): measured 427,569 -> 427,915 raw and 62,185 -> 62,242 gzip.
+  // + #3280 previews of links (link-preview), and the ground, line and shadow of a floating card
+  //   in the themes without a style of their own (floating): measured 427,915 -> 442,105 raw and
+  //   62,242 -> 65,055 gzip.
+  // + #3324 hover card, menu and popover in the look of each theme: one surface for all of them
+  //   (floating), and the rows, titles and pictures inside in the 17 themes without a style of
+  //   their own (menu-items, hover-card), the distance of a menu to its bar (menubar), and a red
+  //   that is readable on the marked row of NS One: measured 442,105 -> 461,927 raw and
+  //   65,055 -> 68,848 gzip.
+  // + #3328 a submenu below its row: the three parts of the menu, the darker first level, the space
+  //   and the motion of each theme, and the place of a submenu beside its menu (menu-items):
+  //   measured 461,927 -> 472,510 raw and 68,848 -> 71,256 gzip.
+  componentCss: { raw: 473_000, gzip: 71_300 },
   // #2412. The 120 optional forms load on demand. An app copies only the selected sheets.
-  formsCss: { raw: 114_000, gzip: 10_000 },
+  // + #3324 the marked row of a menu keeps readable colors in every form: 114,257 raw.
+  // + #3328 the menu forms mark the row of an open submenu, and no row after a tap. A checked row
+  //   is weaker than the chosen one, and a row has one arrow: measured 114,257 -> 116,981 raw and
+  //   10,131 gzip.
+  formsCss: { raw: 117_000, gzip: 10_200 },
   // The 11 registry:block items (9 own a stylesheet): 24,445 raw / 3,919 gzip when the budget was set.
   // + #2584 StatsGrid KPI tokens and DataTable/DataGrid audit (stats-grid, data-table): measured
   //   24,445 -> 35,757 raw (+11,312), 3,919 -> 5,949 gzip (+2,030); raised to the next 1,000 raw
@@ -68,7 +89,9 @@ export const PAYLOAD_BUDGETS = {
   //   row (pagination): measured 43,009 raw / 7,640 gzip.
   // + #3070 rows, lines and states of the data table from the roles of the theme (data-table):
   //   measured 43,009 -> 50,343 raw and 7,640 -> 8,977 gzip.
-  blocksCss: { raw: 50_500, gzip: 9_000 },
+  // + #3075 the closer row for a phone (responsive-table): measured 50,343 -> 51,934 raw and
+  //   8,977 -> 9,112 gzip.
+  blocksCss: { raw: 52_000, gzip: 9_200 },
   // + #2584 preview loader entries for the 17 added identities (scroll-area, aspect-ratio,
   //   resizable, marker, trace, attachment, message-scroller, questionnaire, file-path-chip,
   //   attribute-chip, file-tree, figure, toc, anchor-nav, ruled-grid, hero, direction; +292 gzip)
@@ -91,14 +114,48 @@ export const PAYLOAD_BUDGETS = {
   // + Rows for a font pair and four fonts. The names in their own fonts are a stylesheet that loads
   //   when the group opens: browser-measured 38,473 raw / 15,202 gzip.
   // + The corrections of its review: browser-measured 38,676 raw / 15,316 gzip.
-  builderJavaScript: { raw: 38_900, gzip: 15_400 },
+  // + The page is one app: Preact, which was a part of `previewJavaScript`, draws the front, the
+  //   command and the notices. The docs shell, 9,360 raw / 2,810 gzip, is no longer on the page.
+  //   After the first screen, the marks on the app and the circle of the next look load too:
+  //   80,233 raw / 36,311 gzip.
+  // + The corrections of its review: files that failed load again, a press waits for the editor of
+  //   the app, and the focus comes back from there: 81,994 raw / 37,043 gzip.
+  // + #3075 the app takes the charts of each theme, also in the samples of the choices:
+  //   82,113 raw / 37,115 gzip.
+  // + The link that did not load stays behind a later message, and a message has the text that
+  //   the browser does not copy, and comes into sight: 82,491 raw / 37,266 gzip.
+  // + The command fades only while a part of it is out of sight, the front says the name of a pair
+  //   with one font once, and the open window takes a new place after a change of its tab or of the
+  //   height of the app: 82,580 raw / 37,300 gzip.
+  // + The parts of the first builder are gone: 82,363 raw / 37,215 gzip.
+  // + The next look is there before the press, and the front and the app show it together:
+  //   85,572 raw / 38,521 gzip.
+  builderJavaScript: { raw: 86_000, gzip: 38_600 },
+  // What only this page has: its stylesheet with the colors and controls of the landing page, the
+  // letters of the font names in the front, the marks on the app, and the names of the tokens that
+  // move to their next value: 62,499 raw / 21,870 gzip. Of the docs it loads only the font sheet.
+  // + #3280 the colors of code in the link preview also move from theme to theme: 62,702 raw /
+  //   21,911 gzip.
+  builderStyles: { raw: 63_000, gzip: 22_000 },
   // Loads at the first use of the preview: Preact, the icon sets and the default screen.
   // + #3070 the four weekly trends use @netscript/charts/trend on first interaction with Overview.
   //   Measured 106,097 raw / 39,826 gzip. The builder loads no chart code on first paint.
   // + #3088 OverTime, Ranking and ChartProvider on first interaction, 158,140 raw / 62,702 gzip.
   // + The charts of the analytics screen are in chunks of their own, so the shared chart code is in
   //   more files: 157,417 raw / 62,891 gzip.
-  previewJavaScript: { raw: 159_000, gzip: 63_000 },
+  // + Preact is in `builderJavaScript`: 142,639 raw / 56,767 gzip.
+  // + ChartScope stands in the file of ChartProvider. The samples of the chart forms use it, and
+  //   write no second script element of their settings: 143,054 raw / 56,890 gzip.
+  // + #3075 the charts of the preview take the settings and forms of each theme, and parts keep their
+  //   own colors: 144,306 raw / 57,419 gzip. The overview has the weeks of each category.
+  previewJavaScript: { raw: 145_000, gzip: 57_500 },
+  // Loads when the page is quiet, so that the first change does not wait: the theme function, the
+  // codec, Shuffle, the forms and `previewJavaScript`. The files of a theme or two come on top.
+  // Nothing of it loads ahead for a visitor who saves data: 426,891 raw / 143,255 gzip.
+  // + #3324 the menu forms in `forms.css`: 427,128 raw / 143,281 gzip. Only the raw
+  //   ceiling went up.
+  // + #3328 the menu forms in `forms.css`: 429,401 raw / 143,415 gzip.
+  builderAhead: { raw: 430_000, gzip: 143_500 },
   // HTML of the first screen: 22,386 raw / 3,417 gzip when the budget was set.
   // + The overview of the shared shop has a full navigation, order figures and a table; its 43 icons
   //   are 25,816 of 62,547 raw bytes: 5,507 gzip. Only the raw ceiling went up, from 40,000.
@@ -107,8 +164,28 @@ export const PAYLOAD_BUDGETS = {
   // + #3088 Weekly revenue and category ranking, including the accessible table, 63,030 raw / 6,892 gzip.
   // + The entry of the analytics screen in the navigation, 63,975 raw / 6,918 gzip.
   finishedScreen: { raw: 64_000, gzip: 7_000 },
-  builderPresets: { raw: 16_000, gzip: 4_000 },
+  // What the app in the frame needs to show a theme, with its charts: 5,811 raw / 805 gzip.
+  builderPresets: { raw: 6_000, gzip: 900 },
+  // Each of these loads when somebody opens it: scripts, styles and data together.
+  // The window in the app with real components for its choices: 106,379 raw / 40,086 gzip.
+  // + The window goes along when the app gets narrow, wide or low: 106,689 raw / 40,241 gzip.
+  // + It chooses its side again when the app has another width: 106,729 raw / 40,262 gzip.
+  // + #3325 a menu opens at its button, not in the corner of the page: 106,877 raw / 40,329 gzip.
+  // + #3328 the menus bring their code for a submenu below its row: 112,528 raw / 42,638 gzip.
+  builderEditor: { raw: 113_000, gzip: 42_700 },
+  // The list of settings with its pictures and the search. The stylesheets count as the site build
+  // minifies them: 46,363 raw / 15,158 gzip.
+  builderList: { raw: 47_000, gzip: 15_200 },
+  // The wall of themes. Its pictures load as they come into sight: 5,268 raw / 2,384 gzip.
+  // + An empty field says what to enter: 5,308 raw / 2,399 gzip.
+  builderWall: { raw: 6_000, gzip: 2_500 },
 } as const;
+
+/** The steps in which the theme builder and the app of its preview load. */
+export type BuilderPayload = Exclude<
+  keyof typeof PAYLOAD_BUDGETS,
+  'componentCss' | 'formsCss' | 'blocksCss'
+>;
 
 /** Registry item type whose stylesheets count toward the `blocksCss` budget. */
 export const BLOCK_CSS_ITEM_TYPE = 'registry:block';

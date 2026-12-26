@@ -7,7 +7,7 @@ order: 15
 
 # Testing Fresh pages
 
-This page shows how to unit-test Fresh routes, loaders, layouts, and defer regions with
+Unit-test Fresh routes, loaders, layouts, and defer regions with
 `@netscript/fresh/testing`, without an HTTP server. The fixtures build the same context shape your
 route code reads at runtime, so a test calls your loader directly and inspects the result.
 

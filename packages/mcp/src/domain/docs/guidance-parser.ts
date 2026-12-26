@@ -147,10 +147,13 @@ function resolveInternalTarget(
     const targetSlug = target.startsWith('#')
       ? sourceSlug
       : normalizeDocsSlug(decodeURIComponent(resolved.pathname));
-    const fragment = decodeURIComponent(resolved.hash.slice(1));
+    const fragment = decodeURIComponent(resolved.hash.slice(1)).trim();
+    const targetSection = fragment
+      ? (/^[a-z0-9_-]+$/.test(fragment) ? fragment : slugifyDocsHeading(fragment))
+      : '';
     return {
       targetSlug,
-      ...(fragment ? { targetSection: slugifyDocsHeading(fragment) } : {}),
+      ...(targetSection ? { targetSection } : {}),
     };
   } catch {
     return undefined;

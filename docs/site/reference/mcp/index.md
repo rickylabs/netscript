@@ -7,10 +7,11 @@ templateEngine: [vento, md]
 # `@netscript/mcp`
 
 The Model Context Protocol server for NetScript workspaces. It publishes 35 token-bounded MCP tools
-that let a coding agent monitor a running app, debug a correlated execution, inspect and run
+over newline-delimited JSON-RPC on stdio, with no npm MCP SDK in the dependency graph.
+
+The tools let a coding agent monitor a running app, debug a correlated execution, inspect and run
 governed Drizzle database workflows, read telemetry, run the doctor, search the documentation,
-discover package exports, inspect UI registries, and trigger policy-checked CLI commands over
-newline-delimited JSON-RPC on stdio, with no npm MCP SDK in the dependency graph.
+discover package exports, inspect UI registries, and trigger policy-checked CLI commands.
 
 Most consumers never import this package: `netscript agent init` installs it as an MCP server and
 `netscript agent mcp` runs it. See [Agent tooling](/ai/agent-tooling/) for how the CLI, skills and

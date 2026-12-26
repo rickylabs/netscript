@@ -5,5 +5,18 @@
   "flavor": null,
   "density": "comfortable",
   "sourceDensity": "Comfortable",
-  "style": "style-tactile"
+  "style": "style-tactile",
+  "charts": {
+    "marks": "squares",
+    "axis": "left",
+    "grid": "dots",
+    "readout": "dark",
+    "curve": "step",
+    "forms": {
+      "time": "bars",
+      "share": "waffle",
+      "ranking": "units",
+      "spread": "dots"
+    }
+  }
 }

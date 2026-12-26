@@ -13,7 +13,7 @@ Auth is the identity layer behind your NetScript services.
 | Export | Entrypoint | Purpose |
 | --- | --- | --- |
 | `@netscript/auth-better-auth` | `./mod.ts` | [Factories](#factories), [options and integration types](#options-and-integration-types) and [re-exported auth contracts](#re-exported-auth-contracts). |
-| `@netscript/auth-better-auth/passwordless` | `./src/passwordless/mod.ts` | Hardened passwordless sign-in wrappers (`createNetscriptMagicLinkPlugin`, `createNetscriptEmailOtpPlugin`, `createNetscriptPhoneOtpPlugin`) over Layer 1 `@netscript/email` and `@netscript/sms` transports (RFC 0022). |
+| `@netscript/auth-better-auth/passwordless` | `./src/passwordless/mod.ts` | Hardened passwordless sign-in wrappers (`createNetscriptMagicLinkPlugin`, `createNetscriptEmailOtpPlugin`, `createNetscriptPhoneOtpPlugin`) over Layer 1 `@netscript/email` and `@netscript/sms` transports. |
 
 ## Factories
 

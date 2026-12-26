@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Breaking:** Removed the deprecated singular `WORKER_CONCURRENCY` environment variable fallback
+  (scheduled for removal after `0.0.8`). Rename any `WORKER_CONCURRENCY` env var and any
+  `"ConcurrencyEnvVar": "WORKER_CONCURRENCY"` entry in `appsettings.json` to `WORKERS_CONCURRENCY`.
 - Add inert `./service` exports for `startWorkersService` and `WorkersServiceOptions`, using native
   explicit auth, CORS and listener options. Explicit listener values take precedence over legacy
   context/environment port defaults. The plural entrypoint delegates with its existing public policy

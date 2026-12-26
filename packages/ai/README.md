@@ -5,12 +5,12 @@
 [![Docs](https://img.shields.io/badge/docs-rickylabs.github.io-blue)](https://rickylabs.github.io/netscript/)
 
 **The zero-dependency AI engine core for NetScript: domain contracts, capability ports, model and
-tool registries, a bounded agent loop, an MCP client stack, and a composition root — providers stay
+tool registries, a bounded agent loop, an MCP client stack, and a composition root. Providers stay
 on their own subpaths until imported.**
 
 The base entrypoint ships **no** concrete provider and takes **no** `@netscript/*` runtime
-dependency. Providers self-register as an import side effect — exactly like `@netscript/kv/redis`
-registers its adapter — so no provider SDK enters your module graph until an app opts in. The tool
+dependency. Providers self-register as an import side effect (just like `@netscript/kv/redis`
+registers its adapter), so no provider SDK enters your module graph until an app opts in. The tool
 system validates input with [Standard Schema](https://standardschema.dev/) (bring zod, valibot,
 arktype, or a hand-written schema), the agent loop is a bounded, cancellable typestate machine, and
 every capability is a port with a safe default, so an unconfigured runtime is safe to hold and
@@ -18,26 +18,26 @@ inspect.
 
 ## Why teams use it
 
-- **Bundle isolation, enforced** — `import '@netscript/ai'` pulls zero provider dependencies;
+- **Bundle isolation, enforced**: `import '@netscript/ai'` pulls zero provider dependencies;
   `@netscript/ai/anthropic` pulls only `@tanstack/ai-anthropic`, `@netscript/ai/openai-compatible`
   only `@tanstack/ai-openai`. A test imports each subpath in a fresh subprocess and asserts the
   registry contains exactly that one provider.
-- **Self-registering providers** — Anthropic, OpenAI-compatible (any Chat Completions or Responses
+- **Self-registering providers**: Anthropic, OpenAI-compatible (any Chat Completions or Responses
   endpoint), OpenRouter, Ollama, and OpenAI-compatible embeddings and vision, each a subpath that
   registers its factory on import and re-exports the provider class for direct construction.
-- **Bounded, cancellable agent loop** — `createAgentLoop` drives multi-turn conversations with a
+- **Bounded, cancellable agent loop**: `createAgentLoop` drives multi-turn conversations with a
   `maxSteps` cap, a pluggable history strategy, real summed provider `Usage` (no estimation), and
   `AbortSignal` / `loop.stop()` cancellation that always unwinds cleanly.
-- **Owned chat surface** — `createChatClient` returns an owned `ChatClientPort` streaming an owned
+- **Owned chat surface**: `createChatClient` returns an owned `ChatClientPort` streaming an owned
   event union (`text` | `tool-call` | `finish` | `error`); no provider-SDK type escapes the public
   surface, and per-call `connection` options support one-turn credential overrides.
-- **Standard Schema tool system** — `defineAiTool` + `createToolRegistry` define, register, and
+- **Standard Schema tool system**: `defineAiTool` + `createToolRegistry` define, register, and
   dispatch server-executable tools with input validated before the handler runs; `renderUiTool`
   ships the generative-UI wire contract consumed by `@netscript/fresh-ui`.
-- **MCP client stack** — streamable-HTTP and stdio transports behind owned ports, a multi-server
+- **MCP client stack**: streamable-HTTP and stdio transports behind owned ports, a multi-server
   transport pool, and `registerMcpTools` to bridge remote MCP tools into the same registry seam the
   agent loop already drives.
-- **A2UI v1.0 stack** — `@netscript/ai/a2ui` provides zero-dependency wire validators, an atomic
+- **A2UI v1.0 stack**: `@netscript/ai/a2ui` provides zero-dependency wire validators, an atomic
   surface store, Basic Catalog v1.0 components and functions, and fail-closed link/secret guards;
   `@netscript/ai/a2ui/express` adds the `Express.g4` streaming parser/compiler/decompiler with
   explicit `isFinal` truncation detection; `@netscript/ai/a2ui/macros` adds the
@@ -48,12 +48,12 @@ inspect.
   `@netscript/ai/a2ui/agent` lets an agent loop answer with surfaces;
   `@netscript/ai/a2ui/mcp` adds the A2UI MCP Catalog (`McpApp`, `callMcpTool`, pure-TS JMESPath
   `transformData`, linear-time `regexCapture`) and `application/a2ui+json` A2UI-over-MCP resources.
-- **MCP Apps protocol & sandbox security** — `@netscript/ai/mcp-apps` provides
+- **MCP Apps protocol & sandbox security**: `@netscript/ai/mcp-apps` provides
   `io.modelcontextprotocol/ui` (`2026-01-26`) metadata schemas, visibility enforcement, separate
   Proxy vs Guest CSP builders, and pre-serialization bridge payload guards.
-- **Agent skills** — `@netscript/ai/skills` validates a small `SKILL.md` standard, matches by tag or
+- **Agent skills**: `@netscript/ai/skills` validates a small `SKILL.md` standard, matches by tag or
   opt-in embeddings, and loads full instruction bodies only on demand.
-- **Ports with safe defaults** — telemetry defaults to a no-op; capabilities that need a real
+- **Ports with safe defaults**: telemetry defaults to a no-op; capabilities that need a real
   adapter throw a typed `AiNotConfiguredError` until injected.
 
 ## Architecture
@@ -70,8 +70,8 @@ flowchart LR
 ```
 
 The core owns contracts, registries, and the loop; providers and the MCP stack live on subpaths and
-enter the module graph only when imported. Real adapters — such as the `@netscript/telemetry`-backed
-`TelemetryPort` — are injected through the composition root; the core never imports them.
+enter the module graph only when imported. Real adapters (such as the `@netscript/telemetry`-backed
+`TelemetryPort`) are injected through the composition root; the core never imports them.
 
 ## Install
 
@@ -113,8 +113,8 @@ const { output } = await registry.dispatch('add', { a: 2, b: 3 });
 console.log(output); // { sum: 5 }
 ```
 
-Invalid input throws `ToolInputValidationError`; an unknown tool name throws `ToolNotFoundError` —
-the handler never sees either.
+Invalid input throws `ToolInputValidationError`; an unknown tool name throws `ToolNotFoundError`.
+The handler never sees either.
 
 ## Providers and the model registry
 
@@ -167,7 +167,7 @@ counts; a fresh usage observer is created per turn and reported fields replace e
 instead of adding cumulative counts.
 
 The OpenAI-compatible provider reaches any endpoint that speaks the OpenAI Chat Completions or
-Responses API — point `baseURL` at DeepSeek, Together, vLLM, or a local gateway; with no `models`
+Responses API. Point `baseURL` at DeepSeek, Together, vLLM, or a local gateway; with no `models`
 configured the remote endpoint is the authority on its own catalog. Streaming is cancelled by
 passing an `AbortSignal`, and per-call `connection` options override credentials and endpoints for
 one turn without touching provider defaults. Configuration errors identify missing field names but
@@ -253,16 +253,16 @@ The loop is a typestate machine
 errored`, exposed as `loop.state`).
 Exceeding `maxSteps` emits an `error` chunk carrying `AgentMaxStepsExceededError`; a missing tool
 handler yields an `error`-state `ToolResult` rather than throwing; on abort the generator always
-returns — nothing leaks. An injected `TelemetryPort` turns each run into a `gen_ai.chat` span with
+returns with nothing leaked. An injected `TelemetryPort` turns each run into a `gen_ai.chat` span with
 per-turn spans and tool-call events.
 
 ## Request context (never reaches the model)
 
-Some state belongs to one run but must stay invisible to the model — the ids of documents just
+Some state belongs to one run but must stay invisible to the model: the ids of documents just
 ingested, the tenant or auth subject, a correlation id. `AgentLoopInput.context` is the supported
 channel for it. Anything else you might reach for is a path _to_ the provider:
 `GenerationOptions.providerOptions` merges into the adapter's validated `modelOptions`, and message
-text is, of course, exactly what the model reads.
+text is exactly what the model reads.
 
 ```typescript
 import { createAgentLoop } from '@netscript/ai/agent';
@@ -284,7 +284,7 @@ for await (
 }
 ```
 
-The bag is opaque to the engine — it reads no key and serializes it nowhere. It is delivered to
+The bag is opaque to the engine: it reads no key and serializes it nowhere. It is delivered to
 exactly two places:
 
 | Consumer               | How it arrives                                                                                                                      |
@@ -334,7 +334,7 @@ await registerMcpTools(registry, pool);
 ```
 
 Remote MCP tools land in the same `ToolRegistryPort` seam as local ones, so the agent loop calls
-them identically. Pooled tool results surface embedded `ui://` resources as `uiResources` — the
+them identically. Pooled tool results surface embedded `ui://` resources as `uiResources`, the
 payload the `@netscript/fresh-ui` MCP widget renders.
 
 Treat remote MCP servers as optional infrastructure: give startup a caller-owned deadline, then
@@ -418,13 +418,23 @@ The always-current symbol list is
 [`deno doc jsr:@netscript/ai@<version>`](https://jsr.io/@netscript/ai/doc) (pin `<version>` on the
 pre-release line, as above).
 
+## Permissions
+
+- **Root `.`, `./contracts`, `./ports`, `./tools`, `./agent`, `./skills`, `./a2ui*`, `./mcp-apps`, `./testing`:**
+  run in memory and require no Deno permissions.
+- **Provider subpaths (`./anthropic`, `./openai-compatible`, `./openai-embeddings`, `./openrouter`, `./ollama`):**
+  require `--allow-net` for model API calls and `--allow-env` when reading provider API keys from
+  the environment.
+- **`./mcp`:** requires `--allow-net` for streamable-HTTP MCP servers and `--allow-run` / `--allow-env`
+  when spawning stdio MCP server subprocesses.
+
 ## Docs
 
-- **Reference — runtime, registries, loop, tools, and MCP APIs**:
+- **Reference** (runtime, registries, loop, tools, and MCP APIs):
   [rickylabs.github.io/netscript/reference/ai/](https://rickylabs.github.io/netscript/reference/ai/)
-- **AI overview — how the engine, chat UI, and plugin fit together**:
+- **AI overview** (how the engine, chat UI, and plugin fit together):
   [rickylabs.github.io/netscript/ai/](https://rickylabs.github.io/netscript/ai/)
-- **AI engine — composition, providers, and the agent loop in depth**:
+- **AI engine** (composition, providers, and the agent loop in depth):
   [rickylabs.github.io/netscript/ai/engine/](https://rickylabs.github.io/netscript/ai/engine/)
 - **API docs on JSR**: [jsr.io/@netscript/ai/doc](https://jsr.io/@netscript/ai/doc)
 
@@ -433,17 +443,17 @@ pre-release line, as above).
 The core is runtime-neutral TypeScript with no permissions of its own. Provider subpaths wrap the
 TanStack AI clients, perform network access (`--allow-net` under Deno), and read their API keys from
 the environment when not passed explicitly (`--allow-env`). The real telemetry adapter lives in
-`@netscript/telemetry/ai` and is injected as a `TelemetryPort` — this core never imports it.
+`@netscript/telemetry/ai` and is injected as a `TelemetryPort`; this core never imports it.
 
 ## License
 
-Apache-2.0 — see [LICENSE](https://github.com/rickylabs/netscript/blob/main/LICENSE). Published to
+Apache-2.0. See [LICENSE](https://github.com/rickylabs/netscript/blob/main/LICENSE). Published to
 JSR with cryptographically verified provenance.
 
 ### Qualified TanStack dependency family
 
-The provider bridge and Fresh AI client are qualified together on AI core `0.65.0`, Anthropic
-adapter `0.19.5`, OpenAI adapter `0.27.0`, MCP adapter `0.8.0`, and Preact adapter `0.19.5`. Adapter
+The provider bridge and Fresh AI client are qualified together on the exact TanStack AI core and
+Anthropic, OpenAI, MCP and Preact adapter versions in each package's `deno.json`. Adapter
 patch releases can change their AI core peer requirements, so these imports use exact versions.
 Update the family together.
 
@@ -453,9 +463,7 @@ the workspace lock or configuration and checks the resolved peers. CI includes t
 `ci:quality`. To qualify a released artifact, append `--published-version <exact-version>`; this
 resolves the public Anthropic and OpenAI provider exports without consumer dependency overrides.
 
-This framework repair makes EIS-Chat's application-level TanStack AI compatibility pins removable
-once the coordinated framework release passes published-consumer qualification. A source PR or
-dry-run alone does not establish that release.
+Applications do not need their own TanStack AI compatibility pins for this family.
 
 The cold guard inventories every resolved npm release, including `openai-base` and external peer
 holders; it checks metadata without an adapter-name assumption. Fresh UI maintains a separate frozen

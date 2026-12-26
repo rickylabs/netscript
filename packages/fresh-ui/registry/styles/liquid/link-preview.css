@@ -1,0 +1,5 @@
+/* What the preview of a link looks like inside. */
+/* The colours of the code are made for the ground of a code block. */
+.ns-link-preview.ns-link-preview {
+  --ns-link-preview-hue: 88%;
+}

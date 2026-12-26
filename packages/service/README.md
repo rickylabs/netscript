@@ -5,7 +5,7 @@
 [![Docs](https://img.shields.io/badge/docs-rickylabs.github.io-blue)](https://rickylabs.github.io/netscript/)
 
 **The service runtime for NetScript: turn an oRPC router into a running Hono service with health
-probes, OpenAPI, Scalar docs, request tracing, and graceful shutdown — in one call.**
+probes, OpenAPI, Scalar docs, request tracing, and graceful shutdown in one call.**
 
 A production service is never just its handlers. It needs CORS, request logging, an OpenAPI
 document, live/ready health probes an orchestrator can poll, tracing on every request, and a
@@ -20,27 +20,27 @@ ports and factories are available through `./auth`.
 
 ## Why teams use it
 
-- **One-call preset** — `defineService(router, options)` wires CORS, logging, OpenAPI JSON, Scalar
+- **One-call preset**: `defineService(router, options)` wires CORS, logging, OpenAPI JSON, Scalar
   docs, RPC, service info, and health, then starts the listener and returns a `RunningService`
   handle with `addr` and an idempotent `stop()`.
-- **Fluent builder** — `createService(router, config)` composes the same stages step by step, then
+- **Fluent builder**: `createService(router, config)` composes the same stages step by step, then
   `serve()` starts a listener or `build()` returns a mountable app.
-- **Health probes** — `withHealth()` adds `/health`, `/health/live`, and `/health/ready`;
+- **Health probes**: `withHealth()` adds `/health`, `/health/live`, and `/health/ready`;
   `healthChecks.database`, `.kv`, `.service`, and `.custom` cover common dependencies.
-- **Graceful lifecycle** — `onShutdown()` registers LIFO teardown hooks; `serve()` drains in-flight
+- **Graceful lifecycle**: `onShutdown()` registers LIFO teardown hooks; `serve()` drains in-flight
   requests, installs `SIGINT`/`SIGTERM` handlers, and accepts an external `AbortSignal`.
-- **Explicit bind address** — `serve({ hostname })` and `defineService(router, { hostname })` bind
+- **Explicit bind address**: `serve({ hostname })` and `defineService(router, { hostname })` bind
   one interface, such as `'127.0.0.1'` for a loopback-only listener, on both the plain and the TLS
   listener; omitting it keeps the all-interfaces default.
-- **Middleware slot and body limit** — `defineService(router, { middleware, bodyLimit })` installs
+- **Middleware slot and body limit**: `defineService(router, { middleware, bodyLimit })` installs
   caller middleware after CORS and logging and before auth, and an opt-in request-body limit that
   answers oversized bodies with a typed JSON `413` on both the RPC and OpenAPI projections.
-- **One app-wide budget** — `createRuntimeHost()` invokes existing service, worker, queue, and
+- **One app-wide budget**: `createRuntimeHost()` invokes existing service, worker, queue, and
   database drains in deterministic phase order and returns one aggregate report.
-- **Tracing on every request** — the builder registers tracing middleware as the outermost layer on
+- **Tracing on every request**: the builder registers tracing middleware as the outermost layer on
   every service, so each request gets a server span with W3C propagation and the service name
   recorded, with no per-service wiring.
-- **Explicit auth policy** — the preset requires native guards or a public opt-out with a reason.
+- **Explicit auth policy**: the preset requires native guards or a public opt-out with a reason.
   `./auth` ships provider-agnostic ports plus static-credential, trusted-header, contract-policy,
   and scope-authorizer factories.
 
@@ -66,7 +66,7 @@ the pre-release line. Generated NetScript service entrypoints already import the
 
 ## Quick example
 
-```typescript
+```typescript no-check:imports consumer-owned router module
 import { defineService } from '@netscript/service';
 import { router } from './router.ts';
 
@@ -180,6 +180,7 @@ returns 401. Add `'/health'` to retain the prefix capability, or use the six exa
 Omitted, empty and `['/health']` lists preserve public health. Configure health checks before
 `build()`; health checks snapshot when installed, while readiness checks retain their live array.
 
+<!-- copy-ok: version breaking-change upgrade heading names the target release -->
 ## CORS migration (breaking in 0.0.8)
 
 Under `withCors()`, the service's native CORS decision is authoritative on every response, including
@@ -235,11 +236,11 @@ remain supported; a credentialed callback returning `'*'` grants no ACAO header.
 receive their exact ACAO; other origins receive none, so the browser refuses access to the response.
 CORS is a browser response policy, not authentication or CSRF protection.
 
-The owner-approved browser auth topology is a BFF: the Fresh app owns sign-in/callback and its
+The browser auth topology is a backend for frontend (BFF): the Fresh app owns sign-in/callback and its
 first-party session cookie, and its server forwards a bearer through the SDK contribution to
-services. Browser-to-service credentialed CORS is not part of this topology. Generated BFF routes
-and a real browser session round trip are follow-up scope of
-[#1386](https://github.com/rickylabs/netscript/issues/1386).
+services. Browser-to-service credentialed CORS is not part of this topology. Installing the auth
+plugin into a Fresh workspace generates the BFF routes. See
+[Add authentication](https://rickylabs.github.io/netscript/identity-access/how-to/add-authentication/).
 
 ## Supervised cluster listeners
 
@@ -319,7 +320,7 @@ Reach for `createService()` when a service needs explicit, stage-by-stage compos
 authorization pattern declares access on the contract procedure and opts the application into
 enforcement with `createContractAuthorizer()`:
 
-```ts
+```ts no-check:imports consumer-owned contract and router modules
 import { createService } from '@netscript/service';
 import {
   createContractAuthorizer,
@@ -548,25 +549,36 @@ calls when the service stops. Tool metadata is public. Keep credentials in the p
 The always-current symbol list is
 [`deno doc jsr:@netscript/service@<version>`](https://jsr.io/@netscript/service/doc).
 
+## Permissions
+
+- **HTTP service runtime (`.`, `./http`, `./mcp`, `./commands`, `./commands/relay`, `./rate-limit`):**
+  requires `--allow-net` for the HTTP listener and health probes, `--allow-env` for `PORT`,
+  `NETSCRIPT_CORS_ORIGINS`, and Aspire service discovery, plus `--unstable-kv` when using KV-backed
+  health or rate-limit stores and `--unstable-net` when enabling POSIX `cluster` port sharing.
+- **`./internal-credential`:** requires `--allow-env` and scoped `--allow-read` for
+  `NETSCRIPT_INSTALLATION_SECRET_FILE`.
+- **`./auth`, `./rpc-path`, `./commands/testing`, and in-process `app.fetch(...)` tests:** run in
+  memory with no network or filesystem permissions.
+
 ## Docs
 
-- **Services & SDK — the pillar this package implements**:
+- **Services & SDK** (the pillar this package implements):
   [rickylabs.github.io/netscript/services-sdk/](https://rickylabs.github.io/netscript/services-sdk/)
 - **Reference**:
   [rickylabs.github.io/netscript/reference/service/](https://rickylabs.github.io/netscript/reference/service/)
-- **How-to — add a service**:
+- **How-to** (add a service):
   [rickylabs.github.io/netscript/how-to/add-a-service/](https://rickylabs.github.io/netscript/how-to/add-a-service/)
 - **API docs on JSR**: [jsr.io/@netscript/service/doc](https://jsr.io/@netscript/service/doc)
 
 ## Compatibility
 
-Requires Deno 2.x — the runtime listens through `Deno.serve` and installs `Deno.addSignalListener`
+Requires Deno 2.x; the runtime listens through `Deno.serve` and installs `Deno.addSignalListener`
 handlers. Services need `--allow-net` (listener and health probes) and `--allow-env`; database and
 KV health checks add the permissions of the client they probe.
 
 ## License
 
-Apache-2.0 — see [LICENSE](https://github.com/rickylabs/netscript/blob/main/LICENSE). Published to
+Apache-2.0. See [LICENSE](https://github.com/rickylabs/netscript/blob/main/LICENSE). Published to
 JSR with cryptographically verified provenance.
 
 ## Command definitions and canonical codecs
@@ -1022,14 +1034,14 @@ proxies must overwrite or append the actual peer address; malformed or oversized
 the socket address. This client-address policy does not enable auth protocol-header trust.
 
 See
-[Protect an anonymous service route](../../docs/site/services-sdk/how-to/protect-an-anonymous-route.md)
+[Protect an anonymous service route](https://rickylabs.github.io/netscript/services-sdk/how-to/protect-an-anonymous-route/)
 for a shared KV example.
 
 ## Procedure-level rate limits and request correlation
 
 Use `.withProcedureRateLimit()` to enforce post-auth principal/tenant quotas or public
 IPv6-`/64`-bucketed procedure quotas inside the oRPC procedure pipeline. The stage validates
-`limit`, `windowMs`, `ipv6Prefix`, and RFC 0008 `store.validate?.({ limit, windowMs })`
+`limit`, `windowMs`, `ipv6Prefix`, and the optional `store.validate?.({ limit, windowMs })`
 synchronously at registration, rejects sharing the same `RateLimitStore` instance with HTTP-edge
 `.withRateLimit()` (preventing `2×` HTTP double-counting), and emits HTTP `429` plus a
 `Retry-After` header (derived from `decision.retryAt ?? decision.resetAt` via oRPC's

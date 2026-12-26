@@ -14,7 +14,7 @@ import {
 } from '../../../packages/fresh-ui/src/tokens/theme/theme-contract.ts';
 import { CHART_RULES } from '../../../packages/fresh-ui/src/tokens/theme/chart-settings.ts';
 import { ICON_LIBRARIES } from './catalog.ts';
-import { BRAND_CHOICES } from './color-choices.ts';
+import { BRAND_CHOICES } from './brand-choices.ts';
 import { FONT_PAIRS, FONT_SETTINGS, type FontSettings } from './font-choices.ts';
 import {
   changeSetting,
@@ -138,7 +138,7 @@ export function shuffledLook(
     shadows: THEME_SHADOW_PRESETS,
     borders: THEME_BORDER_PRESETS,
     lines: THEME_LINE_PRESETS,
-    icons: ICON_LIBRARIES.map(({ id }) => id),
+    icons: ICON_LIBRARIES,
   };
   for (let round = 0; round < 40; round++) {
     const next = shuffle(current, locks, choices, shown);

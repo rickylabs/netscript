@@ -14,12 +14,12 @@ KV-backed authentication backend with one environment variable, `NETSCRIPT_AUTH_
 switching providers later is a configuration change.
 
 {{ comp.learningPath({ steps: [
-{ label: "1 · Scaffold", href: "/tutorials/workspace/01-scaffold/" },
-{ label: "2 · Auth", href: "/tutorials/workspace/02-auth/" },
-{ label: "3 · Workspace data", href: "/tutorials/workspace/03-workspace-data/" },
-{ label: "4 · Provision job", href: "/tutorials/workspace/04-provision-job/" },
-{ label: "5 · Route authz", href: "/tutorials/workspace/05-route-authz/" },
-{ label: "6 · Deploy", href: "/tutorials/workspace/06-deploy/" }
+{ label: "Scaffold", href: "/tutorials/workspace/01-scaffold/" },
+{ label: "Auth", href: "/tutorials/workspace/02-auth/" },
+{ label: "Workspace data", href: "/tutorials/workspace/03-workspace-data/" },
+{ label: "Provision job", href: "/tutorials/workspace/04-provision-job/" },
+{ label: "Route authz", href: "/tutorials/workspace/05-route-authz/" },
+{ label: "Deploy", href: "/tutorials/workspace/06-deploy/" }
 ] }) }}
 
 ## What you will build
@@ -155,16 +155,16 @@ that satisfies the `AuthBackendPort` seam defined by `@netscript/plugin-auth-cor
 is `kv-oauth`, the optional `InteractiveFlowPort`):
 
 {{ comp.tabbedCode({ tabs: [
-{
-label: "Compose the kv-oauth backend",
-lang: "ts",
-code: "// services/auth/src/backend.ts\nimport { createKvOAuthBackend, getRequiredEnv, providers } from '@netscript/auth-kv-oauth';\n\n// providers.google(...) is a preset that fills the OIDC endpoints for you.\nexport const backend = await createKvOAuthBackend({\n  provider: providers.google({\n    clientId: getRequiredEnv('NETSCRIPT_AUTH_CLIENT_ID'),\n    clientSecret: getRequiredEnv('NETSCRIPT_AUTH_CLIENT_SECRET'),\n    redirectUri: getRequiredEnv('NETSCRIPT_AUTH_REDIRECT_URI'),\n  }),\n});\n\n// backend implements AuthBackendPort AND the optional InteractiveFlowPort,\n// so the auth-api signin + callback endpoints are live on this backend.\nconsole.log(backend.name); // 'kv-oauth'"
-},
-{
-label: "Custom OIDC provider",
-lang: "ts",
-code: "// Same factory, but define the OIDC provider yourself when your IdP is\n// not one of the built-in presets.\nimport { createKvOAuthBackend, defineOAuthProvider, getRequiredEnv } from '@netscript/auth-kv-oauth';\n\nconst provider = defineOAuthProvider({\n  id: 'my-idp',\n  clientId: getRequiredEnv('NETSCRIPT_AUTH_CLIENT_ID'),\n  clientSecret: getRequiredEnv('NETSCRIPT_AUTH_CLIENT_SECRET'),\n  authorizationEndpoint: getRequiredEnv('NETSCRIPT_AUTH_AUTHORIZATION_ENDPOINT'),\n  tokenEndpoint: getRequiredEnv('NETSCRIPT_AUTH_TOKEN_ENDPOINT'),\n  userInfoEndpoint: getRequiredEnv('NETSCRIPT_AUTH_USERINFO_ENDPOINT'),\n  redirectUri: getRequiredEnv('NETSCRIPT_AUTH_REDIRECT_URI'),\n  scopes: ['openid', 'profile', 'email'],\n});\n\nexport const backend = await createKvOAuthBackend({ provider });"
-}
+  {
+    label: "Compose the kv-oauth backend",
+    lang: "ts",
+    code: "// services/auth/src/backend.ts\nimport { createKvOAuthBackend, getRequiredEnv, providers } from '@netscript/auth-kv-oauth';\n\n// providers.google(...) is a preset that fills the OIDC endpoints for you.\nexport const backend = await createKvOAuthBackend({\n  provider: providers.google({\n    clientId: getRequiredEnv('NETSCRIPT_AUTH_CLIENT_ID'),\n    clientSecret: getRequiredEnv('NETSCRIPT_AUTH_CLIENT_SECRET'),\n    redirectUri: getRequiredEnv('NETSCRIPT_AUTH_REDIRECT_URI'),\n  }),\n});\n\n// backend implements AuthBackendPort AND the optional InteractiveFlowPort,\n// so the auth-api signin + callback endpoints are live on this backend.\nconsole.log(backend.name); // 'kv-oauth'"
+  },
+  {
+    label: "Custom OIDC provider",
+    lang: "ts",
+    code: "// Same factory, but define the OIDC provider yourself when your IdP is\n// not one of the built-in presets.\nimport { createKvOAuthBackend, defineOAuthProvider, getRequiredEnv } from '@netscript/auth-kv-oauth';\n\nconst provider = defineOAuthProvider({\n  id: 'my-idp',\n  clientId: getRequiredEnv('NETSCRIPT_AUTH_CLIENT_ID'),\n  clientSecret: getRequiredEnv('NETSCRIPT_AUTH_CLIENT_SECRET'),\n  authorizationEndpoint: getRequiredEnv('NETSCRIPT_AUTH_AUTHORIZATION_ENDPOINT'),\n  tokenEndpoint: getRequiredEnv('NETSCRIPT_AUTH_TOKEN_ENDPOINT'),\n  userInfoEndpoint: getRequiredEnv('NETSCRIPT_AUTH_USERINFO_ENDPOINT'),\n  redirectUri: getRequiredEnv('NETSCRIPT_AUTH_REDIRECT_URI'),\n  scopes: ['openid', 'profile', 'email'],\n});\n\nexport const backend = await createKvOAuthBackend({ provider });"
+  }
 ] }) }}
 
 `@netscript/plugin-auth-core` defines the seam the auth plugin composes against: the

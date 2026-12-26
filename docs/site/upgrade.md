@@ -32,7 +32,7 @@ export `handlers`. Middleware keeps `handler`.
 Build the app with Vite and start the Nitro server from `.output/server/index.mjs`. Check a page
 request and an island interaction against that build. The
 [Fresh runtime reference](/reference/fresh-runtime/) describes the server entry point.
-[RFC 0017](https://github.com/rickylabs/netscript/blob/next/rfcs/0017-fresh3-unified-web-runtime.md)
+The [runtime design document](https://github.com/rickylabs/netscript/blob/next/rfcs/0017-fresh3-unified-web-runtime.md)
 describes the unified runtime.
 
 If you store [query snapshots](/web-layer/query-bridge/#dehydrate-or-props), regenerate them
@@ -187,7 +187,7 @@ Node 22.11+ compatibility).
 ## AI stack and TanStack AI 1.x
 
 [`@netscript/ai`](/reference/ai/) and [`@netscript/fresh/ai`](/reference/fresh/) now use the
-`@tanstack/ai` 1.x family (`@tanstack/ai@1.15.0`, `@tanstack/ai-anthropic@1.4.1`,
+`@tanstack/ai` 1.x family (`@tanstack/ai@1.16.0`, `@tanstack/ai-anthropic@1.4.1`,
 `@tanstack/ai-client@1.6.0`, `@tanstack/ai-mcp@1.5.0`, `@tanstack/ai-openai@1.5.0`, and
 `@tanstack/ai-preact@1.3.0`).
 
@@ -241,7 +241,7 @@ NetScript replaces Prisma 7 with Drizzle ORM v1 and Drizzle Kit v1 across all fi
 runtime, `DatabaseAdapter`, `@netscript/prisma-adapter-mysql`, or Prisma client codegen survives
 into the Drizzle release.
 
-### 1. Adopt an existing 0.0.x PostgreSQL Prisma workspace
+### 1. Adopt an existing PostgreSQL workspace with Prisma {#1-adopt-an-existing-00x-postgresql-prisma-workspace}
 
 Run the one-shot PostgreSQL adoption command from the workspace root before upgrading dependencies:
 

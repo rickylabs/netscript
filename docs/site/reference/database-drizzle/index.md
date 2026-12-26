@@ -7,8 +7,9 @@ title: '@netscript/database-drizzle'
 
 Use Drizzle on the server to describe the tables your application owns. Generate
 a Zod schema for the browser and review SQL changes before applying them. On
-Node, use Node 22.18+ or 24.11+ with ESM. The
-[database ports](../database/index.md) define how an adapter reaches the database, and the dialect
+Node, use Node 22.18+ or 24.11+ with ESM.
+
+The [database ports](../database/index.md) define how an adapter reaches the database, and the dialect
 adapters execute them against
 [PostgreSQL 18](../database-drizzle-postgres/index.md),
 [MySQL](../database-drizzle-mysql/index.md),
@@ -101,7 +102,7 @@ An observer failure leaves the database outcome unchanged.
 
 | Symbol | Purpose |
 | --- | --- |
-| `developmentTelemetry`, `DevelopmentTelemetryOptions`, `ObservedSpace`, `SpaceDialect` | Record a span for each query in development. The tables in `spaces` name the spans. Outside development it returns `undefined`. |
+| `databaseTelemetry`, `DatabaseTelemetryOptions`, `ObservedSpace`, `SpaceDialect` | Record a span and the duration of each query. The tables in `spaces` name the spans. With `enabled: false` it returns `undefined`. |
 | `instrument`, `DbTelemetryOptions`, `DbInstrumentation` | Register a tracer, meter, operations and an optional log callback for a target. |
 | `DbOperation`, `DbQueryScope` | Choose a registered operation and capture the parent context, row security state and transaction depth. |
 | `InstrumentedConnection` | Install one plugin per physical connection. Wrap the awaited query with `run` during an exclusive checkout. |
@@ -110,6 +111,35 @@ An observer failure leaves the database outcome unchanged.
 Keep raw SQL, parameter values and credentials out of registered operation names.
 Instrumentation omits driver messages. Use `snapshotMetrics` for totals and await
 `shutdown` to drain work and flush the meter once.
+
+### Spans and metrics of a query
+
+A generated project passes `databaseTelemetry` to each of its databases. The function records the
+queries of a target in each environment. A span has the kind `CLIENT` and these attributes:
+
+| Attribute | Value |
+| --- | --- |
+| `db.query.summary` | The command and the table, such as `SELECT members`. This is also the name of the span. |
+| `db.operation.name` | `SELECT`, `INSERT`, `UPDATE`, `DELETE` or `OTHER` |
+| `db.collection.name` | The table or view. A statement without a known table has the name of its space. |
+| `db.namespace` | The target and the schema, such as `main.app` |
+| `db.system.name` | `postgresql`, `mysql`, `microsoft.sql_server` or `sqlite` |
+| `netscript.db.target`, `netscript.db.space` | The target and the space |
+| `netscript.db.rls_active` | Whether the row security of a tenant is active for the query |
+| `netscript.db.tx_depth` | How many transactions surround the transaction of the query. `0` without one. |
+| `error.type` | The `DbError` code of a failed query, such as `db.constraint.unique`, or `unknown` |
+| `db.query.text` | The statement, in development |
+
+The exception of a failed query has the same code in place of the message of the driver.
+
+| Metric | Records |
+| --- | --- |
+| `db.client.operation.duration` | The duration of each query in seconds, with target, space, command and error code |
+| `db.client.connection.use_time` | The time that a call of `execute` or a transaction holds its connection, in seconds |
+| `db.client.connection.count`, `db.client.connection.pending_requests` | The open connections of a PostgreSQL pool, and the callers that wait for one |
+
+`enabled: false` turns the spans and the metrics of a target off. A query inside `observe` of an
+`instrument` with the same target has only the span of `instrument`.
 
 ### Statements in development
 
@@ -141,9 +171,9 @@ returns the result.
 SQLite and Turso read a double-quoted word as a string when no name fits. The text keeps the
 word where only a name can stand, such as a table, an alias or a column behind its table. In an
 expression it keeps the columns of the table when the query reads only one.
-`developmentTelemetry` takes the columns from `spaces`.
+`databaseTelemetry` takes the columns from `spaces`.
 
-Set `queryText: false` to leave the statement out in development. `developmentTelemetry` and
+Set `queryText: false` to leave the statement out in development. `databaseTelemetry` and
 `instrument` both have the option.
 
 ## Migrations

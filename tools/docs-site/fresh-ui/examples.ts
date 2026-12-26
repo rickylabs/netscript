@@ -1,5 +1,9 @@
 import type { PropDoc } from './catalog.ts';
 
+/** A menu with every kind of row, for the bar and for the right click. */
+const ORDER_MENU =
+  '[{id:"order",kind:"label",label:"Order 1042"},{id:"edit",label:"Edit order",shortcut:"E",onSelect:()=>report("Order opened")},{id:"mine",kind:"checkbox",label:"Assign to me",checked:mine,onCheckedChange:setMine},{id:"send",kind:"submenu",label:"Send to",items:["Warehouse","Carrier","Accounting"].map((label)=>({id:label,label,onSelect:()=>report("Order sent: "+label)}))},{id:"status",kind:"submenu",label:"Status",items:["Paid","Packed","Shipped"].map((label)=>({id:label,kind:"radio",label,checked:label===status,onCheckedChange:()=>setStatus(label)}))},{id:"line",kind:"separator"},{id:"cancel",label:"Cancel order",shortcut:"X",intent:"destructive",onSelect:()=>report("Order canceled")}]';
+
 /** Rich examples are JSX expressions; C is replaced by the actual registry export at build time. */
 const RICH_EXAMPLES: Readonly<Record<string, string>> = {
   'alert-dialog':
@@ -24,12 +28,13 @@ const RICH_EXAMPLES: Readonly<Record<string, string>> = {
     '<C label="Order navigation" items={[{id:"orders",label:"Orders",href:"#orders"}]} />',
   'stepper':
     '<C steps={[{id:"details",title:"Order details",status:"current"},{id:"confirm",title:"Confirm order",status:"upcoming"}]} />',
-  'menubar':
-    '<C label="Order actions" menus={[{id:"file",label:"File",items:[{id:"save",label:"Save order",onSelect:()=>report("Saved")}]}]} />',
+  'menubar': `<C label="Orders" menus={[{id:"order",label:"Order 1042",items:${ORDER_MENU}}]} />`,
+  'link-preview':
+    '<><C /><p data-link-preview>A <a href="/web-layer/route/">route contract</a> keeps the parameters and the search values of a page in one place. <a href="/web-layer/form/#csrf">The token of a form</a> stops forged requests, and <a href="/web-layer/partials/">a partial</a> loads one region again without the rest of the page.</p></>',
   'hover-card':
     '<C triggerLabel="Maya Rossi" title="Maya Rossi" description="Customer since 2024" />',
   'context-menu':
-    '<C label="Order actions" items={[{id:"save",label:"Save order",onSelect:()=>report("Saved")}]}><Button variant="outline">Order actions</Button></C>',
+    `<C label="Order 1042" items={${ORDER_MENU}}>Right click for the menu of order 1042</C>`,
   'item': '<C title="Order SO–10480">Ready for fulfillment</C>',
   'kbd': '<C>Ctrl+K</C>',
   'collapsible': '<C label="Order details">Ready for fulfillment</C>',

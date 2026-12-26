@@ -9,6 +9,7 @@ Saga DSL, runtime ports, adapters, transports, stores, telemetry, config and tes
 NetScript sagas. `defineSaga` builds a frozen, typed definition (state, handlers, compensations,
 signals, queries), and the runtime drives it through explicit ports for storage, transport, clock
 and idempotency, so applications inject their own durability and tests inject in-memory doubles.
+
 The deployable [`@netscript/plugin-sagas`](/reference/sagas/) plugin binds this core to a NetScript
 host; use the core directly for custom hosts, libraries and tests.
 

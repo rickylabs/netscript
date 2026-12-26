@@ -71,6 +71,10 @@
         padding-inline: var(--ns-space-1);
       }
     }
+    & .ns-dashboard__sidebar-footer {
+      border: 0;
+      padding-block: 0;
+    }
     & .ns-dashboard__sidebar-footer:not(:has(:is(button, a, input, select, textarea, [tabindex]))) {
       position: absolute;
       width: 1px;

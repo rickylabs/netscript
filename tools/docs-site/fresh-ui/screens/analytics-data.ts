@@ -205,7 +205,27 @@ export const CHECKOUT_FACTS: Facts = [
   ['Orders from 100 visits', (100 * sum(orders) / CHECKOUT[0].people).toFixed(1)],
 ];
 
-export const BEST_SELLERS: typeof PRODUCTS = PRODUCTS.filter(({ sold }) => sold > 0);
+/**
+ * Pieces sold in the five weeks before, and in each week since then. The last week has the order of
+ * the totals, so a chart of the places agrees with the numbers beside it.
+ */
+const SOLD: Readonly<Record<string, readonly [before: number, weeks: readonly number[]]>> = {
+  'Stoneware mug set': [471, [88, 96, 101, 124, 115]],
+  'Linen apron': [402, [92, 62, 58, 81, 78]],
+  'Cutlery set': [236, [38, 66, 60, 62, 56]],
+  'Enamel pot': [168, [40, 19, 17, 31, 34]],
+  'Brass candlestick': [104, [12, 21, 24, 23, 16]],
+};
+
+export const BEST_SELLERS: readonly {
+  readonly name: string;
+  readonly sold: number;
+  readonly before: number;
+  readonly weeks: readonly number[];
+}[] = PRODUCTS.filter(({ sold }) => sold > 0).map(({ name, sold }) => {
+  const [before, weeks] = SOLD[name];
+  return { name, sold, before, weeks };
+});
 
 /** Part of the customers who order again in the months after their first order. */
 export const LOYALTY: readonly {

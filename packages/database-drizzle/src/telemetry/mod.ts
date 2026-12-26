@@ -13,10 +13,10 @@
  * @module
  */
 export {
-  developmentTelemetry,
-  type DevelopmentTelemetryOptions,
+  databaseTelemetry,
+  type DatabaseTelemetryOptions,
   type ObservedSpace,
-} from './development.ts';
+} from './database-telemetry.ts';
 export {
   type DbInstrumentation,
   type DbTelemetryOptions,

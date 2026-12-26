@@ -6,13 +6,12 @@ import { postgresCapabilities, resolvePostgresConnection } from '../domain/capab
 import { mapPostgresError } from '../domain/errors.ts';
 import { targetIdentifier } from '../domain/identifiers.ts';
 import { TENANT_ROLE_NAME } from '../domain/principals.ts';
-import { assertNoActiveProbe, EFFECT_TX_PROBE_NAME } from '../domain/probes.ts';
 import type { PostgresClientPort } from '../ports/pool.ts';
+import { buildPostgresSpaceHandle } from './space-handle.ts';
 import {
   type ActiveTargetRuntime,
   runTargetTransaction,
   RUNTIME_SYMBOL,
-  runTransactionOnClient,
   unwrapPostgresDrizzle,
 } from './transaction.ts';
 import type {
@@ -253,147 +252,12 @@ export function buildPostgresDatabaseDefinition<
       for (const [targetName, ordered] of Object.entries(orderedByTarget)) {
         const rt = targets.get(targetName)!;
         for (const descriptor of ordered) {
-          spaceHandles[descriptor.id] = Object.freeze({
+          spaceHandles[descriptor.id] = buildPostgresSpaceHandle({
+            handle,
+            rt,
+            targetName,
             descriptor,
-            target: targetName,
-            async execute<T>(
-              work: (drizzleDb: TDriverDb) => Promise<T>,
-              execOpts?: { readonly signal?: AbortSignal; readonly operationName?: string },
-            ): Promise<T> {
-              assertNoActiveProbe(EFFECT_TX_PROBE_NAME, targetName);
-              const existingTx = rt.scope.current();
-              if (existingTx) {
-                const guarded = unwrapPostgresDrizzle<TDriverDb>(handle, descriptor, existingTx, {
-                  operationName: execOpts?.operationName,
-                });
-                return await work(guarded);
-              }
-              // RLS-enabled spaces automatically wrap standalone calls in a tenant transaction.
-              if (descriptor.rls?.enabled) {
-                return await runTargetTransaction(
-                  rt,
-                  [descriptor.id],
-                  (tx) =>
-                    work(
-                      unwrapPostgresDrizzle<TDriverDb>(handle, descriptor, tx, {
-                        operationName: execOpts?.operationName,
-                      }),
-                    ),
-                  execOpts,
-                );
-              }
-              const checkoutStart = performance.now();
-              const client = await rt.pool.acquire(execOpts?.signal);
-              let retire = false;
-              const controller = new AbortController();
-              const signal = execOpts?.signal
-                ? AbortSignal.any([execOpts.signal, controller.signal])
-                : controller.signal;
-              try {
-                if (!rt.connectedClients.has(client.rawConnection)) {
-                  if (rt.hooks) {
-                    await rt.hooks.observe('onConnect', {
-                      target: targetName,
-                      space: descriptor.id,
-                    });
-                  }
-                  rt.connectedClients.add(client.rawConnection);
-                }
-                let live = true;
-                const guarded = adapters.createGuardedDb(client, {
-                  target: targetName,
-                  space: descriptor.id,
-                  rlsActive: false,
-                  txDepth: 0,
-                  signal,
-                  hooks: rt.hooks,
-                  telemetry: rt.telemetry,
-                  operationName: execOpts?.operationName ?? rt.defaultOperation,
-                  assertActive: () => {
-                    if (!live || signal.aborted) {
-                      throw new DbError('db.tx.context_mismatch', {
-                        target: targetName,
-                        space: descriptor.id,
-                      });
-                    }
-                  },
-                  runNested: <R>(nested: () => Promise<R>): Promise<R> => {
-                    if (rt.scope.current()) {
-                      return runTargetTransaction(rt, [descriptor.id], () => nested(), { signal });
-                    }
-                    return runTransactionOnClient(rt, client, [descriptor.id], () => nested(), {
-                      signal,
-                    }).then(
-                      (res) => {
-                        if (res.retire) retire = true;
-                        return res.value;
-                      },
-                      (err) => {
-                        if (client.closed || client.inTransaction) retire = true;
-                        throw err;
-                      },
-                    );
-                  },
-                });
-                try {
-                  return await work(guarded);
-                } finally {
-                  live = false;
-                  controller.abort();
-                }
-              } catch (error) {
-                if (execOpts?.signal?.aborted || client.closed || client.inTransaction) {
-                  retire = true;
-                }
-                throw mapPostgresError(error, { target: targetName, space: descriptor.id });
-              } finally {
-                if (retire || execOpts?.signal?.aborted || client.closed || client.inTransaction) {
-                  await client.destroy();
-                }
-                rt.pool.release(client);
-                rt.telemetry?.useTime(performance.now() - checkoutStart);
-              }
-            },
-            pipeline<T>(work: (drizzleDb: TDriverDb) => Promise<T>): Promise<T> {
-              assertNoActiveProbe(EFFECT_TX_PROBE_NAME, targetName);
-              if (rt.scope.current()) {
-                return Promise.reject(
-                  new DbError('db.tx.context_mismatch', {
-                    target: targetName,
-                    space: descriptor.id,
-                  }),
-                );
-              }
-              if (descriptor.rls?.enabled) {
-                return Promise.reject(
-                  new DbError('db.capability.unsupported', {
-                    target: targetName,
-                    space: descriptor.id,
-                  }),
-                );
-              }
-              return spaceHandles[descriptor.id]!.execute(work);
-            },
-            parallel<T>(work: (drizzleDb: TDriverDb) => Promise<T>): Promise<T> {
-              assertNoActiveProbe(EFFECT_TX_PROBE_NAME, targetName);
-              if (rt.scope.current()) {
-                return Promise.reject(
-                  new DbError('db.tx.context_mismatch', {
-                    target: targetName,
-                    space: descriptor.id,
-                  }),
-                );
-              }
-              if (descriptor.rls?.enabled) {
-                return Promise.reject(
-                  new DbError('db.capability.unsupported', {
-                    target: targetName,
-                    space: descriptor.id,
-                  }),
-                );
-              }
-              return spaceHandles[descriptor.id]!.execute(work);
-            },
+            adapters,
           });
         }
       }

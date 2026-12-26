@@ -4,11 +4,12 @@ dialog[data-part='content'][data-side] {
   margin: 0;
   padding: 0;
   border: none;
-  background: var(--ns-card);
+  /* See-through cards need a solid ground. */
+  background: linear-gradient(var(--ns-card), var(--ns-card)), var(--ns-bg);
   color: var(--ns-card-fg);
   box-shadow:
-    -8px 0 30px color-mix(in srgb, var(--ns-gray-12) 35%, transparent),
-    0 0 0 1px color-mix(in srgb, var(--ns-gray-12) 10%, transparent);
+    -8px 0 30px var(--ns-shadow-overlay-color),
+    0 0 0 1px var(--ns-border-subtle);
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
   max-width: 100vw;
@@ -16,7 +17,7 @@ dialog[data-part='content'][data-side] {
 }
 
 dialog[data-part='content'][data-side]::backdrop {
-  background: color-mix(in srgb, var(--ns-gray-12) 55%, transparent);
+  background: var(--ns-overlay);
   backdrop-filter: blur(4px);
   -webkit-backdrop-filter: blur(4px);
 }
@@ -93,7 +94,7 @@ dialog[data-part='content'][data-side='bottom'][open] {
   border-bottom: var(--ns-border-width) solid var(--ns-border);
   position: sticky;
   top: 0;
-  background: var(--ns-card);
+  background: linear-gradient(var(--ns-card), var(--ns-card)), var(--ns-bg);
   z-index: 1;
 }
 
@@ -109,7 +110,7 @@ dialog[data-part='content'][data-side='bottom'][open] {
   border-top: var(--ns-border-width) solid var(--ns-border);
   position: sticky;
   bottom: 0;
-  background: var(--ns-card);
+  background: linear-gradient(var(--ns-card), var(--ns-card)), var(--ns-bg);
   z-index: 1;
 }
 

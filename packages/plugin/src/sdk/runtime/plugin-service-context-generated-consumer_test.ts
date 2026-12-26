@@ -1,5 +1,5 @@
 import { assert, assertEquals } from '@std/assert';
-import { toFileUrl } from '@std/path';
+import { fromFileUrl, toFileUrl } from '@std/path';
 import type { RunningService } from '@netscript/service';
 import { closeKv, getKv } from '../../../../kv/mod.ts';
 import createAuthService from '../../../../../plugins/auth/services/src/main.ts';
@@ -11,11 +11,12 @@ const serviceContextTemplate = new URL(
   '../../../../../packages/cli/src/kernel/assets/plugins/service-context.ts.template',
   import.meta.url,
 );
-const authPackageRoot = new URL('../../../../../plugins/auth/', import.meta.url);
+const tmpRoot = fromFileUrl(new URL('../../../../../.llm/tmp', import.meta.url));
 
 Deno.test('unchanged generated service context boots workers, auth, and sagas to ready', async () => {
+  await Deno.mkdir(tmpRoot, { recursive: true });
   const fixtureRoot = await Deno.makeTempDir({
-    dir: authPackageRoot.pathname,
+    dir: tmpRoot,
     prefix: '.generated-service-context-',
   });
   const fixtureUrl = toFileUrl(`${fixtureRoot}/`);

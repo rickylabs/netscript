@@ -119,8 +119,9 @@ export function createGuardedTursoDatabase(
     const start = performance.now();
     const run = () => raceWithAbort(exec(), guard.signal, guard.target, guard.space);
     try {
-      const operationName = guard.operationName ??
-        guard.telemetry?.operation?.(guard.space, baseCtx.operation, baseCtx.collection);
+      const operationName = guard.telemetry?.operation
+        ? guard.telemetry.operation(guard.space, baseCtx.operation, baseCtx.collection)
+        : guard.operationName;
       const result = guard.telemetry && operationName
         ? await guard.telemetry.observe(
           operationName,

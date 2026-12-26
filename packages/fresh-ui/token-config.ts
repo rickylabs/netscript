@@ -77,6 +77,7 @@ export {
 export {
   CHART_RULES,
   type ChartChoices,
+  type ChartSettings,
   chartSettings,
 } from './src/tokens/theme/chart-settings.ts';
 export {

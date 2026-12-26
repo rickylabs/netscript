@@ -42,7 +42,11 @@ interface DocsProps {
 
 /** A word of a sentence that leads to its section of the documentation. */
 export function Docs({ to, words, children }: DocsProps): JSX.Element {
-  return <a class='docs' href={pageUrl(to)} data-words={words ? '' : undefined}>{children}</a>;
+  return (
+    <a class='docs' href={pageUrl(to)} data-link-preview data-words={words ? '' : undefined}>
+      {children}
+    </a>
+  );
 }
 
 /** What the current choice is. One line for each choice, and the script shows one of them. */
@@ -465,7 +469,7 @@ export function Onward({ href, id, children }: {
 
 const SCHEMES: readonly string[] = ['light', 'dark'];
 
-/** A picture for each scheme and for a phone. Only the one that the screen shows gets loaded. */
+/** A picture for each scheme and for a phone. The browser loads the one for its scheme and width. */
 export function Picture({ name, text, width, height, schemes = SCHEMES }: {
   /** Start of the file names in `static/landing/`. */
   name: string;

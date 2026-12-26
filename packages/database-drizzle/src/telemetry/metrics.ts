@@ -37,12 +37,20 @@ export function createMetrics(port: MeterPort, system: string, target: string): 
   const useTime = meter.createHistogram('db.client.connection.use_time', { unit: 's' });
   const size = meter.createHistogram('netscript.db.batch.size', { unit: '{query}' });
   const common = labels(system, target);
+  const succeeded = new Map<DbOperation, ReturnType<typeof labels>>();
   const totals = { queries: 0, inFlight: 0, failures: 0, durationMs: 0 };
   const samples = new Map<string, number>();
   const cleanup: Array<() => void> = [];
   let active = 0;
   let resolveDrain: (() => void) | undefined;
   let shutdown: Promise<void> | undefined;
+
+  function labelsOf(binding: DbOperation, errorType?: string) {
+    if (errorType) return labels(system, target, binding, errorType);
+    let known = succeeded.get(binding);
+    if (!known) succeeded.set(binding, known = labels(system, target, binding));
+    return known;
+  }
 
   function gauge(name: string, unit: string) {
     const instrument = meter.createObservableGauge(name, { unit });
@@ -96,9 +104,7 @@ export function createMetrics(port: MeterPort, system: string, target: string): 
       if (errorType) totals.failures++;
       if (Number.isFinite(durationMs) && durationMs >= 0) {
         totals.durationMs += durationMs;
-        safely(() =>
-          duration.record(durationMs / 1000, labels(system, target, binding, errorType))
-        );
+        safely(() => duration.record(durationMs / 1000, labelsOf(binding, errorType)));
       }
       drain();
     },
@@ -124,7 +130,7 @@ export function createMetrics(port: MeterPort, system: string, target: string): 
     batch(binding: DbOperation, value: number) {
       open();
       measurement(value, true);
-      safely(() => size.record(value, labels(system, target, binding)));
+      safely(() => size.record(value, labelsOf(binding)));
     },
     shutdown(): Promise<void> {
       shutdown ??= Promise.resolve().then(async () => {

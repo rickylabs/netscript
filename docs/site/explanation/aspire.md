@@ -7,9 +7,10 @@ order: 7
 
 # Orchestration with Aspire
 
-This page explains why a NetScript app needs an orchestrator, how Aspire generates the resource
-graph from your plugins instead of having you hand-wire it, and what one `aspire start` stands up.
-With that model, you can reason about the running system instead of treating it as a black box.
+A NetScript app runs as several processes and containers that must start in order and find each
+other. Aspire generates the resource graph from your plugins instead of having you hand-wire it, so
+a single `aspire start` boots the whole graph. With that model, you can reason about the running
+system instead of treating it as a black box.
 
 {{ comp.diagram({ src: "/assets/diagrams/aspire-resource-graph.svg", alt: "The Aspire AppHost starts every resource of the graph: Postgres, a Redis cache, and an orders plugin with an HTTP API service, a worker and a saga-runner. The three processes share the database and cache connections, and the Aspire Dashboard observes every resource.", caption: "One `aspire start` derives a coherent resource graph from your plugins, resolves the wiring between resources, and surfaces the whole thing in a dashboard." }) }}
 
@@ -148,7 +149,7 @@ Schema for editor validation of `appsettings.json`; see the
 Every resource a contribution returns has one of a small, closed set of kinds:
 
 {{ comp.apiTable({
-  caption: "AspireResource — what a plugin contribution returns",
+  caption: "AspireResource: what a plugin contribution returns",
   rows: [
     { name: "name", type: "string", desc: "Resource name in the AppHost graph (the label you see in the dashboard)." },
     { name: "kind", type: "AspireResourceKind", desc: "One of: deno-service, deno-background, container, database, cache. The closed set keeps the graph easy to reason about." },
@@ -229,7 +230,7 @@ orientation.
   rows: [
     { name: "aspire (dashboard)", type: "the URL Aspire prints", desc: "The Aspire dashboard. The generated local profile allows anonymous dashboard access. Live resource list, logs, structured traces, and the OTLP collector (the OTLP URL Aspire prints) surface here." },
     { name: "main", type: "Container (Postgres)", desc: "Provisioned via Docker under the primary target name <code>main</code>. The recommended engine is Postgres (swap to <code>mysql</code> / <code>mssql</code>, also Containers, or file-backed <code>sqlite</code> / local <code>turso</code>, which have no container, via <code>--db</code>), persistent (DataPath <code>.data/main</code>). The database that <code>netscript db</code> commands target, reachable only once Aspire is up." },
-    { name: "redis", type: "Container (cache)", desc: "Redis cache — the default `--cache-backend`; Redis-compatible. Backs KV/queue workloads for the runtime plugins. Swap to `garnet` (also a Container) or app-level `deno-kv` via `--cache-backend`." },
+    { name: "redis", type: "Container (cache)", desc: "Redis cache. It is the default `--cache-backend` and Redis-compatible. Backs KV/queue workloads for the runtime plugins. Swap to `garnet` (also a Container) or app-level `deno-kv` via `--cache-backend`." },
     { name: "users", type: "assigned port", desc: "Example oRPC service (defineService). Routes /api/v1/users/* and the RPC surface at /api/rpc/*." },
     { name: "workers-api", type: "assigned port", desc: "Workers plugin API. /api/v1/workers/{jobs,executions,tasks,seed}; trigger via POST /api/v1/workers/jobs/{id}/trigger." },
     { name: "sagas-api", type: "assigned port", desc: "Sagas plugin API. /api/v1/sagas/{sagas,instances,publish} plus liveness at /health/live." },
@@ -252,7 +253,7 @@ config change plus a regenerate, not a hand-edit of the AppHost. The regenerate 
   rows: [
     { name: "Handler / service / app code", type: "hot or restart resource", desc: "Apps and background processors scaffold with Deno watch mode, so they reload on save. A plain service restarts from the dashboard. No regenerate, no AppHost restart." },
     { name: "Env / Permissions / Port / Workdir on a resource", type: "generate + restart AppHost", desc: "Edit the resource's section in netscript.config.ts, run `netscript service generate` to rewrite the register-*.mts layer, then restart `aspire start`." },
-    { name: "A reference: ServiceReferences / pluginReferences / dependsOn", type: "generate + restart AppHost", desc: "Same flow. Pass 2 only re-resolves and re-injects services__<name>__http__0 on the next `aspire start` — a declared-but-not-generated reference does nothing." },
+    { name: "A reference: ServiceReferences / pluginReferences / dependsOn", type: "generate + restart AppHost", desc: "Same flow. Pass 2 only re-resolves and re-injects services__<name>__http__0 on the next `aspire start`. A reference that is declared but not generated does nothing." },
     { name: "Add / remove a plugin, or a new appsettings resource", type: "generate + restart AppHost", desc: "`netscript plugin install`/`remove` (or a hand-added resource) changes the graph; the resource only joins on the next generate + `aspire start`." },
     { name: "An injected env value Aspire owns (OTEL_*, a connection string)", type: "restart the resource", desc: "Environment is read once at process start, so bounce the affected resource for the new value to take effect." }
   ]
@@ -359,12 +360,12 @@ the generated Deno processes yourself and provide your own infrastructure connec
 
 {{ comp.tabbedCode({ tabs: [
   {
-    label: "Default — with Aspire",
+    label: "Default: with Aspire",
     lang: "bash",
     code: "netscript init my-app --db postgres --service --service-name users --yes\n\n# Step 2: orchestration brings up Postgres + Redis + every process.\ncd aspire && aspire restore   # once\naspire start                    # dashboard at the URL Aspire prints\n\n# Step 3: database commands now work (provisioned through Aspire).\nnetscript db init --name init"
   },
   {
-    label: "Escape hatch — --no-aspire",
+    label: "Escape hatch: --no-aspire",
     lang: "bash",
     code: "# Scaffold WITHOUT the orchestration layer. No aspire/ folder is created.\nnetscript init my-app --db postgres --no-aspire --yes\n\n# There is no `aspire start`. Start processes yourself:\ndeno task --cwd apps/dashboard dev\n\n# You now own infrastructure: bring your own Postgres + cache and supply\n# connection strings to each process. `netscript db` has no AppHost to\n# provision through, so manage migrations against your own database URL."
   }

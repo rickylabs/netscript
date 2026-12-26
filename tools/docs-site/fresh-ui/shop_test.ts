@@ -48,6 +48,19 @@ Deno.test('the change of each figure follows from its value in the weeks before'
   }
 });
 
+Deno.test('the categories split the revenue of each week and of the weeks before', () => {
+  for (const { label, value, weeks } of CATEGORIES) assertEquals(sum(weeks), value, label);
+  const last = CATEGORIES.map(({ weeks }) => weeks[4]);
+  assertEquals(last, last.toSorted((a, b) => b - a), 'a chart of the places ends like the totals');
+  for (const [week, { label, value }] of WEEKS.entries()) {
+    assertEquals(sum(CATEGORIES.map(({ weeks }) => weeks[week])), value, label);
+  }
+  assertEquals(
+    '$' + sum(CATEGORIES.map(({ before }) => before)).toLocaleString('en-US'),
+    figure('Revenue').detail.replace('from ', ''),
+  );
+});
+
 Deno.test('the categories also add up in thousands, as the chart shows them', () => {
   const thousands = CATEGORIES.map(({ value }) => Math.round(value / 1000));
   assertEquals(sum(thousands), Math.round(sum(WEEKS.map(({ value }) => value)) / 1000));

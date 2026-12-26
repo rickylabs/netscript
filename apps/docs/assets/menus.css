@@ -83,7 +83,7 @@ dialog .ns-sheet__body {
     padding-top: 12px;
   }
 }
-@media (max-width: 1060px) {
+@media (max-width: 1139px) {
   /* The menu lies under the header, and its own button stands on the button that opened it. */
   .docs-mobile dialog {
     position: fixed;
