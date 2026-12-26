@@ -661,7 +661,7 @@ export function resolveA2uiOutput(
 
 The route sends the chunks as server-sent events and leaves out the `message` chunks, because their
 text holds the source of the blocks. Render the `a2ui-message` chunks with
-[`<A2uiSurface>`](#preact--preactsignals-renderer-a2uisurface). For a chat that survives a reload,
+[`<A2uiSurface>`](#preact-preactsignals-renderer-a2uisurface). For a chat that survives a reload,
 store them with [`createAgentA2uiEncoder`](/ai/durable-chat/#store-the-surfaces-of-an-agent).
 
 ## Streaming over `AgentChunk`
