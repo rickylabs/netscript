@@ -60,6 +60,11 @@ the former `Chart`, `ChartBlock` and `Donut` nodes with nodes from that catalog.
 - A submenu opens below its row when the window has no room beside the menu, as on a phone. The rest
   of the menu goes darker, and a second tap on the row closes the submenu. With room beside the menu
   it opens there, level with its row, and a mouse opens it by resting on the row.
+- `ContextMenu` stays open when the finger or the mouse button goes up. A right click in Firefox and
+  WebKit, and a right click or a long press in Chromium before version 156, closed it again. A second
+  right click beside an open menu opens it at the new place, with its submenus closed and the focus
+  on the first row that is not disabled. Closing it no longer scrolls the page when part of the
+  area is outside the window. Touch no longer marks the text of the area.
 - `ActionMenu.Content` takes `inFlow`, which opens the menu at its place in the page, and
   `initialFocus='none'`, which leaves the focus where it is.
 
