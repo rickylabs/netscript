@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import { AxeBuilder } from '@axe-core/playwright';
 
 test.beforeEach(async ({ page }, info) => {
@@ -209,31 +210,103 @@ test('context-menu/native-context-region', async ({ page }, info) => {
   await expect(menu).not.toBeVisible();
 });
 
-test('context-menu/an-app-that-answers-late', async ({ page }) => {
-  const region = page.getByRole('group', { name: 'Late context', exact: true }),
-    menu = page.getByRole('menu', { name: 'Late context', exact: true }),
-    calls = page.getByLabel('Late calls');
-  await page.evaluate(() => {
-    addEventListener('pointerdown', (event) => {
-      document.body.dataset.pointer = `${event.pointerId}`;
-    }, true);
+test.describe('a context menu that waits for its app', () => {
+  const errors: string[] = [];
+  const parts = (page: Page) => ({
+    region: page.getByRole('group', { name: 'Late context', exact: true }),
+    menu: page.getByRole('menu', { name: 'Late context', exact: true }),
+    first: page.getByRole('menuitem', { name: 'First', exact: true }),
+    calls: page.getByLabel('Late calls'),
+    // The app answers without a press on the page.
+    answer: () => page.locator('#late-answer').evaluate((button: HTMLElement) => button.click()),
+    /** The menu takes what the last pressed pointer does. */
+    holds: () =>
+      page.locator('[aria-label="Late context"][role="menu"]').evaluate((node) =>
+        node.hasPointerCapture(Number(document.body.dataset.pointer))
+      ),
   });
-  // The second click is beside the open menu. The app hears nothing, because the menu stays open.
-  for (const position of [{ x: 60, y: 20 }, { x: 10, y: 10 }]) {
-    await region.hover({ position });
+  test.beforeEach(async ({ page }) => {
+    errors.length = 0;
+    page.on('pageerror', ({ message }) => errors.push(message));
+    await page.evaluate(() => {
+      addEventListener('pointerdown', (event) => {
+        document.body.dataset.pointer = `${event.pointerId}`;
+      }, true);
+      addEventListener('pointerup', (event) => {
+        document.body.dataset.up = (event.target as Element).id;
+      }, true);
+    });
+  });
+  test.afterEach(() => expect(errors).toEqual([]));
+
+  test('context-menu/an-app-that-answers-while-the-button-is-down', async ({ page }) => {
+    const { region, menu, first, calls, answer, holds } = parts(page);
+    await region.hover({ position: { x: 60, y: 20 } });
     await page.mouse.down({ button: 'right' });
-    await expect(menu).toBeVisible();
-    // The menu waits for the app, and still takes the release.
-    expect(
-      await menu.evaluate((node) => node.hasPointerCapture(Number(document.body.dataset.pointer))),
-    ).toBe(true);
-    await page.mouse.up({ button: 'right' });
-    await expect(menu.getByRole('menuitem', { name: 'First', exact: true })).toBeFocused();
     await expect(calls).toHaveText('true');
-  }
-  await region.click({ position: { x: 4, y: 4 } });
-  await expect(menu).not.toBeVisible();
-  await expect(calls).toHaveText('true false');
+    await expect(menu).toBeHidden();
+    // Chromium forgets a button that is down when the page changes, until the mouse moves.
+    await region.hover({ position: { x: 61, y: 20 } });
+    await answer();
+    await expect(first).toBeFocused();
+    expect(await holds()).toBe(true);
+    await page.mouse.up({ button: 'right' });
+    await expect(first).toBeFocused();
+    await menu.getByRole('menuitem', { name: 'More', exact: true }).click();
+    const inside = page.getByRole('menuitem', { name: 'Inside', exact: true });
+    await expect(inside).toBeVisible();
+    // The second click is beside the open menu. The app hears nothing, because the menu stays open.
+    await region.scrollIntoViewIfNeeded();
+    const area = (await region.boundingBox())!;
+    const x = Math.ceil(area.x) + 10, y = Math.ceil(area.y) + 10;
+    await page.mouse.move(x, y);
+    await page.mouse.down({ button: 'right' });
+    expect(await holds()).toBe(true);
+    await page.mouse.up({ button: 'right' });
+    await expect(first).toBeFocused();
+    await expect(inside).toBeHidden();
+    await expect(menu).toHaveCSS('left', `${x}px`);
+    await expect(menu).toHaveCSS('top', `${y}px`);
+    await expect(calls).toHaveText('true');
+    // A click beside the menu asks the app to close it.
+    await region.click({ position: { x: 4, y: 4 } });
+    await expect(calls).toHaveText('true false');
+    await answer();
+    await expect(menu).toBeHidden();
+  });
+
+  test('context-menu/an-app-that-answers-after-the-release', async ({ page }) => {
+    const { region, menu, first, calls, answer, holds } = parts(page);
+    await region.click({ button: 'right', position: { x: 10, y: 10 } });
+    await expect(calls).toHaveText('true');
+    await answer();
+    await expect(first).toBeFocused();
+    expect(await holds()).toBe(false);
+    await page.keyboard.press('Escape');
+    await answer();
+    await expect(menu).toBeHidden();
+  });
+
+  test('context-menu/an-app-that-refuses', async ({ page }) => {
+    const { region, menu, first, calls, answer, holds } = parts(page);
+    await region.hover({ position: { x: 10, y: 10 } });
+    await page.mouse.down({ button: 'right' });
+    await expect(calls).toHaveText('true');
+    // No menu opens, so the pointer still belongs to the page.
+    await page.locator('#late-answer').hover();
+    expect(await holds()).toBe(false);
+    await page.mouse.up({ button: 'right' });
+    await expect(page.locator('body')).toHaveAttribute('data-up', 'late-answer');
+    await expect(menu).toBeHidden();
+    // The app opens the menu in the next press, and that press keeps its click.
+    await page.locator('#late-answer').evaluate((button: HTMLElement) =>
+      button.addEventListener('pointerdown', () => button.click(), { once: true })
+    );
+    await page.mouse.down();
+    await expect(first).toBeFocused();
+    expect(await holds()).toBe(false);
+    await page.mouse.up();
+  });
 });
 
 test('context-menu/destructive-text-role-and-activation', async ({ page }) => {

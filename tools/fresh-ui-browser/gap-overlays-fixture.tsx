@@ -7,7 +7,6 @@ import { ContextMenu } from '../../packages/fresh-ui/registry/components/ui/cont
 export function Overlays() {
   const [actions, setActions] = useState(0), [cancels, setCancels] = useState(0);
   const [menuAction, setMenuAction] = useState(''), [bookmarks, setBookmarks] = useState(true);
-  const [late, setLate] = useState<boolean[]>([]);
   const [fixedOpen, setFixedOpen] = useState(false), [request, setRequest] = useState('');
   return (
     <section id='overlays'>
@@ -111,18 +110,38 @@ export function Overlays() {
         Disabled context area
       </ContextMenu>
       <output aria-label='Context action'>{menuAction}</output>
+      <LateContext />
+    </section>
+  );
+}
+
+/** The app decides about the menu when the button is clicked, or never. */
+function LateContext() {
+  const [open, setOpen] = useState(false), [calls, setCalls] = useState<boolean[]>([]);
+  return (
+    <>
       <ContextMenu
         label='Late context'
-        open={late.at(-1) ?? false}
-        onOpenChange={(open) => setTimeout(() => setLate((calls) => [...calls, open]), 5)}
+        open={open}
+        onOpenChange={(next) => setCalls((calls) => [...calls, next])}
         items={[
+          {
+            id: 'off',
+            kind: 'submenu',
+            label: 'Off',
+            disabled: true,
+            items: [{ id: 'hidden', label: 'Hidden' }],
+          },
           { id: 'one', label: 'First' },
           { id: 'more', kind: 'submenu', label: 'More', items: [{ id: 'in', label: 'Inside' }] },
         ]}
       >
         The app opens this menu
       </ContextMenu>
-      <output aria-label='Late calls'>{late.join(' ')}</output>
-    </section>
+      <button type='button' id='late-answer' onClick={() => setOpen(calls.at(-1) ?? false)}>
+        Answer
+      </button>
+      <output aria-label='Late calls'>{calls.join(' ')}</output>
+    </>
   );
 }

@@ -39,46 +39,32 @@ export function ContextMenu(
     [point, setPoint] = useState<{ x: number; y: number } | null>(null),
     [round, setRound] = useState(0);
   const root = useRef<HTMLDivElement>(null), trigger = useRef<HTMLDivElement>(null), id = useId();
-  const held = useRef(0);
+  /** The pointer of the press that asked for the menu. */
+  const pressed = useRef(-1);
   const unavailable = disabled || items.length === 0, isOpen = !unavailable && (open ?? local);
   const change = (next: boolean) => {
     if (next === isOpen) return;
     if (open === undefined) setLocal(next);
     onOpenChange?.(next);
   };
+  // Part of the area can be outside the window, and the page stays where it is.
+  const focusArea = () => trigger.current?.focus({ preventScroll: true });
   const close = () => {
     change(false);
-    trigger.current?.focus();
+    focusArea();
   };
   const menu = () =>
     root.current?.querySelector<HTMLElement>('[data-scope="context-menu"][data-part="content"]');
   const invoke = (x: number, y: number) => {
     if (unavailable) return;
     setPoint({ x, y });
-    // An open menu goes to the new place and starts again, with its submenus closed.
-    if (isOpen) setRound(round + 1);
+    if (isOpen) {
+      // An open menu starts again at the new place. The focus leaves its row before the row goes.
+      focusArea();
+      setRound(round + 1);
+    }
     change(true);
   };
-  /**
-   * On most systems the menu opens while the pointer is still down. The browser closes a menu when a
-   * pointer goes up beside it, so the menu takes the release of the pointer that opened it.
-   */
-  const hold = (pointer: number) => {
-    try {
-      menu()?.setPointerCapture(pointer);
-      held.current = pointer;
-    } catch {
-      // The pointer is up already, as on Windows.
-    }
-  };
-  // A menu that closes gives the pointer back.
-  useLayoutEffect(() => {
-    const content = menu();
-    if (!isOpen || !content) return;
-    return () => {
-      if (content.hasPointerCapture(held.current)) content.releasePointerCapture(held.current);
-    };
-  }, [isOpen]);
   // The menu stays at the pointer and in the window, also while a submenu grows in it.
   useLayoutEffect(() => {
     const content = menu();
@@ -93,14 +79,19 @@ export function ContextMenu(
       );
     };
     stay();
-    // A press beside an open menu has moved the focus to the area.
-    if (!content.contains(document.activeElement)) {
-      content.querySelector<HTMLElement>('[role^="menuitem"]:not(:disabled)')?.focus();
+    // On most systems the menu opens while the pointer is still down. The browser closes a menu when
+    // a pointer goes up beside it, so the menu takes the release of the press that opened it.
+    const pointer = pressed.current;
+    try {
+      content.setPointerCapture(pointer);
+    } catch {
+      // The keyboard opened it, or the finger is up already.
     }
     const sizes = new ResizeObserver(stay);
     sizes.observe(content, { box: 'border-box' });
     addEventListener('resize', stay);
     return () => {
+      if (content.hasPointerCapture(pointer)) content.releasePointerCapture(pointer);
       sizes.disconnect();
       removeEventListener('resize', stay);
     };
@@ -121,8 +112,15 @@ export function ContextMenu(
         ) return;
         if (unavailable) return;
         event.preventDefault();
+        if (event instanceof PointerEvent) {
+          pressed.current = event.pointerId;
+          // An app can open the menu later, or not at all. The next press is another one.
+          addEventListener('pointerdown', () => pressed.current = -1, {
+            capture: true,
+            once: true,
+          });
+        }
         invoke(event.clientX, event.clientY);
-        if (event instanceof PointerEvent) hold(event.pointerId);
       }}
       onFocusOut={(event) => {
         props.onFocusOut?.(event);
@@ -159,6 +157,7 @@ export function ContextMenu(
         {children}
       </div>
       <ActionMenu.Root
+        key={round}
         id={id}
         open={isOpen}
         onOpenChange={change}
@@ -185,7 +184,7 @@ export function ContextMenu(
             } else if (event.key === 'Tab') close();
           }}
         >
-          <MenuItems key={round} items={items} onClose={close} />
+          <MenuItems items={items} onClose={close} />
         </ActionMenu.Content>
       </ActionMenu.Root>
     </div>
