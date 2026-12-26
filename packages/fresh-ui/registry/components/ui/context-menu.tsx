@@ -113,9 +113,9 @@ export function ContextMenu(
         ) return;
         if (unavailable) return;
         event.preventDefault();
-        // A mouse with only its left button down drags something. On a Mac, Control makes it a right
-        // click.
-        const drags = event.buttons === 1 && !event.ctrlKey;
+        // On Windows, the right button is up again, and another one can still drag. On a Mac, Control
+        // makes the left button a right click.
+        const drags = (event.buttons & 2) === 0 && !event.ctrlKey;
         if (event instanceof PointerEvent && !(event.pointerType === 'mouse' && drags)) {
           pressed.current = event.pointerId;
         }

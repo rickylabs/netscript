@@ -623,30 +623,39 @@ test.describe('a context menu that opens before the release', () => {
     await page.mouse.up({ button: 'right' });
   });
 
-  for (const [name, ctrlKey] of [['a-drag', false], ['a-click-with-control', true]] as const) {
+  for (
+    const [name, button, buttons, ctrlKey] of [
+      ['a-drag', 'left', 1, false],
+      ['a-drag-with-the-middle-button', 'middle', 4, false],
+      ['a-click-with-control', 'left', 1, true],
+    ] as const
+  ) {
     test(`floating/a-context-menu-and-${name}`, async ({ page }) => {
       const { x, y, order } = await open(page, 'bloom');
-      // On Windows, the right button is up before the event, and the left one can still drag. On a
+      // On Windows, the right button is up before the event, and another one can still drag. On a
       // Mac, Control and the left button open the menu.
       await page.mouse.move(x + 8, y + 4);
-      await page.mouse.down();
-      await region(page).evaluate((node, { ctrlKey, clientX, clientY }) =>
-        node.dispatchEvent(
-          new PointerEvent('contextmenu', {
-            bubbles: true,
-            cancelable: true,
-            clientX,
-            clientY,
-            ctrlKey,
-            button: 2,
-            buttons: 1,
-            pointerId: Number(document.body.dataset.pointer),
-            pointerType: 'mouse',
-          }),
-        ), { ctrlKey, clientX: x + 8, clientY: y + 4 });
+      await page.mouse.down({ button });
+      await region(page).evaluate(
+        (node, { buttons, ctrlKey, clientX, clientY }) =>
+          node.dispatchEvent(
+            new PointerEvent('contextmenu', {
+              bubbles: true,
+              cancelable: true,
+              clientX,
+              clientY,
+              ctrlKey,
+              button: 2,
+              buttons,
+              pointerId: Number(document.body.dataset.pointer),
+              pointerType: 'mouse',
+            }),
+          ),
+        { buttons, ctrlKey, clientX: x + 8, clientY: y + 4 },
+      );
       await expect(order).toBeVisible();
       expect(await holds(page)).toBe(ctrlKey);
-      await page.mouse.up();
+      await page.mouse.up({ button });
     });
   }
 
