@@ -154,12 +154,14 @@ test.describe('a context menu on an iPhone', () => {
     await page.waitForTimeout(250);
     await up();
     await nothing();
-    await down(at);
-    await move(beside(11));
-    await nothing();
-    await move(at);
-    await nothing();
-    await up();
+    for (const drag of [beside(11), { x: at.x, y: at.y + 11 }]) {
+      await down(at);
+      await move(drag);
+      await nothing();
+      await move(at);
+      await nothing();
+      await up();
+    }
     // The browser takes the finger for a scroll.
     await down(at);
     await cancel();
@@ -202,8 +204,9 @@ test.describe('a context menu on an iPhone', () => {
       const at = await pointIn(part), last = { x: at.x - 6, y: at.y - 5 };
       const opened = menu(page, `${name} context`);
       await down(at);
-      // A mouse beside the finger changes nothing.
+      // A mouse beside the finger changes nothing, also when it leaves the area.
       await page.mouse.move(at.x + 3, at.y + 40);
+      await page.mouse.move(1, 1);
       await move({ x: at.x + 5, y: at.y + 5 });
       await move(last);
       // Safari sends the release to what holds the finger, also when the menu has opened under it.
@@ -260,6 +263,35 @@ test.describe('a context menu on an iPhone', () => {
     await page.waitForTimeout(600);
     expect(await heard(page)).toEqual([]);
     await up();
+    // The browser still scrolls from this row, so a finger that rests on it asks for the menu.
+    await down(at);
+    await expect(menu(page, 'Outer context')).toBeVisible();
+    await up();
+  });
+
+  test('context-menu-iphone/no-click-follows-while-a-finger-is-down', async ({ page }) => {
+    const { down, up } = finger(await visit(page, { iphone: true }));
+    const first = await pointIn(page.getByRole('link', { name: 'Open the order' }));
+    // A place in the area that the menu does not cover.
+    const second = await pointIn(area(page, 'Outer context'), 6, 6);
+    await page.evaluate(() => {
+      const part = document.querySelector('a[href="#order"]')!;
+      // A part that keeps its touches to itself.
+      part.addEventListener('touchend', (event) => event.stopPropagation());
+      addEventListener('touchend', (event) => {
+        setTimeout(() => document.title += event.defaultPrevented ? ' no click' : ' click');
+      }, true);
+      document.title = '';
+    });
+    await down(first);
+    await expect(menu(page, 'Outer context')).toBeVisible();
+    await down(first, second);
+    // One finger leaves after the other.
+    await up();
+    await expect(page).toHaveTitle('no click no click');
+    await down(second);
+    await up();
+    await expect(page).toHaveTitle('no click no click click');
   });
 
   test('context-menu-iphone/a-link-in-the-area-still-works', async ({ page }) => {
@@ -318,13 +350,15 @@ test.describe('a context menu on an iPhone', () => {
     expect(await heard(page)).toEqual(['contextmenu']);
     await expect(page.getByLabel('Area calls')).toHaveText('');
     // An area without a menu leaves the finger alone.
-    const disabled = area(page, 'Disabled context');
-    await down(await pointIn(disabled));
-    expect(await holds(disabled)).toBe(true);
-    await page.waitForTimeout(600);
-    await up();
-    await expect.poll(() => heard(page)).toEqual(['click']);
-    await expect(menu(page, 'Disabled context')).toBeHidden();
+    for (const name of ['Disabled context', 'Empty context']) {
+      const without = area(page, name);
+      await down(await pointIn(without));
+      expect(await holds(without)).toBe(true);
+      await page.waitForTimeout(600);
+      await up();
+      await expect.poll(() => heard(page)).toEqual(['click']);
+      await expect(menu(page, name)).toBeHidden();
+    }
   });
 
   test('context-menu-iphone/other-browsers-send-the-event-themselves', async ({ page }) => {
@@ -376,6 +410,7 @@ test('context-menu-iphone/a-pencil-is-a-finger', async ({ page }) => {
     });
   await pencil('mousePressed');
   await expect(menu(page, 'Order context')).toHaveCSS('left', `${x - 12}px`);
+  await expect(menu(page, 'Order context')).toHaveCSS('top', `${y - 12}px`);
   await pencil('mouseReleased');
   expect(await isOpen(menu(page, 'Order context'))).toBe(true);
 });

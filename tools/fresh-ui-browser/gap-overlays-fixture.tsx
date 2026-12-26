@@ -109,6 +109,7 @@ export function Overlays() {
       <ContextMenu label='Disabled context' disabled items={[{ id: 'none', label: 'Never opens' }]}>
         Disabled context area
       </ContextMenu>
+      <ContextMenu label='Empty context' items={[]}>Empty context area</ContextMenu>
       <output aria-label='Context action'>{menuAction}</output>
       <LateContext />
       <AreaInArea />
