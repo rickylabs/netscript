@@ -1,8 +1,12 @@
 import { DbError } from '@netscript/database/contracts';
-import type { MigrationPort } from '@netscript/database/ports';
+import type { DbOperations, MigrationPort } from '@netscript/database/ports';
 import { identifier } from '../domain/order.ts';
 import { planContent, planDigest, snapshotPlan } from '../domain/migration-plan.ts';
-import type { MigrationRegistration, MigrationSpace } from '../ports/migration-store.ts';
+import type {
+  MigrationRegistration,
+  MigrationSession,
+  MigrationSpace,
+} from '../ports/migration-store.ts';
 import { approvals, preflight } from './migration-extensions.ts';
 import { mismatch, observe, review, selection, stale } from './migration-baseline.ts';
 
@@ -11,10 +15,27 @@ function cancelled(signal?: AbortSignal) {
 }
 
 /**
+ * Extended Drizzle migration port adding single-lock `applyLatest` for interactive or automatic
+ * runs while preserving strict two-step `plan()` + `apply(approvedPlan)` on `MigrationPort`.
+ */
+export interface DrizzleMigrationPort extends MigrationPort {
+  /**
+   * Plan and apply pending migrations under a single adapter-owned target lock.
+   * Intended for interactive or automatic runs without a pre-approved plan digest.
+   * Pre-approved deployments MUST use `plan()` followed by `apply(plan, { expectedDigest })`.
+   */
+  applyLatest(
+    target: string,
+    spaceIds?: readonly string[],
+    options?: { readonly signal?: AbortSignal },
+  ): Promise<DbOperations.MigrationReceipt>;
+}
+
+/**
  * Bind a migration port to one registered target.
  * The adapter must provide durable commits and an exclusive target lock.
  * @param registration Operator policy, space metadata and a storage adapter.
- * @returns The kernel migration interface.
+ * @returns The kernel migration interface extended with single-lock `applyLatest`.
  * @example
  * ```ts
  * import { createMigrationPort, type MigrationRegistration } from '@netscript/database-drizzle/migrations';
@@ -23,7 +44,9 @@ function cancelled(signal?: AbortSignal) {
  * }
  * ```
  */
-export function createMigrationPort(registration: MigrationRegistration): MigrationPort {
+export function createMigrationPort(
+  registration: MigrationRegistration,
+): DrizzleMigrationPort {
   const { store, spaces, approvedExtensions = [], target } = registration;
   const select = selection(spaces);
   const allowed = approvals(approvedExtensions);
@@ -39,6 +62,58 @@ export function createMigrationPort(registration: MigrationRegistration): Migrat
   // A lost acknowledgment requires a new observation even if nothing committed.
   let generation = 0;
   let uncertain: readonly MigrationSpace[] | undefined;
+
+  async function commitLive(
+    session: MigrationSession,
+    selected: readonly MigrationSpace[],
+    live: Awaited<ReturnType<typeof review>>,
+    planDigestValue: string,
+    signal?: AbortSignal,
+  ): Promise<DbOperations.MigrationReceipt> {
+    const applied: string[] = [];
+    checkTarget(target);
+    cancelled(signal);
+    try {
+      for (const install of live.install) {
+        cancelled(signal);
+        await session.install(install, signal);
+      }
+      for (const step of live.pending) {
+        cancelled(signal);
+        await session.commit(step, signal);
+        applied.push(step.namespace + '.' + step.id);
+      }
+    } catch (error) {
+      if (error instanceof DbError && error.code === 'db.tx.unknown_commit_outcome') {
+        uncertain = selected;
+        generation++;
+      }
+      throw error;
+    }
+    return Object.freeze({
+      target,
+      planDigest: planDigestValue,
+      applied: Object.freeze(applied),
+    });
+  }
+
+  async function handleCommitError(
+    error: unknown,
+    selected: readonly MigrationSpace[],
+    start: number,
+  ): Promise<never> {
+    if (error instanceof DbError && error.code === 'db.tx.unknown_commit_outcome') {
+      if (start === generation) {
+        uncertain = selected;
+        generation++;
+      }
+      // The failed session may be unusable. Inspect via a new reader after release.
+      try {
+        await review(target, selected, allowed, store);
+      } catch { /* Preserve the uncertain outcome. */ }
+    }
+    throw error;
+  }
 
   return {
     async plan(name, ids) {
@@ -78,44 +153,29 @@ export function createMigrationPort(registration: MigrationRegistration): Migrat
             planContent(live.plan) !== planContent(approved) ||
             (expectedDigest !== undefined && expectedDigest !== live.plan.digest)
           ) mismatch();
-          const applied: string[] = [];
-          checkTarget(approved.target);
-          cancelled(signal);
-          try {
-            for (const install of live.install) {
-              cancelled(signal);
-              await session.install(install, signal);
-            }
-            for (const step of live.pending) {
-              cancelled(signal);
-              await session.commit(step, signal);
-              applied.push(step.namespace + '.' + step.id);
-            }
-          } catch (error) {
-            if (error instanceof DbError && error.code === 'db.tx.unknown_commit_outcome') {
-              uncertain = selected;
-              generation++;
-            }
-            throw error;
-          }
-          return Object.freeze({
-            target,
-            planDigest: approved.digest,
-            applied: Object.freeze(applied),
-          });
+          return await commitLive(session, selected, live, approved.digest, signal);
         }, signal);
       } catch (error) {
-        if (error instanceof DbError && error.code === 'db.tx.unknown_commit_outcome') {
-          if (start === generation) {
-            uncertain = selected;
-            generation++;
-          }
-          // The failed session may be unusable. Inspect via a new reader after release.
-          try {
-            await review(target, selected, allowed, store);
-          } catch { /* Preserve the uncertain outcome. */ }
-        }
-        throw error;
+        return await handleCommitError(error, selected, start);
+      }
+    },
+    async applyLatest(name, ids, options = {}) {
+      const { signal } = options;
+      cancelled(signal);
+      checkTarget(name);
+      const selected = select(ids);
+      const start = generation;
+      if (uncertain) stale();
+      try {
+        return await store.withLock(async (session) => {
+          if (uncertain || start !== generation) stale();
+          cancelled(signal);
+          checkTarget(name);
+          const live = await review(target, selected, allowed, session);
+          return await commitLive(session, selected, live, live.plan.digest, signal);
+        }, signal);
+      } catch (error) {
+        return await handleCommitError(error, selected, start);
       }
     },
     async verifyNoDrift(name, ids) {

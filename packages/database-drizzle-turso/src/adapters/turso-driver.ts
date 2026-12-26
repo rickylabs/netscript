@@ -102,7 +102,9 @@ async function openLocalBackend(config: {
     } catch (error) {
       if (opened) await opened.close().catch(() => {});
       const msg = error instanceof Error ? error.message : String(error);
-      if (!/busy|lock/i.test(msg) || Date.now() >= deadline) throw error;
+      if (!/busy|lock|wal|in use|temporarily unavailable/i.test(msg) || Date.now() >= deadline) {
+        throw error;
+      }
       await new Promise((r) => setTimeout(r, Math.min(25 * (attempt + 1), 150)));
     }
   }

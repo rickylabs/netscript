@@ -223,20 +223,35 @@ export async function provisionScopedRoles(
     }).connect();
     try {
       await handle.spaces.ns_role_admin!.execute(async (d) => {
-        const userLit = mysqlStringLiteral(runtimeUser);
-        const passLit = mysqlStringLiteral(password);
-        await d.execute(
-          sql.raw(`CREATE USER IF NOT EXISTS ${userLit}@'%' IDENTIFIED BY ${passLit}`),
+        const lockRes: unknown = await d.execute(
+          sql.raw(`SELECT GET_LOCK('netscript:provision_roles', 30) AS acquired`),
         );
-        await d.execute(sql.raw(`ALTER USER ${userLit}@'%' IDENTIFIED BY ${passLit}`));
-        await d.execute(sql.raw(`REVOKE ALL PRIVILEGES, GRANT OPTION FROM ${userLit}@'%'`));
-        await d.execute(
-          sql.raw(
-            `GRANT SELECT, INSERT, UPDATE, DELETE ON ${
-              quoteMysqlGrantDatabase(dbName)
-            }.* TO ${userLit}@'%'`,
-          ),
-        );
+        const lockRows = Array.isArray(lockRes) && Array.isArray(lockRes[0])
+          ? lockRes[0] as readonly { readonly acquired?: number | null }[]
+          : [];
+        if (Number(lockRows[0]?.acquired ?? 0) !== 1) {
+          throw new DbError('db.connection.timeout', { target: options.target });
+        }
+        try {
+          const userLit = mysqlStringLiteral(runtimeUser);
+          const passLit = mysqlStringLiteral(password);
+          await d.execute(
+            sql.raw(`CREATE USER IF NOT EXISTS ${userLit}@'%' IDENTIFIED BY ${passLit}`),
+          );
+          await d.execute(sql.raw(`ALTER USER ${userLit}@'%' IDENTIFIED BY ${passLit}`));
+          await d.execute(sql.raw(`REVOKE ALL PRIVILEGES, GRANT OPTION FROM ${userLit}@'%'`));
+          await d.execute(
+            sql.raw(
+              `GRANT SELECT, INSERT, UPDATE, DELETE ON ${
+                quoteMysqlGrantDatabase(dbName)
+              }.* TO ${userLit}@'%'`,
+            ),
+          );
+        } finally {
+          await d.execute(sql.raw(`SELECT RELEASE_LOCK('netscript:provision_roles')`)).catch(
+            () => {},
+          );
+        }
       });
     } finally {
       await handle.close();
@@ -260,24 +275,57 @@ export async function provisionScopedRoles(
     }).connect();
     try {
       await handle.spaces.ns_role_admin!.execute(async (d) => {
-        const userQ = quoteMssqlIdent(runtimeUser);
-        const userLit = sqlStringLiteral(runtimeUser);
-        const passLit = sqlStringLiteral(password);
-        await d.execute(
+        const lockRes = await d.execute(
           sql.raw(
-            `IF NOT EXISTS (SELECT 1 FROM sys.server_principals WHERE name = N${userLit}) CREATE LOGIN ${userQ} WITH PASSWORD = N${passLit}, CHECK_POLICY = OFF ELSE ALTER LOGIN ${userQ} WITH PASSWORD = N${passLit}`,
+            `DECLARE @rc INT;
+             EXEC @rc = sp_getapplock @Resource = N'netscript:provision_roles', @LockMode = 'Exclusive', @LockOwner = 'Session', @LockTimeout = 30000;
+             SELECT @rc AS rc;`,
           ),
-        );
-        await d.execute(
-          sql.raw(
-            `IF NOT EXISTS (SELECT 1 FROM sys.database_principals WHERE name = N${userLit}) CREATE USER ${userQ} FOR LOGIN ${userQ}`,
-          ),
-        );
-        for (const schemaName of options.schemas) {
-          const schemaQ = quoteMssqlIdent(schemaName);
-          await d.execute(
-            sql.raw(`GRANT SELECT, INSERT, UPDATE, DELETE ON SCHEMA::${schemaQ} TO ${userQ}`),
+        ) as { readonly recordset?: readonly { readonly rc?: number }[] };
+        const rc = Number(lockRes.recordset?.[0]?.rc ?? -999);
+        if (rc < 0) {
+          throw new DbError(
+            rc === -1 ? 'db.connection.timeout' : 'db.connection.unavailable',
+            { target: options.target },
           );
+        }
+        try {
+          const userQ = quoteMssqlIdent(runtimeUser);
+          const userLit = sqlStringLiteral(runtimeUser);
+          const passLit = sqlStringLiteral(password);
+          await d.execute(
+            sql.raw(
+              `IF NOT EXISTS (SELECT 1 FROM sys.server_principals WHERE name = N${userLit})
+               BEGIN
+                 BEGIN TRY
+                   CREATE LOGIN ${userQ} WITH PASSWORD = N${passLit}, CHECK_POLICY = OFF;
+                 END TRY
+                 BEGIN CATCH
+                   IF ERROR_NUMBER() <> 15025 THROW;
+                   ALTER LOGIN ${userQ} WITH PASSWORD = N${passLit};
+                 END CATCH
+               END
+               ELSE
+                 ALTER LOGIN ${userQ} WITH PASSWORD = N${passLit};`,
+            ),
+          );
+          await d.execute(
+            sql.raw(
+              `IF NOT EXISTS (SELECT 1 FROM sys.database_principals WHERE name = N${userLit}) CREATE USER ${userQ} FOR LOGIN ${userQ}`,
+            ),
+          );
+          for (const schemaName of options.schemas) {
+            const schemaQ = quoteMssqlIdent(schemaName);
+            await d.execute(
+              sql.raw(`GRANT SELECT, INSERT, UPDATE, DELETE ON SCHEMA::${schemaQ} TO ${userQ}`),
+            );
+          }
+        } finally {
+          await d.execute(
+            sql.raw(
+              `EXEC sp_releaseapplock @Resource = N'netscript:provision_roles', @LockOwner = 'Session';`,
+            ),
+          ).catch(() => {});
         }
       });
     } finally {
@@ -312,6 +360,9 @@ export async function provisionScopedRoles(
   try {
     await handle.transaction(async () => {
       await handle.spaces[adminSpace.id]!.execute(async (d) => {
+        await d.execute(
+          sql`SELECT pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('netscript:provision_roles', 0))`,
+        );
         if (phase === 'roles' || phase === 'all') {
           const statements = buildPrincipalProvisioningSql({
             tenantRuntimeRole: runtimeRole,
@@ -531,51 +582,56 @@ export async function runWorkspaceSeed(
   }).connect();
 
   try {
-    return await handle.spaces[adminSpace.id]!.execute(async (d) => {
-      const schemaQ = quotePgIdent(schemaName);
-      const tableQ = quotePgIdent(options.tableName);
-      await d.execute(
-        sql.raw(`
-          CREATE TABLE IF NOT EXISTS ${schemaQ}."__ns_seeds" (
-            "id" text PRIMARY KEY NOT NULL,
-            "applied_at" timestamptz(3) DEFAULT now() NOT NULL
-          )
-        `),
-      );
-      const recorded = await d.execute(
-        sql`SELECT 1 AS ok FROM ${sql.raw(schemaQ)}."__ns_seeds" WHERE "id" = ${seedId} LIMIT 1`,
-      );
-      if (recorded.rows.length > 0) {
-        return { seeded: false, skippedReason: 'already_seeded', insertedRows: 0 } as const;
-      }
-      if (mode === 'on-empty') {
-        const existing = await d.execute(
-          sql.raw(`SELECT 1 AS ok FROM ${schemaQ}.${tableQ} LIMIT 1`),
-        );
-        if (existing.rows.length > 0) {
-          return { seeded: false, skippedReason: 'not_empty', insertedRows: 0 } as const;
-        }
-      }
-
-      const samples = buildFallbackSampleRecords(
-        deriveFallbackModelName(options.tableName),
-      ).toReversed();
-      for (const sample of samples) {
+    return await handle.transaction(async () => {
+      return await handle.spaces[adminSpace.id]!.execute(async (d) => {
         await d.execute(
-          sql`INSERT INTO ${sql.raw(schemaQ)}.${
-            sql.raw(tableQ)
-          } ("name", "status", "created_at") VALUES (${sample.name}, ${sample.status}, ${new Date(
-            sample.createdAt,
-          )})`,
+          sql`SELECT pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('netscript:seed', 0))`,
         );
-      }
-      await d.execute(
-        sql`INSERT INTO ${
-          sql.raw(schemaQ)
-        }."__ns_seeds" ("id") VALUES (${seedId}) ON CONFLICT ("id") DO NOTHING`,
-      );
-      return { seeded: true, insertedRows: samples.length } as const;
-    });
+        const schemaQ = quotePgIdent(schemaName);
+        const tableQ = quotePgIdent(options.tableName);
+        await d.execute(
+          sql.raw(`
+            CREATE TABLE IF NOT EXISTS ${schemaQ}."__ns_seeds" (
+              "id" text PRIMARY KEY NOT NULL,
+              "applied_at" timestamptz(3) DEFAULT now() NOT NULL
+            )
+          `),
+        );
+        const recorded = await d.execute(
+          sql`SELECT 1 AS ok FROM ${sql.raw(schemaQ)}."__ns_seeds" WHERE "id" = ${seedId} LIMIT 1`,
+        );
+        if (recorded.rows.length > 0) {
+          return { seeded: false, skippedReason: 'already_seeded', insertedRows: 0 } as const;
+        }
+        if (mode === 'on-empty') {
+          const existing = await d.execute(
+            sql.raw(`SELECT 1 AS ok FROM ${schemaQ}.${tableQ} LIMIT 1`),
+          );
+          if (existing.rows.length > 0) {
+            return { seeded: false, skippedReason: 'not_empty', insertedRows: 0 } as const;
+          }
+        }
+
+        const samples = buildFallbackSampleRecords(
+          deriveFallbackModelName(options.tableName),
+        ).toReversed();
+        for (const sample of samples) {
+          await d.execute(
+            sql`INSERT INTO ${sql.raw(schemaQ)}.${
+              sql.raw(tableQ)
+            } ("name", "status", "created_at") VALUES (${sample.name}, ${sample.status}, ${new Date(
+              sample.createdAt,
+            )})`,
+          );
+        }
+        await d.execute(
+          sql`INSERT INTO ${
+            sql.raw(schemaQ)
+          }."__ns_seeds" ("id") VALUES (${seedId}) ON CONFLICT ("id") DO NOTHING`,
+        );
+        return { seeded: true, insertedRows: samples.length } as const;
+      });
+    }, { spaces: [adminSpace.id] });
   } finally {
     await handle.close();
   }

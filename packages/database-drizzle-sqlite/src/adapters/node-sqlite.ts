@@ -71,6 +71,23 @@ function raceWithAbort<T>(
   });
 }
 
+function isSqliteBusyError(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null) return false;
+  const errcode = Reflect.get(error, 'errcode');
+  if (errcode === 5 || errcode === 6) return true;
+  const errstr = String(Reflect.get(error, 'errstr') ?? '');
+  const code = String(Reflect.get(error, 'code') ?? '');
+  const message = String(Reflect.get(error, 'message') ?? '');
+  return /SQLITE_BUSY|SQLITE_LOCKED|database is locked|database table is locked/i.test(
+    `${code} ${errstr} ${message}`,
+  );
+}
+
+function sleepSync(ms: number): void {
+  const sab = new Int32Array(new SharedArrayBuffer(4));
+  Atomics.wait(sab, 0, 0, ms);
+}
+
 /**
  * Open a zero-FFI `node:sqlite` (`DatabaseSync`) connection wrapped in a FIFO async
  * serialization queue so concurrent transactions and standalone queries never interleave.
@@ -93,11 +110,38 @@ export function openNodeSqliteConnection(config: {
     } else {
       ensureParentDirSync(config.location);
       db = new DatabaseSync(config.location);
-      const busyMs = Math.max(0, Math.floor(config.busyTimeoutMs ?? 5000));
-      db.exec(`PRAGMA busy_timeout = ${busyMs}`);
-      db.exec('PRAGMA foreign_keys = ON');
-      if (config.location !== ':memory:') {
-        db.exec('PRAGMA journal_mode = WAL');
+      try {
+        const busyMs = Math.max(0, Math.floor(config.busyTimeoutMs ?? 5000));
+        const deadline = Date.now() + Math.min(Math.max(busyMs, 250), 5000);
+        db.exec(`PRAGMA busy_timeout = ${busyMs}`);
+        db.exec('PRAGMA foreign_keys = ON');
+        if (config.location !== ':memory:') {
+          // Retry transient SQLITE_BUSY during initial WAL transition across concurrent processes,
+          // and skip the write-lock switch entirely once the database is already in WAL mode.
+          for (let attempt = 0;; attempt++) {
+            try {
+              const row = db.prepare('PRAGMA journal_mode').get() as
+                | { readonly journal_mode?: string }
+                | undefined;
+              if (String(row?.journal_mode ?? '').toLowerCase() !== 'wal') {
+                db.exec('PRAGMA journal_mode = WAL');
+              }
+              break;
+            } catch (error) {
+              if (!isSqliteBusyError(error) || Date.now() >= deadline) {
+                throw error;
+              }
+              sleepSync(Math.min(15 * (attempt + 1), 100));
+            }
+          }
+        }
+      } catch (error) {
+        try {
+          db.close();
+        } catch {
+          // Preserve root error.
+        }
+        throw error;
       }
     }
   } catch (error) {

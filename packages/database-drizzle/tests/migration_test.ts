@@ -385,3 +385,136 @@ Deno.test('cross-dialect migration planning supports mysql, mssql, sqlite, and t
   );
   assertEquals(errExt.code, 'db.capability.unsupported');
 });
+
+Deno.test('applyLatest serializes plan+apply under one lock, survives MySQL pending DDL window, and fails closed on crashed pending rows', async () => {
+  const mysqlStep = await step('0001_init', 'CREATE TABLE app__items (id int PRIMARY KEY);');
+  const mysqlSpace = defineDbSpace('app', {
+    dialect: 'mysql',
+    schema: {},
+    migrations: [mysqlStep],
+  });
+
+  // Model MySQL's MigrationStore: commits a 'pending' row before DDL, updates to 'applied' after.
+  const rows: { id: string; digest: string; status: 'pending' | 'applied'; at: string }[] = [];
+  let lockChain = Promise.resolve();
+  let ddlStarted!: () => void;
+  const started = new Promise<void>((resolve) => {
+    ddlStarted = resolve;
+  });
+  let finishDdl!: () => void;
+  const releaseDdl = new Promise<void>((resolve) => {
+    finishDdl = resolve;
+  });
+  let leaveCrashedPending = false;
+
+  const inspect = () => {
+    const hasPending = rows.some((r) => r.status === 'pending');
+    return Promise.resolve({
+      catalogDigest: (rows.length ? (hasPending ? 'b' : 'a') : '0').repeat(64),
+      matchesSchema: !hasPending,
+      journal: rows.map((r) => ({
+        id: r.id,
+        digest: r.digest,
+        appliedAt: r.status === 'pending' ? 'pending' : r.at,
+      })),
+    });
+  };
+
+  const mysqlLikeStore = {
+    target: 'main',
+    inspect,
+    extension: () => Promise.resolve(undefined),
+    withLock<T>(
+      work: (session: Parameters<Parameters<typeof store.withLock>[0]>[0]) => Promise<T>,
+    ): Promise<T> {
+      const prev = lockChain;
+      let unlock!: () => void;
+      lockChain = new Promise<void>((resolve) => {
+        unlock = resolve;
+      });
+      return (async () => {
+        await prev;
+        try {
+          return await work({
+            inspect,
+            extension: () => Promise.resolve(undefined),
+            install: () => Promise.resolve(),
+            async commit(s) {
+              const row: { id: string; digest: string; status: 'pending' | 'applied'; at: string } =
+                {
+                  id: s.id,
+                  digest: s.digest,
+                  status: 'pending',
+                  at: '',
+                };
+              rows.push(row);
+              ddlStarted();
+              await releaseDdl;
+              if (leaveCrashedPending) {
+                throw new DbError('db.tx.unknown_commit_outcome', { target: 'main' });
+              }
+              row.status = 'applied';
+              row.at = new Date().toISOString();
+            },
+          });
+        } finally {
+          unlock();
+        }
+      })();
+    },
+  };
+  const store = new MemoryMigrationStore();
+
+  // 1. Concurrent caller B starts while A is mid-DDL (row is 'pending' in DB).
+  //    Because applyLatest acquires the lock BEFORE reviewing, B blocks until A commits
+  //    and then cleanly observes 0 pending migrations without hitting stale_plan.
+  const portA = createMigrationPort({
+    target: 'main',
+    store: mysqlLikeStore,
+    spaces: [mysqlSpace],
+  });
+  const portB = createMigrationPort({
+    target: 'main',
+    store: mysqlLikeStore,
+    spaces: [mysqlSpace],
+  });
+  const runA = portA.applyLatest('main');
+  await started;
+  const runB = portB.applyLatest('main');
+  finishDdl();
+  const [resA, resB] = await Promise.all([runA, runB]);
+  assertEquals(resA.applied, ['app__.0001_init']);
+  assertEquals(resB.applied, []);
+
+  // 2. If a prior migrator CRASHED leaving a 'pending' row after releasing the lock,
+  //    applyLatest MUST still fail closed with db.migration.stale_plan.
+  rows.length = 0;
+  leaveCrashedPending = true;
+  const portCrashed = createMigrationPort({
+    target: 'main',
+    store: mysqlLikeStore,
+    spaces: [mysqlSpace],
+  });
+  await assertRejects(
+    () => portCrashed.applyLatest('main'),
+    DbError,
+    'unknown_commit_outcome',
+  );
+  // Same port refuses subsequent applyLatest while uncertain.
+  await assertRejects(() => portCrashed.applyLatest('main'), DbError, 'stale_plan');
+  // Fresh port entering after lock release ALSO fails closed on the unresolved 'pending' row.
+  const portAfterCrash = createMigrationPort({
+    target: 'main',
+    store: mysqlLikeStore,
+    spaces: [mysqlSpace],
+  });
+  await assertRejects(() => portAfterCrash.applyLatest('main'), DbError, 'stale_plan');
+
+  // 3. Pre-approved apply(plan) remains strict even while applyLatest is available.
+  const { port: strictPort, store: memStore } = setup();
+  const approved = await strictPort.plan(target);
+  const firstLatest = await strictPort.applyLatest(target);
+  assertEquals(firstLatest.applied, approved.migrations.map((m) => m.id));
+  await assertRejects(() => strictPort.apply(approved), DbError, 'stale_plan');
+  assertEquals(memStore.writes.length, 3);
+});

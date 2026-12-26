@@ -6,7 +6,7 @@
  */
 
 import { DbError } from '@netscript/database/contracts';
-import type { MigrationPort, MigrationSpace } from '@netscript/database-drizzle/migrations';
+import type { DrizzleMigrationPort, MigrationSpace } from '@netscript/database-drizzle/migrations';
 import type { DbEngine } from '../../../domain/db-engine.ts';
 
 /** Options for opening a dialect-appropriate `MigrationPort`. */
@@ -84,10 +84,10 @@ export function applyReadOnlyConnectionPosture(
   }
 }
 
-/** Lazily construct an `AsyncDisposable` `MigrationPort` for the requested engine. */
+/** Lazily construct an `AsyncDisposable` `DrizzleMigrationPort` for the requested engine. */
 export async function createMigrationPortForEngine(
   options: OpenDialectMigrationPortOptions,
-): Promise<MigrationPort & AsyncDisposable> {
+): Promise<DrizzleMigrationPort & AsyncDisposable> {
   const connection = await normalizeConnectionForEngine(options.engine, options.connectionUrl);
   switch (options.engine) {
     case 'postgres': {

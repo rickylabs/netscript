@@ -2,7 +2,6 @@ import { assert, assertEquals, assertRejects, assertStringIncludes } from '@std/
 import { join } from '@std/path';
 import { DbError } from '@netscript/database/contracts';
 import { ScaffoldValidationError } from '../src/kernel/domain/errors.ts';
-import { migrationDigest } from '@netscript/database-drizzle/migrations';
 import { DenoFileSystem } from '../src/kernel/adapters/runtime/file-system/deno-file-system.ts';
 import { Scaffolder } from '../src/kernel/adapters/scaffold/scaffolder.ts';
 import { StringTemplateAdapter } from '../src/kernel/adapters/scaffold/template-adapter.ts';
@@ -21,7 +20,19 @@ import {
   buildMatchesCatalogCallback,
   parseExpectedCatalogFromSnapshot,
 } from '../src/kernel/adapters/database/drizzle/catalog-matcher.ts';
-import { readDrizzleCliContext } from '../src/kernel/adapters/database/drizzle/control-plane-adapter.ts';
+import {
+  applyLatestMigrationPlan,
+  readDrizzleCliContext,
+} from '../src/kernel/adapters/database/drizzle/control-plane-adapter.ts';
+import {
+  createMigrationPort,
+  migrationDigest,
+  type MigrationStore,
+} from '@netscript/database-drizzle/migrations';
+import {
+  generateDrizzleMigrateScript,
+  generateDrizzleSeedScript,
+} from '../src/kernel/templates/drizzle/generate-drizzle-scripts.ts';
 import {
   convertPrismaToDrizzleSpace,
   parsePrismaSchema,
@@ -804,4 +815,213 @@ Deno.test('readDrizzleCliContext resolves local SQLite DataPath fallback and sti
     );
     assertEquals(err.code, 'db.policy.denied');
   });
+});
+
+Deno.test('applyLatestMigrationPlan (#3340) serializes via applyLatest, falls back cleanly for legacy ports, and keeps expectedDigest and plan drift fail-closed', async () => {
+  const sqlText = 'CREATE TABLE "app"."items" ("id" int PRIMARY KEY);';
+  const digest = await migrationDigest(sqlText);
+  const space = {
+    id: 'app',
+    namespace: 'app',
+    dialect: 'postgres' as const,
+    dependsOn: [] as const,
+    extensions: [] as const,
+    migrations: [{ id: '0001_init', sql: sqlText, digest }],
+  };
+
+  // Deterministic barrier-synchronized store (zero setTimeout races).
+  function makeBarrierStore() {
+    let locked = Promise.resolve();
+    const journal: { id: string; appliedAt: string; digest: string }[] = [];
+    let catalogDigest = '0'.repeat(64);
+    let matchesSchema = false;
+    let lockEntered!: () => void;
+    const enteredFirstLock = new Promise<void>((r) => {
+      lockEntered = r;
+    });
+    let releaseFirstLock!: () => void;
+    const holdFirstLock = new Promise<void>((r) => {
+      releaseFirstLock = r;
+    });
+    let lockHoldCount = 0;
+
+    const inspect = () =>
+      Promise.resolve({
+        catalogDigest,
+        matchesSchema,
+        journal: [...journal],
+      });
+
+    const store: MigrationStore = {
+      target: 'main',
+      inspect,
+      extension: () => Promise.resolve(undefined),
+      withLock<T>(
+        work: (session: Parameters<Parameters<MigrationStore['withLock']>[0]>[0]) => Promise<T>,
+      ): Promise<T> {
+        const prev = locked;
+        let unlock!: () => void;
+        locked = new Promise<void>((r) => {
+          unlock = r;
+        });
+        return (async () => {
+          await prev;
+          const callNum = ++lockHoldCount;
+          try {
+            return await work({
+              inspect,
+              extension: () => Promise.resolve(undefined),
+              install: () => Promise.resolve(),
+              async commit(step) {
+                if (callNum === 1) {
+                  lockEntered();
+                  await holdFirstLock;
+                }
+                journal.push({
+                  id: step.id,
+                  appliedAt: new Date().toISOString(),
+                  digest: step.digest,
+                });
+                catalogDigest = 'a'.repeat(64);
+                matchesSchema = true;
+              },
+            });
+          } finally {
+            unlock();
+          }
+        })();
+      },
+    };
+    return { store, enteredFirstLock, releaseFirst: () => releaseFirstLock() };
+  }
+
+  // 1. Standard MigrationPort with applyLatest: both callers serialize under one lock with 1 attempt each.
+  const sim = makeBarrierStore();
+  const port1 = createMigrationPort({ target: 'main', store: sim.store, spaces: [space] });
+  const port2 = createMigrationPort({ target: 'main', store: sim.store, spaces: [space] });
+  let beforeApplyCalls = 0;
+
+  const p1 = applyLatestMigrationPlan(port1, 'main', {
+    beforeApply: () => {
+      beforeApplyCalls++;
+      return Promise.resolve();
+    },
+  });
+  await sim.enteredFirstLock;
+  const p2 = applyLatestMigrationPlan(port2, 'main');
+  sim.releaseFirst();
+
+  const [r1, r2] = await Promise.all([p1, p2]);
+  assertEquals(beforeApplyCalls, 1);
+  assertEquals(r1.receipt.applied, ['app.0001_init']);
+  assertEquals(r1.attempts, 1);
+  assertEquals(r2.receipt.applied, []);
+  assertEquals(r2.attempts, 1);
+
+  // 2. Fallback custom MigrationPort without applyLatest: deterministic barrier proves bounded re-plan.
+  const legacySim = makeBarrierStore();
+  const raw1 = createMigrationPort({ target: 'main', store: legacySim.store, spaces: [space] });
+  const raw2 = createMigrationPort({ target: 'main', store: legacySim.store, spaces: [space] });
+  let legacy2PlanFinished!: () => void;
+  const legacy2Planned = new Promise<void>((r) => {
+    legacy2PlanFinished = r;
+  });
+  let legacy2PlanCount = 0;
+  const legacyPort1 = { plan: raw1.plan, apply: raw1.apply };
+  const legacyPort2 = {
+    async plan(target: string) {
+      const plan = await raw2.plan(target);
+      legacy2PlanCount++;
+      if (legacy2PlanCount === 1) legacy2PlanFinished();
+      return plan;
+    },
+    apply: raw2.apply,
+  };
+  const lp1 = applyLatestMigrationPlan(legacyPort1, 'main');
+  await legacySim.enteredFirstLock;
+  const lp2 = applyLatestMigrationPlan(legacyPort2, 'main');
+  await legacy2Planned;
+  legacySim.releaseFirst();
+  const [lr1, lr2] = await Promise.all([lp1, lp2]);
+  assertEquals(lr1.receipt.applied, ['app.0001_init']);
+  assertEquals(lr1.attempts, 1);
+  assertEquals(lr2.receipt.applied, []);
+  assertEquals(lr2.attempts, 2);
+
+  // 3. Pre-approved plan (expectedDigest set) NEVER calls applyLatest and NEVER retries on stale_plan.
+  let strictApplyCalls = 0;
+  let strictApplyLatestCalls = 0;
+  const strictErr = await assertRejects(
+    () =>
+      applyLatestMigrationPlan(
+        {
+          plan: () => Promise.resolve({ digest: 'expected-sha' }),
+          apply: () => {
+            strictApplyCalls++;
+            return Promise.reject(new DbError('db.migration.stale_plan', { target: 'main' }));
+          },
+          applyLatest: () => {
+            strictApplyLatestCalls++;
+            return Promise.resolve({ applied: [] });
+          },
+        },
+        'main',
+        { expectedDigest: 'expected-sha' },
+      ),
+    DbError,
+  );
+  assertEquals(strictErr.code, 'db.migration.stale_plan');
+  assertEquals(strictApplyCalls, 1);
+  assertEquals(strictApplyLatestCalls, 0);
+
+  // 4. Drift thrown by port.plan() on a fallback port NEVER retries (fails immediately on attempt 1).
+  let driftPlanCalls = 0;
+  const driftErr = await assertRejects(
+    () =>
+      applyLatestMigrationPlan(
+        {
+          plan: () => {
+            driftPlanCalls++;
+            return Promise.reject(new DbError('db.migration.stale_plan', { target: 'main' }));
+          },
+          apply: () => Promise.resolve({ applied: [] }),
+        },
+        'main',
+      ),
+    DbError,
+  );
+  assertEquals(driftErr.code, 'db.migration.stale_plan');
+  assertEquals(driftPlanCalls, 1);
+
+  // 5. Persistent stale_plan on fallback port stops cleanly after maxAttempts (4).
+  let persistentApplyCalls = 0;
+  const exhaustedErr = await assertRejects(
+    () =>
+      applyLatestMigrationPlan(
+        {
+          plan: () => Promise.resolve({ digest: 'd' }),
+          apply: () => {
+            persistentApplyCalls++;
+            return Promise.reject(new DbError('db.migration.stale_plan', { target: 'main' }));
+          },
+        },
+        'main',
+      ),
+    DbError,
+  );
+  assertEquals(exhaustedErr.code, 'db.migration.stale_plan');
+  assertEquals(persistentApplyCalls, 4);
+
+  // 6. Generated PostgreSQL migrate.ts uses single-lock applyLatest & advisory role lock;
+  //    generated seed.ts serializes via transactional advisory lock.
+  const pgMigrate = generateDrizzleMigrateScript({ configKey: 'main' });
+  assertStringIncludes(pgMigrate, 'port.applyLatest(target)');
+  assertStringIncludes(pgMigrate, 'pg_advisory_xact_lock');
+  const pgSeed = generateDrizzleSeedScript({
+    configKey: 'main',
+    modelName: 'Order',
+    tableName: 'orders',
+  });
+  assertStringIncludes(pgSeed, 'handle.transaction');
+  assertStringIncludes(pgSeed, "hashtextextended('netscript:seed', 0)");
 });

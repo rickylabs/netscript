@@ -152,37 +152,42 @@ export async function runSeed(options: SeedRunOptions = {}): Promise<SeedRunResu
   }).connect();
 
   try {
-    const result = await handle.spaces[SCHEMA_NAME].execute(async (d) => {
-      await d.execute(sql.raw(\`
-        CREATE TABLE IF NOT EXISTS "\${SCHEMA_NAME}"."__ns_seeds" (
-          "id" text PRIMARY KEY NOT NULL,
-          "applied_at" timestamptz(3) DEFAULT now() NOT NULL
-        )
-      \`));
+    const result = await handle.transaction(async () => {
+      return await handle.spaces[SCHEMA_NAME].execute(async (d) => {
+        await d.execute(
+          sql\`SELECT pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('netscript:seed', 0))\`,
+        );
+        await d.execute(sql.raw(\`
+          CREATE TABLE IF NOT EXISTS "\${SCHEMA_NAME}"."__ns_seeds" (
+            "id" text PRIMARY KEY NOT NULL,
+            "applied_at" timestamptz(3) DEFAULT now() NOT NULL
+          )
+        \`));
 
-      const recorded = await d.execute(sql.raw(
-        \`SELECT 1 AS ok FROM "\${SCHEMA_NAME}"."__ns_seeds" WHERE "id" = '\${SEED_ID}' LIMIT 1\`,
-      ));
-      if (recorded.rows.length > 0) {
-        return { seeded: false, skippedReason: 'already_seeded', insertedRows: 0 } as const;
-      }
-
-      if (mode === 'on-empty') {
-        const existing = await d.execute(sql.raw(\`SELECT 1 AS ok FROM "\${SCHEMA_NAME}"."\${TABLE_NAME}" LIMIT 1\`));
-        if (existing.rows.length > 0) {
-          return { seeded: false, skippedReason: 'not_empty', insertedRows: 0 } as const;
+        const recorded = await d.execute(sql.raw(
+          \`SELECT 1 AS ok FROM "\${SCHEMA_NAME}"."__ns_seeds" WHERE "id" = '\${SEED_ID}' LIMIT 1\`,
+        ));
+        if (recorded.rows.length > 0) {
+          return { seeded: false, skippedReason: 'already_seeded', insertedRows: 0 } as const;
         }
-      }
 
-      const samples = createSampleRecords().toReversed();
+        if (mode === 'on-empty') {
+          const existing = await d.execute(sql.raw(\`SELECT 1 AS ok FROM "\${SCHEMA_NAME}"."\${TABLE_NAME}" LIMIT 1\`));
+          if (existing.rows.length > 0) {
+            return { seeded: false, skippedReason: 'not_empty', insertedRows: 0 } as const;
+          }
+        }
+
+        const samples = createSampleRecords().toReversed();
 ${insertBlock}
 
-      await d.execute(
-        sql\`INSERT INTO \${sql.identifier(SCHEMA_NAME)}."__ns_seeds" ("id") VALUES (\${SEED_ID}) ON CONFLICT ("id") DO NOTHING\`,
-      );
+        await d.execute(
+          sql\`INSERT INTO \${sql.identifier(SCHEMA_NAME)}."__ns_seeds" ("id") VALUES (\${SEED_ID}) ON CONFLICT ("id") DO NOTHING\`,
+        );
 
-      return { seeded: true, insertedRows: samples.length } as const;
-    });
+        return { seeded: true, insertedRows: samples.length } as const;
+      });
+    }, { spaces: [SCHEMA_NAME] });
 
     if (result.seeded || result.skippedReason === 'already_seeded') {
       await publishSampleSeedHandoff();
@@ -308,6 +313,9 @@ async function provisionScopedRoles(
   try {
     await handle.transaction(async () => {
       await handle.spaces.ns_role_admin.execute(async (d) => {
+        await d.execute(
+          sql\`SELECT pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('netscript:provision_roles', 0))\`,
+        );
         if (phase === 'roles' || phase === 'all') {
           const statements = buildPrincipalProvisioningSql({
             tenantRuntimeRole: runtimeRole,
@@ -629,8 +637,7 @@ async function main(): Promise<void> {
   }
 
   await provisionScopedRoles(target, ownerUrl, registeredSpaces.map((sp) => sp.id), 'roles');
-  const plan = await port.plan(target);
-  const receipt = await port.apply(plan);
+  const receipt = await port.applyLatest(target);
   await provisionScopedRoles(target, ownerUrl, registeredSpaces.map((sp) => sp.id), 'grants');
 
   let seedResult: unknown = undefined;
