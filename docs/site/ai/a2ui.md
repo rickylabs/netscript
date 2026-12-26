@@ -211,7 +211,7 @@ prototype keys. An application can use a different format for each screen or rou
 
 The table below has the length of the answer for three screens of the Basic Catalog, in characters.
 Each format writes the same surface. The test
-[`a2ui_format_comparison_test.ts`](https://github.com/rickylabs/netscript/blob/main/packages/ai/tests/a2ui_format_comparison_test.ts)
+[`a2ui_format_comparison_test.ts`](https://github.com/rickylabs/netscript/blob/next/packages/ai/tests/a2ui_format_comparison_test.ts)
 holds the screens and the numbers.
 
 | Screen       | Direct JSON | Elemental | Express | Decision model |

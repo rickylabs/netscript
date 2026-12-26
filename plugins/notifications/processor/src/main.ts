@@ -53,6 +53,7 @@ import {
   isDurableStreamsConfigured,
 } from '../../services/src/streams.ts';
 import { PLUGIN_PACKAGE_VERSION } from '../../src/package-metadata.generated.ts';
+import { installNotificationsProcessorSignalShutdown } from './signal-shutdown.ts';
 
 /** Readiness payload reported at `/health` by the notifications background child. */
 export interface NotificationsProcessorHealth {
@@ -472,30 +473,12 @@ if (import.meta.main) {
   const rawPort = env.PORT ? Number.parseInt(env.PORT, 10) : 0;
   const port = Number.isInteger(rawPort) && rawPort >= 0 ? rawPort : 0;
   const { runtime, close } = await createNotificationsProcessorRuntimeFromEnv(env);
+  const serverRef: { current?: Deno.HttpServer<Deno.NetAddr> } = {};
+  installNotificationsProcessorSignalShutdown({
+    stopRuntime: () => runtime.stop(),
+    shutdownServer: () => serverRef.current?.shutdown() ?? Promise.resolve(),
+    ...(close ? { closeStore: close } : {}),
+  });
   runtime.start();
-  const server = Deno.serve({ port }, runtime.fetchHealth);
-
-  let shuttingDown = false;
-  const shutdown = async () => {
-    if (shuttingDown) return;
-    shuttingDown = true;
-    try {
-      await runtime.stop();
-    } finally {
-      try {
-        await server.shutdown();
-      } finally {
-        await close?.();
-      }
-    }
-  };
-  for (const sig of ['SIGINT', 'SIGTERM'] as const) {
-    try {
-      Deno.addSignalListener(sig, () => {
-        void shutdown();
-      });
-    } catch {
-      // Signal unsupported on this platform
-    }
-  }
+  serverRef.current = Deno.serve({ port }, runtime.fetchHealth);
 }
