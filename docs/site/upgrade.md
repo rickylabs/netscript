@@ -226,6 +226,30 @@ Node 22.11+ compatibility).
   `initialize`. Ensure custom stdio or HTTP JSON-RPC MCP servers reply with error `-32601` (Method
   not found) for unsupported request methods instead of leaving the request unanswered.
 
+## A2UI formats
+
+No export of [`@netscript/ai/a2ui`](/ai/a2ui/) is removed or renamed. The compiled messages and some
+checks change, so review code that reads them:
+
+- **Compiled Express:** components now use the keys of A2UI v1.0. Read `component["@checks"]` and
+  `component["@accessibility"]` where you read `checks` and `accessibility`. A component runs a
+  function through `{ functionCall: { "@call": "openUrl", args } }`.
+- **Catalogs:** `BASIC_CATALOG_COMPONENTS` lists no `checks` property. Read `checkable`, and send
+  rules as `@checks`. Direct JSON now rejects a property or an argument that the catalog does not
+  declare, so declare it there.
+- **Format names:** `A2uiInferenceFormatName` accepts every string. Add a default branch to a
+  `switch` or a `Record` over the names.
+- **Limits and IDs:** a block has at most 262,144 characters, which `maxBlockLength` changes. The data
+  of a surface nests at most 100 levels. A prototype key such as `constructor` is no valid ID, and
+  neither is a credential as the ID of a surface or a call.
+- **Decompiler:** `decompileToExpress` writes several surfaces, updates and renderer calls. If your
+  code relied on the error `A2UI_EXPRESS_DECOMPILE_UNREPRESENTABLE` for them, check the messages
+  before the call.
+
+Compile one of your saved blocks and compare the messages with the ones you stored. The
+[design document](https://github.com/rickylabs/netscript/blob/next/rfcs/0029-a2ui-inference-formats.md#breaking-changes-and-migration)
+lists every change with its migration.
+
 ## Database control plane and `@babel/parser` 8
 
 [`@netscript/database-drizzle`](/reference/database-drizzle/) now uses `@babel/parser` `8.1.9`,
