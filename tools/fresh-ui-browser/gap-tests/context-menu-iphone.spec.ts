@@ -36,9 +36,9 @@ const isOpen = (menu: Locator) =>
   menu.evaluate((node) =>
     new Promise((resolve) => requestAnimationFrame(() => resolve(node.matches(':popover-open'))))
   );
-/** The menu takes what the last pressed finger does. */
-const holds = (menu: Locator) =>
-  menu.evaluate((node) => node.hasPointerCapture(Number(document.documentElement.dataset.pointer)));
+/** This part gets what the last pressed finger does. */
+const holds = (part: Locator) =>
+  part.evaluate((node) => node.hasPointerCapture(Number(document.documentElement.dataset.pointer)));
 
 /** The place belongs to the menu, also at its round corner. */
 const isUnder = (menu: Locator, { x, y }: Point) =>
@@ -130,13 +130,59 @@ test.describe('a context menu on an iPhone', () => {
     await down(at, beside(80));
     await nothing();
     await up();
-    // A finger never rests completely.
-    await heard(page);
-    await down(at);
-    await move(beside(6));
-    await expect(order).toBeVisible();
+    // The finger leaves the area in one step.
+    const edge = await pointIn(area(page, 'Order context'), 4, 40);
+    await down(edge);
+    await move({ x: edge.x - 9, y: edge.y });
+    await nothing();
     await up();
+  });
+
+  for (const end of ['pointerup', 'pointercancel']) {
+    test(`context-menu-iphone/${end}-ends-the-press`, async ({ page }) => {
+      const { down, up } = finger(await visit(page, { iphone: true }));
+      const link = page.getByRole('link', { name: 'Open the order' });
+      await down(await pointIn(link));
+      // Safari tells only the touched part that the finger has left, so the area hears this one.
+      await link.evaluate((node, end) => {
+        node.dispatchEvent(new PointerEvent(end, { bubbles: true }));
+      }, end);
+      await page.waitForTimeout(600);
+      expect(await heard(page)).toEqual([]);
+      await up();
+    });
+  }
+
+  test('context-menu-iphone/a-finger-never-rests-completely', async ({ page }) => {
+    const { down, move, up } = finger(await visit(page, { iphone: true }));
+    const region = area(page, 'Order context'), order = menu(page, 'Order context');
+    const at = await pointIn(region, 60, 40), last = { x: at.x - 6, y: at.y - 5 };
+    await down(at);
+    await move({ x: at.x + 5, y: at.y + 5 });
+    await move(last);
+    // Safari sends the release to what holds the finger, also when the menu has opened under it.
+    expect(await holds(region)).toBe(false);
+    await expect(order).toHaveCSS('left', `${last.x - 12}px`);
+    await expect(order).toHaveCSS('top', `${last.y - 12}px`);
+    await up();
+    expect(await isOpen(order)).toBe(true);
     expect(await heard(page)).toEqual(['contextmenu']);
+  });
+
+  test('context-menu-iphone/a-part-that-takes-the-finger-keeps-it', async ({ page }) => {
+    const { down, move, up } = finger(await visit(page, { iphone: true }));
+    const link = page.getByRole('link', { name: 'Open the order' }), at = await pointIn(link);
+    // A slider takes the pointer when it goes down.
+    await link.evaluate((node) => {
+      node.style.touchAction = 'none';
+      node.addEventListener('pointerdown', ({ pointerId }) => node.setPointerCapture(pointerId));
+    });
+    await down(at);
+    await move({ x: at.x, y: at.y + 60 });
+    expect(await holds(link)).toBe(true);
+    await page.waitForTimeout(600);
+    expect(await heard(page)).toEqual([]);
+    await up();
   });
 
   test('context-menu-iphone/a-link-in-the-area-still-works', async ({ page }) => {

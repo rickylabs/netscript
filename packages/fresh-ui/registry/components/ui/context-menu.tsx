@@ -45,8 +45,9 @@ export function ContextMenu(
   const pressed = useRef(-1);
   /** How often an open menu has started again. */
   const rounds = useRef(0), round = rounds.current;
-  /** The finger that waits for the menu on iOS, and whether its press has opened one. */
-  const finger = useRef<{ x: number; y: number; done: boolean }>({ x: 0, y: 0, done: false });
+  /** The finger that waits for the menu on iOS: where it went down, where it is, and whether its
+   * press has opened one. */
+  const finger = useRef({ x: 0, y: 0, at: { clientX: 0, clientY: 0 }, done: false });
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const letGo = () => clearTimeout(timer.current);
   useEffect(() => letGo, []);
@@ -129,8 +130,8 @@ export function ContextMenu(
         if (event instanceof PointerEvent && !(event.pointerType === 'mouse' && drags)) {
           pressed.current = event.pointerId;
         }
-        // Safari gives the release of a finger that has not moved to what is under it, not to the menu
-        // that holds it. So the menu opens around the finger, also with a round corner.
+        // Safari sends the release of a finger that rests to what is under it, not to the menu that
+        // holds it. So the menu opens around the finger, also with a round corner.
         const around = event instanceof PointerEvent && event.pointerType !== 'mouse' &&
           hasCallout();
         invoke(event.clientX - (around ? 12 : 0), event.clientY - (around ? 12 : 0));
@@ -155,19 +156,23 @@ export function ContextMenu(
         tabIndex={unavailable ? -1 : 0}
         data-scope='context-menu'
         data-part='trigger'
-        onPointerDown={({ target, isPrimary, pointerId, pointerType, clientX, clientY }) => {
+        onPointerDownCapture={(
+          { target, isPrimary, pointerId, pointerType, clientX, clientY },
+        ) => {
           letGo();
-          finger.current = { x: clientX, y: clientY, done: false };
+          finger.current = { x: clientX, y: clientY, at: { clientX, clientY }, done: false };
           if (pointerType === 'mouse' || !isPrimary || !hasCallout()) return;
+          // A finger belongs to what it touched first, until something takes it over. Safari would
+          // still send its release here, and close the menu that has opened under it.
+          if (target instanceof Element) target.releasePointerCapture(pointerId);
           timer.current = setTimeout(() => {
             // The same event as in every other browser, so the app hears it and can refuse it.
             finger.current.done = !target!.dispatchEvent(
               new PointerEvent('contextmenu', {
+                ...finger.current.at,
                 bubbles: true,
                 cancelable: true,
                 composed: true,
-                clientX,
-                clientY,
                 pointerId,
                 pointerType,
               }),
@@ -177,7 +182,9 @@ export function ContextMenu(
         onPointerMove={({ clientX, clientY }) => {
           const { x, y } = finger.current;
           if (Math.hypot(clientX - x, clientY - y) > 10) letGo();
+          else finger.current.at = { clientX, clientY };
         }}
+        onPointerLeave={letGo}
         onPointerUp={letGo}
         onPointerCancel={letGo}
         onTouchEnd={(event) => {
