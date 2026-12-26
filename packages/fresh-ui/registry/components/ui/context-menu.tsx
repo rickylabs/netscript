@@ -5,7 +5,7 @@
  * @description Menu at the pointer after a right click, also opened by keyboard.
  */
 import type { ComponentChildren, HTMLAttributes, VNode } from 'preact';
-import { useId, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { ActionMenu } from '@netscript/fresh-ui/interactive';
 import { cn } from '../../lib/cn.ts';
 import { type MenuEntry, MenuItems } from './menu-items.tsx';
@@ -20,6 +20,9 @@ export interface ContextMenuProps extends Omit<HTMLAttributes<HTMLDivElement>, '
   disabled?: boolean;
   class?: string;
 }
+
+/** Safari on iOS answers a long press with a callout of its own, and sends no `contextmenu` event. */
+const hasCallout = () => CSS.supports('-webkit-touch-callout', 'none');
 
 /** Shift+F10/ContextMenu are native invocation keys; ordinary editing keys keep their behavior. */
 export function ContextMenu(
@@ -42,6 +45,11 @@ export function ContextMenu(
   const pressed = useRef(-1);
   /** How often an open menu has started again. */
   const rounds = useRef(0), round = rounds.current;
+  /** The finger that waits for the menu on iOS, and whether its press has opened one. */
+  const finger = useRef<{ x: number; y: number; done: boolean }>({ x: 0, y: 0, done: false });
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const letGo = () => clearTimeout(timer.current);
+  useEffect(() => letGo, []);
   const unavailable = disabled || items.length === 0, isOpen = !unavailable && (open ?? local);
   const change = (next: boolean) => {
     if (next === isOpen) return;
@@ -106,6 +114,8 @@ export function ContextMenu(
       data-part='root'
       data-open={String(isOpen)}
       onContextMenu={(event) => {
+        // One press asks once, also where one area is inside another.
+        letGo();
         props.onContextMenu?.(event);
         if (
           event.defaultPrevented || !(event.target instanceof Node) ||
@@ -141,6 +151,35 @@ export function ContextMenu(
         tabIndex={unavailable ? -1 : 0}
         data-scope='context-menu'
         data-part='trigger'
+        onPointerDown={({ target, isPrimary, pointerId, pointerType, clientX, clientY }) => {
+          letGo();
+          finger.current = { x: clientX, y: clientY, done: false };
+          if (pointerType === 'mouse' || !isPrimary || !hasCallout()) return;
+          timer.current = setTimeout(() => {
+            // The same event as in every other browser, so the app hears it and can refuse it.
+            finger.current.done = !target!.dispatchEvent(
+              new PointerEvent('contextmenu', {
+                bubbles: true,
+                cancelable: true,
+                composed: true,
+                clientX,
+                clientY,
+                pointerId,
+                pointerType,
+              }),
+            );
+          }, 500);
+        }}
+        onPointerMove={({ clientX, clientY }) => {
+          const { x, y } = finger.current;
+          if (Math.hypot(clientX - x, clientY - y) > 10) letGo();
+        }}
+        onPointerUp={letGo}
+        onPointerCancel={letGo}
+        onTouchEnd={(event) => {
+          // The press has done its work, so no click follows it.
+          if (finger.current.done) event.preventDefault();
+        }}
         onKeyDown={(event) => {
           if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
             if (unavailable) return;

@@ -65,6 +65,9 @@ the former `Chart`, `ChartBlock` and `Donut` nodes with nodes from that catalog.
   right click beside an open menu opens it at the new place, with its submenus closed and the focus
   on the first row that is not disabled. Closing it no longer scrolls the page when part of the
   area is outside the window. Touch no longer marks the text of the area.
+- `ContextMenu` opens by a long press on the iPhone and the iPad, where Safari sends no `contextmenu`
+  event. The component sends it after half a second, so your `onContextMenu` hears it as in every
+  other browser. A tap on a link or a button in the area works as before.
 - `ActionMenu.Content` takes `inFlow`, which opens the menu at its place in the page, and
   `initialFocus='none'`, which leaves the focus where it is.
 
