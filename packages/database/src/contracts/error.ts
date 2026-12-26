@@ -11,6 +11,7 @@ export type DbErrorCode =
   | 'db.connection.unavailable'
   | 'db.connection.timeout'
   | 'db.rls.denied'
+  | 'db.rls.snapshot_filtered'
   | 'db.capability.unsupported'
   | 'db.policy.denied'
   | 'db.migration.stale_plan'
@@ -67,6 +68,10 @@ const failures: Record<DbErrorCode, readonly [DbRpcCode, string]> = {
   'db.connection.unavailable': ['SERVICE_UNAVAILABLE', 'Check database availability and retry.'],
   'db.connection.timeout': ['GATEWAY_TIMEOUT', 'Check connection capacity and retry.'],
   'db.rls.denied': ['FORBIDDEN', 'Check tenant access.'],
+  'db.rls.snapshot_filtered': [
+    'FORBIDDEN',
+    'Grant BYPASSRLS to the replication role for initial CDC snapshots.',
+  ],
   'db.capability.unsupported': [
     'INTERNAL_SERVER_ERROR',
     'Choose a supported operation for this target.',

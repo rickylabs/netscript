@@ -257,6 +257,13 @@ function quoteIdent(identifier: string): string {
   return '"' + identifier.replaceAll('"', '""') + '"';
 }
 
+function quoteLiteral(value: string): string {
+  if (value.includes('\\0')) {
+    throw new TypeError('SQL string literal cannot contain NUL bytes.');
+  }
+  return "'" + value.replaceAll("'", "''") + "'";
+}
+
 function resolveRequestedSpace(): DbSpaceDescriptor {
   const spaceIdx = Deno.args.indexOf('--space');
   const requested = (spaceIdx >= 0 && Deno.args[spaceIdx + 1]
@@ -275,16 +282,18 @@ async function provisionScopedRoles(
   target: string,
   ownerUrl: string,
   schemas: readonly string[],
+  phase: 'roles' | 'grants' | 'all' = 'all',
 ): Promise<void> {
   const runtimePassword = Deno.env.get('NETSCRIPT_DB_RUNTIME_PASSWORD');
   const cdcPassword = Deno.env.get('NETSCRIPT_DB_CDC_PASSWORD');
+  const explicitCdcRole = Deno.env.get('NETSCRIPT_DB_CDC_ROLE');
   const roleScoped = Deno.env.get('NETSCRIPT_DB_ROLE_SCOPED') === 'true' ||
     Boolean(runtimePassword);
   if (!roleScoped) return;
 
   const runtimeRole = Deno.env.get('NETSCRIPT_DB_RUNTIME_ROLE') ?? 'netscript_tenant_runtime';
-  const cdcRole = cdcPassword
-    ? (Deno.env.get('NETSCRIPT_DB_CDC_ROLE') ?? 'netscript_replication_reader')
+  const cdcRole = cdcPassword || explicitCdcRole
+    ? (explicitCdcRole ?? 'netscript_replication_reader')
     : undefined;
 
   const parsedUrl = new URL(ownerUrl);
@@ -297,40 +306,101 @@ async function provisionScopedRoles(
   }).connect();
 
   try {
-    await handle.spaces.ns_role_admin.execute(async (d) => {
-      const statements = buildPrincipalProvisioningSql({
-        tenantRuntimeRole: runtimeRole,
-        ...(cdcRole ? { replicationReaderRole: cdcRole } : {}),
-        schemas,
-        passwords: {
-          ...(runtimePassword ? { tenantRuntime: runtimePassword } : {}),
-          ...(cdcPassword ? { replicationReader: cdcPassword } : {}),
-        },
-      });
-      for (const stmt of statements) await d.execute(sql.raw(stmt));
-      await d.execute(
-        sql.raw(\`GRANT CONNECT ON DATABASE \${quoteIdent(dbName)} TO \${quoteIdent(runtimeRole)}\`),
-      );
-      if (cdcRole) {
-        await d.execute(
-          sql.raw(\`GRANT CONNECT ON DATABASE \${quoteIdent(dbName)} TO \${quoteIdent(cdcRole)}\`),
-        );
-      }
-      for (const schemaName of schemas) {
-        const schema = quoteIdent(schemaName);
-        const rt = quoteIdent(runtimeRole);
-        const tenant = quoteIdent(TENANT_ROLE_NAME);
-        await d.execute(sql.raw(\`GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA \${schema} TO \${rt}, \${tenant}\`));
-        await d.execute(sql.raw(\`GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA \${schema} TO \${rt}, \${tenant}\`));
-        await d.execute(sql.raw(\`ALTER DEFAULT PRIVILEGES IN SCHEMA \${schema} GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO \${rt}, \${tenant}\`));
-        await d.execute(sql.raw(\`ALTER DEFAULT PRIVILEGES IN SCHEMA \${schema} GRANT USAGE, SELECT ON SEQUENCES TO \${rt}, \${tenant}\`));
-        if (cdcRole) {
-          const cdc = quoteIdent(cdcRole);
-          await d.execute(sql.raw(\`GRANT SELECT ON ALL TABLES IN SCHEMA \${schema} TO \${cdc}\`));
-          await d.execute(sql.raw(\`ALTER DEFAULT PRIVILEGES IN SCHEMA \${schema} GRANT SELECT ON TABLES TO \${cdc}\`));
+    await handle.transaction(async () => {
+      await handle.spaces.ns_role_admin.execute(async (d) => {
+        if (phase === 'roles' || phase === 'all') {
+          const statements = buildPrincipalProvisioningSql({
+            tenantRuntimeRole: runtimeRole,
+            ...(cdcRole ? { replicationReaderRole: cdcRole } : {}),
+            schemas: phase === 'roles' ? [] : schemas,
+            passwords: {
+              ...(runtimePassword ? { tenantRuntime: runtimePassword } : {}),
+              ...(cdcPassword ? { replicationReader: cdcPassword } : {}),
+            },
+          });
+          for (const stmt of statements) await d.execute(sql.raw(stmt));
+          await d.execute(
+            sql.raw(\`GRANT CONNECT ON DATABASE \${quoteIdent(dbName)} TO \${quoteIdent(runtimeRole)}\`),
+          );
+          if (cdcRole) {
+            await d.execute(
+              sql.raw(\`GRANT CONNECT ON DATABASE \${quoteIdent(dbName)} TO \${quoteIdent(cdcRole)}\`),
+            );
+          }
         }
-      }
-    });
+        if (phase === 'grants' || phase === 'all') {
+          const rt = quoteIdent(runtimeRole);
+          const tenant = quoteIdent(TENANT_ROLE_NAME);
+          for (const schemaName of schemas) {
+            const schema = quoteIdent(schemaName);
+            await d.execute(sql.raw(\`CREATE SCHEMA IF NOT EXISTS \${schema}\`));
+            await d.execute(sql.raw(\`GRANT USAGE ON SCHEMA \${schema} TO \${rt}, \${tenant}\`));
+            await d.execute(sql.raw(\`GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA \${schema} TO \${rt}, \${tenant}\`));
+            await d.execute(sql.raw(\`GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA \${schema} TO \${rt}, \${tenant}\`));
+            await d.execute(sql.raw(\`ALTER DEFAULT PRIVILEGES IN SCHEMA \${schema} GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO \${rt}, \${tenant}\`));
+            await d.execute(sql.raw(\`ALTER DEFAULT PRIVILEGES IN SCHEMA \${schema} GRANT USAGE, SELECT ON SEQUENCES TO \${rt}, \${tenant}\`));
+            if (cdcRole) {
+              const cdc = quoteIdent(cdcRole);
+              await d.execute(sql.raw(\`GRANT USAGE ON SCHEMA \${schema} TO \${cdc}\`));
+              await d.execute(sql.raw(\`ALTER DEFAULT PRIVILEGES IN SCHEMA \${schema} REVOKE SELECT ON TABLES FROM \${cdc}\`));
+              await d.execute(sql.raw(\`
+                DO $ns_cdc_grants$
+                DECLARE tbl record;
+                BEGIN
+                  FOR tbl IN
+                    SELECT c.relname AS tablename
+                      FROM pg_catalog.pg_class c
+                      JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+                     WHERE n.nspname = \${quoteLiteral(schemaName)}
+                       AND c.relkind IN ('r', 'p')
+                       AND NOT EXISTS (
+                         SELECT 1
+                           FROM pg_catalog.pg_publication_tables pt
+                          WHERE pt.schemaname = n.nspname
+                            AND pt.tablename = c.relname
+                       )
+                  LOOP
+                    EXECUTE format('REVOKE SELECT ON TABLE %I.%I FROM %I', \${quoteLiteral(schemaName)}, tbl.tablename, \${quoteLiteral(cdcRole)});
+                  END LOOP;
+                  FOR tbl IN
+                    SELECT DISTINCT schemaname, tablename
+                      FROM pg_catalog.pg_publication_tables
+                     WHERE schemaname = \${quoteLiteral(schemaName)}
+                  LOOP
+                    EXECUTE format('GRANT SELECT ON TABLE %I.%I TO %I', tbl.schemaname, tbl.tablename, \${quoteLiteral(cdcRole)});
+                  END LOOP;
+                END $ns_cdc_grants$;
+              \`));
+            }
+          }
+          if (cdcRole) {
+            const cdcMeta = await d.execute(
+              sql\`SELECT r.rolreplication,
+                         r.rolbypassrls,
+                         (EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = 'rds_replication')
+                          AND pg_catalog.pg_has_role(r.oid, 'rds_replication', 'USAGE')) AS has_rds_replication
+                    FROM pg_catalog.pg_roles r
+                   WHERE r.rolname = \${cdcRole}\`,
+            );
+            const row = cdcMeta.rows[0] as {
+              readonly rolreplication?: boolean;
+              readonly rolbypassrls?: boolean;
+              readonly has_rds_replication?: boolean;
+            } | undefined;
+            if (!row?.rolreplication && !row?.has_rds_replication) {
+              console.warn(
+                \`[netscript/db] Warning: CDC role "\${cdcRole}" on target "\${target}" lacks REPLICATION (and rds_replication). Logical WAL CDC requires REPLICATION (or rds_replication on AWS RDS).\`,
+              );
+            }
+            if (!row?.rolbypassrls) {
+              console.warn(
+                \`[netscript/db] Warning: CDC role "\${cdcRole}" on target "\${target}" lacks BYPASSRLS. CDC projections with initialSnapshot: true on RLS-enabled tables will fail closed with db.rls.snapshot_filtered until BYPASSRLS is granted (set initialSnapshot: false for WAL-only streaming).\`,
+              );
+            }
+          }
+        }
+      });
+    }, { spaces: ['ns_role_admin'] });
   } finally {
     await handle.close();
   }
@@ -558,9 +628,10 @@ async function main(): Promise<void> {
     return;
   }
 
+  await provisionScopedRoles(target, ownerUrl, registeredSpaces.map((sp) => sp.id), 'roles');
   const plan = await port.plan(target);
   const receipt = await port.apply(plan);
-  await provisionScopedRoles(target, ownerUrl, registeredSpaces.map((sp) => sp.id));
+  await provisionScopedRoles(target, ownerUrl, registeredSpaces.map((sp) => sp.id), 'grants');
 
   let seedResult: unknown = undefined;
   if (Deno.env.get('NETSCRIPT_DB_AUTO_SEED') === 'on-empty') {

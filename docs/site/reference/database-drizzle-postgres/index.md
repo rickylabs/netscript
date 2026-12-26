@@ -98,16 +98,17 @@ separately through the migration port.
 ## Row-level security
 
 NetScript separates PostgreSQL traffic into three principals: `migration_owner`, `tenant_runtime`
-(`NOSUPERUSER NOBYPASSRLS` with `SET` membership in `netscript_app_tenant`), and `replication_reader`.
-Run `verifyRlsPrincipals` at startup or after migrations to verify `pg_catalog` state fail-closed.
+(`NOSUPERUSER NOBYPASSRLS` with `SET` membership in `netscript_app_tenant`), and
+`replication_reader` (`REPLICATION`, `BYPASSRLS`, and `SELECT` on published tables). Run
+`verifyRlsPrincipals` at startup or after migrations to verify `pg_catalog` state fail-closed.
 
 | Symbol | Purpose |
 | --- | --- |
 | `TENANT_ROLE_NAME`, `TENANT_SETTING_KEY` | Canonical NOLOGIN role (`netscript_app_tenant`) and transaction-local setting (`netscript.tenant_id`). |
 | `tenantColumn`, `TenantColumnOptions` | Declare a non-null `tenant_id` column (`uuid` or `text`) defaulting to `current_setting('netscript.tenant_id', true)`. |
 | `tenantIsolation`, `TenantIsolationOptions` | Emit a permissive Drizzle `pgPolicy` enforcing both `USING` and `WITH CHECK` for `netscript_app_tenant`. |
-| `buildPrincipalProvisioningSql`, `PrincipalProvisioningOptions` | Generate idempotent, identifier-quoted DDL for roles, schema grants, table grants and `FORCE ROW LEVEL SECURITY`. |
-| `verifyRlsPrincipals`, `RlsVerificationOptions`, `RlsVerificationReport` | Audit runtime role flags, `SET` membership, `FORCE` RLS tables, `security_invoker=true` regular views and revoked cross-tenant materialized views. |
+| `buildPrincipalProvisioningSql`, `PrincipalProvisioningOptions` | Generate idempotent, identifier-quoted DDL for distinct roles, schema grants, table grants and `FORCE ROW LEVEL SECURITY`. |
+| `verifyRlsPrincipals`, `RlsVerificationOptions`, `RlsVerificationReport` | Audit runtime and tenant role flags, `SET` membership, `SET ROLE` and `ADMIN OPTION` escalation paths, `FORCE` RLS tables, `security_invoker=true` regular views and revoked cross-tenant materialized views. |
 
 ## Effect runtime
 
@@ -133,17 +134,20 @@ streams (`wal_level = logical`) without loading `drizzle-pulse`, `@drizzle-team/
 `@netscript/kv` in default database or compiled-binary entrypoints.
 
 `createEmbeddedRealtime` runs `drizzle-pulse/embedded` strictly in process (`pull: false`) with
-zero HTTP polling routes, bridges synchronous Standard Schema v1 argument validators, enforces
-explicit column pruning and refuses composite primary-key tables fail-closed with
+zero HTTP polling routes, checks `SELECT` privilege and `row_security_active(c.oid)` on each
+configured table during `start()`, bridges synchronous Standard Schema v1 argument validators,
+enforces explicit column pruning and refuses composite primary-key tables fail-closed with
 `db.capability.unsupported`.
 
 For multi-tenant composite primary-key tables, declare a `CdcStreamProjection` with
 `defineCdcStreamProjection` and run `createPostgresCdcPort` over `drizzle-orm/postgres/cdc`. The
-port verifies `wal_level = logical`, publication ownership and tenant-carrying `REPLICA IDENTITY`
-at preflight and on every mid-stream relation announce, streams exported-snapshot
-`REPEATABLE READ` backfills, assembles chunked (`done: false`) transactions before delivery,
-emits paired delete-and-upsert changes on tenant moves and advances PostgreSQL WAL acknowledgement
-strictly after `handlers.deliver(commit)` resolves.
+port verifies `wal_level = logical`, publication ownership, tenant-carrying `REPLICA IDENTITY`,
+`SELECT` privilege and `row_security_active(c.oid)` at preflight and checks `REPLICA IDENTITY` on
+every mid-stream relation announce. Exported-snapshot `REPEATABLE READ` backfills execute
+`SET LOCAL row_security = off`, fail closed with `db.rls.snapshot_filtered` when RLS applies, and
+attempt to drop incomplete slots before failing or stopping. Live streaming assembles chunked
+(`done: false`) transactions before delivery, emits paired delete-and-upsert changes on tenant moves
+and advances PostgreSQL WAL acknowledgement strictly after `handlers.deliver(commit)` resolves.
 
 For PostgreSQL materialized views, run `ensureMaterializedViewWatermarkTable` under
 `migration_owner` credentials and coordinate updates with `createMaterializedViewRefresher`. The
@@ -157,8 +161,8 @@ and cross-tenant zero-grant rules and publishes the updated watermark strictly a
 | `defineRealtimeQueries`, `RealtimeQueryConfig` | Validate single-PK embedded realtime queries, synchronous Standard Schema v1 args and column allowlists. |
 | `createEmbeddedRealtime`, `EmbeddedRealtimeRuntime`, `RealtimeCollection`, `RealtimeEvent` | Run in-process PostgreSQL WAL collections and commit-ordered event listeners without HTTP polling routes. |
 | `defineCdcStreamProjection`, `CdcStreamProjectionOptions`, `CdcStreamProjection`, `CdcProjectedChange` | Declare tenant-scoped, column-pruned CDC projections with deterministic `ns_<space>_<name>` slots and fail-closed routing keys. |
-| `verifyCdcPrerequisites`, `PostgresCdcPreflightReport` | Audit `wal_level = logical`, slot/sender capacity, publication tables, `REPLICA IDENTITY` keys and cluster identity fail-closed. |
-| `createPostgresCdcPort`, `PostgresCdcPortOptions` | Implement `@netscript/database` `DbCdcPort` over `drizzle-orm/postgres/cdc` with snapshot backfill, chunk assembly and ack-after-delivery. |
+| `verifyCdcPrerequisites`, `PostgresCdcPreflightReport` | Audit `wal_level = logical`, slot/sender capacity, publication tables, `REPLICA IDENTITY` keys, snapshot `SELECT` and RLS state, and cluster identity fail-closed. |
+| `createPostgresCdcPort`, `PostgresCdcPortOptions` | Implement `@netscript/database` `DbCdcPort` over `drizzle-orm/postgres/cdc` with `row_security = off` snapshot backfill, incomplete-slot cleanup, chunk assembly and ack-after-delivery. |
 | `ensureMaterializedViewWatermarkTable`, `createMaterializedViewRefresher`, `MaterializedViewRefresher` | Provision `<space>.__ns_mv_watermarks` and run debounced, singleflight- and advisory-locked concurrent materialized-view refreshes. |
 | `createCdcFanoutDeliverer`, `CdcDurableSink` | Compose durable downstream sinks so PostgreSQL WAL advances only when every sink reports `{ status: 'delivered' }`. |
 | `makeRealtimeIdempotencyKey` | Derive deterministic reconnect-safe `(pk, lsn)` idempotency keys for downstream worker and trigger deduplication. |

@@ -47,6 +47,12 @@ const DB_ERROR_MAP: Readonly<Record<string, readonly [string, number, boolean, s
     'db.connection.unavailable': ['SERVICE_UNAVAILABLE', 503, true, 'Database service unavailable'],
     'db.connection.timeout': ['GATEWAY_TIMEOUT', 504, true, 'Database operation timed out'],
     'db.rls.denied': ['FORBIDDEN', 403, false, 'Access denied by row-level security policy'],
+    'db.rls.snapshot_filtered': [
+      'FORBIDDEN',
+      403,
+      false,
+      'CDC snapshot blocked by row-level security',
+    ],
     'db.capability.unsupported': [
       'INTERNAL_SERVER_ERROR',
       500,

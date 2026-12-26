@@ -53,10 +53,12 @@ module.
 ## Enforce tenant isolation
 
 Declare a tenant column and policy with `/rls`, provision `migration_owner`,
-`tenant_runtime` (`NOBYPASSRLS`) and `replication_reader`, then verify live
-catalog settings with `verifyRlsPrincipals`. Regular PostgreSQL views must set
-`security_invoker = true`; cross-tenant materialized views must grant no read
-privilege to `tenant_runtime` or `netscript_app_tenant`.
+`tenant_runtime` (`NOBYPASSRLS`) and `replication_reader` (`REPLICATION` and
+`BYPASSRLS` for initial CDC snapshots), then verify live catalog settings with
+`verifyRlsPrincipals`. `verifyRlsPrincipals` also rejects any `SET ROLE` path
+from `tenant_runtime` to a `SUPERUSER` or `BYPASSRLS` role. Regular PostgreSQL
+views must set `security_invoker = true`; cross-tenant materialized views must
+grant no read privilege to `tenant_runtime` or `netscript_app_tenant`.
 
 ```ts
 import { tenantColumn, tenantIsolation } from '@netscript/database-drizzle-postgres/rls';

@@ -69,6 +69,7 @@ import {
   createPostgresMigrationStore,
 } from '../src/migrations/mod.ts';
 import {
+  buildPrincipalProvisioningSql,
   TENANT_ROLE_NAME,
   TENANT_SETTING_KEY,
   tenantColumn,
@@ -278,6 +279,67 @@ Deno.test({
         assertFalse(mvTr.ok);
         assert(mvTr.violations.includes('matview:orders.global_summary:tenant_select_granted'));
         await conn.query(`REVOKE SELECT ON orders.global_summary FROM "${TENANT_ROLE_NAME}"`);
+
+        // Negative control 4: tenant_runtime able to SET ROLE into a BYPASSRLS role is rejected!
+        await conn.query(
+          `GRANT "${principals.replicationReaderRole}" TO "${principals.tenantRuntimeRole}" WITH SET TRUE`,
+        );
+        const setPrivReport = await verifyRlsPrincipals(conn, {
+          target: 'main',
+          tenantRuntimeRole: principals.tenantRuntimeRole,
+          rlsTables: [{ schema: 'orders', table: 'orders' }],
+          throwOnFailure: false,
+        });
+        assertFalse(setPrivReport.ok);
+        assert(
+          setPrivReport.violations.includes(
+            `principal:${principals.tenantRuntimeRole}:can_set_privileged_role`,
+          ),
+        );
+        await conn.query(
+          `REVOKE "${principals.replicationReaderRole}" FROM "${principals.tenantRuntimeRole}"`,
+        );
+
+        // Negative control 4b: ADMIN OPTION without SET still allows self-granting SET ROLE -> rejected!
+        await conn.query(
+          `GRANT "${principals.replicationReaderRole}" TO "${principals.tenantRuntimeRole}" WITH ADMIN TRUE, SET FALSE`,
+        );
+        const adminPrivReport = await verifyRlsPrincipals(conn, {
+          target: 'main',
+          tenantRuntimeRole: principals.tenantRuntimeRole,
+          rlsTables: [{ schema: 'orders', table: 'orders' }],
+          throwOnFailure: false,
+        });
+        assertFalse(adminPrivReport.ok);
+        assert(
+          adminPrivReport.violations.includes(
+            `principal:${principals.tenantRuntimeRole}:can_set_privileged_role`,
+          ),
+        );
+        await conn.query(
+          `REVOKE "${principals.replicationReaderRole}" FROM "${principals.tenantRuntimeRole}"`,
+        );
+
+        // Provisioning idempotency: running buildPrincipalProvisioningSql again preserves roles cleanly.
+        const replayStmts = buildPrincipalProvisioningSql({
+          tenantRuntimeRole: principals.tenantRuntimeRole,
+          replicationReaderRole: principals.replicationReaderRole,
+          schemas: ['orders'],
+        });
+        for (const stmt of replayStmts) {
+          await conn.query(stmt);
+        }
+        const cdcAttrs = await conn.query(
+          `SELECT rolreplication, rolbypassrls FROM pg_catalog.pg_roles WHERE rolname = $1`,
+          [principals.replicationReaderRole],
+          { mode: 'object' },
+        );
+        const cdcRow = cdcAttrs.rows[0] as {
+          readonly rolreplication?: boolean;
+          readonly rolbypassrls?: boolean;
+        } | undefined;
+        assertEquals(cdcRow?.rolreplication, true);
+        assertEquals(cdcRow?.rolbypassrls, true);
       } finally {
         verifyPool.release(conn);
       }

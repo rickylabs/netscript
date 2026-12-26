@@ -4,7 +4,7 @@
  * Proves against the running Drizzle PG 18 Aspire 17 AppHost:
  * 1. PostgreSQL major version >= 180000 and `wal_level = logical`.
  * 2. `pg_roles` carries `netscript_tenant_runtime` (`NOSUPERUSER NOBYPASSRLS`) and
- *    `netscript_replication_reader` (`REPLICATION NOSUPERUSER`).
+ *    `netscript_replication_reader` (`REPLICATION BYPASSRLS NOSUPERUSER`).
  * 3. Explicit-start PgWeb resource (`main-pgweb`) is registered in `aspire describe`.
  * 4. `users` service serves HTTP 200 `/health` using the scoped runtime role.
  * 5. First `on-empty` startup seeded rows; second `on-empty` run writes 0 rows;

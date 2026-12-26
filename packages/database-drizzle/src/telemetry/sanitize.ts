@@ -87,6 +87,7 @@ const codes = Object.keys(
     'db.connection.unavailable': true,
     'db.connection.timeout': true,
     'db.rls.denied': true,
+    'db.rls.snapshot_filtered': true,
     'db.policy.denied': true,
     'db.capability.unsupported': true,
     'db.migration.stale_plan': true,

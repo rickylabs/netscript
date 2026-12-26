@@ -73,6 +73,10 @@ function looksLikeConnectionLost(entry: unknown): boolean {
 
 function hasRlsPolicyEvidence(chain: readonly unknown[]): boolean {
   for (const entry of chain) {
+    const routine = readProp(entry, 'routine');
+    if (routine === 'check_enable_rls' || routine === 'ExecWithCheckOptions') {
+      return true;
+    }
     const message = readProp(entry, 'message');
     if (typeof message === 'string' && /row-level security policy/i.test(message)) {
       return true;

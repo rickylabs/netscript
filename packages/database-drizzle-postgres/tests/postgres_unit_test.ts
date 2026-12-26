@@ -82,7 +82,7 @@ Deno.test('mapPostgresError implements the closed SQLSTATE table aligned with W2
   const matrix: readonly [
     string,
     string,
-    { commitPhase?: boolean; rlsContext?: boolean; msg?: string }?,
+    { commitPhase?: boolean; rlsContext?: boolean; msg?: string; routine?: string }?,
   ][] = [
     ['23505', 'db.constraint.unique'],
     ['23503', 'db.constraint.foreign_key'],
@@ -109,6 +109,16 @@ Deno.test('mapPostgresError implements the closed SQLSTATE table aligned with W2
       'db.rls.denied',
       { rlsContext: true, msg: 'new row violates row-level security policy for table "orders"' },
     ],
+    // 42501 with rlsContext + locale-independent PG routine ('check_enable_rls') -> db.rls.denied
+    [
+      '42501',
+      'db.rls.denied',
+      {
+        rlsContext: true,
+        routine: 'check_enable_rls',
+        msg: 'la requête serait affectée par une politique de sécurité',
+      },
+    ],
     // Unknown SQLSTATE -> db.connection.unavailable
     ['99999', 'db.connection.unavailable'],
   ];
@@ -120,6 +130,7 @@ Deno.test('mapPostgresError implements the closed SQLSTATE table aligned with W2
       ),
       {
         code,
+        ...(opts?.routine ? { routine: opts.routine } : {}),
         detail: `Key (secret)=(${SENTINELS[1]}) already exists`,
         hint: `Try ${SENTINELS[2]}`,
         query: SENTINELS[5],
@@ -450,11 +461,26 @@ Deno.test('identifier validation, SQL quoting, and buildPrincipalProvisioningSql
     tableGrants: [{ schema: 'orders', table: 'items', privileges: ['SELECT', 'INSERT'] }],
     passwords: { tenantRuntime: 'rt-pass', replicationReader: 'rep-pass' },
   });
-  assert(stmts.some((s) => s.includes('NOLOGIN NOSUPERUSER') && s.includes(TENANT_ROLE_NAME)));
+  assert(
+    stmts.some((s) =>
+      s.includes(`CREATE ROLE "${TENANT_ROLE_NAME}" NOLOGIN NOCREATEDB NOCREATEROLE NOINHERIT`) &&
+      s.includes('IF r.rolsuper THEN ALTER ROLE') &&
+      s.includes('IF r.rolbypassrls THEN ALTER ROLE')
+    ),
+  );
   assert(
     stmts.some((s) => s.includes('GRANT "netscript_app_tenant" TO "app_runtime" WITH SET TRUE')),
   );
-  assert(stmts.some((s) => s.includes('REPLICATION NOBYPASSRLS')));
+  assert(
+    stmts.some((s) =>
+      s.includes('CREATE ROLE "app_repl" LOGIN NOCREATEDB NOCREATEROLE NOINHERIT') &&
+      s.includes('ALTER ROLE "app_repl" REPLICATION;') &&
+      s.includes('ALTER ROLE "app_repl" BYPASSRLS;') &&
+      s.includes('EXCEPTION WHEN insufficient_privilege THEN')
+    ),
+  );
+  // Managed PG safety: never unconditionally ALTER ROLE with NOSUPERUSER when attributes already match.
+  assertFalse(stmts.some((s) => s.includes('ELSE\n    ALTER ROLE')));
   assert(stmts.some((s) => s.includes('ALTER TABLE "orders"."items" ENABLE ROW LEVEL SECURITY')));
   assert(stmts.some((s) => s.includes('ALTER TABLE "orders"."items" FORCE ROW LEVEL SECURITY')));
   assertEquals(TENANT_SETTING_KEY, 'netscript.tenant_id');
@@ -464,6 +490,33 @@ Deno.test('identifier validation, SQL quoting, and buildPrincipalProvisioningSql
     () =>
       buildPrincipalProvisioningSql({
         tenantRuntimeRole: 'bad;role',
+        schemas: ['orders'],
+      }),
+    TypeError,
+  );
+  // Colliding role names must be refused so BYPASSRLS can never leak onto tenant/runtime roles (M2).
+  assertThrows(
+    () =>
+      buildPrincipalProvisioningSql({
+        tenantRuntimeRole: 'shared_role',
+        replicationReaderRole: 'shared_role',
+        schemas: ['orders'],
+      }),
+    TypeError,
+  );
+  assertThrows(
+    () =>
+      buildPrincipalProvisioningSql({
+        tenantRuntimeRole: 'app_runtime',
+        replicationReaderRole: TENANT_ROLE_NAME,
+        schemas: ['orders'],
+      }),
+    TypeError,
+  );
+  assertThrows(
+    () =>
+      buildPrincipalProvisioningSql({
+        tenantRuntimeRole: TENANT_ROLE_NAME,
         schemas: ['orders'],
       }),
     TypeError,

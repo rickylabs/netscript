@@ -9,15 +9,15 @@ import type {
 } from '@netscript/database/ports/operations';
 import { replicate, SlotInvalidatedError } from 'drizzle-orm/postgres/cdc';
 import type { ReplicationEvent, TransactionBatch } from 'drizzle-orm/postgres/client/replication';
-import { createNativePostgresPool } from '../adapters/postgres-pool.ts';
 import { mapPostgresError } from '../domain/errors.ts';
-import { quoteIdent, quoteLiteral, targetIdentifier } from '../domain/identifiers.ts';
+import { targetIdentifier } from '../domain/identifiers.ts';
+import { dropIncompleteBackfillSlot, runExportedSnapshotBackfill } from './cdc-snapshot.ts';
 import {
   projectRowChange,
   verifyCdcPrerequisites,
   verifyRelationReplicaIdentity,
 } from './projection.ts';
-import { parsePgLsn, validateSnapshotId } from './standard-schema.ts';
+import { parsePgLsn } from './standard-schema.ts';
 import type { CdcStreamProjection, PostgresCdcPortOptions } from './types.ts';
 
 function parseAfterCheckpoint(
@@ -35,113 +35,10 @@ function parseAfterCheckpoint(
   return { lsn: trimmed };
 }
 
-async function runExportedSnapshotBackfill(
-  params: Readonly<{
-    readonly url: string;
-    readonly target: string;
-    readonly snapshot: string;
-    readonly streamStartLsn: string;
-    readonly sourceGenerationId: string;
-    readonly projection: CdcStreamProjection;
-    readonly handlers: CdcDeliveryHandlers;
-    readonly signal: AbortSignal;
-  }>,
-): Promise<void> {
-  const {
-    url,
-    target,
-    snapshot,
-    streamStartLsn,
-    sourceGenerationId,
-    projection,
-    handlers,
-    signal,
-  } = params;
-  const validSnapshot = validateSnapshotId(snapshot, target);
-  const pool = createNativePostgresPool({ target, url, max: 1 });
-  const conn = await pool.acquire(signal);
-  let tainted = false;
-  try {
-    if (signal.aborted) {
-      throw new DbError('db.connection.timeout', { target, space: projection.space });
-    }
-    await conn.query('BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ');
-    await conn.query(`SET TRANSACTION SNAPSHOT ${quoteLiteral(validSnapshot)}`);
-
-    const changes: {
-      readonly space: string;
-      readonly eventId: string;
-      readonly payload: unknown;
-    }[] = [];
-    let ordinal = 0;
-
-    for (const entry of projection.tables) {
-      if (signal.aborted) {
-        throw new DbError('db.connection.timeout', { target, space: projection.space });
-      }
-      const selectCols = Array.from(
-        new Set([
-          ...projection.fields,
-          ...entry.pkColumns,
-          ...(entry.tenantColumn ? [entry.tenantColumn] : []),
-        ]),
-      );
-      const colList = selectCols.map((c) => quoteIdent(c, 'column')).join(', ');
-      const orderBy = entry.pkColumns.map((c) => quoteIdent(c, 'pk column')).join(', ');
-      const result = await conn.query<Record<string, unknown>>(
-        `SELECT ${colList} FROM ${quoteIdent(projection.schema, 'schema')}.${
-          quoteIdent(entry.table, 'table')
-        } ORDER BY ${orderBy}`,
-      );
-      for (const row of result.rows) {
-        const projected = projectRowChange({
-          kind: 'insert',
-          table: entry.table,
-          pkColumns: entry.pkColumns,
-          tenantColumn: entry.tenantColumn,
-          newRow: row,
-          oldRow: null,
-          projection,
-          target,
-          commitLsn: streamStartLsn,
-          endLsn: streamStartLsn,
-          sourceGenerationId,
-          startOrdinal: ordinal,
-          isSnapshot: true,
-        });
-        for (const item of projected) {
-          changes.push(Object.freeze({
-            space: projection.space,
-            eventId: `${sourceGenerationId}:${streamStartLsn}:snapshot:${item.changeOrdinal}`,
-            payload: item,
-          }));
-          ordinal = item.changeOrdinal + 1;
-        }
-      }
-    }
-
-    await conn.query('COMMIT');
-    if (changes.length > 0) {
-      await handlers.deliver(Object.freeze({
-        checkpoint: `${sourceGenerationId}:${streamStartLsn}`,
-        changes: Object.freeze(changes),
-      }));
-    }
-  } catch (error) {
-    tainted = true;
-    try {
-      await conn.query('ROLLBACK');
-    } catch {
-      // Connection teardown handles rollback failures safely.
-    }
-    throw error;
-  } finally {
-    if (tainted) {
-      await conn.destroy();
-    }
-    pool.release(conn);
-    await pool.end();
-  }
+function defaultCdcRetryDelayMs(attempt: number): number | null {
+  return attempt >= 10
+    ? null
+    : Math.min(1_000 * 2 ** (attempt - 1) + Math.random() * 1_000, 30_000);
 }
 
 /**
@@ -248,7 +145,48 @@ export function createPostgresCdcPort(
       const tableByName = new Map(matched.tables.map((t) => [t.table, t]));
       const pendingByXid = new Map<number, ReplicationEvent[]>();
       let fatalError: Error | null = null;
-      let stopped = false;
+      let fatalNotified = false;
+      let readyResolved = false;
+      let snapshotIncomplete = false;
+      let slotDropPromise: Promise<boolean> | null = null;
+      let stopPromise: Promise<void> | null = null;
+
+      const safeWarn = (kind: string, detail: string): void => {
+        try {
+          options.onWarning?.(Object.freeze({ kind, detail }));
+        } catch {
+          // Observer failures must never replace CDC errors or terminate the process.
+        }
+      };
+
+      const notifyFatalOnce = (err: Error): void => {
+        if (fatalNotified || spec.signal?.aborted) return;
+        fatalNotified = true;
+        try {
+          options.onFatalError?.(err);
+        } catch {
+          // Observer failures must never replace CDC errors or terminate the process.
+        }
+      };
+
+      const dropIncompleteSlot = (): Promise<boolean> => {
+        if (!snapshotIncomplete) return Promise.resolve(true);
+        if (!slotDropPromise) {
+          slotDropPromise = dropIncompleteBackfillSlot(url, matched.slotName).then((dropped) => {
+            if (dropped) {
+              snapshotIncomplete = false;
+            } else {
+              slotDropPromise = null;
+              safeWarn(
+                'incomplete-backfill-slot-retained',
+                `Failed to drop incomplete backfill slot '${matched.slotName}'. Drop it with pg_drop_replication_slot('${matched.slotName}') before restarting so the initial snapshot runs again.`,
+              );
+            }
+            return dropped;
+          });
+        }
+        return slotDropPromise;
+      };
 
       const handle = replicate({
         url,
@@ -264,23 +202,48 @@ export function createPostgresCdcPort(
         ...(options.backfillTimeoutMs !== undefined
           ? { backfillTimeoutMs: options.backfillTimeoutMs }
           : {}),
-        ...(options.retryDelayMs !== undefined ? { retryDelayMs: options.retryDelayMs } : {}),
+        retryDelayMs: (attempt, error) => {
+          if (
+            error instanceof DbError &&
+            (error.code === 'db.rls.snapshot_filtered' ||
+              (snapshotIncomplete && error.code === 'db.policy.denied'))
+          ) {
+            return null;
+          }
+          return options.retryDelayMs
+            ? options.retryDelayMs(attempt, error)
+            : defaultCdcRetryDelayMs(attempt);
+        },
         onWarning: (warning) => {
-          options.onWarning?.(Object.freeze({
-            kind: warning.kind,
-            detail: `CDC warning (${warning.kind}) on slot ${matched.slotName}`,
-          }));
+          safeWarn(warning.kind, `CDC warning (${warning.kind}) on slot ${matched.slotName}`);
         },
         onFatalError: (err) => {
           const mapped = err instanceof SlotInvalidatedError
             ? new DbError('db.connection.unavailable', { target, space: matched.space })
             : mapPostgresError(err, { target, space: matched.space });
           fatalError = mapped;
-          options.onFatalError?.(mapped);
+          if (snapshotIncomplete) {
+            if (readyResolved) {
+              void handle.stop()
+                .catch(() => {})
+                .finally(() => dropIncompleteSlot())
+                .finally(() => notifyFatalOnce(mapped));
+            }
+            return;
+          }
+          notifyFatalOnce(mapped);
         },
-        onResume: ({ confirmedFlush }): void | 'recreate' => {
+        onResume: ({ confirmedFlush, isReconnect }): void | 'recreate' => {
           pendingByXid.clear();
-          if (!activeAfter) return undefined;
+          if (!activeAfter) {
+            if (matched.initialSnapshot && !isReconnect) {
+              safeWarn(
+                'snapshot-skipped-on-resume',
+                `Resuming existing slot '${matched.slotName}' at ${confirmedFlush} without an 'after' checkpoint; initialSnapshot backfill is skipped. If a prior backfill was interrupted, drop the slot with pg_drop_replication_slot('${matched.slotName}') before restarting.`,
+              );
+            }
+            return undefined;
+          }
           const after = activeAfter;
           activeAfter = null;
           if (
@@ -298,6 +261,8 @@ export function createPostgresCdcPort(
         },
         backfill: matched.initialSnapshot
           ? async ({ snapshot, streamStartLsn, signal }) => {
+            snapshotIncomplete = true;
+            slotDropPromise = null;
             pendingByXid.clear();
             await runExportedSnapshotBackfill({
               url,
@@ -309,6 +274,7 @@ export function createPostgresCdcPort(
               handlers,
               signal,
             });
+            snapshotIncomplete = false;
           }
           : undefined,
         onTransaction: async (batch: TransactionBatch) => {
@@ -378,19 +344,44 @@ export function createPostgresCdcPort(
         },
       });
 
+      const stop = (): Promise<void> => {
+        if (!stopPromise) {
+          stopPromise = (async () => {
+            spec.signal?.removeEventListener('abort', onSpecAbort);
+            pendingByXid.clear();
+            try {
+              await handle.stop();
+            } finally {
+              await dropIncompleteSlot();
+            }
+          })();
+        } else if (snapshotIncomplete) {
+          return stopPromise.finally(async () => {
+            await dropIncompleteSlot();
+          });
+        }
+        return stopPromise;
+      };
+
+      const onSpecAbort = (): void => {
+        if (readyResolved) void stop();
+      };
+      spec.signal?.addEventListener('abort', onSpecAbort, { once: true });
+
       try {
         await handle.ready;
+        readyResolved = true;
       } catch (error) {
-        await handle.stop();
-        throw fatalError ?? mapPostgresError(error, { target, space: matched.space });
+        spec.signal?.removeEventListener('abort', onSpecAbort);
+        try {
+          await handle.stop();
+        } finally {
+          await dropIncompleteSlot();
+        }
+        const resolved = fatalError ?? mapPostgresError(error, { target, space: matched.space });
+        notifyFatalOnce(resolved);
+        throw resolved;
       }
-
-      const stop = async (): Promise<void> => {
-        if (stopped) return;
-        stopped = true;
-        pendingByXid.clear();
-        await handle.stop();
-      };
 
       return {
         stop,

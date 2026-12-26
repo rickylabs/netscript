@@ -29,7 +29,7 @@ export interface TestPrincipalsHandle extends AsyncDisposable {
   readonly migrationUrl: string;
   /** `tenant_runtime` connection URL (`NOSUPERUSER NOBYPASSRLS`). */
   readonly tenantRuntimeUrl: string;
-  /** `replication_reader` connection URL (`REPLICATION`, no DML). */
+  /** `replication_reader` connection URL (`REPLICATION`, `BYPASSRLS`, no DML). */
   readonly replicationReaderUrl: string;
   /** Physical login role name for `tenant_runtime`. */
   readonly tenantRuntimeRole: string;
@@ -50,7 +50,7 @@ function withCredentials(url: string, username: string, password: string): strin
 
 /**
  * Provision isolated per-run `tenant_runtime` (`NOSUPERUSER NOBYPASSRLS`) and
- * `replication_reader` (`REPLICATION`) roles with random passwords and clean teardown.
+ * `replication_reader` (`REPLICATION`, `BYPASSRLS`) roles with random passwords and clean teardown.
  *
  * @param options Administrative URL, schemas, RLS tables and optional table grants.
  * @returns Role names, scoped connection URLs, and `cleanup()` / `[Symbol.asyncDispose]()`.

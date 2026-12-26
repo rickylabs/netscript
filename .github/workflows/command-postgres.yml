@@ -81,36 +81,51 @@ jobs:
   drizzle-postgres-18:
     if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:18-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
-        env:
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: postgres
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd="pg_isready -U postgres"
-          --health-interval=5s
-          --health-timeout=5s
-          --health-retries=10
     steps:
       - uses: actions/checkout@v6
       - uses: denoland/setup-deno@v2
         with:
           deno-version: '2.9.8'
-      - name: Concurrent SQL span attribution (#3057), W5 plugin acceptance, & W6 Drizzle PG 18 CLI acceptance
+      - name: Start PostgreSQL 18 with logical WAL for CDC, RLS, and Drizzle CLI acceptance
+        run: |
+          set -euo pipefail
+          docker run -d --name netscript-pg18-logical \
+            -e POSTGRES_USER=postgres \
+            -e POSTGRES_PASSWORD=postgres \
+            -e POSTGRES_DB=postgres \
+            -p 127.0.0.1:5432:5432 \
+            postgres:18-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5 \
+            postgres -c wal_level=logical -c max_replication_slots=20 -c max_wal_senders=20
+          for i in $(seq 1 40); do
+            if docker exec netscript-pg18-logical pg_isready -U postgres >/dev/null 2>&1; then
+              break
+            fi
+            sleep 0.5
+          done
+          docker exec netscript-pg18-logical pg_isready -U postgres
+      - name: Concurrent SQL span attribution (#3057), W5 plugin acceptance, W6 Drizzle PG 18 CLI acceptance, & live CDC/RLS suites
         env:
           DRIZZLE_POSTGRES_URL: postgresql://postgres:postgres@127.0.0.1:5432/postgres
+          NETSCRIPT_TEST_POSTGRES_URL: postgresql://postgres:postgres@127.0.0.1:5432/postgres
         run: |
           deno run --allow-read --allow-write --allow-run .llm/tools/run-deno-test.ts -- \
             --allow-all --unstable-kv \
             packages/database-drizzle-postgres/tests/command-outbox-do-block_live_test.ts \
             packages/database-drizzle-postgres/tests/attribution_live_test.ts \
+            packages/database-drizzle-postgres/tests/realtime_test.ts \
             packages/service/tests/drizzle-postgres-plugins_test.ts \
             packages/cli/tests/drizzle-w6-postgres_live_test.ts \
             packages/cli/tests/starters/drizzle-starters-postgres_live_test.ts
+          deno run --allow-read --allow-write --allow-run .llm/tools/run-deno-test.ts -- \
+            --allow-all --unstable-kv \
+            --filter "1. PostgreSQL 18" \
+            packages/database-drizzle-postgres/tests/postgres_live_test.ts
+      - name: Stop PostgreSQL 18 container
+        if: always()
+        run: |
+          if docker ps -a --format '{{.Names}}' | grep -qx netscript-pg18-logical; then
+            docker rm -f netscript-pg18-logical >/dev/null
+          fi
   drizzle-engine-matrix:
     if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-latest
