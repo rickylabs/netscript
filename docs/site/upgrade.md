@@ -249,9 +249,9 @@ checks change, so review code that reads them:
   `__proto__`, `constructor` and `prototype` are not valid IDs, and a credential is not a valid ID
   of a surface or a call.
 - **Decompiler:** `decompileToExpress` now writes several surfaces, updates of `root` and repeated
-  updates in one block, where it threw `A2UI_EXPRESS_DECOMPILE_UNREPRESENTABLE`. It now throws that
-  error for a renderer call that names a surface and for an `agentFunctionResponse`. Before, it left
-  out the surface and the response without an error. Send such messages as JSON.
+  updates of a component in one block, where it threw `A2UI_EXPRESS_DECOMPILE_UNREPRESENTABLE`. It
+  now throws that error for a renderer call that names a surface and for an `agentFunctionResponse`.
+  Before, it left out the surface and the response without an error. Send such messages as JSON.
 
 Compile one of your saved blocks and compare the messages with the ones you stored. The
 [design document](https://github.com/rickylabs/netscript/blob/next/rfcs/0029-a2ui-inference-formats.md#breaking-changes-and-migration)
