@@ -8,10 +8,15 @@
 import { quoteIdentifier } from '../drizzle/schema-code.ts';
 import type { CatalogConstraint, CatalogTable, SchemaCatalog } from './schema-catalog.ts';
 
-/** Which definitions to drop when the target does not have them. */
+/** How to align. */
 export interface AlignmentOptions {
   /** Names of indexes without a counterpart that are dropped. All others stay. */
   readonly obsoleteIndexes?: ReadonlySet<string>;
+  /**
+   * Source text of constraints by name. PostgreSQL can write a check in a form that it does not
+   * read back as the same one, such as `IN (...)` on a `varchar` column.
+   */
+  readonly constraintTexts?: ReadonlyMap<string, string>;
 }
 
 /** Statements to align tables, and the definitions that stay without a counterpart. */
@@ -25,6 +30,7 @@ interface TableAlignment {
   readonly dropForeignKeys: string[];
   readonly dropConstraints: string[];
   readonly dropIndexes: string[];
+  readonly renameConstraints: string[];
   readonly columns: string[];
   readonly addConstraints: string[];
   readonly addIndexes: string[];
@@ -36,6 +42,32 @@ function sameConstraint(
   right: CatalogConstraint | undefined,
 ): boolean {
   return left?.kind === right?.kind && left?.definition === right?.definition;
+}
+
+/** Constraints that only differ by name, from the current name to the wanted one. */
+function renamedConstraints(
+  current: CatalogTable,
+  target: CatalogTable,
+): ReadonlyMap<string, string> {
+  const renamed = new Map<string, string>();
+  const taken = new Set(current.constraints.keys());
+  for (const [name, constraint] of current.constraints) {
+    if (target.constraints.has(name)) continue;
+    for (const [other, wanted] of target.constraints) {
+      if (taken.has(other) || !sameConstraint(constraint, wanted)) continue;
+      renamed.set(name, other);
+      taken.add(other);
+      break;
+    }
+  }
+  return renamed;
+}
+
+/** Whether a unique constraint can take over the current index with its name. */
+function takesIndex(current: CatalogTable, name: string, wanted: CatalogConstraint): boolean {
+  const index = current.indexes.get(name);
+  return wanted.kind === 'u' && index !== undefined && index.startsWith('CREATE UNIQUE INDEX ') &&
+    index.endsWith(` USING btree ${wanted.definition.slice('UNIQUE '.length)}`);
 }
 
 function alignColumns(current: CatalogTable, target: CatalogTable, out: string[]): void {
@@ -73,31 +105,37 @@ function alignConstraints(
   current: CatalogTable,
   target: CatalogTable,
   replaceForeignKeys: boolean,
+  texts: ReadonlyMap<string, string> | undefined,
   out: TableAlignment,
   keep: (definition: string) => void,
 ): void {
   const primaryKey = [...target.constraints].find(([, { kind }]) => kind === 'p')?.[0];
+  const renamed = renamedConstraints(current, target);
+  const present = new Set<string>();
   for (const [name, constraint] of current.constraints) {
-    const wanted = target.constraints.get(name);
-    if (constraint.kind === 'f') {
-      if (!wanted) keep(`constraint ${quoteIdentifier(name)}`);
-      else if (replaceForeignKeys || !sameConstraint(constraint, wanted)) {
-        out.dropForeignKeys.push(name);
+    const wantedName = renamed.get(name) ?? name;
+    const wanted = target.constraints.get(wantedName);
+    const replaced = constraint.kind === 'f' && replaceForeignKeys;
+    if (wanted && sameConstraint(constraint, wanted) && !replaced) {
+      present.add(wantedName);
+      if (name !== wantedName) {
+        out.renameConstraints.push(
+          `RENAME CONSTRAINT ${quoteIdentifier(name)} TO ${quoteIdentifier(wantedName)}`,
+        );
       }
-    } else if (!sameConstraint(constraint, wanted)) {
+    } else if (wanted || (constraint.kind === 'p' && primaryKey !== undefined)) {
       // A table has one primary key, so another name also replaces it.
-      if (wanted || (constraint.kind === 'p' && primaryKey !== undefined)) {
-        out.dropConstraints.push(name);
-      } else keep(`constraint ${quoteIdentifier(name)}`);
-    }
+      (constraint.kind === 'f' ? out.dropForeignKeys : out.dropConstraints).push(name);
+    } else keep(`constraint ${quoteIdentifier(name)}`);
   }
   for (const [name, constraint] of target.constraints) {
-    const from = current.constraints.get(name);
-    const stays = sameConstraint(from, constraint) &&
-      !(constraint.kind === 'f' && replaceForeignKeys);
-    if (stays) continue;
+    if (present.has(name)) continue;
     (constraint.kind === 'f' ? out.addForeignKeys : out.addConstraints).push(
-      `ADD CONSTRAINT ${quoteIdentifier(name)} ${constraint.definition}`,
+      `ADD CONSTRAINT ${quoteIdentifier(name)} ${
+        takesIndex(current, name, constraint)
+          ? `UNIQUE USING INDEX ${quoteIdentifier(name)}`
+          : texts?.get(name) ?? constraint.definition
+      }`,
     );
   }
 }
@@ -111,21 +149,29 @@ function alignIndexes(
 ): void {
   for (const [name, definition] of current.indexes) {
     if (target.indexes.get(name) === definition) continue;
+    const constraint = target.constraints.get(name);
     // A unique constraint brings an index with its own name.
-    if (target.indexes.has(name) || target.constraints.has(name) || obsolete.has(name)) {
-      out.dropIndexes.push(name);
-    } else keep(`index ${quoteIdentifier(name)}`);
+    if (constraint && takesIndex(current, name, constraint)) continue;
+    if (target.indexes.has(name) || constraint || obsolete.has(name)) out.dropIndexes.push(name);
+    else keep(`index ${quoteIdentifier(name)}`);
   }
   for (const [name, definition] of target.indexes) {
     if (current.indexes.get(name) !== definition) out.addIndexes.push(definition);
   }
 }
 
+/** Whether a key changes that a foreign key can use. */
 function replacesKey(current: CatalogTable, target: CatalogTable): boolean {
-  return [...current.constraints].some(([name, constraint]) =>
+  const renamed = renamedConstraints(current, target);
+  const constraints = [...current.constraints].some(([name, constraint]) =>
     (constraint.kind === 'p' || constraint.kind === 'u') &&
-    !sameConstraint(constraint, target.constraints.get(name))
+    !sameConstraint(constraint, target.constraints.get(renamed.get(name) ?? name))
   );
+  return constraints || [...current.indexes].some(([name, definition]) => {
+    const constraint = target.constraints.get(name);
+    return definition.startsWith('CREATE UNIQUE ') && target.indexes.get(name) !== definition &&
+      !(constraint && takesIndex(current, name, constraint));
+  });
 }
 
 /**
@@ -135,7 +181,7 @@ function replacesKey(current: CatalogTable, target: CatalogTable): boolean {
  *
  * @param current Tables to change.
  * @param target Tables with the wanted definitions.
- * @param options Definitions to drop without a counterpart.
+ * @param options Definitions to drop without a counterpart, and source texts.
  */
 export function alignCatalog(
   current: SchemaCatalog,
@@ -154,6 +200,7 @@ export function alignCatalog(
       dropForeignKeys: [],
       dropConstraints: [],
       dropIndexes: [],
+      renameConstraints: [],
       columns: [],
       addConstraints: [],
       addIndexes: [],
@@ -162,7 +209,7 @@ export function alignCatalog(
     const keep = (definition: string): void => {
       kept.push({ table: name, definition });
     };
-    alignConstraints(from, wanted, replaceForeignKeys, out, keep);
+    alignConstraints(from, wanted, replaceForeignKeys, options.constraintTexts, out, keep);
     alignIndexes(from, wanted, options.obsoleteIndexes ?? new Set(), out, keep);
     alignColumns(from, wanted, out.columns);
     return { alter: `ALTER TABLE ${quoteIdentifier(name)}`, out };
@@ -176,6 +223,7 @@ export function alignCatalog(
       ...each((out, alter) => out.dropForeignKeys.map((name) => `${alter} ${drop(name)}`)),
       ...each((out, alter) => out.dropConstraints.map((name) => `${alter} ${drop(name)}`)),
       ...each((out) => out.dropIndexes.map((name) => `DROP INDEX ${quoteIdentifier(name)}`)),
+      ...each((out, alter) => out.renameConstraints.map((clause) => `${alter} ${clause}`)),
       ...each((out, alter) => out.columns.map((clause) => `${alter} ${clause}`)),
       ...each((out, alter) => out.addConstraints.map((clause) => `${alter} ${clause}`)),
       ...each((out) => out.addIndexes),

@@ -41,6 +41,12 @@ export interface AdoptIncompatibleColumn {
   readonly expectedType: string;
 }
 
+/** Table that is in `public` and also in the schema of its space. */
+export interface AdoptDuplicateTable {
+  readonly space: string;
+  readonly table: string;
+}
+
 /** Per-space plan computed during Phase 0 preflight. */
 export interface AdoptSpacePlan {
   readonly spaceId: 'ns_auth' | 'ns_sagas' | 'ns_workers' | 'ns_triggers';
@@ -52,6 +58,8 @@ export interface AdoptSpacePlan {
   readonly plannedSql: readonly string[];
   /** Ordered migration IDs still pending application/baselining for this space. */
   readonly pendingMigrationIds?: readonly string[];
+  /** Indexes and constraints that the space does not define and that stay on its tables. */
+  readonly keptDefinitions?: readonly { readonly table: string; readonly definition: string }[];
 }
 
 /** Complete Phase 0 read-only preflight report. */
@@ -62,6 +70,7 @@ export interface AdoptPreflightReport {
   readonly unknownColumns: readonly AdoptUnknownColumn[];
   readonly incompatibleColumns: readonly AdoptIncompatibleColumn[];
   readonly checkViolations: readonly AdoptCheckViolation[];
+  readonly duplicateTables: readonly AdoptDuplicateTable[];
   readonly lockNotice: string;
 }
 

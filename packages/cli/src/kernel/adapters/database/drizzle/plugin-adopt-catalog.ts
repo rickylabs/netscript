@@ -34,6 +34,8 @@ export interface PluginAdoptSpaceSpec {
   readonly w5OnlyTables: readonly string[];
   /** Allowlisted legacy-only columns present in 0.0.x Prisma before reconciliation drops them. */
   readonly legacyOnlyColumns: Readonly<Record<string, readonly string[]>>;
+  /** Indexes of 0.0.x that the space does not have. All other extra indexes stay. */
+  readonly legacyIndexes: readonly string[];
   /** Drizzle CHECK constraints verified against existing rows before mutation. */
   readonly checkProbes: readonly AdoptCheckProbe[];
   /** Canonical `0001_init` SQL matching `plugins/<plugin>/database/postgres/emission.ts`. */
@@ -420,6 +422,9 @@ export const PLUGIN_ADOPT_CATALOG: readonly PluginAdoptSpaceSpec[] = Object
       ],
       w5OnlyTables: [],
       legacyOnlyColumns: {},
+      legacyIndexes: [
+        'auth_accounts_provider_id_account_id_key',
+      ],
       checkProbes: [],
       initSql: NS_AUTH_INIT_SQL,
       migrations: Object.freeze([{ id: '0001_init', sql: NS_AUTH_INIT_SQL }]),
@@ -448,6 +453,14 @@ export const PLUGIN_ADOPT_CATALOG: readonly PluginAdoptSpaceSpec[] = Object
       ],
       w5OnlyTables: [],
       legacyOnlyColumns: {},
+      legacyIndexes: [
+        'saga_runtime_correlation_saga_id_correlation_key_key',
+        'saga_instances_saga_name_correlation_id_idx',
+        'saga_instances_saga_name_is_completed_idx',
+        'saga_definitions_tags_idx',
+        'saga_execution_history_saga_name_correlation_id_idx',
+        'saga_execution_history_saga_name_saga_id_idx',
+      ],
       checkProbes: [
         {
           table: 'saga_instances',
@@ -499,6 +512,11 @@ export const PLUGIN_ADOPT_CATALOG: readonly PluginAdoptSpaceSpec[] = Object
           'archived_at',
         ],
       },
+      legacyIndexes: [
+        'job_definitions_tags_idx',
+        'task_definitions_tags_idx',
+        'job_execution_history_completed_at_idx',
+      ],
       checkProbes: [],
       initSql: NS_WORKERS_INIT_SQL,
       migrations: Object.freeze([{ id: '0001_init', sql: NS_WORKERS_INIT_SQL }]),
@@ -514,6 +532,10 @@ export const PLUGIN_ADOPT_CATALOG: readonly PluginAdoptSpaceSpec[] = Object
       legacyTables: ['trigger_events', 'trigger_definitions'],
       w5OnlyTables: ['trigger_idempotency', 'trigger_dlq'],
       legacyOnlyColumns: {},
+      legacyIndexes: [
+        'trigger_definitions_tags_idx',
+        'trigger_events_trigger_id_status_idx',
+      ],
       checkProbes: [],
       initSql: NS_TRIGGERS_INIT_SQL,
       migrations: Object.freeze([

@@ -72,6 +72,9 @@ export function formatAdoptConfirmationSummary(
     for (const stmt of space.plannedSql) {
       lines.push(`  ${stmt.replace(/\s+/g, ' ').trim()};`);
     }
+    for (const { table, definition } of space.keptDefinitions ?? []) {
+      lines.push(`  Stays on the table: "${table}" ${definition}`);
+    }
   }
   return [...lines, ...(schema ? describeSchema(schema) : [])].join('\n');
 }

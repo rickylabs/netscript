@@ -27,6 +27,7 @@ export class ShadowStatementError extends Error {
 
 /** Schema in which migrations can run without a trace. */
 export interface ShadowSchema {
+  readonly name: string;
   /** Run statements whose names have no schema. */
   run(statements: readonly string[]): Promise<void>;
   read(): Promise<SchemaCatalog>;
@@ -81,6 +82,7 @@ export async function inspectCatalog<T>(
                 const name = `ns_shadow_${crypto.randomUUID().replaceAll('-', '')}`;
                 await query(`CREATE SCHEMA ${quoteIdentifier(name)}`);
                 return {
+                  name,
                   async run(statements) {
                     await lookIn(name, 'public');
                     for (const statement of statements) {

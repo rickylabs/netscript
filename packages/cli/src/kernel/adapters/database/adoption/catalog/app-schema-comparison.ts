@@ -96,6 +96,10 @@ function compareDefinitions(
     const wanted = expected.get(name);
     const found = live.get(name);
     if (wanted === found) continue;
+    // The database has the same constraint with another name, which is reported below.
+    const renamed = found === undefined &&
+      [...live].some(([other, definition]) => definition === wanted && !expected.has(other));
+    if (renamed) continue;
     (found === undefined ? report.conflict : report.fromDatabase)({
       table,
       part: `${what} ${quoteIdentifier(name)}`,
@@ -143,6 +147,37 @@ function selectAppTables(
     tables.set(name, { ...table, constraints });
   }
   return { ...live, tables };
+}
+
+/**
+ * Use the text of the live database for the checks and indexes that the statements created from it.
+ *
+ * PostgreSQL can write a condition in another way after it reads its own text, such as
+ * `IN (...)` on a `varchar` column. The condition itself stays the same.
+ */
+function keepTakenOver(
+  schema: SchemaCatalog,
+  live: SchemaCatalog,
+  statements: readonly string[],
+): SchemaCatalog {
+  const run = new Set(statements);
+  const tables = new Map<string, CatalogTable>();
+  for (const [name, table] of schema.tables) {
+    const actual = live.tables.get(name);
+    const constraints = new Map(table.constraints);
+    const indexes = new Map(table.indexes);
+    for (const [constraint, found] of actual?.constraints ?? []) {
+      const statement = `ALTER TABLE ${quoteIdentifier(name)} ADD CONSTRAINT ${
+        quoteIdentifier(constraint)
+      } ${found.definition}`;
+      if (constraints.has(constraint) && run.has(statement)) constraints.set(constraint, found);
+    }
+    for (const [index, definition] of actual?.indexes ?? []) {
+      if (indexes.has(index) && run.has(definition)) indexes.set(index, definition);
+    }
+    tables.set(name, { ...table, constraints, indexes });
+  }
+  return { ...schema, tables };
 }
 
 /**
@@ -208,7 +243,7 @@ export async function compareAppSchema(
   for (let round = 0; round < MAX_ROUNDS && next.length > 0; round++) {
     await shadow.run(next);
     statements.push(...next);
-    expected = await shadow.read();
+    expected = keepTakenOver(await shadow.read(), live, statements);
     next = alignCatalog(expected, live).statements;
   }
   if (next.length > 0) {
