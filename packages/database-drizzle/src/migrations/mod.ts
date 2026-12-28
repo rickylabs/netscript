@@ -13,6 +13,8 @@ export {
   type DrizzleMigrationPort,
 } from '../application/create-migration-port.ts';
 export { migrationDigest } from '../domain/digest.ts';
+export { MigrationStepError } from '../application/migration-step-error.ts';
+export type { ConcurrentIndexStatement } from '../domain/migration-mode.ts';
 export { splitPostgresSql, splitSqlForDialect } from '../domain/split.ts';
 export type { DbOperations, MigrationPort } from '@netscript/database/ports';
 export type {

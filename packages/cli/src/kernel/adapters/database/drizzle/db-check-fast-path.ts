@@ -4,6 +4,7 @@
  * Zero-dependency offline `netscript db check` inspector and CLI fast path.
  * Imports ONLY `./fast-schema-parser.ts` and Web Crypto (`crypto.subtle`) so
  * `bin/netscript.ts` executes warm offline `db check` well under the 200 ms budget.
+ * The reader of `CONCURRENTLY` statements loads only when a migration contains one.
  */
 
 import {
@@ -11,7 +12,9 @@ import {
   extractQuotedString,
   fastMigrationDigest,
   findReferencedSchemas,
+  normalizeFastSql,
   parseDependsOn,
+  type ParsedMigrationEntry,
   parseDrizzleSchemaTables,
   parseMigrationsModuleDetailed,
 } from './fast-schema-parser.ts';
@@ -35,6 +38,8 @@ export interface DrizzleCheckFinding {
     | 'unknown_dependency'
     | 'undeclared_fk_dependency'
     | 'digest_mismatch'
+    | 'migration_mode'
+    | 'unrecorded_migration'
     | 'snapshot_drift'
     | 'invalid_space';
   readonly space?: string;
@@ -200,6 +205,64 @@ function diffSchemaAgainstSnapshot(
   return findings;
 }
 
+const CONCURRENT_TEXT = /\bCONCURRENTLY\b|@netscript-no-transaction/i;
+
+async function readMigrationFiles(dir: string): Promise<ReadonlyMap<string, string>> {
+  const files = new Map<string, string>();
+  try {
+    for await (const { name, isDirectory } of Deno.readDir(dir)) {
+      const sql = isDirectory
+        ? await readTextIfExists(join(dir, name, 'migration.sql'))
+        : undefined;
+      if (sql !== undefined) files.set(name, normalizeFastSql(sql));
+    }
+  } catch (error) {
+    if (!(error instanceof Deno.errors.NotFound)) throw error;
+  }
+  return files;
+}
+
+/** Find concurrent index statements that cannot run, and files whose text was not recorded. */
+async function inspectMigrationModes(
+  config: string,
+  spaceId: string,
+  dir: string,
+  entries: readonly ParsedMigrationEntry[],
+): Promise<readonly DrizzleCheckFinding[]> {
+  const recorded = new Map(entries.map(({ id, sql }) => [id, normalizeFastSql(sql)]));
+  const files = await readMigrationFiles(join(dir, 'migrations'));
+  const ids = [...new Set([...recorded.keys(), ...files.keys()])].sort().filter((id) =>
+    CONCURRENT_TEXT.test(`${recorded.get(id)}\n${files.get(id)}`)
+  );
+  if (!ids.length) return [];
+
+  const { migrationMode } = await import('@netscript/database-drizzle/control-plane');
+  const dialect =
+    (['mysql', 'mssql', 'sqlite', 'turso'] as const).find((name) =>
+      new RegExp(`dialect\\s*:\\s*['"]${name}['"]`).test(config)
+    ) ?? 'postgres';
+  return ids.flatMap((id): readonly DrizzleCheckFinding[] => {
+    const known = recorded.get(id) ?? '';
+    const sql = files.get(id) ?? known;
+    const mode = migrationMode(dialect, sql);
+    const finding = { space: spaceId, migrationId: id };
+    if (mode.kind === 'refused') {
+      const message = `Migration "${spaceId}.${id}": ${mode.problem} ${mode.action}`;
+      return [{ code: 'migration_mode', ...finding, message }];
+    }
+    if (
+      sql === known ||
+      (mode.kind === 'transaction' && migrationMode(dialect, known).kind === 'transaction')
+    ) return [];
+    return [{
+      code: 'unrecorded_migration',
+      ...finding,
+      message: `Migration "${spaceId}.${id}": migration.sql differs from ` +
+        `migrations.generated.ts. Run \`netscript db generate --space ${spaceId}\`.`,
+    }];
+  });
+}
+
 /** Run complete offline Drizzle PG 18 workspace integrity checks. */
 export async function inspectDrizzleWorkspace(options: {
   readonly projectRoot: string;
@@ -319,6 +382,15 @@ export async function inspectDrizzleWorkspace(options: {
         });
       }
     }
+
+    findings.push(
+      ...await inspectMigrationModes(
+        drizzleConfigRaw ?? '',
+        spaceId,
+        dir,
+        parsedMigrations.entries,
+      ),
+    );
 
     const parsedTables = schemaSource
       ? parseDrizzleSchemaTables(schemaSource)

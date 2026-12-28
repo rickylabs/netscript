@@ -13,11 +13,12 @@ import { DbError } from '@netscript/database/contracts';
 import {
   emitDto,
   type KitResult,
+  migrationMode,
   normalizePull,
+  recordMigrations,
   runKit,
   type WireFields,
 } from '@netscript/database-drizzle/control-plane';
-import { migrationDigest } from '@netscript/database-drizzle/migrations';
 import type { DbEngine } from '../../../domain/db-engine.ts';
 import { inspectDrizzleWorkspace } from './db-check-fast-path.ts';
 import { parseMigrationsModule } from './fast-schema-parser.ts';
@@ -25,6 +26,7 @@ import { drizzleTargetEnvKey } from '../../../templates/drizzle/generate-drizzle
 import {
   buildMatchesCatalogCallback,
   type ExpectedSpaceCatalog,
+  joinMigrations,
   loadWorkspaceSpaces,
   parseExpectedCatalogFromDdl,
 } from './catalog-matcher.ts';
@@ -575,7 +577,10 @@ export async function runDrizzlePlan(options: {
       sql: entry?.sql ?? '',
     };
   });
-  return { ...plan, physicalTarget, statements };
+  const withoutTransaction = statements
+    .filter(({ sql }) => migrationMode(engine, sql).kind === 'concurrent')
+    .map(({ id }) => id);
+  return { ...plan, withoutTransaction, physicalTarget, statements };
 }
 
 /** Apply planned migrations under the engine's advisory/exclusive lock. */
@@ -979,66 +984,49 @@ export async function runDrizzleGenerate(options: {
     schema,
     migrations: stagedMigrations,
   });
-  if (result.status === 'no_changes') {
-    const snapPath = join(spaceDir, 'snapshot.json');
-    const snapSrc = buildSpaceSnapshotJson(
-      options.spaceId,
-      engine,
-      existingEntries.map((m) => m.sql).join('\n'),
-    );
-    const currentSnap = await readTextIfExists(snapPath);
-    if (currentSnap !== snapSrc) {
-      await Deno.writeTextFile(snapPath, snapSrc);
-      return { ...result, filesWritten: [snapPath] };
-    }
-    return result;
-  }
-  if (result.status !== 'ok') return result;
+  if (result.status !== 'ok' && result.status !== 'no_changes') return result;
 
-  const filesWritten: string[] = [];
-  const normalizedFiles: Record<string, string> = {};
-  const updated = [...existingEntries];
-  for (
-    const [relPath, rawContent] of Object.entries(result.files).sort(([a], [b]) =>
-      a.localeCompare(b)
-    )
-  ) {
-    const content = relPath.endsWith('.sql')
-      ? normalizeGeneratedMigrationSql(engine, rawContent)
-      : rawContent;
-    normalizedFiles[relPath] = content;
-    const outFile = join(spaceDir, 'migrations', relPath);
-    await Deno.mkdir(dirname(outFile), { recursive: true });
-    await Deno.writeTextFile(outFile, content);
-    filesWritten.push(outFile);
-    if (relPath.endsWith('.sql')) {
-      const id = relPath.split('/')[0] || migrationName;
-      if (!updated.some((m) => m.id === id)) {
-        updated.push({
-          id,
-          sql: content,
-          digest: await migrationDigest(content),
-        });
-      }
-    }
-  }
-  const genPath = join(spaceDir, 'migrations.generated.ts');
-  const genSrc =
-    `// deno-fmt-ignore-file\nimport type { SpaceMigration } from '@netscript/database-drizzle';\n\nexport const migrations: readonly SpaceMigration[] = ${
-      JSON.stringify(updated, null, 2)
-    };\n`;
-  await Deno.writeTextFile(genPath, genSrc);
-  filesWritten.push(genPath);
-
-  const snapPath = join(spaceDir, 'snapshot.json');
-  const snapSrc = buildSpaceSnapshotJson(
-    options.spaceId,
-    engine,
-    updated.map((m) => m.sql).join('\n'),
+  const files = Object.fromEntries(
+    Object.entries(result.files).map(([path, text]) => [
+      path,
+      path.endsWith('.sql') ? normalizeGeneratedMigrationSql(engine, text) : text,
+    ]),
   );
-  await Deno.writeTextFile(snapPath, snapSrc);
-  filesWritten.push(snapPath);
-  return { ...result, files: normalizedFiles, filesWritten };
+  const { entries, changed } = await recordMigrations({
+    dialect: engine,
+    space: options.spaceId,
+    entries: existingEntries,
+    files,
+  });
+  const snapshot = buildSpaceSnapshotJson(options.spaceId, engine, joinMigrations(entries));
+  const snapPath = join(spaceDir, 'snapshot.json');
+  if (result.status === 'no_changes' && !changed.length) {
+    if (await readTextIfExists(snapPath) === snapshot) return result;
+    await Deno.writeTextFile(snapPath, snapshot);
+    return { ...result, filesWritten: [snapPath] };
+  }
+
+  // Without a schema change only the files that a person wrote or edited are new.
+  const output = result.status === 'ok' ? files : Object.fromEntries(
+    changed.map((id) => [`${id}/migration.sql`, files[`${id}/migration.sql`]]),
+  );
+  const filesWritten: string[] = [];
+  const write = async (path: string, text: string): Promise<void> => {
+    await Deno.mkdir(dirname(path), { recursive: true });
+    await Deno.writeTextFile(path, text);
+    filesWritten.push(path);
+  };
+  for (const path of Object.keys(output).sort((a, b) => a.localeCompare(b))) {
+    await write(join(spaceDir, 'migrations', path), output[path]);
+  }
+  await write(
+    join(spaceDir, 'migrations.generated.ts'),
+    `// deno-fmt-ignore-file\nimport type { SpaceMigration } from '@netscript/database-drizzle';\n\nexport const migrations: readonly SpaceMigration[] = ${
+      JSON.stringify(entries, null, 2)
+    };\n`,
+  );
+  await write(snapPath, snapshot);
+  return { status: 'ok', files: output, statements: result.statements, filesWritten };
 }
 
 /** Emit pure-Zod `dto.ts` from a space's `schema.ts` declarations (zero ORM imports). */

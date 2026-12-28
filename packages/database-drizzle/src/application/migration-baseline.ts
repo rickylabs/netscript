@@ -2,6 +2,7 @@ import { DbError } from '@netscript/database/contracts';
 import type { ExecutableMigrationPlan } from '@netscript/database/ports/operations';
 import { migrationDigest, normalizeSql, validDigest } from '../domain/digest.ts';
 import { localId, planDigest } from '../domain/migration-plan.ts';
+import { acceptedMode } from './migration-step-error.ts';
 import { dependencyOrder, distinct, identifier } from '../domain/order.ts';
 import { adapterCommand, splitSqlForDialect } from '../domain/split.ts';
 import type { SpaceDialect } from '../domain/space.ts';
@@ -100,17 +101,25 @@ export function selection(
   };
 }
 
-export async function bundle(space: MigrationSpace): Promise<readonly MigrationStep[]> {
-  if (!isSupportedDialect(space.dialect)) throw new DbError('db.capability.unsupported');
+async function bundle(
+  space: MigrationSpace,
+  dialect: SpaceDialect,
+): Promise<readonly MigrationStep[]> {
   const steps: MigrationStep[] = [];
   for (const { id, sql, digest } of space.migrations) {
     if (await migrationDigest(sql) !== digest) mismatch();
-    const statements = splitSqlForDialect(space.dialect, sql);
+    const statements = splitSqlForDialect(dialect, sql);
     if (!statements.length) mismatch();
     if (statements.some(adapterCommand)) throw new DbError('db.policy.denied');
     steps.push(Object.freeze({ namespace: space.namespace, id, digest, statements }));
   }
   return steps;
+}
+
+/** Settle how a pending step runs. A recorded step already ran and is left alone. */
+function withMode(step: MigrationStep, dialect: SpaceDialect, sql: string): MigrationStep {
+  const mode = acceptedMode(dialect, step.namespace + '.' + step.id, sql);
+  return mode.kind === 'concurrent' ? Object.freeze({ ...step, concurrent: mode.statement }) : step;
 }
 
 interface Observation {
@@ -123,7 +132,9 @@ export async function observe(
   reader: MigrationReader,
   space: MigrationSpace,
 ): Promise<Observation> {
-  const steps = await bundle(space);
+  const { dialect } = space;
+  if (!isSupportedDialect(dialect)) throw new DbError('db.capability.unsupported');
+  const steps = await bundle(space, dialect);
   const { catalogDigest, matchesSchema, journal } = await reader.inspect(space.namespace);
   if (
     !validDigest(catalogDigest) || typeof matchesSchema !== 'boolean' || !Array.isArray(journal)
@@ -136,7 +147,9 @@ export async function observe(
     if (steps[i].digest !== digest) mismatch();
     return [id, appliedAt, digest];
   });
-  const pending = steps.slice(entries.length);
+  const pending = steps.slice(entries.length).map((step, i) =>
+    withMode(step, dialect, space.migrations[entries.length + i].sql)
+  );
   if (!matchesSchema && !pending.length) stale();
   return {
     tuple: [

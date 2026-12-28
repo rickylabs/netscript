@@ -20,6 +20,9 @@ import {
   targetIdentifier,
 } from '../domain/identifiers.ts';
 import type { PostgresClientPort, PostgresPoolPort } from '../ports/pool.ts';
+import { commitConcurrentIndex } from './concurrent-index.ts';
+import { openJournal, recordStep } from './migration-journal.ts';
+import { acquireMigrationLock } from './migration-lock.ts';
 import { createNativePostgresPool } from './postgres-pool.ts';
 
 /** Options for constructing a PostgreSQL 18 `MigrationStore`. */
@@ -264,11 +267,7 @@ export function createPostgresMigrationStore(
       let retire = false;
 
       try {
-        await client.query(
-          'SELECT pg_catalog.pg_advisory_lock($1::int4, $2::int4)',
-          [lockKey1, lockKey2],
-          { signal },
-        );
+        await acquireMigrationLock(client, [lockKey1, lockKey2], target, signal);
         lockHeld = true;
 
         const session: MigrationSession = {
@@ -318,35 +317,25 @@ export function createPostgresMigrationStore(
           },
           async commit(step: MigrationStep, stepSignal?: AbortSignal): Promise<void> {
             checkAborted(stepSignal);
-            const nsIdent = quoteIdent(step.namespace, 'namespace');
+            if (step.concurrent) {
+              const { concurrent: statement } = step;
+              return await commitConcurrentIndex({
+                client,
+                target,
+                step,
+                statement,
+                signal: stepSignal,
+              });
+            }
             let commitPhase = false;
             try {
               await client.query('BEGIN', [], { signal: stepSignal });
-              await client.query(`CREATE SCHEMA IF NOT EXISTS ${nsIdent}`, [], {
-                signal: stepSignal,
-              });
-              await client.query(`SET LOCAL search_path = ${nsIdent}, pg_catalog`, [], {
-                signal: stepSignal,
-              });
-              await client.query(
-                `CREATE TABLE IF NOT EXISTS ${nsIdent}."__ns_migrations" (
-                  seq bigserial PRIMARY KEY,
-                  id text NOT NULL UNIQUE,
-                  digest text NOT NULL,
-                  applied_at timestamptz NOT NULL DEFAULT now()
-                )`,
-                [],
-                { signal: stepSignal },
-              );
+              await openJournal(client, step.namespace, stepSignal);
               for (const stmt of step.statements) {
                 checkAborted(stepSignal);
                 await client.query(stmt, [], { signal: stepSignal });
               }
-              await client.query(
-                `INSERT INTO ${nsIdent}."__ns_migrations" (id, digest) VALUES ($1, $2)`,
-                [step.id, step.digest],
-                { signal: stepSignal },
-              );
+              await recordStep(client, step, stepSignal);
               commitPhase = true;
               await client.query('COMMIT', [], { signal: stepSignal });
             } catch (error) {

@@ -229,8 +229,12 @@ import { getTableConfig, type PgTable } from 'drizzle-orm/pg-core';
 import { DbError } from '@netscript/database/contracts';
 import { normalizePostgresConnectionString } from '@netscript/database/connection-strings/postgres';
 import type { DbSpaceDescriptor } from '@netscript/database-drizzle';
-import { normalizePull, runKit } from '@netscript/database-drizzle/control-plane';
-import { migrationDigest } from '@netscript/database-drizzle/migrations';
+import {
+  migrationMode,
+  normalizePull,
+  recordMigrations,
+  runKit,
+} from '@netscript/database-drizzle/control-plane';
 import {
   defineDatabase,
   defineDbSpace,
@@ -519,39 +523,48 @@ async function main(): Promise<void> {
       schema,
       migrations: existing,
     });
-    if (result.status === 'ok') {
-      const updated = [...targetSpace.migrations];
-      for (const [relPath, rawContent] of Object.entries(result.files).sort(([a], [b]) => a.localeCompare(b))) {
-        const content = relPath.endsWith('.sql')
-          ? rawContent.replace(
+    if (result.status !== 'ok' && result.status !== 'no_changes') {
+      Deno.exitCode = result.status === 'missing_hints' ? 4 : 2;
+      console.log(JSON.stringify(result, null, 2));
+      return;
+    }
+    const files = Object.fromEntries(
+      Object.entries(result.files).map(([relPath, text]) => [
+        relPath,
+        relPath.endsWith('.sql')
+          ? text.replace(
             /^(\\s*)CREATE\\s+SCHEMA\\s+(?!IF\\s+NOT\\s+EXISTS\\b)("?[a-zA-Z_][a-zA-Z0-9_]*"?\\s*;)/gim,
             '$1CREATE SCHEMA IF NOT EXISTS $2',
           )
-          : rawContent;
-        const outFile = join(targetSpaceDir, 'migrations', relPath);
-        await Deno.mkdir(dirname(outFile), { recursive: true });
-        await Deno.writeTextFile(outFile, content);
-        if (relPath.endsWith('.sql')) {
-          const id = relPath.split('/')[0] || kitName;
-          if (!updated.some((m) => m.id === id)) {
-            updated.push({ id, sql: content, digest: await migrationDigest(content) });
-          }
-        }
-      }
-      const modSrc = \`// deno-fmt-ignore-file\\nimport type { SpaceMigration } from '@netscript/database-drizzle';\\n\\nexport const migrations: readonly SpaceMigration[] = \${JSON.stringify(updated, null, 2)};\\n\`;
-      await Deno.writeTextFile(join(targetSpaceDir, 'migrations.generated.ts'), modSrc);
-      await Deno.writeTextFile(join(targetSpaceDir, 'snapshot.json'), buildSpaceSnapshotJson(targetSpace));
-    } else if (result.status === 'no_changes') {
-      const snapPath = join(targetSpaceDir, 'snapshot.json');
-      const expectedSnap = buildSpaceSnapshotJson(targetSpace);
-      const currentSnap = await Deno.readTextFile(snapPath).catch(() => undefined);
-      if (currentSnap !== expectedSnap) {
-        await Deno.writeTextFile(snapPath, expectedSnap);
-      }
-    } else {
-      Deno.exitCode = result.status === 'missing_hints' ? 4 : 2;
+          : text,
+      ]),
+    );
+    const { entries, changed } = await recordMigrations({
+      space: targetSpace.id,
+      entries: targetSpace.migrations,
+      files,
+    });
+    // Without a schema change only the files that a person wrote or edited are new.
+    const output = result.status === 'ok' ? files : Object.fromEntries(
+      changed.map((id) => [\`\${id}/migration.sql\`, files[\`\${id}/migration.sql\`]]),
+    );
+    for (const [relPath, content] of Object.entries(output)) {
+      const outFile = join(targetSpaceDir, 'migrations', relPath);
+      await Deno.mkdir(dirname(outFile), { recursive: true });
+      await Deno.writeTextFile(outFile, content);
     }
-    console.log(JSON.stringify(result, null, 2));
+    const status = result.status === 'ok' || changed.length > 0 ? 'ok' : 'no_changes';
+    if (status === 'ok') {
+      const modSrc = \`// deno-fmt-ignore-file\\nimport type { SpaceMigration } from '@netscript/database-drizzle';\\n\\nexport const migrations: readonly SpaceMigration[] = \${JSON.stringify(entries, null, 2)};\\n\`;
+      await Deno.writeTextFile(join(targetSpaceDir, 'migrations.generated.ts'), modSrc);
+    }
+    const snapPath = join(targetSpaceDir, 'snapshot.json');
+    const expectedSnap = buildSpaceSnapshotJson(targetSpace);
+    const currentSnap = await Deno.readTextFile(snapPath).catch(() => undefined);
+    if (currentSnap !== expectedSnap) await Deno.writeTextFile(snapPath, expectedSnap);
+    console.log(
+      JSON.stringify(status === result.status ? result : { ...result, status, files: output }, null, 2),
+    );
     return;
   }
 
@@ -618,7 +631,14 @@ async function main(): Promise<void> {
 
   if (args.has('--plan') || args.has('--status')) {
     const plan = await port.plan(target);
-    console.log(JSON.stringify(plan, null, 2));
+    const pending = new Set(plan.migrations.map((m) => m.id));
+    const withoutTransaction = registeredSpaces.flatMap((space) =>
+      space.migrations
+        .filter((m) => migrationMode('postgres', m.sql).kind === 'concurrent')
+        .map((m) => \`\${space.namespace}.\${m.id}\`)
+        .filter((id) => pending.has(id))
+    );
+    console.log(JSON.stringify({ ...plan, withoutTransaction }, null, 2));
     return;
   }
 
