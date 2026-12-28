@@ -53,5 +53,6 @@ export type {
   WatchEvent,
   WatchOptions,
   WatchPrefixOptions,
+  WatchPrefixStream,
   WatchStream,
 } from '../../types/common.ts';

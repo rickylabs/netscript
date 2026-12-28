@@ -468,9 +468,9 @@ Deno.test('Case (b) quarantine-write failure: retains native receipt without ack
           assertEquals(worker.healthStatus.status, 'degraded');
           assertEquals(worker.healthStatus.settlement?.unpersistedEffectLatches, 1);
 
-          // Full KV recovery lets latched redelivery complete markApplied + executionState cleanly!
+          // The next attempt completes markApplied + executionState cleanly. The quarantine write
+          // stays refused: a running attempt whose markApplied has just failed would quarantine.
           blockMarkApplied = false;
-          blockQuarantine = false;
           await until(async () =>
             (await executionState.listByStatus('completed', { concept })).length === 1 &&
             worker.healthStatus.settlement?.unpersistedEffectLatches === 0 &&
