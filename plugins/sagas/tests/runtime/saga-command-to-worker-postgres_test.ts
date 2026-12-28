@@ -16,14 +16,13 @@ import type { SagaCorrelationKey } from '@netscript/plugin-sagas-core/domain';
 import { workerJobEffect } from '@netscript/plugin-sagas-core/integration/workers';
 import { defineJob } from '@netscript/plugin-workers-core';
 import {
-  type CommandOutboxAcceptance,
   createWorkerCommandClient,
   createWorkerCommandOutboxSink,
 } from '@netscript/plugin-workers-core/integration/commands';
 import { KvJobRegistry, KvTaskRegistry } from '@netscript/plugin-workers-core/registry';
 import { KvExecutionState } from '@netscript/plugin-workers-core/state';
 import { KvWorkerIdempotencyStore } from '@netscript/plugin-workers-core/stores';
-import { CommandRelayError, runCommandRelay } from '@netscript/service/commands/relay';
+import { runCommandRelay } from '@netscript/service/commands/relay';
 import { createServiceClient } from '../../../../packages/sdk/src/client/mod.ts';
 import { SagaEngine } from '../../../../packages/plugin-sagas-core/src/runtime/saga-engine.ts';
 import { createWorkersContract } from '../../../workers/contracts/v1/mod.ts';
@@ -173,6 +172,7 @@ for (const [name, prepare] of sources) {
       const restoreKv = setEnv({ services__kv__sqlite__0: ':memory:' });
       let restoreDiscovery = () => {};
       let service: RunningService | undefined;
+      let proxy: Deno.HttpServer<Deno.NetAddr> | undefined;
       let worker: Worker | undefined;
       let working: Promise<void> | undefined;
       const relayHost = new AbortController();
@@ -196,8 +196,20 @@ for (const [name, prepare] of sources) {
             serve: { hostname: '127.0.0.1', port: 0, handleSignals: false },
           },
         );
+        // The workers service takes the first command, but the proxy in front loses the answer.
+        const upstream = `http://127.0.0.1:${service.addr.port}`;
+        const answers: { runId: string; acceptedAt: string }[] = [];
+        proxy = Deno.serve({ hostname: '127.0.0.1', port: 0, onListen: () => {} }, async (from) => {
+          const { pathname, search } = new URL(from.url);
+          const answer = await fetch(new Request(`${upstream}${pathname}${search}`, from));
+          if (!pathname.endsWith('triggerJob')) return answer;
+          const text = await answer.text();
+          answers.push(JSON.parse(text).json);
+          if (answers.length === 1) return new Response('upstream lost', { status: 503 });
+          return new Response(text, answer);
+        });
         restoreDiscovery = setEnv({
-          services__workers__http__0: `http://127.0.0.1:${service.addr.port}`,
+          services__workers__http__0: `http://127.0.0.1:${proxy.addr.port}`,
         });
         const workers = createServiceClient({
           contract: createWorkersContract<{ 'send-invoice': { invoice: number } }>(),
@@ -237,7 +249,6 @@ for (const [name, prepare] of sources) {
           targets: new Map([['send', { kind: 'job' as const, id: job.id }]]),
           workers: createWorkerCommandClient(workers),
         });
-        const receipts: CommandOutboxAcceptance[] = [];
         relaying = runCommandRelay({
           store: createPostgresCommandOutboxRelayStore(commands.transactions, {
             transactionTimeoutMs: 5_000,
@@ -245,37 +256,30 @@ for (const [name, prepare] of sources) {
             recovery: true,
             root: commands.root,
           }),
-          sinks: new Map([['workers', {
-            id: 'workers',
-            async publish(event, signal) {
-              const receipt = await sink.publish(event, signal);
-              if (receipt) receipts.push(receipt);
-              // The workers service has accepted the command, but the relay does not learn it.
-              if (receipts.length === 1) throw new CommandRelayError('unavailable');
-              return receipt;
-            },
-          }]]),
+          sinks: new Map([[sink.id, sink]]),
           signal: relayHost.signal,
-          retryDelayMs: () => 1,
+          leaseMs: 2_000,
           retentionConfigured: true,
         });
 
         const settled = await until(async () => {
           const [row] = await commands.root.$queryRawUnsafe<
-            { identity: string; accepted_at: Date; attempts: number }[]
+            { identity: string; accepted_at: Date; attempts: number; failures: number }[]
           >(
-            `SELECT acceptance_identity AS identity, accepted_at, attempt_count AS attempts
+            `SELECT acceptance_identity AS identity, accepted_at, attempt_count AS attempts,
+               failure_count AS failures
            FROM "${nsSagasSpace.namespace}".netscript_command_outbox
            WHERE published_at IS NOT NULL`,
           );
           return row;
         });
-        assertEquals(receipts.length, 2);
-        assertEquals(receipts[1], receipts[0]);
+        assertEquals(answers.length, 2);
+        assertEquals(answers[1], answers[0]);
         assertEquals(settled, {
-          identity: receipts[0].identity,
-          accepted_at: receipts[0].acceptedAt,
+          identity: answers[0].runId,
+          accepted_at: new Date(answers[0].acceptedAt),
           attempts: 2,
+          failures: 0,
         });
 
         const execution = await until(async () => {
@@ -302,6 +306,7 @@ for (const [name, prepare] of sources) {
         await relaying;
         await worker?.stop();
         await working;
+        await proxy?.shutdown();
         await service?.stop();
         await getJobQueue().stop();
         await getTaskQueue().stop();
