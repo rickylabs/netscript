@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Tactile components
+
+Tactile now styles the notification inbox, assistant tools, MCP app frames, A2UI surfaces,
+desktop controls, commerce components and documentation. Buttons keep a visible edge when
+disabled. The Orders preview shows daily sales, weekly trends and a segmented gauge for the
+refund limit. You can also review overdue payments and simulate reminders.
+
 ### Move charts to the chart package
 
 The registry no longer offers `chart`, `chart-block` or `donut`. Existing copies keep working.

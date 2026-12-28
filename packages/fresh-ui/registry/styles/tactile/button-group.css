@@ -1,0 +1,8 @@
+.ns-button-group[data-orientation]:not([data-form-buttons] *) {
+  flex-wrap: wrap;
+  gap: var(--ns-space-3);
+  & > .ns-btn[data-variant] {
+    border-radius: var(--ns-radius-full);
+    margin: 0;
+  }
+}

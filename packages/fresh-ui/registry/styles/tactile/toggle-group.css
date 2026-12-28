@@ -54,11 +54,11 @@
       outline: var(--ns-focus-ring-width) solid var(--ns-ring);
       outline-offset: var(--ns-focus-ring-offset);
     }
-    &[data-selected]:disabled {
-      color: var(--ns-tactile-text-disabled);
+    &:disabled {
+      color: var(--ns-tactile-text-muted);
       background: var(--ns-tactile-surface-disabled);
       box-shadow: none;
-      border-color: transparent;
+      border-color: var(--ns-tactile-edge-control);
       opacity: 1;
       &::before {
         background: var(--ns-tactile-led-off);
