@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- The generated AppHost starts again in a workspace with two or more web apps, and in one where a
+  service or plugin declares its own `NETSCRIPT_CORS_ORIGINS`. Repeated and empty declared origins
+  are left out. Run `netscript generate aspire` to update an existing workspace.
 - **Breaking:** Removed the overdue `0.0.8` deprecated plugin compatibility shims:
   `AUTH_API_DEFAULT_PORT`, `SAGAS_API_DEFAULT_PORT`, `TRIGGERS_API_DEFAULT_PORT`, internal
   `DEFAULT_STREAMS_PORT`, and the singular `WORKER_CONCURRENCY` fallback. Use Aspire service
