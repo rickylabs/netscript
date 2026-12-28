@@ -18,7 +18,7 @@ export interface Fixture {
   readonly url: string;
   readonly sql: Connection;
   /** Rows of one query. */
-  rows<Row>(text: string, params?: readonly unknown[]): Promise<readonly Row[]>;
+  rows(text: string, params?: readonly unknown[]): Promise<readonly Record<string, unknown>[]>;
   /** A port for `app` with these migrations, named `0001`, `0002` and so on. */
   readonly port: PortFactory;
   /** The same over another connection URL. */
@@ -38,8 +38,8 @@ export function live(name: string, work: (fixture: Fixture) => Promise<void>): v
       const { url } = database;
       const pool = createPool({ url, max: 1 });
       const sql = await pool.acquire();
-      const rows = async <Row>(text: string, params: readonly unknown[] = []) =>
-        (await sql.query(text, params, { mode: 'object' })).rows as unknown as readonly Row[];
+      const rows = async (text: string, params: readonly unknown[] = []) =>
+        (await sql.query(text, params, { mode: 'object' })).rows;
       const ports: AsyncDisposable[] = [];
       const portFor = (connection: string): PortFactory => async (...texts) => {
         const migrations = await Promise.all(texts.map(async (text, i) => ({
@@ -60,15 +60,16 @@ export function live(name: string, work: (fixture: Fixture) => Promise<void>): v
           port: portFor(url),
           portFor,
           journal: async () =>
-            (await rows<{ id: string }>('SELECT id FROM app.__ns_migrations ORDER BY seq'))
-              .map(({ id }) => id),
+            (await rows('SELECT id FROM app.__ns_migrations ORDER BY seq')).map(({ id }) =>
+              String(id)
+            ),
           indexes: async () =>
             Object.fromEntries(
-              (await rows<{ name: string; valid: boolean }>(
+              (await rows(
                 `SELECT i.relname AS name, x.indisvalid AND x.indisready AS valid
                    FROM pg_index x JOIN pg_class i ON i.oid = x.indexrelid
                   WHERE x.indrelid = 'app.members'::regclass ORDER BY 1`,
-              )).map(({ name, valid }) => [name, valid]),
+              )).map(({ name, valid }) => [name, valid === true]),
             ),
         });
       } finally {
