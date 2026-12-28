@@ -61,8 +61,8 @@ For an app-specific family, duplicate its main set into your library. Keep its v
 Run **NetScript token round-trip** in your editable Figma library. Select the preset you customized and download its portable theme JSON. Put the file at a raw HTTPS URL your project can fetch. Pin the URL to an immutable revision for reproducible builds. From the consuming workspace, substitute that URL and your app name.
 
 ```sh
-netscript ui:apply --app dashboard --preset "$THEME_URL"
-netscript tokens build --app dashboard
+netscript ui:apply --app my-app-web --preset "$THEME_URL"
+netscript tokens build --app my-app-web
 ```
 
 The app's assets include `guest-tokens.css` and `mcp-ui-styles.json`. Give `McpAppFrame` your registered `theme` and `colorScheme`. When using imported or overridden tokens, pass the generated JSON object as `customStylesBundle`. The host selects the preset before sending the scheme as `hostContext.theme` and the concrete CSS values as `hostContext.styles.variables`.

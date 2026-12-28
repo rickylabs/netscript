@@ -72,7 +72,7 @@ runtime: you give it the runtime's `baseUrl` and get typed `collections` to quer
 the island, memoized on the URL, and manage its lifecycle:
 
 ```tsx
-// apps/dashboard/routes/(dashboard)/dashboard/sagas/(_islands)/SagasLiveIsland.tsx (the StreamDB handle)
+// apps/my-dashboard-web/routes/(dashboard)/dashboard/sagas/(_islands)/SagasLiveIsland.tsx (the StreamDB handle)
 import { useEffect, useMemo } from 'preact/hooks';
 import { createSagasStreamDB, type SagaInstance } from '@plugins/sagas/streams';
 
@@ -101,7 +101,7 @@ the island unmounts. Always pair them: a leaked subscription keeps a connection 
 **re-renders whenever the underlying data changes**. Query the `sagaInstance` collection:
 
 ```tsx
-// apps/dashboard/routes/(dashboard)/dashboard/sagas/(_islands)/SagasLiveIsland.tsx (the live query)
+// apps/my-dashboard-web/routes/(dashboard)/dashboard/sagas/(_islands)/SagasLiveIsland.tsx (the live query)
 import { useLiveQuery } from '@netscript/fresh/query';
 
 const { data: instanceRows = [] } = useLiveQuery(
@@ -135,7 +135,7 @@ in a `definePage` page with the same shape as chapter 4, a request-scoped `.with
 address:
 
 ```tsx
-// apps/dashboard/routes/(dashboard)/dashboard/sagas/index.tsx
+// apps/my-dashboard-web/routes/(dashboard)/dashboard/sagas/index.tsx
 import { definePage } from '@app/utils.ts';
 import { getStreamsUrl } from '@netscript/plugin-streams-core';
 import SagasLiveIsland from './(_islands)/SagasLiveIsland.tsx';
@@ -185,7 +185,7 @@ has nothing to subscribe to and the live table stays empty. See
 chapter 4's orders island:
 
 ```tsx
-// apps/dashboard/routes/(dashboard)/dashboard/sagas/(_islands)/SagasLiveIsland.tsx (the island boundary)
+// apps/my-dashboard-web/routes/(dashboard)/dashboard/sagas/(_islands)/SagasLiveIsland.tsx (the island boundary)
 import { QueryIsland } from '@netscript/fresh/query';
 
 export default function SagasLiveIsland(props: { streamsBaseUrl: string }) {
@@ -204,7 +204,7 @@ subscribe with `useLiveQuery`, and `close()` on unmount. The island is complete;
 its own:
 
 ```sh
-deno check 'apps/dashboard/routes/(dashboard)/dashboard/sagas/(_islands)/SagasLiveIsland.tsx' --unstable-kv
+deno check 'apps/my-dashboard-web/routes/(dashboard)/dashboard/sagas/(_islands)/SagasLiveIsland.tsx' --unstable-kv
 ```
 
 A clean check confirms the StreamDB handle and the live query line up.

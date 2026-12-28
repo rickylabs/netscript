@@ -12,9 +12,9 @@ oldUrl: /how-to/customize-fresh-ui/
 This recipe makes the scaffolded frontend yours: edit a route, add an island, restyle components,
 and install more UI from the registry.
 
-NetScript scaffolds a [Fresh](https://fresh.deno.dev)
-application at `apps/dashboard/`, built on the [`@netscript/fresh`](/reference/fresh/)
-meta-framework, and its UI components live in your repository as copied source.
+`netscript init my-app` creates the [Fresh](https://fresh.deno.dev) app at `apps/my-app-web/`.
+The app uses [`@netscript/fresh`](/reference/fresh/) and keeps its UI component source in your
+repository.
 [Fresh UI & design](/web-layer/fresh-ui/) explains that model. To change the look of the whole app,
 or to see how a new page gets the app chrome, read [Theme your app](/web-layer/how-to/theme-your-app/).
 
@@ -22,28 +22,26 @@ or to see how a new page gets the app chrome, read [Theme your app](/web-layer/h
 
 You need:
 
-- A NetScript workspace with the scaffolded `apps/dashboard/` Fresh app. To create one, run
-  `netscript init` as shown in the [Quickstart](/quickstart/) or the
-  [Storefront tutorial](/tutorials/storefront/).
+- The workspace from the [Quickstart](/quickstart/). If you are following the
+  [Storefront tutorial](/tutorials/storefront/), use `apps/my-shop-web/` for its Fresh app.
 - The `netscript` command on your path. Run `netscript --help` to confirm, and
   `netscript ui:init --help` / `netscript ui:add --help` for the exact option spelling in your
   installed version. If `netscript` is not found, install it with
   `deno install --global --allow-all --name netscript jsr:@netscript/cli{{ releaseSpecifier }}`.
 
-Run the app while you work so you see each change. Aspire starts your database (the engine chosen
-with `--db` at scaffold time), Redis, and the dashboard. The Fresh app on its own is enough for the
-UI loop:
+Run the app while you edit its components. Aspire starts your database, Garnet, and the Fresh
+app. For changes that need only the frontend, run the Fresh app directly.
 
 {{ comp.tabbedCode({ tabs: [
   {
     label: "Under Aspire (recommended)",
     lang: "bash",
-    code: "# Brings up Postgres + Redis AND the dashboard; Aspire dashboard graph at the URL Aspire prints\ncd aspire && aspire start"
+    code: "cd aspire && aspire start"
   },
   {
     label: "Fresh app only",
     lang: "bash",
-    code: "# Leaner single-process loop — Vite dev server with HMR\ndeno task --cwd apps/dashboard dev"
+    code: "# Leaner single-process loop — Vite dev server with HMR\ndeno task --cwd apps/my-app-web dev"
   }
 ] }) }}
 
@@ -56,7 +54,7 @@ app's own copies, against the active theme.
 
 ## Where the app lives
 
-Everything for the frontend is under `apps/dashboard/`, laid out by Fresh 3 file-system routing.
+Everything for the frontend is under `apps/my-app-web/`, laid out by Fresh 3 file-system routing.
 [The scaffolded app](/web-layer/fresh-ui/#the-scaffolded-app-appsdashboard) maps each path. Import
 UI from your own `@app/components/ui/mod.ts` barrel, not from the `@netscript/fresh-ui` registry
 package; import the runtime from `@netscript/fresh` directly.
@@ -64,7 +62,7 @@ package; import the runtime from `@netscript/fresh` directly.
 The app entry is one `defineFreshApp` call, which keeps the static-file and file-system-route
 bootstrap framework-managed:
 
-{{ comp.codeBlock({ filename: "apps/dashboard/main.ts", lang: "ts", code: "import { defineFreshApp } from '@netscript/fresh/server';\nimport type { State } from '@app/utils.ts';\n\nexport const app = defineFreshApp<State>({ name: 'dashboard' });" }) }}
+{{ comp.codeBlock({ filename: "apps/my-app-web/main.ts", lang: "ts", code: "import { defineFreshApp } from '@netscript/fresh/server';\nimport type { State } from '@app/utils.ts';\n\nexport const app = defineFreshApp<State>({ name: 'my-app-web' });" }) }}
 
 Aspire assigns the app's port when it starts it. Open the URL that `aspire start` prints, or the
 address in the dev server's startup banner, instead of pinning a port in your code.
@@ -84,7 +82,7 @@ data):
   {
     label: "routes/index.tsx",
     lang: "tsx",
-    code: "import HomeView from './(_components)/home-view.tsx';\nimport { appRoutes } from '@app/router.ts';\nimport { definePage } from '@app/utils.ts';\n\nexport const homePage = definePage()\n  .withRoute(appRoutes.home)\n  .withMeta(() => ({ title: 'my-app — dashboard', description: 'My app overview.' }))\n  .withLayer('home', HomeView, () => ({\n    projectName: 'my-app',\n    appName: 'dashboard',\n    routes: [\n      { title: 'Dashboard', href: appRoutes.dashboard.href(), description: 'Operational overview.', cta: 'Open', badge: 'app' },\n    ],\n  }))\n  .withLayout((slots) => slots.home())\n  .build();\n\nexport const { default: page } = homePage;\nexport { page as default };"
+    code: "import HomeView from './(_components)/home-view.tsx';\nimport { appRoutes } from '@app/router.ts';\nimport { definePage } from '@app/utils.ts';\n\nexport const homePage = definePage()\n  .withRoute(appRoutes.home)\n  .withMeta(() => ({ title: 'my-app — dashboard', description: 'My app overview.' }))\n  .withLayer('home', HomeView, () => ({\n    projectName: 'my-app',\n    appName: 'my-app-web',\n    routes: [\n      { title: 'Dashboard', href: appRoutes.dashboard.href(), description: 'Operational overview.', cta: 'Open', badge: 'app' },\n    ],\n  }))\n  .withLayout((slots) => slots.home())\n  .build();\n\nexport const { default: page } = homePage;\nexport { page as default };"
   },
   {
     label: "Add a brand-new page",
@@ -107,7 +105,7 @@ a page's view, loader, and islands beside the route file without adding a path s
 {{ /comp }}
 
 {{ comp callout { type: "tip", title: "Add typed route references in router.ts" } }}
-Register a permanent page in <code>apps/dashboard/router.ts</code> so <code>appRoutes</code> exposes a
+Register a permanent page in <code>apps/my-app-web/router.ts</code> so <code>appRoutes</code> exposes a
 typed <code>.href()</code> for it. The CLI registers a string-literal pattern in
 <code>appRoutes</code>, and moving a route directory does not update that pattern. Reconcile
 <code>router.ts</code> and its consumers with the
@@ -171,11 +169,11 @@ The generated token files (`assets/tokens.css`, `theme-bridge.css`, `tokens.json
 
 When you need a primitive the scaffold did not copy in, add it from the `@netscript/fresh-ui`
 registry. `ui:add` copies source files into your app: components to
-`apps/dashboard/components/ui/`, islands to `islands/ui/`, helpers to `lib/`, and assets to
+`apps/my-app-web/components/ui/`, islands to `islands/ui/`, helpers to `lib/`, and assets to
 `assets/ui/`. It then wires the CSS and merges any required `deno.json` imports.
 
 ```bash
-# Add one component (or a named collection) to the dashboard app
+# Add one component (or a named collection) to the Fresh app
 netscript ui:add dropzone
 
 # Add one part of the chat, for example the message renderer
@@ -217,7 +215,7 @@ With the app running:
 4. Type-check the app before committing:
 
    ```bash
-   deno task --cwd apps/dashboard check
+   deno task --cwd apps/my-app-web check
    ```
 
    The task runs `deno fmt --check`, `deno lint`, and `deno check` over the app.

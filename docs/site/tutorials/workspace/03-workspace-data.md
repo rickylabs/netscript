@@ -87,7 +87,7 @@ aspire start
 ```
 
 Open the dashboard at the URL Aspire prints and confirm the new
-`workspace` resource goes green next to `main` and `redis`.
+`workspace` resource goes green next to `main` and `garnet`.
 
 {{ comp callout { type: "warning", title: "Don't skip the restart" } }}
 Until you restart, the AppHost doesn't know about the datasource: the resource never appears and the
