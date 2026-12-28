@@ -1,3 +1,5 @@
+import type { ConcurrentIndexStatement } from '../domain/migration-mode.ts';
+
 /** Version and namespace requirements for a PostgreSQL extension. */
 export interface ExtensionRequirement {
   /** Extension identifier. */
@@ -90,9 +92,12 @@ export interface MigrationSession extends MigrationReader {
    * persist a `pending` journal row before DDL, mark it `applied` on completion, and
    * leave the `pending` row + throw `db.tx.unknown_commit_outcome` on mid-step failure
    * so subsequent `inspect` calls refuse further applies until explicit recovery.
+   * A step with `concurrent` runs its statement outside a transaction. The journal entry
+   * follows after the store has checked that the index is complete. Resolve with
+   * `already-built` when an earlier run had built the index and only the entry was missing.
    * Resolve only after acknowledgment. Reject uncertain outcomes with db.tx.unknown_commit_outcome.
    */
-  commit(step: MigrationStep, signal?: AbortSignal): Promise<void>;
+  commit(step: MigrationStep, signal?: AbortSignal): Promise<void | 'already-built'>;
 }
 
 /** A validated statement list from the local bundle. */
@@ -105,6 +110,8 @@ export interface MigrationStep {
   readonly digest: string;
   /** Complete ordered statements for a single migration. */
   readonly statements: readonly string[];
+  /** Set when the only statement runs outside a transaction. PostgreSQL only. */
+  readonly concurrent?: ConcurrentIndexStatement;
 }
 
 /** Target-bound storage implementation. */
