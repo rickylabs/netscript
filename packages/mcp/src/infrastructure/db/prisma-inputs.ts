@@ -1,19 +1,29 @@
 /**
  * @module infrastructure/db/prisma-inputs
  *
- * Finds the files that decide what `netscript db adopt` converts: every `.prisma` file, nested ones
- * too, and the settings that can name another schema folder.
+ * Finds the files that decide what `netscript db adopt` does in a workspace.
  */
 
-import { join, relative } from '@std/path';
+import type { PrismaSourceFile } from '@netscript/database-drizzle/prisma-source';
+import { join } from '@std/path';
 import { sha256Hex } from '../../domain/db/command-approval.ts';
+import { ConfinedPullError } from './confined-pull-stager.ts';
 
+/** Workspace that `netscript db adopt` converts. */
+const WORKSPACE = 'database/postgres';
+/** Files of a converted workspace that decide which migration counts as applied. */
+const RECORDED_FILES = ['spaces/public/migrations.generated.ts', 'spaces/public/snapshot.json'];
 /** Folders that hold copies or tool output, never the source of a schema. */
 const FOREIGN_FOLDERS = new Set(['node_modules', '.git', '.generated']);
-const SETTINGS =
-  /(?:^|[\\/])(?:prisma\.config\.[cm]?[jt]s|\.config[\\/]prisma\.[cm]?[jt]s|package\.json)$/;
 
-const isSchema = (path: string): boolean => path.endsWith('.prisma');
+async function readTextIfExists(path: string): Promise<string | undefined> {
+  try {
+    return await Deno.readTextFile(path);
+  } catch (error) {
+    if (error instanceof Deno.errors.NotFound) return undefined;
+    throw error;
+  }
+}
 
 /** Visit the files below a folder. Links are followed once. */
 async function* walkFiles(folder: string): AsyncGenerator<string> {
@@ -45,19 +55,41 @@ async function* walkFiles(folder: string): AsyncGenerator<string> {
 /** Whether a database workspace has a Prisma schema. */
 export async function hasPrismaFiles(workspaceDir: string): Promise<boolean> {
   for await (const path of walkFiles(workspaceDir)) {
-    if (isSchema(path)) return true;
+    if (path.endsWith('.prisma')) return true;
   }
   return false;
 }
 
-/** Hash the path and the text of each file that decides what `db adopt` converts. */
-export async function hashPrismaInputs(projectRoot: string): Promise<string> {
-  const inputs: (readonly [path: string, text: string])[] = [];
-  for await (const path of walkFiles(projectRoot)) {
-    if (isSchema(path) || SETTINGS.test(path)) {
-      inputs.push([relative(projectRoot, path), await Deno.readTextFile(path)]);
-    }
+/**
+ * Hash what `netscript db adopt` converts, writes to the journal and removes.
+ *
+ * The files come from the function that the command itself uses, so an approval covers exactly them.
+ *
+ * @throws ConfinedPullError when the files of the Prisma schema are not known.
+ */
+export async function hashAdoptInputs(projectRoot: string): Promise<string> {
+  const { readPrismaSource } = await import('@netscript/database-drizzle/prisma-source');
+  const source = await readPrismaSource(projectRoot, WORKSPACE);
+  const [problem] = source.problems;
+  if (problem) {
+    throw new ConfinedPullError(
+      'prisma_source_unreadable',
+      `The files that this command converts are not known. ${problem.file}: ${problem.message}`,
+    );
   }
-  inputs.sort(([left], [right]) => left < right ? -1 : 1);
-  return await sha256Hex(JSON.stringify(inputs));
+  const texts = (files: readonly PrismaSourceFile[]): readonly (readonly [string, string])[] =>
+    files.map(({ file, content }) => [file, content] as const);
+  const { cleanup } = source;
+  const recorded: (string | null)[] = [];
+  for (const name of RECORDED_FILES) {
+    recorded.push(await readTextIfExists(join(projectRoot, WORKSPACE, name)) ?? null);
+  }
+  return await sha256Hex(JSON.stringify([
+    source.location ?? null,
+    texts(source.files),
+    texts(source.unread),
+    texts(source.settings),
+    cleanup ? [cleanup.record, ...cleanup.files, ...cleanup.changed].map(({ content }) => content) : null,
+    recorded,
+  ]));
 }

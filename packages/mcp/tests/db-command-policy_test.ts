@@ -829,7 +829,7 @@ Deno.test('Pass 1 regression: B1/B3/B4/B5/B6 policy, target parity, hashing, sym
     });
     assert(genDefault1.artifactHash !== genDefault3.artifactHash);
 
-    // B4: `db adopt` hashes every Prisma file and the settings that name the schema folder.
+    // B4: `db adopt` hashes the files that the command itself converts and removes.
     const adoptArgsDigest = await computeCanonicalArgsDigest([]);
     const adoptHash = async (): Promise<string> =>
       (await cp.deriveCommandArtifact({
@@ -846,13 +846,62 @@ Deno.test('Pass 1 regression: B1/B3/B4/B5/B6 policy, target parity, hashing, sym
         ['schema/app.prisma', 'model User { id String @id\n email String }\n'],
         ['schema/shop/orders/order.prisma', 'model Order { id String @id }\n'],
         ['schema/shop/orders/order.prisma', 'model Order { id Int @id }\n'],
-        ['prisma.config.ts', "export default defineConfig({ schema: 'schema' });\n"],
+        ['prisma.config.ts', "export default { schema: 'schema' };\n"],
+        ['prisma.config.ts', "export default { schema: 'schema/shop' };\n"],
+        ['spaces/public/migrations.generated.ts', 'export const migrations = [];\n'],
       ] as const
     ) {
+      await Deno.mkdir(join(workspace, file, '..'), { recursive: true });
       await Deno.writeTextFile(join(workspace, file), text);
       hashes.push(await adoptHash());
     }
-    assertEquals(new Set(hashes).size, 5);
+    assertEquals(new Set(hashes).size, 7);
+    // A file that the command does not read does not end an approval.
+    await Deno.mkdir(join(root, 'examples'));
+    await Deno.writeTextFile(join(root, 'examples', 'other.prisma'), 'model Other { id Int @id }\n');
+    assertEquals(await adoptHash(), hashes.at(-1));
+    // An approval is refused when the files that the command would remove are not known.
+    const readable = await Deno.readTextFile(join(workspace, 'prisma.config.ts'));
+    await Deno.writeTextFile(
+      join(workspace, 'prisma.config.ts'),
+      "export default { schema: Deno.env.get('SCHEMA') };\n",
+    );
+    const adoptFlow = createExecuteCommandFlow(
+      {
+        identity: { mode: 'host', version: '0.0.12', command: ['netscript'] },
+        execute: () => Promise.reject(new Error('should not execute')),
+      },
+      DEFAULT_COMMAND_POLICY,
+      {
+        boundary: new DbPolicyBoundary({
+          approvalSecret: TEST_SECRET,
+          approvalEnvironment: 'staging',
+          projectRoot: root,
+          controlPlane: cp,
+        }),
+      },
+    );
+    const refused = await adoptFlow({
+      command: 'db adopt',
+      args: [],
+      approval: await signCommandApproval({
+        principal: 'ops@example.com',
+        physicalTarget: 'postgres://db.internal:5432/app',
+        environment: 'staging',
+        command: 'db adopt',
+        argsDigest: adoptArgsDigest,
+        artifactKind: 'commandArgsHash',
+        artifactHash: hashes.at(-1)!,
+        expiresAt: futureIso(),
+        nonce: 'nonce_adopt_unknown_01',
+      }, TEST_SECRET),
+    });
+    assertFalse(refused.ok);
+    assertStringIncludes(
+      refused.error.message,
+      'database/postgres/prisma.config.ts: The path in `schema` is only known when the file runs.',
+    );
+    await Deno.writeTextFile(join(workspace, 'prisma.config.ts'), readable);
 
     // Symlink inside migrations/.../migration.sql MUST be rejected by exportDdl.
     const outsideSecret = join(root, 'outside.sql');

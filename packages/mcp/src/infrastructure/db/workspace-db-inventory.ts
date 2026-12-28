@@ -8,7 +8,7 @@ import type {
   DbTargetSummary,
 } from '../../ports/db-control-plane-port.ts';
 import { assertValidSpaceId, ConfinedPullError } from './confined-pull-stager.ts';
-import { hashPrismaInputs, hasPrismaFiles } from './prisma-inputs.ts';
+import { hashAdoptInputs, hasPrismaFiles } from './prisma-inputs.ts';
 
 interface RawAppsettings {
   readonly NetScript?: {
@@ -416,7 +416,7 @@ export async function deriveWorkspaceCommandArgsArtifact(
   } else if (cmd === 'db adopt') {
     extraDigests.push(
       await sha256Hex((await readTextIfExists(join(root, 'appsettings.json'))) ?? ''),
-      await hashPrismaInputs(root),
+      await hashAdoptInputs(root),
     );
   } else if (cmd === 'db dto-emit') {
     const requestedSpace = extractOptionValue(args, ['--space']);
