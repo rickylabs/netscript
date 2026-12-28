@@ -66,7 +66,7 @@ NetScript's MCP surface is <strong>client-side</strong>: your app <em>consumes</
 here at the composition root, never baked into a transport:
 
 ```ts
-// apps/dashboard/lib/mcp/pool.ts
+// apps/chat-app-web/lib/mcp/pool.ts
 import { createMcpTransportPool } from '@netscript/ai/mcp';
 
 export const mcpPool = createMcpTransportPool({
@@ -94,7 +94,7 @@ chapter 4, with a handler that **routes through the pool**. `callTool` sends the
 to its server and returns the result with any `ui://` resources already extracted:
 
 ```ts
-// apps/dashboard/lib/tools/search-remote.ts
+// apps/chat-app-web/lib/tools/search-remote.ts
 import { toolDefinition } from '@tanstack/ai';
 import { mcpPool } from '../mcp/pool.ts';
 
@@ -133,7 +133,7 @@ derived from the resource URI. `?theme=` picks a token set; an unknown theme fal
 `defaultThemeName` (`"default"`).
 
 ```ts
-// apps/dashboard/routes/mcp/sandbox.ts
+// apps/chat-app-web/routes/mcp/sandbox.ts
 import { createMcpSandboxHandler } from '@netscript/fresh/ai/sandbox';
 import { resourceRegistry } from '../../lib/mcp/registry.ts';
 
@@ -183,7 +183,7 @@ With `aspire start` running and your MCP server reachable:
 5. Type-check the app:
 
    ```bash
-   deno task --cwd apps/dashboard check
+   deno task --cwd apps/chat-app-web check
    ```
 
 - [ ] `deno add jsr:@netscript/ai{{ releaseSpecifier }}` resolved and the pool `connect()`s to your server.
@@ -191,7 +191,7 @@ With `aspire start` running and your MCP server reachable:
 - [ ] A `ui://` result renders through `McpUiWidget`, themed and framed.
 - [ ] The sandbox route answers with theme tokens and a per-response CSP.
 - [ ] A reload replays the tool card and its widget reference.
-- [ ] `deno task --cwd apps/dashboard check` is clean.
+- [ ] `deno task --cwd apps/chat-app-web check` is clean.
 
 {{ comp callout { type: "tip", title: "If the remote tool never fires" } }}
 Check the pool first: <code>connect()</code> returns the discovered tool descriptors, so if your tool is missing, the server URL, auth mode or token is wrong. A tool that fires but errors surfaces as an <code>error</code> tool card (as in chapter 4). A dropped connection shows as the transport's <code>reconnecting</code> state, not a crash; subscribe with <code>onStateChange</code> to watch the lifecycle while debugging.
