@@ -36,8 +36,17 @@ export interface TableWork {
   readonly changed: readonly string[];
 }
 
-const CHANGED_TABLE =
-  /^(?:UPDATE|INSERT\s+INTO|DELETE\s+FROM|MERGE\s+INTO)\s+(?:ONLY\s+)?(?:(?:"[^"]+"|\w+)\s*\.\s*)?"?([^"\s(]+)/i;
+const ROW_CHANGE =
+  /(?<![\w$"])(?:UPDATE|INSERT\s+INTO|DELETE\s+FROM|MERGE\s+INTO)\s+(?:ONLY\s+)?(?:(?:"[^"]+"|\w+)\s*\.\s*)?"?([^"\s(]+)/gi;
+/** Statements that can change rows somewhere after their first word. */
+const NESTED = /^(?:WITH|DO)\b/i;
+
+/** Names after the words that change rows. They can be other words than tables. */
+function readChangedNames(statement: string): readonly string[] {
+  const text = statement.slice(skipSpace(maskSql(statement), 0));
+  return [...text.matchAll(ROW_CHANGE)].filter(({ index }) => index === 0 || NESTED.test(text))
+    .map(([, name]) => name!);
+}
 
 /** Read the parts of the tables in a schema. */
 export async function readTableParts(query: CatalogQuery, schema: string): Promise<TableParts> {
@@ -104,11 +113,11 @@ export function findTableWork(
     compared: [...tablesWith('foreign key')].sort(),
     checked: others(tablesWith('check'), tablesWith('not null')),
     changed: [
-      ...new Set(statements.flatMap((statement) => {
-        const start = skipSpace(maskSql(statement), 0);
-        const table = CHANGED_TABLE.exec(statement.slice(start))?.[1];
-        return existing.some((part) => part.table === table) ? [table!] : [];
-      })),
+      ...new Set(
+        statements.flatMap(readChangedNames).filter((name) =>
+          existing.some(({ table }) => table === name)
+        ),
+      ),
     ].sort(),
   };
 }
