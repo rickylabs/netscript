@@ -12,13 +12,7 @@ import type { PostgresCommandClient } from '../ports/postgres-command-client.ts'
 import type { PostgresCommandStoreOptions } from './create-postgres-command-store.ts';
 import { postgresCommandCode } from './postgres-command-errors.ts';
 import { identity, instant } from './postgres-relay-values.ts';
-import {
-  CLAIM_DUE,
-  CLAIM_PENDING,
-  NEXT_DUE,
-  SETTLE,
-  SETTLE_PENDING,
-} from './postgres-relay-statements.ts';
+import type { PostgresRelayStatements } from './postgres-relay-statements.ts';
 
 /** The root and the supplied transaction bridge must share one consumer-owned pool. */
 export type PostgresCommandRecoveryOptions =
@@ -107,6 +101,7 @@ export function postgresRelayRecovery<TTx extends PostgresCommandClient>(
   { root }: PostgresCommandRecoveryOptions,
   transaction: Transaction<TTx>,
   retention: CommandOutboxRetentionStore,
+  sql: PostgresRelayStatements,
 ): CommandOutboxRecoveryStore {
   if (typeof root?.$queryRawUnsafe !== 'function' || typeof root.$transaction !== 'function') {
     throw new TypeError('Relay recovery requires a root query client');
@@ -117,10 +112,16 @@ export function postgresRelayRecovery<TTx extends PostgresCommandClient>(
       signal.throwIfAborted();
       let rows: Due[];
       try {
-        rows = await root.$queryRawUnsafe<Due[]>(NEXT_DUE, policyId(policy));
+        rows = await root.$queryRawUnsafe<Due[]>(sql.nextDue, policyId(policy));
       } catch (error) {
         const code = postgresCommandCode(error);
-        if (code === '42P01' || code === '42703') {
+        if (code === '42P01') {
+          throw new CommandRecoveryConfigurationError(
+            'Command outbox not found. Apply its migration or name its schema in the store options',
+            { cause: error },
+          );
+        }
+        if (code === '42703') {
           throw new CommandRecoveryConfigurationError(
             'Apply the command outbox recovery migration',
             { cause: error },
@@ -144,7 +145,7 @@ export function postgresRelayRecovery<TTx extends PostgresCommandClient>(
       const values = [...claimValues(input), bounded(input.maxRecoveries, 10000)];
       const rows = await transaction(
         (tx) =>
-          tx.$queryRawUnsafe<(Raw<CommandRecoveryRow> & { park: boolean })[]>(CLAIM_DUE, ...values),
+          tx.$queryRawUnsafe<(Raw<CommandRecoveryRow> & { park: boolean })[]>(sql.claimDue, ...values),
         signal,
       );
       const claimed = [];
@@ -169,7 +170,7 @@ export function postgresRelayRecovery<TTx extends PostgresCommandClient>(
         policyId(policy.terminalPolicy),
       ];
       const changed = await transaction(
-        (tx) => tx.$queryRawUnsafe<{ id: string }[]>(SETTLE, ...values),
+        (tx) => tx.$queryRawUnsafe<{ id: string }[]>(sql.settle, ...values),
         signal,
       );
       return Object.freeze(changed.map(({ id }) => id));
@@ -179,7 +180,7 @@ export function postgresRelayRecovery<TTx extends PostgresCommandClient>(
       if (!policy) throw new TypeError('Missing terminal policy');
       const values = [...claimValues(input), policy];
       const rows = await transaction(
-        (tx) => tx.$queryRawUnsafe<Raw<CommandPendingRow>[]>(CLAIM_PENDING, ...values),
+        (tx) => tx.$queryRawUnsafe<Raw<CommandPendingRow>[]>(sql.claimPending, ...values),
         signal,
       );
       return Object.freeze(rows.map(decodeRow));
@@ -194,7 +195,7 @@ export function postgresRelayRecovery<TTx extends PostgresCommandClient>(
           : bounded(outcome.retryDelayMs, 86400000),
         outcome === 'unstarted',
       ];
-      return await transaction((tx) => tx.$executeRawUnsafe(SETTLE_PENDING, ...values), signal) ===
+      return await transaction((tx) => tx.$executeRawUnsafe(sql.settlePending, ...values), signal) ===
         1;
     },
   });

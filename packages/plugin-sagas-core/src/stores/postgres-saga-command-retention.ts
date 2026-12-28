@@ -18,6 +18,11 @@ export type PostgresSagaCommandRetentionOptions = Readonly<{
   completedRetentionDaysBySaga?: Readonly<Record<string, number>>;
   /** Shared outbox window, default the largest configured saga window. */
   outboxRetentionDays?: number;
+  /**
+   * PostgreSQL schema that holds the saga tables and their outbox, one case-sensitive identifier.
+   * Without it the connection's `search_path` finds the tables.
+   */
+  schema?: string;
 }>;
 
 /** Resume both primary-key scans; persist this between background job invocations. */
@@ -142,7 +147,11 @@ export function createPostgresSagaCommandRetention<TTx extends PostgresCommandCl
       'Root client refused. Use createPostgresCommandClient(...).transactions from @netscript/database/commands/postgres.',
     );
   }
+  // The relay store refuses a schema that is not one plain identifier.
   const relay = createPostgresCommandOutboxRelayStore(root, options);
+  const prefix = options.schema === undefined ? '' : `"${options.schema}".`;
+  const appliedKeyTable = `${prefix}saga_runtime_command_applied_key`;
+  const stateTable = `${prefix}saga_runtime_state`;
 
   function expired(parent: Parent, now: number): boolean {
     const parsed = metadataSchema.safeParse(parent.envelope);
@@ -191,9 +200,9 @@ export function createPostgresSagaCommandRetention<TTx extends PostgresCommandCl
           page = await tx.$queryRawUnsafe<Marker[]>(
             `SELECT k.instance_id AS "instanceId", k.key_hash AS "keyHash",
  s.saga_id AS "sagaId", s.version, s.envelope, s.envelope::text AS "envelopeText"
-FROM (SELECT instance_id, key_hash FROM saga_runtime_command_applied_key
+FROM (SELECT instance_id, key_hash FROM ${appliedKeyTable}
  WHERE (instance_id, key_hash) > ($1, $2) ORDER BY instance_id, key_hash LIMIT $3) k
-LEFT JOIN saga_runtime_state s ON s.instance_id=k.instance_id
+LEFT JOIN ${stateTable} s ON s.instance_id=k.instance_id
 ORDER BY k.instance_id, k.key_hash`,
             start?.instanceId ?? '',
             start?.keyHash ?? '',
@@ -205,7 +214,7 @@ ORDER BY k.instance_id, k.key_hash`,
           // Lock only the bounded candidate parents, then validate their fresh metadata.
           const parents = await tx.$queryRawUnsafe<Parent[]>(
             `SELECT instance_id AS "instanceId", saga_id AS "sagaId", version, envelope, envelope::text AS "envelopeText"
-FROM saga_runtime_state WHERE instance_id = ANY($1::text[])
+FROM ${stateTable} WHERE instance_id = ANY($1::text[])
 ORDER BY instance_id FOR UPDATE SKIP LOCKED`,
             [...new Set(candidates.map((row) => row.instanceId))],
           );
@@ -226,8 +235,8 @@ ORDER BY instance_id FOR UPDATE SKIP LOCKED`,
           signal?.throwIfAborted();
           const count = eligible.length
             ? await tx.$executeRawUnsafe(
-              `DELETE FROM saga_runtime_command_applied_key k
-USING jsonb_to_recordset(($1::text)::jsonb) AS selected("instanceId" text, "keyHash" text, version int, "envelopeText" text), saga_runtime_state s
+              `DELETE FROM ${appliedKeyTable} k
+USING jsonb_to_recordset(($1::text)::jsonb) AS selected("instanceId" text, "keyHash" text, version int, "envelopeText" text), ${stateTable} s
 WHERE k.instance_id=selected."instanceId" AND k.key_hash=selected."keyHash"
  AND s.instance_id=k.instance_id AND s.version=selected.version AND s.envelope::text=selected."envelopeText"`,
               JSON.stringify(eligible),

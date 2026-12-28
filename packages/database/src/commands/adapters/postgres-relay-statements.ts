@@ -1,23 +1,43 @@
+/** Relay recovery SQL bound to one outbox table name. */
+export type PostgresRelayStatements = Readonly<{
+  nextDue: string;
+  claimDue: string;
+  claimPending: string;
+  settle: string;
+  settlePending: string;
+}>;
+
+/** Build the recovery statements once per store. `outbox` is a checked, quoted table name. */
+export function postgresRelayStatements(outbox: string): PostgresRelayStatements {
+  return Object.freeze({
+    nextDue: nextDue(outbox),
+    claimDue: claimDue(outbox),
+    claimPending: claimPending(outbox),
+    settle: settle(outbox),
+    settlePending: settlePending(outbox),
+  });
+}
+
 // Both minima match partial expression indexes. Policy extremes detect incompatible work
 // without scanning all pending callbacks for the common, single-policy case.
-export const NEXT_DUE: string = `
+const nextDue = (outbox: string): string => `
 WITH due AS (
  SELECT
- (SELECT greatest(available_at, claim_until) FROM netscript_command_outbox
+ (SELECT greatest(available_at, claim_until) FROM ${outbox}
   WHERE published_at IS NULL AND terminal_at IS NULL AND parked_at IS NULL
   ORDER BY greatest(available_at, claim_until), id LIMIT 1) AS delivery,
- (SELECT greatest(notification_at, claim_until) FROM netscript_command_outbox
+ (SELECT greatest(notification_at, claim_until) FROM ${outbox}
   WHERE terminal_policy IS NOT NULL AND terminal_policy=$1
   ORDER BY greatest(notification_at, claim_until), id LIMIT 1) AS pending,
- (SELECT min(terminal_policy) FROM netscript_command_outbox WHERE terminal_policy IS NOT NULL) AS lo,
- (SELECT max(terminal_policy) FROM netscript_command_outbox WHERE terminal_policy IS NOT NULL) AS hi
+ (SELECT min(terminal_policy) FROM ${outbox} WHERE terminal_policy IS NOT NULL) AS lo,
+ (SELECT max(terminal_policy) FROM ${outbox} WHERE terminal_policy IS NOT NULL) AS hi
 )
 SELECT CASE WHEN delivery IS NOT NULL THEN greatest(0, ceil(extract(epoch FROM
  (delivery - statement_timestamp())) * 1000))::double precision END AS "deliveryInMs",
  CASE WHEN pending IS NOT NULL THEN greatest(0, ceil(extract(epoch FROM
  (pending - statement_timestamp())) * 1000))::double precision END AS "pendingInMs",
  lo IS NULL OR (lo IS NOT DISTINCT FROM $1 AND hi IS NOT DISTINCT FROM $1) AS compatible,
- EXISTS (SELECT FROM pg_constraint WHERE conrelid='netscript_command_outbox'::regclass
+ EXISTS (SELECT FROM pg_constraint WHERE conrelid='${outbox}'::regclass
   AND conname='command_outbox_recovery_v1' AND convalidated) AS migrated
 FROM due`;
 
@@ -32,16 +52,16 @@ const fields = `m.id, m.execution_id AS "executionId", m.command_name AS "comman
  least($3::int, greatest(0, floor(extract(epoch FROM
    (m.claim_until - clock_timestamp())) * 1000)))::int AS "remainingMs"`;
 
-export const CLAIM_DUE: string = `
+const claimDue = (outbox: string): string => `
 WITH due AS (
  SELECT id, claim_until IS NOT NULL AS interrupted,
   claim_until IS NOT NULL AND recovery_count >= $4 AS park
- FROM netscript_command_outbox
+ FROM ${outbox}
  WHERE published_at IS NULL AND terminal_at IS NULL AND parked_at IS NULL
  AND greatest(available_at, claim_until) <= statement_timestamp()
  ORDER BY greatest(available_at, claim_until), id LIMIT $1 FOR UPDATE SKIP LOCKED
 )
-UPDATE netscript_command_outbox m
+UPDATE ${outbox} m
 SET recovery_count = recovery_count + due.interrupted::int,
  parked_at = CASE WHEN due.park THEN clock_timestamp() END,
  attempt_count = attempt_count + (NOT due.park)::int,
@@ -50,15 +70,15 @@ SET recovery_count = recovery_count + due.interrupted::int,
 FROM due WHERE m.id=due.id
 RETURNING ${fields}, due.park`;
 
-export const CLAIM_PENDING: string = `
+const claimPending = (outbox: string): string => `
 WITH due AS (
- SELECT id, claim_until IS NOT NULL AS interrupted FROM netscript_command_outbox
+ SELECT id, claim_until IS NOT NULL AS interrupted FROM ${outbox}
  WHERE terminal_policy IS NOT NULL AND terminal_policy=$4
  AND terminal_at IS NOT NULL AND published_at IS NULL AND parked_at IS NULL
  AND greatest(notification_at, claim_until) <= statement_timestamp()
  ORDER BY greatest(notification_at, claim_until), id LIMIT $1 FOR UPDATE SKIP LOCKED
 )
-UPDATE netscript_command_outbox m
+UPDATE ${outbox} m
 SET notification_attempts = notification_attempts + 1, claim_token=$2,
  claim_until = clock_timestamp() + $3::int * interval '1 ms'
 FROM due WHERE m.id=due.id
@@ -67,16 +87,16 @@ RETURNING ${fields}, m.last_failure AS failure, due.interrupted AS "replacedExpi
 
 // Lock before testing live expiry. A delayed statement, stale generation or competing
 // settlement may omit individual IDs. No application timestamp can extend a lease.
-export const SETTLE: string = `
+const settle = (outbox: string): string => `
 WITH locked AS MATERIALIZED (
  SELECT s.*, s.result='failed' AND (s.delay IS NULL OR m.failure_count+1 >= $2) AS terminal
  FROM jsonb_to_recordset(($1::text)::jsonb) AS s(id text, token text, expiry timestamptz,
   result text, failure text, delay int, acceptance text, accepted timestamptz)
- JOIN netscript_command_outbox m ON m.id=s.id AND m.claim_token=s.token AND m.claim_until=s.expiry
+ JOIN ${outbox} m ON m.id=s.id AND m.claim_token=s.token AND m.claim_until=s.expiry
  WHERE m.published_at IS NULL AND m.terminal_at IS NULL AND m.parked_at IS NULL
  ORDER BY m.id FOR UPDATE OF m SKIP LOCKED
 )
-UPDATE netscript_command_outbox m
+UPDATE ${outbox} m
 SET claim_token=NULL, claim_until=NULL,
  published_at=CASE WHEN s.result='published' THEN clock_timestamp() END,
  acceptance_identity=s.acceptance, accepted_at=s.accepted,
@@ -93,13 +113,13 @@ RETURNING m.id`;
 
 // $5 returns only this provisional notification attempt. Keep the due instant and
 // previous attempts (including expired leases) intact under the same live fence.
-export const SETTLE_PENDING: string = `
+const settlePending = (outbox: string): string => `
 WITH locked AS MATERIALIZED (
- SELECT id FROM netscript_command_outbox WHERE id=$1 AND claim_token=$2 AND claim_until=$3::timestamptz
+ SELECT id FROM ${outbox} WHERE id=$1 AND claim_token=$2 AND claim_until=$3::timestamptz
  AND terminal_policy IS NOT NULL AND terminal_at IS NOT NULL
  AND published_at IS NULL AND parked_at IS NULL FOR UPDATE SKIP LOCKED
 )
-UPDATE netscript_command_outbox m
+UPDATE ${outbox} m
 SET claim_token=NULL, claim_until=NULL,
  notification_attempts=m.notification_attempts - ($5::boolean)::int,
  terminal_policy=CASE WHEN $5::boolean OR $4::int IS NOT NULL THEN m.terminal_policy END,

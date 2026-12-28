@@ -124,6 +124,75 @@ CREATE TABLE IF NOT EXISTS "ns_sagas"."netscript_command_outbox" (
 CREATE INDEX IF NOT EXISTS "command_outbox_due" ON "ns_sagas"."netscript_command_outbox" ("available_at", "id") WHERE ("published_at" IS NULL AND "terminal_at" IS NULL);
 `;
 
+// Existing rows satisfy every new check: the columns start empty or at zero. The checks are
+// added without a scan here and proven by the next migration, which does not block writers.
+const NS_SAGAS_OUTBOX_RECOVERY_SQL = `
+SET LOCAL lock_timeout = '5s';
+ALTER TABLE "ns_sagas"."netscript_command_outbox"
+  ADD COLUMN IF NOT EXISTS "failure_count" integer DEFAULT 0 NOT NULL;
+ALTER TABLE "ns_sagas"."netscript_command_outbox"
+  ADD COLUMN IF NOT EXISTS "recovery_count" integer DEFAULT 0 NOT NULL;
+ALTER TABLE "ns_sagas"."netscript_command_outbox"
+  ADD COLUMN IF NOT EXISTS "parked_at" timestamptz(3);
+ALTER TABLE "ns_sagas"."netscript_command_outbox"
+  ADD COLUMN IF NOT EXISTS "terminal_policy" text;
+ALTER TABLE "ns_sagas"."netscript_command_outbox"
+  ADD COLUMN IF NOT EXISTS "notification_at" timestamptz(3);
+ALTER TABLE "ns_sagas"."netscript_command_outbox"
+  ADD COLUMN IF NOT EXISTS "notification_attempts" integer DEFAULT 0 NOT NULL;
+DO $$
+DECLARE
+  outbox regclass := '"ns_sagas"."netscript_command_outbox"'::regclass;
+BEGIN
+  IF NOT EXISTS (SELECT FROM pg_constraint WHERE conrelid = outbox
+    AND conname = 'netscript_command_outbox_failure_count_check') THEN
+    ALTER TABLE "ns_sagas"."netscript_command_outbox"
+      ADD CONSTRAINT "netscript_command_outbox_failure_count_check"
+      CHECK ("failure_count" >= 0) NOT VALID;
+  END IF;
+  IF NOT EXISTS (SELECT FROM pg_constraint WHERE conrelid = outbox
+    AND conname = 'netscript_command_outbox_recovery_count_check') THEN
+    ALTER TABLE "ns_sagas"."netscript_command_outbox"
+      ADD CONSTRAINT "netscript_command_outbox_recovery_count_check"
+      CHECK ("recovery_count" >= 0) NOT VALID;
+  END IF;
+  IF NOT EXISTS (SELECT FROM pg_constraint WHERE conrelid = outbox
+    AND conname = 'netscript_command_outbox_notification_attempts_check') THEN
+    ALTER TABLE "ns_sagas"."netscript_command_outbox"
+      ADD CONSTRAINT "netscript_command_outbox_notification_attempts_check"
+      CHECK ("notification_attempts" >= 0) NOT VALID;
+  END IF;
+  IF NOT EXISTS (SELECT FROM pg_constraint WHERE conrelid = outbox
+    AND conname = 'command_outbox_recovery_v1') THEN
+    ALTER TABLE "ns_sagas"."netscript_command_outbox"
+      ADD CONSTRAINT "command_outbox_recovery_v1" CHECK (
+        ("parked_at" IS NULL OR ("claim_token" IS NULL AND "published_at" IS NULL AND "terminal_at" IS NULL))
+        AND ("terminal_policy" IS NULL) = ("notification_at" IS NULL)
+        AND ("terminal_policy" IS NULL OR ("terminal_at" IS NOT NULL AND "published_at" IS NULL
+          AND "last_failure" IS NOT NULL AND octet_length("terminal_policy") BETWEEN 1 AND 128))
+      ) NOT VALID;
+  END IF;
+END $$;
+`;
+
+const NS_SAGAS_OUTBOX_RECOVERY_VALIDATE_SQL = `
+ALTER TABLE "ns_sagas"."netscript_command_outbox"
+  VALIDATE CONSTRAINT "netscript_command_outbox_failure_count_check",
+  VALIDATE CONSTRAINT "netscript_command_outbox_recovery_count_check",
+  VALIDATE CONSTRAINT "netscript_command_outbox_notification_attempts_check",
+  VALIDATE CONSTRAINT "command_outbox_recovery_v1";
+`;
+
+const NS_SAGAS_OUTBOX_RECOVERY_INDEXES_SQL = `
+SET LOCAL lock_timeout = '5s';
+CREATE INDEX IF NOT EXISTS "command_outbox_delivery_due" ON "ns_sagas"."netscript_command_outbox"
+  (greatest("available_at", "claim_until"), "id")
+  WHERE "published_at" IS NULL AND "terminal_at" IS NULL AND "parked_at" IS NULL;
+CREATE INDEX IF NOT EXISTS "command_outbox_notification_due" ON "ns_sagas"."netscript_command_outbox"
+  ("terminal_policy", greatest("notification_at", "claim_until"), "id")
+  WHERE "terminal_policy" IS NOT NULL;
+`;
+
 /** Authoritative W2 `emitSpace` specification for `ns_sagas` on PostgreSQL 18. */
 export const nsSagasSpaceEmission: SpaceEmission = Object.freeze<SpaceEmission>({
   id: 'ns_sagas',
@@ -165,5 +234,10 @@ export const nsSagasSpaceEmission: SpaceEmission = Object.freeze<SpaceEmission>(
       attemptCount: { kind: 'integer' },
     },
   },
-  migrations: [{ id: '0001_init', sql: NS_SAGAS_INIT_SQL }],
+  migrations: [
+    { id: '0001_init', sql: NS_SAGAS_INIT_SQL },
+    { id: '0002_outbox_recovery', sql: NS_SAGAS_OUTBOX_RECOVERY_SQL },
+    { id: '0003_outbox_recovery_validate', sql: NS_SAGAS_OUTBOX_RECOVERY_VALIDATE_SQL },
+    { id: '0004_outbox_recovery_indexes', sql: NS_SAGAS_OUTBOX_RECOVERY_INDEXES_SQL },
+  ],
 });

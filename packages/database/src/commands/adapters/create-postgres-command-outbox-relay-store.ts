@@ -20,6 +20,8 @@ import {
 import type { TransactionClientPort } from '../../../ports/transaction-client.ts';
 import type { PostgresCommandClient } from '../ports/postgres-command-client.ts';
 import type { PostgresCommandStoreOptions } from './create-postgres-command-store.ts';
+import { postgresCommandTables } from './postgres-command-tables.ts';
+import { postgresRelayStatements } from './postgres-relay-statements.ts';
 
 type RawClaim = Omit<ClaimedCommandOutboxRow, 'traceparent' | 'tracestate'> & {
   traceparent: string | null;
@@ -66,6 +68,7 @@ export function createPostgresCommandOutboxRelayStore<TTx extends PostgresComman
   if (!Number.isSafeInteger(timeout) || timeout < 1 || timeout > 60000) {
     throw new TypeError('[netscript.command.relay.store] finite transaction timeout required');
   }
+  const { outbox } = postgresCommandTables(options.schema);
   const bridgeHint =
     '[netscript.command.relay.store] root client refused. Use createPostgresCommandClient(...) from @netscript/database/commands/postgres or pass a transaction-scoped client without root lifecycle methods.';
   // An idle recovery poll only uses options.root, so the callback guard may never run.
@@ -126,7 +129,7 @@ export function createPostgresCommandOutboxRelayStore<TTx extends PostgresComman
       return await transaction(async (tx) => {
         // Page before testing eligibility so pending rows cannot cause an unbounded scan.
         const page = await tx.$queryRawUnsafe<{ id: string }[]>(
-          'SELECT id FROM netscript_command_outbox WHERE id > $1 ORDER BY id LIMIT $2',
+          `SELECT id FROM ${outbox} WHERE id > $1 ORDER BY id LIMIT $2`,
           after,
           request.limit,
         );
@@ -135,11 +138,11 @@ export function createPostgresCommandOutboxRelayStore<TTx extends PostgresComman
         // via the legacy factory must leave pending notifications untouched.
         const deleted = page.length
           ? await tx.$executeRawUnsafe(
-            `DELETE FROM netscript_command_outbox WHERE id = ANY($1::text[])
+            `DELETE FROM ${outbox} AS message WHERE id = ANY($1::text[])
  AND (published_at < $2 OR terminal_at < $2)
  AND claim_token IS NULL AND claim_until IS NULL
- AND to_jsonb(netscript_command_outbox)->>'terminal_policy' IS NULL
- AND to_jsonb(netscript_command_outbox)->>'parked_at' IS NULL`,
+ AND to_jsonb(message)->>'terminal_policy' IS NULL
+ AND to_jsonb(message)->>'parked_at' IS NULL`,
             page.map((row) => row.id),
             cutoff,
           )
@@ -152,7 +155,9 @@ export function createPostgresCommandOutboxRelayStore<TTx extends PostgresComman
       }, signal);
     },
   };
-  if (options.recovery === true) return postgresRelayRecovery(options, transaction, retention);
+  if (options.recovery === true) {
+    return postgresRelayRecovery(options, transaction, retention, postgresRelayStatements(outbox));
+  }
   return Object.freeze<CommandOutboxRelayStore & CommandOutboxRetentionStore>({
     ...retention,
     async claim(request, signal) {
@@ -168,12 +173,13 @@ export function createPostgresCommandOutboxRelayStore<TTx extends PostgresComman
         const rows = await tx.$queryRawUnsafe<RawClaim[]>(
           `
 WITH due AS (
- SELECT id FROM netscript_command_outbox
+ SELECT id FROM ${outbox} AS message
  WHERE published_at IS NULL AND terminal_at IS NULL AND available_at <= $1
  AND (claim_until IS NULL OR claim_until <= $1)
+ AND to_jsonb(message)->>'parked_at' IS NULL
  ORDER BY available_at, id LIMIT $2 FOR UPDATE SKIP LOCKED
 )
-UPDATE netscript_command_outbox AS message
+UPDATE ${outbox} AS message
 SET claim_token=$3, claim_until=$4, attempt_count=message.attempt_count+1
 FROM due WHERE message.id=due.id
 RETURNING message.id, execution_id AS "executionId", command_name AS "commandName",
@@ -208,7 +214,7 @@ RETURNING message.id, execution_id AS "executionId", command_name AS "commandNam
       return await transaction(async (tx) =>
         (await tx.$executeRawUnsafe(
           `
-UPDATE netscript_command_outbox SET published_at=$3, acceptance_identity=$4, accepted_at=$5,
+UPDATE ${outbox} SET published_at=$3, acceptance_identity=$4, accepted_at=$5,
  claim_token=NULL, claim_until=NULL
 WHERE id=$1 AND claim_token=$2 AND claim_until > $3
  AND published_at IS NULL AND terminal_at IS NULL`,
@@ -241,7 +247,7 @@ WHERE id=$1 AND claim_token=$2 AND claim_until > $3
       return await transaction(async (tx) =>
         (await tx.$executeRawUnsafe(
           `
-UPDATE netscript_command_outbox SET ${statement}, last_failure=$5, claim_token=NULL, claim_until=NULL
+UPDATE ${outbox} SET ${statement}, last_failure=$5, claim_token=NULL, claim_until=NULL
 WHERE id=$1 AND claim_token=$2 AND claim_until > $3
  AND published_at IS NULL AND terminal_at IS NULL`,
           id,

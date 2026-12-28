@@ -191,9 +191,21 @@ const netscriptCommandOutboxTable = nsSagas.table(
     lastFailure: text('last_failure'),
     acceptanceIdentity: varchar('acceptance_identity', { length: 256 }),
     acceptedAt: timestamp('accepted_at', { withTimezone: true, precision: 3 }),
+    failureCount: integer('failure_count').notNull().default(0),
+    recoveryCount: integer('recovery_count').notNull().default(0),
+    parkedAt: timestamp('parked_at', { withTimezone: true, precision: 3 }),
+    terminalPolicy: text('terminal_policy'),
+    notificationAt: timestamp('notification_at', { withTimezone: true, precision: 3 }),
+    notificationAttempts: integer('notification_attempts').notNull().default(0),
   },
   (t) => [
     check('netscript_command_outbox_attempt_count_check', sql`${t.attemptCount} >= 0`),
+    check('netscript_command_outbox_failure_count_check', sql`${t.failureCount} >= 0`),
+    check('netscript_command_outbox_recovery_count_check', sql`${t.recoveryCount} >= 0`),
+    check(
+      'netscript_command_outbox_notification_attempts_check',
+      sql`${t.notificationAttempts} >= 0`,
+    ),
     check(
       'command_outbox_acceptance',
       sql`(${t.acceptanceIdentity} IS NULL) = (${t.acceptedAt} IS NULL)`,
@@ -202,9 +214,21 @@ const netscriptCommandOutboxTable = nsSagas.table(
       'command_outbox_lease',
       sql`(${t.claimToken} IS NULL) = (${t.claimUntil} IS NULL)`,
     ),
+    check(
+      'command_outbox_recovery_v1',
+      sql`(${t.parkedAt} IS NULL OR (${t.claimToken} IS NULL AND ${t.publishedAt} IS NULL AND ${t.terminalAt} IS NULL)) AND (${t.terminalPolicy} IS NULL) = (${t.notificationAt} IS NULL) AND (${t.terminalPolicy} IS NULL OR (${t.terminalAt} IS NOT NULL AND ${t.publishedAt} IS NULL AND ${t.lastFailure} IS NOT NULL AND octet_length(${t.terminalPolicy}) BETWEEN 1 AND 128))`,
+    ),
     index('command_outbox_due')
       .on(t.availableAt, t.id)
       .where(sql`${t.publishedAt} IS NULL AND ${t.terminalAt} IS NULL`),
+    index('command_outbox_delivery_due')
+      .on(sql`greatest(${t.availableAt}, ${t.claimUntil})`, t.id)
+      .where(
+        sql`${t.publishedAt} IS NULL AND ${t.terminalAt} IS NULL AND ${t.parkedAt} IS NULL`,
+      ),
+    index('command_outbox_notification_due')
+      .on(t.terminalPolicy, sql`greatest(${t.notificationAt}, ${t.claimUntil})`, t.id)
+      .where(sql`${t.terminalPolicy} IS NOT NULL`),
   ],
 );
 
@@ -311,6 +335,18 @@ export interface NetScriptCommandOutboxTable extends PgTable {
   readonly lastFailure: PgColumn;
   readonly acceptanceIdentity: PgColumn;
   readonly acceptedAt: PgColumn;
+  /** Failed deliveries counted by the relay with `recovery`. */
+  readonly failureCount: PgColumn;
+  /** Expired leases taken over by the relay with `recovery`. */
+  readonly recoveryCount: PgColumn;
+  /** When the relay stopped retrying a delivery that kept losing its lease. */
+  readonly parkedAt: PgColumn;
+  /** Terminal callback that still has to be called for this row. */
+  readonly terminalPolicy: PgColumn;
+  /** When the terminal callback is due. */
+  readonly notificationAt: PgColumn;
+  /** Attempts to call the terminal callback. */
+  readonly notificationAttempts: PgColumn;
 }
 
 /** Durable saga runtime state envelope table. */

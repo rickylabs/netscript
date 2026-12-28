@@ -17,11 +17,18 @@ import {
   completePostgresCommandReceipt,
 } from './postgres-command-rows.ts';
 import { postgresCommandCode, postgresCommandFailure } from './postgres-command-errors.ts';
+import { postgresCommandTables } from './postgres-command-tables.ts';
 
 /** Explicit finite transaction timeout; network connections remain consumer-owned. */
 export type PostgresCommandStoreOptions = Readonly<{
   /** Default timeout, between one millisecond and one minute. */
   transactionTimeoutMs: number;
+  /**
+   * PostgreSQL schema that holds the command tables, for example a plugin's own schema.
+   * One case-sensitive identifier of letters, digits and underscores. Without it the
+   * connection's `search_path` finds the tables.
+   */
+  schema?: string;
 }>;
 
 class BusyRollback extends Error {}
@@ -42,7 +49,8 @@ async function hintAfterCommit(notify: (signal: AbortSignal) => Promise<void>): 
  * Bind a PostgreSQL command store to the consumer's actual generated transaction callback.
  *
  * Requires the reviewed receipt/audit/outbox migration. No connection, migration, queue
- * or driver starts on import/construction. Values are parameters and identifiers are fixed.
+ * or driver starts on import/construction. Values are parameters. The optional
+ * `schema` is the only configurable identifier; it is checked and quoted.
  * Cooperative cancellation checks framework steps; in-flight queries rely on the finite
  * provider transaction timeout. The consumer owns network/environment permissions.
  *
@@ -69,6 +77,7 @@ export function createPostgresCommandStore<TTx extends PostgresCommandClient>(
   if (!Number.isSafeInteger(timeout) || timeout < 1 || timeout > 60000) {
     throw new TypeError('[netscript.command.store] finite transaction timeout required');
   }
+  const tables = postgresCommandTables(options.schema);
   const capabilities = createCommandStoreCapabilities({
     provider: 'postgres',
     transactionModel: 'interactive',
@@ -170,7 +179,12 @@ export function createPostgresCommandStore<TTx extends PostgresCommandClient>(
             }
             inFlight++;
             try {
-              const inserted = await completePostgresCommandReceipt(business, completion, rows);
+              const inserted = await completePostgresCommandReceipt(
+                business,
+                tables,
+                completion,
+                rows,
+              );
               if (inserted > 0) wroteOutbox = true;
               pending.delete(completion.receiptId);
             } catch (cause) {
@@ -185,7 +199,7 @@ export function createPostgresCommandStore<TTx extends PostgresCommandClient>(
               checkpoint(stepSignal);
               inFlight++;
               try {
-                const result = await postgresCommandClaim(business, claim, wait);
+                const result = await postgresCommandClaim(business, tables, claim, wait);
                 if (result.kind === 'busy') busy = true;
                 else if (result.kind === 'execute') pending.add(result.receiptId);
                 return result;
@@ -203,7 +217,7 @@ export function createPostgresCommandStore<TTx extends PostgresCommandClient>(
               checkpoint(stepSignal);
               inFlight++;
               try {
-                await appendPostgresCommandAudit(business, rows);
+                await appendPostgresCommandAudit(business, tables, rows);
               } catch (cause) {
                 failWrite(cause);
               } finally {
@@ -214,7 +228,7 @@ export function createPostgresCommandStore<TTx extends PostgresCommandClient>(
               checkpoint(stepSignal);
               inFlight++;
               try {
-                const inserted = await appendPostgresCommandOutbox(business, rows);
+                const inserted = await appendPostgresCommandOutbox(business, tables, rows);
                 if (inserted > 0) wroteOutbox = true;
               } catch (cause) {
                 failWrite(cause);
