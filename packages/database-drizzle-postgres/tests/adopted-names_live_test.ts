@@ -13,7 +13,17 @@ import { eq, sql } from 'drizzle-orm';
 import { integer, pgTable, pgView, text } from 'drizzle-orm/pg-core';
 import type { PostgresDatabase } from 'drizzle-orm/postgres';
 import { defineDatabase, defineDbSpace, postgres, unwrapDrizzle } from '../mod.ts';
-import { createTestDatabase } from '../src/testing/mod.ts';
+import { createNativePostgresPool } from '../src/adapters/postgres-pool.ts';
+import type { PostgresClientPort } from '../src/ports/pool.ts';
+import { runExportedSnapshotBackfill } from '../src/realtime/cdc-snapshot.ts';
+import {
+  type CdcProjectedChange,
+  createMaterializedViewRefresher,
+  defineCdcStreamProjection,
+  ensureMaterializedViewWatermarkTable,
+} from '../src/realtime/mod.ts';
+import { verifyRlsPrincipals } from '../src/rls/mod.ts';
+import { createTestDatabase, provisionTestPrincipals } from '../src/testing/mod.ts';
 
 const adminUrl = Deno.env.get('DRIZZLE_POSTGRES_URL')?.trim() ||
   Deno.env.get('NETSCRIPT_TEST_POSTGRES_URL')?.trim() ||
@@ -148,4 +158,121 @@ Deno.test({
       trace.disable();
     }
   },
+});
+
+/** Give a new database with the tables of an application to a test. */
+async function withTables(
+  work: (url: string, client: PostgresClientPort) => Promise<void>,
+): Promise<void> {
+  await using database = await createTestDatabase({ adminUrl });
+  const pool = createNativePostgresPool({ target: 'main', url: database.url, max: 1 });
+  try {
+    await pool.outsideTransaction(async (client) => {
+      for (
+        const statement of [
+          `CREATE TABLE "User" ("userId" int, "tenantId" text, "Full ""Name""" text,
+                                PRIMARY KEY ("tenantId", "userId"))`,
+          `INSERT INTO "User" VALUES (2, 'a', 'Bo'), (1, 'a', 'Ada')`,
+          `CREATE MATERIALIZED VIEW "Total" AS
+            SELECT "tenantId", count(*)::int AS "userCount" FROM "User" GROUP BY 1`,
+          `CREATE UNIQUE INDEX "Total key" ON "Total" ("tenantId")`,
+        ]
+      ) await client.query(statement);
+      await work(database.url, client);
+    });
+  } finally {
+    await pool.end();
+  }
+}
+
+Deno.test({
+  name: 'a projection reads the first rows of an adopted table with any name',
+  ignore: !adminUrl,
+  fn: () =>
+    withTables(async (url, client) => {
+      const projection = defineCdcStreamProjection({
+        space: 'public',
+        name: 'users',
+        tables: [{ table: 'User', pkColumns: ['tenantId', 'userId'], tenantColumn: 'tenantId' }],
+        fields: ['userId', 'Full "Name"'],
+        routingKey: (row) => `tenant:${row.tenantId}`,
+      });
+      const changes: CdcProjectedChange[] = [];
+      await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ');
+      const { rows: [{ snapshot }] } = await client.query<{ snapshot: string }>(
+        'SELECT pg_export_snapshot() AS snapshot',
+      );
+      await runExportedSnapshotBackfill({
+        url,
+        target: 'main',
+        snapshot,
+        streamStartLsn: '0/1',
+        sourceGenerationId: 'first',
+        projection,
+        signal: new AbortController().signal,
+        handlers: {
+          deliver(commit) {
+            changes.push(...commit.changes.map(({ payload }) => payload as CdcProjectedChange));
+            return Promise.resolve();
+          },
+        } as Parameters<typeof runExportedSnapshotBackfill>[0]['handlers'],
+      });
+      await client.query('ROLLBACK');
+      assertEquals(changes.map(({ streamKey, pk, row }) => [streamKey, pk, row]), [
+        ['tenant:a', 'a:1', { userId: 1, 'Full "Name"': 'Ada' }],
+        ['tenant:a', 'a:2', { userId: 2, 'Full "Name"': 'Bo' }],
+      ]);
+    }),
+});
+
+Deno.test({
+  name: 'a refresher updates an adopted materialized view with any name',
+  ignore: !adminUrl,
+  fn: () =>
+    withTables(async (url, client) => {
+      const options = { target: 'main', space: 'public', connection: url };
+      await ensureMaterializedViewWatermarkTable(options);
+      await using refresher = createMaterializedViewRefresher({
+        ...options,
+        view: 'Total',
+        descriptor: { scope: 'cross-tenant', materialized: { uniqueIndex: 'Total key' } },
+        debounceMs: 60_000,
+      });
+      await client.query(`INSERT INTO "User" VALUES (3, 'a', 'Cy')`);
+      await refresher.markDirty('0/1');
+      assertEquals((await refresher.refreshNow()).refreshed, true);
+      const { rows } = await client.query('SELECT "userCount" FROM "Total"');
+      assertEquals(rows, [{ userCount: 3 }]);
+    }),
+});
+
+Deno.test({
+  name: 'the check of the row security accepts adopted tables and views with any name',
+  ignore: !adminUrl,
+  fn: () =>
+    withTables(async (url, client) => {
+      const schema = 'public';
+      await client.query(`CREATE VIEW "Named User" AS SELECT "Full ""Name""" FROM "User"`);
+      await using principals = await provisionTestPrincipals({
+        adminUrl: url,
+        schemas: [schema],
+        rlsTables: [{ schema, table: 'User' }],
+        tableGrants: [{ schema, table: 'User', privileges: ['SELECT'] }],
+      });
+      const { tenantRuntimeRole, tenantRole } = principals;
+      await client.query(`GRANT SELECT ON "Total" TO "${tenantRole}"`);
+      const { violations } = await verifyRlsPrincipals(client, {
+        target: 'main',
+        tenantRuntimeRole,
+        rlsTables: [{ schema, table: 'User' }],
+        views: [{ schema, view: 'Named User' }],
+        crossTenantMaterializedViews: [{ schema, view: 'Total' }],
+        throwOnFailure: false,
+      });
+      assertEquals(violations, [
+        'rls_table:public.User:missing_tenant_policy',
+        'view:public.Named User:missing_security_invoker',
+        'matview:public.Total:tenant_select_granted',
+      ]);
+    }),
 });

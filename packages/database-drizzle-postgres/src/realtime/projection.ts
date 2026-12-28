@@ -3,7 +3,7 @@ import { normalizePostgresConnectionString } from '@netscript/database/connectio
 import { replication, type ReplicationRelation } from 'drizzle-orm/postgres/client/replication';
 import { createNativePostgresPool } from '../adapters/postgres-pool.ts';
 import { mapPostgresError } from '../domain/errors.ts';
-import { pgIdentifier, targetIdentifier } from '../domain/identifiers.ts';
+import { pgIdentifier, physicalName, targetIdentifier } from '../domain/identifiers.ts';
 import { validateSlotName } from './standard-schema.ts';
 import type {
   CdcProjectedChange,
@@ -60,7 +60,7 @@ export function defineCdcStreamProjection<
   const fieldSet = new Set<string>();
   const fields: (keyof TRow & string)[] = [];
   for (const field of options.fields) {
-    const safeField = pgIdentifier(field, 'field');
+    const safeField = physicalName(field, 'field');
     if (fieldSet.has(safeField)) continue;
     fieldSet.add(safeField);
     fields.push(safeField as keyof TRow & string);
@@ -68,7 +68,7 @@ export function defineCdcStreamProjection<
 
   const seenTables = new Set<string>();
   const tables = options.tables.map((entry) => {
-    const table = pgIdentifier(entry.table, 'table');
+    const table = physicalName(entry.table, 'table');
     if (seenTables.has(table)) {
       throw new TypeError(`Duplicate table '${table}' in CDC projection '${name}'.`);
     }
@@ -77,10 +77,10 @@ export function defineCdcStreamProjection<
       throw new TypeError(`CDC projection table '${table}' requires pkColumns.`);
     }
     const pkColumns = Object.freeze(
-      entry.pkColumns.map((col: string) => pgIdentifier(col, 'pk column')),
+      entry.pkColumns.map((col: string) => physicalName(col, 'pk column')),
     );
     const tenantColumn = entry.tenantColumn !== undefined
-      ? pgIdentifier(entry.tenantColumn, 'tenant column')
+      ? physicalName(entry.tenantColumn, 'tenant column')
       : (tenantScoped ? 'tenant_id' : null);
     if (tenantScoped && tenantColumn === null) {
       throw new TypeError(`Tenant-scoped CDC projection table '${table}' requires tenantColumn.`);

@@ -43,6 +43,22 @@ export function quoteIdent(value: string, label = 'identifier'): string {
   return `"${safe.replaceAll('"', '""')}"`;
 }
 
+const encoder = new TextEncoder();
+
+/** Validate the name of a table, view, index or column as the database has it: 1 to 63 bytes. */
+export function physicalName(value: string, label = 'name'): string {
+  const size = typeof value === 'string' ? encoder.encode(value).length : 0;
+  if (size === 0 || size > 63 || value.includes('\0')) {
+    throw new TypeError(`Invalid PostgreSQL ${label}.`);
+  }
+  return value;
+}
+
+/** Quote the name of a table, view, index or column as the database has it. */
+export function quotePhysicalName(value: string, label = 'name'): string {
+  return `"${physicalName(value, label).replaceAll('"', '""')}"`;
+}
+
 /** Quote a validated non-NUL SQL single-quoted string literal safely. */
 export function quoteLiteral(value: string): string {
   if (typeof value !== 'string' || value.includes('\0')) {

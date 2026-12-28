@@ -25,6 +25,7 @@ import {
   pgIdentifier,
   quoteIdent,
   quoteLiteral,
+  quotePhysicalName,
   targetIdentifier,
 } from '../src/domain/identifiers.ts';
 import {
@@ -450,6 +451,14 @@ Deno.test('identifier validation, SQL quoting, and buildPrincipalProvisioningSql
 
   for (const bad of ['', '1bad', 'a; DROP TABLE x', 'a"b', 'a\0b', 'a'.repeat(64)]) {
     assertThrows(() => pgIdentifier(bad, 'schema'), TypeError);
+  }
+  // The name of a table keeps what the application gave it, and the quotes keep it one name.
+  assertEquals(
+    quotePhysicalName('Order "Item"; DROP TABLE x', 'table'),
+    '"Order ""Item""; DROP TABLE x"',
+  );
+  for (const bad of ['', 'a\0b', 'é'.repeat(32)]) {
+    assertThrows(() => quotePhysicalName(bad, 'table'), TypeError);
   }
   assertThrows(() => quoteLiteral('bad\0val'), TypeError);
 

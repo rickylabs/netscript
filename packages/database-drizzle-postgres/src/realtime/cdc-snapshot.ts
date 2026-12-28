@@ -3,7 +3,7 @@ import type { CdcDeliveryHandlers } from '@netscript/database/ports/operations';
 import { createPool } from 'drizzle-orm/postgres';
 import { replication } from 'drizzle-orm/postgres/client/replication';
 import { mapPostgresError } from '../domain/errors.ts';
-import { quoteIdent, quoteLiteral } from '../domain/identifiers.ts';
+import { quoteIdent, quoteLiteral, quotePhysicalName } from '../domain/identifiers.ts';
 import { projectRowChange } from './projection.ts';
 import { validateSnapshotId } from './standard-schema.ts';
 import type { CdcStreamProjection } from './types.ts';
@@ -118,14 +118,14 @@ export async function runExportedSnapshotBackfill(
           ...(entry.tenantColumn ? [entry.tenantColumn] : []),
         ]),
       );
-      const colList = selectCols.map((c) => quoteIdent(c, 'column')).join(', ');
-      const orderBy = entry.pkColumns.map((c) => quoteIdent(c, 'pk column')).join(', ');
+      const colList = selectCols.map((c) => quotePhysicalName(c, 'column')).join(', ');
+      const orderBy = entry.pkColumns.map((c) => quotePhysicalName(c, 'pk column')).join(', ');
       const entity = `${projection.schema}.${entry.table}`;
       let result: { readonly rows: readonly Record<string, unknown>[] };
       try {
         result = await conn.query(
           `SELECT ${colList} FROM ${quoteIdent(projection.schema, 'schema')}.${
-            quoteIdent(entry.table, 'table')
+            quotePhysicalName(entry.table, 'table')
           } ORDER BY ${orderBy}`,
           [],
           { mode: 'object' },
