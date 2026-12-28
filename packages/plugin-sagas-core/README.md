@@ -159,13 +159,14 @@ prebuilt engine and bridge must share telemetry.
 
 Every engine-originated saga span carries `netscript.correlation.id`, the cross-plane convention
 exported as `NetScriptCorrelationAttributes.CORRELATION_ID` by `@netscript/telemetry/attributes`,
-plus the saga-domain `netscript.saga.correlation_key`. The publisher's message correlation key wins
-for the cross-plane ID; a saga's `.correlate()` rule wins for the domain key. Cascade spans consume
+plus the saga-domain `netscript.saga.correlation_key`. The message's `correlationId` wins for the
+cross-plane ID, then its `correlationKey`; a saga's `.correlate()` rule wins for the domain key. Cascade spans consume
 those two engine-selected values unchanged. Explicit W3C trace context makes each cascade span a
 direct child of the operation that produced it, including compensation-generated cascades.
 
-For scheduled child messages, an explicit child `correlationKey` wins; the upstream cross-plane ID
-is used only when the child omitted one. The current `send()` DSL has no child-correlation option,
+For scheduled child messages, an explicit child `correlationKey` wins. When the child omitted one,
+it receives the upstream cross-plane ID, or the key of the scheduling instance if the published
+message carried a `correlationId` of its own. The current `send()` DSL has no child-correlation option,
 so the bridge leaves the nested message's domain key unset and supplies the upstream cross-plane ID
 to the engine separately. A rule-less downstream saga therefore retains its existing
 `<sagaId>:<type>` domain identity while its spans remain joined to the upstream operation.
@@ -470,9 +471,9 @@ size limit.
 
 Only explicit CAS conflicts retry, up to 64 attempts. A failed or aborted native commit may already
 have succeeded, so append does not blindly retry it. Runtime acceptance precedes the API's event
-append; observation and saga execution are separate commits. A failed HTTP publication may therefore
-have accepted work already. Retrying with the application's idempotency key can deduplicate runtime
-work, while a separate notification can still be appended. Readers can deduplicate replayed
+append; observation and saga execution are separate commits. A failed append is logged and traced,
+and the HTTP publication still answers with the acceptance. A retry with the same idempotency key
+runs the saga once and can append a separate notification. Readers can deduplicate replayed
 notifications by their stable event id.
 
 The journal uses the versioned `['saga', 'event-feed', 'v1']` prefix. Legacy random-key history and

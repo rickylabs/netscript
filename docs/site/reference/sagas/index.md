@@ -131,6 +131,24 @@ Version 1 of the sagas plugin API contract, its Zod schemas, and the router type
 | `SagaSSEEvent` / `SagaSSEEventSchema` | type alias / const | Server-sent event payload streamed to subscribers. |
 | `SagaFilters` / `InstanceFilters` | type alias | List/query filters for sagas and instances. |
 
+`publish` accepts `correlationKey`, `correlationId`, `concurrencyKey` and `idempotencyKey`. See
+[Keys of a published message](/durable-workflows/sagas/#keys-of-a-published-message). `subscribe`
+declares `UNAUTHORIZED` (401) and `FORBIDDEN` (403) for a refused subscription, and `BAD_REQUEST`,
+`CONFLICT` and `SERVICE_UNAVAILABLE` for the [event feed](/durable-workflows/sagas/#resuming-the-api-event-feed).
+
+## Service host (`@netscript/plugin-sagas/service`)
+
+Starts the API with the policies of your host. See
+[Host workers, sagas, triggers and streams](/services-sdk/how-to/host-plugin-services/).
+
+| Symbol | Kind | Description |
+| --- | --- | --- |
+| `startSagasService` | function | `startSagasService(ctx, options): Promise<RunningService>`. Starts the API and returns the running service. |
+| `SagasServiceOptions` | interface | `auth` is required. `streamAuthorizer`, `cors` and `serve` are optional. |
+| `SagaStreamAuthorizerPort` | interface | `authorize(request)` decides about a subscription and about each of its events. |
+| `SagaStreamAuthzRequest` | interface | `principal`, the requested `sagaName`, and the `event` with payload and headers. `event` is absent while the subscription opens. |
+| `SagaStreamDecision` | type alias | `{ allow: true }`, `{ allow: true, event }` or `{ allow: false, reason }`. |
+
 ## Streams (`@netscript/plugin-sagas/streams`)
 
 Browser-safe stream exports for the sagas plugin.

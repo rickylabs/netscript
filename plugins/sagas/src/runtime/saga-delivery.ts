@@ -25,6 +25,7 @@ export type SagaDeliveryMessage = Readonly<{
   type: string;
   payload: unknown;
   correlationKey?: string;
+  correlationId?: string;
   idempotencyKey?: string;
   concurrencyKey?: string;
   occurredAt?: string;
@@ -327,6 +328,7 @@ function toDeliveryMessage(
     type: message.type,
     payload: message.payload,
     correlationKey: message.correlationKey,
+    correlationId: message.correlationId,
     idempotencyKey: options.idempotencyKey ?? message.idempotencyKey,
     concurrencyKey: options.concurrencyKey ?? message.concurrencyKey,
     occurredAt: message.occurredAt?.toISOString(),

@@ -5,7 +5,7 @@ import type {
   SagaDefinitionResponse,
   SagaInstanceResponse,
 } from '../../src/contracts/v1/mod.ts';
-import { sagasContractV1 } from '../../src/contracts/v1/mod.ts';
+import { sagasContract, sagasContractV1 } from '../../src/contracts/v1/mod.ts';
 import type { SagaDurabilityTier, SagaInstanceStatus } from '../../src/domain/constants.ts';
 
 // ============================================================================
@@ -89,4 +89,10 @@ Deno.test('sagas contract exposes a precise, non-loosened type surface', () => {
   assertEquals(_badStatus as unknown, 'active');
   assertEquals(_validTier, 't1');
   assertEquals(_badTier as unknown, 't9');
+});
+
+Deno.test('subscribe declares the errors of a refused subscription with their HTTP status', () => {
+  const { errorMap } = sagasContract.subscribe['~orpc'];
+  assertEquals(errorMap.UNAUTHORIZED.status, 401);
+  assertEquals(errorMap.FORBIDDEN.status, 403);
 });

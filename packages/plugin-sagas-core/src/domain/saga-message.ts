@@ -5,8 +5,12 @@ export type SagaMessage<TType extends string = string, TPayload = unknown> = Rea
   id?: SagaMessageId;
   type: TType;
   payload: TPayload;
+  /** Selects the saga instance when the definition has no matching correlation rule. */
   correlationKey?: SagaCorrelationKey;
+  /** Names the flow on spans and worker commands; defaults to the correlation key. */
+  correlationId?: string;
   idempotencyKey?: string;
+  /** Selects the slot of a concurrency limit, ahead of the key the definition derives. */
   concurrencyKey?: string;
   occurredAt?: Date;
   traceparent?: string;

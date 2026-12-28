@@ -241,7 +241,7 @@ console.log(sagasPlugin.name); // "@netscript/plugin-sagas"
 | `./cli`       | The saga command group (`list`, `inspect`, `add-saga`, `publish`, …) |
 | `./runtime`   | The saga execution runtime composition                               |
 | `./public`    | The typed orchestration surface hosts re-export                      |
-| `./service` | Start the API with `startSagasService` and a host-supplied authentication policy. |
+| `./service` | Start the API with `startSagasService`, your authentication policy and a `streamAuthorizer` for the live events. |
 | `./services`  | The Aspire-discovered Saga API service composition (`sagas-api`)     |
 | `./streams`   | Durable-stream factory for saga entities                             |
 | `./aspire`    | The saga Aspire contribution for the AppHost                         |
@@ -445,10 +445,16 @@ be HTTP 200, so clients must handle the terminal error frame as well as network 
 
 This is an observation feed for API publications, with the existing `saga:message_received` default
 writer. It does not add runtime lifecycle publishers. Runtime acceptance and journal append are
-separate commits: a failed or cancelled response can follow successful acceptance, and an uncertain
-retry may append another notification. Use runtime idempotency keys and deduplicate replay by event
-id. History survives API restarts when the configured KV survives; retention and restart durability
+separate commits. The API answers with the acceptance even if the append fails, logs the failure and
+adds the span event `event.write_failed` to the span of the request. Retry a request that ended
+without an answer with the same `idempotencyKey`: the saga runs once, and the retry can append
+another notification. Deduplicate replay by event id. History survives API restarts when the configured KV survives; retention and restart durability
 follow the KV backend. Cancellation releases the reader and leaves the host-owned KV open.
+
+The stream sends event metadata. Payloads and headers stay in the service unless the
+`streamAuthorizer` of `startSagasService` returns them. It decides about each subscription and each
+event with the principal of the request. See
+[Access to the event stream](https://rickylabs.github.io/netscript/durable-workflows/sagas/#access-to-the-event-stream).
 
 Upgrade by draining old API instances and clearing legacy numeric cursors. The new versioned
 journal does not read or extend old random event keys; legacy history is not migrated. Its key bound

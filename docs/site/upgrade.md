@@ -1,7 +1,7 @@
 ---
 layout: layouts/base.vto
 title: Upgrade
-description: Update Fresh apps, oRPC contracts, SDK error handling, A2UI formats, charts and themes on the next channel.
+description: Update Fresh apps, oRPC contracts, SDK error handling, A2UI formats, the sagas API, charts and themes on the next channel.
 ---
 
 # Upgrade
@@ -334,6 +334,25 @@ checks change, so review code that reads them:
 Compile one of your saved blocks and compare the messages with the ones you stored. The
 [design document](https://github.com/rickylabs/netscript/blob/next/rfcs/0029-a2ui-inference-formats.md#breaking-changes-and-migration)
 lists every change with its migration.
+
+## Sagas API {#sagas-api}
+
+- **Live events:** `GET /api/v1/sagas/subscribe` sends the metadata of an event. `data` contains
+  `messageType`, `correlationId` and `correlationKey`. If a subscriber reads `event.data.payload` or
+  `event.data.headers`, start the API with `startSagasService` from `@netscript/plugin-sagas/service`
+  and pass a [`streamAuthorizer`](/services-sdk/how-to/host-plugin-services/#decide-who-reads-the-saga-event-stream)
+  that returns the event. A subscriber that reads only metadata needs no change.
+- **Correlation:** `POST /api/v1/sagas/publish` uses `correlationKey` to select the saga instance and
+  returns it in the answer. Before, it used `correlationId` and ignored `correlationKey`. Review
+  clients that send a `correlationKey` other than their `correlationId`: their messages now reach
+  the instance of the key. A client that sends only `correlationId` needs no change.
+- **Concurrency:** `concurrencyKey` now reaches the engine. If a saga declares `.concurrency(...)`, a
+  message with that field uses the slot of the field instead of the one that `key(message)` returns.
+- **Acceptance:** `publish` answers 200 as soon as the runtime accepted the message. A failed write of
+  the stream event no longer changes the answer. Alert on the log line `was accepted, but its stream
+  event was not written` or on the span event `event.write_failed`.
+
+See [Keys of a published message](/durable-workflows/sagas/#keys-of-a-published-message).
 
 ## Database control plane and `@babel/parser` 8
 

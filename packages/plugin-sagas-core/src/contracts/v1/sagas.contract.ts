@@ -335,10 +335,12 @@ const PublishMessageInputZodSchema: z.ZodObject<{
 }> = z.object({
   type: z.string().min(1).describe('Message type identifier'),
   payload: z.record(z.string(), z.unknown()).optional().describe('Message payload'),
-  correlationId: z.string().optional().describe('Compatibility correlation identifier'),
-  correlationKey: z.string().optional().describe('Saga correlation key'),
+  correlationId: z.string().optional().describe(
+    'Identifier of the flow on spans and events; the correlation key when none is sent',
+  ),
+  correlationKey: z.string().optional().describe('Key that selects the saga instance'),
   idempotencyKey: z.string().optional().describe('Idempotency key for T1 deduplication'),
-  concurrencyKey: z.string().optional().describe('Concurrency key for runtime throttling'),
+  concurrencyKey: z.string().optional().describe('Slot of the concurrency limit of the saga'),
   topic: z.string().optional().describe('Topic override'),
   traceparent: z.string().optional(),
   tracestate: z.string().optional(),
@@ -574,12 +576,22 @@ const feedFailure: z.ZodType<{
   oldestId: z.string().optional(),
   latestId: z.string().optional(),
 });
-type FeedErrorMap = Record<'BAD_REQUEST' | 'CONFLICT' | 'SERVICE_UNAVAILABLE', {
-  status: number;
-  message?: string;
-  data: typeof feedFailure;
-}>;
+// A refused subscription is answered before the stream opens, with the HTTP status of the error.
+const feedRefusal: z.ZodType<{ reason: string }> = z.object({ reason: z.string() });
+type FeedErrorMap =
+  & Record<'BAD_REQUEST' | 'CONFLICT' | 'SERVICE_UNAVAILABLE', {
+    status: number;
+    message?: string;
+    data: typeof feedFailure;
+  }>
+  & Record<'UNAUTHORIZED' | 'FORBIDDEN', {
+    status: number;
+    message?: string;
+    data: typeof feedRefusal;
+  }>;
 const feedErrors = defineContractErrors<FeedErrorMap>({
+  UNAUTHORIZED: { status: 401, message: 'Authentication required', data: feedRefusal },
+  FORBIDDEN: { status: 403, message: 'Forbidden', data: feedRefusal },
   BAD_REQUEST: { status: 400, data: feedFailure },
   CONFLICT: { status: 409, data: feedFailure },
   SERVICE_UNAVAILABLE: { status: 503, data: feedFailure },

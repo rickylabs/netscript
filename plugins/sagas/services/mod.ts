@@ -5,11 +5,14 @@
 import { assertServiceAuthPolicy, type ServiceAuthPolicy } from '@netscript/service/auth';
 import type { CorsOptions, RunningService, ServeOptions } from '@netscript/service';
 import type { PluginServiceContext } from '@netscript/plugin/sdk';
+import type { SagaStreamAuthorizerPort } from './src/routers/stream-access.ts';
 
 /** Host policy for the Sagas API. */
 export interface SagasServiceOptions {
   /** Required authentication policy or explicit public reason. */
   readonly auth: ServiceAuthPolicy;
+  /** Decides who reads the live event stream; without it only event metadata is sent. */
+  readonly streamAuthorizer?: SagaStreamAuthorizerPort;
   /** Optional cross-origin policy. */
   readonly cors?: CorsOptions;
   /** Listener options, including an optional port and shutdown signal. */
@@ -26,6 +29,12 @@ export async function startSagasService(
   return await runtime.startSagasService(ctx, options);
 }
 
+export type {
+  SagaStreamAuthorizerPort,
+  SagaStreamAuthzRequest,
+  SagaStreamDecision,
+} from './src/routers/stream-access.ts';
+export type { SagaSSEEvent } from '@netscript/plugin-sagas-core/domain';
 export type { PluginServiceContext } from '@netscript/plugin/sdk';
 export type {
   CorsOptions,

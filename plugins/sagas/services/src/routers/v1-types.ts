@@ -1,13 +1,19 @@
 import type { SagaStorePort } from '@netscript/plugin-sagas-core/runtime';
 import type { SagaDurabilityTier, SagaInstanceStatus } from '@netscript/plugin-sagas-core/domain';
+import type { Principal } from '@netscript/service/auth';
+import type { SagaStreamAuthorizerPort } from './stream-access.ts';
 
 /** Service context available to V1 saga route handlers. */
 export type SagaServiceContext = Readonly<{
   /** Database client provided by the plugin service host. */
   db: SagaServiceDatabaseClient;
+  /** Principal of the request, set by the service; absent when the service is public. */
+  principal?: Principal;
+  /** Decides who reads the live event stream; without it only event metadata is sent. */
+  streamAuthorizer?: SagaStreamAuthorizerPort;
   /** Started saga runtime used by publish endpoints. */
   sagaRuntime?: SagaServiceRuntime;
-  /** Maximum time an HTTP request may wait for durable publish acceptance. */
+  /** Maximum time an HTTP request may wait for durable acceptance and its stream event. */
   publishTimeoutMs?: number;
   /** Canonical store used by direct GET when the query projection is KV or disabled. */
   sagaStore?: Pick<SagaStorePort, 'findByCorrelation' | 'load'>;
@@ -21,10 +27,14 @@ export type SagaRuntimeMessage = Readonly<{
   type: string;
   /** Optional message payload. */
   payload?: unknown;
-  /** Optional saga correlation key. */
+  /** Optional key that selects the saga instance. */
   correlationKey?: string;
+  /** Identifier of the flow, when the client sent one beside its correlation key. */
+  correlationId?: string;
   /** Optional client idempotency key used to deduplicate retries. */
   idempotencyKey?: string;
+  /** Optional slot of the concurrency limit of the saga. */
+  concurrencyKey?: string;
   /** Message occurrence timestamp. */
   occurredAt: Date;
   /** W3C traceparent header. */
@@ -37,6 +47,8 @@ export type SagaRuntimeMessage = Readonly<{
 export type SagaRuntimePublishOptions = Readonly<{
   /** Optional client idempotency key used to deduplicate retries. */
   idempotencyKey?: string;
+  /** Optional slot of the concurrency limit of the saga. */
+  concurrencyKey?: string;
   /** W3C traceparent header. */
   traceparent?: string;
   /** W3C tracestate header. */
@@ -68,18 +80,21 @@ export type SagaPublishEvent = Readonly<{
   sagaName?: string;
   /** Optional correlation identifier. */
   correlationId?: string;
+  /** Correlation key, when the client sent one. */
+  correlationKey?: string;
   /** Event payload. */
   data?: Readonly<Record<string, unknown>>;
 }>;
 
-/** Writer for saga publish SSE events. */
+/** Writer for saga publish SSE events; the signal ends with the publish deadline. */
 export type SagaPublishEventWriter = (
   event: SagaPublishEvent,
+  signal: AbortSignal,
 ) => Promise<void>;
 
 /** Options used when publishing one contract message through the saga runtime. */
 export type PublishSagaMessageOptions = Readonly<{
-  /** Request cancellation limits waiting; accepted runtime work is not rolled back. */
+  /** Cancels the wait for acceptance; an accepted message and its stream event are kept. */
   signal?: AbortSignal;
   /** Started runtime used to route the message. */
   runtime: SagaServiceRuntime;
@@ -87,7 +102,7 @@ export type PublishSagaMessageOptions = Readonly<{
   writeEvent?: SagaPublishEventWriter;
   /** Trace headers propagated from the active request span. */
   traceHeaders?: Readonly<Record<string, string>>;
-  /** Maximum time to wait for the runtime/publisher boundary. */
+  /** Maximum time to wait for acceptance and for the stream event that follows it. */
   timeoutMs?: number;
 }>;
 
@@ -97,10 +112,14 @@ export type SagaPublishMessageInput = Readonly<{
   type: string;
   /** Optional JSON-like payload. */
   payload?: Readonly<Record<string, unknown>>;
-  /** Optional correlation identifier. */
+  /** Optional identifier of the flow; selects the instance when no correlation key is sent. */
   correlationId?: string;
+  /** Optional key that selects the saga instance. */
+  correlationKey?: string;
   /** Optional client idempotency key used to deduplicate retries. */
   idempotencyKey?: string;
+  /** Optional slot of the concurrency limit of the saga. */
+  concurrencyKey?: string;
   /** Optional topic hint. */
   topic?: string;
 }>;
@@ -111,8 +130,10 @@ export type SagaPublishMessageOutput = Readonly<{
   published: boolean;
   /** Published message type. */
   messageType: string;
-  /** Optional correlation identifier. */
+  /** Correlation identifier, when the client sent one. */
   correlationId?: string;
+  /** Correlation key, when the client sent one. */
+  correlationKey?: string;
 }>;
 
 /**

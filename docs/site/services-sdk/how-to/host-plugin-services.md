@@ -79,6 +79,42 @@ global KV adapter. It does not resolve the opaque host DB on startup or replace 
 principal. Stopping a service drains its listener and leaves host-owned KV and stream producers
 available.
 
+## Decide who reads the saga event stream
+
+`GET /api/v1/sagas/subscribe` sends event metadata. Payloads and headers leave the service only if
+`streamAuthorizer` returns the event. The service calls it once before the stream opens and again
+for each event, with the principal that `auth` verified.
+
+```ts
+import type { PluginServiceContext } from '@netscript/plugin/sdk';
+import { type SagaStreamAuthorizerPort, startSagasService } from '@netscript/plugin-sagas/service';
+import type { AuthenticatorPort } from '@netscript/service/auth';
+
+declare const context: PluginServiceContext;
+declare const authenticator: AuthenticatorPort;
+
+const streamAuthorizer: SagaStreamAuthorizerPort = {
+  authorize: ({ principal, event }) => {
+    if (!principal?.scopes.includes('sagas:read')) {
+      return { allow: false, reason: 'missing-scope' };
+    }
+    if (event === undefined) return { allow: true };
+    const { headers: _headers, ...data } = event.data ?? {};
+    return { allow: true, event: { ...event, data } };
+  },
+};
+
+if (import.meta.main) {
+  await startSagasService(context, { auth: { authn: { authenticator } }, streamAuthorizer });
+}
+```
+
+This host answers 403 to a principal without the scope `sagas:read`. The other subscribers receive
+the payload of each event and no headers. Return `{ allow: false, reason }` for an event to withhold
+it from one subscriber. See
+[Access to the event stream](/durable-workflows/sagas/#access-to-the-event-stream) for every
+decision and its answer.
+
 ## Guard the streams raw routes
 
 Native auth defaults protect `/api`, while streams serves raw `/v1/stream/...` routes. Explicitly

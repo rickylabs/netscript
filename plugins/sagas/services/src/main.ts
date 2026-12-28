@@ -27,6 +27,10 @@ import { loadSagaBackendSettings } from '../../src/runtime/saga-runner.ts';
 import { startSagasStreamMirror } from '../../streams/server.ts';
 import { createSagaDeliveryPublisher } from '../../src/runtime/saga-delivery.ts';
 import { router } from './router.ts';
+import {
+  assertSagaStreamAuthorizer,
+  type SagaStreamAuthorizerPort,
+} from './routers/stream-access.ts';
 import { registerSagas } from './init.ts';
 
 export type { PluginServiceContext } from '@netscript/plugin/sdk';
@@ -62,6 +66,8 @@ export default async function createSagasService(
     readonly requestLevel?: 'debug' | 'info';
     /** Successful-response level; defaults to debug rather than the native middleware's info. */
     readonly responseLevel?: 'debug' | 'info';
+    /** Decides who reads the live event stream; without it only event metadata is sent. */
+    readonly streamAuthorizer?: SagaStreamAuthorizerPort;
   }> = {},
 ): Promise<RunningService> {
   return await startSagasService(ctx, {
@@ -74,12 +80,14 @@ export default async function createSagasService(
 /** Start a saga API with the host's explicit authentication and listener policy. */
 export async function startSagasService(ctx: PluginServiceContext, options: {
   readonly auth: ServiceAuthPolicy;
+  readonly streamAuthorizer?: SagaStreamAuthorizerPort;
   readonly serve?: ServeOptions;
   readonly cors?: CorsOptions;
   readonly requestLevel?: 'debug' | 'info';
   readonly responseLevel?: 'debug' | 'info';
 }): Promise<RunningService> {
   assertServiceAuthPolicy(options?.auth);
+  assertSagaStreamAuthorizer(options.streamAuthorizer);
   const portValue = options.serve?.port?.toString() ?? ctx.env.PORT ?? Deno.env.get('PORT');
   if (portValue === undefined) {
     throw new Error('Sagas API requires the host-provided PORT environment variable.');
@@ -113,7 +121,11 @@ export async function startSagasService(ctx: PluginServiceContext, options: {
       title: 'Sagas API',
       description: 'Sagas service for workflow orchestration and management',
     },
-    context: () => ({ ...query.context, sagaRuntime: sagaPublisher }),
+    context: () => ({
+      ...query.context,
+      sagaRuntime: sagaPublisher,
+      streamAuthorizer: options.streamAuthorizer,
+    }),
     onShutdown: [() => sagaPublisher.stop()],
   }).serve(options.serve);
 

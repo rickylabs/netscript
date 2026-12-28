@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- Add `SagaMessage.correlationId`. It names the flow on spans and worker commands beside the
+  `correlationKey` that selects the instance. A cascaded `send` or `schedule` passes it on. A message
+  without it keeps its behaviour.
+- `SagaEngine` passes the `concurrencyKey` of a cascaded `send` to the next saga, as `SagaBusBridge`
+  does.
+- The `subscribe` contract declares `UNAUTHORIZED` (401) and `FORBIDDEN` (403) for a subscription
+  that the service refuses.
+- Add the span event `event.write_failed` for an accepted publication whose stream event was not
+  written.
+
 - Add `createPrismaSagaCommandRetention` for bounded, cursor-based PostgreSQL outbox/replay cleanup,
   preserving active saga markers and leases with per-saga terminal-completion windows.
 

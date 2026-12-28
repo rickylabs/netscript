@@ -5,115 +5,27 @@ import '@netscript/kv/redis';
 import { KvSagaEventFeed } from '@netscript/plugin-sagas-core/adapters';
 import { closeKv, getKv, getRawKv } from '@netscript/kv';
 import { createPluginService } from '@netscript/plugin/service';
-import {
-  sagasContract,
-  type SagaSSEEvent,
-  SagaSSEEventSchema,
-} from '@netscript/plugin-sagas-core/contracts/v1';
+import { sagasContract } from '@netscript/plugin-sagas-core/contracts/v1';
+import type { SagaStreamAuthzRequest } from '../../services/mod.ts';
 import { router } from '../../services/src/router.ts';
-import type { SagaServiceDatabaseClient } from '../../services/src/routers/v1-types.ts';
-
-const db: SagaServiceDatabaseClient = {
-  sagaInstance: {
-    findFirst: () => Promise.resolve(null),
-    findMany: () => Promise.resolve([]),
-    count: () => Promise.resolve(0),
-  },
-  sagaExecutionHistory: {
-    findMany: () => Promise.resolve([]),
-    count: () => Promise.resolve(0),
-  },
-};
+import { bounded, Connection, emptyDatabase, type Frame } from './saga-http-fixture.ts';
 
 function application() {
   return createPluginService(router, {
     name: 'saga-event-feed-test',
     auth: { public: true, reason: 'Exercise the native saga SSE contract in an isolated fixture' },
-    context: () => ({ db, sagaRuntime: { publish: () => Promise.resolve() } }),
+    context: () => ({
+      db: emptyDatabase,
+      sagaRuntime: { publish: () => Promise.resolve() },
+      streamAuthorizer: {
+        authorize: ({ event }: SagaStreamAuthzRequest) =>
+          event === undefined ? { allow: true } : { allow: true, event },
+      },
+    }),
   }).build();
 }
 
 type App = ReturnType<typeof application>;
-type Frame = { readonly id?: string; readonly event: SagaSSEEvent };
-type RawFrame = { readonly id?: string; readonly eventName?: string; readonly data: unknown };
-
-class Connection {
-  private buffer = '';
-  private readonly decoder = new TextDecoder();
-  private readonly reader: ReadableStreamDefaultReader<Uint8Array>;
-  private constructor(response: Response, private readonly lifetime: AbortController) {
-    assert(response.body);
-    this.reader = response.body.getReader();
-  }
-
-  static async open(app: App, lastEventId?: string, query = ''): Promise<Connection> {
-    const lifetime = new AbortController();
-    const response = await app.request(`/api/v1/sagas/subscribe${query}`, {
-      signal: lifetime.signal,
-      headers: lastEventId === undefined ? {} : { 'Last-Event-ID': lastEventId },
-    });
-    assertEquals(response.status, 200);
-    return new Connection(response, lifetime);
-  }
-
-  async raw(): Promise<RawFrame> {
-    for (;;) {
-      const end = this.buffer.indexOf('\n\n');
-      if (end >= 0) {
-        const text = this.buffer.slice(0, end);
-        this.buffer = this.buffer.slice(end + 2);
-        const fields = text.split('\n');
-        const data = fields.filter((line) => line.startsWith('data: '))
-          .map((line) => line.slice(6)).join('\n');
-        if (!data) continue;
-        const decoded: unknown = JSON.parse(data);
-        return {
-          id: fields.find((line) => line.startsWith('id: '))?.slice(4),
-          eventName: fields.find((line) => line.startsWith('event: '))?.slice(7),
-          data: decoded,
-        };
-      }
-      const chunk = await this.reader.read();
-      assertEquals(chunk.done, false, 'SSE ended before the expected event.');
-      this.buffer += this.decoder.decode(chunk.value, { stream: true }).replaceAll('\r\n', '\n');
-    }
-  }
-
-  async next(): Promise<Frame> {
-    const frame = await this.raw();
-    assert(frame.eventName !== 'error', JSON.stringify(frame.data));
-    return { id: frame.id, event: SagaSSEEventSchema.parse(frame.data) };
-  }
-
-  async message(): Promise<Frame> {
-    for (;;) {
-      const frame = await this.next();
-      if (frame.event.type !== 'heartbeat') return frame;
-    }
-  }
-
-  async close(): Promise<void> {
-    this.lifetime.abort();
-    await this.reader.cancel();
-  }
-}
-
-async function bounded<T>(promise: Promise<T>): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  try {
-    return await Promise.race([
-      promise,
-      new Promise<never>((_resolve, reject) => {
-        timer = setTimeout(
-          () => reject(new Error('Expected retained SSE event did not arrive.')),
-          5_000,
-        );
-      }),
-    ]);
-  } finally {
-    clearTimeout(timer);
-  }
-}
 
 async function publish(app: App, ordinal: number): Promise<void> {
   const response = await app.request('/api/v1/sagas/publish', {

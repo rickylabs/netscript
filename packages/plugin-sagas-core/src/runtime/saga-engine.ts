@@ -185,6 +185,7 @@ export class SagaEngine implements SagaBusPort {
         type: message.target.id,
         payload: message.payload,
         idempotencyKey: message.idempotencyKey,
+        concurrencyKey: message.concurrencyKey,
       });
     }
   }
@@ -367,7 +368,8 @@ export class SagaEngine implements SagaBusPort {
       }
 
       const correlationKey = resolveCorrelationKey(entry.definition, message);
-      const correlationId = suppliedCorrelationId ?? message.correlationKey ?? correlationKey;
+      const correlationId = suppliedCorrelationId ?? message.correlationId ??
+        message.correlationKey ?? correlationKey;
       const instanceId = await this.#resolveInstanceId(entry.sagaId, correlationKey);
       const loaded = await this.#store?.load(instanceId);
       const baseState = loaded?.state ?? entry.definition.initialState;
