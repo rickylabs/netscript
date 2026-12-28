@@ -1,6 +1,6 @@
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 import type { CommitResult } from '@netscript/database/driver';
-import { createSqliteErrors, isSqliteRefusal, type SqliteErrors } from '../domain/errors.ts';
+import { createSqliteErrors, type SqliteErrors } from '../domain/errors.ts';
 import type { SqliteCallOptions, SqliteConnectionPort } from '../ports/connection.ts';
 
 function normalizeParam(value: unknown): SQLInputValue {
@@ -237,15 +237,14 @@ export function openNodeSqliteConnection(config: {
       db.exec('COMMIT');
       return { outcome: 'committed' };
     } catch (error) {
-      let undone = false;
+      let outcome: 'refused' | 'unknown' = 'refused';
       try {
         // SQLite confirms this only while the transaction is still open, so nothing was written.
         db.exec('ROLLBACK');
-        undone = true;
       } catch {
         // SQLite ended the transaction itself.
+        outcome = 'unknown';
       }
-      const outcome = undone && isSqliteRefusal(error) ? 'refused' : 'unknown';
       return errors.commitFailed(outcome, error, site);
     } finally {
       inTransaction = false;

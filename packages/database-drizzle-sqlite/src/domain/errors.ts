@@ -71,7 +71,7 @@ export function createSqliteErrors(target: string): SqliteErrors {
 }
 
 /** Whether SQLite answered a statement with an error that leaves the database file as it was. */
-export function isSqliteRefusal(error: unknown): boolean {
+function isSqliteRefusal(error: unknown): boolean {
   return unwrapChain(error).some((entry) => {
     const errcode = readProp(entry, 'errcode');
     return typeof errcode === 'number' && errcode > 0 &&

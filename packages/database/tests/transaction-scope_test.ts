@@ -160,7 +160,11 @@ Deno.test('a handle expires on success, rejection or abort and cannot follow a r
       if (outcome === 'abort') {
         stop.abort();
         assert(tx.signal.aborted);
-        assertThrows(() => scope.assertActive(tx, lease, 'orders'), DbError, refusal);
+        assertThrows(
+          () => scope.assertActive(tx, lease, 'orders'),
+          DbError,
+          'db.connection.timeout',
+        );
       }
       return Promise.resolve(42);
     }, stop.signal);

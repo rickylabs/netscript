@@ -234,7 +234,8 @@ export function createGuardedSqliteDatabase(
     const origPrepare = session.prepareQuery.bind(session);
     session.prepareQuery = (...args: readonly unknown[]) => {
       const prepared = origPrepare(...args);
-      for (const method of ['execute', 'all', 'get', 'run', 'values'] as const) {
+      // `execute()` only calls one of these.
+      for (const method of ['all', 'get', 'run', 'values'] as const) {
         const fn = prepared[method];
         if (typeof fn !== 'function') continue;
         const bound = fn.bind(prepared);
