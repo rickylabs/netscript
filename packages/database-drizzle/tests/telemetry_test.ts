@@ -351,11 +351,14 @@ Deno.test('fixed registry refuses unregistered labels and concurrent reuse of a 
       { database: info.database },
       { operations: [read, read] },
       { operations: [{ ...read, collection: info.sql }] },
+      { operations: [{ ...read, collection: 'Customer' }] },
       { operations: [{ ...read, operation: info.sql }] },
     ]
   ) {
     assertThrows(() => instrument(Object.assign({}, out.options, override)), TypeError);
   }
+  const adopted = { ...read, namespace: 'public', collection: 'Customer' };
+  instrument({ ...out.options, operations: [adopted] });
   const db = instrument(out.options);
   const c = db.connection();
   const calls: string[] = [];

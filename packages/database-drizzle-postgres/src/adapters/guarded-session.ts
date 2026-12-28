@@ -11,7 +11,7 @@ import {
   PostgresSession,
 } from 'drizzle-orm/postgres';
 import { knownPostgresError, mapPostgresError } from '../domain/errors.ts';
-import { classifySqlOperation, extractCollection, hasWhereClause } from '../domain/sql-meta.ts';
+import { queryContext } from '../domain/sql-meta.ts';
 import type { PostgresClientPort, PostgresPoolPort, PostgresQueryResult } from '../ports/pool.ts';
 import {
   buildBatchMetrics,
@@ -27,6 +27,7 @@ import {
 export interface DrizzleDispatchGuard {
   readonly target: string;
   readonly space: string;
+  readonly adopted?: boolean;
   readonly rlsActive: boolean;
   readonly txDepth: number;
   readonly inTransaction?: boolean;
@@ -46,6 +47,7 @@ export interface DrizzleDispatchGuard {
 export interface ParallelDispatchGuard {
   readonly target: string;
   readonly space: string;
+  readonly adopted?: boolean;
   readonly signal?: AbortSignal;
   readonly hooks?: DbHooks;
   readonly telemetry?: DbInstrumentation;
@@ -141,14 +143,8 @@ export class GuardedPostgresSession extends PostgresSession<typeof EMPTY_RELATIO
 
     const items = extractPreparedMultiItems(queries);
     const trackMeta = guard.hooks !== undefined || guard.telemetry !== undefined;
-    const contexts: DbQueryContext[] | undefined = trackMeta
-      ? items.map((entry) => ({
-        target: guard.target,
-        space: guard.space,
-        operation: classifySqlOperation(entry.sql),
-        collection: extractCollection(entry.sql, guard.space),
-        hasWhere: hasWhereClause(entry.sql),
-      }))
+    const contexts = trackMeta
+      ? items.map((entry) => queryContext(guard, entry.sql))
       : undefined;
 
     if (guard.hooks && contexts) {
@@ -301,14 +297,8 @@ export class GuardedPostgresSession extends PostgresSession<typeof EMPTY_RELATIO
 
     const items = extractPreparedMultiItems(queries);
     const trackMeta = guard.hooks !== undefined || guard.telemetry !== undefined;
-    const contexts: DbQueryContext[] | undefined = trackMeta
-      ? items.map((entry) => ({
-        target: guard.target,
-        space: guard.space,
-        operation: classifySqlOperation(entry.sql),
-        collection: extractCollection(entry.sql, guard.space),
-        hasWhere: hasWhereClause(entry.sql),
-      }))
+    const contexts = trackMeta
+      ? items.map((entry) => queryContext(guard, entry.sql))
       : undefined;
 
     if (guard.hooks && contexts) {
@@ -401,15 +391,7 @@ export class GuardedPostgresSession extends PostgresSession<typeof EMPTY_RELATIO
       return await Promise.allSettled(
         items.map(async (entry) => {
           guard.assertActive();
-          const ctx: DbQueryContext | undefined = trackMeta
-            ? {
-              target: guard.target,
-              space: guard.space,
-              operation: classifySqlOperation(entry.sql),
-              collection: extractCollection(entry.sql, guard.space),
-              hasWhere: hasWhereClause(entry.sql),
-            }
-            : undefined;
+          const ctx = trackMeta ? queryContext(guard, entry.sql) : undefined;
           if (guard.hooks && ctx) guard.hooks.query('beforeQuery', ctx);
           const start = trackMeta ? performance.now() : 0;
           try {

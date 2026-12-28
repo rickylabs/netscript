@@ -9,6 +9,7 @@ import { DbError } from '@netscript/database/contracts';
 import { eq, sql } from 'drizzle-orm';
 import { integer, pgSchema, varchar } from 'drizzle-orm/pg-core';
 import { createGuardedDrizzleDatabase } from '../src/adapters/guarded-connection.ts';
+import { extractCollection } from '../src/domain/sql-meta.ts';
 
 const members = pgSchema('app').table('members', {
   id: integer('id').primaryKey(),
@@ -61,6 +62,19 @@ Deno.test('the adapter hands the statement and its dialect to the telemetry', as
     ['app/SELECT/members', scope],
     ['app/OTHER/app', { ...scope, statement: 'call refresh()' }],
   ]);
+});
+
+Deno.test('the relation of a statement keeps the quoted name that an adopted table has', () => {
+  const cases = [
+    ['select "id" from "Customer" where "Customer"."id" = $1', 'Customer'],
+    ['insert into "public"."order ""lines""" ("id") values (default)', 'order "lines"'],
+    ['update "Order.Item" set "id" = $1', 'Order.Item'],
+    ['delete from only_once', 'only_once'],
+    ['select 1', 'app'],
+  ];
+  for (const [text, name] of cases) assertEquals(extractCollection(text, 'app', true), name);
+  assertEquals(extractCollection('select * from "shop"."items"', 'shop'), 'items');
+  assertEquals(extractCollection('select * from "shop"."order items"', 'shop'), 'order');
 });
 
 Deno.test('a query without a name has a span only when the telemetry can name it', async () => {

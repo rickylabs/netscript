@@ -10,15 +10,42 @@ export function classifySqlOperation(sqlText: string): DbQueryContext['operation
   return 'OTHER';
 }
 
-/** Extract the primary target table/collection identifier from a SQL statement. */
-export function extractCollection(sqlText: string, fallback: string): string {
-  const match = sqlText.match(
-    /\b(?:FROM|INTO|UPDATE)\s+(?:"?[a-z_][a-z0-9_]*"?\.)?"?([a-z_][a-z0-9_]*)"?/i,
-  );
-  return match?.[1] ?? fallback;
+const PLAIN_TARGET =
+  /\b(?:FROM|INTO|UPDATE)\s+(?:"?[a-z_][a-z0-9_]*"?\.)?"?([a-z_][a-z0-9_]*)"?/i;
+const QUOTED = `"(?:[^"]|"")+"`;
+const ADOPTED_TARGET = new RegExp(
+  `\\b(?:FROM|INTO|UPDATE)\\s+(?:(?:${QUOTED}|[a-z_]\\w*)\\s*\\.\\s*)?(${QUOTED}|[a-z_]\\w*)`,
+  'i',
+);
+
+/**
+ * Extract the primary target table/collection identifier from a SQL statement.
+ *
+ * The tables of an adopted space can have any quoted name, such as `"Order Item"`.
+ */
+export function extractCollection(sqlText: string, fallback: string, adopted = false): string {
+  const name = (adopted ? ADOPTED_TARGET : PLAIN_TARGET).exec(sqlText)?.[1];
+  if (name === undefined) return fallback;
+  return name.startsWith('"') ? name.slice(1, -1).replaceAll('""', '"') : name;
 }
 
 /** Report whether a SQL statement carries a `WHERE` clause. */
 export function hasWhereClause(sqlText: string): boolean {
   return /\bWHERE\b/i.test(sqlText);
+}
+
+/** Describe one statement for hooks and telemetry without its text or its parameters. */
+export function queryContext(
+  guard: { readonly target: string; readonly space: string; readonly adopted?: boolean },
+  sqlText: string,
+): DbQueryContext {
+  const { target, space, adopted } = guard;
+  return {
+    target,
+    space,
+    ...(adopted && { adopted }),
+    operation: classifySqlOperation(sqlText),
+    collection: extractCollection(sqlText, space, adopted),
+    hasWhere: hasWhereClause(sqlText),
+  };
 }

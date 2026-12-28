@@ -6,6 +6,17 @@ export function physicalName(name: string): string {
   return name;
 }
 
+const encoder = new TextEncoder();
+
+/** Any name that PostgreSQL accepts between quotes: up to 63 bytes without a NUL character. */
+export function quotedName(name: string): string {
+  const size = typeof name === 'string' ? encoder.encode(name).length : 0;
+  if (size === 0 || size > 63 || name.includes('\0')) {
+    throw new TypeError('Expected a database name of 1 to 63 bytes.');
+  }
+  return name;
+}
+
 export function identifier(name: string): string {
   if (physicalName(name).includes('__')) {
     throw new TypeError('Expected a lower-case database identifier without double underscores.');

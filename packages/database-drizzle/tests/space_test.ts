@@ -1,6 +1,6 @@
 import { assertEquals, assertThrows } from '@std/assert';
 import { DbError } from '@netscript/database/contracts';
-import { integer, pgSchema, pgTable } from 'drizzle-orm/pg-core';
+import { index as pgIndex, integer, pgSchema, pgTable } from 'drizzle-orm/pg-core';
 import { index, integer as int, sqliteTable, unique } from 'drizzle-orm/sqlite-core';
 import { defineDbSpace, orderSpaces, pgExtension } from '../mod.ts';
 
@@ -39,6 +39,23 @@ Deno.test('only one adopted space owns public', () => {
   for (const id of ['ns__bad', '../x', '', 'a'.repeat(64), 'pg_shadow', 'information_schema']) {
     assertThrows(() => defineDbSpace(id, { schema: {} }));
   }
+});
+
+Deno.test('an adopted space keeps every name that PostgreSQL accepts between quotes', () => {
+  const table = (name: string, key = 'Customer_email_key') =>
+    pgTable(name, { id: integer('userId') }, (t) => [pgIndex(key).on(t.id)]);
+  const adopt = (name: string, key?: string) =>
+    defineDbSpace('public', { schema: { t: table(name, key) }, adoptPublic: true });
+  for (const name of ['Customer', 'order lines', '_AToB', 'a"b', 'Größe', 'x'.repeat(63)]) {
+    assertEquals(orderSpaces([adopt(name)])[0].namespace, 'public');
+    assertEquals(adopt('t', name).id, 'public');
+  }
+  for (const name of ['', 'a\0b', 'x'.repeat(64), 'ö'.repeat(32)]) {
+    assertThrows(() => adopt(name), TypeError, '63 bytes');
+    assertThrows(() => adopt('t', name), TypeError, '63 bytes');
+  }
+  const own = pgSchema('shop').table('Customer', { id: integer() });
+  assertThrows(() => defineDbSpace('shop', { schema: { own } }), TypeError, 'lower-case');
 });
 
 Deno.test('prefixed engines enforce physical names, including indexes and triggers', () => {

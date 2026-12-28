@@ -1,6 +1,6 @@
 import { DbError } from '@netscript/database/contracts';
 import type { DbSpaceDescriptor, SpaceOptions } from '../domain/space.ts';
-import { dependencyOrder, distinct, identifier, physicalName } from '../domain/order.ts';
+import { dependencyOrder, distinct, identifier, physicalName, quotedName } from '../domain/order.ts';
 import { pgExtension } from '../domain/extension.ts';
 import { defineView } from '../domain/view.ts';
 import type { SchemaInspector } from '../ports/schema-inspector.ts';
@@ -63,8 +63,10 @@ function describeSpace<S extends object>(
 
 function checkPhysical(space: DbSpaceDescriptor, inspect: SchemaInspector) {
   const names = new Set<string>();
+  // Adopted tables keep the names that the application gave them.
+  const checkName = space.adoptPublic ? quotedName : physicalName;
   const register = (name: string) => {
-    physicalName(name);
+    checkName(name);
     if (
       prefixed.has(space.dialect) &&
       (name === space.namespace + 'ns_migrations' || !name.startsWith(space.namespace))
@@ -83,6 +85,9 @@ function checkPhysical(space: DbSpaceDescriptor, inspect: SchemaInspector) {
     relation.indexes.forEach(register);
   }
   space.triggers?.forEach(register);
+  for (const view of space.views) {
+    for (const src of view.sources) if (src.space === space.id) checkName(src.table);
+  }
   return relations;
 }
 

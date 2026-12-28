@@ -1,5 +1,5 @@
 import { DbError } from '@netscript/database/contracts';
-import { dependencyOrder, identifier, physicalName } from '../domain/order.ts';
+import { dependencyOrder, identifier, physicalName, quotedName } from '../domain/order.ts';
 
 /** Registered logical location of the work. */
 export interface DbHookContext {
@@ -13,6 +13,8 @@ export interface DbHookContext {
 export interface DbQueryContext extends DbHookContext {
   /** Operation selected by the builder. */
   readonly operation: 'SELECT' | 'INSERT' | 'UPDATE' | 'DELETE' | 'OTHER';
+  /** The space adopts the tables of `public`, so a collection can have any quoted name. */
+  readonly adopted?: boolean;
   /** Registered table or view. */
   readonly collection: string;
   /** Whether the builder has a predicate. */
@@ -127,7 +129,7 @@ const observerPhases = new Set([
 ]);
 
 function facts(input: DbQueryContext): DbQueryContext {
-  const { operation, collection, hasWhere, limit, durationMs } = input;
+  const { operation, adopted, collection, hasWhere, limit, durationMs } = input;
   if (
     !operations.has(operation) || typeof hasWhere !== 'boolean' ||
     (limit !== undefined && (!Number.isSafeInteger(limit) || limit < 0)) ||
@@ -138,7 +140,8 @@ function facts(input: DbQueryContext): DbQueryContext {
   return Object.freeze({
     ...location(input),
     operation,
-    collection: physicalName(collection),
+    ...(adopted === true && { adopted }),
+    collection: adopted === true ? quotedName(collection) : physicalName(collection),
     hasWhere,
     limit,
     durationMs,

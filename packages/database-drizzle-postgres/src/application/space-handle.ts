@@ -1,9 +1,8 @@
 import { DbError } from '@netscript/database/contracts';
 import type { DbSpaceDescriptor } from '@netscript/database-drizzle';
-import type { DbQueryContext } from '@netscript/database-drizzle/hooks';
 import { knownPostgresError, mapPostgresError } from '../domain/errors.ts';
 import { assertNoActiveProbe, EFFECT_TX_PROBE_NAME } from '../domain/probes.ts';
-import { classifySqlOperation, extractCollection, hasWhereClause } from '../domain/sql-meta.ts';
+import { queryContext } from '../domain/sql-meta.ts';
 import type { PostgresClientPort } from '../ports/pool.ts';
 import {
   type ActiveTargetRuntime,
@@ -29,6 +28,7 @@ export function buildPostgresSpaceHandle<
   readonly adapters: PostgresRuntimeAdapters<TDriverDb>;
 }): PostgresSpaceHandle<object, TDriverDb> {
   const { handle, rt, targetName, descriptor, adapters } = params;
+  const adopted = descriptor.adoptPublic;
 
   const executeOnCheckedOutClient = async <T>(
     work: (drizzleDb: TDriverDb) => Promise<T>,
@@ -53,6 +53,7 @@ export function buildPostgresSpaceHandle<
       const guarded = adapters.createGuardedDb(client, {
         target: targetName,
         space: descriptor.id,
+        adopted,
         rlsActive: false,
         txDepth: 0,
         signal,
@@ -171,6 +172,7 @@ export function buildPostgresSpaceHandle<
       const parallelDb = adapters.createParallelDb(rt.pool, {
         target: targetName,
         space: descriptor.id,
+        adopted,
         hooks: rt.hooks,
         telemetry: rt.telemetry,
         operationName: rt.defaultOperation,
@@ -205,14 +207,8 @@ export function buildPostgresSpaceHandle<
       const compiled = adapters.compilePreparedQuery(build);
       const queryMode = compiled.mode === 'arrays' ? 'array' as const : 'object' as const;
       const trackMeta = rt.hooks !== undefined || rt.telemetry !== undefined;
-      const baseCtx: DbQueryContext | undefined = trackMeta
-        ? {
-          target: targetName,
-          space: descriptor.id,
-          operation: classifySqlOperation(compiled.sql),
-          collection: extractCollection(compiled.sql, descriptor.id),
-          hasWhere: hasWhereClause(compiled.sql),
-        }
+      const baseCtx = trackMeta
+        ? queryContext({ target: targetName, space: descriptor.id, adopted }, compiled.sql)
         : undefined;
       const telemetryOpName = baseCtx
         ? rt.telemetry?.operation?.(baseCtx.space, baseCtx.operation, baseCtx.collection)
