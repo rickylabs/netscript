@@ -42,7 +42,10 @@ export interface PrismaSource {
   readonly location?: string;
   /** Files of the schema: one file, or every `.prisma` file of a folder at any depth. */
   readonly files: readonly PrismaSourceFile[];
-  /** `.prisma` files that Prisma would not read, so that their models would be missing. */
+  /**
+   * `.prisma` files that Prisma would not read, so that their models would be missing. Copies in
+   * `node_modules`, `.git` and `.generated` outside the schema are left out.
+   */
   readonly unread: readonly PrismaSourceFile[];
   /** Files that decide where the schema is. */
   readonly settings: readonly PrismaSourceFile[];
@@ -54,13 +57,8 @@ export interface PrismaSource {
 
 const CONFIG_EXTENSIONS = ['js', 'ts', 'mjs', 'cjs', 'mts', 'cts'] as const;
 const CONFIG_NAMES = ['prisma.config', '.config/prisma'] as const;
-/** Folders that hold copies or tool output, never the source of a schema. */
-const FOREIGN_FOLDERS: ReadonlySet<string> = new Set([
-  'node_modules',
-  '.git',
-  '.generated',
-  'spaces',
-]);
+/** Folders outside the schema that hold copies or tool output. Below the schema, none is skipped. */
+const FOREIGN_FOLDERS: ReadonlySet<string> = new Set(['node_modules', '.git', '.generated']);
 
 const hasCode = (error: unknown, ...codes: readonly string[]): boolean =>
   codes.includes((error as { readonly code?: string }).code ?? '');
@@ -170,25 +168,26 @@ async function findSchema(
 }> {
   const directories = [workspaceDir, reader.root];
   const configured = await configuredPath(reader, directories);
-  const others = await reader.list(workspaceDir, FOREIGN_FOLDERS);
+  const others = [...await reader.list(workspaceDir, FOREIGN_FOLDERS)];
   if (configured === null) return { files: [], others };
   if (configured !== undefined) {
     return { location: configured, files: await reader.list(configured), others };
   }
-  const found = await Promise.all(
-    directories.flatMap((directory) => [
-      join(directory, 'schema'),
-      join(directory, 'schema.prisma'),
-      join(directory, 'prisma', 'schema.prisma'),
-      join(directory, 'prisma'),
-    ]).map(async (path) => ({ path, files: await reader.list(path, FOREIGN_FOLDERS) })),
-  );
-  const first = found.find(({ files }) => files.length > 0);
-  return {
-    ...(first && { location: first.path }),
-    files: first?.files ?? [],
-    others: [...others, ...found.flatMap(({ files }) => files)],
-  };
+  const places = directories.flatMap((directory) => [
+    join(directory, 'schema'),
+    join(directory, 'schema.prisma'),
+    join(directory, 'prisma', 'schema.prisma'),
+    join(directory, 'prisma'),
+  ]);
+  for (const [index, location] of places.entries()) {
+    const files = await reader.list(location);
+    if (files.length === 0) continue;
+    for (const place of places.slice(index + 1)) {
+      others.push(...await reader.list(place, FOREIGN_FOLDERS));
+    }
+    return { location, files, others };
+  }
+  return { files: [], others };
 }
 
 /** Split the files that are left after a stopped run into unchanged and changed ones. */

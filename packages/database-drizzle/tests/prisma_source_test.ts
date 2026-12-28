@@ -179,6 +179,29 @@ Deno.test('without settings the default places are read, and two of them are too
   assertEquals(found.unread, ['prisma/schema.prisma', 'prisma/shop/orders.prisma']);
 });
 
+Deno.test('no folder below the schema is skipped, with and without settings', async () => {
+  const nested = [
+    '.generated/active.prisma',
+    'app.prisma',
+    'node_modules/x.prisma',
+    'spaces/x.prisma',
+  ]
+    .map((file) => `${WORKSPACE}/schema/${file}`);
+  const files = {
+    ...Object.fromEntries(nested.map((file) => [file, MODEL])),
+    [`${WORKSPACE}/spaces/y.prisma`]: MODEL,
+    [`${WORKSPACE}/.generated/copy.prisma`]: MODEL,
+  };
+  const configs: readonly Files[] = [{}, { [CONFIG]: `export default { schema: 'schema' };` }];
+  for (const settings of configs) {
+    const found = await read({ ...files, ...settings });
+    assertEquals(
+      [found.files, found.unread, found.problems],
+      [nested, [`${WORKSPACE}/spaces/y.prisma`], []],
+    );
+  }
+});
+
 Deno.test('a file that cannot be removed with its text is a problem', async () => {
   const found = await read({ 'shared/app.prisma': MODEL }, async (root) => {
     await Deno.mkdir(join(root, WORKSPACE, 'schema'));

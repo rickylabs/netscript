@@ -846,6 +846,8 @@ Deno.test('Pass 1 regression: B1/B3/B4/B5/B6 policy, target parity, hashing, sym
         ['schema/app.prisma', 'model User { id String @id\n email String }\n'],
         ['schema/shop/orders/order.prisma', 'model Order { id String @id }\n'],
         ['schema/shop/orders/order.prisma', 'model Order { id Int @id }\n'],
+        ['schema/.generated/active.prisma', 'model Active { id Int @id }\n'],
+        ['schema/.generated/active.prisma', 'model Active { id String @id }\n'],
         ['prisma.config.ts', "export default { schema: 'schema' };\n"],
         ['prisma.config.ts', "export default { schema: 'schema/shop' };\n"],
         ['spaces/public/migrations.generated.ts', 'export const migrations = [];\n'],
@@ -855,7 +857,7 @@ Deno.test('Pass 1 regression: B1/B3/B4/B5/B6 policy, target parity, hashing, sym
       await Deno.writeTextFile(join(workspace, file), text);
       hashes.push(await adoptHash());
     }
-    assertEquals(new Set(hashes).size, 7);
+    assertEquals(new Set(hashes).size, 9);
     // A file that the command does not read does not end an approval.
     await Deno.mkdir(join(root, 'examples'));
     await Deno.writeTextFile(
