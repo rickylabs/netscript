@@ -22,6 +22,11 @@ export interface SpaceOptions<S extends object = object> {
   readonly dialect?: SpaceDialect;
   /** Bind one explicitly adopted PostgreSQL space to public. */
   readonly adoptPublic?: boolean;
+  /**
+   * Tables in `public` that other software owns. `netscript db check --live` ignores them. Any other
+   * table without a definition in `schema` counts as a difference. Only for an adopted space.
+   */
+  readonly unmanagedTables?: readonly string[];
   /** Required spaces on the same target. */
   readonly dependsOn?: readonly string[];
   /** Require row-level security from the target. */

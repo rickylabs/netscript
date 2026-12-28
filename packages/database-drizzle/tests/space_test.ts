@@ -58,6 +58,26 @@ Deno.test('an adopted space keeps every name that PostgreSQL accepts between quo
   assertThrows(() => defineDbSpace('shop', { schema: { own } }), TypeError, 'lower-case');
 });
 
+Deno.test('only an adopted space names unmanaged tables, and none of its own', () => {
+  const schema = { t: pgTable('Customer', { id: integer() }) };
+  const space = defineDbSpace('public', {
+    schema,
+    adoptPublic: true,
+    unmanagedTables: ['spatial_ref_sys', 'Audit Log'],
+  });
+  assertEquals(orderSpaces([space])[0].unmanagedTables, ['spatial_ref_sys', 'Audit Log']);
+  assertThrows(
+    () => defineDbSpace('public', { schema, adoptPublic: true, unmanagedTables: ['Customer'] }),
+    TypeError,
+    'part of the schema',
+  );
+  assertThrows(
+    () => defineDbSpace('shop', { schema: {}, unmanagedTables: ['x'] }),
+    TypeError,
+    'adopted',
+  );
+});
+
 Deno.test('prefixed engines enforce physical names, including indexes and triggers', () => {
   const table = (name: string, key: string) =>
     sqliteTable(name, { id: int() }, (t) => [index(key).on(t.id)]);

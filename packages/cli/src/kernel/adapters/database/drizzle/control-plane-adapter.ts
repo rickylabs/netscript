@@ -507,7 +507,10 @@ export async function runDrizzleCheck(options: {
     matchesCatalog: buildMatchesCatalogCallback(
       expectedBySpace,
       engine,
-      (space, found) => differences.set(space, found),
+      {
+        unmanagedTables: new Map(loaded.map((item) => [item.space.id, item.unmanagedTables])),
+        onDifferences: (space, found) => differences.set(space, found),
+      },
     ),
     ...(engine === 'turso'
       ? {

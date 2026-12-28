@@ -92,6 +92,40 @@ function scanJsStringEnd(source: string, start: number): number {
   return source.length - 1;
 }
 
+/** Index of the next character of code from `index` on, after comments. */
+function skipComments(source: string, index: number): number {
+  let at = index;
+  while (source[at] === '/' && (source[at + 1] === '/' || source[at + 1] === '*')) {
+    const line = source[at + 1] === '/';
+    const end = source.indexOf(line ? '\n' : '*/', at + 2);
+    at = end < 0 ? source.length : end + (line ? 1 : 2);
+  }
+  return at;
+}
+
+/** Parse the table names in `unmanagedTables: [...]` of `space.ts`. Only string literals count. */
+export function parseUnmanagedTables(source: string): readonly string[] {
+  const names: string[] = [];
+  let reading = false;
+  for (let i = skipComments(source, 0); i < source.length; i = skipComments(source, i + 1)) {
+    const ch = source[i];
+    if (ch === '"' || ch === "'" || ch === '`') {
+      const end = scanJsStringEnd(source, i);
+      if (reading) names.push(unescapeJsString(source.slice(i + 1, end), ch));
+      i = end;
+    } else if (reading) {
+      if (ch === ']') return names;
+    } else {
+      const head = /^\bunmanagedTables\s*:\s*\[/.exec(source.slice(i, i + 80));
+      if (head && !/[\w$.]/.test(source[i - 1] ?? '')) {
+        reading = true;
+        i += head[0].length - 1;
+      }
+    }
+  }
+  return names;
+}
+
 /** Extract top-level `{ ... }` object literals inside the exported array, string- and comment-aware. */
 function extractTopLevelArrayObjects(source: string): string[] {
   const assignIdx = source.search(/\bexport\s+const\s+\w+[^=]*=\s*\[/);

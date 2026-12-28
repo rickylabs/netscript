@@ -13,7 +13,7 @@ import {
 } from '@netscript/database-drizzle/migrations';
 import type { DbEngine } from '../../../domain/db-engine.ts';
 import type { CatalogDifference } from '../../../application/database/adopt-schema-plan.ts';
-import { parseMigrationsModule } from './fast-schema-parser.ts';
+import { parseDependsOn, parseMigrationsModule, parseUnmanagedTables } from './fast-schema-parser.ts';
 import { findPluginAdoptSpace } from './plugin-adopt-catalog.ts';
 
 /** Expected table -> column -> `{ typeNorm, notNull }` catalog model. */
@@ -27,7 +27,12 @@ export interface LoadedWorkspaceSpace {
   readonly space: MigrationSpace;
   readonly dir: string;
   readonly expectedCatalog?: ExpectedSpaceCatalog;
+  /** Tables in the namespace that belong to other software. */
+  readonly unmanagedTables: readonly string[];
 }
+
+/** Journal of Prisma. It stays in `public` of an adopted database. */
+const PRISMA_JOURNAL = '_prisma_migrations';
 
 const INTERNAL_TABLES = new Set(['__ns_migrations', '__ns_seeds']);
 
@@ -240,7 +245,8 @@ export function parseExpectedCatalogFromDdl(
   return tables;
 }
 
-function extractBalancedParens(text: string, openIndex: number): string | undefined {
+/** Text between the bracket at `openIndex` and the one that closes it. */
+export function extractBalancedParens(text: string, openIndex: number): string | undefined {
   if (text[openIndex] !== '(') return undefined;
   let depth = 0;
   let inSingle = false;
@@ -303,12 +309,17 @@ function readLiveCatalog(
   return tables;
 }
 
-/** Compare the live catalog rows of one space with its expected tables and columns. */
+/**
+ * Compare the live catalog rows of one space with its expected tables and columns.
+ *
+ * @param unmanagedTables Tables that are in the namespace and do not count as a difference.
+ */
 export function diffSpaceCatalog(
   space: string,
   expected: ExpectedSpaceCatalog,
   catalogRows: readonly Record<string, unknown>[],
   dialect: DbEngine = 'postgres',
+  unmanagedTables: readonly string[] = [],
 ): readonly CatalogDifference[] {
   const live = readLiveCatalog(catalogRows, dialect);
   const differences: CatalogDifference[] = [];
@@ -318,6 +329,7 @@ export function diffSpaceCatalog(
   for (const table of new Set([...expected.keys(), ...live.keys()])) {
     const wanted = expected.get(table);
     const found = live.get(table);
+    if (!wanted && unmanagedTables.includes(table)) continue;
     if (!wanted || !found) {
       differences.push({
         space,
@@ -347,12 +359,15 @@ export function diffSpaceCatalog(
  *
  * @param expectedBySpace Expected tables by space ID and by namespace.
  * @param dialect Database engine.
- * @param onDifferences Receives what differs in a space.
+ * @param options Tables that do not count by space ID, and a receiver for what differs in a space.
  */
 export function buildMatchesCatalogCallback(
   expectedBySpace: ReadonlyMap<string, ExpectedSpaceCatalog>,
   dialect: DbEngine = 'postgres',
-  onDifferences?: (space: string, differences: readonly CatalogDifference[]) => void,
+  options: {
+    readonly unmanagedTables?: ReadonlyMap<string, readonly string[]>;
+    readonly onDifferences?: (space: string, differences: readonly CatalogDifference[]) => void;
+  } = {},
 ): (
   namespace: string,
   catalogRows: readonly Record<string, unknown>[],
@@ -361,8 +376,9 @@ export function buildMatchesCatalogCallback(
     const space = namespace.endsWith('__') ? namespace.slice(0, -2) : namespace;
     const expected = expectedBySpace.get(namespace) ?? expectedBySpace.get(space);
     if (!expected) return true;
-    const differences = diffSpaceCatalog(space, expected, catalogRows, dialect);
-    if (differences.length > 0) onDifferences?.(space, differences);
+    const unmanagedTables = options.unmanagedTables?.get(space);
+    const differences = diffSpaceCatalog(space, expected, catalogRows, dialect, unmanagedTables);
+    if (differences.length > 0) options.onDifferences?.(space, differences);
     return differences.length === 0;
   };
 }
@@ -421,13 +437,7 @@ export async function loadWorkspaceSpaces(
         spaceSource,
       )?.[1]
       : undefined) ?? dirName;
-    const dependsOn: string[] = [];
-    const depsMatch = spaceSource ? /dependsOn\s*:\s*\[([^\]]*)\]/s.exec(spaceSource) : null;
-    if (depsMatch) {
-      for (const m of depsMatch[1].matchAll(/['"`]([A-Za-z0-9_]+)['"`]/g)) {
-        dependsOn.push(m[1]);
-      }
-    }
+    const adoptPublic = engine === 'postgres' && id === 'public';
     const migrations = migrationsSource ? parseMigrationsModule(migrationsSource) : [];
     const expectedCatalog = snapshotRaw
       ? parseExpectedCatalogFromSnapshot(snapshotRaw, engine)
@@ -441,12 +451,15 @@ export async function loadWorkspaceSpaces(
     loaded.push({
       dir,
       expectedCatalog,
+      unmanagedTables: adoptPublic
+        ? [PRISMA_JOURNAL, ...parseUnmanagedTables(spaceSource ?? '')]
+        : [],
       space: {
         id,
         namespace: prefixed ? `${id}__` : id,
         dialect: engine,
-        ...(engine === 'postgres' && id === 'public' ? { adoptPublic: true } : {}),
-        dependsOn,
+        ...(adoptPublic ? { adoptPublic } : {}),
+        dependsOn: parseDependsOn(spaceSource ?? ''),
         extensions: [],
         migrations,
       },
@@ -467,6 +480,7 @@ export async function loadWorkspaceSpaces(
     );
     loaded.push({
       dir: workspaceDir,
+      unmanagedTables: [],
       expectedCatalog: parseExpectedCatalogFromDdl(
         spec.migrations.map((m) => m.sql).join('\n'),
       ),

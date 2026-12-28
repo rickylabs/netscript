@@ -24,6 +24,10 @@ function describeSpace<S extends object>(
     throw new TypeError('Expected a schema object.');
   }
   if (typeof adoptPublic !== 'boolean') throw new TypeError('Invalid public adoption flag.');
+  const unmanagedTables = Object.freeze(Array.from(entries(options.unmanagedTables), quotedName));
+  if (unmanagedTables.length && !adoptPublic) {
+    throw new TypeError('Only an adopted space can have unmanaged tables.');
+  }
   const enabled = rls?.enabled;
   if (rls !== undefined && typeof enabled !== 'boolean') throw new TypeError('Invalid RLS flag.');
   if (!prefixed.has(dialect) && dialect !== 'postgres' && dialect !== 'mssql') {
@@ -50,6 +54,7 @@ function describeSpace<S extends object>(
     namespace,
     dependsOn,
     adoptPublic,
+    unmanagedTables,
     schema: Object.freeze({ ...schema }),
     rls: enabled === undefined ? undefined : Object.freeze({ enabled }),
     extensions,
@@ -87,6 +92,9 @@ function checkPhysical(space: DbSpaceDescriptor, inspect: SchemaInspector) {
   space.triggers?.forEach(register);
   for (const view of space.views) {
     for (const src of view.sources) if (src.space === space.id) checkName(src.table);
+  }
+  if (space.unmanagedTables?.some((name) => names.has(name))) {
+    throw new TypeError('An unmanaged table is part of the schema.');
   }
   return relations;
 }
