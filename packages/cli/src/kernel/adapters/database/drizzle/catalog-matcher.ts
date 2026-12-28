@@ -12,8 +12,11 @@ import {
   splitSqlForDialect,
 } from '@netscript/database-drizzle/migrations';
 import type { DbEngine } from '../../../domain/db-engine.ts';
-import { parseMigrationsModule } from './fast-schema-parser.ts';
+import type { CatalogDifference } from '../../../application/database/adopt-schema-plan.ts';
+import { DB_CLI_EXIT_CODES, DbCliExitError } from '../../../domain/errors/db-cli-exit-codes.ts';
+import { parseMigrationsModule, parseSpaceFile } from './fast-schema-parser.ts';
 import { findPluginAdoptSpace } from './plugin-adopt-catalog.ts';
+import { maskSql, splitBrackets } from './source-text.ts';
 
 /** Expected table -> column -> `{ typeNorm, notNull }` catalog model. */
 export type ExpectedSpaceCatalog = ReadonlyMap<
@@ -26,7 +29,12 @@ export interface LoadedWorkspaceSpace {
   readonly space: MigrationSpace;
   readonly dir: string;
   readonly expectedCatalog?: ExpectedSpaceCatalog;
+  /** Tables in the namespace that belong to other software. */
+  readonly unmanagedTables: readonly string[];
 }
+
+/** Journal of Prisma. It stays in `public` of an adopted database. */
+const PRISMA_JOURNAL = '_prisma_migrations';
 
 const INTERNAL_TABLES = new Set(['__ns_migrations', '__ns_seeds']);
 
@@ -42,45 +50,46 @@ function isTableKind(kind: unknown): boolean {
   return k === 'r' || k === 'p' || k === 'base table' || k === 'user_table' || k === 'table';
 }
 
+/** Names that PostgreSQL reports in another way than they are written. */
+const PG_TYPE_ALIASES: Readonly<Record<string, string>> = {
+  serial: 'integer',
+  int: 'integer',
+  int4: 'integer',
+  bigserial: 'bigint',
+  int8: 'bigint',
+  smallserial: 'smallint',
+  int2: 'smallint',
+  bool: 'boolean',
+  float4: 'real',
+  float8: 'double precision',
+  varchar: 'character varying',
+  char: 'character',
+  decimal: 'numeric',
+  varbit: 'bit varying',
+  timestamptz: 'timestamp with time zone',
+  timetz: 'time with time zone',
+};
+
 /** Normalize PostgreSQL DDL / `format_type()` type names for drift comparison. */
 export function normalizePgTypeName(raw: string): string {
-  const cleaned = raw
-    .trim()
-    .toLowerCase()
-    .replace(/\s+/g, ' ')
-    .replace(/\s+\(/g, '(')
-    .replace(/^(?:pg_catalog|public)\./, '')
-    .replace(/^"([^"]+)"$/, '$1');
-  if (cleaned === 'serial' || cleaned === 'int' || cleaned === 'int4') {
-    return 'integer';
+  const cleaned = raw.trim().toLowerCase().replace(/\s+/g, ' ').replace(/ ?\(/g, '(');
+  // PostgreSQL does not keep the number of dimensions or their sizes.
+  const array = /^(.*?)\s*(?:\[\d*\])+$/.exec(cleaned) ??
+    (cleaned.startsWith('_') ? [cleaned, cleaned.slice(1)] : null);
+  if (array) return `${normalizePgTypeName(array[1])}[]`;
+  const [, name, size, zone] = /^([^(]*)(?:\(([^)]*)\))?(.*)$/.exec(cleaned)!;
+  const plain = name
+    .replace(/^(?:"?pg_catalog"?|"?public"?)\./, '')
+    .replace(/^"(.+)"$/, '$1');
+  const full = `${PG_TYPE_ALIASES[plain] ?? plain}${zone}`;
+  const limits = size?.replaceAll(' ', '');
+  const time = /^(timestamp|time)(?: (with|without) time zone)?$/.exec(full);
+  if (time) {
+    return `${time[1]}${limits ? `(${limits})` : ''} ${time[2] ?? 'without'} time zone`;
   }
-  if (cleaned === 'bigserial' || cleaned === 'int8') return 'bigint';
-  if (cleaned === 'smallserial' || cleaned === 'int2') return 'smallint';
-  if (cleaned === 'bool') return 'boolean';
-  if (cleaned === 'float4') return 'real';
-  if (cleaned === 'float8') return 'double precision';
-  if (cleaned === 'timestamptz') return 'timestamp with time zone';
-  if (cleaned === 'timestamp') return 'timestamp without time zone';
-  const tstzPrec = /^timestamptz\((\d+)\)$/.exec(cleaned);
-  if (tstzPrec) return `timestamp(${tstzPrec[1]}) with time zone`;
-  const tsNoTzPrec = /^timestamp\((\d+)\)(?:\s+without time zone)?$/.exec(cleaned);
-  if (tsNoTzPrec) return `timestamp(${tsNoTzPrec[1]}) without time zone`;
-  if (cleaned === 'timetz') return 'time with time zone';
-  if (cleaned === 'time') return 'time without time zone';
-  const tzPrec = /^timetz\((\d+)\)$/.exec(cleaned);
-  if (tzPrec) return `time(${tzPrec[1]}) with time zone`;
-  const tNoTzPrec = /^time\((\d+)\)(?:\s+without time zone)?$/.exec(cleaned);
-  if (tNoTzPrec) return `time(${tNoTzPrec[1]}) without time zone`;
-  const vc = /^varchar\((\d+)\)$/.exec(cleaned);
-  if (vc) return `character varying(${vc[1]})`;
-  const ch = /^char\((\d+)\)$/.exec(cleaned);
-  if (ch) return `character(${ch[1]})`;
-  const dec = /^decimal\((\d+)\s*,\s*(\d+)\)$/.exec(cleaned);
-  if (dec) return `numeric(${dec[1]},${dec[2]})`;
-  const num = /^numeric\((\d+)\s*,\s*(\d+)\)$/.exec(cleaned);
-  if (num) return `numeric(${num[1]},${num[2]})`;
-  if (cleaned === 'text[]' || cleaned === '_text') return 'text[]';
-  return cleaned;
+  if (full === 'numeric' && limits && !limits.includes(',')) return `numeric(${limits},0)`;
+  if ((full === 'character' || full === 'bit') && !limits) return `${full}(1)`;
+  return limits ? `${full}(${limits})` : full;
 }
 
 /** Normalize DDL and live catalog type names consistently for any supported Drizzle dialect. */
@@ -243,101 +252,113 @@ export function parseExpectedCatalogFromDdl(
   return tables;
 }
 
-function extractBalancedParens(text: string, openIndex: number): string | undefined {
+/** Text between the bracket at `openIndex` and the one that closes it. */
+export function extractBalancedParens(text: string, openIndex: number): string | undefined {
   if (text[openIndex] !== '(') return undefined;
-  let depth = 0;
-  let inSingle = false;
-  for (let i = openIndex; i < text.length; i++) {
-    const ch = text[i];
-    if (ch === "'" && text[i - 1] !== '\\') {
-      inSingle = !inSingle;
+  const { close } = splitBrackets(maskSql(text), openIndex);
+  return close < text.length ? text.slice(openIndex + 1, close) : undefined;
+}
+
+/** Split a list at its commas, but not inside brackets, strings and quoted names. */
+function splitTopLevelComma(text: string): readonly string[] {
+  return splitBrackets(maskSql(`(${text}\n)`), 0).parts.map(({ start, end }) =>
+    text.slice(start - 1, end - 1)
+  );
+}
+
+type CatalogColumns = ReadonlyMap<string, { readonly typeNorm: string; readonly notNull: boolean }>;
+
+function readLiveCatalog(
+  catalogRows: readonly Record<string, unknown>[],
+  dialect: DbEngine,
+): ReadonlyMap<string, CatalogColumns> {
+  const tables = new Map<string, Map<string, { typeNorm: string; notNull: boolean }>>();
+  for (const row of catalogRows) {
+    if (!isTableKind(row.kind)) continue;
+    const rel = row.rel == null ? undefined : String(row.rel);
+    if (!rel || isInternalTableName(rel)) continue;
+    const cols = tables.get(rel) ?? new Map();
+    tables.set(rel, cols);
+    if (row.col == null) continue;
+    cols.set(String(row.col), {
+      typeNorm: normalizeTypeNameForDialect(String(row.typ ?? ''), dialect),
+      notNull: Boolean(row.not_null),
+    });
+  }
+  return tables;
+}
+
+/**
+ * Compare the live catalog rows of one space with its expected tables and columns.
+ *
+ * @param unmanagedTables Tables that are in the namespace and do not count as a difference.
+ */
+export function diffSpaceCatalog(
+  space: string,
+  expected: ExpectedSpaceCatalog,
+  catalogRows: readonly Record<string, unknown>[],
+  dialect: DbEngine = 'postgres',
+  unmanagedTables: readonly string[] = [],
+): readonly CatalogDifference[] {
+  const live = readLiveCatalog(catalogRows, dialect);
+  const differences: CatalogDifference[] = [];
+  const describe = (
+    column: { readonly typeNorm: string; readonly notNull: boolean } | undefined,
+  ): string | undefined => column && `${column.typeNorm}${column.notNull ? ' NOT NULL' : ''}`;
+  for (const table of new Set([...expected.keys(), ...live.keys()])) {
+    const wanted = expected.get(table);
+    const found = live.get(table);
+    if (!wanted && unmanagedTables.includes(table)) continue;
+    if (!wanted || !found) {
+      differences.push({
+        space,
+        table,
+        ...(wanted ? { expected: 'table' } : { actual: 'table' }),
+      });
       continue;
     }
-    if (inSingle) continue;
-    if (ch === '(') depth++;
-    else if (ch === ')') {
-      depth--;
-      if (depth === 0) return text.slice(openIndex + 1, i);
+    for (const name of new Set([...wanted.keys(), ...found.keys()])) {
+      const left = describe(wanted.get(name));
+      const right = describe(found.get(name));
+      if (left === right) continue;
+      differences.push({
+        space,
+        table,
+        part: `column "${name}"`,
+        ...(left === undefined ? {} : { expected: left }),
+        ...(right === undefined ? {} : { actual: right }),
+      });
     }
   }
-  return undefined;
+  return differences;
 }
 
-function splitTopLevelComma(text: string): string[] {
-  const parts: string[] = [];
-  let depth = 0;
-  let inSingle = false;
-  let start = 0;
-  for (let i = 0; i < text.length; i++) {
-    const ch = text[i];
-    if (ch === "'" && text[i - 1] !== '\\') inSingle = !inSingle;
-    else if (!inSingle) {
-      if (ch === '(') depth++;
-      else if (ch === ')') depth--;
-      else if (ch === ',' && depth === 0) {
-        parts.push(text.slice(start, i));
-        start = i + 1;
-      }
-    }
-  }
-  parts.push(text.slice(start));
-  return parts;
-}
-
-/** Build a concrete `matchesCatalog` callback for any Drizzle migration store. */
+/**
+ * Build a concrete `matchesCatalog` callback for any Drizzle migration store.
+ *
+ * @param expectedBySpace Expected tables by space ID and by namespace.
+ * @param dialect Database engine.
+ * @param options Tables that do not count by space ID, and a receiver for what differs in a space.
+ */
 export function buildMatchesCatalogCallback(
   expectedBySpace: ReadonlyMap<string, ExpectedSpaceCatalog>,
   dialect: DbEngine = 'postgres',
+  options: {
+    readonly unmanagedTables?: ReadonlyMap<string, readonly string[]>;
+    readonly onDifferences?: (space: string, differences: readonly CatalogDifference[]) => void;
+  } = {},
 ): (
   namespace: string,
   catalogRows: readonly Record<string, unknown>[],
 ) => boolean {
-  return (
-    namespace: string,
-    catalogRows: readonly Record<string, unknown>[],
-  ): boolean => {
-    const strippedNs = namespace.endsWith('__') ? namespace.slice(0, -2) : namespace;
-    const expected = expectedBySpace.get(namespace) ?? expectedBySpace.get(strippedNs);
+  return (namespace, catalogRows) => {
+    const space = namespace.endsWith('__') ? namespace.slice(0, -2) : namespace;
+    const expected = expectedBySpace.get(namespace) ?? expectedBySpace.get(space);
     if (!expected) return true;
-
-    const liveTables = new Map<
-      string,
-      Map<string, { typeNorm: string; notNull: boolean }>
-    >();
-    for (const row of catalogRows) {
-      if (!isTableKind(row.kind)) continue;
-      const rel = row.rel == null ? undefined : String(row.rel);
-      const col = row.col == null ? undefined : String(row.col);
-      if (!rel || isInternalTableName(rel)) continue;
-      let cols = liveTables.get(rel);
-      if (!cols) {
-        cols = new Map();
-        liveTables.set(rel, cols);
-      }
-      if (col) {
-        cols.set(col, {
-          typeNorm: normalizeTypeNameForDialect(String(row.typ ?? ''), dialect),
-          notNull: Boolean(row.not_null),
-        });
-      }
-    }
-
-    if (liveTables.size !== expected.size) return false;
-    for (const [tableName, expectedCols] of expected.entries()) {
-      const liveCols = liveTables.get(tableName);
-      if (!liveCols || liveCols.size !== expectedCols.size) return false;
-      for (const [colName, expectedCol] of expectedCols.entries()) {
-        const liveCol = liveCols.get(colName);
-        if (!liveCol) return false;
-        if (
-          liveCol.typeNorm !== expectedCol.typeNorm ||
-          liveCol.notNull !== expectedCol.notNull
-        ) {
-          return false;
-        }
-      }
-    }
-    return true;
+    const unmanagedTables = options.unmanagedTables?.get(space);
+    const differences = diffSpaceCatalog(space, expected, catalogRows, dialect, unmanagedTables);
+    if (differences.length > 0) options.onDifferences?.(space, differences);
+    return differences.length === 0;
   };
 }
 
@@ -383,25 +404,23 @@ export async function loadWorkspaceSpaces(
 
   for (const dirName of dirs) {
     const dir = join(spacesRoot, dirName);
-    const spaceSource = (await readTextIfExists(join(dir, 'space.ts'))) ??
-      (await readTextIfExists(join(dir, 'space.generated.ts')));
+    const ownSpace = await readTextIfExists(join(dir, 'space.ts'));
+    const spacePath = join(dir, ownSpace === undefined ? 'space.generated.ts' : 'space.ts');
+    const spaceSource = ownSpace ?? await readTextIfExists(spacePath);
+    const settings = spaceSource === undefined ? undefined : parseSpaceFile(spaceSource);
+    if (settings && settings.problems.length > 0) {
+      throw new DbCliExitError(
+        DB_CLI_EXIT_CODES.POLICY_OR_USAGE_ERROR,
+        settings.problems.map((problem) => `${spacePath}: ${problem}`).join('\n'),
+      );
+    }
     const migrationsSource = await readTextIfExists(
       join(dir, 'migrations.generated.ts'),
     );
     const snapshotRaw = await readTextIfExists(join(dir, 'snapshot.json'));
 
-    const id = (spaceSource
-      ? /defineDbSpace\s*\(\s*['"]([a-zA-Z_][a-zA-Z0-9_]*)['"]/.exec(
-        spaceSource,
-      )?.[1]
-      : undefined) ?? dirName;
-    const dependsOn: string[] = [];
-    const depsMatch = spaceSource ? /dependsOn\s*:\s*\[([^\]]*)\]/s.exec(spaceSource) : null;
-    if (depsMatch) {
-      for (const m of depsMatch[1].matchAll(/['"`]([A-Za-z0-9_]+)['"`]/g)) {
-        dependsOn.push(m[1]);
-      }
-    }
+    const id = settings?.id ?? dirName;
+    const adoptPublic = engine === 'postgres' && id === 'public';
     const migrations = migrationsSource ? parseMigrationsModule(migrationsSource) : [];
     const expectedCatalog = snapshotRaw
       ? parseExpectedCatalogFromSnapshot(snapshotRaw, engine)
@@ -415,12 +434,13 @@ export async function loadWorkspaceSpaces(
     loaded.push({
       dir,
       expectedCatalog,
+      unmanagedTables: adoptPublic ? [PRISMA_JOURNAL, ...settings?.unmanagedTables ?? []] : [],
       space: {
         id,
         namespace: prefixed ? `${id}__` : id,
         dialect: engine,
-        ...(engine === 'postgres' && id === 'public' ? { adoptPublic: true } : {}),
-        dependsOn,
+        ...(adoptPublic ? { adoptPublic } : {}),
+        dependsOn: settings?.dependsOn ?? [],
         extensions: [],
         migrations,
       },
@@ -441,6 +461,7 @@ export async function loadWorkspaceSpaces(
     );
     loaded.push({
       dir: workspaceDir,
+      unmanagedTables: [],
       expectedCatalog: parseExpectedCatalogFromDdl(
         joinMigrations(spec.migrations),
       ),

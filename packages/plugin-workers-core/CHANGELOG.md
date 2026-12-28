@@ -14,6 +14,8 @@
 - Add `createWorkerCommandClient`, which connects a typed workers service client to the command
   outbox sink. It turns every error into a failure class of the relay. After a lost answer the relay
   keeps the command and sends it again under the same key.
+- Add `KvExecutionState.watchExecutions()`, which reports created, changed and removed executions of
+  all processes that share the store.
 - Publish factory-owned discovery axes and exclusions through `./discovery`.
 - Add bounded bytes/JSON stdin to task builders and execution options; close stdin after delivery
   and use null stdin when no payload is supplied.

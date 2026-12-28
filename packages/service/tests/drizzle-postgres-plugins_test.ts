@@ -259,6 +259,8 @@ Deno.test('W5 staged publishable plugin exports pass cold external consumer deno
         '@netscript/database/contracts': join(stagedRoot, 'packages/database/src/contracts/mod.ts'),
         '@netscript/database/ports': join(stagedRoot, 'packages/database/ports/mod.ts'),
         '@netscript/database/runtime': join(stagedRoot, 'packages/database/src/runtime/mod.ts'),
+        '@netscript/kv': join(stagedRoot, 'packages/kv/mod.ts'),
+        '@netscript/logger': join(stagedRoot, 'packages/logger/mod.ts'),
         '@netscript/database-drizzle': join(stagedRoot, 'packages/database-drizzle/mod.ts'),
         '@netscript/database-drizzle/migrations': join(
           stagedRoot,

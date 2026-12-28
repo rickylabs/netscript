@@ -1,0 +1,39 @@
+model Customer {
+  id       String     @id @default(cuid())
+  email    String     @unique
+  nick     String?    @unique(map: "nick_uq")
+  parentId String?
+  parent   Customer?  @relation("Tree", fields: [parentId], references: [id])
+  children Customer[] @relation("Tree")
+  orders   Order[]
+  placed   Order[]    @relation("placer")
+  profile  Profile?
+  tags     Tag[]
+  liked    Tag[]      @relation("likes")
+  friends  Customer[] @relation("friends")
+  friendOf Customer[] @relation("friends")
+  visits   Visit[]
+
+  @@index([email, nick(sort: Desc)])
+}
+
+model Profile {
+  id         Int      @id @default(autoincrement())
+  customerId String   @unique @map("customer_id")
+  customer   Customer @relation(fields: [customerId], references: [id], onDelete: SetNull, map: "profile_customer_fk")
+
+  @@map("profiles")
+}
+
+model Tag {
+  id        Int        @id @default(autoincrement())
+  name      String     @unique
+  customers Customer[]
+  likedBy   Customer[] @relation("likes")
+}
+
+model Visit {
+  id         Int      @id(map: "visit_primary")
+  customerId String
+  customer   Customer @relation(fields: [customerId], references: [id], onDelete: SetDefault)
+}

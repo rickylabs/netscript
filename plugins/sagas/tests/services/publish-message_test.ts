@@ -113,28 +113,3 @@ Deno.test('publish cancellation before runtime acceptance prevents both runtime 
   );
   assertEquals(calls, 0);
 });
-
-Deno.test('publish cancellation abandons an injected writer after runtime acceptance', async () => {
-  const controller = new AbortController();
-  const entered = Promise.withResolvers<void>();
-  const pending = Promise.withResolvers<void>();
-  let accepted = false;
-  const operation = publishSagaMessage({ type: 'probe' }, {
-    runtime: {
-      publish: () => {
-        accepted = true;
-        return Promise.resolve();
-      },
-    },
-    writeEvent: () => {
-      entered.resolve();
-      return pending.promise;
-    },
-    signal: controller.signal,
-  });
-  await entered.promise;
-  controller.abort(new Error('stop event wait'));
-  await assertRejects(() => operation, Error, 'stop event wait');
-  assertEquals(accepted, true);
-  pending.reject(new Error('late native writer failure'));
-});

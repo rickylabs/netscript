@@ -2,6 +2,29 @@
 
 ## Unreleased
 
+- `db adopt` converts the whole Prisma schema: nested `.prisma` files, the path in the Prisma config,
+  foreign keys with their actions, relations, indexes with their conditions, and every type and
+  default. It compares the result with the live database and creates it in a rolled-back transaction
+  first. A part that has no conversion, or a file that cannot be written, stops the command before
+  the first change. `--dry-run` lists the models and the files, also with `--json`.
+- `db adopt` gives the tables of the plugins the definitions of a new installation. Before, they kept
+  indexes and constraints of the old version. In a database that was adopted before, it lists the
+  definitions that differ and replaces them after the confirmation.
+- `db adopt` stops before the first change when a column would lose values, a row does not fit a rule
+  of the plugin, a view or a foreign key uses a column that gets another type, a default needs a
+  sequence or a function that the Prisma schema does not have, or the journal has another version of
+  a migration. The plan names the event triggers that run for its statements, and the tables that
+  stay locked while PostgreSQL writes them again, builds an index or checks their rows.
+- `db adopt` lists the converted `.prisma` files with their hashes in `prisma-cleanup.json` until all
+  of them are removed. The next run after an interruption removes the rest. A file that changed since
+  its conversion stays, and the command exits with code `4`. A listed file that is a link now or is
+  outside the project stops the command.
+- `db check --live` names each difference. In a space with `adoptPublic`, it ignores
+  `_prisma_migrations` and the tables in `unmanagedTables`.
+- The database commands read the ID, `dependsOn` and `unmanagedTables` from the call of
+  `defineDbSpace` in `space.ts`. Text in comments and strings does not count. A name that is not
+  written as a string is an error with the file and the option.
+- `db:generate` keeps the `[]` of array types in `snapshot.json`.
 - The generated AppHost starts again in a workspace with two or more web apps, and in one where a
   service or plugin declares its own `NETSCRIPT_CORS_ORIGINS`. Repeated and empty declared origins
   are left out. Run `netscript generate aspire` to update an existing workspace.

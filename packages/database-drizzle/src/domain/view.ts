@@ -1,4 +1,4 @@
-import { identifier, physicalName } from './order.ts';
+import { identifier, quotedName } from './order.ts';
 
 const scopes = new Set(['tenant', 'public', 'cross-tenant']);
 
@@ -51,7 +51,7 @@ export function defineView<V extends object, D>(
   const relations = Array.from(
     sources,
     ({ space, table }: ViewSource) =>
-      Object.freeze({ space: identifier(space), table: physicalName(table) }),
+      Object.freeze({ space: identifier(space), table: quotedName(table) }),
   );
   if (!relations.length) throw new TypeError('A view requires source relations.');
   return Object.freeze({

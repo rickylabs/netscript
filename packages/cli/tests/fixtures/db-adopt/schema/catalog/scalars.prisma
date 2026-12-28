@@ -1,0 +1,91 @@
+/// Every scalar and default
+enum Kind {
+  BASIC
+  PRO   @map("pro-tier")
+
+  @@map("plan_kind")
+}
+
+enum Plain {
+  A
+  B
+}
+
+model Scalars {
+  id        Int        @id @default(autoincrement())
+  big       BigInt     @default(0)
+  bigNeg    BigInt     @default(-9007199254740993)
+  bigOpt    BigInt?
+  dec       Decimal    @default(1.50)
+  dec2      Decimal    @db.Decimal(10, 2)
+  dec3      Decimal    @db.Decimal
+  money     Decimal    @db.Money
+  bytes     Bytes      @default("aGVsbG8=")
+  bytesOpt  Bytes?
+  json      Json       @default("{\"a\": 1, \"b\": \"it's\"}")
+  jsonArr   Json       @default("[]")
+  jsonPlain Json?      @db.Json
+  created   DateTime   @default(now())
+  createdTz DateTime   @default(now()) @db.Timestamptz(6)
+  updated   DateTime   @updatedAt
+  updatedD  DateTime   @default(now()) @updatedAt
+  fixed     DateTime   @default("2020-01-02T03:04:05.678Z")
+  dateOnly  DateTime   @db.Date
+  timeOnly  DateTime   @db.Time(6)
+  timeTz    DateTime   @db.Timetz(3)
+  ts0       DateTime   @db.Timestamp(0)
+  tsBare    DateTime   @db.Timestamp
+  flag      Boolean    @default(true)
+  bitv      String     @db.Bit(8)
+  bitvar    String     @db.VarBit(16)
+  bitvarx   String     @db.VarBit
+  flt       Float      @default(1.5)
+  fltInt    Float      @default(3)
+  real      Float      @db.Real
+  small     Int        @default(-7) @db.SmallInt
+  oid       Int        @db.Oid
+  str       String     @default("it's \"quoted\"\\ and\nnl")
+  empty     String     @default("")
+  vc        String     @db.VarChar(20)
+  vcx       String     @db.VarChar
+  ch        String     @db.Char(4)
+  chx       String     @db.Char
+  uuidStr   String     @default(uuid())
+  uuidDb    String     @default(uuid()) @db.Uuid
+  uuid7     String     @default(uuid(7)) @db.Uuid
+  uuidGen   String     @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  cuid1     String     @default(cuid())
+  cuid2     String     @default(cuid(2))
+  ulid      String     @default(ulid())
+  nano      String     @default(nanoid())
+  nano10    String     @default(nanoid(10))
+  nowText   String     @default(dbgenerated("now()::text"))
+  inet      String     @db.Inet
+  cit       String     @db.Citext
+  xml       String     @db.Xml
+  kind      Kind       @default(PRO)
+  kindOpt   Kind?
+  plain     Plain      @default(A)
+  strs      String[]
+  strsDef   String[]   @default(["a", "b's"])
+  strsEmpty String[]   @default([])
+  ints      Int[]      @default([1, 2])
+  bigs      BigInt[]   @default([1, 2])
+  kinds     Kind[]     @default([BASIC, PRO])
+  plains    Plain[]
+  decs      Decimal[]  @db.Decimal(6, 2)
+  jsons     Json[]     @default(["{\"a\":1}"])
+  bools     Boolean[]  @default([true, false])
+  dates     DateTime[] @default(["2020-01-02T03:04:05Z"])
+  vcs       String[]   @db.VarChar(9)
+  bytesl    Bytes[]
+}
+
+model Seqs {
+  a Int    @default(autoincrement()) @db.SmallInt
+  b BigInt @default(autoincrement())
+  c Int    @default(autoincrement())
+  d Int
+
+  @@id([a, b])
+}

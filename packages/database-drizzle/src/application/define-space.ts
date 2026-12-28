@@ -1,6 +1,12 @@
 import { DbError } from '@netscript/database/contracts';
 import type { DbSpaceDescriptor, SpaceOptions } from '../domain/space.ts';
-import { dependencyOrder, distinct, identifier, physicalName } from '../domain/order.ts';
+import {
+  dependencyOrder,
+  distinct,
+  identifier,
+  physicalName,
+  quotedName,
+} from '../domain/order.ts';
 import { pgExtension } from '../domain/extension.ts';
 import { defineView } from '../domain/view.ts';
 import type { SchemaInspector } from '../ports/schema-inspector.ts';
@@ -24,6 +30,10 @@ function describeSpace<S extends object>(
     throw new TypeError('Expected a schema object.');
   }
   if (typeof adoptPublic !== 'boolean') throw new TypeError('Invalid public adoption flag.');
+  const unmanagedTables = Object.freeze(Array.from(entries(options.unmanagedTables), quotedName));
+  if (unmanagedTables.length && !adoptPublic) {
+    throw new TypeError('Only an adopted space can have unmanaged tables.');
+  }
   const enabled = rls?.enabled;
   if (rls !== undefined && typeof enabled !== 'boolean') throw new TypeError('Invalid RLS flag.');
   if (!prefixed.has(dialect) && dialect !== 'postgres' && dialect !== 'mssql') {
@@ -50,6 +60,7 @@ function describeSpace<S extends object>(
     namespace,
     dependsOn,
     adoptPublic,
+    unmanagedTables,
     schema: Object.freeze({ ...schema }),
     rls: enabled === undefined ? undefined : Object.freeze({ enabled }),
     extensions,
@@ -63,8 +74,10 @@ function describeSpace<S extends object>(
 
 function checkPhysical(space: DbSpaceDescriptor, inspect: SchemaInspector) {
   const names = new Set<string>();
+  // Adopted tables keep the names that the application gave them.
+  const checkName = space.adoptPublic ? quotedName : physicalName;
   const register = (name: string) => {
-    physicalName(name);
+    checkName(name);
     if (
       prefixed.has(space.dialect) &&
       (name === space.namespace + 'ns_migrations' || !name.startsWith(space.namespace))
@@ -83,6 +96,12 @@ function checkPhysical(space: DbSpaceDescriptor, inspect: SchemaInspector) {
     relation.indexes.forEach(register);
   }
   space.triggers?.forEach(register);
+  for (const view of space.views) {
+    for (const src of view.sources) if (src.space === space.id) checkName(src.table);
+  }
+  if (space.unmanagedTables?.some((name) => names.has(name))) {
+    throw new TypeError('An unmanaged table is part of the schema.');
+  }
   return relations;
 }
 
