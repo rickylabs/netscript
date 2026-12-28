@@ -159,6 +159,11 @@ export function parseExpectedCatalogFromSnapshot(
   return tables;
 }
 
+/** Join the text of all migrations. The last statement of a file may end without a semicolon. */
+export function joinMigrations(migrations: readonly { readonly sql: string }[]): string {
+  return migrations.map(({ sql }) => sql).join('\n;\n');
+}
+
 /** Parse expected tables & columns from canonical `CREATE TABLE` and `ALTER TABLE ... ADD COLUMN` SQL DDL. */
 export function parseExpectedCatalogFromDdl(
   ddlSql: string,
@@ -421,7 +426,7 @@ export async function loadWorkspaceSpaces(
       ? parseExpectedCatalogFromSnapshot(snapshotRaw, engine)
       : migrations.length > 0
       ? parseExpectedCatalogFromDdl(
-        migrations.map((m) => m.sql).join('\n'),
+        joinMigrations(migrations),
         engine,
       )
       : undefined;
@@ -458,7 +463,7 @@ export async function loadWorkspaceSpaces(
       dir: workspaceDir,
       unmanagedTables: [],
       expectedCatalog: parseExpectedCatalogFromDdl(
-        spec.migrations.map((m) => m.sql).join('\n'),
+        joinMigrations(spec.migrations),
       ),
       space: {
         id: spec.spaceId,

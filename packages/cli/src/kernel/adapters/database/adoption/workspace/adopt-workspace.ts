@@ -6,6 +6,7 @@
  */
 
 import { join, resolve } from '@std/path';
+import { migrationMode } from '@netscript/database-drizzle/control-plane';
 import { migrationDigest } from '@netscript/database-drizzle/migrations';
 import {
   describePrismaCleanup,
@@ -24,7 +25,6 @@ import type {
   AdoptWorkspaceDraft,
   AdoptWorkspaceRequest,
 } from '../../../../application/database/adopt-schema-plan.ts';
-import { needsNoTransaction } from '../../drizzle/adopt-space-plan.ts';
 import { parseExpectedCatalogFromSnapshot } from '../../drizzle/catalog-matcher.ts';
 import { parseMigrationsModule } from '../../drizzle/fast-schema-parser.ts';
 import type { AppSchemaComparison } from '../catalog/app-schema-comparison.ts';
@@ -136,7 +136,7 @@ async function planBaseline(
   const conflict = describeJournalConflict(migration, journal);
   if (conflict !== undefined) return { problem: conflict };
   if (journal.has(id)) return { baseline: planned('present') };
-  if (needsNoTransaction(sql)) {
+  if (migrationMode('postgres', sql).kind !== 'transaction') {
     return {
       problem: 'This migration must run outside a transaction, so this command cannot compare it ' +
         'with the database.',

@@ -8,6 +8,7 @@
  * temporary schema of a transaction that is always rolled back.
  */
 
+import { migrationMode } from '@netscript/database-drizzle/control-plane';
 import { migrationDigest, splitPostgresSql } from '@netscript/database-drizzle/migrations';
 import type {
   AdoptBlocker,
@@ -39,8 +40,6 @@ import {
 import type { PluginAdoptSpaceSpec } from './plugin-adopt-catalog.ts';
 import { maskSql } from './source-text.ts';
 
-/** Marks a migration that PostgreSQL refuses inside a transaction. */
-const NO_TRANSACTION = /^[ \t]*--[ \t]*@netscript-no-transaction[ \t]*$/m;
 const CHANGES_ROWS = /^\s*(?:INSERT|UPDATE|DELETE|MERGE|WITH|DO)\b/i;
 const EMPTY: SchemaCatalog = { tables: new Map(), enums: new Map(), objects: [] };
 
@@ -74,11 +73,6 @@ interface PluginMigration {
   readonly id: string;
   readonly sql: string;
   readonly digest: string;
-}
-
-/** Whether a migration must run outside a transaction. */
-export function needsNoTransaction(sql: string): boolean {
-  return NO_TRANSACTION.test(sql.replaceAll('\r\n', '\n'));
 }
 
 /** Read the schema of a space, or an empty catalog when the database does not have it. */
@@ -350,7 +344,9 @@ export async function planSpace(
     findings.duplicateTables.push(...twice.map((table) => ({ space: spaceId, table })));
     return idle(begun);
   }
-  const unsafe = migrations.find(({ sql }) => needsNoTransaction(sql));
+  const unsafe = migrations.find(({ sql }) =>
+    migrationMode('postgres', sql).kind !== 'transaction'
+  );
   if (unsafe) {
     block(
       `The migration "${unsafe.id}" must run outside a transaction, so this command cannot check ` +

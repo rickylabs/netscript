@@ -6,6 +6,7 @@ interface Plan {
   readonly spaceIds: readonly string[];
   readonly baselineDigest: string;
   readonly migrations: readonly { readonly id: string; readonly digest: string }[];
+  readonly withoutTransaction?: readonly string[];
   readonly digest: string;
 }
 
@@ -35,8 +36,15 @@ function planNamespace(name: string): string {
 }
 
 export function snapshotPlan(input: Plan): Plan {
-  exact(input, ['target', 'spaceIds', 'baselineDigest', 'migrations', 'digest']);
-  const { target, spaceIds, baselineDigest, migrations, digest } = input;
+  const { target, spaceIds, baselineDigest, migrations, withoutTransaction, digest } = input;
+  exact(input, [
+    'target',
+    'spaceIds',
+    'baselineDigest',
+    'migrations',
+    ...(withoutTransaction ? ['withoutTransaction'] : []),
+    'digest',
+  ]);
   if (
     !Array.isArray(spaceIds) || !spaceIds.length || !Array.isArray(migrations) ||
     !validDigest(baselineDigest) || !validDigest(digest)
@@ -58,6 +66,7 @@ export function snapshotPlan(input: Plan): Plan {
       localId(parts[1]);
       return Object.freeze({ id, digest });
     })),
+    ...(withoutTransaction ? { withoutTransaction: Object.freeze([...withoutTransaction]) } : {}),
   });
 }
 
@@ -68,6 +77,7 @@ export function planContent(plan: Omit<Plan, 'digest'>): string {
     plan.baselineDigest,
     plan.spaceIds,
     plan.migrations.map(({ id, digest }) => [id, digest]),
+    ...(plan.withoutTransaction ? [plan.withoutTransaction] : []),
   ]);
 }
 

@@ -6,6 +6,7 @@
  * `< 200 ms` offline `db check` fast path.
  */
 
+import type { DbEngine } from '../../../domain/db-engine.ts';
 import {
   maskSql,
   maskTypeScript,
@@ -41,6 +42,15 @@ export interface DependencyGraphFinding {
 /** Normalize SQL newlines identically to `@netscript/database-drizzle/migrations`. */
 export function normalizeFastSql(sql: string): string {
   return sql.replaceAll('\r\n', '\n');
+}
+
+/** Make PostgreSQL `CREATE SCHEMA "<ns>";` idempotent for NetScript migration runner commits. */
+export function normalizeGeneratedMigrationSql(engine: DbEngine, sqlText: string): string {
+  if (engine !== 'postgres') return sqlText;
+  return sqlText.replace(
+    /^(\s*)CREATE\s+SCHEMA\s+(?!IF\s+NOT\s+EXISTS\b)("?[a-zA-Z_][a-zA-Z0-9_]*"?\s*;)/gim,
+    '$1CREATE SCHEMA IF NOT EXISTS $2',
+  );
 }
 
 /** Compute SHA-256 hex digest matching `migrationDigest` with zero third-party deps. */

@@ -70,16 +70,19 @@ export const SagaAttributes: SagaAttributesMap = Object.freeze({
   STATUS: 'netscript.saga.status',
 });
 
-/** Saga span event names used for state-transition breadcrumbs. */
+/** Saga span event names: state breadcrumbs and a stream event that was not written. */
 export type SagaSpanEventsMap = Readonly<{
   STATE_BEFORE: 'state.before';
   STATE_AFTER: 'state.after';
+  /** An accepted message has no event on the live stream. */
+  EVENT_WRITE_FAILED: 'event.write_failed';
 }>;
 
-/** Canonical span events used to annotate state snapshots. */
+/** Canonical span events of the saga runtime and its API. */
 export const SagaSpanEvents: SagaSpanEventsMap = Object.freeze({
   STATE_BEFORE: 'state.before',
   STATE_AFTER: 'state.after',
+  EVENT_WRITE_FAILED: 'event.write_failed',
 });
 
 /** Metric names required by architecture-v2 section 6. */

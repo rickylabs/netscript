@@ -14,13 +14,6 @@ import { type CatalogQuery, readSchemaCatalog, type SchemaCatalog } from './sche
 
 const INSPECT_SPACE = 'ns_adopt_inspect';
 
-/** Message of PostgreSQL, which the driver and Drizzle wrap in their own errors. */
-function reasonOf(error: unknown): string {
-  let current = error;
-  while (current instanceof Error && current.cause instanceof Error) current = current.cause;
-  return current instanceof Error ? current.message : String(current);
-}
-
 /** The live database refuses a statement for a shadow schema. The message has the reason. */
 export class ShadowStatementError extends Error {
   /** Name the reason, and keep the original error. */
@@ -105,7 +98,9 @@ async function runStatements(query: CatalogQuery, statements: readonly string[])
     } catch (cause) {
       await query('ROLLBACK TO SAVEPOINT ns_adopt');
       throw new ShadowStatementError(
-        `PostgreSQL refuses this statement: ${statement} (${reasonOf(cause)})`,
+        `PostgreSQL refuses this statement: ${statement} (${
+          cause instanceof Error ? cause.message : cause
+        })`,
         { cause },
       );
     }

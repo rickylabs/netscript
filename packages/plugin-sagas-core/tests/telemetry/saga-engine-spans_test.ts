@@ -303,6 +303,37 @@ Deno.test('SagaEngine reads a legacy stuck compensating row without reporting co
   }
 });
 
+Deno.test('a correlation id names the flow while the correlation key selects the instance', async () => {
+  const telemetry = new RecordingTelemetry();
+  const engine = createSagaEngine({ instrumentation: telemetry.instrumentation });
+  await engine.register([
+    defineSaga('bookings').state<SagaState>({}).on('seat.reserved', () => []).build(),
+  ]);
+  await engine.start();
+  try {
+    const [separate] = await engine.handle({
+      type: 'seat.reserved',
+      payload: {},
+      correlationKey: 'booking-1' as SagaCorrelationKey,
+      correlationId: 'request-9',
+    });
+    assertEquals(separate.instanceId, 'bookings:booking-1');
+    assertEquals([separate.correlationId, separate.correlationKey], ['request-9', 'booking-1']);
+    const [span] = telemetry.spans;
+    assertEquals(span.attributes[SagaAttributes.CORRELATION_ID], 'request-9');
+    assertEquals(span.attributes[SagaAttributes.SAGA_CORRELATION_KEY], 'booking-1');
+
+    const [keyOnly] = await engine.handle({
+      type: 'seat.reserved',
+      payload: {},
+      correlationKey: 'booking-2' as SagaCorrelationKey,
+    });
+    assertEquals([keyOnly.correlationId, keyOnly.correlationKey], ['booking-2', 'booking-2']);
+  } finally {
+    await engine.stop('correlation id test complete');
+  }
+});
+
 Deno.test('SagaEngine emits one successful saga.handle span for a handled message', async () => {
   const telemetry = new RecordingTelemetry();
   const engine = createSagaEngine({
@@ -534,6 +565,48 @@ Deno.test('createSagaRuntime threads native instrumentation into the saga engine
   } finally {
     await runtime.stop('saga runtime telemetry test complete');
   }
+});
+
+Deno.test('SagaEngine.classifyRetry gives outages and unknown DbErrors all attempts and ends data errors at the attempt limit', async () => {
+  const { DbError } = await import('@netscript/database/contracts');
+  const engine = createSagaEngine({
+    defaultRetryPolicy: {
+      maximumAttempts: 3,
+      initialIntervalMs: 10,
+      maximumIntervalMs: 100,
+      backoffCoefficient: 1,
+      nonRetryableErrorTypes: [],
+    },
+  });
+  const outage = new DbError('db.connection.unavailable');
+  const queryFailed = new DbError('db.query.failed');
+  const invalidInput = new DbError('db.query.invalid_input');
+
+  // Outages and unclassified DbErrors keep all configured attempts before stopping at the limit.
+  assertEquals(engine.classifyRetry(outage, 1).retryable, true);
+  assertEquals(engine.classifyRetry(outage, 2).retryable, true);
+  assertEquals(engine.classifyRetry(outage, 3).retryable, false);
+
+  assertEquals(engine.classifyRetry(queryFailed, 1).retryable, true);
+  assertEquals(engine.classifyRetry(queryFailed, 2).retryable, true);
+  assertEquals(engine.classifyRetry(queryFailed, 3).retryable, false);
+
+  // Data errors also terminate at the configured attempt limit rather than looping forever.
+  assertEquals(engine.classifyRetry(invalidInput, 1).retryable, true);
+  assertEquals(engine.classifyRetry(invalidInput, 2).retryable, true);
+  assertEquals(engine.classifyRetry(invalidInput, 3).retryable, false);
+
+  // Explicit nonRetryableErrorTypes excluding DbError still applies on next.
+  const restricted = createSagaEngine({
+    defaultRetryPolicy: {
+      maximumAttempts: 3,
+      initialIntervalMs: 10,
+      maximumIntervalMs: 100,
+      backoffCoefficient: 1,
+      nonRetryableErrorTypes: ['DbError'],
+    },
+  });
+  assertEquals(restricted.classifyRetry(outage, 1).retryable, false);
 });
 
 class RecordingTelemetry {

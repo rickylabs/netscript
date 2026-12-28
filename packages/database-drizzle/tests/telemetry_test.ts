@@ -295,11 +295,24 @@ Deno.test('capture one registered snapshot and classify errors without reading r
     ...[
       '23503',
       '23514',
+      '23P01',
+      '23001',
+      '23000',
+      '22003',
+      '22P02',
       '40001',
       '40P01',
       '42501',
+      '28P01',
       'QUERY_TIMEOUT',
+      '55P03',
+      '25P03',
       '08006',
+      '08004',
+      '53300',
+      '57P05',
+      '58030',
+      '3D000',
       marker,
       'toString',
       '23502',
@@ -307,12 +320,42 @@ Deno.test('capture one registered snapshot and classify errors without reading r
       '57P01',
       'db.rls.denied',
       'db.rls.snapshot_filtered',
+      'db.query.invalid_input',
+      'db.query.failed',
       'db.' + marker,
       'db.tx.unknown_commit_outcome',
+      '25P04',
+      '25006',
+      '26000',
+      '58P01',
+      '22012',
+      'P0001',
+      '42P01',
+      '0A000',
+      '22009',
+      '22030',
+      'EPERM',
+      'EINTR',
+      'ESRCH',
+      'ERROR',
+      'EPIPE',
     ]
       .map(
         (code) => Object.assign(new Error(marker), { code }),
       ),
+    Object.assign(new Error(marker), { code: '0A000', routine: 'RevalidateCachedQuery' }),
+    Object.assign(new Error(marker), {
+      code: '0A000',
+      cause: Object.assign(new Error(marker), { routine: 'RevalidateCachedQuery' }),
+    }),
+    Object.assign(new Error(marker), {
+      code: 'EINTR',
+      cause: Object.assign(new Error(marker), { code: '08006' }),
+    }),
+    Object.assign(new Error(marker), {
+      code: 'ERROR',
+      cause: Object.assign(new Error(marker), { code: 'ECONNRESET' }),
+    }),
   ];
   await c.run(read.name, scope, () => {
     for (const error of errors) c.plugin.onQueryError!(start(c), info, error, measurement);
@@ -323,10 +366,23 @@ Deno.test('capture one registered snapshot and classify errors without reading r
     'unknown',
     'db.constraint.foreign_key',
     'db.constraint.check',
+    'db.constraint.unique',
+    'db.constraint.foreign_key',
+    'db.constraint.check',
+    'db.query.invalid_input',
+    'db.query.invalid_input',
     'db.tx.serialization_failure',
     'db.tx.deadlock_detected',
     'db.policy.denied',
+    'db.policy.denied',
     'db.connection.timeout',
+    'db.connection.timeout',
+    'db.connection.timeout',
+    'db.connection.unavailable',
+    'db.connection.unavailable',
+    'db.connection.unavailable',
+    'db.connection.unavailable',
+    'db.connection.unavailable',
     'db.connection.unavailable',
     'unknown',
     'unknown',
@@ -335,8 +391,29 @@ Deno.test('capture one registered snapshot and classify errors without reading r
     'db.connection.unavailable',
     'db.rls.denied',
     'db.rls.snapshot_filtered',
+    'db.query.invalid_input',
+    'db.query.failed',
     'unknown',
     'db.tx.unknown_commit_outcome',
+    'db.connection.timeout',
+    'db.connection.unavailable',
+    'db.connection.unavailable',
+    'db.query.failed',
+    'db.query.failed',
+    'db.query.failed',
+    'db.query.failed',
+    'db.query.failed',
+    'db.query.invalid_input',
+    'db.query.invalid_input',
+    'unknown',
+    'unknown',
+    'unknown',
+    'unknown',
+    'db.connection.unavailable',
+    'db.connection.unavailable',
+    'db.query.failed',
+    'db.connection.unavailable',
+    'db.connection.unavailable',
   ]);
   assert(!JSON.stringify([out.spans, out.logs, out.samples]).includes(marker));
   assertEquals(db.snapshotMetrics().failures, errors.length);
@@ -518,4 +595,52 @@ Deno.test('a lazy native PoolQuery keeps its inferred result and propagates reje
   await assertRejects(() => result, Error, 'pool is closed');
   assertEquals(db.snapshotMetrics().queries, 0);
   await db.shutdown();
+});
+
+Deno.test('instrument() sets db.system.name from dialect on spans and metrics and defaults to postgresql', async () => {
+  const cases = [
+    [undefined, 'postgresql'],
+    ['postgres', 'postgresql'],
+    ['mysql', 'mysql'],
+    ['mssql', 'microsoft.sql_server'],
+    ['sqlite', 'sqlite'],
+    ['turso', 'sqlite'],
+  ] as const;
+
+  for (const [dialect, expectedSystem] of cases) {
+    const out = recording();
+    const db = instrument({
+      ...out.options,
+      ...(dialect !== undefined ? { dialect } : {}),
+    });
+    await db.observe(read.name, { rlsActive: false, txDepth: 0 }, () => Promise.resolve(1));
+    db.useTime(12);
+    db.batch(read.name, 3);
+    db.pool(2, 0);
+    db.cdcLag(5);
+    await db.shutdown();
+
+    assertEquals(out.spans.length, 1, `dialect=${dialect}`);
+    assertEquals(
+      out.spans[0]!.options?.attributes?.['db.system.name'],
+      expectedSystem,
+      `span db.system.name for dialect=${dialect}`,
+    );
+    assert(out.samples.length >= 6, `metrics recorded for dialect=${dialect}`);
+    for (const sample of out.samples) {
+      assertEquals(
+        sample.attrs?.['db.system.name'],
+        expectedSystem,
+        `metric ${sample.name} db.system.name for dialect=${dialect}`,
+      );
+    }
+  }
+
+  for (const invalid of ['oracle', 'mongodb', '__proto__', '']) {
+    assertThrows(
+      () =>
+        instrument({ ...recording().options, dialect: invalid as DbTelemetryOptions['dialect'] }),
+      TypeError,
+    );
+  }
 });

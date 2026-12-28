@@ -3,6 +3,14 @@ import { join } from 'node:path';
 import { env } from 'node:process';
 import * as Nitro from 'nitro/vite';
 import type { Manifest } from 'vite';
+import {
+  configureFetchEntryBuild,
+  FETCH_ENTRY_ID,
+  FETCH_ENTRY_TYPES,
+  fetchEntrySource,
+  PUBLIC_ASSETS_NODE_ID,
+  publicAssetsNodeSource,
+} from './fetch-entry.ts';
 import { notices } from './notices.generated.ts';
 
 // Keep Vite's standard manifest for client cache tooling without exposing the
@@ -35,20 +43,44 @@ export interface NitroOptions {
   outputDir?: string;
   /** Enable a Nitro server directory relative to the application root. */
   serverDir?: string | false;
+  /**
+   * Emit a non-listening `server/fetch.mjs` Fetch entrypoint and sibling `server/fetch.d.mts`
+   * alongside `server/index.mjs` in the same Nitro build. Defaults to `false`.
+   */
+  fetchEntry?: boolean;
 }
 
-/** Compose Nitro's Vite environments and carry all three verbatim MIT notices into the output. */
+/**
+ * Compose Nitro's Vite environments, carry all three verbatim MIT notices into the output, and
+ * optionally emit a non-listening `server/fetch.mjs` Fetch entrypoint alongside `server/index.mjs`.
+ */
 export function nitroPreset(options: NitroOptions = {}): ReturnType<(typeof Nitro)['nitro']> {
   const preset = options.preset ?? env.NITRO_PRESET ?? 'deno-server';
   if (preset !== 'deno-server' && preset !== 'node-server' && preset !== 'bun') {
     throw new TypeError('Unsupported Nitro preset: ' + preset);
   }
+  const fetchEntry = options.fetchEntry === true;
   return Nitro.nitro({
     preset,
     ...(options.outputDir ? { output: { dir: options.outputDir } } : {}),
     serverDir: options.serverDir ?? false,
     vite: { assetsImport: true },
+    ...(fetchEntry
+      ? {
+        virtual: {
+          [FETCH_ENTRY_ID]: () => fetchEntrySource(preset),
+          [PUBLIC_ASSETS_NODE_ID]: () => publicAssetsNodeSource(),
+        },
+      }
+      : {}),
     hooks: {
+      ...(fetchEntry
+        ? {
+          'build:config'(nitro, config) {
+            configureFetchEntryBuild(nitro, config);
+          },
+        }
+        : {}),
       // Nitro indexes public assets while compiling the server. A file added after
       // compilation would be present on disk but return 404 from the bundled host.
       async 'vite:compile:before'({ options: { output } }) {
@@ -60,7 +92,8 @@ export function nitroPreset(options: NitroOptions = {}): ReturnType<(typeof Nitr
           writeFile(join(output.publicDir, 'THIRD_PARTY_NOTICES.txt'), notices),
         ]);
       },
-      async compiled({ options: { output } }) {
+      async compiled({ options }) {
+        const { output } = options;
         const deno = preset === 'deno-server';
         const start = deno
           ? 'deno run -A --unstable-no-legacy-abort ./server/index.mjs'
@@ -70,10 +103,16 @@ export function nitroPreset(options: NitroOptions = {}): ReturnType<(typeof Nitr
         const metadata = deno
           ? { tasks: { start } }
           : { private: true, type: 'module', scripts: { start } };
-        await writeFile(
-          join(output.dir, deno ? 'deno.json' : 'package.json'),
-          JSON.stringify(metadata, null, 2) + '\n',
-        );
+        const writes = [
+          writeFile(
+            join(output.dir, deno ? 'deno.json' : 'package.json'),
+            JSON.stringify(metadata, null, 2) + '\n',
+          ),
+        ];
+        if (fetchEntry && !options.dev && !options.static) {
+          writes.push(writeFile(join(output.serverDir, 'fetch.d.mts'), FETCH_ENTRY_TYPES));
+        }
+        await Promise.all(writes);
       },
     },
   });

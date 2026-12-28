@@ -56,6 +56,10 @@ export type {
   ServicePublicAuthPolicy,
 } from './options.ts';
 export { assertServiceAuthPolicy } from './service-auth-policy.ts';
+export {
+  type PrincipalExpiryValidation,
+  validatePrincipalExpiry,
+} from '../runtime/verified-principal.ts';
 export type {
   ContractAuthorizerFactory,
   ContractPolicyAuthorizerPort,

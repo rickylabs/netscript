@@ -34,6 +34,16 @@ sixteen route contracts.
    data and return a component tree. A shell can render `Component` or `children`.
 5. The host owns the request signal, any `waitUntil` implementation, the listener and graceful
    shutdown. The router starts no background worker and supplies no retry or durability policy.
+6. Production builds through `nitroPreset()` emit `.output/server/index.mjs` by default. With
+   `fetchEntry: true`, the same Nitro pass also emits `.output/server/fetch.mjs` (non-listening
+   `{ fetch, close, [Symbol.asyncDispose] }` with `// @ts-self-types="./fetch.d.mts"` and sibling
+   `fetch.d.mts`). Importing `server/fetch.mjs` opens no socket, evaluates no application code,
+   mutates no globals, and registers no signal handlers; the Nitro app loads dynamically on the
+   first request with a single cached startup outcome. Public assets bind to each bundle's own
+   chunk `import.meta.url`. `close()` has no time limit: it rejects new requests, waits until
+   active handlers return a response and tracked `waitUntil` tasks settle (not for open response
+   streams or WebSockets), and runs Nitro `close` hooks once; the host sets its own shutdown
+   deadline.
 
 ## Render boundaries
 

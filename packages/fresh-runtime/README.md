@@ -93,6 +93,11 @@ export const guard = define.middleware((ctx) => {
   run in memory and require no Deno permissions.
 - **`./vite` and `./nitro`:** require `--allow-env`, `--allow-read`, and `--allow-write` during
   builds.
+- **Built `.output/server/fetch.mjs` (opt-in via `fetchEntry: true`):** opens no listener, runs no
+  application code, mutates no globals, and registers no signal handlers on import; importing it
+  requires only `--allow-read` with no `--allow-env` or `--allow-net`. Serving requests loads the
+  Nitro app, reads `NO_COLOR`, `TERM`, and `NETSCRIPT_FRESH_SSR_PASSES`, and reads public assets
+  from `.output/public/`; the host owns `--allow-net`.
 
 ## Lifecycle
 
@@ -109,6 +114,51 @@ Hydration preserves edits made before JavaScript arrives. A controlled input sti
 value from component state on later renders. If pre-boot text must survive a subsequent update,
 initialize the component's state from the input ref in a mount layout effect. The runtime does
 not dispatch synthetic input events.
+
+## Production server entrypoints
+
+By default, a `deno-server`, `node-server`, or `bun` build writes `.output/server/index.mjs`,
+which starts the Nitro server listener on module evaluation, handles `SIGINT` and `SIGTERM`, and
+backs the generated `start` task.
+
+Pass `fetchEntry: true` to `nitroPreset()` or `fresh()` (or `unifiedRuntime.fetchEntry: true` in
+`@netscript/fresh/vite`) to also emit `.output/server/fetch.mjs` and sibling declarations in
+`.output/server/fetch.d.mts` (linked by `// @ts-self-types="./fetch.d.mts"`) in the same Nitro
+build. `.output/server/fetch.mjs` exports `default { fetch, close, [Symbol.asyncDispose] }` and
+named `fetch` and `close` without opening a socket, running plugins, mutating globals, or writing
+to stdout or stderr on import. Builds without `fetchEntry: true` keep the single-entry output
+unchanged. Single-file builds (`inlineDynamicImports: true` or `output.file`), static builds, and
+builds that already define a `fetch` entry reject `fetchEntry: true` with an error.
+
+Both entries share the same compiled Nitro and Fresh application, serving pages, islands, public
+assets with identical cache headers, API routes, Nitro middleware, server hooks, error responses,
+and streaming SSR. Public assets resolve from each bundle's own chunk `import.meta.url` so
+`.output/server/fetch.mjs` works from any working directory and when one host loads multiple built
+apps side by side.
+
+Run `.output/server/fetch.mjs` with `deno serve` (add any application-specific variables or paths
+your routes read to `--allow-env` and `--allow-read`):
+
+```bash
+deno serve --allow-read=.output --allow-env=NO_COLOR,TERM,NETSCRIPT_FRESH_SSR_PASSES --host 127.0.0.1 --port 0 --unstable-no-legacy-abort .output/server/fetch.mjs
+```
+
+Nitro serves public assets before Fresh route middleware runs. To gate `/assets/*` and other static
+files behind authentication, wrap `app.fetch` in the host and validate the session before
+delegating.
+
+Startup runs once on the first request and caches its outcome: if a Nitro plugin throws or rejects,
+every request fails with the same error and no unhandled rejection escapes. When the host does not
+define `request.waitUntil`, `server/fetch.mjs` tracks promises passed to `ctx.waitUntil()` and
+awaits them in `app.close()`. A host-supplied `request.waitUntil` is preserved. `app.close()` has
+no time limit: it rejects new requests, waits until active handlers return a response and fallback
+`waitUntil` tasks settle (not for open response streams or WebSockets), and runs Nitro `close`
+hooks once. Programmatic hosts set their own shutdown deadline and call `await server.shutdown()`
+followed by `await app.close()`; `deno serve` stops the listener on `SIGINT` and `SIGTERM` without
+calling `app.close()`. On `deno-server`, forwarding the original `Request` and
+`Deno.ServeHandlerInfo` (`app.fetch(req, info)`) preserves `Deno.upgradeWebSocket(ctx.req)` and
+Nitro WebSocket upgrades when enabled. On `node-server` and `bun`, WebSocket upgrades stay with
+the host server (`http.Server` `upgrade` events or `Bun.serve({ websocket })`).
 
 ## Docs
 
