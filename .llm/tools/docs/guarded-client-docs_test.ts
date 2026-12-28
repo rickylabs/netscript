@@ -50,7 +50,7 @@ async function runDocExamples(): Promise<void> {
   const contract = fence(tutorial, '// contracts/versions/v1/workspace.contract.ts');
   const generatedClient = fence(
     tutorial,
-    '// apps/dashboard/routes/examples/workspace/(_lib)/workspace-session.ts',
+    '// apps/my-workspace-web/routes/examples/workspace/(_lib)/workspace-session.ts',
   );
   const sdkClient = fence(sdk, '// Authenticated workspace SDK client.');
   const tutorialPolicy = fence(tutorial, '// Explicit public policy');

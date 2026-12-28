@@ -3,7 +3,7 @@ flowchart TB
   host(["Aspire AppHost<br/>declares and starts the resource graph"])
   subgraph resources["Resource graph"]
     postgres[("Postgres")]
-    redis[("Redis cache<br/>default for<br/><code>--cache-backend</code>")]
+    garnet[("Garnet cache<br/>default for<br/><code>--cache-backend</code>")]
     subgraph orders["orders plugin"]
       api(["HTTP API service"])
       worker(["worker<br/>background processor"])
@@ -13,5 +13,5 @@ flowchart TB
   dashboard(["Aspire Dashboard<br/>telemetry, logs, traces"])
   host -->|starts every resource| resources
   postgres -->|database connection| orders
-  redis -->|KV cache connection| orders
+  garnet -->|KV cache connection| orders
   resources -. observed by .-> dashboard

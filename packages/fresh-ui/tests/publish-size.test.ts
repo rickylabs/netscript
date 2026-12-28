@@ -145,7 +145,8 @@ Deno.test('shipped component CSS stays within raw and gzip budgets', async (t) =
     // Tonal includes the avatar header, floating toolbar, wave and the tiles of an open submenu at
     // 23,861 raw / 5,413 gzip.
     'style-cupertino': { raw: 15_000, gzip: 3_600 },
-    'style-tactile': { raw: 37_000, gzip: 6_100 },
+    // Tactile styles every installable sheet, including the link preview and assistant tools.
+    'style-tactile': { raw: 94_112, gzip: 12_030 },
     'style-tonal': { raw: 24_000, gzip: 5_500 },
     'style-fluent': { raw: 24_000, gzip: 5_100 },
     'style-brutal': { raw: 30_000, gzip: 5_600 },

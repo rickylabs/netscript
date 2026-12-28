@@ -69,7 +69,7 @@ non-Deno runtimes are not sandboxed and need their interpreter installed.
 ## Before you begin
 
 - A recent [Deno](https://deno.com/) and the [Aspire](https://aspire.dev) CLI on your `PATH`.
-- Docker running, so Aspire can provision Postgres and Redis.
+- Docker running, so Aspire can provision Postgres and Garnet.
 
 The track uses Postgres, the default; you can swap `--db postgres` for `mysql`, `mssql` or
 `sqlite` when you scaffold. Chapter 1 starts from a fresh scaffold. If NetScript is new to you, the

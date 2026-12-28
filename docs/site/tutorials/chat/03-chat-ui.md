@@ -41,8 +41,8 @@ uses:
 netscript ui:add ai
 ```
 
-The command copies component files into `apps/dashboard/components/ui/`, the `chat-render` parser
-into `apps/dashboard/lib/chat/parse-blocks.ts` and their CSS into `apps/dashboard/assets/ui/`, then
+The command copies component files into `apps/chat-app-web/components/ui/`, the `chat-render` parser
+into `apps/chat-app-web/lib/chat/parse-blocks.ts` and their CSS into `apps/chat-app-web/assets/ui/`, then
 wires the styles and merges any required imports. [Customize Fresh UI](/web-layer/how-to/customize-fresh-ui/)
 explains the ownership model.
 
@@ -65,7 +65,7 @@ Build the page with the `definePage` builder. Resolve the transcript so far with
 island layer:
 
 ```tsx
-// apps/dashboard/routes/chat/[sessionId].tsx
+// apps/chat-app-web/routes/chat/[sessionId].tsx
 import { definePage } from '@app/utils.ts';
 import { resolveChatSnapshot } from '@netscript/fresh/ai';
 import { z } from 'zod';
@@ -113,7 +113,7 @@ from chapter 2. On submit, it appends the user message with `connection.send`, f
 turn, then re-materializes the settled transcript.
 
 ```tsx
-// apps/dashboard/islands/Chat.tsx
+// apps/chat-app-web/islands/Chat.tsx
 import { useSignal } from '@preact/signals';
 import { createNetScriptChatConnection, resolveChatSnapshot } from '@netscript/fresh/ai';
 import type { NetScriptChatMessage, NetScriptChatSnapshot } from '@netscript/fresh/ai';
@@ -241,14 +241,14 @@ With `aspire start` running, open the app in the browser:
 4. Type-check the app:
 
    ```bash
-   deno task --cwd apps/dashboard check
+   deno task --cwd apps/chat-app-web check
    ```
 
 - [ ] `netscript ui:add ai` copied the chat components into `components/ui/` and the parser into `lib/chat/`.
 - [ ] The chat renders the seeded transcript on first paint.
 - [ ] Sending a message produces a persisted assistant reply.
 - [ ] A reload replays the full transcript.
-- [ ] `deno task --cwd apps/dashboard check` is clean.
+- [ ] `deno task --cwd apps/chat-app-web check` is clean.
 
 ## What you built
 

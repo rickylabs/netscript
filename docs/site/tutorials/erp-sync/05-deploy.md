@@ -23,14 +23,14 @@ boots them all with cross-references resolved, without manual orchestration wiri
 
 ## What you will build
 
-The full `my-erp/` resource graph, up with a single `aspire start`: Postgres, Redis, the workers
+The full `my-erp/` resource graph, up with a single `aspire start`: Postgres, Garnet, the workers
 API and processor, and the triggers API and processor that runs your file-watch and cron triggers.
 You initialize the database through the running AppHost and read the import pipeline in the
 Aspire dashboard: resources, console logs, and the traces that connect a file drop to its job
 execution.
 
 {{ comp callout { type: "important", title: "Aspire runs the LOCAL graph and is not a production deployer" } }}
-<code>aspire start</code> turns <code>git clone</code> plus one command into a complete, observable, correctly wired stack on <strong>one machine</strong>. The Postgres and Redis it starts are throwaway Docker containers for development, <strong>not</strong> your production database or cache. Shipping to a remote target (managed infrastructure, your own process lifecycle) is the <a href="/orchestration-runtime/how-to/deploy/">Deploy</a> recipe. The full local walkthrough is <a href="/orchestration-runtime/how-to/deploy-local-aspire/">Deploy locally with Aspire</a>.
+<code>aspire start</code> turns <code>git clone</code> plus one command into a complete, observable, correctly wired stack on <strong>one machine</strong>. The Postgres and Garnet it starts are throwaway Docker containers for development, <strong>not</strong> your production database or cache. Shipping to a remote target (managed infrastructure, your own process lifecycle) is the <a href="/orchestration-runtime/how-to/deploy/">Deploy</a> recipe. The full local walkthrough is <a href="/orchestration-runtime/how-to/deploy-local-aspire/">Deploy locally with Aspire</a>.
 {{ /comp }}
 
 ## Before you begin
@@ -38,7 +38,7 @@ execution.
 You need the complete `my-erp/` workspace from [chapter 4](/tutorials/erp-sync/04-queue-and-cron/):
 the workers and triggers plugins, the `import-products` job, the `normalize-sap` transform task,
 the `product-import-trigger` file watch and the `daily-resync-schedule` cron. Docker must be running
-so Aspire can provision Postgres and Redis. Confirm the AppHost was scaffolded (it is a native
+so Aspire can provision Postgres and Garnet. Confirm the AppHost was scaffolded (it is a native
 Deno TypeScript program, not C#):
 
 ```sh
@@ -59,7 +59,7 @@ edit to `apphost.mts`. With workers and triggers installed, `aspire start` stand
     { name: "aspire (dashboard)", type: "the URL Aspire prints", desc: "Live resource list, console logs, structured logs and traces. The generated local profile allows anonymous dashboard access." },
     { name: "OTLP collector", type: "the OTLP URL Aspire prints", desc: "OpenTelemetry endpoint the dashboard runs; framework spans and structured logs land here automatically." },
     { name: "main", type: "Container (Postgres)", desc: "Throwaway Docker Postgres under the primary target name main, which netscript db commands target while Aspire is up." },
-    { name: "redis", type: "Container (cache)", desc: "Redis cache, the default `--cache-backend`; Redis-compatible. Backs the KV/queue workloads; auto-discovery resolves the queue to it once it is up." },
+    { name: "garnet", type: "Container (cache)", desc: "Garnet is the default Redis-compatible cache. Backs the KV/queue workloads; auto-discovery resolves the queue to it once it is up." },
     { name: "workers API + processor", type: "allocated port + executable", desc: "The API enqueues; a separate background processor drains the queue and runs your import job." },
     { name: "triggers API + processor", type: "allocated port + executable", desc: "The API plus the processor that runs your file-watch and cron triggers." }
   ]
@@ -121,7 +121,7 @@ The most common first-run error is running a <code>netscript db</code> command b
 {{ comp.apiTable({
   caption: "Reading the running ERP sync in the Aspire dashboard",
   rows: [
-    { name: "Resources", type: "tab", desc: "Every container and executable with status and the port it bound. Confirm workers, triggers, postgres, and redis are all green." },
+    { name: "Resources", type: "tab", desc: "Every container and executable with status and the port it bound. Confirm workers, triggers, postgres, and garnet are all green." },
     { name: "Console logs", type: "tab", desc: "stdout/stderr per resource. Open the workers processor to read your import job's log lines; the triggers processor shows the file-watch event." },
     { name: "Structured logs + Traces", type: "tab", desc: "Spans correlated by traceparent. The framework instruments job dispatch and execution automatically, so a file drop → job run trace appears with no extra wiring." }
   ]
@@ -152,14 +152,14 @@ ns-workers executions --limit=10 --json
 Both health checks should return healthy JSON, and the executions feed should show a completed
 `import-products` run for `products_live.csv`.
 
-- [ ] `aspire start` is up; the dashboard lists `postgres`, `redis`, workers, and triggers all green.
+- [ ] `aspire start` is up; the dashboard lists `postgres`, `garnet`, workers, and triggers all green.
 - [ ] `netscript db init/generate` succeeded against the Aspire Postgres.
 - [ ] `curl <workers-endpoint>/health` and `curl <triggers-endpoint>/health` both return healthy.
 - [ ] A file drop produced an `import-products` execution and a dispatch/execution trace in the dashboard.
 
 {{ comp callout { type: "tip", title: "If aspire start will not boot" } }}
 <ul>
-<li><strong>Docker is not running.</strong> Aspire provisions Postgres and Redis through Docker; without the daemon, nothing starts.</li>
+<li><strong>Docker is not running.</strong> Aspire provisions Postgres and Garnet through Docker; without the daemon, nothing starts.</li>
 <li><strong>Wrong directory.</strong> <code>aspire restore</code> and <code>aspire start</code> run from <code>aspire/</code>; <code>netscript db</code> runs from the workspace root.</li>
 <li><strong>Ports in use.</strong> Stop an earlier run only when you know it owns the conflicting
 resource. Read the current run's allocated endpoints from Aspire, then retry.</li>

@@ -46,11 +46,11 @@ a handler for `Deno.serve` via `handler()`, or starts a server directly with `li
 `defineFreshApp<State>(options)` builds that app for you. This is the whole generated entry point:
 
 ```ts
-// apps/dashboard/main.ts
+// apps/my-app-web/main.ts
 import { defineFreshApp } from "@netscript/fresh/server";
 import type { State } from "@app/utils.ts";
 
-export const app = defineFreshApp<State>({ name: "dashboard" });
+export const app = defineFreshApp<State>({ name: "my-app-web" });
 ```
 
 ### Compared with bare Fresh
@@ -132,7 +132,7 @@ export const admin = defineFreshApp<State>({
 // register a health endpoint ahead of the static handler, and a version
 // endpoint ahead of the file-system routes
 export const dashboard = defineFreshApp<State>({
-  name: "dashboard",
+  name: "my-app-web",
   preConfigure: (app) => app.get("/healthz", () => new Response("ok")),
   configure: (app) => app.get("/version", () => new Response("v1")),
 });
@@ -166,7 +166,7 @@ against. The scaffold gives that type one home: `app/utils.ts` declares it and r
 builders already bound to it:
 
 ```ts
-// apps/dashboard/utils.ts
+// apps/my-app-web/utils.ts
 import { createDefine } from "fresh";
 import { definePage as createDefinePage } from "@netscript/fresh/builders";
 
@@ -201,7 +201,7 @@ widens with it, along with the `middleware` array's `ctx`.
   `defineFreshApp()` installs it before any app hooks run. Importing `@netscript/fresh/server` for a
   different helper does not. A custom `new App()` bootstrap must call
   `setCacheProvider(cacheQuery)` itself, or its first provider-backed loader fails.
-- **Adapter imports with their own ordering rules still go first.** The scaffolded dashboard puts
+- **Adapter imports with their own ordering rules still go first.** The scaffolded app puts
   `import '@netscript/kv/redis';` at the top of `main.ts` because that registration has to precede
   the first `getKv()` call. `defineFreshApp` does not sequence module-level side effects for you.
 

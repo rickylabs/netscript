@@ -310,7 +310,7 @@ Once chapter 2 installs auth, the generated `auth/bff.ts` provides `createBrowse
 supplies the procedure input and output types:
 
 ```ts
-// apps/dashboard/routes/examples/workspace/(_lib)/workspace-session.ts
+// apps/my-workspace-web/routes/examples/workspace/(_lib)/workspace-session.ts
 import { WorkspaceContractV1 } from '@my-workspace/contracts';
 import { browserSessionContext, createBrowserSessionClient } from '../../../../../../auth/bff.ts';
 

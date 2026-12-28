@@ -71,7 +71,7 @@ capability and ends with a command whose output you can check.
 {{ comp.featureGrid({ items: [
   {
     title: "1. Scaffold",
-    body: "Create <code>my-shop/</code> with the <code>netscript</code> CLI and boot it under Aspire: Postgres, the Redis cache and your service come up together, and the dashboard answers on the URL Aspire prints.",
+    body: "Create <code>my-shop/</code> with the <code>netscript</code> CLI and boot it under Aspire: Postgres, the Garnet cache and your service come up together, and the dashboard answers on the URL Aspire prints.",
     href: "/tutorials/storefront/01-scaffold/"
   },
   {

@@ -32,11 +32,11 @@ click. The page paints from the KV cache and stays live on the client.
 ## Before you begin
 
 You need [chapter 3](/tutorials/live-dashboard/03-sdk-cache-first-query/)'s
-`apps/dashboard/lib/orders.ts`, exporting `ordersClient` and `ordersQueries`, with
+`apps/my-dashboard-web/lib/orders.ts`, exporting `ordersClient` and `ordersQueries`, with
 `deno task check` clean. Confirm the query module is in place:
 
 ```sh
-deno check apps/dashboard/lib/orders.ts --unstable-kv
+deno check apps/my-dashboard-web/lib/orders.ts --unstable-kv
 ```
 
 A clean check means the typed client and query factory are ready for a page.
@@ -64,7 +64,7 @@ A NetScript route declares its own typed search params. `defineRouteContract` fr
 defaults for missing or malformed query strings. Create the route file:
 
 ```ts
-// apps/dashboard/routes/(dashboard)/dashboard/orders/index.route.ts
+// apps/my-dashboard-web/routes/(dashboard)/dashboard/orders/index.route.ts
 import { defineRouteContract, fallback, paginationSearchSchema } from '@netscript/fresh/route';
 import { z } from 'zod';
 
@@ -98,7 +98,7 @@ The `list` table reads a cached entry from `ordersData`. The island uses a separ
 [Request-scoped resources](/web-layer/resources/) covers resolution order and deduplication.
 
 ```tsx
-// apps/dashboard/routes/(dashboard)/dashboard/orders/index.tsx
+// apps/my-dashboard-web/routes/(dashboard)/dashboard/orders/index.tsx
 import { definePage } from '@app/utils.ts';
 import { dehydrateQueryClient } from '@netscript/fresh/query';
 import { createSsrQueryClient } from '@netscript/fresh/query/ssr';
@@ -158,7 +158,7 @@ slot placement. The `partial` and `partialName` entries turn a layer into a refr
 [Partials](/web-layer/partials/) covers the partial route on the other end:
 
 ```tsx
-// apps/dashboard/routes/(dashboard)/dashboard/orders/index.tsx (continued)
+// apps/my-dashboard-web/routes/(dashboard)/dashboard/orders/index.tsx (continued)
   .withLayer('list', PlaygroundOrdersList, {
     loader: async (ctx) => {
       const cachedEntry = await ctx.resource('ordersData');
@@ -257,7 +257,7 @@ queries before the table renders. The island needs only the snapshot and the inp
 the orders page.
 
 ```tsx
-// apps/dashboard/routes/(dashboard)/dashboard/orders/(_islands)/OrdersQueryIsland.tsx
+// apps/my-dashboard-web/routes/(dashboard)/dashboard/orders/(_islands)/OrdersQueryIsland.tsx
 import {
   HydrationBoundary,
   invalidateServerQueryCache,
@@ -331,7 +331,7 @@ Render the asynchronously loaded stats with the `<Deferred>` component. It is a 
 that wraps the promise and renders a fallback placeholder until it resolves:
 
 ```tsx
-// apps/dashboard/routes/(dashboard)/dashboard/orders/(_components)/StatsLayer.tsx
+// apps/my-dashboard-web/routes/(dashboard)/dashboard/orders/(_components)/StatsLayer.tsx
 import { Deferred } from '@netscript/fresh/defer';
 
 interface StatsProps {
@@ -365,7 +365,7 @@ export default function StatsLayer(props: StatsProps) {
 
 With `aspire start` up, open `/dashboard/orders/` in a browser. A scaffolded Fresh app pins no host
 port, so Aspire allocates one at runtime: in the [Aspire dashboard](/explanation/aspire/) resource
-list, open the `dashboard` resource's endpoint and append `/dashboard/orders/`.
+list, open the `my-dashboard-web` resource's endpoint and append `/dashboard/orders/`.
 
 The orders table renders from the KV cache without a spinner, and a "Refreshing" indicator flickers
 as it revalidates. Advancing an order's status updates its badge at once. Then type-check:
@@ -376,7 +376,7 @@ deno task check
 
 - [ ] `index.route.ts`, `index.tsx`, `(_components)/StatsLayer.tsx`, and
       `(_islands)/OrdersQueryIsland.tsx` all exist under
-      `apps/dashboard/routes/(dashboard)/dashboard/orders/`.
+      `apps/my-dashboard-web/routes/(dashboard)/dashboard/orders/`.
 - [ ] The page renders the orders table from cache on first paint (no spinner flash).
 - [ ] Advancing a status updates the row optimistically.
 - [ ] `deno task check` is clean.

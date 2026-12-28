@@ -163,10 +163,10 @@ distinct from your host app origin** (for example `https://sandbox.acme.example`
 
 ```bash
 # Terminal 1: Fresh host app (http://127.0.0.1:5173)
-deno task --cwd apps/dashboard dev
+deno task --cwd apps/my-app-web dev
 
 # Terminal 2: Dedicated cookieless sandbox proxy (http://127.0.0.1:8788/mcp-sandbox)
-deno run --allow-net --allow-env apps/dashboard/mcp-sandbox.server.ts
+deno run --allow-net --allow-env apps/my-app-web/mcp-sandbox.server.ts
 ```
 
 Both sides enforce fail-closed isolation:
