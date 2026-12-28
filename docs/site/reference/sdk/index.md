@@ -385,14 +385,28 @@ export const membersFor = (userId: string) =>
 
 const members = membersFor('user-7');
 members.list.queryOptions({ limit: 20 }).queryKey;
-// ['members', 'list', { input: { limit: 20 }, scope: 'user-7' }]
-members.list.clientKey(); // ['members', 'list', { scope: 'user-7' }]
+// ['members', 'list', '$netscript.scope', 'user-7', { input: { limit: 20 } }]
+members.list.clientKey(); // ['members', 'list', '$netscript.scope', 'user-7']
 ```
 
 `scope` names the user or account that owns the answers. It is part of every query and mutation key,
 so two users in one `QueryClient` read separate entries. Keys are visible in the page and in
-developer tools: use a stable id of 1 to 64 printable ASCII characters, never a token, a session id
-or an email address. An invalid scope throws a `TypeError`.
+developer tools: use a stable id of 1 to 256 printable ASCII characters, never a token, a session id
+or an email address. A blank or invalid scope throws a `TypeError`.
+
+| Key | Entries it matches |
+| --- | --- |
+| `members.list.clientKey(input)` | One input of this user |
+| `members.list.clientKey()` | Every input of this user |
+| `bridgeInvalidation('members', 'list').queryKey` or `clientKey()` of `createQueryFactory` | Every user, and the entries of `createQueryFactory` |
+| `clientKey(input)` of `createQueryFactory` | The entry of `createQueryFactory` only |
+
+The query function hands TanStack Query's abort signal to the request, together with a `signal` in
+the call context. A cancelled query, an expired loader deadline or an aborted context stops the call.
+
+The factory covers the procedures at the first level of the contract. For a nested router, pass the
+same part of the contract and the client:
+`createDirectQueryFactory('rooms', contract.rooms, client.rooms, { scope })`.
 
 Create one factory per user: per request on the server, per signed-in user in the browser. A
 `partitioned` contribution adds its partition to the key as it does in `createQueryFactory`. Remove

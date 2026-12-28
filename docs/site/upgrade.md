@@ -23,6 +23,25 @@ the tuple, its third element is the declared error value. Use
 `[error, data, definedError, isSuccess]`. Test both a declared error and a failed connection
 with the [SDK error handling guide](/services-sdk/how-to/handle-sdk-errors/).
 
+## SDK service definitions
+
+`defineServices()` now applies `transportPolicy` and `resolveServiceUrl` to the client of a service.
+It ignored both before. If a service in your map already sets one of them, check these effects:
+
+- A service with `cookieJar` or `credentials: 'include'` keeps its client and is absent from
+  `queries` and `queryUtils`. This also applies to a policy whose type allows such a value, for
+  example a variable of type `SdkClientTransportPolicy`. Build its query options with
+  [`createDirectQueryFactory()`](/reference/sdk/#queries-of-one-signed-in-user).
+- `method`, deadlines, retries and compression take effect. An invalid value throws when
+  `defineServices()` runs.
+- A service with an in-process transport throws if it also sets `resolveServiceUrl`, `cookieJar`,
+  `credentials`, `retryAfter` or `requestCompression`. These options require HTTP.
+
+A nested part of a client, such as `client.rooms`, follows the cache policy of the whole client.
+`createQueryFactory()` and `createServiceQueryUtils()` reject it when the client has a `direct-only`
+contribution or a cookie source. With a `partitioned` contribution, its keys now contain the
+partition, so entries stored under the old keys load again.
+
 ## Fresh 3 web runtime
 
 For a Fresh 2 dashboard, run `netscript ui:migrate fresh3 --project-root apps/dashboard --dry-run`.

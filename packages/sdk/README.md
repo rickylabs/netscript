@@ -565,9 +565,12 @@ const options = members.list.queryOptions({ limit: 20 });
 ```
 
 `scope` is part of every query and mutation key, so users who share a `QueryClient` read separate
-entries. It is visible in the page. Use a stable id of 1 to 64 printable ASCII characters, never a
+entries. It is visible in the page. Use a stable id of 1 to 256 printable ASCII characters, never a
 token, a session id or an email address. Create one factory per request on the server and per
 signed-in user in the browser. Clear the query client when the user signs out.
+
+Cancelling the query aborts the request. For a nested router, pass the same part of the contract
+and the client, such as `contract.rooms` and `client.rooms`.
 
 ## Hydrate a query cache
 
