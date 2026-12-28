@@ -70,7 +70,7 @@ Each guide covers one part of that model. Read the one you need.
   [diagnostics](/web-layer/error/). For a worked example of the whole layer, follow
   [the Live Dashboard tutorial](/tutorials/live-dashboard/).
 - [Fresh UI & design](/web-layer/fresh-ui/): the visual layer on top, with the copy-source component
-  registry, design tokens and the scaffolded dashboard app.
+  registry, design tokens and the scaffolded Fresh app.
 
 ## Learn, do, look up
 

@@ -234,10 +234,10 @@ package-dispatch verbs (`enable`, `disable`, `setup`); `update` uses the install
 
 For `plugin resource add`, pass the installed plugin name, a frontend starter resource name, and
 `--app <target>` (an enabled app name in `NetScript.Apps`, a workspace member path such as
-`apps/web`, or `.` for a single-app workspace root):
+`apps/my-app-web`, or `.` for a single-app workspace root):
 
 ```sh
-netscript plugin resource add ai chat-route --app web
+netscript plugin resource add ai chat-route --app my-app-web
 ```
 
 Each landed starter carries a `@netscript-starter` provenance header identifying the plugin,
@@ -484,18 +484,18 @@ See [customize Fresh UI](/web-layer/how-to/customize-fresh-ui/) and the
 
 `netscript ui:migrate` shows the available migrations:
 
-- `netscript ui:migrate charts` adds `@netscript/charts` to the Deno import map. It moves horizontal bars to `Ranking`, columns and single series to `OverTime`, and rings to `Share`. For multiple series, computed variants or custom props, it lists the file and line and keeps the old call. The copied files and their stylesheets remain in place.
 - `netscript ui:migrate variants` converts 0.0.8 Utility component modifiers and anatomy to the shared data-attribute contract. <!-- copy-ok: version historical breaking-change release scope per R-COPY-VERSION -->
-- `netscript ui:migrate preact11` rewrites `JSX.<DomAttributes>` references to `'preact'` type imports, supplies explicit `useRef` initializers, wraps `<a role='listitem'>` in `<div role='listitem'>`, and raises `preact` / `@preact/signals` / `preact-render-to-string` pins.
 - `netscript ui:migrate fresh3` migrates Fresh 2 apps (`deno.json`, `vite.config.ts`, `createDefine`, `Partial`, `Head`, `IS_BROWSER`, `HttpError`, and route `handler` → `handlers` while preserving `_middleware.ts`) to `@netscript/fresh` Fresh 3 and standalone Nitro `.output/`.
+- `netscript ui:migrate preact11` rewrites `JSX.<DomAttributes>` references to `'preact'` type imports, supplies explicit `useRef` initializers, wraps `<a role='listitem'>` in `<div role='listitem'>`, and raises `preact` / `@preact/signals` / `preact-render-to-string` pins.
+- `netscript ui:migrate charts` adds `@netscript/charts` to the Deno import map. It moves horizontal bars to `Ranking`, columns and single series to `OverTime`, and rings to `Share`. For multiple series, computed variants or custom props, it lists the file and line and keeps the old call. The copied files and their stylesheets remain in place.
 
-Preview the changes before applying them:
+Preview the migrations in the order shown in the [Upgrade guide](/upgrade/#fresh-3-web-runtime).
 
 ```sh
-netscript ui:migrate charts --project-root apps/my-app-web --dry-run
 netscript ui:migrate variants --project-root apps/my-app-web --dry-run
-netscript ui:migrate preact11 --project-root apps/my-app-web --dry-run
 netscript ui:migrate fresh3 --project-root apps/my-app-web --dry-run
+netscript ui:migrate preact11 --project-root apps/my-app-web --dry-run
+netscript ui:migrate charts --project-root apps/my-app-web --dry-run
 ```
 
 Run the same command without `--dry-run` to apply, then run the app's `deno task check`.

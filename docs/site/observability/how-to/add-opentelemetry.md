@@ -57,7 +57,7 @@ aspire start
 Open the dashboard at the URL Aspire prints; the generated local profile allows anonymous access
 and select the **Traces** tab. It stays empty until you exercise something, and it updates live.
 
-The resource graph lists `postgres`, `redis`, `workers-api`, `workers`, `sagas-api`, `sagas`,
+The resource graph lists `postgres`, `garnet`, `workers-api`, `workers`, `sagas-api`, `sagas`,
 `triggers-api`, `triggers`, `auth-api` and the durable-streams service, each API on its assigned
 port. Every resource exports telemetry to the OTLP endpoint at the OTLP URL Aspire prints, and the
 dashboard reads from there.

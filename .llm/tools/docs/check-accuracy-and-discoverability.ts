@@ -278,12 +278,19 @@ export function checkScaffoldAppCommands(content: string, path: string): void {
       /\bnetscript init ([a-z][a-z0-9-]*)(?=[\s<`"\\]|$)([^\n<`"\\]*)/g,
     )
   ) {
-    const explicitName = /--app-name[ =]+([a-z][a-z0-9-]*)/.exec(options)?.[1];
+    const explicitName = /--app-name[ \t=]+["']?([a-z][a-z0-9-]*)/.exec(options)?.[1];
     appNames.add(explicitName ?? deriveDefaultAppName(project));
   }
   if (appNames.size === 0) return;
 
-  for (const [, app] of content.matchAll(/--(?:cwd|project-root) ["']?apps\/([a-z][a-z0-9-]*)/g)) {
+  const appDirectories = content.matchAll(
+    /--(?:cwd|project-root)[ \t=]+["']?(?:\.\/)?apps\/([a-z][a-z0-9-]*)/g,
+  );
+  // Deno Deploy's --app selects a remote project, not a Fresh workspace member.
+  const appSelectors = content.matchAll(
+    /\bnetscript\s+(?:ui:[a-z-]+|tokens\s+[a-z-]+|generate\s+(?:routes|resource)|plugin\s+(?:install|resource\s+add))\b[^\n`"\\]*?\s--app[ \t=]+["']?(?:apps\/)?([a-z][a-z0-9-]*)(?=[\s"'\x60<\\]|$)/g,
+  );
+  for (const [, app] of [...appDirectories, ...appSelectors]) {
     if (!appNames.has(app)) {
       throw new Error(
         `${path}: command uses apps/${app}; the page scaffolds ${

@@ -130,7 +130,7 @@ import '@netscript/kv/redis';
 import { defineFreshApp } from '@netscript/fresh/server';
 import type { State } from '@app/utils.ts';
 
-export const app = defineFreshApp<State>({ name: 'dashboard' });
+export const app = defineFreshApp<State>({ name: 'my-dashboard-web' });
 ```
 
 The Vite config adds NetScript's Fresh build plugin next to the Fresh and Tailwind plugins.

@@ -398,7 +398,7 @@ Beyond `serve()`, `createService()` supports three server composition capabiliti
   rejected. Add an explicit allow rule for public-but-authenticated routes instead of relaxing the
   default.
 - **Start Aspire first for database-backed services.** `aspire start` must bring up Postgres and
-  Redis (dashboard at the URL Aspire prints) before any
+  Garnet (dashboard at the URL Aspire prints) before any
   `netscript db` command, or the readiness probe fails.
 
 ## Next steps

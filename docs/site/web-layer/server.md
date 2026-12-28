@@ -201,7 +201,7 @@ widens with it, along with the `middleware` array's `ctx`.
   `defineFreshApp()` installs it before any app hooks run. Importing `@netscript/fresh/server` for a
   different helper does not. A custom `new App()` bootstrap must call
   `setCacheProvider(cacheQuery)` itself, or its first provider-backed loader fails.
-- **Adapter imports with their own ordering rules still go first.** The scaffolded dashboard puts
+- **Adapter imports with their own ordering rules still go first.** The scaffolded app puts
   `import '@netscript/kv/redis';` at the top of `main.ts` because that registration has to precede
   the first `getKv()` call. `defineFreshApp` does not sequence module-level side effects for you.
 

@@ -82,7 +82,7 @@ data):
   {
     label: "routes/index.tsx",
     lang: "tsx",
-    code: "import HomeView from './(_components)/home-view.tsx';\nimport { appRoutes } from '@app/router.ts';\nimport { definePage } from '@app/utils.ts';\n\nexport const homePage = definePage()\n  .withRoute(appRoutes.home)\n  .withMeta(() => ({ title: 'my-app — dashboard', description: 'My app overview.' }))\n  .withLayer('home', HomeView, () => ({\n    projectName: 'my-app',\n    appName: 'dashboard',\n    routes: [\n      { title: 'Dashboard', href: appRoutes.dashboard.href(), description: 'Operational overview.', cta: 'Open', badge: 'app' },\n    ],\n  }))\n  .withLayout((slots) => slots.home())\n  .build();\n\nexport const { default: page } = homePage;\nexport { page as default };"
+    code: "import HomeView from './(_components)/home-view.tsx';\nimport { appRoutes } from '@app/router.ts';\nimport { definePage } from '@app/utils.ts';\n\nexport const homePage = definePage()\n  .withRoute(appRoutes.home)\n  .withMeta(() => ({ title: 'my-app — dashboard', description: 'My app overview.' }))\n  .withLayer('home', HomeView, () => ({\n    projectName: 'my-app',\n    appName: 'my-app-web',\n    routes: [\n      { title: 'Dashboard', href: appRoutes.dashboard.href(), description: 'Operational overview.', cta: 'Open', badge: 'app' },\n    ],\n  }))\n  .withLayout((slots) => slots.home())\n  .build();\n\nexport const { default: page } = homePage;\nexport { page as default };"
   },
   {
     label: "Add a brand-new page",
@@ -173,7 +173,7 @@ registry. `ui:add` copies source files into your app: components to
 `assets/ui/`. It then wires the CSS and merges any required `deno.json` imports.
 
 ```bash
-# Add one component (or a named collection) to the dashboard app
+# Add one component (or a named collection) to the Fresh app
 netscript ui:add dropzone
 
 # Add one part of the chat, for example the message renderer

@@ -18,9 +18,8 @@ to every other primitive with the same tokens.
 
 ## The package and the scaffolded app {#two-layers-one-design-grammar}
 
-The package and the app are easy to conflate. `@netscript/fresh` is the reusable package you import
-into any Fresh app. `apps/my-app-web` is one app that consumes it. On this page, "the dashboard"
-means the scaffolded app.
+`@netscript/fresh` is the package you import into a Fresh app. The scaffold at
+`apps/my-app-web` uses it.
 
 {{ comp.apiTable({
   caption: "The meta-framework vs. the scaffolded app",
@@ -93,13 +92,13 @@ The app's dev server reads <code>PORT</code> and binds to its assigned port, wit
 <code>/health</code>. The <strong>Aspire dashboard</strong> at
 the URL Aspire prints is separate: it shows the whole
 resource graph. Start the platform with <code>cd aspire &amp;&amp; aspire start</code> (Postgres,
-Redis and every service), or run the app on its own with
+Garnet and every service), or run the app on its own with
 <code>deno task --cwd apps/my-app-web dev</code>.
 {{ /comp }}
 
 ## Contract-driven by default
 
-The dashboard has no hand-rolled `fetch` calls. `lib/example-service.ts` turns your
+`lib/example-service.ts` turns your
 `UsersContractV1` into a typed client and TanStack-Query factories through the NetScript SDK. The
 `users` service implements the same contract object, so the UI cannot drift from the API.
 
@@ -221,7 +220,7 @@ For operational settings forms that handle credentials, headers, or recipient li
 
 ## Scope
 
-The dashboard is a working, contract-wired showcase, not a finished product UI. It ships the `users`
+The scaffolded app ships the `users`
 example (server-prefetched list and optimistic status mutation), a telemetry example, a CRUD example,
 a health page, and the design gallery. Copy these patterns rather than shipping them as features:
 build your screens with the same `definePage`, island, and query-factory shape on
@@ -232,10 +231,10 @@ build your screens with the same `definePage`, island, and query-factory shape o
 {{ comp.apiTable({
   caption: "Fresh UI runtime surface",
   rows: [
-    { name: "Assigned", type: "port", desc: "Dashboard dev server (reads Deno.env.get('PORT')). Standalone: deno task --cwd apps/my-app-web dev." },
+    { name: "Assigned", type: "port", desc: "Fresh dev server (reads Deno.env.get('PORT')). Standalone: deno task --cwd apps/my-app-web dev." },
     { name: "/health", type: "HTTP", desc: "App health route logged at startup (e.g. /health on its assigned port)." },
-    { name: "the URL Aspire prints", type: "Aspire", desc: "Aspire dashboard that orchestrates the dashboard alongside services/plugins; the generated local profile allows anonymous access." },
-    { name: "Assigned", type: "upstream", desc: "The users service the dashboard's typed client calls, using the same UsersContractV1." },
+    { name: "the URL Aspire prints", type: "Aspire", desc: "The Aspire dashboard shows the Fresh app, services, and plugins. The generated local profile allows anonymous access." },
+    { name: "Assigned", type: "upstream", desc: "The users service the Fresh app's typed client calls, using the same UsersContractV1." },
     { name: "Assigned", type: "streams", desc: "The durable-streams Aspire service the @netscript/fresh/streams client consumes over HTTP/SSE (producer runtime in @netscript/plugin-streams-core)." }
   ]
 }) }}

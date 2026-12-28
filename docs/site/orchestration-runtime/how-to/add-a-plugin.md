@@ -27,9 +27,9 @@ You need:
 ] }) }}
 
 - **Aspire running, if you plan to run the plugin.** Installing and registering a plugin works
-  offline. Workers and sagas need a database and Redis to run; auth needs a database only with
-  the `better-auth` backend. Start the local stack with
-  `cd aspire && aspire start`, as in [Run the stack with Aspire](/explanation/aspire/).
+  offline. Start the local stack with `cd aspire && aspire start` to provision Postgres and the
+  default Garnet cache. To use Redis, scaffold with `--cache-backend redis`. The auth plugin
+  needs a database when using the `better-auth` backend. See [Run the stack with Aspire](/explanation/aspire/).
 
 Commands target the current directory. Pass `--project-root <path>` to target another workspace,
 and run `netscript plugin install --help` for the option list of your installed version.

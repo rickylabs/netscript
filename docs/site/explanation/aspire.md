@@ -19,7 +19,7 @@ system instead of treating it as a black box.
 Running a multi-plugin NetScript project locally means running a small fleet, not one server:
 
 - An example oRPC **service** (`defineService`) on its assigned port.
-- A **Fresh** dashboard app.
+- A **Fresh** app.
 - Each runtime plugin's **HTTP API**: `workers-api`, `sagas-api`, `triggers-api`, and `auth-api`
   on their assigned high-range ports, plus the durable-`streams` runtime on its assigned port.
 - Each plugin's **isolated background processors**: the workers and sagas runners and the triggers

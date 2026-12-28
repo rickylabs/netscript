@@ -10,7 +10,7 @@ flowchart TB
   subgraph two["Pass 2: resolve references, inject env"]
     apis(["4. Plugin APIs<br/>workers-api, sagas-api<br/>triggers-api, auth-api<br/>streams (port)"])
     background(["5. Background processors<br/><code>workers/runtime.ts</code><br/><code>sagas/runtime.ts</code><br/><code>triggers/runtime.ts</code>"])
-    apps(["6. Apps<br/>dashboard (Fresh)"])
+    apps(["6. Apps<br/>my-app-web (Fresh)"])
     tools(["7. Tools"])
   end
   start --> host
