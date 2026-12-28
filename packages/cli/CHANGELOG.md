@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `db adopt` and `ui:migrate` are temporary, for the upgrade of a project that already exists. Only the
+  beta versions have them.
 - `db adopt` converts the whole Prisma schema: nested `.prisma` files, the path in the Prisma config,
   foreign keys with their actions, relations, indexes with their conditions, and every type and
   default. It compares the result with the live database and creates it in a rolled-back transaction

@@ -91,7 +91,10 @@ export class MigrateUiCommand extends CliCommand<CliffyCommand> {
 
     return new Command()
       .name('ui:migrate')
-      .description('Migrate app-owned Fresh UI copies and Fresh runtime code')
+      .description(
+        'Migrate app-owned Fresh UI copies and Fresh runtime code ' +
+          '(temporary: only the beta versions have these commands)',
+      )
       .action(function () {
         this.showHelp();
       })

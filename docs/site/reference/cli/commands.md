@@ -310,7 +310,7 @@ carries the target-management and migration-history verbs:
 | `netscript db dto-emit`           | Verify or emit standalone browser-safe Zod DTO modules without `drizzle-orm` imports. Flags: `--db <target>`, `--project-root <path>`, `--json`. |
 | `netscript db doctor`             | Inspect server compatibility, scoped runtime and replication roles, pending migrations, catalog drift, and multi-writer local SQLite or Turso advisories. Flags: `--db <target>`, `--mode <auto\|aspire\|direct>`, `--url <url>`, `--project-root <path>`, `--json`. |
 | `netscript db sync [pull\|push\|status]` | Synchronize a Turso `Mode: 'Sync'` embedded replica with its remote primary (`pull`, `push`, or `status`). Flags: `--db <target>`, `--mode <auto\|aspire\|direct>`, `--url <url>`, `--sync-url <url>`, `--auth-token <token>`, `--project-root <path>`, `--json`. |
-| `netscript db adopt`              | Convert a Prisma PostgreSQL workspace and its database into the Drizzle space `public` and the plugin spaces `ns_auth`, `ns_sagas`, `ns_workers` and `ns_triggers`. Flags: `--db <target>`, `--url <url>`, `--yes`, `--dry-run`, `--skip-workspace-cutover`, `--project-root <path>`, `--json`. See [Adopt a Prisma database](#adopt-a-prisma-database). |
+| `netscript db adopt`              | Temporary. Convert a Prisma PostgreSQL workspace and its database into the Drizzle space `public` and the plugin spaces `ns_auth`, `ns_sagas`, `ns_workers` and `ns_triggers`. Flags: `--db <target>`, `--url <url>`, `--yes`, `--dry-run`, `--skip-workspace-cutover`, `--project-root <path>`, `--json`. See [Adopt a Prisma database](#adopt-a-prisma-database). |
 
 > [!IMPORTANT]
 > Database commands that connect to a live database require Aspire to be running
@@ -333,7 +333,11 @@ the file and the option.
 
 ### Adopt a Prisma database
 
-`netscript db adopt` plans the whole change first. `--dry-run` prints the plan. Without `--yes` the
+`netscript db adopt` is a temporary command for one move, from a NetScript project with Prisma to
+Drizzle. Only the beta versions of the CLI have it.
+[Run it from a published beta](/upgrade/#migration-commands) when your CLI is newer.
+
+The command plans the whole change first. `--dry-run` prints the plan. Without `--yes` the
 command asks before it starts.
 
 | Part | What the command does |
@@ -545,6 +549,10 @@ See [customize Fresh UI](/web-layer/how-to/customize-fresh-ui/) and the
 [Fresh UI reference](/reference/fresh-ui/).
 
 ## `ui:migrate`: migrate app-owned Fresh UI copies and Fresh runtime code
+
+These commands are temporary, for the upgrade of an app that already exists. Only the beta versions of
+the CLI have them. [Run them from a published beta](/upgrade/#migration-commands) when your CLI is
+newer.
 
 `netscript ui:migrate` shows the available migrations:
 

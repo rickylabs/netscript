@@ -9,6 +9,18 @@ description: Update Fresh apps, oRPC contracts, SDK error handling, stream reade
 Start with the workspace changes that affect both ends of a request. Update the service and its
 clients together, then rebuild the web app and check its generated files.
 
+## Migration commands
+
+`netscript db adopt` and `netscript ui:migrate` change a project once, for this upgrade. They are
+temporary, and only the beta versions of the CLI have them. Every published version stays available,
+so you can also run them from a beta without installing it. Replace `<beta-version>` with the last
+beta:
+
+```bash
+deno run -A jsr:@netscript/cli@<beta-version> db adopt --dry-run --url <owner-url>
+deno run -A jsr:@netscript/cli@<beta-version> ui:migrate fresh3 --project-root apps/my-app-web --dry-run
+```
+
 ## oRPC v2 and Hono 5
 
 On an oRPC contract, replace `.route({ method, path })` with
@@ -472,10 +484,17 @@ authentication and privilege denials to `db.policy.denied`:
   `SQLITE_AUTH`, and remote Turso HTTP `401` and `403`). A SQL Server `ELOGIN` error without a
   server error number maps to `db.connection.unavailable`.
 
+A third new code, **`db.rls.snapshot_filtered`** (HTTP 403 `FORBIDDEN`, `retryable: false`), belongs to
+[CDC and embedded realtime](/data-persistence/realtime-and-caching/) on PostgreSQL. Both fail with it
+at the start when row-level security applies to the database role. Connect with a role that has
+`BYPASSRLS`. A CDC projection that needs no initial snapshot can set `initialSnapshot: false`
+instead.
+
 Update any code that consumes `DbError`:
 
-- **Exhaustive switches and lookup tables:** add `db.query.invalid_input` and `db.query.failed` to
-  every exhaustive `switch` over `DbErrorCode` and every `Record<DbErrorCode, ...>` map.
+- **Exhaustive switches and lookup tables:** add `db.query.invalid_input`, `db.query.failed` and
+  `db.rls.snapshot_filtered` to every exhaustive `switch` over `DbErrorCode` and every
+  `Record<DbErrorCode, ...>` map.
 - **Custom retry rules:** only HTTP 503 and 504 codes (`db.connection.unavailable`,
   `db.connection.timeout`, `db.tx.serialization_failure`, `db.tx.deadlock_detected`) set
   `retryable: true`. Built-in bounded retry consumers (sagas, triggers, and workers) continue to

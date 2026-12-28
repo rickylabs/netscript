@@ -18,6 +18,9 @@
   (HTTP 500 `INTERNAL_SERVER_ERROR`, non-retryable) to `DbErrorCode` so invalid data inputs,
   schema faults, raised SQL exceptions, and unclassified query failures no longer collapse into
   retryable `db.connection.unavailable` responses.
+- Add `db.rls.snapshot_filtered` (HTTP 403 `FORBIDDEN`, non-retryable) to `DbErrorCode`. CDC with an
+  initial snapshot and embedded realtime fail with it at the start when row-level security applies to
+  the database role.
 
 - Prisma transaction admission failures with code `P2028` and no SQLSTATE are retryable
   before callback entry. The same code at commit remains non-retryable.

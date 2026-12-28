@@ -1,6 +1,8 @@
 /**
  * Read the `.prisma` files that `netscript db adopt` converts and removes.
  *
+ * Temporary: https://github.com/rickylabs/netscript/issues/3394 removes this entry with the command.
+ *
  * The Prisma config file is parsed and never runs. What only the running file knows is a problem in
  * the result, so that a caller can stop before it changes something.
  *

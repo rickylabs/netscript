@@ -95,7 +95,12 @@ export function formatAdoptConfirmationSummary(
   return [...lines, ...(schema ? describeSchema(schema) : [])].join('\n');
 }
 
-/** Create `netscript db adopt`. */
+/**
+ * Create `netscript db adopt`.
+ *
+ * Temporary: https://github.com/rickylabs/netscript/issues/3394 removes the command before the first
+ * release candidate of 0.1.0.
+ */
 export function createDbAdoptCommand(
   deps: DbOperationCommandDependencies,
   confirmOverride?: AdoptPrismaDatabasePorts['confirm'],
@@ -103,7 +108,8 @@ export function createDbAdoptCommand(
   return new Command()
     .name('adopt')
     .description(
-      'Adopt an existing 0.0.x Prisma PostgreSQL database into Drizzle PG 18 spaces',
+      'Adopt an existing 0.0.x Prisma PostgreSQL database into Drizzle PG 18 spaces ' +
+        '(temporary: only the beta versions have this command)',
     )
     .option('--db <target:string>', 'Database target key')
     .option('--target <target:string>', 'Alias for --db')
