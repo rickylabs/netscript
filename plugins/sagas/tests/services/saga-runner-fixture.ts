@@ -1,7 +1,11 @@
 /** A saga runner over each durable store, fed by the queue behind the HTTP publish endpoint. */
 import { DenoKvAdapter } from '@netscript/kv';
 import { createTestSqliteDatabase } from '@netscript/database-drizzle-sqlite/testing';
-import type { SagaDefinition, SagaTransitionRecord } from '@netscript/plugin-sagas-core/domain';
+import type {
+  SagaDefinition,
+  SagaInstanceId,
+  SagaTransitionRecord,
+} from '@netscript/plugin-sagas-core/domain';
 import type { SagaStorePort } from '@netscript/plugin-sagas-core/runtime';
 import { KvSagaStore } from '@netscript/plugin-sagas-core/stores';
 import { MemoryQueueAdapter } from '@netscript/queue/testing';
@@ -49,8 +53,11 @@ export const STORES: Readonly<
   },
   'Drizzle store': async (run) => {
     await using database = await createTestSqliteDatabase({ spaces: [sqliteSpace] });
-    const store = createDrizzleSqliteSagaTransitionStore(database.db as never);
-    await run({ store, transitions: (instanceId) => store.transitions(instanceId as never) });
+    const store = createDrizzleSqliteSagaTransitionStore(database.db);
+    await run({
+      store,
+      transitions: (instanceId) => store.transitions(instanceId as SagaInstanceId),
+    });
   },
 };
 
