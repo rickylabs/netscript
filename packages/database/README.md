@@ -34,7 +34,8 @@ const webMax = limits.limitFor('web', 0); // 8
 | Subpath | Purpose |
 | --- | --- |
 | `.` | Narrow ports (`DbHealthPort`, `DbConnectionPort`, `TransactionPort`), `DbError` / `requireRow`, `allocateConnections`, `withTransaction`, and URI helpers |
-| `./contracts` | Browser-safe `DbError` (with optional server-side `sqlState` and `constraint`), `DbErrorCode`, `DbErrorPhase`, `DbErrorBoundaryContext`, `DbDriverErrorMapper`, `DbRpcCode`, and `requireRow` |
+| `./contracts` | Browser-safe `DbError`, `DbErrorCode`, `DbDriverErrorMapper`, `DbRpcCode`, and `requireRow` |
+| `./driver` | For the authors of a database adapter: `createDriverErrors`, `settleTransaction`, `classifySqlstate`, and the classification of PostgreSQL errors |
 | `./ports` | Database kernel ports (`DbHealthPort`, `DbCapabilities`, `TransactionPort`, `MigrationPort`, `SeedPort`, `DbOperations`, `TransactionOptions`) |
 | `./ports/operations` | Narrow `DbOperations` contract for service-layer data access |
 | `./runtime` | Request-scoped database execution context helpers |
@@ -76,9 +77,9 @@ await notify.close();
 await client.close();
 ```
 
-Pass an optional synchronous `mapError?: DbDriverErrorMapper` to `createPostgresCommandClient` to
-distinguish `acquire` pool-wait timeouts, `transaction` deadlines, `begin` errors, `query`
-statement timeouts (`57014`), and `commit` failures by `context.phase`.
+`mapError` on `createPostgresCommandClient` replaces a `DbError` with an error of your application.
+It gets the raw driver error, the phase (`acquire`, `begin`, `query`, `transaction` or `commit`) and
+the default error.
 
 ## Aspire Connection Strings
 

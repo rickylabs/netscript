@@ -181,7 +181,7 @@ function cancel(work: { cancel(): Promise<void> } | undefined): void {
 /** Nothing when the time is over. A late result or failure is dropped. */
 async function within<T>(work: Promise<T>, waitMs: number): Promise<T | undefined> {
   const { promise: over, resolve } = Promise.withResolvers<undefined>();
-  const timer = setTimeout(resolve, waitMs);
+  const timer = setTimeout(() => resolve(undefined), waitMs);
   try {
     return await Promise.race([work, over]);
   } finally {

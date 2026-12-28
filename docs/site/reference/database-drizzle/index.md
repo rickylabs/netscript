@@ -60,7 +60,6 @@ adapter must still verify the live grants and tenant filters.
 | `defineView`, `ViewOptions`, `ViewDescriptor` | Bind a view to its validation schema and read policy. A view across tenants cannot grant tenant reads. |
 | `ViewSource` | Identify a source by owning space and physical relation name. |
 | `pgExtension`, `PgExtensionOptions`, `PgExtension` | Describe columns, helpers, validation and installation requirements. The operator approves installation separately. |
-| `classifySqlstate` | Classify a five-character SQLSTATE code (with optional server routine) into a `DbErrorCode` using the table shared by telemetry and the PostgreSQL adapter. |
 
 ## Requests and pages
 

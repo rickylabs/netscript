@@ -412,6 +412,56 @@ Update any code that consumes `DbError`:
   `db.query.invalid_input`; review custom retry policies that branch on `error.retryable`,
   `error.status === 503`, or `error.code === 'db.connection.unavailable'`.
 
+## Database transaction errors
+
+`transaction()`, `withSpaces()` and `execute()` of the
+[database adapters](/reference/database/#errors-of-a-transaction) no longer turn each error into a
+`DbError`:
+
+- **Errors of your callback:** `catch` receives the object that the callback threw, where it
+  received a `DbError`. Test the class before you read a field, and rethrow what you do not know. An
+  error of your application now also reaches the error handler of your service with its own message.
+- **Unknown result of `COMMIT`:** the code is `db.tx.unknown_commit_outcome` whenever the server got
+  `COMMIT` and its answer is missing, also after an abort or a deadline. `retryable` is `false`,
+  because the change can be stored. Look for it before you repeat the transaction.
+- **Refused `COMMIT`:** an SQLSTATE that answers `COMMIT` keeps its own code. A lock timeout of a
+  deferred trigger gives `db.connection.timeout`.
+- **Statement errors that the callback catches:** on PostgreSQL, a failed statement aborts the
+  transaction. A callback that catches the error and returns a value now rejects, and `afterCommit`
+  does not run. Put the statement in a nested `transaction()` to continue after its error.
+- **Transaction options:** on PostgreSQL, `d.transaction(callback, config)` inside `execute()`
+  applies `isolationLevel`, `accessMode`, `deferrable` and `snapshot`. PostgreSQL refuses an option
+  that is not valid at this point, such as another isolation level in a nested transaction.
+- **Aborted transactions in SQLite and Turso:** the promise settles after the callback has ended,
+  as with the other databases. Pass `tx.signal` to the work in the callback, so that it ends soon.
+- **`createPostgresCommandClient`:** it rejects with a `DbError`, where it passed on the error of
+  `postgres`. Read `error.sqlState` where you read `error.code`. The option `timeout` includes the
+  wait for the answer to `COMMIT`.
+
+```ts
+import { DbError } from "@netscript/database/contracts";
+import { database, orders } from "./database.ts";
+import { closeOrder, OrderClosedError } from "./orders.ts";
+
+export async function close(id: string): Promise<"closed" | "already-closed"> {
+  try {
+    await database.transaction((tx) => closeOrder(tx, id));
+    return "closed";
+  } catch (error) {
+    if (error instanceof OrderClosedError) return "already-closed";
+    if (error instanceof DbError && error.code === "db.tx.unknown_commit_outcome") {
+      const order = await orders.find(id);
+      if (order?.closed) return "closed";
+    }
+    throw error;
+  }
+}
+```
+
+To get an error of your application for a driver error, set
+[`mapError`](/reference/database-drizzle-postgres/#driver-errors) on the PostgreSQL adapter or on
+the command client.
+
 ## Database control plane and `@babel/parser` 8
 
 [`@netscript/database-drizzle`](/reference/database-drizzle/) now uses `@babel/parser` `8.1.9`,

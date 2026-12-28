@@ -23,6 +23,7 @@ see the [Drizzle integration](../database-drizzle/index.md) and the dialect adap
 | --- | --- | --- |
 | `@netscript/database` | `./mod.ts` | Root surface: [ports](#ports), [browser-safe errors](#database-errors), [pool allocation](#root-helpers-and-pool-allocation), and URI helpers. |
 | `@netscript/database/contracts` | `./src/contracts/mod.ts` | [Browser-safe errors and row selection](#database-errors). |
+| `@netscript/database/driver` | `./src/driver/mod.ts` | [Driver errors and `COMMIT` results for a database adapter](#database-adapters). |
 | `@netscript/database/ports` | `./ports/mod.ts` | [Narrow database kernel ports and shared types](#ports). |
 | `@netscript/database/ports/operations` | `./src/ports/operations.ts` | [Port inputs and results](#ports). |
 | `@netscript/database/runtime` | `./src/runtime/mod.ts` | [Server identity and transaction scopes](#transaction-scopes). |
@@ -38,22 +39,41 @@ see the [Drizzle integration](../database-drizzle/index.md) and the dialect adap
 Import `DbError` and `requireRow` from `@netscript/database/contracts` in the browser or on the
 server. The module loads no drivers. `requireRow(rows)` returns the first row. An empty array
 raises a `DbError` with code `db.query.not_found`, HTTP status 404 and RPC code `NOT_FOUND`.
-When reported by the database server, `DbError` also carries optional validated `sqlState` (five
-characters matching `[0-9A-Z]`) and `constraint` (a bounded schema identifier) for server-side
-branching. Table names, column names, `detail`, `hint`, and raw driver messages are excluded, and
-wire error handlers omit `sqlState` and `constraint` from client responses. Use `nextAction` for
-guidance. If the commit outcome is unknown, check whether the change committed before retrying.
+
+`sqlState` is the SQLSTATE that the server reported and `constraint` the name of the violated
+constraint, for decisions in your server code. Both are getters outside the object, so a response, a
+log and a copy of the error do not contain them. A `DbError` has no `cause`, and it contains no
+message, table, column or value from the driver. `nextAction` says what the caller can do.
 
 | Symbol | Kind | Signature | Description |
 | --- | --- | --- | --- |
-| `DbError` | class | `class DbError extends Error` | Structured database error carrying code, HTTP status, RPC code, optional server-side `sqlState` and `constraint`, and next action. |
+| `DbError` | class | `class DbError extends Error` | Database error with a code, an HTTP status, an RPC code, the next action, and `sqlState` and `constraint` for server code. |
 | `DbErrorCode` | type alias | `type DbErrorCode` | Closed vocabulary of framework database error codes. |
-| `DbErrorDetails` | interface | `interface DbErrorDetails` | Optional structured diagnostics attached to a `DbError`, including `sqlState` and `constraint`. |
-| `DbErrorPhase` | type alias | `type DbErrorPhase` | Driver-boundary phase (`'acquire' \| 'begin' \| 'query' \| 'transaction' \| 'commit' \| 'rollback'`). |
-| `DbErrorBoundaryContext` | interface | `interface DbErrorBoundaryContext` | Frozen phase, target, space, `sqlState`, `constraint`, and `defaultError` passed to a `DbDriverErrorMapper`. |
-| `DbDriverErrorMapper` | type alias | `type DbDriverErrorMapper` | Synchronous opt-in hook `(raw: unknown, context: DbErrorBoundaryContext) => Error \| undefined` run at the driver boundary before raw driver details are discarded. |
+| `DbErrorDetails` | interface | `interface DbErrorDetails` | The enumerable fields of a `DbError`. |
+| `DbDriverErrorMapper` | type alias | `type DbDriverErrorMapper` | Function for the option `mapError`. It gets the raw driver error, the phase and the default `DbError`, and returns an error of the application or nothing. |
 | `DbRpcCode` | type alias | `type DbRpcCode` | Closed RPC status code mapping for `DbError`. |
 | `requireRow` | function | `function requireRow<T>(rows: readonly T[]): T` | Return the first row or throw `DbError('db.query.not_found')`. |
+
+### Errors of a transaction
+
+An error that your callback throws reaches the caller as the same object. This applies to
+`transaction()`, to a nested transaction and to `execute()` of a space, with each database adapter.
+`instanceof` works after the call as it does inside the callback.
+
+A driver error reaches your code as one `DbError`, inside the callback and after it. An error from
+the wait for a connection, `BEGIN`, a query, an iterator or `COMMIT` is translated once.
+
+The value of the callback returns only after the server confirmed `COMMIT`:
+
+| Result of `COMMIT` | The caller gets | Hook | Stored |
+| --- | --- | --- | --- |
+| Confirmed | The value of the callback | `afterCommit` | Yes |
+| Refused, for example by a deferred constraint | The code for the reported error, with its `sqlState` | `afterRollback` | No |
+| Sent, and the connection ended or the signal aborted before the answer | `db.tx.unknown_commit_outcome`, `retryable: false` | None | Only the database knows |
+| Not sent, because the connection was closed or the signal aborted earlier | `db.connection.unavailable` or `db.connection.timeout`, `retryable: true` | `afterRollback` after a confirmed rollback | No |
+
+After `db.tx.unknown_commit_outcome`, read a row that the transaction writes, such as one with an
+idempotency key. Repeat the transaction only when the row is absent.
 
 ### Error codes
 
@@ -131,6 +151,24 @@ Only the current callback can use its handle. A copied or expired handle raises
 | `createTransactionScope` | function | `function createTransactionScope(target): DbTransactionScope` | Create a handle authority enforcing single-callback transaction ownership. |
 | `DbExecutionContext` | interface | `interface DbExecutionContext` | Request-scoped tenant and actor metadata bound to database calls. |
 | `DbTransactionScope` | interface | `interface DbTransactionScope` | Authority validating active transaction handles against connection and space. |
+
+## Database adapters
+
+`@netscript/database/driver` is for the authors of a database adapter. The adapters of NetScript use
+it for each driver call. `createDriverErrors()` classifies a raw error once and keeps it below the
+adapter. `settleTransaction()` runs the callback and returns its value after a confirmed `COMMIT`.
+
+| Symbol | Kind | Description |
+| --- | --- | --- |
+| `createDriverErrors` | function | Create the place that turns the raw errors of one target into `DbError` or into an error of the application. |
+| `DriverErrors`, `DriverErrorSite` | interfaces | Its methods `record`, `translate` and `commitFailed`, and the phase, space and signal of a call. |
+| `CommitResult` | type alias | The outcome `committed`, `refused`, `unknown` or `not_sent`, with the error of a `COMMIT` that gave no confirmation. |
+| `callbackError` | function | The error to throw for one that a callback threw: the same object, or the translation of a raw driver error. |
+| `driverFailure` | function | The phase and the default `DbError` behind an error that NetScript gave to the application. |
+| `settleTransaction`, `TransactionSteps` | function, interface | Run one transaction from `BEGIN` to its end, with the steps of the adapter. |
+| `classifySqlstate` | function | The `DbErrorCode` for a SQLSTATE. Telemetry uses the same table. |
+| `classifyPostgresError`, `PostgresErrorContext` | function, interface | The `DbError` for an error of the driver `drizzle-orm/postgres` or `postgres`. |
+| `isPostgresRefusal` | function | Whether PostgreSQL answered a statement with an error and keeps the session. |
 
 ## Root helpers and pool allocation
 
@@ -240,14 +278,18 @@ Every claim, completion, audit and outbox insert uses that same callback. Receip
 milliseconds; PostgreSQL's unbounded zero setting is refused. Successful claims restore local lock
 timeout; busy causes rollback with no later side query. A locally claimed receipt must be complete
 before commit. Serialization/deadlock failures are retryable without callback retries. Cooperative
-cancellation checks framework boundaries, and `createPostgresCommandClient` enforces both `maxWait`
-admission timeouts and finite transaction `timeout` deadlines (`statement_timeout`,
-`idle_in_transaction_session_timeout`, and callback deadline). Supply an optional synchronous
-`mapError?: DbDriverErrorMapper` on `createPostgresCommandClient` to distinguish `acquire` wait
-timeouts, `transaction` deadlines, `begin` setup errors, `query` statement timeouts (`57014`), and
-`commit` failures by `context.phase`; returning `undefined` or throwing keeps the default behavior.
-Raw diagnostics stay in the trusted
-cause. Note: when passing pre-stringified JSON into `$queryRawUnsafe` / `$executeRawUnsafe` over
+cancellation checks framework boundaries. In `createPostgresCommandClient`, `maxWait` limits the
+wait for a connection, and `timeout` limits the transaction from `BEGIN` to the answer to `COMMIT`.
+A deadline that ends before the answer gives `db.tx.unknown_commit_outcome`. When PostgreSQL answers
+`COMMIT` with a rollback, because the callback caught the error of a statement and went on, the
+transaction rejects with the error of that statement.
+
+The option `mapError` replaces a `DbError` of this client, as it does for the
+[PostgreSQL adapter](/reference/database-drizzle-postgres/#driver-errors). In a command store, your
+error is the `cause` of the `CommandStoreError`. The store still recognizes a deadlock and a
+serialization failure by the SQLSTATE of the driver error.
+
+When passing pre-stringified JSON into `$queryRawUnsafe` / `$executeRawUnsafe` over
 `postgres@4.3.0`, cast `($1::text)::jsonb` (or pass the structured JS value directly) so the driver
 does not double-encode the string into a JSONB scalar.
 

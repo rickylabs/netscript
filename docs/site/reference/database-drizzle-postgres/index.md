@@ -68,39 +68,51 @@ and on RLS spaces with `db.capability.unsupported`.
 | `createSystemDbCapability`, `SystemDbCapability`, `SystemDbRunOptions` | Run allowlisted cross-tenant operations with mandatory non-empty actor and fail-closed durable auditing. |
 | `createPostgresAuditSink`, `SystemDbAuditSink`, `SystemDbAuditEntry` | Commit durable audit records out-of-band via `outsideTransaction` so entries survive callback rollbacks. |
 
-### Error boundaries
+### Driver errors
 
-Application errors thrown inside `transaction()`, `withSpaces()`, `space.execute()`, `pipeline()`,
-`parallel()`, or nested savepoints pass through unchanged (preserving both `instanceof` and object
-identity) after rollback. If `ROLLBACK` itself fails, the adapter retires the physical connection
-and still rethrows the caller's error. Driver-originated errors, including driver errors caught and
-rethrown by the callback, stay mapped through the driver boundary.
+[Errors of a transaction](/reference/database/#errors-of-a-transaction) describes what
+`transaction()` rejects with. The same rules apply to `withSpaces()`, `pipeline()`, `parallel()` and
+to `run()` of a `SystemDbCapability`.
 
-`DbError` attaches optional server-side `sqlState` (five characters matching `[0-9A-Z]`) and
-`constraint` (a bounded schema identifier) when PostgreSQL reports them. Table names, column names,
-`detail`, `hint`, and raw error messages stay out, and wire transports omit `sqlState` and
-`constraint` from client responses.
+- A callback that catches the error of a statement and returns a value rejects with
+  `db.query.failed`: PostgreSQL has aborted the transaction and answers `COMMIT` with a rollback.
+- `d.transaction(callback, config)` inside `execute()` applies `isolationLevel`, `accessMode`,
+  `deferrable` and `snapshot`. PostgreSQL refuses an option that a nested transaction cannot set.
+- When the server does not confirm a rollback, the adapter closes the connection. The caller still
+  gets the error of the callback.
 
-A failure at `COMMIT` produces one of three distinct outcomes:
+Set `mapError` to replace a `DbError` with an error of your application, for example to separate two
+triggers that raise the same SQLSTATE:
 
-- **Server refused (`SQLSTATE` received):** nothing committed. The adapter maps the SQLSTATE
-  normally with its `sqlState` and `constraint` (for example a deferred `P0001` or `23000`
-  constraint trigger), not `db.tx.unknown_commit_outcome`.
-- **Outcome unknown (socket lost or deadline hit after `COMMIT` was sent):** the adapter retires
-  the connection and throws `db.tx.unknown_commit_outcome` (HTTP 500, `retryable: false`).
-- **Failed before `COMMIT` was sent (connection already closed or signal already aborted):**
-  `COMMIT` is not sent; the adapter retires the connection and throws `db.connection.unavailable`
-  (HTTP 503, `retryable: true`) or `db.connection.timeout` (HTTP 504, `retryable: true`).
+```ts
+import { defineAppDatabase, fromAspire, postgres } from "@netscript/database-drizzle-postgres";
+import { ordersSpace } from "./spaces/orders.ts";
 
-To distinguish two driver errors that share an SQLSTATE (such as a `57014` statement timeout versus
-`pg_cancel_backend`, or two `P0001` triggers), pass a synchronous `mapError?: DbDriverErrorMapper`
-on `postgres({ ... })`. One shared boundary resolver invokes `mapError(raw, context)` across pool
-acquisition, `BEGIN`, queries (`execute`, `prepare`, `pipeline`, `parallel`), and `COMMIT` before
-raw driver details are discarded. `context` provides `phase`, `target`, `space`, `sqlState`,
-`constraint`, and `defaultError`. Return an application `Error` to replace `defaultError`, or
-`undefined` to keep it. If `mapError` throws, returns a non-`Error`, or returns a Promise, the
-adapter falls back to `defaultError`. Raw driver errors never reach telemetry, logs, or wire
-responses.
+class OrderClosedError extends Error {}
+
+export const database = defineAppDatabase({
+  target: postgres({
+    connection: fromAspire("main"),
+    mapError: (_raw, { defaultError }) =>
+      defaultError.constraint === "orders_closed"
+        ? new OrderClosedError("The order is closed.")
+        : undefined,
+  }),
+  space: ordersSpace,
+});
+```
+
+NetScript calls the function once for each failure, with the raw error of the driver and a context:
+
+| Field | Value |
+| --- | --- |
+| `phase` | `acquire`, `begin`, `query`, `transaction` or `commit`. `transaction` is the deadline of a command transaction. |
+| `defaultError` | The `DbError` that the caller gets without the function. It has the `sqlState` and the `constraint`. |
+
+The function is synchronous. The caller gets `defaultError` when the function returns nothing, a
+promise, a value that is no `Error` or an error that carries the raw one, and when it throws. After
+an unknown `COMMIT`, a `DbError` with `retryable: true` does not replace `defaultError` either. Spans
+and metrics record the code of `defaultError`.
 
 ## Migrations
 

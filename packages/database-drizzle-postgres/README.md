@@ -92,27 +92,16 @@ export const orders = ordersSchema.table(
 );
 ```
 
-## Error boundaries
+## Driver errors
 
-Application errors thrown inside `transaction()`, `withSpaces()`, `space.execute()`, `pipeline()`,
-`parallel()`, or nested savepoints pass through unchanged (`instanceof` and object identity) after
-rollback. If `ROLLBACK` fails, the adapter retires the physical connection and rethrows the caller's
-error. Driver-originated errors, including ones caught and rethrown inside a callback, stay mapped.
+An error that a callback throws reaches the caller as the same object. A driver error becomes one
+`DbError` with the `sqlState` and the `constraint` of the server, and its raw message stays inside
+the adapter. The value of a callback returns only after PostgreSQL confirmed `COMMIT`. A `COMMIT`
+without an answer rejects with `db.tx.unknown_commit_outcome`, which is not retryable.
 
-`DbError` attaches optional validated `sqlState` (`[0-9A-Z]{5}`) and schema `constraint` names for
-server-side code without including table names, column names, `detail`, `hint`, or raw messages;
-wire error handlers omit `sqlState` and `constraint`.
-
-At `COMMIT`, callers can tell three outcomes apart: a server `SQLSTATE` refusal maps normally with
-its `sqlState` and `constraint` (nothing committed), a lost socket or deadline after `COMMIT` was
-sent throws non-retryable `db.tx.unknown_commit_outcome` (HTTP 500), and a connection already closed
-or signal already aborted before `COMMIT` skips sending `COMMIT` and throws retryable
-`db.connection.unavailable` (HTTP 503) or `db.connection.timeout` (HTTP 504).
-
-Pass a synchronous `mapError?: DbDriverErrorMapper` on `postgres({ ... })` to translate raw driver
-errors with `{ phase, target, space, sqlState, constraint, defaultError }` at the shared driver
-boundary before raw details are discarded. Returning `undefined`, throwing, or returning a Promise
-falls back to `defaultError`, and raw errors never reach telemetry, logs, or wire responses.
+`mapError` on `postgres({ ... })` replaces a `DbError` with an error of your application. It is
+synchronous and gets the raw driver error, the phase and the default error. See
+[Driver errors](https://rickylabs.github.io/netscript/reference/database-drizzle-postgres/#driver-errors).
 
 ## Permissions
 
