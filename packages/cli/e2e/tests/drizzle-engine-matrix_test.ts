@@ -304,7 +304,8 @@ Deno.test({
                 throw new Error('rollback mysql d.transaction');
               })
             ),
-          DbError,
+          Error,
+          'rollback mysql d.transaction',
         );
         assertEquals((await db.spaces.mv.execute((d) => d.select().from(myOrdersTbl))).length, 1);
 
@@ -573,7 +574,8 @@ CREATE VIEW [mv].[active_items] AS SELECT [id], [label] FROM [mv].[items];`;
                 throw new Error('rollback mssql d.transaction');
               })
             ),
-          DbError,
+          Error,
+          'rollback mssql d.transaction',
         );
         const afterMsRb = await db.spaces.mv.execute((d) => d.select().from(items));
         assertEquals(afterMsRb.length, 1);
@@ -696,7 +698,8 @@ Deno.test('Lane 4A (SQLite): zero-FFI runtime, json_each tags, async rollback, B
               throw new Error('rollback sqlite d.transaction');
             })
           ),
-        DbError,
+        Error,
+        'rollback sqlite d.transaction',
       );
       assertEquals((await db.spaces.sqmv.execute((d) => d.select().from(sqItems))).length, 1);
     } finally {
@@ -814,7 +817,8 @@ Deno.test('Lane 4B (Turso Local): WASM & PG-only refusal, plugins conformance, a
               throw new Error('rollback turso d.transaction');
             })
           ),
-        DbError,
+        Error,
+        'rollback turso d.transaction',
       );
       assertEquals((await db.spaces.mp.execute((d) => d.select().from(items))).length, 20);
     } finally {
