@@ -829,23 +829,30 @@ Deno.test('Pass 1 regression: B1/B3/B4/B5/B6 policy, target parity, hashing, sym
     });
     assert(genDefault1.artifactHash !== genDefault3.artifactHash);
 
-    // B4: `db adopt` hashes legacy *.prisma files under database/<engine>/schema/.
+    // B4: `db adopt` hashes every Prisma file and the settings that name the schema folder.
     const adoptArgsDigest = await computeCanonicalArgsDigest([]);
-    const adopt1 = await cp.deriveCommandArtifact({
-      path: ['db', 'adopt'],
-      args: [],
-      argsDigest: adoptArgsDigest,
-    });
-    await Deno.writeTextFile(
-      join(root, 'database', 'postgres', 'schema', 'app.prisma'),
-      'model User { id String @id\n email String }\n',
-    );
-    const adopt2 = await cp.deriveCommandArtifact({
-      path: ['db', 'adopt'],
-      args: [],
-      argsDigest: adoptArgsDigest,
-    });
-    assert(adopt1.artifactHash !== adopt2.artifactHash);
+    const adoptHash = async (): Promise<string> =>
+      (await cp.deriveCommandArtifact({
+        path: ['db', 'adopt'],
+        args: [],
+        argsDigest: adoptArgsDigest,
+      })).artifactHash;
+    const workspace = join(root, 'database', 'postgres');
+    const hashes = [await adoptHash()];
+    assertEquals(await adoptHash(), hashes[0]);
+    await Deno.mkdir(join(workspace, 'schema', 'shop', 'orders'), { recursive: true });
+    for (
+      const [file, text] of [
+        ['schema/app.prisma', 'model User { id String @id\n email String }\n'],
+        ['schema/shop/orders/order.prisma', 'model Order { id String @id }\n'],
+        ['schema/shop/orders/order.prisma', 'model Order { id Int @id }\n'],
+        ['prisma.config.ts', "export default defineConfig({ schema: 'schema' });\n"],
+      ] as const
+    ) {
+      await Deno.writeTextFile(join(workspace, file), text);
+      hashes.push(await adoptHash());
+    }
+    assertEquals(new Set(hashes).size, 5);
 
     // Symlink inside migrations/.../migration.sql MUST be rejected by exportDdl.
     const outsideSecret = join(root, 'outside.sql');
@@ -991,9 +998,9 @@ Deno.test('inspectSpaces detects legacy-prisma and unknown drivers when Driver i
         },
       }),
     );
-    await Deno.mkdir(join(root, 'database', 'postgres', 'schema'), { recursive: true });
+    await Deno.mkdir(join(root, 'database', 'postgres', 'schema', 'shop'), { recursive: true });
     await Deno.writeTextFile(
-      join(root, 'database', 'postgres', 'schema', 'app.prisma'),
+      join(root, 'database', 'postgres', 'schema', 'shop', 'app.prisma'),
       'model User { id String @id }\n',
     );
     const cp = new WorkspaceDbControlPlane({ projectRoot: root });

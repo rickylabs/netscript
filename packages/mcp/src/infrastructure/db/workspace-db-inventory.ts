@@ -8,6 +8,7 @@ import type {
   DbTargetSummary,
 } from '../../ports/db-control-plane-port.ts';
 import { assertValidSpaceId, ConfinedPullError } from './confined-pull-stager.ts';
+import { hashPrismaInputs, hasPrismaFiles } from './prisma-inputs.ts';
 
 interface RawAppsettings {
   readonly NetScript?: {
@@ -299,7 +300,7 @@ export async function inspectWorkspaceSpaces(
     const engine = (cfg?.Engine ?? 'postgres').toLowerCase();
     const hasDrizzleConfig = await pathExists(join(root, 'database', engine, 'drizzle.config.ts'));
     const hasLegacyPrismaSchema = !hasDrizzleConfig &&
-      await hasLegacyPrismaFiles(join(root, 'database', engine, 'schema'));
+      await hasPrismaFiles(join(root, 'database', engine));
     const driver = cfg?.Driver
       ? cfg.Driver.toLowerCase()
       : (hasDrizzleConfig ? 'drizzle' : (hasLegacyPrismaSchema ? 'legacy-prisma' : 'unknown'));
@@ -391,28 +392,6 @@ export async function exportWorkspaceDdl(
   };
 }
 
-async function hasLegacyPrismaFiles(schemaDir: string): Promise<boolean> {
-  if (!(await pathExists(schemaDir))) return false;
-  for await (const entry of Deno.readDir(schemaDir)) {
-    if (entry.isFile && entry.name.endsWith('.prisma')) return true;
-  }
-  return false;
-}
-
-async function hashPrismaSchemaFiles(schemaDir: string): Promise<string> {
-  if (!(await pathExists(schemaDir))) return await sha256Hex('[]');
-  const names: string[] = [];
-  for await (const entry of Deno.readDir(schemaDir)) {
-    if (entry.isFile && entry.name.endsWith('.prisma')) names.push(entry.name);
-  }
-  names.sort((a, b) => a.localeCompare(b));
-  const pairs: Array<readonly [string, string]> = [];
-  for (const name of names) {
-    pairs.push([name, (await readTextIfExists(join(schemaDir, name))) ?? '']);
-  }
-  return await sha256Hex(JSON.stringify(pairs));
-}
-
 /** Compute server-derived `commandArgsHash` context for non-plan, non-pull `confirm` verbs. */
 export async function deriveWorkspaceCommandArgsArtifact(
   root: string,
@@ -437,7 +416,7 @@ export async function deriveWorkspaceCommandArgsArtifact(
   } else if (cmd === 'db adopt') {
     extraDigests.push(
       await sha256Hex((await readTextIfExists(join(root, 'appsettings.json'))) ?? ''),
-      await hashPrismaSchemaFiles(join(root, 'database', summary.engine, 'schema')),
+      await hashPrismaInputs(root),
     );
   } else if (cmd === 'db dto-emit') {
     const requestedSpace = extractOptionValue(args, ['--space']);
